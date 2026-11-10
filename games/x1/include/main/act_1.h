@@ -2,13 +2,19 @@
 #define INCLUDE_MAIN_ACT_1_H
 
 #include "shared.h"
+#include "main/Undulate.h"
+#include "main/anm.h"
 #include "main/jnt.h"
+#include "main/mdl.h"
 #include "main/xgl_light.h"
 #include "main/enemy_1.h"
 
 /*
- * The engine's actor record (main 0x0043c1e0: 64 entries, 0xa70 stride; the
- * readelf size 0x29c00 is exactly 64 * 0xa70). This is the one definition of
+ * The engine's actor record. It is a runtime structure: it holds real pointers,
+ * its size is sizeof(Actor), and no code may assume the offset of a member. The
+ * offsets in the comments below and beside the members are the original's,
+ * where a pointer had 4 bytes and the record 0xa70. They are kept as a reference
+ * to the original program only. This is the one definition of
  * every view of it in MAIN: the head +0x00..+0x70 recovered in
  * src/main/near_dir.h, the fields ACT_create, ACT_init and ACT_info touch
  * (+0x80..+0x91, +0x4c8, +0x62c..+0x6e0, +0x6f0..+0x704, +0x824..+0x830,
@@ -58,13 +64,13 @@
  *                       valueRecords: the pointers ACT_allocMatrix stores (the
  *                       block base, then the end of its first part, then the
  *                       extra part and its end when kind is 1).
- *   +0x840 model[1]     ActorModelState: matrixResource at +0x894 and the joint
- *                       matrices at +0x898.
+ *   +0x840 model[1]     the model draw record of main/mdl.c (MdlHandle): the
+ *                       texture set at +0x894 and the part table at +0x898.
  *   +0x8d0..+0x8fb      the 11 resource pointers, as modelResource, matrixResource,
  *                       move and animPackTables[8] (ACT_info prints each non-null
  *                       one as "RSRC[%d] %p"; ACT_dispose2 and ACT_init clear
  *                       the block).
- *   +0x8fc parent, +0x900 childCount, +0x904 children[7].
+ *   +0x8fc parent, +0x900 childCount, +0x904 children (seven in the original).
  *   +0x920 drawEnv      ActorDrawEnv: flags (+0x9a0), renderLevel (+0x9a4),
  *                       pixelAlpha (+0x9a8), partAlphaCount (+0x9ac),
  *                       lightColor (+0x970), cameraCullDistance (+0x9d0),
@@ -89,21 +95,54 @@ typedef struct ActorAnimSlot {
     unsigned short animQueuedFlags;
 } ActorAnimSlot;
 
+/*
+ * The animation state of an actor. Its first part is the motion clock that
+ * main/anm.c advances (AnmClock, main/anm.h): `clock` names the same storage
+ * under the clock's member names, and the assertions below keep the two
+ * declarations congruent. The actor code passes &animation.clock to the ANM_*
+ * functions.
+ */
 typedef struct ActorAnimationState {
-    ActorAnimSlot slot;
-    float blendDuration; /* +0x24 */
-    float blendEndFrame; /* +0x28 */
-    void *animData;
-    void *animUserData;
     union {
-        void *animPack;                 /* +0x34: act_2.c clears it */
-        struct FpkFcvHeader *fcvHeader; /* +0x34: the FPK pack hair_test.c counts */
+        struct {
+            ActorAnimSlot slot;
+            float blendDuration; /* +0x24 */
+            float blendEndFrame; /* +0x28 */
+            void *animData;
+            void *animUserData;
+            union {
+                void *animPack;                 /* +0x34: act_2.c clears it */
+                struct FpkFcvPack *fcvHeader;   /* +0x34: the FPK pack hair_test.c counts */
+            };
+            float resetLow;  /* +0x38: the reset range ANM_reset keeps for looping */
+            float resetHigh; /* +0x3c */
+        };
+        AnmClock clock;
     };
-    unsigned char unmodeled_38[0x48 - 0x38]; /* +0x38 */
+    unsigned char unmodeled_40[0x48 - 0x40]; /* +0x40 */
     float blendWork[4];                      /* +0x48 */
     unsigned char unmodeled_58[0x60 - 0x58]; /* +0x58 */
     unsigned short previousDataId;           /* +0x60 */
 } ActorAnimationState;
+
+#define ACTOR_CLOCK_CONGRUENT(actorMember, clockMember)                                                                \
+    _Static_assert(offsetof(ActorAnimationState, actorMember) == offsetof(AnmClock, clockMember),                      \
+                   "ActorAnimationState and AnmClock differ at " #clockMember)
+ACTOR_CLOCK_CONGRUENT(slot.flags, flags);
+ACTOR_CLOCK_CONGRUENT(slot.frame, frame);
+ACTOR_CLOCK_CONGRUENT(slot.speed, speed);
+ACTOR_CLOCK_CONGRUENT(slot.reverseLimit, reverse_limit);
+ACTOR_CLOCK_CONGRUENT(slot.forwardLimit, forward_limit);
+ACTOR_CLOCK_CONGRUENT(slot.currentDataId, current_data_id);
+ACTOR_CLOCK_CONGRUENT(blendDuration, wait_duration);
+ACTOR_CLOCK_CONGRUENT(blendEndFrame, loop_limit);
+ACTOR_CLOCK_CONGRUENT(animData, entry);
+ACTOR_CLOCK_CONGRUENT(animUserData, attribute_data);
+ACTOR_CLOCK_CONGRUENT(animPack, pack);
+ACTOR_CLOCK_CONGRUENT(resetLow, reset_low);
+ACTOR_CLOCK_CONGRUENT(resetHigh, reset_high);
+_Static_assert(offsetof(ActorAnimationState, unmodeled_40) >= sizeof(AnmClock), "the clock overlaps the blend state");
+#undef ACTOR_CLOCK_CONGRUENT
 
 /* The payload of a skeleton's type-4 attribute record (196 bytes with its
  * 4-byte header), so the file holds only jointId[0..39]: jointId[40] reads
@@ -135,21 +174,23 @@ typedef struct ActorDrawEnv {
     unsigned long long alpha;
 } ActorDrawEnv;
 
+/*
+ * One attachment of a child to a joint of this actor. The attach consumers of
+ * main/jc_face.c receive its address and read it as their JcChain: `type` is
+ * the joint of the child's skeleton that takes the matrix, `joint` the joint of
+ * this actor that gives it, and `matrix` the place where this actor keeps the
+ * address of its joint matrices.
+ */
 typedef struct ActorAttachment {
-    short type;
-    short joint;
+    unsigned short type;
+    unsigned short joint;
     void **matrix;
 } ActorAttachment;
 
-typedef struct ActorModel {
-    unsigned char unmodeled_00[0x54];
-    void *matrixResource;
-} ActorModel;
-
-typedef struct ActorModelState {
-    ActorModel model;
-    Matrix4 *jointMatrices;
-} ActorModelState;
+/* The largest number of children an actor may have. The original record had
+ * room for seven and the Chr natives walked fifteen: the entries past the
+ * seventh were the first words of the draw environment. */
+#define ACTOR_CHILD_MAX 15
 
 /* The Java argument copy area of a Chr peer (Actor +0xc0..+0x4bf, ACTOR_ARGS):
  * a struct member, not a union, so its fields keep their own alias sets.
@@ -234,19 +275,31 @@ typedef struct Actor {
     };
     SceneObject java_object; /* +0x4c0 */
     unsigned char unmodeled_4c4[0x4c8 - 0x4c4];
-    /* +0x4c8 is the UnduParam record UnduParamInit fills; its attr_mask word
-     * at +0x4d0 is status_flags, so the record is a plain byte array here. */
-    unsigned char undulation[8]; /* +0x4c8 */
-    u16 status_flags;            /* +0x4d0 */
-    unsigned char unmodeled_4d2[0x4dc - 0x4d2];
-    float translate_y;                /* +0x4dc */
-    struct LayoutHeader *data_header; /* +0x4e0 */
-    unsigned char unmodeled_4e4[0x4e8 - 0x4e4];
+    /* +0x4c8: the ground query of the actor, which UnduParamInit fills and
+     * UnduCheck updates. The second view names the members that the actor code
+     * and the Chr natives use by their own names: the query flags
+     * (status_flags), the last ground height (translate_y), the mesh header
+     * (data_header) and the attribute of the floor triangle (attribute_flags).
+     * The assertions below the record keep the two views together. */
     union {
-        u64 attribute_flags; /* +0x4e8 */
-        u32 collision_bits;  /* +0x4e8: karakama_test.c reads the low word */
+        UnduParam ground_query;
+        /* The same record for the callers that pass it as the address of its bytes. */
+        unsigned char undulation[sizeof(UnduParam)];
+        struct {
+            int undulation_references[2];
+            u16 status_flags; /* +0x4d0 */
+            unsigned short undulation_result;
+            unsigned char undulation_counts[4];
+            float undulation_limit;
+            float translate_y;                /* +0x4dc */
+            struct LayoutHeader *data_header; /* +0x4e0 */
+            void *undulation_work;
+            union {
+                u64 attribute_flags; /* +0x4e8 */
+                u32 collision_bits;  /* +0x4e8: karakama_test.c reads the low word */
+            };
+        };
     };
-    unsigned char unmodeled_4f0[0x510 - 0x4f0];
     StudioLight light; /* +0x510 */
     union {
         Vector4 cleared600[2]; /* +0x600 */
@@ -254,9 +307,16 @@ typedef struct Actor {
     };
     float look_point[3];  /* +0x620 */
     float look_eye_speed; /* +0x62c */
-    unsigned char unmodeled_630[0x640 - 0x630];
+    Vector4 look_head_position; /* +0x630: where LOOK_head_cont found the head joint */
     union {
         float lookState[11]; /* +0x640 */
+        /* +0x640: the state of the two eyes, left first (main/look.c). */
+        struct ActorEyeState {
+            int frame;   /* the row of the idle table */
+            int timer;   /* frames spent on that row */
+            float yaw;   /* the eye's own angles, added to the joint */
+            float pitch;
+        } look_eyes[2];
         struct {
             u32 look_clear_640[8];   /* +0x640 */
             float look_eye_angle[2]; /* +0x660: lookState[8..9] */
@@ -268,7 +328,9 @@ typedef struct Actor {
     short look_mode;                /* +0x674 */
     u16 windowId;                   /* +0x676 */
     int look_eye_control;           /* +0x678 */
-    void *look_target;              /* +0x67c */
+    /* +0x67c: the record the head and eyes aim at. An actor in look mode 4 and a
+     * map unit (struct MapUnitRecord) in look mode 5. */
+    void *look_target;
     u16 mapShadowPartIds[8];        /* +0x680 */
     int mapShadowPartCount;         /* +0x690 */
     signed char stick_x;            /* +0x694 */
@@ -291,20 +353,17 @@ typedef struct Actor {
     void *staticValueRecords;    /* +0x82c */
     void *valueRecords;          /* +0x830 */
     unsigned char unmodeled_834[0x840 - 0x834];
-    ActorModelState model[1]; /* +0x840 */
-    unsigned char unmodeled_89c[0x8d0 - 0x89c];
+    /* +0x840: the model draw record of main/mdl.c. Its texture member is the
+     * matrixResource word of the original at +0x894 and its parts member the
+     * part table at +0x898. */
+    MdlHandle model[1];
     void *modelResource;       /* +0x8d0 */
     void *matrixResource;      /* +0x8d4 */
     void *move;                /* +0x8d8 */
     void *animPackTables[8];   /* +0x8dc */
     struct Actor *parent;      /* +0x8fc */
     int childCount;            /* +0x900 */
-    struct Actor *children[7]; /* +0x904 */
-    /* children[7..14] (Chr peers keep fifteen, and ACT_setParent does not cap
-     * childCount at seven) would be the words that open drawEnv. A union here
-     * was measured to reorder the scheduling of drawEnv's stores (chr.c), so the
-     * record keeps drawEnv plain and the Chr loops index children as the original
-     * does. */
+    struct Actor *children[ACTOR_CHILD_MAX]; /* +0x904 */
     ActorDrawEnv drawEnv; /* +0x920 */
     float sortOffset;     /* +0x9e0 */
     float target_angle;   /* +0x9e4 */
@@ -341,7 +400,19 @@ typedef struct Actor {
     unsigned char unmodeled_a64[0xa70 - 0xa64];
 } Actor;
 
+_Static_assert(offsetof(Actor, status_flags) == offsetof(Actor, ground_query.attrMask), "the ground query views differ");
+_Static_assert(offsetof(Actor, translate_y) == offsetof(Actor, ground_query.height), "the ground query views differ");
+_Static_assert(offsetof(Actor, data_header) == offsetof(Actor, ground_query.header), "the ground query views differ");
+_Static_assert(offsetof(Actor, attribute_flags) == offsetof(Actor, ground_query.attribute),
+               "the ground query views differ");
+
 void x1_ACT_init(void);
+/* The id an entry was created with, 0 for a free entry. */
+short x1_ACT_getInUseId(Actor *self);
+/* Number of live blocks of the joint matrix heap. */
+int x1_ACT_matrixHeapUsed(void);
+void *x1_ACT_allocBlock(int tag, int blockCount);
+void x1_ACT_pauseUpdate(void);
 void x1_ACT_dispose(Actor *self);
 void x1_ACT_dispose2(Actor *self, int quick);
 int x1_ACT_allocMatrix(Actor *self, int count);
@@ -355,7 +426,7 @@ void x1_ACT_draw(void);
 
 /* The Java argument copy area of a Chr peer, +0xc0..+0x4bf (the bytes of the
  * gap above locator_flags and up to java_object). */
-#define ACTOR_ARGS(x1_actor) ((unsigned char *)(x1_actor) + 0xc0)
+#define ACTOR_ARGS(x1_actor) ((unsigned char *)&(x1_actor)->args)
 
 /* Number of entries of the global `actor` array. */
 #define ACTOR_COUNT 64
@@ -363,9 +434,10 @@ void x1_ACT_draw(void);
 /* Flags every actor slot is reset to. */
 #define ACTOR_FLAGS_INITIAL 0x20
 
-/* Actor byte offsets past the recovered head of Actor. */
-#define ACTOR_SLOT_NUMBER_OFFSET 0x80 /* byte: the actor's own slot in actor[] */
-#define ACTOR_IN_USE_ID_OFFSET 0x86
+/* Byte offsets of two members for code that reads an actor through a byte
+ * view. New code names the members. */
+#define ACTOR_SLOT_NUMBER_OFFSET offsetof(Actor, number) /* byte: the actor's own slot in actor[] */
+#define ACTOR_IN_USE_ID_OFFSET offsetof(Actor, inUseId)
 
 /* Number of scheduler effects an actor owns (effects[], effect_slot wraps). */
 #define ACTOR_EFFECT_SLOT_COUNT 8

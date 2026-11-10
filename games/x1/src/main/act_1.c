@@ -19,27 +19,33 @@ typedef struct ActInfoPad {
 extern ActInfoPad x1_PadData;
 
 
-/*
- * ACT_draw calls the static ACT_info below through this alias of its
- * address; a direct call changes the linked image's symbol table.
- */
-extern void ACT_info_00306090(void);
+static void x1_ACT_info(void);
 extern void x1_LOOK_target_doit(void);
 
-extern void x1_ACT_updateMotionPause(Actor *x1_actor);
-
-extern void x1_UnduParamInit(void *param);
+extern void x1_UnduParamInit(UnduParam *query);
 extern void x1_EXM_InitMovedHair(Actor *x1_actor);
 extern void x1_DB_params(const char *params);
+#define ACT_MATRIX_SIZE sizeof(JntMatrix)            /* one 4x4 float joint matrix */
+#define ACT_VALUE_RECORD_SIZE sizeof(JntTransformRecord) /* the sampled values of one joint */
+#define ACT_MATRIX_HEAP_BOUND 0xC0000
+#define ACT_MATRIX_HEAP_MAX 64
+#define ACT_HEAP_ITEM_INACTIVE 0x8000 /* RsrcItem.flags of a released block (main/rsrc.c) */
+
+/* The actor table. The records hold real pointers and stay outside the range of
+ * script references: a Chr object names its actor by a peer handle
+ * (x1_script_peers.h). */
+Actor x1_actor[ACTOR_COUNT] = {0};
+
 static RsrcManager *actMatrixHeap = 0;
 
 static RsrcManager matrixHeap;
 
-static ActMatrixArena actMatrix;
+/* The memory of the joint matrix heap. It holds joint matrices, which need the
+ * alignment of the vector library's matrices. */
+static struct {
+    unsigned char bytes[ACT_MATRIX_HEAP_BOUND];
+} __attribute__((aligned(16))) actMatrix;
 
-#define ACT_MATRIX_SIZE 64 /* one 4x4 float joint matrix */
-#define ACT_MATRIX_HEAP_BOUND 0xC0000
-#define ACT_MATRIX_HEAP_MAX 64
 #define ACTOR_PIXEL_ALPHA_DEFAULT 117
 #define ACTOR_BODY_RADIUS_DEFAULT 0.35f
 #define ANIM_SLOT_FLAG_PAUSED 0x80000
@@ -96,13 +102,13 @@ const char x1_actorChildFormat[] = "CHILD[%d] %d";
 int x1_ACT_allocMatrix(Actor *self, int count) {
     unsigned char *block;
     int extra;
-    ActMove *move;
+    JntHairIdSource *move;
 
     if (count < 0) {
         count = 1;
         move = self->move;
         if (move != 0) {
-            count = move->matrixCount;
+            count = move->channel_limit;
         }
     }
     if (actMatrixHeap == 0) {
@@ -113,14 +119,14 @@ int x1_ACT_allocMatrix(Actor *self, int count) {
         if (self->kind == 1) {
             extra = count * ACT_MATRIX_SIZE;
         }
-        block = x1_RSRC_alloc(actMatrixHeap, count * (2 * ACT_MATRIX_SIZE) + extra, (int)self);
+        block = x1_RSRC_allocOwner(actMatrixHeap, count * (2 * ACT_MATRIX_SIZE) + extra, self);
         if (block != 0) {
             self->jointMatrices = block;
             self->previousJointMatrices = block + count * ACT_MATRIX_SIZE;
             if (self->kind == 1) {
                 block += count * (2 * ACT_MATRIX_SIZE);
                 self->staticValueRecords = block;
-                self->valueRecords = block + count * 32;
+                self->valueRecords = block + count * ACT_VALUE_RECORD_SIZE;
                 memset(block, 0, count * ACT_MATRIX_SIZE);
             }
             x1_ACT_resetMatrix(self);
@@ -129,9 +135,26 @@ int x1_ACT_allocMatrix(Actor *self, int count) {
     return count;
 }
 
-/* Allocates blockCount 64-byte blocks from the actor matrix heap under tag. */
+/* Allocates blockCount joint matrices from the actor matrix heap under the number tag. */
 void *x1_ACT_allocBlock(int tag, int blockCount) {
-    return x1_RSRC_alloc(actMatrixHeap, blockCount << 6, tag);
+    return x1_RSRC_alloc(actMatrixHeap, blockCount * ACT_MATRIX_SIZE, tag);
+}
+
+/* Number of blocks of the matrix heap that are in use. A released block stays in the
+ * heap's table, marked inactive, until an allocation takes it again. */
+int x1_ACT_matrixHeapUsed(void) {
+    int used = 0;
+    int index;
+
+    if (actMatrixHeap == 0) {
+        return 0;
+    }
+    for (index = 0; index < actMatrixHeap->item_count; index++) {
+        if ((actMatrixHeap->items[index].flags & ACT_HEAP_ITEM_INACTIVE) == 0) {
+            used++;
+        }
+    }
+    return used;
 }
 
 /*
@@ -160,7 +183,6 @@ void x1_ACT_init(void) {
     int count;
     signed char *byte;
     void **resource;
-    Actor **child;
     float (*quad)[4];
 
     x1_ACT_matrixInit();
@@ -215,15 +237,13 @@ void x1_ACT_init(void) {
             *resource = 0;
             resource -= 1;
         } while (count >= 0);
-        count = 3;
-        child = self->children + 3;
-        do {
-            count -= 1;
-            *child = 0;
-            child -= 1;
-        } while (count >= 0);
+        /* The original cleared the first four links. The childCount of 0 above made
+         * the others unreachable. */
+        for (count = 0; count < ACTOR_CHILD_MAX; count++) {
+            self->children[count] = 0;
+        }
         /* Reset the undulation and look-at state. */
-        x1_UnduParamInit(&self->undulation);
+        x1_UnduParamInit(&self->ground_query);
         self->windowId = 0;
         self->look_eye_control = 0;
         self->look_mode = 1;
@@ -300,6 +320,11 @@ Actor *x1_ACT_create(int slot, int id) {
     return self;
 }
 
+/* Returns the id an entry was created with, 0 for a free entry. */
+short x1_ACT_getInUseId(Actor *self) {
+    return self->inUseId;
+}
+
 /*
  * Full teardown of one actor entry (ACT_dispose2 with quick set to 0).
  * ActorAndResourceDispose tail-calls this.
@@ -311,14 +336,14 @@ void x1_ACT_dispose(Actor *self) {
 /*
  * Releases one actor entry: retires its matrix-heap resources, detaches a
  * parent link and clears the in-use id, hooks and flags. A nonzero quick
- * leaves the ten resource slots at +0x8d4..+0x8f8 as they are.
+ * leaves the resource slots as they are.
  */
 void x1_ACT_dispose2(Actor *self, int quick) {
     Actor *parent;
     void **resource;
     int count;
 
-    x1_RSRC_inactiveSource(actMatrixHeap, (int)self);
+    x1_RSRC_inactiveOwner(actMatrixHeap, self);
     parent = self->parent;
     if (parent != 0) {
         x1_ACT_resetParent(self, parent);
@@ -348,7 +373,7 @@ void x1_ACT_draw(void) {
 
     remaining = ACTOR_COUNT - 1;
     x1_EXM_StepShakeWind();
-    ACT_info_00306090();
+    x1_ACT_info();
     x1_cursor = x1_actor;
     do {
         if (x1_cursor->inUseId != 0) {
@@ -415,7 +440,7 @@ static void x1_ACT_info(void) {
     ActInfoPad *pad = &x1_PadData;
     ActInfoState *info = &actInfo;
     Actor *self;
-    ActModel *model;
+    const ActModel *model;
     Actor *parent;
     unsigned int buttons;
     int index;

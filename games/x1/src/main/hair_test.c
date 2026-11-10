@@ -3,6 +3,8 @@
 #include "main/hair_test.h"
 #include "hair_test.h"
 #include "main/jnt.h"
+#include "main/anm.h"
+#include "jnt.h"
 #include "main/act_1.h"
 #include "main/act_2.h"
 #include "main/exm_1.h"
@@ -20,25 +22,11 @@
 #define HAIR_RESOURCE(i) (list[(i)].resourceId)
 #define HAIR_TEST_PAD_SCALE (9.9999997473787516e-05f)
 
-typedef struct JointChannel {
-    unsigned short type;
-    unsigned char unmodeled_02[12];
-    unsigned short matrixIndex;
-    Vector4 translation;
-    Vector4 rotation;
-    unsigned char unmodeled_30[16];
-} JointChannel;
+/* The hair test evaluates the channels of the skeleton file. */
+typedef JntStaticChannel JointChannel;
 
-/*
- * FPK-pack header read by getNumFCV: a magic word whose low 3 bytes spell
- * "FPK" in little-endian, and the FCV count at +8, read only when the magic
- * matches. The word at +4 is unmodeled.
- */
-typedef struct FpkFcvHeader {
-    unsigned int magic;
-    unsigned char unmodeled_04[4];
-    int fcvCount;
-} FpkFcvHeader;
+/* The motion pack whose entries the test counts. */
+typedef FpkFcvPack FpkFcvHeader;
 
 typedef struct HairResourceEntry {
     int resourceId;
@@ -52,13 +40,6 @@ typedef struct HairTestParticle {
     float gravity;
     float damping;
 } HairTestParticle;
-
-struct HairTestAct;
-
-typedef struct HairTestAct {
-    unsigned char unmodeled_000[0x724];
-    FpkFcvHeader *fcvHeader;
-} HairTestAct;
 
 typedef struct HairTestPad {
     u64 unmodeled_00[5];
@@ -75,17 +56,9 @@ extern HairTestPad x1_PadData[2];
 extern void x1_GameResourceInit(int resourceType, int resourceGroup);
 extern void x1_xglStudioGetCamera(StudioCamera **camera, int cameraIndex);
 extern void x1_ACT_init(void);
-extern JointChannel *x1___JNT_computeMatrix(ExMotionJointWork *joint, JointChannel *matrix, int consumerArgument);
+void *x1___JNT_computeMatrix(JntWork *joint, JntStaticChannel *first, void *consumerArgument);
 static int getNumFCV(FpkFcvHeader *header);
-extern JointChannel *x1_JNT_getVal(ExMotionJointWork *, JointChannel *, float);
-extern JointChannel *x1_JNT_getVal_staticChain(ExMotionJointWork *, JointChannel *, float);
-extern JointChannel *x1_JNT_getStaticVal(ExMotionJointWork *, JointChannel *);
-extern JointChannel *x1_JNT_getStaticVal2(ExMotionJointWork *, JointChannel *);
-extern JointChannel *x1_JNT_getVal2(ExMotionJointWork *, JointChannel *, float);
-extern JointChannel *x1_JNT_constructMatrix(ExMotionJointWork *, JointChannel *);
-extern JointChannel *x1_JNT_interpolate(ExMotionJointWork *, JointChannel *);
-extern JointChannel *x1_EXM_CalcExMotion(ExMotionJointWork *, JointChannel *);
-extern void x1_JNT_setInterrupt(ExMotionJointWork *, void *);
+extern JntStaticChannel *x1_EXM_CalcExMotion(JntWork *work, JntStaticChannel *channel);
 extern void x1_xglMatrixUnit4s(Matrix4 destination);
 extern void x1_xglMatrixMul(Matrix *, Matrix *, Matrix *);
 /* Only 8-aligned in .rodata (the section is 2**3), so the ld/sd copy type
@@ -287,7 +260,7 @@ static void InitTest(void) {
     /* The scale comes from the 8-aligned .rodata block and is copied as its
      * two doublewords. */
     *(DoublewordAlignedVector4 *)&pAct_004DC638->scale = initialScale;
-    x1_JNT_addConsumer(&pAct_004DC638->jointProducer, 0, (JntProductionConsumer)x1___JNT_computeMatrix, 0);
+    x1_JNT_addConsumer(&pAct_004DC638->jointProducer, 0, x1___JNT_computeMatrix, 0);
     mot = 0;
     pause = 0;
 }
@@ -423,7 +396,7 @@ static u16 JNT_hairID(ExMotionJointWork *joint) {
  * evaluation and the owner's sway update. Returns the advanced channel cursor,
  * or 0 when the joint is skipped or clipped away.
  */
-JointChannel *x1___JNT_computeMatrix(ExMotionJointWork *joint, JointChannel *first, int consumerArgument) {
+void *x1___JNT_computeMatrix(JntWork *joint, JntStaticChannel *first, void *consumerArgument) {
     Matrix savedRoot;
     Matrix rootBasis;
     Matrix clipJoint;
@@ -436,7 +409,7 @@ JointChannel *x1___JNT_computeMatrix(ExMotionJointWork *joint, JointChannel *fir
     Vector4 chainClipSphere;
     Matrix chainConvertedJoint;
     float movementLength;
-    Matrix *rootMatrix;
+    JntMatrix *rootMatrix;
     JntMatrix *rootDestination;
     JointChannel *x1_cursor;
     int limit;
@@ -484,7 +457,7 @@ JointChannel *x1___JNT_computeMatrix(ExMotionJointWork *joint, JointChannel *fir
     }
 
     joint->channel_start_index = -1;
-    joint->attribute_difference = joint->requested_attribute_key - joint->attribute_key;
+    joint->attribute_difference = joint->pack.attribute_hash - joint->attribute_key;
     /* Matching attribute keys walk the channels directly; the else branch below uses the static chain. */
     if (joint->attribute_difference == 0) {
         limit = JNT_hairID(joint);
@@ -516,7 +489,7 @@ JointChannel *x1___JNT_computeMatrix(ExMotionJointWork *joint, JointChannel *fir
             } else {
                 clipSphere.w = joint->clip_radius;
             }
-            x1_MATRIX_convert4(rootBasis.rows, rootMatrix->rows);
+            x1_MATRIX_convert4(rootBasis.rows, rootMatrix->elements);
             rootBasis.elements[12] = 0.0f;
             rootBasis.elements[13] = 0.0f;
             rootBasis.elements[14] = 0.0f;
@@ -525,9 +498,9 @@ JointChannel *x1___JNT_computeMatrix(ExMotionJointWork *joint, JointChannel *fir
             joint->root_translation.x = clipMatrix.elements[12];
             joint->root_translation.y = clipMatrix.elements[13];
             joint->root_translation.z = clipMatrix.elements[14];
-            clipMatrix.elements[12] += joint->root_matrix.elements[12];
-            clipMatrix.elements[13] += joint->root_matrix.elements[13];
-            clipMatrix.elements[14] += joint->root_matrix.elements[14];
+            clipMatrix.elements[12] += joint->root_matrix.flat[12];
+            clipMatrix.elements[13] += joint->root_matrix.flat[13];
+            clipMatrix.elements[14] += joint->root_matrix.flat[14];
             clipSphere.x = clipMatrix.elements[12];
             clipSphere.y = clipMatrix.elements[13];
             clipSphere.z = clipMatrix.elements[14];
@@ -648,7 +621,7 @@ JointChannel *x1___JNT_computeMatrix(ExMotionJointWork *joint, JointChannel *fir
                 {
                     matrixIndex = joint->current_index;
                     matrixBase = joint->matrix_buffer;
-                    QuadwordCopyMatrix((((unsigned int)matrixIndex) << 6) + (unsigned int)matrixBase, composedSource);
+                    QuadwordCopyMatrix(&matrixBase[matrixIndex], composedSource);
                 }
                 index = joint->current_index + 1;
                 joint->current_index = index;
@@ -684,7 +657,7 @@ JointChannel *x1___JNT_computeMatrix(ExMotionJointWork *joint, JointChannel *fir
             } else {
                 chainClipSphere.w = joint->clip_radius;
             }
-            x1_MATRIX_convert4(chainRootBasis.rows, rootMatrix->rows);
+            x1_MATRIX_convert4(chainRootBasis.rows, rootMatrix->elements);
             chainRootBasis.elements[12] = 0.0f;
             chainRootBasis.elements[13] = 0.0f;
             chainRootBasis.elements[14] = 0.0f;
@@ -693,9 +666,9 @@ JointChannel *x1___JNT_computeMatrix(ExMotionJointWork *joint, JointChannel *fir
             joint->root_translation.x = convertedJoint.elements[12];
             joint->root_translation.y = convertedJoint.elements[13];
             joint->root_translation.z = convertedJoint.elements[14];
-            convertedJoint.elements[12] += joint->root_matrix.elements[12];
-            convertedJoint.elements[13] += joint->root_matrix.elements[13];
-            convertedJoint.elements[14] += joint->root_matrix.elements[14];
+            convertedJoint.elements[12] += joint->root_matrix.flat[12];
+            convertedJoint.elements[13] += joint->root_matrix.flat[13];
+            convertedJoint.elements[14] += joint->root_matrix.flat[14];
             chainClipSphere.x = convertedJoint.elements[12];
             chainClipSphere.y = convertedJoint.elements[13];
             chainClipSphere.z = convertedJoint.elements[14];
@@ -775,7 +748,7 @@ JointChannel *x1___JNT_computeMatrix(ExMotionJointWork *joint, JointChannel *fir
                 {
                     matrixIndex = joint->current_index;
                     matrixBase = joint->matrix_buffer;
-                    QuadwordCopyMatrix((((unsigned int)matrixIndex) << 6) + (unsigned int)matrixBase, composedSource);
+                    QuadwordCopyMatrix(&matrixBase[matrixIndex], composedSource);
                 }
                 index = joint->current_index + 1;
                 joint->current_index = index;
@@ -797,7 +770,7 @@ static int getNumFCV(FpkFcvHeader *header) {
 
     if (header != 0) {
         if ((header->magic & FPK_MAGIC_MASK) == FPK_MAGIC) {
-            count = header->fcvCount;
+            count = header->entry_count;
         }
         result = count;
     }

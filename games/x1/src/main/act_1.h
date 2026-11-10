@@ -9,26 +9,6 @@
 #include "main/act_1.h"
 #include "main/rsrc.h"
 
-#define ACTOR_LINKED_BLOCK_END_OFFSET 0x8f8
-
-typedef unsigned int Quadword __attribute__((mode(TI)));
-
-/* The matrix heap stores complete hardware quadwords and byte-addressed blocks. */
-typedef union ActMatrixArena {
-    unsigned char bytes[0xC0000];
-    Quadword quadwords[0xC0000 / 16];
-} ActMatrixArena;
-
-/*
- * The motion resource at resource[2] (+0x8d8): ACT_allocMatrix reads its
- * halfword at +0x06 as the number of matrices to allocate when the caller
- * passes a negative count (main:0x003059c8, lhu s1,6(v0)).
- */
-typedef struct ActMove {
-    unsigned char unmodeled_0[6];
-    unsigned short matrixCount; /* +0x06 */
-} ActMove;
-
 /*
  * The model resource at resource[0] (+0x8d0), as ACT_info's second page
  * prints it: numParts under "numParts %d", then two three-float rows under
@@ -47,8 +27,7 @@ typedef struct ActModel {
 } ActModel;
 
 /*
- * ACT_info's selection state (scaffold symbol actInfo, 12 bytes at
- * main:0x00880e90): bit 0 of the first word is toggled by the debug pad and
+ * ACT_info's selection state: bit 0 of the first word is toggled by the debug pad and
  * enables the printer, the second word is the printed actor's slot (wraps
  * within 0..63) and the third the printed page (wraps within 0..2).
  */
@@ -58,10 +37,9 @@ typedef struct ActInfoState {
     int page;
 } ActInfoState;
 
-static RsrcManager matrixHeap;
-static ActMatrixArena actMatrix;
-static RsrcItem matrixHeapBlock[ACT_MATRIX_HEAP_MAX];
-static RsrcManager *actMatrixHeap;
 extern Actor x1_actor[ACTOR_COUNT];
+
+void x1_ACT_resetMatrix(Actor *x1_actor);
+void x1_ACT_updateMotionPause(Actor *x1_actor);
 
 #endif /* SRC_MAIN_ACT_1_H */

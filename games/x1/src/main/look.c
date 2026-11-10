@@ -3,18 +3,7 @@
 #include "main/look.h"
 #include "quadword.h"
 
-typedef struct LookEnemyTargetSlot {
-    unsigned char unmodeled_000[0x0c];
-    LookAlignedVector4 *lookPlaceTarget;
-} LookEnemyTargetSlot;
-
-typedef struct LookEnemyWorkEntry {
-    unsigned char unmodeled_000[0x3860];
-    LookEnemyTargetSlot targetSlot;
-    unsigned char unmodeled_3870[0x40];
-} LookEnemyWorkEntry;
-
-/* actor->lookMode: which point the head and eyes aim at. */
+/* actor->look_mode: which point the head and eyes aim at. */
 enum LookMode {
     LOOK_MODE_ENEMY_PLACE = 1,
     LOOK_MODE_CAMERA = 2,
@@ -23,25 +12,31 @@ enum LookMode {
     LOOK_MODE_TARGET_EYE = 5
 };
 
-/* actor->eyeMode: 1 plays the idle table, 14 tracks eyeYaw/eyePitch, 2..12 index s_aEyeControl. */
+/* actor->look_eye_control: 1 plays the idle table, 14 tracks look_eye_angle, 2..12 index s_aEyeControl. */
 enum LookEyeMode { EYE_MODE_DEFAULT = 0, EYE_MODE_IDLING = 1, EYE_MODE_FIXED = 13, EYE_MODE_TRACK = 14 };
 
 #define LOOK_ENEMY_COUNT 16
 
 enum LookEyeComponent { EYE_YAW, EYE_PITCH, EYE_DURATION, EYE_STEP };
 
-extern LookEnemyWorkEntry x1_enepc[LOOK_ENEMY_COUNT];
+extern EnemyWorkEntry x1_enepc[LOOK_ENEMY_COUNT];
 extern const char x1_eyeTargetShionName[];
 extern const char x1_eyeTargetKosmosName[];
 extern const char x1_eyeTargetMomoName[];
 
 extern StudioCamera *x1_xglStudioGetActiveCamera(void);
 
-static int look_get_place(LookCharacter *x1_actor, LookAlignedVector4 *place);
-void *x1_LOOK_eye_cont(LookJointWork *work, void *channels, LookCharacter *x1_actor, int side);
+static int look_get_place(Actor *x1_actor, LookAlignedVector4 *place);
+void *x1_LOOK_eye_cont(LookJointWork *work, void *channels, Actor *x1_actor, int side);
 
 static inline void look_copy_place(LookAlignedVector4 *place, const Vector4 *source) {
     QuadwordCopy(place, source);
+}
+
+/* The look angle rows of an actor: [n][0] and [n][3] are eye n's yaw and pitch
+ * (LOOK_eye_cont), [0][1] the sebo angle, [1][1] and [1][2] the head's Y and Z angles. */
+static inline float *look_angles(Actor *x1_actor, int row) {
+    return &x1_actor->cleared600[row].x;
 }
 
 static inline void look_zero_vector(Vector4 *destination) {
@@ -104,24 +99,24 @@ void x1_look_limit_add(float *angle, float target, float step) {
 }
 
 /* Stores the look point selected by actor->lookMode in *place. Returns 0 when a point was found, 1 otherwise. */
-static int look_get_place(LookCharacter *x1_actor, LookAlignedVector4 *place) {
-    LookCharacter *target;
+static int look_get_place(Actor *x1_actor, LookAlignedVector4 *place) {
+    Actor *target;
     int result = 1;
-    LookEnemyTargetSlot *enemyEntry = 0;
-    unsigned short mode = x1_actor->lookMode;
+    EnemyLookTarget *enemyEntry = 0;
+    unsigned short mode = x1_actor->look_mode;
 
     if (x1_actor->number < LOOK_ENEMY_COUNT)
-        enemyEntry = &x1_enepc[x1_actor->number].targetSlot;
+        enemyEntry = &x1_enepc[x1_actor->number].look_target;
 
     switch (mode) {
     case LOOK_MODE_ENEMY_PLACE: {
-        LookAlignedVector4 *enemyPlace;
+        const float *enemyPlace;
 
         if (enemyEntry != 0) {
-            enemyPlace = enemyEntry->lookPlaceTarget;
+            enemyPlace = enemyEntry->lookat_point;
             if (enemyPlace != 0) {
                 result = 0;
-                *place = *enemyPlace;
+                memcpy(&place->v, enemyPlace, sizeof(place->v));
             }
         }
         break;
@@ -131,32 +126,38 @@ static int look_get_place(LookCharacter *x1_actor, LookAlignedVector4 *place) {
         result = 0;
         break;
     case LOOK_MODE_SELF:
-        look_copy_place(place, &x1_actor->worldPosition);
+        place->v.x = x1_actor->look_point[0];
+        place->v.y = x1_actor->look_point[1];
+        place->v.z = x1_actor->look_point[2];
+        place->v.w = x1_actor->look_eye_speed;
         result = 0;
         break;
     case LOOK_MODE_TARGET_HEAD: {
-        LookModelRecord *model;
+        const LookModelRecord *model;
 
-        target = x1_actor->lookTarget;
+        target = x1_actor->look_target;
         if (target == 0)
             break;
-        model = target->model;
+        model = target->modelResource;
         if (model != 0) {
             if (model->detail >= 8)
-                look_copy_place(place, &target->headPosition);
+                look_copy_place(place, &target->look_head_position);
             else
-                look_copy_place(place, &target->nearPosition);
+                look_copy_place(place, &target->globalPosition);
         }
         result = 0;
         break;
     }
-    case LOOK_MODE_TARGET_EYE:
-        target = x1_actor->lookTarget;
-        if (target == 0)
+    case LOOK_MODE_TARGET_EYE: {
+        /* The target of this mode is a map unit (Chr.look_unit). */
+        struct MapUnitRecord *unit = x1_actor->look_target;
+
+        if (unit == 0)
             break;
-        look_copy_place(place, &target->eyePosition);
+        look_copy_place(place, &unit->globalPosition);
         result = 0;
         break;
+    }
     }
     return result;
 }
@@ -170,14 +171,14 @@ void x1_LOOK_target_doit(void) {}
  * or limited when there is no place.
  */
 void *x1_LOOK_sebo_cont(JntWork *work, JntStaticChannel *channels, void *argument) {
-    LookCharacter *x1_actor = argument;
+    Actor *x1_actor = argument;
     Matrix4 matrix;
     Matrix4 rootMatrix;
     LookAlignedVector4 place;
     Vector4 localPlace;
 
     if (x1_actor != 0) {
-        float weight = x1_actor->lookWeight;
+        float weight = x1_actor->look_speed;
         LookJointElement *element = &work->elements[work->current_index];
 
         if (!(__builtin_fabsf(weight) < LOOK_SEBO_MIN_WEIGHT)) {
@@ -207,13 +208,13 @@ void *x1_LOOK_sebo_cont(JntWork *work, JntStaticChannel *channels, void *argumen
 
                             look_zero_vector(&targetAngle);
                             x1_xglVectorMulMat(&localPlace, matrix, &place.v);
-                            angle = &x1_actor->lookAngles[0][1];
+                            angle = &look_angles(x1_actor, 0)[1];
                             targetAngle.y = x1_xglAtan2(localPlace.x, localPlace.z);
                             x1_look_limit_add(angle, targetAngle.y, weight * LOOK_SEBO_STEP);
                         }
                         element->rotation[2] += *angle * LOOK_SEBO_ROTATION_SCALE;
                     } else {
-                        float *angle = &x1_actor->lookAngles[0][1];
+                        float *angle = &look_angles(x1_actor, 0)[1];
 
                         x1_look_limit(angle, weight * LOOK_SEBO_LIMIT);
                         element->rotation[2] += *angle * LOOK_SEBO_ROTATION_SCALE;
@@ -227,7 +228,7 @@ void *x1_LOOK_sebo_cont(JntWork *work, JntStaticChannel *channels, void *argumen
 
 /* Joint continuation for the head: aims it at the look place and adds its rotation to the joint element. */
 void *x1_LOOK_head_cont(JntWork *work, JntStaticChannel *channels, void *argument) {
-    LookCharacter *x1_actor = argument;
+    Actor *x1_actor = argument;
     Matrix4 matrix;
     Matrix4 rootMatrix;
     LookAlignedVector4 place;
@@ -239,8 +240,8 @@ void *x1_LOOK_head_cont(JntWork *work, JntStaticChannel *channels, void *argumen
     float horizontalDistance;
 
     if (x1_actor != 0) {
-        weight = x1_actor->lookWeight;
-        x1_actor->headFlags &= ~0x80U;
+        weight = x1_actor->look_speed;
+        x1_actor->drawEnv.flags &= ~0x80U;
         element = &work->elements[work->current_index];
         if (!(__builtin_fabsf(weight) < LOOK_HEAD_MIN_WEIGHT)) {
             if (weight <= 0.0f)
@@ -253,9 +254,9 @@ void *x1_LOOK_head_cont(JntWork *work, JntStaticChannel *channels, void *argumen
             x1_MATRIX_convert4(matrix, currentMatrix);
             x1_MATRIX_convert4(rootMatrix, work->root_matrix.elements);
             x1_xglMatrixMul(matrix, rootMatrix, matrix);
-            QuadwordCopy(&x1_actor->headPosition, matrix[3]);
-            x1_actor->headPositionValid = 1;
-            x1_actor->headPosition.y += LOOK_HEAD_POSITION_Y_OFFSET;
+            QuadwordCopy(&x1_actor->look_head_position, matrix[3]);
+            x1_actor->humanKind = 1;
+            x1_actor->look_head_position.y += LOOK_HEAD_POSITION_Y_OFFSET;
             /* Aim at the look place, clamping the head angles to their limits. */
             if (look_get_place(x1_actor, &place) == 0) {
                 place.v.w = 1.0f;
@@ -279,16 +280,16 @@ void *x1_LOOK_head_cont(JntWork *work, JntStaticChannel *channels, void *argumen
                 }
                 rotation.y *= LOOK_HEAD_Y_SCALE;
                 rotation.z *= LOOK_HEAD_Z_SCALE;
-                x1_look_limit_add(&x1_actor->lookAngles[1][1], rotation.y, weight * LOOK_HEAD_Y_STEP);
-                x1_look_limit_add(&x1_actor->lookAngles[1][2], rotation.z, weight * LOOK_HEAD_Z_STEP);
+                x1_look_limit_add(&look_angles(x1_actor, 1)[1], rotation.y, weight * LOOK_HEAD_Y_STEP);
+                x1_look_limit_add(&look_angles(x1_actor, 1)[2], rotation.z, weight * LOOK_HEAD_Z_STEP);
             } else {
-                x1_look_limit(&x1_actor->lookAngles[1][1], weight * LOOK_HEAD_Y_LIMIT);
-                x1_look_limit(&x1_actor->lookAngles[1][2], weight * LOOK_HEAD_Z_LIMIT);
+                x1_look_limit(&look_angles(x1_actor, 1)[1], weight * LOOK_HEAD_Y_LIMIT);
+                x1_look_limit(&look_angles(x1_actor, 1)[2], weight * LOOK_HEAD_Z_LIMIT);
             }
             /* Convert the look angles into the joint's rotation. */
             x1_xglMatrixUnit(matrix);
-            x1_xglMatrixRotX(matrix, matrix, x1_actor->lookAngles[1][2]);
-            x1_xglMatrixRotY(matrix, matrix, x1_actor->lookAngles[1][1]);
+            x1_xglMatrixRotX(matrix, matrix, look_angles(x1_actor, 1)[2]);
+            x1_xglMatrixRotY(matrix, matrix, look_angles(x1_actor, 1)[1]);
             element->rotation[0] += x1_xglAtan2(matrix[1][2], matrix[2][2]);
             element->rotation[1] -= x1_xglAsin(matrix[0][2]);
             element->rotation[2] += x1_xglAtan2(matrix[0][1], matrix[0][0]);
@@ -302,13 +303,13 @@ void *x1_LOOK_head_cont(JntWork *work, JntStaticChannel *channels, void *argumen
 static float s_fEyeOffset = 0.0f;
 
 void *x1_LOOK_eyeL_cont(JntWork *work, JntStaticChannel *channels, void *argument) {
-    LookCharacter *x1_actor = argument;
+    Actor *x1_actor = argument;
     s_fEyeOffset = LOOK_EYE_L_OFFSET;
     return x1_LOOK_eye_cont(work, channels, x1_actor, 0);
 }
 
 void *x1_LOOK_eyeR_cont(JntWork *work, JntStaticChannel *channels, void *argument) {
-    LookCharacter *x1_actor = argument;
+    Actor *x1_actor = argument;
     s_fEyeOffset = LOOK_EYE_R_OFFSET;
     return x1_LOOK_eye_cont(work, channels, x1_actor, 1);
 }
@@ -323,7 +324,7 @@ static const float s_aEyeDefault[1][4];
  * Joint continuation for one eye (side 0 for LOOK_eyeL_cont, 1 for LOOK_eyeR_cont): applies
  * the eye mode's angles, aims the eye at the look place and adds the per-side offsets.
  */
-void *x1_LOOK_eye_cont(LookJointWork *work, void *channels, LookCharacter *x1_actor, int side) {
+void *x1_LOOK_eye_cont(LookJointWork *work, void *channels, Actor *x1_actor, int side) {
     Matrix4 jointMatrix;
     Matrix4 rootMatrix;
     LookAlignedVector4 targetPlace;
@@ -338,22 +339,22 @@ void *x1_LOOK_eye_cont(LookJointWork *work, void *channels, LookCharacter *x1_ac
     float step;
     int controlled;
     unsigned int mode;
-    LookCharacter *owner;
-    LookModelRecord *model;
+    Actor *owner;
+    const LookModelRecord *model;
 
-    owner = x1_actor->eyeOwner;
+    owner = x1_actor->parent;
     if (owner != 0)
         x1_actor = owner;
     if (x1_actor != 0) {
-        eyeWeight = x1_actor->worldPosition.w;
+        eyeWeight = x1_actor->look_eye_speed;
         controlled = 0;
         element = work->elements + work->current_index;
-        eyes = x1_actor->eyes;
+        eyes = x1_actor->look_eyes;
         pitchScale = 1.0f;
         yawScale = pitchScale;
         if (eyeWeight <= 0.0f)
             eyeWeight = 1.0f;
-        model = x1_actor->model;
+        model = x1_actor->modelResource;
         if (model != 0) {
             const char *name = model->name;
             if (strstr(name, x1_eyeTargetShionName) || strstr(name, x1_eyeTargetKosmosName) ||
@@ -362,7 +363,7 @@ void *x1_LOOK_eye_cont(LookJointWork *work, void *channels, LookCharacter *x1_ac
                 yawScale *= LOOK_EYE_IDLE_SCALE;
             }
         }
-        mode = x1_actor->eyeMode;
+        mode = x1_actor->look_eye_control;
         switch (mode) {
         case EYE_MODE_IDLING:
             x1_look_limit_add(&eyes[side].yaw, s_aEyeIdling[eyes[side].frame][EYE_YAW],
@@ -385,8 +386,8 @@ void *x1_LOOK_eye_cont(LookJointWork *work, void *channels, LookCharacter *x1_ac
         case EYE_MODE_TRACK:
             yawScale = LOOK_EYE_TRACK_STEP;
             yawScale = eyeWeight * yawScale;
-            x1_look_limit_add(&eyes[side].yaw, x1_actor->eyeYaw, yawScale);
-            x1_look_limit_add(&eyes[side].pitch, x1_actor->eyePitch, yawScale);
+            x1_look_limit_add(&eyes[side].yaw, x1_actor->look_eye_angle[0], yawScale);
+            x1_look_limit_add(&eyes[side].pitch, x1_actor->look_eye_angle[1], yawScale);
             controlled = 1;
             break;
         case 7:
@@ -404,8 +405,8 @@ void *x1_LOOK_eye_cont(LookJointWork *work, void *channels, LookCharacter *x1_ac
         case 11:
         case 12:
             x1_look_limit_add(&eyes[side].yaw, s_aEyeControl[mode][EYE_YAW] * yawScale, s_aEyeControl[mode][EYE_STEP]);
-            x1_look_limit_add(&eyes[side].pitch, s_aEyeControl[x1_actor->eyeMode][EYE_PITCH] * pitchScale,
-                           s_aEyeControl[x1_actor->eyeMode][EYE_STEP]);
+            x1_look_limit_add(&eyes[side].pitch, s_aEyeControl[x1_actor->look_eye_control][EYE_PITCH] * pitchScale,
+                           s_aEyeControl[x1_actor->look_eye_control][EYE_STEP]);
             controlled = 1;
             break;
         case EYE_MODE_FIXED: controlled = 1; break;
@@ -438,21 +439,21 @@ void *x1_LOOK_eye_cont(LookJointWork *work, void *channels, LookCharacter *x1_ac
             step = LOOK_EYE_STEP;
             step = eyeWeight * step;
             angles.z = x1_xglAtan2(localPlace.y, horizontalDistance);
-            x1_look_limit_add(&x1_actor->lookAngles[side][0], angles.y, step);
-            x1_look_limit_add(&x1_actor->lookAngles[side][3], angles.z, step);
-            element->rotation[1] -= x1_actor->lookAngles[side][0] * LOOK_EYE_ROTATION_SCALE * LOOK_EYE_YAW_ROTATION_SCALE;
-            element->rotation[0] += x1_actor->lookAngles[side][3] * LOOK_EYE_ROTATION_SCALE * LOOK_EYE_ROTATION_SCALE;
+            x1_look_limit_add(&look_angles(x1_actor, side)[0], angles.y, step);
+            x1_look_limit_add(&look_angles(x1_actor, side)[3], angles.z, step);
+            element->rotation[1] -= look_angles(x1_actor, side)[0] * LOOK_EYE_ROTATION_SCALE * LOOK_EYE_YAW_ROTATION_SCALE;
+            element->rotation[0] += look_angles(x1_actor, side)[3] * LOOK_EYE_ROTATION_SCALE * LOOK_EYE_ROTATION_SCALE;
         } else {
             step = LOOK_EYE_LIMIT;
             step = eyeWeight * step;
-            x1_look_limit(&x1_actor->lookAngles[side][0], step);
-            x1_look_limit(&x1_actor->lookAngles[side][3], step);
-            element->rotation[1] -= x1_actor->lookAngles[side][0] * LOOK_EYE_ROTATION_SCALE * LOOK_EYE_YAW_ROTATION_SCALE;
-            element->rotation[0] += x1_actor->lookAngles[side][3] * LOOK_EYE_ROTATION_SCALE * LOOK_EYE_ROTATION_SCALE;
+            x1_look_limit(&look_angles(x1_actor, side)[0], step);
+            x1_look_limit(&look_angles(x1_actor, side)[3], step);
+            element->rotation[1] -= look_angles(x1_actor, side)[0] * LOOK_EYE_ROTATION_SCALE * LOOK_EYE_YAW_ROTATION_SCALE;
+            element->rotation[0] += look_angles(x1_actor, side)[3] * LOOK_EYE_ROTATION_SCALE * LOOK_EYE_ROTATION_SCALE;
         }
         /* Add the per-side eye offsets to the joint rotation. */
-        element->rotation[1] += x1_actor->eyeAngles[side][2];
-        element->rotation[0] += x1_actor->eyeAngles[side][3];
+        element->rotation[1] += eyes[side].yaw;
+        element->rotation[0] += eyes[side].pitch;
     }
     return channels;
 }

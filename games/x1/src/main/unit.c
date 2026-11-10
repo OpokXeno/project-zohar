@@ -220,9 +220,9 @@ extern void x1_SEQ_scaleUnitSPL(void *unit);
 
 const char x1_algorithmFieldName[10] = "algorithm";
 
-/* The actors. They hold real pointers and stay outside the range of script references:
- * a Chr object names its actor by a peer handle (x1_script_peers.h). */
-Actor x1_actor[ACTOR_COUNT] = {0};
+/* The actors (main/act_1.c). They hold real pointers and stay outside the range of script
+ * references: a Chr object names its actor by a peer handle (x1_script_peers.h). */
+extern Actor x1_actor[ACTOR_COUNT];
 
 static float defaultOffset_0043C1D0[4] = {0.0f, 0.0f, 0.0f, 0.0f};
 

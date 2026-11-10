@@ -7,6 +7,9 @@
 
 #include "shared.h"
 #include "main/look.h"
+#include "main/act_1.h"
+#include "main/enemy_1.h"
+#include "main/exm_2.h"
 #include "main/matrix_print.h"
 #include "main/jnt.h"
 #include "main/xgl_2.h"
@@ -60,61 +63,18 @@
 typedef JntInterruptElement LookJointElement;
 typedef struct JntWork LookJointWork;
 
-typedef struct LookEyeState {
-    int frame;
-    int timer;
-    float yaw;
-    float pitch;
-} LookEyeState;
+typedef struct ActorEyeState LookEyeState;
 
-typedef struct LookCharacter {
-    unsigned char unmodeled_000[0x70];
-    Vector4 nearPosition;
-    unsigned char number;
-    unsigned char unmodeled_081[2];
-    unsigned char headPositionValid;
-    unsigned char unmodeled_084[0x90 - 0x84];
-    Vector4 eyePosition;
-    unsigned char unmodeled_0a0[0x600 - 0xa0];
-    /*
-     * Look angle rows: [n][0] and [n][3] are eye n's yaw and pitch
-     * (LOOK_eye_cont), [0][1] the sebo angle, [1][1]/[1][2] the head Y/Z
-     * angles. A float row array, not Vector4: LOOK_eye_cont's [side] stores
-     * keep the 0x600 in the displacement.
-     */
-    float lookAngles[2][4];
-    Vector4 worldPosition;
-    Vector4 headPosition;
-    /*
-     * Eye states; LOOK_eye_cont reads each eye's yaw/pitch back as row
-     * elements [side][2]/[side][3] of the same storage.
-     */
-    union {
-        LookEyeState eyes[2];
-        float eyeAngles[2][4];
-    };
-    float eyeYaw;
-    float eyePitch;
-    unsigned char unmodeled_668[4];
-    float lookWeight;
-    unsigned char unmodeled_670[4];
-    unsigned short lookMode;
-    unsigned char unmodeled_676[2];
-    unsigned int eyeMode;
-    struct LookCharacter *lookTarget;
-    unsigned char unmodeled_680[0x8d0 - 0x680];
-    struct LookModelRecord *model;
-    unsigned char unmodeled_8d4[0x8fc - 0x8d4];
-    struct LookCharacter *eyeOwner;
-    unsigned char unmodeled_900[0x9a0 - 0x900];
-    unsigned int headFlags;
-} LookCharacter;
-
+/*
+ * The start of a model file as the look-at code reads it. The layout is the
+ * file's and has no pointers.
+ */
 typedef struct LookModelRecord {
     unsigned char unmodeled_00[0x11];
     char name[0x48 - 0x11];
     int detail;
 } LookModelRecord;
+_Static_assert(offsetof(LookModelRecord, detail) == 0x48, "model file layout");
 
 /* Four-float vector with 8-byte alignment. */
 typedef union LookAlignedVector4 {
@@ -127,9 +87,7 @@ void x1_xglVectorMulMat(Vector4 *destination, Matrix4 matrix, const Vector4 *sou
 void x1_xglMatrixRotX(Matrix4 destination, Matrix4 source, float angle);
 void x1_xglMatrixRotY(Matrix4 destination, Matrix4 source, float angle);
 float x1_xglAsin(float value);
-/* The look-at consumers (JntProductionConsumer). The argument is the actor. They are
- * declared here and not in main/look.h because act_2.c still declares them with an
- * integer argument. */
+/* The look-at consumers (JntProductionConsumer). The argument is the actor. */
 void *x1_LOOK_sebo_cont(JntWork *work, JntStaticChannel *channels, void *argument);
 void *x1_LOOK_head_cont(JntWork *work, JntStaticChannel *channels, void *argument);
 void *x1_LOOK_eyeL_cont(JntWork *work, JntStaticChannel *channels, void *argument);
