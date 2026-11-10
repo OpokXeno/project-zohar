@@ -1,0 +1,414 @@
+#include "zohar/zcfg.h"
+
+#include "zohar/zlog.h"
+
+#include <tomlc17.h>
+
+#include <atomic>
+#include <cerrno>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <vector>
+
+struct ZcfgOption {
+    std::string key;
+    int type = ZCFG_BOOL;
+    ZcfgMeta meta = {nullptr, ZCFG_APPLY_NOW};
+    std::string description_key;
+    /* Numbers are stored as one atomic so getters need no lock. */
+    std::atomic<int> int_value{0};
+    std::atomic<float> float_value{0.0f};
+    int int_default = 0, int_min = 0, int_max = 0;
+    float float_default = 0, float_min = 0, float_max = 0;
+    std::string string_value, string_default;
+    const char *const *enum_names = nullptr;
+    struct Callback {
+        void (*function)(void *);
+        void *user;
+    };
+    std::vector<Callback> callbacks;
+
+    void notify() {
+        for (const Callback &c : callbacks)
+            c.function(c.user);
+    }
+};
+
+struct ZcfgRegistry {
+    std::vector<std::unique_ptr<ZcfgOption>> options;
+};
+
+namespace {
+
+int log_channel() {
+    static const int channel = zlog_channel("cfg");
+    return channel;
+}
+
+ZcfgOption *add_option(ZcfgRegistry *r, const char *key, int type, const ZcfgMeta *meta) {
+    if (ZcfgOption *existing = zcfg_find(r, key)) {
+        ZDBG_ASSERT(existing->type == type);
+        return nullptr;
+    }
+    auto option = std::make_unique<ZcfgOption>();
+    option->key = key;
+    option->type = type;
+    if (meta) {
+        option->meta.apply = meta->apply;
+        if (meta->description_key)
+            option->description_key = meta->description_key;
+    }
+    r->options.push_back(std::move(option));
+    return r->options.back().get();
+}
+
+/* Writes a TOML basic string. */
+void write_string(FILE *f, const std::string &s) {
+    std::fputc('"', f);
+    for (unsigned char c : s) {
+        switch (c) {
+        case '"': std::fputs("\\\"", f); break;
+        case '\\': std::fputs("\\\\", f); break;
+        case '\n': std::fputs("\\n", f); break;
+        case '\r': std::fputs("\\r", f); break;
+        case '\t': std::fputs("\\t", f); break;
+        default:
+            if (c < 0x20 || c == 0x7f)
+                std::fprintf(f, "\\u%04X", c);
+            else
+                std::fputc(c, f);
+        }
+    }
+    std::fputc('"', f);
+}
+
+void apply_datum(ZcfgOption *o, const toml_datum_t &d) {
+    int result = Z_ERROR_FORMAT;
+    switch (o->type) {
+    case ZCFG_BOOL:
+        if (d.type == TOML_BOOLEAN)
+            result = zcfg_set_bool(o, d.u.boolean);
+        break;
+    case ZCFG_INT:
+        if (d.type == TOML_INT64)
+            result = (d.u.int64 < INT32_MIN || d.u.int64 > INT32_MAX) ? Z_ERROR_RANGE
+                                                                       : zcfg_set_int(o, static_cast<int>(d.u.int64));
+        break;
+    case ZCFG_ENUM:
+        if (d.type == TOML_STRING)
+            result = zcfg_set_from_text(o, d.u.s);
+        break;
+    case ZCFG_STRING:
+        if (d.type == TOML_STRING)
+            result = zcfg_set_string(o, d.u.s);
+        break;
+    case ZCFG_FLOAT:
+        if (d.type == TOML_FP64)
+            result = zcfg_set_float(o, static_cast<float>(d.u.fp64));
+        else if (d.type == TOML_INT64)
+            result = zcfg_set_float(o, static_cast<float>(d.u.int64));
+        break;
+    }
+    if (result != Z_OK)
+        zlog_write(log_channel(), ZLOG_WARN, "line %d: value of '%s' rejected (%s), default kept", d.lineno,
+                   o->key.c_str(), result == Z_ERROR_RANGE ? "out of range" : "wrong type");
+}
+
+void walk_table(ZcfgRegistry *r, const toml_datum_t &table, const std::string &prefix) {
+    for (int i = 0; i < table.u.tab.size; i++) {
+        std::string key = prefix.empty() ? table.u.tab.key[i] : prefix + "." + table.u.tab.key[i];
+        const toml_datum_t &value = table.u.tab.value[i];
+        if (ZcfgOption *o = zcfg_find(r, key.c_str()))
+            apply_datum(o, value);
+        else if (value.type == TOML_TABLE)
+            walk_table(r, value, key);
+        else
+            zlog_write(log_channel(), ZLOG_WARN, "line %d: unknown option '%s' skipped", value.lineno,
+                       key.c_str());
+    }
+}
+
+} // namespace
+
+ZcfgRegistry *zcfg_registry_create(void) {
+    return new ZcfgRegistry();
+}
+
+void zcfg_registry_destroy(ZcfgRegistry *r) {
+    delete r;
+}
+
+ZcfgOption *zcfg_register_bool(ZcfgRegistry *r, const char *key, bool default_value, const ZcfgMeta *meta) {
+    ZcfgOption *o = add_option(r, key, ZCFG_BOOL, meta);
+    if (!o)
+        return zcfg_find(r, key);
+    o->int_default = default_value;
+    o->int_min = 0;
+    o->int_max = 1;
+    o->int_value.store(default_value);
+    return o;
+}
+
+ZcfgOption *zcfg_register_int(ZcfgRegistry *r, const char *key, int default_value, int min, int max,
+                              const ZcfgMeta *meta) {
+    ZDBG_ASSERT(min <= default_value && default_value <= max);
+    ZcfgOption *o = add_option(r, key, ZCFG_INT, meta);
+    if (!o)
+        return zcfg_find(r, key);
+    o->int_default = default_value;
+    o->int_min = min;
+    o->int_max = max;
+    o->int_value.store(default_value);
+    return o;
+}
+
+ZcfgOption *zcfg_register_enum(ZcfgRegistry *r, const char *key, int default_value, const char *const *names,
+                               int count, const ZcfgMeta *meta) {
+    ZDBG_ASSERT(count > 0 && default_value >= 0 && default_value < count);
+    ZcfgOption *o = add_option(r, key, ZCFG_ENUM, meta);
+    if (!o)
+        return zcfg_find(r, key);
+    o->int_default = default_value;
+    o->int_min = 0;
+    o->int_max = count - 1;
+    o->enum_names = names;
+    o->int_value.store(default_value);
+    return o;
+}
+
+ZcfgOption *zcfg_register_string(ZcfgRegistry *r, const char *key, const char *default_value,
+                                 const ZcfgMeta *meta) {
+    ZcfgOption *o = add_option(r, key, ZCFG_STRING, meta);
+    if (!o)
+        return zcfg_find(r, key);
+    o->string_default = default_value ? default_value : "";
+    o->string_value = o->string_default;
+    return o;
+}
+
+ZcfgOption *zcfg_register_float(ZcfgRegistry *r, const char *key, float default_value, float min, float max,
+                                const ZcfgMeta *meta) {
+    ZDBG_ASSERT(min <= default_value && default_value <= max);
+    ZcfgOption *o = add_option(r, key, ZCFG_FLOAT, meta);
+    if (!o)
+        return zcfg_find(r, key);
+    o->float_default = default_value;
+    o->float_min = min;
+    o->float_max = max;
+    o->float_value.store(default_value);
+    return o;
+}
+
+ZcfgOption *zcfg_find(ZcfgRegistry *r, const char *key) {
+    for (auto &o : r->options) {
+        if (o->key == key)
+            return o.get();
+    }
+    return nullptr;
+}
+
+int zcfg_count(const ZcfgRegistry *r) {
+    return static_cast<int>(r->options.size());
+}
+
+ZcfgOption *zcfg_at(ZcfgRegistry *r, int index) {
+    if (index < 0 || index >= zcfg_count(r))
+        return nullptr;
+    return r->options[static_cast<size_t>(index)].get();
+}
+
+const char *zcfg_key(const ZcfgOption *o) {
+    return o->key.c_str();
+}
+int zcfg_type(const ZcfgOption *o) {
+    return o->type;
+}
+int zcfg_apply(const ZcfgOption *o) {
+    return o->meta.apply;
+}
+const char *zcfg_description_key(const ZcfgOption *o) {
+    return o->description_key.empty() ? nullptr : o->description_key.c_str();
+}
+
+bool zcfg_is_default(const ZcfgOption *o) {
+    switch (o->type) {
+    case ZCFG_STRING: return o->string_value == o->string_default;
+    case ZCFG_FLOAT: return o->float_value.load() == o->float_default;
+    default: return o->int_value.load() == o->int_default;
+    }
+}
+
+void zcfg_reset(ZcfgOption *o) {
+    switch (o->type) {
+    case ZCFG_STRING: zcfg_set_string(o, o->string_default.c_str()); break;
+    case ZCFG_FLOAT: zcfg_set_float(o, o->float_default); break;
+    default: zcfg_set_int(o, o->int_default); break;
+    }
+}
+
+void zcfg_range(const ZcfgOption *o, double *min, double *max) {
+    if (o->type == ZCFG_FLOAT) {
+        *min = o->float_min;
+        *max = o->float_max;
+    } else {
+        *min = o->int_min;
+        *max = o->int_max;
+    }
+}
+
+const char *zcfg_enum_name(const ZcfgOption *o, int value) {
+    if (o->type != ZCFG_ENUM || value < 0 || value > o->int_max)
+        return nullptr;
+    return o->enum_names[value];
+}
+
+bool zcfg_get_bool(const ZcfgOption *o) {
+    return o->int_value.load(std::memory_order_relaxed) != 0;
+}
+int zcfg_get_int(const ZcfgOption *o) {
+    return o->int_value.load(std::memory_order_relaxed);
+}
+float zcfg_get_float(const ZcfgOption *o) {
+    return o->float_value.load(std::memory_order_relaxed);
+}
+const char *zcfg_get_string(const ZcfgOption *o) {
+    return o->string_value.c_str();
+}
+
+int zcfg_set_bool(ZcfgOption *o, bool value) {
+    if (o->type != ZCFG_BOOL)
+        return Z_ERROR_INVALID_ARGUMENT;
+    return zcfg_set_int(o, value ? 1 : 0);
+}
+
+int zcfg_set_int(ZcfgOption *o, int value) {
+    if (o->type != ZCFG_INT && o->type != ZCFG_ENUM && o->type != ZCFG_BOOL)
+        return Z_ERROR_INVALID_ARGUMENT;
+    if (value < o->int_min || value > o->int_max)
+        return Z_ERROR_RANGE;
+    if (o->int_value.exchange(value) != value)
+        o->notify();
+    return Z_OK;
+}
+
+int zcfg_set_float(ZcfgOption *o, float value) {
+    if (o->type != ZCFG_FLOAT)
+        return Z_ERROR_INVALID_ARGUMENT;
+    if (!(value >= o->float_min && value <= o->float_max))
+        return Z_ERROR_RANGE;
+    if (o->float_value.exchange(value) != value)
+        o->notify();
+    return Z_OK;
+}
+
+int zcfg_set_string(ZcfgOption *o, const char *value) {
+    if (o->type != ZCFG_STRING || !value)
+        return Z_ERROR_INVALID_ARGUMENT;
+    if (o->string_value != value) {
+        o->string_value = value;
+        o->notify();
+    }
+    return Z_OK;
+}
+
+int zcfg_set_from_text(ZcfgOption *o, const char *text) {
+    switch (o->type) {
+    case ZCFG_BOOL:
+        if (!std::strcmp(text, "true") || !std::strcmp(text, "1") || !std::strcmp(text, "on"))
+            return zcfg_set_bool(o, true);
+        if (!std::strcmp(text, "false") || !std::strcmp(text, "0") || !std::strcmp(text, "off"))
+            return zcfg_set_bool(o, false);
+        return Z_ERROR_FORMAT;
+    case ZCFG_ENUM:
+        for (int i = 0; i <= o->int_max; i++) {
+            if (!std::strcmp(o->enum_names[i], text))
+                return zcfg_set_int(o, i);
+        }
+        [[fallthrough]];
+    case ZCFG_INT: {
+        char *end = nullptr;
+        errno = 0;
+        long value = std::strtol(text, &end, 0);
+        if (end == text || *end != '\0' || errno != 0)
+            return Z_ERROR_FORMAT;
+        if (value < INT32_MIN || value > INT32_MAX)
+            return Z_ERROR_RANGE;
+        return zcfg_set_int(o, static_cast<int>(value));
+    }
+    case ZCFG_FLOAT: {
+        char *end = nullptr;
+        float value = std::strtof(text, &end);
+        if (end == text || *end != '\0')
+            return Z_ERROR_FORMAT;
+        return zcfg_set_float(o, value);
+    }
+    case ZCFG_STRING: return zcfg_set_string(o, text);
+    }
+    return Z_ERROR_INVALID_ARGUMENT;
+}
+
+void zcfg_on_change(ZcfgOption *o, void (*callback)(void *user), void *user) {
+    o->callbacks.push_back({callback, user});
+}
+
+int zcfg_load(ZcfgRegistry *r, const char *path) {
+    FILE *f = std::fopen(path, "rb");
+    if (!f)
+        return Z_ERROR_NOT_FOUND;
+    toml_result_t result = toml_parse_file(f);
+    std::fclose(f);
+    if (!result.ok) {
+        zlog_write(log_channel(), ZLOG_ERROR, "%s: %s", path, result.errmsg);
+        toml_free(result);
+        return Z_ERROR_FORMAT;
+    }
+    walk_table(r, result.toptab, "");
+    toml_free(result);
+    return Z_OK;
+}
+
+int zcfg_save(ZcfgRegistry *r, const char *path) {
+    /* Written to a neighbour file first so a failed write keeps the old settings. */
+    std::string temp_path = std::string(path) + ".tmp";
+    FILE *f = std::fopen(temp_path.c_str(), "wb");
+    if (!f)
+        return Z_ERROR_IO;
+    for (auto &o : r->options) {
+        if (zcfg_is_default(o.get()))
+            continue;
+        /* Dotted keys of bare segments are valid TOML as they are. */
+        std::fprintf(f, "%s = ", o->key.c_str());
+        switch (o->type) {
+        case ZCFG_BOOL: std::fputs(zcfg_get_bool(o.get()) ? "true" : "false", f); break;
+        case ZCFG_INT: std::fprintf(f, "%d", zcfg_get_int(o.get())); break;
+        case ZCFG_ENUM: write_string(f, o->enum_names[zcfg_get_int(o.get())]); break;
+        case ZCFG_STRING: write_string(f, o->string_value); break;
+        case ZCFG_FLOAT: {
+            char text[64];
+            std::snprintf(text, sizeof(text), "%.9g", static_cast<double>(zcfg_get_float(o.get())));
+            if (!std::strpbrk(text, ".en")) /* TOML floats need a fraction or an exponent */
+                std::strcat(text, ".0");
+            std::fputs(text, f);
+            break;
+        }
+        }
+        std::fputc('\n', f);
+    }
+    bool ok = std::ferror(f) == 0;
+    ok = std::fclose(f) == 0 && ok;
+    if (!ok) {
+        std::remove(temp_path.c_str());
+        return Z_ERROR_IO;
+    }
+#ifdef _WIN32
+    std::remove(path);
+#endif
+    if (std::rename(temp_path.c_str(), path) != 0)
+        return Z_ERROR_IO;
+    return Z_OK;
+}

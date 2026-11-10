@@ -1,0 +1,501 @@
+#include "zohar/zp.h"
+
+#include "zohar/zlog.h"
+
+#include <SDL3/SDL.h>
+
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <ctime>
+#include <string>
+#include <vector>
+
+#if defined(__linux__)
+#include <unistd.h>
+#endif
+
+struct ZpWindow {
+    SDL_Window *window = nullptr;
+    int mode = ZP_WINDOWED;
+    int windowed_width = 0, windowed_height = 0;
+};
+
+namespace {
+
+struct State {
+    bool started = false;
+    bool portable = false;
+    std::string app_name = "zohar";
+    std::string data_root;
+    SDL_Event last_event;
+};
+
+State g;
+
+int log_channel() {
+    static const int channel = zlog_channel("platform");
+    return channel;
+}
+
+int millihertz(const SDL_DisplayMode *mode) {
+    if (!mode)
+        return 0;
+    if (mode->refresh_rate_denominator > 0)
+        return static_cast<int>(static_cast<int64_t>(mode->refresh_rate_numerator) * 1000 /
+                                mode->refresh_rate_denominator);
+    return static_cast<int>(std::lround(static_cast<double>(mode->refresh_rate) * 1000.0));
+}
+
+SDL_DisplayID display_id_at(int index) {
+    int count = 0;
+    SDL_DisplayID *ids = SDL_GetDisplays(&count);
+    SDL_DisplayID id = 0;
+    if (ids && index >= 0 && index < count)
+        id = ids[index];
+    else
+        id = SDL_GetPrimaryDisplay();
+    SDL_free(ids);
+    return id;
+}
+
+int display_index_of(SDL_DisplayID id) {
+    int count = 0;
+    SDL_DisplayID *ids = SDL_GetDisplays(&count);
+    int index = 0;
+    for (int i = 0; ids && i < count; i++) {
+        if (ids[i] == id)
+            index = i;
+    }
+    SDL_free(ids);
+    return index;
+}
+
+int copy_path(const std::string &path, char *out, size_t size) {
+    if (path.size() + 1 > size)
+        return Z_ERROR_RANGE;
+    std::memcpy(out, path.c_str(), path.size() + 1);
+    return Z_OK;
+}
+
+} // namespace
+
+int zp_init(const char *app_name) {
+    if (g.started)
+        return Z_OK;
+    if (app_name)
+        g.app_name = app_name;
+    SDL_SetAppMetadata(g.app_name.c_str(), nullptr, nullptr);
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD | SDL_INIT_EVENTS)) {
+        /* Tools and tests run without a display: time and folders still work. */
+        zlog_write(log_channel(), ZLOG_WARN, "video start failed (%s), continuing without a display",
+                   SDL_GetError());
+        if (!SDL_Init(SDL_INIT_EVENTS))
+            return Z_ERROR_GENERIC;
+    }
+    const char *base = SDL_GetBasePath();
+    if (base) {
+        std::string marker = std::string(base) + "portable.txt";
+        g.portable = SDL_GetPathInfo(marker.c_str(), nullptr);
+    }
+    g.started = true;
+    return Z_OK;
+}
+
+void zp_shutdown(void) {
+    if (!g.started)
+        return;
+    SDL_Quit();
+    g.started = false;
+}
+
+bool zp_is_portable(void) {
+    return g.portable;
+}
+
+void zp_set_data_root(const char *root) {
+    g.data_root = root ? root : "";
+    if (!g.data_root.empty() && g.data_root.back() != '/' && g.data_root.back() != '\\')
+        g.data_root += '/';
+}
+
+ZpWindow *zp_window_create(const ZpWindowDesc *desc) {
+    SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
+    if (desc->hidden)
+        flags |= SDL_WINDOW_HIDDEN;
+    SDL_PropertiesID props = SDL_CreateProperties();
+    SDL_SetStringProperty(props, SDL_PROP_WINDOW_CREATE_TITLE_STRING, desc->title ? desc->title : "");
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, desc->width);
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, desc->height);
+    SDL_DisplayID display = display_id_at(desc->display);
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_X_NUMBER, SDL_WINDOWPOS_CENTERED_DISPLAY(display));
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_Y_NUMBER, SDL_WINDOWPOS_CENTERED_DISPLAY(display));
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_FLAGS_NUMBER, static_cast<Sint64>(flags));
+    SDL_Window *window = SDL_CreateWindowWithProperties(props);
+    SDL_DestroyProperties(props);
+    if (!window) {
+        zlog_write(log_channel(), ZLOG_ERROR, "window creation failed: %s", SDL_GetError());
+        return nullptr;
+    }
+    ZpWindow *w = new ZpWindow();
+    w->window = window;
+    w->windowed_width = desc->width;
+    w->windowed_height = desc->height;
+    if (desc->mode != ZP_WINDOWED)
+        zp_window_set_mode(w, desc->mode, desc->display, 0, 0, 0);
+    return w;
+}
+
+void zp_window_destroy(ZpWindow *w) {
+    if (!w)
+        return;
+    SDL_DestroyWindow(w->window);
+    delete w;
+}
+
+int zp_window_set_mode(ZpWindow *w, int mode, int display, int width, int height, int refresh_millihertz) {
+    SDL_DisplayID id = display >= 0 ? display_id_at(display) : SDL_GetDisplayForWindow(w->window);
+    if (!id)
+        id = SDL_GetPrimaryDisplay();
+
+    if (mode == ZP_WINDOWED) {
+        SDL_SetWindowFullscreen(w->window, false);
+        if (width > 0 && height > 0) {
+            w->windowed_width = width;
+            w->windowed_height = height;
+        }
+        SDL_SetWindowSize(w->window, w->windowed_width, w->windowed_height);
+        if (display >= 0)
+            SDL_SetWindowPosition(w->window, SDL_WINDOWPOS_CENTERED_DISPLAY(id),
+                                  SDL_WINDOWPOS_CENTERED_DISPLAY(id));
+        SDL_SyncWindow(w->window);
+        w->mode = ZP_WINDOWED;
+        return w->mode;
+    }
+
+    /* A fullscreen window opens on the display that holds it, so move it first. */
+    if (SDL_GetDisplayForWindow(w->window) != id) {
+        SDL_SetWindowFullscreen(w->window, false);
+        SDL_SetWindowPosition(w->window, SDL_WINDOWPOS_CENTERED_DISPLAY(id), SDL_WINDOWPOS_CENTERED_DISPLAY(id));
+        SDL_SyncWindow(w->window);
+    }
+
+    if (mode == ZP_EXCLUSIVE) {
+        const SDL_DisplayMode *desktop = SDL_GetDesktopDisplayMode(id);
+        int want_w = width > 0 ? width : (desktop ? desktop->w : 0);
+        int want_h = height > 0 ? height : (desktop ? desktop->h : 0);
+        float want_rate = refresh_millihertz > 0 ? static_cast<float>(refresh_millihertz) / 1000.0f
+                                                 : (desktop ? desktop->refresh_rate : 0.0f);
+        SDL_DisplayMode closest;
+        bool ok = SDL_GetClosestFullscreenDisplayMode(id, want_w, want_h, want_rate, true, &closest) &&
+                  SDL_SetWindowFullscreenMode(w->window, &closest) && SDL_SetWindowFullscreen(w->window, true) &&
+                  SDL_SyncWindow(w->window);
+        if (ok && SDL_GetWindowFullscreenMode(w->window) != nullptr) {
+            w->mode = ZP_EXCLUSIVE;
+            return w->mode;
+        }
+        zlog_write(log_channel(), ZLOG_WARN, "exclusive fullscreen refused (%s), using borderless",
+                   SDL_GetError());
+    }
+
+    SDL_SetWindowFullscreenMode(w->window, nullptr);
+    SDL_SetWindowFullscreen(w->window, true);
+    SDL_SyncWindow(w->window);
+    w->mode = ZP_BORDERLESS;
+    return w->mode;
+}
+
+int zp_window_get_mode(ZpWindow *w) {
+    return w->mode;
+}
+
+void zp_window_get_drawable(ZpWindow *w, int *width, int *height, float *scale) {
+    int pw = 0, ph = 0;
+    SDL_GetWindowSizeInPixels(w->window, &pw, &ph);
+    if (width)
+        *width = pw;
+    if (height)
+        *height = ph;
+    if (scale)
+        *scale = SDL_GetWindowDisplayScale(w->window);
+}
+
+int zp_window_native_handle(ZpWindow *w, ZpNativeHandle *out) {
+    SDL_PropertiesID props = SDL_GetWindowProperties(w->window);
+    out->kind = ZP_NATIVE_NONE;
+    out->a = nullptr;
+    out->b = 0;
+#if defined(SDL_PLATFORM_WIN32)
+    out->a = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr);
+    out->b = reinterpret_cast<uintptr_t>(SDL_GetPointerProperty(props, SDL_PROP_WINDOW_WIN32_INSTANCE_POINTER, nullptr));
+    if (out->a)
+        out->kind = ZP_NATIVE_WIN32;
+#elif defined(SDL_PLATFORM_MACOS)
+    SDL_MetalView view = SDL_Metal_CreateView(w->window);
+    out->a = view ? SDL_Metal_GetLayer(view) : nullptr;
+    if (out->a)
+        out->kind = ZP_NATIVE_METAL;
+#else
+    const char *driver = SDL_GetCurrentVideoDriver();
+    if (driver && !std::strcmp(driver, "wayland")) {
+        out->a = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_WAYLAND_DISPLAY_POINTER, nullptr);
+        out->b = reinterpret_cast<uintptr_t>(
+            SDL_GetPointerProperty(props, SDL_PROP_WINDOW_WAYLAND_SURFACE_POINTER, nullptr));
+        if (out->a && out->b)
+            out->kind = ZP_NATIVE_WAYLAND;
+    } else if (driver && !std::strcmp(driver, "x11")) {
+        out->a = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_X11_DISPLAY_POINTER, nullptr);
+        out->b = static_cast<uintptr_t>(SDL_GetNumberProperty(props, SDL_PROP_WINDOW_X11_WINDOW_NUMBER, 0));
+        if (out->a && out->b)
+            out->kind = ZP_NATIVE_X11;
+    }
+#endif
+    return out->kind == ZP_NATIVE_NONE ? Z_ERROR_UNSUPPORTED : Z_OK;
+}
+
+int zp_window_display(ZpWindow *w) {
+    return display_index_of(SDL_GetDisplayForWindow(w->window));
+}
+
+void zp_window_set_title(ZpWindow *w, const char *title) {
+    SDL_SetWindowTitle(w->window, title);
+}
+
+void zp_window_show(ZpWindow *w) {
+    SDL_ShowWindow(w->window);
+}
+
+void *zp_window_library_handle(ZpWindow *w) {
+    return w->window;
+}
+
+void zp_window_text_input(ZpWindow *w, bool enabled) {
+    if (enabled)
+        SDL_StartTextInput(w->window);
+    else
+        SDL_StopTextInput(w->window);
+}
+
+int zp_display_list(ZpDisplayInfo *out, int max) {
+    int count = 0;
+    SDL_DisplayID *ids = SDL_GetDisplays(&count);
+    if (!ids)
+        return 0;
+    for (int i = 0; i < count && i < max; i++) {
+        ZpDisplayInfo &info = out[i];
+        std::memset(&info, 0, sizeof(info));
+        const char *name = SDL_GetDisplayName(ids[i]);
+        std::snprintf(info.name, sizeof(info.name), "%s", name ? name : "display");
+        SDL_Rect bounds;
+        if (SDL_GetDisplayBounds(ids[i], &bounds)) {
+            info.x = bounds.x;
+            info.y = bounds.y;
+            info.width = bounds.w;
+            info.height = bounds.h;
+        }
+        info.content_scale = SDL_GetDisplayContentScale(ids[i]);
+        info.refresh_millihertz = millihertz(SDL_GetDesktopDisplayMode(ids[i]));
+        int mode_count = 0;
+        SDL_DisplayMode **modes = SDL_GetFullscreenDisplayModes(ids[i], &mode_count);
+        info.mode_count = modes ? mode_count : 0;
+        SDL_free(modes);
+    }
+    SDL_free(ids);
+    return count;
+}
+
+int zp_display_modes(int display, ZpDisplayMode *out, int max) {
+    int count = 0;
+    SDL_DisplayMode **modes = SDL_GetFullscreenDisplayModes(display_id_at(display), &count);
+    if (!modes)
+        return 0;
+    for (int i = 0; i < count && i < max; i++) {
+        out[i].width = modes[i]->w;
+        out[i].height = modes[i]->h;
+        out[i].refresh_millihertz = millihertz(modes[i]);
+    }
+    SDL_free(modes);
+    return count;
+}
+
+int zp_poll_event(ZpEvent *out) {
+    while (SDL_PollEvent(&g.last_event)) {
+        const SDL_Event &e = g.last_event;
+        std::memset(out, 0, sizeof(*out));
+        out->native = &g.last_event;
+        switch (e.type) {
+        case SDL_EVENT_QUIT:
+        case SDL_EVENT_WINDOW_CLOSE_REQUESTED: out->type = ZP_EVENT_QUIT; return 1;
+        case SDL_EVENT_WINDOW_FOCUS_GAINED: out->type = ZP_EVENT_FOCUS_GAINED; return 1;
+        case SDL_EVENT_WINDOW_FOCUS_LOST: out->type = ZP_EVENT_FOCUS_LOST; return 1;
+        case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+            out->type = ZP_EVENT_RESIZED;
+            out->a = e.window.data1;
+            out->b = e.window.data2;
+            return 1;
+        case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
+        case SDL_EVENT_DISPLAY_ADDED:
+        case SDL_EVENT_DISPLAY_REMOVED: out->type = ZP_EVENT_DISPLAY_CHANGED; return 1;
+        case SDL_EVENT_KEY_DOWN:
+            out->type = ZP_EVENT_KEY_DOWN;
+            out->a = static_cast<int>(e.key.scancode);
+            out->b = e.key.repeat ? 1 : 0;
+            return 1;
+        case SDL_EVENT_KEY_UP:
+            out->type = ZP_EVENT_KEY_UP;
+            out->a = static_cast<int>(e.key.scancode);
+            return 1;
+        case SDL_EVENT_TEXT_INPUT:
+            out->type = ZP_EVENT_TEXT;
+            std::snprintf(out->text, sizeof(out->text), "%s", e.text.text);
+            return 1;
+        case SDL_EVENT_MOUSE_MOTION: {
+            out->type = ZP_EVENT_MOUSE_MOVE;
+            SDL_Window *window = SDL_GetWindowFromID(e.motion.windowID);
+            float density = window ? SDL_GetWindowPixelDensity(window) : 1.0f;
+            out->x = e.motion.x * density;
+            out->y = e.motion.y * density;
+            return 1;
+        }
+        case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        case SDL_EVENT_MOUSE_BUTTON_UP:
+            out->type = ZP_EVENT_MOUSE_BUTTON;
+            out->a = e.button.button;
+            out->b = e.button.down ? 1 : 0;
+            return 1;
+        case SDL_EVENT_MOUSE_WHEEL:
+            out->type = ZP_EVENT_MOUSE_WHEEL;
+            out->x = e.wheel.x;
+            out->y = e.wheel.y;
+            return 1;
+        case SDL_EVENT_GAMEPAD_ADDED:
+            out->type = ZP_EVENT_GAMEPAD_ADDED;
+            out->a = static_cast<int>(e.gdevice.which);
+            return 1;
+        case SDL_EVENT_GAMEPAD_REMOVED:
+            out->type = ZP_EVENT_GAMEPAD_REMOVED;
+            out->a = static_cast<int>(e.gdevice.which);
+            return 1;
+        case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+        case SDL_EVENT_GAMEPAD_BUTTON_UP:
+            out->type = ZP_EVENT_GAMEPAD_BUTTON;
+            out->a = static_cast<int>(e.gbutton.which);
+            out->b = e.gbutton.button;
+            out->c = e.gbutton.down ? 1 : 0;
+            return 1;
+        case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+            out->type = ZP_EVENT_GAMEPAD_AXIS;
+            out->a = static_cast<int>(e.gaxis.which);
+            out->b = e.gaxis.axis;
+            out->c = e.gaxis.value;
+            return 1;
+        default: break; /* not an event the base reports */
+        }
+    }
+    return 0;
+}
+
+uint64_t zp_time_ns(void) {
+    return SDL_GetTicksNS();
+}
+
+void zp_sleep_until_ns(uint64_t t) {
+    /* Sleep in the kernel up to the last half millisecond, then yield. No long spin:
+     * the design target has two cores. */
+    const uint64_t margin = 500000;
+    for (;;) {
+        uint64_t now = SDL_GetTicksNS();
+        if (now >= t)
+            return;
+        uint64_t left = t - now;
+        if (left > margin)
+            SDL_DelayNS(left - margin);
+        else
+            SDL_DelayPrecise(left);
+    }
+}
+
+void zp_wall_clock(ZpDateTime *out) {
+    std::time_t now = std::time(nullptr);
+    std::tm local{};
+#ifdef _WIN32
+    localtime_s(&local, &now);
+#else
+    localtime_r(&now, &local);
+#endif
+    out->year = local.tm_year + 1900;
+    out->month = local.tm_mon + 1;
+    out->day = local.tm_mday;
+    out->hour = local.tm_hour;
+    out->minute = local.tm_min;
+    out->second = local.tm_sec;
+    out->weekday = local.tm_wday;
+}
+
+int zp_path(int which, char *out, size_t size) {
+    const char *base = SDL_GetBasePath();
+    std::string exe_dir = base ? base : "./";
+    if (which == ZP_PATH_EXECUTABLE)
+        return copy_path(exe_dir, out, size);
+
+    static const char *const kSub[] = {"", "data/", "config/", "cache/"};
+    if (which < ZP_PATH_USER_DATA || which > ZP_PATH_CACHE)
+        return Z_ERROR_INVALID_ARGUMENT;
+
+    std::string path;
+    if (!g.data_root.empty()) {
+        path = g.data_root + kSub[which];
+    } else if (g.portable) {
+        path = exe_dir + kSub[which];
+    } else {
+        char *pref = SDL_GetPrefPath(nullptr, g.app_name.c_str());
+        if (!pref)
+            return Z_ERROR_IO;
+        path = std::string(pref) + kSub[which];
+        SDL_free(pref);
+    }
+    if (!SDL_CreateDirectory(path.c_str()))
+        return Z_ERROR_IO;
+    return copy_path(path, out, size);
+}
+
+int zp_spawn_self(const char *const *argv, int *exit_code) {
+    const char *base = SDL_GetBasePath();
+    if (!base)
+        return Z_ERROR_IO;
+    /* The executable's own path: the base folder plus the name the system reports. */
+    std::string exe;
+#if defined(__linux__)
+    char link[4096];
+    ssize_t n = readlink("/proc/self/exe", link, sizeof(link) - 1);
+    if (n > 0)
+        exe.assign(link, static_cast<size_t>(n));
+#endif
+    if (exe.empty()) {
+        const char *name = SDL_GetAppMetadataProperty(SDL_PROP_APP_METADATA_NAME_STRING);
+        exe = std::string(base) + (name ? name : "zohar");
+#ifdef _WIN32
+        exe += ".exe";
+#endif
+    }
+    std::vector<const char *> args;
+    args.push_back(exe.c_str());
+    for (int i = 0; argv && argv[i]; i++)
+        args.push_back(argv[i]);
+    args.push_back(nullptr);
+    SDL_Process *process = SDL_CreateProcess(args.data(), false);
+    if (!process) {
+        zlog_write(log_channel(), ZLOG_ERROR, "could not start %s: %s", exe.c_str(), SDL_GetError());
+        return Z_ERROR_IO;
+    }
+    int code = -1;
+    SDL_WaitProcess(process, true, &code);
+    SDL_DestroyProcess(process);
+    if (exit_code)
+        *exit_code = code;
+    return Z_OK;
+}
+
+void zp_message_box(const char *title, const char *text, bool is_error) {
+    SDL_ShowSimpleMessageBox(is_error ? SDL_MESSAGEBOX_ERROR : SDL_MESSAGEBOX_INFORMATION, title, text, nullptr);
+}

@@ -1,0 +1,14 @@
+function(zohar_test name)
+    add_executable(${name} ${ARGN})
+    target_link_libraries(${name} PRIVATE zohar_base zohar_warnings)
+    target_include_directories(${name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    add_test(NAME ${name} COMMAND ${name} ${CMAKE_CURRENT_BINARY_DIR})
+endfunction()
+
+zohar_test(test_zlog test_zlog.cpp)
+zohar_test(test_zcfg test_zcfg.cpp)
+zohar_test(test_zp test_zp.cpp)
+
+# The program starts, opens a hidden window, runs three frames and ends.
+add_test(NAME app_smoke COMMAND zohar --smoke-test --data-dir ${CMAKE_CURRENT_BINARY_DIR}/app_smoke_root)
+set_tests_properties(app_smoke test_zp PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy")

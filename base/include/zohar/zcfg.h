@@ -1,0 +1,77 @@
+/* Settings: a registry of typed options, loaded from and saved to TOML.
+ *
+ * Keys are dotted names such as "video.vsync". A saved file holds only the
+ * options whose value differs from the default. Options are registered at
+ * start from one thread. Getters may be called from any thread. Setters,
+ * load and save are for the main thread. */
+#ifndef ZOHAR_ZCFG_H
+#define ZOHAR_ZCFG_H
+
+#include "zohar/zbase.h"
+
+ZOHAR_EXTERN_C_BEGIN
+
+typedef struct ZcfgRegistry ZcfgRegistry;
+typedef struct ZcfgOption ZcfgOption;
+
+/* When a changed value takes effect. */
+typedef enum ZcfgApply { ZCFG_APPLY_NOW = 0, ZCFG_APPLY_NEXT_SCENE = 1, ZCFG_APPLY_RESTART = 2 } ZcfgApply;
+typedef enum ZcfgType { ZCFG_BOOL = 0, ZCFG_INT = 1, ZCFG_ENUM = 2, ZCFG_STRING = 3, ZCFG_FLOAT = 4 } ZcfgType;
+
+typedef struct ZcfgMeta {
+    const char *description_key; /* key of the description in the text tables, may be null */
+    int apply;                   /* ZcfgApply */
+} ZcfgMeta;
+
+ZcfgRegistry *zcfg_registry_create(void);
+void zcfg_registry_destroy(ZcfgRegistry *r);
+
+/* Registration. Registering an existing key returns the existing option.
+ * The names array of an enum must outlive the registry. */
+ZcfgOption *zcfg_register_bool(ZcfgRegistry *r, const char *key, bool default_value, const ZcfgMeta *meta);
+ZcfgOption *zcfg_register_int(ZcfgRegistry *r, const char *key, int default_value, int min, int max,
+                              const ZcfgMeta *meta);
+ZcfgOption *zcfg_register_enum(ZcfgRegistry *r, const char *key, int default_value, const char *const *names,
+                               int count, const ZcfgMeta *meta);
+ZcfgOption *zcfg_register_string(ZcfgRegistry *r, const char *key, const char *default_value,
+                                 const ZcfgMeta *meta);
+ZcfgOption *zcfg_register_float(ZcfgRegistry *r, const char *key, float default_value, float min, float max,
+                                const ZcfgMeta *meta);
+
+ZcfgOption *zcfg_find(ZcfgRegistry *r, const char *key); /* null if absent */
+int zcfg_count(const ZcfgRegistry *r);
+ZcfgOption *zcfg_at(ZcfgRegistry *r, int index);
+
+const char *zcfg_key(const ZcfgOption *o);
+int zcfg_type(const ZcfgOption *o);
+int zcfg_apply(const ZcfgOption *o);
+const char *zcfg_description_key(const ZcfgOption *o);
+bool zcfg_is_default(const ZcfgOption *o);
+void zcfg_reset(ZcfgOption *o);
+void zcfg_range(const ZcfgOption *o, double *min, double *max);
+const char *zcfg_enum_name(const ZcfgOption *o, int value); /* null if out of range */
+
+bool zcfg_get_bool(const ZcfgOption *o);
+int zcfg_get_int(const ZcfgOption *o); /* also the value of an enum */
+float zcfg_get_float(const ZcfgOption *o);
+const char *zcfg_get_string(const ZcfgOption *o); /* valid until the next set of this option */
+
+/* Setters return Z_ERROR_RANGE for a value outside the range and leave the option unchanged. */
+int zcfg_set_bool(ZcfgOption *o, bool value);
+int zcfg_set_int(ZcfgOption *o, int value);
+int zcfg_set_float(ZcfgOption *o, float value);
+int zcfg_set_string(ZcfgOption *o, const char *value);
+/* Parses text according to the option's type. Enums accept a name or a number. */
+int zcfg_set_from_text(ZcfgOption *o, const char *text);
+
+/* The callback runs after each change of value, on the thread that made it. */
+void zcfg_on_change(ZcfgOption *o, void (*callback)(void *user), void *user);
+
+/* Load keeps the defaults of absent keys, skips unknown keys and out-of-range
+ * values with a warning, and returns Z_ERROR_NOT_FOUND if the file is absent. */
+int zcfg_load(ZcfgRegistry *r, const char *path);
+int zcfg_save(ZcfgRegistry *r, const char *path);
+
+ZOHAR_EXTERN_C_END
+
+#endif

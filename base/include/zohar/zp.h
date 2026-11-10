@@ -1,0 +1,137 @@
+/* Platform: window, displays, events, time, folders and process start.
+ *
+ * Window and event functions are for the main thread. Time functions may be
+ * called from any thread. */
+#ifndef ZOHAR_ZP_H
+#define ZOHAR_ZP_H
+
+#include "zohar/zbase.h"
+
+ZOHAR_EXTERN_C_BEGIN
+
+typedef struct ZpWindow ZpWindow;
+
+enum { ZP_WINDOWED = 0, ZP_BORDERLESS = 1, ZP_EXCLUSIVE = 2 };
+
+typedef struct ZpWindowDesc {
+    const char *title;
+    int width, height; /* client size in window units for ZP_WINDOWED */
+    int mode;          /* ZP_WINDOWED, ZP_BORDERLESS or ZP_EXCLUSIVE */
+    int display;       /* index into zp_display_list, -1 for the primary one */
+    bool hidden;       /* create without showing, for tests and tools */
+} ZpWindowDesc;
+
+typedef struct ZpDisplayInfo {
+    char name[64];
+    int x, y, width, height; /* desktop bounds */
+    float content_scale;
+    int refresh_millihertz;  /* of the desktop mode, 0 if unknown */
+    int mode_count;          /* exclusive fullscreen modes available */
+} ZpDisplayInfo;
+
+typedef struct ZpDisplayMode {
+    int width, height, refresh_millihertz;
+} ZpDisplayMode;
+
+/* Kinds of native window handle, for the GPU surface. */
+enum {
+    ZP_NATIVE_NONE = 0,
+    ZP_NATIVE_WIN32 = 1,   /* a = HWND, b = HINSTANCE */
+    ZP_NATIVE_X11 = 2,     /* a = Display*, b = Window as integer */
+    ZP_NATIVE_WAYLAND = 3, /* a = wl_display*, b = wl_surface* */
+    ZP_NATIVE_METAL = 4    /* a = CAMetalLayer* */
+};
+
+typedef struct ZpNativeHandle {
+    int kind;
+    void *a;
+    uintptr_t b;
+} ZpNativeHandle;
+
+enum {
+    ZP_EVENT_NONE = 0,
+    ZP_EVENT_QUIT,
+    ZP_EVENT_FOCUS_GAINED,
+    ZP_EVENT_FOCUS_LOST,
+    ZP_EVENT_RESIZED,          /* a = drawable width, b = drawable height */
+    ZP_EVENT_DISPLAY_CHANGED,  /* the window moved to another display or displays changed */
+    ZP_EVENT_KEY_DOWN,         /* a = scancode, b = repeat flag */
+    ZP_EVENT_KEY_UP,           /* a = scancode */
+    ZP_EVENT_TEXT,             /* text holds UTF-8 */
+    ZP_EVENT_MOUSE_MOVE,       /* x, y in drawable pixels */
+    ZP_EVENT_MOUSE_BUTTON,     /* a = button (1 left, 2 middle, 3 right), b = down flag */
+    ZP_EVENT_MOUSE_WHEEL,      /* x, y = amounts */
+    ZP_EVENT_GAMEPAD_ADDED,    /* a = device id */
+    ZP_EVENT_GAMEPAD_REMOVED,  /* a = device id */
+    ZP_EVENT_GAMEPAD_BUTTON,   /* a = device id, b = button, c = down flag */
+    ZP_EVENT_GAMEPAD_AXIS      /* a = device id, b = axis, c = value -32768..32767 */
+};
+
+typedef struct ZpEvent {
+    int type;
+    int a, b, c;
+    float x, y;
+    char text[32];
+    /* The platform library's own event, for code that must forward it (the debug overlay). */
+    const void *native;
+} ZpEvent;
+
+typedef struct ZpDateTime {
+    int year, month, day, hour, minute, second, weekday; /* local time, weekday 0 = Sunday */
+} ZpDateTime;
+
+enum {
+    ZP_PATH_EXECUTABLE = 0, /* folder of the executable, with trailing separator */
+    ZP_PATH_USER_DATA = 1,  /* saves, packs by default */
+    ZP_PATH_CONFIG = 2,     /* settings files */
+    ZP_PATH_CACHE = 3       /* data that can be rebuilt */
+};
+
+/* Starts the platform library. Portable mode is on when the file
+ * "portable.txt" sits next to the executable: every folder is then
+ * a subfolder of the executable's folder. */
+int zp_init(const char *app_name);
+void zp_shutdown(void);
+bool zp_is_portable(void);
+/* Overrides every user folder with subfolders of root (for tests and the --data-dir option). */
+void zp_set_data_root(const char *root);
+
+ZpWindow *zp_window_create(const ZpWindowDesc *desc);
+void zp_window_destroy(ZpWindow *w);
+/* Sets the mode. Exclusive fullscreen picks the closest mode to the request and
+ * falls back to borderless when the platform refuses it. Returns the mode set. */
+int zp_window_set_mode(ZpWindow *w, int mode, int display, int width, int height, int refresh_millihertz);
+int zp_window_get_mode(ZpWindow *w);
+void zp_window_get_drawable(ZpWindow *w, int *width, int *height, float *scale);
+int zp_window_native_handle(ZpWindow *w, ZpNativeHandle *out);
+int zp_window_display(ZpWindow *w); /* index into zp_display_list */
+void zp_window_set_title(ZpWindow *w, const char *title);
+void zp_window_show(ZpWindow *w);
+/* The platform library's own window object, for code that must hand it on (the debug overlay). */
+void *zp_window_library_handle(ZpWindow *w);
+void zp_window_text_input(ZpWindow *w, bool enabled);
+
+int zp_display_list(ZpDisplayInfo *out, int max); /* returns the number of displays */
+int zp_display_modes(int display, ZpDisplayMode *out, int max);
+
+/* Returns 1 and fills out when an event was waiting, 0 otherwise. */
+int zp_poll_event(ZpEvent *out);
+
+uint64_t zp_time_ns(void); /* monotonic */
+/* Sleeps until the monotonic time t without spinning for more than the last fraction of a millisecond. */
+void zp_sleep_until_ns(uint64_t t);
+void zp_wall_clock(ZpDateTime *out);
+
+/* Writes the folder with a trailing separator, creating it if needed. */
+int zp_path(int which, char *out, size_t size);
+
+/* Starts this executable again with the given arguments (argv[0] excluded,
+ * null-terminated) and waits for it to end. */
+int zp_spawn_self(const char *const *argv, int *exit_code);
+
+/* Shows a blocking message box, for errors before a window exists. */
+void zp_message_box(const char *title, const char *text, bool is_error);
+
+ZOHAR_EXTERN_C_END
+
+#endif

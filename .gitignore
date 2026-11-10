@@ -1,0 +1,42 @@
+# Ignore everything by default. Un-ignore paths explicitly below.
+*
+!.gitignore
+
+# Project files
+!/LICENSE
+!/README.md
+!/CONTRIBUTING.md
+!/CMakeLists.txt
+!/CMakePresets.json
+!/.clang-format
+!/.github/
+!/.github/**
+!/app/
+!/app/**
+!/base/
+!/base/**
+!/cmake/
+!/cmake/**
+!/docs/
+!/docs/**
+!/engine/
+!/engine/**
+!/games/
+!/games/**
+!/tests/
+!/tests/**
+!/third_party/
+!/third_party/**
+!/tools/
+!/tools/**
+
+# Never tracked
+plan/
+build/
+out/
+third_party/_cache/
+*.zpk
+*.zsav
+*.zrec
+*.iso
+*.chd

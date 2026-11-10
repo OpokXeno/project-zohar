@@ -1,0 +1,104 @@
+# Pinned third-party dependencies. See third_party/README.md.
+include(FetchContent)
+set(FETCHCONTENT_QUIET ON)
+set(ZOHAR_DEP_CACHE "${CMAKE_SOURCE_DIR}/third_party/_cache" CACHE PATH "Download cache")
+
+# ---- SDL 3 ---------------------------------------------------------------
+if(ZOHAR_SYSTEM_SDL)
+    find_package(SDL3 3.4 CONFIG QUIET)
+endif()
+if(NOT SDL3_FOUND)
+    message(STATUS "zohar: building SDL 3 from the pinned source")
+    set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+    set(SDL_STATIC ON CACHE BOOL "" FORCE)
+    set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
+    FetchContent_Declare(SDL3
+        GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
+        GIT_TAG d9d5536704d585616d4db3c8ba3c4ff6fc2757e1 # release-3.4.8
+        GIT_SHALLOW FALSE)
+    FetchContent_MakeAvailable(SDL3)
+endif()
+
+# ---- wgpu-native (prebuilt, fetched by hash) ------------------------------
+set(ZOHAR_WGPU_VERSION "v29.0.1.1")
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
+    set(_wgpu_asset "wgpu-linux-x86_64-release")
+    set(_wgpu_hash "95a4d90c071005a98d03eab348beaa6b07e16eb00d1dcdb9f8348f75eb97ec5a")
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64|arm64")
+    set(_wgpu_asset "wgpu-linux-aarch64-release")
+    set(_wgpu_hash "015fcdf1dbae82e614a783cc38017e5399ae0927a889fe9b69c9b664bc61b47a")
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Windows" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
+    set(_wgpu_asset "wgpu-windows-x86_64-msvc-release")
+    set(_wgpu_hash "7e67d7445c42aeb85e30f88930fd8d7d83ee769e3390aeb1ada75ebf3cf78132")
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Windows" AND CMAKE_SYSTEM_PROCESSOR MATCHES "ARM64|aarch64")
+    set(_wgpu_asset "wgpu-windows-aarch64-msvc-release")
+    set(_wgpu_hash "4a876421a8c1e5fe72f849b3722214280fe485cb1c56f77f8b0c82414be5b29f")
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND CMAKE_SYSTEM_PROCESSOR MATCHES "arm64|aarch64")
+    set(_wgpu_asset "wgpu-macos-aarch64-release")
+    set(_wgpu_hash "a5797a37b1adf720bcd5dcffb291edbbd5b7b14be0a3874c28e6393a655a7a3e")
+else()
+    message(FATAL_ERROR "zohar: no pinned wgpu-native binary for ${CMAKE_SYSTEM_NAME}/${CMAKE_SYSTEM_PROCESSOR}")
+endif()
+set(_wgpu_zip "${ZOHAR_DEP_CACHE}/${_wgpu_asset}-${ZOHAR_WGPU_VERSION}.zip")
+set(_wgpu_dir "${ZOHAR_DEP_CACHE}/${_wgpu_asset}-${ZOHAR_WGPU_VERSION}")
+if(NOT EXISTS "${_wgpu_dir}/include/webgpu/webgpu.h")
+    file(DOWNLOAD
+        "https://github.com/gfx-rs/wgpu-native/releases/download/${ZOHAR_WGPU_VERSION}/${_wgpu_asset}.zip"
+        "${_wgpu_zip}" EXPECTED_HASH SHA256=${_wgpu_hash} SHOW_PROGRESS)
+    file(ARCHIVE_EXTRACT INPUT "${_wgpu_zip}" DESTINATION "${_wgpu_dir}")
+endif()
+add_library(zohar_wgpu STATIC IMPORTED GLOBAL)
+if(WIN32)
+    set_target_properties(zohar_wgpu PROPERTIES IMPORTED_LOCATION "${_wgpu_dir}/lib/wgpu_native.lib")
+    target_link_libraries(zohar_wgpu INTERFACE ws2_32 userenv bcrypt ntdll d3dcompiler opengl32 propsys runtimeobject oleaut32 ole32)
+else()
+    set_target_properties(zohar_wgpu PROPERTIES IMPORTED_LOCATION "${_wgpu_dir}/lib/libwgpu_native.a")
+    if(APPLE)
+        target_link_libraries(zohar_wgpu INTERFACE "-framework Metal" "-framework QuartzCore" "-framework Foundation" "-framework CoreFoundation")
+    else()
+        target_link_libraries(zohar_wgpu INTERFACE m dl pthread)
+    endif()
+endif()
+target_include_directories(zohar_wgpu INTERFACE "${_wgpu_dir}/include")
+
+# ---- zstd -----------------------------------------------------------------
+set(ZSTD_BUILD_PROGRAMS OFF CACHE BOOL "" FORCE)
+set(ZSTD_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(ZSTD_BUILD_SHARED OFF CACHE BOOL "" FORCE)
+set(ZSTD_BUILD_STATIC ON CACHE BOOL "" FORCE)
+set(ZSTD_LEGACY_SUPPORT OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(zstd
+    GIT_REPOSITORY https://github.com/facebook/zstd.git
+    GIT_TAG ac66b19e6bd6b83238bf008eecc1298105298532 # v1.5.7
+    SOURCE_SUBDIR build/cmake)
+FetchContent_MakeAvailable(zstd)
+add_library(zohar_zstd INTERFACE)
+target_link_libraries(zohar_zstd INTERFACE libzstd_static)
+target_include_directories(zohar_zstd INTERFACE "${zstd_SOURCE_DIR}/lib")
+
+# ---- tomlc17 --------------------------------------------------------------
+FetchContent_Declare(tomlc17
+    GIT_REPOSITORY https://github.com/cktan/tomlc17.git
+    GIT_TAG 8d3766ddafa6515417f4885ae6878ef69fac401e # R261003
+    SOURCE_SUBDIR _none_)
+FetchContent_MakeAvailable(tomlc17)
+add_library(zohar_toml STATIC "${tomlc17_SOURCE_DIR}/src/tomlc17.c")
+target_include_directories(zohar_toml PUBLIC "${tomlc17_SOURCE_DIR}/src")
+
+# ---- Dear ImGui -----------------------------------------------------------
+FetchContent_Declare(imgui
+    GIT_REPOSITORY https://github.com/ocornut/imgui.git
+    GIT_TAG f1cc2ae15e53a861a874c3034aae6798fde194ab # v1.92.9b
+    SOURCE_SUBDIR _none_)
+FetchContent_MakeAvailable(imgui)
+add_library(zohar_imgui STATIC
+    "${imgui_SOURCE_DIR}/imgui.cpp"
+    "${imgui_SOURCE_DIR}/imgui_draw.cpp"
+    "${imgui_SOURCE_DIR}/imgui_tables.cpp"
+    "${imgui_SOURCE_DIR}/imgui_widgets.cpp"
+    "${imgui_SOURCE_DIR}/imgui_demo.cpp"
+    "${imgui_SOURCE_DIR}/backends/imgui_impl_sdl3.cpp")
+# The stock WebGPU backend of ImGui follows a different revision of webgpu.h
+# than the pinned wgpu-native. The overlay draws through zr_gpu_ instead.
+target_include_directories(zohar_imgui PUBLIC "${imgui_SOURCE_DIR}" "${imgui_SOURCE_DIR}/backends")
+target_link_libraries(zohar_imgui PUBLIC SDL3::SDL3)
