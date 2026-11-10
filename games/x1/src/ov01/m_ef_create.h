@@ -15,14 +15,6 @@
  */
 extern void x1_MOutputDebugStringWarn(const char *format, ...);
 
-/*
- * MEfObjCreate / MEfObjDestroy (main:0x002f01b8 / main:0x002f0250): defined
- * in src/main/m_ef_obj.c. Its recovered definitions return an allocated
- * object pointer and an integer destroy result, respectively.
- */
-extern void *x1_MEfObjCreate(void);
-extern int x1_MEfObjDestroy(void *self);
-
 #include "ov01/m_ef_create.h"
 
 #define MEF_TYPE_COUNT 14

@@ -231,9 +231,9 @@ Vector4 *x1_MMathCalcDirVector(Vector4 *destination, const Vector4 *source, cons
     return x1_MMathNormalizeVector2(destination, destination);
 }
 
-/* Calls srsAtan2 on the XZ offset from `from` to `to`; the angle is not returned. */
-void x1_MMathCalcDir(const Vector4 *from, const Vector4 *to) {
-    x1_srsAtan2(to->x - from->x, to->z - from->z);
+/* Returns the bearing in the XZ plane from `from` to `to` (srsAtan2 of the XZ offset). */
+float x1_MMathCalcDir(const Vector4 *from, const Vector4 *to) {
+    return x1_srsAtan2(to->x - from->x, to->z - from->z);
 }
 
 /*

@@ -9,6 +9,7 @@
 #include "main/srs.h"
 #include "main/xgl_font.h"
 #include "main/xgl_light.h"
+#include "ov01/m_cam.h"
 #include "main/xgl_render.h"
 #include "main/xgl_sound.h"
 #include "main/xgl_thread.h"
@@ -180,9 +181,6 @@ void x1_srsSetViewPath(char *path);
 extern int x1_xglCdFileSelect(CfSelectState *state);
 extern void x1_MBattleExec(void);
 extern char *x1_srsGetEsdData2(int index);
-extern void x1_MCamTakeControl(void);
-extern void x1_MCamSet(int kind, float *params);
-extern void x1_MCamStoreParams(void);
 extern void x1_debugBattleConfig(void);
 extern void x1_battleProc(void);
 extern void x1_dataMapLoad(int level);
@@ -195,7 +193,6 @@ extern int x1_sefCheckLoad(void);
 extern StudioLight *x1_xglStudioGetLight2(void);
 extern void x1_initFileSelect(void);
 extern void x1_entryFirstInit(void);
-extern void x1_MCamReleaseControl(void);
 static void seffectDebugBattle(void);
 static void seffectDebugCf(void);
 static void seffectDebugDb(void);
@@ -618,25 +615,25 @@ static int debugCfSelect(void) {
 
 /* Fills three camera take parameter blocks and runs each through func_A31920. */
 static void SCamTake(void) {
-    float params[44];
+    MCamPointParams params;
 
     X1_OVERLAY_CALL(1, x1_MCamTakeControl)();
-    memset(params, 0, sizeof(params));
-    params[0] = 0.0f;
-    params[4] = SCAM_TAKE_DEFAULT_RATE;
-    params[5] = SCAM_TAKE_DEFAULT_RANGE;
-    params[6] = 5.0f;
-    params[7] = 1.0f;
-    X1_OVERLAY_CALL(1, x1_MCamSet)(0, params);
+    memset(&params, 0, sizeof(params));
+    params.mode = MCAM_BASE_FIXED;
+    params.fixedCoord.x = SCAM_TAKE_DEFAULT_RATE;
+    params.fixedCoord.y = SCAM_TAKE_DEFAULT_RANGE;
+    params.fixedCoord.z = 5.0f;
+    params.fixedCoord.w = 1.0f;
+    X1_OVERLAY_CALL(1, x1_MCamSet)(MCAM_POINT_COORD, &params);
 
-    params[4] = 0.0f;
-    params[5] = 2.0f;
-    params[6] = 0.0f;
-    params[7] = 1.0f;
-    X1_OVERLAY_CALL(1, x1_MCamSet)(1, params);
+    params.fixedCoord.x = 0.0f;
+    params.fixedCoord.y = 2.0f;
+    params.fixedCoord.z = 0.0f;
+    params.fixedCoord.w = 1.0f;
+    X1_OVERLAY_CALL(1, x1_MCamSet)(MCAM_POINT_TARGET, &params);
 
-    params[41] = 40.0f;
-    X1_OVERLAY_CALL(1, x1_MCamSet)(3, params);
+    params.perspectiveAngle = 40.0f;
+    X1_OVERLAY_CALL(1, x1_MCamSet)(MCAM_POINT_PERS, &params);
 
     X1_OVERLAY_CALL(1, x1_MCamStoreParams)();
 }

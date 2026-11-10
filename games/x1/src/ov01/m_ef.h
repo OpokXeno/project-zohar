@@ -15,86 +15,52 @@
 extern float x1_MMathMakeRandom2PI(void);
 
 /*
- * mefCamParams: main-owned camera/quad parameter block, still asm-owned
- * (config/symbols/main.txt "mefCamParams = 0x0043AF40; // size:0x50").
- * screen and matrix are opaque pointers forwarded verbatim to
- * MMathRotTransPersClip; basis[0..3] are the quadwords the vertex makers read
- * to build their transform. Bytes 0x08..0x0f are read by no function of this
- * allocation and are left an explicit unlabelled extent rather than a guess.
+ * mefCamParams: the camera of the effect objects, written each frame by MEfObjExec1st
+ * (main/m_ef_obj.c): the studio camera and view matrix MMathRotTransPersClip projects with,
+ * and basis, the camera's rotation the vertex makers turn their squares with.
  */
-typedef struct MEfCamParams {
-    void *screen;
-    void *matrix;
-    unsigned char unread_08[8];
-    Vector4 basis[4];
-} MEfCamParams;
+#include "main/m_ef_obj.h"
 
-extern MEfCamParams x1_mefCamParams;
+extern MEfObjCamParams x1_mefCamParams;
 
-/*
- * mefVertex2CornerTable: OV01 rodata still asm-owned by this TU (the packet's
- * data ownership window 0x00a51265..0x00a51380), referenced by the name the
- * scaffold witness already uses (docs/naming.md, "C-owned data keeps
- * its splat name") -- not a claim of a recovered original name.
- */
+/* The bearings of the four corners MEfMake4Vertex2 places on a circle. */
 typedef struct MEfCornerAngles {
     float angle[4];
 } MEfCornerAngles;
 
 extern const MEfCornerAngles x1_mefVertex2CornerTable;
 
-extern int x1_MMathRotTransPersClip(Vector4 *destination, const void *screen, const void *matrix, const Vector4 *point);
+extern int x1_MMathRotTransPersClip(Vector4 *destination, const StudioCamera *camera, const Matrix4 *matrix,
+                                    const Vector4 *point);
 
-/*
- * MMathApplyMatrix / MMathRotateMatrixYX / MMathMakeRandom: main math-library
- * helpers, still asm-owned in main (config/units/math-correction13-9.json
- * "references"). Declared TU-locally until main's own TU claims them.
- */
+/* Helpers of the main program's math library (src/main/m_math.c). */
 extern Vector4 *x1_MMathApplyMatrix(Vector4 *destination, Matrix4 *matrix, const Vector4 *point);
 extern Matrix4 *x1_MMathRotateMatrixYX(Matrix4 *destination, const Matrix4 *source, const Vector4 *angles);
+extern Matrix4 *x1_MMathRotateMatrixY(Matrix4 *out, Matrix4 *matrix, float angle);
 extern float x1_MMathMakeRandom(void);
 
-/*
- * MMathCalcLengthXZ: main math-library helper (main:0x002ef338), defined as C
- * in src/main/m_math.c. Declared TU-locally here the same way that TU's own
- * source declares srsAtan2 below.
- */
 extern float x1_MMathCalcLengthXZ(const Vector4 *vector);
 
-/*
- * srsAtan2 (main:0x002e1000): library routine with no C definition in this
- * codebase; src/main/m_math.c declares it the same way.
- */
+/* The arc tangent of the main program (src/main/srs.c). */
 extern float x1_srsAtan2(float deltaX, float deltaZ);
 
 /*
  * The weapon-coordinate record fields read by MEfCalcWeaponCoord: its actor
- * pointer and coordinate selector at +0x08/+0x0c, followed by a local point
- * at +0x10. The preceding eight bytes remain unmodeled.
+ * and coordinate selector, followed by a local point. The leading bytes remain
+ * unmodeled.
  */
-typedef struct MEfWeaponCoord {
+struct MEfWeaponCoord {
     unsigned char unmodeled_00[8];
-    void *x1_actor;
+    Actor *x1_actor;
     u32 coordinate;
     Vector4 local_position;
-} MEfWeaponCoord;
+};
 
-/*
- * MOutputDebugStringWarn: main-owned diagnostic logger (main:0x002eef50,
- * config/tu/main/tu218.json), declared only to call it. efMEfCheckWorkSizeTheSizeOfHasOverflowedText is this
- * TU's own rodata (data ownership window 0x00a51265..0x00a51380), the
- * "%s has overflowed" format string MEfCheckWorkSize passes.
- */
+/* The warning logger of the main program and this file's overflow message. */
 extern void x1_MOutputDebugStringWarn(const char *format, ...);
 extern const char x1_efMEfCheckWorkSizeTheSizeOfHasOverflowedText[];
 
-/*
- * nmlModelSetTexture (main:0x0022fe60, src/main/nml_model_set.c),
- * nmlModelSetPlace (main:0x0022fed8) and nmlModelEntry (main:0x00232b00):
- * main-owned model system entry points, declared only to call them.
- */
-extern void x1_nmlModelSetTexture(const char *texture);
-extern void x1_nmlModelSetPlace(const Vector4 *place);
-extern void x1_nmlModelEntry(int entry);
+/* Entry points of the model library (src/main/nml_model_set.c). */
+void x1_nmlModelEntry(NmlModel *model);
 
 #endif /* SRC_OV01_M_EF_H */

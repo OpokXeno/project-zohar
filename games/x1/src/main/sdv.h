@@ -14,6 +14,7 @@
 #include "main/srs.h"
 #include "main/xgl_light.h"
 #include "main/xgl_sound.h"
+#include "ov01/m_cam.h"
 
 /* The place of a key track: the index of the current key and the frame counter. */
 typedef struct SdvKeyCursor {
@@ -149,44 +150,11 @@ typedef struct SdvAlter {
     short serial;
 } SdvAlter;
 
-/*
- * The parameters of a point of the battle camera (MCamSet, MCamMove of ov01/m_cam.c, whose
- * MCamPointParams is the same record). mode 0 takes fixedCoord, 1 one actor's point, 2 and 3
- * a point between two actors. The offset is added after: mode 1 a position, mode 2 polar
- * values. bank and perspectiveAngle are read by points 2 and 3.
- */
-typedef struct SdvCameraOffset {
-    int mode;
-    Vector4 position;
-    float polar[3];
-} SdvCameraOffset;
-
-typedef struct SdvCameraPoint {
-    int mode;
-    Vector4 fixedCoord;
-    struct Actor *actor;
-    int unitId;
-    int partSelector;
-    struct Actor *actorA;
-    int atkUnitId;
-    int partSelectorA;
-    struct Actor *actorB;
-    int defUnitId;
-    int partSelectorB;
-    float ratio;
-    SdvCameraOffset offset;
-    float bank;
-    float perspectiveAngle;
-} SdvCameraPoint;
-
-/* A move of a camera point (MCamMoveRequest of ov01/m_cam.c). */
-typedef struct SdvCameraMove {
-    SdvCameraPoint target;
-    int path;
-    int mode;
-    int duration;
-    short fixOnArrival;
-} SdvCameraMove;
+/* The parameters of a point of the battle camera and a move of one: the records of
+ * ov01/m_cam.h, which the effect scheduler fills for MCamSet and MCamMove. */
+typedef MCamCoordOffset SdvCameraOffset;
+typedef MCamPointParams SdvCameraPoint;
+typedef MCamMoveRequest SdvCameraMove;
 
 /* ---- This file's functions ---- */
 /* The prototypes that sef.c's own header repeats. */
@@ -240,11 +208,5 @@ void x1_GameDefocusSet(int index, int type, const int *settings);
 /* The battle overlay: the color the map is multiplied with, and the battle camera. */
 Vector4 *x1_mapMulGet(void);
 void x1_mapMulSet(const Vector4 *value);
-void x1_MCamSet(int kind, SdvCameraPoint *params);
-void x1_MCamMove(int kind, SdvCameraMove *request);
-Vector4 *x1_MCamGetCurrentCoord(Vector4 *coord, int kind);
-void x1_MCamStopMove(int kind);
-int x1_MCamIsMoving(int kind);
-void x1_MCamShake(int value0, int value1, int value2, int value3, int value4);
 
 #endif /* SRC_MAIN_SDV_H */

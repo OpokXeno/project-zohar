@@ -4,6 +4,7 @@
 #include "shared.h"
 
 #include "main/act_1.h"
+#include "main/nml_model_set.h"
 
 /* Actor origin, raised origin, or an accessory coordinate selector. */
 typedef enum MEfActorPoint {
@@ -16,10 +17,20 @@ typedef enum MEfActorPoint {
 extern Matrix4 *x1_MEfGetActorMatrix(Matrix4 *destination, Actor *x1_actor, u32 coordinate);
 extern Vector4 *x1_MEfGetActorCoord(Vector4 *destination, Actor *x1_actor, u32 coordinate);
 
+/* A weapon point: an actor, one of its points (MEfActorPoint) and a position in that
+ * point's space. */
+typedef struct MEfWeaponCoord MEfWeaponCoord;
+
 /* Functions and data used by other translation units. */
+extern int x1_MEfCheckWorkSize(const char *name, int size);
 extern Vector4 *x1_MEfCalcAngle(Vector4 *destination, const Vector4 *from, const Vector4 *to);
 extern Vector4 *x1_MEfCalcAngleMatrix(Vector4 *out, Matrix4 *matrix);
-extern void x1_MEfDrawModel(const Vector4 *place, int entry, const char *texture);
+/* Draws a model of the model library at the place matrix, with texture when it is not null. */
+extern void x1_MEfDrawModel(Matrix4 *place, NmlModel *model, const char *texture);
+extern int x1_MEfMake4Vertex(Vector4 *dst, const Vector4 *source, float size);
 extern int x1_MEfMake4Vertex2(Vector4 *dst, const Vector4 *source, float size, float angleBase);
+extern Vector4 *x1_MEfCalcCircumXZ(Vector4 *out, Vector4 *center, float radius);
+extern Vector4 *x1_MEfScatterXY(Vector4 *out, const Vector4 *source, const Vector4 *actor, float spread);
+extern Vector4 *x1_MEfCalcWeaponCoord(Vector4 *destination, const MEfWeaponCoord *weapon);
 
 #endif /* INCLUDE_OV01_M_EF_H */

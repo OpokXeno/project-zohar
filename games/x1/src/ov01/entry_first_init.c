@@ -4,10 +4,20 @@
 #include "common.h"
 #include "entry_first_init.h"
 #include "main/act_1.h"
+#include "main/game.h"
+#include "main/game_loop_state.h"
+#include "main/sef.h"
+#include "main/Undulate.h"
+#include "main/xgl_cd.h"
 #include "main/xgl_packet.h"
+#include "main/xgl_render.h"
 #include "main/xgl_studio.h"
 #include "ov01/battle_init.h"
 #include "ov01/calc.h"
+#include "ov01/cmd.h"
+#include "ov01/snd.h"
+#include "x1_frame.h"
+#include "zohar/zr.h"
 
 /* The player side's party slots (unitTblGet(0, ...) and plUnitTblGet). */
 #define BATTLE_PARTY_SLOT_COUNT 3
@@ -73,7 +83,6 @@ extern int x1_sndMuStop(void);
 extern void x1_xglRenderClearOn(void);
 extern void x1_xglClockRead(XglClock *clock);
 extern void x1_objExec2(void);
-extern void x1_thinkProcessExec(void);
 extern void x1_objExec(void);
 extern void x1_ACT_update(void);
 extern void x1_sefExecEffect(void);
@@ -89,23 +98,16 @@ extern int x1_entryPhase00(void);
 extern int x1_pauseProc(void);
 extern int x1_rnd(int max);
 
-/* The render state's object-update hook slot (sRender word at +0x3C), set
- * for the battle and cleared by battleProcEnd. */
-typedef struct EntryRenderState {
-    unsigned char unmodeled_00[0x34];
-    int unmodeled_34; /* +0x34 cleared when the entry sequence starts */
-    unsigned char unmodeled_38[0x3C - 0x38];
-    void (*objExecHook)(void); /* +0x3C */
-    unsigned char unmodeled_40[0x5C - 0x40];
-} EntryRenderState;
-extern EntryRenderState x1_sRender;
+/* The final callbacks of the render step the battle uses: the defocus, which the entry
+ * sequence switches off, and the draw pass of the battle's objects. */
+#define ENTRY_DEFOCUS_CALLBACK_SLOT 4
+#define ENTRY_OBJECT_DRAW_CALLBACK_SLOT 6
 
-/* GameLoopState's flag word at +0x10 (GAME_FLAG_* bits of include/main/game.h). */
-typedef struct EntryGameLoopState {
-    unsigned char unmodeled_00[0x10];
-    unsigned int flags; /* +0x10 */
-} EntryGameLoopState;
-extern EntryGameLoopState x1_GameLoopState;
+/* The draw pass of the battle's objects, run as a final callback of the render step. */
+static void battleObjectDrawHook(XglPacket *packet) {
+    (void)packet;
+    x1_objExec2();
+}
 
 /* PadPrefix (include/shared.h) fields this loop reads: half_2a holds the
  * buttons pressed this frame, half_30 the buttons held. */
@@ -113,8 +115,6 @@ extern PadPrefix x1_PadData;
 
 /* Held buttons that, with START pressed, abandon the battle. */
 #define BATTLE_ABORT_HOLD_MASK (PAD_SELECT | PAD_L1 | PAD_R1)
-/* GameLoopState flag bit that leaves the game loop (GAME_FLAG_EXIT). */
-#define BATTLE_LOOP_EXIT_BIT 0x10000000u
 
 /*
  * Runs the battle main loop until the sequencer returns 0. Holding the abort
@@ -131,14 +131,14 @@ void x1_battleProc(void) {
         x1_rnd(0);
     }
     x1_xglRenderClearOn();
-    x1_sRender.objExecHook = x1_objExec2;
+    x1_sRender.final_packet_callback[ENTRY_OBJECT_DRAW_CALLBACK_SLOT] = battleObjectDrawHook;
     pauseFlag = 0;
     battleSeq = x1_entryPhase00;
     memset(battleSeqWk, 0, 0x20);
     for (;;) {
         mask = BATTLE_ABORT_HOLD_MASK;
         if ((x1_PadData.half_30 & mask) == mask && (x1_PadData.half_2a & PAD_START)) {
-            x1_GameLoopState.flags |= BATTLE_LOOP_EXIT_BIT;
+            x1_GameLoopState.flags |= GAME_FLAG_EXIT;
             x1_battleRetCodeSet(1);
             x1_battleProcEnd();
             x1_sndMuStop();
@@ -187,7 +187,7 @@ void x1_battleProcEnd(void) {
     int i;
 
     x1_xglRenderClearOff();
-    x1_sRender.objExecHook = 0;
+    x1_sRender.final_packet_callback[ENTRY_OBJECT_DRAW_CALLBACK_SLOT] = 0;
     pauseFlag = 0;
     x1_thinkSysInit();
     x1_sefDestroyEffect();
@@ -203,6 +203,10 @@ void x1_battleProcEnd(void) {
         x1_xglSoundSendEffect(0, 0, i);
     }
     x1_xglSoundEffectStopBank(0);
+    /* The port's own release of what the battle allocated: the copy of the think data and the
+     * loaded sound files and banks. */
+    x1_thinkRelease();
+    x1_sndRelease();
 }
 
 int x1_frameCntGet(void) {
@@ -305,7 +309,6 @@ int x1_bossBtlChk(void) {
     return 0;
 }
 
-extern void x1_UnduInit(int flag);
 extern void x1_ACT_DrawShadowInit(void);
 extern void x1_objInit(void);
 extern void x1_dataCdSyncClear(void);
@@ -382,6 +385,7 @@ int x1_entryPhase00(void) {
 }
 
 extern int x1_dataSndMuLoad(int kind);
+extern int x1_dataCdSync(void);
 static int loadNum;
 extern void x1_encEffObjInit(void);
 extern int x1_lastBossBtlChk(void);
@@ -391,15 +395,14 @@ extern FadeObjTask *x1_fadeIn(int speed, int delay);
 static FadeObjTask *pFadeIn;
 
 /*
- * The battle entry sequence's first phase: clears the render state's
- * +0x34 word, loads the leader, enemy model and sound data for the battle's
+ * The battle entry sequence's first phase: switches the defocus off, loads the leader, enemy model and sound data for the battle's
  * map, starts the fade-in and the encounter effect objects, then advances
  * to entryPhase15.
  */
 int x1_entryPhase10(void) {
     int kind;
 
-    x1_sRender.unmodeled_34 = 0;
+    x1_sRender.final_packet_callback[ENTRY_DEFOCUS_CALLBACK_SLOT] = 0;
     x1_dataLeaderChk(x1_plUnitTblGet());
     x1_dataEnemyMdlChk(x1_thinkMonsTblGet(x1_monsSetNoGet()));
     loadNum = x1_dataCdSync();
@@ -415,7 +418,6 @@ int x1_entryPhase10(void) {
     return 1;
 }
 
-extern int x1_dataCdSync(void);
 extern void x1_sndMuTransPlay(int id);
 extern void x1_dataXtxLoad(void);
 static FadeObjTask *pFadeIn;
@@ -442,27 +444,13 @@ int x1_entryPhase25(void);
  */
 static BattleUnit *pCreateUnit;
 
-/*
- * camEv is a second camera-event request record: camEventExec's other
- * caller (src/ov01/battle_init.c's camEv) fills the same two fields,
- * a type code at +0x00 and the acting unit at +0x08, before the call.
- */
-typedef struct EntryCamEvent {
-    int type; /* +0x00 */
-    unsigned char unmodeled_04[4];
-    BattleUnit *unit; /* +0x08 */
-    unsigned char unmodeled_0c[4];
-} EntryCamEvent;
-static EntryCamEvent camEv;
+/* The camera event request of the entry: the type and, for a unit's entrance, the unit
+ * (CamEvent of ov01/battle_init.h). */
+static CamEvent camEv;
 static BattleUnit *pCvUnit;
 static int unitIdx;
 
-/*
- * This TU's call passes only the event record. src/ov01/battle_init.c declares
- * camEventExec void and passes a second (BattleUnit *) argument, so each TU
- * declares the function as its own call site uses it.
- */
-extern int x1_camEventExec(EntryCamEvent *event);
+extern int x1_camEventExec(CamEvent *event);
 
 /*
  * This TU passes mapNoGet()'s result to mapInit. src/ov01/map_disp.c declares
@@ -558,7 +546,7 @@ int x1_entryPhase25(void) {
 extern int x1_sefCheckLoad(void);
 extern void x1_dataUnitFileLoad2(BattleUnit *unit);
 static BattleUnit *pCreateUnit;
-static EntryCamEvent camEv;
+static CamEvent camEv;
 
 int x1_entryPhase26(void) {
     if (x1_dataCdSync() <= loadNum && x1_sefCheckLoad() == 0) {
@@ -641,7 +629,6 @@ int x1_entryPhase36(void) {
 }
 
 extern void x1_calcCfEncount(int flags);
-extern void x1_thinkInitExec(void);
 extern void x1_sdvSaveAmbient(void);
 extern void x1_sefSetupEffect(void);
 extern int x1_entryPhase45(void);
@@ -847,42 +834,33 @@ int x1_entryPhase100(void) {
     return 0;
 }
 
-/*
- * The effect-request block that sefCreateEffect reads. src/ov01/battle_init.c's
- * DecoEffParams has the same 0x24-byte size and +0x14 subId offset. Only subId is
- * set here.
- */
-typedef struct EncounterEffectRequest {
-    unsigned char unmodeled_00[0x14];
-    short subId; /* +0x14 */
-    unsigned char unmodeled_16[0x24 - 0x16];
-} EncounterEffectRequest;
-
-extern void x1_sefCreateEffect(EncounterEffectRequest *params);
+extern void x1_sefCreateEffect(SefEffectRequest *request);
 
 /* Creates one encounter effect for each set bit of cfEncount. */
 void x1_encountEffDisp(void) {
-    EncounterEffectRequest params;
+    SefEffectRequest params;
 
     memset(&params, 0, sizeof(params));
     if (x1_cfEncountGet() & 1) {
-        params.subId = 0xA42;
+        params.effect_no = 0xA42;
         x1_sefCreateEffect(&params);
     }
     if (x1_cfEncountGet() & 2) {
-        params.subId = 0xA43;
+        params.effect_no = 0xA43;
         x1_sefCreateEffect(&params);
     }
     if (x1_cfEncountGet() & 4) {
-        params.subId = 0xA44;
+        params.effect_no = 0xA44;
         x1_sefCreateEffect(&params);
     }
 }
 
-extern int x1_grBBIdxGet(void);
-extern void x1_grDBIdxGet(int *dispIdx, int *unused);
 extern ObjectTask *x1_vramCopyObjCreate(int srcAddr, int dstAddr);
 
+/*
+ * Keeps the last picture of the field in the third buffer: the copy runs in the draw pass
+ * of this frame, before the battle draws anything.
+ */
 void x1_cfSnap(void) {
     int dispIdx;
     int unused;
@@ -917,16 +895,22 @@ int x1_battleDisp(void) {
     return 1;
 }
 
-extern ObjectTask *x1_objEntry2(void *argument, void (*callback)(ObjectTask *task));
-extern void x1_objStdInit(ObjectTask *task);
 void x1_vramCopyDummy(void);
 void x1_vramCopyObj(ObjectTask *task);
+
+/* The update steps of the entry tasks, as the object system calls them. The original stored
+ * the functions themselves. */
+static int vramCopyStep(XglTaskPrefix *task) {
+    (void)task;
+    x1_vramCopyDummy();
+    return 0;
+}
 
 ObjectTask *x1_vramCopyObjCreate(int srcAddr, int dstAddr) {
     ObjectTask *task;
     VramCopyObjTask *self;
 
-    task = x1_objEntry2(x1_vramCopyDummy, x1_vramCopyObj);
+    task = x1_objEntry2(vramCopyStep, x1_vramCopyObj);
     x1_objStdInit(task);
     self = (VramCopyObjTask *)task;
     self->srcAddr = srcAddr;
@@ -936,8 +920,6 @@ ObjectTask *x1_vramCopyObjCreate(int srcAddr, int dstAddr) {
 
 void x1_vramCopyDummy(void) {}
 
-extern int x1_grVramCopyFBtoFB(int src, int dst);
-extern void x1_objRemove(ObjectTask *task);
 
 void x1_vramCopyObj(ObjectTask *task) {
     VramCopyObjTask *self = (VramCopyObjTask *)task;
@@ -947,12 +929,27 @@ void x1_vramCopyObj(ObjectTask *task) {
 }
 
 void x1_fadeInObj(ObjectTask *task);
-extern void x1_fadeObjDraw(FadeObjTask *self);
+void x1_fadeOutObj(FadeObjTask *self);
+void x1_fadeObjDraw(FadeObjTask *self);
+
+static int fadeInStep(XglTaskPrefix *task) {
+    x1_fadeInObj((ObjectTask *)task);
+    return 0;
+}
+
+static int fadeOutStep(XglTaskPrefix *task) {
+    x1_fadeOutObj((FadeObjTask *)task);
+    return 0;
+}
+
+static void fadeDraw(ObjectTask *task) {
+    x1_fadeObjDraw((FadeObjTask *)task);
+}
 
 FadeObjTask *x1_fadeIn(int speed, int delay) {
     FadeObjTask *self;
 
-    self = (FadeObjTask *)x1_objEntry2(x1_fadeInObj, (void (*)(ObjectTask *))x1_fadeObjDraw);
+    self = (FadeObjTask *)x1_objEntry2(fadeInStep, fadeDraw);
     self->delay = delay;
     self->speed = speed;
     self->life = 0;
@@ -960,12 +957,10 @@ FadeObjTask *x1_fadeIn(int speed, int delay) {
     return self;
 }
 
-void x1_fadeOutObj(FadeObjTask *self);
-
 FadeObjTask *x1_fadeOut(int speed, int delay) {
     FadeObjTask *self;
 
-    self = (FadeObjTask *)x1_objEntry2(x1_fadeOutObj, (void (*)(ObjectTask *))x1_fadeObjDraw);
+    self = (FadeObjTask *)x1_objEntry2(fadeOutStep, fadeDraw);
     self->delay = delay;
     self->speed = speed;
     self->life = FADE_LIFE_FULL;
@@ -1012,178 +1007,145 @@ void x1_fadeOutObj(FadeObjTask *self) {
         self->life = 0;
         x1_fadeObjDraw(self);
         fadeFlag = 1;
-        x1_objRemove(&self->task);
+        x1_objRemove(&self->node.base);
     }
 }
 
-extern void x1_grGpInit(GrPacket *packet);
-extern void x1_grPacketSend(GrPacket *packet);
+/* The corners and depth of the fade's rectangle: the whole picture, in the original's
+ * drawing space (sixteenths of a pixel offset by the window offset). */
+#define FADE_X0 0x7000
+#define FADE_Y0 0x7200
+#define FADE_X1 0x9000
+#define FADE_Y1 0x8E00
+#define FADE_DEPTH 0xFFFFFC
 
 /*
- * Sends the fade quad: the GIF tags for the register writes 0x0E, 0x42 (the
- * fade's life in the high word), 0x47 and 5 (XYZ2), then two XYZ vertices
- * (0x7000,0x7200) and (0x9000,0x8E00) at depth 0xFFFFFC.
+ * Draws the fade: a rectangle over the whole picture that multiplies it by the fade's life
+ * (Cd * FIX, 128 leaves it as it is), where the depth test "greater or equal" passes.
  */
 void x1_fadeObjDraw(FadeObjTask *self) {
     GrPacket packet;
-    int life;
+    ZrState state;
+    GrSpr sprite;
 
-    life = self->life;
     x1_grGpInit(&packet);
+    zr_state_default(&state);
+    state.blend = ZR_BLEND_DARKEN_FIXED;
+    state.fixed_alpha = (unsigned char)self->life;
+    state.depth_test = ZR_DEPTH_GEQUAL;
+    state.texture.kind = ZR_TEXTURE_NONE;
+    x1_grSetState(&packet, &state);
 
-    GR_PACKET_QUAD(&packet, packet.count)->tag.register_id = SCE_GS_A_D;
-    GR_PACKET_QUAD(&packet, packet.count++)->tag.control = 0x1000000000008002ULL;
-    GR_PACKET_QUAD(&packet, packet.count)->tag.register_id = SCE_GS_ALPHA_1;
-    GR_PACKET_QUAD(&packet, packet.count++)->tag.control = ((u64)life << 32) | 0xA9;
-    GR_PACKET_QUAD(&packet, packet.count)->tag.register_id = SCE_GS_TEST_1;
-    GR_PACKET_QUAD(&packet, packet.count++)->tag.control = 0x50000;
-    GR_PACKET_QUAD(&packet, packet.count)->tag.register_id = SCE_GS_XYZ2;
-    GR_PACKET_QUAD(&packet, packet.count++)->tag.control = 0x1023400000008002ULL;
-
-    GR_PACKET_QUAD(&packet, packet.count)->xyz.x = 0x7000;
-    GR_PACKET_QUAD(&packet, packet.count)->xyz.y = 0x7200;
-    GR_PACKET_QUAD(&packet, packet.count)->xyz.z = 0xFFFFFC;
-    GR_PACKET_QUAD(&packet, packet.count++)->xyz.flags = 0;
-
-    GR_PACKET_QUAD(&packet, packet.count)->xyz.x = 0x9000;
-    GR_PACKET_QUAD(&packet, packet.count)->xyz.y = 0x8E00;
-    GR_PACKET_QUAD(&packet, packet.count)->xyz.z = 0xFFFFFC;
-    GR_PACKET_QUAD(&packet, packet.count++)->xyz.flags = 0;
-
+    memset(&sprite, 0, sizeof(sprite));
+    sprite.vertex[0].x = FADE_X0;
+    sprite.vertex[0].y = FADE_Y0;
+    sprite.vertex[0].z = FADE_DEPTH;
+    sprite.vertex[1].x = FADE_X1;
+    sprite.vertex[1].y = FADE_Y1;
+    sprite.vertex[1].z = FADE_DEPTH;
+    x1_grOpenSpr(&packet);
+    x1_grPutSpr(&packet, &sprite, 1);
+    x1_grCloseSpr();
     x1_grPacketSend(&packet);
 }
 
-extern void x1_GS_REG_SET(void *packet, long long register_id, long long control);
-extern int x1_grFBAdrGet(int index);
-
 /*
- * encEffObjDraw passes arg->env as a second argument; encEnvMake never reads
- * it (the original callee ignores $5).
+ * The state of the encounter grid: textured from the third buffer, which holds the field's
+ * last picture, drawn as it is (the original's alpha equation Cs), the depth test always
+ * passing, the texture filtered. env, the effect task's life, is not read.
  */
-void x1_encEnvMake(void *packet, int env) {
-    int tbp0 = (x1_grFBAdrGet(x1_grBBIdxGet()) << 5) & 0xFFFF;
+void x1_encEnvMake(GrPacket *packet, int env) {
+    ZrState state;
 
-    x1_GS_REG_SET(packet, SCE_GS_A_D, 0x1000000000008005LL);
-    x1_GS_REG_SET(packet, SCE_GS_TEXFLUSH, 1);
-    x1_GS_REG_SET(packet, SCE_GS_TEX0_1, tbp0 | 0x2000000664020000LL);
-    x1_GS_REG_SET(packet, SCE_GS_ALPHA_1, 0);
-    x1_GS_REG_SET(packet, SCE_GS_TEST_1, 0x30000);
-    x1_GS_REG_SET(packet, SCE_GS_TEX1_1, 0x60);
+    (void)env;
+    zr_state_default(&state);
+    x1_grBufferTexture(&state, x1_grFBAdrGet(x1_grBBIdxGet()));
+    state.blend = ZR_BLEND_NONE;
+    state.depth_test = ZR_DEPTH_ALWAYS;
+    state.filter_linear = 1;
+    state.texture_alpha = 1;
+    state.texture_function = ZR_TFX_MODULATE;
+    x1_grSetState(packet, &state);
 }
 
-/* Encounter effect objects: one 0xC0-byte record per cell, at this address. */
-#define ENC_EFF_OBJ_BASE ((void *)0x01DBF840)
+/*
+ * The encounter effect: the field's last picture, kept in the third buffer by cfSnap, cut
+ * into a grid of 64 x 64 cells that turns around the centre of the screen, the inner rings
+ * faster than the outer ones, while it brightens. When the battle is loaded (entryPhase20)
+ * the turn runs back to rest while a growing square of the battle picture is copied into the
+ * middle of the grid's picture, and the cells darken back to their own colors. Then the
+ * effect ends and the battle is seen.
+ */
 
-/* The colour word of a FT4 primitive: its bytes are the red/green/blue fade
- * levels encEffObj clamps, the word is the default copied in encEffObjInit. */
-typedef union EncEffColor {
-    int word; /* +0x00 */
-    struct {
-        unsigned char r; /* +0x00 */
-        unsigned char g; /* +0x01 */
-        unsigned char b; /* +0x02 */
-        unsigned char a; /* +0x03 */
-    } ch;
-} EncEffColor;
-
-/* One transformed corner: x, y, z and a word that the FT4 packet ignores. */
-typedef struct EncEffVertex {
-    float x; /* +0x00 */
-    float y; /* +0x04 */
-    float z; /* +0x08 */
-    int pad; /* +0x0C */
-} EncEffVertex;
-
-/* The FT4 primitive grPutFT4 reads from an object (+0x50, 0x70 bytes): its
- * first 0x40 bytes are the four transformed corners. */
-typedef struct EncEffPrim {
-    EncEffVertex vtx[4]; /* +0x00 */
-    EncEffColor color;   /* +0x40 */
-    float u[4];          /* +0x44 */
-    float v[4];          /* +0x54 */
-    unsigned char unmodeled_64[0x0C];
-} EncEffPrim;
-
-/* One encounter effect object: its active flag, four corner indices into the
- * grid, four object-space corners, and the primitive. */
+/* One effect object per grid cell: its active flag, the distance class of its four corners
+ * (which rotation each corner follows), its four corners around the centre of the screen,
+ * and the quad drawn for it. */
 typedef struct EncEffObj {
-    short active; /* +0x00 */
-    short idx[4]; /* +0x02 */
-    short unmodeled_0A[3];
-    Vector4 v[4];    /* +0x10 */
-    EncEffPrim prim; /* +0x50 */
+    short active;
+    short idx[4];
+    Vector4 v[4];
+    GrFT4STQVertices prim;
 } EncEffObj;
 
-/* encEffObjDraw's argument: the environment word at +0x1C, the copy size at +0x20. */
-typedef struct EncEffDrawArg {
-    int unmodeled_00[7];
-    int env;  /* +0x1C */
-    int size; /* +0x20 */
-} EncEffDrawArg;
-void x1_encEffObjDraw(EncEffDrawArg *arg);
-
-static int encObjCnt;
-extern void x1_encEffVramCopy(int size);
-extern void x1_encEffAppend(void);
-extern void x1_grOpenFT4(GrPacket *packet);
-extern void x1_grPutFT4(GrPacket *packet, void *prim, int flag);
-extern void x1_grCloseFT4(void);
-extern XglPacket *x1_xglPacketGetCurrent(void);
-extern void sceVif1PkAddDirectDataN(XglPacket *packet, const void *data, int count);
-extern void sceVif1PkTerminate(XglPacket *packet);
-extern void x1_encEnvMake(void *packet, int env);
-
-/* One lattice point of the encounter grid: its position, a unit w, and the
- * distance class n that selects the corner index of each object. */
+/* One lattice point of the encounter grid: its position, a unit w, and the distance class n
+ * (the ring the point lies on, counted from the edge) that selects its rotation. */
 typedef struct EncGridPt {
-    float x; /* +0x00 */
-    float y; /* +0x04 */
-    float z; /* +0x08 */
-    float w; /* +0x0C */
-    int n;   /* +0x10 */
-    int unmodeled_14[3];
+    float x;
+    float y;
+    float z;
+    float w;
+    int n;
 } EncGridPt;
 
-#define ENC_EFF_GRID_BASE ((void *)0x01D9E000)
+/* The grid and its objects. The original placed both at fixed addresses of the battle's
+ * memory. */
+static EncGridPt encGrid[ENC_GRID_POINTS][ENC_GRID_POINTS];
+static EncEffObj encEffObjs[ENC_GRID_CELLS * ENC_GRID_CELLS];
 
-static EncEffPrim ft4Base;
+/* The depth of a cell's corners. */
+#define ENC_CELL_DEPTH 16777213.0f
+/* The turn of one frame, and a whole turn. */
+#define ENC_THETA_STEP 0.032724924f
+#define ENC_THETA_TURN 6.2831855f
+/* Frames the effect stays at rest before it ends, and the growth of the battle's square. */
+#define ENC_END_DELAY 4
+#define ENC_WINDOW_GROWTH 0x10
+
+static GrFT4STQVertices ft4Base;
+static int encObjCnt;
 extern const char x1_entryFirstInitFreeTopEndText[];
 static float theta;
 static float thetaInc;
-extern void x1_encEffObj(ObjectTask *task);
-
+void x1_encEffObj(ObjectTask *task);
+void x1_encEffObjDraw(FadeObjTask *self);
+void x1_encEffVramCopy(int size);
+void x1_encEffAppend(void);
 void x1_effCalcMatrix(ObjectTask *task, Matrix4 matrix, int index);
 extern void x1_xglVectorMulMat(Vector4 *destination, Matrix4 matrix, const Vector4 *vector);
 
 /*
- * This TU's own view of the shared transform helpers (src/ov01/gr_gp_init.c
- * declares and defines the same functions for its own calls, using its own
- * TU-local Matrix/FloatVector3/FloatVector4 types): here, the project's
- * shared Vector4/Matrix4 (include/shared.h) already match those layouts, so
- * no pointer cast is needed at any call site.
+ * The project's Vector4/Matrix4 (include/shared.h) match the layouts the transform helpers
+ * use (src/ov01/gr_gp_init.c and the main program's matrix library).
  */
-extern void x1_xglMatrixUnit(Matrix4 matrix);
-extern void x1_xglMatrixTrans(Matrix4 destination, Matrix4 source, Vector4 *translation);
-extern void x1_xglMatrixScale(Matrix4 destination, Matrix4 source, Vector4 *scale);
-/*
- * grRotMatrix only reads angles->x/y/z (Y/X/Z Euler angles). The stack slot this
- * call site builds also carries a fourth word: the original stores 1.0f at
- * rotation+0xC, as it does for the unused .w of this TU's other two vectors. The
- * argument therefore stays a full Vector4 to keep that store, even though
- * grRotMatrix never reads angles->w.
- */
+extern void x1_xglMatrixTrans(Matrix4 destination, const Matrix4 source, const float translation[4]);
+/* grRotMatrix only reads angles->x/y/z (Y/X/Z Euler angles). */
 extern void x1_grRotMatrix(Matrix4 destination, Matrix4 source, Vector4 *angles);
 
-/* Declared again here: the original keeps theta's definition at this position. */
-static float theta;
+static int encEffStep(XglTaskPrefix *task) {
+    x1_encEffObj((ObjectTask *)task);
+    return 0;
+}
+
+static void encEffDraw(ObjectTask *task) {
+    x1_encEffObjDraw((FadeObjTask *)task);
+}
 
 /*
  * Builds the encounter effect grid: the lattice positions and distance classes, then
- * one effect object per grid cell with its corner indices and colour. Queues the
+ * one effect object per grid cell with its corners, texture positions and colour. Queues the
  * effect task at the end.
  */
 void x1_encEffObjInit(void) {
-    EncGridPt(*grid)[ENC_GRID_POINTS];
     EncEffObj *obj;
     EncGridPt *g;
     FadeObjTask *task;
@@ -1195,24 +1157,20 @@ void x1_encEffObjInit(void) {
     int u;
     int a;
     int b;
-    int n;
-    int m;
     float dx;
     float dy;
-    float *wp;
-    int *w40p;
 
-    obj = (EncEffObj *)ENC_EFF_OBJ_BASE;
-    grid = (EncGridPt(*)[ENC_GRID_POINTS])ENC_EFF_GRID_BASE;
+    obj = encEffObjs;
     encObjCnt = 0;
     theta = 0.0f;
-    thetaInc = 0.032724924f;
+    thetaInc = ENC_THETA_STEP;
     encEffCmd = 0;
 
-    /* Lattice point positions, each shifted by an offset from its row and column. */
+    /* Lattice point positions, 8 pixels apart, each pulled by half its row's or column's
+     * distance from the middle line. */
     for (i = 0; i < ENC_GRID_POINTS; i++) {
         for (j = 0; j < ENC_GRID_POINTS; j++) {
-            g = &grid[j][i];
+            g = &encGrid[j][i];
             g->y = (i * 8) - 256;
             g->z = 1.0f;
             g->w = 1.0f;
@@ -1222,8 +1180,7 @@ void x1_encEffObjInit(void) {
             } else {
                 p = j - 32;
                 if (p < 0) {
-                    m = -j;
-                    p = m + 32;
+                    p = 32 - j;
                 }
                 if (i >= 32) {
                     dy = -(p / 2);
@@ -1236,8 +1193,7 @@ void x1_encEffObjInit(void) {
             } else {
                 u = i - 32;
                 if (u < 0) {
-                    n = -i;
-                    u = n + 32;
+                    u = 32 - i;
                 }
                 if (j >= 32) {
                     dx = -(u / 2);
@@ -1250,7 +1206,7 @@ void x1_encEffObjInit(void) {
         }
     }
 
-    /* Distance class of each lattice point, used as the corner index. */
+    /* Distance class of each lattice point: its ring, counted from the edge. */
     for (i = 0; i < 33; i++) {
         for (j = 0; j < ENC_GRID_POINTS; j++) {
             if (!((j < i) || (j > (ENC_GRID_CELLS - i)))) {
@@ -1258,56 +1214,38 @@ void x1_encEffObjInit(void) {
             } else {
                 t = (j <= 32) ? (j) : (ENC_GRID_CELLS - j);
             }
-            grid[j][i].n = t;
-            grid[j][ENC_GRID_CELLS - i].n = t;
+            encGrid[j][i].n = t;
+            encGrid[j][ENC_GRID_CELLS - i].n = t;
         }
     }
 
-    /* One effect object per grid cell, with corners taken from the cell's lattice points. */
+    /* One effect object per grid cell, with corners taken from the cell's lattice points in
+     * the order of a strip, and the cell's 8 x 7 texels of the picture. */
     for (i = 0; i < ENC_GRID_CELLS; i++) {
         for (j = 0; j < ENC_GRID_CELLS; j++) {
             for (l = 0; l < 4; l++) {
-                switch (l) {
-                case 0:
-                default:
-                    a = 0;
-                    b = 0;
-                    break;
-                case 1:
-                    a = 1;
-                    b = 0;
-                    break;
-                case 2:
-                    a = 0;
-                    b = 1;
-                    break;
-                case 3:
-                    a = 1;
-                    b = 1;
-                    break;
-                }
-
-                g = &grid[j + a][i + b];
-                wp = &obj->v[l].w;
-                wp[-3] = g->x;
-                wp[-2] = g->y;
-                wp[-1] = g->z;
-                wp[0] = 1.0f;
-                obj->prim.u[l] = ft4Base.u[l] + ((float)(j * 8));
-                obj->prim.v[l] = ft4Base.v[l] + ((float)(i * 7));
+                a = l & 1;
+                b = l >> 1;
+                g = &encGrid[j + a][i + b];
+                obj->v[l].x = g->x;
+                obj->v[l].y = g->y;
+                obj->v[l].z = g->z;
+                obj->v[l].w = 1.0f;
+                obj->prim.points[l] = ft4Base.points[l];
+                obj->prim.s[l] = ft4Base.s[l] + ((float)(j * 8));
+                obj->prim.t[l] = ft4Base.t[l] + ((float)(i * 7));
                 obj->idx[l] = g->n;
             }
 
             obj->active = 1;
-            w40p = &ft4Base.color.word;
-            obj->prim.color.word = *w40p;
+            memcpy(obj->prim.color, ft4Base.color, sizeof(obj->prim.color));
             encObjCnt++;
             obj++;
         }
     }
 
-    printf(x1_entryFirstInitFreeTopEndText, ENC_EFF_GRID_BASE, obj);
-    task = (FadeObjTask *)x1_objEntry2(x1_encEffObj, (void (*)(ObjectTask *))x1_encEffObjDraw);
+    printf(x1_entryFirstInitFreeTopEndText, 0, encObjCnt);
+    task = (FadeObjTask *)x1_objEntry2(encEffStep, encEffDraw);
     task->life = FADE_LIFE_FULL;
     task->speed = 8;
     task->delay = 0;
@@ -1316,7 +1254,7 @@ void x1_encEffObjInit(void) {
 /*
  * Per-frame update of the encounter effect. encEffCmd selects whether theta grows,
  * shrinks (then the task waits out its delay and removes itself), and whether the
- * colours fade up or down. Each object's corners are projected to the screen.
+ * colours fade up or down. Each object's corners are turned and placed on the screen.
  */
 void x1_encEffObj(ObjectTask *task) {
     FadeObjTask *self = (FadeObjTask *)task;
@@ -1327,16 +1265,13 @@ void x1_encEffObj(ObjectTask *task) {
     int objIndex;
     int cx = ENC_SCREEN_CENTER_X;
     int cy = ENC_SCREEN_CENTER_Y;
-    float *cornerZ;
-    Vector4 *objVec;
-    short *idxp;
 
-    obj = (EncEffObj *)ENC_EFF_OBJ_BASE;
+    obj = encEffObjs;
     switch (encEffCmd) {
     case 0:
         theta += thetaInc;
-        if (theta > 6.2831855f) {
-            theta -= 6.2831855f;
+        if (theta > ENC_THETA_TURN) {
+            theta -= ENC_THETA_TURN;
         }
         break;
     case 1:
@@ -1344,7 +1279,7 @@ void x1_encEffObj(ObjectTask *task) {
         if (theta <= 0.0f) {
             encEffCmd = 2;
             theta = 0.0f;
-            self->delay = 4;
+            self->delay = ENC_END_DELAY;
         }
         break;
     default:
@@ -1356,57 +1291,46 @@ void x1_encEffObj(ObjectTask *task) {
     }
     self->life = FADE_LIFE_FULL;
     if (encEffCmd != 0) {
-        self->speed += 0x10;
+        self->speed += ENC_WINDOW_GROWTH;
     }
-    /* Transform matrix of each grid point for this frame. */
+    /* Transform matrix of each ring for this frame. */
     for (i = 0; i < ENC_GRID_POINTS; i++) {
         x1_effCalcMatrix(task, mats[i], i);
     }
-    /* Project each object's corners to the screen and fade its colour. */
+    /* Place each object's corners on the screen and fade its colour. */
     for (objIndex = 0; objIndex < encObjCnt; objIndex++, obj++) {
-        cornerZ = &obj->prim.vtx[0].z;
-        objVec = obj->v;
-        idxp = obj->idx;
-        for (i = 3; i >= 0; i--) {
-            x1_xglVectorMulMat(&transformed, mats[*idxp++], objVec++);
-            cornerZ[-2] = (int)(cx + transformed.x);
-            cornerZ[-1] = (int)(cy + transformed.y);
-            cornerZ[0] = 16777213.0f;
-            cornerZ += 4;
+        for (i = 0; i < 4; i++) {
+            x1_xglVectorMulMat(&transformed, mats[obj->idx[i]], &obj->v[i]);
+            obj->prim.points[i].x = (int)(cx + transformed.x);
+            obj->prim.points[i].y = (int)(cy + transformed.y);
+            obj->prim.points[i].z = ENC_CELL_DEPTH;
         }
         switch (encEffCmd) {
         case 0:
-            obj->prim.color.ch.r += ENC_COLOR_FADE_STEP;
-            obj->prim.color.ch.g += ENC_COLOR_FADE_STEP;
-            obj->prim.color.ch.b += ENC_COLOR_FADE_STEP;
-            if (obj->prim.color.ch.r > ENC_COLOR_FADE_MAX)
-                obj->prim.color.ch.r = ENC_COLOR_FADE_MAX;
-            if (obj->prim.color.ch.g > ENC_COLOR_FADE_MAX)
-                obj->prim.color.ch.g = ENC_COLOR_FADE_MAX;
-            if (obj->prim.color.ch.b > ENC_COLOR_FADE_MAX)
-                obj->prim.color.ch.b = ENC_COLOR_FADE_MAX;
+            for (i = 0; i < 3; i++) {
+                obj->prim.color[i] += ENC_COLOR_FADE_STEP;
+                if (obj->prim.color[i] > ENC_COLOR_FADE_MAX)
+                    obj->prim.color[i] = ENC_COLOR_FADE_MAX;
+            }
             break;
         case 1:
-            obj->prim.color.ch.r -= ENC_COLOR_FADE_STEP;
-            obj->prim.color.ch.g -= ENC_COLOR_FADE_STEP;
-            obj->prim.color.ch.b -= ENC_COLOR_FADE_STEP;
-            if (obj->prim.color.ch.r < ENC_COLOR_FADE_MIN)
-                obj->prim.color.ch.r = ENC_COLOR_FADE_MIN;
-            if (obj->prim.color.ch.g < ENC_COLOR_FADE_MIN)
-                obj->prim.color.ch.g = ENC_COLOR_FADE_MIN;
-            if (obj->prim.color.ch.b < ENC_COLOR_FADE_MIN)
-                obj->prim.color.ch.b = ENC_COLOR_FADE_MIN;
+            for (i = 0; i < 3; i++) {
+                obj->prim.color[i] -= ENC_COLOR_FADE_STEP;
+                if (obj->prim.color[i] < ENC_COLOR_FADE_MIN)
+                    obj->prim.color[i] = ENC_COLOR_FADE_MIN;
+            }
             break;
         }
     }
 }
 
-/* Builds the transform of grid point index: a Z rotation of theta * index / 8. */
+/* Builds the transform of ring index: a Z rotation of theta * index / 8. */
 void x1_effCalcMatrix(ObjectTask *task, Matrix4 matrix, int index) {
     Vector4 rotation;
     Vector4 translation;
     Vector4 scale;
 
+    (void)task;
     x1_xglMatrixUnit(matrix);
 
     translation.x = 0.0f;
@@ -1424,78 +1348,75 @@ void x1_effCalcMatrix(ObjectTask *task, Matrix4 matrix, int index) {
     scale.z = 1.0f;
     scale.w = 1.0f;
 
-    x1_xglMatrixTrans(matrix, matrix, &translation);
+    x1_xglMatrixTrans(matrix, matrix, &translation.x);
     x1_grRotMatrix(matrix, matrix, &rotation);
-    x1_xglMatrixScale(matrix, matrix, &scale);
+    x1_xglMatrixScale(matrix, matrix, &scale.x);
 }
 
 /*
- * Draws the encounter effect objects that are active: their FT4 primitives go
- * into a GIF packet, flushed every 50 objects, then the grid's VRAM copy and
- * the packet's append run when the effect is fading.
+ * Draws the encounter effect: while it runs back, first the battle's square goes into the
+ * grid's picture, then every active cell is drawn as a textured quad, then the picture is
+ * mixed with itself one pixel off (encEffAppend). The original sent the cells in blocks of
+ * 50; here they are drawn as they are put.
  */
-void x1_encEffObjDraw(EncEffDrawArg *arg) {
+void x1_encEffObjDraw(FadeObjTask *self) {
     GrPacket packet;
-    XglPacket *pk;
     EncEffObj *obj;
     int i;
 
-    obj = (EncEffObj *)ENC_EFF_OBJ_BASE;
+    obj = encEffObjs;
     if (encEffCmd != 0) {
-        x1_encEffVramCopy(arg->size);
+        x1_encEffVramCopy(self->speed);
     }
-    pk = x1_xglPacketGetCurrent();
     x1_grGpInit(&packet);
-    sceVif1PkCnt(pk, 0);
-    sceVif1PkAddCode(pk, 0x11000000);
-    sceVif1PkOpenDirectHLCode(pk, 0);
-    x1_encEnvMake(&packet, arg->env);
+    x1_encEnvMake(&packet, self->life);
     for (i = 0; i < encObjCnt; i++, obj++) {
         if (obj->active == 1) {
             x1_grOpenFT4(&packet);
             x1_grPutFT4(&packet, &obj->prim, 0);
             x1_grCloseFT4();
-            if (i % 50 == 0) {
-                sceVif1PkAddDirectDataN(pk, packet.data, packet.count);
-                packet.count = 0;
-            }
         }
     }
-    sceVif1PkAddDirectDataN(pk, packet.data, packet.count);
-    sceVif1PkCloseDirectHLCode(pk);
-    sceVif1PkTerminate(pk);
+    x1_grPacketSend(&packet);
     x1_encEffAppend();
 }
 
+/* The corners of encEffAppend's rectangles in the original's drawing space, their last
+ * texel, and their depth. */
+#define ENC_APPEND_X0 0x7000
+#define ENC_APPEND_Y0 0x7200
+#define ENC_APPEND_X1 0x9000
+#define ENC_APPEND_Y1 0x8E00
+#define ENC_APPEND_U1 0x1FF
+#define ENC_APPEND_V1 0x1BF
+#define ENC_APPEND_DEPTH 0xFFFFFD
+
 /*
- * Sends two GIF-tagged UV/RGBAQ/XYZ2 vertex pairs (regs 0x513), UV 0..
- * (0x1FF0, 0x1BF0), textured from grFBAdrGet(drawingIndex) through TEX0,
- * offset by +16 then -16 in 12.4 fixed point (one pixel) on both axes.
- * gp keeps the packet pointer live for every data and count access, as in the
- * original. depth is the Z of all four vertices.
+ * Draws the picture the original named the drawing buffer, the last finished picture, over
+ * the frame twice, one pixel down and right then one pixel up and left, mixed by the
+ * picture's alpha ((Cs - Cd) * As + Cd), unfiltered. The port keeps no copy of the last
+ * finished picture: the frame as it is at this point stands in for it (x1_grBufferTexture),
+ * so the frame is mixed with itself rather than with the frame before.
  */
 void x1_encEffAppend(void) {
     GrPacket packet;
-    GrPacket *gp;
+    ZrState state;
+    GrSpr sprite;
     int drawingIndex;
     int currentIndex;
-    int tbp0;
-    int depth = 0xFFFFFD;
-    int *count;
     int dx;
     int dy;
     int i;
 
     x1_grDBIdxGet(&drawingIndex, &currentIndex);
-    tbp0 = (x1_grFBAdrGet(drawingIndex) << 5) & 0xFFFF;
-    gp = &packet;
     x1_grGpInit(&packet);
-    x1_GS_REG_SET(&packet, 0xE, 0x1000000000008005LL);
-    x1_GS_REG_SET(&packet, SCE_GS_TEXFLUSH, 1);
-    x1_GS_REG_SET(&packet, SCE_GS_TEX0_1, tbp0 | 0x2000000664020000LL);
-    x1_GS_REG_SET(&packet, SCE_GS_ALPHA_1, 0x44);
-    x1_GS_REG_SET(&packet, SCE_GS_TEST_1, 0x30000);
-    x1_GS_REG_SET(&packet, SCE_GS_TEX1_1, 0);
+    zr_state_default(&state);
+    x1_grBufferTexture(&state, x1_grFBAdrGet(drawingIndex));
+    state.blend = ZR_BLEND_NORMAL;
+    state.depth_test = ZR_DEPTH_ALWAYS;
+    state.texture_alpha = 1;
+    state.texture_function = ZR_TFX_MODULATE;
+    x1_grSetState(&packet, &state);
 
     for (i = 0; i < 2; i++) {
         if (i == 0) {
@@ -1505,77 +1426,37 @@ void x1_encEffAppend(void) {
             dx = -1;
             dy = -1;
         }
-        GR_PACKET_QUAD(gp, gp->count)->tag.register_id = 0x513;
-        count = &gp->count;
-        GR_PACKET_QUAD(gp, (*count)++)->tag.control = 0x30AB400000008002LL;
-
-        GR_PACKET_QUAD(gp, *count)->uv.u = 0;
-        GR_PACKET_QUAD(gp, (*count)++)->uv.v = 0;
-        GR_PACKET_QUAD(gp, *count)->rgba.r = 0x80;
-        GR_PACKET_QUAD(gp, *count)->rgba.g = 0x80;
-        GR_PACKET_QUAD(gp, *count)->rgba.b = 0x80;
-        GR_PACKET_QUAD(gp, (*count)++)->rgba.a = 0x80;
-        GR_PACKET_QUAD(gp, *count)->xyz.x = dx * 16 + 0x7000;
-        GR_PACKET_QUAD(gp, *count)->xyz.y = dy * 16 + 0x7200;
-        GR_PACKET_QUAD(gp, *count)->xyz.z = depth;
-        GR_PACKET_QUAD(gp, (*count)++)->xyz.flags = 0;
-
-        GR_PACKET_QUAD(gp, *count)->uv.u = 0x1FF0;
-        GR_PACKET_QUAD(gp, (*count)++)->uv.v = 0x1BF0;
-        GR_PACKET_QUAD(gp, *count)->rgba.r = 0x80;
-        GR_PACKET_QUAD(gp, *count)->rgba.g = 0x80;
-        GR_PACKET_QUAD(gp, *count)->rgba.b = 0x80;
-        GR_PACKET_QUAD(gp, (*count)++)->rgba.a = 0x80;
-        GR_PACKET_QUAD(gp, *count)->xyz.x = dx * 16 + 0x9000;
-        GR_PACKET_QUAD(gp, *count)->xyz.y = dy * 16 + 0x8E00;
-        GR_PACKET_QUAD(gp, *count)->xyz.z = depth;
-        GR_PACKET_QUAD(gp, (*count)++)->xyz.flags = 0;
+        memset(&sprite, 0, sizeof(sprite));
+        sprite.col[0] = sprite.col[1] = sprite.col[2] = sprite.col[3] = 0x80;
+        sprite.vertex[0].x = dx * 16 + ENC_APPEND_X0;
+        sprite.vertex[0].y = dy * 16 + ENC_APPEND_Y0;
+        sprite.vertex[0].z = ENC_APPEND_DEPTH;
+        sprite.vertex[1].x = dx * 16 + ENC_APPEND_X1;
+        sprite.vertex[1].y = dy * 16 + ENC_APPEND_Y1;
+        sprite.vertex[1].z = ENC_APPEND_DEPTH;
+        sprite.u[1] = ENC_APPEND_U1;
+        sprite.v[1] = ENC_APPEND_V1;
+        x1_grOpenSpr(&packet);
+        x1_grPutSpr(&packet, &sprite, 1);
+        x1_grCloseSpr();
     }
-    x1_grPacketSend(gp);
+    x1_grPacketSend(&packet);
 }
 
-/* The two frame-buffer base halfwords (indexed by the display and the back
- * buffer index) and the VRAM copy's parameter block grVramCopy reads. */
-typedef struct EncFrameBaseTable {
-    unsigned short base[3];
-} EncFrameBaseTable;
-
-typedef struct EncVramCopyParams {
-    unsigned short source_base; /* +0x00 */
-    unsigned short unmodeled_02;
-    unsigned short destination_base; /* +0x04 */
-    unsigned short unmodeled_06;
-    unsigned short source_x;      /* +0x08 */
-    unsigned short source_y;      /* +0x0A */
-    unsigned short destination_x; /* +0x0C */
-    unsigned short destination_y; /* +0x0E */
-    unsigned short width;         /* +0x10 */
-    unsigned short height;        /* +0x12 */
-} EncVramCopyParams;
-
-extern const EncFrameBaseTable x1_encFrameBaseTable;
-extern const EncVramCopyParams x1_encVramCopyParams;
-extern void x1_grVramCopy(EncVramCopyParams *params);
-extern void x1_grGsRegSet(GrPacket *packet, unsigned long long register_id, unsigned long long value);
-
 /*
- * Copies the centred size x size window (clamped to 0x200 x 0x1C0) from the
- * display buffer to the back buffer, then sends a GS register write
- * (0x3F = 1). The table copies are whole-struct reads of the TU's constant
- * template, so their unnamed halves come along unchanged.
+ * Copies the centred size x size square (clamped to 0x200 x 0x1C0) of the picture the frame
+ * draws into, which holds the battle drawn so far, into the third buffer, the grid's
+ * picture. The original then flushed the texture cache of the graphics chip, which has no
+ * counterpart.
  */
 void x1_encEffVramCopy(int size) {
-    GrPacket packet;
-    EncFrameBaseTable bases = x1_encFrameBaseTable;
-    EncVramCopyParams params = x1_encVramCopyParams;
+    GrVramCopyParams params;
     int dispIdx;
-    int unused;
-    int bb;
+    int current;
     int w;
     int h;
 
-    x1_grDBIdxGet(&dispIdx, &unused);
-    bb = x1_grBBIdxGet();
+    x1_grDBIdxGet(&dispIdx, &current);
     w = size;
     if (size > ENC_SCREEN_WIDTH) {
         w = ENC_SCREEN_WIDTH;
@@ -1584,8 +1465,8 @@ void x1_encEffVramCopy(int size) {
     if (size > ENC_SCREEN_HEIGHT) {
         h = ENC_SCREEN_HEIGHT;
     }
-    params.source_base = bases.base[unused];
-    params.destination_base = bases.base[bb];
+    params.source = x1_grFBAdrGet(current);
+    params.destination = x1_grFBAdrGet(x1_grBBIdxGet());
     params.destination_x = ENC_SCREEN_CENTER_X - w / 2;
     params.destination_y = ENC_SCREEN_CENTER_Y - h / 2;
     params.source_x = ENC_SCREEN_CENTER_X - w / 2;
@@ -1593,21 +1474,19 @@ void x1_encEffVramCopy(int size) {
     params.width = w;
     params.height = h;
     x1_grVramCopy(&params);
-    x1_grGpInit(&packet);
-    x1_grGsRegSet(&packet, SCE_GS_TEXFLUSH, 1);
-    x1_grPacketSend(&packet);
 }
 
 static int pauseFlag = 0;
 
-static EncEffPrim ft4Base = {.vtx = {{.x = 0.0f, .y = 0.0f, .z = 0.0f, .pad = 1065353216},
-                                     {.x = 0.0f, .y = 0.0f, .z = 0.0f, .pad = 1065353216},
-                                     {.x = 0.0f, .y = 0.0f, .z = 0.0f, .pad = 1065353216},
-                                     {.x = 0.0f, .y = 0.0f, .z = 0.0f, .pad = 1065353216}},
-                             .color = {.word = -2139062144},
-                             .u = {0.0f, 8.0f, 0.0f, 8.0f},
-                             .v = {0.0f, 0.0f, 7.0f, 7.0f},
-                             .unmodeled_64 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}};
+/* The quad every cell starts from: corners with w = 1, the color 128 (as it is) and the
+ * texels of an 8 x 7 cell. */
+static GrFT4STQVertices ft4Base = {.points = {{0.0f, 0.0f, 0.0f, 1.0f},
+                                              {0.0f, 0.0f, 0.0f, 1.0f},
+                                              {0.0f, 0.0f, 0.0f, 1.0f},
+                                              {0.0f, 0.0f, 0.0f, 1.0f}},
+                                   .color = {0x80, 0x80, 0x80, 0x80},
+                                   .s = {0.0f, 8.0f, 0.0f, 8.0f},
+                                   .t = {0.0f, 0.0f, 7.0f, 7.0f}};
 
 const char x1_entryFirstInitBattleStartText[24] = "** Battle Start! **\n";
 
@@ -1622,10 +1501,6 @@ const char x1_entryFirstInitTpEpSpText[32] = "** Tp = %d Ep = %d Sp = %d\n";
 const char x1_entryFirstInitGrpItemText[24] = "** %d: grp=%d item=%d\n";
 
 const char x1_entryFirstInitFreeTopEndText[24] = "** free top=%X end=%X\n";
-
-const EncFrameBaseTable x1_encFrameBaseTable = {{0xe00, 0x1c00, 0x2a00}};
-
-const EncVramCopyParams x1_encVramCopyParams = {0, 0x8, 0, 0x8, 0, 0, 0, 0, 0x200, 0x1c0};
 
 static unsigned char battleSeqWk[32];
 

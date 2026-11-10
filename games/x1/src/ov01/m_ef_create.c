@@ -29,12 +29,12 @@ int x1_MEfCreate(MEfCreateParam *param) {
     int i;
     MEfObjRecord *object;
 
-    if ((u32)param->fields.type >= MEF_TYPE_COUNT) {
-        x1_MOutputDebugStringWarn("MEfCreate: Invalid type (%d)", param->fields.type);
+    if ((u32)param->command_value >= MEF_TYPE_COUNT) {
+        x1_MOutputDebugStringWarn("MEfCreate: Invalid type (%d)", param->command_value);
         return 0;
     }
 
-    for (i = 0; i < ntbl_1[param->fields.type]; i++) {
+    for (i = 0; i < ntbl_1[param->command_value]; i++) {
         object = x1_MEfObjCreate();
         if (object == 0) {
             x1_MOutputDebugStringWarn("MEfCreate: Couldn't create an Object");
@@ -43,7 +43,7 @@ int x1_MEfCreate(MEfCreateParam *param) {
 
         object->work = *param;
 
-        if (!func_0[param->fields.type](object)) {
+        if (!func_0[param->command_value](object)) {
             x1_MEfObjDestroy(object);
         }
     }

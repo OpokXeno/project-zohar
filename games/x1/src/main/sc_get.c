@@ -3,6 +3,7 @@
 #include "sc_get.h"
 #include "main/sc_get.h"
 #include "main/sdv.h"
+#include "ov01/m_cam.h"
 #include "sv_get_image_item.h"
 #include "main/sef_print.h"
 #include "main/srs.h"
@@ -23,7 +24,6 @@
 /* Effect number ranges with their own handling. */
 #define SCRIPT_CAMERA_EFFECT_FIRST 2000
 #define SCRIPT_CAMERA_EFFECT_COUNT 100
-#define SCRIPT_CAMERA_PARAM_WORDS 44
 #define SCRIPT_SINGLE_VARIANT_EFFECT_FIRST 2900
 #define SCRIPT_SINGLE_VARIANT_EFFECT_COUNT 99
 
@@ -130,8 +130,6 @@ static int scMISSILE3Script(ScriptTask *task);
 extern void x1_sefDestroyScriptScheduler(int script_index);
 extern int x1_sefSearchMapperIndex(int effect_id);
 extern int x1_MMvPlay(const char *filename);
-extern void x1_MCamGetCurrentCoord(int *position, int mode);
-extern void x1_MCamSet(int mode, int *position);
 
 static short _cmdPut;
 
@@ -962,12 +960,15 @@ static void scFreezeCamera(int effect_no) {
 
     if ((unsigned int)(effect_no - SCRIPT_CAMERA_EFFECT_FIRST) < SCRIPT_CAMERA_EFFECT_COUNT) {
         int modes[2] = {0, 1};
-        int params[SCRIPT_CAMERA_PARAM_WORDS];
+        MCamPointParams params;
 
+        /* Each point stays fixed where it is now, without an offset. */
         for (i = 0; i < 2; i++) {
-            memset(params, 0, sizeof(params));
-            X1_OVERLAY_CALL(1, x1_MCamGetCurrentCoord)(&params[4], modes[i]);
-            X1_OVERLAY_CALL(1, x1_MCamSet)(modes[i], (params[0] = 0, params[28] = 0, params));
+            memset(&params, 0, sizeof(params));
+            X1_OVERLAY_CALL(1, x1_MCamGetCurrentCoord)(&params.fixedCoord, modes[i]);
+            params.mode = MCAM_BASE_FIXED;
+            params.coordOffset.mode = MCAM_OFFSET_NONE;
+            X1_OVERLAY_CALL(1, x1_MCamSet)(modes[i], &params);
         }
     }
 }

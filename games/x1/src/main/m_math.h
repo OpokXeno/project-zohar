@@ -7,7 +7,7 @@
 
 float x1_MMathMakeRandom(void);
 float x1_MMathMakeRandom2PI(void);
-void x1_MMathCalcDir(const Vector4 *from, const Vector4 *to);
+float x1_MMathCalcDir(const Vector4 *from, const Vector4 *to);
 extern float x1_MMathCalcRotNear(float first, float second);
 float x1_MMathCalcRotFar(float first, float second);
 

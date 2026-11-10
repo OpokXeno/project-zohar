@@ -3,18 +3,13 @@
 
 #include "shared.h"
 #include "main/m_ef_obj.h"
+#include "main/sc_get.h"
+#include "main/sv_get_image_item.h"
 
-/* MEfCreate copies a complete 0x70-byte request using aligned ld/sd.
- * Only type is interpreted here; effect-specific payload fields are unknown.
- * The union gives the opaque copy storage natural eight-byte alignment
- * without claiming semantic 64-bit fields or using a GNU attribute. */
-typedef union MEfCreateParam {
-    struct {
-        int type;
-        u8 opaque[0x70 - 4];
-    } fields;
-    u64 opaqueStorage[0x70 / sizeof(u64)];
-} MEfCreateParam;
+/* The creation request of an effect object: the missile spawn record that the script
+ * machine's MISSILE command fills (main/sc_get.h). MEfCreate reads its command_value as the
+ * effect type and copies the whole record to the start of each object's work area. */
+typedef MissileSpawn MEfCreateParam;
 
 /* A pooled object of MEfObjCreate (main/m_ef_obj.c) as MEfCreate fills it: the object's head,
  * then its work area, which starts with the creation request. The constructors lay their
@@ -30,7 +25,16 @@ _Static_assert(__builtin_offsetof(MEfObjRecord, work) == __builtin_offsetof(MEfO
                    sizeof(MEfCreateParam) <= MEF_OBJ_WORK_BYTES,
                "the request is the start of an effect object's work area");
 
-/* One quadword of a GIF packet: a GIF tag, an A+D register write, or a
+/* The primitives an effect object draws in its second pass: the collection of the effect
+ * drawing code (SGsPacket of main/sv_get_image_item.h), which MGsGPInit empties and
+ * MGsGPTerm draws into the frame being built. */
+typedef SGsPacket MEfGsPacket;
+
+void x1_MGsGPInit(MEfGsPacket *packet, void *address, int size);
+void x1_MGsGPTerm(MEfGsPacket *packet);
+
+/* The original's packet words and register values, still written by the effect creators
+ * that are not ported yet. One quadword of a GIF packet: a GIF tag, an A+D register write, or a
  * packed RGBAQ / XYZ2 register value; also a trail position or a vector.
  * Shared by the effect TUs that build their own GS packet. */
 typedef union MEfGsQword {
@@ -54,15 +58,6 @@ typedef union MEfGsQword {
     float element[4];
     Vector4 vector;
 } MEfGsQword;
-
-/* The GS packet MGsGPInit prepares and MGsGPTerm flushes (ov01 m_gs.c). */
-typedef struct MEfGsPacket {
-    void *data;
-    int capacity;
-    MEfGsQword *current; /* the open GIF tag */
-    int count;           /* queued quadwords */
-    int reg_count;       /* NREG of the open GIF tag */
-} MEfGsPacket;
 
 /* GIF tags of the effect packets. The setup tag is EOP, NREG 1, PACKED, with
  * one A+D register write (SETUP_REGS); a strip is a triangle strip with
@@ -90,5 +85,8 @@ typedef struct MEfGsPacket {
 #define MEF_GS_TEX1_1_LINEAR_FILTER 0x60
 
 /* Functions and data used by other translation units. */
+/* Creates the objects of an effect of type param->command_value. Returns 0 for an unknown
+ * type or a full pool. */
+int x1_MEfCreate(MEfCreateParam *param);
 
 #endif /* INCLUDE_OV01_M_EF_CREATE_H */

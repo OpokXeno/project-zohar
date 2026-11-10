@@ -175,4 +175,59 @@ extern int x1__nowScript;
 extern int x1__nowEvent;
 extern int x1__nowDataIdx;
 extern int x1__scMslCate;
+/*
+ * An item of the image mapper's lists, as svGetImageListItem returns it. A runtime record
+ * of sv_get_image_item.c, repeated here member for member (SvTypeListEntry of
+ * main/sv_get_image_item.h). data is the address of the chunk's data inside the loaded
+ * effect file.
+ */
+typedef struct MissileImage {
+    const void *data;
+    unsigned char unmodeled_04[4];
+    int used;
+    short resource_kind;
+    unsigned short type_flags;
+    unsigned char unmodeled_10[2];
+    unsigned short base_pointer;
+    unsigned short format; /* bits per pixel */
+    unsigned short buffer_width;
+    unsigned short width;
+    unsigned short height;
+    unsigned short width_log2;
+    unsigned short height_log2;
+    const char *name;
+} MissileImage;
+
+/*
+ * The request passed to the battle overlay's missile creation (MEfCreate). A runtime
+ * record: the three contexts are the pointers of the task's effect request (source actor,
+ * target actor, parent unit), and target is a position. The battle overlay's effect objects
+ * receive it as their creation request (MEfCreateParam of ov01/m_ef_create.h).
+ */
+typedef struct MissileSpawn {
+    int command_value; /* the kind of missile object, MEfCreate's type */
+    void *spawn_context0;
+    void *spawn_context2;
+    int command_flag;
+    float position[4];
+    unsigned short spawn_parameter;
+    unsigned char unmodeled_22[2];
+    void *spawn_context1;
+    int command_type;
+    unsigned char unmodeled_2c[4];
+    float target[4];
+    const void *primary_image_data;   /* the data of the block's first image or model */
+    const void *secondary_image_data; /* the data of its second one */
+    /*
+     * The three image pairs of the block: the item of the image and the item of its
+     * colour table, both null unless both exist. The original packed each pair into the
+     * value of a texture selection register of the graphics chip. The missile objects
+     * select their texture from the items instead.
+     */
+    const MissileImage *pair_images[3][2];
+    unsigned char unmodeled_60[8];
+    unsigned short tail_parameters[2];
+    unsigned char unmodeled_6c[4];
+} MissileSpawn;
+
 #endif /* INCLUDE_MAIN_SC_GET_H */
