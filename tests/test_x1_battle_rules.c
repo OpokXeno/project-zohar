@@ -280,11 +280,14 @@ typedef struct TestDst {
     int clearCategory;
     int clearMask;
 } TestDst;
+/* ScenarioStep of ov01/battle_init.h: the action record, then the number of targets. */
 typedef struct TestSrc {
-    BattleUnit *unit;
-    int mode;
-    int tecId;
-    int itmId;
+    struct {
+        BattleUnit *unit;
+        int mode;
+        int tecId;
+        int itmId;
+    } exec;
     int stride;
 } TestSrc;
 static TestDst scenario_dst[12];
@@ -304,7 +307,7 @@ int x1_scenarioDstSet(const TestDst *entry) {
 }
 int x1_scenarioSrcSet(const TestSrc *source) {
     scenario_src = *source;
-    log_event(EV_SCN_SRC, unit_index(source->unit), source->stride);
+    log_event(EV_SCN_SRC, unit_index(source->exec.unit), source->stride);
     return 1;
 }
 
@@ -1072,9 +1075,9 @@ static void part2_commands(void) {
     i = ref_crit(&damage);
     CHECK_INT(scenario_dst[0].damage, damage);
     CHECK_INT(scenario_dst[0].hit, 1 | (i ? 0x100 : 0));
-    CHECK(scenario_src.unit == party_unit);
-    CHECK_INT(scenario_src.mode, 1);
-    CHECK_INT(scenario_src.tecId, 13);
+    CHECK(scenario_src.exec.unit == party_unit);
+    CHECK_INT(scenario_src.exec.mode, 1);
+    CHECK_INT(scenario_src.exec.tecId, 13);
     CHECK_INT(scenario_src.stride, 1);
     CHECK(enemy->lastAttacker == party_unit);
     CHECK_INT(enemy->lastTecId, 13);

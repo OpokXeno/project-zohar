@@ -1,4 +1,5 @@
 #include "common.h"
+#include "x1_console_float.h"
 #include "act_1.h"
 #include "act_2.h"
 #include "anm.h"
@@ -564,7 +565,10 @@ static void ACT_updateMotionSub(Actor *x1_actor, int pause) {
             }
         }
         x1_JNT_setFlags(pausedFlags);
-        frame = 1.0f - (animation->blendEndFrame - slot->frame) * (1.0f / animation->blendDuration);
+        /* A blend of zero duration (a battle move to a target closer than one step sets
+         * one) divides by zero. The console's result keeps the weight finite, and an IEEE
+         * infinity would turn the weight and every joint matrix into NaN. */
+        frame = 1.0f - (animation->blendEndFrame - slot->frame) * x1_console_div(1.0f, animation->blendDuration);
         x1_JNT_setInterpMatrix(x1_actor->previousJointMatrices, frame);
         x1_JNT_setCurve(x1_actor->staticValueRecords, x1_actor->valueRecords);
     } else {

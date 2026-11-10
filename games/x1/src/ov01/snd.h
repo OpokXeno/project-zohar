@@ -81,9 +81,11 @@ extern int x1_dataNormIdxGet(BattleUnit *unit, int seType);
 /*
  * The deferred sound-effect object sndSeTransPlay allocates and sndSeTransPlayObj plays back
  * once the sound driver has the bank: the unit, the sound-effect id and the sound number.
+ * They follow the owner and exec words of the object task node, which this task leaves
+ * as the pool cleared them: objExec2 visits every task of the pool and calls a nonzero exec.
  */
 typedef struct {
-    ObjectTask base;
+    ObjectTaskNode node;
     BattleUnit *unit;
     int seId;
     int pan;

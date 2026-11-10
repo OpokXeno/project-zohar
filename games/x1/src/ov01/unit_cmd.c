@@ -4,6 +4,8 @@
 #include "common.h"
 #include "shared.h"
 #include "unit_cmd.h"
+#include "ov01/battle_init.h"
+#include "x1_console_float.h"
 
 static BattleUnit *unitTbl[8];
 static int unitPlNum;
@@ -831,13 +833,9 @@ void x1_unitCmdAtkSub(BattleUnit *unit, UnitActRequest *request) {
 
 
 /* The source step that scenarioSrcSet receives. */
-typedef struct UnitJtaStep {
-    BattleUnit *unit; /* +0x00 */
-    int mode;         /* +0x04: request->mode */
-    int id;           /* +0x08: request->tecId */
-    int itmId;        /* +0x0C: request->itmId */
-    int stride;       /* +0x10: the number of targets visited */
-} UnitJtaStep;
+/* The source step of scenarioSrcSet is the shared ScenarioStep (ov01/battle_init.h): the
+ * acting unit, the action mode, the technique, the item and the number of targets. */
+typedef ScenarioStep UnitJtaStep;
 
 /* One scenario destination record, appended by scenarioDstSet. */
 typedef struct UnitJtaDst {
@@ -852,6 +850,10 @@ typedef struct UnitJtaDst {
     int clearCategory; /* +0x20 */
     int clearMask;     /* +0x24 */
 } UnitJtaDst;
+
+/* scenarioDstGet hands the records out as ScenarioDstEntry. */
+_Static_assert(sizeof(UnitJtaDst) == sizeof(ScenarioDstEntry), "UnitJtaDst is a ScenarioDstEntry");
+_Static_assert(offsetof(UnitJtaDst, setCategory) == offsetof(ScenarioDstEntry, word18), "UnitJtaDst is a ScenarioDstEntry");
 
 extern int x1_scenarioSrcSet(UnitJtaStep *source);
 extern int x1_scenarioDstSet(UnitJtaDst *entry);
@@ -920,10 +922,10 @@ int x1_unitJobTypeAtk(BattleUnit *unit, UnitActRequest *request, TecJobView *tec
         nextTarget = x1_tgtFindNext();
         request->target = nextTarget;
         if (nextTarget == 0) {
-            step.unit = unit;
-            step.mode = request->mode;
-            step.id = request->tecId;
-            step.itmId = request->itmId;
+            step.exec.unit = unit;
+            step.exec.type = request->mode;
+            step.exec.tecId = request->tecId;
+            step.exec.slotOrItemId = request->itmId;
             step.stride = stride;
             x1_scenarioSrcSet(&step);
             up = x1_calcUPGet(unit);
@@ -1121,10 +1123,10 @@ void x1_unitCmdItemSub(BattleUnit *unit, TgtCmd *buf) {
         }
         break;
     }
-    src.unit = unit;
-    src.mode = buf->mode;
-    src.id = buf->tecId;
-    src.itmId = buf->itmId;
+    src.exec.unit = unit;
+    src.exec.type = buf->mode;
+    src.exec.tecId = buf->tecId;
+    src.exec.slotOrItemId = buf->itmId;
     src.stride = count;
     x1_scenarioSrcSet(&src);
 }
@@ -2896,7 +2898,10 @@ float x1_unitCmdLenGet(BattleUnit *unit) {
 void x1_unitCmdDivSet(BattleUnit *unit, float distance, float step) {
     BattleWork *self = unit->work;
     Vector4 *target = &self->cmdTarget.vector;
-    float ratio = step / distance;
+    /* A unit already at its target divides 0 by 0. The console's result is finite and
+     * the target stays where the unit is, where an IEEE NaN would spread into the unit's
+     * position. */
+    float ratio = x1_console_div(step, distance);
     Actor *motionActor = unit->x1_actor;
 
     target->x = motionActor->position.x + (target->x - motionActor->position.x) * ratio;

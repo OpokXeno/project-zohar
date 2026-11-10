@@ -1157,7 +1157,7 @@ void x1_sndSeTransPlayObj(SndSePlayTask *task) {
         return;
     }
     x1_sndSePlay(task->unit, task->seId, task->pan);
-    x1_objRemovePure(&task->base);
+    x1_objRemovePure(&task->node.base);
 }
 
 /*

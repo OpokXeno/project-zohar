@@ -417,12 +417,25 @@ void x1_SsdKeyonChannel(SsdChannel *channel, SsdMidiEvent *event) {
     }
 }
 
-/* Starts a voice for a wave channel from the current wave sample and the channel settings. */
+/*
+ * Starts a voice for a wave channel from the current wave sample and the channel settings.
+ * A channel that no wave or program event reached since its reset has no sample: the
+ * battle victory jingle (JINGLE2.SMD) plays notes on twelve such tracks. The original
+ * read the sample record and the bank through the null pointers, from the start of the
+ * sound processor's memory, and keyed a voice on whatever it found there. Here such a note
+ * keys no voice.
+ */
 void x1_SsdKeyonChannelWave(SsdChannel *channel, SsdMidiEvent *event) {
     SsdWaveSample *wave = channel->wave_data;
     SsdWaveBank *bank = channel->bank_data;
-    unsigned int sample_address = wave->body_offset;
-    SsdVoice *voice = x1_SsdGetKeyonVoice(channel, &channel->voice_range);
+    unsigned int sample_address;
+    SsdVoice *voice;
+
+    if (wave == 0 || bank == 0) {
+        return;
+    }
+    sample_address = wave->body_offset;
+    voice = x1_SsdGetKeyonVoice(channel, &channel->voice_range);
 
     if (voice != 0) {
         if ((channel->flags & SSD_CHANNEL_SLUR) == 0) {
