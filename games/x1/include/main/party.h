@@ -2,6 +2,8 @@
 #define INCLUDE_MAIN_PARTY_H
 
 #include "shared.h"
+#include "main/save_block.h"
+#include <stddef.h>
 
 typedef struct PartyAttackPosition {
     unsigned short party_id;
@@ -104,6 +106,22 @@ typedef struct PartyDataPrefix {
     PartySkillPoints next_level_points[8];
 } PartyDataPrefix;
 
+/* The party state lies in the save block, so every field has the width and the offset of the original. */
+_Static_assert(sizeof(PartyAttackPosition) == 4, "the attack slots are four bytes each");
+_Static_assert(sizeof(TecInitEntry) == 32, "technique records of 32 bytes");
+_Static_assert(offsetof(PartyDataPrefix, lock_party_mask) == 0x24, "party state layout");
+_Static_assert(offsetof(PartyDataPrefix, out_friend_mask) == 0x26, "party state layout");
+_Static_assert(offsetof(PartyDataPrefix, friend_mask) == 0x28, "party state layout");
+_Static_assert(offsetof(PartyDataPrefix, take_agws_mask) == 0x2A, "party state layout");
+_Static_assert(offsetof(PartyDataPrefix, leader_battle_id) == 0x2C, "party state layout");
+_Static_assert(offsetof(PartyDataPrefix, radar_disp) == 0x2E, "party state layout");
+_Static_assert(offsetof(PartyDataPrefix, attack_slots) == 0x30, "party state layout");
+_Static_assert(offsetof(PartyDataPrefix, tech_records) == 0x3C, "party state layout");
+_Static_assert(offsetof(PartyDataPrefix, skill_levels) == 0x140, "party state layout");
+_Static_assert(offsetof(PartyDataPrefix, next_level_points) == 0x148, "party state layout");
+_Static_assert(sizeof(PartyDataPrefix) == X1_SAVE_PARTY_STATE_SIZE, "the party state of the save block");
+_Static_assert(X1_SAVE_LEADER_BATTLE_ID == X1_SAVE_PARTY_STATE + 0x2C, "the leader's battle id");
+
 /* The party state is the 0x188-byte region embedded at SaveData + 0x10078. */
 PartyDataPrefix *x1_PartyDataGet(void);
 
@@ -124,8 +142,8 @@ void x1_PartyOutFriendOn(int id);
 void x1_PartyOutFriendOff(int id);
 int x1_PartyOutFriendCheck(int id);
 /* Save-record offsets (SaveData + offset) other TUs address directly. */
-#define SAVE_MENU_SAVE_DATA 0x10254
-#define SAVE_UMN_MAIL_DATA 0x10304 /* UMN mail table: one 2-byte entry per mail box */
+#define SAVE_MENU_SAVE_DATA X1_SAVE_MENU_SORT
+#define SAVE_UMN_MAIL_DATA X1_SAVE_UMN_MAIL /* UMN mail table: one 2-byte entry per mail box */
 
 /* PartyFriendLockCheck flag bits: which masks are subtracted from friend_mask. */
 #define PARTY_CHECK_OUT_FRIEND 1 /* members out of the selectable party */

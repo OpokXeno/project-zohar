@@ -3,6 +3,7 @@
 
 #include "shared.h"
 #include "main/party.h"
+#include "main/save_block.h"
 #include "main/data.h"
 #include "main/menu_1.h"
 #include "main/menu_system.h"
@@ -38,16 +39,16 @@
  *   UMN_MAIL_DATA    0x10304  UmnMailDataGet(id) returns entry id (2 bytes)
  *   INIT_BLOCKS      0x15090  three 256-byte blocks only cleared here
  */
-#define SAVE_PARTY_STATE 0x10078
+#define SAVE_PARTY_STATE X1_SAVE_PARTY_STATE
 
-#define SAVE_UMN_WORK 0x1025C
-#define SAVE_INIT_BLOCKS 0x15090
-#define UMN_MAIL_BOX_SLOTS 128
-#define UMN_MAIL_DATA_COUNT 128
-#define UMN_WORK_SIZE 168
+#define SAVE_UMN_WORK X1_SAVE_UMN_WORK
+#define SAVE_INIT_BLOCKS X1_SAVE_MINIGAME_0
+#define UMN_MAIL_BOX_SLOTS X1_SAVE_UMN_BOX_SLOTS
+#define UMN_MAIL_DATA_COUNT X1_SAVE_UMN_MAIL_COUNT
+#define UMN_WORK_SIZE X1_SAVE_UMN_WORK_SIZE
 
 /* Halfword flag inside the UMN work (tyaUmlDispLoad reads SaveData+0x102e2). */
-#define UMN_WORK_FLAGS 0x86
+#define UMN_WORK_FLAGS (X1_SAVE_UMN_FLAGS - X1_SAVE_UMN_WORK)
 
 /* Party state offsets, as used by the accepted readers:
  * +0x3c  eight technique records (getPartyDataOfs() type 2),
@@ -55,7 +56,7 @@
  *        per character (SkillCharSkillLvGet(), SkillCharPointPlus()).
  * Skill data +0x17e is the u16 next-level table SkillNextLvGet(level)
  * indexes (lhu 382(level * 2 + table)). */
-#define PARTY_STATE_SIZE 0x188
+#define PARTY_STATE_SIZE X1_SAVE_PARTY_STATE_SIZE
 
 #define PARTY_TEC_RECORDS 0x3C
 #define PARTY_SKILL_LEVELS 0x140

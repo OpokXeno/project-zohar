@@ -28,15 +28,13 @@
 #include "main/xgl_pad.h"
 #include "main/xgl_sound.h"
 #include "main/xgl_thread.h"
+#include "x1_script_mem.h"
+#include "main/game_loop_state.h"
 
 #define RUNTIME_UMN_BOX_OFFSET 0x1025C
 
 #define RUNTIME_UMN_BOX_SLOTS 128
 
-/* GameLoopState.flags */
-#define RUNTIME_GAME_FLAG_PLAYER_CONTROL_OFF 0x8000 /* set by setPlayerControl(false) */
-#define RUNTIME_GAME_FLAG_MINIGAME 0x4000000        /* set while minigameExec runs */
-#define RUNTIME_PLAYER_FLAG_CONTROLLABLE 0x20       /* GameLoopState.player_flags */
 
 /* GameLoopState.shoot_control (Runtime.setShoot*) */
 #define RUNTIME_SHOOT_ENABLED 0x01
@@ -69,99 +67,11 @@
 
 #define RUNTIME_MENU_LOCK_FRAMES 62
 #define RUNTIME_DEFOCUS_PARAM_STRIDE 17
-#define RUNTIME_ITEM_NAME_LENGTH 255
+#define RUNTIME_ID_LIGHT_COUNT 16 /* x1_GameIdLight slots */
+#define RUNTIME_DEFOCUS_LAYER_COUNT 16
+#define RUNTIME_NAME_SIZE 64        /* longest method or capture name a native takes */
+#define RUNTIME_MOVIE_NAME_SIZE 40 /* longest movie file name of Runtime.mpeg2 */
 
-/* Runtime native lookup pairs: method signature followed by its entry point. */
-typedef struct RuntimeNativeBinding {
-    const char *signature;
-    void (*entry)();
-} RuntimeNativeBinding;
-
-/*
- * The script VM's per-thread context, declared as JThread in src/main/chr.h.
- * Every Java native receives (thread, arguments, result); these wrappers only
- * need the tag.
- */
-typedef struct JThread JThread;
-
-/* The call block of a native taking three plain ints (java signature "(III)"). */
-typedef struct {
-    int first;
-    int second;
-    int third;
-} IntTripleCall;
-
-/*
- * The GameLoopState fields this TU uses. Only the offsets the runtime natives
- * touch are modeled; the rest is unmodeled padding.
- */
-typedef struct {
-    unsigned char unmodeled_00[4];
-    Actor *player;                    /* +0x04, used by scriptReset_evsExit */
-    XglTaskScheduler *task_scheduler; /* +0x08, used by setLocation */
-    unsigned short scene_kind;
-    unsigned short deferred_jump_pending; /* +0x0E */
-    unsigned int flags;                   /* +0x10, RUNTIME_GAME_FLAG_* */
-    unsigned char unmodeled_14[4];
-    int current_event_id;
-    unsigned char unmodeled_1c[4];
-    unsigned int shoot_control; /* +0x20, RUNTIME_SHOOT_* bits */
-    unsigned char unmodeled_24[0x52 - 0x24];
-    short entrance; /* +0x52 */
-    int scene_reset_counter;
-    unsigned char unmodeled_58[0xA0 - 0x58];
-    float fade_red;
-    float fade_green;
-    float fade_blue;
-    float fade_frames;
-    unsigned char unmodeled_b0[0xC1 - 0xB0];
-    unsigned char player_flags; /* +0xC1, RUNTIME_PLAYER_FLAG_* */
-    unsigned char unmodeled_c2[0x29F44 - 0xC2];
-    float shoot_range; /* +0x29F44 */
-    unsigned char unmodeled_29f48[0x2A018 - 0x29F48];
-    int active_event_id; /* +0x2A018 */
-    unsigned char unmodeled_2a01c[0x2A020 - 0x2A01C];
-    AlignedVector4 saved_position; /* +0x2A020, used by scriptReset_evsExit */
-} GameLoopStateRuntimeView;
-
-/*
- * A partial view of the script VM thread (JThread) for the three words evsExit
- * uses: the state word at +0x24 and the resume and frame counters at +0x3C and +0x3E.
- */
-typedef struct {
-    unsigned char unmodeled_00[0x24];
-    unsigned int flags; /* +0x24 */
-    unsigned char unmodeled_28[0x3C - 0x24 - 4];
-    unsigned short resume_frames; /* +0x3C */
-    unsigned short frame_depth;   /* +0x3E */
-} RuntimeThreadState;
-
-/* The call block of a native taking two plain ints (java signature "(II)"). */
-typedef struct {
-    int first;
-    int second;
-} IntPairCall;
-
-/* The call block of Java_xeno_util_Runtime_setFlags__III, the xglFlagsSet
-   operands the native passes through unchanged and in order. */
-typedef struct {
-    int bit_offset;
-    int bit_count;
-    int value;
-} FlagsSetCall;
-
-/* The call block of a native taking three plain floats (java signature "(FFF)"). */
-typedef struct {
-    float walk_threshold;
-    float run_threshold;
-    float vector_rate;
-} PlayerMoveParamCall;
-
-/* The call block of a native taking (java.lang.String, int). */
-typedef struct {
-    StringRef *string;
-    int value;
-} StringArgCall;
 
 /* The deferred script jump scriptReset_jump below executes once scheduled. */
 typedef struct {
@@ -169,56 +79,10 @@ typedef struct {
     int argument;
 } DeferredJumpCall;
 
-/* The call block of a native taking four plain ints (java signature "(IIII)"). */
-typedef struct {
-    int first;
-    int second;
-    int third;
-    int fourth;
-} IntQuadCall;
-
-/*
- * A partial view of the Java int-array object (VMArray in src/main/init_vm.c)
- * for the `data` pointer that setDefocus reads at +0x08.
- */
-typedef struct {
-    unsigned char unmodeled_00[8];
-    int *data; /* +0x08 */
-} RuntimeIntArray;
-
-/* The call block of setDefocus (java signature "(II[I)"): two plain ints and
-   an optional int-array reference, null when the caller passes none. */
-typedef struct {
-    int mode;
-    int strength;
-    RuntimeIntArray *table;
-} DefocusCall;
-
-/*
- * The leader's battle id, read directly from SaveData rather than through
- * PartyDataGet(). getPartyDataOfs below shows that call returns SaveData + 0x10078,
- * so this offset is that region's own +0x2C.
- */
-typedef struct RuntimeSavedPartyPrefix {
-    unsigned char unmodeled_00[0x100a4];
-    unsigned short leader_battle_id;
-} RuntimeSavedPartyPrefix;
-
-typedef struct {
-    int mode;
-    float power;
-    float time;
-    float z;
-    float w;
-} RuntimeWindCall;
-
-/* Native argument and result words share the VM operand-slot storage. */
-extern GameLoopStateRuntimeView x1_GameLoopState;
 /* A defocus parameter table of seventeen-entry rows, one word ahead of the
    symbol (index 0 is untouched by this TU). */
 extern int x1_GameDefocusParam[];
 
-extern void *x1_classByte;
 extern StudioLight x1_GameIdLight[];
 
 /* Original storage of this TU without a C reader; typed from its original bytes. */
@@ -657,13 +521,12 @@ extern unsigned char x1_xglFontLoad(int font, int option);
 extern void x1_mapNoSet(int map);
 extern void x1_monsSetNoSet(int monster_set);
 extern void x1_battleProc(void);
-extern char *x1_GetItemName(int item, int language);
+extern const char *x1_GetItemName(int category, int id);
 
-extern void *x1_newArray(void *element_class, int length);
 
-extern void x1_SCRIPT_reset(int mode);
 extern void x1_EXM_StopWind(void);
 extern int x1_SCRIPT_fadeGet(void);
+extern void x1_SCRIPT_reset(void);
 extern void x1_Game_Data_Push(void);
 extern void x1_Game_Data_Pop(void);
 extern void x1_ACT_init(void);
@@ -1484,7 +1347,7 @@ const char x1_stageSetBgClipName[32] = "Java_xeno_Stage_setBgClip__I";
 const char x1_stageClrBackBufferName[32] = "Java_xeno_Stage_clrBackBuffer__";
 
 /* Native bindings: each entry pairs a method signature with its entry point. */
-RuntimeNativeBinding x1_default_native[] = {
+VMNativeBinding x1_default_native[] = {
     {x1_javaSystemArraycopyName, (void (*)())x1_Java_xeno_vm_System_arraycopy__Ljava_lang_Object_ILjava_lang_Object_II},
     {x1_javaSystemSleepName, (void (*)())x1_Java_xeno_vm_System_sleep__I},
     {x1_javaSystemPrintlnName, (void (*)())x1_Java_xeno_vm_System_println__Ljava_lang_String_},
@@ -1917,29 +1780,55 @@ static __inline__ unsigned short *runtime_party_id_table(void) {
  * argument to func_00A0B728 and the second to func_00A0B708, re-initializes the
  * scene and actors, applies the fade mask, then restores the game state.
  */
-void x1_Java_xeno_util_Runtime_execBattle__II(JThread *thread, int *arguments) {
+void x1_Java_xeno_util_Runtime_execBattle__II(JThread *thread, VMSlot *arguments, VMSlot *result) {
     x1_xglFontLoad(1, 0);
     x1_GameStateSave();
-    X1_OVERLAY_CALL(1, x1_mapNoSet)(arguments[0]);
-    X1_OVERLAY_CALL(1, x1_monsSetNoSet)(arguments[1]);
+    X1_OVERLAY_CALL(1, x1_mapNoSet)(arguments[0].i);
+    X1_OVERLAY_CALL(1, x1_monsSetNoSet)(arguments[1].i);
     X1_OVERLAY_CALL(1, x1_battleProc)();
     x1_ACT_resourceInit();
     x1_ACT_initScene();
     x1_ACT_initMTNResource();
-    x1_nmlModelSetFadeIn((int)x1_GameLoopState.fade_frames, 0);
+    x1_nmlModelSetFadeIn((int)x1_GameLoopState.fade_in.frames, 0);
     x1_FX_ScreenMask(0,
-                  0x7F000000 + ((int)(x1_GameLoopState.fade_red * 127.0f) << 16) +
-                      ((int)(x1_GameLoopState.fade_green * 127.0f) << 8) + (int)(x1_GameLoopState.fade_blue * 127.0f),
-                  (int)x1_GameLoopState.fade_frames, 3);
+                  0x7F000000 + ((int)(x1_GameLoopState.fade_in.color[0] * 127.0f) << 16) +
+                      ((int)(x1_GameLoopState.fade_in.color[1] * 127.0f) << 8) + (int)(x1_GameLoopState.fade_in.color[2] * 127.0f),
+                  (int)x1_GameLoopState.fade_in.frames, 3);
     x1_GameStateRestore();
 }
 
-void x1_Java_xeno_util_Runtime_getFlags__II(JThread *thread, IntPairCall *arguments, int *result) {
-    *result = x1_xglFlagsGet(arguments->first, arguments->second);
+/*
+ * Whether a field of `bit_count` bits at `bit_offset` lies inside the story flag area
+ * (RUNTIME_FLAG_BITS bits). The original passed the script's numbers to xglFlags unchecked,
+ * so a script with a bad offset read or wrote outside the save block. Here the call is
+ * reported and does nothing. A count of 0 to 32 is accepted: a count of 32 gives the field
+ * mask 0 in the game's flag functions, as it did on the original console.
+ */
+static int runtimeFlagFieldOk(const char *native, int bit_offset, int bit_count) {
+    if (bit_offset < 0 || bit_count < 0 || bit_count > RUNTIME_FLAG_MAX_WIDTH ||
+        bit_offset > RUNTIME_FLAG_BITS - bit_count) {
+        x1_script_fault("Runtime.%s of the flag field at bit %d, %d bits wide, outside the flag area", native,
+                        bit_offset, bit_count);
+        return 0;
+    }
+    return 1;
 }
 
-void x1_Java_xeno_util_Runtime_setFlags__III(JThread *thread, FlagsSetCall *arguments, unsigned int *result) {
-    x1_xglFlagsSet(arguments->bit_offset, arguments->bit_count, arguments->value);
+/* Native for Runtime.getFlags(int bit offset, int bit count): the field of the story flags. */
+void x1_Java_xeno_util_Runtime_getFlags__II(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    if (!runtimeFlagFieldOk("getFlags", arguments[0].i, arguments[1].i)) {
+        result->i = 0;
+        return;
+    }
+    result->i = x1_xglFlagsGet(arguments[0].i, arguments[1].i);
+}
+
+/* Native for Runtime.setFlags(int bit offset, int bit count, int value): stores the field. */
+void x1_Java_xeno_util_Runtime_setFlags__III(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    if (!runtimeFlagFieldOk("setFlags", arguments[0].i, arguments[1].i)) {
+        return;
+    }
+    x1_xglFlagsSet(arguments[0].i, arguments[1].i, arguments[2].i);
 }
 
 /*
@@ -1947,11 +1836,10 @@ void x1_Java_xeno_util_Runtime_setFlags__III(JThread *thread, FlagsSetCall *argu
  * and a task scheduler present, loads the map and blocks the thread: resume_frames
  * takes frame_depth and RUNTIME_THREAD_BLOCK_FLAGS are set. Otherwise changes the map at once.
  */
-void x1_Java_xeno_util_Runtime_setLocation__III(RuntimeThreadState *thread, IntTripleCall *arguments,
-                                             unsigned int *result) {
-    int destination = arguments->first;
+void x1_Java_xeno_util_Runtime_setLocation__III(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    int destination = arguments[0].i;
 
-    if (arguments->third == 0 || x1_GameLoopState.task_scheduler == 0) {
+    if (arguments[2].i == 0 || x1_GameLoopState.scheduler == 0) {
         x1_MapChange2(destination);
         return;
     }
@@ -1960,59 +1848,80 @@ void x1_Java_xeno_util_Runtime_setLocation__III(RuntimeThreadState *thread, IntT
     thread->flags |= RUNTIME_THREAD_BLOCK_FLAGS;
 }
 
-void x1_Java_xeno_util_Runtime_getLocation__(JThread *thread, void *arguments, int *result) {
-    *result = x1_MapGetNo();
+void x1_Java_xeno_util_Runtime_getLocation__(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    result->i = x1_MapGetNo();
 }
 
-void x1_Java_xeno_util_Runtime_setRegister__II(JThread *thread, IntPairCall *arguments, unsigned int *result) {
-    x1_VMRegister[arguments->first & VM_REGISTER_MASK] = arguments->second;
+void x1_Java_xeno_util_Runtime_setRegister__II(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    x1_VMRegister[arguments[0].i & VM_REGISTER_MASK] = arguments[1].i;
 }
 
-void x1_Java_xeno_util_Runtime_getRegister__I(JThread *thread, int *arguments, int *result) {
-    *result = x1_VMRegister[*arguments & VM_REGISTER_MASK];
+void x1_Java_xeno_util_Runtime_getRegister__I(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    result->i = x1_VMRegister[arguments[0].i & VM_REGISTER_MASK];
 }
 
-void x1_Java_xeno_util_Runtime_getEntrance__(JThread *thread, void *arguments, int *result) {
-    *result = x1_GameLoopState.entrance;
+void x1_Java_xeno_util_Runtime_getEntrance__(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    result->i = x1_GameLoopState.entrance;
 }
 
 /*
  * Native for Runtime.setPlayerControl(boolean). True clears the control-off game
  * flag and sets the controllable player flag; false sets the control-off game flag.
  */
-void x1_Java_xeno_util_Runtime_setPlayerControl__Z(JThread *thread, unsigned char *arguments, unsigned int *result) {
-    if (*arguments != 0) {
+void x1_Java_xeno_util_Runtime_setPlayerControl__Z(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    if (arguments[0].b != 0) {
         x1_GameLoopState.flags &= ~RUNTIME_GAME_FLAG_PLAYER_CONTROL_OFF;
-        x1_GameLoopState.player_flags |= RUNTIME_PLAYER_FLAG_CONTROLLABLE;
+        x1_GameLoopState.camera_flags |= RUNTIME_PLAYER_FLAG_CONTROLLABLE;
     } else {
         x1_GameLoopState.flags |= RUNTIME_GAME_FLAG_PLAYER_CONTROL_OFF;
     }
 }
 
-void x1_Java_xeno_util_Runtime_setPlayerMoveParam__FFF(JThread *thread, PlayerMoveParamCall *arguments,
-                                                    unsigned int *result) {
-    x1_GameCfPlayerMoveParamSet(arguments->walk_threshold, arguments->run_threshold, arguments->vector_rate);
+void x1_Java_xeno_util_Runtime_setPlayerMoveParam__FFF(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    x1_GameCfPlayerMoveParamSet(arguments[0].f, arguments[1].f, arguments[2].f);
 }
 
-void x1_Java_xeno_util_Runtime_disable__I(JThread *thread, unsigned int *arguments, unsigned int *result) {
-    x1_GameLoopState.flags &= ~*arguments;
+void x1_Java_xeno_util_Runtime_disable__I(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    x1_GameLoopState.flags &= ~(unsigned int)arguments[0].i;
 }
 
-void x1_Java_xeno_util_Runtime_enable__I(JThread *thread, unsigned int *arguments, unsigned int *result) {
-    x1_GameLoopState.flags |= *arguments;
+void x1_Java_xeno_util_Runtime_enable__I(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    x1_GameLoopState.flags |= (unsigned int)arguments[0].i;
 }
 
-void x1_Java_xeno_util_Runtime_getGameState__(JThread *thread, void *arguments, int *result) {
-    *result = x1_GameLoopState.flags;
+void x1_Java_xeno_util_Runtime_getGameState__(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    result->i = (int)x1_GameLoopState.flags;
 }
 
-void x1_Java_xeno_util_Runtime_CaptureEnd__(JThread *thread, void *arguments, unsigned int *result) {
+void x1_Java_xeno_util_Runtime_CaptureEnd__(JThread *thread, VMSlot *arguments, VMSlot *result) {
     x1_tyaCaptureEnd();
 }
 
-void x1_Java_xeno_util_Runtime_CaptureStart__Ljava_lang_String_I(JThread *thread, StringArgCall *arguments,
-                                                              unsigned int *result) {
-    x1_tyaCaptureStart(arguments->string->value->bytes, arguments->value);
+/*
+ * Copies the text of a String argument into a C string of `size` bytes. A name that does not fit
+ * is reported and refused: the original had no limit and wrote past its buffer, and a cut name would
+ * name another file or method.
+ */
+static int runtimeStringArg(const VMSlot *slot, char *text, int size, const char *native) {
+    int length = 0;
+
+    if (x1_JNI_getStringBytes(x1_slotRef(slot), &length) == 0 || length >= size ||
+        x1_JNI_getStringUTF(x1_slotRef(slot), text, size) < 0) {
+        x1_script_fault("Runtime.%s without a usable text argument of at most %d bytes", native, size - 1);
+        return 0;
+    }
+    return 1;
+}
+
+/* Native for Runtime.CaptureStart(String, int): starts a capture under the given name. */
+void x1_Java_xeno_util_Runtime_CaptureStart__Ljava_lang_String_I(JThread *thread, VMSlot *arguments,
+                                                                 VMSlot *result) {
+    char name[RUNTIME_NAME_SIZE];
+
+    if (!runtimeStringArg(&arguments[0], name, sizeof(name), "CaptureStart")) {
+        return;
+    }
+    x1_tyaCaptureStart(name, arguments[1].i);
 }
 
 /*
@@ -2036,220 +1945,266 @@ void x1_Java_xeno_util_Runtime_jump_sub(int destination, int entrance) {
     }
     x1_GameLoopState.current_event_id = destination & ~RUNTIME_JUMP_FLAGS_MASK;
     x1_InitCfSystem();
-    x1_GameLoopState.scene_reset_counter = 0;
+    x1_GameLoopState.map = 0;
     x1_UnduInit(0);
-    x1_SCRIPT_reset(0);
+    x1_SCRIPT_reset();
     if ((unsigned int)(x1_GameLoopState.current_event_id - 9998) < 2) {
         x1_GameLoopState.flags |= 0x88000000;
     }
     x1_GameResourceLoad(x1_GameLoopState.current_event_id);
-    if (x1_GameLoopState.player && x1_GameLoopState.scene_kind == 2) {
-        x1_ACT_setModelWrapper(x1_GameLoopState.player, 0);
-        x1_ACT_setHumanHand(x1_GameLoopState.player, 0);
+    if (x1_GameLoopState.controlled_actor && x1_GameLoopState.kind == 2) {
+        x1_ACT_setModelWrapper(x1_GameLoopState.controlled_actor, 0);
+        x1_ACT_setHumanHand(x1_GameLoopState.controlled_actor, 0);
     }
 }
 
 static void scriptReset_jump(void) {
-    x1_GameLoopState.deferred_jump_pending = 0;
+    x1_GameLoopState.kindDetail = 0;
     x1_Java_xeno_util_Runtime_jump_sub(args_jump.destination, args_jump.argument);
 }
 
 /* Reset hook for the event exit: performs the saved jump, then places the player at the saved position. */
 static void scriptReset_evsExit(void) {
-    x1_GameLoopState.deferred_jump_pending = 0;
+    x1_GameLoopState.kindDetail = 0;
     x1_Java_xeno_util_Runtime_jump_sub(args_jump.destination, args_jump.argument);
-    x1_GameLoopState.player->position = x1_GameLoopState.saved_position;
-    x1_GameLoopState.player->status_flags |= 0x1000;
+    x1_GameLoopState.controlled_actor->position = x1_GameLoopState.user_position;
+    x1_GameLoopState.controlled_actor->status_flags |= 0x1000;
+}
+
+int x1_RuntimeJumpPending(int *destination, int *entrance) {
+    if (x1_jthreadResetFunc != scriptReset_jump && x1_jthreadResetFunc != scriptReset_evsExit) {
+        return 0;
+    }
+    *destination = args_jump.destination;
+    *entrance = args_jump.argument;
+    return 1;
+}
+
+/* Blocks the calling thread for good: the jump resets the machine, so the native never returns to the script. */
+static void runtimeBlockThread(JThread *thread) {
+    thread->resume_frames = thread->frame_depth;
+    thread->flags |= RUNTIME_THREAD_BLOCK_FLAGS;
 }
 
 /*
  * Native for Runtime.jumpCF(int, int): schedules scriptReset_jump with the two
  * arguments as destination and argument, then blocks the thread.
  */
-void x1_Java_xeno_util_Runtime_jumpCF__II(RuntimeThreadState *thread, VMSlot *arguments, unsigned int *result) {
-    void (**reset_slot)(void) = &x1_jthreadResetFunc;
-
+void x1_Java_xeno_util_Runtime_jumpCF__II(JThread *thread, VMSlot *arguments, VMSlot *result) {
     args_jump.destination = arguments[0].i;
     args_jump.argument = arguments[1].i;
-    *reset_slot = scriptReset_jump;
+    x1_jthreadResetFunc = scriptReset_jump;
     x1_SCRIPT_talkIgnoreSet();
-    thread->resume_frames = thread->frame_depth;
-    thread->flags |= RUNTIME_THREAD_BLOCK_FLAGS;
+    runtimeBlockThread(thread);
 }
 
 /*
  * Native for Runtime.jumpEvent(int, int): schedules scriptReset_jump for the event
  * (first argument plus RUNTIME_JUMP_EVENT_BASE) with the second argument as the
- * entrance, then blocks the thread.
+ * entrance, then blocks the thread. The method's descriptor has one int, so the
+ * entrance is whatever lies in the operand stack slot above the argument, as in the
+ * original (probably the leftover of an older two-argument form). A negative value
+ * keeps the entrance.
  */
-void x1_Java_xeno_util_Runtime_jumpEvent__I(RuntimeThreadState *thread, IntPairCall *arguments, unsigned int *result) {
-    int entrance;
-    unsigned int flags;
-
-    args_jump.destination = arguments->first + RUNTIME_JUMP_EVENT_BASE;
-    entrance = arguments->second;
+void x1_Java_xeno_util_Runtime_jumpEvent__I(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    args_jump.destination = arguments[0].i + RUNTIME_JUMP_EVENT_BASE;
+    args_jump.argument = arguments[1].i;
     x1_jthreadResetFunc = scriptReset_jump;
-    args_jump.argument = entrance;
     x1_SCRIPT_talkIgnoreSet();
-    flags = thread->flags | RUNTIME_THREAD_BLOCK_FLAGS;
-    thread->resume_frames = thread->frame_depth;
-    thread->flags = flags;
+    runtimeBlockThread(thread);
 }
 
-void x1_Java_xeno_util_Runtime_setDefocusQuick__IIII(JThread *thread, IntQuadCall *arguments, unsigned int *result) {
-    x1_GameDefocusQuickSet(arguments->first, arguments->second, arguments->third, arguments->fourth);
+void x1_Java_xeno_util_Runtime_setDefocusQuick__IIII(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    x1_GameDefocusQuickSet(arguments[0].i, arguments[1].i, arguments[2].i, arguments[3].i);
 }
 
-/* Native for Runtime.setDefocus(int, int, int[]): the table's data pointer, or null when no table is given. */
-void x1_Java_xeno_util_Runtime_setDefocus__IIaI(JThread *thread, DefocusCall *arguments, unsigned int *result) {
-    if (arguments->table == 0) {
-        x1_GameDefocusSet(arguments->mode, arguments->strength, 0);
+/* Native for Runtime.setDefocus(int, int, int[]): the table's elements, or null when no table is given. */
+void x1_Java_xeno_util_Runtime_setDefocus__IIaI(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    VMArrayHeader *table = x1_JNI_objectFromRef(x1_slotRef(&arguments[2]), sizeof(VMArrayHeader));
+    int *elements = 0;
+
+    if (table != 0) {
+        elements = x1_script_ref(table->data, sizeof(int) * (table->length > 0 ? (unsigned int)table->length : 1u));
+    }
+    x1_GameDefocusSet(arguments[0].i, arguments[1].i, elements);
+}
+
+void x1_Java_xeno_util_Runtime_setDefocusParam__III(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    int layer = arguments[0].i;
+    int field = arguments[1].i;
+
+    if (layer < 0 || layer >= RUNTIME_DEFOCUS_LAYER_COUNT || field < 0 || field >= RUNTIME_DEFOCUS_PARAM_STRIDE) {
+        x1_script_fault("Runtime.setDefocusParam of layer %d, field %d", layer, field);
+        return;
+    }
+    x1_GameDefocusParam[1 + layer * RUNTIME_DEFOCUS_PARAM_STRIDE + field] = arguments[2].i;
+}
+
+/* Native for Runtime.setEventTimer(String, int): after the frame count, calls the named method of the map script. */
+void x1_Java_xeno_util_Runtime_setEventTimer__Ljava_lang_String_I(JThread *thread, VMSlot *arguments,
+                                                                  VMSlot *result) {
+    char name[RUNTIME_NAME_SIZE];
+
+    if (!runtimeStringArg(&arguments[0], name, sizeof(name), "setEventTimer")) {
+        return;
+    }
+    x1_setEventTimerTaskEntry(name, arguments[1].i);
+}
+
+void x1_Java_xeno_util_Runtime_setMap__II(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    x1_MapChangeResource(arguments[0].i, arguments[1].i);
+}
+
+/* Sets or clears the shoot_control bits of the mask. */
+static void runtimeShootControl(unsigned int mask, int enable) {
+    if (enable) {
+        x1_GameLoopState.shoot_control |= mask;
     } else {
-        x1_GameDefocusSet(arguments->mode, arguments->strength, arguments->table->data);
+        x1_GameLoopState.shoot_control &= ~mask;
     }
 }
 
-void x1_Java_xeno_util_Runtime_setDefocusParam__III(JThread *thread, IntTripleCall *arguments, unsigned int *result) {
-    x1_GameDefocusParam[1 + arguments->first * RUNTIME_DEFOCUS_PARAM_STRIDE + arguments->second] = arguments->third;
+void x1_Java_xeno_util_Runtime_setShootFlag__Z(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    runtimeShootControl(RUNTIME_SHOOT_ENABLED, arguments[0].b != 0);
 }
 
-void x1_Java_xeno_util_Runtime_setEventTimer__Ljava_lang_String_I(JThread *thread, StringArgCall *arguments,
-                                                               unsigned int *result) {
-    x1_setEventTimerTaskEntry(arguments->string->value->bytes, arguments->value);
+void x1_Java_xeno_util_Runtime_setShootHeightCheck__Z(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    runtimeShootControl(RUNTIME_SHOOT_HEIGHT_CHECK, arguments[0].b != 0);
 }
 
-void x1_Java_xeno_util_Runtime_setMap__II(JThread *thread, IntPairCall *arguments, unsigned int *result) {
-    x1_MapChangeResource(arguments->first, arguments->second);
+void x1_Java_xeno_util_Runtime_setShootIDCheck__Z(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    runtimeShootControl(RUNTIME_SHOOT_ID_CHECK, arguments[0].b != 0);
 }
 
-void x1_Java_xeno_util_Runtime_setShootFlag__Z(JThread *thread, unsigned char *arguments, unsigned int *result) {
-    if (*arguments != 0) {
-        x1_GameLoopState.shoot_control |= RUNTIME_SHOOT_ENABLED;
-    } else {
-        x1_GameLoopState.shoot_control &= ~RUNTIME_SHOOT_ENABLED;
-    }
+void x1_Java_xeno_util_Runtime_setShootUwaCheck__Z(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    runtimeShootControl(RUNTIME_SHOOT_UWA_CHECK, arguments[0].b != 0);
 }
 
-void x1_Java_xeno_util_Runtime_setShootHeightCheck__Z(JThread *thread, unsigned char *arguments, unsigned int *result) {
-    if (*arguments != 0) {
-        x1_GameLoopState.shoot_control |= RUNTIME_SHOOT_HEIGHT_CHECK;
-    } else {
-        x1_GameLoopState.shoot_control &= ~RUNTIME_SHOOT_HEIGHT_CHECK;
-    }
+void x1_Java_xeno_util_Runtime_setShootRange__F(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    x1_GameLoopState.shoot_range = arguments[0].f;
 }
 
-void x1_Java_xeno_util_Runtime_setShootIDCheck__Z(JThread *thread, unsigned char *arguments, unsigned int *result) {
-    if (*arguments != 0) {
-        x1_GameLoopState.shoot_control |= RUNTIME_SHOOT_ID_CHECK;
-    } else {
-        x1_GameLoopState.shoot_control &= ~RUNTIME_SHOOT_ID_CHECK;
-    }
+/* Native for Runtime.addItem(int category, int id): adds one, returns 1 when it did (the box holds 99 at most). */
+void x1_Java_xeno_util_Runtime_addItem__II(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    result->i = x1_dataBoxInc(arguments[0].i, arguments[1].i);
 }
 
-void x1_Java_xeno_util_Runtime_setShootUwaCheck__Z(JThread *thread, unsigned char *arguments, unsigned int *result) {
-    if (*arguments != 0) {
-        x1_GameLoopState.shoot_control |= RUNTIME_SHOOT_UWA_CHECK;
-    } else {
-        x1_GameLoopState.shoot_control &= ~RUNTIME_SHOOT_UWA_CHECK;
-    }
+/* Native for Runtime.addItemWin(int category, int id): adds the item with the pick-up window. */
+void x1_Java_xeno_util_Runtime_addItemWin__II(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    result->i = (signed char)x1_CreateEvtItemGetTask(arguments[0].i, arguments[1].i);
 }
 
-void x1_Java_xeno_util_Runtime_setShootRange__F(JThread *thread, float *arguments, unsigned int *result) {
-    x1_GameLoopState.shoot_range = *arguments;
+/* Native for Runtime.removeItem(int category, int id): removes one, returns 1 when it did. */
+void x1_Java_xeno_util_Runtime_removeItem__II(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    result->i = x1_dataBoxDec(arguments[0].i, arguments[1].i);
 }
 
-void x1_Java_xeno_util_Runtime_addItem__II(JThread *thread, IntPairCall *arguments, signed char *result) {
-    *result = (signed char)x1_dataBoxInc(arguments->first, arguments->second);
+/* Native for Runtime.checkItem(int category, int id): the quantity held. */
+void x1_Java_xeno_util_Runtime_checkItem__II(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    result->i = x1_dataBoxChk(arguments[0].i, arguments[1].i);
 }
 
-void x1_Java_xeno_util_Runtime_addItemWin__II(JThread *thread, IntPairCall *arguments, signed char *result) {
-    *result = (signed char)x1_CreateEvtItemGetTask(arguments->first, arguments->second);
+/* Native for Runtime.getItemName(int category, int id): returns a new String holding the item's name. */
+void x1_Java_xeno_util_Runtime_getItemName__II(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    const char *name = x1_GetItemName(arguments[0].i, arguments[1].i);
+
+    x1_slotSetPtr(result, x1_JNI_newStringUTF(name != 0 ? name : "", -1));
 }
 
-void x1_Java_xeno_util_Runtime_removeItem__II(JThread *thread, IntPairCall *arguments, signed char *result) {
-    *result = (signed char)x1_dataBoxDec(arguments->first, arguments->second);
+void x1_Java_xeno_util_Runtime_addGold__I(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    result->i = x1_dataMoneyBoxInc(arguments[0].i);
 }
 
-void x1_Java_xeno_util_Runtime_checkItem__II(JThread *thread, IntPairCall *arguments, int *result) {
-    *result = x1_dataBoxChk(arguments->first, arguments->second);
+void x1_Java_xeno_util_Runtime_removeGold__I(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    result->i = x1_dataMoneyBoxDec(arguments[0].i);
 }
 
-/* Native for Runtime.getItemName(int, int): returns a new String holding the item's name. */
-void x1_Java_xeno_util_Runtime_getItemName__II(JThread *thread, int *arguments, int *result) {
-    StringRef *string;
-    struct InternedString *bytes;
-    char *name = x1_GetItemName(arguments[0], arguments[1]);
-    string = x1_newObject(x1_classString);
-    bytes = x1_newArray(x1_classByte, RUNTIME_ITEM_NAME_LENGTH);
-    string->value = bytes;
-    bytes->bytes = name;
-    bytes->length = strlen(name);
-    *result = (int)string;
+void x1_Java_xeno_util_Runtime_checkGold__(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    result->i = x1_dataMoneyBoxChk();
 }
 
-void x1_Java_xeno_util_Runtime_addGold__I(JThread *thread, int *arguments, signed char *result) {
-    *result = (signed char)x1_dataMoneyBoxInc(*arguments);
-}
-
-void x1_Java_xeno_util_Runtime_removeGold__I(JThread *thread, int *arguments, signed char *result) {
-    *result = (signed char)x1_dataMoneyBoxDec(*arguments);
-}
-
-void x1_Java_xeno_util_Runtime_checkGold__(JThread *thread, void *arguments, int *result) {
-    *result = x1_dataMoneyBoxChk();
-}
-
-void x1_Java_xeno_util_Runtime_progressEffect__I(JThread *thread, int *arguments, unsigned int *result) {
-    x1_sefProgressEffect(*arguments);
+void x1_Java_xeno_util_Runtime_progressEffect__I(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    x1_sefProgressEffect(arguments[0].i);
 }
 
 /* Native for Runtime.enterShop(int): runs the shop menu with the camera and light state saved around it. */
-void x1_Java_xeno_util_Runtime_enterShop__I(JThread *thread, int *arguments, unsigned int *result) {
+void x1_Java_xeno_util_Runtime_enterShop__I(JThread *thread, VMSlot *arguments, VMSlot *result) {
     x1_GameStateSaveCameraLight();
-    x1_MenuShopMain(*arguments);
+    x1_MenuShopMain(arguments[0].i);
     x1_GameStateRestoreCameraLight();
 }
 
-void x1_Java_xeno_util_Runtime_getLeader__(JThread *thread, void *arguments, int *result) {
-    *result = ((const RuntimeSavedPartyPrefix *)x1_SaveData)->leader_battle_id;
+/* Native for Runtime.getLeader(): the battle id of the party leader. */
+void x1_Java_xeno_util_Runtime_getLeader__(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    result->i = x1_PartyDataGet()->leader_battle_id;
 }
 
 /*
- * Returns the address of a party field. The selector's bits 16..23 pick the base
- * (0: party data, 1: +0x30, 2: +0x3C, 3: +0x140) and its low 16 bits the offset.
+ * Returns the address of a party field of `size` bytes, or null when the field does not lie in the
+ * party state. The selector's bits 16..23 pick the base (0: party data, 1: +0x30, 2: +0x3C,
+ * 3: +0x140) and its low 16 bits the offset.
  */
-static char *getPartyDataOfs(unsigned int selector) {
+static unsigned char *getPartyDataOfs(unsigned int selector, unsigned int size) {
     int type = (selector >> 16) & 0xff;
     unsigned int offset = selector & 0xffff;
-    char *party_data = (char *)x1_PartyDataGet();
-
-    char *selected;
+    unsigned int base;
 
     switch (type) {
-    case 1: selected = party_data + 0x30; break;
-    case 2: selected = party_data + 0x3c; break;
-    case 3: selected = party_data + 0x140; break;
+    case 1: base = 0x30; break;
+    case 2: base = 0x3c; break;
+    case 3: base = 0x140; break;
     case 0:
-    default: selected = party_data; break;
+    default: base = 0; break;
     }
-    return selected + offset;
+    if (base + offset + size > X1_SAVE_PARTY_STATE_SIZE) {
+        x1_script_fault("Runtime party data selector 0x%08x lies outside the party state", selector);
+        return 0;
+    }
+    return (unsigned char *)x1_PartyDataGet() + base + offset;
 }
 
-/* Native for Runtime.getPartyData(int): reads the selected party field at the width in selector bits 24..31. */
-void x1_Java_xeno_util_Runtime_getPartyData__I(JThread *thread, int *arguments, int *result) {
-    int width = (unsigned int)*arguments >> 24;
-    void *data = getPartyDataOfs(*arguments);
-    unsigned char *bytes = data;
-    short *halfwords = data;
-    int *words = data;
-    long long *wide_words = data;
-
-    switch (width) {
+/* The byte count of the access width in the bits 24..31 of a party data selector. */
+static unsigned int runtimePartyWidthSize(unsigned int selector) {
+    switch (selector >> 24) {
+    case RUNTIME_PARTY_WIDTH_HALFWORD: return 2;
+    case RUNTIME_PARTY_WIDTH_WORD: return 4;
+    case RUNTIME_PARTY_WIDTH_DOUBLEWORD: return 8;
     case RUNTIME_PARTY_WIDTH_BYTE:
-    default: *result = *bytes; break;
-    case RUNTIME_PARTY_WIDTH_HALFWORD: *result = *halfwords; break;
-    case RUNTIME_PARTY_WIDTH_WORD: *result = *words; break;
-    case RUNTIME_PARTY_WIDTH_DOUBLEWORD: *result = *wide_words; break;
+    default: return 1;
+    }
+}
+
+/*
+ * Native for Runtime.getPartyData(int): reads the selected party field at the width in selector
+ * bits 24..31. The byte and halfword reads are unsigned in the original for the byte and
+ * signed for the halfword, and a doubleword gives its low word.
+ */
+void x1_Java_xeno_util_Runtime_getPartyData__I(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    unsigned int selector = (unsigned int)arguments[0].i;
+    unsigned char *data = getPartyDataOfs(selector, runtimePartyWidthSize(selector));
+    short halfword;
+    int word;
+    long long wide_word;
+
+    result->i = 0;
+    if (data == 0) {
+        return;
+    }
+    switch (selector >> 24) {
+    case RUNTIME_PARTY_WIDTH_HALFWORD:
+        memcpy(&halfword, data, sizeof(halfword));
+        result->i = halfword;
+        break;
+    case RUNTIME_PARTY_WIDTH_WORD:
+        memcpy(&word, data, sizeof(word));
+        result->i = word;
+        break;
+    case RUNTIME_PARTY_WIDTH_DOUBLEWORD:
+        memcpy(&wide_word, data, sizeof(wide_word));
+        result->i = (int)wide_word;
+        break;
+    case RUNTIME_PARTY_WIDTH_BYTE:
+    default: result->i = *data; break;
     }
 }
 
@@ -2258,24 +2213,27 @@ void x1_Java_xeno_util_Runtime_getPartyData__I(JThread *thread, int *arguments, 
  * field at the selector's width. Setting the player's in-use id reloads the model
  * when the id differs.
  */
-void x1_Java_xeno_util_Runtime_setPartyData__II(JThread *thread, IntPairCall *arguments) {
-    int width = (unsigned int)arguments->first >> 24;
-    void *data = getPartyDataOfs(arguments->first);
-    unsigned char *bytes = data;
-    unsigned short *halfwords = data;
-    int *words = data;
-    long long *wide_words = data;
-    switch (width) {
-    case RUNTIME_PARTY_WIDTH_BYTE:
-    default: *bytes = arguments->second; break;
-    case RUNTIME_PARTY_WIDTH_HALFWORD: *halfwords = arguments->second; break;
-    case RUNTIME_PARTY_WIDTH_WORD: *words = arguments->second; break;
-    case RUNTIME_PARTY_WIDTH_DOUBLEWORD: *wide_words = arguments->second; break;
+void x1_Java_xeno_util_Runtime_setPartyData__II(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    unsigned int selector = (unsigned int)arguments[0].i;
+    int value = arguments[1].i;
+    unsigned char *data = getPartyDataOfs(selector, runtimePartyWidthSize(selector));
+    unsigned short halfword = (unsigned short)value;
+    long long wide_word = value;
+
+    if (data == 0) {
+        return;
     }
-    if (arguments->first == RUNTIME_PARTY_SELECTOR_IN_USE_ID) {
-        Actor *player = x1_GameLoopState.player;
+    switch (selector >> 24) {
+    case RUNTIME_PARTY_WIDTH_HALFWORD: memcpy(data, &halfword, sizeof(halfword)); break;
+    case RUNTIME_PARTY_WIDTH_WORD: memcpy(data, &value, sizeof(value)); break;
+    case RUNTIME_PARTY_WIDTH_DOUBLEWORD: memcpy(data, &wide_word, sizeof(wide_word)); break;
+    case RUNTIME_PARTY_WIDTH_BYTE:
+    default: *data = (unsigned char)value; break;
+    }
+    if (selector == RUNTIME_PARTY_SELECTOR_IN_USE_ID) {
+        Actor *player = x1_GameLoopState.controlled_actor;
         void *model_resource = player->modelResource;
-        if (player->inUseId != arguments->second) {
+        if (player->inUseId != value) {
             player->modelResource = 0;
             x1_xglSleep();
             x1_xglSleep();
@@ -2298,56 +2256,56 @@ static int cid2bic(int character_id) {
     return 0;
 }
 
-void x1_Java_xeno_util_Runtime_setFriend__I(JThread *thread, int *arguments, unsigned int *result) {
-    x1_PartyFriendOn(cid2bic(*arguments));
+void x1_Java_xeno_util_Runtime_setFriend__I(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    x1_PartyFriendOn(cid2bic(arguments[0].i));
 }
 
-void x1_Java_xeno_util_Runtime_resetFriend__I(JThread *thread, int *arguments, unsigned int *result) {
-    x1_PartyFriendOff(cid2bic(*arguments));
+void x1_Java_xeno_util_Runtime_resetFriend__I(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    x1_PartyFriendOff(cid2bic(arguments[0].i));
 }
 
-void x1_Java_xeno_util_Runtime_checkFriend__I(JThread *thread, int *arguments, int *result) {
-    *result = x1_PartyFriendCheck(cid2bic(*arguments));
+void x1_Java_xeno_util_Runtime_checkFriend__I(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    result->i = x1_PartyFriendCheck(cid2bic(arguments[0].i));
 }
 
-void x1_Java_xeno_util_Runtime_setLockParty__I(JThread *thread, int *arguments, unsigned int *result) {
-    x1_PartyLockPartyOn(cid2bic(*arguments));
+void x1_Java_xeno_util_Runtime_setLockParty__I(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    x1_PartyLockPartyOn(cid2bic(arguments[0].i));
 }
 
-void x1_Java_xeno_util_Runtime_resetLockParty__I(JThread *thread, int *arguments, unsigned int *result) {
-    x1_PartyLockPartyOff(cid2bic(*arguments));
+void x1_Java_xeno_util_Runtime_resetLockParty__I(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    x1_PartyLockPartyOff(cid2bic(arguments[0].i));
 }
 
-void x1_Java_xeno_util_Runtime_checkLockParty__I(JThread *thread, int *arguments, int *result) {
-    *result = x1_PartyLockPartyCheck(cid2bic(*arguments));
+void x1_Java_xeno_util_Runtime_checkLockParty__I(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    result->i = x1_PartyLockPartyCheck(cid2bic(arguments[0].i));
 }
 
-void x1_Java_xeno_util_Runtime_setOutFriend__I(JThread *thread, int *arguments, unsigned int *result) {
-    x1_PartyOutFriendOn(cid2bic(*arguments));
+void x1_Java_xeno_util_Runtime_setOutFriend__I(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    x1_PartyOutFriendOn(cid2bic(arguments[0].i));
 }
 
-void x1_Java_xeno_util_Runtime_resetOutFriend__I(JThread *thread, int *arguments, unsigned int *result) {
-    x1_PartyOutFriendOff(cid2bic(*arguments));
+void x1_Java_xeno_util_Runtime_resetOutFriend__I(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    x1_PartyOutFriendOff(cid2bic(arguments[0].i));
 }
 
-void x1_Java_xeno_util_Runtime_checkOutFriend__I(JThread *thread, int *arguments, int *result) {
-    *result = x1_PartyOutFriendCheck(cid2bic(*arguments));
+void x1_Java_xeno_util_Runtime_checkOutFriend__I(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    result->i = x1_PartyOutFriendCheck(cid2bic(arguments[0].i));
 }
 
-void x1_Java_xeno_util_Runtime_setTakeAgws__I(JThread *thread, int *arguments, unsigned int *result) {
-    x1_PartyTakeAgwsOn(cid2bic(*arguments));
+void x1_Java_xeno_util_Runtime_setTakeAgws__I(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    x1_PartyTakeAgwsOn(cid2bic(arguments[0].i));
 }
 
-void x1_Java_xeno_util_Runtime_resetTakeAgws__I(JThread *thread, int *arguments, unsigned int *result) {
-    x1_PartyTakeAgwsOff(cid2bic(*arguments));
+void x1_Java_xeno_util_Runtime_resetTakeAgws__I(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    x1_PartyTakeAgwsOff(cid2bic(arguments[0].i));
 }
 
-void x1_Java_xeno_util_Runtime_checkTakeAgws__I(JThread *thread, int *arguments, int *result) {
-    *result = x1_PartyTakeAgwsCheck(cid2bic(*arguments));
+void x1_Java_xeno_util_Runtime_checkTakeAgws__I(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    result->i = x1_PartyTakeAgwsCheck(cid2bic(arguments[0].i));
 }
 
-void x1_Java_xeno_util_Runtime_battleChangeParty__I(JThread *thread, int *arguments, unsigned int *result) {
-    x1_PartyBattleChange(cid2bic(*arguments));
+void x1_Java_xeno_util_Runtime_battleChangeParty__I(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    x1_PartyBattleChange(cid2bic(arguments[0].i));
 }
 
 static inline void runtimeLightVector(Vector4 *value, float x, float y, float z) {
@@ -2357,18 +2315,29 @@ static inline void runtimeLightVector(Vector4 *value, float x, float y, float z)
     value->w = 1.0f;
 }
 
+/* The id light slot of a script's 1-based number (0 and 1 both name the first), or -1 when it is out of range. */
+static int runtimeIdLightSlot(int number) {
+    int slot = number > 0 ? number - 1 : number;
+
+    if (slot < 0 || slot >= RUNTIME_ID_LIGHT_COUNT) {
+        x1_script_fault("Runtime id light slot %d does not exist", number);
+        return -1;
+    }
+    return slot;
+}
+
 /*
  * Native for Runtime.setIdLightCol(int, int, float, float, float). The slot is
  * 1-based. Light 0 sets the ambient colour; otherwise light - 1 is the parallel light.
  */
 void x1_Java_xeno_util_Runtime_setIdLightCol__IIFFF(JThread *thread, VMSlot *arguments, VMSlot *result) {
     Vector4 color;
-    int slot = arguments[0].i;
+    int slot = runtimeIdLightSlot(arguments[0].i);
     int light = arguments[1].i;
 
     runtimeLightVector(&color, arguments[2].f, arguments[3].f, arguments[4].f);
-    if (slot > 0) {
-        slot--;
+    if (slot < 0) {
+        return;
     }
     if (light == 0) {
         x1_xglLightIntensityAmbient(&x1_GameIdLight[slot], &color);
@@ -2383,14 +2352,11 @@ void x1_Java_xeno_util_Runtime_setIdLightCol__IIFFF(JThread *thread, VMSlot *arg
  */
 void x1_Java_xeno_util_Runtime_setIdLightDir__IIFFF(JThread *thread, VMSlot *arguments, VMSlot *result) {
     Vector4 angle;
-    int slot = arguments[0].i;
+    int slot = runtimeIdLightSlot(arguments[0].i);
     int light = arguments[1].i;
 
     runtimeLightVector(&angle, arguments[2].f, arguments[3].f, arguments[4].f);
-    if (slot > 0) {
-        slot--;
-    }
-    if (light > 0) {
+    if (slot >= 0 && light > 0) {
         x1_xglLightAngle(&x1_GameIdLight[slot], light - 1, &angle);
     }
 }
@@ -2401,14 +2367,11 @@ void x1_Java_xeno_util_Runtime_setIdLightDir__IIFFF(JThread *thread, VMSlot *arg
  */
 void x1_Java_xeno_util_Runtime_setIdLightVec__IIFFF(JThread *thread, VMSlot *arguments, VMSlot *result) {
     Vector4 direction;
-    int slot = arguments[0].i;
+    int slot = runtimeIdLightSlot(arguments[0].i);
     int light = arguments[1].i;
 
     runtimeLightVector(&direction, arguments[2].f, arguments[3].f, arguments[4].f);
-    if (slot > 0) {
-        slot--;
-    }
-    if (light > 0) {
+    if (slot >= 0 && light > 0) {
         x1_xglLightDirection(&x1_GameIdLight[slot], light - 1, &direction);
     }
 }
@@ -2418,13 +2381,13 @@ void x1_Java_xeno_util_Runtime_setIdLightVec__IIFFF(JThread *thread, VMSlot *arg
  * Mode 0 stops the wind, 1 sets the shake power and time, 2 a directional wind and
  * 3 a point wind.
  */
-void x1_Java_xeno_util_Runtime_setWindParam__IFFFF(JThread *thread, RuntimeWindCall *arguments) {
+void x1_Java_xeno_util_Runtime_setWindParam__IFFFF(JThread *thread, VMSlot *arguments, VMSlot *result) {
     Vector4 wind;
-    wind.x = arguments->power;
-    wind.y = arguments->time;
-    wind.z = arguments->z;
-    wind.w = arguments->w;
-    switch (arguments->mode) {
+    wind.x = arguments[1].f;
+    wind.y = arguments[2].f;
+    wind.z = arguments[3].f;
+    wind.w = arguments[4].f;
+    switch (arguments[0].i) {
     case 0: x1_EXM_StopWind(); break;
     case 1:
         x1_EXM_SetShakePower(wind.x);
@@ -2440,26 +2403,15 @@ void x1_Java_xeno_util_Runtime_setWindParam__IFFFF(JThread *thread, RuntimeWindC
  * movie folder. The mode is 4 when a cross-fade was reserved, 2 while a fade is
  * active, and 3 otherwise.
  */
-void x1_Java_xeno_util_Runtime_mpeg2__Ljava_lang_String_(JThread *thread, StringRef **arguments) {
-    char path[64];
+void x1_Java_xeno_util_Runtime_mpeg2__Ljava_lang_String_(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    char name[RUNTIME_MOVIE_NAME_SIZE];
+    char path[sizeof(base_1) + RUNTIME_MOVIE_NAME_SIZE + sizeof(ext_2_004DC078)];
     int mode;
 
-    char *destination = path;
-    const char *source = base_1;
-    while ((*destination = *source) != 0) {
-        destination++;
-        source++;
+    if (!runtimeStringArg(&arguments[0], name, sizeof(name), "mpeg2")) {
+        return;
     }
-    source = (*arguments)->value->bytes;
-    while ((*destination = *source) != 0) {
-        destination++;
-        source++;
-    }
-    source = ext_2_004DC078;
-    while ((*destination = *source) != 0) {
-        destination++;
-        source++;
-    }
+    snprintf(path, sizeof(path), "%s%s%s", base_1, name, ext_2_004DC078);
     mode = 3;
     if (x1_SCRIPT_fadeGet()) {
         mode = 2;
@@ -2472,23 +2424,35 @@ void x1_Java_xeno_util_Runtime_mpeg2__Ljava_lang_String_(JThread *thread, String
 }
 
 /* Native for Runtime.mpeg2AfterCrossFade(int): reserves a cross-fade for the next mpeg2 call and sets its time. */
-void x1_Java_xeno_util_Runtime_mpeg2AfterCrossFade__I(JThread *thread, int *arguments, unsigned int *result) {
-    int time = *arguments;
-
+void x1_Java_xeno_util_Runtime_mpeg2AfterCrossFade__I(JThread *thread, VMSlot *arguments, VMSlot *result) {
     s_nMpeg2ReserveCrossFade = 1;
-    x1_nmlModelSetMpeg2CrossFadeTime(time);
+    x1_nmlModelSetMpeg2CrossFadeTime(arguments[0].i);
 }
 
 /*
  * Native for Runtime.mailFlag(int): the high byte of the argument selects a query or
  * an action on the mail whose id is in the low 24 bits. Action 4 marks the mail as
- * received, plays its sound and vibrates.
+ * received, plays its sound and vibrates. The mail table holds RUNTIME_UMN_BOX_SLOTS
+ * mails: an id past it was an access outside the save block in the original, and is
+ * reported here and answered with 0.
  */
-void x1_Java_xeno_util_Runtime_mailFlag__I(JThread *thread, int *arguments, int *result) {
+void x1_Java_xeno_util_Runtime_mailFlag__I(JThread *thread, VMSlot *arguments, VMSlot *result) {
     int value = 0;
-    unsigned char *mail = x1_UmnMailDataGet(*arguments & 0xFFFFFF);
+    int command = arguments[0].i >> 24;
+    int mail_id = arguments[0].i & 0xFFFFFF;
+    unsigned char *mail = 0;
 
-    switch (*arguments >> 24) {
+    if (command != 5) {
+        if (mail_id >= RUNTIME_UMN_BOX_SLOTS) {
+            x1_script_fault("Runtime.mailFlag of mail %d, past the %d mails of the save block", mail_id,
+                            RUNTIME_UMN_BOX_SLOTS);
+            result->i = 0;
+            return;
+        }
+        mail = x1_UmnMailDataGet(mail_id);
+    }
+
+    switch (command) {
     case 0: value = mail[0] & RUNTIME_MAIL_RECEIVED; break;
     case 1: {
         unsigned int flags = mail[0];
@@ -2500,7 +2464,7 @@ void x1_Java_xeno_util_Runtime_mailFlag__I(JThread *thread, int *arguments, int 
     case 3: value = (mail[0] & 0x30) >> 4; break;
     case 4:
         mail[0] |= RUNTIME_MAIL_RECEIVED;
-        x1_UmnMailBoxSet(*arguments & 0xFFFFFF);
+        x1_UmnMailBoxSet(mail_id);
         x1_xglSoundEffectNormalID(RUNTIME_MAIL_RECEIVED_SE, 0);
         x1_Vibration_Set_Weak(RUNTIME_MAIL_RECEIVED_VIBRATION);
         break;
@@ -2516,10 +2480,9 @@ void x1_Java_xeno_util_Runtime_mailFlag__I(JThread *thread, int *arguments, int 
                 break;
             }
         }
-        switch (*arguments & 0xFFFFFF) {
+        switch (mail_id) {
         case 0: value = count; break;
         case 1:
-            boxes = (signed char *)(x1_SaveData + RUNTIME_UMN_BOX_OFFSET);
             value = 0;
             for (i = 0; i < count; i++) {
                 mail = x1_UmnMailDataGet(boxes[i]);
@@ -2532,14 +2495,14 @@ void x1_Java_xeno_util_Runtime_mailFlag__I(JThread *thread, int *arguments, int 
         break;
     }
     }
-    *result = value;
+    result->i = value;
 }
 
 /* Native for Runtime.mailExec(int): runs the mail screen with culling ignored and the camera and light state saved. */
-void x1_Java_xeno_util_Runtime_mailExec__I(JThread *thread, int *arguments, unsigned int *result) {
+void x1_Java_xeno_util_Runtime_mailExec__I(JThread *thread, VMSlot *arguments, VMSlot *result) {
     x1_GameStateSaveCameraLight();
     x1_xglCullingIgnore();
-    x1_UmnMailMain(*arguments);
+    x1_UmnMailMain(arguments[0].i);
     x1_xglCullingIgnoreOff();
     x1_GameStateRestoreCameraLight();
 }
@@ -2549,13 +2512,13 @@ void x1_Java_xeno_util_Runtime_mailExec__I(JThread *thread, int *arguments, unsi
  * (12, 13 or 14) between the game data push and pop. Sets RUNTIME_GAME_FLAG_MINIGAME
  * while it runs.
  */
-void x1_Java_xeno_util_Runtime_minigameExec__I(JThread *thread, int *arguments) {
+void x1_Java_xeno_util_Runtime_minigameExec__I(JThread *thread, VMSlot *arguments, VMSlot *result) {
     x1_GameLoopState.flags |= RUNTIME_GAME_FLAG_MINIGAME;
     x1_Vibration_Stop();
     x1_xglPadRead();
     x1_Game_Data_Push();
     x1_ACT_init();
-    switch (*arguments) {
+    switch (arguments[0].i) {
     case 12:
         x1_xglCdLoadOverlay(12);
         X1_OVERLAY_CALL(12, x1_RobotGameMain)();
@@ -2581,45 +2544,38 @@ void x1_Java_xeno_util_Runtime_minigameExec__I(JThread *thread, int *arguments) 
  * Native for Runtime.setMenuLock(): arms the script scene-change timer with 62
  * frames. SCRIPT_sceneChangeTimeDec counts it down once per game frame.
  */
-void x1_Java_xeno_util_Runtime_setMenuLock__(JThread *thread, void *arguments, unsigned int *result) {
+void x1_Java_xeno_util_Runtime_setMenuLock__(JThread *thread, VMSlot *arguments, VMSlot *result) {
     x1_SCRIPT_sceneChangeTimeSet(RUNTIME_MENU_LOCK_FRAMES);
 }
 
 /* Native for Runtime.evsSetRetPoint(): records the active event id and the player's position for evsExit. */
-void x1_Java_xeno_util_Runtime_evsSetRetPoint__(RuntimeThreadState *thread, void *arguments, unsigned int *result) {
-    Actor *player = x1_GameLoopState.player;
+void x1_Java_xeno_util_Runtime_evsSetRetPoint__(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    Actor *player = x1_GameLoopState.controlled_actor;
 
-    x1_GameLoopState.active_event_id = x1_GameLoopState.current_event_id;
-    x1_GameLoopState.saved_position = player->position;
+    x1_GameLoopState.user_word = x1_GameLoopState.current_event_id;
+    x1_GameLoopState.user_position = player->position;
 }
 
 /*
  * Native for Runtime.evsExit(): schedules scriptReset_evsExit for the saved event
- * and blocks the calling thread: resume_frames takes the current frame_depth and
- * flags gains 0x8 (native-call block) and 0x1 (generic wait). The updated flags word
- * is staged before the resume_frames store and written back after it, matching the
- * original instruction order.
+ * and blocks the calling thread for good. The entrance is -1, so the entrance stays.
  */
-void x1_Java_xeno_util_Runtime_evsExit__(RuntimeThreadState *thread, void *arguments, unsigned int *result) {
-    unsigned int flags;
-
-    args_jump.destination = x1_GameLoopState.active_event_id;
+void x1_Java_xeno_util_Runtime_evsExit__(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    args_jump.destination = x1_GameLoopState.user_word;
     args_jump.argument = -1;
     x1_jthreadResetFunc = scriptReset_evsExit;
-    flags = thread->flags | RUNTIME_THREAD_BLOCK_FLAGS;
-    thread->resume_frames = thread->frame_depth;
-    thread->flags = flags;
+    runtimeBlockThread(thread);
 }
 
-void x1_Java_xeno_util_Runtime_etherTecSet__I(JThread *thread, int *arguments, unsigned int *result) {
-    x1_dataEtherTecSet(*arguments);
+void x1_Java_xeno_util_Runtime_etherTecSet__I(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    x1_dataEtherTecSet(arguments[0].i);
 }
 
-void x1_Java_xeno_util_Runtime_charAllRecovery__(JThread *thread, void *arguments, unsigned int *result) {
+void x1_Java_xeno_util_Runtime_charAllRecovery__(JThread *thread, VMSlot *arguments, VMSlot *result) {
     x1_CharactorAllRecovery();
 }
 
-void x1_Java_xeno_util_Runtime_AGWSAllRecovery__(JThread *thread, void *arguments, unsigned int *result) {
+void x1_Java_xeno_util_Runtime_AGWSAllRecovery__(JThread *thread, VMSlot *arguments, VMSlot *result) {
     x1_AgwsAllRecovery();
 }
 

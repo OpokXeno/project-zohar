@@ -21,17 +21,33 @@ u16 *x1_dataBoxPtrGet(int category) {
     }
 }
 
-/* Returns the quantity of item `id` (1-based) in the category's table. */
+/*
+ * The quantity cell of item `id` (1-based) of a category, or null when the category is unknown or the
+ * id is outside 1 to DATA_BOX_SLOTS. The original indexed the table with whatever the caller (a
+ * script, for the Runtime item natives) passed. The save block holds 256 cells per box and the game
+ * uses 255, so a bad id would have changed the neighbouring box.
+ */
+static u16 *dataBoxCell(int category, int id) {
+    u16 *box = x1_dataBoxPtrGet(category);
+
+    if (box == 0 || id < 1 || id > DATA_BOX_SLOTS) {
+        return 0;
+    }
+    return &box[id - 1];
+}
+
+/* Returns the quantity of item `id` (1-based) in the category's table, 0 for an item that does not exist. */
 int x1_dataBoxChk(int category, int id) {
-    return x1_dataBoxPtrGet(category)[id - 1];
+    u16 *quantity = dataBoxCell(category, id);
+
+    return quantity != 0 ? *quantity : 0;
 }
 
 /* Adds one to the quantity of item `id` unless it is at DATA_BOX_QUANTITY_MAX; returns 1 when added. */
 int x1_dataBoxInc(int category, int id) {
-    unsigned short *quantity;
+    u16 *quantity = dataBoxCell(category, id);
 
-    quantity = x1_dataBoxPtrGet(category) + id - 1;
-    if (*quantity < DATA_BOX_QUANTITY_MAX) {
+    if (quantity != 0 && *quantity < DATA_BOX_QUANTITY_MAX) {
         *quantity += 1;
         return 1;
     }
@@ -40,10 +56,9 @@ int x1_dataBoxInc(int category, int id) {
 
 /* Removes one from the quantity of item `id` when it is nonzero; returns 1 when removed. */
 int x1_dataBoxDec(int category, int id) {
-    unsigned short *quantity;
+    u16 *quantity = dataBoxCell(category, id);
 
-    quantity = x1_dataBoxPtrGet(category) + id - 1;
-    if (*quantity != 0) {
+    if (quantity != 0 && *quantity != 0) {
         *quantity -= 1;
         return 1;
     }

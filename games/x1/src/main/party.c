@@ -27,11 +27,9 @@
 #define PARTY_CHARACTER_COUNT 8 /* technique records / skill levels */
 #define PARTY_INITIAL_MONEY 1000
 #define PARTY_INITIAL_WEAPON 19
-#define PARTY_INIT_BLOCK_SIZE 256
 
-/* Play-time record kept in the save data, and the longest time it can show
- * (5 days 3:59:59). */
-#define SAVE_PLAY_TIME 0x68
+/* The longest play time the record can show (5 days 3:59:59). The record is kept in the
+ * save block at X1_SAVE_PLAY_TIME. */
 #define PARTY_TIME_MAX_DAY 5
 #define PARTY_TIME_MAX_HOUR 3
 #define PARTY_TIME_MAX_MINUTE 59
@@ -40,7 +38,7 @@
 
 /* The party state is the 0x188-byte region embedded at SaveData + 0x10078. */
 PartyDataPrefix *x1_PartyDataGet(void) {
-    return (PartyDataPrefix *)(x1_SaveData + 0x10078);
+    return (PartyDataPrefix *)(x1_SaveData + X1_SAVE_PARTY_STATE);
 }
 
 /*
@@ -51,7 +49,7 @@ PartyDataPrefix *x1_PartyDataGet(void) {
  * weapon 19, clears the simulation number and restarts the play clock.
  */
 void x1_PartyDataInit(void) {
-    PartyDataPrefix *party_state = (PartyDataPrefix *)(x1_SaveData + SAVE_PARTY_STATE);
+    PartyDataPrefix *party_state = (PartyDataPrefix *)(x1_SaveData + X1_SAVE_PARTY_STATE);
     PartyDataPrefix *party;
     TecInitEntry *tec_init;
     PartyDataPrefix *skill_party;
@@ -95,10 +93,10 @@ void x1_PartyDataInit(void) {
     }
 
     x1_SsdSetOutputMode(1);
-    x1_SaveData[40] = 1;
+    x1_SaveData[X1_SAVE_OPTION_SOUND] = 1;
     if (x1_xglHddMount() == 1) {
         x1_xglHddActivate(1);
-        x1_SaveData[64] = 0;
+        x1_SaveData[X1_SAVE_OPTION_HDD] = 0;
     }
     /* The same PadData byte pair MenuSystemInitSet() and subMenuSystemMain()
      * write; their meaning is not recovered, so the object is viewed as bytes. */
@@ -110,11 +108,11 @@ void x1_PartyDataInit(void) {
     /* The same member PartyDataInit2() clears. */
     party_state->leader_battle_id = 1;
 
-    memset(x1_SaveData + SAVE_MENU_SAVE_DATA, 0, 8);
-    umn_work = x1_SaveData + SAVE_UMN_WORK;
-    memset(umn_work, 0, UMN_WORK_SIZE);
-    for (i = 0; i < UMN_MAIL_BOX_SLOTS; i++) {
-        x1_SaveData[SAVE_UMN_WORK + i] = 0xFF; /* empty mail-box slot */
+    memset(x1_SaveData + X1_SAVE_MENU_SORT, 0, 8);
+    umn_work = x1_SaveData + X1_SAVE_UMN_WORK;
+    memset(umn_work, 0, X1_SAVE_UMN_WORK_SIZE);
+    for (i = 0; i < X1_SAVE_UMN_BOX_SLOTS; i++) {
+        x1_SaveData[X1_SAVE_UMN_WORK + i] = 0xFF; /* empty mail-box slot */
     }
 
     /* Sets bit 0 of the data for mail boxes 78 to 80. */
@@ -125,11 +123,11 @@ void x1_PartyDataInit(void) {
     x1_UmnMailBoxSet(80);
     *x1_UmnMailDataGet(80) |= 1;
 
-    *(unsigned short *)(umn_work + UMN_WORK_FLAGS) |= 1;
+    *(unsigned short *)(umn_work + (X1_SAVE_UMN_FLAGS - X1_SAVE_UMN_WORK)) |= 1;
 
     /* One memset per mail entry; the original walks the pointer. */
-    mail_data = (unsigned short *)(x1_SaveData + SAVE_UMN_MAIL_DATA);
-    for (i = 0; i < UMN_MAIL_DATA_COUNT; i++) {
+    mail_data = (unsigned short *)(x1_SaveData + X1_SAVE_UMN_MAIL);
+    for (i = 0; i < X1_SAVE_UMN_MAIL_COUNT; i++) {
         memset(mail_data, 0, sizeof(*mail_data));
         mail_data++;
     }
@@ -144,12 +142,12 @@ void x1_PartyDataInit(void) {
     x1_moneyBox = PARTY_INITIAL_MONEY;
     x1_dataWpnBoxInc(PARTY_INITIAL_WEAPON);
 
-    block0 = x1_SaveData + SAVE_INIT_BLOCKS;
-    block1 = block0 + PARTY_INIT_BLOCK_SIZE;
-    block2 = block0 + PARTY_INIT_BLOCK_SIZE * 2;
-    memset(block0, 0, PARTY_INIT_BLOCK_SIZE);
-    memset(block1, 0, PARTY_INIT_BLOCK_SIZE);
-    memset(block2, 0, PARTY_INIT_BLOCK_SIZE);
+    block0 = x1_SaveData + X1_SAVE_MINIGAME_0;
+    block1 = block0 + X1_SAVE_MINIGAME_SIZE;
+    block2 = block0 + X1_SAVE_MINIGAME_SIZE * 2;
+    memset(block0, 0, X1_SAVE_MINIGAME_SIZE);
+    memset(block1, 0, X1_SAVE_MINIGAME_SIZE);
+    memset(block2, 0, X1_SAVE_MINIGAME_SIZE);
 
     x1_UmnSimulationNo = 0;
     x1_PartyTimeInit();
@@ -289,6 +287,10 @@ int x1_PartyTakeAgwsCheck(int id) {
 int x1_PartyAttackerSet(int slot_index, int party_id, int attack_position) {
     PartyDataPrefix *data = x1_PartyDataGet();
 
+    /* The original did not test the slot, which the scripts never choose. */
+    if (slot_index < 0 || slot_index >= PARTY_ATTACK_SLOT_COUNT) {
+        return -1;
+    }
     if (party_id != 0) {
         if (x1_PartyFriendCheck(party_id) != 0) {
             data->attack_slots[slot_index].party_id = party_id;
@@ -357,7 +359,8 @@ int x1_PartyLeaderSet(int leader) {
     }
     battle_id = x1_dataCidGet(party_id);
     costume = (unsigned int)leader >> 16;
-    if (costume != 0) {
+    /* The table has two costumes for each of the eight battle ids. Other numbers read outside it in the original. */
+    if (costume != 0 && costume <= 2 && battle_id >= 1 && battle_id <= 8) {
         costume_battle_id = CostumData[battle_id - 1][costume - 1];
         if (costume_battle_id != 0) {
             battle_id = costume_battle_id;
@@ -657,18 +660,18 @@ int x1_PartyTimeLimitCheck(XglClock *elapsed) {
 
 /* Zeroes the play-time record and takes the current clock reading as the reference. */
 void x1_PartyTimeInit(void) {
-    x1_xglClockUInt2DayTime((XglClock *)(x1_SaveData + SAVE_PLAY_TIME), 0);
+    x1_xglClockUInt2DayTime((XglClock *)(x1_SaveData + X1_SAVE_PLAY_TIME), 0);
     x1_xglClockRead(&x1__CountTime);
 }
 
 /*
  * Adds the clock ticks elapsed since the previous reading to the persistent
- * play-time record (SaveData + SAVE_PLAY_TIME), clamps it with
+ * play-time record (SaveData + X1_SAVE_PLAY_TIME), clamps it with
  * PartyTimeLimitCheck and returns it. _CountTime keeps the reading taken
  * by this call for the next one.
  */
 XglClock *x1_PartyTimeUpDate(void) {
-    XglClock *play_time = (XglClock *)(x1_SaveData + SAVE_PLAY_TIME);
+    XglClock *play_time = (XglClock *)(x1_SaveData + X1_SAVE_PLAY_TIME);
     XglClock now;
     unsigned int base;
     unsigned int prev;
