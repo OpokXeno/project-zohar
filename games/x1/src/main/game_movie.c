@@ -21,6 +21,7 @@
 #include "main/game_pause_disp.h"
 #include "main/game_snap_shot.h"
 #include "main/res_get_path.h"
+#include "main/game_loop_state.h"
 #include "main/xgl_sound.h"
 #include "x1_movie.h"
 
@@ -67,7 +68,6 @@
 #define MOVIE_SPRITE_DEPTH 0xf00000
 #define MOVIE_SPRITE_COLOR 0x80808080u
 
-extern MovieGameLoopState x1_GameLoopState;
 /* The pad state of the frame. */
 extern PadPrefix x1_PadData;
 
@@ -341,7 +341,7 @@ void x1_GameMpeg2Play(char *name, int mode) {
                 text = 0;
             }
             if (x1_xglMpeg2Open(&mpeg, name) >= 0) {
-                x1_GameLoopState.input_delay = MOVIE_INPUT_DELAY;
+                x1_GameLoopState.status = MOVIE_INPUT_DELAY;
                 /* Play frames and print the caption due at the current frame. A negative status is a seek error; a
                  * positive one ends the movie. */
                 for (;;) {
@@ -384,10 +384,10 @@ void x1_GameMpeg2Play(char *name, int mode) {
                         break;
                     }
                     /* Pad input is ignored while input_delay counts down; START opens the pause screen. */
-                    if (x1_GameLoopState.input_delay != 0) {
-                        x1_GameLoopState.input_delay--;
+                    if (x1_GameLoopState.status != 0) {
+                        x1_GameLoopState.status--;
                     } else if (x1_PadData.half_2a & PAD_BUTTON_START) {
-                        x1_GameLoopState.input_delay = MOVIE_INPUT_DELAY;
+                        x1_GameLoopState.status = MOVIE_INPUT_DELAY;
                         if ((x1_PadData.half_28 & PAD_COMBO_ABORT) == PAD_COMBO_ABORT) {
                             x1_GameLoopState.flags |= MOVIE_FLAG_SKIP_ALL;
                             break;
@@ -407,8 +407,8 @@ void x1_GameMpeg2Play(char *name, int mode) {
                                 movie_skip(&mode);
                                 break;
                             }
-                            if (x1_GameLoopState.input_delay != 0) {
-                                x1_GameLoopState.input_delay--;
+                            if (x1_GameLoopState.status != 0) {
+                                x1_GameLoopState.status--;
                             } else if (pad & PAD_BUTTON_START) {
                                 /* START resumes without skipping the movie. */
                                 goto finish_movie_pause;
@@ -419,10 +419,10 @@ void x1_GameMpeg2Play(char *name, int mode) {
                         x1_PartyTimePauseEnd();
                         x1_xglSoundEffectNormalDirect(MOVIE_SE_PAUSE);
                         x1_sRender.scene_disabled = 0;
-                        x1_GameLoopState.input_delay = MOVIE_INPUT_DELAY;
+                        x1_GameLoopState.status = MOVIE_INPUT_DELAY;
                         /* Leaving the pause with SKIP ends the movie, with a longer input delay. */
                         if (x1_PadData.half_2a & PAD_BUTTON_SKIP) {
-                            x1_GameLoopState.input_delay = MOVIE_INPUT_DELAY_AFTER_SKIP;
+                            x1_GameLoopState.status = MOVIE_INPUT_DELAY_AFTER_SKIP;
                             break;
                         }
                         x1_xglSoundStreamMute();

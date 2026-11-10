@@ -9,6 +9,7 @@
 #include "main/matrix_print.h"
 #include "quadword.h"
 #include "vu0_macro.h"
+#include "main/game_loop_state.h"
 
 /*
  * The work area of the joint producer. The original kept it at the start of the console's
@@ -44,13 +45,6 @@ JntWork *x1_JNT_getWork(void) {
 #define JNT_TAG_VALUE_MASK 0xFFFF
 
 #define jntChainAt(work, index) (&(work)->chain_slots[(index)])
-
-/* This file's view of the game loop state: only the mode is read here. The state still has
- * one view per file and needs a single declaration. */
-struct JntGameLoopState {
-    unsigned char unmodeled_00[0x0c];
-    unsigned short mode;
-};
 
 typedef struct JntAccessoryRecord {
     unsigned short size;
@@ -104,7 +98,6 @@ typedef struct JntModelMatrixResource {
     int model_matrices_offset;    /* 0x5C */
 } JntModelMatrixResource;
 
-extern struct JntGameLoopState x1_GameLoopState;
 
 void x1_xglMatrix2Quaternion(float quaternion[4], const void *matrix);
 void x1_xglQuaternion2Matrix(Matrix4 destination, const Vector4 *quaternion);
@@ -3183,7 +3176,7 @@ void *x1_JNT_computeMatrix(JntWork *work, JntStaticChannel *channel, void *consu
     if (animation_flags & 0x10000) {
         if (animation_flags & 0x01000000) {
             animation_flags |= 0x40000000;
-        } else if (flagSmoothHair || (animation_flags & 0x800000) || x1_GameLoopState.mode == 2) {
+        } else if (flagSmoothHair || (animation_flags & 0x800000) || x1_GameLoopState.kind == 2) {
             work->animation_flags &= ~0x10000U;
             animation_flags = work->animation_flags;
         } else if (!(animation_flags & 0x02000000)) {

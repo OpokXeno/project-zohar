@@ -1,4 +1,7 @@
 #include "common.h"
+#include "zohar/zmem.h"
+#include "zohar/zr.h"
+#include "x1_frame.h"
 #include "shared.h"
 #include "main/sdv.h"
 #include "main/nml_model_set.h"
@@ -38,6 +41,9 @@
 #include "main/xgl_render.h"
 #include "main/xgl_studio.h"
 #include "quadword.h"
+#include "main/game_loop_state.h"
+#include "main/game_id_light_set.h"
+#include "main/script.h"
 
 #define game_mode_flags (x1_GameLoopState.flags)
 #define game_mode_kind (x1_GameLoopState.kind)
@@ -126,6 +132,13 @@
 
 /* Alpha of the screen-clear sprite drawn when no clear callback is set. */
 #define GAME_CLEAR_ALPHA 0x80
+/* The corners of the clear sprite, with 4 fraction bits from the top-left of the screen
+ * (the original's 0x6FF8, 0x71F7 and 0x8FF8, 0x8DF7), and its depth. */
+#define GAME_CLEAR_X0 (0x6FF8 - (GAME_GS_ORIGIN_X << 4))
+#define GAME_CLEAR_Y0 (0x71F7 - (GAME_GS_ORIGIN_Y << 4))
+#define GAME_CLEAR_X1 (0x8FF8 - (GAME_GS_ORIGIN_X << 4))
+#define GAME_CLEAR_Y1 (0x8DF7 - (GAME_GS_ORIGIN_Y << 4))
+#define GAME_CLEAR_DEPTH 0xFFFFFFu
 
 /* Radar position and colors given to GameRadarDraw. */
 #define GAME_RADAR_X 0x160
@@ -163,24 +176,18 @@ typedef struct GameUserSave {
     u64 user_longs[2];
 } GameUserSave;
 
-typedef struct GameMapUnit {
-    u32 flags;
-    u8 unmodeled_04[0x10 - 0x04];
-    DoublewordAlignedVector4 position;
-    u8 unmodeled_20[0x60];
-    Matrix4 *orientation;
-    u8 unmodeled_84[0x1e];
-    u8 action_sub;
-    u8 unmodeled_a3;
-    s16 serial;
-    u8 unmodeled_a6[0x0a];
-    DoublewordAlignedVector4 extent;
-    u8 unmodeled_c0[0x1a0 - 0xc0];
-    s16 symbol_kind;
-    s16 shop_number;
-    u8 item_box_hit;
-    u8 unmodeled_1a5[0x300 - 0x1a5];
-} GameMapUnit;
+/*
+ * The members of a map unit (MapUnitRecord, main/exm_2.h) that the item box test reads and
+ * that the record does not name yet: the half extents of the box, x in radius (+0xB0) and z
+ * in the word at +0xB8, and the open signal in byte 4 of the kind's work area (+0x1A4).
+ */
+static float GameUnitExtentZ(const MapUnitRecord *unit) {
+    float value;
+
+    memcpy(&value, unit->unmodeled_b4 + 4, sizeof(value));
+    return value;
+}
+#define GAME_UNIT_ITEM_BOX_HIT(unit) ((unit)->args[4])
 
 typedef struct GameClearEnvironment {
     u8 unmodeled_00[0x20];
@@ -189,33 +196,6 @@ typedef struct GameClearEnvironment {
     u32 blue;
     u32 alpha;
 } GameClearEnvironment;
-
-typedef struct GamePackedXyz2 {
-    u32 x;
-    u32 y;
-    u32 z;
-    u32 adc;
-} GamePackedXyz2;
-
-typedef struct GameTestEnvironment {
-    u32 vif_nop[3];
-    u32 vif_directhl;
-    u64 gif_tag;
-    u64 gif_registers;
-    u64 test;
-    u64 test_register;
-    u32 red;
-    u32 green;
-    u32 blue;
-    u32 alpha;
-    GamePackedXyz2 vertices[2];
-} GameTestEnvironment;
-
-/* Only the data pointer at +4 is modeled. */
-typedef struct GameResourceModelPrefix {
-    unsigned char unmodeled_00[4];
-    struct NmlModel *data;
-} GameResourceModelPrefix;
 
 typedef struct EnemyWorkPostTalk {
     u8 unmodeled_00[0x4e];
@@ -294,14 +274,13 @@ extern void x1_MainMenu(void);
 extern void x1_nmlModelSendSignalStartBattle(void);
 extern void x1_battleProc(void);
 extern int x1_battleRetCodeGet(void);
-extern void x1_WindowTexLoad(int first, int second);
+extern int x1_WindowTexLoad(unsigned char *buffer, unsigned int request);
 extern void x1_CallMethod_I(const char *name, int argument);
 extern int x1_Enemy_After_Battle(int result);
 extern void x1_Actor_LookAt_Init(Actor *actors);
 extern void x1_Actor_LookAt(Actor *x1_actor);
 extern void x1_Actor_LookAt_Release(Actor *x1_actor, int flag);
 extern void x1_ACT_updateSequence(Actor *x1_actor);
-extern void x1_GameIdLightSet(Actor *x1_actor, void *query);
 extern void x1_SCRIPT_execEntered(int attribute);
 extern void x1_SCRIPT_execTouchto(void *x1_actor);
 extern void x1_GameRadarDraw(GameRadarParams *params);
@@ -323,6 +302,7 @@ extern void x1_Disp_Homing(void);
 extern void x1_xglCullingMapInit(void);
 extern void x1_sefDeleteEffectCf(SchedulerState *effect);
 extern void x1_PartyTimePauseStart(void);
+void x1_tyaDisplaySetting(u8 *framebuffer_or_mode);
 static Actor *checkTouch(Actor *player);
 const char x1_cfRegistSoundName[9] = "REGISTCF";
 
@@ -335,19 +315,6 @@ static char str_0[12] = "\014\000\000\000%4x\n%6x";
 
 /* Text: {color #000000}%4x\n%6x */
 static char str_1[12] = "\014\000\000\000%4x\n%6x";
-
-static GameTestEnvironment TestEnv_2_00338620 = {.vif_nop = {0, 0, 0},
-                                                 .vif_directhl = 0x51000005U,
-                                                 .gif_tag = 0x4003400000008001ULL,
-                                                 .gif_registers = 0x551eULL,
-                                                 .test = 0x00071001ULL,
-                                                 .test_register = 0x47ULL,
-                                                 .red = 0,
-                                                 .green = 0,
-                                                 .blue = 0,
-                                                 .alpha = 0,
-                                                 .vertices = {{.x = 0x6ff8, .y = 0x71f7, .z = 0x40000000U, .adc = 0},
-                                                              {.x = 0x8ff8, .y = 0x8df7, .z = 0x40000000U, .adc = 0}}};
 
 static SchedulerState *saveEffe = 0;
 
@@ -373,110 +340,8 @@ static Actor *prevTouch;
 
 const char x1_dispTagFormat[8] = "%4x\n%6x";
 
-/* GameDebugMenu accesses the first two bytes at GameLoopState+0x29f50.
- * Mode exits reset this complete 16-byte region with one native quadword
- * store. The remaining bytes have no field interpretation in these TUs. */
-typedef union GameDebugMenuStorage {
-    Quadword storage;
-    struct {
-        u8 page;
-        u8 page_initialized;
-        u8 unmodeled_02[14];
-    } fields;
-} GameDebugMenuStorage;
-
-/*
- * Partial view of GameLoopState (0x2a030 bytes). It names only the offsets the
- * game mode handlers access; spans named _unmodeled_* are opaque sizing bytes.
- *  +0x0c kind u16, +0x10 flags u32, +0x28 camera_callback,
- *  +0x29f40 status u8 (read by GameModeCfEvent),
- *  +0x29f50 debug_menu 16-byte reset region (cleared as one store),
- *  +0x29f60 saved_kind u16.
- */
-/*
- * GameStateSave and GameStateRestore also copy kindDetail (+0x0e) through the
- * restoreKind and restoreKindDetail slots (+0xe0 and +0xe2) alongside kind.
- */
-typedef struct GameLoopStateLayout {
-    u8 *saved_work_end;
-    Actor *controlled_actor;
-    XglTaskScheduler *scheduler;
-    u16 kind;
-    u16 kindDetail;
-    union {
-        struct {
-            u32 flags;
-            u32 base_flags;
-        };
-        u64 flags_wide; /* +0x10, original GameDrawSync/GameExecute 64-bit flags */
-    };
-    u32 current_event_id;
-    union {
-        u32 cleared_1c;
-        u32 event_sub_id;
-    };
-    u32 shoot_control;
-    u8 _unmodeled_24[4];
-    GameModeCameraCallback camera_callback;
-    void (*clear_callback)(void);       /* +0x2c */
-    void (*map_draw_callback)(void);    /* +0x30 */
-    void (*actor_draw_callback)(void);  /* +0x34 */
-    void (*shadow_draw_callback)(void); /* +0x38 */
-    void (*unit_draw_callback)(void);   /* +0x3c */
-    void (*frame_hook)(int stage);      /* +0x40 */
-    unsigned char unmodeled_044[0x50 - 0x44];
-    u16 map_number; /* +0x50 */
-    unsigned char unmodeled_052[0x54 - 0x52];
-    GameResourceModelPrefix *model;
-    int state58;
-    int state5c;
-    float params[8]; /* +0x60 */
-    float vector80[4];
-    float vector90[4];
-    float vectorA0[4];
-    int stateB0;
-    u8 _unmodeled_b4[4];
-    int frame_countdown; /* +0xb8 */
-    unsigned char unmodeled_0bc[0xc1 - 0xbc];
-    u8 move_mode;
-    u8 _unmodeled_c2[6];
-    short stateC8;
-    u8 _unmodeled_ca[6];
-    u8 stateD0;
-    u8 _unmodeled_d1[0xe0 - 0xd1];
-    u16 restoreKind;
-    u16 restoreKindDetail;
-    u8 _unmodeled_e4[0x164 - 0xe4];
-    u32 hidden_parts[32];
-    unsigned char unmodeled_1e4[0x1f0 - 0x1e4];
-    u32 saved_actor_flags;                    /* +0x1f0 */
-    short saved_actor_state84;                /* +0x1f4 */
-    short saved_actor_in_use_id;              /* +0x1f6 */
-    void (*saved_actor_update)(Actor *x1_actor); /* +0x1f8 */
-    unsigned char unmodeled_1fc[0x200 - 0x1fc];
-    Vector4 saved_actor_position; /* +0x200 */
-    Vector4 saved_actor_rotation; /* +0x210 */
-    u16 saved_map_number;         /* +0x220 */
-    unsigned char unmodeled_222[0x250 - 0x222];
-    Actor saved_actors[64];
-    StudioLight saved_light; /* +0x29e50, 0xf0-byte camera light snapshot */
-    u8 status;
-    u8 _unmodeled_29f41[3];
-    float shoot_range;
-    u8 _unmodeled_29f48[8];
-    GameDebugMenuStorage debug_menu;
-    u16 saved_kind;
-    unsigned char unmodeled_29f62[0x29f97 - 0x29f62];
-    u8 battle_flags;
-    unsigned char unmodeled_29f98[0x29f9c - 0x29f98];
-    Actor *battle_enemy;
-    unsigned char unmodeled_29fa0[0x2a018 - 0x29fa0];
-    u32 user_word; /* +0x2a018 */
-    unsigned char unmodeled_2a01c[0x2a020 - 0x2a01c];
-    u64 user_longs[2]; /* +0x2a020 */
-} GameLoopStateLayout;
-
-GameLoopStateLayout x1_GameLoopState = {0};
+/* The record of the field game loop (main/game_loop_state.h). */
+GameLoopState x1_GameLoopState;
 
 /*
  * PadData is viewed through PadDataDebugLayout (xeno/core/types.h). The game
@@ -496,6 +361,19 @@ static inline Vector4 *GameSymbolPosition(int index) {
 
 static inline s16 *GameSymbolKindAddress(int index) {
     return &x1_MapUnit[index].symbol_kind;
+}
+
+/*
+ * WorkEnd rounded up to 64 bytes. The work area is a block of the game memory that starts
+ * 64-aligned (main/control_entry.c), so the offset into it is rounded. Outside a block
+ * WorkEnd is taken as it is.
+ */
+static u8 *GameAlignWorkEnd(void) {
+    u8 *base = zmem_block_base(x1_WorkEnd);
+
+    if (base == 0)
+        return x1_WorkEnd;
+    return base + (((size_t)(x1_WorkEnd - base) + 0x3F) & ~(size_t)0x3F);
 }
 
 static void GameCFSoundPurgeSub(void) {
@@ -527,7 +405,7 @@ static void GameCFSoundReload(void) {
     int bank;
     u8 *segment;
 
-    segment = (u8 *)((u32)(x1_WorkEnd + 0x3F) & ~0x3F);
+    segment = GameAlignWorkEnd();
     for (bank = 0; bank < GAME_SOUND_BANK_COUNT; bank++) {
         x1_xglSoundSendSwd(0, -1 - bank);
         x1_xglSoundSendSmd2(0, bank);
@@ -619,7 +497,7 @@ void x1_Game_Data_Push(void) {
     for (index = 0; index < GAME_HIDDEN_PART_WORDS; index++) {
         x1_GameLoopState.hidden_parts[index] = 0;
     }
-    model = x1_GameLoopState.model->data;
+    model = (NmlModel *)x1_GameLoopState.map->lex_file;
     block_offsets = model->blockOffsets;
     for (index = 0; index < model->blockCount; index++) {
         block = (NmlModelBlock *)((u8 *)model + block_offsets[index]);
@@ -654,7 +532,7 @@ void x1_Game_Data_Pop(void) {
     for (index = 0; index < MAP_UNIT_COUNT; index++)
         x1_MapUnit[index].serial = serials[index];
     x1_GameStateRestore();
-    x1_GameLoopState.cleared_1c = 0;
+    x1_GameLoopState.event_sub_id = 0;
     backup = x1_GameLoopState.saved_actors;
 
     for (index = 0; index < ACTOR_COUNT; index++, backup++) {
@@ -705,7 +583,7 @@ void x1_Game_Data_Pop(void) {
             x1_ClearUwamonoEffect(map_unit);
         }
     }
-    model = x1_GameLoopState.model->data;
+    model = (NmlModel *)x1_GameLoopState.map->lex_file;
     for (index = 0; index < GAME_HIDDEN_PART_WORDS; index++) {
         for (bit = 0; bit < GAME_HIDDEN_PART_BITS_PER_WORD; bit++) {
             /* Signed shift: the original uses SRAV before testing the bit. */
@@ -721,7 +599,7 @@ void x1_Game_Data_Pop(void) {
         flags &= ~GAME_FLAG_NO_TALK_POINT;
         flags &= ~GAME_FLAG_BATTLE;
         x1_GameLoopState.flags = flags;
-        x1_GameLoopState.move_mode |= 0x20;
+        x1_GameLoopState.camera_flags |= 0x20;
     }
 }
 
@@ -837,7 +715,7 @@ void x1_GamePushSaveDataUser(void) {
     GameUserSave *save;
     GameOrgRecord *org;
     GamePlayerRecord *players;
-    GameLoopStateLayout *state = &x1_GameLoopState;
+    GameLoopState *state = &x1_GameLoopState;
     int i;
 
     save = (GameUserSave *)(x1_SaveData + SAVE_GAME_USER);
@@ -873,7 +751,7 @@ void x1_GamePopSaveDataUser(void) {
     GameUserSave *save;
     GameOrgRecord *org;
     GamePlayerRecord *players;
-    GameLoopStateLayout *state = &x1_GameLoopState;
+    GameLoopState *state = &x1_GameLoopState;
     int i;
 
     save = (GameUserSave *)(x1_SaveData + SAVE_GAME_USER);
@@ -1102,31 +980,33 @@ static Actor *checkTouch(Actor *player) {
 
 /* Returns nonzero when CheckPointLine returns 2 for the actor's position against the line built from the item box's
  * extent. */
-int x1_checkItemBoxDir(Actor *x1_actor, GameMapUnit *unit) {
+int x1_checkItemBoxDir(Actor *x1_actor, MapUnitRecord *unit) {
     Vector4 x1_start;
     Vector4 end;
-    DoublewordAlignedVector4 extent;
-    DoublewordAlignedVector4 position;
-    Matrix4 *orientation;
+    Vector4 position;
+    float extent_x;
+    float extent_z;
+    float (*orientation)[4];
 
     position = unit->position;
-    extent = unit->extent;
-    orientation = unit->orientation;
-    x1_start.x = position.x - (extent.x * (*orientation)[0][0] + extent.z * (*orientation)[2][0]);
+    extent_x = unit->radius;
+    extent_z = GameUnitExtentZ(unit);
+    orientation = unit->basis;
+    x1_start.x = position.x - (extent_x * orientation[0][0] + extent_z * orientation[2][0]);
     x1_start.y = position.y;
-    x1_start.z = position.z - (extent.x * (*orientation)[0][2] + extent.z * (*orientation)[2][2]);
-    end.x = position.x + (extent.z * (*orientation)[0][2] + extent.x * (*orientation)[2][2]);
+    x1_start.z = position.z - (extent_x * orientation[0][2] + extent_z * orientation[2][2]);
+    end.x = position.x + (extent_z * orientation[0][2] + extent_x * orientation[2][2]);
     end.y = position.y;
-    end.z = position.z - (extent.z * (*orientation)[0][0] + extent.x * (*orientation)[2][0]);
+    end.z = position.z - (extent_z * orientation[0][0] + extent_x * orientation[2][0]);
     return x1_CheckPointLine(&x1_start, &end, &x1_actor->position) == 2;
 }
 
 /* Returns the nearest item box in reach of the actor, in front of it and facing it, or 0. */
-static GameMapUnit *checkItemBox(Actor *x1_actor) {
+static MapUnitRecord *checkItemBox(Actor *x1_actor) {
     int index;
     float best_distance;
-    GameMapUnit *best_unit;
-    GameMapUnit *unit;
+    MapUnitRecord *best_unit;
+    MapUnitRecord *unit;
     Vector4 origin;
     float delta_x;
     float delta_z;
@@ -1141,14 +1021,14 @@ static GameMapUnit *checkItemBox(Actor *x1_actor) {
     origin.y = x1_actor->position.y;
     origin.z = x1_actor->position.z;
     for (index = 0; index < MAP_UNIT_COUNT; index++) {
-        unit = (GameMapUnit *)&x1_MapUnit[index];
+        unit = &x1_MapUnit[index];
         if (!(__builtin_fabsf(x1_actor->position.y - unit->position.y) > 1.8f) && unit->serial != -1 &&
-            (unit->flags & MAPUNIT_FLAG_ITEM_BOX) && unit->action_sub == 0) {
+            (unit->flags & MAPUNIT_FLAG_ITEM_BOX) && unit->actionSub == 0) {
             reach_margin = 1.0f;
             delta_x = unit->position.x - origin.x;
             delta_z = unit->position.z - origin.z;
-            extent_x = unit->extent.x;
-            extent_z = unit->extent.z;
+            extent_x = unit->radius;
+            extent_z = GameUnitExtentZ(unit);
             distance = delta_x * delta_x + delta_z * delta_z;
             if (extent_z < extent_x) {
                 origin.w = extent_x * extent_x;
@@ -1395,6 +1275,40 @@ void x1_GameDrawShadow(void) {
 }
 
 /*
+ * The clear pass without a clear callback: a sprite over the whole screen in the clear
+ * colour with alpha GAME_CLEAR_ALPHA. The original sent it as a fixed packet with an alpha
+ * test that always fails and keeps the colour only, and a depth test GREATER at a depth
+ * beyond the buffer. The sprite goes to the 2D interface with the same tests, at the
+ * largest depth the interface holds.
+ */
+static void GameDrawClear(u32 red, u32 green, u32 blue) {
+    const ZGameRunArgs *session = x1_frame_session();
+    ZrFrame *frame;
+    ZrState state;
+    Zr2dVertex corners[2];
+
+    /* A program without a picture (a headless test) draws nothing. */
+    if (session == 0 || session->render == 0)
+        return;
+    frame = x1_frame_current();
+    zr_state_default(&state);
+    state.alpha_test = ZR_ATEST_NEVER;
+    state.alpha_fail = ZR_AFAIL_RGB_ONLY;
+    state.depth_test = ZR_DEPTH_GREATER;
+    zr_2d_set_state(frame, &state);
+    memset(corners, 0, sizeof(corners));
+    corners[0].x = GAME_CLEAR_X0;
+    corners[0].y = GAME_CLEAR_Y0;
+    corners[1].x = GAME_CLEAR_X1;
+    corners[1].y = GAME_CLEAR_Y1;
+    corners[0].z = corners[1].z = GAME_CLEAR_DEPTH;
+    corners[0].rgba = corners[1].rgba = (red & 0xFF) | (green & 0xFF) << 8 | (blue & 0xFF) << 16 | (u32)GAME_CLEAR_ALPHA << 24;
+    corners[0].q = corners[1].q = 1.0f;
+    corners[0].fog = corners[1].fog = 255;
+    zr_2d_sprite(frame, corners);
+}
+
+/*
  * Draws one frame: camera and studio updates, the frame hooks, the scene draw
  * passes (each one replaceable by a callback) and the frame countdown.
  */
@@ -1410,11 +1324,7 @@ void x1_GameDrawSync(void) {
         if (x1_GameLoopState.clear_callback != 0) {
             x1_GameLoopState.clear_callback();
         } else {
-            TestEnv_2_00338620.red = x1_ClearEnv.red;
-            TestEnv_2_00338620.green = x1_ClearEnv.green;
-            TestEnv_2_00338620.blue = x1_ClearEnv.blue;
-            TestEnv_2_00338620.alpha = GAME_CLEAR_ALPHA;
-            sceVif1PkRef(x1_xglPacketGetCurrent(), &TestEnv_2_00338620, 6, 0, 0, 0);
+            GameDrawClear(x1_ClearEnv.red, x1_ClearEnv.green, x1_ClearEnv.blue);
         }
         x1_TWSYS_draw();
         if (x1_GameLoopState.map_draw_callback != 0) {
@@ -1680,12 +1590,12 @@ int x1_GameModeCfMain(void) {
         x1_MSG_init();
         x1_TWSYS_init();
         x1_Vibration_Stop();
-        x1_GameLoopState.model = 0;
+        x1_GameLoopState.map = 0;
         if (x1_GameLoopState.flags & GAME_FLAG_EXIT) {
             return 1;
         }
         battle_result = X1_OVERLAY_CALL(1, x1_battleRetCodeGet)();
-        if (battle_result == BATTLE_RESULT_LOSE && !(x1_GameLoopState.battle_flags & 0x40)) {
+        if (battle_result == BATTLE_RESULT_LOSE && !(x1_GameLoopState.encount.event_flags & 0x40)) {
             x1_xglFontLoad(1, 0);
             x1_WindowTexLoad(0, 0);
             x1_GameLoopState.flags |= GAME_FLAG_QUIT | GAME_FLAG_GAME_OVER;
@@ -1696,15 +1606,15 @@ int x1_GameModeCfMain(void) {
         x1_WindowTexLoad(0, 0);
         always_method = x1_eobAlwaysMethodName;
         battle_enemies = x1_enepc;
-        x1_CallMethod_I(always_method, battle_enemies[x1_GameLoopState.battle_enemy->number].enemy_id);
+        x1_CallMethod_I(always_method, battle_enemies[x1_GameLoopState.encount.enemy->number].enemy_id);
         switch (battle_result) {
         case BATTLE_RESULT_WIN:
             x1_Enemy_After_Battle(BATTLE_RESULT_WIN);
-            x1_CallMethod_I(x1_eobMethodName, battle_enemies[x1_GameLoopState.battle_enemy->number].enemy_id);
+            x1_CallMethod_I(x1_eobMethodName, battle_enemies[x1_GameLoopState.encount.enemy->number].enemy_id);
             break;
         case BATTLE_RESULT_ESCAPE:
             x1_Enemy_After_Battle(BATTLE_RESULT_ESCAPE);
-            x1_CallMethod_I(x1_eobEscapeMethodName, battle_enemies[x1_GameLoopState.battle_enemy->number].enemy_id);
+            x1_CallMethod_I(x1_eobEscapeMethodName, battle_enemies[x1_GameLoopState.encount.enemy->number].enemy_id);
             break;
         default: x1_Enemy_After_Battle(BATTLE_RESULT_WIN); break;
         }
@@ -1798,7 +1708,7 @@ int x1_GameModeCfMain(void) {
     }
     x1_CheckGameSymbol(x1_GameLoopState.controlled_actor);
     x1_TWSYS_update();
-    x1_JTHREAD_cntl();
+    x1_SCRIPT_update();
     x1_TCAMERA_update();
     if (x1_xglStudioGetCamera2(0)->state == STUDIO_CAMERA_STATE_GAME && x1_GameLoopState.camera_callback != 0) {
         x1_GameLoopState.camera_callback();
@@ -1845,7 +1755,7 @@ const char x1_eobMethodName[4] = "EOB";
  */
 void x1_checkTalkPoint(void) {
     Actor *talker;
-    GameMapUnit *unit;
+    MapUnitRecord *unit;
 
     if (x1_PadData.pressed & PAD_CIRCLE) {
         if (x1_GameLoopState.status == 0 && x1_xglCdSync() == 0) {
@@ -1879,7 +1789,7 @@ void x1_checkTalkPoint(void) {
         } else {
             unit = checkItemBox(x1_GameLoopState.controlled_actor);
             if (unit != 0) {
-                unit->item_box_hit = 1;
+                GAME_UNIT_ITEM_BOX_HIT(unit) = 1;
             }
         }
     }
@@ -1924,7 +1834,7 @@ static int GameModeCfEvent(void) {
     }
 
     x1_TWSYS_update();
-    x1_JTHREAD_cntl();
+    x1_SCRIPT_update();
     x1_PLAY_ctrl();
     x1_TCAMERA_update();
     x1_ACT_update();
@@ -1967,31 +1877,31 @@ void x1_Game(void) {
     x1_GameLoopState.map_number = (s16)-1;
     x1_GameLoopState.saved_work_end = work_end;
     x1_GameLoopState.frame_hook = (void *)0;
-    x1_GameLoopState.model = 0;
-    x1_GameLoopState.stateB0 = 0;
-    x1_GameLoopState.vector80[3] = one;
-    x1_GameLoopState.vector80[2] = one;
-    x1_GameLoopState.vector80[1] = one;
-    x1_GameLoopState.vector90[2] = zero;
-    x1_GameLoopState.vector90[1] = zero;
-    x1_GameLoopState.vector90[0] = zero;
-    x1_GameLoopState.vector90[3] = 30.0f;
-    x1_GameLoopState.vectorA0[2] = zero;
-    x1_GameLoopState.vectorA0[1] = zero;
-    x1_GameLoopState.state5c = 0;
-    x1_GameLoopState.state58 = 0;
+    x1_GameLoopState.map = 0;
+    x1_GameLoopState.render_level = 0;
+    x1_GameLoopState.map_color.w = one;
+    x1_GameLoopState.map_color.z = one;
+    x1_GameLoopState.map_color.y = one;
+    x1_GameLoopState.fade_out.color[2] = zero;
+    x1_GameLoopState.fade_out.color[1] = zero;
+    x1_GameLoopState.fade_out.color[0] = zero;
+    x1_GameLoopState.fade_out.frames = 30.0f;
+    x1_GameLoopState.fade_in.color[2] = zero;
+    x1_GameLoopState.fade_in.color[1] = zero;
+    x1_GameLoopState.previous_fade_mode = 0;
+    x1_GameLoopState.fade_mode = 0;
     x1_GameLoopState.frame_countdown = 0;
     x1_GameLoopState.camera_callback = 0;
     x1_GameLoopState.clear_callback = 0;
     x1_GameLoopState.map_draw_callback = 0;
     *pause_flag = 0;
     x1_GameLoopState.kind = GAME_MODE_INIT;
-    x1_GameLoopState.stateC8 = 0;
+    x1_GameLoopState.active_camera = 0;
     x1_GameLoopState.actor_draw_callback = 0;
-    x1_GameLoopState.vector80[0] = one;
-    x1_GameLoopState.vectorA0[0] = zero;
-    x1_GameLoopState.vectorA0[3] = 30.0f;
-    x1_GameLoopState.stateD0 = -2;
+    x1_GameLoopState.map_color.x = one;
+    x1_GameLoopState.fade_in.color[0] = zero;
+    x1_GameLoopState.fade_in.frames = 30.0f;
+    x1_GameLoopState.snapshot_slot = -2;
     x1_GameLoopState.flags = GAME_FLAG_DRAW | 0x300;
     x1_nmlModelSetFadeInCancel(30u);
     x1_nmlModelSetEffectWrite(1);
@@ -2037,7 +1947,7 @@ void x1_Game(void) {
         position_dst = (Quadword *)&player->position;
         x1_Java_xeno_util_Runtime_jump_sub(x1_GameLoopState.current_event_id, -1);
         QuadwordCopy(position_dst, &x1_GameLoopState.saved_actor_position);
-        x1_GameLoopState.move_mode |= 0xa0;
+        x1_GameLoopState.camera_flags |= 0xa0;
     } else {
         x1_Java_xeno_util_Runtime_jump_sub(x1_GameLoopState.current_event_id, -1);
     }

@@ -2,6 +2,7 @@
 #include "shared.h"
 #include "fx_screen_mask.h"
 #include "main/fx_screen_mask.h"
+#include "main/game_loop_state.h"
 
 static void screenMask(ScreenMaskTask *task);
 
@@ -47,14 +48,14 @@ static int fxAdapter(XglTaskPrefix *entry) {
 
     {
         int (*callback)(XglTaskPrefix *) = task->next_callback;
-        XglTaskScheduler *scheduler = x1_GameLoopState[2];
+        XglTaskScheduler *scheduler = x1_GameLoopState.scheduler;
         XglTaskPrefix *active_tail = scheduler != 0 ? scheduler->active_tail : 0;
         FxAdapterTask *next_task = (FxAdapterTask *)x1_xglTaskEntryNext(scheduler, callback, active_tail);
         int i;
 
         if (next_task != 0) {
             next_task->flags = 0;
-            next_task->state = x1_GameLoopState;
+            next_task->state = &x1_GameLoopState;
             next_task->next_callback = 0;
         }
         for (i = 0; i < 4; i++) {
@@ -70,13 +71,13 @@ static int fxAdapter(XglTaskPrefix *entry) {
  * are stored directly in the task's fields.
  */
 void x1_FX_ScreenMask(int unused, int color, int duration, int mode) {
-    XglTaskScheduler *scheduler = x1_GameLoopState[2];
+    XglTaskScheduler *scheduler = x1_GameLoopState.scheduler;
     ScreenMaskTask *task = (ScreenMaskTask *)x1_xglTaskEntryNext(scheduler, (int (*)(XglTaskPrefix *))screenMask,
                                                               scheduler != 0 ? scheduler->active_tail : 0);
 
     (void)unused;
     if (task != 0) {
-        task->state = x1_GameLoopState;
+        task->state = &x1_GameLoopState;
         task->flags = 0;
         task->next_callback = 0;
     }
@@ -92,7 +93,7 @@ void x1_FX_ScreenMask(int unused, int color, int duration, int mode) {
  */
 void x1_FX_call(int command, int effect_index, const void *arguments, int argument_count) {
     int (*adapter_callback)(XglTaskPrefix *) = fxAdapter;
-    XglTaskScheduler *scheduler = x1_GameLoopState[2];
+    XglTaskScheduler *scheduler = x1_GameLoopState.scheduler;
     XglTaskPrefix *active_tail = scheduler != 0 ? scheduler->active_tail : 0;
     FxAdapterTask *task = (FxAdapterTask *)x1_xglTaskEntryNext(scheduler, adapter_callback, active_tail);
     const int *callback_arguments = arguments;
@@ -100,7 +101,7 @@ void x1_FX_call(int command, int effect_index, const void *arguments, int argume
 
     if (task != 0) {
         task->flags = 0;
-        task->state = x1_GameLoopState;
+        task->state = &x1_GameLoopState;
         task->next_callback = 0;
     }
 

@@ -90,14 +90,6 @@ _Static_assert(sizeof(UnduColiHead) == 0x14, "collision head layout");
 _Static_assert(sizeof(UnduDataHeader) == 0x14, "collision mesh header layout");
 _Static_assert(sizeof(UnduWallAttributes) == 8, "collision attribute layout");
 
-/* The part of the game loop state the queries read. */
-typedef struct UnduGameLoopState {
-    unsigned char unmodeled_00[0x10];
-    unsigned int flags;
-    unsigned char unmodeled_14[0x48];
-    float attributeHeights[32];
-} UnduGameLoopState;
-extern UnduGameLoopState x1_GameLoopState;
 
 /*
  * Work area of one query. The original kept it in the scratchpad, where its

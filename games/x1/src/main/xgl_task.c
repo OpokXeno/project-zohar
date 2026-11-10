@@ -6,8 +6,6 @@
 /* Every task slot of the pool reserves this many bytes. */
 #define XGL_TASK_SLOT_SIZE 0x80
 
-extern int sceGsResetGraph(int interlace, int omode, int ffmode, int errorjump);
-
 /*
  * manager is a caller-allocated block: an XglTaskScheduler header followed
  * immediately by a capacity-element task pool, each element reserving
@@ -26,9 +24,9 @@ void *x1_xglTaskInitial(void *manager, int capacity, int flags) {
     scheduler = (XglTaskScheduler *)manager;
     task = (XglTaskPrefix *)((char *)manager + sizeof(XglTaskScheduler));
     if (capacity != 0) {
-        if (flags != 0) {
-            sceGsResetGraph(1, 0, 0, 0);
-        }
+        /* With flags set, the original also reset the console's graphics synthesizer here
+         * (interlaced output, field mode). The session's renderer owns the display. */
+        (void)flags;
         remaining = capacity - 1;
         scheduler->free_tasks = task;
         if (remaining > 0) {

@@ -1,6 +1,7 @@
 #include "common.h"
 #include "pause_menu_page_enemy.h"
 #include "main/pause_menu_page_enemy.h"
+#include "main/game_loop_state.h"
 #include "quadword.h"
 
 /* Partial view of UnduParam; the full type changes this object (the extern
@@ -578,12 +579,12 @@ void x1_PauseMenuPageEnemy(void) {
         case ENEMY_PAGE_LADDER: {
             y = printEnemyHeading(0x60, y, ENEMY_LADDER_HEADING_TEXT);
             {
-                const GameLoopStateRecord *runtime = &x1_GameLoopState;
-                const float *values = runtime->debug_values;
+                const GameLoopState *runtime = &x1_GameLoopState;
+                const float *values = runtime->ladder_height;
                 for (column = 0; column < 16; ++column) {
-                    const char *direction = direction_labels[runtime->debug_directions[column]];
+                    const char *direction = direction_labels[runtime->ladder_direction[column]];
                     x1_xglFontDebugPrintf(0, y, ENEMY_COLUMN_DIRECTION_FORMAT, column, direction, values[column],
-                                       boolean_labels[runtime->debug_enabled[column]]);
+                                       boolean_labels[runtime->ladder_bottom_exit[column]]);
                     y += line_spacing;
                 }
             }

@@ -52,13 +52,6 @@ enum {
     ENEMY_ACTION_SPECIAL_SOUND_ID = 0x2201
 };
 
-typedef struct EnemyActionGameLoopState {
-    unsigned char unmodeled_00[0x2a014];
-    SchedulerState *shared_effect;
-    unsigned char unmodeled_2a018[0x18];
-} EnemyActionGameLoopState;
-
-extern EnemyActionGameLoopState x1_GameLoopState;
 
 extern short x1_Get_DefaultMotion(Actor *x1_actor, short motion_number);
 extern void x1_Set_Motion(Actor *x1_actor, short motion_id, short blend);
@@ -71,6 +64,7 @@ extern void x1_sefDeleteEffectCf(SchedulerState *effect);
 /* Declared here, not at the top: moving it up changes the original code. */
 #include "enemy_3.h"
 #include "main/enemy_3.h"
+#include "main/game_loop_state.h"
 
 /*
  * Starts `action` for an actor whose enable flag is set: records it in the
@@ -148,8 +142,8 @@ void x1_Enemy_ActionReady(Actor *x1_actor, signed char action) {
                 work->motion_id = 14;
                 x1_Set_Motion(x1_actor, 10, 1);
                 x1_EnemySound(x1_actor, ENEMY_SOUND_SPECIAL, 1, 1);
-                if ((work->reaction_flags & ENEMY_REACTION_CREATE_EFFECT) != 0 && x1_GameLoopState.shared_effect == 0) {
-                    x1_GameLoopState.shared_effect = x1_sefCreateEffectCf(ENEMY_EFFECT_WALL_REACTION, 0, 0);
+                if ((work->reaction_flags & ENEMY_REACTION_CREATE_EFFECT) != 0 && x1_GameLoopState.found_effect == 0) {
+                    x1_GameLoopState.found_effect = x1_sefCreateEffectCf(ENEMY_EFFECT_WALL_REACTION, 0, 0);
                     x1_Vibration_Set_Weak(30);
                 }
                 if (x1_actor->inUseId == ENEMY_ACTION_SPECIAL_SOUND_ID) {
@@ -195,8 +189,8 @@ void x1_Enemy_ActionReady(Actor *x1_actor, signed char action) {
                     replacement_effect->caster = x1_actor;
                     replacement_effect->flags &= ~ENEMY_EFFECT_DETACHED_FLAG;
                     if ((work->reaction_flags & ENEMY_REACTION_CREATE_EFFECT) != 0 &&
-                        x1_GameLoopState.shared_effect == 0) {
-                        x1_GameLoopState.shared_effect = x1_sefCreateEffectCf(ENEMY_EFFECT_WALL_REACTION, 0, 0);
+                        x1_GameLoopState.found_effect == 0) {
+                        x1_GameLoopState.found_effect = x1_sefCreateEffectCf(ENEMY_EFFECT_WALL_REACTION, 0, 0);
                         x1_Vibration_Set_Weak(30);
                     }
                 }

@@ -21,7 +21,7 @@ enum {
     UNDU_QUERY_MODE_SLIDE = 2,       /* slide along the wall edge */
     UNDU_QUERY_MODE_CLIP = 3,        /* clip the move to where it meets the edge */
     UNDU_QUERY_SAME_LEVEL = 0x10,    /* only accept ground within the height tolerance of the sample */
-    UNDU_QUERY_HEIGHT_TABLE = 0x20,  /* surfaces of the height-table kind take GameLoopState.attributeHeights */
+    UNDU_QUERY_HEIGHT_TABLE = 0x20,  /* surfaces of the height-table kind take GameLoopState.attribute_heights */
     UNDU_QUERY_VERTEX_RANGE = 0x400, /* reject ground outside the triangle's vertical extent */
     UNDU_QUERY_FLOOR_BELOW = 0x800   /* only accept ground at or below the sample */
 };

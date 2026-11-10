@@ -1,6 +1,7 @@
 #include "common.h"
 #include "shared.h"
 #include "call_java_method.h"
+#include "main/game_loop_state.h"
 #include "main/Undulate.h"
 #include "main/get.h"
 #include "main/pause_menu_page_uwamono.h"
@@ -58,7 +59,7 @@ void x1_Call_JavaMethod(void *x1_actor, int method_id) {
     (void)method_id;
     actor_record = x1_actor;
     enemy_work = &((CallJavaEnemyWork *)x1_enepc)[actor_record->number];
-    if (x1_GameLoopState.main_actor == actor_record) {
+    if (x1_GameLoopState.controlled_actor == actor_record) {
         x1_CallMethod_II("KickEvent", 100, x1_EventID);
     } else {
         x1_CallMethod_II("KickEvent", enemy_work->kick_event_type, x1_EventID);

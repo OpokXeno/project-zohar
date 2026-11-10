@@ -27,6 +27,7 @@
  * Exit code 77 means that the pack is not there and the test was skipped. */
 #include "jni.h"
 #include "layout.h"
+#include "main/game_loop_state.h"
 #include "main/act_1.h"
 #include "main/exm_2.h"
 #include "main/find_native_method.h"
@@ -181,7 +182,10 @@ STANDIN(x1_FX_ScreenMask)
 STANDIN(x1_GameDefocusSet)
 STANDIN(x1_GameMovieStop)
 STANDIN(x1_GamePauseDispEvent)
-STANDIN(x1_GameResourceReset)
+WEAK void x1_GameResourceReset(int slot) {
+    (void)slot;
+    standin_hit("x1_GameResourceReset");
+}
 STANDIN(x1_InitCfSystem)
 STANDIN(x1_initCursor)
 STANDIN(x1_initLight2)
@@ -198,7 +202,11 @@ STANDIN(x1_nmlModelSetFadeIn)
 STANDIN(x1_nmlModelSetFadeOut)
 STANDIN(x1_PartyTimePauseEnd)
 STANDIN(x1_PartyTimePauseStart)
-STANDIN(x1_RES_GetMdlFileName)
+WEAK void x1_RES_GetMdlFileName(char *destination, int selector) {
+    (void)destination;
+    (void)selector;
+    standin_hit("x1_RES_GetMdlFileName");
+}
 STANDIN(x1_RSRC_init)
 STANDIN(x1_sefInitEffectCf)
 STANDIN(x1_TCAMERA_init)
@@ -400,7 +408,7 @@ WEAK Actor x1_actor[ACTOR_COUNT];
 WEAK ActSequenceEntry x1_actSequence[ACTOR_COUNT];
 WEAK MapUnitRecord x1_MapUnit[MAP_UNIT_COUNT];
 WEAK UnitSequenceEntry x1_unitSequence[MAP_UNIT_COUNT];
-WEAK ScriptGameLoopState x1_GameLoopState;
+WEAK GameLoopState x1_GameLoopState;
 
 WEAK void x1_xglRenderEntry(void *argument) {
     (void)argument;
@@ -2080,12 +2088,12 @@ static void test_stage(void) {
     set_float(3, -1.0f);
     set_float(4, 0.5f);
     call("xeno/Stage", "setFade", "(IIFFF)V");
-    CHECK_FLOAT(x1_GameLoopState.fade_out_red, 1.0);
-    CHECK_FLOAT(x1_GameLoopState.fade_out_green, 0.0);
-    CHECK_FLOAT(x1_GameLoopState.fade_out_blue, 0.5);
-    CHECK_FLOAT(x1_GameLoopState.fade_out_frames, 30.0);
-    CHECK_FLOAT(x1_GameLoopState.fade_red, 1.0);
-    CHECK_FLOAT(x1_GameLoopState.fade_frames, 30.0);
+    CHECK_FLOAT(x1_GameLoopState.fade_out.color[0], 1.0);
+    CHECK_FLOAT(x1_GameLoopState.fade_out.color[1], 0.0);
+    CHECK_FLOAT(x1_GameLoopState.fade_out.color[2], 0.5);
+    CHECK_FLOAT(x1_GameLoopState.fade_out.frames, 30.0);
+    CHECK_FLOAT(x1_GameLoopState.fade_in.color[0], 1.0);
+    CHECK_FLOAT(x1_GameLoopState.fade_in.frames, 30.0);
     CHECK_INT(x1_SCRIPT_getFadeTime(), 30);
     /* No map is shown: the natives of the map's parts do nothing. */
     set_int(0, 2);
@@ -2311,7 +2319,7 @@ static void test_scenes(void) {
     int frames = 0;
     int faulted = 0;
 
-    x1_GameLoopState.task_scheduler = &scheduler;
+    x1_GameLoopState.scheduler = &scheduler;
     x1_setNativeHook(test_hook);
     x1_SCRIPT_traceNatives(1);
     CHECK(x1_SCRIPT_init(0) == 0);

@@ -4,6 +4,7 @@
 #include "main/res_get_path.h"
 #include "main/xgl_studio.h"
 #include "main/map_1.h"
+#include "main/game_loop_state.h"
 #include "main/Undulate.h"
 #include "main/game.h"
 #include "main/nml_model_set.h"
@@ -31,44 +32,12 @@
 #define MAP_ENTRANCE_DATA_KIND 0x201
 #define MAP_ENTRANCE_ID_BASE 0x8000
 
-/*
- * The record of the game loop, as far as the map code reads it. The record
- * lives in memory only and has no single definition yet: every file declares
- * the members it uses. Up to map_resource this view has the members of the
- * view in main/res_get_path.c in the same order and with the same types, so
- * the map that the scene loader stores there is the map this file draws. The
- * offsets in the comments are the original's, where a pointer had 4 bytes.
- */
-typedef struct {
-    u32 unmodeled_00;
-    Actor *player_actor; /* +0x04 */
-    u32 unmodeled_08;
-    u16 map_draw_mode; /* +0x0c */
-    u16 unmodeled_0e;
-    u32 render_flags; /* +0x10 */
-    u8 unmodeled_14[4];
-    int scene_id; /* +0x18 */
-    u8 unmodeled_1c[0x34];
-    short map_no;                  /* +0x50 */
-    short entrance_no;             /* +0x52 */
-    SubMapLoadState *map_resource; /* +0x54 */
-    u8 unmodeled_58[0x28];
-    Vector4 render_color; /* +0x80 */
-    u8 unmodeled_90[0x20];
-    int render_level;   /* +0xb0 */
-    int clip_mode;      /* +0xb4 */
-    int fade_countdown; /* +0xb8 */
-    u8 unmodeled_bc[5];
-    u8 map_flags; /* +0xc1 */
-} MapGameState;
-
 typedef struct {
     u8 unmodeled_00[0x10];
     u8 state;
     u8 unmodeled_11[3];
 } MapTaskState;
 
-extern MapGameState x1_GameLoopState;
 extern MapTaskState x1_tsk;
 
 static void taskMapChange(XglPacket *packet);
@@ -783,7 +752,7 @@ static void taskMapChange(XglPacket *packet) {
 
 /* Starts the map change fade, unless the fade countdown is still running. */
 void x1_MapChangeFadeSet(void) {
-    if (x1_GameLoopState.fade_countdown <= 0) {
+    if (x1_GameLoopState.frame_countdown <= 0) {
         x1_xglRenderDrawFlipPk(x1_xglPacketGetCurrent());
         x1_tsk.state = MAP_FADE_START;
         x1_sRender.final_packet_callback[MAP_FADE_CALLBACK_SLOT] = taskMapChange;
@@ -794,7 +763,7 @@ void x1_MapChangeFadeSet(void) {
 
 /* The resource of the current map, or null when no map is loaded. */
 SubMapLoadState *x1_MapGetResource(void) {
-    return x1_GameLoopState.map_resource;
+    return x1_GameLoopState.map;
 }
 
 /*
@@ -806,24 +775,24 @@ SubMapLoadState *x1_MapGetResource(void) {
  * buffer as it is.
  */
 void x1_MapReset(void) {
-    SubMapLoadState *resource = x1_GameLoopState.map_resource;
+    SubMapLoadState *resource = x1_GameLoopState.map;
 
     x1_UnduInit(resource != 0 ? resource->id_file : 0);
-    x1_GameLoopState.map_flags |= 0x80;
-    x1_GameLoopState.render_flags |= 0x30;
+    x1_GameLoopState.camera_flags |= 0x80;
+    x1_GameLoopState.flags |= 0x30;
     if (resource != 0) {
-        X1_OVERLAY_CALL(1, x1_dataThinkDataSet)(x1_GameLoopState.map_no, resource->think_file);
+        X1_OVERLAY_CALL(1, x1_dataThinkDataSet)(x1_GameLoopState.map_number, resource->think_file);
     }
     x1_nmlModelSetMapLastInit();
     if (resource != 0) {
         x1_xglCullingMapSet(resource->lex_file);
     }
     x1_GameLoopState.render_level = 0;
-    x1_GameLoopState.clip_mode = 0;
-    x1_GameLoopState.render_color.w = 1.0f;
-    x1_GameLoopState.render_color.z = 1.0f;
-    x1_GameLoopState.render_color.y = 1.0f;
-    x1_GameLoopState.render_color.x = 1.0f;
+    x1_GameLoopState.bg_clip = 0;
+    x1_GameLoopState.map_color.w = 1.0f;
+    x1_GameLoopState.map_color.z = 1.0f;
+    x1_GameLoopState.map_color.y = 1.0f;
+    x1_GameLoopState.map_color.x = 1.0f;
 }
 
 /*
@@ -832,18 +801,18 @@ void x1_MapReset(void) {
  */
 void x1_MapChangeResource(int map_id, int entrance_id) {
     if (x1_GameResource[map_id].state == RES_TYPE_MAP) {
-        x1_GameLoopState.map_no = x1_GameResource[map_id].handle;
-        x1_GameLoopState.map_resource = (SubMapLoadState *)x1_GameResource[map_id].address;
+        x1_GameLoopState.map_number = x1_GameResource[map_id].handle;
+        x1_GameLoopState.map = (SubMapLoadState *)x1_GameResource[map_id].address;
         if (map_id < 1000) {
             x1_MapChangeFadeSet();
         }
         x1_MapReset();
-        x1_GameLoopState.entrance_no = (short)entrance_id;
+        x1_GameLoopState.entrance = (short)entrance_id;
         {
             LayoutHeader *header = x1_UnduDataGetHeader(MAP_ENTRANCE_DATA_KIND, entrance_id + MAP_ENTRANCE_ID_BASE);
 
             if (header != 0) {
-                Actor *player = x1_GameLoopState.player_actor;
+                Actor *player = x1_GameLoopState.controlled_actor;
                 float last_component;
 
                 player->position.x = header->locator.x;
@@ -866,8 +835,8 @@ void x1_MapChange(int map_id) {
 /* Loads map_id through the resource table and resets the map. Ids at or above MAP_ID_LIMIT are ignored. */
 void x1_MapChange2(int map_id) {
     if ((unsigned int)map_id < MAP_ID_LIMIT) {
-        x1_GameLoopState.map_resource = x1_RES_loadFile(RES_LOAD_ANY_BLOCK, RES_TYPE_MAP, map_id, 0);
-        x1_GameLoopState.map_no = map_id;
+        x1_GameLoopState.map = x1_RES_loadFile(RES_LOAD_ANY_BLOCK, RES_TYPE_MAP, map_id, 0);
+        x1_GameLoopState.map_number = map_id;
         x1_MapReset();
     }
 }
@@ -880,7 +849,7 @@ char *x1_MapGetName(int map_no) {
     char *map_name;
 
     if (map_no < 0) {
-        map_no = x1_GameLoopState.map_no;
+        map_no = x1_GameLoopState.map_number;
     }
     map_name = 0;
     if (map_no < 0x71F) {
@@ -896,13 +865,13 @@ char *x1_MapGetName(int map_no) {
 /* Draws the current map: in draw mode 2 clears one render flag, then sets light, colour and texture and submits its
  * culling model. */
 void x1_MapDraw(void) {
-    SubMapLoadState *resource = x1_GameLoopState.map_resource;
+    SubMapLoadState *resource = x1_GameLoopState.map;
 
-    if (x1_GameLoopState.map_draw_mode == 2 && (x1_GameLoopState.render_flags & 0x20) != 0) {
-        if ((x1_GameLoopState.render_flags & 0x10) != 0) {
-            x1_GameLoopState.render_flags &= ~0x10;
+    if (x1_GameLoopState.kind == 2 && (x1_GameLoopState.flags & 0x20) != 0) {
+        if ((x1_GameLoopState.flags & 0x10) != 0) {
+            x1_GameLoopState.flags &= ~0x10;
         } else {
-            x1_GameLoopState.render_flags &= ~0x20;
+            x1_GameLoopState.flags &= ~0x20;
         }
     }
 
@@ -915,10 +884,10 @@ void x1_MapDraw(void) {
             x1_nmlModelSetTexture(resource->texture_file);
         }
         x1_nmlModelSetMapEntry();
-        x1_nmlModelSetMulColor(&x1_GameLoopState.render_color);
+        x1_nmlModelSetMulColor(&x1_GameLoopState.map_color);
         x1_nmlModelSetRenderLevel(x1_GameLoopState.render_level);
         x1_nmlModelSetPlace((Matrix4 *)resource->matrix);
-        if (x1_GameLoopState.clip_mode != 0) {
+        if (x1_GameLoopState.bg_clip != 0) {
             x1_nmlModelSetClip(1);
         } else {
             x1_nmlModelSetClip(2);
@@ -928,7 +897,7 @@ void x1_MapDraw(void) {
 }
 
 int x1_MapGetNo(void) {
-    return x1_GameLoopState.map_no;
+    return x1_GameLoopState.map_number;
 }
 
 void x1_MapInit(void) {

@@ -1,6 +1,7 @@
 #include "common.h"
 #include "main/Undulate.h"
 #include "Undulate.h"
+#include "main/game_loop_state.h"
 #include "main/xgl_2.h"
 
 #define UNDU_ORIENT(x0, z0, x1, z1, x2, z2)                                                                            \
@@ -336,7 +337,7 @@ static int UnduCheckSubHeightCheck(UnduWork *work, const UnduTriangle *triangle,
     else
         attributes = triangle->wallAttributeIndex;
     if ((flags & UNDU_QUERY_HEIGHT_TABLE) && (attributes & UNDU_ATTR_KIND_MASK) == UNDU_ATTR_KIND_HEIGHT_TABLE)
-        height = x1_GameLoopState.attributeHeights[(attributes & UNDU_ATTR_HEIGHT_SLOT_MASK) >> 8];
+        height = x1_GameLoopState.attribute_heights[(attributes & UNDU_ATTR_HEIGHT_SLOT_MASK) >> 8];
     status = 0;
     if (flags & UNDU_QUERY_SAME_LEVEL) {
         sampleHeight = work->hitPoint[1];

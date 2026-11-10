@@ -1,5 +1,6 @@
 #include "common.h"
 #include "shared.h"
+#include "main/game_loop_state.h"
 #include "main/jni.h"
 #include "main/jthread.h"
 #include "main/unit.h"
@@ -165,16 +166,6 @@ extern const char x1_unitPositionXName[];
 extern const char x1_unitPositionZName[];
 
 /*
- * The game loop's record as far as this file uses it: the actor that the player controls.
- * main/script.h describes the same member in its view of the record.
- */
-typedef struct UnitGameLoopState {
-    unsigned char unmodeled_00[4];
-    Actor *main_actor;
-} UnitGameLoopState;
-
-extern UnitGameLoopState x1_GameLoopState;
-/*
  * UNIT_rotY, UNIT_rotZ, UNIT_sclX, UNIT_sclY and UNIT_sclZ take the mode as a
  * new first argument. The JNI trampolines below insert it and forward thread,
  * arguments and failure_result unchanged.
@@ -212,7 +203,7 @@ extern void x1_SEQ_transCNSUnitChr(void *unit);
 extern void x1_SEQ_scaleUnit(void *unit);
 extern void x1_SEQ_rotateUnit(void *unit);
 extern void x1_SEQ_moveUnitXZ(void *unit);
-extern void x1_SEQ_moveChr(void *unit);
+extern void x1_SEQ_moveUnitChr(void *unit);
 extern void x1_SEQ_motionUnit(void *unit);
 extern void x1_SEQ_moveUnitSPL(void *unit);
 extern void x1_SEQ_rotateUnitSPL(void *unit);
@@ -307,7 +298,7 @@ static void UNIT_setUpdate(u8 *object, MapUnitRecord *unit) {
         /* The word that the original stored here is the second word of the game loop's
          * record, the address of the actor that the player controls. */
         unit->flags |= 4;
-        unit->resourceModel = x1_GameLoopState.main_actor;
+        unit->resourceModel = x1_GameLoopState.controlled_actor;
         unit->update = x1_MAP_updateUnitPartsSequence;
         break;
     case 3:
@@ -459,7 +450,7 @@ static void UNIT_moveXZ(int mode, JThread *thread, void *arguments, u32 *failure
         }
         channel->frames = call->slot[0].integer;
         channel->source = chr_peer;
-        sequence->transSequence = x1_SEQ_moveChr;
+        sequence->transSequence = x1_SEQ_moveUnitChr;
         wait = call->slot[2].byte;
         break;
     case 3:
@@ -471,7 +462,7 @@ static void UNIT_moveXZ(int mode, JThread *thread, void *arguments, u32 *failure
         channel->source = chr_peer;
         channel->frames = -1;
         channel->step = call->slot[1].floating / UNIT_FRAMES_PER_SECOND;
-        sequence->transSequence = x1_SEQ_moveChr;
+        sequence->transSequence = x1_SEQ_moveUnitChr;
         wait = call->slot[2].byte;
         break;
     }

@@ -18,6 +18,7 @@ struct AppArgs {
     std::string capture_path; /* write the game target of one frame to this file (PPM) */
     int capture_frame = 0;
     std::string data_dir; /* root of the user folders, empty for the system's */
+    std::string replay;   /* input recording (.zrec) to play instead of the devices */
 };
 
 /* The game modules linked into the program. */

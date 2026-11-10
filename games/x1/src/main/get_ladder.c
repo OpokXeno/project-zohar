@@ -7,6 +7,7 @@
 #include "main/act_2.h"
 #include "main/xgl_font.h"
 #include "main/xgl_sound.h"
+#include "main/game_loop_state.h"
 
 #define FLY_TO_LADDER_SPEED (0.033333335071802139f)
 #define FLY_TO_LADDER_RISE_STEP (0.69999998807907104f)
@@ -74,25 +75,6 @@ typedef struct LadderWork {
     unsigned char unmodeled_38a0[0x10];
 } LadderWork;
 
-typedef struct LadderPlayer {
-    unsigned char unmodeled_00[0x4d0];
-    unsigned short flags;
-} LadderPlayer;
-
-typedef struct LadderGameState {
-    unsigned char unmodeled_00[4];
-    LadderPlayer *player;
-    unsigned char unmodeled_08[8];
-    unsigned int ladder_flags;
-    unsigned char unmodeled_14[0xc1 - 0x14];
-    unsigned char map_flags;
-    unsigned char unmodeled_c2[0x29fa0 - 0xc2];
-    signed char ladder_direction[LADDER_COUNT];
-    unsigned char ladder_bottom_exit[LADDER_COUNT];
-    float ladder_height[LADDER_COUNT];
-    unsigned char unmodeled_2a000[0x30];
-} LadderGameState;
-
 typedef struct LadderPad {
     unsigned char unmodeled_00[0x28];
     unsigned short buttons;
@@ -102,7 +84,6 @@ typedef struct LadderPad {
 
 extern short x1_NowLadderStep;
 extern LadderWork x1_enepc[16];
-extern LadderGameState x1_GameLoopState;
 extern LadderPad x1_PadData[2];
 extern const char x1_hashigoBottomName[16];
 extern int x1_Get_Attr_NU(const float *position, int mapIndex, int attrMask);
@@ -328,8 +309,8 @@ void x1_Get_Off_Ladder(Actor *x1_actor) {
         work->fly_frame = -1;
         work->state = LADDER_STATE_IDLE;
         x1_ACT_setMotion2(x1_actor, 0, 8);
-        x1_GameLoopState.player->flags |= 0x1000;
-        x1_GameLoopState.map_flags |= 0x20;
+        x1_GameLoopState.controlled_actor->status_flags |= 0x1000;
+        x1_GameLoopState.camera_flags |= 0x20;
     }
 
     x1_actor->animation.slot.speed = GET_OFF_LADDER_SPEED;
@@ -491,7 +472,7 @@ void x1_On_Ladder(register Actor *const x1_actor) {
     x1_Get_Attr(&probe, 0, 0);
     x1_actor->translate_y = ground;
 
-    if (!(x1_GameLoopState.ladder_flags & 0x8000)) {
+    if (!(x1_GameLoopState.flags & 0x8000)) {
         stick_x = x1_PadData[0].axis[2];
         stick_y = x1_PadData[0].axis[3];
 
@@ -619,7 +600,7 @@ void x1_On_Ladder(register Actor *const x1_actor) {
         if (move_y > 0.0f) {
             if (top <= x1_actor->position.y + 0.7f) {
                 x1_CallMethod_I("HashigoTop", work->ladder_id);
-                if (x1_GameLoopState.ladder_flags & 0x20) {
+                if (x1_GameLoopState.flags & 0x20) {
                     work->state = LADDER_STATE_AT_EXIT;
                 }
                 return;
@@ -652,7 +633,7 @@ void x1_On_Ladder(register Actor *const x1_actor) {
     /* Bottom exit when below the ground, otherwise apply the move and check the sides for an arrival point. */
     if (x1_actor->position.y + move_y < ground && x1_GameLoopState.ladder_bottom_exit[ladder_id] == 1) {
         x1_CallMethod_I(x1_hashigoBottomName, work->ladder_id);
-        if (x1_GameLoopState.ladder_flags & 0x20) {
+        if (x1_GameLoopState.flags & 0x20) {
             work->state = LADDER_STATE_AT_EXIT;
             return;
         }

@@ -43,7 +43,7 @@ typedef struct JThreadChrPeer {
 
 /*
  * JTHREAD_waitFor tests bit 0x800 of the game loop's flags (the word at +0x10 of
- * GameLoopState in the original). The record is declared in script.h.
+ * GameLoopState in the original). The record is main/game_loop_state.h.
  */
 #include "script.h"
 
@@ -55,7 +55,6 @@ extern const char x1_jthreadPeerName[]; /* "peer" */
    in the original binary. */
 extern const char x1_jthreadDottedNameFormat[]; /* "%s.%s" */
 
-extern ScriptGameLoopState x1_GameLoopState;
 
 #include "jni.h"
 #include "main/stage_1.h"

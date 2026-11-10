@@ -16,16 +16,6 @@
  */
 typedef struct LayoutHeader LayoutHeader;
 
-/*
- * The start of the game loop's state record as far as this file reads it: the
- * player's own actor, the second word of the original record. The actor's
- * record is the one of main/act_1.h, whose data_header is the collision data
- * header that map 0 stands for.
- */
-typedef struct GetGameLoopState {
-    u32 unmodeled_00;
-    struct Actor *player_actor;
-} GetGameLoopState;
 
 /*
  * The angle constants of this file, which are defined with its data. Each
@@ -61,7 +51,6 @@ extern volatile const float kTwoPiWrapLo;
 extern volatile const float kPiLimit;
 extern volatile const float kTwoPiWrapHi;
 
-extern GetGameLoopState x1_GameLoopState;
 
 /* The query block that the height and attribute functions share. */
 extern UnduParam x1_UnduTest;

@@ -9,6 +9,7 @@
 #include "main/exm_2.h"
 #include "x1_script_peers.h"
 #include "x1_script_mem.h"
+#include "main/game_loop_state.h"
 
 typedef struct TCamera TCamera;
 
@@ -80,19 +81,6 @@ typedef struct CameraCFPedestalHokanArgs {
     int interpolate;
 } CameraCFPedestalHokanArgs;
 
-/*
- * The game loop's own record, as far as this unit reads it: only the
- * halfword activeCameraIndex at +0xc8 is written, by camera_change. Nothing
- * before it is read or written here.
- */
-typedef struct {
-    unsigned char unmodeled_00[0xc0];
-    unsigned char cameraMode; /* +0xc0 */
-    unsigned char hokanFlags; /* +0xc1 */
-    unsigned char unmodeled_c2[6];
-    short activeCameraIndex; /* +0xc8 */
-} CameraLoopState;
-
 /* Runtime Java fields occupy one VM value word. The descriptor
  * supplies its byte offset. Its declared Java/native kind selects
  * the integer, floating or reference representation below. No fixed
@@ -106,7 +94,6 @@ typedef union CameraFieldValue {
 /* The value cell of an instance field of a script object. */
 #define JNI_CAMERA_FIELD(object, field) ((CameraFieldValue *)((unsigned char *)(object) + (field)->offset))
 
-extern CameraLoopState x1_GameLoopState;
 
 /* The engine's camera table: eight CameraWork records of 0x12c0 bytes each.
  * TCAMERA_get in src/main/tcamera.c indexes it the same way. */
@@ -278,7 +265,7 @@ static void camera_change(int camera_id) {
         studio_camera = x1_xglStudioGetCamera2(index);
         if (camera_id == index) {
             studio_camera->active = 1;
-            x1_GameLoopState.activeCameraIndex = (short)index;
+            x1_GameLoopState.active_camera = (short)index;
         } else {
             studio_camera->active = 0;
         }
@@ -776,7 +763,7 @@ void x1_Java_xeno_Camera_setCFAngle__IFFFF(JavaEnvironment *environment, CameraC
         definition->current_yaw = definition->angles.values[1];
         definition++;
     }
-    x1_GameLoopState.hokanFlags |= GAME_CAMERA_FLAG_MODE_CHANGED;
+    x1_GameLoopState.camera_flags |= GAME_CAMERA_FLAG_MODE_CHANGED;
 }
 
 /* Java native: as setCFAngle, and also stores the perspective converted to radians. */
@@ -830,7 +817,7 @@ void x1_Java_xeno_Camera_setCFAnglePers__IFFFFF(JavaEnvironment *environment, Ca
         definition->current_yaw = definition->angles.values[1];
         definition++;
     }
-    x1_GameLoopState.hokanFlags |= GAME_CAMERA_FLAG_MODE_CHANGED;
+    x1_GameLoopState.camera_flags |= GAME_CAMERA_FLAG_MODE_CHANGED;
 }
 
 /*
@@ -860,7 +847,7 @@ void x1_Java_xeno_Camera_setCFHokan__IFF(JavaEnvironment *environment, CameraCFH
         definition->interpolation[1] = pitch_frames;
         definition++;
     }
-    x1_GameLoopState.hokanFlags |= GAME_CAMERA_FLAG_MODE_CHANGED;
+    x1_GameLoopState.camera_flags |= GAME_CAMERA_FLAG_MODE_CHANGED;
 }
 
 /*
@@ -896,7 +883,7 @@ void x1_Java_xeno_Camera_setCFLock__IIFFF(JavaEnvironment *environment, CameraCF
         definition->lock_position[2] = z;
         definition++;
     }
-    x1_GameLoopState.hokanFlags |= GAME_CAMERA_FLAG_MODE_CHANGED;
+    x1_GameLoopState.camera_flags |= GAME_CAMERA_FLAG_MODE_CHANGED;
 }
 
 /*
@@ -941,21 +928,21 @@ void x1_Java_xeno_Camera_setCFOffset__IFFFIFIF(JThread *thread, VMSlot *argument
         definition->parameters.offset.second_value = second_value;
         definition++;
     }
-    x1_GameLoopState.hokanFlags |= GAME_CAMERA_FLAG_MODE_CHANGED;
+    x1_GameLoopState.camera_flags |= GAME_CAMERA_FLAG_MODE_CHANGED;
 }
 
 /* Java native: sets the camera mode, flags it as changed and makes studio camera 0 active. */
 void x1_Java_xeno_Camera_setMode__I(JavaEnvironment *environment, CameraSetModeArgs *arguments) {
     (void)environment;
-    x1_GameLoopState.cameraMode = arguments->mode;
-    x1_GameLoopState.hokanFlags |= GAME_CAMERA_FLAG_MODE_CHANGED;
+    x1_GameLoopState.camera_mode = arguments->mode;
+    x1_GameLoopState.camera_flags |= GAME_CAMERA_FLAG_MODE_CHANGED;
     camera_change(0);
 }
 
 void x1_Java_xeno_Camera_getMode__(JavaEnvironment *environment, void *arguments, int *result) {
     (void)environment;
     (void)arguments;
-    *result = x1_GameLoopState.cameraMode;
+    *result = x1_GameLoopState.camera_mode;
 }
 
 /*
@@ -1007,7 +994,7 @@ void x1_Java_xeno_Camera_setCFPedestal__IFFFFFFFF(JavaEnvironment *environment, 
         }
         definition++;
     }
-    x1_GameLoopState.hokanFlags |= GAME_CAMERA_FLAG_MODE_CHANGED;
+    x1_GameLoopState.camera_flags |= GAME_CAMERA_FLAG_MODE_CHANGED;
 }
 
 /* Java native: sets or clears the pedestal interpolation flag of one CF camera definition, or of all of them. */

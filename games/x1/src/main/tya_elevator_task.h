@@ -43,24 +43,12 @@ struct ElevatorMapEntry {
     unsigned char unmodeled_38[0x40 - 0x38];
 };
 
-typedef struct ElevatorMapResource {
-    unsigned char unmodeled_00[4];
-    struct ElevatorMapScene *scene; /* +0x04 */
-} ElevatorMapResource;
-
 typedef struct ElevatorMapScene {
     unsigned char unmodeled_00[0x50];
     unsigned int elevator_entries_offset; /* +0x50, relative to this scene */
 } ElevatorMapScene;
 
-typedef struct ElevatorGameState {
-    unsigned char unmodeled_00[0x54];
-    ElevatorMapResource *map_resource; /* +0x54 */
-    unsigned char unmodeled_58[8];
-    float elevator_heights[ELEVATOR_SLOT_COUNT]; /* +0x60 */
-} ElevatorGameState;
 
 extern ElevatorPeer x1_MapUnit[ELEVATOR_UNIT_COUNT];
-extern ElevatorGameState x1_GameLoopState;
 
 #endif

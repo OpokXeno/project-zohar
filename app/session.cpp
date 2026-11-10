@@ -56,6 +56,13 @@ bool service(void *user) {
                 continue;
             }
         }
+        if (event.type == ZP_EVENT_GAMEPAD_ADDED) {
+            char name[128] = "";
+            zp_gamepad_name(event.a, name, sizeof(name));
+            zlog_write(s->log, ZLOG_INFO, "gamepad connected: %s (device %d)", name, event.a);
+        }
+        if (event.type == ZP_EVENT_GAMEPAD_REMOVED)
+            zlog_write(s->log, ZLOG_INFO, "gamepad disconnected (device %d)", event.a);
         /* Device changes always reach the input module. Presses do not while the overlay uses them. */
         if (!used || event.type == ZP_EVENT_GAMEPAD_ADDED || event.type == ZP_EVENT_GAMEPAD_REMOVED ||
             event.type == ZP_EVENT_KEY_UP || event.type == ZP_EVENT_FOCUS_LOST)
@@ -182,6 +189,15 @@ int app_run_session(const AppArgs &args) {
         zdbg_overlay_set_visible(s.overlay, args.overlay);
     }
     zi_init();
+    if (!args.replay.empty()) {
+        int result = zi_replay_start(args.replay.c_str());
+        if (result != Z_OK) {
+            zlog_write(s.log, ZLOG_ERROR, "the input recording '%s' cannot be played (%d)", args.replay.c_str(),
+                       result);
+            return Z_EXIT_ERROR;
+        }
+        zlog_write(s.log, ZLOG_INFO, "playing the input recording '%s'", args.replay.c_str());
+    }
     zrt_clock_set_field_period_ns(1000000000000ull / static_cast<uint64_t>(game->discs[0].field_rate_millihertz));
 
     ZGameRunArgs run = {};

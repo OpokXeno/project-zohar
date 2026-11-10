@@ -2,106 +2,94 @@
 #include "game_id_light_set.h"
 #include "main/game_id_light_set.h"
 #include "main/Undulate.h"
-#include "quadword.h"
+#include "main/xgl_2.h"
 
-#define ID_LIGHT_COUNT 16
-
-/* UnduDataGetHeader group holding the light-id floor attributes, and the unit
- * asked for (the map default). */
+/* UnduDataGetHeader list holding the light-id floor attributes, and the unit asked for (the
+ * map default). */
 #define UNDU_HEADER_ID_LIGHT 0x306
 #define UNDU_UNIT_DEFAULT 0x8000
 
-/* Scratchpad layout of the terrain query: the block, then its scratch area. */
-#define ID_LIGHT_QUERY_SCRATCH_OFFSET 0x40
+/* The query flags of the probe: floor at or below the actor, on its own level. */
+#define ID_LIGHT_QUERY_FLAGS (UNDU_QUERY_FLOOR_BELOW | UNDU_QUERY_SAME_LEVEL)
 
-/* Ground attribute word: bits 13-15 are the attribute type (3 = light), bits
- * 8-12 the light id. */
+/* Floor attribute word: bits 13-15 are the attribute type (3 = light), bits 8-12 the light
+ * id. */
 #define ATTR_TYPE_MASK 0xE000
 #define ATTR_TYPE_LIGHT 0x6000
 #define ATTR_ID_MASK 0x1F00
 #define ATTR_ID_SHIFT 8
 
-/* IdLightActor.flags bit set whenever the actor's light changes. */
+/* Actor.flags bit set whenever the actor's light changes. */
 #define ID_LIGHT_FLAG_CHANGED 0x8000
 
 /* Frames an actor's light blends towards a new light id. */
 #define ID_LIGHT_BLEND_STEPS 4
 
-/* The background parameter block; its light preset table starts at offset 0x7F0. */
-typedef struct x1_GameBgDrawType2 {
-    unsigned char unmodeled_00[0x7F0];
-    IdLightSet lights[ID_LIGHT_COUNT];
-} x1_GameBgDrawType2;
-
-extern x1_GameBgDrawType2 x1_GameBgDrawType2Param;
-extern IdLightSet x1_GameIdLight[];
-
-extern void x1_UnduParamInit(void *param);
-extern void *x1_xglStudioGetLight2(void);
-extern void x1_UnduCheck(void *position, void *exclude, void *param);
-extern float x1_I2F(int value);
-
-extern void x1_xglVectorInter(IdLightQuadword *destination, IdLightQuadword *x1_start, const IdLightQuadword *end,
-                           float fraction);
+/* The two bytes of the actor at +0x92 and +0x93 of the original record: the light id the
+ * actor uses (0 = the studio light) and the blend steps left towards it. main/act_1.h does
+ * not name them yet. */
+#define ACTOR_LIGHT_ID(actor) ((actor)->unmodeled_92[0])
+#define ACTOR_LIGHT_BLEND_STEPS(actor) ((actor)->unmodeled_92[1])
 
 /*
- * Updates an actor's light from the light id in the terrain attribute: either copies the preset
- * light or blends towards it over ID_LIGHT_BLEND_STEPS frames. With a null query, the query is
- * built in the scratchpad and the actor's position is checked first.
+ * Updates an actor's light from the light id in the floor attribute: either copies the
+ * preset light or blends towards it over ID_LIGHT_BLEND_STEPS frames. With a null query the
+ * built-in query block probes the floor at the actor's position first.
+ *
+ * The original copied the preset from the light table it addressed at 0x7F0 past the
+ * background parameter block, which is the start of GameIdLight minus one entry. The preset
+ * is taken from GameIdLight[id - 1] here, the entry the blend uses too.
  */
-void x1_GameIdLightSet(IdLightActor *x1_actor, IdLightQuery *query) {
+void x1_GameIdLightSet(Actor *x1_actor, UnduParam *query) {
     int id;
-    const IdLightSet *target;
-    IdLightSet *studio;
+    const StudioLight *target;
+    StudioLight *light = &x1_actor->light;
     float fraction;
+    int pair;
 
     if (query == 0) {
-        query = (IdLightQuery *)SCRATCHPAD_BASE;
+        query = x1_UnduDefaultParam();
         x1_UnduParamInit(query);
         query->header = x1_UnduDataGetHeader(UNDU_HEADER_ID_LIGHT, UNDU_UNIT_DEFAULT);
-        query->scratch = (void *)(SCRATCHPAD_BASE + ID_LIGHT_QUERY_SCRATCH_OFFSET);
-        query->attrMask = 0x810;
-        x1_UnduCheck(&x1_actor->position, 0, (void *)SCRATCHPAD_BASE);
+        query->attrMask = ID_LIGHT_QUERY_FLAGS;
+        x1_UnduCheck(&x1_actor->position.x, 0, query);
     }
 
     if ((query->attribute & ATTR_TYPE_MASK) == ATTR_TYPE_LIGHT) {
-        id = (query->attribute & ATTR_ID_MASK) >> ATTR_ID_SHIFT;
+        id = (int)((query->attribute & ATTR_ID_MASK) >> ATTR_ID_SHIFT);
     } else {
         id = 0;
     }
 
-    if (x1_actor->lightId != id) {
-        x1_actor->blendSteps = ID_LIGHT_BLEND_STEPS;
-        if (x1_actor->lightId == 0) {
-            studio = x1_xglStudioGetLight2();
-            x1_actor->light = *studio;
+    if (ACTOR_LIGHT_ID(x1_actor) != id) {
+        ACTOR_LIGHT_BLEND_STEPS(x1_actor) = ID_LIGHT_BLEND_STEPS;
+        if (ACTOR_LIGHT_ID(x1_actor) == 0) {
+            *light = *x1_xglStudioGetLight2();
         }
-        x1_actor->lightId = id;
+        ACTOR_LIGHT_ID(x1_actor) = (unsigned char)id;
     }
 
-    if (x1_actor->blendSteps == 0) {
+    if (ACTOR_LIGHT_BLEND_STEPS(x1_actor) == 0) {
         if (id != 0) {
             x1_actor->flags |= ID_LIGHT_FLAG_CHANGED;
-            x1_actor->light = x1_GameBgDrawType2Param.lights[id];
+            *light = x1_GameIdLight[id - 1];
         }
     } else {
         x1_actor->flags |= ID_LIGHT_FLAG_CHANGED;
         if (id == 0) {
             target = x1_xglStudioGetLight2();
         } else {
-            target = &x1_GameIdLight[id] - 1;
+            target = &x1_GameIdLight[id - 1];
         }
-        x1_actor->blendSteps--;
-        fraction = 1.0f / x1_I2F(x1_actor->blendSteps + 1);
-        x1_xglVectorInter(&x1_actor->light.ambientColor, &x1_actor->light.ambientColor, &target->ambientColor, fraction);
-        x1_xglVectorInter(&x1_actor->light.lights[0].color, &x1_actor->light.lights[0].color, &target->lights[0].color,
-                       fraction);
-        x1_xglVectorInter(&x1_actor->light.lights[1].color, &x1_actor->light.lights[1].color, &target->lights[1].color,
-                       fraction);
-        x1_xglVectorInter(&x1_actor->light.lights[2].color, &x1_actor->light.lights[2].color, &target->lights[2].color,
-                       fraction);
-        QuadwordCopy(&x1_actor->light.lights[0].direction, &target->lights[0].direction);
-        QuadwordCopy(&x1_actor->light.lights[1].direction, &target->lights[1].direction);
-        QuadwordCopy(&x1_actor->light.lights[2].direction, &target->lights[2].direction);
+        ACTOR_LIGHT_BLEND_STEPS(x1_actor)--;
+        fraction = 1.0f / x1_I2F(ACTOR_LIGHT_BLEND_STEPS(x1_actor) + 1);
+        x1_xglVectorInter(fraction, &light->ambient_color, &light->ambient_color, &target->ambient_color);
+        for (pair = 0; pair < 3; pair++) {
+            x1_xglVectorInter(fraction, &light->lights[pair].color, &light->lights[pair].color,
+                              &target->lights[pair].color);
+        }
+        for (pair = 0; pair < 3; pair++) {
+            light->lights[pair].direction = target->lights[pair].direction;
+        }
     }
 }

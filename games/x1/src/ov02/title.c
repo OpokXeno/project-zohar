@@ -487,14 +487,14 @@ int x1_Title(void) {
     switch (flag) {
     case TITLE_CHOICE_NEW_GAME:
         x1_TitleGameInit();
-        x1_GameLoopState.word_18 = 0x100003E8;
-        x1_GameLoopState.half_0e = 0;
+        x1_GameLoopState.current_event_id = 0x100003E8;
+        x1_GameLoopState.kindDetail = 0;
         return X1_TITLE_SELECT_GAME;
     case TITLE_CHOICE_CONTINUE:
         x1_TitleGameInit();
         r = x1_MenuFileMain(1);
         if (r == flag) {
-            x1_GameLoopState.half_0e = r;
+            x1_GameLoopState.kindDetail = r;
             return X1_TITLE_SELECT_GAME;
         }
         return X1_TITLE_SELECT_NONE;
@@ -504,8 +504,8 @@ int x1_Title(void) {
         return X1_TITLE_SELECT_NONE;
     case 3:
         x1_TitleGameInit();
-        x1_GameLoopState.word_18 = 0;
-        x1_GameLoopState.half_0e = 0;
+        x1_GameLoopState.current_event_id = 0;
+        x1_GameLoopState.kindDetail = 0;
         return X1_TITLE_SELECT_GAME;
     default: return X1_TITLE_SELECT_NONE;
     }

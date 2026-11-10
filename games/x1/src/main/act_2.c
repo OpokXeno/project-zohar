@@ -21,6 +21,7 @@
 #include "main/xgl_light.h"
 #include "main/xgl_studio.h"
 #include "quadword.h"
+#include "main/game_loop_state.h"
 
 /* Animation slot constants. */
 #define ANIM_MOTION_CLEAR 0x80000000U /* ACT_setMotion id that drops the current motion */
@@ -59,24 +60,8 @@ typedef struct ActorShapeBinding {
     unsigned short shapeId;
 } ActorShapeBinding;
 
-/*
- * The game loop's record as far as this file reads it: the actor the player
- * controls and the event number. The members before them are those of the
- * record in main/game.c, so that both lie where that file puts them.
- */
-typedef struct ActorGameLoopState {
-    u8 *saved_work_end;
-    Actor *controlled_actor;
-    void *scheduler;
-    u16 kind;
-    u16 kindDetail;
-    u64 flags_wide;
-    int current_event_id;
-} ActorGameLoopState;
-
 enum { HAND_NAME, HAND_SUFFIX, HAND_NAME_MASK, HAND_SUFFIX_MASK };
 
-extern ActorGameLoopState x1_GameLoopState;
 extern EnemyWorkEntry x1_enepc[16];
 
 static void ACT_updateMotionCore(Actor *x1_actor, int pause);

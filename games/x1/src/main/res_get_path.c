@@ -5,6 +5,7 @@
 #include "main/xgl_sound.h"
 #include "main/look_at_player.h"
 #include "main/res_get_path.h"
+#include "main/game_loop_state.h"
 #include "shared.h"
 #include "main/xgl_thread.h"
 #include "main/act_1.h"
@@ -17,6 +18,7 @@
 #include "main/game.h"
 #include "main/xgl_timer0.h"
 #include "res_get_path.h"
+#include "x1_nml.h"
 #include "x1_resource.h"
 #include "zohar/zlog.h"
 
@@ -91,25 +93,6 @@ typedef struct ResourceKeyEntry {
     const char *path_prefix;
 } ResourceKeyEntry;
 
-/*
- * The game loop's state record, as far as this TU reads it: the flags word
- * that command_player_lock sets a bit in, and the scene id that
- * GameResourceWorkReload reloads. The other bytes are not modelled. The
- * object is defined outside this file.
- */
-typedef struct {
-    u32 unmodeled_00;
-    void *player_actor; /* +0x04 */
-    u32 unmodeled_08;
-    u32 unmodeled_0c;
-    u32 flags; /* +0x10 */
-    u8 unmodeled_14[4];
-    int scene_id; /* +0x18 */
-    u8 unmodeled_1c[0x34];
-    s16 map_id; /* +0x50 */
-    u16 unmodeled_52;
-    void *map_load_result; /* +0x54 */
-} GameLoopStatePrefix;
 
 typedef struct {
     const char *name;
@@ -170,7 +153,6 @@ static const char *WID5[2];
 static const char *WID6[50];
 static const char *WID7[12];
 static const char *WID8[2];
-extern GameLoopStatePrefix x1_GameLoopState;
 extern const char x1_soundSwdPathFormat[];
 extern const char x1_soundSedPathFormat[];
 extern const char x1_soundSmdPathFormat[];
@@ -1481,7 +1463,7 @@ unsigned char *x1_GameResourceWorkAlloc(int size) {
 void x1_GameResourceWorkReload(void) {
     if (GameResourceWorkReloadTable[0] != 0 && x1_resource_options.reload_after_borrow != 0) {
         x1_ACT_init();
-        x1_GameResourceLoad(x1_GameLoopState.scene_id);
+        x1_GameResourceLoad(x1_GameLoopState.current_event_id);
         return;
     }
     x1_MapChangeFadeSet();
@@ -1827,8 +1809,8 @@ static char *command_loadmap(int command, char *x1_cursor) {
 map_name_found:
     load_result = x1_RES_loadFile(command, RES_TYPE_MAP, group_id, 0);
     if (no_load == 0) {
-        x1_GameLoopState.map_id = (s16)group_id;
-        x1_GameLoopState.map_load_result = load_result;
+        x1_GameLoopState.map_number = (s16)group_id;
+        x1_GameLoopState.map = load_result;
         x1_MapChangeFadeSet();
         x1_MapReset();
     }
@@ -2689,7 +2671,7 @@ void x1_GameResourceLoad(int scene_id) {
     int file_size;
 
     arcno = 0;
-    x1_GameLoopState.scene_id = scene_id;
+    x1_GameLoopState.current_event_id = scene_id;
     if (arcfilepreload != 0) {
         /* The reads that GameResourcePreLoad started have to be complete. The original
          * left that to its caller. */
@@ -2781,6 +2763,8 @@ void x1_GameResourceLoad(int scene_id) {
 
 static void readreq(const char *name, void *buffer) {
     x1_xglCdReadFile(name, buffer, 0, 1);
+    /* The scene renderer draws a model or a texture set through its twin. */
+    x1_nml_twin_register_file(name, buffer);
 }
 
 /* The place at offset of the block that is being loaded, or null while it is measured. */

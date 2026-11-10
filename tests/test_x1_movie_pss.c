@@ -23,6 +23,7 @@
 #include "shared.h"
 #include "game_movie.h"
 #include "main/control_entry.h"
+#include "main/game_loop_state.h"
 #include "main/game_movie.h"
 #include "main/ssd_3.h"
 #include "main/ssd_init.h"
@@ -75,7 +76,6 @@ enum { BUTTON_NORTH = 3, BUTTON_START = 6 };
 #define FRAMES_PER_ROUND_DEN 5
 #define FRAMES_PER_ROUND 1601.6
 
-extern MovieGameLoopState x1_GameLoopState;
 extern PadPrefix x1_PadData;
 
 static int failures;
@@ -648,7 +648,7 @@ static void long_movie(void) {
     CHECK(finish_mode == 2);
     CHECK(skip_signals == 1 && fade_cancels == 1);
     CHECK(finish_round - long_skip_round <= 3);
-    CHECK(x1_GameLoopState.input_delay == 64);
+    CHECK(x1_GameLoopState.status == 64);
     CHECK(seek_error_screens == 0);
     CHECK(stats.open == 0 && x1_movie_open_count() == 0);
     CHECK(x1_movie_clock_follows_sound() == 0);

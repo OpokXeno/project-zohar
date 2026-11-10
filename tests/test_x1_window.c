@@ -116,7 +116,8 @@ __attribute__((weak)) void *x1_XTK_getWindowOwner(void) {
     return 0;
 }
 static int sound_effects;
-__attribute__((weak)) void x1_xglSoundEffectNormalID(int sound_id, int variant) {
+/* Replaces the game's function, which the linked files bring in, to count the calls. */
+void x1_xglSoundEffectNormalID(int sound_id, int variant) {
     (void)sound_id;
     (void)variant;
     sound_effects++;

@@ -28,6 +28,7 @@
  *   - peer handles and engine records in the game's range
  * Exit code 77 means that the pack is not there and the test was skipped. */
 #include "jni.h"
+#include "main/game_loop_state.h"
 #include "main/find_native_method.h"
 #include "main/init_class_db.h"
 #include "main/init_vm.h"
@@ -117,7 +118,10 @@ STANDIN(x1_FX_ScreenMask)
 STANDIN(x1_GameDefocusSet)
 STANDIN(x1_GameMovieStop)
 STANDIN(x1_GamePauseDispEvent)
-STANDIN(x1_GameResourceReset)
+void x1_GameResourceReset(int slot) {
+    (void)slot;
+    standin_calls++;
+}
 STANDIN(x1_InitCfSystem)
 STANDIN(x1_initCursor)
 STANDIN(x1_initLight2)
@@ -139,7 +143,11 @@ STANDIN(x1_nmlModelSetGlobalPointLightReset)
 STANDIN(x1_PartyTimePauseEnd)
 STANDIN(x1_PartyTimePauseStart)
 STANDIN(x1_PLAY_setupDefault)
-STANDIN(x1_RES_GetMdlFileName)
+void x1_RES_GetMdlFileName(char *destination, int selector) {
+    (void)destination;
+    (void)selector;
+    standin_calls++;
+}
 STANDIN(x1_RSRC_init)
 STANDIN(x1_sefInitEffectCf)
 STANDIN(x1_TCAMERA_init)
@@ -232,7 +240,7 @@ unsigned char x1_MapUnit[0x100000];
 unsigned char x1_unitSequence[0x100000];
 unsigned char x1_tcamera[0x4000];
 Actor x1_actor[ACTOR_COUNT];
-ScriptGameLoopState x1_GameLoopState;
+GameLoopState x1_GameLoopState;
 
 void x1_xglRenderEntry(void *argument) {
     (void)argument;
@@ -615,7 +623,7 @@ static size_t base_mark;
 static void test_start(void) {
     X1ScriptSlotInfo slot;
 
-    x1_GameLoopState.task_scheduler = &scheduler;
+    x1_GameLoopState.scheduler = &scheduler;
     x1_setNativeHook(test_hook);
     x1_SCRIPT_traceNatives(1);
     CHECK(x1_SCRIPT_init(0) == 0);

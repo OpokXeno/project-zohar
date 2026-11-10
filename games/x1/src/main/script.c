@@ -1,5 +1,6 @@
 #include "common.h"
 #include "script.h"
+#include "main/game_loop_state.h"
 #include "jni.h"
 #include "init_class_db.h"
 #include "string_utf_get_hash.h"
@@ -351,8 +352,7 @@ int x1_getEmptyVM(ScriptObserverTask *observer);
 
 extern XglPadRecord x1_PadData[2];
 
-/* Game loop state, defined in another file. */
-extern ScriptGameLoopState x1_GameLoopState;
+/* The game loop record is main/game_loop_state.h. */
 
 extern ScriptRenderState x1_sRender;
 
@@ -432,7 +432,7 @@ void x1_SCRIPT_sceneChangeTimeDec(void) {
 }
 
 void x1_SCRIPT_sendMovieSkipSignal(void) {
-    ScriptGameLoopState *game_state = &x1_GameLoopState;
+    GameLoopState *game_state = &x1_GameLoopState;
 
     if (game_state->kind == GAME_MODE_EVENT)
         s_nScriptEventFin = 1;
@@ -741,7 +741,7 @@ void x1_createTalkTask(void *x1_actor, const char *method_name) {
         return;
     method = x1_findMethod(scene_class, x1_loadConstString(method_name, -1), x1_loadConstString(sig0_0, -1));
     if (method != 0) {
-        scheduler = x1_GameLoopState.task_scheduler;
+        scheduler = x1_GameLoopState.scheduler;
         task = (ScriptObserverTask *)x1_xglTaskEntryNext(scheduler, (int (*)(XglTaskPrefix *))x1_talktoObserver,
                                                       scheduler != 0 ? scheduler->active_tail : 0);
         /* The original wrote into a null task when the pool was empty. */
@@ -760,7 +760,7 @@ void x1_createTalkTask(void *x1_actor, const char *method_name) {
         method = x1_findMethod(scene_class, x1_loadConstString(method_name, -1), x1_loadConstString(sig1_1, -1));
         if (method == 0)
             return;
-        scheduler = x1_GameLoopState.task_scheduler;
+        scheduler = x1_GameLoopState.scheduler;
         task = (ScriptObserverTask *)x1_xglTaskEntryNext(scheduler, (int (*)(XglTaskPrefix *))x1_talktoObserver,
                                                       scheduler != 0 ? scheduler->active_tail : 0);
         if (task == 0)
@@ -863,7 +863,7 @@ void x1_talktoObserver(ScriptObserverTask *task) {
 /* Ends a talk early: closes its window, clears the talk flags and removes the observer task. */
 void x1_talkCancel(ScriptObserverTask *task) {
     TComponent *window;
-    ScriptGameLoopState *game_state;
+    GameLoopState *game_state;
 
     x1_actTalkAfter(task->object);
     window = task->window;
@@ -891,7 +891,7 @@ void x1_SCRIPT_execEntered(int attribute) {
         SceneObject object = currentScriptObject();
 
         if (!(x1_GameLoopState.flags & GAME_LOOP_FLAG_ENTERED_RUNNING) && x1_JNI_isInstanceOf(object, x1_classJava_xeno_Stage)) {
-            XglTaskScheduler *scheduler = x1_GameLoopState.task_scheduler;
+            XglTaskScheduler *scheduler = x1_GameLoopState.scheduler;
             ScriptObserverTask *task = (ScriptObserverTask *)x1_xglTaskEntryNext(
                 scheduler, (int (*)(XglTaskPrefix *))x1_attrObserver, scheduler != 0 ? scheduler->active_tail : 0);
 
@@ -916,7 +916,7 @@ void x1_CallMethod(const char *method_name) {
         SceneObject object = currentScriptObject();
 
         if (x1_JNI_isInstanceOf(object, x1_classJava_xeno_Stage) != 0) {
-            XglTaskScheduler *scheduler = x1_GameLoopState.task_scheduler;
+            XglTaskScheduler *scheduler = x1_GameLoopState.scheduler;
             ScriptObserverTask *task = (ScriptObserverTask *)x1_xglTaskEntryNext(
                 scheduler, (int (*)(XglTaskPrefix *))x1_funcObserver, scheduler != 0 ? scheduler->active_tail : 0);
             unsigned char started;
@@ -948,7 +948,7 @@ void x1_CallMethod_I(const char *method_name, int argument1) {
         SceneObject object = currentScriptObject();
 
         if (x1_JNI_isInstanceOf(object, x1_classJava_xeno_Stage) != 0) {
-            XglTaskScheduler *scheduler = x1_GameLoopState.task_scheduler;
+            XglTaskScheduler *scheduler = x1_GameLoopState.scheduler;
             ScriptObserverTask *task = (ScriptObserverTask *)x1_xglTaskEntryNext(
                 scheduler, (int (*)(XglTaskPrefix *))x1_funcObserver, scheduler != 0 ? scheduler->active_tail : 0);
             unsigned char started;
@@ -981,7 +981,7 @@ void x1_CallMethod_II(const char *method_name, int argument1, int argument2) {
         SceneObject object = currentScriptObject();
 
         if (x1_JNI_isInstanceOf(object, x1_classJava_xeno_Stage) != 0) {
-            XglTaskScheduler *scheduler = x1_GameLoopState.task_scheduler;
+            XglTaskScheduler *scheduler = x1_GameLoopState.scheduler;
             ScriptObserverTask *task = (ScriptObserverTask *)x1_xglTaskEntryNext(
                 scheduler, (int (*)(XglTaskPrefix *))x1_funcObserver, scheduler != 0 ? scheduler->active_tail : 0);
             unsigned char started;
@@ -1198,10 +1198,10 @@ void x1_attrObserver(ScriptObserverTask *task) {
 static int PauseSkipCheck(void) {
     if ((x1_GameLoopState.flags & 0x90000000) != 0)
         return 1;
-    if (x1_GameLoopState.input_delay != 0 || (x1_PadData[0].pressed & PAD_START) == 0)
+    if (x1_GameLoopState.status != 0 || (x1_PadData[0].pressed & PAD_START) == 0)
         return 0;
 
-    x1_GameLoopState.input_delay = PAUSE_INPUT_DELAY;
+    x1_GameLoopState.status = PAUSE_INPUT_DELAY;
     x1_xglSoundEffectNormalDirect(4);
     x1_sRender.scene_disabled = 1;
     x1_xglSleep();
@@ -1215,8 +1215,8 @@ static int PauseSkipCheck(void) {
     /* Waits until START resumes the event or TRIANGLE skips it. */
     if (!(x1_PadData[0].pressed & PAD_TRIANGLE)) {
         for (;;) {
-            if (x1_GameLoopState.input_delay != 0) {
-                x1_GameLoopState.input_delay--;
+            if (x1_GameLoopState.status != 0) {
+                x1_GameLoopState.status--;
             } else if ((x1_PadData[0].pressed & PAD_START) != 0) {
                 break;
             }
@@ -1229,9 +1229,9 @@ static int PauseSkipCheck(void) {
     x1_PartyTimePauseEnd();
     x1_xglSoundEffectNormalDirect(4);
     x1_sRender.scene_disabled = 0;
-    x1_GameLoopState.input_delay = PAUSE_INPUT_DELAY;
+    x1_GameLoopState.status = PAUSE_INPUT_DELAY;
     if (x1_PadData[0].pressed & PAD_TRIANGLE) {
-        x1_GameLoopState.input_delay = PAUSE_SKIP_INPUT_DELAY;
+        x1_GameLoopState.status = PAUSE_SKIP_INPUT_DELAY;
         if (s_nScriptFrameLockEntry == 0)
             s_nScriptEventSkipEntry = 1;
         x1_xglSoundStreamStop(0);
@@ -1269,19 +1269,19 @@ void x1_sceneObserver2(ScriptSceneTask *task) {
     if (task->fade_started == 0) {
         task->fade_started = 1;
         if (s_nScriptFrameLockEntry == 0) {
-            if ((int)x1_GameLoopState.fade_out_frames > 0) {
-                x1_nmlModelSetFadeOut((int)x1_GameLoopState.fade_out_frames, 0);
+            if ((int)x1_GameLoopState.fade_out.frames > 0) {
+                x1_nmlModelSetFadeOut((int)x1_GameLoopState.fade_out.frames, 0);
                 x1_FX_ScreenMask(0,
-                              SCRIPT_FADE_COLOR(x1_GameLoopState.fade_out_red, x1_GameLoopState.fade_out_green,
-                                                x1_GameLoopState.fade_out_blue),
-                              (int)x1_GameLoopState.fade_out_frames, 2);
+                              SCRIPT_FADE_COLOR(x1_GameLoopState.fade_out.color[0], x1_GameLoopState.fade_out.color[1],
+                                                x1_GameLoopState.fade_out.color[2]),
+                              (int)x1_GameLoopState.fade_out.frames, 2);
             }
         } else {
-            x1_GameLoopState.frame_lock_wait = s_nScriptFadeOutTime + 4;
+            x1_GameLoopState.frame_countdown = s_nScriptFadeOutTime + 4;
         }
         if (s_nScriptEventSkipEntry != 0 && s_nScriptFrameLockEntry == 0)
             x1_nmlModelSetBackBufferToBattle(x1_sRender.owner_index);
-        s_nScriptChangeTime = (int)x1_GameLoopState.fade_out_frames + 1;
+        s_nScriptChangeTime = (int)x1_GameLoopState.fade_out.frames + 1;
     }
     task->elapsed_frames++;
     if ((int)s_nScriptFadeOutTime >= task->elapsed_frames)
@@ -1322,9 +1322,9 @@ void x1_sceneObserver2(ScriptSceneTask *task) {
     } while (camera_index < STUDIO_CAMERA_COUNT);
     x1_nmlModelSetGlobalPointLightReset();
     x1_nmlModelSetEffectWrite(1);
-    x1_nmlModelSetFadeIn((int)x1_GameLoopState.fade_frames, 0);
-    x1_FX_ScreenMask(0, SCRIPT_FADE_COLOR(x1_GameLoopState.fade_red, x1_GameLoopState.fade_green, x1_GameLoopState.fade_blue),
-                  (int)x1_GameLoopState.fade_frames, 3);
+    x1_nmlModelSetFadeIn((int)x1_GameLoopState.fade_in.frames, 0);
+    x1_FX_ScreenMask(0, SCRIPT_FADE_COLOR(x1_GameLoopState.fade_in.color[0], x1_GameLoopState.fade_in.color[1], x1_GameLoopState.fade_in.color[2]),
+                  (int)x1_GameLoopState.fade_in.frames, 3);
     x1_xglTaskRemove(&task->task);
 }
 
@@ -1386,19 +1386,19 @@ void x1_sceneObserver(XglTaskPrefix *task_prefix) {
     if (task->fade_started == 0) {
         task->fade_started = 1;
         if (s_nScriptFrameLockEntry == 0) {
-            if ((int)x1_GameLoopState.fade_out_frames > 0) {
-                x1_nmlModelSetFadeOut((int)x1_GameLoopState.fade_out_frames, 0);
+            if ((int)x1_GameLoopState.fade_out.frames > 0) {
+                x1_nmlModelSetFadeOut((int)x1_GameLoopState.fade_out.frames, 0);
                 x1_FX_ScreenMask(0,
-                              SCRIPT_FADE_COLOR(x1_GameLoopState.fade_out_red, x1_GameLoopState.fade_out_green,
-                                                x1_GameLoopState.fade_out_blue),
-                              (int)x1_GameLoopState.fade_out_frames, 2);
+                              SCRIPT_FADE_COLOR(x1_GameLoopState.fade_out.color[0], x1_GameLoopState.fade_out.color[1],
+                                                x1_GameLoopState.fade_out.color[2]),
+                              (int)x1_GameLoopState.fade_out.frames, 2);
             }
         } else {
-            x1_GameLoopState.frame_lock_wait = s_nScriptFadeOutTime + 4;
+            x1_GameLoopState.frame_countdown = s_nScriptFadeOutTime + 4;
         }
         if (s_nScriptEventSkipEntry != 0 && s_nScriptFrameLockEntry == 0)
             x1_nmlModelSetBackBufferToBattle(x1_sRender.owner_index);
-        s_nScriptChangeTime = (int)x1_GameLoopState.fade_out_frames + 1;
+        s_nScriptChangeTime = (int)x1_GameLoopState.fade_out.frames + 1;
     }
     task->elapsed_frames++;
     if ((int)s_nScriptFadeOutTime >= task->elapsed_frames)
@@ -1439,7 +1439,7 @@ void x1_sceneObserver(XglTaskPrefix *task_prefix) {
     x1_xglRenderClearColor(RENDER_CLEAR_COLOR_BLACK);
     x1_nmlModelInit();
     x1_GameResourceReset(0);
-    x1_GameLoopState.scene_reset_counter = 0;
+    x1_GameLoopState.map = 0;
     x1_MapChange2(x1_MapGetNo());
     for (camera_index = 0; camera_index < STUDIO_CAMERA_COUNT; camera_index++) {
         StudioCamera *configured_camera;
@@ -1467,9 +1467,9 @@ void x1_sceneObserver(XglTaskPrefix *task_prefix) {
     }
     x1_nmlModelSetGlobalPointLightReset();
     x1_nmlModelSetEffectWrite(1);
-    x1_nmlModelSetFadeIn((int)x1_GameLoopState.fade_frames, 0);
-    x1_FX_ScreenMask(0, SCRIPT_FADE_COLOR(x1_GameLoopState.fade_red, x1_GameLoopState.fade_green, x1_GameLoopState.fade_blue),
-                  (int)x1_GameLoopState.fade_frames, 3);
+    x1_nmlModelSetFadeIn((int)x1_GameLoopState.fade_in.frames, 0);
+    x1_FX_ScreenMask(0, SCRIPT_FADE_COLOR(x1_GameLoopState.fade_in.color[0], x1_GameLoopState.fade_in.color[1], x1_GameLoopState.fade_in.color[2]),
+                  (int)x1_GameLoopState.fade_in.frames, 3);
     x1_xglTaskRemove(task_prefix);
 }
 
@@ -1589,7 +1589,7 @@ static void DB_vmSwitch(ScriptMenuTask *task) {
         ScriptMenuTask *monitor;
 
         do {
-            XglTaskScheduler *scheduler = x1_GameLoopState.task_scheduler;
+            XglTaskScheduler *scheduler = x1_GameLoopState.scheduler;
             monitor = (ScriptMenuTask *)x1_xglTaskEntryNext(scheduler, (int (*)(XglTaskPrefix *))x1_DB_evtMonitor,
                                                          scheduler != 0 ? scheduler->active_tail : 0);
             if (monitor != 0) {
@@ -1839,7 +1839,7 @@ static int DB_wind(ScriptMenuTask *task) {
         x1_EXM_GetWindPara(&dbgWind);
         x1_EXM_SetWindStruct(&dbgWind);
         x1_GameLoopState.flags &= ~1;
-        x1_GameLoopState.debug_menu_storage = 0;
+        x1_GameLoopState.debug_menu.storage = 0;
         x1_GameLoopState.kind = x1_GameLoopState.saved_kind;
     }
     x1_updateWind(&dbgWind);
@@ -1887,7 +1887,7 @@ void x1_SCRIPT_debugMenu(ScriptMenuTask *task) {
     switch (menu->selectedItem) {
     case DEBUG_MENU_SCRIPT_EXEC:
         do {
-            XglTaskScheduler *scheduler = x1_GameLoopState.task_scheduler;
+            XglTaskScheduler *scheduler = x1_GameLoopState.scheduler;
             (created) = (ScriptMenuTask *)x1_xglTaskEntryNext(scheduler, (int (*)(XglTaskPrefix *))(DB_scriptFileSelect),
                                                            scheduler != 0 ? scheduler->active_tail : 0);
             if ((created) != 0) {
@@ -1900,7 +1900,7 @@ void x1_SCRIPT_debugMenu(ScriptMenuTask *task) {
         break;
     case DEBUG_MENU_BG_CHANGE:
         do {
-            XglTaskScheduler *scheduler = x1_GameLoopState.task_scheduler;
+            XglTaskScheduler *scheduler = x1_GameLoopState.scheduler;
             (created) = (ScriptMenuTask *)x1_xglTaskEntryNext(scheduler, (int (*)(XglTaskPrefix *))(DB_stageSelect),
                                                            scheduler != 0 ? scheduler->active_tail : 0);
             if ((created) != 0) {
@@ -1913,7 +1913,7 @@ void x1_SCRIPT_debugMenu(ScriptMenuTask *task) {
         break;
     case DEBUG_MENU_VIRTUAL_M:
         do {
-            XglTaskScheduler *scheduler = x1_GameLoopState.task_scheduler;
+            XglTaskScheduler *scheduler = x1_GameLoopState.scheduler;
             (created) = (ScriptMenuTask *)x1_xglTaskEntryNext(scheduler, (int (*)(XglTaskPrefix *))(DB_vmSwitch),
                                                            scheduler != 0 ? scheduler->active_tail : 0);
             if ((created) != 0) {
@@ -1930,7 +1930,7 @@ void x1_SCRIPT_debugMenu(ScriptMenuTask *task) {
         break;
     case DEBUG_MENU_LIGHT:
         do {
-            XglTaskScheduler *scheduler = x1_GameLoopState.task_scheduler;
+            XglTaskScheduler *scheduler = x1_GameLoopState.scheduler;
             (created) = (ScriptMenuTask *)x1_xglTaskEntryNext(scheduler, (int (*)(XglTaskPrefix *))(DB_light),
                                                            scheduler != 0 ? scheduler->active_tail : 0);
             if ((created) != 0) {
@@ -1943,7 +1943,7 @@ void x1_SCRIPT_debugMenu(ScriptMenuTask *task) {
         break;
     case DEBUG_MENU_MEMORY_INFO:
         do {
-            XglTaskScheduler *scheduler = x1_GameLoopState.task_scheduler;
+            XglTaskScheduler *scheduler = x1_GameLoopState.scheduler;
             (created) = (ScriptMenuTask *)x1_xglTaskEntryNext(scheduler, (int (*)(XglTaskPrefix *))(x1_DB_memory),
                                                            scheduler != 0 ? scheduler->active_tail : 0);
             if ((created) != 0) {
@@ -1957,7 +1957,7 @@ void x1_SCRIPT_debugMenu(ScriptMenuTask *task) {
         break;
     case DEBUG_MENU_WIND:
         do {
-            XglTaskScheduler *scheduler = x1_GameLoopState.task_scheduler;
+            XglTaskScheduler *scheduler = x1_GameLoopState.scheduler;
             (created) = (ScriptMenuTask *)x1_xglTaskEntryNext(scheduler, (int (*)(XglTaskPrefix *))(DB_wind),
                                                            scheduler != 0 ? scheduler->active_tail : 0);
             if ((created) != 0) {
@@ -2303,7 +2303,7 @@ ScriptDbEntry *x1_SCRIPT_exec(void) {
         x1_ACT_initMotion(x1_actor);
         x1_ACT_loadMotion(x1_actor, x1_actor->inUseId, 1);
         x1_ACT_loadResource(x1_actor, x1_actor->inUseId);
-        x1_GameLoopState.main_actor = x1_actor;
+        x1_GameLoopState.controlled_actor = x1_actor;
         entry->skip_count = 1;
         entry->thread = 0;
         x1_JNI_loadClassDB(entry->class_slot, 0);
@@ -2367,7 +2367,7 @@ ScriptDbEntry *x1_SCRIPT_exec(void) {
             x1_ACT_initMotion(x1_actor);
             x1_ACT_loadMotion(x1_actor, x1_actor->inUseId, 1);
             x1_ACT_loadResource(x1_actor, x1_actor->inUseId);
-            x1_GameLoopState.main_actor = x1_actor;
+            x1_GameLoopState.controlled_actor = x1_actor;
             x1_JNI_pushFrame();
             x1_JNI_loadNativeClass();
             x1_JNI_loadClassDB(entry->class_slot, imageRef(entry->class_image));
@@ -2388,9 +2388,9 @@ ScriptDbEntry *x1_SCRIPT_exec(void) {
     /* Otherwise the scene fades in and its cameras are reset. */
     x1_XTK_setResourceID(2);
     x1_nmlModelSetGlobalPointLightReset();
-    x1_nmlModelSetFadeIn((int)x1_GameLoopState.fade_frames, 0);
-    x1_FX_ScreenMask(0, SCRIPT_FADE_COLOR(x1_GameLoopState.fade_red, x1_GameLoopState.fade_green, x1_GameLoopState.fade_blue),
-                  (int)x1_GameLoopState.fade_frames, 3);
+    x1_nmlModelSetFadeIn((int)x1_GameLoopState.fade_in.frames, 0);
+    x1_FX_ScreenMask(0, SCRIPT_FADE_COLOR(x1_GameLoopState.fade_in.color[0], x1_GameLoopState.fade_in.color[1], x1_GameLoopState.fade_in.color[2]),
+                  (int)x1_GameLoopState.fade_in.frames, 3);
     {
         int camera_index = 0;
 
@@ -2430,7 +2430,7 @@ ScriptDbEntry *x1_SCRIPT_exec(void) {
     x1_xglRenderClearColor(RENDER_CLEAR_COLOR_BLACK);
     x1_nmlModelInit();
     x1_GameResourceReset(0);
-    x1_GameLoopState.scene_reset_counter = 0;
+    x1_GameLoopState.map = 0;
     x1_UnduInit(0);
     x1_ACT_matrixInit();
     x1_ACT_initScene();
@@ -2438,7 +2438,7 @@ ScriptDbEntry *x1_SCRIPT_exec(void) {
     x1_JNI_pushFrame();
     x1_JNI_loadNativeClass();
     x1_JNI_loadClassDB(entry->class_slot, imageRef(entry->class_image));
-    scheduler = x1_GameLoopState.task_scheduler;
+    scheduler = x1_GameLoopState.scheduler;
     task = (ScriptSceneTask *)x1_xglTaskEntryNext(scheduler, (int (*)(XglTaskPrefix *))x1_sceneObserver,
                                                scheduler != 0 ? scheduler->active_tail : 0);
     if (task != 0) {
@@ -2538,9 +2538,9 @@ ScriptDbEntry *x1_SCRIPT_exec2(void) {
     x1_GameLoopState.flags |= GAME_LOOP_FLAG_EVENT_SCENE;
     s_nScriptEventActive = 1;
     x1_nmlModelSetGlobalPointLightReset();
-    x1_nmlModelSetFadeIn((int)x1_GameLoopState.fade_frames, 0);
-    x1_FX_ScreenMask(0, SCRIPT_FADE_COLOR(x1_GameLoopState.fade_red, x1_GameLoopState.fade_green, x1_GameLoopState.fade_blue),
-                  (int)x1_GameLoopState.fade_frames, 3);
+    x1_nmlModelSetFadeIn((int)x1_GameLoopState.fade_in.frames, 0);
+    x1_FX_ScreenMask(0, SCRIPT_FADE_COLOR(x1_GameLoopState.fade_in.color[0], x1_GameLoopState.fade_in.color[1], x1_GameLoopState.fade_in.color[2]),
+                  (int)x1_GameLoopState.fade_in.frames, 3);
     s_nScriptChangeTime = SCRIPT_SCENE_CHANGE_FRAMES;
     s_nScriptTalkLock = 0;
     x1_TCAMERA_init();
@@ -2553,7 +2553,7 @@ ScriptDbEntry *x1_SCRIPT_exec2(void) {
     object = x1_newObject(x1_loadClass(x1_loadConstString2(entry->active, -1), 0));
     thread = x1_JNI_createThread(2, 6, SCRIPT_STAGE_VM_FRAME_WORDS);
     callback = (int (*)(XglTaskPrefix *))x1_sceneObserver2;
-    scheduler = x1_GameLoopState.task_scheduler;
+    scheduler = x1_GameLoopState.scheduler;
     entry->thread = thread;
     /* The original went on without a thread, an object or a task. A scene that cannot be
      * built ends the event at once. */

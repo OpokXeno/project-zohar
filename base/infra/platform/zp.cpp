@@ -368,7 +368,9 @@ int zp_poll_event(ZpEvent *out) {
             return 1;
         case SDL_EVENT_GAMEPAD_ADDED:
             /* A gamepad sends button and axis events only while it is open. */
-            SDL_OpenGamepad(e.gdevice.which);
+            if (!SDL_OpenGamepad(e.gdevice.which))
+                zlog_write(log_channel(), ZLOG_WARN, "gamepad %d could not be opened: %s",
+                           static_cast<int>(e.gdevice.which), SDL_GetError());
             out->type = ZP_EVENT_GAMEPAD_ADDED;
             out->a = static_cast<int>(e.gdevice.which);
             return 1;

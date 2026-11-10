@@ -5,6 +5,7 @@
 #include "main/enemy_system_init.h"
 #include "main/act_1.h"
 #include "main/enemy_1.h"
+#include "main/game_loop_state.h"
 
 #define ENEMY_INITIAL_MOTION_ID 30
 
@@ -95,7 +96,7 @@ const char x1_PauseMenuPageEnemyPursueRouteText[15] = "\245\353\241\274\245\310\
 /* Reads the enemy data, spline and lex files into consecutive areas of the work buffer. */
 void x1_Enemy_SystemInit(void) {
     x1_AdrsEnemyPreset = x1_WorkEnd;
-    x1_GameLoopState[0x1c / sizeof(ActorEnemyInitView *)] = 0;
+    x1_GameLoopState.event_sub_id = 0;
     x1_WorkEnd += x1_xglCdReadFile(x1_enemyDataPath, x1_WorkEnd, 0, 0);
 
     x1_AdrsEnemySpline = x1_WorkEnd;
@@ -213,7 +214,7 @@ ActorEnemyInitView *x1_ACT_createEnemy(int number, int id) {
     work->mark_timer = 0;
     enemy->flags |= 0x20000;
     enemy->flags |= 0x40000000;
-    work->target_number = x1_GameLoopState[1]->number;
+    work->target_number = x1_GameLoopState.controlled_actor->number;
     enemy->lookat_timer = 0;
     enemy->lookat_target = -1;
     params->default_motion_table[1] = MOTION_ID_WALK;

@@ -3,6 +3,7 @@
 #include "main/jni.h"
 #include "main/toolkit.h"
 #include "toolkit.h"
+#include "main/game_loop_state.h"
 #include "main/init_vm.h"
 #include "main/near_dir.h"
 
@@ -49,29 +50,6 @@ typedef struct ToolkitMapModel {
     unsigned int part_transform_offset;
 } ToolkitMapModel;
 
-/* The map display record that the game loop state refers to (+0x54 of the original) and the
- * address of the map's model in it (+0x04). */
-typedef struct ToolkitMapDisplay {
-    unsigned char unmodeled_00[4];
-    ToolkitMapModel *model;
-} ToolkitMapDisplay;
-
-/*
- * The game loop state as far as getPeer_Unit reads it. The record holds pointers, so its
- * members do not lie at the offsets of the original. The view places them the way the
- * script host's view does (ScriptGameLoopState, src/main/script.h, and StageGameLoopState,
- * src/main/stage_2.h): the members of the original in their order, each pointer with the
- * size of a pointer.
- */
-typedef struct ToolkitGameLoopState {
-    unsigned char unmodeled_00[4];
-    void *main_actor;     /* +0x04 */
-    void *task_scheduler; /* +0x08 */
-    unsigned char unmodeled_0c[0x54 - 0x0c];
-    ToolkitMapDisplay *map_display; /* +0x54 */
-} ToolkitGameLoopState;
-
-extern ToolkitGameLoopState x1_GameLoopState;
 
 static void *getPeer_Unit(SceneObject java_unit);
 static void *getPeer_Effect(SceneObject java_effect);
@@ -115,13 +93,13 @@ static inline void writeUnitPosition(SceneObject java_unit, JavaClass *unit_clas
 
 /* The table of part transforms of the current map's model, or null when no map is shown. */
 static const Matrix4 *mapPartTransforms(void) {
-    ToolkitMapDisplay *display = x1_GameLoopState.map_display;
+    SubMapLoadState *map = x1_GameLoopState.map;
     ToolkitMapModel *model;
 
-    if (display == 0) {
+    if (map == 0) {
         return 0;
     }
-    model = display->model;
+    model = map->lex_file;
     if (model == 0) {
         return 0;
     }

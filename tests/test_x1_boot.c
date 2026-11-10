@@ -84,8 +84,8 @@ void x1_Game(void) {
     /* The control thread loaded the session's overlay, and the title prepared a new game:
      * the first event and no resume. */
     CHECK(x1_overlay_current() == 1);
-    CHECK(x1_GameLoopState.word_18 == 0x100003E8);
-    CHECK(x1_GameLoopState.half_0e == 0);
+    CHECK(x1_GameLoopState.current_event_id == 0x100003E8);
+    CHECK(x1_GameLoopState.kindDetail == 0);
     zrt_coop_request_exit(0);
 }
 

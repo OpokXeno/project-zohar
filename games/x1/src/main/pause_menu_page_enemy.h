@@ -237,14 +237,6 @@ typedef struct ActorPauseView {
     unsigned char unmodeled_9f0[0xa70 - 0x9f0];
 } ActorPauseView;
 
-typedef struct GameLoopStateRecord {
-    unsigned char unmodeled_00000[0x29fa0];
-    signed char debug_directions[16];
-    unsigned char debug_enabled[16];
-    float debug_values[16];
-    unsigned char unmodeled_2a000[0x30];
-} GameLoopStateRecord;
-
 extern ActorPauseView x1_actor[ACTOR_COUNT];
 extern EnemyWork x1_enepc[ENEMY_COUNT];
 static short Page_0;
@@ -289,7 +281,6 @@ extern const char x1_directionWestLeftText[];
 extern const char x1_freezeNormalText[];
 extern const char x1_selectCursorText[];
 extern const char x1_downText[];
-extern GameLoopStateRecord x1_GameLoopState;
 
 void x1_nmlModelEntry(int entry);
 void x1_UnduParamInit(UnduParam *param);

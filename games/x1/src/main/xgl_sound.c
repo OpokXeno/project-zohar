@@ -9,6 +9,7 @@
 #include "main/ssd_init.h"
 #include "main/xgl_cd.h"
 #include "main/xgl_font.h"
+#include "main/game_loop_state.h"
 
 #define SOUND_PAN_HALF_TURN 3.1415927f
 
@@ -35,24 +36,6 @@
 #define SOUND_PITCH_NORMAL 0x1000
 #define SOUND_PAN_CENTER 0x40
 
-/*
- * The sound listener is the player actor held in GameLoopState's second
- * word. Its world position is the three floats at +0x10.
- */
-typedef struct SoundListener {
-    unsigned char unmodeled_00[0x10];
-    float x;
-    float y;
-    float z;
-} SoundListener;
-
-/* The part of the game loop's global record that this file reads. */
-typedef struct SoundGameLoopState {
-    unsigned char unmodeled_00[4];
-    SoundListener *player;
-} SoundGameLoopState;
-
-extern SoundGameLoopState x1_GameLoopState;
 extern const char x1_animationCharFormat[];
 
 extern void x1_xglSoundSequenceNormal3(int channel, int volume, int time);
@@ -502,7 +485,8 @@ void x1_xglSoundEffectParamID(int soundEffectId, int volume, int pan, int pitch)
  * stops when the distance exceeds 6 units.
  */
 void x1_xglSoundEffectPosID(int soundEffectId, const float *position, int use_update_packet, int source) {
-    SoundListener *listener = x1_GameLoopState.player;
+    /* The listener is the player actor. */
+    const AlignedVector4 *listener = &x1_GameLoopState.controlled_actor->position;
     float offset[3];
     float attenuation;
     float angle;

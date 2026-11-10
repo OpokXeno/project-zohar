@@ -54,6 +54,8 @@ int main(int argc, char **argv) {
             args.overlay = true;
         else if (!std::strcmp(argv[i], "--hidden"))
             args.hidden = true;
+        else if (!std::strcmp(argv[i], "--replay"))
+            args.replay = value();
     }
     return args.game.empty() ? app_run_launcher(args) : app_run_session(args);
 }

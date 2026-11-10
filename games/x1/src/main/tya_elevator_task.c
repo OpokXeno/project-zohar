@@ -1,6 +1,7 @@
 #include "common.h"
 #include "tya_elevator_task.h"
 #include "main/tya_elevator_task.h"
+#include "main/game_loop_state.h"
 
 /*
  * Advances one elevator peer's state machine and copies its height into the
@@ -35,7 +36,7 @@ void x1_tyaElevatorTask(void *peer_context, int field_offset) {
         }
 
         peer->elevator_slot = highest_slot;
-        scene = x1_GameLoopState.map_resource->scene;
+        scene = x1_GameLoopState.map->lex_file;
         /* The entry-table displacement is stored relative to the scene resource. */
         elevator_entries = (ElevatorMapEntry *)((unsigned char *)scene + scene->elevator_entries_offset);
         peer->elevator_state = 1;
@@ -68,6 +69,10 @@ void x1_tyaElevatorTask(void *peer_context, int field_offset) {
     default: break;
     }
 
-    x1_GameLoopState.elevator_heights[peer->elevator_slot] = peer->map_entry->height = peer->height;
+    peer->map_entry->height = peer->height;
+    /* Slot s is entry s + 1 of the floor height table, a script parameter. The original
+     * wrote past the table for a slot beyond it, which no map has. */
+    if (peer->elevator_slot + 1 < GAME_ATTRIBUTE_HEIGHT_COUNT)
+        x1_GameLoopState.attribute_heights[peer->elevator_slot + 1] = peer->height;
     *peer->elevator_field.height = peer->height;
 }

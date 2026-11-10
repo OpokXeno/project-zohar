@@ -21,6 +21,7 @@ static int log_channel(void) {
 
 /* ---- Where the title screen leads ---- */
 
+/* The play session of main/game.c and the logo movies of ov02/logo.c. */
 void x1_Game(void);
 void x1_Logo(void);
 
@@ -41,12 +42,6 @@ const X1TitleDestination *x1_title_destination(int selection) {
  * Weak definitions of functions whose files are not in the build yet. The real function
  * replaces its stand-in at link time, and the stand-in is then deleted here. */
 
-/* The play session (main/game.c). Returning brings the title screen back, as the end of a
- * session does. */
-X1_PENDING void x1_Game(void) {
-    zlog_write(log_channel(), ZLOG_WARN, "not ported: the play session (Game). Back to the title screen");
-}
-
 /* The load screen (main/file.c). 0 is its answer for "nothing was loaded", with which the
  * title screen starts over. */
 X1_PENDING int x1_MenuFileMain(int mode) {
@@ -54,10 +49,6 @@ X1_PENDING int x1_MenuFileMain(int mode) {
     zlog_write(log_channel(), ZLOG_WARN, "not ported: the load screen (MenuFileMain). Back to the title screen");
     return 0;
 }
-
-/* The record of the game loop (main/game.c), which the title screen clears and fills
- * before a session. 0x2A030 bytes in the original. */
-X1_PENDING unsigned char x1_GameLoopState[0x2A030] __attribute__((aligned(16)));
 
 /* The window textures (main/window_tex_load.c), which the font module and the session
  * set-up ask for. */
@@ -73,12 +64,6 @@ X1_PENDING int x1_WindowTexLoad(unsigned char *buffer, unsigned int request) {
 }
 
 /* Initialisations of the system library that the start-up calls in the original order. */
-X1_PENDING void *x1_xglTaskInitial(void *manager, int capacity, int flags) {
-    (void)manager;
-    (void)capacity;
-    (void)flags;
-    return 0;
-}
 X1_PENDING void x1_xglPacketInit(void) {}
 X1_PENDING void x1_xglMenuInitial(void) {}
 

@@ -22,6 +22,7 @@
  * ported later takes that one. The stand-ins of the model library record their calls. */
 #include "main/act_1.h"
 #include "main/exm_2.h"
+#include "main/game_loop_state.h"
 #include "main/map_1.h"
 #include "main/map_2.h"
 #include "main/map_create_unit_peer.h"
@@ -44,6 +45,7 @@
 #include "zohar/zrt.h"
 
 #include <math.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -106,30 +108,6 @@ static int checks;
         }                                                                                                              \
     } while (0)
 
-/* ---- The record of the game loop, with the members of the view in main/map_1.c ---- */
-typedef struct TestLoopState {
-    u32 unmodeled_00;
-    Actor *player_actor;
-    u32 unmodeled_08;
-    u16 map_draw_mode;
-    u16 unmodeled_0e;
-    u32 render_flags;
-    u8 unmodeled_14[4];
-    int scene_id;
-    u8 unmodeled_1c[0x34];
-    short map_no;
-    short entrance_no;
-    SubMapLoadState *map_resource;
-    u8 unmodeled_58[0x28];
-    Vector4 render_color;
-    u8 unmodeled_90[0x20];
-    int render_level;
-    int clip_mode;
-    int fade_countdown;
-    u8 unmodeled_bc[5];
-    u8 map_flags;
-} TestLoopState;
-
 #define STAND_IN __attribute__((weak))
 
 /* The state of the map change fade (main/map_1.c): its level, 0 when no fade runs. */
@@ -142,8 +120,8 @@ extern TestFadeState x1_tsk;
 void x1_overlay_init(void);
 void x1_overlay_load(int overlay);
 
-STAND_IN unsigned char x1_GameLoopState[0x2A030] __attribute__((aligned(16)));
-#define LOOP ((TestLoopState *)(void *)x1_GameLoopState)
+STAND_IN GameLoopState x1_GameLoopState;
+#define LOOP (&x1_GameLoopState)
 
 /* ---- The calls that the stand-ins of the model library and of the other files saw ---- */
 enum {
@@ -743,10 +721,10 @@ static void test_table(void) {
     CHECK(x1_MapGetName(MAP_ID_LIMIT + 1) == 0);
 
     /* The current map stands for a negative number. */
-    LOOP->map_no = MAP_KAS13;
+    LOOP->map_number = MAP_KAS13;
     CHECK_STR(x1_MapGetName(-1), "MC_KAS13");
     CHECK_INT(x1_MapGetNo(), MAP_KAS13);
-    LOOP->map_no = 0;
+    LOOP->map_number = 0;
 
     x1_UseTestPath = 1;
     CHECK_STR(x1_MAP_getPath(), "data\\map\\test\\");
@@ -801,7 +779,7 @@ static void check_current_map(const MapFiles *map, int map_id, int slot) {
 
     CHECK_INT(x1_MapGetNo(), map_id);
     CHECK_STR(x1_MapGetName(-1), map->name);
-    CHECK(block != 0 && block == LOOP->map_resource);
+    CHECK(block != 0 && block == LOOP->map);
     CHECK(block == (SubMapLoadState *)x1_GameResource[slot].address);
     CHECK_INT(x1_GameResource[slot].state, RES_TYPE_MAP);
     CHECK_INT(x1_GameResource[slot].handle, map_id);
@@ -840,12 +818,12 @@ static void check_current_map(const MapFiles *map, int map_id, int slot) {
     CHECK(culling_map == block->lex_file);
     CHECK_INT(think_map, map_id);
     CHECK(think_data == block->think_file);
-    CHECK((LOOP->map_flags & 0x80) != 0);
-    CHECK((LOOP->render_flags & 0x30) == 0x30);
+    CHECK((LOOP->camera_flags & 0x80) != 0);
+    CHECK((LOOP->flags & 0x30) == 0x30);
     CHECK_INT(LOOP->render_level, 0);
-    CHECK_INT(LOOP->clip_mode, 0);
-    CHECK(LOOP->render_color.x == 1.0f && LOOP->render_color.y == 1.0f && LOOP->render_color.z == 1.0f &&
-          LOOP->render_color.w == 1.0f);
+    CHECK_INT(LOOP->bg_clip, 0);
+    CHECK(LOOP->map_color.x == 1.0f && LOOP->map_color.y == 1.0f && LOOP->map_color.z == 1.0f &&
+          LOOP->map_color.w == 1.0f);
 
     /* The collision module answers from this map's .id file: every entrance that the file
      * holds comes back as the locator at its place in the block, with the file's values,
@@ -879,9 +857,9 @@ static void check_map_draw(const MapFiles *map) {
     int column;
 
     call_count = 0;
-    LOOP->map_draw_mode = 0;
+    LOOP->kind = 0;
     LOOP->render_level = 3;
-    LOOP->render_color.x = 0.5f;
+    LOOP->map_color.x = 0.5f;
     x1_MapDraw();
     CHECK_INT(light_matrix_calls, lights + 1);
     CHECK_INT(call_count, map->xtx != 0 ? 8 : 7);
@@ -902,27 +880,27 @@ static void check_map_draw(const MapFiles *map) {
         CHECK(calls[7].pointer == block->lex_file);
     }
     LOOP->render_level = 0;
-    LOOP->render_color.x = 1.0f;
+    LOOP->map_color.x = 1.0f;
 
     /* The clip mode selects the other clip, and exactly one model is entered per frame. */
     call_count = 0;
-    LOOP->clip_mode = 1;
+    LOOP->bg_clip = 1;
     x1_MapDraw();
     CHECK_INT(calls[call_count - 2].kind, CALL_SET_CLIP);
     CHECK_INT(calls[call_count - 2].integer, 1);
     CHECK_INT(calls[call_count - 1].kind, CALL_ENTRY);
-    LOOP->clip_mode = 0;
+    LOOP->bg_clip = 0;
 
     /* Draw mode 2 takes the two change flags back, one per frame. */
-    LOOP->map_draw_mode = 2;
-    LOOP->render_flags |= 0x30;
+    LOOP->kind = 2;
+    LOOP->flags |= 0x30;
     x1_MapDraw();
-    CHECK((LOOP->render_flags & 0x30) == 0x20);
+    CHECK((LOOP->flags & 0x30) == 0x20);
     x1_MapDraw();
-    CHECK((LOOP->render_flags & 0x30) == 0);
+    CHECK((LOOP->flags & 0x30) == 0);
     x1_MapDraw();
-    CHECK((LOOP->render_flags & 0x30) == 0);
-    LOOP->map_draw_mode = 0;
+    CHECK((LOOP->flags & 0x30) == 0);
+    LOOP->kind = 0;
     check_map_bytes(map, block);
 }
 
@@ -949,8 +927,8 @@ static void test_first_field(void) {
 
     x1_GameResourceInit(0, AREA);
     blocks = live_blocks();
-    memset(x1_GameLoopState, 0, 0x100);
-    LOOP->player_actor = player;
+    memset(&x1_GameLoopState, 0, offsetof(GameLoopState, restoreKind));
+    LOOP->controlled_actor = player;
     x1_tsk.state = 0;
     culling_calls = 0;
     think_calls = 0;
@@ -995,11 +973,11 @@ static void test_first_field(void) {
         CHECK_INT(back_buffer_signals, 32);
 
         /* While the fade countdown of the game loop runs, a change starts no fade. */
-        LOOP->fade_countdown = 3;
+        LOOP->frame_countdown = 3;
         x1_MapChangeFadeSet();
         CHECK_INT(flip_captures, 1);
         CHECK(x1_sRender.final_packet_callback[3] == 0);
-        LOOP->fade_countdown = 0;
+        LOOP->frame_countdown = 0;
 
         /* Runtime.setMap: the map of a slot becomes current again and the player goes to
          * an entrance. Every entrance of the file is tried. */
@@ -1008,12 +986,12 @@ static void test_first_field(void) {
             const float *locator = entrance(&map, i);
             float height;
 
-            LOOP->map_resource = 0;
-            LOOP->map_no = 0;
+            LOOP->map = 0;
+            LOOP->map_number = 0;
             x1_MapChangeResource(slot, i);
             CHECK_INT(x1_MapGetNo(), MAP_VOK21);
             CHECK(x1_MapGetResource() == (SubMapLoadState *)x1_GameResource[slot].address);
-            CHECK_INT(LOOP->entrance_no, i);
+            CHECK_INT(LOOP->entrance, i);
             CHECK(player->position.x == locator[0] && player->position.y == locator[1] &&
                   player->position.z == locator[2]);
             CHECK(player->rotation.y == locator[3] && player->target_angle == locator[3]);
@@ -1037,8 +1015,8 @@ static void test_first_field(void) {
     x1_UnduInit(0);
     x1_GameResourceReset(0);
     CHECK_INT(live_blocks(), blocks);
-    LOOP->map_resource = 0;
-    LOOP->player_actor = 0;
+    LOOP->map = 0;
+    LOOP->controlled_actor = 0;
     free(player);
     map_files_free(&map);
 }
@@ -1058,7 +1036,7 @@ static void test_large_map(void) {
 
     x1_GameResourceInit(0, AREA);
     blocks = live_blocks();
-    memset(x1_GameLoopState, 0, 0x100);
+    memset(&x1_GameLoopState, 0, offsetof(GameLoopState, restoreKind));
     culling_calls = 0;
     think_calls = 0;
     map_last_init_calls = 0;
@@ -1113,7 +1091,7 @@ static void test_large_map(void) {
     x1_UnduInit(0);
     x1_GameResourceReset(0);
     CHECK_INT(live_blocks(), blocks);
-    LOOP->map_resource = 0;
+    LOOP->map = 0;
 
     /* A map without a resource draws nothing, and its reset installs nothing. */
     call_count = 0;
@@ -1253,7 +1231,7 @@ static void test_units(void) {
     map_files_read(&map, "MC_VOK21", -1);
     x1_GameResourceInit(0, AREA);
     blocks = live_blocks();
-    memset(x1_GameLoopState, 0, 0x100);
+    memset(&x1_GameLoopState, 0, offsetof(GameLoopState, restoreKind));
     x1_MapChange2(MAP_VOK21);
     block = x1_MapGetResource();
     CHECK(block != 0);
@@ -1554,7 +1532,7 @@ static void test_units(void) {
     x1_UnduInit(0);
     x1_GameResourceReset(0);
     CHECK_INT(live_blocks(), blocks);
-    LOOP->map_resource = 0;
+    LOOP->map = 0;
     map_files_free(&map);
 }
 

@@ -1,6 +1,7 @@
 #include "common.h"
 #include "debug_break.h"
 #include "chr.h"
+#include "main/game_loop_state.h"
 #include "main/init_vm.h"
 #include "main/jni.h"
 #include "main/jthread.h"
@@ -270,12 +271,14 @@ static void CHR_rotZ(int mode, JThread *thread, void *call_block, u32 *failure_r
  */
 static void CHR_motion(int mode, JThread *thread, ChrMotionCall *arguments, u32 *failure_result);
 
-extern void x1_ACT_setModelWrapper(void *x1_actor, int enabled);
-extern void x1_ACT_setRelation(void *x1_actor, void *parent, int relation, int enabled);
-extern void x1_ACT_setHumanHand(void *x1_actor, int hand);
-extern void x1_ACT_setMotion(void *x1_actor, int motion);
-extern int x1_ACT_initMotion(void *x1_actor);
-extern void x1_ACT_setParent(Actor *x1_actor, int type, Actor *parent, int joint, int id);
+/* The actor functions the natives call, as main/act_2.c defines them. Its headers are not
+ * included because chr.h declares setVisible and setArms differently. */
+void x1_ACT_setModelWrapper(Actor *x1_actor, int unused);
+Actor *x1_ACT_setRelation(Actor *x1_actor, Actor *parent, int relation, int flags);
+void x1_ACT_setHumanHand(Actor *x1_actor, int hand);
+void x1_ACT_setMotion(Actor *x1_actor, int motionId);
+void x1_ACT_initMotion(Actor *x1_actor);
+Actor *x1_ACT_setParent(Actor *x1_actor, int type, Actor *parent, int joint, int flags);
 
 extern void x1_ACT_updateSequence(Actor *x1_actor);
 extern void x1_ACT_filterGuno(Actor *x1_actor);
@@ -293,17 +296,6 @@ const char x1_chr_algorithm_string[] = "algorithm";
  * does not ask for the actor's own values. */
 static float chrDefaultOffset[4] = {0.0f, 0.0f, 0.0f, 0.0f};
 #define defaultOffset chrDefaultOffset
-
-/*
- * The game loop's record as far as this file uses it: the actor that the player controls.
- * main/script.h describes the same member in its view of the record.
- */
-typedef struct ChrGameLoopState {
-    unsigned char unmodeled_00[4];
-    Actor *main_actor;
-} ChrGameLoopState;
-
-extern ChrGameLoopState x1_GameLoopState;
 
 /*
  * The script object of a reference from an argument slot. Null for a null reference and,
@@ -432,7 +424,7 @@ void x1_Java_xeno_Chr_getPlayer__(JThread *thread, ChrScaleCall *arguments) {
         return;
     }
     peer_field = x1_lookupClassField(x1_classJava_xeno_Chr, x1_loadConstString(x1_chr_peer_string, -1), 0);
-    JNI_FIELD_REF(object, peer_field->offset) = x1_script_actor_ref(x1_GameLoopState.main_actor);
+    JNI_FIELD_REF(object, peer_field->offset) = x1_script_actor_ref(x1_GameLoopState.controlled_actor);
 }
 
 /*
@@ -493,7 +485,7 @@ void x1_Java_xeno_Chr_setPlayer__(JThread *thread, ChrScaleCall *arguments) {
     }
 
     player->update = 0;
-    x1_GameLoopState.main_actor = player;
+    x1_GameLoopState.controlled_actor = player;
 }
 
 /*

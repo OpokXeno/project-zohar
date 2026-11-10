@@ -10,8 +10,6 @@
 #include "main/act_1.h"
 #include "main/enemy_2.h"
 
-/* The game loop state as far as this file reads it, the controlled actor and the flags, is
- * the view that the script files share (script.h). */
 #include "script.h"
 
 /*
@@ -36,7 +34,6 @@ typedef struct CallJavaEnemyWork {
 
 extern EnemyWork x1_enepc[16];
 _Static_assert(sizeof(CallJavaEnemyWork) == 0x38b0, "one entry of the enemy-work array");
-extern ScriptGameLoopState x1_GameLoopState;
 
 extern float x1_LocaterAngle[16];
 

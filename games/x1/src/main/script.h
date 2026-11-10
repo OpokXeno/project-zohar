@@ -13,57 +13,6 @@
 #define SCENE_THREAD_CALL_PENDING 0x8u
 #define OBSERVER_TASK_VM_CLAIMED 1u
 
-/*
- * MINIMAL PARTIAL VIEW (explicit limitation, per review 16064):
- * GameModeCfEvent reads only three evidenced offsets, so only those are
- * modeled. The remainder of both objects is unmodeled in this TU; no
- * complete-sized struct is claimed and no reserved/padding spans are
- * invented. Offsets proven by the pinned original bytes (0x00245af8):
- *  - GameLoopState+0x10 : 32-bit flags (lw/sw, cleared with & -2,
- *    event-taken path sets bit31 with | 0x80000000).
- *  - GameLoopState+0x29F40 : event byte (lbu via lui 0x3 + addu + -24768;
- *    base 0x338680 + 0x29F40 = 0x3625C0). Accessed here by explicit
- *    offset so no full 0x2A030 layout is invented.
- *  - PadData+0x28 : 16-bit halfword, masked with 0x10C, compared to 268.
- *  - PadData+0x2A : 16-bit halfword, masked with 0x800.
- * Neutral half_28/half_2a names: the 0x10C-vs-0x800 caller roles are not
- * proven, so no functional pad_input_* labels are claimed.
- */
-/* Game-loop members used by the script files: the controlled actor at +4, the
- * task scheduler at +8, mode at +c, and flags at +10 in the original. Remaining
- * storage belongs to the game-loop owner. The record is not visible to scripts,
- * so its addresses are real pointers and the members behind them move. jthread.c
- * and call_java_method.c read the record through this view too. */
-typedef struct ScriptGameLoopState {
-    unsigned char unmodeled_00[4];
-    Actor *main_actor;
-    XglTaskScheduler *task_scheduler;
-    unsigned short kind;
-    unsigned short kindDetail;
-    unsigned int flags;
-    unsigned char unmodeled_14[0x54 - 0x14];
-    /* +0x54: cleared when a scene change starts. The word is the address of the map display
-     * record that the Stage and Toolkit natives follow (main/stage_2.h), so it has the size
-     * of a pointer. */
-    void *scene_reset_counter;
-    unsigned char unmodeled_58[0x90 - 0x58];
-    float fade_out_red; /* +0x90: fade-out colour, 0.0 to 1.0 per channel */
-    float fade_out_green;
-    float fade_out_blue;
-    float fade_out_frames; /* +0x9c: fade-out length in frames */
-    float fade_red;        /* +0xa0: fade-in colour */
-    float fade_green;
-    float fade_blue;
-    float fade_frames; /* +0xac: fade-in length in frames */
-    unsigned char unmodeled_b0[8];
-    int frame_lock_wait; /* +0xb8: frame-lock scenes store the scene fade time plus 4 here */
-    unsigned char unmodeled_bc[0x29f40 - 0xbc];
-    unsigned char input_delay; /* +0x29f40: frames before the pause button is read again */
-    unsigned char unmodeled_29f41[0x29f50 - 0x29f41];
-    Quadword debug_menu_storage; /* +0x29f50: 16-byte debug menu state, cleared as one quadword */
-    unsigned short saved_kind;   /* +0x29f60: mode restored when a debug task returns to the menu */
-} ScriptGameLoopState;
-
 /* Render state prefix: +0x58 is the flag PauseSkipCheck raises while the
  * pause screen copies the frame. */
 typedef struct ScriptRenderState {
@@ -173,7 +122,7 @@ struct ScriptObserverTask {
     void *object;       /* +0x14: Stage or native actor by callback */
 
     SceneObject receiver;              /* +0x18 */
-    struct ScriptGameLoopState *owner; /* +0x1c */
+    struct GameLoopState *owner; /* +0x1c */
     int argument1;                     /* +0x20 */
     /* +0x24: an int for CallMethod_II, or the talk window of createTalkTask. The original
        kept the window's address in the same word. */
@@ -199,7 +148,7 @@ typedef struct ScriptSceneTask {
     u32 state_flags;    /* +0x10: bit 0 set once the task has initialised itself */
     JThread *thread;    /* +0x14: the JNI-created thread being watched */
     unsigned char unmodeled_18[4];
-    struct ScriptGameLoopState *owner; /* +0x1c */
+    struct GameLoopState *owner; /* +0x1c */
     int fade_started;                  /* +0x20: set once the fade-out has begun */
     int elapsed_frames;                /* +0x24: frames since the fade-out began */
     unsigned int generation;           /* the count of machine resets when the task was made */
@@ -224,7 +173,7 @@ typedef struct ScriptMenuTask {
     u32 state_flags;    /* +0x10: bit 0 set once the task has set itself up */
     void *window;       /* +0x14: the menu, the slider or the file browser of the task */
     unsigned char unmodeled_18[4];
-    struct ScriptGameLoopState *owner; /* +0x1c */
+    struct GameLoopState *owner; /* +0x1c */
     int phase;                         /* +0x20 */
     int map_no;                        /* +0x24 */
     int loaded_map;                    /* +0x28 */

@@ -107,11 +107,10 @@ void x1_Java_xeno_Stage_play__Ljava_lang_String_(JThread *thread, VMSlot *argume
 }
 
 void x1_Java_xeno_Stage_setPartsLast__I(JThread *thread, VMSlot *arguments, VMSlot *result) {
-    StageModel *model;
+    SubMapLoadState *map = x1_GameLoopState.map;
 
-    model = x1_GameLoopState.model;
-    if (model != 0 && model->id != 0) {
-        x1_nmlModelSetMapLastEntry(model->id, arguments[0].i);
+    if (map != 0 && map->lex_file != 0) {
+        x1_nmlModelSetMapLastEntry(map->lex_file, arguments[0].i);
     }
 }
 
@@ -120,9 +119,9 @@ void x1_Java_xeno_Stage_setPartsLastReset__(JThread *thread, VMSlot *arguments, 
 }
 
 void x1_Java_xeno_Stage_setColor__FFF(JThread *thread, VMSlot *arguments, VMSlot *result) {
-    x1_GameLoopState.color_r = arguments[0].f;
-    x1_GameLoopState.color_g = arguments[1].f;
-    x1_GameLoopState.color_b = arguments[2].f;
+    x1_GameLoopState.map_color.x = arguments[0].f;
+    x1_GameLoopState.map_color.y = arguments[1].f;
+    x1_GameLoopState.map_color.z = arguments[2].f;
 }
 
 /*
@@ -135,28 +134,26 @@ void x1_Java_xeno_Stage_setFade__IIFFF(JThread *thread, VMSlot *arguments, VMSlo
     int duration_frames = arguments[1].i;
 
     x1_GameLoopState.fade_mode = arguments[0].i;
-    x1_GameLoopState.fade.components.duration = (float)duration_frames;
-    x1_GameLoopState.fade.components.color[0] = arguments[2].f;
-    x1_GameLoopState.fade.components.color[1] = arguments[3].f;
-    x1_GameLoopState.fade.components.color[2] = arguments[4].f;
+    x1_GameLoopState.fade_out.frames = (float)duration_frames;
+    x1_GameLoopState.fade_out.color[0] = arguments[2].f;
+    x1_GameLoopState.fade_out.color[1] = arguments[3].f;
+    x1_GameLoopState.fade_out.color[2] = arguments[4].f;
 
     x1_EnemySound_StopAll(1);
     for (channel = 0; channel < 3; channel++) {
-        float value = x1_GameLoopState.fade.components.color[channel];
+        float value = x1_GameLoopState.fade_out.color[channel];
         if (value > 1.0f) {
-            value = x1_GameLoopState.fade.components.color[channel] = 1.0f;
+            value = x1_GameLoopState.fade_out.color[channel] = 1.0f;
         }
         if (value < 0.0f) {
-            x1_GameLoopState.fade.components.color[channel] = 0.0f;
+            x1_GameLoopState.fade_out.color[channel] = 0.0f;
         }
     }
-    if (x1_GameLoopState.fade.components.duration < 1.0f) {
-        x1_GameLoopState.fade.components.duration = 1.0f;
+    if (x1_GameLoopState.fade_out.frames < 1.0f) {
+        x1_GameLoopState.fade_out.frames = 1.0f;
     }
     x1_GameLoopState.previous_fade_mode = x1_GameLoopState.fade_mode;
-    /* Snapshot both doubleword lanes of the fade record. */
-    x1_GameLoopState.previous_fade.aligned_words[0] = x1_GameLoopState.fade.aligned_words[0];
-    x1_GameLoopState.previous_fade.aligned_words[1] = x1_GameLoopState.fade.aligned_words[1];
+    x1_GameLoopState.fade_in = x1_GameLoopState.fade_out;
     x1_SCRIPT_fade(duration_frames);
 }
 
@@ -170,10 +167,10 @@ void x1_Java_xeno_Stage_setEventFade__IFFFIFFF(JThread *thread, VMSlot *argument
     x1_nmlModelSetFadeInInterrupt(arguments[0].i, arguments[1].f, arguments[2].f, arguments[3].f);
 
     x1_GameLoopState.fade_mode = 0;
-    x1_GameLoopState.fade.components.duration = (float)frames;
-    x1_GameLoopState.fade.components.color[0] = arguments[5].f;
-    x1_GameLoopState.fade.components.color[1] = arguments[6].f;
-    x1_GameLoopState.fade.components.color[2] = arguments[7].f;
+    x1_GameLoopState.fade_out.frames = (float)frames;
+    x1_GameLoopState.fade_out.color[0] = arguments[5].f;
+    x1_GameLoopState.fade_out.color[1] = arguments[6].f;
+    x1_GameLoopState.fade_out.color[2] = arguments[7].f;
     x1_SCRIPT_fade(frames);
 }
 
@@ -198,16 +195,16 @@ void x1_Java_xeno_Stage_setFadeCancel__I(JThread *thread, VMSlot *arguments, VMS
  * model. A negative part index applies the visibility to all parts.
  */
 void x1_Java_xeno_Stage_setVisible__IZ(JThread *thread, VMSlot *arguments, VMSlot *result) {
-    StageModel *model = x1_GameLoopState.model;
+    SubMapLoadState *map = x1_GameLoopState.map;
     NmlModelPartListView *parts;
     int part_index = arguments[0].i;
     int visible = arguments[1].b;
 
-    if (model == 0 || model->id == 0) {
+    if (map == 0 || map->lex_file == 0) {
         return;
     }
     /* The address of the map's model is also that of its part list. */
-    parts = model->id;
+    parts = map->lex_file;
     if (part_index >= 0) {
         if (part_index < parts->part_count) {
             x1_nmlModelSetPartsVisible(parts, part_index, visible);
@@ -218,7 +215,7 @@ void x1_Java_xeno_Stage_setVisible__IZ(JThread *thread, VMSlot *arguments, VMSlo
 }
 
 /*
- * Native Stage.setCFBG(int, int, float[]): draw type 0 clears the background mode. Types 1
+ * Native Stage.setCFBG(int, int, float[]): draw type 0 removes the background draw callbacks. Types 1
  * and 2 run the entry of the matching background draw routine. The original handed both
  * entries the address of the array's elements and the array. Neither reads them: the first
  * takes no arguments here and the second gets the array.
@@ -228,8 +225,8 @@ void x1_Java_xeno_Stage_setCFBG__II_F(JThread *thread, VMSlot *arguments, VMSlot
 
     switch (arguments[0].i) {
     case 0:
-        x1_GameLoopState.background_mode = 0;
-        x1_GameLoopState.background_parameter = 0;
+        x1_GameLoopState.clear_callback = 0;
+        x1_GameLoopState.map_draw_callback = 0;
         break;
     case 1: x1_GameBgDrawType1Entry(); break;
     case 2: x1_GameBgDrawType2Entry(0, background); break;
@@ -241,7 +238,7 @@ void x1_Java_xeno_Stage_setEffectRender__I(JThread *thread, VMSlot *arguments, V
 }
 
 void x1_Java_xeno_Stage_renderCommand__I(JThread *thread, VMSlot *arguments, VMSlot *result) {
-    x1_GameLoopState.render_command = arguments[0].i;
+    x1_GameLoopState.render_level = arguments[0].i;
 }
 
 /*

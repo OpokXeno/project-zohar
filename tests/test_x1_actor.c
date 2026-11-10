@@ -19,6 +19,7 @@
  *     actor's first joint matrix to the model library, once per actor and frame
  * The model library is not linked: weak stand-ins record what the draw gives it.
  * Exit code 77 means that the pack is not there and the test was skipped. */
+#include "main/game_loop_state.h"
 #include "main/act_1.h"
 #include "main/act_2.h"
 #include "main/anm.h"
@@ -99,7 +100,7 @@ static int checks;
 /* ---- Stand-ins for game symbols of files that this test does not link ---- */
 #define STAND_IN __attribute__((weak))
 
-STAND_IN unsigned char x1_GameLoopState[0x2A030] __attribute__((aligned(16)));
+STAND_IN GameLoopState x1_GameLoopState;
 STAND_IN EnemyWorkEntry x1_enepc[ENEMY_COUNT];
 
 STAND_IN DoublewordVector4 x1_EnemyTarget;

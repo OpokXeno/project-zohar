@@ -1,6 +1,7 @@
 #include "common.h"
 #include "shared.h"
 #include "jthread.h"
+#include "main/game_loop_state.h"
 #include "main/jni.h"
 #include "main/jthread.h"
 #include "main/init_vm.h"

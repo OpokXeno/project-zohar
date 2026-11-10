@@ -30,13 +30,7 @@ typedef struct CheckActorRecord {
     unsigned char unmodeled_a10[0xa70 - 0xa10];
 } CheckActorRecord;
 
-typedef struct CheckActorGameLoopState {
-    u32 unmodeled_00;
-    CheckActorRecord *player;
-} CheckActorGameLoopState;
-
 extern CheckActorRecord x1_actor[64];
 extern EnemyWorkEntry x1_enepc[16];
-extern CheckActorGameLoopState x1_GameLoopState;
 
 #endif

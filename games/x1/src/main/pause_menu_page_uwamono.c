@@ -6,6 +6,7 @@
 #include "main/xgl_2.h"
 #include "main/xgl_flags.h"
 #include "main/xgl_font.h"
+#include "main/game_loop_state.h"
 
 #define PILLAR_SEGMENT_ANGLE (0.3926991f)
 #define PILLAR_CORNER_ANGLE (0.3926991f)
@@ -78,11 +79,6 @@ typedef struct UwamonoPadEntry {
     unsigned char unmodeled_2e[0x68 - 0x2e];
 } UwamonoPadEntry;
 
-typedef struct UwamonoGameStatePrefix {
-    unsigned char unmodeled_00[0x20];
-    u32 flags;
-} UwamonoGameStatePrefix;
-
 typedef struct UwamonoInfo {
     short kind;
     short item;
@@ -124,7 +120,6 @@ enum {
 extern UwamonoPadEntry x1_PadData[2];
 extern char x1_EvtItemTbl[EVENT_ITEM_COUNT * EVENT_ITEM_ENTRY_SIZE];
 extern ItemBoxEntry x1_ItemBoxTbl[ITEM_BOX_COUNT];
-extern UwamonoGameStatePrefix x1_GameLoopState;
 extern UwamonoDebugUnit x1_MapUnit[MAP_UNIT_COUNT];
 extern const char x1_PauseMenuFieldObjectLabel[];
 char x1_pauseMenuPageUwamonoCursorMarkerText[];
@@ -248,7 +243,7 @@ void x1_PauseMenuPageUwamono(void) {
         x1_xglFontDebugPrintf(64, 80, x1_collisionDisplayOnText);
     else
         x1_xglFontDebugPrintf(64, 80, x1_collisionDisplayOffText);
-    if (x1_GameLoopState.flags & UWAMONO_GAME_SHOOTING_FLAG)
+    if (x1_GameLoopState.shoot_control & UWAMONO_GAME_SHOOTING_FLAG)
         x1_xglFontDebugPrintf(64, 96, x1_shootingFlagOnText);
     else
         x1_xglFontDebugPrintf(64, 96, x1_shootingFlagOffText);
@@ -273,7 +268,7 @@ void x1_PauseMenuPageUwamono(void) {
         case UWAMONO_ROW_OBJECT_INFO: x1_dispflg = 1; break;
         case UWAMONO_ROW_OBJECT_OUTPUT: x1_printflg = 1; break;
         case UWAMONO_ROW_COLLISION: x1_collflg = 1; break;
-        case UWAMONO_ROW_SHOOTING_FLAG: x1_GameLoopState.flags |= UWAMONO_GAME_SHOOTING_FLAG; break;
+        case UWAMONO_ROW_SHOOTING_FLAG: x1_GameLoopState.shoot_control |= UWAMONO_GAME_SHOOTING_FLAG; break;
         }
     }
     if (x1_PadData[0].pressed & PAD_LEFT) {
@@ -284,7 +279,7 @@ void x1_PauseMenuPageUwamono(void) {
         case UWAMONO_ROW_COLLISION: x1_collflg = 0; return;
         case UWAMONO_ROW_SHOOTING_FLAG:
             x1_UnlockMapUnit();
-            x1_GameLoopState.flags &= ~UWAMONO_GAME_SHOOTING_FLAG;
+            x1_GameLoopState.shoot_control &= ~UWAMONO_GAME_SHOOTING_FLAG;
             break;
         }
     }

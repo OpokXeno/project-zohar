@@ -10,6 +10,7 @@
 #include "main/vibration.h"
 #include "main/xgl_2.h"
 #include "main/xgl_sound.h"
+#include "main/game_loop_state.h"
 
 typedef struct MapUnitRecordTrapView MapUnitRecordTrapView;
 
@@ -107,8 +108,6 @@ struct MapUnitRecordTrapView {
     TrapDamageProperties trap;
 };
 
-typedef unsigned int TrapGameLoopStateWords[0xa80c];
-
 typedef struct {
     signed char windState;
     unsigned char unmodeled_01[0x0f];
@@ -133,7 +132,6 @@ extern const char x1_actExplosionFormat[24];
 extern const char x1_actFallFormat[16];
 extern const char x1_actSlotFormat[16];
 extern const char x1_actSealFormat[16];
-extern TrapGameLoopStateWords x1_GameLoopState;
 extern const char x1_unitTrapDeleteFormat[0x28];
 extern char x1_trapBrokenMethodName[];
 extern KowareKindEntry x1_KowareKind_t[KOWARE_KIND_COUNT];
@@ -355,7 +353,7 @@ void x1_MAP_updateUnitTrap(MapUnitRecordTrapView *unit) {
             x1_ClearUwamonoEffect(unit);
             x1_SetUwaWind(unit);
             if (trap->methodId != -1) {
-                x1_GameLoopState[7] = 0;
+                x1_GameLoopState.event_sub_id = 0;
                 x1_CallMethod_I(x1_trapBrokenMethodName, trap->methodId);
             }
             x1_Vibration_Set_Strong(0xff, 0x20, 0x1e);

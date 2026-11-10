@@ -10,7 +10,7 @@
 
 /* Clears GameLoopState, then initializes the xgl flags and party data and loads the font and window textures. */
 void x1_TitleGameInit(void) {
-    memset(&x1_GameLoopState, 0, GAME_LOOP_STATE_SIZE);
+    memset(&x1_GameLoopState, 0, sizeof(x1_GameLoopState));
     x1_xglFlagsInitial();
     x1_PartyDataInit();
     x1_xglFontLoad(1, 0);

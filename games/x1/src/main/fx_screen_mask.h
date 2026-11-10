@@ -44,7 +44,7 @@ typedef struct {
     unsigned int flags;                        /* +0x10 */
     int (*next_callback)(XglTaskPrefix *task); /* +0x14 */
     unsigned char unmodeled_18[4];             /* +0x18 */
-    void *state;                               /* +0x1c */
+    struct GameLoopState *state;               /* +0x1c */
     int color;                                 /* +0x20 */
     int duration;                              /* +0x24 */
     int mode;                                  /* +0x28 */
@@ -67,20 +67,12 @@ typedef struct {
     unsigned int flags;                        /* +0x10 */
     int (*next_callback)(XglTaskPrefix *task); /* +0x14 */
     unsigned char unmodeled_18[4];             /* +0x18 */
-    void *state;                               /* +0x1c */
+    struct GameLoopState *state;               /* +0x1c */
     int callback_arguments[4];                 /* +0x20 */
     unsigned char unmodeled_30[0x10];          /* +0x30 */
     unsigned short countdown;                  /* +0x40 */
 } FxAdapterTask;
 
-/*
- * This common address view is used only for the proved pointer-sized access
- * at byte offset +8 (the task scheduler, read at 0x0026adf0).  It is not a
- * complete GameLoopState layout or a claim about elements at offsets +0/+4.
- */
-typedef void *GameLoopStateAddressView[];
-
-extern GameLoopStateAddressView x1_GameLoopState;
 
 static int fxAdapter(XglTaskPrefix *entry);
 

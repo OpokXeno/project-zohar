@@ -155,6 +155,8 @@ if(TARGET zohar_x1_main)
     add_executable(test_x1_boot test_x1_boot.c)
     target_link_libraries(test_x1_boot PRIVATE zohar_x1_main zohar_x1_ov02 zohar_x1_ssd zohar_x1_port zohar_x1_flags zohar_base zohar_stb)
     target_include_directories(test_x1_boot PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main ${PROJECT_SOURCE_DIR}/games/x1/src/ov02)
+    # The test's x1_Game ends the run where the play session would start.
+    target_link_options(test_x1_boot PRIVATE -Wl,--allow-multiple-definition)
     add_test(NAME test_x1_boot COMMAND test_x1_boot ${CMAKE_CURRENT_BINARY_DIR})
     set_tests_properties(test_x1_boot PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu TIMEOUT 300)
 
@@ -204,6 +206,8 @@ if(TARGET zohar_x1_main)
     add_executable(test_x1_window test_x1_window.c)
     target_link_libraries(test_x1_window PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base zohar_stb)
     target_include_directories(test_x1_window PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main)
+    # The test's own stand-ins replace game functions that the linked files now define.
+    target_link_options(test_x1_window PRIVATE -Wl,--allow-multiple-definition)
     add_test(NAME test_x1_window COMMAND test_x1_window)
     set_tests_properties(test_x1_window PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
 
@@ -267,6 +271,83 @@ if(TARGET zohar_x1_main)
     target_include_directories(test_x1_map PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main)
     add_test(NAME test_x1_map COMMAND test_x1_map)
     set_tests_properties(test_x1_map PROPERTIES SKIP_RETURN_CODE 77)
+
+    # The actor update callbacks and motion sequences with a real character.
+    add_executable(test_x1_actor_update test_x1_actor_update.c)
+    target_link_libraries(test_x1_actor_update PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base)
+    target_include_directories(test_x1_actor_update PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main)
+    target_link_options(test_x1_actor_update PRIVATE -Wl,--allow-multiple-definition)
+    add_test(NAME test_x1_actor_update COMMAND test_x1_actor_update)
+    set_tests_properties(test_x1_actor_update PROPERTIES SKIP_RETURN_CODE 77)
+
+    # The effect engine running real effect packs without drawing.
+    add_executable(test_x1_sef test_x1_sef.c)
+    target_link_libraries(test_x1_sef PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base)
+    target_include_directories(test_x1_sef PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main)
+    add_test(NAME test_x1_sef COMMAND test_x1_sef)
+    set_tests_properties(test_x1_sef PROPERTIES SKIP_RETURN_CODE 77)
+
+    # The field loop: one session of Game() with the per-frame updates replaced by counters.
+    add_executable(test_x1_game_loop test_x1_game_loop.c)
+    target_link_libraries(test_x1_game_loop PRIVATE zohar_x1_main zohar_x1_ov02 zohar_x1_ssd zohar_x1_port zohar_x1_flags zohar_base)
+    target_include_directories(test_x1_game_loop PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main)
+    set(_x1_game_loop_wraps x1_SCRIPT_update x1_TWSYS_update x1_PLAY_ctrl x1_TCAMERA_update x1_ACT_update
+        x1_MAP_updateUnit x1_VibrationEngine x1_xglStudioMainCameraMove x1_xglStudioMove x1_TWSYS_draw x1_MapDraw
+        x1_ACT_draw x1_MAP_drawUnit x1_sefExecEffect x1_GameMovieMain x1_xglSoundStreamMain
+        x1_SCRIPT_sceneChangeTimeDec x1_Disp_Homing x1_xglSleep x1_xglTaskExecute x1_nmlModelSendPauseSignal)
+    foreach(_wrap IN LISTS _x1_game_loop_wraps)
+        target_link_options(test_x1_game_loop PRIVATE -Wl,--wrap=${_wrap})
+    endforeach()
+    target_link_options(test_x1_game_loop PRIVATE -Wl,--allow-multiple-definition)
+    add_test(NAME test_x1_game_loop COMMAND test_x1_game_loop)
+    set_tests_properties(test_x1_game_loop PROPERTIES SKIP_RETURN_CODE 77)
+
+    # The effect image mapper: effect pictures from the render pack drawn as particles.
+    add_executable(test_x1_effect_image test_x1_effect_image.c)
+    target_link_libraries(test_x1_effect_image PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base zohar_stb)
+    target_include_directories(test_x1_effect_image PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main)
+    add_test(NAME test_x1_effect_image COMMAND test_x1_effect_image)
+    set_tests_properties(test_x1_effect_image PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
+
+    # The save block of a session (party and data) through the memory card module.
+    add_executable(test_x1_save_block test_x1_save_block.c)
+    target_link_libraries(test_x1_save_block PRIVATE zohar_x1_main zohar_x1_ov02 zohar_x1_ssd zohar_x1_port zohar_x1_flags zohar_base)
+    target_include_directories(test_x1_save_block PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main)
+    target_link_options(test_x1_save_block PRIVATE -Wl,--allow-multiple-definition)
+    add_test(NAME test_x1_save_block COMMAND test_x1_save_block ${CMAKE_CURRENT_BINARY_DIR})
+    set_tests_properties(test_x1_save_block PROPERTIES SKIP_RETURN_CODE 77)
+
+    # The script runtime natives on real scenes.
+    add_executable(test_x1_runtime test_x1_runtime.c)
+    target_link_libraries(test_x1_runtime PRIVATE zohar_x1_main zohar_x1_ov02 zohar_x1_ssd zohar_x1_port zohar_x1_flags zohar_base)
+    target_include_directories(test_x1_runtime PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main)
+    target_link_options(test_x1_runtime PRIVATE -Wl,--allow-multiple-definition)
+    add_test(NAME test_x1_runtime COMMAND test_x1_runtime)
+    set_tests_properties(test_x1_runtime PROPERTIES SKIP_RETURN_CODE 77)
+
+    # The player character walking and running on a real field.
+    add_executable(test_x1_player test_x1_player.c)
+    target_link_libraries(test_x1_player PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base)
+    target_include_directories(test_x1_player PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main)
+    target_link_options(test_x1_player PRIVATE -Wl,--allow-multiple-definition)
+    add_test(NAME test_x1_player COMMAND test_x1_player)
+    set_tests_properties(test_x1_player PROPERTIES SKIP_RETURN_CODE 77)
+
+    # The field cameras following the player.
+    add_executable(test_x1_field_camera test_x1_field_camera.c)
+    target_link_libraries(test_x1_field_camera PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base)
+    target_include_directories(test_x1_field_camera PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main)
+    target_link_options(test_x1_field_camera PRIVATE -Wl,--allow-multiple-definition)
+    add_test(NAME test_x1_field_camera COMMAND test_x1_field_camera)
+    set_tests_properties(test_x1_field_camera PROPERTIES SKIP_RETURN_CODE 77)
+
+    # The model library's flush drawing a map and a character.
+    add_executable(test_x1_nml_flush test_x1_nml_flush.c)
+    target_link_libraries(test_x1_nml_flush PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base zohar_stb)
+    target_include_directories(test_x1_nml_flush PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main)
+    target_link_options(test_x1_nml_flush PRIVATE -Wl,--allow-multiple-definition)
+    add_test(NAME test_x1_nml_flush COMMAND test_x1_nml_flush)
+    set_tests_properties(test_x1_nml_flush PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
 
     # The game's resource system against the user's converted data.
     add_executable(test_x1_resource test_x1_resource.c)

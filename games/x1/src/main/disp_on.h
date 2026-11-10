@@ -8,6 +8,7 @@
 #include "shared.h"
 #include "main/disp_on.h"
 #include "main/xgl_task.h"
+#include "main/game_loop_state.h"
 
 #define DISP_REQUEST_ON 0
 #define DISP_REQUEST_OFF 1
@@ -15,24 +16,6 @@
 #define MAP_LOAD_SCRIPT_ONLY 0x101
 #define MAP_LOAD_MAP_AND_EVENT 0x102
 
-/*
- * The game loop's own record, as far as this unit reads it.  Three spans are
- * evidenced, and nothing between them is modelled: the task scheduler every
- * entry point of this unit allocates from (lw 0x8 at 0x0025abc0, 0x0025ac58,
- * 0x0025ace0 and 0x0026adf0), the runtime flags word disptest and loader test
- * and update (lw 0x10 at 0x0025a8d0 and 0x0025aa4c, sw at 0x0025a928), and the
- * halfword loader copies the map's event index into (sh 0x52 at 0x0025aae8).
- * This is not a complete GameLoopState layout: the object is still owned by the
- * generated .sdata scaffolding and the rest of it is unrecovered.
- */
-typedef struct {
-    unsigned char unmodeled_00[8];    /* +0x00 */
-    XglTaskScheduler *task_scheduler; /* +0x08 */
-    unsigned char unmodeled_0c[4];    /* +0x0c */
-    unsigned int runtime_flags;       /* +0x10 */
-    unsigned char unmodeled_14[62];   /* +0x14 */
-    unsigned short map_event_index;   /* +0x52 */
-} GameLoopStateRecord;
 
 /*
  * The task body behind the scheduler's 0x80-byte pool node.
@@ -68,7 +51,7 @@ typedef struct {
     unsigned int flags;                        /* +0x10 */
     int (*next_callback)(XglTaskPrefix *task); /* +0x14 */
     unsigned char unmodeled_18[4];             /* +0x18 */
-    GameLoopStateRecord *state;                /* +0x1c */
+    GameLoopState *state;                      /* +0x1c */
 } GameTaskHeader;
 
 /*
@@ -93,7 +76,7 @@ typedef struct {
  * which no entry point of this unit writes, runs the script without changing
  * the map.  `event_index` is written as a word (-1 by LoadMap at 0x0025ac10,
  * the caller's value by LoadMap2 at 0x0025ac90) and read back as a halfword
- * (lhu 0x28 at 0x0025aadc) into the state record's own halfword at +0x52.
+ * (lhu 0x28 at 0x0025aadc) into the entrance of the game loop record (+0x52).
  */
 typedef struct {
     GameTaskHeader header; /* +0x00 */
@@ -114,8 +97,6 @@ typedef struct {
     unsigned char unmodeled_24[12]; /* +0x24 */
     const char *method_reference;   /* +0x30 */
 } EventTimerWork;
-
-extern GameLoopStateRecord x1_GameLoopState;
 
 /* canon: config/header-canon.json chose src/core/main-0021c5c0/xglTaskEntryPrev.c over 0 other accepted spellings */
 XglTaskPrefix *x1_xglTaskEntryNext(XglTaskScheduler *scheduler, int (*callback)(XglTaskPrefix *task),

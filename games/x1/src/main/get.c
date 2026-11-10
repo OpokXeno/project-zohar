@@ -2,6 +2,7 @@
 #include "shared.h"
 #include "main/init_uwamono_sys.h"
 #include "main/Undulate.h"
+#include "main/game_loop_state.h"
 #include "main/xgl_2.h"
 #include "main/check.h"
 #include "main/outer_product.h"
@@ -663,7 +664,7 @@ float x1_Get_Multi_Max_Under(float value, float step, float maximum) {
 
 /* The collision data header of the player's actor, which map 0 stands for. */
 static LayoutHeader *player_data_header(void) {
-    return x1_GameLoopState.player_actor->data_header;
+    return x1_GameLoopState.controlled_actor->data_header;
 }
 
 /*

@@ -158,12 +158,6 @@ typedef struct ActorEnemyInitView {
     unsigned char unmodeled_a34[0x3c];
 } ActorEnemyInitView;
 
-/* GameLoopState is opaque here; its entries are the pointers this TU
- * evidences: entry 1 is the player's actor, which ACT_createEnemy reads its
- * number through (lw at 0x002d4280, lbu 0x80 at 0x002d4284), and the word at
- * +0x1c is zeroed by Enemy_SystemInit (sw zero at 0x002d3e44, absolute-addressed
- * through a lui/sw pair rather than gp-relative). */
-extern ActorEnemyInitView *x1_GameLoopState[];
 
 extern void *x1_AdrsEnemySpline;
 extern ActorEnemyInitView x1_actor[64];
