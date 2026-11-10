@@ -4,14 +4,9 @@
 #include "shared.h"
 
 /*
- * sRender's destination-buffer selector: folded (with a fixed high bit)
- * into the register DrawImage primes at TestEnv0[4] before the two-part
- * image transfer below. Only this halfword is evidenced here (see
- * src/main/map_1.c's MapRenderState for the same object's callback member
- * and src/main/window_tex_load.c's UmnRenderSize for the screen-size
- * halfwords).
+ * A view of sRender that main/tya_display_setting.c reads: the buffer identities at +0x10
+ * to +0x14 and the one at +0x20 (display_buffer_base of XglRenderState).
  */
-/* DrawBack reads the framebuffer-page halfword at sRender +0x14. */
 typedef struct {
     u8 unmodeled_00[0x10];
     u16 width;
@@ -25,5 +20,7 @@ typedef struct {
 /* The game-over screen: show the game-over image with its stream, then
  * fade picture and stream volume out together. */
 void x1_GameOver(void);
+/* The picture of a chapter's end with the save prompt. */
+void x1_Intermission(int chapter);
 
 #endif /* INCLUDE_MAIN_GAME_OVER_H */

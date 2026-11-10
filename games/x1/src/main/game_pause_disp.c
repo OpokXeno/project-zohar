@@ -1,35 +1,46 @@
 #include "common.h"
 #include "shared.h"
 #include "game_pause_disp.h"
-#include "main/xgl_packet.h"
+#include "main/game_loop_state.h"
 #include "main/game_pause_disp.h"
+#include "main/game_snap_shot.h"
+#include "main/xgl_font.h"
+#include "main/xgl_render.h"
+#include "x1_field_screens.h"
+#include "zohar/zlog.h"
 
-/* GameLoopState.pause_mode: 0 shows the pause screen; once the credit
- * overlay has been drawn for two frames, 102 saves the snapshot and returns
- * to 0. */
+/* GameLoopState.debug_menu.fields.page is the pause mode: 0 shows the pause screen; once the
+ * credit overlay has been drawn for two frames, 102 saves the snapshot and returns to 0. */
 #define PAUSE_MODE_SCREEN 0
 #define PAUSE_MODE_CREDIT_FIRST 100
 #define PAUSE_MODE_CREDIT_SECOND 101
 #define PAUSE_MODE_SNAPSHOT 102
 
-/* Font draw orders of the pause screen layers, and the quadword counts of the
- * packets DrawShadow / DrawCredit send. */
+/* Font draw orders of the pause screen layers. */
 #define PAUSE_TEXT_ORDER 0x00FFFFFF
 #define PAUSE_CREDIT_ORDER 0xFFFFFFFF
-#define PAUSE_SHADOW_QWORDS 7
-#define PAUSE_CREDIT_QWORDS 8
 
-static PauseShadowCommand ShadowEnv = {
-    .dma_tag = 0,
-    .vif_nop = 0,
-    .vif_direct = 0x51000006,
-    .gif_tag = {0x00008001, 0x50234000, 0x000551EE, 0},
-    .set_shadow_context = {{.value = 0x0000000000071001ULL}, 0x47, 0},
-    .set_shadow_environment = {{.value = 0x44}, 0x42, 0},
-    .set_shadow_test = {{.value = 0}, 0, 0x40},
-    .set_shadow_alpha = {{.words = {0x00006FF8, 0x000071F7}}, 0x40000000, 0},
-    .set_shadow_color = {{.words = {0x00008FF8, 0x00008DF7}}, 0x40000000, 0},
-};
+/* The shade over the whole picture: black with alpha 0x40, mixed as (Cs - Cd) * As + Cd, so
+ * the picture keeps half its brightness. The corners are those of the drawing space. */
+#define PAUSE_SHADE_ALPHA 0x40
+#define PAUSE_SHADE_DEPTH 0x40000000u
+#define PAUSE_SHADE_X0 0x6FF8
+#define PAUSE_SHADE_Y0 0x71F7
+#define PAUSE_SHADE_X1 0x8FF8
+#define PAUSE_SHADE_Y1 0x8DF7
+
+/* The credit line of a snapshot: texels (256, 27) to (672, 47) of the window texture, drawn
+ * at the bottom right of the picture. */
+#define PAUSE_CREDIT_X0 30072
+#define PAUSE_CREDIT_Y0 0x8C37
+#define PAUSE_CREDIT_X1 0x8F78
+#define PAUSE_CREDIT_Y1 0x8D77
+#define PAUSE_CREDIT_U0 256
+#define PAUSE_CREDIT_V0 27
+#define PAUSE_CREDIT_U1 672
+#define PAUSE_CREDIT_V1 47
+#define PAUSE_CREDIT_DEPTH 0xFFFFFFFFu
+#define PAUSE_COLOR_NEUTRAL 0x80
 
 /* In-band font commands precede the English pause captions. */
 static char pause_0[13] = "\013\015\003\031\003PAUSE\031\002";
@@ -41,52 +52,72 @@ static char msg1_1[44] = "\013\015\003\014 \200 \242\244\014\200\200\200\031\003
 /* Text: {reset}{effect 3}{style 3}START Button : Cancel PAUSE{style 2} */
 static char msg2_2[35] = "\013\015\003\031\003START Button : Cancel PAUSE\031\002";
 
+/*
+ * Draws the shade into a frame. The original sent the fixed packet ShadowEnv: an untextured
+ * sprite with blending on, an alpha test that never passes and then writes the color and
+ * alpha only, and a depth test "greater" at a depth beyond the buffer, which the buffer took
+ * as its largest value.
+ */
+static void DrawShade(ZrFrame *frame) {
+    ZrState state;
+    Zr2dVertex corners[2];
+    uint32_t rgba = x1_screen_rgba(0, 0, 0, PAUSE_SHADE_ALPHA);
+
+    zr_state_default(&state);
+    state.blend = ZR_BLEND_NORMAL;
+    state.alpha_test = ZR_ATEST_NEVER;
+    state.alpha_fail = ZR_AFAIL_COLOR_ONLY;
+    state.depth_test = ZR_DEPTH_GREATER;
+    state.depth_write = 0;
+    zr_2d_set_state(frame, &state);
+    x1_screen_vertex(&corners[0], PAUSE_SHADE_X0, PAUSE_SHADE_Y0, PAUSE_SHADE_DEPTH, rgba, 0.0f, 0.0f);
+    x1_screen_vertex(&corners[1], PAUSE_SHADE_X1, PAUSE_SHADE_Y1, PAUSE_SHADE_DEPTH, rgba, 0.0f, 0.0f);
+    zr_2d_sprite(frame, corners);
+}
+
+/* Font-draw callback: the shade, drawn in the order of the text queue. The draw changed the
+ * frame's state, so the font module gets its own back. */
 static void DrawShadow(FontDrawCursor *x1_cursor, void *argument) {
-    sceVif1PkAddDirectDataN(x1_cursor->packet, &ShadowEnv, PAUSE_SHADOW_QWORDS);
+    (void)argument;
+    if (x1_cursor->frame == 0) {
+        return;
+    }
+    DrawShade(x1_cursor->frame);
+    x1_xglFontReloadTexture(x1_cursor, 0);
 }
 
 /*
- * Font-draw callback: fills the credit block in the cursor's work area and sends it as direct data.
+ * Font-draw callback: the credit line that a snapshot carries. The original drew texels
+ * (256, 27) to (672, 47) of the window texture, read as 8-bit indices through the palette at
+ * block 0x36C of the set, as a sprite with blending on, the alpha test "greater than 0" and
+ * the depth test "greater" at the largest depth.
+ *
+ * The twin of the window texture holds the window read through the palette at block 0x378,
+ * which the toolkit uses, and the twin lookup has no palette among its keys. The credit is
+ * left out until the twin has a window for its palette.
  */
 static void DrawCredit(FontDrawCursor *x1_cursor, void *argument) {
-    PauseCreditData *data = &x1_cursor->work.credit_data;
-    int first_vertex_x = 30072;
-    int first_vertex_y = 0x8C37;
-    int vertex_depth = -1;
+    static int noted;
 
-    data->initial_words[0] = 0x8001;
-    data->initial_words[1] = 0x70AB4000;
-    data->initial_words[2] = 0x0535316E;
-    data->initial_words[3] = 0;
-    data->wide_words[0] = 0x0007000D;
-    data->wide_words[1] = 71;
-    data->wide_words[2] = 0x2007ED8629343C00ULL;
-    data->body_words[0] = 128;
-    data->body_words[1] = 128;
-    data->body_words[2] = 128;
-    data->body_words[3] = 128;
-    data->body_words[12] = 10752;
-    data->body_words[13] = 752;
-    data->body_words[16] = 0x8F78;
-    data->body_words[17] = 0x8D77;
-    data->body_words[11] = 0;
-    data->body_words[19] = 0;
-    data->body_words[4] = 0x1000;
-    data->body_words[5] = 432;
-    data->body_words[10] = vertex_depth;
-    data->body_words[8] = first_vertex_x;
-    data->body_words[9] = first_vertex_y;
-    data->body_words[18] = vertex_depth;
-
-    sceVif1PkAddDirectDataN(x1_cursor->packet, &x1_cursor->work.credit_data, PAUSE_CREDIT_QWORDS);
+    (void)x1_cursor;
+    (void)argument;
+    if (!noted) {
+        noted = 1;
+        zlog_write(zlog_channel("x1"), ZLOG_INFO,
+                   "not drawn: the snapshot credit (no twin window of data\\endou\\cfwin.xtx with palette 0x36C)");
+    }
 }
 
 /*
  * Runs one frame of the pause state machine. Draws the pause screen or the credit overlay; in
- * snapshot mode it saves the snapshot and restores the scanline setting.
+ * snapshot mode it saves the snapshot and restores the scan line setting.
+ *
+ * The original encoded the snapshot behind WorkEnd, rounded up to the 64-byte line of the
+ * data cache it then flushed. The encoder writes with the processor here, so the snapshot
+ * starts at WorkEnd itself.
  */
 void x1_PauseMenu(void) {
-    int pause_mode = x1_GameLoopState.pause_mode;
+    int pause_mode = x1_GameLoopState.debug_menu.fields.page;
     unsigned char *snapshot_work;
     int snapshot_size;
     int scanline_value;
@@ -101,24 +132,31 @@ void x1_PauseMenu(void) {
         if (x1_SnapDrawCreditFlag != 0) {
             x1_xglFontPrintExtFunc(PAUSE_CREDIT_ORDER, DrawCredit, 0);
         }
-        x1_GameLoopState.pause_mode = x1_GameLoopState.pause_mode + 1;
+        x1_GameLoopState.debug_menu.fields.page = x1_GameLoopState.debug_menu.fields.page + 1;
         return;
     case PAUSE_MODE_SNAPSHOT: break;
     default: return;
     }
-    snapshot_work = (unsigned char *)(((uintptr_t)x1_WorkEnd + 63) & ~(uintptr_t)63);
+    snapshot_work = x1_WorkEnd;
     snapshot_size = x1_GameSnapShotSave(x1_GameLoopState.snapshot_slot, snapshot_work);
     x1_GameSnapShotSaveFile(-1, snapshot_work, snapshot_size);
-    x1_xglFontSetFlags(x1_GameLoopState.snapshot_flags);
-    scanline_value = x1_GameLoopState.scanline_value;
-    x1_GameLoopState.pause_mode = PAUSE_MODE_SCREEN;
+    x1_xglFontSetFlags(x1_GameLoopState.debug_work.pause.snapshot_flags);
+    scanline_value = x1_GameLoopState.debug_work.pause.scanline_value;
+    x1_GameLoopState.debug_menu.fields.page = PAUSE_MODE_SCREEN;
     x1_ScanLineInterpolate = scanline_value;
 }
 
+/* The shade over the picture, at this place of the frame. The original referenced the
+ * ShadowEnv packet from the current packet list. */
 void x1_GamePauseDispBG(void) {
-    sceVif1PkRef(x1_xglPacketGetCurrent(), &ShadowEnv, PAUSE_SHADOW_QWORDS, 0, 0, 0);
+    ZrFrame *frame = x1_screen_frame();
+
+    if (frame != 0) {
+        DrawShade(frame);
+    }
 }
 
+/* The PAUSE caption, centred, and the shade. */
 void x1_GamePauseDispCf(void) {
     x1_xglFontPrint(256 - x1_xglFontGetStringWidth(pause_0) / 2, 200, PAUSE_TEXT_ORDER, pause_0);
     x1_GamePauseDispBG();

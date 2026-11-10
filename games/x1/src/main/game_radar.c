@@ -1,15 +1,17 @@
 #include "common.h"
 #include "shared.h"
-#include "main/xgl_cd.h"
-#include "main/enemy_2.h"
 #include "main/act_1.h"
+#include "main/enemy_1.h"
+#include "main/game_loop_state.h"
 #include "main/game_radar.h"
-#include "main/nml_model_set.h"
+#include "main/save_block.h"
 #include "main/twsys_init.h"
 #include "main/xgl_2.h"
+#include "x1_boot.h"
+#include "x1_field_screens.h"
+#include "x1_nml.h"
+#include "zohar/zlog.h"
 
-#define image_004DC554 radarImage
-#define rate radarRate
 #define TWO_PI (6.2831854820251465f)
 #define ACTOR_ANGLE_MAX (6.2831854820251465f)
 #define ACTOR_ANGLE_MIN (-6.2831854820251465f)
@@ -26,98 +28,178 @@
 #define RADAR_RANGE_X 0x380
 #define RADAR_RANGE_Z 0x300
 #define RADAR_PING_SEGMENTS 24
+#define RADAR_PING_VERTICES ((RADAR_PING_SEGMENTS + 1) * 2)
 #define RADAR_PING_RING_WIDTH 16
 #define RADAR_MARKER_ALPHA 0x80
-#define RADAR_SPRITE_QWORDS 9
+#define RADAR_SPRITE_COUNT 3
+/* The game loop flag that shows the radar, and the one that stops its ping. */
+#define RADAR_GAME_FLAG_SHOWN 0x80000
+#define RADAR_GAME_FLAG_PING_STOPPED 1
+/* The queue of the model library the radar is drawn in (direct data of mode 5). */
+#define RADAR_DIRECT_MODE 5
 
-typedef unsigned int GameLoopStateWords[];
+/* The window of the radar texture the sprites sample: 8-bit indices from the set's first
+ * block, 1024 texels wide, through the palette at block 0x338 (the grid) or 0x33C (the side
+ * bars), counted from where the set was loaded. */
+#define RADAR_TEXTURE_BUFFER_WIDTH 16
+#define RADAR_PALETTE_GRID 0x338
+#define RADAR_PALETTE_BARS 0x33C
 
-typedef struct RadarPoint {
-    int x;
-    int y;
-    int depth;
-    int fog;
-} RadarPoint;
+/* What GameRadarDraw takes: the radar's position in pixels, its depth, and the color of the
+ * picture (the alpha is scaled by the fade). */
+typedef struct RadarOrigin RadarOrigin;
 
-typedef struct RadarMarkerColor {
-    u32 red;
-    u32 green;
-    u32 blue;
-    u32 alpha;
-} RadarMarkerColor;
+/* One sprite of the radar picture: corners in the drawing space and texels, both with 4
+ * fraction bits. */
+typedef struct RadarSprite {
+    int x0, y0, x1, y1;
+    int u0, v0, u1, v1;
+    int palette;
+} RadarSprite;
 
-typedef struct RadarOrigin {
-    int x, y, depth;
-    u8 red, green, blue, alpha;
-} RadarOrigin;
+/* One marker: a triangle in the drawing space. */
+typedef struct RadarMarker {
+    int x[3];
+    int y[3];
+    u32 depth;
+    u32 rgba;
+} RadarMarker;
 
-typedef struct RadarTextureUV {
-    int u, v;
-    u32 unmodeled_08[2];
-} RadarTextureUV;
+/*
+ * What one frame of the radar draws, in the order the original queued it as direct data of
+ * the model library: the picture, the ping ring and the markers. Built in the frame's memory
+ * when GameRadarDraw runs and drawn when the library flushes the frame.
+ */
+typedef struct RadarDrawRecord {
+    RadarSprite sprites[RADAR_SPRITE_COUNT];
+    u32 sprite_depth;
+    u32 sprite_rgba;
+    int ping_x[RADAR_PING_VERTICES];
+    int ping_y[RADAR_PING_VERTICES];
+    u32 ping_rgba[RADAR_PING_VERTICES];
+    u32 ping_depth;
+    int scissor[4]; /* x0, x1, y0, y1 in pixels, inclusive */
+    int marker_count;
+    RadarMarker markers[RADAR_ACTOR_COUNT + 1];
+} RadarDrawRecord;
 
-typedef struct RadarSpritePacket {
-    u32 dma[4], giftag[4];
-    u64 x1_primitive;
-    u32 primitiveRegister;
-    u32 unmodeled_2c;
-    u64 alpha;
-    u32 alphaRegister;
-    u32 unmodeled_3c;
-    RadarMarkerColor color;
-    RadarTextureUV uv0;
-    RadarPoint xyz0;
-    RadarTextureUV uv1;
-    RadarPoint xyz1;
-} RadarSpritePacket;
+extern Actor x1_actor[ACTOR_COUNT];
+extern EnemyWorkEntry x1_enepc[ENEMY_COUNT];
 
-typedef struct RadarVertex {
-    u32 color[4];
-    int position[4];
-} RadarVertex;
+/* The port's form of direct data (main/nml_model_set.c). */
+extern void x1_nmlModelDirectDraw(int mode, void (*draw)(void *user), void *user);
 
-typedef struct RadarPingHeader {
-    u32 dma[4], scissorTag[4];
-    u64 scissor;
-    u32 scissorRegister;
-    u32 unmodeled_2c;
-    u32 vertexTag[4];
-} RadarPingHeader;
-
-typedef struct RadarPingEnd {
-    u32 tag[4];
-    u64 scissor;
-    u32 scissorRegister;
-    u32 unmodeled_1c;
-} RadarPingEnd;
-
-typedef union RadarPacket {
-    RadarVertex vertex;
-    RadarPingEnd end;
-} RadarPacket;
-
-extern u8 *image_004DC554;
-extern u8 rate;
-extern GameLoopStateWords x1_GameLoopState;
-extern EnemyWork x1_enepc[RADAR_ENEMY_COUNT];
-extern Actor x1_actor[RADAR_ACTOR_COUNT];
-
-static void DrawActorPoint(float angle, int *position, u32 *color);
-static void DrawRadarPing(int *);
-static void DrawRadarInfo(int *);
+static void DrawActorPoint(RadarDrawRecord *record, float angle, int *position, u32 *color);
+static void DrawRadarPing(RadarDrawRecord *record, int *);
+static void DrawRadarInfo(RadarDrawRecord *record, int *);
 
 static const char radarTexturePath[32] = "data\\yajima\\cf_rader00.xtx";
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
- * same section. */
-static u8 *radarImage;
+/* The twin of the radar texture. The original read the set into the free memory behind
+ * WorkEnd and uploaded it with each frame. */
+static X1TextureSet *radarImage;
 
 static u8 radarRate;
 
 static u8 ping;
 
-static inline void RadarSpritePacketInit(RadarSpritePacket **packet) {
-    *packet = (RadarSpritePacket *)SCRATCHPAD_BASE;
+/*
+ * The picture of the radar texture through one palette.
+ *
+ * The twin of cf_rader00.xtx holds the set's upload as 32-bit pixels, and the lookup of the
+ * twin's images has no palette among its keys. The two windows the radar samples are left
+ * out until the twin has them, each with its palette, and the lookup can tell them apart.
+ */
+static ZrImage *RadarTexture(int palette, int *width, int *height) {
+    static int noted;
+
+    (void)palette;
+    (void)width;
+    (void)height;
+    if (!noted) {
+        noted = 1;
+        zlog_write(zlog_channel("x1"), ZLOG_INFO,
+                   "not drawn: the radar picture (no twin windows of data\\yajima\\cf_rader00.xtx with palettes "
+                   "0x338 and 0x33C)");
+    }
+    return 0;
+}
+
+/*
+ * Draws a frame's radar: the three sprites of the picture with blending, the ping ring as a
+ * strip with alpha fading outward, cut to the inside of the picture, and the markers as flat
+ * triangles. Everything is blended by its alpha with the depth test "greater".
+ *
+ * The original asked for smoothed edges of the markers, which the render services do not
+ * offer.
+ */
+static void RadarDraw(void *user) {
+    const RadarDrawRecord *record = user;
+    ZrFrame *frame = x1_screen_frame();
+    Zr2dVertex vertices[RADAR_PING_VERTICES];
+    ZrState state;
+    ZrImage *image;
+    int width;
+    int height;
+    int i;
+
+    if (frame == 0) {
+        return;
+    }
+    zr_state_default(&state);
+    state.blend = ZR_BLEND_NORMAL;
+    state.depth_test = ZR_DEPTH_GREATER;
+    state.depth_write = 1;
+    for (i = 0; i < RADAR_SPRITE_COUNT; i++) {
+        const RadarSprite *sprite = &record->sprites[i];
+        image = RadarTexture(sprite->palette, &width, &height);
+        if (image == 0) {
+            continue;
+        }
+        state.texture.kind = ZR_TEXTURE_IMAGE;
+        state.texture.image = image;
+        state.texture_function = ZR_TFX_MODULATE;
+        state.texture_alpha = 1;
+        state.filter_linear = 0;
+        state.clamp_u = 0;
+        state.clamp_v = 0;
+        zr_2d_set_state(frame, &state);
+        x1_screen_vertex(&vertices[0], sprite->x0, sprite->y0, record->sprite_depth, record->sprite_rgba,
+                         (float)sprite->u0 / (float)(width * 16), (float)sprite->v0 / (float)(height * 16));
+        x1_screen_vertex(&vertices[1], sprite->x1, sprite->y1, record->sprite_depth, record->sprite_rgba,
+                         (float)sprite->u1 / (float)(width * 16), (float)sprite->v1 / (float)(height * 16));
+        zr_2d_sprite(frame, vertices);
+    }
+
+    /* The ping ring inside the scissor rectangle. */
+    zr_state_default(&state);
+    state.blend = ZR_BLEND_NORMAL;
+    state.depth_test = ZR_DEPTH_GREATER;
+    state.depth_write = 1;
+    state.scissor_enable = 1;
+    state.scissor[0] = record->scissor[0];
+    state.scissor[1] = record->scissor[2];
+    state.scissor[2] = record->scissor[1] - record->scissor[0] + 1;
+    state.scissor[3] = record->scissor[3] - record->scissor[2] + 1;
+    zr_2d_set_state(frame, &state);
+    for (i = 0; i < RADAR_PING_VERTICES; i++) {
+        x1_screen_vertex(&vertices[i], record->ping_x[i], record->ping_y[i], record->ping_depth, record->ping_rgba[i],
+                         0.0f, 0.0f);
+    }
+    zr_2d_strip(frame, vertices, RADAR_PING_VERTICES);
+
+    /* The markers, without the scissor. */
+    state.scissor_enable = 0;
+    zr_2d_set_state(frame, &state);
+    for (i = 0; i < record->marker_count; i++) {
+        const RadarMarker *marker = &record->markers[i];
+        int corner;
+        for (corner = 0; corner < 3; corner++) {
+            x1_screen_vertex(&vertices[corner], marker->x[corner], marker->y[corner], marker->depth, marker->rgba, 0.0f,
+                             0.0f);
+        }
+        zr_2d_triangles(frame, vertices, 3);
+    }
 }
 
 /*
@@ -126,135 +208,61 @@ static inline void RadarSpritePacketInit(RadarSpritePacket **packet) {
  * otherwise; nothing is drawn once it reaches zero.
  */
 void x1_GameRadarDraw(RadarOrigin *origin) {
-    static u32 TestEnv[28] = {0x00000000U, 0x00000000U, 0x00000000U, 0x51000006U, 0x00008001U, 0x50000000U,
-                              0x000eeeeeU, 0x00000000U, 0x00000000U, 0x00000000U, 0x0000003fU, 0x00000000U,
-                              0x00070000U, 0x00000000U, 0x00000047U, 0x00000000U, 0x00000000U, 0x00000000U,
-                              0x00000014U, 0x00000000U, 0x00000044U, 0x00000000U, 0x00000042U, 0x00000000U,
-                              0x003fc000U, 0x000003fcU, 0x00000008U, 0x00000000U};
+    RadarDrawRecord *record;
+    int xOrigin;
+    int yOrigin;
 
-    RadarSpritePacket *packet;
-    u64 secondSpritePrimitive;
-    if (!x1_SaveData[0x100a6] || !(x1_GameLoopState[4] & 0x80000) || x1_WIN_checkActiveWindow()) {
-        if (!rate)
+    if (!x1_SaveData[X1_SAVE_RADAR] || !(x1_GameLoopState.flags & RADAR_GAME_FLAG_SHOWN) || x1_WIN_checkActiveWindow()) {
+        if (!radarRate)
             return;
-        rate >>= 1;
+        radarRate >>= 1;
     } else {
-        int difference = RADAR_RATE_MAX - rate;
+        int difference = RADAR_RATE_MAX - radarRate;
         if (difference >= 8)
             difference >>= 1;
-        rate += difference;
+        radarRate += difference;
     }
-    RadarSpritePacketInit(&packet);
-    x1_nmlModelDirectSendXtx(5, image_004DC554);
-    x1_nmlModelDirectSend(6, TestEnv, 7);
-    packet->dma[0] = 0;
-    packet->dma[1] = 0;
-    packet->dma[2] = 0;
-    packet->dma[3] = 0x51000008;
-    packet->giftag[0] = 0x8001;
-    packet->giftag[1] = 0x70ab4000;
-    packet->giftag[2] = 0x053531ee;
-    packet->giftag[3] = 0;
-    packet->primitiveRegister = 6;
-    packet->alpha = 0x44;
-    packet->alphaRegister = 0x42;
-    packet->color.red = origin->red;
-    packet->color.green = origin->green;
-    packet->color.blue = origin->blue;
-    packet->color.alpha = origin->alpha * rate >> 7;
-    packet->x1_primitive = 0x2007670621343800ULL;
-    {
-        RadarPoint *const lastPosition = &packet->xyz1;
-        int depth = origin->depth;
-        lastPosition->depth = depth;
-        packet->xyz0.depth = depth;
-        lastPosition->fog = 0;
-        packet->xyz0.fog = 0;
+    record = x1_nml_frame_alloc(sizeof(*record));
+    if (record == 0) {
+        return;
     }
-    {
-        const int xOrigin = origin->x * 16;
-        const int yOrigin = origin->y * 16;
-        int innerLeft;
-        int bottom;
-        int top;
-        int right;
-        int outerLeft;
-        int outerTop;
-        int outerBottom;
-        int outerRight;
-        packet->uv0.u = 0;
-        outerLeft = xOrigin + 0x6ff8;
-        outerTop = yOrigin + 0x71f7;
-        right = xOrigin + 0x7878;
-        top = yOrigin + 0x7277;
-        outerRight = right + 128;
-        outerBottom = yOrigin + 0x7af7;
-        bottom = yOrigin + 0x7a77;
-        packet->xyz0.y = top;
-        packet->uv0.v = 0;
-        innerLeft = xOrigin + 0x7078;
-        packet->xyz0.x = innerLeft;
-        packet->uv1.u = 0x800;
-        packet->uv1.v = 0x800;
-        packet->xyz1.y = bottom;
-        packet->xyz1.x = right;
-        secondSpritePrimitive = 0x2007678621343800ULL;
-        x1_nmlModelDirectSend(5, packet, RADAR_SPRITE_QWORDS);
-        packet->uv0.u = 0x800;
-        packet->x1_primitive = secondSpritePrimitive;
-        packet->uv1.u = 0x880;
-        packet->uv1.v = 0x900;
-        packet->xyz0.x = outerLeft;
-        packet->xyz0.y = outerTop;
-        packet->xyz1.x = innerLeft;
-        packet->xyz1.y = outerBottom;
-        x1_nmlModelDirectSend(5, packet, RADAR_SPRITE_QWORDS);
-        packet->uv0.u = 0x880;
-        packet->uv1.u = 0x900;
-        packet->xyz0.x = right;
-        packet->xyz1.x = outerRight;
-        x1_nmlModelDirectSend(5, packet, RADAR_SPRITE_QWORDS);
-    }
-    DrawRadarPing(&origin->x);
-    DrawRadarInfo(&origin->x);
+    memset(record, 0, sizeof(*record));
+    record->sprite_rgba = x1_screen_rgba(origin->red, origin->green, origin->blue, origin->alpha * radarRate >> 7);
+    record->sprite_depth = origin->depth;
+    xOrigin = origin->x * 16;
+    yOrigin = origin->y * 16;
+    /* The grid in the middle, then the bars left and right of it. */
+    record->sprites[0] = (RadarSprite){xOrigin + 0x7078, yOrigin + 0x7277, xOrigin + 0x7878, yOrigin + 0x7a77,
+                                       0,                0,                0x800,            0x800,
+                                       RADAR_PALETTE_GRID};
+    record->sprites[1] = (RadarSprite){xOrigin + 0x6ff8, yOrigin + 0x71f7, xOrigin + 0x7078, yOrigin + 0x7af7,
+                                       0x800,            0,                0x880,            0x900,
+                                       RADAR_PALETTE_BARS};
+    record->sprites[2] = (RadarSprite){xOrigin + 0x7878, yOrigin + 0x71f7, xOrigin + 0x7878 + 128, yOrigin + 0x7af7,
+                                       0x880,            0,                0x900,                  0x900,
+                                       RADAR_PALETTE_BARS};
+    DrawRadarPing(record, &origin->x);
+    DrawRadarInfo(record, &origin->x);
+    x1_nmlModelDirectDraw(RADAR_DIRECT_MODE, RadarDraw, record);
 }
 
 /*
- * Draws the expanding ping ring around the radar centre, then advances `ping`
- * by 8 unless GameLoopState[4] bit 0 is set.
+ * The expanding ping ring around the radar centre, then advances `ping`
+ * by 8 unless the game loop's flag 1 is set.
  */
-static void DrawRadarPing(int *origin) {
-    static u32 TestEnv[16] = {0U,      0U, 0U,  1358954499U, 32769U, 536870912U, 238U, 0U,
-                              458752U, 0U, 71U, 0U,          68U,    0U,         66U,  0U};
-
-    RadarPacket *packet = (RadarPacket *)0x70000040;
-    RadarPingEnd *end;
+static void DrawRadarPing(RadarDrawRecord *record, int *origin) {
     int segment = 0;
     int xOrigin;
     int yOrigin;
-    x1_nmlModelDirectSend(6, TestEnv, 4);
-    {
-        RadarPingHeader *header = (RadarPingHeader *)SCRATCHPAD_BASE;
-        u64 scissor;
-        header->dma[0] = 0;
-        header->dma[1] = 0;
-        header->dma[2] = 0;
-        header->dma[3] = 0x51000069;
-        header->scissorTag[0] = 1;
-        header->scissorTag[1] = 0x10000000;
-        header->scissorTag[2] = 14;
-        header->scissorTag[3] = 0;
-        scissor = (u64)(origin[0] + 16) | ((u64)(origin[0] + 128) << 16) | ((u64)(origin[1] + 16) << 32) |
-                  ((u64)(origin[1] + 128) << 48);
-        header->scissorRegister = 0x40;
-        header->vertexTag[0] = 25;
-        header->vertexTag[1] = 0x40264000;
-        header->vertexTag[2] = 0x5151;
-        header->vertexTag[3] = 0;
-        header->scissor = scissor;
-        xOrigin = origin[0] * 16 + 0x7478;
-        yOrigin = origin[1] * 16 + 0x7677;
-    }
+    int vertex = 0;
+
+    record->scissor[0] = origin[0] + 16;
+    record->scissor[1] = origin[0] + 128;
+    record->scissor[2] = origin[1] + 16;
+    record->scissor[3] = origin[1] + 128;
+    record->ping_depth = origin[2] + 1;
+    xOrigin = origin[0] * 16 + 0x7478;
+    yOrigin = origin[1] * 16 + 0x7677;
     do {
         float innerRadius = x1_I2F(ping) * 0.5f;
         float outerRadius = x1_I2F(ping + RADAR_PING_RING_WIDTH) * 0.5f;
@@ -266,53 +274,31 @@ static void DrawRadarPing(int *origin) {
         segment++;
         sine = x1_xglSin(angle);
         cosine = x1_xglCos(angle);
-        packet[0].vertex.color[0] = 96;
-        packet[0].vertex.color[1] = 96;
-        packet[0].vertex.color[2] = 128;
-        packet[0].vertex.color[3] = 0;
-        packet[0].vertex.position[0] = xOrigin + x1_F2I(sine * innerRadius);
-        packet[0].vertex.position[1] = yOrigin + x1_F2I(cosine * innerRadius);
-        {
-            u32 alpha = rate >> 1;
-            int depth = origin[2] + 1;
-            packet[1].vertex.color[3] = alpha;
-            packet[0].vertex.position[3] = 0;
-            packet[0].vertex.position[2] = depth;
-        }
-        packet[1].vertex.color[0] = 96;
-        packet[1].vertex.color[1] = 96;
-        packet[1].vertex.color[2] = 128;
-        packet[1].vertex.position[0] = xOrigin + x1_F2I(sine * outerRadius);
-        packet[1].vertex.position[1] = yOrigin + x1_F2I(cosine * outerRadius);
-        packet[1].vertex.position[2] = origin[2] + 1;
-        packet[1].vertex.position[3] = 0;
-        packet += 2;
+        record->ping_x[vertex] = xOrigin + x1_F2I(sine * innerRadius);
+        record->ping_y[vertex] = yOrigin + x1_F2I(cosine * innerRadius);
+        record->ping_rgba[vertex] = x1_screen_rgba(96, 96, 128, 0);
+        vertex++;
+        record->ping_x[vertex] = xOrigin + x1_F2I(sine * outerRadius);
+        record->ping_y[vertex] = yOrigin + x1_F2I(cosine * outerRadius);
+        record->ping_rgba[vertex] = x1_screen_rgba(96, 96, 128, radarRate >> 1);
+        vertex++;
     } while (segment < RADAR_PING_SEGMENTS + 1);
-    /* End-of-list tags and the scissor for the ping primitive. */
-    end = &packet->end;
-    end->tag[0] = 0x8001;
-    end->tag[1] = 0x10000000;
-    end->tag[2] = 14;
-    end->scissor = 0x01bf000001ff0000ULL;
-    end->tag[3] = 0;
-    end->scissorRegister = 0x40;
-    x1_nmlModelDirectSend(5, (u8 *)SCRATCHPAD_BASE, 106);
-    if (!(x1_GameLoopState[4] & 1))
+    if (!(x1_GameLoopState.flags & RADAR_GAME_FLAG_PING_STOPPED))
         ping += 8;
 }
 
 /*
- * Draws a marker for each live actor within the radar range of the player,
+ * A marker for each live actor within the radar range of the player,
  * then the player's own red marker at the radar centre. Actors with an enemy
  * record (state_flags bit 0) are yellow, or red-cycling for action types 6
  * and 10; other actors are green.
  */
-static void DrawRadarInfo(int *origin) {
+static void DrawRadarInfo(RadarDrawRecord *record, int *origin) {
     static u32 cnt;
 
-    RadarMarkerColor color;
-    RadarPoint point;
-    Actor *player = (Actor *)x1_GameLoopState[1];
+    u32 color[4];
+    int point[4];
+    Actor *player = x1_GameLoopState.controlled_actor;
     Actor *current;
     int xOrigin;
     int yOrigin;
@@ -342,25 +328,25 @@ static void DrawRadarInfo(int *origin) {
                             }
                             actorType = x1_enepc[actorIndex].action;
                             if (actorType == 6 || actorType == 10) {
-                                color.green = 0;
-                                color.red = cnt;
-                                color.blue = 0;
+                                color[1] = 0;
+                                color[0] = cnt;
+                                color[2] = 0;
                             } else {
-                                color.red = 255;
-                                color.green = 255;
-                                color.blue = 0;
+                                color[0] = 255;
+                                color[1] = 255;
+                                color[2] = 0;
                             }
                         } else {
-                            color.red = 0;
-                            color.green = 255;
-                            color.blue = 0;
+                            color[0] = 0;
+                            color[1] = 255;
+                            color[2] = 0;
                         }
-                        color.alpha = RADAR_MARKER_ALPHA;
-                        point.x = xOrigin + xDistance;
-                        point.y = yOrigin + yDistance;
-                        point.depth = origin[2] + 2;
-                        point.fog = 0;
-                        DrawActorPoint(current->rotation.y, &point.x, &color.red);
+                        color[3] = RADAR_MARKER_ALPHA;
+                        point[0] = xOrigin + xDistance;
+                        point[1] = yOrigin + yDistance;
+                        point[2] = origin[2] + 2;
+                        point[3] = 0;
+                        DrawActorPoint(record, current->rotation.y, point, color);
                     }
                 }
             }
@@ -368,54 +354,44 @@ static void DrawRadarInfo(int *origin) {
     }
 
     /* The player's own marker at the radar centre. */
-    color.red = 0xFF;
-    color.green = 0;
-    color.blue = 0;
-    color.alpha = RADAR_MARKER_ALPHA;
-    point.x = xOrigin;
-    point.y = yOrigin;
-    point.depth = origin[2] + 3;
-    point.fog = 0;
-    DrawActorPoint(player->rotation.y, &point.x, &color.red);
+    color[0] = 0xFF;
+    color[1] = 0;
+    color[2] = 0;
+    color[3] = RADAR_MARKER_ALPHA;
+    point[0] = xOrigin;
+    point[1] = yOrigin;
+    point[2] = origin[2] + 3;
+    point[3] = 0;
+    DrawActorPoint(record, player->rotation.y, point, color);
     cnt = (cnt + 0x10) & 0xFF;
 }
 
 /*
- * Sends a three-vertex marker centred on `position`, rotated by `angle`, with
+ * A triangle marker centred on `position`, pointing along `angle`, with
  * the RGBA words in `color`. Does nothing when `angle` is outside +/-2*pi.
  */
-static void DrawActorPoint(float angle, int *position, u32 *color) {
-    static u32 sPoint[28] = {0, 0, 0, 0x51000006, 0x00008001, 0x50624000, 0x0005551e, 0, 0x44, 0, 0x42, 0, 0, 0,
-                             0, 0, 0, 0,          0,          0,          0,          0, 0,    0, 0,    0, 0, 0};
+static void DrawActorPoint(RadarDrawRecord *record, float angle, int *position, u32 *color) {
+    RadarMarker *marker;
 
     if (angle > ACTOR_ANGLE_MAX || angle < ACTOR_ANGLE_MIN) {
         return;
     }
-
-    sPoint[12] = color[0];
-    sPoint[13] = color[1];
-    sPoint[14] = color[2];
-    sPoint[15] = color[3] * rate >> 7;
+    if (record->marker_count >= RADAR_ACTOR_COUNT + 1) {
+        return;
+    }
+    marker = &record->markers[record->marker_count++];
+    marker->rgba = x1_screen_rgba(color[0], color[1], color[2], color[3] * radarRate >> 7);
 
     position[0] -= x1_xglSin(angle) * 48.0f;
     position[1] -= x1_xglCos(angle) * 48.0f;
 
-    sPoint[16] = position[0] + x1_xglSin(angle) * 128.0f;
-    sPoint[17] = position[1] + x1_xglCos(angle) * 128.0f;
-    sPoint[18] = position[2];
-    sPoint[19] = position[3];
-
-    sPoint[20] = position[0] + x1_xglCos(angle) * 48.0f;
-    sPoint[21] = position[1] - x1_xglSin(angle) * 48.0f;
-    sPoint[22] = position[2];
-    sPoint[23] = position[3];
-
-    sPoint[24] = position[0] - x1_xglCos(angle) * 48.0f;
-    sPoint[25] = position[1] + x1_xglSin(angle) * 48.0f;
-    sPoint[26] = position[2];
-    sPoint[27] = position[3];
-
-    x1_nmlModelDirectSend(5, sPoint, 7);
+    marker->x[0] = position[0] + x1_xglSin(angle) * 128.0f;
+    marker->y[0] = position[1] + x1_xglCos(angle) * 128.0f;
+    marker->x[1] = position[0] + x1_xglCos(angle) * 48.0f;
+    marker->y[1] = position[1] - x1_xglSin(angle) * 48.0f;
+    marker->x[2] = position[0] - x1_xglCos(angle) * 48.0f;
+    marker->y[2] = position[1] + x1_xglSin(angle) * 48.0f;
+    marker->depth = position[2];
 }
 
 /* Returns nonzero when the actor is in use, not flagged 0x08, and has no parent. */
@@ -429,8 +405,10 @@ int x1_CheckActorExist(Actor *x1_actor) {
     return x1_actor->parent == 0;
 }
 
+/* Opens the radar texture and resets the fade. */
 void x1_GameRadarInit(void) {
-    image_004DC554 = (u8 *)(((int)x1_WorkEnd + 0xF) & ~0xF);
-    x1_WorkEnd = image_004DC554 + x1_xglCdReadFile(radarTexturePath, image_004DC554, 0, 0);
-    rate = 0;
+    if (radarImage == 0) {
+        radarImage = x1_texture_set_open(radarTexturePath);
+    }
+    radarRate = 0;
 }

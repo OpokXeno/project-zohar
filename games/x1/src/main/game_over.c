@@ -2,31 +2,32 @@
 #include "shared.h"
 #include "main/xgl_thread.h"
 #include "game_over.h"
+#include "main/game_loop_state.h"
 #include "main/game_over.h"
-#include "main/xgl_packet.h"
 #include "main/res_get_path.h"
+#include "main/xgl_cd.h"
 #include "main/xgl_sound.h"
+#include "x1_field_screens.h"
+#include "x1_frame.h"
+#include "x1_picture.h"
+#include "zohar/zmem.h"
 
-/* GameLoopState.scene_id value that routes GameOver to the ending screen. */
+/* GameLoopState.current_event_id value that routes GameOver to the ending screen. */
 #define GAME_END_SCENE_ID 9998
 
-/* EE RAM staging buffer for the compressed image and the decoded image
- * that DrawImage presents. */
-#define IMAGE_LOAD_BUFFER 0x010e0000
-
-#define IMAGE_FRAME_BUFFER 0x01000000
-
-/* PadData.half_2a press bits used by the ending prompts: PAD_CIRCLE accepts
- * both questions ("O Button: Yes"), PAD_CROSS declines the save question
- * ("X Button: No"). */
+/* The pictures are 512 by 448. The decoder may write up to 15 rows past the last one. */
+#define GAME_OVER_PICTURE_WIDTH 512
+#define GAME_OVER_PICTURE_HEIGHT 448
+#define GAME_OVER_PICTURE_BYTES (GAME_OVER_PICTURE_WIDTH * (GAME_OVER_PICTURE_HEIGHT + 16) * 4)
+#define GAME_OVER_SECTOR_BYTES 2048
 
 /* GameEnd's prompt outcome. */
 #define END_CHOICE_SAVE 1
 
 #define END_CHOICE_QUIT 2
 
-/* Fade timing. The ALPHA_1 FIX coefficient runs 128 (full cover, GS 1.0)
- * down to 0 on the way in and 4..255 on the way out. */
+/* Fade timing. The FIX coefficient of the blends runs 128 (full cover, 1.0) down to 0 on
+ * the way in and 4..255 on the way out. */
 #define GAME_OVER_FADE_COVER 128
 #define GAME_OVER_FADE_IN_STEP 2
 #define GAME_OVER_FADE_OUT_START 4
@@ -43,9 +44,6 @@
 #define GAME_OVER_STREAM_PITCH 3763
 #define GAME_OVER_STREAM_VOLUME 127
 
-/* Screen height in lines (copyframe's source rectangle). */
-#define GAME_OVER_SCREEN_HEIGHT 448
-
 /* Intermission image file name "im00.jpg": offsets of the chapter digits. */
 #define INTERMISSION_NAME_TENS 14
 #define INTERMISSION_NAME_ONES 15
@@ -54,40 +52,19 @@
 #define PROMPT_TEXT_X 32
 #define PROMPT_TEXT_Y 32
 
-/* GS ALPHA_1 register: blend = ((A - B) * C >> 7) + D with the FIX
- * coefficient in bits 32..39 (SCE_GS_SET_ALPHA layout). */
-#define GS_ALPHA(a, b, c, d, fix) ((u64)(a) | ((u64)(b) << 2) | ((u64)(c) << 4) | ((u64)(d) << 6) | ((u64)(fix) << 32))
+/* The sprites over the whole picture, in the drawing space. */
+#define GAME_OVER_SPRITE_X0 0x6FF8
+#define GAME_OVER_SPRITE_Y0 0x71F8
+#define GAME_OVER_SPRITE_X1 0x8FF8
+#define GAME_OVER_SPRITE_Y1 0x8DF8
+#define GAME_OVER_COLOR_NEUTRAL 0x80
 
-/* One frame of the fade-out: present the image, set the ALPHA_1 fade level
- * in a TestEnv packet, send the packet and wait for the next frame. The
- * do/while (0) wrapper keeps this block apart from the outcome check that
- * follows it, so no part of the alpha update moves above that check. */
-#define DRAW_FADE_FRAME(env, alpha)                                                                                    \
-    do {                                                                                                               \
-        DrawImage((void *)IMAGE_FRAME_BUFFER);                                                                         \
-        (env)[4] = GS_ALPHA(2, 0, 2, 1, (alpha));                                                                      \
-        FlushCache(0);                                                                                                 \
-        sceVif1PkRef(x1_xglPacketGetCurrent(), (env), 6, 0, 0, 0);                                                        \
-        x1_xglSleep();                                                                                                    \
-    } while (0)
-
-#define INTERMISSION_LOAD_OFFSET 0x100000
-
-extern GameLoopStatePrefix x1_GameLoopState;
-extern DrawImageRenderState x1_sRender;
-
-extern void sceVif1PkCnt(XglPacket *packet, int count);
-extern void sceVif1PkAddDataN(XglPacket *packet, const void *data, int count);
-extern void sceVif1PkOpenDirectHLCode(XglPacket *packet, int mode);
-extern void sceVif1PkAddDirectDataN(XglPacket *packet, const void *data, int count);
-extern void sceVif1PkCloseDirectHLCode(XglPacket *packet);
-extern u32 x1_GameResourceGetFreeAddr(void);
 const char x1_GameEndImagePath[24] = "data\\yajima\\end.jpg";
 
 /* JP: Save clear data? /  /  ○  Button: Yes /  /  ×  Button: No
  * EN: Save clear data? / (O) Button: Yes / (X) Button: No */
 const char x1_GameEndSaveQuestion[0x48] = "\013\031\003\r\000Save clear data?\n\n\014\200  \241\373\013\031\003\r\000 "
-                                       "Button: Yes\n\n\014  \200\241\337\013\031\003\r\000 Button: No\000";
+                                          "Button: Yes\n\n\014  \200\241\337\013\031\003\r\000 Button: No\000";
 
 /* JP: Are you sure you want to exit without saving? /  /  ○  Button: Yes /  /  ×  Button: No
  * EN: Are you sure you want to exit without saving? / (O) Button: Yes / (X) Button: No */
@@ -106,127 +83,161 @@ static const char gameOverSavePromptText[0x58] = {
     0x6e, 0x3a, 0x20, 0x59, 0x65, 0x73, 0x0a, 0x0a, 0x0c, 0x20, 0x20, 0x80, 0xa1, 0xdf, 0x20, 0x0c, 0x80, 0x80,
     0x80, 0x42, 0x75, 0x74, 0x74, 0x6f, 0x6e, 0x3a, 0x20, 0x4e, 0x6f, 0x00, 0x00, 0x00, 0x00, 0x00};
 
-static u64 TestEnv_0_00369CC0[12] = {0x0000000000000000ULL, 0x5100000500000000ULL, 0x1000000000000004ULL,
-                                     0x000000000000000eULL, 0x0000000000000000ULL, 0x0000000000000050ULL,
-                                     0x0000000000000000ULL, 0x0000000000000051ULL, 0x000001c000000200ULL,
-                                     0x0000000000000052ULL, 0x0000000000000000ULL, 0x0000000000000053ULL};
-
-static GameOverDmaPacket4 TransEnv_1_00369D20 = {
-    .words = {0x0000000000000000ULL, 0x5100000100000000ULL, 0x0800000000007000ULL, 0x0000000000000000ULL}};
-
-static GameOverDmaPacket6 FlushEnv_2_00369D40 = {.words = {0x0000000000000000ULL, 0x5100000200000000ULL,
-                                                           0x1000000000008001ULL, 0x000000000000000eULL,
-                                                           0x0000000000000000ULL, 0x000000000000003fULL}};
-
-static GameOverDmaPacket20 TestEnv_3_00369D70 = {
-    .words = {0x0000000000000000ULL, 0x5000000900000000ULL, 0x80ab400000008001ULL, 0x0000000053531e6eULL,
-              0x0000000000030000ULL, 0x0000000000000047ULL, 0x0000000000000000ULL, 0x0000000000000006ULL,
-              0x0000000000000000ULL, 0x0000000000000042ULL, 0x0000008000000080ULL, 0x0000008000000080ULL,
-              0x0000000000000000ULL, 0x0000000000000000ULL, 0x000071f800006ff8ULL, 0x0000000000000000ULL,
-              0x00001c0000002000ULL, 0x0000000000000000ULL, 0x00008df800008ff8ULL, 0x0000000000000000ULL}};
-
-static GameOverDmaPacket12 TestEnv4 = {.words = {0x0000000000000000ULL, 0x5000000500000000ULL, 0x4023400000008001ULL,
-                                                 0x000000000000551eULL, 0x0000000000000000ULL, 0x0000000000000042ULL,
-                                                 0x0000008000000080ULL, 0x0000008000000080ULL, 0x000071f800006ff8ULL,
-                                                 0x0000000000000000ULL, 0x00008df800008ff8ULL, 0x0000000000000000ULL}};
-
-static GameOverDmaPacket12 TestEnv5 = {.words = {0x0000000000000000ULL, 0x5000000500000000ULL, 0x4023400000008001ULL,
-                                                 0x000000000000551eULL, 0x0000000000000000ULL, 0x0000000000000042ULL,
-                                                 0x0000008000000080ULL, 0x0000008000000080ULL, 0x000071f800006ff8ULL,
-                                                 0x0000000000000000ULL, 0x00008df800008ff8ULL, 0x0000000000000000ULL}};
-
 static char name_6[0x15] = "data\\yajima\\im00.jpg";
 
-/* Sends the packet that presents the frame buffer as the displayed image. */
-static void DrawImage(void *framebuffer) {
-    XglPacket *packet;
+/* The identity of the decoded picture for x1_picture_image. */
+static const char sPictureKey = 0;
 
-    packet = x1_xglPacketGetCurrent();
-    TestEnv_0_00369CC0[4] = ((u64)x1_sRender.buffer_select << 0x25) | ((u64)0x8000 << 0x24);
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkAddDataN(packet, TestEnv_0_00369CC0, 0x18);
-    sceVif1PkRef(packet, TransEnv_1_00369D20.words, 2, 0, 0, 0);
-    sceVif1PkRef(packet, framebuffer, 0x7000, 0, 0x51007000, 0);
-    sceVif1PkRef(packet, TransEnv_1_00369D20.words, 2, 0, 0, 0);
-    sceVif1PkRef(packet, (u8 *)framebuffer + 0x70000, 0x7000, 0, 0x51007000, 0);
-    sceVif1PkRef(packet, FlushEnv_2_00369D40.words, 3, 0, 0, 0);
+/*
+ * Reads a JPEG file and decodes it into the screen's image. The original read the file into
+ * free memory and decoded it into a buffer of the picture's size there (a fixed area for the
+ * game over and the ending, the free resource memory for the intermission). Both buffers now
+ * come from a scope of the game memory that is closed once the image has the pixels. Returns
+ * the image, or null when the picture cannot be shown.
+ */
+static ZrImage *LoadImage(const char *path) {
+    ZmemScope *scope;
+    JpegDecodeControl jpeg;
+    ZrImage *image = 0;
+    u8 *source;
+    u8 *pixels;
+    int file_bytes;
+
+    file_bytes = x1_xglCdGetFileSize(path);
+    if (file_bytes <= 0) {
+        return 0;
+    }
+    scope = zmem_scope_open(ZMEM_SCREEN, "game over picture");
+    source = zmem_alloc(scope,
+                        ((size_t)file_bytes + GAME_OVER_SECTOR_BYTES - 1) / GAME_OVER_SECTOR_BYTES *
+                            GAME_OVER_SECTOR_BYTES,
+                        64, "game over jpeg");
+    pixels = zmem_alloc(scope, GAME_OVER_PICTURE_BYTES, 64, "game over picture");
+    if (source != 0 && pixels != 0) {
+        x1_xglCdReadFile(path, source, 0, 1);
+        memset(&jpeg, 0, sizeof(jpeg));
+        jpeg.source = source;
+        jpeg.destination = pixels;
+        x1_xglJpegDecode(&jpeg);
+        if (jpeg.imageLimits.width > 0 && jpeg.imageLimits.height > 0 &&
+            jpeg.imageLimits.width <= GAME_OVER_PICTURE_WIDTH && jpeg.imageLimits.height <= GAME_OVER_PICTURE_HEIGHT) {
+            image = x1_picture_image(&sPictureKey, jpeg.imageLimits.width, jpeg.imageLimits.height);
+            if (image != 0) {
+                zr_image_update(image, pixels);
+            }
+        }
+    }
+    zmem_scope_close(scope);
+    return image;
 }
 
-/* Sends the packet that draws the back fill over the frame, with alpha clamped to 0 or more. */
+/* Puts the decoded picture into the frame. The original transferred it into the buffer the
+ * frame is drawn into. */
+static void DrawImage(ZrImage *image) {
+    if (image != 0 && x1_screen_frame() != 0) {
+        x1_picture_draw(image, 0, 0, GAME_OVER_PICTURE_WIDTH, GAME_OVER_PICTURE_HEIGHT, 0, 0);
+    }
+}
+
+/* A sprite over the whole picture with the given state, color and texture rectangle. */
+static void DrawScreenSprite(ZrFrame *frame, const ZrState *state, uint32_t rgba, float s1, float t1) {
+    Zr2dVertex corners[2];
+
+    zr_2d_set_state(frame, state);
+    x1_screen_vertex(&corners[0], GAME_OVER_SPRITE_X0, GAME_OVER_SPRITE_Y0, 0, rgba, 0.0f, 0.0f);
+    x1_screen_vertex(&corners[1], GAME_OVER_SPRITE_X1, GAME_OVER_SPRITE_Y1, 0, rgba, s1, t1);
+    zr_2d_sprite(frame, corners);
+}
+
+/*
+ * Draws the flip buffer, which holds the picture shown before the screen began, over the
+ * frame as (Cs - Cd) * FIX + Cd with FIX the alpha clamped to 0 or more: 128 shows the old
+ * picture only, 0 leaves the new one. The depth test always passes and depth 0 is written.
+ */
 static void DrawBack(int alpha) {
-    u64 nonnegative_alpha;
-    u64 gs_frame_address_bits;
+    ZrFrame *frame = x1_screen_frame();
+    ZrState state;
+    uint32_t neutral =
+        x1_screen_rgba(GAME_OVER_COLOR_NEUTRAL, GAME_OVER_COLOR_NEUTRAL, GAME_OVER_COLOR_NEUTRAL, GAME_OVER_COLOR_NEUTRAL);
 
-    nonnegative_alpha = alpha < 0 ? 0 : alpha;
-    gs_frame_address_bits = 0xc800;
-    TestEnv_3_00369D70.words[6] = (0x24120000 | (x1_sRender.framebuffer_page << 5)) | (gs_frame_address_bits << 0x13);
-    TestEnv_3_00369D70.words[8] = (nonnegative_alpha << 32) | 100;
-    FlushCache(0);
-    sceVif1PkRef(x1_xglPacketGetCurrent(), TestEnv_3_00369D70.words, 10, 0, 0, 0);
+    if (frame == 0) {
+        return;
+    }
+    zr_state_default(&state);
+    state.blend = ZR_BLEND_FIXED;
+    state.fixed_alpha = alpha < 0 ? 0 : alpha;
+    state.depth_test = ZR_DEPTH_ALWAYS;
+    state.depth_write = 1;
+    state.texture.kind = ZR_TEXTURE_CAPTURE;
+    state.texture.slot = X1_FRAME_CAPTURE_FLIP;
+    state.texture_function = ZR_TFX_MODULATE;
+    state.texture_alpha = 1;
+    DrawScreenSprite(frame, &state, neutral, 1.0f, 1.0f);
 }
 
-/* Sends a direct packet that copies the screen-height source rectangle of the frame, sized from sRender. */
+/* Darkens the frame: a gray sprite taken off the picture as Cd - Cs * FIX, with FIX the fade
+ * level. At 255 the picture is black. */
+static void DrawFade(int alpha) {
+    ZrFrame *frame = x1_screen_frame();
+    ZrState state;
+    uint32_t gray =
+        x1_screen_rgba(GAME_OVER_COLOR_NEUTRAL, GAME_OVER_COLOR_NEUTRAL, GAME_OVER_COLOR_NEUTRAL, GAME_OVER_COLOR_NEUTRAL);
+
+    if (frame == 0) {
+        return;
+    }
+    zr_state_default(&state);
+    state.blend = ZR_BLEND_FIXED_SUBTRACT;
+    state.fixed_alpha = alpha;
+    state.depth_test = ZR_DEPTH_ALWAYS;
+    state.depth_write = 1;
+    DrawScreenSprite(frame, &state, gray, 0.0f, 0.0f);
+}
+
+/* One frame of the fade-out: present the image, darken it, and wait for the next frame. */
+static void DrawFadeFrame(ZrImage *image, int alpha) {
+    DrawImage(image);
+    DrawFade(alpha);
+    x1_xglSleep();
+}
+
+/*
+ * Keeps the picture for the screen's cross-fade. The original copied the buffer on screen
+ * into the buffer drawn into and into the flip buffer. The render services have one game
+ * target, which already holds the picture of the frame before, and the flip buffer is a
+ * capture of that target at this point of the frame.
+ */
 static int copyframe(void) {
-    XglPacket *packet;
-    u64 *scratch;
+    ZrFrame *frame = x1_screen_frame();
 
-    packet = x1_xglPacketGetCurrent();
-    scratch = (u64 *)SCRATCHPAD_BASE;
-    scratch[0] = 0;
-    scratch[1] = 0x51000009;
-    scratch[2] = ((u64)0x10000000 << 32) | 0x8008;
-    scratch[3] = 14;
-    scratch[4] = (0x80000 | (x1_sRender.width << 5)) | ((u64)x1_sRender.height << 37) | ((u64)0x8000 << 36);
-    scratch[5] = 80;
-    scratch[6] = 0;
-    scratch[7] = 81;
-    scratch[8] = ((u64)GAME_OVER_SCREEN_HEIGHT << 32) | 0x200;
-    scratch[9] = 82;
-    scratch[10] = 2;
-    scratch[11] = 83;
-    scratch[12] = 0;
-    scratch[13] = 63;
-    scratch[14] = (0x80000 | (x1_sRender.width << 5)) | ((u64)x1_sRender.framebuffer_page << 37) | ((u64)0x8000 << 36);
-    scratch[15] = 80;
-    scratch[16] = 2;
-    scratch[17] = 83;
-    scratch[18] = 0;
-    scratch[19] = 63;
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    sceVif1PkAddDirectDataN(packet, scratch, 10);
-    sceVif1PkCloseDirectHLCode(packet);
+    if (frame != 0) {
+        zr_target_capture(frame, X1_FRAME_CAPTURE_FLIP);
+    }
+    return 0;
 }
 
-static void redraw_frame(void *framebuffer) {
+static void redraw_frame(ZrImage *image) {
     x1_xglSleep();
-    DrawImage(framebuffer);
+    DrawImage(image);
     x1_xglSleep();
-    DrawImage(framebuffer);
+    DrawImage(image);
     x1_xglSleep();
 }
 
 /* The ending screen: fade the ending image in, ask whether to save, and
  * either run the save menu or (after a second confirmation) fade out. */
 static void GameEnd(void) {
-    JpegDecodeRequest jpeg;
-    u32 framebuffer = IMAGE_FRAME_BUFFER;
-    u32 jpeg_source = IMAGE_LOAD_BUFFER;
+    ZrImage *image;
     int alpha;
-    /* One local serves as both the fade-in hold counter and the prompt
-     * outcome. Sharing it keeps both in the same register;
-     * a separate outcome local would be allocated to another register. */
+    /* One local serves as both the fade-in hold counter and the prompt outcome. */
     int count;
     int buttons;
 
-    x1_GameLoopState.frame_status = 10;
+    /* The original stored 10 at +0x50 of the record, the map number. */
+    x1_GameLoopState.map_number = 10;
     copyframe();
-    x1_xglCdReadFile(x1_GameEndImagePath, (void *)jpeg_source, 0, 1);
-    memset(&jpeg, 0, sizeof(jpeg));
-    jpeg.source = jpeg_source;
-    jpeg.destination = framebuffer;
-    x1_xglJpegDecode(&jpeg);
-    x1_xglRenderDrawFlipPk(x1_xglPacketGetCurrent());
+    image = LoadImage(x1_GameEndImagePath);
+    x1_xglRenderDrawFlipPk(0);
     x1_xglSleep();
 
     /* Fade the image in, then hold it for 121 more frames. */
@@ -241,18 +252,18 @@ static void GameEnd(void) {
                 break;
             }
         }
-        DrawImage((void *)framebuffer);
+        DrawImage(image);
         DrawBack(alpha);
         x1_xglSleep();
     }
 
     /* Save prompt: circle saves; cross asks to quit, and a second circle confirms it. */
     for (;;) {
-        DrawImage((void *)framebuffer);
+        DrawImage(image);
         x1_xglFontPrint(PROMPT_TEXT_X, PROMPT_TEXT_Y, -1, x1_GameEndSaveQuestion);
         buttons = x1_PadData.half_2a;
         if (buttons & PAD_CIRCLE) {
-            redraw_frame((void *)framebuffer);
+            redraw_frame(image);
             x1_xglStudioMainCameraInit();
             x1_MenuFileMain(0);
             count = END_CHOICE_SAVE;
@@ -262,12 +273,12 @@ static void GameEnd(void) {
             x1_xglSoundEffectNormalDirect(GAME_OVER_SE_BUZZER);
             do {
                 x1_xglSleep();
-                DrawImage((void *)framebuffer);
+                DrawImage(image);
                 x1_xglFontPrint(PROMPT_TEXT_X, PROMPT_TEXT_Y, -1, x1_GameEndQuestion);
             } while (!(x1_PadData.half_2a & (PAD_CIRCLE | PAD_CROSS)));
             if (x1_PadData.half_2a & PAD_CIRCLE) {
                 x1_xglSoundEffectNormalDirect(GAME_OVER_SE_DECIDE);
-                redraw_frame((void *)framebuffer);
+                redraw_frame(image);
                 count = END_CHOICE_QUIT;
                 break;
             }
@@ -277,11 +288,10 @@ static void GameEnd(void) {
     }
 
     if (count == END_CHOICE_QUIT) {
-        /* Fade to black through the TestEnv.4 ALPHA_1 packet. The outcome is
-         * re-checked after every frame. */
+        /* Fade to black. The outcome is checked again after every frame. */
         alpha = GAME_OVER_FADE_OUT_START;
         for (;;) {
-            DRAW_FADE_FRAME(TestEnv4.words, alpha);
+            DrawFadeFrame(image, alpha);
             if (count != END_CHOICE_QUIT) {
                 break;
             }
@@ -297,36 +307,31 @@ static void GameEnd(void) {
     }
     copyframe();
     x1_xglSleep();
+    x1_picture_release(&sPictureKey);
 }
 
 /* The game-over screen: show the game-over image with its stream, then
  * fade picture and stream volume out together. */
 void x1_GameOver(void) {
-    JpegDecodeRequest jpeg;
-    u32 framebuffer;
+    ZrImage *image;
     int alpha;
     int frame_count;
 
-    if (x1_GameLoopState.scene_id == GAME_END_SCENE_ID) {
+    if (x1_GameLoopState.current_event_id == GAME_END_SCENE_ID) {
         GameEnd();
         return;
     }
 
     copyframe();
-    framebuffer = IMAGE_FRAME_BUFFER;
-    /* Read and decode the game-over image into the frame buffer. */
-    x1_xglCdReadFile(x1_GameOverImagePath, (void *)IMAGE_LOAD_BUFFER, 0, 1);
-    memset(&jpeg, 0, sizeof(jpeg));
-    jpeg.source = IMAGE_LOAD_BUFFER;
-    jpeg.destination = framebuffer;
-    x1_xglJpegDecode(&jpeg);
+    /* Read and decode the game-over image. */
+    image = LoadImage(x1_GameOverImagePath);
 
-    if (x1_GameLoopState.scene_id != GAME_END_SCENE_ID) {
+    if (x1_GameLoopState.current_event_id != GAME_END_SCENE_ID) {
         x1_xglSoundStreamOpenVagStereoParam(0, x1_GameOverStreamPath, GAME_OVER_STREAM_PITCH, GAME_OVER_STREAM_VOLUME);
     }
 
     alpha = GAME_OVER_FADE_COVER;
-    x1_xglRenderDrawFlipPk(x1_xglPacketGetCurrent());
+    x1_xglRenderDrawFlipPk(0);
     frame_count = 0;
     x1_xglSleep();
 
@@ -341,7 +346,7 @@ void x1_GameOver(void) {
                 break;
             }
         }
-        DrawImage((void *)framebuffer);
+        DrawImage(image);
         DrawBack(alpha);
         if (x1_xglSoundStreamMain() >= 0) {
             frame_count = 0;
@@ -350,14 +355,11 @@ void x1_GameOver(void) {
     }
     x1_xglSleep();
 
-    /* Fade the picture to black through the TestEnv.5 ALPHA_1 packet while
-     * the stream volume falls with it. */
+    /* Fade the picture to black while the stream volume falls with it. */
     alpha = GAME_OVER_FADE_OUT_START;
     for (;;) {
-        DrawImage((void *)framebuffer);
-        TestEnv5.words[4] = GS_ALPHA(2, 0, 2, 1, alpha);
-        FlushCache(0);
-        sceVif1PkRef(x1_xglPacketGetCurrent(), TestEnv5.words, 6, 0, 0, 0);
+        DrawImage(image);
+        DrawFade(alpha);
         x1_SsdSetVagStreamVolume(-1, (GAME_OVER_FADE_OUT_MAX - alpha) >> 1, 0);
         x1_xglSoundStreamMain();
         x1_xglSleep();
@@ -374,6 +376,7 @@ void x1_GameOver(void) {
     copyframe();
     x1_xglSleep();
     x1_xglSleep();
+    x1_picture_release(&sPictureKey);
 }
 
 /*
@@ -381,30 +384,23 @@ void x1_GameOver(void) {
  * offers the save prompt: circle opens the save menu, cross continues.
  */
 void x1_Intermission(int chapter) {
-    JpegDecodeRequest jpeg;
-    u32 framebuffer;
-    u32 jpeg_source;
+    ZrImage *image;
     int alpha;
     int count;
     int buttons;
 
-    if (x1_GameLoopState.play_mode == 1) {
+    if (x1_GameLoopState.kindDetail == 1) {
         return;
     }
-    x1_GameLoopState.frame_status = chapter + 1;
+    /* The original stored chapter + 1 at +0x50 of the record, the map number. */
+    x1_GameLoopState.map_number = chapter + 1;
     alpha = GAME_OVER_FADE_COVER;
     copyframe();
     count = 0;
-    framebuffer = x1_GameResourceGetFreeAddr();
-    jpeg_source = framebuffer + INTERMISSION_LOAD_OFFSET;
     name_6[INTERMISSION_NAME_ONES] = chapter % 10 + '0';
     name_6[INTERMISSION_NAME_TENS] = chapter / 10 % 10 + '0';
-    x1_xglCdReadFile(name_6, (void *)jpeg_source, 0, 1);
-    memset(&jpeg, 0, sizeof(jpeg));
-    jpeg.source = jpeg_source;
-    jpeg.destination = framebuffer;
-    x1_xglJpegDecode(&jpeg);
-    x1_xglRenderDrawFlipPk(x1_xglPacketGetCurrent());
+    image = LoadImage(name_6);
+    x1_xglRenderDrawFlipPk(0);
     x1_xglSleep();
 
     for (;;) {
@@ -416,25 +412,25 @@ void x1_Intermission(int chapter) {
                 break;
             }
         }
-        DrawImage((void *)framebuffer);
+        DrawImage(image);
         DrawBack(alpha);
         x1_xglSleep();
     }
 
     /* Save prompt for the intermission: circle opens the save menu, cross continues. */
     for (;;) {
-        DrawImage((void *)framebuffer);
+        DrawImage(image);
         x1_xglFontPrint(PROMPT_TEXT_X, PROMPT_TEXT_Y, -1, gameOverSavePromptText);
         buttons = x1_PadData.half_2a;
         if (buttons & PAD_CIRCLE) {
-            redraw_frame((void *)framebuffer);
+            redraw_frame(image);
             x1_xglStudioMainCameraInit();
             x1_MenuFileMain(0);
             break;
         }
         if (buttons & PAD_CROSS) {
             x1_xglSoundEffectNormalDirect(GAME_OVER_SE_BUZZER);
-            redraw_frame((void *)framebuffer);
+            redraw_frame(image);
             break;
         }
         x1_xglSleep();
@@ -442,4 +438,5 @@ void x1_Intermission(int chapter) {
     x1_GameResourceReset(0);
     copyframe();
     x1_xglSleep();
+    x1_picture_release(&sPictureKey);
 }

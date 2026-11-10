@@ -1,16 +1,21 @@
 #include "common.h"
 #include "shared.h"
 #include "main/control_entry.h"
-#include "main/game_id_light_set.h"
 #include "main/game_bg_draw_type.h"
+#include "main/game_loop_state.h"
 #include "main/xgl_2.h"
+#include "main/xgl_light.h"
 #include "main/xgl_render.h"
+#include "x1_field_screens.h"
+#include "x1_picture.h"
 
-#define GAME_BG_DRAW_TYPE1_SCRATCH ((GameBgDrawType1Packet *)SCRATCHPAD_BASE)
+/*
+ * The backgrounds of the stages that have no map to draw behind the scene: none (type 0),
+ * streaks flying out of the centre (type 1) and four rings of bands with a scrolling star
+ * texture (type 2). The entries install the draw as the field loop's clear callback.
+ */
 
 #define GAME_BG_PARTICLE_MAX 256
-#define GAME_BG_GIF_EOP_NREG_1_REG_AD 0x51000004
-#define GAME_BG_VIF_DIRECT_COMMAND 0x8001
 #define GAME_BG_CLEAR_COLOR 0x80000000
 /* Scrolling star texture: 64 rows of 32 texels. */
 #define GAME_BG_STAR_TEXTURE_WIDTH 32
@@ -18,127 +23,15 @@
 #define GAME_BG_STAR_TEXTURE_PIXELS (GAME_BG_STAR_TEXTURE_WIDTH * GAME_BG_STAR_TEXTURE_HEIGHT)
 #define GAME_BG_STAR_COLOR_MASK 0xBFBFBF
 #define GAME_BG_STAR_COLOR_BASE 0x80404040
+#define GAME_BG_COLOR_NEUTRAL 128
 
-/* Hardware-reserved bits are not C padding. */
-typedef struct GameBgSetupEnvironment {
-    unsigned int vif_nops[3];
-    struct {
-        unsigned int quadwords : 16;
-        unsigned int count : 8;
-        unsigned int command : 7;
-        unsigned int interrupt : 1;
-    } directhl;
-    struct {
-        x1_u64 loop_count : 15;
-        x1_u64 end_of_packet : 1;
-        x1_u64 reserved_10 : 30;
-        x1_u64 primitive_enable : 1;
-        x1_u64 x1_primitive : 11;
-        x1_u64 format : 2;
-        x1_u64 register_count : 4;
-    } gif_tag;
-    x1_u64 gif_registers;
-    struct {
-        x1_u64 source_color : 2;
-        x1_u64 subtract_color : 2;
-        x1_u64 alpha_source : 2;
-        x1_u64 add_color : 2;
-        x1_u64 reserved_08 : 24;
-        x1_u64 fixed_alpha : 8;
-        x1_u64 reserved_28 : 24;
-        x1_u64 address;
-    } alpha;
-    struct {
-        x1_u64 alpha_test_enable : 1;
-        x1_u64 alpha_test_method : 3;
-        x1_u64 alpha_reference : 8;
-        x1_u64 alpha_fail : 2;
-        x1_u64 destination_alpha_test_enable : 1;
-        x1_u64 destination_alpha_test_method : 1;
-        x1_u64 depth_test_enable : 1;
-        x1_u64 depth_test_method : 2;
-        x1_u64 reserved_13 : 45;
-        x1_u64 address;
-    } test;
-    struct {
-        x1_u64 texture_base : 14;
-        x1_u64 buffer_width : 6;
-        x1_u64 pixel_format : 6;
-        x1_u64 width_log2 : 4;
-        x1_u64 height_log2 : 4;
-        x1_u64 color_components : 1;
-        x1_u64 texture_function : 2;
-        x1_u64 clut_base : 14;
-        x1_u64 clut_pixel_format : 4;
-        x1_u64 clut_storage : 1;
-        x1_u64 clut_offset : 5;
-        x1_u64 clut_load : 3;
-        x1_u64 address;
-    } tex0;
-    struct {
-        x1_u64 lod_method : 1;
-        x1_u64 reserved_01 : 1;
-        x1_u64 maximum_mipmap_level : 3;
-        x1_u64 magnification_filter : 1;
-        x1_u64 minification_filter : 3;
-        x1_u64 automatic_mipmap_base : 1;
-        x1_u64 reserved_0a : 9;
-        x1_u64 lod_scale : 2;
-        x1_u64 reserved_15 : 11;
-        x1_u64 lod_bias : 12;
-        x1_u64 reserved_2c : 20;
-        x1_u64 address;
-    } tex1;
-    struct {
-        x1_u64 wrap_s : 2;
-        x1_u64 wrap_t : 2;
-        x1_u64 minimum_u : 10;
-        x1_u64 maximum_u : 10;
-        x1_u64 minimum_v : 10;
-        x1_u64 maximum_v : 10;
-        x1_u64 reserved_2c : 20;
-        x1_u64 address;
-    } clamp;
-    struct {
-        x1_u64 source_base : 14;
-        x1_u64 reserved_0e : 2;
-        x1_u64 source_width : 6;
-        x1_u64 reserved_16 : 2;
-        x1_u64 source_format : 6;
-        x1_u64 reserved_1e : 2;
-        x1_u64 destination_base : 14;
-        x1_u64 reserved_2e : 2;
-        x1_u64 destination_width : 6;
-        x1_u64 reserved_36 : 2;
-        x1_u64 destination_format : 6;
-        x1_u64 reserved_3e : 2;
-        x1_u64 address;
-    } bitbltbuf;
-    struct {
-        x1_u64 source_x : 11;
-        x1_u64 reserved_0b : 5;
-        x1_u64 source_y : 11;
-        x1_u64 reserved_1b : 5;
-        x1_u64 destination_x : 11;
-        x1_u64 reserved_2b : 5;
-        x1_u64 destination_y : 11;
-        x1_u64 pixel_order : 2;
-        x1_u64 reserved_3d : 3;
-        x1_u64 address;
-    } trxpos;
-    struct {
-        x1_u64 width : 12;
-        x1_u64 reserved_0c : 20;
-        x1_u64 height : 12;
-        x1_u64 reserved_2c : 20;
-        x1_u64 address;
-    } trxreg;
-    struct {
-        x1_u64 direction : 2;
-        x1_u64 reserved_02 : 62;
-        x1_u64 address;
-    } trxdir;
-} GameBgSetupEnvironment;
+/* The clear sprite: black with alpha 0 over the whole drawing space at a depth beyond the
+ * buffer, which the buffer took as its largest value. */
+#define GAME_BG_CLEAR_X0 0x6FF8
+#define GAME_BG_CLEAR_Y0 0x71F7
+#define GAME_BG_CLEAR_X1 0x8FF8
+#define GAME_BG_CLEAR_Y1 0x8DF7
+#define GAME_BG_CLEAR_DEPTH 0x40000000u
 
 typedef struct GameBgDrawType1Particle {
     u16 x;
@@ -157,140 +50,6 @@ typedef struct GameBgDrawType1Parameters {
     GameBgDrawType1Particle particles[GAME_BG_PARTICLE_MAX];
 } GameBgDrawType1Parameters;
 
-typedef struct GameLoopBackgroundCallbacks {
-    u8 unmodeled_00[0x2c];
-    void (*background_draw)(void);
-    void (*background_sync)(void);
-    u8 unmodeled_34[0x2a030 - 0x34];
-} GameLoopBackgroundCallbacks;
-
-typedef struct GameBgDrawType1PacketHeader {
-    u32 header_pad_00[3];
-    u32 gif_tag;
-    u32 vif_command;
-    u32 packet_header_14;
-    u32 packet_header_18;
-    u32 header_pad_1c;
-    u64 register_pair_20;
-    u64 register_pair_28;
-    u64 register_pair_30;
-    u64 register_pair_38;
-    u32 vu_memory_address;
-    u32 gs_mode;
-    u32 gs_registers;
-    u32 header_pad_4c;
-} GameBgDrawType1PacketHeader;
-
-typedef struct GameBgDrawType1Vertex {
-    u32 start_st[4];
-    u32 x;
-    u32 y;
-    u32 start_zw[2];
-    u32 red;
-    u32 green;
-    u32 blue;
-    u32 alpha;
-    u32 end_x;
-    u32 end_y;
-    u32 end_zw[2];
-} GameBgDrawType1Vertex;
-
-typedef struct GameBgDrawType1Packet {
-    GameBgDrawType1PacketHeader header;
-    GameBgDrawType1Vertex vertices[1];
-} GameBgDrawType1Packet;
-
-typedef struct GameBgScreenPosition {
-    int x;
-    int y;
-    int z;
-} GameBgScreenPosition;
-
-typedef struct GameBgProjectedPoint {
-    GameBgScreenPosition position;
-    float q;
-} GameBgProjectedPoint;
-
-typedef struct GameBgGsPosition {
-    unsigned int x;
-    unsigned int y;
-    unsigned int z;
-    unsigned int control;
-} GameBgGsPosition;
-
-typedef struct GameBgTextureCoordinates {
-    float s;
-    float t;
-    float q;
-    unsigned int unmodeled_0c;
-} GameBgTextureCoordinates;
-
-typedef struct GameBgGsColorComponent {
-    unsigned int value : 8;
-    unsigned int reserved : 24;
-} GameBgGsColorComponent;
-
-typedef struct GameBgBandVertex {
-    GameBgTextureCoordinates texture;
-    GameBgGsColorComponent red;
-    GameBgGsColorComponent green;
-    GameBgGsColorComponent blue;
-    GameBgGsColorComponent alpha;
-    GameBgGsPosition position;
-} GameBgBandVertex;
-
-typedef struct GameBgGifTagWord {
-    x1_u64 loop_count : 15;
-    x1_u64 end_of_packet : 1;
-    x1_u64 reserved_10 : 16;
-    x1_u64 reserved_20 : 14;
-    x1_u64 primitive_enable : 1;
-    x1_u64 x1_primitive : 11;
-    x1_u64 format : 2;
-    x1_u64 register_count : 4;
-} GameBgGifTagWord;
-
-typedef struct GameBgGifRegisterList {
-    x1_u64 front_start_texture : 4;
-    x1_u64 front_start_color : 4;
-    x1_u64 front_start_position : 4;
-    x1_u64 back_start_texture : 4;
-    x1_u64 back_start_color : 4;
-    x1_u64 back_start_position : 4;
-    x1_u64 front_end_texture : 4;
-    x1_u64 front_end_color : 4;
-    x1_u64 front_end_position : 4;
-    x1_u64 back_end_texture : 4;
-    x1_u64 back_end_color : 4;
-    x1_u64 back_end_position : 4;
-    x1_u64 unused_registers : 16;
-} GameBgGifRegisterList;
-
-typedef struct GameBgGifTag {
-    GameBgGifTagWord tag;
-    GameBgGifRegisterList registers;
-} GameBgGifTag;
-
-typedef struct GameBgBandPacketHeader {
-    unsigned long long vif_nops;
-    x1_u64 vif_command;
-    GameBgGifTag gif;
-} GameBgBandPacketHeader;
-
-typedef struct GameBgBandPacket {
-    GameBgBandPacketHeader header;
-    GameBgBandVertex vertices[4];
-} GameBgBandPacket;
-
-typedef struct GameBgBandScratch {
-    Vector4 points[4];
-    unsigned char unmodeled_40[64];
-    GameBgProjectedPoint projected[4];
-    unsigned char unmodeled_c0[64];
-    GameBgBandPacketHeader header;
-    GameBgBandVertex vertices[4];
-} GameBgBandScratch;
-
 typedef struct GameBgBand {
     float angular_velocity;
     float texture_velocity;
@@ -305,7 +64,10 @@ typedef struct GameBgDepth {
     unsigned int unmodeled_04;
 } GameBgDepth;
 
-typedef struct GameBgBandTexture GameBgBandTexture;
+/* The star texture: 32 by 64 texels, red in the low byte, alpha on the original scale. */
+typedef struct GameBgBandTexture {
+    unsigned int pixels[GAME_BG_STAR_TEXTURE_PIXELS];
+} GameBgBandTexture;
 
 typedef struct GameBgBandParameters {
     unsigned char initialized;
@@ -320,81 +82,77 @@ typedef struct GameBgBandParameters {
     GameBgBandTexture *texture_packet;
 } GameBgBandParameters;
 
-struct GameBgBandTexture {
-    unsigned int header[8];
-    unsigned int pixels[GAME_BG_STAR_TEXTURE_PIXELS];
-};
+/* A point of the screen as the perspective transform gives it: x and y in the drawing space
+ * with 4 fraction bits, the depth, and q, the inverse of w. */
+typedef struct GameBgProjectedPoint {
+    int x;
+    int y;
+    int z;
+    float q;
+} GameBgProjectedPoint;
 
-struct StageBackground;
-
-extern GameLoopBackgroundCallbacks x1_GameLoopState;
-
-void x1_GameBgDrawType1(void);
-extern void sceVif1PkCnt(XglPacket *packet, int count);
-extern void sceVif1PkAddDataN(XglPacket *packet, const void *data, int count);
-
-extern void x1_xglRotTransPersN(GameBgProjectedPoint *destination, Matrix4 *matrix, const Vector4 *source, int count,
-                             int mode);
-
-static unsigned char TestEnv_0_00367AA0[0x60] = {
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x05, 0x00, 0x00, 0x51,
-    0x01, 0x80, 0x00, 0x00, 0x00, 0x40, 0x03, 0x40, 0x1E, 0x55, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x01, 0x10, 0x07, 0x00, 0x00, 0x00, 0x00, 0x00, 0x47, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0xF8, 0x6F, 0x00, 0x00, 0xF7, 0x71, 0x00, 0x00, 0x00, 0x00, 0x00, 0x40, 0x00, 0x00, 0x00, 0x00,
-    0xF8, 0x8F, 0x00, 0x00, 0xF7, 0x8D, 0x00, 0x00, 0x00, 0x00, 0x00, 0x40, 0x00, 0x00, 0x00, 0x00};
-
-/* Original name TestEnv.1: GS setup data sent as 11 quadwords by GameBgDrawType2. */
-static GameBgSetupEnvironment TestEnv_1_00367B00[1] = {
-    {.directhl = {.quadwords = 10, .command = 0x51},
-     .gif_tag = {.loop_count = 9, .end_of_packet = 1, .format = 0, .register_count = 1},
-     .gif_registers = 0x0e,
-     .alpha = {.source_color = 0, .subtract_color = 2, .alpha_source = 0, .add_color = 1, .address = 0x42},
-     .test = {.alpha_test_enable = 1, .alpha_fail = 1, .depth_test_enable = 1, .depth_test_method = 3, .address = 0x47},
-     .tex0 = {.texture_base = 0x3800,
-              .buffer_width = 8,
-              .pixel_format = 0,
-              .width_log2 = 5,
-              .height_log2 = 6,
-              .color_components = 1,
-              .texture_function = 0,
-              .clut_load = 1,
-              .address = 0x06},
-     .tex1 = {.magnification_filter = 1, .minification_filter = 1, .address = 0x14},
-     .clamp = {.wrap_s = 0, .wrap_t = 0, .address = 0x08},
-     .bitbltbuf = {.destination_base = 0x3800, .destination_width = 8, .destination_format = 0, .address = 0x50},
-     .trxpos =
-         {.source_x = 0, .source_y = 0, .destination_x = 0, .destination_y = 0, .pixel_order = 0, .address = 0x51},
-     .trxreg = {.width = 32, .height = 64, .address = 0x52},
-     .trxdir = {.direction = 0, .address = 0x53}}};
+/* The perspective transform of main/xgl_2.c. */
+extern void x1_xglRotTransPersN(Vector4 *destination, Matrix4 matrix, const Vector4 *points, int count, int cameraId);
 
 GameBgDrawType1Parameters x1_GameBgDrawType1Param = {0};
 
 GameBgBandParameters x1_GameBgDrawType2Param = {0};
 
-IdLightSet x1_GameIdLight[16] = {0};
+/* Light presets of the field, set by the scripts and read by GameIdLightSet. */
+StudioLight x1_GameIdLight[16] = {0};
 
+/* The star texture's pixels. The original took them from behind WorkEnd, with the header of
+ * their transfer in front. */
+static GameBgBandTexture sStarTexture;
+
+/*
+ * The clear: a sprite over the whole picture in black with alpha 0, untextured and not
+ * blended, with an alpha test that never passes and then writes color and alpha only, and
+ * the depth test "greater" at the largest depth. Everything not at the nearest depth goes.
+ */
 static void clear(void) {
-    sceVif1PkRef(x1_xglPacketGetCurrent(), TestEnv_0_00367AA0, 6, 0, 0, 0);
+    ZrFrame *frame = x1_screen_frame();
+    ZrState state;
+    Zr2dVertex corners[2];
+    uint32_t black = x1_screen_rgba(0, 0, 0, 0);
+
+    if (frame == 0) {
+        return;
+    }
+    zr_state_default(&state);
+    state.alpha_test = ZR_ATEST_NEVER;
+    state.alpha_fail = ZR_AFAIL_COLOR_ONLY;
+    state.depth_test = ZR_DEPTH_GREATER;
+    state.depth_write = 0;
+    zr_2d_set_state(frame, &state);
+    x1_screen_vertex(&corners[0], GAME_BG_CLEAR_X0, GAME_BG_CLEAR_Y0, GAME_BG_CLEAR_DEPTH, black, 0.0f, 0.0f);
+    x1_screen_vertex(&corners[1], GAME_BG_CLEAR_X1, GAME_BG_CLEAR_Y1, GAME_BG_CLEAR_DEPTH, black, 0.0f, 0.0f);
+    zr_2d_sprite(frame, corners);
 }
 
 /* Background draw type 0 draws nothing; Game calls it directly. */
 void x1_GameBgDrawType0(void) {}
 
-/* Empty background sync hook, installed at GameLoopState+0x30 by both entries. */
+/* Empty background sync hook, installed as the map draw callback by both entries. */
 static void nullfunc(void) {}
 
 /*
- * Draws the type 1 particle background: moves each particle, respawns those
- * that leave the visible area, and sends a start and end vertex per particle.
+ * Draws the type 1 particle background: moves each particle, respawns those that leave the
+ * visible area, and draws each as a line from its position to the next one, black with alpha
+ * 0 at the start and white with alpha 0x80 at the end. Positions are those of the drawing
+ * space. Lines are blended by the vertex alpha with the depth test "greater or equal" at
+ * depth 0, and the alpha test never passes and then writes color and alpha only.
+ *
+ * The original asked the hardware to smooth the edges of the lines, which the render
+ * services do not offer: the lines are drawn without it.
  */
 void x1_GameBgDrawType1(void) {
-    GameBgDrawType1Packet *scratch;
-    XglPacket *packet;
+    ZrFrame *frame;
+    ZrState state;
+    Zr2dVertex line[2];
     int i;
     int j;
     int k;
-    GameBgDrawType1Vertex *vertex;
     GameBgDrawType1Parameters *param = &x1_GameBgDrawType1Param;
 
     switch (param->initialized) {
@@ -421,48 +179,25 @@ void x1_GameBgDrawType1(void) {
             }
         }
         clear();
-        packet = x1_xglPacketGetCurrent();
-        /* Fill the packet header, then one vertex pair per particle. */
-        scratch = GAME_BG_DRAW_TYPE1_SCRATCH;
-        scratch->header.header_pad_00[0] = 0;
-        scratch->header.header_pad_00[1] = 0;
-        scratch->header.header_pad_00[2] = 0;
-        scratch->header.gif_tag = GAME_BG_GIF_EOP_NREG_1_REG_AD + param->particle_count * 4;
-        scratch->header.vif_command = GAME_BG_VIF_DIRECT_COMMAND;
-        scratch->header.packet_header_14 = 0x20000000;
-        scratch->header.packet_header_18 = 0xEE;
-        scratch->header.header_pad_1c = 0;
-        scratch->header.register_pair_20 = 0x53001;
-        scratch->header.register_pair_28 = 0x47;
-        scratch->header.register_pair_30 = 0x44;
-        scratch->header.register_pair_38 = 0x42;
-        scratch->header.vu_memory_address = 0x8000 + param->particle_count;
-        scratch->header.gs_mode = 0x4044C000;
-        scratch->header.gs_registers = 0x5151;
-        scratch->header.header_pad_4c = 0;
-        vertex = scratch->vertices;
-        for (k = 0; k < param->particle_count; k++) {
-            vertex->start_st[0] = 0;
-            vertex->start_st[1] = 0;
-            vertex->start_st[2] = 0;
-            vertex->start_st[3] = 0;
-            vertex->x = param->particles[k].x;
-            vertex->y = param->particles[k].y;
-            vertex->start_zw[0] = 0;
-            vertex->start_zw[1] = 0;
-            vertex->red = 255;
-            vertex->green = 255;
-            vertex->blue = 255;
-            vertex->alpha = 128;
-            vertex->end_zw[0] = 0;
-            vertex->end_zw[1] = 0;
-            vertex->end_x = param->particles[k].x + param->particles[k].velocity_x;
-            vertex->end_y = param->particles[k].y + param->particles[k].velocity_y;
-            vertex++;
+        frame = x1_screen_frame();
+        if (frame == 0) {
+            break;
         }
-        sceVif1PkCnt(packet, 0);
-        sceVif1PkAddDataN(packet, scratch, param->particle_count * 16 + 20);
-        packet = 0;
+        zr_state_default(&state);
+        state.blend = ZR_BLEND_NORMAL;
+        state.alpha_test = ZR_ATEST_NEVER;
+        state.alpha_fail = ZR_AFAIL_COLOR_ONLY;
+        state.depth_test = ZR_DEPTH_GEQUAL;
+        state.depth_write = 0;
+        zr_2d_set_state(frame, &state);
+        for (k = 0; k < param->particle_count; k++) {
+            x1_screen_vertex(&line[0], param->particles[k].x, param->particles[k].y, 0, x1_screen_rgba(0, 0, 0, 0),
+                             0.0f, 0.0f);
+            x1_screen_vertex(&line[1], (u16)(param->particles[k].x + param->particles[k].velocity_x),
+                             (u16)(param->particles[k].y + param->particles[k].velocity_y), 0,
+                             x1_screen_rgba(255, 255, 255, 128), 0.0f, 0.0f);
+            zr_2d_lines(frame, line, 2);
+        }
         break;
     }
 }
@@ -473,24 +208,58 @@ void x1_GameBgDrawType1Entry(void) {
     x1_GameBgDrawType1Param.entry_clear[1] = 0;
     x1_GameBgDrawType1Param.spawn_x = -32768;
     x1_GameBgDrawType1Param.entry_clear[0] = 0;
-    x1_GameLoopState.background_draw = x1_GameBgDrawType1;
-    x1_GameLoopState.background_sync = nullfunc;
+    x1_GameLoopState.clear_callback = x1_GameBgDrawType1;
+    x1_GameLoopState.map_draw_callback = nullfunc;
     x1_GameBgDrawType1Param.spawn_y = -32768;
     x1_GameBgDrawType1Param.initialized = 0;
 }
 
+/* Hands the star texture to its image, as the original sent it to texture memory each frame. */
+static ZrImage *star_texture_upload(const GameBgBandTexture *texture) {
+    static unsigned char rgba[GAME_BG_STAR_TEXTURE_PIXELS * 4];
+    ZrImage *image;
+    int i;
+
+    image = x1_picture_image(&x1_GameBgDrawType2Param, GAME_BG_STAR_TEXTURE_WIDTH, GAME_BG_STAR_TEXTURE_HEIGHT);
+    if (image == 0) {
+        return 0;
+    }
+    for (i = 0; i < GAME_BG_STAR_TEXTURE_PIXELS; i++) {
+        rgba[i * 4 + 0] = texture->pixels[i] & 0xFF;
+        rgba[i * 4 + 1] = (texture->pixels[i] >> 8) & 0xFF;
+        rgba[i * 4 + 2] = (texture->pixels[i] >> 16) & 0xFF;
+        rgba[i * 4 + 3] = (texture->pixels[i] >> 24) & 0xFF;
+    }
+    zr_image_update(image, rgba);
+    return image;
+}
+
+/* The transform's result for one point. The routine leaves x and y as integers with 4
+ * fraction bits, z as an integer and w as q in the four lanes. */
+static void projected_point(GameBgProjectedPoint *point, const Vector4 *lanes) {
+    memcpy(&point->x, &lanes->x, sizeof(int));
+    memcpy(&point->y, &lanes->y, sizeof(int));
+    memcpy(&point->z, &lanes->z, sizeof(int));
+    point->q = lanes->w;
+}
+
 /*
- * Draws the band background. The first call builds the star texture; every
- * call scrolls it, updates the band phases and point rings, and emits the
- * band quad strips.
+ * Draws the band background. The first call builds the star texture; every call scrolls it,
+ * updates the band phases and point rings, and draws the bands: for each band and each of
+ * six depth segments a ring of quads, textured with the stars in perspective, added to the
+ * picture as Cs * As + Cd with the depth test "greater" and no depth write.
  */
 void x1_GameBgDrawType2(void) {
     float point_component;
-    x1_u64 vif_command;
-    XglPacket *packet = x1_xglPacketGetCurrent();
     GameBgBandParameters *param = &x1_GameBgDrawType2Param;
     GameBgBandTexture *texture;
-    GameBgBandScratch *scratch;
+    ZrFrame *frame;
+    ZrImage *image;
+    ZrState state;
+    Vector4 points[4];
+    Vector4 lanes[4];
+    GameBgProjectedPoint projected[4];
+    Zr2dVertex strip[4];
     unsigned int *row;
     unsigned int *source_pixel;
     unsigned int *destination_pixel;
@@ -525,16 +294,7 @@ void x1_GameBgDrawType2(void) {
     switch (param->initialized) {
     case 0:
         x1_xglRenderClearColor(GAME_BG_CLEAR_COLOR);
-        param->texture_packet = (GameBgBandTexture *)(((unsigned int)x1_WorkEnd + 15) & ~15);
-        x1_WorkEnd = (unsigned char *)(param->texture_packet + 1);
-        param->texture_packet->header[3] = 0x51000201;
-        param->texture_packet->header[4] = 0x8200;
-        param->texture_packet->header[5] = 0x08000000;
-        param->texture_packet->header[0] = 0;
-        param->texture_packet->header[1] = 0;
-        param->texture_packet->header[2] = 0;
-        param->texture_packet->header[6] = 0;
-        param->texture_packet->header[7] = 0;
+        param->texture_packet = &sStarTexture;
         row = param->texture_packet->pixels;
         for (texture_row = 0; texture_row < GAME_BG_STAR_TEXTURE_HEIGHT; texture_row++) {
             for (j = 31; j >= 0; j--) {
@@ -598,21 +358,28 @@ void x1_GameBgDrawType2(void) {
         color = x1_xglLRand();
         star &= 31;
         destination_pixel[star] = (color & GAME_BG_STAR_COLOR_MASK) + GAME_BG_STAR_COLOR_BASE;
-        sceVif1PkRef(packet, TestEnv_1_00367B00, 11, 0, 0, 0);
-        sceVif1PkCnt(packet, 0);
-        sceVif1PkAddDataN(packet, param->texture_packet, 2056);
-        scratch = (GameBgBandScratch *)SCRATCHPAD_BASE;
-        {
-            vif_command = 0x5100000d00000000UL;
-            {
-                GameBgGifTagWord gif_tag = {1, 1, 0, 0, 1, 92, 0, 12};
-                GameBgGifRegisterList gif_registers = {2, 1, 5, 2, 1, 5, 2, 1, 5, 2, 1, 5, 0};
-                scratch->header.gif.registers = gif_registers;
-                scratch->header.vif_command = vif_command;
-                scratch->header.gif.tag = gif_tag;
-                scratch->header.vif_nops = 0;
-            }
+
+        /* The texture: the stars sampled linearly and repeated, their alpha taking part. */
+        frame = x1_screen_frame();
+        image = frame != 0 ? star_texture_upload(texture) : 0;
+        if (image == 0) {
+            return;
         }
+        zr_state_default(&state);
+        state.blend = ZR_BLEND_ADD;
+        state.alpha_test = ZR_ATEST_NEVER;
+        state.alpha_fail = ZR_AFAIL_COLOR_ONLY;
+        state.depth_test = ZR_DEPTH_GREATER;
+        state.depth_write = 0;
+        state.texture.kind = ZR_TEXTURE_IMAGE;
+        state.texture.image = image;
+        state.texture_function = ZR_TFX_MODULATE;
+        state.texture_alpha = 1;
+        state.filter_linear = 1;
+        state.clamp_u = 0;
+        state.clamp_v = 0;
+        zr_2d_set_state(frame, &state);
+
         /* One quad strip per band and depth segment, one quad per ring point. */
         for (draw_band_index = 0; draw_band_index < 4; draw_band_index++) {
             for (depth_index = 0; depth_index < 6; depth_index++) {
@@ -624,122 +391,65 @@ void x1_GameBgDrawType2(void) {
                     s_end = x1_I2F(point_index + 1) * 7.0f / x1_I2F(param->point_count);
                     if (point_index == 0) {
                         point_x = param->bands[draw_band_index].coordinates[(param->point_count - 1) * 2];
-                        scratch->points[1].x = point_x;
+                        points[1].x = point_x;
                     } else {
                         point_x = param->bands[draw_band_index].coordinates[(point_index - 1) * 2];
-                        scratch->points[1].x = point_x;
+                        points[1].x = point_x;
                     }
-                    point_component = scratch->points[1].x;
-                    scratch->points[0].x = point_component;
+                    point_component = points[1].x;
+                    points[0].x = point_component;
                     point_x = param->bands[draw_band_index].coordinates[point_index * 2];
-                    scratch->points[3].x = point_x;
-                    scratch->points[2].x = point_x;
+                    points[3].x = point_x;
+                    points[2].x = point_x;
                     if (point_index == 0) {
-                        scratch->points[1].y =
-                            param->bands[draw_band_index].coordinates[(param->point_count - 1) * 2 + 1];
+                        points[1].y = param->bands[draw_band_index].coordinates[(param->point_count - 1) * 2 + 1];
                     } else {
-                        scratch->points[1].y = param->bands[draw_band_index].coordinates[(point_index - 1) * 2 + 1];
+                        points[1].y = param->bands[draw_band_index].coordinates[(point_index - 1) * 2 + 1];
                     }
-                    scratch->points[0].y = scratch->points[1].y;
+                    points[0].y = points[1].y;
                     point_y = param->bands[draw_band_index].coordinates[point_index * 2 + 1];
-                    scratch->points[3].y = point_y;
-                    scratch->points[2].y = point_y;
+                    points[3].y = point_y;
+                    points[2].y = point_y;
                     front_z = -param->depths[depth_index].z;
-                    scratch->points[2].z = front_z;
-                    scratch->points[0].z = front_z;
+                    points[2].z = front_z;
+                    points[0].z = front_z;
                     point_component = -param->depths[depth_index + 1].z;
-                    scratch->points[3].z = point_component;
-                    scratch->points[1].z = point_component;
-                    scratch->points[0].w = scratch->points[1].w = scratch->points[2].w = scratch->points[3].w = 1.0f;
-                    x1_xglRotTransPersN(scratch->projected, 0, scratch->points, 4, 0);
+                    points[3].z = point_component;
+                    points[1].z = point_component;
+                    points[0].w = points[1].w = points[2].w = points[3].w = 1.0f;
+                    x1_xglRotTransPersN(lanes, 0, points, 4, 0);
+                    for (clip_index = 0; clip_index < 4; clip_index++) {
+                        projected_point(&projected[clip_index], &lanes[clip_index]);
+                    }
                     clipped = 0;
-                    clip_index = 0;
                     /* Skip the quad if a projected point leaves the 16-bit screen range or has negative z. */
-                    do {
-                        if (clip_index >= 4) {
-                            break;
-                        }
-                        if ((scratch->projected[clip_index].position.x & 0xFFFF0000) != 0 ||
-                            (scratch->projected[clip_index].position.y & 0xFFFF0000) != 0 ||
-                            scratch->projected[clip_index].position.z < 0) {
+                    for (clip_index = 0; clip_index < 4; clip_index++) {
+                        if (((u32)projected[clip_index].x & 0xFFFF0000) != 0 ||
+                            ((u32)projected[clip_index].y & 0xFFFF0000) != 0 || projected[clip_index].z < 0) {
                             clipped = 1;
                             break;
                         }
-                        clip_index++;
-                    } while (!clipped);
-                    if (!clipped) {
-                        float projected_q;
-                        float front_start_s;
-                        float front_start_t;
-                        float back_start_s;
-                        float back_start_t;
-                        float front_end_s;
-                        float back_end_s;
-                        float back_end_t;
-                        unsigned int front_position_x;
-                        unsigned int front_position_y;
-                        unsigned int front_position_z;
-                        int back_position_x;
-                        projected_q = scratch->projected[0].q;
-                        scratch->vertices[0].texture.q = projected_q;
-                        front_start_t = t_front * projected_q;
-                        front_start_s = s_start * projected_q;
-                        projected_q = scratch->projected[1].q;
-                        scratch->vertices[1].texture.q = projected_q;
-                        back_start_s = s_start * projected_q;
-                        back_start_t = t_back * projected_q;
-                        projected_q = scratch->projected[2].q;
-                        front_end_s = s_end * projected_q;
-                        front_position_x = scratch->projected[0].position.x;
-                        front_position_y = scratch->projected[0].position.y;
-                        front_position_z = scratch->projected[0].position.z;
-                        scratch->vertices[0].position.x = front_position_x;
-                        scratch->vertices[0].position.y = front_position_y;
-                        back_position_x = scratch->projected[1].position.x;
-                        scratch->vertices[0].texture.s = front_start_s;
-                        scratch->vertices[0].texture.t = front_start_t;
-                        scratch->vertices[0].position.z = front_position_z;
-                        scratch->vertices[1].texture.s = back_start_s;
-                        scratch->vertices[1].texture.t = back_start_t;
-                        scratch->vertices[1].position.x = back_position_x;
-                        scratch->vertices[1].position.y = scratch->projected[1].position.y;
-                        scratch->vertices[1].position.z = scratch->projected[1].position.z;
-                        scratch->vertices[2].texture.t = t_front * projected_q;
-                        scratch->vertices[2].texture.s = front_end_s;
-                        scratch->vertices[0].red = (GameBgGsColorComponent){128, 0};
-                        scratch->vertices[0].green = (GameBgGsColorComponent){128, 0};
-                        scratch->vertices[0].blue = (GameBgGsColorComponent){128, 0};
-                        scratch->vertices[0].alpha = (GameBgGsColorComponent){128, 0};
-                        scratch->vertices[0].position.control = 0;
-                        scratch->vertices[1].red = (GameBgGsColorComponent){128, 0};
-                        scratch->vertices[1].green = (GameBgGsColorComponent){128, 0};
-                        scratch->vertices[1].blue = (GameBgGsColorComponent){128, 0};
-                        scratch->vertices[1].alpha = (GameBgGsColorComponent){128, 0};
-                        scratch->vertices[1].position.control = 0;
-                        scratch->vertices[2].texture.q = projected_q;
-                        projected_q = scratch->projected[3].q;
-                        back_end_s = s_end * projected_q;
-                        back_end_t = t_back * projected_q;
-                        scratch->vertices[2].position.x = scratch->projected[2].position.x;
-                        scratch->vertices[2].position.y = scratch->projected[2].position.y;
-                        scratch->vertices[2].position.z = scratch->projected[2].position.z;
-                        scratch->vertices[3].texture.s = back_end_s;
-                        scratch->vertices[3].texture.t = back_end_t;
-                        scratch->vertices[3].texture.q = projected_q;
-                        scratch->vertices[3].position.x = scratch->projected[3].position.x;
-                        scratch->vertices[3].position.y = scratch->projected[3].position.y;
-                        scratch->vertices[3].position.z = scratch->projected[3].position.z;
-                        scratch->vertices[2].red = (GameBgGsColorComponent){128, 0};
-                        scratch->vertices[2].green = (GameBgGsColorComponent){128, 0};
-                        scratch->vertices[2].blue = (GameBgGsColorComponent){128, 0};
-                        scratch->vertices[2].alpha = (GameBgGsColorComponent){128, 0};
-                        scratch->vertices[2].position.control = 0;
-                        scratch->vertices[3].red = (GameBgGsColorComponent){128, 0};
-                        scratch->vertices[3].green = (GameBgGsColorComponent){128, 0};
-                        scratch->vertices[3].blue = (GameBgGsColorComponent){128, 0};
-                        scratch->vertices[3].alpha = (GameBgGsColorComponent){128, 0};
-                        scratch->vertices[3].position.control = 0;
-                        sceVif1PkAddDataN(packet, &scratch->header, sizeof(GameBgBandPacket) / sizeof(unsigned int));
+                    }
+                    if (clipped) {
+                        continue;
+                    }
+                    /* Front start, back start, front end, back end: two triangles. The
+                     * texture positions are those of the original before their product
+                     * with q. */
+                    {
+                        const float s[4] = {s_start, s_start, s_end, s_end};
+                        const float t[4] = {t_front, t_back, t_front, t_back};
+                        int vertex;
+
+                        for (vertex = 0; vertex < 4; vertex++) {
+                            x1_screen_vertex(&strip[vertex], projected[vertex].x, projected[vertex].y,
+                                             (u32)projected[vertex].z,
+                                             x1_screen_rgba(GAME_BG_COLOR_NEUTRAL, GAME_BG_COLOR_NEUTRAL,
+                                                            GAME_BG_COLOR_NEUTRAL, GAME_BG_COLOR_NEUTRAL),
+                                             s[vertex], t[vertex]);
+                            strip[vertex].q = projected[vertex].q;
+                        }
+                        zr_2d_strip(frame, strip, 4);
                     }
                 }
             }
@@ -754,6 +464,8 @@ void x1_GameBgDrawType2Entry(int parameter, struct StageBackground *background) 
     float radius;
     const float texture_velocity = 0.01f;
 
+    (void)parameter;
+    (void)background;
     param->point_count = 16;
     param->angular_step = 0.3926991f;
     radius = 100.0f;
@@ -772,7 +484,7 @@ void x1_GameBgDrawType2Entry(int parameter, struct StageBackground *background) 
     param->bands[1].texture_velocity = 0.001f;
     param->bands[0].texture_velocity = 0.0f;
     param->bands[2].texture_velocity = -0.01f;
-    x1_GameLoopState.background_draw = x1_GameBgDrawType2;
+    x1_GameLoopState.clear_callback = x1_GameBgDrawType2;
     param->depths[0].z = -2000.0f;
     param->depths[1].z = -500.0f;
     param->depths[2].z = -100.0f;
@@ -780,5 +492,5 @@ void x1_GameBgDrawType2Entry(int parameter, struct StageBackground *background) 
     param->depths[4].z = radius;
     param->depths[5].z = 500.0f;
     param->depths[6].z = 2000.0f;
-    x1_GameLoopState.background_sync = nullfunc;
+    x1_GameLoopState.map_draw_callback = nullfunc;
 }

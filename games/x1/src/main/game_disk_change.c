@@ -6,6 +6,7 @@
 #include "main/xgl_dma.h"
 #include "main/xgl_font.h"
 #include "main/xgl_thread.h"
+#include "x1_field_screens.h"
 
 #define DISK_CHANGE_DISC_COUNT 3
 #define DISK_CHANGE_TEXT_WHITE 0xFFFFFF
@@ -13,54 +14,20 @@
 #define DISK_CHANGE_TEXT_Y 0x40
 #define DISK_CHANGE_PROMPT_Y 0x100
 
-typedef struct GifAdData {
-    u64 value;
-    u64 register_address;
-} GifAdData;
+/* The backdrop: an opaque dark green sprite over the whole drawing space at depth 0, not
+ * blended, the depth test always passing. */
+#define DISK_CHANGE_BG_X0 0x6FF8
+#define DISK_CHANGE_BG_Y0 0x71F7
+#define DISK_CHANGE_BG_X1 0x8FF8
+#define DISK_CHANGE_BG_Y1 0x8DF7
+#define DISK_CHANGE_BG_GREEN 0x40
+#define DISK_CHANGE_BG_ALPHA 0x80
 
-typedef struct GifRgbaqData {
-    u32 rgba;
-    u32 q;
-    u32 ignored_08;
-    u32 ignored_0c;
-} GifRgbaqData;
-
-typedef struct GifXyz2Data {
-    u16 x;
-    u16 ignored_02;
-    u16 y;
-    u16 ignored_06;
-    u32 z;
-    u16 ignored_0c;
-    u16 disable_drawing;
-} GifXyz2Data;
-
-typedef struct GameDiskChangeGifPacket {
-    /* GIFtag control: NLOOP=1, EOP=1, PRE=1, PRIM=6, PACKED, NREG=4. */
-    const u8 *tag_control_low;
-    u32 tag_control_high;
-    /* The low four nibbles select A+D, RGBAQ, XYZ2 and XYZ2 in that order. */
-    u64 register_ids;
-    GifAdData test_1;
-    GifRgbaqData color;
-    GifXyz2Data first_vertex;
-    GifXyz2Data second_vertex;
-} GameDiskChangeGifPacket;
-
-typedef struct GameDiskChangeTestEnv {
-    u32 vif_nop[3];
-    u32 vif_direct;
-    GameDiskChangeGifPacket gif;
-} GameDiskChangeTestEnv;
-
-extern const u8 D_8000[];
 extern const char x1_diskChangeFormat[24];
 extern const unsigned char x1_disk1And2Text[16];
 extern const unsigned char x1_detectingText[16];
 extern const char x1_pressStartForceContinueText[40];
 extern const char x1_diskChangeEffectControl[];
-extern void sceVif1PkCnt(XglPacket *packet, int count);
-extern void sceVif1PkAddDataN(XglPacket *packet, const void *data, int count);
 extern int x1_xglCdDiskCheck(void);
 extern void x1_xglFontPrintDirectOT(int ot, const char *text);
 
@@ -79,10 +46,6 @@ const unsigned char x1_detectingText[16] = "\xC7\xA7\xBC\xB1\xC3\xE6\xA1\xC4";
 const char x1_pressStartForceContinueText[40] =
     "\x19\x01\xA3\xD3\xA3\xD4\xA3\xC1\xA3\xD2\xA3\xD4\x19\x00\xA4\xC7\xB6\xAF\xC0\xA9\xC2\xB3\xB9\xD4";
 
-/* VIF DIRECT sends the five-quadword GIF packet that draws the backdrop sprite,
- * which drawbg() sends while GameDiskChange waits for the disc. */
-static GameDiskChangeTestEnv TestEnv_0_00369EF0;
-
 static u8 mes00_1[55];
 
 static u8 mes01_2[85];
@@ -90,18 +53,6 @@ static u8 mes01_2[85];
 static u8 mes02_3[41];
 
 static char *tbl_4[8];
-
-static GameDiskChangeTestEnv TestEnv_0_00369EF0 = {{0, 0, 0},
-                                                   0x50000005,
-                                                   {
-                                                       D_8000 + 1,
-                                                       0x40034000,
-                                                       0x551E,
-                                                       {0x0000000000030000ULL, 0x47},
-                                                       {0, 0x40, 0, 0x80},
-                                                       {0x6FF8, 0, 0x71F7, 0, 0, 0, 0},
-                                                       {0x8FF8, 0, 0x8DF7, 0, 0, 0, 0},
-                                                   }};
 
 /* JP: ＤＩＳＣ１を取り出して、\n\nＤＩＳＣ２を挿入して下さい。
  * EN: Please remove DISC 1,\n\nand insert DISC 2. */
@@ -129,12 +80,24 @@ const char x1_diskChangeEffectControl[4] = "\x0B\x0D\x03";
 
 u8 x1_GameDiskChangeT10K = 0;
 
+/* Draws the backdrop that the prompt is printed over. The original sent it as a fixed
+ * packet into the current packet list. */
 static void drawbg(void) {
-    XglPacket *packet;
+    ZrFrame *frame = x1_screen_frame();
+    ZrState state;
+    Zr2dVertex corners[2];
+    uint32_t color = x1_screen_rgba(0, DISK_CHANGE_BG_GREEN, 0, DISK_CHANGE_BG_ALPHA);
 
-    packet = x1_xglPacketGetCurrent();
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkAddDataN(packet, &TestEnv_0_00369EF0, 0x18);
+    if (frame == 0) {
+        return;
+    }
+    zr_state_default(&state);
+    state.depth_test = ZR_DEPTH_ALWAYS;
+    state.depth_write = 1;
+    zr_2d_set_state(frame, &state);
+    x1_screen_vertex(&corners[0], DISK_CHANGE_BG_X0, DISK_CHANGE_BG_Y0, 0, color, 0.0f, 0.0f);
+    x1_screen_vertex(&corners[1], DISK_CHANGE_BG_X1, DISK_CHANGE_BG_Y1, 0, color, 0.0f, 0.0f);
+    zr_2d_sprite(frame, corners);
 }
 
 /* Replaces each fullwidth-digit placeholder in `str` with the digit for `disk_number`. */
@@ -144,8 +107,8 @@ static void replace(u8 *str, int disk_number) {
     ch = str;
     if (*ch != 0) {
         do {
-            /* The placeholder is a fixed two-byte code read as one unit. */
-            if ((*(u16 *)ch & 0xF0FF) == 0xB0A3) {
+            /* The placeholder is a fullwidth digit: 0xA3 followed by 0xB0 to 0xBF. */
+            if (ch[0] == 0xA3 && (ch[1] & 0xF0) == 0xB0) {
                 ch[1] = (u8)(disk_number - 0x50);
             }
             ch += 2;
