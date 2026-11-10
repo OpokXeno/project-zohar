@@ -175,6 +175,7 @@ typedef struct FileTwin {
     const void *block; /* the memory block that holds it */
     void *twin;
     int kind;
+    char path[288]; /* the pack path the twin was opened from, without "twin:" */
 } FileTwin;
 
 static FileTwin *sFileTwins;
@@ -238,7 +239,7 @@ static void release(int index) {
     sFileTwins[index] = sFileTwins[--sFileTwinCount];
 }
 
-static void add(const void *data, void *twin, int kind) {
+static void add(const void *data, void *twin, int kind, const char *path) {
     int i;
 
     /* Data read again to the same place replaces its twin. */
@@ -249,7 +250,7 @@ static void add(const void *data, void *twin, int kind) {
         }
     }
     if (grow(&sFileTwins, &sFileTwinCapacity, sFileTwinCount + 1) != 0 || x1_nml_twin_set(data, twin) != 0) {
-        FileTwin lost = {data, 0, twin, kind};
+        FileTwin lost = {data, 0, twin, kind, ""};
 
         zlog_write(twin_log_channel(), ZLOG_ERROR, "the twin table is full");
         close_twin(&lost);
@@ -259,6 +260,7 @@ static void add(const void *data, void *twin, int kind) {
     sFileTwins[sFileTwinCount].block = zmem_block_base(data);
     sFileTwins[sFileTwinCount].twin = twin;
     sFileTwins[sFileTwinCount].kind = kind;
+    snprintf(sFileTwins[sFileTwinCount].path, sizeof(sFileTwins[sFileTwinCount].path), "%s", path);
     sFileTwinCount++;
 }
 
@@ -312,7 +314,7 @@ static void register_twin(const char *path, int is_model, const void *data) {
 
         if (!model)
             return;
-        add(data, model, TWIN_MODEL);
+        add(data, model, TWIN_MODEL, path);
         /* A model with a texture set of its own: the offset of the set at +0x6c, as the
          * model library reads it. */
         memcpy(&set_offset, (const unsigned char *)data + 0x6c, sizeof(set_offset));
@@ -328,14 +330,14 @@ static void register_twin(const char *path, int is_model, const void *data) {
                 snprintf(entry, sizeof(entry), "%s#set", path);
                 set = zr_texture_set_open_path(session->render, files, entry);
                 if (set)
-                    add((const unsigned char *)data + set_offset, set, TWIN_SET);
+                    add((const unsigned char *)data + set_offset, set, TWIN_SET, entry);
             }
         }
     } else {
         ZrTextureSet *set = zr_texture_set_open_path(session->render, files, path);
 
         if (set)
-            add(data, set, TWIN_SET);
+            add(data, set, TWIN_SET, path);
     }
 }
 
@@ -365,6 +367,26 @@ void x1_nml_twin_register_member(const char *archive_path, int member, const cha
         return;
     snprintf(path, sizeof(path), "%s#%d", archive, member);
     register_twin(path, is_model, data);
+}
+
+void x1_nml_twin_register_copy(const void *from, const void *to) {
+    char path[288];
+    int kind = -1;
+    int i;
+
+    if (!from || !to || from == to)
+        return;
+    for (i = 0; i < sFileTwinCount; i++) {
+        if (sFileTwins[i].data == from) {
+            snprintf(path, sizeof(path), "%s", sFileTwins[i].path);
+            kind = sFileTwins[i].kind;
+            break;
+        }
+    }
+    if (kind < 0 || path[0] == 0)
+        return;
+    /* A model registers the set embedded in it again from its new place. */
+    register_twin(path, kind == TWIN_MODEL, to);
 }
 
 void x1_nml_twin_release_block(const void *block) {

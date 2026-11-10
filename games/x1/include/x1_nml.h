@@ -53,6 +53,10 @@ void x1_nml_twin_register_file(const char *game_path, const void *data);
  * "twin:<archive path>#<member>". game_path only tells the kind of the file by its suffix
  * (.lex or .xtx), so a bare suffix will do. */
 void x1_nml_twin_register_member(const char *archive_path, int member, const char *game_path, const void *data);
+/* Registers for to the twin of the file whose twin is registered for from, for data the
+ * game copied from one place to the other. Nothing when from has no registration made by
+ * the two functions above. */
+void x1_nml_twin_register_copy(const void *from, const void *to);
 /* Removes the registrations of the twins whose data lies in this memory block, before
  * the block is freed. The twins are closed after the next flush of the model library,
  * which may still draw models entered before. */

@@ -1086,6 +1086,47 @@ static int dataPackName(char *name, size_t size, const char *path, const char *d
     return 1;
 }
 
+/*
+ * The files whose bytes the members of each character pack (data\\yamamoto\\pc\\NAME.bin
+ * with five members) are: member 0 and 1 are the body model and its texture set, member 3
+ * the face model. A costume pack holds the costume's body with the character's one face, so
+ * the names do not follow the pack's name. Read from the retail data by comparing bytes.
+ */
+typedef struct PcPackTwinFiles {
+    const char *pack;
+    const char *directory;
+    const char *body;
+    const char *face;
+} PcPackTwinFiles;
+
+static const PcPackTwinFiles pcPackTwinFiles[] = {
+    {"chaos", "data\\char\\pc\\", "chaos", "chaos_face"},
+    {"chaosm", "data\\char\\pc\\", "chaos1", "chaos_face"},
+    {"jr", "data\\char\\pc\\", "jr", "jr_face"},
+    {"jrm", "data\\char\\pc\\", "jr2", "jr_face"},
+    {"kosmos", "data\\char\\pc\\", "kosmos", "kosmos_face"},
+    {"kosmos1", "data\\char\\pc\\", "kosmos1", "kosmos_face"},
+    {"momo", "data\\char\\pc\\", "momo", "momo_face"},
+    {"momoa", "data\\char\\pc\\", "momo1", "momo_face"},
+    {"momob", "data\\char\\pc\\", "momo2", "momo_face"},
+    {"momom", "data\\char\\pc\\", "momo3", "momo_face"},
+    {"shion", "data\\char\\pc\\", "shion", "shion_face"},
+    {"shionm", "data\\char\\pc\\", "shion3", "shion_face"},
+    {"virgil", "data\\char\\npc\\", "virgil4", "virgil1_face"},
+    {"ziggy", "data\\char\\pc\\", "ziggy", "ziggy_face"},
+};
+
+static const PcPackTwinFiles *pcPackTwinFilesFind(const char *pack) {
+    size_t i;
+
+    for (i = 0; i < sizeof(pcPackTwinFiles) / sizeof(pcPackTwinFiles[0]); i++) {
+        if (strcmp(pcPackTwinFiles[i].pack, pack) == 0) {
+            return &pcPackTwinFiles[i];
+        }
+    }
+    return 0;
+}
+
 static void dataTwinRegisterMember(const char *dir, const char *name, const char *suffix, const void *data) {
     char path[96];
 
@@ -1101,7 +1142,7 @@ extern char x1_unitOrgDataYamamotoMapText[24];
  * Registers the twins of a battle file that was read to data. Model and texture set files
  * have twins under their own path. A party member's pack (pc\NAME.bin) holds the model,
  * the texture set, the joints, the face model and the face joints of the character, the
- * same bytes as data\char\pc\NAME.lex, .xtx and NAME_face.lex; a weapon pack
+ * same bytes as the files of the character directory that pcPackTwinFiles names; a weapon pack
  * (wpn\NAME.bin) holds data\weapon\pc\NAME.lex, .xtx and .jnt. Both are registered under
  * those paths, at the places of the members in the pack. A stage (map\mapNNN.bin) holds
  * the stage model and its texture set as members 0 and 1, whose twins are those of the
@@ -1115,13 +1156,19 @@ static void dataTwinRegister(const char *path, const void *data) {
     if (dataPathHasSuffix(path, ".lex") || dataPathHasSuffix(path, ".xtx")) {
         x1_nml_twin_register_file(path, data);
     } else if (dataPackName(name, sizeof(name), path, x1_unitOrgDataYamamotoPcText)) {
+        const PcPackTwinFiles *files = pcPackTwinFilesFind(name);
+
         memcpy(offsets, bytes, sizeof(offsets));
+        if (files == 0) {
+            zlog_write(zlog_channel("x1"), ZLOG_WARN, "the character pack %s has no known files: no twins", path);
+            return;
+        }
         if (offsets[0] >= 2) {
-            dataTwinRegisterMember("data\\char\\pc\\", name, ".lex", bytes + offsets[2]);
-            dataTwinRegisterMember("data\\char\\pc\\", name, ".xtx", bytes + offsets[3]);
+            dataTwinRegisterMember(files->directory, files->body, ".lex", bytes + offsets[2]);
+            dataTwinRegisterMember(files->directory, files->body, ".xtx", bytes + offsets[3]);
         }
         if (offsets[0] >= 4) {
-            dataTwinRegisterMember("data\\char\\pc\\", name, "_face.lex", bytes + offsets[5]);
+            dataTwinRegisterMember(files->directory, files->face, ".lex", bytes + offsets[5]);
         }
     } else if (dataPackName(name, sizeof(name), path, x1_unitOrgDataYamamotoWpnText)) {
         memcpy(offsets, bytes, 5 * sizeof(int));
@@ -1406,17 +1453,10 @@ void x1_dataEnemyMdlChk(EnemyMdlEnt *tbl) {
                 }
                 memmove(base, top, (size_t)sz);
                 /* The copy is drawn from its new place: its model and texture set get the
-                 * twins of the character's files there. */
-                {
-                    char name[64];
-                    char path[80];
-
-                    x1_RES_GetMdlFileName(name, cid);
-                    snprintf(path, sizeof(path), "%s.lex", name);
-                    x1_nml_twin_register_file(path, dst->modelAdr);
-                    snprintf(path, sizeof(path), "%s.xtx", name);
-                    x1_nml_twin_register_file(path, dst->animationAdr);
-                }
+                 * twins of the files the field read to the block, which may be members of
+                 * a scene archive. */
+                x1_nml_twin_register_copy(top, dst->modelAdr);
+                x1_nml_twin_register_copy(mid, dst->animationAdr);
                 printf(x1_unitOrgDstText, dst->modelAdr, dst->animationAdr, dst->textureAdr);
                 printf(x1_unitOrgEnemyMdlFoundText, tbl[i].id);
                 return;

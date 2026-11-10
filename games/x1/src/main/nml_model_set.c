@@ -1501,7 +1501,9 @@ static void nml_draw_program(NmlModelBlock *block, LayoutStore *layout, int bloc
     int textureFamily = s_flush.family == NML_FAMILY_TEX_ENV;
     u32 status = layout->fields.render_status;
 
-    zr_draw_item_default(&item, layout->fields.modelTwin, s_flush.textureSet, (uint32_t)blockIndex);
+    /* The silhouette pass drew without texturing and sent no set, so its items name none. */
+    zr_draw_item_default(&item, layout->fields.modelTwin, (status & NML_RENDER_TEXTURE_PASS) ? 0 : s_flush.textureSet,
+                         (uint32_t)blockIndex);
     item.identity = ((uint64_t)(unsigned int)layout->fields.modelIndex << 32) | (unsigned int)blockIndex;
     item.family = (uint16_t)s_flush.family;
     item.variant = (uint16_t)variant;
