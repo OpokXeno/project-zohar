@@ -51,7 +51,8 @@ enum {
 };
 enum { ZR_MASKTEST_NONE = 0, ZR_MASKTEST_WHERE_SET = 1, ZR_MASKTEST_WHERE_CLEAR = 2 };
 enum { ZR_WRITE_R = 1, ZR_WRITE_G = 2, ZR_WRITE_B = 4, ZR_WRITE_A = 8, ZR_WRITE_RGB = 7, ZR_WRITE_ALL = 15 };
-enum { ZR_TEXTURE_NONE = 0, ZR_TEXTURE_IMAGE = 1, ZR_TEXTURE_CAPTURE = 2 };
+/* ZR_TEXTURE_AUX is the auxiliary target of the last zr_target_aux_begin before the draw. */
+enum { ZR_TEXTURE_NONE = 0, ZR_TEXTURE_IMAGE = 1, ZR_TEXTURE_CAPTURE = 2, ZR_TEXTURE_AUX = 3 };
 
 typedef struct ZrTextureRef {
     uint8_t kind;   /* ZR_TEXTURE_ */
@@ -140,7 +141,10 @@ void *zr_frame_scene_slot(ZrFrame *f);
 void zr_frame_set_scene_slot(ZrFrame *f, void *data, void (*destroy)(void *));
 /* Blocks until every submitted frame has been executed. */
 void zr_context_finish(ZrContext *c);
-/* Keeps showing the last frame: frames submitted while held are executed but not shown. */
+/* Keeps showing the last frame: frames submitted while held are executed but not shown.
+ * The switch is read when a frame is submitted. A held frame still draws into the game
+ * target, which zr_target_read and captures see, and the window gets the picture shown
+ * before the hold again (with the current overlay). ZR_SOURCE_SHOWN reads that picture. */
 void zr_frame_hold(ZrContext *c, int enabled);
 /* rgba: red in the low byte. The alpha byte goes to the target's alpha, its top bit to the mask. */
 void zr_clear(ZrFrame *f, int color, int depth, uint32_t rgba);
@@ -157,6 +161,46 @@ void zr_2d_lines(ZrFrame *f, const Zr2dVertex *vertices, int count); /* pairs */
 void zr_target_capture(ZrFrame *f, int slot);
 /* Reads pixels of the last executed frame's game target. Waits for submitted frames first. */
 int zr_target_read(ZrContext *c, int x, int y, int width, int height, void *rgba_out);
+
+/* What zr_target_read_from and zr_target_size address. */
+enum {
+    ZR_SOURCE_FRAME = 0,   /* the game target of the last executed frame (what zr_target_read reads) */
+    ZR_SOURCE_SHOWN = 1,   /* the picture on screen: the last frame that was not held */
+    ZR_SOURCE_CAPTURE = 2, /* a capture slot, given by index */
+    ZR_SOURCE_AUX = 3      /* the auxiliary target used last */
+};
+/* Reads pixels of a source as RGBA bytes, row by row from the top. Alpha is as the target
+ * stores it: 255 for the original's 128. Waits for submitted frames first. Z_ERROR_RANGE for
+ * a source that does not exist or a rectangle outside it. For tests and screenshots. */
+int zr_target_read_from(ZrContext *c, int source, int index, int x, int y, int width, int height, void *rgba_out);
+int zr_target_size(ZrContext *c, int source, int index, int *width, int *height);
+
+/* The auxiliary target: between begin and end the frame's clears and draws (2D and scene) go
+ * to an off-screen target of the given size, in that target's own pixel coordinates, with its
+ * own depth and mask. It starts empty at each begin: color and alpha 0, farthest depth, mask
+ * clear. After the end, draws go to the game target again and ZR_TEXTURE_AUX in a state
+ * samples the picture, in this frame and in later ones until the next begin. A begin with
+ * another size selects another target. Sizes are limited to 1 to 4096. The pair does not
+ * nest. A frame submitted with the target open ends it. */
+void zr_target_aux_begin(ZrFrame *f, int width, int height);
+void zr_target_aux_end(ZrFrame *f);
+
+/* Draws a capture slot over the whole current target. uv_rect is the part of the capture as
+ * u0, v0, u1, v1 from 0 to 1, or null for all of it. state gives blend, tests and filtering,
+ * its texture reference is replaced by the slot. A null state is an opaque copy without
+ * filtering that takes alpha from rgba. rgba is the vertex color: 128 per channel leaves the
+ * capture as it is under ZR_TFX_MODULATE. The frame's 2D state is left as it was. */
+void zr_fx_draw_capture(ZrFrame *f, int slot, const ZrState *state, const float uv_rect[4], uint32_t rgba);
+/* One piece of a capture drawn as a rectangle. */
+typedef struct ZrFxRect {
+    int32_t x0, y0, x1, y1; /* destination corners, 4 fraction bits */
+    float u0, v0, u1, v1;   /* the part of the capture, 0 to 1 */
+    uint32_t rgba;
+    uint32_t z;
+} ZrFxRect;
+/* The same for a list of rectangles with one state: a capture cut into cells that move,
+ * shrink or fade on their own. */
+void zr_fx_draw_capture_rects(ZrFrame *f, int slot, const ZrState *state, const ZrFxRect *rects, int count);
 
 /* Runtime images: decoded pictures, movie frames, generated textures. RGBA, alpha on the
  * original scale. May be called from a game thread: the work is done with the next frame. */

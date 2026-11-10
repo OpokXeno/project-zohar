@@ -14,7 +14,7 @@
 
 namespace {
 
-enum class CmdType { Clear, Draw, Capture };
+enum class CmdType { Clear, Draw, Capture, AuxBegin, AuxEnd };
 
 struct Cmd {
     CmdType type = CmdType::Draw;
@@ -29,7 +29,18 @@ struct Cmd {
     uint32_t first = 0, count = 0;
     /* Capture */
     int slot = 0;
+    /* AuxBegin */
+    int aux_width = 0, aux_height = 0;
 };
+
+/* An auxiliary target with its own depth and mask. */
+struct AuxTarget {
+    int width = 0, height = 0;
+    ZrGpuTexture *color = nullptr, *depth = nullptr;
+};
+
+const int kAuxMaxSize = 4096;
+const size_t kAuxMaxTargets = 8;
 
 struct ImageOp {
     enum Kind { Update, Destroy } kind;
@@ -48,7 +59,7 @@ struct BlendMap {
 };
 
 const BlendMap kBlend[ZR_BLEND_COUNT] = {
-    {0, 0, 0, 0, 0, ZR_PREMULTIPLY_NONE},                                         /* none */
+    {0, 0, 0, 0, 0, ZR_PREMULTIPLY_NONE},                                 /* none */
     {1, ZR_SEL_CS, ZR_SEL_CD, ZR_SEL_AS, ZR_SEL_CD, ZR_PREMULTIPLY_NONE}, /* normal */
     /* The additive and subtractive forms scale the source in the fragment stage, which also
      * serves factors above 1.0. */
@@ -87,6 +98,9 @@ struct ZrFrame {
     ZrState state = {};
     std::vector<Variant> variants; /* what the current state expands to, per topology */
     int variants_topology = -1;
+    bool hold = false;     /* the hold switch as it was at submit */
+    bool aux_open = false; /* draws go to the auxiliary target */
+    int aux_width = 0, aux_height = 0;
     /* What the scene service keeps with the frame (zr_scene.h). */
     void *scene = nullptr;
     void (*scene_destroy)(void *) = nullptr;
@@ -104,6 +118,9 @@ struct ZrContext {
     ZrGpuTexture *depth = nullptr;
     ZrGpuTexture *captures[ZR_CAPTURE_SLOTS] = {};
     int current_target = 0; /* the target of the last executed frame */
+    int shown_target = 0;   /* the target of the last frame that was shown */
+    std::vector<AuxTarget> aux;
+    int aux_current = -1; /* the auxiliary target of the last zr_target_aux_begin */
     bool first_frame = true;
     std::atomic<bool> hold{false};
     std::atomic<uint64_t> frames{0};
@@ -127,6 +144,7 @@ struct ZrContext {
     bool busy = false, stopping = false;
 
     void execute(ZrFrame *frame);
+    int aux_get(int width, int height);
     void run();
 };
 
@@ -308,6 +326,32 @@ void emit(ZrFrame *f, int topology, uint32_t first, uint32_t count) {
 
 } // namespace
 
+/* The auxiliary target of a size, created on first use. Returns its index or -1. */
+int ZrContext::aux_get(int width, int height) {
+    for (size_t i = 0; i < aux.size(); i++) {
+        if (aux[i].width == width && aux[i].height == height)
+            return static_cast<int>(i);
+    }
+    if (aux.size() >= kAuxMaxTargets) {
+        zlog_write(log_channel(), ZLOG_WARN, "too many auxiliary target sizes in one frame");
+        return -1;
+    }
+    AuxTarget t;
+    t.width = width;
+    t.height = height;
+    t.color = zr_gpu_texture_create(gpu, width, height, ZR_GPU_FORMAT_RGBA8,
+                                    ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_SOURCE);
+    t.depth = zr_gpu_texture_create(gpu, width, height, ZR_GPU_FORMAT_DEPTH24_STENCIL8, ZR_GPU_USAGE_TARGET);
+    if (!t.color || !t.depth) {
+        zr_gpu_texture_destroy(gpu, t.color);
+        zr_gpu_texture_destroy(gpu, t.depth);
+        zlog_write(log_channel(), ZLOG_WARN, "no auxiliary target of %d x %d", width, height);
+        return -1;
+    }
+    aux.push_back(t);
+    return static_cast<int>(aux.size() - 1);
+}
+
 void ZrContext::execute(ZrFrame *frame) {
     /* Image work recorded before this frame was submitted. */
     std::vector<ZrImage *> to_destroy;
@@ -322,7 +366,22 @@ void ZrContext::execute(ZrFrame *frame) {
         }
     }
 
-    int target_index = current_target ^ 1;
+    /* Auxiliary targets of sizes that went out of use are released between frames, oldest
+     * first, when the list is full. */
+    while (aux.size() >= kAuxMaxTargets) {
+        size_t victim = aux_current == 0 ? 1 : 0;
+        zr_gpu_texture_destroy(gpu, aux[victim].color);
+        zr_gpu_texture_destroy(gpu, aux[victim].depth);
+        aux.erase(aux.begin() + static_cast<std::ptrdiff_t>(victim));
+        if (aux_current > static_cast<int>(victim))
+            aux_current--;
+    }
+
+    /* While held, the shown target stays as it is and the frames after the first held one
+     * draw in place into the other target, which already has the picture before them. */
+    const bool held = frame->hold;
+    const bool in_place = held && current_target != shown_target;
+    int target_index = in_place ? current_target : current_target ^ 1;
     ZrGpuTexture *target = targets[target_index];
     /* A frame starts from the picture of the frame before it, as drawing into the same
      * buffer did. The very first frame starts from black. */
@@ -330,9 +389,12 @@ void ZrContext::execute(ZrFrame *frame) {
     if (first_frame) {
         clear.clear_color = clear.clear_depth = clear.clear_mask = true;
         first_frame = false;
-    } else {
+    } else if (!in_place) {
         zr_gpu_copy(gpu, targets[current_target], target);
     }
+    /* The pass that draws take part in: the game target or an auxiliary target. */
+    ZrGpuTexture *pass_color = target, *pass_depth = depth;
+    bool aux_failed = false; /* inside an auxiliary target that could not be created */
     uint32_t base = frame->vertices.empty()
                         ? 0
                         : zr_gpu_vertices(gpu, frame->vertices.data(), static_cast<uint32_t>(frame->vertices.size()));
@@ -351,31 +413,60 @@ void ZrContext::execute(ZrFrame *frame) {
             c.a = static_cast<float>(std::min<int>(alpha, 128)) / 128.0f;
             c.mask = alpha >= 128 ? 1 : 0;
             c.z = 0;
-            zr_gpu_pass_begin(gpu, target, depth, &c);
+            if (!aux_failed)
+                zr_gpu_pass_begin(gpu, pass_color, pass_depth, &c);
             break;
         }
         case CmdType::Draw: {
+            if (aux_failed)
+                break;
             ZrGpuTexture *texture = nullptr;
             if (cmd.texture.kind == ZR_TEXTURE_IMAGE && cmd.texture.image)
                 texture = cmd.texture.image->texture;
             else if (cmd.texture.kind == ZR_TEXTURE_CAPTURE && cmd.texture.slot < ZR_CAPTURE_SLOTS)
                 texture = captures[cmd.texture.slot];
+            else if (cmd.texture.kind == ZR_TEXTURE_AUX && aux_current >= 0)
+                texture = aux[static_cast<size_t>(aux_current)].color;
             if (cmd.texture.kind != ZR_TEXTURE_NONE && !texture)
                 break; /* an image that never received pixels draws nothing */
+            if (texture && texture == pass_color)
+                break; /* a target is not its own texture */
             zr_gpu_draw(gpu, zr_gpu_pipeline_get(gpu, &cmd.desc), texture, cmd.sampler, base + cmd.first, cmd.count,
                         &cmd.params);
             break;
         }
         case CmdType::Capture:
             zr_gpu_copy(gpu, target, captures[cmd.slot]);
-            zr_gpu_pass_begin(gpu, target, depth, nullptr);
+            zr_gpu_pass_begin(gpu, pass_color, pass_depth, nullptr);
+            break;
+        case CmdType::AuxBegin: {
+            int index = aux_get(cmd.aux_width, cmd.aux_height);
+            aux_failed = index < 0;
+            if (aux_failed)
+                break;
+            aux_current = index;
+            pass_color = aux[static_cast<size_t>(index)].color;
+            pass_depth = aux[static_cast<size_t>(index)].depth;
+            /* The target starts empty: color and alpha 0, farthest depth, mask clear. */
+            ZrGpuClear c = {};
+            c.clear_color = c.clear_depth = c.clear_mask = true;
+            zr_gpu_pass_begin(gpu, pass_color, pass_depth, &c);
+            break;
+        }
+        case CmdType::AuxEnd:
+            aux_failed = false;
+            pass_color = target;
+            pass_depth = depth;
+            zr_gpu_pass_begin(gpu, pass_color, pass_depth, nullptr);
             break;
         }
     }
     zr_gpu_pass_end(gpu);
     current_target = target_index;
+    if (!held)
+        shown_target = target_index;
 
-    if (has_window && !hold.load()) {
+    if (has_window) {
         ZrPresentOptions options;
         ZrGpuUiList overlay = {};
         bool use_overlay;
@@ -398,7 +489,8 @@ void ZrContext::execute(ZrFrame *frame) {
         desc.filter = options.linear_filter ? ZR_PRESENT_LINEAR : ZR_PRESENT_NEAREST;
         picture_rect(this, options, &desc.dest_x, &desc.dest_y, &desc.dest_w, &desc.dest_h);
         desc.ui = use_overlay ? &overlay : nullptr;
-        zr_gpu_present(gpu, target, &desc);
+        /* A held frame presents the picture shown before it again. */
+        zr_gpu_present(gpu, targets[shown_target], &desc);
     } else {
         zr_gpu_flush(gpu);
     }
@@ -461,7 +553,7 @@ ZrContext *zr_context_create(const ZrContextDesc *desc) {
         zr_gpu_texture_create(gpu, ZR_GAME_WIDTH, ZR_GAME_HEIGHT, ZR_GPU_FORMAT_DEPTH24_STENCIL8, ZR_GPU_USAGE_TARGET);
     for (ZrGpuTexture *&capture : c->captures)
         capture = zr_gpu_texture_create(gpu, ZR_GAME_WIDTH, ZR_GAME_HEIGHT, ZR_GPU_FORMAT_RGBA8,
-                                        ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_DEST);
+                                        ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_DEST | ZR_GPU_USAGE_COPY_SOURCE);
     c->threaded = desc->threaded;
     if (c->threaded)
         c->thread = std::thread([c] { c->run(); });
@@ -491,6 +583,10 @@ void zr_context_destroy(ZrContext *c) {
         zr_gpu_texture_destroy(c->gpu, t);
     for (ZrGpuTexture *t : c->captures)
         zr_gpu_texture_destroy(c->gpu, t);
+    for (const AuxTarget &t : c->aux) {
+        zr_gpu_texture_destroy(c->gpu, t.color);
+        zr_gpu_texture_destroy(c->gpu, t.depth);
+    }
     zr_gpu_texture_destroy(c->gpu, c->depth);
     zr_gpu_destroy(c->gpu);
     delete c;
@@ -570,6 +666,8 @@ void zr_frame_set_scene_slot(ZrFrame *f, void *data, void (*destroy)(void *)) {
 
 void zr_frame_submit(ZrFrame *frame) {
     ZrContext *c = frame->context;
+    zr_target_aux_end(frame);
+    frame->hold = c->hold.load();
     {
         std::lock_guard<std::mutex> lock(c->ops_mutex);
         frame->image_ops = std::move(c->pending_ops);
@@ -686,6 +784,113 @@ void zr_target_capture(ZrFrame *f, int slot) {
 int zr_target_read(ZrContext *c, int x, int y, int width, int height, void *rgba_out) {
     zr_context_finish(c);
     return zr_gpu_read(c->gpu, c->targets[c->current_target], x, y, width, height, rgba_out);
+}
+
+namespace {
+
+/* The texture behind a read source, or null. Call with the render thread idle. */
+ZrGpuTexture *source_texture(ZrContext *c, int source, int index) {
+    switch (source) {
+    case ZR_SOURCE_FRAME: return c->targets[c->current_target];
+    case ZR_SOURCE_SHOWN: return c->targets[c->shown_target];
+    case ZR_SOURCE_CAPTURE: return index >= 0 && index < ZR_CAPTURE_SLOTS ? c->captures[index] : nullptr;
+    case ZR_SOURCE_AUX: return c->aux_current >= 0 ? c->aux[static_cast<size_t>(c->aux_current)].color : nullptr;
+    default: return nullptr;
+    }
+}
+
+/* A sprite on the frame's stream that takes its color and depth from the arguments. */
+void fx_sprite(ZrFrame *f, int32_t x0, int32_t y0, int32_t x1, int32_t y1, float u0, float v0, float u1, float v1,
+               uint32_t z, uint32_t rgba) {
+    Zr2dVertex corners[2] = {{x0, y0, z, rgba, u0, v0, 1.0f, 255}, {x1, y1, z, rgba, u1, v1, 1.0f, 255}};
+    zr_2d_sprite(f, corners);
+}
+
+/* Sets the state a capture is drawn with and returns the state to restore afterwards. */
+ZrState fx_capture_state(ZrFrame *f, int slot, const ZrState *state) {
+    ZrState saved = f->state;
+    ZrState s;
+    if (state) {
+        s = *state;
+    } else {
+        zr_state_default(&s);
+        s.texture_alpha = 0;
+    }
+    s.texture.kind = ZR_TEXTURE_CAPTURE;
+    s.texture.slot = static_cast<uint8_t>(slot);
+    s.texture.image = nullptr;
+    zr_2d_set_state(f, &s);
+    return saved;
+}
+
+} // namespace
+
+int zr_target_size(ZrContext *c, int source, int index, int *width, int *height) {
+    zr_context_finish(c);
+    ZrGpuTexture *texture = source_texture(c, source, index);
+    if (!texture)
+        return Z_ERROR_RANGE;
+    zr_gpu_texture_size(texture, width, height);
+    return Z_OK;
+}
+
+int zr_target_read_from(ZrContext *c, int source, int index, int x, int y, int width, int height, void *rgba_out) {
+    zr_context_finish(c);
+    ZrGpuTexture *texture = source_texture(c, source, index);
+    if (!texture)
+        return Z_ERROR_RANGE;
+    return zr_gpu_read(c->gpu, texture, x, y, width, height, rgba_out);
+}
+
+void zr_target_aux_begin(ZrFrame *f, int width, int height) {
+    if (f->aux_open) {
+        static bool reported = false;
+        if (!reported) {
+            reported = true;
+            zlog_write(log_channel(), ZLOG_WARN, "auxiliary targets do not nest, the inner begin is ignored");
+        }
+        return;
+    }
+    Cmd cmd;
+    cmd.type = CmdType::AuxBegin;
+    cmd.aux_width = std::clamp(width, 1, kAuxMaxSize);
+    cmd.aux_height = std::clamp(height, 1, kAuxMaxSize);
+    f->commands.push_back(cmd);
+    f->aux_open = true;
+    f->aux_width = cmd.aux_width;
+    f->aux_height = cmd.aux_height;
+}
+
+void zr_target_aux_end(ZrFrame *f) {
+    if (!f->aux_open)
+        return;
+    Cmd cmd;
+    cmd.type = CmdType::AuxEnd;
+    f->commands.push_back(cmd);
+    f->aux_open = false;
+}
+
+void zr_fx_draw_capture(ZrFrame *f, int slot, const ZrState *state, const float uv_rect[4], uint32_t rgba) {
+    if (slot < 0 || slot >= ZR_CAPTURE_SLOTS)
+        return;
+    const int width = f->aux_open ? f->aux_width : ZR_GAME_WIDTH;
+    const int height = f->aux_open ? f->aux_height : ZR_GAME_HEIGHT;
+    const float whole[4] = {0.0f, 0.0f, 1.0f, 1.0f};
+    const float *uv = uv_rect ? uv_rect : whole;
+    ZrState saved = fx_capture_state(f, slot, state);
+    fx_sprite(f, 0, 0, width * 16, height * 16, uv[0], uv[1], uv[2], uv[3], 0, rgba);
+    zr_2d_set_state(f, &saved);
+}
+
+void zr_fx_draw_capture_rects(ZrFrame *f, int slot, const ZrState *state, const ZrFxRect *rects, int count) {
+    if (slot < 0 || slot >= ZR_CAPTURE_SLOTS || count <= 0)
+        return;
+    ZrState saved = fx_capture_state(f, slot, state);
+    for (int i = 0; i < count; i++) {
+        const ZrFxRect &r = rects[i];
+        fx_sprite(f, r.x0, r.y0, r.x1, r.y1, r.u0, r.v0, r.u1, r.v1, r.z, r.rgba);
+    }
+    zr_2d_set_state(f, &saved);
 }
 
 ZrImage *zr_image_create(ZrContext *c, int width, int height) {
