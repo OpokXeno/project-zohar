@@ -98,7 +98,7 @@ static XglDmaChannel *tbl[DMA_CHANNEL_COUNT] = {(XglDmaChannel *)DMA_VIF0_BASE, 
                                                 (XglDmaChannel *)DMA_SIF1_BASE,     (XglDmaChannel *)DMA_SIF2_BASE,
                                                 (XglDmaChannel *)DMA_FROM_SPR_BASE, (XglDmaChannel *)DMA_TO_SPR_BASE};
 
-XglPadRecord x1_PadData[2] = {{0}};
+/* The pad records are defined in port/x1_data.c. */
 
 static struct MfifoDrainStorage mfifo_drain;
 
