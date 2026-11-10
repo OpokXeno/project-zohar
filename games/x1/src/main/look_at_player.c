@@ -4,16 +4,21 @@
 #include "main/near_dir.h"
 #include "main/get_ladder.h"
 #include "main/get.h"
+#include "main/game_loop_state.h"
 #include "main/look_at_player.h"
 #include "main/act_2.h"
 #include "main/enemy_1.h"
+#include "main/exm_2.h"
 #include "main/game_radar.h"
 #include "main/init_uwamono_sys.h"
+#include "main/maptbl.h"
 #include "main/res_get_path.h"
 #include "main/sef.h"
+#include "main/Undulate.h"
 #include "main/xgl_2.h"
 #include "main/xgl_cd.h"
 #include "main/xgl_mc.h"
+#include "main/xgl_pad.h"
 
 #define DEFAULT_VECTOR_RATE 0.0007999999798f
 
@@ -31,19 +36,27 @@
 #define GAME_LOOP_FLAG_REUSE_STICK 0x100000  /* repeat the stick values of the last frame */
 
 #define STICK_DIGITAL_MAGNITUDE 127
+/* The left stick in XglPadRecord.axis (+0x66 and +0x67 of the pad record). */
+#define PLAYER_STICK_X 2
+#define PLAYER_STICK_Y 3
 #define STICK_RANGE 128.0f
 #define WALK_THRESHOLD_DEFAULT 32
 #define RUN_THRESHOLD_DEFAULT 96
 
-/* GameCfPlayerLoadResource: the player's model files are read to fixed
- * addresses and the cached copy is recognised by each file's leading tag. */
+/*
+ * GameCfPlayerLoadResource: the player's block, the first block of the
+ * resource table, holds the player's files at fixed offsets. The original
+ * area started at 0x01000000, so the files lay at fixed addresses, which
+ * main/chr.c (Chr.setPlayer) reads as the same offsets. A cached copy is
+ * recognised by each file's leading tag.
+ */
 #define PLAYER_RESOURCE_SIZE 0x12a000
-#define PLAYER_LEX_ADDR 0x01000000
-#define PLAYER_XTX_ADDR 0x01070800
-#define PLAYER_JNT_ADDR 0x010B1000
-#define PLAYER_ALT_LEX_ADDR 0x010B4000
-#define PLAYER_ALT_JNT_ADDR 0x010E6000
-#define PLAYER_FPK_ADDR 0x010E7000
+#define PLAYER_LEX_OFFSET 0x0
+#define PLAYER_XTX_OFFSET 0x70800
+#define PLAYER_JNT_OFFSET 0xb1000
+#define PLAYER_ALT_LEX_OFFSET 0xb4000
+#define PLAYER_ALT_JNT_OFFSET 0xe6000
+#define PLAYER_FPK_OFFSET 0xe7000
 #define TAG_LEX 0x78656c
 #define TAG_XTX 0x585458
 #define TAG_JNT 0x544e4a
@@ -52,71 +65,16 @@
 /* The locator flags Player_System_Init gives the player actor. */
 enum { LOCATOR_FLAGS_PLAYER_INIT = 0x70000 };
 
-typedef struct PlayerEnemyWork {
-    u8 unmodeled_00[0x3830];
-    s16 encount_lock;
-    u8 unmodeled_3832[0x38b0 - 0x3832];
-} PlayerEnemyWork;
-
-typedef struct PlayerLookAtState {
-    u32 unmodeled_00;
-    void *player_actor;
-    u32 unmodeled_08;
-    u32 unmodeled_0c;
-    u32 flags;
-    u8 unmodeled_14[0xc];
-    u32 map_flags;
-    u8 unmodeled_24[0x9c];
-    u8 move_mode;
-    u8 unmodeled_c1[0x29e80];
-    signed char look_at_target;
-    unsigned char unmodeled_29f42[0x29fa0 - 0x29f42];
-    signed char ladder_direction[LADDER_COUNT];     /* +0x29fa0 */
-    unsigned char ladder_bottom_exit[LADDER_COUNT]; /* +0x29fb0 */
-    float ladder_height[LADDER_COUNT];              /* +0x29fc0 */
-    unsigned char unmodeled_2a000[0x2a014 - 0x2a000];
-    void *effect;
-} PlayerLookAtState;
-
-typedef struct PlayerAimMapUnit {
-    u8 unmodeled_00[0x10];
-    AlignedVector4 position;
-    u8 unmodeled_20[0x2e0];
-} PlayerAimMapUnit;
-
 typedef struct LookAtSavedPartyPrefix {
     unsigned char unmodeled_00[0x100a4];
     u16 player_character_id;
 } LookAtSavedPartyPrefix;
 
-typedef struct LookAtGameResource {
-    u32 address;
-    int size;
-    int handle;
-    int state;
-} LookAtGameResource;
-
-typedef struct PlayerPadView {
-    u8 unmodeled_00[0x28];
-    u16 held;
-    u8 unmodeled_2a[0x66 - 0x2a];
-    signed char stick_x;
-    signed char stick_y;
-} PlayerPadView;
-
-/* Partial view of CfCameraDefinition: only its yaw field is modeled here. */
-typedef struct CfCameraDefinitionYawView {
-    u8 unmodeled_00[0x34];
-    float yaw;
-} CfCameraDefinitionYawView;
-
-extern PlayerEnemyWork x1_enepc[16];
-extern PlayerLookAtState x1_GameLoopState;
-extern LookAtGameResource x1_GameResource[128];
+extern EnemyWorkEntry x1_enepc[16];
+extern GameResourceEntry x1_GameResource[GAME_RESOURCE_COUNT];
 extern Actor x1_actor[ACTOR_COUNT];
-extern PlayerAimMapUnit x1_MapUnit[64];
-extern PlayerPadView x1_PadData;
-extern CfCameraDefinitionYawView x1_CfCameraDefine;
+extern MapUnitRecord x1_MapUnit[64];
+extern XglPadRecord x1_PadData[2];
 extern short x1_EfTab_Code[15];
 extern short x1_EfTab_Intr[15];
 extern short x1_EfTab_Loop[15];
@@ -143,13 +101,13 @@ void x1_Enemy_FindByEar(Actor *player_actor, const Vector4 *position);
 void x1_HitCheckMapUnitWithNyuru(Actor *player_actor);
 static short HitCheckActor(Actor *player_actor);
 static int NyuruActor(Actor *player_actor, Actor *other);
-float x1_UnduCheck(const Vector4 *position, void *velocity, void *undulation);
+float x1_UnduCheck(float *sample, void *output, UnduParam *query);
 void x1_ShootMapUnit(void);
-void x1_GameIdLightSet(Actor *player_actor, int arg);
+void x1_GameIdLightSet(Actor *player_actor, UnduParam *query);
 void x1_Set_Shadow(Actor *player_actor);
 void x1_Check_Locater(Actor *player_actor);
 void x1_Actor_LookAt_Init(Actor *player_actor);
-extern void x1_UnduParamInit(void *undulation);
+extern void x1_UnduParamInit(UnduParam *query);
 
 /* Player-movement speed thresholds and vector scaling rate GameCfPlayerMove
  * compares/applies each frame; GameCfPlayerMoveInit restores their defaults. */
@@ -184,7 +142,7 @@ void x1_LookAt_Player(Actor *player_actor) {
         x1_Actor_LookAt_Release(player_actor, 0);
         return;
     }
-    look_at_target = x1_GameLoopState.look_at_target;
+    look_at_target = x1_GameLoopState.aim_unit_index;
     if (look_at_target != -1) {
         x1_PlayerLookAtAim();
         return;
@@ -203,7 +161,7 @@ void x1_LookAt_Player(Actor *player_actor) {
 /* Resets the player actor's state, sequence, effect slots, ladder data and look-at. */
 void x1_Player_System_Init(Actor *player_actor) {
     SequenceState *sequence;
-    PlayerEnemyWork *enemy_work;
+    EnemyWorkEntry *enemy_work;
     Actor *player;
     int i;
 
@@ -228,18 +186,18 @@ void x1_Player_System_Init(Actor *player_actor) {
     sequence->handler[1] = 0;
     sequence->handler[2] = 0;
     sequence->handler[3] = 0;
-    x1_UnduParamInit(player_actor->undulation);
+    x1_UnduParamInit(&player_actor->ground_query);
     player_actor->status_flags = 0x1910;
     for (i = ACTOR_EFFECT_SLOT_COUNT - 1; i >= 0; i--) {
         player_actor->effects[i] = 0;
     }
     player_actor->effect_timer = -1;
     player_actor->effect_slot = 0;
-    if (x1_GameLoopState.effect != 0) {
-        x1_sefDeleteEffectCf(x1_GameLoopState.effect);
+    if (x1_GameLoopState.found_effect != 0) {
+        x1_sefDeleteEffectCf(x1_GameLoopState.found_effect);
     }
-    x1_GameLoopState.effect = 0;
-    player = x1_GameLoopState.player_actor;
+    x1_GameLoopState.found_effect = 0;
+    player = x1_GameLoopState.controlled_actor;
     player->flash_timer = 0;
     enemy_work->encount_lock = 0;
     for (i = 0; i < LADDER_COUNT; i++) {
@@ -276,7 +234,7 @@ void x1_GameCfPlayerMoveInit(void) {
  * velocity, collision with actors and map units, then the transform.
  */
 void x1_GameCfPlayerMove(void) {
-    Actor *player = x1_GameLoopState.player_actor;
+    Actor *player = x1_GameLoopState.controlled_actor;
     float run_scale = 1.0f;
     float speed;
     int stick_speed;
@@ -293,10 +251,10 @@ void x1_GameCfPlayerMove(void) {
         x1_xglSoundEffectStopID(SE_ID_DAMAGE_ELECTRIC, 0);
     }
     if (x1_Check_EnemyFound() == 0) {
-        if (x1_GameLoopState.effect != 0) {
-            x1_sefDeleteEffectCf(x1_GameLoopState.effect);
+        if (x1_GameLoopState.found_effect != 0) {
+            x1_sefDeleteEffectCf(x1_GameLoopState.found_effect);
         }
-        x1_GameLoopState.effect = 0;
+        x1_GameLoopState.found_effect = 0;
     }
     /* Blink the player while its flash timer runs. */
     if (player->flash_timer != 0) {
@@ -334,16 +292,17 @@ void x1_GameCfPlayerMove(void) {
     player->acceleration.z = 0.0f;
     /* Turn the stick (or d-pad) into a walk or run speed and a heading. */
     if (!(x1_GameLoopState.flags & GAME_LOOP_FLAG_INPUT_DISABLED) && x1_SCRIPT_getCfTime() >= 3) {
-        signed char stick_x = x1_PadData.stick_x;
-        signed char stick_y = x1_PadData.stick_y;
+        XglPadRecord *pad = &x1_PadData[0];
+        signed char stick_x = pad->axis[PLAYER_STICK_X];
+        signed char stick_y = pad->axis[PLAYER_STICK_Y];
         float length;
         float angle;
 
-        if (x1_PadData.held & (PAD_LEFT | PAD_RIGHT)) {
-            stick_x = (x1_PadData.held & PAD_LEFT) ? -STICK_DIGITAL_MAGNITUDE : STICK_DIGITAL_MAGNITUDE;
+        if (pad->buttons & (PAD_LEFT | PAD_RIGHT)) {
+            stick_x = (pad->buttons & PAD_LEFT) ? -STICK_DIGITAL_MAGNITUDE : STICK_DIGITAL_MAGNITUDE;
         }
-        if (x1_PadData.held & (PAD_UP | PAD_DOWN)) {
-            stick_y = (x1_PadData.held & PAD_UP) ? -STICK_DIGITAL_MAGNITUDE : STICK_DIGITAL_MAGNITUDE;
+        if (pad->buttons & (PAD_UP | PAD_DOWN)) {
+            stick_y = (pad->buttons & PAD_UP) ? -STICK_DIGITAL_MAGNITUDE : STICK_DIGITAL_MAGNITUDE;
         }
         if (x1_GameLoopState.flags & GAME_LOOP_FLAG_REUSE_STICK) {
             stick_x = player->stick_x;
@@ -352,12 +311,12 @@ void x1_GameCfPlayerMove(void) {
             player->stick_x = stick_x;
             player->stick_y = stick_y;
         }
-        if (x1_GameLoopState.move_mode != 2) {
+        if (x1_GameLoopState.camera_mode != 2) {
             float x = x1_I2F(stick_x);
             float y = x1_I2F(stick_y);
 
             length = __builtin_sqrtf(x * x + y * y);
-            angle = floorf((atan2f(x, y) + 0.19634955f) / 0.3926991f) * 0.3926991f + x1_CfCameraDefine.yaw;
+            angle = floorf((atan2f(x, y) + 0.19634955f) / 0.3926991f) * 0.3926991f + x1_CfCameraDefine[0].angles.values[1];
         } else {
             length = -x1_I2F(stick_y);
             angle = player->rotation.y - x1_I2F(stick_x) * 0.001f;
@@ -372,7 +331,7 @@ void x1_GameCfPlayerMove(void) {
                     length = RUN_THRESHOLD_F - 0.1f;
                 }
             }
-            if (x1_PadData.held & PAD_R2) {
+            if (pad->buttons & PAD_R2) {
                 length = (RUN_THRESHOLD_F - 0.1f) / 1.5f;
             }
             stick_speed = x1_F2I(length);
@@ -436,7 +395,8 @@ void x1_GameCfPlayerMove(void) {
     /* Spawn the ground effect of the floor under the player while it moves or the floor loops one. */
     speed = __builtin_fabsf(speed);
     ground_effect = x1_Get_EffectCode(x1_Get_Attr(&player->position, 0, 0));
-    if (0.01f < speed || x1_EfTab_Loop[ground_effect] == 1) {
+    /* The original read the entry before the loop table for a floor without an effect (-1). */
+    if (0.01f < speed || (ground_effect != -1 && x1_EfTab_Loop[ground_effect] == 1)) {
         if (ground_effect != -1) {
             if (x1_EfTab_Intr[ground_effect] != -1) {
                 player->effect_timer++;
@@ -475,7 +435,7 @@ void x1_GameCfPlayerMove(void) {
     player->position.x = before_move->x;
     player->position.z = before_move->z;
     {
-        float floor_height = x1_UnduCheck(&player->position, &player->velocity, player->undulation);
+        float floor_height = x1_UnduCheck(&player->position.x, &player->velocity, &player->ground_query);
 
         if (floor_height != GROUND_HEIGHT_NONE && player->position.y < floor_height) {
             player->position.y = floor_height;
@@ -492,7 +452,7 @@ void x1_GameCfPlayerMove(void) {
     x1_xglMatrixStackRotZ(player->rotation.z);
     x1_xglMatrixStackRotY(player->rotation.y);
     x1_xglMatrixStackRotX(player->rotation.x);
-    if (x1_GameLoopState.map_flags & 1) {
+    if (x1_GameLoopState.shoot_control & 1) {
         x1_ShootMapUnit();
     }
     x1_LookAt_Player(player);
@@ -581,18 +541,51 @@ void x1_PlayerLookAtAim(void) {
     void *player_actor;
     AlignedVector4 target_position;
 
-    look_at_target = x1_GameLoopState.look_at_target;
-    player_actor = x1_GameLoopState.player_actor;
+    look_at_target = x1_GameLoopState.aim_unit_index;
+    player_actor = x1_GameLoopState.controlled_actor;
     target_position = x1_MapUnit[look_at_target].position;
     target_position.y += 1.0f;
     x1_Actor_LookAt_Set(player_actor, 0, &target_position);
     x1_Actor_LookAt(player_actor);
 }
 
+/* The player's block: the first block of the resource table once GameCfPlayerLoadResource took it, or null. */
+unsigned char *x1_GameCfPlayerBlock(void) {
+    if (x1_GameResource[0].size != PLAYER_RESOURCE_SIZE) {
+        return 0;
+    }
+    return x1_GameResource[0].address;
+}
+
+/* The leading word of the file at offset in the player's block. */
+static int playerBlockTag(const unsigned char *block, int offset) {
+    int tag;
+
+    __builtin_memcpy(&tag, block + offset, sizeof(tag));
+    return tag;
+}
+
 /*
- * Loads the player's model, motion and sound files into the fixed player
- * buffers. With use_cache == 0, returns early when the buffers already hold
- * this player and costume.
+ * Reads the file path into the player's block at offset, where capacity bytes
+ * are free. The original read the file without a limit. A file that does not
+ * fit would run into the next file of the block, or out of the block, so it is
+ * not read here.
+ */
+static void playerBlockRead(const char *path, unsigned char *block, int offset, int capacity) {
+    int size = x1_xglCdGetFileSize(path);
+
+    if (size > capacity) {
+        printf("GameCfPlayerLoadResource: %s has %d bytes, its place in the player's block %d\n", path, size,
+               capacity);
+        return;
+    }
+    x1_xglCdReadFile(path, block + offset, 0, 1);
+}
+
+/*
+ * Loads the player's model, motion and sound files into the player's block.
+ * With use_cache == 0, returns early when the block already holds this
+ * player and costume.
  */
 void x1_GameCfPlayerLoadResource(int use_cache) {
     char path[256];
@@ -601,12 +594,13 @@ void x1_GameCfPlayerLoadResource(int use_cache) {
     unsigned short player_id;
     unsigned char curry;
     void *player;
+    unsigned char *block;
     int header_0;
     int header_2;
 
     player_id = ((LookAtSavedPartyPrefix *)x1_SaveData)->player_character_id;
     curry = 0;
-    player = x1_GameLoopState.player_actor;
+    player = x1_GameLoopState.controlled_actor;
     if (x1_GameResource[1].address == 0) {
         x1_GameResourceAlloc(PLAYER_RESOURCE_SIZE);
     } else if (x1_GameResource[0].size != PLAYER_RESOURCE_SIZE) {
@@ -615,6 +609,7 @@ void x1_GameCfPlayerLoadResource(int use_cache) {
     if (x1_GameResource[2].address == 0) {
         x1_GameResourceAlloc(0);
     }
+    block = x1_GameCfPlayerBlock();
     if (player_id == 1) {
         if (x1_xglFlagsGet(0x19, 1) != 0) {
             if (x1_xglFlagsGet(0x1a, 1) == 0) {
@@ -628,16 +623,21 @@ void x1_GameCfPlayerLoadResource(int use_cache) {
     x1_RES_GetLeaderSeName(leader_se_name);
     x1_xglSoundSendEffect(0, 0, 2);
     x1_xglSoundLoadEffect(leader_se_name, x1_GameResourceGetFreeAddr(), 2);
+    /* The original wrote to its fixed addresses whatever the table held. Without the block nothing is read. */
+    if (block == 0) {
+        printf("GameCfPlayerLoadResource: the first resource block is not the player's block\n");
+        return;
+    }
 
     if (use_cache == 0) {
-        header_0 = *(int *)PLAYER_LEX_ADDR;
+        header_0 = playerBlockTag(block, PLAYER_LEX_OFFSET);
         if (header_0 == TAG_LEX) {
-            if (*(int *)PLAYER_XTX_ADDR == TAG_XTX) {
-                header_2 = *(int *)PLAYER_JNT_ADDR;
+            if (playerBlockTag(block, PLAYER_XTX_OFFSET) == TAG_XTX) {
+                header_2 = playerBlockTag(block, PLAYER_JNT_OFFSET);
                 if (header_2 == TAG_JNT) {
-                    if (*(int *)PLAYER_ALT_LEX_ADDR == header_0) {
-                        if (*(int *)PLAYER_ALT_JNT_ADDR == header_2 &&
-                            (*(int *)PLAYER_FPK_ADDR & 0xffffff) == TAG_FPK &&
+                    if (playerBlockTag(block, PLAYER_ALT_LEX_OFFSET) == header_0) {
+                        if (playerBlockTag(block, PLAYER_ALT_JNT_OFFSET) == header_2 &&
+                            (playerBlockTag(block, PLAYER_FPK_OFFSET) & 0xffffff) == TAG_FPK &&
                             GameCfPlayerLoadResource_preCID == player_id) {
                             if (GameCfPlayerLoadResource_preCurry == curry) {
                                 return;
@@ -659,11 +659,11 @@ void x1_GameCfPlayerLoadResource(int use_cache) {
         } while (*name_end != 0);
     }
     __builtin_strcpy(name_end, ".lex");
-    x1_xglCdReadFile(path, (void *)PLAYER_LEX_ADDR, 0, 1);
+    playerBlockRead(path, block, PLAYER_LEX_OFFSET, PLAYER_XTX_OFFSET - PLAYER_LEX_OFFSET);
     __builtin_strcpy(name_end, ".xtx");
-    x1_xglCdReadFile(path, (void *)PLAYER_XTX_ADDR, 0, 1);
+    playerBlockRead(path, block, PLAYER_XTX_OFFSET, PLAYER_JNT_OFFSET - PLAYER_XTX_OFFSET);
     __builtin_strcpy(name_end, ".jnt");
-    x1_xglCdReadFile(path, (void *)PLAYER_JNT_ADDR, 0, 1);
+    playerBlockRead(path, block, PLAYER_JNT_OFFSET, PLAYER_ALT_LEX_OFFSET - PLAYER_JNT_OFFSET);
     x1_RES_GetMdlFileName(path, player_id | 0x10000);
     name_end = path;
     if (path[0] != 0) {
@@ -672,15 +672,15 @@ void x1_GameCfPlayerLoadResource(int use_cache) {
         } while (*name_end != 0);
     }
     __builtin_strcpy(name_end, ".lex");
-    x1_xglCdReadFile(path, (void *)PLAYER_ALT_LEX_ADDR, 0, 1);
+    playerBlockRead(path, block, PLAYER_ALT_LEX_OFFSET, PLAYER_ALT_JNT_OFFSET - PLAYER_ALT_LEX_OFFSET);
     __builtin_strcpy(name_end, ".jnt");
-    x1_xglCdReadFile(path, (void *)PLAYER_ALT_JNT_ADDR, 0, 1);
+    playerBlockRead(path, block, PLAYER_ALT_JNT_OFFSET, PLAYER_FPK_OFFSET - PLAYER_ALT_JNT_OFFSET);
     if (curry == 0) {
         sprintf(path, "data\\motion\\%s.fpk", x1_RES_GetMotBaseName(player_id));
     } else {
         __builtin_strcpy(path, "data\\motion\\shion_curry.fpk");
     }
-    x1_xglCdReadFile(path, (void *)PLAYER_FPK_ADDR, 0, 1);
+    playerBlockRead(path, block, PLAYER_FPK_OFFSET, PLAYER_RESOURCE_SIZE - PLAYER_FPK_OFFSET);
     x1_ACT_setMotion2(player, 0, 8);
     x1_ACT_setModelWrapper(player, 0);
     x1_ACT_setHumanHand(player, 0);

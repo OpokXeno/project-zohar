@@ -4,6 +4,7 @@
 #include "main/tcamera.h"
 #include "camera.h"
 #include "main/game_init_camera.h"
+#include "main/game_loop_state.h"
 #include "main/nml_model_set.h"
 #include "main/spl.h"
 #include "main/xgl_2.h"
@@ -18,10 +19,16 @@
 /* Field of view of a TCamera (+0x94), set by TCAMERA_setFov and TCAMERA_fovSPL. */
 #define TCAMERA_FOV(camera) (((TCamera *)(camera))->fieldOfView)
 
-#define TCAMERA_MPACK_SCRATCH ((void *)SCRATCHPAD_BASE)
-
-/* Offset of the translation vector inside a StudioCamera. */
-#define TCAMERA_TRANSLATION_OFFSET 0xd0
+/*
+ * The cursor of a motion pack read. The original kept it at the start of the
+ * scratchpad. The cursor of the first format (FCVPack) is private to
+ * main/fcv2.c, so it gets storage that is larger than that record and
+ * aligned for its pointers.
+ */
+typedef union TCameraPackCursor {
+    FCV2Pack second;
+    void *words[8];
+} TCameraPackCursor;
 
 typedef unsigned int CameraVectorStorage __attribute__((mode(TI)));
 
@@ -41,8 +48,9 @@ extern PadPrefix x1_PadData[];
 extern float x1_SPL_getValue(void *spline, int index, float frame);
 extern StudioCamera *x1_xglStudioGetActiveCamera(void);
 extern void x1_DB_incPos(int x, int y);
-extern void x1_FCV_resetPack(void *pack, void *source);
-extern void x1_FCV2_resetPack(void *pack, void *source);
+/* The pack readers of main/fcv2.c, which its header does not declare. */
+extern void x1_FCV_resetPack(FCVPack *pack, void *source);
+extern void x1_FCV2_resetPack(FCV2Pack *pack, FCV2CurveData *curve);
 extern void x1_nmlModelSetGlobalFogCol(const Vector4 *color);
 
 const char x1_translationXFormat[] = "TX %7.3f";
@@ -119,22 +127,24 @@ void x1_TCAMERA_transMPack(TCamera *camera, void *source, float frame) {
     float yaw;
     float radiansPerDegree;
     float positionScale;
+    TCameraPackCursor cursor;
+    FCVPack *pack = (FCVPack *)&cursor;
 
-    x1_FCV_resetPack(TCAMERA_MPACK_SCRATCH, source);
+    x1_FCV_resetPack(pack, source);
     positionScale = 0.1f;
-    translation->x = x1_FCV_getPackValue(TCAMERA_MPACK_SCRATCH, frame) * positionScale;
-    translation->y = x1_FCV_getPackValue(TCAMERA_MPACK_SCRATCH, frame) * positionScale;
-    translation->z = x1_FCV_getPackValue(TCAMERA_MPACK_SCRATCH, frame) * positionScale;
-    interest[0] = x1_FCV_getPackValue(TCAMERA_MPACK_SCRATCH, frame) * positionScale;
-    interest[1] = x1_FCV_getPackValue(TCAMERA_MPACK_SCRATCH, frame) * positionScale;
-    interest[2] = x1_FCV_getPackValue(TCAMERA_MPACK_SCRATCH, frame) * positionScale;
+    translation->x = x1_FCV_getPackValue(pack, frame) * positionScale;
+    translation->y = x1_FCV_getPackValue(pack, frame) * positionScale;
+    translation->z = x1_FCV_getPackValue(pack, frame) * positionScale;
+    interest[0] = x1_FCV_getPackValue(pack, frame) * positionScale;
+    interest[1] = x1_FCV_getPackValue(pack, frame) * positionScale;
+    interest[2] = x1_FCV_getPackValue(pack, frame) * positionScale;
     Vu0SubVectorXYZ(&direction, translation, interest);
     yaw = x1_xglAtan2(direction.x, direction.z);
     radiansPerDegree = 3.1415927f;
     rotation->y = yaw;
     rotation->x = -x1_xglAtan2(direction.y, direction.x * x1_xglSin(yaw) + direction.z * x1_xglCos(rotation->y));
-    rotation->z = x1_FCV_getPackValue(TCAMERA_MPACK_SCRATCH, frame) / 180.0f * radiansPerDegree;
-    TCAMERA_FOV(camera) = x1_FCV_getPackValue(TCAMERA_MPACK_SCRATCH, frame) / 180.0f * radiansPerDegree;
+    rotation->z = x1_FCV_getPackValue(pack, frame) / 180.0f * radiansPerDegree;
+    TCAMERA_FOV(camera) = x1_FCV_getPackValue(pack, frame) / 180.0f * radiansPerDegree;
 }
 
 CameraVectorStorage x1_TCAMERA_mpackGetInterest(volatile MpackInterest *interest) {
@@ -152,21 +162,23 @@ void x1_TCAMERA_transMPack2(TCamera *camera, void *source, float frame) {
     Vector4 *rotation = TCAMERA_ROTATION(camera);
     MpackInterest interest;
     Vector4 direction;
+    TCameraPackCursor cursor;
+    FCV2Pack *pack = &cursor.second;
 
-    x1_FCV2_resetPack(TCAMERA_MPACK_SCRATCH, source);
-    translation->x = x1_FCV2_getPackValue(TCAMERA_MPACK_SCRATCH, frame);
-    translation->y = x1_FCV2_getPackValue(TCAMERA_MPACK_SCRATCH, frame);
-    translation->z = x1_FCV2_getPackValue(TCAMERA_MPACK_SCRATCH, frame);
-    interest.vector.x = x1_FCV2_getPackValue(TCAMERA_MPACK_SCRATCH, frame);
-    interest.vector.y = x1_FCV2_getPackValue(TCAMERA_MPACK_SCRATCH, frame);
-    interest.vector.z = x1_FCV2_getPackValue(TCAMERA_MPACK_SCRATCH, frame);
+    x1_FCV2_resetPack(pack, source);
+    translation->x = x1_FCV2_getPackValue(pack, frame);
+    translation->y = x1_FCV2_getPackValue(pack, frame);
+    translation->z = x1_FCV2_getPackValue(pack, frame);
+    interest.vector.x = x1_FCV2_getPackValue(pack, frame);
+    interest.vector.y = x1_FCV2_getPackValue(pack, frame);
+    interest.vector.z = x1_FCV2_getPackValue(pack, frame);
     interest.vector.w = 1.0f;
     QuadwordCopy(&mpack_interest.storage, &interest.storage);
     Vu0SubVectorXYZ(&direction, translation, &interest.vector);
     rotation->y = x1_xglAtan2(direction.x, direction.z);
     rotation->x = -x1_xglAtan2(direction.y, direction.x * x1_xglSin(rotation->y) + direction.z * x1_xglCos(rotation->y));
-    rotation->z = x1_FCV2_getPackValue(TCAMERA_MPACK_SCRATCH, frame);
-    TCAMERA_FOV(camera) = x1_FCV2_getPackValue(TCAMERA_MPACK_SCRATCH, frame);
+    rotation->z = x1_FCV2_getPackValue(pack, frame);
+    TCAMERA_FOV(camera) = x1_FCV2_getPackValue(pack, frame);
 }
 
 void x1_TCAMERA_viewMPack(TCamera *camera, void *source, float frame) {}
@@ -299,9 +311,8 @@ void x1_TCAMERA_viewCNS(TCamera *camera, Vector4 **reference_position, Vector4 *
         point[1] = (*reference_position)[1].y;
         point[2] = (*reference_position)[1].z;
     }
-    camera = (TCamera *)((u8 *)camera + TCAMERA_TRANSLATION_OFFSET);
     Vu0AddVectorXYZ(point, point, offset);
-    Vu0SubVectorXYZ(&direction, camera, point);
+    Vu0SubVectorXYZ(&direction, TCAMERA_TRANSLATION(camera), point);
     yaw = x1_xglAtan2(direction.x, direction.z);
     rotation->y = yaw;
     sine = x1_xglSin(yaw);
@@ -326,12 +337,6 @@ void x1_TCAMERA_fovSPL(TCamera *camera, void *spline, float frame) {
  * the active camera. L1 with SELECT toggles the debug readout.
  */
 void x1_TCAMERA_update(void) {
-    struct TCameraLoopState {
-        unsigned char unmodeled_00[0xc8];
-        unsigned short activeCameraIndex;
-    };
-
-    extern struct TCameraLoopState x1_GameLoopState;
     int cameraIndex;
     float radiansPerHalfTurn;
 
@@ -430,11 +435,11 @@ void x1_TCAMERA_update(void) {
 
         /* Fog comes from the definition of the active camera. */
         if (studioCamera->active != 0) {
-            float *fog = x1_CfCameraDefine[x1_GameLoopState.activeCameraIndex].fog_parameters;
+            float *fog = x1_CfCameraDefine[x1_GameLoopState.active_camera].fog_parameters;
 
             if (fog[0] != 0.0f && fog[1] != 0.0f) {
                 x1_nmlModelSetGlobalFogDist(fog[0], fog[1], fog[2], fog[3]);
-                x1_nmlModelSetGlobalFogCol(&x1_CfCameraDefine[x1_GameLoopState.activeCameraIndex].fog_color);
+                x1_nmlModelSetGlobalFogCol(&x1_CfCameraDefine[x1_GameLoopState.active_camera].fog_color);
             }
         }
     }

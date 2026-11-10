@@ -4,6 +4,7 @@
 #include "shared.h"
 
 /* Functions and data used by other translation units. */
+void x1_GAME_initCamera(void);
 void x1_DB_reset(int x, int y);
 void x1_DB_println(const char *format, ...);
 

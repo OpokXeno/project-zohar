@@ -6,17 +6,12 @@
 #include "main/xgl_font.h"
 #include "main/xgl_light.h"
 #include "camera.h"
+#include "main/xgl_pad.h"
+
+/* The pad records of main/xgl_pad.c. */
+extern XglPadRecord x1_PadData[2];
 
 #define NULL ((void *)0)
-
-typedef struct PADControllerState {
-    u8 unmodeled_00[0x28];
-    u16 held;
-    u16 pressed;
-    u16 repeat;
-    u16 other_buttons;
-    u8 unmodeled_30[0x38];
-} PADControllerState;
 
 typedef struct PADKeyResult {
     u16 held;
@@ -27,7 +22,6 @@ typedef struct PADKeyResult {
 } PADKeyResult;
 
 
-extern PADControllerState x1_PadData[];
 
 
 static int dbCX = 0;
@@ -52,6 +46,7 @@ static int dbMODE = 0;
 /* Resets the tcamera table, sets camera 0's offsets and constraints, and activates only studio camera 0. */
 void x1_GAME_initCamera(void) {
     StudioCamera *studio_camera;
+    CameraWork *camera;
     float translation_z;
     float translation_y;
     float view_height;
@@ -60,16 +55,23 @@ void x1_GAME_initCamera(void) {
     translation_z = 4.0f;
     translation_y = 2.0f;
     view_height = 1.4f;
-    x1_tcamera[0].view_offset.y = view_height;
-    x1_tcamera[0].translation_offset.z = translation_z;
-    x1_tcamera[0].translation_offset.y = translation_y;
-    x1_tcamera[0].channel_mode[0] = CAMERA_MODE_CONSTANT;
-    x1_tcamera[0].channel_mode[1] = CAMERA_MODE_CONSTANT;
-    x1_tcamera[0].translation_constraint = &x1_actor;
-    x1_tcamera[0].view_constraint = &x1_actor;
-    x1_tcamera[0].view_offset.x = 0.0f;
-    x1_tcamera[0].view_offset.z = 0.0f;
-    x1_tcamera[0].translation_offset.x = 0.0f;
+    camera = &x1_tcamera[0];
+    camera->view.constant.offset.y = view_height;
+    camera->translate.constant.offset.z = translation_z;
+    camera->translate.constant.offset.y = translation_y;
+    camera->mode[CAMERA_CHANNEL_TRANSLATE] = CAMERA_MODE_CONSTANT;
+    camera->mode[CAMERA_CHANNEL_VIEW] = CAMERA_MODE_CONSTANT;
+    /* Both channels follow the position of actor 0. The original stored the
+     * actor's address and left the reference mode as it was: mode 0, which
+     * reads the second quadword of the actor, its position. Here the
+     * reference is the position itself, which reference mode 1 reads. */
+    camera->translate.constant.reference_position = &x1_actor[0].position;
+    camera->translate.constant.reference_mode = 1;
+    camera->view.constant.reference_position = &x1_actor[0].position;
+    camera->view.constant.reference_mode = 1;
+    camera->view.constant.offset.x = 0.0f;
+    camera->view.constant.offset.z = 0.0f;
+    camera->translate.constant.offset.x = 0.0f;
 
     x1_xglStudioGetCamera(&studio_camera, 0);
     studio_camera->active = 1;
@@ -105,12 +107,12 @@ char *x1_STR_indexReverse(char *string, int length, int character) {
 
 /* Copies pad `pad_index`'s button words masked by `button_mask` into `result`, and clears its flags. */
 void x1_PAD_getKey(PADKeyResult *result, int pad_index, unsigned int button_mask) {
-    PADControllerState *pad = &x1_PadData[pad_index];
+    XglPadRecord *pad = &x1_PadData[pad_index];
 
-    result->held = pad->held & button_mask;
+    result->held = pad->buttons & button_mask;
     result->pressed = pad->pressed & button_mask;
-    result->repeat = pad->repeat & button_mask;
-    result->other_buttons = pad->other_buttons & button_mask;
+    result->repeat = pad->repeated & button_mask;
+    result->other_buttons = pad->released & button_mask;
     result->flags[0] = 0;
     result->flags[1] = 0;
     result->flags[4] = 0;

@@ -23,5 +23,12 @@ typedef struct TCamera {
 /* Functions and data used by other translation units. */
 void x1_TCAMERA_update(void);
 void x1_TCAMERA_init(void);
+TCamera *x1_TCAMERA_get(int camera_id);
+/* The setters of an event camera. camera is the studio camera they move; the angles are degrees. */
+void x1_TCAMERA_setTranslate(TCamera *camera, float x, float y, float z);
+void x1_TCAMERA_setFov(TCamera *camera, float degrees);
+void x1_TCAMERA_setRoll(TCamera *camera, float degrees);
+void x1_TCAMERA_setRotate(TCamera *camera, float pitchDegrees, float yawDegrees, float rollDegrees);
+void x1_TCAMERA_setView(TCamera *camera, float x, float y, float z);
 
 #endif /* INCLUDE_MAIN_TCAMERA_H */

@@ -5,6 +5,10 @@
 #include "main/act_1.h"
 
 void x1_GameCfPlayerLoadResource(int use_cache);
+/* The player's block (the first block of the resource table, which holds the
+ * player's model, textures, skeletons and motion pack at fixed offsets), or
+ * null while GameCfPlayerLoadResource has not taken it. */
+unsigned char *x1_GameCfPlayerBlock(void);
 
 /* Functions and data used by other translation units. */
 extern const char x1_ResShion6HName[];
