@@ -30,7 +30,7 @@ int x1_xglFlagsSet(int bit_offset, int bit_count, int value) {
     bit_shift = bit_offset & 7;
     /* The callers use up to 32 field bits; the EE word shift masks its count
        to five bits, so a count of 32 produces a zero mask in the binary. */
-    mask = (int)((1u << bit_count) - 1u);
+    mask = (int)(x1_shl32(1u, bit_count) - 1u);
     byte_count = (bit_count + bit_shift + 7) >> 3;
     byte_offset = bit_offset >> 3;
 
@@ -111,7 +111,7 @@ int x1_xglFlagsGet(int bit_offset, int bit_count) {
      * offsets and widths unchecked; sufficient access bounds are not enforced
      * by this function.
      */
-    return (value.signed_value >> (bit_offset & 7)) & ((1u << bit_count) - 1u);
+    return (value.signed_value >> (bit_offset & 7)) & (x1_shl32(1u, bit_count) - 1u);
 }
 
 int x1_xglFlagsGet1(int bit_offset) {

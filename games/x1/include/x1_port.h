@@ -16,6 +16,16 @@
 typedef int64_t x1_s64;
 typedef uint64_t x1_u64;
 
+/* Shifts with the console processor's rule: a 32-bit shift uses the low five bits of the
+ * count, so a shift by 32 is a shift by 0. The language leaves such a shift undefined, and
+ * some of the game's code depends on what the processor did. */
+static inline uint32_t x1_shl32(uint32_t value, unsigned int count) {
+    return value << (count & 31);
+}
+static inline uint32_t x1_shr32(uint32_t value, unsigned int count) {
+    return value >> (count & 31);
+}
+
 /* A call from the main unit into an overlay. The original called a fixed address and relied
  * on the right overlay being loaded there. The port calls the function by name and checks. */
 void x1_overlay_expect(int overlay);
