@@ -25,6 +25,8 @@ add_library(zohar_base STATIC
     render/gpu/zr_gpu.cpp
     render/services/zr_frame.cpp
     runtime/zmem.cpp
+    audio/za_voice_bank.cpp
+    audio/za_reverb.cpp
     runtime/zrt.cpp
     infra/dbg/zdbg_overlay.cpp
     ${ZOHAR_SHADER_SOURCES}
