@@ -70,6 +70,10 @@ if(TARGET zohar_x1_main)
     target_link_libraries(test_x1_thread PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base)
     add_test(NAME test_x1_thread COMMAND test_x1_thread)
 
+    add_executable(test_x1_pad test_x1_pad.c)
+    target_link_libraries(test_x1_pad PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base)
+    add_test(NAME test_x1_pad COMMAND test_x1_pad)
+
     # Overlay data restore, with stand-in files compiled the way the overlays' files are.
     foreach(_ov 01 12)
         math(EXPR _number "${_ov}")

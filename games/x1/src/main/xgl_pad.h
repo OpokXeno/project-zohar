@@ -11,15 +11,3 @@ static unsigned char PadDmaBuffer[0x200];
 static unsigned char act_align_0[6];
 
 void x1_xglPadSetRepeat(int port, unsigned short mask, int delay, int interval);
-int scePadInit(int mode);
-int scePadPortOpen(int port, int slot, unsigned char *dma_buffer);
-int scePadGetState(int port, int slot);
-int scePadInfoMode(int port, int slot, int term, int offset);
-int scePadSetMainMode(int port, int slot, int mode, int lock);
-int scePadGetReqState(int port, int slot);
-int scePadInfoAct(int port, int slot, int actuator, int term);
-int scePadSetActAlign(int port, int slot, unsigned char *alignment);
-int scePadInfoPressMode(int port, int slot);
-int scePadEnterPressMode(int port, int slot);
-int scePadRead(int port, int slot, unsigned char *packet);
-int scePadSetActDirect(int port, int slot, unsigned char *actuator);

@@ -220,3 +220,5 @@ src/main/look.h
 src/main/pause_menu_page_enemy.c
 src/main/pause_menu_page_enemy.h
 src/main/tcamera.c
+src/main/xgl_pad.c
+src/main/xgl_pad.h

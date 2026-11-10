@@ -1,7 +1,11 @@
 #ifndef INCLUDE_MAIN_XGL_HDD_H
 #define INCLUDE_MAIN_XGL_HDD_H
 
-/* Why the HDD save area cannot take another save: xglHddMcGetFree() returns
+/* The hard disk layer answers every call as a console without a hard disk does (see
+ * src/main/xgl_hdd.c). The codes below are those of the original layer and stay for the
+ * callers that test them.
+ *
+ * Why the HDD save area cannot take another save: xglHddMcGetFree() returns
  * these in place of a free-space count, and xglHddMcCreate() reports the same
  * four causes as the codes below. */
 #define HDD_CHECK_ACCESS (-1)
@@ -40,18 +44,6 @@
 #define HDD_INSTALL_FAIL_CHECK_CLOSE (-13)
 #define HDD_INSTALL_FAIL_UNMOUNT (-14)
 #define HDD_INSTALL_FAIL_REMOUNT (-15)
-
-/* sceDevctl commands on the hdd0: device (HDIOC_*) and on a mounted pfs
- * partition (PDIOC_*), and the sceIoctl2 command that adds a sub-partition. */
-#define HDD_DEVCTL_MAX_SECTORS 0x4801
-#define HDD_DEVCTL_FLUSH 0x4804
-#define HDD_DEVCTL_DEV9_OFF 0x4806
-#define HDD_DEVCTL_STATUS 0x4807
-#define HDD_DEVCTL_FREE_SECTORS_TOTAL 0x480a
-#define HDD_DEVCTL_ZONE_SIZE 0x5001
-#define HDD_DEVCTL_FREE_ZONES 0x5002
-#define HDD_DEVCTL_CLOSE_ALL 0x5003
-#define HDD_IOCTL2_ADD_SUBPARTITION 0x6801
 
 /* The header of the card data image: the begin and end of the transferred
  * payload (carddata.new). */
@@ -98,19 +90,7 @@ extern int x1_xglHddMcUmount(void);
 extern int x1_xglHddMcLoadMount(void);
 extern int x1_xglHddMcLoadCore(void *save);
 
-/* Functions and data used by other translation units. */
-extern const char x1_hddLoadErrorText[];
-extern const char x1_cd_filename[16];
-/*
- * The xglHdd layer keeps its own copy of the "hdd0:" device name at
- * main:0x004DC368; the HddTest debug tool has an identical string of its own
- * at 0x004DA2D0, which accepted source calls hdd_device.  Neither address
- * carries an original symbol, so this one is named for the layer that owns
- * it.
- */
-extern char x1_xgl_hdd_device[];
-extern char x1_hdd_mc_path[];
-extern char x1_mount_device[];
+/* Functions used by other translation units. */
 extern int x1_xglHddCheck(void);
 extern int x1_xglHddMcGetFree(void);
 int x1_xglHddMcExist(struct HddExistRequest *request);
