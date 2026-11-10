@@ -7,7 +7,7 @@ void x1_SsdResetDmaManager(void);
 void x1_SsdDmaStartBuffer(SsdGlobalWork *work);
 SsdDmaBuffer *x1_SsdGetDmaQueueBuffer(SsdGlobalWork *work);
 void x1_SsdDmaStartTransfer(SsdGlobalWork *work, unsigned int spu_address, void *memory, unsigned int size,
-                         SsdDmaCallback callback, void *argument, int operation);
+                            SsdDmaCallback callback, void *argument, int operation);
 
 void x1_SsdInitDmaManager(void) {
     x1_SsdWork.dma_buffers = x1_SsdNewPtr(SSD_DMA_BUFFER_COUNT * sizeof(SsdDmaBuffer));
@@ -23,28 +23,29 @@ void x1_SsdSetIrqCallback(SsdDmaCallback callback) {
     x1_SsdWork.irq_callback = callback;
 }
 void x1_SsdSpuDmaWrite(unsigned int spu_address, void *memory, unsigned int size, SsdDmaCallback callback,
-                    void *argument) {
+                       void *argument) {
     x1_SsdDmaStartTransfer(&x1_SsdWork, spu_address, memory, size, callback, argument, SSD_DMA_OP_WRITE);
 }
-void x1_SsdSpuDmaRead(unsigned int spu_address, void *memory, unsigned int size, SsdDmaCallback callback, void *argument) {
+void x1_SsdSpuDmaRead(unsigned int spu_address, void *memory, unsigned int size, SsdDmaCallback callback,
+                      void *argument) {
     x1_SsdDmaStartTransfer(&x1_SsdWork, spu_address, memory, size, callback, argument, SSD_DMA_OP_READ);
 }
 /*
- * Queues a transfer of size bytes between memory and the SPU. The transfer starts
- * at once when the queue was empty; otherwise it is appended to the queue.
+ * Transfers size bytes between memory and the sound memory. The original queued the
+ * transfer for a DMA channel and an interrupt finished it later. Here the data is copied
+ * at once: the transfer is complete, and its callback has run, when this function returns.
+ * The queue is kept, because a callback may start another transfer: that one waits in the
+ * queue until the callback returns, which is the order the original had.
  */
 void x1_SsdDmaStartTransfer(SsdGlobalWork *work, unsigned int spu_address, void *memory, unsigned int size,
-                         SsdDmaCallback callback, void *argument, int operation) {
-    unsigned short flags = work->flags;
-    SsdDmaBuffer *buffer = x1_SsdGetDmaQueueBuffer(work);
+                            SsdDmaCallback callback, void *argument, int operation) {
+    SsdDmaBuffer *buffer;
     SsdDmaBuffer *tail;
-    if (!(flags & (SSD_FLAG_IN_TRANSFER_INTR | SSD_FLAG_IN_IRQ_INTR))) {
-        while (!buffer)
-            buffer = x1_SsdGetDmaQueueBuffer(work);
-        CpuDisableIntr();
-    }
+    x1_sound_hw_lock();
+    buffer = x1_SsdGetDmaQueueBuffer(work);
     if (!buffer) {
-        x1_SsdSeqErrorProc(SSD_ERROR_DMA_QUEUE_FULL, (int)memory);
+        x1_SsdSeqErrorProc(SSD_ERROR_DMA_QUEUE_FULL, x1_SsdPtrToOffset(memory));
+        x1_sound_hw_unlock();
         return;
     }
     buffer->operation = operation & 15;
@@ -53,6 +54,7 @@ void x1_SsdDmaStartTransfer(SsdGlobalWork *work, unsigned int spu_address, void 
     buffer->spu_address = spu_address;
     buffer->size = size;
     buffer->callback = callback;
+    /* The original did not store argument either: a callback receives the slot's cleared word. */
     buffer->next = 0;
     if (!work->dma_queue) {
         work->dma_queue = buffer;
@@ -63,18 +65,12 @@ void x1_SsdDmaStartTransfer(SsdGlobalWork *work, unsigned int spu_address, void 
             tail = tail->next;
         tail->next = buffer;
     }
-    if (!(flags & (SSD_FLAG_IN_TRANSFER_INTR | SSD_FLAG_IN_IRQ_INTR)))
-        CpuEnableIntr();
+    x1_sound_hw_unlock();
 }
-/* Returns the operation of the queued transfer, or 0 when the queue is empty. Bit 0 of wait makes it poll until DMA is
- * not busy. */
+/* Returns the operation of the queued transfer, or 0 when the queue is empty. The original waited here for the
+ * running transfer when bit 0 of wait was set. A transfer is complete when it returns, so there is nothing to wait
+ * for. */
 int x1_ssd_SsdSpuDmaCompleted(int wait) {
-    if (wait & 1) {
-        /* The transfer interrupt clears SSD_FLAG_DMA_BUSY (bit 1), which ends this poll. */
-        volatile unsigned short *status = (volatile unsigned short *)&x1_SsdWork.flags;
-        while (*status & SSD_FLAG_DMA_BUSY)
-            ;
-    }
     if (x1_SsdWork.dma_queue != 0) {
         return x1_SsdWork.dma_queue->operation;
     }
@@ -90,7 +86,7 @@ SsdDmaBuffer *x1_SsdGetDmaQueueBuffer(SsdGlobalWork *work) {
     }
     return 0;
 }
-/* Interrupt handler for a finished wave transfer: runs its callback and starts the next queued transfer. */
+/* Completion of a wave transfer: runs its callback and starts the next queued transfer. */
 int x1_SsdWaveTransferInterruptProcess(int channel, void *argument) {
     SsdGlobalWork *work = argument;
     SsdDmaBuffer *buffer;
@@ -109,7 +105,7 @@ int x1_SsdWaveTransferInterruptProcess(int channel, void *argument) {
     work->flags &= ~SSD_FLAG_IN_TRANSFER_INTR;
     return 0;
 }
-/* Interrupt handler for the PCM stream: calls the PCM callback with the channel. */
+/* Completion of a stream transfer: calls the PCM callback with the channel. */
 int x1_SsdStreamInterruptProcess(int channel, void *argument) {
     SsdGlobalWork *work = argument;
     work->stream_interrupt_count++;
@@ -119,21 +115,18 @@ int x1_SsdStreamInterruptProcess(int channel, void *argument) {
     work->flags &= ~SSD_FLAG_IN_TRANSFER_INTR;
     return 0;
 }
-/* Starts the transfer of the head of the DMA queue. */
+/* Copies the head of the queue to or from the sound memory and completes it. */
 void x1_SsdDmaStartBuffer(SsdGlobalWork *work) {
     SsdDmaBuffer *buffer = work->dma_queue;
     work->flags |= SSD_FLAG_DMA_BUSY;
     switch (buffer->operation) {
     case SSD_DMA_OP_NONE: break;
-    case SSD_DMA_OP_WRITE:
-        sceSdVoiceTrans(0, SD_TRANS_MODE_WRITE, buffer->memory, buffer->spu_address, buffer->size);
-        break;
-    case SSD_DMA_OP_READ:
-        sceSdVoiceTrans(0, SD_TRANS_MODE_READ, buffer->memory, buffer->spu_address, buffer->size);
-        break;
+    case SSD_DMA_OP_WRITE: x1_sound_hw_write(buffer->spu_address, buffer->memory, buffer->size); break;
+    case SSD_DMA_OP_READ: x1_sound_hw_read(buffer->spu_address, buffer->memory, buffer->size); break;
     }
+    x1_SsdWaveTransferInterruptProcess(0, work);
 }
-/* Interrupt handler for the IRQ: calls the IRQ callback with the channel minus one. */
+/* Handler of the interrupt at a sound memory address: calls the IRQ callback with the channel minus one. */
 int x1_SsdIrqInterruptProcess(int channel, void *argument) {
     SsdGlobalWork *work = argument;
     channel--;

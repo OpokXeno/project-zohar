@@ -33,7 +33,7 @@ int x1_SsdDisposeWaveData(SsdWaveBank *wave);
 void x1_SsdSetWaveToVoiceControl(SsdVoice *voice, SsdWaveBank *bank, short sample_index);
 
 /*
- * Loads a wave bank from a file image into SPU memory: checks the signature and that
+ * Loads a wave bank from a file image into the sound memory: checks the signature and that
  * the bank is not loaded yet, reserves SPU memory, starts the body transfer, then
  * copies the sample and program metadata into a new bank linked at the tail of the list.
  */
@@ -54,7 +54,7 @@ int x1_ssd_SsdAddWaveData(void *data, int size, int spu_address) {
     x1_SsdWork.wave_transfer.next_spu_address = 0;
     header = data;
     if (header->signature != SSD_WAVE_FILE_SIGNATURE) {
-        x1_SsdErrorProc(SSD_ERROR_BAD_SIGNATURE, (unsigned int)header);
+        x1_SsdErrorProc(SSD_ERROR_BAD_SIGNATURE, x1_SsdPtrToOffset(header));
         if (x1_SsdWork.wave_transfer.callback != 0)
             x1_SsdWork.wave_transfer.callback(SSD_WAVE_RESULT_FAILED, x1_SsdWork.wave_transfer.argument);
         return -1;
@@ -65,7 +65,7 @@ int x1_ssd_SsdAddWaveData(void *data, int size, int spu_address) {
             x1_SsdWork.wave_transfer.callback(SSD_WAVE_RESULT_FAILED, x1_SsdWork.wave_transfer.argument);
         return header->bank_id;
     }
-    /* Walk the chunk list for the sample and program metadata; the data after the END chunk is the body. */
+    /* Walk the chunk list for the sample and program metadata. The data after the END chunk is the body. */
     program_data = 0;
     sample_data = 0;
     program_size = 0;
@@ -96,9 +96,11 @@ int x1_ssd_SsdAddWaveData(void *data, int size, int spu_address) {
             x1_SsdWork.wave_transfer.callback(SSD_WAVE_RESULT_FAILED, x1_SsdWork.wave_transfer.argument);
         return SSD_ERROR_NO_SPU_MEMORY;
     }
-    /* Send the body bytes already in this buffer; SsdNextWaveData continues after them. */
+    /* Send the body bytes already in this buffer. SsdNextWaveData continues after them. The bytes are in the
+     * sound memory, and the transfer callback has run, when the write returns. */
     transfer_size = size - header->body_offset;
-    x1_SsdSpuDmaWrite(spu_address, chunk, transfer_size, x1_SsdWork.wave_transfer.callback, x1_SsdWork.wave_transfer.argument);
+    x1_SsdSpuDmaWrite(spu_address, chunk, transfer_size, x1_SsdWork.wave_transfer.callback,
+                      x1_SsdWork.wave_transfer.argument);
     x1_SsdWork.wave_transfer.next_spu_address = spu_address + transfer_size;
     wave = x1_SsdNewPtr2(sample_size + program_size + sizeof(SsdWaveBank));
     if (wave == 0) {
@@ -118,14 +120,14 @@ int x1_ssd_SsdAddWaveData(void *data, int size, int spu_address) {
     metadata += sample_size;
     wave->programs = metadata;
     x1_SsdMemoryCopy(metadata, program_data, program_size);
-    /* Link the bank at the tail with interrupts off, so the list is never seen half-updated. */
-    CpuDisableIntr();
+    /* Link the bank at the tail under the driver mutex, so the tick never sees the list half-updated. */
+    x1_sound_hw_lock();
     tail = &x1_SsdWork.wave_banks;
     while (*tail != 0)
         tail = &(*tail)->next;
     *tail = wave;
     wave->next = 0;
-    CpuEnableIntr();
+    x1_sound_hw_unlock();
     x1_SsdWork.wave_transfer.bank_id = wave->bank_id;
     return wave->bank_id;
 }
@@ -147,7 +149,7 @@ int x1_ssd_SsdNextWaveData(void *data, int size) {
 
 /*
  * Allocates SPU memory for the wave body and returns its address, or 0 when none is free.
- * SSD_WAVE_ADDRESS_ANY lets the allocator choose; otherwise the header's address is used:
+ * SSD_WAVE_ADDRESS_ANY lets the allocator choose. Otherwise the header's address is used:
  * in a registered segment when it matches a segment mode, else as a dynamic address when
  * the header's dynamic-address flag is set, else as a fixed address.
  */
@@ -208,17 +210,17 @@ int x1_SsdDisposeWaveData(SsdWaveBank *wave) {
         x1_cursor = previous->next;
     }
     if (x1_cursor == 0) {
-        x1_SsdErrorProc(SSD_ERROR_WAVE_BANK_NOT_FOUND, (unsigned int)wave);
+        x1_SsdErrorProc(SSD_ERROR_WAVE_BANK_NOT_FOUND, x1_SsdPtrToOffset(wave));
         return SSD_ERROR_WAVE_BANK_NOT_FOUND;
     }
-    CpuDisableIntr();
+    x1_sound_hw_lock();
     if (previous != 0)
         previous->next = wave->next;
     else
         x1_SsdWork.wave_banks = wave->next;
-    CpuEnableIntr();
+    x1_sound_hw_unlock();
     if (wave->spu_address != x1_SsdSpuMFree(wave->spu_address))
-        x1_SsdErrorProc(SSD_ERROR_WAVE_SPU_FREE, (unsigned int)wave);
+        x1_SsdErrorProc(SSD_ERROR_WAVE_SPU_FREE, x1_SsdPtrToOffset(wave));
     x1_SsdDisposePtr(wave);
     return 0;
 }

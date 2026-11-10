@@ -2,6 +2,7 @@
 #include "ssd/ssd_chan.h"
 #include "ssd/ssd_err.h"
 #include "ssd/ssd_lfo.h"
+#include "ssd/ssd_mem.h"
 #include "ssd/ssd_out.h"
 #include "ssd/ssd_seq.h"
 
@@ -18,11 +19,12 @@ void x1_SsdLfoOff(SsdTrack *track, int index);
  * cuts its channel and steps back one byte.
  */
 unsigned char *x1_SsdSeqDummy(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
-    x1_SsdSeqErrorProc(SSD_SEQ_ERROR_DUMMY_TRAP, (int)events);
+    x1_SsdSeqErrorProc(SSD_SEQ_ERROR_DUMMY_TRAP, x1_SsdPtrToOffset(events));
     track->flags &= ~SSD_TRACK_ACTIVE;
     x1_SsdCutoffChannel(track->channel);
     events--;
-    Kprintf("Ssd exec dummy trap\n");
+    /* The original printed "Ssd exec dummy trap" here. This runs inside the tick, which makes no call that can
+     * block, so the recorded sequence error is the only report. */
     return events;
 }
 
@@ -140,7 +142,7 @@ unsigned char *x1_SsdSeqJump(SsdSequence *sequence, SsdTrack *track, unsigned ch
 
 /*
  * Compares the sequence signal with the byte that follows the opcode. On a
- * match it jumps by the 16-bit displacement after that byte; otherwise it
+ * match it jumps by the 16-bit displacement after that byte. Otherwise it
  * skips the whole operand.
  */
 unsigned char *x1_SsdSeqIf(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
@@ -173,7 +175,7 @@ unsigned char *x1_SsdSeqOctaveDown(SsdSequence *sequence, SsdTrack *track, unsig
     return events;
 }
 
-/* Opens a loop on the next nesting level; the byte that follows is its count. */
+/* Opens a loop on the next nesting level. The byte that follows is its count. */
 unsigned char *x1_SsdSeqLoopTop(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     SsdTrackLoop *loop;
     track->loop_depth++;
@@ -186,7 +188,7 @@ unsigned char *x1_SsdSeqLoopTop(SsdSequence *sequence, SsdTrack *track, unsigned
 
 /*
  * Ends a loop pass: while repeats remain, records this point as the escape
- * target and jumps back to the loop start; otherwise pops the loop.
+ * target and jumps back to the loop start. Otherwise pops the loop.
  */
 unsigned char *x1_SsdSeqLoopEnd(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     SsdTrackLoop *loop = &track->loops[track->loop_depth];
@@ -638,7 +640,7 @@ unsigned char *x1_SsdSeqBender(SsdSequence *sequence, SsdTrack *track, unsigned 
 
 /*
  * Starts a pitch ramp over the duration. A nonzero operand is an offset from
- * the current pitch; zero ramps to no pitch. Does nothing when the duration or
+ * the current pitch. Zero ramps to no pitch. Does nothing when the duration or
  * the difference is zero.
  */
 unsigned char *x1_SsdSeqSweep(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
@@ -665,7 +667,7 @@ unsigned char *x1_SsdSeqSweep(SsdSequence *sequence, SsdTrack *track, unsigned c
     return events + 3;
 }
 
-/* Sets the vibrato fade step from the duration byte; a zero duration gives the full step. */
+/* Sets the vibrato fade step from the duration byte. A zero duration gives the full step. */
 unsigned char *x1_SsdSeqVibrateFade(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     int duration = events[0];
     SsdChannel *channel = track->channel;
@@ -708,7 +710,7 @@ unsigned char *x1_SsdSeqVibrate1(SsdSequence *sequence, SsdTrack *track, unsigne
 }
 
 /*
- * Enables the vibrato LFO with the waveform from the operand bytes; the
+ * Enables the vibrato LFO with the waveform from the operand bytes. The
  * continuous flag in the waveform byte selects a looping cycle. Does nothing
  * when depth or speed is zero.
  */
@@ -831,7 +833,7 @@ unsigned char *x1_SsdSeqVolumeFade(SsdSequence *sequence, SsdTrack *track, unsig
     return events + 3;
 }
 
-/* Sets the tremolo fade step from the duration byte; a zero duration gives the full step. */
+/* Sets the tremolo fade step from the duration byte. A zero duration gives the full step. */
 unsigned char *x1_SsdSeqTremoloFade(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     int duration = events[0];
     SsdChannel *channel = track->channel;
@@ -871,7 +873,7 @@ unsigned char *x1_SsdSeqTremolo1(SsdSequence *sequence, SsdTrack *track, unsigne
 }
 
 /*
- * Enables the tremolo LFO with the waveform from the operand bytes; the
+ * Enables the tremolo LFO with the waveform from the operand bytes. The
  * continuous flag in the waveform byte selects a looping cycle. Does nothing
  * when depth or period is zero.
  */
@@ -980,7 +982,7 @@ unsigned char *x1_SsdSeqPanpoMove(SsdSequence *sequence, SsdTrack *track, unsign
     return events + 3;
 }
 
-/* Sets the shake fade step from the duration byte; a zero duration gives the full step. */
+/* Sets the shake fade step from the duration byte. A zero duration gives the full step. */
 unsigned char *x1_SsdSeqShakeFade(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     int duration = events[0];
     SsdChannel *channel = track->channel;
@@ -1020,7 +1022,7 @@ unsigned char *x1_SsdSeqShake1(SsdSequence *sequence, SsdTrack *track, unsigned 
 }
 
 /*
- * Enables the shake LFO with the waveform from the operand bytes; the
+ * Enables the shake LFO with the waveform from the operand bytes. The
  * continuous flag in the waveform byte selects a looping cycle. Does nothing
  * when depth or period is zero.
  */
@@ -1169,7 +1171,7 @@ unsigned char *x1_SsdSeqAllReset(SsdSequence *sequence, SsdTrack *track, unsigne
     channel->bank = track->bank_id;
     x1_SsdCutoffChannel(channel);
     x1_SsdSetChannelHWEffectOff(channel, SSD_VOICE_EFFECT_PITCH_MOD | SSD_VOICE_EFFECT_NOISE | SSD_VOICE_EFFECT_REVERB,
-                             SSD_VOICE_FLAG_PITCH_MOD | SSD_VOICE_FLAG_NOISE | SSD_VOICE_FLAG_REVERB);
+                                SSD_VOICE_FLAG_PITCH_MOD | SSD_VOICE_FLAG_NOISE | SSD_VOICE_FLAG_REVERB);
     x1_SsdSetChannelHWEffectOn(channel, SSD_VOICE_EFFECT_DRY, SSD_VOICE_FLAG_DRY);
     x1_SsdSetChannelVoiceEvent(channel, SSD_VOICE_EVENT_PITCH | SSD_VOICE_EVENT_VOLUME);
     x1_SsdInitLfoWork(&channel->lfo);

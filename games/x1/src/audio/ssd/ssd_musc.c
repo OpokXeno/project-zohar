@@ -47,7 +47,7 @@ int x1_ssd_SsdAddSequenceData(SsdMusicData *data) {
 
     source = data;
     if (error != 0) {
-        x1_SsdErrorProc(error, (int)data);
+        x1_SsdErrorProc(error, x1_SsdPtrToOffset(data));
         return error;
     }
     sequenceId = data->file_id;
@@ -61,12 +61,12 @@ int x1_ssd_SsdAddSequenceData(SsdMusicData *data) {
     x1_SsdMemoryCopy(data, source, size);
     size = x1_SsdGetSeqWorkSize(data);
     if (x1_ssd_SsdGetMemoryFreeSize() < size) {
-        x1_SsdErrorProc(SSD_ERROR_NO_MEMORY, (int)data);
+        x1_SsdErrorProc(SSD_ERROR_NO_MEMORY, x1_SsdPtrToOffset(data));
         return SSD_ERROR_NO_MEMORY;
     }
     sequence = x1_SsdNewPtr(sizeof(SsdSequence));
     if (sequence == 0) {
-        x1_SsdErrorProc(SSD_ERROR_NO_SEQUENCE_MEMORY, (int)data);
+        x1_SsdErrorProc(SSD_ERROR_NO_SEQUENCE_MEMORY, x1_SsdPtrToOffset(data));
         return SSD_ERROR_NO_SEQUENCE_MEMORY;
     }
     sequence->signature = SSD_MUSIC_SEQUENCE_SIGNATURE;
@@ -75,7 +75,7 @@ int x1_ssd_SsdAddSequenceData(SsdMusicData *data) {
     sequence->tracks = 0;
     sequence->tracks = x1_SsdNewPtr(data->track_count * sizeof(SsdTrack));
     if (sequence->tracks == 0) {
-        x1_SsdErrorProc(SSD_ERROR_NO_TRACK_MEMORY, (int)data);
+        x1_SsdErrorProc(SSD_ERROR_NO_TRACK_MEMORY, x1_SsdPtrToOffset(data));
         x1_SsdDisposeSequenceBuffer(sequence);
         return SSD_ERROR_NO_TRACK_MEMORY;
     }
@@ -85,7 +85,7 @@ int x1_ssd_SsdAddSequenceData(SsdMusicData *data) {
     }
     sequence->device = x1_SsdNewMidiDevice(channels, SSD_ALLOCATION_SEARCH, &data->settings.voice_range);
     if (sequence->device == 0) {
-        x1_SsdErrorProc(SSD_ERROR_NO_MIDI_DEVICE, (int)data);
+        x1_SsdErrorProc(SSD_ERROR_NO_MIDI_DEVICE, x1_SsdPtrToOffset(data));
         x1_SsdDisposeSequenceBuffer(sequence);
         return SSD_ERROR_NO_MIDI_DEVICE;
     }
@@ -152,7 +152,7 @@ void x1_ssd_SsdStartSequence(int sequenceId, int volume, int fade) {
     }
     error = x1_SsdCheckSumMusicData(sequence->data);
     if (error != 0) {
-        x1_SsdErrorProc(error, (int)sequence->data);
+        x1_SsdErrorProc(error, x1_SsdPtrToOffset(sequence->data));
         return;
     }
     x1_SsdInitSequence(sequence);
@@ -299,5 +299,6 @@ int x1_SsdGetSeqWorkSize(SsdMusicData *data) {
     if (data->signature != SSD_MUSIC_DATA_SIGNATURE) {
         return -1;
     }
-    return data->track_count * sizeof(SsdTrack) + 292;
+    /* The original's fixed part was 292 bytes: its sequence record of 196 bytes and 96 more. */
+    return data->track_count * sizeof(SsdTrack) + sizeof(SsdSequence) + 96;
 }

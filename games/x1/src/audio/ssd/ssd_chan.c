@@ -162,18 +162,15 @@ void x1_SsdSuspendDeviceChannel(SsdMidiDevice *device) {
 void x1_SsdSuspendChannel(SsdChannel *channel) {
     SsdVoice *voice = channel->voices;
     while (voice != 0) {
-        unsigned char entry = voice->core | (voice->number << 1);
-        unsigned short adsr_entry;
+        int hardware_voice = voice->core * SSD_CORE_VOICE_COUNT + voice->number;
         unsigned short adsr;
-        sceSdSetParam(entry | SD_VP_VOLL, 0);
-        sceSdSetParam(entry | SD_VP_VOLR, 0);
-        sceSdSetParam(entry | SD_VP_PITCH, 0);
-        adsr_entry = entry | SD_VP_ADSR1;
-        adsr = sceSdGetParam(adsr_entry);
+        x1_sound_hw_voice_volume(hardware_voice, 0, 0);
+        x1_sound_hw_voice_pitch(hardware_voice, 0);
+        adsr = x1_sound_hw_voice_envelope1_read(hardware_voice);
         adsr |= 0x7f00;
-        sceSdSetParam(adsr_entry, adsr);
-        adsr_entry = entry | SD_VP_ADSR2;
-        sceSdSetParam(adsr_entry, (sceSdGetParam(adsr_entry) & 0xe000) | 0x1fe6);
+        x1_sound_hw_voice_envelope1(hardware_voice, adsr);
+        x1_sound_hw_voice_envelope2(hardware_voice,
+                                    (x1_sound_hw_voice_envelope2_read(hardware_voice) & 0xe000) | 0x1fe6);
         voice = voice->next;
     }
 }
@@ -189,7 +186,7 @@ void x1_SsdResetMidiDeviceParam(SsdMidiDevice *device, int flags) {
     device->master_panpot = 0;
 }
 
-/* Cuts off and resets every channel of the device; a negative flags value selects the stored reset flags. */
+/* Cuts off and resets every channel of the device. A negative flags value selects the stored reset flags. */
 void x1_SsdResetChannelAll(SsdMidiDevice *device, int flags) {
     int remaining = device->channel_count;
     SsdChannel *channel = device->channels;
@@ -260,7 +257,8 @@ void x1_SsdSetMidiDevicePriority(SsdMidiDevice *device, unsigned char priority) 
     }
 }
 
-void x1_SsdSetMidiDeviceMasterValue(SsdMidiDevice *device, unsigned int note, unsigned int volume, unsigned int panpot) {
+void x1_SsdSetMidiDeviceMasterValue(SsdMidiDevice *device, unsigned int note, unsigned int volume,
+                                    unsigned int panpot) {
     device->master_note = note << 16;
     device->master_volume = volume << 16;
     device->master_panpot = panpot << 16;
@@ -460,7 +458,8 @@ void x1_SsdKeyonChannelProgram(SsdChannel *channel, SsdMidiEvent *event) {
         int splits_remaining;
 
         if ((channel->flags & SSD_CHANNEL_RANDOM_KEY) != 0) {
-            key = x1_SsdGetRSRandom() % (channel->random_note_high - channel->random_note_low) + channel->random_note_low;
+            key =
+                x1_SsdGetRSRandom() % (channel->random_note_high - channel->random_note_low) + channel->random_note_low;
         } else {
             key = event->key;
         }

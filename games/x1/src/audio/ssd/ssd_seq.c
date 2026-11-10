@@ -80,10 +80,10 @@ void x1_SsdInitSequence(SsdSequence *sequence) {
 
 /* Adds the sequence to the front of the sequence list with interrupts disabled. */
 void x1_SsdLinkSequence(SsdSequence *sequence) {
-    CpuDisableIntr();
+    x1_sound_hw_lock();
     sequence->next = x1_SsdWork.sequences;
     x1_SsdWork.sequences = sequence;
-    CpuEnableIntr();
+    x1_sound_hw_unlock();
 }
 
 /* Removes the sequence from the list and returns 0. Reports and returns SSD_ERROR_SEQUENCE_NOT_FOUND when it is not
@@ -92,7 +92,7 @@ int x1_SsdUnlinkSequence(SsdSequence *sequence) {
     SsdSequence *current;
     SsdSequence *previous;
 
-    CpuDisableIntr();
+    x1_sound_hw_lock();
     current = x1_SsdWork.sequences;
     previous = 0;
     while (current != 0) {
@@ -103,8 +103,8 @@ int x1_SsdUnlinkSequence(SsdSequence *sequence) {
         current = previous->next;
     }
     if (current == 0) {
-        CpuEnableIntr();
-        x1_SsdErrorProc(SSD_ERROR_SEQUENCE_NOT_FOUND, (int)sequence);
+        x1_sound_hw_unlock();
+        x1_SsdErrorProc(SSD_ERROR_SEQUENCE_NOT_FOUND, x1_SsdPtrToOffset(sequence));
         return SSD_ERROR_SEQUENCE_NOT_FOUND;
     }
     if (previous != 0) {
@@ -112,7 +112,7 @@ int x1_SsdUnlinkSequence(SsdSequence *sequence) {
     } else {
         x1_SsdWork.sequences = sequence->next;
     }
-    CpuEnableIntr();
+    x1_sound_hw_unlock();
     return 0;
 }
 
@@ -163,7 +163,7 @@ void x1_ssd_SsdSetSeqMasterTempo(int id, int bpm, int ticks) {
         return;
     if (bpm == 0)
         bpm = SSD_MASTER_TEMPO_NORMAL;
-    CpuDisableIntr();
+    x1_sound_hw_lock();
     sequence->master_tempo.target = bpm;
     if (ticks == 0) {
         sequence->master_tempo.current.value = bpm << 16;
@@ -178,7 +178,7 @@ void x1_ssd_SsdSetSeqMasterTempo(int id, int bpm, int ticks) {
             sequence->master_tempo.step = difference / ticks;
         }
     }
-    CpuEnableIntr();
+    x1_sound_hw_unlock();
 }
 
 /* Sets the master note at once when duration is 0, otherwise as a ramp over duration ticks. */
@@ -261,11 +261,11 @@ void x1_SsdSetSeqReverb(SsdSequence *sequence) {
     first = 0;
     if (sequence->options & SSD_SEQUENCE_REVERB_CORE0) {
         first = x1_ssd_SsdSetReverbParameter(sequence->reverb_mode, sequence->reverb_depth, sequence->reverb_delay,
-                                      sequence->reverb_feedback);
+                                             sequence->reverb_feedback);
     }
     if (sequence->options & SSD_SEQUENCE_REVERB_CORE1) {
         second = x1_ssd_SsdSetReverbParameter(sequence->reverb_mode + SSD_REVERB_MODE_CORE1, sequence->reverb_depth,
-                                       sequence->reverb_delay, sequence->reverb_feedback);
+                                              sequence->reverb_delay, sequence->reverb_feedback);
     }
     if (first != 0) {
         x1_SsdReverbClearCompleted(0, 1);
@@ -391,7 +391,7 @@ void x1_ssd_SsdSetTrackPatchSet(int id, const SsdTrackPatchSet *patches) {
         if (patches != 0) {
             count = patches->count;
             entry = (const SsdTrackPatch *)(patches + 1);
-            CpuDisableIntr();
+            x1_sound_hw_lock();
             for (index = 0; index < count; index++, entry++) {
                 SsdTrack *track = &sequence->tracks[entry->track];
                 SsdChannel *channel = track->channel;
@@ -407,7 +407,7 @@ void x1_ssd_SsdSetTrackPatchSet(int id, const SsdTrackPatchSet *patches) {
                 channel->volume = volume;
                 x1_SsdSetChannelVoiceEvent(channel, SSD_VOICE_EVENT_PITCH | SSD_VOICE_EVENT_VOLUME);
             }
-            CpuEnableIntr();
+            x1_sound_hw_unlock();
         }
     }
 }
@@ -494,9 +494,9 @@ void x1_SsdStartingSequence(SsdSequence *sequence) {
 /* Cuts off the device of a playing sequence and marks it stopped. */
 void x1_SsdStoppingSequence(SsdSequence *sequence) {
     if (sequence->flags & SSD_SEQUENCE_PLAYING) {
-        CpuDisableIntr();
+        x1_sound_hw_lock();
         x1_SsdCutoffDevive(sequence->device);
         sequence->flags = (sequence->flags & 0x7dff) | SSD_SEQUENCE_STOPPED;
-        CpuEnableIntr();
+        x1_sound_hw_unlock();
     }
 }

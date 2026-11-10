@@ -13,8 +13,6 @@
 #define SSD_REVERB_DEPTH 10240
 #define SSD_REVERB_END_CORE1 0x1e0000
 
-extern struct SsdExportLibrary ssd_entry;
-
 SsdGlobalWork x1_SsdWork;
 
 unsigned int x1_SsdMainInterruptProcess(void *argument);
@@ -23,7 +21,7 @@ int x1_SsdInitTimer(void);
 void x1_SsdQuitInterrupt(void);
 void x1_SsdQuitTimer(void);
 
-/* IRX module identity read by the loader: name and version 2.5. */
+/* Name and version 2.5 of the driver, which the original carried as its module identity. */
 typedef struct ModuleInfo {
     const char *name;
     unsigned short version;
@@ -31,10 +29,10 @@ typedef struct ModuleInfo {
 
 ModuleInfo x1_ssd_Module = {"PS2_SuzukiSoundDriver", 0x0205};
 
-/* IRX entry point: prints the driver version and registers the library entries. */
+/* Entry point of the original module: prints the driver version. The original also registered
+ * the driver's functions as a library for the remote module. They are ordinary functions here. */
 int x1_SsdStart(int argc, char **argv) {
     printf("SSD Ver 2.5.0.020108,%04x.%02x\n", 96, 1);
-    RegisterLibraryEntries(&ssd_entry);
     return 0;
 }
 
@@ -46,6 +44,10 @@ SsdGlobalWork *x1_SsdGetGlobalWorkPtr(void) {
  * Initializes the driver over memory (size bytes): resets the work area, sets up the
  * managers, interrupts, timer and output, and the two reverb cores. Returns 0 with an
  * error when the driver is already initialized.
+ *
+ * The hardware layer must be started first (x1_sound_hw_start). memory becomes the driver's
+ * heap. Its records hold pointers of the host, so they are larger than in the original:
+ * the caller should give about twice the 0x20000 bytes the game asked for.
  */
 void *x1_ssd_SsdInit(void *memory, unsigned int size, int mode) {
     int flags;
@@ -56,6 +58,8 @@ void *x1_ssd_SsdInit(void *memory, unsigned int size, int mode) {
         x1_SsdErrorProc(SSD_ERROR_ALREADY_INITIALIZED, 0);
         return 0;
     }
+    /* The tick starts part way through this function. It waits here until the driver is complete. */
+    x1_sound_hw_lock();
     flags = SSD_FLAG_INITIALIZED | 0xe00 | SSD_FLAG_ENABLED;
     if (mode & SSD_INIT_TIMER_LOCKED)
         flags |= SSD_FLAG_TIMER_LOCKED;
@@ -74,7 +78,7 @@ void *x1_ssd_SsdInit(void *memory, unsigned int size, int mode) {
     x1_SsdWork.vag_callback = 0;
     x1_SsdWork.irq_callback = 0;
     x1_SsdMidi.enabled = 0;
-    x1_SsdInitMainMemoryManager((unsigned int)memory, size);
+    x1_SsdInitMainMemoryManager(memory, size);
     reverb = &x1_SsdWork.cores.reverb[0];
     x1_SsdInitSpuMemoryManager();
     x1_SsdInitDmaManager();
@@ -84,18 +88,24 @@ void *x1_ssd_SsdInit(void *memory, unsigned int size, int mode) {
     x1_SsdInitOutputControl();
     x1_SsdWork.effect_sequence = x1_SsdMakeEffectSequenceRec(44, 0);
     x1_SsdLinkSequence(x1_SsdWork.effect_sequence);
-    reverb_size = x1_SpuReverbWorkSize[SD_EFFECT_MODE_STUDIO_C];
+    /*
+     * The work areas of the two reverbs. The voice bank keeps the work buffers of its reverbs
+     * itself and reads nothing from these ranges. They stay reserved so that the map of the
+     * sound memory, and with it the place of every wave bank, is the original one.
+     */
+    reverb_size = x1_SpuReverbWorkSize[SSD_REVERB_ROOM_DEFAULT];
     x1_SsdWork.reverb_clear_result = 0;
     reverb->work_end = SSD_SPU_RAM_SIZE;
     reverb->mode = SSD_REVERB_MODE_NONE;
     reverb->work_handle = x1_SsdSpuMallocAdrs(reverb_size, SSD_SPU_RAM_SIZE - reverb_size, SSD_SPU_BLOCK_REVERB_CORE0);
     reverb = &x1_SsdWork.cores.reverb[1];
-    reverb_size = x1_SpuReverbWorkSize[SD_EFFECT_MODE_STUDIO_C];
+    reverb_size = x1_SpuReverbWorkSize[SSD_REVERB_ROOM_DEFAULT];
     reverb->work_end = SSD_REVERB_END_CORE1;
     reverb->mode = SSD_REVERB_MODE_NONE;
-    reverb->work_handle = x1_SsdSpuMallocAdrs(reverb_size, SSD_REVERB_END_CORE1 - reverb_size, SSD_SPU_BLOCK_REVERB_CORE1);
-    x1_ssd_SsdSetReverbParameter(SD_EFFECT_MODE_STUDIO_C, SSD_REVERB_DEPTH, 0, 0);
-    x1_ssd_SsdSetReverbParameter(SSD_REVERB_MODE_CORE1 | SD_EFFECT_MODE_STUDIO_C, SSD_REVERB_DEPTH, 0, 0);
+    reverb->work_handle =
+        x1_SsdSpuMallocAdrs(reverb_size, SSD_REVERB_END_CORE1 - reverb_size, SSD_SPU_BLOCK_REVERB_CORE1);
+    x1_ssd_SsdSetReverbParameter(SSD_REVERB_ROOM_DEFAULT, SSD_REVERB_DEPTH, 0, 0);
+    x1_ssd_SsdSetReverbParameter(SSD_REVERB_MODE_CORE1 | SSD_REVERB_ROOM_DEFAULT, SSD_REVERB_DEPTH, 0, 0);
     x1_SsdSetReverb(0, 1);
     x1_SsdSetReverb(1, 1);
     x1_SsdReverbClearCompleted(1, 1);
@@ -104,12 +114,14 @@ void *x1_ssd_SsdInit(void *memory, unsigned int size, int mode) {
     x1_SsdSpuMalloc(SSD_SPU_STREAM_BASE - SSD_SPU_SYSTEM_SIZE, SSD_SPU_BLOCK_DRIVER);
     x1_SsdWork.stream_buffer = x1_SsdSpuMalloc(SSD_SPU_STREAM_SIZE, SSD_SPU_BLOCK_STREAM);
     x1_SsdWork.stream_buffer_size = 32768;
+    x1_sound_hw_unlock();
     return memory;
 }
 
 /* Shuts the driver down and returns the memory area it was initialized over, or 0 if it was not initialized. */
 void *x1_ssd_SsdQuit(void) {
     void *memory;
+    x1_sound_hw_lock();
     if (x1_SsdWork.flags & SSD_FLAG_INITIALIZED) {
         x1_SsdWork.flags = 0;
         x1_SsdQuitInterrupt();
@@ -123,93 +135,95 @@ void *x1_ssd_SsdQuit(void) {
         x1_SsdErrorProc(SSD_ERROR_NOT_INITIALIZED, 0);
         memory = 0;
     }
+    x1_sound_hw_unlock();
     return memory;
 }
 
-/* Installs the SPU2 and DMA interrupt handlers and enables their interrupts. */
+/* The hardware layer's handlers take one argument. These pass the calls on to the driver's handlers. */
+static void SsdTimerHandler(void *argument) {
+    x1_SsdMainInterruptProcess(argument);
+}
+
+static void SsdAddressHandler(void *argument) {
+    x1_SsdIrqInterruptProcess(SSD_STREAM_CORE + 1, argument);
+}
+
+/*
+ * Installs the handler of the interrupt at a sound memory address. The original also
+ * installed the handler of finished wave transfers here. Transfers complete inside the
+ * call that starts them, so that handler is called directly (see ssd_dma.c).
+ */
 int x1_SsdInitInterrupt(void) {
-    sceSdSetSpu2IntrHandler(x1_SsdIrqInterruptProcess, &x1_SsdWork);
-    sceSdSetTransIntrHandler(0, x1_SsdWaveTransferInterruptProcess, &x1_SsdWork);
-    CpuEnableIntr();
-    EnableIntr(SSD_INTR_SPU2_DMA0);
-    EnableIntr(SSD_INTR_SPU2_DMA1);
-    EnableIntr(SSD_INTR_SPU2);
+    x1_sound_hw_address_handler(SsdAddressHandler, &x1_SsdWork);
     return 0;
 }
 
-/* Starts the hardware timer that calls SsdMainInterruptProcess at a fixed interval. */
+/*
+ * Starts the driver's tick. The original set a hardware timer to 2 ms, so the driver ran
+ * 500 times per second. Here the tick runs inside the mix every X1_SOUND_HW_TICK_FRAMES
+ * output frames (96 at 48 kHz), which is the same 2 ms in sample time. timer_interval
+ * holds that frame count instead of the timer's clock count.
+ */
 int x1_SsdInitTimer(void) {
-    IopSysClock clock;
-    int timer;
-    USec2SysClock(2000000, &clock);
-    x1_SsdWork.timer_interval = clock.low / 1000;
-    timer = AllocHardTimer(1, 32, 1);
-    x1_SsdWork.timer_id = timer;
-    SetTimerHandler(timer, x1_SsdWork.timer_interval, x1_SsdMainInterruptProcess, &x1_SsdWork);
-    SetupHardTimer(timer, 1, 0, 1);
-    StartHardTimer(timer);
+    x1_SsdWork.timer_interval = X1_SOUND_HW_TICK_FRAMES;
+    x1_SsdWork.timer_id = 0;
+    x1_sound_hw_tick_set(SsdTimerHandler, &x1_SsdWork);
     return 0;
 }
 
-/* Disables the SPU2 and DMA interrupts. */
+/* Removes the handler of the address interrupt. */
 void x1_SsdQuitInterrupt(void) {
-    int previous_state;
-    DisableIntr(SSD_INTR_SPU2_DMA0, &previous_state);
-    DisableIntr(SSD_INTR_SPU2_DMA1, &previous_state);
-    DisableIntr(SSD_INTR_SPU2, &previous_state);
+    x1_sound_hw_address_enable(0);
+    x1_sound_hw_address_handler(0, 0);
 }
 
-/* Stops the main timer. */
+/* Stops the tick. */
 void x1_SsdQuitTimer(void) {
-    StopHardTimer(x1_SsdWork.timer_id);
+    x1_sound_hw_tick_set(0, 0);
     printf("SSD2 - Release timer interrupt.\n");
 }
 
 /* Resumes all devices and streams and restores the master volume. */
 void x1_ssd_SsdResume(void) {
-    CpuDisableIntr();
+    x1_sound_hw_lock();
     x1_SsdResumeDeviceAll();
     x1_SsdResumePcmStream();
     x1_SsdResumeVagStream();
-    sceSdSetParam(SD_P_MVOLL | SD_CORE_0, SSD_MASTER_VOLUME_DEFAULT);
-    sceSdSetParam(SD_P_MVOLR | SD_CORE_0, SSD_MASTER_VOLUME_DEFAULT);
-    sceSdSetParam(SD_P_MVOLL | SD_CORE_1, SSD_MASTER_VOLUME_DEFAULT);
-    sceSdSetParam(SD_P_MVOLR | SD_CORE_1, SSD_MASTER_VOLUME_DEFAULT);
+    x1_sound_hw_master_volume(0, SSD_MASTER_VOLUME_DEFAULT, SSD_MASTER_VOLUME_DEFAULT);
+    x1_sound_hw_master_volume(1, SSD_MASTER_VOLUME_DEFAULT, SSD_MASTER_VOLUME_DEFAULT);
     x1_SsdWork.flags &= ~SSD_FLAG_SUSPENDED;
-    CpuEnableIntr();
+    x1_sound_hw_unlock();
     printf("Ssd resume\n");
 }
 
 /* Suspends all devices and streams and mutes the master volume. */
 void x1_ssd_SsdSuspend(void) {
-    CpuDisableIntr();
+    x1_sound_hw_lock();
     x1_SsdSuspendDeviceAll();
     x1_SsdSuspendPcmStream();
     x1_SsdSuspendVagStream();
-    sceSdSetParam(SD_P_MVOLL | SD_CORE_0, 0);
-    sceSdSetParam(SD_P_MVOLR | SD_CORE_0, 0);
-    sceSdSetParam(SD_P_MVOLL | SD_CORE_1, 0);
-    sceSdSetParam(SD_P_MVOLR | SD_CORE_1, 0);
+    x1_sound_hw_master_volume(0, 0, 0);
+    x1_sound_hw_master_volume(1, 0, 0);
     x1_SsdWork.flags |= SSD_FLAG_SUSPENDED;
-    CpuEnableIntr();
+    x1_sound_hw_unlock();
     printf("Ssd suspend\n");
 }
 
-/* Starts the main timer and sets the enabled flag, unless the timer is locked or the driver is already enabled. */
+/* Starts the tick and sets the enabled flag, unless the timer is locked or the driver is already enabled. */
 void x1_SsdEnable(void) {
     if (!(x1_SsdWork.flags & SSD_FLAG_TIMER_LOCKED)) {
         if (!(x1_SsdWork.flags & SSD_FLAG_ENABLED)) {
-            StartHardTimer(x1_SsdWork.timer_id);
+            x1_sound_hw_tick_run(1);
             x1_SsdWork.flags |= SSD_FLAG_ENABLED;
         }
     }
 }
 
-/* Stops the main timer and clears the enabled flag, unless the timer is locked or the driver is not enabled. */
+/* Stops the tick and clears the enabled flag, unless the timer is locked or the driver is not enabled. */
 void x1_SsdDisable(void) {
     if (!(x1_SsdWork.flags & SSD_FLAG_TIMER_LOCKED)) {
         if (x1_SsdWork.flags & SSD_FLAG_ENABLED) {
-            StopHardTimer(x1_SsdWork.timer_id);
+            x1_sound_hw_tick_run(0);
             x1_SsdWork.flags &= ~SSD_FLAG_ENABLED;
         }
     }
@@ -224,7 +238,7 @@ int x1_SsdGetRSRandom(void) {
     return state & 0x7fff;
 }
 
-/* Timer handler: runs the sequencer's interrupt process and returns the timer interval. */
+/* The tick: runs the sequencer's interrupt process and returns the tick interval. */
 unsigned int x1_SsdMainInterruptProcess(void *argument) {
     SsdGlobalWork *work = argument;
     x1_SsdSeqInterruptProcess(work);

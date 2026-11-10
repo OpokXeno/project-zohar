@@ -76,7 +76,7 @@ int x1_ssd_SsdAddEffectData(SsdEffectData *effect) {
             return effect->file_id;
         }
     }
-    x1_SsdErrorProc(error, (int)effect);
+    x1_SsdErrorProc(error, x1_SsdPtrToOffset(effect));
     return -1;
 }
 
@@ -86,7 +86,7 @@ void x1_ssd_SsdDisposeEffectData(int file_id) {
 
     if (effect != 0) {
         if (effect->magic != SSD_EFFECT_DATA_SIGNATURE) {
-            x1_SsdErrorProc(SSD_ERROR_BAD_EFFECT_DATA, (int)effect);
+            x1_SsdErrorProc(SSD_ERROR_BAD_EFFECT_DATA, x1_SsdPtrToOffset(effect));
         } else {
             x1_ssd_SsdStopEffectFileID(file_id);
             x1_SsdUnlinkEffectSet(effect);
@@ -96,36 +96,36 @@ void x1_ssd_SsdDisposeEffectData(int file_id) {
 }
 
 void x1_SsdLinkEffectSet(SsdEffectData *effect) {
-    CpuDisableIntr();
-    effect->next = x1_SsdWork.effect_sets;
+    x1_sound_hw_lock();
+    effect->next = x1_SsdPtrToOffset(x1_SsdWork.effect_sets);
     x1_SsdWork.effect_sets = effect;
-    CpuEnableIntr();
+    x1_sound_hw_unlock();
 }
 
-/* Removes an effect data set from the linked list; reports an error when it is not listed. */
+/* Removes an effect data set from the linked list. Reports an error when it is not listed. */
 int x1_SsdUnlinkEffectSet(SsdEffectData *effect) {
     SsdEffectData *current;
     SsdEffectData *previous;
 
-    CpuDisableIntr();
+    x1_sound_hw_lock();
     current = x1_SsdWork.effect_sets;
     previous = 0;
     while (current != 0) {
         if (current == effect)
             break;
         previous = current;
-        current = previous->next;
+        current = x1_SsdOffsetToPtr(previous->next);
     }
     if (current == 0) {
-        CpuEnableIntr();
-        x1_SsdErrorProc(SSD_ERROR_EFFECT_SET_NOT_FOUND, (int)effect);
+        x1_sound_hw_unlock();
+        x1_SsdErrorProc(SSD_ERROR_EFFECT_SET_NOT_FOUND, x1_SsdPtrToOffset(effect));
         return SSD_ERROR_EFFECT_SET_NOT_FOUND;
     }
     if (previous != 0)
         previous->next = effect->next;
     else
-        x1_SsdWork.effect_sets = effect->next;
-    CpuEnableIntr();
+        x1_SsdWork.effect_sets = x1_SsdOffsetToPtr(effect->next);
+    x1_sound_hw_unlock();
     return 0;
 }
 
@@ -136,7 +136,7 @@ int x1_ssd_SsdCheckEffectData(int file_id) {
     while (effect != 0) {
         if (effect->file_id == file_id)
             return file_id;
-        effect = effect->next;
+        effect = x1_SsdOffsetToPtr(effect->next);
     }
     return -1;
 }
@@ -145,7 +145,7 @@ void x1_ssd_SsdPlayEffectNormal(unsigned int effect, int mode) {
     x1_ssd_SsdPlayEffectParam(effect, SSD_MIDI_VALUE_MAX, SSD_PANPOT_CENTER, mode);
 }
 
-/* Updates the matching playing effects; starts the effect when none of them changed. */
+/* Updates the matching playing effects. Starts the effect when none of them changed. */
 void x1_ssd_SsdSetPlayEffectParam(unsigned int effect, int volume, int pan, int mode) {
     int result = x1_ssd_SsdSetEffectParam(effect, volume, pan, mode);
 
@@ -171,7 +171,7 @@ void x1_ssd_SsdPlayEffectParam(unsigned int effect_id, int volume, int pan, int 
         return;
     }
     while (effect->file_id != file_id) {
-        effect = effect->next;
+        effect = x1_SsdOffsetToPtr(effect->next);
         if (effect == 0) {
             x1_SsdErrorProc(SSD_ERROR_EFFECT_SET_NOT_FOUND, effect_id);
             return;
@@ -236,11 +236,11 @@ int x1_SsdPlaySeqEffectNormal(SsdEffectPlayParam *play) {
     entry = play->effect_data;
     timestamp = x1_SsdWork.interrupt_count;
     mapped_volume = x1_SsdVolumeTable[play->volume];
-    CpuDisableIntr();
+    x1_sound_hw_lock();
     output_volume =
         mapped_volume * SSD_CHANNEL_VOLUME_DEFAULT * SSD_MIDI_VALUE_MAX / (SSD_MIDI_VALUE_MAX * SSD_MIDI_VALUE_MAX);
     offsets = entry->track_offsets;
-    /* One pass per track; an offset of 0 leaves that track deactivated. */
+    /* One pass per track. An offset of 0 leaves that track deactivated. */
     do {
         unsigned short offset = *offsets++;
 
@@ -295,7 +295,7 @@ int x1_SsdPlaySeqEffectNormal(SsdEffectPlayParam *play) {
         ++track;
     } while (remaining != 0);
     sequence->flags = SSD_SEQUENCE_PLAYING;
-    CpuEnableIntr();
+    x1_sound_hw_unlock();
     return play->first_track;
 }
 
@@ -361,7 +361,7 @@ SsdTrack *x1_SsdPlayWaveEffectNormal(SsdEffectPlayParam *play) {
     if (track->flags != 0)
         x1_ssd_SsdStopEffect(track->effect_id, track->mode);
     mapped_volume = x1_SsdVolumeTable[play->volume];
-    CpuDisableIntr();
+    x1_sound_hw_lock();
     timestamp = x1_SsdWork.interrupt_count;
     channel = track->channel;
     track->timestamp = timestamp;
@@ -404,7 +404,7 @@ SsdTrack *x1_SsdPlayWaveEffectNormal(SsdEffectPlayParam *play) {
     channel->channel_volume = SSD_CHANNEL_VOLUME_DEFAULT;
     channel->volume = output_volume;
     sequence->flags |= SSD_SEQUENCE_PLAYING;
-    CpuEnableIntr();
+    x1_sound_hw_unlock();
     return track;
 }
 
@@ -417,7 +417,7 @@ int x1_ssd_SsdSetEffectParam(unsigned int effect_id, int volume, int pan, int mo
     int mapped_volume = x1_SsdVolumeTable[volume];
     SsdChannel *channel;
 
-    CpuDisableIntr();
+    x1_sound_hw_lock();
     if (mode == 0) {
         do {
             if ((track->flags & SSD_TRACK_ACTIVE) && track->effect_id == effect_id) {
@@ -447,7 +447,7 @@ int x1_ssd_SsdSetEffectParam(unsigned int effect_id, int volume, int pan, int mo
             ++track;
         } while (--remaining != 0);
     }
-    CpuEnableIntr();
+    x1_sound_hw_unlock();
     return changed;
 }
 
@@ -477,7 +477,7 @@ int x1_SsdSaechSeqFreeTrack(SsdEffectPlayParam *play) {
         search_limit = first_index - SSD_EFFECT_LOW_TRACK_COUNT;
     }
     first = &sequence->tracks[first_index];
-    /* Search for a free run; if there is none, stop a victim track and search again. */
+    /* Search for a free run. If there is none, stop a victim track and search again. */
     for (;;) {
         int position = search_limit;
         SsdTrack *track = first;
@@ -528,7 +528,7 @@ void x1_ssd_SsdStopAllEffect(void) {
     SsdTrack *track = sequence->tracks;
     int remaining = sequence->track_count;
 
-    CpuDisableIntr();
+    x1_sound_hw_lock();
     while (remaining != 0) {
         --remaining;
         if (track->flags & SSD_TRACK_ACTIVE) {
@@ -537,7 +537,7 @@ void x1_ssd_SsdStopAllEffect(void) {
         }
         ++track;
     }
-    CpuEnableIntr();
+    x1_sound_hw_unlock();
 }
 
 void x1_ssd_SsdStopEffect(int effect, int mode) {
@@ -550,7 +550,7 @@ void x1_ssd_SsdContinueOneEffect(unsigned int effect_id, int duration, int mode)
     SsdTrack *track = sequence->tracks;
     int remaining = sequence->track_count;
 
-    CpuDisableIntr();
+    x1_sound_hw_lock();
     if (mode == 0) {
         while (remaining != 0) {
             --remaining;
@@ -566,7 +566,7 @@ void x1_ssd_SsdContinueOneEffect(unsigned int effect_id, int duration, int mode)
             ++track;
         }
     }
-    CpuEnableIntr();
+    x1_sound_hw_unlock();
 }
 
 void x1_ssd_SsdStopEffectFileID(int file_id) {
@@ -579,7 +579,7 @@ void x1_ssd_SsdFadeoutEffect(unsigned int effect_id, int duration, int mode) {
     SsdTrack *track = sequence->tracks;
     int remaining = sequence->track_count;
 
-    CpuDisableIntr();
+    x1_sound_hw_lock();
     if (mode == 0) {
         while (remaining != 0) {
             --remaining;
@@ -595,7 +595,7 @@ void x1_ssd_SsdFadeoutEffect(unsigned int effect_id, int duration, int mode) {
             ++track;
         }
     }
-    CpuEnableIntr();
+    x1_sound_hw_unlock();
 }
 
 /* Fades out the active tracks that belong to file_id. */
@@ -604,14 +604,14 @@ void x1_ssd_SsdFadeoutEffectFileID(int file_id, int duration) {
     SsdTrack *track = sequence->tracks;
     int remaining = sequence->track_count;
 
-    CpuDisableIntr();
+    x1_sound_hw_lock();
     while (remaining != 0) {
         --remaining;
         if ((track->flags & SSD_TRACK_ACTIVE) && (track->effect_id >> 16) == file_id)
             x1_SsdFadeoutStopEffectTrack(track, duration);
         ++track;
     }
-    CpuEnableIntr();
+    x1_sound_hw_unlock();
 }
 
 /* Fades a track out over duration, or cuts it off at once when duration is 0. */
@@ -689,7 +689,7 @@ SsdEffectData *x1_SsdGetFileIDToEffectData(int file_id) {
     while (effect != 0) {
         if (effect->file_id == file_id)
             break;
-        effect = effect->next;
+        effect = x1_SsdOffsetToPtr(effect->next);
     }
     return effect;
 }

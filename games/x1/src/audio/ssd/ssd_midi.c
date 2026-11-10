@@ -1,5 +1,6 @@
 #include "ssd/ssd_midi.h"
 #include "ssd/ssd_chan.h"
+#include "ssd/ssd_mem.h"
 
 typedef void (*SsdMidiController)(SsdChannel *channel, int value);
 
@@ -41,22 +42,22 @@ SsdMidiDevice *x1_SsdMakeMidiSequenceRec(int channel) {
     x1_SsdMidi.device = device;
     x1_SsdResetMidiDeviceParam(device, x1_SsdMidi.queue_index);
     x1_SsdResetChannelAll(device, x1_SsdMidi.queue_index);
-    printf("Ssd init midi device  DeviceHdl=0x%08x Channel=%d\n", device, channel);
+    printf("Ssd init midi device  DeviceHdl=0x%08x Channel=%d\n", x1_SsdPtrToOffset(device), channel);
     return device;
 }
 
-/* Appends one packed MIDI event to the queue; the event is dropped when the queue is full. */
+/* Appends one packed MIDI event to the queue. The event is dropped when the queue is full. */
 void x1_SsdInMidiEvent(unsigned int event) {
     SsdMidiEventQueue *queue = &x1_SsdMidi.queues[0];
     int count;
 
-    CpuDisableIntr();
+    x1_sound_hw_lock();
     count = queue->count;
     if (count < SSD_MIDI_EVENT_QUEUE_SIZE) {
         queue->events[count] = event;
         queue->count = count + 1;
     }
-    CpuEnableIntr();
+    x1_sound_hw_unlock();
 }
 
 /*
@@ -79,7 +80,7 @@ void x1_SsdMidiEventDecode(SsdMidiDevice *device, unsigned int event) {
     if (status < SSD_MIDI_SYSTEM)
         status = message & 0xf0;
 
-    /* Pressure messages are ignored; the other messages jump to their handler labels. */
+    /* Pressure messages are ignored. The other messages jump to their handler labels. */
     if (status == SSD_MIDI_CHANNEL_PRESSURE)
         return;
     if (status < SSD_MIDI_CHANNEL_PRESSURE + 1) {
@@ -217,7 +218,7 @@ void x1_SsdMidiControlSetRegParDataMSB(SsdChannel *channel, int value) {
 
 void x1_SsdMidiControlSetRegParDataLSB(SsdChannel *channel, int value) {}
 
-/* MIDI control change handlers by controller number; 0 = ignored. */
+/* MIDI control change handlers by controller number. 0 means ignored. */
 SsdMidiController x1_SsdMidiControlChangeTable[SSD_MIDI_CONTROLLER_COUNT] = {
     /* 0x00 bank select MSB */ x1_SsdMidiControlBankMSB,
     /* 0x01 modulation wheel */ x1_SsdMidiControlModulationMSB,

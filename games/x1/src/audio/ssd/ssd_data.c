@@ -307,4 +307,4 @@ short x1_SsdAllPitchTable[3072] = {
 };
 
 char x1_SsdCopyright[] = "Digital Sound Element for PS2 Edition  SSD\n"
-                      "Copyright 1996-1999  Programmed by Hidenori Suzuki";
+                         "Copyright 1996-1999  Programmed by Hidenori Suzuki";

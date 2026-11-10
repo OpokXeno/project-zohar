@@ -8,8 +8,6 @@
 #include "ssd/ssd_voic.h"
 #include "ssd/ssd_wave.h"
 
-int QueryMaxFreeMemSize(void);
-
 /* Wave keyon request of the debug interface. */
 typedef struct SsdWavePatch {
     unsigned short bank_id;
@@ -63,12 +61,11 @@ int x1_ssd_SsdCheckSpuMemory(int verbose) {
         int wave_type;
         int line_end;
         int main_free;
-        int system_free;
         sprintf(text, "Ssd spu memory check  Ver 1.0.1\n");
         text = x1_NextTextPtr(text);
         block = x1_SsdWork.spu_memory.blocks;
         ordinal = 0;
-        CpuDisableIntr();
+        x1_sound_hw_lock();
         wave_type = SSD_SPU_BLOCK_WAVE;
         line_end = '\n';
         /* One line per SPU block, following the block links from the first block. */
@@ -91,10 +88,9 @@ int x1_ssd_SsdCheckSpuMemory(int verbose) {
         } while (next_index);
         spu_free = x1_SsdGetSpuMemoryFree();
         main_free = x1_ssd_SsdGetMemoryFreeSize();
-        system_free = QueryMaxFreeMemSize();
-        CpuEnableIntr();
-        sprintf(text, "  Spu free size=0x%06x  Ssd free size=0x%06x  Iop free size=0x%06x\n", spu_free, main_free,
-                system_free);
+        x1_sound_hw_unlock();
+        /* The original added the free memory of the processor the driver ran on. */
+        sprintf(text, "  Spu free size=0x%06x  Ssd free size=0x%06x\n", spu_free, main_free);
         printf(x1_SsdDebWork.text);
     } else {
         spu_free = x1_SsdGetSpuMemoryFree();
@@ -123,7 +119,7 @@ void x1_SsdDebWaveKeyon(SsdWavePatch *patch, unsigned int count, int user_id) {
     SsdWaveBank *bank = x1_SsdGetWSPtrBank(patch->bank_id);
     if (bank) {
         SsdChannel *channel = x1_SsdDebWork.channel;
-        CpuDisableIntr();
+        x1_sound_hw_lock();
         while (count) {
             SsdVoice *voice = x1_SsdGetKeyonVoice(channel, &patch->voice_range);
             x1_SsdDebSetWaveToVoiceControl(channel, voice, patch, bank);
@@ -134,7 +130,7 @@ void x1_SsdDebWaveKeyon(SsdWavePatch *patch, unsigned int count, int user_id) {
             --count;
             ++patch;
         }
-        CpuEnableIntr();
+        x1_sound_hw_unlock();
     }
 }
 
@@ -162,7 +158,7 @@ void x1_SsdDebSetWaveToVoiceControl(SsdChannel *channel, SsdVoice *voice, SsdWav
 void x1_SsdDebWaveKeyoff(int user_id) {
     SsdChannel *channel = x1_SsdDebWork.channel;
     SsdVoice *voice = channel->voices;
-    CpuDisableIntr();
+    x1_sound_hw_lock();
     while (voice) {
         if (voice->user_id == user_id) {
             x1_SsdKeyoffChannelVoice(channel, voice);
@@ -170,7 +166,7 @@ void x1_SsdDebWaveKeyoff(int user_id) {
         }
         voice = voice->next;
     }
-    CpuEnableIntr();
+    x1_sound_hw_unlock();
 }
 
 void x1_SsdMidiDevSetMidiEvent(void) {}

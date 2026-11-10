@@ -8,17 +8,23 @@ int x1_SsdSpuMalloc2(int size, unsigned short type);
 void x1_SsdDisposeMemoryMap(void *map);
 void x1_SsdSetSpuType(unsigned int address, int type);
 
-/* Sets up the main memory arena from address for size bytes and writes its head block. */
-void x1_SsdInitMainMemoryManager(unsigned int address, int size) {
+/*
+ * Alignment of the blocks of the main memory arena. The original aligned to 4 bytes, the
+ * size of its pointers. The records hold pointers of the host here, so blocks are aligned
+ * to 8 bytes and sizes are rounded up to 8.
+ */
+#define SSD_MEM_ALIGN 8
+
+/*
+ * Sets up the main memory arena over memory for size bytes and writes its head block.
+ * The area must be aligned for pointers, which every allocator of the host guarantees.
+ */
+void x1_SsdInitMainMemoryManager(void *memory, int size) {
     SsdMainMemoryBlock *block;
-    size &= 0x7ffffffc;
-    if (address & 3) {
-        size -= 4;
-        address = (address + 3) & ~3;
-    }
-    block = (SsdMainMemoryBlock *)address;
+    size &= 0x7ffffff8;
+    block = memory;
     x1_SsdWork.main_memory.first = block;
-    x1_SsdWork.main_memory.end = (unsigned char *)address + size;
+    x1_SsdWork.main_memory.end = (unsigned char *)memory + size;
     x1_SsdWork.main_memory.size = size;
     block->flags = SSD_MEM_BLOCK_ARENA;
     block->type = 0;
@@ -27,10 +33,37 @@ void x1_SsdInitMainMemoryManager(unsigned int address, int size) {
     block->next = 0;
 }
 
+/* Rounds a position inside the arena up to the block alignment. */
+static unsigned char *SsdAlignArenaPtr(unsigned char *position) {
+    unsigned char *base = (unsigned char *)x1_SsdWork.main_memory.first;
+    return base + ((position - base + (SSD_MEM_ALIGN - 1)) & ~(ptrdiff_t)(SSD_MEM_ALIGN - 1));
+}
+
+/*
+ * The position of a record of the main memory arena as a 32-bit value: its byte offset from
+ * the start of the arena. 0 stands for a null pointer and for anything outside the arena.
+ * No record has offset 0, because the arena starts with its head block. The driver uses
+ * this where the original kept an address in a 32-bit field: the link inside a loaded
+ * effect file and the detail word of an error.
+ */
+unsigned int x1_SsdPtrToOffset(const void *memory) {
+    const unsigned char *base = (const unsigned char *)x1_SsdWork.main_memory.first;
+    const unsigned char *position = memory;
+    if (position == 0 || base == 0 || position < base || position >= x1_SsdWork.main_memory.end)
+        return 0;
+    return (unsigned int)(position - base);
+}
+
+void *x1_SsdOffsetToPtr(unsigned int offset) {
+    if (offset == 0 || x1_SsdWork.main_memory.first == 0)
+        return 0;
+    return (unsigned char *)x1_SsdWork.main_memory.first + offset;
+}
+
 /* Allocates size bytes from the first gap that is large enough and zeroes them. Returns the payload, or 0. */
 void *x1_SsdNewPtr(int size) {
     SsdMainMemoryManager *manager = &x1_SsdWork.main_memory;
-    int required = ((size + 3) & ~3) + sizeof(SsdMainMemoryBlock);
+    int required = ((size + (SSD_MEM_ALIGN - 1)) & ~(SSD_MEM_ALIGN - 1)) + sizeof(SsdMainMemoryBlock);
     SsdMainMemoryBlock *block = manager->first;
     SsdMainMemoryBlock *next;
     SsdMainMemoryBlock *header;
@@ -40,15 +73,15 @@ void *x1_SsdNewPtr(int size) {
     } else {
         do {
             next = block->next;
-            if ((unsigned char *)next - block->end >= required)
+            if ((unsigned char *)next - SsdAlignArenaPtr(block->end) >= required)
                 goto allocate;
             block = next;
         } while (block->next != 0);
         next = (SsdMainMemoryBlock *)x1_SsdWork.main_memory.end;
     }
-    if ((unsigned char *)next - block->end >= required) {
+    if ((unsigned char *)next - SsdAlignArenaPtr(block->end) >= required) {
     allocate:
-        header = (SsdMainMemoryBlock *)(((unsigned int)block->end + 3) & ~3);
+        header = (SsdMainMemoryBlock *)SsdAlignArenaPtr(block->end);
         payload = (unsigned char *)(header + 1);
         header->end = payload + size;
         header->next = 0;
@@ -66,7 +99,7 @@ void *x1_SsdNewPtr(int size) {
 /* Allocates size bytes at the upper end of the last gap that is large enough and zeroes them. Returns the payload, or
  * 0. */
 void *x1_SsdNewPtr2(int size) {
-    int required = ((size + 3) & ~3) + sizeof(SsdMainMemoryBlock);
+    int required = ((size + (SSD_MEM_ALIGN - 1)) & ~(SSD_MEM_ALIGN - 1)) + sizeof(SsdMainMemoryBlock);
     SsdMainMemoryManager *manager = &x1_SsdWork.main_memory;
     SsdMainMemoryBlock *block = manager->first;
     SsdMainMemoryBlock *selected = 0;
@@ -79,13 +112,13 @@ void *x1_SsdNewPtr2(int size) {
         SsdMainMemoryBlock *next = block->next;
         if (next == 0) {
             next = (SsdMainMemoryBlock *)*arena_end;
-            if ((unsigned char *)next - block->end >= required) {
+            if ((unsigned char *)next - SsdAlignArenaPtr(block->end) >= required) {
                 selected = block;
                 gap_end = (unsigned char *)next;
             }
             break;
         }
-        if ((unsigned char *)next - block->end >= required) {
+        if ((unsigned char *)next - SsdAlignArenaPtr(block->end) >= required) {
             selected = block;
             gap_end = (unsigned char *)next;
         }
@@ -94,8 +127,9 @@ void *x1_SsdNewPtr2(int size) {
     if (selected == 0) {
         return 0;
     }
+    /* The end of a gap and the required size are both multiples of the block alignment. */
     gap_end -= required;
-    header = (SsdMainMemoryBlock *)(((unsigned int)gap_end + 3) & ~3);
+    header = (SsdMainMemoryBlock *)gap_end;
     payload = (unsigned char *)(header + 1);
     header->end = payload + size;
     header->next = 0;
@@ -124,7 +158,8 @@ SsdMainMemoryBlock *x1_SsdDisposePtr(void *memory) {
     return previous != 0 ? (previous->next = target->next) : first;
 }
 
-/* Returns the largest free gap between main memory blocks, in bytes, rounded down to a multiple of four. */
+/* Returns the largest free gap between main memory blocks, in bytes, rounded down to a multiple of four. The
+ * figure includes the header a new block needs, as in the original. */
 int x1_ssd_SsdGetMemoryFreeSize(void) {
     SsdMainMemoryBlock *block = x1_SsdWork.main_memory.first;
     int largest = 0;

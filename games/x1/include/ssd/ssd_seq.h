@@ -16,7 +16,7 @@
 #define SSD_MASTER_TEMPO_NORMAL 256
 #define SSD_MASTER_TEMPO_SKIP 16384
 
-/* SsdSequence.options: cores that receive the sequence reverb; the core number
+/* SsdSequence.options: cores that receive the sequence reverb. The core number
    sits in bits 8 and up of the SsdSetReverbParameter mode. */
 #define SSD_SEQUENCE_REVERB_CORE0 0x1
 #define SSD_SEQUENCE_REVERB_CORE1 0x2

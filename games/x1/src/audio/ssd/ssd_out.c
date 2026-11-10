@@ -4,9 +4,6 @@
 #include "ssd/ssd_init.h"
 #include "ssd/ssd_seq.h"
 
-/* SPDIF mode register value written at start-up. */
-#define SSD_SPDIF_MODE_DEFAULT 0x880
-
 void x1_SsdSetAudioAttenuator(int value);
 void x1_SsdSetCDMixingReverb(int left, int right);
 void x1_SsdCheckWideMode(void);
@@ -14,11 +11,8 @@ void x1_SsdSetGroupOutputVolume(int volume, int unused, int group);
 void x1_SsdReverbClear(void);
 void x1_SsdReverbClearCallback(void);
 
-/* Sets the default output state: stereo, default SPU and CD volume, CD reverb, SPDIF mode and cleared mix bits on each
- * core. */
+/* Sets the default output state: stereo, default master and CD volume and CD reverb. */
 void x1_SsdInitOutputControl(void) {
-    int core;
-    unsigned short parameter;
     x1_SsdWork.master_depth_right = x1_SsdWork.master_depth_left = 0;
     x1_SsdWork.output_flags = 12;
     x1_SsdWork.sequence_volume = SSD_MIDI_VALUE_MAX;
@@ -28,11 +22,8 @@ void x1_SsdInitOutputControl(void) {
     x1_ssd_SsdSetCDVolume(0, 0);
     x1_SsdSetAudioAttenuator(128);
     x1_SsdSetCDMixingReverb(0, 1);
-    sceSdSetCoreAttr(SD_C_SPDIF_MODE, SSD_SPDIF_MODE_DEFAULT);
-    for (core = 0; core < SSD_CORE_COUNT; core++) {
-        parameter = core | SD_P_MMIX;
-        sceSdSetParam(parameter, sceSdGetParam(parameter) & 0xffcf);
-    }
+    /* The original also set the digital output mode and cleared two routing bits of each core's
+     * mixer here. The voice bank has neither. */
 }
 
 /* Switches to the output mode (stereo or surround), then refreshes the reverb depths, voice volumes and core 1 output
@@ -53,8 +44,14 @@ void x1_ssd_SsdSetOutputMode(int mode) {
         left = SSD_SPU_VOLUME_MAX;
         right = -SSD_SPU_VOLUME_MAX;
     }
-    sceSdSetParam(SD_P_AVOLL | SD_CORE_1, left);
-    sceSdSetParam(SD_P_AVOLR | SD_CORE_1, right);
+    /*
+     * The original wrote left and right as the volume of the first core's output inside the
+     * second core, which inverted one side of it in surround mode. The voice bank mixes both
+     * cores directly, so the values are computed and not used. The game never selects
+     * surround mode.
+     */
+    (void)left;
+    (void)right;
 }
 
 /* Sets the master volume: applied at once when frames is 0, otherwise faded over frames. */
@@ -130,12 +127,12 @@ void x1_SsdSetCDMixingReverb(int left, int right) {
 void x1_SsdSetAudioAttenuator(int value) {}
 
 /*
- * Sets the mode, delay, feedback and depth of a reverb core; the high byte of mode
- * selects the core. Reprograms the core's effect work area when the mode changes and
+ * Sets the mode, delay, feedback and depth of a reverb core. The high byte of mode
+ * selects the core. Reprograms the core's reverb when the mode changes and
  * returns 1 in that case.
  */
 int x1_ssd_SsdSetReverbParameter(int mode, int depth, int delay, int feedback) {
-    SceSdEffectAttr attributes;
+    X1SoundReverb attributes;
     int core;
     int changed;
     SsdReverbState *reverb;
@@ -152,17 +149,16 @@ int x1_ssd_SsdSetReverbParameter(int mode, int depth, int delay, int feedback) {
     } else if (mode == SSD_REVERB_MODE_NONE) {
         mode = reverb->mode;
     }
-    sceSdGetEffectAttr(core, &attributes);
+    x1_sound_hw_reverb_read(core, &attributes);
     if (attributes.mode != mode || mode == SSD_REVERB_MODE_OFF) {
+        /* The original pointed the core at the end of its work area here. */
         changed = 1;
-        sceSdSetAddr(core | SD_A_EEA, reverb->work_end - 1);
     }
     reverb->mode = mode;
     reverb->delay = delay;
     reverb->feedback = feedback;
     reverb->depth = depth;
     x1_SsdCheckWideMode();
-    attributes.core = core;
     attributes.mode = mode;
     attributes.delay = delay;
     attributes.feedback = feedback;
@@ -173,22 +169,21 @@ int x1_ssd_SsdSetReverbParameter(int mode, int depth, int delay, int feedback) {
         attributes.depth_left = reverb->volume.left;
         attributes.depth_right = reverb->volume.right;
     }
-    sceSdSetEffectAttr(core, &attributes);
-    if (changed)
-        sceSdClearEffectWorkArea(core, core, mode);
+    /* The original cleared the work area after a change of mode. The voice bank clears its
+     * work buffer itself when the room type changes. */
+    x1_sound_hw_reverb_write(core, &attributes);
     return changed;
 }
 
 /* Writes the stored reverb settings of core to the hardware. */
 void x1_SsdEnableReverbParam(int core) {
-    SceSdEffectAttr attributes;
-    attributes.core = core;
+    X1SoundReverb attributes;
     attributes.mode = x1_SsdWork.cores.reverb[core].mode;
     attributes.depth_left = x1_SsdWork.cores.reverb[core].volume.left;
     attributes.depth_right = x1_SsdWork.cores.reverb[core].volume.right;
     attributes.delay = x1_SsdWork.cores.reverb[core].delay;
     attributes.feedback = x1_SsdWork.cores.reverb[core].feedback;
-    sceSdSetEffectAttr(core, &attributes);
+    x1_sound_hw_reverb_write(core, &attributes);
 }
 
 /* Recomputes the volume records of the master, CD and both reverb cores for the current output mode. */
@@ -226,8 +221,7 @@ void x1_SsdReverbClear(void) {}
 /* Does nothing. */
 void x1_SsdReverbClearCallback(void) {}
 
-/* Queries the voice transfer status of core and returns the stored reverb clear result. */
+/* Returns the stored reverb clear result. The original first waited for the transfer that cleared the work area. */
 int x1_SsdReverbClearCompleted(int core, int wait) {
-    sceSdVoiceTransStatus(core, 1);
     return x1_SsdWork.reverb_clear_result;
 }

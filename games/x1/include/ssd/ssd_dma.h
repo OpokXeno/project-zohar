@@ -14,7 +14,7 @@ typedef void (*SsdDmaCallback)(int result, void *argument);
 #define SSD_DMA_BUFFER_COUNT 8
 #define SSD_DMA_BUFFER_LIMIT 6
 
-/* Result passed to a DMA callback when the transfer interrupt arrives. */
+/* Result passed to a transfer callback when the transfer is complete. */
 #define SSD_DMA_RESULT_DONE 2
 
 struct SsdDmaBuffer {
@@ -26,8 +26,7 @@ struct SsdDmaBuffer {
     unsigned int size;
     SsdDmaCallback callback;
     void *callback_argument;
-    /* The DMA interrupt and producer share the queue links. */
-    SsdDmaBuffer *volatile next;
+    SsdDmaBuffer *next;
 };
 
 /* Functions and data used by other translation units. */
@@ -35,8 +34,10 @@ void x1_SsdInitDmaManager(void);
 void x1_SsdSetPcmStreamCallback(SsdDmaCallback callback);
 void x1_SsdSetVagStreamCallback(SsdDmaCallback callback);
 void x1_SsdSetIrqCallback(SsdDmaCallback callback);
-void x1_SsdSpuDmaWrite(unsigned int spu_address, void *memory, unsigned int size, SsdDmaCallback callback, void *argument);
-void x1_SsdSpuDmaRead(unsigned int spu_address, void *memory, unsigned int size, SsdDmaCallback callback, void *argument);
+void x1_SsdSpuDmaWrite(unsigned int spu_address, void *memory, unsigned int size, SsdDmaCallback callback,
+                       void *argument);
+void x1_SsdSpuDmaRead(unsigned int spu_address, void *memory, unsigned int size, SsdDmaCallback callback,
+                      void *argument);
 int x1_ssd_SsdSpuDmaCompleted(int wait);
 int x1_SsdWaveTransferInterruptProcess(int channel, void *argument);
 int x1_SsdStreamInterruptProcess(int channel, void *argument);

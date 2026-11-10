@@ -40,7 +40,7 @@ void x1_SsdSampleKeyoffInterProc(SsdGlobalWork *work, void *argument);
 void x1_SsdAllocSamplingVoice(int count);
 void x1_SsdInitSamplingVoice(void);
 
-/* Sets up sampling on up to four voices, with a system-memory buffer of buffer_size bytes. */
+/* Sets up sampling on up to four voices, with a buffer of buffer_size bytes outside the driver's heap. */
 void x1_ssd_SsdInitSampling(int voice_count, unsigned int spu_address, unsigned int buffer_size) {
     if (voice_count <= SSD_SAMPLING_MAX_CHANNELS) {
         x1_SsdSampleWork.pitch = SSD_VOICE_PITCH_NORMAL;
@@ -52,9 +52,9 @@ void x1_ssd_SsdInitSampling(int voice_count, unsigned int spu_address, unsigned 
         x1_SsdSampleWork.buffer_size = buffer_size;
         x1_SsdSampleWork.dma_callback = 0;
         x1_SsdSampleWork.keyoff_callback = 0;
-        CpuDisableIntr();
-        x1_SsdSampleWork.buffer = AllocSysMemory(0, buffer_size, 0);
-        CpuEnableIntr();
+        x1_sound_hw_lock();
+        x1_SsdSampleWork.buffer = x1_sound_hw_alloc(buffer_size);
+        x1_sound_hw_unlock();
         if (x1_SsdSampleWork.buffer == 0) {
             printf("Ssd lock of sampling memory\n");
             return;
@@ -75,9 +75,9 @@ void x1_ssd_SsdDisposeSampling(void) {
         x1_SsdCutoffUnlinkVoice(voice);
         x1_SsdSpuMFree(voice->sample_start);
     }
-    CpuDisableIntr();
-    FreeSysMemory(x1_SsdSampleWork.buffer);
-    CpuEnableIntr();
+    x1_sound_hw_lock();
+    x1_sound_hw_free(x1_SsdSampleWork.buffer);
+    x1_sound_hw_unlock();
 }
 
 void x1_ssd_SsdSetSampleDmaCallback(SsdDmaCallback callback) {
@@ -110,9 +110,9 @@ void x1_ssd_SsdTransferSamplingNext(void *data, unsigned int size) {
 void x1_ssd_SsdPlaySampling(int channel, int pitch, int volume, int pan) {
     SsdSamplingChannel *sample;
     SsdVoice *voice;
-    CpuDisableIntr();
+    x1_sound_hw_lock();
     x1_SsdLinkProc(&x1_SsdSampleWork.process, x1_SsdSampleKeyoffInterProc, &x1_SsdSampleWork);
-    CpuEnableIntr();
+    x1_sound_hw_unlock();
     sample = &x1_SsdSampleWork.channels[channel];
     voice = sample->voice;
     sample->state = 0;
@@ -122,19 +122,19 @@ void x1_ssd_SsdPlaySampling(int channel, int pitch, int volume, int pan) {
     sample->status = 0;
     voice->pitch = pitch;
     x1_SsdCalcDirectVoiceVolume(&voice->left_volume, volume, pan);
-    CpuDisableIntr();
+    x1_sound_hw_lock();
     voice->flags = SSD_VOICE_FLAG_ALL;
     x1_SsdKeyonVoice(voice);
-    CpuEnableIntr();
+    x1_sound_hw_unlock();
 }
 
 /* Unlinks the keyoff process when it is linked and stops the channel's voice. */
 void x1_ssd_SsdStopSampling(int channel) {
     SsdSamplingChannel *sample;
-    CpuDisableIntr();
+    x1_sound_hw_lock();
     if (x1_SsdSampleWork.process.kind & 1)
         x1_SsdUnlinkProc(&x1_SsdSampleWork.process);
-    CpuEnableIntr();
+    x1_sound_hw_unlock();
     sample = &x1_SsdSampleWork.channels[channel];
     sample->state = 0;
     sample->status = 0;
@@ -215,8 +215,8 @@ void x1_SsdInitSamplingVoice(void) {
             voice->reserved_volume[0] = 0;
             voice->reserved_volume[1] = 0;
             voice->modulation = 0;
-            voice->sample_start =
-                x1_SsdSpuMallocAdrsDynamic(x1_SsdSampleWork.buffer_size, x1_SsdSampleWork.spu_address, SSD_SPU_BLOCK_SAMPLING);
+            voice->sample_start = x1_SsdSpuMallocAdrsDynamic(x1_SsdSampleWork.buffer_size, x1_SsdSampleWork.spu_address,
+                                                             SSD_SPU_BLOCK_SAMPLING);
             voice->adsr1 = adsr1;
             voice->adsr2 = SSD_VOICE_ADSR2_RAW;
             channel++;

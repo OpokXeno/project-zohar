@@ -3,7 +3,8 @@
 
 #include "ssd/ssd.h"
 
-/* SPU2 sound RAM: 2 MB, of which the first 0x5040 bytes belong to the hardware and driver. */
+/* Sound memory: 2 MiB, of which the first 0x5040 bytes are the system area the original hardware reserved. The
+ * driver keeps the same map, so wave banks land at the addresses their files name. */
 #define SSD_SPU_RAM_SIZE 0x200000
 #define SSD_SPU_SYSTEM_SIZE 20544
 #define SSD_SPU_STREAM_BASE 0x6000
@@ -67,7 +68,9 @@ typedef struct SsdSegmentAllocMode {
 } SsdSegmentAllocMode;
 
 /* Functions and data used by other translation units. */
-void x1_SsdInitMainMemoryManager(unsigned int address, int size);
+void x1_SsdInitMainMemoryManager(void *memory, int size);
+unsigned int x1_SsdPtrToOffset(const void *memory);
+void *x1_SsdOffsetToPtr(unsigned int offset);
 void *x1_SsdNewPtr(int size);
 void *x1_SsdNewPtr2(int size);
 SsdMainMemoryBlock *x1_SsdDisposePtr(void *memory);

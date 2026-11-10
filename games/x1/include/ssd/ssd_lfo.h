@@ -36,7 +36,7 @@
 #define SSD_LFO_FADE_FULL 1024
 #define SSD_LFO_RATE_LINEAR_LIMIT 20
 
-/* One LFO waveform step; only the noise steps read the driver work. */
+/* One LFO waveform step. Only the noise steps read the driver work. */
 typedef int (*SsdLfoProcedure)(SsdLfoState *state, SsdGlobalWork *work);
 
 typedef struct SsdLfoParam {

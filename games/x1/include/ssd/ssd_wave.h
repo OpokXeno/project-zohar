@@ -62,6 +62,7 @@ SsdWaveBank *x1_SsdGetWSPtrSpuAdrs(unsigned int address);
 SsdWaveBank *x1_SsdGetWSPtrBank(int bank);
 void x1_SsdSetWaveTransCallback(SsdWaveTransferCallback callback, void *argument);
 int x1_ssd_SsdAddWaveData(void *data, int size, int spu_address);
+int x1_ssd_SsdNextWaveData(void *data, int size);
 int x1_ssd_SsdDisposeWaveBank(unsigned short bank);
 int x1_ssd_SsdCheckWaveData(int bank);
 

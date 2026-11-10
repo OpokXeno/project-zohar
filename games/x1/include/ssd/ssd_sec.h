@@ -17,7 +17,13 @@
 /* Tracks below this index serve the effects played with SSD_EFFECT_FLAG_LOW_TRACKS. */
 #define SSD_EFFECT_LOW_TRACK_COUNT 24
 
-/* Header of a "seds" effect file followed by its effect offset table. */
+/*
+ * Header of a "seds" effect file followed by its effect offset table. The driver links the
+ * loaded files through the 32-bit word at 0x30 of the header. The original stored the
+ * address of the next file there. Here the word holds the next file's offset in the
+ * driver's main memory arena (x1_SsdPtrToOffset), 0 for the end of the list, so the header
+ * keeps the layout of the file.
+ */
 struct SsdEffectData {
     unsigned int magic;
     unsigned char unmodeled_04[4];
@@ -28,7 +34,7 @@ struct SsdEffectData {
     unsigned short effect_count;
     unsigned short bank_id;
     unsigned char unmodeled_1e[18];
-    SsdEffectData *next;
+    unsigned int next;
     unsigned short effect_offsets[0];
 };
 

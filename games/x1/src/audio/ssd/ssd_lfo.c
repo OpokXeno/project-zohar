@@ -125,7 +125,7 @@ void x1_SsdLfoControlProc(SsdGlobalWork *work) {
             voice->lfo.pan = 0;
             voice->lfo.volume = 0;
             voice->lfo.pitch = 0;
-            /* Each state is evaluated in turn; its value goes to the total for its target. */
+            /* Each state is evaluated in turn. Its value goes to the total for its target. */
             for (; state; state = state->next) {
                 if (state->delay) {
                     --state->delay;
@@ -276,7 +276,7 @@ int x1_SsdGetRSLFORandom(SsdGlobalWork *work) {
     return random & 0x7fff;
 }
 
-/* LFO waveform procedures by waveform number; unused numbers are off. */
+/* LFO waveform procedures by waveform number. Unused numbers are off. */
 SsdLfoProcedure x1_WaveformTable[16] = {
     /*  0 */ x1_SsdLfoRectangularSingleProc,
     /*  1 */ x1_SsdLfoRectangularDoubleProc,

@@ -57,7 +57,7 @@
 
 /*
  * SsdVoice.allocation.priority: channel priority above bit 16, the voice is in
- * use while any of the low nine bits is set; the low byte survives a key-off.
+ * use while any of the low nine bits is set. The low byte survives a key-off.
  */
 #define SSD_VOICE_PRIORITY_ACTIVE 0x1ff
 #define SSD_VOICE_PRIORITY_RELEASE 0xff

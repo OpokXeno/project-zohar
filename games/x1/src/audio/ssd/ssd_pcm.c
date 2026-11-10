@@ -3,7 +3,7 @@
 #include "ssd/ssd_init.h"
 #include "ssd/ssd_mem.h"
 
-/* AutoDMA stream data is interleaved in 512-byte runs per channel. */
+/* Stream data is interleaved in 512-byte runs per channel. */
 #define SSD_PCM_INTERLEAVE_BYTES 512
 #define SSD_PCM_BLOCK_BYTES 1024
 
@@ -29,9 +29,14 @@ void x1_SsdPcmStreamCallback(int result, void *argument);
 void x1_SsdStreamMonoCopyMemory(unsigned char *destination, const void *source_buffer, int bytes);
 void x1_SsdStreamClearMemory(void *buffer, int bytes);
 
+/* The block input played one half of the buffer to its end: the driver's stream handler runs. */
+static void SsdPcmBlockHandler(void *argument) {
+    x1_SsdStreamInterruptProcess(x1_SsdPcmStrWork.dma_channel, argument);
+}
+
 /*
  * Sets up the PCM stream with two buffer halves of buffer_bytes each, from one
- * allocation. The fill callback runs on each DMA transfer completion while playing.
+ * allocation. The fill callback runs each time a half has been played, while playing.
  */
 void x1_ssd_SsdInitPcmStream(int buffer_bytes, void (*callback)(void *), void *context) {
     x1_SsdPcmStrWork.flags = SSD_STREAM_FLAG_OPEN;
@@ -40,9 +45,9 @@ void x1_ssd_SsdInitPcmStream(int buffer_bytes, void (*callback)(void *), void *c
     x1_SsdPcmStrWork.reset_control = 0;
     x1_SsdPcmStrWork.active_buffer = 0;
     x1_SsdPcmStrWork.dma_channel = 1;
-    CpuDisableIntr();
+    x1_sound_hw_lock();
     x1_SsdPcmStrWork.buffers[0] = x1_SsdNewPtr(buffer_bytes * 2);
-    CpuEnableIntr();
+    x1_sound_hw_unlock();
     if (!x1_SsdPcmStrWork.buffers[0]) {
         printf("Ssd lack of memory  pcm stream dma buffer !  Alloc=%x  Free=%x\n", buffer_bytes * 2,
                x1_ssd_SsdGetMemoryFreeSize());
@@ -53,25 +58,24 @@ void x1_ssd_SsdInitPcmStream(int buffer_bytes, void (*callback)(void *), void *c
         x1_SsdPcmStrWork.fill_callback = callback;
         x1_SsdPcmStrWork.callback_context = context;
         x1_ssd_SsdSetPcmStreamVolume(0, 0);
-        CpuDisableIntr();
+        x1_sound_hw_lock();
         x1_SsdSetPcmStreamCallback(x1_SsdPcmStreamCallback);
-        sceSdSetTransIntrHandler(x1_SsdPcmStrWork.dma_channel, x1_SsdStreamInterruptProcess, &x1_SsdWork);
+        x1_sound_hw_block_handler(SsdPcmBlockHandler, &x1_SsdWork);
         x1_SsdLinkProc(&x1_SsdPcmStrWork.process, x1_SsdPcmStreamVolumeFadeProc, &x1_SsdPcmStrWork);
-        CpuEnableIntr();
+        x1_sound_hw_unlock();
     }
 }
 
-/* Stops playback, detaches the DMA and callback hooks, and frees the buffer. */
+/* Stops playback, detaches the block input and callback hooks, and frees the buffer. */
 void x1_ssd_SsdDisposePcmStream(void) {
     if (x1_SsdPcmStrWork.playing == SSD_STREAM_PLAYING)
         x1_ssd_SsdStopPcmStream(0);
-    sceSdSetParam(x1_SsdPcmStrWork.dma_channel | SD_P_BVOLL, 0);
-    sceSdSetParam(x1_SsdPcmStrWork.dma_channel | SD_P_BVOLR, 0);
-    CpuDisableIntr();
+    x1_sound_hw_block_volume(0, 0);
+    x1_sound_hw_lock();
     x1_SsdUnlinkProc(&x1_SsdPcmStrWork.process);
-    sceSdSetTransIntrHandler(x1_SsdPcmStrWork.dma_channel, 0, 0);
+    x1_sound_hw_block_handler(0, 0);
     x1_SsdSetPcmStreamCallback(0);
-    CpuEnableIntr();
+    x1_sound_hw_unlock();
     if (x1_SsdPcmStrWork.buffers[0]) {
         x1_SsdDisposePtr(x1_SsdPcmStrWork.buffers[0]);
         x1_SsdPcmStrWork.buffers[0] = 0;
@@ -79,34 +83,33 @@ void x1_ssd_SsdDisposePcmStream(void) {
     x1_SsdPcmStrWork.flags = 0;
 }
 
-/* Clears the suspended flag and restarts the looped DMA transfer while playing. */
+/* Clears the suspended flag and restarts the looped block input while playing. */
 void x1_SsdResumePcmStream(void) {
     if (x1_SsdPcmStrWork.playing == SSD_STREAM_PLAYING) {
         x1_SsdPcmStrWork.transfer_busy = 1;
-        CpuDisableIntr();
+        x1_sound_hw_lock();
         x1_SsdPcmStrWork.flags &= ~SSD_STREAM_FLAG_SUSPENDED;
-        sceSdBlockTrans(x1_SsdPcmStrWork.dma_channel, SD_BLOCK_LOOP, x1_SsdPcmStrWork.buffers[0],
-                        x1_SsdPcmStrWork.buffer_bytes * 2);
-        CpuEnableIntr();
+        x1_sound_hw_block_start(x1_SsdPcmStrWork.buffers[0], x1_SsdPcmStrWork.buffer_bytes * 2);
+        x1_sound_hw_unlock();
         x1_SsdPcmStrWork.transfer_busy = 0;
     }
 }
 
-/* Stops the DMA transfer and marks the stream suspended while playing. */
+/* Stops the block input and marks the stream suspended while playing. */
 void x1_SsdSuspendPcmStream(void) {
     if (x1_SsdPcmStrWork.playing == SSD_STREAM_PLAYING) {
         x1_SsdPcmStrWork.transfer_busy = 1;
-        CpuDisableIntr();
+        x1_sound_hw_lock();
         x1_SsdPcmStrWork.flags |= SSD_STREAM_FLAG_SUSPENDED;
-        sceSdBlockTrans(x1_SsdPcmStrWork.dma_channel, SD_TRANS_MODE_STOP, 0, 0);
-        CpuEnableIntr();
+        x1_sound_hw_block_stop();
+        x1_sound_hw_unlock();
         x1_SsdPcmStrWork.transfer_busy = 0;
     }
 }
 
 /*
  * Starts playback at volume, ramped over duration. When the stream was not
- * playing, its buffer is cleared and the looped DMA transfer is restarted.
+ * playing, its buffer is cleared and the looped block input is restarted.
  */
 void x1_ssd_SsdPlayPcmStream(int volume, int duration) {
     x1_SsdPcmStrWork.volume.remaining = 0;
@@ -114,12 +117,10 @@ void x1_ssd_SsdPlayPcmStream(int volume, int duration) {
         x1_SsdStreamClearMemory(x1_SsdPcmStrWork.buffers[0], x1_SsdPcmStrWork.buffer_bytes * 2);
         x1_SsdPcmStrWork.transfer_busy = 1;
         x1_SsdPcmStrWork.volume.current.value = 0;
-        sceSdSetParam(x1_SsdPcmStrWork.dma_channel | SD_P_BVOLL, 0);
-        sceSdSetParam(x1_SsdPcmStrWork.dma_channel | SD_P_BVOLR, 0);
-        CpuDisableIntr();
-        sceSdBlockTrans(x1_SsdPcmStrWork.dma_channel, SD_BLOCK_LOOP, x1_SsdPcmStrWork.buffers[0],
-                        x1_SsdPcmStrWork.buffer_bytes * 2);
-        CpuEnableIntr();
+        x1_sound_hw_block_volume(0, 0);
+        x1_sound_hw_lock();
+        x1_sound_hw_block_start(x1_SsdPcmStrWork.buffers[0], x1_SsdPcmStrWork.buffer_bytes * 2);
+        x1_sound_hw_unlock();
         x1_SsdPcmStrWork.transfer_busy = 0;
     }
     x1_ssd_SsdSetPcmStreamVolume(volume, duration);
@@ -127,20 +128,20 @@ void x1_ssd_SsdPlayPcmStream(int volume, int duration) {
 }
 
 /*
- * Ramps the volume to zero over duration. With duration 0 the DMA transfer is
+ * Ramps the volume to zero over duration. With duration 0 the block input is
  * also stopped when the stream is playing.
  */
 void x1_ssd_SsdStopPcmStream(int duration) {
     x1_ssd_SsdSetPcmStreamVolume(0, duration);
     if (!duration) {
-        CpuDisableIntr();
+        x1_sound_hw_lock();
         if (x1_SsdPcmStrWork.playing == SSD_STREAM_PLAYING) {
             x1_SsdPcmStrWork.transfer_busy = 1;
             x1_SsdPcmStrWork.playing = SSD_STREAM_STOPPED;
-            sceSdBlockTrans(x1_SsdPcmStrWork.dma_channel, SD_TRANS_MODE_STOP, 0, 0);
+            x1_sound_hw_block_stop();
             x1_SsdPcmStrWork.transfer_busy = 0;
         }
-        CpuEnableIntr();
+        x1_sound_hw_unlock();
     }
 }
 
@@ -149,14 +150,14 @@ int x1_ssd_SsdGetPcmStreamStatus(void) {
 }
 
 /*
- * Copies source (silence when null) into the buffer half the DMA is not reading.
+ * Copies source (silence when null) into the buffer half that is not being played.
  * Mono expansion is used when output_mode is 0.
  */
 void x1_ssd_SsdSetPcmStreamData(const void *source) {
     int active;
     void *destination;
     int bytes;
-    active = sceSdBlockTransStatus(x1_SsdPcmStrWork.dma_channel, 0) >> 24;
+    active = x1_sound_hw_block_half();
     x1_SsdPcmStrWork.active_buffer = active;
     destination = x1_SsdPcmStrWork.buffers[active ^ 1];
     bytes = x1_SsdPcmStrWork.buffer_bytes;
@@ -179,8 +180,7 @@ void x1_ssd_SsdSetPcmStreamVolume(int volume, int duration) {
         target >>= 16;
         target = target * target * 2;
         level = target;
-        sceSdSetParam(x1_SsdPcmStrWork.dma_channel | SD_P_BVOLL, level);
-        sceSdSetParam(x1_SsdPcmStrWork.dma_channel | SD_P_BVOLR, level);
+        x1_sound_hw_block_volume(level, level);
     } else {
         int difference = target - x1_SsdPcmStrWork.volume.current.value;
         x1_SsdPcmStrWork.volume.step = difference / duration;
@@ -201,22 +201,12 @@ void x1_SsdPcmStreamVolumeFadeProc(SsdGlobalWork *work, void *context) {
         volume = stream->volume.current.value;
         level = volume >> 16;
         level = (level * level) << 1;
-        sceSdSetParam(stream->dma_channel | SD_P_BVOLL, level);
-        sceSdSetParam(stream->dma_channel | SD_P_BVOLR, level);
-        /*
-         * Always false: (volume << 16) has no low bits set. The original keeps
-         * the raw volume word live in a callee-saved register across both SDK
-         * writes with no visible later use; this guard reproduces that lifetime.
-         * Combine folds it and the dead store is deleted after register
-         * allocation, so it emits no code.
-         */
-        if ((volume << 16) & 0xffff) {
-            stream->volume.current.value = volume;
-        }
+        x1_sound_hw_block_volume(level, level);
     }
 }
 
-/* DMA completion callback: calls the fill callback while the stream plays and is not suspended. */
+/* Runs when a half of the buffer has been played: calls the fill callback while the stream plays and is not suspended.
+ */
 void x1_SsdPcmStreamCallback(int result, void *argument) {
     if (x1_SsdPcmStrWork.flags & SSD_STREAM_FLAG_SUSPENDED)
         return;

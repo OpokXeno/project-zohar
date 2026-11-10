@@ -1,6 +1,7 @@
 #include "ssd/ssd_main.h"
 #include "ssd/ssd_chan.h"
 #include "ssd/ssd_data.h"
+#include "ssd/ssd_dev.h"
 #include "ssd/ssd_init.h"
 #include "ssd/ssd_lfo.h"
 #include "ssd/ssd_midi.h"
@@ -9,7 +10,7 @@
 #include "ssd/ssd_trap.h"
 #include "ssd/ssd_voic.h"
 
-/* Sequence stream opcodes (commands start at 0x80; SsdSeqFuncTrap is indexed by opcode - 0x80). */
+/* Sequence stream opcodes. Commands start at 0x80 and SsdSeqFuncTrap is indexed by opcode - 0x80. */
 #define SSD_SEQ_COMMAND_BASE 0x80
 #define SSD_SEQ_REST 0x88
 #define SSD_SEQ_TIE 0x89
@@ -34,17 +35,14 @@ void x1_SsdNormalTrackGate(SsdSequence *sequence);
 void x1_SsdNormalTrackSequence(SsdSequence *sequence);
 void x1_SsdEffectTrackSequence(SsdSequence *sequence);
 
-/* Sequencer interrupt handler: runs the sequence, MIDI, LFO and voice processing and the registered processes, and
- * records the ticks used. */
+/* The driver's tick, 500 times per second: runs the sequence, MIDI, LFO and voice processing and the registered
+ * processes. */
 void x1_SsdSeqInterruptProcess(SsdGlobalWork *work) {
-    unsigned int x1_start;
-    unsigned int end;
     SsdProc *callback;
 
     if (work->flags & SSD_FLAG_SUSPENDED) {
         return;
     }
-    x1_start = GetTimerCounter(x1_SsdWork.timer_id);
     if (++work->interrupt_count & 1) {
         x1_SsdCommonControl(work);
     }
@@ -63,11 +61,9 @@ void x1_SsdSeqInterruptProcess(SsdGlobalWork *work) {
         callback = callback->next;
         process(work, argument);
     }
-    end = GetTimerCounter(x1_SsdWork.timer_id);
-    if (end >= x1_start) {
-        work->processing_ticks += end - x1_start;
-        ++work->measured_interrupts;
-    }
+    /* The original added the timer counts this pass took to processing_ticks. The tick now
+     * runs inside the mix and its cost is not measured, so only the passes are counted. */
+    ++work->measured_interrupts;
 }
 
 /* Advances the master and CD fades and applies the output volumes that changed. */
@@ -548,7 +544,7 @@ void x1_SsdDeviceVoiceEvent(SsdMidiDevice *device) {
     }
 }
 
-/* Reads the ENVX value of every SPU voice into its record. */
+/* Reads the current envelope level of every voice into its record (the upper seven bits). */
 void x1_SsdGetEnvx(void) {
     SsdVoice *record = x1_SsdWork.voices;
     int core;
@@ -556,7 +552,7 @@ void x1_SsdGetEnvx(void) {
 
     for (core = 0; core < SSD_CORE_COUNT; ++core) {
         for (voice = 0; voice < SSD_CORE_VOICE_COUNT; ++voice) {
-            record->allocation.envx = sceSdGetParam(core | (voice << 1) | SD_VP_ENVX) >> 8;
+            record->allocation.envx = x1_sound_hw_voice_level(core * SSD_CORE_VOICE_COUNT + voice) >> 8;
             ++record;
         }
     }

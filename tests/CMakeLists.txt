@@ -101,6 +101,15 @@ if(TARGET zohar_x1_main)
     target_include_directories(test_x1_mc PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main)
     add_test(NAME test_x1_mc COMMAND test_x1_mc ${CMAKE_CURRENT_BINARY_DIR})
 
+    # The game's sound driver on the voice bank, against the user's converted data.
+    if(TARGET zohar_x1_ssd)
+        add_executable(test_x1_sound test_x1_sound.c)
+        target_link_libraries(test_x1_sound PRIVATE zohar_x1_ssd zohar_x1_port zohar_x1_flags zohar_base)
+        target_include_directories(test_x1_sound PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/audio/ssd)
+        add_test(NAME test_x1_sound COMMAND test_x1_sound)
+        set_tests_properties(test_x1_sound PROPERTIES SKIP_RETURN_CODE 77)
+    endif()
+
     # Overlay data restore, with stand-in files compiled the way the overlays' files are.
     foreach(_ov 01 12)
         math(EXPR _number "${_ov}")
