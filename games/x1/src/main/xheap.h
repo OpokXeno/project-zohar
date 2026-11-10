@@ -1,33 +1,32 @@
 /*
- * TU-local declarations of main/tu225 (src/main/xheap.c).
+ * Declarations local to src/main/xheap.c.
  */
 
 #ifndef SRC_MAIN_XHEAP_H
 #define SRC_MAIN_XHEAP_H
 
+#include <stddef.h>
+
+struct JThread;
+
+/* One mark: the last block, the heap position and the tail of the thread list at the push. */
 typedef struct {
-    void *free_block;
-    void *thread;
+    struct xheap_block *free_block;
+    size_t position;
+    struct JThread *thread;
 } xheap_frame;
 
 /*
- * This is a partial view of each heap block.  The word at +4 is present in
- * the allocation header but this TU does not establish its role, so it remains
- * explicitly unmodeled rather than receiving an invented member name.
+ * The header in front of every payload. The original header had 12 bytes: the address where
+ * the next block starts, a word that nothing read, the category and the size in words. The
+ * port keeps the link and the accounting fields and uses the free word for the block's
+ * position in allocation order.
  */
 typedef struct xheap_block {
     struct xheap_block *next;
-    unsigned int : 32; /* +4: unmodeled */
+    unsigned int position;
     unsigned short category;
     unsigned short size_words;
 } xheap_block;
-
-static xheap_block *heap_top;
-static int heap_size;
-static xheap_frame *frame_stack;
-static xheap_block *freeBlock;
-extern struct JThread *x1_jthreadCurrent;
-
-void *x1_xheap_push(void);
 
 #endif /* SRC_MAIN_XHEAP_H */

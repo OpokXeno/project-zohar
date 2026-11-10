@@ -22,13 +22,45 @@ enum {
 /* java.lang.String.hashCode: hash = hash * 31 + byte. */
 #define JAVA_HASH_MULTIPLIER 31
 
-/* A ConstString is a 12-byte header; loadConstString2 appends the bytes and a NUL. */
-#define VM_CONST_STRING_HEADER_SIZE 12
+/*
+ * One interned name. The entry is a record of the machine in the script heap, with real
+ * pointers: the chain of its bucket and the bytes, which lie in a class image, in the
+ * program's constant data or, for loadConstString2, right behind the entry.
+ *
+ * The rest of the game sees an entry as a SceneString and reads its hash and its bytes
+ * through that type, so both layouts have to agree on these two members.
+ */
+struct ConstString {
+    struct ConstString *next;
+    unsigned short hash;
+    unsigned short length;
+    /* Not always NUL-terminated: length counts the bytes. loadConstString2 points this at the
+       entry's own trailing storage and writes a NUL behind the copy. */
+    char *bytes;
+    char data[1];
+};
 
+_Static_assert(offsetof(struct ConstString, hash) == offsetof(SceneString, hash),
+               "an interned name is read through SceneString");
+_Static_assert(offsetof(struct ConstString, bytes) == offsetof(SceneString, bytes),
+               "an interned name is read through SceneString");
+
+/* A ConstString without its trailing bytes. */
+#define VM_CONST_STRING_HEADER_SIZE offsetof(struct ConstString, data)
+
+extern ConstString **x1_constStringTable;
+
+/*
+ * Unlinks the entries that were made after a heap mark. heap_boundary is the payload of the
+ * last heap block that stays, or 0 when none stays.
+ */
 void x1_reloadConstString(void *heap_boundary);
 
 /* Functions and data used by other translation units. */
 SceneString *x1_loadConstString(const char *bytes, int length);
 SceneString *x1_loadConstString2(const char *bytes, int length);
+ConstString *x1_findConstString(const char *bytes, int length);
+int x1_StringUtf_getHash(const char *bytes, int length);
+void *x1_StringUtf_create(int length);
 
 #endif /* INCLUDE_MAIN_STRING_UTF_GET_HASH_H */

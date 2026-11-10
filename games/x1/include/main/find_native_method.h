@@ -3,6 +3,7 @@
 
 #include "shared.h"
 #include "main/string_utf_get_hash.h"
+#include "zohar/zmem.h"
 
 typedef signed char s8;
 
@@ -55,9 +56,114 @@ enum {
     CLASS_STATE_INITIALIZED = 11
 };
 
+/*
+ * What the bytecode can see keeps the original 32-bit layout, with references as zref values
+ * (offsets from the base of the game's memory range, 0 is null):
+ *   - an object: the reference of its class's dispatch table, then its fields from offset 4,
+ *     each in a 4-byte cell
+ *   - an array: the 12-byte header below, then the elements
+ *   - a java.lang.String: an object whose first field refers to a value record
+ *   - static fields: 4-byte cells in one block per class
+ *   - operand stack slots and local variables (VMSlot, main/jni.h)
+ *
+ * The records that only the machine and the natives read (JavaClass, JavaMethod, SceneField,
+ * DispatchTable, constant pools, interned names, the class cache) hold real pointers. They
+ * are allocated in the script heap, so each of them has a reference too.
+ */
+
+/* The word every object starts with. */
+typedef struct VMObjectHeader {
+    zref classPointer; /* +0x0: the DispatchTable of the object's class */
+} VMObjectHeader;
+
+/* Header every heap array newArray creates begins with. */
+typedef struct VMArrayHeader {
+    zref classPointer; /* +0x0 */
+    int length;        /* +0x4 */
+    zref data;         /* +0x8: the elements, which follow the header */
+} VMArrayHeader;
+
+/*
+ * The value record that the String instance of a constant refers to: a byte count and the
+ * bytes, which lie in the class image of the constant or in the script heap. The String class
+ * of the library declares the field as a byte array (chars), and its bytecode reads the record
+ * with arraylength and baload, so the record has the layout of an array header whose class
+ * word is null. A String that bytecode builds refers to a real byte array.
+ */
+typedef struct VMStringValue {
+    u8 unmodeled_00[4];
+    int length; /* +0x4 */
+    zref bytes; /* +0x8 */
+} VMStringValue;
+
+/* The java.lang.String instance itself. */
+typedef struct VMStringObject {
+    VMObjectHeader header;
+    zref value; /* +0x4: a VMStringValue */
+} VMStringObject;
+
+_Static_assert(sizeof(VMArrayHeader) == 12, "layout visible to scripts and natives");
+_Static_assert(offsetof(VMStringValue, length) == offsetof(VMArrayHeader, length),
+               "a value record is read as an array");
+_Static_assert(offsetof(VMStringValue, bytes) == offsetof(VMArrayHeader, data), "a value record is read as an array");
+_Static_assert(sizeof(VMStringValue) == 12, "layout visible to scripts and natives");
+_Static_assert(sizeof(VMStringObject) == 8, "layout visible to scripts and natives");
+
+/*
+ * Native methods. A native function receives the script thread, the argument slots (the
+ * receiver first for an instance method) and the slot for its result.
+ *
+ * The original wrote the function's address into the method record on the first call. The
+ * port keeps the functions in a table on the host side and stores the table index in the
+ * method record (VM_METHOD_NATIVE_SLOT): 0 before the first call, VM_NATIVE_MISSING when no
+ * registered table names the method, else the index plus 1.
+ */
+typedef void (*VMNativeFunction)(struct JThread *thread, union VMSlot *arguments, union VMSlot *result);
+
+/* One row of a native table: the name resolveNativeMethod builds and the function. A row
+ * with a null name ends the table. The layout is that of default_native[] in main/runtime.c. */
+typedef struct VMNativeBinding {
+    const char *name;
+    void (*function)();
+} VMNativeBinding;
+
+#define VM_METHOD_NATIVE_SLOT(method) ((method)->unmodeled_1e)
+#define VM_NATIVE_MISSING 0xFFFF
+
+/* Adds a table to the tables that native methods are looked up in, in the order of the calls.
+ * The table has to stay valid. Adding a table twice has no effect. */
+void x1_registerNativeTable(const VMNativeBinding *table);
+/* Forgets every table. Methods that are already bound keep their function. */
+void x1_clearNativeTables(void);
+
+/*
+ * A hook that sees every call of a native method before it runs, for traces and tools.
+ * bound is 0 when no table names the method. A hook that returns non-zero has done the call
+ * itself, and the function is not called. Returns the hook that was set before.
+ */
+typedef int (*VMNativeHook)(struct JThread *thread, JavaMethod *method, union VMSlot *arguments, union VMSlot *result,
+                            int bound);
+VMNativeHook x1_setNativeHook(VMNativeHook hook);
+
+/* The name that binds a native method to its function. Returns 0 when it does not fit. */
+int x1_nativeMethodName(JavaMethod *method, char *name, int size);
+VMNativeFunction x1_findNativeMethod(const char *name);
+void x1_resolveNativeMethod(JavaMethod *method);
+/* Calls a native method: binds it on the first call, runs the hook and the function. A
+ * method without a function is reported once by name and gives a zero result. */
+void x1_callNativeMethod(struct JThread *thread, JavaMethod *method, union VMSlot *arguments, union VMSlot *result);
+
 void *x1_newObject(JavaClass *clazz);
 void *x1_newClass(void);
 void x1_loadStaticClass(void *class_slot, const char *name);
+/* The class of the object at this address, or 0 when its header does not refer to a class. */
+JavaClass *x1_objectClass(const void *object);
+
+/*
+ * Unlinks the class cache entries that were made after a heap mark. heap_boundary is the
+ * payload of the last heap block that stays, or 0 when none stays.
+ */
+void x1_reloadClassEntry(void *heap_boundary);
 
 /* Functions and data used by other translation units. */
 int x1_instanceOf(JavaClass *fromClass, JavaClass *toClass);

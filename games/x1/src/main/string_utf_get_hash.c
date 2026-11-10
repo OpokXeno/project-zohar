@@ -32,7 +32,12 @@ void *x1_StringUtf_create(int length) {
 /* Returns the table entry equal to the `length` bytes at `bytes`, or 0 when there is none. */
 ConstString *x1_findConstString(const char *bytes, int length) {
     int bucket_index = x1_StringUtf_getHash(bytes, length) & VM_HASH_MASK;
-    ConstString *entry = x1_constStringTable[bucket_index];
+    ConstString *entry;
+
+    /* The original read the table without this test. Nothing is interned before the table exists. */
+    if (x1_constStringTable == 0)
+        return 0;
+    entry = x1_constStringTable[bucket_index];
 
     while (entry != 0) {
         if (entry->length == length) {
@@ -45,10 +50,27 @@ ConstString *x1_findConstString(const char *bytes, int length) {
     return entry;
 }
 
-/* Drops the leading entries of each bucket whose addresses are at or above `heap_boundary`. */
+/*
+ * Drops the leading entries of each bucket that were made after a heap mark. heap_boundary is
+ * the payload of the last heap block that stays, or 0 when none stays. A bucket has its newest
+ * entries first, so the entries to drop are at its front.
+ *
+ * The original compared addresses, which grew with the allocation order in its single heap.
+ * The port compares positions in allocation order, which hold for a heap of several pieces.
+ */
 void x1_reloadConstString(void *heap_boundary) {
     ConstString **bucket = x1_constStringTable;
     int remaining = VM_HASH_LAST_BUCKET;
+    size_t boundary = heap_boundary != 0 ? x1_xheap_position(heap_boundary) : 0;
+
+    if (bucket == 0) {
+        return;
+    }
+    if (heap_boundary == 0 || x1_xheap_position(bucket) > boundary) {
+        /* The table itself lies above the mark. */
+        x1_constStringTable = 0;
+        return;
+    }
 
     do {
         ConstString *entry = *bucket;
@@ -56,10 +78,10 @@ void x1_reloadConstString(void *heap_boundary) {
         if (entry != 0) {
             ConstString *current = entry;
 
-            if ((unsigned int)current >= (unsigned int)heap_boundary) {
+            if (x1_xheap_position(current) > boundary) {
                 do {
                     current = current->next;
-                } while (current != 0 && (unsigned int)current >= (unsigned int)heap_boundary);
+                } while (current != 0 && x1_xheap_position(current) > boundary);
             }
             *bucket = current;
         }
@@ -71,7 +93,7 @@ void x1_reloadConstString(void *heap_boundary) {
 
 /*
  * Returns the interned string for the bytes, adding an entry when it is new.  The
- * table is created on first use.  The bytes are not copied; a negative length
+ * table is created on first use.  The bytes are not copied. A negative length
  * means NUL-terminated.  Returns 0 for length 0.
  */
 SceneString *x1_loadConstString(const char *bytes, int length) {
@@ -108,7 +130,9 @@ SceneString *x1_loadConstString(const char *bytes, int length) {
         return (SceneString *)entry;
     }
 
-    entry = x1_xmalloc(VM_CONST_STRING_HEADER_SIZE, VM_HEAP_STRING);
+    entry = x1_xmalloc(sizeof(ConstString), VM_HEAP_STRING);
+    if (entry == 0)
+        return 0;
     entry->next = x1_constStringTable[hash];
 
     count = constStringCount;
@@ -155,6 +179,8 @@ SceneString *x1_loadConstString2(const char *bytes, int length) {
         return (SceneString *)entry;
 
     entry = x1_xmalloc(length + VM_CONST_STRING_HEADER_SIZE + 1, VM_HEAP_STRING);
+    if (entry == 0)
+        return 0;
     entry->bytes = entry->data;
     memcpy(entry->bytes, bytes, length);
     entry->bytes[length] = '\0';

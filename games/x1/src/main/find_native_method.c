@@ -1,68 +1,24 @@
 #include "common.h"
 #include "main/init_vm.h"
-#include "main/scene_1.h"
 #include "find_native_method.h"
 #include "main/find_native_method.h"
+#include "main/get_method_signature_class.h"
 #include "main/jni.h"
 #include "main/string_utf_get_hash.h"
+#include "main/xheap.h"
+#include "x1_script_mem.h"
+#include "zohar/zlog.h"
 
-typedef struct ClassCacheEntry ClassCacheEntry;
+/* Limits of the host-side native tables. The game has one table of 401 rows. */
+#define VM_NATIVE_TABLE_MAX 8
+#define VM_NATIVE_SLOT_MAX 1024
+#define VM_NATIVE_REPORT_MAX 512
 
-/* One row of the default_native[] table: a native method's exported name
- * and the address of its native implementation. */
-typedef struct NativeMethodEntry {
-    const char *name;
-    void *function;
-} NativeMethodEntry;
+/* Longest array that newArray makes. The original had no limit and no test for a negative length. */
+#define VM_ARRAY_LENGTH_MAX 0x100000
 
-/*
- * A string constant of a class file's constant pool, as this function reads
- * one: resolveConstants walks the pool's tag bytes, hands every entry tagged
- * 8 to this function and retags it 0x18 once the slot holds the instance
- * built here.
- */
-typedef struct StringConstant {
-    u8 unmodeled_00[6];
-    u16 length;  /* +0x6: the constant's UTF-8 byte count */
-    char *bytes; /* +0x8: interned UTF-8 character buffer */
-} StringConstant;
-
-/*
- * The value record a java.lang.String instance refers to.  Only the two
- * words written here are modeled: SCENE_start reads the length and text
- * buffer from +0x4 and +0x8 and passes them to loadConstString. The source
- * constant has the same interned UTF-8 layout as ConstString.
- */
-typedef struct StringValue {
-    u8 unmodeled_00[4];
-    int length;  /* +0x4: the constant's length, widened to a word */
-    char *bytes; /* +0x8: the constant's UTF-8 character buffer */
-} StringValue;
-
-/*
- * The java.lang.String instance itself: the object header newObject seeds,
- * then the value record at +0x4 SCENE_start reads.
- */
-typedef struct StringInstance {
-    ObjectHeader header;
-    StringValue *value; /* +0x4 */
-} StringInstance;
-
-struct ClassCacheEntry {
-    SceneString *name;
-    void *classLoader;
-    JavaClass *resolvedClass;
-    struct ClassCacheEntry *next;
-};
-
-extern ClassCacheEntry **x1_classEntryPool;
-extern NativeMethodEntry x1_default_native[];
 extern JavaClass *x1_classByte;
 extern JavaClass *x1_classVoid;
-JavaClass *x1_findClass(ClassCacheEntry *entry);
-ClassCacheEntry *x1_lookupClassEntry(SceneString *name, void *classLoader);
-int x1_processClass(JavaClass *clazz, int targetState);
-void *x1_classFromSig(const char **x1_cursor, void *classLoader);
 static int sizeofDescripter(u8 **x1_cursor);
 static struct JavaMethod *findSuperMethod(struct JavaMethod *method, JavaClass *classEntry);
 static void buildDispatchMethodTable(JavaClass *clazz);
@@ -70,49 +26,94 @@ static void allocStaticField(JavaClass *classEntry);
 static void resolveInstanceField(JavaClass *classEntry);
 static void resolveStaticField(JavaClass *clazz);
 static int resolveConstants(JavaClass *classEntry);
-extern JavaClass *x1_getClass(JavaClass *classRef, JavaClass *owner);
-extern JavaMethod *x1_findMethodLocal(JavaClass *clazz, SceneString *name, SceneString *type);
 extern void x1_JNI_initThread(SceneVm *thread);
 static int sizeofDescripterType(u8 **x1_cursor);
-static JavaClass _dummyClass;
+
+/* The class cache: VM_HASH_BUCKETS chains of entries, created on first use. */
+ClassCacheEntry **x1_classEntryPool;
+
+/* The native tables that were registered, in the order of their registration. */
+static const VMNativeBinding *nativeTables[VM_NATIVE_TABLE_MAX];
+static int nativeTableCount;
+
+/* The functions that methods are bound to. A method record holds an index into this table. */
+static VMNativeFunction nativeSlots[VM_NATIVE_SLOT_MAX];
+static int nativeSlotCount;
+
+static VMNativeHook nativeHook;
+
+/* Hashes of the names of the missing natives that were reported already. */
+static unsigned int reportedNatives[VM_NATIVE_REPORT_MAX];
+static int reportedNativeCount;
+
+void x1_registerNativeTable(const VMNativeBinding *table) {
+    int i;
+
+    for (i = 0; i < nativeTableCount; i++) {
+        if (nativeTables[i] == table) {
+            return;
+        }
+    }
+    if (table == 0 || nativeTableCount >= VM_NATIVE_TABLE_MAX) {
+        return;
+    }
+    nativeTables[nativeTableCount++] = table;
+}
+
+void x1_clearNativeTables(void) {
+    nativeTableCount = 0;
+}
+
+VMNativeHook x1_setNativeHook(VMNativeHook hook) {
+    VMNativeHook previous = nativeHook;
+
+    nativeHook = hook;
+    return previous;
+}
 
 /*
- * Looks up name in the default_native[] table, which a NULL name terminates,
- * and returns the matching native implementation, or NULL if the table is
- * empty or no entry's name matches.
+ * Looks up name in the registered native tables, each of which a NULL name terminates,
+ * and returns the matching native implementation, or NULL if no entry's name matches.
+ * The original searched the one table default_native[].
  */
-void *x1_findNativeMethod(const char *name) {
-    NativeMethodEntry *entry = x1_default_native;
+VMNativeFunction x1_findNativeMethod(const char *name) {
+    int table;
 
-    if (entry->name != 0) {
-        do {
-            if (strcmp(entry->name, name) == 0) {
-                return entry->function;
-            }
-            entry++;
-        } while (entry->name != 0);
+    for (table = 0; table < nativeTableCount; table++) {
+        const VMNativeBinding *entry = nativeTables[table];
+
+        if (entry->name != 0) {
+            do {
+                if (strcmp(entry->name, name) == 0) {
+                    return (VMNativeFunction)entry->function;
+                }
+                entry++;
+            } while (entry->name != 0);
+        }
     }
     return 0;
 }
 
 /*
- * Builds the JNI name Java_<class>_<method>_<descriptor> for method and looks it up
- * in default_native[]. When that fails and the descriptor has array arguments, it
- * retries with the array marks replaced by '_'. Sets method->native when found.
+ * Builds the JNI name Java_<class>_<method>_<descriptor> for method into name. The array
+ * marks of the descriptor become 'a', and arrays receives their positions (up to 8).
+ * Returns the number of array marks, or -1 when the name does not fit into size bytes.
  */
-void x1_resolveNativeMethod(JavaMethod *method) {
-    char name[512];
-    char *arrays[8];
+static int buildNativeName(JavaMethod *method, char *name, int size, char **arrays) {
+    const char *className = method->owner->name->bytes;
+    const char *methodName = method->name->bytes;
+    const char *descriptor = method->descriptor->bytes;
     char *x1_cursor;
     int arrayCount;
-    void *function;
     char letter;
-    int i;
 
+    if ((int)(strlen(className) + strlen(methodName) + strlen(descriptor)) + 8 > size) {
+        return -1;
+    }
     arrayCount = 0;
     __builtin_strcpy(name, "Java_");
     x1_cursor = name + 5;
-    strcpy(x1_cursor, method->owner->name->bytes);
+    strcpy(x1_cursor, className);
     letter = *x1_cursor;
     if (letter != 0 && letter != ';') {
         do {
@@ -124,7 +125,7 @@ void x1_resolveNativeMethod(JavaMethod *method) {
         } while (letter != 0 && letter != ';');
     }
     *x1_cursor++ = '_';
-    strcpy(x1_cursor, method->name->bytes);
+    strcpy(x1_cursor, methodName);
     letter = *x1_cursor;
     while (letter != 0) {
         if (letter == '/' || letter == '(' || letter == ')' || letter == ';') {
@@ -134,12 +135,15 @@ void x1_resolveNativeMethod(JavaMethod *method) {
         letter = *x1_cursor;
     }
     *x1_cursor++ = '_';
-    strcpy(x1_cursor, method->descriptor->bytes);
+    strcpy(x1_cursor, descriptor);
     letter = *x1_cursor;
     if (letter != 0) {
         do {
             if (letter == '[') {
-                arrays[arrayCount++] = x1_cursor;
+                /* The original recorded every array mark in a table of 8. */
+                if (arrayCount < 8) {
+                    arrays[arrayCount++] = x1_cursor;
+                }
                 *x1_cursor++ = 'a';
             } else {
                 if (letter == '/' || letter == '(' || letter == ';') {
@@ -153,6 +157,53 @@ void x1_resolveNativeMethod(JavaMethod *method) {
             letter = *x1_cursor;
         } while (letter != 0);
     }
+    return arrayCount;
+}
+
+int x1_nativeMethodName(JavaMethod *method, char *name, int size) {
+    char *arrays[8];
+
+    return buildNativeName(method, name, size, arrays) >= 0;
+}
+
+/* The index plus 1 of function in the table of bound functions, adding it when it is new. */
+static int nativeSlot(VMNativeFunction function) {
+    int i;
+
+    for (i = 0; i < nativeSlotCount; i++) {
+        if (nativeSlots[i] == function) {
+            return i + 1;
+        }
+    }
+    if (nativeSlotCount >= VM_NATIVE_SLOT_MAX) {
+        return VM_NATIVE_MISSING;
+    }
+    nativeSlots[nativeSlotCount++] = function;
+    return nativeSlotCount;
+}
+
+/*
+ * Builds the JNI name Java_<class>_<method>_<descriptor> for method and looks it up
+ * in the native tables. When that fails and the descriptor has array arguments, it
+ * retries with the array marks replaced by '_'. Binds the method when found.
+ *
+ * The original stored the function's address in the method record and left a null address
+ * for a method without a function, which the next call jumped to. The port stores a table
+ * index, and marks a method without a function so that the search is not repeated.
+ */
+void x1_resolveNativeMethod(JavaMethod *method) {
+    char name[512];
+    char *arrays[8];
+    char *x1_cursor;
+    int arrayCount;
+    VMNativeFunction function;
+    int i;
+
+    VM_METHOD_NATIVE_SLOT(method) = VM_NATIVE_MISSING;
+    arrayCount = buildNativeName(method, name, sizeof(name), arrays);
+    if (arrayCount < 0) {
+        return;
+    }
     function = x1_findNativeMethod(name);
     if (function == 0 && arrayCount > 0) {
         for (i = 0; i < arrayCount; i++) {
@@ -162,33 +213,116 @@ void x1_resolveNativeMethod(JavaMethod *method) {
         function = x1_findNativeMethod(name);
     }
     if (function != 0) {
-        method->native = function;
+        VM_METHOD_NATIVE_SLOT(method) = nativeSlot(function);
     }
 }
 
-/* Returns a java.lang.String instance that refers to the constant's length and UTF-8 buffer. */
-StringInstance *x1_Const2JavaString(StringConstant *constant) {
-    StringInstance *string;
-    StringValue *value;
+/* Reports a native method without a function, once for each name. */
+static void reportMissingNative(JavaMethod *method) {
+    char name[512];
+    unsigned int hash;
+    int i;
+
+    if (!x1_nativeMethodName(method, name, sizeof(name))) {
+        __builtin_strcpy(name, "(a name that is too long)");
+    }
+    hash = (unsigned int)x1_StringUtf_getHash(name, strlen(name)) | 1;
+    for (i = 0; i < reportedNativeCount; i++) {
+        if (reportedNatives[i] == hash) {
+            return;
+        }
+    }
+    if (reportedNativeCount < VM_NATIVE_REPORT_MAX) {
+        reportedNatives[reportedNativeCount++] = hash;
+    }
+    zlog_write(zlog_channel("x1.script"), ZLOG_WARN, "native method %s has no function, its calls return zero", name);
+}
+
+void x1_callNativeMethod(struct JThread *thread, JavaMethod *method, union VMSlot *arguments, union VMSlot *result) {
+    VMNativeFunction function = 0;
+    unsigned int slot;
+
+    if (VM_METHOD_NATIVE_SLOT(method) == 0) {
+        x1_resolveNativeMethod(method);
+    }
+    slot = VM_METHOD_NATIVE_SLOT(method);
+    if (slot != VM_NATIVE_MISSING && slot <= (unsigned int)nativeSlotCount) {
+        function = nativeSlots[slot - 1];
+    }
+    if (nativeHook != 0 && nativeHook(thread, method, arguments, result, function != 0)) {
+        return;
+    }
+    if (function != 0) {
+        function(thread, arguments, result);
+        return;
+    }
+    reportMissingNative(method);
+    if (result != 0) {
+        result->i = 0;
+    }
+}
+
+/*
+ * Returns a java.lang.String instance that refers to the constant's length and UTF-8 buffer.
+ * The value record holds the bytes as a reference, so bytes outside the game's range (a name
+ * from the program's own constant data) are copied into the heap first.
+ */
+void *x1_Const2JavaString(ConstString *constant) {
+    VMStringObject *string;
+    VMStringValue *value;
     int length;
     char *bytes;
 
-    value = x1_xmalloc(sizeof(StringValue), VM_HEAP_OBJECT);
+    if (constant == 0) {
+        return 0;
+    }
+    value = x1_xmalloc(sizeof(VMStringValue), VM_HEAP_OBJECT);
+    string = x1_newObject(x1_classString);
+    if (value == 0 || string == 0) {
+        return 0;
+    }
     length = constant->length;
     bytes = constant->bytes;
+    if (!x1_script_in_range(bytes)) {
+        char *copy = x1_xmalloc(length + 1, VM_HEAP_STRING);
+
+        if (copy == 0) {
+            return 0;
+        }
+        memcpy(copy, bytes, length);
+        bytes = copy;
+    }
     value->length = length;
-    value->bytes = bytes;
-    string = x1_newObject(x1_classString);
-    string->value = value;
+    value->bytes = zref_from_ptr(bytes);
+    string->value = zref_from_ptr(value);
     return string;
 }
 
 /* Allocates an instance of clazz's instance size and sets its class pointer. */
 void *x1_newObject(JavaClass *clazz) {
-    ObjectHeader *instance = x1_xmalloc(clazz->instanceSize, VM_HEAP_OBJECT);
+    VMObjectHeader *instance;
 
-    instance->classPointer = clazz->classPointer;
+    /* The original wrote through a null class or a null instance here. */
+    if (clazz == 0) {
+        return 0;
+    }
+    instance = x1_xmalloc(clazz->instanceSize, VM_HEAP_OBJECT);
+    if (instance == 0) {
+        return 0;
+    }
+
+    instance->classPointer = zref_from_ptr(clazz->classPointer);
     return instance;
+}
+
+JavaClass *x1_objectClass(const void *object) {
+    const VMObjectHeader *header = object;
+    void *table;
+
+    if (x1_script_ref_check(header->classPointer, sizeof(DispatchTable), &table) != X1_SCRIPT_REF_OK) {
+        return 0;
+    }
+    return ((DispatchTable *)table)->clazz;
 }
 
 /* Allocates an empty JavaClass record. */
@@ -198,24 +332,30 @@ void *x1_newClass(void) {
     clazz = x1_xmalloc(sizeof(JavaClass), VM_HEAP_OBJECT);
     clazz->instanceSize = 0;
     clazz->staticFieldCount = 0;
-    clazz->classPointer = (void *)*(int *)&x1_classClass->classPointer;
+    clazz->classPointer = x1_classClass->classPointer;
     return clazz;
 }
 
 /* Allocates an array of length elements: primitive elements use their size, references 4 bytes. */
 void *x1_newArray(JavaClass *elementType, int length) {
-    ArrayHeader *array;
-    void *classPointer;
+    VMArrayHeader *array;
+    JavaClass *arrayClass;
 
-    if (elementType->flags & VM_CLASS_FLAG_PRIMITIVE) {
-        array = x1_xmalloc(elementType->elementSize * length + sizeof(ArrayHeader), VM_HEAP_OBJECT);
-    } else {
-        array = x1_xmalloc(length * 4 + sizeof(ArrayHeader), VM_HEAP_OBJECT);
+    if (elementType == 0 || length < 0 || length > VM_ARRAY_LENGTH_MAX) {
+        return 0;
     }
-    classPointer = x1_lookupArray(elementType)->classPointer;
+    if (elementType->flags & VM_CLASS_FLAG_PRIMITIVE) {
+        array = x1_xmalloc(elementType->elementSize * length + sizeof(VMArrayHeader), VM_HEAP_OBJECT);
+    } else {
+        array = x1_xmalloc(length * 4 + sizeof(VMArrayHeader), VM_HEAP_OBJECT);
+    }
+    arrayClass = x1_lookupArray(elementType);
+    if (array == 0 || arrayClass == 0) {
+        return 0;
+    }
     array->length = length;
-    array->classPointer = classPointer;
-    array->data = array + 1;
+    array->classPointer = zref_from_ptr(arrayClass->classPointer);
+    array->data = zref_from_ptr(array + 1);
     return array;
 }
 
@@ -238,8 +378,9 @@ int x1_processClass(JavaClass *clazz, int targetState) {
     /* Members: resolve the superclass, interfaces, fields and dispatch table. */
     if (clazz->state < CLASS_STATE_MEMBERS_RESOLVED && targetState >= CLASS_STATE_MEMBERS_RESOLVED) {
         allocStaticField(clazz);
-        if (clazz->superClass != 0) {
-            clazz->superClass = x1_getClass(clazz->superClass, clazz);
+        /* Until now the word held the class file's constant index of the super class. */
+        if (clazz->superClassIndex != 0) {
+            clazz->superClass = x1_getClass(clazz->superClassIndex, clazz);
             if (clazz->superClass != 0) {
                 clazz->instanceSize = clazz->superClass->instanceSize;
             }
@@ -253,7 +394,9 @@ int x1_processClass(JavaClass *clazz, int targetState) {
             interfaceCount += super->interfaceCount;
         }
         for (i = 0; i < clazz->declaredInterfaceCount; i++) {
-            JavaClass *interface = x1_getClass(clazz->interfaces[i], clazz);
+            /* The constant indices of the interfaces follow the class slots (readInterfaces). */
+            u16 *interfaceIndices = (u16 *)&clazz->interfaces[clazz->declaredInterfaceCount];
+            JavaClass *interface = x1_getClass(interfaceIndices[i], clazz);
 
             clazz->interfaces[i] = interface;
             if (interface != 0) {
@@ -350,11 +493,15 @@ static void buildDispatchMethodTable(JavaClass *clazz) {
             }
         }
     }
-    table = x1_xmalloc(clazz->dispatchSize * 4 + 8, VM_HEAP_DISPATCH_TABLE);
+    table = x1_xmalloc(clazz->dispatchSize * sizeof(JavaMethod *) + sizeof(DispatchTable), VM_HEAP_DISPATCH_TABLE);
+    if (table == 0) {
+        return;
+    }
     table->clazz = clazz;
     slots = table->methods;
     clazz->classPointer = table;
-    if (clazz->superClass != 0) {
+    /* A super class without a table (an interface or a primitive class) has nothing to inherit. */
+    if (clazz->superClass != 0 && clazz->superClass->classPointer != 0) {
         inherited = clazz->superClass->classPointer->methods;
         inheritedCount = clazz->superClass->dispatchSize;
         for (slot = 0; slot < inheritedCount; slot++) {
@@ -369,10 +516,14 @@ static void buildDispatchMethodTable(JavaClass *clazz) {
     }
 }
 
-/* Stores the constant values of static fields into their storage; string constants are interned first. */
+/*
+ * Stores the constant values of static fields into their storage. String constants become
+ * java.lang.String instances first. The storage is made of 4-byte cells, and a string's cell
+ * holds the reference of the instance.
+ */
 static void resolveStaticField(JavaClass *clazz) {
     SceneField *field;
-    ConstantPoolEntry *address;
+    void *address;
     ConstantPoolEntry *constants;
     int i;
 
@@ -387,31 +538,34 @@ static void resolveStaticField(JavaClass *clazz) {
         }
         index = field->payload.constant_index;
         address = field->location.address;
+        if (index <= 0 || index >= clazz->constantCount) {
+            continue;
+        }
         switch (constants[0].tags[index]) {
         case JVM_CONSTANT_INTEGER:
             if (field->type.resolved == x1_classBoolean || field->type.resolved == x1_classByte) {
-                address->byteValue = constants[index].byteValue;
+                *(u8 *)address = constants[index].byteValue;
                 field->payload.constant_index = x1_classByte->elementSize;
             } else {
                 JavaClass *shortType = x1_classShort;
 
                 if (field->type.resolved == x1_classChar || field->type.resolved == shortType) {
-                    address->halfValue = constants[index].halfValue;
+                    *(u16 *)address = constants[index].halfValue;
                     field->payload.constant_index = shortType->elementSize;
                 } else {
-                    address->intValue = constants[index].intValue;
+                    *(int *)address = constants[index].intValue;
                     field->payload.constant_index = x1_classInt->elementSize;
                 }
             }
             break;
         case JVM_CONSTANT_FLOAT:
-            address->floatValue = constants[index].floatValue;
+            *(float *)address = constants[index].floatValue;
             field->payload.constant_index = x1_classFloat->elementSize;
             break;
         case JVM_CONSTANT_LONG:
         case JVM_CONSTANT_DOUBLE:
-            address[0].intValue = constants[index].intValue;
-            address[1].intValue = constants[index + 1].intValue;
+            ((int *)address)[0] = constants[index].intValue;
+            ((int *)address)[1] = constants[index + 1].intValue;
             field->payload.constant_index = x1_classLong->elementSize;
             break;
         case JVM_CONSTANT_STRING:
@@ -419,7 +573,7 @@ static void resolveStaticField(JavaClass *clazz) {
             constants[index].object = x1_Const2JavaString(constants[index].object);
             /* fall through: the slot now holds the String instance */
         case VM_CONSTANT_RESOLVED_STRING:
-            address->object = constants[index].object;
+            *(zref *)address = zref_from_ptr(constants[index].object);
             field->payload.constant_index = 4;
             break;
         }
@@ -463,11 +617,8 @@ static int resolveConstants(JavaClass *classEntry) {
 
             index++;
             if (*tag == stringConstantTag) {
-                StringInstance *string;
-
                 *tag = resolvedStringTag;
-                string = x1_Const2JavaString(constant->stringConstant);
-                constant->stringObject = string;
+                constant->object = x1_Const2JavaString(constant->object);
                 constantCount = classEntry->constantCount;
             }
             constant++;
@@ -478,7 +629,7 @@ static int resolveConstants(JavaClass *classEntry) {
 
 /* Returns the array class whose element type is named by name, a descriptor without its leading '['. */
 JavaClass *x1_loadArray(SceneString *name, void *classLoader) {
-    void *elementClass = x1_getClassFromSignature(name->bytes + 1, classLoader);
+    JavaClass *elementClass = x1_getClassFromSignature(name->bytes + 1, classLoader);
 
     if (elementClass != 0) {
         return x1_lookupArray(elementClass);
@@ -489,9 +640,13 @@ JavaClass *x1_loadArray(SceneString *name, void *classLoader) {
 /* Returns the class for classKey, loading it through the class cache when needed, or 0 when it cannot be found. */
 JavaClass *x1_loadClass(SceneString *classKey, void *classLoader) {
     ClassCacheEntry *entry;
-    void *resolved;
+    JavaClass *resolved;
     JavaClass *result;
 
+    /* A class constant without a name. The original read the name's hash through null. */
+    if (classKey == 0) {
+        return 0;
+    }
     entry = x1_lookupClassEntry(classKey, classLoader);
     resolved = entry->resolvedClass;
     if (resolved == 0) {
@@ -510,7 +665,10 @@ JavaClass *x1_loadClass(SceneString *classKey, void *classLoader) {
     return result;
 }
 
-/* Loads the class named name into *class_slot and initializes it; the slot is set to 0 when the class is not found. */
+/*
+ * Loads the class named name into *class_slot and initializes it. The slot is set to 0 when the class is not found.
+ * A class that is in the class cache already is initialized but not stored into the slot, as in the original.
+ */
 void x1_loadStaticClass(void *class_slot, const char *name) {
     JavaClass **slot = class_slot;
     ClassCacheEntry *entry = x1_lookupClassEntry(x1_loadConstString(name, -1), 0);
@@ -528,10 +686,24 @@ void x1_loadStaticClass(void *class_slot, const char *name) {
     x1_processClass(entry->resolvedClass, CLASS_STATE_INITIALIZED);
 }
 
-/* Unlinks the leading cache entries of each bucket that lie at or above heapBoundary. */
+/*
+ * Unlinks the leading cache entries of each bucket that were made after a heap mark.
+ * heapBoundary is the payload of the last heap block that stays, or 0 when none stays. The
+ * original compared addresses, the port compares positions in allocation order.
+ */
 void x1_reloadClassEntry(void *heapBoundary) {
     ClassCacheEntry **bucket = x1_classEntryPool;
     int bucketsRemaining = VM_HASH_LAST_BUCKET;
+    size_t boundary = heapBoundary != 0 ? x1_xheap_position(heapBoundary) : 0;
+
+    if (bucket == 0) {
+        return;
+    }
+    if (heapBoundary == 0 || x1_xheap_position(bucket) > boundary) {
+        /* The table itself lies above the mark. */
+        x1_classEntryPool = 0;
+        return;
+    }
 
     do {
         ClassCacheEntry *entry = *bucket;
@@ -539,10 +711,10 @@ void x1_reloadClassEntry(void *heapBoundary) {
         if (entry != 0) {
             ClassCacheEntry *current = entry;
 
-            if ((unsigned int)current >= (unsigned int)heapBoundary) {
+            if (x1_xheap_position(current) > boundary) {
                 do {
                     current = current->next;
-                } while (current != 0 && (unsigned int)current >= (unsigned int)heapBoundary);
+                } while (current != 0 && x1_xheap_position(current) > boundary);
             }
             *bucket = current;
         }
@@ -596,6 +768,9 @@ JavaClass *x1_lookupArray(JavaClass *elementType) {
     ClassCacheEntry *entry;
     SceneString *key;
 
+    if (elementType == 0 || (!(elementType->flags & VM_CLASS_FLAG_PRIMITIVE) && elementType->name == 0)) {
+        return 0;
+    }
     if (elementType->flags & VM_CLASS_FLAG_PRIMITIVE) {
         sprintf(name, x1_primitiveArrayDescriptorFormat, elementType->typeCode);
     } else {
@@ -746,6 +921,11 @@ static inline int implementsInterface(JavaClass *from, JavaClass *to) {
     int i;
     int interfaceCount = from->interfaceCount;
 
+    /* interfaceCount also counts the interfaces of the super class and of the interfaces, but
+       the table holds the declared ones only. The original read past the table. */
+    if (interfaceCount > from->declaredInterfaceCount) {
+        interfaceCount = from->declaredInterfaceCount;
+    }
     for (i = 0; i < interfaceCount; i++) {
         if (from->interfaces[i] == to) {
             return 1;
@@ -800,12 +980,12 @@ static int sizeofDescripterType(u8 **x1_cursor) {
         if ((char)*descriptorByte == 'L') {
             do {
                 descriptorByte++;
-            } while ((char)*descriptorByte != ';');
+            } while ((char)*descriptorByte != ';' && *descriptorByte != 0);
         }
         break;
     case 'L':
         size = 1;
-        while ((char)*descriptorByte != ';') {
+        while ((char)*descriptorByte != ';' && *descriptorByte != 0) {
             descriptorByte++;
         }
         break;
@@ -819,6 +999,11 @@ static int sizeofDescripterType(u8 **x1_cursor) {
     case 'Z': size = 1; break;
     case 0:
     default: size = -1; break;
+    }
+    /* A descriptor that ends inside a class name ends the scan. The original ran on. */
+    if (*descriptorByte == 0) {
+        *x1_cursor = descriptorByte;
+        return size < 0 ? size : -1;
     }
     *x1_cursor = descriptorByte + 1;
     return size;

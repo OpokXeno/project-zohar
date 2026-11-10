@@ -1,10 +1,13 @@
 #include "common.h"
 #include "shared.h"
 #include "init_class_db.h"
+#include "find_native_method.h"
 #include "main/init_vm.h"
 #include "main/find_native_method.h"
-#include "main/scene_1.h"
 #include "main/data_buffer.h"
+#include "main/pdb.h"
+#include "main/xheap.h"
+#include "x1_script_mem.h"
 
 typedef struct ClassFileMemberHeader {
     u16 access_flags;
@@ -12,48 +15,40 @@ typedef struct ClassFileMemberHeader {
     u16 descriptor_index;
 } ClassFileMemberHeader;
 
-typedef struct ClassFilePath {
-    unsigned char unmodeled_00[6];
-    unsigned short length;
-    const char *name;
-} ClassFilePath;
-
-typedef struct ClassFileEntry {
-    ClassFilePath *path;
-} ClassFileEntry;
-
-typedef struct ClassFile {
-    unsigned char unmodeled_00[8];
-    unsigned char *bytes;
-    int length;
-} ClassFile;
+/* Longest class name findClass looks up: its file name buffer holds 256 bytes. */
+#define CLASS_NAME_MAX 240
 
 const char x1_classFileExtension[];
-extern void *x1_xmalloc(int size, int type);
 SceneField *x1_addField(JavaClass *class_info, const ClassFileMemberHeader *field_info);
 JavaMethod *x1_addMethod(JavaClass *class_info, ClassFileMemberHeader *method_info);
-extern ClassFile *x1_PDB_findFile(int volume, const char *name);
-
-/* getClassFromSignature resolves both reference classes and primitive type records. */
-extern JavaClass *x1_getClassFromSignature(const char *signature, void *class_loader);
 
 void x1_setFieldValue(SceneField *field, unsigned int value);
 
-ConstString **x1_constStringTable;
-
 int x1_classDB[VM_CLASS_DB_SLOTS];
 
-#ifndef MAIN_INIT_CLASS_DB_PRIVATE_H
-#define MAIN_INIT_CLASS_DB_PRIVATE_H
+/*
+ * Guards of the class file reader. The original trusted the file. The port stops reading a
+ * class when the cursor passes the end of the file or when a member names a constant that is
+ * not a text, reports it, and the class is not loaded.
+ */
+static int bufferPassed(DataBuffer *buffer) {
+    return buffer->position > buffer->limit;
+}
 
-#include "shared.h"
-#include "main/string_utf_get_hash.h"
-#include "main/init_class_db.h"
+static void failClassFile(DataBuffer *buffer, const char *what) {
+    /* A negative length marks a buffer whose failure was reported already. */
+    if (buffer->length >= 0) {
+        x1_script_fault("class file: %s", what);
+        buffer->length = -1;
+    }
+    buffer->position = buffer->limit + 1;
+}
 
-/* This entry point is defined with this prototype by string_utf_get_hash.c. */
-extern SceneString *x1_loadConstString(const char *bytes, int length);
-
-#endif
+/* True when index names a text constant of the class. */
+static int isTextConstant(JavaClass *class_info, unsigned int index) {
+    return class_info->constants != 0 && index != 0 && index < class_info->constantCount &&
+           class_info->constants[0].tags[index] == JVM_CONSTANT_UTF8 && class_info->constants[index].object != 0;
+}
 
 void x1_initClassDB(void) {
     int i;
@@ -63,26 +58,41 @@ void x1_initClassDB(void) {
     }
 }
 
-/* Finds the class file named by entry in the class-path volumes and reads it. Returns 0 when no volume has it. */
-JavaClass *x1_findClass(ClassFileEntry *entry) {
+/*
+ * Finds the class file named by entry in the class-path volumes and reads it. Returns 0 when no volume has it.
+ * A slot of classDB holds the reference of a volume's image, and the file's bytes are reached
+ * through the volume's accessors.
+ */
+JavaClass *x1_findClass(ClassCacheEntry *entry) {
     char filename[256];
     DataBuffer buffer;
+    ConstString *name = (ConstString *)entry->name;
     int volume;
     int index;
 
-    strncpy(filename, entry->path->name, entry->path->length);
-    filename[entry->path->length] = '\0';
+    if (name == 0 || name->length > CLASS_NAME_MAX) {
+        return 0;
+    }
+    strncpy(filename, name->bytes, name->length);
+    filename[name->length] = '\0';
     strcat(filename, x1_classFileExtension);
 
     for (index = 0; index < VM_CLASS_DB_SLOTS; index++) {
         volume = x1_classDB[index];
         if (volume != 0) {
-            ClassFile *file = x1_PDB_findFile(volume, filename);
+            const PDBEntryRecord *file = x1_PDB_findFile(volume, filename);
             if (file != 0) {
-                JavaClass *class_info = x1_newClass();
-                x1_DataBuffer_init(&buffer, file->bytes, file->length, 1);
-                x1_readClass(&buffer, class_info, 0);
-                return class_info;
+                unsigned char *bytes = x1_PDB_entryData(volume, file);
+                JavaClass *class_info;
+
+                if (bytes == 0) {
+                    x1_script_fault("script volume 0x%08x: the data of %s passes its end", (unsigned int)volume,
+                                    filename);
+                    return 0;
+                }
+                class_info = x1_newClass();
+                x1_DataBuffer_init(&buffer, bytes, file->data_length, 1);
+                return x1_readClass(&buffer, class_info, 0);
             }
         }
     }
@@ -101,14 +111,28 @@ JavaClass *x1_readClass(DataBuffer *buffer, JavaClass *class_info, void *class_l
     x1_DataBuffer_getUShortAt(buffer); /* minor_version, unused */
     x1_DataBuffer_getUShortAt(buffer); /* major_version, unused */
     readConstantPool(buffer, class_info);
+    if (bufferPassed(buffer)) {
+        failClassFile(buffer, "the constant pool passes the end of the file");
+        return 0;
+    }
     access_flags = x1_DataBuffer_getUShortAt(buffer);
     this_class_index = x1_DataBuffer_getUShortAt(buffer);
     super_class_index = x1_DataBuffer_getUShortAt(buffer);
     x1_setupClass(class_info, this_class_index, super_class_index, access_flags, class_loader);
     readInterfaces(buffer, class_info);
-    readFields(buffer, class_info);
-    readMethods(buffer, class_info);
-    readAttributes(buffer, class_info, 0);
+    if (!bufferPassed(buffer)) {
+        readFields(buffer, class_info);
+    }
+    if (!bufferPassed(buffer)) {
+        readMethods(buffer, class_info);
+    }
+    if (!bufferPassed(buffer)) {
+        readAttributes(buffer, class_info, 0);
+    }
+    if (bufferPassed(buffer)) {
+        failClassFile(buffer, "the file is cut short");
+        return 0;
+    }
     return class_info;
 }
 
@@ -123,6 +147,10 @@ void x1_addCode(DataBuffer *buffer, JavaClass *class_info, JavaMethod *method, u
     max_stack = x1_DataBuffer_getUShortAt(buffer);
     max_locals = x1_DataBuffer_getUShortAt(buffer);
     code_length = x1_DataBuffer_getUIntAt(buffer);
+    if (bufferPassed(buffer) || code_length > (u32)(buffer->limit - buffer->position)) {
+        failClassFile(buffer, "a method's code passes the end of the file");
+        return;
+    }
     if (code_length != 0) {
         method->code = buffer->position;
         x1_DataBuffer_seek(buffer, code_length);
@@ -172,6 +200,10 @@ SceneField *x1_addField(JavaClass *class_info, const ClassFileMemberHeader *fiel
         field->flags |= VM_FIELD_FLAG_UNRESOLVED_TYPE;
     } else {
         resolved_type = x1_getClassFromSignature(signature, 0);
+        /* A descriptor that names no type. The original read the size through null. */
+        if (resolved_type == 0) {
+            resolved_type = x1_classInt;
+        }
         field->type.resolved = resolved_type;
         field->payload.size = resolved_type->elementSize;
     }
@@ -236,6 +268,11 @@ static void readFields(DataBuffer *buffer, JavaClass *class_info) {
         field_info.access_flags = x1_DataBuffer_getUShortAt(buffer);
         field_info.name_index = x1_DataBuffer_getUShortAt(buffer);
         field_info.descriptor_index = x1_DataBuffer_getUShortAt(buffer);
+        if (bufferPassed(buffer) || !isTextConstant(class_info, field_info.name_index) ||
+            !isTextConstant(class_info, field_info.descriptor_index)) {
+            failClassFile(buffer, "a field's name or descriptor is not a text constant");
+            break;
+        }
         field = x1_addField(class_info, &field_info);
         readAttributes(buffer, class_info, field);
         field_index++;
@@ -264,32 +301,44 @@ static void readMethods(DataBuffer *buffer, JavaClass *class_info) {
         method_info.access_flags = x1_DataBuffer_getUShortAt(buffer);
         method_info.name_index = x1_DataBuffer_getUShortAt(buffer);
         method_info.descriptor_index = x1_DataBuffer_getUShortAt(buffer);
+        if (bufferPassed(buffer) || !isTextConstant(class_info, method_info.name_index) ||
+            !isTextConstant(class_info, method_info.descriptor_index)) {
+            failClassFile(buffer, "a method's name or descriptor is not a text constant");
+            break;
+        }
         method = x1_addMethod(class_info, &method_info);
         readAttributes(buffer, class_info, method);
         method_index++;
     }
 }
 
-/* Reads the interface table into class_info->interfaces. */
+/*
+ * Reads the interface table. class_info->interfaces gets one class slot for each interface,
+ * which processClass fills, and behind the slots the constant pool index of each interface.
+ * The original kept the index in the slot itself until the class was resolved, which a
+ * pointer-sized slot does not allow.
+ */
 static void readInterfaces(DataBuffer *buffer, JavaClass *class_info) {
     u16 interface_count;
     u16 interface_index;
+    u16 *class_indices;
 
     interface_count = x1_DataBuffer_getUShortAt(buffer);
+    if (bufferPassed(buffer) || interface_count * 2 > buffer->limit - buffer->position) {
+        failClassFile(buffer, "the interface table passes the end of the file");
+        interface_count = 0;
+    }
     class_info->declaredInterfaceCount = interface_count;
     if (interface_count != 0) {
-        class_info->interfaces = x1_xmalloc(interface_count * sizeof(JavaClass *), VM_HEAP_INTERFACES);
+        class_info->interfaces = x1_xmalloc(interface_count * (sizeof(JavaClass *) + sizeof(u16)), VM_HEAP_INTERFACES);
         interface_index = 0;
     } else {
         class_info->interfaces = 0;
         return;
     }
+    class_indices = (u16 *)&class_info->interfaces[interface_count];
     while (interface_index < interface_count) {
-        /* The slot holds the interface's constant pool index until
-           processClass resolves it to the class. */
-        u32 class_index = x1_DataBuffer_getUShortAt(buffer);
-
-        class_info->interfaces[interface_index] = (JavaClass *)class_index;
+        class_indices[interface_index] = x1_DataBuffer_getUShortAt(buffer);
         interface_index++;
     }
 }
@@ -316,15 +365,20 @@ static void readAttributes(DataBuffer *buffer, JavaClass *class_info, void *attr
     for (attribute_index = 0; attribute_index < attribute_count; attribute_index++) {
         name_index = x1_DataBuffer_getUShortAt(buffer);
         attribute_length = x1_DataBuffer_getUIntAt(buffer);
+        if (bufferPassed(buffer) || attribute_length > (unsigned int)(buffer->limit - buffer->position) ||
+            name_index >= class_info->constantCount) {
+            failClassFile(buffer, "an attribute passes the end of the file");
+            return;
+        }
         switch (tag_vector.tags[name_index]) {
         case JVM_CONSTANT_UTF8:
             constant_pool_value = constant_pool[name_index];
             attribute_name = constant_pool_value.object;
-            if (attribute_name == x1_ATTR_Code) {
+            if (attribute_name == x1_ATTR_Code && attribute_target != 0) {
                 x1_addCode(buffer, class_info, (JavaMethod *)attribute_target, attribute_length);
             } else if ((attribute_name == x1_ATTR_Exceptions) || (attribute_name == x1_ATTR_LineNumberTable)) {
                 x1_DataBuffer_seek(buffer, attribute_length);
-            } else if (attribute_name == x1_ATTR_ConstantValue) {
+            } else if (attribute_name == x1_ATTR_ConstantValue && attribute_target != 0) {
                 x1_setFieldValue((SceneField *)attribute_target, x1_DataBuffer_getUShortAt(buffer));
             } else {
                 x1_DataBuffer_seek(buffer, attribute_length);
@@ -335,7 +389,7 @@ static void readAttributes(DataBuffer *buffer, JavaClass *class_info, void *attr
     }
 }
 
-/* Reads the constant pool into class_info->constants; the tag bytes are stored after the entries. */
+/* Reads the constant pool into class_info->constants. The tag bytes are stored after the entries. */
 static void readConstantPool(DataBuffer *buffer, JavaClass *class_info) {
     unsigned int count;
     unsigned short index;
@@ -352,9 +406,16 @@ static void readConstantPool(DataBuffer *buffer, JavaClass *class_info) {
     }
 
     constant_pool = x1_xmalloc(count * sizeof(*constant_pool) + count, VM_HEAP_OBJECT);
+    if (constant_pool == 0) {
+        class_info->constants = 0;
+        class_info->constantCount = 0;
+        failClassFile(buffer, "no memory for the constant pool");
+        return;
+    }
     class_info->constantCount = count;
     class_info->constants = constant_pool;
-    /* The tag bytes follow the four-byte entries in the same allocation.
+    /* The tag bytes follow the entries in the same allocation. An entry had four bytes in the
+     * original and has the size of a pointer here, because a resolved entry holds one.
      * Entry zero holds the tag-vector pointer for the later loader stages. */
     tags = (unsigned char *)&constant_pool[count];
     constant_pool[0].tags = tags;
@@ -363,7 +424,13 @@ static void readConstantPool(DataBuffer *buffer, JavaClass *class_info) {
     /* Read each entry: its tag byte, then the payload that tag defines. */
     for (index = 1; index < count;) {
         unsigned char *tag_slot;
-        unsigned int current_tag = x1_DataBuffer_getUByteAt(buffer);
+        unsigned int current_tag;
+
+        if (buffer->position >= buffer->limit) {
+            failClassFile(buffer, "the constant pool passes the end of the file");
+            break;
+        }
+        current_tag = x1_DataBuffer_getUByteAt(buffer);
 
         tag_slot = &tags[index];
         *tag_slot = current_tag;
@@ -372,6 +439,13 @@ static void readConstantPool(DataBuffer *buffer, JavaClass *class_info) {
             unsigned int length = x1_DataBuffer_getUShortAt(buffer);
             const char *bytes = (const char *)buffer->position;
 
+            if (bufferPassed(buffer) || length > (unsigned int)(buffer->limit - buffer->position)) {
+                failClassFile(buffer, "a text constant passes the end of the file");
+                break;
+            }
+            /* The texts of the volumes end with a NUL that their length counts, so the name is
+             * a C string inside the class image and is not copied. A length of 0 makes the
+             * interning measure the bytes as a C string. */
             constant_pool[index].object = x1_loadConstString(bytes, length - 1);
             x1_DataBuffer_seek(buffer, length);
             break;
@@ -397,8 +471,11 @@ static void readConstantPool(DataBuffer *buffer, JavaClass *class_info) {
 
             constant_pool[index].intValue = high_word;
             index++;
-            tags[index] = 0;
-            constant_pool[index].intValue = low_word;
+            /* The second slot of the last entry would lie behind the pool. */
+            if (index < count) {
+                tags[index] = 0;
+                constant_pool[index].intValue = low_word;
+            }
             break;
         }
         case JVM_CONSTANT_DOUBLE: {
@@ -408,8 +485,10 @@ static void readConstantPool(DataBuffer *buffer, JavaClass *class_info) {
 
             constant_pool[index].intValue = high_word;
             index++;
-            tags[index] = 0;
-            constant_pool[index].intValue = low_word;
+            if (index < count) {
+                tags[index] = 0;
+                constant_pool[index].intValue = low_word;
+            }
             break;
         }
         default: break;
@@ -417,14 +496,14 @@ static void readConstantPool(DataBuffer *buffer, JavaClass *class_info) {
         index++;
     }
 
-    /* Give class and string entries the object of their UTF8 name; entries without one lose their tag. */
+    /* Give class and string entries the object of their UTF8 name. Entries without one lose their tag. */
     for (index = 1; index < count; index++) {
         tag = tags[index];
         is_non_member_tag = tag < JVM_CONSTANT_FIELDREF;
         if (is_non_member_tag && tag >= JVM_CONSTANT_CLASS) {
             unsigned short reference_index = constant_pool[index].halfValue;
 
-            if (tags[reference_index] == JVM_CONSTANT_UTF8) {
+            if (reference_index < count && tags[reference_index] == JVM_CONSTANT_UTF8) {
                 constant_pool[index].object = constant_pool[reference_index].object;
             } else {
                 tags[index] = 0;
@@ -440,11 +519,12 @@ void x1_setFieldValue(SceneField *field, unsigned int value) {
 
 /* Fills in the name, flags, loader and super class index when this_class names a class constant. */
 void x1_setupClass(JavaClass *class_info, u32 this_class_index, u32 super_class_index, u32 access_flags,
-                void *class_loader) {
+                   void *class_loader) {
     ConstantPoolEntry *constant_pool = class_info->constants;
     access_flags = (u16)access_flags;
 
-    if (constant_pool != 0 && constant_pool[0].tags[this_class_index] == JVM_CONSTANT_CLASS) {
+    if (constant_pool != 0 && this_class_index < class_info->constantCount &&
+        constant_pool[0].tags[this_class_index] == JVM_CONSTANT_CLASS) {
         SceneString *class_name = constant_pool[this_class_index].object;
 
         class_info->superClassIndex = super_class_index;

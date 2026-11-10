@@ -3,6 +3,19 @@
 #include "main/get_method_signature_class.h"
 
 /*
+ * True when the member reference at `index` names its class, its name-and-type entry and the
+ * two entries of that inside the pool. The original followed the indices unchecked.
+ */
+static int memberRefInPool(JavaClass *owner, int index) {
+    ConstantPoolEntry *entries = owner->constants;
+    unsigned int count = owner->constantCount;
+    unsigned int name_and_type = entries[index].memberRef.nameAndTypeIndex;
+
+    return entries[index].memberRef.classIndex < count && name_and_type < count &&
+           entries[name_and_type].nameAndType.nameIndex < count && entries[name_and_type].nameAndType.typeIndex < count;
+}
+
+/*
  * Resolves the method reference at constant-pool `index` of `owner`, searching its
  * class and then the superclasses.  Returns 0 when the entry is not a method
  * reference or cannot be resolved.
@@ -16,7 +29,14 @@ JavaMethod *x1_getMethodSignatureClass(int index, JavaClass *owner) {
     JavaMethod *method;
 
     constant_pool = owner->constants;
+    /* The original trusted the index of the bytecode. */
+    if (constant_pool == 0 || index <= 0 || index >= owner->constantCount) {
+        return 0;
+    }
     if ((unsigned int)(constant_pool[0].tags[index] - JVM_CONSTANT_METHODREF) >= 2) {
+        return 0;
+    }
+    if (!memberRefInPool(owner, index)) {
         return 0;
     }
 
@@ -39,7 +59,7 @@ JavaMethod *x1_getMethodSignatureClass(int index, JavaClass *owner) {
     return method;
 }
 
-/* Resolves the field reference at `index` of `owner` into `ref`; returns 1 on success, 0 otherwise. */
+/* Resolves the field reference at `index` of `owner` into `ref`. Returns 1 on success, 0 otherwise. */
 int x1_getField(int index, JavaClass *owner, int is_static, VMResolvedFieldRef *ref) {
     ConstantPoolEntry *constant_pool;
     ConstantPoolEntry *entries;
@@ -50,7 +70,13 @@ int x1_getField(int index, JavaClass *owner, int is_static, VMResolvedFieldRef *
     constant_pool = owner->constants;
     entries = constant_pool;
     is_static &= 0xff;
+    if (constant_pool == 0 || index <= 0 || index >= owner->constantCount) {
+        return 0;
+    }
     if (constant_pool[0].tags[index] != JVM_CONSTANT_FIELDREF) {
+        return 0;
+    }
+    if (!memberRefInPool(owner, index)) {
         return 0;
     }
 
@@ -83,6 +109,9 @@ JavaClass *x1_getClass(int index, JavaClass *owner) {
 
     constant_pool = owner->constants;
     entries = constant_pool;
+    if (constant_pool == 0 || index <= 0 || index >= owner->constantCount) {
+        return 0;
+    }
     tag = constant_pool[0].tags[index];
     if (tag == VM_CONSTANT_RESOLVED_CLASS) {
         return entries[index].object;
@@ -92,6 +121,9 @@ JavaClass *x1_getClass(int index, JavaClass *owner) {
     }
 
     class_name = entries[index].object;
+    if (class_name == 0) {
+        return 0;
+    }
     if (class_name->bytes[0] == '[') {
         class_obj = x1_loadArray(class_name, owner->classLoader);
     } else {
@@ -106,7 +138,7 @@ JavaClass *x1_getClass(int index, JavaClass *owner) {
     return class_obj;
 }
 
-/* Returns the field named `name` of the class; a nonzero `flags` (low byte) searches the static fields. */
+/* Returns the field named `name` of the class. A nonzero `flags` (low byte) searches the static fields. */
 JavaField *x1_lookupClassField(void *class_object, void *name, int flags) {
     JavaClass *class_link;
     SceneField *field;
@@ -116,6 +148,9 @@ JavaField *x1_lookupClassField(void *class_object, void *name, int flags) {
     class_link = class_object;
     field_name = name;
     flags &= 0xff;
+    if (class_link == 0 || class_link->fields == 0) {
+        return 0;
+    }
     if (flags != 0) {
         remaining = class_link->staticFieldCount;
         field = class_link->fields;
@@ -142,6 +177,9 @@ JavaMethod *x1_findMethodLocal(JavaClass *class_obj, SceneString *name, SceneStr
     JavaMethod *method_entry;
     int remaining;
 
+    if (class_obj == 0) {
+        return 0;
+    }
     method_entry = class_obj->methods;
     remaining = class_obj->methodCount;
     remaining--;

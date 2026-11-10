@@ -3,6 +3,13 @@
 
 #include "shared.h"
 
+/* What getField resolves a field reference to: the class that declares the field and the field. */
+typedef struct VMResolvedFieldRef {
+    JavaClass *class_obj;
+    SceneField *field;
+    unsigned char unmodeled_08[8];
+} VMResolvedFieldRef;
+
 /* Functions and data used by other translation units. */
 extern JavaField *x1_lookupClassField(void *class_object, void *name, int flags);
 JavaMethod *x1_findMethod(JavaClass *class_obj, SceneString *name, SceneString *type);
