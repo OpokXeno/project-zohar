@@ -1,110 +1,22 @@
 #include "common.h"
 
-typedef struct JSClassRecord JSClassRecord;
+#include "main/js_init.h"
+#include "main/rsrc.h"
 
-/* JSLookupEntry.type: what a primitive, class or method entry stands for. */
-enum {
-    JS_ENTRY_CONSTANT_INTEGER = 1,
-    JS_ENTRY_CONSTANT_FLOAT = 2,
-    JS_ENTRY_INTEGER = 3,
-    JS_ENTRY_FLOAT = 4,
-    JS_ENTRY_STRING = 5,
-    JS_ENTRY_CLASS = 7,
-    JS_ENTRY_METHOD = 8
-};
+/* Sizes of the work buffers: one statement, one name. Longer texts are cut. */
+#define JS_LINE_SIZE 1024
+#define JS_NAME_SIZE 128
 
-/* JSCallArguments.type[]: the kind of each argument handed to a native method. */
-enum { JS_ARGUMENT_INTEGER = 3, JS_ARGUMENT_FLOAT = 4, JS_ARGUMENT_STRING = 5, JS_ARGUMENT_OBJECT = 6 };
-
-#define JS_PRIMITIVE_SIZE 0xC
-#define JS_CLASS_RECORD_SIZE 0x6C
-
-typedef struct JSLookupEntry JSLookupEntry;
-
-typedef void *(*JSGetPeer)(int index);
-
-typedef void (*JSMethodCallback)(void *arguments);
-
-typedef union JSLookupKey {
-    int integer;
-    float floating;
-    const char *name;
-} JSLookupKey;
-
-typedef union JSLookupData {
-    int auxiliary;
-    float floating;
-    JSClassRecord *class_record;
-    JSMethodCallback callback;
-} JSLookupData;
-
-/* Primitive values, lookup entries and method entries occupy three words.
- * Their second and third words carry different roles for integer constants,
- * named class lookups and native methods. */
-struct JSLookupEntry {
-    int type;
-    JSLookupKey key;
-    JSLookupData data;
-};
-
-typedef JSLookupEntry JSPrimitive;
-
-typedef JSLookupEntry JSMethodEntry;
-
-struct JSClassRecord {
-    const char *name;
-    JSGetPeer get_peer;
-    int method_count;
-    JSMethodEntry methods[8];
-};
-
-typedef void (*JSNativeMethod)(void);
-
-/*
- * The script-class descriptor. JS_classAddMethod reads and increments
- * method_count through the +0x8 word and appends each entry (12 bytes)
- * to a method table that starts at +0xC. Only the two fields
- * JS_classSetup touches are modeled; the rest is unmodeled.
- */
-typedef struct JSClass {
-    unsigned char unmodeled_00[4];
-    JSNativeMethod get_peer; /* +0x4 */
-    int method_count;        /* +0x8 */
-} JSClass;
-
-union JSArgumentValue {
-    int integer;
-    float floating;
-    char *string;
-    void *object;
-};
-
-struct JSCallArguments {
-    int count;
-    int unmodeled_04;
-    int type[8];
-    union JSArgumentValue value[8];
-};
-
-extern char x1_jsTokenDelimiters[];
-extern char x1_jsCallSeparators[];
-extern char x1_jsArgumentDelimiters[];
-
-extern void *x1_RSRC_alloc(int heap, int size, int tag);
-extern int x1_JS_callMethod(JSClassRecord *class_record, int token_type);
-extern char *x1_STR_tokenGetNext(char *text, const char *delimiters);
-extern int x1_STR_tokenGetType(void);
-static char *STR_getLine(char *destination, char *source, char *limit);
+static char *STR_getLine(char *destination, int destination_size, char *source, char *limit);
 static char *STR_trim(char *text);
 static char *STR_trim2(char *text, int delimiter);
+static char *STR_copyName(char *destination, const char *source);
 
-extern int x1_JS_checkArgs(struct JSCallArguments *arguments, int argument_count, char **argument_names);
+static JSPrimitive js_type_int = {JS_ENTRY_INTEGER, 0, {0}};
 
-static JSPrimitive js_type_int = {JS_ENTRY_INTEGER, {0}, {0}};
+static JSPrimitive js_type_float = {JS_ENTRY_FLOAT, 0, {0}};
 
-static JSPrimitive js_type_float = {JS_ENTRY_FLOAT, {0}, {0}};
-
-static JSPrimitive js_type_string = {JS_ENTRY_STRING, {0}, {0}};
+static JSPrimitive js_type_string = {JS_ENTRY_STRING, 0, {0}};
 
 char x1_jsTokenDelimiters[8] = ".[](),";
 
@@ -126,58 +38,97 @@ static char *tokenLimit;
 
 static int tokenType;
 
+static int primitiveCapacityLimit;
+
+static int classCapacityLimit;
+
 /* Resets the class/primitive tables and allocates their backing storage from
  * the caller's resource heap, sized for the requested primitive and class
- * capacities. */
-void x1_JS_init(int heap, int primitiveCapacity, int classCapacity) {
+ * capacities. The capacities are kept: the original did not check them. */
+void x1_JS_init(struct RsrcManager *heap, int primitiveCapacity, int classCapacity) {
     x1_numClass = 0;
     x1_numPrimitive = 0;
-    x1_primitive = x1_RSRC_alloc(heap, primitiveCapacity * JS_PRIMITIVE_SIZE, 0);
-    x1_classes = x1_RSRC_alloc(heap, classCapacity * JS_CLASS_RECORD_SIZE, 0);
+    primitiveCapacityLimit = 0;
+    classCapacityLimit = 0;
+    x1_primitive = 0;
+    x1_classes = 0;
+    if (primitiveCapacity > 0) {
+        x1_primitive = x1_RSRC_alloc(heap, (u32)primitiveCapacity * sizeof(JSPrimitive), 0);
+    }
+    if (classCapacity > 0) {
+        x1_classes = x1_RSRC_alloc(heap, (u32)classCapacity * sizeof(JSClassRecord), 0);
+    }
+    if (x1_primitive != 0) {
+        primitiveCapacityLimit = primitiveCapacity;
+    }
+    if (x1_classes != 0) {
+        classCapacityLimit = classCapacity;
+    }
 }
 
-/* Appends a class record and its class primitive entry, and returns the record. */
+/* Appends a class record and its class primitive entry, and returns the record.
+ * Returns 0 when either table is full. */
 JSClassRecord *x1_JS_loadClass(const char *class_name) {
-    int *class_count = &x1_numClass;
-    int *primitive_count = &x1_numPrimitive;
-    JSClassRecord **class_table = &x1_classes;
-    JSPrimitive **primitive_table = &x1_primitive;
-    int class_index = *class_count;
-    int primitive_index = *primitive_count;
-    JSClassRecord *class_record = &(*class_table)[class_index];
-    JSPrimitive *primitive_entry = &(*primitive_table)[primitive_index];
+    JSClassRecord *class_record;
+    JSPrimitive *primitive_entry;
 
-    *class_count = class_index + 1;
-    *primitive_count = primitive_index + 1;
+    if (x1_numClass >= classCapacityLimit || x1_numPrimitive >= primitiveCapacityLimit) {
+        return 0;
+    }
+    class_record = &x1_classes[x1_numClass++];
+    primitive_entry = &x1_primitive[x1_numPrimitive++];
 
+    /* The original left the peer function and the method count to JS_classSetup. */
     class_record->name = class_name;
+    class_record->get_peer = 0;
+    class_record->method_count = 0;
     primitive_entry->type = JS_ENTRY_CLASS;
-    primitive_entry->key = (JSLookupKey){.name = class_name};
+    primitive_entry->name = class_name;
     primitive_entry->data.class_record = class_record;
     return class_record;
 }
 
-int x1_JS_loadConstInteger(int value, int auxiliary) {
-    JSPrimitive *primitive_table = x1_primitive;
-    JSPrimitive *primitive_entry = &primitive_table[x1_numPrimitive++];
+/* Appends a named integer constant. An argument with that name becomes the integer value. */
+int x1_JS_loadConstInteger(const char *name, int value) {
+    JSPrimitive *primitive_entry;
 
+    if (x1_numPrimitive >= primitiveCapacityLimit) {
+        return 1;
+    }
+    primitive_entry = &x1_primitive[x1_numPrimitive++];
     primitive_entry->type = JS_ENTRY_CONSTANT_INTEGER;
-    primitive_entry->key.integer = value;
-    primitive_entry->data.auxiliary = auxiliary;
+    primitive_entry->name = name;
+    primitive_entry->data.integer = value;
     return 0;
 }
 
-void x1_JS_classSetup(JSClass *js_class, JSNativeMethod get_peer) {
+void x1_JS_classSetup(JSClassRecord *js_class, JSGetPeer get_peer) {
+    if (js_class == 0) {
+        return;
+    }
     js_class->get_peer = get_peer;
     js_class->method_count = 0;
 }
 
+/* Appends a method. A ninth method of a class is refused. */
 void x1_JS_classAddMethod(JSClassRecord *js_class, const char *method_name, JSMethodCallback callback) {
-    JSMethodEntry *method_entry = &js_class->methods[js_class->method_count++];
+    JSMethodEntry *method_entry;
 
+    if (js_class == 0 || js_class->method_count >= JS_METHOD_CAPACITY) {
+        return;
+    }
+    method_entry = &js_class->methods[js_class->method_count++];
     method_entry->type = JS_ENTRY_METHOD;
-    method_entry->key.name = method_name;
+    method_entry->name = method_name;
     method_entry->data.callback = callback;
+}
+
+/* The peer of an object of a class, 0 for a class without a peer function. */
+static void *JS_getPeer(JSClassRecord *class_record, int peer_index) {
+    if (class_record == 0 || class_record->get_peer == 0) {
+        return 0;
+    }
+    return class_record->get_peer(peer_index);
 }
 
 /*
@@ -191,7 +142,7 @@ JSLookupEntry *x1_JS_findObject(const char *name, JSLookupEntry *entries, int en
     char next;
 
     for (index = 0; index < entry_count; index++, entries++) {
-        if (entries->key.name != 0 && strcmp(entries->key.name, name) == 0) {
+        if (entries->name != 0 && strcmp(entries->name, name) == 0) {
             return entries;
         }
     }
@@ -217,9 +168,9 @@ JSLookupEntry *x1_JS_findObject(const char *name, JSLookupEntry *entries, int en
  * returns 1, or returns 0 when the call does not match the syntax.
  */
 int x1_JS_callMethod(JSClassRecord *class_record, int token_type) {
-    char object_name[128];
-    struct JSCallArguments call_arguments;
-    char *argument_names[8];
+    char object_name[JS_NAME_SIZE];
+    JSCallArguments call_arguments;
+    char *argument_names[JS_ARGUMENT_CAPACITY];
     char **argument_slots;
     int peer_index = -1;
     JSLookupEntry *entry = 0;
@@ -232,8 +183,10 @@ int x1_JS_callMethod(JSClassRecord *class_record, int token_type) {
     if (token_type == '[') {
         token = x1_STR_tokenGetNext(0, x1_jsTokenDelimiters);
         parsed_token_type = x1_STR_tokenGetType();
-        strcpy(object_name, token);
-        token = STR_trim(object_name);
+        if (token == 0) {
+            return 0;
+        }
+        token = STR_trim(STR_copyName(object_name, token));
         entry = x1_JS_findObject(token, x1_primitive, x1_numPrimitive);
         if (entry != 0) {
             if (parsed_token_type == ']') {
@@ -256,13 +209,16 @@ int x1_JS_callMethod(JSClassRecord *class_record, int token_type) {
     }
     argument_count = 0;
     argument_slots = argument_names;
-    for (index = 7; index >= 0; index--) {
+    for (index = JS_ARGUMENT_CAPACITY - 1; index >= 0; index--) {
         argument_slots[index] = 0;
     }
     token = x1_STR_tokenGetNext(0, x1_jsTokenDelimiters);
     parsed_token_type = x1_STR_tokenGetType();
-    strcpy(object_name, token);
-    token = STR_trim(object_name);
+    if (token == 0) {
+        return 0;
+    }
+    token = STR_trim(STR_copyName(object_name, token));
+    entry = 0;
     if (class_record != 0) {
         entry = x1_JS_findObject(token, class_record->methods, class_record->method_count);
     }
@@ -274,15 +230,20 @@ int x1_JS_callMethod(JSClassRecord *class_record, int token_type) {
             if (token == 0) {
                 break;
             }
-            if (token[0] != '\0') {
+            /* The original had no limit. Arguments past the eighth are dropped here. */
+            if (token[0] != '\0' && argument_count < JS_ARGUMENT_CAPACITY) {
                 argument_slots[argument_count] = token;
                 argument_count++;
             }
         } while (parsed_token_type != ')');
     }
-    call_arguments.type[7] = (int)class_record->get_peer(peer_index);
+    memset(&call_arguments, 0, sizeof(call_arguments));
+    call_arguments.receiver = JS_getPeer(class_record, peer_index);
     x1_JS_checkArgs(&call_arguments, argument_count, argument_slots);
-    if (entry->data.callback != 0) {
+    /* An unknown method name finds no entry. The original read the callback through the
+     * empty result. A number or a quoted text as the method name finds a literal entry,
+     * which has no callback. */
+    if (entry != 0 && entry->data.callback != 0) {
         entry->data.callback(&call_arguments);
     }
     return 1;
@@ -293,15 +254,15 @@ int x1_JS_callMethod(JSClassRecord *class_record, int token_type) {
  * primitive, a class with an optional index, or a plain string. Stores
  * argument_count in call_arguments->count.
  */
-int x1_JS_checkArgs(struct JSCallArguments *call_arguments, int argument_count, char **argument_names) {
+int x1_JS_checkArgs(JSCallArguments *call_arguments, int argument_count, char **argument_names) {
     int index;
     int *argument_types = call_arguments->type;
-    union JSArgumentValue *argument_values = call_arguments->value;
+    JSArgumentValue *argument_values = call_arguments->value;
     char **argument_slots = argument_names;
-    int count = argument_count;
+    int count = argument_count < JS_ARGUMENT_CAPACITY ? argument_count : JS_ARGUMENT_CAPACITY;
     int token_type;
     int peer_index;
-    char object_name[128];
+    char object_name[JS_NAME_SIZE];
     char *argument;
     char *original_argument;
     JSLookupEntry *entry;
@@ -322,7 +283,7 @@ int x1_JS_checkArgs(struct JSCallArguments *call_arguments, int argument_count, 
                 switch (entry->type) {
                 case JS_ENTRY_CONSTANT_INTEGER:
                     argument_types[index] = JS_ARGUMENT_INTEGER;
-                    argument_values[index].integer = entry->data.auxiliary;
+                    argument_values[index].integer = entry->data.integer;
                     break;
                 case JS_ENTRY_CONSTANT_FLOAT:
                     argument_types[index] = JS_ARGUMENT_FLOAT;
@@ -349,7 +310,11 @@ int x1_JS_checkArgs(struct JSCallArguments *call_arguments, int argument_count, 
                 /* Not a primitive: try a class name, else keep the raw text. */
                 argument = x1_STR_tokenGetNext(argument, x1_jsArgumentDelimiters);
                 token_type = x1_STR_tokenGetType();
-                entry = x1_JS_findObject(argument, x1_primitive, x1_numPrimitive);
+                /* An argument without a token (an empty one) stays a raw text. */
+                entry = argument != 0 ? x1_JS_findObject(argument, x1_primitive, x1_numPrimitive) : 0;
+                if (argument == 0) {
+                    argument = original_argument;
+                }
                 if (entry != 0) {
                     if (entry->type == JS_ENTRY_CLASS) {
                         class_record = entry->data.class_record;
@@ -357,8 +322,7 @@ int x1_JS_checkArgs(struct JSCallArguments *call_arguments, int argument_count, 
                         if (token_type == '[') {
                             argument = x1_STR_tokenGetNext(0, x1_jsArgumentDelimiters);
                             token_type = x1_STR_tokenGetType();
-                            strcpy(object_name, argument);
-                            argument = STR_trim(object_name);
+                            argument = STR_trim(STR_copyName(object_name, argument != 0 ? argument : ""));
                             entry = x1_JS_findObject(argument, x1_primitive, x1_numPrimitive);
                             if (entry != 0 && token_type == ']') {
                                 if (entry->type == JS_ENTRY_INTEGER) {
@@ -370,7 +334,7 @@ int x1_JS_checkArgs(struct JSCallArguments *call_arguments, int argument_count, 
                             }
                         }
                         argument_types[index] = JS_ARGUMENT_OBJECT;
-                        argument_values[index].object = class_record->get_peer(peer_index);
+                        argument_values[index].object = JS_getPeer(class_record, peer_index);
                     }
                 } else {
                     argument_types[index] = 0;
@@ -380,26 +344,20 @@ int x1_JS_checkArgs(struct JSCallArguments *call_arguments, int argument_count, 
             index++;
         } while (index < count);
     }
-    if (argument_count - 1 > 0) {
-        index = argument_count - 1;
-        do {
-            index--;
-        } while (index != 0);
-    }
     call_arguments->count = count;
     return 0;
 }
 
 /* Runs each statement of source up to limit, calling every class method it names. */
 void x1_JS_exec(char *source, char *limit) {
-    char line[1024];
-    char object_name[512];
+    char line[JS_LINE_SIZE];
+    char object_name[JS_NAME_SIZE];
     char *token;
     int token_type;
     JSLookupEntry *entry;
 
     for (;;) {
-        source = STR_getLine(line, source, limit);
+        source = STR_getLine(line, sizeof(line), source, limit);
         if (source == 0) {
             break;
         }
@@ -407,8 +365,7 @@ void x1_JS_exec(char *source, char *limit) {
         token = x1_STR_tokenGetNext(line, x1_jsTokenDelimiters);
         token_type = x1_STR_tokenGetType();
         while (token != 0) {
-            strcpy(object_name, token);
-            entry = x1_JS_findObject(STR_trim(object_name), x1_primitive, x1_numPrimitive);
+            entry = x1_JS_findObject(STR_trim(STR_copyName(object_name, token)), x1_primitive, x1_numPrimitive);
             if (entry != 0 && entry->type == JS_ENTRY_CLASS && entry->data.class_record != 0) {
                 x1_JS_callMethod(entry->data.class_record, token_type);
             }
@@ -512,12 +469,14 @@ char *x1_STR_tokenGetNext(char *text, const char *delimiters) {
 /*
  * Copies the next ';'-terminated statement from source into destination,
  * dropping '//' and '#' comments. Returns the position after it, or 0 at
- * the end of the buffer.
+ * the end of the buffer. Nothing is read at or behind limit, and a statement
+ * longer than the destination is cut: the original checked neither.
  */
-static char *STR_getLine(char *destination, char *source, char *limit) {
+static char *STR_getLine(char *destination, int destination_size, char *source, char *limit) {
+    char *destination_end = destination + destination_size - 1;
     int character;
 
-    while ((character = *source) < 0x21 && character != 0) {
+    while (source < limit && (character = *source) < 0x21 && character != 0) {
         source++;
     }
 
@@ -525,25 +484,15 @@ static char *STR_getLine(char *destination, char *source, char *limit) {
         character = *source++;
         if (character != ';') {
             do {
-                if (character == '/' && *source == '/') {
-                    for (;;) {
+                if ((character == '/' && source < limit && *source == '/') || character == '#') {
+                    /* A comment runs to the end of its line. */
+                    while (source < limit) {
                         character = *source++;
-                        if (character >= 128) {
-                            source++;
-                        } else if (character == '\n' || character == 0) {
+                        if (character == '\n' || character == 0) {
                             break;
                         }
                     }
-                } else if (character == '#') {
-                    for (;;) {
-                        character = *source++;
-                        if (character >= 128) {
-                            source++;
-                        } else if (character == '\n' || character == 0) {
-                            break;
-                        }
-                    }
-                } else {
+                } else if (destination < destination_end) {
                     *destination++ = character;
                 }
 
@@ -558,6 +507,18 @@ static char *STR_getLine(char *destination, char *source, char *limit) {
     source = source < limit ? source : 0;
     *destination = 0;
     return source;
+}
+
+/* Copies a name into a JS_NAME_SIZE buffer, cutting what does not fit. */
+static char *STR_copyName(char *destination, const char *source) {
+    size_t length = strlen(source);
+
+    if (length > JS_NAME_SIZE - 1) {
+        length = JS_NAME_SIZE - 1;
+    }
+    memcpy(destination, source, length);
+    destination[length] = 0;
+    return destination;
 }
 
 /* Removes leading and trailing control characters and spaces in place. */

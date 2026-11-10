@@ -1,33 +1,20 @@
 #include "common.h"
 #include "shared.h"
 #include "main/xgl_studio.h"
+#include "main/js_init.h"
 
-/* JsClassLight.light_type: 0 selects the ambient colour, 1..3 the directional lights. */
+/* The first argument: 0 selects the ambient colour, 1..3 the directional lights. */
 #define JS_LIGHT_AMBIENT 0
 #define JS_LIGHT_COUNT 3
 
-/* JsClassLight.color_mode: the script passed integer components (0..255). */
-#define JS_LIGHT_COLOR_INTEGER 3
-
-typedef union {
-    int integer;
-    float real;
-} JsLightColor;
-
 /*
- * The wrapper object stores the color mode at +0x0c, the light selector at
- * +0x28, and three values at +0x2c. The values are either integer color
- * components or floating-point components, depending on color_mode; the same
- * three floats also carry a light's direction components when the object is
- * used with JS_classLight_setDirection2.
+ * Both methods take (light, x, y, z). The light is read as an integer and the
+ * three components as integers or floats, whatever the text held: the original
+ * read the argument block at fixed offsets without looking at the count or at
+ * the types, apart from the type of the first component, which says whether the
+ * colour is given as integers (0..255).
  */
-typedef struct {
-    unsigned char unmodeled_00[12];
-    int color_mode;
-    unsigned char unmodeled_10[24];
-    int light_type;
-    JsLightColor color[3];
-} JsClassLight;
+enum { JS_LIGHT_ARGUMENT_LIGHT, JS_LIGHT_ARGUMENT_COMPONENTS };
 
 extern char x1_jsClassLightGetPeerLightClassName[];
 
@@ -43,60 +30,58 @@ void *x1_JS_classLight_getPeer(int identifier) {
 }
 
 /*
- * Sets the color of the light the peer selects (0 for ambient, 1..3 for directional), converting
- * integer components from 0..255 when color_mode says so, then calls initLight2. Returns 1 for an
- * unknown light_type, else 0.
+ * Sets the color of the light the first argument selects (0 for ambient, 1..3 for directional),
+ * converting integer components from 0..255, then calls initLight2. Returns 1 for an
+ * unknown light number, else 0.
  */
-int x1_JS_classLight_setColor(void *peer) {
+int x1_JS_classLight_setColor(JSCallArguments *arguments) {
     StudioLight *studio;
     Vector4 *destination;
-    int light_type;
-    JsClassLight *light;
+    int light;
+    JSArgumentValue *color = &arguments->value[JS_LIGHT_ARGUMENT_COMPONENTS];
 
-    light = peer;
     x1_xglStudioGetLight(&studio);
-    light_type = light->light_type;
-    if (light_type == JS_LIGHT_AMBIENT)
+    light = arguments->value[JS_LIGHT_ARGUMENT_LIGHT].integer;
+    if (light == JS_LIGHT_AMBIENT)
         destination = &studio->ambient_color;
-    else if ((unsigned int)(light_type - 1) < JS_LIGHT_COUNT)
-        destination = &studio->lights[light_type - 1].color;
+    else if ((unsigned int)(light - 1) < JS_LIGHT_COUNT)
+        destination = &studio->lights[light - 1].color;
     else
         return 1;
 
-    if (light->color_mode == JS_LIGHT_COLOR_INTEGER) {
-        destination->x = (float)light->color[0].integer / 255.0f;
-        destination->y = (float)light->color[1].integer / 255.0f;
-        destination->z = (float)light->color[2].integer / 255.0f;
+    if (arguments->type[JS_LIGHT_ARGUMENT_COMPONENTS] == JS_ARGUMENT_INTEGER) {
+        destination->x = (float)color[0].integer / 255.0f;
+        destination->y = (float)color[1].integer / 255.0f;
+        destination->z = (float)color[2].integer / 255.0f;
     } else {
-        destination->x = light->color[0].real;
-        destination->y = light->color[1].real;
-        destination->z = light->color[2].real;
+        destination->x = color[0].floating;
+        destination->y = color[1].floating;
+        destination->z = color[2].floating;
     }
     x1_initLight2();
     return 0;
 }
 
 /*
- * Sets the direction of the directional light the peer selects from its three float components,
- * then calls initLight2. Returns 1 for an unknown light_type, else 0.
+ * Sets the direction of the directional light the first argument selects from the three float components,
+ * then calls initLight2. Returns 1 for an unknown light number, else 0.
  */
-int x1_JS_classLight_setDirection2(void *peer) {
+int x1_JS_classLight_setDirection2(JSCallArguments *arguments) {
     StudioLight *studio;
     Vector4 *destination;
-    int light_type;
-    JsClassLight *light;
+    int light;
+    JSArgumentValue *direction = &arguments->value[JS_LIGHT_ARGUMENT_COMPONENTS];
 
-    light = peer;
     x1_xglStudioGetLight(&studio);
-    light_type = light->light_type;
-    if ((unsigned int)(light_type - 1) < JS_LIGHT_COUNT)
-        destination = &studio->lights[light_type - 1].direction;
+    light = arguments->value[JS_LIGHT_ARGUMENT_LIGHT].integer;
+    if ((unsigned int)(light - 1) < JS_LIGHT_COUNT)
+        destination = &studio->lights[light - 1].direction;
     else
         return 1;
 
-    destination->x = light->color[0].real;
-    destination->y = light->color[1].real;
-    destination->z = light->color[2].real;
+    destination->x = direction[0].floating;
+    destination->y = direction[1].floating;
+    destination->z = direction[2].floating;
     x1_initLight2();
     return 0;
 }

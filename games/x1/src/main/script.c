@@ -221,15 +221,7 @@ extern void x1_xglStudioGetCamera(StudioCamera **camera_out, int camera_index);
 extern void x1_xglCameraClipRangeDefault(StudioCamera *camera);
 
 void x1_createTalkTask(void *x1_actor, const char *method_name);
-extern void x1_JS_init(int state, int class_capacity, int method_capacity);
-extern int x1_JS_loadClass(const char *class_name);
-extern void x1_JS_classSetup(int class_id, JSNativeMethod get_peer);
-
-extern void x1_JS_classAddMethod(int class_id, const char *name, JSNativeMethod method);
-
-extern void x1_JS_classLight_getPeer(void);
-extern void x1_JS_classLight_setColor(void);
-extern void x1_JS_classLight_setDirection2(void);
+#include "main/js_init.h"
 
 int x1_loadScriptCD(ScriptDbEntry *entry, const char *path);
 
@@ -239,7 +231,6 @@ extern void x1_initCursor(void);
 extern void x1_RSRC_init(int rc);
 extern char *x1_RSRC_loadFile2(int rc, const char *directory, const char *name);
 extern int *x1_RSRC_getItem(int rc, char *handle);
-extern void x1_JS_exec(char *begin, char *end);
 extern void x1_LoadMap2(int map_no, int entrance);
 static char *getStrIndex(char *string, unsigned int length, int ch);
 extern unsigned char x1_xglFontLoad(int font_id, int flags);
@@ -388,14 +379,14 @@ static unsigned int scriptGeneration;
 static int lightSave;
 
 /* Initializes the JS runtime and registers the light class with its native methods. */
-static void initJS(int state) {
-    int class_id;
+static void initJS(struct RsrcManager *state) {
+    JSClassRecord *light_class;
 
     x1_JS_init(state, SCRIPT_JS_CLASS_CAPACITY, SCRIPT_JS_METHOD_CAPACITY);
-    class_id = x1_JS_loadClass(x1_lightClassName);
-    x1_JS_classSetup(class_id, x1_JS_classLight_getPeer);
-    x1_JS_classAddMethod(class_id, x1_lightSetColorMethodName, x1_JS_classLight_setColor);
-    x1_JS_classAddMethod(class_id, x1_lightSetDirection2MethodName, x1_JS_classLight_setDirection2);
+    light_class = x1_JS_loadClass(x1_lightClassName);
+    x1_JS_classSetup(light_class, x1_JS_classLight_getPeer);
+    x1_JS_classAddMethod(light_class, x1_lightSetColorMethodName, x1_JS_classLight_setColor);
+    x1_JS_classAddMethod(light_class, x1_lightSetDirection2MethodName, x1_JS_classLight_setDirection2);
 }
 
 /* Calls method on the stage VM with argument, when method is not null. */
