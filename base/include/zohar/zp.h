@@ -114,6 +114,10 @@ void zp_window_text_input(ZpWindow *w, bool enabled);
 int zp_display_list(ZpDisplayInfo *out, int max); /* returns the number of displays */
 int zp_display_modes(int display, ZpDisplayMode *out, int max);
 
+/* Gamepads are opened as they appear. Motor strengths are 0 to 65535. */
+void zp_gamepad_rumble(int device, uint16_t low_frequency, uint16_t high_frequency, uint32_t duration_ms);
+int zp_gamepad_name(int device, char *out, size_t size);
+
 /* Returns 1 and fills out when an event was waiting, 0 otherwise. */
 int zp_poll_event(ZpEvent *out);
 

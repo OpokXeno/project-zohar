@@ -367,10 +367,14 @@ int zp_poll_event(ZpEvent *out) {
             out->y = e.wheel.y;
             return 1;
         case SDL_EVENT_GAMEPAD_ADDED:
+            /* A gamepad sends button and axis events only while it is open. */
+            SDL_OpenGamepad(e.gdevice.which);
             out->type = ZP_EVENT_GAMEPAD_ADDED;
             out->a = static_cast<int>(e.gdevice.which);
             return 1;
         case SDL_EVENT_GAMEPAD_REMOVED:
+            if (SDL_Gamepad *pad = SDL_GetGamepadFromID(e.gdevice.which))
+                SDL_CloseGamepad(pad);
             out->type = ZP_EVENT_GAMEPAD_REMOVED;
             out->a = static_cast<int>(e.gdevice.which);
             return 1;
@@ -391,6 +395,20 @@ int zp_poll_event(ZpEvent *out) {
         }
     }
     return 0;
+}
+
+void zp_gamepad_rumble(int device, uint16_t low_frequency, uint16_t high_frequency, uint32_t duration_ms) {
+    if (SDL_Gamepad *pad = SDL_GetGamepadFromID(static_cast<SDL_JoystickID>(device)))
+        SDL_RumbleGamepad(pad, low_frequency, high_frequency, duration_ms);
+}
+
+int zp_gamepad_name(int device, char *out, size_t size) {
+    SDL_Gamepad *pad = SDL_GetGamepadFromID(static_cast<SDL_JoystickID>(device));
+    const char *name = pad ? SDL_GetGamepadName(pad) : nullptr;
+    if (!name)
+        return Z_ERROR_NOT_FOUND;
+    std::snprintf(out, size, "%s", name);
+    return Z_OK;
 }
 
 uint64_t zp_time_ns(void) {
