@@ -1,0 +1,93 @@
+/* Packs and the virtual file system.
+ *
+ * A pack (.zpk) holds entries addressed by key: a game path in the game's own
+ * form, or a content key in hexadecimal for twins. The file system looks a
+ * path up through a stack of mounted packs and folders, highest priority
+ * first, with exact-case comparison.
+ *
+ * Mounting and unmounting are for the main thread while no read is running.
+ * Opening, reading and closing may happen on any thread. */
+#ifndef ZOHAR_ZFS_H
+#define ZOHAR_ZFS_H
+
+#include "zohar/zbase.h"
+
+ZOHAR_EXTERN_C_BEGIN
+
+#define ZPK_CONTAINER_VERSION 1u
+#define ZPK_CHUNK_SIZE (256u * 1024u)
+
+enum { ZPK_KIND_MAIN = 1, ZPK_KIND_RENDER = 2, ZPK_KIND_PROJECT = 3, ZPK_KIND_OVERRIDE = 4 };
+enum {
+    ZPK_ENTRY_RAW = 1u << 0,     /* never compressed (movies) */
+    ZPK_ENTRY_MANIFEST = 1u << 1 /* a scene archive manifest */
+};
+
+/* ---- Pack writer ---- */
+typedef struct ZpkWriter ZpkWriter;
+ZpkWriter *zpk_writer_create(const char *path, uint32_t kind, const uint8_t identity[16], int compression_level);
+/* Adds a whole entry from memory. */
+int zpk_writer_add(ZpkWriter *w, const char *key, const void *data, size_t size, uint32_t tag, uint32_t flags);
+/* Adds an entry in pieces, for data that does not fit in memory. */
+int zpk_writer_begin(ZpkWriter *w, const char *key, uint32_t tag, uint32_t flags);
+int zpk_writer_append(ZpkWriter *w, const void *data, size_t size);
+int zpk_writer_end(ZpkWriter *w);
+/* Writes the index and the header and closes the file. The writer is freed either way. */
+int zpk_writer_finish(ZpkWriter *w);
+void zpk_writer_abort(ZpkWriter *w); /* closes and deletes the unfinished file */
+
+/* ---- Pack reader ---- */
+typedef struct ZpkPack ZpkPack;
+typedef struct ZpkEntryInfo {
+    const char *key;
+    uint64_t size;
+    uint32_t tag, flags;
+    uint8_t content_hash[16];
+} ZpkEntryInfo;
+
+ZpkPack *zpk_open(const char *path, int *error);
+void zpk_close(ZpkPack *pack);
+uint32_t zpk_kind(const ZpkPack *pack);
+void zpk_identity(const ZpkPack *pack, uint8_t out[16]);
+uint64_t zpk_entry_count(const ZpkPack *pack);
+int zpk_entry_info(const ZpkPack *pack, uint64_t index, ZpkEntryInfo *out);
+/* Index of the entry with this key whose tag is 0 or equals tag, or -1. */
+int64_t zpk_find(const ZpkPack *pack, const char *key, uint32_t tag);
+int zpk_read(const ZpkPack *pack, uint64_t index, uint64_t offset, void *out, size_t size);
+/* Reads the whole entry and checks its content hash. */
+int zpk_verify_entry(const ZpkPack *pack, uint64_t index);
+
+/* ---- Virtual file system ---- */
+typedef struct ZfsSystem ZfsSystem;
+typedef struct ZfsFile ZfsFile;
+typedef struct ZfsJob ZfsJob;
+
+enum { ZFS_FOLDER_SLASHES = 1u << 0 /* keys use '\\', files on disk use the system separator */ };
+
+ZfsSystem *zfs_create(int worker_threads);
+void zfs_destroy(ZfsSystem *fs);
+int zfs_mount_pack(ZfsSystem *fs, const char *pack_path, int priority, ZpkPack **out);
+int zfs_mount_folder(ZfsSystem *fs, const char *folder, int priority, uint32_t flags);
+/* Selects which disc's entries are visible besides the common ones (tag 0). */
+void zfs_set_disc(ZfsSystem *fs, uint32_t disc_tag);
+
+ZfsFile *zfs_open(ZfsSystem *fs, const char *game_path); /* null if absent */
+int64_t zfs_size(ZfsFile *file);
+uint32_t zfs_flags(ZfsFile *file); /* ZPK_ENTRY_ flags, 0 for a loose file */
+int zfs_read(ZfsFile *file, int64_t offset, void *out, int64_t size);
+void zfs_close(ZfsFile *file);
+
+/* Asynchronous read. The buffer and the file must stay valid until the job is released. */
+ZfsJob *zfs_read_async(ZfsFile *file, int64_t offset, void *out, int64_t size);
+int zfs_job_poll(ZfsJob *job, int64_t *bytes_done); /* 0 running, 1 done, negative ZError */
+int zfs_job_wait(ZfsJob *job);                      /* blocks, returns Z_OK or the error */
+void zfs_job_cancel(ZfsJob *job);                   /* asks the job to stop early */
+void zfs_job_release(ZfsJob *job);                  /* waits for the worker to let go, then frees */
+
+/* Twin lookup by content key. The data stays valid until zfs_twin_release. */
+int zfs_twin_open(ZfsSystem *fs, const uint8_t key[16], const void **data, size_t *size);
+void zfs_twin_release(ZfsSystem *fs, const void *data);
+
+ZOHAR_EXTERN_C_END
+
+#endif

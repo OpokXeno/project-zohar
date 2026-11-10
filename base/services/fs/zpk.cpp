@@ -1,0 +1,520 @@
+/* The pack container: writer and memory-mapped reader. */
+#include "zohar/zfs.h"
+
+#include "zohar/zlog.h"
+
+#include <xxhash.h>
+#include <zstd.h>
+
+#include <algorithm>
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <vector>
+
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#else
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
+
+namespace {
+
+const uint32_t kMagic = 0x314B505Au; /* "ZPK1" */
+const size_t kHeaderSize = 64;
+const size_t kRecordSize = 64;
+const size_t kChunkRecordSize = 12;
+const uint32_t kChunkRawBit = 0x80000000u;
+
+void put_u32(uint8_t *p, uint32_t v) {
+    for (int i = 0; i < 4; i++)
+        p[i] = static_cast<uint8_t>(v >> (8 * i));
+}
+void put_u64(uint8_t *p, uint64_t v) {
+    for (int i = 0; i < 8; i++)
+        p[i] = static_cast<uint8_t>(v >> (8 * i));
+}
+uint32_t get_u32(const uint8_t *p) {
+    return static_cast<uint32_t>(p[0]) | (static_cast<uint32_t>(p[1]) << 8) | (static_cast<uint32_t>(p[2]) << 16) |
+           (static_cast<uint32_t>(p[3]) << 24);
+}
+uint64_t get_u64(const uint8_t *p) {
+    return get_u32(p) | (static_cast<uint64_t>(get_u32(p + 4)) << 32);
+}
+
+struct ChunkRecord {
+    uint64_t offset;
+    uint32_t stored; /* size in the file, with kChunkRawBit when not compressed */
+};
+
+struct WriterEntry {
+    std::string key;
+    uint64_t key_hash = 0;
+    uint64_t size = 0;
+    uint32_t tag = 0, flags = 0;
+    uint8_t content_hash[16] = {};
+    std::vector<ChunkRecord> chunks;
+};
+
+} // namespace
+
+/* Index blob layout (after decompression):
+ *   entry records, 64 bytes each, sorted by key hash then key then tag
+ *     +0  u64 key hash        +8  u32 key offset     +12 u32 key length
+ *     +16 u64 original size   +24 u64 chunk table offset (in the blob)
+ *     +32 u32 chunk count     +36 u32 tag            +40 u32 flags   +44 u32 zero
+ *     +48 u8[16] content hash
+ *   string table (keys, each followed by a zero byte)
+ *   chunk tables, 12 bytes per chunk: u64 file offset, u32 stored size (top bit: raw) */
+
+struct ZpkWriter {
+    std::FILE *file = nullptr;
+    std::string path;
+    uint32_t kind = 0;
+    uint8_t identity[16] = {};
+    int level = 3;
+    uint64_t position = kHeaderSize;
+    std::vector<WriterEntry> entries;
+    bool open_entry = false;
+    std::vector<uint8_t> pending, packed;
+    XXH3_state_t *hash_state = nullptr;
+    ZSTD_CCtx *cctx = nullptr;
+    bool failed = false;
+
+    bool write(const void *data, size_t size) {
+        if (std::fwrite(data, 1, size, file) != size) {
+            failed = true;
+            return false;
+        }
+        position += size;
+        return true;
+    }
+
+    bool flush_chunk() {
+        if (pending.empty())
+            return true;
+        WriterEntry &e = entries.back();
+        ChunkRecord chunk;
+        chunk.offset = position;
+        size_t packed_size = 0;
+        if (!(e.flags & ZPK_ENTRY_RAW)) {
+            packed.resize(ZSTD_compressBound(pending.size()));
+            packed_size = ZSTD_compressCCtx(cctx, packed.data(), packed.size(), pending.data(), pending.size(), level);
+            if (ZSTD_isError(packed_size))
+                packed_size = 0;
+        }
+        bool ok;
+        /* A chunk that does not shrink is stored as it is. */
+        if (packed_size == 0 || packed_size >= pending.size()) {
+            chunk.stored = static_cast<uint32_t>(pending.size()) | kChunkRawBit;
+            ok = write(pending.data(), pending.size());
+        } else {
+            chunk.stored = static_cast<uint32_t>(packed_size);
+            ok = write(packed.data(), packed_size);
+        }
+        e.chunks.push_back(chunk);
+        pending.clear();
+        return ok;
+    }
+};
+
+ZpkWriter *zpk_writer_create(const char *path, uint32_t kind, const uint8_t identity[16], int compression_level) {
+    std::FILE *file = std::fopen(path, "wb");
+    if (!file)
+        return nullptr;
+    ZpkWriter *w = new ZpkWriter();
+    w->file = file;
+    w->path = path;
+    w->kind = kind;
+    if (identity)
+        std::memcpy(w->identity, identity, 16);
+    w->level = compression_level > 0 ? compression_level : 3;
+    w->hash_state = XXH3_createState();
+    w->cctx = ZSTD_createCCtx();
+    w->pending.reserve(ZPK_CHUNK_SIZE);
+    uint8_t header[kHeaderSize] = {};
+    if (std::fwrite(header, 1, kHeaderSize, file) != kHeaderSize)
+        w->failed = true;
+    return w;
+}
+
+int zpk_writer_begin(ZpkWriter *w, const char *key, uint32_t tag, uint32_t flags) {
+    if (w->open_entry)
+        return Z_ERROR_BUSY;
+    WriterEntry e;
+    e.key = key;
+    e.key_hash = XXH3_64bits(key, e.key.size());
+    e.tag = tag;
+    e.flags = flags;
+    w->entries.push_back(std::move(e));
+    w->open_entry = true;
+    XXH3_128bits_reset(w->hash_state);
+    return Z_OK;
+}
+
+int zpk_writer_append(ZpkWriter *w, const void *data, size_t size) {
+    if (!w->open_entry)
+        return Z_ERROR_INVALID_ARGUMENT;
+    const uint8_t *src = static_cast<const uint8_t *>(data);
+    XXH3_128bits_update(w->hash_state, data, size);
+    w->entries.back().size += size;
+    while (size > 0) {
+        size_t n = std::min(size, static_cast<size_t>(ZPK_CHUNK_SIZE) - w->pending.size());
+        w->pending.insert(w->pending.end(), src, src + n);
+        src += n;
+        size -= n;
+        if (w->pending.size() == ZPK_CHUNK_SIZE && !w->flush_chunk())
+            return Z_ERROR_IO;
+    }
+    return Z_OK;
+}
+
+int zpk_writer_end(ZpkWriter *w) {
+    if (!w->open_entry)
+        return Z_ERROR_INVALID_ARGUMENT;
+    bool ok = w->flush_chunk();
+    XXH128_canonical_t canonical;
+    XXH128_canonicalFromHash(&canonical, XXH3_128bits_digest(w->hash_state));
+    std::memcpy(w->entries.back().content_hash, canonical.digest, 16);
+    w->open_entry = false;
+    return ok ? Z_OK : Z_ERROR_IO;
+}
+
+int zpk_writer_add(ZpkWriter *w, const char *key, const void *data, size_t size, uint32_t tag, uint32_t flags) {
+    int result = zpk_writer_begin(w, key, tag, flags);
+    if (result == Z_OK)
+        result = zpk_writer_append(w, data, size);
+    int end = zpk_writer_end(w);
+    return result != Z_OK ? result : end;
+}
+
+static void writer_free(ZpkWriter *w) {
+    if (w->file)
+        std::fclose(w->file);
+    XXH3_freeState(w->hash_state);
+    ZSTD_freeCCtx(w->cctx);
+    delete w;
+}
+
+void zpk_writer_abort(ZpkWriter *w) {
+    std::string path = w->path;
+    writer_free(w);
+    std::remove(path.c_str());
+}
+
+int zpk_writer_finish(ZpkWriter *w) {
+    if (w->open_entry)
+        zpk_writer_end(w);
+    std::vector<size_t> order(w->entries.size());
+    for (size_t i = 0; i < order.size(); i++)
+        order[i] = i;
+    std::sort(order.begin(), order.end(), [&](size_t a, size_t b) {
+        const WriterEntry &x = w->entries[a], &y = w->entries[b];
+        if (x.key_hash != y.key_hash)
+            return x.key_hash < y.key_hash;
+        if (x.key != y.key)
+            return x.key < y.key;
+        return x.tag < y.tag;
+    });
+    /* Two entries with the same key and tag would make lookups ambiguous. */
+    for (size_t i = 1; i < order.size(); i++) {
+        const WriterEntry &x = w->entries[order[i - 1]], &y = w->entries[order[i]];
+        if (x.key == y.key && x.tag == y.tag) {
+            zlog_write(zlog_channel("pack"), ZLOG_ERROR, "duplicate entry '%s' (tag %u)", x.key.c_str(), x.tag);
+            zpk_writer_abort(w);
+            return Z_ERROR_INVALID_ARGUMENT;
+        }
+    }
+
+    size_t strings_size = 0, chunk_count = 0;
+    for (const WriterEntry &e : w->entries) {
+        strings_size += e.key.size() + 1;
+        chunk_count += e.chunks.size();
+    }
+    size_t strings_at = w->entries.size() * kRecordSize;
+    size_t chunks_at = strings_at + strings_size;
+    std::vector<uint8_t> blob(chunks_at + chunk_count * kChunkRecordSize);
+    size_t string_pos = strings_at, chunk_pos = chunks_at;
+    for (size_t i = 0; i < order.size(); i++) {
+        const WriterEntry &e = w->entries[order[i]];
+        uint8_t *r = &blob[i * kRecordSize];
+        put_u64(r + 0, e.key_hash);
+        put_u32(r + 8, static_cast<uint32_t>(string_pos));
+        put_u32(r + 12, static_cast<uint32_t>(e.key.size()));
+        put_u64(r + 16, e.size);
+        put_u64(r + 24, chunk_pos);
+        put_u32(r + 32, static_cast<uint32_t>(e.chunks.size()));
+        put_u32(r + 36, e.tag);
+        put_u32(r + 40, e.flags);
+        std::memcpy(r + 48, e.content_hash, 16);
+        std::memcpy(&blob[string_pos], e.key.c_str(), e.key.size() + 1);
+        string_pos += e.key.size() + 1;
+        for (const ChunkRecord &c : e.chunks) {
+            put_u64(&blob[chunk_pos], c.offset);
+            put_u32(&blob[chunk_pos + 8], c.stored);
+            chunk_pos += kChunkRecordSize;
+        }
+    }
+    std::vector<uint8_t> packed(ZSTD_compressBound(blob.size()));
+    size_t packed_size = ZSTD_compressCCtx(w->cctx, packed.data(), packed.size(), blob.data(), blob.size(), 9);
+    uint64_t index_offset = w->position;
+    bool ok = !ZSTD_isError(packed_size) && !w->failed && w->write(packed.data(), packed_size);
+
+    uint8_t header[kHeaderSize] = {};
+    put_u32(header + 0, kMagic);
+    put_u32(header + 4, ZPK_CONTAINER_VERSION);
+    put_u32(header + 8, w->kind);
+    put_u32(header + 12, 0);
+    put_u64(header + 16, index_offset);
+    put_u64(header + 24, packed_size);
+    put_u64(header + 32, w->entries.size());
+    std::memcpy(header + 40, w->identity, 16);
+    ok = ok && std::fseek(w->file, 0, SEEK_SET) == 0 && std::fwrite(header, 1, kHeaderSize, w->file) == kHeaderSize;
+    ok = ok && std::fflush(w->file) == 0;
+    if (!ok) {
+        zpk_writer_abort(w);
+        return Z_ERROR_IO;
+    }
+    writer_free(w);
+    return Z_OK;
+}
+
+/* ---- Reader ---- */
+
+struct ZpkPack {
+    const uint8_t *data = nullptr;
+    uint64_t size = 0;
+#ifdef _WIN32
+    HANDLE file = INVALID_HANDLE_VALUE;
+    HANDLE mapping = nullptr;
+#endif
+    uint32_t kind = 0;
+    uint8_t identity[16] = {};
+    uint64_t entry_count = 0;
+    std::vector<uint8_t> index;
+
+    const uint8_t *record(uint64_t i) const { return &index[i * kRecordSize]; }
+};
+
+static bool map_file(ZpkPack *pack, const char *path) {
+#ifdef _WIN32
+    int wide_length = MultiByteToWideChar(CP_UTF8, 0, path, -1, nullptr, 0);
+    std::vector<wchar_t> wide(static_cast<size_t>(wide_length));
+    MultiByteToWideChar(CP_UTF8, 0, path, -1, wide.data(), wide_length);
+    pack->file = CreateFileW(wide.data(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+                             FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (pack->file == INVALID_HANDLE_VALUE)
+        return false;
+    LARGE_INTEGER size;
+    if (!GetFileSizeEx(pack->file, &size) || size.QuadPart == 0)
+        return false;
+    pack->size = static_cast<uint64_t>(size.QuadPart);
+    pack->mapping = CreateFileMappingW(pack->file, nullptr, PAGE_READONLY, 0, 0, nullptr);
+    if (!pack->mapping)
+        return false;
+    pack->data = static_cast<const uint8_t *>(MapViewOfFile(pack->mapping, FILE_MAP_READ, 0, 0, 0));
+    return pack->data != nullptr;
+#else
+    int fd = open(path, O_RDONLY);
+    if (fd < 0)
+        return false;
+    struct stat st;
+    if (fstat(fd, &st) != 0 || st.st_size <= 0) {
+        close(fd);
+        return false;
+    }
+    pack->size = static_cast<uint64_t>(st.st_size);
+    void *map = mmap(nullptr, pack->size, PROT_READ, MAP_PRIVATE, fd, 0);
+    close(fd);
+    if (map == MAP_FAILED)
+        return false;
+    pack->data = static_cast<const uint8_t *>(map);
+    return true;
+#endif
+}
+
+void zpk_close(ZpkPack *pack) {
+    if (!pack)
+        return;
+#ifdef _WIN32
+    if (pack->data)
+        UnmapViewOfFile(pack->data);
+    if (pack->mapping)
+        CloseHandle(pack->mapping);
+    if (pack->file != INVALID_HANDLE_VALUE)
+        CloseHandle(pack->file);
+#else
+    if (pack->data)
+        munmap(const_cast<uint8_t *>(pack->data), pack->size);
+#endif
+    delete pack;
+}
+
+ZpkPack *zpk_open(const char *path, int *error) {
+    int local = 0;
+    if (!error)
+        error = &local;
+    ZpkPack *pack = new ZpkPack();
+    auto fail = [&](int code) -> ZpkPack * {
+        *error = code;
+        zpk_close(pack);
+        return nullptr;
+    };
+    if (!map_file(pack, path))
+        return fail(Z_ERROR_NOT_FOUND);
+    if (pack->size < kHeaderSize || get_u32(pack->data) != kMagic)
+        return fail(Z_ERROR_FORMAT);
+    if (get_u32(pack->data + 4) != ZPK_CONTAINER_VERSION)
+        return fail(Z_ERROR_UNSUPPORTED);
+    pack->kind = get_u32(pack->data + 8);
+    uint64_t index_offset = get_u64(pack->data + 16);
+    uint64_t index_size = get_u64(pack->data + 24);
+    pack->entry_count = get_u64(pack->data + 32);
+    std::memcpy(pack->identity, pack->data + 40, 16);
+    if (index_offset > pack->size || index_size > pack->size - index_offset)
+        return fail(Z_ERROR_CORRUPT);
+    unsigned long long blob_size = ZSTD_getFrameContentSize(pack->data + index_offset, index_size);
+    if (blob_size == ZSTD_CONTENTSIZE_ERROR || blob_size == ZSTD_CONTENTSIZE_UNKNOWN || blob_size > (1ull << 31) ||
+        pack->entry_count > blob_size / kRecordSize)
+        return fail(Z_ERROR_CORRUPT);
+    pack->index.resize(blob_size);
+    size_t got = ZSTD_decompress(pack->index.data(), pack->index.size(), pack->data + index_offset, index_size);
+    if (ZSTD_isError(got) || got != blob_size)
+        return fail(Z_ERROR_CORRUPT);
+    /* Check every record once so that later reads can trust the tables. */
+    for (uint64_t i = 0; i < pack->entry_count; i++) {
+        const uint8_t *r = pack->record(i);
+        uint64_t key_offset = get_u32(r + 8), key_length = get_u32(r + 12);
+        uint64_t chunk_offset = get_u64(r + 24), chunk_count = get_u32(r + 32);
+        uint64_t size = get_u64(r + 16);
+        if (key_offset + key_length + 1 > blob_size || pack->index[key_offset + key_length] != 0 ||
+            chunk_offset > blob_size || chunk_count * kChunkRecordSize > blob_size - chunk_offset ||
+            chunk_count != (size + ZPK_CHUNK_SIZE - 1) / ZPK_CHUNK_SIZE)
+            return fail(Z_ERROR_CORRUPT);
+    }
+    *error = Z_OK;
+    return pack;
+}
+
+uint32_t zpk_kind(const ZpkPack *pack) {
+    return pack->kind;
+}
+
+void zpk_identity(const ZpkPack *pack, uint8_t out[16]) {
+    std::memcpy(out, pack->identity, 16);
+}
+
+uint64_t zpk_entry_count(const ZpkPack *pack) {
+    return pack->entry_count;
+}
+
+int zpk_entry_info(const ZpkPack *pack, uint64_t index, ZpkEntryInfo *out) {
+    if (index >= pack->entry_count)
+        return Z_ERROR_RANGE;
+    const uint8_t *r = pack->record(index);
+    out->key = reinterpret_cast<const char *>(&pack->index[get_u32(r + 8)]);
+    out->size = get_u64(r + 16);
+    out->tag = get_u32(r + 36);
+    out->flags = get_u32(r + 40);
+    std::memcpy(out->content_hash, r + 48, 16);
+    return Z_OK;
+}
+
+int64_t zpk_find(const ZpkPack *pack, const char *key, uint32_t tag) {
+    size_t key_length = std::strlen(key);
+    uint64_t hash = XXH3_64bits(key, key_length);
+    uint64_t low = 0, high = pack->entry_count;
+    while (low < high) {
+        uint64_t mid = low + (high - low) / 2;
+        if (get_u64(pack->record(mid)) < hash)
+            low = mid + 1;
+        else
+            high = mid;
+    }
+    int64_t common = -1;
+    for (uint64_t i = low; i < pack->entry_count; i++) {
+        const uint8_t *r = pack->record(i);
+        if (get_u64(r) != hash)
+            break;
+        if (get_u32(r + 12) != key_length || std::memcmp(&pack->index[get_u32(r + 8)], key, key_length) != 0)
+            continue;
+        uint32_t entry_tag = get_u32(r + 36);
+        /* The entry of the selected disc wins over the common one. */
+        if (entry_tag == tag)
+            return static_cast<int64_t>(i);
+        if (entry_tag == 0)
+            common = static_cast<int64_t>(i);
+    }
+    return common;
+}
+
+int zpk_read(const ZpkPack *pack, uint64_t index, uint64_t offset, void *out, size_t size) {
+    if (index >= pack->entry_count)
+        return Z_ERROR_RANGE;
+    const uint8_t *r = pack->record(index);
+    uint64_t entry_size = get_u64(r + 16);
+    if (offset > entry_size || size > entry_size - offset)
+        return Z_ERROR_RANGE;
+    const uint8_t *chunks = &pack->index[get_u64(r + 24)];
+    uint8_t *dst = static_cast<uint8_t *>(out);
+    std::vector<uint8_t> scratch;
+    while (size > 0) {
+        uint64_t number = offset / ZPK_CHUNK_SIZE;
+        size_t in_chunk = static_cast<size_t>(offset % ZPK_CHUNK_SIZE);
+        size_t chunk_size = static_cast<size_t>(std::min<uint64_t>(ZPK_CHUNK_SIZE, entry_size - number * ZPK_CHUNK_SIZE));
+        size_t n = std::min(size, chunk_size - in_chunk);
+        const uint8_t *c = chunks + number * kChunkRecordSize;
+        uint64_t file_offset = get_u64(c);
+        uint32_t stored = get_u32(c + 8);
+        bool raw = (stored & kChunkRawBit) != 0;
+        stored &= ~kChunkRawBit;
+        if (file_offset > pack->size || stored > pack->size - file_offset)
+            return Z_ERROR_CORRUPT;
+        const uint8_t *src = pack->data + file_offset;
+        if (raw) {
+            if (stored != chunk_size)
+                return Z_ERROR_CORRUPT;
+            std::memcpy(dst, src + in_chunk, n);
+        } else if (in_chunk == 0 && n == chunk_size) {
+            size_t got = ZSTD_decompress(dst, chunk_size, src, stored);
+            if (ZSTD_isError(got) || got != chunk_size)
+                return Z_ERROR_CORRUPT;
+        } else {
+            scratch.resize(chunk_size);
+            size_t got = ZSTD_decompress(scratch.data(), chunk_size, src, stored);
+            if (ZSTD_isError(got) || got != chunk_size)
+                return Z_ERROR_CORRUPT;
+            std::memcpy(dst, scratch.data() + in_chunk, n);
+        }
+        dst += n;
+        offset += n;
+        size -= n;
+    }
+    return Z_OK;
+}
+
+int zpk_verify_entry(const ZpkPack *pack, uint64_t index) {
+    ZpkEntryInfo info;
+    int result = zpk_entry_info(pack, index, &info);
+    if (result != Z_OK)
+        return result;
+    XXH3_state_t *state = XXH3_createState();
+    XXH3_128bits_reset(state);
+    std::vector<uint8_t> buffer(ZPK_CHUNK_SIZE);
+    for (uint64_t offset = 0; offset < info.size && result == Z_OK;) {
+        size_t n = static_cast<size_t>(std::min<uint64_t>(buffer.size(), info.size - offset));
+        result = zpk_read(pack, index, offset, buffer.data(), n);
+        XXH3_128bits_update(state, buffer.data(), n);
+        offset += n;
+    }
+    XXH128_canonical_t canonical;
+    XXH128_canonicalFromHash(&canonical, XXH3_128bits_digest(state));
+    XXH3_freeState(state);
+    if (result == Z_OK && std::memcmp(canonical.digest, info.content_hash, 16) != 0)
+        result = Z_ERROR_CORRUPT;
+    return result;
+}
