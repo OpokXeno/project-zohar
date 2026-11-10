@@ -299,20 +299,32 @@ static void test_sets_and_models(const std::filesystem::path &dir) {
         p = x1::pair_model_with_set("data\\m\\hero.lex", true, sets);
         ZTEST_CHECK(p.kind == x1::kPairingEmbedded && p.set_path == "data\\m\\hero.lex#set");
     }
-    /* The costume sets of a face: names that are the body's without their digits. */
+    /* The costume sets of a face, by the game's resource tables. */
     {
         std::map<std::string, std::string> sets = {
-            {"data\\m\\hero_h.xtx", "data\\m\\Hero_h.xtx"},     {"data\\m\\hero1_h.xtx", "data\\m\\Hero1_h.xtx"},
-            {"data\\m\\hero4_h.xtx", "data\\m\\Hero4_h.xtx"},   {"data\\m\\hero_h2.xtx", "data\\m\\hero_h2.xtx"},
-            {"data\\m\\hero4.xtx", "data\\m\\hero4.xtx"},       {"data\\m\\heroine1_h.xtx", "data\\m\\heroine1_h.xtx"},
-            {"data\\n\\hero5_h.xtx", "data\\n\\hero5_h.xtx"},
+            {"data\\char\\ppl\\commi.xtx", "data\\char\\ppl\\COMMI.xtx"},
+            {"data\\char\\ppl\\commi4.xtx", "data\\char\\ppl\\commi4.xtx"},
+            {"data\\char\\ppl\\eng_off.xtx", "data\\char\\ppl\\Eng_Off.xtx"},
+            {"data\\char\\ppl\\ass_m1.xtx", "data\\char\\ppl\\ass_m1.xtx"},
+            {"data\\char\\pc\\shion1_h.xtx", "data\\char\\pc\\shion1_h.xtx"},
+            {"data\\char\\pc\\shion4_h.xtx", "data\\char\\pc\\shion4_h.xtx"},
+            {"data\\char\\npc\\albelt1.xtx", "data\\char\\npc\\albelt1.xtx"},
         };
-        std::vector<std::string> found = x1::face_body_sets("data\\m\\hero_h_face.lex", sets);
-        ZTEST_CHECK(found == std::vector<std::string>({"data\\m\\Hero1_h.xtx", "data\\m\\Hero4_h.xtx", "data\\m\\hero_h2.xtx"}));
-        found = x1::face_body_sets("data\\m\\HERO_face.lex", sets);
-        ZTEST_CHECK(found == std::vector<std::string>({"data\\m\\hero4.xtx"}));
-        ZTEST_CHECK(x1::face_body_sets("data\\m\\hero_h.lex", sets).empty());
-        ZTEST_CHECK(x1::face_body_sets("data\\m\\_face.lex", sets).empty());
+        /* commi_face goes with the engineer's body, not with commi4, which has a face of its
+         * own that also serves ass_m1. */
+        std::vector<std::string> found = x1::face_body_sets("data\\char\\ppl\\Commi_face.lex", sets);
+        ZTEST_CHECK(found == std::vector<std::string>({"data\\char\\ppl\\Eng_Off.xtx"}));
+        found = x1::face_body_sets("data\\char\\ppl\\commi4_face.lex", sets);
+        ZTEST_CHECK(found == std::vector<std::string>({"data\\char\\ppl\\ass_m1.xtx"}));
+        /* Two of the six costumes exist here. */
+        found = x1::face_body_sets("data\\char\\pc\\shion_h_face.lex", sets);
+        ZTEST_CHECK(found ==
+                    std::vector<std::string>({"data\\char\\pc\\shion1_h.xtx", "data\\char\\pc\\shion4_h.xtx"}));
+        /* A face of another directory. */
+        found = x1::face_body_sets("data\\char\\pc\\jr_face.lex", sets);
+        ZTEST_CHECK(found == std::vector<std::string>({"data\\char\\npc\\albelt1.xtx"}));
+        ZTEST_CHECK(x1::face_body_sets("data\\char\\ppl\\commi.lex", sets).empty());
+        ZTEST_CHECK(x1::face_body_sets("data\\char\\ppl\\commi1_face.lex", sets).empty());
     }
 
     const x1::LexTex0 sheet_tex0 = {0, 2, x1::kPixelFormatT8, 7, 6, 1, 0, 32, 0, 0, 0, 1};
@@ -539,6 +551,123 @@ static void test_sets_and_models(const std::filesystem::path &dir) {
     }
 }
 
+/* A battle stage file: the header of offsets, the model, the set and a camera block. */
+static std::vector<uint8_t> synthetic_stage(const std::vector<uint8_t> &model, const std::vector<uint8_t> &set) {
+    const size_t model_at = 0x20;
+    const size_t set_at = (model_at + model.size() + 15) & ~static_cast<size_t>(15);
+    const size_t camera_at = (set_at + set.size() + 15) & ~static_cast<size_t>(15);
+    std::vector<uint8_t> stage(camera_at + 64, 0);
+    put32(stage, 0x00, 3);
+    put32(stage, 0x04, static_cast<uint32_t>(stage.size()));
+    put32(stage, 0x08, static_cast<uint32_t>(model_at));
+    put32(stage, 0x0C, static_cast<uint32_t>(set_at));
+    put32(stage, 0x10, static_cast<uint32_t>(camera_at));
+    std::memcpy(stage.data() + model_at, model.data(), model.size());
+    std::memcpy(stage.data() + set_at, set.data(), set.size());
+    for (size_t i = camera_at; i < stage.size(); i++)
+        stage[i] = static_cast<uint8_t>(i * 7);
+    return stage;
+}
+
+static void test_stage_files(const std::filesystem::path &dir) {
+    ZTEST_CHECK(x1::is_stage_file("data\\yamamoto\\map\\map001.bin"));
+    ZTEST_CHECK(x1::is_stage_file("DATA\\Yamamoto\\MAP\\map056.BIN"));
+    ZTEST_CHECK(!x1::is_stage_file("data\\yamamoto\\pc\\shion.bin"));
+    ZTEST_CHECK(!x1::is_stage_file("data\\yamamoto\\map\\sub\\map001.bin"));
+    ZTEST_CHECK(!x1::is_stage_file("data\\yamamoto\\map\\map001.lex"));
+    ZTEST_CHECK(x1::stage_member_path("data\\yamamoto\\map\\map001.bin", x1::kStageTextures) ==
+                "data\\yamamoto\\map\\map001.bin#1");
+
+    const x1::LexTex0 sheet_tex0 = {0, 2, x1::kPixelFormatT8, 7, 6, 1, 0, 32, 0, 0, 0, 1};
+    const x1::LexClamp body_clamp = {2, 2, 0, 63, 0, 31};
+    const std::vector<uint8_t> set = synthetic_sheet(5);
+    const std::vector<uint8_t> model = synthetic_model({{"yuka", sheet_tex0, body_clamp}});
+    const std::vector<uint8_t> stage = synthetic_stage(model, set);
+
+    /* The members by the header. */
+    size_t offset = 0, length = 0;
+    ZTEST_CHECK(x1::stage_member_span(stage.data(), stage.size(), x1::kStageModel, offset, length));
+    ZTEST_CHECK(offset == 0x20 && length >= model.size() && std::memcmp(stage.data() + offset, model.data(),
+                                                                        model.size()) == 0);
+    ZTEST_CHECK(x1::stage_member_span(stage.data(), stage.size(), x1::kStageTextures, offset, length));
+    ZTEST_CHECK(length >= set.size() && std::memcmp(stage.data() + offset, set.data(), set.size()) == 0);
+    ZTEST_CHECK(x1::stage_member_span(stage.data(), stage.size(), x1::kStageCamera, offset, length));
+    ZTEST_CHECK(offset + length == stage.size() && length == 64);
+    ZTEST_CHECK(!x1::stage_member_span(stage.data(), stage.size(), 3, offset, length));
+    ZTEST_CHECK(!x1::stage_member_span(stage.data(), 0x1F, x1::kStageModel, offset, length));
+    std::vector<uint8_t> broken = stage;
+    put32(broken, 0x0C, 0x30); /* the set would start inside the model */
+    ZTEST_CHECK(!x1::stage_member_span(broken.data(), broken.size(), x1::kStageModel, offset, length));
+    broken = stage;
+    put32(broken, 0x10, static_cast<uint32_t>(stage.size() + 16)); /* the camera block outside the file */
+    ZTEST_CHECK(!x1::stage_member_span(broken.data(), broken.size(), x1::kStageTextures, offset, length));
+
+    /* The model of a stage is paired with the set of the same file. */
+    {
+        std::map<std::string, std::string> sets = {
+            {"data\\yamamoto\\map\\map001.bin#1", "data\\yamamoto\\map\\map001.bin#1"},
+        };
+        x1::ModelSetPairing p = x1::pair_model_with_set("data\\yamamoto\\map\\map001.bin#0", false, sets);
+        ZTEST_CHECK(p.kind == x1::kPairingSameName && p.set_path == "data\\yamamoto\\map\\map001.bin#1");
+        p = x1::pair_model_with_set("data\\yamamoto\\map\\map002.bin#0", false, sets);
+        ZTEST_CHECK_EQ(p.kind, x1::kPairingNone);
+    }
+
+    /* Two stages with the same model and set share their twins, a damaged one is noted. */
+    std::vector<uint8_t> damaged = stage;
+    put32(damaged, 0, 2);
+    std::string main_path = (dir / "stages.zpk").string();
+    ZpkWriter *w = zpk_writer_create(main_path.c_str(), ZPK_KIND_MAIN, nullptr, 3);
+    zpk_writer_add(w, "data\\yamamoto\\map\\map001.bin", stage.data(), stage.size(), 0, 0);
+    zpk_writer_add(w, "data\\yamamoto\\map\\map053.bin", stage.data(), stage.size(), 0, 0);
+    zpk_writer_add(w, "data\\yamamoto\\map\\map009.bin", damaged.data(), damaged.size(), 0, 0);
+    ZTEST_CHECK_EQ(zpk_writer_finish(w), Z_OK);
+    std::filesystem::create_directories(dir / "stages");
+    x1::ConvertOptions options;
+    options.output_dir = (dir / "stages").string();
+    x1::RenderPackReport r;
+    ZTEST_CHECK_EQ(x1::build_render_pack(main_path, options, r), Z_OK);
+    ZTEST_CHECK_EQ(r.stage_files, 3);
+    ZTEST_CHECK_EQ(r.models, 2);
+    ZTEST_CHECK_EQ(r.model_twins, 1);
+    ZTEST_CHECK_EQ(r.texture_set_twins, 1);
+    ZTEST_CHECK_EQ(r.texture_sets_from_models, 1);
+    ZTEST_CHECK_EQ(r.windows_resolved, 1);
+    ZTEST_CHECK(r.uncovered.empty());
+    ZTEST_CHECK_EQ(r.notes.size(), 2); /* the model and the set of the damaged stage */
+    std::string verify_error;
+    ZTEST_CHECK_EQ(x1::verify_pack(r.pack_path, options, verify_error), Z_OK);
+
+    int error = 0;
+    ZpkPack *pack = zpk_open(r.pack_path.c_str(), &error);
+    ZTEST_CHECK(pack != nullptr);
+    if (!pack)
+        return;
+    std::vector<uint8_t> bytes, other;
+    uint8_t key[16], other_key[16], set_key[16];
+    ZTEST_CHECK(x1::stage_member_span(stage.data(), stage.size(), x1::kStageTextures, offset, length));
+    x1::content_key(stage.data() + offset, length, set_key);
+    ZTEST_CHECK(read_twin(pack, "data\\yamamoto\\map\\map001.bin#1", bytes, key));
+    ZTEST_CHECK(std::memcmp(key, set_key, 16) == 0);
+    ZTEST_CHECK(read_twin(pack, "data\\yamamoto\\map\\map053.bin#1", other, other_key));
+    ZTEST_CHECK(std::memcmp(other_key, set_key, 16) == 0);
+    x1::TextureTwinView view;
+    std::string why;
+    ZTEST_CHECK(x1::parse_texture_twin(bytes.data(), bytes.size(), view, why));
+    ZTEST_CHECK(view.images.size() == 1 && view.images[0].width == 64 && view.images[0].height == 32);
+    ZTEST_CHECK(read_twin(pack, "data\\yamamoto\\map\\map001.bin#0", bytes, key));
+    ZTEST_CHECK(read_twin(pack, "data\\yamamoto\\map\\map053.bin#0", other, other_key));
+    ZTEST_CHECK(std::memcmp(key, other_key, 16) == 0);
+    x1::ModelTwin model_view;
+    ZTEST_CHECK(x1::parse_model_twin(bytes.data(), bytes.size(), model_view, why));
+    ZTEST_CHECK(model_view.bindings.size() == 1 && model_view.bindings[0].pairing == x1::kPairingSameName &&
+                std::memcmp(model_view.bindings[0].set_key, set_key, 16) == 0);
+    ZTEST_CHECK(model_view.materials.size() == 1 && model_view.materials[0].texture.image == 0);
+    ZTEST_CHECK(!read_twin(pack, "data\\yamamoto\\map\\map009.bin#0", bytes, key));
+    ZTEST_CHECK(!read_twin(pack, "data\\yamamoto\\map\\map001.bin#2", bytes, key));
+    zpk_close(pack);
+}
+
 int main(int argc, char **argv) {
     std::filesystem::path dir = std::filesystem::path(argc > 1 ? argv[1] : ".") / "test_x1_render_pack_work";
     std::filesystem::remove_all(dir);
@@ -663,6 +792,7 @@ int main(int argc, char **argv) {
         ZTEST_CHECK(x1::build_render_pack((dir / "none.zpk").string(), options, r2) != Z_OK);
     }
     test_sets_and_models(dir);
+    test_stage_files(dir);
     std::filesystem::remove_all(dir);
     ZTEST_END();
 }

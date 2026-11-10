@@ -331,6 +331,26 @@ bool read_entry(const ZpkPack *pack, uint64_t index, uint64_t limit, std::vector
     return true;
 }
 
+/* No battle stage file comes near this size. */
+const uint64_t kStageSizeLimit = 64u << 20;
+
+/* Reads an entry, or with member 0 or more that member of a battle stage file. */
+bool read_part(const ZpkPack *pack, uint64_t index, int member, uint64_t limit, std::vector<uint8_t> &data,
+               std::string &error) {
+    if (!read_entry(pack, index, member < 0 ? limit : kStageSizeLimit, data, error))
+        return false;
+    if (member < 0)
+        return true;
+    size_t offset = 0, length = 0;
+    if (!stage_member_span(data.data(), data.size(), member, offset, length) || length > limit) {
+        error = "the header of the stage file does not describe its members";
+        return false;
+    }
+    data.erase(data.begin() + static_cast<std::ptrdiff_t>(offset + length), data.end());
+    data.erase(data.begin(), data.begin() + static_cast<std::ptrdiff_t>(offset));
+    return true;
+}
+
 /* Adds an entry in pieces, so that the writer compresses and writes while it goes. */
 int add_entry(ZpkWriter *writer, const std::string &name, const uint8_t *data, size_t size) {
     const size_t kPiece = 4u << 20;
@@ -381,6 +401,7 @@ std::string key_text(const uint8_t key[16]) {
 struct ModelFile {
     std::string path;
     uint64_t index = 0, size = 0;
+    int member = -1; /* the member of a stage file, or -1 for a model file */
     bool ok = false;
     std::string error;
     uint8_t key[16] = {};
@@ -397,6 +418,7 @@ struct SetUnit {
     uint8_t key[16] = {};
     uint64_t index = 0; /* the entry of the set file, or of the model file that embeds it */
     uint64_t size = 0;
+    int member = -1; /* of a stage file, as ModelFile::member */
     bool embedded = false;
     std::vector<std::string> names; /* the paths that get a twin: entry */
     std::vector<TextureWindow> candidates;
@@ -451,6 +473,7 @@ int add_texture_and_model_twins(const ZpkPack *pack, ZpkWriter *writer, const Co
         uint64_t index = 0, size = 0;
         bool ok = false;
         uint8_t key[16] = {};
+        int member = -1;
     };
     std::vector<SetFile> set_files;
     uint64_t model_bytes = 0;
@@ -467,7 +490,18 @@ int add_texture_and_model_twins(const ZpkPack *pack, ZpkWriter *writer, const Co
             model_bytes += info.size;
             models.push_back(std::move(file));
         } else if (ends_with(path, ".xtx")) {
-            set_files.push_back({path, index, info.size, false, {}});
+            set_files.push_back({path, index, info.size, false, {}, -1});
+        } else if (is_stage_file(path)) {
+            /* The model and the texture set of a battle stage, by their places in the file. */
+            ModelFile file;
+            file.path = stage_member_path(path, kStageModel);
+            file.index = index;
+            file.size = info.size;
+            file.member = kStageModel;
+            model_bytes += info.size;
+            models.push_back(std::move(file));
+            set_files.push_back({stage_member_path(path, kStageTextures), index, info.size, false, {}, kStageTextures});
+            report.stage_files++;
         }
     }
     if (models.empty() && set_files.empty()) {
@@ -490,7 +524,7 @@ int add_texture_and_model_twins(const ZpkPack *pack, ZpkWriter *writer, const Co
         [&](size_t i) {
             std::vector<uint8_t> data;
             std::string error;
-            if (!read_entry(pack, set_files[i].index, kTextureSetSizeLimit, data, error))
+            if (!read_part(pack, set_files[i].index, set_files[i].member, kTextureSetSizeLimit, data, error))
                 return;
             content_key(data.data(), data.size(), set_files[i].key);
             set_files[i].ok = true;
@@ -504,7 +538,7 @@ int add_texture_and_model_twins(const ZpkPack *pack, ZpkWriter *writer, const Co
         [&](size_t i) {
             ModelFile &m = models[i];
             std::vector<uint8_t> data;
-            if (!read_entry(pack, m.index, kModelSizeLimit, data, m.error))
+            if (!read_part(pack, m.index, m.member, kModelSizeLimit, data, m.error))
                 return;
             LexFile file;
             if (!file.parse(data.data(), data.size())) {
@@ -540,13 +574,15 @@ int add_texture_and_model_twins(const ZpkPack *pack, ZpkWriter *writer, const Co
     std::map<std::string, int> set_by_key;
     std::map<std::string, std::string> set_paths; /* lowercase to pack spelling */
     std::map<std::string, int> set_by_path;
-    auto set_unit = [&](const uint8_t key[16], uint64_t index, uint64_t size, bool embedded, const std::string &name) {
+    auto set_unit = [&](const uint8_t key[16], uint64_t index, int member, uint64_t size, bool embedded,
+                        const std::string &name) {
         auto found = set_by_key.find(key_text(key));
         int unit = found == set_by_key.end() ? static_cast<int>(sets.size()) : found->second;
         if (found == set_by_key.end()) {
             SetUnit u;
             std::memcpy(u.key, key, 16);
             u.index = index;
+            u.member = member;
             u.size = size;
             u.embedded = embedded;
             sets.push_back(std::move(u));
@@ -561,7 +597,7 @@ int add_texture_and_model_twins(const ZpkPack *pack, ZpkWriter *writer, const Co
             continue;
         }
         set_paths[lower_text(f.path)] = f.path;
-        set_by_path[f.path] = set_unit(f.key, f.index, f.size, false, f.path);
+        set_by_path[f.path] = set_unit(f.key, f.index, f.member, f.size, false, f.path);
     }
     report.texture_sets += set_by_path.size();
 
@@ -578,7 +614,7 @@ int add_texture_and_model_twins(const ZpkPack *pack, ZpkWriter *writer, const Co
         m.pairing = pair_model_with_set(m.path, m.has_embedded, set_paths);
         if (m.pairing.kind == kPairingEmbedded) {
             if (m.embedded_images) {
-                m.set_unit = set_unit(m.embedded_key, m.index, m.size, true, m.pairing.set_path);
+                m.set_unit = set_unit(m.embedded_key, m.index, m.member, m.size, true, m.pairing.set_path);
                 report.texture_sets++;
             } else {
                 m.pairing = ModelSetPairing();
@@ -639,7 +675,8 @@ int add_texture_and_model_twins(const ZpkPack *pack, ZpkWriter *writer, const Co
         [&](size_t i) {
             SetUnit &u = sets[i];
             std::vector<uint8_t> data;
-            if (!read_entry(pack, u.index, u.embedded ? kModelSizeLimit : kTextureSetSizeLimit, data, u.error))
+            if (!read_part(pack, u.index, u.member, u.embedded ? kModelSizeLimit : kTextureSetSizeLimit, data,
+                           u.error))
                 return;
             TextureSetSource source;
             if (u.embedded) {
@@ -723,7 +760,7 @@ int add_texture_and_model_twins(const ZpkPack *pack, ZpkWriter *writer, const Co
             ModelUnit &u = model_units[i];
             const ModelFile &first = models[u.files[0]];
             std::vector<uint8_t> data;
-            if (!read_entry(pack, first.index, kModelSizeLimit, data, u.error))
+            if (!read_part(pack, first.index, first.member, kModelSizeLimit, data, u.error))
                 return;
             LexFile file;
             if (!file.parse(data.data(), data.size())) {
@@ -1234,36 +1271,159 @@ int build_render_pack(const std::string &main_pack_path, const ConvertOptions &o
     return result;
 }
 
+namespace {
+
+/* The faces that the game draws with the set of another body, as the resource tables of
+ * src/main/res_get_path.c give them. A character's body model and its face model are named
+ * by one selector: the body by the name the alias tables list for it (after the comma of a
+ * "+face,body" entry), the face by the face table x1_faceTbl, which maps the selector to the
+ * one whose name gives the face, "<name>_face.lex". The face is drawn with the texture set
+ * of the body. The pairs where the face is "<body>_face.lex" itself are left out: the
+ * pairing by name already gives them. Lowercase, face first. */
+const char *const kFaceCostumes[][2] = {
+    {"data\\char\\npc\\albelt_h_face.lex", "data\\char\\npc\\albelt2_h.xtx"},
+    {"data\\char\\npc\\allen_face.lex", "data\\char\\npc\\allen1.xtx"},
+    {"data\\char\\npc\\andrew_face.lex", "data\\char\\npc\\andrew1.xtx"},
+    {"data\\char\\npc\\andrew_face.lex", "data\\char\\npc\\andrew2.xtx"},
+    {"data\\char\\npc\\andrew_face.lex", "data\\char\\npc\\andrew3.xtx"},
+    {"data\\char\\npc\\andrew_face.lex", "data\\char\\npc\\andrew4.xtx"},
+    {"data\\char\\npc\\andrew_face.lex", "data\\char\\npc\\andrew5.xtx"},
+    {"data\\char\\npc\\andrew_face.lex", "data\\char\\npc\\andrew6.xtx"},
+    {"data\\char\\npc\\andrew_face.lex", "data\\char\\npc\\andrew7.xtx"},
+    {"data\\char\\npc\\andrew_face.lex", "data\\char\\npc\\andrew8.xtx"},
+    {"data\\char\\npc\\andrew_h_face.lex", "data\\char\\npc\\andrew.xtx"},
+    {"data\\char\\npc\\andrew_h_face.lex", "data\\char\\npc\\andrew1.xtx"},
+    {"data\\char\\npc\\andrew_h_face.lex", "data\\char\\npc\\andrew2.xtx"},
+    {"data\\char\\npc\\andrew_h_face.lex", "data\\char\\npc\\andrew3.xtx"},
+    {"data\\char\\npc\\andrew_h_face.lex", "data\\char\\npc\\andrew4.xtx"},
+    {"data\\char\\npc\\andrew_h_face.lex", "data\\char\\npc\\andrew5.xtx"},
+    {"data\\char\\npc\\andrew_h_face.lex", "data\\char\\npc\\andrew6.xtx"},
+    {"data\\char\\npc\\andrew_h_face.lex", "data\\char\\npc\\andrew9.xtx"},
+    {"data\\char\\npc\\cecilia1_face.lex", "data\\char\\npc\\cath1.xtx"},
+    {"data\\char\\npc\\hammer_h_face.lex", "data\\char\\npc\\hammer.xtx"},
+    {"data\\char\\npc\\joachim_face.lex", "data\\char\\npc\\joachim1.xtx"},
+    {"data\\char\\npc\\kebin1_face.lex", "data\\char\\npc\\kebin.xtx"},
+    {"data\\char\\npc\\kebin1_face.lex", "data\\char\\npc\\kebin2.xtx"},
+    {"data\\char\\npc\\matehws_face.lex", "data\\char\\npc\\matehws1.xtx"},
+    {"data\\char\\npc\\matehws_h_face.lex", "data\\char\\npc\\matehws.xtx"},
+    {"data\\char\\npc\\tonny_h_face.lex", "data\\char\\npc\\tonny.xtx"},
+    {"data\\char\\npc\\van_face.lex", "data\\char\\ppl\\kancho.xtx"},
+    {"data\\char\\npc\\virgil1_face.lex", "data\\char\\npc\\virgil.xtx"},
+    {"data\\char\\npc\\virgil1_face.lex", "data\\char\\npc\\virgil2.xtx"},
+    {"data\\char\\npc\\virgil1_face.lex", "data\\char\\npc\\virgil3.xtx"},
+    {"data\\char\\npc\\virgil1_face.lex", "data\\char\\npc\\virgil4.xtx"},
+    {"data\\char\\npc\\virgil4_h_face.lex", "data\\char\\npc\\virgil1_h.xtx"},
+    {"data\\char\\npc\\virgil4_h_face.lex", "data\\char\\npc\\virgil3_h.xtx"},
+    {"data\\char\\npc\\virgil4_h_face.lex", "data\\char\\npc\\virgil_h.xtx"},
+    {"data\\char\\pc\\chaos_face.lex", "data\\char\\pc\\chaos1.xtx"},
+    {"data\\char\\pc\\chaos_face.lex", "data\\char\\pc\\chaos2.xtx"},
+    {"data\\char\\pc\\jr_face.lex", "data\\char\\npc\\albelt1.xtx"},
+    {"data\\char\\pc\\jr_face.lex", "data\\char\\npc\\gaignun1.xtx"},
+    {"data\\char\\pc\\jr_face.lex", "data\\char\\pc\\jr1.xtx"},
+    {"data\\char\\pc\\jr_face.lex", "data\\char\\pc\\jr2.xtx"},
+    {"data\\char\\pc\\jr_face.lex", "data\\char\\pc\\jr3.xtx"},
+    {"data\\char\\pc\\jr_face.lex", "data\\char\\pc\\jr4.xtx"},
+    {"data\\char\\pc\\jr_h_face.lex", "data\\char\\pc\\jr1_h.xtx"},
+    {"data\\char\\pc\\kosmos_face.lex", "data\\char\\pc\\kosmos1.xtx"},
+    {"data\\char\\pc\\kosmos_face.lex", "data\\char\\pc\\kosmos2.xtx"},
+    {"data\\char\\pc\\kosmos_face.lex", "data\\char\\pc\\kosmos3.xtx"},
+    {"data\\char\\pc\\kosmos_face.lex", "data\\char\\pc\\kosmos5.xtx"},
+    {"data\\char\\pc\\kosmos_h1_face.lex", "data\\char\\pc\\kosmos_h5.xtx"},
+    {"data\\char\\pc\\kosmos_h_face.lex", "data\\char\\pc\\kosmos_h1.xtx"},
+    {"data\\char\\pc\\kosmos_h_face.lex", "data\\char\\pc\\kosmos_h2.xtx"},
+    {"data\\char\\pc\\kosmos_h_face.lex", "data\\char\\pc\\kosmos_h3.xtx"},
+    {"data\\char\\pc\\kosmos_h_face.lex", "data\\char\\pc\\kosmos_h4.xtx"},
+    {"data\\char\\pc\\kosmos_h_face.lex", "data\\char\\pc\\kosmos_h6.xtx"},
+    {"data\\char\\pc\\momo_face.lex", "data\\char\\pc\\momo1.xtx"},
+    {"data\\char\\pc\\momo_face.lex", "data\\char\\pc\\momo2.xtx"},
+    {"data\\char\\pc\\momo_face.lex", "data\\char\\pc\\momo3.xtx"},
+    {"data\\char\\pc\\momo_face.lex", "data\\char\\pc\\momo4.xtx"},
+    {"data\\char\\pc\\momo_face.lex", "data\\char\\pc\\momo5.xtx"},
+    {"data\\char\\pc\\momo_face.lex", "data\\char\\pc\\momo6.xtx"},
+    {"data\\char\\pc\\momo_h_face.lex", "data\\char\\pc\\momo5_h.xtx"},
+    {"data\\char\\pc\\shion_face.lex", "data\\char\\pc\\shion1.xtx"},
+    {"data\\char\\pc\\shion_face.lex", "data\\char\\pc\\shion2.xtx"},
+    {"data\\char\\pc\\shion_face.lex", "data\\char\\pc\\shion3.xtx"},
+    {"data\\char\\pc\\shion_face.lex", "data\\char\\pc\\shion4.xtx"},
+    {"data\\char\\pc\\shion_face.lex", "data\\char\\pc\\shion5.xtx"},
+    {"data\\char\\pc\\shion_h_face.lex", "data\\char\\pc\\shion1_h.xtx"},
+    {"data\\char\\pc\\shion_h_face.lex", "data\\char\\pc\\shion2_h.xtx"},
+    {"data\\char\\pc\\shion_h_face.lex", "data\\char\\pc\\shion3_h.xtx"},
+    {"data\\char\\pc\\shion_h_face.lex", "data\\char\\pc\\shion4_h.xtx"},
+    {"data\\char\\pc\\shion_h_face.lex", "data\\char\\pc\\shion5_h.xtx"},
+    {"data\\char\\pc\\shion_h_face.lex", "data\\char\\pc\\shion6_h.xtx"},
+    {"data\\char\\pc\\ziggy_face.lex", "data\\char\\pc\\ziggy1.xtx"},
+    {"data\\char\\ppl\\ass_m2_face.lex", "data\\char\\ppl\\ass_m3.xtx"},
+    {"data\\char\\ppl\\breal_m_face.lex", "data\\char\\ppl\\breal_m1.xtx"},
+    {"data\\char\\ppl\\breal_m_face.lex", "data\\char\\ppl\\breal_m2.xtx"},
+    {"data\\char\\ppl\\breal_m_face.lex", "data\\char\\ppl\\breal_m3.xtx"},
+    {"data\\char\\ppl\\breal_m_face.lex", "data\\char\\ppl\\breal_m4.xtx"},
+    {"data\\char\\ppl\\breal_w_face.lex", "data\\char\\ppl\\breal_w1.xtx"},
+    {"data\\char\\ppl\\commi3_face.lex", "data\\char\\ppl\\ass_m.xtx"},
+    {"data\\char\\ppl\\commi3_face.lex", "data\\char\\ppl\\ass_m4.xtx"},
+    {"data\\char\\ppl\\commi4_face.lex", "data\\char\\ppl\\ass_m1.xtx"},
+    {"data\\char\\ppl\\commi_face.lex", "data\\char\\ppl\\eng_off.xtx"},
+    {"data\\char\\ppl\\gove_m_face.lex", "data\\char\\ppl\\gove_m1.xtx"},
+    {"data\\char\\ppl\\gove_m_face.lex", "data\\char\\ppl\\gove_m2.xtx"},
+    {"data\\char\\ppl\\real_m_face.lex", "data\\char\\ppl\\real_m1.xtx"},
+    {"data\\char\\ppl\\real_m_face.lex", "data\\char\\ppl\\real_m2.xtx"},
+    {"data\\char\\ppl\\real_w_face.lex", "data\\char\\ppl\\gove_w.xtx"},
+    {"data\\char\\ppl\\real_w_face.lex", "data\\char\\ppl\\gove_w1.xtx"},
+    {"data\\char\\ppl\\real_w_face.lex", "data\\char\\ppl\\gove_w2.xtx"},
+    {"data\\char\\ppl\\real_w_face.lex", "data\\char\\ppl\\real_w1.xtx"},
+    {"data\\char\\ppl\\real_w_face.lex", "data\\char\\ppl\\real_w2.xtx"},
+    {"data\\char\\ppl\\vec_m_face.lex", "data\\char\\ppl\\du2.xtx"},
+    {"data\\char\\ppl\\vec_w_face.lex", "data\\char\\ppl\\vec_w1.xtx"},
+};
+
+} // namespace
+
 std::vector<std::string> face_body_sets(const std::string &model_path,
                                         const std::map<std::string, std::string> &sets) {
     std::vector<std::string> found;
-    const std::string face = "_face.lex";
     const std::string lower = lower_text(model_path);
-    if (lower.size() <= face.size() || lower.compare(lower.size() - face.size(), face.size(), face) != 0)
-        return found;
-    const size_t separator = lower.find_last_of('\\');
-    const std::string directory = separator == std::string::npos ? "" : lower.substr(0, separator + 1);
-    const std::string body = lower.substr(directory.size(), lower.size() - directory.size() - face.size());
-    if (body.empty())
-        return found;
-    for (const auto &entry : sets) {
-        const std::string &path = entry.first;
-        if (path.size() <= directory.size() + 4 || path.compare(0, directory.size(), directory) != 0 ||
-            path.compare(path.size() - 4, 4, ".xtx") != 0 ||
-            path.find('\\', directory.size()) != std::string::npos)
+    for (const auto &pair : kFaceCostumes) {
+        if (lower != pair[0])
             continue;
-        std::string name;
-        bool digits = false;
-        for (size_t c = directory.size(); c < path.size() - 4; c++) {
-            if (path[c] >= '0' && path[c] <= '9')
-                digits = true;
-            else
-                name += path[c];
-        }
-        if (digits && name == body)
-            found.push_back(entry.second);
+        auto set = sets.find(pair[1]);
+        if (set != sets.end())
+            found.push_back(set->second);
     }
+    std::sort(found.begin(), found.end());
     return found;
+}
+
+bool is_stage_file(const std::string &path) {
+    const std::string lower = lower_text(path);
+    const std::string directory = kStageDirectory;
+    return lower.size() > directory.size() + 4 && lower.compare(0, directory.size(), directory) == 0 &&
+           lower.find('\\', directory.size()) == std::string::npos && ends_with(lower, ".bin");
+}
+
+bool stage_member_span(const uint8_t *data, size_t size, int member, size_t &offset, size_t &length) {
+    const size_t kHeader = 0x20;
+    if (!data || size < kHeader || member < kStageModel || member > kStageCamera)
+        return false;
+    auto word = [&](size_t at) {
+        return static_cast<uint64_t>(data[at]) | static_cast<uint64_t>(data[at + 1]) << 8 |
+               static_cast<uint64_t>(data[at + 2]) << 16 | static_cast<uint64_t>(data[at + 3]) << 24;
+    };
+    const uint64_t bounds[4] = {word(0x08), word(0x0C), word(0x10), size};
+    if (word(0) != 3 || bounds[0] < kHeader)
+        return false;
+    /* Each member at least as long as a header word of its own. */
+    for (int i = 0; i < 3; i++)
+        if (bounds[i] + 16 > bounds[i + 1])
+            return false;
+    if (std::memcmp(data + bounds[0], "lex", 4) != 0 || std::memcmp(data + bounds[1], "XTX", 4) != 0)
+        return false;
+    offset = static_cast<size_t>(bounds[member]);
+    length = static_cast<size_t>(bounds[member + 1] - bounds[member]);
+    return true;
+}
+
+std::string stage_member_path(const std::string &stage_path, int member) {
+    return stage_path + "#" + std::to_string(member);
 }
 
 ModelSetPairing pair_model_with_set(const std::string &model_path, bool has_embedded_set,
@@ -1272,6 +1432,17 @@ ModelSetPairing pair_model_with_set(const std::string &model_path, bool has_embe
     if (has_embedded_set) {
         pairing.kind = kPairingEmbedded;
         pairing.set_path = model_path + kEmbeddedSetSuffix;
+        return pairing;
+    }
+    const std::string stage_model = "#" + std::to_string(kStageModel);
+    if (ends_with(model_path, stage_model.c_str()) &&
+        is_stage_file(model_path.substr(0, model_path.size() - stage_model.size()))) {
+        const std::string stage = model_path.substr(0, model_path.size() - stage_model.size());
+        auto found = sets.find(lower_text(stage_member_path(stage, kStageTextures)));
+        if (found != sets.end()) {
+            pairing.kind = kPairingSameName;
+            pairing.set_path = found->second;
+        }
         return pairing;
     }
     if (!ends_with(model_path, ".lex"))

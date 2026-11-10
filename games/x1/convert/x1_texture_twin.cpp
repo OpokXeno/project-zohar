@@ -34,11 +34,91 @@ const TextureWindow kTitleObjects[] = {
  * (0, 0) to (160, 160) and the cursors those from (0, 160) to (128, 208). */
 const TextureWindow kFieldWindow[] = {
     {0, 16, kPixelFormatT8, 0x378, 0, 0, 1024, 256},
+    /* The credit line that a snapshot carries (src/main/game_pause_disp.c, DrawCredit):
+     * texels (256, 27) to (672, 47) of the same window through the palette at block 0x36C. */
+    {0, 16, kPixelFormatT8, 0x36C, 0, 0, 1024, 256},
+    /* The print module of the menus and the battle (src/main/end_print.c) reads the same
+     * window through the palettes of its other text and frame cells. Of those it names, the
+     * set holds these three. The others (0x37C, 0x38C, 0x398, 0x39C, 0x3A8, 0x3AC, 0x3B8,
+     * 0x3BC) are zero here: they are palettes of menu01.xtx, which the main menu reads into the
+     * same buffer (src/main/window_tex_load.c). */
+    {0, 16, kPixelFormatT8, 0x368, 0, 0, 1024, 256},
+    {0, 16, kPixelFormatT8, 0x35C, 0, 0, 1024, 256},
+    {0, 16, kPixelFormatT8, 0x358, 0, 0, 1024, 256},
+    /* With no palette the print module reads the area as 32-bit pixels in rows of 128, where
+     * a save thumbnail of 128 by 112 pixels is put at run time. The twin holds what the set
+     * has there, which the thumbnail replaces. */
+    {0, 2, kPixelFormatCt32, kTextureTwinNoPalette, 0, 0, 128, 112},
+};
+
+/* data\\endou\\menu01.xtx and menu02.xtx, the sheets of the main menu, which the window
+ * texture loader reads into the buffer of cfwin.xtx (menu01) or a buffer of their own
+ * (menu02), laid out like cfwin.xtx: one upload of 512 by 128 32-bit pixels that the print
+ * module reads as 1024 by 256 8-bit texels through the palettes it names, those that the
+ * set holds. Each palette of menu01 colours one character's portrait. Blocks 0x358 and 0x35C
+ * (and 0x368 of menu01) hold pixels in these sets, not palettes. The upload itself as 32-bit pixels comes last, the image these sets had before
+ * they were listed here. */
+const TextureWindow kMenuSheet1[] = {
+    {0, 16, kPixelFormatT8, 0x378, 0, 0, 1024, 256}, {0, 16, kPixelFormatT8, 0x36C, 0, 0, 1024, 256},
+    {0, 16, kPixelFormatT8, 0x37C, 0, 0, 1024, 256}, {0, 16, kPixelFormatT8, 0x3BC, 0, 0, 1024, 256},
+    {0, 16, kPixelFormatT8, 0x3B8, 0, 0, 1024, 256}, {0, 16, kPixelFormatT8, 0x38C, 0, 0, 1024, 256},
+    {0, 16, kPixelFormatT8, 0x398, 0, 0, 1024, 256}, {0, 16, kPixelFormatT8, 0x39C, 0, 0, 1024, 256},
+    {0, 16, kPixelFormatT8, 0x3A8, 0, 0, 1024, 256}, {0, 16, kPixelFormatT8, 0x3AC, 0, 0, 1024, 256},
+    {0, 2, kPixelFormatCt32, kTextureTwinNoPalette, 0, 0, 128, 112},
+    {0, 8, kPixelFormatCt32, kTextureTwinNoPalette, 0, 0, 512, 128},
+};
+const TextureWindow kMenuSheet2[] = {
+    {0, 16, kPixelFormatT8, 0x378, 0, 0, 1024, 256}, {0, 16, kPixelFormatT8, 0x36C, 0, 0, 1024, 256},
+    {0, 16, kPixelFormatT8, 0x37C, 0, 0, 1024, 256}, {0, 16, kPixelFormatT8, 0x368, 0, 0, 1024, 256},
+    {0, 8, kPixelFormatCt32, kTextureTwinNoPalette, 0, 0, 512, 128},
+};
+
+/* data\\yajima\\cf_rader00.xtx, the radar of the field (src/main/game_radar.c).
+ *
+ * The set is one upload of 128 by 128 pixels with 32 bits each and a buffer width of 8,
+ * which covers two pages across and four down. The radar samples it from the set's first
+ * block with a buffer width of 16 (1024 texels) and 8-bit indices, which reads those pages
+ * as 256 by 256 texels, through the palette at block 0x338 for the grid (texels (0, 0) to
+ * (128, 128)) or the one at block 0x33C for the side bars (texels (128, 0) to (144, 144)).
+ * Both palettes lie inside the upload. */
+const TextureWindow kRadar[] = {
+    {0, 16, kPixelFormatT8, 0x338, 0, 0, 256, 256},
+    {0, 16, kPixelFormatT8, 0x33C, 0, 0, 256, 256},
+};
+
+/* data\\yamamoto\\stat\\stat.xtx, the status sheet of the battle (src/ov01/menu.c).
+ *
+ * Two uploads of 32-bit pixels with a buffer width of 8: 384 by 128 at block 0 and 128 by 80
+ * at block 0xC0. The battle sends them to block 0x3800 and its interface reads them as 8-bit
+ * indices with a buffer width of 16 (1024 by 256 texels) from the texture bases and through
+ * the palettes of the table xtxAdr (src/ov01/data_unit_org_get.c), all inside the second
+ * upload. Counted from the set's first block: the status frame from base 0 through 0x2E4
+ * (menuStatEnvMake) and its icons through 0x2E0 (menuStatIconEnvMake), the time gauge from
+ * base 0xC0 through 0x2F4, 0x2E4 or 0x2D4 (menuATBEnvMake, menuATBEnvPalSet), the faces from
+ * base 0x40 through 0x2F0 (menuFaceEnvMake) and the battle font from base 0x80 through 0x2D0
+ * (menuFontEnvMake). */
+const TextureWindow kBattleStatus[] = {
+    {0x000, 16, kPixelFormatT8, 0x2E4, 0, 0, 1024, 256}, {0x000, 16, kPixelFormatT8, 0x2E0, 0, 0, 1024, 256},
+    {0x0C0, 16, kPixelFormatT8, 0x2F4, 0, 0, 1024, 256}, {0x0C0, 16, kPixelFormatT8, 0x2E4, 0, 0, 1024, 256},
+    {0x0C0, 16, kPixelFormatT8, 0x2D4, 0, 0, 1024, 256}, {0x040, 16, kPixelFormatT8, 0x2F0, 0, 0, 1024, 256},
+    {0x080, 16, kPixelFormatT8, 0x2D0, 0, 0, 1024, 256},
+};
+
+/* data\\yamamoto\\stat\\manu.xtx, the command menu of the battle (src/ov01/menu.c,
+ * menuEnvMake). An upload of 128 by 76 32-bit pixels at block 0 and its palette of 16 by 16 at
+ * block 0x40, read like the status sheet from base 0 through the palette at 0x40. */
+const TextureWindow kBattleMenu[] = {
+    {0x000, 16, kPixelFormatT8, 0x040, 0, 0, 1024, 256},
 };
 
 const TextureSetSpec kSpecs[] = {
     {"data\\yajima\\title_obj.xtx", kTitleObjects, sizeof(kTitleObjects) / sizeof(kTitleObjects[0])},
     {"data\\endou\\cfwin.xtx", kFieldWindow, sizeof(kFieldWindow) / sizeof(kFieldWindow[0])},
+    {"data\\yajima\\cf_rader00.xtx", kRadar, sizeof(kRadar) / sizeof(kRadar[0])},
+    {"data\\endou\\menu01.xtx", kMenuSheet1, sizeof(kMenuSheet1) / sizeof(kMenuSheet1[0])},
+    {"data\\endou\\menu02.xtx", kMenuSheet2, sizeof(kMenuSheet2) / sizeof(kMenuSheet2[0])},
+    {"data\\yamamoto\\stat\\stat.xtx", kBattleStatus, sizeof(kBattleStatus) / sizeof(kBattleStatus[0])},
+    {"data\\yamamoto\\stat\\manu.xtx", kBattleMenu, sizeof(kBattleMenu) / sizeof(kBattleMenu[0])},
 };
 
 uint32_t get_u32(const uint8_t *p) {

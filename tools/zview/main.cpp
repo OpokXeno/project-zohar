@@ -391,6 +391,8 @@ int main(int argc, char **argv) {
     float radius = info.sphere[3] > 0 ? info.sphere[3] : 1.0f;
     if (distance <= 0)
         distance = radius * 2.6f;
+    std::printf("bounding sphere: centre (%g, %g, %g), radius %g\n", info.sphere[0], info.sphere[1], info.sphere[2],
+                info.sphere[3]);
     float yaw_r = yaw * kPi / 180, pitch_r = pitch * kPi / 180;
     Vec3 eye = {target.x + distance * std::sin(yaw_r) * std::cos(pitch_r), target.y + distance * std::sin(pitch_r),
                 target.z + distance * std::cos(yaw_r) * std::cos(pitch_r)};

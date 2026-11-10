@@ -10,6 +10,7 @@
 #include "x1_texture_twin.h"
 #include "ztest.h"
 
+#include <cstdio>
 #include <cstring>
 #include <string>
 #include <utility>
@@ -392,6 +393,49 @@ int main() {
             x1::build_texture_twin(file.data(), file.size(), spec->windows, spec->window_count, title_twin, error));
         ZTEST_CHECK(x1::parse_texture_twin(title_twin.data(), title_twin.size(), view, error));
         ZTEST_CHECK(view.images.size() == 1 && view.images[0].width == 120 && view.images[0].height == 72);
+    }
+
+    /* The windows the battle interface and the print module ask for (src/ov01/menu.c,
+     * src/main/end_print.c): 8-bit, a buffer width of 16, by texture base and palette. The
+     * window texture keeps its first two images, which the field's toolkit reads by place. */
+    {
+        struct Wanted {
+            const char *path;
+            uint32_t base, buffer_width, format, palette;
+        };
+        const uint32_t t8 = x1::kPixelFormatT8, ct32 = x1::kPixelFormatCt32, none = x1::kTextureTwinNoPalette;
+        const Wanted wanted[] = {
+            {"data\\yamamoto\\stat\\stat.xtx", 0x000, 16, t8, 0x2E4}, {"data\\yamamoto\\stat\\stat.xtx", 0x000, 16, t8, 0x2E0},
+            {"data\\yamamoto\\stat\\stat.xtx", 0x0C0, 16, t8, 0x2F4}, {"data\\yamamoto\\stat\\stat.xtx", 0x0C0, 16, t8, 0x2E4},
+            {"data\\yamamoto\\stat\\stat.xtx", 0x0C0, 16, t8, 0x2D4}, {"data\\yamamoto\\stat\\stat.xtx", 0x040, 16, t8, 0x2F0},
+            {"data\\yamamoto\\stat\\stat.xtx", 0x080, 16, t8, 0x2D0}, {"data\\yamamoto\\stat\\manu.xtx", 0x000, 16, t8, 0x040},
+            {"data\\endou\\cfwin.xtx", 0, 16, t8, 0x378},              {"data\\endou\\cfwin.xtx", 0, 16, t8, 0x36C},
+            {"data\\endou\\cfwin.xtx", 0, 16, t8, 0x368},              {"data\\endou\\cfwin.xtx", 0, 16, t8, 0x35C},
+            {"data\\endou\\cfwin.xtx", 0, 16, t8, 0x358},              {"data\\endou\\cfwin.xtx", 0, 2, ct32, none},
+            {"data\\endou\\menu01.xtx", 0, 16, t8, 0x37C},             {"data\\endou\\menu01.xtx", 0, 16, t8, 0x3BC},
+            {"data\\endou\\menu01.xtx", 0, 16, t8, 0x3B8},             {"data\\endou\\menu01.xtx", 0, 16, t8, 0x38C},
+            {"data\\endou\\menu01.xtx", 0, 16, t8, 0x398},             {"data\\endou\\menu01.xtx", 0, 16, t8, 0x39C},
+            {"data\\endou\\menu01.xtx", 0, 16, t8, 0x3A8},             {"data\\endou\\menu01.xtx", 0, 16, t8, 0x3AC},
+            {"data\\endou\\menu01.xtx", 0, 2, ct32, none},             {"data\\endou\\menu02.xtx", 0, 16, t8, 0x37C},
+        };
+        for (const Wanted &w : wanted) {
+            const x1::TextureSetSpec *set_spec = x1::find_texture_set_spec(w.path);
+            int found = 0;
+            for (size_t i = 0; set_spec && i < set_spec->window_count; i++) {
+                const x1::TextureWindow &t = set_spec->windows[i];
+                found += t.base_block == w.base && t.buffer_width == w.buffer_width && t.pixel_format == w.format &&
+                         t.palette_block == w.palette;
+            }
+            if (found != 1)
+                fprintf(stderr, "%s: %d windows at base 0x%X through palette 0x%X\n", w.path, found, w.base, w.palette);
+            ZTEST_CHECK_EQ(found, 1);
+        }
+        const x1::TextureSetSpec *window = x1::find_texture_set_spec("data\\endou\\cfwin.xtx");
+        ZTEST_CHECK(window && window->window_count >= 2 && window->windows[0].palette_block == 0x378 &&
+                    window->windows[1].palette_block == 0x36C);
+        /* Blocks of the window texture that hold no palette are not listed. */
+        for (size_t i = 0; window && i < window->window_count; i++)
+            ZTEST_CHECK(window->windows[i].palette_block != 0x37C && window->windows[i].palette_block != 0x3BC);
     }
 
     /* Refusals: a file that is no texture set, a window outside the memory, an indexed window

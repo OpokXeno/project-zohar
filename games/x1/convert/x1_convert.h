@@ -85,6 +85,10 @@ int verify_pack(const std::string &pack_path, const ConvertOptions &options, std
  *                             member the key of the twin of its bytes when there is one (a
  *                             texture set file). twin:<archive>#<n>#set names the set
  *                             embedded in a model member
+ *   twin:<stage>#<n>          the same for member n of a battle stage file
+ *                             (data\yamamoto\map\mapNNN.bin, see stage_member_span): #0 the
+ *                             stage model, #1 its texture set. twin:<stage>#0#set would name
+ *                             a set embedded in the model, which no retail stage has
  *   twin:effect:<16 digits>   the same for an effect file (.esd, .esp), by the lookup key of
  *                             its bytes (effect_lookup_key of x1_texture_twin.h). An effect
  *                             file with images gets a texture set twin keyed like a texture
@@ -100,16 +104,19 @@ int verify_pack(const std::string &pack_path, const ConvertOptions &options, std
  *   1. a model file with an embedded texture set uses it, whatever set files exist
  *   2. the set file of the same name in the same directory ("kosmos.lex", "kosmos.xtx")
  *   3. a face model "<body>_face.lex" uses the set of its body, "<body>.xtx"
+ *   2b. the model of a battle stage file ("<stage>#0") uses the set of the same file
+ *      ("<stage>#1")
  *   4. the set file of the same directory whose name is the longest proper prefix of the
  *      model's name. In the retail data these are 24 card models that share a sheet
  *      ("cur2D_01.lex" with "cur2D.xtx") and four head models "<name>_h_face.lex" that are
  *      drawn with "<name>.xtx"
  *
  * A face is a separate model that the game draws with the texture set of the body it is
- * attached to, and one face serves every costume of its character ("shion_h_face.lex" is
- * drawn with "shion_h.xtx" and with "shion1_h.xtx" to "shion6_h.xtx"). So a face model is
- * also bound to every set of its directory whose name without its digits is the face's body
- * name (face_body_sets), and those sets get the face's windows as images.
+ * attached to, and one face serves several costumes ("shion_h_face.lex" is drawn with
+ * "shion_h.xtx" and with "shion1_h.xtx" to "shion6_h.xtx", "commi4.xtx" has a face of its
+ * own). Which face goes with which body is in the game's resource tables, and the builder
+ * keeps a copy of the pairs they give (face_body_sets). A face model is also bound to those
+ * sets, and they get the face's windows as images.
  *
  * A model without a set by these rules is one whose drawing code loads its sheets by
  * itself. Its twin has no binding and its materials keep their windows unresolved.
@@ -123,6 +130,22 @@ int verify_pack(const std::string &pack_path, const ConvertOptions &options, std
 const char *const kTwinPathPrefix = "twin:";
 const char *const kEmbeddedSetSuffix = "#set";
 
+/* A battle stage file, data\yamamoto\map\mapNNN.bin, which the battle reads whole and draws
+ * from (src/ov01/map_disp.c, data_unit_org_get.c). It starts with a header of eight 32-bit
+ * words: the number of parts (3), the file size, the offsets of the stage model (a .lex,
+ * 0x20 in every file), of its texture set (a .xtx) and of the camera block, then zeros. The
+ * converter treats the model and the set as members 0 and 1 of the file, the camera block
+ * (think bytecode, kept as it is) as member 2. */
+const char *const kStageDirectory = "data\\yamamoto\\map\\";
+enum StageMember : int { kStageModel = 0, kStageTextures = 1, kStageCamera = 2 };
+/* Whether a pack path names a battle stage file (any case). */
+bool is_stage_file(const std::string &path);
+/* The bytes of a member of a stage file. False when the header does not describe a model
+ * followed by a texture set and a camera block inside the file. */
+bool stage_member_span(const uint8_t *data, size_t size, int member, size_t &offset, size_t &length);
+/* The pack path of a member: "<stage>#<member>". */
+std::string stage_member_path(const std::string &stage_path, int member);
+
 /* The texture set of a model, by the rules above. sets maps the lowercase path of every
  * texture set file to the path as the pack spells it. */
 struct ModelSetPairing {
@@ -131,9 +154,9 @@ struct ModelSetPairing {
 };
 ModelSetPairing pair_model_with_set(const std::string &model_path, bool has_embedded_set,
                                     const std::map<std::string, std::string> &sets);
-/* The costume sets a face model "<body>_face.lex" is also drawn with: the set files of its
- * directory whose names without their digits are "<body>", in the pack's spelling and
- * sorted. Empty for any other model. */
+/* The costume sets a face model is also drawn with by the game's resource tables, besides
+ * the set of its own name: those of the sets that exist, in the pack's spelling and sorted.
+ * Empty for any other model. */
 std::vector<std::string> face_body_sets(const std::string &model_path,
                                         const std::map<std::string, std::string> &sets);
 
@@ -171,6 +194,8 @@ struct RenderPackReport {
     /* Scene archives: the archives read, their members, the model members among them and the
      * twin:<archive>#<index> entries written for them. */
     uint64_t scene_archives = 0, archive_members = 0, archive_models = 0, archive_member_paths = 0;
+    /* Battle stage files: those whose model and texture set were taken as members. */
+    uint64_t stage_files = 0;
     std::vector<UncoveredWindow> uncovered; /* windows the paired set does not cover */
     std::vector<std::string> unpaired;      /* models with textured materials and no set */
     std::vector<std::string> notes;         /* files that were skipped, each with its reason */
