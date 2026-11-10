@@ -5,25 +5,36 @@
 #ifndef X1_OVERLAY_SECTIONS_H
 #define X1_OVERLAY_SECTIONS_H
 
-#define X1_SECTION_NAME_2(prefix, number, kind) prefix "x1ov" #number kind
-#define X1_SECTION_NAME(prefix, number, kind) X1_SECTION_NAME_2(prefix, number, kind)
-
-#if defined(__APPLE__)
-#define X1_SECTION_PREFIX "__DATA,"
-#else
-#define X1_SECTION_PREFIX ""
-#endif
-
 #if X1_OVERLAY == 1
-#pragma clang section data = X1_SECTION_PREFIX "x1ov01d" bss = X1_SECTION_PREFIX "x1ov01b"
+#if defined(__APPLE__)
+#pragma clang section data = "__DATA,x1ov01d" bss = "__DATA,x1ov01b"
+#else
+#pragma clang section data = "x1ov01d" bss = "x1ov01b"
+#endif
 #elif X1_OVERLAY == 2
-#pragma clang section data = X1_SECTION_PREFIX "x1ov02d" bss = X1_SECTION_PREFIX "x1ov02b"
+#if defined(__APPLE__)
+#pragma clang section data = "__DATA,x1ov02d" bss = "__DATA,x1ov02b"
+#else
+#pragma clang section data = "x1ov02d" bss = "x1ov02b"
+#endif
 #elif X1_OVERLAY == 10
-#pragma clang section data = X1_SECTION_PREFIX "x1ov10d" bss = X1_SECTION_PREFIX "x1ov10b"
+#if defined(__APPLE__)
+#pragma clang section data = "__DATA,x1ov10d" bss = "__DATA,x1ov10b"
+#else
+#pragma clang section data = "x1ov10d" bss = "x1ov10b"
+#endif
 #elif X1_OVERLAY == 11
-#pragma clang section data = X1_SECTION_PREFIX "x1ov11d" bss = X1_SECTION_PREFIX "x1ov11b"
+#if defined(__APPLE__)
+#pragma clang section data = "__DATA,x1ov11d" bss = "__DATA,x1ov11b"
+#else
+#pragma clang section data = "x1ov11d" bss = "x1ov11b"
+#endif
 #elif X1_OVERLAY == 12
-#pragma clang section data = X1_SECTION_PREFIX "x1ov12d" bss = X1_SECTION_PREFIX "x1ov12b"
+#if defined(__APPLE__)
+#pragma clang section data = "__DATA,x1ov12d" bss = "__DATA,x1ov12b"
+#else
+#pragma clang section data = "x1ov12d" bss = "x1ov12b"
+#endif
 #else
 #error "X1_OVERLAY must be the number of an overlay"
 #endif

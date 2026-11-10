@@ -51,7 +51,12 @@ def is_backlog(rel, ported):
     return len(parts) > 3 and parts[0] == "games" and parts[2] in ("src", "include") and rel not in ported
 
 
+SCAN_ROOT = "."
+
+
 def scan(root):
+    global SCAN_ROOT
+    SCAN_ROOT = root
     problems = []
     backlog = 0
     ported = load_ported(root)
@@ -93,16 +98,15 @@ def check(rel, name):
         if name.startswith(("zohar/", "engine/", f"{game}_", f"{game}/")):
             return None
         # The copied tree's own headers, by their paths under games/<game>/include and src.
-        root_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
         for base in ("include", "src"):
-            if os.path.exists(os.path.join(root_dir, "games", game, base, name)):
+            if os.path.exists(os.path.join(SCAN_ROOT, "games", game, base, name)):
                 return None
         if name in C_STANDARD:
             return None
         if converter and (name in CONVERTER_EXTRA or is_cxx_standard(name)):
             return None
         # A header that sits next to the including file.
-        if os.path.exists(os.path.join(os.path.dirname(rel), name)):
+        if os.path.exists(os.path.join(SCAN_ROOT, os.path.dirname(rel), name)):
             return None
         return f"rule 1: game code includes '{name}', which is neither a base, engine, own nor standard C header"
     return None
