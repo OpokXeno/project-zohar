@@ -1,0 +1,34 @@
+/* The frame being built: the port's stand-in for the original's current packet list.
+ *
+ * Game threads draw into the frame that x1_frame_current returns. The render thread ends
+ * it once per turn with x1_frame_flip, which hands it to the render services and begins
+ * the next one. */
+#ifndef X1_FRAME_H
+#define X1_FRAME_H
+
+#include "zohar/zgame.h"
+#include "zohar/zr.h"
+
+/* Capture slot that stands for the original's flip buffer, the third picture buffer that
+ * kept a finished picture for cross-fades. */
+#define X1_FRAME_CAPTURE_FLIP 0
+
+/* The session the frame code draws for: the one given to x1_frame_session_set, or else the
+ * running module's session. */
+const ZGameRunArgs *x1_frame_session(void);
+/* Makes args the session, for a program that drives the game code without the module's run
+ * function. Null returns to the module's session. Call it while no frame is being built. */
+void x1_frame_session_set(const ZGameRunArgs *args);
+
+/* The frame that drawing code adds to. Begins one when none is open. */
+ZrFrame *x1_frame_current(void);
+/* What every new frame starts with: a clear of the color, of the depth, of both or of
+ * neither. rgba has red in the low byte and alpha on the original scale. */
+void x1_frame_set_clear(int color, int depth, uint32_t rgba);
+/* Hands the frame being built to the render services and begins the next one. Asks the
+ * threads to exit when the session's frame limit is reached. */
+void x1_frame_flip(void);
+/* Frames handed over so far. */
+uint32_t x1_frame_flips(void);
+
+#endif

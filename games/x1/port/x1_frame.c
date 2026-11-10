@@ -1,0 +1,58 @@
+/* The frame being built, see x1_frame.h. */
+#include "x1_frame.h"
+#include "x1_module.h"
+
+#include "zohar/zrt.h"
+
+static const ZGameRunArgs *session_override;
+static ZrFrame *current;
+static uint32_t flips;
+
+/* The clear recorded at the start of every frame. */
+static int clear_color;
+static int clear_depth;
+static uint32_t clear_rgba;
+
+const ZGameRunArgs *x1_frame_session(void) {
+    return session_override ? session_override : x1_session();
+}
+
+void x1_frame_session_set(const ZGameRunArgs *args) {
+    session_override = args;
+    current = 0;
+    flips = 0;
+}
+
+/* The clear comes first in the frame, so everything drawn later lands on top of it. The
+ * original sent its clear sprite to the hardware ahead of the frame's packet list. */
+static void begin(void) {
+    current = zr_frame_begin(x1_frame_session()->render);
+    if (clear_color || clear_depth)
+        zr_clear(current, clear_color, clear_depth, clear_rgba);
+}
+
+ZrFrame *x1_frame_current(void) {
+    if (!current)
+        begin();
+    return current;
+}
+
+void x1_frame_set_clear(int color, int depth, uint32_t rgba) {
+    clear_color = color;
+    clear_depth = depth;
+    clear_rgba = rgba;
+}
+
+void x1_frame_flip(void) {
+    const ZGameRunArgs *session = x1_frame_session();
+
+    zr_frame_submit(x1_frame_current());
+    flips++;
+    begin();
+    if (session->frame_limit > 0 && flips >= (uint32_t)session->frame_limit)
+        zrt_coop_request_exit(Z_EXIT_QUIT);
+}
+
+uint32_t x1_frame_flips(void) {
+    return flips;
+}

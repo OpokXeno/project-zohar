@@ -88,6 +88,12 @@ if(TARGET zohar_x1_main)
     target_link_libraries(test_x1_flags PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base)
     add_test(NAME test_x1_flags COMMAND test_x1_flags)
 
+    # The game's frame control on the render services, without a window.
+    add_executable(test_x1_render test_x1_render.c)
+    target_link_libraries(test_x1_render PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base)
+    add_test(NAME test_x1_render COMMAND test_x1_render)
+    set_tests_properties(test_x1_render PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
+
     # Overlay data restore, with stand-in files compiled the way the overlays' files are.
     foreach(_ov 01 12)
         math(EXPR _number "${_ov}")

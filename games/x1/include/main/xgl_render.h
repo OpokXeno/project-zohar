@@ -4,25 +4,38 @@
 #include "shared.h"
 #include "main/xgl_2.h"
 
+/* A late drawing hook of the render step. The packet argument is what the packet module
+ * reports as the current packet. Ported hooks draw into x1_frame_current() and ignore it. */
 typedef void (*XglRenderFadeCallback)(XglPacket *packet);
 
-/* The selected render flip body reads these resolution fields. */
+/* One row of the resolution table. */
 typedef struct XglRenderReso {
-    unsigned char unmodeled_00[2];
+    short depth_psm;    /* +0x00 */
     short frame_psm;    /* +0x02 */
     short frame_width;  /* +0x04 */
     short frame_height; /* +0x06 */
 } XglRenderReso;
 
+/*
+ * The render module's state. Several files read it through their own partial view, so the
+ * order and the sizes of the members up to the callback table stay as they were.
+ *
+ * The members from depth_base to draw_buffer_base named pages of the original's video
+ * memory. Here they are only the identities of the picture buffers: which one counts as
+ * displayed, which one as drawn into and which one as the flip buffer. width and height
+ * hold buffer identities too, despite their names: width always equals
+ * display_buffer_base and height always equals draw_buffer_base.
+ */
 typedef struct XglRenderState {
     XglRenderReso reso; /* +0x00 */
-    unsigned char unmodeled_08[0x08];
+    u16 depth_base;     /* +0x08 */
+    u16 unmodeled_0a[3];
     u16 width;     /* +0x10 */
     u16 height;    /* +0x12 */
     u16 flip_base; /* +0x14 */
-    unsigned char unmodeled_16[4];
+    u16 unmodeled_16[2];
     u16 texture_buffer_base; /* +0x1a */
-    unsigned char unmodeled_1c[4];
+    u16 unmodeled_1c[2];
     u16 display_buffer_base;                        /* +0x20 */
     u16 draw_buffer_base;                           /* +0x22 */
     XglRenderFadeCallback final_packet_callback[8]; /* +0x24 */
