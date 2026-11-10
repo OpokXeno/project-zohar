@@ -111,6 +111,16 @@ const TextureWindow kBattleMenu[] = {
     {0x000, 16, kPixelFormatT8, 0x040, 0, 0, 1024, 256},
 };
 
+/* data\\yamamoto\\stat\\cur.xtx, the target cursor of the battle (src/ov01/battle_init.c,
+ * curEnvMake). The battle sends the set to block 0x3800 and reads 128 by 128 8-bit texels
+ * from its first block with a buffer width of 16, through the palette at block 0x20 for an
+ * enemy target or the one at block 0x28 for an ally (table xtxAdr, entries 0xF, 0x10 and
+ * 0x12). The arrow's six frames and the ground mark are parts of that one picture. */
+const TextureWindow kBattleCursor[] = {
+    {0x000, 16, kPixelFormatT8, 0x020, 0, 0, 128, 128},
+    {0x000, 16, kPixelFormatT8, 0x028, 0, 0, 128, 128},
+};
+
 const TextureSetSpec kSpecs[] = {
     {"data\\yajima\\title_obj.xtx", kTitleObjects, sizeof(kTitleObjects) / sizeof(kTitleObjects[0])},
     {"data\\endou\\cfwin.xtx", kFieldWindow, sizeof(kFieldWindow) / sizeof(kFieldWindow[0])},
@@ -119,6 +129,7 @@ const TextureSetSpec kSpecs[] = {
     {"data\\endou\\menu02.xtx", kMenuSheet2, sizeof(kMenuSheet2) / sizeof(kMenuSheet2[0])},
     {"data\\yamamoto\\stat\\stat.xtx", kBattleStatus, sizeof(kBattleStatus) / sizeof(kBattleStatus[0])},
     {"data\\yamamoto\\stat\\manu.xtx", kBattleMenu, sizeof(kBattleMenu) / sizeof(kBattleMenu[0])},
+    {"data\\yamamoto\\stat\\cur.xtx", kBattleCursor, sizeof(kBattleCursor) / sizeof(kBattleCursor[0])},
 };
 
 uint32_t get_u32(const uint8_t *p) {

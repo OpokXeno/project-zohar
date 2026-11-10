@@ -84,12 +84,28 @@ void x1_grGpInit(GrPacket *packet) {
     zr_state_default(&packet->state);
     packet->stateSent = 0;
     packet->count = 0;
+    packet->textureLeft = 0;
+    packet->textureTop = 0;
+    packet->textureWidth = 0;
+    packet->textureHeight = 0;
 }
 
-/* The state of the primitives put from now on. Untextured primitives ignore its texture. */
+/* The state of the primitives put from now on. Untextured primitives ignore its texture. The
+ * state's image is taken as a whole texture window until grSetTextureWindow says otherwise. */
 void x1_grSetState(GrPacket *packet, const ZrState *state) {
     packet->state = *state;
     packet->stateSent = 0;
+    packet->textureLeft = 0;
+    packet->textureTop = 0;
+    packet->textureWidth = 0;
+    packet->textureHeight = 0;
+}
+
+void x1_grSetTextureWindow(GrPacket *packet, int left, int top, int width, int height) {
+    packet->textureLeft = left;
+    packet->textureTop = top;
+    packet->textureWidth = width;
+    packet->textureHeight = height;
 }
 
 /*
@@ -266,6 +282,21 @@ static void grTextureSize(const GrPacket *packet, int *width, int *height) {
     }
 }
 
+/* The image coordinate of a texel position of the packet's texture window, along one axis:
+ * the position less the image's place in the window, over the image's size. */
+static float grTexel(float position, int origin, int size) {
+    return (position - (float)origin) / (float)size;
+}
+
+/* The same for a normalised position of the window. Without a window record the image is
+ * the whole window and the position is already the image's. */
+static float grTexelNormalised(float position, int windowSize, int origin, int size) {
+    if (windowSize == 0) {
+        return position;
+    }
+    return (position * (float)windowSize - (float)origin) / (float)size;
+}
+
 static uint32_t grColor(const unsigned char color[4]) {
     return (uint32_t)color[0] | (uint32_t)color[1] << 8 | (uint32_t)color[2] << 16 | (uint32_t)color[3] << 24;
 }
@@ -387,8 +418,8 @@ void x1_grPutFT4(GrPacket *packet, GrFT4STQVertices *quad, const Matrix4 matrix)
             grPoint(&vertices[i], point, matrix, &clipFlags, grColor(quad->color), 0);
         }
         /* The original sent the texel position in sixteenths, as an unsigned integer. */
-        vertices[i].s = (float)(unsigned int)(quad->s[i] * 16.0f) / (float)(width * 16);
-        vertices[i].t = (float)(unsigned int)(quad->t[i] * 16.0f) / (float)(height * 16);
+        vertices[i].s = grTexel((float)(unsigned int)(quad->s[i] * 16.0f) / 16.0f, packet->textureLeft, width);
+        vertices[i].t = grTexel((float)(unsigned int)(quad->t[i] * 16.0f) / 16.0f, packet->textureTop, height);
     }
     grSendState(packet, 1);
     zr_2d_strip(packet->frame, vertices, 4);
@@ -403,13 +434,16 @@ void x1_grPutFT4(GrPacket *packet, GrFT4STQVertices *quad, const Matrix4 matrix)
 void x1_grPutFT4STQ(GrPacket *packet, GrFT4STQVertices *quad, const Matrix4 matrix) {
     int clipFlags = 0;
     Zr2dVertex vertices[4];
+    int width;
+    int height;
     float q;
     int i;
 
+    grTextureSize(packet, &width, &height);
     for (i = 0; i < 4; i++) {
         grPoint(&vertices[i], &quad->points[i], matrix, &clipFlags, grColor(quad->color), &q);
-        vertices[i].s = quad->s[i];
-        vertices[i].t = quad->t[i];
+        vertices[i].s = grTexelNormalised(quad->s[i], packet->textureWidth, packet->textureLeft, width);
+        vertices[i].t = grTexelNormalised(quad->t[i], packet->textureHeight, packet->textureTop, height);
         vertices[i].q = q;
     }
     grSendState(packet, 1);
@@ -438,8 +472,8 @@ void x1_grPutSpr(GrPacket *packet, GrSpr *prim, int flag) {
         } else {
             grVertex(&corners[i], (int)v->x, (int)v->y, (int)v->z, grColor(prim->col));
         }
-        corners[i].s = (float)prim->u[i] / (float)width;
-        corners[i].t = (float)prim->v[i] / (float)height;
+        corners[i].s = grTexel((float)prim->u[i], packet->textureLeft, width);
+        corners[i].t = grTexel((float)prim->v[i], packet->textureTop, height);
     }
     grSendState(packet, 1);
     zr_2d_sprite(packet->frame, corners);

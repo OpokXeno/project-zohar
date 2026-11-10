@@ -22,6 +22,13 @@ typedef struct GrPacket {
     ZrState state;
     int stateSent; /* the frame's 2D state is this packet's state */
     int count;     /* vertices put since grGpInit */
+    /* Where the state's image lies in the texture window it was cut from, and the size of
+     * that window in texels. A texel (u, v) of the window is pixel (u - textureLeft,
+     * v - textureTop) of the image. A width of 0 means the image is the whole window. */
+    int textureLeft;
+    int textureTop;
+    int textureWidth;
+    int textureHeight;
 } GrPacket;
 
 /* grPutF2's line: two end points and one shared RGBA color. */
@@ -99,6 +106,10 @@ typedef struct GrVramCopyParams {
 /* Functions and data used by other translation units. */
 void x1_grGpInit(GrPacket *packet);
 void x1_grSetState(GrPacket *packet, const ZrState *state);
+/* Tells the packet that the image of its state is a part of a texture window: the place of
+ * the image's top left texel in the window and the window's size in texels. The textured
+ * primitives put afterwards take their texels as positions in the window. */
+void x1_grSetTextureWindow(GrPacket *packet, int left, int top, int width, int height);
 int x1_grBufferTexture(ZrState *state, int buffer);
 int x1_grFBAdrGet(int index);
 int x1_grBBIdxGet(void);

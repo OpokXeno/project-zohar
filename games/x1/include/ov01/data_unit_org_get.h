@@ -45,6 +45,8 @@ typedef struct WepSpEntry {
 void *x1_dataBattleModelArea(int slot);
 /* The load address of status texture file `index` (0 status, 1 menu, 2 cursor). */
 void *x1_dataXtxFileAdrGet(int index);
+/* The block of texture memory of status texture window or palette index (0 to 0x12). */
+unsigned short x1_dataXtxAdrGet(int index);
 
 /* The battle's file loading. A read started with a NB function finishes on the file
  * layer's thread: dataCdSync returns the number of reads still running. Model and texture

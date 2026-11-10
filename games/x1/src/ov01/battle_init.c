@@ -7,6 +7,8 @@
 #include "battle_init.h"
 #include "obj.h"
 #include "x1_picture.h"
+#include "x1_battle_ui.h"
+#include "x1_boot.h"
 #include "ov01/calc.h"
 #include "ov01/unit_cmd.h"
 #include "ov01/snd.h"
@@ -5732,8 +5734,9 @@ static GrFT4STQVertices cur1;
 /*
  * Draw the spinning cursor quad: the cursor's transform is flattened onto the ground, given
  * a unit scale and a one-turn-per-360-frames Y rotation, turned into a matrix and restored
- * afterwards. The original also switched the depth test and the alpha blend through two
- * register writes: curEnvMake's state carries both.
+ * afterwards. The quad is drawn with curEnvMake's state changed as the original's two register
+ * writes changed it: the picture is filtered, and it is mixed with the source alpha
+ * ((Cs - Cd) * As + Cd).
  */
 void x1_curPutSub(GrPacket *packet, CursorObject *x1_cursor) {
     CursorTransform saved;
@@ -5751,6 +5754,9 @@ void x1_curPutSub(GrPacket *packet, CursorObject *x1_cursor) {
     degToRad = 0.017453292f; /* pi/180 */
     transform->fields.rotation.y = degToRad * (float)((unsigned int)x1_frameCntGet() % 360);
     x1_grCalcMatrix((ObjectTask *)x1_cursor, &matrix);
+    packet->state.filter_linear = 1;
+    packet->state.blend = ZR_BLEND_NORMAL;
+    packet->stateSent = 0;
     x1_grOpenFT4STQ(packet);
     x1_grPutFT4STQ(packet, &cur1, (const float (*)[4])matrix);
     x1_grCloseFT4STQ();
@@ -5779,21 +5785,56 @@ void x1_curTexTrans(int unused) {
     }
 }
 
+/* The cursor picture's texture window: 128 by 128 palette indices on a buffer 1024 texels
+ * wide. Its base and its two palettes are dataXtxAdrGet entries. */
+#define CURSOR_XTX_ADR_PICTURE 0xF
+#define CURSOR_XTX_ADR_PALETTE_ENEMY 0x10
+#define CURSOR_XTX_ADR_PALETTE_ALLY 0x12
+#define CURSOR_TEXTURE_BUFFER_WIDTH 16
+#define CURSOR_TEXTURE_SIZE 128
+
 /*
- * The cursor's draw state. The original chose the cursor picture by two texture bases
- * (dataXtxAdrGet entry 0xF, with 0x10 for an enemy target and 0x12 for an ally), blended
- * with the source alpha and passed every depth. The port keeps the blend and the depth
- * setting. The picture of the set is not chosen here: the cursor is drawn in its colours.
+ * The cursor's draw state, as the original's register block set it: the cursor picture read
+ * through the palette of an enemy target or of an ally, its alpha in use and modulated by the
+ * primitive's colour, drawn as it is (the blend equation gives Cs), where its alpha is above
+ * 0 and its depth is not behind the picture's, unfiltered and repeating.
+ *
+ * The original chose the picture by two texture bases in texture memory. The port takes the
+ * image of the same window from the twin of the cursor set that curTexTrans made current.
+ * The image can be a part of the window: the packet is told where it lies. Whether the
+ * original wrote the depth here is not known: it wrote no depth buffer register, so it drew
+ * with the setting the draw before it left. The port writes none.
  */
 void x1_curEnvMake(GrPacket *packet, int isAlly) {
     ZrState state;
+    ZrImage *image;
+    int left = 0;
+    int top = 0;
+    unsigned int base = x1_dataXtxAdrGet(CURSOR_XTX_ADR_PICTURE);
+    unsigned int palette = x1_dataXtxAdrGet(isAlly ? CURSOR_XTX_ADR_PALETTE_ALLY : CURSOR_XTX_ADR_PALETTE_ENEMY);
 
-    (void)isAlly;
     zr_state_default(&state);
-    state.blend = ZR_BLEND_NORMAL;
-    state.depth_test = ZR_DEPTH_ALWAYS;
+    state.blend = ZR_BLEND_NONE;
+    state.alpha_test = ZR_ATEST_GREATER;
+    state.alpha_ref = 0;
+    state.alpha_fail = ZR_AFAIL_KEEP;
+    state.depth_test = ZR_DEPTH_GEQUAL;
     state.depth_write = 0;
+    state.texture_function = ZR_TFX_MODULATE;
+    state.texture_alpha = 1;
+    state.filter_linear = 0;
+    state.clamp_u = state.clamp_v = 0;
+    image = x1_battle_ui_texture_at(x1_dataXtxFileAdrGet(CURSOR_XTX_SLOT), base - X1_BATTLE_UI_SET_AREA,
+                                    CURSOR_TEXTURE_BUFFER_WIDTH, X1_TEXTURE_FORMAT_INDEX_8,
+                                    palette - X1_BATTLE_UI_SET_AREA, &left, &top, 0, 0);
+    if (image != 0) {
+        state.texture.kind = ZR_TEXTURE_IMAGE;
+        state.texture.image = image;
+    }
     x1_grSetState(packet, &state);
+    if (image != 0) {
+        x1_grSetTextureWindow(packet, left, top, CURSOR_TEXTURE_SIZE, CURSOR_TEXTURE_SIZE);
+    }
 }
 
 extern const char x1_battleInitDataYamamotoMvMomoBPssText[32];
@@ -5997,7 +6038,7 @@ const char x1_battleInitCurEnProcNoTgtText[24] = "curEnProc: no Tgt\n";
 
 const char x1_battleInitCurPosProcNoTgtText[24] = "curPosProc: no Tgt\n";
 
-const CurSubEnCol x1_curSubEnCol = {{{{0x80, 0x80, 0x80, 0x80}}, {{0x30, 0x30, 0x30, 0x80}}, {{0x60, 0xd0, 0xb0, 0x80}}}};
+const CurSubEnCol x1_curSubEnCol = {{{0x80, 0x80, 0x80, 0x80}, {0x30, 0x30, 0x30, 0x80}, {0x60, 0xd0, 0xb0, 0x80}}};
 
 static ConfTgt atkTbl_0[48];
 
