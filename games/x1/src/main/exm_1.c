@@ -2224,10 +2224,10 @@ ExMotionChannel *x1_EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *c
         x1_MATRIX_rotX4s(matrix.rows, rotation->z);
         jointIndex = work->current_index;
         currentMatrix = CopyExMatrixObject(&ExMotionMatrices(work)[jointIndex], &matrix);
-        CopyExMatrix(work->saved_matrix.elements, currentMatrix->elements);
+        CopyExMatrix(work->saved_matrix.flat, currentMatrix->elements);
         break;
     case EX_CHANNEL_CHAIN_SOLVE:
-        state = &work->channels[work->matrix_index];
+        state = &work->chain_slots[work->matrix_index];
         work->matrix_index++;
         state->translation = *translation;
         collisionTable = 0;
@@ -2263,8 +2263,8 @@ ExMotionChannel *x1_EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *c
             sway.y = 0.0f;
             sway.z = 0.0f;
         }
-        state = &work->channels[0];
-        matrix = work->saved_matrix;
+        state = &work->chain_slots[0];
+        CopyExMatrix(matrix.elements, work->saved_matrix.flat);
         x1_MATRIX_translate4s(ExMatrixRows(&matrix), state->translation.x, state->translation.y, state->translation.z);
         x1_MATRIX_rotZ4s(matrix.rows, state->rotation.x);
         x1_MATRIX_rotY4s(matrix.rows, state->rotation.y);
@@ -2286,7 +2286,7 @@ ExMotionChannel *x1_EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *c
             Matrix *parent;
             float amount;
             float distance;
-            state = &work->channels[index];
+            state = &work->chain_slots[index];
             if (work->animation_flags & EX_ANIM_FLAG_RELATIVE_PREVIOUS) {
                 int matrixIndex = work->saved_index;
                 Matrix *previousGroup = &previousMatrices[matrixIndex];
@@ -2316,7 +2316,7 @@ ExMotionChannel *x1_EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *c
                     position[1] -= parameters->gravity;
                 }
                 if (!(work->animation_flags & EX_ANIM_FLAG_NO_WIND)) {
-                    x1_EXM_GetWindPower(position, work, position, &parent->elements[12]);
+                    x1_EXM_GetWindPower(position, work, position);
                 }
                 amount = (float)index * 0.3f + 0.4f;
                 response = parameters->chain_response / ((float)(index - 1) + parameters->chain_response);
@@ -2352,8 +2352,8 @@ ExMotionChannel *x1_EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *c
                     } else {
                         x1_UnduParamInit(&ground);
                         ground.attribute_mask = 0x800;
-                        response = x1_UnduCheck(&work->root_matrix.elements[12], 0, &ground) -
-                                   work->root_matrix.elements[13] + 0.07f;
+                        response = x1_UnduCheck(&work->root_matrix.flat[12], 0, &ground) -
+                                   work->root_matrix.flat[13] + 0.07f;
                     }
                     if (position[1] < response) {
                         position[1] = response;
@@ -2433,7 +2433,7 @@ ExMotionChannel *x1_EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *c
         break;
     case EX_CHANNEL_CHAIN_JOINT:
         jointIndex = work->current_index;
-        state = &work->channels[work->matrix_index];
+        state = &work->chain_slots[work->matrix_index];
         work->matrix_index++;
         state->translation = *translation;
         state->rotation = *rotation;

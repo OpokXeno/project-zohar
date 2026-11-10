@@ -1,10 +1,8 @@
 #include "common.h"
 #include "shared.h"
 #include "anm.h"
-#include "main/anm.h"
+#include "fcv2.h"
 
-#define FPK_RELOCATED_MASK 0xFF000000
-#define FPK_RELOCATED 0x01000000
 #define FCV_MAGIC 0x00564346
 #define ANM_WAITING 2
 #define ANM_LOOP 8
@@ -25,135 +23,52 @@
 #define ANM_DATA_INDEX_MASK 0xFF /* clock->current_data_id: entry index in the pack */
 #define ANM_DATA_BANK_MASK 0x700 /* clock->current_data_id: bank bits kept when the index advances */
 
-/* The shared FPK/FCV prefix used by the pack accessors. */
-typedef struct FpkFcvPack {
-    u32 magic;
-    u16 format;
-    u16 unmodeled_06;
-    int entry_count;
-    u16 unmodeled_0c;
-    u16 data_offset;
-    u32 entries[1];
-} FpkFcvPack;
+/*
+ * Returns the address of the curve set of entry 'index', or 0 for an empty slot. The entry
+ * table holds offsets, and this is the one place that turns an offset into an address: it
+ * adds the pack's address and, in a format 2 pack, data_offset, which skips the prefix word
+ * in front of each curve set. The original did this once for the whole table and wrote the
+ * addresses back into the file.
+ */
+static FpkAnimationEntry *fpkEntryAt(FpkFcvPack *pack, int index) {
+    u32 offset = pack->entries[index];
 
-typedef struct AnmClock {
-    u32 flags;
-    float frame;
-    float speed;
-    float reverse_limit;
-    float forward_limit;
-    u16 current_data_id;
-    u8 unmodeled_16[0xA];
-    u16 attribute_index;
-    u16 unmodeled_22;
-    float wait_duration;
-    float loop_limit;
-    struct FpkAnimationEntry *entry;
-    void *attribute_data;
-    FpkFcvPack *pack;
-    float reset_low;
-    float reset_high;
-} AnmClock;
+    if (offset == 0) {
+        return 0;
+    }
+    if (pack->format == 2) {
+        offset += pack->data_offset;
+    }
+    return (FpkAnimationEntry *)((u8 *)pack + offset);
+}
 
-typedef struct AnmDefaultState {
-    u32 flags;
-    float frame;
-    float speed;
-    float reverse_limit;
-    float forward_limit;
-    u16 entry_index;
-} AnmDefaultState;
+/* The slot table follows the entry table. Only format 3 packs have one: in a format 2 pack
+ * the same bytes are the prefix word and the start of the first curve set, and the original
+ * read them as slots all the same. */
+static FpkAnimationAttributeSlot *fpkSlotAt(FpkFcvPack *pack, int index) {
+    FpkAnimationAttributeSlot *attribute_slots = (FpkAnimationAttributeSlot *)&pack->entries[pack->entry_count];
 
-typedef struct FcvPlaybackRange {
-    u8 selector;
-    signed char speed;
-    u16 first_frame;
-    u16 last_frame;
-} FcvPlaybackRange;
-
-typedef struct FcvAttributeState {
-    u8 unmodeled_00[12];
-    u32 frame_count;
-    u16 attribute_index;
-    u16 unmodeled_12;
-    void *attribute_data;
-    FcvPlaybackRange *playback_range;
-    FcvPlaybackRange *reset_range;
-    u8 unmodeled_20[16];
-} FcvAttributeState;
-
-typedef struct FpkAnimationEntry {
-    u32 magic;
-    u16 format;
-    u16 unmodeled_06;
-    u16 first_frame;
-    u16 last_frame;
-    u8 unmodeled_0c[4];
-    u8 attributes[1];
-} FpkAnimationEntry;
-
-typedef struct FpkAnimationAttributeSlot {
-    u16 attribute_index;
-    u16 unmodeled_02;
-} FpkAnimationAttributeSlot;
-
-void x1_FCV2_readAttribute(FcvAttributeState *attributes, void *data);
+    return &attribute_slots[index];
+}
 
 /*
  * Returns the entry at clock->current_data_id's index in an FPK pack and stores
  * that entry's attribute index in clock->attribute_index. An FCV pack is
- * returned as the entry itself. The pack's offsets are relocated to pointers on
- * first access.
+ * returned as the entry itself.
  */
 FpkAnimationEntry *x1_ANM_getEntry(AnmClock *clock, FpkFcvPack *pack) {
     u32 signature;
     int entry_count;
-    int entry_index;
     int data_index;
-    u32 *entries;
-    u32 *entry_pointer;
-    u32 *format2_pointer;
-    FpkAnimationAttributeSlot *attribute_slots;
-    u16 attribute_index;
 
     data_index = clock->current_data_id & ANM_DATA_INDEX_MASK;
     if (pack != 0) {
         signature = pack->magic;
         if ((signature & FPK_MAGIC_MASK) == FPK_MAGIC) {
-            entries = pack->entries;
             entry_count = pack->entry_count;
-            if ((signature & FPK_RELOCATED_MASK) == 0) {
-                if (pack->format == 2) {
-                    entry_index = 0;
-                    if (entry_count > 0) {
-                        format2_pointer = entries;
-                        do {
-                            if (*format2_pointer != 0) {
-                                *format2_pointer = *format2_pointer + pack->data_offset + (u32)pack;
-                            }
-                            entry_index++;
-                            format2_pointer++;
-                        } while (entry_index < entry_count);
-                    }
-                } else if (entry_count > 0) {
-                    entry_pointer = entries;
-                    entry_index = entry_count;
-                    do {
-                        if (*entry_pointer != 0) {
-                            *entry_pointer += (u32)pack;
-                        }
-                        entry_index--;
-                        entry_pointer++;
-                    } while (entry_index != 0);
-                }
-                pack->magic |= FPK_RELOCATED;
-            }
-
             if (data_index >= 0 && data_index < entry_count) {
-                attribute_slots = (FpkAnimationAttributeSlot *)&pack->entries[entry_count];
-                attribute_index = attribute_slots[data_index].attribute_index;
-                clock->attribute_index = attribute_index;
-                return (FpkAnimationEntry *)entries[data_index];
+                clock->attribute_index = fpkSlotAt(pack, data_index)->attribute_index;
+                return fpkEntryAt(pack, data_index);
             }
         } else if ((signature & FPK_MAGIC_MASK) == FCV_MAGIC) {
             clock->attribute_index = 0;
@@ -164,54 +79,17 @@ FpkAnimationEntry *x1_ANM_getEntry(AnmClock *clock, FpkFcvPack *pack) {
 }
 
 /*
- * Returns entry 'index' of an FPK pack, relocating the pack's offsets on first
- * access. An FCV pack is returned as is; a null pack, an unknown magic or an
- * out-of-range index gives 0.
+ * Returns entry 'index' of an FPK pack. An FCV pack is returned as is; a null
+ * pack, an unknown magic or an out-of-range index gives 0.
  */
 void *x1_PACK_getEntry(FpkFcvPack *pack, int index) {
     int signature;
-    int entry_count;
-    int entry_index;
-    u32 *entries;
-    u32 *entry_pointer;
-    u32 *format2_pointer;
 
     if (pack != 0) {
         signature = pack->magic & FPK_MAGIC_MASK;
         if (signature == FPK_MAGIC) {
-            entries = pack->entries;
-            entry_count = pack->entry_count;
-            if ((pack->magic & FPK_RELOCATED_MASK) == 0) {
-                if (pack->format == 2) {
-                    entry_index = 0;
-                    if (entry_count > 0) {
-                        format2_pointer = entries;
-                        do {
-                            u32 entry = *format2_pointer;
-                            if (entry != 0) {
-                                *format2_pointer = entry + pack->data_offset + (u32)pack;
-                            }
-                            entry_index++;
-                            format2_pointer++;
-                        } while (entry_index < entry_count);
-                    }
-                } else if (entry_count > 0) {
-                    entry_pointer = entries;
-                    entry_index = entry_count;
-                    do {
-                        u32 entry = *entry_pointer;
-                        if (entry != 0) {
-                            *entry_pointer = entry + (u32)pack;
-                        }
-                        entry_index--;
-                        entry_pointer++;
-                    } while (entry_index != 0);
-                }
-                pack->magic |= FPK_RELOCATED;
-            }
-
-            if (index >= 0 && index < entry_count) {
-                return (void *)entries[index];
+            if (index >= 0 && index < pack->entry_count) {
+                return fpkEntryAt(pack, index);
             }
         } else if (signature == FCV_MAGIC) {
             return pack;
@@ -222,55 +100,18 @@ void *x1_PACK_getEntry(FpkFcvPack *pack, int index) {
 
 /*
  * Returns attribute 'index' of an FPK pack, from the table that follows its
- * entries; relocates the pack's offsets on first access. An FCV pack gives 0.
+ * entries. An FCV pack gives 0. The original returned the 32-bit word of the
+ * table as if it were an address. This returns the address of that word in the
+ * pack, since the word itself is a slot number and not a place in memory.
  */
 void *x1_PACK_getAttr(FpkFcvPack *pack, int index) {
     int signature;
-    int entry_count;
-    int entry_index;
-    u32 *entries;
-    u32 *entry_pointer;
-    u32 *format2_pointer;
 
     if (pack != 0) {
         signature = pack->magic & FPK_MAGIC_MASK;
         if (signature == FPK_MAGIC) {
-            entries = pack->entries;
-            entry_count = pack->entry_count;
-            if ((pack->magic & FPK_RELOCATED_MASK) == 0) {
-                if (pack->format == 2) {
-                    entry_index = 0;
-                    if (entry_count > 0) {
-                        format2_pointer = entries;
-                        do {
-                            u32 entry = *format2_pointer;
-                            if (entry != 0) {
-                                *format2_pointer = entry + pack->data_offset + (u32)pack;
-                            }
-                            entry_index++;
-                            format2_pointer++;
-                        } while (entry_index < entry_count);
-                    }
-                } else {
-                    if (entry_count > 0) {
-                        entry_pointer = entries;
-                        entry_index = entry_count;
-                        do {
-                            u32 entry = *entry_pointer;
-                            if (entry != 0) {
-                                *entry_pointer = entry + (u32)pack;
-                            }
-                            entry_index--;
-                            entry_pointer++;
-                        } while (entry_index != 0);
-                    }
-                }
-                pack->magic |= FPK_RELOCATED;
-            }
-
-            if (index >= 0 && index < entry_count) {
-                u32 *attribute_entry = &pack->entries[entry_count];
-                return (void *)attribute_entry[index];
+            if (index >= 0 && index < pack->entry_count) {
+                return fpkSlotAt(pack, index);
             }
         } else if (signature == FCV_MAGIC) {
             return 0;
@@ -280,36 +121,18 @@ void *x1_PACK_getAttr(FpkFcvPack *pack, int index) {
 }
 
 /*
- * Undoes the pointer relocation of a relocated FPK pack: entries become offsets
- * from base_address again (format 2 entries are left as they are) and the
- * relocated flag is cleared. Returns the pack for an FCV pack, otherwise 0.
+ * The original turned the addresses of a relocated FPK pack back into offsets
+ * from base_address here and cleared the mark in the magic word. A pack is
+ * never changed now, so nothing is left to undo. Returns the pack for an FCV
+ * pack, otherwise 0, as before.
  */
 void *x1_PACK_unlink(FpkFcvPack *pack, int base_address) {
-    u32 signature;
-    int entry_count;
-    u32 *entries;
-    u32 *entry_pointer;
-
+    (void)base_address;
     if (pack != 0) {
-        signature = pack->magic;
-        if ((signature & FPK_MAGIC_MASK) == FPK_MAGIC) {
-            entries = pack->entries;
-            entry_count = pack->entry_count;
-            if ((signature & FPK_RELOCATED_MASK) != 0) {
-                if (pack->format != 2 && entry_count > 0) {
-                    entry_pointer = entries;
-                    do {
-                        if (*entry_pointer != 0) {
-                            *entry_pointer -= base_address;
-                        }
-                        entry_count--;
-                        entry_pointer++;
-                    } while (entry_count != 0);
-                    signature = pack->magic;
-                }
-                pack->magic = signature & FPK_MAGIC_MASK;
-            }
-        } else if ((signature & FPK_MAGIC_MASK) == FCV_MAGIC) {
+        if ((pack->magic & FPK_MAGIC_MASK) == FPK_MAGIC) {
+            return 0;
+        }
+        if ((pack->magic & FPK_MAGIC_MASK) == FCV_MAGIC) {
             return pack;
         }
     }
@@ -317,52 +140,20 @@ void *x1_PACK_unlink(FpkFcvPack *pack, int base_address) {
 }
 
 /*
- * Returns the entry count of an FPK pack, relocating its offsets on first
- * access (format 2 and later use the data_offset form). An FCV pack counts as
- * 1; a null pack or an unknown magic gives 0.
+ * Returns the entry count of an FPK pack. An FCV pack counts as 1; a null pack
+ * or an unknown magic gives 0. In the original this function could also be the
+ * first to relocate a pack, and it then added data_offset to the entries of a
+ * format 3 pack as well, which would have moved every entry by four bytes. It
+ * was only ever called on packs that were relocated already. With nothing
+ * relocated, that case no longer exists.
  */
 u32 x1_PACK_getSize(FpkFcvPack *pack) {
     u32 signature;
-    int entry_count;
-    int entry_index;
-    u32 *entries;
-    u32 *entry_pointer;
-    u32 *format2_pointer;
 
     if (pack != 0) {
         signature = pack->magic & FPK_MAGIC_MASK;
         if (signature == FPK_MAGIC) {
-            entries = pack->entries;
-            entry_count = pack->entry_count;
-            if ((pack->magic & FPK_RELOCATED_MASK) == 0) {
-                if (pack->format >= 2) {
-                    entry_index = 0;
-                    if (entry_count > 0) {
-                        format2_pointer = entries;
-                        do {
-                            if (*format2_pointer != 0) {
-                                *format2_pointer = *format2_pointer + pack->data_offset + (u32)pack;
-                            }
-                            entry_index++;
-                            format2_pointer++;
-                        } while (entry_index < entry_count);
-                    }
-                } else {
-                    if (entry_count > 0) {
-                        entry_pointer = entries;
-                        entry_index = entry_count;
-                        do {
-                            if (*entry_pointer != 0) {
-                                *entry_pointer += (u32)pack;
-                            }
-                            entry_index--;
-                            entry_pointer++;
-                        } while (entry_index != 0);
-                    }
-                }
-                pack->magic |= FPK_RELOCATED;
-            }
-            return (u32)entry_count;
+            return (u32)pack->entry_count;
         }
         if (signature == FCV_MAGIC) {
             return 1;
@@ -404,7 +195,9 @@ FpkAnimationEntry *x1_ANM_resetDefault(AnmDefaultState *state, FpkFcvPack *pack)
  * to the start of the playback direction. Returns the entry, or 0.
  */
 FpkAnimationEntry *x1_ANM_resetTime(AnmClock *clock) {
-    FcvAttributeState attributes;
+    FCV2Pack attributes;
+    const FcvPlaybackRange *playback_range;
+    const FcvPlaybackRange *reset_range;
     FpkAnimationEntry *entry;
     float frame_duration;
     float speed;
@@ -416,23 +209,25 @@ FpkAnimationEntry *x1_ANM_resetTime(AnmClock *clock) {
         clock->reverse_limit = entry->first_frame * frame_duration;
         clock->forward_limit = entry->last_frame * frame_duration;
         if (entry->format >= 2) {
-            attributes.attribute_index = clock->attribute_index;
-            x1_FCV2_readAttribute(&attributes, entry->attributes);
-            if (attributes.playback_range != 0) {
-                clock->reverse_limit = attributes.playback_range->first_frame * frame_duration;
-                clock->forward_limit = attributes.playback_range->last_frame * frame_duration;
-                clock->speed = attributes.playback_range->speed * 0.03125f * frame_duration;
+            attributes.attribute_id = clock->attribute_index;
+            x1_FCV2_readAttribute(&attributes, &entry->attributes);
+            playback_range = attributes.attribute_flagged;
+            reset_range = attributes.attribute_unflagged;
+            if (playback_range != 0) {
+                clock->reverse_limit = playback_range->first_frame * frame_duration;
+                clock->forward_limit = playback_range->last_frame * frame_duration;
+                clock->speed = playback_range->speed * 0.03125f * frame_duration;
             }
-            if (attributes.reset_range != 0) {
-                u16 first_frame = attributes.reset_range->first_frame;
-                u16 last_frame = attributes.reset_range->last_frame;
+            if (reset_range != 0) {
+                u16 first_frame = reset_range->first_frame;
+                u16 last_frame = reset_range->last_frame;
                 clock->reset_high = last_frame * frame_duration;
                 clock->reset_low = first_frame * frame_duration;
             } else {
                 clock->reset_low = clock->reverse_limit;
                 clock->reset_high = clock->forward_limit;
             }
-            clock->attribute_data = attributes.attribute_data;
+            clock->attribute_data = attributes.curve_attribute;
         }
         speed = clock->speed;
         if (speed == 0.0f) {
@@ -455,7 +250,9 @@ FpkAnimationEntry *x1_ANM_resetTime(AnmClock *clock) {
  * wait_duration past the start frame. Returns the entry, or 0.
  */
 FpkAnimationEntry *x1_ANM_resetPack(AnmClock *clock) {
-    FcvAttributeState attributes;
+    FCV2Pack attributes;
+    const FcvPlaybackRange *playback_range;
+    const FcvPlaybackRange *reset_range;
     FpkAnimationEntry *entry;
     float frame_duration;
     float speed;
@@ -468,23 +265,25 @@ FpkAnimationEntry *x1_ANM_resetPack(AnmClock *clock) {
         clock->reverse_limit = entry->first_frame * frame_duration;
         clock->forward_limit = entry->last_frame * frame_duration;
         if (entry->format >= 2) {
-            attributes.attribute_index = clock->attribute_index;
-            x1_FCV2_readAttribute(&attributes, entry->attributes);
-            if (attributes.playback_range != 0) {
-                clock->reverse_limit = attributes.playback_range->first_frame * frame_duration;
-                clock->forward_limit = attributes.playback_range->last_frame * frame_duration;
-                clock->speed = attributes.playback_range->speed * 0.03125f * frame_duration;
+            attributes.attribute_id = clock->attribute_index;
+            x1_FCV2_readAttribute(&attributes, &entry->attributes);
+            playback_range = attributes.attribute_flagged;
+            reset_range = attributes.attribute_unflagged;
+            if (playback_range != 0) {
+                clock->reverse_limit = playback_range->first_frame * frame_duration;
+                clock->forward_limit = playback_range->last_frame * frame_duration;
+                clock->speed = playback_range->speed * 0.03125f * frame_duration;
             }
-            if (attributes.reset_range != 0) {
-                u16 first_frame = attributes.reset_range->first_frame;
-                u16 last_frame = attributes.reset_range->last_frame;
+            if (reset_range != 0) {
+                u16 first_frame = reset_range->first_frame;
+                u16 last_frame = reset_range->last_frame;
                 clock->reset_high = last_frame * frame_duration;
                 clock->reset_low = first_frame * frame_duration;
             } else {
                 clock->reset_low = clock->reverse_limit;
                 clock->reset_high = clock->forward_limit;
             }
-            clock->attribute_data = attributes.attribute_data;
+            clock->attribute_data = attributes.curve_attribute;
         }
         speed = clock->speed;
         if (speed == 0.0f) {
@@ -515,7 +314,9 @@ FpkAnimationEntry *x1_ANM_resetPack(AnmClock *clock) {
  * or 0.
  */
 FpkAnimationEntry *x1_ANM_resetTimeInterp(AnmClock *clock) {
-    FcvAttributeState attributes;
+    FCV2Pack attributes;
+    const FcvPlaybackRange *playback_range;
+    const FcvPlaybackRange *reset_range;
     FpkAnimationEntry *entry;
     float frame_duration;
     float speed;
@@ -527,23 +328,25 @@ FpkAnimationEntry *x1_ANM_resetTimeInterp(AnmClock *clock) {
         clock->reverse_limit = entry->first_frame * frame_duration;
         clock->forward_limit = entry->last_frame * frame_duration;
         if (entry->format >= 2) {
-            attributes.attribute_index = clock->attribute_index;
-            x1_FCV2_readAttribute(&attributes, entry->attributes);
-            if (attributes.playback_range != 0) {
-                clock->reverse_limit = attributes.playback_range->first_frame * frame_duration;
-                clock->forward_limit = attributes.playback_range->last_frame * frame_duration;
-                clock->speed = attributes.playback_range->speed * 0.03125f * frame_duration;
+            attributes.attribute_id = clock->attribute_index;
+            x1_FCV2_readAttribute(&attributes, &entry->attributes);
+            playback_range = attributes.attribute_flagged;
+            reset_range = attributes.attribute_unflagged;
+            if (playback_range != 0) {
+                clock->reverse_limit = playback_range->first_frame * frame_duration;
+                clock->forward_limit = playback_range->last_frame * frame_duration;
+                clock->speed = playback_range->speed * 0.03125f * frame_duration;
             }
-            if (attributes.reset_range != 0) {
-                u16 first_frame = attributes.reset_range->first_frame;
-                u16 last_frame = attributes.reset_range->last_frame;
+            if (reset_range != 0) {
+                u16 first_frame = reset_range->first_frame;
+                u16 last_frame = reset_range->last_frame;
                 clock->reset_high = last_frame * frame_duration;
                 clock->reset_low = first_frame * frame_duration;
             } else {
                 clock->reset_low = clock->reverse_limit;
                 clock->reset_high = clock->forward_limit;
             }
-            clock->attribute_data = attributes.attribute_data;
+            clock->attribute_data = attributes.curve_attribute;
         }
         speed = clock->speed;
         if (speed == 0.0f) {
@@ -574,7 +377,9 @@ FpkAnimationEntry *x1_ANM_resetTimeInterp(AnmClock *clock) {
  * or 0.
  */
 FpkAnimationEntry *x1_ANM_reset(AnmClock *clock, FpkFcvPack *pack) {
-    FcvAttributeState attributes;
+    FCV2Pack attributes;
+    const FcvPlaybackRange *playback_range;
+    const FcvPlaybackRange *reset_range;
     FpkAnimationEntry *entry;
     float frame_duration;
     float speed;
@@ -588,23 +393,25 @@ FpkAnimationEntry *x1_ANM_reset(AnmClock *clock, FpkFcvPack *pack) {
         clock->reverse_limit = entry->first_frame * frame_duration;
         clock->forward_limit = entry->last_frame * frame_duration;
         if (entry->format >= 2) {
-            attributes.attribute_index = clock->attribute_index;
-            x1_FCV2_readAttribute(&attributes, entry->attributes);
-            if (attributes.playback_range != 0) {
-                clock->reverse_limit = attributes.playback_range->first_frame * frame_duration;
-                clock->forward_limit = attributes.playback_range->last_frame * frame_duration;
-                clock->speed = attributes.playback_range->speed * 0.03125f * frame_duration;
+            attributes.attribute_id = clock->attribute_index;
+            x1_FCV2_readAttribute(&attributes, &entry->attributes);
+            playback_range = attributes.attribute_flagged;
+            reset_range = attributes.attribute_unflagged;
+            if (playback_range != 0) {
+                clock->reverse_limit = playback_range->first_frame * frame_duration;
+                clock->forward_limit = playback_range->last_frame * frame_duration;
+                clock->speed = playback_range->speed * 0.03125f * frame_duration;
             }
-            if (attributes.reset_range != 0) {
-                u16 first_frame = attributes.reset_range->first_frame;
-                u16 last_frame = attributes.reset_range->last_frame;
+            if (reset_range != 0) {
+                u16 first_frame = reset_range->first_frame;
+                u16 last_frame = reset_range->last_frame;
                 clock->reset_high = last_frame * frame_duration;
                 clock->reset_low = first_frame * frame_duration;
             } else {
                 clock->reset_low = clock->reverse_limit;
                 clock->reset_high = clock->forward_limit;
             }
-            clock->attribute_data = attributes.attribute_data;
+            clock->attribute_data = attributes.curve_attribute;
         }
         speed = clock->speed;
         if (speed == 0.0f) {

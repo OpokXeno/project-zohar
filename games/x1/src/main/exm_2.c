@@ -3,6 +3,8 @@
 #include "main/exm_2.h"
 #include "main/matrix_print.h"
 #include "main/xgl_2.h"
+#include "main/jnt.h"
+#include "main/act_1.h"
 
 /* SHAKE_ANGLE_MAX/SHAKE_ANGLE_MIN are the two clamp values, +/- 2*pi. */
 #define SHAKE_ANGLE_MAX 6.2831855f
@@ -16,22 +18,6 @@
 
 #define EXM_WIND_WAVE_STEP 1.3f
 #define EXM_WAVE_RAD_STEP 0.5f
-
-typedef struct EXM_WindFrame {
-    unsigned char unmodeled_00[0x54];
-    float angle; /* +0x54, read by EXM_GetWindPower */
-} EXM_WindFrame;
-
-typedef struct EXM_WindUnit {
-    unsigned char unmodeled_000[0x720];
-    float axis_cos; /* +0x720 */
-    unsigned char unmodeled_724[0x1c];
-    float axis_sin; /* +0x740 */
-    unsigned char unmodeled_744[0x0c];
-    float position[3]; /* +0x750 */
-    unsigned char unmodeled_75c[0x820 - 0x75c];
-    EXM_WindFrame *frame; /* +0x820 */
-} EXM_WindUnit;
 
 void x1_MATRIX_identity4s(Matrix4 destination);
 static EXM_WindState _wind;
@@ -50,14 +36,17 @@ UnitSequenceEntry x1_unitSequence[MAP_UNIT_COUNT] = {0};
 
 /*
  * Writes the point at position, pushed by the current wind, into result[0..2].
- * unit supplies the axis rotation and the optional frame. With the wind off or
- * an unknown mode, only result[0] is written, with position[0].
+ * unit is the work area of the skeleton being evaluated: its root matrix gives
+ * the axis rotation and the root position, and its owner, when it has one, the
+ * yaw of the actor. With the wind off or an unknown mode, only result[0] is
+ * written, with position[0].
  */
-void x1_EXM_GetWindPower(float *result, const EXM_WindUnit *unit, const float *position) {
+void x1_EXM_GetWindPower(float *result, const JntWork *unit, const float *position) {
     DoublewordAlignedVector4 force;
     Vector4 *force_vector;
     Matrix4 matrix;
-    EXM_WindFrame *frame;
+    const Actor *frame;
+    const float *unit_position = unit->root_matrix.elements[3];
     float power;
     float scale;
     float axis_cos;
@@ -70,8 +59,8 @@ void x1_EXM_GetWindPower(float *result, const EXM_WindUnit *unit, const float *p
     } else {
         wave += EXM_WIND_WAVE_STEP;
         power = x1_xglSin(wind->shake_rad - wave) * wave;
-        axis_cos = unit->axis_cos;
-        axis_sin = unit->axis_sin;
+        axis_cos = unit->root_matrix.elements[0][0];
+        axis_sin = unit->root_matrix.elements[2][0];
         switch (wind->mode) {
         case EXM_WIND_DIRECTIONAL:
             scale = wind->direction.w * (power * wind->shake_power + 1.0f);
@@ -82,9 +71,9 @@ void x1_EXM_GetWindPower(float *result, const EXM_WindUnit *unit, const float *p
             force_vector = &force;
             break;
         case EXM_WIND_POINT:
-            force.x = unit->position[0] + position[0] * axis_cos + position[2] * axis_sin - wind->direction.x;
-            force.y = unit->position[1] + position[1] - wind->direction.y;
-            force.z = unit->position[2] + position[2] * axis_cos - position[0] * axis_sin - wind->direction.z;
+            force.x = unit_position[0] + position[0] * axis_cos + position[2] * axis_sin - wind->direction.x;
+            force.y = unit_position[1] + position[1] - wind->direction.y;
+            force.z = unit_position[2] + position[2] * axis_cos - position[0] * axis_sin - wind->direction.z;
             x1_xglVectorNormal(&force, &force);
             scale = wind->direction.w * (power * wind->shake_power + 1.0f);
             force.x *= scale;
@@ -96,12 +85,12 @@ void x1_EXM_GetWindPower(float *result, const EXM_WindUnit *unit, const float *p
         }
         x = force_vector->x * axis_cos - force_vector->z * axis_sin;
         z = force_vector->z * axis_cos + force_vector->x * axis_sin;
-        frame = unit->frame;
+        frame = unit->owner;
         /* Rotate the offset by the frame's yaw when the unit has one. */
         if (frame != 0) {
             x1_MATRIX_identity4s(matrix);
             x1_MATRIX_translate4s(matrix, x, 0.0f, z);
-            x1_MATRIX_rotY4s(matrix, -frame->angle);
+            x1_MATRIX_rotY4s(matrix, -frame->rotation.y);
             x = matrix[3][0];
             z = matrix[3][2];
         }

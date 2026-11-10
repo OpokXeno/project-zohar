@@ -2,26 +2,22 @@
 #define INCLUDE_MAIN_JNT_H
 
 #include "shared.h"
+#include "main/fcv2.h"
 
 typedef struct JntMatrix JntMatrix;
 
 /*
- * JNT_getStaticVal2/JNT_getVal2 index this type by joint slot
- * (`matrix_buffer + index*sizeof(JntMatrix)`, `sll ...,0x6`), so its size is
- * evidenced as 0x40 bytes. The joint tables are read as 4x4 floats by the
- * motion code and as a flat float[16] by JC_face and friends (the w-column
- * stores at [3], [7], [11]). The original accessed them through a union of
- * both views (alias set 0): JC_face/JC_setParent* only reproduce the store
- * order against the quadword copies that way. Unlike xgl_2.h's Matrix there
- * is no quadword member, since that would 16-align the records inside
- * JntWork (shifting every later field).
+ * One joint matrix, 0x40 bytes. The joint tables are read as 4x4 floats by the
+ * motion code and as a flat float[16] by JC_face and the hair code. The record
+ * has the 16-byte alignment of the vector library's matrices, which receive
+ * its address.
  */
 struct JntMatrix {
     union {
         Matrix4 elements;
         float flat[16];
     };
-};
+} __attribute__((aligned(16)));
 
 typedef JntMatrix *JntMatrixBuffer;
 
@@ -41,15 +37,13 @@ typedef struct JntHairIdSource {
     int attribute_size;
 } JntHairIdSource;
 
+/* One link of the chain that is being collected between a chain root and its chain end. */
 typedef struct JntChainSlot {
-    struct FcvPackAttribute *attribute; /* 0x00 */
-    unsigned char unmodeled_04[0x0c];
-    Vector4 translation; /* 0x10 */
-    Vector4 scale;       /* 0x20 */
-    Vector4 rotation;    /* 0x30 */
+    struct FcvPackAttribute *attribute;
+    Vector4 translation;
+    Vector4 scale;
+    Vector4 rotation;
 } JntChainSlot;
-
-typedef struct JntProductionOwner JntProductionOwner;
 
 typedef struct JntTransformRecord {
     Vector4 translation;
@@ -60,119 +54,152 @@ typedef struct JntProducer JntProducer;
 
 typedef struct JntInterruptElement JntInterruptElement;
 
+/*
+ * The sampled values of one joint, kept between the sampling pass and the matrix pass.
+ * interrupt_channel is the index, in the producer, of the consumer that runs before this
+ * joint's matrix is built, or 0. attribute_data is the channel record of the curve set that
+ * gave the values.
+ */
 struct JntInterruptElement {
-    Vector4 scale;     /* 0x00 */
-    float rotation[3]; /* 0x10 */
+    Vector4 scale;
+    float rotation[3];
     unsigned char unmodeled_1c[4];
-    Vector4 translation; /* 0x20 */
+    Vector4 translation;
     unsigned short key;
-    unsigned short interrupt_channel; /* 0x32, the channel that interrupts this element */
+    unsigned short interrupt_channel;
     void *attribute_data;
-    unsigned char unmodeled_38[8];
 };
 
+/* The number of joint elements the work area holds. The original kept the work area at the
+ * start of a 16 KiB block and let the elements run to the block's end, which gave room for
+ * 223 of them. The largest skeleton on the disc has 208 joints. */
+#define JNT_ELEMENT_LIMIT 223
+
+/*
+ * The work area of the skeleton code. One skeleton is evaluated at a time, so there is one
+ * work area. It is a runtime structure with real pointers: JNT_getWork returns it, and no
+ * code may assume an offset inside it.
+ *
+ *   pack                 the cursor that walks the curve set, and the key of the skeleton
+ *                        name the curve set was made for (pack.attribute_hash).
+ *   current_index        the joint being sampled or built.
+ *   flags                JNT_setFlags writes it and JNT_getFlags reads it. The motion step
+ *                        sets it before a production and reads it afterwards.
+ *   chain_slots          the links collected since the last chain root.
+ *   chain_base_index     the joint of the last chain root. The hair code keeps its own
+ *                        group base in the same variable (saved_index) and reads it as the
+ *                        hair type code.
+ *   transform_basis      the basis and origin of the chain. The hair code calls it
+ *                        saved_matrix.
+ *   matrix_buffer        the joint matrices being written, one per joint.
+ *   interp_matrix        the previous pose and interpolation its weight (JNT_setInterpMatrix).
+ *   static_value_records, value_records
+ *                        the two record tables of JNT_setCurve, one record per joint.
+ *   attribute_key        the key of the skeleton's own name.
+ *   current_value        the hair tag of the skeleton.
+ *   attribute_name       the skeleton's name. The hair code calls it hair_joint_name.
+ *   animation_flags      the clock flags (JNT_animSetFlags).
+ *   elements             the sampled values, one per joint. It points at element_storage.
+ *   channel_start_index  the inherit channel (flag 0x8000), -1 until it is reached.
+ */
 struct JntWork {
-    JntProducer *producer;  /* +0x000 */
-    unsigned short *x1_cursor; /* +0x004: FCV2 packed-curve state */
-    unsigned char unmodeled_008[0x10 - 0x08];
-    unsigned int requested_attribute_key; /* 0x10 */
-    unsigned char unmodeled_014[0x28 - 0x14];
+    JntProducer *producer;
+    FCV2Pack pack;
     struct JntHairIdSource *hair_id_source;
-    /*
-     * JNT_getStaticVal2/JNT_getVal2 read this as the default matrix slot for
-     * their CUR_MATRIX_Get call and unconditionally increment it once per
-     * call (`lw/sw ...,44($.)`).
-     */
-    int current_index;                 /* 0x2C */
-    struct JntStaticChannel *channels; /* +0x030 */
+    int current_index;
+    struct JntStaticChannel *channels;
     void *model;
-    /*
-     * General flags word: JNT_setFlags writes it and JNT_getFlags reads it
-     * (`sw $4,56($1)` / `lw $2,56($2)` off the 0x70000000 base). Callers
-     * ACT_resetMatrix, ACT_updateMotionSub, ACT_modelDrawSub, ACT_setMotion
-     * and ACT_setMotion2 read and write it around the joint update.
-     */
-    unsigned int flags;           /* +0x038 */
-    unsigned short channel_index; /* +0x03c */
-    unsigned char unmodeled_03e[2];
-    Vector4 root_translation;    /* +0x040 */
-    Vector4 root_rotation;       /* +0x050 */
-    Vector4 root_scale;          /* +0x060 */
-    Vector4 channel_translation; /* 0x070 */
-    Vector4 channel_rotation;    /* 0x080 */
-    Vector4 channel_scale;       /* 0x090 */
-    /* 0x0A0: 0x40-byte chain records; logical capacity is unrecovered. */
+    unsigned int flags;
+    unsigned short channel_index;
+    Vector4 root_translation;
+    Vector4 root_rotation;
+    Vector4 root_scale;
+    Vector4 channel_translation;
+    Vector4 channel_rotation;
+    Vector4 channel_scale;
     JntChainSlot chain_slots[16];
-    unsigned char unmodeled_4a0[0x4bc - 0x4a0];
     JntMatrixSelect matrix_select;
-    unsigned short matrix_index; /* +0x4c0 */
-    short chain_base_index;      /* 0x4C2 */
-    unsigned char unmodeled_4c4[0x4d0 - 0x4c4];
-    Matrix4 transform_basis; /* 0x4D0: basis and chain origin */
-    unsigned char unmodeled_510[0x720 - 0x510];
+    unsigned short matrix_index;
+    union {
+        short chain_base_index;
+        short saved_index;
+        short hair_type_code;
+    };
+    union {
+        Matrix4 transform_basis;
+        JntMatrix saved_matrix;
+    };
     JntMatrix root_matrix;
     JntMatrix interpolation_root;
-    /*
-     * JNT_getStaticVal2/JNT_getVal2 read this as the matrix table their
-     * CUR_MATRIX_Set/Get calls index by joint slot (`lw ...,1952($.)`);
-     * JNT_setMatrix/JNT_setMatrix2 write it through JNT_MATRIX_BUFFER_OFFSET
-     * above (same 0x7A0 slot, kept as a raw offset there for the codegen
-     * reason given on that macro).
-     */
-    JntMatrix *matrix_buffer;                     /* 0x7A0 */
-    JntMatrixBuffer interp_matrix;                /* 0x7A4, JNT_setInterpMatrix */
-    JntTransformRecord (*static_value_records)[]; /* 0x7A8, JNT_setCurve arg0; read by JNT_getStaticVal */
-    void *value_records;                          /* 0x7AC, JNT_setCurve arg1; read by JNT_getVal */
-    Matrix4 root_correction;                      /* 0x7B0 */
+    JntMatrix *matrix_buffer;
+    JntMatrixBuffer interp_matrix;
+    JntTransformRecord *static_value_records;
+    JntTransformRecord *value_records;
+    Matrix4 root_correction;
     unsigned int attribute_key;
-    unsigned int attribute_difference; /* 0x7F4 */
-    unsigned char unmodeled_7f8[4];
-    float current_frame;                 /* +0x7fc */
-    float interpolation;                 /* 0x800, JNT_setInterpMatrix */
-    float chain_length;                  /* 0x804 */
-    struct JntChannelTag *current_value; /* +0x808: an attribute's tag words */
-    char *attribute_name;                /* +0x80c */
-    /*
-     * JNT_animSetFlags writes the animation flags word at 0x810 and
-     * JNT_setClipR writes the clipping radius right after it at 0x814;
-     * ACT_updateMotionSub supplies both (JNT_animSetFlags also from
-     * ACT_modelDrawSub).
-     */
-    unsigned int animation_flags; /* +0x810 */
-    float clip_radius;            /* 0x814 */
+    unsigned int attribute_difference;
+    float current_frame;
+    float interpolation;
+    float chain_length;
+    struct JntChannelTag *current_value;
+    union {
+        char *attribute_name;
+        signed char *hair_joint_name;
+    };
+    unsigned int animation_flags;
+    float clip_radius;
     JntInterruptElement *elements;
-    int channel_start_index;   /* +0x81c: the inherit channel (flag 0x8000), -1 until it is reached */
-    JntProductionOwner *owner; /* +0x820 */
-    unsigned char unmodeled_824[0x0c];
-    JntInterruptElement default_element; /* +0x830: default element storage */
+    int channel_start_index;
+    struct Actor *owner;
+    JntInterruptElement element_storage[JNT_ELEMENT_LIMIT];
 };
 
 typedef struct JntWork JntWork;
 
 typedef struct JntStaticChannel JntStaticChannel;
 
-typedef void *(*JntProductionConsumer)(JntWork *work, JntStaticChannel *channels, int argument);
+/*
+ * A consumer of a joint production. The argument is the one given to JNT_addConsumer: an
+ * actor for the look-at consumers, an attachment for the attach consumers.
+ */
+typedef void *(*JntProductionConsumer)(JntWork *work, JntStaticChannel *channels, void *argument);
 
 /*
- * The joint producer embedded in Actor at +0x790 (Actor.jointProducer, the
- * only producer JNT_initProducer is given). Its tail words are the actor's
- * per-model caches that JNT_initProducer resets: ACT_getAccessories caches
- * JNT_getAccessories in accessory_joints, ACT_getMoveElement caches
- * JNT_getMoveElement in move_element_id (-1 = not looked up yet).
+ * The consumers a producer may name. A producer does not hold function addresses: it holds
+ * indices into this table. The original stored the addresses and, before each call, checked
+ * that the address was word aligned and inside the program's code. The check is now that
+ * the index names a registered entry. Index 0 is "no consumer".
+ */
+#define JNT_CONSUMER_NONE 0
+#define JNT_CONSUMER_TABLE_SIZE 32
+
+/* Returns the index of a consumer, registering it when it is new. A null consumer, or a new
+ * one when the table is full, gives JNT_CONSUMER_NONE. */
+int x1_JNT_registerConsumer(JntProductionConsumer consumer);
+
+/* Returns the consumer registered under an index, or null when the index names none. */
+JntProductionConsumer x1_JNT_consumerAt(int index);
+
+/*
+ * The joint producer embedded in Actor (Actor.jointProducer, the only producer
+ * JNT_initProducer is given). Its tail members are the actor's per-model caches that
+ * JNT_initProducer resets: ACT_getAccessories caches JNT_getAccessories in
+ * accessory_joints, ACT_getMoveElement caches JNT_getMoveElement in
+ * move_element_id (-1 = not looked up yet).
  */
 struct JntProducer {
-    int count; /* 0x00 */
+    int count;
     int consumer_ids[8];
-    JntProductionConsumer consumers[8]; /* 0x24, called by JNT_startProduction */
-    int consumer_arguments[8];          /* 0x44 */
-    int pending_output;                 /* 0x64: work->flags after a production; ACT_updateMotionSub tests 0x10/0x40 */
-    struct ActorAccessoryJointTable *accessory_joints; /* 0x68 */
-    int move_element_id;                               /* 0x6C */
-    /* 0x70: entries in deferred_limits; JNT_startProduction clears it and
-     * JNT_getVal2/JNT_getVal_HOGE2 append the shape binding descriptors that
-     * follow a channel's rotation-limit header, which ACT_modelDrawSub walks. */
+    int consumers[8];            /* indices of the consumer table, called by JNT_startProduction */
+    void *consumer_arguments[8];
+    int pending_output;          /* work->flags after a production; ACT_updateMotionSub tests 0x10/0x40 */
+    struct ActorAccessoryJointTable *accessory_joints;
+    int move_element_id;
+    /* Entries in deferred_limits; JNT_startProduction clears it and the matrix
+     * builders append the shape binding descriptors that follow a channel's
+     * rotation-limit header, which ACT_modelDrawSub walks. */
     int deferred_count;
-    struct ActorShapeBinding *deferred_limits[8]; /* 0x74 */
+    struct ActorShapeBinding *deferred_limits[8];
 };
 
 typedef struct JntMoveResource {
@@ -191,14 +218,26 @@ struct JntStaticChannel {
     int rotation_limits_offset;
     unsigned char unmodeled_08[6];
     unsigned short matrix_index; /* 0x0E */
-    Vector4 translation;         /* 0x10: quadword translation payload */
+    Vector4 translation;         /* 0x10 */
     JntRotationPayload rotate;   /* 0x20 */
     unsigned char unmodeled_2C[0x0C];
     float translation_direction; /* 0x38: sign selects the chain direction */
     unsigned char unmodeled_3c[4];
 };
 
-int x1_JNT_addConsumer(JntProducer *producer, int consumer_id, JntProductionConsumer consumer, int argument);
+_Static_assert(sizeof(JntHairIdSource) == 0x14, "disc layout");
+_Static_assert(sizeof(struct JntStaticChannel) == 0x40, "disc layout");
+
+/* The hair tag of a skeleton (the payload of its type 5 attribute record). */
+typedef struct JntChannelTag {
+    int word_count; /* 0x00: the record's length in words, never 0 on the disc */
+    int tag;        /* 0x04 */
+} JntChannelTag;
+
+/* Returns the work area. */
+JntWork *x1_JNT_getWork(void);
+
+int x1_JNT_addConsumer(JntProducer *producer, int consumer_id, JntProductionConsumer consumer, void *argument);
 
 JntStaticChannel *x1_JNT_resetMatrix(JntWork *work, JntStaticChannel *channel);
 

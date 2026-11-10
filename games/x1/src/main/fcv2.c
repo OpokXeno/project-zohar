@@ -38,10 +38,6 @@ struct FCVPack {
     s16 key_index;
 };
 
-typedef struct FCV2DataHeader {
-    u32 signature;
-} FCV2DataHeader;
-
 typedef struct FCVKeyFrame {
     f32 frame;
     f32 in_tangent;
@@ -76,39 +72,6 @@ typedef struct FCVFloatSample {
     FCV2SampleValues values;
 } FCVFloatSample;
 
-typedef struct FCV2AttributeRecord {
-    u16 size;
-    u16 type;
-    u32 payload_words[2];
-} FCV2AttributeRecord;
-
-typedef struct FCV2AttributeStream {
-    u32 byte_size;
-    FCV2AttributeRecord records[1];
-} FCV2AttributeStream;
-
-typedef struct FCV2CurveData {
-    FCV2DataHeader common;
-    u16 format;
-    u16 frame_count;
-    u16 first_frame;
-    u16 last_frame;
-    s16 frame_offset;
-    FCV2AttributeStream attributes;
-} FCV2CurveData;
-
-typedef struct FCV2Attribute {
-    u16 size;
-    u16 type;
-    u8 payload[12];
-} FCV2Attribute;
-
-typedef struct FCV2KeyHeader {
-    u16 key_count;
-    u16 type_flags;
-    f32 value_or_spline_data;
-} FCV2KeyHeader;
-
 static f32 FCV_getPackVal2f(FCVPack *pack, s32 keyCount, f32 frame);
 
 static f32 FCV2_getVal(void *output, void *data, s32 key, f32 frame);
@@ -123,9 +86,9 @@ static f32 FCV2_getPackVal(FCV2Pack *pack, void *key_data, s32 key_count, f32 fr
 
 static f32 fcv2Step = 0.033333335f;
 
-static FCV2Attribute defaultAttr;
-
-static FCV2Attribute defaultAttr = {.size = 0, .type = 0, .payload = {255, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}};
+/* The record FCV2_getPackAttribute returns where the stream holds no channel record. Its
+ * channel flags are the end marker, so the channel list ends there. */
+static FcvPackAttribute defaultAttr = {.size = 0, .type = 0, .channel_flags = 0xFFFF};
 
 /*
  * Evaluates a key-frame curve at frame. The low nibble of interpolation_modes
@@ -865,14 +828,18 @@ f32 x1_FCV2_getValue(FCV2Value *curve, f32 frame) {
 }
 
 /*
- * key is zeroed unconditionally, then forwarded to FCV2_getVal as its
- * output parameter only while walking a spline (curve->type == 3);
- * FCV2_getValue's equivalent call passes a null output there instead.
+ * Evaluates a curve like FCV2_getValue and reports in *key whether the frame landed on a
+ * key of a spline run: 1 when it did, 0 otherwise. The original stored the key's address
+ * in *key. The callers only test it against zero, and an address does not fit an int.
  */
 f32 x1_FCV2_getValueAndKey(s32 *key, FCV2Value *curve, f32 frame) {
     *key = 0;
     if (curve->type == 3) {
-        return FCV2_getVal(key, &curve->value, curve->x1_cursor, frame);
+        FCV2Sample *found = 0;
+        f32 value = FCV2_getVal(&found, &curve->value, curve->x1_cursor, frame);
+
+        *key = found != 0;
+        return value;
     }
     if (curve->type == 1) {
         return curve->value;
@@ -937,7 +904,7 @@ void x1_FCV2_readAttribute(FCV2Pack *pack, FCV2AttributeStream *attributes) {
 
 /* Returns 0 when data starts with the "FCV" signature, 1 for null and 2 otherwise. */
 int x1_FCV2_checkData(void *data) {
-    FCV2DataHeader *header;
+    FCV2CurveData *header;
 
     if (data == 0) {
         return 1;
@@ -1002,13 +969,13 @@ void x1_FCV2_resetPack(FCV2Pack *pack, FCV2CurveData *curve) {
  * Returns the type 4 attribute at *cursor and advances the cursor past it.
  * Any other record yields defaultAttr and leaves the cursor in place.
  */
-FCV2Attribute *x1_FCV2_getPackAttribute(void **x1_cursor) {
-    FCV2Attribute *attribute = *x1_cursor;
-    FCV2Attribute *result;
+FcvPackAttribute *x1_FCV2_getPackAttribute(void **x1_cursor) {
+    FcvPackAttribute *attribute = *x1_cursor;
+    FcvPackAttribute *result;
 
     if (attribute->type == 4) {
         result = attribute;
-        *x1_cursor = &attribute->payload[attribute->size];
+        *x1_cursor = (u8 *)attribute + 4 + attribute->size;
     } else {
         result = &defaultAttr;
     }

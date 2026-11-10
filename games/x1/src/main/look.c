@@ -56,8 +56,6 @@ static inline void look_copy_matrix(Matrix4 destination, Matrix4 source) {
  * Returns the arc sine of value: pi/2 minus sqrt(1 - value) times a cubic in value.
  */
 float x1_xglAsin(float value) {
-    /* __builtin_sqrtf keeps the inline sqrt.s and the NaN-path call to sqrtf;
-     * a plain sqrtf() call compiles differently. */
     float root = __builtin_sqrtf(1.0f - value);
     float result;
     float cubic = xglAsin_cubic;
@@ -76,7 +74,6 @@ float x1_xglAsin(float value) {
 
 /* Moves *angle one step of limit toward zero; an angle within limit of zero becomes 0. */
 void x1_look_limit(float *angle, float limit) {
-    /* __builtin_fabsf keeps the absolute value inline (abs.s) instead of calling fabsf. */
     if (__builtin_fabsf(*angle) < limit) {
         *angle = 0.0f;
         return;
@@ -91,7 +88,6 @@ void x1_look_limit(float *angle, float limit) {
 
 /* Moves *angle toward target by at most step; it snaps to target when within one step. */
 void x1_look_limit_add(float *angle, float target, float step) {
-    /* __builtin_fabsf keeps the absolute value inline (abs.s). */
     float delta = *angle - target;
 
     if (__builtin_fabsf(delta) < step) {
@@ -173,7 +169,8 @@ void x1_LOOK_target_doit(void) {}
  * Joint continuation: adds a z rotation to the joint element, aimed at the look place
  * or limited when there is no place.
  */
-void *x1_LOOK_sebo_cont(LookJointWork *work, void *channels, LookCharacter *x1_actor) {
+void *x1_LOOK_sebo_cont(JntWork *work, JntStaticChannel *channels, void *argument) {
+    LookCharacter *x1_actor = argument;
     Matrix4 matrix;
     Matrix4 rootMatrix;
     LookAlignedVector4 place;
@@ -181,7 +178,7 @@ void *x1_LOOK_sebo_cont(LookJointWork *work, void *channels, LookCharacter *x1_a
 
     if (x1_actor != 0) {
         float weight = x1_actor->lookWeight;
-        LookJointElement *element = &work->elements[work->jointIndex];
+        LookJointElement *element = &work->elements[work->current_index];
 
         if (!(__builtin_fabsf(weight) < LOOK_SEBO_MIN_WEIGHT)) {
 
@@ -195,8 +192,8 @@ void *x1_LOOK_sebo_cont(LookJointWork *work, void *channels, LookCharacter *x1_a
                         float *angle;
 
                         place.v.w = 1.0f;
-                        look_copy_matrix(matrix, work->matrixBuffer[work->jointIndex - 1]);
-                        look_copy_matrix(rootMatrix, work->rootMatrix);
+                        look_copy_matrix(matrix, work->matrix_buffer[work->current_index - 1].elements);
+                        look_copy_matrix(rootMatrix, work->root_matrix.elements);
                         matrix[0][3] = 0.0f;
                         matrix[1][3] = 0.0f;
                         matrix[2][3] = 0.0f;
@@ -229,7 +226,8 @@ void *x1_LOOK_sebo_cont(LookJointWork *work, void *channels, LookCharacter *x1_a
 }
 
 /* Joint continuation for the head: aims it at the look place and adds its rotation to the joint element. */
-void *x1_LOOK_head_cont(LookJointWork *work, void *channels, LookCharacter *x1_actor) {
+void *x1_LOOK_head_cont(JntWork *work, JntStaticChannel *channels, void *argument) {
+    LookCharacter *x1_actor = argument;
     Matrix4 matrix;
     Matrix4 rootMatrix;
     LookAlignedVector4 place;
@@ -243,19 +241,18 @@ void *x1_LOOK_head_cont(LookJointWork *work, void *channels, LookCharacter *x1_a
     if (x1_actor != 0) {
         weight = x1_actor->lookWeight;
         x1_actor->headFlags &= ~0x80U;
-        element = &work->elements[work->jointIndex];
+        element = &work->elements[work->current_index];
         if (!(__builtin_fabsf(weight) < LOOK_HEAD_MIN_WEIGHT)) {
             if (weight <= 0.0f)
                 weight = 1.0f;
             /* Compose the joint's world matrix and store the head position. */
-            x1_CUR_MATRIX_Set(work->matrixBuffer[work->jointIndex - 1]);
+            x1_CUR_MATRIX_Set(work->matrix_buffer[work->current_index - 1].elements);
             x1_CUR_MATRIX_Txyz4s(&element->translation);
-            x1_CUR_MATRIX_Rzyx4s((const int *)element->rotation); /* COP2 takes the raw float words, as in jnt.c */
+            x1_CUR_MATRIX_Rzyx4s((const int *)element->rotation); /* the angles are passed as their float bits, as in jnt.c */
             x1_CUR_MATRIX_Get(currentMatrix);
             x1_MATRIX_convert4(matrix, currentMatrix);
-            x1_MATRIX_convert4(rootMatrix, work->rootMatrix);
+            x1_MATRIX_convert4(rootMatrix, work->root_matrix.elements);
             x1_xglMatrixMul(matrix, rootMatrix, matrix);
-            /* The SDK copies the joint's translated row through one scratch register. */
             QuadwordCopy(&x1_actor->headPosition, matrix[3]);
             x1_actor->headPositionValid = 1;
             x1_actor->headPosition.y += LOOK_HEAD_POSITION_Y_OFFSET;
@@ -304,12 +301,14 @@ void *x1_LOOK_head_cont(LookJointWork *work, void *channels, LookCharacter *x1_a
  * order. */
 static float s_fEyeOffset = 0.0f;
 
-void *x1_LOOK_eyeL_cont(LookJointWork *work, void *channels, LookCharacter *x1_actor) {
+void *x1_LOOK_eyeL_cont(JntWork *work, JntStaticChannel *channels, void *argument) {
+    LookCharacter *x1_actor = argument;
     s_fEyeOffset = LOOK_EYE_L_OFFSET;
     return x1_LOOK_eye_cont(work, channels, x1_actor, 0);
 }
 
-void *x1_LOOK_eyeR_cont(LookJointWork *work, void *channels, LookCharacter *x1_actor) {
+void *x1_LOOK_eyeR_cont(JntWork *work, JntStaticChannel *channels, void *argument) {
+    LookCharacter *x1_actor = argument;
     s_fEyeOffset = LOOK_EYE_R_OFFSET;
     return x1_LOOK_eye_cont(work, channels, x1_actor, 1);
 }
@@ -348,7 +347,7 @@ void *x1_LOOK_eye_cont(LookJointWork *work, void *channels, LookCharacter *x1_ac
     if (x1_actor != 0) {
         eyeWeight = x1_actor->worldPosition.w;
         controlled = 0;
-        element = work->elements + work->jointIndex;
+        element = work->elements + work->current_index;
         eyes = x1_actor->eyes;
         pitchScale = 1.0f;
         yawScale = pitchScale;
@@ -422,8 +421,8 @@ void *x1_LOOK_eye_cont(LookJointWork *work, void *channels, LookCharacter *x1_ac
         /* Aim the eye at the look place; without one, pull the angles toward zero. */
         if (look_get_place(x1_actor, &targetPlace) == 0) {
             targetPlace.v.w = 1.0f;
-            look_copy_matrix(jointMatrix, work->matrixBuffer[work->jointIndex - 1]);
-            look_copy_matrix(rootMatrix, work->rootMatrix);
+            look_copy_matrix(jointMatrix, work->matrix_buffer[work->current_index - 1].elements);
+            look_copy_matrix(rootMatrix, work->root_matrix.elements);
             jointMatrix[0][3] = 0.0f;
             jointMatrix[1][3] = 0.0f;
             jointMatrix[2][3] = 0.0f;

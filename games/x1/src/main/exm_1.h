@@ -1,5 +1,4 @@
-/* exm_1.h: TU-local declarations of main/tu267 (src/main/exm_1.c).
- */
+/* Declarations of src/main/exm_1.c. */
 #ifndef SRC_MAIN_EXM_1_H
 #define SRC_MAIN_EXM_1_H
 
@@ -10,21 +9,16 @@
 #include "main/matrix_print.h"
 
 /*
- * The actor record is Actor (main/act_1.h). EXM_InitMovedHair,
- * EXM_OnMovedHair, EXM_OffMovedHair and EXM_SetDelayMovedHair (this unit,
- * main/tu267) use its moved-hair fields on one entry of the 64-entry `actor`
- * array (main 0x0043c1e0, 0xa70-byte stride):
- *   +0xa40 moved_hair_mode: EXM_OnMovedHair sets 2, EXM_OffMovedHair sets 0,
- *          EXM_InitMovedHair defaults to 2; JNT_computeMatrix reads it with
- *          lbu (0x00314b70).
- *   +0xa44 moved_hair_delay: EXM_SetDelayMovedHair overwrites it from $f12,
- *          EXM_InitMovedHair defaults it to 0.5f; JNT_computeMatrix reads it
- *          as a float (0x00314c24).
- *   +0xa50 moved_hair_sway: a four-float state JNT_computeMatrix filters
- *          every frame (0x00314bb0..0x00314c88, lwc1/swc1); EXM_InitMovedHair
- *          clears all four elements.
- *   +0xa60 previous_joint_matrices: the union member EXM_CalcExMotion reads as
- *          the owner's previous motion matrices (statea60 in ACT_init).
+ * The actor record is Actor (main/act_1.h). EXM_InitMovedHair, EXM_OnMovedHair,
+ * EXM_OffMovedHair and EXM_SetDelayMovedHair use its moved-hair members:
+ *   moved_hair_mode: EXM_OnMovedHair sets 2, EXM_OffMovedHair sets 0,
+ *          EXM_InitMovedHair defaults to 2. JNT_computeMatrix reads it.
+ *   moved_hair_delay: EXM_SetDelayMovedHair sets it, EXM_InitMovedHair
+ *          defaults it to 0.5f. JNT_computeMatrix reads it.
+ *   moved_hair_sway: a four-float state JNT_computeMatrix filters every frame.
+ *          EXM_InitMovedHair clears all four elements.
+ *   previous_joint_matrices: the joint matrices of the owner's last
+ *          production, which EXM_CalcExMotion reads as the previous pose.
  */
 
 typedef struct ExHairTypeSelection {
@@ -130,7 +124,7 @@ float x1_UnduCheck(const void *position, void *velocity, ExGroundQuery *query);
 static int EXM_CheckExCollision(ExMotionJointWork *work, const float position[3], const Matrix4 jointMatrix,
                                 ExCollisionRequest *request);
 
-void x1_EXM_GetWindPower(float output[3], ExMotionJointWork *work, const float input[3], const float parent_position[4]);
+void x1_EXM_GetWindPower(float *result, const ExMotionJointWork *unit, const float *position);
 
 static ExCollisionPrimitive abelcol[3];
 
