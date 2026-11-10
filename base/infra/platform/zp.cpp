@@ -88,8 +88,7 @@ int zp_init(const char *app_name) {
     SDL_SetAppMetadata(g.app_name.c_str(), nullptr, nullptr);
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD | SDL_INIT_EVENTS)) {
         /* Tools and tests run without a display: time and folders still work. */
-        zlog_write(log_channel(), ZLOG_WARN, "video start failed (%s), continuing without a display",
-                   SDL_GetError());
+        zlog_write(log_channel(), ZLOG_WARN, "video start failed (%s), continuing without a display", SDL_GetError());
         if (!SDL_Init(SDL_INIT_EVENTS))
             return Z_ERROR_GENERIC;
     }
@@ -166,8 +165,7 @@ int zp_window_set_mode(ZpWindow *w, int mode, int display, int width, int height
         }
         SDL_SetWindowSize(w->window, w->windowed_width, w->windowed_height);
         if (display >= 0)
-            SDL_SetWindowPosition(w->window, SDL_WINDOWPOS_CENTERED_DISPLAY(id),
-                                  SDL_WINDOWPOS_CENTERED_DISPLAY(id));
+            SDL_SetWindowPosition(w->window, SDL_WINDOWPOS_CENTERED_DISPLAY(id), SDL_WINDOWPOS_CENTERED_DISPLAY(id));
         SDL_SyncWindow(w->window);
         w->mode = ZP_WINDOWED;
         return w->mode;
@@ -194,8 +192,7 @@ int zp_window_set_mode(ZpWindow *w, int mode, int display, int width, int height
             w->mode = ZP_EXCLUSIVE;
             return w->mode;
         }
-        zlog_write(log_channel(), ZLOG_WARN, "exclusive fullscreen refused (%s), using borderless",
-                   SDL_GetError());
+        zlog_write(log_channel(), ZLOG_WARN, "exclusive fullscreen refused (%s), using borderless", SDL_GetError());
     }
 
     SDL_SetWindowFullscreenMode(w->window, nullptr);
@@ -227,7 +224,8 @@ int zp_window_native_handle(ZpWindow *w, ZpNativeHandle *out) {
     out->b = 0;
 #if defined(SDL_PLATFORM_WIN32)
     out->a = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr);
-    out->b = reinterpret_cast<uintptr_t>(SDL_GetPointerProperty(props, SDL_PROP_WINDOW_WIN32_INSTANCE_POINTER, nullptr));
+    out->b =
+        reinterpret_cast<uintptr_t>(SDL_GetPointerProperty(props, SDL_PROP_WINDOW_WIN32_INSTANCE_POINTER, nullptr));
     if (out->a)
         out->kind = ZP_NATIVE_WIN32;
 #elif defined(SDL_PLATFORM_MACOS)

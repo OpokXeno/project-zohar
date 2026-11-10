@@ -1,0 +1,125 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x86_64
+            os: ubuntu-24.04
+          - name: windows-x86_64
+            os: windows-2022
+          - name: macos-arm64
+            os: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install tools (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build clang lld \
+            libwayland-dev libxkbcommon-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev \
+            libxi-dev libxfixes-dev libxss-dev libxtst-dev libegl1-mesa-dev libgl1-mesa-dev \
+            libgles2-mesa-dev libasound2-dev libpulse-dev libpipewire-0.3-dev libdbus-1-dev \
+            libudev-dev libdecor-0-dev mesa-utils libgl1-mesa-dri
+
+      - name: Install tools (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ninja llvm
+
+      - name: Install tools (Windows)
+        if: runner.os == 'Windows'
+        run: choco install ninja llvm -y
+
+      - name: Cache fetched dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            third_party/_cache
+            build/release/_deps
+          key: deps-${{ matrix.name }}-${{ hashFiles('cmake/Dependencies.cmake') }}
+
+      - name: Configure
+        run: cmake --preset release -DZOHAR_SYSTEM_SDL=OFF
+
+      - name: Build
+        run: cmake --build --preset release
+
+      - name: Test
+        # Software OpenGL stands in for a graphics card on the Linux runner.
+        # A graphics path that the runner lacks skips its test.
+        run: ctest --test-dir build/release --output-on-failure
+        env:
+          SDL_VIDEODRIVER: dummy
+
+  format:
+    name: formatting
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check formatting
+        run: |
+          sudo apt-get update && sudo apt-get install -y clang-format
+          git ls-files '*.c' '*.h' '*.cpp' | xargs clang-format --dry-run --Werror
+
+  rules:
+    name: repository rules
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Include rules
+        run: python3 tools/ci/check_includes.py .
+      - name: Legal scan of the sources
+        run: python3 tools/ci/legal_scan.py source .
+
+  sanitizers:
+    name: address sanitizer
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build clang libwayland-dev libxkbcommon-dev libx11-dev libxext-dev \
+            libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libegl1-mesa-dev libgl1-mesa-dev \
+            libgles2-mesa-dev libasound2-dev libdbus-1-dev libudev-dev
+      - name: Build
+        run: |
+          cmake --preset asan -DZOHAR_SYSTEM_SDL=OFF
+          cmake --build --preset asan
+      - name: Test
+        run: ctest --preset asan -LE gpu
+        env:
+          SDL_VIDEODRIVER: dummy
+
+  gcc:
+    name: gcc build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build g++ libwayland-dev libxkbcommon-dev libx11-dev libxext-dev \
+            libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libegl1-mesa-dev libgl1-mesa-dev \
+            libgles2-mesa-dev libasound2-dev libdbus-1-dev libudev-dev
+      - name: Build
+        run: |
+          cmake --preset gcc -DZOHAR_SYSTEM_SDL=OFF
+          cmake --build --preset gcc
+      - name: Test
+        run: ctest --preset gcc -LE gpu
+        env:
+          SDL_VIDEODRIVER: dummy

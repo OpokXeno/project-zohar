@@ -28,7 +28,8 @@ Result compare(const uint8_t *a, const uint8_t *b, int width, int height, int ch
         }
     }
     if (result.compared_pixels > 0) {
-        result.differing_share = static_cast<double>(result.differing_pixels) / static_cast<double>(result.compared_pixels);
+        result.differing_share =
+            static_cast<double>(result.differing_pixels) / static_cast<double>(result.compared_pixels);
         result.mean_error = static_cast<double>(error_sum) / (static_cast<double>(result.compared_pixels) * 3.0);
     }
 
@@ -45,7 +46,8 @@ Result compare(const uint8_t *a, const uint8_t *b, int width, int height, int ch
             size_t at = stack.back();
             stack.pop_back();
             size++;
-            int x = static_cast<int>(at % static_cast<size_t>(width)), y = static_cast<int>(at / static_cast<size_t>(width));
+            int x = static_cast<int>(at % static_cast<size_t>(width)),
+                y = static_cast<int>(at / static_cast<size_t>(width));
             const int nx[4] = {x - 1, x + 1, x, x}, ny[4] = {y, y, y - 1, y + 1};
             for (int k = 0; k < 4; k++) {
                 if (nx[k] < 0 || ny[k] < 0 || nx[k] >= width || ny[k] >= height)

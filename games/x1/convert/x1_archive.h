@@ -1,7 +1,7 @@
 /* Episode I disc archives: the directory walker and data access across pieces.
  *
- * An archive group is a directory piece (XENOSAGA.n0) followed by data pieces
- * (XENOSAGA.n1 and up) that the game treats as one run of 2048-byte sectors. */
+ * An archive group is a directory piece (extension n0) followed by data pieces
+ * (extensions n1 and up) that the game treats as one run of 2048-byte sectors. */
 #ifndef ZOHAR_X1_ARCHIVE_H
 #define ZOHAR_X1_ARCHIVE_H
 
@@ -14,8 +14,8 @@
 namespace x1 {
 
 struct ArchiveFile {
-    std::string path;       /* full game path, for example data\font1.tex */
-    uint32_t sector = 0;    /* from the start of the directory piece */
+    std::string path;    /* full game path, for example data\font1.tex */
+    uint32_t sector = 0; /* from the start of the directory piece */
     uint32_t stored_size = 0;
     uint32_t unpacked_size = 0; /* equals stored_size when not packed */
     bool packed = false;

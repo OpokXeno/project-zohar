@@ -19,7 +19,13 @@ typedef struct ZrGpuDevice ZrGpuDevice;
 typedef struct ZrGpuTexture ZrGpuTexture;
 typedef struct ZrGpuPipeline ZrGpuPipeline;
 
-enum { ZR_GPU_BACKEND_DEFAULT = 0, ZR_GPU_BACKEND_VULKAN, ZR_GPU_BACKEND_GL, ZR_GPU_BACKEND_METAL, ZR_GPU_BACKEND_DX12 };
+enum {
+    ZR_GPU_BACKEND_DEFAULT = 0,
+    ZR_GPU_BACKEND_VULKAN,
+    ZR_GPU_BACKEND_GL,
+    ZR_GPU_BACKEND_METAL,
+    ZR_GPU_BACKEND_DX12
+};
 enum { ZR_GPU_FORMAT_RGBA8 = 0, ZR_GPU_FORMAT_DEPTH24_STENCIL8 = 1 };
 enum {
     ZR_GPU_USAGE_SAMPLED = 1 << 0,
@@ -29,8 +35,8 @@ enum {
 };
 
 /* Blend selectors, with the original's meaning: color = (A - B) * C + D. */
-enum { ZR_BLEND_CS = 0, ZR_BLEND_CD = 1, ZR_BLEND_ZERO = 2 };  /* A, B and D */
-enum { ZR_BLEND_AS = 0, ZR_BLEND_AD = 1, ZR_BLEND_FIX = 2 };   /* C */
+enum { ZR_BLEND_CS = 0, ZR_BLEND_CD = 1, ZR_BLEND_ZERO = 2 }; /* A, B and D */
+enum { ZR_BLEND_AS = 0, ZR_BLEND_AD = 1, ZR_BLEND_FIX = 2 };  /* C */
 enum { ZR_DEPTH_ALWAYS = 0, ZR_DEPTH_GEQUAL = 1, ZR_DEPTH_GREATER = 2, ZR_DEPTH_NEVER = 3 };
 /* The mask bit: the top alpha bit of the original frame buffer, kept in the stencil buffer. */
 enum { ZR_MASK_TEST_OFF = 0, ZR_MASK_TEST_SET = 1, ZR_MASK_TEST_CLEAR = 2 };
@@ -41,13 +47,13 @@ enum { ZR_TOPOLOGY_TRIANGLES = 0, ZR_TOPOLOGY_LINES = 1, ZR_TOPOLOGY_POINTS = 2 
 typedef struct ZrGpuPipelineDesc {
     uint8_t blend_enable;
     uint8_t blend_a, blend_b, blend_c, blend_d;
-    uint8_t depth_test;  /* ZR_DEPTH_ */
+    uint8_t depth_test; /* ZR_DEPTH_ */
     uint8_t depth_write;
-    uint8_t mask_test;   /* ZR_MASK_TEST_ */
-    uint8_t mask_write;  /* ZR_MASK_WRITE_ */
-    uint8_t color_mask;  /* ZR_COLOR_MASK_ bits */
-    uint8_t topology;    /* ZR_TOPOLOGY_ */
-    uint8_t has_depth;   /* the pass has a depth and mask attachment */
+    uint8_t mask_test;  /* ZR_MASK_TEST_ */
+    uint8_t mask_write; /* ZR_MASK_WRITE_ */
+    uint8_t color_mask; /* ZR_COLOR_MASK_ bits */
+    uint8_t topology;   /* ZR_TOPOLOGY_ */
+    uint8_t has_depth;  /* the pass has a depth and mask attachment */
 } ZrGpuPipelineDesc;
 
 /* A screen-space vertex. x and y are pixels of the target in the original's
@@ -64,19 +70,25 @@ typedef struct ZrGpuVertex {
 /* Texture functions and alpha tests, numbered as in the original. */
 enum { ZR_TFX_MODULATE = 0, ZR_TFX_DECAL = 1, ZR_TFX_HIGHLIGHT = 2, ZR_TFX_HIGHLIGHT2 = 3 };
 enum {
-    ZR_ATEST_NEVER = 0, ZR_ATEST_ALWAYS = 1, ZR_ATEST_LESS = 2, ZR_ATEST_LEQUAL = 3,
-    ZR_ATEST_EQUAL = 4, ZR_ATEST_GEQUAL = 5, ZR_ATEST_GREATER = 6, ZR_ATEST_NOTEQUAL = 7
+    ZR_ATEST_NEVER = 0,
+    ZR_ATEST_ALWAYS = 1,
+    ZR_ATEST_LESS = 2,
+    ZR_ATEST_LEQUAL = 3,
+    ZR_ATEST_EQUAL = 4,
+    ZR_ATEST_GEQUAL = 5,
+    ZR_ATEST_GREATER = 6,
+    ZR_ATEST_NOTEQUAL = 7
 };
 enum { ZR_SAMPLER_LINEAR = 1 << 0, ZR_SAMPLER_CLAMP_U = 1 << 1, ZR_SAMPLER_CLAMP_V = 1 << 2 };
 
 typedef struct ZrGpuDrawParams {
-    uint8_t tfx;            /* ZR_TFX_, used when a texture is given */
-    uint8_t tcc;            /* 1: the texture's alpha takes part */
-    uint8_t alpha_test;     /* ZR_ATEST_. Pixels that fail are discarded */
+    uint8_t tfx;        /* ZR_TFX_, used when a texture is given */
+    uint8_t tcc;        /* 1: the texture's alpha takes part */
+    uint8_t alpha_test; /* ZR_ATEST_. Pixels that fail are discarded */
     uint8_t alpha_ref;
     uint8_t alpha_test_invert; /* discard the pixels that pass instead (second draw of a two-draw state) */
     uint8_t fog_enable;
-    uint8_t fix;            /* blend constant, 128 is 1.0 */
+    uint8_t fix; /* blend constant, 128 is 1.0 */
     uint8_t fog_r, fog_g, fog_b;
     uint8_t scissor_enable;
     int scissor_x, scissor_y, scissor_w, scissor_h;
@@ -112,9 +124,9 @@ typedef struct ZrGpuUiList {
 } ZrGpuUiList;
 
 typedef struct ZrGpuPresentDesc {
-    int filter;                           /* ZR_PRESENT_ */
-    int dest_x, dest_y, dest_w, dest_h;   /* rectangle of the window in pixels, 0 size = whole window */
-    const ZrGpuUiList *ui;                /* may be null */
+    int filter;                         /* ZR_PRESENT_ */
+    int dest_x, dest_y, dest_w, dest_h; /* rectangle of the window in pixels, 0 size = whole window */
+    const ZrGpuUiList *ui;              /* may be null */
 } ZrGpuPresentDesc;
 
 typedef struct ZrGpuInfo {

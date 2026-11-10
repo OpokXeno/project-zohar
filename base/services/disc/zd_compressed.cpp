@@ -60,10 +60,9 @@ class IndexedBlocks final : public SectorSource {
                 return Z_ERROR_IO;
             if (lz4) {
                 /* The packed size may include alignment padding, so a partial decode is accepted. */
-                int n = LZ4_decompress_safe_partial(reinterpret_cast<const char *>(packed.data()),
-                                                    reinterpret_cast<char *>(block.data()),
-                                                    static_cast<int>(packed_size), static_cast<int>(block_size),
-                                                    static_cast<int>(block_size));
+                int n = LZ4_decompress_safe_partial(
+                    reinterpret_cast<const char *>(packed.data()), reinterpret_cast<char *>(block.data()),
+                    static_cast<int>(packed_size), static_cast<int>(block_size), static_cast<int>(block_size));
                 if (n != static_cast<int>(block_size))
                     return Z_ERROR_CORRUPT;
             } else {

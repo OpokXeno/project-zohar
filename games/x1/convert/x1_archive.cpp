@@ -15,28 +15,88 @@ const uint8_t kRecordLengthMask = 0x3F;
 const size_t kMaxDepth = 16;
 } // namespace
 
+namespace {
+
+struct RootEntry {
+    std::string name;
+    ZdExtent extent;
+};
+
+void collect_root(void *user, const char *name, const ZdExtent *extent) {
+    if (!extent->is_directory)
+        static_cast<std::vector<RootEntry> *>(user)->push_back({name, *extent});
+}
+
+/* An archive piece is a root file whose extension is two digits: the group and the piece.
+ * The boot executable has the same shape and is told apart by its name in the boot
+ * configuration. The pieces are found by shape so that no title appears in this code. */
+bool piece_numbers(const std::string &name, int *group, int *piece, std::string *stem) {
+    size_t dot = name.rfind('.');
+    if (dot == std::string::npos || name.size() != dot + 3)
+        return false;
+    char g = name[dot + 1], p = name[dot + 2];
+    if (g < '0' || g > '9' || p < '0' || p > '9')
+        return false;
+    *group = g - '0';
+    *piece = p - '0';
+    *stem = name.substr(0, dot);
+    return true;
+}
+
+} // namespace
+
 int ArchiveGroup::open(ZdDisc *disc, int group) {
     disc_ = disc;
     pieces_.clear();
     files_.clear();
+    ZdDiscInfo info;
+    zd_info(disc, &info);
+    std::vector<RootEntry> root;
+    int result = zd_list(disc, "", collect_root, &root);
+    if (result != Z_OK)
+        return result;
+    /* The stem shared by the most piece-shaped files names the archive set. */
+    std::string archive_stem;
+    size_t best = 0;
+    for (const RootEntry &candidate : root) {
+        int g, p;
+        std::string stem;
+        if (candidate.name == info.boot_file || !piece_numbers(candidate.name, &g, &p, &stem))
+            continue;
+        size_t count = 0;
+        for (const RootEntry &other : root) {
+            int og, op;
+            std::string other_stem;
+            if (other.name != info.boot_file && piece_numbers(other.name, &og, &op, &other_stem) && other_stem == stem)
+                count++;
+        }
+        if (count > best) {
+            best = count;
+            archive_stem = stem;
+        }
+    }
     uint64_t sector = 0;
     for (int piece = 0; piece < 10; piece++) {
-        char name[32];
-        std::snprintf(name, sizeof(name), "XENOSAGA.%d%d", group, piece);
-        ZdExtent extent;
-        if (zd_find_file(disc, name, &extent) != Z_OK)
+        const RootEntry *found = nullptr;
+        for (const RootEntry &entry : root) {
+            int g, p;
+            std::string stem;
+            if (piece_numbers(entry.name, &g, &p, &stem) && stem == archive_stem && g == group && p == piece)
+                found = &entry;
+        }
+        if (!found)
             break;
-        if (extent.size % ZD_SECTOR_SIZE != 0)
+        if (found->extent.size % ZD_SECTOR_SIZE != 0)
             return Z_ERROR_CORRUPT;
-        pieces_.push_back({extent, sector});
-        sector += extent.size / ZD_SECTOR_SIZE;
+        pieces_.push_back({found->extent, sector});
+        sector += found->extent.size / ZD_SECTOR_SIZE;
     }
     if (pieces_.empty())
         return Z_ERROR_NOT_FOUND;
     total_sectors_ = sector;
 
     uint8_t first[ZD_SECTOR_SIZE];
-    int result = read_bytes(0, first, sizeof(first));
+    result = read_bytes(0, first, sizeof(first));
     if (result != Z_OK)
         return result;
     directory_sectors_ = first[0];
@@ -80,15 +140,16 @@ int ArchiveGroup::parse_directory(const std::vector<uint8_t> &directory) {
         }
         file.path.append(reinterpret_cast<const char *>(&directory[pos + 1]), length - 1);
         const uint8_t *p = &directory[pos + length];
-        file.sector = static_cast<uint32_t>(p[0]) | (static_cast<uint32_t>(p[1]) << 8) |
-                      (static_cast<uint32_t>(p[2]) << 16);
+        file.sector =
+            static_cast<uint32_t>(p[0]) | (static_cast<uint32_t>(p[1]) << 8) | (static_cast<uint32_t>(p[2]) << 16);
         file.stored_size = static_cast<uint32_t>(p[3]) | (static_cast<uint32_t>(p[4]) << 8) |
                            (static_cast<uint32_t>(p[5]) << 16) | (static_cast<uint32_t>(p[6]) << 24);
         file.packed = packed;
         file.unpacked_size = packed ? (static_cast<uint32_t>(p[7]) | (static_cast<uint32_t>(p[8]) << 8) |
                                        (static_cast<uint32_t>(p[9]) << 16))
                                     : file.stored_size;
-        uint64_t end_sector = file.sector + (static_cast<uint64_t>(file.stored_size) + ZD_SECTOR_SIZE - 1) / ZD_SECTOR_SIZE;
+        uint64_t end_sector =
+            file.sector + (static_cast<uint64_t>(file.stored_size) + ZD_SECTOR_SIZE - 1) / ZD_SECTOR_SIZE;
         if (file.sector < directory_sectors_ || end_sector > total_sectors_)
             return Z_ERROR_CORRUPT;
         files_.push_back(std::move(file));

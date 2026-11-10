@@ -8,10 +8,10 @@
 namespace imgcmp {
 
 struct Thresholds {
-    int channel_difference = 8;        /* a pixel differs when any channel differs by more than this */
-    double differing_share = 0.005;    /* at most this share of the compared pixels may differ */
-    int largest_cluster = 64;          /* pixels in the largest connected group of differing pixels */
-    double mean_error = 1.0;           /* mean absolute channel difference */
+    int channel_difference = 8;     /* a pixel differs when any channel differs by more than this */
+    double differing_share = 0.005; /* at most this share of the compared pixels may differ */
+    int largest_cluster = 64;       /* pixels in the largest connected group of differing pixels */
+    double mean_error = 1.0;        /* mean absolute channel difference */
 };
 
 struct Result {

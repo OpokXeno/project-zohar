@@ -97,7 +97,7 @@ void apply_datum(ZcfgOption *o, const toml_datum_t &d) {
     case ZCFG_INT:
         if (d.type == TOML_INT64)
             result = (d.u.int64 < INT32_MIN || d.u.int64 > INT32_MAX) ? Z_ERROR_RANGE
-                                                                       : zcfg_set_int(o, static_cast<int>(d.u.int64));
+                                                                      : zcfg_set_int(o, static_cast<int>(d.u.int64));
         break;
     case ZCFG_ENUM:
         if (d.type == TOML_STRING)
@@ -128,8 +128,7 @@ void walk_table(ZcfgRegistry *r, const toml_datum_t &table, const std::string &p
         else if (value.type == TOML_TABLE)
             walk_table(r, value, key);
         else
-            zlog_write(log_channel(), ZLOG_WARN, "line %d: unknown option '%s' skipped", value.lineno,
-                       key.c_str());
+            zlog_write(log_channel(), ZLOG_WARN, "line %d: unknown option '%s' skipped", value.lineno, key.c_str());
     }
 }
 
@@ -167,8 +166,8 @@ ZcfgOption *zcfg_register_int(ZcfgRegistry *r, const char *key, int default_valu
     return o;
 }
 
-ZcfgOption *zcfg_register_enum(ZcfgRegistry *r, const char *key, int default_value, const char *const *names,
-                               int count, const ZcfgMeta *meta) {
+ZcfgOption *zcfg_register_enum(ZcfgRegistry *r, const char *key, int default_value, const char *const *names, int count,
+                               const ZcfgMeta *meta) {
     ZDBG_ASSERT(count > 0 && default_value >= 0 && default_value < count);
     ZcfgOption *o = add_option(r, key, ZCFG_ENUM, meta);
     if (!o)
@@ -181,8 +180,7 @@ ZcfgOption *zcfg_register_enum(ZcfgRegistry *r, const char *key, int default_val
     return o;
 }
 
-ZcfgOption *zcfg_register_string(ZcfgRegistry *r, const char *key, const char *default_value,
-                                 const ZcfgMeta *meta) {
+ZcfgOption *zcfg_register_string(ZcfgRegistry *r, const char *key, const char *default_value, const ZcfgMeta *meta) {
     ZcfgOption *o = add_option(r, key, ZCFG_STRING, meta);
     if (!o)
         return zcfg_find(r, key);

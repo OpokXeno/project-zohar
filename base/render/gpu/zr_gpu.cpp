@@ -356,8 +356,7 @@ ZrGpuPipeline *create_pipeline(ZrGpuDevice *d, const ZrGpuPipelineDesc &desc) {
     pd.vertex.bufferCount = 1;
     pd.vertex.buffers = &vertex_layout;
     static const WGPUPrimitiveTopology kTopology[3] = {WGPUPrimitiveTopology_TriangleList,
-                                                       WGPUPrimitiveTopology_LineList,
-                                                       WGPUPrimitiveTopology_PointList};
+                                                       WGPUPrimitiveTopology_LineList, WGPUPrimitiveTopology_PointList};
     pd.primitive.topology = kTopology[desc.topology % 3];
     pd.primitive.frontFace = WGPUFrontFace_CCW;
     pd.primitive.cullMode = WGPUCullMode_None;
@@ -612,8 +611,7 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
                 bound_pipeline = cmd.pipeline;
             }
             if (cmd.pipeline->uses_constant) {
-                WGPUColor constant = {cmd.blend_constant, cmd.blend_constant, cmd.blend_constant,
-                                      cmd.blend_constant};
+                WGPUColor constant = {cmd.blend_constant, cmd.blend_constant, cmd.blend_constant, cmd.blend_constant};
                 wgpuRenderPassEncoderSetBlendConstant(pass, &constant);
             }
             uint32_t offset = cmd.uniform * kUniformStride;
@@ -820,8 +818,8 @@ void zr_gpu_destroy(ZrGpuDevice *d) {
             wgpuRenderPipelineRelease(d->blit_pipeline);
         if (d->ui_pipeline)
             wgpuRenderPipelineRelease(d->ui_pipeline);
-        for (WGPUBuffer buffer : {d->vertex_buffer, d->uniform_buffer, d->ui_vertex_buffer, d->ui_index_buffer,
-                                  d->ui_uniform_buffer}) {
+        for (WGPUBuffer buffer :
+             {d->vertex_buffer, d->uniform_buffer, d->ui_vertex_buffer, d->ui_index_buffer, d->ui_uniform_buffer}) {
             if (buffer)
                 wgpuBufferRelease(buffer);
         }
@@ -1092,7 +1090,8 @@ int zr_gpu_read(ZrGpuDevice *d, ZrGpuTexture *from, int x, int y, int width, int
         const uint8_t *data = static_cast<const uint8_t *>(wgpuBufferGetConstMappedRange(staging, 0, size));
         if (data) {
             for (int row = 0; row < height; row++)
-                std::memcpy(static_cast<uint8_t *>(rgba_out) + static_cast<size_t>(row) * static_cast<size_t>(width) * 4,
+                std::memcpy(static_cast<uint8_t *>(rgba_out) +
+                                static_cast<size_t>(row) * static_cast<size_t>(width) * 4,
                             data + static_cast<size_t>(row) * row_bytes, static_cast<size_t>(width) * 4);
             result = Z_OK;
         }

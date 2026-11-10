@@ -1,0 +1,8 @@
+# Leaks inside system libraries that the project does not control.
+leak:libdbus-1
+leak:libfontconfig
+leak:libwayland
+leak:libEGL
+leak:libGLX
+leak:libnvidia
+leak:libvulkan

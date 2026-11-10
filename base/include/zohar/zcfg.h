@@ -31,10 +31,9 @@ void zcfg_registry_destroy(ZcfgRegistry *r);
 ZcfgOption *zcfg_register_bool(ZcfgRegistry *r, const char *key, bool default_value, const ZcfgMeta *meta);
 ZcfgOption *zcfg_register_int(ZcfgRegistry *r, const char *key, int default_value, int min, int max,
                               const ZcfgMeta *meta);
-ZcfgOption *zcfg_register_enum(ZcfgRegistry *r, const char *key, int default_value, const char *const *names,
-                               int count, const ZcfgMeta *meta);
-ZcfgOption *zcfg_register_string(ZcfgRegistry *r, const char *key, const char *default_value,
-                                 const ZcfgMeta *meta);
+ZcfgOption *zcfg_register_enum(ZcfgRegistry *r, const char *key, int default_value, const char *const *names, int count,
+                               const ZcfgMeta *meta);
+ZcfgOption *zcfg_register_string(ZcfgRegistry *r, const char *key, const char *default_value, const ZcfgMeta *meta);
 ZcfgOption *zcfg_register_float(ZcfgRegistry *r, const char *key, float default_value, float min, float max,
                                 const ZcfgMeta *meta);
 

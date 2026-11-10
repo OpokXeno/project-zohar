@@ -22,6 +22,16 @@ endif()
 add_library(zohar_warnings INTERFACE)
 target_compile_options(zohar_warnings INTERFACE -Wall -Wextra -Werror -Wno-unused-parameter)
 
+# Unused code of the static libraries is dropped at link time. This also removes
+# the imports that such code would bring in (the Rust runtime inside the graphics
+# library carries network functions that nothing calls).
+add_compile_options(-ffunction-sections -fdata-sections)
+if(APPLE)
+    add_link_options(-Wl,-dead_strip)
+elseif(NOT MSVC)
+    add_link_options(-Wl,--gc-sections)
+endif()
+
 if(ZOHAR_SANITIZE)
     add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer)
     add_link_options(-fsanitize=address,undefined)

@@ -305,8 +305,8 @@ static bool map_file(ZpkPack *pack, const char *path) {
     int wide_length = MultiByteToWideChar(CP_UTF8, 0, path, -1, nullptr, 0);
     std::vector<wchar_t> wide(static_cast<size_t>(wide_length));
     MultiByteToWideChar(CP_UTF8, 0, path, -1, wide.data(), wide_length);
-    pack->file = CreateFileW(wide.data(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
-                             FILE_ATTRIBUTE_NORMAL, nullptr);
+    pack->file =
+        CreateFileW(wide.data(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (pack->file == INVALID_HANDLE_VALUE)
         return false;
     LARGE_INTEGER size;
@@ -465,7 +465,8 @@ int zpk_read(const ZpkPack *pack, uint64_t index, uint64_t offset, void *out, si
     while (size > 0) {
         uint64_t number = offset / ZPK_CHUNK_SIZE;
         size_t in_chunk = static_cast<size_t>(offset % ZPK_CHUNK_SIZE);
-        size_t chunk_size = static_cast<size_t>(std::min<uint64_t>(ZPK_CHUNK_SIZE, entry_size - number * ZPK_CHUNK_SIZE));
+        size_t chunk_size =
+            static_cast<size_t>(std::min<uint64_t>(ZPK_CHUNK_SIZE, entry_size - number * ZPK_CHUNK_SIZE));
         size_t n = std::min(size, chunk_size - in_chunk);
         const uint8_t *c = chunks + number * kChunkRecordSize;
         uint64_t file_offset = get_u64(c);

@@ -13,15 +13,14 @@
 #include <cstring>
 
 static int usage() {
-    std::fprintf(stderr,
-                 "usage: zimgcmp <picture> <reference> [options]\n"
-                 "  --mask <file>       leave out the pixels that are black in this picture\n"
-                 "  --diff <file.png>   write a picture that marks the differing pixels\n"
-                 "  --channel <n>       channel difference that makes a pixel differ (default 8)\n"
-                 "  --share <percent>   allowed share of differing pixels (default 0.5)\n"
-                 "  --cluster <n>       allowed size of the largest group (default 64)\n"
-                 "  --mean <x>          allowed mean error (default 1.0)\n"
-                 "exit status: 0 pass, 1 fail, 2 bad input\n");
+    std::fprintf(stderr, "usage: zimgcmp <picture> <reference> [options]\n"
+                         "  --mask <file>       leave out the pixels that are black in this picture\n"
+                         "  --diff <file.png>   write a picture that marks the differing pixels\n"
+                         "  --channel <n>       channel difference that makes a pixel differ (default 8)\n"
+                         "  --share <percent>   allowed share of differing pixels (default 0.5)\n"
+                         "  --cluster <n>       allowed size of the largest group (default 64)\n"
+                         "  --mean <x>          allowed mean error (default 1.0)\n"
+                         "exit status: 0 pass, 1 fail, 2 bad input\n");
     return 2;
 }
 
@@ -71,8 +70,9 @@ int main(int argc, char **argv) {
     std::vector<uint8_t> diff;
     imgcmp::Result r = imgcmp::compare(a, b, aw, ah, 3, mask, thresholds, diff_path ? &diff : nullptr);
     std::printf("compared pixels:  %llu\n", static_cast<unsigned long long>(r.compared_pixels));
-    std::printf("differing pixels: %llu (%.4f%%, allowed %.4f%%)\n", static_cast<unsigned long long>(r.differing_pixels),
-                r.differing_share * 100.0, thresholds.differing_share * 100.0);
+    std::printf("differing pixels: %llu (%.4f%%, allowed %.4f%%)\n",
+                static_cast<unsigned long long>(r.differing_pixels), r.differing_share * 100.0,
+                thresholds.differing_share * 100.0);
     std::printf("largest cluster:  %d (allowed %d)\n", r.largest_cluster, thresholds.largest_cluster);
     std::printf("mean error:       %.4f (allowed %.4f)\n", r.mean_error, thresholds.mean_error);
     std::printf("result:           %s\n", r.pass ? "pass" : "fail");

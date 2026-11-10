@@ -53,8 +53,8 @@ const char *level_name(int level) {
 }
 
 void console_sink(void *, int channel, int level, const char *text) {
-    std::fprintf(level >= ZLOG_WARN ? stderr : stdout, "[%s] %s: %s\n", level_name(level),
-                 zlog_channel_name(channel), text);
+    std::fprintf(level >= ZLOG_WARN ? stderr : stdout, "[%s] %s: %s\n", level_name(level), zlog_channel_name(channel),
+                 text);
 }
 
 void file_sink(void *user, int channel, int level, const char *text) {
@@ -187,8 +187,8 @@ void zdbg_assert_fail(int kind, const char *file, int line, const char *text) {
     static const int channel = zlog_channel("assert");
     static const char *const kind_names[] = {"invariant", "limit", "original bug"};
     const char *kind_name = (kind >= 0 && kind <= 2) ? kind_names[kind] : "?";
-    zlog_write(channel, kind == ZDBG_KIND_INVARIANT ? ZLOG_ERROR : ZLOG_WARN, "%s: %s (%s:%d)",
-               kind_name, text, file, line);
+    zlog_write(channel, kind == ZDBG_KIND_INVARIANT ? ZLOG_ERROR : ZLOG_WARN, "%s: %s (%s:%d)", kind_name, text, file,
+               line);
     ZdbgAssertHandler handler;
     void *user;
     {

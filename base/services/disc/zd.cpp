@@ -52,8 +52,7 @@ class RawIso final : public SectorSource {
     int kind() const override { return ZD_KIND_ISO; }
     uint64_t sector_count() const override { return file.size() / ZD_SECTOR_SIZE; }
     int read(uint64_t lba, uint32_t count, void *out) override {
-        return file.read_at(lba * ZD_SECTOR_SIZE, out, static_cast<size_t>(count) * ZD_SECTOR_SIZE) ? Z_OK
-                                                                                                    : Z_ERROR_IO;
+        return file.read_at(lba * ZD_SECTOR_SIZE, out, static_cast<size_t>(count) * ZD_SECTOR_SIZE) ? Z_OK : Z_ERROR_IO;
     }
 };
 

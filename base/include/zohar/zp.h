@@ -25,8 +25,8 @@ typedef struct ZpDisplayInfo {
     char name[64];
     int x, y, width, height; /* desktop bounds */
     float content_scale;
-    int refresh_millihertz;  /* of the desktop mode, 0 if unknown */
-    int mode_count;          /* exclusive fullscreen modes available */
+    int refresh_millihertz; /* of the desktop mode, 0 if unknown */
+    int mode_count;         /* exclusive fullscreen modes available */
 } ZpDisplayInfo;
 
 typedef struct ZpDisplayMode {
@@ -53,18 +53,18 @@ enum {
     ZP_EVENT_QUIT,
     ZP_EVENT_FOCUS_GAINED,
     ZP_EVENT_FOCUS_LOST,
-    ZP_EVENT_RESIZED,          /* a = drawable width, b = drawable height */
-    ZP_EVENT_DISPLAY_CHANGED,  /* the window moved to another display or displays changed */
-    ZP_EVENT_KEY_DOWN,         /* a = scancode, b = repeat flag */
-    ZP_EVENT_KEY_UP,           /* a = scancode */
-    ZP_EVENT_TEXT,             /* text holds UTF-8 */
-    ZP_EVENT_MOUSE_MOVE,       /* x, y in drawable pixels */
-    ZP_EVENT_MOUSE_BUTTON,     /* a = button (1 left, 2 middle, 3 right), b = down flag */
-    ZP_EVENT_MOUSE_WHEEL,      /* x, y = amounts */
-    ZP_EVENT_GAMEPAD_ADDED,    /* a = device id */
-    ZP_EVENT_GAMEPAD_REMOVED,  /* a = device id */
-    ZP_EVENT_GAMEPAD_BUTTON,   /* a = device id, b = button, c = down flag */
-    ZP_EVENT_GAMEPAD_AXIS      /* a = device id, b = axis, c = value -32768..32767 */
+    ZP_EVENT_RESIZED,         /* a = drawable width, b = drawable height */
+    ZP_EVENT_DISPLAY_CHANGED, /* the window moved to another display or displays changed */
+    ZP_EVENT_KEY_DOWN,        /* a = scancode, b = repeat flag */
+    ZP_EVENT_KEY_UP,          /* a = scancode */
+    ZP_EVENT_TEXT,            /* text holds UTF-8 */
+    ZP_EVENT_MOUSE_MOVE,      /* x, y in drawable pixels */
+    ZP_EVENT_MOUSE_BUTTON,    /* a = button (1 left, 2 middle, 3 right), b = down flag */
+    ZP_EVENT_MOUSE_WHEEL,     /* x, y = amounts */
+    ZP_EVENT_GAMEPAD_ADDED,   /* a = device id */
+    ZP_EVENT_GAMEPAD_REMOVED, /* a = device id */
+    ZP_EVENT_GAMEPAD_BUTTON,  /* a = device id, b = button, c = down flag */
+    ZP_EVENT_GAMEPAD_AXIS     /* a = device id, b = axis, c = value -32768..32767 */
 };
 
 typedef struct ZpEvent {

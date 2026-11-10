@@ -46,8 +46,10 @@ static void draw_test_picture(ZrGpuDevice *gpu, ZrGpuTexture *target, ZrGpuTextu
     additive.blend_d = ZR_BLEND_CD;
     std::vector<ZrGpuVertex> v;
     auto quad = [&](float x0, float y0, float x1, float y1, uint8_t r, uint8_t g, uint8_t b, uint8_t a) {
-        ZrGpuVertex c[4] = {{x0, y0, 0, 1, 0, 0, r, g, b, a, 1}, {x1, y0, 0, 1, 0, 0, r, g, b, a, 1},
-                            {x0, y1, 0, 1, 0, 0, r, g, b, a, 1}, {x1, y1, 0, 1, 0, 0, r, g, b, a, 1}};
+        ZrGpuVertex c[4] = {{x0, y0, 0, 1, 0, 0, r, g, b, a, 1},
+                            {x1, y0, 0, 1, 0, 0, r, g, b, a, 1},
+                            {x0, y1, 0, 1, 0, 0, r, g, b, a, 1},
+                            {x1, y1, 0, 1, 0, 0, r, g, b, a, 1}};
         for (int i : {0, 1, 2, 2, 1, 3})
             v.push_back(c[i]);
     };
@@ -136,9 +138,11 @@ int main(int argc, char **argv) {
     zp_window_get_drawable(window, &drawable_w, &drawable_h, nullptr);
     ZpNativeHandle native = {};
     bool has_surface = zp_window_native_handle(window, &native) == Z_OK;
-    ZrGpuDevice *gpu = zr_gpu_create(has_surface ? &native : nullptr, drawable_w, drawable_h, zcfg_get_int(opt_backend));
+    ZrGpuDevice *gpu =
+        zr_gpu_create(has_surface ? &native : nullptr, drawable_w, drawable_h, zcfg_get_int(opt_backend));
     if (!gpu && zcfg_get_int(opt_backend) != ZR_GPU_BACKEND_DEFAULT) {
-        zlog_write(log, ZLOG_WARN, "backend '%s' is not available, using the default", kBackends[zcfg_get_int(opt_backend)]);
+        zlog_write(log, ZLOG_WARN, "backend '%s' is not available, using the default",
+                   kBackends[zcfg_get_int(opt_backend)]);
         gpu = zr_gpu_create(has_surface ? &native : nullptr, drawable_w, drawable_h, ZR_GPU_BACKEND_DEFAULT);
     }
     if (!gpu) {
@@ -148,8 +152,8 @@ int main(int argc, char **argv) {
     zr_gpu_set_vsync(gpu, zcfg_get_bool(opt_vsync));
     ZrGpuTexture *target = zr_gpu_texture_create(gpu, kGameWidth, kGameHeight, ZR_GPU_FORMAT_RGBA8,
                                                  ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_SOURCE);
-    ZrGpuTexture *depth = zr_gpu_texture_create(gpu, kGameWidth, kGameHeight, ZR_GPU_FORMAT_DEPTH24_STENCIL8,
-                                                ZR_GPU_USAGE_TARGET);
+    ZrGpuTexture *depth =
+        zr_gpu_texture_create(gpu, kGameWidth, kGameHeight, ZR_GPU_FORMAT_DEPTH24_STENCIL8, ZR_GPU_USAGE_TARGET);
     ZdbgOverlay *overlay = has_surface ? zdbg_overlay_create(window, gpu) : nullptr;
     if (overlay && show_overlay)
         zdbg_overlay_set_visible(overlay, true);

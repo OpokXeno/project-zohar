@@ -49,9 +49,9 @@ int main(int argc, char **argv) {
         std::ofstream out(dir / name, std::ios::binary);
         out.write(reinterpret_cast<const char *>(p), static_cast<std::streamsize>(n));
     };
-    write("XENOSAGA.00", directory.data(), directory.size());
-    write("XENOSAGA.01", data.data(), 3 * 2048);
-    write("XENOSAGA.02", data.data() + 3 * 2048, 3 * 2048);
+    write("ARCHIVE.00", directory.data(), directory.size());
+    write("ARCHIVE.01", data.data(), 3 * 2048);
+    write("ARCHIVE.02", data.data() + 3 * 2048, 3 * 2048);
 
     int error = 0;
     ZdDisc *disc = zd_open(dir.string().c_str(), &error);

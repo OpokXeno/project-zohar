@@ -14,7 +14,8 @@ target_link_libraries(test_zd PRIVATE zohar_lz4 miniz)
 
 # The program starts, opens a hidden window, runs three frames and ends.
 add_test(NAME app_smoke COMMAND zohar --smoke-test --data-dir ${CMAKE_CURRENT_BINARY_DIR}/app_smoke_root)
-set_tests_properties(app_smoke test_zp PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy")
+set_tests_properties(app_smoke test_zp PROPERTIES
+    ENVIRONMENT "SDL_VIDEODRIVER=dummy;LSAN_OPTIONS=suppressions=${PROJECT_SOURCE_DIR}/tools/ci/lsan.supp:print_suppressions=0")
 
 zohar_test(test_x1_archive test_x1_archive.cpp)
 target_link_libraries(test_x1_archive PRIVATE zohar_x1_convert)
@@ -33,3 +34,17 @@ set_tests_properties(test_zr_gpu_software_gl PROPERTIES SKIP_RETURN_CODE 77 LABE
 
 zohar_test(test_imgcmp test_imgcmp.cpp)
 target_link_libraries(test_imgcmp PRIVATE zohar_imgcmp)
+
+# Public headers compile as C17 and fixed layouts hold.
+add_executable(test_layout test_layout.c)
+target_link_libraries(test_layout PRIVATE zohar_base zohar_warnings)
+add_test(NAME test_layout COMMAND test_layout)
+
+# Repository rules.
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_FOUND)
+    add_test(NAME check_includes COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/check_includes.py ${PROJECT_SOURCE_DIR})
+    add_test(NAME legal_scan_source COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/legal_scan.py source ${PROJECT_SOURCE_DIR})
+    add_test(NAME legal_scan_binary COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/legal_scan.py binary
+             $<TARGET_FILE:zohar> $<TARGET_FILE:zconv> $<TARGET_FILE:zimgcmp>)
+endif()

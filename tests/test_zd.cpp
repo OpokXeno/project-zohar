@@ -56,9 +56,9 @@ static std::vector<uint8_t> make_indexed(const std::vector<uint8_t> &image, bool
         size_t n = 0;
         if (b % 4 != 3) {
             if (lz4) {
-                int r = LZ4_compress_default(reinterpret_cast<const char *>(src),
-                                             reinterpret_cast<char *>(packed.data()), block_size,
-                                             static_cast<int>(packed.size()));
+                int r =
+                    LZ4_compress_default(reinterpret_cast<const char *>(src), reinterpret_cast<char *>(packed.data()),
+                                         block_size, static_cast<int>(packed.size()));
                 n = r > 0 ? static_cast<size_t>(r) : 0;
             } else {
                 n = tdefl_compress_mem_to_mem(packed.data(), packed.size(), src, block_size, 6);
@@ -93,7 +93,8 @@ static std::vector<uint8_t> make_chd(std::vector<uint8_t> image) {
     out.insert(out.end(), tag, tag + 8);
     put_be(out, 124, 4);
     put_be(out, 5, 4);
-    put_be(out, 0, 8); put_be(out, 0, 8); /* four compressors: none */
+    put_be(out, 0, 8);
+    put_be(out, 0, 8); /* four compressors: none */
     put_be(out, image.size(), 8);
     put_be(out, 124, 8); /* map offset */
     put_be(out, 0, 8);   /* no metadata */

@@ -8,39 +8,38 @@
 static int ztest_failures = 0;
 static int ztest_checks = 0;
 
-#define ZTEST_CHECK(condition)                                                        \
-    do {                                                                              \
-        ztest_checks++;                                                               \
-        if (!(condition)) {                                                           \
-            ztest_failures++;                                                         \
-            fprintf(stderr, "%s:%d: check failed: %s\n", __FILE__, __LINE__, #condition); \
-        }                                                                             \
+#define ZTEST_CHECK(condition)                                                                                         \
+    do {                                                                                                               \
+        ztest_checks++;                                                                                                \
+        if (!(condition)) {                                                                                            \
+            ztest_failures++;                                                                                          \
+            fprintf(stderr, "%s:%d: check failed: %s\n", __FILE__, __LINE__, #condition);                              \
+        }                                                                                                              \
     } while (0)
 
-#define ZTEST_CHECK_EQ(a, b)                                                                  \
-    do {                                                                                      \
-        ztest_checks++;                                                                       \
-        long long ztest_a = (long long)(a), ztest_b = (long long)(b);                         \
-        if (ztest_a != ztest_b) {                                                             \
-            ztest_failures++;                                                                 \
-            fprintf(stderr, "%s:%d: %s == %s failed: %lld != %lld\n", __FILE__, __LINE__, #a, \
-                    #b, ztest_a, ztest_b);                                                    \
-        }                                                                                     \
+#define ZTEST_CHECK_EQ(a, b)                                                                                           \
+    do {                                                                                                               \
+        ztest_checks++;                                                                                                \
+        long long ztest_a = (long long)(a), ztest_b = (long long)(b);                                                  \
+        if (ztest_a != ztest_b) {                                                                                      \
+            ztest_failures++;                                                                                          \
+            fprintf(stderr, "%s:%d: %s == %s failed: %lld != %lld\n", __FILE__, __LINE__, #a, #b, ztest_a, ztest_b);   \
+        }                                                                                                              \
     } while (0)
 
-#define ZTEST_CHECK_STR(a, b)                                                                \
-    do {                                                                                     \
-        ztest_checks++;                                                                      \
-        if (strcmp((a), (b)) != 0) {                                                         \
-            ztest_failures++;                                                                \
-            fprintf(stderr, "%s:%d: \"%s\" != \"%s\"\n", __FILE__, __LINE__, (a), (b));      \
-        }                                                                                    \
+#define ZTEST_CHECK_STR(a, b)                                                                                          \
+    do {                                                                                                               \
+        ztest_checks++;                                                                                                \
+        if (strcmp((a), (b)) != 0) {                                                                                   \
+            ztest_failures++;                                                                                          \
+            fprintf(stderr, "%s:%d: \"%s\" != \"%s\"\n", __FILE__, __LINE__, (a), (b));                                \
+        }                                                                                                              \
     } while (0)
 
-#define ZTEST_END()                                                              \
-    do {                                                                         \
-        printf("%d checks, %d failures\n", ztest_checks, ztest_failures);        \
-        return ztest_failures == 0 ? 0 : 1;                                      \
+#define ZTEST_END()                                                                                                    \
+    do {                                                                                                               \
+        printf("%d checks, %d failures\n", ztest_checks, ztest_failures);                                              \
+        return ztest_failures == 0 ? 0 : 1;                                                                            \
     } while (0)
 
 #endif

@@ -222,7 +222,8 @@ const ZrGpuUiList *zdbg_overlay_build(ZdbgOverlay *o) {
         const uint32_t vertex_base = static_cast<uint32_t>(o->vertices.size());
         const uint32_t index_base = static_cast<uint32_t>(o->indices.size());
         for (const ImDrawVert &v : draw_list->VtxBuffer)
-            o->vertices.push_back({(v.pos.x - origin.x) * scale.x, (v.pos.y - origin.y) * scale.y, v.uv.x, v.uv.y, v.col});
+            o->vertices.push_back(
+                {(v.pos.x - origin.x) * scale.x, (v.pos.y - origin.y) * scale.y, v.uv.x, v.uv.y, v.col});
         for (ImDrawIdx index : draw_list->IdxBuffer)
             o->indices.push_back(index);
         for (const ImDrawCmd &cmd : draw_list->CmdBuffer) {

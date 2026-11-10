@@ -230,8 +230,7 @@ int zfs_read(ZfsFile *file, int64_t offset, void *out, int64_t size) {
     std::lock_guard<std::mutex> lock(file->loose_mutex);
     if (zfs_fseek(file->loose, offset, SEEK_SET) != 0)
         return Z_ERROR_IO;
-    return std::fread(out, 1, static_cast<size_t>(size), file->loose) == static_cast<size_t>(size) ? Z_OK
-                                                                                                   : Z_ERROR_IO;
+    return std::fread(out, 1, static_cast<size_t>(size), file->loose) == static_cast<size_t>(size) ? Z_OK : Z_ERROR_IO;
 }
 
 void zfs_close(ZfsFile *file) {
