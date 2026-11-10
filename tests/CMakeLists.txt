@@ -10,6 +10,7 @@ zohar_test(test_zcfg test_zcfg.cpp)
 zohar_test(test_zp test_zp.cpp)
 zohar_test(test_zmem test_zmem.cpp)
 zohar_test(test_zrt test_zrt.cpp)
+zohar_test(test_zmem_starts test_zmem_starts.cpp)
 zohar_test(test_zi test_zi.cpp)
 zohar_test(test_zv test_zv.cpp)
 set_tests_properties(test_zv PROPERTIES SKIP_RETURN_CODE 77)
@@ -28,7 +29,7 @@ add_test(NAME app_smoke_pack COMMAND make_test_pack ${CMAKE_CURRENT_BINARY_DIR}/
 add_test(NAME app_smoke COMMAND zohar --game x1 --hidden --frames 10 --pack ${CMAKE_CURRENT_BINARY_DIR}/app_smoke.zpk
          --data-dir ${CMAKE_CURRENT_BINARY_DIR}/app_smoke_root)
 set_tests_properties(app_smoke PROPERTIES DEPENDS app_smoke_pack)
-set_tests_properties(app_smoke test_zp test_zrt PROPERTIES
+set_tests_properties(app_smoke test_zp test_zrt test_zmem_starts PROPERTIES
     ENVIRONMENT "SDL_VIDEODRIVER=dummy;LSAN_OPTIONS=suppressions=${PROJECT_SOURCE_DIR}/tools/ci/lsan.supp:print_suppressions=0")
 
 zohar_test(test_x1_archive test_x1_archive.cpp)
