@@ -1177,6 +1177,55 @@ static void default_callback(void) {
 
 /* The first free entry gets a block that holds no data, so that its address is not null and
  * differs from every other entry's. size is the free rest of the area. */
+/*
+ * The blocks of the slots that a reset emptied, kept for the next load into the same
+ * slot. The original placed every slot at the sum of the sizes before it in one fixed
+ * area, so loading the same scene again put each file at the address it had before. The
+ * field relies on it after a battle: Game_Data_Pop reloads the scene's resources and then
+ * restores the actors saved before the battle, whose model, texture and motion pointers
+ * name those addresses. A slot loaded again with a block of the size it had gets its old
+ * block back, so the pointers stay valid. The twins registered for the block stay with it
+ * while it is kept, and the reads into it register them again. Blocks are kept only by
+ * the resets that a scene's resource script makes: a battle loads its own scene between
+ * the field's two loads, so a kept block waits until its slot is loaded again, and goes
+ * when that load needs another size or a reset outside a script empties the slot.
+ */
+static void *recycled_block[GAME_RESOURCE_COUNT];
+static int recycle_active;
+
+static void recycle_drop(int index) {
+    if (recycled_block[index] != 0) {
+        x1_resource_free(recycled_block[index]);
+        recycled_block[index] = 0;
+    }
+}
+
+/* Keeps the block of a used slot that a reset in a resource script empties, or frees it. */
+static void recycle_put(int index, void *block) {
+    recycle_drop(index);
+    if (block == 0)
+        return;
+    if (!recycle_active || x1_GameResource[index].state == GAME_RESOURCE_FREE) {
+        x1_resource_free(block);
+        return;
+    }
+    recycled_block[index] = block;
+}
+
+/* The kept block of the slot when it was allocated with bytes bytes, or 0 after freeing it. */
+static void *recycle_take(int index, size_t bytes) {
+    void *block = recycled_block[index];
+
+    if (block == 0)
+        return 0;
+    recycled_block[index] = 0;
+    if (zmem_block_size(block) != bytes) {
+        x1_resource_free(block);
+        return 0;
+    }
+    return block;
+}
+
 static void tail_place(int index, int size) {
     GameResourceEntry *entry = &x1_GameResource[index];
 
@@ -1490,7 +1539,9 @@ void *x1_GameResourceAlloc(int size) {
     rest = x1_GameResource[index].size - size;
     if (rest < 0)
         x1_resource_limit_note("a block of %d bytes for slot %d, %d free", size, index, x1_GameResource[index].size);
-    block = x1_resource_alloc(size > RES_BLOCK_MIN ? (size_t)size : RES_BLOCK_MIN, "x1 resource block");
+    block = recycle_take(index, size > RES_BLOCK_MIN ? (size_t)size : RES_BLOCK_MIN);
+    if (block == 0)
+        block = x1_resource_alloc(size > RES_BLOCK_MIN ? (size_t)size : RES_BLOCK_MIN, "x1 resource block");
     if (block == 0)
         return 0;
     x1_resource_free(x1_GameResource[index].address);
@@ -2677,6 +2728,7 @@ void x1_GameResourceLoad(int scene_id) {
 
     arcno = 0;
     x1_GameLoopState.current_event_id = scene_id;
+    recycle_active = 1;
     if (arcfilepreload != 0) {
         /* The reads that GameResourcePreLoad started have to be complete. The original
          * left that to its caller. */
@@ -2764,6 +2816,7 @@ void x1_GameResourceLoad(int scene_id) {
     /* The archive is closed and its memory freed. The original closed it only after a
      * script that it could run, and an archive without one stayed open for later loads. */
     arc_release();
+    recycle_active = 0;
 }
 
 static void readreq(const char *name, void *buffer) {
@@ -3411,7 +3464,9 @@ static void *res_load(int command, int callback, int resource_id, const char *re
             if (measured < 0)
                 return 0;
             bytes = res_block.real_end > RES_BLOCK_MIN ? res_block.real_end : RES_BLOCK_MIN;
-            block = x1_resource_alloc(bytes, "x1 resource");
+            block = recycle_take(command, bytes);
+            if (block == 0)
+                block = x1_resource_alloc(bytes, "x1 resource");
             if (block == 0)
                 return 0;
             arcno = first_entry;
@@ -3433,7 +3488,9 @@ static void *res_load(int command, int callback, int resource_id, const char *re
             loaded_size = loader(callback, resource_id, resource_name);
             if (loaded_size < 0)
                 return 0;
-            block = x1_resource_alloc(RES_BLOCK_MIN, "x1 resource");
+            block = recycle_take(command, RES_BLOCK_MIN);
+            if (block == 0)
+                block = x1_resource_alloc(RES_BLOCK_MIN, "x1 resource");
             if (block == 0)
                 return 0;
         }
@@ -3543,14 +3600,14 @@ void x1_GameResourceReset(int slot) {
         total += x1_GameResource[index].size;
     /* A slot behind the first free one has no memory, and the reset leaves it so. */
     if (x1_GameResource[slot].address != 0) {
-        x1_resource_free(x1_GameResource[slot].address);
+        recycle_put(slot, x1_GameResource[slot].address);
         tail_place(slot, total);
     }
     x1_GameResource[slot].size = total;
     x1_GameResource[slot].state = GAME_RESOURCE_FREE;
     x1_GameResource[slot].handle = 0;
     for (index = slot + 1; index < GAME_RESOURCE_COUNT; index++) {
-        x1_resource_free(x1_GameResource[index].address);
+        recycle_put(index, x1_GameResource[index].address);
         x1_GameResource[index].address = 0;
         x1_GameResource[index].size = 0;
         x1_GameResource[index].handle = 0;
@@ -3584,6 +3641,8 @@ void x1_GameResourceInit(int unused_area, int size) {
     (void)unused_area;
     arc_release();
     x1_resource_mem_close();
+    /* The scope's memory went with it. */
+    memset(recycled_block, 0, sizeof(recycled_block));
     work_block = 0;
     work_bytes = 0;
     arcno = 0;

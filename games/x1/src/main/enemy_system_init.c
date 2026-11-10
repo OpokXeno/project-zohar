@@ -11,7 +11,7 @@
 
 /* Ids outside 0x4000..0x4805 get the extra locator flags. */
 #define ENEMY_LOCATOR_ID_BASE 0x4000
-#define ENEMY_LOCATOR_ID_COUNT 0x806
+#define ENEMY_LOCATOR_ID_COUNT 0x806U
 #define ENEMY_EXTRA_LOCATOR_FLAGS 0x1001b
 
 typedef struct EnemyPresetPathPrefix {

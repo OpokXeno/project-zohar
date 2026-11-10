@@ -11,6 +11,7 @@
 #include "main/jni.h"
 #include "main/xgl_cd.h"
 #include "main/xgl_thread.h"
+#include "main/xgl_render.h"
 #include "main/xgl_2.h"
 #include "main/Undulate.h"
 #include "main/act_2.h"
@@ -354,7 +355,7 @@ extern XglPadRecord x1_PadData[2];
 
 /* The game loop record is main/game_loop_state.h. */
 
-extern ScriptRenderState x1_sRender;
+extern XglRenderState x1_sRender;
 
 static ScriptFileSelect *fileSelect;
 
@@ -1280,14 +1281,14 @@ void x1_sceneObserver2(ScriptSceneTask *task) {
             x1_GameLoopState.frame_countdown = s_nScriptFadeOutTime + 4;
         }
         if (s_nScriptEventSkipEntry != 0 && s_nScriptFrameLockEntry == 0)
-            x1_nmlModelSetBackBufferToBattle(x1_sRender.owner_index);
+            x1_nmlModelSetBackBufferToBattle(x1_sRender.draw_buffer_base);
         s_nScriptChangeTime = (int)x1_GameLoopState.fade_out.frames + 1;
     }
     task->elapsed_frames++;
     if ((int)s_nScriptFadeOutTime >= task->elapsed_frames)
         return;
     if (s_nScriptFrameLockEntry != 0) {
-        x1_nmlModelSetBackBufferToBattle(x1_sRender.owner_index);
+        x1_nmlModelSetBackBufferToBattle(x1_sRender.draw_buffer_base);
         x1_nmlModelSetFadeInCancel(30);
         x1_nmlModelSetFadeOutCancel(30);
     }
@@ -1397,7 +1398,7 @@ void x1_sceneObserver(XglTaskPrefix *task_prefix) {
             x1_GameLoopState.frame_countdown = s_nScriptFadeOutTime + 4;
         }
         if (s_nScriptEventSkipEntry != 0 && s_nScriptFrameLockEntry == 0)
-            x1_nmlModelSetBackBufferToBattle(x1_sRender.owner_index);
+            x1_nmlModelSetBackBufferToBattle(x1_sRender.draw_buffer_base);
         s_nScriptChangeTime = (int)x1_GameLoopState.fade_out.frames + 1;
     }
     task->elapsed_frames++;
@@ -1405,7 +1406,7 @@ void x1_sceneObserver(XglTaskPrefix *task_prefix) {
         return;
 
     if (s_nScriptFrameLockEntry != 0) {
-        x1_nmlModelSetBackBufferToBattle(x1_sRender.owner_index);
+        x1_nmlModelSetBackBufferToBattle(x1_sRender.draw_buffer_base);
         x1_nmlModelSetFadeInCancel(30);
         x1_nmlModelSetFadeOutCancel(30);
     }
