@@ -19,6 +19,7 @@
 #include "main/xgl_cd.h"
 #include "main/xgl_mc.h"
 #include "main/xgl_pad.h"
+#include "x1_nml.h"
 
 #define DEFAULT_VECTOR_RATE 0.0007999999798f
 
@@ -580,6 +581,9 @@ static void playerBlockRead(const char *path, unsigned char *block, int offset, 
         return;
     }
     x1_xglCdReadFile(path, block + offset, 0, 1);
+    /* The scene renderer draws the player's model and texture set through their twins,
+     * as it does for the files that the resource loader reads. */
+    x1_nml_twin_register_file(path, block + offset);
 }
 
 /*
