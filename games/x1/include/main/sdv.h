@@ -154,8 +154,16 @@ typedef char BattleDataStorageSizeCheck[sizeof(BattleDataStorage) == 0x10000 ? 1
 
 /* Functions and data used by other translation units. */
 extern BattleDataStorage x1_batDatBuf;
-/* moneyBox: 8-byte .sdata counter at 0x004dbb68 (sd -16392(gp)). */
+/* The party's money and the item boxes (items, weapons, bullets, accessories, event items):
+ * counts by item number. */
 extern unsigned long long x1_moneyBox;
+extern unsigned short x1_itmBox[255];
+extern unsigned short x1_wpnBox[255];
+extern unsigned short x1_bltBox[255];
+extern unsigned short x1_accBox[255];
+extern unsigned short x1_evtBox[255];
+/* The enemy think buffer. */
+extern unsigned char x1_thinkBuf[0x4000];
 extern const Vector4 x1_McMathUnitVector;
 void x1_sdvSetAmbState(int state, int effect_no);
 void x1_sdvSetAmbState2(int state, int effect_no);

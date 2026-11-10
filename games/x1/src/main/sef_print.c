@@ -289,7 +289,7 @@ void x1_tracePrint(const char *format, ...) {
     char buffer[0x100];
 
     va_start(args, format);
-    vsprintf(buffer, format, args);
+    vsnprintf(buffer, sizeof(buffer), format, args);
     printf(x1_tracePrintFormat, buffer);
     va_end(args);
 }

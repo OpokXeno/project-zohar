@@ -4,25 +4,12 @@
 #include "main/m_ef_obj.h"
 #include "m_ef_obj.h"
 
-/* The pool contains 96 records of 0x420 bytes each. */
+/* The pool holds 96 objects. */
 #define MEFOBJ_COUNT 0x60
-#define MEFOBJ_SIZE 0x420
 
 #define MEFOBJ_ACTIVE 1
 #define MEFOBJ_SYS_READY 1
 #define MEFOBJ_SYS_ENABLED 2
-
-typedef struct MEfObj MEfObj;
-
-typedef void (*MEfObjUpdate)(MEfObj *self, void *work);
-
-struct MEfObj {
-    u32 flags;
-    MEfObjUpdate exec1st[2];
-    MEfObjUpdate exec2nd[2];
-    u8 unmodeled_14[12];
-    u8 work[0x400];
-};
 
 extern void x1_MOutputDebugStringWarn(const char *format, ...);
 
@@ -32,7 +19,7 @@ static MEfObj mefObjBuff[MEFOBJ_COUNT];
 
 /* Clears the object pool and marks the system ready. */
 void x1_MEfObjInit(void) {
-    memset(mefObjBuff, 0, MEFOBJ_COUNT * MEFOBJ_SIZE);
+    memset(mefObjBuff, 0, sizeof(mefObjBuff));
     mefObjSysFlags = 1;
 }
 
@@ -68,12 +55,12 @@ void x1_MEfObjExec1st(void) {
         objects = mefObjBuff;
         for (index = 0; index < MEFOBJ_COUNT; index++) {
             MEfObj *obj = &objects[index];
-            if (obj->flags & MEFOBJ_ACTIVE) {
-                if (obj->exec1st[0] != 0) {
-                    obj->exec1st[0](obj, obj->work);
+            if (obj->head.flags & MEFOBJ_ACTIVE) {
+                if (obj->head.exec1st[0] != 0) {
+                    obj->head.exec1st[0](obj, obj->work);
                 }
-                if (obj->exec1st[1] != 0) {
-                    obj->exec1st[1](obj, obj->work);
+                if (obj->head.exec1st[1] != 0) {
+                    obj->head.exec1st[1](obj, obj->work);
                 }
             }
         }
@@ -88,12 +75,12 @@ void x1_MEfObjExec2nd(void) {
 
         for (index = 0; index < MEFOBJ_COUNT; index++) {
             MEfObj *obj = &objects[index];
-            if (obj->flags & MEFOBJ_ACTIVE) {
-                if (obj->exec2nd[0] != 0) {
-                    obj->exec2nd[0](obj, obj->work);
+            if (obj->head.flags & MEFOBJ_ACTIVE) {
+                if (obj->head.exec2nd[0] != 0) {
+                    obj->head.exec2nd[0](obj, obj->work);
                 }
-                if (obj->exec2nd[1] != 0) {
-                    obj->exec2nd[1](obj, obj->work);
+                if (obj->head.exec2nd[1] != 0) {
+                    obj->head.exec2nd[1](obj, obj->work);
                 }
             }
         }
@@ -112,12 +99,12 @@ void *x1_MEfObjCreate(void) {
     }
 
     for (index = 0; index < MEFOBJ_COUNT; index++) {
-        if ((object->flags & MEFOBJ_ACTIVE) == 0) {
-            object->exec1st[0] = 0;
-            object->flags = MEFOBJ_ACTIVE;
-            object->exec1st[1] = 0;
-            object->exec2nd[0] = 0;
-            object->exec2nd[1] = 0;
+        if ((object->head.flags & MEFOBJ_ACTIVE) == 0) {
+            object->head.exec1st[0] = 0;
+            object->head.flags = MEFOBJ_ACTIVE;
+            object->head.exec1st[1] = 0;
+            object->head.exec2nd[0] = 0;
+            object->head.exec2nd[1] = 0;
             return object;
         }
         object = &object[1];
@@ -136,15 +123,15 @@ int x1_MEfObjDestroy(void *object) {
         return 0;
     }
 
-    if ((effect->flags & MEFOBJ_ACTIVE) == 0) {
+    if ((effect->head.flags & MEFOBJ_ACTIVE) == 0) {
         x1_MOutputDebugStringWarn("MEfObjDestroy: Not alive");
         return 0;
     }
 
-    effect->exec1st[0] = 0;
-    effect->exec1st[1] = 0;
-    effect->exec2nd[0] = 0;
-    effect->flags &= ~MEFOBJ_ACTIVE;
-    effect->exec2nd[1] = 0;
+    effect->head.exec1st[0] = 0;
+    effect->head.exec1st[1] = 0;
+    effect->head.exec2nd[0] = 0;
+    effect->head.flags &= ~MEFOBJ_ACTIVE;
+    effect->head.exec2nd[1] = 0;
     return 1;
 }

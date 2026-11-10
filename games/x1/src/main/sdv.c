@@ -4,8 +4,9 @@
 #include "sdv.h"
 #include "main/m_ef_obj.h"
 #include "main/m_math.h"
-#include "main/sef.h"
 #include "main/sef_print.h"
+#include "main/xgl_studio.h"
+#include "quadword.h"
 
 /* Interpolates one key field between key0 and key1; blend is the 8-bit fraction. */
 #define SDV_BLEND(dest, field)                                                                                         \
@@ -13,82 +14,37 @@
         (key1->field == key0->field ? key0->field                                                                      \
                                     : (key0->field + (((key1->field - key0->field) * blend + 128) >> 8)) & 0xffff)
 
-typedef unsigned int Quadword __attribute__((mode(TI)));
+/* An event of the sound timeline: four words, the last two the sound number. */
+typedef struct SdvSoundEvent {
+    short command;
+    short latch;
+    unsigned short sound_low;
+    unsigned short sound_high;
+} SdvSoundEvent;
 
-typedef union SdvQuadColor {
-    Quadword quad;
-    unsigned int word[4];
-} SdvQuadColor;
+/* An event of the trail timeline: eighteen words. */
+typedef struct SdvAlterEvent {
+    unsigned short unmodeled_00;
+    short life;
+    unsigned short mode;
+    unsigned short blend;
+    short rgba[4];
+    short selector[2];
+    short max_samples;
+    unsigned short shrink;
+    unsigned short image_frames;
+    short length;
+    short images[2][2]; /* image and palette numbers of up to two images, -1 for none */
+} SdvAlterEvent;
 
-typedef union SdvColor {
-    struct {
-        unsigned int red : 8;
-        unsigned int green : 8;
-        unsigned int blue : 8;
-        unsigned int alpha : 8;
-    } channel;
-    int word;
-} SdvColor;
+_Static_assert(sizeof(SdvSoundEvent) == 4 * sizeof(short) && sizeof(SdvAlterEvent) == 18 * sizeof(short),
+               "disc layout of the timeline events");
 
-typedef union SdvScreenQuad {
-    SdvScreenPoint point;
-    Quadword quad;
-} SdvScreenQuad;
+/* The blend equations of a trail by its blend value: (Cs - Cd) * As + Cd, Cs * As + Cd,
+ * Cd - Cs * As and Cd. The original held the values of the blend register. */
+static const unsigned char sdvAlterBlend[4] = {ZR_BLEND_NORMAL, ZR_BLEND_ADD, ZR_BLEND_SUBTRACT, ZR_BLEND_KEEP};
 
-typedef struct SdvSequence {
-    unsigned int event_address;
-    int script_base;
-    int elapsed;
-    int position;
-    int stride;
-    int last_sound;
-} SdvSequence;
-
-typedef struct SdvSpecial {
-    SdvSequence sequence;
-    unsigned char unmodeled_18[8];
-    SdvSpecialSlot slots[7];
-} SdvSpecial;
-
-typedef struct SdvCameraParam {
-    int kind;
-    unsigned char unmodeled_04[12];
-    Vector4 position;
-    int x1_actor;
-    int actor_number;
-    int part;
-    int source_actor;
-    int source_number;
-    int source_part;
-    int target_actor;
-    int target_number;
-    int target_part;
-    unsigned char unmodeled_44[40];
-    float weight;
-} SdvCameraParam;
-
-typedef struct SdvBattleCameraActors {
-    int source_actor;
-    int target_actor;
-    unsigned char unmodeled_08[8];
-    short source_number;
-    short target_number;
-} SdvBattleCameraActors;
-
-/* A key viewed as raw bytes: the char member makes the copy alias every
- * type, so the cached slot fields are reloaded after it. */
-typedef union SdvKeyBytes {
-    SdvSpecialKey key;
-    char byte[sizeof(SdvSpecialKey)];
-} SdvKeyBytes;
-
-typedef union SdvTextureCoordinate {
-    float stq[4];
-    Quadword quad;
-} SdvTextureCoordinate;
-
-extern short x1__hitFlag;
-extern short x1__hitSignal;
+/* The names of the script machine's instructions that jni.c defines. */
 extern const char x1_SdvOpcodeNameAconstNull[16];
 extern const char x1_SdvOpcodeNameIconstM1[16];
 extern const char x1_SdvOpcodeNameIconst0[16];
@@ -159,45 +115,10 @@ extern const char x1_SdvOpcodeNameCheckcastFast[16];
 extern const char x1_SdvOpcodeNameInstanceofFast[16];
 
 
-extern Vector4 *x1_MMathVectorInterpolation(Vector4 *destination, const Vector4 *first, const Vector4 *second,
-                                         float parameter);
+/* The map color and the ambient light saved by sdvSaveAmbient, which the ambient fade dims. */
+static Vector4 _sdvMapRgb = {1.0f, 1.0f, 1.0f, 1.0f};
 
-extern void x1_sefMemZero(void *data, unsigned int size);
-extern Vector4 *x1_mapMulGet(void);
-extern int x1_sefGetDmgNull(void);
-extern void x1_sefGetPosition(Vector4 *position, void *x1_actor, int part);
-extern void x1_MCamGetCurrentCoord(float *params, int kind);
-extern void x1_MCamMove(int kind, void *params);
-extern void x1_MCamStopMove(int kind);
-extern int x1_MCamIsMoving(int kind);
-
-extern void x1_MCamShake(int value0, int value1, int value2, int value3, int value4);
-
-extern StudioCamera *x1_xglStudioGetActiveCamera(void);
-extern Vector4 *x1_MMathApplyMatrix(Vector4 *destination, const void *matrix, const Vector4 *point);
-
-extern int x1_MMathRotTransPersClip(SdvScreenPoint *destination, const void *screen, const void *matrix,
-                                 const void *point);
-
-extern void x1_sefGetNullPosition(Vector4 *position, void *x1_actor, int part, int flag);
-extern void x1_sefGetWeaponPosition(Vector4 *position, void *weapon, int part);
-extern void x1_SGsInitGifPacket(SGsPacket *packet);
-
-extern void x1_SGsOpenGifPacket(SGsPacket *packet, int prim, unsigned long long registers, unsigned int nreg);
-
-extern void x1_SGsCloseGifPacket(SGsPacket *packet);
-
-extern void x1_SGsAddReg(SGsPacket *packet, unsigned long long address, unsigned long long value);
-
-extern void x1_SGsAddGifSTQ(SGsPacket *packet, float texture_s, float texture_t, float texture_q);
-
-extern void x1_SGsAddGifRGBA(SGsPacket *packet, Quadword rgba);
-extern void x1_SGsAddGifData(SGsPacket *packet, Quadword data);
-extern void x1_SGsSendPacket(SGsPacket *packet);
-
-static float _sdvMapRgb[4] = {1.0f, 1.0f, 1.0f, 1.0f};
-
-static float _sdvAmbient[4] = {0.25f, 0.25f, 0.25f, 1.0f};
+static Vector4 _sdvAmbient = {0.25f, 0.25f, 0.25f, 1.0f};
 
 static short blksiz_2[9] = {1, 3, 7, 15, 31, 63, 127, 255, 511};
 
@@ -205,134 +126,36 @@ static int _sdvAmbFrame = 0;
 
 static int _sdvAmbState = 0;
 
-unsigned char x1_orgData[33][0x180] = {{0}};
+/* Game state that the original's object of this file held: the party's unit and character
+ * records, the item boxes, the battle data file and the enemy think buffer. */
+unsigned char x1_orgData[33][0x180];
 
-GamePlayerRecord x1_plChaData[16] = {
-    {.unmodeled_00 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
-    {.unmodeled_00 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
-    {.unmodeled_00 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
-    {.unmodeled_00 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
-    {.unmodeled_00 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
-    {.unmodeled_00 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
-    {.unmodeled_00 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
-    {.unmodeled_00 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
-    {.unmodeled_00 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
-    {.unmodeled_00 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
-    {.unmodeled_00 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
-    {.unmodeled_00 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
-    {.unmodeled_00 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
-    {.unmodeled_00 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
-    {.unmodeled_00 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
-    {.unmodeled_00 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}}};
+GamePlayerRecord x1_plChaData[16];
 
-unsigned short x1_itmBox[255] = {0};
+unsigned short x1_itmBox[255];
 
-unsigned short x1_wpnBox[255] = {0};
+unsigned short x1_wpnBox[255];
 
-unsigned short x1_bltBox[255] = {0};
+unsigned short x1_bltBox[255];
 
-unsigned short x1_accBox[255] = {0};
+unsigned short x1_accBox[255];
 
-unsigned short x1_evtBox[255] = {0};
+unsigned short x1_evtBox[255];
 
 unsigned long long x1_moneyBox = 0;
 
-BattleDataStorage x1_batDatBuf = {0};
+BattleDataStorage x1_batDatBuf;
 
-unsigned char x1_thinkBuf[0x4000] = {0};
+unsigned char x1_thinkBuf[0x4000];
 
-MEfObjCamParams x1_mefCamParams = {0};
+MEfObjCamParams x1_mefCamParams;
 
-/*
- * Partial object-representation view. The original mdstr is a GLOBAL
- * 256-byte OBJECT in initialized .data, with every byte zero. Its original
- * source type and use are unresolved; these unsigned-character units describe
- * storage only, without string, element-format, or pointer-layout semantics.
- */
-unsigned char x1_mdstr[256] = {0};
+/* 256 bytes of zeros whose use is not known. */
+unsigned char x1_mdstr[256];
 
 static int serial_3 = 0;
 
+/* The names of the instructions of the script machine, for its trace. */
 const char *x1_instructionCodeName[240] = {x1_sdvOpNameNop,
                                         x1_SdvOpcodeNameAconstNull,
                                         x1_SdvOpcodeNameIconstM1,
@@ -576,15 +399,22 @@ const char *x1_instructionCodeName[240] = {x1_sdvOpNameNop,
 
 static short _sdvSpecialBuf[8];
 
-static SdvAlter _sdvAlter[16];
+static SdvAlter _sdvAlter[SDV_ALTER_COUNT];
 
 static int charID_0;
 
 static int eftCate_1;
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
- * same section. */
-static const unsigned long long alphaTbl_004CC8D8[4];
+/* The context of the scheduler being stepped (sef.c). */
+static const SefBattleData *sdvBattle(void) {
+    return (const SefBattleData *)x1_sefGetBattleData();
+}
+
+/* Whether the battle code reports the hits of the current request: the timelines then wait
+ * for a hit at a key of 4096. The original read the low byte of the request's special word. */
+static int sdvWaitsForHit(void) {
+    return (unsigned char)sdvBattle()->request.special != 0;
+}
 
 void x1_sdvInitAmbient(void) {
     _sdvAmbFrame = 0;
@@ -593,19 +423,12 @@ void x1_sdvInitAmbient(void) {
 
 /* Saves the current ambient and map colors, then resets the ambient fade. */
 void x1_sdvSaveAmbient(void) {
-    void *ambient = x1_xglStudioGetLight2();
-    void *map_rgb = X1_OVERLAY_CALL(1, x1_mapMulGet)();
+    StudioLight *light = x1_xglStudioGetLight2();
+    Vector4 *map_rgb = X1_OVERLAY_CALL(1, x1_mapMulGet)();
 
-    __asm__ __volatile__("lq $8, 0(%1)\n"
-                         "sq $8, 0(%0)\n"
-                         :
-                         : "r"(_sdvAmbient), "r"(ambient)
-                         : "$8", "memory");
-    __asm__ __volatile__("lq $8, 0(%1)\n"
-                         "sq $8, 0(%0)\n"
-                         :
-                         : "r"(_sdvMapRgb), "r"(map_rgb)
-                         : "$8", "memory");
+    /* The ambient intensity is the first vector of the light set. */
+    QuadwordCopy(&_sdvAmbient, light);
+    QuadwordCopy(&_sdvMapRgb, map_rgb);
     _sdvAmbFrame = 0;
     _sdvAmbState = 0;
 }
@@ -636,13 +459,16 @@ void x1_sdvSetAmbState2(int state, int effect_no) {
     sdvSetAmbStateSub(state, effect_no, 1);
 }
 
-void x1_sdvSetAmbient(void *map_rgb, void *ambient) {
-    x1_xglLightIntensityAmbient(x1_xglStudioGetLight2(), ambient);
+void x1_sdvSetAmbient(const Vector4 *map_rgb, const Vector4 *ambient) {
+    XglLightVector intensity;
+
+    intensity.value = *ambient;
+    x1_xglLightIntensityAmbient(x1_xglStudioGetLight2(), &intensity.quadword);
     X1_OVERLAY_CALL(1, x1_mapMulSet)(map_rgb);
 }
 
 void x1_sdvRestoreAmbient(void) {
-    x1_sdvSetAmbient(_sdvMapRgb, _sdvAmbient);
+    x1_sdvSetAmbient(&_sdvMapRgb, &_sdvAmbient);
 }
 
 /*
@@ -682,44 +508,35 @@ void x1_sdvExecAmbient(void) {
         float divisor = 20.0f;
 
         parameter = (float)_sdvAmbFrame / divisor;
-        /* Halve the RGB of both saved colors with VU0; the interpolation below moves toward these. */
-        __asm__ __volatile__("lqc2 vf1, 0(%1)\n\t"
-                             "mfc1 $8, %0\n\t"
-                             "qmtc2 $8, vf2\n\t"
-                             "vmulx.xyz vf1, vf1, vf2x\n\t"
-                             "sqc2 vf1, 0(%2)"
-                             :
-                             : "f"(half), "r"(&_sdvMapRgb[0]), "r"(&map_rgb)
-                             : "$8", "memory");
-        __asm__ __volatile__("lqc2 vf1, 0(%1)\n\t"
-                             "mfc1 $8, %0\n\t"
-                             "qmtc2 $8, vf2\n\t"
-                             "vmulx.xyz vf1, vf1, vf2x\n\t"
-                             "sqc2 vf1, 0(%2)"
-                             :
-                             : "f"(half), "r"(&_sdvAmbient[0]), "r"(&ambient)
-                             : "$8", "memory");
-        x1_MMathVectorInterpolation(&map_rgb, (const Vector4 *)_sdvMapRgb, &map_rgb, parameter);
-        x1_MMathVectorInterpolation(&ambient, (const Vector4 *)_sdvAmbient, &ambient, parameter);
+        /* Halve the RGB of both saved colors; the interpolation below moves toward these. */
+        x1_vu0_lqc2(1, &_sdvMapRgb);
+        x1_vu0_qmtc2_word(2, x1_float_bits(half));
+        x1_vu0_vmul_bc(X1_VU0_XYZ, 1, 1, 2, X1_LANE_X);
+        x1_vu0_sqc2(1, &map_rgb);
+        x1_vu0_lqc2(1, &_sdvAmbient);
+        x1_vu0_qmtc2_word(2, x1_float_bits(half));
+        x1_vu0_vmul_bc(X1_VU0_XYZ, 1, 1, 2, X1_LANE_X);
+        x1_vu0_sqc2(1, &ambient);
+        x1_MMathVectorInterpolation(&map_rgb, &_sdvMapRgb, &map_rgb, parameter);
+        x1_MMathVectorInterpolation(&ambient, &_sdvAmbient, &ambient, parameter);
         x1_sdvSetAmbient(&map_rgb, &ambient);
     }
 }
 
 /*
- * Advances a sequence by one frame. Returns the position that fires this frame,
+ * Advances a timeline by one frame. Returns the event that fires this frame,
  * 1024 at the end marker, or -1.
  */
-int x1_sdvExecSeqTbl(SdvSequence *sequence) {
+int x1_sdvExecSeqTbl(SefTimeline *sequence) {
     int result = -1;
-    const short *events = (const short *)sequence->event_address;
+    const short *events = (const short *)sequence->events;
     short opcode = events[sequence->position * sequence->stride];
-    unsigned char *battle = x1_sefGetBattleData();
 
     if (opcode == 1024) {
         return 1024;
     }
     if (opcode == 4096) {
-        if (battle[22] == 0) {
+        if (!sdvWaitsForHit()) {
             sequence->position++;
         } else {
             int *position = &sequence->position;
@@ -742,19 +559,18 @@ int x1_sdvExecSeqTbl(SdvSequence *sequence) {
 }
 
 /*
- * Advances a key cursor by one frame. Returns the position that fires this frame,
+ * Advances a key cursor by one frame. Returns the key that fires this frame,
  * 1024 at the end marker, or -1. Same logic as sdvExecSeqTbl.
  */
-int x1_sdvProgressKey(const short *sequence, SdvKeyCursor *x1_cursor, int stride) {
+int x1_sdvProgressKey(const short *keys, SdvKeyCursor *x1_cursor, int stride) {
     int result = -1;
-    short opcode = sequence[x1_cursor->position * stride];
-    unsigned char *battle = x1_sefGetBattleData();
+    short opcode = keys[x1_cursor->position * stride];
 
     if (opcode == 1024) {
         return 1024;
     }
     if (opcode == 4096) {
-        if (battle[22] == 0) {
+        if (!sdvWaitsForHit()) {
             x1_cursor->position++;
         } else if (x1__hitFlag != 0 || x1__hitSignal != 0) {
             result = x1_cursor->position;
@@ -773,30 +589,25 @@ int x1_sdvProgressKey(const short *sequence, SdvKeyCursor *x1_cursor, int stride
 }
 
 void x1_sdvPlaySound(int sound_id, int unused, int flags) {
+    (void)unused;
+    (void)flags;
     x1_xglSoundEffectNormalID(sound_id, 0);
 }
 
 /*
- * Advances the sequence and plays the sound of the event that fires. The event
+ * Advances the sound timeline and plays the sound of the event that fires. The event
  * is remembered as the last sound when its latch is positive.
  */
-void x1_sdvScheduleSound(SdvSequence *sequence) {
-    struct SdvSoundEvent {
-        short command;
-        short latch;
-        int sound_id;
-    };
-    short latch;
-    int sound_id;
-    const struct SdvSoundEvent *event;
+void x1_sdvScheduleSound(SefTimeline *sequence) {
+    const SdvSoundEvent *event;
     int event_index;
-    int word_index;
-    unsigned int event_address;
+    int sound_id;
+    short latch;
 
     if (sequence == 0) {
         return;
     }
-    if (sequence->event_address == 0) {
+    if (sequence->events == 0) {
         return;
     }
     event_index = x1_sdvExecSeqTbl(sequence);
@@ -804,38 +615,37 @@ void x1_sdvScheduleSound(SdvSequence *sequence) {
         return;
     }
 
-    word_index = event_index * sequence->stride;
-    event_address = word_index * sizeof(short) + sequence->event_address;
-    event = (const struct SdvSoundEvent *)event_address;
-    sound_id = event->sound_id;
+    event = (const SdvSoundEvent *)(sequence->events + event_index * sequence->stride);
+    sound_id = (int)((unsigned int)event->sound_low | (unsigned int)event->sound_high << 16);
     latch = event->latch;
     if (sound_id > 0) {
         x1_sdvPlaySound(sound_id, 0, 0);
         if (latch > 0) {
-            sequence->last_sound = sound_id;
+            sequence->lastSound = sound_id;
         }
     }
 }
 
 /*
- * Picks a camera script from table for script_base: the fifth candidate in an
- * entry-boss battle, otherwise a weighted roll over the first four. Fills choice
- * and returns the chosen candidate, or 0 when none is chosen.
+ * Picks a camera script from cameraTable: the fifth candidate in an entry-boss battle,
+ * otherwise a weighted roll over the first four. Fills the scheduler's camera work and
+ * returns whether a candidate was chosen. Places in cameraTable are word offsets into table.
  */
-int x1_sdvSelectCamera(SdvCameraChoice *choice, int script_base, unsigned short *table) {
+int x1_sdvSelectCamera(SefCameraWork *work, short *table, const unsigned short *cameraTable) {
+    SdvCameraWork *choice = (SdvCameraWork *)work->bytes;
     int weights[8];
-    int candidates[8];
-    int chosen = 0;
+    const unsigned short *candidates[8];
+    const unsigned short *chosen = 0;
     int roll = rand() % 100;
     int i;
     int weight_sum;
 
-    if (table == 0 || script_base == 0) {
+    if (cameraTable == 0 || table == 0) {
         return 0;
     }
     for (i = 0; i < 5; i++) {
-        candidates[i] = x1_scGetImmAdrImmIdx2(script_base, table, i * 2);
-        weights[i] = x1_scGetImmNumIdx((short *)table, i * 2 + 1);
+        candidates[i] = x1_scGetImmPtrImmIdx2(table, cameraTable, i * 2);
+        weights[i] = x1_scGetImmNumIdx((short *)cameraTable, i * 2 + 1);
     }
 
     if (x1_sefIsEntryBoss() != 0 && candidates[4] != 0) {
@@ -852,30 +662,27 @@ int x1_sdvSelectCamera(SdvCameraChoice *choice, int script_base, unsigned short 
     }
 
     if (chosen != 0) {
-        choice->camera_commands[0][0] = x1_scGetImmAdrImmIdx2(script_base, (unsigned short *)chosen, 0);
-        choice->camera_commands[1][0] = x1_scGetImmAdrImmIdx2(script_base, (unsigned short *)chosen, 1);
-        choice->camera_commands[2][0] = x1_scGetImmAdrImmIdx2(script_base, (unsigned short *)chosen, 2);
-        choice->camera_commands[3][0] = x1_scGetImmAdrImmIdx2(script_base, (unsigned short *)chosen, 3);
+        for (i = 0; i < SDV_CAMERA_PHASES; i++) {
+            choice->phases[i].keys = x1_scGetImmPtrImmIdx2(table, chosen, i);
+        }
     }
-    choice->script_base = script_base;
+    choice->table = table;
     choice->selected = chosen;
     choice->animation = 0;
-    return chosen;
+    return chosen != 0;
 }
 
 /*
- * Fills a camera parameter block from a selection code. Kind 0 takes a position
- * scaled by 0.01 from position; kind 1 takes an actor and part; kinds 2 and 3
- * take the source and target actors with part 15.
+ * Fills a camera point from a selection code. Mode 0 takes a position scaled by 0.01 from
+ * position (point code 5 adds the position of that point); mode 1 an actor of the request
+ * and its part; modes 2 and 3 the caster and the target with part 15.
  */
-static void sdvSetCameraParam(void *camera_data, int selection, const short *position) {
-    SdvCameraParam *camera = camera_data;
+static void sdvSetCameraParam(SdvCameraPoint *camera, int selection, const short *position) {
     Vector4 origin;
     int part = -1;
     int source = 0;
     int kind;
-    void *battle_data = x1_sefGetBattleData();
-    SdvBattleCameraActors *battle = battle_data;
+    const SefEffectRequest *request = &sdvBattle()->request;
 
     if (selection == 256 || selection == 512) {
         kind = 1;
@@ -897,112 +704,81 @@ static void sdvSetCameraParam(void *camera_data, int selection, const short *pos
         if (selection != 32)
             kind = selection == 33 ? 3 : 0;
     }
-    memset(camera, 0, 112);
-    camera->kind = kind;
+    memset(camera, 0, sizeof(*camera));
+    camera->mode = kind;
     switch (kind) {
     case 0: {
         float x = position[0] * 0.01f;
         float y = position[1] * 0.01f;
         float z = position[2] * 0.01f;
-        camera->position.z = z;
-        camera->position.x = x;
-        camera->position.y = y;
+        camera->fixedCoord.z = z;
+        camera->fixedCoord.x = x;
+        camera->fixedCoord.y = y;
         if (selection == 5) {
             x1_sefGetPosition(&origin, 0, 5);
-            __asm__ __volatile__("lqc2 vf1, 0(%0)\n\t"
-                                 "lqc2 vf2, 0(%1)\n\t"
-                                 "vadd.xyz vf1, vf1, vf2\n\t"
-                                 "sqc2 vf1, 0(%0)"
-                                 :
-                                 : "r"(&camera->position), "r"(&origin)
-                                 : "memory");
+            x1_vu0_lqc2(1, &camera->fixedCoord);
+            x1_vu0_lqc2(2, &origin);
+            x1_vu0_vadd(X1_VU0_XYZ, 1, 1, 2);
+            x1_vu0_sqc2(1, &camera->fixedCoord);
         }
         return;
     }
     case 1:
-        camera->x1_actor = source ? battle->source_actor : battle->target_actor;
-        {
-            short number = source ? battle->source_number : battle->target_number;
-            camera->actor_number = number;
-            camera->part = part;
-        }
+        camera->actor = source ? request->source : request->target;
+        camera->unitId = source ? request->character_id : (short)request->character_id_copy;
+        camera->partSelector = part;
         return;
     case 2:
-    case 3: {
-        int x1_actor = battle->source_actor;
-        short target_number = battle->target_number;
-        camera->source_actor = x1_actor;
-        {
-            short source_number = battle->source_number;
-            int target_actor = battle->target_actor;
-            camera->source_part = 15;
-            camera->target_actor = target_actor;
-            camera->source_number = source_number;
-            camera->target_number = target_number;
-            camera->target_part = 15;
-        }
+    case 3:
+        camera->actorA = request->source;
+        camera->atkUnitId = request->character_id;
+        camera->partSelectorA = 15;
+        camera->actorB = request->target;
+        camera->defUnitId = (short)request->character_id_copy;
+        camera->partSelectorB = 15;
         break;
     }
+}
+
+/*
+ * Clears a camera offset, then fills it from vec: mode 1 stores a position
+ * scaled by 0.01, mode 2 stores polar values.
+ */
+static void sdvSetCameraOffset(SdvCameraOffset *offset, int kind, const short *vec) {
+    memset(offset, 0, sizeof(*offset));
+    offset->mode = kind;
+
+    if (kind == 1) {
+        offset->position.x = (float)vec[0] * 0.01f;
+        offset->position.y = (float)vec[1] * 0.01f;
+        offset->position.z = (float)vec[2] * 0.01f;
+    } else if (kind == 2) {
+        offset->polar[0] = (float)vec[0];
+        offset->polar[1] = (float)vec[1];
+        offset->polar[2] = (float)vec[2];
     }
 }
 
 /*
- * Clears a camera offset, then fills it from vec: kind 1 stores a position
- * scaled by 0.01, kind 2 stores angles.
+ * Advances a camera track by one key step and sends the parameters of camera point kind to
+ * the battle camera: the point of the current key at once, then a move toward the point of
+ * the next key. Kind 0x41 shakes the camera instead. Returns the key from sdvProgressKey.
  */
-static void sdvSetCameraOffset(SdvCamOffset *cam, int kind, const int16_t *vec) {
-    int cam_kind = kind;
-    const int16_t *cam_vec = vec;
-
-    memset(cam, 0, sizeof(*cam));
-    cam->kind = cam_kind;
-
-    if (cam_kind == 1) {
-        cam->pos[0] = (float)cam_vec[0] * 0.01f;
-        cam->pos[1] = (float)cam_vec[1] * 0.01f;
-        cam->pos[2] = (float)cam_vec[2] * 0.01f;
-    } else if (cam_kind == 2) {
-        cam->ang[0] = (float)cam_vec[0];
-        cam->ang[1] = (float)cam_vec[1];
-        cam->ang[2] = (float)cam_vec[2];
-    }
-}
-
-/*
- * Advances the camera parameter track in data by one keyframe step and sends the
- * parameters for kind to the camera. Returns the frame from sdvProgressKey.
- */
-int x1_sdvProgressPrm(int kind, void *data, int size) {
-    typedef struct SdvCameraParameters {
-        float before_offset[28];
-        SdvCamOffset offset;
-        float after_offset[4];
-    } SdvCameraParameters;
-
-    typedef struct SdvCameraInterpolation {
-        SdvCameraParameters params;
-        int source_byte_3;
-        unsigned int source_byte_2;
-        int frame_delta;
-        short transition_type;
-        short unmodeled_be;
-    } SdvCameraInterpolation;
-
-    SdvCameraPhase *phase = data;
-    const short *keyframes = phase->active;
+int x1_sdvProgressPrm(int kind, SdvCameraPhase *phase, int size) {
+    const short *keys = phase->keys;
     const short *current;
     const short *next;
-    SdvCameraParameters params;
-    SdvCameraInterpolation transition;
+    SdvCameraPoint params;
+    SdvCameraMove transition;
     int frame;
     int time_delta;
     int now_effect_no;
     int has_camera_params;
     int in_reset_window;
 
-    frame = x1_sdvProgressKey(keyframes, &phase->x1_cursor, size);
+    frame = x1_sdvProgressKey(keys, &phase->cursor, size);
     if ((unsigned int)frame < 0x400U) {
-        current = keyframes + frame * size;
+        current = keys + frame * size;
         next = current + size;
         time_delta = next[0] - current[0];
         now_effect_no = x1__nowEftNo;
@@ -1018,57 +794,57 @@ int x1_sdvProgressPrm(int kind, void *data, int size) {
             return frame;
         }
 
-        /* Parameters for the current keyframe. */
+        /* The point of the current key. */
         if (time_delta <= 0 || frame == 0 || current[0] == 0x1000 || next[0] == 0x400) {
             has_camera_params = 0;
             if (X1_OVERLAY_CALL(1, x1_MCamIsMoving)(kind) != 0) {
                 X1_OVERLAY_CALL(1, x1_MCamStopMove)(kind);
             }
-            memset(&params, 0, 0xB0);
+            memset(&params, 0, sizeof(params));
             if ((unsigned int)kind < 2U) {
                 has_camera_params = 1;
-                sdvSetCameraParam(params.before_offset, current[7], current + 4);
+                sdvSetCameraParam(&params, current[7], current + 4);
                 sdvSetCameraOffset(&params.offset, current[11], current + 8);
-                params.before_offset[27] = 0.5f;
+                params.ratio = 0.5f;
             } else if (kind == 3) {
-                params.after_offset[1] = (float)current[2];
-                params.after_offset[0] = (float)current[3] * 0.017453292f;
-                X1_OVERLAY_CALL(1, x1_MCamSet)(2, params.before_offset);
+                params.perspectiveAngle = (float)current[2];
+                params.bank = (float)current[3] * 0.017453292f;
+                X1_OVERLAY_CALL(1, x1_MCamSet)(2, &params);
             }
-            X1_OVERLAY_CALL(1, x1_MCamSet)(kind, params.before_offset);
+            X1_OVERLAY_CALL(1, x1_MCamSet)(kind, &params);
             if (in_reset_window && has_camera_params) {
-                memset(&params, 0, 0xB0);
-                X1_OVERLAY_CALL(1, x1_MCamGetCurrentCoord)(&params.before_offset[4], kind);
-                params.before_offset[0] = 0.0f;
-                params.offset.kind = 0;
-                X1_OVERLAY_CALL(1, x1_MCamSet)(kind, params.before_offset);
+                memset(&params, 0, sizeof(params));
+                X1_OVERLAY_CALL(1, x1_MCamGetCurrentCoord)(&params.fixedCoord, kind);
+                params.mode = 0;
+                params.offset.mode = 0;
+                X1_OVERLAY_CALL(1, x1_MCamSet)(kind, &params);
             }
         }
 
-        /* Transition from this keyframe toward the next one. */
+        /* The move from this key toward the next one. */
         if (time_delta > 0 && next[0] < 0x400) {
-            memset(&transition, 0, 0xC0);
-            transition.source_byte_3 = (signed char)((unsigned short)current[1] >> 8);
-            transition.source_byte_2 = (unsigned short)current[1] & 0xFFU;
-            transition.frame_delta = time_delta;
+            memset(&transition, 0, sizeof(transition));
+            transition.path = (signed char)((unsigned short)current[1] >> 8);
+            transition.mode = (unsigned short)current[1] & 0xFFU;
+            transition.duration = time_delta;
             if ((unsigned int)kind < 2U) {
-                sdvSetCameraParam(transition.params.before_offset, next[7], next + 4);
-                sdvSetCameraOffset(&transition.params.offset, next[11], next + 8);
-                transition.params.before_offset[27] = 0.5f;
-                transition.transition_type = 1;
+                sdvSetCameraParam(&transition.target, next[7], next + 4);
+                sdvSetCameraOffset(&transition.target.offset, next[11], next + 8);
+                transition.target.ratio = 0.5f;
+                transition.fixOnArrival = 1;
             } else if (kind == 3) {
                 if (next[3] != current[3]) {
-                    transition.params.after_offset[0] = (float)next[3] * 0.017453292f;
+                    transition.target.bank = (float)next[3] * 0.017453292f;
                     X1_OVERLAY_CALL(1, x1_MCamMove)(2, &transition);
                 }
                 if (next[2] == current[2]) {
                     return frame;
                 }
-                transition.params.after_offset[1] = (float)next[2];
+                transition.target.perspectiveAngle = (float)next[2];
             }
             X1_OVERLAY_CALL(1, x1_MCamMove)(kind, &transition);
             if (next[size] == 0x400) {
-                phase->x1_cursor.position++;
+                phase->cursor.position++;
             }
         }
     }
@@ -1077,53 +853,52 @@ int x1_sdvProgressPrm(int kind, void *data, int size) {
 }
 
 /*
- * Advances the position, angle and offset tracks of a camera task during battle.
- * Without a scale track, default parameters are sent instead.
+ * Advances the position, angle, scale and shake tracks of the camera timeline during battle.
+ * Without a scale track the default bank and a perspective angle of 40 degrees are set.
  */
-void x1_sdvScheduleCamera(SdvCameraTask *task) {
-    float params[44];
+void x1_sdvScheduleCamera(SefCameraWork *work) {
+    SdvCameraWork *camera = work != 0 ? (SdvCameraWork *)work->bytes : 0;
+    SdvCameraPoint params;
 
-    if (x1__sefBattleMode != 0 && task != 0 && task->active != 0) {
-        if (task->pos.active != 0) {
-            x1_sdvProgressPrm(0, &task->pos, 0xC);
+    if (x1__sefBattleMode != 0 && camera != 0 && camera->selected != 0) {
+        if (camera->phases[SDV_CAMERA_POSITION].keys != 0) {
+            x1_sdvProgressPrm(0, &camera->phases[SDV_CAMERA_POSITION], 0xC);
         }
-        if (task->angle.active != 0) {
-            x1_sdvProgressPrm(1, &task->angle, 0xC);
+        if (camera->phases[SDV_CAMERA_ANGLE].keys != 0) {
+            x1_sdvProgressPrm(1, &camera->phases[SDV_CAMERA_ANGLE], 0xC);
         }
-        if (task->scale.active != 0) {
-            x1_sdvProgressPrm(3, &task->scale, 4);
+        if (camera->phases[SDV_CAMERA_SCALE].keys != 0) {
+            x1_sdvProgressPrm(3, &camera->phases[SDV_CAMERA_SCALE], 4);
         } else {
-            memset(params, 0, sizeof(params));
-            X1_OVERLAY_CALL(1, x1_MCamSet)(2, params);
-            params[41] = 40.0f;
-            X1_OVERLAY_CALL(1, x1_MCamSet)(3, params);
+            memset(&params, 0, sizeof(params));
+            X1_OVERLAY_CALL(1, x1_MCamSet)(2, &params);
+            params.perspectiveAngle = 40.0f;
+            X1_OVERLAY_CALL(1, x1_MCamSet)(3, &params);
         }
-        if (task->offset.active != 0) {
-            x1_sdvProgressPrm(0x41, &task->offset, 6);
+        if (camera->phases[SDV_CAMERA_SHAKE].keys != 0) {
+            x1_sdvProgressPrm(0x41, &camera->phases[SDV_CAMERA_SHAKE], 6);
         }
     }
 }
 
 /*
- * Projects a special effect's offset to screen coordinates and returns 1 on success.
- * Part 3 is copied directly with a fixed screen offset; other parts go through the
- * camera transform and return 0 when clipped.
+ * Projects a special effect's offset to screen pixels and returns 1 on success.
+ * Part 3 is taken as a position on the screen with its origin in the middle; other parts go
+ * through the camera and return 0 when clipped.
  */
-static int sdvTransOffset(SdvScreenPoint *screen, SdvScreenPoint *offset, SdvSpecialSlot *slot, SdvSpecialKey *key) {
+static int sdvTransOffset(SdvScreenPoint *screen, const SdvScreenPoint *offset, SdvSpecialSlot *slot,
+                          const SdvSpecialKey *key) {
     Vector4 position;
     Vector4 local_offset;
     Matrix4 local_matrix;
     Matrix4 view_matrix;
-    SdvScheduler *scheduler;
+    SchedulerState *scheduler;
     StudioCamera *camera;
+    SdvScreenQuad projected;
     int part = slot->table->part;
 
     if (part == 3) {
-        __asm__ __volatile__("lq $8, 0(%1)\n\t"
-                             "sq $8, 0(%0)"
-                             :
-                             : "r"(screen), "r"(offset)
-                             : "$8", "memory");
+        *screen = *offset;
         screen->x += 256;
         screen->y += 224;
         screen->z = key->depth_step << 16;
@@ -1131,36 +906,32 @@ static int sdvTransOffset(SdvScreenPoint *screen, SdvScreenPoint *offset, SdvSpe
     }
 
     scheduler = x1_sefGetNowScheduler();
-    __asm__ __volatile__("lqc2 vf1, 0(%0)\n\t"
-                         "vitof0.xyzw vf1, vf1\n\t"
-                         "sqc2 vf1, 0(%1)"
-                         :
-                         : "r"(offset), "r"(&local_offset)
-                         : "memory");
+    x1_vu0_lqc2(1, offset);
+    x1_vu0_vitof(X1_VU0_XYZW, 1, 1, 0);
+    x1_vu0_sqc2(1, &local_offset);
     local_offset.w = 1.0f;
     local_offset.z *= 0.01f;
     x1_sefGetPosition(&position, &local_offset, part);
     if (scheduler->flags & 2) {
-        x1_MMathMulMatrix(&local_matrix, &slot->matrix, &scheduler->matrix);
-        x1_MMathApplyMatrix(&position, local_matrix, &position);
+        x1_MMathMulMatrix(&local_matrix, &slot->matrix, &scheduler->localMatrix);
+        x1_MMathApplyMatrix(&position, &local_matrix, &position);
     }
-    __asm__ __volatile__("lqc2 vf1, 0(%0)\n\t"
-                         "vmove.w vf1, vf0\n\t"
-                         "vmr32.xyzw vf2, vf0\n\t"
-                         "vmr32.xyzw vf3, vf2\n\t"
-                         "vmr32.xyzw vf4, vf3\n\t"
-                         "sqc2 vf1, 48(%1)\n\t"
-                         "sqc2 vf2, 32(%1)\n\t"
-                         "sqc2 vf3, 16(%1)\n\t"
-                         "sqc2 vf4, 0(%1)"
-                         :
-                         : "r"(&position), "r"(local_matrix)
-                         : "memory");
+    /* A translation to the position: the rows of the unit matrix from the origin vector. */
+    x1_vu0_lqc2(1, &position);
+    x1_vu0_vmove(X1_VU0_W, 1, 0);
+    x1_vu0_vmr32(X1_VU0_XYZW, 2, 0);
+    x1_vu0_vmr32(X1_VU0_XYZW, 3, 2);
+    x1_vu0_vmr32(X1_VU0_XYZW, 4, 3);
+    x1_vu0_sqc2(1, local_matrix[3]);
+    x1_vu0_sqc2(2, local_matrix[2]);
+    x1_vu0_sqc2(3, local_matrix[1]);
+    x1_vu0_sqc2(4, local_matrix[0]);
     camera = x1_xglStudioGetActiveCamera();
     x1_MMathMulMatrix(&view_matrix, &camera->viewMatrix, &local_matrix);
-    __asm__ __volatile__("sqc2 vf0, 0(%0)" : : "r"(&position) : "memory");
-    if (x1_MMathRotTransPersClip(screen, camera, view_matrix, &position) != 0)
+    x1_vu0_sqc2(0, &position);
+    if (x1_MMathRotTransPersClip(&projected.vector, camera, &view_matrix, &position) != 0)
         return 0;
+    *screen = projected.point;
     screen->x = (screen->x >> 4) - 1792;
     screen->y = (screen->y >> 4) - 1824;
     if (key->depth_step != 0) {
@@ -1211,64 +982,52 @@ static int sdvAllocSpecialWork(int kind) {
     return -1;
 }
 
-static inline void sdvCopyKey(SdvSpecialKey *destination, const SdvSpecialKey *source) {
-    ((SdvKeyBytes *)destination)->key = ((const SdvKeyBytes *)source)->key;
+static SdvSpecialSlot *sdvSpecialSlots(SefSpecialWork *work) {
+    return (SdvSpecialSlot *)work->bytes;
 }
 
 /*
- * Advances a special effect. When the sequence fires, the next free slot takes the
- * event's key table. Then every active slot steps its key track and blends between keys.
+ * Advances a special timeline. When it fires, the next free slot takes the event's key
+ * table. Then every active slot steps its key track and blends between keys.
  */
-void x1_sdvExecSpecial(SdvSpecial *special) {
+void x1_sdvExecSpecial(SefTimeline *special, SefSpecialWork *work) {
     int index;
     int n;
-    SdvScheduler *scheduler;
+    SchedulerState *scheduler;
     SdvSpecialSlot *slot;
+    SdvSpecialSlot *slots;
 
-    if (special == 0) {
+    if (special == 0 || work == 0) {
         return;
     }
-    if (special->sequence.event_address == 0) {
+    if (special->events == 0) {
         return;
     }
-    index = x1_sdvExecSeqTbl(&special->sequence);
+    slots = sdvSpecialSlots(work);
+    index = x1_sdvExecSeqTbl(special);
     /* Start a free slot from the event that fired. */
     if ((unsigned int)index < 1024) {
         scheduler = x1_sefGetNowScheduler();
-        for (n = 0; n < 7; n++) {
-            slot = &special->slots[n];
+        for (n = 0; n < SDV_SPECIAL_SLOTS; n++) {
+            slot = &slots[n];
             if (slot->table == 0) {
-                slot->table = (SdvSpecialTable *)x1_scGetImmAdrImmIdx2(
-                    special->sequence.script_base,
-                    (unsigned short *)(special->sequence.event_address +
-                                       index * special->sequence.stride * sizeof(short)),
-                    1);
+                slot->table = x1_scGetImmPtrImmIdx2(special->table, special->events + index * special->stride, 1);
                 slot->frame = 0;
                 slot->index = 0;
-                __asm__ __volatile__("lq $8, 0(%1)\n\t"
-                                     "lq $9, 16(%1)\n\t"
-                                     "lq $10, 32(%1)\n\t"
-                                     "lq $11, 48(%1)\n\t"
-                                     "sq $8, 0(%0)\n\t"
-                                     "sq $9, 16(%0)\n\t"
-                                     "sq $10, 32(%0)\n\t"
-                                     "sq $11, 48(%0)"
-                                     :
-                                     : "r"(slot->matrix), "r"(scheduler->base_matrix)
-                                     : "$8", "$9", "$10", "$11", "memory");
+                memcpy(slot->matrix, scheduler->worldMatrix, sizeof(Matrix4));
                 break;
             }
         }
     }
 
     /* Step each active slot's key track and blend between its two current keys. */
-    for (n = 0; n < special->sequence.position && n < 7; n++) {
+    for (n = 0; n < special->position && n < SDV_SPECIAL_SLOTS; n++) {
         const SdvSpecialKey *keys;
         const SdvSpecialKey *key0;
         const SdvSpecialKey *key1;
         int blend;
 
-        slot = &special->slots[n];
+        slot = &slots[n];
         if (slot->table == 0) {
             continue;
         }
@@ -1279,7 +1038,7 @@ void x1_sdvExecSpecial(SdvSpecial *special) {
             if (key0->time < slot->frame && key1->time > 1024) {
                 slot->table = 0;
             } else if (key1->time >= 1024) {
-                sdvCopyKey(&slot->key, key0);
+                slot->key = *key0;
             } else if (key0->time != key1->time) {
                 blend = ((slot->frame - key0->time) << 8) / (key1->time - key0->time);
                 SDV_BLEND(slot->key.depth_step, depth_step);
@@ -1292,6 +1051,7 @@ void x1_sdvExecSpecial(SdvSpecial *special) {
                 SDV_BLEND(slot->key.width, width);
                 SDV_BLEND(slot->key.height, height);
                 SDV_BLEND(slot->key.intensity, intensity);
+                /* The original blends z toward the intensity of the next key. */
                 slot->key.z = key1->z == key0->z
                                   ? key0->z
                                   : (key0->z + (((key1->intensity - key0->z) * blend + 128) >> 8)) & 0xffff;
@@ -1306,21 +1066,31 @@ void x1_sdvExecSpecial(SdvSpecial *special) {
     }
 }
 
+/* The color of a key as the screen filters take it: red in the low byte. */
+static int sdvKeyColor(const SdvSpecialKey *key) {
+    return (int)((unsigned int)key->color[0] | (unsigned int)key->color[1] << 8 | (unsigned int)key->color[2] << 16 |
+                 (unsigned int)key->color[3] << 24);
+}
+
 /*
- * Draws the active slots of a special effect. Each slot's key is sent to
- * GameDefocusSet with a parameter block for its kind; keys with zero alpha are skipped.
+ * Shows the active slots of a special timeline. Each slot's key is sent to GameDefocusSet
+ * with a parameter block for its kind; keys with zero alpha are skipped.
  */
-void x1_sdvDrawSpecial(SdvSpecial *special) {
+void x1_sdvDrawSpecial(SefTimeline *special, SefSpecialWork *work) {
     int params[16];
     SdvScreenPoint offset;
     SdvScreenPoint screen;
-    SdvColor color;
+    SdvSpecialSlot *slots;
     int n;
 
-    for (n = 0; n < special->sequence.position && n < 7; n++) {
-        SdvSpecialSlot *slot = &special->slots[n];
-        SdvSpecialKey *key;
-        int work;
+    if (special == 0 || work == 0) {
+        return;
+    }
+    slots = sdvSpecialSlots(work);
+    for (n = 0; n < special->position && n < SDV_SPECIAL_SLOTS; n++) {
+        SdvSpecialSlot *slot = &slots[n];
+        const SdvSpecialKey *key;
+        int work_index;
         int size;
         unsigned int i;
 
@@ -1338,6 +1108,7 @@ void x1_sdvDrawSpecial(SdvSpecial *special) {
             offset.x = key->x;
             offset.y = key->y;
             offset.z = key->z != -1 ? key->z : 0;
+            offset.w = 0;
             if (sdvTransOffset(&screen, &offset, slot, key) == 0) {
                 break;
             }
@@ -1346,23 +1117,16 @@ void x1_sdvDrawSpecial(SdvSpecial *special) {
             if (sdvAllocSpecialWork(0) >= 0) {
                 x1_GameDefocusSet(0, 2, params);
             }
-            {
-                unsigned char t1 = (key)->color[1];
-                (color).channel.red = (key)->color[0];
-                (color).channel.green = t1;
-                (color).channel.blue = (key)->color[2];
-                (color).channel.alpha = (key)->color[3];
-            };
             params[0] = screen.z;
             params[2] = screen.x;
-            params[1] = color.word;
+            params[1] = sdvKeyColor(key);
             params[3] = screen.y;
             params[4] = key->width;
             params[5] = key->height;
             params[6] = key->intensity;
-            work = sdvAllocSpecialWork(1);
-            if (work > 0) {
-                x1_GameDefocusSet(work, 7, params);
+            work_index = sdvAllocSpecialWork(1);
+            if (work_index > 0) {
+                x1_GameDefocusSet(work_index, 7, params);
             }
             break;
         case 6:
@@ -1375,38 +1139,24 @@ void x1_sdvDrawSpecial(SdvSpecial *special) {
                 x1_GameDefocusSet(0, 2, params);
             }
             i = key->depth_step != 0 ? key->depth_step : 0xfffff8;
-            {
-                unsigned char t1 = (key)->color[1];
-                (color).channel.red = (key)->color[0];
-                (color).channel.green = t1;
-                (color).channel.blue = (key)->color[2];
-                (color).channel.alpha = (key)->color[3];
-            };
-            params[0] = i;
+            params[0] = (int)i;
             params[2] = key->x;
             params[3] = key->y;
             params[4] = key->width;
             params[5] = key->height;
-            params[1] = color.word;
-            work = sdvAllocSpecialWork(1);
-            if (work > 0) {
-                x1_GameDefocusSet(work, 6, params);
+            params[1] = sdvKeyColor(key);
+            work_index = sdvAllocSpecialWork(1);
+            if (work_index > 0) {
+                x1_GameDefocusSet(work_index, 6, params);
             }
             break;
         case 5:
             if (key->color[3] == 0) {
                 break;
             }
-            {
-                unsigned char t1 = (key)->color[1];
-                (color).channel.red = (key)->color[0];
-                (color).channel.green = t1;
-                (color).channel.blue = (key)->color[2];
-                (color).channel.alpha = (key)->color[3];
-            };
             size = 1;
             params[0] = key->depth_step;
-            params[1] = color.word;
+            params[1] = sdvKeyColor(key);
             params[2] = key->x;
             params[3] = key->y;
             params[4] = key->width;
@@ -1419,9 +1169,9 @@ void x1_sdvDrawSpecial(SdvSpecial *special) {
             }
             params[6] = size;
             params[7] = size;
-            work = sdvAllocSpecialWork(1);
-            if (work > 0) {
-                x1_GameDefocusSet(work, 5, params);
+            work_index = sdvAllocSpecialWork(1);
+            if (work_index > 0) {
+                x1_GameDefocusSet(work_index, 5, params);
             }
             break;
         case 3:
@@ -1430,34 +1180,20 @@ void x1_sdvDrawSpecial(SdvSpecial *special) {
             }
             x1_GameDefocusSet(0, 2, params);
             params[0] = key->intensity;
-            {
-                unsigned char t1 = (key)->color[1];
-                (color).channel.red = (key)->color[0];
-                (color).channel.green = t1;
-                (color).channel.blue = (key)->color[2];
-                (color).channel.alpha = (key)->color[3];
-            };
             params[2] = key->x;
-            params[1] = color.word;
+            params[1] = sdvKeyColor(key);
             params[3] = key->y;
             params[4] = key->width;
             params[5] = key->height;
-            work = sdvAllocSpecialWork(1);
-            if (work > 0) {
-                x1_GameDefocusSet(work, 3, params);
+            work_index = sdvAllocSpecialWork(1);
+            if (work_index > 0) {
+                x1_GameDefocusSet(work_index, 3, params);
             }
             break;
         case 1:
             if (key->color[3] == 0) {
                 break;
             }
-            {
-                unsigned char t1 = (key)->color[1];
-                (color).channel.red = (key)->color[0];
-                (color).channel.green = t1;
-                (color).channel.blue = (key)->color[2];
-                (color).channel.alpha = (key)->color[3];
-            };
             params[1] = key->intensity;
             params[2] = key->depth_step;
             params[4] = key->x;
@@ -1465,40 +1201,33 @@ void x1_sdvDrawSpecial(SdvSpecial *special) {
             params[6] = key->width;
             params[7] = key->height;
             params[0] = 0;
-            params[3] = color.word;
-            work = sdvAllocSpecialWork(1);
-            if (work > 0) {
-                x1_GameDefocusSet(work, 1, params);
+            params[3] = sdvKeyColor(key);
+            work_index = sdvAllocSpecialWork(1);
+            if (work_index > 0) {
+                x1_GameDefocusSet(work_index, 1, params);
             }
             break;
         case 4:
             if (key->color[3] == 0) {
                 break;
             }
-            {
-                unsigned char t1 = (key)->color[1];
-                (color).channel.red = (key)->color[0];
-                (color).channel.green = t1;
-                (color).channel.blue = (key)->color[2];
-                (color).channel.alpha = (key)->color[3];
-            };
             params[0] = 1;
-            params[3] = color.word;
+            params[3] = sdvKeyColor(key);
             params[4] = 0;
             params[5] = 0;
             params[6] = 0;
             params[7] = 0;
             params[1] = 1;
             params[2] = key->depth_step;
-            work = sdvAllocSpecialWork(1);
-            if (work > 0) {
-                x1_GameDefocusSet(work, 1, params);
+            work_index = sdvAllocSpecialWork(1);
+            if (work_index > 0) {
+                x1_GameDefocusSet(work_index, 1, params);
             }
             break;
         case 9:
-            work = sdvAllocSpecialWork(1);
-            if (work > 0) {
-                x1_GameDefocusSet(work, 9, params);
+            work_index = sdvAllocSpecialWork(1);
+            if (work_index > 0) {
+                x1_GameDefocusSet(work_index, 9, params);
             }
             break;
         }
@@ -1506,72 +1235,29 @@ void x1_sdvDrawSpecial(SdvSpecial *special) {
 }
 
 /*
- * Creates an alter for the sequence event that fires. Copies the event's parameters
- * and up to two image pairs as texture descriptors, then calls sdvCreateAlter.
+ * Creates a trail for the timeline event that fires: copies the event's settings and up to
+ * two images (an image and its palette each) of the effect's mapper list, then calls
+ * sdvCreateAlter.
  */
-void x1_sdvScheduleAlter(SdvSequence *sequence, SdvAlterRequest *request) {
-    struct SdvAlterImagePair {
-        short primary_index;
-        short secondary_index;
-    };
-    struct SdvAlterEvent {
-        unsigned short unmodeled_00;
-        short life;
-        unsigned short mode;
-        unsigned short blend;
-        short rgba[4];
-        short selector[2];
-        short max_samples;
-        unsigned short shrink;
-        unsigned short image_frames;
-        short length;
-        struct SdvAlterImagePair images[2];
-    };
-    struct SdvAlterImageItem {
-        unsigned int texture_word;
-        unsigned char unmodeled_04[14];
-        unsigned short buffer_pointer;
-        unsigned short format;
-        unsigned short buffer_width;
-        unsigned char unmodeled_18[4];
-        unsigned short width_log2;
-        unsigned short height_log2;
-    };
-    extern int x1_sefSearchMapperIndex(int effect_no);
-    extern void *x1_svGetImageListItem(int mapper_index, unsigned int image_index);
-    struct SdvAlterEvent *event;
-    short *image_index;
-    struct SdvAlterImageItem *primary;
-    struct SdvAlterImageItem *secondary;
+void x1_sdvScheduleAlter(SefTimeline *sequence, SefEffectRequest *request) {
+    const SdvAlterEvent *event;
     SdvAlterParameters parameters;
     int character_id;
     int event_index;
     int category;
     int mapper_index;
-    int psm_default;
-    int psm_indexed;
-    int psm;
-    unsigned long long image_base_bits;
-    unsigned long long image_alpha_bits;
-    unsigned long long descriptor_format;
-    unsigned long long descriptor_image;
-    unsigned long long descriptor_dimensions;
-    unsigned long long descriptor_base;
-    int remaining_pairs;
-    short primary_index;
-    short secondary_index;
+    int pair;
 
     if (sequence == 0)
         return;
-    if (sequence->event_address == 0)
+    if (sequence->events == 0)
         return;
 
     event_index = x1_sdvExecSeqTbl(sequence);
     if ((unsigned int)event_index >= 0x400)
         return;
 
-    event = (struct SdvAlterEvent *)(sequence->event_address + event_index * sequence->stride * 2);
-    /* Copy the event's parameters, then add the image pairs as texture descriptors. */
+    event = (const SdvAlterEvent *)(sequence->events + event_index * sequence->stride);
     memset(&parameters, 0, sizeof(parameters));
     parameters.request = *request;
     parameters.life = event->life;
@@ -1581,10 +1267,10 @@ void x1_sdvScheduleAlter(SdvSequence *sequence, SdvAlterRequest *request) {
     parameters.shrink = event->shrink;
     parameters.mode = event->mode;
     parameters.blend = event->blend;
-    parameters.rgba.word[0] = event->rgba[0];
-    parameters.rgba.word[1] = event->rgba[1];
-    parameters.rgba.word[2] = event->rgba[2];
-    parameters.rgba.word[3] = event->rgba[3];
+    parameters.rgba[0] = event->rgba[0];
+    parameters.rgba[1] = event->rgba[1];
+    parameters.rgba[2] = event->rgba[2];
+    parameters.rgba[3] = event->rgba[3];
     parameters.image_frames = event->image_frames;
     parameters.length = (float)event->length;
     parameters.category = 0xE;
@@ -1593,38 +1279,23 @@ void x1_sdvScheduleAlter(SdvSequence *sequence, SdvAlterRequest *request) {
     if (category == 0)
         category = 0xE;
 
-    psm_default = 20;
-    psm_indexed = 19;
-    image_base_bits = (unsigned long long)0x8000 << 46;
-    image_alpha_bits = (unsigned long long)0x8000 << 19;
     mapper_index = x1_sefSearchMapperIndex(request->effect_no);
-    image_index = &event->images[0].secondary_index;
-    /* Each valid primary and secondary image pair becomes one texture descriptor. */
-    for (remaining_pairs = 1; remaining_pairs >= 0; remaining_pairs--) {
-        primary_index = image_index[-1];
-        secondary_index = image_index[0];
-        if (primary_index >= 0 && secondary_index >= 0) {
-            primary = x1_svGetImageListItem(mapper_index, primary_index);
-            secondary = x1_svGetImageListItem(mapper_index, secondary_index);
-            if (primary != 0 && secondary != 0) {
-                unsigned short image_category;
+    /* Each valid pair of an image and a palette becomes one image of the trail. */
+    for (pair = 0; pair < 2; pair++) {
+        short primary_index = event->images[pair][0];
+        short secondary_index = event->images[pair][1];
 
-                psm = primary->format == 8 ? psm_indexed : psm_default;
-                descriptor_dimensions = ((unsigned long long)primary->width_log2 << 26) | image_alpha_bits;
-                descriptor_format =
-                    ((unsigned long long)psm << 20) | ((unsigned long long)(primary->buffer_width >> 6) << 14);
-                descriptor_base = (unsigned long long)primary->buffer_pointer | image_base_bits;
-                descriptor_image = ((unsigned long long)primary->height_log2 << 30) |
-                                   ((unsigned long long)secondary->buffer_pointer << 37);
-                image_category = category;
-                descriptor_format |= descriptor_image;
-                descriptor_base |= descriptor_dimensions;
-                parameters.tex0[parameters.image_count] = descriptor_base | descriptor_format;
+        if (primary_index >= 0 && secondary_index >= 0) {
+            const SvTypeListEntry *primary = x1_svGetImageListItem(mapper_index, (unsigned int)primary_index);
+            const SvTypeListEntry *secondary = x1_svGetImageListItem(mapper_index, (unsigned int)secondary_index);
+
+            if (primary != 0 && secondary != 0) {
+                parameters.images[parameters.image_count].image = primary;
+                parameters.images[parameters.image_count].palette = secondary;
                 parameters.image_count++;
-                parameters.category = image_category;
+                parameters.category = (short)category;
             }
         }
-        image_index += 2;
     }
 
     x1_sdvCreateAlter(&parameters);
@@ -1635,36 +1306,33 @@ void x1_sdvInitAlter(SdvAlter *alter) {
 }
 
 /*
- * Claims a free alter slot and returns its id (serial << 16 | index), or -1 when
+ * Claims a free trail slot and returns its id (serial << 16 | index), or -1 when
  * all 16 slots are in use.
  */
-int x1_sdvCreateAlter(SdvAlterParameters *parameters) {
+int x1_sdvCreateAlter(const SdvAlterParameters *parameters) {
     int index;
-    int unavailable = -1;
 
-    index = 0;
-    do {
+    for (index = 0; index < SDV_ALTER_COUNT; index++) {
         if (_sdvAlter[index].active == 0) {
             int serial = (serial_3 + 1) & 255;
             serial_3 = serial;
             _sdvAlter[index].parameters = *parameters;
-            _sdvAlter[index].serial = serial_3;
+            _sdvAlter[index].serial = (short)serial_3;
             _sdvAlter[index].active = 1;
             _sdvAlter[index].samples = 0;
             _sdvAlter[index].phase = 0.0f;
             _sdvAlter[index].x1_cursor = 0;
             return (serial << 16) | index;
         }
-        ++index;
-    } while (index < 16);
-    return unavailable;
+    }
+    return -1;
 }
 
 void x1_sdvDestroyAlter(SdvAlter *alter) {
     x1_sefMemZero(alter, sizeof(*alter));
 }
 
-/* Destroys the alter named by alter_id, if its serial still matches; stale ids are ignored. */
+/* Destroys the trail named by alter_id, if its serial still matches; stale ids are ignored. */
 void x1_sdvKillAlter(int alter_id) {
     int index;
     int serial;
@@ -1673,6 +1341,8 @@ void x1_sdvKillAlter(int alter_id) {
         return;
     index = alter_id & 0xFFFF;
     serial = alter_id >> 16;
+    if (index >= SDV_ALTER_COUNT)
+        return;
     if (_sdvAlter[index].active == 0)
         return;
     if (_sdvAlter[index].serial != serial)
@@ -1681,16 +1351,15 @@ void x1_sdvKillAlter(int alter_id) {
 }
 
 /*
- * Advances an alter by one frame: its sample count grows while life lasts and
- * shrinks after it ends. The alter is destroyed when life goes negative.
+ * Advances a trail by one frame: its sample count grows while life lasts and
+ * shrinks after it ends. The trail is destroyed when life goes negative.
  */
 void x1_sdvExecAlter(SdvAlter *alter) {
-    int target_selector;
     int i;
 
     alter->parameters.life--;
     if (alter->parameters.life > 0) {
-        if (alter->x1_cursor < 128) {
+        if (alter->x1_cursor < SDV_ALTER_SAMPLES) {
             if (alter->x1_cursor < alter->parameters.max_samples) {
                 alter->x1_cursor++;
             }
@@ -1698,37 +1367,29 @@ void x1_sdvExecAlter(SdvAlter *alter) {
     } else {
         alter->x1_cursor -= alter->parameters.shrink;
     }
-    /* Record one trail sample per endpoint, then advance the level phase. */
+    /* Record one sample per edge, then advance the texture phase. */
     if (alter->x1_cursor > 0) {
         for (i = 0; i < 2; i++) {
             int selector = alter->parameters.selector[i];
-            SdvActorPosition *x1_actor;
+            Actor *x1_actor = 0;
             Vector4 *slot = &alter->trail[i][alter->samples];
 
-            __asm__ __volatile__("sqc2 vf0, 0(%0)" : : "r"(slot) : "memory");
+            x1_vu0_sqc2(0, slot);
             if (selector == 529)
                 selector = x1_sefGetDmgNull();
-            if (selector == 256) {
-                x1_actor = alter->parameters.request.source_actor;
-                goto copy;
-            } else if (selector == 512) {
-                x1_actor = alter->parameters.request.target_actor;
-            copy:
+            if (selector == 256 || selector == 512) {
+                x1_actor = selector == 256 ? alter->parameters.request.source : alter->parameters.request.target;
                 if (x1_actor != 0) {
-                    __asm__ __volatile__("lq $8, 0(%1)\n\t"
-                                         "sq $8, 0(%0)"
-                                         :
-                                         : "r"(slot), "r"(&x1_actor->position)
-                                         : "$8", "memory");
+                    QuadwordCopy(slot, &x1_actor->position);
                 }
             } else if (selector & 0x100) {
-                x1_sefGetNullPosition(slot, alter->parameters.request.source_actor, selector - 257, 1);
+                x1_sefGetNullPosition(slot, alter->parameters.request.source, selector - 257, 1);
             } else if (selector & 0x200) {
-                x1_sefGetNullPosition(slot, alter->parameters.request.target_actor, selector - 513, 1);
+                x1_sefGetNullPosition(slot, alter->parameters.request.target, selector - 513, 1);
             } else if (selector & 0x400) {
-                x1_sefGetWeaponPosition(slot, alter->parameters.request.weapon, selector - 1024);
+                x1_sefGetWeaponPosition(slot, (Actor *)alter->parameters.request.parent, selector - 1024);
             } else {
-                x1_sefGetPosition(&alter->trail[i][alter->samples], 0, alter->parameters.selector[i]);
+                x1_sefGetPosition(slot, 0, alter->parameters.selector[i]);
             }
         }
         if (alter->parameters.mode >= 3) {
@@ -1748,21 +1409,14 @@ void x1_sdvExecAlter(SdvAlter *alter) {
             }
         }
         alter->samples++;
-        if (alter->samples >= 128) {
+        if (alter->samples >= SDV_ALTER_SAMPLES) {
             alter->wrapped = 1;
-            alter->samples &= 0x7f;
+            alter->samples &= SDV_ALTER_SAMPLES - 1;
         }
     } else if (alter->parameters.life < 0) {
         x1_sdvDestroyAlter(alter);
     }
 }
-
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
- * same section. */
-static const unsigned long long alphaTbl_004CC8D8[4] = {68ULL, 72ULL, 549755813954ULL, 106ULL};
-
-static const SdvTextureCoordinate stqTbl_004CC900[4] = {
-    {{0.0f, 0.0f, 1.0f, 0.0f}}, {{1.0f, 0.0f, 1.0f, 0.0f}}, {{0.0f, 1.0f, 1.0f, 0.0f}}, {{1.0f, 1.0f, 1.0f, 0.0f}}};
 
 const Vector4 x1_McMathUnitVector = {0.0f, 0.0f, 0.0f, 1.0f};
 
@@ -1773,29 +1427,78 @@ const float x1_McMathUnitMatrix[4][4] = {
     {0.0f, 0.0f, 0.0f, 1.0f},
 };
 
+/* A vertex of a trail: texture position, color and screen point, and whether the original
+ * marked it as one that draws no triangle. */
+typedef struct SdvAlterVertex {
+    float s;
+    float t;
+    unsigned int rgba[4];
+    SdvScreenQuad screen;
+} SdvAlterVertex;
+
+static void sdvAddAlterVertex(SGsPacket *packet, const SdvAlterVertex *vertex) {
+    Quadword color;
+    Quadword position;
+
+    memcpy(&color, vertex->rgba, sizeof(color));
+    memcpy(&position, &vertex->screen, sizeof(position));
+    x1_SGsAddGifSTQ(packet, vertex->s, vertex->t, 1.0f);
+    x1_SGsAddGifRGBA(packet, color);
+    x1_SGsAddGifData(packet, position);
+}
+
 /*
- * Draws one alter into packet as a strip of Hermite-interpolated segments, one per
- * pair of trail samples. Also advances its image animation and texture phase.
+ * Draws one segment of a trail, ten vertices of a strip. The original's strip skipped a
+ * triangle whose last vertex it marked (w of the screen point 0x8000): a vertex outside
+ * the view and the two after it. A segment with such marks is drawn as the triangles that
+ * remain.
+ */
+static void sdvDrawAlterSegment(SGsPacket *packet, int prim, const SdvAlterVertex *vertices, int count) {
+    int marked = 0;
+    int v;
+
+    for (v = 0; v < count; v++)
+        marked |= vertices[v].screen.point.w != 0;
+    if (!marked) {
+        x1_SGsOpenGifPacket(packet, (prim & ~SGS_PRIM_KIND) | SGS_PRIM_STRIP, 0x512, 3);
+        for (v = 0; v < count; v++)
+            sdvAddAlterVertex(packet, &vertices[v]);
+    } else {
+        x1_SGsOpenGifPacket(packet, (prim & ~SGS_PRIM_KIND) | SGS_PRIM_TRIANGLES, 0x512, 3);
+        for (v = 2; v < count; v++) {
+            if (vertices[v].screen.point.w != 0)
+                continue;
+            sdvAddAlterVertex(packet, &vertices[v - 2]);
+            sdvAddAlterVertex(packet, &vertices[v - 1]);
+            sdvAddAlterVertex(packet, &vertices[v]);
+        }
+    }
+    x1_SGsCloseGifPacket(packet);
+}
+
+/*
+ * Draws one trail into packet as a strip of Hermite-interpolated segments, one per pair of
+ * samples, fading toward the oldest sample. Also advances its image animation and texture
+ * phase.
  */
 void x1_sdvDrawAlter(SdvAlter *alter, SGsPacket *packet) {
     HermiteVector tangent[2];
     HermiteVector points[2][8];
-    SdvScreenQuad screen;
-    SdvQuadColor color;
+    SdvAlterVertex vertices[10];
     Matrix4 view;
+    unsigned int color[4];
     int i;
     int j;
     int k;
     int head;
     StudioCamera *camera;
     int count;
-    int counter; /* Hermite sample position, then the strand fade countdown */
+    int counter; /* Hermite sample position, then the countdown of marked vertices */
     int previous;
     int current;
     int next;
     int after;
-    int previous_offset;
-    int after_offset;
+    int prim;
     float alpha;
     float alpha_step = 0.0f;
     float s_step = 0.0f;
@@ -1804,6 +1507,8 @@ void x1_sdvDrawAlter(SdvAlter *alter, SGsPacket *packet) {
     count = alter->x1_cursor;
     head = alter->samples - 1;
     camera = x1_xglStudioGetActiveCamera();
+    if (camera == 0)
+        return;
     textureS = alter->phase;
     x1_SGsInitGifPacket(packet);
     if (alter->parameters.mode == 2) {
@@ -1812,18 +1517,18 @@ void x1_sdvDrawAlter(SdvAlter *alter, SGsPacket *packet) {
             alter->phase += 20.0f;
         }
     }
-    color.quad = alter->parameters.rgba.quad;
-    alpha = (float)alter->parameters.rgba.word[3];
+    memcpy(color, alter->parameters.rgba, sizeof(color));
+    alpha = (float)alter->parameters.rgba[3];
     if (count >= 2) {
-        /* s_step holds the per-segment alpha quotient before its own value. */
-        s_step = alpha / (count - 1);
-        alpha_step = s_step * 0.25f;
-        s_step = alter->parameters.length / (count - 1);
-        s_step *= 0.25f;
+        alpha_step = alpha / (count - 1) * 0.25f;
+        s_step = alter->parameters.length / (count - 1) * 0.25f;
     }
-    /* Textured packet when the alter has images, plain packet otherwise. */
+    /* Textured strips when the trail has images, plain ones otherwise. The texture repeats
+     * along the trail except in mode 3, and is clamped across it. */
     if (alter->parameters.image_count != 0) {
-        x1_SGsOpenGifPacket(packet, 92, 3822, 3);
+        const SdvAlterImage *image;
+
+        prim = SGS_PRIM_STRIP | SGS_PRIM_SHADED | SGS_PRIM_TEXTURED | SGS_PRIM_BLENDED;
         alter->parameters.image_timer++;
         if (alter->parameters.image_timer >= alter->parameters.image_frames) {
             alter->parameters.image_timer = 0;
@@ -1832,63 +1537,39 @@ void x1_sdvDrawAlter(SdvAlter *alter, SGsPacket *packet) {
                 alter->parameters.image_index = 0;
             }
         }
-        x1_SGsAddReg(packet, 6, alter->parameters.tex0[alter->parameters.image_index]);
-        if (alter->parameters.mode == 3) {
-            x1_SGsAddReg(packet, 8, 5);
-        } else {
-            x1_SGsAddReg(packet, 8, 4);
-        }
+        image = &alter->parameters.images[alter->parameters.image_index];
+        x1_SGsSetImage(packet, x1_svGetImage(image->image, image->palette));
+        x1_SGsSetClamp(packet, alter->parameters.mode == 3, 1);
     } else {
-        x1_SGsOpenGifPacket(packet, 76, 14, 1);
+        prim = SGS_PRIM_STRIP | SGS_PRIM_SHADED | SGS_PRIM_BLENDED;
     }
-    x1_SGsAddReg(packet, 66, alphaTbl_004CC8D8[alter->parameters.blend]);
-    packet->loopCount = 1;
-    x1_SGsCloseGifPacket(packet);
-    __asm__ __volatile__("lq $8, 0(%1)\n\t"
-                         "lq $9, 16(%1)\n\t"
-                         "lq $10, 32(%1)\n\t"
-                         "lq $11, 48(%1)\n\t"
-                         "sq $8, 0(%0)\n\t"
-                         "sq $9, 16(%0)\n\t"
-                         "sq $10, 32(%0)\n\t"
-                         "sq $11, 48(%0)"
-                         :
-                         : "r"(view), "r"(camera->viewMatrix)
-                         : "$8", "$9", "$10", "$11", "memory");
-    /* One strip segment per pair of trail samples, from the newest sample back. */
+    x1_SGsSetBlend(packet, sdvAlterBlend[alter->parameters.blend & 3], 0x80);
+    memcpy(view, camera->viewMatrix, sizeof(Matrix4));
+    /* One strip segment per pair of samples, from the newest sample back. */
     for (i = 0; i < count - 1; i++) {
-        current = (head - i) & 0x7f;
+        current = (head - i) & (SDV_ALTER_SAMPLES - 1);
         if (i == 0)
             previous = current;
         else
-            previous = (current + 1) & 0x7f;
+            previous = (current + 1) & (SDV_ALTER_SAMPLES - 1);
         if (i >= count - 2) {
-            next = (current - 1) & 0x7f;
+            next = (current - 1) & (SDV_ALTER_SAMPLES - 1);
             after = next;
         } else {
-            next = (current - 1) & 0x7f;
-            after = (current - 2) & 0x7f;
+            next = (current - 1) & (SDV_ALTER_SAMPLES - 1);
+            after = (current - 2) & (SDV_ALTER_SAMPLES - 1);
         }
-        previous_offset = previous * sizeof(HermiteVector);
-        after_offset = after * sizeof(HermiteVector);
         for (j = 0; j < 2; j++) {
             HermiteVector *trail = (HermiteVector *)alter->trail[j];
-            HermiteVector *out;
+            HermiteVector *out = points[j];
 
-            x1_MMathCalcHermitePrm(&tangent[0], &tangent[1], (HermiteVector *)((char *)trail + previous_offset),
-                                &trail[current], &trail[next], (HermiteVector *)((char *)trail + after_offset));
-            /* The row address is built on integers, as in the original. */
-            out = (HermiteVector *)(j * sizeof(points[0]) + (unsigned int)points);
+            x1_MMathCalcHermitePrm(&tangent[0], &tangent[1], &trail[previous], &trail[current], &trail[next],
+                                   &trail[after]);
             for (counter = 0; counter <= 100; counter += 25) {
                 x1_MMathCalcHermite((float *)out, (float)counter * 0.01f, &tangent[0], &tangent[1], &trail[current],
-                                 &trail[next]);
+                                    &trail[next]);
                 out++;
             }
-        }
-        if (alter->parameters.image_count != 0) {
-            x1_SGsOpenGifPacket(packet, 92, 1298, 3);
-        } else {
-            x1_SGsOpenGifPacket(packet, 76, 1298, 3);
         }
         if (alter->parameters.mode >= 3) {
             textureS = alter->level[current];
@@ -1896,32 +1577,29 @@ void x1_sdvDrawAlter(SdvAlter *alter, SGsPacket *packet) {
         }
         counter = 0;
         for (k = 0; k < 5; k++) {
-            color.word[3] = (unsigned int)alpha;
+            color[3] = (unsigned int)alpha;
             for (j = 0; j < 2; j++) {
-                x1_MMathRotTransPersClip(&screen.point, camera, view, &points[j][k]);
-                if (screen.point.w != 0) {
+                SdvAlterVertex *vertex = &vertices[k * 2 + j];
+
+                x1_MMathRotTransPersClip(&vertex->screen.vector, camera, &view, (const Vector4 *)&points[j][k]);
+                if (vertex->screen.point.w != 0) {
                     counter = 2;
                 } else {
                     counter--;
                     if (counter >= 0) {
-                        screen.point.w = 0x8000;
+                        vertex->screen.point.w = 0x8000;
                     }
                 }
-                if (j == 0) {
-                    x1_SGsAddGifSTQ(packet, textureS, 0.0f, 1.0f);
-                } else {
-                    x1_SGsAddGifSTQ(packet, textureS, 1.0f, 1.0f);
-                }
-                x1_SGsAddGifRGBA(packet, color.quad);
-                x1_SGsAddGifData(packet, screen.quad);
+                vertex->s = textureS;
+                vertex->t = (float)j;
+                memcpy(vertex->rgba, color, sizeof(color));
             }
             if (k < 4) {
                 textureS += s_step;
                 alpha -= alpha_step;
             }
         }
-        packet->loopCount = 10;
-        x1_SGsCloseGifPacket(packet);
+        sdvDrawAlterSegment(packet, prim, vertices, 10);
         if ((i & 7) == 7) {
             x1_SGsSendPacket(packet);
         }
@@ -1932,7 +1610,7 @@ void x1_sdvDrawAlter(SdvAlter *alter, SGsPacket *packet) {
 void x1_sdvInitAlters(void) {
     int i;
 
-    for (i = 0; i < 16; i++) {
+    for (i = 0; i < SDV_ALTER_COUNT; i++) {
         x1_sdvInitAlter(&_sdvAlter[i]);
     }
 }
@@ -1940,7 +1618,7 @@ void x1_sdvInitAlters(void) {
 void x1_sdvDestroyAlters(void) {
     int i;
 
-    for (i = 0; i < 16; i++) {
+    for (i = 0; i < SDV_ALTER_COUNT; i++) {
         x1_sdvDestroyAlter(&_sdvAlter[i]);
     }
 }
@@ -1948,19 +1626,19 @@ void x1_sdvDestroyAlters(void) {
 void x1_sdvExecAlters(void) {
     int i;
 
-    for (i = 0; i < 16; i++) {
+    for (i = 0; i < SDV_ALTER_COUNT; i++) {
         if (_sdvAlter[i].active != 0) {
             x1_sdvExecAlter(&_sdvAlter[i]);
         }
     }
 }
 
-/* Draws every active alter of category; the environment is initialized before the first one. */
+/* Draws every active trail of category; the drawing environment is set before the first one. */
 void x1_sdvDrawAlters(int category) {
     int i;
     int drawn = 0;
 
-    for (i = 0; i < 16; i++) {
+    for (i = 0; i < SDV_ALTER_COUNT; i++) {
         if (_sdvAlter[i].active != 0 && _sdvAlter[i].parameters.category == category) {
             drawn++;
             if (drawn == 1) {

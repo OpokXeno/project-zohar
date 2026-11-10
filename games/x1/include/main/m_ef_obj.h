@@ -19,6 +19,32 @@ typedef struct MEfObjCamParams {
     Matrix4 basis;
 } MEfObjCamParams;
 
+/*
+ * The head of a pooled effect object of MEfObjCreate: the active flag and two update
+ * callbacks for each of the two passes (MEfObjExec1st, MEfObjExec2nd), each given the object
+ * and its work area. The original record was 0x420 bytes with the work area at +0x20. The
+ * work area follows the head at a 16-byte boundary, whatever the record laid over it.
+ */
+typedef void (*MEfObjUpdate)(void *object, void *work);
+
+typedef struct MEfObjHead {
+    u32 flags;
+    MEfObjUpdate exec1st[2];
+    MEfObjUpdate exec2nd[2];
+} MEfObjHead;
+
+#define MEF_OBJ_WORK_BYTES 0x400
+
+typedef struct MEfObj {
+    MEfObjHead head;
+    u8 work[MEF_OBJ_WORK_BYTES] __attribute__((aligned(16)));
+} MEfObj;
+
+void x1_MEfObjInit(void);
+void x1_MEfObjEnabled(short enabled);
+void x1_MEfObjExec1st(void);
+void x1_MEfObjExec2nd(void);
+void *x1_MEfObjCreate(void);
 int x1_MEfObjDestroy(void *object);
 
 #endif /* INCLUDE_MAIN_M_EF_OBJ_H */

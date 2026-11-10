@@ -2,6 +2,7 @@
 #define INCLUDE_OV01_M_EF_CREATE_H
 
 #include "shared.h"
+#include "main/m_ef_obj.h"
 
 /* MEfCreate copies a complete 0x70-byte request using aligned ld/sd.
  * Only type is interpreted here; effect-specific payload fields are unknown.
@@ -15,16 +16,19 @@ typedef union MEfCreateParam {
     u64 opaqueStorage[0x70 / sizeof(u64)];
 } MEfCreateParam;
 
-/* MEfObjCreate supplies a pooled object with work at +0x20. Its original
- * pool stride is 0x420 and base is 16-byte aligned (main/m_ef_obj.c).
- * This bounded prefix includes the creation request, not the complete
- * constructor-specific work allocation. */
+/* A pooled object of MEfObjCreate (main/m_ef_obj.c) as MEfCreate fills it: the object's head,
+ * then its work area, which starts with the creation request. The constructors lay their
+ * own records over the work area. */
 typedef struct MEfObjRecord MEfObjRecord;
 
 struct MEfObjRecord {
-    u8 unmodeled_00[0x20];
-    MEfCreateParam work;
+    MEfObjHead head;
+    MEfCreateParam work __attribute__((aligned(16)));
 };
+
+_Static_assert(__builtin_offsetof(MEfObjRecord, work) == __builtin_offsetof(MEfObj, work) &&
+                   sizeof(MEfCreateParam) <= MEF_OBJ_WORK_BYTES,
+               "the request is the start of an effect object's work area");
 
 /* One quadword of a GIF packet: a GIF tag, an A+D register write, or a
  * packed RGBAQ / XYZ2 register value; also a trail position or a vector.

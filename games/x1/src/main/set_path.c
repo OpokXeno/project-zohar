@@ -204,7 +204,7 @@ static void dummyMapDraw(void);
 extern void x1_xglStudioGetCamera(SetPathCamera **camera, int index);
 extern void x1_SinitCamera(void);
 static int debugEnemySelect(void);
-extern int x1_srsEftNo2WeaponID(int effect);
+extern short x1_srsEftNo2WeaponID(int effect);
 extern void x1_sefSetupPlayer(int charaId, int weaponId, int setupParam1, int setupParam2);
 extern void x1_sefSetupEnemy(int charaId);
 extern void x1_sefHitEffect(void);
