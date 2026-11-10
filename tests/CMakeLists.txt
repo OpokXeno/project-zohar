@@ -73,6 +73,8 @@ zohar_test(test_x1_render_pack test_x1_render_pack.cpp)
 target_link_libraries(test_x1_render_pack PRIVATE zohar_x1_convert zohar_xxhash)
 zohar_test(test_x1_texture_twin test_x1_texture_twin.cpp)
 target_link_libraries(test_x1_texture_twin PRIVATE zohar_x1_convert zohar_xxhash)
+zohar_test(test_x1_lex test_x1_lex.cpp)
+target_link_libraries(test_x1_lex PRIVATE zohar_x1_convert zohar_xxhash)
 zohar_test(test_x1_convert test_x1_convert.cpp)
 target_link_libraries(test_x1_convert PRIVATE zohar_x1_convert)
 

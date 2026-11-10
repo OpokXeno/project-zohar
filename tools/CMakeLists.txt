@@ -10,3 +10,6 @@ target_link_libraries(zimgcmp PRIVATE zohar_imgcmp zohar_stb)
 
 add_executable(zspike zspike/main.cpp)
 target_link_libraries(zspike PRIVATE zohar_base zohar_stb zohar_warnings)
+
+add_executable(zmodel zmodel/main.cpp)
+target_link_libraries(zmodel PRIVATE zohar_base zohar_x1_convert zohar_warnings)
