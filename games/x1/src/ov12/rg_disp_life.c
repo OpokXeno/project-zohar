@@ -12,7 +12,7 @@
 #include "ov12/rg_robot_spec.h"
 #include "ov12/rg_font.h"
 #include "ov12/rg_bxx.h"
-#include "x1_vecmath.h"
+#include "x1_vec.h"
 
 #define RG_DISP_LIFE_PLAYERS 2
 #define RG_DISP_LIFE_MAX_WINS 2
@@ -100,11 +100,9 @@ static int _GetAgwsNameUVWH(int nameIndex, AgwsNameUvwh *uvwh) {
         if (s_aCharIDToUVWH_0[index].characterId == nameIndex) {
             /*
              * Each record is 32 bytes, with an aligned 16-byte UVWH vector
-             * at +0x10. VF31 carries those four words into the output object;
-             * it is scratch VU state for this transfer.
+             * at +0x10, copied as one 16-byte block into the output object.
              */
-            x1_vu0_lqc2(31, &s_aCharIDToUVWH_0[index].texture_u);
-            x1_vu0_sqc2(31, uvwh);
+            x1_vec_store(uvwh, x1_vec_load(&s_aCharIDToUVWH_0[index].texture_u));
             return 1;
         }
     }

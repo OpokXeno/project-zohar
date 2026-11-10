@@ -8,7 +8,7 @@
 #include "ov12/rg_geom_point.h"
 #include "ov12/rg_heap.h"
 #include "ov12/xrg_rand_int.h"
-#include "x1_vecmath.h"
+#include "x1_vec.h"
 
 const char x1_rg_point_assert_expression[16] = "pPoint != NIL";
 const char x1_geomPointSourcePath[24] = "../rg_geom_point.euc.c";
@@ -179,9 +179,8 @@ void x1_RgGeomPointPassTime(RgGeomPoint *pPoint, float deltaTime) {
         x1_assert_prog(x1_rg_point_assert_expression, x1_geomPointSourcePath, 172);
     }
 
-    /* Copies position to oldPosition through vf31 before the position is integrated. */
-    x1_vu0_lqc2(31, pPoint->position);
-    x1_vu0_sqc2(31, pPoint->oldPosition);
+    /* Copies position to oldPosition as a 16-byte copy before the position is integrated. */
+    x1_vec_store(pPoint->oldPosition, x1_vec_load(pPoint->position));
 
     x1_XrgScaleVector(delta, pPoint->force, deltaTime / pPoint->weight);
     x1_XrgAddVectorXYZ(pPoint->velocity, pPoint->velocity, delta);
@@ -190,9 +189,8 @@ void x1_RgGeomPointPassTime(RgGeomPoint *pPoint, float deltaTime) {
         pPoint->maxXYSpd * pPoint->maxXYSpd) {
         RgVector horizontal;
 
-        /* Copies the velocity to horizontal through vf31 so its horizontal part can be clamped. */
-        x1_vu0_lqc2(31, pPoint->velocity);
-        x1_vu0_sqc2(31, horizontal);
+        /* Copies the velocity to horizontal (all four lanes) so its horizontal part can be clamped. */
+        x1_vec_store(horizontal, x1_vec_load(pPoint->velocity));
         horizontal[1] = 0.0f;
         x1_XrgNormalizeVector(horizontal, horizontal);
         horizontal[0] *= pPoint->maxXYSpd;

@@ -7,7 +7,7 @@
 #include "ov12/rg_robot.h"
 #include "ov12/rg_geom_point.h"
 #include "ov12/xrg_rand_int.h"
-#include "x1_vecmath.h"
+#include "x1_vec.h"
 
 #define RG_WPN_PIC_COUNT 36
 
@@ -71,8 +71,7 @@ int x1_RgDispWpnDat_GetNameUVWH(const char *name, u64 *uvwh) {
 
     for (i = 0; i < RG_WPN_PIC_COUNT; i++) {
         if (strcasecmp(s_aWepPicTbl_0[i].name, name) == 0) {
-            x1_vu0_lqc2(31, s_aWepPicTbl_0[i].uvwh);
-            x1_vu0_sqc2(31, uvwh);
+            x1_vec_store(uvwh, x1_vec_load(s_aWepPicTbl_0[i].uvwh));
             return 1;
         }
     }

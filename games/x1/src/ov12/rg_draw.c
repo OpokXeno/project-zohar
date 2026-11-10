@@ -15,7 +15,7 @@
 #include "main/xgl_2.h"
 #include "main/nml_model_set.h"
 #include "ov12/rg_light.h"
-#include "x1_vecmath.h"
+#include "x1_vec.h"
 
 /* Requests are drawn in priority order 0..RG_DRAW_PRIORITY_COUNT - 1. */
 #define RG_DRAW_PRIORITY_COUNT 7
@@ -396,14 +396,12 @@ static void _SetScreenSplitMode(RgDraw *pDraw, int splitMode) {
     if (pDraw->m_FullScreenMode == 0) {
         if (_GetSplitRect(splitMode, 0, &rect) != 0) {
             pScreenRect0 = &pDraw->m_pStudios[0]->m_pView->screenRect;
-            x1_vu0_lqc2(31, &rect);
-            x1_vu0_sqc2(31, pScreenRect0);
+            x1_vec_store(pScreenRect0, x1_vec_load(&rect));
             x1_xglCameraSetWindow(x1_xglStudioSelectGetActiveCamera(0), rect.x0, rect.y0, rect.x1, rect.y1);
         }
         if (_GetSplitRect(splitMode, 1, &rect) != 0) {
             pScreenRect1 = &pDraw->m_pStudios[1]->m_pView->screenRect;
-            x1_vu0_lqc2(31, &rect);
-            x1_vu0_sqc2(31, pScreenRect1);
+            x1_vec_store(pScreenRect1, x1_vec_load(&rect));
             x1_xglCameraSetWindow(x1_xglStudioSelectGetActiveCamera(1), rect.x0, rect.y0, rect.x1, rect.y1);
         }
     }
