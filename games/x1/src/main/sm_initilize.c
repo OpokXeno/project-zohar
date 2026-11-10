@@ -1,16 +1,30 @@
 #include "common.h"
+#include "main/sm_initilize.h"
 
 #define MC_TAG_FREE 0x1234
 #define MC_TAG_USED 0x5678
 #define SM_ALLOC_ALIGNMENT 2048U
 
-/* Free-list node walked by smAlloc/smFree/smPrintInfo; nMemCell counts them. */
+/*
+ * Header of one block of the pool, and the unit the pool counts in. The header holds
+ * real pointers, so it is larger than the original's 16 bytes, and it is aligned so
+ * that block data keeps the original's 16-byte alignment. Every count below is in
+ * cells of sizeof(MemCell) bytes, as in the original, where a cell was 16 bytes.
+ *
+ * The capacity in blocks is unchanged. A request is rounded up to SM_ALLOC_ALIGNMENT
+ * bytes, which is a whole number of cells for either cell size, and each block costs
+ * one more cell for its header. A pool of N alignment units therefore holds N - 1 units
+ * of data as long as fewer blocks are live than cells fit in one unit: 128 blocks in the
+ * original, 64 here. The effect library keeps at most 34 blocks.
+ */
 typedef struct MemCell {
     int tag;
     unsigned int cellCount;
     struct MemCell *prev;
     struct MemCell *next;
-} MemCell;
+} __attribute__((aligned(16))) MemCell;
+
+_Static_assert(SM_ALLOC_ALIGNMENT % sizeof(MemCell) == 0, "a request is a whole number of cells");
 
 typedef struct SmMemInfo {
     MemCell *freeList;
@@ -21,19 +35,11 @@ typedef struct SmMemInfo {
     unsigned int largestBlockBytes;
 } SmMemInfo;
 
-/* The six modeled statistics occupy the prefix of a 32-byte retail slot. */
-typedef union SmMemInfoStorage {
-    SmMemInfo info;
-    unsigned char bytes[0x20];
-} SmMemInfoStorage;
-
-void x1_smPrintInfo(void);
-
 static MemCell *pmcHead;
 
 static unsigned int nMemCell;
 
-static SmMemInfoStorage stMemInfo;
+static SmMemInfo stMemInfo;
 
 /* Fills the statistics for an all-free pool, whose whole size is the largest block. */
 static void smInitMemInfo(SmMemInfo *info) {
@@ -47,9 +53,13 @@ static void smInitMemInfo(SmMemInfo *info) {
     info->largestBlockBytes = pool_bytes;
 }
 
-/* Turns pool, poolSize bytes in 16-byte cells, into one free block and resets the statistics. */
-void x1_smInitilize(MemCell *pool, unsigned int poolSize) {
-    unsigned int totalCells = poolSize >> 4;
+/*
+ * Turns pool, poolSize bytes counted in cells, into one free block and resets the
+ * statistics. The pool must be aligned to 16 bytes.
+ */
+void x1_smInitilize(void *poolMemory, unsigned int poolSize) {
+    MemCell *pool = poolMemory;
+    unsigned int totalCells = poolSize / sizeof(MemCell);
 
     nMemCell = totalCells;
     pmcHead = pool;
@@ -59,7 +69,7 @@ void x1_smInitilize(MemCell *pool, unsigned int poolSize) {
     pool->prev = 0;
     pool->next = 0;
 
-    smInitMemInfo(&stMemInfo.info);
+    smInitMemInfo(&stMemInfo);
 }
 
 /*
@@ -163,5 +173,37 @@ void x1_smPrintInfo(void) {
             }
             cell = cell->next;
         } while (cell != 0);
+    }
+}
+
+/*
+ * Counts the pool's blocks for the port's tests and diagnostics. The walk stops at a
+ * cell whose tag is neither free nor used, as smPrintInfo does, and reports that as
+ * damage.
+ */
+void x1_smGetInfo(X1SmInfo *info) {
+    MemCell *cell;
+
+    memset(info, 0, sizeof(*info));
+    info->cellBytes = sizeof(MemCell);
+    info->totalCells = nMemCell;
+    for (cell = pmcHead; cell != 0; cell = cell->next) {
+        if (cell->tag == MC_TAG_FREE) {
+            info->freeBlocks++;
+            info->freeCells += cell->cellCount;
+            if (cell->cellCount > info->largestFreeCells) {
+                info->largestFreeCells = cell->cellCount;
+            }
+        } else if (cell->tag == MC_TAG_USED) {
+            info->usedBlocks++;
+            info->usedCells += cell->cellCount;
+        } else {
+            info->damaged = 1;
+            break;
+        }
+        if (cell->next != 0 && cell->next->prev != cell) {
+            info->damaged = 1;
+            break;
+        }
     }
 }

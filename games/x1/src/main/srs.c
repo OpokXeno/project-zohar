@@ -22,19 +22,17 @@
 #define SRS_ESD_ENTRY_SIZE 0x10
 #define SRS_ESD_TABLE_SIZE 0xC800
 
-/* srsLoadMode values. */
+/*
+ * srsLoadMode values. The effect viewer of the development build could switch the
+ * library to files of a development machine or of a storage device. The port has
+ * neither source: in those two modes no file is found.
+ */
 #define SRS_LOAD_MODE_CD 0
 #define SRS_LOAD_MODE_HOST 1
 #define SRS_LOAD_MODE_USB 2
-#define SRS_USB_PREFIX_LENGTH 5 /* "usb0:" */
 
-/* sceOpen flags and sceLseek origins used by the host loader. */
-#define SRS_OPEN_RDONLY 1
-#define SRS_SEEK_SET 0
-#define SRS_SEEK_END 2
-
-/* xglCdReadFile completion callback: the read finished. */
-#define SRS_CD_READ_COMPLETE 4
+/* Completion callback event: the read finished. */
+#define SRS_CD_READ_COMPLETE CD_EVENT_DONE
 
 /* Memory images (bytes). */
 #define SRS_COMMON_IMAGE_SIZE 0x25800 /* default.esp */
@@ -133,124 +131,7 @@ typedef struct SrsChrEfTbl2Entry {
     short effectMax;
 } SrsChrEfTbl2Entry;
 
-typedef struct SrsBattlePrm {
-    short charNo[3];
-    short enemyNo[3];
-    unsigned char unmodeled_0C[6];
-    short weaponEffect[3][3];
-    short charReload[3];
-    short enemyReload[3];
-    unsigned char unmodeled_30[4];
-} SrsBattlePrm;
 
-extern char x1_sefBoss033Name[];
-extern char x1_sefBoss032Name[];
-extern char x1_sefBoss031Name[];
-extern char x1_sefBoss030Name[];
-extern char x1_sefBoss029Name[];
-extern char x1_sefBoss028Name[];
-extern char x1_sefBoss027Name[];
-extern char x1_sefBoss026Name[];
-extern char x1_sefBoss025Name[];
-extern char x1_sefBoss024Name[];
-extern char x1_sefBoss023Name[];
-extern char x1_sefBoss022Name[];
-extern char x1_sefBoss021Name[];
-extern char x1_sefBoss020Name[];
-extern char x1_sefBoss019Name[];
-extern char x1_sefBoss018Name[];
-extern char x1_sefBoss017Name[];
-extern char x1_sefBoss016Name[];
-extern char x1_sefBoss015Name[];
-extern char x1_sefBoss014Name[];
-extern char x1_sefBoss013Name[];
-extern char x1_sefBoss012Name[];
-extern char x1_sefBoss011Name[];
-extern char x1_sefBoss010Name[];
-extern char x1_sefBoss009Name[];
-extern char x1_sefBoss008Name[];
-extern char x1_sefBoss007Name[];
-extern char x1_sefBoss006Name[];
-extern char x1_sefBoss005Name[];
-extern char x1_sefBoss004Name[];
-extern char x1_sefBoss003Name[];
-extern char x1_sefBoss002Name[];
-extern char x1_sefBoss001Name[];
-extern char x1_sefUtso007Name[];
-extern char x1_sefUtso006Name[];
-extern char x1_sefUtso005Name[];
-extern char x1_sefUtso004Name[];
-extern char x1_sefUtso003Name[];
-extern char x1_sefUtso002Name[];
-extern char x1_sefUtso001Name[];
-extern char x1_sefUtro007Name[];
-extern char x1_sefUtro006Name[];
-extern char x1_sefUtro005Name[];
-extern char x1_sefUtro004Name[];
-extern char x1_sefUtro003Name[];
-extern char x1_sefUtro002Name[];
-extern char x1_sefUtro001Name[];
-extern char x1_sefUtre006Name[];
-extern char x1_sefUtre005Name[];
-extern char x1_sefUtre004Name[];
-extern char x1_sefUtre003Name[];
-extern char x1_sefUtre002Name[];
-extern char x1_sefUtre001Name[];
-extern char x1_sefUtma014Name[];
-extern char x1_sefUtma013Name[];
-extern char x1_sefUtma012Name[];
-extern char x1_sefUtma011Name[];
-extern char x1_sefUtma010Name[];
-extern char x1_sefUtma009Name[];
-extern char x1_sefUtma008Name[];
-extern char x1_sefUtma007Name[];
-extern char x1_sefUtma006Name[];
-extern char x1_sefUtma005Name[];
-extern char x1_sefUtma004Name[];
-extern char x1_sefUtma003Name[];
-extern char x1_sefUtma002Name[];
-extern char x1_sefUtma001Name[];
-extern char x1_sefFeso004Name[];
-extern char x1_sefFeso003Name[];
-extern char x1_sefFeso002Name[];
-extern char x1_sefFeso001Name[];
-extern char x1_sefFero001Name[];
-extern char x1_sefFere003Name[];
-extern char x1_sefFere002Name[];
-extern char x1_sefFere001Name[];
-extern char x1_sefFema006Name[];
-extern char x1_sefFema005Name[];
-extern char x1_sefFema004Name[];
-extern char x1_sefFema003Name[];
-extern char x1_sefFema002Name[];
-extern char x1_sefFema001Name[];
-extern char x1_sefGuno114Name[];
-extern char x1_sefGuno025Name[];
-extern char x1_sefGuno024Name[];
-extern char x1_sefGuno023Name[];
-extern char x1_sefGuno022Name[];
-extern char x1_sefGuno021Name[];
-extern char x1_sefGuno020Name[];
-extern char x1_sefGuno019Name[];
-extern char x1_sefGuno018Name[];
-extern char x1_sefGuno017Name[];
-extern char x1_sefGuno016Name[];
-extern char x1_sefGuno015Name[];
-extern char x1_sefGuno014Name[];
-extern char x1_sefGuno013Name[];
-extern char x1_sefGuno012Name[];
-extern char x1_sefGuno011Name[];
-extern char x1_sefGuno010Name[];
-extern char x1_sefGuno009Name[];
-extern char x1_sefGuno008Name[];
-extern char x1_sefGuno007Name[];
-extern char x1_sefGuno006Name[];
-extern char x1_sefGuno005Name[];
-extern char x1_sefGuno004Name[];
-extern char x1_sefGuno003Name[];
-extern char x1_sefGuno002Name[];
-extern char x1_sefGuno001Name[];
-extern char x1_sefCatherinName[];
 extern char x1_cfDefaultEffectName[];
 extern char x1_defaultEffectName[];
 extern char x1_chaosEffectName[];
@@ -269,22 +150,13 @@ extern char x1__loadEsdData[SRS_ESD_TABLE_SIZE];
 extern char *x1__loadComboData[SRS_COMBO_DATA_COUNT];
 extern char *x1__loadCfCommonData;
 
-extern int x1_srsGetWeaponEffectIdx(int effectNo);
-extern void x1_sresDataMapping(void);
 /*
  * svAddImageMapper takes the address of a chunk list; svAnalyzeChunk walks it
  * from its first entry, which is the only one these two loaders fill.
  */
 extern void x1_svAddImageMapper(int type, int width, void *chunk, int height);
 
-extern void x1_smFree(void *block);
 extern void x1_svDeleteImageMapper(int type);
-extern int sceOpen(const char *path, int flags, ...);
-extern int sceLseek(int descriptor, int offset, int whence);
-extern int sceRead(int descriptor, void *buffer, int bytes);
-extern int sceClose(int descriptor);
-extern int func_00A103C8(const char *path, void *buffer);
-extern void x1_srsCdReadCallback(int code);
 
 /* JP: #### ＣＦエフェクトメモリが足りません!!
  * EN: #### Not enough CF effect memory!! */
@@ -340,10 +212,10 @@ char x1_kosmosEffectName[8] = "kosmos";
 
 char x1_chaosEffectName[8] = "chaos";
 
-/* Directory prefix that srsMakeFileName appends after the host and USB roots. */
+/* Directory prefix of the effect viewer's files. Kept for its setter, not used by the port. */
 static char srsViewPath[SRS_PATH_LENGTH] = {0};
 
-/* 0x30C-byte table of 195 pointer-sized slots. */
+/* The pack name of each character number, 195 rows. Enemy groups and bosses share packs. */
 char *x1__loadComboData[SRS_COMBO_DATA_COUNT] = {
     x1_defaultEffectName,
     x1_chaosEffectName,
@@ -354,7 +226,7 @@ char *x1__loadComboData[SRS_COMBO_DATA_COUNT] = {
     x1_momoEffectName,
     x1_jrEffectName,
     x1_ceciliaEffectName,
-    x1_sefCatherinName,
+    "catherin",
     x1_virgilEffectName,
     x1_maryEffectName,
     x1_shelleyEffectName,
@@ -378,91 +250,91 @@ char *x1__loadComboData[SRS_COMBO_DATA_COUNT] = {
     0,
     0,
     0,
-    x1_sefGuno001Name,
-    x1_sefGuno001Name,
-    x1_sefGuno002Name,
-    x1_sefGuno003Name,
-    x1_sefGuno004Name,
-    x1_sefGuno005Name,
-    x1_sefGuno006Name,
-    x1_sefGuno007Name,
-    x1_sefGuno008Name,
-    x1_sefGuno009Name,
-    x1_sefGuno010Name,
-    x1_sefGuno011Name,
-    x1_sefGuno012Name,
-    x1_sefGuno013Name,
-    x1_sefGuno014Name,
-    x1_sefGuno015Name,
-    x1_sefGuno016Name,
-    x1_sefGuno017Name,
-    x1_sefGuno018Name,
-    x1_sefGuno019Name,
-    x1_sefGuno020Name,
-    x1_sefGuno021Name,
-    x1_sefGuno022Name,
-    x1_sefGuno023Name,
-    x1_sefGuno024Name,
-    x1_sefGuno025Name,
-    x1_sefGuno001Name,
-    x1_sefGuno002Name,
-    x1_sefGuno003Name,
-    x1_sefGuno114Name,
-    x1_sefFema001Name,
-    x1_sefFema002Name,
-    x1_sefFema003Name,
-    x1_sefFema004Name,
-    x1_sefFema005Name,
-    x1_sefFema006Name,
-    x1_sefFere001Name,
-    x1_sefFere002Name,
-    x1_sefFere003Name,
-    x1_sefFero001Name,
-    x1_sefFeso001Name,
-    x1_sefFeso002Name,
-    x1_sefFeso003Name,
-    x1_sefFeso004Name,
-    x1_sefUtma001Name,
-    x1_sefUtma002Name,
-    x1_sefUtma003Name,
-    x1_sefUtma004Name,
-    x1_sefUtma005Name,
-    x1_sefUtma006Name,
-    x1_sefUtma007Name,
-    x1_sefUtma008Name,
-    x1_sefUtma009Name,
-    x1_sefUtma010Name,
-    x1_sefUtma011Name,
-    x1_sefUtma012Name,
-    x1_sefUtma013Name,
-    x1_sefUtma014Name,
-    x1_sefUtre001Name,
-    x1_sefUtre002Name,
-    x1_sefUtre003Name,
-    x1_sefUtre004Name,
-    x1_sefUtre005Name,
-    x1_sefUtre006Name,
-    x1_sefUtro001Name,
-    x1_sefUtro002Name,
-    x1_sefUtro003Name,
-    x1_sefUtro004Name,
-    x1_sefUtro005Name,
-    x1_sefUtro006Name,
-    x1_sefUtro007Name,
-    x1_sefUtso001Name,
-    x1_sefUtso002Name,
-    x1_sefUtso003Name,
-    x1_sefUtso004Name,
-    x1_sefUtso005Name,
-    x1_sefUtso006Name,
-    x1_sefUtso007Name,
-    x1_sefUtma002Name,
-    x1_sefUtma002Name,
-    x1_sefUtma006Name,
-    x1_sefGuno006Name,
-    x1_sefFema001Name,
-    x1_sefFeso001Name,
-    x1_sefFeso002Name,
+    "guno_001",
+    "guno_001",
+    "guno_002",
+    "guno_003",
+    "guno_004",
+    "guno_005",
+    "guno_006",
+    "guno_007",
+    "guno_008",
+    "guno_009",
+    "guno_010",
+    "guno_011",
+    "guno_012",
+    "guno_013",
+    "guno_014",
+    "guno_015",
+    "guno_016",
+    "guno_017",
+    "guno_018",
+    "guno_019",
+    "guno_020",
+    "guno_021",
+    "guno_022",
+    "guno_023",
+    "guno_024",
+    "guno_025",
+    "guno_001",
+    "guno_002",
+    "guno_003",
+    "guno_114",
+    "fema_001",
+    "fema_002",
+    "fema_003",
+    "fema_004",
+    "fema_005",
+    "fema_006",
+    "fere_001",
+    "fere_002",
+    "fere_003",
+    "fero_001",
+    "feso_001",
+    "feso_002",
+    "feso_003",
+    "feso_004",
+    "utma_001",
+    "utma_002",
+    "utma_003",
+    "utma_004",
+    "utma_005",
+    "utma_006",
+    "utma_007",
+    "utma_008",
+    "utma_009",
+    "utma_010",
+    "utma_011",
+    "utma_012",
+    "utma_013",
+    "utma_014",
+    "utre_001",
+    "utre_002",
+    "utre_003",
+    "utre_004",
+    "utre_005",
+    "utre_006",
+    "utro_001",
+    "utro_002",
+    "utro_003",
+    "utro_004",
+    "utro_005",
+    "utro_006",
+    "utro_007",
+    "utso_001",
+    "utso_002",
+    "utso_003",
+    "utso_004",
+    "utso_005",
+    "utso_006",
+    "utso_007",
+    "utma_002",
+    "utma_002",
+    "utma_006",
+    "guno_006",
+    "fema_001",
+    "feso_001",
+    "feso_002",
     0,
     0,
     0,
@@ -491,47 +363,47 @@ char *x1__loadComboData[SRS_COMBO_DATA_COUNT] = {
     0,
     0,
     0,
-    x1_sefFeso001Name,
-    x1_sefFeso001Name,
-    x1_sefFeso001Name,
-    x1_sefFeso001Name,
-    x1_sefFeso001Name,
-    x1_sefBoss001Name,
-    x1_sefBoss002Name,
-    x1_sefBoss003Name,
-    x1_sefBoss004Name,
-    x1_sefBoss005Name,
-    x1_sefBoss006Name,
-    x1_sefBoss007Name,
-    x1_sefBoss008Name,
-    x1_sefBoss009Name,
-    x1_sefBoss010Name,
-    x1_sefBoss011Name,
-    x1_sefBoss012Name,
-    x1_sefBoss013Name,
-    x1_sefBoss014Name,
-    x1_sefBoss015Name,
-    x1_sefBoss016Name,
-    x1_sefBoss017Name,
-    x1_sefBoss018Name,
-    x1_sefBoss019Name,
-    x1_sefBoss020Name,
-    x1_sefBoss021Name,
-    x1_sefBoss022Name,
-    x1_sefBoss023Name,
-    x1_sefBoss024Name,
-    x1_sefBoss025Name,
-    x1_sefBoss026Name,
-    x1_sefBoss027Name,
-    x1_sefBoss028Name,
-    x1_sefBoss029Name,
-    x1_sefBoss030Name,
-    x1_sefBoss031Name,
-    x1_sefBoss032Name,
-    x1_sefBoss033Name,
-    x1_sefBoss003Name,
-    x1_sefBoss004Name,
-    x1_sefBoss020Name,
+    "feso_001",
+    "feso_001",
+    "feso_001",
+    "feso_001",
+    "feso_001",
+    "boss_001",
+    "boss_002",
+    "boss_003",
+    "boss_004",
+    "boss_005",
+    "boss_006",
+    "boss_007",
+    "boss_008",
+    "boss_009",
+    "boss_010",
+    "boss_011",
+    "boss_012",
+    "boss_013",
+    "boss_014",
+    "boss_015",
+    "boss_016",
+    "boss_017",
+    "boss_018",
+    "boss_019",
+    "boss_020",
+    "boss_021",
+    "boss_022",
+    "boss_023",
+    "boss_024",
+    "boss_025",
+    "boss_026",
+    "boss_027",
+    "boss_028",
+    "boss_029",
+    "boss_030",
+    "boss_031",
+    "boss_032",
+    "boss_033",
+    "boss_003",
+    "boss_004",
+    "boss_020",
     x1_emptyEffectName,
     x1_emptyEffectName,
     x1_emptyEffectName,
@@ -804,26 +676,16 @@ void x1_srsSetViewPath(char *path) {
 }
 
 /*
- * Builds the path of fileName into buffer for the current load mode (CD, host
- * or USB). Returns 0 when fileName is null.
+ * Builds the path of fileName into buffer. Returns 0 when fileName is null, and in the
+ * load modes that have no source in the port.
  */
 static int srsMakeFileName(char *buffer, const char *fileName) {
-    if (fileName == 0) {
+    if (fileName == 0 || srsLoadMode != SRS_LOAD_MODE_CD) {
         buffer[0] = '\0';
         return 0;
     }
-    if (srsLoadMode == SRS_LOAD_MODE_CD) {
-        __builtin_strcpy(buffer, "data/simajiri/");
-        strcat(buffer, fileName);
-    } else if (srsLoadMode == SRS_LOAD_MODE_HOST) {
-        __builtin_strcpy(buffer, "host0:/home/xeno/work/");
-        strcat(buffer, srsViewPath);
-        strcat(buffer, fileName);
-    } else if (srsLoadMode == SRS_LOAD_MODE_USB) {
-        __builtin_strcpy(buffer, "usb0:/");
-        strcat(buffer, srsViewPath);
-        strcat(buffer, fileName);
-    }
+    __builtin_strcpy(buffer, "data/simajiri/");
+    strcat(buffer, fileName);
     return 1;
 }
 
@@ -838,78 +700,58 @@ void x1_srsChangeSeparator(char *path) {
     }
 }
 
-/* Returns the size of a file in the current load mode, or -1 when it cannot be found. */
+/* Returns the size of a file, or -1 when it cannot be found. */
 static int srsGetFileLen(const char *name) {
     char path[SRS_PATH_LENGTH];
-    int descriptor;
     int size;
 
     if (srsMakeFileName(path, name) == 0) {
         return -1;
     }
-    if (srsLoadMode == SRS_LOAD_MODE_CD) {
-        x1_srsChangeSeparator(path);
-        size = x1_xglCdGetFileSize(path);
-        if (size <= 0) {
-            return -1;
-        }
-    } else if (srsLoadMode == SRS_LOAD_MODE_HOST) {
-        descriptor = sceOpen(path, SRS_OPEN_RDONLY);
-        if (descriptor < 0) {
-            return -1;
-        }
-        size = sceLseek(descriptor, 0, SRS_SEEK_END);
-        sceLseek(descriptor, 0, SRS_SEEK_SET);
-        sceClose(descriptor);
-    } else {
+    x1_srsChangeSeparator(path);
+    size = x1_xglCdGetFileSize(path);
+    if (size <= 0) {
         return -1;
     }
     return size;
 }
 
+/* The file layer's completion callback takes an event and a value. The library's
+ * callback uses the event only. */
+static void srsCdReadNotify(int event, int value) {
+    (void)value;
+    x1_srsCdReadCallback(event);
+}
+
 /*
- * Loads a file into buffer using the current load mode and returns its size,
- * or -1 on failure. In CD mode, mode is passed to xglCdReadFile.
+ * Loads a file into buffer and returns its size, or -1 on failure. mode is passed to the
+ * file layer: 0 reads at once and returns the size in whole sectors, 1 starts or queues
+ * the read and returns the file's size. A read is counted as pending until its callback
+ * reports the end.
+ *
+ * The original did not test buffer and read to address 0 when the pool had no room.
+ * Here a null buffer fails the load.
  */
 static int fileLoad(void *buffer, const char *name, int mode) {
     char path[SRS_PATH_LENGTH];
-    int descriptor;
     int size;
     int result;
 
-    size = 0;
-    if (srsMakeFileName(path, name) == 0) {
+    if (srsMakeFileName(path, name) == 0 || buffer == 0) {
         return -1;
     }
-    if (srsLoadMode == SRS_LOAD_MODE_CD) {
-        x1_srsChangeSeparator(path);
-        size = x1_xglCdGetFileSize(path);
-        if (size <= 0) {
-            return -1;
-        }
-        _nRead++;
-        result = x1_xglCdReadFile(path, buffer, mode, (int)x1_srsCdReadCallback);
-        if (result > 0 && mode == 0) {
-            size = result;
-            _nRead--;
-            if (_nRead < 0) {
-                _nRead = 0;
-            }
-        }
-    } else if (srsLoadMode == SRS_LOAD_MODE_HOST) {
-        descriptor = sceOpen(path, SRS_OPEN_RDONLY);
-        if (descriptor < 0) {
-            return -1;
-        }
-        size = sceLseek(descriptor, 0, SRS_SEEK_END);
-        sceLseek(descriptor, 0, SRS_SEEK_SET);
-        size = sceRead(descriptor, buffer, size);
-        sceClose(descriptor);
-        x1_sresDataMapping();
-    } else if (srsLoadMode == SRS_LOAD_MODE_USB) {
-        size = func_00A103C8(path + SRS_USB_PREFIX_LENGTH, buffer);
-        if (size > 0) {
-            x1_sresDataMapping();
+    x1_srsChangeSeparator(path);
+    size = x1_xglCdGetFileSize(path);
+    if (size <= 0) {
+        return -1;
+    }
+    _nRead++;
+    result = x1_xglCdReadFileCallback(path, buffer, mode, srsCdReadNotify);
+    if (result > 0 && mode == 0) {
+        size = result;
+        _nRead--;
+        if (_nRead < 0) {
+            _nRead = 0;
         }
     }
     return size;

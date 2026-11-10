@@ -21,9 +21,13 @@ typedef enum {
     SRS_RES_COUNT = 40
 } SrsResourceType;
 
-/* The complete 0x1A0-byte resource state shared with sef.c. The pending
- * mapper arguments and resource numbers are tables indexed by the resource
- * type each data pointer registers with svAddImageMapper. */
+/*
+ * The resource state shared with sef.c: what is loaded, and where in the effect pool.
+ * A runtime record with real pointers. Each data pointer is the start of an effect file
+ * or pack as it was read: a list of chunks that nothing writes to. The pending mapper
+ * arguments and resource numbers are tables indexed by the resource type each data
+ * pointer registers with svAddImageMapper.
+ */
 typedef struct SrsMemRes {
     void *x1_image;
     void *effectImage;
@@ -39,14 +43,59 @@ typedef struct SrsMemRes {
 
 extern SrsMemRes x1__srsMemRes;
 
+/* The party and enemy slots that sresLoadBattleData loads packs for. A reload flag is
+ * cleared when its slot has been handled. */
+typedef struct SrsBattlePrm {
+    short charNo[3];
+    short enemyNo[3];
+    unsigned char unmodeled_0C[6];
+    short weaponEffect[3][3];
+    short charReload[3];
+    short enemyReload[3];
+    unsigned char unmodeled_30[4];
+} SrsBattlePrm;
+
+/*
+ * Effect numbers, names and categories. Three functions are left to src/main/srs.h until
+ * the files that declare them by hand with other types are ported: x1_srsEftNo2WeaponID
+ * and x1_srsGetBossWaitEftNo, which return short, and x1_sresLoadBattleData, which takes
+ * a SrsBattlePrm.
+ */
+char *x1_srsAnalyzeEftNo(int effectNo, int *charNo, int *effectType);
+int x1_srsGetEffect2Idx(int effectNo);
+int x1_srsGetEffectType(int effectNo);
+char *x1_srsGetEsdData(int index);
+char *x1_srsGetEsdData2(int effectNo);
+char *x1_srsGetEffectData(int index);
+char *x1_srsGetEffectName(int effectNo);
+char *x1_srsGetEffectName2(int effectNo);
+char **x1_srsGetComboData(int index);
+int x1_srsEffectNameToID(char *effectName);
+int x1_srsGetWeaponEffectIdx(int effectNo);
+short x1_srsEftNoWeaponEffectID(int effectNo);
+short x1_srsWeapon2EffectID(int weaponID);
+char *x1_sefGetEffectName(int effectNo);
+
+/* Loading. */
+void x1_srsSetLoadMode(int load_mode);
+int x1_srsGetLoadMode(void);
+void x1_srsSetViewPath(char *path);
+void x1_srsChangeSeparator(char *path);
+void x1_srsInitCdRead(void);
+int x1_srsLeaveCdRead(void);
+void x1_srsCdReadCallback(int code);
+int x1_srsFileLoad(void *buffer, const char *name, int mode);
 int x1_srsLoadEffectData(void *buffer, int effectNo);
 int x1_srsFileLoadCf(int cfId, int effectNo);
+int x1_srsMemoryLoadCf(void *data, int effectNo, int size);
 
-/* Functions and data used by other translation units. */
-char *x1_srsAnalyzeEftNo(int effectNo, int *charNo, int *effectType);
-extern int x1_srsGetEffect2Idx(int effectNo);
-extern void x1_sresFreeReloaderMemory(int reload_bgm);
-void x1_srsSetLoadMode(int load_mode);
-char *x1_srsGetEsdData(int index);
+/* The resource state. */
+void x1_sresInitMemoryRes(void);
+void x1_sresLoadCommonMemory(void);
+void x1_sresLoadCfMemory(void);
+void x1_sresDataMapping(void);
+void x1_sresFreeReloaderMemoryNo(int no);
+void x1_sresFreeReloaderMemory(int freeCf);
+void x1_sresFreeMemoryRes(void);
 
 #endif /* INCLUDE_MAIN_SRS_H */

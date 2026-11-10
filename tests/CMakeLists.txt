@@ -218,6 +218,13 @@ if(TARGET zohar_x1_main)
     add_test(NAME test_x1_natives_actor COMMAND test_x1_natives_actor)
     set_tests_properties(test_x1_natives_actor PROPERTIES SKIP_RETURN_CODE 77)
 
+    # The effect library's pool, packs and script machine on real effect files.
+    add_executable(test_x1_effect_data test_x1_effect_data.c)
+    target_link_libraries(test_x1_effect_data PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base)
+    target_include_directories(test_x1_effect_data PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main)
+    add_test(NAME test_x1_effect_data COMMAND test_x1_effect_data)
+    set_tests_properties(test_x1_effect_data PROPERTIES SKIP_RETURN_CODE 77)
+
     # The game's resource system against the user's converted data.
     add_executable(test_x1_resource test_x1_resource.c)
     target_link_libraries(test_x1_resource PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base)

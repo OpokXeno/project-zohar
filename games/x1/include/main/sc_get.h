@@ -4,11 +4,10 @@
 #include "shared.h"
 
 /* Script VM layout: SCRIPT_COUNT script records of SCRIPT_TASK_COUNT task
- * slots (SCRIPT_TASK_SIZE bytes each); a script has SCRIPT_REGISTER_COUNT
+ * slots. A script has SCRIPT_REGISTER_COUNT
  * registers and each task a SCRIPT_BRANCH_STACK_SIZE-entry branch stack. */
 #define SCRIPT_COUNT 16
 #define SCRIPT_TASK_COUNT 8
-#define SCRIPT_TASK_SIZE 0x80
 #define SCRIPT_REGISTER_COUNT 16
 #define SCRIPT_BRANCH_STACK_SIZE 6
 
@@ -30,126 +29,150 @@ enum ScriptWaitMode {
     SCRIPT_WAIT_MODE_COUNT = 6
 };
 
+/*
+ * The request a task was started with. It is the effect request of the engine
+ * (SefEffectRequest in main/sef.h) seen from the script machine, member for member, so
+ * that either type can be copied to the other. A runtime record: its first three members
+ * are real pointers to the source actor, the target actor and the parent unit, which this
+ * file only stores and hands on.
+ */
 typedef struct ScriptTaskParameters {
-    unsigned char unmodeled_00[4];
-    int scheduler_word;
-    unsigned char unmodeled_08[4];
-    short missile_subtype; /* +0x0C: selects the 527/528 command kind */
-    unsigned char unmodeled_0e[6];
-    short effect_no; /* +0x14: ambient effect index (ScriptTask +0x44) */
-    short scheduler_halfword;
-    unsigned char unmodeled_18[0x0C];
+    void *source;
+    void *target; /* cleared around the first scheduler of an EFFECT3 command */
+    void *parent;
+    short missile_subtype; /* selects the 527/528 command kind */
+    short size_copy;
+    short character_id;
+    unsigned short character_id_copy;
+    short effect_no;          /* the effect number, also the ambient effect index */
+    short scheduler_halfword; /* cleared around the first scheduler of an EFFECT3 command */
+    unsigned char reaction_mask;
+    unsigned char reaction_mask_high;
+    unsigned short flags;
+    unsigned short reaction_gate;
+    unsigned short init_flags;
+    int param;
 } ScriptTaskParameters;
 
+struct MissileCommandData;
+
 /*
- * One slot of the script VM's task table.  The table is `_scriptWork`, indexed
- * as `script * 1104 + task * 128`, with at most 8 task slots per script
- * (scCreateTask 0x002ea028: slot stride sll 7 at 0x002ea110, script stride
- * 1104 at 0x002ea10c..0x002ea11c, bound slti 0x8 at 0x002ea0ac) and a 16-byte
- * script header at +0x440 after them.
+ * One task: one running instance of a script. A script has at most SCRIPT_TASK_COUNT
+ * tasks. A runtime record that holds real pointers, so it is larger than the original's
+ * 0x80 bytes and no code may rely on member offsets.
  *
- * `flags` is the halfword at +0: scCreateTask sets bit 0 when it takes a slot
- * (sh 1 at 0x002ea13c) and tests it when it looks for a free one (lhu/andi 1 at
- * 0x002ea08c); scDeleteTask clears the whole halfword (sh $0 at 0x002ea264) and
- * treats a nonzero value as "this slot was in use"; scDispatchScript tests bits
- * 4, 0x10 and 0x20 of it.  The wait handlers (src/main/sc_wait_parse_script.c)
- * clear bit 4 once the wait is over, test bit 5 (scWaitParseMovScript) and bit
- * 8 (scWaitParseEftScript) of the same halfword.
+ * flags: SCRIPT_TASK_ACTIVE is set when the slot is taken, and the whole value is cleared
+ * when the task is deleted. A wait sets SCRIPT_TASK_WAITING and its handler clears it,
+ * MISSILE sets SCRIPT_TASK_MISSILE, FADEON sets SCRIPT_TASK_FADE_ON.
  *
- * `script_pc` is the branch stack: scCreateTask seeds entry 0 with the script
- * address it was given (lh 0x54 / sll 2 / sw 0x8 at 0x002ea134..0x002ea14c),
- * scONGOScript writes the branch target to the entry `branch_depth` selects
- * (the same three instructions at 0x002eaabc..0x002eaacc), and scDeleteTask
- * invalidates entry 0 with -1 (sw at 0x002ea26c).  Its six entries are bounded
- * by the 16 bytes scCreateTask zeroes from _zeroPos at +0x20 (sd at
- * 0x002ea1a4/0x002ea1c0), which is where the stack stops.
+ * script_pc is the branch stack and branch_depth its index. Entry 0 starts at the entry
+ * word of the script, GOSUB pushes, RETURN pops, and a deleted task has -1 in entry 0.
+ * Each entry is a word index into the script table, where 0 stands for no place.
  *
- * `branch_depth` is the signed halfword at +0x54 that indexes it, cleared by
- * scDeleteTask (sh $0 at 0x002ea268).  scCreateTask copies 32 bytes from its
- * caller into +0x30 (`parameters`) and writes halfwords at +0x56 and +0x58.
- * +0x56 is the scheduler handle `effect_scheduler` (scEFFECTScript and
- * siblings store it, scWAITEFTScript reads it); +0x58 is `slot_no`.
+ * effect_scheduler is the scheduler the task started last, which WAITEFT waits for.
  *
- * `wait_mode` at +0x5A records why the task yielded: scWAITCNTScript sets it
- * to 1 for a frame-count wait (sh at 0x002eb310), and scWAITEVEScript,
- * scWAITEFTScript, scWAITMOVIEScript and scWAITMISSILEScript set it to 2, 3, 4
- * and 5 (sh at 0x002eb344, 0x002eb37c, 0x002eb3a4, 0x002eb3b4).  The wait
- * handler selector scWaitParseScript reads it from the same halfword: it
- * refuses a value of 6 or more and zeroes it, and otherwise calls
- * waitHandlerTbl[wait_mode] (0x002ebeb0..0x002ebedc).
+ * wait_mode says why the task yielded (enum ScriptWaitMode). wait_frames is the count of
+ * WAITCNT, wait_operand the task index of WAITEVE or the scheduler of WAITEFT.
  *
- * `wait_frames` at +0x5E is the mode-1 frame count: scWAITCNTScript stores it
- * (sh at 0x002eb308) and scWaitParseCntScript counts it down once per visit,
- * reporting the wait finished at zero (lh/addiu -1/sh/slti 1 at
- * 0x002ebd98..0x002ebda8).
- *
- * `wait_operand` at +0x60 holds the operand for modes 2 and 3: the numeric
- * operand scGetNumScript() returns (scWAITEVEScript, sh at 0x002eb340; also the
- * event-task index scWaitParseEveScript passes to scGetTaskAdr, lh 0x60 at
- * 0x002ebdb8) or the copied `effect_scheduler` (scWAITEFTScript, sh at
- * 0x002eb384; scWaitParseEftScript passes it to sefIsDeadSchduler, lh 0x60 at
- * 0x002ebe08).  Modes 4 and
- * 5 need none.
- *
- * `parameters.effect_no` at +0x44 (within the +0x20..+0x54 span above), a signed
- * halfword both scSetAmbient (lh 0x44 at 0x002eb48c) and scWaitParseEftScript
- * (lh 0x44 at 0x002ebe1c) read; it is handed to sdvSetAmbState/sdvSetAmbState2
- * or srsAnalyzeEftNo as an effect number.
- *
- * Missile state: scMISSILEScript sets `missile_active` at +0x5C (sh 1 at
- * 0x002eb91c) and writes `missile_adr` at +0x70 (sw at 0x002eb910, the address
- * scGetAdrImmScript() resolved).  The wait handlers view the same word as
- * `missile_data`, the serialized command block scWaitMissileScript reads, and
- * copy `missile_spawn_context` (+0x30) into the missile parameters.
- * `missile_wait_frames` (+0x66) and `missile_record_index` (+0x68) are halfwords
- * scMISSILEScript clears (sh $0 at 0x002eb92c and 0x002eb930) with no read
- * evidenced in the script task allocation; the wait handlers read them as the
- * missile wait count (scWaitMissileScript) and the record index.
- *
- * `move_kind` at +0x5C is the scMoveParseScript handler selector: the same
- * halfword as `missile_active`, read as unsigned.
- *
- * The record ends at +0x74: scGetTaskAdr strides the per-script task array at
- * 128 bytes, so the slot is that long.
+ * Missile state: MISSILE sets missile_active (the same member as move_kind, the selector
+ * of the move handlers) and missile_data, and clears missile_wait_frames, the frame
+ * counter of the block, and missile_record_index, its next entry.
  */
 typedef struct ScriptTask ScriptTask;
-
 struct ScriptTask {
-    unsigned short flags;                      /* +0x00 */
-    unsigned char unmodeled_02[2];             /* +0x02 */
-    short task_no;                             /* +0x04 */
-    short script_no;                           /* +0x06 */
-    int script_pc[SCRIPT_BRANCH_STACK_SIZE];   /* +0x08 */
-    DoublewordAlignedVector4 initial_position; /* +0x20..+0x2F */
+    unsigned short flags;
+    unsigned char unmodeled_02[2];
+    short task_no;
+    short script_no;
+    int script_pc[SCRIPT_BRANCH_STACK_SIZE]; /* word indexes into the script table */
+    DoublewordAlignedVector4 initial_position;
+    ScriptTaskParameters parameters; /* copied as one block */
+    short branch_depth;
+    unsigned short effect_scheduler;
+    short slot_no; /* scCreateTask stores its slot index */
+    unsigned short wait_mode;
     union {
-        ScriptTaskParameters parameters; /* +0x30..+0x53, copied as one call block */
-        int missile_spawn_context[3];    /* +0x30, copied into missile parameters */
+        short missile_active;
+        unsigned short move_kind;
     };
-    short branch_depth;              /* +0x54 */
-    unsigned short effect_scheduler; /* +0x56 */
-    short slot_no;                   /* +0x58, scCreateTask stores its slot index */
-    unsigned short wait_mode;        /* +0x5A */
-    union {
-        short missile_active;     /* +0x5C */
-        unsigned short move_kind; /* +0x5C */
-    };
-    short wait_frames;             /* +0x5E */
-    short wait_operand;            /* +0x60 */
-    unsigned char unmodeled_62[4]; /* +0x62 */
-    short missile_wait_frames;     /* +0x66 */
-    short missile_record_index;    /* +0x68 */
-    unsigned char unmodeled_6A[6]; /* +0x6A */
-    union {
-        int missile_adr;                         /* +0x70 */
-        struct MissileCommandData *missile_data; /* +0x70 */
-    };
-    unsigned char unmodeled_74[0x0C]; /* +0x74..+0x7F */
+    short wait_frames;
+    short wait_operand;
+    unsigned char unmodeled_62[4];
+    short missile_wait_frames;
+    short missile_record_index;
+    unsigned char unmodeled_6A[6];
+    /* The missile block inside the script table, set by MISSILE and MISSILE3. */
+    struct MissileCommandData *missile_data;
+    unsigned char unmodeled_74[0x0C];
 };
 
-int x1_scGetImmAdrImmIdx2(int base, unsigned short *table, int index);
+/*
+ * One script: the tasks that run the script of one effect number, its table and its
+ * registers. A runtime record. dataTable points at the first word of the effect script
+ * table inside the loaded effect file. The engine counts its schedulers in activeTasks
+ * as well, so a record lives until its tasks and its schedulers are gone.
+ */
+typedef struct ScriptRecord ScriptRecord;
+struct ScriptRecord {
+    ScriptTask tasks[SCRIPT_TASK_COUNT];
+    short *dataTable;
+    int registers[SCRIPT_REGISTER_COUNT]; /* register selectors 0..15 */
+    short dataIndex;                      /* scCreateScript's mapper result */
+    short eventValue;                     /* returned by REVE */
+    short activeTasks;                    /* number of active task slots and schedulers */
+    short event;                          /* effect number matched by scCreateScript */
+};
+extern ScriptRecord x1__scriptWork[SCRIPT_COUNT];
+
+/* Script records and tasks. */
+void x1_scInitScript(void);
+int x1_scCreateScript(ScriptTaskParameters *info);
+void x1_scDestroyScript(int script_index);
+void x1_scDestroyScript2(int script_index, int task_index);
+void x1_scDestroyScriptAll(void);
+void x1_scExecEffect(void);
 ScriptTask *x1_scGetTaskAdr(int script_index, int task_index);
+/* The script table of an effect and the word index of its first scheduler record. */
+short *x1_scAnalyzeScriptCf(int effectNo, int *offset);
+
+/* Registers of the current script. */
+int x1_scGetReg(int reg);
+void x1_scSetReg(int reg, int value);
+void *x1_scGetRegAdr(unsigned int reg);
+
+/* Operands of the current command of a task. */
+int x1_scGetCmdScript(ScriptTask *task);
+int x1_scGetNumScript(ScriptTask *task);
+int x1_scGetRegScript(ScriptTask *task);
+int x1_scGetAdrScript(ScriptTask *task);
+unsigned short x1_scGetAdrIdx(ScriptTask *task, int index);
+
+/*
+ * Places inside a script table. Every reference in a table is a word index from its
+ * start, and 0 or 0xFFFF stands for none. The functions with Imm in their name turn an
+ * index into a pointer, null for none. The original returned these addresses as
+ * integers. The table is never written.
+ */
+unsigned short x1_scGetTableAdrIdx(int base, int index);
+unsigned short *x1_scGetTableAdrImmIdx(int base, int index);
+unsigned short *x1_scGetImmAdrImmIdx(const unsigned short *table, int index);
+short x1_scGetTableNumIdx(int base, int index);
+short x1_scGetImmNumIdx(short *table, int index);
+unsigned short *x1_scGetAdrImmScript(ScriptTask *task);
+int x1_scOfsToAdr(int offset);
+unsigned short *x1_scAdrToImm(int index);
+unsigned short *x1_scGetCmdAdrScript(ScriptTask *task);
+/*
+ * Entry index of table as a place in the script table that starts at base: base plus
+ * twice the entry in bytes, null for an entry of none. This is the original's
+ * scGetImmAdrImmIdx2, which took the base and returned the place as integers. An address
+ * does not fit an integer, so the function has a new name and pointer types.
+ */
+void *x1_scGetImmPtrImmIdx2(void *base, const unsigned short *table, int index);
 
 /* Functions and data used by other translation units. */
 extern int x1__nowScript;
-
+extern int x1__nowEvent;
+extern int x1__nowDataIdx;
+extern int x1__scMslCate;
 #endif /* INCLUDE_MAIN_SC_GET_H */

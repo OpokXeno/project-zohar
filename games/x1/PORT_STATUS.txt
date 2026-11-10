@@ -400,3 +400,9 @@ src/main/unit.h
 src/main/camera.c
 src/main/camera.h
 include/main/unit.h
+src/main/srs.c
+src/main/srs.h
+src/main/sc_get.c
+src/main/sc_get.h
+src/main/sc_wait_parse_script.c
+src/main/sc_wait_parse_script.h
