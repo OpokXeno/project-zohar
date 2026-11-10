@@ -138,3 +138,12 @@ add_library(zohar_chdr STATIC ${_chdr_sources})
 target_include_directories(zohar_chdr PUBLIC "${libchdr_SOURCE_DIR}/include")
 target_compile_definitions(zohar_chdr PRIVATE CHDR_SYSTEM_ZSTD WANT_RAW_DATA_SECTOR=1 WANT_SUBCODE=1 VERIFY_BLOCK_CRC=1)
 target_link_libraries(zohar_chdr PRIVATE chdr-lzma zohar_zstd PUBLIC miniz)
+
+# ---- stb (image reading and writing for tools) ----------------------------
+FetchContent_Declare(stb
+    GIT_REPOSITORY https://github.com/nothings/stb.git
+    GIT_TAG 4e9b368bfc071e97206ea5c6adba68dd0cbf8897
+    SOURCE_SUBDIR _none_)
+FetchContent_MakeAvailable(stb)
+add_library(zohar_stb INTERFACE)
+target_include_directories(zohar_stb SYSTEM INTERFACE "${stb_SOURCE_DIR}")

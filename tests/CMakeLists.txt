@@ -30,3 +30,6 @@ endforeach()
 add_test(NAME test_zr_gpu_software_gl COMMAND test_zr_gpu ${CMAKE_CURRENT_BINARY_DIR} gl)
 set_tests_properties(test_zr_gpu_software_gl PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu
     ENVIRONMENT "LIBGL_ALWAYS_SOFTWARE=1;__GLX_VENDOR_LIBRARY_NAME=mesa;__EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json")
+
+zohar_test(test_imgcmp test_imgcmp.cpp)
+target_link_libraries(test_imgcmp PRIVATE zohar_imgcmp)
