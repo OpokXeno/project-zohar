@@ -34,7 +34,9 @@ add_library(zohar_base STATIC
     audio/za_reverb.cpp
     audio/za_dev.cpp
     runtime/zrt.cpp
+    script/zbc.cpp
     infra/dbg/zdbg_overlay.cpp
+    infra/dbg/zdbg_ui.cpp
     ${ZOHAR_SHADER_SOURCES}
 )
 target_include_directories(zohar_base PUBLIC include)

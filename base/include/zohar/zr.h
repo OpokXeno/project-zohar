@@ -124,6 +124,11 @@ void zr_context_picture_rect(ZrContext *c, int *x, int *y, int *width, int *heig
 /* The overlay drawn over the next presented frames, or null for none. The list is copied.
  * Only for a context without a render thread: the overlay's textures belong to the caller. */
 void zr_context_set_overlay(ZrContext *c, const ZrGpuUiList *list);
+/* Reads what the window shows (the picture and the overlay set last) as RGBA bytes, row by row
+ * from the top, without presenting. width and height get the window's size. rgba_out may be
+ * null to ask only for the size, else it holds width * height * 4 bytes. Waits for submitted
+ * frames first. For captures. Z_ERROR_UNSUPPORTED in a context without a window. */
+int zr_context_read_window(ZrContext *c, int *width, int *height, void *rgba_out);
 /* Frames executed so far. */
 uint64_t zr_context_frames(ZrContext *c);
 

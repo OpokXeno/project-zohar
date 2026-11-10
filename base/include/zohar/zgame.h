@@ -33,6 +33,9 @@ typedef struct ZGameRunArgs {
      * asked to quit. */
     bool (*service)(void *user);
     void *service_user;
+    /* A break request for the game's own debugger, for example the name of a script method
+     * (--script-break). Null for none. */
+    const char *debug_break;
     int frame_limit; /* for automated runs: stop after this many frames, 0 for none */
     int argc;
     const char *const *argv;

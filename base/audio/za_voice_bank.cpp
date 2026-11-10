@@ -198,6 +198,7 @@ struct ZaBank {
     void (*tick)(void *) = nullptr;
     void *tick_user = nullptr;
     uint64_t frames_rendered = 0;
+    int peak[2] = {0, 0}; /* largest absolute output samples since za_bank_take_peak */
 };
 
 namespace {
@@ -619,6 +620,8 @@ void za_voice_info(ZaBank *b, int voice, ZaVoiceInfo *out) {
     out->sample = static_cast<int16_t>(v.sample);
     out->volume_left = static_cast<int16_t>(v.volume[0].level);
     out->volume_right = static_cast<int16_t>(v.volume[1].level);
+    out->pitch = v.pitch;
+    out->sample_start = v.start;
 }
 
 void za_core_switches(ZaBank *b, int core, uint32_t noise, uint32_t pitch_mod, uint32_t reverb_send, uint32_t dry) {
@@ -710,6 +713,20 @@ int za_pcm_stream_queued(ZaBank *b, int stream) {
     return static_cast<int>(b->streams[stream].count);
 }
 
+void za_pcm_stream_info(ZaBank *b, int stream, ZaPcmStreamInfo *out) {
+    if (!out)
+        return;
+    std::memset(out, 0, sizeof(*out));
+    if (!valid_stream(b, stream))
+        return;
+    Guard guard(b->mutex);
+    const Stream &s = b->streams[stream];
+    out->queued = static_cast<int>(s.count);
+    out->pulled = s.pull != nullptr;
+    out->volume_left = s.volume[0];
+    out->volume_right = s.volume[1];
+}
+
 void za_pcm_stream_clear(ZaBank *b, int stream) {
     if (!valid_stream(b, stream))
         return;
@@ -760,8 +777,15 @@ void za_bank_render(ZaBank *b, int16_t *stereo_out, int frames) {
         if (b->tick && b->tick_countdown < n)
             n = b->tick_countdown;
         gather_streams(b, stream_in, n);
-        for (int i = 0; i < n; i++)
+        for (int i = 0; i < n; i++) {
             mix_frame(b, stream_in + i * 4, stereo_out + i * 2);
+            for (int side = 0; side < 2; side++) {
+                int level = stereo_out[i * 2 + side];
+                level = level < 0 ? -level : level;
+                if (level > b->peak[side])
+                    b->peak[side] = level;
+            }
+        }
         stereo_out += n * 2;
         frames -= n;
         b->frames_rendered += static_cast<uint64_t>(n);
@@ -775,6 +799,20 @@ uint64_t za_bank_frames_rendered(ZaBank *b) {
         return 0;
     Guard guard(b->mutex);
     return b->frames_rendered;
+}
+
+void za_bank_take_peak(ZaBank *b, int *left, int *right) {
+    int peak[2] = {0, 0};
+    if (b) {
+        Guard guard(b->mutex);
+        peak[0] = b->peak[0];
+        peak[1] = b->peak[1];
+        b->peak[0] = b->peak[1] = 0;
+    }
+    if (left)
+        *left = peak[0];
+    if (right)
+        *right = peak[1];
 }
 
 void za_lock(ZaBank *b) {

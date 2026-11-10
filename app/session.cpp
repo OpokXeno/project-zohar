@@ -9,6 +9,7 @@
 #include "zohar/zmem.h"
 #include "zohar/zp.h"
 #include "zohar/zr.h"
+#include "zohar/zr_scene.h"
 #include "zohar/zrt.h"
 
 #include <algorithm>
@@ -37,6 +38,7 @@ struct Session {
     uint64_t last_turn_ns = 0;
     bool step = false;
     std::string capture_path;
+    bool capture_window = false;          /* captures hold the window with the overlay */
     std::vector<uint64_t> capture_frames; /* the listed frames to capture, in order */
     size_t capture_next = 0;              /* the first of them not written yet */
     uint64_t capture_every = 0;           /* one capture every this many frames, 0 for none */
@@ -75,24 +77,45 @@ bool ends_with(const std::string &text, const char *suffix) {
     return true;
 }
 
-/* The game target of the last executed frame, RGBA. Empty when it cannot be read. */
-std::vector<uint8_t> read_game_picture(ZrContext *render) {
-    std::vector<uint8_t> rgba(static_cast<size_t>(ZR_GAME_WIDTH) * ZR_GAME_HEIGHT * 4);
-    if (zr_target_read(render, 0, 0, ZR_GAME_WIDTH, ZR_GAME_HEIGHT, rgba.data()) != Z_OK)
-        rgba.clear();
-    return rgba;
+/* A picture read for a capture: RGBA, row by row from the top. */
+struct Picture {
+    int width = 0, height = 0;
+    std::vector<uint8_t> rgba;
+};
+
+/* The game target of the last executed frame. Empty when it cannot be read. */
+Picture read_game_picture(ZrContext *render) {
+    Picture p;
+    p.width = ZR_GAME_WIDTH;
+    p.height = ZR_GAME_HEIGHT;
+    p.rgba.resize(static_cast<size_t>(p.width) * p.height * 4);
+    if (zr_target_read(render, 0, 0, p.width, p.height, p.rgba.data()) != Z_OK)
+        p.rgba.clear();
+    return p;
+}
+
+/* What the window shows, the overlay included. Empty when there is no window. */
+Picture read_window_picture(ZrContext *render) {
+    Picture p;
+    if (zr_context_read_window(render, &p.width, &p.height, nullptr) != Z_OK)
+        return p;
+    p.rgba.resize(static_cast<size_t>(p.width) * p.height * 4);
+    if (zr_context_read_window(render, &p.width, &p.height, p.rgba.data()) != Z_OK)
+        p.rgba.clear();
+    return p;
 }
 
 /* Writes the picture as PNG when the name ends in .png, as PPM otherwise. */
-void write_picture(const std::string &path, const std::vector<uint8_t> &rgba, int log) {
-    std::vector<uint8_t> rgb(static_cast<size_t>(ZR_GAME_WIDTH) * ZR_GAME_HEIGHT * 3);
+void write_picture(const std::string &path, const Picture &picture, int log) {
+    const std::vector<uint8_t> &rgba = picture.rgba;
+    std::vector<uint8_t> rgb(static_cast<size_t>(picture.width) * picture.height * 3);
     for (size_t i = 0, j = 0; i < rgba.size(); i += 4, j += 3)
         std::memcpy(&rgb[j], &rgba[i], 3);
     bool written = false;
     if (ends_with(path, ".png")) {
-        written = stbi_write_png(path.c_str(), ZR_GAME_WIDTH, ZR_GAME_HEIGHT, 3, rgb.data(), ZR_GAME_WIDTH * 3) != 0;
+        written = stbi_write_png(path.c_str(), picture.width, picture.height, 3, rgb.data(), picture.width * 3) != 0;
     } else if (std::FILE *f = std::fopen(path.c_str(), "wb")) {
-        std::fprintf(f, "P6\n%d %d\n255\n", ZR_GAME_WIDTH, ZR_GAME_HEIGHT);
+        std::fprintf(f, "P6\n%d %d\n255\n", picture.width, picture.height);
         written = std::fwrite(rgb.data(), 1, rgb.size(), f) == rgb.size();
         written = std::fclose(f) == 0 && written;
     }
@@ -103,7 +126,8 @@ void write_picture(const std::string &path, const std::vector<uint8_t> &rgba, in
 /* Writes the captures that are due once the given number of frames has been drawn. A capture
  * whose frame went by between two turns gets the picture of the frame drawn last. */
 void take_captures(Session *s, uint64_t frames) {
-    std::vector<uint8_t> rgba;
+    Picture picture;
+    bool read = false;
     for (;;) {
         uint64_t due = UINT64_MAX;
         if (s->capture_next < s->capture_frames.size())
@@ -112,10 +136,15 @@ void take_captures(Session *s, uint64_t frames) {
             due = s->capture_every_next;
         if (due > frames)
             return;
-        if (rgba.empty())
-            rgba = read_game_picture(s->render);
-        if (!rgba.empty())
-            write_picture(capture_name(s->capture_path, due), rgba, s->log);
+        if (!read) {
+            picture = s->capture_window ? read_window_picture(s->render) : read_game_picture(s->render);
+            read = true;
+        }
+        if (!picture.rgba.empty())
+            write_picture(capture_name(s->capture_path, due), picture, s->log);
+        else
+            zlog_write(s->log, ZLOG_WARN, "the picture for the capture at frame %llu cannot be read",
+                       static_cast<unsigned long long>(due));
         while (s->capture_next < s->capture_frames.size() && s->capture_frames[s->capture_next] <= due)
             s->capture_next++;
         if (s->capture_every_next == due)
@@ -216,6 +245,7 @@ int app_run_session(const AppArgs &args) {
     Session s;
     s.step = args.step;
     s.capture_path = args.capture_path;
+    s.capture_window = args.capture_window;
     for (int frame : args.capture_frames)
         if (frame >= 0)
             s.capture_frames.push_back(static_cast<uint64_t>(frame));
@@ -311,6 +341,9 @@ int app_run_session(const AppArgs &args) {
     zr_context_set_present(s.render, &present);
     if (has_surface) {
         s.overlay = zdbg_overlay_create(s.window, zr_context_gpu(s.render));
+        zdbg_register_panel(s.overlay, "Scene", zr_scene_inspector_panel, nullptr);
+        if (!args.overlay_panels.empty())
+            zdbg_overlay_open_panels(s.overlay, args.overlay_panels.c_str());
         zdbg_overlay_set_visible(s.overlay, args.overlay);
     }
     zi_init();
@@ -342,6 +375,7 @@ int app_run_session(const AppArgs &args) {
     run.config = settings;
     run.render = s.render;
     run.overlay = s.overlay;
+    run.debug_break = args.script_break.empty() ? nullptr : args.script_break.c_str();
     run.service = service;
     run.service_user = &s;
     run.frame_limit = args.frame_limit;
@@ -352,7 +386,7 @@ int app_run_session(const AppArgs &args) {
     if (args.state_hash) {
         /* What two runs of one recording in the step mode must agree on: the frames drawn, the
          * last picture and the game's memory. */
-        std::vector<uint8_t> rgba = read_game_picture(s.render);
+        std::vector<uint8_t> rgba = read_game_picture(s.render).rgba;
         ZmemInfo memory = {};
         zmem_info(&memory);
         uint64_t memory_hash = hash_game_memory(memory.committed_bytes);

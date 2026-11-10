@@ -8,6 +8,7 @@
 #include <imgui_impl_sdl3.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cstring>
 #include <mutex>
 #include <string>
@@ -23,6 +24,8 @@ struct Panel {
     void (*draw)(void *);
     void *user;
     bool open;
+    int tile = -1;       /* position in the arrangement made by zdbg_overlay_open_panels */
+    int tile_count = 0;
 };
 
 } // namespace
@@ -35,6 +38,7 @@ struct ZdbgOverlay {
     std::vector<Panel> panels;
     bool single = false;
     Panel single_panel = {};
+    std::string open_words; /* the request of zdbg_overlay_open_panels, applied to later panels too */
 
     std::vector<ZrGpuUiVertex> vertices;
     std::vector<uint32_t> indices;
@@ -200,6 +204,45 @@ void zdbg_overlay_destroy(ZdbgOverlay *o) {
 
 void zdbg_register_panel(ZdbgOverlay *o, const char *name, void (*draw)(void *user), void *user) {
     o->panels.push_back({name, draw, user, false});
+    if (!o->open_words.empty())
+        zdbg_overlay_open_panels(o, o->open_words.c_str());
+}
+
+int zdbg_overlay_open_panels(ZdbgOverlay *o, const char *words) {
+    o->open_words = words ? words : "";
+    std::vector<std::string> list;
+    std::string word;
+    for (const char *c = words ? words : ""; ; c++) {
+        if (*c == ',' || *c == 0) {
+            if (!word.empty())
+                list.push_back(word);
+            word.clear();
+            if (*c == 0)
+                break;
+        } else {
+            word += static_cast<char>(std::tolower(static_cast<unsigned char>(*c)));
+        }
+    }
+    std::vector<Panel *> chosen;
+    for (Panel &panel : o->panels) {
+        std::string name = panel.name;
+        for (char &c : name)
+            c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        for (const std::string &w : list) {
+            if (name.find(w) != std::string::npos) {
+                chosen.push_back(&panel);
+                break;
+            }
+        }
+    }
+    for (Panel &panel : o->panels)
+        panel.open = false;
+    for (size_t i = 0; i < chosen.size(); i++) {
+        chosen[i]->open = true;
+        chosen[i]->tile = static_cast<int>(i);
+        chosen[i]->tile_count = static_cast<int>(chosen.size());
+    }
+    return static_cast<int>(chosen.size());
 }
 
 void zdbg_overlay_set_single_panel(ZdbgOverlay *o, const char *title, void (*draw)(void *user), void *user) {
@@ -261,7 +304,19 @@ const ZrGpuUiList *zdbg_overlay_build(ZdbgOverlay *o) {
     for (Panel &panel : o->panels) {
         if (o->single || !panel.open)
             continue;
-        ImGui::SetNextWindowSize(ImVec2(520, 300), ImGuiCond_FirstUseEver);
+        if (panel.tile >= 0) {
+            const ImGuiViewport *viewport = ImGui::GetMainViewport();
+            int columns = panel.tile_count <= 1 ? 1 : panel.tile_count <= 4 ? 2 : 3;
+            int rows = (panel.tile_count + columns - 1) / columns;
+            float width = viewport->WorkSize.x / static_cast<float>(columns);
+            float height = viewport->WorkSize.y / static_cast<float>(rows);
+            ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x + width * static_cast<float>(panel.tile % columns),
+                                           viewport->WorkPos.y + height * static_cast<float>(panel.tile / columns)),
+                                    ImGuiCond_FirstUseEver);
+            ImGui::SetNextWindowSize(ImVec2(width, height), ImGuiCond_FirstUseEver);
+        } else {
+            ImGui::SetNextWindowSize(ImVec2(520, 300), ImGuiCond_FirstUseEver);
+        }
         if (ImGui::Begin(panel.name.c_str(), &panel.open))
             panel.draw(panel.user);
         ImGui::End();

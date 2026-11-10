@@ -1,0 +1,23 @@
+# Lists real script volumes with the zscript tool and checks the listings against digests that
+# the tool gave before its decoder moved into the base library (zohar/zbc.h).
+# Needs -DZSCRIPT=<tool> -DPACK=<main.zpk>.
+if(NOT EXISTS "${PACK}")
+    message("skipped: ${PACK} does not exist")
+    return()
+endif()
+set(_keys "data\\system.evt" "data\\base.evt" "data\\scene\\ST0811.evt")
+set(_sums "e5644e74edaad27393ff18e62c3ff059" "ea0362177d1e5ef38c45af0224576176" "70db6b0ee60ec7dad19108ee0481d1ca")
+list(LENGTH _keys _count)
+math(EXPR _last "${_count} - 1")
+foreach(_i RANGE ${_last})
+    list(GET _keys ${_i} _key)
+    list(GET _sums ${_i} _sum)
+    execute_process(COMMAND "${ZSCRIPT}" disasm "${PACK}" "${_key}" OUTPUT_FILE "${OUT}/zscript_${_i}.txt" RESULT_VARIABLE _result)
+    if(NOT _result EQUAL 0)
+        message(FATAL_ERROR "zscript failed on ${_key}")
+    endif()
+    file(MD5 "${OUT}/zscript_${_i}.txt" _got)
+    if(NOT _got STREQUAL _sum)
+        message(FATAL_ERROR "the listing of ${_key} changed: ${_got}, expected ${_sum}")
+    endif()
+endforeach()

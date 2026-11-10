@@ -156,6 +156,8 @@ typedef struct ZaVoiceInfo {
     uint16_t fraction;                 /* 12 fractional bits of the play position */
     int16_t sample;                    /* the voice's last sample before the envelope and volumes */
     int16_t volume_left, volume_right; /* current volume levels, -0x8000 to 0x7FFF */
+    uint16_t pitch;                    /* the pitch set for the voice, 4.12 */
+    uint32_t sample_start;             /* the sample start set for the voice */
 } ZaVoiceInfo;
 void za_voice_info(ZaBank *b, int voice, ZaVoiceInfo *out);
 
@@ -250,6 +252,14 @@ void za_pcm_stream_set_pull(ZaBank *b, int stream, ZaPcmPull pull, void *user);
  * A new stream has unity volume. */
 void za_pcm_stream_set_volume(ZaBank *b, int stream, int32_t left, int32_t right);
 
+/* State of a stream, for the inspector. */
+typedef struct ZaPcmStreamInfo {
+    int queued;                   /* frames waiting in the ring buffer */
+    bool pulled;                  /* a pull callback feeds the stream */
+    int32_t volume_left, volume_right;
+} ZaPcmStreamInfo;
+void za_pcm_stream_info(ZaBank *b, int stream, ZaPcmStreamInfo *out);
+
 /* ---- Mixing ---- */
 
 typedef enum ZaInterpolation {
@@ -264,6 +274,9 @@ void za_bank_set_interpolation(ZaBank *b, int mode);
 void za_bank_render(ZaBank *b, int16_t *stereo_out, int frames);
 /* Frames rendered since the bank was created. */
 uint64_t za_bank_frames_rendered(ZaBank *b);
+/* The largest absolute sample of the left and the right output, 0 to 32768, over the frames
+ * rendered since the last call, which starts the next measurement. For a peak meter. */
+void za_bank_take_peak(ZaBank *b, int *left, int *right);
 
 /* The driver mutex. Recursive. Thread safety: any thread. */
 void za_lock(ZaBank *b);

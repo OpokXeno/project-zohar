@@ -13,6 +13,7 @@
  * This reader shares no code with the game's machine. The test of the machine compares the
  * digest that "info" prints with the same digest computed from the machine's class
  * database, so two independent readers have to agree on every volume the test loads. */
+#include "zohar/zbc.h"
 #include "zohar/zfs.h"
 
 #include <algorithm>
@@ -455,351 +456,12 @@ int argument_slots(const std::string &descriptor) {
 
 /* ---- The instruction table ---- */
 
-enum Operand {
-    NONE,
-    LOCAL,      /* u1 local index */
-    BYTE,       /* s1 value */
-    SHORT,      /* s2 value */
-    CONST1,     /* u1 constant index */
-    CONST2,     /* u2 constant index */
-    BRANCH,     /* s2 offset */
-    BRANCH4,    /* s4 offset */
-    IINC,       /* u1 local, s1 step */
-    ATYPE,      /* u1 primitive type */
-    TABLE,      /* tableswitch */
-    LOOKUP,     /* lookupswitch */
-    INTERFACE,  /* u2 constant index, count, zero */
-    MULTIARRAY, /* u2 constant index, dimensions */
-    WIDE
-};
+/* The decoding is the base library's, which the debug panels use too. */
+using Decoded = ZbcInstruction;
 
-struct Instruction {
-    const char *name;
-    Operand operand;
-    bool implemented; /* the game's interpreter has a case for it */
-};
-
-const Instruction *instruction(uint8_t opcode) {
-    static Instruction table[256];
-    static bool ready = false;
-    if (!ready) {
-        struct Row {
-            int opcode;
-            const char *name;
-            Operand operand;
-            bool implemented;
-        };
-        static const Row rows[] = {
-            {0x00, "nop", NONE, true},
-            {0x01, "aconst_null", NONE, true},
-            {0x02, "iconst_m1", NONE, true},
-            {0x03, "iconst_0", NONE, true},
-            {0x04, "iconst_1", NONE, true},
-            {0x05, "iconst_2", NONE, true},
-            {0x06, "iconst_3", NONE, true},
-            {0x07, "iconst_4", NONE, true},
-            {0x08, "iconst_5", NONE, true},
-            {0x09, "lconst_0", NONE, false},
-            {0x0a, "lconst_1", NONE, false},
-            {0x0b, "fconst_0", NONE, true},
-            {0x0c, "fconst_1", NONE, true},
-            {0x0d, "fconst_2", NONE, true},
-            {0x0e, "dconst_0", NONE, false},
-            {0x0f, "dconst_1", NONE, false},
-            {0x10, "bipush", BYTE, true},
-            {0x11, "sipush", SHORT, true},
-            {0x12, "ldc", CONST1, true},
-            {0x13, "ldc_w", CONST2, true},
-            {0x14, "ldc2_w", CONST2, false},
-            {0x15, "iload", LOCAL, true},
-            {0x16, "lload", LOCAL, false},
-            {0x17, "fload", LOCAL, true},
-            {0x18, "dload", LOCAL, false},
-            {0x19, "aload", LOCAL, true},
-            {0x1a, "iload_0", NONE, true},
-            {0x1b, "iload_1", NONE, true},
-            {0x1c, "iload_2", NONE, true},
-            {0x1d, "iload_3", NONE, true},
-            {0x1e, "lload_0", NONE, false},
-            {0x1f, "lload_1", NONE, false},
-            {0x20, "lload_2", NONE, false},
-            {0x21, "lload_3", NONE, false},
-            {0x22, "fload_0", NONE, true},
-            {0x23, "fload_1", NONE, true},
-            {0x24, "fload_2", NONE, true},
-            {0x25, "fload_3", NONE, true},
-            {0x26, "dload_0", NONE, false},
-            {0x27, "dload_1", NONE, false},
-            {0x28, "dload_2", NONE, false},
-            {0x29, "dload_3", NONE, false},
-            {0x2a, "aload_0", NONE, true},
-            {0x2b, "aload_1", NONE, true},
-            {0x2c, "aload_2", NONE, true},
-            {0x2d, "aload_3", NONE, true},
-            {0x2e, "iaload", NONE, true},
-            {0x2f, "laload", NONE, false},
-            {0x30, "faload", NONE, true},
-            {0x31, "daload", NONE, false},
-            {0x32, "aaload", NONE, true},
-            {0x33, "baload", NONE, true},
-            {0x34, "caload", NONE, true},
-            {0x35, "saload", NONE, true},
-            {0x36, "istore", LOCAL, true},
-            {0x37, "lstore", LOCAL, false},
-            {0x38, "fstore", LOCAL, true},
-            {0x39, "dstore", LOCAL, false},
-            {0x3a, "astore", LOCAL, true},
-            {0x3b, "istore_0", NONE, true},
-            {0x3c, "istore_1", NONE, true},
-            {0x3d, "istore_2", NONE, true},
-            {0x3e, "istore_3", NONE, true},
-            {0x3f, "lstore_0", NONE, false},
-            {0x40, "lstore_1", NONE, false},
-            {0x41, "lstore_2", NONE, false},
-            {0x42, "lstore_3", NONE, false},
-            {0x43, "fstore_0", NONE, true},
-            {0x44, "fstore_1", NONE, true},
-            {0x45, "fstore_2", NONE, true},
-            {0x46, "fstore_3", NONE, true},
-            {0x47, "dstore_0", NONE, false},
-            {0x48, "dstore_1", NONE, false},
-            {0x49, "dstore_2", NONE, false},
-            {0x4a, "dstore_3", NONE, false},
-            {0x4b, "astore_0", NONE, true},
-            {0x4c, "astore_1", NONE, true},
-            {0x4d, "astore_2", NONE, true},
-            {0x4e, "astore_3", NONE, true},
-            {0x4f, "iastore", NONE, true},
-            {0x50, "lastore", NONE, false},
-            {0x51, "fastore", NONE, true},
-            {0x52, "dastore", NONE, false},
-            {0x53, "aastore", NONE, true},
-            {0x54, "bastore", NONE, true},
-            {0x55, "castore", NONE, true},
-            {0x56, "sastore", NONE, true},
-            {0x57, "pop", NONE, true},
-            {0x58, "pop2", NONE, true},
-            {0x59, "dup", NONE, true},
-            {0x5a, "dup_x1", NONE, true},
-            {0x5b, "dup_x2", NONE, true},
-            {0x5c, "dup2", NONE, true},
-            {0x5d, "dup2_x1", NONE, true},
-            {0x5e, "dup2_x2", NONE, true},
-            {0x5f, "swap", NONE, true},
-            {0x60, "iadd", NONE, true},
-            {0x61, "ladd", NONE, false},
-            {0x62, "fadd", NONE, true},
-            {0x63, "dadd", NONE, false},
-            {0x64, "isub", NONE, true},
-            {0x65, "lsub", NONE, false},
-            {0x66, "fsub", NONE, true},
-            {0x67, "dsub", NONE, false},
-            {0x68, "imul", NONE, true},
-            {0x69, "lmul", NONE, false},
-            {0x6a, "fmul", NONE, true},
-            {0x6b, "dmul", NONE, false},
-            {0x6c, "idiv", NONE, true},
-            {0x6d, "ldiv", NONE, false},
-            {0x6e, "fdiv", NONE, true},
-            {0x6f, "ddiv", NONE, false},
-            {0x70, "irem", NONE, true},
-            {0x71, "lrem", NONE, false},
-            {0x72, "frem", NONE, true},
-            {0x73, "drem", NONE, false},
-            {0x74, "ineg", NONE, true},
-            {0x75, "lneg", NONE, false},
-            {0x76, "fneg", NONE, true},
-            {0x77, "dneg", NONE, false},
-            {0x78, "ishl", NONE, true},
-            {0x79, "lshl", NONE, false},
-            {0x7a, "ishr", NONE, true},
-            {0x7b, "lshr", NONE, false},
-            {0x7c, "iushr", NONE, true},
-            {0x7d, "lushr", NONE, false},
-            {0x7e, "iand", NONE, true},
-            {0x7f, "land", NONE, false},
-            {0x80, "ior", NONE, true},
-            {0x81, "lor", NONE, false},
-            {0x82, "ixor", NONE, true},
-            {0x83, "lxor", NONE, false},
-            {0x84, "iinc", IINC, true},
-            {0x85, "i2l", NONE, false},
-            {0x86, "i2f", NONE, true},
-            {0x87, "i2d", NONE, false},
-            {0x88, "l2i", NONE, false},
-            {0x89, "l2f", NONE, false},
-            {0x8a, "l2d", NONE, false},
-            {0x8b, "f2i", NONE, true},
-            {0x8c, "f2l", NONE, false},
-            {0x8d, "f2d", NONE, false},
-            {0x8e, "d2i", NONE, false},
-            {0x8f, "d2l", NONE, false},
-            {0x90, "d2f", NONE, false},
-            {0x91, "i2b", NONE, false},
-            {0x92, "i2c", NONE, true},
-            {0x93, "i2s", NONE, true},
-            {0x94, "lcmp", NONE, false},
-            {0x95, "fcmpl", NONE, true},
-            {0x96, "fcmpg", NONE, true},
-            {0x97, "dcmpl", NONE, false},
-            {0x98, "dcmpg", NONE, false},
-            {0x99, "ifeq", BRANCH, true},
-            {0x9a, "ifne", BRANCH, true},
-            {0x9b, "iflt", BRANCH, true},
-            {0x9c, "ifge", BRANCH, true},
-            {0x9d, "ifgt", BRANCH, true},
-            {0x9e, "ifle", BRANCH, true},
-            {0x9f, "if_icmpeq", BRANCH, true},
-            {0xa0, "if_icmpne", BRANCH, true},
-            {0xa1, "if_icmplt", BRANCH, true},
-            {0xa2, "if_icmpge", BRANCH, true},
-            {0xa3, "if_icmpgt", BRANCH, true},
-            {0xa4, "if_icmple", BRANCH, true},
-            {0xa5, "if_acmpeq", BRANCH, true},
-            {0xa6, "if_acmpne", BRANCH, true},
-            {0xa7, "goto", BRANCH, true},
-            {0xa8, "jsr", BRANCH, true},
-            {0xa9, "ret", LOCAL, true},
-            {0xaa, "tableswitch", TABLE, true},
-            {0xab, "lookupswitch", LOOKUP, true},
-            {0xac, "ireturn", NONE, true},
-            {0xad, "lreturn", NONE, false},
-            {0xae, "freturn", NONE, true},
-            {0xaf, "dreturn", NONE, false},
-            {0xb0, "areturn", NONE, true},
-            {0xb1, "return", NONE, true},
-            {0xb2, "getstatic", CONST2, true},
-            {0xb3, "putstatic", CONST2, true},
-            {0xb4, "getfield", CONST2, true},
-            {0xb5, "putfield", CONST2, true},
-            {0xb6, "invokevirtual", CONST2, true},
-            {0xb7, "invokespecial", CONST2, true},
-            {0xb8, "invokestatic", CONST2, true},
-            {0xb9, "invokeinterface", INTERFACE, true},
-            {0xbb, "new", CONST2, true},
-            {0xbc, "newarray", ATYPE, true},
-            {0xbd, "anewarray", CONST2, true},
-            {0xbe, "arraylength", NONE, true},
-            {0xbf, "athrow", NONE, false},
-            {0xc0, "checkcast", CONST2, true},
-            {0xc1, "instanceof", CONST2, true},
-            {0xc2, "monitorenter", NONE, false},
-            {0xc3, "monitorexit", NONE, false},
-            {0xc4, "wide", WIDE, true},
-            {0xc5, "multianewarray", MULTIARRAY, false},
-            {0xc6, "ifnull", BRANCH, true},
-            {0xc7, "ifnonnull", BRANCH, true},
-            {0xc8, "goto_w", BRANCH4, true},
-            {0xc9, "jsr_w", BRANCH4, true},
-        };
-        for (const Row &row : rows)
-            table[row.opcode] = Instruction{row.name, row.operand, row.implemented};
-        ready = true;
-    }
-    return table[opcode].name ? &table[opcode] : nullptr;
-}
-
-/* One decoded instruction of a method. */
-struct Decoded {
-    uint32_t pc = 0;
-    uint8_t opcode = 0;
-    uint32_t length = 1;
-    int32_t value = 0;  /* local index, immediate, constant index or branch target */
-    int32_t second = 0; /* iinc step */
-    bool known = false;
-};
-
-uint32_t be32(const uint8_t *p) {
-    return static_cast<uint32_t>(p[0]) << 24 | static_cast<uint32_t>(p[1]) << 16 | static_cast<uint32_t>(p[2]) << 8 |
-           p[3];
-}
-
-/* Decodes the instruction at pc. An instruction that passes the end of the code is cut. */
 Decoded decode(const uint8_t *code, uint32_t code_length, uint32_t pc) {
     Decoded d;
-    d.pc = pc;
-    d.opcode = code[pc];
-    const Instruction *in = instruction(d.opcode);
-    auto left = [&](uint32_t count) { return pc + count <= code_length; };
-    if (!in)
-        return d;
-    d.known = true;
-    switch (in->operand) {
-    case NONE: break;
-    case LOCAL:
-    case CONST1:
-    case ATYPE:
-        d.length = 2;
-        if (left(2))
-            d.value = code[pc + 1];
-        break;
-    case BYTE:
-        d.length = 2;
-        if (left(2))
-            d.value = static_cast<int8_t>(code[pc + 1]);
-        break;
-    case SHORT:
-        d.length = 3;
-        if (left(3))
-            d.value = static_cast<int16_t>(code[pc + 1] << 8 | code[pc + 2]);
-        break;
-    case CONST2:
-        d.length = 3;
-        if (left(3))
-            d.value = code[pc + 1] << 8 | code[pc + 2];
-        break;
-    case BRANCH:
-        d.length = 3;
-        if (left(3))
-            d.value = static_cast<int32_t>(pc) + static_cast<int16_t>(code[pc + 1] << 8 | code[pc + 2]);
-        break;
-    case BRANCH4:
-        d.length = 5;
-        if (left(5))
-            d.value = static_cast<int32_t>(pc + be32(code + pc + 1));
-        break;
-    case IINC:
-        d.length = 3;
-        if (left(3)) {
-            d.value = code[pc + 1];
-            d.second = static_cast<int8_t>(code[pc + 2]);
-        }
-        break;
-    case INTERFACE:
-        d.length = 5;
-        if (left(5))
-            d.value = code[pc + 1] << 8 | code[pc + 2];
-        break;
-    case MULTIARRAY:
-        d.length = 4;
-        if (left(4)) {
-            d.value = code[pc + 1] << 8 | code[pc + 2];
-            d.second = code[pc + 3];
-        }
-        break;
-    case WIDE: d.length = left(2) && code[pc + 1] == 0x84 ? 6 : 4; break;
-    case TABLE: {
-        uint32_t base = (pc + 4) & ~3u;
-        d.length = base - pc + 12;
-        if (base + 12 <= code_length) {
-            int32_t low = static_cast<int32_t>(be32(code + base + 4));
-            int32_t high = static_cast<int32_t>(be32(code + base + 8));
-            if (high >= low && static_cast<uint64_t>(high) - static_cast<uint64_t>(low) < 65536)
-                d.length += static_cast<uint32_t>(high - low + 1) * 4;
-        }
-        break;
-    }
-    case LOOKUP: {
-        uint32_t base = (pc + 4) & ~3u;
-        d.length = base - pc + 8;
-        if (base + 8 <= code_length) {
-            uint32_t pairs = be32(code + base + 4);
-            if (pairs < 65536)
-                d.length += pairs * 8;
-        }
-        break;
-    }
-    }
+    zbc_decode(code, code_length, pc, &d);
     return d;
 }
 
@@ -980,76 +642,36 @@ void disasm_method(const ClassFile &cls, const Member &m, const Library &library
     uint32_t length = m.code_length;
     for (uint32_t pc = 0; pc < length;) {
         Decoded d = decode(code, length, pc);
-        const Instruction *in = instruction(d.opcode);
         std::printf("    %5u  ", pc);
-        if (!in) {
+        if (!d.known) {
             std::printf("?? 0x%02x              ; no such instruction, the machine skips one byte\n", d.opcode);
             pc += 1;
             continue;
         }
-        std::printf("%-16s", in->name);
-        switch (in->operand) {
-        case NONE: break;
-        case LOCAL: std::printf("%d", d.value); break;
-        case BYTE:
-        case SHORT: std::printf("%d", d.value); break;
-        case CONST1:
-        case CONST2:
-        case INTERFACE:
-        case MULTIARRAY: {
-            uint16_t index = static_cast<uint16_t>(d.value);
-            std::printf("#%u %s", index, constant_text(cls, index).c_str());
-            if (d.opcode >= 0xb6 && d.opcode <= 0xb9) {
-                std::string owner, member, descriptor, declarer;
-                uint16_t access = 0;
-                if (cls.member_ref(index, owner, member, descriptor)) {
-                    if (!library.resolve(owner, member, descriptor, declarer, access))
-                        std::printf("    ; not found in the loaded volumes");
-                    else if (access & ACC_NATIVE)
-                        std::printf("    ; native %s", native_symbol(declarer, member, descriptor).c_str());
-                    else if (declarer != owner)
-                        std::printf("    ; in %s", declarer.c_str());
-                }
+        std::printf("%-16s", d.name);
+        struct Context {
+            const ClassFile *cls;
+        } context = {&cls};
+        auto constant = [](void *user, uint16_t index, char *text, size_t size) {
+            std::snprintf(text, size, "%s", constant_text(*static_cast<Context *>(user)->cls, index).c_str());
+        };
+        size_t need = zbc_operand_text(&d, code, length, true, constant, &context, nullptr, 0);
+        std::vector<char> operands(need + 1);
+        zbc_operand_text(&d, code, length, true, constant, &context, operands.data(), operands.size());
+        std::printf("%s", operands.data());
+        if ((d.operand == ZBC_CONST2 || d.operand == ZBC_INTERFACE) && d.opcode >= 0xb6 && d.opcode <= 0xb9) {
+            std::string owner, member, descriptor, declarer;
+            uint16_t access = 0;
+            if (cls.member_ref(static_cast<uint16_t>(d.value), owner, member, descriptor)) {
+                if (!library.resolve(owner, member, descriptor, declarer, access))
+                    std::printf("    ; not found in the loaded volumes");
+                else if (access & ACC_NATIVE)
+                    std::printf("    ; native %s", native_symbol(declarer, member, descriptor).c_str());
+                else if (declarer != owner)
+                    std::printf("    ; in %s", declarer.c_str());
             }
-            break;
         }
-        case BRANCH:
-        case BRANCH4: std::printf("%d", d.value); break;
-        case IINC: std::printf("%d, %d", d.value, d.second); break;
-        case ATYPE: {
-            static const char *const names[] = {"boolean", "char", "float", "double", "byte", "short", "int", "long"};
-            if (d.value >= 4 && d.value <= 11)
-                std::printf("%s", names[d.value - 4]);
-            else
-                std::printf("%d", d.value);
-            break;
-        }
-        case WIDE: std::printf("; the machine does not widen, see the machine's documentation"); break;
-        case TABLE: {
-            uint32_t base = (pc + 4) & ~3u;
-            if (base + 12 <= length) {
-                int32_t low = static_cast<int32_t>(be32(code + base + 4));
-                int32_t high = static_cast<int32_t>(be32(code + base + 8));
-                std::printf("%d to %d, default %d", low, high, static_cast<int32_t>(pc + be32(code + base)));
-                for (int64_t k = low; k <= high && base + 12 + (k - low) * 4 + 4 <= length; k++)
-                    std::printf("\n           %16s%" PRId64 ": %d", "", k,
-                                static_cast<int32_t>(pc + be32(code + base + 12 + (k - low) * 4)));
-            }
-            break;
-        }
-        case LOOKUP: {
-            uint32_t base = (pc + 4) & ~3u;
-            if (base + 8 <= length) {
-                uint32_t pairs = be32(code + base + 4);
-                std::printf("%u pairs, default %d", pairs, static_cast<int32_t>(pc + be32(code + base)));
-                for (uint32_t k = 0; k < pairs && base + 8 + k * 8 + 8 <= length; k++)
-                    std::printf("\n           %16s%d: %d", "", static_cast<int32_t>(be32(code + base + 8 + k * 8)),
-                                static_cast<int32_t>(pc + be32(code + base + 12 + k * 8)));
-            }
-            break;
-        }
-        }
-        if (!in->implemented)
+        if (!d.implemented)
             std::printf("    ; not implemented, the machine skips one byte");
         std::printf("\n");
         /* The machine steps over an instruction it does not implement by one byte. The

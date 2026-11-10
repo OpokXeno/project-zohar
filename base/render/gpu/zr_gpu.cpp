@@ -1115,27 +1115,11 @@ int zr_gpu_read(ZrGpuDevice *d, ZrGpuTexture *from, int x, int y, int width, int
     return result;
 }
 
-int zr_gpu_present(ZrGpuDevice *d, ZrGpuTexture *game_target, const ZrGpuPresentDesc *desc) {
-    end_open_pass(d);
-    if (!d->surface || !d->surface_configured) {
-        zr_gpu_flush(d);
-        return Z_ERROR_UNSUPPORTED;
-    }
-    WGPUSurfaceTexture frame = WGPU_SURFACE_TEXTURE_INIT;
-    wgpuSurfaceGetCurrentTexture(d->surface, &frame);
-    if (frame.status != WGPUSurfaceGetCurrentTextureStatus_SuccessOptimal &&
-        frame.status != WGPUSurfaceGetCurrentTextureStatus_SuccessSuboptimal) {
-        /* The surface changed under the device. Set it up again and skip this picture. */
-        if (frame.texture)
-            wgpuTextureRelease(frame.texture);
-        zr_gpu_flush(d);
-        configure_surface(d);
-        return Z_ERROR_BUSY;
-    }
-    WGPUTextureView view = wgpuTextureCreateView(frame.texture, nullptr);
-    WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(d->device, nullptr);
-    encode_commands(d, encoder);
+namespace {
 
+/* Records the pass that draws the game target and the overlay into a view of the window's size. */
+void record_present(ZrGpuDevice *d, WGPUCommandEncoder encoder, WGPUTextureView view, ZrGpuTexture *game_target,
+                    const ZrGpuPresentDesc *desc) {
     const ZrGpuUiList *ui = desc ? desc->ui : nullptr;
     if (ui && ui->command_count > 0) {
         grow_buffer(d, &d->ui_vertex_buffer, &d->ui_vertex_capacity, ui->vertex_count * sizeof(ZrGpuUiVertex),
@@ -1198,9 +1182,108 @@ int zr_gpu_present(ZrGpuDevice *d, ZrGpuTexture *game_target, const ZrGpuPresent
     }
     wgpuRenderPassEncoderEnd(pass);
     wgpuRenderPassEncoderRelease(pass);
+}
+
+} // namespace
+
+int zr_gpu_present(ZrGpuDevice *d, ZrGpuTexture *game_target, const ZrGpuPresentDesc *desc) {
+    end_open_pass(d);
+    if (!d->surface || !d->surface_configured) {
+        zr_gpu_flush(d);
+        return Z_ERROR_UNSUPPORTED;
+    }
+    WGPUSurfaceTexture frame = WGPU_SURFACE_TEXTURE_INIT;
+    wgpuSurfaceGetCurrentTexture(d->surface, &frame);
+    if (frame.status != WGPUSurfaceGetCurrentTextureStatus_SuccessOptimal &&
+        frame.status != WGPUSurfaceGetCurrentTextureStatus_SuccessSuboptimal) {
+        /* The surface changed under the device. Set it up again and skip this picture. */
+        if (frame.texture)
+            wgpuTextureRelease(frame.texture);
+        zr_gpu_flush(d);
+        configure_surface(d);
+        return Z_ERROR_BUSY;
+    }
+    WGPUTextureView view = wgpuTextureCreateView(frame.texture, nullptr);
+    WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(d->device, nullptr);
+    encode_commands(d, encoder);
+
+    record_present(d, encoder, view, game_target, desc);
     submit(d, encoder);
     wgpuSurfacePresent(d->surface);
     wgpuTextureViewRelease(view);
     wgpuTextureRelease(frame.texture);
     return Z_OK;
+}
+
+int zr_gpu_present_read(ZrGpuDevice *d, ZrGpuTexture *game_target, const ZrGpuPresentDesc *desc, int *width,
+                        int *height, void *rgba_out) {
+    end_open_pass(d);
+    if (!d->surface || !d->surface_configured || d->surface_width <= 0 || d->surface_height <= 0)
+        return Z_ERROR_UNSUPPORTED;
+    const int w = d->surface_width, h = d->surface_height;
+    if (width)
+        *width = w;
+    if (height)
+        *height = h;
+    if (!rgba_out)
+        return Z_OK;
+    /* The pass is drawn into a texture of the window's format, which the pipelines are made for. */
+    WGPUTextureDescriptor texture_desc = WGPU_TEXTURE_DESCRIPTOR_INIT;
+    texture_desc.usage = WGPUTextureUsage_RenderAttachment | WGPUTextureUsage_CopySrc;
+    texture_desc.dimension = WGPUTextureDimension_2D;
+    texture_desc.size = {static_cast<uint32_t>(w), static_cast<uint32_t>(h), 1};
+    texture_desc.format = d->surface_format;
+    texture_desc.mipLevelCount = 1;
+    texture_desc.sampleCount = 1;
+    WGPUTexture texture = wgpuDeviceCreateTexture(d->device, &texture_desc);
+    WGPUTextureView view = wgpuTextureCreateView(texture, nullptr);
+    const uint32_t row_bytes = (static_cast<uint32_t>(w) * 4 + 255) & ~255u;
+    const uint64_t size = static_cast<uint64_t>(row_bytes) * static_cast<uint32_t>(h);
+    WGPUBuffer staging = make_buffer(d, size, WGPUBufferUsage_MapRead | WGPUBufferUsage_CopyDst);
+    WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(d->device, nullptr);
+    encode_commands(d, encoder);
+    record_present(d, encoder, view, game_target, desc);
+    WGPUTexelCopyTextureInfo source = WGPU_TEXEL_COPY_TEXTURE_INFO_INIT;
+    source.texture = texture;
+    WGPUTexelCopyBufferInfo destination = WGPU_TEXEL_COPY_BUFFER_INFO_INIT;
+    destination.buffer = staging;
+    destination.layout.bytesPerRow = row_bytes;
+    destination.layout.rowsPerImage = static_cast<uint32_t>(h);
+    WGPUExtent3D extent = {static_cast<uint32_t>(w), static_cast<uint32_t>(h), 1};
+    wgpuCommandEncoderCopyTextureToBuffer(encoder, &source, &destination, &extent);
+    submit(d, encoder);
+
+    int mapped = 0;
+    WGPUBufferMapCallbackInfo callback = WGPU_BUFFER_MAP_CALLBACK_INFO_INIT;
+    callback.mode = WGPUCallbackMode_AllowSpontaneous;
+    callback.callback = on_map;
+    callback.userdata1 = &mapped;
+    wgpuBufferMapAsync(staging, WGPUMapMode_Read, 0, size, callback);
+    for (int tries = 0; mapped == 0 && tries < 10000; tries++)
+        wgpuDevicePoll(d->device, true, nullptr);
+    int result = Z_ERROR_IO;
+    if (mapped == 1) {
+        const uint8_t *data = static_cast<const uint8_t *>(wgpuBufferGetConstMappedRange(staging, 0, size));
+        if (data) {
+            const bool swap = d->surface_format == WGPUTextureFormat_BGRA8Unorm;
+            for (int row = 0; row < h; row++) {
+                const uint8_t *from = data + static_cast<size_t>(row) * row_bytes;
+                uint8_t *to = static_cast<uint8_t *>(rgba_out) + static_cast<size_t>(row) * static_cast<size_t>(w) * 4;
+                for (int x = 0; x < w; x++) {
+                    to[x * 4 + 0] = from[x * 4 + (swap ? 2 : 0)];
+                    to[x * 4 + 1] = from[x * 4 + 1];
+                    to[x * 4 + 2] = from[x * 4 + (swap ? 0 : 2)];
+                    to[x * 4 + 3] = from[x * 4 + 3];
+                }
+            }
+            result = Z_OK;
+        }
+        wgpuBufferUnmap(staging);
+    }
+    wgpuBufferDestroy(staging);
+    wgpuBufferRelease(staging);
+    wgpuTextureViewRelease(view);
+    wgpuTextureDestroy(texture);
+    wgpuTextureRelease(texture);
+    return result;
 }

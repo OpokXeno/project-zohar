@@ -19,6 +19,10 @@ void zdbg_register_panel(ZdbgOverlay *o, const char *name, void (*draw)(void *us
 /* Makes the overlay show one panel that fills the window, without the menu bar and the
  * built-in panels. The launcher's interface uses this. */
 void zdbg_overlay_set_single_panel(ZdbgOverlay *o, const char *title, void (*draw)(void *user), void *user);
+/* Opens the panels whose name contains one of the words of a comma separated list (case does
+ * not matter), arranged side by side so that a picture of the window shows all of them.
+ * Every other panel is closed. Panels added later are matched as well. Returns the number of panels opened. */
+int zdbg_overlay_open_panels(ZdbgOverlay *o, const char *words);
 void zdbg_overlay_set_visible(ZdbgOverlay *o, bool visible);
 bool zdbg_overlay_visible(const ZdbgOverlay *o);
 /* Hands an event to the overlay. Returns true when the overlay used it and the game must not. */
@@ -28,6 +32,46 @@ const ZrGpuUiList *zdbg_overlay_build(ZdbgOverlay *o);
 
 /* Frame statistics, shown by the built-in panel. */
 void zdbg_frame_stats_add(ZdbgOverlay *o, uint64_t present_interval_ns, uint64_t frame_work_ns);
+
+/* ---- Drawing in a panel from C ----
+ *
+ * Thin wrappers of the interface library for the draw functions of panels that are written in
+ * C. They are valid only inside a panel's draw function. A label may end in "##id" to tell
+ * equal labels apart, and the part after the marks is not shown. */
+
+void zdbg_text(const char *format, ...) ZOHAR_PRINTF(1, 2);
+/* color: red in the low byte, then green, blue and alpha. */
+void zdbg_text_colored(uint32_t rgba, const char *format, ...) ZOHAR_PRINTF(2, 3);
+void zdbg_separator(void);
+void zdbg_same_line(void);
+bool zdbg_button(const char *label);
+bool zdbg_checkbox(const char *label, bool *value);
+/* Returns true when the user changed the value. */
+bool zdbg_input_int(const char *label, int *value);
+bool zdbg_input_text(const char *label, char *text, size_t size);
+bool zdbg_selectable(const char *label, bool selected);
+/* A bar filled to fraction (0 to 1) with the text on it. width 0 fills the panel's width. */
+void zdbg_progress_bar(float fraction, float width, const char *text);
+void zdbg_plot_lines(const char *label, const float *values, int count, int offset, float min, float max,
+                     float height);
+void zdbg_push_id(int id);
+void zdbg_pop_id(void);
+/* A header that folds its contents. Returns true while open. */
+bool zdbg_collapsing_header(const char *label, bool open_at_first);
+/* Tables: begin, then one zdbg_table_column per column and zdbg_table_headers, then rows made of
+ * zdbg_table_next_row and one zdbg_table_next_column per cell. zdbg_end_table only when begin
+ * returned true. scroll_height > 0 makes the table scroll in a box of that height. */
+bool zdbg_begin_table(const char *id, int columns, float scroll_height);
+void zdbg_table_column(const char *name);
+void zdbg_table_headers(void);
+void zdbg_table_next_row(void);
+void zdbg_table_next_column(void);
+void zdbg_end_table(void);
+/* A scrolling box. Returns true while it is drawn, and zdbg_end_child follows either way. */
+bool zdbg_begin_child(const char *id, float width, float height);
+void zdbg_end_child(void);
+/* Scrolls the current box or panel to its end when it was at the end (a log that follows). */
+void zdbg_scroll_to_end_if_at_end(void);
 
 ZOHAR_EXTERN_C_END
 

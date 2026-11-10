@@ -25,6 +25,9 @@ struct AppArgs {
     std::string replay;               /* input recording (.zrec) to play instead of the devices */
     bool step = false;                /* deterministic run: the frame clock steps, nothing waits for the wall clock */
     std::string audio_out;            /* with step: write the mixed sound to this WAV file */
+    std::string overlay_panels;       /* panels open at the start, by words of their names (implies --overlay) */
+    std::string script_break;         /* the game's debugger stops at this script method */
+    bool capture_window = false;      /* captures hold the window (with the overlay), not the game picture */
     bool state_hash = false;          /* print a hash of the observable state at exit */
 };
 

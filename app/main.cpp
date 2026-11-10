@@ -39,6 +39,11 @@ const char kHelp[] = "Usage: zohar [options]\n"
                      "  --data-dir DIR         root of the user folders (settings, saves, data)\n"
                      "  --backend NAME         graphics backend: default, vulkan, opengl, metal, dx12\n"
                      "  --overlay              open with the debug overlay shown (F1 toggles it)\n"
+                     "  --overlay-panels LIST  open the panels whose names contain a word of LIST (comma separated,\n"
+                     "                         for example scene,script,audio,flags) and show the overlay\n"
+                     "  --script-break NAME    stop the game's script machine in the method NAME or Class.NAME\n"
+                     "  --capture-window       captures hold the whole window with the overlay, not only the game\n"
+                     "                         picture\n"
                      "  --hidden               do not show the window\n"
                      "  --frames N             stop after N frames and check the run: the exit status is an\n"
                      "                         error when fewer frames ran or graphics errors were counted\n"
@@ -88,6 +93,13 @@ int main(int argc, char **argv) {
             args.capture_frame = std::atoi(value());
         else if (!std::strcmp(argv[i], "--overlay"))
             args.overlay = true;
+        else if (!std::strcmp(argv[i], "--overlay-panels")) {
+            args.overlay_panels = value();
+            args.overlay = true;
+        } else if (!std::strcmp(argv[i], "--script-break"))
+            args.script_break = value();
+        else if (!std::strcmp(argv[i], "--capture-window"))
+            args.capture_window = true;
         else if (!std::strcmp(argv[i], "--hidden"))
             args.hidden = true;
         else if (!std::strcmp(argv[i], "--replay"))

@@ -178,6 +178,12 @@ void zr_gpu_flush(ZrGpuDevice *d);
 int zr_gpu_read(ZrGpuDevice *d, ZrGpuTexture *from, int x, int y, int width, int height, void *rgba_out);
 /* Runs the recorded work and shows the game target in the window. Z_ERROR_BUSY when the frame was skipped. */
 int zr_gpu_present(ZrGpuDevice *d, ZrGpuTexture *game_target, const ZrGpuPresentDesc *desc);
+/* Draws what zr_gpu_present would show into an image of the window's size and reads it back as
+ * RGBA, row by row from the top: nothing is presented. width and height tell the window's size
+ * (rgba_out may be null to ask only for it, else it holds width * height * 4 bytes). Slow: for
+ * captures. Z_ERROR_UNSUPPORTED without a window. */
+int zr_gpu_present_read(ZrGpuDevice *d, ZrGpuTexture *game_target, const ZrGpuPresentDesc *desc, int *width,
+                        int *height, void *rgba_out);
 
 ZOHAR_EXTERN_C_END
 

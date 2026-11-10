@@ -648,6 +648,29 @@ void zr_context_set_overlay(ZrContext *c, const ZrGpuUiList *list) {
     c->overlay_commands.assign(list->commands, list->commands + list->command_count);
 }
 
+int zr_context_read_window(ZrContext *c, int *width, int *height, void *rgba_out) {
+    zr_context_finish(c);
+    ZrPresentOptions options;
+    ZrGpuUiList overlay = {};
+    bool use_overlay;
+    {
+        std::lock_guard<std::mutex> lock(c->options_mutex);
+        options = c->present;
+        use_overlay = c->overlay_set;
+        overlay.vertices = c->overlay_vertices.data();
+        overlay.vertex_count = static_cast<uint32_t>(c->overlay_vertices.size());
+        overlay.indices = c->overlay_indices.data();
+        overlay.index_count = static_cast<uint32_t>(c->overlay_indices.size());
+        overlay.commands = c->overlay_commands.data();
+        overlay.command_count = static_cast<uint32_t>(c->overlay_commands.size());
+    }
+    ZrGpuPresentDesc desc = {};
+    desc.filter = options.linear_filter ? ZR_PRESENT_LINEAR : ZR_PRESENT_NEAREST;
+    picture_rect(c, options, &desc.dest_x, &desc.dest_y, &desc.dest_w, &desc.dest_h);
+    desc.ui = use_overlay ? &overlay : nullptr;
+    return zr_gpu_present_read(c->gpu, c->targets[c->shown_target], &desc, width, height, rgba_out);
+}
+
 uint64_t zr_context_frames(ZrContext *c) {
     return c->frames.load();
 }
