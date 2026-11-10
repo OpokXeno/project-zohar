@@ -1,13 +1,21 @@
 /* zconv: the command-line converter. */
 #include "x1_archive.h"
 #include "x1_convert.h"
+#include "x1_gsmem.h"
+#include "x1_xtx.h"
 #include "zohar/zd.h"
+#include "zohar/zfs.h"
 #include "zohar/zlog.h"
+
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#include "stb_image_write.h"
 
 #include <cinttypes>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
+#include <vector>
 
 static const char *const kKinds[] = {"ISO image", "folder", "CHD image", "CSO image", "ZSO image"};
 
@@ -196,6 +204,120 @@ static int cmd_verify(const char *pack_path) {
     return 0;
 }
 
+/* Reads a texture set from a pack. */
+static bool load_xtx(const char *pack_path, const char *key, x1::XtxFile &xtx) {
+    int error = 0;
+    ZpkPack *pack = zpk_open(pack_path, &error);
+    if (!pack) {
+        std::fprintf(stderr, "zconv: cannot open the pack '%s' (%d)\n", pack_path, error);
+        return false;
+    }
+    bool ok = false;
+    int64_t index = zpk_find(pack, key, 0);
+    ZpkEntryInfo info;
+    if (index < 0 || zpk_entry_info(pack, static_cast<uint64_t>(index), &info) != Z_OK) {
+        std::fprintf(stderr, "zconv: the pack has no entry '%s'\n", key);
+    } else if (info.size > (64u << 20)) {
+        std::fprintf(stderr, "zconv: '%s' is too large for a texture set\n", key);
+    } else {
+        std::vector<uint8_t> data(static_cast<size_t>(info.size));
+        if (zpk_read(pack, static_cast<uint64_t>(index), 0, data.data(), data.size()) != Z_OK)
+            std::fprintf(stderr, "zconv: cannot read '%s'\n", key);
+        else if (!xtx.parse(data.data(), data.size()))
+            std::fprintf(stderr, "zconv: '%s': %s\n", key, xtx.error().c_str());
+        else
+            ok = true;
+    }
+    zpk_close(pack);
+    return ok;
+}
+
+static int cmd_xtxinfo(const char *pack_path, const char *key) {
+    x1::XtxFile xtx;
+    if (!load_xtx(pack_path, key, xtx))
+        return 1;
+    std::printf("%zu rectangles\n", xtx.rects().size());
+    std::printf("  #  width height  bw   vram words  block   quadwords   data at\n");
+    for (size_t i = 0; i < xtx.rects().size(); i++) {
+        const x1::XtxRect &r = xtx.rects()[i];
+        std::printf("%3zu  %5u %6u %3u%s %12u %6u %11u  0x%07x\n", i, r.width, r.height, r.buffer_width,
+                    r.stored_buffer_width ? " " : "*", r.vram_offset, r.vram_offset / 64, r.data_quadwords,
+                    r.data_offset);
+    }
+    return 0;
+}
+
+static int cmd_texture(int argc, char **argv) {
+    const char *pack_path = argv[2], *key = argv[3], *out_path = argv[4];
+    long psm = 8, tbp = 0, tbw = -1, w = 0, h = 0, x = 0, y = 0, cbp = -1;
+    for (int i = 5; i < argc; i++) {
+        struct {
+            const char *name;
+            long *value;
+        } const options[] = {{"--psm", &psm}, {"--tbp", &tbp}, {"--tbw", &tbw}, {"--w", &w},
+                             {"--h", &h},     {"--x", &x},     {"--y", &y},     {"--cbp", &cbp}};
+        bool known = false;
+        for (const auto &o : options) {
+            if (!std::strcmp(argv[i], o.name) && i + 1 < argc) {
+                *o.value = std::strtol(argv[++i], nullptr, 0);
+                known = true;
+                break;
+            }
+        }
+        if (!known) {
+            std::fprintf(stderr, "zconv: unknown or incomplete option '%s'\n", argv[i]);
+            return 2;
+        }
+    }
+    if ((psm != 8 && psm != 4 && psm != 32) || tbp < 0 || tbw < 1 || tbw > 64 || w < 1 || h < 1 || w > 4096 ||
+        h > 4096 || x < 0 || y < 0 || x > 4096 || y > 4096) {
+        std::fprintf(stderr, "zconv: texture needs --psm 8, 4 or 32, --tbw, --w and --h within range\n");
+        return 2;
+    }
+    if (psm != 32 && cbp < 0)
+        std::fprintf(stderr, "zconv: no --cbp given, the indices are written as grey levels\n");
+    x1::XtxFile xtx;
+    if (!load_xtx(pack_path, key, xtx))
+        return 1;
+    x1::TextureMemory memory;
+    if (!xtx.load_into(memory))
+        std::fprintf(stderr, "zconv: a rectangle reaches outside the texture area\n");
+
+    size_t count = static_cast<size_t>(w) * static_cast<size_t>(h);
+    std::vector<uint8_t> rgba(count * 4);
+    uint32_t ux = static_cast<uint32_t>(x), uy = static_cast<uint32_t>(y);
+    uint32_t uw = static_cast<uint32_t>(w), uh = static_cast<uint32_t>(h);
+    uint32_t base = static_cast<uint32_t>(tbp), width = static_cast<uint32_t>(tbw);
+    bool inside = true;
+    if (psm == 32) {
+        std::vector<uint32_t> pixels(count);
+        inside = memory.read_ct32(base, width, ux, uy, uw, uh, pixels.data());
+        x1::decode_ct32(pixels.data(), count, rgba.data());
+    } else {
+        std::vector<uint8_t> indices(count);
+        inside = psm == 8 ? memory.read_t8(base, width, ux, uy, uw, uh, indices.data())
+                          : memory.read_t4(base, width, ux, uy, uw, uh, indices.data());
+        uint32_t palette[256];
+        if (cbp >= 0) {
+            inside &= memory.read_palette(static_cast<uint32_t>(cbp), psm == 4, palette);
+        } else {
+            for (uint32_t i = 0; i < 256; i++) {
+                uint32_t level = psm == 4 ? (i & 15) * 17 : i;
+                palette[i] = 0x80000000u | level * 0x010101u;
+            }
+        }
+        x1::decode_indexed(indices.data(), count, palette, rgba.data());
+    }
+    if (!inside)
+        std::fprintf(stderr, "zconv: part of the window is outside the texture area and reads as zero\n");
+    x1::alpha_to_full_scale(rgba.data(), count);
+    if (!stbi_write_png(out_path, static_cast<int>(w), static_cast<int>(h), 4, rgba.data(), static_cast<int>(w) * 4)) {
+        std::fprintf(stderr, "zconv: cannot write '%s'\n", out_path);
+        return 1;
+    }
+    return 0;
+}
+
 static int usage() {
     std::fprintf(stderr, "usage:\n"
                          "  zconv info <disc>            identify a disc image or folder\n"
@@ -204,7 +326,11 @@ static int usage() {
                          "  zconv identify <disc>        say which data set a disc is\n"
                          "  zconv convert <disc> <folder> [--unknown-disc]  write and verify the main pack\n"
                          "  zconv verify <pack>          re-read every entry of a pack\n"
-                         "  zconv hash <disc> <file>     print the content hash of a file of the disc\n");
+                         "  zconv hash <disc> <file>     print the content hash of a file of the disc\n"
+                         "  zconv xtxinfo <pack> <key>   print the upload rectangles of a texture set\n"
+                         "  zconv texture <pack> <key> <out.png> --psm 8|4|32 --tbp <block> --tbw <units>\n"
+                         "        --w <pixels> --h <pixels> [--x <px> --y <px>] [--cbp <block>]\n"
+                         "                               read a window of a texture set into a picture\n");
     return 2;
 }
 
@@ -224,5 +350,9 @@ int main(int argc, char **argv) {
         return cmd_verify(argv[2]);
     if (argc >= 4 && !std::strcmp(argv[1], "hash"))
         return cmd_hash(argv[2], argv[3]);
+    if (argc >= 4 && !std::strcmp(argv[1], "xtxinfo"))
+        return cmd_xtxinfo(argv[2], argv[3]);
+    if (argc >= 5 && !std::strcmp(argv[1], "texture"))
+        return cmd_texture(argc, argv);
     return usage();
 }

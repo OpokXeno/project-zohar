@@ -65,6 +65,8 @@ if(Python3_FOUND)
              $<TARGET_FILE:zohar> $<TARGET_FILE:zconv> $<TARGET_FILE:zimgcmp>)
 endif()
 
+zohar_test(test_x1_gsmem test_x1_gsmem.cpp)
+target_link_libraries(test_x1_gsmem PRIVATE zohar_x1_convert)
 zohar_test(test_x1_convert test_x1_convert.cpp)
 target_link_libraries(test_x1_convert PRIVATE zohar_x1_convert)
 
