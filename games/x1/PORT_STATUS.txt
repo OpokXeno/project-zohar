@@ -370,3 +370,8 @@ include/main/fcv2.h
 src/main/jc_face.c
 src/main/jc_face.h
 include/main/jc_face.h
+src/main/matrix_print.c
+include/main/matrix_print.h
+src/main/jnt.c
+src/main/jnt.h
+include/main/jnt.h

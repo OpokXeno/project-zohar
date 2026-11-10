@@ -4,9 +4,7 @@
 #include "main/matrix_print.h"
 #include "vu0_macro.h"
 
-void x1_MATRIX_rotate4(Matrix4 rotation, float angle, float axisX, float axisY, float axisZ);
 static void MATRIX_mul3x4(Matrix4 destination, Matrix4 source, Matrix4 rotation);
-void x1_MATRIX_mul4sx3(Matrix4 destination, Matrix4 source, Matrix4 rotation);
 
 const char x1_matrixPrintMatrixRowFormat[] = "\t%8.3f %8.3f %8.3f %8.3f\n";
 
@@ -119,92 +117,102 @@ void x1_MATRIX_convert4s(Matrix4 destination, const Matrix4 source) {
 }
 
 /*
- * Scales the rows of matrix by their w entries on VU0, multiplies them by other,
- * and stores the product in destination. matrix is overwritten with the scaled rows.
+ * The matrices of this file hold one basis vector per row of four floats. The vector unit
+ * keeps one row per register, lane x first. The functions named 4s work on the scaled form
+ * of a matrix: rows 0 to 2 hold a rotation in lanes x, y and z and the scale of that row in
+ * lane w, and row 3 holds the translation. MATRIX_convert4 turns the scaled form into a
+ * plain matrix.
  */
-void x1_MATRIX_convert4MulMatrix(Matrix4 destination, Matrix4 matrix, Matrix4 other) {
-    __asm__ __volatile__("lqc2 vf27, 0(%0)\n\t"
-                         "lqc2 vf28, 16(%0)\n\t"
-                         "lqc2 vf29, 32(%0)\n\t"
-                         "lqc2 vf30, 48(%0)\n\t"
-                         "vmulw.xyz vf27, vf27, vf27w\n\t"
-                         "vmulw.xyz vf28, vf28, vf28w\n\t"
-                         "vmulw.xyz vf29, vf29, vf29w\n\t"
-                         "vsub.w vf27, vf27, vf27\n\t"
-                         "vsub.w vf28, vf28, vf28\n\t"
-                         "vsub.w vf29, vf29, vf29\n\t"
-                         "lqc2 vf2, 0(%1)\n\t"
-                         "lqc2 vf3, 16(%1)\n\t"
-                         "lqc2 vf4, 32(%1)\n\t"
-                         "lqc2 vf5, 48(%1)\n\t"
-                         "sqc2 vf27, 0(%0)\n\t"
-                         "sqc2 vf28, 16(%0)\n\t"
-                         "sqc2 vf29, 32(%0)\n\t"
-                         "sqc2 vf30, 48(%0)\n\t"
-                         "vmulax.xyzw ACC, vf27, vf2x\n\t"
-                         "vmadday.xyzw ACC, vf28, vf2y\n\t"
-                         "vmaddaz.xyzw ACC, vf29, vf2z\n\t"
-                         "vmaddw.xyzw vf2, vf30, vf2w\n\t"
-                         "vmulax.xyzw ACC, vf27, vf3x\n\t"
-                         "vmadday.xyzw ACC, vf28, vf3y\n\t"
-                         "vmaddaz.xyzw ACC, vf29, vf3z\n\t"
-                         "vmaddw.xyzw vf3, vf30, vf3w\n\t"
-                         "vmulax.xyzw ACC, vf27, vf4x\n\t"
-                         "vmadday.xyzw ACC, vf28, vf4y\n\t"
-                         "vmaddaz.xyzw ACC, vf29, vf4z\n\t"
-                         "vmaddw.xyzw vf4, vf30, vf4w\n\t"
-                         "vmulax.xyzw ACC, vf27, vf5x\n\t"
-                         "vmadday.xyzw ACC, vf28, vf5y\n\t"
-                         "vmaddaz.xyzw ACC, vf29, vf5z\n\t"
-                         "vmaddw.xyzw vf30, vf30, vf5w\n\t"
-                         "sqc2 vf2, 0(%2)\n\t"
-                         "sqc2 vf3, 16(%2)\n\t"
-                         "sqc2 vf4, 32(%2)\n\t"
-                         "sqc2 vf30, 48(%2)\n\t"
-                         :
-                         : "r"(matrix), "r"(other), "r"(destination)
-                         : "memory");
+
+/* Loads the four rows of matrix into vf27..vf30, multiplies lanes x, y and z of rows 0 to 2
+ * by the scale in lane w of the same row and clears that lane w. */
+static void loadScaledRows(Matrix4 matrix) {
+    x1_vu0_lqc2(27, matrix[0]);
+    x1_vu0_lqc2(28, matrix[1]);
+    x1_vu0_lqc2(29, matrix[2]);
+    x1_vu0_lqc2(30, matrix[3]);
+    x1_vu0_vmul_bc(X1_VU0_XYZ, 27, 27, 27, X1_LANE_W);
+    x1_vu0_vmul_bc(X1_VU0_XYZ, 28, 28, 28, X1_LANE_W);
+    x1_vu0_vmul_bc(X1_VU0_XYZ, 29, 29, 29, X1_LANE_W);
+    x1_vu0_vclear(X1_VU0_W, 27);
+    x1_vu0_vclear(X1_VU0_W, 28);
+    x1_vu0_vclear(X1_VU0_W, 29);
 }
 
-/* Variant of MATRIX_convert4MulMatrix that uses the operands in the other order on VU0. */
+/*
+ * Scales the rows of matrix by their w entries on VU0, multiplies them by other,
+ * and stores the product in destination. matrix is overwritten with the scaled rows.
+ *
+ * Row i of the product is the sum over j of other[i][j] times the scaled row j of matrix.
+ * The registers vf27..vf30 are the current matrix of the functions below, so this function
+ * replaces the current matrix: it leaves the scaled rows 0 to 2 and row 3 of the product
+ * there.
+ */
+void x1_MATRIX_convert4MulMatrix(Matrix4 destination, Matrix4 matrix, Matrix4 other) {
+    loadScaledRows(matrix);
+    x1_vu0_lqc2(2, other[0]);
+    x1_vu0_lqc2(3, other[1]);
+    x1_vu0_lqc2(4, other[2]);
+    x1_vu0_lqc2(5, other[3]);
+    x1_vu0_sqc2(27, matrix[0]);
+    x1_vu0_sqc2(28, matrix[1]);
+    x1_vu0_sqc2(29, matrix[2]);
+    x1_vu0_sqc2(30, matrix[3]);
+    x1_vu0_vmula_bc(X1_VU0_XYZW, 27, 2, X1_LANE_X);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 28, 2, X1_LANE_Y);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 29, 2, X1_LANE_Z);
+    x1_vu0_vmadd_bc(X1_VU0_XYZW, 2, 30, 2, X1_LANE_W);
+    x1_vu0_vmula_bc(X1_VU0_XYZW, 27, 3, X1_LANE_X);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 28, 3, X1_LANE_Y);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 29, 3, X1_LANE_Z);
+    x1_vu0_vmadd_bc(X1_VU0_XYZW, 3, 30, 3, X1_LANE_W);
+    x1_vu0_vmula_bc(X1_VU0_XYZW, 27, 4, X1_LANE_X);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 28, 4, X1_LANE_Y);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 29, 4, X1_LANE_Z);
+    x1_vu0_vmadd_bc(X1_VU0_XYZW, 4, 30, 4, X1_LANE_W);
+    x1_vu0_vmula_bc(X1_VU0_XYZW, 27, 5, X1_LANE_X);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 28, 5, X1_LANE_Y);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 29, 5, X1_LANE_Z);
+    x1_vu0_vmadd_bc(X1_VU0_XYZW, 30, 30, 5, X1_LANE_W);
+    x1_vu0_sqc2(2, destination[0]);
+    x1_vu0_sqc2(3, destination[1]);
+    x1_vu0_sqc2(4, destination[2]);
+    x1_vu0_sqc2(30, destination[3]);
+}
+
+/*
+ * Variant of MATRIX_convert4MulMatrix that uses the operands in the other order on VU0.
+ *
+ * Row i of the product is the sum over j of the scaled matrix[i][j] times row j of other.
+ * matrix is not written. The product is left in vf27..vf30 and so becomes the current
+ * matrix of the functions below.
+ */
 void x1_MATRIX_convert4MulMatrixRev(Matrix4 destination, Matrix4 matrix, Matrix4 other) {
-    __asm__ __volatile__("lqc2 vf27, 0(%0)\n\t"
-                         "lqc2 vf28, 16(%0)\n\t"
-                         "lqc2 vf29, 32(%0)\n\t"
-                         "lqc2 vf30, 48(%0)\n\t"
-                         "vmulw.xyz vf27, vf27, vf27w\n\t"
-                         "vmulw.xyz vf28, vf28, vf28w\n\t"
-                         "vmulw.xyz vf29, vf29, vf29w\n\t"
-                         "vsub.w vf27, vf27, vf27\n\t"
-                         "vsub.w vf28, vf28, vf28\n\t"
-                         "vsub.w vf29, vf29, vf29\n\t"
-                         "lqc2 vf2, 0(%1)\n\t"
-                         "lqc2 vf3, 16(%1)\n\t"
-                         "lqc2 vf4, 32(%1)\n\t"
-                         "lqc2 vf5, 48(%1)\n\t"
-                         "vmulax.xyzw ACC, vf2, vf27x\n\t"
-                         "vmadday.xyzw ACC, vf3, vf27y\n\t"
-                         "vmaddaz.xyzw ACC, vf4, vf27z\n\t"
-                         "vmaddw.xyzw vf27, vf5, vf27w\n\t"
-                         "vmulax.xyzw ACC, vf2, vf28x\n\t"
-                         "vmadday.xyzw ACC, vf3, vf28y\n\t"
-                         "vmaddaz.xyzw ACC, vf4, vf28z\n\t"
-                         "vmaddw.xyzw vf28, vf5, vf28w\n\t"
-                         "vmulax.xyzw ACC, vf2, vf29x\n\t"
-                         "vmadday.xyzw ACC, vf3, vf29y\n\t"
-                         "vmaddaz.xyzw ACC, vf4, vf29z\n\t"
-                         "vmaddw.xyzw vf29, vf5, vf29w\n\t"
-                         "vmulax.xyzw ACC, vf2, vf30x\n\t"
-                         "vmadday.xyzw ACC, vf3, vf30y\n\t"
-                         "vmaddaz.xyzw ACC, vf4, vf30z\n\t"
-                         "vmaddw.xyzw vf30, vf5, vf30w\n\t"
-                         "sqc2 vf27, 0(%2)\n\t"
-                         "sqc2 vf28, 16(%2)\n\t"
-                         "sqc2 vf29, 32(%2)\n\t"
-                         "sqc2 vf30, 48(%2)\n\t"
-                         :
-                         : "r"(matrix), "r"(other), "r"(destination)
-                         : "memory");
+    loadScaledRows(matrix);
+    x1_vu0_lqc2(2, other[0]);
+    x1_vu0_lqc2(3, other[1]);
+    x1_vu0_lqc2(4, other[2]);
+    x1_vu0_lqc2(5, other[3]);
+    x1_vu0_vmula_bc(X1_VU0_XYZW, 2, 27, X1_LANE_X);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 3, 27, X1_LANE_Y);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 4, 27, X1_LANE_Z);
+    x1_vu0_vmadd_bc(X1_VU0_XYZW, 27, 5, 27, X1_LANE_W);
+    x1_vu0_vmula_bc(X1_VU0_XYZW, 2, 28, X1_LANE_X);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 3, 28, X1_LANE_Y);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 4, 28, X1_LANE_Z);
+    x1_vu0_vmadd_bc(X1_VU0_XYZW, 28, 5, 28, X1_LANE_W);
+    x1_vu0_vmula_bc(X1_VU0_XYZW, 2, 29, X1_LANE_X);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 3, 29, X1_LANE_Y);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 4, 29, X1_LANE_Z);
+    x1_vu0_vmadd_bc(X1_VU0_XYZW, 29, 5, 29, X1_LANE_W);
+    x1_vu0_vmula_bc(X1_VU0_XYZW, 2, 30, X1_LANE_X);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 3, 30, X1_LANE_Y);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 4, 30, X1_LANE_Z);
+    x1_vu0_vmadd_bc(X1_VU0_XYZW, 30, 5, 30, X1_LANE_W);
+    x1_vu0_sqc2(27, destination[0]);
+    x1_vu0_sqc2(28, destination[1]);
+    x1_vu0_sqc2(29, destination[2]);
+    x1_vu0_sqc2(30, destination[3]);
 }
 
 /*
@@ -479,13 +487,12 @@ void x1_MATRIX_toQuat4(const float matrix[16], float quaternion[4]) {
 /*
  * Converts a quaternion to axis-angle. The axis (quaternion xyz divided by the sine of
  * the half angle) goes to axisAngle[0..2], and -2 times the half angle to axisAngle[3].
+ * The axis is not written when the sine of the half angle is within 0.000001 of zero.
  */
 void x1_QUAT_toAxis(const float quaternion[4], float axisAngle[4]) {
-    extern double fptodp(float value);
-    extern float dptofp(unsigned long long value);
     const float quatAxisEpsilon = 0.000001f;
     double cosine = fptodp(quaternion[3]);
-    unsigned long long angleDouble = acos(cosine);
+    double angleDouble = acos(cosine);
     float angle = dptofp(angleDouble);
     float sine;
 
@@ -514,7 +521,7 @@ static inline void quaternionCrossProducts(float x, float y, float z, float w, f
     *wz = w * (z + z);
 }
 
-/* Builds the rotation matrix of the quaternion (x, y, z, w) in matrix; the fourth row and column become (0, 0, 0, 1).
+/* Builds the rotation matrix of the quaternion (x, y, z, w) in matrix. The fourth row and column become (0, 0, 0, 1).
  */
 void x1_QUAT_toMatrix4(const float quaternion[4], Matrix4 matrix) {
     float x = quaternion[0];
@@ -557,11 +564,12 @@ void x1_QUAT_toMatrix4(const float quaternion[4], Matrix4 matrix) {
 /*
  * Interpolates two Vector4 quaternions into destination. second is negated when the
  * dot product is negative. Spherical weights are used when the inputs are not close.
+ *
+ * The angle of the spherical weights is the arc cosine of the dot product as computed, also
+ * when the dot product is negative and second has been negated.
  */
 void x1_QUAT_interpS(float firstWeight, float secondWeight, Vector4 *destination, const Vector4 *first,
                   const Vector4 *second) {
-    extern unsigned long long fptodp(float value);
-    extern float dptofp(unsigned long long value);
     const float quatInterpThreshold = 0.000001f;
     float firstX = first->x;
     float dot = firstX * second->x + first->y * second->y + first->z * second->z + first->w * second->w;
@@ -581,14 +589,10 @@ void x1_QUAT_interpS(float firstWeight, float secondWeight, Vector4 *destination
     }
     interpolationThreshold = 1.0f - dot;
     if (quatInterpThreshold < interpolationThreshold) {
-        double promotedDot = dot;
-        unsigned long long encodedDot;
-        float angle;
-        float sine;
-
-        __builtin_memcpy(&encodedDot, &promotedDot, sizeof(encodedDot));
-        angle = dptofp(acos(encodedDot));
-        sine = sinf(angle);
+        double promotedDot = fptodp(dot);
+        double angleDouble = acos(promotedDot);
+        float angle = dptofp(angleDouble);
+        float sine = sinf(angle);
 
         firstWeight = sinf(firstWeight * angle);
         firstWeight = firstWeight / sine;
@@ -602,7 +606,7 @@ void x1_QUAT_interpS(float firstWeight, float secondWeight, Vector4 *destination
     destination->w = firstWeight * first->w + secondWeight * adjusted.w;
 }
 
-/* Linearly interpolates two quaternions into destination; second is negated when the dot product is negative. */
+/* Linearly interpolates two quaternions into destination. second is negated when the dot product is negative. */
 void x1_QUAT_interpL(float destination[4], const float first[4], const float second[4], float first_weight,
                   float second_weight) {
     float dot = first[0] * second[0];
@@ -630,29 +634,41 @@ void x1_QUAT_interpL(float destination[4], const float first[4], const float sec
     destination[3] = first_weight * first[3] + second_weight * adjusted[3];
 }
 
+/*
+ * The current matrix. It lives in the registers vf27..vf30 of the vector unit, one row of
+ * the matrix in memory per register, and stays there between calls. It is held in the scaled
+ * form: vf27..vf29 carry the rotation in lanes x, y and z and the scale of the row in lane
+ * w, and vf30 carries the translation.
+ *
+ * A rotation by the angle a about an axis replaces two rows of the rotation, with c the
+ * cosine and s the sine of a:
+ *
+ *   about X  row 1 = c * row 1 + s * row 2,  row 2 = c * row 2 - s * row 1
+ *   about Y  row 0 = c * row 0 - s * row 2,  row 2 = c * row 2 + s * row 0
+ *   about Z  row 0 = c * row 0 + s * row 1,  row 1 = c * row 1 - s * row 0
+ *
+ * This puts the new rotation before the ones already held: a point is turned by the newest
+ * rotation first. The angles are in radians and arrive as the bits of a float in an integer.
+ * The sine and the cosine come from the resident microprogram of the vector unit.
+ */
+
 /* Loads the identity into the current VU0 matrix (vf27 to vf30). */
 void x1_CUR_MATRIX_Unit(void) {
-    __asm__ __volatile__("vmove.xyzw vf30, vf0\n\t"
-                         "vmr32.xyzw vf29, vf0\n\t"
-                         "vmr32.xyzw vf28, vf29\n\t"
-                         "vmr32.xyzw vf27, vf28\n\t"
-                         :
-                         :
-                         : "memory");
+    x1_vu0_vmove(X1_VU0_XYZW, 30, 0);
+    x1_vu0_vmr32(X1_VU0_XYZW, 29, 0);
+    x1_vu0_vmr32(X1_VU0_XYZW, 28, 29);
+    x1_vu0_vmr32(X1_VU0_XYZW, 27, 28);
 }
 
 /* Loads the identity into the current VU0 matrix, with the w entries set to 1. */
 void x1_CUR_MATRIX_Unit4s(void) {
-    __asm__ __volatile__("vmove.xyzw vf30, vf0\n\t"
-                         "vmr32.xyzw vf29, vf0\n\t"
-                         "vmr32.xyzw vf28, vf29\n\t"
-                         "vmr32.xyzw vf27, vf28\n\t"
-                         "vmove.w vf27, vf0\n\t"
-                         "vmove.w vf28, vf0\n\t"
-                         "vmove.w vf29, vf0\n\t"
-                         :
-                         :
-                         : "memory");
+    x1_vu0_vmove(X1_VU0_XYZW, 30, 0);
+    x1_vu0_vmr32(X1_VU0_XYZW, 29, 0);
+    x1_vu0_vmr32(X1_VU0_XYZW, 28, 29);
+    x1_vu0_vmr32(X1_VU0_XYZW, 27, 28);
+    x1_vu0_vmove(X1_VU0_W, 27, 0);
+    x1_vu0_vmove(X1_VU0_W, 28, 0);
+    x1_vu0_vmove(X1_VU0_W, 29, 0);
 }
 
 void x1_CUR_MATRIX_Set(Matrix4 matrix) {
@@ -665,200 +681,191 @@ void x1_CUR_MATRIX_Get(Matrix4 matrix) {
 
 /* Stores the translation (vf30) of the current VU0 matrix into translation, with w set to 1. */
 void x1_CUR_MATRIX_GetT(Vector4 *translation) {
-    __asm__ __volatile__("vmove.xyz vf20, vf30\n\t"
-                         "vmove.w vf20, vf0\n\t"
-                         "sqc2 vf20, 0(%0)\n\t"
-                         :
-                         : "r"(translation)
-                         : "memory");
+    x1_vu0_vmove(X1_VU0_XYZ, 20, 30);
+    x1_vu0_vmove(X1_VU0_W, 20, 0);
+    x1_vu0_sqc2(20, translation);
 }
 
+/* Replaces x, y and z of the translation of the current VU0 matrix. Lane w is kept. */
 void x1_CUR_MATRIX_SetT(const Vector4 *translation) {
-    __asm__ __volatile__("lqc2 vf1, 0(%0)\n\t"
-                         "vmove.xyz vf30, vf1\n\t"
-                         :
-                         : "r"(translation)
-                         : "memory");
+    x1_vu0_lqc2(1, translation);
+    x1_vu0_vmove(X1_VU0_XYZ, 30, 1);
 }
 
+/* Replaces the rotation of the current VU0 matrix with rows 0 to 2 of rotation. The scales
+ * in lane w are kept. */
 void x1_CUR_MATRIX_SetR(Matrix4 rotation) {
-    __asm__ __volatile__("lqc2 vf20, 0(%0)\n\t"
-                         "lqc2 vf21, 16(%0)\n\t"
-                         "lqc2 vf22, 32(%0)\n\t"
-                         "vmove.xyz vf27, vf20\n\t"
-                         "vmove.xyz vf28, vf21\n\t"
-                         "vmove.xyz vf29, vf22\n\t"
-                         :
-                         : "r"(rotation)
-                         : "memory");
+    x1_vu0_lqc2(20, rotation[0]);
+    x1_vu0_lqc2(21, rotation[1]);
+    x1_vu0_lqc2(22, rotation[2]);
+    x1_vu0_vmove(X1_VU0_XYZ, 27, 20);
+    x1_vu0_vmove(X1_VU0_XYZ, 28, 21);
+    x1_vu0_vmove(X1_VU0_XYZ, 29, 22);
 }
 
 /* Multiplies the current VU0 matrix by local, which holds a 4x3 matrix, and stores the product as the current matrix.
+ *
+ * Row i of the new rotation is the sum over j of local[i][j] times row j of the rotation.
+ * The translation grows by the sum over j of local[3][j] times row j of the rotation times
+ * the scale of that row. The scales are kept and lane w of the translation becomes 1.
  */
 void x1_CUR_MATRIX_4s3(Matrix4 local) {
-    __asm__ __volatile__("lqc2 vf20, 0(%0)\n\t"
-                         "lqc2 vf21, 16(%0)\n\t"
-                         "lqc2 vf22, 32(%0)\n\t"
-                         "lqc2 vf23, 48(%0)\n\t"
-                         "vmulax.xyz ACC, vf27, vf20x\n\t"
-                         "vmadday.xyz ACC, vf28, vf20y\n\t"
-                         "vmaddz.xyz vf20, vf29, vf20z\n\t"
-                         "vmulax.xyz ACC, vf27, vf21x\n\t"
-                         "vmadday.xyz ACC, vf28, vf21y\n\t"
-                         "vmaddz.xyz vf21, vf29, vf21z\n\t"
-                         "vmulax.xyz ACC, vf27, vf22x\n\t"
-                         "vmadday.xyz ACC, vf28, vf22y\n\t"
-                         "vmaddz.xyz vf22, vf29, vf22z\n\t"
-                         "vmulw.xyz vf24, vf27, vf27w\n\t"
-                         "vmulw.xyz vf25, vf28, vf28w\n\t"
-                         "vmulw.xyz vf26, vf29, vf29w\n\t"
-                         "vmove.w vf30, vf0\n\t"
-                         "vmove.xyz vf27, vf20\n\t"
-                         "vmove.xyz vf28, vf21\n\t"
-                         "vmove.xyz vf29, vf22\n\t"
-                         "vmulax.xyz ACC, vf24, vf23x\n\t"
-                         "vmadday.xyz ACC, vf25, vf23y\n\t"
-                         "vmaddaz.xyz ACC, vf26, vf23z\n\t"
-                         "vmaddw.xyz vf30, vf30, vf0w\n\t"
-                         :
-                         : "r"(local)
-                         : "memory");
+    x1_vu0_lqc2(20, local[0]);
+    x1_vu0_lqc2(21, local[1]);
+    x1_vu0_lqc2(22, local[2]);
+    x1_vu0_lqc2(23, local[3]);
+    x1_vu0_vmula_bc(X1_VU0_XYZ, 27, 20, X1_LANE_X);
+    x1_vu0_vmadda_bc(X1_VU0_XYZ, 28, 20, X1_LANE_Y);
+    x1_vu0_vmadd_bc(X1_VU0_XYZ, 20, 29, 20, X1_LANE_Z);
+    x1_vu0_vmula_bc(X1_VU0_XYZ, 27, 21, X1_LANE_X);
+    x1_vu0_vmadda_bc(X1_VU0_XYZ, 28, 21, X1_LANE_Y);
+    x1_vu0_vmadd_bc(X1_VU0_XYZ, 21, 29, 21, X1_LANE_Z);
+    x1_vu0_vmula_bc(X1_VU0_XYZ, 27, 22, X1_LANE_X);
+    x1_vu0_vmadda_bc(X1_VU0_XYZ, 28, 22, X1_LANE_Y);
+    x1_vu0_vmadd_bc(X1_VU0_XYZ, 22, 29, 22, X1_LANE_Z);
+    x1_vu0_vmul_bc(X1_VU0_XYZ, 24, 27, 27, X1_LANE_W);
+    x1_vu0_vmul_bc(X1_VU0_XYZ, 25, 28, 28, X1_LANE_W);
+    x1_vu0_vmul_bc(X1_VU0_XYZ, 26, 29, 29, X1_LANE_W);
+    x1_vu0_vmove(X1_VU0_W, 30, 0);
+    x1_vu0_vmove(X1_VU0_XYZ, 27, 20);
+    x1_vu0_vmove(X1_VU0_XYZ, 28, 21);
+    x1_vu0_vmove(X1_VU0_XYZ, 29, 22);
+    x1_vu0_vmula_bc(X1_VU0_XYZ, 24, 23, X1_LANE_X);
+    x1_vu0_vmadda_bc(X1_VU0_XYZ, 25, 23, X1_LANE_Y);
+    x1_vu0_vmadda_bc(X1_VU0_XYZ, 26, 23, X1_LANE_Z);
+    x1_vu0_vmadd_bc(X1_VU0_XYZ, 30, 30, 0, X1_LANE_W);
 }
 
-/* Translates the current VU0 matrix by the displacement (x, y, z). */
+/* Translates the current VU0 matrix by the displacement (x, y, z): each row of the rotation
+ * times its scale times the matching entry of the displacement is added to the translation. */
 void x1_CUR_MATRIX_Txyz4s(const Vector4 *displacement) {
-    __asm__ __volatile__("lqc2 vf4, 0(%0)\n\t"
-                         "vmulx.w vf20, vf27, vf4x\n\t"
-                         "vmuly.w vf21, vf28, vf4y\n\t"
-                         "vmulz.w vf22, vf29, vf4z\n\t"
-                         "vmulaw.xyz ACC, vf27, vf20w\n\t"
-                         "vmaddaw.xyz ACC, vf28, vf21w\n\t"
-                         "vmaddaw.xyz ACC, vf29, vf22w\n\t"
-                         "vmaddw.xyz vf30, vf30, vf0w\n\t"
-                         :
-                         : "r"(displacement)
-                         : "memory");
+    x1_vu0_lqc2(4, displacement);
+    x1_vu0_vmul_bc(X1_VU0_W, 20, 27, 4, X1_LANE_X);
+    x1_vu0_vmul_bc(X1_VU0_W, 21, 28, 4, X1_LANE_Y);
+    x1_vu0_vmul_bc(X1_VU0_W, 22, 29, 4, X1_LANE_Z);
+    x1_vu0_vmula_bc(X1_VU0_XYZ, 27, 20, X1_LANE_W);
+    x1_vu0_vmadda_bc(X1_VU0_XYZ, 28, 21, X1_LANE_W);
+    x1_vu0_vmadda_bc(X1_VU0_XYZ, 29, 22, X1_LANE_W);
+    x1_vu0_vmadd_bc(X1_VU0_XYZ, 30, 30, 0, X1_LANE_W);
 }
 
-/* Rotates the current VU0 matrix about the X axis by the angle at angle. */
+/* Rotates the current VU0 matrix about the X axis by the angle at angle. Lane w of the
+ * translation becomes 1. */
 void x1_CUR_MATRIX_Rx4s(const int *angle) {
-    int bits = *angle;
+    uint32_t bits;
 
-    __asm__ __volatile__("qmtc2.ni %0, vf4\n\t"
-                         "vcallms 0xE8\n\t"
-                         "vmove.x vf20, vf1\n\t"
-                         "qmtc2.ni %0, vf4\n\t"
-                         "vcallms 0x20\n\t"
-                         "vmulax.xyz ACC, vf28, vf20x\n\t"
-                         "vmaddx.xyz vf9, vf29, vf1x\n\t"
-                         "vmove.w vf30, vf0\n\t"
-                         "vmulax.xyz ACC, vf29, vf20x\n\t"
-                         "vmsubx.xyz vf29, vf28, vf1x\n\t"
-                         "vmove.xyz vf28, vf9\n\t"
-                         :
-                         : "r"(bits)
-                         : "memory");
+    __builtin_memcpy(&bits, angle, 4);
+    x1_vu0_qmtc2_word(4, bits);
+    x1_vu0_micro_call(X1_VU0_MICRO_COS);
+    x1_vu0_vmove(X1_VU0_X, 20, 1);
+    x1_vu0_qmtc2_word(4, bits);
+    x1_vu0_micro_call(X1_VU0_MICRO_SIN);
+    x1_vu0_vmula_bc(X1_VU0_XYZ, 28, 20, X1_LANE_X);
+    x1_vu0_vmadd_bc(X1_VU0_XYZ, 9, 29, 1, X1_LANE_X);
+    x1_vu0_vmove(X1_VU0_W, 30, 0);
+    x1_vu0_vmula_bc(X1_VU0_XYZ, 29, 20, X1_LANE_X);
+    x1_vu0_vmsub_bc(X1_VU0_XYZ, 29, 28, 1, X1_LANE_X);
+    x1_vu0_vmove(X1_VU0_XYZ, 28, 9);
 }
 
-/* Rotates the current VU0 matrix about the Y axis by the angle at angle. */
+/* Rotates the current VU0 matrix about the Y axis by the angle at angle. Lane w of the
+ * translation becomes 1. */
 void x1_CUR_MATRIX_Ry4s(const int *angle) {
-    int bits = *angle;
+    uint32_t bits;
 
-    __asm__ __volatile__("qmtc2.ni %0, vf4\n\t"
-                         "vcallms 0xE8\n\t"
-                         "vmove.x vf20, vf1\n\t"
-                         "qmtc2.ni %0, vf4\n\t"
-                         "vcallms 0x20\n\t"
-                         "vmulax.xyz ACC, vf27, vf20x\n\t"
-                         "vmsubx.xyz vf9, vf29, vf1x\n\t"
-                         "vmove.w vf30, vf0\n\t"
-                         "vmulax.xyz ACC, vf29, vf20x\n\t"
-                         "vmaddx.xyz vf29, vf27, vf1x\n\t"
-                         "vmove.xyz vf27, vf9\n\t"
-                         :
-                         : "r"(bits)
-                         : "memory");
+    __builtin_memcpy(&bits, angle, 4);
+    x1_vu0_qmtc2_word(4, bits);
+    x1_vu0_micro_call(X1_VU0_MICRO_COS);
+    x1_vu0_vmove(X1_VU0_X, 20, 1);
+    x1_vu0_qmtc2_word(4, bits);
+    x1_vu0_micro_call(X1_VU0_MICRO_SIN);
+    x1_vu0_vmula_bc(X1_VU0_XYZ, 27, 20, X1_LANE_X);
+    x1_vu0_vmsub_bc(X1_VU0_XYZ, 9, 29, 1, X1_LANE_X);
+    x1_vu0_vmove(X1_VU0_W, 30, 0);
+    x1_vu0_vmula_bc(X1_VU0_XYZ, 29, 20, X1_LANE_X);
+    x1_vu0_vmadd_bc(X1_VU0_XYZ, 29, 27, 1, X1_LANE_X);
+    x1_vu0_vmove(X1_VU0_XYZ, 27, 9);
 }
 
-/* Rotates the current VU0 matrix about the Z axis by the angle at angle. */
+/* Rotates the current VU0 matrix about the Z axis by the angle at angle. Lane w of the
+ * translation becomes 1. */
 void x1_CUR_MATRIX_Rz4s(const int *angle) {
-    int bits = *angle;
+    uint32_t bits;
 
-    __asm__ __volatile__("qmtc2.ni %0, vf4\n\t"
-                         "vcallms 0xE8\n\t"
-                         "vmove.x vf22, vf1\n\t"
-                         "qmtc2.ni %0, vf4\n\t"
-                         "vcallms 0x20\n\t"
-                         "vmulax.xyz ACC, vf27, vf22x\n\t"
-                         "vmaddx.xyz vf9, vf28, vf1x\n\t"
-                         "vmove.w vf30, vf0\n\t"
-                         "vmulax.xyz ACC, vf28, vf22x\n\t"
-                         "vmsubx.xyz vf28, vf27, vf1x\n\t"
-                         "vmove.xyz vf27, vf9\n\t"
-                         :
-                         : "r"(bits)
-                         : "memory");
+    __builtin_memcpy(&bits, angle, 4);
+    x1_vu0_qmtc2_word(4, bits);
+    x1_vu0_micro_call(X1_VU0_MICRO_COS);
+    x1_vu0_vmove(X1_VU0_X, 22, 1);
+    x1_vu0_qmtc2_word(4, bits);
+    x1_vu0_micro_call(X1_VU0_MICRO_SIN);
+    x1_vu0_vmula_bc(X1_VU0_XYZ, 27, 22, X1_LANE_X);
+    x1_vu0_vmadd_bc(X1_VU0_XYZ, 9, 28, 1, X1_LANE_X);
+    x1_vu0_vmove(X1_VU0_W, 30, 0);
+    x1_vu0_vmula_bc(X1_VU0_XYZ, 28, 22, X1_LANE_X);
+    x1_vu0_vmsub_bc(X1_VU0_XYZ, 28, 27, 1, X1_LANE_X);
+    x1_vu0_vmove(X1_VU0_XYZ, 27, 9);
 }
 
-/* Applies three rotations to the current VU0 matrix, with the angles taken from angles[0] to angles[2]. */
+/*
+ * Applies three rotations to the current VU0 matrix, with the angles taken from angles[0] to angles[2].
+ *
+ * angles[0] turns about Z, angles[1] about Y and angles[2] about X, applied to the current
+ * matrix in that order. The result equals CUR_MATRIX_Rz4s of angles[0], then CUR_MATRIX_Ry4s
+ * of angles[1], then CUR_MATRIX_Rx4s of angles[2]. A point is therefore turned about X first,
+ * then about Y, then about Z.
+ *
+ * The cosine and the sine of the X angle wait in lanes x and y of vf20 and those of the Y
+ * angle in vf21 while the Z rotation is applied.
+ */
 void x1_CUR_MATRIX_Rzyx4s(const int *angles) {
-    int bits;
+    uint32_t bits;
 
-    bits = angles[2];
-    __asm__ __volatile__("qmtc2.ni %0, vf4\n\t"
-                         "vcallms 0xE8\n\t"
-                         "vmove.x vf20, vf1\n\t"
-                         "qmtc2.ni %0, vf4\n\t"
-                         "vcallms 0x20\n\t"
-                         "vaddx.y vf20, vf0, vf1x\n\t"
-                         :
-                         : "r"(bits)
-                         : "memory");
+    __builtin_memcpy(&bits, &angles[2], 4);
+    x1_vu0_qmtc2_word(4, bits);
+    x1_vu0_micro_call(X1_VU0_MICRO_COS);
+    x1_vu0_vmove(X1_VU0_X, 20, 1);
+    x1_vu0_qmtc2_word(4, bits);
+    x1_vu0_micro_call(X1_VU0_MICRO_SIN);
+    x1_vu0_vadd_bc(X1_VU0_Y, 20, 0, 1, X1_LANE_X);
 
-    bits = angles[1];
-    __asm__ __volatile__("qmtc2.ni %0, vf4\n\t"
-                         "vcallms 0xE8\n\t"
-                         "vmove.x vf21, vf1\n\t"
-                         "qmtc2.ni %0, vf4\n\t"
-                         "vcallms 0x20\n\t"
-                         "vaddx.y vf21, vf0, vf1x\n\t"
-                         :
-                         : "r"(bits)
-                         : "memory");
+    __builtin_memcpy(&bits, &angles[1], 4);
+    x1_vu0_qmtc2_word(4, bits);
+    x1_vu0_micro_call(X1_VU0_MICRO_COS);
+    x1_vu0_vmove(X1_VU0_X, 21, 1);
+    x1_vu0_qmtc2_word(4, bits);
+    x1_vu0_micro_call(X1_VU0_MICRO_SIN);
+    x1_vu0_vadd_bc(X1_VU0_Y, 21, 0, 1, X1_LANE_X);
 
-    bits = angles[0];
-    __asm__ __volatile__("qmtc2.ni %0, vf4\n\t"
-                         "vcallms 0xE8\n\t"
-                         "vmove.x vf22, vf1\n\t"
-                         "qmtc2.ni %0, vf4\n\t"
-                         "vcallms 0x20\n\t"
-                         "vmulax.xyz ACC, vf27, vf22x\n\t"
-                         "vmaddx.xyz vf9, vf28, vf1x\n\t"
-                         "vmulax.xyz ACC, vf28, vf22x\n\t"
-                         "vmsubx.xyz vf28, vf27, vf1x\n\t"
-                         "vmulax.xyz ACC, vf9, vf21x\n\t"
-                         "vmsuby.xyz vf8, vf29, vf21y\n\t"
-                         "vmulax.xyz ACC, vf29, vf21x\n\t"
-                         "vmaddy.xyz vf29, vf9, vf21y\n\t"
-                         "vmove.xyz vf27, vf8\n\t"
-                         "vmulax.xyz ACC, vf28, vf20x\n\t"
-                         "vmaddy.xyz vf9, vf29, vf20y\n\t"
-                         "vmove.w vf30, vf0\n\t"
-                         "vmulax.xyz ACC, vf29, vf20x\n\t"
-                         "vmsuby.xyz vf29, vf28, vf20y\n\t"
-                         "vmove.xyz vf28, vf9\n\t"
-                         :
-                         : "r"(bits)
-                         : "memory");
+    __builtin_memcpy(&bits, &angles[0], 4);
+    x1_vu0_qmtc2_word(4, bits);
+    x1_vu0_micro_call(X1_VU0_MICRO_COS);
+    x1_vu0_vmove(X1_VU0_X, 22, 1);
+    x1_vu0_qmtc2_word(4, bits);
+    x1_vu0_micro_call(X1_VU0_MICRO_SIN);
+    /* About Z. */
+    x1_vu0_vmula_bc(X1_VU0_XYZ, 27, 22, X1_LANE_X);
+    x1_vu0_vmadd_bc(X1_VU0_XYZ, 9, 28, 1, X1_LANE_X);
+    x1_vu0_vmula_bc(X1_VU0_XYZ, 28, 22, X1_LANE_X);
+    x1_vu0_vmsub_bc(X1_VU0_XYZ, 28, 27, 1, X1_LANE_X);
+    /* About Y. */
+    x1_vu0_vmula_bc(X1_VU0_XYZ, 9, 21, X1_LANE_X);
+    x1_vu0_vmsub_bc(X1_VU0_XYZ, 8, 29, 21, X1_LANE_Y);
+    x1_vu0_vmula_bc(X1_VU0_XYZ, 29, 21, X1_LANE_X);
+    x1_vu0_vmadd_bc(X1_VU0_XYZ, 29, 9, 21, X1_LANE_Y);
+    x1_vu0_vmove(X1_VU0_XYZ, 27, 8);
+    /* About X. */
+    x1_vu0_vmula_bc(X1_VU0_XYZ, 28, 20, X1_LANE_X);
+    x1_vu0_vmadd_bc(X1_VU0_XYZ, 9, 29, 20, X1_LANE_Y);
+    x1_vu0_vmove(X1_VU0_W, 30, 0);
+    x1_vu0_vmula_bc(X1_VU0_XYZ, 29, 20, X1_LANE_X);
+    x1_vu0_vmsub_bc(X1_VU0_XYZ, 29, 28, 20, X1_LANE_Y);
+    x1_vu0_vmove(X1_VU0_XYZ, 28, 9);
 }
 
 /* Scales the w component of the first three VU0 matrix rows by scale.x, scale.y and scale.z. */
 void x1_CUR_MATRIX_Sxyz4s(const Vector4 *scale) {
-    __asm__ __volatile__("lqc2 vf19, 0(%0)\n\t"
-                         "vmulx.w vf27, vf27, vf19x\n\t"
-                         "vmuly.w vf28, vf28, vf19y\n\t"
-                         "vmulz.w vf29, vf29, vf19z\n\t"
-                         :
-                         : "r"(scale)
-                         : "memory");
+    x1_vu0_lqc2(19, scale);
+    x1_vu0_vmul_bc(X1_VU0_W, 27, 27, 19, X1_LANE_X);
+    x1_vu0_vmul_bc(X1_VU0_W, 28, 28, 19, X1_LANE_Y);
+    x1_vu0_vmul_bc(X1_VU0_W, 29, 29, 19, X1_LANE_Z);
 }
