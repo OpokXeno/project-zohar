@@ -279,7 +279,10 @@ void x1_xglRenderDispEnvMove(void) {
         /* the field interpolation of mode 2 runs in xglRenderMove */
         break;
     }
-    zr_frame_hold(x1_frame_session()->render, x1_DispEnv.pmode.en2 == 0);
+    /* Without a session there is no picture to hold (a run that has no graphics device). */
+    if (x1_frame_session() != 0) {
+        zr_frame_hold(x1_frame_session()->render, x1_DispEnv.pmode.en2 == 0);
+    }
 }
 
 /* The clear at the start of each frame clears the depth only. The picture of the frame

@@ -19,18 +19,6 @@ static void note_once(int *noted, const char *what) {
     }
 }
 
-/* The model library's per-frame work. */
-X1_PENDING void x1_nmlModelConstruct(void) {}
-X1_PENDING void x1_nmlModelFlush(void) {
-    static int noted;
-    note_once(&noted, "the model library's flush");
-}
-X1_PENDING void x1_nmlModelFlushClear(void) {}
-X1_PENDING int x1_nmlModelIsBackBufferRequest(void) {
-    return 0;
-}
-X1_PENDING void x1_nmlModelSendPacketChangeSignal(void) {}
-
 /* The effect library's draw. */
 X1_PENDING void x1_sefDrawEffect3D(void) {}
 
@@ -42,3 +30,6 @@ X1_PENDING void x1_xglPacketInterpolate(void) {}
 
 /* The studio thread's cameras and lights (the vector math file of the system library). */
 X1_PENDING int x1_StudioEntrySkip;
+
+/* The effect library's draw inside the model library's flush. */
+X1_PENDING void x1_sefDrawEffect(void) {}
