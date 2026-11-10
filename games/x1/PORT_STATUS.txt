@@ -282,3 +282,5 @@ include/main/xgl_1.h
 src/main/xgl_jpeg.c
 src/main/xgl_jpeg.h
 include/main/xgl_jpeg.h
+src/main/xgl_font.c
+include/main/xgl_font.h

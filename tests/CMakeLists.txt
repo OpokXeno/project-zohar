@@ -67,6 +67,10 @@ endif()
 
 zohar_test(test_x1_gsmem test_x1_gsmem.cpp)
 target_link_libraries(test_x1_gsmem PRIVATE zohar_x1_convert)
+zohar_test(test_x1_font_twin test_x1_font_twin.cpp)
+target_link_libraries(test_x1_font_twin PRIVATE zohar_x1_convert zohar_xxhash)
+zohar_test(test_x1_render_pack test_x1_render_pack.cpp)
+target_link_libraries(test_x1_render_pack PRIVATE zohar_x1_convert zohar_xxhash)
 zohar_test(test_x1_convert test_x1_convert.cpp)
 target_link_libraries(test_x1_convert PRIVATE zohar_x1_convert)
 
@@ -121,6 +125,12 @@ if(TARGET zohar_x1_main)
     target_link_libraries(test_x1_jpeg PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base)
     add_test(NAME test_x1_jpeg COMMAND test_x1_jpeg)
     set_tests_properties(test_x1_jpeg PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
+
+    # The game's text drawing with the font twins of the user's converted data.
+    add_executable(test_x1_font test_x1_font.c)
+    target_link_libraries(test_x1_font PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base zohar_stb)
+    add_test(NAME test_x1_font COMMAND test_x1_font)
+    set_tests_properties(test_x1_font PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
 
     # Overlay data restore, with stand-in files compiled the way the overlays' files are.
     foreach(_ov 01 12)

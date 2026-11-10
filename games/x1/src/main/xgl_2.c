@@ -12,7 +12,6 @@ extern char Vu0CallSin[];
 extern char Vu0CallCos[];
 extern const int x1_nextAxisTable[3];
 
-static unsigned long long iRandSeed;
 
 /* xglAtan2 works in single precision: pi and pi / 2 as printed by the original constants. */
 #define XGL_ATAN2_PI 3.14159274f
@@ -1167,10 +1166,6 @@ void x1_xglQuaternionInterpolateLinear(Vector4 *destination, const Vector4 *left
                          : "$2", "$3", "$7", "$f0", "$f1", "memory");
 }
 
-void x1_xglRandSeedInit(void) {
-    iRandSeed = 0x12345678ULL;
-}
-
 /*
  * Seeds the VU0 random generator, resets the seed, and starts the DMA
  * direct source chain at D_004ADE80.
@@ -1178,49 +1173,9 @@ void x1_xglRandSeedInit(void) {
 void x1_xglGeometryInit(void) {
     float random_seed = 0.1f;
 
-    __asm__ __volatile__("qmtc2 %0,vf1\n\t"
-                         "vrinit R,vf1x"
-                         :
-                         : "r"(random_seed)
-                         : "memory");
-    iRandSeed = 0x12345678ULL;
+    x1_xglFSrand(random_seed);
+    x1_xglRandSeedInit();
     x1_xglDmaDirectSrcChain(0, (unsigned int)D_004ADE80);
-}
-
-/* Advances the random seed and returns its next 15-bit value. */
-unsigned short x1_xglSRand(void) {
-    iRandSeed = iRandSeed * 1103515245ULL + 12345ULL;
-    return (iRandSeed >> 16) & 0x7fff;
-}
-
-/* Advances the random seed and returns a 32-bit value built from it. */
-unsigned int x1_xglLRand(void) {
-    int first = iRandSeed * 1103515245LL + 12345LL;
-    unsigned long long next = (unsigned int)(first * 1103515245 + 12345);
-
-    iRandSeed = next;
-    return (unsigned int)(first << 16) + (unsigned int)(next >> 16);
-}
-
-/* Returns the next value of the VU0 random generator. */
-float x1_xglFRand(void) {
-    float value;
-
-    __asm__ __volatile__("vrnext.x vf1, R\n\t"
-                         "qmfc2.ni %0, vf1"
-                         : "=r"(value)
-                         :
-                         : "memory");
-    return value;
-}
-
-/* Seeds the VU0 random generator with seed. */
-void x1_xglFSrand(float seed) {
-    __asm__ __volatile__("qmtc2.ni %0, vf1\n\t"
-                         "vrinit R, vf1x"
-                         :
-                         : "r"(seed)
-                         : "memory");
 }
 
 /* Converts value to an int with the FPU's float-to-word conversion. */

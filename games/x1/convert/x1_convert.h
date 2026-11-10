@@ -1,4 +1,4 @@
-/* Episode I converter: disc identification and the main pack. */
+/* Episode I converter: disc identification, the main pack and the render pack. */
 #ifndef ZOHAR_X1_CONVERT_H
 #define ZOHAR_X1_CONVERT_H
 
@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <vector>
 
 namespace x1 {
 
@@ -56,6 +57,37 @@ int identify(ZdDisc *disc, DiscIdentity &out);
 int convert_main_pack(ZdDisc *disc, const ConvertOptions &options, ConvertReport &report);
 /* Re-reads every entry of a pack and checks its content hash and the manifest's entry count. */
 int verify_pack(const std::string &pack_path, const ConvertOptions &options, std::string &error);
+
+/* ---- The render pack ----
+ *
+ * render.zpk holds the twins: what the converter decodes offline from the files whose pixels
+ * or geometry are arranged for the console's hardware. It is built from the main pack alone,
+ * so a change of a twin format rebuilds it without reading the disc again. Its entries:
+ *
+ *   <32 hexadecimal digits>   a twin, named by its content key in lowercase: XXH3-128 of the
+ *                             original file's bytes as the main pack stores them (expanded)
+ *   twin:<game path>          the 16 bytes of the content key of the twin of that file, for
+ *                             code that knows a path before it has the file's bytes
+ *   .manifest                 text: what built the pack and from which main pack
+ *
+ * Every entry has tag 0, because the file system reads the tag as the disc an entry belongs
+ * to. Two files with the same bytes share one twin. */
+const char *const kTwinPathPrefix = "twin:";
+
+struct RenderPackReport {
+    uint64_t twins_written = 0;     /* twin entries */
+    uint64_t paths_written = 0;     /* twin:<path> entries */
+    uint64_t sources_missing = 0;   /* files the main pack does not have */
+    std::vector<std::string> notes; /* files that were skipped, each with its reason */
+    std::string pack_path;
+    std::string error;
+};
+
+/* The lowercase hexadecimal name of a twin. */
+std::string twin_entry_name(const uint8_t key[16]);
+/* Writes render.zpk into the output folder from the entries of a main pack ("rebuild twins").
+ * A file that should have a twin and cannot be decoded is noted and skipped. */
+int build_render_pack(const std::string &main_pack_path, const ConvertOptions &options, RenderPackReport &report);
 
 } // namespace x1
 

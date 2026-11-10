@@ -2,6 +2,7 @@
 
 #include "x1_archive.h"
 #include "x1_arx.h"
+#include "x1_font_twin.h"
 #include "zohar/zfs.h"
 #include "zohar/zlog.h"
 
@@ -10,6 +11,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <map>
 #include <vector>
 
 namespace x1 {
@@ -270,6 +272,129 @@ int verify_pack(const std::string &pack_path, const ConvertOptions &options, std
         }
     }
     zpk_close(pack);
+    return result;
+}
+
+std::string twin_entry_name(const uint8_t key[16]) {
+    return hash_text(key);
+}
+
+namespace {
+
+/* The files that get a font twin. */
+const char *const kFontPaths[] = {"data\\font0.tex", "data\\font1.tex"};
+
+std::string render_manifest_text(const uint8_t main_identity[16], uint64_t twin_count, uint64_t entry_count) {
+    std::string text;
+    text += "format = \"zohar render pack\"\n";
+    text += "game = \"x1\"\n";
+    text += "converter_version = " + std::to_string(kConverterVersion) + "\n";
+    text += "container_version = " + std::to_string(ZPK_CONTAINER_VERSION) + "\n";
+    text += "font_twin_version = " + std::to_string(kFontTwinVersion) + "\n";
+    text += "main_pack_identity = \"" + hash_text(main_identity) + "\"\n";
+    text += "twin_count = " + std::to_string(twin_count) + "\n";
+    text += "entry_count = " + std::to_string(entry_count) + "\n";
+    return text;
+}
+
+} // namespace
+
+int build_render_pack(const std::string &main_pack_path, const ConvertOptions &options, RenderPackReport &report) {
+    int open_error = 0;
+    ZpkPack *main_pack = zpk_open(main_pack_path.c_str(), &open_error);
+    if (!main_pack) {
+        report.error = "cannot open " + main_pack_path;
+        return open_error ? open_error : Z_ERROR_IO;
+    }
+    if (zpk_kind(main_pack) != ZPK_KIND_MAIN) {
+        zpk_close(main_pack);
+        report.error = main_pack_path + " is not a main pack";
+        return Z_ERROR_FORMAT;
+    }
+    uint8_t main_identity[16];
+    zpk_identity(main_pack, main_identity);
+
+    /* The identity names what the pack was built from and by which formats, not what it holds. */
+    std::string identity_text = render_manifest_text(main_identity, 0, 0);
+    XXH128_canonical_t identity;
+    XXH128_canonicalFromHash(&identity, XXH3_128bits(identity_text.data(), identity_text.size()));
+    report.pack_path = options.output_dir + "/render.zpk";
+    ZpkWriter *writer =
+        zpk_writer_create(report.pack_path.c_str(), ZPK_KIND_RENDER, identity.digest, options.compression_level);
+    if (!writer) {
+        zpk_close(main_pack);
+        report.error = "cannot write " + report.pack_path;
+        return Z_ERROR_IO;
+    }
+
+    int result = Z_OK;
+    uint64_t done = 0;
+    const uint64_t total = sizeof(kFontPaths) / sizeof(kFontPaths[0]);
+    std::map<std::string, bool> written; /* twin names in the pack */
+    std::vector<uint8_t> source, twin;
+    for (const char *path : kFontPaths) {
+        if (result != Z_OK)
+            break;
+        done++;
+        if (options.cancel && options.cancel->load()) {
+            report.error = "interrupted";
+            result = Z_ERROR_BUSY;
+            break;
+        }
+        int64_t index = zpk_find(main_pack, path, 0);
+        ZpkEntryInfo info;
+        if (index < 0 || zpk_entry_info(main_pack, static_cast<uint64_t>(index), &info) != Z_OK) {
+            report.sources_missing++;
+            continue;
+        }
+        if (options.progress)
+            options.progress({"twins", path, done, total, done, total});
+        if (info.size != kFontFileSize) {
+            report.notes.push_back(std::string(path) + ": the size is not that of a font file");
+            continue;
+        }
+        source.resize(static_cast<size_t>(info.size));
+        result = zpk_read(main_pack, static_cast<uint64_t>(index), 0, source.data(), source.size());
+        if (result != Z_OK) {
+            report.error = std::string("cannot read ") + path;
+            break;
+        }
+        std::string why;
+        if (!build_font_twin(source.data(), source.size(), twin, why)) {
+            report.notes.push_back(std::string(path) + ": " + why);
+            continue;
+        }
+        uint8_t key[16];
+        content_key(source.data(), source.size(), key);
+        std::string name = twin_entry_name(key);
+        if (!written[name]) {
+            result = zpk_writer_add(writer, name.c_str(), twin.data(), twin.size(), 0, 0);
+            written[name] = true;
+            report.twins_written++;
+        }
+        if (result == Z_OK) {
+            result = zpk_writer_add(writer, (std::string(kTwinPathPrefix) + path).c_str(), key, sizeof(key), 0, 0);
+            report.paths_written++;
+        }
+        if (result != Z_OK)
+            report.error = std::string("cannot write the twin of ") + path;
+    }
+    zpk_close(main_pack);
+    if (result != Z_OK) {
+        zpk_writer_abort(writer);
+        return result;
+    }
+    std::string manifest =
+        render_manifest_text(main_identity, report.twins_written, report.twins_written + report.paths_written);
+    result = zpk_writer_add(writer, ".manifest", manifest.data(), manifest.size(), 0, 0);
+    if (result != Z_OK) {
+        zpk_writer_abort(writer);
+        report.error = "cannot write " + report.pack_path;
+        return result;
+    }
+    result = zpk_writer_finish(writer);
+    if (result != Z_OK)
+        report.error = "cannot finish " + report.pack_path;
     return result;
 }
 

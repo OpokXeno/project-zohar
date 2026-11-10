@@ -1,6 +1,7 @@
 /* zconv: the command-line converter. */
 #include "x1_archive.h"
 #include "x1_convert.h"
+#include "x1_font_twin.h"
 #include "x1_gsmem.h"
 #include "x1_xtx.h"
 #include "zohar/zd.h"
@@ -10,6 +11,7 @@
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include "stb_image_write.h"
 
+#include <algorithm>
 #include <cinttypes>
 #include <cstdio>
 #include <cstdlib>
@@ -162,6 +164,32 @@ static int cmd_identify(const char *path) {
     return result == Z_OK && id.known ? 0 : 1;
 }
 
+/* Builds the render pack from a main pack and verifies it. */
+static int cmd_twins(const char *main_pack_path, const char *output) {
+    x1::ConvertOptions options;
+    options.output_dir = output;
+    x1::RenderPackReport report;
+    int result = x1::build_render_pack(main_pack_path, options, report);
+    for (const std::string &note : report.notes)
+        std::fprintf(stderr, "zconv: no twin: %s\n", note.c_str());
+    if (result != Z_OK) {
+        std::fprintf(stderr, "zconv: %s\n", report.error.c_str());
+        return 1;
+    }
+    std::printf("twins: %llu written, %llu paths, %llu files not in the pack\n",
+                static_cast<unsigned long long>(report.twins_written),
+                static_cast<unsigned long long>(report.paths_written),
+                static_cast<unsigned long long>(report.sources_missing));
+    std::string error;
+    result = x1::verify_pack(report.pack_path, options, error);
+    if (result != Z_OK) {
+        std::fprintf(stderr, "zconv: verification failed: %s\n", error.c_str());
+        return 1;
+    }
+    std::printf("verified: %s\n", report.pack_path.c_str());
+    return 0;
+}
+
 static int cmd_convert(const char *path, const char *output, bool allow_unknown) {
     ZdDisc *disc = open_disc(path);
     if (!disc)
@@ -188,7 +216,7 @@ static int cmd_convert(const char *path, const char *output, bool allow_unknown)
         return 1;
     }
     std::printf("verified: %s\n", report.pack_path.c_str());
-    return 0;
+    return cmd_twins(report.pack_path.c_str(), output);
 }
 
 static int cmd_verify(const char *pack_path) {
@@ -201,6 +229,138 @@ static int cmd_verify(const char *pack_path) {
         return 1;
     }
     std::printf("verified: %s\n", pack_path);
+    return 0;
+}
+
+/* Reads a whole entry of a pack. */
+static bool load_entry(const char *pack_path, const char *key, std::vector<uint8_t> &data) {
+    int error = 0;
+    ZpkPack *pack = zpk_open(pack_path, &error);
+    if (!pack) {
+        std::fprintf(stderr, "zconv: cannot open the pack '%s' (%d)\n", pack_path, error);
+        return false;
+    }
+    bool ok = false;
+    int64_t index = zpk_find(pack, key, 0);
+    ZpkEntryInfo info;
+    if (index < 0 || zpk_entry_info(pack, static_cast<uint64_t>(index), &info) != Z_OK) {
+        std::fprintf(stderr, "zconv: the pack has no entry '%s'\n", key);
+    } else if (info.size > (64u << 20)) {
+        std::fprintf(stderr, "zconv: '%s' is too large\n", key);
+    } else {
+        data.resize(static_cast<size_t>(info.size));
+        ok = zpk_read(pack, static_cast<uint64_t>(index), 0, data.data(), data.size()) == Z_OK;
+        if (!ok)
+            std::fprintf(stderr, "zconv: cannot read '%s'\n", key);
+    }
+    zpk_close(pack);
+    return ok;
+}
+
+static int cmd_fonttwin(const char *pack_path, const char *key, const char *out_path) {
+    std::vector<uint8_t> file, twin;
+    if (!load_entry(pack_path, key, file))
+        return 1;
+    std::string error;
+    if (!x1::build_font_twin(file.data(), file.size(), twin, error)) {
+        std::fprintf(stderr, "zconv: '%s': %s\n", key, error.c_str());
+        return 1;
+    }
+    std::FILE *out = std::fopen(out_path, "wb");
+    if (!out || std::fwrite(twin.data(), 1, twin.size(), out) != twin.size()) {
+        std::fprintf(stderr, "zconv: cannot write '%s'\n", out_path);
+        if (out)
+            std::fclose(out);
+        return 1;
+    }
+    std::fclose(out);
+    x1::FontTwinView view;
+    x1::parse_font_twin(twin.data(), twin.size(), view, error);
+    std::printf("%s: %u sheets of %u x %u, %u cells of %u x %u, content key %s, %zu bytes\n", key, view.sheet_count,
+                view.sheet_width, view.sheet_height, view.cell_count(), view.cell_width, view.cell_height,
+                x1::hash_text(view.content_key).c_str(), twin.size());
+    return 0;
+}
+
+/* A contact sheet: every sheet of the twin, or one sheet, or a range of cells enlarged with
+ * a line between the cells. Coverage is written as grey on black. */
+static int cmd_fontpng(int argc, char **argv) {
+    const char *pack_path = argv[2], *key = argv[3], *out_path = argv[4];
+    long sheet = -1, first = -1, count = 256, zoom = 2;
+    for (int i = 5; i < argc; i++) {
+        struct {
+            const char *name;
+            long *value;
+        } const options[] = {{"--sheet", &sheet}, {"--cell", &first}, {"--count", &count}, {"--zoom", &zoom}};
+        bool known = false;
+        for (const auto &o : options) {
+            if (!std::strcmp(argv[i], o.name) && i + 1 < argc) {
+                *o.value = std::strtol(argv[++i], nullptr, 0);
+                known = true;
+                break;
+            }
+        }
+        if (!known) {
+            std::fprintf(stderr, "zconv: unknown or incomplete option '%s'\n", argv[i]);
+            return 2;
+        }
+    }
+    std::vector<uint8_t> file, twin;
+    if (!load_entry(pack_path, key, file))
+        return 1;
+    std::string error;
+    x1::FontTwinView view;
+    if (!x1::build_font_twin(file.data(), file.size(), twin, error) ||
+        !x1::parse_font_twin(twin.data(), twin.size(), view, error)) {
+        std::fprintf(stderr, "zconv: '%s': %s\n", key, error.c_str());
+        return 1;
+    }
+    if (sheet >= static_cast<long>(view.sheet_count) || zoom < 1 || zoom > 8 || count < 1 ||
+        first >= static_cast<long>(view.cell_count())) {
+        std::fprintf(stderr, "zconv: fontpng needs --sheet, --cell, --count and --zoom within range\n");
+        return 2;
+    }
+    uint32_t width = 0, height = 0;
+    std::vector<uint8_t> picture;
+    if (first >= 0) {
+        /* Cells in rows of 16, each with a one-pixel border to its right and below. */
+        uint32_t z = static_cast<uint32_t>(zoom), per_row = 16;
+        uint32_t cells = static_cast<uint32_t>(std::min<long>(count, view.cell_count() - first));
+        uint32_t step_x = view.cell_width * z + 1, step_y = view.cell_height * z + 1;
+        width = per_row * step_x;
+        height = (cells + per_row - 1) / per_row * step_y;
+        picture.assign(static_cast<size_t>(width) * height, 64);
+        for (uint32_t n = 0; n < cells; n++) {
+            uint32_t s = 0, cx = 0, cy = 0;
+            view.cell_rect(static_cast<uint32_t>(first) + n, s, cx, cy);
+            const uint8_t *pixels = view.sheet(s);
+            for (uint32_t y = 0; y < view.cell_height * z; y++)
+                for (uint32_t x = 0; x < view.cell_width * z; x++)
+                    picture[static_cast<size_t>(n / per_row * step_y + y) * width + n % per_row * step_x + x] =
+                        pixels[static_cast<size_t>(cy + y / z) * view.sheet_width + cx + x / z];
+        }
+    } else if (sheet >= 0) {
+        width = view.sheet_width;
+        height = view.sheet_height;
+        picture.assign(view.sheet(static_cast<uint32_t>(sheet)),
+                       view.sheet(static_cast<uint32_t>(sheet)) + static_cast<size_t>(width) * height);
+    } else {
+        /* All sheets, two in a row. */
+        uint32_t columns = 2, rows = (view.sheet_count + 1) / 2;
+        width = view.sheet_width * columns;
+        height = view.sheet_height * rows;
+        picture.assign(static_cast<size_t>(width) * height, 0);
+        for (uint32_t s = 0; s < view.sheet_count; s++)
+            for (uint32_t y = 0; y < view.sheet_height; y++)
+                std::memcpy(&picture[static_cast<size_t>(s / columns * view.sheet_height + y) * width +
+                                     s % columns * view.sheet_width],
+                            view.sheet(s) + static_cast<size_t>(y) * view.sheet_width, view.sheet_width);
+    }
+    if (!stbi_write_png(out_path, static_cast<int>(width), static_cast<int>(height), 1, picture.data(),
+                        static_cast<int>(width))) {
+        std::fprintf(stderr, "zconv: cannot write '%s'\n", out_path);
+        return 1;
+    }
     return 0;
 }
 
@@ -319,18 +479,23 @@ static int cmd_texture(int argc, char **argv) {
 }
 
 static int usage() {
-    std::fprintf(stderr, "usage:\n"
-                         "  zconv info <disc>            identify a disc image or folder\n"
-                         "  zconv ls <disc> [directory]  list a directory of the disc\n"
-                         "  zconv list <disc> [--totals] list the files of the three archive groups\n"
-                         "  zconv identify <disc>        say which data set a disc is\n"
-                         "  zconv convert <disc> <folder> [--unknown-disc]  write and verify the main pack\n"
-                         "  zconv verify <pack>          re-read every entry of a pack\n"
-                         "  zconv hash <disc> <file>     print the content hash of a file of the disc\n"
-                         "  zconv xtxinfo <pack> <key>   print the upload rectangles of a texture set\n"
-                         "  zconv texture <pack> <key> <out.png> --psm 8|4|32 --tbp <block> --tbw <units>\n"
-                         "        --w <pixels> --h <pixels> [--x <px> --y <px>] [--cbp <block>]\n"
-                         "                               read a window of a texture set into a picture\n");
+    std::fprintf(stderr,
+                 "usage:\n"
+                 "  zconv info <disc>            identify a disc image or folder\n"
+                 "  zconv ls <disc> [directory]  list a directory of the disc\n"
+                 "  zconv list <disc> [--totals] list the files of the three archive groups\n"
+                 "  zconv identify <disc>        say which data set a disc is\n"
+                 "  zconv convert <disc> <folder> [--unknown-disc]  write and verify the main pack\n"
+                 "  zconv verify <pack>          re-read every entry of a pack\n"
+                 "  zconv hash <disc> <file>     print the content hash of a file of the disc\n"
+                 "  zconv xtxinfo <pack> <key>   print the upload rectangles of a texture set\n"
+                 "  zconv texture <pack> <key> <out.png> --psm 8|4|32 --tbp <block> --tbw <units>\n"
+                 "        --w <pixels> --h <pixels> [--x <px> --y <px>] [--cbp <block>]\n"
+                 "                               read a window of a texture set into a picture\n"
+                 "  zconv fonttwin <pack> <key> <out-file>  build the twin of a font file\n"
+                 "  zconv fontpng <pack> <key> <out.png> [--sheet <n>] [--cell <first> --count <n> --zoom <n>]\n"
+                 "                               write the decoded glyph sheets of a font as a picture\n"
+                 "  zconv twins <main.zpk> <folder>  rebuild the render pack from a main pack\n");
     return 2;
 }
 
@@ -354,5 +519,11 @@ int main(int argc, char **argv) {
         return cmd_xtxinfo(argv[2], argv[3]);
     if (argc >= 5 && !std::strcmp(argv[1], "texture"))
         return cmd_texture(argc, argv);
+    if (argc >= 5 && !std::strcmp(argv[1], "fonttwin"))
+        return cmd_fonttwin(argv[2], argv[3], argv[4]);
+    if (argc >= 5 && !std::strcmp(argv[1], "fontpng"))
+        return cmd_fontpng(argc, argv);
+    if (argc >= 4 && !std::strcmp(argv[1], "twins"))
+        return cmd_twins(argv[2], argv[3]);
     return usage();
 }

@@ -119,6 +119,10 @@ int app_run_session(const AppArgs &args) {
         return Z_EXIT_ERROR;
     }
     zlog_write(s.log, ZLOG_INFO, "game %s, data %s", game->id, pack.c_str());
+    /* The render pack holds what the converter decoded for drawing. It sits beside the main pack. */
+    std::string render_pack = pack.substr(0, pack.find_last_of("/\\") + 1) + "render.zpk";
+    if (zfs_mount_pack(files, render_pack.c_str(), 0, nullptr) != Z_OK)
+        zlog_write(s.log, ZLOG_WARN, "no render pack at %s: text and textures will be missing", render_pack.c_str());
 
     ZpWindowDesc desc = {};
     desc.title = "Project Zohar";

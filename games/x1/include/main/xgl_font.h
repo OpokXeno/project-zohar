@@ -2,14 +2,7 @@
 #define INCLUDE_MAIN_XGL_FONT_H
 
 #include "shared.h"
-
-/* The VIF packet the font effect command (code 19) builds in the work area. */
-struct FontEffectScratchPacket {
-    u64 vif_tag;
-    u64 vif_count;
-    u64 effect_state;
-    u64 payload_count;
-};
+#include "zohar/zr.h"
 
 /* DrawCredit (src/main/game_pause_disp.c) writes this 128-byte direct-data
  * payload into the work area. */
@@ -51,13 +44,12 @@ typedef struct UmnIf2GeometryPacket {
 } UmnIf2GeometryPacket;
 
 /*
- * The rest of the 16 KiB EE scratchpad after the draw cursor header. The
- * font effect command and every xglFontPrintExtFunc callback build their
- * direct-data packets here: the qword views write command quadwords, the
- * word views the 32-bit fields inside them.
+ * A work area that comes with the draw cursor. In the original it was the rest of a 16 KiB
+ * area of fast memory after the cursor, where the draw callbacks built their hardware
+ * packets. The views below belong to callbacks that are not ported yet. A ported callback
+ * draws into cursor->frame and needs none of them.
  */
 typedef union FontDrawWork {
-    struct FontEffectScratchPacket effect_packet;
     PauseCreditData credit_data;
     UmnIf2SetupPacket umn_setup;
     UmnIf2GeometryPacket umn_geometry;
@@ -66,12 +58,20 @@ typedef union FontDrawWork {
 } FontDrawWork;
 
 /*
- * The font renderer's draw cursor. xglFontFlush builds it at the scratchpad
- * base (0x70000000) and xglFontFlushCore passes it to the callbacks queued
- * by xglFontPrintExtFunc and to xglFontReloadTexture.
+ * The font renderer's draw cursor: where the next glyph goes and how it is drawn.
+ * xglFontFlush resets it and xglFontFlushCore passes it to the draw callbacks and to
+ * xglFontReloadTexture. The original kept it at the base of the fast memory area and its
+ * first member was the hardware packet under construction. Here the first member is the
+ * frame of the render services that the glyphs are drawn into, and a callback draws its own
+ * primitives into the same frame.
+ *
+ * x and y are in pixels of the 512 by 448 picture. offset_x and offset_y hold what the
+ * original added to reach the hardware's drawing space (the origin of the picture in it).
+ * The font module keeps them for the clip test of the original and takes them out again
+ * before it draws: coordinates given to the render services have no such offset.
  */
 typedef struct FontDrawCursor {
-    XglPacket *packet;
+    ZrFrame *frame;
     short origin_x;
     unsigned char unmodeled_06[2];
     unsigned short x;
@@ -104,24 +104,44 @@ typedef struct FontDrawCursor {
     FontDrawWork work;
 } FontDrawCursor;
 
-/* A queued draw callback: called with the draw cursor and the argument
- * registered with it. */
+/* A queued draw callback: called with the draw cursor and the argument queued with it. */
 typedef void (*FontExtFunc)(FontDrawCursor *x1_cursor, void *argument);
+/* A draw callback named inside a text by control code 23: called with the draw cursor and
+ * the 32-bit argument that follows its index in the text. */
+typedef void (*FontExtCodeFunc)(FontDrawCursor *x1_cursor, unsigned int argument);
 
+/*
+ * Control code 23 in a text is followed by seven bytes, high byte first: three that name a
+ * callback and four of argument. The original stored the callback's address in the three
+ * bytes. The port stores an index into a table of registered callbacks. Code that writes
+ * code 23 into a text itself registers its callback once and writes the index it got.
+ * Returns the index (1 or more), the same for a function registered before, or 0 when the
+ * table is full.
+ */
+#define FONT_EXT_CODE_FUNCTIONS 32
+int x1_xglFontRegisterExtFunc(FontExtCodeFunc function);
+
+/* Queues a call of function(cursor, argument) in ordering bucket and depth `ot`. The function
+ * needs no registration: the call is kept beside the queue and the text names its place. */
 void x1_xglFontPrintExtFunc(int ot, FontExtFunc function, void *argument);
+/* For a draw callback, after it changed the draw state of cursor->frame: puts the font's
+ * state back, with the defaults a flush starts with. The low two bits of flags asked the
+ * original for an upload of the glyph sheets (1) or of the window texture (2) into the
+ * texture memory they shared. Images do not share memory, so the bits have no effect. */
 void x1_xglFontReloadTexture(FontDrawCursor *x1_cursor, int flags);
+
+/* One argument of a formatted print. xglFontPrintf takes an array of these: element 0 is the
+ * format in `text`, the rest follow in the order of the conversions. %b, %d, %x and %c read
+ * `integer`, %f reads `real`, %s reads `text`. */
+typedef union FontPrintArgument {
+    unsigned long long integer;
+    double real;
+    const char *text;
+} FontPrintArgument;
 
 extern void x1_xglFontPrint(int x, int y, int color, const char *text);
 extern void x1_xglFontPrintDirectOT(int ot, const char *text);
 extern void x1_xglFontPrintf(int x, int y, unsigned int color, void *arg);
-
-/* The accepted io-domain prototype (include/xeno/io/functions.h, the same
- * spelling as src/io/main-00256190/HddTest.c). The io headers cannot be
- * included next to the core ones (conflicting XglClock/PadPrefix views), so
- * it is repeated here. It must be the void prototype: an implicit int
- * declaration makes the call set $v0, and local-alloc's false-dependency
- * avoidance then keeps the owner pointer out of $v0 (funcObserver:
- * attempt-4d6f277fff4a form 17, implicit, vs attempt-5684d45333e0 form 01). */
 extern void x1_xglFontDebugPrintf(int x, int y, const char *format, ...);
 
 unsigned int x1_xglFontAscii2Euc(signed char character, signed char **text);
@@ -134,5 +154,9 @@ void x1_xglFontPrintDirect(const char *text);
 void x1_xglFontSetFlags(int flags);
 unsigned int x1_xglFontGetProportionalSize(int code);
 extern int x1_xglFontGetStringWidth2(const char *text, int);
+void x1_xglFontFlush(void);
+void x1_xglFontInitial(void);
+void x1_xglFontDebugMode(int mode);
+void *x1_xglFontGetLoadAddress(void);
 
 #endif /* INCLUDE_MAIN_XGL_FONT_H */
