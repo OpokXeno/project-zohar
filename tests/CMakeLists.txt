@@ -132,6 +132,13 @@ if(TARGET zohar_x1_main)
     add_test(NAME test_x1_font COMMAND test_x1_font)
     set_tests_properties(test_x1_font PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
 
+    # The game-side sound module with the driver, against the user's converted data.
+    add_executable(test_x1_sound_game test_x1_sound_game.c)
+    target_link_libraries(test_x1_sound_game PRIVATE zohar_x1_main zohar_x1_ssd zohar_x1_port zohar_x1_flags zohar_base)
+    target_include_directories(test_x1_sound_game PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main)
+    add_test(NAME test_x1_sound_game COMMAND test_x1_sound_game)
+    set_tests_properties(test_x1_sound_game PROPERTIES SKIP_RETURN_CODE 77)
+
     # Overlay data restore, with stand-in files compiled the way the overlays' files are.
     foreach(_ov 01 12)
         math(EXPR _number "${_ov}")

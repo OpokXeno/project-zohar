@@ -2,25 +2,27 @@
 #include "shared.h"
 #include "main/xgl_2.h"
 #include "main/xgl_sound.h"
+#include "main/control_entry.h"
+#include "main/ssd_1.h"
+#include "main/ssd_2.h"
 #include "main/ssd_3.h"
 #include "main/ssd_init.h"
 #include "main/xgl_cd.h"
 #include "main/xgl_font.h"
 
-/* Steps back over the register save area in SoundArgumentSlot (8-byte) units. */
-#define SOUND_ARGUMENT_START(ap, last)                                                                                 \
-    ((ap) = (SoundArgumentList)__builtin_next_arg(last) - (8 - __builtin_args_info(2)))
-
 #define SOUND_PAN_HALF_TURN 3.1415927f
 
 /* Command ids of the SE packets queued by xglMakeSePacket. */
-#define SOUND_SE_PLAY_NORMAL 112
-#define SOUND_SE_PLAY_PARAM 113
-#define SOUND_SE_STOP 121
-#define SOUND_SE_PLAY_POSITION 124
+#define SOUND_SE_PLAY_NORMAL RSSD_CMD_PLAY_EFFECT_NORMAL
+#define SOUND_SE_PLAY_PARAM RSSD_CMD_PLAY_EFFECT_PARAM
+#define SOUND_SE_STOP RSSD_CMD_STOP_EFFECT
+#define SOUND_SE_PLAY_POSITION RSSD_CMD_SET_PLAY_EFFECT_PARAM
 
-/* Size of the IOP sound driver's work area given to SsdInit. */
-#define SOUND_DRIVER_WORK_BYTES 0x20000
+/*
+ * Size of the sound driver's work area given to SsdInit. The original gave 0x20000 bytes.
+ * The driver's records hold pointers, which are twice as wide here, so the area is doubled.
+ */
+#define SOUND_DRIVER_WORK_BYTES 0x40000
 /* Streams are fed to the driver in 4 KiB chunks from a ring of 4 chunks. */
 #define SOUND_STREAM_CHUNK 0x1000
 #define SOUND_STREAM_CHUNK_SHIFT 12
@@ -33,16 +35,9 @@
 #define SOUND_PITCH_NORMAL 0x1000
 #define SOUND_PAN_CENTER 0x40
 
-typedef struct SoundArgumentSlot {
-    int value;
-    int upper;
-} SoundArgumentSlot;
-
-typedef SoundArgumentSlot *SoundArgumentList;
-
 /*
  * The sound listener is the player actor held in GameLoopState's second
- * word; its world position is the three floats at +0x10.
+ * word. Its world position is the three floats at +0x10.
  */
 typedef struct SoundListener {
     unsigned char unmodeled_00[0x10];
@@ -51,50 +46,22 @@ typedef struct SoundListener {
     float z;
 } SoundListener;
 
-typedef unsigned int GameLoopStateWords[];
+/* The part of the game loop's global record that this file reads. */
+typedef struct SoundGameLoopState {
+    unsigned char unmodeled_00[4];
+    SoundListener *player;
+} SoundGameLoopState;
 
-extern GameLoopStateWords x1_GameLoopState;
+extern SoundGameLoopState x1_GameLoopState;
 extern const char x1_animationCharFormat[];
 
-/* Returns the SPU-DMA busy state of RssdWork; a nonzero wait first spins until it clears. */
-extern int x1_SsdSpuDmaCompleted(int wait);
-
 extern void x1_xglSoundSequenceNormal3(int channel, int volume, int time);
-void x1_xglMakeSePacket(short command, ...);
-void x1_SsdPlayEffectParam(int effect_id, int source_id, int volume, int pan);
+void x1_xglMakeSePacket(int command, ...);
 int x1_xglSoundSendSed(void *sed, int bank);
-void x1_SsdStartSequence(int sequence, int x1_start, int loop);
-void x1_SsdPauseSequence(int sequence, int time);
-void x1_SsdStopSequence(int sequence);
-void x1_SsdPlayEffectNormal(int effect_id, int source_id);
-void x1_SsdStopEffect(int effect_id, int source_id);
-void x1_SsdStopEffectFileID(int file_id);
-int x1_SsdCheckPlayEffect(int effect_id);
-int x1_SsdCheckPlayEffectAll(void);
-void x1_SsdInitPcmStream(int channel, int volume);
-void x1_SsdPlayPcmStream(int channel, int loop);
-void x1_SsdInitVagStreamMono(int channel, int volume, int pan);
-void x1_SsdSetVagStreamPanpot(int channel, int panpot, int duration);
-void x1_SsdDisposePcmStream(void);
-void x1_SsdStopPcmStream(int channel);
-int x1_SsdGetPcmStreamStatus(void);
-void x1_SsdSendFuncPacket(void *packets, int count);
-void x1_SsdInit(int size);
-void x1_SsdDisposeSequence(int sequence);
-int x1_SsdAddSequenceData(void *smd);
-void x1_SsdDisposeEffectData(int file_id);
-int x1_SsdAddEffectData(void *sed);
-void x1_SsdDisposeWaveBank(int bank);
-int x1_SsdAddWaveData(void *wave, int offset, int size);
-void x1_SsdSetPcmStreamData(void *data, int size);
-int x1_SsdGetVagStreamStatusAll(void);
-int x1_SsdGetResultParam(int *parameters);
-void x1_SsdSetVagStreamDataMono(int channel, int address, int size);
 static char SoundDataPath[12] = "data\\sound\\";
 
 static unsigned char ext_0[5] = {'.', 'S', 'W', 'D', '\0'};
 
-/* The original linker places this all-zero, 0x8a4-byte object in .data. */
 struct x1_SoundWork x1_SoundWork = {0};
 
 static char SoundEffectPath[5] = "sed\\";
@@ -256,7 +223,8 @@ int x1_xglSoundLoadSwd(const char *file_name, void *buffer) {
     return x1_xglCdReadFile(path, buffer, 0, 0);
 }
 
-/* Sends wave and effect data to an effect bank, waiting for the SPU DMA between the two. */
+/* Sends wave and effect data to an effect bank. The wave data is in the sound memory when xglSoundSendSwd
+ * returns, so the wait between the two ends at its first test. */
 void x1_xglSoundSendEffect(void *swd, void *sed, int bank) {
     x1_xglSoundSendSwd(swd, bank);
     do {
@@ -414,8 +382,9 @@ void x1_xglSoundLoadRequestSmd(const char *file_name, void *buffer) {
 void x1_xglSoundSequenceNormal3(int channel, int volume, int time) {
     int result;
 
-    x1_SsdStartSequence(x1_SoundWork.channels[channel].sequence, (volume < SOUND_VOLUME_RANGE) ? volume : SOUND_VOLUME_MAX,
-                     (int)(((unsigned int)time >> 31) + time) >> 1);
+    x1_SsdStartSequence(x1_SoundWork.channels[channel].sequence,
+                        (volume < SOUND_VOLUME_RANGE) ? volume : SOUND_VOLUME_MAX,
+                        (int)(((unsigned int)time >> 31) + time) >> 1);
     do {
 
     } while (x1_SsdGetResultValue(&result) < 0);
@@ -487,7 +456,7 @@ void x1_xglSoundEffectNormalDirect(int effect_id) {
     x1_SsdPlayEffectNormal(((unsigned int)handle << 16) + (effect_id & 0xFFFF), source_id);
 }
 
-/* Queues a normal play packet for the effect; a zero pitch is randomized for ids 1-3 and 5. */
+/* Queues a normal play packet for the effect. A zero pitch is randomized for ids 1-3 and 5. */
 void x1_xglSoundEffectNormalID(int soundEffectId, int pitch) {
     int bank = soundEffectId >> 16;
     unsigned short handle = x1_SoundWork.effect_banks[bank].handle;
@@ -533,7 +502,7 @@ void x1_xglSoundEffectParamID(int soundEffectId, int volume, int pan, int pitch)
  * stops when the distance exceeds 6 units.
  */
 void x1_xglSoundEffectPosID(int soundEffectId, const float *position, int use_update_packet, int source) {
-    SoundListener *listener = (SoundListener *)x1_GameLoopState[1];
+    SoundListener *listener = x1_GameLoopState.player;
     float offset[3];
     float attenuation;
     float angle;
@@ -566,8 +535,8 @@ void x1_xglSoundEffectPosID(int soundEffectId, const float *position, int use_up
         return;
     }
     x1_xglMakeSePacket(SOUND_SE_PLAY_POSITION,
-                    (x1_SoundWork.effect_banks[soundEffectId >> 16].handle << 16) + (soundEffectId & 0xFFFF), volume, pan,
-                    source);
+                       (x1_SoundWork.effect_banks[soundEffectId >> 16].handle << 16) + (soundEffectId & 0xFFFF), volume,
+                       pan, source);
 }
 
 void x1_xglSoundEffectStopDirect(int soundEffectId) {
@@ -597,7 +566,13 @@ void x1_xglSoundEffectStopID(int soundEffectId, int source) {
     }
 }
 
-/* Returns the playback check result for the effect, or for all effects when the id is negative. */
+/*
+ * Returns the playback check result for the effect, or for all effects when the id is
+ * negative. The original passed the driver's second argument, the play mode to match, as
+ * whatever its caller had left in the register. It is 0 here, which matches every mode.
+ * When the effect's bank is not loaded no call is made, and the result is the value of the
+ * driver call before this one, as in the original.
+ */
 int x1_xglSoundEffectCheckID(int soundEffectId) {
     int result;
     int bank;
@@ -610,7 +585,7 @@ int x1_xglSoundEffectCheckID(int soundEffectId) {
         bank = soundEffectId >> 16;
         handle = x1_SoundWork.effect_banks[bank].handle;
         if (handle != SOUND_HANDLE_NONE) {
-            x1_SsdCheckPlayEffect((handle << 16) + (soundEffectId & 0xFFFF));
+            x1_SsdCheckPlayEffect((handle << 16) + (soundEffectId & 0xFFFF), 0);
         }
     }
     do {
@@ -748,14 +723,14 @@ void x1_xglSoundStreamStop(int stream) {
 /* Sends silent chunks to the stereo VAG stream while the driver reports free space. */
 void x1_xglSoundStreamMute(void) {
     int result;
-    int base;
+    unsigned char *base;
     unsigned char *position;
     int remaining;
 
-    base = (int)x1_WorkEnd;
+    base = x1_WorkEnd;
     x1_SsdGetVagStreamStatusStereo();
     remaining = SOUND_STREAM_CHUNK - 1;
-    position = (unsigned char *)base + SOUND_STREAM_CHUNK - 1;
+    position = base + SOUND_STREAM_CHUNK - 1;
     do {
         remaining -= 1;
         *position = 0;
@@ -810,7 +785,7 @@ static int stream_check(int stream_flags, CdStreamParam *stream) {
  */
 int x1_xglSoundStreamMain(void) {
     SoundStream *state = &x1_SoundWork.stream;
-    int parameters[8];
+    RssdRpcResponse parameters;
     int result;
     int status;
 
@@ -829,8 +804,8 @@ int x1_xglSoundStreamMain(void) {
             x1_xglSoundStreamStop(0);
         } else if (status == 1) {
             x1_SsdSetPcmStreamData(state->playback.playback_buffer +
-                                    (state->playback.segment_index << SOUND_STREAM_CHUNK_SHIFT),
-                                SOUND_STREAM_CHUNK);
+                                       (state->playback.segment_index << SOUND_STREAM_CHUNK_SHIFT),
+                                   SOUND_STREAM_CHUNK);
             state->cd.ring.read_position = state->playback.segment_index << SOUND_STREAM_CHUNK_SHIFT;
             state->playback.segment_index = (state->playback.segment_index + 1) & SOUND_STREAM_CHUNK_MASK;
         }
@@ -843,7 +818,7 @@ int x1_xglSoundStreamMain(void) {
             x1_xglSoundStreamStop(0);
         } else if (status == 1) {
             x1_SsdSetVagStreamDataStereo(
-                0, (int)(state->playback.playback_buffer + (state->playback.segment_index << SOUND_STREAM_CHUNK_SHIFT)),
+                0, state->playback.playback_buffer + (state->playback.segment_index << SOUND_STREAM_CHUNK_SHIFT),
                 SOUND_STREAM_CHUNK);
             state->cd.ring.read_position = state->playback.segment_index << SOUND_STREAM_CHUNK_SHIFT;
             state->playback.segment_index = (state->playback.segment_index + 1) & SOUND_STREAM_CHUNK_MASK;
@@ -851,14 +826,14 @@ int x1_xglSoundStreamMain(void) {
         break;
     case SOUND_STREAM_VAG_MULTI: x1_SsdGetVagStreamStatusAll(); do {
 
-        } while (x1_SsdGetResultParam(parameters) < 0);
-        result = parameters[4];
+        } while (x1_SsdGetResultParam(&parameters) < 0);
+        result = parameters.arguments[0];
         status = stream_check(result, &state->cd);
         if (status == -1) {
             x1_xglSoundStreamStop(0);
         } else if (status == 1) {
             x1_SsdSetVagStreamDataMono(
-                0, (int)(state->playback.playback_buffer + (state->playback.segment_index << SOUND_STREAM_CHUNK_SHIFT)),
+                0, state->playback.playback_buffer + (state->playback.segment_index << SOUND_STREAM_CHUNK_SHIFT),
                 SOUND_STREAM_CHUNK);
             state->cd.ring.read_position = state->playback.segment_index << SOUND_STREAM_CHUNK_SHIFT;
             state->playback.segment_index = (state->playback.segment_index + 1) & SOUND_STREAM_CHUNK_MASK;
@@ -868,36 +843,60 @@ int x1_xglSoundStreamMain(void) {
     return status;
 }
 
-/* Appends one SE packet, the command with four argument words from the variadic list, if the queue has room. */
-void x1_xglMakeSePacket(short command, ...) {
-    SoundArgumentList args;
+/* The number of argument words a queued command takes. */
+static int se_argument_count(int command) {
+    switch (command) {
+    case RSSD_CMD_STOP_ALL_EFFECT: return 0;
+    case RSSD_CMD_STOP_EFFECT_FILE_ID: return 1;
+    case RSSD_CMD_PLAY_EFFECT_NORMAL:
+    case RSSD_CMD_STOP_EFFECT:
+    case RSSD_CMD_FADEOUT_EFFECT_FILE_ID:
+    case RSSD_CMD_PLAY_WAVE_NORMAL:
+    case RSSD_CMD_STOP_WAVE: return 2;
+    case RSSD_CMD_CONTINUE_ONE_EFFECT:
+    case RSSD_CMD_FADEOUT_EFFECT: return 3;
+    case RSSD_CMD_PLAY_EFFECT_PARAM:
+    case RSSD_CMD_SET_EFFECT_PARAM:
+    case RSSD_CMD_SET_PLAY_EFFECT_PARAM:
+    case RSSD_CMD_PLAY_WAVE_PARAM: return 4;
+    default: return 0;
+    }
+}
+
+/*
+ * Appends one SE packet, the command with its argument words from the variadic list, if the
+ * queue has room. The original copied four words whatever the command was. Here the words
+ * that the command does not take are 0.
+ */
+void x1_xglMakeSePacket(int command, ...) {
+    va_list args;
     struct x1_SoundWork *work = &x1_SoundWork;
     SePacket *packet;
-    SoundArgumentSlot *arguments;
-    SoundArgumentSlot *slot;
-    int remaining;
+    int count;
+    int index;
 
     if (work->packet_count < SOUND_SE_PACKET_COUNT + 1) {
-        SOUND_ARGUMENT_START(args, command);
         packet = &work->packets[work->packet_count];
-        arguments = args;
-        work->packets[work->packet_count].command = command;
-        remaining = 3;
-        do {
-            slot = arguments;
-            arguments++;
-            packet->arguments[3 - remaining] = slot->value;
-            remaining--;
-        } while (remaining >= 0);
+        packet->command = (short)command;
+        count = se_argument_count(command);
+        va_start(args, command);
+        for (index = 0; index < 4; index++)
+            packet->arguments[index] = index < count ? va_arg(args, int) : 0;
+        va_end(args);
         x1_SoundWork.packet_count++;
     }
 }
 
-/* Sends the queued SE packets to the sound driver and empties the queue. */
+/*
+ * The per-frame hand-over to the sound driver: runs the queued SE packets in their order as
+ * one driver call, empties the queue, then runs the callbacks for what the driver reported
+ * since the last frame.
+ */
 void x1_xglSendSePacket(void) {
     x1_SsdSendFuncPacket(x1_SoundWork.packets, x1_SoundWork.packet_count);
     x1_SoundWork.packet_count = 0;
-    memset(x1_SoundWork.packets, 0, SOUND_SE_QUEUE_BYTES);
+    memset(x1_SoundWork.packets, 0, sizeof(x1_SoundWork.packets));
+    x1_RssdDispatchEvents();
 }
 
 /* Clears every sound bank, the stream state and the SE queue. */
@@ -914,14 +913,15 @@ void x1_xglSoundReset(void) {
     }
     state = &x1_SoundWork.stream;
     state->playback.type = SOUND_STREAM_NONE;
+    state->playback.segment_index = 0;
     x1_xglCdStreamParamInit(&state->cd);
     state->cd.ring.buffer = state->playback.playback_buffer;
     state->cd.ring.capacity = SOUND_STREAM_BUFFER_BYTES;
     x1_SoundWork.packet_count = 0;
-    memset(x1_SoundWork.packets, 0, SOUND_SE_QUEUE_BYTES);
+    memset(x1_SoundWork.packets, 0, sizeof(x1_SoundWork.packets));
 }
 
-/* Initializes the sound driver and resets the channel and effect bank handles. */
+/* Starts the sound hardware layer and the sound driver, and resets the channel and effect bank handles. */
 void x1_xglSoundInitial(void) {
     SoundChannelEntry *channel;
     SoundStream *state;

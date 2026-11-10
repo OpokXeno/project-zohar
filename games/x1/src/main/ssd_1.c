@@ -1,65 +1,21 @@
 #include "common.h"
 #include "main/ssd_init.h"
-#include "main/nml_packet_add.h"
+#include "main/ssd_1.h"
+#include "ssd/ssd_err.h"
+#include "ssd/ssd_mem.h"
+#include "ssd/ssd_sec.h"
+#include "ssd/ssd_smpl.h"
+#include "ssd/ssd_wave.h"
 
 /* File magic read as a little-endian word: "swdm" in wave bank headers, "seds" in effect data headers. */
 #define SSD_WAVE_TAG 0x6d647773
 #define SSD_EFFECT_TAG 0x73646573
-
-/* Commands without a table entry below. */
-#define RSSD_CMD_SPU_DIRECT_READ 0x1b
-#define RSSD_CMD_ADD_EFFECT_DATA 0x60
-
-/*
- * RssdWork is the RSSD RPC and background-wave work area (0x200 bytes). Only
- * the members this TU accesses are modeled; the other bytes stay unmodeled.
- */
-struct SsdMemoryBlock;
 
 typedef struct RssdEffectData {
     unsigned int tag;
     unsigned char unmodeled_04[4];
     unsigned int size;
 } RssdEffectData;
-
-enum {
-    RSSD_CMD_STOP_EFFECT_FILE_ID = 0x7a,
-    RSSD_CMD_CHECK_PLAY_EFFECT_ALL = 0x80,
-    RSSD_CMD_CHECK_PLAY_EFFECT = 0x81,
-    RSSD_CMD_CHECK_PLAY_EFFECT_FILE_ID = 0x82,
-    RSSD_CMD_STOP_WAVE = 0x92,
-    RSSD_CMD_INIT_SAMPLING = 0xd0,
-    RSSD_CMD_DISPOSE_SAMPLING = 0xd1,
-    RSSD_CMD_TRANSFER_SAMPLING = 0xd2,
-    RSSD_CMD_TRANSFER_SAMPLING_NEXT = 0xd3,
-    RSSD_CMD_PLAY_SAMPLING = 0xd4,
-    RSSD_CMD_STOP_SAMPLING = 0xd5,
-    RSSD_CMD_SET_SAMPLING_PARAM = 0xd6,
-    RSSD_CMD_SET_SAMPLING_EFFECT = 0xd7
-};
-
-enum {
-    RSSD_CMD_SEND_FUNC_PACKET = 0x04,
-    RSSD_CMD_DISPOSE_WAVE_BANK = 0x22,
-    RSSD_CMD_CHECK_WAVE_DATA = 0x24,
-    RSSD_CMD_SET_SEGMENT_ALLOC_MODE = 0x2c,
-    RSSD_CMD_RESET_SEGMENT_ALLOC_MODE = 0x2d,
-    RSSD_CMD_DISPOSE_EFFECT_DATA = 0x61,
-    RSSD_CMD_CHECK_EFFECT_DATA = 0x62,
-    RSSD_CMD_PLAY_EFFECT_NORMAL = 0x70,
-    RSSD_CMD_PLAY_EFFECT_PARAM = 0x71,
-    RSSD_CMD_STOP_EFFECT = 0x79,
-    RSSD_CMD_SET_EFFECT_PARAM = 0x7b,
-    RSSD_CMD_SET_PLAY_EFFECT_PARAM = 0x7c,
-    RSSD_CMD_CONTINUE_ONE_EFFECT = 0x7d,
-    RSSD_CMD_FADEOUT_EFFECT = 0x7e,
-    RSSD_CMD_FADEOUT_EFFECT_FILE_ID = 0x7f,
-    RSSD_CMD_PLAY_WAVE_NORMAL = 0x90,
-    RSSD_CMD_PLAY_WAVE_PARAM = 0x91,
-    RSSD_CMD_CHECK_SPU_MEMORY = 0x100
-};
-
-enum { RSSD_CMD_STOP_ALL_EFFECT = 0x78 };
 
 typedef struct SsdWaveHeader {
     unsigned int tag;
@@ -69,67 +25,108 @@ typedef struct SsdWaveHeader {
     unsigned short id;
 } SsdWaveHeader;
 
-enum { RSSD_CMD_ADD_WAVE_DATA = 0x20 };
+/* Defined in the driver's ssd_dbg.c. No driver header declares it. */
+int x1_ssd_SsdCheckSpuMemory(int verbose);
 
-extern void *sceSifGetNextRequest(void *queue);
+/* The result of the last piece of a wave transfer, as the driver reports it. */
+static int WaveTransferResult;
 
-extern void sceSifExecRequest(void *request);
+static RssdSampleDmaCallback *SampleDmaCallback;
+static void *SampleDmaCallbackArg;
+static RssdSampleKeyoffCallback *SampleKeyoffCallback;
+static void *SampleKeyoffCallbackArg;
+/* Notifications of the driver's sampling voices that wait for the game's next frame. */
+static int SampleDmaPending;
+static int SampleKeyoffPending;
 
-extern int x1_SsdSpuDmaCompleted(int wait);
+/* Runs one queued request. These are the requests without a result that the game queues. */
+static void RssdExecFuncPacket(const RssdFuncPacket *packet) {
+    const int *arguments = packet->arguments;
 
-
-/*
- * Sends count 32-byte packets read from packets over SIF RPC (count << 5 bytes).
- * Does nothing when count is 0.
- */
-void x1_SsdSendFuncPacket(void *packets, int count) {
-    RssdRequest request;
-
-    if (count != 0) {
-        request.arg[0].pointer = packets;
-        request.arg[1].value = count;
-        x1_RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
-        x1_RssdCallFunc(RSSD_CMD_SEND_FUNC_PACKET, &request, packets, count << 5);
+    x1_SsdResetFuncErrorCode();
+    switch (packet->command) {
+    case RSSD_CMD_PLAY_EFFECT_NORMAL: x1_ssd_SsdPlayEffectNormal(arguments[0], arguments[1]); break;
+    case RSSD_CMD_PLAY_EFFECT_PARAM:
+        x1_ssd_SsdPlayEffectParam(arguments[0], arguments[1], arguments[2], arguments[3]);
+        break;
+    case RSSD_CMD_SET_EFFECT_PARAM:
+        x1_ssd_SsdSetEffectParam(arguments[0], arguments[1], arguments[2], arguments[3]);
+        break;
+    case RSSD_CMD_SET_PLAY_EFFECT_PARAM:
+        x1_ssd_SsdSetPlayEffectParam(arguments[0], arguments[1], arguments[2], arguments[3]);
+        break;
+    case RSSD_CMD_STOP_ALL_EFFECT: x1_ssd_SsdStopAllEffect(); break;
+    case RSSD_CMD_STOP_EFFECT: x1_ssd_SsdFadeoutEffect(arguments[0], 0, arguments[1]); break;
+    case RSSD_CMD_STOP_EFFECT_FILE_ID: x1_ssd_SsdFadeoutEffectFileID(arguments[0], 0); break;
+    case RSSD_CMD_CONTINUE_ONE_EFFECT: x1_ssd_SsdContinueOneEffect(arguments[0], arguments[1], arguments[2]); break;
+    case RSSD_CMD_FADEOUT_EFFECT: x1_ssd_SsdFadeoutEffect(arguments[0], arguments[1], arguments[2]); break;
+    case RSSD_CMD_FADEOUT_EFFECT_FILE_ID: x1_ssd_SsdFadeoutEffectFileID(arguments[0], arguments[1]); break;
+    case RSSD_CMD_PLAY_WAVE_NORMAL: x1_ssd_SsdPlayWaveNormal(arguments[0], arguments[1]); break;
+    case RSSD_CMD_PLAY_WAVE_PARAM:
+        x1_ssd_SsdPlayWaveParam(arguments[0], arguments[1], arguments[2], arguments[3]);
+        break;
+    case RSSD_CMD_STOP_WAVE: x1_ssd_SsdStopWave(arguments[0], arguments[1]); break;
+    default: printf("Rssd illegal function No.0x%04x\n", packet->command); break;
     }
 }
 
-/* Starts a direct read of size bytes into SPU memory at spuPtr. transSize is sent as the first request argument. */
-int x1_SsdSpuDirectRead(unsigned char *spuPtr, int transSize, int size) {
-    RssdRequest request;
+/*
+ * Runs count queued 32-byte requests, in their order, as one call under the driver mutex.
+ * Does nothing when count is 0.
+ */
+void x1_SsdSendFuncPacket(void *packets, int count) {
+    const RssdFuncPacket *packet = packets;
 
-    x1_SsdSpuDmaCompleted(1);
-    x1_RssdWork.spu_write_ptr = spuPtr;
-    x1_RssdWork.spu_bytes_remaining = size;
-    x1_RssdWork.flags = (x1_RssdWork.flags | RSSD_FLAG_SPU_DMA) & ~RSSD_FLAG_SUCCESS;
-    x1_RssdWork.wave_chunk_index = 0;
-    request.arg[0].value = transSize;
-    request.arg[1].value = size;
-    if (x1_RssdCallFunc(RSSD_CMD_SPU_DIRECT_READ, &request, 0, 0) < 0) {
-        x1_RssdWork.flags &= ~RSSD_FLAG_SPU_DMA;
+    if (count != 0) {
+        if (x1_RssdCallBegin(0) != 0) {
+            for (; count > 0; count--, packet++)
+                RssdExecFuncPacket(packet);
+            x1_RssdCallEnd();
+        }
+    }
+}
+
+/*
+ * Reads size bytes of the sound memory at the address transSize into spuPtr. The original
+ * received the data in pieces over the following frames. Here it is there when the call
+ * returns.
+ */
+int x1_SsdSpuDirectRead(unsigned char *spuPtr, int transSize, int size) {
+    if (x1_RssdCallBegin(0) != 0) {
+        if (size > 0)
+            x1_sound_hw_read((unsigned int)transSize, spuPtr, (unsigned int)size);
+        x1_RssdCallEnd();
+    } else {
         printf("Raad spu direct read error !\n");
     }
     return printf("Ssd spu read  SpuPtr=0x%08x  TransSize=0x%0x\n", transSize, size);
 }
 
+static void RssdWaveTransferDone(int result, void *argument) {
+    WaveTransferResult = result;
+}
+
 /*
- * Adds the wave data described by a wave header to SPU memory and returns its
- * wave id, or -1 on error. The first chunk is at most RSSD_TRANSFER_MAX bytes.
+ * Adds the wave data described by a wave header to the sound memory and returns its
+ * wave id, or -1 on error.
+ *
+ * The original sent the first piece of at most RSSD_TRANSFER_MAX bytes and returned. A
+ * thread sent each further piece when the driver reported the piece before it as
+ * transferred, and SsdSpuDmaCompleted told the game when the last one was through. Here
+ * the pieces go to the driver in the same order inside this call, and the whole bank is in
+ * the sound memory when it returns. A piece that the driver reports as failed ends the
+ * transfer, as it did there. The reply holds the result of the first piece.
  */
-int x1_SsdAddWaveData(SsdWaveHeader *data, int size, int wave) {
-    /*
-     * The request record with plain int argument words: the original's stores
-     * do not alias the wave header's id halfword, which RssdRequestWord's
-     * halfword view would make them do.
-     */
-    typedef struct RssdAddWaveRequest {
-        int header[4];
-        int arg[4];
-    } RssdAddWaveRequest;
-    RssdAddWaveRequest request;
+int x1_SsdAddWaveData(void *wave_data, int size, int wave) {
+    SsdWaveHeader *data = wave_data;
+    RssdRpcResponse *reply;
+    SsdWaveBank *bank;
+    unsigned char *next;
+    int remaining;
     int chunk;
+    int bank_id;
     int id;
 
-    x1_SsdSpuDmaCompleted(1);
     if (data->tag != SSD_WAVE_TAG) {
         printf("Rssd add wave data  data error !\n");
         return -1;
@@ -141,372 +138,267 @@ int x1_SsdAddWaveData(SsdWaveHeader *data, int size, int wave) {
     }
     id = data->id;
     chunk = size > RSSD_TRANSFER_MAX ? RSSD_TRANSFER_MAX : size;
-    request.arg[0] = (int)data;
-    request.arg[2] = wave;
-    x1_RssdWork.spu_bytes_remaining = size - chunk;
-    x1_RssdWork.spu_write_ptr = (unsigned char *)data + chunk;
-    x1_RssdWork.flags |= RSSD_FLAG_SUCCESS | RSSD_FLAG_SPU_DMA;
-    x1_RssdWork.wave_id = id;
-    request.arg[1] = chunk;
-    x1_RssdWork.wave_chunk_index = 0;
-    if (x1_RssdCallFunc(RSSD_CMD_ADD_WAVE_DATA, (RssdRequest *)&request, data, chunk) < 0) {
-        x1_RssdWork.flags &= ~RSSD_FLAG_SPU_DMA;
+    reply = x1_RssdCallBegin(1);
+    if (reply == 0) {
         printf("Raad add wave data !\n");
         return -1;
     }
+    x1_SsdSetWaveTransCallback(RssdWaveTransferDone, 0);
+    WaveTransferResult = SSD_WAVE_RESULT_FAILED;
+    bank_id = x1_ssd_SsdAddWaveData(data, chunk, wave);
+    bank = 0;
+    if (bank_id >= 0)
+        bank = x1_SsdGetWSPtrBank(bank_id);
+    reply->value = bank_id;
+    reply->arguments[0] = bank != 0;
+    if (bank) {
+        reply->arguments[1] = (int)bank->spu_address;
+        reply->arguments[2] = (int)bank->body_size;
+    }
+    next = (unsigned char *)data + chunk;
+    remaining = size - chunk;
+    while (remaining > 0 && WaveTransferResult >= 0) {
+        chunk = remaining <= RSSD_TRANSFER_MAX ? remaining : RSSD_TRANSFER_MAX;
+        WaveTransferResult = SSD_WAVE_RESULT_FAILED;
+        x1_ssd_SsdNextWaveData(next, chunk);
+        next += chunk;
+        remaining -= chunk;
+    }
+    x1_SsdSetWaveTransCallback(0, 0);
+    x1_RssdCallEnd();
     return id;
 }
 
 /*
- * Waits for the previous SPU DMA transfer to complete (SsdSpuDmaCompleted,
- * wait = 1), then sends size bytes of data as the next chunk of streaming
- * wave data for wave. Always returns 0.
+ * Sends size bytes of data as the next piece of the wave bank being transferred. The third
+ * argument is not used by the driver. Always returns 0.
  */
 int x1_SsdNextWaveData(void *data, int size, int wave) {
-    RssdRequest request;
-
-    x1_SsdSpuDmaCompleted(1);
-    request.arg[0].pointer = data;
-    request.arg[1].value = size;
-    request.arg[2].value = wave;
-    x1_RssdWork.flags |= RSSD_FLAG_SUCCESS | RSSD_FLAG_SPU_DMA;
-    x1_RssdCallFunc(RSSD_CMD_NEXT_WAVE_DATA, &request, data, size);
+    RSSD_CALL_VALUE(x1_ssd_SsdNextWaveData(data, size));
     return 0;
 }
 
 int x1_SsdSetSegmentAllocMode(int segment, int mode) {
-    RssdRequest request;
-
-    request.arg[0].value = segment;
-    request.arg[1].value = mode;
-    x1_RssdWork.flags |= RSSD_FLAG_SUCCESS;
-    x1_RssdCallFunc(RSSD_CMD_SET_SEGMENT_ALLOC_MODE, &request, 0, 0);
+    if (x1_RssdCallBegin(1) != 0) {
+        x1_ssd_SsdSetSegmentAllocMode((unsigned int)segment, mode);
+        x1_RssdCallEnd();
+    }
     return 0;
 }
 
 int x1_SsdResetSegmentAllocMode(int segment) {
-    RssdRequest request;
-
-    request.arg[0].value = segment;
-    x1_RssdWork.flags |= RSSD_FLAG_SUCCESS;
-    x1_RssdCallFunc(RSSD_CMD_RESET_SEGMENT_ALLOC_MODE, &request, 0, 0);
+    if (x1_RssdCallBegin(1) != 0) {
+        x1_ssd_SsdResetSegmentAllocMode((unsigned int)segment);
+        x1_RssdCallEnd();
+    }
     return 0;
 }
 
 void x1_SsdDisposeWaveBank(int wave_bank) {
-    RssdRequest request;
-
-    request.arg[0].value = wave_bank;
-    x1_RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
-    x1_RssdCallFunc(RSSD_CMD_DISPOSE_WAVE_BANK, &request, 0, 0);
+    RSSD_CALL(x1_ssd_SsdDisposeWaveBank((unsigned short)wave_bank));
 }
 
 int x1_SsdCheckWaveData(int wave) {
-    RssdRequest request;
-
-    request.arg[0].value = wave;
-    x1_RssdWork.flags |= RSSD_FLAG_SUCCESS;
-    x1_RssdCallFunc(RSSD_CMD_CHECK_WAVE_DATA, &request, 0, 0);
+    RSSD_CALL_VALUE(x1_ssd_SsdCheckWaveData(wave));
     return 0;
 }
 
 /*
- * Returns the SPU DMA busy bit of RssdWork. With wait set, processes pending
- * SIF requests until the bit clears.
+ * Returned whether a transfer into the sound memory was still running, and with wait set
+ * returned only after it had ended. A transfer is complete when the call that starts it
+ * returns, so the answer is always 0.
  */
 int x1_SsdSpuDmaCompleted(int wait) {
-    int busy = (x1_RssdWork.flags >> RSSD_FLAG_SPU_DMA_SHIFT) & 1;
-
-    if (wait) {
-        while (busy) {
-            void *request;
-
-            while ((request = sceSifGetNextRequest(x1_RssdWork.rpc_queue)) != 0) {
-                sceSifExecRequest(request);
-            }
-            busy = (x1_RssdWork.flags >> RSSD_FLAG_SPU_DMA_SHIFT) & 1;
-        }
-    }
-    return busy;
+    return 0;
 }
 
-/* Sends value (an SPU memory size or address) to RSSD as a memory check request. */
+/* Asks the driver for the free sound memory, which the reply holds. A nonzero value also prints a report of the
+ * sound memory. */
 void x1_SsdCheckSpuMemory(int value) {
-    RssdRequest request;
+    RssdRpcResponse *reply = x1_RssdCallBegin(0);
 
-    request.arg[0].value = value;
-    x1_RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
-    x1_RssdCallFunc(RSSD_CMD_CHECK_SPU_MEMORY, &request, 0, 0);
+    if (reply != 0) {
+        reply->value = x1_ssd_SsdCheckSpuMemory(value);
+        x1_RssdCallEnd();
+    }
 }
 
-/* Adds the effect data described by an effect header and returns the response value, or -1 when the tag is wrong. */
-int x1_SsdAddEffectData(RssdEffectData *effectData, int unused) {
-    RssdRequest request;
-    int size;
+/* Adds the effect data described by an effect header and returns the driver's result, or -1 when the tag is wrong. */
+int x1_SsdAddEffectData(void *effect_data) {
+    RssdEffectData *effectData = effect_data;
+    RssdRpcResponse *reply;
 
     if (effectData->tag != SSD_EFFECT_TAG) {
-        printf("Rssd effect data error !\n", unused, effectData);
+        printf("Rssd effect data error !\n");
         return -1;
     }
 
-    size = effectData->size;
-    request.arg[0].pointer = effectData;
-    x1_RssdWork.flags |= RSSD_FLAG_SUCCESS;
-    x1_RssdCallFunc(RSSD_CMD_ADD_EFFECT_DATA, &request, effectData, size);
-    return x1_RssdWork.response.value;
+    reply = x1_RssdCallBegin(1);
+    if (reply != 0) {
+        reply->value = x1_ssd_SsdAddEffectData(effect_data);
+        reply->arguments[0] = x1_ssd_SsdGetMemoryFreeSize();
+        reply->arguments[1] = x1_SsdGetMemoryBlockCount();
+        x1_RssdCallEnd();
+    }
+    return x1_RssdResultValue();
 }
 
 void x1_SsdDisposeEffectData(int effect_bank) {
-    RssdRequest request;
-
-    request.arg[0].value = effect_bank;
-    x1_RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
-    x1_RssdCallFunc(RSSD_CMD_DISPOSE_EFFECT_DATA, &request, 0, 0);
+    RSSD_CALL(x1_ssd_SsdDisposeEffectData(effect_bank));
 }
 
 int x1_SsdCheckEffectData(int effect_bank) {
-    RssdRequest request;
-
-    request.arg[0].value = effect_bank;
-    x1_RssdWork.flags |= RSSD_FLAG_SUCCESS;
-    x1_RssdCallFunc(RSSD_CMD_CHECK_EFFECT_DATA, &request, 0, 0);
+    RSSD_CALL_VALUE(x1_ssd_SsdCheckEffectData(effect_bank));
     return 0;
 }
 
-void x1_SsdPlayEffectNormal(int effect_id, int source_id) {
-    RssdRequest request;
-
-    request.arg[0].value = effect_id;
-    request.arg[1].value = source_id;
-    x1_RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
-    x1_RssdCallFunc(RSSD_CMD_PLAY_EFFECT_NORMAL, &request, 0, 0);
+void x1_SsdPlayEffectNormal(int effect_id, int mode) {
+    RSSD_CALL(x1_ssd_SsdPlayEffectNormal(effect_id, mode));
 }
 
-void x1_SsdPlayEffectParam(int effect_id, int source_id, int volume, int pan) {
-    RssdRequest request;
-
-    request.arg[0].value = effect_id;
-    request.arg[1].value = source_id;
-    request.arg[2].value = volume;
-    request.arg[3].value = pan;
-    x1_RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
-    x1_RssdCallFunc(RSSD_CMD_PLAY_EFFECT_PARAM, &request, 0, 0);
+void x1_SsdPlayEffectParam(int effect_id, int volume, int pan, int mode) {
+    RSSD_CALL(x1_ssd_SsdPlayEffectParam(effect_id, volume, pan, mode));
 }
 
-void x1_SsdSetPlayEffectParam(int effect_id, int source_id, int volume, int pan) {
-    RssdRequest request;
-
-    request.arg[0].value = effect_id;
-    request.arg[1].value = source_id;
-    request.arg[2].value = volume;
-    request.arg[3].value = pan;
-    x1_RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
-    x1_RssdCallFunc(RSSD_CMD_SET_PLAY_EFFECT_PARAM, &request, 0, 0);
+void x1_SsdSetPlayEffectParam(int effect_id, int volume, int pan, int mode) {
+    RSSD_CALL(x1_ssd_SsdSetPlayEffectParam(effect_id, volume, pan, mode));
 }
 
-void x1_SsdSetEffectParam(int effect_id, int source_id, int volume, int pan) {
-    RssdRequest request;
-
-    request.arg[0].value = effect_id;
-    request.arg[1].value = source_id;
-    request.arg[2].value = volume;
-    request.arg[3].value = pan;
-    x1_RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
-    x1_RssdCallFunc(RSSD_CMD_SET_EFFECT_PARAM, &request, 0, 0);
+void x1_SsdSetEffectParam(int effect_id, int volume, int pan, int mode) {
+    RSSD_CALL(x1_ssd_SsdSetEffectParam(effect_id, volume, pan, mode));
 }
 
 void x1_SsdStopAllEffect(void) {
-    x1_RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
-    x1_RssdCallFunc(RSSD_CMD_STOP_ALL_EFFECT, 0, 0, 0);
+    RSSD_CALL(x1_ssd_SsdStopAllEffect());
 }
 
-void x1_SsdStopEffect(int effect_id, int source_id) {
-    RssdRequest request;
-
-    request.arg[0].value = effect_id;
-    request.arg[1].value = source_id;
-    x1_RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
-    x1_RssdCallFunc(RSSD_CMD_STOP_EFFECT, &request, 0, 0);
+/* Stops an effect at once: the driver fades it out over no time. */
+void x1_SsdStopEffect(int effect_id, int mode) {
+    RSSD_CALL(x1_ssd_SsdFadeoutEffect(effect_id, 0, mode));
 }
 
-void x1_SsdContinueOneEffect(int effect_id, int source_id) {
-    RssdRequest request;
-
-    request.arg[0].value = effect_id;
-    request.arg[1].value = source_id;
-    x1_RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
-    x1_RssdCallFunc(RSSD_CMD_CONTINUE_ONE_EFFECT, &request, 0, 0);
+/* The original left the driver's third argument, the mode, unset. It is 0 here, which selects every mode. */
+void x1_SsdContinueOneEffect(int effect_id, int duration) {
+    RSSD_CALL(x1_ssd_SsdContinueOneEffect(effect_id, duration, 0));
 }
 
-void x1_SsdFadeoutEffect(int effect_id, int source_id, int fade_time) {
-    RssdRequest request;
-
-    request.arg[0].value = effect_id;
-    request.arg[1].value = source_id;
-    request.arg[2].value = fade_time;
-    x1_RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
-    x1_RssdCallFunc(RSSD_CMD_FADEOUT_EFFECT, &request, 0, 0);
+void x1_SsdFadeoutEffect(int effect_id, int duration, int mode) {
+    RSSD_CALL(x1_ssd_SsdFadeoutEffect(effect_id, duration, mode));
 }
 
-void x1_SsdFadeoutEffectFileID(int file_id, int fade_time) {
-    RssdRequest request;
-
-    request.arg[0].value = file_id;
-    request.arg[1].value = fade_time;
-    x1_RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
-    x1_RssdCallFunc(RSSD_CMD_FADEOUT_EFFECT_FILE_ID, &request, 0, 0);
+void x1_SsdFadeoutEffectFileID(int file_id, int duration) {
+    RSSD_CALL(x1_ssd_SsdFadeoutEffectFileID(file_id, duration));
 }
 
-void x1_SsdPlayWaveNormal(int wave, int source) {
-    RssdRequest request;
-
-    request.arg[0].value = wave;
-    request.arg[1].value = source;
-    x1_RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
-    x1_RssdCallFunc(RSSD_CMD_PLAY_WAVE_NORMAL, &request, 0, 0);
+void x1_SsdPlayWaveNormal(int wave, int mode) {
+    RSSD_CALL(x1_ssd_SsdPlayWaveNormal(wave, mode));
 }
 
-void x1_SsdPlayWaveParam(int wave, int source, int volume, int pan) {
-    RssdRequest request;
-
-    request.arg[0].value = wave;
-    request.arg[1].value = source;
-    request.arg[2].value = volume;
-    request.arg[3].value = pan;
-    x1_RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
-    x1_RssdCallFunc(RSSD_CMD_PLAY_WAVE_PARAM, &request, 0, 0);
+void x1_SsdPlayWaveParam(int wave, int volume, int pan, int mode) {
+    RSSD_CALL(x1_ssd_SsdPlayWaveParam(wave, volume, pan, mode));
 }
 
-void x1_SsdStopWave(int wave, int source) {
-    RssdRequest request;
-
-    request.arg[0].value = wave;
-    request.arg[1].value = source;
-    x1_RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
-    x1_RssdCallFunc(RSSD_CMD_STOP_WAVE, &request, 0, 0);
+void x1_SsdStopWave(int wave, int mode) {
+    RSSD_CALL(x1_ssd_SsdStopWave(wave, mode));
 }
 
+/* Stops every effect of an effect file at once: the driver fades them out over no time. */
 void x1_SsdStopEffectFileID(int file_id) {
-    RssdRequest request;
-
-    request.arg[0].value = file_id;
-    x1_RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
-    x1_RssdCallFunc(RSSD_CMD_STOP_EFFECT_FILE_ID, &request, 0, 0);
+    RSSD_CALL(x1_ssd_SsdFadeoutEffectFileID(file_id, 0));
 }
 
 int x1_SsdCheckPlayEffectAll(void) {
-    RssdRequest request;
-
-    x1_RssdWork.flags |= RSSD_FLAG_SUCCESS;
-    x1_RssdCallFunc(RSSD_CMD_CHECK_PLAY_EFFECT_ALL, &request, 0, 0);
+    RSSD_CALL_VALUE(x1_ssd_SsdCheckPlayEffectAll());
     return 0;
 }
 
-int x1_SsdCheckPlayEffect(int effect_id, int source_id) {
-    RssdRequest request;
-
-    request.arg[0].value = effect_id;
-    request.arg[1].value = source_id;
-    x1_RssdWork.flags |= RSSD_FLAG_SUCCESS;
-    x1_RssdCallFunc(RSSD_CMD_CHECK_PLAY_EFFECT, &request, 0, 0);
+int x1_SsdCheckPlayEffect(int effect_id, int mode) {
+    RSSD_CALL_VALUE(x1_ssd_SsdCheckPlayEffect(effect_id, mode));
     return 0;
 }
 
 int x1_SsdCheckPlayEffectFileID(int file_id) {
-    RssdRequest request;
-
-    request.arg[0].value = file_id;
-    x1_RssdWork.flags |= RSSD_FLAG_SUCCESS;
-    x1_RssdCallFunc(RSSD_CMD_CHECK_PLAY_EFFECT_FILE_ID, &request, 0, 0);
+    RSSD_CALL_VALUE(x1_ssd_SsdCheckPlayEffectFileID(file_id));
     return 0;
 }
 
-void x1_SsdInitSampling(int voiceCount, int workValue, int workSize) {
-    RssdRequest request;
+/* The driver's sampling notifications. They run under the driver mutex, the second inside the mix. */
+static void RssdSamplingDmaCallbackProc(int status, void *argument) {
+    SampleDmaPending++;
+}
 
-    request.arg[0].value = voiceCount;
-    request.arg[1].value = workValue;
-    request.arg[2].value = workSize;
-    x1_RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
-    x1_RssdCallFunc(RSSD_CMD_INIT_SAMPLING, &request, 0, 0);
+static void RssdSamplingKeyoffCallbackProc(int status, int channel, int argument) {
+    SampleKeyoffPending++;
+}
+
+/*
+ * Runs the game's sampling callbacks, once per notification of the driver since the last
+ * frame. The original received each notification as a request from the sound processor.
+ */
+void x1_RssdDispatchSampleEvents(void) {
+    int dma;
+    int keyoff;
+
+    x1_sound_hw_lock();
+    dma = SampleDmaPending;
+    keyoff = SampleKeyoffPending;
+    SampleDmaPending = 0;
+    SampleKeyoffPending = 0;
+    x1_sound_hw_unlock();
+    for (; dma > 0; dma--) {
+        if (SampleDmaCallback != 0)
+            SampleDmaCallback(SampleDmaCallbackArg);
+    }
+    for (; keyoff > 0; keyoff--) {
+        if (SampleKeyoffCallback != 0)
+            SampleKeyoffCallback(0, SampleKeyoffCallbackArg);
+    }
+}
+
+void x1_SsdInitSampling(int voiceCount, int workValue, int workSize) {
+    if (x1_RssdCallBegin(0) != 0) {
+        x1_ssd_SsdInitSampling(voiceCount, (unsigned int)workValue, (unsigned int)workSize);
+        x1_ssd_SsdSetSampleDmaCallback(RssdSamplingDmaCallbackProc);
+        x1_ssd_SsdSetSampleKeyoffCallback(RssdSamplingKeyoffCallbackProc);
+        x1_RssdCallEnd();
+    }
 }
 
 void x1_SsdDisposeSampling(void) {
-    RssdRequest request;
-
-    x1_RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
-    x1_RssdCallFunc(RSSD_CMD_DISPOSE_SAMPLING, &request, 0, 0);
+    RSSD_CALL(x1_ssd_SsdDisposeSampling());
 }
 
-void x1_SsdSetSampleDmaCallback(void *callback, void *arg) {
-    x1_RssdWork.sample_dma_callback = callback;
-    x1_RssdWork.sample_dma_callback_arg = arg;
+void x1_SsdSetSampleDmaCallback(RssdSampleDmaCallback *callback, void *arg) {
+    SampleDmaCallback = callback;
+    SampleDmaCallbackArg = arg;
 }
 
-void x1_SsdSetSampleKeyoffCallback(void *callback, void *arg) {
-    x1_RssdWork.sample_keyoff_callback = callback;
-    x1_RssdWork.sample_keyoff_callback_arg = arg;
+void x1_SsdSetSampleKeyoffCallback(RssdSampleKeyoffCallback *callback, void *arg) {
+    SampleKeyoffCallback = callback;
+    SampleKeyoffCallbackArg = arg;
 }
 
 void x1_SsdTransferSampling(int voice, void *data, int size) {
-    RssdRequest request;
-
-    request.arg[0].value = voice;
-    request.arg[1].pointer = data;
-    request.arg[2].value = size;
-    x1_RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
-    x1_RssdCallFunc(RSSD_CMD_TRANSFER_SAMPLING, &request, data, size);
+    RSSD_CALL(x1_ssd_SsdTransferSampling(voice, data, (unsigned int)size));
 }
 
+/* The driver's side did nothing for this request. It still counts as a call without a result. */
 void x1_SsdTransferSamplingNext(void *data, int size) {
-    RssdRequest request;
-
-    request.arg[0].pointer = data;
-    request.arg[1].value = size;
-    x1_RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
-    x1_RssdCallFunc(RSSD_CMD_TRANSFER_SAMPLING_NEXT, &request, data, size);
+    RSSD_CALL((void)data);
 }
 
 void x1_SsdPlaySampling(int voice, int pitch, int volume, int pan) {
-    RssdRequest request;
-
-    request.arg[0].value = voice;
-    request.arg[1].value = pitch;
-    request.arg[2].value = volume;
-    request.arg[3].value = pan;
-    x1_RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
-    x1_RssdCallFunc(RSSD_CMD_PLAY_SAMPLING, &request, 0, 0);
+    RSSD_CALL(x1_ssd_SsdPlaySampling(voice, pitch, volume, pan));
 }
 
 void x1_SsdStopSampling(int voice) {
-    RssdRequest request;
-
-    request.arg[0].value = voice;
-    x1_RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
-    x1_RssdCallFunc(RSSD_CMD_STOP_SAMPLING, &request, 0, 0);
+    RSSD_CALL(x1_ssd_SsdStopSampling(voice));
 }
 
 void x1_SsdSetSamplingParam(int voice, int pitch, int volume, int pan) {
-    RssdRequest request;
-
-    request.arg[0].value = voice;
-    request.arg[1].value = pitch;
-    request.arg[2].value = volume;
-    request.arg[3].value = pan;
-    x1_RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
-    x1_RssdCallFunc(RSSD_CMD_SET_SAMPLING_PARAM, &request, 0, 0);
+    RSSD_CALL(x1_ssd_SsdSetSamplingParam(voice, pitch, volume, pan));
 }
 
 void x1_SsdSetSamplingEffect(int voice, int effectFlag1, int effectFlag2) {
-    RssdRequest request;
-
-    request.arg[0].value = voice;
-    request.arg[1].value = effectFlag1;
-    request.arg[2].value = effectFlag2;
-    x1_RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
-    x1_RssdCallFunc(RSSD_CMD_SET_SAMPLING_EFFECT, &request, 0, 0);
-}
-
-int x1_RssdRequestCall(int command) {
-    return x1_RssdCallFunc(command, 0, 0, 0);
+    RSSD_CALL(x1_ssd_SsdSetSamplingEffect(voice, effectFlag1, effectFlag2));
 }

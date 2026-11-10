@@ -284,3 +284,15 @@ src/main/xgl_jpeg.h
 include/main/xgl_jpeg.h
 src/main/xgl_font.c
 include/main/xgl_font.h
+src/main/xgl_sound.c
+src/main/ssd_init.c
+src/main/ssd_init.h
+src/main/ssd_1.c
+src/main/ssd_3.c
+src/main/ssd_3.h
+src/main/ssd_4.c
+src/main/ssd_4.h
+src/audio/ssd/ssd_strm.c
+include/ssd/ssd_strm.h
+include/main/ssd_1.h
+include/main/xgl_sound.h

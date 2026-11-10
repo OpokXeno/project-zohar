@@ -1,66 +1,47 @@
 #include "common.h"
 
-/*
- * RssdWork, RssdRequest and RssdCallFunc are declared in src/main/ssd_init.h. The generated
- * include/main/ssd_init.h cannot carry RssdWork's type yet, so that header is included directly.
- */
-#include "ssd_init.h"
-
-enum {
-    RSSD_CMD_SET_OUTPUT_MODE = 0x10,
-    RSSD_CMD_SET_SPDIF_MODE = 0x11,
-    RSSD_CMD_SET_SPU_VOLUME = 0x12,
-    RSSD_CMD_SET_CD_VOLUME = 0x13,
-    RSSD_CMD_SET_REVERB_PARAMETER = 0x14
-};
+#include "main/ssd_init.h"
+#include "main/ssd_set.h"
+#include "ssd/ssd_out.h"
 
 void x1_SsdSetOutputMode(int mode) {
-    RssdRequest request;
-
-    request.arg[0].value = mode;
-    x1_RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
-    x1_RssdCallFunc(RSSD_CMD_SET_OUTPUT_MODE, &request, 0, 0);
-}
-
-void x1_SsdSetSPDIFMode(int mode) {
-    RssdRequest request;
-
-    request.arg[0].value = mode;
-    x1_RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
-    x1_RssdCallFunc(RSSD_CMD_SET_SPDIF_MODE, &request, 0, 0);
-}
-
-/* The first argument is unused. */
-void x1_SsdSetSpuVolume(int unused, int volume) {
-    RssdRequest request;
-
-    request.arg[0].value = volume;
-    x1_RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
-    x1_RssdCallFunc(RSSD_CMD_SET_SPU_VOLUME, &request, 0, 0);
-}
-
-/* The first argument is unused. */
-void x1_SsdSetCDVolume(int unused, int volume) {
-    RssdRequest request;
-
-    request.arg[0].value = volume;
-    x1_RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
-    x1_RssdCallFunc(RSSD_CMD_SET_CD_VOLUME, &request, 0, 0);
+    RSSD_CALL(x1_ssd_SsdSetOutputMode(mode));
 }
 
 /*
- * Forwards the four words unchanged to RSSD command 0x14. On the IOP side, SsdSetReverbParameter
- * reads the low byte of the first word as an effect type and its high bits as an effect-attribute
- * entry; the second word is stored as a halfword at that entry's +0xa, the third and fourth as
- * bytes at +0x8 and +0x9. Their numeric meaning is not established.
+ * Selected the mode of the digital output. The driver had no function for this request and
+ * answered it as an unknown one, so the call changed nothing. It still counts as a call
+ * without a result.
+ */
+void x1_SsdSetSPDIFMode(int mode) {
+    RSSD_CALL((void)mode);
+}
+
+/*
+ * The first argument is unused. The original sent the volume alone, and the driver read its
+ * second argument, the length of the fade, from a word of the request that nothing had set.
+ * The volume is set at once here.
+ */
+void x1_SsdSetSpuVolume(int unused, int volume) {
+    RSSD_CALL(x1_ssd_SsdSetSpuVolume(volume, 0));
+}
+
+/* The first argument is unused. As with SsdSetSpuVolume, the volume is set at once. */
+void x1_SsdSetCDVolume(int unused, int volume) {
+    RSSD_CALL(x1_ssd_SsdSetCDVolume(volume, 0));
+}
+
+/*
+ * Passes the four words unchanged to the driver's SsdSetReverbParameter, which reads the low
+ * byte of the first word as the room type and its high bits as the core. The second word is
+ * the depth, the third the delay and the fourth the feedback. The reverb of that core is
+ * then switched on with the new attributes, as the receiving side of the original did.
  */
 void x1_SsdSetReverbParameter(int effectSelector, int effectAttr1, int effectAttr2, int effectAttr3) {
-    RssdRequest request;
-
-    request.arg[0].value = effectSelector;
-    request.arg[1].value = effectAttr1;
-    request.arg[2].value = effectAttr2;
-    request.arg[3].value = effectAttr3;
-    x1_RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
-    x1_RssdCallFunc(RSSD_CMD_SET_REVERB_PARAMETER, &request, 0, 0);
+    if (x1_RssdCallBegin(0) != 0) {
+        x1_ssd_SsdSetReverbParameter(effectSelector, effectAttr1, effectAttr2, effectAttr3);
+        x1_SsdReverbClearCompleted(effectSelector >> 8, 1);
+        x1_SsdEnableReverbParam(effectSelector >> 8);
+        x1_RssdCallEnd();
+    }
 }

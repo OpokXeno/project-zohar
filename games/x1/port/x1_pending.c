@@ -37,17 +37,11 @@ X1_PENDING void x1_nmlModelSendPacketChangeSignal(void) {}
 /* The effect library's draw. */
 X1_PENDING void x1_sefDrawEffect3D(void) {}
 
-/* Text. */
-X1_PENDING void x1_xglFontFlush(void) {}
-
 /* The packet list of the original renderer. Callers that still ask for packet memory get none. */
 X1_PENDING void *x1_xglPacketGetCurrent(void) {
     return 0;
 }
 X1_PENDING void x1_xglPacketInterpolate(void) {}
-
-/* The per-frame hand-over of sound requests to the sound driver. */
-X1_PENDING void x1_xglSendSePacket(void) {}
 
 /* The game's control thread: start-up, logos, title, and from there the whole game. Until it
  * is ported, the thread draws a moving bar through the game's own frame, so that a session
