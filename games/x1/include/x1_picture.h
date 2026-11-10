@@ -12,6 +12,8 @@
 
 #include "zohar/zr.h"
 
+typedef struct X1TextureSet X1TextureSet; /* x1_boot.h */
+
 /* The image tied to a decode destination. owner_key names the destination: any address that
  * stays the same for as long as the picture is in use, for example the buffer the original
  * decoded into or an object of the screen that shows it. The first call creates the image,
@@ -44,5 +46,23 @@ void x1_picture_area_set(int base, const void *rgba, int width, int height);
  * the game target of the last finished frame. Positions outside the source repeat its
  * nearest edge pixel. Returns 0, or -1 when nothing could be read. */
 int x1_picture_read(int base, int x, int y, int width, int height, void *rgba_out);
+
+/* ---- Texture sets read to a buffer of the game ----
+ *
+ * The original read a texture set file (the window and menu textures) into a buffer and
+ * uploaded rectangles of it into texture memory before drawing. The port keeps the twin of
+ * the set (x1_boot.h) with the buffer the game read the file to, so that the drawing code
+ * that knows the buffer finds the pictures. A buffer holds one set at a time. */
+
+/* Opens the twin of the set at game_path for buffer, in place of the set the buffer had.
+ * Returns the number of images of the set, or -1 when the render pack has no twin of it
+ * (logged), and the buffer then has no set. */
+int x1_picture_set_load(const void *buffer, const char *game_path);
+/* The set of buffer, or null. */
+X1TextureSet *x1_picture_set(const void *buffer);
+/* The game path of the set of buffer, or null. */
+const char *x1_picture_set_path(const void *buffer);
+/* Closes the set of buffer. */
+void x1_picture_set_release(const void *buffer);
 
 #endif

@@ -1,15 +1,22 @@
 /* Decoded pictures on the render services, see x1_picture.h. */
 #include "x1_picture.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+#include "x1_boot.h"
 #include "x1_frame.h"
+#include "zohar/zlog.h"
 
 /* Pictures alive at the same time: the title picture, a logo, the thumbnails of a save
  * screen. */
 #define PICTURE_SLOTS 32
 #define AREA_SLOTS 4
+/* Buffers with a texture set: the window texture buffer and the second menu buffer of
+ * main/window_tex_load.c, with room for others. */
+#define SET_SLOTS 8
+#define SET_PATH_BYTES 64
 
 typedef struct Picture {
     const void *owner;
@@ -213,4 +220,71 @@ int x1_picture_read(int base, int x, int y, int width, int height, void *rgba_ou
     copy_clamped(part, left, top, right - left, bottom - top, x, y, width, height, rgba_out);
     free(part);
     return 0;
+}
+
+/* ---- Texture sets read to a buffer of the game ---- */
+
+typedef struct BufferSet {
+    const void *buffer;
+    X1TextureSet *set;
+    char path[SET_PATH_BYTES];
+} BufferSet;
+
+static BufferSet sets[SET_SLOTS];
+
+static BufferSet *set_slot(const void *buffer) {
+    int i;
+
+    for (i = 0; i < SET_SLOTS; i++)
+        if (sets[i].set && sets[i].buffer == buffer)
+            return &sets[i];
+    return 0;
+}
+
+int x1_picture_set_load(const void *buffer, const char *game_path) {
+    BufferSet *slot;
+    X1TextureSet *set;
+    int i;
+
+    if (!buffer || !game_path)
+        return -1;
+    slot = set_slot(buffer);
+    /* The same file read again to the same buffer keeps its set and its images. */
+    if (slot && strcmp(slot->path, game_path) == 0)
+        return x1_texture_set_count(slot->set);
+    x1_picture_set_release(buffer);
+    set = x1_texture_set_open(game_path);
+    if (!set)
+        return -1;
+    for (i = 0; i < SET_SLOTS; i++)
+        if (!sets[i].set)
+            break;
+    if (i == SET_SLOTS) {
+        zlog_write(zlog_channel("x1.picture"), ZLOG_ERROR, "no room for the texture set %s", game_path);
+        x1_texture_set_close(set);
+        return -1;
+    }
+    sets[i].buffer = buffer;
+    sets[i].set = set;
+    snprintf(sets[i].path, sizeof(sets[i].path), "%s", game_path);
+    return x1_texture_set_count(set);
+}
+
+X1TextureSet *x1_picture_set(const void *buffer) {
+    BufferSet *slot = set_slot(buffer);
+    return slot ? slot->set : 0;
+}
+
+const char *x1_picture_set_path(const void *buffer) {
+    BufferSet *slot = set_slot(buffer);
+    return slot ? slot->path : 0;
+}
+
+void x1_picture_set_release(const void *buffer) {
+    BufferSet *slot = set_slot(buffer);
+
+    if (slot) {
+        x1_texture_set_close(slot->set);
+        memset(slot, 0, sizeof(*slot));
+    }
 }

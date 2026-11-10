@@ -11,6 +11,7 @@
 #include "main/menu_1.h"
 #include "main/end_print.h"
 #include "main/game.h"
+#include "main/game_loop_state.h"
 #include "main/game_snap_shot.h"
 #include "main/look_at_player.h"
 #include "main/menu_model.h"
@@ -29,12 +30,6 @@
 #define MENU_BG_CAMERA_ROTATION_Z (2.784193754196167f)
 #define MENU_BG_CAMERA_POSITION_Z (7.0559511184692383f)
 
-/* Only the menu's flags word is accessed here. The defining game TU models
- * the complete GameLoopState object. */
-typedef struct GameLoopStateLayout {
-    unsigned char unmodeled_00[0x10];
-    int flags;
-} GameLoopStateLayout;
 
 typedef struct {
     u64 initial_word;
@@ -114,7 +109,6 @@ extern unsigned char x1_MenuBibrationPad;
 extern unsigned char x1_MenuBibrationSpeed;
 extern short x1_UmnKosmosSpecialBox[4];
 extern XglPadRecord x1_PadData[2];
-extern GameLoopStateLayout x1_GameLoopState;
 extern XglRenderFadeCallback x1_MenuCfTaiki[8];
 static const char *file_name_0[3];
 extern unsigned char *x1_MenuWinAddr;
@@ -151,7 +145,6 @@ extern unsigned char x1_defaultCharacterBuffer[];
  */
 void x1_MenuLoadFile(const char *name, void *buffer);
 
-static void menuCallback(int event);
 void x1_UmnDataBaseMonsterSet(int monster_id);
 int x1_UmnDataBaseMonsterCheck(int monster_id);
 void x1_MenuLoadEnd(void);
@@ -169,7 +162,7 @@ void x1_MenuBibrationSet(unsigned char pad, unsigned char act, unsigned char spe
 
 void x1_MenuBibrationInit(void);
 void x1_UmnkosmosSpecialInit(void);
-extern int x1_xglFontLoad(int font, void (*callback)(int));
+unsigned char x1_xglFontLoad(int font_index, int load_flags);
 extern void *x1_xglTaskInitial(void *pool, int capacity, int flags);
 extern StudioCamera *x1_xglStudioGetActiveCamera(void);
 extern void x1_tyaMenuBgEntry(XglTaskScheduler *scheduler, MenuBgTaskParameters *work);

@@ -299,6 +299,21 @@ static void test_sets_and_models(const std::filesystem::path &dir) {
         p = x1::pair_model_with_set("data\\m\\hero.lex", true, sets);
         ZTEST_CHECK(p.kind == x1::kPairingEmbedded && p.set_path == "data\\m\\hero.lex#set");
     }
+    /* The costume sets of a face: names that are the body's without their digits. */
+    {
+        std::map<std::string, std::string> sets = {
+            {"data\\m\\hero_h.xtx", "data\\m\\Hero_h.xtx"},     {"data\\m\\hero1_h.xtx", "data\\m\\Hero1_h.xtx"},
+            {"data\\m\\hero4_h.xtx", "data\\m\\Hero4_h.xtx"},   {"data\\m\\hero_h2.xtx", "data\\m\\hero_h2.xtx"},
+            {"data\\m\\hero4.xtx", "data\\m\\hero4.xtx"},       {"data\\m\\heroine1_h.xtx", "data\\m\\heroine1_h.xtx"},
+            {"data\\n\\hero5_h.xtx", "data\\n\\hero5_h.xtx"},
+        };
+        std::vector<std::string> found = x1::face_body_sets("data\\m\\hero_h_face.lex", sets);
+        ZTEST_CHECK(found == std::vector<std::string>({"data\\m\\Hero1_h.xtx", "data\\m\\Hero4_h.xtx", "data\\m\\hero_h2.xtx"}));
+        found = x1::face_body_sets("data\\m\\HERO_face.lex", sets);
+        ZTEST_CHECK(found == std::vector<std::string>({"data\\m\\hero4.xtx"}));
+        ZTEST_CHECK(x1::face_body_sets("data\\m\\hero_h.lex", sets).empty());
+        ZTEST_CHECK(x1::face_body_sets("data\\m\\_face.lex", sets).empty());
+    }
 
     const x1::LexTex0 sheet_tex0 = {0, 2, x1::kPixelFormatT8, 7, 6, 1, 0, 32, 0, 0, 0, 1};
     x1::LexTex0 no_palette_tex0 = sheet_tex0;

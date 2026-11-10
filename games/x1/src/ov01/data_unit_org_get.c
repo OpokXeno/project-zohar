@@ -287,24 +287,6 @@ int x1_dataSkillLearnGet(int cid, int skillId) {
     return pl->learnedSkill[index / 8] & (1 << (index % 8));
 }
 
-#define THINK_MAP_COUNT 100
-
-/* The last map number overlaps specBase[0] at +0x18C. These are two
- * views of the same stored word, not adjacent independent arrays. */
-typedef union ThinkMapTable {
-    int mapNo[THINK_MAP_COUNT];
-    struct {
-        int mapPrefix[THINK_MAP_COUNT - 1];
-        int specBase[1]; /* +0x18C; the original object ends after this word */
-    } special;
-} ThinkMapTable;
-
-static ThinkMapTable thinkMapTbl;
-
-int x1_dataSpecBaseGet(int cid) {
-    return thinkMapTbl.special.specBase[cid];
-}
-
 /*
  * specTbl's tail is the character-id-indexed backup special-technique base
  * table dataBakpBaseGet reads.
@@ -315,6 +297,14 @@ typedef struct SpecTable {
 } SpecTable;
 
 static SpecTable specTbl;
+
+/* The original reads the special-technique base at +0x18C of thinkMapTbl, past the table's
+ * last map number: that word is the first one of specTbl, which follows it. The think map
+ * itself lives in games/x1/port/x1_think_map.c with thinkMapGet, dataThinkNameGet and
+ * dataThinkDataSet, which the main unit's field loader calls. */
+int x1_dataSpecBaseGet(int cid) {
+    return specTbl.specialBase[cid];
+}
 
 int x1_dataBakpBaseGet(int cid) {
     return specTbl.bakpBase[cid];
@@ -337,7 +327,7 @@ static const char unitOrgDataSpecLearnGetErrText[32];
 /*
  * Returns the special id stored in the character's slot for specialId, or 0 when
  * specialId is 0 or cid is out of range. The slot index is specialId minus the
- * character's base id from thinkMapTbl.
+ * character's base id (dataSpecBaseGet).
  */
 short x1_dataSpecLearnGet(int cid, int specialId) {
     short learned;
@@ -348,7 +338,7 @@ short x1_dataSpecLearnGet(int cid, int specialId) {
     }
     learned = 0;
     if (specialId != 0) {
-        learned = x1_dataPlChaGet(cid)->special[specialId - thinkMapTbl.special.specBase[cid]].id;
+        learned = x1_dataPlChaGet(cid)->special[specialId - x1_dataSpecBaseGet(cid)].id;
     }
     return learned;
 }
@@ -2496,57 +2486,12 @@ void *x1_dataThinkAdrGet(void) {
     return x1_thinkBuf;
 }
 
-/* Returns the index of mapNo in thinkMapTbl, or -1 when it is not mapped. */
-int x1_thinkMapGet(int mapNo) {
-    int i;
-    int *map = thinkMapTbl.mapNo;
-    for (i = 0; i < THINK_MAP_COUNT; i++) {
-        if (mapNo == map[i]) {
-            return i;
-        }
-    }
-    return -1;
-}
-
 extern int x1_thinkMapGet(int mapNo);
+extern void x1_thinkNoSet(int mappedNo);
 static const char *thinkName;
 static const char *thinkNameBase;
 static const char *thinkNameExt;
 static const char unitOrgJpText[8];
-
-/* Builds the behavior file name for thinkNo into name and returns 1, or clears name and returns 0 when thinkNo is not
- * mapped. */
-int x1_dataThinkNameGet(char *name, int thinkNo) {
-    char num[16];
-    int mappedNo;
-
-    mappedNo = x1_thinkMapGet(thinkNo);
-    if (mappedNo != -1) {
-        strcpy(name, thinkNameBase);
-        strcat(name, thinkName);
-        sprintf(num, unitOrgJpText, mappedNo);
-        strcat(name, num);
-        strcat(name, thinkNameExt);
-        return 1;
-    }
-    name[0] = '\0';
-    return 0;
-}
-
-extern void x1_thinkNoSet(int mappedNo);
-
-/* Install the 16 KiB behavior-data block and select its remapped number. */
-int x1_dataThinkDataSet(int thinkNo, const void *data) {
-    int mappedNo;
-
-    mappedNo = x1_thinkMapGet(thinkNo);
-    if (mappedNo != -1 && data != 0) {
-        __builtin_memcpy(x1_thinkBuf, data, sizeof(x1_thinkBuf));
-        x1_thinkNoSet(mappedNo);
-        return 1;
-    }
-    return 0;
-}
 
 /* dataThinkLoad: defined below in this TU. */
 void x1_dataThinkLoad(int thinkNo);

@@ -4,8 +4,9 @@
 #include "window_tex_load.h"
 #include "main/file.h"
 #include "main/party.h"
+#include "x1_picture.h"
 
-#define GAME_LOOP_FLAG_UMN 0x04000000
+#define GAME_LOOP_FLAG_UMN GAME_FLAG_UMN /* the menu is open */
 
 #define MENU_WORK_SIZE 0x500000       /* GameResourceWorkAlloc request */
 #define MENU_MODEL_WORK_SIZE 0x480000 /* leading part given to the model pool */
@@ -13,8 +14,6 @@
 #define MENU_UMN_DATABASE_SIZE 0xd00
 #define MENU_TEX_ASYNC_FLAG 0x10000 /* WindowTexLoad request: load asynchronously */
 #define MENU_TEX_SLOT_MASK 0xffff
-
-typedef unsigned int Quadword __attribute__((mode(TI)));
 
 /* The background colour as the four bytes endBackTexDraw reads (red, green,
  * blue, alpha) and as the named channels MenuBgTaskMain writes. */
@@ -99,7 +98,7 @@ extern void x1_MenuModelDirectSendZClear(void);
  * flag below leaves in $a1, which the original compiler passed on for free
  * because the register already held it.
  */
-extern UnitOrgHpEp *x1_dataUnitOrgGet(int chrNo, int continueFlag);
+extern UnitOrgHpEp *x1_dataUnitOrgGet(int chrNo);
 
 extern UnitMaxHpEp *x1_calcTotalParaMenu(int chrNo, int *attack, int *defense);
 extern void x1_UmnMain2(int menuId);
@@ -131,6 +130,12 @@ static int original_font_no_1;
  * Loads the window texture for the slot in the low 16 bits of request; bit 16
  * selects an asynchronous load. A non-null buffer becomes the window texture
  * buffer first. Returns the read result for synchronous slot 0 and 1 loads.
+ *
+ * Slot 0 is the window texture of the field (cfwin), slot 1 the one of the main menu
+ * (menu01), both read to the window texture buffer, and slot 2 the second menu texture
+ * (menu02) in a buffer of its own. The original uploaded rectangles of the buffer into
+ * texture memory before drawing. The port also opens the set's twin for the buffer
+ * (x1_picture.h), from which the drawing code takes the pictures.
  */
 int x1_WindowTexLoad(unsigned char *buffer, unsigned int request) {
     int texture_slot = request & MENU_TEX_SLOT_MASK;
@@ -142,18 +147,23 @@ int x1_WindowTexLoad(unsigned char *buffer, unsigned int request) {
         x1_endPrintInit();
     }
     switch (texture_slot) {
-    case 0: result = x1_xglCdReadFile(file_name_0[0], x1_MenuWinAddr, 0, 1); break;
+    case 0:
+        result = x1_xglCdReadFile(file_name_0[0], x1_MenuWinAddr, 0, 1);
+        x1_picture_set_load(x1_MenuWinAddr, file_name_0[0]);
+        break;
     case 1:
         if (!asynchronous)
             result = x1_xglCdReadFile(file_name_0[1], x1_MenuWinAddr, 0, 1);
         else
             x1_MenuLoadFile(file_name_0[1], x1_MenuWinAddr);
+        x1_picture_set_load(x1_MenuWinAddr, file_name_0[1]);
         break;
     case 2:
         if (!asynchronous)
             x1_xglCdReadFile(file_name_0[2], Menu02Tex, 0, 1);
         else
             x1_MenuLoadFile(file_name_0[2], Menu02Tex);
+        x1_picture_set_load(Menu02Tex, file_name_0[2]);
         break;
     }
     return result;
@@ -309,7 +319,8 @@ void x1_MoveSlide2(short *current, short *target, short step) {
 }
 
 /* Load-event callback: event 1 and 4 adjust MenuLoadCount, -1 and -2 set it to the error value. */
-static void menuCallback(int event) {
+static void menuCallback(int event, int value) {
+    (void)value;
     switch (event) {
     case 1: ++x1_MenuLoadCount; return;
     case 4: --x1_MenuLoadCount; return;
@@ -324,24 +335,26 @@ static void menuCallback(int event) {
 
 /*
  * Loads font 1 when original_font is set and remembers its number; otherwise
- * loads the remembered font again. Uses menuCallback when asynchronous.
+ * loads the remembered font again. The original passed menuCallback for an
+ * asynchronous load, so that MenuLoadSync waited for the font as well. The font module
+ * takes a callback selector, not a function (see xgl_font.c), so an asynchronous load
+ * goes without one and the menu does not wait for it. The glyphs are drawn from the font's
+ * twin, which needs no wait.
  */
 void x1_MenuFontLoad(int original_font, int asynchronous) {
-    void (*callback)(int) = 0;
+    int flags = asynchronous ? CD_NOTIFY_NONE : 0;
 
-    if (asynchronous)
-        callback = menuCallback;
     if (original_font) {
-        original_font_no_1 = x1_xglFontLoad(1, callback);
+        original_font_no_1 = x1_xglFontLoad(1, flags);
     } else {
-        x1_xglFontLoad(original_font_no_1, callback);
+        x1_xglFontLoad(original_font_no_1, flags);
         return;
     }
 }
 
 /* Reads name into buffer with menuCallback tracking the load count. */
 void x1_MenuLoadFile(const char *name, void *buffer) {
-    x1_xglCdReadFile(name, buffer, 1, (int)menuCallback);
+    x1_xglCdReadFileCallback(name, buffer, 1, menuCallback);
 }
 
 int x1_MenuLoadSync(void) {
@@ -411,19 +424,19 @@ unsigned char *x1_MenuBgTaskInit(unsigned char *work, int camera_id) {
     StudioCamera *camera;
     StudioCamera *live_camera;
     StudioCamera *saved_camera;
-    u32 align_mask;
     MenuBgTaskParameters *param_base;
     unsigned char *color;
     int color_value;
     int color_index;
 
-    align_mask = ~15U;
-    x1_MenuBgTask = (XglTaskScheduler *)(((u32)(work + 15)) & align_mask);
+    x1_MenuBgTask = (XglTaskScheduler *)__builtin_align_up(work, 16);
     work = x1_xglTaskInitial(x1_MenuBgTask, 16, 0);
-    param_base = (MenuBgTaskParameters *)(((uintptr_t)(work + 127)) & ~(uintptr_t)127);
+    param_base = (MenuBgTaskParameters *)__builtin_align_up(work, 128);
     x1_MenuBgParam = param_base;
     live_camera = x1_xglStudioGetCamera2(camera_id);
-    x1_MenuBgKeepCamera = (StudioCamera *)(((u32)param_base + 0x84f) & align_mask);
+    /* The copy of the camera is the last member of the parameters (at +0x840 in the
+     * original, which computed it from the block's address). */
+    x1_MenuBgKeepCamera = &param_base->saved_camera;
     saved_camera = x1_MenuBgKeepCamera;
     saved_end = saved_camera + 1;
     *saved_camera = *live_camera;
@@ -489,7 +502,7 @@ unsigned char *x1_MenuTairetuLoad(unsigned char *buffer, int load_flags) {
     unsigned char *destination;
 
     (void)load_flags;
-    x1_MenuTairetuModelXtxAddr = (unsigned char *)(((uintptr_t)buffer + 0x7f) & ~(uintptr_t)0x7f);
+    x1_MenuTairetuModelXtxAddr = __builtin_align_up(buffer, 128);
     filename = x1_tairetuTexturePath;
     filename.path[20] = '0';
     filename.path[22] = 'x';
@@ -526,13 +539,13 @@ void x1_MainMenu(void) {
     void **out;
     int index;
 
-    x1_endPrintDirectFrameCopy(x1_xglPacketGetCurrent(), x1_sRender.width << 5, x1_sRender.height << 5);
+    x1_endPrintDirectFrameCopy(0, x1_sRender.width << 5, x1_sRender.height << 5);
     x1_GameLoopState.flags |= GAME_LOOP_FLAG_UMN;
     x1_xglSleep();
     x1_mini_game_no = 0;
     x1_UmnSimulationNo = 0;
     x1_MenuDrillCall = 0;
-    x1_endPrintDirectFrameCopy(x1_xglPacketGetCurrent(), x1_sRender.height << 5, x1_sRender.flip_base << 5);
+    x1_endPrintDirectFrameCopy(0, x1_sRender.height << 5, x1_sRender.flip_base << 5);
     x1_GameLoopState.flags |= GAME_LOOP_FLAG_UMN;
     x1_MenuGameDataPush();
     x1_GameCFSoundMenuPurge(0);
@@ -682,7 +695,8 @@ void x1_MainMenu(void) {
 }
 
 /* Resets HP and EP of characters 1 to 11 to their recalculated maximums. */
-void x1_CharactorAllRecovery(int unused, int continueFlag) {
+void x1_CharactorAllRecovery(void) {
+    int continueFlag;
     int attack[4];
     int defense[4];
     int chrNo;
@@ -692,7 +706,7 @@ void x1_CharactorAllRecovery(int unused, int continueFlag) {
 
     chrNo = 1;
     do {
-        org = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(chrNo, continueFlag);
+        org = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(chrNo);
         recalculated = X1_OVERLAY_CALL(1, x1_calcTotalParaMenu)(chrNo, &attack[0], &defense[0]);
         hp = recalculated->maxHp;
         chrNo += 1;
@@ -703,7 +717,8 @@ void x1_CharactorAllRecovery(int unused, int continueFlag) {
 }
 
 /* Resets HP and EP of characters 0x11 to 0x20 to their recalculated maximums. */
-void x1_AgwsAllRecovery(int unused, int continueFlag) {
+void x1_AgwsAllRecovery(void) {
+    int continueFlag;
     int attack[4];
     int defense[4];
     int chrNo;
@@ -713,7 +728,7 @@ void x1_AgwsAllRecovery(int unused, int continueFlag) {
 
     chrNo = 0x11;
     do {
-        org = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(chrNo, continueFlag);
+        org = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(chrNo);
         recalculated = X1_OVERLAY_CALL(1, x1_calcTotalParaMenu)(chrNo, &attack[0], &defense[0]);
         hp = recalculated->maxHp;
         chrNo += 1;
@@ -810,7 +825,7 @@ void x1_UmnInterface(void) {
 
     x1_UmnkosmosSpecialInit();
     x1_MenuModelAllBreak();
-    x1_endPrintDirectFrameCopy(x1_xglPacketGetCurrent(), x1_sRender.height << 5, x1_sRender.flip_base << 5);
+    x1_endPrintDirectFrameCopy(0, x1_sRender.height << 5, x1_sRender.flip_base << 5);
     x1_endBackTexDraw((unsigned char *)-1);
     x1_xglSleep();
     x1_xglSleep();
@@ -828,7 +843,7 @@ void x1_UmnInterface(void) {
 /* Runs the UMN mail screen for menuId inside overlay 2, then reloads overlay 1. */
 void x1_UmnMailMain(int menuId) {
     x1_UmnkosmosSpecialInit();
-    x1_endPrintDirectFrameCopy(x1_xglPacketGetCurrent(), x1_sRender.width << 5, x1_sRender.height << 5);
+    x1_endPrintDirectFrameCopy(0, x1_sRender.width << 5, x1_sRender.height << 5);
     x1_GameLoopState.flags |= GAME_LOOP_FLAG_UMN;
     x1_xglSleep();
     x1_xglCdLoadOverlay(2);

@@ -196,6 +196,8 @@ static int cmd_twins(const char *main_pack_path, const char *output, bool verbos
                 n(report.models), n(report.model_twins), static_cast<double>(report.model_bytes) / (1024.0 * 1024.0),
                 n(report.models_by_pairing[1]), n(report.models_by_pairing[2]), n(report.models_by_pairing[3]),
                 n(report.models_by_pairing[4]), n(report.models_by_pairing[0]), n(report.models_untextured));
+    std::printf("scene archives: %llu with %llu members (%llu models), %llu member paths\n", n(report.scene_archives),
+                n(report.archive_members), n(report.archive_models), n(report.archive_member_paths));
     std::printf("materials: %llu with %llu texture windows: %llu resolved, %llu not covered by the paired set, %llu "
                 "of models without a set\n",
                 n(report.materials), n(report.windows), n(report.windows_resolved),

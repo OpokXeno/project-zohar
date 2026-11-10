@@ -79,6 +79,12 @@ int verify_pack(const std::string &pack_path, const ConvertOptions &options, std
  *                             code that knows a path before it has the file's bytes
  *   twin:<model path>#set     the same for the texture set embedded in that model file.
  *                             Embedded sets without images have no twin
+ *   twin:<archive>#<n>        the same for member n (from 0) of a scene archive
+ *                             (data\scene\*.a), which the game reads by its place in the
+ *                             archive: a model gets the key of its model twin, any other
+ *                             member the key of the twin of its bytes when there is one (a
+ *                             texture set file). twin:<archive>#<n>#set names the set
+ *                             embedded in a model member
  *   twin:effect:<16 digits>   the same for an effect file (.esd, .esp), by the lookup key of
  *                             its bytes (effect_lookup_key of x1_texture_twin.h). An effect
  *                             file with images gets a texture set twin keyed like a texture
@@ -98,6 +104,12 @@ int verify_pack(const std::string &pack_path, const ConvertOptions &options, std
  *      model's name. In the retail data these are 24 card models that share a sheet
  *      ("cur2D_01.lex" with "cur2D.xtx") and four head models "<name>_h_face.lex" that are
  *      drawn with "<name>.xtx"
+ *
+ * A face is a separate model that the game draws with the texture set of the body it is
+ * attached to, and one face serves every costume of its character ("shion_h_face.lex" is
+ * drawn with "shion_h.xtx" and with "shion1_h.xtx" to "shion6_h.xtx"). So a face model is
+ * also bound to every set of its directory whose name without its digits is the face's body
+ * name (face_body_sets), and those sets get the face's windows as images.
  *
  * A model without a set by these rules is one whose drawing code loads its sheets by
  * itself. Its twin has no binding and its materials keep their windows unresolved.
@@ -119,6 +131,11 @@ struct ModelSetPairing {
 };
 ModelSetPairing pair_model_with_set(const std::string &model_path, bool has_embedded_set,
                                     const std::map<std::string, std::string> &sets);
+/* The costume sets a face model "<body>_face.lex" is also drawn with: the set files of its
+ * directory whose names without their digits are "<body>", in the pack's spelling and
+ * sorted. Empty for any other model. */
+std::vector<std::string> face_body_sets(const std::string &model_path,
+                                        const std::map<std::string, std::string> &sets);
 
 /* A texture window of a model that its texture set does not cover. */
 struct UncoveredWindow {
@@ -151,6 +168,9 @@ struct RenderPackReport {
     uint64_t effect_images_from_scripts = 0, effect_images_from_names = 0, effect_images_guessed = 0;
     uint64_t effect_images_failed = 0;
     uint64_t effect_pairs_refused = 0;      /* script pairs that do not name an image and a palette of one list */
+    /* Scene archives: the archives read, their members, the model members among them and the
+     * twin:<archive>#<index> entries written for them. */
+    uint64_t scene_archives = 0, archive_members = 0, archive_models = 0, archive_member_paths = 0;
     std::vector<UncoveredWindow> uncovered; /* windows the paired set does not cover */
     std::vector<std::string> unpaired;      /* models with textured materials and no set */
     std::vector<std::string> notes;         /* files that were skipped, each with its reason */

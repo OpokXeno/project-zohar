@@ -604,11 +604,25 @@ int add_texture_and_model_twins(const ZpkPack *pack, ZpkWriter *writer, const Co
         }
         ModelUnit &u = model_units[unit];
         u.files.push_back(i);
-        bool known = m.set_unit < 0;
-        for (const ModelUnit::Binding &b : u.bindings)
-            known |= b.set_unit == m.set_unit;
-        if (!known)
-            u.bindings.push_back({m.set_unit, m.pairing.kind, i});
+        auto bind = [&](int set_unit, uint32_t pairing) {
+            bool known = set_unit < 0;
+            for (const ModelUnit::Binding &b : u.bindings)
+                known |= b.set_unit == set_unit;
+            if (!known)
+                u.bindings.push_back({set_unit, pairing, i});
+            return !known;
+        };
+        bind(m.set_unit, m.pairing.kind);
+        /* A face is also drawn with the sets of the other costumes of its body. */
+        if (m.pairing.kind != kPairingEmbedded) {
+            for (const std::string &path : face_body_sets(m.path, set_paths)) {
+                const int set_unit = set_by_path[path];
+                if (bind(set_unit, kPairingBody)) {
+                    std::vector<TextureWindow> &to = sets[static_cast<size_t>(set_unit)].candidates;
+                    to.insert(to.end(), m.windows.begin(), m.windows.end());
+                }
+            }
+        }
     }
 
     /* Second pass: the texture set twins. */
@@ -802,6 +816,163 @@ int add_texture_and_model_twins(const ZpkPack *pack, ZpkWriter *writer, const Co
     if (result != Z_OK)
         return result == Z_ERROR_BUSY ? cancelled() : result;
     return Z_OK;
+}
+
+/* The members of a scene archive (data\scene\*.a): a table of end offsets and the files of a
+ * scene back to back, each stored as it is or packed. Splits one archive the way the game's
+ * resource loader takes it (res_get_path.c, arc_entry). False when the table does not lie in
+ * the file. */
+bool scene_archive_members(const std::vector<uint8_t> &archive, std::vector<std::vector<uint8_t>> &members) {
+    auto word = [&](size_t index) {
+        uint32_t value;
+        std::memcpy(&value, archive.data() + index * 4, 4);
+        return value;
+    };
+    if (archive.size() < 8)
+        return false;
+    const uint32_t table_bytes = word(0);
+    const uint64_t data = (static_cast<uint64_t>(table_bytes) + 0x40) & ~uint64_t(0x3f);
+    const uint32_t count = table_bytes >> 2;
+    if (table_bytes > archive.size() - 4 || data > archive.size() || count == 0)
+        return false;
+    for (uint32_t n = 0; n < count; n++) {
+        const uint32_t begin = n == 0 ? 0 : word(n);
+        const uint32_t end = word(n + 1);
+        if (end < begin || data + end > archive.size())
+            return false;
+        const uint8_t *source = archive.data() + data + begin;
+        const size_t stored = end - begin;
+        std::vector<uint8_t> member;
+        if (arx_is_packed(source, stored)) {
+            if (!arx_expand(source, stored, member))
+                member.clear();
+        } else {
+            member.assign(source, source + stored);
+        }
+        members.push_back(std::move(member));
+    }
+    return true;
+}
+
+/* Path entries for the files inside the scene archives. The resource loader takes a scene's
+ * files from its archive by their place in it, so the run time knows a member by the path of
+ * the archive and the member's index. A model member gets "twin:<archive>#<index>" with the
+ * key of its model twin and "twin:<archive>#<index>#set" for its embedded set, any other
+ * member "twin:<archive>#<index>" when its bytes have a twin (a texture set file). Members are
+ * copies of files that have twins of their own, so no twin is built here. A model member
+ * whose key has no twin is noted. */
+int add_archive_member_paths(const ZpkPack *pack, ZpkWriter *writer, const ConvertOptions &options,
+                             RenderPackReport &report, std::map<std::string, bool> &written) {
+    unsigned threads = options.threads ? options.threads : std::thread::hardware_concurrency();
+    threads = std::max(1u, std::min(threads, 64u));
+    struct Archive {
+        std::string path;
+        uint64_t index = 0, size = 0;
+        bool ok = false;
+        std::string error;
+        /* Per member: the key of the twin it gets and that of its embedded set. */
+        std::vector<std::string> keys, set_keys;
+        std::vector<bool> models;
+    };
+    std::vector<Archive> archives;
+    for (uint64_t index = 0, count = zpk_entry_count(pack); index < count; index++) {
+        ZpkEntryInfo info;
+        if (zpk_entry_info(pack, index, &info) != Z_OK || info.tag != 0)
+            continue;
+        std::string path = info.key;
+        if (ends_with(path, ".a") && lower_text(path).rfind("data\\scene\\", 0) == 0) {
+            Archive a;
+            a.path = path;
+            a.index = index;
+            a.size = info.size;
+            archives.push_back(std::move(a));
+        }
+    }
+    std::sort(archives.begin(), archives.end(), [](const Archive &a, const Archive &b) { return a.path < b.path; });
+    uint64_t total_bytes = 0, done_bytes = 0;
+    for (const Archive &a : archives)
+        total_bytes += a.size;
+    int result = run_ordered(
+        archives.size(), threads, options.cancel,
+        [&](size_t i) {
+            Archive &a = archives[i];
+            std::vector<uint8_t> data;
+            if (!read_entry(pack, a.index, 256u << 20, data, a.error))
+                return;
+            std::vector<std::vector<uint8_t>> members;
+            if (!scene_archive_members(data, members)) {
+                a.error = "the table of the scene archive does not lie in the file";
+                return;
+            }
+            for (const std::vector<uint8_t> &m : members) {
+                std::string key, set_key;
+                LexFile file;
+                bool model = !m.empty() && file.parse(m.data(), m.size());
+                uint8_t k[16];
+                if (model) {
+                    model_content_key(file, m.data(), k);
+                    key = twin_entry_name(k);
+                    size_t offset = 0, length = 0;
+                    if (file.has_embedded_textures() && embedded_set_span(m.data(), m.size(), offset, length)) {
+                        content_key(m.data() + offset, length, k);
+                        set_key = twin_entry_name(k);
+                    }
+                } else if (!m.empty()) {
+                    content_key(m.data(), m.size(), k);
+                    key = twin_entry_name(k);
+                }
+                a.keys.push_back(key);
+                a.set_keys.push_back(set_key);
+                a.models.push_back(model);
+            }
+            a.ok = true;
+        },
+        [&](size_t i) {
+            Archive &a = archives[i];
+            done_bytes += a.size;
+            if (options.progress)
+                options.progress({"archive members", a.path.c_str(), i + 1, archives.size(), done_bytes, total_bytes});
+            if (!a.ok) {
+                report.notes.push_back(a.path + ": " + a.error);
+                return static_cast<int>(Z_OK);
+            }
+            report.scene_archives++;
+            int r = Z_OK;
+            auto has_twin = [&](const std::string &key) {
+                auto found = written.find(key);
+                return found != written.end() && found->second;
+            };
+            auto add_path = [&](const std::string &name, const std::string &key) {
+                uint8_t bytes[16];
+                for (int b = 0; b < 16; b++)
+                    bytes[b] = static_cast<uint8_t>(std::stoi(key.substr(static_cast<size_t>(b) * 2, 2), nullptr, 16));
+                r = zpk_writer_add(writer, (kTwinPathPrefix + name).c_str(), bytes, 16, 0, 0);
+                report.paths_written++;
+                report.archive_member_paths++;
+            };
+            for (size_t n = 0; n < a.keys.size() && r == Z_OK; n++) {
+                const std::string member = a.path + "#" + std::to_string(n);
+                report.archive_members++;
+                if (a.models[n]) {
+                    report.archive_models++;
+                    if (!has_twin(a.keys[n])) {
+                        report.notes.push_back(member + ": a model whose twin is not in the pack");
+                        continue;
+                    }
+                    add_path(member, a.keys[n]);
+                    if (r == Z_OK && !a.set_keys[n].empty() && has_twin(a.set_keys[n]))
+                        add_path(member + kEmbeddedSetSuffix, a.set_keys[n]);
+                } else if (!a.keys[n].empty() && has_twin(a.keys[n])) {
+                    add_path(member, a.keys[n]);
+                }
+            }
+            if (r != Z_OK)
+                report.error = "cannot write the member paths of " + a.path;
+            return r;
+        });
+    if (result == Z_ERROR_BUSY)
+        report.error = "interrupted";
+    return result;
 }
 
 /* The twins of the effect files (.esd and .esp): one per content key, with a path entry per
@@ -1042,6 +1213,8 @@ int build_render_pack(const std::string &main_pack_path, const ConvertOptions &o
         result = add_texture_and_model_twins(main_pack, writer, options, report, written);
     if (result == Z_OK)
         result = add_effect_twins(main_pack, writer, options, report, written);
+    if (result == Z_OK)
+        result = add_archive_member_paths(main_pack, writer, options, report, written);
     zpk_close(main_pack);
     if (result != Z_OK) {
         zpk_writer_abort(writer);
@@ -1059,6 +1232,38 @@ int build_render_pack(const std::string &main_pack_path, const ConvertOptions &o
     if (result != Z_OK)
         report.error = "cannot finish " + report.pack_path;
     return result;
+}
+
+std::vector<std::string> face_body_sets(const std::string &model_path,
+                                        const std::map<std::string, std::string> &sets) {
+    std::vector<std::string> found;
+    const std::string face = "_face.lex";
+    const std::string lower = lower_text(model_path);
+    if (lower.size() <= face.size() || lower.compare(lower.size() - face.size(), face.size(), face) != 0)
+        return found;
+    const size_t separator = lower.find_last_of('\\');
+    const std::string directory = separator == std::string::npos ? "" : lower.substr(0, separator + 1);
+    const std::string body = lower.substr(directory.size(), lower.size() - directory.size() - face.size());
+    if (body.empty())
+        return found;
+    for (const auto &entry : sets) {
+        const std::string &path = entry.first;
+        if (path.size() <= directory.size() + 4 || path.compare(0, directory.size(), directory) != 0 ||
+            path.compare(path.size() - 4, 4, ".xtx") != 0 ||
+            path.find('\\', directory.size()) != std::string::npos)
+            continue;
+        std::string name;
+        bool digits = false;
+        for (size_t c = directory.size(); c < path.size() - 4; c++) {
+            if (path[c] >= '0' && path[c] <= '9')
+                digits = true;
+            else
+                name += path[c];
+        }
+        if (digits && name == body)
+            found.push_back(entry.second);
+    }
+    return found;
 }
 
 ModelSetPairing pair_model_with_set(const std::string &model_path, bool has_embedded_set,
