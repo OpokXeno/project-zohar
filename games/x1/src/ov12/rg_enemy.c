@@ -18,6 +18,7 @@
 #include "ov12/rg_weapon.h"
 #include "ov12/rg_weapon_db.h"
 #include "ov12/xrg_rand_int.h"
+#include "x1_vecmath.h"
 
 /* The debug think tool lists 13 rows: 0 is the level, 1-11 the behaviour switches, 12 all of them. */
 #define RG_ENEMY_DBG_ROWS 13
@@ -744,11 +745,8 @@ static void _JobEnemy(RgEnemyControl *pCtrl) {
             x1_RgRobotAccelarate(pRobot, move);
         }
     }
-    __asm__ __volatile__("lqc2 $vf31, 0(%1)\n"
-                         "sqc2 $vf31, 0(%0)\n"
-                         :
-                         : "r"(pCtrl->lastVelocity), "r"(velocity)
-                         : "memory");
+    x1_vu0_lqc2(31, velocity);
+    x1_vu0_sqc2(31, pCtrl->lastVelocity);
     if (wait > 0) {
         wait--;
     }
@@ -852,8 +850,8 @@ static void _JobEnemy(RgEnemyControl *pCtrl) {
                 pCtrl->enemyType |= RG_ENEMY_TYPE_CLOSE_COMBAT;
             }
             if ((allFlags & RG_ENEMY_WEAPON_SHIELD) && (enemyStatus & 0x42) && landing && distance > 16.0f &&
-                distance < 70.0f && !(enemyStatus & 0x80) && x1_RgRobotGetLife(pRobot) > x1_RgRobotGetLife(pEnemy) + 10.0f &&
-                absAngle < RG_PI / 8) {
+                distance < 70.0f && !(enemyStatus & 0x80) &&
+                x1_RgRobotGetLife(pRobot) > x1_RgRobotGetLife(pEnemy) + 10.0f && absAngle < RG_PI / 8) {
                 if ((weaponFlags[0] & RG_ENEMY_WEAPON_SHIELD) && relAngle > 0.0f) {
                     pJob->flags = 0;
                 } else if ((weaponFlags[1] & RG_ENEMY_WEAPON_SHIELD) && relAngle < 0.0f) {

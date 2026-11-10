@@ -15,6 +15,7 @@
 #include "main/xgl_2.h"
 #include "main/nml_model_set.h"
 #include "ov12/rg_light.h"
+#include "x1_vecmath.h"
 
 /* Requests are drawn in priority order 0..RG_DRAW_PRIORITY_COUNT - 1. */
 #define RG_DRAW_PRIORITY_COUNT 7
@@ -395,14 +396,14 @@ static void _SetScreenSplitMode(RgDraw *pDraw, int splitMode) {
     if (pDraw->m_FullScreenMode == 0) {
         if (_GetSplitRect(splitMode, 0, &rect) != 0) {
             pScreenRect0 = &pDraw->m_pStudios[0]->m_pView->screenRect;
-            __asm__ __volatile__("lqc2 vf31, 0(%0)" : : "r"(&rect) : "memory");
-            __asm__ __volatile__("sqc2 vf31, 0(%0)" : : "r"(pScreenRect0) : "memory");
+            x1_vu0_lqc2(31, &rect);
+            x1_vu0_sqc2(31, pScreenRect0);
             x1_xglCameraSetWindow(x1_xglStudioSelectGetActiveCamera(0), rect.x0, rect.y0, rect.x1, rect.y1);
         }
         if (_GetSplitRect(splitMode, 1, &rect) != 0) {
             pScreenRect1 = &pDraw->m_pStudios[1]->m_pView->screenRect;
-            __asm__ __volatile__("lqc2 vf31, 0(%0)" : : "r"(&rect) : "memory");
-            __asm__ __volatile__("sqc2 vf31, 0(%0)" : : "r"(pScreenRect1) : "memory");
+            x1_vu0_lqc2(31, &rect);
+            x1_vu0_sqc2(31, pScreenRect1);
             x1_xglCameraSetWindow(x1_xglStudioSelectGetActiveCamera(1), rect.x0, rect.y0, rect.x1, rect.y1);
         }
     }
@@ -768,7 +769,7 @@ RgDrawView *x1_RgDrawStudioGetView(RgDrawStudio *pStudio) {
  * drawID selects the studios (all of them, the global studio, or screen 0 or 1).
  */
 void x1_RgDrawReq(RgDraw *pDraw, void *pObject, void (*drawFunc)(void *pObject, RgDrawStudio *pStudio),
-               void (*clearFunc)(void *pObject), int priority, int drawID) {
+                  void (*clearFunc)(void *pObject), int priority, int drawID) {
     RgDrawRequest *request;
 
     if (pDraw == 0) {
@@ -941,6 +942,6 @@ void x1_RgDrawFadeOut(RgDraw *pDraw) {
 }
 
 const GifTagBlock x1_drawFadeShadowVertexBlock = {{{{0x0000000000000000ULL, 0x0000007F00040000ULL}},
-                                                {{0x0000000000000FFFULL, 0x0000007F00040000ULL}},
-                                                {{0x00000FFF00000000ULL, 0x0000007F00040000ULL}},
-                                                {{0x00000FFF00000FFFULL, 0x0000007F00040000ULL}}}};
+                                                   {{0x0000000000000FFFULL, 0x0000007F00040000ULL}},
+                                                   {{0x00000FFF00000000ULL, 0x0000007F00040000ULL}},
+                                                   {{0x00000FFF00000FFFULL, 0x0000007F00040000ULL}}}};

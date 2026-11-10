@@ -755,6 +755,103 @@ static void test_integer_address(void) {
 #endif
 }
 
+/* The cross product halves, the integer registers, the clipping flag as a control register
+ * and the word shuffles of quadwords. */
+static void test_cross_and_registers(void) {
+    /* vopmula then vopmsub with the operands swapped is the cross product A x B. Each lane
+     * is one product minus another, with one rounding per operation. */
+    x1_vu0_lqc2(1, &A);
+    x1_vu0_lqc2(2, &B);
+    x1_vu0_acc[3] = 77.0f;
+    x1_vu0_vopmula(X1_VU0_XYZ, 1, 2);
+    {
+        float px = A.y * B.z;
+        float py = A.z * B.x;
+        float pz = A.x * B.y;
+        float expected[4] = {px, py, pz, 77.0f};
+        CHECK(same_bits(x1_vu0_acc, expected, 16));
+        x1_vu0_vopmsub(X1_VU0_XYZ, 1, 2, 1);
+        float qx = B.y * A.z;
+        float qy = B.z * A.x;
+        float qz = B.x * A.y;
+        CHECK(reg_is(1, px - qx, py - qy, pz - qz, A.w));
+    }
+
+    /* viaddi keeps 16 bits and never writes register 0. vmfir sign extends. */
+    x1_vu0_viaddi(5, 0, 8);
+    CHECK(x1_vu0_vi[5] == 8);
+    x1_vu0_viaddi(5, 5, -16);
+    CHECK(x1_vu0_vi[5] == 0xFFF8u);
+    x1_vu0_viaddi(0, 5, 3);
+    CHECK(x1_vu0_vi[0] == 0);
+    x1_vu0_lqc2(6, &A);
+    x1_vu0_vmfir(X1_VU0_X | X1_VU0_W, 6, 5);
+    {
+        int32_t lanes[4];
+        memcpy(lanes, x1_vu0_vf[6], 16);
+        CHECK(lanes[0] == -8 && lanes[3] == -8);
+        CHECK(bits_of(x1_vu0_vf[6][1]) == bits_of(A.y) && bits_of(x1_vu0_vf[6][2]) == bits_of(A.z));
+    }
+    /* The integer 8 with 4 fraction bits is 0.5. */
+    x1_vu0_viaddi(5, 0, 8);
+    x1_vu0_vmfir(X1_VU0_X, 6, 5);
+    x1_vu0_vitof(X1_VU0_X, 6, 6, 4);
+    CHECK(x1_vu0_vf[6][0] == 0.5f);
+    x1_vu0_viaddi(5, 0, 0);
+
+    /* The clipping flag keeps 24 bits. */
+    x1_vu0_ctc2_clip(0xFFFFFFFFu);
+    CHECK(x1_vu0_cfc2_clip() == 0x00FFFFFFu);
+    x1_vu0_ctc2_clip(0);
+    CHECK(x1_vu0_cfc2_clip() == 0);
+    {
+        Vec inside = {0.5f, -0.5f, 0.25f, 3.0f};
+        Vec outside = {1.5f, -2.0f, 0.25f, 3.0f};
+        x1_vu0_lqc2(7, &inside);
+        x1_vu0_vclipw(7, 0);
+        CHECK(x1_vu0_cfc2_clip() == 0);
+        x1_vu0_lqc2(7, &outside);
+        x1_vu0_vclipw(7, 0);
+        CHECK(x1_vu0_cfc2_clip() == (1u | 8u));
+        x1_vu0_ctc2_clip(0);
+    }
+
+    /* The whole register as a quadword and back. */
+    {
+        x1_quadword q;
+        Vec back;
+        x1_vu0_lqc2(8, &B);
+        q = x1_vu0_qmfc2(8);
+        CHECK(same_bits(&q, &B, 16));
+        x1_vu0_qmtc2(9, q);
+        x1_vu0_sqc2(9, &back);
+        CHECK(same_bits(&back, &B, 16));
+    }
+
+    /* The word shuffles, on words that name their place. */
+    {
+        uint32_t s_words[4] = {0x50, 0x51, 0x52, 0x53};
+        uint32_t t_words[4] = {0x70, 0x71, 0x72, 0x73};
+        uint32_t out[4];
+        x1_quadword rs = x1_quadword_load(s_words);
+        x1_quadword rt = x1_quadword_load(t_words);
+        x1_quadword rd;
+
+        rd = x1_quadword_pextlw(rs, rt);
+        x1_quadword_store(out, rd);
+        CHECK(out[0] == 0x70 && out[1] == 0x50 && out[2] == 0x71 && out[3] == 0x51);
+        rd = x1_quadword_pextuw(rs, rt);
+        x1_quadword_store(out, rd);
+        CHECK(out[0] == 0x72 && out[1] == 0x52 && out[2] == 0x73 && out[3] == 0x53);
+        rd = x1_quadword_pcpyld(rs, rt);
+        x1_quadword_store(out, rd);
+        CHECK(out[0] == 0x70 && out[1] == 0x71 && out[2] == 0x50 && out[3] == 0x51);
+        rd = x1_quadword_pcpyud(rs, rt);
+        x1_quadword_store(out, rd);
+        CHECK(out[0] == 0x52 && out[1] == 0x53 && out[2] == 0x72 && out[3] == 0x73);
+    }
+}
+
 int main(void) {
 #ifdef X1_VECMATH_TEST_NO_STUB
     zdbg_set_assert_handler(count_report, 0);
@@ -773,6 +870,7 @@ int main(void) {
     test_quadwords();
     test_copy_loops();
     test_integer_address();
+    test_cross_and_registers();
 
     CHECK(reg_is(0, 0.0f, 0.0f, 0.0f, 1.0f));
 

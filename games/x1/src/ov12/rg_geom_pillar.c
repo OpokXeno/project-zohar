@@ -8,6 +8,7 @@
 #include "ov12/rg_geom_pillar.h"
 #include "ov12/rg_geom_tray.h"
 #include "ov12/xrg_rand_int.h"
+#include "x1_vecmath.h"
 
 static int CheckBallBoxCollision(RgVector contact, RgVector *corners[4], int flag);
 static int _CheckPillarBall(const RgVector localPosition, RgVector localNormal, RgVector localContact,
@@ -71,16 +72,10 @@ int x1_RgGeomPillarCheckPoint(RgGeomTray *pillar, RgGeomBall *ball, RgVector con
     RgVector *corners[4];
     int hit;
 
-    __asm__ __volatile__("lqc2 $vf31, 0(%1)\n\t"
-                         "sqc2 $vf31, 0(%0)\n\t"
-                         :
-                         : "r"(aFrom), "r"(ball->point.oldPosition)
-                         : "memory");
-    __asm__ __volatile__("lqc2 $vf31, 0(%1)\n\t"
-                         "sqc2 $vf31, 0(%0)\n\t"
-                         :
-                         : "r"(aTo), "r"(ball->point.position)
-                         : "memory");
+    x1_vu0_lqc2(31, ball->point.oldPosition);
+    x1_vu0_sqc2(31, aFrom);
+    x1_vu0_lqc2(31, ball->point.position);
+    x1_vu0_sqc2(31, aTo);
 
     {
         float *inverseLocal = pillar->inverseLocal;
@@ -106,19 +101,16 @@ int x1_RgGeomPillarCheckPoint(RgGeomTray *pillar, RgGeomBall *ball, RgVector con
         float *local = pillar->local;
 
         contact[3] = 1.0f;
-        __asm__ __volatile__("lqc2 $vf2, 0(%0)\n\t"
-                             "lqc2 $vf3, 0(%1)\n\t"
-                             "lqc2 $vf4, 16(%1)\n\t"
-                             "lqc2 $vf5, 32(%1)\n\t"
-                             "lqc2 $vf6, 48(%1)\n\t"
-                             "vmulax.xyzw ACCxyzw, vf3xyzw, vf2x\n\t"
-                             "vmadday.xyzw ACCxyzw, vf4xyzw, vf2y\n\t"
-                             "vmaddaz.xyzw ACCxyzw, vf5xyzw, vf2z\n\t"
-                             "vmaddw.xyzw vf2xyzw, vf6xyzw, vf2w\n\t"
-                             "sqc2 $vf2, 0(%0)\n\t"
-                             :
-                             : "r"(contact), "r"(local)
-                             : "memory");
+        x1_vu0_lqc2(2, contact);
+        x1_vu0_lqc2(3, local);
+        x1_vu0_lqc2(4, x1_offset_const(local, 16));
+        x1_vu0_lqc2(5, x1_offset_const(local, 32));
+        x1_vu0_lqc2(6, x1_offset_const(local, 48));
+        x1_vu0_vmula_bc(X1_VU0_XYZW, 3, 2, X1_LANE_X);
+        x1_vu0_vmadda_bc(X1_VU0_XYZW, 4, 2, X1_LANE_Y);
+        x1_vu0_vmadda_bc(X1_VU0_XYZW, 5, 2, X1_LANE_Z);
+        x1_vu0_vmadd_bc(X1_VU0_XYZW, 2, 6, 2, X1_LANE_W);
+        x1_vu0_sqc2(2, contact);
     }
     return hit;
 }
@@ -277,11 +269,8 @@ static int CheckBallBoxCollision(RgVector contact, RgVector *corners[4], int fla
 
     if (CheckInBox(corners[2][0], frame.bounds[0], frame.bounds[1])) {
         if (contact) {
-            __asm__ __volatile__("lqc2 $vf31, 0(%1)\n\t"
-                                 "sqc2 $vf31, 0(%0)\n\t"
-                                 :
-                                 : "r"(contact), "r"(corners[2][0])
-                                 : "memory");
+            x1_vu0_lqc2(31, corners[2][0]);
+            x1_vu0_sqc2(31, contact);
         }
         return 1;
     }
@@ -440,19 +429,16 @@ int x1_RgGeomPillarCheckBall(RgGeomTray *pillar, RgGeomBall *ball, RgVector worl
     int hit;
 
     /* Maps the ball position into the pillar's local space. */
-    __asm__ __volatile__("lqc2 $vf2, 0(%2)\n\t"
-                         "lqc2 $vf3, 0(%1)\n\t"
-                         "lqc2 $vf4, 16(%1)\n\t"
-                         "lqc2 $vf5, 32(%1)\n\t"
-                         "lqc2 $vf6, 48(%1)\n\t"
-                         "vmulax.xyzw ACCxyzw, vf3xyzw, vf2x\n\t"
-                         "vmadday.xyzw ACCxyzw, vf4xyzw, vf2y\n\t"
-                         "vmaddaz.xyzw ACCxyzw, vf5xyzw, vf2z\n\t"
-                         "vmaddw.xyzw vf2xyzw, vf6xyzw, vf2w\n\t"
-                         "sqc2 $vf2, 0(%0)\n\t"
-                         :
-                         : "r"(localPosition), "r"(pillar->inverseLocal), "r"(ball->point.position)
-                         : "memory");
+    x1_vu0_lqc2(2, ball->point.position);
+    x1_vu0_lqc2(3, pillar->inverseLocal);
+    x1_vu0_lqc2(4, x1_offset_const(pillar->inverseLocal, 16));
+    x1_vu0_lqc2(5, x1_offset_const(pillar->inverseLocal, 32));
+    x1_vu0_lqc2(6, x1_offset_const(pillar->inverseLocal, 48));
+    x1_vu0_vmula_bc(X1_VU0_XYZW, 3, 2, X1_LANE_X);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 4, 2, X1_LANE_Y);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 5, 2, X1_LANE_Z);
+    x1_vu0_vmadd_bc(X1_VU0_XYZW, 2, 6, 2, X1_LANE_W);
+    x1_vu0_sqc2(2, localPosition);
 
     hit = _CheckPillarBall(localPosition, localNormal, localContact, localCorrection, pillar->width, pillar->height,
                            ball->radius);
@@ -461,67 +447,52 @@ int x1_RgGeomPillarCheckBall(RgGeomTray *pillar, RgGeomBall *ball, RgVector worl
     }
 
     /* On a hit, maps the contact point, normal and correction back to world space. */
-    __asm__ __volatile__("lqc2 $vf2, 0(%1)\n\t"
-                         "lqc2 $vf3, 0(%2)\n\t"
-                         "lqc2 $vf4, 16(%2)\n\t"
-                         "lqc2 $vf5, 32(%2)\n\t"
-                         "lqc2 $vf6, 48(%2)\n\t"
-                         "vmulax.xyzw ACCxyzw, vf3xyzw, vf2x\n\t"
-                         "vmadday.xyzw ACCxyzw, vf4xyzw, vf2y\n\t"
-                         "vmaddaz.xyzw ACCxyzw, vf5xyzw, vf2z\n\t"
-                         "vmaddw.xyzw vf2xyzw, vf6xyzw, vf2w\n\t"
-                         "sqc2 $vf2, 0(%0)\n\t"
-                         :
-                         : "r"(worldResults[0]), "r"(localContact), "r"(pillar->local)
-                         : "memory");
-    __asm__ __volatile__("lqc2 $vf2, 0(%1)\n\t"
-                         "lqc2 $vf3, 0(%2)\n\t"
-                         "lqc2 $vf4, 16(%2)\n\t"
-                         "lqc2 $vf5, 32(%2)\n\t"
-                         "lqc2 $vf6, 48(%2)\n\t"
-                         "vmulax.xyzw ACCxyzw, vf3xyzw, vf2x\n\t"
-                         "vmadday.xyzw ACCxyzw, vf4xyzw, vf2y\n\t"
-                         "vmaddaz.xyzw ACCxyzw, vf5xyzw, vf2z\n\t"
-                         "vmaddw.xyzw vf2xyzw, vf6xyzw, vf2w\n\t"
-                         "sqc2 $vf2, 0(%0)\n\t"
-                         :
-                         : "r"(worldResults[1]), "r"(localNormal), "r"(pillar->local)
-                         : "memory");
+    x1_vu0_lqc2(2, localContact);
+    x1_vu0_lqc2(3, pillar->local);
+    x1_vu0_lqc2(4, x1_offset_const(pillar->local, 16));
+    x1_vu0_lqc2(5, x1_offset_const(pillar->local, 32));
+    x1_vu0_lqc2(6, x1_offset_const(pillar->local, 48));
+    x1_vu0_vmula_bc(X1_VU0_XYZW, 3, 2, X1_LANE_X);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 4, 2, X1_LANE_Y);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 5, 2, X1_LANE_Z);
+    x1_vu0_vmadd_bc(X1_VU0_XYZW, 2, 6, 2, X1_LANE_W);
+    x1_vu0_sqc2(2, worldResults[0]);
+    x1_vu0_lqc2(2, localNormal);
+    x1_vu0_lqc2(3, pillar->local);
+    x1_vu0_lqc2(4, x1_offset_const(pillar->local, 16));
+    x1_vu0_lqc2(5, x1_offset_const(pillar->local, 32));
+    x1_vu0_lqc2(6, x1_offset_const(pillar->local, 48));
+    x1_vu0_vmula_bc(X1_VU0_XYZW, 3, 2, X1_LANE_X);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 4, 2, X1_LANE_Y);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 5, 2, X1_LANE_Z);
+    x1_vu0_vmadd_bc(X1_VU0_XYZW, 2, 6, 2, X1_LANE_W);
+    x1_vu0_sqc2(2, worldResults[1]);
     localCorrection[3] = 0.0f;
-    __asm__ __volatile__("lqc2 $vf2, 0(%1)\n\t"
-                         "lqc2 $vf3, 0(%2)\n\t"
-                         "lqc2 $vf4, 16(%2)\n\t"
-                         "lqc2 $vf5, 32(%2)\n\t"
-                         "lqc2 $vf6, 48(%2)\n\t"
-                         "vmulax.xyzw ACCxyzw, vf3xyzw, vf2x\n\t"
-                         "vmadday.xyzw ACCxyzw, vf4xyzw, vf2y\n\t"
-                         "vmaddaz.xyzw ACCxyzw, vf5xyzw, vf2z\n\t"
-                         "vmaddw.xyzw vf2xyzw, vf6xyzw, vf2w\n\t"
-                         "sqc2 $vf2, 0(%0)\n\t"
-                         :
-                         : "r"(worldResults[2]), "r"(localCorrection), "r"(pillar->local)
-                         : "memory");
+    x1_vu0_lqc2(2, localCorrection);
+    x1_vu0_lqc2(3, pillar->local);
+    x1_vu0_lqc2(4, x1_offset_const(pillar->local, 16));
+    x1_vu0_lqc2(5, x1_offset_const(pillar->local, 32));
+    x1_vu0_lqc2(6, x1_offset_const(pillar->local, 48));
+    x1_vu0_vmula_bc(X1_VU0_XYZW, 3, 2, X1_LANE_X);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 4, 2, X1_LANE_Y);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 5, 2, X1_LANE_Z);
+    x1_vu0_vmadd_bc(X1_VU0_XYZW, 2, 6, 2, X1_LANE_W);
+    x1_vu0_sqc2(2, worldResults[2]);
     return hit;
 }
 
 /* Pushes the local normal out of a box corner by the scaled corner offset. */
 static inline void _AddCornerOffset(RgVector localNormal, RgVector cornerOffset) {
-    __asm__ __volatile__("lqc2 $vf30, 0(%0)\n\t"
-                         "lqc2 $vf31, 0(%1)\n\t"
-                         "vadd.xyzw $vf30xyzw, $vf30xyzw, $vf31xyzw\n\t"
-                         "sqc2 $vf30, 0(%0)\n\t"
-                         :
-                         : "r"(localNormal), "r"(cornerOffset)
-                         : "memory");
+    x1_vu0_lqc2(30, localNormal);
+    x1_vu0_lqc2(31, cornerOffset);
+    x1_vu0_vadd(X1_VU0_XYZW, 30, 30, 31);
+    x1_vu0_sqc2(30, localNormal);
 }
 
 /* Copies the corner probe point into the contact vector. */
 static inline void _CopyContact(RgVector localContact, RgVector probe) {
-    __asm__ __volatile__("lqc2 $vf31, 0(%1)\n\t"
-                         "sqc2 $vf31, 0(%0)\n\t"
-                         :
-                         : "r"(localContact), "r"(probe)
-                         : "memory");
+    x1_vu0_lqc2(31, probe);
+    x1_vu0_sqc2(31, localContact);
 }
 
 /*
@@ -543,21 +514,12 @@ static int _CheckPillarBall(const RgVector localPosition, RgVector localNormal, 
     unsigned int sector;
     int hit = 0;
 
-    __asm__ __volatile__("lqc2 $vf31, 0(%1)\n\t"
-                         "sqc2 $vf31, 0(%0)\n\t"
-                         :
-                         : "r"(localNormal), "r"(localPosition)
-                         : "memory");
-    __asm__ __volatile__("lqc2 $vf31, 0(%1)\n\t"
-                         "sqc2 $vf31, 0(%0)\n\t"
-                         :
-                         : "r"(localContact), "r"(localPosition)
-                         : "memory");
-    __asm__ __volatile__("lqc2 $vf31, 0(%1)\n\t"
-                         "sqc2 $vf31, 0(%0)\n\t"
-                         :
-                         : "r"(probe), "r"(localPosition)
-                         : "memory");
+    x1_vu0_lqc2(31, localPosition);
+    x1_vu0_sqc2(31, localNormal);
+    x1_vu0_lqc2(31, localPosition);
+    x1_vu0_sqc2(31, localContact);
+    x1_vu0_lqc2(31, localPosition);
+    x1_vu0_sqc2(31, probe);
     localCorrection[0] = localCorrection[1] = localCorrection[2] = localCorrection[3] = 0.0f;
 
     /* Classifies the centre into one of the nine cells around the box (see the enum above). */
@@ -633,13 +595,10 @@ static int _CheckPillarBall(const RgVector localPosition, RgVector localNormal, 
 
         probe[0] = negHalfWidth;
         probe[2] = negHalfDepth;
-        __asm__ __volatile__("lqc2 $vf30, 0(%1)\n\t"
-                             "lqc2 $vf31, 0(%2)\n\t"
-                             "vsub.xyzw $vf30xyzw, $vf30xyzw, $vf31xyzw\n\t"
-                             "sqc2 $vf30, 0(%0)\n\t"
-                             :
-                             : "r"(cornerOffset), "r"(localNormal), "r"(probe)
-                             : "memory");
+        x1_vu0_lqc2(30, localNormal);
+        x1_vu0_lqc2(31, probe);
+        x1_vu0_vsub(X1_VU0_XYZW, 30, 30, 31);
+        x1_vu0_sqc2(30, cornerOffset);
         cornerOffsets[0][1] = 0.0f;
         cornerDistance = x1_XrgNormalizeVector(localCorrection, cornerOffset);
         if (cornerDistance < radius) {
@@ -663,13 +622,10 @@ static int _CheckPillarBall(const RgVector localPosition, RgVector localNormal, 
 
         probe[0] = halfWidth;
         probe[2] = negHalfDepth;
-        __asm__ __volatile__("lqc2 $vf30, 0(%1)\n\t"
-                             "lqc2 $vf31, 0(%2)\n\t"
-                             "vsub.xyzw $vf30xyzw, $vf30xyzw, $vf31xyzw\n\t"
-                             "sqc2 $vf30, 0(%0)\n\t"
-                             :
-                             : "r"(cornerOffset), "r"(localNormal), "r"(probe)
-                             : "memory");
+        x1_vu0_lqc2(30, localNormal);
+        x1_vu0_lqc2(31, probe);
+        x1_vu0_vsub(X1_VU0_XYZW, 30, 30, 31);
+        x1_vu0_sqc2(30, cornerOffset);
         cornerOffsets[1][1] = 0.0f;
         cornerDistance = x1_XrgNormalizeVector(localCorrection, cornerOffset);
         if (cornerDistance < radius) {
@@ -693,13 +649,10 @@ static int _CheckPillarBall(const RgVector localPosition, RgVector localNormal, 
 
         probe[0] = negHalfWidth;
         probe[2] = halfDepth;
-        __asm__ __volatile__("lqc2 $vf30, 0(%1)\n\t"
-                             "lqc2 $vf31, 0(%2)\n\t"
-                             "vsub.xyzw $vf30xyzw, $vf30xyzw, $vf31xyzw\n\t"
-                             "sqc2 $vf30, 0(%0)\n\t"
-                             :
-                             : "r"(cornerOffset), "r"(localNormal), "r"(probe)
-                             : "memory");
+        x1_vu0_lqc2(30, localNormal);
+        x1_vu0_lqc2(31, probe);
+        x1_vu0_vsub(X1_VU0_XYZW, 30, 30, 31);
+        x1_vu0_sqc2(30, cornerOffset);
         cornerOffsets[2][1] = 0.0f;
         cornerDistance = x1_XrgNormalizeVector(localCorrection, cornerOffset);
         if (cornerDistance < radius) {
@@ -723,13 +676,10 @@ static int _CheckPillarBall(const RgVector localPosition, RgVector localNormal, 
 
         probe[0] = halfWidth;
         probe[2] = halfDepth;
-        __asm__ __volatile__("lqc2 $vf30, 0(%1)\n\t"
-                             "lqc2 $vf31, 0(%2)\n\t"
-                             "vsub.xyzw $vf30xyzw, $vf30xyzw, $vf31xyzw\n\t"
-                             "sqc2 $vf30, 0(%0)\n\t"
-                             :
-                             : "r"(cornerOffset), "r"(localNormal), "r"(probe)
-                             : "memory");
+        x1_vu0_lqc2(30, localNormal);
+        x1_vu0_lqc2(31, probe);
+        x1_vu0_vsub(X1_VU0_XYZW, 30, 30, 31);
+        x1_vu0_sqc2(30, cornerOffset);
         cornerOffsets[3][1] = 0.0f;
         cornerDistance = x1_XrgNormalizeVector(localCorrection, cornerOffset);
         if (cornerDistance < radius) {

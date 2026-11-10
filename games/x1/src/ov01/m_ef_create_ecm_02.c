@@ -6,6 +6,7 @@
 #include "shared.h"
 #include "main/m_ef_obj.h"
 #include "main/xgl_packet.h"
+#include "x1_vecmath.h"
 
 extern void x1_MMathAddRotateVectorY(void *destination, float angle, const Vector4 *base, const Vector4 *offset);
 
@@ -55,11 +56,7 @@ int x1_MEfCreate_ECM02(MEfObjRecord *self) {
 
     state->frame = 0;
     /* Preserve the original four-word vector before replacing its second float. */
-    __asm__ __volatile__("lq $8, 0(%1)\n\t"
-                         "sq $8, 0(%0)"
-                         :
-                         : "r"(&state->copied_vector), "r"(&state->source_vector)
-                         : "$8", "memory");
+    x1_quadword_store(&state->copied_vector, x1_quadword_load(&state->source_vector));
     state->copied_vector.y = 11.0f;
     memset(state->visible, 0, sizeof(state->visible));
     memset(state->radius, 0, sizeof(state->radius));
@@ -96,11 +93,9 @@ static void makeCoord(void *destination, float radius, float angle, void *effect
     unsigned char *base = (unsigned char *)effect;
     Vector4 local;
 
-    /* VF00 is hardwired to (0.0, 0.0, 0.0, 1.0); this
-     * materializes that constant into "local" in one quadword store instead of
-     * four scalar stores. Only z (0.0) and w (1.0) survive from this store: x
-     * and y are overwritten immediately below. */
-    __asm__ __volatile__("sqc2 $vf0, 0(%1)" : "=m"(local) : "r"(&local) : "memory");
+    /* Register 0 of the vector unit always reads (0.0, 0.0, 0.0, 1.0). Only z (0.0) and
+     * w (1.0) survive from this store: x and y are overwritten immediately below. */
+    x1_vu0_sqc2(0, &local);
 
     local.x = radius * 0.454545468f + 0.5f;
     local.y = -radius;
@@ -138,7 +133,7 @@ static void fnECM02_PR000(void *self, ECM02InitState *work) {
 
 extern void x1_MGsGPTerm(MEfGsPacket *packet);
 extern int x1_MMathRotTransPersClip(Vector4 *destination, const StudioCamera *camera, Matrix4 *matrix,
-                                 const Vector4 *point);
+                                    const Vector4 *point);
 extern MEfObjCamParams x1_mefCamParams;
 
 #define ECM02_TRAIL_DRAWN 20

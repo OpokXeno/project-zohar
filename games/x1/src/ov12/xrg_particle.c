@@ -12,6 +12,7 @@
 #include "ov12/xrg_rand_int.h"
 #include "main/nml_model_set.h"
 #include "ov12/xrg_bxx_ps2.h"
+#include "x1_vecmath.h"
 
 /* The GS register _Disp resets; not in main/xgl_packet.h. */
 #define SCE_GS_PABE 0x49
@@ -171,35 +172,26 @@ static void _Calc(XrgParticle *particle, int count, float rate, float elapsed) {
             {
                 float *dst = _ScaleFor(e->velocity.vec, tmp, e->acceleration.vec, elapsed);
 
-                __asm__ __volatile__("lqc2 vf30, 0(%1)\n"
-                                     "lqc2 vf31, 0(%2)\n"
-                                     "vadd.xyzw vf30xyzw, vf30xyzw, vf31xyzw\n"
-                                     "sqc2 vf30, 0(%0)\n"
-                                     :
-                                     : "r"(dst), "r"(dst), "r"(scratch)
-                                     : "memory");
+                x1_vu0_lqc2(30, dst);
+                x1_vu0_lqc2(31, scratch);
+                x1_vu0_vadd(X1_VU0_XYZW, 30, 30, 31);
+                x1_vu0_sqc2(30, dst);
             }
             {
                 float *dst = _ScaleFor(e->position.vec, tmp, e->velocity.vec, elapsed);
 
-                __asm__ __volatile__("lqc2 vf30, 0(%1)\n"
-                                     "lqc2 vf31, 0(%2)\n"
-                                     "vadd.xyzw vf30xyzw, vf30xyzw, vf31xyzw\n"
-                                     "sqc2 vf30, 0(%0)\n"
-                                     :
-                                     : "r"(dst), "r"(dst), "r"(scratch)
-                                     : "memory");
+                x1_vu0_lqc2(30, dst);
+                x1_vu0_lqc2(31, scratch);
+                x1_vu0_vadd(X1_VU0_XYZW, 30, 30, 31);
+                x1_vu0_sqc2(30, dst);
             }
             {
                 float *dst = _ScaleFor(e->appearance.vec, tmp, e->appearanceRate.vec, elapsed);
 
-                __asm__ __volatile__("lqc2 vf30, 0(%1)\n"
-                                     "lqc2 vf31, 0(%2)\n"
-                                     "vadd.xyzw vf30xyzw, vf30xyzw, vf31xyzw\n"
-                                     "sqc2 vf30, 0(%0)\n"
-                                     :
-                                     : "r"(dst), "r"(dst), "r"(scratch)
-                                     : "memory");
+                x1_vu0_lqc2(30, dst);
+                x1_vu0_lqc2(31, scratch);
+                x1_vu0_vadd(X1_VU0_XYZW, 30, 30, 31);
+                x1_vu0_sqc2(30, dst);
             }
             _ClampState(e, zero, sizeMax, one);
             e++;
@@ -211,35 +203,26 @@ static void _Calc(XrgParticle *particle, int count, float rate, float elapsed) {
         {
             float *dst = _ScaleFor(e->velocity.vec, tmp, e->acceleration.vec, elapsed);
 
-            __asm__ __volatile__("lqc2 vf30, 0(%1)\n"
-                                 "lqc2 vf31, 0(%2)\n"
-                                 "vadd.xyzw vf30xyzw, vf30xyzw, vf31xyzw\n"
-                                 "sqc2 vf30, 0(%0)\n"
-                                 :
-                                 : "r"(dst), "r"(dst), "r"(tmp)
-                                 : "memory");
+            x1_vu0_lqc2(30, dst);
+            x1_vu0_lqc2(31, tmp);
+            x1_vu0_vadd(X1_VU0_XYZW, 30, 30, 31);
+            x1_vu0_sqc2(30, dst);
         }
         {
             float *dst = _ScaleFor(e->position.vec, tmp, e->velocity.vec, elapsed);
 
-            __asm__ __volatile__("lqc2 vf30, 0(%1)\n"
-                                 "lqc2 vf31, 0(%2)\n"
-                                 "vadd.xyzw vf30xyzw, vf30xyzw, vf31xyzw\n"
-                                 "sqc2 vf30, 0(%0)\n"
-                                 :
-                                 : "r"(dst), "r"(dst), "r"(tmp)
-                                 : "memory");
+            x1_vu0_lqc2(30, dst);
+            x1_vu0_lqc2(31, tmp);
+            x1_vu0_vadd(X1_VU0_XYZW, 30, 30, 31);
+            x1_vu0_sqc2(30, dst);
         }
         {
             float *dst = _ScaleFor(e->appearance.vec, tmp, e->appearanceRate.vec, elapsed);
 
-            __asm__ __volatile__("lqc2 vf30, 0(%1)\n"
-                                 "lqc2 vf31, 0(%2)\n"
-                                 "vadd.xyzw vf30xyzw, vf30xyzw, vf31xyzw\n"
-                                 "sqc2 vf30, 0(%0)\n"
-                                 :
-                                 : "r"(dst), "r"(dst), "r"(tmp)
-                                 : "memory");
+            x1_vu0_lqc2(30, dst);
+            x1_vu0_lqc2(31, tmp);
+            x1_vu0_vadd(X1_VU0_XYZW, 30, 30, 31);
+            x1_vu0_sqc2(30, dst);
         }
         _Damp(e->velocity.vec, factor);
         _ClampState(e, zero, sizeMax, one);
@@ -278,23 +261,14 @@ static void x1__Disp(XrgParticle *pPoints, unsigned int count, long long tex0, X
     _closeVifGif((XglPacket *)packet);
 
     /* Load the view matrix (vf27-vf30) and the axis vectors (vf25, vf26). */
-    __asm__ __volatile__("lqc2 vf27, 0(%0)\n"
-                         "lqc2 vf28, 16(%0)\n"
-                         "lqc2 vf29, 32(%0)\n"
-                         "lqc2 vf30, 48(%0)\n"
-                         :
-                         : "r"(pView->viewMatrix)
-                         : "memory");
-    __asm__ __volatile__("lqc2 vf25, 0(%0)\n"
-                         "lqc2 vf26, 0(%1)\n"
-                         :
-                         : "r"(pView->axisX), "r"(pView->axisY)
-                         : "memory");
-    __asm__ __volatile__("lqc2 vf31, 0(%0)\n"
-                         "sqc2 vf31, 0(%1)\n"
-                         :
-                         : "r"(pView->axisX), "r"(&work[4])
-                         : "memory");
+    x1_vu0_lqc2(27, pView->viewMatrix);
+    x1_vu0_lqc2(28, x1_offset_const(pView->viewMatrix, 16));
+    x1_vu0_lqc2(29, x1_offset_const(pView->viewMatrix, 32));
+    x1_vu0_lqc2(30, x1_offset_const(pView->viewMatrix, 48));
+    x1_vu0_lqc2(25, pView->axisX);
+    x1_vu0_lqc2(26, pView->axisY);
+    x1_vu0_lqc2(31, pView->axisX);
+    x1_vu0_sqc2(31, &work[4]);
     work[4].vec[0] *= 0.375f;
     work[4].vec[1] *= 0.375f;
     x1_XrgUnitVector(work[3].vec);
@@ -312,33 +286,23 @@ static void x1__Disp(XrgParticle *pPoints, unsigned int count, long long tex0, X
             XrgParticleRow *pSprite = &work[12];
             XrgParticleRow *pConst = &work[2];
 
-            __asm__ __volatile__("ctc2 $0,$vi18\n"
-                                 "lqc2 vf31, 0(%1)\n"
-                                 "vmulax.xyzw ACC, vf27, vf31x\n"
-                                 "vmadday.xyzw ACC, vf28, vf31y\n"
-                                 "vmaddaz.xyzw ACC, vf29, vf31z\n"
-                                 "vmaddw.xyzw vf31, vf30, vf0w\n"
-                                 "nop\n"
-                                 "nop\n"
-                                 "nop\n"
-                                 "vclipw.xyz vf31, vf31w\n"
-                                 "vdiv Q, vf0w, vf31w\n"
-                                 "vwaitq\n"
-                                 "vmulq.xyzw vf31, vf31, Q\n"
-                                 "vmulaw.xyzw ACC, vf26, vf0w\n"
-                                 "vmadd.xyzw vf31, vf31, vf25\n"
-                                 "vsub.w vf31, vf31, vf31\n"
-                                 "sqc2 vf31, 0(%2)\n"
-                                 "vftoi4.xyzw vf20, vf31\n"
-                                 "sqc2 vf20, 0(%3)\n"
-                                 "cfc2 $2, $vi18\n"
-                                 "nop\n"
-                                 "andi $2, $2, 0x3f\n"
-                                 "move %0, $2\n"
-                                 : "=r"(mask)
-                                 : "r"(pPoints), "r"(pScratch), "r"(pStore)
-                                 : "$2", "memory");
-            /* The clip flags from the VU0 block reject particles outside the view. */
+            x1_vu0_ctc2_clip(0);
+            x1_vu0_lqc2(31, pPoints);
+            x1_vu0_vmula_bc(X1_VU0_XYZW, 27, 31, X1_LANE_X);
+            x1_vu0_vmadda_bc(X1_VU0_XYZW, 28, 31, X1_LANE_Y);
+            x1_vu0_vmadda_bc(X1_VU0_XYZW, 29, 31, X1_LANE_Z);
+            x1_vu0_vmadd_bc(X1_VU0_XYZW, 31, 30, 0, X1_LANE_W);
+            x1_vu0_vclipw(31, 31);
+            x1_vu0_vdiv(0, X1_LANE_W, 31, X1_LANE_W);
+            x1_vu0_vmulq(X1_VU0_XYZW, 31, 31);
+            x1_vu0_vmula_bc(X1_VU0_XYZW, 26, 0, X1_LANE_W);
+            x1_vu0_vmadd(X1_VU0_XYZW, 31, 31, 25);
+            x1_vu0_vclear(X1_VU0_W, 31);
+            x1_vu0_sqc2(31, pScratch);
+            x1_vu0_vftoi(X1_VU0_XYZW, 20, 31, 4);
+            x1_vu0_sqc2(20, pStore);
+            mask = (int)(x1_vu0_cfc2_clip() & 0x3f);
+            /* The newest clip judgement rejects particles outside the view. */
             if (mask != 0) {
                 continue;
             }
@@ -351,12 +315,9 @@ static void x1__Disp(XrgParticle *pPoints, unsigned int count, long long tex0, X
                 Quadword corner;
 
                 work[3].vec[1] = work[3].vec[0] = pPoints->appearance.vec[0] * 0.5f;
-                __asm__ __volatile__("lqc2 vf11, 0(%0)\n"
-                                     "vmulq.xyzw vf11, vf11, Q\n"
-                                     :
-                                     : "r"(pDir)
-                                     : "memory");
-                __asm__ __volatile__("sqc2 vf11, 0(%0)\n" : : "r"(pDir) : "memory");
+                x1_vu0_lqc2(11, pDir);
+                x1_vu0_vmulq(X1_VU0_XYZW, 11, 11);
+                x1_vu0_sqc2(11, pDir);
                 work[7].vec[0] = work[3].vec[0] * work[4].vec[0];
                 work[7].vec[1] = work[3].vec[1] * work[4].vec[1];
                 work[7].vec[2] = work[3].vec[2] * work[4].vec[2];
@@ -367,25 +328,19 @@ static void x1__Disp(XrgParticle *pPoints, unsigned int count, long long tex0, X
                 if (pPoints->appearance.word[3] != 0) {
                     work[7].vec[1] *= cosf(pPoints->appearance.vec[3]);
                 }
-                __asm__ __volatile__("lqc2 vf11, 0(%0)\n"
-                                     "vftoi4.xyzw vf11, vf11\n"
-                                     "sqc2 vf11, 0(%1)\n"
-                                     :
-                                     : "r"(pScale), "r"(pScale)
-                                     : "memory");
+                x1_vu0_lqc2(11, pScale);
+                x1_vu0_vftoi(X1_VU0_XYZW, 11, 11, 4);
+                x1_vu0_sqc2(11, pScale);
                 ix = work[7].word[0];
                 if ((unsigned int)(ix - 1) >= XRG_PARTICLE_SPRITE_HALF_MAX) {
                     continue;
                 }
                 work[12].vec[0] = pPoints->appearance.vec[1];
-                __asm__ __volatile__("lqc2 vf10, 0(%0)\n"
-                                     "lqc2 vf11, 0(%1)\n"
-                                     "vmulx.xyzw vf10, vf10, vf11x\n"
-                                     "vftoi0.xyzw vf10, vf10\n"
-                                     "sqc2 vf10, 0(%2)\n"
-                                     :
-                                     : "r"(pConst), "r"(pSprite), "r"(pSprite)
-                                     : "memory");
+                x1_vu0_lqc2(10, pConst);
+                x1_vu0_lqc2(11, pSprite);
+                x1_vu0_vmul_bc(X1_VU0_XYZW, 10, 10, 11, X1_LANE_X);
+                x1_vu0_vftoi(X1_VU0_XYZW, 10, 10, 0);
+                x1_vu0_sqc2(10, pSprite);
                 corner = work[5].quad;
                 work[8].quad = corner;
                 work[9].quad = corner;

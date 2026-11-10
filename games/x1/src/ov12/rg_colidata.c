@@ -7,6 +7,7 @@
 #include "ov12/rg_colidata.h"
 #include "ov12/rg_heap.h"
 #include "ov12/xrg_rand_int.h"
+#include "x1_vecmath.h"
 
 struct RgColiTriangle {
     RgVector m_vertices[3];
@@ -116,7 +117,8 @@ static void _AllocDataMemory(RgColiData *pData, int nCapa) {
     if (nCapa <= 0) {
         x1_assert_prog(x1_coliDataAssertCapacityPositive, x1_coliDataSourcePath, 0xAD);
     }
-    pData->m_pTriangles = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), nCapa * sizeof(RgColiTriangle), x1_coliDataSourcePath, 0xAE);
+    pData->m_pTriangles =
+        x1_RgHeapAlloc(x1_InstanceOfRgHeap(), nCapa * sizeof(RgColiTriangle), x1_coliDataSourcePath, 0xAE);
     if (pData->m_pTriangles == 0) {
         x1_assert_prog(x1_coliDataAssertTrianglesNotNil, x1_coliDataSourcePath, 0xAF);
     }
@@ -149,26 +151,20 @@ static int _CheckIntersectBall(RgColiData *pPoly, RgColiBall *pArg, RgColiBallRe
         pTriangle = &pPoly->m_pTriangles[i];
         pMatrix = pTriangle->m_planeMatrix;
         radius = pArg->m_radius;
-        __asm__ __volatile__("lqc2 $vf31, 0(%1)\n\t"
-                             "sqc2 $vf31, 0(%0)\n\t"
-                             :
-                             : "r"(&ball), "r"(pArg)
-                             : "memory");
+        x1_vu0_lqc2(31, pArg);
+        x1_vu0_sqc2(31, &ball);
         ball.w = 1.0f;
         /* Signed distances from the ball centre to the triangle's four planes. */
-        __asm__ __volatile__("lqc2 $vf2, 0(%2)\n\t"
-                             "lqc2 $vf3, 0(%1)\n\t"
-                             "lqc2 $vf4, 16(%1)\n\t"
-                             "lqc2 $vf5, 32(%1)\n\t"
-                             "lqc2 $vf6, 48(%1)\n\t"
-                             "vmulax.xyzw ACCxyzw, vf3xyzw, vf2x\n\t"
-                             "vmadday.xyzw ACCxyzw, vf4xyzw, vf2y\n\t"
-                             "vmaddaz.xyzw ACCxyzw, vf5xyzw, vf2z\n\t"
-                             "vmaddw.xyzw vf2xyzw, vf6xyzw, vf2w\n\t"
-                             "sqc2 $vf2, 0(%0)\n\t"
-                             :
-                             : "r"(&planeDistance), "r"(pTriangle->m_planeMatrix), "r"(&ball)
-                             : "memory");
+        x1_vu0_lqc2(2, &ball);
+        x1_vu0_lqc2(3, pTriangle->m_planeMatrix);
+        x1_vu0_lqc2(4, x1_offset_const(pTriangle->m_planeMatrix, 16));
+        x1_vu0_lqc2(5, x1_offset_const(pTriangle->m_planeMatrix, 32));
+        x1_vu0_lqc2(6, x1_offset_const(pTriangle->m_planeMatrix, 48));
+        x1_vu0_vmula_bc(X1_VU0_XYZW, 3, 2, X1_LANE_X);
+        x1_vu0_vmadda_bc(X1_VU0_XYZW, 4, 2, X1_LANE_Y);
+        x1_vu0_vmadda_bc(X1_VU0_XYZW, 5, 2, X1_LANE_Z);
+        x1_vu0_vmadd_bc(X1_VU0_XYZW, 2, 6, 2, X1_LANE_W);
+        x1_vu0_sqc2(2, &planeDistance);
         if (!(planeDistance.w < -radius || radius < planeDistance.w)) {
             status = RG_COLI_MISS_OUTSIDE_TRIANGLE;
             if (planeDistance.x >= 0.0f && planeDistance.y >= 0.0f && planeDistance.z >= 0.0f) {
@@ -280,9 +276,9 @@ RgColiData *x1_CreateRgColiDataQuadPrism(float width, float height) {
     pIndex += 1;
     for (i = RG_COLI_PRISM_QUADS - 1; i >= 0; i--, pIndex += 4) {
         x1_RgColiDataAddTriangle(pData, &vertices.m_vertices[pIndex[-1]], &vertices.m_vertices[pIndex[1]],
-                              &vertices.m_vertices[pIndex[0]]);
+                                 &vertices.m_vertices[pIndex[0]]);
         x1_RgColiDataAddTriangle(pData, &vertices.m_vertices[pIndex[0]], &vertices.m_vertices[pIndex[1]],
-                              &vertices.m_vertices[pIndex[2]]);
+                                 &vertices.m_vertices[pIndex[2]]);
     }
     return pData;
 }
@@ -355,79 +351,52 @@ int x1_RgColiDataVsRay(RgColiData *pData, RgColiSegment *pSegment, RgColiSegment
         float *pVertex1 = pTriangle->m_vertices[1];
 
         /* Triangle edge vectors; the side tests below use them. */
-        __asm__ __volatile__("lqc2 $vf30, 0(%1)\n\t"
-                             "lqc2 $vf31, 0(%2)\n\t"
-                             "vsub.xyzw $vf30, $vf30, $vf31\n\t"
-                             "sqc2 $vf30, 0(%0)\n\t"
-                             :
-                             : "r"(&edges[0]), "r"(pVertex1), "r"(pTriangle->m_vertices[0])
-                             : "memory", "$2");
-        __asm__ __volatile__("lqc2 $vf30, 0(%1)\n\t"
-                             "lqc2 $vf31, 0(%2)\n\t"
-                             "vsub.xyzw $vf30, $vf30, $vf31\n\t"
-                             "sqc2 $vf30, 0(%0)\n\t"
-                             :
-                             : "r"(&edges[1]), "r"(pTriangle->m_vertices[2]), "r"(pVertex1)
-                             : "memory", "$2");
-        __asm__ __volatile__("lqc2 $vf30, 0(%1)\n\t"
-                             "lqc2 $vf31, 0(%2)\n\t"
-                             "vsub.xyzw $vf30, $vf30, $vf31\n\t"
-                             "sqc2 $vf30, 0(%0)\n\t"
-                             :
-                             : "r"(&edges[2]), "r"(pTriangle->m_vertices[0]), "r"(pTriangle->m_vertices[2])
-                             : "memory", "$2");
+        x1_vu0_lqc2(30, pVertex1);
+        x1_vu0_lqc2(31, pTriangle->m_vertices[0]);
+        x1_vu0_vsub(X1_VU0_XYZW, 30, 30, 31);
+        x1_vu0_sqc2(30, &edges[0]);
+        x1_vu0_lqc2(30, pTriangle->m_vertices[2]);
+        x1_vu0_lqc2(31, pVertex1);
+        x1_vu0_vsub(X1_VU0_XYZW, 30, 30, 31);
+        x1_vu0_sqc2(30, &edges[1]);
+        x1_vu0_lqc2(30, pTriangle->m_vertices[0]);
+        x1_vu0_lqc2(31, pTriangle->m_vertices[2]);
+        x1_vu0_vsub(X1_VU0_XYZW, 30, 30, 31);
+        x1_vu0_sqc2(30, &edges[2]);
 
-        __asm__ __volatile__("lqc2 $vf30, 0(%1)\n\t"
-                             "lqc2 $vf31, 0(%2)\n\t"
-                             "vopmula.xyz ACCxyz, vf30xyz, vf31xyz\n\t"
-                             "vopmsub.xyz vf30xyz, vf31xyz, vf30xyz\n\t"
-                             "sqc2 $vf30, 0(%0)\n\t"
-                             :
-                             : "r"(&cross), "r"(&edges[0]), "r"(pVector)
-                             : "memory", "$2");
-        __asm__ __volatile__("lqc2 $vf30, 0(%1)\n\t"
-                             "lqc2 $vf31, 0(%2)\n\t"
-                             "vsub.xyzw $vf30, $vf30, $vf31\n\t"
-                             "sqc2 $vf30, 0(%0)\n\t"
-                             :
-                             : "r"(&offset), "r"(pSegment->m_start), "r"(pTriangle->m_vertices[0])
-                             : "memory", "$2");
+        x1_vu0_lqc2(30, &edges[0]);
+        x1_vu0_lqc2(31, pVector);
+        x1_vu0_vopmula(X1_VU0_XYZ, 30, 31);
+        x1_vu0_vopmsub(X1_VU0_XYZ, 30, 31, 30);
+        x1_vu0_sqc2(30, &cross);
+        x1_vu0_lqc2(30, pSegment->m_start);
+        x1_vu0_lqc2(31, pTriangle->m_vertices[0]);
+        x1_vu0_vsub(X1_VU0_XYZW, 30, 30, 31);
+        x1_vu0_sqc2(30, &offset);
         if (offset.x * cross.x + offset.y * cross.y + offset.z * cross.z <= -RG_COLI_EPSILON) {
             status = RG_COLI_MISS_OUTSIDE_TRIANGLE;
         } else {
-            __asm__ __volatile__("lqc2 $vf30, 0(%1)\n\t"
-                                 "lqc2 $vf31, 0(%2)\n\t"
-                                 "vopmula.xyz ACCxyz, vf30xyz, vf31xyz\n\t"
-                                 "vopmsub.xyz vf30xyz, vf31xyz, vf30xyz\n\t"
-                                 "sqc2 $vf30, 0(%0)\n\t"
-                                 :
-                                 : "r"(&cross), "r"(&edges[1]), "r"(pVector)
-                                 : "memory", "$2");
-            __asm__ __volatile__("lqc2 $vf30, 0(%1)\n\t"
-                                 "lqc2 $vf31, 0(%2)\n\t"
-                                 "vsub.xyzw $vf30, $vf30, $vf31\n\t"
-                                 "sqc2 $vf30, 0(%0)\n\t"
-                                 :
-                                 : "r"(&offset), "r"(pSegment->m_start), "r"(pVertex1)
-                                 : "memory", "$2");
+            x1_vu0_lqc2(30, &edges[1]);
+            x1_vu0_lqc2(31, pVector);
+            x1_vu0_vopmula(X1_VU0_XYZ, 30, 31);
+            x1_vu0_vopmsub(X1_VU0_XYZ, 30, 31, 30);
+            x1_vu0_sqc2(30, &cross);
+            x1_vu0_lqc2(30, pSegment->m_start);
+            x1_vu0_lqc2(31, pVertex1);
+            x1_vu0_vsub(X1_VU0_XYZW, 30, 30, 31);
+            x1_vu0_sqc2(30, &offset);
             if (offset.x * cross.x + offset.y * cross.y + offset.z * cross.z <= -RG_COLI_EPSILON) {
                 status = RG_COLI_MISS_OUTSIDE_TRIANGLE;
             } else {
-                __asm__ __volatile__("lqc2 $vf30, 0(%1)\n\t"
-                                     "lqc2 $vf31, 0(%2)\n\t"
-                                     "vopmula.xyz ACCxyz, vf30xyz, vf31xyz\n\t"
-                                     "vopmsub.xyz vf30xyz, vf31xyz, vf30xyz\n\t"
-                                     "sqc2 $vf30, 0(%0)\n\t"
-                                     :
-                                     : "r"(&cross), "r"(&edges[2]), "r"(pVector)
-                                     : "memory", "$2");
-                __asm__ __volatile__("lqc2 $vf30, 0(%1)\n\t"
-                                     "lqc2 $vf31, 0(%2)\n\t"
-                                     "vsub.xyzw $vf30, $vf30, $vf31\n\t"
-                                     "sqc2 $vf30, 0(%0)\n\t"
-                                     :
-                                     : "r"(&offset), "r"(pSegment->m_start), "r"(pTriangle->m_vertices[2])
-                                     : "memory", "$2");
+                x1_vu0_lqc2(30, &edges[2]);
+                x1_vu0_lqc2(31, pVector);
+                x1_vu0_vopmula(X1_VU0_XYZ, 30, 31);
+                x1_vu0_vopmsub(X1_VU0_XYZ, 30, 31, 30);
+                x1_vu0_sqc2(30, &cross);
+                x1_vu0_lqc2(30, pSegment->m_start);
+                x1_vu0_lqc2(31, pTriangle->m_vertices[2]);
+                x1_vu0_vsub(X1_VU0_XYZW, 30, 30, 31);
+                x1_vu0_sqc2(30, &offset);
                 if (offset.x * cross.x + offset.y * cross.y + offset.z * cross.z <= -RG_COLI_EPSILON) {
                     status = RG_COLI_MISS_OUTSIDE_TRIANGLE;
                 } else {
@@ -450,11 +419,8 @@ int x1_RgColiDataVsRay(RgColiData *pData, RgColiSegment *pSegment, RgColiSegment
             }
         }
         if (status >= 0) {
-            __asm__ __volatile__("lqc2 $vf31, 0(%1)\n\t"
-                                 "sqc2 $vf31, 0(%0)\n\t"
-                                 :
-                                 : "r"(pResult), "r"(pPlane)
-                                 : "memory", "$2");
+            x1_vu0_lqc2(31, pPlane);
+            x1_vu0_sqc2(31, pResult);
             pResult->m_fraction = fraction;
             return 1;
         }
@@ -463,13 +429,13 @@ int x1_RgColiDataVsRay(RgColiData *pData, RgColiSegment *pSegment, RgColiSegment
 }
 
 const RgColiQuadVertices x1_coliDataQuadPrismVertexTable = {{{-1.0f, 0.0f, -1.0f, 1.0f},
-                                                          {1.0f, 0.0f, -1.0f, 1.0f},
-                                                          {-1.0f, 0.0f, 1.0f, 1.0f},
-                                                          {1.0f, 0.0f, 1.0f, 1.0f},
-                                                          {-1.0f, 1.0f, -1.0f, 1.0f},
-                                                          {1.0f, 1.0f, -1.0f, 1.0f},
-                                                          {-1.0f, 1.0f, 1.0f, 1.0f},
-                                                          {1.0f, 1.0f, 1.0f, 1.0f}}};
+                                                             {1.0f, 0.0f, -1.0f, 1.0f},
+                                                             {-1.0f, 0.0f, 1.0f, 1.0f},
+                                                             {1.0f, 0.0f, 1.0f, 1.0f},
+                                                             {-1.0f, 1.0f, -1.0f, 1.0f},
+                                                             {1.0f, 1.0f, -1.0f, 1.0f},
+                                                             {-1.0f, 1.0f, 1.0f, 1.0f},
+                                                             {1.0f, 1.0f, 1.0f, 1.0f}}};
 
 const RgColiQuadIndices x1_coliDataQuadPrismIndexTable = {
     .m_quads = {{1, 0, 3, 2}, {4, 5, 6, 7}, {5, 4, 1, 0}, {7, 5, 3, 1}, {6, 7, 2, 3}, {4, 6, 0, 2}}};

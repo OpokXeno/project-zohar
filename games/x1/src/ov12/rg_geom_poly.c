@@ -9,6 +9,7 @@
 #include "ov12/rg_geom_poly.h"
 #include "ov12/rg_heap.h"
 #include "ov12/xrg_rand_int.h"
+#include "x1_vecmath.h"
 
 const char x1_geomPolyAssertDataNotNil[16] = "pData != NIL";
 
@@ -151,32 +152,26 @@ int x1_RgGeomPolyCheckRay(RgGeom *pPoly, RgColiSegment *pOrgArg, RgColiSegmentHi
     pOrgArg->m_start[3] = 1.0f;
     pOrgArg->m_vector[3] = 0.0f;
     /* Transforms the segment start and then its vector by inverseLocal on VU0. */
-    __asm__ __volatile__("lqc2 $vf2, 0(%1)\n\t"
-                         "lqc2 $vf3, 0(%2)\n\t"
-                         "lqc2 $vf4, 16(%2)\n\t"
-                         "lqc2 $vf5, 32(%2)\n\t"
-                         "lqc2 $vf6, 48(%2)\n\t"
-                         "vmulax.xyzw ACCxyzw, vf3xyzw, vf2x\n\t"
-                         "vmadday.xyzw ACCxyzw, vf4xyzw, vf2y\n\t"
-                         "vmaddaz.xyzw ACCxyzw, vf5xyzw, vf2z\n\t"
-                         "vmaddw.xyzw vf2xyzw, vf6xyzw, vf2w\n\t"
-                         "sqc2 $vf2, 0(%0)\n\t"
-                         :
-                         : "r"(ray.m_start), "r"(pOrgArg->m_start), "r"(poly->inverseLocal)
-                         : "memory");
-    __asm__ __volatile__("lqc2 $vf2, 0(%1)\n\t"
-                         "lqc2 $vf3, 0(%2)\n\t"
-                         "lqc2 $vf4, 16(%2)\n\t"
-                         "lqc2 $vf5, 32(%2)\n\t"
-                         "lqc2 $vf6, 48(%2)\n\t"
-                         "vmulax.xyzw ACCxyzw, vf3xyzw, vf2x\n\t"
-                         "vmadday.xyzw ACCxyzw, vf4xyzw, vf2y\n\t"
-                         "vmaddaz.xyzw ACCxyzw, vf5xyzw, vf2z\n\t"
-                         "vmaddw.xyzw vf2xyzw, vf6xyzw, vf2w\n\t"
-                         "sqc2 $vf2, 0(%0)\n\t"
-                         :
-                         : "r"(ray.m_vector), "r"(pOrgArg->m_vector), "r"(poly->inverseLocal)
-                         : "memory");
+    x1_vu0_lqc2(2, pOrgArg->m_start);
+    x1_vu0_lqc2(3, poly->inverseLocal);
+    x1_vu0_lqc2(4, x1_offset_const(poly->inverseLocal, 16));
+    x1_vu0_lqc2(5, x1_offset_const(poly->inverseLocal, 32));
+    x1_vu0_lqc2(6, x1_offset_const(poly->inverseLocal, 48));
+    x1_vu0_vmula_bc(X1_VU0_XYZW, 3, 2, X1_LANE_X);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 4, 2, X1_LANE_Y);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 5, 2, X1_LANE_Z);
+    x1_vu0_vmadd_bc(X1_VU0_XYZW, 2, 6, 2, X1_LANE_W);
+    x1_vu0_sqc2(2, ray.m_start);
+    x1_vu0_lqc2(2, pOrgArg->m_vector);
+    x1_vu0_lqc2(3, poly->inverseLocal);
+    x1_vu0_lqc2(4, x1_offset_const(poly->inverseLocal, 16));
+    x1_vu0_lqc2(5, x1_offset_const(poly->inverseLocal, 32));
+    x1_vu0_lqc2(6, x1_offset_const(poly->inverseLocal, 48));
+    x1_vu0_vmula_bc(X1_VU0_XYZW, 3, 2, X1_LANE_X);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 4, 2, X1_LANE_Y);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 5, 2, X1_LANE_Z);
+    x1_vu0_vmadd_bc(X1_VU0_XYZW, 2, 6, 2, X1_LANE_W);
+    x1_vu0_sqc2(2, ray.m_vector);
 
     /* Tests the local segment against the collision data. */
     if (x1_RgColiDataVsRay(poly->coliData, &ray, pResult) == 0) {
@@ -185,18 +180,15 @@ int x1_RgGeomPolyCheckRay(RgGeom *pPoly, RgColiSegment *pOrgArg, RgColiSegmentHi
 
     pResult->m_plane[3] = 0.0f;
     /* Moves the hit plane back out with the local matrix. */
-    __asm__ __volatile__("lqc2 $vf2, 0(%1)\n\t"
-                         "lqc2 $vf3, 0(%2)\n\t"
-                         "lqc2 $vf4, 16(%2)\n\t"
-                         "lqc2 $vf5, 32(%2)\n\t"
-                         "lqc2 $vf6, 48(%2)\n\t"
-                         "vmulax.xyzw ACCxyzw, vf3xyzw, vf2x\n\t"
-                         "vmadday.xyzw ACCxyzw, vf4xyzw, vf2y\n\t"
-                         "vmaddaz.xyzw ACCxyzw, vf5xyzw, vf2z\n\t"
-                         "vmaddw.xyzw vf2xyzw, vf6xyzw, vf2w\n\t"
-                         "sqc2 $vf2, 0(%0)\n\t"
-                         :
-                         : "r"(pResult->m_plane), "r"(pResult->m_plane), "r"(poly->local)
-                         : "memory");
+    x1_vu0_lqc2(2, pResult->m_plane);
+    x1_vu0_lqc2(3, poly->local);
+    x1_vu0_lqc2(4, x1_offset_const(poly->local, 16));
+    x1_vu0_lqc2(5, x1_offset_const(poly->local, 32));
+    x1_vu0_lqc2(6, x1_offset_const(poly->local, 48));
+    x1_vu0_vmula_bc(X1_VU0_XYZW, 3, 2, X1_LANE_X);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 4, 2, X1_LANE_Y);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 5, 2, X1_LANE_Z);
+    x1_vu0_vmadd_bc(X1_VU0_XYZW, 2, 6, 2, X1_LANE_W);
+    x1_vu0_sqc2(2, pResult->m_plane);
     return 1;
 }

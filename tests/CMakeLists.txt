@@ -154,6 +154,12 @@ if(TARGET zohar_x1_main)
     add_test(NAME test_x1_boot COMMAND test_x1_boot ${CMAKE_CURRENT_BINARY_DIR})
     set_tests_properties(test_x1_boot PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu TIMEOUT 300)
 
+    # The game math library and the clip tests.
+    add_executable(test_x1_mmath test_x1_mmath.c)
+    target_link_libraries(test_x1_mmath PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base)
+    target_include_directories(test_x1_mmath PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main)
+    add_test(NAME test_x1_mmath COMMAND test_x1_mmath)
+
     # Overlay data restore, with stand-in files compiled the way the overlays' files are.
     foreach(_ov 01 12)
         math(EXPR _number "${_ov}")

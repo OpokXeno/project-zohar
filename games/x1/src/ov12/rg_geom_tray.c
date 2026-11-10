@@ -8,6 +8,7 @@
 #include "ov12/rg_geom_tray.h"
 #include "ov12/rg_heap.h"
 #include "ov12/xrg_rand_int.h"
+#include "x1_vecmath.h"
 
 /* Defined at the end of this file. */
 extern const char x1_geomTrayAssertTrayNotNil[];
@@ -107,16 +108,10 @@ static int _CalcIntersect(RgVector clipped_position, RgVector last_contact, RgVe
 
     hit_axes = 0;
     hit_count = 0;
-    __asm__ __volatile__("lqc2 vf31, 0(%1)\n\t"
-                         "sqc2 vf31, 0(%0)\n\t"
-                         :
-                         : "r"(current_position), "r"(end_position)
-                         : "memory");
-    __asm__ __volatile__("lqc2 vf31, 0(%1)\n\t"
-                         "sqc2 vf31, 0(%0)\n\t"
-                         :
-                         : "r"(last_contact), "r"(current_position)
-                         : "memory");
+    x1_vu0_lqc2(31, end_position);
+    x1_vu0_sqc2(31, current_position);
+    x1_vu0_lqc2(31, current_position);
+    x1_vu0_sqc2(31, last_contact);
 
     /* Z bounds: the lower bound first, then the upper bound. */
     x1_XrgSubVectorXYZ(&movement.x, current_position, start_position);
@@ -136,11 +131,8 @@ static int _CalcIntersect(RgVector clipped_position, RgVector last_contact, RgVe
 
     if ((hit_axes & RG_GEOM_TRAY_HIT_Z_LOW) == 0 && current_position[2] < radius - height) {
         current_position[2] = radius - height;
-        __asm__ __volatile__("lqc2 vf31, 0(%1)\n\t"
-                             "sqc2 vf31, 0(%0)\n\t"
-                             :
-                             : "r"(last_contact), "r"(current_position)
-                             : "memory");
+        x1_vu0_lqc2(31, current_position);
+        x1_vu0_sqc2(31, last_contact);
         last_contact[2] -= radius;
         x1_XrgSetVectorXYZ(normals[hit_count], 0.0f, 0.0f, 1.0f);
         hit_count++;
@@ -163,11 +155,8 @@ static int _CalcIntersect(RgVector clipped_position, RgVector last_contact, RgVe
     }
     if ((hit_axes & RG_GEOM_TRAY_HIT_Z_HIGH) == 0 && current_position[2] > height - radius) {
         current_position[2] = height - radius;
-        __asm__ __volatile__("lqc2 vf31, 0(%1)\n\t"
-                             "sqc2 vf31, 0(%0)\n\t"
-                             :
-                             : "r"(last_contact), "r"(current_position)
-                             : "memory");
+        x1_vu0_lqc2(31, current_position);
+        x1_vu0_sqc2(31, last_contact);
         last_contact[2] += radius;
         x1_XrgSetVectorXYZ(normals[hit_count], 0.0f, 0.0f, -1.0f);
         hit_count++;
@@ -191,11 +180,8 @@ static int _CalcIntersect(RgVector clipped_position, RgVector last_contact, RgVe
     }
     if ((hit_axes & RG_GEOM_TRAY_HIT_X_LOW) == 0 && current_position[0] < radius - width) {
         current_position[0] = radius - width;
-        __asm__ __volatile__("lqc2 vf31, 0(%1)\n\t"
-                             "sqc2 vf31, 0(%0)\n\t"
-                             :
-                             : "r"(last_contact), "r"(current_position)
-                             : "memory");
+        x1_vu0_lqc2(31, current_position);
+        x1_vu0_sqc2(31, last_contact);
         last_contact[0] -= radius;
         x1_XrgSetVectorXYZ(normals[hit_count], 1.0f, 0.0f, 0.0f);
         hit_count++;
@@ -218,11 +204,8 @@ static int _CalcIntersect(RgVector clipped_position, RgVector last_contact, RgVe
     }
     if ((hit_axes & RG_GEOM_TRAY_HIT_X_HIGH) == 0 && current_position[0] > width - radius) {
         current_position[0] = width - radius;
-        __asm__ __volatile__("lqc2 vf31, 0(%1)\n\t"
-                             "sqc2 vf31, 0(%0)\n\t"
-                             :
-                             : "r"(last_contact), "r"(current_position)
-                             : "memory");
+        x1_vu0_lqc2(31, current_position);
+        x1_vu0_sqc2(31, last_contact);
         last_contact[0] += radius;
         x1_XrgSetVectorXYZ(normals[hit_count], -1.0f, 0.0f, 0.0f);
         hit_count++;
@@ -232,21 +215,15 @@ static int _CalcIntersect(RgVector clipped_position, RgVector last_contact, RgVe
     /* Floor (y). */
     if ((hit_axes & RG_GEOM_TRAY_HIT_FLOOR) == 0 && current_position[1] < radius) {
         current_position[1] = radius;
-        __asm__ __volatile__("lqc2 vf31, 0(%1)\n\t"
-                             "sqc2 vf31, 0(%0)\n\t"
-                             :
-                             : "r"(last_contact), "r"(current_position)
-                             : "memory");
+        x1_vu0_lqc2(31, current_position);
+        x1_vu0_sqc2(31, last_contact);
         last_contact[1] = 0.0f;
         x1_XrgSetVectorXYZ(normals[hit_count], 0.0f, 1.0f, 0.0f);
         hit_count++;
     }
 
-    __asm__ __volatile__("lqc2 vf31, 0(%1)\n\t"
-                         "sqc2 vf31, 0(%0)\n\t"
-                         :
-                         : "r"(clipped_position), "r"(current_position)
-                         : "memory");
+    x1_vu0_lqc2(31, current_position);
+    x1_vu0_sqc2(31, clipped_position);
     return hit_count;
 }
 
@@ -277,92 +254,71 @@ int x1_RgGeomTrayCheckBall(RgGeomTray *tray, RgGeomBall *ball, RgGeomTrayContact
     }
 
     /* Bring both path endpoints into tray-local space. */
-    __asm__ __volatile__("lqc2 $vf31, 0(%1)\n\t"
-                         "sqc2 $vf31, 0(%0)\n\t"
-                         :
-                         : "r"(start_position), "r"(ball->point.oldPosition)
-                         : "memory");
-    __asm__ __volatile__("lqc2 $vf31, 0(%1)\n\t"
-                         "sqc2 $vf31, 0(%0)\n\t"
-                         :
-                         : "r"(end_position), "r"(ball->point.position)
-                         : "memory");
+    x1_vu0_lqc2(31, ball->point.oldPosition);
+    x1_vu0_sqc2(31, start_position);
+    x1_vu0_lqc2(31, ball->point.position);
+    x1_vu0_sqc2(31, end_position);
 
-    __asm__ __volatile__("lqc2 $vf2, 0(%0)\n\t"
-                         "lqc2 $vf3, 0(%1)\n\t"
-                         "lqc2 $vf4, 16(%1)\n\t"
-                         "lqc2 $vf5, 32(%1)\n\t"
-                         "lqc2 $vf6, 48(%1)\n\t"
-                         "vmulax.xyzw ACCxyzw, vf3xyzw, vf2x\n\t"
-                         "vmadday.xyzw ACCxyzw, vf4xyzw, vf2y\n\t"
-                         "vmaddaz.xyzw ACCxyzw, vf5xyzw, vf2z\n\t"
-                         "vmaddw.xyzw vf2xyzw, vf6xyzw, vf2w\n\t"
-                         "sqc2 $vf2, 0(%0)\n\t"
-                         :
-                         : "r"(start_position), "r"(tray->inverseLocal)
-                         : "memory");
-    __asm__ __volatile__("lqc2 $vf2, 0(%0)\n\t"
-                         "lqc2 $vf3, 0(%1)\n\t"
-                         "lqc2 $vf4, 16(%1)\n\t"
-                         "lqc2 $vf5, 32(%1)\n\t"
-                         "lqc2 $vf6, 48(%1)\n\t"
-                         "vmulax.xyzw ACCxyzw, vf3xyzw, vf2x\n\t"
-                         "vmadday.xyzw ACCxyzw, vf4xyzw, vf2y\n\t"
-                         "vmaddaz.xyzw ACCxyzw, vf5xyzw, vf2z\n\t"
-                         "vmaddw.xyzw vf2xyzw, vf6xyzw, vf2w\n\t"
-                         "sqc2 $vf2, 0(%0)\n\t"
-                         :
-                         : "r"(end_position), "r"(tray->inverseLocal)
-                         : "memory");
+    x1_vu0_lqc2(2, start_position);
+    x1_vu0_lqc2(3, tray->inverseLocal);
+    x1_vu0_lqc2(4, x1_offset_const(tray->inverseLocal, 16));
+    x1_vu0_lqc2(5, x1_offset_const(tray->inverseLocal, 32));
+    x1_vu0_lqc2(6, x1_offset_const(tray->inverseLocal, 48));
+    x1_vu0_vmula_bc(X1_VU0_XYZW, 3, 2, X1_LANE_X);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 4, 2, X1_LANE_Y);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 5, 2, X1_LANE_Z);
+    x1_vu0_vmadd_bc(X1_VU0_XYZW, 2, 6, 2, X1_LANE_W);
+    x1_vu0_sqc2(2, start_position);
+    x1_vu0_lqc2(2, end_position);
+    x1_vu0_lqc2(3, tray->inverseLocal);
+    x1_vu0_lqc2(4, x1_offset_const(tray->inverseLocal, 16));
+    x1_vu0_lqc2(5, x1_offset_const(tray->inverseLocal, 32));
+    x1_vu0_lqc2(6, x1_offset_const(tray->inverseLocal, 48));
+    x1_vu0_vmula_bc(X1_VU0_XYZW, 3, 2, X1_LANE_X);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 4, 2, X1_LANE_Y);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 5, 2, X1_LANE_Z);
+    x1_vu0_vmadd_bc(X1_VU0_XYZW, 2, 6, 2, X1_LANE_W);
+    x1_vu0_sqc2(2, end_position);
 
     /* Clip the path in tray-local space. */
     contact->hit_count = _CalcIntersect(clipped_position, last_contact, start_position, end_position, contact->normals,
                                         tray->width, tray->height, ball->radius);
 
     /* Bring the last contact point, then the clipped position, back to world space. */
-    __asm__ __volatile__("lqc2 $vf2, 0(%1)\n\t"
-                         "lqc2 $vf3, 0(%2)\n\t"
-                         "lqc2 $vf4, 16(%2)\n\t"
-                         "lqc2 $vf5, 32(%2)\n\t"
-                         "lqc2 $vf6, 48(%2)\n\t"
-                         "vmulax.xyzw ACCxyzw, vf3xyzw, vf2x\n\t"
-                         "vmadday.xyzw ACCxyzw, vf4xyzw, vf2y\n\t"
-                         "vmaddaz.xyzw ACCxyzw, vf5xyzw, vf2z\n\t"
-                         "vmaddw.xyzw vf2xyzw, vf6xyzw, vf2w\n\t"
-                         "sqc2 $vf2, 0(%0)\n\t"
-                         :
-                         : "r"(contact->last_contact), "r"(last_contact), "r"(tray->local)
-                         : "memory");
-    __asm__ __volatile__("lqc2 $vf2, 0(%1)\n\t"
-                         "lqc2 $vf3, 0(%2)\n\t"
-                         "lqc2 $vf4, 16(%2)\n\t"
-                         "lqc2 $vf5, 32(%2)\n\t"
-                         "lqc2 $vf6, 48(%2)\n\t"
-                         "vmulax.xyzw ACCxyzw, vf3xyzw, vf2x\n\t"
-                         "vmadday.xyzw ACCxyzw, vf4xyzw, vf2y\n\t"
-                         "vmaddaz.xyzw ACCxyzw, vf5xyzw, vf2z\n\t"
-                         "vmaddw.xyzw vf2xyzw, vf6xyzw, vf2w\n\t"
-                         "sqc2 $vf2, 0(%0)\n\t"
-                         :
-                         : "r"(contact->clipped_position), "r"(clipped_position), "r"(tray->local)
-                         : "memory");
+    x1_vu0_lqc2(2, last_contact);
+    x1_vu0_lqc2(3, tray->local);
+    x1_vu0_lqc2(4, x1_offset_const(tray->local, 16));
+    x1_vu0_lqc2(5, x1_offset_const(tray->local, 32));
+    x1_vu0_lqc2(6, x1_offset_const(tray->local, 48));
+    x1_vu0_vmula_bc(X1_VU0_XYZW, 3, 2, X1_LANE_X);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 4, 2, X1_LANE_Y);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 5, 2, X1_LANE_Z);
+    x1_vu0_vmadd_bc(X1_VU0_XYZW, 2, 6, 2, X1_LANE_W);
+    x1_vu0_sqc2(2, contact->last_contact);
+    x1_vu0_lqc2(2, clipped_position);
+    x1_vu0_lqc2(3, tray->local);
+    x1_vu0_lqc2(4, x1_offset_const(tray->local, 16));
+    x1_vu0_lqc2(5, x1_offset_const(tray->local, 32));
+    x1_vu0_lqc2(6, x1_offset_const(tray->local, 48));
+    x1_vu0_vmula_bc(X1_VU0_XYZW, 3, 2, X1_LANE_X);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 4, 2, X1_LANE_Y);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 5, 2, X1_LANE_Z);
+    x1_vu0_vmadd_bc(X1_VU0_XYZW, 2, 6, 2, X1_LANE_W);
+    x1_vu0_sqc2(2, contact->clipped_position);
 
     /* Each contact normal is transformed to world space; its w lane is cleared first. */
     for (i = 0; i < contact->hit_count; i++) {
         contact->normals[i][3] = 0.0f;
-        __asm__ __volatile__("lqc2 $vf2, 0(%1)\n\t"
-                             "lqc2 $vf3, 0(%2)\n\t"
-                             "lqc2 $vf4, 16(%2)\n\t"
-                             "lqc2 $vf5, 32(%2)\n\t"
-                             "lqc2 $vf6, 48(%2)\n\t"
-                             "vmulax.xyzw ACCxyzw, vf3xyzw, vf2x\n\t"
-                             "vmadday.xyzw ACCxyzw, vf4xyzw, vf2y\n\t"
-                             "vmaddaz.xyzw ACCxyzw, vf5xyzw, vf2z\n\t"
-                             "vmaddw.xyzw vf2xyzw, vf6xyzw, vf2w\n\t"
-                             "sqc2 $vf2, 0(%0)\n\t"
-                             :
-                             : "r"(contact->normals[i]), "r"(contact->normals[i]), "r"(tray->local)
-                             : "memory");
+        x1_vu0_lqc2(2, contact->normals[i]);
+        x1_vu0_lqc2(3, tray->local);
+        x1_vu0_lqc2(4, x1_offset_const(tray->local, 16));
+        x1_vu0_lqc2(5, x1_offset_const(tray->local, 32));
+        x1_vu0_lqc2(6, x1_offset_const(tray->local, 48));
+        x1_vu0_vmula_bc(X1_VU0_XYZW, 3, 2, X1_LANE_X);
+        x1_vu0_vmadda_bc(X1_VU0_XYZW, 4, 2, X1_LANE_Y);
+        x1_vu0_vmadda_bc(X1_VU0_XYZW, 5, 2, X1_LANE_Z);
+        x1_vu0_vmadd_bc(X1_VU0_XYZW, 2, 6, 2, X1_LANE_W);
+        x1_vu0_sqc2(2, contact->normals[i]);
     }
 
     return contact->hit_count != 0;

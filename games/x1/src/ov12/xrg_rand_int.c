@@ -4,6 +4,7 @@
 #include "common.h"
 #include "shared.h"
 #include "ov12/xrg_rand_int.h"
+#include "x1_vecmath.h"
 
 /* rand() and libm come from the newlib runtime; this file only calls them. */
 
@@ -202,25 +203,24 @@ void x1_XrgUnitMatrix(RgMatrix destination) {
 
 /* Multiplies left and right on VU0 into destination, one row of right per pass. */
 void x1_XrgMulMatrix(RgMatrix destination, RgMatrix left, RgMatrix right) {
-    __asm__ __volatile__("lqc2 vf4,0(%2)\n\t"
-                         "lqc2 vf5,16(%2)\n\t"
-                         "lqc2 vf6,32(%2)\n\t"
-                         "lqc2 vf7,48(%2)\n\t"
-                         "addiu $7,$0,4\n"
-                         "1:\n\t"
-                         "lqc2 vf8,0(%1)\n\t"
-                         "vmulax.xyzw ACCxyzw,vf4xyzw,vf8x\n\t"
-                         "vmadday.xyzw ACCxyzw,vf5xyzw,vf8y\n\t"
-                         "vmaddaz.xyzw ACCxyzw,vf6xyzw,vf8z\n\t"
-                         "vmaddw.xyzw vf9xyzw,vf7xyzw,vf8w\n\t"
-                         "sqc2 vf9,0(%0)\n\t"
-                         "addi $7,$7,-1\n\t"
-                         "addi %1,%1,16\n\t"
-                         "addi %0,%0,16\n\t"
-                         "bne $0,$7,1b"
-                         : "+r"(destination), "+r"(right)
-                         : "r"(left)
-                         : "$7", "memory");
+    int rows;
+
+    x1_vu0_lqc2(4, left);
+    x1_vu0_lqc2(5, x1_offset_const(left, 16));
+    x1_vu0_lqc2(6, x1_offset_const(left, 32));
+    x1_vu0_lqc2(7, x1_offset_const(left, 48));
+    rows = 4;
+    do {
+        x1_vu0_lqc2(8, right);
+        x1_vu0_vmula_bc(X1_VU0_XYZW, 4, 8, X1_LANE_X);
+        x1_vu0_vmadda_bc(X1_VU0_XYZW, 5, 8, X1_LANE_Y);
+        x1_vu0_vmadda_bc(X1_VU0_XYZW, 6, 8, X1_LANE_Z);
+        x1_vu0_vmadd_bc(X1_VU0_XYZW, 9, 7, 8, X1_LANE_W);
+        x1_vu0_sqc2(9, destination);
+        rows -= 1;
+        right += 4;
+        destination += 4;
+    } while (rows != 0);
 }
 
 void x1_XrgTransMatrix(RgMatrix destination, RgMatrix source, RgVector translation) {
@@ -291,37 +291,31 @@ void x1_XrgRandVectorRange(RgVector destination, float pitchRange, float yawRang
  * then rows 1-3 times y, z and the source vector's own w, the same shape as
  * xglVectorMulMat (src/main/xgl_2.c). */
 void x1_XrgApplyVector(RgVector destination, RgMatrix matrix, RgVector vector) {
-    __asm__ __volatile__("lqc2 vf31, 0(%0)\n\t"
-                         "lqc2 vf27, 0(%1)\n\t"
-                         "lqc2 vf28, 16(%1)\n\t"
-                         "lqc2 vf29, 32(%1)\n\t"
-                         "lqc2 vf30, 48(%1)\n\t"
-                         "vmulax.xyzw ACC, vf27, vf31x\n\t"
-                         "vmadday.xyzw ACC, vf28, vf31y\n\t"
-                         "vmaddaz.xyzw ACC, vf29, vf31z\n\t"
-                         "vmaddw.xyzw vf31, vf30, vf31w\n\t"
-                         "sqc2 vf31, 0(%2)"
-                         :
-                         : "r"(vector), "r"(matrix), "r"(destination)
-                         : "memory");
+    x1_vu0_lqc2(31, vector);
+    x1_vu0_lqc2(27, matrix);
+    x1_vu0_lqc2(28, x1_offset_const(matrix, 16));
+    x1_vu0_lqc2(29, x1_offset_const(matrix, 32));
+    x1_vu0_lqc2(30, x1_offset_const(matrix, 48));
+    x1_vu0_vmula_bc(X1_VU0_XYZW, 27, 31, X1_LANE_X);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 28, 31, X1_LANE_Y);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 29, 31, X1_LANE_Z);
+    x1_vu0_vmadd_bc(X1_VU0_XYZW, 31, 30, 31, X1_LANE_W);
+    x1_vu0_sqc2(31, destination);
 }
 
 /* Unlike XrgApplyVector, the final vmaddw writes only vf31's xyz lanes, so
  * the result keeps the source vector's own w component unchanged. */
 void x1_XrgRotVector(RgVector destination, RgMatrix matrix, RgVector vector) {
-    __asm__ __volatile__("lqc2 vf31, 0(%0)\n\t"
-                         "lqc2 vf27, 0(%1)\n\t"
-                         "lqc2 vf28, 16(%1)\n\t"
-                         "lqc2 vf29, 32(%1)\n\t"
-                         "lqc2 vf30, 48(%1)\n\t"
-                         "vmulax.xyz ACC, vf27, vf31x\n\t"
-                         "vmadday.xyz ACC, vf28, vf31y\n\t"
-                         "vmaddaz.xyz ACC, vf29, vf31z\n\t"
-                         "vmaddw.xyz vf31, vf30, vf0w\n\t"
-                         "sqc2 vf31, 0(%2)"
-                         :
-                         : "r"(vector), "r"(matrix), "r"(destination)
-                         : "memory");
+    x1_vu0_lqc2(31, vector);
+    x1_vu0_lqc2(27, matrix);
+    x1_vu0_lqc2(28, x1_offset_const(matrix, 16));
+    x1_vu0_lqc2(29, x1_offset_const(matrix, 32));
+    x1_vu0_lqc2(30, x1_offset_const(matrix, 48));
+    x1_vu0_vmula_bc(X1_VU0_XYZ, 27, 31, X1_LANE_X);
+    x1_vu0_vmadda_bc(X1_VU0_XYZ, 28, 31, X1_LANE_Y);
+    x1_vu0_vmadda_bc(X1_VU0_XYZ, 29, 31, X1_LANE_Z);
+    x1_vu0_vmadd_bc(X1_VU0_XYZ, 31, 30, 0, X1_LANE_W);
+    x1_vu0_sqc2(31, destination);
 }
 
 /*

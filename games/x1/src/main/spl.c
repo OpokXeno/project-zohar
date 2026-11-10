@@ -19,7 +19,7 @@ float x1_minCardinalInterval = 9.9999999747524271e-07f;
  * coefficients, 2 weights the points by accumulated length, 3 does both.
  */
 void x1_SPL_init(SplineState *spline, unsigned int weight_mode, const float *samples, unsigned int sample_count,
-              unsigned int component_count) {
+                 unsigned int component_count) {
     spline->component_count = component_count;
     spline->weight_mode = (unsigned short)weight_mode;
     spline->samples = samples;
@@ -123,7 +123,7 @@ static void setWeightIndex(SplinePoint *points, int count) {
  * already carry weights, then prepares the coefficients for interpolation_mode.
  */
 void x1_SPL_init2(SplineState *spline, int interpolation_mode, float *samples, int sample_count,
-               unsigned int component_count) {
+                  unsigned int component_count) {
     if ((spline->first_key & SPL_KEY_KIND_MASK) != SPL_KEY_KIND_WEIGHTED) {
         unsigned short weight_scheme = spline->first_key & SPL_KEY_SCHEME_MASK;
         interpolation_mode += 2;
@@ -270,12 +270,10 @@ float x1_SPL_getValue(void *spline, int index, float frame) {
     switch (selection) {
     case 0: {
         int upper_offset;
-        unsigned int first_row_address;
         float value;
         float difference;
 
-        first_row_address = components * sizeof(float) + (unsigned int)row_base;
-        time = (const float *)first_row_address;
+        time = (const float *)((const unsigned char *)row_base + components * sizeof(float));
         selection = 1;
         if (time[1] <= frame) {
             do {
@@ -293,9 +291,7 @@ float x1_SPL_getValue(void *spline, int index, float frame) {
     }
     case 1: {
         int component_offset;
-        unsigned int previous_values_address;
         unsigned int component_bytes;
-        int reverse_bytes;
         float value;
         float difference;
         float sample_time;
@@ -308,9 +304,7 @@ float x1_SPL_getValue(void *spline, int index, float frame) {
                 distance = frame - sample_time;
                 if (distance >= 0.0f)
                     break;
-                reverse_bytes = -component_bytes;
-                previous_values_address = reverse_bytes + (unsigned int)time;
-                time = (const float *)previous_values_address;
+                time = (const float *)((const unsigned char *)time - component_bytes);
                 --selection;
             }
         }

@@ -120,9 +120,11 @@ static void nmlModelSetFilterGunosys(const LayoutStore *modelArg, int flags, int
     packet[0].payload.value = 0;
     entryCount = 1;
     if (model->fields.packetFilterFlags & 4) {
-        packet[entryCount].payload.value = (u64)(0x24020000 | (x1_sRender.framebufferPage << 5)) | 0x2000000640000000ULL;
+        packet[entryCount].payload.value =
+            (u64)(0x24020000 | (x1_sRender.framebufferPage << 5)) | 0x2000000640000000ULL;
     } else {
-        packet[entryCount].payload.value = (u64)(0x24020000 | (x1_sRender.opaqueTexturePage << 5)) | 0x2000000640000000ULL;
+        packet[entryCount].payload.value =
+            (u64)(0x24020000 | (x1_sRender.opaqueTexturePage << 5)) | 0x2000000640000000ULL;
     }
     packet[entryCount].registerSlot.value = NML_GS_REG_TEX0_1;
     ++entryCount;
@@ -369,53 +371,59 @@ static void nmlModelSetFilterStealth(const LayoutStore *model, int flags) {
 
 /* Loads the four rows of a 4x4 matrix into VU0 registers vf10 to vf13. */
 static void _WeightToGlobalPlaceInit(float matrix[4][4]) {
-    __asm__ __volatile__("lqc2 $vf10,0(%0)\n\t"
-                         "lqc2 $vf11,16(%0)\n\t"
-                         "lqc2 $vf12,32(%0)\n\t"
-                         "lqc2 $vf13,48(%0)"
-                         :
-                         : "r"(matrix)
-                         : "memory");
+    x1_vu0_lqc2(10, matrix);
+    x1_vu0_lqc2(11, x1_offset_const(matrix, 16));
+    x1_vu0_lqc2(12, x1_offset_const(matrix, 32));
+    x1_vu0_lqc2(13, x1_offset_const(matrix, 48));
 }
 
 /* Computes a joint's global position from its two matrices and stores it in destination. */
 static void _WeightToGlobalPlaceVec(Vector4 *destination, const Matrix4 *jointMatrix, const Matrix4 *jointAuxMatrix) {
-    __asm__ __volatile__("lq $2,0(%2)\n\t"
-                         "lq $3,16(%2)\n\t"
-                         "lq $4,32(%2)\n\t"
-                         "lqc2 $vf3,48(%2)\n\t"
-                         "qmfc2.ni $5,$vf0\n\t"
-                         "pextlw $6,$3,$2\n\t"
-                         "pextuw $7,$3,$2\n\t"
-                         "pextlw $8,$5,$4\n\t"
-                         "pextuw $9,$5,$4\n\t"
-                         "pcpyld $2,$8,$6\n\t"
-                         "pcpyud $3,$6,$8\n\t"
-                         "pcpyld $4,$9,$7\n\t"
-                         "qmtc2.ni $2,$vf5\n\t"
-                         "qmtc2.ni $3,$vf6\n\t"
-                         "qmtc2.ni $4,$vf7\n\t"
-                         "vmulax.xyz ACC,$vf5,$vf3x\n\t"
-                         "vmadday.xyz ACC,$vf6,$vf3y\n\t"
-                         "vmaddz.xyz $vf2,$vf7,$vf3z\n\t"
-                         "vmove.w $vf2,$vf0\n\t"
-                         "lqc2 $vf27,0(%1)\n\t"
-                         "lqc2 $vf28,16(%1)\n\t"
-                         "lqc2 $vf29,32(%1)\n\t"
-                         "lqc2 $vf30,48(%1)\n\t"
-                         "vsub.xyz $vf2,$vf0,$vf2\n\t"
-                         "vmulax.xyzw ACC,$vf27,$vf2x\n\t"
-                         "vmadday.xyzw ACC,$vf28,$vf2y\n\t"
-                         "vmaddaz.xyzw ACC,$vf29,$vf2z\n\t"
-                         "vmaddw.xyzw $vf31,$vf30,$vf2w\n\t"
-                         "vmulax.xyzw ACC,$vf10,$vf31x\n\t"
-                         "vmadday.xyzw ACC,$vf11,$vf31y\n\t"
-                         "vmaddaz.xyzw ACC,$vf12,$vf31z\n\t"
-                         "vmaddw.xyzw $vf31,$vf13,$vf0w\n\t"
-                         "sqc2 $vf31,0(%0)"
-                         :
-                         : "r"(destination), "r"(jointMatrix), "r"(jointAuxMatrix)
-                         : "$2", "$3", "$4", "$5", "$6", "$7", "$8", "$9", "memory");
+    {
+        x1_quadword quad_2;
+        x1_quadword quad_3;
+        x1_quadword quad_4;
+        x1_quadword quad_5;
+        x1_quadword quad_6;
+        x1_quadword quad_7;
+        x1_quadword quad_8;
+        x1_quadword quad_9;
+        quad_2 = x1_quadword_load(jointAuxMatrix);
+        quad_3 = x1_quadword_load(x1_offset_const(jointAuxMatrix, 16));
+        quad_4 = x1_quadword_load(x1_offset_const(jointAuxMatrix, 32));
+        x1_vu0_lqc2(3, x1_offset_const(jointAuxMatrix, 48));
+        /* The three rows are transposed, with (0, 0, 0, 1) as the fourth row, so that
+         * vf5..vf7 hold the columns of the 3x3 part. */
+        quad_5 = x1_vu0_qmfc2(0);
+        quad_6 = x1_quadword_pextlw(quad_3, quad_2);
+        quad_7 = x1_quadword_pextuw(quad_3, quad_2);
+        quad_8 = x1_quadword_pextlw(quad_5, quad_4);
+        quad_9 = x1_quadword_pextuw(quad_5, quad_4);
+        quad_2 = x1_quadword_pcpyld(quad_8, quad_6);
+        quad_3 = x1_quadword_pcpyud(quad_6, quad_8);
+        quad_4 = x1_quadword_pcpyld(quad_9, quad_7);
+        x1_vu0_qmtc2(5, quad_2);
+        x1_vu0_qmtc2(6, quad_3);
+        x1_vu0_qmtc2(7, quad_4);
+        x1_vu0_vmula_bc(X1_VU0_XYZ, 5, 3, X1_LANE_X);
+        x1_vu0_vmadda_bc(X1_VU0_XYZ, 6, 3, X1_LANE_Y);
+        x1_vu0_vmadd_bc(X1_VU0_XYZ, 2, 7, 3, X1_LANE_Z);
+        x1_vu0_vmove(X1_VU0_W, 2, 0);
+        x1_vu0_lqc2(27, jointMatrix);
+        x1_vu0_lqc2(28, x1_offset_const(jointMatrix, 16));
+        x1_vu0_lqc2(29, x1_offset_const(jointMatrix, 32));
+        x1_vu0_lqc2(30, x1_offset_const(jointMatrix, 48));
+        x1_vu0_vsub(X1_VU0_XYZ, 2, 0, 2);
+        x1_vu0_vmula_bc(X1_VU0_XYZW, 27, 2, X1_LANE_X);
+        x1_vu0_vmadda_bc(X1_VU0_XYZW, 28, 2, X1_LANE_Y);
+        x1_vu0_vmadda_bc(X1_VU0_XYZW, 29, 2, X1_LANE_Z);
+        x1_vu0_vmadd_bc(X1_VU0_XYZW, 31, 30, 2, X1_LANE_W);
+        x1_vu0_vmula_bc(X1_VU0_XYZW, 10, 31, X1_LANE_X);
+        x1_vu0_vmadda_bc(X1_VU0_XYZW, 11, 31, X1_LANE_Y);
+        x1_vu0_vmadda_bc(X1_VU0_XYZW, 12, 31, X1_LANE_Z);
+        x1_vu0_vmadd_bc(X1_VU0_XYZW, 31, 13, 0, X1_LANE_W);
+        x1_vu0_sqc2(31, destination);
+    }
 }
 
 static float _VectorLengthSQ(const Vector4 *first, const Vector4 *second) {
@@ -790,8 +798,8 @@ void x1_nmlFilterSetBufferToFrame(int frameBufferBase) {
     remaining = 4;
     pixelStorageMode = x1_sRender.pixelStorageMode;
     sourceBuffer = ((u64)(frameBufferBase & 0xffff) << 37) | ((u64)0x8000 << 36);
-    bitbltBuffer =
-        0x80000 | (x1_sRender.framebufferPage << 5) | (pixelStorageMode << 56) | sourceBuffer | (pixelStorageMode << 24);
+    bitbltBuffer = 0x80000 | (x1_sRender.framebufferPage << 5) | (pixelStorageMode << 56) | sourceBuffer |
+                   (pixelStorageMode << 24);
     gsEntry50 = (struct NmlFilterGsRegisterEntry *)(SCRATCHPAD_BASE + 0x10);
     gsEntry51 = (struct NmlFilterGsRegisterEntry *)(SCRATCHPAD_BASE + 0x20);
     gsEntry52 = (struct NmlFilterGsRegisterEntry *)(SCRATCHPAD_BASE + 0x30);
@@ -1403,11 +1411,11 @@ int x1_nmlFilterSetVolumeCubeRender(Vector4 *minimum, Vector4 *maximum) {
             struct NmlFilterGsPair *entry = packet;                                                                    \
             int remaining;                                                                                             \
             for (remaining = 4; remaining >= 0; remaining--) {                                                         \
-                x1_packet_gs_entry64(entry->registerSlot.words[0], &entry->payload.value);                                \
+                x1_packet_gs_entry64(entry->registerSlot.words[0], &entry->payload.value);                             \
                 entry += 1;                                                                                            \
             }                                                                                                          \
         }                                                                                                              \
-        x1_nmlPacketAddGsFlush();                                                                                         \
+        x1_nmlPacketAddGsFlush();                                                                                      \
     }
     /* Faces with facingCamera 0 are drawn first, with FBA 1; the rest follow with FBA 0. */
     for (iteration = 0; iteration < 6; iteration++) {

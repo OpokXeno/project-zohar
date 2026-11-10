@@ -7,6 +7,7 @@
 #include "ov12/rg_particle_effect.h"
 #include "ov12/xrg_rand_int.h"
 #include "ov12/rg_error.h"
+#include "x1_vecmath.h"
 
 /* The size of the block CreateRgParticleEffect allocates. */
 #define RG_PARTICLE_EFFECT_SIZE 0x470
@@ -144,19 +145,16 @@ static void _ShootParticles(RgParticleShot *shot, float deltaTime, int opening) 
             interval = shoot->interval;
             scale = x1_XrgRand(interval * 0.5f, interval);
             x1_XrgScaleVectorXYZ(dir, dir, scale);
-            __asm__ __volatile__("lqc2 $vf2, 0(%2)\n\t"
-                                 "lqc2 $vf3, 0(%1)\n\t"
-                                 "lqc2 $vf4, 16(%1)\n\t"
-                                 "lqc2 $vf5, 32(%1)\n\t"
-                                 "lqc2 $vf6, 48(%1)\n\t"
-                                 "vmulax.xyzw ACCxyzw, vf3xyzw, vf2x\n\t"
-                                 "vmadday.xyzw ACCxyzw, vf4xyzw, vf2y\n\t"
-                                 "vmaddaz.xyzw ACCxyzw, vf5xyzw, vf2z\n\t"
-                                 "vmaddw.xyzw vf2xyzw, vf6xyzw, vf2w\n\t"
-                                 "sqc2 $vf2, 0(%0)\n\t"
-                                 :
-                                 : "r"(dir), "r"(matrix), "r"(dir)
-                                 : "memory");
+            x1_vu0_lqc2(2, dir);
+            x1_vu0_lqc2(3, matrix);
+            x1_vu0_lqc2(4, x1_offset_const(matrix, 16));
+            x1_vu0_lqc2(5, x1_offset_const(matrix, 32));
+            x1_vu0_lqc2(6, x1_offset_const(matrix, 48));
+            x1_vu0_vmula_bc(X1_VU0_XYZW, 3, 2, X1_LANE_X);
+            x1_vu0_vmadda_bc(X1_VU0_XYZW, 4, 2, X1_LANE_Y);
+            x1_vu0_vmadda_bc(X1_VU0_XYZW, 5, 2, X1_LANE_Z);
+            x1_vu0_vmadd_bc(X1_VU0_XYZW, 2, 6, 2, X1_LANE_W);
+            x1_vu0_sqc2(2, dir);
             x1_XrgAddVectorXYZ(dir, dir, inertia);
             x1_XrgClearVector(zero);
             x1_XrgCopyVector(appearance, shoot->appearance);

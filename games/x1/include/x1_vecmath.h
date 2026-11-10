@@ -408,6 +408,67 @@ static inline void x1_vu0_vrsqrt(int s, int s_lane, int t, int t_lane) {
     }
 }
 
+/*
+ * vopmula: the first half of a cross product. ACC = (s.y * t.z, s.z * t.x, s.x * t.y) on
+ * lanes x, y and z. Lane w of the accumulator is not written.
+ */
+static inline void x1_vu0_vopmula(int mask, int s, int t) {
+    float product_x = x1_vu0_vf[s][1] * x1_vu0_vf[t][2];
+    float product_y = x1_vu0_vf[s][2] * x1_vu0_vf[t][0];
+    float product_z = x1_vu0_vf[s][0] * x1_vu0_vf[t][1];
+    (void)mask;
+    x1_vu0_acc[0] = product_x;
+    x1_vu0_acc[1] = product_y;
+    x1_vu0_acc[2] = product_z;
+}
+
+/*
+ * vopmsub: the second half of a cross product. d = ACC - (s.y * t.z, s.z * t.x, s.x * t.y)
+ * on lanes x, y and z. Lane w of d is not written. All three products are taken before d
+ * is written, so d may be one of the sources.
+ */
+static inline void x1_vu0_vopmsub(int mask, int d, int s, int t) {
+    float product_x = x1_vu0_vf[s][1] * x1_vu0_vf[t][2];
+    float product_y = x1_vu0_vf[s][2] * x1_vu0_vf[t][0];
+    float product_z = x1_vu0_vf[s][0] * x1_vu0_vf[t][1];
+    float difference_x = x1_vu0_acc[0] - product_x;
+    float difference_y = x1_vu0_acc[1] - product_y;
+    float difference_z = x1_vu0_acc[2] - product_z;
+    (void)mask;
+    x1_vu0_vf[d][0] = difference_x;
+    x1_vu0_vf[d][1] = difference_y;
+    x1_vu0_vf[d][2] = difference_z;
+}
+
+/* ---- The integer and control registers ---- */
+
+/* viaddi: integer register d = integer register s + a 5-bit signed immediate, kept in 16
+ * bits. Register 0 always reads zero and nothing writes it. */
+static inline void x1_vu0_viaddi(int d, int s, int immediate) {
+    if (d != 0)
+        x1_vu0_vi[d] = (x1_vu0_vi[s] + (uint32_t)immediate) & 0xFFFFu;
+}
+
+/* vmfir: the selected lanes of d receive the 16 bits of an integer register, sign extended
+ * to 32 bits, as integer bits. */
+static inline void x1_vu0_vmfir(int mask, int d, int s) {
+    int32_t value = (int16_t)(x1_vu0_vi[s] & 0xFFFFu);
+    for (int lane = 0; lane < 4; lane++) {
+        if (mask & (1 << lane))
+            __builtin_memcpy(&x1_vu0_vf[d][lane], &value, 4);
+    }
+}
+
+/* ctc2 to control register 18: sets the clipping flag, which has 24 bits. */
+static inline void x1_vu0_ctc2_clip(uint32_t value) {
+    x1_vu0_clip = value & 0x00FFFFFFu;
+}
+
+/* cfc2 from control register 18: reads the clipping flag. */
+static inline uint32_t x1_vu0_cfc2_clip(void) {
+    return x1_vu0_clip;
+}
+
 /* ctc2 to an integer register: the register keeps 16 bits. Register 0 always reads zero. */
 static inline void x1_vu0_ctc2_vi(int reg, uint32_t value) {
     if (reg != 0)
@@ -491,6 +552,55 @@ static inline x1_quadword x1_quadword_load(const void *address) {
 /* sq: writes a quadword. */
 static inline void x1_quadword_store(void *address, x1_quadword value) {
     __builtin_memcpy(address, &value, 16);
+}
+
+/* qmfc2 in full: the four lanes of a float register as a quadword, bit for bit. */
+static inline x1_quadword x1_vu0_qmfc2(int reg) {
+    x1_quadword value;
+    __builtin_memcpy(&value, x1_vu0_vf[reg], 16);
+    return value;
+}
+
+/* qmtc2 in full: the four lanes of a float register from a quadword, bit for bit. */
+static inline void x1_vu0_qmtc2(int reg, x1_quadword value) {
+    __builtin_memcpy(x1_vu0_vf[reg], &value, 16);
+}
+
+/*
+ * The word shuffles of the main processor. A quadword is four 32-bit words, word 0 the
+ * lowest. The operands are named as in the instruction: rd = op(rs, rt).
+ *
+ *   pextlw  rd = (rt.word0, rs.word0, rt.word1, rs.word1)
+ *   pextuw  rd = (rt.word2, rs.word2, rt.word3, rs.word3)
+ *   pcpyld  rd = (the low half of rt, the low half of rs)
+ *   pcpyud  rd = (the high half of rs, the high half of rt)
+ */
+static inline x1_quadword x1_quadword_pextlw(x1_quadword rs, x1_quadword rt) {
+    x1_quadword value;
+    value.lo = (rt.lo & 0xFFFFFFFFu) | (rs.lo << 32);
+    value.hi = (rt.lo >> 32) | (rs.lo & 0xFFFFFFFF00000000u);
+    return value;
+}
+
+static inline x1_quadword x1_quadword_pextuw(x1_quadword rs, x1_quadword rt) {
+    x1_quadword value;
+    value.lo = (rt.hi & 0xFFFFFFFFu) | (rs.hi << 32);
+    value.hi = (rt.hi >> 32) | (rs.hi & 0xFFFFFFFF00000000u);
+    return value;
+}
+
+static inline x1_quadword x1_quadword_pcpyld(x1_quadword rs, x1_quadword rt) {
+    x1_quadword value;
+    value.lo = rt.lo;
+    value.hi = rs.lo;
+    return value;
+}
+
+static inline x1_quadword x1_quadword_pcpyud(x1_quadword rs, x1_quadword rt) {
+    x1_quadword value;
+    value.lo = rs.hi;
+    value.hi = rt.hi;
+    return value;
 }
 
 /* The address a number of bytes after another. */

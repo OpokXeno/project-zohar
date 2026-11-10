@@ -155,9 +155,7 @@ extern const DoublewordAlignedVector4 x1_cullingCornerLowerRightVector;
 extern const DoublewordAlignedVector4 x1_cullingCornerUpperRightVector;
 extern const DoublewordAlignedVector4 x1_cullingCornerUpperLeftVector;
 
-
 void x1_setup_occlusion(CullingVolume *volume, const StudioCamera *camera);
-
 
 static s32 _ModelCalcClip(const Vector4 *model);
 s32 x1_xglCullingCheck(const StudioCamera *camera, const Vector4 *model);
@@ -594,37 +592,33 @@ static void culling_cell_disp(CullingVolume *volume) {}
  * sqc2, unrelated to lineStart/lineEnd/planePoint's own w.
  */
 void x1__FacePoint(Vector4 *destination, const Vector4 *lineStart, const Vector4 *lineEnd, const Vector4 *normal,
-                const Vector4 *planePoint) {
-    __asm__ __volatile__("lqc2 vf22, 0(%0)\n\t"
-                         "lqc2 vf20, 0(%1)\n\t"
-                         "lqc2 vf21, 0(%2)\n\t"
-                         "lqc2 vf23, 0(%3)\n\t"
-                         "vmulw.xyz vf14, vf22, vf22w\n\t"
-                         "vmulw.xyz vf14, vf14, vf20w\n\t"
-                         "vadd.xyz vf23, vf23, vf14\n\t"
-                         "vaddx.x vf10, vf0, vf22x\n\t"
-                         "vaddy.x vf11, vf0, vf22y\n\t"
-                         "vaddz.x vf12, vf0, vf22z\n\t"
-                         "vsub.xyz vf19, vf21, vf20\n\t"
-                         "vmulax.x ACC, vf10, vf21x\n\t"
-                         "vmadday.x ACC, vf11, vf21y\n\t"
-                         "vmaddz.x vf17, vf12, vf21z\n\t"
-                         "vmulax.x ACC, vf10, vf19x\n\t"
-                         "vmadday.x ACC, vf11, vf19y\n\t"
-                         "vmaddz.x vf18, vf12, vf19z\n\t"
-                         "vmulax.x ACC, vf10, vf23x\n\t"
-                         "vmadday.x ACC, vf11, vf23y\n\t"
-                         "vmaddz.x vf16, vf12, vf23z\n\t"
-                         "vdiv Q, vf0w, vf18x\n\t"
-                         "vsub.x vf16, vf17, vf16\n\t"
-                         "vwaitq\n\t"
-                         "vmulq.x vf16, vf16, Q\n\t"
-                         "vmulx.xyz vf15, vf19, vf16x\n\t"
-                         "vsub.xyz vf15, vf21, vf15\n\t"
-                         "sqc2 vf15, 0(%4)"
-                         :
-                         : "r"(normal), "r"(lineStart), "r"(lineEnd), "r"(planePoint), "r"(destination)
-                         : "memory");
+                   const Vector4 *planePoint) {
+    x1_vu0_lqc2(22, normal);
+    x1_vu0_lqc2(20, lineStart);
+    x1_vu0_lqc2(21, lineEnd);
+    x1_vu0_lqc2(23, planePoint);
+    x1_vu0_vmul_bc(X1_VU0_XYZ, 14, 22, 22, X1_LANE_W);
+    x1_vu0_vmul_bc(X1_VU0_XYZ, 14, 14, 20, X1_LANE_W);
+    x1_vu0_vadd(X1_VU0_XYZ, 23, 23, 14);
+    x1_vu0_vadd_bc(X1_VU0_X, 10, 0, 22, X1_LANE_X);
+    x1_vu0_vadd_bc(X1_VU0_X, 11, 0, 22, X1_LANE_Y);
+    x1_vu0_vadd_bc(X1_VU0_X, 12, 0, 22, X1_LANE_Z);
+    x1_vu0_vsub(X1_VU0_XYZ, 19, 21, 20);
+    x1_vu0_vmula_bc(X1_VU0_X, 10, 21, X1_LANE_X);
+    x1_vu0_vmadda_bc(X1_VU0_X, 11, 21, X1_LANE_Y);
+    x1_vu0_vmadd_bc(X1_VU0_X, 17, 12, 21, X1_LANE_Z);
+    x1_vu0_vmula_bc(X1_VU0_X, 10, 19, X1_LANE_X);
+    x1_vu0_vmadda_bc(X1_VU0_X, 11, 19, X1_LANE_Y);
+    x1_vu0_vmadd_bc(X1_VU0_X, 18, 12, 19, X1_LANE_Z);
+    x1_vu0_vmula_bc(X1_VU0_X, 10, 23, X1_LANE_X);
+    x1_vu0_vmadda_bc(X1_VU0_X, 11, 23, X1_LANE_Y);
+    x1_vu0_vmadd_bc(X1_VU0_X, 16, 12, 23, X1_LANE_Z);
+    x1_vu0_vdiv(0, X1_LANE_W, 18, X1_LANE_X);
+    x1_vu0_vsub(X1_VU0_X, 16, 17, 16);
+    x1_vu0_vmulq(X1_VU0_X, 16, 16);
+    x1_vu0_vmul_bc(X1_VU0_XYZ, 15, 19, 16, X1_LANE_X);
+    x1_vu0_vsub(X1_VU0_XYZ, 15, 21, 15);
+    x1_vu0_sqc2(15, destination);
 }
 
 /*
@@ -633,7 +627,7 @@ void x1__FacePoint(Vector4 *destination, const Vector4 *lineStart, const Vector4
  * points and shifted along planeNormal before use.
  */
 float x1__CheckLine(const Vector4 *offsetStart, const Vector4 *offsetEnd, const Vector4 *endpointStart,
-                 const Vector4 *endpointEnd, const Vector4 *planePoint, const Vector4 *planeNormal) {
+                    const Vector4 *endpointEnd, const Vector4 *planePoint, const Vector4 *planeNormal) {
     Vector4 adjustedStart;
     Vector4 adjustedEnd;
     Vector4 endpointDelta;
@@ -960,11 +954,6 @@ void x1_xglCullingMapDebug(void) {}
  * The registers stay in VU0 state for _ModelCalcClip, _ModelCalcClipMat1 and
  * _ModelCalcClipMat2, which read them without reloading. Every nmlModelCalcClip*
  * wrapper calls this before its test.
- *
- * Eight lqc2 loads, nothing else: no branch, no stack frame, no other memory
- * access. cc1 leaves the bare `j $31` delay slot to the assembler; this object
- * is assembled with -g, which disables delay-slot filling, so the return keeps
- * the original `jr $31; nop`.
  */
 static void _ModelCalcClipInit(const Matrix4 clip[2]) {
     Vu0SetClipMatrices(clip);
@@ -975,233 +964,182 @@ static void _ModelCalcClipInit(const Matrix4 clip[2]) {
  * w radius) by `matrix1` and then `matrix2` (each with its w row cleared) and
  * test it against the clip matrices _ModelCalcClipInit left in vf12..vf19.
  * Returns 1 as soon as one plane distance is not below the radius, else 0.
- * Hand-written VU0 assembly.
  */
 static s32 _ModelCalcClipMat2(const Vector4 *model, const Matrix4 *matrix1, const Matrix4 *matrix2) {
-    s32 clipped;
+    float radius;
+    float distance;
 
     /* Transforms the sphere by both matrices, then tests the clip planes. */
-    __asm__ __volatile__("lqc2 vf10,0(%1)\n\t"
-                         "lqc2 vf27,0(%2)\n\t"
-                         "lqc2 vf28,16(%2)\n\t"
-                         "lqc2 vf29,32(%2)\n\t"
-                         "lqc2 vf30,48(%2)\n\t"
-                         "vsubw.w vf27w,vf27w,vf27w\n\t"
-                         "vsubw.w vf28w,vf28w,vf28w\n\t"
-                         "vsubw.w vf29w,vf29w,vf29w\n\t"
-                         "lqc2 vf20,0(%3)\n\t"
-                         "lqc2 vf21,16(%3)\n\t"
-                         "lqc2 vf22,32(%3)\n\t"
-                         "lqc2 vf23,48(%3)\n\t"
-                         "vsubw.w vf20w,vf20w,vf20w\n\t"
-                         "vsubw.w vf21w,vf21w,vf21w\n\t"
-                         "vsubw.w vf22w,vf22w,vf22w\n\t"
-                         "vmulax.xyzw ACC,vf27xyzw,vf20x\n\t"
-                         "vmadday.xyzw ACC,vf28xyzw,vf20y\n\t"
-                         "vmaddaz.xyzw ACC,vf29xyzw,vf20z\n\t"
-                         "vmaddw.xyzw vf20xyzw,vf30xyzw,vf20w\n\t"
-                         "vmulax.xyzw ACC,vf27xyzw,vf21x\n\t"
-                         "vmadday.xyzw ACC,vf28xyzw,vf21y\n\t"
-                         "vmaddaz.xyzw ACC,vf29xyzw,vf21z\n\t"
-                         "vmaddw.xyzw vf21xyzw,vf30xyzw,vf21w\n\t"
-                         "vmulax.xyzw ACC,vf27xyzw,vf22x\n\t"
-                         "vmadday.xyzw ACC,vf28xyzw,vf22y\n\t"
-                         "vmaddaz.xyzw ACC,vf29xyzw,vf22z\n\t"
-                         "vmaddw.xyzw vf22xyzw,vf30xyzw,vf22w\n\t"
-                         "vmulax.xyzw ACC,vf27xyzw,vf23x\n\t"
-                         "vmove.xyzw vf27xyzw,vf20xyzw\n\t"
-                         "vmadday.xyzw ACC,vf28xyzw,vf23y\n\t"
-                         "vmove.xyzw vf28xyzw,vf21xyzw\n\t"
-                         "vmaddaz.xyzw ACC,vf29xyzw,vf23z\n\t"
-                         "vmove.xyzw vf29xyzw,vf22xyzw\n\t"
-                         "vmaddw.xyzw vf30xyzw,vf30xyzw,vf23w\n\t"
-                         "vmulax.xyzw ACC,vf27xyzw,vf10x\n\t"
-                         "vmadday.xyzw ACC,vf28xyzw,vf10y\n\t"
-                         "vmaddaz.xyzw ACC,vf29xyzw,vf10z\n\t"
-                         "vmaddw.xyzw vf20xyzw,vf30xyzw,vf0w\n\t"
-                         "vaddw.x vf2x,vf0x,vf10w\n\t"
-                         "qmfc2 $2,vf2\n\t"
-                         "mtc1 $2,$f1\n\t"
-                         "vmulax.xyzw ACC,vf16xyzw,vf20x\n\t"
-                         "vmadday.xyzw ACC,vf17xyzw,vf20y\n\t"
-                         "vmaddaz.xyzw ACC,vf18xyzw,vf20z\n\t"
-                         "vmaddw.xyzw vf9xyzw,vf19xyzw,vf0w\n\t"
-                         "qmfc2 $2,vf9\n\t"
-                         "mtc1 $2,$f0\n\t"
-                         "c.lt.s $f0,$f1\n\t"
-                         "bc1f 1f\n\t"
-                         "vmr32.xyzw vf9xyzw,vf9xyzw\n\t"
-                         "qmfc2 $2,vf9\n\t"
-                         "mtc1 $2,$f0\n\t"
-                         "c.lt.s $f0,$f1\n\t"
-                         "bc1f 1f\n\t"
-                         "vmr32.xyzw vf9xyzw,vf9xyzw\n\t"
-                         "qmfc2 $2,vf9\n\t"
-                         "mtc1 $2,$f0\n\t"
-                         "c.lt.s $f0,$f1\n\t"
-                         "bc1f 1f\n\t"
-                         "vmulax.xyzw ACC,vf12xyzw,vf20x\n\t"
-                         "vmadday.xyzw ACC,vf13xyzw,vf20y\n\t"
-                         "vmaddaz.xyzw ACC,vf14xyzw,vf20z\n\t"
-                         "vmaddw.xyzw vf9xyzw,vf15xyzw,vf0w\n\t"
-                         "qmfc2 $2,vf9\n\t"
-                         "mtc1 $2,$f0\n\t"
-                         "c.lt.s $f0,$f1\n\t"
-                         "bc1f 1f\n\t"
-                         "vmr32.xyzw vf9xyzw,vf9xyzw\n\t"
-                         "qmfc2 $2,vf9\n\t"
-                         "mtc1 $2,$f0\n\t"
-                         "c.lt.s $f0,$f1\n\t"
-                         "bc1f 1f\n\t"
-                         "vmr32.xyzw vf9xyzw,vf9xyzw\n\t"
-                         "qmfc2 $2,vf9\n\t"
-                         "mtc1 $2,$f0\n\t"
-                         "c.lt.s $f0,$f1\n\t"
-                         "bc1f 1f\n\t"
-                         "sub $2,$2,$2\n\t"
-                         "j 2f\n\t"
-                         "1:\n\t"
-                         "sub $2,$2,$2\n\t"
-                         "addi $2,$2,1\n\t"
-                         "2:\n\t"
-                         "move %0,$2"
-                         : "=r"(clipped)
-                         : "r"(model), "r"(matrix1), "r"(matrix2)
-                         : "$2", "$f0", "$f1", "memory");
-    return clipped;
+    x1_vu0_lqc2(10, model);
+    x1_vu0_lqc2(27, matrix1);
+    x1_vu0_lqc2(28, x1_offset_const(matrix1, 16));
+    x1_vu0_lqc2(29, x1_offset_const(matrix1, 32));
+    x1_vu0_lqc2(30, x1_offset_const(matrix1, 48));
+    x1_vu0_vclear(X1_VU0_W, 27);
+    x1_vu0_vclear(X1_VU0_W, 28);
+    x1_vu0_vclear(X1_VU0_W, 29);
+    x1_vu0_lqc2(20, matrix2);
+    x1_vu0_lqc2(21, x1_offset_const(matrix2, 16));
+    x1_vu0_lqc2(22, x1_offset_const(matrix2, 32));
+    x1_vu0_lqc2(23, x1_offset_const(matrix2, 48));
+    x1_vu0_vclear(X1_VU0_W, 20);
+    x1_vu0_vclear(X1_VU0_W, 21);
+    x1_vu0_vclear(X1_VU0_W, 22);
+    x1_vu0_vmula_bc(X1_VU0_XYZW, 27, 20, X1_LANE_X);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 28, 20, X1_LANE_Y);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 29, 20, X1_LANE_Z);
+    x1_vu0_vmadd_bc(X1_VU0_XYZW, 20, 30, 20, X1_LANE_W);
+    x1_vu0_vmula_bc(X1_VU0_XYZW, 27, 21, X1_LANE_X);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 28, 21, X1_LANE_Y);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 29, 21, X1_LANE_Z);
+    x1_vu0_vmadd_bc(X1_VU0_XYZW, 21, 30, 21, X1_LANE_W);
+    x1_vu0_vmula_bc(X1_VU0_XYZW, 27, 22, X1_LANE_X);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 28, 22, X1_LANE_Y);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 29, 22, X1_LANE_Z);
+    x1_vu0_vmadd_bc(X1_VU0_XYZW, 22, 30, 22, X1_LANE_W);
+    x1_vu0_vmula_bc(X1_VU0_XYZW, 27, 23, X1_LANE_X);
+    x1_vu0_vmove(X1_VU0_XYZW, 27, 20);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 28, 23, X1_LANE_Y);
+    x1_vu0_vmove(X1_VU0_XYZW, 28, 21);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 29, 23, X1_LANE_Z);
+    x1_vu0_vmove(X1_VU0_XYZW, 29, 22);
+    x1_vu0_vmadd_bc(X1_VU0_XYZW, 30, 30, 23, X1_LANE_W);
+    x1_vu0_vmula_bc(X1_VU0_XYZW, 27, 10, X1_LANE_X);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 28, 10, X1_LANE_Y);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 29, 10, X1_LANE_Z);
+    x1_vu0_vmadd_bc(X1_VU0_XYZW, 20, 30, 0, X1_LANE_W);
+    x1_vu0_vadd_bc(X1_VU0_X, 2, 0, 10, X1_LANE_W);
+    radius = x1_bits_float(x1_vu0_qmfc2_word(2));
+    x1_vu0_vmula_bc(X1_VU0_XYZW, 16, 20, X1_LANE_X);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 17, 20, X1_LANE_Y);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 18, 20, X1_LANE_Z);
+    x1_vu0_vmadd_bc(X1_VU0_XYZW, 9, 19, 0, X1_LANE_W);
+    distance = x1_bits_float(x1_vu0_qmfc2_word(9));
+    if (!(distance < radius))
+        return 1;
+    x1_vu0_vmr32(X1_VU0_XYZW, 9, 9);
+    distance = x1_bits_float(x1_vu0_qmfc2_word(9));
+    if (!(distance < radius))
+        return 1;
+    x1_vu0_vmr32(X1_VU0_XYZW, 9, 9);
+    distance = x1_bits_float(x1_vu0_qmfc2_word(9));
+    if (!(distance < radius))
+        return 1;
+    x1_vu0_vmula_bc(X1_VU0_XYZW, 12, 20, X1_LANE_X);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 13, 20, X1_LANE_Y);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 14, 20, X1_LANE_Z);
+    x1_vu0_vmadd_bc(X1_VU0_XYZW, 9, 15, 0, X1_LANE_W);
+    distance = x1_bits_float(x1_vu0_qmfc2_word(9));
+    if (!(distance < radius))
+        return 1;
+    x1_vu0_vmr32(X1_VU0_XYZW, 9, 9);
+    distance = x1_bits_float(x1_vu0_qmfc2_word(9));
+    if (!(distance < radius))
+        return 1;
+    x1_vu0_vmr32(X1_VU0_XYZW, 9, 9);
+    distance = x1_bits_float(x1_vu0_qmfc2_word(9));
+    if (!(distance < radius))
+        return 1;
+    return 0;
 }
 
 /*
  * _ModelCalcClipMat1: the same test after one transform by `matrix`.
- * Hand-written VU0 assembly.
  */
 static s32 _ModelCalcClipMat1(const Vector4 *model, const Matrix4 *matrix) {
-    s32 clipped;
+    float radius;
+    float distance;
 
-    __asm__ __volatile__("lqc2 vf10,0(%1)\n\t"
-                         "lqc2 vf27,0(%2)\n\t"
-                         "lqc2 vf28,16(%2)\n\t"
-                         "lqc2 vf29,32(%2)\n\t"
-                         "lqc2 vf30,48(%2)\n\t"
-                         "vsubw.w vf27w,vf27w,vf27w\n\t"
-                         "vsubw.w vf28w,vf28w,vf28w\n\t"
-                         "vsubw.w vf29w,vf29w,vf29w\n\t"
-                         "vmulax.xyzw ACC,vf27xyzw,vf10x\n\t"
-                         "vmadday.xyzw ACC,vf28xyzw,vf10y\n\t"
-                         "vmaddaz.xyzw ACC,vf29xyzw,vf10z\n\t"
-                         "vmaddw.xyzw vf20xyzw,vf30xyzw,vf0w\n\t"
-                         "vaddw.x vf2x,vf0x,vf10w\n\t"
-                         "qmfc2 $2,vf2\n\t"
-                         "mtc1 $2,$f1\n\t"
-                         "vmulax.xyzw ACC,vf16xyzw,vf20x\n\t"
-                         "vmadday.xyzw ACC,vf17xyzw,vf20y\n\t"
-                         "vmaddaz.xyzw ACC,vf18xyzw,vf20z\n\t"
-                         "vmaddw.xyzw vf9xyzw,vf19xyzw,vf0w\n\t"
-                         "qmfc2 $2,vf9\n\t"
-                         "mtc1 $2,$f0\n\t"
-                         "c.lt.s $f0,$f1\n\t"
-                         "bc1f 1f\n\t"
-                         "vmr32.xyzw vf9xyzw,vf9xyzw\n\t"
-                         "qmfc2 $2,vf9\n\t"
-                         "mtc1 $2,$f0\n\t"
-                         "c.lt.s $f0,$f1\n\t"
-                         "bc1f 1f\n\t"
-                         "vmr32.xyzw vf9xyzw,vf9xyzw\n\t"
-                         "qmfc2 $2,vf9\n\t"
-                         "mtc1 $2,$f0\n\t"
-                         "c.lt.s $f0,$f1\n\t"
-                         "bc1f 1f\n\t"
-                         "vmulax.xyzw ACC,vf12xyzw,vf20x\n\t"
-                         "vmadday.xyzw ACC,vf13xyzw,vf20y\n\t"
-                         "vmaddaz.xyzw ACC,vf14xyzw,vf20z\n\t"
-                         "vmaddw.xyzw vf9xyzw,vf15xyzw,vf0w\n\t"
-                         "qmfc2 $2,vf9\n\t"
-                         "mtc1 $2,$f0\n\t"
-                         "c.lt.s $f0,$f1\n\t"
-                         "bc1f 1f\n\t"
-                         "vmr32.xyzw vf9xyzw,vf9xyzw\n\t"
-                         "qmfc2 $2,vf9\n\t"
-                         "mtc1 $2,$f0\n\t"
-                         "c.lt.s $f0,$f1\n\t"
-                         "bc1f 1f\n\t"
-                         "vmr32.xyzw vf9xyzw,vf9xyzw\n\t"
-                         "qmfc2 $2,vf9\n\t"
-                         "mtc1 $2,$f0\n\t"
-                         "c.lt.s $f0,$f1\n\t"
-                         "bc1f 1f\n\t"
-                         "sub $2,$2,$2\n\t"
-                         "j 2f\n\t"
-                         "1:\n\t"
-                         "sub $2,$2,$2\n\t"
-                         "addi $2,$2,1\n\t"
-                         "2:\n\t"
-                         "move %0,$2"
-                         : "=r"(clipped)
-                         : "r"(model), "r"(matrix)
-                         : "$2", "$f0", "$f1", "memory");
-    return clipped;
+    x1_vu0_lqc2(10, model);
+    x1_vu0_lqc2(27, matrix);
+    x1_vu0_lqc2(28, x1_offset_const(matrix, 16));
+    x1_vu0_lqc2(29, x1_offset_const(matrix, 32));
+    x1_vu0_lqc2(30, x1_offset_const(matrix, 48));
+    x1_vu0_vclear(X1_VU0_W, 27);
+    x1_vu0_vclear(X1_VU0_W, 28);
+    x1_vu0_vclear(X1_VU0_W, 29);
+    x1_vu0_vmula_bc(X1_VU0_XYZW, 27, 10, X1_LANE_X);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 28, 10, X1_LANE_Y);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 29, 10, X1_LANE_Z);
+    x1_vu0_vmadd_bc(X1_VU0_XYZW, 20, 30, 0, X1_LANE_W);
+    x1_vu0_vadd_bc(X1_VU0_X, 2, 0, 10, X1_LANE_W);
+    radius = x1_bits_float(x1_vu0_qmfc2_word(2));
+    x1_vu0_vmula_bc(X1_VU0_XYZW, 16, 20, X1_LANE_X);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 17, 20, X1_LANE_Y);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 18, 20, X1_LANE_Z);
+    x1_vu0_vmadd_bc(X1_VU0_XYZW, 9, 19, 0, X1_LANE_W);
+    distance = x1_bits_float(x1_vu0_qmfc2_word(9));
+    if (!(distance < radius))
+        return 1;
+    x1_vu0_vmr32(X1_VU0_XYZW, 9, 9);
+    distance = x1_bits_float(x1_vu0_qmfc2_word(9));
+    if (!(distance < radius))
+        return 1;
+    x1_vu0_vmr32(X1_VU0_XYZW, 9, 9);
+    distance = x1_bits_float(x1_vu0_qmfc2_word(9));
+    if (!(distance < radius))
+        return 1;
+    x1_vu0_vmula_bc(X1_VU0_XYZW, 12, 20, X1_LANE_X);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 13, 20, X1_LANE_Y);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 14, 20, X1_LANE_Z);
+    x1_vu0_vmadd_bc(X1_VU0_XYZW, 9, 15, 0, X1_LANE_W);
+    distance = x1_bits_float(x1_vu0_qmfc2_word(9));
+    if (!(distance < radius))
+        return 1;
+    x1_vu0_vmr32(X1_VU0_XYZW, 9, 9);
+    distance = x1_bits_float(x1_vu0_qmfc2_word(9));
+    if (!(distance < radius))
+        return 1;
+    x1_vu0_vmr32(X1_VU0_XYZW, 9, 9);
+    distance = x1_bits_float(x1_vu0_qmfc2_word(9));
+    if (!(distance < radius))
+        return 1;
+    return 0;
 }
 
 /*
  * _ModelCalcClip: test the untransformed bounding sphere at `model` against
  * the six planes of the clip matrices in vf16..vf19 and vf12..vf15.
- * Hand-written VU0 assembly.
  */
 static s32 _ModelCalcClip(const Vector4 *model) {
-    s32 clipped;
+    float radius;
+    float distance;
 
     /* Tests the sphere against the planes in vf16..vf19, then those in vf12..vf15. */
-    __asm__ __volatile__("lqc2 vf10,0(%1)\n\t"
-                         "vaddw.x vf2x,vf0x,vf10w\n\t"
-                         "qmfc2 $2,vf2\n\t"
-                         "mtc1 $2,$f1\n\t"
-                         "vmulax.xyzw ACC,vf16xyzw,vf10x\n\t"
-                         "vmadday.xyzw ACC,vf17xyzw,vf10y\n\t"
-                         "vmaddaz.xyzw ACC,vf18xyzw,vf10z\n\t"
-                         "vmaddw.xyzw vf9xyzw,vf19xyzw,vf0w\n\t"
-                         "qmfc2 $2,vf9\n\t"
-                         "mtc1 $2,$f0\n\t"
-                         "c.lt.s $f0,$f1\n\t"
-                         "bc1f 1f\n\t"
-                         "vmr32.xyzw vf9xyzw,vf9xyzw\n\t"
-                         "qmfc2 $2,vf9\n\t"
-                         "mtc1 $2,$f0\n\t"
-                         "c.lt.s $f0,$f1\n\t"
-                         "bc1f 1f\n\t"
-                         "vmr32.xyzw vf9xyzw,vf9xyzw\n\t"
-                         "qmfc2 $2,vf9\n\t"
-                         "mtc1 $2,$f0\n\t"
-                         "c.lt.s $f0,$f1\n\t"
-                         "bc1f 1f\n\t"
-                         "vmulax.xyzw ACC,vf12xyzw,vf10x\n\t"
-                         "vmadday.xyzw ACC,vf13xyzw,vf10y\n\t"
-                         "vmaddaz.xyzw ACC,vf14xyzw,vf10z\n\t"
-                         "vmaddw.xyzw vf9xyzw,vf15xyzw,vf0w\n\t"
-                         "qmfc2 $2,vf9\n\t"
-                         "mtc1 $2,$f0\n\t"
-                         "c.lt.s $f0,$f1\n\t"
-                         "bc1f 1f\n\t"
-                         "vmr32.xyzw vf9xyzw,vf9xyzw\n\t"
-                         "qmfc2 $2,vf9\n\t"
-                         "mtc1 $2,$f0\n\t"
-                         "c.lt.s $f0,$f1\n\t"
-                         "bc1f 1f\n\t"
-                         "vmr32.xyzw vf9xyzw,vf9xyzw\n\t"
-                         "qmfc2 $2,vf9\n\t"
-                         "mtc1 $2,$f0\n\t"
-                         "c.lt.s $f0,$f1\n\t"
-                         "bc1f 1f\n\t"
-                         "sub $2,$2,$2\n\t"
-                         "j 2f\n\t"
-                         "1:\n\t"
-                         "sub $2,$2,$2\n\t"
-                         "addi $2,$2,1\n\t"
-                         "2:\n\t"
-                         "move %0,$2"
-                         : "=r"(clipped)
-                         : "r"(model)
-                         : "$2", "$f0", "$f1", "memory");
-    return clipped;
+    x1_vu0_lqc2(10, model);
+    x1_vu0_vadd_bc(X1_VU0_X, 2, 0, 10, X1_LANE_W);
+    radius = x1_bits_float(x1_vu0_qmfc2_word(2));
+    x1_vu0_vmula_bc(X1_VU0_XYZW, 16, 10, X1_LANE_X);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 17, 10, X1_LANE_Y);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 18, 10, X1_LANE_Z);
+    x1_vu0_vmadd_bc(X1_VU0_XYZW, 9, 19, 0, X1_LANE_W);
+    distance = x1_bits_float(x1_vu0_qmfc2_word(9));
+    if (!(distance < radius))
+        return 1;
+    x1_vu0_vmr32(X1_VU0_XYZW, 9, 9);
+    distance = x1_bits_float(x1_vu0_qmfc2_word(9));
+    if (!(distance < radius))
+        return 1;
+    x1_vu0_vmr32(X1_VU0_XYZW, 9, 9);
+    distance = x1_bits_float(x1_vu0_qmfc2_word(9));
+    if (!(distance < radius))
+        return 1;
+    x1_vu0_vmula_bc(X1_VU0_XYZW, 12, 10, X1_LANE_X);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 13, 10, X1_LANE_Y);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 14, 10, X1_LANE_Z);
+    x1_vu0_vmadd_bc(X1_VU0_XYZW, 9, 15, 0, X1_LANE_W);
+    distance = x1_bits_float(x1_vu0_qmfc2_word(9));
+    if (!(distance < radius))
+        return 1;
+    x1_vu0_vmr32(X1_VU0_XYZW, 9, 9);
+    distance = x1_bits_float(x1_vu0_qmfc2_word(9));
+    if (!(distance < radius))
+        return 1;
+    x1_vu0_vmr32(X1_VU0_XYZW, 9, 9);
+    distance = x1_bits_float(x1_vu0_qmfc2_word(9));
+    if (!(distance < radius))
+        return 1;
+    return 0;
 }
 
 /* Returns nonzero when the model is clipped by the active camera's planes or its culling volumes. */
@@ -1269,7 +1207,7 @@ void x1_nmlModelCalcClipMat1Cam(const Vector4 *model, const Matrix4 *matrix, con
 }
 
 void x1_nmlModelCalcClipMat2Cam(const Vector4 *model, const Matrix4 *matrix1, const Matrix4 *matrix2,
-                             const StudioCamera *camera) {
+                                const StudioCamera *camera) {
     _ModelCalcClipInit(camera->clipMatrices);
     _ModelCalcClipMat2(model, matrix1, matrix2);
 }

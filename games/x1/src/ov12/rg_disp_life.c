@@ -12,6 +12,7 @@
 #include "ov12/rg_robot_spec.h"
 #include "ov12/rg_font.h"
 #include "ov12/rg_bxx.h"
+#include "x1_vecmath.h"
 
 #define RG_DISP_LIFE_PLAYERS 2
 #define RG_DISP_LIFE_MAX_WINS 2
@@ -102,11 +103,8 @@ static int _GetAgwsNameUVWH(int nameIndex, AgwsNameUvwh *uvwh) {
              * at +0x10. VF31 carries those four words into the output object;
              * it is scratch VU state for this transfer.
              */
-            __asm__ __volatile__("lqc2 vf31, 0(%0)\n\t"
-                                 "sqc2 vf31, 0(%1)\n\t"
-                                 :
-                                 : "r"(&s_aCharIDToUVWH_0[index].texture_u), "r"(uvwh)
-                                 : "memory");
+            x1_vu0_lqc2(31, &s_aCharIDToUVWH_0[index].texture_u);
+            x1_vu0_sqc2(31, uvwh);
             return 1;
         }
     }

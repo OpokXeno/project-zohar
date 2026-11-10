@@ -7,6 +7,7 @@
 #include "ov12/rg_robot.h"
 #include "ov12/rg_geom_point.h"
 #include "ov12/xrg_rand_int.h"
+#include "x1_vecmath.h"
 
 #define RG_WPN_PIC_COUNT 36
 
@@ -70,11 +71,8 @@ int x1_RgDispWpnDat_GetNameUVWH(const char *name, u64 *uvwh) {
 
     for (i = 0; i < RG_WPN_PIC_COUNT; i++) {
         if (strcasecmp(s_aWepPicTbl_0[i].name, name) == 0) {
-            __asm__ __volatile__("lqc2 $vf31, 0(%1)\n\t"
-                                 "sqc2 $vf31, 0(%0)\n\t"
-                                 :
-                                 : "r"(uvwh), "r"(s_aWepPicTbl_0[i].uvwh)
-                                 : "memory");
+            x1_vu0_lqc2(31, s_aWepPicTbl_0[i].uvwh);
+            x1_vu0_sqc2(31, uvwh);
             return 1;
         }
     }

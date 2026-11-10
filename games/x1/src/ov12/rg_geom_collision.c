@@ -13,6 +13,7 @@
 #include "ov12/rg_geom_poly.h"
 #include "ov12/rg_geom_tray.h"
 #include "ov12/xrg_rand_int.h"
+#include "x1_vecmath.h"
 
 /* Defined here: this TU's own .rodata. */
 const char x1_geomCollisionSourcePath[32] = "../rg_geom_collision.euc.c";
@@ -86,13 +87,10 @@ static int _BallVsBall(RgGeomCollisionPair *pArg) {
             x1_RgGeomPointSetPos(&ball2->point, newPosition);
         }
         /* Contact point: midpoint of the two positions. */
-        __asm__ __volatile__("lqc2 vf30, 0(%0)\n\t"
-                             "lqc2 vf31, 0(%1)\n\t"
-                             "vadd.xyzw vf30, vf30, vf31\n\t"
-                             "sqc2 vf30, 0(%2)\n\t"
-                             :
-                             : "r"(check.position1), "r"(check.position2), "r"(contact)
-                             : "memory");
+        x1_vu0_lqc2(30, check.position1);
+        x1_vu0_lqc2(31, check.position2);
+        x1_vu0_vadd(X1_VU0_XYZW, 30, 30, 31);
+        x1_vu0_sqc2(30, contact);
         contact[0] *= 0.5f;
         contact[1] *= 0.5f;
         contact[2] *= 0.5f;
@@ -130,51 +128,38 @@ static int _BallVsPoly(RgGeomCollisionPair *pArg) {
     ball = (RgGeomBall *)pArg->pGeom1;
     poly = (RgGeomPoly *)pArg->pGeom2;
     /* Positions are copied into the polygon's local space; the local copies are not read again. */
-    __asm__ __volatile__("lqc2 vf31, 0(%1)\n\tsqc2 vf31, 0(%0)"
-                         :
-                         : "r"(localPosition), "r"(ball->point.position)
-                         : "memory");
-    __asm__ __volatile__("lqc2 vf31, 0(%1)\n\tsqc2 vf31, 0(%2)"
-                         :
-                         : "r"(localOldPosition), "r"(ball->point.oldPosition), "r"(localOldPosition)
-                         : "memory");
+    x1_vu0_lqc2(31, ball->point.position);
+    x1_vu0_sqc2(31, localPosition);
+    x1_vu0_lqc2(31, ball->point.oldPosition);
+    x1_vu0_sqc2(31, localOldPosition);
     localPosition[3] = 1.0f;
     localOldPosition[3] = 1.0f;
-    __asm__ __volatile__("lqc2 $vf2, 0(%0)\n\t"
-                         "lqc2 $vf3, 0(%1)\n\t"
-                         "lqc2 $vf4, 16(%1)\n\t"
-                         "lqc2 $vf5, 32(%1)\n\t"
-                         "lqc2 $vf6, 48(%1)\n\t"
-                         "vmulax.xyzw ACCxyzw, vf3xyzw, vf2x\n\t"
-                         "vmadday.xyzw ACCxyzw, vf4xyzw, vf2y\n\t"
-                         "vmaddaz.xyzw ACCxyzw, vf5xyzw, vf2z\n\t"
-                         "vmaddw.xyzw vf2xyzw, vf6xyzw, vf2w\n\t"
-                         "sqc2 $vf2, 0(%0)\n\t"
-                         :
-                         : "r"(localPosition), "r"(poly->inverseLocal)
-                         : "memory");
-    __asm__ __volatile__("lqc2 $vf2, 0(%0)\n\t"
-                         "lqc2 $vf3, 0(%1)\n\t"
-                         "lqc2 $vf4, 16(%1)\n\t"
-                         "lqc2 $vf5, 32(%1)\n\t"
-                         "lqc2 $vf6, 48(%1)\n\t"
-                         "vmulax.xyzw ACCxyzw, vf3xyzw, vf2x\n\t"
-                         "vmadday.xyzw ACCxyzw, vf4xyzw, vf2y\n\t"
-                         "vmaddaz.xyzw ACCxyzw, vf5xyzw, vf2z\n\t"
-                         "vmaddw.xyzw vf2xyzw, vf6xyzw, vf2w\n\t"
-                         "sqc2 $vf2, 0(%0)\n\t"
-                         :
-                         : "r"(localOldPosition), "r"(poly->inverseLocal)
-                         : "memory");
-    __asm__ __volatile__("lqc2 vf31, 0(%0)" : : "r"(ball->point.oldPosition) : "memory");
-    __asm__ __volatile__("sqc2 vf31, 0(%0)" : : "r"(ray.m_start) : "memory");
-    __asm__ __volatile__("lqc2 vf30, 0(%0)\n"
-                         "lqc2 vf31, 0(%1)\n"
-                         "vsub.xyzw vf30, vf30, vf31\n"
-                         "sqc2 vf30, 0(%2)\n"
-                         :
-                         : "r"(ball->point.position), "r"(ball->point.oldPosition), "r"(ray.m_vector)
-                         : "memory");
+    x1_vu0_lqc2(2, localPosition);
+    x1_vu0_lqc2(3, poly->inverseLocal);
+    x1_vu0_lqc2(4, x1_offset_const(poly->inverseLocal, 16));
+    x1_vu0_lqc2(5, x1_offset_const(poly->inverseLocal, 32));
+    x1_vu0_lqc2(6, x1_offset_const(poly->inverseLocal, 48));
+    x1_vu0_vmula_bc(X1_VU0_XYZW, 3, 2, X1_LANE_X);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 4, 2, X1_LANE_Y);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 5, 2, X1_LANE_Z);
+    x1_vu0_vmadd_bc(X1_VU0_XYZW, 2, 6, 2, X1_LANE_W);
+    x1_vu0_sqc2(2, localPosition);
+    x1_vu0_lqc2(2, localOldPosition);
+    x1_vu0_lqc2(3, poly->inverseLocal);
+    x1_vu0_lqc2(4, x1_offset_const(poly->inverseLocal, 16));
+    x1_vu0_lqc2(5, x1_offset_const(poly->inverseLocal, 32));
+    x1_vu0_lqc2(6, x1_offset_const(poly->inverseLocal, 48));
+    x1_vu0_vmula_bc(X1_VU0_XYZW, 3, 2, X1_LANE_X);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 4, 2, X1_LANE_Y);
+    x1_vu0_vmadda_bc(X1_VU0_XYZW, 5, 2, X1_LANE_Z);
+    x1_vu0_vmadd_bc(X1_VU0_XYZW, 2, 6, 2, X1_LANE_W);
+    x1_vu0_sqc2(2, localOldPosition);
+    x1_vu0_lqc2(31, ball->point.oldPosition);
+    x1_vu0_sqc2(31, ray.m_start);
+    x1_vu0_lqc2(30, ball->point.position);
+    x1_vu0_lqc2(31, ball->point.oldPosition);
+    x1_vu0_vsub(X1_VU0_XYZW, 30, 30, 31);
+    x1_vu0_sqc2(30, ray.m_vector);
     if (x1_RgGeomPolyCheckRay(&poly->geom, &ray, &rayHit) == 0) {
         return 0;
     }
@@ -183,11 +168,12 @@ static int _BallVsPoly(RgGeomCollisionPair *pArg) {
     contact[2] = ray.m_vector[2] * rayHit.m_fraction;
     contact[3] = ray.m_vector[3] * rayHit.m_fraction;
     contactPtr = contact;
-    __asm__ __volatile__("lqc2 vf30, 0(%0)" : : "r"(contactPtr) : "memory");
-    __asm__ __volatile__("lqc2 vf31, 0(%0)" : : "r"(ray.m_start) : "memory");
-    __asm__ __volatile__("vadd.xyzw vf30, vf30, vf31" : : : "memory");
-    __asm__ __volatile__("sqc2 vf30, 0(%0)" : : "r"(contactPtr) : "memory");
-    __asm__ __volatile__("lqc2 vf31, 0(%1)\n\tsqc2 vf31, 0(%0)" : : "r"(hit.normal), "r"(rayHit.m_plane) : "memory");
+    x1_vu0_lqc2(30, contactPtr);
+    x1_vu0_lqc2(31, ray.m_start);
+    x1_vu0_vadd(X1_VU0_XYZW, 30, 30, 31);
+    x1_vu0_sqc2(30, contactPtr);
+    x1_vu0_lqc2(31, rayHit.m_plane);
+    x1_vu0_sqc2(31, hit.normal);
     hit.normal[3] = 1.0f;
     if (pArg->callback1 != 0) {
         hit.otherObject = poly;
@@ -262,10 +248,8 @@ static int _RobotVsPoly(RgGeomCollisionPair *pArg) {
     }
     if ((robot->ball.point.geom.status & RG_GEOM_STATUS_PUSH_OUT) != 0) {
         x1___RgGeomPointGetPos(&robot->ball.point, position, x1_geomCollisionSourcePath, 185);
-        __asm__ __volatile__("lqc2 vf31, 0(%1)\n\tsqc2 vf31, 0(%0)"
-                             :
-                             : "r"(offset), "r"(results.m_correction)
-                             : "memory");
+        x1_vu0_lqc2(31, results.m_correction);
+        x1_vu0_sqc2(31, offset);
         x1_XrgAddVector(position, position, offset);
         x1_RgGeomPointSetPos(&robot->ball.point, position);
     }
@@ -314,27 +298,20 @@ static int _BallVsTray(RgGeomCollisionPair *pArg) {
         return 0;
     }
     contactPtr = contact;
-    __asm__ __volatile__("lqc2 vf31, 0(%0)\n\tsqc2 vf31, 0(%1)"
-                         :
-                         : "r"(check.last_contact), "r"(contactPtr)
-                         : "memory");
+    x1_vu0_lqc2(31, check.last_contact);
+    x1_vu0_sqc2(31, contactPtr);
     if (check.hit_count >= 2) {
         x1_XrgClearVector(accumulated);
         for (i = 0; i < check.hit_count; i++) {
-            __asm__ __volatile__("lqc2 vf30, 0(%0)\n"
-                                 "lqc2 vf31, 0(%1)\n"
-                                 "vadd.xyzw vf30, vf30, vf31\n"
-                                 "sqc2 vf30, 0(%2)\n"
-                                 :
-                                 : "r"(accumulated), "r"(check.normals[i]), "r"(accumulated)
-                                 : "memory");
+            x1_vu0_lqc2(30, accumulated);
+            x1_vu0_lqc2(31, check.normals[i]);
+            x1_vu0_vadd(X1_VU0_XYZW, 30, 30, 31);
+            x1_vu0_sqc2(30, accumulated);
         }
         x1_XrgNormalizeVector(hit.normal, accumulated);
     } else {
-        __asm__ __volatile__("lqc2 vf31, 0(%1)\n\tsqc2 vf31, 0(%0)"
-                             :
-                             : "r"(hit.normal), "r"(check.normals[0])
-                             : "memory");
+        x1_vu0_lqc2(31, check.normals[0]);
+        x1_vu0_sqc2(31, hit.normal);
     }
     if (pArg->callback1 != 0) {
         hit.otherObject = tray;
@@ -382,8 +359,8 @@ static int _BallVsPillar(RgGeomCollisionPair *pArg) {
     result = x1_RgGeomPillarCheckPoint(pillar, point, contact);
     hitContactPtr = hitContact;
     if (result != 0) {
-        __asm__ __volatile__("lqc2 vf31, 0(%0)" : : "r"(contact) : "memory");
-        __asm__ __volatile__("sqc2 vf31, 0(%0)" : : "r"(hitContactPtr) : "memory");
+        x1_vu0_lqc2(31, contact);
+        x1_vu0_sqc2(31, hitContactPtr);
         x1_XrgClearVector(hit.normal);
         callback = pArg->callback1;
         hit.normal[1] = 1.0f;
@@ -441,25 +418,20 @@ static int _RobVsTray(RgGeomCollisionPair *pArg) {
         return 0;
     }
     contactPtr = contact;
-    __asm__ __volatile__("lqc2 vf31, 0(%0)" : : "r"(check.last_contact) : "memory");
-    __asm__ __volatile__("sqc2 vf31, 0(%0)" : : "r"(contactPtr) : "memory");
+    x1_vu0_lqc2(31, check.last_contact);
+    x1_vu0_sqc2(31, contactPtr);
     if (check.hit_count >= 2) {
         x1_XrgClearVector(scratch);
         for (i = 0; i < check.hit_count; i++) {
-            __asm__ __volatile__("lqc2 vf30, 0(%0)\n"
-                                 "lqc2 vf31, 0(%1)\n"
-                                 "vadd.xyzw vf30, vf30, vf31\n"
-                                 "sqc2 vf30, 0(%2)\n"
-                                 :
-                                 : "r"(scratch), "r"(check.normals[i]), "r"(scratch)
-                                 : "memory");
+            x1_vu0_lqc2(30, scratch);
+            x1_vu0_lqc2(31, check.normals[i]);
+            x1_vu0_vadd(X1_VU0_XYZW, 30, 30, 31);
+            x1_vu0_sqc2(30, scratch);
         }
         x1_XrgNormalizeVector(hit.normal, scratch);
     } else {
-        __asm__ __volatile__("lqc2 vf31, 0(%1)\n\tsqc2 vf31, 0(%0)"
-                             :
-                             : "r"(hit.normal), "r"(check.normals[0])
-                             : "memory");
+        x1_vu0_lqc2(31, check.normals[0]);
+        x1_vu0_sqc2(31, hit.normal);
     }
     if (pArg->callback1 != 0) {
         hit.otherObject = tray;
@@ -478,8 +450,8 @@ static int _RobVsTray(RgGeomCollisionPair *pArg) {
         float dot;
 
         point = check.normals[i];
-        __asm__ __volatile__("lqc2 vf31, 0(%0)" : : "r"(robot->ball.point.velocity) : "memory");
-        __asm__ __volatile__("sqc2 vf31, 0(%0)" : : "r"(velocity) : "memory");
+        x1_vu0_lqc2(31, robot->ball.point.velocity);
+        x1_vu0_sqc2(31, velocity);
         dot = point[0] * velocity[0] + point[1] * velocity[1] + point[2] * velocity[2];
         if (dot < 0.0f) {
             x1_XrgScaleVector(scratch, point, dot);
@@ -518,11 +490,11 @@ static int _RobVsPillar(RgGeomCollisionPair *pArg) {
         return 0;
     }
     contactPtr = contact;
-    __asm__ __volatile__("lqc2 vf31, 0(%0)" : : "r"(results[0]) : "memory");
-    __asm__ __volatile__("sqc2 vf31, 0(%0)" : : "r"(contactPtr) : "memory");
+    x1_vu0_lqc2(31, results[0]);
+    x1_vu0_sqc2(31, contactPtr);
     normalPtr = hit.normal;
-    __asm__ __volatile__("lqc2 vf31, 0(%0)" : : "r"(results[2]) : "memory");
-    __asm__ __volatile__("sqc2 vf31, 0(%0)" : : "r"(normalPtr) : "memory");
+    x1_vu0_lqc2(31, results[2]);
+    x1_vu0_sqc2(31, normalPtr);
     if (pArg->callback1 != 0) {
         hit.otherObject = pillar;
         pArg->callback1(robot, contactPtr);

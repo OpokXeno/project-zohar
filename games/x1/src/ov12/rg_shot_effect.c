@@ -8,6 +8,7 @@
 #include "ov12/xrg_rand_int.h"
 #include "ov12/rg_dispmodel.h"
 #include "ov12/xrg_paint2d.h"
+#include "x1_vecmath.h"
 
 const char x1_shotEffectAssertEffNotNil[] = "pEff != NIL";
 
@@ -148,10 +149,8 @@ void x1_RgShotEffectSetTexLineModelColor(RgShotEffect *pEff, const XrgPaint2DRGB
     if (pEff == 0) {
         x1_assert_prog(x1_shotEffectAssertEffNotNil, x1_shotEffectSourcePath, 177);
     }
-    __asm__ __volatile__("lqc2 vf31, 0(%0)\n\tsqc2 vf31, 0(%1)"
-                         :
-                         : "r"(color), "r"(&pEff->texLineModelColor)
-                         : "memory");
+    x1_vu0_lqc2(31, color);
+    x1_vu0_sqc2(31, &pEff->texLineModelColor);
 }
 
 /*
@@ -166,23 +165,14 @@ void x1_RgShotEffectSetPos(RgShotEffect *pEff, RgVector startPos, RgVector endPo
     if (pEff == 0) {
         x1_assert_prog(x1_shotEffectAssertEffNotNil, x1_shotEffectSourcePath, 189);
     }
-    __asm__ __volatile__("lqc2 vf31, 0(%0)\n\t"
-                         "sqc2 vf31, 0(%1)"
-                         :
-                         : "r"(startPos), "r"(pEff->startPos)
-                         : "memory");
-    __asm__ __volatile__("lqc2 vf31, 0(%0)\n\t"
-                         "sqc2 vf31, 0(%1)"
-                         :
-                         : "r"(endPos), "r"(pEff->endPos)
-                         : "memory");
-    __asm__ __volatile__("lqc2 vf30, 0(%1)\n\t"
-                         "lqc2 vf31, 0(%2)\n\t"
-                         "vsub.xyzw vf30, vf30, vf31\n\t"
-                         "sqc2 vf30, 0(%0)"
-                         :
-                         : "r"(direction), "r"(endPos), "r"(startPos)
-                         : "memory");
+    x1_vu0_lqc2(31, startPos);
+    x1_vu0_sqc2(31, pEff->startPos);
+    x1_vu0_lqc2(31, endPos);
+    x1_vu0_sqc2(31, pEff->endPos);
+    x1_vu0_lqc2(30, endPos);
+    x1_vu0_lqc2(31, startPos);
+    x1_vu0_vsub(X1_VU0_XYZW, 30, 30, 31);
+    x1_vu0_sqc2(30, direction);
     if (direction[0] * direction[0] + direction[1] * direction[1] + direction[2] * direction[2] < 0.005f) {
         x1_XrgSetVectorXYZ(direction, 1.0f, 0.0f, 0.0f);
     }
@@ -278,11 +268,8 @@ void x1_RgShotEffectDisp(RgShotEffect *pEff) {
         x1_XrgPaint2DAlpha(paint2D, 1);
         x1_XrgPaint2DUseTexture(paint2D, pEff->texLinePic);
         x1_InitXrgPaint2DLine3D(&line, 1, pEff->texLineModelHeight);
-        __asm__ __volatile__("lqc2 vf31, 0(%0)\n\t"
-                             "sqc2 vf31, 0(%1)"
-                             :
-                             : "r"(pEff->endPos), "r"(line.x1_start)
-                             : "memory");
+        x1_vu0_lqc2(31, pEff->endPos);
+        x1_vu0_sqc2(31, line.x1_start);
         x1_XrgSubVector(diff, pEff->startPos, pEff->endPos);
         x1_XrgScaleVectorXYZ(diff, diff, pEff->texLineModelWidth);
         x1_XrgAddVector(line.end, line.x1_start, diff);

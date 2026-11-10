@@ -5,6 +5,7 @@
 #include "main/xgl_font.h"
 #include "main/xgl_render.h"
 #include "main/xgl_thread.h"
+#include "x1_vecmath.h"
 
 typedef struct CollisionBoundsFrame {
     Vector4 bounds[2];
@@ -233,14 +234,10 @@ static int CheckBallBoxCollision(Vector4 *hit_position, const BallBoxCollisionAr
     }
     if (CheckInBox(line_start, &frame.bounds[0], &frame.bounds[1])) {
         if (hit_position) {
-            /* Copy all four original lanes. VF31 is transient VU0 scratch;
-             * no ACC/Q/VI/flags are read or modified. The compiler does not
-             * allocate C values in VF registers. Caller point storage is
-             * 16-byte aligned and the memory clobber covers the full copy. */
-            __asm__ __volatile__("lqc2 vf31, 0(%1)\n\tsqc2 vf31, 0(%0)"
-                                 :
-                                 : "r"(hit_position), "r"(args->line_start)
-                                 : "memory");
+            /* Copies all four lanes through vf31. The accumulator, Q, the integer
+             * registers and the flags are neither read nor modified. */
+            x1_vu0_lqc2(31, args->line_start);
+            x1_vu0_sqc2(31, hit_position);
         }
         return 1;
     }
@@ -518,11 +515,13 @@ void x1_ColliTest(void) {
             case 0:
             default:
                 mode_004DB9D8 = 1;
-                x1_ppSetPos(&pos2.particle, pos1.particle.position.x, pos1.particle.position.y, pos1.particle.position.z);
+                x1_ppSetPos(&pos2.particle, pos1.particle.position.x, pos1.particle.position.y,
+                            pos1.particle.position.z);
                 break;
             case 1:
                 mode_004DB9D8 = 2;
-                x1_ppSetPos(&pos1.particle, pos2.particle.position.x, pos2.particle.position.y, pos2.particle.position.z);
+                x1_ppSetPos(&pos1.particle, pos2.particle.position.x, pos2.particle.position.y,
+                            pos2.particle.position.z);
                 break;
             }
         }
