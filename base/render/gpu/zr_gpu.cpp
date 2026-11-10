@@ -206,7 +206,7 @@ bool factor_for(const Coefficient &k, int c, WGPUBlendFactor *factor, bool *nega
     static const WGPUBlendFactor kOneMinus[3] = {WGPUBlendFactor_OneMinusSrcAlpha, WGPUBlendFactor_OneMinusDstAlpha,
                                                  WGPUBlendFactor_OneMinusConstant};
     *negative = false;
-    if (c == ZR_BLEND_ONE) {
+    if (c == ZR_SEL_ONE) {
         /* A factor of one: n + m is -1, 0, 1 or 2. Two has no blend factor. */
         int total = k.by_c + k.one;
         *factor = total == 0 ? WGPUBlendFactor_Zero : WGPUBlendFactor_One;
@@ -237,8 +237,8 @@ bool factor_for(const Coefficient &k, int c, WGPUBlendFactor *factor, bool *nega
 
 bool map_blend(const ZrGpuPipelineDesc &desc, WGPUBlendState *out) {
     int a = desc.blend_a % 3, b = desc.blend_b % 3, c = desc.blend_c % 4, dd = desc.blend_d % 3;
-    Coefficient src = {(a == ZR_BLEND_CS) - (b == ZR_BLEND_CS), dd == ZR_BLEND_CS};
-    Coefficient dst = {(a == ZR_BLEND_CD) - (b == ZR_BLEND_CD), dd == ZR_BLEND_CD};
+    Coefficient src = {(a == ZR_SEL_CS) - (b == ZR_SEL_CS), dd == ZR_SEL_CS};
+    Coefficient dst = {(a == ZR_SEL_CD) - (b == ZR_SEL_CD), dd == ZR_SEL_CD};
     bool src_negative = false, dst_negative = false;
     WGPUBlendFactor src_factor, dst_factor;
     bool exact = factor_for(src, c, &src_factor, &src_negative);
@@ -310,7 +310,7 @@ ZrGpuPipeline *create_pipeline(ZrGpuDevice *d, const ZrGpuPipelineDesc &desc) {
             zlog_write(log_channel(), ZLOG_WARN, "blend (%d - %d) * %d + %d has no exact state, approximated",
                        desc.blend_a, desc.blend_b, desc.blend_c, desc.blend_d);
         target.blend = &blend;
-        p->uses_constant = desc.blend_c % 4 == ZR_BLEND_FIX;
+        p->uses_constant = desc.blend_c % 4 == ZR_SEL_FIX;
     }
     target.writeMask = WGPUColorWriteMask_None;
     if (desc.color_mask & ZR_COLOR_MASK_RGB)

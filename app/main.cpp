@@ -40,10 +40,10 @@ static void draw_test_picture(ZrGpuDevice *gpu, ZrGpuTexture *target, ZrGpuTextu
     opaque.has_depth = 1;
     ZrGpuPipelineDesc additive = opaque;
     additive.blend_enable = 1;
-    additive.blend_a = ZR_BLEND_CS;
-    additive.blend_b = ZR_BLEND_ZERO;
-    additive.blend_c = ZR_BLEND_AS;
-    additive.blend_d = ZR_BLEND_CD;
+    additive.blend_a = ZR_SEL_CS;
+    additive.blend_b = ZR_SEL_ZERO;
+    additive.blend_c = ZR_SEL_AS;
+    additive.blend_d = ZR_SEL_CD;
     std::vector<ZrGpuVertex> v;
     auto quad = [&](float x0, float y0, float x1, float y1, uint8_t r, uint8_t g, uint8_t b, uint8_t a) {
         ZrGpuVertex c[4] = {{x0, y0, 0, 1, 0, 0, r, g, b, a, 1},

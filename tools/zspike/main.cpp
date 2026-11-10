@@ -30,21 +30,21 @@ struct Blend {
     uint8_t enable, a, b, c, d;
 };
 const Blend kBlendOff = {"off", 0, 0, 0, 0, 0};
-const Blend kNormal = {"normal", 1, ZR_BLEND_CS, ZR_BLEND_CD, ZR_BLEND_AS, ZR_BLEND_CD};
-const Blend kAdd = {"add", 1, ZR_BLEND_CS, ZR_BLEND_ZERO, ZR_BLEND_AS, ZR_BLEND_CD};
-const Blend kSub = {"sub", 1, ZR_BLEND_ZERO, ZR_BLEND_CS, ZR_BLEND_AS, ZR_BLEND_CD};
-const Blend kFixMix = {"fix mix", 1, ZR_BLEND_CS, ZR_BLEND_CD, ZR_BLEND_FIX, ZR_BLEND_CD};
-const Blend kFixAdd = {"fix add", 1, ZR_BLEND_CS, ZR_BLEND_ZERO, ZR_BLEND_FIX, ZR_BLEND_CD};
-const Blend kFixSub = {"fix sub", 1, ZR_BLEND_ZERO, ZR_BLEND_CS, ZR_BLEND_FIX, ZR_BLEND_CD};
-const Blend kDstMul = {"dst mul", 1, ZR_BLEND_CD, ZR_BLEND_ZERO, ZR_BLEND_AS, ZR_BLEND_ZERO};
-const Blend kDstMulFix = {"dst mul fix", 1, ZR_BLEND_CD, ZR_BLEND_ZERO, ZR_BLEND_FIX, ZR_BLEND_ZERO};
-const Blend kDstFixAdd = {"dst fix add", 1, ZR_BLEND_CD, ZR_BLEND_ZERO, ZR_BLEND_FIX, ZR_BLEND_CS};
-const Blend kDiff = {"diff", 1, ZR_BLEND_CS, ZR_BLEND_CD, ZR_BLEND_AS, ZR_BLEND_ZERO};
-const Blend kKeepDst = {"keep dst", 1, ZR_BLEND_ZERO, ZR_BLEND_ZERO, ZR_BLEND_AS, ZR_BLEND_CD};
-const Blend kZero = {"zero", 1, ZR_BLEND_ZERO, ZR_BLEND_ZERO, ZR_BLEND_AS, ZR_BLEND_ZERO};
-const Blend kDstAlphaMix = {"dst alpha mix", 1, ZR_BLEND_CD, ZR_BLEND_CS, ZR_BLEND_AD, ZR_BLEND_CS};
-const Blend kPremulAdd = {"premul add", 1, ZR_BLEND_CS, ZR_BLEND_ZERO, ZR_BLEND_ONE, ZR_BLEND_CD};
-const Blend kPremulSub = {"premul sub", 1, ZR_BLEND_ZERO, ZR_BLEND_CS, ZR_BLEND_ONE, ZR_BLEND_CD};
+const Blend kNormal = {"normal", 1, ZR_SEL_CS, ZR_SEL_CD, ZR_SEL_AS, ZR_SEL_CD};
+const Blend kAdd = {"add", 1, ZR_SEL_CS, ZR_SEL_ZERO, ZR_SEL_AS, ZR_SEL_CD};
+const Blend kSub = {"sub", 1, ZR_SEL_ZERO, ZR_SEL_CS, ZR_SEL_AS, ZR_SEL_CD};
+const Blend kFixMix = {"fix mix", 1, ZR_SEL_CS, ZR_SEL_CD, ZR_SEL_FIX, ZR_SEL_CD};
+const Blend kFixAdd = {"fix add", 1, ZR_SEL_CS, ZR_SEL_ZERO, ZR_SEL_FIX, ZR_SEL_CD};
+const Blend kFixSub = {"fix sub", 1, ZR_SEL_ZERO, ZR_SEL_CS, ZR_SEL_FIX, ZR_SEL_CD};
+const Blend kDstMul = {"dst mul", 1, ZR_SEL_CD, ZR_SEL_ZERO, ZR_SEL_AS, ZR_SEL_ZERO};
+const Blend kDstMulFix = {"dst mul fix", 1, ZR_SEL_CD, ZR_SEL_ZERO, ZR_SEL_FIX, ZR_SEL_ZERO};
+const Blend kDstFixAdd = {"dst fix add", 1, ZR_SEL_CD, ZR_SEL_ZERO, ZR_SEL_FIX, ZR_SEL_CS};
+const Blend kDiff = {"diff", 1, ZR_SEL_CS, ZR_SEL_CD, ZR_SEL_AS, ZR_SEL_ZERO};
+const Blend kKeepDst = {"keep dst", 1, ZR_SEL_ZERO, ZR_SEL_ZERO, ZR_SEL_AS, ZR_SEL_CD};
+const Blend kZero = {"zero", 1, ZR_SEL_ZERO, ZR_SEL_ZERO, ZR_SEL_AS, ZR_SEL_ZERO};
+const Blend kDstAlphaMix = {"dst alpha mix", 1, ZR_SEL_CD, ZR_SEL_CS, ZR_SEL_AD, ZR_SEL_CS};
+const Blend kPremulAdd = {"premul add", 1, ZR_SEL_CS, ZR_SEL_ZERO, ZR_SEL_ONE, ZR_SEL_CD};
+const Blend kPremulSub = {"premul sub", 1, ZR_SEL_ZERO, ZR_SEL_CS, ZR_SEL_ONE, ZR_SEL_CD};
 const Blend kAllBlends[] = {kBlendOff,  kNormal,    kAdd,  kSub,     kFixMix, kFixAdd,      kFixSub,    kDstMul,
                             kDstMulFix, kDstFixAdd, kDiff, kKeepDst, kZero,   kDstAlphaMix, kPremulAdd, kPremulSub};
 
@@ -259,7 +259,7 @@ void draw_frame(Scene &s, int frame) {
         }
         ZrGpuDrawParams params = params_default();
         params.fix = static_cast<uint8_t>(40 + i * 12);
-        if (kAllBlends[i].c == ZR_BLEND_ONE)
+        if (kAllBlends[i].c == ZR_SEL_ONE)
             params.premultiply = ZR_PREMULTIPLY_ALPHA;
         submit(s, make_desc(kAllBlends[i], ZR_DEPTH_GEQUAL, 0, ZR_MASK_TEST_OFF, ZR_MASK_WRITE_KEEP, CM_RGBA), v,
                i % 2 ? s.textures[i % 8] : nullptr, ZR_SAMPLER_LINEAR, params);

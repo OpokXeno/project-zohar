@@ -112,7 +112,7 @@ int main(int argc, char **argv) {
                         int src_c = (a == 0) - (b == 0), dst_c = (a == 1) - (b == 1);
                         if ((src_c == 1 && dd == 0) || (dst_c == 1 && dd == 1))
                             continue;
-                        if (c == ZR_BLEND_AD)
+                        if (c == ZR_SEL_AD)
                             continue; /* destination alpha is checked on its own below */
                         begin(dst[0] / 255.0f, dst[1] / 255.0f, dst[2] / 255.0f, 1.0f);
                         ZrGpuPipelineDesc desc = base_desc();
@@ -128,7 +128,7 @@ int main(int argc, char **argv) {
                         params.fix = static_cast<uint8_t>(fix);
                         draw(desc, v, nullptr, &params);
                         read();
-                        double factor = (c == ZR_BLEND_AS ? as : fix) / 128.0;
+                        double factor = (c == ZR_SEL_AS ? as : fix) / 128.0;
                         int expected[3];
                         for (int i = 0; i < 3; i++) {
                             double sel[3] = {double(src[i]), double(dst[i]), 0.0};
@@ -148,13 +148,13 @@ int main(int argc, char **argv) {
     {
         ZrGpuPipelineDesc add = base_desc();
         add.blend_enable = 1;
-        add.blend_a = ZR_BLEND_CS;
-        add.blend_b = ZR_BLEND_ZERO;
-        add.blend_c = ZR_BLEND_ONE;
-        add.blend_d = ZR_BLEND_CD;
+        add.blend_a = ZR_SEL_CS;
+        add.blend_b = ZR_SEL_ZERO;
+        add.blend_c = ZR_SEL_ONE;
+        add.blend_d = ZR_SEL_CD;
         ZrGpuPipelineDesc sub = add;
-        sub.blend_a = ZR_BLEND_ZERO;
-        sub.blend_b = ZR_BLEND_CS;
+        sub.blend_a = ZR_SEL_ZERO;
+        sub.blend_b = ZR_SEL_CS;
         std::vector<ZrGpuVertex> v;
         quad(v, 0, 0, W, H, 0, 60, 100, 10, 200);
         ZrGpuDrawParams params = default_params();
@@ -228,10 +228,10 @@ int main(int argc, char **argv) {
         once.mask_test = ZR_MASK_TEST_CLEAR;
         once.mask_write = ZR_MASK_WRITE_SET;
         once.blend_enable = 1;
-        once.blend_a = ZR_BLEND_CS;
-        once.blend_b = ZR_BLEND_ZERO;
-        once.blend_c = ZR_BLEND_AS;
-        once.blend_d = ZR_BLEND_CD; /* additive */
+        once.blend_a = ZR_SEL_CS;
+        once.blend_b = ZR_SEL_ZERO;
+        once.blend_c = ZR_SEL_AS;
+        once.blend_d = ZR_SEL_CD; /* additive */
         std::vector<ZrGpuVertex> add;
         quad(add, 0, 0, 64, 64, 0, 100, 0, 0, 128);
         draw(once, add);

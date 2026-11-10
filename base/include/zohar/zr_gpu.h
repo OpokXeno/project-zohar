@@ -35,11 +35,11 @@ enum {
 };
 
 /* Blend selectors, with the original's meaning: color = (A - B) * C + D. */
-enum { ZR_BLEND_CS = 0, ZR_BLEND_CD = 1, ZR_BLEND_ZERO = 2 }; /* A, B and D */
-/* C. ZR_BLEND_ONE is not an original selector: it serves factors above 1.0 (source alpha or
+enum { ZR_SEL_CS = 0, ZR_SEL_CD = 1, ZR_SEL_ZERO = 2 }; /* A, B and D */
+/* C. ZR_SEL_ONE is not an original selector: it serves factors above 1.0 (source alpha or
  * FIX above 128), which a normalised target cannot hold. The draw then multiplies the source
  * color by the factor in the fragment stage (ZrGpuDrawParams.premultiply) and blends with one. */
-enum { ZR_BLEND_AS = 0, ZR_BLEND_AD = 1, ZR_BLEND_FIX = 2, ZR_BLEND_ONE = 3 };
+enum { ZR_SEL_AS = 0, ZR_SEL_AD = 1, ZR_SEL_FIX = 2, ZR_SEL_ONE = 3 };
 enum { ZR_PREMULTIPLY_NONE = 0, ZR_PREMULTIPLY_ALPHA = 1, ZR_PREMULTIPLY_FIX = 2 };
 enum { ZR_DEPTH_ALWAYS = 0, ZR_DEPTH_GEQUAL = 1, ZR_DEPTH_GREATER = 2, ZR_DEPTH_NEVER = 3 };
 /* The mask bit: the top alpha bit of the original frame buffer, kept in the stencil buffer. */
