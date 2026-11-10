@@ -9,10 +9,66 @@ static BattleUnit *unitTbl[8];
 static int unitPlNum;
 static int unitEnNum;
 
+/*
+ * The units unitCreate made in the current battle, with a word the original
+ * kept in its work record's targetUnit pointer. A unit's reference is
+ * its index here plus one; the records are kept until the next unitInit, so
+ * that a reference to a removed unit still names it, as the original's task
+ * address did.
+ */
+typedef struct UnitSideRecord {
+    BattleUnit *unit;
+    /* unitCmdMovePosNorm keeps its command's argument here between steps 0
+     * and 2; the original parked it in the work actor's targetUnit word. */
+    int parkedArgument;
+} UnitSideRecord;
+
+#define UNIT_SIDE_RECORD_COUNT 64
+
+static UnitSideRecord unitSide[UNIT_SIDE_RECORD_COUNT];
+static int unitSideCount;
+
 void x1_unitInit(void) {
     memset(&unitTbl, 0, sizeof(unitTbl));
     unitPlNum = 0;
     unitEnNum = 0;
+    memset(unitSide, 0, sizeof(unitSide));
+    unitSideCount = 0;
+}
+
+/* The side record of unit, made on first use. Returns 0 only when the battle
+ * made more units than the table holds. */
+static UnitSideRecord *unitSideGet(BattleUnit *unit) {
+    int i;
+
+    if (unit == 0) {
+        return 0;
+    }
+    for (i = 0; i < unitSideCount; i++) {
+        if (unitSide[i].unit == unit) {
+            return &unitSide[i];
+        }
+    }
+    if (unitSideCount >= UNIT_SIDE_RECORD_COUNT) {
+        printf("** unitSideGet: over\n");
+        return 0;
+    }
+    unitSide[unitSideCount].unit = unit;
+    unitSide[unitSideCount].parkedArgument = 0;
+    return &unitSide[unitSideCount++];
+}
+
+int x1_unitRefGet(BattleUnit *unit) {
+    UnitSideRecord *side = unitSideGet(unit);
+
+    return side != 0 ? (int)(side - unitSide) + 1 : 0;
+}
+
+BattleUnit *x1_unitRefUnit(int ref) {
+    if (ref <= 0 || ref > unitSideCount) {
+        return 0;
+    }
+    return unitSide[ref - 1].unit;
 }
 
 /*
@@ -184,13 +240,13 @@ int x1_unitCidGet(BattleUnit *unit) {
 }
 
 extern int x1_unitAgwsPilotGet(int agwsId);
-void x1_unitPlFunc(ObjectTask *task);
+int x1_unitPlFunc(XglTaskPrefix *task);
 
 /* Original OV01 formatting strings, with their full 32-byte slots retained. */
 static const char UnitPlCreateAgwsFormat[32] = "unitPlCreate: AGWS (pilot %d)\n";
 
 /* unitCreate and unitLoad are defined later in this file. */
-extern BattleUnit *x1_unitCreate(s16 *pl, int side, ObjectTaskCallback func);
+extern BattleUnit *x1_unitCreate(s16 *pl, int side, UnitTaskFunc func);
 void x1_unitLoad(BattleUnit *unit, int mode);
 
 /* Creates a player unit from the placement record pl; AGWS characters also get a linked pilot unit. */
@@ -220,7 +276,7 @@ BattleUnit *x1_unitPlCreate(s16 *pl) {
     return unit;
 }
 
-void x1_unitEnFunc(ObjectTask *task);
+int x1_unitEnFunc(XglTaskPrefix *task);
 
 BattleUnit *x1_unitEnCreate(s16 *pl) {
     BattleUnit *unit;
@@ -275,24 +331,10 @@ int x1_unitAgwsPilotGet(int agwsId) {
 }
 
 extern const char x1_unitCmdCreateIDUAPOText[];
-typedef union {
-    float f;
-    int i;
-} UnitFW;
-
-/*
- * Actor.flags written through a union that also carries a pointer member:
- * the store is not assumed to leave the ObjectTask.work pointer unchanged,
- * so the reads of unit->work that follow it reload the pointer (unitCmdDead).
- */
-typedef union {
-    int i;
-    void *p;
-} ActorFlagsWord;
 extern Actor *x1_ACT_create(int slot, int id);
 extern void x1_ACT_initMotion(Actor *x1_actor);
 extern void x1_objStdInit(ObjectTask *task);
-extern ObjectTask *x1_objEntry(ObjectTaskCallback callback);
+extern ObjectTask *x1_objEntry(UnitTaskFunc callback);
 void x1_unitActupdate(Actor *x1_actor);
 void x1_unitActdraw(Actor *x1_actor);
 void x1_unitParaInit(BattleUnit *unit, int charaId, int flag);
@@ -302,7 +344,7 @@ void x1_unitParaInit(BattleUnit *unit, int charaId, int flag);
  * (pl[0] character id, pl[1] position id). Returns the unit, or 0 when no
  * object or actor could be created.
  */
-BattleUnit *x1_unitCreate(s16 *pl, int side, ObjectTaskCallback func) {
+BattleUnit *x1_unitCreate(s16 *pl, int side, UnitTaskFunc func) {
     BattleUnit *unit;
     CalcUnitParam *up;
     Actor *act;
@@ -329,14 +371,15 @@ BattleUnit *x1_unitCreate(s16 *pl, int side, ObjectTaskCallback func) {
         pos = -pos;
     }
     up->posId = pos;
-    *(float *)((char *)up + 0x4C) = ((float)ang / 180.0f) * 3.1415927f;
+    up->defaultYaw = ((float)ang / 180.0f) * 3.1415927f;
     if (side == 0) {
-        *(void **)((char *)up + 0x48) = 0;
+        up->placement = 0;
     } else {
-        *(s16 **)((char *)up + 0x48) = pl;
-        ((Actor *)*(int *)((char *)unit + 0x10))->flags |= 0x40;
-        ((Actor *)*(int *)((char *)unit + 0x10))->flags |= 0x20;
+        up->placement = pl;
+        unit->work->flags |= ACTOR_FLAG_ENEMY;
+        unit->work->flags |= 0x20;
     }
+    unitSideGet(unit);
     x1_unitCmdClear(unit);
     act = x1_ACT_create(-1, x1_unitCidGet(unit));
     if (act == 0) {
@@ -350,40 +393,36 @@ BattleUnit *x1_unitCreate(s16 *pl, int side, ObjectTaskCallback func) {
     act->position.z = x1_dataPosTblGet(pl[1])->z;
     act->rotation.z = zero;
     act->rotation.x = zero;
-    act->rotation.y = *(float *)((char *)up + 0x4C);
+    act->rotation.y = up->defaultYaw;
     if (pos < 0) {
         act->position.x = -act->position.x;
     }
     if (charaId != 0xB0) {
-        *(unsigned char *)((char *)act + 0x90) = 9; /* shadow_kind */
+        act->shadow_kind = 9;
         act->flags |= 0x20;
-        *(unsigned char *)((char *)act + 0x91) = 0x3C; /* shadowSize */
-        act->drawEnvFlags |= 0x40;
+        act->shadowSize = 0x3C;
+        act->drawEnv.flags |= 0x40;
     }
     if (charaId == 0xAB) {
-        act->renderLevel |= 0x80;
-        act->cameraCullDistance = 10.0f;
+        act->drawEnv.renderLevel |= 0x80;
+        act->drawEnv.cameraCullDistance = 10.0f;
     }
     act->flags |= 0x300;
-    act->renderLevel |= 0x200;
-    ((Actor *)*(int *)((char *)unit + 0x14))->flags |= 8;
-    ((UnitFW *)&act->transparency)->f = zero;
-    ((UnitFW *)&act->posSnapX)->f = 0.1f;
-    act->motionFrame = 0;
-    act->motion = 0;
-    /* Clears the five words at +0x100 of the motion actor. */
-    i = 0;
-loop:
-    ((int *)((char *)act + 0x100))[i] = 0;
-    i++;
-    if (i < 5) {
-        goto loop;
+    act->drawEnv.renderLevel |= 0x200;
+    unit->x1_actor->flags |= 8;
+    x1_actorBattle(act)->transparency = zero;
+    x1_actorBattle(act)->posSnapX = 0.1f;
+    x1_actorBattle(act)->motionFrame = 0;
+    x1_actorBattle(act)->motion = 0;
+    /* Clears the five motion pack entries at +0x100 of the motion actor. */
+    for (i = 0; i < 5; i++) {
+        x1_actorBattle(act)->motionPackEntry[i] = 0;
     }
     act->update = x1_unitActupdate;
     act->draw = x1_unitActdraw;
     unit->subActor = 0;
     for (i = 0; i < 3; i++) {
-        *(int *)((char *)unit + 0x1C + (i & 3) * 4) = 0;
+        unit->weapon[i & 3] = 0;
     }
     printf(x1_unitCmdCreateIDUAPOText, charaId, unit, act, x1_calcUPGet(unit), unit->work);
     return unit;
@@ -445,7 +484,7 @@ void x1_unitRemove(BattleUnit *unit, int mode) {
     cid = x1_calcUPGet(unit)->charaId;
     flag = unit->work->flags & ACTOR_FLAG_ENEMY;
     effect = x1_calcUPGet(unit)->effectUnit;
-    effects = *(UnitRemoveEffects *)x1_calcUPGet(unit)->statEffUnits;
+    memcpy(effects.units, x1_calcUPGet(unit)->statEffUnits, sizeof(effects.units));
     if ((unit->work->flags & ACTOR_FLAG_ENEMY) || (x1_calcUPGet(unit)->charaId >= CALC_SPECIAL_MODEL_CHARACTER_ID_BEGIN &&
                                                    x1_calcUPGet(unit)->charaId < CALC_SPECIAL_MODEL_CHARACTER_ID_END)) {
         x1_calcUPGet(unit)->charaId = 0;
@@ -514,14 +553,14 @@ void x1_unitActupdate(Actor *x1_actor) {
     if (x1_actor->flags & ACTOR_FLAG_ENEMY) {
         x1_actor->position.y = x1_UnduGet(x1_actor->position.x, x1_actor->position.z);
     }
-    x1_actor->motionFrame += 1;
+    x1_actorBattle(x1_actor)->motionFrame += 1;
     x1_ACT_updateMotion(x1_actor);
 }
 
 void x1_unitActdraw(Actor *x1_actor) {
     float transparency;
 
-    transparency = x1_actor->transparency;
+    transparency = x1_actorBattle(x1_actor)->transparency;
     if (transparency < 1.0f) {
         x1_nmlModelSetTransparency(transparency);
         x1_nmlModelSetToumei(1);
@@ -625,50 +664,52 @@ void x1_unitClipSet(BattleUnit *unit) {
 
     motionActor = unit->x1_actor;
     if (x1_calcUPGet(unit)->charaId == 0xB4) {
-        motionActor->drawEnvFlags |= 0x200;
+        motionActor->drawEnv.flags |= 0x200;
     } else if (unit->work->flags & ACTOR_FLAG_HIDDEN) {
-        motionActor->drawEnvFlags |= 0x200;
+        motionActor->drawEnv.flags |= 0x200;
     } else {
-        motionActor->drawEnvFlags &= ~0x200;
+        motionActor->drawEnv.flags &= ~0x200;
     }
 }
 
-void x1_unitPlFunc(ObjectTask *task) {
+int x1_unitPlFunc(XglTaskPrefix *task) {
     BattleUnit *unit = (BattleUnit *)task;
 
     x1_unitCmdExec(unit);
     x1_statEffProc(unit);
     x1_unitClipSet(unit);
+    return 0;
 }
 
-void x1_unitEnFunc(ObjectTask *task) {
+int x1_unitEnFunc(XglTaskPrefix *task) {
     BattleUnit *unit = (BattleUnit *)task;
 
     x1_unitCmdExec(unit);
     x1_statEffProc(unit);
     x1_unitClipSet(unit);
+    return 0;
 }
 
 /* Defined in src/ov01/obj.c; unitCmdClear passes its unit argument straight through to it. */
 extern void x1_objCmdClear(ObjectTask *task);
 
 /*
- * unitCmdClear clears the shared object command queue, then nulls out the
- * unit's Actor.update callback.
+ * unitCmdClear clears the shared object command queue, then the selector of
+ * its first entry (the word at work +0x04), so that the unit runs CMD_FREE.
  */
 void x1_unitCmdClear(BattleUnit *unit) {
-    Actor *x1_actor;
+    BattleWork *x1_actor;
 
     x1_objCmdClear((ObjectTask *)unit);
     x1_actor = unit->work;
-    x1_actor->update = 0;
+    x1_actor->queue.entries[0].selector = 0;
 }
 
-void *x1_unitCmdTailGet(BattleUnit *unit) {
+CmdEntry *x1_unitCmdTailGet(BattleUnit *unit) {
     return x1_objCmdTailGet((ObjectTask *)unit);
 }
 
-void *x1_unitCmdPtrGet(BattleUnit *unit) {
+CmdEntry *x1_unitCmdPtrGet(BattleUnit *unit) {
     return x1_objCmdPtrGet((ObjectTask *)unit);
 }
 
@@ -681,7 +722,7 @@ int x1_unitCmdNext(BattleUnit *unit) {
  * state. A nonzero selector marks the command pending.
  */
 void x1_unitCmdSet(BattleUnit *unit, CmdEntry *cmd) {
-    Actor *x1_actor;
+    BattleWork *x1_actor;
     CmdEntry *entry;
 
     x1_actor = unit->work;
@@ -699,7 +740,7 @@ void x1_unitCmdSet(BattleUnit *unit, CmdEntry *cmd) {
  * advances while the handler returns 0.
  */
 void x1_unitCmdExec(BattleUnit *unit) {
-    Actor *x1_actor;
+    BattleWork *x1_actor;
     CmdEntry *cmd;
 
     x1_actor = unit->work;
@@ -713,7 +754,7 @@ void x1_unitCmdExec(BattleUnit *unit) {
 }
 
 int x1_unitCmdFree(BattleUnit *unit) {
-    Actor *x1_actor;
+    BattleWork *x1_actor;
 
     x1_actor = unit->work;
     x1_actor->flags &= ~ACTOR_FLAG_CMD_PENDING;
@@ -728,7 +769,7 @@ int x1_unitCmdFree(BattleUnit *unit) {
  */
 int x1_unitCmdAtk(BattleUnit *unit) {
     UnitActRequest request;
-    Actor *x1_actor;
+    BattleWork *x1_actor;
     CmdEntry *cmd;
     BattleUnit *target;
     unsigned short *spec;
@@ -738,17 +779,16 @@ int x1_unitCmdAtk(BattleUnit *unit) {
     cmd = x1_unitCmdPtrGet(unit);
     if (x1_actor->moveState == 0) {
         value = cmd->argument;
-        /* The word is read as an int: a pointer-typed read schedules the argument stores differently. */
-        target = (BattleUnit *)*(int *)&unit->work->targetUnit;
-        request.id = value;
+        target = unit->work->targetUnit;
+        request.tecId = value;
         request.target = target;
         value = cmd->itmId;
         request.mode = 1;
         request.itmId = value;
         x1_unitCmdAtkSub(unit, &request);
-        x1_calcEp(unit, -x1_calcTakeEpGet(unit, request.id));
-        x1_calcBp2Tid(unit, request.id);
-        spec = x1_dataSpecDataGet(x1_calcUPGet(unit)->charaId, request.id);
+        x1_calcEp(unit, -x1_calcTakeEpGet(unit, request.tecId));
+        x1_calcBp2Tid(unit, request.tecId);
+        spec = x1_dataSpecDataGet(x1_calcUPGet(unit)->charaId, request.tecId);
         if (spec != 0) {
             spec[4] = spec[4] + 1;
         }
@@ -772,43 +812,29 @@ extern const char x1_unitCmdJobTypeErrTidText[];
     } while (0)
 
 /*
- * Starts the attack for technique request->id: a valid job type goes to
+ * Starts the attack for technique request->tecId: a valid job type goes to
  * unitJobTypeAtk, and an unknown job type prints an error.
  */
 void x1_unitCmdAtkSub(BattleUnit *unit, UnitActRequest *request) {
     TecJobView *tec;
 
     x1_scenarioBatInit();
-    tec = x1_dataTecGet(request->id);
+    tec = x1_dataTecGet(request->tecId);
     if (tec->jobType < 8) {
         if (tec->jobType >= 0) {
             x1_unitJobTypeAtk(unit, request, tec);
             return;
         }
     }
-    UNIT_ERROR_PRINT((x1_unitCmdJobTypeErrTidText, tec->jobType, request->id));
+    UNIT_ERROR_PRINT((x1_unitCmdJobTypeErrTidText, tec->jobType, request->tecId));
 }
 
-/*
- * The hit record calcHitDmg fills for one target: hit mode and side in
- * `result`, then the damage and the status clear/set words, as CalcHitInfo
- * lays them out in src/ov01/calc.c.
- */
-typedef struct UnitJtaHit {
-    int result;        /* +0x00: hit mode in the low byte, side above it */
-    int damage;        /* +0x04 */
-    int unk08;         /* +0x08: unmodeled by CalcHitInfo */
-    int setCategory;   /* +0x0C */
-    int setMask;       /* +0x10 */
-    int clearCategory; /* +0x14 */
-    int clearMask;     /* +0x18 */
-} UnitJtaHit;
 
 /* The source step that scenarioSrcSet receives. */
 typedef struct UnitJtaStep {
     BattleUnit *unit; /* +0x00 */
     int mode;         /* +0x04: request->mode */
-    int id;           /* +0x08: request->id */
+    int id;           /* +0x08: request->tecId */
     int itmId;        /* +0x0C: request->itmId */
     int stride;       /* +0x10: the number of targets visited */
 } UnitJtaStep;
@@ -827,9 +853,6 @@ typedef struct UnitJtaDst {
     int clearMask;     /* +0x24 */
 } UnitJtaDst;
 
-extern int x1_calcHitDmg(BattleUnit *user, UnitActRequest *cmd, UnitJtaHit *hit);
-extern int x1_calcPlusAglGet(BattleUnit *unit, int tecId);
-extern BattleUnit *x1_tgtFindNext(void);
 extern int x1_scenarioSrcSet(UnitJtaStep *source);
 extern int x1_scenarioDstSet(UnitJtaDst *entry);
 
@@ -842,7 +865,7 @@ extern int x1_scenarioDstSet(UnitJtaDst *entry);
 int x1_unitJobTypeAtk(BattleUnit *unit, UnitActRequest *request, TecJobView *tec) {
     UnitJtaStep step;
     UnitJtaDst rec;
-    UnitJtaHit out;
+    CalcHitInfo out;
     CalcUnitParam *up;
     int stride = 0;
     int kind;
@@ -877,7 +900,7 @@ int x1_unitJobTypeAtk(BattleUnit *unit, UnitActRequest *request, TecJobView *tec
             }
         } else {
             kind = 0;
-            memset(&out, 0, 0x1C);
+            memset(&out, 0, sizeof(out));
             hitKind = 0xB;
             out.result = 0xB;
         }
@@ -886,25 +909,25 @@ int x1_unitJobTypeAtk(BattleUnit *unit, UnitActRequest *request, TecJobView *tec
         rec.kind = kind;
         rec.damage = out.damage;
         rec.hit = hitKind;
-        rec.unk08 = out.unk08;
+        rec.unk08 = out.ichigekiHit;
         rec.setCategory = out.setCategory;
         rec.setMask = out.setMask;
         rec.clearCategory = out.clearCategory;
         rec.clearMask = out.clearMask;
         x1_scenarioDstSet(&rec);
-        *(BattleUnit **)((char *)x1_calcUPGet((BattleUnit *)*(int *)&request->target) + 0x150) = unit;
-        *(int *)((char *)x1_calcUPGet((BattleUnit *)*(int *)&request->target) + 0x154) = request->id;
+        x1_calcUPGet(request->target)->lastAttacker = unit;
+        x1_calcUPGet(request->target)->lastTecId = request->tecId;
         nextTarget = x1_tgtFindNext();
         request->target = nextTarget;
         if (nextTarget == 0) {
             step.unit = unit;
             step.mode = request->mode;
-            step.id = request->id;
+            step.id = request->tecId;
             step.itmId = request->itmId;
             step.stride = stride;
             x1_scenarioSrcSet(&step);
             up = x1_calcUPGet(unit);
-            p = x1_calcPlusAglGet(unit, request->id);
+            p = x1_calcPlusAglGet(unit, request->tecId);
             up->turnBias = (short)(up->turnBias + p);
             return 0;
         }
@@ -942,7 +965,7 @@ int x1_unitCmdDeadSet(BattleUnit *unit) {
     if (unit == 0 || (unit->work->flags & ACTOR_FLAG_DEAD)) {
         return 0;
     }
-    if (*(short *)&x1_calcUPGet(unit)->currentHp != 0) {
+    if (x1_calcUPGet(unit)->currentHp != 0) {
         return 0;
     }
     cmd.selector = 0xC;
@@ -961,10 +984,6 @@ typedef struct EtherRecord {
     short tecId;
 } EtherRecord;
 
-typedef struct EtherView {
-    unsigned char unmodeled_00[0x8E];
-    short etherId[12];
-} EtherView;
 
 extern EtherRecord *x1_dataEthGet(int etherId);
 extern void x1_calcEtherDisableSet(BattleUnit *unit, int bit);
@@ -977,7 +996,7 @@ extern void x1_calcEtherDisableSet(BattleUnit *unit, int bit);
  */
 int x1_unitCmdEther(BattleUnit *unit) {
     UnitActRequest request;
-    Actor *x1_actor;
+    BattleWork *x1_actor;
     CmdEntry *cmd;
     int i;
     int value;
@@ -990,18 +1009,18 @@ int x1_unitCmdEther(BattleUnit *unit) {
         return x1_unitCmdNext(unit);
     }
     if (x1_actor->moveState == 0) {
-        target = (BattleUnit *)*(int *)&((Actor *)*(int *)&unit->work)->targetUnit;
+        target = unit->work->targetUnit;
         value = cmd->argument;
-        request.id = value;
+        request.tecId = value;
         request.target = target;
         itmId = cmd->itmId;
         request.mode = 2;
         request.itmId = itmId;
         x1_unitCmdAtkSub(unit, &request);
-        x1_calcEp(unit, -x1_calcTakeEpGet(unit, request.id));
+        x1_calcEp(unit, -x1_calcTakeEpGet(unit, request.tecId));
         for (i = 0; i < 12; i++) {
             if (x1_dataEthGet(request.itmId)->flags & 0x2000) {
-                if (((EtherView *)x1_calcUPGet(unit))->etherId[i] == request.itmId) {
+                if (x1_calcUPGet(unit)->etherId[i] == request.itmId) {
                     x1_calcEtherDisableSet(unit, i);
                     break;
                 }
@@ -1018,8 +1037,8 @@ int x1_unitCmdEther(BattleUnit *unit) {
  * supplies the target unit, and the item sub-routine runs with mode 3.
  */
 int x1_unitCmdItem(BattleUnit *unit) {
-    ItemCmd buf;
-    Actor *x1_actor;
+    TgtCmd buf;
+    BattleWork *x1_actor;
     CmdEntry *cmd;
     int value;
 
@@ -1027,8 +1046,8 @@ int x1_unitCmdItem(BattleUnit *unit) {
     cmd = x1_unitCmdPtrGet(unit);
     if (x1_actor->moveState == 0) {
         value = cmd->argument;
-        buf.argument = value;
-        buf.target = (int)unit->work->targetUnit;
+        buf.tecId = value;
+        buf.target = unit->work->targetUnit;
         value = cmd->itmId;
         buf.itmId = value;
         buf.mode = 3;
@@ -1038,18 +1057,16 @@ int x1_unitCmdItem(BattleUnit *unit) {
     return 0;
 }
 
-extern int x1_calcHitItem(BattleUnit *unit, ItemCmd *cmd, UnitJtaHit *hit);
-extern int x1_calcDmgItem(BattleUnit *unit, ItemCmd *cmd);
 
 /*
  * Applies an item command to each target in turn: calcHitItem picks the hit
  * kind, scenarioDstSet records the target, and scenarioSrcSet stores the
  * source step once no targets remain.
  */
-void x1_unitCmdItemSub(BattleUnit *unit, ItemCmd *buf) {
+void x1_unitCmdItemSub(BattleUnit *unit, TgtCmd *buf) {
     UnitJtaStep src;
     UnitJtaDst dst;
-    UnitJtaHit out;
+    CalcHitInfo out;
     int count;
     int hit;
     int kind;
@@ -1057,8 +1074,6 @@ void x1_unitCmdItemSub(BattleUnit *unit, ItemCmd *buf) {
     int t;
     int b2;
     int neg;
-    ItemCmd *cb;
-    int *po;
 
     count = 0;
     x1_scenarioBatInit();
@@ -1072,7 +1087,7 @@ void x1_unitCmdItemSub(BattleUnit *unit, ItemCmd *buf) {
         case 3:
             kind = 9;
             damage = x1_calcDmgItem(unit, buf);
-            out.unk08 = 0;
+            out.ichigekiHit = 0;
             neg = -damage;
             damage = (damage < 0) ? neg : damage;
             break;
@@ -1088,26 +1103,19 @@ void x1_unitCmdItemSub(BattleUnit *unit, ItemCmd *buf) {
             break;
         default: printf("** Hit Type err -> %d\n", t); return;
         }
-        /*
-         * The destination words are stored through a pointer-typed view:
-         * the original's record is written word by word through void *, and
-         * that alias class is what lets the out reads below schedule ahead
-         * of the stores (the record fill is otherwise reordered differently).
-         */
-        ((void **)&dst)[1] = (void *)kind;
-        ((void **)&dst)[0] = (void *)buf->target;
-        ((void **)&dst)[2] = (void *)damage;
-        ((void **)&dst)[3] = (void *)hit;
-        po = (int *)&out;
-        ((void **)&dst)[4] = (void *)*(int *)((char *)po + 8);
-        ((void **)&dst)[6] = (void *)*(int *)((char *)po + 12);
-        ((void **)&dst)[7] = (void *)*(int *)((char *)po + 16);
-        ((void **)&dst)[8] = (void *)*(int *)((char *)po + 20);
-        ((void **)&dst)[9] = (void *)*(int *)((char *)po + 24);
+        dst.kind = kind;
+        dst.unit = buf->target;
+        dst.damage = damage;
+        dst.hit = hit;
+        dst.unk08 = out.ichigekiHit;
+        dst.setCategory = out.setCategory;
+        dst.setMask = out.setMask;
+        dst.clearCategory = out.clearCategory;
+        dst.clearMask = out.clearMask;
         count++;
         x1_scenarioDstSet(&dst);
-        *(BattleUnit **)((char *)x1_calcUPGet((BattleUnit *)*(int *)&buf->target) + 0x150) = unit;
-        buf->target = (int)x1_tgtFindNext();
+        x1_calcUPGet(buf->target)->lastAttacker = unit;
+        buf->target = x1_tgtFindNext();
         if (buf->target != 0) {
             continue;
         }
@@ -1115,7 +1123,7 @@ void x1_unitCmdItemSub(BattleUnit *unit, ItemCmd *buf) {
     }
     src.unit = unit;
     src.mode = buf->mode;
-    src.id = buf->argument;
+    src.id = buf->tecId;
     src.itmId = buf->itmId;
     src.stride = count;
     x1_scenarioSrcSet(&src);
@@ -1127,7 +1135,7 @@ void x1_unitCmdItemSub(BattleUnit *unit, ItemCmd *buf) {
  * Warping applies to AGWS player units and to enemies with moveKindId 4.
  */
 int x1_unitCmdMove(BattleUnit *unit) {
-    Actor *x1_actor;
+    BattleWork *x1_actor;
     CalcUnitParam *calcParam;
     int useWarp;
 
@@ -1169,7 +1177,7 @@ int x1_unitCmdMove(BattleUnit *unit) {
  * (ACTOR_FLAG_GUARD), then stands the unit once the motion ends.
  */
 int x1_unitCmdGuard(BattleUnit *unit) {
-    Actor *x1_actor;
+    BattleWork *x1_actor;
 
     x1_actor = unit->work;
     x1_unitCmdPtrGet(unit);
@@ -1179,7 +1187,7 @@ int x1_unitCmdGuard(BattleUnit *unit) {
          * cached `actor`. */
         unit->work->flags |= ACTOR_FLAG_GUARD;
         x1_actor->moveState++;
-    } else if (unit->x1_actor->moveFlags & MOVE_FLAG_REACHED) {
+    } else if (unit->x1_actor->animation.slot.flags & MOVE_FLAG_REACHED) {
         x1_unitMotStandSet(unit);
         return x1_unitCmdNext(unit);
     }
@@ -1237,14 +1245,14 @@ extern void x1_dataFileInfoInitChg(BattleUnit *unit, s16 charaId);
  * then queues a change-in command (0x2A) and the saved commands.
  */
 int x1_unitCmdUnitChange(BattleUnit *unit) {
-    Actor *x1_actor;
+    BattleWork *x1_actor;
     CmdEntry *cmd;
     CmdEntry sp;
     u16 hdr[4];
     CmdEntry list[5];
     int n;
     int wflags;
-    void *spA0;
+    s16 *placement;
     BattleUnit *savedTarget;
     int hiddenFlag;
     CalcUnitParam *up;
@@ -1275,10 +1283,10 @@ int x1_unitCmdUnitChange(BattleUnit *unit) {
         up = x1_calcUPGet(unit);
         n = 0;
         wflags = unit->work->flags;
-        h0 = ((u16 *)cmd)[4];
+        h0 = (u16)cmd->extra;
         lp = list - 1;
-        spA0 = *(void **)((char *)up + 0x48);
-        h1 = ((u16 *)cmd)[2];
+        placement = up->placement;
+        h1 = (u16)cmd->argument;
         hiddenFlag = wflags & 8;
         playerSide = ((wflags >> 6) ^ 1) & 1;
         hdr[0] = h0;
@@ -1333,7 +1341,7 @@ int x1_unitCmdUnitChange(BattleUnit *unit) {
         nu->work->flags |= hiddenFlag;
         np = x1_calcUPGet(nu);
         sp.selector = 0x2A;
-        *(void **)((char *)np + 0x48) = spA0;
+        np->placement = placement;
         sp.argument = cdSync;
         x1_unitCmdSet(nu, &sp);
         for (k = 0; k < n; k++) {
@@ -1347,7 +1355,7 @@ int x1_unitCmdUnitChange(BattleUnit *unit) {
 }
 
 int x1_unitCmdStand(BattleUnit *unit) {
-    Actor *x1_actor;
+    BattleWork *x1_actor;
 
     x1_actor = unit->work;
     if (x1_actor->moveState == 0) {
@@ -1369,7 +1377,7 @@ int x1_unitCmdEnd(BattleUnit *unit) {
  * to CalcUnitParam.posId and snaps the motion actor onto that position.
  */
 int x1_unitCmdDmg(BattleUnit *unit) {
-    Actor *x1_actor;
+    BattleWork *x1_actor;
     CmdEntry *cmd;
     int kind;
     int motion;
@@ -1401,7 +1409,7 @@ int x1_unitCmdDmg(BattleUnit *unit) {
         x1_unitFaceMotSet(unit, face);
         x1_sndSeTransPlay(unit, 2, kind + 1);
         x1_actor->moveState++;
-    } else if (unit->x1_actor->moveFlags & MOVE_FLAG_REACHED) {
+    } else if (unit->x1_actor->animation.slot.flags & MOVE_FLAG_REACHED) {
         if (kind == 2 && x1_calcUPGet(unit)->posId < 4) {
             param = x1_calcUPGet(unit);
             param->posId += 3;
@@ -1424,7 +1432,7 @@ int x1_unitCmdDmg(BattleUnit *unit) {
 
 /* Evasion: plays motion 0x1A, then stands the unit once that motion reaches its end. */
 int x1_unitCmdEva(BattleUnit *unit) {
-    Actor *x1_actor;
+    BattleWork *x1_actor;
     Actor *motionActor;
 
     x1_actor = unit->work;
@@ -1433,7 +1441,7 @@ int x1_unitCmdEva(BattleUnit *unit) {
         x1_actor->moveState++;
     } else {
         motionActor = unit->x1_actor;
-        if (motionActor->moveFlags & MOVE_FLAG_REACHED) {
+        if (motionActor->animation.slot.flags & MOVE_FLAG_REACHED) {
             x1_unitMotStandSet(unit);
             return x1_unitCmdNext(unit);
         }
@@ -1447,7 +1455,7 @@ int x1_unitCmdEva(BattleUnit *unit) {
  * motion ends.
  */
 int x1_unitCmdDef(BattleUnit *unit) {
-    Actor *x1_actor;
+    BattleWork *x1_actor;
 
     x1_actor = unit->work;
     switch (x1_actor->moveState) {
@@ -1456,7 +1464,7 @@ int x1_unitCmdDef(BattleUnit *unit) {
         x1_actor->moveState++;
         break;
     case 1:
-        if (unit->x1_actor->moveFlags & MOVE_FLAG_REACHED) {
+        if (unit->x1_actor->animation.slot.flags & MOVE_FLAG_REACHED) {
             if (!(x1_actor->flags & ACTOR_FLAG_GUARD)) {
                 x1_unitMotSet(unit, 0x1C);
             }
@@ -1464,7 +1472,7 @@ int x1_unitCmdDef(BattleUnit *unit) {
         }
         break;
     default:
-        if (unit->x1_actor->moveFlags & MOVE_FLAG_REACHED) {
+        if (unit->x1_actor->animation.slot.flags & MOVE_FLAG_REACHED) {
             x1_unitMotStandSet(unit);
             return x1_unitCmdNext(unit);
         }
@@ -1482,7 +1490,7 @@ extern int x1_unitDeadSpecChk(BattleUnit *unit);
  * from the unit table once the death spec check passes.
  */
 int x1_unitCmdDead(BattleUnit *unit) {
-    Actor *x1_actor;
+    BattleWork *x1_actor;
     int i;
     int statKeep2;
     int statKeep3;
@@ -1492,7 +1500,7 @@ int x1_unitCmdDead(BattleUnit *unit) {
     switch (x1_actor->moveState) {
     case 0:
         if (x1_actor->flags & ACTOR_FLAG_ENEMY) {
-            ((ActorFlagsWord *)x1_actor)->i = x1_actor->flags | ACTOR_FLAG_DEAD;
+            x1_actor->flags = x1_actor->flags | ACTOR_FLAG_DEAD;
         }
         if (unit->work->flags & ACTOR_FLAG_GUARD) {
             x1_unitMotSet(unit, 0x1C);
@@ -1502,7 +1510,7 @@ int x1_unitCmdDead(BattleUnit *unit) {
         }
         break;
     case 1:
-        if (unit->x1_actor->moveFlags & MOVE_FLAG_REACHED) {
+        if (unit->x1_actor->animation.slot.flags & MOVE_FLAG_REACHED) {
             x1_actor->moveState++;
         }
         break;
@@ -1523,7 +1531,7 @@ int x1_unitCmdDead(BattleUnit *unit) {
         x1_actor->moveState++;
         break;
     case 3:
-        if (unit->x1_actor->moveFlags & MOVE_FLAG_REACHED) {
+        if (unit->x1_actor->animation.slot.flags & MOVE_FLAG_REACHED) {
             x1_actor->movePhaseTimer = 0;
             x1_actor->moveState++;
         }
@@ -1552,7 +1560,7 @@ int x1_unitCmdDead(BattleUnit *unit) {
         }
         break;
     case 5:
-        ((ActorFlagsWord *)x1_actor)->i = (x1_actor->flags & 0x61) | 0x80;
+        x1_actor->flags = (x1_actor->flags & 0x61) | 0x80;
         if (unit->work->flags & ACTOR_FLAG_ENEMY) {
             x1_unitTblRemove(unit);
             if (x1_unitDeadSpecChk(unit) != 0) {
@@ -1590,7 +1598,7 @@ int x1_unitDeadSpecChk(BattleUnit *unit) {
  * of Actor.runFrameCounter.
  */
 int x1_unitCmdMot(BattleUnit *unit) {
-    Actor *x1_actor;
+    BattleWork *x1_actor;
     CmdEntry *cmd;
 
     x1_actor = unit->work;
@@ -1598,7 +1606,7 @@ int x1_unitCmdMot(BattleUnit *unit) {
     if (x1_actor->moveState == 0) {
         x1_unitMotSet(unit, cmd->argument);
         x1_actor->moveState++;
-    } else if (cmd->extra == 0 ? (unit->x1_actor->moveFlags & MOVE_FLAG_REACHED) != 0
+    } else if (cmd->extra == 0 ? (unit->x1_actor->animation.slot.flags & MOVE_FLAG_REACHED) != 0
                                : cmd->extra == x1_actor->runFrameCounter) {
         x1_unitMotStandSet(unit);
         return x1_unitCmdNext(unit);
@@ -1614,7 +1622,7 @@ extern const char x1_unitCmdTgtSetErrText[];
  * When no target is found, prints an error and cancels the queued commands.
  */
 int x1_unitCmdTgtSet(BattleUnit *unit) {
-    Actor *x1_actor;
+    BattleWork *x1_actor;
     CmdEntry *cmd;
     TgtCmd tgtCmd;
     BattleUnit *target;
@@ -1625,7 +1633,7 @@ int x1_unitCmdTgtSet(BattleUnit *unit) {
         return 0;
     }
     tgtCmd.tecId = cmd->argument;
-    tgtCmd.target = (BattleUnit *)cmd->extra;
+    tgtCmd.target = x1_unitRefUnit(cmd->extra);
     tgtCmd.itmId = cmd->itmId;
     tgtCmd.mode = cmd->mode;
     target = x1_tgtFindFirst(unit, &tgtCmd);
@@ -1645,12 +1653,15 @@ int x1_unitCmdTgtSet(BattleUnit *unit) {
  * Turns the unit toward its target. Move state 0 picks the target point: the
  * target unit for cmd[0] 15, a position-table entry for 16, otherwise the
  * average of the living units on the other side. unitCmdTurnSub then rotates
- * the unit, and the command ends when that turn is done.
+ * the unit, and the command ends when that turn is done. The original was
+ * declared void and the handler table read whatever its last call returned:
+ * unitCmdNext's result, or unitCmdTurnSub's 0 while the turn goes on, which is
+ * what this version returns.
  */
-void x1_unitCmdTurn(BattleUnit *unit) {
-    Actor *x1_actor;
-    Actor *w;
-    int *cmd;
+int x1_unitCmdTurn(BattleUnit *unit) {
+    BattleWork *x1_actor;
+    BattleWork *w;
+    CmdEntry *cmd;
     Vector4 *tgt;
     struct {
         BattleUnit **p;
@@ -1666,19 +1677,18 @@ void x1_unitCmdTurn(BattleUnit *unit) {
     x1_actor = unit->work;
     cmd = x1_unitCmdPtrGet(unit);
     w = unit->work;
-    tgt = (Vector4 *)&w->motionFrame;
+    tgt = unitWorkTurnTarget(w);
     if (x1_actor->moveState == 0) {
-        if (cmd[0] == 15) {
+        if (cmd->selector == 15) {
             if (unit == w->targetUnit) {
-                x1_unitCmdNext(unit);
-                return;
+                return x1_unitCmdNext(unit);
             }
             m = w->targetUnit->x1_actor;
             idx = 0;
             tgt->x = m->position.x;
             tgt->z = m->position.z;
-        } else if (cmd[0] == 16) {
-            idx = cmd[1];
+        } else if (cmd->selector == 16) {
+            idx = cmd->argument;
             tgt->x = x1_dataPosTblGet(idx)->x;
             tgt->z = x1_dataPosTblGet(idx)->z;
         } else {
@@ -1707,8 +1717,9 @@ void x1_unitCmdTurn(BattleUnit *unit) {
         x1_actor->moveState++;
     }
     if (x1_unitCmdTurnSub(unit, 0) != 0) {
-        x1_unitCmdNext(unit);
+        return x1_unitCmdNext(unit);
     }
+    return 0;
 }
 
 extern void x1_unitSetInterp(BattleUnit *unit);
@@ -1720,7 +1731,7 @@ extern void x1_unitSetInterpTime(BattleUnit *unit, float time);
  * 1 when the turn is complete.
  */
 int x1_unitCmdTurnSub(BattleUnit *unit, int mode) {
-    Actor *x1_actor;
+    BattleWork *x1_actor;
     Actor *m;
     CalcUnitParam *param;
     Vector4 *dst;
@@ -1735,11 +1746,11 @@ int x1_unitCmdTurnSub(BattleUnit *unit, int mode) {
     x1_actor = unit->work;
     m = unit->x1_actor;
     param = x1_calcUPGet(unit);
-    tgt = (Vector4 *)&unit->work->motionFrame;
-    dst = (Vector4 *)((char *)unit->work + 0xB0);
+    tgt = unitWorkTurnTarget(unit->work);
+    dst = unitWorkTurnDst(unit->work);
     if (x1_actor->movePhaseTimer == 0) {
         if (tgt->x == m->position.x && tgt->z == m->position.z) {
-            dst->y = *(float *)((char *)param + 0x4C);
+            dst->y = param->defaultYaw;
         } else {
             dst->y = atan2f(tgt->x - m->position.x, tgt->z - m->position.z);
         }
@@ -1831,34 +1842,24 @@ int x1_unitCmdTurnSub(BattleUnit *unit, int mode) {
     return done;
 }
 
-/* A vector copied as two doublewords, whose alias set holds int: the store may
- * overwrite the record's work word, which is read again after it. */
-typedef union UnitTurnVector {
-    int word[4];
-    u64 pair[2];
-} UnitTurnVector;
-
-/* The record's work word, read as a word each time. */
-#define TURN_WORK(unit) ((Actor *)((int *)(unit))[4])
-
 /*
  * Starts a turn toward cmdTarget; mode 1 turns away: the target is mirrored
  * through the unit's own position.
  */
 void x1_unitCmdTurnSubInit(BattleUnit *unit, int mode) {
     Actor *motion = unit->x1_actor;
+    BattleWork *work = unit->work;
+    Vector4 *tgt = unitWorkTurnTarget(work);
     float dx;
     float dz;
 
-    TURN_WORK(unit)->movePhaseTimer = 0;
-    *(UnitTurnVector *)&TURN_WORK(unit)->motionFrame = *(UnitTurnVector *)&TURN_WORK(unit)->cmdTarget;
+    work->movePhaseTimer = 0;
+    *tgt = work->cmdTarget.vector;
     if (mode == 1) {
-        Actor *work = TURN_WORK(unit);
-
-        dx = ((Vector4 *)&work->motionFrame)->x - motion->position.x;
-        dz = ((Vector4 *)&work->motionFrame)->z - motion->position.z;
-        ((Vector4 *)&work->motionFrame)->x = motion->position.x - dx;
-        ((Vector4 *)&work->motionFrame)->z = motion->position.z - dz;
+        dx = tgt->x - motion->position.x;
+        dz = tgt->z - motion->position.z;
+        tgt->x = motion->position.x - dx;
+        tgt->z = motion->position.z - dz;
     }
 }
 
@@ -1873,7 +1874,7 @@ extern const char x1_unitCmdMoveChaErrText[];
  * command. An unknown kind prints an error.
  */
 int x1_unitCmdMoveCha(BattleUnit *unit) {
-    Actor *x1_actor;
+    BattleWork *x1_actor;
     CmdEntry *cmd;
     float len;
 
@@ -1935,15 +1936,6 @@ int x1_unitCmdMoveCha(BattleUnit *unit) {
     return 0;
 }
 
-/*
- * calcUPGet(unit)+0x44 holds the position-table index that unitCmdDstSet
- * reads; unitCmdMoveNext's mode 1 copies it from the queued command entry's
- * halfword at +0x4. The float at +0x4C is the unit's default yaw, restored
- * into the motion actor on every call.
- */
-#define CALC_UNIT_PARAM_UNK44_OFF 0x44
-#define CMD_ENTRY_X_OR_IDX_OFF 0x4
-#define CALC_UNIT_PARAM_DEFAULT_YAW_OFF 0x4C
 
 /*
  * Restores the default yaw and moves on to the next command. Mode 1 saves the
@@ -1952,14 +1944,13 @@ int x1_unitCmdMoveCha(BattleUnit *unit) {
  */
 int x1_unitCmdMoveNext(BattleUnit *unit, int mode) {
     Actor *x1_actor;
-    void *cmdEntry;
+    CmdEntry *cmdEntry;
 
     x1_actor = unit->x1_actor;
     cmdEntry = x1_unitCmdPtrGet(unit);
-    x1_actor->rotation.y = *(float *)((char *)x1_calcUPGet(unit) + CALC_UNIT_PARAM_DEFAULT_YAW_OFF);
+    x1_actor->rotation.y = x1_calcUPGet(unit)->defaultYaw;
     if (mode == 1) {
-        *(u16 *)((char *)x1_calcUPGet(unit) + CALC_UNIT_PARAM_UNK44_OFF) =
-            *(u16 *)((char *)cmdEntry + CMD_ENTRY_X_OR_IDX_OFF);
+        x1_calcUPGet(unit)->posId = (s16)cmdEntry->argument;
     } else {
         x1_unitCmdDstSet(unit, 0, 0);
         x1_unitCmdDirSet(unit);
@@ -1983,7 +1974,7 @@ extern void x1_unitCmdDivSet(BattleUnit *unit, float distance, float step);
  * land.
  */
 int x1_unitCmdMoveChaNorm(BattleUnit *unit) {
-    Actor *x1_actor;
+    BattleWork *x1_actor;
     float length;
 
     x1_actor = unit->work;
@@ -2055,7 +2046,7 @@ int x1_unitCmdMoveChaWarp(BattleUnit *unit) {
  * at the division.
  */
 int x1_unitCmdMoveChaJump2(BattleUnit *unit) {
-    Actor *x1_actor;
+    BattleWork *x1_actor;
     float *hopLength;
     int hops;
     float length;
@@ -2063,7 +2054,7 @@ int x1_unitCmdMoveChaJump2(BattleUnit *unit) {
     hops = 3;
     x1_actor = unit->work;
     x1_unitCmdPtrGet(unit);
-    hopLength = &unit->work->hopLength;
+    hopLength = unitWorkHopLength(unit->work);
     if (x1_actor->moveState == 0) {
         length = x1_unitCmdLenGet(unit);
         *hopLength = length / hops;
@@ -2120,8 +2111,8 @@ extern int x1_unitCmdMovePosHover3(BattleUnit *unit);
  * unknown kind prints an error.
  */
 int x1_unitCmdMovePos(BattleUnit *unit) {
-    Actor *x1_actor;
-    int *cmd;
+    BattleWork *x1_actor;
+    CmdEntry *cmd;
     float len;
 
     x1_actor = unit->work;
@@ -2132,7 +2123,7 @@ int x1_unitCmdMovePos(BattleUnit *unit) {
     switch (x1_calcUPGet(unit)->moveKindId) {
     case 0:
         if (!(len <= 255.0f)) {
-            *cmd = 0x14;
+            cmd->selector = 0x14;
             x1_unitCmdMovePosNorm(unit);
         } else {
             goto block_10;
@@ -2140,40 +2131,40 @@ int x1_unitCmdMovePos(BattleUnit *unit) {
         break;
     case 2:
         x1_unitCmdVASet(unit, 2, 0);
-        *cmd = 0x16;
+        cmd->selector = 0x16;
         x1_unitCmdMovePosRun(unit);
         break;
     case 3:
-        *cmd = 0x1A;
+        cmd->selector = 0x1A;
         x1_unitCmdMovePosHover(unit);
         break;
     case 4:
-        *cmd = 0x1C;
+        cmd->selector = 0x1C;
         x1_unitCmdMovePosWarp(unit);
         break;
     case 5:
-        *cmd = 0x1E;
+        cmd->selector = 0x1E;
         x1_unitCmdMovePosJump(unit);
         break;
     case 1:
     case 6:
     block_10:
         x1_unitCmdVASet(unit, 4, 0);
-        *cmd = 0x18;
+        cmd->selector = 0x18;
         x1_unitCmdMovePosJump(unit);
         break;
     case 7:
         x1_unitCmdVASet(unit, 0xA, 0);
-        *cmd = 0x20;
+        cmd->selector = 0x20;
         x1_unitCmdMovePosHover2(unit);
         break;
     case 8:
-        *cmd = 0x22;
+        cmd->selector = 0x22;
         x1_unitCmdMovePosFloat(unit);
         break;
     case 9:
         x1_unitCmdVASet(unit, 0xA, 0);
-        *cmd = 0x24;
+        cmd->selector = 0x24;
         x1_unitCmdMovePosHover3(unit);
         break;
     default: printf("** unitCmdMovePos: err -> %d\n", x1_calcUPGet(unit)->moveKindId); break;
@@ -2187,14 +2178,14 @@ int x1_unitCmdMovePos(BattleUnit *unit) {
  * writes the word back into the command before the run's unitCmdDstSet reads it.
  */
 int x1_unitCmdMovePosNorm(BattleUnit *unit) {
-    Actor *x1_actor;
+    BattleWork *x1_actor;
     CmdEntry *cmd;
 
     x1_actor = unit->work;
     cmd = x1_unitCmdPtrGet(unit);
     switch (x1_actor->moveState) {
     case 0:
-        x1_actor->targetUnit = (BattleUnit *)cmd->argument;
+        unitSideGet(unit)->parkedArgument = cmd->argument;
         x1_unitCmdDivSet(unit, x1_unitCmdLenGet(unit), 255.0f);
         x1_unitCmdVASet(unit, 4, 0);
         x1_unitCmdJump(unit, 4, 2, 0);
@@ -2207,7 +2198,7 @@ int x1_unitCmdMovePosNorm(BattleUnit *unit) {
         break;
     case 2:
         x1_actor->movePhase = 0;
-        cmd->argument = (int)x1_actor->targetUnit;
+        cmd->argument = unitSideGet(unit)->parkedArgument;
         x1_unitCmdDstSet(unit, 2, 1);
         x1_unitCmdVASet(unit, 2, 0);
         x1_unitCmdDirSet(unit);
@@ -2279,12 +2270,12 @@ int x1_unitCmdMovePosHover3(BattleUnit *unit) {
  */
 
 void x1_unitCmdDirAdj(BattleUnit *unit, int cmdId, int flip) {
-    Actor *x1_actor = unit->work;
+    BattleWork *x1_actor = unit->work;
     Actor *motionActor = unit->x1_actor;
     Vector4 *target = &x1_actor->cmdTarget.vector;
     float offset = !flip ? -1.0f : 1.0f;
 
-    if (*(short *)((char *)x1_calcUPGet(unit) + CALC_UNIT_PARAM_UNK44_OFF) < 0) {
+    if (x1_calcUPGet(unit)->posId < 0) {
         offset = -offset;
     }
     motionActor->rotation.y = atan2f(target->x + offset - motionActor->position.x, target->z - motionActor->position.z);
@@ -2302,7 +2293,7 @@ void x1_unitCmdDirAdj(BattleUnit *unit, int cmdId, int flip) {
  * unused result, as in the original.
  */
 void x1_unitCmdPosAdj(BattleUnit *unit, int cmdId) {
-    Actor *x1_actor;
+    BattleWork *x1_actor;
     Actor *motionActor;
     UnitVector *target;
     int frame;
@@ -2318,7 +2309,7 @@ void x1_unitCmdPosAdj(BattleUnit *unit, int cmdId) {
     x1_actor = unit->work;
     motionActor = unit->x1_actor;
     target = &x1_actor->cmdTarget;
-    frame = motionActor->motionFrame;
+    frame = x1_actorBattle(motionActor)->motionFrame;
     index = 0;
     if (!(x1_actor->flags & ACTOR_FLAG_ENEMY) && !(x1_calcUPGet(unit)->flags & CALC_UNIT_FLAG_IS_AGWS) &&
         (x1_calcUPGet(unit)->charaId < CALC_SPECIAL_MODEL_CHARACTER_ID_BEGIN ||
@@ -2382,7 +2373,7 @@ extern int x1_unitCmdMoveCalc(BattleUnit *unit, int freeX, int freeY, int freeZ)
  * when the run is finished.
  */
 int x1_unitCmdRun(BattleUnit *unit, int cmdId, int flip) {
-    Actor *x1_actor;
+    BattleWork *x1_actor;
     Actor *motionActor;
     Vector4 *cmdTgt;
     float *saved;
@@ -2395,7 +2386,7 @@ int x1_unitCmdRun(BattleUnit *unit, int cmdId, int flip) {
     x1_actor = unit->work;
     motionActor = unit->x1_actor;
     cmdTgt = &x1_actor->cmdTarget.vector;
-    saved = (float *)&x1_actor->motion;
+    saved = unitWorkSavedTarget(x1_actor);
 
     switch (x1_actor->movePhase) {
     case 0:
@@ -2422,7 +2413,7 @@ int x1_unitCmdRun(BattleUnit *unit, int cmdId, int flip) {
         if (unit->work->runFrameCounter % 3 == 0) {
             x1_decoEffCall(unit, 0x65);
         }
-        if (unit->x1_actor->moveFlags & MOVE_FLAG_REACHED) {
+        if (unit->x1_actor->animation.slot.flags & MOVE_FLAG_REACHED) {
             x1_unitMotSet(unit, (cmdId == 1) ? 0xE : 0x13);
             stepLimit = 0.8f;
             if (x1_calcUPGet(unit)->sizeClass != 0) {
@@ -2466,9 +2457,9 @@ int x1_unitCmdRun(BattleUnit *unit, int cmdId, int flip) {
  * Returns 1 when the jump is finished.
  */
 int x1_unitCmdJump(BattleUnit *unit, int cmdId, int flip, int faceFlag) {
-    Actor *work = unit->work;
+    BattleWork *work = unit->work;
     Vector4 *cmdTgt = &work->cmdTarget.vector;
-    float *saved = (float *)&work->motion;
+    float *saved = unitWorkSavedTarget(work);
     Actor *motionActor = unit->x1_actor;
     int mot;
     int snd;
@@ -2489,7 +2480,7 @@ int x1_unitCmdJump(BattleUnit *unit, int cmdId, int flip, int faceFlag) {
             }
             work->movePhase += 2;
         } else {
-            if ((int)((motionActor->moveElapsed / 0.033333335f) + 0.5f) >= 9) {
+            if ((int)((motionActor->animation.slot.frame / 0.033333335f) + 0.5f) >= 9) {
                 work->movePhase = work->movePhase + 1;
             } else {
                 goto _sw_end;
@@ -2517,7 +2508,7 @@ int x1_unitCmdJump(BattleUnit *unit, int cmdId, int flip, int faceFlag) {
         /* fallthrough */
     case 3:
         x1_unitCmdTurnSub(unit, 1);
-        if (!(unit->x1_actor->moveFlags & MOVE_FLAG_REACHED)) {
+        if (!(unit->x1_actor->animation.slot.flags & MOVE_FLAG_REACHED)) {
             goto block_62;
         }
         if (cmdId == 3 || cmdId == 9 || cmdId == 0xD) {
@@ -2532,7 +2523,7 @@ int x1_unitCmdJump(BattleUnit *unit, int cmdId, int flip, int faceFlag) {
         }
         len = x1_unitCmdLenGet(unit);
         if ((unsigned)(cmdId - 0xD) < 2U) {
-            unit->x1_actor->moveStepRate = (1.0f / (len / 10.0f)) * 0.033333335f;
+            unit->x1_actor->animation.slot.speed = (1.0f / (len / 10.0f)) * 0.033333335f;
         }
         if (len < f20) {
             f20 = len;
@@ -2588,7 +2579,7 @@ int x1_unitCmdJump(BattleUnit *unit, int cmdId, int flip, int faceFlag) {
                 snd = 4;
             }
             x1_unitMotSet(unit, mot);
-            unit->x1_actor->moveStepRate = 0.033333335f;
+            unit->x1_actor->animation.slot.speed = 0.033333335f;
             work->movePhase++;
             cmdTgt->x = saved[0];
             cmdTgt->y = saved[1];
@@ -2607,7 +2598,7 @@ int x1_unitCmdJump(BattleUnit *unit, int cmdId, int flip, int faceFlag) {
         if ((unsigned)(cmdId - 9) >= 2U) {
             goto _sw_end;
         }
-        if ((int)unit->work->posSnapX != (int)(unit->work->posSnapZ * 0.5f)) {
+        if ((int)*unitWorkPathLengthA(unit->work) != (int)(*unitWorkPathLengthB(unit->work) * 0.5f)) {
             goto _sw_end;
         }
     motion:
@@ -2616,7 +2607,7 @@ int x1_unitCmdJump(BattleUnit *unit, int cmdId, int flip, int faceFlag) {
         x1_unitMotSet(unit, mot);
         goto _sw_end;
     default:
-        if (unit->x1_actor->moveFlags & MOVE_FLAG_REACHED) {
+        if (unit->x1_actor->animation.slot.flags & MOVE_FLAG_REACHED) {
             motionActor->position.x = saved[0];
             motionActor->position.y = saved[1];
             motionActor->position.z = saved[2];
@@ -2633,15 +2624,14 @@ _sw_end:
     return 0;
 }
 
-static unsigned char sSp[24];
-extern int x1_calcSpline(void *spline, float *out, int mode);
+static CalcSpline sSp;
 
 /*
  * Hovers the unit toward cmdTarget: turns to face it, moves along the sSp
  * spline, then settles on the target. Returns 1 when the hover is finished.
  */
 int x1_unitCmdHover(BattleUnit *unit, int cmdId, int flip) {
-    Actor *work = unit->work;
+    BattleWork *work = unit->work;
     Actor *motionActor = unit->x1_actor;
     Vector4 *cmdTgt = &work->cmdTarget.vector;
     int motionId;
@@ -2667,7 +2657,7 @@ int x1_unitCmdHover(BattleUnit *unit, int cmdId, int flip) {
         /* fallthrough */
     case 1:
         x1_unitCmdTurnSub(unit, 1);
-        if (unit->x1_actor->moveFlags & MOVE_FLAG_REACHED) {
+        if (unit->x1_actor->animation.slot.flags & MOVE_FLAG_REACHED) {
             x1_unitMotSet(unit, (cmdId == 5) ? 0xE : 0x13);
             x1_unitCmdVASet(unit, cmdId, 0);
             work->movePhase++;
@@ -2675,7 +2665,7 @@ int x1_unitCmdHover(BattleUnit *unit, int cmdId, int flip) {
         return 0;
     case 2:
         x1_unitCmdDirAdj(unit, cmdId, flip);
-        if (x1_calcSpline(sSp, (float *)&motionActor->position, 3) != 0) {
+        if (x1_calcSpline(&sSp, &motionActor->position, 3) != 0) {
             work->movePhase++;
         }
         if (cmdId == 5) {
@@ -2689,7 +2679,7 @@ int x1_unitCmdHover(BattleUnit *unit, int cmdId, int flip) {
         }
         return 0;
     default:
-        if (motionActor->moveFlags & MOVE_FLAG_REACHED) {
+        if (motionActor->animation.slot.flags & MOVE_FLAG_REACHED) {
             motionActor->position.x = cmdTgt->x;
             motionActor->position.z = cmdTgt->z;
             x1_unitSetInterpTime(unit, 0.26666668f);
@@ -2707,7 +2697,7 @@ int x1_unitCmdHover(BattleUnit *unit, int cmdId, int flip) {
  * Returns 1 when finished.
  */
 int x1_unitCmdFloat(BattleUnit *unit, int cmdId, int flip) {
-    Actor *work = unit->work;
+    BattleWork *work = unit->work;
     Actor *motionActor = unit->x1_actor;
     Vector4 *cmdTgt = &work->cmdTarget.vector;
     int turnMode;
@@ -2732,9 +2722,9 @@ int x1_unitCmdFloat(BattleUnit *unit, int cmdId, int flip) {
         /* fallthrough */
     case 1:
         x1_unitCmdTurnSub(unit, 1);
-        if (unit->x1_actor->moveFlags & MOVE_FLAG_REACHED) {
-            motionActor->position.x += motionActor->floatStepX;
-            motionActor->position.z += motionActor->floatStepZ;
+        if (unit->x1_actor->animation.slot.flags & MOVE_FLAG_REACHED) {
+            motionActor->position.x += motionActor->rootTranslation.x;
+            motionActor->position.z += motionActor->rootTranslation.z;
             if (cmdId == 0xB) {
                 y = motionActor->position.y;
                 yOffset = 1.3f;
@@ -2747,8 +2737,8 @@ int x1_unitCmdFloat(BattleUnit *unit, int cmdId, int flip) {
                 motionActor->position.y = y - yOffset;
             }
             x1_unitMotSet(unit, floatMotion);
-            unit->x1_actor->moveFlags &= ~8;
-            unit->x1_actor->moveStepRate = (1.0f / (x1_unitCmdLenGet(unit) / 10.0f)) * 0.033333335f;
+            unit->x1_actor->animation.slot.flags &= ~8;
+            unit->x1_actor->animation.slot.speed = (1.0f / (x1_unitCmdLenGet(unit) / 10.0f)) * 0.033333335f;
             x1_unitCmdVASet(unit, cmdId, 0);
             work->movePhase++;
         }
@@ -2757,7 +2747,7 @@ int x1_unitCmdFloat(BattleUnit *unit, int cmdId, int flip) {
         if (cmdId == 0xB) {
             x1_unitCmdDirAdj(unit, cmdId, flip);
         }
-        if (x1_calcSpline(sSp, (float *)&motionActor->position, 3) != 0) {
+        if (x1_calcSpline(&sSp, &motionActor->position, 3) != 0) {
             work->movePhase++;
         }
         break;
@@ -2767,14 +2757,14 @@ int x1_unitCmdFloat(BattleUnit *unit, int cmdId, int flip) {
             m3 = 0xF;
         }
         x1_unitMotSet(unit, m3);
-        unit->x1_actor->moveStepRate = 0.033333335f;
+        unit->x1_actor->animation.slot.speed = 0.033333335f;
         motionActor->position.y = 0.0f;
-        motionActor->position.x += motionActor->floatStepX;
+        motionActor->position.x += motionActor->rootTranslation.x;
         work->movePhase++;
-        motionActor->position.z += motionActor->floatStepZ;
+        motionActor->position.z += motionActor->rootTranslation.z;
         break;
     default:
-        if (unit->x1_actor->moveFlags & MOVE_FLAG_REACHED) {
+        if (unit->x1_actor->animation.slot.flags & MOVE_FLAG_REACHED) {
             motionActor->position.x = cmdTgt->x;
             motionActor->position.z = cmdTgt->z;
             x1_unitSetInterpTime(unit, 0.26666668f);
@@ -2790,7 +2780,7 @@ int x1_unitCmdFloat(BattleUnit *unit, int cmdId, int flip) {
  * to the target and fades it back in. Returns 1 when finished.
  */
 int x1_unitCmdWarp(BattleUnit *unit, int cmdId, int flag) {
-    Actor *x1_actor = unit->work;
+    BattleWork *x1_actor = unit->work;
     Actor *motionActor = unit->x1_actor;
     Vector4 *target = &x1_actor->cmdTarget.vector;
 
@@ -2822,16 +2812,16 @@ int x1_unitCmdWarp(BattleUnit *unit, int cmdId, int flag) {
 }
 
 /*
- * The queued command (unitCmdPtrGet) holds either a raw coordinate pair at
- * +0x4 and +0xC or a position-table index at +0x4, chosen by mode. obj.c types
- * these fields as int, so the float reads below reinterpret the same bytes.
+ * The queued command (unitCmdPtrGet) holds either a raw coordinate pair
+ * (CmdEntry.x and .z) or a position-table index (CmdEntry.argument), chosen
+ * by mode; mode 0 aims at the target unit's position, short of it by the
+ * collision distance.
  */
-#define CMD_ENTRY_Z_OFF 0xC
 
 void x1_unitCmdDstSet(BattleUnit *unit, int cmdId, int mode) {
-    Actor *x1_actor;
+    BattleWork *x1_actor;
     Vector4 *target;
-    void *cmdEntry;
+    CmdEntry *cmdEntry;
     int idx;
 
     cmdEntry = x1_unitCmdPtrGet(unit);
@@ -2841,7 +2831,7 @@ void x1_unitCmdDstSet(BattleUnit *unit, int cmdId, int mode) {
     if (mode == 0) {
         BattleUnit *targetUnit = x1_actor->targetUnit;
 
-        idx = *(short *)((char *)x1_calcUPGet(targetUnit) + CALC_UNIT_PARAM_UNK44_OFF);
+        idx = x1_calcUPGet(targetUnit)->posId;
         target->x = x1_dataPosTblGet(idx)->x;
         target->z = x1_dataPosTblGet(idx)->z;
         if (cmdId != 0) {
@@ -2851,22 +2841,22 @@ void x1_unitCmdDstSet(BattleUnit *unit, int cmdId, int mode) {
             target->x = -target->x;
         }
     } else if (mode == 1) {
-        idx = *(int *)((char *)cmdEntry + CMD_ENTRY_X_OR_IDX_OFF);
+        idx = cmdEntry->argument;
         target->x = x1_dataPosTblGet(idx)->x;
         target->z = x1_dataPosTblGet(idx)->z;
         if (idx < 0) {
             target->x = -target->x;
         }
     } else {
-        target->x = *(float *)((char *)cmdEntry + CMD_ENTRY_X_OR_IDX_OFF);
-        target->z = *(float *)((char *)cmdEntry + CMD_ENTRY_Z_OFF);
+        target->x = cmdEntry->x;
+        target->z = cmdEntry->z;
     }
     target->y = 0.0f;
 }
 
 float x1_unitCmdDirSet(BattleUnit *unit) {
     float zero = 0.0f;
-    Actor *self = unit->work;
+    BattleWork *self = unit->work;
     Vector4 *target = &self->cmdTarget.vector;
     Actor *motionActor = unit->x1_actor;
     float dx = target->x - motionActor->position.x;
@@ -2904,7 +2894,7 @@ float x1_unitCmdLenGet(BattleUnit *unit) {
 }
 
 void x1_unitCmdDivSet(BattleUnit *unit, float distance, float step) {
-    Actor *self = unit->work;
+    BattleWork *self = unit->work;
     Vector4 *target = &self->cmdTarget.vector;
     float ratio = step / distance;
     Actor *motionActor = unit->x1_actor;
@@ -2914,7 +2904,6 @@ void x1_unitCmdDivSet(BattleUnit *unit, float distance, float step) {
 }
 
 static float cPoint[32];
-extern void x1_calcSplineInit(void *spline, float *points, int count, int duration);
 
 /*
  * Prepares a move toward cmdTarget: sets the interpolation time and the path
@@ -2925,9 +2914,9 @@ extern void x1_calcSplineInit(void *spline, float *points, int count, int durati
 void x1_unitCmdVASet(BattleUnit *unit, int cmdId, int arg2) {
     float q = 0.25f;
     Actor *act = unit->x1_actor;
-    float *tgt = (float *)(((unsigned char *)unit->work) + 0x90);
-    float *p1 = (float *)(((unsigned char *)unit->work) + 0xD0);
-    float *p2 = (float *)(((unsigned char *)unit->work) + 0xD8);
+    float *tgt = &unit->work->cmdTarget.vector.x;
+    float *p1 = unitWorkPathLengthA(unit->work);
+    float *p2 = unitWorkPathLengthB(unit->work);
     float len = x1_unitCmdLenGet(unit) / 0.4f;
     int n = (int)len;
     float *arr;
@@ -2952,7 +2941,7 @@ void x1_unitCmdVASet(BattleUnit *unit, int cmdId, int arg2) {
         arr[16] = tgt[0];
         arr[17] = tgt[1];
         arr[18] = tgt[2];
-        x1_calcSplineInit(sSp, arr, 5, n);
+        x1_calcSplineInit(&sSp, (Vector4 *)arr, 5, n);
         goto after_switch;
     }
     /* Ids 11 and 12 build the same points; 11 first sets the target height to the actor's. */
@@ -2973,7 +2962,7 @@ void x1_unitCmdVASet(BattleUnit *unit, int cmdId, int arg2) {
         cPoint[16] = tgt[0];
         cPoint[17] = tgt[1];
         cPoint[18] = tgt[2];
-        x1_calcSplineInit(sSp, cPoint, 5, n);
+        x1_calcSplineInit(&sSp, (Vector4 *)cPoint, 5, n);
     } else if (cmdId == 12) {
         cPoint[0] = act->position.x;
         cPoint[1] = act->position.y;
@@ -2990,7 +2979,7 @@ void x1_unitCmdVASet(BattleUnit *unit, int cmdId, int arg2) {
         cPoint[16] = tgt[0];
         cPoint[17] = tgt[1];
         cPoint[18] = tgt[2];
-        x1_calcSplineInit(sSp, cPoint, 5, n);
+        x1_calcSplineInit(&sSp, (Vector4 *)cPoint, 5, n);
     } else {
         float az = act->position.z;
         float ax = act->position.x;
@@ -3030,11 +3019,11 @@ after_switch:
  * a ternary without the assignment folds into a compare against -1e-6.
  */
 int x1_unitCmdMoveCalc(BattleUnit *unit, int freeX, int freeY, int freeZ) {
-    Actor *x1_actor = unit->work;
+    BattleWork *x1_actor = unit->work;
     Actor *motionActor = unit->x1_actor;
     int arrived = 0;
     Vector4 *target = &x1_actor->cmdTarget.vector;
-    float *steps = &x1_actor->posSnapX;
+    float *steps = unitWorkPathLengthA(x1_actor);
     float velocity;
     float position;
     float distance;
@@ -3121,17 +3110,17 @@ int x1_unitCmdMoveCalc(BattleUnit *unit, int freeX, int freeY, int freeZ) {
  * raise transparency by posSnapX until it reaches 1.0 and report 1.
  */
 int x1_unitTelIn(BattleUnit *unit) {
-    Actor *x1_actor = unit->work;
+    BattleWork *x1_actor = unit->work;
     Actor *motionActor = unit->x1_actor;
 
     if (x1_actor->movePhaseTimer == 0) {
-        motionActor->transparency = 0.0f;
+        x1_actorBattle(motionActor)->transparency = 0.0f;
         unit->x1_actor->flags &= ~ACTOR_FLAG_HIDDEN;
         x1_actor->movePhaseTimer++;
     } else {
-        motionActor->transparency += motionActor->posSnapX;
-        if (motionActor->transparency >= 1.0f) {
-            motionActor->transparency = 1.0f;
+        x1_actorBattle(motionActor)->transparency += x1_actorBattle(motionActor)->posSnapX;
+        if (x1_actorBattle(motionActor)->transparency >= 1.0f) {
+            x1_actorBattle(motionActor)->transparency = 1.0f;
             return 1;
         }
     }
@@ -3144,15 +3133,15 @@ int x1_unitTelIn(BattleUnit *unit) {
  * 0.0 the hidden-draw flag is set and the step reports 1.
  */
 int x1_unitTelOut(BattleUnit *unit) {
-    Actor *x1_actor = unit->work;
+    BattleWork *x1_actor = unit->work;
     Actor *motionActor = unit->x1_actor;
 
     if (x1_actor->movePhaseTimer == 0) {
         x1_actor->movePhaseTimer++;
     } else {
-        motionActor->transparency -= motionActor->posSnapX;
-        if (motionActor->transparency <= 0.0f) {
-            motionActor->transparency = 0.0f;
+        x1_actorBattle(motionActor)->transparency -= x1_actorBattle(motionActor)->posSnapX;
+        if (x1_actorBattle(motionActor)->transparency <= 0.0f) {
+            x1_actorBattle(motionActor)->transparency = 0.0f;
             unit->x1_actor->flags |= ACTOR_FLAG_HIDDEN;
             return 1;
         }
@@ -3168,7 +3157,7 @@ int x1_unitTelOut(BattleUnit *unit) {
  * ready motion to end before putting the weapon away.
  */
 int x1_unitCmdBtst(BattleUnit *unit) {
-    Actor *x1_actor;
+    BattleWork *x1_actor;
     CmdEntry *cmd;
 
     x1_actor = unit->work;
@@ -3200,7 +3189,7 @@ int x1_unitCmdBtst(BattleUnit *unit) {
                (x1_calcUPGet(unit)->charaId < CALC_SPECIAL_MODEL_CHARACTER_ID_BEGIN ||
                 x1_calcUPGet(unit)->charaId >= CALC_SPECIAL_MODEL_CHARACTER_ID_END)) {
         x1_unitMtdProc(unit);
-        if (unit->x1_actor->moveFlags & MOVE_FLAG_REACHED) {
+        if (unit->x1_actor->animation.slot.flags & MOVE_FLAG_REACHED) {
             x1_unitMotStandSet(unit);
             x1_unitWpnMotSet(unit, 0, 0, 0xFF);
             return x1_unitCmdNext(unit);
@@ -3219,7 +3208,7 @@ int x1_unitCmdBtst(BattleUnit *unit) {
  * puts the weapon away.
  */
 int x1_unitCmdBted(BattleUnit *unit) {
-    Actor *x1_actor;
+    BattleWork *x1_actor;
 
     x1_actor = unit->work;
     x1_unitCmdPtrGet(unit);
@@ -3236,7 +3225,7 @@ int x1_unitCmdBted(BattleUnit *unit) {
         x1_actor->moveState++;
     } else {
         x1_unitMtdProc(unit);
-        if (unit->x1_actor->moveFlags & MOVE_FLAG_REACHED) {
+        if (unit->x1_actor->animation.slot.flags & MOVE_FLAG_REACHED) {
             if (x1_calcUPGet(unit)->flags & CALC_UNIT_FLAG_IS_AGWS) {
                 x1_unitWpnMotSet(unit, 0, 0, 5);
             } else if (!(unit->work->flags & ACTOR_FLAG_ENEMY) && !(x1_calcUPGet(unit)->flags & CALC_UNIT_FLAG_IS_AGWS) &&
@@ -3274,32 +3263,29 @@ void x1_unitMtdProc(BattleUnit *unit) {
 }
 
 /*
- * unitCmdRec and unitCmdStat read the flag word at +0x4 of the queued command
- * entry; when it is nonzero the stand motion is skipped.
+ * unitCmdRec and unitCmdStat read the queued command's argument as a flag:
+ * when it is nonzero the stand motion is skipped. Both were declared void and
+ * the handler table read unitCmdNext's result, which they return here.
  */
-typedef struct {
-    unsigned char unmodeled_00[0x4];
-    int flag; /* +0x4 */
-} UnitCmdRecEntry;
 
-void x1_unitCmdRec(BattleUnit *unit) {
-    Actor *x1_actor;
-    UnitCmdRecEntry *cmd;
+int x1_unitCmdRec(BattleUnit *unit) {
+    BattleWork *x1_actor;
+    CmdEntry *cmd;
 
     x1_actor = unit->work;
     cmd = x1_unitCmdPtrGet(unit);
     if (x1_actor->moveState == 0) {
-        if (cmd->flag == 0) {
+        if (cmd->argument == 0) {
             x1_unitMotStandSet(unit);
         }
         x1_actor->moveState++;
     }
-    x1_unitCmdNext(unit);
+    return x1_unitCmdNext(unit);
 }
 
 /* Wakes the unit: plays motion 0x25 and its sound, then clears the dead flag and stands it once the motion ends. */
 int x1_unitCmdWake(BattleUnit *unit) {
-    Actor *x1_actor;
+    BattleWork *x1_actor;
 
     x1_actor = unit->work;
     x1_unitCmdPtrGet(unit);
@@ -3307,7 +3293,7 @@ int x1_unitCmdWake(BattleUnit *unit) {
         x1_unitMotSet(unit, 0x25);
         x1_sndSeTransPlay(unit, 2, 5);
         x1_actor->moveState++;
-    } else if (unit->x1_actor->moveFlags & MOVE_FLAG_REACHED) {
+    } else if (unit->x1_actor->animation.slot.flags & MOVE_FLAG_REACHED) {
         x1_actor->flags &= ~ACTOR_FLAG_DEAD;
         x1_unitMotStandSet(unit);
         return x1_unitCmdNext(unit);
@@ -3315,24 +3301,24 @@ int x1_unitCmdWake(BattleUnit *unit) {
     return 0;
 }
 
-void x1_unitCmdStat(BattleUnit *unit) {
-    Actor *x1_actor;
-    UnitCmdRecEntry *cmd;
+int x1_unitCmdStat(BattleUnit *unit) {
+    BattleWork *x1_actor;
+    CmdEntry *cmd;
 
     x1_actor = unit->work;
     cmd = x1_unitCmdPtrGet(unit);
     if (x1_actor->moveState == 0) {
-        if (cmd->flag == 0) {
+        if (cmd->argument == 0) {
             x1_unitMotStandSet(unit);
         }
         x1_actor->moveState++;
     }
-    x1_unitCmdNext(unit);
+    return x1_unitCmdNext(unit);
 }
 
 /* Waits until the CD sync counter reaches the command's argument, then loads the unit's file data. */
 int x1_unitCmdReadWait(BattleUnit *unit) {
-    Actor *x1_actor;
+    BattleWork *x1_actor;
     CmdEntry *cmd;
 
     x1_actor = unit->work;
@@ -3354,7 +3340,7 @@ int x1_unitCmdReadWait(BattleUnit *unit) {
  * step 2 waits for unitTelIn.
  */
 int x1_unitCmdAgws2(BattleUnit *unit) {
-    Actor *x1_actor;
+    BattleWork *x1_actor;
 
     x1_actor = unit->work;
     x1_unitCmdPtrGet(unit);
@@ -3373,7 +3359,7 @@ int x1_unitCmdAgws2(BattleUnit *unit) {
 
 /* Teleports the unit out; an enemy is then taken out of the unit table and removed. */
 int x1_unitCmdEscape(BattleUnit *unit) {
-    Actor *x1_actor;
+    BattleWork *x1_actor;
 
     x1_actor = unit->work;
     switch (x1_actor->moveState) {
@@ -3384,7 +3370,7 @@ int x1_unitCmdEscape(BattleUnit *unit) {
         }
         break;
     case 2:
-        ((ActorFlagsWord *)x1_actor)->i = (x1_actor->flags & 0x61) | 0x80;
+        x1_actor->flags = (x1_actor->flags & 0x61) | 0x80;
         if (unit->work->flags & ACTOR_FLAG_ENEMY) {
             x1_unitTblRemove(unit);
             x1_unitRemove(unit, 0);
@@ -3399,7 +3385,7 @@ int x1_unitCmdEscape(BattleUnit *unit) {
  * unit's effect record and restarts its status effects.
  */
 int x1_unitCmdFadeIn(BattleUnit *unit) {
-    Actor *x1_actor;
+    BattleWork *x1_actor;
     CalcUnitParam *param;
 
     x1_actor = unit->work;
@@ -3429,7 +3415,7 @@ int x1_unitCmdFadeIn(BattleUnit *unit) {
  * teleports the unit out.
  */
 int x1_unitCmdFadeOut(BattleUnit *unit) {
-    Actor *x1_actor;
+    BattleWork *x1_actor;
     CalcUnitParam *param;
 
     x1_actor = unit->work;
@@ -3478,16 +3464,16 @@ void x1_unitMotSetEx(BattleUnit *unit, int motion, int arg2) {
 
     x1_actor = unit->x1_actor;
     if (x1_ACT_animGetData(x1_actor, (arg2 << 8) + motion - 1) != 0) {
-        if (x1_actor->moveFlags & 0x80000) {
+        if (x1_actor->animation.slot.flags & 0x80000) {
             if ((motion != 6) && (motion != 0x1C)) {
-                x1_actor->moveFlags |= 0x1000;
+                x1_actor->animation.slot.flags |= 0x1000;
                 return;
             }
-            x1_actor->moveStepRate = 0.033333335f;
-            x1_actor->moveFlags &= 0xFFF7FFFF;
+            x1_actor->animation.slot.speed = 0.033333335f;
+            x1_actor->animation.slot.flags &= 0xFFF7FFFF;
         }
-        x1_actor->motionFrame = 0;
-        flags = *(unsigned int *)((char *)unit->work + 0x100) & 1;
+        x1_actorBattle(x1_actor)->motionFrame = 0;
+        flags = *unitWorkInterp(unit->work) & 1;
         if (arg2 == 0) {
             if (((unsigned int)(motion - 1) < 2U) || (motion == 0x1D) || (motion == 0x17) || (motion == 0x20) ||
                 (motion == 0xE) || (motion == 0x13)) {
@@ -3515,12 +3501,12 @@ void x1_unitMotSetEx(BattleUnit *unit, int motion, int arg2) {
         }
         printf(x1_unitCmdMotSetMotPackFlagText, motion, arg2, flags, unit);
         if ((flags & 1) != 0) {
-            printf(x1_unitCmdIntrText, x1_actor->interpTime);
+            printf(x1_unitCmdIntrText, x1_actor->animation.blendDuration);
         }
-        x1_actor->moveFlags &= 0xDFFFFFF6;
+        x1_actor->animation.slot.flags &= 0xDFFFFFF6;
         x1_ACT_setMotion2(x1_actor, (arg2 << 8) + motion - 1, flags);
-        x1_actor->motion = motion - 1;
-        *(int *)((char *)unit->work + 0x100) = 0;
+        x1_actorBattle(x1_actor)->motion = motion - 1;
+        *unitWorkInterp(unit->work) = 0;
     }
 }
 
@@ -3529,12 +3515,11 @@ void x1_unitMotSetEx(BattleUnit *unit, int motion, int arg2) {
  * (the word at +0x100 of its work actor, the same slot unitMotSetEx clears).
  */
 void x1_unitSetInterp(BattleUnit *unit) {
-    Actor *object = unit->work;
-    *(int *)((unsigned char *)object + 0x100) = 1;
+    *unitWorkInterp(unit->work) = 1;
 }
 
 void x1_unitSetInterpTime(BattleUnit *unit, float time) {
-    unit->x1_actor->interpTime = time;
+    unit->x1_actor->animation.blendDuration = time;
 }
 
 /* Plays a motion on the weapon actor at weaponIndex when its animation exists, or always for motion 0xFF. */
@@ -3576,7 +3561,7 @@ void x1_unitFaceMotSet(BattleUnit *unit, int motion) {
 }
 
 int x1_unitMotGet(BattleUnit *unit) {
-    return unit->x1_actor->motion + 1;
+    return x1_actorBattle(unit->x1_actor)->motion + 1;
 }
 
 /*
@@ -3626,12 +3611,12 @@ int x1_unitNoGet(BattleUnit *unit) {
     return -1;
 }
 
-/* This legacy accessor returns a unit pointer as its 32-bit address. */
+/* Returns the unit in table slot index, or 0 after printing an error for a slot past the table. */
 static const char UnitPtrGetFailureFormat[32] = "** unitPtrGet: err -> %d\n";
 
-int x1_unitPtrGet(int index) {
+BattleUnit *x1_unitPtrGet(int index) {
     if (index < 8) {
-        return (int)unitTbl[index];
+        return unitTbl[index];
     }
     printf(UnitPtrGetFailureFormat, index);
     return 0;
@@ -3809,8 +3794,8 @@ static int (*unitCmdTbl[49])(BattleUnit *unit) = {x1_unitCmdFree,
                                                   x1_unitCmdDead,
                                                   x1_unitCmdMot,
                                                   x1_unitCmdTgtSet,
-                                                  (int (*)(BattleUnit *))x1_unitCmdTurn,
-                                                  (int (*)(BattleUnit *))x1_unitCmdTurn,
+                                                  x1_unitCmdTurn,
+                                                  x1_unitCmdTurn,
                                                   x1_unitCmdMoveCha,
                                                   x1_unitCmdMovePos,
                                                   x1_unitCmdMoveChaNorm,
@@ -3833,12 +3818,12 @@ static int (*unitCmdTbl[49])(BattleUnit *unit) = {x1_unitCmdFree,
                                                   x1_unitCmdMovePosHover3,
                                                   x1_unitCmdBtst,
                                                   x1_unitCmdBted,
-                                                  (int (*)(BattleUnit *))x1_unitCmdRec,
+                                                  x1_unitCmdRec,
                                                   x1_unitCmdWake,
-                                                  (int (*)(BattleUnit *))x1_unitCmdStat,
+                                                  x1_unitCmdStat,
                                                   x1_unitCmdReadWait,
                                                   x1_unitCmdUnitChange,
-                                                  (int (*)(BattleUnit *))x1_unitCmdTurn,
+                                                  x1_unitCmdTurn,
                                                   x1_unitCmdAgws2,
                                                   x1_unitCmdEscape,
                                                   x1_unitCmdFadeIn,
@@ -4268,6 +4253,6 @@ const char x1_unitCmdMotSetMotPackFlagText[48] = "** MotSet: Mot=%d Pack=%d flag
 
 const char x1_unitCmdIntrText[16] = "** Intr=%f\n";
 
-static unsigned char sSp[24];
+static CalcSpline sSp;
 
 static float cPoint[32];

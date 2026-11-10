@@ -14,8 +14,6 @@
 /* CmdEntry (the queued-command record) and unitCmdSet live in the owner header. */
 #include "ov01/unit_cmd.h"
 
-/* Defined in src/ov01/calc.c (ov01/tu004), not declared in its header. */
-extern int x1_calcIdol2Chk(BattleUnit *unit);
 extern int x1_dataCidGet(int chara_id);
 
 /* Defined in src/main/act_1.c on its own Actor spelling of the actor. */
@@ -24,8 +22,8 @@ extern void x1_ACT_dispose(Actor *x1_actor);
 /* Its first parameter is already Actor-typed (src/main/act_2.c). */
 extern void *x1_ACT_animGetData(Actor *x1_actor, unsigned int dataId);
 
-/* Defined in a different translation unit (src/main/act_2.c), still asm
- * there; its packed dataId argument matches ACT_animGetData's convention
+/* Defined in a different translation unit (src/main/act_2.c);
+ * its packed dataId argument matches ACT_animGetData's convention
  * (category << 8 | sub-id), the shape unitWpnMotSet builds before calling
  * it. */
 extern void x1_ACT_setMotion(Actor *x1_actor, unsigned int dataId);
@@ -46,38 +44,15 @@ extern void x1_unitFaceMotSet(BattleUnit *unit, int motion);
  */
 #define MOVE_FLAG_REACHED 0x1000
 
-/*
- * tgtFindFirst's search criteria (src/ov01/calc.c, still asm there, its own
- * TgtCmd restated here as a local view -- flagged for review: the single
- * owner definition should live where tgtFindFirst is defined, src/ov01/calc.c,
- * per proposals.md): unitCmdTgtSet builds one of these on its own stack from
- * its queued CmdEntry before calling it.
- */
-typedef struct TgtCmd {
-    int tecId;          /* +0x00 */
-    BattleUnit *target; /* +0x04 */
-    int itmId;          /* +0x08 */
-    int mode;           /* +0x0C: 3 = item */
-} TgtCmd;
-
-extern BattleUnit *x1_tgtFindFirst(BattleUnit *unit, TgtCmd *cmd);
 
 /*
- * The item command record unitCmdItem builds on its stack and hands to
- * unitCmdItemSub: argument and itmId are copied from the queued CmdEntry,
- * target is the unit the item acts on (the sub-routine walks it with
- * tgtFindNext), and mode is 3, the item target kind.
+ * unitCmdItem's worker: the item command (tecId the queued argument, target
+ * the unit the item acts on, itmId the item, mode 3) applied to each target
+ * that tgtFindNext hands out.
  */
-typedef struct ItemCmd {
-    int argument; /* +0x00 */
-    int target;   /* +0x04 */
-    int itmId;    /* +0x08 */
-    int mode;     /* +0x0C */
-} ItemCmd;
+extern void x1_unitCmdItemSub(BattleUnit *unit, TgtCmd *buf);
 
-extern void x1_unitCmdItemSub(BattleUnit *unit, ItemCmd *buf);
-
-/* Still asm, src/ov01/battle_init.c; unitCmdTgtSet's only other caller into
+/* Defined in src/ov01/battle_init.c; unitCmdTgtSet's only other call into
  * that TU. */
 extern void x1_cmdListCansel(BattleUnit *unit);
 
@@ -110,26 +85,89 @@ extern void x1_statEffOff(BattleUnit *unit);
  * declaration further down the .c file. */
 extern void x1_statEffOn(BattleUnit *unit);
 
+/*
+ * Words of the battle work record (BattleWork, include/ov01/actor.h) that the
+ * move and turn commands keep in its object transform (ObjectWorkTransform,
+ * include/ov01/obj.h, work +0x90..+0x110) and that those headers do not name
+ * for a unit yet. Each accessor names the word by its use here; they should
+ * become named members of BattleWork.
+ */
+/* +0xB0: the turn destination, y the final yaw (unitCmdTurnSub). */
+static inline Vector4 *unitWorkTurnDst(BattleWork *work) {
+    return &work->transform.rotation;
+}
+/* +0xD0 and +0xD8: the path length unitCmdVASet stores twice; unitCmdJump
+ * compares them for its arrival check (the transform's velocity x and z). */
+static inline float *unitWorkPathLengthA(BattleWork *work) {
+    return &work->transform.velocity.x;
+}
+static inline float *unitWorkPathLengthB(BattleWork *work) {
+    return &work->transform.velocity.z;
+}
+/* +0xD4: unitCmdMoveChaJump2's hop length, the command distance over three
+ * (the transform's velocity y). */
+static inline float *unitWorkHopLength(BattleWork *work) {
+    return &work->transform.velocity.y;
+}
+/* +0xE0: the turn target, x and z the point to face and y the yaw step
+ * (unitCmdTurn, unitCmdTurnSubInit, unitCmdTurnSub). */
+static inline Vector4 *unitWorkTurnTarget(BattleWork *work) {
+    return &work->transform.acceleration;
+}
+/* +0xF0: three floats unitCmdRun and unitCmdJump save cmdTarget's y and z in
+ * around a stand or attack phase. */
+static inline float *unitWorkSavedTarget(BattleWork *work) {
+    return &work->transform.target.x;
+}
+/* +0x100: the interpolation request unitSetInterp sets and unitMotSetEx hands
+ * to the motion as flag 1 and clears. */
+static inline int *unitWorkInterp(BattleWork *work) {
+    return (int *)&work->transform.unmodeled_70[0];
+}
+
+/* The command handlers of unitCmdTbl and their helpers, defined in this TU. */
+int x1_unitCmdTurn(BattleUnit *unit);
+int x1_unitCmdTurnSub(BattleUnit *unit, int mode);
+int x1_unitCmdRec(BattleUnit *unit);
+int x1_unitCmdStat(BattleUnit *unit);
+int x1_unitCmdMoveChaNorm(BattleUnit *unit);
+int x1_unitCmdMoveChaRun(BattleUnit *unit);
+int x1_unitCmdMoveChaJump(BattleUnit *unit);
+int x1_unitCmdMoveChaHover(BattleUnit *unit);
+int x1_unitCmdMoveChaWarp(BattleUnit *unit);
+int x1_unitCmdMoveChaJump2(BattleUnit *unit);
+int x1_unitCmdMoveChaHover2(BattleUnit *unit);
+int x1_unitCmdMoveChaFloat(BattleUnit *unit);
+int x1_unitCmdMoveChaHover3(BattleUnit *unit);
+int x1_unitCmdMovePosNorm(BattleUnit *unit);
+int x1_unitCmdMovePosRun(BattleUnit *unit);
+int x1_unitCmdMovePosJump(BattleUnit *unit);
+int x1_unitCmdMovePosHover(BattleUnit *unit);
+int x1_unitCmdMovePosWarp(BattleUnit *unit);
+int x1_unitCmdMovePosHover2(BattleUnit *unit);
+int x1_unitCmdMovePosFloat(BattleUnit *unit);
+int x1_unitCmdMovePosHover3(BattleUnit *unit);
+
 /* UnitWork.flags (include/ov01/battle_init.h) bit that suppresses status-effect ticks for the unit. */
 #define UNIT_WORK_STATUS_BLOCKED 0x100u
 extern void x1_unitClipSet(BattleUnit *unit);
 
 /*
  * obj.c (src/ov01/obj.c, ov01/tu001) owns the unit's ObjectCommandQueue and
- * its accessors; objCmdTailGet/objCmdPtrGet are its published exact_c
- * (returning &queue->entries[queue->readIndex]/[writeIndex]) and objCmdNext
- * is still asm there. This TU's unitCmdTailGet/unitCmdPtrGet/unitCmdNext are
- * plain forwarders to them.
+ * its accessors: objCmdTailGet and objCmdPtrGet return
+ * &queue->entries[queue->readIndex] and [writeIndex], objCmdNext advances the
+ * queue. This TU's unitCmdTailGet/unitCmdPtrGet/unitCmdNext are plain
+ * forwarders to them. The queue entries are CmdEntry records.
  */
-extern void *x1_objCmdTailGet(ObjectTask *task);
-extern void *x1_objCmdPtrGet(ObjectTask *task);
+extern CmdEntry *x1_objCmdTailGet(ObjectTask *task);
+extern CmdEntry *x1_objCmdPtrGet(ObjectTask *task);
 extern int x1_objCmdNext(ObjectTask *task);
-extern void *x1_objCmdPush(ObjectTask *task);
+extern CmdEntry *x1_objCmdPush(ObjectTask *task);
 
 extern int x1_unitCmdStand(BattleUnit *unit);
 
 /*
- * unitCmdMove's own siblings, still asm in this TU; forward-declared for the
+ * unitCmdMove's own siblings; forward-declared for the
  * calls unitCmdMove makes before their definitions appear later in the file.
  */
 extern float x1_unitCmdDirSet(BattleUnit *unit);
@@ -142,7 +180,7 @@ extern int x1_unitCmdWarp(BattleUnit *unit, int, int);
 extern int x1_unitCmdMoveNext(BattleUnit *unit, int);
 
 /*
- * unitCmdMoveChaRun/unitCmdMovePosRun's own sibling, still asm in this TU;
+ * unitCmdMoveChaRun/unitCmdMovePosRun's own sibling;
  * forward-declared for the calls they make to it before its definition
  * appears later in the file.
  */
@@ -156,12 +194,11 @@ extern int x1_unitTelIn(BattleUnit *unit);
 extern int x1_unitTelOut(BattleUnit *unit);
 extern void x1_unitMotStandSet(BattleUnit *unit);
 
-/* Defined in a different translation unit (src/ov01/data_unit_org_get.c),
- * still asm there; unitCmdDstSet is the only claimed caller, reading the x/z
+/* Defined in src/ov01/data_unit_org_get.c; unitCmdDstSet reads the x and z
  * of the position it returns. */
 extern Vector4 *x1_dataPosTblGet(int index);
 
-/* unitCmdDstSet's own sibling, still asm in this TU; forward-declared for the
+/* unitCmdDstSet's own sibling; forward-declared for the
  * call it makes before its own definition appears later in the file. */
 extern float x1_unitColiGet(BattleUnit *unit, BattleUnit *targetUnit);
 
@@ -174,21 +211,13 @@ extern int x1_dataMtdRead(BattleUnit *unit, int trigger);
 extern int x1_dataDefWpnGet(BattleUnit *unit);
 
 /*
- * The 0x10-byte action request unitCmdAtk builds on its stack and hands to
- * unitCmdAtkSub, which forwards it to unitJobTypeAtk; its first word is the
- * technique id dataTecGet resolves.
+ * The action request unitCmdAtk and unitCmdEther build and hand to
+ * unitCmdAtkSub, which forwards it to unitJobTypeAtk: the rules' own command
+ * record (TgtCmd, include/ov01/calc.h), tecId the technique dataTecGet
+ * resolves, mode 1 for an attack and 2 for an ether.
  */
-typedef struct UnitActRequest {
-    int id;             /* +0x00: technique id, copied from CmdEntry.argument */
-    BattleUnit *target; /* +0x04: the work actor's target unit */
-    int itmId;          /* +0x08: copied from CmdEntry.itmId */
-    int mode;           /* +0x0C: 1 = attack request */
-} UnitActRequest;
+typedef TgtCmd UnitActRequest;
 
-/* Defined in src/ov01/calc.c (ov01/tu004). */
-extern int x1_calcEp(BattleUnit *unit, int delta);
-extern int x1_calcBp2Tid(BattleUnit *unit, int tecId);
-extern int x1_calcTakeEpGet(BattleUnit *unit, int tecId);
 
 /* Defined in src/ov01/data_unit_org_get.c (ov01/tu005); the TU-local view
  * here only needs the pointer, whose bytes unitCmdAtk reads as unsigned
@@ -204,12 +233,9 @@ extern void x1_sefDeleteEffectWait(int characterId);
 extern int x1_sndSeRegRemove(int id);
 extern void x1_objRemove(ObjectTask *task);
 
-/* Defined in src/ov01/data_unit_org_get.c (ov01/tu005), still asm there. */
+/* Defined in src/ov01/data_unit_org_get.c (ov01/tu005). */
 extern void x1_dataUnitInitSet(BattleUnit *unit, int charaId);
 
-/* Defined in src/ov01/calc.c (ov01/tu004). */
-extern int x1_calcWct(BattleUnit *unit);
-extern int x1_calcAttWpnChk(int weaponId);
 
 /* Defined in src/ov01/data_unit_org_get.c (ov01/tu005) as a WpnRecord
  * pointer; this TU reads only the byte at its +0x10. */
@@ -236,7 +262,7 @@ extern int x1_unitJobTypeAtk(BattleUnit *unit, UnitActRequest *request, TecJobVi
  */
 static int (*unitCmdTbl[49])(BattleUnit *unit);
 
-/* Defined in src/ov01/debug_entry.c, still asm there; it reads its second
+/* Defined in src/ov01/debug_entry.c; it reads its second
  * argument as the command selector (daddu $22,$5 at 0x00a2e530). */
 extern void x1_debugCmdPrint(BattleUnit *unit, int selector);
 
@@ -266,13 +292,7 @@ typedef struct UnitPosAdj {
 extern UnitPosAdj x1_adjTblPl[];
 extern UnitPosAdj x1_adjTblEn[];
 
-extern int x1_unitMotGet(BattleUnit *unit);
 
-/* Defined in src/ov01/calc.c (ov01/tu004), still asm there; it resets every
- * status category of its unit (daddu $16,$4 then calcStatReset(unit, n, ...)). */
-extern void x1_calcStatResetAll(BattleUnit *unit);
-
-/* Defined in src/ov01/battle_init.c (ov01/tu003), still asm there. */
 
 /* Defined in src/ov01/snd.c (ov01/tu013), declared the same way by
  * src/ov01/battle_init.c and src/ov01/menu.c. */

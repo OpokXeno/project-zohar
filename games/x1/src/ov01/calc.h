@@ -114,16 +114,4 @@ typedef struct AccessoryData {
     u16 skillId;                /* +0xE: calcSkillEquChk's `lhu $3,0xE($2)` */
 } AccessoryData;
 
-/*
- * calcBoost's (this TU, 0x00a128f8) own bounded view of the action-stock
- * record actStockGet (src/ov01/battle_init.c, declared there as `int *`)
- * returns: `sw <unit>,0x10(<actStockGet()+mode*4>)` stores the boosting
- * unit at this per-mode slot. battle_init.c owns the record and its
- * leading counter.
- */
-typedef struct CalcActStock {
-    unsigned char unmodeled_00[0x10];
-    BattleUnit *slot[2]; /* +0x10: the boosting unit for mode 0/1 */
-} CalcActStock;
-
 #endif /* SRC_OV01_CALC_H */

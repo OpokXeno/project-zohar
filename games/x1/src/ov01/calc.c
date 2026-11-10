@@ -12,8 +12,13 @@
 extern void x1_calcPartyStat(int, int);
 extern void x1_menuTimeSet(int);
 
-/* actStockGet (src/ov01/battle_init.c): the action-stock record calcBoost uses. */
-extern int *x1_actStockGet(void);
+/*
+ * actStockGet (src/ov01/battle_init.c) returns the action stock's unit slots:
+ * the four stock entries, then the two boost slots, one per boost mode, which
+ * calcBoostChk tests and calcBoost fills.
+ */
+extern BattleUnit **x1_actStockGet(void);
+#define CALC_ACT_STOCK_COUNT 4
 
 /*
  * The queued-command word calcTurnStart (this TU) reads through
@@ -31,6 +36,11 @@ extern int x1_calcDeadUnitNum(BattleUnit *unit, int flag);
 
 /* calcBattleChk: calcWctDec's own callee, defined below in this TU. */
 extern int x1_calcBattleChk(BattleUnit *unit);
+
+/* Defined below in this TU and used before their definitions. */
+extern int x1_calcAtrChg(BattleUnit *unit, int attribute);
+extern int x1_tgtFindChk(BattleUnit *unit, BattleUnit *target, TgtCmd *cmd);
+extern int x1_calcStatBit2Idx(int statBit);
 
 /* calcTrg2PE (this TU, defined below): calcDeadUnitNum's own callee. */
 extern int x1_calcTrg2PE(BattleUnit *unit, int trgFlags);
@@ -67,22 +77,6 @@ struct WpnData {
 
 extern WpnData *x1_dataWpnGet(int weaponId);
 
-/*
- * The curve descriptor calcSpline (this TU) advances every frame and hands
- * to calcLinerSub/calcBezierSub/calcSplineSub/calcHermiteSub; calcSplineInit
- * sets it up with the control points, their count, the duration in frames
- * as a float and a fixed 0.5 tension, the frame counter starting at zero.
- * The types are the readers' own: calcSpline loads +0x00 as the point
- * array it indexes by 16 bytes per entry and +0x04 as the point count;
- * calcHermiteSub scales its tangents by +0x0C.
- */
-typedef struct CalcSpline {
-    Vector4 *points; /* +0x00 */
-    int count;       /* +0x04 */
-    float duration;  /* +0x08 */
-    float tension;   /* +0x0C */
-    int frame;       /* +0x10 */
-} CalcSpline;
 
 /*
  * The 0x180-byte parameter table calcCopyParaMake fills from a unit's
@@ -128,7 +122,7 @@ extern unsigned char *x1_dataFrmGet(int index);
 extern unsigned char *x1_dataEngGet(int index);
 extern const char x1_calcAGWSParaEPEPMAXText[];        /* "** AGWS para = EP=%d EPMAX=%d\n" */
 extern const char x1_calcAGWSParaEatkEdefHITEVAText[]; /* "** AGWS para = Eatk=%d Edef=%d HIT=%d EVA=%d\n" */
-extern CalcCharParaData *x1_calcTotalParaMenuSub(int charaId, int *attack, int *defense, unsigned char *table);
+extern CalcCharParaData *x1_calcTotalParaMenuSub(int charaId, int *attack, int *defense, CalcUnitParam *table);
 
 /*
  * Builds the parameter table for a unit from its origin record. For an AGWS
@@ -136,7 +130,7 @@ extern CalcCharParaData *x1_calcTotalParaMenuSub(int charaId, int *attack, int *
  * on top.
  */
 void x1_calcCopyParaMake(CalcCharParaData *origin, unsigned char *table) {
-    unsigned char buf[0x180];
+    CalcUnitParam buf;
     CalcParaTable *t;
     CalcParaTable *r;
     CalcPartAdj *frm;
@@ -156,7 +150,7 @@ void x1_calcCopyParaMake(CalcCharParaData *origin, unsigned char *table) {
             eng = (CalcPartAdj *)x1_dataEngGet(t->engineId);
         }
         if (pilot != 0) {
-            r = (CalcParaTable *)x1_calcTotalParaMenuSub(pilot, 0, 0, buf);
+            r = (CalcParaTable *)x1_calcTotalParaMenuSub(pilot, 0, 0, &buf);
             t->eatk = r->eatk;
             t->edef = r->edef;
             t->hit = r->hit;
@@ -179,23 +173,36 @@ void x1_calcCopyParaMake(CalcCharParaData *origin, unsigned char *table) {
 }
 
 /*
- * Stack-local stand-in for a unit that has no BattleUnit. calcTotalParaMenuSub
- * points the `work` chain of a BattleUnit/Actor pair at a temporary
- * CalcUnitParam-compatible record, so calcSkillInit, calcWpnAtkGet,
- * calcPhyDefGet and calcMagDefGet can run on it. The 0x110-byte Actor extent
- * keeps the stack frame at its original size.
+ * A stand-in for a unit that has no task: a BattleUnit whose work record
+ * carries only the flags and the parameter block. calcTotalParaMenuSub,
+ * calcUseItemMenu, calcUseEtherMenu, calcResult and the AGWS pilot paths
+ * point it at a parameter block so that the rules that take a unit can run
+ * on that block. The original kept a 0x110-byte frame for the work record,
+ * of which only the flags and the block pointer were set; here it is a whole
+ * work record, cleared.
  */
-typedef struct CalcScratchActor {
-    u32 flags; /* +0x00 */
-    unsigned char unmodeled_04[0x84 - 0x04];
-    struct CalcUnitParam *up; /* +0x84 */
-    unsigned char unmodeled_88[0x110 - 0x88];
-} CalcScratchActor;
+typedef struct CalcFakeUnit {
+    BattleUnit unit;
+    BattleWork work;
+} CalcFakeUnit;
 
-typedef struct CalcScratchUnit {
-    BattleUnit unit; /* +0x00 */
-    unsigned char unmodeled_30[0x80 - 0x30];
-} CalcScratchUnit;
+/* Points fake at the parameter block up, with clear flags, and returns its unit. */
+static BattleUnit *calcFakeUnitSet(CalcFakeUnit *fake, CalcUnitParam *up) {
+    memset(fake, 0, sizeof(*fake));
+    fake->unit.work = &fake->work;
+    fake->work.up = up;
+    return &fake->unit;
+}
+
+/*
+ * The parameter block view of a character's origin record (dataUnitOrgGet).
+ * The origin record is the original's 0x180-byte record, CalcUnitParam
+ * without its pointer tail: the menu rules that run on it through a fake unit
+ * read and write only the first CALC_UNIT_RECORD_SIZE bytes.
+ */
+static CalcUnitParam *calcOriginParam(CalcCharParaData *origin) {
+    return (CalcUnitParam *)origin;
+}
 
 /* unitTblGet (src/ov01/unit_cmd.c): writes the active unit table's base
  * address through its second argument and returns its count. */
@@ -211,8 +218,7 @@ extern void x1_calcPara2OrgSub(BattleUnit *unit);
  * unit first.
  */
 void x1_calcPara2Org(void) {
-    CalcScratchUnit fakeUnit;
-    CalcScratchActor fakeActor;
+    CalcFakeUnit fake;
     BattleUnit **table;
     int count;
     int i;
@@ -222,16 +228,11 @@ void x1_calcPara2Org(void) {
         if (table[i] != 0) {
             x1_calcPara2OrgSub(table[i]);
             if (x1_calcUPGet(table[i])->flags & CALC_UNIT_FLAG_IS_AGWS) {
-                fakeUnit.unit.work = (Actor *)&fakeActor;
-                fakeActor.up = x1_calcUPGet(table[i])->linkedUnit;
-                fakeActor.flags = 0;
-                fakeActor.up->currentEp = x1_calcUPGet(table[i])->currentEp;
-                x1_calcPara2OrgSub(&fakeUnit.unit);
+                calcFakeUnitSet(&fake, x1_calcUPGet(table[i])->linkedUnit);
+                fake.work.up->currentEp = x1_calcUPGet(table[i])->currentEp;
+                x1_calcPara2OrgSub(&fake.unit);
             } else if (x1_calcUPGet(table[i])->linkedUnit != 0) {
-                fakeUnit.unit.work = (Actor *)&fakeActor;
-                fakeActor.up = x1_calcUPGet(table[i])->linkedUnit;
-                fakeActor.flags = 0;
-                x1_calcPara2OrgSub(&fakeUnit.unit);
+                x1_calcPara2OrgSub(calcFakeUnitSet(&fake, x1_calcUPGet(table[i])->linkedUnit));
             }
         }
     }
@@ -291,7 +292,7 @@ void x1_calcDeadReset(void) {
 }
 
 CalcUnitParam *x1_calcUPGet(BattleUnit *unit) {
-    Actor *x1_actor;
+    BattleWork *x1_actor;
 
     x1_actor = unit->work;
     return x1_actor->up;
@@ -333,15 +334,15 @@ int x1_calcHpDmg(BattleUnit *src, BattleUnit *dst, int packedHit, int amount) {
  * calcTotalParaMenuSub (this TU, defined below): the worker calcTotalParaMenu
  * forwards to, with the scratch table below.
  */
-extern CalcCharParaData *x1_calcTotalParaMenuSub(int charaId, int *attack, int *defense, unsigned char *table);
+extern CalcCharParaData *x1_calcTotalParaMenuSub(int charaId, int *attack, int *defense, CalcUnitParam *table);
 
-/* The 0x180-byte scratch table calcTotalParaMenu passes to
- * calcTotalParaMenuSub; calcCopyParaMake fills it, and the CalcCharParaData
- * and CalcUnitParam views read the same storage. */
-static unsigned char unitPara_0[0x180];
+/* The scratch block calcTotalParaMenu passes to calcTotalParaMenuSub;
+ * calcCopyParaMake fills its first 0x180 bytes, which the CalcCharParaData
+ * view reads as an origin record. */
+static CalcUnitParam unitPara_0;
 
 CalcCharParaData *x1_calcTotalParaMenu(int charaId, int *attack, int *defense) {
-    return x1_calcTotalParaMenuSub(charaId, attack, defense, unitPara_0);
+    return x1_calcTotalParaMenuSub(charaId, attack, defense, &unitPara_0);
 }
 
 /* calcCopyParaMake/calcSkillInit/calcWpnAtkGet/calcPhyDefGet/calcMagDefGet:
@@ -349,7 +350,6 @@ CalcCharParaData *x1_calcTotalParaMenu(int charaId, int *attack, int *defense) {
  * latter four each read their argument
  * through calcUPGet, so calcTotalParaMenuSub hands them its own fake unit
  * above. */
-extern void x1_calcCopyParaMake(CalcCharParaData *origin, unsigned char *table);
 extern int x1_calcSkillInit(BattleUnit *unit);
 extern int x1_calcWpnAtkGet(BattleUnit *unit, int slot);
 extern int x1_calcPhyDefGet(BattleUnit *unit);
@@ -360,17 +360,15 @@ extern int x1_calcMagDefGet(BattleUnit *unit);
  * CalcCharParaData. attack and defense (when non-null) receive the three
  * weapon attack values and the physical and magic defense values.
  */
-CalcCharParaData *x1_calcTotalParaMenuSub(int charaId, int *attack, int *defense, unsigned char *table) {
-    CalcScratchUnit fakeUnit;
-    CalcScratchActor fakeActor;
+CalcCharParaData *x1_calcTotalParaMenuSub(int charaId, int *attack, int *defense, CalcUnitParam *table) {
+    CalcFakeUnit fakeUnit;
     CalcCharParaData *scratch;
     CalcCharParaData *origin;
     int i;
 
     scratch = (CalcCharParaData *)table;
-    fakeUnit.unit.work = (Actor *)&fakeActor;
-    x1_calcCopyParaMake(x1_dataUnitOrgGet(charaId), table);
-    fakeActor.up = (CalcUnitParam *)table;
+    x1_calcCopyParaMake(x1_dataUnitOrgGet(charaId), (unsigned char *)table);
+    calcFakeUnitSet(&fakeUnit, table);
     x1_calcSkillInit(&fakeUnit.unit);
 
     origin = x1_dataUnitOrgGet(charaId);
@@ -392,24 +390,6 @@ CalcCharParaData *x1_calcTotalParaMenuSub(int charaId, int *attack, int *defense
     return scratch;
 }
 
-/*
- * The record calcTakeEpGetMenu builds calcTotalParaMenu's recalculated
- * record into; nothing else in this TU fills the rest of it.
- */
-typedef struct CalcTakeEpPara {
-    unsigned char unmodeled_00[0x84];
-    CalcCharParaData *totalPara; /* +0x84: calcTotalParaMenu's own return value */
-    unsigned char unmodeled_88[0x110 - 0x88];
-} CalcTakeEpPara;
-
-/*
- * The context block calcTakeEpGetMenu builds for its only call to
- * calcTakeEpGet (this TU); nothing else in this TU fills the rest of it.
- */
-typedef struct CalcTakeEpArg {
-    BattleUnit unit; /* +0x00: unit.work (+0x10) is the record above */
-    unsigned char unmodeled_30[0x80 - 0x30];
-} CalcTakeEpArg;
 
 /* calcTakeEpGet takes a unit: calcWpnEnableChk (this TU) passes its own
  * unit argument. */
@@ -420,12 +400,11 @@ extern int x1_calcTakeEpGet(BattleUnit *unit, int tecId);
 extern CalcEtherStatus *x1_dataEthGet(int etherId);
 
 int x1_calcTakeEpGetMenu(int charaId, int etherId) {
-    CalcTakeEpArg arg;
-    CalcTakeEpPara para;
+    CalcFakeUnit fake;
 
-    arg.unit.work = (Actor *)&para;
-    para.totalPara = x1_calcTotalParaMenu(charaId, 0, 0);
-    return x1_calcTakeEpGet(&arg.unit, x1_dataEthGet(etherId)->tecId);
+    /* calcTotalParaMenu recalculates the character into unitPara_0. */
+    x1_calcTotalParaMenu(charaId, 0, 0);
+    return x1_calcTakeEpGet(calcFakeUnitSet(&fake, &unitPara_0), x1_dataEthGet(etherId)->tecId);
 }
 
 /*
@@ -491,56 +470,6 @@ enum TecFlag {
 
 extern TecKindView *x1_dataTecGet(int tecId);
 
-/*
- * The battle command tgtFindFirst (below) passes on to
- * tgtFindChk, as far as either reads it: tgtFindFirst resolves +0x00
- * through dataTecGet and +0x08 through dataItmGet, takes the target from
- * +0x04, and branches on mode 3 (an item, as in sndConvSpid's mode 3).
- * calcHitRate (below) reads the same +0x00 and +0x04.
- */
-typedef struct TgtCmd {
-    int tecId;          /* +0x00 */
-    BattleUnit *target; /* +0x04 */
-    int itmId;          /* +0x08: an item's id, or an ether's for mode 2 */
-    int mode;           /* +0x0C: 2 = ether, 3 = item */
-} TgtCmd;
-
-/*
- * The hit record calcHitDmg (this TU) fills and hands to
- * calcDmg, which passes it on to calcLinePos; calcLinePos reads only the
- * byte at +0x00 and goes on when it is 1; calcStatClr records the status
- * category and bits the technique clears.
- */
-typedef struct CalcHitInfo {
-    /*
-     * +0x00: calcRevHit's packed word, the hit mode in the low byte and
-     * the side above it. A word: calcHitDmg stores it, and calcStat hands it
-     * whole to calcRevHit and stores the answer back; calcLinePos and calcStat
-     * read the mode alone.
-     */
-    int result;
-    /*
-     * +0x04: the damage amount. calcUseEtherMenu (this TU) hands the record's
-     * +0x00 and +0x04 words to calcHpDmg, which applies the word as the
-     * calcHp/calcEp delta for the mode in result's low byte.
-     */
-    int damage;
-    /* +0x08: 1 when calcHitDmg's PL ICHIGEKI path fires. */
-    int ichigekiHit;
-    int setCategory; /* +0x0C: category calcHitItem sets, 8 = none */
-    int setMask;     /* +0x10: mask calcHitItem sets to zero */
-    /*
-     * +0x14/+0x18: the category and mask calcStatClr records. Read
-     * together: category 8 with a zero mask records no clearing; category 8
-     * with mask 0xFFFF clears every bit of every category; any other category
-     * clears that category's statMask bits.
-     */
-    int clearCategory;
-    int clearMask;
-} CalcHitInfo;
-
-/* Mode value of TgtCmd.mode for an ether. */
-#define TGT_CMD_MODE_ETHER 2
 
 /*
  * calcHitDmg (this TU): calcUseEtherMenu's own callee. It resolves
@@ -559,10 +488,8 @@ extern int x1_calcHitDmg(BattleUnit *user, TgtCmd *cmd, CalcHitInfo *hit);
  * as in calcUseItemMenu, and the user's maxEp while calcEp takes the cost.
  */
 int x1_calcUseEtherMenu(int charaId, int targetCharaId, int etherId) {
-    CalcScratchUnit user;
-    CalcScratchUnit target;
-    CalcScratchActor userActor;
-    CalcScratchActor targetActor;
+    CalcFakeUnit user;
+    CalcFakeUnit target;
     TgtCmd cmd;
     CalcHitInfo hit;
     int partyIds[8];
@@ -576,9 +503,8 @@ int x1_calcUseEtherMenu(int charaId, int targetCharaId, int etherId) {
     int member;
     int i;
 
-    user.unit.work = (Actor *)&userActor;
-    userActor.up = (CalcUnitParam *)x1_dataUnitOrgGet(charaId);
-    target.unit.work = (Actor *)&targetActor;
+    calcFakeUnitSet(&user, calcOriginParam(x1_dataUnitOrgGet(charaId)));
+    calcFakeUnitSet(&target, 0);
     cmd.tecId = x1_dataEthGet(etherId)->tecId;
     cmd.target = &target.unit;
     cmd.itmId = etherId;
@@ -604,7 +530,7 @@ int x1_calcUseEtherMenu(int charaId, int targetCharaId, int etherId) {
         for (i = 0; i < 8; i++) {
             origin->statAltMask[i] = total->statAltMask[i];
         }
-        targetActor.up = (CalcUnitParam *)origin;
+        target.work.up = calcOriginParam(origin);
         x1_calcHitDmg(&user.unit, &cmd, &hit);
         x1_calcHpDmg(&user.unit, &target.unit, hit.result, hit.damage);
         origin->maxHp = maxHp;
@@ -678,8 +604,7 @@ extern ItmTrgView *x1_dataItmGet(int itmId);
  * address.
  */
 int x1_calcUseItemMenu(int charaId, int itmId) {
-    CalcScratchUnit fakeUnit;
-    CalcScratchActor fakeActor;
+    CalcFakeUnit fakeUnit;
     int partyIds[8];
     u16 savedStatAlt[8];
     ItmTrgView *item;
@@ -692,7 +617,7 @@ int x1_calcUseItemMenu(int charaId, int itmId) {
     int member;
     int i;
 
-    fakeUnit.unit.work = (Actor *)&fakeActor;
+    calcFakeUnitSet(&fakeUnit, 0);
     item = x1_dataItmGet(itmId);
     if (item->trgFlags & CALC_TRG_ALL_PARTY) {
         targetIds = partyIds;
@@ -715,7 +640,7 @@ int x1_calcUseItemMenu(int charaId, int itmId) {
         for (i = 0; i < 8; i++) {
             origin->statAltMask[i] = total->statAltMask[i];
         }
-        fakeActor.up = (CalcUnitParam *)origin;
+        fakeUnit.work.up = calcOriginParam(origin);
         x1_calcUseItem(0, &fakeUnit.unit, itmId);
         origin->maxHp = maxHp;
         origin->maxEp = maxEp;
@@ -832,7 +757,7 @@ int x1_calcUseItem(BattleUnit *user, BattleUnit *target, int itmId) {
     }
     if (item->effectBits & ITEM_EFFECT_STATUS_CLEAR) {
         if (x1_calcBattleChk(target) == 0) {
-            Actor *x1_actor;
+            BattleWork *x1_actor;
 
             x1_actor = target->work;
             x1_actor->flags &= ~0x10;
@@ -968,8 +893,8 @@ int x1_calcUseItem(BattleUnit *user, BattleUnit *target, int itmId) {
         slot = up->charaId;
         slot += CALC_PARTY_CHARA_BYTE;
         party[slot] += item->power;
-        if (*(unsigned char *)((int)up->charaId + (uintptr_t)x1_PartyDataGet() + CALC_PARTY_CHARA_BYTE) >= 6) {
-            *(unsigned char *)((int)up->charaId + (uintptr_t)x1_PartyDataGet() + CALC_PARTY_CHARA_BYTE) = 5;
+        if (((unsigned char *)x1_PartyDataGet())[up->charaId + CALC_PARTY_CHARA_BYTE] >= 6) {
+            ((unsigned char *)x1_PartyDataGet())[up->charaId + CALC_PARTY_CHARA_BYTE] = 5;
         }
     }
     if (item->effectBits & ITEM_EFFECT_HP_THIRD) {
@@ -981,13 +906,13 @@ int x1_calcUseItem(BattleUnit *user, BattleUnit *target, int itmId) {
         case 2: x1_calcBc(target, 1); break;
         case 3: x1_specEscapeProc(); break;
         case 4:
-            if (*(int *)((char *)x1_calcUPGet(target) + 0x17C) < 0x19) {
-                *(int *)((char *)x1_calcUPGet(target) + 0x17C) = 0x19;
+            if (x1_calcUPGet(target)->wpnAtkAdj < 0x19) {
+                x1_calcUPGet(target)->wpnAtkAdj = 0x19;
             }
             break;
         case 5:
-            if (*(int *)((char *)x1_calcUPGet(target) + 0x17C) < 0x32) {
-                *(int *)((char *)x1_calcUPGet(target) + 0x17C) = 0x32;
+            if (x1_calcUPGet(target)->wpnAtkAdj < 0x32) {
+                x1_calcUPGet(target)->wpnAtkAdj = 0x32;
             }
             break;
         }
@@ -1257,8 +1182,7 @@ extern int x1_calcSkillEquChk(BattleUnit *unit, int skillId);
  * unit of an AGWS unit as well; otherwise returns 0.
  */
 int x1_calcSkillEquChkAll(int skillId) {
-    CalcScratchUnit fakeUnit;
-    CalcScratchActor fakeActor;
+    CalcFakeUnit fakeUnit;
     BattleUnit **table;
     BattleUnit *unit;
     int count;
@@ -1275,8 +1199,7 @@ int x1_calcSkillEquChkAll(int skillId) {
                 found = 1;
                 if (x1_calcSkillEquChk(unit, skillId) == 0) {
                     if (x1_calcUPGet(table[i])->flags & CALC_UNIT_FLAG_IS_AGWS) {
-                        fakeUnit.unit.work = (Actor *)&fakeActor;
-                        fakeActor.up = x1_calcUPGet(table[i])->linkedUnit;
+                        calcFakeUnitSet(&fakeUnit, x1_calcUPGet(table[i])->linkedUnit);
                         if (x1_calcSkillEquChk(&fakeUnit.unit, skillId) != 0) {
                             return 1;
                         }
@@ -1312,7 +1235,7 @@ extern const char x1_calcENMUTEKIText[]; /* "** EN MUTEKI\n" */
 
 int x1_calcHp(BattleUnit *unit, int delta) {
     int hp;
-    Actor *x1_actor;
+    BattleWork *x1_actor;
 
     x1_actor = unit->work;
     if (!(x1_actor->flags & ACTOR_FLAG_ENEMY)) {
@@ -1376,7 +1299,7 @@ extern int x1_menuTimeGet(void);
 extern const char x1_calcBPUpEventTimerGText[]; /* "** BP up: EventTimer G (%d)\n" */
 
 int x1_calcBp2Tid(BattleUnit *unit, int tecId) {
-    Actor *x1_actor;
+    BattleWork *x1_actor;
     int kind;
     int tid;
 
@@ -1444,8 +1367,8 @@ extern BattleUnit *x1_actUnitGet(void);
  * (mode 1 is the boost that a battle unit's own bcValue gates).
  */
 int x1_calcBoostChk(BattleUnit *unit, int mode) {
-    if (unit != 0 && !(*(u64 *)unit->work & 0x480) && x1_actUnitGet() != unit &&
-        ((CalcActStock *)x1_actStockGet())->slot[mode] == 0 && x1_calcUPGet(unit)->currentHp != 0) {
+    if (unit != 0 && !(unit->work->flags & 0x480) && x1_actUnitGet() != unit &&
+        x1_actStockGet()[CALC_ACT_STOCK_COUNT + mode] == 0 && x1_calcUPGet(unit)->currentHp != 0) {
         if ((x1_calcUPGet(unit)->flags & CALC_UNIT_FLAG_IS_AGWS) && x1_calcAccEquChk(unit, 0x83) == 0) {
             return 0;
         }
@@ -1459,7 +1382,7 @@ int x1_calcBoostChk(BattleUnit *unit, int mode) {
     return 0;
 ok:
     if (mode == 1) {
-        Actor *x1_actor;
+        BattleWork *x1_actor;
 
         x1_actor = unit->work;
         if (x1_actor->flags & 0x10) {
@@ -1473,14 +1396,14 @@ ok:
 int x1_sndSysSePlay(int soundId);
 
 int x1_calcBoost(BattleUnit *unit, int mode) {
-    Actor *work;
+    BattleWork *work;
 
     if (mode == 1) {
         x1_calcBc(unit, -1);
     }
     work = unit->work;
     work->flags |= 0x400;
-    ((CalcActStock *)x1_actStockGet())->slot[mode] = unit;
+    x1_actStockGet()[CALC_ACT_STOCK_COUNT + mode] = unit;
     x1_decoEffCall(unit, 0x64);
     return x1_sndSysSePlay(9);
 }
@@ -1488,7 +1411,7 @@ int x1_calcBoost(BattleUnit *unit, int mode) {
 int x1_calcIdol2Chk(BattleUnit *unit) {
     int hp = x1_calcUPGet(unit)->currentHp;
 
-    Actor *x1_actor;
+    BattleWork *x1_actor;
 
     x1_actor = unit->work;
     if ((x1_actor->flags & ACTOR_FLAG_ENEMY) == 0) {
@@ -1534,8 +1457,8 @@ int x1_calcDItemChk(BattleUnit *unit, int itmId) {
 void x1_calcTurnStart(BattleUnit *unit) {
     int ap = 4;
     int apForSelect;
-    Actor *work = unit->work;
-    Actor *x1_actor;
+    BattleWork *work = unit->work;
+    BattleWork *x1_actor;
 
     if (x1_calcStatGet(unit, 2, 0x10) != 0 || x1_calcStatGet(unit, 6, 0x1000) != 0) {
         ap = 6;
@@ -1568,7 +1491,7 @@ void x1_calcTurnStart(BattleUnit *unit) {
 void x1_calcTurnEnd(BattleUnit *unit) {
     CalcUnitParam *up;
     short wct;
-    Actor *x1_actor;
+    BattleWork *x1_actor;
 
     x1_actor = unit->work;
     x1_actor->flags &= ~0x6418;
@@ -1665,14 +1588,14 @@ int x1_calcHitDmg(BattleUnit *user, TgtCmd *cmd, CalcHitInfo *hit) {
     } else {
         hit->damage = x1_calcDmg(user, cmd, hit);
     }
-    if (!(*(unsigned *)user->work & ACTOR_FLAG_ENEMY)) {
-        if ((x1_cfEventGet() & 1) && (*(unsigned *)cmd->target->work & ACTOR_FLAG_ENEMY)) {
+    if (!(user->work->flags & ACTOR_FLAG_ENEMY)) {
+        if ((x1_cfEventGet() & 1) && (cmd->target->work->flags & ACTOR_FLAG_ENEMY)) {
             hit->damage = 0;
             return 1;
         }
     }
     mode = hit->result;
-    if (!(*(unsigned *)user->work & ACTOR_FLAG_ENEMY) && x1_plIchigekiGet() != 0) {
+    if (!(user->work->flags & ACTOR_FLAG_ENEMY) && x1_plIchigekiGet() != 0) {
         if (mode < 2) {
             CalcUnitParam *up;
 
@@ -1706,7 +1629,7 @@ int x1_calcHitRate(BattleUnit *unit, TgtCmd *cmd) {
     int hitRate;
     int evade;
     int margin;
-    Actor *targetActor;
+    BattleWork *targetActor;
 
     hitRate = x1_calcHitParaGet(unit);
     evade = x1_calcUPGet(cmd->target)->evadeStat;
@@ -1825,18 +1748,9 @@ extern CalcAttData *x1_dataAttGet(int attachmentId);
 extern const char x1_calcWpnAtkGetAttEquipErrText[]; /* "** calcWpnAtkGet: Att equip err! %d\n" */
 extern const char x1_calcWpnAtkGetWpnAtkAdjText[];   /* "** calcWpnAtkGet: wpnAtkAdj=%d\n" */
 
-/*
- * calcWpnAtkGet's attack-boost percentage, the word at +0x17C of the unit's
- * CalcUnitParam: a nonzero value gates the whole bonus block and is divided
- * into atk*pct/100. CalcUnitParam (above) ends at 0x17C (effectUnit at +0x158
- * plus statEffUnits[8] reaches exactly +0x17C), so a trailing member would
- * change the struct's size; the term is read through this named offset
- * instead.
- */
-#define CALC_PARAM_ATK_BOOST_PCT_OFF 0x17C
 
 int x1_calcWpnAtkGet(BattleUnit *unit, int slot) {
-    Actor *x1_actor;
+    BattleWork *x1_actor;
     short weaponId;
     short attachmentId;
     int atk;
@@ -1857,7 +1771,7 @@ int x1_calcWpnAtkGet(BattleUnit *unit, int slot) {
             }
         }
 
-        if (*(int *)((char *)x1_calcUPGet(unit) + CALC_PARAM_ATK_BOOST_PCT_OFF) != 0) {
+        if (x1_calcUPGet(unit)->wpnAtkAdj != 0) {
             /* An extra calcUPGet(unit) call the original makes and
              * discards, right before reading unit->work below. */
             x1_calcUPGet(unit);
@@ -1873,7 +1787,7 @@ int x1_calcWpnAtkGet(BattleUnit *unit, int slot) {
                 }
             }
 
-            atk += atk * (*(int *)((char *)x1_calcUPGet(unit) + CALC_PARAM_ATK_BOOST_PCT_OFF)) / 100;
+            atk += atk * (x1_calcUPGet(unit)->wpnAtkAdj) / 100;
             printf(x1_calcWpnAtkGetWpnAtkAdjText, atk);
         }
     }
@@ -1949,7 +1863,7 @@ extern CalcSpecSlot *x1_dataSpecDataGet(int charaId, int specialId);
  * tecIds 0x262 and 0x263.
  */
 int x1_calcPowLevGet(BattleUnit *unit, int tecId) {
-    Actor *x1_actor;
+    BattleWork *x1_actor;
     CalcSpecSlot *spec;
     int powLev;
 
@@ -1977,7 +1891,7 @@ int x1_calcPowLevGet(BattleUnit *unit, int tecId) {
 }
 
 int x1_calcPlusAglGet(BattleUnit *unit, int tecId) {
-    Actor *x1_actor;
+    BattleWork *x1_actor;
     CalcSpecSlot *spec;
     int agl;
 
@@ -2000,29 +1914,11 @@ int x1_calcPlusAglGet(BattleUnit *unit, int tecId) {
 }
 
 /* calcDmg's callees defined below in this TU. */
-typedef struct CalcStatAtkArg CalcStatAtkArg;
-typedef struct CalcStatAtkOut CalcStatAtkOut;
-typedef struct CalcCritArg CalcCritArg;
-/*
- * calcDmg's damage value once its address has been passed out. A read of the
- * plain variable has alias set 0 after the first `&`, so it would not unify
- * with the stores before it, and the codegen for the last printf changes.
- */
-typedef int CalcDamage;
-/*
- * calcCrit's damage word, scaled in place when the critical hits. The void *
- * member is never read here; it is the second view of the same word, and
- * without it the access in calcCrit compiles to different code.
- */
-typedef union CalcCritDmg {
-    int value;
-    void *p;
-} CalcCritDmg;
 
 extern int x1_calcStat(BattleUnit *unit, TgtCmd *cmd, CalcHitInfo *hit, int *damage);
-extern int x1_calcStatAtk(BattleUnit *self, CalcStatAtkArg *arg, CalcStatAtkOut *out, int *val);
+extern int x1_calcStatAtk(BattleUnit *self, TgtCmd *arg, CalcHitInfo *out, int *val);
 extern int x1_calcStatClr(BattleUnit *unit, TgtCmd *cmd, CalcHitInfo *hit, int *dmg);
-extern int x1_calcCrit(BattleUnit *self, CalcCritArg *arg, unsigned int *out, CalcCritDmg *dmg);
+extern int x1_calcCrit(BattleUnit *self, TgtCmd *arg, int *out, int *dmg);
 extern int x1_calcSpec(BattleUnit *self, TgtCmd *arg, int *mode, int *dmg);
 extern int x1_calcLinePos(BattleUnit *unit, TgtCmd *cmd, CalcHitInfo *hit, int *damage);
 extern int x1_calcBackLineChk(BattleUnit *unit, int selector);
@@ -2257,9 +2153,9 @@ int x1_calcDmg(BattleUnit *attacker, TgtCmd *cmd, CalcHitInfo *hit) {
     printf(x1_calcTGTINFOJTYPECTYPEFCText, tec->attr, tec->effectType, tec->doubleDamageKind, tec->flags);
     printf(x1_calcDMG0HitAtrHitFlagDmgText, (unsigned char)hit->result, (hit->result >> 8) & 0xFF, dmg);
     x1_calcStat(attacker, cmd, hit, &dmg);
-    statOk = x1_calcStatAtk(attacker, (CalcStatAtkArg *)cmd, (CalcStatAtkOut *)hit, &dmg);
+    statOk = x1_calcStatAtk(attacker, cmd, hit, &dmg);
     x1_calcStatClr(attacker, cmd, hit, &dmg);
-    x1_calcCrit(attacker, (CalcCritArg *)cmd, (unsigned int *)hit, (CalcCritDmg *)&dmg);
+    x1_calcCrit(attacker, cmd, &hit->result, &dmg);
     x1_calcSpec(attacker, cmd, &hit->result, &dmg);
     x1_calcLinePos(attacker, cmd, hit, &dmg);
     if (statOk == 0 && tec->effectType == 3) {
@@ -2276,13 +2172,13 @@ int x1_calcDmg(BattleUnit *attacker, TgtCmd *cmd, CalcHitInfo *hit) {
     if (category == 1) {
         if (hit->setMask == 0x100) {
             x1_calcStatSet(cmd->target, 1, 0x100, 0);
-            *(CalcDamage *)&dmg = x1_calcUPGet(cmd->target)->currentHp;
+            dmg = x1_calcUPGet(cmd->target)->currentHp;
             hit->result = category;
             printf(x1_calcStatDEATHText);
             category = hit->setCategory;
         }
         if (category == first && hit->setMask == 2 && x1_calcStatProtectGet(cmd->target, 1, 2) == 0) {
-            *(CalcDamage *)&dmg = x1_calcUPGet(cmd->target)->currentHp / 4;
+            dmg = x1_calcUPGet(cmd->target)->currentHp / 4;
             hit->result = category;
             printf(x1_calcStatGRAVText);
         }
@@ -2293,10 +2189,10 @@ int x1_calcDmg(BattleUnit *attacker, TgtCmd *cmd, CalcHitInfo *hit) {
         hit->ichigekiHit = 0;
     } else {
         if (x1_calcStatGet(cmd->target, 7, 2) != 0) {
-            *(CalcDamage *)&dmg /= 2;
+            dmg /= 2;
         }
         if (x1_calcStatGet(attacker, 7, 1) != 0) {
-            *(CalcDamage *)&dmg += *(CalcDamage *)&dmg / 2;
+            dmg += dmg / 2;
         }
         if ((hit->result & 0xFF) == category) {
             if (x1_futtobiChk(cmd->target, tec) != 0) {
@@ -2310,17 +2206,17 @@ int x1_calcDmg(BattleUnit *attacker, TgtCmd *cmd, CalcHitInfo *hit) {
     }
     /* Flag 8 forces 9999, and any damage of 10000 or more is capped at 9999. */
     if (tec->flags & 8) {
-        *(CalcDamage *)&dmg = 9999;
+        dmg = 9999;
     }
-    if (*(CalcDamage *)&dmg >= 10000) {
-        *(CalcDamage *)&dmg = 9999;
+    if (dmg >= 10000) {
+        dmg = 9999;
     }
     {
-        int value = *(CalcDamage *)&dmg;
+        int value = dmg;
 
         printf(x1_calcDMG1HitAtrHitFlagDmgText, hit->result & 0xFF, (hit->result >> 8) & 0xFF, value);
     }
-    return *(CalcDamage *)&dmg;
+    return dmg;
 }
 
 /*
@@ -2331,7 +2227,7 @@ int x1_calcDmg(BattleUnit *attacker, TgtCmd *cmd, CalcHitInfo *hit) {
  * (posId < 4) whose row behind (posId + 3) no unit of the table occupies.
  */
 int x1_futtobiChk(BattleUnit *unit, TecKindView *tec) {
-    Actor *x1_actor;
+    BattleWork *x1_actor;
     BattleUnit **table;
     int count;
     int posId;
@@ -2410,7 +2306,7 @@ int x1_calcStat(BattleUnit *unit, TgtCmd *cmd, CalcHitInfo *hit, int *damage) {
     }
     if (mode == 1) {
         if (!x1_calcBattleChk(cmd->target)) {
-            Actor *x1_actor;
+            BattleWork *x1_actor;
 
             x1_actor = cmd->target->work;
             x1_actor->flags &= ~0x10;
@@ -2431,27 +2327,15 @@ extern const char x1_calcStatAtkWpnStatText[];     /* "** calcStatAtk: Wpn stat\
 extern const char x1_calcStatChkNGText[];          /* "** Stat: Chk NG\n" */
 extern const char x1_calcStatAtkFormat[];          /* "** Stat: Atk (%d%%) %d %04X\n" */
 
-typedef struct CalcStatAtkArg {
-    int tecId;
-    BattleUnit *unit;
-    int slot;
-    int kind;
-} CalcStatAtkArg;
-
-/* calcStatAtk's output: the state byte it tests first, and the stat it sets. */
-typedef struct CalcStatAtkOut {
-    unsigned char state; /* +0x00: 0 or 6 refuse the attack */
-    unsigned char unmodeled_01[0x0C - 0x01];
-    int category; /* +0x0C */
-    int mask;     /* +0x10 */
-} CalcStatAtkOut;
-
 /*
- * Rolls one status effect of the technique against arg->unit. Returns 1 when
+ * Rolls one status effect of the technique against arg->target. Returns 1 when
  * the status applies and records its category and mask in out; 0 when it is
- * refused or the roll fails.
+ * refused or the roll fails. arg->itmId is the weapon slot of an attack
+ * (-1 for none) and arg->mode 1 marks an attack, whose weapon or attachment
+ * may supply the status. A hit mode (low byte of out->result) of 0, a miss,
+ * or 6 refuses the status.
  */
-int x1_calcStatAtk(BattleUnit *self, CalcStatAtkArg *arg, CalcStatAtkOut *out, int *val) {
+int x1_calcStatAtk(BattleUnit *self, TgtCmd *arg, CalcHitInfo *out, int *val) {
     TecKindView *tec;
     TecKindView *wtec;
     CalcAttData *att;
@@ -2461,8 +2345,8 @@ int x1_calcStatAtk(BattleUnit *self, CalcStatAtkArg *arg, CalcStatAtkOut *out, i
     unsigned short mask;
 
     tec = x1_dataTecGet(arg->tecId);
-    flags = x1_calcUPGet(arg->unit)->flags;
-    if (out->state == 0 || out->state == 6) {
+    flags = x1_calcUPGet(arg->target)->flags;
+    if ((unsigned char)out->result == 0 || (unsigned char)out->result == 6) {
         return 0;
     }
     if (((flags & 0x4000) && tec->statFlagKind[0] == 1) || ((flags & 0x2000) && tec->statFlagKind[1] == 1) ||
@@ -2473,14 +2357,14 @@ int x1_calcStatAtk(BattleUnit *self, CalcStatAtkArg *arg, CalcStatAtkOut *out, i
     rate = tec->statRate;
     group = tec->statCategory;
     mask = tec->statMask;
-    if (arg->kind == 1 && arg->slot != -1) {
-        if ((*(unsigned *)self->work & ACTOR_FLAG_ENEMY) == 0 &&
+    if (arg->mode == 1 && arg->itmId != -1) {
+        if ((self->work->flags & ACTOR_FLAG_ENEMY) == 0 &&
             (x1_calcUPGet(self)->flags & CALC_UNIT_FLAG_IS_AGWS) == 0 &&
             (x1_calcUPGet(self)->charaId < 0xBB || x1_calcUPGet(self)->charaId >= 0xC3)) {
             if (tec->flags & 0x4000) {
-                short id = x1_calcUPGet(self)->weaponId[arg->slot];
+                short id = x1_calcUPGet(self)->weaponId[arg->itmId];
                 if (!(tec->flags & 0x2000)) {
-                    att = x1_dataAttGet(x1_calcUPGet(self)->attachmentId[arg->slot]);
+                    att = x1_dataAttGet(x1_calcUPGet(self)->attachmentId[arg->itmId]);
                     if (att != 0) {
                         rate = att->statRate;
                         group = att->statCategory;
@@ -2497,8 +2381,8 @@ int x1_calcStatAtk(BattleUnit *self, CalcStatAtkArg *arg, CalcStatAtkOut *out, i
                     printf(x1_calcStatAtkWpnStatText);
                 }
             }
-        } else if (x1_calcAttWpnChk(x1_calcUPGet(self)->weaponId[arg->slot]) != 0) {
-            att = x1_dataAttGet(x1_calcUPGet(self)->attachmentId[arg->slot]);
+        } else if (x1_calcAttWpnChk(x1_calcUPGet(self)->weaponId[arg->itmId]) != 0) {
+            att = x1_dataAttGet(x1_calcUPGet(self)->attachmentId[arg->itmId]);
             if (att != 0) {
                 rate = att->statRate;
                 group = att->statCategory;
@@ -2512,24 +2396,24 @@ int x1_calcStatAtk(BattleUnit *self, CalcStatAtkArg *arg, CalcStatAtkOut *out, i
     if (mask == 0) {
         return 0;
     }
-    if (x1_calcStatSetChk(arg->unit, group, mask, 0) == 0) {
+    if (x1_calcStatSetChk(arg->target, group, mask, 0) == 0) {
         printf(x1_calcStatChkNGText);
         return 0;
     }
-    if (x1_calcStatGet(arg->unit, 1, 8) != 0) {
+    if (x1_calcStatGet(arg->target, 1, 8) != 0) {
         rate *= 2;
         if (rate > 100) {
             rate = 100;
         }
     }
     if (x1_rnd(99) + 1 <= rate) {
-        out->category = group;
-        out->mask = mask;
+        out->setCategory = group;
+        out->setMask = mask;
         printf(x1_calcStatAtkFormat, rate, group, mask);
         return 1;
     }
-    out->mask = 0;
-    out->category = 8;
+    out->setMask = 0;
+    out->setCategory = 8;
     return 0;
 }
 
@@ -2546,7 +2430,7 @@ int x1_calcStatClr(BattleUnit *unit, TgtCmd *cmd, CalcHitInfo *hit, int *dmg) {
     tec = x1_dataTecGet(cmd->tecId);
     if (tec->effectType == 4) {
         if (!x1_calcBattleChk(cmd->target)) {
-            Actor *x1_actor;
+            BattleWork *x1_actor;
 
             x1_actor = cmd->target->work;
             x1_actor->flags &= ~0x10;
@@ -2576,17 +2460,13 @@ extern const char x1_calcCritWeakXText[];       /* "** Crit: weak (%04X) x%f\n" 
 extern const char x1_calcCritMonKindText[];     /* "** Crit: monKind %04X\n" */
 extern const char x1_calcCritAtkFormat[];       /* "** Crit: Atk (%d%%) %d\n" */
 
-typedef struct CalcCritArg {
-    int tecId;
-    BattleUnit *unit;
-} CalcCritArg;
 
 /*
- * Rolls for a critical hit on arg->unit. The rate rises with weakness, slot
+ * Rolls for a critical hit on arg->target. The rate rises with weakness, slot
  * and monster-kind conditions; on a hit the damage is scaled by mul/2 and
  * the critical bit 0x100 is set in out. Returns 1 on a hit.
  */
-int x1_calcCrit(BattleUnit *self, CalcCritArg *arg, unsigned int *out, CalcCritDmg *dmg) {
+int x1_calcCrit(BattleUnit *self, TgtCmd *arg, int *out, int *dmg) {
     int rate;
     int mul;
     unsigned short flags;
@@ -2595,9 +2475,9 @@ int x1_calcCrit(BattleUnit *self, CalcCritArg *arg, unsigned int *out, CalcCritD
 
     rate = 10;
     mul = 3;
-    flags = x1_calcUPGet(arg->unit)->flags;
+    flags = x1_calcUPGet(arg->target)->flags;
     tec = x1_dataTecGet(arg->tecId);
-    if ((((int)*out >> 8) & 2) || (*out & 0xFF) != 1 || x1_calcStatGet(arg->unit, 2, 8) != 0) {
+    if (((*out >> 8) & 2) || (*out & 0xFF) != 1 || x1_calcStatGet(arg->target, 2, 8) != 0) {
         printf(x1_calcCritNoEffectText);
         return 0;
     }
@@ -2609,15 +2489,15 @@ int x1_calcCrit(BattleUnit *self, CalcCritArg *arg, unsigned int *out, CalcCritD
         rate = 50;
         printf(x1_calcCritEventTimerRText);
     }
-    if (*(unsigned int *)self->work & 0x2000) {
+    if (self->work->flags & 0x2000) {
         rate = 80;
         printf(x1_calcCritOBJCRITText);
     }
-    weak = x1_calcUPGet(arg->unit)->conditions & x1_calcAtrChg(self, tec->attribute);
+    weak = x1_calcUPGet(arg->target)->conditions & x1_calcAtrChg(self, tec->attribute);
     if (weak != 0) {
         rate = 100;
 
-        if (x1_calcUPGet(arg->unit)->conditions & 0x4000) {
+        if (x1_calcUPGet(arg->target)->conditions & 0x4000) {
             mul = 4;
         }
         if (weak & 0x300) {
@@ -2639,19 +2519,19 @@ int x1_calcCrit(BattleUnit *self, CalcCritArg *arg, unsigned int *out, CalcCritD
         rate += 50;
         printf(x1_calcCritMonKindText, flags);
     }
-    if (x1_calcStatGet(arg->unit, 4, 0x10) != 0) {
+    if (x1_calcStatGet(arg->target, 4, 0x10) != 0) {
         rate += 70;
-        x1_calcStatReset(arg->unit, 4, 0x10, 0);
+        x1_calcStatReset(arg->target, 4, 0x10, 0);
     }
     rate += x1_calcSkill(self, 0x4000, 0x8000);
     if (rate > 100) {
         rate = 100;
     }
     if (x1_rnd(99) + 1 <= rate) {
-        dmg->value = dmg->value * mul / 2;
-        *(unsigned int *)self->work |= 0x2000;
+        *dmg = *dmg * mul / 2;
+        self->work->flags |= 0x2000;
         *out |= 0x100;
-        printf(x1_calcCritAtkFormat, rate, dmg->value);
+        printf(x1_calcCritAtkFormat, rate, *dmg);
         return 1;
     }
     return 0;
@@ -2781,7 +2661,7 @@ extern const char x1_calcLinePosAdjustText[]; /* "** LinePos: adjust\n" */
  * 0xBB..0xC2.
  */
 int x1_calcLinePos(BattleUnit *unit, TgtCmd *cmd, CalcHitInfo *hit, int *damage) {
-    Actor *x1_actor;
+    BattleWork *x1_actor;
     int result;
     int hitResult;
     int line;
@@ -3005,14 +2885,14 @@ extern const char x1_calcJpText[];      /* "%d " */
 extern const char x1_calcJpText2[];     /* "\n" */
 
 static inline int tgtIsEnemy(BattleUnit *u) {
-    Actor *x1_actor;
+    BattleWork *x1_actor;
 
     x1_actor = u->work;
     return x1_actor->flags & ACTOR_FLAG_ENEMY;
 }
 
 static inline int tgtIsDead(BattleUnit *u) {
-    Actor *x1_actor;
+    BattleWork *x1_actor;
 
     x1_actor = u->work;
     return x1_actor->flags & ACTOR_FLAG_DEAD;
@@ -3038,9 +2918,9 @@ BattleUnit *x1_tgtFindFirst(BattleUnit *unit, TgtCmd *cmd) {
     tgtNum = 0;
     tgtIdx = 0;
     if (cmd->mode != 3) {
-        targetFlags = *(unsigned char *)x1_dataTecGet(cmd->tecId);
+        targetFlags = x1_dataTecGet(cmd->tecId)->attr;
     } else {
-        targetFlags = ((unsigned char *)x1_dataItmGet(cmd->itmId))[8];
+        targetFlags = x1_dataItmGet(cmd->itmId)->trgFlags;
         if (cmd->tecId != 0) {
             targetFlags &= 0x7F;
             targetFlags |= 0x50;
@@ -3148,7 +3028,7 @@ extern int x1_moveTbl[6][5];
 int x1_calcMoveChk(BattleUnit *unit, int toPosId) {
     int posId;
     int i;
-    Actor *x1_actor;
+    BattleWork *x1_actor;
 
     posId = x1_calcUPGet(unit)->posId;
     x1_actor = unit->work;
@@ -3174,7 +3054,7 @@ extern int x1_calcLineChk(BattleUnit *unit);
 extern int x1_calcA2Chk(BattleUnit *unit);
 
 short x1_calcAtkChk(BattleUnit *unit, BattleUnit *target, int tecId) {
-    Actor *x1_actor;
+    BattleWork *x1_actor;
     int line;
     int range;
 
@@ -3217,7 +3097,7 @@ int x1_calcA2Chk(BattleUnit *unit) {
     int side;
     int count;
     int i;
-    Actor *x1_actor;
+    BattleWork *x1_actor;
 
     if (x1_calcUPGet(unit)->posId != 8) {
         return 1;
@@ -3252,7 +3132,7 @@ int x1_calcLineChk(BattleUnit *unit) {
     int side;
     int count;
     int i;
-    Actor *x1_actor;
+    BattleWork *x1_actor;
 
     myLine = x1_dataPosLineGet(x1_calcUPGet(unit)->posId);
     if (myLine == 0) {
@@ -3270,7 +3150,7 @@ int x1_calcLineChk(BattleUnit *unit) {
     if (count > 0) {
         for (; i < count; i++) {
             if (table[i] != 0) {
-                Actor *tableActor;
+                BattleWork *tableActor;
 
                 tableActor = table[i]->work;
                 if ((tableActor->flags & ACTOR_FLAG_DEAD) == 0) {
@@ -3298,7 +3178,7 @@ int x1_calcBackLineChk(BattleUnit *unit, int selector) {
     int side;
     int count;
     int i;
-    Actor *x1_actor;
+    BattleWork *x1_actor;
 
     myLine = x1_dataPosLineGet(x1_calcUPGet(unit)->posId);
     if (myLine == 0) {
@@ -3316,7 +3196,7 @@ int x1_calcBackLineChk(BattleUnit *unit, int selector) {
     if (count > 0) {
         for (; i < count; i++) {
             if (table[i] != 0) {
-                Actor *tableActor;
+                BattleWork *tableActor;
 
                 tableActor = table[i]->work;
                 if ((tableActor->flags & ACTOR_FLAG_DEAD) == 0) {
@@ -3658,7 +3538,7 @@ int x1_calcDeadUnitNum(BattleUnit *unit, int flag) {
     if (count > 0) {
         for (i = 0; i < count; i++) {
             if (table[i] != 0) {
-                Actor *tableActor;
+                BattleWork *tableActor;
 
                 tableActor = table[i]->work;
                 if ((tableActor->flags & ACTOR_FLAG_DEAD) != 0) {
@@ -3692,7 +3572,7 @@ int x1_calcBattleChk(BattleUnit *unit) {
  */
 int x1_calcTrg2PE(BattleUnit *unit, int trgFlags) {
     if ((trgFlags & 0xC0) == 0x40 || (trgFlags & 8) != 0) {
-        Actor *x1_actor;
+        BattleWork *x1_actor;
 
         x1_actor = unit->work;
         if ((x1_actor->flags & ACTOR_FLAG_ENEMY) != 0) {
@@ -3701,7 +3581,7 @@ int x1_calcTrg2PE(BattleUnit *unit, int trgFlags) {
         return 0;
     }
     if ((trgFlags & 0xC0) == 0x80) {
-        Actor *x1_actor;
+        BattleWork *x1_actor;
 
         x1_actor = unit->work;
         if ((x1_actor->flags & ACTOR_FLAG_ENEMY) == 0) {
@@ -4098,13 +3978,11 @@ void x1_calcResultSub(BattleUnit *unit, CalcReward *total, int memberCount, Calc
  * experience and no other points. Returns the number of living units.
  */
 int x1_calcResult(int *results) {
-    CalcScratchUnit fakeUnit;
-    CalcScratchActor fakeActor;
+    CalcFakeUnit fakeUnit;
     int partyIds[8];
     int totalGain[24];
     int resultBuf[15];
-    CalcScratchActor fakeActorPl;
-    CalcScratchUnit fakeUnitPl;
+    CalcFakeUnit fakeUnitPl;
     BattleUnit **units;
     int aliveCount;
     CalcMonsGain *monsGain;
@@ -4141,9 +4019,7 @@ int x1_calcResult(int *results) {
         if ((unit != 0) && (!(unit->work->flags & ACTOR_FLAG_DEAD))) {
             if (x1_calcUPGet(unit)->flags & CALC_UNIT_FLAG_IS_AGWS) {
                 up = x1_calcUPGet(units[unitIdx])->linkedUnit;
-                fakeUnit.unit.work = (Actor *)&fakeActor;
-                fakeActor.up = up;
-                unit = &fakeUnit.unit;
+                unit = calcFakeUnitSet(&fakeUnit, up);
             } else {
                 up = x1_calcUPGet(units[unitIdx]);
                 unit = units[unitIdx];
@@ -4151,15 +4027,15 @@ int x1_calcResult(int *results) {
             charaId = up->charaId;
             x1_calcResultSub(unit, (CalcReward *)monsGain, aliveCount, (CalcResultEntry *)results);
             org = x1_dataUnitOrgGet(charaId);
-            lvBefore = ((signed char *)org)[0x14];
+            lvBefore = org->level;
             results[0] = charaId;
             hpBefore = org->maxHp;
             epBefore = org->maxEp;
             if (x1_calcLvUp(charaId, results[1], (char *)results)) {
-                results[5] = ((signed char *)org)[0x14] - lvBefore;
+                results[5] = org->level - lvBefore;
                 results[6] = org->maxHp - hpBefore;
                 results[7] = org->maxEp - epBefore;
-                printf(x1_calcLvUPIDText, charaId, ((signed char *)org)[0x14]);
+                printf(x1_calcLvUPIDText, charaId, org->level);
             }
             results += 15;
         }
@@ -4186,12 +4062,11 @@ int x1_calcResult(int *results) {
         }
 
         if (inBattle != 1) {
-            fakeActorPl.up = (CalcUnitParam *)x1_dataUnitOrgGet(partyCharaId);
-            fakeUnitPl.unit.work = (Actor *)&fakeActorPl;
+            calcFakeUnitSet(&fakeUnitPl, calcOriginParam(x1_dataUnitOrgGet(partyCharaId)));
             memset(resultBuf, 0, 0x3C);
             x1_calcResultSub(&fakeUnitPl.unit, (CalcReward *)totalGain, aliveCount, (CalcResultEntry *)resultBuf);
             if (x1_calcLvUp(partyCharaId, resultBuf[1], (char *)resultBuf)) {
-                printf(x1_calcAltLvUPIDText, partyCharaId, ((signed char *)x1_calcUPGet(&fakeUnitPl.unit))[0x14]);
+                printf(x1_calcAltLvUPIDText, partyCharaId, x1_calcUPGet(&fakeUnitPl.unit)->level);
             }
         }
     }
@@ -4267,7 +4142,7 @@ void x1_calcResultSub(BattleUnit *unit, CalcReward *total, int memberCount, Calc
     entry->gained.skillPoint = gain;
 }
 
-extern unsigned char *x1_dataExpTblGet();
+extern unsigned char *x1_dataExpTblGet(void);
 extern void *x1_dataSpecTblGet(int cid);
 extern void *x1_dataParaTblGet(int cid);
 extern short x1_dataSpecLearnGet(int cid, int id);
@@ -4295,8 +4170,7 @@ int x1_calcLvUp(int cid, int exp, char *res) {
     int *cnt;
     int n;
     int nv;
-    int table;
-    int expEntry;
+    const unsigned char *table;
     int expGain;
 
     pl = x1_dataPlChaGet(cid);
@@ -4307,10 +4181,9 @@ int x1_calcLvUp(int cid, int exp, char *res) {
         goto ret0;
     while (org->level < 99) {
         org->level++;
-        table = (int)x1_dataExpTblGet(cid);
-        expEntry = org->level * 4;
-        expEntry += table;
-        LoadWordUnaligned(expGain, expEntry);
+        /* The experience table is 99 little-endian words, one per level. */
+        table = x1_dataExpTblGet();
+        memcpy(&expGain, table + org->level * 4, sizeof(expGain));
         pl->expToNext += expGain;
         spec = (unsigned short *)x1_dataSpecTblGet(cid) + 1;
         for (i = 0; i < 8; i++, spec += 2) {
@@ -4378,11 +4251,12 @@ ret0:
 }
 
 /*
- * entryPhase40 (src/ov01/entry_first_init.c) calls this as a bare statement
- * and never reads a result; the int return type, left unset, is kept to
- * reproduce the original's epilogue.
+ * The party's first strike from the field contact (cfEncount): bit 0x1 sets
+ * every party member's wait count to 0 and the Event Slot to 1, bit 0x2 sets
+ * the wait counts to 0 and gives each member one boost. entryPhase40
+ * (src/ov01/entry_first_init.c) calls it as a bare statement.
  */
-int x1_calcCfEncount(int flags) {
+void x1_calcCfEncount(int flags) {
     if (flags & 1) {
         x1_calcPartyStat(0, 0);
         x1_menuTimeSet(1);

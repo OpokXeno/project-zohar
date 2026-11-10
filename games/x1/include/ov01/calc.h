@@ -34,7 +34,8 @@ enum CalcTechniqueCount { CALC_NORMAL_TECHNIQUE_COUNT = 6 };
  * - wpnSlotValue (+0x70/+0x72/+0x74): a halfword per weapon slot that
  *   calcDblActChk (`lh $3,0x70($3)` at slot * 2) requires to be positive
  *   when calcAttWpnChk holds for that slot's weapon.
- * - linkedUnit (+0x50): another unit's parameter block. menuStatChrIdGet
+ * - linkedUnit (original +0x50, kept after the record here): another unit's
+ *   parameter block. menuStatChrIdGet
  *   (ov01/tu009) loads it with `lw $2,0x50($18)` from its saved calcUPGet
  *   result and returns that block's charaId (`lh $17,0x38($2)`, 0x00a29cac)
  *   for an enemy unit or one in the 0xBB..0xC2 range.
@@ -66,7 +67,8 @@ enum CalcTechniqueCount { CALC_NORMAL_TECHNIQUE_COUNT = 6 };
  * - accessoryId (+0x64): three halfword item ids calcMagDefGet (0x00a135d8)
  *   reads with `lh $3,4($2)` from calcUPGet(unit) + 0x60 + 2*i, i = 2..0, and
  *   feeds each non-zero one to dataAccGet for its magic defense byte.
- * - statEffUnits (+0x15C): eight object pointers. statEffOn/statEffOff
+ * - statEffUnits (original +0x15C, kept after the record here): eight object
+ *   pointers. statEffOn/statEffOff
  *   (ov01/tu003, 0x00a0f620/0x00a0f6a8) walk them with `lw $3,0xC($2)` from
  *   calcUPGet(unit) + 0x150 + 4 * i, i = 0..7, skip null entries and set or
  *   clear bit 0x100 of the word at +0xA8C of each pointee. The pointee type
@@ -150,8 +152,11 @@ struct CalcUnitParam {
     short posId;            /* +0x44: calcLineChk/calcMoveChk/calcA2Chk's
                              * `lh $x,0x44($2)`, fed to dataPosLineGet
                              * (src/ov01/data_unit_org_get.c). */
-    unsigned char unmodeled_46[0x50 - 0x46];
-    CalcUnitParam *linkedUnit; /* +0x50: menuStatChrIdGet reads its charaId */
+    unsigned char unmodeled_46[0x48 - 0x46];
+    u32 placementWord;         /* +0x48: the original's placement pointer, kept in placement below */
+    float defaultYaw;          /* +0x4C: unitCreate's facing (270 or 90 degrees, in radians),
+                                * which unitCmdMoveNext and unitCmdTurnSub restore */
+    u32 linkedUnitWord;        /* +0x50: the original's linkedUnit pointer, kept in linkedUnit below */
     short baseCharaId;         /* +0x54: unit character id when flags&0x40 clear */
     unsigned char unmodeled_56[0x5E - 0x56];
     short weaponId[3];                                    /* +0x5E: per-slot weapon ids */
@@ -179,11 +184,53 @@ struct CalcUnitParam {
     u16 statAltMask[8];                 /* +0xBC */
     unsigned char statTurnCount[8][16]; /* +0xCC: calcStatTurn's countdown grid */
     u16 etherDisableFlags;              /* +0x14C: calcEtherDisableGet/Set's bit set */
-    unsigned char unmodeled_14e[0x158 - 0x14E];
-    struct UnitWork *effectUnit;      /* +0x158: effect object, same kind as statEffUnits */
-    struct UnitWork *statEffUnits[8]; /* +0x15C: statEffOn/statEffOff */
-    int wpnAtkAdj;                    /* +0x17C: "WPNATKADJ=%3d" in debugParaDisp */
+    unsigned char unmodeled_14e[0x150 - 0x14E];
+    u32 lastAttackerWord;   /* +0x150: the original's lastAttacker pointer */
+    int lastTecId;          /* +0x154: the technique that last hit the unit (unitJobTypeAtk) */
+    u32 effectUnitWord;     /* +0x158: the original's effectUnit pointer */
+    u32 statEffUnitWord[8]; /* +0x15C: the original's statEffUnits pointers */
+    /*
+     * +0x17C: calcWpnAtkGet's attack-boost percentage, "WPNATKADJ=%3d" in
+     * debugParaDisp; the power-switch items 4 and 5 raise it to 25 and 50.
+     */
+    int wpnAtkAdj;
+
+    /*
+     * The bytes above are the original's 0x180-byte record, in its layout:
+     * calcCopyParaMake copies a character's origin record over them and
+     * dataUnitInitSet copies an enemy's data record into them. The original
+     * also kept five pointers inside them, in the words named ...Word above
+     * (always zero in this port). The pointers live here, after the record,
+     * so that every byte offset below 0x180 stays the original's and the
+     * storage of a unit's block must be sizeof(CalcUnitParam).
+     */
+    CalcUnitParam *linkedUnit;        /* menuStatChrIdGet reads its charaId; an
+                                       * AGWS unit's pilot (unitPlCreate) */
+    s16 *placement;                   /* unitCreate: the enemy's spawn list entry,
+                                       * 0 for a party member */
+    BattleUnit *lastAttacker;         /* unitJobTypeAtk and unitCmdItemSub: the unit
+                                       * that last hit this one (AI damage scripts) */
+    struct UnitWork *effectUnit;      /* effect object, same kind as statEffUnits */
+    struct UnitWork *statEffUnits[8]; /* statEffOn/statEffOff */
 };
+
+/* The size of the original's record: the part of CalcUnitParam that is copied
+ * from and to origin records. */
+#define CALC_UNIT_RECORD_SIZE 0x180
+
+_Static_assert(__builtin_offsetof(CalcUnitParam, flags) == 0x1C, "CalcUnitParam layout");
+_Static_assert(__builtin_offsetof(CalcUnitParam, currentHp) == 0x34, "CalcUnitParam layout");
+_Static_assert(__builtin_offsetof(CalcUnitParam, posId) == 0x44, "CalcUnitParam layout");
+_Static_assert(__builtin_offsetof(CalcUnitParam, defaultYaw) == 0x4C, "CalcUnitParam layout");
+_Static_assert(__builtin_offsetof(CalcUnitParam, baseCharaId) == 0x54, "CalcUnitParam layout");
+_Static_assert(__builtin_offsetof(CalcUnitParam, weaponId) == 0x5E, "CalcUnitParam layout");
+_Static_assert(__builtin_offsetof(CalcUnitParam, etherId) == 0x8E, "CalcUnitParam layout");
+_Static_assert(__builtin_offsetof(CalcUnitParam, statActiveMask) == 0xAC, "CalcUnitParam layout");
+_Static_assert(__builtin_offsetof(CalcUnitParam, statTurnCount) == 0xCC, "CalcUnitParam layout");
+_Static_assert(__builtin_offsetof(CalcUnitParam, etherDisableFlags) == 0x14C, "CalcUnitParam layout");
+_Static_assert(__builtin_offsetof(CalcUnitParam, lastTecId) == 0x154, "CalcUnitParam layout");
+_Static_assert(__builtin_offsetof(CalcUnitParam, wpnAtkAdj) == 0x17C, "CalcUnitParam layout");
+_Static_assert(__builtin_offsetof(CalcUnitParam, linkedUnit) == CALC_UNIT_RECORD_SIZE, "CalcUnitParam layout");
 
 /* calcUPGet (ov01/tu004, src/ov01/calc.c): the unit's CalcUnitParam block. */
 CalcUnitParam *x1_calcUPGet(BattleUnit *unit);
@@ -301,6 +348,89 @@ enum CalcSpecialModelCharacterId {
  * unit first.
  */
 void x1_calcPara2Org(void);
+
+/*
+ * A battle command as the rules read it: unitCmdAtk, unitCmdEther and
+ * unitCmdItem (src/ov01/unit_cmd.c) build one per action, tgtFindFirst
+ * resolves +0x00 through dataTecGet and +0x08 through dataItmGet and takes
+ * the first target from target. calcHitDmg and the item rules read the same
+ * words. A runtime record: target is a real pointer.
+ */
+typedef struct TgtCmd {
+    int tecId;          /* technique id */
+    BattleUnit *target; /* the unit the command acts on */
+    int itmId;          /* an item's id, or an ether's for mode 2 */
+    int mode;           /* 1 = attack, 2 = ether, 3 = item */
+} TgtCmd;
+
+/* Values of TgtCmd.mode. */
+enum TgtCmdMode { TGT_CMD_MODE_ATTACK = 1, TGT_CMD_MODE_ETHER = 2, TGT_CMD_MODE_ITEM = 3 };
+
+/*
+ * The hit record calcHitDmg fills for one target and unitJobTypeAtk copies
+ * into its scenario destination.
+ */
+typedef struct CalcHitInfo {
+    /*
+     * The hit mode in the low byte and flags above it (0x100 critical,
+     * 0x200 blocked, 0x800 percentage heal, 0x1000/0x2000 absorbed or
+     * resisted by an element). calcRevHit swaps damage and heal modes.
+     */
+    int result;
+    /* The amount that calcHpDmg applies for the mode. */
+    int damage;
+    /* 1 for PL ICHIGEKI or a critical hit of mode 1, 2 for a knockback (futtobiChk). */
+    int ichigekiHit;
+    int setCategory; /* status category the hit sets, 8 = none */
+    int setMask;     /* status bits the hit sets */
+    /*
+     * The category and bits calcStatClr records: category 8 with a zero mask
+     * clears nothing, category 8 with mask 0xFFFF clears every bit of every
+     * category, any other category clears that category's bits.
+     */
+    int clearCategory;
+    int clearMask;
+} CalcHitInfo;
+
+/*
+ * The curve descriptor calcSpline (src/ov01/calc.c) advances every frame and hands
+ * to calcLinerSub/calcBezierSub/calcSplineSub/calcHermiteSub; calcSplineInit
+ * sets it up with the control points, their count, the duration in frames
+ * as a float and a fixed 0.5 tension, the frame counter starting at zero.
+ * The types are the readers' own: calcSpline loads +0x00 as the point
+ * array it indexes by 16 bytes per entry and +0x04 as the point count;
+ * calcHermiteSub scales its tangents by +0x0C.
+ */
+typedef struct CalcSpline {
+    Vector4 *points; /* +0x00 */
+    int count;       /* +0x04 */
+    float duration;  /* +0x08 */
+    float tension;   /* +0x0C */
+    int frame;       /* +0x10 */
+} CalcSpline;
+
+void x1_calcSplineInit(CalcSpline *spline, Vector4 *points, int count, int duration);
+int x1_calcSpline(CalcSpline *spline, Vector4 *out, int mode);
+
+int x1_calcHitDmg(BattleUnit *user, TgtCmd *cmd, CalcHitInfo *hit);
+int x1_calcHitItem(BattleUnit *unit, TgtCmd *cmd, CalcHitInfo *hit);
+int x1_calcDmgItem(BattleUnit *unit, TgtCmd *cmd);
+int x1_calcHpDmg(BattleUnit *src, BattleUnit *dst, int packedHit, int amount);
+BattleUnit *x1_tgtFindFirst(BattleUnit *unit, TgtCmd *cmd);
+BattleUnit *x1_tgtFindNext(void);
+int x1_calcEp(BattleUnit *unit, int delta);
+int x1_calcAp(BattleUnit *unit, int ap);
+int x1_calcBp2Tid(BattleUnit *unit, int tecId);
+int x1_calcTakeEpGet(BattleUnit *unit, int tecId);
+int x1_calcPlusAglGet(BattleUnit *unit, int tecId);
+int x1_calcWct(BattleUnit *unit);
+int x1_calcAttWpnChk(int weaponId);
+int x1_calcIdol2Chk(BattleUnit *unit);
+void x1_calcTurnStart(BattleUnit *unit);
+void x1_calcTurnEnd(BattleUnit *unit);
+void x1_calcStatResetAll(BattleUnit *unit);
+void x1_calcEtherDisableSet(BattleUnit *unit, int bit);
+int x1_rnd(int max);
 
 /* Functions and data used by other translation units. */
 /* calcStatGet, calcStatReset, calcStatSet and calcHp (ov01/tu004, calc.c). */
