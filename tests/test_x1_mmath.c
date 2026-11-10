@@ -586,7 +586,9 @@ static void test_matrices(void) {
 
     /* The third row negated, with w = 1 - w. */
     x1_MMathCalcVectorMatrix(&d, &in);
-    CHECK(d.x == -M[2][0] && d.y == -M[2][1] && d.z == -M[2][2] && d.w == 1.0f - M[2][3]);
+    /* The last lane is computed at run time in the game's rounding mode. The expected value here may be
+     * folded by the compiler with ordinary rounding, so it is compared within one unit in the last place. */
+    CHECK(d.x == -M[2][0] && d.y == -M[2][1] && d.z == -M[2][2] && fabsf(d.w - (1.0f - M[2][3])) <= 2e-7f);
     x1_MMathCalcAngleMatrix(&d, &in);
     CHECK(vec_close(&d, atan2(-M[2][1], d_len3(M[2][0], 0, M[2][2])), atan2(-M[2][0], -M[2][2]), 0.0, 1.0, EPS));
 
