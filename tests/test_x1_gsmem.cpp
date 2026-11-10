@@ -21,7 +21,8 @@ static const uint8_t kBlockOrderTall[8][4] = {
     {0, 2, 8, 10},    {1, 3, 9, 11},    {4, 6, 12, 14},   {5, 7, 13, 15},
     {16, 18, 24, 26}, {17, 19, 25, 27}, {20, 22, 28, 30}, {21, 23, 29, 31},
 };
-/* Bytes of an even 8-bit column, 16 x 4 pixels. An odd column exchanges odd and even bytes. */
+/* Bytes of an even 8-bit column, 16 x 4 pixels. An odd column has its row pairs exchanged
+ * and takes the other byte of each pair. */
 static const uint8_t kColumnBytes8[4][16] = {
     {0, 4, 16, 20, 32, 36, 48, 52, 2, 6, 18, 22, 34, 38, 50, 54},
     {8, 12, 24, 28, 40, 44, 56, 60, 10, 14, 26, 30, 42, 46, 58, 62},
@@ -43,7 +44,7 @@ static void write_t8(TextureMemory &memory, uint32_t tbp_block, uint32_t tbw, ui
             uint32_t page = (y / 64) * (tbw / 2) + x / 128;
             uint32_t block = kBlockOrderWide[(y % 64) / 16][(x % 128) / 16];
             uint32_t column = (y % 16) / 4;
-            uint32_t byte = kColumnBytes8[y % 4][x % 16] ^ (column & 1);
+            uint32_t byte = column & 1 ? kColumnBytes8[(y % 4) ^ 2][x % 16] ^ 1u : kColumnBytes8[y % 4][x % 16];
             size_t at = (static_cast<size_t>(tbp_block) + page * 32 + block) * 256 + column * 64 + byte;
             /* The memory is little-endian words, as is every machine this test runs on. */
             bytes[at] = pixels[y * width + x];
@@ -111,7 +112,8 @@ static void test_tables() {
     for (uint32_t y = 0; y < 16; y++)
         for (uint32_t x = 0; x < 16; x++) {
             TexelPlace p = x1::place_t8(16, x, y);
-            uint32_t byte = (y / 4) * 64u + (kColumnBytes8[y % 4][x] ^ ((y / 4) & 1));
+            uint32_t byte =
+                (y / 4) * 64u + ((y / 4) & 1 ? kColumnBytes8[(y % 4) ^ 2][x] ^ 1u : kColumnBytes8[y % 4][x]);
             wrong += p.word * 4 + p.shift / 8 != byte;
         }
     ZTEST_CHECK_EQ(wrong, 0);

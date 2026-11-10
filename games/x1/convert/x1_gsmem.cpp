@@ -53,16 +53,16 @@ constexpr Tables kTables;
  *    8 12 24 28 40 44 56 60   10 14 26 30 42 46 58 62
  *   33 37 49 53  1  5 17 21   35 39 51 55  3  7 19 23
  *   41 45 57 61  9 13 25 29   43 47 59 63 11 15 27 31
- * An odd 8-bit column has the same picture with the odd and even bytes exchanged. The 4-bit
- * even column is the same picture in nibbles, 32 pixels wide, and in its odd column the
- * halves trade places in the upper row pair instead of the lower. Both rules were settled against the game's own
- * sheets: only these combinations give unbroken pictures. */
+ * In an odd 8-bit column the halves trade places in the upper row pair instead of the lower.
+ * The 4-bit even column is the same picture in nibbles, 32 pixels wide, and its odd column
+ * follows the same rule. The rule was settled against the game's own sheets: the field
+ * window sheet and model textures only give unbroken pictures this way. */
 TexelPlace place_in_indexed_block(uint32_t x, uint32_t y, bool four_bit) {
     uint32_t column = y >> 2;
     uint32_t lower = (y >> 1) & 1;
     uint32_t odd = column & 1;
-    uint32_t trade = four_bit ? lower ^ odd : lower;
-    uint32_t lane_bit = four_bit ? lower : lower ^ odd;
+    uint32_t trade = lower ^ odd;
+    uint32_t lane_bit = lower;
     uint32_t word = kTables.column_word[y & 1][(x & 7) ^ (trade << 2)];
     uint32_t lane = ((x >> 3) << 1) | lane_bit;
     return {column * 16 + word, lane * (four_bit ? 4u : 8u)};

@@ -22,8 +22,22 @@ const TextureWindow kTitleObjects[] = {
     {0, 8, kPixelFormatCt32, kTextureTwinNoPalette, 0, 0, 120, 72},
 };
 
+/* data\\endou\\cfwin.xtx, the window texture of the field, drawn by the window toolkit
+ * (src/main/ew_sprt_set_cursor_uv.c).
+ *
+ * The set is one upload of 512 by 128 pixels with 32 bits each, sent to the word address
+ * 0xF0000, which is block 0x3C00. The toolkit samples that memory with a texture base of
+ * 0x3C00, a buffer width of 16 (1024 texels) and 8-bit indices, through the palette at
+ * block 0x3F78: the palette lies inside the same upload, 0x378 blocks behind its start. Read
+ * that way the upload is a sheet of 1024 by 256 texels. The frames take the texels from
+ * (0, 0) to (160, 160) and the cursors those from (0, 160) to (128, 208). */
+const TextureWindow kFieldWindow[] = {
+    {0, 16, kPixelFormatT8, 0x378, 0, 0, 1024, 256},
+};
+
 const TextureSetSpec kSpecs[] = {
     {"data\\yajima\\title_obj.xtx", kTitleObjects, sizeof(kTitleObjects) / sizeof(kTitleObjects[0])},
+    {"data\\endou\\cfwin.xtx", kFieldWindow, sizeof(kFieldWindow) / sizeof(kFieldWindow[0])},
 };
 
 uint32_t get_u32(const uint8_t *p) {
