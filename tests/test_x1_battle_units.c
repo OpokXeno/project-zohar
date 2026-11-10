@@ -130,6 +130,18 @@ STAND_IN int x1_GameResourceSearch(int type, int key) {
     (void)key;
     return -1;
 }
+/* The test runs without a render context: no file has a twin to register. */
+STAND_IN void x1_nml_twin_register_file(const char *game_path, const void *data) {
+    (void)game_path;
+    (void)data;
+}
+STAND_IN void x1_nml_twin_register_member(const char *archive_path, int member, const char *game_path,
+                                          const void *data) {
+    (void)archive_path;
+    (void)member;
+    (void)game_path;
+    (void)data;
+}
 
 /* The stand-in takes the symbol's name without its prototype, which some headers declare. */
 #define NOT_REACHED(name)                                                                                              \
@@ -364,7 +376,7 @@ int main(void) {
     CHECK(zmem_block_size(x1_dataMapLoadAdrGet(0)) == 0x200000);
     CHECK(x1_dataXtxFileAdrGet(2) != 0 && x1_dataXtxFileAdrGet(3) == 0);
     for (entry = 0; entry < 6; entry++) {
-        static Actor work[6];
+        static BattleWork work[6];
         BattleUnit unit;
         const unsigned char *record;
         int at;
@@ -396,7 +408,7 @@ int main(void) {
     }
     {
         /* A party id takes a player slot and has its record made by the rules code. */
-        static Actor work;
+        static BattleWork work;
         BattleUnit unit;
 
         memset(&unit, 0, sizeof(unit));

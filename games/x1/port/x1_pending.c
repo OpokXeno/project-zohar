@@ -30,6 +30,7 @@
 #include "main/tya.h"
 #include "main/tya_display_setting.h"
 #include "main/xgl_light.h"
+#include "ov01/m_ef_create.h"
 
 #include "zohar/zlog.h"
 #include "zohar/zrt.h"
@@ -527,25 +528,6 @@ X1_PENDING void x1_eTagFontSet(void *tag, const char *text) {
     (void)text;
 }
 
-/* ---- Menu sprite printer (main/end_print.c) ---- */
-
-X1_PENDING void x1_endPrintDirectFrameCopy(XglPacket *packet, int width, int height) {
-    (void)packet;
-    (void)width;
-    (void)height;
-}
-X1_PENDING void x1_endPrintExtFunc(int color, int id, void *data) {
-    (void)color;
-    (void)id;
-    (void)data;
-    NOTE("the menu sprite printer (endPrintExtFunc)");
-}
-X1_PENDING void x1_endPrintInit(void) {}
-X1_PENDING void x1_endSpriteSet(void *sprite, int mode) {
-    (void)sprite;
-    (void)mode;
-}
-
 /* ---- Menu background task (main/tya_menu_bg_entry.c) ---- */
 
 X1_PENDING void x1_tyaMenuBgEntry(void *scheduler, void *work) {
@@ -561,33 +543,6 @@ X1_PENDING void x1_MenuShopMain(int shopType) {
     NOTE("the shop (MenuShopMain)");
 }
 
-/* ---- Battle and its data (overlay 1: entry_first_init.c, battle_init.c, data_unit_org_get.c) ----
- *
- * The think map of data_unit_org_get.c is in x1_think_map.c. */
-
-X1_PENDING void x1_entryFirstInit(void) {}
-X1_PENDING void x1_battleProc(void) {
-    NOTE("the battle (battleProc)");
-}
-X1_PENDING int x1_battleRetCodeGet(void) {
-    return 0;
-}
-X1_PENDING int x1_nusumeGet(void) {
-    return 0;
-}
-X1_PENDING void x1_monsSetNoSet(int monsSetNo) {
-    (void)monsSetNo;
-}
-X1_PENDING void x1_mapNoSet(int mapNo) {
-    (void)mapNo;
-}
-X1_PENDING void x1_thinkNoSet(int no) {
-    (void)no;
-}
-X1_PENDING void x1_dataEtherTecSet(int selector) {
-    (void)selector;
-}
-
 /* ---- Database menu (overlay 2: tsk_umn_object_task_main.c) ---- */
 
 X1_PENDING void x1_UmnMain(void) {
@@ -598,62 +553,45 @@ X1_PENDING void x1_UmnMain2(int menuId) {
     NOTE("the database menu (UmnMain2)");
 }
 
-/* ---- Battle parameter calculations (overlay 1: calc.c) ---- */
+/* ---- Battle settlement screen (main/seisan_count_init1.c) ---- */
 
-X1_PENDING void *x1_calcTotalParaMenu(int character, int *attack, int *defense) {
-    (void)character;
-    (void)attack;
-    (void)defense;
+X1_PENDING void x1_SeisanInit(void) {
+    NOTE("the battle settlement screen (SeisanInit)");
+}
+/* Ends the settlement at once: 0 is its value once it has finished. */
+X1_PENDING int x1_SeisanMain(void) {
     return 0;
 }
-X1_PENDING int x1_calcUseItemMenu(int character, int itemId) {
-    (void)character;
-    (void)itemId;
-    return 0;
-}
+X1_PENDING void x1_SeisanDisp(void) {}
 
-/* ---- Battle names (overlay 1: data_eth_name_get.c) ---- */
+/* ---- Battle debug switches and traces (overlay 1: debug_entry.c) ---- */
 
-X1_PENDING const char *const *x1_dataEnemyNameGet(int unit_id) {
-    static const char *const no_name = "";
-    (void)unit_id;
-    return &no_name;
-}
-
-/* ---- Battle data getters (overlay 1: data_unit_org_get.c) ---- */
-
-X1_PENDING void *x1_dataGainGet(int unit_id) {
-    (void)unit_id;
+X1_PENDING int x1_plMutekiGet(void) {
     return 0;
 }
-X1_PENDING void *x1_dataItmGet(short itemId) {
-    (void)itemId;
+X1_PENDING int x1_enMutekiGet(void) {
     return 0;
 }
-X1_PENDING void *x1_dataPlChaGet(int character) {
-    (void)character;
+X1_PENDING int x1_plIchigekiGet(void) {
     return 0;
 }
-X1_PENDING void x1_dataSpecLearnSet(int category, int item) {
-    (void)category;
-    (void)item;
+X1_PENDING void x1_debugCmdPrint(void *unit, int selector) {
+    (void)unit;
+    (void)selector;
 }
-X1_PENDING void *x1_dataUnitInitGet(int unit_id) {
-    (void)unit_id;
-    return 0;
-}
-X1_PENDING void *x1_dataUnitOrgGet(int chrNo) {
-    (void)chrNo;
-    return 0;
-}
-X1_PENDING void *x1_dataWpnGet(int weaponId) {
-    (void)weaponId;
-    return 0;
+X1_PENDING void x1_debugThinkPrint(short cmd, short pc, short newPc) {
+    (void)cmd;
+    (void)pc;
+    (void)newPc;
 }
 
-/* ---- Battle movies, cameras, effects and map display (overlay 1: m_mv.c, m_cam.c, m_ef_create.c,
- * map_disp.c) ---- */
+/* ---- Battle movies (overlay 1: m_mv.c) ---- */
 
+X1_PENDING int x1_MMvInit(void) {
+    return 0;
+}
+X1_PENDING void x1_MMvExec(void) {}
+X1_PENDING void x1_MMvStop(void) {}
 X1_PENDING int x1_MMvPlay(const char *filename) {
     (void)filename;
     NOTE("the battle movie player (MMvPlay)");
@@ -662,54 +600,33 @@ X1_PENDING int x1_MMvPlay(const char *filename) {
 X1_PENDING int x1_MMvIsPlaying(void) {
     return 0;
 }
-X1_PENDING void x1_MCamSet(unsigned int point, void *params) {
-    (void)point;
-    (void)params;
-}
-X1_PENDING Vector4 *x1_MCamGetCurrentCoord(Vector4 *coord, int point) {
-    (void)point;
-    return coord;
-}
-/* The camera moves and shakes of an effect script. The request type is private to the
- * effect scheduler (src/main/sdv.h). */
-X1_PENDING void x1_MCamMove(int kind, void *request) {
-    (void)kind;
-    (void)request;
-    NOTE("the battle camera's moves (MCamMove)");
-}
-X1_PENDING void x1_MCamStopMove(int kind) {
-    (void)kind;
-}
-X1_PENDING int x1_MCamIsMoving(int kind) {
-    (void)kind;
-    return 0;
-}
-X1_PENDING void x1_MCamShake(int value0, int value1, int value2, int value3, int value4) {
-    (void)value0;
-    (void)value1;
-    (void)value2;
-    (void)value3;
-    (void)value4;
-    NOTE("the battle camera's shake (MCamShake)");
-}
-X1_PENDING int x1_MEfCreate(void *param) {
-    (void)param;
-    return 0;
-}
-/* The map's color multiplier, 1.0 in every component as mapInit leaves it. */
-static Vector4 pending_map_multiplier = {1.0f, 1.0f, 1.0f, 1.0f};
-X1_PENDING void x1_mapMulSet(const Vector4 *value) {
-    pending_map_multiplier = *value;
-}
-X1_PENDING Vector4 *x1_mapMulGet(void) {
-    return &pending_map_multiplier;
-}
-X1_PENDING void x1_mapDispOn(int mapId) {
-    (void)mapId;
-}
-X1_PENDING void x1_mapDispOff(int mapId) {
-    (void)mapId;
-}
+
+/* ---- Battle effect objects of the creators not ported yet (overlay 1: m_ef_create_amp_02.c,
+ * m_ef_create_bp_00.c, m_ef_create_dora.c, m_ef_create_ead_00.c, m_ef_create_ecm_01.c,
+ * m_ef_create_ecm_02.c, m_ef_create_gamera.c, m_ef_create_kosbw_02.c, m_ef_create_msp_00.c,
+ * m_ef_create_msp_02.c, m_ef_create_smp_01.c, m_ef_create_solb.c) ----
+ *
+ * A constructor that returns 0 leaves the object without work: m_ef_create.c then releases it. */
+
+#define PENDING_EFFECT_CREATOR(name)                                                                                   \
+    X1_PENDING int x1_MEfCreate_##name(MEfObjRecord *self) {                                                           \
+        static int noted;                                                                                              \
+        (void)self;                                                                                                    \
+        note_once(&noted, "the battle effect object MEfCreate_" #name);                                                \
+        return 0;                                                                                                      \
+    }
+PENDING_EFFECT_CREATOR(AMP02)
+PENDING_EFFECT_CREATOR(BP00)
+PENDING_EFFECT_CREATOR(DORA)
+PENDING_EFFECT_CREATOR(EAD00)
+PENDING_EFFECT_CREATOR(ECM01)
+PENDING_EFFECT_CREATOR(ECM02)
+PENDING_EFFECT_CREATOR(GAMERA)
+PENDING_EFFECT_CREATOR(KOSBW02)
+PENDING_EFFECT_CREATOR(MSP00)
+PENDING_EFFECT_CREATOR(MSP02)
+PENDING_EFFECT_CREATOR(SMP01)
+PENDING_EFFECT_CREATOR(SOLB)
 
 /* ---- Minigames (overlay 10: calc_vert_out_vec_edge.c, overlay 11: tanaka_test.c, overlay 12: rg_main.c) ---- */
 

@@ -53,6 +53,15 @@ int x1_texture_set_count(const X1TextureSet *set);
  * image or there is no session. */
 ZrImage *x1_texture_set_image(X1TextureSet *set, unsigned int base_block, unsigned int buffer_width,
                               unsigned int pixel_format, int *width, int *height);
+/* The palette block of a window without a palette. */
+#define X1_TEXTURE_NO_PALETTE 0xFFFFFFFFu
+/* The same with the palette among the keys: an indexed window that the original read through
+ * several palettes has one image per palette. palette_block is the palette's base in blocks,
+ * counted like base_block, or X1_TEXTURE_NO_PALETTE. x1_texture_set_image takes the first
+ * image of the window whatever its palette. */
+ZrImage *x1_texture_set_image_palette(X1TextureSet *set, unsigned int base_block, unsigned int buffer_width,
+                                      unsigned int pixel_format, unsigned int palette_block, int *width,
+                                      int *height);
 /* Destroys the images and releases the twin. Null does nothing. */
 void x1_texture_set_close(X1TextureSet *set);
 

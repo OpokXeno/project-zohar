@@ -2,17 +2,20 @@
 #define INCLUDE_OV01_BATTLE_INIT_H
 
 #include "shared.h"
+#include "main/sef.h"
 
 typedef struct Actor Actor;
 typedef struct BattleUnit BattleUnit;
+typedef struct BattleWork BattleWork;
 struct CalcUnitParam;
 
-/* Hides the actor: unit_cmd.c sets and clears it on the motion actor and tests
- * it on the work actor (unitCmdSet, unitTelIn). include/main/act_1.h defines the
- * same macro, so this bit is not an enumerator. */
+/* Hides the actor: unit_cmd.c sets and clears it on the motion actor and tests it on the
+ * work record (unitCmdSet, unitTelIn). main/act_1.h defines it for the field actor. */
+#ifndef ACTOR_FLAG_HIDDEN
 #define ACTOR_FLAG_HIDDEN 0x8
+#endif
 
-/* Bits of Actor.flags, the battle actor record every OV01 TU shares. */
+/* Bits of BattleWork.flags, the flags word of a unit's work record that every OV01 file reads. */
 enum ActorFlag {
     /* unitCmdSet sets it when it queues a command whose selector is nonzero
      * (ori 0x2 at 0x00a01d5c); unitCmdFree clears it (and 0x00a01e08). */
@@ -30,21 +33,68 @@ enum ActorFlag {
 };
 
 /*
- * The unit record scenarioMtd, transWepIn/transWepOut and spWepDispOn
- * (0x00a0e550) all share: spWepDispOn receives the
- * same pointer scenarioMtd receives, dereferences it to reach this record,
- * then indexes its +0x1C table by (weapon-slot & 3) and reads +0x14, exactly
- * as transWepIn/transWepOut do on their own argument and scenarioMtd does on
- * *unitHandle. Bytes between the evidenced members are untouched here.
+ * A battle unit: an object task of obj.c (ObjectTaskNode in ov01/obj.h) whose work slot
+ * is the battle work record and which keeps its actors in the rest of the task slot.
+ * The motion actor, the weapon actors (one per weapon slot, indexed `slot & 3`) and the
+ * face actor are field actors made by ACT_create (Actor in main/act_1.h).
  */
 struct BattleUnit {
-    XglTaskPrefix task; /* +0x00: the scheduler header (include/shared.h) */
-    Actor *work;        /* +0x10: the unit's battle actor (ObjectTask.work) */
-    Actor *x1_actor;       /* +0x14: the motion actor */
-    unsigned char unmodeled_18[0x1C - 0x18];
-    Actor *weapon[4]; /* +0x1C: one actor per weapon slot (slot & 3) */
-    Actor *subActor;  /* +0x2C: unitRemoveActor disposes it first when set */
+    XglTaskPrefix task;      /* +0x00: the scheduler header (include/shared.h) */
+    BattleWork *work;        /* +0x10: the unit's battle work record (ObjectTask.work) */
+    Actor *x1_actor;         /* +0x14: the motion actor (ObjectTaskNode.owner) */
+    ObjectTaskCallback exec; /* +0x18: objExec2's draw callback (ObjectTaskNode.exec) */
+    Actor *weapon[4];        /* +0x1C: one actor per weapon slot (slot & 3) */
+    Actor *subActor;         /* +0x2C: the face actor; unitRemoveActor disposes it first */
 };
+
+/*
+ * The action record of an attack's playback: the acting unit, the action type (1
+ * technique, 2 ether, 3 item), the technique id and the item id (type 3) or the weapon
+ * slot (type 1). A runtime record: unit_cmd.c's unitJobTypeAtk and unitCmdItemSub build
+ * it, with the same members (UnitJtaStep there).
+ */
+typedef struct ScenarioBatExec {
+    BattleUnit *unit;
+    int type;
+    int tecId;
+    int slotOrItemId;
+} ScenarioBatExec;
+
+/* The source record of scenarioSrcSet: the action and the number of destination records
+ * it covers. */
+typedef struct ScenarioStep {
+    ScenarioBatExec exec;
+    int stride;
+} ScenarioStep;
+
+/*
+ * One destination record of an attack (UnitJtaDst in unit_cmd.c): the target, the
+ * effect kind, the damage and hit words of calcHitDmg and the status changes the hit
+ * makes. scenarioDstSet appends one, scenarioDstGet hands them out.
+ */
+typedef struct ScenarioDstEntry {
+    BattleUnit *unit; /* the target */
+    int kind;         /* the animation and effect kind (0xA: a miss) */
+    int word08;       /* the damage; battleExec copies it into statUnit.hpBonus */
+    int word0c;       /* the hit mode and side word */
+    int ichigekiHit;  /* calcHitDmg's ichigekiHit */
+    int hitIndex;     /* the hits played so far; zeroed after scenarioEffCall */
+    int word18;       /* the status category the hit sets */
+    int word1c;       /* the status bits the hit sets */
+    int word20;       /* the status category the hit clears */
+    int word24;       /* the status bits the hit clears */
+} ScenarioDstEntry;
+
+/*
+ * The camera event request of camEventExec (ThinkCamEvent in cmd.c, the same members):
+ * the event type, an argument for the camera script and the units involved.
+ */
+typedef struct CamEvent {
+    int type;
+    int param;
+    BattleUnit *unit;
+    BattleUnit *target;
+} CamEvent;
 
 /*
  * Show (transWepIn) or hide (transWepOut) the weapon actor in the unit's
@@ -71,16 +121,30 @@ typedef struct ManWork {
 } ManWork;
 
 /*
- * Each battle unit's own large parameter block, reached only through the
- * per-unit table below; nothing else in this TU dereferences it.
+ * A unit's effect objects (CalcUnitParam.effectUnit and statEffUnits) are effect
+ * schedulers of sef.c made by sefCreateEffect2: the name UnitWork is the effect
+ * scheduler record. Its flags bit 0x100 suppresses the status effect ticks of the unit.
  */
-typedef struct UnitWork {
-    unsigned char unmodeled_00[0xA8C];
-    unsigned int flags; /* +0xA8C: UNIT_WORK_STATUS_BLOCKED suppresses
-                         * status-effect ticks for this unit */
-} UnitWork;
+#define UnitWork SchedulerState
 
 ManWork *x1_manWorkGet(void);
+
+/* The battle control of battle_init.c that the entry sequence (entry_first_init.c) runs. */
+void x1_battleInit(void);
+/* One frame of the battle: returns 0 once the battle is over. */
+int x1_battleMain(void);
+/* The end of the battle: returns 0 once its messages and poses are done. */
+int x1_battleAfter(void);
+/* The result of the battle: 1 win, 2 loss, 3 escape. */
+int x1_battleRetCodeGet(void);
+void x1_battleRetCodeSet(int retCode);
+/* The battle's parameters, kept in the field loop's encounter record. */
+int x1_monsSetNoGet(void);
+void x1_monsSetNoSet(int monsSetNo);
+int x1_mapNoGet(void);
+void x1_mapNoSet(int mapNo);
+int x1_thinkNoGet(void);
+void x1_thinkNoSet(int no);
 
 /* Functions used by other translation units (ov01/tu003, battle_init.c). */
 int x1_unitCmdListSet(BattleUnit *unit, int *command);

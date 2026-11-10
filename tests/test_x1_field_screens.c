@@ -15,6 +15,9 @@
 #include "main/game_snap_shot.h"
 #include "main/xgl_jpeg.h"
 #include "main/game_pause_disp.h"
+#include "main/act_1.h"
+#include "main/game_radar.h"
+#include "main/save_block.h"
 #include "main/xgl_cd.h"
 #include "main/xgl_font.h"
 #include "main/xgl_render.h"
@@ -22,6 +25,7 @@
 #include "x1_files.h"
 #include "x1_font.h"
 #include "x1_frame.h"
+#include "x1_nml.h"
 #include "x1_picture.h"
 #include "zohar/zfs.h"
 #include "zohar/zlog.h"
@@ -50,6 +54,20 @@ void x1_xglRenderDispOn(void);
 void x1_xglRenderClearFrame(void);
 void x1_xglRenderClearColor(unsigned int color);
 void x1_PauseMenu(void);
+extern unsigned char x1_SnapDrawCreditFlag;
+extern unsigned char x1_SaveData[];
+unsigned char *x1_WindowTexAddrGet(int texture_slot);
+
+/* The model library is not flushed here: its direct draws (the radar's) are drawn where they
+ * are queued, and their records live in a buffer of the test. */
+void x1_nmlModelDirectDraw(int mode, void (*draw)(void *user), void *user) {
+    (void)mode;
+    draw(user);
+}
+void *x1_nml_frame_alloc(size_t size) {
+    static _Alignas(16) unsigned char buffer[64 * 1024];
+    return size <= sizeof(buffer) ? buffer : 0;
+}
 int x1_GameDiskChange(int disk_number);
 
 static int failures;
@@ -253,6 +271,56 @@ static void check_pause(void) {
     write_picture("03-pause-menu.png");
     CHECK(scaled(10, 10, 32, 4));
     CHECK(bright(200, 195, 312, 225) > 100);
+}
+
+/* ---- The credit of a snapshot and the radar ---- */
+static struct RadarOrigin radar_origin = {100, 100, 0x100000, 128, 128, 128, 128};
+
+static void radar_screen(void) {
+    x1_GameRadarDraw(&radar_origin);
+}
+
+static void check_credit_and_radar(void) {
+    int count;
+
+    /* The window texture read to its buffer, as WindowTexLoad does in the field. */
+    CHECK(x1_picture_set_load(x1_WindowTexAddrGet(0), "data\\endou\\cfwin.xtx") > 1);
+
+    /* The credit: texels (256, 27) to (672, 47) of the window texture through its own palette,
+     * at the bottom right of the picture, pixels (88, 419) to (504, 439). */
+    x1_SnapDrawCreditFlag = 1;
+    x1_GameLoopState.debug_menu.fields.page = 100;
+    step(x1_PauseMenu);
+    read_frame();
+    write_picture("05-snapshot-credit.png");
+    x1_GameLoopState.debug_menu.fields.page = 0;
+    x1_SnapDrawCreditFlag = 0;
+    count = changed(88, 419, 504, 440, 128);
+    printf("snapshot credit: %d pixels changed\n", count);
+    CHECK(count > 1000);
+    CHECK(changed(0, 0, W, 418, 128) == 0);
+    CHECK(changed(0, 441, W, H, 128) == 0);
+
+    /* The radar at (100, 100): the grid from (107, 107) to (235, 235) and the bars beside it
+     * through the other palette, fading in over a few frames. */
+    static Actor player;
+    x1_SaveData[X1_SAVE_RADAR] = 1;
+    x1_GameLoopState.flags |= 0x80000;
+    x1_GameLoopState.controlled_actor = &player;
+    x1_GameRadarInit();
+    for (count = 0; count < 8; count++)
+        step(radar_screen);
+    read_frame();
+    write_picture("06-radar.png");
+    count = changed(107, 107, 235, 235, 128);
+    printf("radar grid: %d pixels changed\n", count);
+    CHECK(count > 4000);
+    count = changed(99, 99, 107, 243, 128) + changed(235, 99, 243, 243, 128);
+    printf("radar bars: %d pixels changed\n", count);
+    CHECK(count > 300);
+    CHECK(changed(300, 0, W, H, 128) == 0);
+    x1_GameLoopState.flags &= ~0x80000;
+    x1_SaveData[X1_SAVE_RADAR] = 0;
 }
 
 /* ---- The snapshot thumbnail ---- */
@@ -486,6 +554,7 @@ void x1_ControlEntry(void *argument) {
     make_background();
     check_pause();
     check_thumbnail();
+    check_credit_and_radar();
     check_defocus();
     check_background();
     check_game_over();

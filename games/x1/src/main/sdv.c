@@ -749,13 +749,13 @@ static void sdvSetCameraOffset(SdvCameraOffset *offset, int kind, const short *v
     offset->mode = kind;
 
     if (kind == 1) {
-        offset->position.x = (float)vec[0] * 0.01f;
-        offset->position.y = (float)vec[1] * 0.01f;
-        offset->position.z = (float)vec[2] * 0.01f;
+        offset->offset.x = (float)vec[0] * 0.01f;
+        offset->offset.y = (float)vec[1] * 0.01f;
+        offset->offset.z = (float)vec[2] * 0.01f;
     } else if (kind == 2) {
-        offset->polar[0] = (float)vec[0];
-        offset->polar[1] = (float)vec[1];
-        offset->polar[2] = (float)vec[2];
+        offset->distance = (float)vec[0];
+        offset->pitch = (float)vec[1];
+        offset->yaw = (float)vec[2];
     }
 }
 
@@ -804,7 +804,7 @@ int x1_sdvProgressPrm(int kind, SdvCameraPhase *phase, int size) {
             if ((unsigned int)kind < 2U) {
                 has_camera_params = 1;
                 sdvSetCameraParam(&params, current[7], current + 4);
-                sdvSetCameraOffset(&params.offset, current[11], current + 8);
+                sdvSetCameraOffset(&params.coordOffset, current[11], current + 8);
                 params.ratio = 0.5f;
             } else if (kind == 3) {
                 params.perspectiveAngle = (float)current[2];
@@ -816,7 +816,7 @@ int x1_sdvProgressPrm(int kind, SdvCameraPhase *phase, int size) {
                 memset(&params, 0, sizeof(params));
                 X1_OVERLAY_CALL(1, x1_MCamGetCurrentCoord)(&params.fixedCoord, kind);
                 params.mode = 0;
-                params.offset.mode = 0;
+                params.coordOffset.mode = 0;
                 X1_OVERLAY_CALL(1, x1_MCamSet)(kind, &params);
             }
         }
@@ -829,7 +829,7 @@ int x1_sdvProgressPrm(int kind, SdvCameraPhase *phase, int size) {
             transition.duration = time_delta;
             if ((unsigned int)kind < 2U) {
                 sdvSetCameraParam(&transition.target, next[7], next + 4);
-                sdvSetCameraOffset(&transition.target.offset, next[11], next + 8);
+                sdvSetCameraOffset(&transition.target.coordOffset, next[11], next + 8);
                 transition.target.ratio = 0.5f;
                 transition.fixOnArrival = 1;
             } else if (kind == 3) {

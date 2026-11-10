@@ -60,9 +60,6 @@ X1_PENDING void x1_xglMenuInitial(void) {}
  * of main/party.c use. The values they hold are not a session's state yet.
  */
 X1_PENDING unsigned char x1__CountTime[8]; /* the play time clock, an XglClock */
-X1_PENDING int x1_dataCidGet(int chara_id) {
-    return chara_id;
-}
 X1_PENDING int x1_MenuMaryIdChange(int id) {
     return id;
 }
@@ -80,7 +77,7 @@ X1_PENDING int x1_MenuMaryIdChange(int id) {
 
 typedef struct TextureSetImage {
     int width, height;
-    unsigned int base_block, buffer_width, pixel_format;
+    unsigned int base_block, buffer_width, pixel_format, palette_block;
     const unsigned char *rgba;
     ZrImage *image;
     ZrContext *context; /* the context the image belongs to */
@@ -156,6 +153,7 @@ X1TextureSet *x1_texture_set_open(const char *game_path) {
         image->base_block = get_u32(record + 32);
         image->buffer_width = get_u16(record + 36);
         image->pixel_format = get_u16(record + 38);
+        image->palette_block = get_u32(record + 44);
         pixel_bytes = (size_t)image->width * (size_t)image->height * 4;
         if (get_u32(record + 4) != TWIN_FORMAT_RGBA || get_u32(record + 20) != 0 || pixel_bytes == 0 || offset > size ||
             size - offset < pixel_bytes) {
@@ -174,8 +172,10 @@ int x1_texture_set_count(const X1TextureSet *set) {
     return set ? (int)set->count : 0;
 }
 
-ZrImage *x1_texture_set_image(X1TextureSet *set, unsigned int base_block, unsigned int buffer_width,
-                              unsigned int pixel_format, int *width, int *height) {
+/* The first image with these window values, the palette included when match_palette is set. */
+static ZrImage *texture_set_find(X1TextureSet *set, unsigned int base_block, unsigned int buffer_width,
+                                 unsigned int pixel_format, int match_palette, unsigned int palette_block, int *width,
+                                 int *height) {
     const ZGameRunArgs *session = x1_frame_session();
     unsigned int i;
 
@@ -184,7 +184,7 @@ ZrImage *x1_texture_set_image(X1TextureSet *set, unsigned int base_block, unsign
     for (i = 0; i < set->count; i++) {
         TextureSetImage *image = &set->images[i];
         if (image->base_block != base_block || image->buffer_width != buffer_width ||
-            image->pixel_format != pixel_format)
+            image->pixel_format != pixel_format || (match_palette && image->palette_block != palette_block))
             continue;
         /* An image of a context that was destroyed went with it. */
         if (image->image && image->context != session->render)
@@ -203,6 +203,16 @@ ZrImage *x1_texture_set_image(X1TextureSet *set, unsigned int base_block, unsign
         return image->image;
     }
     return 0;
+}
+
+ZrImage *x1_texture_set_image(X1TextureSet *set, unsigned int base_block, unsigned int buffer_width,
+                              unsigned int pixel_format, int *width, int *height) {
+    return texture_set_find(set, base_block, buffer_width, pixel_format, 0, 0, width, height);
+}
+
+ZrImage *x1_texture_set_image_palette(X1TextureSet *set, unsigned int base_block, unsigned int buffer_width,
+                                      unsigned int pixel_format, unsigned int palette_block, int *width, int *height) {
+    return texture_set_find(set, base_block, buffer_width, pixel_format, 1, palette_block, width, height);
 }
 
 void x1_texture_set_close(X1TextureSet *set) {

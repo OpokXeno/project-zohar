@@ -58,8 +58,16 @@ typedef struct BattleWinPad {
     unsigned short half_34;
 } BattleWinPad;
 
+/* The command window's record as eBattleWinMain reads it: the parameters eBattleWinOpen was
+ * given, then the pad word and the selection (+0x1C and +0x20 in the original). */
 typedef struct BattleWinTask {
-    unsigned char unmodeled_00[0x1C];
+    int x;
+    int y;
+    int style;
+    int window_dx;
+    int window_dy;
+    struct BattleWinCommand *commands;
+    const char *title;
     int buttons;
     int selection;
 } BattleWinTask;

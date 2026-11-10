@@ -534,7 +534,23 @@ static struct {
     ZrHighlightParams highlight;
     ZrState highlightState;
     int reflectionRotationType;
+    /* What the texture area holds for the projected texture pass: enum NmlProjectedTexture. */
+    int projectedTexture;
+    ZrProjectionParams projection;
 } s_flush;
+
+/* The contents of the texture area that a projected texture pass samples: the circle shadow
+ * texture (nmlPacketSendCircleTexture) or the finished silhouette of a caster. */
+enum { NML_PROJECTED_NONE = 0, NML_PROJECTED_CIRCLE = 1, NML_PROJECTED_SILHOUETTE = 2 };
+
+/* The part of the texture area a silhouette is drawn into and projected from: the region of
+ * nmlModelCalcEntryProjectMap, 256 x 224 texels at the area's corner. The auxiliary target
+ * that stands for the area has this size, so that clamping to its edges is the region clamp
+ * of the original's CLAMP word. */
+#define NML_SILHOUETTE_WIDTH 256
+#define NML_SILHOUETTE_HEIGHT 224
+
+static ZrImage *s_circleImage;
 
 /* The reflection map's turn: s_inReflRotY advances by this every frame. */
 static float s_inReflRotX = 0.0f;
@@ -667,13 +683,19 @@ static void nml_target_apply(void) {
     if (s_flush.targetOpen != NML_TARGET_PICTURE) {
         zr_target_aux_end(s_flush.frame);
     }
-    if (s_flush.target != NML_TARGET_PICTURE) {
+    if (s_flush.target == NML_TARGET_TEXTURE) {
+        zr_target_aux_begin(s_flush.frame, NML_SILHOUETTE_WIDTH, NML_SILHOUETTE_HEIGHT);
+    } else if (s_flush.target != NML_TARGET_PICTURE) {
         zr_target_aux_begin(s_flush.frame, ZR_GAME_WIDTH, ZR_GAME_HEIGHT);
     }
     s_flush.targetOpen = s_flush.target;
 }
 
-/* A view over the camera's screen with this clip matrix. */
+/* A view with this clip matrix: over the camera's screen (kind 1), or, for the silhouette
+ * pass (kind 2), with the projection matrix alone. The layout's projection matrix ends in
+ * the scale and the offset of the texture area's drawing coordinates (the screen vectors of
+ * nmlModelCalcEntryProjectMap), so the silhouette programs take its result as the drawing
+ * position and the view has no screen scale of its own. */
 static void nml_view_open(int kind, const float *clip) {
     ZrViewParams view;
     const StudioCamera *camera = s_flush.camera;
@@ -685,7 +707,11 @@ static void nml_view_open(int kind, const float *clip) {
     nml_view_close();
     memset(&view, 0, sizeof(view));
     memcpy(view.clip_matrix, clip, sizeof(view.clip_matrix));
-    if (camera != 0) {
+    if (kind == 2) {
+        for (lane = 0; lane < 3; lane++) {
+            view.screen_scale[lane] = 1.0f;
+        }
+    } else if (camera != 0) {
         memcpy(view.view_matrix, camera->viewMatrix, sizeof(view.view_matrix));
         for (lane = 0; lane < 3; lane++) {
             view.screen_scale[lane] = (&camera->screenScale.x)[lane];
@@ -736,6 +762,7 @@ static void nml_flush_begin(void) {
     s_flush.fog = 0;
     s_flush.pass = 0;
     s_flush.viewport = 0;
+    s_flush.projectedTexture = NML_PROJECTED_NONE;
     for (index = 0; index < 2; index++) {
         s_flush.context[index].scissor = NML_SCISSOR_WHOLE_PICTURE;
         s_flush.context[index].test = NML_TEST_DEPTH_GEQUAL;
@@ -1109,6 +1136,16 @@ static void nml_emit_reflection(NmlModelBlock *block, LayoutStore *layout) {
     s_flush.highlight.reflection_alpha = reflection < 2.0f ? reflection : block->reflectAlpha;
 }
 
+/* The projected texture record a layout draws with: the caster's while it is lent for a
+ * receiver's pass, else its own. The flush's NmlProRealParam and the entry's NmlProRealState
+ * are two views of one record. */
+static const NmlProRealState *nml_proreal_of(const LayoutStore *layout) {
+    const NmlProRealParam *proreal = layout->fields.prorealOverride != 0 ? layout->fields.prorealOverride
+                                                                         : layout->fields.proreal;
+
+    return (const NmlProRealState *)(const void *)proreal;
+}
+
 /* The length of the first three lanes of a matrix row. */
 static float nml_row_length(const Vector4 *row) {
     float length;
@@ -1182,6 +1219,18 @@ static void nml_emit_block_material(NmlModelBlock *block, LayoutStore *layout, i
         memcpy(s_flush.lights.color[row], layout->fields.lightColorMatrix[row], 4 * sizeof(float));
     }
     memcpy(s_flush.lights.ambient, layout->fields.lightColorMatrix[3], 4 * sizeof(float));
+    if (layout->fields.render_status & NML_RENDER_PROREAL) {
+        /* The projected texture pass sends the light colors and the ambient color of the
+         * projected record in place of the layout's. */
+        const NmlProRealState *proreal = nml_proreal_of(layout);
+
+        if (proreal != 0) {
+            for (row = 0; row < 3; row++) {
+                memcpy(s_flush.lights.color[row], &proreal->fields.unmodeled_0c0[row].v, 4 * sizeof(float));
+            }
+            memcpy(s_flush.lights.ambient, &proreal->fields.unmodeled_0c0[3].v, 4 * sizeof(float));
+        }
+    }
     if (block->materialFlags & NML_MATERIAL_LIGHT_PARA) {
         /* The single light parameter set: no light, an ambient of 1. */
         memset(s_flush.lights.color, 0, sizeof(s_flush.lights.color));
@@ -1346,8 +1395,13 @@ static int nml_program(const NmlModelBlock *block, const LayoutStore *layout, in
         *sides = ZR_SIDES_BOTH;
         return row != 0 && !(named && (block->flags & 1) == 0);
     case NML_FAMILY_PROREAL:
-        /* The normal programs in the face tables, nothing in the back tables. */
+        /* The normal programs in the face tables, nothing in the back tables. The map
+         * layout takes the vertex color programs (VertcolTexPro, VertcolTexProNoShade), the
+         * others the lit ones (LightTexPro for skinned blocks, ProStrip). */
         *sides = ZR_SIDES_BOTH;
+        if (named) {
+            *variant = ZR_VARIANT_VERTEX_COLOR;
+        }
         return row == 1 || row == 3 || row == 4;
     case NML_FAMILY_ADD:
         if (row == 0) {
@@ -1378,6 +1432,66 @@ static int nml_program(const NmlModelBlock *block, const LayoutStore *layout, in
             *variant = ZR_VARIANT_SPECULAR_TWO_STRIPS;
         }
     }
+    return 1;
+}
+
+/*
+ * The projected texture of a PROREAL program call: the texture that the texture area holds,
+ * the projector's matrix and window of the projected record, and the step of
+ * VertcolTexProNoShade. The window of the record is in texels of the texture area over its
+ * size (512 x 512 for 32-bit pixels, 1024 x 512 for palette pixels): here it is brought to
+ * the image that stands for the record's region. Returns 0 when there is nothing to project.
+ *
+ * The program read the position through the part's matrix and the projector matrix (the
+ * record's projection times the placement): the scene renderer applies the item's part
+ * matrix (the part times the placement) and then the record's projection.
+ */
+static int nml_projection_of(const NmlModelBlock *block, const LayoutStore *layout, ZrDrawItem *item) {
+    const NmlProRealState *proreal = nml_proreal_of(layout);
+    const NmlProRealFields *fields;
+    ZrProjectionParams *projection = &s_flush.projection;
+    float areaWidth;
+    float areaHeight;
+    float regionWidth;
+    float regionHeight;
+
+    if (proreal == 0) {
+        return 0;
+    }
+    fields = &proreal->fields;
+    item->state.texture.kind = ZR_TEXTURE_NONE;
+    item->state.texture.image = 0;
+    switch (s_flush.projectedTexture) {
+    case NML_PROJECTED_CIRCLE:
+        if (s_circleImage == 0) {
+            return 0;
+        }
+        item->state.texture.kind = ZR_TEXTURE_IMAGE;
+        item->state.texture.image = s_circleImage;
+        break;
+    case NML_PROJECTED_SILHOUETTE: item->state.texture.kind = ZR_TEXTURE_AUX; break;
+    default: return 0;
+    }
+    /* TEX0 with the texture's alpha and modulation, TEX1 bilinear, CLAMP to the region. */
+    item->state.texture_function = ZR_TFX_MODULATE;
+    item->state.texture_alpha = 1;
+    item->state.filter_linear = 1;
+    item->state.clamp_u = item->state.clamp_v = 1;
+    item->flags |= ZR_ITEM_STATE_TEXTURE;
+
+    areaWidth = fields->unmodeled_114 == NML_PROREAL_FORMAT_32BIT ? 512.0f : 1024.0f;
+    areaHeight = 512.0f;
+    regionWidth = fields->unmodeled_108 > 0 ? (float)fields->unmodeled_108 : 1.0f;
+    regionHeight = fields->unmodeled_10c > 0 ? (float)fields->unmodeled_10c : 1.0f;
+    projection->kind = ((block->materialFlags & NML_BLOCK_MATERIAL_NAMED_PARTS) && proreal->fields.unmodeled_11c != 0)
+                           ? ZR_PROJECTION_HARD_STEP
+                           : ZR_PROJECTION_SHADE;
+    memcpy(projection->matrix, fields->inverseTransform, sizeof(projection->matrix));
+    projection->uv_window[0] = (fields->textureUOffset * areaWidth - (float)fields->unmodeled_100) / regionWidth;
+    projection->uv_window[1] = fields->textureUScale * areaWidth / regionWidth;
+    projection->uv_window[2] = (fields->textureVOffset * areaHeight - (float)fields->unmodeled_104) / regionHeight;
+    projection->uv_window[3] = fields->textureVScale * areaHeight / regionHeight;
+    item->projection = projection;
     return 1;
 }
 
@@ -1431,6 +1545,9 @@ static void nml_draw_program(NmlModelBlock *block, LayoutStore *layout, int bloc
             s_flush.highlight.reflection_rotation[10] = 1.0f;
         }
         item.highlight = &s_flush.highlight;
+    }
+    if (s_flush.family == NML_FAMILY_PROREAL && !nml_projection_of(block, layout, &item)) {
+        return;
     }
     if (textureFamily && (status & NML_RENDER_TEXTURE_PASS)) {
         nml_view_open(2, &layout->fields.projectionMatrix[0][0]);
@@ -1540,8 +1657,7 @@ static int nml_emit_direct(const NmlDirectRecord *record) {
 
 /* The circle shadow texture as an image of the render services: the 64 x 64 palette
  * indices through the palette, black with the alpha of the ramp. Made on first use and
- * filled again when the ramp changes. */
-static ZrImage *s_circleImage;
+ * filled again when the ramp changes. s_circleImage is declared with the flush's state. */
 static int s_circleImageRamp[16];
 static int s_circleImageFilled;
 
@@ -1557,6 +1673,7 @@ static void nml_emit_circle_texture(const struct NmlShadowTexture *shadow, const
     if (s_flush.frame == 0) {
         return;
     }
+    s_flush.projectedTexture = NML_PROJECTED_CIRCLE;
     /* The ramp's 16 colors in palette order: the original's table has them in the
      * console's order, entries 0 to 7 and 16 to 23. */
     for (index = 0; index < 16; index++) {
@@ -1756,8 +1873,7 @@ static void nml_emit_filter_texture_clear(int page) {
 
 /* nmlFilterSetTexFillDraw(page, layout): finished the silhouette texture of
  * a projected shadow (flattened its alpha to the shadow strength). The
- * receivers' pass that projects it (PROREAL family) is not drawn by the scene
- * renderer. */
+ * receivers' pass that follows projects it. */
 static void nml_emit_filter_texture_fill(int page, LayoutStore *layout) {
     if (s_flush.frame == 0) {
         return;
@@ -1765,7 +1881,7 @@ static void nml_emit_filter_texture_fill(int page, LayoutStore *layout) {
     nml_view_close();
     nml_target_apply();
     x1_nmlFilterSetTexFillDraw(page, layout);
-    nml_not_drawn(5, "projected shadows: the silhouette is drawn, the receivers' projected texture pass is not");
+    s_flush.projectedTexture = NML_PROJECTED_SILHOUETTE;
 }
 
 /* nmlFilterSetVolumeCubeRender(min, max): drew the box of the projected
@@ -4870,6 +4986,9 @@ static int nmlModelRenderProreal(LayoutStore *model, int frame) {
             /* Add the block with the ProReal override set on its layout. */
             layout->fields.render_status |= NML_RENDER_PROREAL;
             layout->fields.prorealOverride = model->fields.proreal;
+            /* The draw item names the receiver's own texture set: the original sent no set in
+             * this pass, and the set of the last block drawn is another model's. */
+            nml_emit_texture_set(layout);
             nml_emit_family(&entry->block, layout);
             nml_emit_texture_registers(&entry->block, layout);
             nml_emit_block_material(&entry->block, layout, 0, frame);

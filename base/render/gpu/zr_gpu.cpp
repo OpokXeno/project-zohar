@@ -1010,7 +1010,7 @@ void zr_gpu_draw(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *texture, int sa
     u.modes[1] = params->tcc;
     u.modes[2] = params->alpha_test;
     u.modes[3] = params->alpha_ref;
-    u.flags[0] = texture ? 1 : 0;
+    u.flags[0] = texture ? (params->texture_is_target ? 2 : 1) : 0;
     u.flags[1] = params->fog_enable;
     u.flags[2] = params->alpha_test_invert;
     u.flags[3] = params->premultiply;

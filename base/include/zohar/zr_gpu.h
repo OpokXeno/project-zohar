@@ -97,6 +97,9 @@ typedef struct ZrGpuDrawParams {
     uint8_t premultiply; /* ZR_PREMULTIPLY_: scale the source color by alpha / 128 or FIX / 128 */
     uint8_t scissor_enable;
     int scissor_x, scissor_y, scissor_w, scissor_h;
+    /* The texture is a target, which stores alpha with 1.0 for the original's 128 (an image
+     * stores the original's byte). Its alpha is brought to the original's scale. */
+    uint8_t texture_is_target;
 } ZrGpuDrawParams;
 
 typedef struct ZrGpuClear {

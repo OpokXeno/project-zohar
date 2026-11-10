@@ -878,9 +878,14 @@ unsigned char *x1_UmnMailDataGet(int box_id) {
     return &x1_SaveData[SAVE_UMN_MAIL_DATA + box_id * 2];
 }
 
+/* The UMN database's state: its window of the save block. */
+static x1_UmnDataBase *UmnDataBaseState(void) {
+    return (x1_UmnDataBase *)&x1_SaveData[X1_SAVE_UMN_WORK];
+}
+
 /* Marks monster_id as discovered. Ids 0x22 to 0x3e are tracked, one bit each. */
 void x1_UmnDataBaseMonsterSet(int monster_id) {
-    x1_UmnDataBase *state = UmnDataBaseStateData;
+    x1_UmnDataBase *state = UmnDataBaseState();
     int bit_number = monster_id - 0x22;
 
     if ((unsigned int)bit_number < 0x1d) {
@@ -890,7 +895,7 @@ void x1_UmnDataBaseMonsterSet(int monster_id) {
 
 /* Returns 1 when monster_id is marked as discovered, 0 otherwise. */
 int x1_UmnDataBaseMonsterCheck(int monster_id) {
-    x1_UmnDataBase *state = UmnDataBaseStateData;
+    x1_UmnDataBase *state = UmnDataBaseState();
     int bit_number = monster_id - 0x22;
     int result = 0;
 
@@ -903,7 +908,7 @@ int x1_UmnDataBaseMonsterCheck(int monster_id) {
 
 /* Marks monster_id as analysed. Ids 0x22 to 0x3e are tracked, one bit each. */
 void x1_UmnDataBaseAnalisisSet(int monster_id) {
-    x1_UmnDataBase *state = UmnDataBaseStateData;
+    x1_UmnDataBase *state = UmnDataBaseState();
     int bit_number = monster_id - 0x22;
 
     if ((unsigned int)bit_number < 0x1d) {
@@ -913,7 +918,7 @@ void x1_UmnDataBaseAnalisisSet(int monster_id) {
 
 /* Returns 1 when monster_id is marked as analysed, 0 otherwise. */
 int x1_UmnDataBaseAnalisisCheck(int monster_id) {
-    x1_UmnDataBase *state = UmnDataBaseStateData;
+    x1_UmnDataBase *state = UmnDataBaseState();
     int bit_number = monster_id - 0x22;
     int result = 0;
 

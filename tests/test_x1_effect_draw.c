@@ -98,12 +98,12 @@ static int checks;
 static int camera_sets;
 static int camera_moves;
 
-STAND_IN void x1_MCamSet(int kind, SdvCameraPoint *params) {
+STAND_IN void x1_MCamSet(unsigned int kind, SdvCameraPoint *params) {
     (void)kind;
     (void)params;
     camera_sets++;
 }
-STAND_IN void x1_MCamMove(int kind, SdvCameraMove *request) {
+STAND_IN void x1_MCamMove(unsigned int kind, SdvCameraMove *request) {
     (void)kind;
     (void)request;
     camera_moves++;
@@ -112,14 +112,15 @@ STAND_IN Vector4 *x1_MCamGetCurrentCoord(Vector4 *coord, int kind) {
     (void)kind;
     return coord;
 }
-STAND_IN void x1_MCamStopMove(int kind) {
+STAND_IN void x1_MCamStopMove(unsigned int kind) {
     (void)kind;
 }
-STAND_IN int x1_MCamIsMoving(int kind) {
+STAND_IN int x1_MCamIsMoving(unsigned int kind) {
     (void)kind;
     return 0;
 }
-STAND_IN void x1_MCamShake(int value0, int value1, int value2, int value3, int value4) {
+STAND_IN void x1_MCamShake(unsigned int value0, unsigned int value1, unsigned int value2, unsigned int value3,
+                           unsigned int value4) {
     (void)value0;
     (void)value1;
     (void)value2;
@@ -346,12 +347,12 @@ static Particles live_particles(void) {
 typedef struct Run {
     const char *name;
     int frames;
-    int frames_alive;     /* frames with live particles */
-    int frames_lit;       /* of those, frames with drawn pixels (brighter or darker than the background) */
-    int frames_dark_lit;  /* frames without live particles but with drawn pixels */
+    int frames_alive;    /* frames with live particles */
+    int frames_lit;      /* of those, frames with drawn pixels (brighter or darker than the background) */
+    int frames_dark_lit; /* frames without live particles but with drawn pixels */
     int peak_particles;
     int peak_lit;
-    int darkened_additive; /* pixels darkened on frames when every live particle was additive */
+    int darkened_additive;      /* pixels darkened on frames when every live particle was additive */
     int brightened_subtractive; /* pixels brightened on frames when every live particle was subtractive */
     int all_blends;
     int timelines; /* 1 sound, 2 camera, 4 special, 8 trail: the timelines its schedulers have */
@@ -557,11 +558,15 @@ static void check_depth(const char *name, const float eye[3], const float target
     write_picture("depth_far.png");
 
     printf("depth: drawn pixels left/right without cover %d/%d, behind a near cover %d/%d, over a far cover %d\n",
-           (free_left.lit + free_left.darkened), (free_right.lit + free_right.darkened), (near_left.lit + near_left.darkened), (near_right.lit + near_right.darkened), (far_left.lit + far_left.darkened));
+           (free_left.lit + free_left.darkened), (free_right.lit + free_right.darkened),
+           (near_left.lit + near_left.darkened), (near_right.lit + near_right.darkened),
+           (far_left.lit + far_left.darkened));
     CHECK((free_left.lit + free_left.darkened) > 50 && (free_right.lit + free_right.darkened) > 50);
     CHECK((near_left.lit + near_left.darkened) == 0);
-    CHECK((near_right.lit + near_right.darkened) * 10 >= (free_right.lit + free_right.darkened) * 9 && (near_right.lit + near_right.darkened) * 9 <= (free_right.lit + free_right.darkened) * 10);
-    CHECK((far_left.lit + far_left.darkened) * 10 >= (free_left.lit + free_left.darkened) * 9 && (far_left.lit + far_left.darkened) * 9 <= (free_left.lit + free_left.darkened) * 10);
+    CHECK((near_right.lit + near_right.darkened) * 10 >= (free_right.lit + free_right.darkened) * 9 &&
+          (near_right.lit + near_right.darkened) * 9 <= (free_right.lit + free_right.darkened) * 10);
+    CHECK((far_left.lit + far_left.darkened) * 10 >= (free_left.lit + free_left.darkened) * 9 &&
+          (far_left.lit + far_left.darkened) * 9 <= (free_left.lit + free_left.darkened) * 10);
     x1_sefDeleteEffectCf(scheduler);
     for (k = 0; k < 3; k++) {
         x1_sefExecEffect();
@@ -612,7 +617,8 @@ static void run_battle(void) {
     target.scale.x = target.scale.y = target.scale.z = target.scale.w = 1.0f;
     target.inUseId = 2;
 
-    for (c = x1_effect_chunk_first(shion, 0); c != 0 && played < (getenv("EFFECT_ALL") ? 1000 : 2); c = x1_effect_chunk_next(shion, 0, c)) {
+    for (c = x1_effect_chunk_first(shion, 0); c != 0 && played < (getenv("EFFECT_ALL") ? 1000 : 2);
+         c = x1_effect_chunk_next(shion, 0, c)) {
         SefEffectRequest request;
         Run run;
         PictureCount count;

@@ -263,7 +263,12 @@ static void check_model(const char *name, const unsigned char *lex, const unsign
         count->embedded_twins += embedded_twin;
     }
     printf("  %-24s model twin %s, set twin %s, embedded set twin %s\n", name, model_twin ? "yes" : "NO",
-           set_twin < 0 ? "-" : set_twin ? "yes" : "NO", embedded_twin < 0 ? "-" : embedded_twin ? "yes" : "NO");
+           set_twin < 0 ? "-"
+           : set_twin   ? "yes"
+                        : "NO",
+           embedded_twin < 0 ? "-"
+           : embedded_twin   ? "yes"
+                             : "NO");
     CHECK(model_twin);
     CHECK(set_twin != 0);
     /* An embedded set without images has no twin, so it is listed but not required. */
@@ -351,7 +356,8 @@ static void test_window_textures(void) {
     CHECK(x1_WindowTexLoad(window_buffer, 0) > 0);
     buffer = x1_WindowTexAddrGet(0);
     CHECK(buffer == window_buffer);
-    check_window_set("slot 0 (field)", buffer, "data\\endou\\cfwin.xtx", 0, 16, X1_TEXTURE_FORMAT_INDEX_8, 1);
+    /* Each palette of a window that the game draws with is an image of the twin. */
+    check_window_set("slot 0 (field)", buffer, "data\\endou\\cfwin.xtx", 0, 16, X1_TEXTURE_FORMAT_INDEX_8, 6);
 
     /* The main menu: slots 1 and 2, asynchronously, waited for with MenuLoadSync. */
     x1_MenuLoadInit();
@@ -361,14 +367,13 @@ static void test_window_textures(void) {
     CHECK_INT(x1_MenuLoadSync(), 0);
     CHECK(x1_WindowTexAddrGet(1) == window_buffer);
     check_window_set("slot 1 (menu)", x1_WindowTexAddrGet(1), "data\\endou\\menu01.xtx", 0, 8, X1_TEXTURE_FORMAT_32,
-                     1);
-    check_window_set("slot 2 (menu)", x1_WindowTexAddrGet(2), "data\\endou\\menu02.xtx", 0, 8, X1_TEXTURE_FORMAT_32,
-                     1);
+                     12);
+    check_window_set("slot 2 (menu)", x1_WindowTexAddrGet(2), "data\\endou\\menu02.xtx", 0, 8, X1_TEXTURE_FORMAT_32, 5);
 
     /* Leaving the menu reads the field's texture again. */
     CHECK(x1_WindowTexLoad(0, 0) > 0);
-    check_window_set("slot 0 again", x1_WindowTexAddrGet(0), "data\\endou\\cfwin.xtx", 0, 16,
-                     X1_TEXTURE_FORMAT_INDEX_8, 1);
+    check_window_set("slot 0 again", x1_WindowTexAddrGet(0), "data\\endou\\cfwin.xtx", 0, 16, X1_TEXTURE_FORMAT_INDEX_8,
+                     6);
     x1_picture_set_release(x1_WindowTexAddrGet(0));
     x1_picture_set_release(x1_WindowTexAddrGet(2));
 }

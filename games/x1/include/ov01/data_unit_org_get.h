@@ -46,4 +46,31 @@ void *x1_dataBattleModelArea(int slot);
 /* The load address of status texture file `index` (0 status, 1 menu, 2 cursor). */
 void *x1_dataXtxFileAdrGet(int index);
 
+/* The battle's file loading. A read started with a NB function finishes on the file
+ * layer's thread: dataCdSync returns the number of reads still running. Model and texture
+ * files that land in the battle's areas get their twins registered when their read ends. */
+int x1_dataCdSync(void);
+void x1_dataCdSyncClear(void);
+void x1_dataFileInfoInit(void);
+void x1_dataBattleInit(void);
+void x1_dataPlUnitInit(void);
+void x1_dataBatDatLoad(void);
+void x1_dataXtxLoad(void);
+void x1_dataMapLoad(int mapNo);
+void *x1_dataMapLoadAdrGet(int mapNo);
+void *x1_dataMapCameraAdrGet(int mapNo);
+void x1_dataUnitInitSet(BattleUnit *unit, int charaId);
+int x1_dataUnitFileLoad(BattleUnit *unit, int charaId);
+void x1_dataUnitFileLoad2(BattleUnit *unit);
+void x1_dataLeaderReload(void);
+/* Returns 1 when the trigger is keyed at the current frame of the unit's motion, 2 when the
+ * motion has the trigger at another frame, 0 otherwise. */
+int x1_dataMtdRead(BattleUnit *unit, int trigger);
+
+/* Pad 0's held (0), newly pressed (1) or repeated (2) buttons, or the virtual pad in
+ * virtual pad mode. */
+int x1_dataPadRead(int padNo);
+void x1_dataVPadModeSet(int mode);
+void x1_dataVPadSet(int virtualPad);
+
 #endif /* INCLUDE_OV01_DATA_UNIT_ORG_GET_H */

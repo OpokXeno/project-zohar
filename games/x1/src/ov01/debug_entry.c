@@ -6,6 +6,7 @@
 #include "ov01/battle_init.h"
 #include "main/act_1.h"
 #include "ov01/calc.h"
+#include "ov01/unit_cmd.h"
 #include "debug_entry_data.h"
 
 /*
@@ -32,7 +33,6 @@ const char *x1_debugWpnGet(int wpnId) {
     return err;
 }
 
-extern int *x1_unitCmdPtrGet(BattleUnit *unit);
 extern int x1_frameCntGet(void);
 extern unsigned char *x1_dataItmGet(int index);
 extern int x1_dataTecGet(int tecId);
@@ -49,16 +49,16 @@ extern const char x1_debugEntryAPERRORText[];
 
 /* Prints one command-trace line for unit, with the format selected by cmd. */
 void x1_debugCmdPrint(BattleUnit *unit, int cmd) {
-    int *cmdRec;
+    CmdEntry *cmdRec;
     int tid;
     BattleUnit *tgt;
     int para;
     unsigned char flag;
 
     cmdRec = x1_unitCmdPtrGet(unit);
-    tid = cmdRec[1];
-    tgt = (BattleUnit *)cmdRec[2];
-    para = cmdRec[3];
+    tid = cmdRec->argument;
+    tgt = x1_unitRefUnit(cmdRec->extra);
+    para = cmdRec->itmId;
     switch (cmd) {
     case 1:
     case 2:
@@ -119,7 +119,7 @@ void x1_debugCmdPrint(BattleUnit *unit, int cmd) {
                x1_calcUPGet(unit)->dblActKind, cmdStrTbl[cmd]);
         break;
     case 14:
-        if (cmdRec[4] == 3) {
+        if (cmdRec->mode == 3) {
             flag = x1_dataItmGet(para)[8];
         } else {
             flag = *(unsigned char *)x1_dataTecGet(tid);
@@ -130,12 +130,12 @@ void x1_debugCmdPrint(BattleUnit *unit, int cmd) {
         break;
     case 43:
         printf(x1_debugEntryAPPosIdText, x1_frameCntGet(), x1_unitNoGet(unit), x1_debugNameGet(x1_calcUPGet(unit)->charaId),
-               x1_calcUPGet(unit)->dblActKind, cmdStrTbl[cmd], tid, cmdRec[2]);
+               x1_calcUPGet(unit)->dblActKind, cmdStrTbl[cmd], tid, cmdRec->extra);
         break;
     default:
         do {
             printf(x1_debugEntryAPERRORText, x1_frameCntGet(), x1_unitNoGet(unit), x1_debugNameGet(x1_calcUPGet(unit)->charaId),
-                   x1_calcUPGet(unit)->dblActKind, cmdRec[0]);
+                   x1_calcUPGet(unit)->dblActKind, cmdRec->selector);
         } while (0);
         break;
     }

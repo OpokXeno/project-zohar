@@ -5,7 +5,7 @@ struct Draw {
     target_size: vec4f,   // width, height, pixel centre offset, point sampling bias in texels
     fog_color: vec4f,     // rgb, and FIX / 128 in a
     modes: vec4u,         // texture function, texture alpha flag, alpha test, alpha reference
-    flags: vec4u,         // textured, fog, invert alpha test, premultiply (1 by alpha, 2 by FIX)
+    flags: vec4u,         // textured (2: a target, alpha 1.0 is 128), fog, invert alpha test, premultiply (1 by alpha, 2 by FIX)
 }
 
 @group(0) @binding(0) var<uniform> draw: Draw;
@@ -66,7 +66,8 @@ fn fs_main(in: VertexOut) -> @location(0) vec4f {
     let cf = in.color.rgb * 255.0;
     let af = in.color.a * 255.0;
     let ct = texel.rgb * 255.0;
-    let at = texel.a * 255.0;
+    // A target stores the original's alpha 128 as 1.0, an image stores the byte itself.
+    let at = select(texel.a * 255.0, texel.a * 128.0, draw.flags.x == 2u);
     var rgb = cf;
     var alpha = af;
     if (draw.flags.x != 0u) {

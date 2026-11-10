@@ -104,25 +104,23 @@ static u8 radarRate;
 static u8 ping;
 
 /*
- * The picture of the radar texture through one palette.
- *
- * The twin of cf_rader00.xtx holds the set's upload as 32-bit pixels, and the lookup of the
- * twin's images has no palette among its keys. The two windows the radar samples are left
- * out until the twin has them, each with its palette, and the lookup can tell them apart.
+ * The picture of the radar texture through one palette: the window of the set's first block,
+ * 1024 texels wide with 8-bit indices, that the twin of cf_rader00.xtx holds once for each of
+ * the two palettes. Null without the twin, which is logged once.
  */
 static ZrImage *RadarTexture(int palette, int *width, int *height) {
     static int noted;
+    ZrImage *image = x1_texture_set_image_palette(radarImage, 0, RADAR_TEXTURE_BUFFER_WIDTH, X1_TEXTURE_FORMAT_INDEX_8,
+                                                  (unsigned int)palette, width, height);
 
-    (void)palette;
-    (void)width;
-    (void)height;
-    if (!noted) {
+    if (image == 0 && radarImage != 0 && !noted) {
         noted = 1;
-        zlog_write(zlog_channel("x1"), ZLOG_INFO,
-                   "not drawn: the radar picture (no twin windows of data\\yajima\\cf_rader00.xtx with palettes "
-                   "0x338 and 0x33C)");
+        zlog_write(zlog_channel("x1"), ZLOG_WARN,
+                   "the twin of data\\yajima\\cf_rader00.xtx has no window with palette 0x%x: the radar picture is "
+                   "not drawn (the render pack is older than the game)",
+                   palette);
     }
-    return 0;
+    return image;
 }
 
 /*

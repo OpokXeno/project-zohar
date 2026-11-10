@@ -394,6 +394,81 @@ if(TARGET zohar_x1_main)
     add_test(NAME test_x1_enemy COMMAND test_x1_enemy)
     set_tests_properties(test_x1_enemy PROPERTIES SKIP_RETURN_CODE 77)
 
+    # The start of a battle and its loop on the tutorial battle: units, think program, stage and the first frames.
+    add_executable(test_x1_battle_start test_x1_battle_start.c)
+    target_link_libraries(test_x1_battle_start PRIVATE zohar_x1_ov01 zohar_x1_main zohar_x1_ov02 zohar_x1_ssd zohar_x1_port zohar_x1_flags
+        zohar_base zohar_stb)
+    target_include_directories(test_x1_battle_start PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main ${PROJECT_SOURCE_DIR}/games/x1/src/ov01)
+    target_link_options(test_x1_battle_start PRIVATE -Wl,--allow-multiple-definition -Wl,--wrap=x1_xglCdReadFileCallback -Wl,--wrap=x1_xglCdReadFile -Wl,--wrap=x1_nmlModelEntry -Wl,--wrap=x1_GameSnapShotCheck -Wl,--wrap=x1_xglRenderEntry)
+    add_test(NAME test_x1_battle_start COMMAND test_x1_battle_start)
+    set_tests_properties(test_x1_battle_start PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
+    # The battle rules and the unit commands on the tutorial party and enemy.
+    add_executable(test_x1_battle_rules test_x1_battle_rules.c)
+    target_link_libraries(test_x1_battle_rules PRIVATE zohar_x1_ov01 zohar_x1_main zohar_x1_ov02 zohar_x1_ssd zohar_x1_port zohar_x1_flags
+        zohar_base)
+    target_include_directories(test_x1_battle_rules PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main ${PROJECT_SOURCE_DIR}/games/x1/src/ov01)
+    target_link_options(test_x1_battle_rules PRIVATE -Wl,--allow-multiple-definition)
+    add_test(NAME test_x1_battle_rules COMMAND test_x1_battle_rules)
+    set_tests_properties(test_x1_battle_rules PROPERTIES SKIP_RETURN_CODE 77)
+    # The think machine on every enemy program of the pack.
+    add_executable(test_x1_battle_ai test_x1_battle_ai.c)
+    target_link_libraries(test_x1_battle_ai PRIVATE zohar_x1_ov01 zohar_x1_main zohar_x1_ov02 zohar_x1_ssd zohar_x1_port zohar_x1_flags
+        zohar_base)
+    target_include_directories(test_x1_battle_ai PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main ${PROJECT_SOURCE_DIR}/games/x1/src/ov01)
+    target_link_options(test_x1_battle_ai PRIVATE -Wl,--allow-multiple-definition)
+    add_test(NAME test_x1_battle_ai COMMAND test_x1_battle_ai)
+    set_tests_properties(test_x1_battle_ai PROPERTIES SKIP_RETURN_CODE 77)
+    # The battle sound of the tutorial units on the sound module.
+    add_executable(test_x1_battle_sound test_x1_battle_sound.c)
+    target_link_libraries(test_x1_battle_sound PRIVATE zohar_x1_ov01 zohar_x1_main zohar_x1_ov02 zohar_x1_ssd zohar_x1_port zohar_x1_flags
+        zohar_base)
+    target_include_directories(test_x1_battle_sound PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main ${PROJECT_SOURCE_DIR}/games/x1/src/ov01)
+    target_link_options(test_x1_battle_sound PRIVATE -Wl,--allow-multiple-definition)
+    add_test(NAME test_x1_battle_sound COMMAND test_x1_battle_sound)
+    set_tests_properties(test_x1_battle_sound PROPERTIES SKIP_RETURN_CODE 77)
+    # The battle interface: status panels, command menu and name tables.
+    # The test puts its own lookup in front of the glue's, which is built under another name.
+    add_library(test_x1_battle_menu_ui OBJECT ${PROJECT_SOURCE_DIR}/games/x1/port/x1_battle_ui.c)
+    target_link_libraries(test_x1_battle_menu_ui PRIVATE zohar_x1_flags)
+    target_compile_definitions(test_x1_battle_menu_ui PRIVATE x1_battle_ui_texture_at=x1_battle_ui_texture_at_real)
+    add_executable(test_x1_battle_menu test_x1_battle_menu.c $<TARGET_OBJECTS:test_x1_battle_menu_ui>)
+    target_link_libraries(test_x1_battle_menu PRIVATE zohar_x1_ov01 zohar_x1_main zohar_x1_ov02 zohar_x1_ssd zohar_x1_port zohar_x1_flags
+        zohar_base zohar_stb)
+    target_include_directories(test_x1_battle_menu PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main ${PROJECT_SOURCE_DIR}/games/x1/src/ov01)
+    target_link_options(test_x1_battle_menu PRIVATE -Wl,--allow-multiple-definition)
+    add_test(NAME test_x1_battle_menu COMMAND test_x1_battle_menu)
+    set_tests_properties(test_x1_battle_menu PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
+    # The 2D print module of the menus and the settlement screen.
+    add_executable(test_x1_end_print test_x1_end_print.c)
+    target_link_libraries(test_x1_end_print PRIVATE zohar_x1_ov01 zohar_x1_main zohar_x1_ov02 zohar_x1_ssd zohar_x1_port zohar_x1_flags
+        zohar_base zohar_stb)
+    target_include_directories(test_x1_end_print PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main ${PROJECT_SOURCE_DIR}/games/x1/src/ov01)
+    target_link_options(test_x1_end_print PRIVATE -Wl,--allow-multiple-definition)
+    add_test(NAME test_x1_end_print COMMAND test_x1_end_print)
+    set_tests_properties(test_x1_end_print PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
+    # The battle camera and the effect object core.
+    add_executable(test_x1_battle_camera test_x1_battle_camera.c)
+    target_link_libraries(test_x1_battle_camera PRIVATE zohar_x1_ov01 zohar_x1_main zohar_x1_ov02 zohar_x1_ssd zohar_x1_port zohar_x1_flags
+        zohar_base)
+    target_include_directories(test_x1_battle_camera PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main ${PROJECT_SOURCE_DIR}/games/x1/src/ov01)
+    target_link_options(test_x1_battle_camera PRIVATE -Wl,--allow-multiple-definition -Wl,--wrap=x1_MEfObjCreate -Wl,--wrap=x1_MEfObjDestroy)
+    add_test(NAME test_x1_battle_camera COMMAND test_x1_battle_camera)
+    set_tests_properties(test_x1_battle_camera PROPERTIES SKIP_RETURN_CODE 77)
+    # The transition from the field to a battle.
+    add_executable(test_x1_battle_transition test_x1_battle_transition.c)
+    target_link_libraries(test_x1_battle_transition PRIVATE zohar_x1_ov01 zohar_x1_main zohar_x1_ov02 zohar_x1_ssd zohar_x1_port zohar_x1_flags
+        zohar_base zohar_stb)
+    target_include_directories(test_x1_battle_transition PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main ${PROJECT_SOURCE_DIR}/games/x1/src/ov01)
+    target_link_options(test_x1_battle_transition PRIVATE -Wl,--allow-multiple-definition)
+    add_test(NAME test_x1_battle_transition COMMAND test_x1_battle_transition)
+    set_tests_properties(test_x1_battle_transition PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
+    # The battle data getters against the pack's battle data file: the one game file, with the
+    # test's stand-ins for everything it calls.
+    add_executable(test_x1_battle_units test_x1_battle_units.c ${PROJECT_SOURCE_DIR}/games/x1/src/ov01/data_unit_org_get.c)
+    target_link_libraries(test_x1_battle_units PRIVATE zohar_x1_flags zohar_base)
+    target_include_directories(test_x1_battle_units PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main ${PROJECT_SOURCE_DIR}/games/x1/src/ov01)
+    add_test(NAME test_x1_battle_units COMMAND test_x1_battle_units)
+    set_tests_properties(test_x1_battle_units PROPERTIES SKIP_RETURN_CODE 77)
     # The game's resource system against the user's converted data.
     add_executable(test_x1_resource test_x1_resource.c)
     target_link_libraries(test_x1_resource PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base)

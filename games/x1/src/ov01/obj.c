@@ -16,9 +16,17 @@ typedef union ObjectTaskStorage {
     unsigned char bytes[OBJ_TASK_SLOT_SIZE];
 } ObjectTaskStorage;
 
+/* xglTaskInitial carves the task slots out of the memory that follows the scheduler, as
+ * the original's taskBuf followed taskMan. One record keeps the two together. */
+typedef struct ObjectTaskPool {
+    XglTaskScheduler manager;
+    ObjectTaskStorage slots[OBJ_TASK_CAPACITY];
+} ObjectTaskPool;
+
+_Static_assert(offsetof(ObjectTaskPool, slots) == sizeof(XglTaskScheduler), "the task slots must follow the scheduler");
+
 static ObjectWork objWork[OBJ_WORK_COUNT];
-static XglTaskScheduler taskMan;
-static ObjectTaskStorage taskBuf[OBJ_TASK_CAPACITY];
+static ObjectTaskPool taskPool;
 
 const char x1_objRemoveError[24] = "** objRemove: Error\n";
 const char x1_objEntryPureErrorText[24] = "** objEntryPure: Error\n";
@@ -35,17 +43,17 @@ void x1_objInit(void) {
     int index;
     unsigned char *slot;
 
-    slot = taskBuf[0].bytes;
+    slot = taskPool.slots[0].bytes;
     for (index = 0; index < OBJ_TASK_CAPACITY; index++) {
         memset(slot, 0, OBJ_TASK_SLOT_SIZE);
         slot += OBJ_TASK_SLOT_SIZE;
     }
-    x1_xglTaskInitial(&taskMan, OBJ_TASK_CAPACITY, 0);
+    x1_xglTaskInitial(&taskPool.manager, OBJ_TASK_CAPACITY, 0);
     x1_objWorkInit();
 }
 
 void x1_objExec(void) {
-    x1_objExecSub(&taskMan);
+    x1_objExecSub(&taskPool.manager);
 }
 
 void x1_objExecSub(XglTaskScheduler *manager) {
@@ -57,7 +65,7 @@ void x1_objExec2(void) {
     XglTaskScheduler *manager;
     ObjectTaskNode *task;
 
-    manager = &taskMan;
+    manager = &taskPool.manager;
     task = (ObjectTaskNode *)manager->active_head;
     while (task != 0) {
         XglTaskPrefix *next;
@@ -73,14 +81,15 @@ void x1_objExec2(void) {
     }
 }
 
-void x1_objEntry(ObjectSchedulerCallback schedulerCallback) {
-    x1_objEntrySub(&taskMan, schedulerCallback, 0);
+/* Returns the new task, or 0 (the original returned objEntrySub's value through the tail call). */
+ObjectTask *x1_objEntry(ObjectSchedulerCallback schedulerCallback) {
+    return x1_objEntrySub(&taskPool.manager, schedulerCallback, 0);
 }
 
 ObjectTask *x1_objEntry2(ObjectSchedulerCallback schedulerCallback, ObjectTaskCallback callback) {
     ObjectTask *task;
 
-    task = x1_objEntrySub(&taskMan, schedulerCallback, 0);
+    task = x1_objEntrySub(&taskPool.manager, schedulerCallback, 0);
     if (task != 0) {
         ((ObjectTaskNode *)task)->exec = callback;
     }
@@ -111,14 +120,14 @@ ObjectTask *x1_objEntrySub(XglTaskScheduler *manager, ObjectSchedulerCallback sc
     return (ObjectTask *)allocated;
 }
 
-void x1_objEntryRev(ObjectSchedulerCallback schedulerCallback) {
-    x1_objEntrySub(&taskMan, schedulerCallback, 1);
+ObjectTask *x1_objEntryRev(ObjectSchedulerCallback schedulerCallback) {
+    return x1_objEntrySub(&taskPool.manager, schedulerCallback, 1);
 }
 
 ObjectTask *x1_objEntry2Rev(ObjectSchedulerCallback schedulerCallback, ObjectTaskCallback callback) {
     ObjectTask *task;
 
-    task = x1_objEntrySub(&taskMan, schedulerCallback, 1);
+    task = x1_objEntrySub(&taskPool.manager, schedulerCallback, 1);
     if (task != 0) {
         ((ObjectTaskNode *)task)->exec = callback;
     }
@@ -146,7 +155,7 @@ ObjectTask *x1_objEntryPure(ObjectSchedulerCallback callback) {
 
     /* The object callback is stored by the scheduler prefix, then later called
      * by objExec2 with its local type. */
-    scheduler = &taskMan;
+    scheduler = &taskPool.manager;
     entry = 0;
     if (scheduler != 0) {
         entry = scheduler->active_tail;

@@ -84,16 +84,11 @@ typedef struct CursorCommand CursorCommand;
  * in the original body) and are documented at the accessors in candidate.c.
  */
 /*
- * The one exception: objDispCur (0x00a106a4) loads the state record with
- * `lw $3,0x10($17)` from the cursor and its flags with `lw $2,0x0($3)`;
- * the state record also carries selectActive (+0x78) and the transform
- * block (+0x90..+0x110) the cursor functions read, each cited at its
- * member. The cursor record claims no size; unmodeled_00 spans just the
- * bytes before +0x10 (the state record's modelled span ends at +0x110).
+ * A cursor object: an object task whose work slot is the cursor's state record.
  */
 struct CursorObject {
-    unsigned char unmodeled_00[0x10];
-    CursorCommandState *state; /* +0x10 */
+    XglTaskPrefix task;
+    CursorCommandState *state; /* ObjectTask.work */
 };
 
 /*
@@ -125,20 +120,16 @@ struct CursorCommandState {
     unsigned int flags;        /* +0x00 */
     unsigned int unmodeled_04; /* +0x04: objEnCurCreate clears it; read nowhere else */
     unsigned char unmodeled_08[0x70 - 0x08];
-    unsigned int unmodeled_70;     /* +0x70: curCmdSet zeroes it */
-    unsigned int unmodeled_74;     /* +0x74: curCmdSet zeroes it */
-    int selectActive;              /* +0x78: objDispEnCur draws the target's name only
-                                    * while 1 (`lw $16,0x78($2)` at 0x00a105c0) */
-    struct BattleUnit *targetUnit; /* +0x7C: the unit curTgtProc last
-                                    * pointed at (`lw $4,0x7C($6)` at
-                                    * 0x00a103e8, `sw $2,0x7C($3)` at
-                                    * 0x00a10450) */
-    int targetPosId;               /* +0x80: the position id curSel last requested
-                                    * (compared and rewritten there; objEnCurCreate
-                                    * clears it) */
-    unsigned char unmodeled_84[0x90 - 0x84];
-    CursorTransform transform; /* +0x90 */
+    unsigned int unmodeled_70;     /* +0x70: curCmdSet zeroes it (the command queue's word70) */
+    unsigned int unmodeled_74;     /* +0x74: curCmdSet zeroes it (the command queue's word74) */
+    int selectActive;              /* +0x78: objDispEnCur draws the target's name only while 1 */
+    int targetPosId;               /* the position id curSel last requested (+0x80 in the original) */
+    struct BattleUnit *targetUnit; /* the unit curTgtProc last pointed at (+0x7C in the original) */
+    unsigned char unmodeled_88[0x90 - 0x88];
+    CursorTransform transform; /* +0x90: the object transform of obj.c */
 };
+
+_Static_assert(__builtin_offsetof(CursorCommandState, transform) == 0x90, "the cursor transform is the work slot's");
 
 /* from src/math/ov01/w3-00a0f900-curcmdset/private.h (unit math-ov01-w3-00a0f900, function curCmdSet @ 0x00a0f900) */
 /*
@@ -151,12 +142,9 @@ struct CursorCommandState {
  *   are named as opaque words without invented field meanings.
  */
 struct CursorCommand {
-    /* unsigned: objCur's switch tests it with `beql $3,$0` and `sltiu
-     * $2,$3,0x4` (0x00a0f834/0x00a0f83c); as int it compiled to `blezl`
-     * and `slti`. */
     unsigned int selector;
-    int argument; /* +0x04: a position id, or a BattleUnit * (cast)
-                   * for the unit commands objCur handles */
+    int argument; /* +0x04: a position id, or a unit reference (x1_unitRefGet) for the unit
+                   * commands objCur handles */
     int word08;
     int word0c;
     int word10;
@@ -165,7 +153,5 @@ struct CursorCommand {
 /* from src/math/ov01/w3-00a0f900-curcmdset/curCmdSet.c (unit math-ov01-w3-00a0f900, function curCmdSet @ 0x00a0f900) */
 void x1_curCmdSet(CursorObject *x1_cursor, const CursorCommand *command);
 
-/* from src/math/ov01/w3-00a0f900-curcmdset/private.h (unit math-ov01-w3-00a0f900, function curCmdSet @ 0x00a0f900) */
-extern CursorCommand *x1_objCmdTailGet(CursorObject *x1_cursor);
 
 #endif /* SRC_OV01_BATTLE_INIT_H */

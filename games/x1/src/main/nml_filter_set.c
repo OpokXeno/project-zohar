@@ -33,7 +33,7 @@
  */
 
 /* The capture of the picture that the Gnosis filter takes without its capture switch. */
-#define NML_FILTER_CAPTURE_PICTURE 1
+#define NML_FILTER_CAPTURE_PICTURE X1_FRAME_CAPTURE_FILTER
 
 /* The picture's top left corner in the original's drawing coordinates, four fraction bits. */
 #define NML_FILTER_ORIGIN_X ((2048 - NML_FILTER_WIDTH / 2) * 16)

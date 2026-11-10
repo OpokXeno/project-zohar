@@ -7,6 +7,7 @@
 #include "main/xgl_font.h"
 #include "main/xgl_render.h"
 #include "x1_field_screens.h"
+#include "x1_window.h"
 #include "zohar/zlog.h"
 
 /* GameLoopState.debug_menu.fields.page is the pause mode: 0 shows the pause screen; once the
@@ -40,6 +41,9 @@
 #define PAUSE_CREDIT_U1 672
 #define PAUSE_CREDIT_V1 47
 #define PAUSE_CREDIT_DEPTH 0xFFFFFFFFu
+/* The palette of the credit inside the window texture, in blocks from where the set was
+ * loaded. */
+#define PAUSE_CREDIT_PALETTE 0x36C
 #define PAUSE_COLOR_NEUTRAL 0x80
 
 /* In-band font commands precede the English pause captions. */
@@ -90,22 +94,51 @@ static void DrawShadow(FontDrawCursor *x1_cursor, void *argument) {
  * Font-draw callback: the credit line that a snapshot carries. The original drew texels
  * (256, 27) to (672, 47) of the window texture, read as 8-bit indices through the palette at
  * block 0x36C of the set, as a sprite with blending on, the alpha test "greater than 0" and
- * the depth test "greater" at the largest depth.
- *
- * The twin of the window texture holds the window read through the palette at block 0x378,
- * which the toolkit uses, and the twin lookup has no palette among its keys. The credit is
- * left out until the twin has a window for its palette.
+ * the depth test "greater" at the largest depth. The twin of the window texture holds that
+ * window once for each palette the game reads it through.
  */
 static void DrawCredit(FontDrawCursor *x1_cursor, void *argument) {
     static int noted;
+    ZrImage *image;
+    ZrState state;
+    Zr2dVertex corners[2];
+    uint32_t rgba = x1_screen_rgba(PAUSE_COLOR_NEUTRAL, PAUSE_COLOR_NEUTRAL, PAUSE_COLOR_NEUTRAL, PAUSE_COLOR_NEUTRAL);
+    int width;
+    int height;
 
-    (void)x1_cursor;
     (void)argument;
-    if (!noted) {
-        noted = 1;
-        zlog_write(zlog_channel("x1"), ZLOG_INFO,
-                   "not drawn: the snapshot credit (no twin window of data\\endou\\cfwin.xtx with palette 0x36C)");
+    if (x1_cursor->frame == 0) {
+        return;
     }
+    image = x1_window_texture_palette(PAUSE_CREDIT_PALETTE, &width, &height);
+    if (image == 0) {
+        if (!noted) {
+            noted = 1;
+            zlog_write(zlog_channel("x1"), ZLOG_WARN,
+                       "the snapshot credit is not drawn: no picture of the window texture with palette 0x%x",
+                       PAUSE_CREDIT_PALETTE);
+        }
+        return;
+    }
+    zr_state_default(&state);
+    state.blend = ZR_BLEND_NORMAL;
+    state.alpha_test = ZR_ATEST_GREATER;
+    state.alpha_ref = 0;
+    state.alpha_fail = ZR_AFAIL_KEEP;
+    state.depth_test = ZR_DEPTH_GREATER;
+    state.depth_write = 1;
+    state.texture.kind = ZR_TEXTURE_IMAGE;
+    state.texture.image = image;
+    state.texture_function = ZR_TFX_MODULATE;
+    state.texture_alpha = 1;
+    state.filter_linear = 0;
+    zr_2d_set_state(x1_cursor->frame, &state);
+    x1_screen_vertex(&corners[0], PAUSE_CREDIT_X0, PAUSE_CREDIT_Y0, PAUSE_CREDIT_DEPTH, rgba,
+                     (float)PAUSE_CREDIT_U0 / (float)width, (float)PAUSE_CREDIT_V0 / (float)height);
+    x1_screen_vertex(&corners[1], PAUSE_CREDIT_X1, PAUSE_CREDIT_Y1, PAUSE_CREDIT_DEPTH, rgba,
+                     (float)PAUSE_CREDIT_U1 / (float)width, (float)PAUSE_CREDIT_V1 / (float)height);
+    zr_2d_sprite(x1_cursor->frame, corners);
+    x1_xglFontReloadTexture(x1_cursor, 0);
 }
 
 /*

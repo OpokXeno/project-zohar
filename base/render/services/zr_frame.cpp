@@ -232,21 +232,35 @@ void expand_state(const ZrState &s, int topology, std::vector<Variant> &out) {
     default: break;
     }
 
+    /* The mask takes the top bit of the source alpha: one draw per value of that bit, for a
+     * variant that draws without an alpha test of its own. */
+    auto push_from_alpha = [&out](const Variant &v) {
+        Variant set = v, clear = v;
+        set.params.alpha_test = ZR_ATEST_GEQUAL;
+        set.params.alpha_ref = 128;
+        set.desc.mask_write = ZR_MASK_WRITE_SET;
+        clear.params.alpha_test = ZR_ATEST_GEQUAL;
+        clear.params.alpha_ref = 128;
+        clear.params.alpha_test_invert = 1;
+        clear.desc.mask_write = ZR_MASK_WRITE_CLEAR;
+        out.push_back(set);
+        out.push_back(clear);
+    };
     if (s.alpha_test == ZR_ATEST_ALWAYS) {
-        if (s.mask_write == ZR_MASK_FROM_ALPHA) {
-            /* The mask takes the top bit of the source alpha: one draw per value of that bit. */
-            Variant set = base, clear = base;
-            set.params.alpha_test = ZR_ATEST_GEQUAL;
-            set.params.alpha_ref = 128;
-            set.desc.mask_write = ZR_MASK_WRITE_SET;
-            clear.params.alpha_test = ZR_ATEST_GEQUAL;
-            clear.params.alpha_ref = 128;
-            clear.params.alpha_test_invert = 1;
-            clear.desc.mask_write = ZR_MASK_WRITE_CLEAR;
-            out.push_back(set);
-            out.push_back(clear);
-        } else {
+        if (s.mask_write == ZR_MASK_FROM_ALPHA)
+            push_from_alpha(base);
+        else
             out.push_back(base);
+        return;
+    }
+    if (s.alpha_test == ZR_ATEST_NEVER) {
+        /* Every pixel fails. A failing pixel that writes the frame's alpha writes the mask
+         * from it too. */
+        if (has_fail) {
+            if (s.mask_write == ZR_MASK_FROM_ALPHA && s.alpha_fail == ZR_AFAIL_COLOR_ONLY)
+                push_from_alpha(fail);
+            else
+                out.push_back(fail);
         }
         return;
     }
@@ -257,12 +271,6 @@ void expand_state(const ZrState &s, int topology, std::vector<Variant> &out) {
             zlog_write(log_channel(), ZLOG_WARN,
                        "mask from alpha together with an alpha test is not mapped, the mask is kept");
         }
-    }
-    if (s.alpha_test == ZR_ATEST_NEVER) {
-        /* Every pixel fails. */
-        if (has_fail)
-            out.push_back(fail);
-        return;
     }
     Variant pass = base;
     pass.params.alpha_test = s.alpha_test;
@@ -431,8 +439,10 @@ void ZrContext::execute(ZrFrame *frame) {
                 break; /* an image that never received pixels draws nothing */
             if (texture && texture == pass_color)
                 break; /* a target is not its own texture */
+            ZrGpuDrawParams params = cmd.params;
+            params.texture_is_target = cmd.texture.kind == ZR_TEXTURE_CAPTURE || cmd.texture.kind == ZR_TEXTURE_AUX;
             zr_gpu_draw(gpu, zr_gpu_pipeline_get(gpu, &cmd.desc), texture, cmd.sampler, base + cmd.first, cmd.count,
-                        &cmd.params);
+                        &params);
             break;
         }
         case CmdType::Capture:

@@ -5,8 +5,6 @@
 #include "x1_picture.h"
 #include "zohar/zlog.h"
 
-#define X1_PENDING __attribute__((weak))
-
 /* The buffer of the window textures (main/window_tex_load.c): slot 0 is the field's window
  * texture, data\\endou\\cfwin.xtx, which WindowTexLoad reads to it. */
 unsigned char *x1_WindowTexAddrGet(int texture_slot);
@@ -41,19 +39,15 @@ ZrImage *x1_window_texture(int *width, int *height) {
     return image;
 }
 
+ZrImage *x1_window_texture_palette(unsigned int palette_block, int *width, int *height) {
+    const unsigned char *buffer = x1_WindowTexAddrGet(0);
+    X1TextureSet *set = buffer ? x1_picture_set(buffer) : 0;
+
+    return x1_texture_set_image_palette(set, X1_WINDOW_TEXTURE_BASE_BLOCK, X1_WINDOW_TEXTURE_BUFFER_WIDTH,
+                                        X1_TEXTURE_FORMAT_INDEX_8, palette_block, width, height);
+}
+
 /* The set belongs to the buffer it was read to (x1_picture.h), which closes it. */
 void x1_window_texture_close(void) {}
 
-/* The clip of the text belongs to the font module (main/xgl_font.c). */
-X1_PENDING void x1_font_clip(struct FontDrawCursor *x1_cursor, int x, int y, int width, int height) {
-    static int noted;
-    (void)x1_cursor;
-    (void)x;
-    (void)y;
-    (void)width;
-    (void)height;
-    if (!noted) {
-        noted = 1;
-        zlog_write(log_channel(), ZLOG_INFO, "not ported yet: the clip rectangle of window text");
-    }
-}
+/* The clip of the text belongs to the font module: x1_font_clip is in main/xgl_font.c. */

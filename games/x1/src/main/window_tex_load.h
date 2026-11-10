@@ -101,7 +101,6 @@ typedef struct {
     char rare_item_name[0x16];
 } UmnGunoRecord;
 
-extern x1_UmnDataBase UmnDataBaseStateData[1];
 extern int x1_MenuLoadCount;
 extern unsigned char x1_MenuBibrationAct;
 extern unsigned char x1_MenuBibrationCount;
