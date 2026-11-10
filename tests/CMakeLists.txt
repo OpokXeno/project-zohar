@@ -76,6 +76,12 @@ if(TARGET zohar_x1_main)
     target_link_libraries(test_x1_pad PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base)
     add_test(NAME test_x1_pad COMMAND test_x1_pad)
 
+    # The game's file layer against the user's converted data. Skipped when there is none.
+    add_executable(test_x1_files test_x1_files.c)
+    target_link_libraries(test_x1_files PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base)
+    add_test(NAME test_x1_files COMMAND test_x1_files)
+    set_tests_properties(test_x1_files PROPERTIES SKIP_RETURN_CODE 77)
+
     # Overlay data restore, with stand-in files compiled the way the overlays' files are.
     foreach(_ov 01 12)
         math(EXPR _number "${_ov}")

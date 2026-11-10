@@ -10,7 +10,7 @@
 #include "shared.h"
 #include "main/xgl_cd.h"
 #include "main/xgl_thread.h"
-#include "../../port/x1_files.h"
+#include "x1_files.h"
 #include "zohar/zfs.h"
 #include "zohar/zlog.h"
 #include "zohar/zp.h"
@@ -1259,8 +1259,7 @@ void x1_xglCdLoadOverlay(int overlay) {
 
 /* Read the archive directories again, after a disc change or a change of the hard disk's
  * state. The packs need no directory in the game's memory, so nothing is left to do. */
-void x1_xglCdArcCheck(void) {
-}
+void x1_xglCdArcCheck(void) {}
 
 /*
  * Resets the reader's state. The original also started the drive, copied SYSTEM.CNF for

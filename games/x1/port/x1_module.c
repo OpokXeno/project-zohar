@@ -5,6 +5,7 @@
  * they prove the path from the program to a presented frame, with the pack mounted, the
  * overlay data snapshot taken and the frame clock pacing the render thread. */
 #include "x1_module.h"
+#include "x1_files.h"
 #include "x1_overlay.h"
 #include "x1_port.h"
 
@@ -68,6 +69,7 @@ static void control_thread(void) {
 static int run(const ZGameRunArgs *args) {
     static void (*const entries[4])(void) = {render_thread, idle_thread, idle_thread, control_thread};
     session = args;
+    x1_files_set_system(args->files);
     x1_overlay_init();
     ZrtCoop *threads = zrt_coop_create(4, entries, 0);
     zrt_coop_set_main_turn(threads, main_turn, 0);

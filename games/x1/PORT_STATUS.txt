@@ -222,3 +222,12 @@ src/main/pause_menu_page_enemy.h
 src/main/tcamera.c
 src/main/xgl_pad.c
 src/main/xgl_pad.h
+src/main/xgl_cd.c
+src/main/xgl_cd.h
+src/main/xgl_timer0.c
+src/main/xgl_timer0.h
+src/main/xgl_hdd.c
+src/main/xgl_hdd.h
+include/main/xgl_cd.h
+include/main/xgl_hdd.h
+include/main/xgl_timer0.h

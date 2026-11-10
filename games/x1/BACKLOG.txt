@@ -1,17 +1,17 @@
 Backlog of the copied Episode I code, written by tools/port/x1_backlog.py.
 Each file is compiled for the host with the compiler policy for game code.
 
-files: 373, without errors: 182
+files: 373, without errors: 185
   assembly                       583 errors in   47 files
-  pointer size                  1107 errors in  137 files
+  pointer size                  1095 errors in  134 files
   static after extern             14 errors in    8 files
   missing header                   0 errors in    0 files
-  undeclared name                203 errors in   45 files
+  undeclared name                195 errors in   44 files
   conflicting declaration         15 errors in    7 files
   incompatible pointer            12 errors in    4 files
-  other                          117 errors in   30 files
+  other                          115 errors in   29 files
 
-development kit names that errors mention: 6
+development kit names that errors mention: 5
 
 Per file (errors by class: assembly, pointer size, static after extern, missing header, undeclared name, conflicting declaration, incompatible pointer, other):
   src/audio/rssd/rssdfunc.c                                0     4     0     0    13     0     0     0
@@ -203,11 +203,11 @@ Per file (errors by class: assembly, pointer size, static after extern, missing 
   src/main/xgl_1.c                                         0    33     0     0     0     0     0     0
   src/main/xgl_2.c                                        14    30     0     0     0     0     0     0
   src/main/xgl_camera.c                                    0     0     0     0     0     0     0     1
-  src/main/xgl_cd.c                                        0     7     0     0     8     0     0     0
+  src/main/xgl_cd.c                                        0     0     0     0     0     0     0     0
   src/main/xgl_dma.c                                       0     1     0     0     0     0     0     0
   src/main/xgl_flags.c                                     0     0     0     0     0     0     0     0
   src/main/xgl_font.c                                      0     8     0     0     0     1     0     2
-  src/main/xgl_hdd.c                                       0     3     0     0     0     0     0     2
+  src/main/xgl_hdd.c                                       0     0     0     0     0     0     0     0
   src/main/xgl_jpeg.c                                      2     0     0     0     0     0     0     0
   src/main/xgl_light.c                                     0     3     0     0     0     0     0     0
   src/main/xgl_mc.c                                        0     9     0     0     0     0     0     0
@@ -220,7 +220,7 @@ Per file (errors by class: assembly, pointer size, static after extern, missing 
   src/main/xgl_studio.c                                    0     0     0     0     0     0     0     0
   src/main/xgl_task.c                                      0     0     0     0     0     0     0     0
   src/main/xgl_thread.c                                    0     0     0     0     0     0     0     0
-  src/main/xgl_timer0.c                                    0     2     0     0     0     0     0     0
+  src/main/xgl_timer0.c                                    0     0     0     0     0     0     0     0
   src/main/xheap.c                                         0     0     0     0     0     0     0     0
   src/main/yajima_test.c                                   0     1     0     0     0     0     0     0
   src/main/yosikawa_test.c                                 0     0     0     0     0     0     0     0
@@ -388,7 +388,7 @@ Per file (errors by class: assembly, pointer size, static after extern, missing 
   src/ov12/xrg_sysinit.c                                   0     0     0     0     0     0     0     0
   src/ov12/xrg_v_log.c                                     0     0     0     0     0     0     0     0
 
-External data declared but defined in no source file: 93
+External data declared but defined in no source file: 94
   D_004ADE80  (declared in src/main/xgl_2.c)
   D_8000  (declared in src/main/game_disk_change.c)
   NewVu1AddEnvGsKick  (declared in src/main/nml_packet_add.c)
@@ -481,4 +481,5 @@ External data declared but defined in no source file: 93
   ssd_entry  (declared in src/audio/ssd/ssd_init.c)
   uwamonoUnusedFloat  (declared in src/main/init_uwamono_sys.c)
   uwamonoUnusedFloatNext  (declared in src/main/init_uwamono_sys.c)
+  x1_PadData  (declared in src/main/act_1.c)
   x1_dataAttGet  (declared in src/main/menu_shop.c)
