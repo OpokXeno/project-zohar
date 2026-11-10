@@ -1,7 +1,6 @@
 #ifndef INCLUDE_MAIN_NML_FILTER_SET_H
 #define INCLUDE_MAIN_NML_FILTER_SET_H
 
-#include "main/nml_packet_add.h"
 #include "main/nml_model_set.h"
 
 /* nmlFilterStealthMake allocates 31 sixteen-byte records. Its draw consumer
@@ -42,7 +41,18 @@ struct NmlStealthGeometry {
     union NmlStealthUV uv[14];
 };
 
+/* The passes of the model library's filters (src/main/nml_filter_set.c). Each draws into
+ * the frame being built, at the target the flush has open. */
+void x1_nmlFilterStealthMake(int partIndex, StudioCamera *camera, LayoutStore *model, float widthScale);
+void x1_nmlFilterSetPacket(LayoutStore *model, int count);
+void x1_nmlFilterSetFrameToBuffer(int displayBufferBase);
+void x1_nmlFilterSetBufferToFrame(int frameBufferBase);
+void x1_nmlFilterSetBufferRender(float opacity);
+void x1_nmlFilterSetFrameAlphaClear(void);
 void x1_nmlFilterSetTexClear(int frameBase);
+void x1_nmlFilterBackClear(void);
+void x1_nmlFilterSetFlatRender(LayoutStore *model);
 void x1_nmlFilterSetTexFillDraw(int frameBase, LayoutStore *model);
+int x1_nmlFilterSetVolumeCubeRender(Vector4 *minimum, Vector4 *maximum);
 
 #endif /* INCLUDE_MAIN_NML_FILTER_SET_H */
