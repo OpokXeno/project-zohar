@@ -26,6 +26,14 @@ enum {
 /* ---- Pack writer ---- */
 typedef struct ZpkWriter ZpkWriter;
 ZpkWriter *zpk_writer_create(const char *path, uint32_t kind, const uint8_t identity[16], int compression_level);
+/* Like zpk_writer_create, but the work survives an interruption. The pack is written as
+ * path + ".part" with a journal beside it, and the last call renames it. When both files of an
+ * earlier run exist, the writer continues after the last complete entry of that run. */
+ZpkWriter *zpk_writer_open_resumable(const char *path, uint32_t kind, const uint8_t identity[16],
+                                     int compression_level);
+/* True when the writer already holds an entry with this key and tag (from an earlier run). */
+bool zpk_writer_has(const ZpkWriter *w, const char *key, uint32_t tag);
+uint64_t zpk_writer_entry_count(const ZpkWriter *w);
 /* Adds a whole entry from memory. */
 int zpk_writer_add(ZpkWriter *w, const char *key, const void *data, size_t size, uint32_t tag, uint32_t flags);
 /* Adds an entry in pieces, for data that does not fit in memory. */

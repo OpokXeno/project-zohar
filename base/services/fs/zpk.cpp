@@ -9,11 +9,13 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <set>
 #include <string>
 #include <vector>
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
+#include <io.h>
 #include <windows.h>
 #else
 #include <fcntl.h>
@@ -84,6 +86,9 @@ struct ZpkWriter {
     XXH3_state_t *hash_state = nullptr;
     ZSTD_CCtx *cctx = nullptr;
     bool failed = false;
+    std::string final_path;       /* set for a resumable writer: the name the finished pack gets */
+    std::FILE *journal = nullptr; /* one record per complete entry */
+    std::set<std::pair<std::string, uint32_t>> known;
 
     bool write(const void *data, size_t size) {
         if (std::fwrite(data, 1, size, file) != size) {
@@ -121,6 +126,151 @@ struct ZpkWriter {
         return ok;
     }
 };
+
+/* Journal record: u32 mark, u32 key length, key bytes, u64 size, u32 tag, u32 flags, hash[16],
+ * u32 chunk count, chunks (u64 offset, u32 stored), u64 XXH3-64 of everything before it. */
+static const uint32_t kJournalMark = 0x4A4B505Au; /* "ZPKJ" */
+
+static bool journal_append(ZpkWriter *w, const WriterEntry &e) {
+    std::vector<uint8_t> record;
+    auto push = [&](const void *data, size_t size) {
+        const uint8_t *bytes = static_cast<const uint8_t *>(data);
+        record.insert(record.end(), bytes, bytes + size);
+    };
+    uint8_t number[8];
+    put_u32(number, kJournalMark);
+    push(number, 4);
+    put_u32(number, static_cast<uint32_t>(e.key.size()));
+    push(number, 4);
+    push(e.key.data(), e.key.size());
+    put_u64(number, e.size);
+    push(number, 8);
+    put_u32(number, e.tag);
+    push(number, 4);
+    put_u32(number, e.flags);
+    push(number, 4);
+    push(e.content_hash, 16);
+    put_u32(number, static_cast<uint32_t>(e.chunks.size()));
+    push(number, 4);
+    for (const ChunkRecord &c : e.chunks) {
+        put_u64(number, c.offset);
+        push(number, 8);
+        put_u32(number, c.stored);
+        push(number, 4);
+    }
+    put_u64(number, XXH3_64bits(record.data(), record.size()));
+    push(number, 8);
+    /* The entry's data reaches the disk before the journal says that it is complete. */
+    if (std::fflush(w->file) != 0)
+        return false;
+    return std::fwrite(record.data(), 1, record.size(), w->journal) == record.size() && std::fflush(w->journal) == 0;
+}
+
+/* Reads the complete records of a journal. Returns the file position after the last entry's data. */
+static uint64_t journal_load(const std::string &journal_path, std::vector<WriterEntry> &entries) {
+    std::FILE *f = std::fopen(journal_path.c_str(), "rb");
+    if (!f)
+        return 0;
+    std::vector<uint8_t> data;
+    uint8_t buffer[65536];
+    size_t n;
+    while ((n = std::fread(buffer, 1, sizeof(buffer), f)) > 0)
+        data.insert(data.end(), buffer, buffer + n);
+    std::fclose(f);
+    uint64_t end_of_data = kHeaderSize;
+    size_t pos = 0;
+    while (pos + 8 <= data.size() && get_u32(&data[pos]) == kJournalMark) {
+        size_t start = pos;
+        size_t key_length = get_u32(&data[pos + 4]);
+        pos += 8;
+        if (pos + key_length + 8 + 4 + 4 + 16 + 4 > data.size())
+            break;
+        WriterEntry e;
+        e.key.assign(reinterpret_cast<const char *>(&data[pos]), key_length);
+        pos += key_length;
+        e.size = get_u64(&data[pos]);
+        e.tag = get_u32(&data[pos + 8]);
+        e.flags = get_u32(&data[pos + 12]);
+        std::memcpy(e.content_hash, &data[pos + 16], 16);
+        size_t chunk_count = get_u32(&data[pos + 32]);
+        pos += 36;
+        if (chunk_count > (1u << 24) || pos + chunk_count * 12 + 8 > data.size())
+            break;
+        for (size_t i = 0; i < chunk_count; i++) {
+            e.chunks.push_back({get_u64(&data[pos]), get_u32(&data[pos + 8])});
+            pos += 12;
+        }
+        if (get_u64(&data[pos]) != XXH3_64bits(&data[start], pos - start))
+            break; /* the run stopped inside this record */
+        pos += 8;
+        e.key_hash = XXH3_64bits(e.key.data(), e.key.size());
+        for (const ChunkRecord &c : e.chunks)
+            end_of_data = std::max<uint64_t>(end_of_data, c.offset + (c.stored & ~kChunkRawBit));
+        entries.push_back(std::move(e));
+    }
+    return end_of_data;
+}
+
+ZpkWriter *zpk_writer_open_resumable(const char *path, uint32_t kind, const uint8_t identity[16],
+                                     int compression_level) {
+    std::string part = std::string(path) + ".part", journal_path = std::string(path) + ".journal";
+    std::vector<WriterEntry> entries;
+    uint64_t resume_at = journal_load(journal_path, entries);
+    std::FILE *existing = entries.empty() ? nullptr : std::fopen(part.c_str(), "rb+");
+    ZpkWriter *w;
+    if (existing) {
+        /* Continue: keep the entries the journal vouches for and write after them. */
+        w = new ZpkWriter();
+        w->file = existing;
+        w->path = part;
+        w->kind = kind;
+        if (identity)
+            std::memcpy(w->identity, identity, 16);
+        w->level = compression_level > 0 ? compression_level : 3;
+        w->hash_state = XXH3_createState();
+        w->cctx = ZSTD_createCCtx();
+        w->pending.reserve(ZPK_CHUNK_SIZE);
+        for (const WriterEntry &e : entries)
+            w->known.insert({e.key, e.tag});
+        w->entries = std::move(entries);
+        w->position = resume_at;
+#ifdef _WIN32
+        if (_fseeki64(existing, static_cast<long long>(resume_at), SEEK_SET) != 0)
+            w->failed = true;
+#else
+        if (fseeko(existing, static_cast<off_t>(resume_at), SEEK_SET) != 0)
+            w->failed = true;
+#endif
+        /* The journal is rewritten with the records that were complete, dropping a torn tail. */
+        w->journal = std::fopen(journal_path.c_str(), "wb");
+        if (!w->journal) {
+            w->failed = true;
+        } else {
+            std::vector<WriterEntry> kept = w->entries;
+            for (const WriterEntry &e : kept) {
+                if (!journal_append(w, e))
+                    w->failed = true;
+            }
+        }
+    } else {
+        w = zpk_writer_create(part.c_str(), kind, identity, compression_level);
+        if (!w)
+            return nullptr;
+        w->journal = std::fopen(journal_path.c_str(), "wb");
+        if (!w->journal)
+            w->failed = true;
+    }
+    w->final_path = path;
+    return w;
+}
+
+bool zpk_writer_has(const ZpkWriter *w, const char *key, uint32_t tag) {
+    return w->known.count({key, tag}) != 0;
+}
+
+uint64_t zpk_writer_entry_count(const ZpkWriter *w) {
+    return w->entries.size();
+}
 
 ZpkWriter *zpk_writer_create(const char *path, uint32_t kind, const uint8_t identity[16], int compression_level) {
     std::FILE *file = std::fopen(path, "wb");
@@ -181,6 +331,9 @@ int zpk_writer_end(ZpkWriter *w) {
     XXH128_canonicalFromHash(&canonical, XXH3_128bits_digest(w->hash_state));
     std::memcpy(w->entries.back().content_hash, canonical.digest, 16);
     w->open_entry = false;
+    w->known.insert({w->entries.back().key, w->entries.back().tag});
+    if (ok && w->journal)
+        ok = journal_append(w, w->entries.back());
     return ok ? Z_OK : Z_ERROR_IO;
 }
 
@@ -195,6 +348,8 @@ int zpk_writer_add(ZpkWriter *w, const char *key, const void *data, size_t size,
 static void writer_free(ZpkWriter *w) {
     if (w->file)
         std::fclose(w->file);
+    if (w->journal)
+        std::fclose(w->journal);
     XXH3_freeState(w->hash_state);
     ZSTD_freeCCtx(w->cctx);
     delete w;
@@ -202,8 +357,11 @@ static void writer_free(ZpkWriter *w) {
 
 void zpk_writer_abort(ZpkWriter *w) {
     std::string path = w->path;
+    std::string journal_path = w->final_path.empty() ? "" : w->final_path + ".journal";
     writer_free(w);
     std::remove(path.c_str());
+    if (!journal_path.empty())
+        std::remove(journal_path.c_str());
 }
 
 int zpk_writer_finish(ZpkWriter *w) {
@@ -275,11 +433,26 @@ int zpk_writer_finish(ZpkWriter *w) {
     std::memcpy(header + 40, w->identity, 16);
     ok = ok && std::fseek(w->file, 0, SEEK_SET) == 0 && std::fwrite(header, 1, kHeaderSize, w->file) == kHeaderSize;
     ok = ok && std::fflush(w->file) == 0;
+    /* A resumed run may have left bytes of the interrupted entry after the index. */
+    if (ok && !w->final_path.empty()) {
+#ifdef _WIN32
+        ok = _chsize_s(_fileno(w->file), static_cast<long long>(index_offset + packed_size)) == 0;
+#else
+        ok = ftruncate(fileno(w->file), static_cast<off_t>(index_offset + packed_size)) == 0;
+#endif
+    }
     if (!ok) {
         zpk_writer_abort(w);
         return Z_ERROR_IO;
     }
+    std::string part = w->path, final_path = w->final_path;
     writer_free(w);
+    if (!final_path.empty()) {
+        std::remove(final_path.c_str());
+        if (std::rename(part.c_str(), final_path.c_str()) != 0)
+            return Z_ERROR_IO;
+        std::remove((final_path + ".journal").c_str());
+    }
     return Z_OK;
 }
 

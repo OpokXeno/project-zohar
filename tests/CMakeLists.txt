@@ -50,3 +50,6 @@ if(Python3_FOUND)
     add_test(NAME legal_scan_binary COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/legal_scan.py binary
              $<TARGET_FILE:zohar> $<TARGET_FILE:zconv> $<TARGET_FILE:zimgcmp>)
 endif()
+
+zohar_test(test_x1_convert test_x1_convert.cpp)
+target_link_libraries(test_x1_convert PRIVATE zohar_x1_convert)
