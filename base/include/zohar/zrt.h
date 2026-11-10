@@ -56,6 +56,10 @@ void zrt_clock_wait_frame(int fields_per_frame, int *late);
 void zrt_clock_restart(void);
 /* Logic frames counted since the start. */
 uint64_t zrt_clock_frame_count(void);
+/* The time that the frames of the step mode have lasted so far: the sum of the fields each of
+ * them asked for. It stands in for the wall clock in a deterministic run and does not move in
+ * the other modes. */
+uint64_t zrt_clock_step_ns(void);
 
 /* ---- Float mode ----
  * Game code runs with the console's float behavior where the processor can provide it:

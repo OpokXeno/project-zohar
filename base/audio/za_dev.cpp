@@ -4,18 +4,68 @@
 
 #include <SDL3/SDL.h>
 
+#include <algorithm>
 #include <atomic>
+#include <cstdio>
+#include <cstring>
+#include <mutex>
 #include <vector>
 
 struct ZaDevice {
     ZaBank *bank = nullptr;
-    SDL_AudioStream *stream = nullptr;
+    SDL_AudioStream *stream = nullptr; /* null for a stepped device */
     std::atomic<uint64_t> frames_given{0};
     std::atomic<float> volume{1.0f};
     std::vector<int16_t> buffer;
+    /* Stepped devices only. */
+    uint64_t opened_at_ns = 0;  /* the program time when the device opened */
+    uint64_t frames_due = 0;    /* the frames that the program time has called for so far */
+    bool paused = false;
+    std::FILE *wav = nullptr;
+    uint64_t wav_frames = 0;
 };
 
 namespace {
+
+/* The stepped output's settings and its open devices. */
+struct Stepped {
+    std::mutex mutex;
+    bool enabled = false;
+    std::FILE *wav = nullptr; /* handed to the first device that opens */
+    uint64_t time_ns = 0;
+    std::vector<ZaDevice *> devices;
+} g_stepped;
+
+void put_u32(uint8_t *out, uint32_t v) {
+    for (int i = 0; i < 4; i++)
+        out[i] = static_cast<uint8_t>(v >> (8 * i));
+}
+
+/* The header of a 16-bit stereo WAV file holding the given number of frames. */
+void write_wav_header(std::FILE *f, uint64_t frames) {
+    uint64_t bytes64 = frames * 4;
+    uint32_t bytes = bytes64 > 0xffffffffull - 36 ? 0xffffffffu - 36 : static_cast<uint32_t>(bytes64);
+    uint8_t h[44] = {'R', 'I', 'F', 'F', 0, 0, 0, 0, 'W', 'A', 'V', 'E', 'f', 'm', 't', ' ', 16, 0, 0, 0, 1, 0, 2, 0};
+    put_u32(h + 4, 36 + bytes);
+    put_u32(h + 24, ZA_DEV_SAMPLE_RATE);
+    put_u32(h + 28, ZA_DEV_SAMPLE_RATE * 4);
+    h[32] = 4;
+    h[34] = 16;
+    std::memcpy(h + 36, "data", 4);
+    put_u32(h + 40, bytes);
+    std::fseek(f, 0, SEEK_SET);
+    std::fwrite(h, 1, sizeof(h), f);
+    std::fseek(f, 0, SEEK_END);
+}
+
+void apply_volume(ZaDevice *d, int frames) {
+    float volume = d->volume.load(std::memory_order_relaxed);
+    if (volume < 0.999f) {
+        for (int i = 0; i < frames * 2; i++)
+            d->buffer[static_cast<size_t>(i)] =
+                static_cast<int16_t>(static_cast<float>(d->buffer[static_cast<size_t>(i)]) * volume);
+    }
+}
 
 /* The system asks for more sound: render it from the bank on this thread. */
 void SDLCALL feed(void *user, SDL_AudioStream *stream, int additional_amount, int) {
@@ -26,12 +76,7 @@ void SDLCALL feed(void *user, SDL_AudioStream *stream, int additional_amount, in
     if (d->buffer.size() < static_cast<size_t>(frames) * 2)
         d->buffer.resize(static_cast<size_t>(frames) * 2);
     za_bank_render(d->bank, d->buffer.data(), frames);
-    float volume = d->volume.load(std::memory_order_relaxed);
-    if (volume < 0.999f) {
-        for (int i = 0; i < frames * 2; i++)
-            d->buffer[static_cast<size_t>(i)] =
-                static_cast<int16_t>(static_cast<float>(d->buffer[static_cast<size_t>(i)]) * volume);
-    }
+    apply_volume(d, frames);
     SDL_PutAudioStreamData(stream, d->buffer.data(), frames * 4);
     d->frames_given.fetch_add(static_cast<uint64_t>(frames));
 }
@@ -39,6 +84,18 @@ void SDLCALL feed(void *user, SDL_AudioStream *stream, int additional_amount, in
 } // namespace
 
 ZaDevice *za_dev_open(ZaBank *bank) {
+    {
+        std::lock_guard<std::mutex> lock(g_stepped.mutex);
+        if (g_stepped.enabled) {
+            ZaDevice *d = new ZaDevice();
+            d->bank = bank;
+            d->opened_at_ns = g_stepped.time_ns;
+            d->wav = g_stepped.wav;
+            g_stepped.wav = nullptr;
+            g_stepped.devices.push_back(d);
+            return d;
+        }
+    }
     if (!SDL_WasInit(SDL_INIT_AUDIO) && !SDL_InitSubSystem(SDL_INIT_AUDIO)) {
         zlog_write(zlog_channel("audio"), ZLOG_WARN, "no audio system: %s", SDL_GetError());
         return nullptr;
@@ -62,11 +119,25 @@ ZaDevice *za_dev_open(ZaBank *bank) {
 void za_dev_close(ZaDevice *d) {
     if (!d)
         return;
+    if (!d->stream) {
+        std::lock_guard<std::mutex> lock(g_stepped.mutex);
+        auto &list = g_stepped.devices;
+        list.erase(std::remove(list.begin(), list.end(), d), list.end());
+        if (d->wav)
+            std::fclose(d->wav);
+        delete d;
+        return;
+    }
     SDL_DestroyAudioStream(d->stream);
     delete d;
 }
 
 void za_dev_pause(ZaDevice *d, bool paused) {
+    if (!d->stream) {
+        std::lock_guard<std::mutex> lock(g_stepped.mutex);
+        d->paused = paused;
+        return;
+    }
     if (paused)
         SDL_PauseAudioStreamDevice(d->stream);
     else
@@ -78,6 +149,8 @@ void za_dev_set_volume(ZaDevice *d, float volume) {
 }
 
 uint64_t za_dev_played_ns(ZaDevice *d) {
+    if (!d->stream)
+        return d->frames_given.load() * 1000000000ull / ZA_DEV_SAMPLE_RATE;
     uint64_t given = d->frames_given.load();
     int queued_bytes = SDL_GetAudioStreamQueued(d->stream);
     uint64_t queued = queued_bytes > 0 ? static_cast<uint64_t>(queued_bytes) / 4 : 0;
@@ -87,4 +160,56 @@ uint64_t za_dev_played_ns(ZaDevice *d) {
 
 uint64_t za_dev_clock_source(void *user) {
     return za_dev_played_ns(static_cast<ZaDevice *>(user));
+}
+
+int za_dev_set_stepped(bool stepped, const char *wav_path) {
+    std::lock_guard<std::mutex> lock(g_stepped.mutex);
+    g_stepped.enabled = stepped;
+    if (g_stepped.wav) {
+        std::fclose(g_stepped.wav);
+        g_stepped.wav = nullptr;
+    }
+    if (stepped && wav_path && *wav_path) {
+        g_stepped.wav = std::fopen(wav_path, "wb");
+        if (!g_stepped.wav)
+            return Z_ERROR_IO;
+        write_wav_header(g_stepped.wav, 0);
+    }
+    return Z_OK;
+}
+
+void za_dev_step_to(uint64_t time_ns) {
+    std::lock_guard<std::mutex> lock(g_stepped.mutex);
+    if (time_ns > g_stepped.time_ns)
+        g_stepped.time_ns = time_ns;
+    for (ZaDevice *d : g_stepped.devices) {
+        uint64_t elapsed = g_stepped.time_ns - d->opened_at_ns;
+        /* Seconds and the remainder apart, so the product cannot overflow. */
+        uint64_t due = elapsed / 1000000000ull * ZA_DEV_SAMPLE_RATE +
+                       elapsed % 1000000000ull * ZA_DEV_SAMPLE_RATE / 1000000000ull;
+        if (due <= d->frames_due)
+            continue;
+        uint64_t count = due - d->frames_due;
+        d->frames_due = due;
+        if (d->paused)
+            continue;
+        while (count > 0) {
+            int frames = count > 4096 ? 4096 : static_cast<int>(count);
+            if (d->buffer.size() < static_cast<size_t>(frames) * 2)
+                d->buffer.resize(static_cast<size_t>(frames) * 2);
+            za_bank_render(d->bank, d->buffer.data(), frames);
+            apply_volume(d, frames);
+            if (d->wav) {
+                std::fwrite(d->buffer.data(), 4, static_cast<size_t>(frames), d->wav);
+                d->wav_frames += static_cast<uint64_t>(frames);
+            }
+            d->frames_given.fetch_add(static_cast<uint64_t>(frames));
+            count -= static_cast<uint64_t>(frames);
+        }
+        /* The sizes in the header are kept current: the process may end without closing the device. */
+        if (d->wav) {
+            write_wav_header(d->wav, d->wav_frames);
+            std::fflush(d->wav);
+        }
+    }
 }

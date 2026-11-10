@@ -78,6 +78,9 @@ int zfs_mount_pack(ZfsSystem *fs, const char *pack_path, int priority, ZpkPack *
 int zfs_mount_folder(ZfsSystem *fs, const char *folder, int priority, uint32_t flags);
 /* Selects which disc's entries are visible besides the common ones (tag 0). */
 void zfs_set_disc(ZfsSystem *fs, uint32_t disc_tag);
+/* For deterministic runs: an asynchronous read is complete when it is polled the first time
+ * (the poll waits for it), so the number of polls a read takes does not depend on the disk. */
+void zfs_set_reads_complete_at_poll(ZfsSystem *fs, bool enabled);
 
 ZfsFile *zfs_open(ZfsSystem *fs, const char *game_path); /* null if absent */
 int64_t zfs_size(ZfsFile *file);

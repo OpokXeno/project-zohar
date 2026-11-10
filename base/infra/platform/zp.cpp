@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstring>
 #include <ctime>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -433,7 +434,27 @@ void zp_sleep_until_ns(uint64_t t) {
     }
 }
 
+namespace {
+std::mutex g_fixed_clock_mutex;
+bool g_fixed_clock_set = false;
+ZpDateTime g_fixed_clock;
+} // namespace
+
+void zp_wall_clock_fix(const ZpDateTime *at) {
+    std::lock_guard<std::mutex> lock(g_fixed_clock_mutex);
+    g_fixed_clock_set = at != nullptr;
+    if (at)
+        g_fixed_clock = *at;
+}
+
 void zp_wall_clock(ZpDateTime *out) {
+    {
+        std::lock_guard<std::mutex> lock(g_fixed_clock_mutex);
+        if (g_fixed_clock_set) {
+            *out = g_fixed_clock;
+            return;
+        }
+    }
     std::time_t now = std::time(nullptr);
     std::tm local{};
 #ifdef _WIN32

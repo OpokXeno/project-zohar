@@ -5,6 +5,7 @@
 #include "zohar/zlog.h"
 #include "zohar/zp.h"
 
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 
@@ -27,6 +28,41 @@ std::string app_pack_path(const ZGameModule *game) {
         return game->main_pack;
     return std::string(folder) + game->id + "/" + game->main_pack;
 }
+
+namespace {
+
+const char kHelp[] = "Usage: zohar [options]\n"
+                     "Without --game the launcher opens.\n"
+                     "\n"
+                     "  --game ID              run the game ID (x1) instead of the launcher\n"
+                     "  --pack FILE            mount this main pack instead of the one in the data folder\n"
+                     "  --data-dir DIR         root of the user folders (settings, saves, data)\n"
+                     "  --backend NAME         graphics backend: default, vulkan, opengl, metal, dx12\n"
+                     "  --overlay              open with the debug overlay shown (F1 toggles it)\n"
+                     "  --hidden               do not show the window\n"
+                     "  --frames N             stop after N frames and check the run: the exit status is an\n"
+                     "                         error when fewer frames ran or graphics errors were counted\n"
+                     "  --launcher-frames N    show the launcher for N frames, then check and quit\n"
+                     "  --replay FILE          play an input recording (.zrec) instead of the devices\n"
+                     "  --step                 deterministic run: every frame is on time and nothing waits for\n"
+                     "                         the wall clock, so a hidden run goes as fast as it can. The sound\n"
+                     "                         is mixed one frame's worth per frame and not played, file reads\n"
+                     "                         finish at their first poll and the date is fixed\n"
+                     "  --audio-out FILE.wav   with --step: write the mixed sound to a WAV file\n"
+                     "  --capture FILE         write the game picture to FILE, PPM or PNG by the extension.\n"
+                     "                         A %d in FILE (or %05d and the like) becomes the frame number\n"
+                     "  --capture-frame N      the frame of a single capture (0 for the first)\n"
+                     "  --capture-every N      a capture every N frames\n"
+                     "  --capture-frames A,B   captures of the listed frames\n"
+                     "  --state-hash           print at exit one line with the frame count, a hash of the last\n"
+                     "                         picture and a hash of the game memory, to compare runs\n"
+                     "  --help                 show this text\n"
+                     "\n"
+                     "Example of a fast check of a recording:\n"
+                     "  zohar --game x1 --pack out/x1/main.zpk --data-dir /tmp/run --hidden --step --frames 8000\n"
+                     "        --replay run.zrec --capture /tmp/run/f%05d.png --capture-every 200 --state-hash\n";
+
+} // namespace
 
 int main(int argc, char **argv) {
     zlog_add_console_sink();
@@ -56,6 +92,29 @@ int main(int argc, char **argv) {
             args.hidden = true;
         else if (!std::strcmp(argv[i], "--replay"))
             args.replay = value();
+        else if (!std::strcmp(argv[i], "--capture-every"))
+            args.capture_every = std::atoi(value());
+        else if (!std::strcmp(argv[i], "--capture-frames")) {
+            const char *list = value();
+            while (*list) {
+                char *end = nullptr;
+                long frame = std::strtol(list, &end, 10);
+                if (end == list)
+                    break;
+                args.capture_frames.push_back(static_cast<int>(frame));
+                list = *end == ',' ? end + 1 : end;
+            }
+        } else if (!std::strcmp(argv[i], "--step"))
+            args.step = true;
+        else if (!std::strcmp(argv[i], "--audio-out"))
+            args.audio_out = value();
+        else if (!std::strcmp(argv[i], "--state-hash"))
+            args.state_hash = true;
+        else if (!std::strcmp(argv[i], "--help") || !std::strcmp(argv[i], "-h")) {
+            std::fputs(kHelp, stdout);
+            return 0;
+        } else
+            std::fprintf(stderr, "unknown option '%s' is ignored, see --help\n", argv[i]);
     }
     return args.game.empty() ? app_run_launcher(args) : app_run_session(args);
 }

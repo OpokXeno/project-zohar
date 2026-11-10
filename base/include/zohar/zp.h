@@ -125,6 +125,9 @@ uint64_t zp_time_ns(void); /* monotonic */
 /* Sleeps until the monotonic time t without spinning for more than the last fraction of a millisecond. */
 void zp_sleep_until_ns(uint64_t t);
 void zp_wall_clock(ZpDateTime *out);
+/* For deterministic runs: zp_wall_clock gives this date and time from now on instead of the
+ * system's. Null gives the system's back. */
+void zp_wall_clock_fix(const ZpDateTime *at);
 
 /* Writes the folder with a trailing separator, creating it if needed. */
 int zp_path(int which, char *out, size_t size);

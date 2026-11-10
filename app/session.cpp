@@ -1,6 +1,7 @@
 /* A game session: one run of a game in this process. */
 #include "app.h"
 
+#include "zohar/za_dev.h"
 #include "zohar/zcfg.h"
 #include "zohar/zdbg.h"
 #include "zohar/zi.h"
@@ -10,9 +11,15 @@
 #include "zohar/zr.h"
 #include "zohar/zrt.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <vector>
+
+#define STB_IMAGE_WRITE_STATIC
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#include <stb_image_write.h>
+#include <xxhash.h>
 
 namespace {
 
@@ -28,9 +35,121 @@ struct Session {
     ZcfgOption *opt_mode = nullptr;
     int log = 0;
     uint64_t last_turn_ns = 0;
+    bool step = false;
     std::string capture_path;
-    uint64_t capture_frame = 0;
+    std::vector<uint64_t> capture_frames; /* the listed frames to capture, in order */
+    size_t capture_next = 0;              /* the first of them not written yet */
+    uint64_t capture_every = 0;           /* one capture every this many frames, 0 for none */
+    uint64_t capture_every_next = 0;      /* the next of those, 0 for none */
 };
+
+/* The capture path with the frame number in place of a %d (with an optional zero-padded width). */
+std::string capture_name(const std::string &pattern, uint64_t frame) {
+    size_t at = pattern.find('%');
+    while (at != std::string::npos) {
+        size_t end = at + 1;
+        while (end < pattern.size() && pattern[end] >= '0' && pattern[end] <= '9')
+            end++;
+        if (end < pattern.size() && pattern[end] == 'd') {
+            char number[32];
+            std::snprintf(number, sizeof(number), ("%" + pattern.substr(at + 1, end - at - 1) + "llu").c_str(),
+                          static_cast<unsigned long long>(frame));
+            return pattern.substr(0, at) + number + pattern.substr(end + 1);
+        }
+        at = pattern.find('%', at + 1);
+    }
+    return pattern;
+}
+
+bool ends_with(const std::string &text, const char *suffix) {
+    size_t n = std::strlen(suffix);
+    if (text.size() < n)
+        return false;
+    for (size_t i = 0; i < n; i++) {
+        char c = text[text.size() - n + i];
+        if (c >= 'A' && c <= 'Z')
+            c = static_cast<char>(c - 'A' + 'a');
+        if (c != suffix[i])
+            return false;
+    }
+    return true;
+}
+
+/* The game target of the last executed frame, RGBA. Empty when it cannot be read. */
+std::vector<uint8_t> read_game_picture(ZrContext *render) {
+    std::vector<uint8_t> rgba(static_cast<size_t>(ZR_GAME_WIDTH) * ZR_GAME_HEIGHT * 4);
+    if (zr_target_read(render, 0, 0, ZR_GAME_WIDTH, ZR_GAME_HEIGHT, rgba.data()) != Z_OK)
+        rgba.clear();
+    return rgba;
+}
+
+/* Writes the picture as PNG when the name ends in .png, as PPM otherwise. */
+void write_picture(const std::string &path, const std::vector<uint8_t> &rgba, int log) {
+    std::vector<uint8_t> rgb(static_cast<size_t>(ZR_GAME_WIDTH) * ZR_GAME_HEIGHT * 3);
+    for (size_t i = 0, j = 0; i < rgba.size(); i += 4, j += 3)
+        std::memcpy(&rgb[j], &rgba[i], 3);
+    bool written = false;
+    if (ends_with(path, ".png")) {
+        written = stbi_write_png(path.c_str(), ZR_GAME_WIDTH, ZR_GAME_HEIGHT, 3, rgb.data(), ZR_GAME_WIDTH * 3) != 0;
+    } else if (std::FILE *f = std::fopen(path.c_str(), "wb")) {
+        std::fprintf(f, "P6\n%d %d\n255\n", ZR_GAME_WIDTH, ZR_GAME_HEIGHT);
+        written = std::fwrite(rgb.data(), 1, rgb.size(), f) == rgb.size();
+        written = std::fclose(f) == 0 && written;
+    }
+    if (!written)
+        zlog_write(log, ZLOG_WARN, "the capture '%s' could not be written", path.c_str());
+}
+
+/* Writes the captures that are due once the given number of frames has been drawn. A capture
+ * whose frame went by between two turns gets the picture of the frame drawn last. */
+void take_captures(Session *s, uint64_t frames) {
+    std::vector<uint8_t> rgba;
+    for (;;) {
+        uint64_t due = UINT64_MAX;
+        if (s->capture_next < s->capture_frames.size())
+            due = s->capture_frames[s->capture_next];
+        if (s->capture_every_next > 0 && s->capture_every_next < due)
+            due = s->capture_every_next;
+        if (due > frames)
+            return;
+        if (rgba.empty())
+            rgba = read_game_picture(s->render);
+        if (!rgba.empty())
+            write_picture(capture_name(s->capture_path, due), rgba, s->log);
+        while (s->capture_next < s->capture_frames.size() && s->capture_frames[s->capture_next] <= due)
+            s->capture_next++;
+        if (s->capture_every_next == due)
+            s->capture_every_next += s->capture_every;
+    }
+}
+
+/* A hash of the game memory in use that does not depend on where the process's memory lies.
+ * Runtime structures in the range hold host pointers, and their values change from run to run
+ * with address space randomisation. Every aligned 64-bit word that has the form of a user space
+ * pointer is therefore hashed as a marker, with its offset when it points into the range. */
+uint64_t hash_game_memory(size_t bytes) {
+    const uint8_t *base = static_cast<const uint8_t *>(zmem_range_base());
+    uintptr_t first = reinterpret_cast<uintptr_t>(base);
+    uintptr_t last = first + zmem_range_size();
+    XXH3_state_t *state = XXH3_createState();
+    XXH3_64bits_reset(state);
+    std::vector<uint64_t> words(8192);
+    for (size_t at = 0; at < bytes; at += words.size() * 8) {
+        size_t n = std::min(words.size() * 8, bytes - at);
+        std::memcpy(words.data(), base + at, n);
+        for (size_t i = 0; i < n / 8; i++) {
+            uint64_t w = words[i];
+            if (w >= first && w < last)
+                words[i] = 0x5a4d454d00000000ull | (w - first); /* a pointer into the range */
+            else if (w >= 0x100000000000ull && w < 0x800000000000ull)
+                words[i] = 0x5a484f5354000000ull; /* a pointer elsewhere */
+        }
+        XXH3_64bits_update(state, words.data(), n);
+    }
+    uint64_t hash = XXH3_64bits_digest(state);
+    XXH3_freeState(state);
+    return hash;
+}
 
 /* The main thread's turn, once per round of the game's threads. */
 bool service(void *user) {
@@ -76,19 +195,12 @@ bool service(void *user) {
         s->last_turn_ns = now;
         zr_context_set_overlay(s->render, zdbg_overlay_build(s->overlay));
     }
-    /* A capture of the game target, for checking a run by its picture. */
-    if (!s->capture_path.empty() && zr_context_frames(s->render) >= s->capture_frame) {
-        std::vector<uint8_t> rgba(static_cast<size_t>(ZR_GAME_WIDTH) * ZR_GAME_HEIGHT * 4);
-        if (zr_target_read(s->render, 0, 0, ZR_GAME_WIDTH, ZR_GAME_HEIGHT, rgba.data()) == Z_OK) {
-            if (std::FILE *f = std::fopen(s->capture_path.c_str(), "wb")) {
-                std::fprintf(f, "P6\n%d %d\n255\n", ZR_GAME_WIDTH, ZR_GAME_HEIGHT);
-                for (size_t i = 0; i < rgba.size(); i += 4)
-                    std::fwrite(&rgba[i], 1, 3, f);
-                std::fclose(f);
-            }
-        }
-        s->capture_path.clear();
-    }
+    /* In a deterministic run the sound follows the frames: what they have lasted is mixed now. */
+    if (s->step)
+        za_dev_step_to(zrt_clock_step_ns());
+    /* Captures of the game target, for checking a run by its pictures. */
+    if (!s->capture_path.empty())
+        take_captures(s, zr_context_frames(s->render));
     zi_frame_advance();
     return keep_running;
 }
@@ -102,8 +214,18 @@ int app_run_session(const AppArgs &args) {
         return Z_EXIT_ERROR;
     }
     Session s;
+    s.step = args.step;
     s.capture_path = args.capture_path;
-    s.capture_frame = static_cast<uint64_t>(args.capture_frame);
+    for (int frame : args.capture_frames)
+        if (frame >= 0)
+            s.capture_frames.push_back(static_cast<uint64_t>(frame));
+    if (args.capture_frame >= 0)
+        s.capture_frames.push_back(static_cast<uint64_t>(args.capture_frame));
+    if (args.capture_every > 0)
+        s.capture_every = s.capture_every_next = static_cast<uint64_t>(args.capture_every);
+    else if (s.capture_frames.empty())
+        s.capture_frames.push_back(0); /* a single capture of the first frame */
+    std::sort(s.capture_frames.begin(), s.capture_frames.end());
     s.log = zlog_channel("session");
     const ZGameModule *game = app_find_game(args.game);
     if (!game) {
@@ -136,6 +258,7 @@ int app_run_session(const AppArgs &args) {
 
     /* The game's data. */
     ZfsSystem *files = zfs_create(2);
+    zfs_set_reads_complete_at_poll(files, args.step);
     std::string pack = args.pack.empty() ? app_pack_path(game) : args.pack;
     int mounted = zfs_mount_pack(files, pack.c_str(), 0, nullptr);
     if (mounted != Z_OK) {
@@ -182,7 +305,9 @@ int app_run_session(const AppArgs &args) {
         zp_message_box("Project Zohar", "No usable graphics device was found.", true);
         return Z_EXIT_ERROR;
     }
-    ZrPresentOptions present = {zcfg_get_int(opt_scale), zcfg_get_bool(opt_filter), zcfg_get_bool(opt_vsync)};
+    /* A deterministic run does not wait for the display either. */
+    ZrPresentOptions present = {zcfg_get_int(opt_scale), zcfg_get_bool(opt_filter),
+                                zcfg_get_bool(opt_vsync) && !args.step};
     zr_context_set_present(s.render, &present);
     if (has_surface) {
         s.overlay = zdbg_overlay_create(s.window, zr_context_gpu(s.render));
@@ -199,6 +324,18 @@ int app_run_session(const AppArgs &args) {
         zlog_write(s.log, ZLOG_INFO, "playing the input recording '%s'", args.replay.c_str());
     }
     zrt_clock_set_field_period_ns(1000000000000ull / static_cast<uint64_t>(game->discs[0].field_rate_millihertz));
+    if (args.step) {
+        /* Nothing in the run may depend on the wall clock: the frames step, the sound is mixed
+         * as they go by, and the date stands still. */
+        zrt_clock_set_mode(ZRT_CLOCK_STEP);
+        if (za_dev_set_stepped(true, args.audio_out.empty() ? nullptr : args.audio_out.c_str()) != Z_OK)
+            zlog_write(s.log, ZLOG_WARN, "the sound file '%s' cannot be written", args.audio_out.c_str());
+        ZpDateTime date = {2001, 1, 1, 12, 0, 0, 1};
+        zp_wall_clock_fix(&date);
+        zlog_write(s.log, ZLOG_INFO, "deterministic run: the frame clock steps");
+    } else if (!args.audio_out.empty()) {
+        zlog_write(s.log, ZLOG_WARN, "--audio-out needs --step, no sound file is written");
+    }
 
     ZGameRunArgs run = {};
     run.files = files;
@@ -209,6 +346,24 @@ int app_run_session(const AppArgs &args) {
     run.service_user = &s;
     run.frame_limit = args.frame_limit;
     int reason = game->run(&run);
+    /* The run may end right after the frame that a capture asks for. */
+    if (!s.capture_path.empty())
+        take_captures(&s, zr_context_frames(s.render));
+    if (args.state_hash) {
+        /* What two runs of one recording in the step mode must agree on: the frames drawn, the
+         * last picture and the game's memory. */
+        std::vector<uint8_t> rgba = read_game_picture(s.render);
+        ZmemInfo memory = {};
+        zmem_info(&memory);
+        uint64_t memory_hash = hash_game_memory(memory.committed_bytes);
+        std::printf("state-hash frames=%llu logic-frames=%llu picture=%016llx memory=%016llx memory-bytes=%llu\n",
+                    static_cast<unsigned long long>(zr_context_frames(s.render)),
+                    static_cast<unsigned long long>(zrt_clock_frame_count()),
+                    static_cast<unsigned long long>(XXH3_64bits(rgba.data(), rgba.size())),
+                    static_cast<unsigned long long>(memory_hash),
+                    static_cast<unsigned long long>(memory.committed_bytes));
+        std::fflush(stdout);
+    }
 
     /* The game's threads stay parked, so nothing they could touch is torn down except what
      * must reach the disk. The process ends right after. */

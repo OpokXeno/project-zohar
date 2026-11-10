@@ -60,6 +60,7 @@ struct ZfsSystem {
     std::vector<Mount> mounts; /* sorted, first match wins */
     uint64_t next_order = 0;
     std::atomic<uint32_t> disc_tag{0};
+    std::atomic<bool> complete_at_poll{false};
 
     std::vector<std::thread> workers;
     std::mutex queue_mutex;
@@ -256,7 +257,13 @@ ZfsJob *zfs_read_async(ZfsFile *file, int64_t offset, void *out, int64_t size) {
     return job;
 }
 
+void zfs_set_reads_complete_at_poll(ZfsSystem *fs, bool enabled) {
+    fs->complete_at_poll.store(enabled);
+}
+
 int zfs_job_poll(ZfsJob *job, int64_t *bytes_done) {
+    if (job->file->fs->complete_at_poll.load())
+        zfs_job_wait(job);
     if (bytes_done)
         *bytes_done = job->done.load();
     return job->state.load();

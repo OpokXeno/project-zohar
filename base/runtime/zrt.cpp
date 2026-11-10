@@ -245,6 +245,7 @@ struct Clock {
     bool started = false;
     uint64_t frame_start = 0; /* in the mode's own time base */
     std::atomic<uint64_t> frames{0};
+    std::atomic<uint64_t> step_ns{0};
     uint64_t (*audio_ns)(void *) = nullptr;
     void *audio_user = nullptr;
 };
@@ -292,6 +293,10 @@ uint64_t zrt_clock_frame_count(void) {
     return g_clock.frames.load();
 }
 
+uint64_t zrt_clock_step_ns(void) {
+    return g_clock.step_ns.load();
+}
+
 void zrt_clock_wait_frame(int fields_per_frame, int *late) {
     if (late)
         *late = 0;
@@ -313,8 +318,10 @@ void zrt_clock_wait_frame(int fields_per_frame, int *late) {
         audio_ns = g_clock.audio_ns;
         audio_user = g_clock.audio_user;
     }
-    if (mode == ZRT_CLOCK_STEP)
+    if (mode == ZRT_CLOCK_STEP) {
+        g_clock.step_ns.fetch_add(static_cast<uint64_t>(fields_per_frame) * field_ns);
         return;
+    }
     /* The display-locked mode waits on the timer until the presenter drives it. */
     bool audio = mode == ZRT_CLOCK_AUDIO && audio_ns != nullptr;
     auto now_in_base = [&]() -> uint64_t { return audio ? audio_ns(audio_user) : zp_time_ns(); };

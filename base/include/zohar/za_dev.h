@@ -27,6 +27,19 @@ uint64_t za_dev_played_ns(ZaDevice *d);
 /* The same as a clock source for zrt_clock_set_audio_source (user is the device). */
 uint64_t za_dev_clock_source(void *user);
 
+/* ---- Stepped output, for deterministic runs ----
+ * Chosen before za_dev_open, it makes the devices open no system output. Their banks are
+ * mixed only by za_dev_step_to, so the sound and everything timed by it advance with the
+ * program's own time instead of the wall clock. The mixed sound is dropped, or written to a
+ * WAV file when wav_path is not null (the first device opened writes it). Returns Z_OK, or an
+ * error when the file cannot be created. */
+int za_dev_set_stepped(bool stepped, const char *wav_path);
+/* Mixes every stepped device up to time_ns of program time, counted by the same clock for all
+ * calls. A device opened at time t has mixed (time_ns - t) * ZA_DEV_SAMPLE_RATE / 10^9 frames,
+ * rounded down, after the call, so no rounding error builds up from call to call. A paused
+ * device lets the time go by without mixing. za_dev_played_ns gives the frames mixed. */
+void za_dev_step_to(uint64_t time_ns);
+
 ZOHAR_EXTERN_C_END
 
 #endif

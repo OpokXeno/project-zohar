@@ -15,10 +15,17 @@ struct AppArgs {
     bool overlay = false;     /* open with the debug overlay shown */
     bool hidden = false;      /* do not show the window (automated runs) */
     int launcher_frames = 0;  /* show the launcher for this many frames, then check and quit */
-    std::string capture_path; /* write the game target of one frame to this file (PPM) */
-    int capture_frame = 0;
-    std::string data_dir; /* root of the user folders, empty for the system's */
-    std::string replay;   /* input recording (.zrec) to play instead of the devices */
+    /* Captures of the game target, PPM or PNG by the extension. A %d in the path (or %05d and
+     * the like) becomes the frame number. */
+    std::string capture_path;
+    int capture_frame = -1;           /* the frame of a single capture, -1 when not given */
+    int capture_every = 0;            /* a capture every this many frames, 0 for none */
+    std::vector<int> capture_frames;  /* listed frames to capture */
+    std::string data_dir;             /* root of the user folders, empty for the system's */
+    std::string replay;               /* input recording (.zrec) to play instead of the devices */
+    bool step = false;                /* deterministic run: the frame clock steps, nothing waits for the wall clock */
+    std::string audio_out;            /* with step: write the mixed sound to this WAV file */
+    bool state_hash = false;          /* print a hash of the observable state at exit */
 };
 
 /* The game modules linked into the program. */
