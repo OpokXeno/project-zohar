@@ -35,4 +35,15 @@ typedef struct WepSpEntry {
     int unk8;     /* +0x08: its low byte goes to CalcUnitParam +0x5C */
 } WepSpEntry;
 
+/*
+ * The battle's file areas, which the original had at fixed addresses. Model
+ * area 0 (0x180000 bytes) is also where the field keeps the player's model
+ * files, at the original's distances from its start: the animation at
+ * 0x70800, the texture at 0xB1000, the face model at 0xB4000 and the face
+ * texture at 0xE6000.
+ */
+void *x1_dataBattleModelArea(int slot);
+/* The load address of status texture file `index` (0 status, 1 menu, 2 cursor). */
+void *x1_dataXtxFileAdrGet(int index);
+
 #endif /* INCLUDE_OV01_DATA_UNIT_ORG_GET_H */

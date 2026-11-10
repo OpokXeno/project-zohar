@@ -21,15 +21,11 @@ static const char *mapName = x1_unitOrgMapText;
 static const char *thinkNameBase = x1_unitOrgDataYamamotoThinkText;
 static const char *thinkNameExt = x1_unitOrgBinText;
 static const char *thinkName = x1_unitOrgThinkText;
-/* Destination addresses dataFileLoadNB reads the stat XTX files into (main RAM,
- * not CD sectors). */
-#define YAMAMOTO_STAT_STAT_XTX_ADDRESS 0x01B13800
-#define YAMAMOTO_STAT_MANU_XTX_ADDRESS 0x01B09800
-#define YAMAMOTO_STAT_CUR_XTX_ADDRESS 0x01B04000
+/* The status texture files. dataXtxLoad reads entry i into status texture area i. */
 static XtxFileEntry xtxFile[4] = {
-    { x1_unitOrgDataYamamotoStatStatXtxText, YAMAMOTO_STAT_STAT_XTX_ADDRESS },
-    { x1_unitOrgDataYamamotoStatManuXtxText, YAMAMOTO_STAT_MANU_XTX_ADDRESS },
-    { x1_unitOrgDataYamamotoStatCurXtxText, YAMAMOTO_STAT_CUR_XTX_ADDRESS },
+    { x1_unitOrgDataYamamotoStatStatXtxText, 0 },
+    { x1_unitOrgDataYamamotoStatManuXtxText, 0 },
+    { x1_unitOrgDataYamamotoStatCurXtxText, 0 },
     { 0, 0 }
 };
 

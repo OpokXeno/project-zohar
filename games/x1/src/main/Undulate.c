@@ -1,40 +1,16 @@
 #include "common.h"
-#include "debug_break.h"
 #include "main/Undulate.h"
+#include "Undulate.h"
 #include "main/xgl_2.h"
 
 #define UNDU_ORIENT(x0, z0, x1, z1, x2, z2)                                                                            \
     ((x0) * (z1) + (x1) * (z2) + (x2) * (z0) - (x0) * (z2) - (x1) * (z0) - (x2) * (z1))
 
-#define UNDU_RELOCATE(field, base)                                                                                     \
-    do {                                                                                                               \
-        if ((field) != 0)                                                                                              \
-            (field) = (void *)((unsigned char *)(field) + (unsigned int)(base));                                       \
-    } while (0)
-
-#define UNDU_RELOCATE_BYTES(field, base)                                                                               \
-    do {                                                                                                               \
-        if ((field) != 0)                                                                                              \
-            (field) = (field) + (unsigned int)(base);                                                                  \
-    } while (0)
-
-#define UNDU_RELOCATE_HEADER(header, base)                                                                             \
-    do {                                                                                                               \
-        UNDU_RELOCATE_BYTES((header)->vertexData, base);                                                               \
-        UNDU_RELOCATE_BYTES((header)->normalData, base);                                                               \
-        UNDU_RELOCATE_BYTES((header)->subList, base);                                                                  \
-        UNDU_RELOCATE((header)->wallAttributeTable, base);                                                             \
-    } while (0)
-
-#define UNDU_RELOCATE_HEADERS(header, list, count, index, base)                                                        \
-    do {                                                                                                               \
-        (header) = (list);                                                                                             \
-        for ((index) = 0; (index) < (count); (index)++, (header)++)                                                    \
-            UNDU_RELOCATE_HEADER(header, base);                                                                        \
-    } while (0)
-
-/* UnduColiBlob.tables.type: the kind in the low bits, set once the offsets are relocated. */
-#define UNDU_COLI_RELOCATED 0x80
+/*
+ * UnduColiBlob.tables.type: the kind in the low bits. The original set bit 0x80
+ * in the loaded file once it had replaced the offsets by addresses. The file
+ * is never written here, so the bit is only masked off.
+ */
 #define UNDU_COLI_KIND_MASK 0x7f
 #define UNDU_COLI_KIND_HEAD 2
 
@@ -88,243 +64,92 @@ signed char x1_FLAG_FRAME_60 = 0;
 
 const float x1_unduInitialSlopeTable[1] = {-0.0f};
 
-static union UnduColiBlob *CurrentColiHead;
+/* The collision file of the current map, exactly as loaded. */
+static const union UnduColiBlob *CurrentColiHead;
+
+/* The built-in work area, whose first member is the built-in query block. */
+static UnduWork unduDefaultWork;
 
 /* The collision solver distinguishes positive and negative zero by their
- * 32-bit IEEE representation; copying bytes avoids incompatible scalar aliases. */
-static __inline__ int unduSlopeBits(const float *value) {
-    int bits;
+ * 32-bit IEEE representation. */
+static __inline__ unsigned int unduSlopeBits(const float *value) {
+    unsigned int bits;
 
     __builtin_memcpy(&bits, value, 4);
     return bits;
 }
 
-/* Types and declarations local to this file. */
-#ifndef SRC_MAIN_UNDULATE_H
-#define SRC_MAIN_UNDULATE_H
+/*
+ * Accessors of the current file. A table reference in the file is a byte
+ * offset from the file start, and 0 means "no table" as in the original,
+ * which left a zero field zero.
+ */
+static __inline__ const void *unduAt(unsigned int offset) {
+    if (offset == 0)
+        return 0;
+    return (const unsigned char *)CurrentColiHead + offset;
+}
 
-struct UnduDataHeader;
+static __inline__ const UnduDataHeader *unduHeaders(unsigned int offset) {
+    return unduAt(offset);
+}
 
-/* Each wall-attribute table entry consists of two words. */
-typedef union UnduWallAttributes {
-    unsigned int words[2];
-    unsigned long long bits;
-} UnduWallAttributes;
+/* A type 2 head has a record table: its direct headers start after the `records` field. */
+static __inline__ int unduHasRecords(const UnduColiHead *head) {
+    return head->directHeaders != __builtin_offsetof(UnduColiHead, records);
+}
 
-typedef struct UnduVertex {
-    float x;
-    float y;
-    float z;
-} UnduVertex;
+/* The reference a query block keeps for a triangle: its offset in the file, 0 for none. */
+static __inline__ int unduTriangleRef(const UnduTriangle *triangle) {
+    if (triangle == 0)
+        return 0;
+    return (int)((const unsigned char *)triangle - (const unsigned char *)CurrentColiHead);
+}
 
-typedef struct UnduTriangle {
-    unsigned short wallAttributeIndex;
-    unsigned short unmodeled_02;
-    float planeOffset;
-    unsigned short vertexOffset[3];
-    unsigned short normalOffset;
-    short neighbor[3];
-    unsigned char unmodeled_16[2];
-} UnduTriangle;
+/* The triangle of a reference, or null when it is not a triangle of the work's mesh. */
+static const UnduTriangle *unduTriangleAt(const UnduWork *work, int reference) {
+    long long offset;
 
-typedef struct UnduResult {
-    unsigned short *attribute;
-    unsigned short *previousAttribute;
-    short flags;
-    short collisionType;
-    unsigned char unmodeled_0c[8];
-    float height;
-    unsigned char unmodeled_18[8];
-    UnduWallAttributes attributes;
-} UnduResult;
+    if (reference == 0 || work->subList == 0)
+        return 0;
+    offset = (long long)reference - unduTriangleRef(work->subList);
+    if (offset < 0 || offset >= (long long)work->subCount * UNDU_TRIANGLE_STRIDE ||
+        offset % UNDU_TRIANGLE_STRIDE != 0)
+        return 0;
+    return (const UnduTriangle *)((const unsigned char *)work->subList + offset);
+}
 
-typedef struct UnduColiGroup {
-    unsigned short firstIdentifier;
-    unsigned short count;
-    float (*headers)[4];
-} UnduColiGroup;
+/* The neighbour of a triangle across an edge. The link is a byte offset in the mesh's triangle array. */
+static __inline__ const UnduTriangle *unduNeighbor(const UnduWork *work, const UnduTriangle *triangle, int edge) {
+    return (const UnduTriangle *)((const unsigned char *)work->subList + triangle->neighbor[edge]);
+}
 
-typedef struct UnduColiRecord {
-    short count; /* The list ends at the first negative count. */
-    unsigned char unmodeled_02[2];
-    struct UnduDataHeader *headers;
-} UnduColiRecord;
-
-typedef struct UnduColiTables {
-    unsigned char type;
-    unsigned char unmodeled_01[3];
-    unsigned char *tables[5];
-} UnduColiTables;
-
-typedef struct UnduColiHead {
-    unsigned char type;
-    unsigned char directCount;
-    unsigned char secondCount;
-    unsigned char groupCount;
-    struct UnduDataHeader *directHeaders;
-    struct UnduDataHeader *secondHeaders;
-    UnduColiGroup *groups;
-    UnduColiRecord *records;
-} UnduColiHead;
-
-/* The collision blob is one of these kinds; its type byte is the first byte of each. */
-typedef union UnduColiBlob {
-    UnduColiTables tables;
-    UnduColiHead head;
-} UnduColiBlob;
-
-typedef struct UnduGameLoopState {
-    unsigned char unmodeled_00[0x10];
-    unsigned int flags;
-    unsigned char unmodeled_14[0x48];
-    float attributeHeights[32];
-} UnduGameLoopState;
-extern UnduGameLoopState x1_GameLoopState;
-
-/* Per-map undulation (terrain height) work data. */
-typedef struct UnduWork {
-    unsigned char unmodeled_00[0x40];
-    float sample[3];
-    unsigned char unmodeled_4c[4];
-    struct UnduQueryParameters *wallAttrHeader;
-    int subCount; /* 0x54: number of collision sub-primitives to test */
-    unsigned char *vertexData;
-    unsigned char *normalData;
-    unsigned int subListOffset; /* 0x60: byte offset of the first sub-primitive; entries are 0x18 bytes apart */
-    UnduWallAttributes *wallAttributeTable;
-    unsigned char unmodeled_68[8];
-    float collisionPoint[3];
-    unsigned char unmodeled_7c[4];
-    float hitPoint[3];
-    unsigned char unmodeled_8c[4];
-    float *output; /* 0x90: the caller's move vector; null when none was given */
-    float heightTolerance;
-    float collisionHeight;
-    unsigned short *collisionAttribute;
-    unsigned char crossCheckCountX;
-    unsigned char crossCheckCountZ;
-    unsigned char collisionType;
-    unsigned char unmodeled_a3[5];
-    UnduWallAttributes wallAttributes;
-    unsigned long long wallAttributeMask;
-    unsigned long long wallAttributeValue;
-} UnduWork;
-
-/* A collision header is 20 bytes; its identifier is compared by the search. */
-typedef struct UnduDataHeader {
-    unsigned short subCount;
-    unsigned short identifier; /* +0x02 */
-    unsigned char *vertexData;
-    unsigned char *normalData;
-    unsigned char *subList;
-    UnduWallAttributes *wallAttributeTable;
-} UnduDataHeader;
-
-/* Fields of the per-query collision state, in its original byte order. */
-/* The query is also the result passed by UnduCheck to
- * UnduCheckResultCheck. Both views share bytes0x00..0x27. */
-typedef struct UnduQueryParameters {
-    unsigned short *attribute;
-    unsigned short *previousAttribute;
-    unsigned short flags;
-    short collisionType;
-    unsigned char crossCheckCountX;
-    unsigned char crossCheckCountZ;
-    unsigned char unmodeled_0e[2];
-    float heightLimit;
-    float height;
-    UnduDataHeader *header;
-    UnduWork *scratchpad;
-    UnduWallAttributes attributes;
-} UnduQueryParameters;
-
-typedef union UnduQueryPrefix {
-    UnduQueryParameters parameters;
-    UnduResult result;
-} UnduQueryPrefix;
-
-typedef struct UnduQuery {
-    UnduQueryPrefix prefix;
-    unsigned char unmodeled_28[8];
-    unsigned long long excludedAttributes;
-    unsigned long long includedAttributes;
-    float sample[3];
-} UnduQuery;
-
-#endif /* SRC_MAIN_UNDULATE_H */
-
-/* Declared here, not at the top: moving it up changes the original code. */
-static float UnduCheckSub(UnduWork *work, int subOffset);
-
-static int UnduCheckSubHeightCheck(UnduWork *work, int subOffset, float height);
-float x1_UnduCheck(float *sample, void *output, UnduQuery *query);
-static void UnduCheckSubCrossCheck(UnduWork *work, UnduQuery *query, int subOffset);
+static float UnduCheckSub(UnduWork *work, const UnduTriangle *triangle);
+static int UnduCheckSubHeightCheck(UnduWork *work, const UnduTriangle *triangle, float height);
+float x1_UnduCheck(float *sample, void *output, UnduParam *query);
+static void UnduCheckSubCrossCheck(UnduWork *work, UnduParam *query, const UnduTriangle *start);
 
 /*
- * Relocates a collision blob's offsets once. Types 1 and 2 use volatile pointers
- * because the original rereads pointer fields and list counts after stores.
+ * Installs a map's collision file as the current one. The original replaced
+ * every table offset of the file by an address here and marked the file as
+ * done. The file is left as loaded and the accessors above add its address
+ * at each use, so there is nothing to convert.
  */
 void x1_UnduInit(union UnduColiBlob *data) {
-    UnduColiTables *flat = &data->tables;
-    volatile UnduColiHead *head = &data->head;
-    volatile UnduDataHeader *header;
-    volatile UnduColiGroup *group;
-    volatile UnduColiRecord *record;
-
     CurrentColiHead = data;
-    if (data == 0)
-        return;
-    if (data->tables.type & UNDU_COLI_RELOCATED)
-        return;
-    switch (data->tables.type) {
-    case 0:
-        UNDU_RELOCATE(flat->tables[0], data);
-        UNDU_RELOCATE(flat->tables[1], data);
-        UNDU_RELOCATE(flat->tables[2], data);
-        UNDU_RELOCATE(flat->tables[3], data);
-        UNDU_RELOCATE(flat->tables[4], data);
-        break;
-    case 1: {
-        int i;
+}
 
-        UNDU_RELOCATE(head->directHeaders, data);
-        UNDU_RELOCATE(head->secondHeaders, data);
-        UNDU_RELOCATE(head->groups, data);
-        UNDU_RELOCATE_HEADERS(header, head->directHeaders, head->directCount, i, data);
-        UNDU_RELOCATE_HEADERS(header, head->secondHeaders, head->secondCount, i, data);
-        break;
-    }
-    case 2: {
-        int i;
-
-        UNDU_RELOCATE(head->directHeaders, data);
-        UNDU_RELOCATE(head->secondHeaders, data);
-        UNDU_RELOCATE(head->groups, data);
-        UNDU_RELOCATE_HEADERS(header, head->directHeaders, head->directCount, i, data);
-        UNDU_RELOCATE_HEADERS(header, head->secondHeaders, head->secondCount, i, data);
-        group = head->groups;
-        for (i = 0; i < head->groupCount; i++, group++)
-            UNDU_RELOCATE(group->headers, data);
-        if ((void *)&head->records != (void *)head->directHeaders) {
-            UNDU_RELOCATE(head->records, data);
-            record = head->records;
-            while (record->count >= 0) {
-                UNDU_RELOCATE(record->headers, data);
-                UNDU_RELOCATE_HEADERS(header, record->headers, record->count, i, data);
-                record++;
-            }
-        }
-        break;
-    }
-    default: break;
-    }
-    data->tables.type |= UNDU_COLI_RELOCATED;
+UnduParam *x1_UnduDefaultParam(void) {
+    return &unduDefaultWork.query;
 }
 
 /* Finds a header in a list by direct index or by identifier. Returns null when none matches. */
-static LayoutHeader *UnduDataGetHeaderSub(UnduDataHeader *headers, unsigned int count, unsigned int identifier) {
+static LayoutHeader *UnduDataGetHeaderSub(const UnduDataHeader *headers, unsigned int count, unsigned int identifier) {
     unsigned int index;
-    UnduDataHeader *header;
+    const UnduDataHeader *header;
+
+    if (headers == 0)
+        return 0;
 
     if (identifier & UNDU_HEADER_DIRECT) {
         identifier &= UNDU_HEADER_INDEX_MASK;
@@ -342,41 +167,44 @@ static LayoutHeader *UnduDataGetHeaderSub(UnduDataHeader *headers, unsigned int 
 
 /* Returns the collision header for a map index and unit index in the current blob, or null. */
 LayoutHeader *x1_UnduDataGetHeader(int map_index, unsigned int unit_index) {
-    UnduColiHead *headerIndex;
-    UnduColiGroup *group;
-    UnduColiRecord *subList;
-    float (*header)[4];
+    const UnduColiHead *headerIndex;
+    const UnduColiGroup *group;
+    const UnduColiRecord *subList;
+    const float (*header)[4];
     unsigned int group_index;
     unsigned int header_index;
     int entry_index;
     unsigned int identifier;
 
-    headerIndex = &CurrentColiHead->head;
-    if (headerIndex == 0) {
+    if (CurrentColiHead == 0) {
         return 0;
     }
-    if (headerIndex->type != (UNDU_COLI_RELOCATED | UNDU_COLI_KIND_HEAD)) {
+    headerIndex = &CurrentColiHead->head;
+    if ((headerIndex->type & UNDU_COLI_KIND_MASK) != UNDU_COLI_KIND_HEAD) {
         return 0;
     }
 
     switch ((unsigned int)map_index & UNDU_MAP_KIND_MASK) {
     case UNDU_MAP_KIND_DIRECT:
-        return UnduDataGetHeaderSub(headerIndex->directHeaders, headerIndex->directCount, unit_index);
+        return UnduDataGetHeaderSub(unduHeaders(headerIndex->directHeaders), headerIndex->directCount, unit_index);
     case UNDU_MAP_KIND_SECOND:
-        return UnduDataGetHeaderSub(headerIndex->secondHeaders, headerIndex->secondCount, unit_index);
+        return UnduDataGetHeaderSub(unduHeaders(headerIndex->secondHeaders), headerIndex->secondCount, unit_index);
     case UNDU_MAP_KIND_GROUP:
         group_index = (unsigned int)map_index & UNDU_MAP_INDEX_MASK;
-        group = headerIndex->groups;
-        if (group_index < headerIndex->groupCount) {
+        group = unduAt(headerIndex->groups);
+        if (group != 0 && group_index < headerIndex->groupCount) {
             group = &group[group_index];
+            header = unduAt(group->locators);
+            if (header == 0) {
+                return 0;
+            }
             if ((unit_index & UNDU_HEADER_DIRECT) != 0) {
                 header_index = unit_index & UNDU_HEADER_INDEX_MASK;
                 if (header_index < group->count) {
-                    return (LayoutHeader *)&group->headers[header_index];
+                    return (LayoutHeader *)&header[header_index];
                 }
                 return 0;
             }
-            header = group->headers;
             identifier = group->firstIdentifier;
             for (entry_index = 0; entry_index < group->count; entry_index++, header++, identifier++) {
                 if (identifier == unit_index) {
@@ -386,11 +214,11 @@ LayoutHeader *x1_UnduDataGetHeader(int map_index, unsigned int unit_index) {
         }
         break;
     case UNDU_MAP_KIND_RECORD:
-        if ((void *)&headerIndex->records != (void *)headerIndex->directHeaders) {
-            subList = headerIndex->records;
-            for (; subList->count >= 0; subList++) {
+        if (unduHasRecords(headerIndex)) {
+            subList = unduAt(headerIndex->records);
+            for (; subList != 0 && subList->count >= 0; subList++) {
                 if (((unsigned int)map_index & UNDU_MAP_INDEX_MASK) == 0) {
-                    return UnduDataGetHeaderSub(subList->headers, subList->count, unit_index);
+                    return UnduDataGetHeaderSub(unduHeaders(subList->headers), subList->count, unit_index);
                 }
                 map_index--;
             }
@@ -401,38 +229,34 @@ LayoutHeader *x1_UnduDataGetHeader(int map_index, unsigned int unit_index) {
     return 0;
 }
 
-/* Resets a query to its defaults: no attributes, the default cross-check counts and height limit, and the scratchpad.
- */
-void x1_UnduParamInit(UnduQuery *query) {
-    unsigned char crossCheckCount = UNDU_CROSS_CHECK_COUNT;
-    UnduWork *scratchpad = (UnduWork *)SCRATCHPAD_BASE;
-
-    query->prefix.result.attribute = 0;
-    query->prefix.result.previousAttribute = 0;
-    query->prefix.result.flags = 0;
-    query->prefix.result.collisionType = 0;
-    query->prefix.parameters.crossCheckCountX = crossCheckCount;
-    query->prefix.parameters.crossCheckCountZ = crossCheckCount;
-    query->prefix.parameters.heightLimit = 1.0f;
-    query->prefix.result.height = UNDU_NO_HEIGHT;
-    query->prefix.parameters.header = 0;
-    query->prefix.parameters.scratchpad = scratchpad;
-    query->prefix.result.attributes.bits = 0;
-    query->excludedAttributes = 0;
-    query->includedAttributes = 1;
+/* Resets a query to its defaults: no triangle, the default cross-check counts and height limit, and the built-in
+ * work area. */
+void x1_UnduParamInit(UnduParam *query) {
+    query->queryFlags = 0;
+    query->queryCursor = 0;
+    query->attrMask = 0;
+    query->resultFlags = 0;
+    query->crossCheckCountX = UNDU_CROSS_CHECK_COUNT;
+    query->crossCheckCountZ = UNDU_CROSS_CHECK_COUNT;
+    query->limit = 1.0f;
+    query->height = UNDU_NO_HEIGHT;
+    query->header = 0;
+    query->exclude = &unduDefaultWork;
+    query->attribute = 0;
+    query->excluded_units = 0;
+    query->query_mode = 1;
 }
 
 /*
  * Returns the height of the triangle at the hit point, or UNDU_NO_HEIGHT when the
  * point is outside the triangle or outside its vertex height range.
  */
-static float UnduCheckSub(UnduWork *work, int subOffset) {
-    UnduTriangle *triangle = (UnduTriangle *)subOffset;
-    UnduVertex *vertexA = (UnduVertex *)(work->vertexData + triangle->vertexOffset[0]);
-    UnduVertex *vertexB = (UnduVertex *)(work->vertexData + triangle->vertexOffset[1]);
-    UnduVertex *vertexC = (UnduVertex *)(work->vertexData + triangle->vertexOffset[2]);
+static float UnduCheckSub(UnduWork *work, const UnduTriangle *triangle) {
+    const UnduVertex *vertexA = (const UnduVertex *)(work->vertexData + triangle->vertexOffset[0]);
+    const UnduVertex *vertexB = (const UnduVertex *)(work->vertexData + triangle->vertexOffset[1]);
+    const UnduVertex *vertexC = (const UnduVertex *)(work->vertexData + triangle->vertexOffset[2]);
     float *point = work->hitPoint;
-    UnduVertex *normal;
+    const UnduVertex *normal;
     float edgeAB;
     float edgeBC;
     float edgeCA;
@@ -452,9 +276,9 @@ static float UnduCheckSub(UnduWork *work, int subOffset) {
     edgeCA = point[0] * vertexC->z + vertexC->x * vertexA->z + vertexA->x * point[2] - point[0] * vertexA->z -
              vertexC->x * point[2] - vertexA->x * vertexC->z;
     if (edgeAB <= 0.0f && edgeBC <= 0.0f && edgeCA <= 0.0f) {
-        normal = (UnduVertex *)(work->normalData + triangle->normalOffset);
+        normal = (const UnduVertex *)(work->normalData + triangle->normalOffset);
         height = (triangle->planeOffset - normal->x * point[0] - normal->z * point[2]) / normal->y;
-        flags = work->wallAttrHeader->flags;
+        flags = (unsigned short)work->wallAttrHeader->attrMask;
         if (flags & UNDU_QUERY_VERTEX_RANGE) {
             inside = 0;
             low = vertexA->y;
@@ -497,11 +321,9 @@ static float UnduCheckSub(UnduWork *work, int subOffset) {
  * flags, and records it as the new best when it wins. Returns 0 for no match,
  * 1 for a match, and 2 when it replaces the current best.
  */
-static int UnduCheckSubHeightCheck(UnduWork *work, int subOffset, float height) {
-    UnduTriangle *triangle = (UnduTriangle *)subOffset;
-    unsigned short flags = work->wallAttrHeader->flags;
+static int UnduCheckSubHeightCheck(UnduWork *work, const UnduTriangle *triangle, float height) {
+    unsigned short flags = (unsigned short)work->wallAttrHeader->attrMask;
     unsigned int attributes;
-    unsigned short *attribute = &triangle->wallAttributeIndex;
     float sampleHeight;
     float tolerance;
     float upperHeight;
@@ -544,7 +366,7 @@ static int UnduCheckSubHeightCheck(UnduWork *work, int subOffset, float height) 
     if (status != 0) {
         if (status == 2 || work->collisionHeight < height) {
             work->collisionHeight = height;
-            work->collisionAttribute = attribute;
+            work->collisionAttribute = triangle;
             status = 2;
         }
     }
@@ -553,41 +375,38 @@ static int UnduCheckSubHeightCheck(UnduWork *work, int subOffset, float height) 
 
 /* Tests every sub-primitive of the work's list and passes each hit height to UnduCheckSubHeightCheck. */
 static void UnduCheckSubCheckAll(UnduWork *work) {
-    int subOffset;
-    int entryOffset;
+    const UnduTriangle *triangle;
     int i;
     float height;
 
-    subOffset = work->subListOffset;
-    for (i = 0; i < work->subCount; i++) {
-        height = UnduCheckSub(work, subOffset);
-        entryOffset = subOffset;
-        subOffset += UNDU_TRIANGLE_STRIDE;
+    triangle = work->subList;
+    for (i = 0; i < work->subCount; i++, triangle++) {
+        height = UnduCheckSub(work, triangle);
         if (height != UNDU_NO_HEIGHT) {
-            UnduCheckSubHeightCheck(work, entryOffset, height);
+            UnduCheckSubHeightCheck(work, triangle, height);
         }
     }
 }
 
 /* Loads a triangle's wall attributes and returns 1 when they block the move under the query's mask and mode. */
-static int CheckWallAttr(UnduWork *work, const unsigned short *wallAttribute) {
+static int CheckWallAttr(UnduWork *work, const UnduTriangle *triangle) {
     unsigned short attributeIndex;
     unsigned long long attributes;
     int wallMode;
     unsigned int wallModeMask;
-    UnduWallAttributes *attributeTable;
-    UnduWallAttributes *tableEntry;
+    const UnduWallAttributes *attributeTable;
+    const UnduWallAttributes *tableEntry;
     UnduWallAttributes *selectedAttributes;
 
     attributeTable = work->wallAttributeTable;
     if (attributeTable != 0) {
-        attributeIndex = *wallAttribute;
+        attributeIndex = triangle->wallAttributeIndex;
         selectedAttributes = &work->wallAttributes;
         tableEntry = &attributeTable[attributeIndex];
         selectedAttributes->words[0] = tableEntry->words[0];
         selectedAttributes->words[1] = tableEntry->words[1];
     } else {
-        work->wallAttributes.bits = *wallAttribute;
+        work->wallAttributes.bits = triangle->wallAttributeIndex;
     }
     attributes = work->wallAttributes.bits;
     if ((attributes & work->wallAttributeMask) == work->wallAttributeValue) {
@@ -595,7 +414,7 @@ static int CheckWallAttr(UnduWork *work, const unsigned short *wallAttribute) {
     }
     if ((attributes & 7) != 0) {
         wallModeMask = 0;
-        wallMode = work->wallAttrHeader->flags & 0x300;
+        wallMode = (unsigned short)work->wallAttrHeader->attrMask & 0x300;
         switch (wallMode) {
         case 0x100: wallModeMask = 1; break;
         case 0x200: wallModeMask = 2; break;
@@ -614,18 +433,18 @@ static int CheckWallAttr(UnduWork *work, const unsigned short *wallAttribute) {
  * stepping into neighbor triangles while their wall attributes allow it. The
  * crossing is then resolved by the query mode and recorded in the work state.
  */
-static void UnduCheckSubCrossCheck(UnduWork *work, UnduQuery *query, int subOffset) {
-    UnduTriangle *triangle = (UnduTriangle *)subOffset;
-    UnduQueryParameters *parameters = &query->prefix.parameters;
-    UnduTriangle *neighbor;
-    UnduVertex *vertexA;
-    UnduVertex *vertexB;
-    UnduVertex *vertexC;
-    UnduVertex *edgeStart;
-    UnduVertex *edgeEnd;
+static void UnduCheckSubCrossCheck(UnduWork *work, UnduParam *query, const UnduTriangle *start) {
+    const UnduTriangle *triangle = start;
+    UnduParam *parameters = query;
+    const UnduTriangle *neighbor;
+    const UnduVertex *vertexA;
+    const UnduVertex *vertexB;
+    const UnduVertex *vertexC;
+    const UnduVertex *edgeStart;
+    const UnduVertex *edgeEnd;
     float moveSlope;
     float edgeSlope;
-    UnduVertex *normal;
+    const UnduVertex *normal;
     float *move;
     float edgeAB;
     float edgeBC;
@@ -685,14 +504,14 @@ static void UnduCheckSubCrossCheck(UnduWork *work, UnduQuery *query, int subOffs
             work->crossCheckCountZ = parameters->crossCheckCountZ;
             if (work->crossCheckCountZ != 0) {
                 do {
-                    vertexA = (UnduVertex *)(work->vertexData + triangle->vertexOffset[0]);
-                    vertexB = (UnduVertex *)(work->vertexData + triangle->vertexOffset[1]);
-                    vertexC = (UnduVertex *)(work->vertexData + triangle->vertexOffset[2]);
+                    vertexA = (const UnduVertex *)(work->vertexData + triangle->vertexOffset[0]);
+                    vertexB = (const UnduVertex *)(work->vertexData + triangle->vertexOffset[1]);
+                    vertexC = (const UnduVertex *)(work->vertexData + triangle->vertexOffset[2]);
                     edgeAB = UNDU_ORIENT(hitPoint[0], hitPoint[2], vertexA->x, vertexA->z, vertexB->x, vertexB->z);
                     edgeBC = UNDU_ORIENT(hitPoint[0], hitPoint[2], vertexB->x, vertexB->z, vertexC->x, vertexC->z);
                     edgeCA = UNDU_ORIENT(hitPoint[0], hitPoint[2], vertexC->x, vertexC->z, vertexA->x, vertexA->z);
                     if (edgeAB <= 0.0f && edgeBC <= 0.0f && edgeCA <= 0.0f) {
-                        flags = parameters->flags;
+                        flags = (unsigned short)parameters->attrMask;
                         inside = 0;
                         if (flags & UNDU_QUERY_VERTEX_RANGE) {
                             low = vertexA->y;
@@ -724,9 +543,9 @@ static void UnduCheckSubCrossCheck(UnduWork *work, UnduQuery *query, int subOffs
                             inside = 1;
                         }
                         if (inside == 1) {
-                            normal = (UnduVertex *)(work->normalData + triangle->normalOffset);
+                            normal = (const UnduVertex *)(work->normalData + triangle->normalOffset);
                             status = UNDU_CROSS_DONE;
-                            UnduCheckSubHeightCheck(work, (int)triangle,
+                            UnduCheckSubHeightCheck(work, triangle,
                                                     (triangle->planeOffset - normal->x * work->hitPoint[0] -
                                                      normal->z * work->hitPoint[2]) /
                                                         normal->y);
@@ -745,8 +564,8 @@ static void UnduCheckSubCrossCheck(UnduWork *work, UnduQuery *query, int subOffs
                                 status = UNDU_EDGE_AB;
                                 break;
                             }
-                            neighbor = (UnduTriangle *)(work->subListOffset + triangle->neighbor[0]);
-                            if (CheckWallAttr(work, &neighbor->wallAttributeIndex) != 0) {
+                            neighbor = unduNeighbor(work, triangle, 0);
+                            if (CheckWallAttr(work, neighbor) != 0) {
                                 status = UNDU_EDGE_NEIGHBOR | UNDU_EDGE_AB;
                                 break;
                             }
@@ -766,8 +585,8 @@ static void UnduCheckSubCrossCheck(UnduWork *work, UnduQuery *query, int subOffs
                                 status = UNDU_EDGE_BC;
                                 break;
                             }
-                            neighbor = (UnduTriangle *)(work->subListOffset + triangle->neighbor[1]);
-                            if (CheckWallAttr(work, &neighbor->wallAttributeIndex) != 0) {
+                            neighbor = unduNeighbor(work, triangle, 1);
+                            if (CheckWallAttr(work, neighbor) != 0) {
                                 status = UNDU_EDGE_NEIGHBOR | UNDU_EDGE_BC;
                                 break;
                             }
@@ -787,8 +606,8 @@ static void UnduCheckSubCrossCheck(UnduWork *work, UnduQuery *query, int subOffs
                                 status = UNDU_EDGE_CA;
                                 break;
                             }
-                            neighbor = (UnduTriangle *)(work->subListOffset + triangle->neighbor[2]);
-                            if (CheckWallAttr(work, &neighbor->wallAttributeIndex) != 0) {
+                            neighbor = unduNeighbor(work, triangle, 2);
+                            if (CheckWallAttr(work, neighbor) != 0) {
                                 status = UNDU_EDGE_NEIGHBOR | UNDU_EDGE_CA;
                                 break;
                             }
@@ -803,11 +622,11 @@ static void UnduCheckSubCrossCheck(UnduWork *work, UnduQuery *query, int subOffs
                 break;
             work->collisionType = status;
             if ((status & UNDU_EDGE_NEIGHBOR_MASK) == 0) {
-                if (parameters->flags & 0x28) {
+                if (parameters->attrMask & 0x28) {
                     UnduCheckSubCheckAll(work);
                     if (work->collisionAttribute != 0) {
                         if (CheckWallAttr(work, work->collisionAttribute) == 0) {
-                            if (parameters->flags & 8) {
+                            if (parameters->attrMask & 8) {
                                 if (work->hitPoint[1] > work->collisionHeight)
                                     break;
                             } else if (work->collisionHeight > work->hitPoint[1] - work->heightTolerance &&
@@ -820,7 +639,7 @@ static void UnduCheckSubCrossCheck(UnduWork *work, UnduQuery *query, int subOffs
                     }
                 }
             }
-            mode = parameters->flags & UNDU_QUERY_MODE_MASK;
+            mode = parameters->attrMask & UNDU_QUERY_MODE_MASK;
             status &= UNDU_EDGE_MASK;
             /* Slide along the crossed edge, clip the move at it, or block it. */
             switch (mode) {
@@ -855,7 +674,7 @@ static void UnduCheckSubCrossCheck(UnduWork *work, UnduQuery *query, int subOffs
                     hitPoint[0] = work->collisionPoint[0] + x1_xglSin(angle) * distance;
                     hitPoint[2] = work->collisionPoint[2] + x1_xglCos(angle) * distance;
                 }
-                triangle = (UnduTriangle *)subOffset;
+                triangle = start;
                 status = 0;
                 break;
             case UNDU_QUERY_MODE_CLIP:
@@ -950,8 +769,8 @@ static void UnduCheckSubCrossCheck(UnduWork *work, UnduQuery *query, int subOffs
                 dz = hitPoint[2] - collisionPoint[2];
                 scale = (crossLength - 0.001f) / __builtin_sqrtf(dx * dx + dz * dz);
                 status = UNDU_CROSS_DONE;
-                work->collisionAttribute = &triangle->wallAttributeIndex;
-                normal = (UnduVertex *)(work->normalData + triangle->normalOffset);
+                work->collisionAttribute = triangle;
+                normal = (const UnduVertex *)(work->normalData + triangle->normalOffset);
                 crossX = collisionPoint[0] + dx * scale;
                 crossZ = collisionPoint[2] + dz * scale;
                 work->hitPoint[2] = crossZ;
@@ -967,7 +786,7 @@ static void UnduCheckSubCrossCheck(UnduWork *work, UnduQuery *query, int subOffs
         } while (--work->crossCheckCountX != 0);
     }
     if (work->crossCheckCountX == 0) {
-        work->collisionAttribute = (unsigned short *)subOffset;
+        work->collisionAttribute = start;
         work->collisionHeight = parameters->height;
         work->hitPoint[0] = work->collisionPoint[0];
         work->hitPoint[1] = work->collisionPoint[1];
@@ -976,20 +795,19 @@ static void UnduCheckSubCrossCheck(UnduWork *work, UnduQuery *query, int subOffs
 }
 
 /* Copies the collision outcome into the query result and, when a move was given, into point. Returns the height. */
-static float UnduCheckResultCheck(UnduWork *work, UnduResult *result, float *point) {
-    result->flags &= ~0x1000;
-    result->collisionType = work->collisionType & 3;
+static float UnduCheckResultCheck(UnduWork *work, UnduParam *result, float *point) {
+    result->attrMask &= ~0x1000;
+    result->resultFlags = work->collisionType & 3;
     result->height = work->collisionHeight;
     if (work->collisionAttribute != 0) {
-        result->previousAttribute = result->attribute;
-        result->attribute = work->collisionAttribute;
+        result->queryCursor = result->queryFlags;
+        result->queryFlags = unduTriangleRef(work->collisionAttribute);
         if (work->wallAttributeTable != 0) {
-            UnduWallAttributes *entry = &work->wallAttributeTable[*work->collisionAttribute];
-            UnduWallAttributes *attributes = &result->attributes;
-            attributes->words[0] = entry->words[0];
-            attributes->words[1] = entry->words[1];
+            const UnduWallAttributes *entry = &work->wallAttributeTable[work->collisionAttribute->wallAttributeIndex];
+
+            result->attribute = (unsigned long long)entry->words[0] | ((unsigned long long)entry->words[1] << 32);
         } else {
-            result->attributes.bits = *work->collisionAttribute;
+            result->attribute = work->collisionAttribute->wallAttributeIndex;
         }
         if (work->output != 0) {
             point[0] = work->hitPoint[0];
@@ -997,9 +815,9 @@ static float UnduCheckResultCheck(UnduWork *work, UnduResult *result, float *poi
             point[2] = work->hitPoint[2];
         }
     } else {
+        result->queryFlags = 0;
         result->attribute = 0;
-        result->attributes.bits = 0;
-        if ((result->flags & UNDU_QUERY_MODE_MASK) == 1 && work->output != 0) {
+        if ((result->attrMask & UNDU_QUERY_MODE_MASK) == 1 && work->output != 0) {
             point[0] = work->hitPoint[0];
             point[1] = work->hitPoint[1];
             point[2] = work->hitPoint[2];
@@ -1012,76 +830,69 @@ static float UnduCheckResultCheck(UnduWork *work, UnduResult *result, float *poi
  * Returns the collision height under sample. A move vector in output shifts the
  * test point, and the move is then checked against the mesh. The result is kept in query.
  */
-float x1_UnduCheck(float *sample, void *output, UnduQuery *query) {
-    UnduWork *work = query->prefix.parameters.scratchpad;
-    /* Return address of this call, stored at the frame bottom by the sw $31
-     * below; volatile keeps that store and the later reload by printf in place. */
-    unsigned int volatile caller;
-    UnduDataHeader *header;
-    unsigned char *subList;
-    unsigned short *attribute;
+float x1_UnduCheck(float *sample, void *output, UnduParam *query) {
+    UnduWork *work = query->exclude;
+    const UnduDataHeader *header;
+    const UnduTriangle *triangle;
+    int reference;
+    int moveBits[3];
     float *offset;
     float height;
     float x;
     float y;
     float z;
 
-    __asm__ __volatile__("sw $31,%0" : "=m"(caller));
     if (work == 0)
-        work = (UnduWork *)SCRATCHPAD_BASE;
+        work = &unduDefaultWork;
     if (CurrentColiHead == 0)
         return 0.0f;
-    header = query->prefix.parameters.header;
+    header = (const UnduDataHeader *)query->header;
     if (header == 0) {
         if ((CurrentColiHead->tables.type & UNDU_COLI_KIND_MASK) != UNDU_COLI_KIND_HEAD)
             return 0.0f;
-        header = CurrentColiHead->head.directHeaders;
+        header = unduHeaders(CurrentColiHead->head.directHeaders);
+        if (header == 0)
+            return 0.0f;
     }
-    work->heightTolerance = query->prefix.parameters.heightLimit;
+    work->heightTolerance = query->limit;
     work->collisionHeight = UNDU_NO_HEIGHT;
-    work->vertexData = header->vertexData;
+    work->vertexData = unduAt(header->vertexData);
     work->collisionPoint[0] = sample[0];
     work->collisionPoint[1] = sample[1];
-    subList = header->subList;
     work->subCount = header->subCount;
-    work->normalData = header->normalData;
-    work->subListOffset = (unsigned int)subList;
-    work->wallAttributeTable = header->wallAttributeTable;
+    work->normalData = unduAt(header->normalData);
+    work->subList = unduAt(header->subList);
+    work->wallAttributeTable = unduAt(header->wallAttributeTable);
     work->collisionPoint[2] = sample[2];
     work->collisionType = 0;
-    work->wallAttributeMask = query->excludedAttributes;
-    work->wallAttributeValue = query->includedAttributes;
-    work->wallAttrHeader = &query->prefix.parameters;
+    work->wallAttributeMask = query->excluded_units;
+    work->wallAttributeValue = query->query_mode;
+    work->wallAttrHeader = query;
     work->collisionAttribute = 0;
     work->output = output;
-    if (output != 0 && (((int *)output)[0] == UNDU_NO_MOVE || ((int *)output)[1] == UNDU_NO_MOVE ||
-                        ((int *)output)[2] == UNDU_NO_MOVE))
-        work->output = 0;
+    if (output != 0) {
+        /* A move whose component holds this bit pattern means "no move". */
+        __builtin_memcpy(moveBits, output, sizeof(moveBits));
+        if (moveBits[0] == UNDU_NO_MOVE || moveBits[1] == UNDU_NO_MOVE || moveBits[2] == UNDU_NO_MOVE)
+            work->output = 0;
+    }
     /* Search every sub-primitive unless the previous triangle can be reused. */
-    if (query->prefix.parameters.previousAttribute == 0 || (*(long long *)&query->prefix.result.flags & 0x5000) ||
-        (x1_GameLoopState.flags & 0x20)) {
+    if (query->queryCursor == 0 || (query->attrMask & 0x5000) || (x1_GameLoopState.flags & 0x20)) {
         work->hitPoint[0] = work->collisionPoint[0];
         work->hitPoint[1] = work->collisionPoint[1];
         work->hitPoint[2] = work->collisionPoint[2];
         UnduCheckSubCheckAll(work);
-        height = UnduCheckResultCheck(work, &query->prefix.result, sample);
+        height = UnduCheckResultCheck(work, query, sample);
         if (height == UNDU_NO_HEIGHT || work->output == 0)
             return height;
         work->collisionHeight = UNDU_NO_HEIGHT;
         work->collisionAttribute = 0;
     }
-    if (query->prefix.parameters.attribute != 0)
-        attribute = query->prefix.parameters.attribute;
+    if (query->queryFlags != 0)
+        reference = query->queryFlags;
     else
-        attribute = query->prefix.parameters.previousAttribute;
-    if ((unsigned int)attribute < work->subListOffset &&
-        (unsigned int)attribute >= work->subListOffset + work->subCount * UNDU_TRIANGLE_STRIDE) {
-        printf("\nUnduCheck() call from %08x\n", caller);
-        if (x1_unduParamErrorMessage != 0) {
-            printf(x1_unduAssertFormat, x1_unduAssertExpression, x1_unduSourcePath, 1269);
-            DEBUG_BREAK();
-        }
-    }
+        reference = query->queryCursor;
+    triangle = unduTriangleAt(work, reference);
     x = work->collisionPoint[0];
     y = work->collisionPoint[1];
     z = work->collisionPoint[2];
@@ -1094,23 +905,37 @@ float x1_UnduCheck(float *sample, void *output, UnduQuery *query) {
     work->hitPoint[0] = x;
     work->hitPoint[1] = y;
     work->hitPoint[2] = z;
-    height = UnduCheckSub(work, (int)attribute);
+    if (triangle == 0) {
+        /*
+         * The query's triangle is not one of this mesh: the block was kept
+         * across a change of map or of mesh header. The original had a check
+         * for this whose two conditions excluded each other, so it went on
+         * and read the stale triangle. Here the whole mesh is searched at the
+         * moved point instead.
+         */
+        printf("\nUnduCheck() call from %p\n", __builtin_return_address(0));
+        if (x1_unduParamErrorMessage[0] != 0)
+            printf(x1_unduAssertFormat, x1_unduAssertExpression, x1_unduSourcePath, 1269);
+        UnduCheckSubCheckAll(work);
+        return UnduCheckResultCheck(work, query, sample);
+    }
+    height = UnduCheckSub(work, triangle);
     if (height != UNDU_NO_HEIGHT)
-        UnduCheckSubHeightCheck(work, (int)attribute, height);
+        UnduCheckSubHeightCheck(work, triangle, height);
     else if (work->output == 0)
         UnduCheckSubCheckAll(work);
     else
-        UnduCheckSubCrossCheck(work, query, (int)attribute);
-    height = UnduCheckResultCheck(work, &query->prefix.result, sample);
+        UnduCheckSubCrossCheck(work, query, triangle);
+    height = UnduCheckResultCheck(work, query, sample);
     return height;
 }
 
 /*
  * Returns the terrain height at (x, z) for an undulation query. Without collision
- * data it returns the query's last height. A null query uses the scratch query.
+ * data it returns the query's last height. A null query uses the built-in query.
  */
 float x1_UnduGet2(void *queryAddress, float x, float z) {
-    UnduQuery *query;
+    UnduParam *query;
     UnduWork *work;
     int type;
     int hasCollisionData;
@@ -1118,14 +943,14 @@ float x1_UnduGet2(void *queryAddress, float x, float z) {
     if (CurrentColiHead == 0)
         return 0.0f;
     if (queryAddress == 0) {
-        x1_UnduParamInit((UnduQuery *)SCRATCHPAD_BASE);
-        queryAddress = (void *)SCRATCHPAD_BASE;
+        x1_UnduParamInit(&unduDefaultWork.query);
+        queryAddress = &unduDefaultWork.query;
     }
     query = queryAddress;
-    work = query->prefix.parameters.scratchpad;
+    work = query->exclude;
     type = CurrentColiHead->tables.type & UNDU_COLI_KIND_MASK;
     if (work == 0)
-        work = (UnduWork *)SCRATCHPAD_BASE;
+        work = &unduDefaultWork;
     if (type < 3) {
         hasCollisionData = type != 0;
         if (hasCollisionData) {
@@ -1135,7 +960,7 @@ float x1_UnduGet2(void *queryAddress, float x, float z) {
             return x1_UnduCheck(work->sample, 0, query);
         }
     }
-    return query->prefix.result.height;
+    return query->height;
 }
 
 float x1_UnduGet(float x, float z) {

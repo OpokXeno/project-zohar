@@ -109,36 +109,33 @@ typedef struct UnitWpnFile {
     UnitFileEnt part[3]; /* model, animation and texture of one weapon slot */
 } UnitWpnFile;
 
+/* The model, the face and each weapon are three parts: model, animation and
+ * texture, each with an id, an address and a size. Only the first part's id
+ * is used as a cache key. The addresses are real pointers, so the record is
+ * larger than the original's 0x130 bytes and is reached by member only. */
 typedef struct UnitFileInfo {
     int charaId;
-    int modelCharaId; /* +0x04 */
-    void *modelAdr;   /* +0x08 */
-    int modelSize;    /* +0x0C */
-    unsigned char unmodeled_10[4];
-    void *animationAdr; /* +0x14 */
-    int animationSize;  /* +0x18 */
-    unsigned char unmodeled_1c[4];
-    void *textureAdr;         /* +0x20 */
-    int textureSize;          /* +0x24 */
-    UnitMotionFile motion[5]; /* +0x28 */
-    UnitWpnFile wpn[3];       /* +0xA0, 0x24-byte records selected by weapon slot */
-    int faceCharaId;          /* +0x10C */
-    void *faceModelAdr;       /* +0x110: dataUnitFileLoadFaceMdl's cached face model buffer */
-    unsigned char unmodeled_114[0x128 - 0x114];
-    void *
-        faceTextureAdr; /* +0x128: dataUnitFileLoadFaceMdl's cached face texture buffer (stored to actor->textureAdr) */
-    unsigned char unmodeled_12c[0x130 - 0x12C];
+    int modelCharaId;
+    void *modelAdr;
+    int modelSize;
+    int animationId;
+    void *animationAdr;
+    int animationSize;
+    int textureId;
+    void *textureAdr;
+    int textureSize;
+    UnitMotionFile motion[5];
+    UnitWpnFile wpn[3]; /* selected by weapon slot */
+    int faceCharaId;
+    void *faceModelAdr; /* dataUnitFileLoadFaceMdl's cached face model buffer */
+    int faceModelSize;
+    int faceAnimationId;
+    void *faceAnimationAdr;
+    int faceAnimationSize;
+    int faceTextureId;
+    void *faceTextureAdr; /* dataUnitFileLoadFaceMdl's cached face texture buffer */
+    int faceTextureSize;
 } UnitFileInfo;
-
-/* The same task layout with the actor slots read as 32-bit words, as
- * dataUnitFileLoadWep stores and reloads them. */
-typedef struct UnitWeaponActors {
-    XglTaskPrefix scheduler;
-    Actor *work;
-    int motionActor;
-    unsigned char unmodeled_18[4];
-    int equipActor[4];
-} UnitWeaponActors;
 
 extern void x1_dataMotAdrSet(Actor *x1_actor, int motionId);
 

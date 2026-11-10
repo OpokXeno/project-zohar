@@ -390,3 +390,6 @@ include/main/tslider_create.h
 include/main/msg_init.h
 include/main/ew_sprt_set_cursor_uv.h
 include/main/e_message.h
+src/main/Undulate.c
+src/main/Undulate.h
+include/main/Undulate.h

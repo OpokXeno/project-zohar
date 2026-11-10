@@ -8,7 +8,11 @@
 #include "main/xgl_pad.h"
 #include "main/party.h"
 #include "main/sdv.h"
+#include "main/res_get_path.h"
+#include "main/xgl_cd.h"
 #include "quadword.h"
+#include "zohar/zlog.h"
+#include "zohar/zmem.h"
 
 static const char unitOrgDataSpecLearnSetErrText[32];
 
@@ -52,7 +56,7 @@ PlCharacter *x1_dataPlChaGet(int cid) {
 
 /* Battle-data header offsets are byte offsets from the loaded block batDatBuf.
  * Other record contents remain opaque until a consumer evidences their fields. */
-#define BATTLE_DATA_FIELD_OFFSET(member) ((unsigned int)&((BattleDataHeader *)0)->member)
+#define BATTLE_DATA_FIELD_OFFSET(member) __builtin_offsetof(BattleDataHeader, member)
 
 typedef struct NormalInitRecord {
     unsigned char opaque[0x0C];
@@ -443,17 +447,16 @@ typedef struct PlShortTbl {
 } PlShortTbl;
 
 /*
- * The init tables inside orgData[0] (+0x76, +0x82, +0x8E). dataPlUnitInit
- * addresses them as symbols of their own: orgData-relative forms make CSE
- * derive them from one base and change the original's instructions.
+ * The init tables inside orgData[0] (+0x76, +0x82, +0x8E), which dataPlUnitInit
+ * steps through in record strides.
  */
 typedef struct PlNormSlot {
     PlInitCopy12 norm;
     unsigned char pad[0x180 - 0xC];
 } PlNormSlot;
-extern PlNormSlot orgNormalInit[];
-extern PlInitCopy12 orgSpecialInit;
-extern PlInitCopy24 orgEtherInit;
+#define orgNormalInit ((PlNormSlot *)((unsigned char *)x1_orgData + 0x76))
+#define orgSpecialInit (*(PlInitCopy12 *)((unsigned char *)x1_orgData + 0x82))
+#define orgEtherInit (*(PlInitCopy24 *)((unsigned char *)x1_orgData + 0x8E))
 
 /* Fills the unit org records of ids 1 to 32 from the battle data tables. */
 void x1_dataPlUnitInit(void) {
@@ -520,7 +523,7 @@ void x1_dataPlUnitInit(void) {
         p2->f6 = *((unsigned short *)(((unsigned char *)eq) + 0x1C));
         /* Ids 1 to 16 also fill their character records. */
         if (i < 0x10) {
-            memset((void *)((i * 0xA8) + ((uintptr_t)cha)), 0, 0xA8);
+            memset(cha + i * 0xA8, 0, 0xA8);
             for (k = 7; k >= 0; k--) {
                 ((short *)(cha + (i * 0xA8)))[(k * 6) + 0x27] = 2;
             }
@@ -528,8 +531,7 @@ void x1_dataPlUnitInit(void) {
             exp = ((unsigned char *(*)(int))x1_dataExpTblGet)(id);
             chaRec = (PlChaRec *)x1_dataPlChaGet(id);
             expEntry = ((PlUnitRec *)(((unsigned char *)x1_orgData) + (i * UNIT_ORG_RECORD_SIZE)))->level * 4;
-            expEntry += (int)exp;
-            LoadWordUnaligned(nextExp, expEntry);
+            memcpy(&nextExp, exp + expEntry, 4);
             chaRec->nextExp = nextExp;
             para = (unsigned short *)x1_dataParaTblGet(id);
             for (k = 0; k < 8; k++) {
@@ -609,6 +611,8 @@ void x1_dataBattleInit(void) {
  * player slot, ids 33 to 186 fill a free enemy slot, and ids 187 to 194 copy a player
  * slot and clear its weapon ids. Prints an error and returns when no slot is free.
  */
+extern void x1_calcCopyParaMake(void *origin, unsigned char *table);
+extern int x1_calcSkillInit(BattleUnit *unit);
 extern const char x1_unitOrgDataUnitInitSetErrText[32];
 extern const char x1_unitOrgDataUnitInitSetErrPLText[32];
 extern const char x1_unitOrgDataUnitInitSetErrENText[32];
@@ -1011,7 +1015,6 @@ GainRecord *x1_dataGainGet(int entry) {
     return (GainRecord *)((unsigned char *)&records[entry] - 0x294);
 }
 
-extern int x1_xglCdReadFile(const char *name, void *buffer, int mode, int flags);
 extern const char x1_unitOrgReadErrText[];
 extern const char x1_unitOrgReadText[];
 
@@ -1054,6 +1057,12 @@ void x1_dataNBreadCB(int result) {
     }
 }
 
+/* The file layer hands a completion callback the event and a value. The game's callback reads the event only. */
+static void dataNBreadNotify(int event, int value) {
+    (void)value;
+    x1_dataNBreadCB(event);
+}
+
 extern const char x1_unitOrgNBreadErrText2[];
 extern const char x1_unitOrgNBreadText[];
 
@@ -1062,9 +1071,7 @@ extern const char x1_unitOrgNBreadText[];
  * cdReqNum. Returns 1 when the request is accepted and 0 when it fails.
  */
 int x1_dataFileLoadNB(const char *filename, void *destination) {
-    /* xglCdReadFile declares its fourth argument as int, so the completion callback
-     * is passed through an int cast. */
-    int result = x1_xglCdReadFile(filename, destination, 1, (int)x1_dataNBreadCB);
+    int result = x1_xglCdReadFileCallback(filename, destination, 1, dataNBreadNotify);
 
     if (result < 0) {
         printf(x1_unitOrgNBreadErrText2, filename);
@@ -1075,46 +1082,137 @@ int x1_dataFileLoadNB(const char *filename, void *destination) {
     return 1;
 }
 
-extern void *x1_motAdrTbl[];
-extern int x1_mdlAdrTbl[];
+/*
+ * The battle's file buffers. The original read the files of a battle to fixed
+ * addresses: seven model areas (three of 0x180000 bytes for the party, three
+ * of 0x100000 for the enemies, one of 0x1E000 for the third weapon of a
+ * character), seven motion areas (0x40000, 0x32000 and one of 0x10000), three
+ * areas for the status textures and one of 0x200000 for the battle stage.
+ * Each is now a block of game memory with the size the original layout gave
+ * it. The blocks are made on first use and kept for the rest of the run, so
+ * their pointers are stored outside the data that a load of the overlay
+ * resets.
+ *
+ * The first model area is also where the field keeps the player's model
+ * files: the leader of the party is drawn from that copy (see dataLeaderChk
+ * and the LEADER and FACE offsets below).
+ */
+#define BATTLE_MODEL_AREAS 7
+#define BATTLE_MOTION_AREAS 7
+#define BATTLE_STAT_TEXTURE_AREAS 3
+#define BATTLE_MAP_AREA_SIZE 0x200000
+
+#if defined(__APPLE__)
+#define BATTLE_KEPT_DATA __attribute__((section("__DATA,x1keep")))
+#else
+#define BATTLE_KEPT_DATA __attribute__((section("x1keep")))
+#endif
+
+typedef struct BattleBuffers {
+    ZmemScope *scope;
+    void *model[BATTLE_MODEL_AREAS];
+    void *motion[BATTLE_MOTION_AREAS];
+    void *statTexture[BATTLE_STAT_TEXTURE_AREAS];
+    void *map;
+} BattleBuffers;
+
+static BattleBuffers battleBuffers BATTLE_KEPT_DATA = {0};
+
+static const int battleModelAreaSize[BATTLE_MODEL_AREAS] = {0x180000, 0x180000, 0x180000, 0x100000,
+                                                            0x100000, 0x100000, 0x1E000};
+static const int battleMotionAreaSize[BATTLE_MOTION_AREAS] = {0x40000, 0x40000, 0x40000, 0x32000,
+                                                              0x32000, 0x32000, 0x10000};
+/* In the order of xtxFile: the status pictures, the menu pictures, the cursor. */
+static const int battleStatTextureAreaSize[BATTLE_STAT_TEXTURE_AREAS] = {0x8A800, 0xA000, 0x5800};
+
+void *x1_mdlAdrTbl[BATTLE_MODEL_AREAS];
+void *x1_motAdrTbl[BATTLE_MOTION_AREAS];
+
+static void *dataBattleBufferAlloc(int size, const char *tag) {
+    void *block = zmem_alloc(battleBuffers.scope, (size_t)size, 64, tag);
+
+    if (block == 0) {
+        zlog_write(zlog_channel("x1"), ZLOG_ERROR, "no memory for the %s of %d bytes", tag, size);
+    }
+    return block;
+}
+
+/* Makes the buffers on first use and fills the two address tables. */
+static BattleBuffers *dataBattleBuffers(void) {
+    int i;
+
+    if (battleBuffers.scope == 0) {
+        battleBuffers.scope = zmem_scope_open(ZMEM_SESSION, "x1 battle files");
+        for (i = 0; i < BATTLE_MODEL_AREAS; i++) {
+            battleBuffers.model[i] = dataBattleBufferAlloc(battleModelAreaSize[i], "battle model area");
+        }
+        for (i = 0; i < BATTLE_MOTION_AREAS; i++) {
+            battleBuffers.motion[i] = dataBattleBufferAlloc(battleMotionAreaSize[i], "battle motion area");
+        }
+        for (i = 0; i < BATTLE_STAT_TEXTURE_AREAS; i++) {
+            battleBuffers.statTexture[i] =
+                dataBattleBufferAlloc(battleStatTextureAreaSize[i], "battle status textures");
+        }
+        battleBuffers.map = dataBattleBufferAlloc(BATTLE_MAP_AREA_SIZE, "battle stage");
+    }
+    for (i = 0; i < BATTLE_MODEL_AREAS; i++) {
+        x1_mdlAdrTbl[i] = battleBuffers.model[i];
+    }
+    for (i = 0; i < BATTLE_MOTION_AREAS; i++) {
+        x1_motAdrTbl[i] = battleBuffers.motion[i];
+    }
+    return &battleBuffers;
+}
+
+void *x1_dataBattleModelArea(int slot) {
+    if (slot < 0 || slot >= BATTLE_MODEL_AREAS) {
+        return 0;
+    }
+    return dataBattleBuffers()->model[slot];
+}
 
 /* Resets the unit file table and fills its motion and model addresses from motAdrTbl and mdlAdrTbl. */
 void x1_dataFileInfoInit(void) {
     int i;
     int j;
     int k;
-    UnitFileInfo *info = unitFileInfo;
-    int *tail;
-    int *slot;
 
-    i = 0;
-    tail = (int *)((unsigned char *)info + 16);
-    for (; i < 6; i++) {
-        unitFileInfo[i].charaId = 0;
+    dataBattleBuffers();
+    for (i = 0; i < 6; i++) {
+        UnitFileInfo *file = &unitFileInfo[i];
+
+        file->charaId = 0;
         for (j = 0; j < 5; j++) {
-            unitFileInfo[i].motion[j].motionId = 0;
-            unitFileInfo[i].motion[j].adr = 0;
-            unitFileInfo[i].motion[j].size = 0;
+            file->motion[j].motionId = 0;
+            file->motion[j].adr = 0;
+            file->motion[j].size = 0;
         }
-        unitFileInfo[i].motion[0].adr = x1_motAdrTbl[i];
-        unitFileInfo[i].motion[4].adr = x1_motAdrTbl[6];
+        file->motion[0].adr = x1_motAdrTbl[i];
+        file->motion[4].adr = x1_motAdrTbl[6];
+        /* Every part of the model starts at the slot's model area. The face parts start empty. */
+        file->modelCharaId = 0;
+        file->modelAdr = x1_mdlAdrTbl[i];
+        file->modelSize = 0;
+        file->animationId = 0;
+        file->animationAdr = x1_mdlAdrTbl[i];
+        file->animationSize = 0;
+        file->textureId = 0;
+        file->textureAdr = x1_mdlAdrTbl[i];
+        file->textureSize = 0;
+        file->faceCharaId = 0;
+        file->faceModelAdr = 0;
+        file->faceModelSize = 0;
+        file->faceAnimationId = 0;
+        file->faceAnimationAdr = 0;
+        file->faceAnimationSize = 0;
+        file->faceTextureId = 0;
+        file->faceTextureAdr = 0;
+        file->faceTextureSize = 0;
         for (j = 0; j < 3; j++) {
-            UnitFileInfo *file = &unitFileInfo[i];
-            int *mdl = &file->modelCharaId;
-            int *face = (int *)file->unmodeled_114;
-
-            mdl[j * 3 + 1] = x1_mdlAdrTbl[i];
-            mdl[j * 3] = 0;
-            mdl[j * 3 + 2] = 0;
-            slot = &tail[i * 76 + 64 + j * 3];
-            face[j * 3 - 2] = 0;
-            *slot = 0;
-            k = (int)slot;
-            face[j * 3] = 0;
             for (k = 0; k < 3; k++) {
-                unitFileInfo[i].wpn[k].part[j].id = 0;
-                unitFileInfo[i].wpn[k].part[j].adr = 0;
-                unitFileInfo[i].wpn[k].part[j].size = 0;
+                file->wpn[k].part[j].id = 0;
+                file->wpn[k].part[j].adr = 0;
+                file->wpn[k].part[j].size = 0;
             }
         }
     }
@@ -1123,15 +1221,11 @@ void x1_dataFileInfoInit(void) {
 extern const char x1_unitOrgDataFileInfoInitChgErrText[];
 
 /*
- * Clears the unit file's modelCharaId, three 0x18-byte records at +0x38 and,
- * inside each record, three 0xC-byte groups from +0xA0 (see dataFileInfoInit).
+ * Clears the unit file's model id, its three weapon motion records and its
+ * weapon records (see dataFileInfoInit).
  */
 void x1_dataFileInfoInitChg(BattleUnit *unit, int charaId) {
-    unsigned char *file = x1_dataUnitFileGet(unit, charaId);
-    unsigned char *p4;
-    unsigned char *p8;
-    unsigned char *pc;
-    unsigned char *p10;
+    UnitFileInfo *file = x1_dataUnitFileGet(unit, charaId);
     int i;
     int j;
 
@@ -1139,112 +1233,77 @@ void x1_dataFileInfoInitChg(BattleUnit *unit, int charaId) {
         printf(x1_unitOrgDataFileInfoInitChgErrText);
         return;
     }
-    i = 0;
-    p8 = file + 8;
-    pc = file + 12;
-    p10 = file + 16;
-    *(int *)(file + 4) = 0;
-    p4 = file + 4;
-    for (; i < 3; i++) {
-        int off = 0x38 + i * 24;
-
-        *(int *)(p8 + off) = 0;
-        *(float *)(pc + off) = 0.0f;
-        *(int *)(p10 + off) = 0;
+    file->modelCharaId = 0;
+    for (i = 0; i < 3; i++) {
+        file->motion[1 + i].motionId = 0;
+        file->motion[1 + i].adr = 0;
+        file->motion[1 + i].size = 0;
         for (j = 0; j < 3; j++) {
-            int k = 0xa0 + i * 36 + j * 12;
-
-            *(int *)(file + k) = 0;
-            *(int *)(p4 + k) = 0;
-            *(int *)(p8 + k) = 0;
+            file->wpn[i].part[j].id = 0;
+            file->wpn[i].part[j].adr = 0;
+            file->wpn[i].part[j].size = 0;
         }
     }
 }
-
-/* A GameResource block of an enemy model: top, then the animation part at mid
- * and the texture part at end (offsets from top). */
-typedef struct EnemyMdlHdr {
-    unsigned int top;
-    unsigned char *mid;
-    unsigned char *end;
-} EnemyMdlHdr;
-
-typedef struct EnemyMdlRes {
-    EnemyMdlHdr *address;
-    int size;
-    int pad[2];
-} EnemyMdlRes;
 
 typedef struct EnemyMdlEnt {
     short id;
     short pad[3];
 } EnemyMdlEnt;
 
-extern EnemyMdlRes x1_GameResource[];
+extern GameResourceEntry x1_GameResource[];
+extern int x1_GameResourceSearch(int type, int key);
+
 extern const char x1_unitOrgSrcText[];
 extern const char x1_unitOrgDstText[];
 extern const char x1_unitOrgEnemyMdlFoundText[];
-extern int x1_GameResourceSearch(int type, int id);
-extern void x1_xglMemCopy16(unsigned int dst, unsigned int src, int n);
-extern void x1_xglMemCopy16b(unsigned int dst, unsigned int src, int n);
-
-typedef struct EnemyMdlFile {
-    int charaId;
-    int cid;
-    unsigned char *base;
-    int pad0c[2];
-    unsigned char *mid;
-    int pad18[2];
-    unsigned char *end;
-    unsigned char pad24[0x130 - 0x24];
-} EnemyMdlFile;
 
 /*
  * Finds the GameResource block of the first entry of tbl (at most three, ended by
- * id 0) whose parts are in order and copies it to unit file slot 3 + i, rebasing its
- * part pointers to the slot's model address.
+ * id 0) whose parts are in order and copies it to unit file slot 3 + i, placing its
+ * animation and texture parts at the same distances from the slot's model address.
+ * A block of the resource table starts with its file set, and its files follow.
  */
 void x1_dataEnemyMdlChk(EnemyMdlEnt *tbl) {
-    EnemyMdlFile *dst;
-    EnemyMdlHdr *h;
+    UnitFileInfo *dst;
+    const ResourceFileSet *set;
+    const unsigned char *top;
+    const unsigned char *mid;
+    const unsigned char *end;
+    unsigned char *base;
+    size_t room;
     int id;
     int cid;
     int idx;
     int sz;
     int i;
-    unsigned char *n;
-    unsigned char **p;
 
     for (i = 0; (tbl[i].id != 0) && (i < 3); i++) {
         id = x1_dataCidGet(tbl[i].id);
         cid = id;
         idx = x1_GameResourceSearch(0, cid);
         if (idx != -1) {
-            h = x1_GameResource[idx].address;
+            set = (const ResourceFileSet *)x1_GameResource[idx].address;
             sz = x1_GameResource[idx].size;
-            printf(x1_unitOrgSrcText, h->top, h->mid, h->end, sz);
-            if (h->top != 0 && h->mid != 0 && h->end != 0 && h->top < (unsigned int)h->mid && h->mid < h->end) {
+            top = set->first_file;
+            mid = set->second_file;
+            end = set->third_file;
+            printf(x1_unitOrgSrcText, top, mid, end, sz);
+            if (top != 0 && mid != 0 && end != 0 && top < mid && mid < end) {
                 id = tbl[i].id;
-                dst = (EnemyMdlFile *)&unitFileInfo[3 + i];
-                do {
-                    n = dst->base;
-                } while (0);
+                dst = &unitFileInfo[3 + i];
+                base = dst->modelAdr;
                 dst->charaId = id;
-                do {
-                    p = &h->mid;
-                    n += ((unsigned int)(*p)) - h->top;
-                    dst->cid = cid;
-                    dst->mid = n;
-                    p = &h->end;
-                    n += (*p) - h->mid;
-                    dst->end = n;
-                } while (0);
-                if (((unsigned int)dst->base) < h->top) {
-                    x1_xglMemCopy16((unsigned int)dst->base, h->top, sz / 16);
-                } else {
-                    x1_xglMemCopy16b((((unsigned int)dst->base) + sz) - 0x10, (h->top + sz) - 0x10, sz / 16);
+                dst->modelCharaId = cid;
+                dst->animationAdr = base + (mid - top);
+                dst->textureAdr = base + (end - top);
+                /* The files end with the block. The original copied the block's size from the model on. */
+                room = zmem_block_size(top) - (size_t)(top - (const unsigned char *)zmem_block_base(top));
+                if ((size_t)sz > room) {
+                    sz = (int)room;
                 }
-                printf(x1_unitOrgDstText, dst->base, dst->mid, dst->end);
+                memmove(base, top, (size_t)sz);
+                printf(x1_unitOrgDstText, dst->modelAdr, dst->animationAdr, dst->textureAdr);
                 printf(x1_unitOrgEnemyMdlFoundText, tbl[i].id);
                 return;
             }
@@ -1253,56 +1312,42 @@ void x1_dataEnemyMdlChk(EnemyMdlEnt *tbl) {
 }
 
 typedef struct LeaderChkWork {
-    unsigned char unmodeled_0[0x84];
-    void *org; /* +0x84: dataUnitOrgGet record of the candidate */
-    unsigned char unmodeled_88[0x88];
+    Actor x1_actor; /* only `up` is read, through calcAccEquChk */
 } LeaderChkWork;
 
 extern int x1_calcAccEquChk(BattleUnit *unit, int accId);
 /* Id of the party leader, set by dataLeaderChk and compared in dataUnitFileLoad. */
 static int leaderId;
 
-typedef struct LeaderUnitFile {
-    int charaId;
-    unsigned char unmodeled_4[0x12c];
-} LeaderUnitFile;
-
 /*
  * Scans the party candidates ids[0], ids[4] and ids[8]. The first one whose cid matches
- * the party leader's battle id and who has no accessory equipped becomes the leader: the
- * battle id is stored in leaderCid, its id in leaderId, and a pointer field of its file slot is rewritten.
+ * the party leader's battle id and who has no accessory 0x2D equipped becomes the leader: the
+ * battle id is stored in leaderCid, its id in leaderId, and its file slot trades model areas
+ * with slot 0, whose area holds the leader's files from the field.
  */
 void x1_dataLeaderChk(short *ids) {
-    union {
-        BattleUnit unit;
-        unsigned char pad[0x80];
-    } t;
+    BattleUnit unit;
     LeaderChkWork work;
     PartyDataPrefix *party;
-    LeaderUnitFile *base;
-    int *p0;
     int i;
 
     party = x1_PartyDataGet();
     x1_dataLeaderCidReset();
-    base = (LeaderUnitFile *)unitFileInfo;
     for (i = 0; i < 3; i++) {
         unsigned short cid;
 
-        p0 = (int *)(base[0].unmodeled_4 + 4);
-        p0 = (int *)((*((LeaderUnitFile *)unitFileInfo + 0)).unmodeled_4 + 4);
-        t.unit.work = (Actor *)&work;
-        work.org = x1_dataUnitOrgGet(ids[i * 4]);
+        memset(&unit, 0, sizeof(unit));
+        unit.work = &work.x1_actor;
+        work.x1_actor.up = x1_dataUnitOrgGet(ids[i * 4]);
         cid = party->leader_battle_id;
-        if ((cid == x1_dataCidGet(ids[i * 4])) && (x1_calcAccEquChk(&t.unit, 0x2D) == 0)) {
-            int tmp = *((int *)(base[i].unmodeled_4 + 4));
-            int tmp0 = ((int *)base)[2];
+        if ((cid == x1_dataCidGet(ids[i * 4])) && (x1_calcAccEquChk(&unit, 0x2D) == 0)) {
+            void *leaderArea = unitFileInfo[i].modelAdr;
+            void *firstArea = unitFileInfo[0].modelAdr;
 
-            *((void **)p0) = (void *)tmp;
-            *((unsigned int *)(&leaderCid)) = party->leader_battle_id;
-            *((int *)(base[i].unmodeled_4 + 4)) = tmp0;
-            leaderId = ids[(i * 2) * 2];
-            *((int *)(base[i].unmodeled_4 + 4)) = tmp0;
+            unitFileInfo[0].modelAdr = leaderArea;
+            leaderCid = party->leader_battle_id;
+            unitFileInfo[i].modelAdr = firstArea;
+            leaderId = ids[i * 4];
             return;
         }
     }
@@ -1412,7 +1457,7 @@ int x1_dataMotNameGetSub(char *name, CalcUnitParam *up, int motionId, int weapon
                 if (motionId >= MOTION_NAME_REMAP_ID) {
                     lrIdx = 2;
                 } else {
-                    lrIdx = *(signed char *)(weaponId + (uintptr_t)up + 0x5A) < 0x20;
+                    lrIdx = ((signed char *)up)[0x5A + weaponId] < 0x20;
                 }
                 strcat(name, agwsName[agwsIdx]);
                 strcat(name, suffix);
@@ -1603,14 +1648,16 @@ const char *x1_dataPackWpnMdlNameGet(int weaponId) {
 extern void x1_ACT_initMotion(Actor *x1_actor);
 
 #define CD_SECTOR_SIZE 0x800
-/* Leader model data is already resident: these are the animation and
- * texture buffers selected by the leader path, not file identifiers. */
-#define LEADER_ANIMATION_ADDRESS ((void *)0x01070800)
-#define LEADER_TEXTURE_ADDRESS ((void *)0x010B1000)
+/* Leader model data is already resident in the first model area, where the
+ * field keeps the player's files: these are the places of its animation and
+ * texture files in that area. */
+#define LEADER_AREA ((unsigned char *)dataBattleBuffers()->model[0])
+#define LEADER_ANIMATION_ADDRESS ((void *)(LEADER_AREA + 0x70800))
+#define LEADER_TEXTURE_ADDRESS ((void *)(LEADER_AREA + 0xB1000))
 /* Face model buffer that dataUnitFileLoadFaceMdl sets for the leader. */
-#define FACE_MODEL_ADDRESS ((void *)0x010B4000)
-/* Face texture buffer that dataUnitFileLoadFaceMdl sets for the leader; it goes to the MOVE resource slot. */
-#define FACE_TEXTURE_ADDRESS ((void *)0x010E6000)
+#define FACE_MODEL_ADDRESS ((void *)(LEADER_AREA + 0xB4000))
+/* Face texture buffer that dataUnitFileLoadFaceMdl sets for the leader. It goes to the MOVE resource slot. */
+#define FACE_TEXTURE_ADDRESS ((void *)(LEADER_AREA + 0xE6000))
 
 static char mdlFileName[256];
 static char mdlFileName2[256];
@@ -1724,16 +1771,6 @@ int x1_dataUnitFileLoadFaceMdl(BattleUnit *unit, int charaId, UnitFileInfo *file
     return 1;
 }
 
-/* Word view of an Actor's pack slots. Its int lvalues keep the
- * original alias set: stores through the void * fields of Actor
- * move the size load in dataUnitFileLoadMot. */
-typedef struct ActorWords {
-    unsigned char unmodeled_0[0x100];
-    int packEntry[4]; /* +0x100 */
-    unsigned char unmodeled_110[0x8D0 - 0x110];
-    int resource[11]; /* +0x8D0 */
-} ActorWords;
-
 static char motFileName[256];
 extern const char x1_unitOrgFPKDataNothingText[];
 extern const char x1_unitOrgDataUnitFileLoadMotHitText[];
@@ -1761,7 +1798,7 @@ int x1_dataUnitFileLoadMot(BattleUnit *unit, int motionId, int slot, UnitFileInf
             pack += (unit->work->flags & ACTOR_FLAG_ENEMY) == 0 ? 0x40000 : 0x32000;
             for (i = 1; i < 4; i++) {
                 if (file->motion[i].motionId != 0 && file->motion[i].adr != 0 &&
-                    (unsigned)file->motion[i].adr < (unsigned)pack) {
+                    (char *)file->motion[i].adr < pack) {
                     pack = file->motion[i].adr;
                 }
             }
@@ -1777,8 +1814,8 @@ int x1_dataUnitFileLoadMot(BattleUnit *unit, int motionId, int slot, UnitFileInf
     }
     pack = file->motion[slot].adr;
     index = BATTLE_ACTOR_RESOURCE_ANIM_PACK_TABLE + slot;
-    ((ActorWords *)x1_actor)->resource[index] = (int)pack;
-    ((ActorWords *)x1_actor)->packEntry[slot] = (int)pack;
+    x1_actor->resource[index] = pack;
+    x1_actor->motionPackEntry[slot] = pack;
     printf(x1_unitOrgMOTReadSizeText, file->motion[slot].size, slot);
     return 1;
 }
@@ -1793,7 +1830,6 @@ extern const char x1_unitOrgWpnActotText[];
 /* Loads a weapon model into the unit's weapon slot and creates its child actor. Returns 0 when the weapon has no model.
  */
 int x1_dataUnitFileLoadWep(BattleUnit *unit, int weaponId, int slot, UnitFileInfo *file) {
-    UnitWeaponActors *equip = (UnitWeaponActors *)unit;
     Actor *x1_actor;
     const char *packedName;
     int packed;
@@ -1828,11 +1864,11 @@ int x1_dataUnitFileLoadWep(BattleUnit *unit, int weaponId, int slot, UnitFileInf
         }
         /* Slot 2 of a unit without the AGWS flag uses the mdlAdrTbl[6] address. */
         if (!(x1_calcUPGet(unit)->flags & CALC_UNIT_FLAG_IS_AGWS) && slot == 2) {
-            address = (unsigned char *)x1_mdlAdrTbl[6];
+            address = x1_mdlAdrTbl[6];
             file->wpn[2].part[0].id = 0x3000;
         } else {
             address = file->modelAdr;
-            if (!(equip->work->flags & ACTOR_FLAG_ENEMY)) {
+            if (!(unit->work->flags & ACTOR_FLAG_ENEMY)) {
                 address += 0x180000;
             } else {
                 address += 0x100000;
@@ -1883,9 +1919,9 @@ int x1_dataUnitFileLoadWep(BattleUnit *unit, int weaponId, int slot, UnitFileInf
     x1_actor->resource[BATTLE_ACTOR_RESOURCE_MODEL] = file->wpn[slot].part[0].adr;
     x1_actor->drawEnvFlags |= 0x200;
     x1_actor->resource[BATTLE_ACTOR_RESOURCE_MATRIX] = file->wpn[slot].part[1].adr;
-    equip->equipActor[slot & 3] = (int)x1_actor;
+    unit->weapon[slot & 3] = x1_actor;
     x1_actor->resource[BATTLE_ACTOR_RESOURCE_MOVE] = file->wpn[slot].part[2].adr;
-    printf(x1_unitOrgWpnActotText, x1_actor, ((Actor *)equip->motionActor)->weaponLoadInfo);
+    printf(x1_unitOrgWpnActotText, x1_actor, unit->x1_actor->weaponLoadInfo);
     return 1;
 }
 
@@ -1956,6 +1992,9 @@ extern void x1_dataUnitFileLoad2Sub(BattleUnit *unit);
 
 /* Queued-command record for unitCmdSet. dataUnitFileLoad2 writes only selector and argument;
  * extra and the trailing 8 bytes are left unwritten. */
+struct CmdEntry;
+extern void x1_unitCmdSet(BattleUnit *unit, struct CmdEntry *cmd);
+extern void x1_unitWpnMotSet(BattleUnit *unit, int weaponIndex, int animGroup, int motion);
 typedef struct CmdEntry {
     int selector;                  /* +0x00 */
     int argument;                  /* +0x04 */
@@ -1980,16 +2019,19 @@ void x1_dataUnitFileLoad2(BattleUnit *unit) {
     x1_unitCmdSet(unit, &cmd);
 }
 
-typedef struct EquipActor {
-    int flags;                   /* +0x00: Actor.flags */
-    void (*update)(Actor *self); /* +0x04: Actor.update */
-    unsigned char unmodeled_08[0x86 - 0x08];
-    short handType; /* +0x86: compared with 4, 0x14 and 0x15 to select ACT_setHand's hand */
-    unsigned char unmodeled_88[0x8d0 - 0x88];
-    unsigned char *wpnMdl[3]; /* +0x8d0 */
-    int baseMotionAdr;        /* +0x8dc: the motion pack's slot[0] address (MotionAdrTable) */
-    int wpnMotionAdr[3];      /* +0x8e0: one motion address per weapon slot */
-} EquipActor;
+/*
+ * The actors of a unit keep their files in Actor.resource: the model, the
+ * animation and the texture in slots 0 to 2, the base motion pack in slot 3
+ * and one motion pack for each weapon slot from slot 4.
+ */
+#define BATTLE_ACTOR_RESOURCE_BASE_MOTION BATTLE_ACTOR_RESOURCE_ANIM_PACK_TABLE
+
+/*
+ * The id word that ACT_create stored in the motion actor, which selects the
+ * hand model. It belongs to the main program's actor record (inUseId), which
+ * this overlay's Actor does not describe.
+ */
+extern short x1_ACT_getInUseId(Actor *x1_actor);
 
 extern void x1_ACT_setHand(void *x1_actor, int hand);
 extern void x1_ACT_setFace(void *x1_actor, void *other, int flags);
@@ -2011,9 +2053,9 @@ extern const char x1_unitOrgDataUnitFileLoad2SubWpnPackText[];
  */
 void x1_dataUnitFileLoad2Sub(BattleUnit *unit) {
     unsigned char effectParam[0x24];
-    EquipActor *mot;
-    EquipActor *face;
-    EquipActor *x1_actor;
+    Actor *mot;
+    Actor *face;
+    Actor *x1_actor;
     unsigned char *pack;
     UnitWork *effect;
     int i;
@@ -2021,27 +2063,27 @@ void x1_dataUnitFileLoad2Sub(BattleUnit *unit) {
     int tecKind;
     short wpnId;
 
-    mot = (EquipActor *)unit->x1_actor;
-    face = (EquipActor *)unit->subActor;
-    if (mot->wpnMdl[1] == 0) {
+    mot = unit->x1_actor;
+    face = unit->subActor;
+    if (mot->resource[1] == 0) {
         int *wpnHdr;
         int t;
 
-        pack = mot->wpnMdl[0];
+        pack = mot->resource[0];
         wpnHdr = (int *)pack;
         t = wpnHdr[2];
-        mot->wpnMdl[0] = pack + t;
+        mot->resource[0] = pack + t;
         t = wpnHdr[3];
-        mot->wpnMdl[1] = pack + t;
+        mot->resource[1] = pack + t;
         t = wpnHdr[4];
-        mot->wpnMdl[2] = pack + t;
+        mot->resource[2] = pack + t;
         if (face != 0) {
-            face->wpnMdl[1] = pack + wpnHdr[3];
+            face->resource[1] = pack + wpnHdr[3];
             t = wpnHdr[5];
-            face->wpnMdl[0] = pack + t;
+            face->resource[0] = pack + t;
             t = wpnHdr[6];
             do {
-                face->wpnMdl[2] = pack + t;
+                face->resource[2] = pack + t;
             } while (0);
         }
         printf(x1_unitOrgDataUnitFileLoad2SubMdlPackText);
@@ -2053,67 +2095,67 @@ void x1_dataUnitFileLoad2Sub(BattleUnit *unit) {
         if (effectParam) {
         }
         wpnId = *((short *)((((char *)x1_calcUPGet(unit)) + (off + (i * 2))) + 0xE));
-        x1_actor = ((EquipActor **)unit->weapon)[i & 3];
+        x1_actor = unit->weapon[i & 3];
         i += 1;
         if (wpnId != 0x3000) {
             if (x1_actor != 0) {
-                if (x1_actor->wpnMdl[1] == 0) {
-                    x1_dataPackWpnMdl2((Actor *)x1_actor);
+                if (x1_actor->resource[1] == 0) {
+                    x1_dataPackWpnMdl2(x1_actor);
                     printf(x1_unitOrgDataUnitFileLoad2SubWpnPackText);
                 }
             }
         }
     } while (i < 3);
-    x1_ACT_allocMatrix((Actor *)mot, -1);
-    x1_ACT_setModelWrapper((Actor *)mot, 0);
+    x1_ACT_allocMatrix(mot, -1);
+    x1_ACT_setModelWrapper(mot, 0);
     if (((!(unit->work->flags & ACTOR_FLAG_ENEMY)) && (!(x1_calcUPGet(unit)->flags & CALC_UNIT_FLAG_IS_AGWS))) &&
         ((x1_calcUPGet(unit)->charaId < SPECIAL_MODEL_CHARACTER_ID_BEGIN) ||
          (x1_calcUPGet(unit)->charaId >= SPECIAL_MODEL_CHARACTER_ID_END))) {
         short hand;
         int handSel;
 
-        hand = mot->handType;
+        hand = x1_ACT_getInUseId(mot);
         if (((hand == 4) || (hand == 0x14)) || ((handSel = 0, hand == 0x15))) {
             handSel = 1;
         }
         x1_ACT_setHand(mot, handSel);
     }
-    x1_dataMotAdrSet((Actor *)mot, 0);
+    x1_dataMotAdrSet(mot, 0);
     if (face != 0) {
         x1_ACT_setFace(face, mot, 0);
-        x1_ACT_allocMatrix((Actor *)face, -1);
-        x1_ACT_setModelWrapper((Actor *)face, 0);
+        x1_ACT_allocMatrix(face, -1);
+        x1_ACT_setModelWrapper(face, 0);
         face->update = x1_ACT_updateDefault;
-        face->baseMotionAdr = mot->baseMotionAdr;
+        face->resource[BATTLE_ACTOR_RESOURCE_BASE_MOTION] = mot->resource[BATTLE_ACTOR_RESOURCE_BASE_MOTION];
         face->flags = face->flags & (~8);
         x1_unitFaceMotSet(unit, 0x35);
     }
     /* Attach each weapon to its arm slot and set its motion. */
     for (i = 0; i < 3; i++) {
         wpnId = x1_calcUPGet(unit)->weaponId[i];
-        x1_actor = ((EquipActor **)unit->weapon)[i & 3];
+        x1_actor = unit->weapon[i & 3];
         if (wpnId != 0) {
             tecKind = ((signed char *)x1_dataTecGet(*((short *)((unsigned char *)x1_dataWpnGet(wpnId) + 0x14))))[0x11];
             if ((*((short *)((unsigned char *)x1_dataWpnGet(wpnId) + 0xA))) == 1) {
                 if (tecKind == 4) {
-                    x1_dataMotAdrSet((Actor *)mot, i + 1);
+                    x1_dataMotAdrSet(mot, i + 1);
                 }
             }
             off = 0x5A;
             if ((x1_dataWidGet(wpnId) != WEAPON_MODEL_ID_NONE) && (0 != x1_actor)) {
-                x1_ACT_setArms((Actor *)x1_actor, (Actor *)mot, ((signed char *)x1_calcUPGet(unit))[off + i], 0);
-                x1_ACT_allocMatrix((Actor *)x1_actor, -1);
-                x1_ACT_setModelWrapper((Actor *)x1_actor, 0);
+                x1_ACT_setArms(x1_actor, mot, ((signed char *)x1_calcUPGet(unit))[off + i], 0);
+                x1_ACT_allocMatrix(x1_actor, -1);
+                x1_ACT_setModelWrapper(x1_actor, 0);
                 x1_actor->update = x1_ACT_updateDefault;
                 if ((tecKind != 6) && (wpnId != 0xC)) {
                     x1_actor->flags = x1_actor->flags & (~8);
                 }
                 if (!(unit->work->flags & ACTOR_FLAG_ENEMY)) {
                     if (x1_calcUPGet(unit)->flags & CALC_UNIT_FLAG_IS_AGWS) {
-                        x1_actor->baseMotionAdr = mot->wpnMotionAdr[i];
+                        x1_actor->resource[BATTLE_ACTOR_RESOURCE_BASE_MOTION] = mot->resource[BATTLE_ACTOR_RESOURCE_BASE_MOTION + 1 + i];
                         x1_unitWpnMotSet(unit, i, 0, 5);
                     } else {
-                        x1_actor->baseMotionAdr = mot->baseMotionAdr;
+                        x1_actor->resource[BATTLE_ACTOR_RESOURCE_BASE_MOTION] = mot->resource[BATTLE_ACTOR_RESOURCE_BASE_MOTION];
                         x1_unitWpnMotSet(unit, i, 0, 0xFF);
                     }
                 }
@@ -2274,7 +2316,7 @@ int x1_dataFileLoadWepSp2(BattleUnit *unit, int tecId) {
             x1_dataPackWpnMdl2(x1_actor);
         }
         if ((unsigned int)(wid - 0xD) >= 4) {
-            x1_ACT_setArms(x1_actor, parent, *(signed char *)(slot + (uintptr_t)x1_calcUPGet(unit) + 0x5A), 0);
+            x1_ACT_setArms(x1_actor, parent, ((signed char *)x1_calcUPGet(unit))[0x5A + slot], 0);
         }
         x1_ACT_allocMatrix(x1_actor, -1);
         x1_ACT_setModelWrapper(x1_actor, 0);
@@ -2390,15 +2432,26 @@ int x1_dataMtdRead(BattleUnit *unit, short trigger) {
     return 0;
 }
 
+/* A status texture file and where it is loaded: entry i loads into status
+ * texture area i. The address is filled in by dataXtxLoad and dataXtxFileAdrGet. */
 typedef struct XtxFileEntry {
     const char *name;
-    unsigned int address;
+    void *address;
 } XtxFileEntry;
 
 static XtxFileEntry xtxFile[];
 
 void *x1_dataXtxFileGet(int index) {
     return &xtxFile[index];
+}
+
+/* The load address of a status texture file, which callers hand to the texture transfer. */
+void *x1_dataXtxFileAdrGet(int index) {
+    if (index < 0 || index >= BATTLE_STAT_TEXTURE_AREAS) {
+        return 0;
+    }
+    xtxFile[index].address = dataBattleBuffers()->statTexture[index];
+    return xtxFile[index].address;
 }
 
 static const char unitOrgDataXtxAdrGetErrText[32];
@@ -2426,7 +2479,7 @@ void x1_dataXtxLoad(void) {
     int i;
 
     for (i = 0; xtxFile[i].name != 0; i++)
-        x1_dataFileLoadNB(xtxFile[i].name, (void *)xtxFile[i].address);
+        x1_dataFileLoadNB(xtxFile[i].name, x1_dataXtxFileAdrGet(i));
 }
 
 extern int x1_dataFileLoad(const char *name, void *dst);
@@ -2525,9 +2578,10 @@ void x1_dataThinkLoad(int thinkNo) {
 }
 
 /* dataMapLoad passes the map number it is loading; every map loads into
- * the same fixed EE RAM region, so the number is ignored. */
+ * the same area, so the number is ignored. */
 void *x1_dataMapLoadAdrGet(int mapNo) {
-    return (void *)0x01b9e000;
+    (void)mapNo;
+    return dataBattleBuffers()->map;
 }
 
 typedef struct MapHeader {
@@ -2951,11 +3005,6 @@ static const char *agwsName[13] = {x1_unitOrgV1Text, x1_unitOrgV2Text, x1_unitOr
 static const char *agwsLRName[3] = {x1_unitOrgRText, x1_unitOrgLText, x1_unitOrgDText};
 
 static int bakpTbl[16] = {0, 0x2ed, 0, 0, 0x305, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
-
-int x1_mdlAdrTbl[7] = {16777216, 18350080, 19922944, 21495808, 22544384, 23592960, 24641536};
-
-void *x1_motAdrTbl[7] = {(void *)0x0179E000, (void *)0x017DE000, (void *)0x0181E000, (void *)0x0185E000,
-                      (void *)0x01890000, (void *)0x018C2000, (void *)0x018F4000};
 
 static const char *pcNameBase = x1_unitOrgDataYamamotoPcText;
 
