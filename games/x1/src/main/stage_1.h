@@ -10,8 +10,6 @@
 
 #include "jni.h"
 
-/* The event cameras of src/main/tcamera.c: an array of CameraWork records. */
-extern unsigned char x1_tcamera[];
 extern const char x1_cameraClassName[];
 extern const char x1_cameraInstanceName[];
 extern const char x1_initMethodName[];

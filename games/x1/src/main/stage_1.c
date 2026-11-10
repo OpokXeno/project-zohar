@@ -4,6 +4,7 @@
 
 #include "main/jni.h"
 #include "main/stage_1.h"
+#include "x1_script_peers.h"
 
 const char x1_cameraClassName[12] = "xeno/Camera";
 
@@ -71,15 +72,16 @@ void x1_STAGE_instance(SceneVm *vm, SceneObject stage_object) {
     }
 
     /*
-     * The first event camera becomes a xeno/Camera instance by its class word and is stored
-     * in the stage's "cam0" field. The camera is an engine record: scripts can refer to it
-     * only when the camera array lies in the game's range, else the field stays null after a
-     * report.
+     * The first event camera becomes a xeno/Camera instance and is stored in the stage's
+     * "cam0" field. The original gave the camera record itself the class word. The camera is
+     * an engine record outside the range that scripts can name, so the field holds the
+     * camera's object in the range, which carries its number, as the Camera natives make it
+     * (x1_script_peers.h).
      */
     field = (SceneField *)x1_lookupClassField(x1_classJava_xeno_Stage, x1_loadConstString(x1_cameraInstanceName, -1), 0);
     if (field != 0) {
         camera_class = x1_loadClass(x1_loadConstString(x1_cameraClassName, -1), 0);
-        JNI_FIELD_REF(stage_object, field->location.offset) = x1_JNI_bindRecord(x1_tcamera, camera_class);
+        JNI_FIELD_REF(stage_object, field->location.offset) = x1_script_camera_ref(0, camera_class);
     }
 
     /* Walk the instance fields, resolving unresolved field types and creating a Chr object for each

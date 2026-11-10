@@ -206,11 +206,30 @@ typedef struct ZrHighlightParams {
     const ZrState *reflection_state;
 } ZrHighlightParams;
 
-/* A projected texture or drop shadow. Not used yet. */
+/* The projected texture of the PROREAL family, which draws a receiver again with a texture
+ * projected onto it (the projected shadows).
+ *
+ * The texture is the item's state texture, used as given (as with ZR_ITEM_STATE_TEXTURE).
+ * The texture coordinates of a vertex do not come from the twin: its position, after the
+ * shape blend and the joints, goes through part_matrix and then through matrix into the
+ * projector's space, and x and y of the result are fitted into the window:
+ *   u = x * uv_window[1] + uv_window[0], v = y * uv_window[3] + uv_window[2]
+ * with u and v normalised over the state's texture. The projector's matrix of the game is
+ * affine, so no divide by its w is made. The clip test, the divide by the view's w and the
+ * screen position are those of every family. There is no fog and no face test.
+ *
+ * The colors come from the variant: ZR_VARIANT_VERTEX_COLOR (the programs for the map layout)
+ * or ZR_VARIANT_LIGHT (the programs for float layouts, rigid and skinned), with the lights the
+ * item gives. The kind ZR_PROJECTION_HARD_STEP replaces the light by a step: the red, green
+ * and blue of a vertex whose normal turns away from the first light direction (the direction
+ * toward the projector that the game passes there) are 0, the others keep the vertex color.
+ * Map blocks take the normal from the table by their index. The alpha is that of the
+ * variant's program. */
+enum { ZR_PROJECTION_SHADE = 0, ZR_PROJECTION_HARD_STEP = 1 };
 typedef struct ZrProjectionParams {
-    int kind;
-    float matrix[16];
-    float uv_window[4];
+    int kind;           /* ZR_PROJECTION_ */
+    float matrix[16];   /* the world (after part_matrix) to the projector's space */
+    float uv_window[4]; /* offset and scale of u, then of v */
 } ZrProjectionParams;
 
 typedef struct ZrFogParams {
@@ -248,7 +267,7 @@ typedef struct ZrDrawItem {
     float uv_scroll[2];
     float shape_weight;
     float transparency; /* multiplies the material's alpha scale */
-    const ZrProjectionParams *projection;
+    const ZrProjectionParams *projection; /* for the PROREAL family, which is not drawn without */
     const ZrHighlightParams *highlight; /* for the variants above ZR_VARIANT_LIGHT, or null */
 } ZrDrawItem;
 

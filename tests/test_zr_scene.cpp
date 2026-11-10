@@ -1185,6 +1185,60 @@ int main(int argc, char **argv) {
         zr_texture_set_close(bare);
     }
 
+    /* ---- The projected texture family ---- */
+    {
+        /* The scroll quad (100 to 356 by 100 to 200, vertex color 128) moved 50 to the right,
+         * with the red ramp (red = 4 * column of 64) projected along z: u = (x - 100) / 256
+         * of the world, so the ramp follows the world and not the block. The state clamps it
+         * at its right edge. */
+        float moved[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 50, 0, 0, 1};
+        ZrProjectionParams projection = {};
+        projection.kind = ZR_PROJECTION_SHADE;
+        identity(projection.matrix);
+        projection.uv_window[0] = -100.0f / 256;
+        projection.uv_window[1] = 1.0f / 256;
+        projection.uv_window[2] = 0.5f;
+        projection.uv_window[3] = 0;
+        auto ramp = [](int x) {
+            int column = static_cast<int>(std::floor((x + 0.5 - 100) / 256.0 * 64));
+            return 4.0 * (column > 63 ? 63 : column);
+        };
+        ZrFrame *f = begin_frame();
+        zr_scene_begin_view(f, &view);
+        zr_draw_item_default(&item, model, set, kBlockScroll);
+        item.family = ZR_FAMILY_PROREAL;
+        item.variant = ZR_VARIANT_VERTEX_COLOR;
+        item.part_matrix = moved;
+        item.projection = &projection;
+        item.state.texture.kind = ZR_TEXTURE_IMAGE;
+        item.state.texture.image = zr_texture_set_image(set, 0);
+        item.state.clamp_u = item.state.clamp_v = 1;
+        item.state.texture_alpha = 1;
+        item.state.fog = 1; /* the family has no fog */
+        zr_scene_draw(f, &item, 1);
+        /* Without its projection the item is not drawn. */
+        float lower[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 150, 0, 1};
+        item.part_matrix = lower;
+        item.projection = nullptr;
+        zr_scene_draw(f, &item, 1);
+        zr_scene_end_view(f);
+        zr_scene_stats(f, &stats);
+        zr_frame_submit(f);
+        read();
+        ZTEST_CHECK_EQ(ramp(161), 60.0);
+        ZTEST_CHECK_EQ(ramp(390), 252.0);
+        ZTEST_CHECK(background(149, 150));
+        ZTEST_CHECK(near(161, 150, ramp(161), 0, 0, 2));
+        ZTEST_CHECK(near(250, 150, ramp(250), 0, 0, 2));
+        ZTEST_CHECK(near(330, 120, ramp(330), 0, 0, 2));
+        ZTEST_CHECK(near(390, 190, 252, 0, 0, 2)); /* clamped */
+        ZTEST_CHECK(background(200, 300));         /* the item without projection */
+        ZTEST_CHECK_EQ(stats.items, 2);
+        ZTEST_CHECK_EQ(stats.items_skipped, 1);
+        ZTEST_CHECK_EQ(stats.items_by_family[ZR_FAMILY_PROREAL], 2);
+        ZTEST_CHECK_EQ(stats.triangles_out, 2);
+    }
+
     /* ---- The second model: joints, point lights, highlights, reflections, the face test and
      * the shape blend ---- */
     {
@@ -1730,6 +1784,37 @@ int main(int argc, char **argv) {
             draw_one(flat);
             ZTEST_CHECK(background(133, 133));
             ZTEST_CHECK_EQ(st.items_skipped, 1);
+        }
+
+        /* ---- The step of the projected texture on the map layout ---- */
+        {
+            /* The map block's normals by index: up (113) at (100, 100), (0.5, -0.866, 0) (5)
+             * at (100, 200), none (255) at (200, 100). Its color is grey 64. A vertex whose
+             * normal turns away from the first light direction loses its color, a vertex
+             * without a normal keeps it. Near (100, 200) the picture follows that vertex. */
+            ZrProjectionParams projection = {};
+            projection.kind = ZR_PROJECTION_HARD_STEP;
+            identity(projection.matrix);
+            ZrLightParams lights = {};
+            lights.ambient[0] = lights.ambient[1] = lights.ambient[2] = 1;
+            const double w0 = 1 - 0.905 - 0.015, w1 = 0.905, w2 = 0.015; /* at (101.5, 190.5) */
+            for (int down = 0; down < 2; down++) {
+                lights.direction[0][1] = down ? -1.0f : 1.0f;
+                const V3 direction = {0, down ? -1.0 : 1.0, 0};
+                const V3 up = {0, 1, 0}, slanted = {0.5, -0.866, 0};
+                bool lit0 = dot(up, direction) > 0;
+                bool lit1 = dot(slanted, direction) > 0;
+                ZTEST_CHECK(lit0 == !down && lit1 == (down != 0));
+                double grey = 64 * ((lit0 ? w0 : 0) + (lit1 ? w1 : 0) + w2);
+                zr_draw_item_default(&it, fmodel, map_set, kPointMap);
+                it.family = ZR_FAMILY_PROREAL;
+                it.variant = ZR_VARIANT_VERTEX_COLOR;
+                it.projection = &projection;
+                it.lights = &lights;
+                draw_one(flat);
+                ZTEST_CHECK(near(101, 190, grey, grey, grey, 2));
+                ZTEST_CHECK_EQ(st.items_skipped, 0);
+            }
         }
 
         /* ---- The records of the last frame ---- */

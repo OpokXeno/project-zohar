@@ -723,6 +723,11 @@ struct StageInput {
     const float *reflection_rotation;
     float reflection_u_scale, reflection_u_offset, reflection_v_scale, reflection_v_offset;
     uint32_t reflection_color;
+    /* The projected texture of the PROREAL family: the block's space to the projector's,
+     * and the window. Null for the other families. */
+    const float *projector;
+    float projection_window[4];
+    bool hard_step; /* the step instead of the light, see ZrProjectionParams */
 };
 
 /* The shape blend: every value mixes the two quadwords of its pair by the weight. The form
@@ -841,10 +846,18 @@ void stage_positions(const StageInput &in, uint32_t count, Zr2dVertex *out, uint
         v.z = !(sz > 0.0f) ? 0u : sz >= 16777215.0f ? 0xFFFFFFu : static_cast<uint32_t>(sz);
         /* The original writes s * Q, t * Q and Q. The frame takes s and t with Q beside them,
          * which is the same interpolation. */
-        float s = p[3] + in.uv_scroll[0];
-        float t = in.tex_t[i] + in.uv_scroll[1];
-        v.s = s * in.u_scale + in.u_offset;
-        v.t = t * in.v_scale + in.v_offset;
+        if (const float *pm = in.projector) {
+            /* The projected texture: x and y in the projector's space fitted into the window. */
+            float px = ((pm[0] * p[0] + pm[4] * p[1]) + pm[8] * p[2]) + pm[12];
+            float py = ((pm[1] * p[0] + pm[5] * p[1]) + pm[9] * p[2]) + pm[13];
+            v.s = px * in.projection_window[1] + in.projection_window[0];
+            v.t = py * in.projection_window[3] + in.projection_window[2];
+        } else {
+            float s = p[3] + in.uv_scroll[0];
+            float t = in.tex_t[i] + in.uv_scroll[1];
+            v.s = s * in.u_scale + in.u_offset;
+            v.t = t * in.v_scale + in.v_offset;
+        }
         v.q = q;
         if (in.fog_off) {
             v.fog = 255;
@@ -909,7 +922,8 @@ void stage_colors(const StageInput &in, uint32_t count, const uint8_t *clip, Zr2
     const ZrLightParams &l = in.lights ? *in.lights : kNoLights;
     const bool lit = in.variant != ZR_VARIANT_VERTEX_COLOR;
     const bool highlight = in.variant >= ZR_VARIANT_SPECULAR && in.normals;
-    const float *table = in.point_lights && !in.normals && in.normal_indices ? normal_table() : nullptr;
+    const float *table =
+        (in.point_lights || in.hard_step) && !in.normals && in.normal_indices ? normal_table() : nullptr;
     for (uint32_t i = 0; i < count; i++) {
         if (clip[i])
             continue;
@@ -939,6 +953,15 @@ void stage_colors(const StageInput &in, uint32_t count, const uint8_t *clip, Zr2
                     c[2] += d * l.point_color[k][2];
                 }
             }
+        }
+        if (in.hard_step) {
+            /* The step of the projected texture: no color where the normal turns away from
+             * the first light direction. A vertex without a normal keeps its color. */
+            const float *hn = n;
+            if (table && in.normal_indices[i] < kNormalTableSize)
+                hn = table + in.normal_indices[i] * 3ull;
+            if (hn && !(dot3(hn, l.direction[0]) > 0.0f))
+                c[0] = c[1] = c[2] = 0.0f;
         }
         if (!lit) {
             out[i].rgba = color_byte(c[0] * in.multiply_color[0], 255.0f) |
@@ -1122,12 +1145,18 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
     record->joint_mode = static_cast<uint8_t>(block.info.joint_mode);
 
     const bool silhouette = family == ZR_FAMILY_TEX_ENV, drop = family == ZR_FAMILY_DROP;
+    const bool proreal = family == ZR_FAMILY_PROREAL;
     if (family != ZR_FAMILY_PLAIN && family != ZR_FAMILY_ENV && family != ZR_FAMILY_ADD &&
-        family != ZR_FAMILY_ADD_ENV && !silhouette && !drop) {
+        family != ZR_FAMILY_ADD_ENV && !silhouette && !drop && !proreal) {
         if (first_report(kReportFamily, family))
-            zlog_write(log_channel(), ZLOG_WARN,
-                       "not implemented: the %s family (the fit of a projected texture into its window and its "
-                       "light are not described), its items are not drawn",
+            zlog_write(log_channel(), ZLOG_WARN, "the %s family is unknown, its items are not drawn",
+                       family_name(family));
+        stats.items_skipped++;
+        return;
+    }
+    if (proreal && !item.projection) {
+        if (first_report(kReportFamily, family))
+            zlog_write(log_channel(), ZLOG_WARN, "an item of the %s family came without its projection: not drawn",
                        family_name(family));
         stats.items_skipped++;
         return;
@@ -1137,11 +1166,11 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
         stats.items_skipped++;
         return;
     }
-    if (item.projection && first_report(kReportProjection, family))
-        zlog_write(log_channel(), ZLOG_WARN, "not implemented: projections, the %s item is drawn without",
+    if (item.projection && !proreal && first_report(kReportProjection, family))
+        zlog_write(log_channel(), ZLOG_WARN, "a projection on an item of the %s family is not used",
                    family_name(family));
     const uint32_t arrays = block.info.arrays;
-    const bool skin_family = family == ZR_FAMILY_ENV || family == ZR_FAMILY_ADD_ENV || silhouette || drop;
+    const bool skin_family = family == ZR_FAMILY_ENV || family == ZR_FAMILY_ADD_ENV || silhouette || drop || proreal;
     bool skinned = skin_family && (arrays & ZR_ARRAY_SKIN) && block.info.joint_mode != 0;
     if (skinned && (!item.bone_matrices || item.bone_count <= 0)) {
         if (first_report(kReportNoBones, family))
@@ -1155,6 +1184,9 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
     uint32_t variant = item.variant;
     if (silhouette)
         variant = ZR_VARIANT_LIGHT;
+    /* The projected texture programs have no highlight. */
+    if (proreal && variant != ZR_VARIANT_VERTEX_COLOR)
+        variant = ZR_VARIANT_LIGHT;
     if (variant > ZR_VARIANT_REFLECTION)
         variant = ZR_VARIANT_LIGHT;
     if (variant >= ZR_VARIANT_SPECULAR && !(arrays & ZR_ARRAY_NORMALS)) {
@@ -1166,7 +1198,7 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
         variant = ZR_VARIANT_LIGHT;
     }
     /* The face test exists in the four families that draw the picture. */
-    uint32_t sides = (silhouette || drop) ? static_cast<uint32_t>(ZR_SIDES_BOTH) : item.sides;
+    uint32_t sides = (silhouette || drop || proreal) ? static_cast<uint32_t>(ZR_SIDES_BOTH) : item.sides;
     if (sides > ZR_SIDES_BACK)
         sides = ZR_SIDES_BOTH;
     const bool face_skinned = family == ZR_FAMILY_ENV || family == ZR_FAMILY_ADD_ENV;
@@ -1230,7 +1262,8 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
     const float *fog_color = item.fog ? item.fog->color : scene.view.fog_color;
     const float *fog_params = item.fog ? item.fog->params : scene.view.fog_params;
     std::memcpy(in.fog_params, fog_params, sizeof(in.fog_params));
-    in.fog_off = !state.fog || (item.flags & ZR_ITEM_NO_FOG_VALUE);
+    /* The projector's matrix takes the place of the fog parameters in the PROREAL family. */
+    in.fog_off = !state.fog || (item.flags & ZR_ITEM_NO_FOG_VALUE) || proreal;
     in.fog_constant = family == ZR_FAMILY_ENV || family == ZR_FAMILY_ADD_ENV;
     in.fog_value = fog_color[3];
     if (state.fog)
@@ -1255,6 +1288,18 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
     const BoundSet *bound = item.texture_set ? bound_set(model, item.texture_set) : nullptr;
     uint32_t bad_joints = 0;
 
+    /* The projected texture: the block's space to the projector's through the part. */
+    float projector[16];
+    if (proreal) {
+        if (item.part_matrix)
+            matrix_multiply(projector, item.part_matrix, item.projection->matrix);
+        else
+            std::memcpy(projector, item.projection->matrix, sizeof(projector));
+        in.projector = projector;
+        std::memcpy(in.projection_window, item.projection->uv_window, sizeof(in.projection_window));
+        in.hard_step = item.projection->kind == ZR_PROJECTION_HARD_STEP;
+    }
+
     for (uint32_t r = 0; r < block.info.run_count; r++) {
         const Run &run = model->runs[block.info.first_run + r];
         const Material &material = model->materials[run.material];
@@ -1271,7 +1316,7 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
         /* The texture of the run. */
         in.u_scale = in.v_scale = 1.0f;
         in.u_offset = in.v_offset = 0.0f;
-        if (!(item.flags & ZR_ITEM_STATE_TEXTURE) && !untextured) {
+        if (!(item.flags & ZR_ITEM_STATE_TEXTURE) && !untextured && !proreal) {
             const Window &w = material.texture;
             ZrImage *image = nullptr;
             uint32_t index = kNone;

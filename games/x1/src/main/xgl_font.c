@@ -5,6 +5,7 @@
 #include "main/xgl_font.h"
 #include "x1_font.h"
 #include "x1_frame.h"
+#include "x1_window.h"
 #include "zohar/zlog.h"
 #include "zohar/zr.h"
 
@@ -352,6 +353,17 @@ static struct {
     int changed;
     int sheet;
 } fontDraw;
+
+/*
+ * The clip rectangle of the text, in pixels of the picture. The window toolkit and the end
+ * credits set it from draw callbacks in the middle of the queue (x1_font_clip), where the
+ * original wrote the hardware's clip register: the glyphs after the callback are cut by it
+ * until the next one changes it. A flush starts without a clip.
+ */
+static struct {
+    int enabled;
+    int x, y, width, height;
+} fontClip;
 
 static int font_log(void) {
     static int channel = -1;
@@ -888,6 +900,28 @@ static void state_set_effect(int effect) {
     fontDraw.changed = 1;
 }
 
+/* The clip rectangle into the draw state. Coordinates beyond 16 bits are held at the
+ * picture's limits, which the render services clip to anyway. */
+static void state_set_clip(void) {
+    int x0 = fontClip.x;
+    int y0 = fontClip.y;
+    int x1 = fontClip.x + fontClip.width;
+    int y1 = fontClip.y + fontClip.height;
+
+    fontDraw.state.scissor_enable = (unsigned char)fontClip.enabled;
+    if (!fontClip.enabled) {
+        return;
+    }
+    x0 = x0 < 0 ? 0 : x0 > ZR_GAME_WIDTH ? ZR_GAME_WIDTH : x0;
+    y0 = y0 < 0 ? 0 : y0 > ZR_GAME_HEIGHT ? ZR_GAME_HEIGHT : y0;
+    x1 = x1 < x0 ? x0 : x1 > ZR_GAME_WIDTH ? ZR_GAME_WIDTH : x1;
+    y1 = y1 < y0 ? y0 : y1 > ZR_GAME_HEIGHT ? ZR_GAME_HEIGHT : y1;
+    fontDraw.state.scissor[0] = (short)x0;
+    fontDraw.state.scissor[1] = (short)y0;
+    fontDraw.state.scissor[2] = (short)(x1 - x0);
+    fontDraw.state.scissor[3] = (short)(y1 - y0);
+}
+
 /*
  * The state a flush starts with, and that a draw callback gets back. In the original these
  * were the environment packets sent with every texture reload:
@@ -926,8 +960,26 @@ static void state_reset(struct FontDrawCursor *x1_cursor) {
         fontDraw.state.texture_alpha = 1;
         fontDraw.state.depth_write = 1;
         state_set_effect(x1_cursor->effect);
+        state_set_clip();
     }
     fontDraw.changed = 1;
+}
+
+/*
+ * Limits the glyphs drawn from here on to a rectangle of the picture, in pixels. An empty
+ * rectangle lets nothing through. The debug mode keeps its own clip.
+ */
+void x1_font_clip(struct FontDrawCursor *x1_cursor, int x, int y, int width, int height) {
+    (void)x1_cursor;
+    fontClip.enabled = 1;
+    fontClip.x = x;
+    fontClip.y = y;
+    fontClip.width = width > 0 ? width : 0;
+    fontClip.height = height > 0 ? height : 0;
+    if (!FS.debug_mode) {
+        state_set_clip();
+        fontDraw.changed = 1;
+    }
 }
 
 /* Makes the frame's state the font's, with the image of `sheet` as the texture. Returns 0
@@ -1799,6 +1851,7 @@ void x1_xglFontFlush(void) {
     remaining = FONT_QUEUE_BUCKETS - 1;
     /* Nothing is drawn without a session, for example in a program that only measures text. */
     x1_cursor->frame = x1_frame_session() != 0 ? x1_frame_current() : 0;
+    fontClip.enabled = 0;
     x1_xglFontReloadTexture(x1_cursor, 0x80000001);
 
     /* Draw each bucket's record chain in bucket order. */

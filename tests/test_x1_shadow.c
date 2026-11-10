@@ -501,7 +501,10 @@ enum {
     BODY_STEALTH = 2,     /* ACT_filterStealth */
     BODY_GNOSIS = 3,      /* ACT_filterGuno */
     BODY_DROP_CIRCLE = 4, /* a texture-map shadow of kind 9 (nmlModelSetTexMap mode 0x30000) */
-    BODY_DROP = 5         /* a texture-map drop shadow (mode 0x10001, map units of kind 7) */
+    BODY_DROP = 5,        /* a texture-map drop shadow (mode 0x10001, map units of kind 7) */
+    BODY_PROJECTED_MAP = 6,  /* actor shadow kind 5: her silhouette projected onto the map (mode 1) */
+    BODY_PROJECTED_ALL = 7,  /* kind 6: onto the map and the other models (mode 3) */
+    BODY_PROJECTED_CIRCLE = 8 /* kind 8: the circle texture projected onto the map (mode 0x20001) */
 };
 #define FILTER_ALPHA 96.0f
 #define FILTER_AMPLITUDE 48.0f
@@ -531,6 +534,13 @@ static void enter_character(int body_mode) {
         x1_nmlModelSetTexMap(0x10001, 80, 1.0f);
         x1_nmlModelSetShadowHeight(0.0f);
     }
+    /* The modes main/act_2.c gives for the shadow kinds 5, 6 and 8. */
+    if (body_mode == BODY_PROJECTED_MAP)
+        x1_nmlModelSetTexMap(1, 80, 1.0f);
+    if (body_mode == BODY_PROJECTED_ALL)
+        x1_nmlModelSetTexMap(3, 80, 1.0f);
+    if (body_mode == BODY_PROJECTED_CIRCLE)
+        x1_nmlModelSetTexMap(0x20001, 80, 1.0f);
     if (body_mode >= BODY_TRANSLUCENT && body_mode <= BODY_GNOSIS) {
         /* main/near_dir.c's ACT_filterStealth and ACT_filterGuno. */
         x1_nmlModelSetToumei(1);
@@ -980,6 +990,39 @@ void x1_ControlEntry(void *argument) {
         write_picture("texmap_drop.png");
         footprint(0.6f, 1, box);
         compare_shadow("texture-map drop shadow (not checked)", box, &darker, &outside, &brighter, &on_her);
+    }
+
+    /* The projected shadows of the kinds 5, 6 and 8: her silhouette drawn into the texture
+     * area and projected along the light onto the floor, and the circle texture projected
+     * straight down. Each darkens the floor around and behind her feet and nothing else. */
+    {
+        static const struct {
+            int mode;
+            const char *name;
+            const char *file;
+            float radius;
+            int with_body;
+        } projected[3] = {
+            {BODY_PROJECTED_MAP, "kind 5 projected silhouette", "texmap_kind5.png", 0.6f, 1},
+            {BODY_PROJECTED_ALL, "kind 6 projected silhouette", "texmap_kind6.png", 0.6f, 1},
+            {BODY_PROJECTED_CIRCLE, "kind 8 projected circle", "texmap_kind8.png", 0.9f, 0},
+        };
+        int box[4];
+        int darker;
+        int outside;
+        int brighter;
+        int on_her;
+
+        for (i = 0; i < 3; i++) {
+            run_frame(1, projected[i].mode, -1);
+            run_frame(1, projected[i].mode, -1);
+            write_picture(projected[i].file);
+            footprint(projected[i].radius, projected[i].with_body, box);
+            compare_shadow(projected[i].name, box, &darker, &outside, &brighter, &on_her);
+            CHECK_INT(brighter, 0);
+            CHECK(outside < 20);
+            CHECK(darker > 200);
+        }
     }
 
     /* The filters, each against the same entry without the filter. */

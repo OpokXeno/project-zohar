@@ -517,6 +517,15 @@ static void check_cf_window(void) {
         step(0);
         CHECK_INT(window->state, TCOMP_STATE_SCROLL_LINE);
         CHECK_INT((short)window->textVerticalOffset, -6 * i);
+        /* 18 pixels up the first line reaches over the top of the box, and the clip of the
+         * text (the frame widget's rectangle) cuts it there: no text above the box. */
+        if (i == 3 && read_frame()) {
+            write_picture("test_x1_window_scroll_clip.png");
+            drawn(44, 357 - 18, 480, 357, &bright);
+            CHECK(bright > 20);
+            drawn(44, 320, 480, 351, &bright);
+            CHECK_INT(bright, 0);
+        }
     }
     step(0);
     CHECK_INT(window->state, TCOMP_STATE_IDLE);
