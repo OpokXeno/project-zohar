@@ -107,7 +107,13 @@ struct ZrtCoop {
     std::atomic<uint64_t> rotations{0};
     std::vector<std::thread> threads;
     std::vector<void (*)(void)> entries;
+    void (*main_turn)(void *) = nullptr;
+    void *main_user = nullptr;
 };
+
+namespace {
+const int kMainTurn = -2; /* the baton is with the thread that called zrt_coop_run */
+}
 
 namespace {
 
@@ -158,13 +164,31 @@ int zrt_coop_run(ZrtCoop *c) {
     std::unique_lock<std::mutex> lock(c->mutex);
     c->baton = 0;
     c->turn.notify_all();
-    c->finished.wait(lock, [&] { return c->exit_requested; });
+    for (;;) {
+        c->finished.wait(lock, [&] { return c->exit_requested || c->baton == kMainTurn; });
+        if (c->exit_requested)
+            break;
+        /* The round is complete: this thread takes its turn, then the first thread runs again. */
+        lock.unlock();
+        c->main_turn(c->main_user);
+        lock.lock();
+        if (c->exit_requested)
+            break;
+        c->baton = 0;
+        c->turn.notify_all();
+    }
     int reason = c->exit_reason;
     lock.unlock();
     /* The game threads never unwind: a session ends with its process. */
     for (std::thread &t : c->threads)
         t.detach();
     return reason;
+}
+
+void zrt_coop_set_main_turn(ZrtCoop *c, void (*turn)(void *user), void *user) {
+    std::lock_guard<std::mutex> lock(c->mutex);
+    c->main_turn = turn;
+    c->main_user = user;
 }
 
 void zrt_coop_yield(void) {
@@ -174,9 +198,15 @@ void zrt_coop_yield(void) {
     std::unique_lock<std::mutex> lock(c->mutex);
     if (c->exit_requested)
         park_forever(lock, c);
-    c->baton = (t_index + 1) % c->count;
+    int next = (t_index + 1) % c->count;
+    if (next == 0 && c->main_turn) {
+        c->baton = kMainTurn;
+        c->finished.notify_all();
+    } else {
+        c->baton = next;
+        c->turn.notify_all();
+    }
     c->rotations.fetch_add(1, std::memory_order_relaxed);
-    c->turn.notify_all();
     c->turn.wait(lock, [&] { return c->baton == t_index || c->exit_requested; });
     if (c->exit_requested)
         park_forever(lock, c);

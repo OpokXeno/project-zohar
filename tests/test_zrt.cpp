@@ -53,6 +53,8 @@ int main() {
     /* ---- Four threads in the original order for 10,000 rotations each ---- */
     void (*const entries[4])(void) = {entry0, entry1, entry2, entry3};
     ZrtCoop *coop = zrt_coop_create(4, entries, nullptr);
+    static int main_turns = 0;
+    zrt_coop_set_main_turn(coop, [](void *) { main_turns++; }, nullptr);
     ZTEST_CHECK_EQ(zrt_coop_current(), -1);
     uint64_t wall_start = zp_time_ns();
     double cpu_start = cpu_seconds();
@@ -69,6 +71,8 @@ int main() {
     for (size_t i = 0; i < order.size(); i++)
         in_order = in_order && order[i] == static_cast<int>(i % 4);
     ZTEST_CHECK(in_order);
+    /* The calling thread got one turn per round, while no game thread ran. */
+    ZTEST_CHECK(main_turns >= kRounds - 1 && main_turns <= kRounds);
     ZTEST_CHECK(zrt_coop_rotations(coop) >= static_cast<uint64_t>(kRounds) * 4 - 1);
     /* Exactly one thread runs at a time, the rest sleep: processor time stays near wall time
      * instead of four times it. */

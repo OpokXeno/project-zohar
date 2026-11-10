@@ -18,6 +18,10 @@ ZrtCoop *zrt_coop_create(int count, void (*const entries[])(void), const size_t 
 /* Runs the threads and returns the exit reason once one of them asks to exit.
  * The calling thread only waits. The other threads stay parked for the rest of the process. */
 int zrt_coop_run(ZrtCoop *c);
+/* Gives the thread that calls zrt_coop_run a turn after the last cooperative thread of each
+ * round: the function runs there while every cooperative thread waits. The platform's event
+ * handling lives on that thread. Set before zrt_coop_run. */
+void zrt_coop_set_main_turn(ZrtCoop *c, void (*turn)(void *user), void *user);
 /* Hands the baton to the next thread in order and returns when it comes back. */
 void zrt_coop_yield(void);
 /* Asks zrt_coop_run to return. Does not come back when called from a cooperative thread. */

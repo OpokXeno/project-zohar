@@ -15,8 +15,14 @@ zohar_test(test_zfs test_zfs.cpp)
 zohar_test(test_zd test_zd.cpp)
 target_link_libraries(test_zd PRIVATE zohar_lz4 miniz)
 
-# The program starts, opens a hidden window, runs three frames and ends.
-add_test(NAME app_smoke COMMAND zohar --smoke-test --data-dir ${CMAKE_CURRENT_BINARY_DIR}/app_smoke_root)
+# A session with a small pack made by the test: the program reserves memory, mounts the pack,
+# opens a hidden window, runs the game's threads for ten frames and checks the run.
+add_executable(make_test_pack make_test_pack.cpp)
+target_link_libraries(make_test_pack PRIVATE zohar_base zohar_warnings)
+add_test(NAME app_smoke_pack COMMAND make_test_pack ${CMAKE_CURRENT_BINARY_DIR}/app_smoke.zpk)
+add_test(NAME app_smoke COMMAND zohar --game x1 --hidden --frames 10 --pack ${CMAKE_CURRENT_BINARY_DIR}/app_smoke.zpk
+         --data-dir ${CMAKE_CURRENT_BINARY_DIR}/app_smoke_root)
+set_tests_properties(app_smoke PROPERTIES DEPENDS app_smoke_pack)
 set_tests_properties(app_smoke test_zp test_zrt PROPERTIES
     ENVIRONMENT "SDL_VIDEODRIVER=dummy;LSAN_OPTIONS=suppressions=${PROJECT_SOURCE_DIR}/tools/ci/lsan.supp:print_suppressions=0")
 
