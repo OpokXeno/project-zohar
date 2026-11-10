@@ -22,6 +22,7 @@ add_library(zohar_base STATIC
     services/fs/zpk.cpp
     services/fs/zfs.cpp
     render/gpu/zr_gpu.cpp
+    runtime/zmem.cpp
     infra/dbg/zdbg_overlay.cpp
     ${ZOHAR_SHADER_SOURCES}
 )

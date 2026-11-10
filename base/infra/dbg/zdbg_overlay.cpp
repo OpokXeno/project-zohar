@@ -1,6 +1,7 @@
 #include "zohar/zdbg.h"
 
 #include "zohar/zlog.h"
+#include "zohar/zmem.h"
 
 #include <SDL3/SDL.h>
 #include <imgui.h>
@@ -114,6 +115,50 @@ void draw_frame_stats(void *user) {
                 static_cast<unsigned long long>(zr_gpu_error_count(o->gpu)));
 }
 
+void draw_memory(void *) {
+    static const char *const kKinds[] = {"process", "session", "scene", "screen", "overlay", "frame"};
+    ZmemInfo info;
+    zmem_info(&info);
+    if (info.range_bytes == 0) {
+        ImGui::TextUnformatted("the game range is not reserved");
+        return;
+    }
+    ImGui::Text("range %.0f MiB, committed %.1f MiB", static_cast<double>(info.range_bytes) / 1048576.0,
+                static_cast<double>(info.committed_bytes) / 1048576.0);
+    ImGui::Text("live %.2f MiB in %u blocks, high water %.2f MiB", static_cast<double>(info.live_bytes) / 1048576.0,
+                info.live_blocks, static_cast<double>(info.high_water_bytes) / 1048576.0);
+    ZmemScopeInfo scopes[64];
+    int count = zmem_scope_list(scopes, 64);
+    if (ImGui::BeginTable("scopes", 6, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg)) {
+        ImGui::TableSetupColumn("scope");
+        ImGui::TableSetupColumn("kind");
+        ImGui::TableSetupColumn("blocks");
+        ImGui::TableSetupColumn("live KiB");
+        ImGui::TableSetupColumn("high water KiB");
+        ImGui::TableSetupColumn("limit KiB");
+        ImGui::TableHeadersRow();
+        for (int i = 0; i < count && i < 64; i++) {
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(scopes[i].name);
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(scopes[i].kind >= 0 && scopes[i].kind < 6 ? kKinds[scopes[i].kind] : "?");
+            ImGui::TableNextColumn();
+            ImGui::Text("%u", scopes[i].live_blocks);
+            ImGui::TableNextColumn();
+            ImGui::Text("%.1f", static_cast<double>(scopes[i].live_bytes) / 1024.0);
+            ImGui::TableNextColumn();
+            ImGui::Text("%.1f", static_cast<double>(scopes[i].high_water_bytes) / 1024.0);
+            ImGui::TableNextColumn();
+            if (scopes[i].limit_bytes)
+                ImGui::Text("%.1f", static_cast<double>(scopes[i].limit_bytes) / 1024.0);
+            else
+                ImGui::TextUnformatted("-");
+        }
+        ImGui::EndTable();
+    }
+}
+
 } // namespace
 
 ZdbgOverlay *zdbg_overlay_create(ZpWindow *window, ZrGpuDevice *gpu) {
@@ -131,6 +176,7 @@ ZdbgOverlay *zdbg_overlay_create(ZpWindow *window, ZrGpuDevice *gpu) {
     ImGui_ImplSDL3_InitForOther(static_cast<SDL_Window *>(zp_window_library_handle(window)));
     zdbg_register_panel(o, "Frame statistics", draw_frame_stats, o);
     o->panels.back().open = true;
+    zdbg_register_panel(o, "Memory", draw_memory, nullptr);
     return o;
 }
 

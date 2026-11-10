@@ -1,0 +1,472 @@
+#include "zohar/zmem.h"
+
+#include "zohar/zlog.h"
+
+#include <algorithm>
+#include <cstring>
+#include <map>
+#include <mutex>
+#include <set>
+#include <string>
+#include <vector>
+
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#else
+#include <sys/mman.h>
+#endif
+
+#if defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define ZMEM_ASAN 1
+#endif
+#endif
+#if defined(__SANITIZE_ADDRESS__)
+#define ZMEM_ASAN 1
+#endif
+#ifdef ZMEM_ASAN
+#include <sanitizer/asan_interface.h>
+#define ZMEM_POISON(p, n) ASAN_POISON_MEMORY_REGION(p, n)
+#define ZMEM_UNPOISON(p, n) ASAN_UNPOISON_MEMORY_REGION(p, n)
+#else
+#define ZMEM_POISON(p, n) ((void)(p), (void)(n))
+#define ZMEM_UNPOISON(p, n) ((void)(p), (void)(n))
+#endif
+
+namespace {
+
+const uint32_t kGranule = 16;
+const uint32_t kFirstOffset = 4096; /* offset 0 is the null reference, and the first page is never handed out */
+const size_t kCommitStep = 1u << 20;
+[[maybe_unused]] const uint8_t kPoisonByte = 0xDD;
+
+struct Block {
+    uint32_t size; /* bytes, a multiple of the granule */
+    bool used;
+    uint32_t asked; /* the size the caller asked for */
+    ZmemScope *scope;
+    const char *tag;
+};
+
+} // namespace
+
+struct ZmemScope {
+    std::string name;
+    int kind = 0;
+    size_t live = 0, high_water = 0, limit = 0;
+    std::set<uint32_t> blocks; /* offsets of the live blocks */
+    std::vector<ZmemLinear *> linears;
+    bool limit_reported = false;
+};
+
+struct ZmemLinear {
+    ZmemScope *scope = nullptr;
+    const char *tag = nullptr;
+    struct Chunk {
+        uint8_t *base;
+        size_t size, used;
+    };
+    std::vector<Chunk> chunks;
+    size_t initial = 0;
+    size_t total_before_last = 0; /* bytes used in the chunks before the last one */
+};
+
+namespace {
+
+struct State {
+    std::mutex mutex;
+    uint8_t *base = nullptr;
+    size_t range = 0;
+    size_t committed = 0;
+    std::map<uint32_t, Block> blocks;               /* every block, used and free, by offset */
+    std::multimap<uint32_t, uint32_t> free_by_size; /* size -> offset */
+    std::vector<ZmemScope *> scopes;
+    size_t live = 0, high_water = 0;
+    uint32_t live_blocks = 0;
+    void (*free_hook)(void *, size_t) = nullptr;
+};
+
+State g;
+
+int log_channel() {
+    static const int channel = zlog_channel("mem");
+    return channel;
+}
+
+bool commit_to(size_t end) {
+    if (end <= g.committed)
+        return true;
+    size_t target = std::min(g.range, (end + kCommitStep - 1) / kCommitStep * kCommitStep);
+#ifdef _WIN32
+    if (!VirtualAlloc(g.base + g.committed, target - g.committed, MEM_COMMIT, PAGE_READWRITE))
+        return false;
+#else
+    if (mprotect(g.base + g.committed, target - g.committed, PROT_READ | PROT_WRITE) != 0)
+        return false;
+#endif
+    /* Fresh pages are zero. Everything not handed out is kept poisoned for the sanitizer. */
+    ZMEM_POISON(g.base + g.committed, target - g.committed);
+    g.committed = target;
+    return true;
+}
+
+void free_index_remove(uint32_t offset, uint32_t size) {
+    auto range = g.free_by_size.equal_range(size);
+    for (auto it = range.first; it != range.second; ++it) {
+        if (it->second == offset) {
+            g.free_by_size.erase(it);
+            return;
+        }
+    }
+}
+
+void add_free(uint32_t offset, uint32_t size) {
+    /* Merge with free neighbours. */
+    auto next = g.blocks.find(offset + size);
+    if (next != g.blocks.end() && !next->second.used) {
+        free_index_remove(next->first, next->second.size);
+        size += next->second.size;
+        g.blocks.erase(next);
+    }
+    auto self = g.blocks.lower_bound(offset);
+    if (self != g.blocks.begin()) {
+        auto prev = std::prev(self);
+        if (!prev->second.used && prev->first + prev->second.size == offset) {
+            free_index_remove(prev->first, prev->second.size);
+            offset = prev->first;
+            size += prev->second.size;
+            g.blocks.erase(prev);
+        }
+    }
+    g.blocks[offset] = {size, false, 0, nullptr, nullptr};
+    g.free_by_size.emplace(size, offset);
+}
+
+void *alloc_locked(ZmemScope *scope, size_t size, size_t align, const char *tag) {
+    if (!g.base || !scope)
+        return nullptr;
+    if (align == 0)
+        align = kGranule;
+    if (align < kGranule)
+        align = kGranule;
+    if ((align & (align - 1)) != 0 || align > 4096 || size > g.range)
+        return nullptr;
+    uint32_t need = static_cast<uint32_t>((std::max<size_t>(size, 1) + kGranule - 1) / kGranule * kGranule);
+    /* The smallest free block that can hold the aligned allocation. */
+    for (auto it = g.free_by_size.lower_bound(need); it != g.free_by_size.end(); ++it) {
+        uint32_t offset = it->second, block_size = it->first;
+        uint32_t aligned = static_cast<uint32_t>((static_cast<size_t>(offset) + align - 1) / align * align);
+        if (aligned + need > offset + block_size)
+            continue;
+        if (!commit_to(static_cast<size_t>(aligned) + need))
+            return nullptr;
+        g.free_by_size.erase(it);
+        g.blocks.erase(offset);
+        if (aligned > offset)
+            add_free(offset, aligned - offset);
+        uint32_t tail = offset + block_size - (aligned + need);
+        g.blocks[aligned] = {need, true, static_cast<uint32_t>(size), scope, tag};
+        if (tail > 0) {
+            g.blocks[aligned + need] = {tail, false, 0, nullptr, nullptr};
+            g.free_by_size.emplace(tail, aligned + need);
+        }
+        scope->blocks.insert(aligned);
+        scope->live += need;
+        scope->high_water = std::max(scope->high_water, scope->live);
+        g.live += need;
+        g.high_water = std::max(g.high_water, g.live);
+        g.live_blocks++;
+        if (scope->limit != 0 && scope->live > scope->limit && !scope->limit_reported) {
+            scope->limit_reported = true;
+            zlog_write(log_channel(), ZLOG_WARN, "scope '%s' holds %zu bytes, above its original limit of %zu",
+                       scope->name.c_str(), scope->live, scope->limit);
+            zdbg_assert_fail(ZDBG_KIND_LIMIT, __FILE__, __LINE__, scope->name.c_str());
+        }
+        uint8_t *p = g.base + aligned;
+        ZMEM_UNPOISON(p, need);
+        std::memset(p, 0, need);
+        return p;
+    }
+    zlog_write(log_channel(), ZLOG_ERROR, "the game range is full: %zu bytes asked for '%s'", size, tag ? tag : "");
+    return nullptr;
+}
+
+void free_block_locked(uint32_t offset) {
+    auto it = g.blocks.find(offset);
+    if (it == g.blocks.end() || !it->second.used)
+        return;
+    Block block = it->second;
+    if (g.free_hook)
+        g.free_hook(g.base + offset, block.asked);
+    block.scope->blocks.erase(offset);
+    block.scope->live -= block.size;
+    g.live -= block.size;
+    g.live_blocks--;
+#if !defined(NDEBUG) || defined(ZMEM_ASAN)
+    std::memset(g.base + offset, kPoisonByte, block.size);
+#endif
+    ZMEM_POISON(g.base + offset, block.size);
+    g.blocks.erase(it);
+    add_free(offset, block.size);
+}
+
+/* The used block that contains the offset, or end(). */
+std::map<uint32_t, Block>::iterator block_containing(uint32_t offset) {
+    auto it = g.blocks.upper_bound(offset);
+    if (it == g.blocks.begin())
+        return g.blocks.end();
+    --it;
+    if (!it->second.used || offset >= it->first + it->second.size)
+        return g.blocks.end();
+    return it;
+}
+
+} // namespace
+
+int zmem_reserve(size_t range_size) {
+    std::lock_guard<std::mutex> lock(g.mutex);
+    if (g.base)
+        return Z_ERROR_BUSY;
+    /* References are 32 bits wide. */
+    if (range_size < (1u << 20) || range_size > (static_cast<size_t>(1) << 32) - 65536)
+        return Z_ERROR_INVALID_ARGUMENT;
+    range_size = (range_size + kCommitStep - 1) / kCommitStep * kCommitStep;
+#ifdef _WIN32
+    void *p = VirtualAlloc(nullptr, range_size, MEM_RESERVE, PAGE_NOACCESS);
+    if (!p)
+        return Z_ERROR_OUT_OF_MEMORY;
+#else
+    void *p = mmap(nullptr, range_size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (p == MAP_FAILED)
+        return Z_ERROR_OUT_OF_MEMORY;
+#endif
+    g.base = static_cast<uint8_t *>(p);
+    g.range = range_size;
+    g.committed = 0;
+    g.blocks.clear();
+    g.free_by_size.clear();
+    g.live = g.high_water = 0;
+    g.live_blocks = 0;
+    uint32_t free_size = static_cast<uint32_t>(range_size - kFirstOffset);
+    g.blocks[kFirstOffset] = {free_size, false, 0, nullptr, nullptr};
+    g.free_by_size.emplace(free_size, kFirstOffset);
+    return Z_OK;
+}
+
+void zmem_release(void) {
+    std::lock_guard<std::mutex> lock(g.mutex);
+    if (!g.base)
+        return;
+    for (ZmemScope *scope : g.scopes) {
+        for (ZmemLinear *l : scope->linears)
+            delete l;
+        delete scope;
+    }
+    g.scopes.clear();
+    ZMEM_UNPOISON(g.base, g.committed);
+#ifdef _WIN32
+    VirtualFree(g.base, 0, MEM_RELEASE);
+#else
+    munmap(g.base, g.range);
+#endif
+    g.base = nullptr;
+    g.range = g.committed = 0;
+    g.blocks.clear();
+    g.free_by_size.clear();
+    g.live = g.high_water = 0;
+    g.live_blocks = 0;
+}
+
+void *zmem_range_base(void) {
+    return g.base;
+}
+
+size_t zmem_range_size(void) {
+    return g.range;
+}
+
+ZmemScope *zmem_scope_open(ZmemScopeKind kind, const char *name) {
+    std::lock_guard<std::mutex> lock(g.mutex);
+    ZmemScope *scope = new ZmemScope();
+    scope->kind = kind;
+    scope->name = name ? name : "";
+    g.scopes.push_back(scope);
+    return scope;
+}
+
+void zmem_scope_close(ZmemScope *scope) {
+    if (!scope)
+        return;
+    std::lock_guard<std::mutex> lock(g.mutex);
+    for (ZmemLinear *l : scope->linears)
+        delete l;
+    scope->linears.clear();
+    while (!scope->blocks.empty())
+        free_block_locked(*scope->blocks.begin());
+    g.scopes.erase(std::remove(g.scopes.begin(), g.scopes.end(), scope), g.scopes.end());
+    delete scope;
+}
+
+void zmem_scope_set_limit(ZmemScope *scope, size_t bytes) {
+    std::lock_guard<std::mutex> lock(g.mutex);
+    scope->limit = bytes;
+    scope->limit_reported = false;
+}
+
+void *zmem_alloc(ZmemScope *scope, size_t size, size_t align, const char *tag) {
+    std::lock_guard<std::mutex> lock(g.mutex);
+    return alloc_locked(scope, size, align, tag);
+}
+
+void zmem_free(void *p) {
+    if (!p)
+        return;
+    std::lock_guard<std::mutex> lock(g.mutex);
+    uint8_t *byte = static_cast<uint8_t *>(p);
+    if (byte < g.base || byte >= g.base + g.range) {
+        zdbg_assert_fail(ZDBG_KIND_INVARIANT, __FILE__, __LINE__, "zmem_free of a pointer outside the game range");
+        return;
+    }
+    uint32_t offset = static_cast<uint32_t>(byte - g.base);
+    auto it = g.blocks.find(offset);
+    if (it == g.blocks.end() || !it->second.used) {
+        zdbg_assert_fail(ZDBG_KIND_INVARIANT, __FILE__, __LINE__,
+                         "zmem_free of a pointer that is not a live allocation");
+        return;
+    }
+    free_block_locked(offset);
+}
+
+ZmemLinear *zmem_linear_create(ZmemScope *scope, size_t initial, const char *tag) {
+    std::lock_guard<std::mutex> lock(g.mutex);
+    ZmemLinear *l = new ZmemLinear();
+    l->scope = scope;
+    l->tag = tag;
+    l->initial = std::max<size_t>(initial, 4096);
+    scope->linears.push_back(l);
+    return l;
+}
+
+void *zmem_linear_alloc(ZmemLinear *l, size_t size, size_t align) {
+    std::lock_guard<std::mutex> lock(g.mutex);
+    if (align == 0)
+        align = kGranule;
+    if ((align & (align - 1)) != 0 || align > 4096)
+        return nullptr;
+    if (!l->chunks.empty()) {
+        ZmemLinear::Chunk &chunk = l->chunks.back();
+        uintptr_t start = (reinterpret_cast<uintptr_t>(chunk.base) + chunk.used + align - 1) & ~(align - 1);
+        size_t offset = start - reinterpret_cast<uintptr_t>(chunk.base);
+        if (offset + size <= chunk.size) {
+            chunk.used = offset + size;
+            return chunk.base + offset;
+        }
+    }
+    /* A new chunk. Earlier chunks stay where they are, so pointers into them stay valid. */
+    size_t chunk_size = std::max(l->initial, size + align);
+    if (!l->chunks.empty()) {
+        chunk_size = std::max(chunk_size, l->chunks.back().size * 2);
+        l->total_before_last += l->chunks.back().used;
+    }
+    uint8_t *base = static_cast<uint8_t *>(alloc_locked(l->scope, chunk_size, 4096, l->tag));
+    if (!base)
+        return nullptr;
+    l->chunks.push_back({base, chunk_size, 0});
+    ZmemLinear::Chunk &chunk = l->chunks.back();
+    uintptr_t start = (reinterpret_cast<uintptr_t>(chunk.base) + align - 1) & ~(align - 1);
+    size_t offset = start - reinterpret_cast<uintptr_t>(chunk.base);
+    chunk.used = offset + size;
+    return chunk.base + offset;
+}
+
+size_t zmem_linear_mark(const ZmemLinear *l) {
+    std::lock_guard<std::mutex> lock(g.mutex);
+    return l->chunks.empty() ? 0 : l->total_before_last + l->chunks.back().used;
+}
+
+void zmem_linear_reset(ZmemLinear *l, size_t mark) {
+    std::lock_guard<std::mutex> lock(g.mutex);
+    /* Drop whole chunks that start at or after the mark, then cut the chunk that holds it. */
+    while (!l->chunks.empty()) {
+        ZmemLinear::Chunk &chunk = l->chunks.back();
+        size_t chunk_start = l->total_before_last;
+        if (mark > chunk_start || (mark == chunk_start && l->chunks.size() == 1)) {
+            size_t keep = std::min(mark - chunk_start, chunk.used);
+            /* The released part is zero again for its next use. */
+            std::memset(chunk.base + keep, 0, chunk.used - keep);
+            chunk.used = keep;
+            return;
+        }
+        free_block_locked(static_cast<uint32_t>(chunk.base - g.base));
+        l->chunks.pop_back();
+        l->total_before_last -= l->chunks.empty() ? 0 : l->chunks.back().used;
+    }
+    l->total_before_last = 0;
+}
+
+size_t zmem_block_size(const void *p) {
+    std::lock_guard<std::mutex> lock(g.mutex);
+    const uint8_t *byte = static_cast<const uint8_t *>(p);
+    if (!g.base || byte < g.base || byte >= g.base + g.range)
+        return 0;
+    auto it = block_containing(static_cast<uint32_t>(byte - g.base));
+    return it == g.blocks.end() ? 0 : it->second.asked;
+}
+
+void *zmem_block_base(const void *p) {
+    std::lock_guard<std::mutex> lock(g.mutex);
+    const uint8_t *byte = static_cast<const uint8_t *>(p);
+    if (!g.base || byte < g.base || byte >= g.base + g.range)
+        return nullptr;
+    auto it = block_containing(static_cast<uint32_t>(byte - g.base));
+    return it == g.blocks.end() ? nullptr : g.base + it->first;
+}
+
+void zmem_set_free_hook(void (*hook)(void *base, size_t size)) {
+    std::lock_guard<std::mutex> lock(g.mutex);
+    g.free_hook = hook;
+}
+
+void zmem_info(ZmemInfo *out) {
+    std::lock_guard<std::mutex> lock(g.mutex);
+    out->range_bytes = g.range;
+    out->committed_bytes = g.committed;
+    out->live_bytes = g.live;
+    out->high_water_bytes = g.high_water;
+    out->live_blocks = g.live_blocks;
+    out->scope_count = static_cast<uint32_t>(g.scopes.size());
+}
+
+int zmem_scope_list(ZmemScopeInfo *out, int max) {
+    std::lock_guard<std::mutex> lock(g.mutex);
+    int count = 0;
+    for (ZmemScope *scope : g.scopes) {
+        if (count < max) {
+            out[count].name = scope->name.c_str();
+            out[count].kind = scope->kind;
+            out[count].live_bytes = scope->live;
+            out[count].high_water_bytes = scope->high_water;
+            out[count].limit_bytes = scope->limit;
+            out[count].live_blocks = static_cast<uint32_t>(scope->blocks.size());
+        }
+        count++;
+    }
+    return count;
+}
+
+zref zref_from_ptr(const void *p) {
+    if (!p)
+        return 0;
+    const uint8_t *byte = static_cast<const uint8_t *>(p);
+    if (byte < g.base || byte >= g.base + g.range) {
+        zdbg_assert_fail(ZDBG_KIND_INVARIANT, __FILE__, __LINE__,
+                         "a pointer outside the game range cannot become a reference");
+        return 0;
+    }
+    return static_cast<zref>(byte - g.base);
+}
+
+void *zref_to_ptr(zref r) {
+    return r == 0 ? nullptr : g.base + r;
+}
