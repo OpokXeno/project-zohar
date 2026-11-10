@@ -28,9 +28,15 @@ extern "C" {
  *                  judgement in the low 6 bits.
  *   x1_vu0_cmsar0  the microprogram start address (control register 27), counted in
  *                  instruction pairs of 8 bytes.
+ *   x1_vu0_data    the data memory of the unit: 256 quadwords of four lanes. The resident
+ *                  microprogram keeps its matrix stack in quadwords 0 to 127 and reads the
+ *                  frustum planes from quadwords 128 and 129.
  *
  * A float register can hold the bits of an integer after a float to fixed conversion. Such
  * lanes are moved with byte copies and never through a float value.
+ *
+ * The integer registers have 16 bits. Register 13 is the matrix stack pointer of the resident
+ * microprogram, counted in quadwords of the data memory.
  */
 extern _Thread_local float x1_vu0_vf[32][4];
 extern _Thread_local uint32_t x1_vu0_vi[16];
@@ -38,13 +44,43 @@ extern _Thread_local float x1_vu0_acc[4];
 extern _Thread_local float x1_vu0_q;
 extern _Thread_local uint32_t x1_vu0_clip;
 extern _Thread_local uint32_t x1_vu0_cmsar0;
+extern _Thread_local float x1_vu0_data[256][4];
 
-/* Starts the resident microprogram at a byte address. The routines are not ported yet and the
- * call reports that. The registers are left as they were. */
+/*
+ * The entries of the resident microprogram, as byte addresses in the instruction memory of
+ * the unit. The current matrix M is the four registers vf28..vf31, one column each. Every
+ * routine is described at its function in x1_vecmath.c.
+ */
+enum {
+    X1_VU0_MICRO_SIN = 0x020,                     /* vf1.x = sin(vf4.x) */
+    X1_VU0_MICRO_COS = 0x0e8,                     /* vf1.x = cos(vf4.x) */
+    X1_VU0_MICRO_MATRIX_STACK_UNIT = 0x108,       /* M = identity */
+    X1_VU0_MICRO_MATRIX_STACK_MUL = 0x130,        /* M = M * (vf4..vf7) */
+    X1_VU0_MICRO_MATRIX_STACK_REVERSE = 0x1b8,    /* M = transpose of M */
+    X1_VU0_MICRO_MATRIX_STACK_INVERSE = 0x218,    /* M = inverse of the affine M */
+    X1_VU0_MICRO_MATRIX_STACK_SCALE = 0x2e8,      /* M = M * diagonal(vf4) */
+    X1_VU0_MICRO_MATRIX_STACK_TRANS = 0x310,      /* M = M * translation(vf4) */
+    X1_VU0_MICRO_MATRIX_STACK_ROT_V = 0x338,      /* M = M * rotation about the axis vf5 by vf4.x */
+    X1_VU0_MICRO_MATRIX_STACK_ROT_X = 0x3d0,      /* M = M * rotation about X by vf4.x */
+    X1_VU0_MICRO_MATRIX_STACK_ROT_Y = 0x418,      /* M = M * rotation about Y by vf4.x */
+    X1_VU0_MICRO_MATRIX_STACK_ROT_Z = 0x460,      /* M = M * rotation about Z by vf4.x */
+    X1_VU0_MICRO_MATRIX_STACK_FRUSTUM = 0x4a8,    /* M = M * frustum of the planes in data memory */
+    X1_VU0_MICRO_MATRIX_STACK_PUSH_UNIT = 0x538,  /* pushes M, then M = identity */
+    X1_VU0_MICRO_MATRIX_STACK_PUSH = 0x580,       /* pushes M */
+    X1_VU0_MICRO_MATRIX_STACK_POP = 0x5c8,        /* drops vi1 matrices and loads M */
+    X1_VU0_MICRO_MATRIX_STACK_MUL_VECTOR = 0x620, /* vf5 = M * vf4 */
+    X1_VU0_MICRO_MATRIX_STACK_RTPS = 0x648,       /* vf7 = screen point of vf4 */
+    X1_VU0_MICRO_LIGHT_CALC_MATRIX = 0x6a8        /* vf20..vf27 = the two light matrices */
+};
+
+/* The quadwords of the data memory that the frustum routine reads: (left, bottom, near, 0)
+ * and (right, top, far, 0). */
+enum { X1_VU0_DATA_FRUSTUM_LOW = 0x80, X1_VU0_DATA_FRUSTUM_HIGH = 0x81 };
+
+/* Starts the resident microprogram at a byte address and returns when the routine there has
+ * ended. An address that is not an entry of the list above is reported and leaves the
+ * registers as they were. */
 void x1_vu0_micro_call(int address);
-
-/* Marks a helper whose result depends on a microprogram routine that is not ported. */
-#define X1_VU0_MICRO_TODO(name) x1_vu0_micro_todo_##name
 
 /* A 128-bit value in little-endian order: lo holds bits 0 to 63. */
 typedef struct x1_quadword {
@@ -295,6 +331,87 @@ static inline void x1_vu0_vdiv(int s, int s_lane, int t, int t_lane) {
     } else {
         x1_vu0_q = dividend / divisor;
     }
+}
+
+/* vmula: ACC = s * t on the selected lanes. */
+static inline void x1_vu0_vmula(int mask, int s, int t) {
+    for (int lane = 0; lane < 4; lane++) {
+        if (mask & (1 << lane)) {
+            float product = x1_vu0_vf[s][lane] * x1_vu0_vf[t][lane];
+            x1_vu0_acc[lane] = product;
+        }
+    }
+}
+
+/* vmsub: d = ACC - s * t on the selected lanes. */
+static inline void x1_vu0_vmsub(int mask, int d, int s, int t) {
+    for (int lane = 0; lane < 4; lane++) {
+        if (mask & (1 << lane)) {
+            float product = x1_vu0_vf[s][lane] * x1_vu0_vf[t][lane];
+            float difference = x1_vu0_acc[lane] - product;
+            x1_vu0_vf[d][lane] = difference;
+        }
+    }
+}
+
+/* vmsubx, vmsuby, vmsubz, vmsubw: d = ACC - s * (one lane of t) on the selected lanes. */
+static inline void x1_vu0_vmsub_bc(int mask, int d, int s, int t, int from) {
+    float operand = x1_vu0_vf[t][from];
+    for (int lane = 0; lane < 4; lane++) {
+        if (mask & (1 << lane)) {
+            float product = x1_vu0_vf[s][lane] * operand;
+            float difference = x1_vu0_acc[lane] - product;
+            x1_vu0_vf[d][lane] = difference;
+        }
+    }
+}
+
+/* vaddq: d = s + Q on the selected lanes. */
+static inline void x1_vu0_vaddq(int mask, int d, int s) {
+    float operand = x1_vu0_q;
+    for (int lane = 0; lane < 4; lane++) {
+        if (mask & (1 << lane)) {
+            float sum = x1_vu0_vf[s][lane] + operand;
+            x1_vu0_vf[d][lane] = sum;
+        }
+    }
+}
+
+/* A value minus itself on the selected lanes (vsub with three equal registers). The vector
+ * unit has no infinity and no not-a-number, so the result is zero whatever bits the lane
+ * held. */
+static inline void x1_vu0_vclear(int mask, int d) {
+    for (int lane = 0; lane < 4; lane++) {
+        if (mask & (1 << lane))
+            x1_vu0_vf[d][lane] = 0.0f;
+    }
+}
+
+/* vsqrt: Q = the square root of the magnitude of one lane of t. */
+static inline void x1_vu0_vsqrt(int t, int t_lane) {
+    float magnitude = x1_bits_float(x1_float_bits(x1_vu0_vf[t][t_lane]) & 0x7FFFFFFFu);
+    x1_vu0_q = __builtin_sqrtf(magnitude);
+}
+
+/*
+ * vrsqrt: Q = (one lane of s) / the square root of the magnitude of (one lane of t). A zero
+ * divisor gives the largest finite value with the sign of the dividend, as vdiv does.
+ */
+static inline void x1_vu0_vrsqrt(int s, int s_lane, int t, int t_lane) {
+    float dividend = x1_vu0_vf[s][s_lane];
+    float magnitude = x1_bits_float(x1_float_bits(x1_vu0_vf[t][t_lane]) & 0x7FFFFFFFu);
+    if (magnitude == 0.0f) {
+        x1_vu0_q = (x1_float_bits(dividend) & 0x80000000u) ? -FLT_MAX : FLT_MAX;
+    } else {
+        float root = __builtin_sqrtf(magnitude);
+        x1_vu0_q = dividend / root;
+    }
+}
+
+/* ctc2 to an integer register: the register keeps 16 bits. Register 0 always reads zero. */
+static inline void x1_vu0_ctc2_vi(int reg, uint32_t value) {
+    if (reg != 0)
+        x1_vu0_vi[reg] = value & 0xFFFFu;
 }
 
 /* ---- Conversions between float and fixed point ---- */

@@ -39,8 +39,8 @@ typedef struct IntVec {
     int32_t x, y, z, w;
 } IntVec __attribute__((aligned(16)));
 
-/* The report of a missing microprogram routine lands here while the base library is not linked
- * into this test. Define X1_VECMATH_TEST_NO_STUB to link the real one instead. */
+/* The report of a call to an address that is no microprogram routine lands here while the base
+ * library is not linked into this test. Define X1_VECMATH_TEST_NO_STUB to link the real one instead. */
 static int micro_reports;
 #ifdef X1_VECMATH_TEST_NO_STUB
 /* With the real report function, a handler counts the reports and lets the test go on. */
@@ -502,29 +502,70 @@ static void test_micro_calls(void) {
     float result;
     int before;
 
-    /* The result register is vf1: the routines are missing, so it reads what vf1 holds. */
+    /* Sine and cosine are routines of the resident program: argument in vf4, result in vf1.
+     * The values are those of the routine's polynomial, within a few units in the last place
+     * of the library's. No report. */
     memcpy(x1_vu0_vf[1], &marker, 16);
     before = micro_reports;
     result = 0.0f;
     Vu0Sin(result, 0.75f);
-    CHECK(micro_reports == before + 1);
-    CHECK(result == 123.25f);
+    CHECK(micro_reports == before);
+    CHECK(result > 0.6816386f && result < 0.6816390f);
     CHECK(x1_vu0_vf[4][0] == 0.75f);
+    /* Only lane x of the result register is written. */
+    CHECK(x1_vu0_vf[1][0] == result && x1_vu0_vf[1][1] == 1 && x1_vu0_vf[1][2] == 2 && x1_vu0_vf[1][3] == 3);
 
-    before = micro_reports;
     result = 0.0f;
     Vu0Cos(result, -0.25f);
-    CHECK(micro_reports == before + 1);
-    CHECK(result == 123.25f);
-    CHECK(x1_vu0_vf[4][0] == -0.25f);
+    CHECK(micro_reports == before);
+    CHECK(result > 0.9689122f && result < 0.9689126f);
+    /* The cosine is the sine of the angle plus a quarter turn, which stays in vf4. */
+    CHECK(x1_vu0_vf[4][0] == -0.25f + 1.5707963268f);
 
+    /* The entries by address: the start address register holds the address / 8. */
+    float angle = 1.5f;
+    result = 0.0f;
+    Vu0CallMicroResult(result, X1_VU0_MICRO_SIN / 8, angle);
+    CHECK(micro_reports == before);
+    CHECK(x1_vu0_cmsar0 == X1_VU0_MICRO_SIN / 8 && x1_vu0_vf[4][0] == 1.5f);
+    CHECK(result > 0.9974948f && result < 0.9974952f);
+
+    /* An integer argument and result carry the same bits. */
+    int32_t word_argument = (int32_t)bits_of(1.5f);
+    int32_t word_result = 0;
+    Vu0CallMicroResult(word_result, X1_VU0_MICRO_SIN / 8, word_argument);
+    CHECK((uint32_t)word_result == bits_of(result));
+
+    /* The current matrix of the program is vf28..vf31. Unit sets the identity, a vector
+     * argument in vf4 scales its columns, an angle in vf4 rotates it. */
+    Vu0CallMicro(X1_VU0_MICRO_MATRIX_STACK_UNIT / 8);
+    CHECK(micro_reports == before);
+    CHECK(x1_vu0_cmsar0 == X1_VU0_MICRO_MATRIX_STACK_UNIT / 8);
+    CHECK(reg_is(28, 1, 0, 0, 0) && reg_is(29, 0, 1, 0, 0) && reg_is(30, 0, 0, 1, 0) && reg_is(31, 0, 0, 0, 1));
+    Vu0CallMicroVector(X1_VU0_MICRO_MATRIX_STACK_SCALE / 8, &B);
+    CHECK(micro_reports == before);
+    CHECK(x1_vu0_cmsar0 == X1_VU0_MICRO_MATRIX_STACK_SCALE / 8 && reg_is(4, B.x, B.y, B.z, B.w));
+    /* A zero times a negative factor is a negative zero. */
+    CHECK(reg_is(28, B.x, 0, 0, 0) && reg_is(29, 0, B.y, 0, 0) && reg_is(30, -0.0f, -0.0f, B.z, -0.0f) &&
+          reg_is(31, 0, 0, 0, B.w));
+    Vu0CallMicro(X1_VU0_MICRO_MATRIX_STACK_UNIT / 8);
+    float turn = 0.5f;
+    Vu0CallMicroArgument(X1_VU0_MICRO_MATRIX_STACK_ROT_Z / 8, turn);
+    CHECK(micro_reports == before);
+    CHECK(x1_vu0_cmsar0 == X1_VU0_MICRO_MATRIX_STACK_ROT_Z / 8);
+    float sine = 0.0f, cosine = 0.0f;
+    Vu0Sin(sine, 0.5f);
+    Vu0Cos(cosine, 0.5f);
+    CHECK(reg_is(28, cosine, sine, 0, 0) && reg_is(29, 0.0f - sine, cosine, 0, 0) && reg_is(30, 0, 0, 1, 0));
+
+    /* An address that is not an entry of the program is reported and changes no register. */
     unsigned int entry = 0x1230 >> 3;
+    memcpy(x1_vu0_vf[1], &marker, 16);
     before = micro_reports;
     Vu0CallMicro(entry);
     CHECK(micro_reports == before + 1);
     CHECK(x1_vu0_cmsar0 == entry);
 
-    float angle = 1.5f;
     before = micro_reports;
     Vu0CallMicroArgument(entry + 1, angle);
     CHECK(micro_reports == before + 1);
@@ -540,15 +581,7 @@ static void test_micro_calls(void) {
     Vu0CallMicroResult(result, entry + 3, angle);
     CHECK(micro_reports == before + 1);
     CHECK(x1_vu0_cmsar0 == entry + 3 && x1_vu0_vf[4][0] == 1.5f && result == 123.25f);
-
-    /* An integer argument and result carry the same bits. */
-    int32_t word_argument = (int32_t)bits_of(2.5f);
-    int32_t word_result = 0;
-    Vu0CallMicroResult(word_result, entry, word_argument);
-    CHECK(x1_vu0_vf[4][0] == 2.5f && (uint32_t)word_result == bits_of(123.25f));
-#ifdef X1_VECMATH_TEST_NO_STUB
-    (void)before;
-#endif
+    CHECK(reg_is(1, 123.25f, 1, 2, 3));
 }
 
 static void fill(void *memory, size_t size, unsigned seed) {

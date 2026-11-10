@@ -50,7 +50,7 @@ float x1_CalcLength(const Vector4 *first, const Vector4 *second, const Vector4 *
  * plane of the first three points.
  */
 void x1_CalcCrossPoint(const Vector4 *first, const Vector4 *second, const Vector4 *third, const Vector4 *fourth,
-                    Vector4 *cross_point) {
+                       Vector4 *cross_point) {
     Vector4 normal;
     float intersection_values[2];
 
@@ -65,13 +65,11 @@ void x1_CalcCrossPoint(const Vector4 *first, const Vector4 *second, const Vector
     cross_point->x *= intersection_values[0] * intersection_values[1];
     cross_point->y *= intersection_values[0] * intersection_values[1];
     cross_point->z *= intersection_values[0] * intersection_values[1];
-    __asm__ __volatile__("lqc2 vf20, 0(%0)\n\t"
-                         "lqc2 vf21, 0(%1)\n\t"
-                         "vadd.xyzw vf20, vf20, vf21\n\t"
-                         "sqc2 vf20, 0(%0)"
-                         :
-                         : "r"(cross_point), "r"(third)
-                         : "memory");
+    /* cross_point += third, all four lanes. */
+    x1_vu0_lqc2(20, cross_point);
+    x1_vu0_lqc2(21, third);
+    x1_vu0_vadd(X1_VU0_XYZW, 20, 20, 21);
+    x1_vu0_sqc2(20, cross_point);
 }
 
 /*
@@ -103,7 +101,7 @@ int x1_CheckPointLine(const Vector4 *first, const Vector4 *second, const Vector4
 
 /* Returns 1 when the two segments cross in the XZ plane, otherwise 0. */
 int x1_CheckCrossLine(const Vector4 *first_start, const Vector4 *first_end, const Vector4 *second_start,
-                   const Vector4 *second_end) {
+                      const Vector4 *second_end) {
     int first_start_side = x1_CheckPointLine(first_start, first_end, second_start);
     int first_end_side = x1_CheckPointLine(first_start, first_end, second_end);
 

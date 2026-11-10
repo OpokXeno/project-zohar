@@ -368,14 +368,11 @@ static inline float x1_vu0_distance_squared_xyz(const void *first, const void *s
     ((void)((result) = x1_vu0_distance_squared_xyz(X1_ADDRESS(first), X1_ADDRESS(second))))
 
 /*
- * VU0 micro subroutines. Sine and cosine are called at the byte addresses 0x20 and 0xe8
- * (Vu0CallSin and Vu0CallCos): argument in vf4, result in vf1. The others pass the
- * address / 8 in the start address register and call that.
- *
- * The routines of the resident microprogram are not ported. Each helper below sets up its
- * registers as the original did, then calls x1_vu0_micro_call, which reports the missing
- * routine, and then reads its result register. Until the routines exist the results are
- * whatever vf1 held. Every such helper is reached through X1_VU0_MICRO_TODO.
+ * VU0 micro subroutines: the routines of the resident microprogram, which x1_vecmath.c
+ * provides. Sine and cosine are called at the byte addresses 0x20 and 0xe8: argument in
+ * lane x of vf4, result in lane x of vf1. The cosine leaves the angle plus pi / 2 in vf4.
+ * The others pass the address / 8 in the start address register and call that. The entry
+ * addresses are the X1_VU0_MICRO_ values of x1_vecmath.h.
  *
  *   Vu0Sin(r, x)                 r = sin(x)
  *   Vu0Cos(r, x)                 r = cos(x)
@@ -385,57 +382,56 @@ static inline float x1_vu0_distance_squared_xyz(const void *first, const void *s
  *   Vu0CallMicroResult(r, a, x)  vf4 = x, call, r = vf1 (a general register word)
  */
 
-static inline float X1_VU0_MICRO_TODO(Vu0Sin)(float angle) {
+static inline float x1_vu0_sin(float angle) {
     x1_vu0_qmtc2_word(4, x1_float_bits(angle));
-    x1_vu0_micro_call(0x20);
+    x1_vu0_micro_call(X1_VU0_MICRO_SIN);
     return x1_bits_float(x1_vu0_qmfc2_word(1));
 }
 
-static inline float X1_VU0_MICRO_TODO(Vu0Cos)(float angle) {
+static inline float x1_vu0_cos(float angle) {
     x1_vu0_qmtc2_word(4, x1_float_bits(angle));
-    x1_vu0_micro_call(0xe8);
+    x1_vu0_micro_call(X1_VU0_MICRO_COS);
     return x1_bits_float(x1_vu0_qmfc2_word(1));
 }
 
 /* The start address register keeps 16 bits. */
-static inline void X1_VU0_MICRO_TODO(Vu0CallMicro)(uint32_t address) {
+static inline void x1_vu0_call_micro(uint32_t address) {
     x1_vu0_cmsar0 = address & 0xFFFFu;
     x1_vu0_micro_call((int)(x1_vu0_cmsar0 * 8));
 }
 
-static inline void X1_VU0_MICRO_TODO(Vu0CallMicroArgument)(uint32_t address, uint32_t argument) {
+static inline void x1_vu0_call_micro_argument(uint32_t address, uint32_t argument) {
     x1_vu0_cmsar0 = address & 0xFFFFu;
     x1_vu0_qmtc2_word(4, argument);
     x1_vu0_micro_call((int)(x1_vu0_cmsar0 * 8));
 }
 
-static inline void X1_VU0_MICRO_TODO(Vu0CallMicroVector)(uint32_t address, const void *vector) {
+static inline void x1_vu0_call_micro_vector(uint32_t address, const void *vector) {
     x1_vu0_cmsar0 = address & 0xFFFFu;
     x1_vu0_lqc2(4, vector);
     x1_vu0_micro_call((int)(x1_vu0_cmsar0 * 8));
 }
 
-static inline uint32_t X1_VU0_MICRO_TODO(Vu0CallMicroResult)(uint32_t address, uint32_t argument) {
+static inline uint32_t x1_vu0_call_micro_result(uint32_t address, uint32_t argument) {
     x1_vu0_cmsar0 = address & 0xFFFFu;
     x1_vu0_qmtc2_word(4, argument);
     x1_vu0_micro_call((int)(x1_vu0_cmsar0 * 8));
     return x1_vu0_qmfc2_word(1);
 }
 
-#define Vu0Sin(result, angle) ((void)((result) = X1_VU0_MICRO_TODO(Vu0Sin)(angle)))
+#define Vu0Sin(result, angle) ((void)((result) = x1_vu0_sin(angle)))
 
-#define Vu0Cos(result, angle) ((void)((result) = X1_VU0_MICRO_TODO(Vu0Cos)(angle)))
+#define Vu0Cos(result, angle) ((void)((result) = x1_vu0_cos(angle)))
 
-#define Vu0CallMicro(address) X1_VU0_MICRO_TODO(Vu0CallMicro)(address)
+#define Vu0CallMicro(address) x1_vu0_call_micro(address)
 
-#define Vu0CallMicroArgument(address, argument)                                                                        \
-    X1_VU0_MICRO_TODO(Vu0CallMicroArgument)((address), X1_VU0_WORD_BITS(argument))
+#define Vu0CallMicroArgument(address, argument) x1_vu0_call_micro_argument((address), X1_VU0_WORD_BITS(argument))
 
-#define Vu0CallMicroVector(address, vector) X1_VU0_MICRO_TODO(Vu0CallMicroVector)((address), X1_ADDRESS(vector))
+#define Vu0CallMicroVector(address, vector) x1_vu0_call_micro_vector((address), X1_ADDRESS(vector))
 
 #define Vu0CallMicroResult(result, address, argument)                                                                  \
     do {                                                                                                               \
-        uint32_t x1_micro_result = X1_VU0_MICRO_TODO(Vu0CallMicroResult)((address), X1_VU0_WORD_BITS(argument));       \
+        uint32_t x1_micro_result = x1_vu0_call_micro_result((address), X1_VU0_WORD_BITS(argument));                    \
         _Static_assert(sizeof(result) == 4, "a general register result is one 32-bit word");                           \
         __builtin_memcpy(&(result), &x1_micro_result, 4);                                                              \
     } while (0)

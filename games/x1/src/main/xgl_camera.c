@@ -112,7 +112,7 @@ extern void x1_xglVectorScale(Vector4 *destination, const Vector4 *source, float
 extern float x1_xglSin(float angle);
 extern float x1_xglCos(float angle);
 
-extern void x1_xglVectorScaleAddXYZ(Vector4 *destination, const Vector4 *source, const Vector4 *other, float scale);
+extern void x1_xglVectorScaleAddXYZ(float scale, Vector4 *destination, const Vector4 *source, const Vector4 *other);
 
 static Vector4 sClipRange_0;
 
@@ -250,7 +250,7 @@ static void xglCameraTravelScale(CameraTravel *travel) {
     travel->scale *= angle_scale;
     x1_xglVectorScaleXYZ(angle, angle, angle_scale);
     x1_xglVectorScaleXYZ(&travel->place_delta, &travel->place_delta,
-                      (travel->focus - CAMERA_FOCUS_DEFAULT) * 0.24f + 1.0f);
+                         (travel->focus - CAMERA_FOCUS_DEFAULT) * 0.24f + 1.0f);
 }
 
 /*
@@ -287,10 +287,12 @@ static void xglCameraTravelManual(XglCamera *camera) {
         travel->angle_delta.z = -CAMERA_TURN_STEP_ROLL;
     }
     if (x1_PadData[1].analog_signed[2] < 0) {
-        travel->place_delta.x = (x1_PadData[1].analog_signed[2] + x1_PadData[1].analog_magnitude[2]) * CAMERA_MOVE_STEP_STICK;
+        travel->place_delta.x =
+            (x1_PadData[1].analog_signed[2] + x1_PadData[1].analog_magnitude[2]) * CAMERA_MOVE_STEP_STICK;
     }
     if (x1_PadData[1].analog_signed[2] > 0) {
-        travel->place_delta.x = (x1_PadData[1].analog_signed[2] - x1_PadData[1].analog_magnitude[2]) * CAMERA_MOVE_STEP_STICK;
+        travel->place_delta.x =
+            (x1_PadData[1].analog_signed[2] - x1_PadData[1].analog_magnitude[2]) * CAMERA_MOVE_STEP_STICK;
     }
     if (x1_PadData[1].held_buttons & PAD_L2) {
         travel->place_delta.y = -CAMERA_MOVE_STEP_HEIGHT;
@@ -299,10 +301,12 @@ static void xglCameraTravelManual(XglCamera *camera) {
         travel->place_delta.y = CAMERA_MOVE_STEP_HEIGHT;
     }
     if (x1_PadData[1].analog_signed[3] < 0) {
-        travel->place_delta.z = (x1_PadData[1].analog_signed[3] + x1_PadData[1].analog_magnitude[3]) * CAMERA_MOVE_STEP_STICK;
+        travel->place_delta.z =
+            (x1_PadData[1].analog_signed[3] + x1_PadData[1].analog_magnitude[3]) * CAMERA_MOVE_STEP_STICK;
     }
     if (x1_PadData[1].analog_signed[3] > 0) {
-        travel->place_delta.z = (x1_PadData[1].analog_signed[3] - x1_PadData[1].analog_magnitude[3]) * CAMERA_MOVE_STEP_STICK;
+        travel->place_delta.z =
+            (x1_PadData[1].analog_signed[3] - x1_PadData[1].analog_magnitude[3]) * CAMERA_MOVE_STEP_STICK;
     }
     /* Damp the velocities, add the deltas, then integrate them into rotation and position. */
     damping = CAMERA_VELOCITY_DAMPING;
@@ -315,9 +319,9 @@ static void xglCameraTravelManual(XglCamera *camera) {
     x1_xglMatrixStackUnit();
     x1_xglMatrixStackRotY(travel->rotation.y);
     x1_xglMatrixStackSave((float (*)[4])axes);
-    x1_xglVectorScaleAddXYZ(&travel->place_velocity, &axes[0], &travel->place_velocity, travel->place_delta.x);
+    x1_xglVectorScaleAddXYZ(travel->place_delta.x, &travel->place_velocity, &axes[0], &travel->place_velocity);
     travel->place_velocity.y += travel->place_delta.y;
-    x1_xglVectorScaleAddXYZ(&travel->place_velocity, &axes[2], &travel->place_velocity, travel->place_delta.z);
+    x1_xglVectorScaleAddXYZ(travel->place_delta.z, &travel->place_velocity, &axes[2], &travel->place_velocity);
     Vu0AddVectorXYZ(&travel->rotation, &travel->rotation, &travel->angle_velocity);
     Vu0AddVectorXYZ(&travel->position, &travel->position, &travel->place_velocity);
 }
@@ -351,10 +355,12 @@ static void xglCameraTravelChase(XglCamera *camera) {
         travel->place_delta.y = CAMERA_MOVE_STEP_HEIGHT;
     }
     if (x1_PadData[1].analog_signed[3] < 0) {
-        travel->place_delta.z = (x1_PadData[1].analog_signed[3] + x1_PadData[1].analog_magnitude[3]) * CAMERA_MOVE_STEP_STICK;
+        travel->place_delta.z =
+            (x1_PadData[1].analog_signed[3] + x1_PadData[1].analog_magnitude[3]) * CAMERA_MOVE_STEP_STICK;
     }
     if (x1_PadData[1].analog_signed[3] > 0) {
-        travel->place_delta.z = (x1_PadData[1].analog_signed[3] - x1_PadData[1].analog_magnitude[3]) * CAMERA_MOVE_STEP_STICK;
+        travel->place_delta.z =
+            (x1_PadData[1].analog_signed[3] - x1_PadData[1].analog_magnitude[3]) * CAMERA_MOVE_STEP_STICK;
     }
     damping = CAMERA_VELOCITY_DAMPING;
     xglCameraTravelScale(travel);
@@ -377,7 +383,7 @@ static void xglCameraTravelChase(XglCamera *camera) {
     Vu0SubVectorXYZ(&offset, &travel->chase_reference, &travel->chase_position);
     x1_xglVectorLength(&offset.w, &offset);
     if (offset.w < 1.0f) {
-        x1_xglVectorScaleAddXYZ(&travel->chase_position, &offset, &travel->chase_position, CAMERA_CHASE_FOLLOW_RATE);
+        x1_xglVectorScaleAddXYZ(CAMERA_CHASE_FOLLOW_RATE, &travel->chase_position, &offset, &travel->chase_position);
     } else {
         QuadwordCopy(&travel->chase_position, &travel->chase_reference);
     }
@@ -440,6 +446,8 @@ int x1_xglCameraTravelProc(StudioCamera *studio) {
         xglCameraTravelChase(camera);
         break;
     }
+    /* The original left its result unset. The only caller ignores it. */
+    return 0;
 }
 
 /* Computes the screen projection, screen offset and scale, and the clip range of the camera from its window and
@@ -475,10 +483,10 @@ static void xglCameraViewScreen(StudioCamera *studio, const Vector4 *offset) {
     }
     if (screen->resolution.z > screen->resolution.w) {
         x1_xglVectorScale(&scaled, &screen->resolution,
-                       (CAMERA_GS_COORD_SIZE - __builtin_fabsf(2.0f * centerX)) / screen->resolution.z);
+                          (CAMERA_GS_COORD_SIZE - __builtin_fabsf(2.0f * centerX)) / screen->resolution.z);
     } else {
         x1_xglVectorScale(&scaled, &screen->resolution,
-                       (CAMERA_GS_COORD_SIZE - __builtin_fabsf(2.0f * centerY)) / screen->resolution.w);
+                          (CAMERA_GS_COORD_SIZE - __builtin_fabsf(2.0f * centerY)) / screen->resolution.w);
     }
     screen->clipRange.z = screen->projection.x * (scaled.z / screen->resolution.z);
     screen->clipRange.w = screen->projection.y * (scaled.w / screen->resolution.w);
@@ -519,18 +527,17 @@ static void xglCameraViewTravel(StudioCamera *studio, Vector4 *offset) {
     travel->frustum[3].x = nearClip;
     travel->frustum[3].w = travel->frustum[3].y = screen->clipRange.y;
     travel->frustum[3].z = nearClip;
-    __asm__ __volatile__("lqc2 vf20, 0(%0)" : : "r"(frustum) : "memory");
-    __asm__ __volatile__("lqc2 vf21, 0(%0)" : : "r"(&extent) : "memory");
-    __asm__ __volatile__("vmul.xyzw vf20, vf20, vf21" : : : "memory");
-    __asm__ __volatile__("sqc2 vf20, 0(%0)" : : "r"(frustum) : "memory");
+    /* frustum[3] *= extent, lane by lane. */
+    x1_vu0_lqc2(20, frustum);
+    x1_vu0_lqc2(21, &extent);
+    x1_vu0_vmul(X1_VU0_XYZW, 20, 20, 21);
+    x1_vu0_sqc2(20, frustum);
     x1_xglVectorScale(&camera->travel.frustum[2], frustum, -1.0f);
-    __asm__ __volatile__("lqc2 vf20, 0(%1)\n\t"
-                         "lqc2 vf21, 0(%2)\n\t"
-                         "vmul.xyzw vf20, vf20, vf21\n\t"
-                         "sqc2 vf20, 0(%0)"
-                         :
-                         : "r"(&camera->travel.frustum[1]), "r"(frustum), "r"(&ratio)
-                         : "memory");
+    /* frustum[1] = frustum[3] * ratio, lane by lane. */
+    x1_vu0_lqc2(20, frustum);
+    x1_vu0_lqc2(21, &ratio);
+    x1_vu0_vmul(X1_VU0_XYZW, 20, 20, 21);
+    x1_vu0_sqc2(20, &camera->travel.frustum[1]);
     x1_xglVectorScale(&camera->travel.frustum[0], &camera->travel.frustum[1], -1.0f);
     x1_xglMatrixStackUnit();
     Vu0SubVectorXYZ(&shift, &travel->position, offset);
@@ -572,7 +579,7 @@ static void xglCameraViewVolume(StudioCamera *studio, Vector4 *offset) {
         QuadwordCopyMatrix(volume->frustum, travelFrustum);
         x1_xglMatrixStackUnit();
         x1_xglMatrixStackFrustum(volume->frustum[0][2], volume->frustum[1][2], volume->frustum[2][2],
-                              volume->frustum[3][2], screen->clipRange.x, screen->clipRange.y);
+                                 volume->frustum[3][2], screen->clipRange.x, screen->clipRange.y);
         x1_xglMatrixStackMul(viewInverse);
         x1_xglMatrixStackSave(volume->viewMatrix);
         for (j = 0; j < 2; j++) {
@@ -589,9 +596,9 @@ static void xglCameraViewVolume(StudioCamera *studio, Vector4 *offset) {
             }
             for (k = 0; k < 6; k++) {
                 x1_xglPlaneParameter(&(volume->plane + j * 6)[k].vector,
-                                  &(volume->vertex + j * 8)[aaiVertexIndex[k][0]].vector,
-                                  &(volume->vertex + j * 8)[aaiVertexIndex[k][1]].vector,
-                                  &(volume->vertex + j * 8)[aaiVertexIndex[k][2]].vector);
+                                     &(volume->vertex + j * 8)[aaiVertexIndex[k][0]].vector,
+                                     &(volume->vertex + j * 8)[aaiVertexIndex[k][1]].vector,
+                                     &(volume->vertex + j * 8)[aaiVertexIndex[k][2]].vector);
             }
         }
         for (j = 0; j < 4; j++) {

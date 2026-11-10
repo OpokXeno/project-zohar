@@ -139,6 +139,12 @@ if(TARGET zohar_x1_main)
     add_test(NAME test_x1_sound_game COMMAND test_x1_sound_game)
     set_tests_properties(test_x1_sound_game PROPERTIES SKIP_RETURN_CODE 77)
 
+    # The vector math file and the resident vector program's routines.
+    add_executable(test_x1_math test_x1_math.c)
+    target_link_libraries(test_x1_math PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base)
+    target_include_directories(test_x1_math PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main)
+    add_test(NAME test_x1_math COMMAND test_x1_math)
+
     # Overlay data restore, with stand-in files compiled the way the overlays' files are.
     foreach(_ov 01 12)
         math(EXPR _number "${_ov}")

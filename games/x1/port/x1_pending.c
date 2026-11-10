@@ -65,7 +65,3 @@ X1_PENDING void x1_ControlEntry(void *argument) {
 
 /* The studio thread's cameras and lights (the vector math file of the system library). */
 X1_PENDING int x1_StudioEntrySkip;
-X1_PENDING void x1_xglCameraInit() {}
-X1_PENDING void x1_xglCameraMove() {}
-X1_PENDING void x1_xglCameraTravelProc() {}
-X1_PENDING void x1_xglLightInit() {}

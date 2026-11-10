@@ -41,7 +41,7 @@ void x1_xglMatrixStackMulVector(Vector4 *out, const Vector4 *vector);
 int x1_F2I(float value);
 void x1_xglVectorOuter(Vector4 *destination, const Vector4 *left, const Vector4 *right);
 void x1_xglVectorScaleXYZ(Vector4 *destination, const Vector4 *source, float scale);
-extern float x1_xglAtan2(float x, float y);
+extern float x1_xglAtan2(float y, float x);
 void x1_xglVectorNormal(Vector4 *destination, const Vector4 *source);
 void x1_xglMatrixStackLoad(float matrix[4][4]);
 float x1_xglFRand(void);

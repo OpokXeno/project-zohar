@@ -4,8 +4,7 @@
 #include "main/xgl_light.h"
 #include "main/xgl_2.h"
 #include "quadword.h"
-
-extern char Vu0CallLightCalcMatrix[];
+#include "vu0_macro.h"
 
 void x1_xglLightIntensityAmbient(StudioLight *lightSet, const XglLightQuadword *intensity);
 
@@ -40,11 +39,8 @@ void x1_xglLightIntensityAmbient(StudioLight *lightSet, const XglLightQuadword *
 
 /* Copies intensity into the color of parallel light index; indices 3 and up are ignored. */
 void x1_xglLightIntensityParallel(StudioLight *lightSet, unsigned int index, const XglLightQuadword *intensity) {
-    /* EE pointers are 32-bit addresses; the selected array entry stays aligned. */
-    unsigned int lightSetAddress = (unsigned int)lightSet;
     if (index < 3U) {
-        StudioLightEntry *parallelLight =
-            (StudioLightEntry *)(index * sizeof(StudioLightEntry) + lightSetAddress + sizeof(lightSet->ambient_color));
+        StudioLightEntry *parallelLight = &lightSet->lights[index];
         /* SDK-style quadword transfer to the selected intensity. */
         QuadwordCopy(&parallelLight->color, intensity);
     }
@@ -62,8 +58,6 @@ void x1_xglLightDirection(StudioLight *lightSet, unsigned int index, const Vecto
  * matrix's third row as the direction of parallel light index (0 to 2).
  */
 void x1_xglLightAngle(StudioLight *lightSet, unsigned int index, const Vector4 *angle) {
-    /* EE pointers are 32-bit addresses; the selected array entry stays aligned. */
-    unsigned int lightSetAddress = (unsigned int)lightSet;
     Matrix4 matrix;
 
     if (index < 3U) {
@@ -74,41 +68,26 @@ void x1_xglLightAngle(StudioLight *lightSet, unsigned int index, const Vector4 *
         x1_xglMatrixStackRotY(angle->y);
         x1_xglMatrixStackRotX(angle->x);
         x1_xglMatrixStackSave(matrix);
-        parallelLight =
-            (StudioLightEntry *)(index * sizeof(StudioLightEntry) + lightSetAddress + sizeof(lightSet->ambient_color));
+        parallelLight = &lightSet->lights[index];
         /* SDK-style quadword transfer of the matrix's third row. */
         QuadwordCopy(&parallelLight->direction, &matrix[2]);
     }
 }
 
 /*
- * Runs the VU0 microprogram Vu0CallLightCalcMatrix (src/main/vu0/Vu0MicroCode.dvp) on the seven
- * quadwords at lightSet+0x00..0x60 and stores two 4x4 matrices: the transposed light directions at
+ * Runs the light matrix routine of the resident VU0 microprogram on the seven quadwords at
+ * lightSet+0x00..0x60 and stores two 4x4 matrices: the transposed light directions at
  * lightSet+0x70, and the light intensities (w=0) with ambient intensity (w=1) as columns at +0xB0.
- * Only the VU0 dispatch is inline assembly.
  */
 void x1_xglLightCalcMatrix(StudioLight *lightSet) {
-    __asm__ __volatile__("ctc2.i %0,$vi27\n\t"
-                         "lqc2 vf4,0(%1)\n\t"
-                         "lqc2 vf5,16(%1)\n\t"
-                         "lqc2 vf6,32(%1)\n\t"
-                         "lqc2 vf7,48(%1)\n\t"
-                         "lqc2 vf8,64(%1)\n\t"
-                         "lqc2 vf9,80(%1)\n\t"
-                         "lqc2 vf10,96(%1)\n\t"
-                         "vcallmsr $vi27\n\t"
-                         "cfc2.i $0,$vi0\n\t"
-                         "sqc2 vf20,112(%1)\n\t"
-                         "sqc2 vf21,128(%1)\n\t"
-                         "sqc2 vf22,144(%1)\n\t"
-                         "sqc2 vf23,160(%1)\n\t"
-                         "sqc2 vf24,176(%1)\n\t"
-                         "sqc2 vf25,192(%1)\n\t"
-                         "sqc2 vf26,208(%1)\n\t"
-                         "sqc2 vf27,224(%1)"
-                         :
-                         : "r"((unsigned int)Vu0CallLightCalcMatrix / 8), "r"(lightSet)
-                         : "memory");
+    x1_vu0_cmsar0 = X1_VU0_MICRO_LIGHT_CALC_MATRIX / 8;
+    for (int index = 0; index < 7; index++)
+        x1_vu0_lqc2(4 + index, &lightSet->parameters[index]);
+    x1_vu0_micro_call((int)(x1_vu0_cmsar0 * 8));
+    for (int row = 0; row < 4; row++)
+        x1_vu0_sqc2(20 + row, lightSet->normal_matrix[row]);
+    for (int row = 0; row < 4; row++)
+        x1_vu0_sqc2(24 + row, lightSet->color_modifier_matrix[row]);
 }
 
 /*
