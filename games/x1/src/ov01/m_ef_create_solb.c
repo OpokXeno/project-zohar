@@ -10,7 +10,6 @@
 #include "vu0_macro.h"
 #include "m_ef_create_solb.h"
 
-extern void *memset(void *destination, int value, unsigned int count);
 static void makePath(SolbState *state);
 static void makeHermiteParam(int mode, SolbState *state);
 extern void x1_MGsGPInit(void *work, int flags, int mode);

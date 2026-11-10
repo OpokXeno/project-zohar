@@ -52,9 +52,7 @@ typedef struct SsdEffectData SsdEffectData; /* ssd_sec.h */
 typedef struct SsdProc SsdProc;             /* ssd_init.h */
 typedef struct SsdDmaBuffer SsdDmaBuffer;   /* ssd_dma.h */
 
-int printf(const char *format, ...);
 int Kprintf(const char *format, ...);
-int sprintf(char *buffer, const char *format, ...);
 
 void CpuDisableIntr(void);
 void CpuEnableIntr(void);

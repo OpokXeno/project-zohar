@@ -70,8 +70,6 @@ extern const float x1_wallAngleStep;
 
 extern void x1_UnduParamInit(UnduParam *param);
 extern float x1_UnduCheck(const Vector4 *position, void *exclude, UnduParam *param);
-extern float cosf(float angle);
-extern float atan2f(float y, float x);
 /* Declared here, not at the top: moving it up changes the original code. */
 #include "main/get.h"
 #include "get.h"

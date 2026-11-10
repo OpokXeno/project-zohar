@@ -267,8 +267,6 @@ int x1_dataSndStEdNumSub(BattleUnit *unit, int condition) {
 
 static SndStEdData btst[7];
 static SndStEdData bted[7];
-extern char *strcpy(char *destination, const char *source);
-extern char *strcat(char *destination, const char *source);
 
 /*
  * Builds the battle-start voice name for unit from the btst table (type 0x18)
@@ -486,7 +484,6 @@ int x1_sndSeRegChk(BattleUnit *unit, int seType) {
 }
 
 extern int x1_xglCdGetFileSize(const char *name);
-extern int printf(const char *format, ...);
 #define SND_FILE_NAME_SIZE 0x100
 static char fileName[SND_FILE_NAME_SIZE];
 static char *sndSeNameBase = "data\\yamamoto\\snd\\sed\\";

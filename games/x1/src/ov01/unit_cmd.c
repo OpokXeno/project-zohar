@@ -184,7 +184,6 @@ int x1_unitCidGet(BattleUnit *unit) {
 }
 
 extern int x1_unitAgwsPilotGet(int agwsId);
-extern int printf(const char *format, ...);
 void x1_unitPlFunc(ObjectTask *task);
 
 /* Original OV01 formatting strings, with their full 32-byte slots retained. */

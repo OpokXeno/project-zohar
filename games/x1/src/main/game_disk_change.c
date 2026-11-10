@@ -61,7 +61,6 @@ extern const char x1_pressStartForceContinueText[40];
 extern const char x1_diskChangeEffectControl[];
 extern void sceVif1PkCnt(XglPacket *packet, int count);
 extern void sceVif1PkAddDataN(XglPacket *packet, const void *data, int count);
-extern int printf(const char *format, ...);
 extern int x1_xglCdDiskCheck(void);
 extern void x1_xglFontPrintDirectOT(int ot, const char *text);
 

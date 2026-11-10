@@ -653,8 +653,6 @@ extern int x1_MenuCharEpCheck(int character);
 extern MenuItemCharacterPoints *x1_dataPlChaGet(int character);
 extern int x1_calcUseItemMenu(int character, int itemId);
 extern void x1_ChangeTopLevel(int level);
-extern char *strcpy(char *destination, const char *source);
-extern char *strcat(char *destination, const char *source);
 extern const char *x1_MenuCharNameGet(int character);
 extern MenuItemHpParameters *x1_calcTotalParaMenu(int character, int *attack, int *defense);
 extern const char *x1_MenuSegmentMapNameGet(int segment);

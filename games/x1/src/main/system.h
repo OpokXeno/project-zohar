@@ -13,6 +13,5 @@
 extern char tmpString[];
 extern const char x1_systemFloatFormat[];
 
-extern char *strncpy(char *destination, const char *source, unsigned int length);
 extern int x1_JNI_getRegister(int register_index);
 #endif

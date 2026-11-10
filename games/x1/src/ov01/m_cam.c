@@ -35,7 +35,6 @@ extern Vector4 *x1_MMathVectorInterpolation(Vector4 *destination, const Vector4 
  */
 extern float x1_MMathCalcDir(const void *first, const void *second);
 extern void x1_sefGetNullPosition(Vector4 *position, void *x1_actor, int part, int flag);
-extern float fmodf(float value, float modulus);
 extern Vector4 *x1_MMathCalcOffsetXYZ(Vector4 *destination, const Vector4 *first, const Vector4 *second);
 extern Vector4 *x1_MMathCalcDirVector(Vector4 *out, Vector4 *from, Vector4 *to);
 extern Vector4 *x1_MMathCalcAngle(Vector4 *out, const Vector4 *from, const Vector4 *to);

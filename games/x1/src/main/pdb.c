@@ -5,9 +5,6 @@
 enum { PDB_MAGIC = 0x30304C46, PDB_VERSION_RELOCATED = 1 };
 
 static char *getStrIndex(const char *string, int length, int character);
-unsigned int strlen(const char *string);
-char *strncpy(char *destination, const char *source, unsigned int count);
-int strncmp(const char *left, const char *right, unsigned int count);
 
 /*
  * Returns the group table of the PDB at class_id (a header address) and its group count, or no

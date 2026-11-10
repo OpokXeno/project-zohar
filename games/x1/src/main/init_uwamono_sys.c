@@ -740,8 +740,6 @@ extern float x1_uwamonoHitHeightPadding;
 extern float x1_aimMapUnitLookEpsilon;
 extern float x1_nyuruCornerRadius;
 
-extern int printf(const char *format, ...);
-extern float atan2f(float y, float x);
 extern void x1_sefDeleteEffectCf(int effectId);
 extern void x1_xglSoundEffectStopID(int soundId, int channel);
 extern void x1_InitMapDoor(InitMapPartsUnit *unit);
@@ -767,7 +765,6 @@ void x1_MAP_updateUnitShopSymbol(MapUnitRecord *unit);
 void x1_MAP_updateUnitSymbol(MapUnitRecord *unit);
 extern int x1_MAP_loadUnitResource(MapUnitRecord *unit, int resourceId);
 extern void x1_InitMapTrap(MapUnitRecord *unit);
-extern void *memset(void *destination, int value, unsigned int bytes);
 void x1_MAP_updateUnitKoware(void *argument);
 void x1_CreateUwamonoCommon(MapUnitRecord *unit);
 int x1_HitCheckBoxCorner(UwamonoCollisionActor *x1_actor, UwamonoCollisionUnit *unit);
@@ -810,7 +807,6 @@ void x1_CalcNearCrossPointBox(const Vector4 *first, const Vector4 *second, MapUn
 
 int x1_CrossCheckMapUnitBox(Vector4 *first, Vector4 *second, UwamonoCrossUnit *unit);
 
-extern char *strcpy(char *destination, const char *source);
 void x1_InitUwamono(MapUnitRecord *unit);
 extern double fptodp(float value);
 extern void x1_UnduParamInit(void *parameters);

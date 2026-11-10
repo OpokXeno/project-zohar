@@ -98,8 +98,6 @@ static void xglCameraViewVolume(StudioCamera *studio, Vector4 *offset);
 extern void x1_xglVectorScaleXYZ(Vector4 *destination, const Vector4 *source, float scale);
 
 extern void x1_xglVectorNormal(Vector4 *destination, const Vector4 *source);
-extern float atan2f(float y, float x);
-extern float tanf(float angle);
 extern void x1_xglMatrixStackInverse(void);
 extern void x1_xglMatrixStackMul(Matrix4 matrix);
 

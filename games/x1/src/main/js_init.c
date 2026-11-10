@@ -91,18 +91,12 @@ extern char x1_jsCallSeparators[];
 extern char x1_jsArgumentDelimiters[];
 
 extern void *x1_RSRC_alloc(int heap, int size, int tag);
-extern int strcmp(const char *left, const char *right);
-extern char *strchr(const char *text, int character);
-extern unsigned int strlen(const char *text);
-extern char *strcpy(char *destination, const char *source);
 extern int x1_JS_callMethod(JSClassRecord *class_record, int token_type);
 extern char *x1_STR_tokenGetNext(char *text, const char *delimiters);
 extern int x1_STR_tokenGetType(void);
 static char *STR_getLine(char *destination, char *source, char *limit);
 static char *STR_trim(char *text);
 static char *STR_trim2(char *text, int delimiter);
-extern double atof(const char *text);
-extern int atoi(const char *text);
 
 extern int x1_JS_checkArgs(struct JSCallArguments *arguments, int argument_count, char **argument_names);
 

@@ -43,8 +43,6 @@ extern void x1_xglSleep(void);
 extern int x1_xglMpeg2Play(unsigned char *mpegContext);
 extern int x1_xglMpeg2Open(unsigned char *mpegContext, const char *filename);
 extern void *x1_xglMpeg2InfoInit2(void *info, void *arena, int ring_size);
-extern void *memset(void *destination, int value, unsigned int count);
-extern char *strncpy(char *dest, const char *src, unsigned int n);
 extern void x1_MOutputDebugStringWarn(const char *format, ...);
 extern PadPrefix x1_PadData;
 extern void x1_MMv2Stop(void);

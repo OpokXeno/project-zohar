@@ -380,7 +380,6 @@ void x1_DrillReturnFunc(Drill *drill);
 void x1_MAP_updateUnitDrill(Drill *drill);
 void x1_DrillResetFlag(Drill *drill);
 void x1_GetPartsPos(Drill *drill);
-int printf(const char *format, ...);
 int x1_HexToStr(int value, char *text);
 void x1_xglFontPrintDirectOT(int ot, const char *text);
 void x1_Enemy_Command_Freeze(Actor *target, int frozen);

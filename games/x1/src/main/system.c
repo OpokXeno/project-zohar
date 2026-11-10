@@ -52,7 +52,6 @@ struct SystemArrayCopyArguments {
     unsigned int count;
 };
 
-extern void *memcpy(void *destination, const void *source, unsigned int size);
 
 /*
  * The script VM's per-thread context (`JThread`, see include/main/jni.h).

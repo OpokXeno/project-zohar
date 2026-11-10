@@ -481,7 +481,6 @@ typedef struct DataBuffer DataBuffer;
 
 typedef DataBufferWord (*DataBufferReader)(DataBuffer *, int);
 
-typedef struct __sFILE FILE;
 
 typedef struct RgFileSys RgFileSys;
 
@@ -548,7 +547,6 @@ extern int WakeupThread(int thread_id);
 
 extern void sceVif1PkRef(XglPacket *packet, const void *environment, int count, int mode, int offset, int flags);
 
-extern char *strcat(char *destination, const char *source);
 
 /* A 128-bit quadword (one lq/sq), as the VIF1 packet writers take it. */
 typedef unsigned int Quadword __attribute__((mode(TI)));
@@ -566,7 +564,6 @@ extern void sceVif1PkCloseDirectHLCode(XglPacket *packet);
 extern void sceVif1PkAddGsAD(XglPacket *packet, int reg, u64 value);
 extern void sceVif1PkAddGsPacked(XglPacket *packet, Quadword value);
 
-extern int sprintf(char *destination, const char *format, ...);
 
 int write(int file_descriptor, char *buffer, int length);
 
@@ -582,24 +579,8 @@ extern u8 *buffer;
 
 extern float defaultOffset[];
 
-extern float sinf(float angle);
 
-extern void *memset(void *destination, int value, unsigned int count);
 
-extern void *memcpy(void *destination, const void *source, unsigned int count);
-extern unsigned int strlen(const char *string);
-extern char *strcpy(char *destination, const char *source);
-extern char *strncpy(char *destination, const char *source, unsigned int count);
-extern int strcmp(const char *left, const char *right);
-extern int strncmp(const char *left, const char *right, unsigned int count);
-extern int strcasecmp(const char *left, const char *right);
-extern int atoi(const char *string);
-extern double atof(const char *string);
-extern int rand(void);
-extern float cosf(float angle);
-extern float atan2f(float y, float x);
-extern float floorf(float value);
-extern double atan2(double y, double x);
 
 extern void x1_XrgInvMatrix(RgMatrix destination, const RgMatrix source);
 

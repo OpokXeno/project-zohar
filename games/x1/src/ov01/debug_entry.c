@@ -32,7 +32,6 @@ const char *x1_debugWpnGet(int wpnId) {
     return err;
 }
 
-extern int printf(const char *format, ...);
 extern int *x1_unitCmdPtrGet(BattleUnit *unit);
 extern int x1_frameCntGet(void);
 extern unsigned char *x1_dataItmGet(int index);

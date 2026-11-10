@@ -151,7 +151,6 @@ extern void x1_JNT_setInterpMatrix(void *matrixBuffer, float interpolation);
 extern void x1_JNT_setFCurve(void *fcurve, int slot);
 extern void x1_JNT_getRootTrans(void *translation);
 extern void x1_ANM_update(void *slot);
-extern char *strstr(const char *haystack, const char *needle);
 static void ACT_updateMotionSub(Actor *x1_actor, int pause);
 extern void x1_nmlModelSetLight(void *colorMatrix, void *normalMatrix);
 extern void x1_nmlModelSetShapeId(int shapeId, float weight);

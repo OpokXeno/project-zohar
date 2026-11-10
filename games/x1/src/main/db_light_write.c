@@ -196,7 +196,6 @@ extern void x1_xglLightIntensityAmbient(void *light, const Vector4 *intensity);
 
 extern void x1_xglLightDirection(void *light, unsigned int index, const Vector4 *direction);
 
-extern float atan2f(float y, float x);
 extern int sceWrite(int descriptor, const void *buffer, int size);
 extern double fptodp(float value);
 extern StudioCamera *x1_xglStudioGetActiveCamera(void);

@@ -172,7 +172,6 @@ extern void x1_MAP_updateUnitSpecialSymbol(MapUnitRecordItemView *unit);
 extern void x1_MAP_updateUnitItemSymbol(MapUnitRecordItemView *unit);
 extern void x1_SetItemSymbolRsrc(MapUnitRecordItemView *unit);
 extern void x1_MAP_updateUnitItemBox(MapUnitRecordItemView *unit);
-extern int printf(const char *format, ...);
 extern void x1_sefDeleteEffectCf(int effectId);
 extern void x1_nmlModelSetPartsVisible(void *model, short partsNo, int visible);
 extern void x1_DrawActiveCursol(MapUnitRecordItemView *unit);
@@ -187,7 +186,6 @@ extern MenuTextEntry *x1_dataAccNameGet(int item);
 extern void x1_UwamonoCommonFunc(void *unit);
 extern void x1_ClearUwamonoEffect(void *unit);
 extern int x1_CallMethod_I(const char *method, int value);
-extern char *strcat(char *destination, const char *source);
 
 const char x1_obtainedMoneyFormat[16] = "Obtained %d G.";
 

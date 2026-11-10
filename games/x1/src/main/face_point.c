@@ -155,11 +155,9 @@ extern const DoublewordAlignedVector4 x1_cullingCornerLowerRightVector;
 extern const DoublewordAlignedVector4 x1_cullingCornerUpperRightVector;
 extern const DoublewordAlignedVector4 x1_cullingCornerUpperLeftVector;
 
-extern unsigned int strlen(const char *string);
 
 void x1_setup_occlusion(CullingVolume *volume, const StudioCamera *camera);
 
-int strcmp(const char *, const char *);
 
 static s32 _ModelCalcClip(const Vector4 *model);
 s32 x1_xglCullingCheck(const StudioCamera *camera, const Vector4 *model);

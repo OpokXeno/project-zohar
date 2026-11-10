@@ -198,8 +198,6 @@ extern int x1_Check_InsideFan(const Vector4 *origin, const Vector4 *target, int 
 extern int x1_RES_GetEnemySeFoot(int sound_id);
 extern void x1_EnemySound(struct Actor *x1_actor, short sound_index, signed char play, signed char ignore_se_type);
 
-extern float sinf(float angle);
-extern float cosf(float angle);
 extern void x1_TM_Script_Spline_Add(int number, float x, float y, float z);
 
 static unsigned char idx_0[16];

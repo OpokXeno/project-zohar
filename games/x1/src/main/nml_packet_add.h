@@ -40,7 +40,6 @@ extern const char x1_eye_name[];
 void x1_nmlPacketAddExecProg(NmlModelBlock *material, LayoutStore *model, int allow_extended_programs,
                           int add_transform_data);
 
-extern char *strstr(const char *haystack, const char *needle);
 extern void sceVif1PkAddCode(XglPacket *packet, u32 code);
 void x1_nmlPacketAddTransData(NmlModelBlock *material);
 void x1_nmlPacketAddWaitMicrocode(void);

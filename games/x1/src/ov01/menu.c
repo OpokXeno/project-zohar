@@ -1874,7 +1874,6 @@ typedef struct MenuActStockView {
 } MenuActStockView;
 
 extern const char x1_menuStockDeadText[]; /* "** StockDead %d %d\n" */
-extern int printf(const char *format, ...);
 
 /*
  * A dead unit's face leaves the gauge: unless its action-stock slot is
@@ -2856,7 +2855,6 @@ void x1_menuGuideFrameDisp(GrPacket *packet, int x, int y, int width, int sel) {
 
 extern const char **x1_dataEnemyNameGet(int index);
 extern const char **x1_dataPlayerNameGet(int id);
-extern unsigned int strlen(const char *s);
 void x1_menuGuideFrameDisp(GrPacket *packet, int x, int y, int width, int sel);
 void x1_menuFontEnvMake(void *packet);
 void x1_menuFontPut(GrPacket *packet, int x, int y, const char *text);

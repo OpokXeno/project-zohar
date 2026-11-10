@@ -32,8 +32,6 @@ const char x1_classFileExtension[];
 extern void *x1_xmalloc(int size, int type);
 SceneField *x1_addField(JavaClass *class_info, const ClassFileMemberHeader *field_info);
 JavaMethod *x1_addMethod(JavaClass *class_info, ClassFileMemberHeader *method_info);
-extern char *strncpy(char *dest, const char *src, unsigned int count);
-extern char *strcat(char *dest, const char *src);
 extern ClassFile *x1_PDB_findFile(int volume, const char *name);
 
 /* getClassFromSignature resolves both reference classes and primitive type records. */

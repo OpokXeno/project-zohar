@@ -86,7 +86,6 @@ static void scDeleteTaskAll(int event, int task_index);
 
 extern int x1_scGetNumScript(ScriptTask *task);
 
-extern unsigned int strlen(const char *s);
 
 /* Same indirect-selector and bound-check logic as scGetReg above, writing
  * `value` into the resolved register instead of reading it. */
@@ -151,7 +150,6 @@ static int scMISSILE3Script(ScriptTask *task);
 extern void **x1_svGetScript(int effectNo);
 extern void x1_sefDestroyScriptScheduler(int script_index);
 extern int x1_MMvPlay(const char *filename);
-extern int rand(void);
 extern void x1_MCamGetCurrentCoord(int *position, int mode);
 extern void x1_MCamSet(int mode, int *position);
 

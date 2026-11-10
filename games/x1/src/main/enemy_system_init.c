@@ -29,7 +29,6 @@ extern void *x1_DataSpline[1];
 
 extern void *x1_AdrsEnemy;
 
-extern char *strcat(char *destination, const char *source);
 extern void x1_ACT_updateEnemy(ActorEnemyInitView *x1_actor);
 extern void x1_UnduParamInit(void *undulation);
 

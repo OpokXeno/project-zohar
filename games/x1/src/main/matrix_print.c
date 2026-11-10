@@ -4,7 +4,6 @@
 #include "main/matrix_print.h"
 #include "vu0_macro.h"
 
-extern int printf(const char *format, ...);
 void x1_MATRIX_rotate4(Matrix4 rotation, float angle, float axisX, float axisY, float axisZ);
 static void MATRIX_mul3x4(Matrix4 destination, Matrix4 source, Matrix4 rotation);
 void x1_MATRIX_mul4sx3(Matrix4 destination, Matrix4 source, Matrix4 rotation);
@@ -482,7 +481,6 @@ void x1_MATRIX_toQuat4(const float matrix[16], float quaternion[4]) {
  * the half angle) goes to axisAngle[0..2], and -2 times the half angle to axisAngle[3].
  */
 void x1_QUAT_toAxis(const float quaternion[4], float axisAngle[4]) {
-    extern unsigned long long acos(double value);
     extern double fptodp(float value);
     extern float dptofp(unsigned long long value);
     const float quatAxisEpsilon = 0.000001f;
@@ -562,7 +560,6 @@ void x1_QUAT_toMatrix4(const float quaternion[4], Matrix4 matrix) {
  */
 void x1_QUAT_interpS(float firstWeight, float secondWeight, Vector4 *destination, const Vector4 *first,
                   const Vector4 *second) {
-    extern unsigned long long acos(unsigned long long value);
     extern unsigned long long fptodp(float value);
     extern float dptofp(unsigned long long value);
     const float quatInterpThreshold = 0.000001f;

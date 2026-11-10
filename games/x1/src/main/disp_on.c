@@ -8,8 +8,6 @@
 
 const char x1_event_suffix[];
 
-extern char *strcpy(char *destination, const char *source);
-extern char *strcat(char *destination, const char *source);
 extern int x1_SCRIPT_load(const char *path);
 extern int x1_SCRIPT_exec(void);
 extern void x1_ACT_init(void);

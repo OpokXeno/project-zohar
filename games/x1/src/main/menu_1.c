@@ -353,7 +353,6 @@ extern BattleItemPriceRecord *x1_dataItmGet(int itemId);
 extern BattleBulletPriceRecord *x1_dataAttGet(int bulletId);
 extern BattleFramePriceRecord *x1_dataFrmGet(int frameId);
 extern BattleEnginePriceRecord *x1_dataEngGet(int engineId);
-extern void *memset(void *destination, int value, unsigned int bytes);
 static void MenuSortSubType00(unsigned int *first, unsigned int *second);
 static void MenuSortSubType01(unsigned int *first, unsigned int *second);
 static void MenuSortSubType02(int *first, int *second);

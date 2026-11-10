@@ -675,7 +675,6 @@ extern void x1_tyaUmlDispMain(TyaUmlDispParamMailView *params);
 extern const char *x1_MenuCharNameGet(int characterId);
 extern void x1_entryFirstInit(void);
 void x1_GameResourceInit(unsigned int address, int size);
-char *strcpy(char *destination, const char *source);
 
 void x1_xglRotTransPersN(void *destination, Matrix4 *matrix, const void *points, int count, int cameraId);
 

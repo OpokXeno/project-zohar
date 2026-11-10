@@ -123,7 +123,6 @@ extern float x1_Get_Cursol_by_Reduce_Speed_Angle_Loop(float current, float targe
 
 extern float *x1_MotTransXYZ(float *xyz);
 extern void x1_CallMethod_I(const char *method_name, int argument1);
-extern void *memset(void *destination, int value, unsigned int count);
 
 extern void x1_On_Ladder(Actor *x1_actor);
 

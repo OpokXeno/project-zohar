@@ -1115,7 +1115,6 @@ char *x1_MenuCharNameGet(int chrNo);
 char *x1_MenuParaNameGet(int statIndex);
 char *x1_MenuNumberTextGet(int value, int width, int mode);
 int x1_MenuSortGet(int listIndex, int entryIndex);
-int strcmp(const char *first, const char *second);
 /* main/menu_tag.c: the caption string of one window kind. */
 char *x1_MenuTagTextGet(int kind);
 

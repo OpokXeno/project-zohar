@@ -143,7 +143,6 @@ extern const char x1_setTrapSizeFormat[16];
 extern const char x1_trapSizeXyzFormat[16];
 extern const char x1_createTrapPosFormat[0x30];
 
-extern int printf(const char *, ...);
 
 extern void x1_DrawActiveCursol(MapUnitRecordTrapView *unit);
 extern void x1_UwamonoCommonFunc(MapUnitRecordTrapView *unit);

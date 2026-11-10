@@ -39,7 +39,6 @@ extern StudioCamera *x1_xglStudioGetActiveCamera(void);
 
 static int look_get_place(LookCharacter *x1_actor, LookAlignedVector4 *place);
 void *x1_LOOK_eye_cont(LookJointWork *work, void *channels, LookCharacter *x1_actor, int side);
-extern char *strstr(const char *haystack, const char *needle);
 
 static inline void look_copy_place(LookAlignedVector4 *place, const Vector4 *source) {
     QuadwordCopy(place, source);

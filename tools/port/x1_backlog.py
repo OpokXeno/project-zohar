@@ -26,6 +26,7 @@ FLAGS = [
     "-Werror=incompatible-pointer-types", "-Werror=implicit-function-declaration", "-Werror=implicit-int",
     "-Werror=return-type",
     "-I", os.path.join(ROOT, "include"), "-I", os.path.join(REPO, "base", "include"),
+    "-include", os.path.join(ROOT, "include", "x1_port.h"),
 ]
 
 CLASSES = [

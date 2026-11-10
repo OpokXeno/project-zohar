@@ -125,7 +125,6 @@ extern float JR_coatAdjust[];
 void x1_xglMatrixMul(Matrix *destination, Matrix *first, Matrix *second);
 void x1_EXM_ResetWave(void);
 void x1_UnduParamInit(void *query);
-float asinf(float value);
 float x1_UnduCheck(const void *position, void *velocity, ExGroundQuery *query);
 
 static int EXM_CheckExCollision(ExMotionJointWork *work, const float position[3], const Matrix4 jointMatrix,

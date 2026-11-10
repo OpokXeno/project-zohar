@@ -238,11 +238,7 @@ static void fade_set(FadeControl *, float *, int, int, int, int, int);
 
 static void nmlModelFogPara(Vector4 *fog, float fogNear, float fogFar, float fogMin, float fogMax);
 
-extern unsigned int strlen(const char *string);
 
-extern int memcmp(const void *left, const void *right, unsigned int count);
-extern int strcmp(const char *left, const char *right);
-extern char *strstr(const char *string, const char *pattern);
 
 /* Defined later in this file. */
 int x1_nmlModelLexDataCheck(NmlModel *model);
@@ -257,7 +253,6 @@ static void FLUSH_MODELSYSTEM(void);
 
 extern float x1_xglPointLength(Vector4 *first, Vector4 *second);
 extern void x1_nmlFilterStealthMake(int, f32, void *, LayoutSlot *);
-extern f32 tanf(f32);
 extern int x1_nmlModelCalcClipStudio(Vector4 *, int);
 static float deapth_for_studio(int studio, Vector4 *position, float scale);
 extern void x1_nmlPacketAddGsZbuf(int);
@@ -2891,7 +2886,6 @@ static void nmlModelCalcEntryProjectMap(NmlModel *model, StudioCamera *camera) {
     extern void x1_xglVectorNormal(Vector4 *, const Vector4 *);
     extern void x1_xglVectorScale(Vector4 *, const Vector4 *, float);
     extern void x1_xglVectorScaleXYZ(Vector4 *, const Vector4 *, float);
-    extern float atan2f(float, float);
     extern const NmlVector4Overlay x1_mapScaleVector;
     extern const NmlVector4Overlay x1_mapCenterVector;
     extern const NmlVector4Overlay x1_mapOffsetVector;

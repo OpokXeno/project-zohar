@@ -20,7 +20,6 @@ extern void x1_MMathVectorInterpolation(Vector4 *destination, Vector4 *first, Ve
 extern void x1_MMathRotateMatrixYX(Matrix4 matrix, int flags, Vector4 *angles);
 extern Vector4 *x1_MMathScaleMatrix(Vector4 *destination, const Vector4 *matrix, const Vector4 *scale);
 extern void x1_MMathApplyMatrix(Vector4 *destination, Matrix4 matrix, Vector4 *source);
-extern float tanf(float value);
 
 /*
  * Work area of an MSP02 effect. It sits at byte offset 0x20 of the MEf object,

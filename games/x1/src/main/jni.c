@@ -8,7 +8,6 @@ static const char *checkClass(void *buffer, const char *name, int target);
 static const char *getStrIndex(const char *name, int delimiter);
 extern int x1_DataBuffer_getPos(DataBuffer *buffer);
 extern void x1_DataBuffer_setPos(DataBuffer *buffer, int offset);
-extern int memcmp(const void *a, const void *b, unsigned int size);
 
 const char x1_xenoVmSystemClassName[16] = "xeno/vm/System";
 

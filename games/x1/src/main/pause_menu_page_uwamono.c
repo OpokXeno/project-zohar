@@ -147,7 +147,6 @@ const char x1_eventItemRowFormat[];
 
 extern const char *x1_GetItemName(int category, int index);
 extern int x1_HexToStr(int value, char *buffer);
-extern void *memset(void *s, int c, unsigned int n);
 extern void x1_xglRotTransPers(int *screen, float (*matrix)[4], Vector4 *point, int mode);
 void x1_DebDispEvtItem(void);
 void x1_DebDispItemBox(void);

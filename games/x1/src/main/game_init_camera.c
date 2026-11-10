@@ -7,8 +7,6 @@
 #include "main/xgl_light.h"
 #include "camera.h"
 
-#define va_start(ap, last) ((ap) = (va_list)__builtin_next_arg(last) - (8 - __builtin_args_info(2)) * 8)
-#define va_end(ap) ((void)0)
 #define NULL ((void *)0)
 
 typedef struct PADControllerState {
@@ -28,15 +26,9 @@ typedef struct PADKeyResult {
     u8 flags[8];
 } PADKeyResult;
 
-typedef char *va_list;
 
 extern PADControllerState x1_PadData[];
 
-extern unsigned int strlen(const char *string);
-extern char *strchr(const char *string, int character);
-extern char *strncpy(char *destination, const char *source, unsigned int count);
-extern int vsprintf(char *buffer, const char *format, va_list args);
-extern char *strrchr(const char *s, int c);
 
 static int dbCX = 0;
 
@@ -199,7 +191,6 @@ int x1_DB_printf(const char *format, ...) {
  * first directory, "...", and its last component.
  */
 void x1_DB_pathGetShortPath(char *destination, const char *path, int max_width) {
-    extern char *strrchr(const char *string, int character);
     char prefix[DB_PATH_PREFIX_SIZE];
     char *first_slash;
     const char *last_slash;

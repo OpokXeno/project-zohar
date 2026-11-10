@@ -166,8 +166,6 @@ extern const char x1_mvMMvPlayFailedToOpenText[];
 extern const char x1_mvMMvPlayCouldNotPlayTheMovieText[];
 extern const char x1_mvMMvPlayTheSizeOfTheDecodeText[];
 extern void x1_MOutputDebugStringWarn(const char *format, ...);
-extern void *memset(void *destination, int value, unsigned int size);
-extern char *strncpy(char *dest, const char *src, unsigned int n);
 extern void x1_xglMovieInfoInit(void *info);
 extern int x1_xglMovieOpen(void *info, char *name);
 

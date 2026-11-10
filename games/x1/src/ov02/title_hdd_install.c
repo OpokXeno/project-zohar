@@ -76,7 +76,6 @@ struct HddInstallRenderState {
 extern struct HddInstallRenderState x1_sRender;
 extern int x1_xglHddInstall(int (*callback)(), int *status);
 extern void x1_tyaDrawGauge(struct HddInstallGauge *gauge);
-extern int printf(const char *format, ...);
 static unsigned char count_3;
 extern const char x1_installingText[];
 extern const char x1_installStartLabel[];

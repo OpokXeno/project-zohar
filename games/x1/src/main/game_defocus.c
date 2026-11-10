@@ -333,7 +333,6 @@ static void DefocusMain(XglPacket *packet);
 static void DefocusMainType09Final(DefocusLayer *layer);
 extern void sceVif1PkCnt(XglPacket *packet, int count);
 extern void sceVif1PkAddDataN(XglPacket *packet, const void *data, int count);
-extern int printf(const char *format, ...);
 static void DefocusMainType01(DefocusLayer *layer, XglPacket *packet);
 static void DefocusMainType06(DefocusLayer *layer, XglPacket *packet);
 static void DefocusMainType02(DefocusLayer *layer, XglPacket *packet);

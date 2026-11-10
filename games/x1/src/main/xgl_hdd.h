@@ -130,7 +130,6 @@ extern int sceDread(int descriptor, struct HddDirectoryEntry *entry);
 extern int sceDclose(int descriptor);
 extern int sceGetstat(const char *path, struct HddFileStat *stat);
 extern int sceClose(int descriptor);
-extern int strncmp(const char *left, const char *right, unsigned int length);
 extern unsigned int x1_xglClockDayTime2UInt(XglClock *clock_time);
 extern int sceWrite(int descriptor, const void *buffer, int size);
 extern int sceChstat(const char *path, const struct HddIoStat *stat, int flags);

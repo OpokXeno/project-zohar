@@ -686,7 +686,6 @@ extern const char x1_resource10B01AltName[8];
 extern const char x1_resource1001AltName[8];
 extern const char x1_resource10OpName[8];
 
-extern int printf(const char *format, ...);
 extern int sceFormat(char *device, const char *block_device, void *argument, int argument_size);
 
 extern int sceDevctl(const char *device, int command, const void *input, unsigned int input_size, void *output,
@@ -722,7 +721,6 @@ static int xtxdec_sleep(void);
 static int xtxdec_sub(char *filename);
 
 extern int sceRead(int descriptor, void *buffer, int bytes);
-extern void *memcpy(void *destination, const void *source, unsigned int size);
 extern int sceGsSyncPath(int mode, unsigned int timeout);
 
 extern void sceGsSetDefLoadImage(void *x1_image, short address, short width, short psm, short x, short y, short w,

@@ -82,7 +82,6 @@ extern const char x1_cfRegistSoundName[9];
 extern int x1_UmnSimulationNo;
 extern int x1_MenuDrillCall;
 
-extern float atan2f(float y, float x);
 void x1_xglMatrixMul(Matrix *destination, Matrix *left, Matrix *right);
 
 float x1_xglRotTransPers(Vector4 *out, Matrix4 matrix, Vector4 *point, int camera_id);

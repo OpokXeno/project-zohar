@@ -60,7 +60,6 @@ extern void *sceSifRemoveRpc(void *sd, void *qd);
 
 /* SIF RPC middleware bulk memory copy. */
 extern void x1_SsdCopyMemory(void *dst, void *src, int size);
-extern int printf(const char *format, ...);
 extern int SignalSema(int sema_id);
 extern int CreateSema(SsdSemaCreateInfo *sema);
 extern int CreateThread(SsdThreadCreateInfo *thread);

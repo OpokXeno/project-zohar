@@ -14,7 +14,6 @@ typedef struct {
     float x;
 } MathAtan2Call;
 
-extern float atan2f(float y, float x);
 void x1_Java_xeno_vm_Math_random__(JThread *thread, void *arguments, unsigned int *result) {
     *result = x1_xglLRand();
 }

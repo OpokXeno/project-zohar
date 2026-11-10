@@ -90,7 +90,6 @@ extern char x1_radixTenTenths[100];
 extern char x1_radixTenUnits[100];
 
 static void _copyCTRLCode(unsigned char **destination, unsigned char **source);
-int strcmp(const char *, const char *);
 char *x1_MIF2_clear(char *out, int argc, const Mif2Argument *args);
 char *x1_MIF2_waitkey(char *out, int argc, const Mif2Argument *args);
 char *x1_MIF2_wait(char *out, int argc, const Mif2Argument *args);

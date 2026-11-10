@@ -245,7 +245,6 @@ extern char *x1_MapGetName(int scene_id);
 extern int x1_dataThinkNameGet(char *path, int scene_id);
 int x1_GameResourceGetIndex(void *address);
 static int RES_GetMdlFileNameSub(char *dst, int selector);
-extern char *strcpy(char *destination, const char *source);
 int x1_GameResourceSearch(int type, int key);
 static int RES_loadFileSubMapSub(char *name, const char *suffix, void *buffer);
 static int RES_loadFileSub(int callback, int resource_id, void *address);

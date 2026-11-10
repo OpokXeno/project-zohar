@@ -1012,7 +1012,6 @@ GainRecord *x1_dataGainGet(int entry) {
 }
 
 extern int x1_xglCdReadFile(const char *name, void *buffer, int mode, int flags);
-extern int printf(const char *format, ...);
 extern const char x1_unitOrgReadErrText[];
 extern const char x1_unitOrgReadText[];
 
@@ -1327,8 +1326,6 @@ void x1_dataLeaderReload(void) {
     }
 }
 
-extern char *strcpy(char *destination, const char *source);
-extern char *strcat(char *destination, const char *source);
 extern int x1_dataMotNameGetSub(char *name, CalcUnitParam *up, int motionId, int weaponId);
 static const char *motNameBase;
 static const char *motNameExt;
@@ -2459,9 +2456,6 @@ int x1_thinkMapGet(int mapNo) {
 }
 
 extern int x1_thinkMapGet(int mapNo);
-extern char *strcpy(char *destination, const char *source);
-extern char *strcat(char *destination, const char *source);
-extern int sprintf(char *buffer, const char *format, ...);
 static const char *thinkName;
 static const char *thinkNameBase;
 static const char *thinkNameExt;

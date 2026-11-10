@@ -193,7 +193,6 @@ extern short x1__sefBattleMode;
 extern short _sdvSpecialBuf[8];
 extern short x1_scGetImmNumIdx(short *table, int index);
 extern int x1_sefIsEntryBoss(void);
-extern int rand(void);
 static void sdvSetAmbStateSub(int state, int effect_no, int force);
 extern void *x1_xglStudioGetLight2(void);
 extern void x1_xglLightIntensityAmbient(void *light, void *ambient);

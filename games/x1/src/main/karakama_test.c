@@ -236,7 +236,6 @@ extern const char x1_nameFormat[];
 
 extern void x1_xglSoundLoadEffect(const char *name, int address, int bank);
 extern void x1_xglMakeSePacket(int command, int handle, int volume, ...);
-extern int printf(const char *format, ...);
 extern void x1_xglRenderClearDepth(void);
 static void CfTest(void);
 extern void x1_SePacketTest(void);
@@ -257,7 +256,6 @@ extern void x1_InitCf(void);
 extern void x1_SetMapUnitTest(void);
 extern void x1_PrimTest(void);
 extern void x1_xglStudioGetCamera(CfCamera **camera_out, int camera_index);
-extern void *memset(void *destination, int value, unsigned int length);
 extern double fptodp(float value);
 
 static u64 rgba_0;

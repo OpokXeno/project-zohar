@@ -150,7 +150,6 @@ extern const char x1_objWorkFreeErrorText[];
 
 void x1_objStdInit(ObjectTask *task);
 
-extern int printf(const char *format, ...);
 
 extern const char x1_objRemoveError[];
 

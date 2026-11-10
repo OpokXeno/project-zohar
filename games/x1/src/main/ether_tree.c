@@ -239,7 +239,6 @@ extern unsigned char *x1_MenuEtherDataGet(unsigned short skillId);
 
 extern EtherTreeObjectData *x1_EtherTreeObjectGet(int id);
 
-extern void *memset(void *destination, int value, unsigned int count);
 extern void x1_subEtherTreeRightMain(EtherTreeRightData *record);
 extern void x1_EtherTreeLineColorGet(unsigned char *color, int colorIndex);
 extern void x1_subLine2_DrawType_1(EtherTreeLine2Data *line2);

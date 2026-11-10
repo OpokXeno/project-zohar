@@ -302,7 +302,6 @@ extern Matrix4 x1__svScreenMtx;
 extern Matrix4 x1__svViewScreenMtx;
 extern float x1_sefAtanTbl[1025];
 
-int strcmp(const char *, const char *);
 
 /*
  * Parameter roles as the SDK body packs them: GS BITBLTBUF DBP/DPSM/DBW from
@@ -344,8 +343,6 @@ void x1_sdvDrawAlters(int layer);
 
 void x1_MEfObjExec2nd(void);
 static void svDrawSchedulerParticle(void);
-unsigned int strlen(const char *string);
-int strncmp(const char *left, const char *right, unsigned int length);
 extern StudioLight *x1_xglStudioGetLight2(void);
 extern Vector4 *x1_MMathApplyMatrix(Vector4 *out, Matrix4 *matrix, const Vector4 *vector);
 extern void *x1_sefGetLineAdr(int lineIndex);

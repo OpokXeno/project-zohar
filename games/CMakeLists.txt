@@ -17,6 +17,9 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang")
         -Werror=int-to-pointer-cast -Werror=pointer-to-int-cast -Werror=void-pointer-to-int-cast
         -Werror=int-conversion -Werror=incompatible-pointer-types
         -Werror=implicit-function-declaration -Werror=implicit-int -Werror=return-type)
+    # Every file of the game code sees the port's definitions first, also the files of the
+    # sound driver, which include none of the game's common headers.
+    target_compile_options(zohar_x1_flags INTERFACE "SHELL:-include \"${CMAKE_CURRENT_SOURCE_DIR}/x1/include/x1_port.h\"")
     target_include_directories(zohar_x1_flags INTERFACE x1/include)
     target_link_libraries(zohar_x1_flags INTERFACE zohar_base)
 
@@ -42,10 +45,14 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang")
             # An overlay's writable data lives in its own sections so that a load can reset it.
             target_compile_definitions(zohar_x1_${unit} PRIVATE X1_OVERLAY=${overlay})
             target_compile_options(zohar_x1_${unit} PRIVATE
-                -include "${CMAKE_CURRENT_SOURCE_DIR}/x1/include/x1_overlay_sections.h")
+                "SHELL:-include \"${CMAKE_CURRENT_SOURCE_DIR}/x1/include/x1_overlay_sections.h\"")
         endif()
         set_property(GLOBAL APPEND PROPERTY ZOHAR_X1_UNITS zohar_x1_${unit})
     endfunction()
+
+    # Code written for the port: replacements for the console's runtime library.
+    add_library(zohar_x1_port STATIC x1/port/x1_compat.c)
+    target_link_libraries(zohar_x1_port PRIVATE zohar_x1_flags)
 
     zohar_x1_unit(main main 0)
     zohar_x1_unit(ov01 ov01 1)

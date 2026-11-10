@@ -37,7 +37,6 @@ typedef struct MenuNativeQueryView {
 extern TSliderPadData x1_PadData;
 
 extern void x1_MSG_print2(TComponent *window, const char *text, int length);
-extern unsigned int strlen(const char *string);
 void *x1_createItemGetWin(const char *text);
 extern void x1_TWIN_init2(void *window);
 extern void x1_STRING_h2zEUC(void *dst, const unsigned char *src);

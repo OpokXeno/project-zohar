@@ -209,7 +209,6 @@ extern const char x1_MenuSystemYesNoText[8];
 extern void x1_subMenuSystemInit(int workEnd);
 extern void x1_subMenuSystemMain(void);
 void x1_tyaDisplaySetting(int mode);
-extern void *memset(void *destination, int value, unsigned int count);
 extern void x1_MenuBibrationSet(unsigned char pad, unsigned char mode, unsigned char strength, unsigned char duration);
 
 extern void x1_MenuSystemMenuMain(void);

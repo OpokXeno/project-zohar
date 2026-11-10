@@ -136,8 +136,6 @@ extern float ROUTE_RETREAT_FULL_TURN;
 extern const float ENEMY_DRIFT_DAMPING;
 
 float x1_Get_Angle(const Vector4 *from, const Vector4 *to);
-float sinf(float x);
-float cosf(float x);
 int x1_TM_Check_Move(Actor *self);
 void x1_Set_Spline_By_Route(Actor *x1_actor, int route);
 void x1_Set_Spline_By_Random();
@@ -228,6 +226,5 @@ void x1_BSpline_Add(short parameter, short point_count, short stride, Vector4 *p
 
 void x1_Get_One_Step(float length, const Vector4 *source, const Vector4 *destination, float *output);
 
-float atan2f(float y, float x);
 
 #endif

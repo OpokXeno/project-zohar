@@ -210,7 +210,6 @@ extern void x1_dataSpecLearnSet(int category, int item);
 extern UmnUnitInitRecord *x1_dataUnitInitGet(int unit_id);
 extern UmnGainRecord *x1_dataGainGet(int unit_id);
 extern const char *const *x1_dataEnemyNameGet(int unit_id);
-extern char *strcpy(char *destination, const char *source);
 extern void x1_UmnMain(void);
 
 #endif /* SRC_MAIN_WINDOW_TEX_LOAD_H */

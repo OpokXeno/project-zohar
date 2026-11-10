@@ -24,7 +24,6 @@ const char x1_s_battleCtrlBoostEnFormat[32] = "** BOOST EN=%d %d%% (%d)\n";
 #define CALC_PARAM_BOOST_CHANCE_OFF 0x20
 
 static int escapeFlag;
-extern int printf(const char *format, ...);
 
 const char **x1_dataItmNameGet(int index);
 const char **x1_dataWepNameGet(int index);
@@ -4200,7 +4199,6 @@ typedef struct InoriEnt {
 extern const char x1_battleInitInoriItemText[];
 extern const char x1_battleInitAquiredText[];
 extern const char x1_battleInitJpText2[];
-extern char *strcat(char *dst, const char *src);
 static InoriEnt inoriTbl[4];
 
 /*

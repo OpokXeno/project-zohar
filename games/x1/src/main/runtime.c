@@ -660,7 +660,6 @@ extern void x1_battleProc(void);
 extern char *x1_GetItemName(int item, int language);
 
 extern void *x1_newArray(void *element_class, int length);
-extern unsigned int strlen(const char *string);
 
 extern void x1_SCRIPT_reset(int mode);
 extern void x1_EXM_StopWind(void);

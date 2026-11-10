@@ -72,7 +72,6 @@
 
 typedef float ExMatrixRow[4];
 
-float atan2f(float y, float x);
 
 static void CheckSkirtCollisionSub(ExMotionJointWork *work, float position[4], float referencePosition[4], u32 flags);
 

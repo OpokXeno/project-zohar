@@ -32,7 +32,6 @@ typedef struct EntryPlUnit {
     unsigned char unmodeled_02[6];
 } EntryPlUnit;
 
-extern int printf(const char *format, ...);
 extern void x1_dataLeaderChk(void *table);
 extern void x1_dataEnemyMdlChk(void *table);
 extern EntryPlUnit *x1_plUnitTblGet(void);

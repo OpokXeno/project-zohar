@@ -139,8 +139,6 @@ void x1_xglSoundEffectStopID(int id, int arg);
 void x1_sefDeleteEffectCf(void *effect);
 int x1_Ladder_Main(Actor *player_actor);
 int x1_SCRIPT_getCfTime(void);
-float atan2f(float y, float x);
-float floorf(float value);
 void x1_Enemy_FindByEar(Actor *player_actor, const Vector4 *position);
 void x1_HitCheckMapUnitWithNyuru(Actor *player_actor);
 static short HitCheckActor(Actor *player_actor);

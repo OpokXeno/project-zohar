@@ -22,12 +22,7 @@ extern const char x1_dimColorTag[];
 extern const char x1_spaceText[];
 extern const char x1_grayColorTag[];
 
-extern u32 strlen(const char *s);
-extern int strncmp(const char *a, const char *b, u32 n);
-extern char *strcat(char *destination, const char *source);
-extern void *memcpy(void *destination, const void *source, u32 size);
 extern char *x1_DB_pathGetShortPath(char *destination, const char *path, int size);
-extern char *strcpy(char *destination, const char *source);
 extern int sceOpen(const char *path, int flags, ...);
 extern int sceLseek(int fd, int offset, int whence);
 extern int sceRead(int fd, void *buffer, int size);

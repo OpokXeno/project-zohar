@@ -242,10 +242,8 @@ extern int x1_MenuSelectMove(int selection, int count, int wrap);
 extern int x1_MenuCursorKeepCheck(void);
 void x1_AgwsNameMain(void);
 void x1_AgwsWeapon2Main(void);
-void *memset(void *destination, int value, unsigned int size);
 int x1_OptMntToWpnPos(int mountCode);
 char *x1_MenuCharNameGet(unsigned int charId);
-char *strcat(char *destination, const char *source);
 
 /* Text: \x01FHP */
 const char x1_menuAgwsParaSetFhpText[8] = "\001FHP";

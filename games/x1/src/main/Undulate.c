@@ -82,8 +82,6 @@ extern const char x1_unduAssertFormat[];
 extern const char x1_unduAssertExpression[];
 extern const char x1_unduSourcePath[];
 
-extern float atan2f(float y, float x);
-extern int printf(const char *format, ...);
 int x1_StudioEntrySkip = 0;
 
 signed char x1_FLAG_FRAME_60 = 0;

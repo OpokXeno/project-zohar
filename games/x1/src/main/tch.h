@@ -37,8 +37,6 @@ typedef struct TimeChart {
     TchEntry records[1]; /* +0x20 */
 } TimeChart;
 
-extern unsigned int strlen(const char *string);
-extern int strncmp(const char *string1, const char *string2, unsigned int count);
 int x1_TCH_getInfoID(TimeChart *chart, const char *name, int length);
 
 #endif

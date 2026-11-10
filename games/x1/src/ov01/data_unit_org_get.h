@@ -81,7 +81,6 @@ extern int x1_dataSpecBaseGet(int cid);
 /* "** dataSpecLearnSet: err %d\n" at 0x00a457b0 (ov01 .rodata), the format
  * string dataSpecLearnSet (0x00a19750) hands to printf when its character id
  * is out of the zero-to-0x10 range. */
-extern int printf(const char *format, ...);
 extern const char unitOrgDataSpecLearnSetErrText[];
 
 /*

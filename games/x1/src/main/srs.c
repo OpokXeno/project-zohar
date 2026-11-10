@@ -269,7 +269,6 @@ extern char x1__loadEsdData[SRS_ESD_TABLE_SIZE];
 extern char *x1__loadComboData[SRS_COMBO_DATA_COUNT];
 extern char *x1__loadCfCommonData;
 
-extern char *strcpy(char *destination, const char *source);
 extern int x1_srsGetWeaponEffectIdx(int effectNo);
 extern void x1_sresDataMapping(void);
 /*
@@ -280,15 +279,12 @@ extern void x1_svAddImageMapper(int type, int width, void *chunk, int height);
 
 extern void x1_smFree(void *block);
 extern void x1_svDeleteImageMapper(int type);
-extern int strcmp(const char *s1, const char *s2);
-extern char *strcat(char *destination, const char *source);
 extern int sceOpen(const char *path, int flags, ...);
 extern int sceLseek(int descriptor, int offset, int whence);
 extern int sceRead(int descriptor, void *buffer, int bytes);
 extern int sceClose(int descriptor);
 extern int func_00A103C8(const char *path, void *buffer);
 extern void x1_srsCdReadCallback(int code);
-extern void *memcpy(void *destination, const void *source, unsigned int count);
 
 /* JP: #### ＣＦエフェクトメモリが足りません!!
  * EN: #### Not enough CF effect memory!! */

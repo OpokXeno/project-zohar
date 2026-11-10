@@ -186,7 +186,6 @@ typedef struct JntModelMatrixResource {
    function nondeterministically. */
 extern struct JntGameLoopState x1_GameLoopState;
 
-char *strncpy(char *destination, const char *source, unsigned int count);
 float x1_FCV2_getPackValue(unsigned short **x1_cursor, float frame);
 struct FcvPackAttribute *x1_FCV2_getPackAttribute(unsigned short **x1_cursor);
 

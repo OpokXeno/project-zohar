@@ -203,7 +203,6 @@ extern const NmlCircleOffsetTable x1_circleZOffsetTable;
 
 /* One VIF unpack value passed to sceVif1PkAddUpkData128 by value. */
 extern void sceVif1PkAddUpkData128(XglPacket *packet, Quadword data);
-extern void *memcpy(void *destination, const void *source, unsigned int count);
 extern int sceVif1PkSize(XglPacket *packet);
 
 void x1_nmlPacketAddPixelTestPacket(int first_address, u64 first_value, u64 first_test, int second_address,

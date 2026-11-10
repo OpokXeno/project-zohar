@@ -57,6 +57,10 @@ uint64_t zrt_clock_frame_count(void);
  * Game code runs with the console's float behavior where the processor can provide it:
  * results rounded toward zero and tiny values flushed to zero. */
 void zrt_float_mode_enter(void);
+/* Leaves the float mode for a computation that the console did in software with ordinary
+ * rounding (its double arithmetic). Returns a token for zrt_float_mode_resume. */
+uint32_t zrt_float_mode_suspend(void);
+void zrt_float_mode_resume(uint32_t token);
 /* Debug: trap on invalid operations and divisions by zero in the calling thread. */
 void zrt_float_traps(int enabled);
 /* Float to integer conversion with the console's rule: toward zero, saturating, not-a-number gives the largest value of

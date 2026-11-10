@@ -642,7 +642,6 @@ s32 x1_CGPCalcPowerPlus(CardGameWork *work, CardLayerStack *card, s32 power);
 void x1_CardPlayDisployment(u16 side, CardGameWork *work, CardPlaySide *ownSide, s32 index);
 
 /* Main-module functions that no include/main header declares (or declares differently). */
-extern int printf(const char *format, ...);
 extern void x1_xglMatrixTrans(float destination[4][4], float source[4][4], const float position[4]);
 extern void x1_xglMatrixRotX(float destination[4][4], float source[4][4], float angle);
 extern void x1_xglMatrixRotZ(float destination[4][4], float source[4][4], float angle);

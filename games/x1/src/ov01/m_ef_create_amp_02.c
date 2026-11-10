@@ -72,7 +72,6 @@ extern Vector4 *x1_MEfCalcAngleMatrix(Vector4 *destination, Matrix4 *matrix);
 extern float x1_MMathCalcDir(const void *first, const void *second);
 extern void x1_MGsGPInit(void *packet, void *address, int size);
 extern Amp02GsParameter *x1_svGetPrmFromName(const char *name, Amp02GsParameter *output);
-extern void *memset(void *destination, int value, unsigned int size);
 const char x1_efAmp02DeCld01Text[16] = "de_cld01";
 const char x1_efAmp02DeCld02Text[16] = "de_cld02";
 
@@ -140,7 +139,6 @@ extern void x1_MEfDrawModel(const Vector4 *place, int entry, const char *texture
 #define AMP02_POINTS_OFFSET 0x120
 
 extern float x1_MMathCalcLengthXZ(const Vector4 *vector);
-extern float tanf(float angle);
 extern float x1_MMathMakeRandom(void);
 extern float x1_MMathMakeRandom2PI(void);
 extern void x1_MMathVectorInterpolation(Vector4 *destination, const Vector4 *first, const Vector4 *second,

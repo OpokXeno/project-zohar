@@ -126,7 +126,6 @@ extern char x1_currentDirEntryName[];
 extern char x1_parentDirEntryName[];
 static unsigned char tbl_1_004A8AE0[];
 
-extern int strcmp(const char *left, const char *right);
 
 /* EUC-JP warning text: the HDD application data cannot be read, so loading
  * continues from the DVD. The embedded font controls and line breaks are kept
@@ -503,8 +502,6 @@ static int Judge_MakeNewFolder(void) {
 /* Counts the save files in the directory, skipping folders and other entries. Returns 1 while the count is below
  * HDD_FOLDER_ENTRY_LIMIT. */
 int x1_Judge_MakeNewSavedata(int descriptor, int card) {
-    extern unsigned int strlen(const char *string);
-    extern char *strchr(const char *string, int character);
     struct HddDirectoryEntry entry;
     int directoryCount;
     int entriesRead;

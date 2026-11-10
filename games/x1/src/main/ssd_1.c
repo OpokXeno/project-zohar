@@ -77,7 +77,6 @@ extern void sceSifExecRequest(void *request);
 
 extern int x1_SsdSpuDmaCompleted(int wait);
 
-extern int printf(const char *format, ...);
 
 /*
  * Sends count 32-byte packets read from packets over SIF RPC (count << 5 bytes).

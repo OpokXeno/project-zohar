@@ -253,7 +253,6 @@ extern LayoutHeader *x1_UnduDataGetHeader(int, unsigned int);
 extern StudioCamera *x1_xglStudioGetActiveCamera(void);
 extern float x1_xglRotTransPers(int *, void *, const float *, int);
 extern void x1_GameDefocusCheck(void);
-extern double sqrt(double);
 extern float x1_UnduCheck(const Vector4 *, void *, UnduParamCameraView *);
 extern void x1_UnduParamInit(UnduParamCameraView *);
 extern void x1_nmlModelSetGlobalFogCol(const Vector4 *color);

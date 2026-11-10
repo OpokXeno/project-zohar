@@ -26,9 +26,6 @@ struct ConstString {
 extern ConstString **x1_constStringTable;
 
 extern void *x1_xmalloc(int size, int type);
-extern unsigned int strlen(const char *string);
-extern int memcmp(const void *left, const void *right, unsigned int count);
-extern void *memcpy(void *destination, const void *source, unsigned int count);
 int x1_StringUtf_getHash(const char *bytes, int length);
 void *x1_StringUtf_create(int length);
 ConstString *x1_findConstString(const char *bytes, int length);

@@ -38,6 +38,35 @@ void zrt_float_mode_enter(void) {
 #endif
 }
 
+uint32_t zrt_float_mode_suspend(void) {
+#if defined(ZRT_X86)
+    unsigned int csr = _mm_getcsr();
+    _mm_setcsr(csr & ~(0x6000u | 0x8000u | 0x0040u)); /* round to nearest, no flushing */
+    return csr;
+#elif defined(__aarch64__)
+    uint64_t fpcr;
+    __asm__ __volatile__("mrs %0, fpcr" : "=r"(fpcr));
+    uint64_t plain = fpcr & ~((3ull << 22) | (1ull << 24));
+    __asm__ __volatile__("msr fpcr, %0" : : "r"(plain));
+    return static_cast<uint32_t>(fpcr);
+#else
+    int mode = std::fegetround();
+    std::fesetround(FE_TONEAREST);
+    return static_cast<uint32_t>(mode);
+#endif
+}
+
+void zrt_float_mode_resume(uint32_t token) {
+#if defined(ZRT_X86)
+    _mm_setcsr(token);
+#elif defined(__aarch64__)
+    uint64_t fpcr = token;
+    __asm__ __volatile__("msr fpcr, %0" : : "r"(fpcr));
+#else
+    std::fesetround(static_cast<int>(token));
+#endif
+}
+
 void zrt_float_traps(int enabled) {
 #if defined(ZRT_X86)
     unsigned int csr = _mm_getcsr();

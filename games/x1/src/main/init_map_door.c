@@ -55,7 +55,6 @@ enum DoorMotion {
 
 extern DoorUnit x1_MapUnit[MAP_UNIT_COUNT];
 extern DoorGameLoopState x1_GameLoopState;
-int printf(const char *, ...);
 
 /*
  * CheckDoorDist is called with no argument from AutoDoorStanbyFunc,
@@ -85,7 +84,6 @@ int x1_xglSoundEffectCheckID();
 void x1_xglSoundEffectPosID();
 void x1_xglSoundEffectStopID();
 
-float atan2f(float y, float x);
 void x1_GetPartsPos();
 void x1_GetPartsSize();
 void x1_MAP_updateUnitDoor(DoorUnit *door);

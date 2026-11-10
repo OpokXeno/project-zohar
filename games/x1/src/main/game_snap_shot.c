@@ -84,8 +84,6 @@ extern int sceOpen(const char *path, int flags, ...);
 extern int sceClose(int descriptor);
 extern int sceWrite(int descriptor, const void *buffer, unsigned int size);
 extern int x1_xglJpegEncode(GameSnapShotJpegParams *params);
-extern void *memset(void *destination, int value, unsigned int size);
-extern int printf(const char *format, ...);
 extern void SyncDCache(void *x1_start, void *end);
 extern int sceGsSyncPath(int mode, int timeout);
 static char snapname[40];

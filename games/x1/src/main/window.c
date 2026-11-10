@@ -98,7 +98,6 @@ typedef struct WindowStringArrayCall {
 } WindowStringArrayCall;
 
 extern void x1_MSG_print2(TComponent *window, const char *text, int length);
-extern int sprintf(char *destination, const char *format, ...);
 extern void x1_TWIN_initCF(TComponent *window);
 extern void x1_TWIN_initScene(TComponent *window);
 extern void x1_TWIN_init2(TComponent *window);

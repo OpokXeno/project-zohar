@@ -510,7 +510,6 @@ extern void x1_xglMatrixRotY(Matrix4 destination, Matrix4 source, float angle);
 
 extern void x1_xglMatrixTrans(Matrix4 destination, const Matrix4 source, const float translation[4]);
 
-extern float atan2f(float x, float z);
 
 static const DrawDropCircleIndexTable dropShadowIndexTable = {{
     0x04, 0x00, 0x01, 0x06, 0x01, 0x06, 0x07, 0x02, 0x07, 0x02, 0x03, 0x05, 0x0c, 0x09, 0x08, 0x0f, 0x08, 0x0f, 0x0e,

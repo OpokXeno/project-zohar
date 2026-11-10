@@ -44,7 +44,6 @@ typedef struct TanakaClearEnv {
 extern TanakaClearEnv x1_ClearEnv;
 extern void x1_xglRenderClearFrame(void);
 extern void x1_xglRenderClearDepth(void);
-extern int printf(const char *format, ...);
 const char x1_casinoEntryDebugText[] = "Casino Entry\n";
 const char x1_casinoExitDebugText[] = "Casino Exit\n";
 

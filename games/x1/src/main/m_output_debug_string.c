@@ -1,12 +1,8 @@
 #include "common.h"
 #include "shared.h"
 
-#define va_start(ap, last) ((ap) = (va_list)__builtin_next_arg(last) - (8 - __builtin_args_info(2)) * 8)
-#define va_end(ap) ((void)0)
 
-typedef char *va_list;
 
-extern int vprintf(const char *format, va_list args);
 
 /* Text: ESC[1;36mMDMSG:ESC[m %s\n */
 const char x1_debugMessageInfoFormat[] = "\033[1;36mMDMSG:\033[m %s\n";

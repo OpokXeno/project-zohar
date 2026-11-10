@@ -118,7 +118,6 @@ typedef struct GrVramCopyParams {
 extern const GrFrameBaseTable x1_grFrameBaseTable;
 extern const GrVramCopyParams x1_grVramCopyParams;
 extern const char x1_grGpInitGrVramCopyFBtoFBErrText[];
-extern int printf(const char *format, ...);
 extern void x1_grVramCopy(GrVramCopyParams *params);
 
 typedef struct GrRenderState {

@@ -13,7 +13,6 @@ extern XglPadRecord x1_PadData[2];
 
 int x1_MSG_queuePop(MsgQueue *queue, unsigned char *output, int glyphLimit);
 void x1_MSG_queueReset(MsgQueue *queue, unsigned int flags);
-char *strcpy(char *destination, const char *source);
 
 /* MBUF storage and allocation are defined by main/tu142, msg_init.c. */
 MsgBuffer *x1_MBUF_create2(void);

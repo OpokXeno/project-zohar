@@ -158,7 +158,6 @@ extern const char x1_SdvOpcodeNameBreakpoint[16];
 extern const char x1_SdvOpcodeNameCheckcastFast[16];
 extern const char x1_SdvOpcodeNameInstanceofFast[16];
 
-extern void *memset(void *, int, unsigned int);
 
 extern Vector4 *x1_MMathVectorInterpolation(Vector4 *destination, const Vector4 *first, const Vector4 *second,
                                          float parameter);

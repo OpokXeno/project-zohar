@@ -159,7 +159,6 @@ extern int x1_GameResourceGetIndex(int address);
 
 extern int x1_RES_loadFile(int command, int callback, int resource_id, int flags);
 
-extern int printf(const char *format, ...);
 extern void x1_MAP_updateUnitDefault(MapUnitRecord *unit);
 extern int x1_xglMoviePlay(void *info);
 extern float x1_xglRotTransPers(int *result, float matrix[4][4], float *position, int camera);

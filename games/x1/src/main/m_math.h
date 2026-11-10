@@ -38,7 +38,6 @@ float x1_MMathMakeRandom(void);
 float x1_MMathMakeRandom2PI(void);
 void x1_MMathCalcDir(const Vector4 *from, const Vector4 *to);
 extern float x1_MMathCalcRotNear(float first, float second);
-extern float fmodf(float value, float modulus);
 float x1_MMathCalcRotFar(float first, float second);
 
 #endif /* SRC_MAIN_M_MATH_H */

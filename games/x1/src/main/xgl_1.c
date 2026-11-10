@@ -288,7 +288,6 @@ extern void *x1_xglMpeg2InfoInit2(void *info, void *arena, int ring_size);
 
 extern int DIntr(void);
 extern int EIntr(void);
-extern void *memcpy(void *destination, const void *source, unsigned int count);
 extern void FlushCache(int mode);
 extern int sceIpuSync(int mode, int timeout);
 extern int x1_xglCdStreamClose(CdStreamParam *stream);
@@ -306,7 +305,6 @@ extern void sceMpegAddStrCallback(void *mpeg, int stream, int channel, int (*cal
 extern int sceMpegDemuxPss(void *mpeg, unsigned char *source, int size);
 static int fillBuff(XglMovieInfo *info, int wait);
 static int nodataCallback(int event, void *data, XglMovieInfo *info);
-extern int printf(const char *format, ...);
 /* sceMpegReset and sceMpegDelete have no public prototype, so the embedded MPEG handle stays an untyped pointer. */
 extern void sceMpegReset(void *mpegHandle);
 

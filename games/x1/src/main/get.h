@@ -81,9 +81,7 @@ extern UnduParam x1_UnduTest;
 
 extern const float getRandomFloat;
 
-extern float cosf(float angle);
 
-extern float atan2f(float y, float x);
 
 void x1_Get_MiddlePoint_Parabora(const ParabolaVec *first, const ParabolaVec *second, int current, int total, float height,
                               ParabolaVec *destination);

@@ -1,14 +1,9 @@
 #include "common.h"
 #include "main/sef_print.h"
 
-#define va_start(ap, last) ((ap) = (va_list)__builtin_next_arg(last) - (8 - __builtin_args_info(2)) * 8)
-#define va_end(ap) ((void)0)
 
-typedef char *va_list;
 
 extern const char x1_tracePrintFormat[];
-extern int printf(const char *format, ...);
-extern int vsprintf(char *buffer, const char *format, va_list args);
 
 const char x1_tracePrintFormat[8] = "%s\n";
 

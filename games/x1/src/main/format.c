@@ -12,7 +12,6 @@ typedef struct JThread JThread;
 /* Byte capacity of the buffer each Format.toString native formats into. */
 #define FORMAT_STRING_CAPACITY 255
 
-extern unsigned int strlen(const char *string);
 
 /* Shared temporary String that the toString natives format into and return. */
 FormatString *x1_JAVA_tmpString = 0;

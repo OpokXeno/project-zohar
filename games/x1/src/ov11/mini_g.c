@@ -17,9 +17,6 @@
 static CasinoResourcePrefix *ResData;
 static union CasinoWork Gwork;
 
-typedef char *va_list;
-#define va_start(ap, last) ((ap) = (va_list)__builtin_next_arg(last) - (8 - __builtin_args_info(2)) * 8)
-#define va_end(ap) ((void)0)
 
 /* Partial newlib struct _reent: only the _stderr file pointer this debug
  * printf forwards to is touched; the preceding _errno/_stdin/_stdout
@@ -78,7 +75,6 @@ extern void x1_xglPacketTextureTrans(void *buffer);
 extern void x1_xglSoundEffectStopDirect(int soundEffectId);
 extern void x1_xglSoundSendSmd(void *smd);
 extern int x1_SsdSpuDmaCompleted(int wait);
-extern int sprintf(char *buffer, const char *format, ...);
 extern int x1_dataMoneyBoxInc(int amount);
 extern int x1_dataMoneyBoxChk(void);
 extern int x1_dataMoneyBoxDec(int amount);
@@ -93,7 +89,6 @@ extern CasinoPadView x1_PadData;
 extern unsigned long long litodp(int value);
 extern int dptoli(unsigned long long value);
 extern unsigned long long dpmul(unsigned long long a, unsigned long long b);
-extern unsigned long long pow();
 extern unsigned long long dpdiv();
 extern int dpcmp();
 

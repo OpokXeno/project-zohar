@@ -126,8 +126,6 @@ int sceWrite(int fd, const void *buffer, int size);
 int sceGsSetDefStoreImage(void *x1_image, short sbp, short sbw, short spsm, short x, short y, short w, short h);
 
 int sceGsExecStoreImage(void *x1_image, void *destination);
-void *memcpy(void *destination, const void *source, unsigned int size);
-int printf(const char *format, ...);
 void *x1_GameResourceGetFreeAddr(void);
 void x1_ACT_filterGuno(Actor *unit);
 static u8 BmpHeader[0x36] = {

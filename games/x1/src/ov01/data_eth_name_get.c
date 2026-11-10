@@ -1268,7 +1268,6 @@ static const char *bb[12];
 static const char *ma[11];
 static const char *mb[8];
 
-extern int printf(const char *format, ...);
 extern int x1_MenuScenarioNoGet(void);
 const char x1_ethNameDataEthnameGetErrText[] = "** dataEthnameGet: err %d\n";
 

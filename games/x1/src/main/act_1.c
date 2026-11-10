@@ -18,7 +18,6 @@ typedef struct ActInfoPad {
 
 extern ActInfoPad x1_PadData;
 
-extern void *memset(void *destination, int value, unsigned int count);
 
 /*
  * ACT_draw calls the static ACT_info below through this alias of its

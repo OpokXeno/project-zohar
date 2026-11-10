@@ -237,7 +237,6 @@ extern int sceGsSetDefStoreImage(void *x1_image, short sourceX, short sourceY, s
 extern int sceGsExecStoreImage(void *x1_image, void *buffer);
 extern void sceGsSetDefLoadImage(void *x1_image, short fbp, short fbw, short psm, short x, short y, short w, short h);
 extern void sceGsExecLoadImage(void *x1_image, void *data);
-extern void *memcpy(void *dest, const void *src, unsigned int size);
 static void PutBits(u16 code, int length);
 static int GetBit(void);
 

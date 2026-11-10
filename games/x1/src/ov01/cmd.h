@@ -198,7 +198,6 @@ void x1_MCamSet(int mode, void *params);
 /* "** unit No err -> %d\n" at 0x00a46578 (ov01 .rodata), the format string
  * unitNoChk hands to printf when its argument is out of the zero-to-seven
  * unit range. */
-extern int printf(const char *format, ...);
 extern const char x1_cmdUnitNoErrText[];
 
 /*

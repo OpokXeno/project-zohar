@@ -144,13 +144,11 @@ void x1_EW_dispose(int handle);
 void x1_MBUF_dispose(int *mbuf);
 void x1_TMENU_init(TComponent *component);
 int x1_MSG_queuePush(int queue, int *message, int messageSize, int encoding);
-extern void *memcpy(void *destination, const void *source, unsigned int size);
 extern int x1_MSG_copyln(char **destination, const char **source, int flags);
 
 void x1_xglStudioGetCamera(StudioCamera **camera, int index);
 void *x1_XTK_getWindowOwner(void);
 void x1_EW_sprtSetCursorUV(EwSpriteWidget *widget, int mode, int cell);
-unsigned int strlen(const char *string);
 
 /* EUC-JP: lead byte of the full-width digits and letters (row 3), and the first
  * lead byte of a two-byte character. */
