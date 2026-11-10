@@ -236,3 +236,6 @@ src/main/xgl_render.h
 src/main/xgl_dma.c
 include/main/xgl_render.h
 include/main/xgl_dma.h
+src/main/xgl_mc.c
+src/main/xgl_mc.h
+include/main/xgl_mc.h

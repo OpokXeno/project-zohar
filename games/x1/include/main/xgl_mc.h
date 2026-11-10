@@ -12,8 +12,8 @@
 #define MC_SAVE_SLOT_COUNT 99
 #define MC_LATEST_SLOT_INDEX 100
 
-/* Per-card state xglMcMain() reports, one halfword per card (sceMcGetInfo
- * card types: PS1, PS2 and PocketStation are 1, 2 and 3). */
+/* Per-card state xglMcMain() reports, one halfword per card (card types:
+ * PS1, PS2 and PocketStation are 1, 2 and 3). */
 #define MC_TYPE_PS1 1
 #define MC_TYPE_PS2 2
 #define MC_TYPE_POCKETSTATION 3
@@ -49,6 +49,7 @@ void x1_xglMcWriteMapName(char *buffer, int slot);
 /* Functions and data used by other translation units. */
 void x1_xglMcInitial(void);
 int x1_xglMcMain(void);
+/* Builds the path of a save folder (selector -1), its save data (0) or one of its two icon files (1, 2). */
 char *x1_xglMcSetFullPath(int card, int selector);
 
 #endif /* INCLUDE_MAIN_XGL_MC_H */
