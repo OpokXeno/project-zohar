@@ -276,3 +276,6 @@ src/audio/ssd/ssd_trap.c
 src/audio/ssd/ssd_vag.c
 src/audio/ssd/ssd_voic.c
 src/audio/ssd/ssd_wave.c
+src/main/xgl_1.c
+src/main/xgl_1.h
+include/main/xgl_1.h

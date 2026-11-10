@@ -110,6 +110,12 @@ if(TARGET zohar_x1_main)
         set_tests_properties(test_x1_sound PROPERTIES SKIP_RETURN_CODE 77)
     endif()
 
+    # The game's movie players against the user's converted data.
+    add_executable(test_x1_movie test_x1_movie.c)
+    target_link_libraries(test_x1_movie PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base)
+    add_test(NAME test_x1_movie COMMAND test_x1_movie)
+    set_tests_properties(test_x1_movie PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
+
     # Overlay data restore, with stand-in files compiled the way the overlays' files are.
     foreach(_ov 01 12)
         math(EXPR _number "${_ov}")
