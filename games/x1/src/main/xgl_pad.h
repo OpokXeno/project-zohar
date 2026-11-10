@@ -7,8 +7,8 @@
 #define PAD_AXIS_THRESHOLD 32
 
 extern XglPadRecord x1_PadData[2];
-extern unsigned char PadDmaBuffer[0x200];
-extern unsigned char act_align_0[6];
+static unsigned char PadDmaBuffer[0x200];
+static unsigned char act_align_0[6];
 
 void x1_xglPadSetRepeat(int port, unsigned short mask, int delay, int interval);
 int scePadInit(int mode);

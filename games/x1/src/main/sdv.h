@@ -185,12 +185,12 @@ typedef struct SdvAlter {
     unsigned char unmodeled_127e[2];
 } SdvAlter;
 
-extern int _sdvAmbFrame;
-extern int _sdvAmbState;
-extern int charID_0;
-extern int eftCate_1;
+static int _sdvAmbFrame;
+static int _sdvAmbState;
+static int charID_0;
+static int eftCate_1;
 extern short x1__sefBattleMode;
-extern short _sdvSpecialBuf[8];
+static short _sdvSpecialBuf[8];
 extern short x1_scGetImmNumIdx(short *table, int index);
 extern int x1_sefIsEntryBoss(void);
 static void sdvSetAmbStateSub(int state, int effect_no, int force);

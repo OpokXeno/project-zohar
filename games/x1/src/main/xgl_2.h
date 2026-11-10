@@ -10,7 +10,7 @@
 
 typedef unsigned int XglQuadword __attribute__((mode(TI)));
 
-extern unsigned long long iRandSeed;
+static unsigned long long iRandSeed;
 
 void x1_xglMatrix2Quaternion(float quaternion[4], const Matrix *matrix);
 

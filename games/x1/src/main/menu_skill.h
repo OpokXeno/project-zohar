@@ -393,11 +393,11 @@ typedef struct MenuSkillInfoWork {
 } MenuSkillInfoWork;
 
 extern SkillPasWork *x1_MenuSkillPas;
-extern const char *msg_0_0036DD58[];
+static const char *msg_0_0036DD58[3];
 extern MenuSkillWorkState x1_MenuWork;
 extern SkillPadData x1_PadData;
 extern MenuSkillStatusWork *x1_MenuSkillStatus;
-extern short MenuSkillParty[];
+static short MenuSkillParty[SKILL_PARTY_MAX];
 extern MenuSkillMenuWork *x1_MenuSkillMenu;
 extern const char x1_skillMenuText[];
 extern const char *msg00_1_0036DD68[];
@@ -414,7 +414,7 @@ extern const SkillCategoryEdgeStep x1_skillCategoryEdgeStep[];
 extern unsigned char x1_MenuKeepSelect[0x64];
 
 /* Three pointers in the original .data; the final message has mutable color bytes. */
-extern const char *msg00_3_0036DD78[];
+static const char *msg00_3_0036DD78[3];
 
 extern const char x1_skillEmptyText[];
 extern MenuSkillListWork *x1_MenuSkillList;
@@ -424,7 +424,7 @@ extern const char x1_skillDataPath[];
 extern unsigned char *x1_MainMenuWorkEnd;
 extern MenuSkillInfoWork *x1_MenuSkillInfo;
 extern MenuSkillExWork *x1_MenuSkillEx;
-extern short MenuSkillParty[SKILL_PARTY_MAX];
+static short MenuSkillParty[SKILL_PARTY_MAX];
 
 unsigned int x1_SkillCharSkillLvGet(int character_id);
 int x1_SkillCharPointPlus(int character_id, int point_delta);

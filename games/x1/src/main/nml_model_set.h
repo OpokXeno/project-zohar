@@ -119,20 +119,20 @@ typedef struct NmlParentBuffer {
 
 typedef NmlParentBuffer NmlParentBuf;
 
-extern Vector4 s_inMainCameraPos;
-extern Vector4 s_inMainCameraAng;
-extern int s_nModel;
-extern int s_nBlocks;
-extern int s_nDirect;
-extern int s_nBlocksAlpha;
-extern int s_nBlocksAlphaLast;
-extern int s_nAnotherStudio;
-extern int s_nUseStealth;
-extern int s_nUseGnosys;
-extern int s_nMapAlphaEntry;
-extern int s_nMainCameraWarp;
-extern NmlBlockGroup s_aAlphaGroup[NML_GROUP_MAX];
-extern float s_fSortOffset;
+static Vector4 s_inMainCameraPos;
+static Vector4 s_inMainCameraAng;
+static int s_nModel;
+static int s_nBlocks;
+static int s_nDirect;
+static int s_nBlocksAlpha;
+static int s_nBlocksAlphaLast;
+static int s_nAnotherStudio;
+static int s_nUseStealth;
+static int s_nUseGnosys;
+static int s_nMapAlphaEntry;
+static int s_nMainCameraWarp;
+static NmlBlockGroup s_aAlphaGroup[NML_GROUP_MAX];
+static float s_fSortOffset;
 
 /*
  * Bounded evidenced partial view of the 800-byte .data object at 0x004a91e0.
@@ -150,31 +150,31 @@ extern float s_fSortOffset;
 /* canon: config/header-canon.json chose src/math/main/spark-cont01-00231d50/nmlModelCalcDropShadow.c over 0 other
  * accepted spellings */
 extern LayoutStore x1_s_inLayout;
-extern Vector4 s_inShadowVec;
-extern Vector4 s_inScale;
-extern Vector4 s_inGblPointC[];
-extern NmlPointQuadword s_inGblPointP[];
-extern NmlPointQuadword s_inGblFogCol[];
-extern Vector4 s_inGblFogPara;
-extern float s_aTexOffset[2];
+static Vector4 s_inShadowVec;
+static Vector4 s_inScale;
+static Vector4 s_inGblPointC[4];
+static NmlPointQuadword s_inGblPointP[4];
+static NmlPointQuadword s_inGblFogCol[1];
+static Vector4 s_inGblFogPara;
+static float s_aTexOffset[2];
 
 /* The four fade-control instances nmlModelSendSignalMovieStart initializes
  * through INIT_FADE_CONTROL; see the FadeControl comment above. */
-extern FadeControl s_inFadeIn;
-extern FadeControl s_inFadeOut;
-extern FadeControl s_inActiveFadeIn;
-extern FadeControl s_inActiveFadeOut;
+static FadeControl s_inFadeIn;
+static FadeControl s_inFadeOut;
+static FadeControl s_inActiveFadeIn;
+static FadeControl s_inActiveFadeOut;
 
 /* TU-local scalar state referenced by the recovered model-system setters. */
-extern int s_nEffectWrite;
+static int s_nEffectWrite;
 
 /*
  * Render-group counters CONSTRUCT_ALPHA_GROUP/FLUSH_ALPHA_GROUP reset to
  * zero; s_aAlphaGroup/s_aNonAlphaGroup (main 0x00957940/0x00959940) are the
  * arrays they index into elsewhere in this TU.
  */
-extern int s_nAlphaGroup;
-extern int s_nNonAlphaGroup;
+static int s_nAlphaGroup;
+static int s_nNonAlphaGroup;
 
 /*
  * These two status words have no published C owner in this TU. They are
@@ -207,9 +207,9 @@ extern int nmlModelMpeg2CrossFadeTime[];
  * keeps GCC from routing it through gp-relative small-data addressing,
  * which the original object never uses for these words.
  */
-extern int s_inBackBuffer[];
+static int s_inBackBuffer[10];
 
-extern NmlParentBuffer s_aParentBuf[];
+static NmlParentBuffer s_aParentBuf[NML_PARENT_BUF_MAX];
 
 /*
  * s_inLayout is the 800-byte layout store at main:0x004A91E0, modelled as 200

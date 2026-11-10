@@ -103,8 +103,8 @@ typedef struct EnemyActorHead {
 extern EnemyActorHead x1_actor[64];
 extern EnemyWorkEntry x1_enepc[16];
 extern EnemyGameLoopState x1_GameLoopState;
-extern unsigned short CoolDown_0;
-extern unsigned short CoolDown_1;
+static unsigned short CoolDown_0;
+static unsigned short CoolDown_1;
 extern const float ESCAPE_RESET_DISTANCE;
 extern const float ESCAPE_SPEED;
 extern const float ROUTE_CHASE_RESET_DISTANCE;

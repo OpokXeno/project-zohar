@@ -79,9 +79,9 @@ extern const char x1_GameOverStreamPath[];
  * fade command written at +0x20) is touched by either function, so the
  * remaining template bytes are supplied by the reference image, not
  * generated here. */
-extern GameOverDmaPacket12 TestEnv4;
+static GameOverDmaPacket12 TestEnv4;
 
-extern GameOverDmaPacket12 TestEnv5;
+static GameOverDmaPacket12 TestEnv5;
 
 static int copyframe(void);
 extern void x1_xglRenderDrawFlipPk(XglPacket *packet);

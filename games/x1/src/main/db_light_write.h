@@ -22,7 +22,7 @@ struct CursorPadKeyResult {
 };
 
 extern Actor x1_actor[ACTOR_COUNT];
-extern int mode_004DC5A8;
+static int mode_004DC5A8;
 
 void x1_VW_getCursor(HomogeneousVector *destination);
 

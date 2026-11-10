@@ -22,10 +22,10 @@ typedef struct xheap_block {
     unsigned short size_words;
 } xheap_block;
 
-extern xheap_block *heap_top;
-extern int heap_size;
-extern xheap_frame *frame_stack;
-extern xheap_block *freeBlock;
+static xheap_block *heap_top;
+static int heap_size;
+static xheap_frame *frame_stack;
+static xheap_block *freeBlock;
 extern struct JThread *x1_jthreadCurrent;
 
 void *x1_xheap_push(void);

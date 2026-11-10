@@ -307,7 +307,7 @@ typedef union SeisanGlyphText {
  */
 extern SeisanControlState *x1_SeisanWork;
 
-extern SeisanCountData SeisanCN;
+static SeisanCountData SeisanCN;
 extern SeisanResultData *x1_SeisanResult;
 extern const SeisanRibbonData x1_seisanRibbonTable;
 extern XglTaskScheduler *x1_SeisanBgTask;
@@ -316,13 +316,13 @@ extern XglTaskScheduler *x1_SeisanTask;
 extern SeisanFadeData *x1_SeisanFade;
 extern SeisanItemEntry *x1_SeisanItemBox;
 extern const char *msg00_2_0036DAD0[];
-extern const unsigned short *msg_number[10];
+static const unsigned short *msg_number[10];
 extern const SeisanLabelBytes x1_seisanOrdinalPrefixText[];
 extern const SeisanLabelBytes x1_seisanQuantityMarkText[];
 extern SeisanMoneyData *x1_SeisanMg;
-extern const char *msg00_0_0036DAB8[3];
+static const char *msg00_0_0036DAB8[3];
 extern const char x1_combatantTitleText[];
-extern const char *msg00_3_0036DAD8[];
+static const char *msg00_3_0036DAD8[4];
 extern const char *msg01_4_0036DAE8[];
 extern SeisanRenderPrefix x1_sRender;
 extern unsigned int x1_GameLoopState[];

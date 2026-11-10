@@ -327,7 +327,7 @@ extern DefocusRenderState x1_sRender;
 extern DefocusLayer x1_GameDefocusParam[DEFOCUS_LAYER_COUNT];
 extern DefocusDispEnv x1_DispEnv;
 extern int x1_ScanLineInterpolate;
-extern void (*func_14[11])(DefocusLayer *layer, XglPacket *packet);
+static void (*func_14[11])(DefocusLayer *layer, XglPacket *packet);
 
 static void DefocusMain(XglPacket *packet);
 static void DefocusMainType09Final(DefocusLayer *layer);

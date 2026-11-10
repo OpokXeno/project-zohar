@@ -10,7 +10,7 @@
 
 /* Native argument/result slots: main/tu226, src/main/init_vm.c. */
 
-extern char tmpString[];
+static char tmpString[512];
 extern const char x1_systemFloatFormat[];
 
 extern int x1_JNI_getRegister(int register_index);

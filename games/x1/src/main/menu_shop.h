@@ -47,6 +47,6 @@ struct MenuShopWorkData {
     short partyIds[6];
 };
 
-extern MenuShopWorkData *MenuShopWork;
+static MenuShopWorkData *MenuShopWork;
 
 #endif /* SRC_MAIN_MENU_SHOP_H */

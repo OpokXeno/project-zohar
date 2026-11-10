@@ -8,7 +8,7 @@
 #include "main/stage_1.h"
 #include "main/string_utf_get_hash.h"
 
-extern u16 defaultStage[];
+static u16 defaultStage[STAGE_PEER_HALFWORDS];
 extern unsigned char x1_tcamera[];
 extern const char x1_cameraClassName[];
 extern const char x1_cameraInstanceName[];

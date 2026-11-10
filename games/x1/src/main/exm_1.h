@@ -71,10 +71,10 @@ typedef struct ExGroundQuery {
     unsigned char unmodeled_0a[0x40 - 10];
 } ExGroundQuery;
 
-extern ExHairTypeSelection htypebuf[];
-extern void *collibuf[1];
-extern int ibuf;
-extern int startjnt;
+static ExHairTypeSelection htypebuf[24];
+static void *collibuf[1];
+static int ibuf;
+static int startjnt;
 extern const float x1_exmHairAnDSize;
 extern const float x1_exmHairAnDFootRadius;
 extern const float x1_exmHairAbFootRadius;
@@ -118,9 +118,9 @@ extern const float x1_exmHairVSkirtColliFootRad;
 extern const float x1_exmHairWSkirtColliSizeB;
 extern const float x1_exmHairWSkirtColliFootRad;
 extern const float x1_exmHairYSkirtColliFootRad;
-extern float vel_0[4];
-extern ExHairParameters hairpara[];
-extern float JR_coatAdjust[];
+static float vel_0[4];
+static ExHairParameters hairpara[22];
+static float JR_coatAdjust[3];
 
 void x1_xglMatrixMul(Matrix *destination, Matrix *first, Matrix *second);
 void x1_EXM_ResetWave(void);

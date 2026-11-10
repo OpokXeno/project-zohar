@@ -247,7 +247,7 @@ typedef struct GameLoopStateRecord {
 
 extern ActorPauseView x1_actor[ACTOR_COUNT];
 extern EnemyWork x1_enepc[ENEMY_COUNT];
-extern short Page_0;
+static short Page_0;
 extern unsigned long long x1_EneTerritoryID[];
 extern const char x1_PauseMenuPageEnemyNotInitializedText[];
 extern const char x1_PauseMenuPageEnemyAlertPoseText[];

@@ -10,7 +10,7 @@
 #include "main/sdv.h"
 #include "quadword.h"
 
-extern const char unitOrgDataSpecLearnSetErrText[32];
+static const char unitOrgDataSpecLearnSetErrText[32];
 
 /*
  * orgData is a 33-entry table of 0x180-byte unit record table entries; callers

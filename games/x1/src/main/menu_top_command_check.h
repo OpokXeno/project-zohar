@@ -248,7 +248,7 @@ typedef struct MenuTopStatusWin {
 
 extern MenuTopWork x1_MenuWork;
 extern char x1_topMenuEmptyText[];
-extern const char *msg_1_0036C360[3];
+static const char *msg_1_0036C360[3];
 extern MenuTopStatusWin *x1_TopStatusWin;
 extern MenuTopInfo *x1_TopInfo;
 extern MenuTopMenuWin *x1_TopMenuWin;
@@ -259,9 +259,9 @@ extern int x1_debug_flag;
 extern void *x1_MenuModelOut[];
 extern char x1_topMenuDebugLabel[];
 extern char x1_topMenuTitleText[];
-extern unsigned char MenuTopCommand[10];
-extern const char *text[12];
-extern MenuTopCommandEntry command_0[11];
+static unsigned char MenuTopCommand[10];
+static const char *text[12];
+static MenuTopCommandEntry command_0[11];
 
 extern void x1_MenuModelCreate(void **slot, int partyId);
 extern void x1_xglFontDebugHex(int x, int y, int value, int x1_digits);

@@ -100,7 +100,7 @@ typedef struct HddInstallCBParam {
 } HddInstallCBParam;
 
 extern struct HddRenderState x1_sRender;
-extern HddErrorPacket TestEnv_0_004A8A80[];
+static HddErrorPacket TestEnv_0_004A8A80[1];
 extern u8 x1_system_cnf[];
 extern HddInstallCBParam *x1_HddInstallCBparam;
 

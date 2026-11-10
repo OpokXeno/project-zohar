@@ -58,10 +58,10 @@ typedef struct ActInfoState {
     int page;
 } ActInfoState;
 
-extern RsrcManager matrixHeap;
-extern ActMatrixArena actMatrix;
-extern RsrcItem matrixHeapBlock[];
-extern RsrcManager *actMatrixHeap;
+static RsrcManager matrixHeap;
+static ActMatrixArena actMatrix;
+static RsrcItem matrixHeapBlock[ACT_MATRIX_HEAP_MAX];
+static RsrcManager *actMatrixHeap;
 extern Actor x1_actor[ACTOR_COUNT];
 
 #endif /* SRC_MAIN_ACT_1_H */
