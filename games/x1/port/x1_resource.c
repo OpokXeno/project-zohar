@@ -1,0 +1,51 @@
+/* The scope of the resource table's memory and the count of its limit events. */
+#include "x1_resource.h"
+
+#include "zohar/zlog.h"
+
+#include <stdarg.h>
+#include <stdio.h>
+
+#define RESOURCE_ALIGN 64
+
+static ZmemScope *sScope;
+static unsigned int sLimitCount;
+
+X1ResourceOptions x1_resource_options = {.reload_after_borrow = 1};
+
+ZmemScope *x1_resource_scope(void) {
+    if (!sScope)
+        sScope = zmem_scope_open(ZMEM_SCENE, "x1 resources");
+    return sScope;
+}
+
+void x1_resource_mem_close(void) {
+    if (sScope) {
+        zmem_scope_close(sScope);
+        sScope = 0;
+    }
+}
+
+void *x1_resource_alloc(size_t size, const char *tag) {
+    return zmem_alloc(x1_resource_scope(), size, RESOURCE_ALIGN, tag ? tag : "x1 resource");
+}
+
+void x1_resource_free(void *block) {
+    if (block)
+        zmem_free(block);
+}
+
+unsigned int x1_resource_limit_count(void) {
+    return sLimitCount;
+}
+
+void x1_resource_limit_note(const char *format, ...) {
+    char text[256];
+    va_list arguments;
+
+    va_start(arguments, format);
+    vsnprintf(text, sizeof(text), format, arguments);
+    va_end(arguments);
+    sLimitCount++;
+    zlog_write(zlog_channel("x1"), ZLOG_WARN, "resource table: %s", text);
+}

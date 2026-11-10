@@ -18,7 +18,6 @@ void x1_Get_Point_By_AngleLength(const Vector4 *source, Vector4 *destination, fl
 float x1_Get_Distance(const Vector4 *first, const Vector4 *second);
 int x1_Check_CrossingOver(const Vector4 *first_start, const Vector4 *first_end, const Vector4 *second_start,
                        const Vector4 *second_end);
-/* canon: config/header-canon.json chose src/math/main/review11-002d8058/Get_Angle.c over 1 other accepted spelling */
 float x1_Get_Angle(const Vector4 *first, const Vector4 *second);
 int x1_Get_Attr(const Vector4 *position, int mapIndex, int attrMask);
 int x1_Check_Undu(const Vector4 *x1_start, const Vector4 *end, int map_index, Vector4 *destination, int query_mode,

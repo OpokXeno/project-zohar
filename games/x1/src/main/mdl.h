@@ -1,5 +1,5 @@
 /*
- * TU-local declarations of main/tu264 (src/main/mdl.c).
+ * Declarations that only src/main/mdl.c and its callers inside the actor code use.
  */
 
 #ifndef SRC_MAIN_MDL_H
@@ -11,9 +11,20 @@
 
 typedef struct MdlPart MdlPart;
 
-/* MDL_create and MDL_partsSetVisible access these same evidenced offsets
- * through the resource pointer stored in MdlHandle::entry. */
-typedef MdlHandle MdlResource;
+/*
+ * The start of a model file as far as MDL_create and the visibility functions
+ * read it: the part count and four vectors of the header. The layout is the
+ * file's and has no pointers.
+ */
+typedef struct MdlResource {
+    unsigned char unmodeled_00[0x40];
+    int partCount;                    /* +0x40 */
+    unsigned char unmodeled_44[0x1c]; /* +0x44..+0x5f */
+    Vector4 copiedData[4];            /* +0x60..+0x9f */
+} MdlResource;
+_Static_assert(offsetof(MdlResource, partCount) == 0x40, "model file layout");
+_Static_assert(offsetof(MdlResource, copiedData) == 0x60, "model file layout");
+_Static_assert(sizeof(MdlResource) == 0xa0, "model file layout");
 
 /*
  * One 0x40-byte part-table entry. The selected visibility functions read the
@@ -25,9 +36,13 @@ struct MdlPart {
     unsigned char unmodeled_34[4];
     int name[2];
 };
+_Static_assert(sizeof(struct MdlPart) == 0x40, "part table layout");
 
-extern void x1_nmlModelSetPartsVisible(MdlResource *resource, int partIndex, int visible);
+void x1_MDL_create(MdlHandle *model, const MdlResource *resource);
+void x1_MDL_draw(MdlHandle *model, Matrix4 *place);
 
-extern void x1_nmlModelEntry(int entry);
+/* The model library takes the model file as its own record of it. */
+extern void x1_nmlModelSetPartsVisible(NmlModel *model, int partId, int visible);
+extern void x1_nmlModelEntry(NmlModel *model);
 
 #endif /* SRC_MAIN_MDL_H */

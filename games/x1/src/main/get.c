@@ -13,7 +13,7 @@
 /* Directions Check_Octpus samples at most. */
 #define GET_OCTPUS_DIRECTIONS 16
 
-/* GetBSplineLoop: DataSpline holds the weight table (byte offset) at 2048 phases per control-point period; the sum is
+/* GetBSplineLoop: DataSpline holds the weight table (byte offset) at 2048 phases per control-point period. The sum is
  * divided by 6 * 4096. */
 #define GET_BSPLINE_PHASES 2048
 #define GET_BSPLINE_WEIGHTS_OFFSET 4304
@@ -46,15 +46,7 @@ typedef struct ParabolaVec {
 
 typedef struct LayoutHeader LayoutHeader;
 
-typedef unsigned int GameLoopStateWords[];
-
-typedef struct PlayerActorHeaderView {
-    unsigned char unmodeled_000[0x4e0];
-    LayoutHeader *data_header;
-} PlayerActorHeaderView;
-
 extern EnemySplineState x1_enepc[];
-extern GameLoopStateWords x1_GameLoopState;
 extern UnduParam x1_UnduTest;
 extern UnduParam x1_UnduTemp;
 extern const float x1_unduDistanceTolerance;
@@ -96,7 +88,8 @@ float x1_Get_Decimal_Surplus_for_Radius(float angle) {
  * two corners of their rectangle, for walls. Returns 1 and writes a crossing
  * point to destination when Check_CrossingOver reports a crossing.
  */
-int x1_Check_MoveSquare(const Vector4 *first, const Vector4 *second, Vector4 *destination, int map_index, float radius) {
+int x1_Check_MoveSquare(const Vector4 *first, const Vector4 *second, Vector4 *destination, int map_index,
+                        float radius) {
     Vector4 first_intersection;
     Vector4 first_crossing;
     Vector4 second_intersection;
@@ -188,8 +181,9 @@ void x1_Get_Point_By_AngleLength(const Vector4 *source, Vector4 *destination, fl
     destination->w = source->w;
 }
 
-/* Writes the point at point_index / point_count of the way from start to following; w is 1. */
-void x1_Get_MiddlePoint(const float *x1_start, const float *following, short point_index, short point_count, float *result) {
+/* Writes the point at point_index / point_count of the way from start to following. W is 1. */
+void x1_Get_MiddlePoint(const float *x1_start, const float *following, short point_index, short point_count,
+                        float *result) {
     if (point_index == point_count) {
         result[0] = following[0];
         result[1] = following[1];
@@ -207,8 +201,8 @@ void x1_Get_MiddlePoint(const float *x1_start, const float *following, short poi
  * Interpolates between first and second at current / total and raises y by an
  * arc that is zero at both ends and full at the midpoint of the sequence.
  */
-void x1_Get_MiddlePoint_Parabora(const ParabolaVec *first, const ParabolaVec *second, int current, int total, float height,
-                              ParabolaVec *destination) {
+void x1_Get_MiddlePoint_Parabora(const ParabolaVec *first, const ParabolaVec *second, int current, int total,
+                                 float height, ParabolaVec *destination) {
     int current_value = (short)current;
     int total_value = (short)total;
     int midpoint = (int)((short)total + ((unsigned int)(total << 16) >> 31)) >> 1;
@@ -232,10 +226,10 @@ void x1_Get_MiddlePoint_Parabora(const ParabolaVec *first, const ParabolaVec *se
 /*
  * Marks in blocked each of count directions around position at distance_scale:
  * 1 when Get_HeightAttr returns 0, a map unit is hit, or the territory differs.
- * A count <= 0 checks one random direction; the other entries are cleared.
+ * A count <= 0 checks one random direction. The other entries are cleared.
  */
 void x1_Check_Wall(float distance_scale, float wall_parameter, const float *position, signed char *blocked,
-                int count_argument, int map_index, u8 actor_number, int territory) {
+                   int count_argument, int map_index, u8 actor_number, int territory) {
     short count = (short)count_argument;
     short first = 0;
     short end = count;
@@ -281,7 +275,7 @@ void x1_Check_Wall(float distance_scale, float wall_parameter, const float *posi
  * ranking and writes the first entry to destination.
  */
 void x1_Check_Octpus(float length, float radius, const Vector4 *origin, Vector4 *destination, int count_argument,
-                  int map_index, int excluded_actors, int territory) {
+                     int map_index, int excluded_actors, int territory) {
     short count = (short)count_argument;
     Vector4 sample;
     Vector4 checked[GET_OCTPUS_DIRECTIONS];
@@ -302,8 +296,8 @@ void x1_Check_Octpus(float length, float radius, const Vector4 *origin, Vector4 
             sample.y = origin->y;
             sample.z = origin->z + cosf(angle) * length;
             sample.w = 0.0f;
-            x1_Check_Straight(origin, &sample, 16, (x1_u64 *)&checked[iteration], radius, map_index,
-                           excluded_actors, (short)territory);
+            x1_Check_Straight(origin, &sample, 16, (x1_u64 *)&checked[iteration], radius, map_index, excluded_actors,
+                              (short)territory);
             distance[iteration] = x1_Get_Distance(origin, &checked[iteration]);
             used[iteration] = 0;
             iteration++;
@@ -384,7 +378,7 @@ void x1_Get_One_Step(float length, const Vector4 *source, const Vector4 *destina
  * destination and returns its step index.
  */
 int x1_Check_Straight(const Vector4 *x1_start, const Vector4 *end, short steps, x1_u64 *destination, float radius,
-                   int map_index, int excluded_actors, int territory) {
+                      int map_index, int excluded_actors, int territory) {
     Vector4 current;
     Vector4 previous;
     Vector4 intersection;
@@ -403,7 +397,8 @@ int x1_Check_Straight(const Vector4 *x1_start, const Vector4 *end, short steps, 
             current.x = x1_start->x + (end->x - x1_start->x) * (float)step / step_count;
             current.y = x1_start->y + (end->y - x1_start->y) * (float)step / step_count;
             current.z = x1_start->z + (end->z - x1_start->z) * (float)step / step_count;
-            if ((territory_index != 0 && x1_Get_Attr(&current, map_index, 0x10) != x1_EneTerritoryID[territory_index]) ||
+            if ((territory_index != 0 &&
+                 x1_Get_Attr(&current, map_index, 0x10) != x1_EneTerritoryID[territory_index]) ||
                 x1_HitCheckMapUnitPosSize(&current, radius) != -1 ||
                 x1_Check_Actor((const Vector4 *)&current, (short)excluded_actors) == 1) {
                 __builtin_memcpy(destination, &previous, sizeof(previous));
@@ -419,10 +414,11 @@ int x1_Check_Straight(const Vector4 *x1_start, const Vector4 *end, short steps, 
 
 /*
  * Walks count segments from start toward end on map_index. Stops before a sample
- * with no ground or a map unit in the way; writes the last clear point to
+ * with no ground or a map unit in the way. Writes the last clear point to
  * destination (end when none is blocked) and returns its index.
  */
-int x1_Check_Straight_ID(const Vector4 *x1_start, const Vector4 *end, short count, Vector4 *destination, int map_index) {
+int x1_Check_Straight_ID(const Vector4 *x1_start, const Vector4 *end, short count, Vector4 *destination,
+                         int map_index) {
     Vector4 current;
     Vector4 previous;
     short checked = 0;
@@ -439,7 +435,8 @@ int x1_Check_Straight_ID(const Vector4 *x1_start, const Vector4 *end, short coun
             current.x = x1_start->x + (end->x - x1_start->x) * step / count_as_float;
             current.y = x1_start->y + (end->y - x1_start->y) * step / count_as_float;
             current.z = x1_start->z + (end->z - x1_start->z) * step / count_as_float;
-            if (x1_UnduCheck(&current, 0, &x1_UnduTemp) == GROUND_HEIGHT_NONE || x1_HitCheckMapUnitPos(&current) != -1) {
+            if (x1_UnduCheck(&current, 0, &x1_UnduTemp) == GROUND_HEIGHT_NONE ||
+                x1_HitCheckMapUnitPos(&current) != -1) {
                 destination->x = previous.x;
                 destination->y = previous.y;
                 destination->z = previous.z;
@@ -513,7 +510,7 @@ float x1_Get_Angle_Relative(const Vector4 *first, const Vector4 *second, float r
 
 /* Returns 1 when segment first_start-first_end crosses segment second_start-second_end. */
 int x1_Check_CrossingOver(const Vector4 *first_start, const Vector4 *first_end, const Vector4 *second_start,
-                       const Vector4 *second_end) {
+                          const Vector4 *second_end) {
     int first_start_side = x1_CheckPointLine(first_start, first_end, second_start);
     int first_end_side = x1_CheckPointLine(first_start, first_end, second_end);
 
@@ -532,8 +529,8 @@ int x1_Check_CrossingOver(const Vector4 *first_start, const Vector4 *first_end, 
  * fan_width_degrees centered on facing. Unless map_index is -1, a clear map path
  * from origin to target is also required.
  */
-int x1_Check_InsideFan(float facing, float radius, float fan_width_degrees, float crossing_radius, const Vector4 *origin,
-                    const Vector4 *target, int map_index) {
+int x1_Check_InsideFan(float facing, float radius, float fan_width_degrees, float crossing_radius,
+                       const Vector4 *origin, const Vector4 *target, int map_index) {
     Vector4 intersection;
     float angle;
     float half_width;
@@ -566,7 +563,7 @@ int x1_Check_InsideFan(float facing, float radius, float fan_width_degrees, floa
 
 /* Returns 1 when target is within radius of origin and inside the fan of fanWidthDegrees around facing. */
 int x1_Check_InsideFan_Wooo(const Vector4 *origin, const Vector4 *target, float facing, float radius,
-                         float fanWidthDegrees) {
+                            float fanWidthDegrees) {
     int inside = 0;
 
     if (!(radius < x1_Get_Distance3D(origin, target))) {
@@ -587,7 +584,7 @@ float x1_Get_Cursol_by_Reduce_Speed_Angle_Loop(float current, float target, floa
 
     if (current == target)
         return current;
-    /* The difference is computed first; the same variable then holds the adjusted position. */
+    /* The difference is computed first. The same variable then holds the adjusted position. */
     x1_cursor = target - current;
     /* __builtin_fabsf keeps the absolute value inline instead of calling fabsf. */
     if (__builtin_fabsf(x1_cursor) < 3.1415927f)
@@ -614,7 +611,7 @@ void x1_Get_EnemyIDPos(const Vector4 *origin, Vector4 *destination) {
     Vector4 intersection;
     short index = 0;
     float nearest = 1000.0f;
-    int debugColor[4]; /* RGBA; written but never read in the release build */
+    int debugColor[4]; /* RGBA. Written but never read in the release build */
 
     *destination = *origin;
     x1_UnduParamInit(&x1_UnduTemp);
@@ -664,9 +661,14 @@ float x1_Get_Multi_Max_Under(float value, float step, float maximum) {
     return value;
 }
 
+/* The collision data header of the player's actor, which map 0 stands for. */
+static LayoutHeader *player_data_header(void) {
+    return x1_GameLoopState.player_actor->data_header;
+}
+
 /*
  * Runs a height query at position into param with attrMask (bit 0x800 always
- * set) and returns its result. Map 0 uses the player's data header; other maps
+ * set) and returns its result. Map 0 uses the player's data header. Other maps
  * look up their header by index.
  */
 float x1_Get_HeightAttr(const Vector4 *position, int mapIndex, int attrMask, UnduParam *param) {
@@ -674,7 +676,7 @@ float x1_Get_HeightAttr(const Vector4 *position, int mapIndex, int attrMask, Und
     param->attrMask = (short)(attrMask | 0x800);
     param->queryFlags = 0;
     if (mapIndex == 0) {
-        param->header = ((PlayerActorHeaderView *)x1_GameLoopState[1])->data_header;
+        param->header = player_data_header();
     } else {
         param->header = x1_UnduDataGetHeader(mapIndex, GET_UNDU_HEADER_BY_INDEX);
     }
@@ -687,20 +689,20 @@ void x1_Get_Height(const Vector4 *position, int mapIndex, int attrMask) {
     x1_UnduTest.queryFlags = 0;
     x1_UnduTest.attrMask = (short)(attrMask | 0x800);
     if (mapIndex == 0) {
-        x1_UnduTest.header = ((PlayerActorHeaderView *)x1_GameLoopState[1])->data_header;
+        x1_UnduTest.header = player_data_header();
     } else {
         x1_UnduTest.header = x1_UnduDataGetHeader(mapIndex, GET_UNDU_HEADER_BY_INDEX);
     }
     x1_UnduCheck(position, 0, &x1_UnduTest);
 }
 
-/* Returns the attribute at position on mapIndex; attrMask always gets bit 0x800 set. */
+/* Returns the attribute at position on mapIndex. AttrMask always gets bit 0x800 set. */
 int x1_Get_Attr(const Vector4 *position, int mapIndex, int attrMask) {
     x1_UnduParamInit(&x1_UnduTest);
     x1_UnduTest.queryFlags = 0;
     x1_UnduTest.attrMask = (short)(attrMask | 0x800);
     if (mapIndex == 0) {
-        x1_UnduTest.header = ((PlayerActorHeaderView *)x1_GameLoopState[1])->data_header;
+        x1_UnduTest.header = player_data_header();
     } else {
         x1_UnduTest.header = x1_UnduDataGetHeader(mapIndex, GET_UNDU_HEADER_BY_INDEX);
     }
@@ -714,7 +716,7 @@ int x1_Get_Attr_NU(const Vector4 *position, int mapIndex, int attrMask) {
     x1_UnduTest.queryFlags = 0;
     x1_UnduTest.attrMask = (short)attrMask;
     if (mapIndex == 0) {
-        x1_UnduTest.header = ((PlayerActorHeaderView *)x1_GameLoopState[1])->data_header;
+        x1_UnduTest.header = player_data_header();
     } else {
         x1_UnduTest.header = x1_UnduDataGetHeader(mapIndex, GET_UNDU_HEADER_BY_INDEX);
     }
@@ -727,14 +729,14 @@ int x1_Get_Attr_NU(const Vector4 *position, int mapIndex, int attrMask) {
  * destination and returns 1 when it lands within tolerance of end.
  */
 int x1_Check_Undu(const Vector4 *x1_start, const Vector4 *end, int map_index, Vector4 *destination, int query_mode,
-               int excluded_units, int flags) {
+                  int excluded_units, int flags) {
     Vector4 delta;
 
     x1_UnduParamInit(&x1_UnduTest);
     x1_UnduTest.queryFlags = 0;
     x1_UnduTest.attrMask = (short)(flags | 0x813);
     if (map_index == 0) {
-        x1_UnduTest.header = ((PlayerActorHeaderView *)x1_GameLoopState[1])->data_header;
+        x1_UnduTest.header = player_data_header();
     } else {
         x1_UnduTest.header = x1_UnduDataGetHeader(map_index, GET_UNDU_HEADER_BY_INDEX);
     }
@@ -804,7 +806,7 @@ void x1_GetBSplineLoop(short frame, short count, int period_value, Vector4 *poin
 
 /* Advances the actor's enepc state by one frame and writes the interpolated position to destination. */
 void x1_GetBSplineLoopDummy(short frame, short count, short period, const Vector4 *points, Vector4 *destination,
-                         const SplineMotionActor *x1_actor) {
+                            const SplineMotionActor *x1_actor) {
     int actor_number = x1_actor->number;
     int period_index = frame / period;
     unsigned short phase = frame % period;

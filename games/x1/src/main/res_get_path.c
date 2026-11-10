@@ -15,16 +15,24 @@
 #include "main/xgl_2.h"
 #include "main/xgl_cd.h"
 #include "main/game.h"
+#include "main/xgl_timer0.h"
+#include "res_get_path.h"
+#include "x1_resource.h"
+#include "zohar/zlog.h"
 
 /* Scene resource script. */
-#define SCENE_PATH_COUNT 20             /* tbl_0_00366420 directories */
+#define SCENE_PATH_COUNT 20             /* scene_directories directories */
 #define RES_PATH_MAX 0x100              /* path and name buffers */
 #define SCENE_TXT_SIZE 0x800            /* scene script buffer */
 #define SCENE_TXT_SIGNATURE 0x6E637323  /* "#scn" */
 #define SCENE_TXT_EMPTY_FILL 0xCDCDCDCD /* signature value before the script is read */
 #define ARX_SIGNATURE 0x00585241        /* "ARX\0" compressed resource */
-#define ARC_HEADER_WORDS 0x40
-#define RES_WORK_BASE 0x0112A000 /* first resource work address */
+/* The start of the area that the player's block takes. The original handed out no
+ * temporary memory below it. */
+#define RES_WORK_OFFSET 0x12A000
+#define RES_WORK_MIN 0x10000 /* smallest block for temporary use */
+#define RES_BLOCK_MIN 64     /* smallest allocation of a slot: the table's unit of size */
+#define RES_SECTOR 2048      /* a read fills whole sectors */
 
 /* Resource id layout: scene (0x0fffffff), model slot (0x1000 per root entry),
  * alias group (0x100 per child) and the face flag. */
@@ -90,14 +98,17 @@ typedef struct ResourceKeyEntry {
  * object is defined outside this file.
  */
 typedef struct {
-    u8 unmodeled_00[0x10];
+    u32 unmodeled_00;
+    void *player_actor; /* +0x04 */
+    u32 unmodeled_08;
+    u32 unmodeled_0c;
     u32 flags; /* +0x10 */
     u8 unmodeled_14[4];
     int scene_id; /* +0x18 */
     u8 unmodeled_1c[0x34];
-    s16 map_id;
+    s16 map_id; /* +0x50 */
     u16 unmodeled_52;
-    void *map_load_result;
+    void *map_load_result; /* +0x54 */
 } GameLoopStatePrefix;
 
 typedef struct {
@@ -105,6 +116,10 @@ typedef struct {
     char *(*callback)(int, char *);
     void *unmodeled_08;
 } GameResourceCommand;
+
+/* A loader of RES_loadFile: (callback with the type, resource id, name). It fills the
+ * block that res_block describes and returns the size of the resource. */
+typedef int ResLoader(int type, int resource_id, const char *name);
 
 struct SaveDataLeaderSeIndex {
     u8 unmodeled_00[0x100A4];
@@ -115,23 +130,6 @@ typedef struct {
     u8 unmodeled_00[14];
     u16 sequence_id;
 } SoundLoadBuffer;
-
-typedef struct {
-    float (*matrix)[4];
-    void *lex_file;
-    void *texture_file;
-    void *id_file;
-    void *think_file;
-    u8 unmodeled_14[12];
-    float matrix_storage[4][4];
-} SubMapLoadState;
-
-typedef struct {
-    void *first_file;
-    void *second_file;
-    void *third_file;
-    u8 unmodeled_0c[4];
-} ResourceFileSet;
 
 extern MotionEntry x1_cfMtnList[31];
 extern FaceEntry x1_faceTbl[7];
@@ -219,35 +217,37 @@ extern const char x1_ResGuno324Name[16];
 extern const char x1_ResGuno325Name[16];
 extern const char x1_ResGuno307Name[16];
 static char *command_enenpcse(int command, char *x1_cursor, int mode);
+static void readreq(const char *name, void *buffer);
+static size_t round_sector(int size);
+static unsigned char *work_get(int bytes);
+static void arc_release(void);
+/* SCRIPT_exec2 of src/main/script.c returns its script record, which this file does not use. */
+extern void *x1_SCRIPT_exec2(void);
 extern int x1_GameDiskChange(int disk_number);
 extern void x1_Intermission(int save_number);
 extern void x1_SCRIPT_fade(int time);
 static char *command_mpeg2_core(int command, char *x1_cursor, int mode);
-static int next_arc_size(void *address);
+static int next_arc_size(void *address, size_t room);
 extern void x1_Enemy_LoadPreset(void *address, const char *name);
 extern void x1_ACT_init(void);
 extern void x1_MapChangeFadeSet(void);
-/* A nonzero `flags` is a loader called as (resource type, resource id or name, slot address). */
-void *x1_RES_loadFile(int command, int callback, int resource_id, int flags);
+static void *res_load(int command, int callback, int resource_id, const char *resource_name, ResLoader *loader);
 static char *search_key(char *x1_cursor, ResourceKeyEntry *table, int *id);
 extern int x1_sefLoadEffectCfName(int cf_id, char *effect_name);
 extern int x1_sefLoadMemoryEffectCfName(void *data, char *effect_name, int size);
 extern void x1_GameCfPlayerLoadResource(int resource_set);
 extern void x1_SCRIPT_frameLock2Battle(void);
-void *x1_GameResourceRealloc(void *address, int size);
 extern void x1_MapReset(void);
 extern void x1_xglSoundLoadEffect(const char *name, void *address, int bank);
 extern int x1_SsdCheckPlayEffectFileID(u16 file_id);
 extern void x1_xglSoundSendSmd(void *address);
-extern char *x1_MAP_getPath(char *name);
+/* MAP_getPath of src/main/map_1.c: the map directory in use. */
+extern const char *x1_MAP_getPath(void);
 extern char *x1_MapGetName(int scene_id);
 /* OV01's dataThinkNameGet: writes the path of a scene's think file. */
 extern int x1_dataThinkNameGet(char *path, int scene_id);
-int x1_GameResourceGetIndex(void *address);
 static int RES_GetMdlFileNameSub(char *dst, int selector);
-int x1_GameResourceSearch(int type, int key);
-static int RES_loadFileSubMapSub(char *name, const char *suffix, void *buffer);
-static int RES_loadFileSub(int callback, int resource_id, void *address);
+static int RES_loadFileSub(int callback, int resource_id, const char *resource_name);
 u8 x1_ScenePath = 0;
 
 static ResourceKeyEntry CID[8] = {{x1_ResEmptyName, CID0, x1_ResPcPath},   {x1_ResEmptyName, CID1, x1_ResNpcPath},
@@ -255,8 +255,10 @@ static ResourceKeyEntry CID[8] = {{x1_ResEmptyName, CID0, x1_ResPcPath},   {x1_R
                                   {x1_ResEmptyName, CID4, x1_ResPplPath},  {x1_ResEmptyName, CID5, x1_ResPplPath},
                                   {x1_ResEmptyName, CID6, x1_ResCitiPath}, {0, 0, 0}};
 
-static ResourceKeyEntry RID[4] = {
-    {x1_ResVxName, RID0, x1_ResVxVxPath}, {x1_ResAgName, RID1, x1_ResAgAgPath}, {x1_ResEmptyName, RID2, x1_ResEtcPath}, {0, 0, 0}};
+static ResourceKeyEntry RID[4] = {{x1_ResVxName, RID0, x1_ResVxVxPath},
+                                  {x1_ResAgName, RID1, x1_ResAgAgPath},
+                                  {x1_ResEmptyName, RID2, x1_ResEtcPath},
+                                  {0, 0, 0}};
 
 static ResourceKeyEntry WID[10] = {{x1_ResKosName, WID0, x1_ResPcKosPath},  {x1_ResMmoName, WID1, x1_ResPcMmoPath},
                                    {x1_ResZigName, WID2, x1_ResPcZigPath},  {x1_ResJrPrefixName, WID3, x1_ResPcJrPath},
@@ -286,11 +288,12 @@ static ResourceKeyEntry MID[2] = {{x1_ResEmptyName, MID0, x1_ResMobj000MobjPath}
 
 static ResourceKeyEntry AID[2] = {{x1_ResEmptyName, AID0, x1_ResAobj000AccPath}, {0, 0, 0}};
 
-static ResourceKeyEntry MOBJ[10] = {{x1_ResMuName, MU, x1_ResMuobjMUPath},     {x1_ResMuwName, MUW, x1_ResMuwobjMuwPath},
-                                    {x1_ResTreName, TRE, x1_ResTreobjTrePath}, {x1_ResTreName, TRE, x1_ResTreobjTrePath},
-                                    {x1_ResMuxName, MUX, x1_ResMuxobjMuxPath}, {x1_ResMuxName, MUX, x1_ResMuxobjMuxPath},
-                                    {x1_ResMufName, MUF, x1_ResMufobjMufPath}, {x1_ResMufName, MUF, x1_ResMufobjMufPath},
-                                    {x1_ResMusName, MUS, x1_ResMusobjMusPath}, {0, 0, 0}};
+static ResourceKeyEntry MOBJ[10] = {
+    {x1_ResMuName, MU, x1_ResMuobjMUPath},     {x1_ResMuwName, MUW, x1_ResMuwobjMuwPath},
+    {x1_ResTreName, TRE, x1_ResTreobjTrePath}, {x1_ResTreName, TRE, x1_ResTreobjTrePath},
+    {x1_ResMuxName, MUX, x1_ResMuxobjMuxPath}, {x1_ResMuxName, MUX, x1_ResMuxobjMuxPath},
+    {x1_ResMufName, MUF, x1_ResMufobjMufPath}, {x1_ResMufName, MUF, x1_ResMufobjMufPath},
+    {x1_ResMusName, MUS, x1_ResMusobjMusPath}, {0, 0, 0}};
 
 static ResourceKeyEntry model[9] = {
     {x1_ResCidName, {.children = CID}, x1_ResCharPath},
@@ -304,7 +307,7 @@ static ResourceKeyEntry model[9] = {
     {0, 0, 0},
 };
 
-static const char *tbl_0_00366420[SCENE_PATH_COUNT] = {
+static const char *scene_directories[SCENE_PATH_COUNT] = {
     x1_ResDataScenePath,         x1_ResDataSceneTestPath,     x1_ResDataSceneCheckPath,    x1_ResDataSceneCfPath,
     x1_ResDataSceneEventPath,    x1_ResDataSceneGashPath,     x1_ResDataSceneFujiPath,     x1_ResDataSceneKojimaPath,
     x1_ResDataSceneSakisakoPath, x1_ResDataSceneKonishiPath,  x1_ResDataSceneKojiPath,     x1_ResDataSceneNvYonePath,
@@ -581,9 +584,10 @@ static const char *WID0[11] = {x1_ResHw01Name,
                                x1_ResBw04Name,
                                0};
 
-static const char *WID1[18] = {x1_ResRd01Name, x1_ResRd02Name, x1_ResRd03Name, x1_ResRd04Name, x1_ResRd05Name, x1_ResRd06Name,
-                               x1_ResRd07Name, x1_ResRd08Name, x1_ResRd09Name, x1_ResRd10Name, x1_ResRd11Name, x1_ResRd12Name,
-                               x1_ResRd13Name, x1_ResRd14Name, x1_ResRd15Name, x1_ResRd16Name, x1_ResRd17Name, 0};
+static const char *WID1[18] = {
+    x1_ResRd01Name, x1_ResRd02Name, x1_ResRd03Name, x1_ResRd04Name, x1_ResRd05Name, x1_ResRd06Name,
+    x1_ResRd07Name, x1_ResRd08Name, x1_ResRd09Name, x1_ResRd10Name, x1_ResRd11Name, x1_ResRd12Name,
+    x1_ResRd13Name, x1_ResRd14Name, x1_ResRd15Name, x1_ResRd16Name, x1_ResRd17Name, 0};
 
 static const char *WID2[6] = {x1_ResSw01Name, x1_ResBw01Name, x1_ResBw02Name, x1_ResBw03Name, x1_ResBw04Name, 0};
 
@@ -612,22 +616,33 @@ static const char *WID7[12] = {x1_ResAcc018Name, x1_ResAcc028Name, x1_ResAcc029N
 
 static const char *WID8[2] = {x1_ResWingName, 0};
 
-static const char *EID0[56] = {
-    x1_ResFile001Name, x1_ResFile002Name, x1_ResFile003Name, x1_ResFile004Name, x1_ResFile005Name, x1_ResFile006Name, x1_ResFile007Name,
-    x1_ResFile008Name, x1_ResFile009Name, x1_ResFile010Name, x1_ResFile011Name, x1_ResFile012Name, x1_ResFile013Name, x1_ResFile014Name,
-    x1_ResFile015Name, x1_ResFile016Name, x1_ResFile017Name, x1_ResFile018Name, x1_ResFile019Name, x1_ResFile020Name, x1_ResFile021Name,
-    x1_ResFile022Name, x1_ResFile023Name, x1_ResFile024Name, x1_ResFile025Name, x1_ResFile301Name, x1_ResFile302Name, x1_ResFile303Name,
-    x1_ResFile304Name, x1_ResFile305Name, x1_ResFile306Name, x1_ResFile307Name, x1_ResFile308Name, x1_ResFile309Name, x1_ResFile310Name,
-    x1_ResFile311Name, x1_ResFile312Name, x1_ResFile313Name, x1_ResFile314Name, x1_ResFile315Name, x1_ResFile316Name, x1_ResFile317Name,
-    x1_ResFile318Name, x1_ResFile319Name, x1_ResFile320Name, x1_ResFile321Name, x1_ResFile322Name, x1_ResFile323Name, x1_ResFile324Name,
-    x1_ResFile325Name, x1_ResEmptyName,   x1_ResEmptyName,   x1_ResEmptyName,   x1_ResEmptyName,   x1_ResFile114Name, 0};
+static const char *EID0[56] = {x1_ResFile001Name, x1_ResFile002Name, x1_ResFile003Name, x1_ResFile004Name,
+                               x1_ResFile005Name, x1_ResFile006Name, x1_ResFile007Name, x1_ResFile008Name,
+                               x1_ResFile009Name, x1_ResFile010Name, x1_ResFile011Name, x1_ResFile012Name,
+                               x1_ResFile013Name, x1_ResFile014Name, x1_ResFile015Name, x1_ResFile016Name,
+                               x1_ResFile017Name, x1_ResFile018Name, x1_ResFile019Name, x1_ResFile020Name,
+                               x1_ResFile021Name, x1_ResFile022Name, x1_ResFile023Name, x1_ResFile024Name,
+                               x1_ResFile025Name, x1_ResFile301Name, x1_ResFile302Name, x1_ResFile303Name,
+                               x1_ResFile304Name, x1_ResFile305Name, x1_ResFile306Name, x1_ResFile307Name,
+                               x1_ResFile308Name, x1_ResFile309Name, x1_ResFile310Name, x1_ResFile311Name,
+                               x1_ResFile312Name, x1_ResFile313Name, x1_ResFile314Name, x1_ResFile315Name,
+                               x1_ResFile316Name, x1_ResFile317Name, x1_ResFile318Name, x1_ResFile319Name,
+                               x1_ResFile320Name, x1_ResFile321Name, x1_ResFile322Name, x1_ResFile323Name,
+                               x1_ResFile324Name, x1_ResFile325Name, x1_ResEmptyName,   x1_ResEmptyName,
+                               x1_ResEmptyName,   x1_ResEmptyName,   x1_ResFile114Name, 0};
 
-static const char *EID1[15] = {x1_ResFile001Name, x1_ResFile002Name, x1_ResFile003Name, x1_ResFile004Name, x1_ResFile005Name,
-                               x1_ResFile006Name, x1_ResFile007Name, x1_ResFile008Name, x1_ResFile009Name, x1_ResFile010Name,
-                               x1_ResFile011Name, x1_ResFile012Name, x1_ResFile013Name, x1_ResFile014Name, 0};
+static const char *EID1[15] = {
+    x1_ResFile001Name, x1_ResFile002Name, x1_ResFile003Name, x1_ResFile004Name, x1_ResFile005Name,
+    x1_ResFile006Name, x1_ResFile007Name, x1_ResFile008Name, x1_ResFile009Name, x1_ResFile010Name,
+    x1_ResFile011Name, x1_ResFile012Name, x1_ResFile013Name, x1_ResFile014Name, 0};
 
-static const char *EID2[7] = {
-    x1_ResFile001Name, x1_ResFile002Name, x1_ResFile003Name, x1_ResFile004Name, x1_ResFile005Name, x1_ResFile006Name, 0};
+static const char *EID2[7] = {x1_ResFile001Name,
+                              x1_ResFile002Name,
+                              x1_ResFile003Name,
+                              x1_ResFile004Name,
+                              x1_ResFile005Name,
+                              x1_ResFile006Name,
+                              0};
 
 static const char *EID3[8] = {x1_ResFile001Name, x1_ResFile002Name, x1_ResFile003Name, x1_ResFile004Name,
                               x1_ResFile005Name, x1_ResFile006Name, x1_ResFile007Name, 0};
@@ -635,8 +650,13 @@ static const char *EID3[8] = {x1_ResFile001Name, x1_ResFile002Name, x1_ResFile00
 static const char *EID4[8] = {x1_ResFile001Name, x1_ResFile002Name, x1_ResFile003Name, x1_ResFile004Name,
                               x1_ResFile005Name, x1_ResFile006Name, x1_ResFile007Name, 0};
 
-static const char *EID5[7] = {
-    x1_ResFile001Name, x1_ResFile002Name, x1_ResFile003Name, x1_ResFile004Name, x1_ResFile005Name, x1_ResFile006Name, 0};
+static const char *EID5[7] = {x1_ResFile001Name,
+                              x1_ResFile002Name,
+                              x1_ResFile003Name,
+                              x1_ResFile004Name,
+                              x1_ResFile005Name,
+                              x1_ResFile006Name,
+                              0};
 
 static const char *EID6[2] = {x1_ResFile001Name, 0};
 
@@ -662,33 +682,97 @@ static const char *EIDf[34] = {x1_ResFile001Name, x1_ResFile002Name,
                                x1_ResFile031Name, x1_ResFile032Name,
                                x1_ResFile033Name, 0};
 
-static const char *MID0[182] = {
-    x1_ResFile000Name, x1_ResFile001Name, x1_ResFile002Name, x1_ResFile003Name, x1_ResFile004Name, x1_ResFile005Name, x1_ResFile006Name,
-    x1_ResFile007Name, x1_ResFile008Name, x1_ResFile009Name, x1_ResFile010Name, x1_ResFile011Name, x1_ResFile012Name, x1_ResFile013Name,
-    x1_ResFile014Name, x1_ResFile015Name, x1_ResFile016Name, x1_ResFile017Name, x1_ResFile018Name, x1_ResFile019Name, x1_ResFile020Name,
-    x1_ResFile021Name, x1_ResFile022Name, x1_ResFile023Name, x1_ResFile024Name, x1_ResFile025Name, x1_ResFile026Name, x1_ResFile027Name,
-    x1_ResFile028Name, x1_ResFile029Name, x1_ResFile030Name, x1_ResFile031Name, x1_ResFile032Name, x1_ResFile033Name, x1_ResFile034Name,
-    x1_ResFile035Name, x1_ResFile036Name, x1_ResFile037Name, x1_ResFile038Name, x1_ResFile039Name, x1_ResFile040Name, x1_ResFile041Name,
-    x1_ResFile042Name, x1_ResFile043Name, x1_ResFile044Name, x1_ResFile045Name, x1_ResFile046Name, x1_ResFile047Name, x1_ResFile048Name,
-    x1_ResFile049Name, x1_ResFile050Name, x1_ResFile051Name, x1_ResFile052Name, x1_ResFile053Name, x1_ResFile054Name, x1_ResFile055Name,
-    x1_ResFile056Name, x1_ResFile057Name, x1_ResFile058Name, x1_ResFile059Name, x1_ResFile060Name, x1_ResFile061Name, x1_ResFile062Name,
-    x1_ResFile063Name, x1_ResFile064Name, x1_ResFile065Name, x1_ResFile066Name, x1_ResFile067Name, x1_ResFile068Name, x1_ResFile069Name,
-    x1_ResFile070Name, x1_ResFile071Name, x1_ResFile072Name, x1_ResFile073Name, x1_ResFile074Name, x1_ResFile075Name, x1_ResFile076Name,
-    x1_ResFile077Name, x1_ResFile078Name, x1_ResFile079Name, x1_ResFile080Name, x1_ResFile081Name, x1_ResFile082Name, x1_ResFile083Name,
-    x1_ResFile084Name, x1_ResFile085Name, x1_ResFile086Name, x1_ResFile087Name, x1_ResFile088Name, x1_ResFile089Name, x1_ResFile090Name,
-    x1_ResFile091Name, x1_ResFile092Name, x1_ResFile093Name, x1_ResFile094Name, x1_ResFile095Name, x1_ResFile096Name, x1_ResFile097Name,
-    x1_ResFile098Name, x1_ResFile099Name, x1_ResFile100Name, x1_ResFile101Name, x1_ResFile102Name, x1_ResFile103Name, x1_ResFile104Name,
-    x1_ResFile105Name, x1_ResFile106Name, x1_ResFile107Name, x1_ResFile108Name, x1_ResFile109Name, x1_ResFile110Name, x1_ResFile111Name,
-    x1_ResFile112Name, x1_ResFile113Name, x1_ResFile114Name, x1_ResFile115Name, x1_ResFile116Name, x1_ResFile117Name, x1_ResFile118Name,
-    x1_ResFile119Name, x1_ResFile120Name, x1_ResFile121Name, x1_ResFile122Name, x1_ResFile123Name, x1_ResFile124Name, x1_ResFile125Name,
-    x1_ResFile126Name, x1_ResFile127Name, x1_ResFile128Name, x1_ResFile129Name, x1_ResFile130Name, x1_ResFile131Name, x1_ResFile132Name,
-    x1_ResFile133Name, x1_ResFile134Name, x1_ResFile135Name, x1_ResFile136Name, x1_ResFile137Name, x1_ResFile138Name, x1_ResFile139Name,
-    x1_ResFile140Name, x1_ResFile141Name, x1_ResFile142Name, x1_ResFile143Name, x1_ResFile144Name, x1_ResFile145Name, x1_ResFile146Name,
-    x1_ResFile147Name, x1_ResFile148Name, x1_ResFile149Name, x1_ResFile150Name, x1_ResFile151Name, x1_ResFile152Name, x1_ResFile153Name,
-    x1_ResFile154Name, x1_ResFile155Name, x1_ResFile156Name, x1_ResFile157Name, x1_ResFile158Name, x1_ResFile159Name, x1_ResFile160Name,
-    x1_ResFile161Name, x1_ResFile162Name, x1_ResFile163Name, x1_ResFile164Name, x1_ResFile165Name, x1_ResFile166Name, x1_ResFile167Name,
-    x1_ResFile168Name, x1_ResFile169Name, x1_ResFile170Name, x1_ResFile171Name, x1_ResFile172Name, x1_ResFile173Name, x1_ResFile174Name,
-    x1_ResFile175Name, x1_ResFile176Name, x1_ResFile177Name, x1_ResFile178Name, x1_ResFile179Name, x1_ResFile180Name, 0};
+static const char *MID0[182] = {x1_ResFile000Name, x1_ResFile001Name,
+                                x1_ResFile002Name, x1_ResFile003Name,
+                                x1_ResFile004Name, x1_ResFile005Name,
+                                x1_ResFile006Name, x1_ResFile007Name,
+                                x1_ResFile008Name, x1_ResFile009Name,
+                                x1_ResFile010Name, x1_ResFile011Name,
+                                x1_ResFile012Name, x1_ResFile013Name,
+                                x1_ResFile014Name, x1_ResFile015Name,
+                                x1_ResFile016Name, x1_ResFile017Name,
+                                x1_ResFile018Name, x1_ResFile019Name,
+                                x1_ResFile020Name, x1_ResFile021Name,
+                                x1_ResFile022Name, x1_ResFile023Name,
+                                x1_ResFile024Name, x1_ResFile025Name,
+                                x1_ResFile026Name, x1_ResFile027Name,
+                                x1_ResFile028Name, x1_ResFile029Name,
+                                x1_ResFile030Name, x1_ResFile031Name,
+                                x1_ResFile032Name, x1_ResFile033Name,
+                                x1_ResFile034Name, x1_ResFile035Name,
+                                x1_ResFile036Name, x1_ResFile037Name,
+                                x1_ResFile038Name, x1_ResFile039Name,
+                                x1_ResFile040Name, x1_ResFile041Name,
+                                x1_ResFile042Name, x1_ResFile043Name,
+                                x1_ResFile044Name, x1_ResFile045Name,
+                                x1_ResFile046Name, x1_ResFile047Name,
+                                x1_ResFile048Name, x1_ResFile049Name,
+                                x1_ResFile050Name, x1_ResFile051Name,
+                                x1_ResFile052Name, x1_ResFile053Name,
+                                x1_ResFile054Name, x1_ResFile055Name,
+                                x1_ResFile056Name, x1_ResFile057Name,
+                                x1_ResFile058Name, x1_ResFile059Name,
+                                x1_ResFile060Name, x1_ResFile061Name,
+                                x1_ResFile062Name, x1_ResFile063Name,
+                                x1_ResFile064Name, x1_ResFile065Name,
+                                x1_ResFile066Name, x1_ResFile067Name,
+                                x1_ResFile068Name, x1_ResFile069Name,
+                                x1_ResFile070Name, x1_ResFile071Name,
+                                x1_ResFile072Name, x1_ResFile073Name,
+                                x1_ResFile074Name, x1_ResFile075Name,
+                                x1_ResFile076Name, x1_ResFile077Name,
+                                x1_ResFile078Name, x1_ResFile079Name,
+                                x1_ResFile080Name, x1_ResFile081Name,
+                                x1_ResFile082Name, x1_ResFile083Name,
+                                x1_ResFile084Name, x1_ResFile085Name,
+                                x1_ResFile086Name, x1_ResFile087Name,
+                                x1_ResFile088Name, x1_ResFile089Name,
+                                x1_ResFile090Name, x1_ResFile091Name,
+                                x1_ResFile092Name, x1_ResFile093Name,
+                                x1_ResFile094Name, x1_ResFile095Name,
+                                x1_ResFile096Name, x1_ResFile097Name,
+                                x1_ResFile098Name, x1_ResFile099Name,
+                                x1_ResFile100Name, x1_ResFile101Name,
+                                x1_ResFile102Name, x1_ResFile103Name,
+                                x1_ResFile104Name, x1_ResFile105Name,
+                                x1_ResFile106Name, x1_ResFile107Name,
+                                x1_ResFile108Name, x1_ResFile109Name,
+                                x1_ResFile110Name, x1_ResFile111Name,
+                                x1_ResFile112Name, x1_ResFile113Name,
+                                x1_ResFile114Name, x1_ResFile115Name,
+                                x1_ResFile116Name, x1_ResFile117Name,
+                                x1_ResFile118Name, x1_ResFile119Name,
+                                x1_ResFile120Name, x1_ResFile121Name,
+                                x1_ResFile122Name, x1_ResFile123Name,
+                                x1_ResFile124Name, x1_ResFile125Name,
+                                x1_ResFile126Name, x1_ResFile127Name,
+                                x1_ResFile128Name, x1_ResFile129Name,
+                                x1_ResFile130Name, x1_ResFile131Name,
+                                x1_ResFile132Name, x1_ResFile133Name,
+                                x1_ResFile134Name, x1_ResFile135Name,
+                                x1_ResFile136Name, x1_ResFile137Name,
+                                x1_ResFile138Name, x1_ResFile139Name,
+                                x1_ResFile140Name, x1_ResFile141Name,
+                                x1_ResFile142Name, x1_ResFile143Name,
+                                x1_ResFile144Name, x1_ResFile145Name,
+                                x1_ResFile146Name, x1_ResFile147Name,
+                                x1_ResFile148Name, x1_ResFile149Name,
+                                x1_ResFile150Name, x1_ResFile151Name,
+                                x1_ResFile152Name, x1_ResFile153Name,
+                                x1_ResFile154Name, x1_ResFile155Name,
+                                x1_ResFile156Name, x1_ResFile157Name,
+                                x1_ResFile158Name, x1_ResFile159Name,
+                                x1_ResFile160Name, x1_ResFile161Name,
+                                x1_ResFile162Name, x1_ResFile163Name,
+                                x1_ResFile164Name, x1_ResFile165Name,
+                                x1_ResFile166Name, x1_ResFile167Name,
+                                x1_ResFile168Name, x1_ResFile169Name,
+                                x1_ResFile170Name, x1_ResFile171Name,
+                                x1_ResFile172Name, x1_ResFile173Name,
+                                x1_ResFile174Name, x1_ResFile175Name,
+                                x1_ResFile176Name, x1_ResFile177Name,
+                                x1_ResFile178Name, x1_ResFile179Name,
+                                x1_ResFile180Name, 0};
 
 static const char *AID0[128] = {x1_ResFile001Name, x1_ResFile002Name, x1_ResFile003Name, x1_ResFile004Name,
                                 x1_ResFile005Name, x1_ResFile006Name, x1_ResFile007Name, x1_ResFile008Name,
@@ -855,10 +939,13 @@ static const char *MU[131] = {x1_ResFile001Name,
                               x1_ResFile130Name,
                               0};
 
-static const char *MUW[21] = {
-    x1_ResFile001Name, x1_ResFile002Name, x1_ResFile003Name, x1_ResFile004Name, x1_ResFile005Name, x1_ResFile006Name, x1_ResFile007Name,
-    x1_ResFile008Name, x1_ResFile009Name, x1_ResFile010Name, x1_ResFile011Name, x1_ResFile012Name, x1_ResFile013Name, x1_ResFile014Name,
-    x1_ResFile015Name, x1_ResFile016Name, x1_ResFile017Name, x1_ResFile018Name, x1_ResFile019Name, x1_ResFile020Name, 0};
+static const char *MUW[21] = {x1_ResFile001Name, x1_ResFile002Name, x1_ResFile003Name,
+                              x1_ResFile004Name, x1_ResFile005Name, x1_ResFile006Name,
+                              x1_ResFile007Name, x1_ResFile008Name, x1_ResFile009Name,
+                              x1_ResFile010Name, x1_ResFile011Name, x1_ResFile012Name,
+                              x1_ResFile013Name, x1_ResFile014Name, x1_ResFile015Name,
+                              x1_ResFile016Name, x1_ResFile017Name, x1_ResFile018Name,
+                              x1_ResFile019Name, x1_ResFile020Name, 0};
 
 static const char *TRE[11] = {x1_ResFile001Name,
                               x1_ResFile002Name,
@@ -912,7 +999,7 @@ void (*x1_GameResourceReadFileCallback)(void) = 0;
 
 static GameResourceCommand command[24];
 
-static const char *tbl_1_00366470[7];
+static const char *leader_se_prefixes[7];
 
 static char dummy_3[15];
 
@@ -930,7 +1017,8 @@ static const char base_9[6];
 
 static char base_2[18];
 
-static const char *tbl_1_00366470[7] = {x1_ResEmptyName, x1_ResSOName, x1_ResKMName, x1_ResCSName, x1_ResMOName, x1_ResJRName, x1_ResZ8Name};
+static const char *leader_se_prefixes[7] = {x1_ResEmptyName, x1_ResSOName, x1_ResKMName, x1_ResCSName,
+                                            x1_ResMOName,    x1_ResJRName, x1_ResZ8Name};
 
 static char base_2[18] = "data\\movie\\mpeg2\\";
 
@@ -1023,12 +1111,12 @@ MotionEntry x1_cfMtnList[31] = {
     {.name = 0, .ids = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}}};
 
 FaceEntry x1_faceTbl[7] = {{.table = facePC, .count = 54, .group = 0},
-                        {.table = faceNPC, .count = 89, .group = 256},
-                        {.table = facePPL1, .count = 32, .group = 512},
-                        {.table = facePPL2, .count = 29, .group = 768},
-                        {.table = facePPL3, .count = 17, .group = 1024},
-                        {.table = facePPL4, .count = 10, .group = 1280},
-                        {.table = 0, .count = 0, .group = 0}};
+                           {.table = faceNPC, .count = 89, .group = 256},
+                           {.table = facePPL1, .count = 32, .group = 512},
+                           {.table = facePPL2, .count = 29, .group = 768},
+                           {.table = facePPL3, .count = 17, .group = 1024},
+                           {.table = facePPL4, .count = 10, .group = 1280},
+                           {.table = 0, .count = 0, .group = 0}};
 
 static u16 facePC[54] = {0x0000, 0x0001, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0001, 0x0001,
                          0x0001, 0x0001, 0x0001, 0x0002, 0x0002, 0x0002, 0x0002, 0x0003, 0x0003, 0x0004, 0x0004,
@@ -1036,11 +1124,19 @@ static u16 facePC[54] = {0x0000, 0x0001, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
                          0x0000, 0x0000, 0x0000, 0x0000, 0x001F, 0x001F, 0x001F, 0x001F, 0x0025, 0x001F, 0x001E,
                          0x0022, 0x001E, 0x001E, 0x0005, 0x001E, 0x001E, 0x0004, 0x0021, 0x0004, 0x001E};
 
-static u8 arcno;
+/* The entry of the scene archive that the next load takes. */
+static int arcno;
 
-static u32 *arcfileaddr;
+/* The scene archive in use, or null when every resource comes from its own file. */
+static const u8 *arcfileaddr;
 
+/* Not 0 while the archive of the next scene, read ahead of time, waits for its load. */
 static int arcfilepreload;
+
+/* The allocation that holds the scene archive, and the size of the archive file. The
+ * original read the archive to the top of memory, below the end by its size. */
+static u8 *arc_block;
+static int arc_bytes;
 
 static EnemySeEntry EnemySeBank[ENEMY_SE_BANK_COUNT];
 
@@ -1059,20 +1155,98 @@ typedef union {
 
 static SceneTextBuffer scene_txt_buffer;
 
-static u32 archeader[ARC_HEADER_WORDS];
-
+/* Element 0 is the flag that a borrow of the free area did not fit. The original copied
+ * the offset table of a scene archive into a 64-word array in front of this one, and the
+ * table of a large archive ran over it. The archive's table is read in place here. */
 static u8 GameResourceWorkReloadTable[0x80];
 
 static u8 GameResourceWorkReloadLeader;
+
+/* The size of the area that the table describes, in the original's bytes. */
+static int resource_capacity;
+
+/* The block for temporary use that stands for the free part of the area. */
+static unsigned char *work_block;
+static int work_bytes;
+
+/* The block that RES_loadFileSub fills. While base is null the resource is only measured:
+ * no file is read, and real_end collects the number of bytes that the allocation needs. */
+static struct {
+    u8 *base;
+    size_t bytes;
+    size_t real_end;
+} res_block;
+
+static int log_channel(void) {
+    static int channel = -1;
+
+    if (channel < 0)
+        channel = zlog_channel("x1");
+    return channel;
+}
 
 static void default_callback(void) {
     x1_xglSleep();
 }
 
+/* The first free entry gets a block that holds no data, so that its address is not null and
+ * differs from every other entry's. size is the free rest of the area. */
+static void tail_place(int index, int size) {
+    GameResourceEntry *entry = &x1_GameResource[index];
+
+    entry->address = x1_resource_alloc(RES_BLOCK_MIN, "x1 resource table end");
+    entry->size = size;
+    entry->handle = 0;
+    entry->state = GAME_RESOURCE_FREE;
+    if (entry->address == 0)
+        zlog_write(log_channel(), ZLOG_ERROR, "no memory for the end of the resource table at slot %d", index);
+}
+
+/* The place of an entry in the original's area: the sizes of the entries before it. */
+static int entry_offset(int index) {
+    int offset = 0;
+    int before;
+
+    for (before = 0; before < index; before++)
+        offset += x1_GameResource[before].size;
+    return offset;
+}
+
+/* The work block with at least bytes bytes. It has the size of the whole area, so that it
+ * stays where it is for every request the original could serve. */
+static unsigned char *work_get(int bytes) {
+    if (bytes < resource_capacity)
+        bytes = resource_capacity;
+    if (bytes < RES_WORK_MIN)
+        bytes = RES_WORK_MIN;
+    if (work_block == 0 || work_bytes < bytes) {
+        if (work_block != 0)
+            zlog_write(log_channel(), ZLOG_WARN, "the resource work block grows from %d to %d bytes and moves",
+                       work_bytes, bytes);
+        x1_resource_free(work_block);
+        work_block = x1_resource_alloc((size_t)bytes, "x1 resource work");
+        work_bytes = work_block != 0 ? bytes : 0;
+    }
+    return work_block;
+}
+
+/* Frees the scene archive in memory. A read ahead that still runs finishes first. */
+static void arc_release(void) {
+    if (arc_block != 0) {
+        while (x1_xglCdSync() != 0)
+            x1_xglSleep();
+        x1_resource_free(arc_block);
+    }
+    arc_block = 0;
+    arc_bytes = 0;
+    arcfileaddr = 0;
+    arcfilepreload = 0;
+}
+
 const char *x1_RES_getPath(void) {
     if (x1_ScenePath >= SCENE_PATH_COUNT)
         x1_ScenePath = 0;
-    return tbl_0_00366420[x1_ScenePath];
+    return scene_directories[x1_ScenePath];
 }
 
 /*
@@ -1259,19 +1433,23 @@ static int resource_get_free(void) {
     return -1;
 }
 
-/* Returns the address of the first free resource slot, but not below RES_WORK_BASE. */
+/*
+ * Returns memory for temporary use. The original returned the address of the first free
+ * slot, but not below the first RES_WORK_OFFSET bytes of the area, which the player's
+ * block takes. Here it is the work block, which no resource shares.
+ */
 void *x1_GameResourceGetFreeAddr(void) {
-    unsigned char *free_address = x1_GameResource[resource_get_free()].address;
+    return work_get(0);
+}
 
-    /* Fixed EE RAM addresses, like the resource buffers of GameResourceInit. */
-    if (free_address <= (unsigned char *)(RES_WORK_BASE - 1))
-        return (void *)RES_WORK_BASE;
-    return free_address;
+int x1_GameResourceGetFreeSize(void) {
+    return work_block != 0 ? work_bytes : 0;
 }
 
 /*
- * Returns the address of the first free slot larger than size. When no slot fits,
- * it sets the reload flag and returns RES_WORK_BASE.
+ * Returns memory for a screen that borrows the free part of the area. When the first free
+ * slot is not larger than size, it sets the reload flag: the original then handed out the
+ * area from RES_WORK_OFFSET on, over the resources loaded there.
  */
 unsigned char *x1_GameResourceWorkAlloc(int size) {
     int index;
@@ -1284,22 +1462,24 @@ unsigned char *x1_GameResourceWorkAlloc(int size) {
     do {
         if (entry->state == GAME_RESOURCE_FREE) {
             if (entry->size > size)
-                return entry->address;
+                return work_get(size);
             break;
         }
         index++;
         entry++;
     } while (index < GAME_RESOURCE_COUNT);
     GameResourceWorkReloadTable[0] = 1;
-    return (unsigned char *)RES_WORK_BASE;
+    x1_resource_limit_note("a borrow of %d bytes does not fit the free part of the area", size);
+    return work_get(size);
 }
 
 /*
- * Reloads the current scene after GameResourceWorkAlloc could not fit a block;
- * otherwise sets the map change fade.
+ * Reloads the current scene after GameResourceWorkAlloc could not fit a block.
+ * Otherwise sets the map change fade. The borrowed block damaged nothing here, so
+ * the reload is an option.
  */
 void x1_GameResourceWorkReload(void) {
-    if (GameResourceWorkReloadTable[0] != 0) {
+    if (GameResourceWorkReloadTable[0] != 0 && x1_resource_options.reload_after_borrow != 0) {
         x1_ACT_init();
         x1_GameResourceLoad(x1_GameLoopState.scene_id);
         return;
@@ -1308,84 +1488,158 @@ void x1_GameResourceWorkReload(void) {
 }
 
 /*
- * Carves size bytes (rounded up to 64) from the first free slot, splitting the slot
- * in two. Returns the address, or 0 when no slot is free.
+ * Takes size bytes (rounded up to 64) from the first free slot, splitting the slot
+ * in two. Returns the block, or 0 when no slot is free.
  */
 void *x1_GameResourceAlloc(int size) {
     int index;
+    int rest;
+    unsigned char *block;
 
     index = resource_get_free();
     if (index == -1)
         return 0;
 
     size = (size + 63) & ~63;
-    x1_GameResource[index + 1].address = x1_GameResource[index].address + size;
-    x1_GameResource[index + 1].size = x1_GameResource[index].size - size;
+    rest = x1_GameResource[index].size - size;
+    if (rest < 0)
+        x1_resource_limit_note("a block of %d bytes for slot %d, %d free", size, index, x1_GameResource[index].size);
+    block = x1_resource_alloc(size > RES_BLOCK_MIN ? (size_t)size : RES_BLOCK_MIN, "x1 resource block");
+    if (block == 0)
+        return 0;
+    x1_resource_free(x1_GameResource[index].address);
+    x1_GameResource[index].address = block;
     x1_GameResource[index].size = size;
     x1_GameResource[index].state = RES_TYPE_ALLOC;
     x1_GameResource[index].handle = x1_xglSRand();
-    return x1_GameResource[index].address;
+    /* The original wrote the entry behind the last one when the last slot was taken. */
+    if (index + 1 < GAME_RESOURCE_COUNT)
+        tail_place(index + 1, rest);
+    return block;
 }
 
 /*
  * Resizes the block at address to size (rounded up to 64) by taking or giving back
- * space from the following free slot. Returns address, or 0 when the block cannot grow.
+ * space from the following free slot. Returns the block, or 0 when it is not the last
+ * used slot. The original's block grew in place into the free area. Here a block that
+ * grows is a new allocation with the old contents, and the old one is freed.
  */
 void *x1_GameResourceRealloc(void *address, int size) {
     int index;
     int combined_size;
-    unsigned char *old_address;
+    size_t old_bytes;
+    unsigned char *block;
 
     index = x1_GameResourceGetIndex(address);
-    if (index < 0)
+    if (index < 0 || index + 1 >= GAME_RESOURCE_COUNT)
         return 0;
     if (x1_GameResource[index + 1].state == GAME_RESOURCE_FREE) {
         combined_size = x1_GameResource[index].size + x1_GameResource[index + 1].size;
         size = (size + 63) & ~63;
-        old_address = x1_GameResource[index].address;
+        if (size > combined_size)
+            x1_resource_limit_note("slot %d grows to %d bytes, %d free", index, size, combined_size);
+        old_bytes = zmem_block_size(address);
+        if ((size_t)size > old_bytes) {
+            block = x1_resource_alloc((size_t)size, "x1 resource block");
+            if (block == 0)
+                return 0;
+            memcpy(block, address, old_bytes);
+            x1_resource_free(address);
+            x1_GameResource[index].address = block;
+            address = block;
+        }
         x1_GameResource[index].size = size;
-        x1_GameResource[index + 1].address = old_address + size;
         x1_GameResource[index + 1].size = combined_size - size;
         return address;
     }
     return 0;
 }
 
-/*
- * Copies the next entry of the scene archive to address, extracting ARX-compressed
- * data, and returns its size. The first call also reads the archive header.
- */
-static int next_arc_size(void *address) {
-    u8 *source;
-    int size;
-    int remaining;
-    u32 *dst;
-    u32 *src;
+static u32 arc_word(u32 index) {
+    u32 value;
 
-    if (arcno == 0) {
-        dst = archeader;
-        src = arcfileaddr;
-        remaining = *arcfileaddr >> 2;
-        while (remaining >= 0) {
-            *dst = *src;
-            src++;
-            dst++;
-            remaining--;
+    memcpy(&value, arcfileaddr + (size_t)index * 4, sizeof(value));
+    return value;
+}
+
+/*
+ * Finds entry arcno of the open archive: where its bytes are and how many the archive
+ * stores for it. An archive starts with the size of its table in bytes and one end offset
+ * for each entry, counted from the first 64-byte boundary behind the table. Returns 0 when
+ * the table or the entry does not lie in the file.
+ */
+static int arc_entry(const u8 **source, int *stored) {
+    u32 table_bytes;
+    u32 data;
+    u32 begin;
+    u32 end;
+
+    if (arc_bytes < 8)
+        return 0;
+    table_bytes = arc_word(0);
+    data = (table_bytes + 0x40) & 0xFFFFFFC0u;
+    if (table_bytes > (u32)arc_bytes - 4 || data > (u32)arc_bytes || (u32)arcno >= table_bytes >> 2)
+        return 0;
+    begin = arcno == 0 ? 0 : arc_word((u32)arcno);
+    end = arc_word((u32)arcno + 1);
+    *source = arcfileaddr + data + begin;
+    *stored = (int)(end - begin);
+    if (*stored > 0 && (begin > (u32)arc_bytes - data || (u32)*stored > (u32)arc_bytes - data - begin))
+        return 0;
+    return 1;
+}
+
+/* The size that an entry of stored bytes has in memory: its own, or the expanded size of
+ * a packed stream. -1 for a packed stream with a header that the expander refuses. */
+static int arc_entry_size(const u8 *source, int stored, int *packed) {
+    u32 words[4] = {0, 0, 0, 0};
+
+    *packed = 0;
+    if (stored <= 0)
+        return stored;
+    memcpy(words, source, stored < 16 ? (size_t)(stored & ~3) : 16);
+    if (words[0] != ARX_SIGNATURE)
+        return stored;
+    *packed = 1;
+    if (stored < 16 || words[3] != 0 || words[1] > (u32)INT32_MAX - 3)
+        return -1;
+    return (int)words[1];
+}
+
+/*
+ * Takes the next entry of the scene archive: copies it to address, expanding packed
+ * data, and returns its size. With a null address it only returns the size. room is
+ * the number of bytes that address has. After the last entry the archive is closed and
+ * later loads read their own files again.
+ */
+static int next_arc_size(void *address, size_t room) {
+    const u8 *source = 0;
+    int stored = 0;
+    int packed = 0;
+    int size;
+    u32 count;
+
+    if (!arc_entry(&source, &stored)) {
+        zlog_write(log_channel(), ZLOG_ERROR, "entry %d of the scene archive does not lie in its %d bytes", arcno,
+                   arc_bytes);
+        arcfileaddr = 0;
+        return 0;
+    }
+    count = arc_word(0) >> 2;
+    size = arc_entry_size(source, stored, &packed);
+    if (size > 0 && address != 0) {
+        if ((((size_t)size + 3) & ~(size_t)3) > room) {
+            zlog_write(log_channel(), ZLOG_ERROR, "entry %d of the scene archive has %d bytes, the block %zu", arcno,
+                       size, room);
+        } else if (packed) {
+            size = x1_xglArxExtractBounded((u32 *)address, room & ~(size_t)3, (const u32 *)source,
+                                           (size_t)stored & ~(size_t)3);
+        } else {
+            memcpy(address, source, (size_t)size);
         }
-        size = archeader[1];
-        source = (u8 *)arcfileaddr + ((archeader[0] + 0x40) & 0xFFFFFFC0);
-    } else {
-        size = archeader[arcno + 1] - archeader[arcno];
-        source = (u8 *)arcfileaddr + ((archeader[0] + 0x40) & 0xFFFFFFC0u) + archeader[arcno];
     }
     arcno++;
-    if (size > 0) {
-        if (*(u32 *)source == ARX_SIGNATURE)
-            size = x1_xglArxExtract((u32 *)address, (u32 *)source);
-        else
-            memcpy(address, source, size);
-    }
-    if (archeader[0] >> 2 <= (u32)arcno)
+    if (count <= (u32)arcno)
         arcfileaddr = 0;
     return size;
 }
@@ -1393,7 +1647,8 @@ static int next_arc_size(void *address) {
 /* Returns the start of the next line, skipping blank characters and ";" comment lines. */
 static u8 *next_line(u8 *x1_cursor) {
     for (;;) {
-        while (*x1_cursor != '\n' && *x1_cursor != '\r')
+        /* The end of the text also ends a line: see GameResourceLoad. */
+        while (*x1_cursor != '\n' && *x1_cursor != '\r' && *x1_cursor != 0)
             x1_cursor++;
         while (*x1_cursor == ' ' || *x1_cursor == '\t' || *x1_cursor == '\n' || *x1_cursor == '\r')
             x1_cursor++;
@@ -1411,7 +1666,7 @@ static u8 *skip_space(u8 *x1_cursor) {
 /*
  * Matches the text at cursor against table, descending into alias tables, and
  * stores the resulting resource id in *id. Returns the input position after the
- * match; when nothing matches, *id is 0 and cursor is returned.
+ * match. When nothing matches, *id is 0 and cursor is returned.
  */
 static char *search_key(char *x1_cursor, ResourceKeyEntry *table, int *id) {
     ResourceKeyEntry *record = table;
@@ -1581,7 +1836,7 @@ map_name_found:
 }
 
 /* Parses a model key and loads it as a model resource. */
-static char *command_loadact(int command, char *x1_cursor, int mode) {
+static char *command_loadact(int command, char *x1_cursor) {
     int resource_id = 0;
     char *next_cursor = search_key(x1_cursor, model, &resource_id);
 
@@ -1590,7 +1845,7 @@ static char *command_loadact(int command, char *x1_cursor, int mode) {
 }
 
 /* Parses a model key and loads its face variant (the key plus RES_ID_FACE). */
-static char *command_loadface(int command, char *x1_cursor, int mode) {
+static char *command_loadface(int command, char *x1_cursor) {
     int resource_id = 0;
     char *next_cursor = search_key(x1_cursor, model, &resource_id);
 
@@ -1649,9 +1904,12 @@ static char *command_loadmot(int command, char *x1_cursor) {
     foot_step = motion_id;
     motion_id = 0;
     {
-        ActorResource *resource = x1_RES_loadFile(command, RES_TYPE_MOTION_NAMED, (int)name, 0);
+        ActorResource *resource = x1_RES_loadFileName(command, RES_TYPE_MOTION_NAMED, name, 0);
 
-        resource->foot_step_no = foot_step;
+        /* The number goes into byte 6 of the motion pack file, which no pack on the disc
+         * uses. The original wrote it also when the pack was missing, to address 6. */
+        if (resource != 0)
+            resource->foot_step_no = foot_step;
     }
     return x1_cursor;
 }
@@ -1668,10 +1926,9 @@ u8 x1_RES_GetFootStepNo(Actor *x1_actor) {
 }
 
 /* Parses a decimal id and loads it as a texture resource. */
-static char *command_loadtex(int command, char *x1_cursor, int mode) {
+static char *command_loadtex(int command, char *x1_cursor) {
     int resource_id = 0;
 
-    (void)mode;
     if ((unsigned char)((unsigned char)x1_cursor[0] + 0xD0) < 10) {
         do {
             int digit;
@@ -1689,10 +1946,9 @@ static char *command_loadtex(int command, char *x1_cursor, int mode) {
 }
 
 /* Parses a decimal id and loads it as a movie resource. */
-static char *command_loadmovie(int command, char *x1_cursor, int mode) {
+static char *command_loadmovie(int command, char *x1_cursor) {
     int resource_id = 0;
 
-    (void)mode;
     if ((unsigned char)((unsigned char)x1_cursor[0] + 0xD0) < 10) {
         do {
             int digit;
@@ -1709,17 +1965,43 @@ static char *command_loadmovie(int command, char *x1_cursor, int mode) {
     return x1_cursor;
 }
 
-/* Loads the effect named effect_name into address, from the archive when one is open. */
-static void command_loadeffect_sub(int type, char *effect_name, void *address) {
+/*
+ * Loads the effect named effect_name into the effect library's memory, from the archive
+ * when one is open. Nothing stays in the slot. The original expanded the archive entry at
+ * the slot's address and the library copied it from there. Here the entry is expanded
+ * into a block of its own that lives until the library has its copy.
+ */
+static int command_loadeffect_sub(int type, int resource_id, const char *effect_name) {
+    char name[256];
+
+    strncpy(name, effect_name, sizeof(name) - 1);
+    name[sizeof(name) - 1] = 0;
     if (arcfileaddr != 0) {
-        x1_sefLoadMemoryEffectCfName(address, effect_name, next_arc_size(address));
-        return;
+        const u8 *source = 0;
+        int stored = 0;
+        int packed = 0;
+        int size = 0;
+        size_t room = 0;
+        void *stage = 0;
+
+        if (arc_entry(&source, &stored))
+            size = arc_entry_size(source, stored, &packed);
+        if (size > 0) {
+            room = ((size_t)size + 15) & ~(size_t)15;
+            stage = x1_resource_alloc(room, "x1 effect file of the scene archive");
+        }
+        size = next_arc_size(stage, room);
+        x1_sefLoadMemoryEffectCfName(stage, name, stage != 0 ? size : 0);
+        x1_resource_free(stage);
+        return 0;
     }
-    x1_sefLoadEffectCfName((int)address, effect_name);
+    /* The first argument was the slot's address, which the effect library does not use. */
+    x1_sefLoadEffectCfName(0, name);
+    return 0;
 }
 
 /* Parses an effect name up to the next blank and loads it as an effect resource. */
-static char *command_loadeffect(int command, char *x1_cursor, int mode) {
+static char *command_loadeffect(int command, char *x1_cursor) {
     char effect_name[256];
     char *dst;
     int character;
@@ -1735,22 +2017,31 @@ static char *command_loadeffect(int command, char *x1_cursor, int mode) {
         } while ((u8)character != ' ' && (u8)character != '\t' && (u8)character != '\n' && (u8)character != '\r');
     }
     *dst = 0;
-    x1_RES_loadFile(command, RES_TYPE_EFFECT, (int)effect_name, (int)command_loadeffect_sub);
+    res_load(command, RES_TYPE_EFFECT, 0, effect_name, command_loadeffect_sub);
     return x1_cursor;
 }
 
-/* Loads the enemy preset into the preset address, from the archive when one is open. */
-static int command_loadene_sub(int type, const char *name, void *address) {
-    if (arcfileaddr != 0)
-        next_arc_size(x1_AdrsEnemyPreset);
-    else
+/* Loads the enemy preset into the preset buffer, from the archive when one is open. Nothing
+ * stays in the slot. */
+static int command_loadene_sub(int type, int resource_id, const char *name) {
+    if (arcfileaddr != 0) {
+        /* The entry has to fit what is left of the allocation that holds the buffer. */
+        const unsigned char *preset = x1_AdrsEnemyPreset;
+        const unsigned char *block = zmem_block_base(preset);
+        size_t room = block != 0 ? zmem_block_size(preset) - (size_t)(preset - block) : 0;
+
+        if (room == 0)
+            zlog_write(log_channel(), ZLOG_ERROR, "the enemy preset buffer is not an allocation of the game's memory");
+        next_arc_size(room != 0 ? x1_AdrsEnemyPreset : 0, room);
+    } else {
         x1_Enemy_LoadPreset(x1_AdrsEnemyPreset, name);
+    }
 
     return 0;
 }
 
 /* Parses an enemy preset name and loads it as an enemy preset resource. */
-static char *command_loadene(int command, char *x1_cursor, int mode) {
+static char *command_loadene(int command, char *x1_cursor) {
     char name[256];
     char *dst = name;
     int character = (u8)*x1_cursor;
@@ -1765,7 +2056,7 @@ static char *command_loadene(int command, char *x1_cursor, int mode) {
         }
     }
     *dst = 0;
-    x1_RES_loadFile(command, RES_TYPE_ENEMY_PRESET, (int)name, (int)&command_loadene_sub);
+    res_load(command, RES_TYPE_ENEMY_PRESET, 0, name, command_loadene_sub);
     return x1_cursor;
 }
 
@@ -1773,7 +2064,7 @@ static char *command_loadene(int command, char *x1_cursor, int mode) {
  * Parses a script name, appends ".evt" to the current scene directory, and loads
  * and runs it unless flag 0x40 is set.
  */
-static char *command_script(int command, char *x1_cursor, int mode) {
+static char *command_script(int command, char *x1_cursor) {
     char script_name[256];
     char *dst;
     const char *path;
@@ -1808,21 +2099,24 @@ static char *command_script(int command, char *x1_cursor, int mode) {
     return x1_cursor;
 }
 
-static char *command_player(int command, char *x1_cursor, int mode) {
+static char *command_player(int command, char *x1_cursor) {
     x1_GameCfPlayerLoadResource(0);
     return x1_cursor;
 }
 
 /*
- * Allocates the slot for resource_id when it is empty, otherwise reallocates it.
- * Returns result.
+ * Takes an empty block as the first free slot when the slot behind resource_id is not in
+ * use, otherwise cuts the block of resource_id to no bytes. Returns the cursor.
  */
-static int command_dummy(int resource_id, int result) {
+static char *command_dummy(int resource_id, char *x1_cursor) {
+    /* The original read the entry behind the table for the last slot. */
+    if (resource_id < 0 || resource_id + 1 >= GAME_RESOURCE_COUNT)
+        return x1_cursor;
     if (x1_GameResource[resource_id + 1].address == 0)
         x1_GameResourceAlloc(0);
     else
         x1_GameResourceRealloc(x1_GameResource[resource_id].address, 0);
-    return result;
+    return x1_cursor;
 }
 
 /*
@@ -1831,7 +2125,7 @@ static int command_dummy(int resource_id, int result) {
  */
 void x1_RES_GetLeaderSeName(char *dst) {
     struct SaveDataLeaderSeIndex *save = (struct SaveDataLeaderSeIndex *)x1_SaveData;
-    const char *src = tbl_1_00366470[save->leader_se_index];
+    const char *src = leader_se_prefixes[save->leader_se_index];
     char *out = dst;
     u8 second;
 
@@ -1860,7 +2154,9 @@ void x1_RES_GetMapEnvSeName(char *name) {
  * Parses the foot-step, environment and sequence fields of a loadse command, separated
  * by blanks or commas. Loads the matching effect banks and sequence.
  */
-static u8 *command_loadse(int command, u8 *x1_cursor) {
+static char *command_loadse(int command, char *script_cursor) {
+    u8 *x1_cursor = (u8 *)script_cursor;
+    int room;
     char sound_name[0x40];
     char sequence_name[0x40];
     char path[0x100];
@@ -1876,6 +2172,9 @@ static u8 *command_loadse(int command, u8 *x1_cursor) {
     void *second_address;
 
     address = x1_GameResourceGetFreeAddr();
+    room = x1_GameResourceGetFreeSize();
+    if (address == 0)
+        return (char *)x1_cursor;
     name_end = sound_name;
     for (;;) {
         character = *x1_cursor;
@@ -1960,13 +2259,13 @@ environment_name_done:
         file_id = x1_SoundWork.effect_banks[SOUND_BANK_ENV].handle;
         ((SoundLoadBuffer *)address)->sequence_id = file_id;
         if (arcfileaddr != 0) {
-            first_size = next_arc_size((void *)address);
-            second_address = (void *)(address + first_size);
-            second_size = next_arc_size(second_address);
+            first_size = next_arc_size((void *)address, (size_t)room);
+            second_address = (void *)(address + (first_size > 0 ? first_size : 0));
+            second_size = next_arc_size(second_address, (size_t)(room - (first_size > 0 ? first_size : 0)));
         } else {
             sprintf(path, x1_soundSwdPathFormat, env_name);
             first_size = x1_xglCdReadFile(path, address, 0, 0);
-            second_address = address + first_size;
+            second_address = address + (first_size > 0 ? first_size : 0);
             sprintf(path, x1_soundSedPathFormat, env_name);
             second_size = x1_xglCdReadFile(path, second_address, 0, 0);
         }
@@ -1993,14 +2292,14 @@ environment_name_done:
             x1_xglSoundSendEffect(address, second_address, SOUND_BANK_ENV);
     }
 
-    /* A "." sequence name sends no sequence; any other name loads and sends its SMD. */
+    /* A "." sequence name sends no sequence. Any other name loads and sends its SMD. */
     if (sequence_name[0] != 0) {
         if (sequence_name[0] == '.') {
             x1_xglSoundSendSmd(0);
         } else {
             int size;
             if (arcfileaddr != 0) {
-                size = next_arc_size(address);
+                size = next_arc_size(address, (size_t)room);
             } else {
                 sprintf(path, x1_soundSmdPathFormat, sequence_name);
                 size = x1_xglCdReadFile(path, address, 0, 0);
@@ -2012,15 +2311,17 @@ environment_name_done:
             }
         }
     }
-    return x1_cursor;
+    return (char *)x1_cursor;
 }
 
 /*
  * Parses a list of sequence names, one per sequence slot, and sends each loaded
- * sequence to its slot. A "+" prefix sets normal volume; a "-" prefix skips the send
+ * sequence to its slot. A "+" prefix sets normal volume. A "-" prefix skips the send
  * when that sequence is already playing in the slot.
  */
-static u8 *command_loadsmd(int command, u8 *x1_cursor) {
+static char *command_loadsmd(int command, char *script_cursor) {
+    u8 *x1_cursor = (u8 *)script_cursor;
+    int room;
     char name[0x40];
     char path[0x100];
     s16 character;
@@ -2030,6 +2331,9 @@ static u8 *command_loadsmd(int command, u8 *x1_cursor) {
 
     sequence_index = 0;
     address = x1_GameResourceGetFreeAddr();
+    room = x1_GameResourceGetFreeSize();
+    if (address == 0)
+        return (char *)x1_cursor;
     first_character = *x1_cursor;
     if ((u8)first_character != '\n' && (u8)first_character != '\r') {
         int separator_value;
@@ -2071,7 +2375,7 @@ static u8 *command_loadsmd(int command, u8 *x1_cursor) {
             *name_end = '\0';
             ((SoundLoadBuffer *)address)->sequence_id = sequence_id;
             if (arcfileaddr != 0) {
-                file_size = next_arc_size((void *)address);
+                file_size = next_arc_size((void *)address, (size_t)room);
             } else {
                 const char *sequence_format = x1_soundSmdPathFormat;
 
@@ -2107,7 +2411,7 @@ static u8 *command_loadsmd(int command, u8 *x1_cursor) {
             sequence_index++;
         } while (separator_value != '\n' && separator_value != '\r');
     }
-    return x1_cursor;
+    return (char *)x1_cursor;
 }
 
 /* Parses a movie name, appends ".pss", and plays it in the given mode. */
@@ -2147,7 +2451,7 @@ static char *command_mpeg2(int command, char *x1_cursor) {
     return command_mpeg2_core(command, x1_cursor, MPEG2_MODE_NORMAL);
 }
 
-static char *command_mpeg2battle(int command, char *x1_cursor, int mode) {
+static char *command_mpeg2battle(int command, char *x1_cursor) {
     x1_SCRIPT_fade(2);
     return command_mpeg2_core(command, x1_cursor, MPEG2_MODE_BATTLE);
 }
@@ -2156,12 +2460,12 @@ static char *command_mpeg2nofade(int command, char *x1_cursor) {
     return command_mpeg2_core(command, x1_cursor, MPEG2_MODE_NOFADE);
 }
 
-static char *command_event2battle(int command, char *x1_cursor, int mode) {
+static char *command_event2battle(int command, char *x1_cursor) {
     x1_SCRIPT_frameLock2Battle();
     return x1_cursor;
 }
 
-static char *command_player_lock(int command, char *x1_cursor, int mode) {
+static char *command_player_lock(int command, char *x1_cursor) {
     x1_GameLoopState.flags |= GAME_LOOP_FLAG_PLAYER_LOCK;
     return x1_cursor;
 }
@@ -2181,6 +2485,7 @@ static char *command_enenpcse(int command, char *x1_cursor, int mode) {
     unsigned char *address;
     int first_size;
     int second_size;
+    int room;
     void *second_address;
 
     resource_id = 0;
@@ -2219,6 +2524,9 @@ static char *command_enenpcse(int command, char *x1_cursor, int mode) {
 
     /* Use the first free enemy sound slot, or the last one when all are taken. */
     address = x1_GameResourceGetFreeAddr();
+    room = x1_GameResourceGetFreeSize();
+    if (address == 0)
+        return next;
     for (slot = 0; slot < ENEMY_SE_BANK_COUNT - 1; slot++) {
         if (EnemySeBank[slot].id == 0)
             break;
@@ -2226,12 +2534,15 @@ static char *command_enenpcse(int command, char *x1_cursor, int mode) {
     EnemySeBank[slot].id = resource_id;
     EnemySeBank[slot].type = mode;
     EnemySeBank[slot].foot = motion_id;
-    strcpy(EnemySeBank[slot].name, name);
+    /* The record has 16 bytes for the name. The original copied a longer name over the
+     * records behind it. */
+    strncpy(EnemySeBank[slot].name, name, sizeof(EnemySeBank[slot].name) - 1);
+    EnemySeBank[slot].name[sizeof(EnemySeBank[slot].name) - 1] = 0;
 
     if (arcfileaddr != 0) {
-        first_size = next_arc_size(address);
-        second_address = address + first_size;
-        second_size = next_arc_size(second_address);
+        first_size = next_arc_size(address, (size_t)room);
+        second_address = address + (first_size > 0 ? first_size : 0);
+        second_size = next_arc_size(second_address, (size_t)(room - (first_size > 0 ? first_size : 0)));
         if (first_size != 0 && second_size != 0)
             x1_xglSoundSendEffect(address, second_address, slot + SOUND_BANK_ENEMY_BASE);
     } else {
@@ -2240,23 +2551,22 @@ static char *command_enenpcse(int command, char *x1_cursor, int mode) {
     return next;
 }
 
-static char *command_enese(int command, char *x1_cursor, int mode) {
+static char *command_enese(int command, char *x1_cursor) {
     return command_enenpcse(command, x1_cursor, ENEMY_SE_ENEMY);
 }
 
-static char *command_npcse(int command, char *x1_cursor, int mode) {
+static char *command_npcse(int command, char *x1_cursor) {
     return command_enenpcse(command, x1_cursor, ENEMY_SE_NPC);
 }
 
-static char *command_disk(int command, char *x1_cursor, int mode) {
+static char *command_disk(int command, char *x1_cursor) {
     x1_GameDiskChange((unsigned char)x1_cursor[0] - '0');
     return x1_cursor;
 }
 
-static char *command_save(int command, char *x1_cursor, int mode) {
+static char *command_save(int command, char *x1_cursor) {
     int save_number = 0;
 
-    (void)mode;
     if ((unsigned char)((unsigned char)x1_cursor[0] + 0xD0) < 10) {
         do {
             int digit = (unsigned char)x1_cursor[0];
@@ -2273,8 +2583,80 @@ static char *command_save(int command, char *x1_cursor, int mode) {
 }
 
 /*
+ * Reads the script of a scene into scene_txt_buffer. A script longer than the buffer is
+ * refused: the original read it over the data behind the buffer. Returns 0 when the file
+ * is missing or too long.
+ */
+static int scene_text_read(const char *path, int mode) {
+    int size = x1_xglCdGetFileSize(path);
+
+    if (size > SCENE_TXT_SIZE) {
+        zlog_write(log_channel(), ZLOG_ERROR, "%s has %d bytes, a resource script has at most %d", path, size,
+                   SCENE_TXT_SIZE);
+        return 0;
+    }
+    if (size <= 0)
+        return 0;
+    x1_xglCdReadFile(path, scene_txt_buffer.text, mode, 1);
+    return 1;
+}
+
+/*
+ * Reads the scene archive at path, of archive_size bytes, into an allocation of its own.
+ * The original read it to the top of memory, below the end by its size in whole sectors.
+ */
+static void scene_archive_read(const char *path, int archive_size, int mode) {
+    arc_block = x1_resource_alloc(round_sector(archive_size), "x1 scene archive");
+    arc_bytes = arc_block != 0 ? archive_size : 0;
+    if (arc_block != 0)
+        x1_xglCdReadFile(path, arc_block, mode, 1);
+}
+
+/*
+ * The scene archive reader by itself, for tools and tests: opens the archive at path in
+ * place of the one in use, and returns the number of its entries, or 0 when there is no
+ * such file. While it is open, the loaders take their files from it, as during a scene
+ * load.
+ */
+int x1_RES_arcOpen(const char *path) {
+    int size;
+
+    arc_release();
+    arcno = 0;
+    size = x1_xglCdGetFileSize(path);
+    if (size <= 0)
+        return 0;
+    scene_archive_read(path, size, 0);
+    arcfileaddr = arc_block;
+    return x1_RES_arcLeft();
+}
+
+/* Number of entries that the open archive still has. 0 when none is open. */
+int x1_RES_arcLeft(void) {
+    u32 count;
+
+    if (arcfileaddr == 0 || arc_bytes < 4)
+        return 0;
+    count = arc_word(0) >> 2;
+    return count > (u32)arcno ? (int)(count - (u32)arcno) : 0;
+}
+
+/* Takes the next entry: copies it to address, which has room bytes, and returns its size.
+ * A null address only returns the size. -1 when no archive is open. */
+int x1_RES_arcNext(void *address, int room) {
+    if (arcfileaddr == 0)
+        return -1;
+    return next_arc_size(address, room > 0 ? (size_t)room : 0);
+}
+
+void x1_RES_arcClose(void) {
+    arc_release();
+}
+
+/*
  * Reads the scene script of scene_number. When its archive (the same name with an
- * "a" extension) exists, preloads it near the top of EE RAM for GameResourceLoad.
+ * "a" extension) exists, reads it ahead of time for GameResourceLoad. Both reads run
+ * in the background.
  */
 void x1_GameResourcePreLoad(int scene_number) {
     char path[256];
@@ -2282,27 +2664,23 @@ void x1_GameResourcePreLoad(int scene_number) {
     int archive_size;
 
     archive_path = RES_getScenePath(path, scene_number);
-    arcfilepreload = 0;
+    arc_release();
     if (x1_xglCdGetFileSize(path) > 0) {
-        x1_xglCdReadFile(path, scene_txt_buffer.text, 1, 1);
+        scene_text_read(path, 1);
 
         archive_path[0] = 'a';
         archive_path[1] = '\0';
         archive_size = x1_xglCdGetFileSize(path);
         if (archive_size > 0) {
-            arcfilepreload = EE_RAM_END - ((archive_size + 2047) & -2048);
-            x1_xglCdReadFile(path, (void *)arcfilepreload, 1, 1);
+            scene_archive_read(path, archive_size, 1);
+            arcfilepreload = arc_block != 0;
         }
     }
 }
 
-static void readreq(const char *name, void *buffer) {
-    x1_xglCdReadFile(name, buffer, 0, 1);
-}
-
 /*
  * Loads the resources of scene_id: reads its script and archive (or uses the
- * preloaded archive), then runs each command line of the script up to #end.
+ * archive that was read ahead), then runs each command line of the script up to #end.
  */
 void x1_GameResourceLoad(int scene_id) {
     char path[0x100];
@@ -2313,18 +2691,22 @@ void x1_GameResourceLoad(int scene_id) {
     arcno = 0;
     x1_GameLoopState.scene_id = scene_id;
     if (arcfilepreload != 0) {
-        arcfileaddr = (u32 *)arcfilepreload;
+        /* The reads that GameResourcePreLoad started have to be complete. The original
+         * left that to its caller. */
+        while (x1_xglCdSync() != 0)
+            x1_xglSleep();
+        arcfileaddr = arc_block;
     } else {
+        arc_release();
         scene_txt_buffer.header.signature = SCENE_TXT_EMPTY_FILL;
-        arcfileaddr = 0;
         extension = RES_getScenePath(path, scene_id);
-        readreq(path, scene_txt_buffer.text);
+        scene_text_read(path, 0);
         *extension++ = 'a';
         *extension = '\0';
         file_size = x1_xglCdGetFileSize(path);
         if (file_size > 0) {
-            arcfileaddr = (u32 *)(EE_RAM_END - ((file_size + 0x7FF) & ~0x7FF));
-            x1_xglCdReadFile(path, arcfileaddr, 0, 1);
+            scene_archive_read(path, file_size, 0);
+            arcfileaddr = arc_block;
         }
     }
 
@@ -2337,10 +2719,15 @@ void x1_GameResourceLoad(int scene_id) {
         for (;;) {
             GameResourceCommand *entry;
 
+            /* A script whose text ends without #end stops here. The original read on
+             * behind its buffer. */
+            if (*x1_cursor == 0 || x1_cursor >= scene_txt_buffer.text + SCENE_TXT_SIZE)
+                break;
             if (*x1_cursor == '#') {
                 if (x1_cursor[1] == 'e' && x1_cursor[2] == 'n' && x1_cursor[3] == 'd')
                     break;
-                continue;
+                /* Any other line that starts with # is skipped. The original stayed on
+                 * such a line for ever. No script on the disc has one. */
             } else {
                 resource_id = 0;
                 x1_cursor = skip_space(x1_cursor);
@@ -2386,16 +2773,69 @@ void x1_GameResourceLoad(int scene_id) {
             }
             x1_cursor = next_line(x1_cursor);
         }
-        arcfileaddr = 0;
-        arcfilepreload = 0;
     }
+    /* The archive is closed and its memory freed. The original closed it only after a
+     * script that it could run, and an archive without one stayed open for later loads. */
+    arc_release();
+}
+
+static void readreq(const char *name, void *buffer) {
+    x1_xglCdReadFile(name, buffer, 0, 1);
+}
+
+/* The place at offset of the block that is being loaded, or null while it is measured. */
+static u8 *res_at(size_t offset) {
+    return res_block.base != 0 ? res_block.base + offset : 0;
+}
+
+/* Notes that the block needs its bytes up to end. */
+static void res_need(size_t end) {
+    if (end > res_block.real_end)
+        res_block.real_end = end;
+}
+
+static size_t round_16(int size) {
+    return ((size_t)size + 15) & ~(size_t)15;
+}
+
+/* A read writes whole sectors, as the original did. */
+static size_t round_sector(int size) {
+    return ((size_t)size + RES_SECTOR - 1) & ~(size_t)(RES_SECTOR - 1);
+}
+
+/* The next entry of the scene archive, placed at offset of the block. Returns its size. */
+static int arc_fetch(size_t offset) {
+    int size = next_arc_size(res_at(offset), res_block.base != 0 ? res_block.bytes - offset : 0);
+
+    if (size > 0)
+        res_need(offset + round_16(size));
+    return size;
 }
 
 /*
- * Reads the map file name with suffix from the map directory into buffer, using the
- * dummy map file when it is missing. Returns the file size.
+ * One file of a resource, placed at offset of the block: the next entry of the scene
+ * archive when one is open, the file at path otherwise. Returns the size, which is 0 or
+ * less when there is no such file.
  */
-static int RES_loadFileSubMapSub(char *name, const char *suffix, void *buffer) {
+static int res_fetch(const char *path, size_t offset) {
+    int size;
+
+    if (arcfileaddr != 0)
+        return arc_fetch(offset);
+    size = x1_xglCdGetFileSize(path);
+    if (size > 0) {
+        res_need(offset + round_sector(size));
+        if (res_block.base != 0)
+            readreq(path, res_at(offset));
+    }
+    return size;
+}
+
+/*
+ * Reads the map file name with suffix from the map directory to offset of the block,
+ * using the dummy map file when it is missing. Returns the file size.
+ */
+static int RES_loadFileSubMapSub(char *name, const char *suffix, size_t offset) {
     char path[0x100];
     char *dst = path;
     char *fallback_dst;
@@ -2403,7 +2843,7 @@ static int RES_loadFileSubMapSub(char *name, const char *suffix, void *buffer) {
     const char *fallback_cursor;
     int size;
 
-    prefix_cursor = x1_MAP_getPath(name);
+    prefix_cursor = x1_MAP_getPath();
     while (*prefix_cursor != 0) {
         *dst++ = *prefix_cursor++;
     }
@@ -2432,69 +2872,91 @@ static int RES_loadFileSubMapSub(char *name, const char *suffix, void *buffer) {
         *fallback_dst = 0;
         size = x1_xglCdGetFileSize(path);
     }
-    readreq(path, buffer);
+    /* The original asked for the read even when neither file existed. */
+    if (size > 0) {
+        res_need(offset + round_sector(size));
+        if (res_block.base != 0)
+            readreq(path, res_at(offset));
+    }
     return size;
 }
 
+/* One file of a map: the next archive entry, or the map's file with this suffix. */
+static int map_fetch(char *map_name, const char *suffix, size_t offset) {
+    if (arcfileaddr != 0)
+        return arc_fetch(offset);
+    return RES_loadFileSubMapSub(map_name, suffix, offset);
+}
+
 /*
- * Loads the lex, texture, id and think files of the map scene_id into end_address,
- * each aligned to 16 bytes. Returns the total size of the map block.
+ * Loads the lex, texture, id and think files of the map scene_id into the block behind
+ * its header, each aligned to 16 bytes. Returns the size of the map block as the original
+ * counted it, with its header of RES_MAP_HEADER_ORIGINAL_BYTES.
  */
-static int RES_loadFileSubMap(u8 *end_address, int scene_id) {
+static int RES_loadFileSubMap(int scene_id) {
     char *map_name;
-    SubMapLoadState *state = (void *)end_address;
+    SubMapLoadState *state = (SubMapLoadState *)res_at(0);
+    size_t at = (sizeof(SubMapLoadState) + 15) & ~(size_t)15;
+    int logical = RES_MAP_HEADER_ORIGINAL_BYTES;
     int file_size;
     char path[0x100];
 
-    state->matrix = state->matrix_storage;
-    x1_xglMatrixUnit(state->matrix);
-    end_address = (u8 *)(state->matrix + 4);
+    res_need(at);
+    if (state != 0) {
+        state->matrix = state->matrix_storage;
+        x1_xglMatrixUnit(state->matrix);
+    }
     map_name = x1_MapGetName(scene_id);
-    state->lex_file = end_address;
 
-    if (arcfileaddr != 0)
-        file_size = next_arc_size(end_address);
-    else
-        file_size = RES_loadFileSubMapSub(map_name, x1_lexSuffix, end_address);
-    end_address = (u8 *)(((u32)end_address + file_size + 0xF) & ~0xF);
-    state->texture_file = end_address;
-
-    if (arcfileaddr != 0)
-        file_size = next_arc_size(end_address);
-    else
-        file_size = RES_loadFileSubMapSub(map_name, x1_xtxSuffix, end_address);
-    if (file_size <= 0) {
-        state->texture_file = 0;
-    } else {
-        end_address = (u8 *)(((u32)end_address + file_size + 0xF) & ~0xF);
+    file_size = map_fetch(map_name, x1_lexSuffix, at);
+    if (state != 0)
+        state->lex_file = res_at(at);
+    if (file_size > 0) {
+        at += round_16(file_size);
+        logical += (int)round_16(file_size);
     }
-    state->id_file = end_address;
 
-    if (arcfileaddr != 0)
-        file_size = next_arc_size(end_address);
-    else
-        file_size = RES_loadFileSubMapSub(map_name, x1_idSuffix, end_address);
-    if (file_size <= 0) {
-        state->id_file = 0;
-    } else {
-        end_address = (u8 *)(((u32)end_address + file_size + 0xF) & ~0xF);
+    file_size = map_fetch(map_name, x1_xtxSuffix, at);
+    if (state != 0)
+        state->texture_file = file_size > 0 ? res_at(at) : 0;
+    if (file_size > 0) {
+        at += round_16(file_size);
+        logical += (int)round_16(file_size);
     }
-    state->think_file = end_address;
+
+    file_size = map_fetch(map_name, x1_idSuffix, at);
+    if (state != 0)
+        state->id_file = file_size > 0 ? res_at(at) : 0;
+    if (file_size > 0) {
+        at += round_16(file_size);
+        logical += (int)round_16(file_size);
+    }
 
     if (X1_OVERLAY_CALL(1, x1_dataThinkNameGet)(path, scene_id) != 0) {
-        if (arcfileaddr != 0)
-            file_size = next_arc_size(state->think_file);
-        else
-            file_size = x1_xglCdReadFile(path, state->think_file, 0, 1);
+        if (arcfileaddr != 0) {
+            file_size = arc_fetch(at);
+        } else {
+            /* The size of a finished read is the file's size in whole sectors. */
+            file_size = x1_xglCdGetFileSize(path);
+            if (file_size > 0) {
+                file_size = (int)round_sector(file_size);
+                res_need(at + (size_t)file_size);
+                if (res_block.base != 0)
+                    file_size = x1_xglCdReadFile(path, res_at(at), 0, 1);
+            } else if (file_size < 0) {
+                file_size = -1;
+            }
+        }
     } else {
         file_size = -1;
     }
-    if (file_size <= 0) {
-        state->think_file = 0;
-    } else {
-        end_address = (u8 *)(((u32)end_address + file_size + 0xF) & ~0xF);
+    if (state != 0)
+        state->think_file = file_size > 0 ? res_at(at) : 0;
+    if (file_size > 0) {
+        at += round_16(file_size);
+        logical += (int)round_16(file_size);
     }
-    return (u32)end_address - (u32)state;
+    return logical;
 }
 
 /*
@@ -2675,10 +3137,12 @@ void x1_RES_GetMdlFileName(char *dst, int selector) {
 }
 
 /*
- * Loads one resource of the type in the low 16 bits of callback into address.
- * Returns the number of bytes it occupies, or 0 or less when its file is missing.
+ * Loads one resource of the type in the low 16 bits of callback into the block that
+ * res_block describes, or measures it while that block has no memory yet. Returns the
+ * number of bytes the resource took in the original's area, or 0 or less when its file
+ * is missing.
  */
-static int RES_loadFileSub(int callback, int resource_id, void *address) {
+static int RES_loadFileSub(int callback, int resource_id, const char *resource_name) {
     char single_path[256];
     char model_path[256];
     char motion_path[256];
@@ -2701,97 +3165,75 @@ static int RES_loadFileSub(int callback, int resource_id, void *address) {
         single_end = single_path;
         while (*single_end != 0)
             single_end++;
-        if (arcfileaddr != 0) {
-            size = next_arc_size(address);
-            break;
-        }
         __builtin_memcpy(single_end, x1_jntSuffix, 5);
-        size = x1_xglCdGetFileSize(single_path);
-        if (size > 0)
-            readreq(single_path, address);
+        size = res_fetch(single_path, 0);
         break;
     }
-    /* A model block is its lex file, then its texture file (not for face ids), then its joint file. */
+    /* A model block is its header, its lex file, then its texture file (not for face ids), then its joint file. */
     case RES_TYPE_MODEL:
     case RES_TYPE_MODEL_NO_JOINTS: {
         char *model_end;
-        u8 *next;
-        ResourceFileSet *files;
+        size_t at = sizeof(ResourceFileSet);
+        int logical = RES_FILE_SET_ORIGINAL_BYTES;
+        ResourceFileSet *files = (ResourceFileSet *)res_at(0);
 
-        next = (u8 *)address + 16;
+        res_need(at);
         x1_RES_GetMdlFileName(model_path, resource_id);
         model_end = model_path;
         while (*model_end != 0)
             model_end++;
-        files = address;
-        files->first_file = 0;
-        files->second_file = 0;
-        files->third_file = 0;
-        if (arcfileaddr != 0) {
-            size = next_arc_size(next);
-            if (size <= 0)
-                break;
-        } else {
-            __builtin_memcpy(model_end, x1_lexSuffix, 5);
-            size = x1_xglCdGetFileSize(model_path);
-            if (size <= 0)
-                break;
-            readreq(model_path, next);
+        if (files != 0) {
+            files->first_file = 0;
+            files->second_file = 0;
+            files->third_file = 0;
         }
-        files->first_file = next;
-        next += (size + 15) & ~15;
+        __builtin_memcpy(model_end, x1_lexSuffix, 5);
+        size = res_fetch(model_path, at);
+        if (size <= 0)
+            break;
+        if (files != 0)
+            files->first_file = res_at(at);
+        at += round_16(size);
+        logical += (int)round_16(size);
         if ((resource_id & RES_ID_FACE_MASK) == 0) {
-            if (arcfileaddr != 0) {
-                size = next_arc_size(next);
-            } else {
-                __builtin_memcpy(model_end, x1_xtxSuffix, 5);
-                size = x1_xglCdGetFileSize(model_path);
-                if (size > 0)
-                    readreq(model_path, next);
-            }
+            __builtin_memcpy(model_end, x1_xtxSuffix, 5);
+            size = res_fetch(model_path, at);
             if (size > 0) {
-                files->second_file = next;
-                next += (size + 15) & ~15;
+                if (files != 0)
+                    files->second_file = res_at(at);
+                at += round_16(size);
+                logical += (int)round_16(size);
             }
         }
         if (type == RES_TYPE_MODEL) {
-            if (arcfileaddr != 0) {
-                size = next_arc_size(next);
-            } else {
-                __builtin_memcpy(model_end, x1_jntSuffix, 5);
-                size = x1_xglCdGetFileSize(model_path);
-                if (size > 0)
-                    readreq(model_path, next);
-            }
+            __builtin_memcpy(model_end, x1_jntSuffix, 5);
+            size = res_fetch(model_path, at);
             if (size > 0) {
-                files->third_file = next;
-                next += (size + 15) & ~15;
+                if (files != 0)
+                    files->third_file = res_at(at);
+                at += round_16(size);
+                logical += (int)round_16(size);
             }
         }
-        size = (u32)next - (u32)address;
+        size = logical;
         break;
     }
-    case RES_TYPE_MAP: size = RES_loadFileSubMap(address, resource_id); break;
+    case RES_TYPE_MAP: size = RES_loadFileSubMap(resource_id); break;
     case RES_TYPE_MOTION:
-        if (arcfileaddr != 0) {
-            size = next_arc_size(address);
-            break;
-        }
         sprintf(motion_path, x1_motionFpkPathFormat, x1_RES_GetMotBaseName(resource_id));
-        size = x1_xglCdGetFileSize(motion_path);
-        if (size > 0) {
-            size = x1_xglCdGetFileSize(motion_path);
-            readreq(motion_path, address);
-        }
+        size = res_fetch(motion_path, 0);
         break;
     case RES_TYPE_MOTION_NAMED: {
         int append_suffix;
         char *named_end;
         const char *named_source;
-        const char *resource_name = (const char *)resource_id;
 
         if (arcfileaddr != 0) {
-            size = next_arc_size(address);
+            size = arc_fetch(0);
+            break;
+        }
+        if (resource_name == 0) {
+            size = -1;
             break;
         }
         named_end = named_path;
@@ -2820,18 +3262,10 @@ static int RES_loadFileSub(int callback, int resource_id, void *address) {
             named_end[3] = 'k';
             named_end[4] = 0;
         }
-        size = x1_xglCdGetFileSize(named_path);
-        if (size > 0) {
-            size = x1_xglCdGetFileSize(named_path);
-            readreq(named_path, address);
-        }
+        size = res_fetch(named_path, 0);
         break;
     }
     case RES_TYPE_MOVIE:
-        if (arcfileaddr != 0) {
-            size = next_arc_size(address);
-            break;
-        }
         path = effect_path;
         end = path;
         source = base_7;
@@ -2847,15 +3281,9 @@ static int RES_loadFileSub(int callback, int resource_id, void *address) {
         end[-7] = (u8)end[-7] + quotient % 10;
         quotient /= 10;
         end[-8] = (u8)end[-8] + quotient % 10;
-        size = x1_xglCdGetFileSize(path);
-        if (size > 0)
-            readreq(path, address);
+        size = res_fetch(path, 0);
         break;
     case RES_TYPE_TEXTURE:
-        if (arcfileaddr != 0) {
-            size = next_arc_size(address);
-            break;
-        }
         path = movie_path;
         end = path;
         source = base_8;
@@ -2871,21 +3299,24 @@ static int RES_loadFileSub(int callback, int resource_id, void *address) {
         end[-7] = (u8)end[-7] + quotient % 10;
         quotient /= 10;
         end[-8] = (u8)end[-8] + quotient % 10;
-        size = x1_xglCdGetFileSize(path);
-        if (size > 0)
-            readreq(path, address);
+        size = res_fetch(path, 0);
         break;
+    /* A plain file never comes from the scene archive. */
     case RES_TYPE_FILE: {
         char *texture_end;
         const char *texture_source;
 
+        if (resource_name == 0) {
+            size = -1;
+            break;
+        }
         texture_end = texture_path;
         texture_source = base_9;
         while ((*texture_end = *texture_source) != 0) {
             texture_end++;
             texture_source++;
         }
-        texture_source = (const char *)resource_id;
+        texture_source = resource_name;
         while ((*texture_end = *texture_source) != 0) {
             texture_end++;
             texture_source++;
@@ -2895,8 +3326,12 @@ static int RES_loadFileSub(int callback, int resource_id, void *address) {
         if (size > 0) {
             int offset = callback >> 16;
 
+            if (offset < 0)
+                offset = 0;
+            res_need((size_t)offset + round_sector(size));
+            if (res_block.base != 0)
+                readreq(texture_path, res_at((size_t)offset));
             size += offset;
-            readreq(texture_path, (u8 *)address + offset);
         }
         break;
     }
@@ -2907,17 +3342,27 @@ static int RES_loadFileSub(int callback, int resource_id, void *address) {
 }
 
 /*
- * Loads a resource into slot command (or into a free slot for RES_LOAD_ANY_BLOCK),
- * using the loader flags or RES_loadFileSub. Returns the resource address, or 0 on failure.
+ * Loads a resource into slot command (or into a free slot for RES_LOAD_ANY_BLOCK), with
+ * loader or RES_loadFileSub. Returns the resource, or 0 on failure.
+ *
+ * RES_loadFileSub runs twice: once without memory to learn the size of the resource, and
+ * once into the allocation of that size. The original loaded to the first free byte of
+ * its area and learned the size from the load. A loader of a script command runs once
+ * and leaves nothing in the slot, as its original left nothing there.
  */
-void *x1_RES_loadFile(int command, int callback, int resource_id, int flags) {
+static void *res_load(int command, int callback, int resource_id, const char *resource_name, ResLoader *loader) {
     unsigned char *result = 0;
     int slot;
     int loaded_size;
     int old_span;
 
     if (command == RES_LOAD_ANY_BLOCK) {
-        command = x1_GameResourceSearch(callback, resource_id);
+        /* The original compared the address of a name with the stored ids, which found
+         * nothing. Only a named motion is found, by its type alone. */
+        if (resource_name != 0 && (callback & 0xffff) != RES_TYPE_MOTION_NAMED)
+            command = -1;
+        else
+            command = x1_GameResourceSearch(callback, resource_id);
         if (command < 0 && callback == RES_TYPE_MODEL_NO_JOINTS) {
             command = x1_GameResourceSearch(RES_TYPE_MODEL, resource_id);
         } else if (command < 0 && callback == RES_TYPE_MODEL) {
@@ -2925,10 +3370,14 @@ void *x1_RES_loadFile(int command, int callback, int resource_id, int flags) {
             if (command >= 0) {
                 ResourceFileSet *resource_info = (ResourceFileSet *)x1_GameResource[command].address;
 
+                /* The joints of a model that was loaded without them go to a slot of their
+                 * own. The original set the pointer before the load, to the slot's address,
+                 * and left it there when the file was missing. */
                 if (resource_info->third_file == 0) {
                     slot = resource_get_free();
-                    resource_info->third_file = x1_GameResource[slot].address;
-                    x1_RES_loadFile(slot, RES_TYPE_JOINTS, resource_id, flags);
+                    if (slot != -1 && res_load(slot, RES_TYPE_JOINTS, resource_id, 0, loader) != 0 &&
+                        x1_GameResource[slot].size > 0)
+                        resource_info->third_file = x1_GameResource[slot].address;
                 }
             }
         }
@@ -2937,31 +3386,96 @@ void *x1_RES_loadFile(int command, int callback, int resource_id, int flags) {
         } else {
             command = resource_get_free();
             if (command != -1)
-                result = x1_RES_loadFile(command, callback, resource_id, flags);
+                result = res_load(command, callback, resource_id, resource_name, loader);
         }
-    } else if (command < GAME_RESOURCE_COUNT) {
-        result = x1_GameResource[command].address;
-        if (flags == 0)
-            flags = (int)RES_loadFileSub;
-        loaded_size = ((int (*)(int, int, void *))flags)(callback, resource_id, result);
-        if (loaded_size < 0)
+    } else if (command >= 0 && command < GAME_RESOURCE_COUNT) {
+        GameResourceEntry *entry = &x1_GameResource[command];
+        unsigned char *block;
+
+        /* A slot behind the first free one has no place in the area. The original loaded
+         * such a resource to address 0. */
+        if (entry->address == 0) {
+            zlog_write(log_channel(), ZLOG_ERROR, "resource slot %d lies behind the first free slot %d", command,
+                       resource_get_free());
             return 0;
+        }
+        if (loader == 0)
+            loader = RES_loadFileSub;
+        if (loader == RES_loadFileSub) {
+            int first_entry = arcno;
+            const u8 *archive = arcfileaddr;
+            size_t bytes;
+            int measured;
+
+            res_block.base = 0;
+            res_block.bytes = 0;
+            res_block.real_end = 0;
+            measured = loader(callback, resource_id, resource_name);
+            /* A resource that fails has used up its archive entries, as in the original. */
+            if (measured < 0)
+                return 0;
+            bytes = res_block.real_end > RES_BLOCK_MIN ? res_block.real_end : RES_BLOCK_MIN;
+            block = x1_resource_alloc(bytes, "x1 resource");
+            if (block == 0)
+                return 0;
+            arcno = first_entry;
+            arcfileaddr = archive;
+            res_block.base = block;
+            res_block.bytes = bytes;
+            res_block.real_end = 0;
+            loaded_size = loader(callback, resource_id, resource_name);
+            res_block.base = 0;
+            if (loaded_size != measured) {
+                zlog_write(log_channel(), ZLOG_WARN, "resource slot %d: measured %d bytes, loaded %d", command,
+                           measured, loaded_size);
+                if (loaded_size < 0) {
+                    x1_resource_free(block);
+                    return 0;
+                }
+            }
+        } else {
+            loaded_size = loader(callback, resource_id, resource_name);
+            if (loaded_size < 0)
+                return 0;
+            block = x1_resource_alloc(RES_BLOCK_MIN, "x1 resource");
+            if (block == 0)
+                return 0;
+        }
+        result = block;
         {
             loaded_size = (loaded_size + 0x3F) & ~0x3F;
-            old_span = x1_GameResource[command].size;
-            if (loaded_size > old_span)
+            old_span = entry->size;
+            /* The original cut the size to the slot's and let the data run past it. */
+            if (loaded_size > old_span) {
+                x1_resource_limit_note("slot %d takes %d bytes, %d free", command, loaded_size, old_span);
                 loaded_size = old_span;
+            }
+            /* The slot's own block goes: the marker of the first free slot, or the resource
+             * that this load replaces, which the original overwrote where it was. */
+            x1_resource_free(entry->address);
+            entry->address = block;
             if (command < GAME_RESOURCE_COUNT - 1 && x1_GameResource[command + 1].address == 0) {
-                x1_GameResource[command + 1].size = old_span - loaded_size;
-                x1_GameResource[command + 1].address = result + loaded_size;
-                x1_GameResource[command].size = loaded_size;
+                tail_place(command + 1, old_span - loaded_size);
+                entry->size = loaded_size;
             }
             resource_typeid_translate(command, &callback, &resource_id);
-            x1_GameResource[command].state = callback;
-            x1_GameResource[command].handle = resource_id;
+            entry->state = callback;
+            entry->handle = resource_id;
         }
     }
     return result;
+}
+
+void *x1_RES_loadFile(int command, int callback, int resource_id, int flags) {
+    if (flags != 0)
+        zlog_write(log_channel(), ZLOG_ERROR, "RES_loadFile: a loader cannot be passed as the number %d", flags);
+    return res_load(command, callback, resource_id, 0, 0);
+}
+
+void *x1_RES_loadFileName(int command, int callback, const char *name, int flags) {
+    if (flags != 0)
+        zlog_write(log_channel(), ZLOG_ERROR, "RES_loadFileName: a loader cannot be passed as the number %d", flags);
+    return res_load(command, callback, 0, name, 0);
 }
 
 /* Returns the index of the resource slot at address, or -1 when there is none. */
@@ -2983,7 +3497,11 @@ int x1_GameResourceGetIndex(void *address) {
     return -1;
 }
 
-/* When dump is nonzero, prints a page of the resource table with the debug font. */
+/*
+ * When dump is nonzero, prints a page of the resource table with the debug font. The
+ * first number of a row was the slot's address. It is the slot's place in the original's
+ * area here, counted from the start of the area.
+ */
 void x1_GameResourceDump(int dump) {
     GameResourceEntry *entry;
     int index;
@@ -3003,8 +3521,9 @@ void x1_GameResourceDump(int dump) {
         index -= 14;
         index = index < 0 ? 0 : index;
         for (row = 0; row < 16; row++) {
-            x1_xglFontDebugPrintf(64, 64 + row * 8, x1_resourceDumpRowFormat, index, x1_GameResource[index].address,
-                               x1_GameResource[index].size, x1_GameResource[index].state, (u32)x1_GameResource[index].handle);
+            x1_xglFontDebugPrintf(64, 64 + row * 8, x1_resourceDumpRowFormat, index, (u32)entry_offset(index),
+                                  x1_GameResource[index].size, x1_GameResource[index].state,
+                                  (u32)x1_GameResource[index].handle);
             index++;
         }
     }
@@ -3018,16 +3537,24 @@ void x1_GameResourceReset(int slot) {
     int total;
     int index;
 
+    /* The original wrote outside the table for such a slot. */
+    if (slot < 0 || slot >= GAME_RESOURCE_COUNT) {
+        zlog_write(log_channel(), ZLOG_ERROR, "reset of resource slot %d, which the table does not have", slot);
+        return;
+    }
     total = 0;
-    index = slot;
-    if (index < GAME_RESOURCE_COUNT) {
-        for (; index < GAME_RESOURCE_COUNT; index++)
-            total += x1_GameResource[index].size;
+    for (index = slot; index < GAME_RESOURCE_COUNT; index++)
+        total += x1_GameResource[index].size;
+    /* A slot behind the first free one has no memory, and the reset leaves it so. */
+    if (x1_GameResource[slot].address != 0) {
+        x1_resource_free(x1_GameResource[slot].address);
+        tail_place(slot, total);
     }
     x1_GameResource[slot].size = total;
     x1_GameResource[slot].state = GAME_RESOURCE_FREE;
     x1_GameResource[slot].handle = 0;
     for (index = slot + 1; index < GAME_RESOURCE_COUNT; index++) {
+        x1_resource_free(x1_GameResource[index].address);
         x1_GameResource[index].address = 0;
         x1_GameResource[index].size = 0;
         x1_GameResource[index].handle = 0;
@@ -3042,19 +3569,28 @@ void x1_GameResourceReset(int slot) {
         index++;
     } while (index < ENEMY_SE_BANK_COUNT);
     x1_GameResourceDump(0);
+    /* An archive that was read ahead is not used any more. Its memory is freed by the
+     * next load, because a scene script that resets a slot is reading from it. */
     arcfilepreload = 0;
 }
 
 /*
- * Sets up the resource table over address and size, then clears the first word of
- * each fixed-address resource buffer in EE RAM.
+ * Sets up the resource table for an area of size bytes. Everything the table held is
+ * freed. The original also cleared the first word of the six buffers that the player's
+ * block is made of, at their fixed places at the start of the area. The player's block
+ * is a fresh allocation of GameResourceAlloc here, which is zero.
  */
-void x1_GameResourceInit(unsigned char *address, int size) {
-    u32 *resource_buffer;
+void x1_GameResourceInit(int unused_area, int size) {
     int remaining = GAME_RESOURCE_COUNT - 1;
     int free_state = GAME_RESOURCE_FREE;
     GameResourceEntry *entry = x1_GameResource;
 
+    (void)unused_area;
+    arc_release();
+    x1_resource_mem_close();
+    work_block = 0;
+    work_bytes = 0;
+    arcno = 0;
     do {
         remaining--;
         entry->address = 0;
@@ -3064,24 +3600,10 @@ void x1_GameResourceInit(unsigned char *address, int size) {
         entry++;
     } while (remaining >= 0);
 
-    x1_GameResource[0].address = address;
-    x1_GameResource[0].size = size;
+    resource_capacity = size;
+    tail_place(0, size);
     x1_GameResourceReset(0);
-    /* Reset the first word of each fixed-address resource buffer in EE RAM.
-     * These addresses lie beyond the ELF's allocated data sections. */
-    resource_buffer = (void *)0x01000000;
-    resource_buffer[0] = 0;
-    resource_buffer = (void *)0x01070800;
-    resource_buffer[0] = 0;
     x1_GameResourceReadFileCallback = default_callback;
-    resource_buffer = (void *)0x010B1000;
-    resource_buffer[0] = 0;
-    resource_buffer = (void *)0x010B4000;
-    resource_buffer[0] = 0;
-    resource_buffer = (void *)0x010E6000;
-    resource_buffer[0] = 0;
-    resource_buffer = (void *)0x010E7000;
-    resource_buffer[0] = 0;
 }
 
 /* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
@@ -3112,25 +3634,25 @@ const char x1_resourceDumpRowFormat[24] = "%2d:%8x,%9d,%2d,%4x";
 
 static GameResourceCommand command[24] = {{x1_ResResetName, command_reset, 0},
                                           {x1_ResLoadmapName, command_loadmap, 0},
-                                          {x1_ResLoadactName, (char *(*)(int, char *))command_loadact, 0},
-                                          {x1_loadFaceCommandName, (char *(*)(int, char *))command_loadface, 0},
+                                          {x1_ResLoadactName, command_loadact, 0},
+                                          {x1_loadFaceCommandName, command_loadface, 0},
                                           {x1_ResLoadmotName, command_loadmot, 0},
-                                          {x1_ResLoadtexName, (char *(*)(int, char *))command_loadtex, 0},
-                                          {x1_loadMovieCommandName, (char *(*)(int, char *))command_loadmovie, 0},
-                                          {x1_loadEffectCommandName, (char *(*)(int, char *))command_loadeffect, 0},
-                                          {x1_ResLoadeneName, (char *(*)(int, char *))command_loadene, 0},
-                                          {x1_ResScriptName, (char *(*)(int, char *))command_script, 0},
-                                          {x1_ResPlayerName, (char *(*)(int, char *))command_player, 0},
-                                          {x1_ResDummyName, (char *(*)(int, char *))command_dummy, 0},
-                                          {x1_ResLoadseName, (char *(*)(int, char *))command_loadse, 0},
-                                          {x1_ResLoadsmdName, (char *(*)(int, char *))command_loadsmd, 0},
+                                          {x1_ResLoadtexName, command_loadtex, 0},
+                                          {x1_loadMovieCommandName, command_loadmovie, 0},
+                                          {x1_loadEffectCommandName, command_loadeffect, 0},
+                                          {x1_ResLoadeneName, command_loadene, 0},
+                                          {x1_ResScriptName, command_script, 0},
+                                          {x1_ResPlayerName, command_player, 0},
+                                          {x1_ResDummyName, command_dummy, 0},
+                                          {x1_ResLoadseName, command_loadse, 0},
+                                          {x1_ResLoadsmdName, command_loadsmd, 0},
                                           {x1_ResMpeg2Name, command_mpeg2, 0},
-                                          {x1_mpeg2BattleCommandName, (char *(*)(int, char *))command_mpeg2battle, 0},
+                                          {x1_mpeg2BattleCommandName, command_mpeg2battle, 0},
                                           {x1_mpeg2NoFadeCommandName, command_mpeg2nofade, 0},
-                                          {x1_ResEneseName, (char *(*)(int, char *))command_enese, 0},
-                                          {x1_ResNpcseName, (char *(*)(int, char *))command_npcse, 0},
-                                          {x1_eventBattleCommandName, (char *(*)(int, char *))command_event2battle, 0},
-                                          {x1_ResDiskName, (char *(*)(int, char *))command_disk, 0},
-                                          {x1_ResSaveName, (char *(*)(int, char *))command_save, 0},
-                                          {x1_playerLockCommandName, (char *(*)(int, char *))command_player_lock, 0},
+                                          {x1_ResEneseName, command_enese, 0},
+                                          {x1_ResNpcseName, command_npcse, 0},
+                                          {x1_eventBattleCommandName, command_event2battle, 0},
+                                          {x1_ResDiskName, command_disk, 0},
+                                          {x1_ResSaveName, command_save, 0},
+                                          {x1_playerLockCommandName, command_player_lock, 0},
                                           {0, 0, 0}};

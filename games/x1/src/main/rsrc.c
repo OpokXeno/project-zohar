@@ -1,6 +1,7 @@
 #include "common.h"
 #include "shared.h"
 #include "main/rsrc.h"
+#include "main/xgl_cd.h"
 
 /* RsrcItem.kind: a named file entry, or an anonymous allocation keyed by id. */
 #define RSRC_KIND_FILE 1
@@ -11,7 +12,7 @@
 #define RSRC_FLAG_SELECTED 0x0002
 #define RSRC_FLAG_INACTIVE 0x8000
 
-/* RSRC_info: the low nibble of `mode` asks for the file path column; the path is cut to this width. */
+/* RSRC_info: the low nibble of `mode` asks for the file path column. The path is cut to this width. */
 #define RSRC_INFO_SHOW_PATH_MASK 0xf
 #define RSRC_INFO_PATH_WIDTH 22
 
@@ -23,10 +24,9 @@ extern const char x1_spaceText[];
 extern const char x1_grayColorTag[];
 
 extern char *x1_DB_pathGetShortPath(char *destination, const char *path, int size);
-extern int sceOpen(const char *path, int flags, ...);
-extern int sceLseek(int fd, int offset, int whence);
-extern int sceRead(int fd, void *buffer, int size);
-extern int sceClose(int fd);
+
+/* A read of the file layer fills whole sectors. */
+#define RSRC_SECTOR 2048
 
 /* These cursors begin at the sentinel used before a resource table is found. */
 static int infoIndex;
@@ -52,7 +52,8 @@ static char *selectedSTR[2][2] = {{(char *)x1_rsrcBlankText, (char *)x1_rsrcBlan
 static char *unselectedSTR[2][2] = {{(char *)x1_rsrcBlankText, (char *)x1_rsrcBlankText},
                                     {(char *)x1_dimColorTag, (char *)x1_dimColorTag}};
 
-static char *normalSTR[2][2] = {{(char *)x1_spaceText, (char *)x1_rsrcBlankText}, {(char *)x1_spaceText, (char *)x1_rsrcBlankText}};
+static char *normalSTR[2][2] = {{(char *)x1_spaceText, (char *)x1_rsrcBlankText},
+                                {(char *)x1_spaceText, (char *)x1_rsrcBlankText}};
 
 static int infoIndex = -1;
 
@@ -72,6 +73,14 @@ const char x1_spaceText[4] = " ";
 
 static char *rsrcDefaultPath = x1_EWDefaultResourcePath;
 
+/* Sets the key of an item to a number. The other members of the key are cleared with it. */
+static void set_key_value(RsrcItem *item, u32 value) {
+    item->key.owner = 0;
+    item->key.name = 0;
+    item->key.value = value;
+    item->key_type = RSRC_KEY_VALUE;
+}
+
 /* Clears the key of every item whose key equals source and marks those items inactive. */
 void x1_RSRC_inactiveSource(RsrcManager *manager, int source) {
     u16 count = manager->item_count;
@@ -80,8 +89,26 @@ void x1_RSRC_inactiveSource(RsrcManager *manager, int source) {
 
     if (count != 0) {
         do {
-            if (item->key.value == source) {
-                item->key.value = 0;
+            if (item->key_type == RSRC_KEY_VALUE && item->key.value == (u32)source) {
+                set_key_value(item, 0);
+                item->flags |= RSRC_FLAG_INACTIVE;
+            }
+            index++;
+            item++;
+        } while (index < manager->item_count);
+    }
+}
+
+/* The same for the items that owner allocated with RSRC_allocOwner. */
+void x1_RSRC_inactiveOwner(RsrcManager *manager, const void *owner) {
+    u16 count = manager->item_count;
+    int index = 0;
+    RsrcItem *item = manager->items;
+
+    if (count != 0) {
+        do {
+            if (item->key_type == RSRC_KEY_OWNER && item->key.owner == owner) {
+                set_key_value(item, 0);
                 item->flags |= RSRC_FLAG_INACTIVE;
             }
             index++;
@@ -99,7 +126,10 @@ RsrcManager *x1_RSRC_create(void *memory, u32 memory_size, int item_capacity) {
     RsrcManager *manager;
 
     memset(memory, 0, memory_size);
-    manager = memory + memory_size - sizeof(RsrcManager);
+    /* The manager and the item table hold pointers and need a place that suits them. The
+     * memory itself is expected to start at a multiple of 16, as every allocation does. */
+    memory_size &= ~(u32)15;
+    manager = (RsrcManager *)((char *)memory + memory_size - sizeof(RsrcManager));
     manager->heap_cursor = manager->heap_origin = memory;
     manager->heap_bound = memory_size - item_capacity * sizeof(RsrcItem) - sizeof(RsrcManager);
     manager->items = (RsrcItem *)manager - item_capacity;
@@ -116,7 +146,7 @@ void x1_RSRC_setPrintParam(int index, int length) {
 /*
  * Walks the item range set by RSRC_setPrintParam, assembling each item's mark
  * strings (chosen by mode) and, for files when path display is on, its short
- * path; nothing is printed. Then resets the range.
+ * path. Nothing is printed. Then resets the range.
  */
 int x1_RSRC_info(RsrcManager *manager, int mode) {
     char line[128];
@@ -233,11 +263,22 @@ void *x1_RSRC_alloc(RsrcManager *manager, u32 size, int key) {
         item->size = aligned;
         manager->heap_cursor += aligned;
     }
-    item->key.value = key;
+    set_key_value(item, key);
     item->flags = 0;
     item->kind = RSRC_KIND_ALLOC;
     memset(item->data, 0, item->size);
     return item->data;
+}
+
+void *x1_RSRC_allocOwner(RsrcManager *manager, u32 size, const void *owner) {
+    void *data = x1_RSRC_alloc(manager, size, 0);
+    RsrcItem *item = x1_RSRC_getItem(manager, data);
+
+    if (item != 0) {
+        item->key.owner = owner;
+        item->key_type = RSRC_KEY_OWNER;
+    }
+    return data;
 }
 
 /* Returns the data of the file item whose name starts with name, or 0. */
@@ -278,11 +319,12 @@ void x1_RSRC_dispose(RsrcManager *manager, int mode) {
         if (isLeave(item, mode)) {
             if (dst != item->data) {
                 memcpy(dst, item->data, item->size);
+                /* The name of a file item lies behind its data and moves with it. */
                 if (item->kind == RSRC_KIND_FILE) {
-                    u32 offset = item->key.value - (u32)item->data;
+                    ptrdiff_t offset = item->key.name - item->data;
 
                     item->data = dst;
-                    item->key.value = (u32)dst + offset;
+                    item->key.name = dst + offset;
                 }
             }
             dst += item->size;
@@ -341,7 +383,7 @@ RsrcItem *x1_RSRC_getItem2(RsrcManager *manager, u32 key) {
 
     if (count != 0) {
         do {
-            if (item->key.value == key)
+            if (item->key_type == RSRC_KEY_VALUE && item->key.value == key)
                 return item;
             index++;
             item++;
@@ -368,14 +410,18 @@ RsrcItem *x1_RSRC_getItem(RsrcManager *manager, void *data) {
 
 /*
  * Loads path + file_name into the heap as a file item, unless a file of that
- * name is already loaded. Returns its data, or 0 when it cannot be opened or
+ * name is already loaded. Returns its data, or 0 when it cannot be found or
  * does not fit.
+ *
+ * The original opened the file through the development kit's own file calls,
+ * which reached the developers' machines and not the disc. The file comes
+ * from the game's file layer here. A read of that layer fills whole sectors,
+ * so the file has to fit with its size rounded up to one.
  */
 void *x1_RSRC_loadFileSub(RsrcManager *manager, char *path, char *file_name) {
     char buffer[1024];
     char *data;
     void *found;
-    int fd;
     int size;
     int blocks;
     int name_length;
@@ -387,33 +433,35 @@ void *x1_RSRC_loadFileSub(RsrcManager *manager, char *path, char *file_name) {
         return found;
     }
 
-    strcpy(buffer, path);
-    strcat(buffer, file_name);
+    /* The original wrote the item behind the table when the table was full. */
+    if (manager->item_count >= manager->item_capacity) {
+        return 0;
+    }
+    snprintf(buffer, sizeof(buffer), "%s%s", path, file_name);
     data = manager->heap_cursor;
-    fd = sceOpen(buffer, 1);
-    if (fd < 0) {
+    size = x1_xglCdGetFileSize(buffer);
+    if (size < 0) {
         return 0;
     }
-    size = sceLseek(fd, 0, 2);
-    if (x1_RSRC_check(manager, size)) {
+    name_length = strlen(file_name);
+    name_blocks = (name_length + 16) / 16;
+    if (x1_RSRC_check(manager, ((size + RSRC_SECTOR - 1) & -RSRC_SECTOR) + name_blocks * 16)) {
         return 0;
     }
-    sceLseek(fd, 0, 0);
-    if (size != 0) {
-        sceRead(fd, data, size);
+    if (size != 0 && x1_xglCdReadFile(buffer, data, 0, 1) < 0) {
+        return 0;
     }
-    sceClose(fd);
 
     blocks = (size + 15) / 16;
     manager->heap_cursor += blocks * 16;
-    name_length = strlen(file_name);
     strcpy(manager->heap_cursor, file_name);
     item = manager->items + manager->item_count;
-    name_blocks = (name_length + 16) / 16;
     item->kind = RSRC_KIND_FILE;
     item->data = data;
     item->flags = 0;
+    item->key.owner = 0;
     item->key.name = manager->heap_cursor;
+    item->key_type = RSRC_KEY_NAME;
     item->size = (blocks + name_blocks) * 16;
     manager->heap_cursor += name_blocks * 16;
     manager->item_count++;
@@ -429,8 +477,8 @@ void *x1_RSRC_loadFile(RsrcManager *manager, char *file_name) {
 }
 
 /*
- * Finds an inactive item to reuse. size 0 returns the smallest inactive item;
- * otherwise the first inactive item with at least size bytes, or 0.
+ * Finds an inactive item to reuse. size 0 returns the smallest inactive item.
+ * Otherwise the first inactive item with at least size bytes, or 0.
  */
 RsrcItem *x1_RSRC_getDirtyItem(RsrcManager *manager, u32 size) {
     int index;

@@ -10,7 +10,7 @@
 
 /* Sets or clears the visibility of every part in `group` (byte-swapped) and returns how many parts matched. */
 int x1_MDL_setGroupVisible(MdlHandle *model, int group, int visible) {
-    MdlResource *resource = (MdlResource *)model->entry;
+    const MdlResource *resource = model->entry;
     u32 bit;
     int count;
     int partCount;
@@ -45,7 +45,7 @@ int x1_MDL_setGroupVisible(MdlHandle *model, int group, int visible) {
  * masks in name[2] and name[3] (byte-swapped).  Returns how many parts matched.
  */
 int x1_MDL_setNameVisible(MdlHandle *model, const int *name, int visible) {
-    MdlResource *resource = (MdlResource *)model->entry;
+    const MdlResource *resource = model->entry;
     u32 bit;
     int key0;
     int key1;
@@ -113,7 +113,8 @@ void x1_MDL_create(MdlHandle *model, const MdlResource *resource) {
         model->copiedData[2] = resource->copiedData[1];
         model->copiedData[0] = resource->copiedData[3];
     }
-    model->entry = (int)resource;
+    /* The record keeps the file for drawing. Nothing is written to it through this pointer. */
+    model->entry = (void *)resource;
     model->parts = 0;
     for (wordIndex = MDL_VISIBLE_WORDS - 1; wordIndex >= 0; wordIndex--) {
         model->visibleParts[wordIndex] = 0xffffffffu;
@@ -122,7 +123,7 @@ void x1_MDL_create(MdlHandle *model, const MdlResource *resource) {
 
 /* Passes each part's visibility flag, for up to MDL_MAX_PARTS parts, to nmlModelSetPartsVisible. */
 void x1_MDL_partsSetVisible(MdlHandle *model) {
-    MdlResource *resource = (MdlResource *)model->entry;
+    const MdlResource *resource = model->entry;
     u32 *visibleWords;
     int partCount;
     int bitIndexMask;
@@ -145,13 +146,13 @@ void x1_MDL_partsSetVisible(MdlHandle *model) {
         u32 bit = 1u << (partIndex & bitIndexMask);
         u32 visibilityMask = visibleWords[partIndex >> 5] & bit;
 
-        x1_nmlModelSetPartsVisible(resource, partIndex, visibilityMask);
+        x1_nmlModelSetPartsVisible(model->entry, partIndex, visibilityMask);
     }
 }
 
 /* Draws the model: sets its texture and placement, applies the part visibility, then draws the entry. */
 void x1_MDL_draw(MdlHandle *model, Matrix4 *place) {
-    int entry = model->entry;
+    NmlModel *entry = model->entry;
 
     x1_nmlModelSetTexture(model->texture);
     x1_nmlModelSetPlace(place);
