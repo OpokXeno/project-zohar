@@ -1,4 +1,5 @@
 #include "common.h"
+#include "main/game_loop_state.h"
 #include "main/xgl_render.h"
 #include "main/xgl_2.h"
 #include "shared.h"
@@ -12,7 +13,10 @@
 #include "main/script.h"
 #include "quadword.h"
 #include "vu0_macro.h"
+#include "x1_frame.h"
 #include "x1_nml.h"
+#include "zohar/zlog.h"
+#include "zohar/zr_scene.h"
 
 /*
  * The model library, entry and flush.
@@ -27,10 +31,13 @@
  * behind them. Here the copies go to the library's frame memory (x1_nml.h).
  * The flush keeps the original's control flow, and every place where it wrote
  * packet data calls one of the nml_emit_* hooks below, whose comment says
- * what the original wrote there.
+ * what the original wrote there. The hooks draw into the frame being built
+ * (x1_frame.h): the blocks as draw items of the scene renderer, in the order
+ * of the original's program calls, and the captures, fades and composites
+ * through the frame services.
  *
- * What the flush needs to fill a draw item of the scene renderer for a block
- * slot is in the entry's records:
+ * What the flush needs to fill a draw item for a block slot is in the
+ * entry's records:
  *   - s_apBlock[slot], s_aBlockIndex[slot]: the block and its index in the model
  *   - s_aBlockLayout[slot]: the index of the entered model, whose layout copy
  *     s_apModelLayout[] holds the twins (modelTwin, textureTwin), the placement,
@@ -102,32 +109,6 @@ _Static_assert(offsetof(NmlProRealState, unmodeled_1c8) == offsetof(NmlProRealPa
 _Static_assert(offsetof(NmlProRealState, fields.unmodeled_190) == offsetof(NmlProRealParam, reference_point),
                "two views of one record");
 
-typedef struct {
-    float color[3];
-    float duration;
-} NmlFadeValues;
-
-/*
- * This file's view of GameLoopState: the stealth mode, the flags, the fade
- * level and mode, and the fade colors that the fade setters forward to
- * fade_set.
- */
-typedef struct {
-    unsigned char unmodeled_000[0xc - 0x0];
-    unsigned short stealthMode; /* +0xc */
-    unsigned char unmodeled_00e[0x10 - 0xe];
-    unsigned int flags; /* +0x10 */
-    unsigned char unmodeled_014[0x58 - 0x14];
-    int level;            /* +0x58 */
-    int previousFadeMode; /* +0x5c */
-    unsigned char unmodeled_060[0x30];
-    union {
-        float color[3]; /* +0x90 */
-        NmlFadeValues fade;
-    };
-    NmlFadeValues previousFade; /* +0xa0 */
-} NmlGameLoopState;
-
 typedef struct NmlMaterialName {
     char text[32];
 } NmlMaterialName;
@@ -148,11 +129,13 @@ struct NmlShadowTexture {
 enum NmlDirectKind {
     NML_DIRECT_DATA = 0,         /* data: the caller's quadwords */
     NML_DIRECT_UPLOAD_SETUP = 1, /* data: the rectangle's record in the texture set */
-    NML_DIRECT_UPLOAD_PIXELS = 2 /* data: the rectangle's pixels, count quadwords */
+    NML_DIRECT_UPLOAD_PIXELS = 2, /* data: the rectangle's pixels, count quadwords */
+    NML_DIRECT_CALL = 3           /* draw: a function of the port that draws, data: its argument */
 };
 
 typedef struct NmlDirectRecord {
     const void *data;
+    void (*draw)(void *user);
     u16 count;
     u16 attribute;
     u16 kind;
@@ -192,7 +175,6 @@ typedef union NmlModelBlockBounds {
     } bounds;
 } NmlModelBlockBounds;
 
-extern NmlGameLoopState x1_GameLoopState;
 extern float x1_nonLinearCameraMinAngleY;
 extern float x1_nonLinearCameraMaxAngleY;
 extern f32 x1_stealthDepthScale;
@@ -296,9 +278,6 @@ static int s_nMenu = 0;
 static int s_nFrameLockOff = 0;
 
 static int s_nRenderCancelOld = 0;
-
-/* Counter of the packet builders' register list. Their file still reads it. */
-int x1_g_nGsEntry = 0;
 
 static int s_aShapeMathPara[10] = {4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048};
 
@@ -498,104 +477,399 @@ static Vector4 s_inGblFogCol[1];
  *
  * Each hook stands where the flush called a packet builder or a filter pass
  * of the original. The comment states what the original put into the frame's
- * packet at that call. The builders queued most register values in a list
- * and sent the list at the next "flush" of it, so the state hooks up to
- * nml_emit_state_flush describe one such list. The second variants (frame,
- * blend, depth, test, scissor and destination alpha with the suffix 2) set
- * the same register of the second drawing context, which the highlight and
- * reflection strips of a block drew with.
+ * packet at that call, and the body does the same with the frame services and
+ * the scene renderer: the register values become the state of the next draw
+ * items, the matrices and materials become their fields, and the program call
+ * of a block becomes one draw item for each program the original called.
+ *
+ * The builders queued most register values in a list and sent the list at
+ * the next "flush" of it. The values here take effect at once, which comes to
+ * the same because every list was flushed before the next program call. The
+ * second variants (frame, blend, depth, test, scissor and destination alpha
+ * with the suffix 2) set the same register of the second drawing context,
+ * which the highlight strips of a block drew with.
  */
+
+/* What the flush has set so far, as the original's register values. Index 0
+ * is the first drawing context, 1 the second. */
+typedef struct NmlFlushContext {
+    u32 test;     /* TEST: enum NmlPixelTest */
+    u64 blend;    /* ALPHA: enum NmlBlend, fixed alpha in bits 32 to 39 */
+    int depthOff; /* ZBUF mask: 1 leaves the depth buffer as it is */
+    int frameMask;
+    int destAlpha; /* FBA */
+    u64 scissor;
+} NmlFlushContext;
+
+/* Where the flush draws: the picture, or an auxiliary target for the flip
+ * buffer of a BACK_CLEAR group or for the texture area of a silhouette. */
+enum { NML_TARGET_PICTURE = 0, NML_TARGET_FLIP = 1, NML_TARGET_TEXTURE = 2 };
+
+static struct {
+    ZrFrame *frame; /* null: no session to draw for, every hook does nothing */
+    NmlFlushContext context[2];
+    /* The block's primitive tag: texturing, blending and fog. */
+    int textured;
+    int blended;
+    int fog;
+    int target;      /* where the next draws go */
+    int targetOpen;  /* the auxiliary target that is open */
+    int viewOpen;    /* the scene view that is open: 0 none, 1 the camera's, 2 a projection */
+    const StudioCamera *camera;
+    const float *viewClip; /* the clip matrix of the open view */
+    ZrTextureSet *textureSet;
+    int family; /* the program family loaded */
+    int viewport;
+    int pass;
+    /* The block's values, from nml_emit_block_material and nml_emit_block_matrices. */
+    float transparency;
+    int normalize;
+    float shapeWeight;
+    float part[16];
+    float bones[48 * 16];
+    int boneCount;
+    ZrLightParams lights;
+    ZrFogParams fogParams;
+    /* The reflection of a ReflSpec program. */
+    ZrHighlightParams highlight;
+    ZrState highlightState;
+    int reflectionRotationType;
+} s_flush;
+
+/* The reflection map's turn: s_inReflRotY advances by this every frame. */
+static float s_inReflRotX = 0.0f;
+static float s_inReflRotY = 0.0f;
+static const float x1_inReflRotYStep = 0.0099999997764825821f;
+
+/* Limits of the length of a matrix row outside of which the programs scale
+ * normals back to length 1. */
+static const float x1_alphaLimitHigh = 1.0199999809265137f;
+static const float x1_alphaLimitLow = 0.98000001907348633f;
+
+/* The names of the eye blocks of a face model, whose highlight and
+ * reflection stay on with every render level. */
+static const char x1_lenz_name[8] = "lenz";
+
+/* The cache of the pixel test word of the original builder: the word is only
+ * sent again when the kind of block changes or the model changes. */
+static int s_nPixelTestType = -1;
+static const NmlModel *s_pModelCache = 0;
+
+static int nml_log_channel(void) {
+    static int channel = -1;
+
+    if (channel < 0) {
+        channel = zlog_channel("x1.nml");
+    }
+    return channel;
+}
+
+/* Logs a missing feature once per kind. */
+static void nml_not_drawn(int kind, const char *what) {
+    static unsigned int reported;
+
+    if ((reported & (1u << kind)) == 0) {
+        reported |= 1u << kind;
+        zlog_write(nml_log_channel(), ZLOG_WARN, "model flush: %s", what);
+    }
+}
+
+/* ---- Register values to states ---- */
+
+/* The blend equation of an ALPHA word: (A - B) * C + D, each a two-bit
+ * selector (0 source, 1 destination, 2 zero or the fixed alpha). */
+static unsigned char nml_blend_of(u64 word) {
+    unsigned int a = (unsigned int)word & 3;
+    unsigned int b = ((unsigned int)word >> 2) & 3;
+    unsigned int c = ((unsigned int)word >> 4) & 3;
+    unsigned int d = ((unsigned int)word >> 6) & 3;
+
+    if (a == b) {
+        return d == 0 ? ZR_BLEND_NONE : d == 1 ? ZR_BLEND_KEEP : ZR_BLEND_ZERO;
+    }
+    if (a == 0 && b == 1 && d == 1) {
+        return c == 2 ? ZR_BLEND_FIXED : ZR_BLEND_NORMAL;
+    }
+    if (a == 0 && b == 2 && d == 1) {
+        return c == 2 ? ZR_BLEND_FIXED_ADD : ZR_BLEND_ADD;
+    }
+    if (a == 2 && b == 0 && d == 1) {
+        return c == 2 ? ZR_BLEND_FIXED_SUBTRACT : ZR_BLEND_SUBTRACT;
+    }
+    if (a == 1 && b == 2 && d == 2) {
+        return c == 2 ? ZR_BLEND_DARKEN_FIXED : ZR_BLEND_DARKEN;
+    }
+    if (a == 1 && b == 2 && c == 2 && d == 0) {
+        return ZR_BLEND_DARKEN_FIXED_ADD;
+    }
+    if (a == 0 && b == 1 && c == 0 && d == 2) {
+        return ZR_BLEND_DIFFERENCE;
+    }
+    if (a == 1 && b == 0 && c == 1 && d == 0) {
+        return ZR_BLEND_DEST_ALPHA;
+    }
+    nml_not_drawn(0, "a blend word without an equation of the render services is drawn with normal blending");
+    return ZR_BLEND_NORMAL;
+}
+
+/* The state of a drawing context, with the primitive tag's blend switch. */
+static void nml_state_of(ZrState *state, const NmlFlushContext *context, int blended) {
+    static const unsigned char depthTests[4] = {ZR_DEPTH_NEVER, ZR_DEPTH_ALWAYS, ZR_DEPTH_GEQUAL, ZR_DEPTH_GREATER};
+    u32 test = context->test;
+    u64 scissor = context->scissor;
+    int x0 = (int)(scissor & 0x7ff);
+    int x1 = (int)((scissor >> 16) & 0x7ff);
+    int y0 = (int)((scissor >> 32) & 0x7ff);
+    int y1 = (int)((scissor >> 48) & 0x7ff);
+
+    zr_state_default(state);
+    state->blend = blended ? nml_blend_of(context->blend) : ZR_BLEND_NONE;
+    state->fixed_alpha = (unsigned char)(context->blend >> 32);
+    state->alpha_test = (test & 1) ? (unsigned char)((test >> 1) & 7) : ZR_ATEST_ALWAYS;
+    state->alpha_ref = (unsigned char)(test >> 4);
+    state->alpha_fail = (unsigned char)((test >> 12) & 3);
+    state->mask_test = (test & NML_TEST_DEST_ALPHA_ON) == 0 ? ZR_MASKTEST_NONE
+                       : (test & NML_TEST_DEST_ALPHA_ONE)   ? ZR_MASKTEST_WHERE_SET
+                                                            : ZR_MASKTEST_WHERE_CLEAR;
+    state->depth_test = (test & NML_TEST_DEPTH_ON) ? depthTests[(test >> 17) & 3] : ZR_DEPTH_ALWAYS;
+    state->depth_write = context->depthOff == 0;
+    state->color_mask = ((u32)context->frameMask & 0xffffffu) == 0xffffffu ? ZR_WRITE_A : ZR_WRITE_ALL;
+    if (context->destAlpha) {
+        state->mask_write = ZR_MASK_SET;
+    } else if ((u32)context->frameMask & 0x80000000u) {
+        state->mask_write = ZR_MASK_KEEP;
+    } else {
+        state->mask_write = ZR_MASK_FROM_ALPHA;
+    }
+    if (x1 >= x0 && y1 >= y0) {
+        state->scissor_enable = 1;
+        state->scissor[0] = (int16_t)x0;
+        state->scissor[1] = (int16_t)y0;
+        state->scissor[2] = (int16_t)(x1 - x0 + 1);
+        state->scissor[3] = (int16_t)(y1 - y0 + 1);
+    }
+}
+
+/* ---- Targets and views ---- */
+
+static void nml_view_close(void) {
+    if (s_flush.viewOpen) {
+        zr_scene_end_view(s_flush.frame);
+        s_flush.viewOpen = 0;
+    }
+}
+
+/* Opens the target that the last FRAME value names, when another one is open. */
+static void nml_target_apply(void) {
+    if (s_flush.targetOpen == s_flush.target) {
+        return;
+    }
+    if (s_flush.targetOpen != NML_TARGET_PICTURE) {
+        zr_target_aux_end(s_flush.frame);
+    }
+    if (s_flush.target != NML_TARGET_PICTURE) {
+        zr_target_aux_begin(s_flush.frame, ZR_GAME_WIDTH, ZR_GAME_HEIGHT);
+    }
+    s_flush.targetOpen = s_flush.target;
+}
+
+/* A view over the camera's screen with this clip matrix. */
+static void nml_view_open(int kind, const float *clip) {
+    ZrViewParams view;
+    const StudioCamera *camera = s_flush.camera;
+    int lane;
+
+    if (s_flush.viewOpen == kind && s_flush.viewClip == clip) {
+        return;
+    }
+    nml_view_close();
+    memset(&view, 0, sizeof(view));
+    memcpy(view.clip_matrix, clip, sizeof(view.clip_matrix));
+    if (camera != 0) {
+        memcpy(view.view_matrix, camera->viewMatrix, sizeof(view.view_matrix));
+        for (lane = 0; lane < 3; lane++) {
+            view.screen_scale[lane] = (&camera->screenScale.x)[lane];
+            view.screen_offset[lane] = (&camera->screenOffset.x)[lane];
+        }
+    }
+    view.draw_origin[0] = 2048.0f - ZR_GAME_WIDTH / 2;
+    view.draw_origin[1] = 2048.0f - ZR_GAME_HEIGHT / 2;
+    view.fog_params[0] = 0.0f;
+    view.fog_params[1] = 255.0f;
+    view.fog_params[2] = 255.0f;
+    zr_scene_begin_view(s_flush.frame, &view);
+    s_flush.viewOpen = kind;
+    s_flush.viewClip = clip;
+}
+
+/* A sprite over a rectangle of the picture, in pixels. */
+static void nml_sprite(const ZrState *state, int x0, int y0, int x1, int y1, u32 rgba, u32 depth) {
+    Zr2dVertex corners[2];
+
+    memset(corners, 0, sizeof(corners));
+    corners[0].x = x0 * 16;
+    corners[0].y = y0 * 16;
+    corners[1].x = x1 * 16;
+    corners[1].y = y1 * 16;
+    corners[1].s = corners[1].t = 1.0f;
+    corners[0].q = corners[1].q = 1.0f;
+    corners[0].z = corners[1].z = depth & 0xffffffu;
+    corners[0].rgba = corners[1].rgba = rgba;
+    corners[0].fog = corners[1].fog = 255;
+    zr_2d_set_state(s_flush.frame, state);
+    zr_2d_sprite(s_flush.frame, corners);
+}
+
+/* Starts the flush's drawing: the frame of the session, or nothing without one. */
+static void nml_flush_begin(void) {
+    const ZGameRunArgs *session = x1_frame_session();
+    int index;
+
+    memset(&s_flush.context, 0, sizeof(s_flush.context));
+    s_flush.frame = (session != 0 && session->render != 0) ? x1_frame_current() : 0;
+    s_flush.viewOpen = 0;
+    s_flush.target = s_flush.targetOpen = NML_TARGET_PICTURE;
+    s_flush.camera = 0;
+    s_flush.textureSet = 0;
+    s_flush.textured = 1;
+    s_flush.blended = 0;
+    s_flush.fog = 0;
+    s_flush.pass = 0;
+    s_flush.viewport = 0;
+    for (index = 0; index < 2; index++) {
+        s_flush.context[index].scissor = NML_SCISSOR_WHOLE_PICTURE;
+        s_flush.context[index].test = NML_TEST_DEPTH_GEQUAL;
+    }
+}
+
+static void nml_flush_end(void) {
+    if (s_flush.frame != 0) {
+        nml_view_close();
+        s_flush.target = NML_TARGET_PICTURE;
+        nml_target_apply();
+    }
+    s_flush.frame = 0;
+}
+
+/* ---- The hooks ---- */
 
 /* nmlPacketGsInit: started an empty register list. */
 static void nml_emit_state_begin(void) {}
 
 /* nmlPacketAddGsFlush: closed the register list with its tag, unpacked it to
  * VU1 memory at 0x3d5 and ran the current program family's register kick, so
- * the queued values took effect before the next block. */
-static void nml_emit_state_flush(void) {}
+ * the queued values took effect before the next block. Here the values are in
+ * effect already. A change of the target takes effect here. */
+static void nml_emit_state_flush(void) {
+    if (s_flush.frame != 0) {
+        nml_target_apply();
+    }
+}
 
 /* nmlPacketAddGsZbuf / nmlPacketAddGsZbuf1: queued ZBUF_1 / ZBUF_2 with the
  * depth buffer page, 24-bit depth and the given mask bit: 0 writes depth,
  * 1 leaves the depth buffer unchanged. */
 static void nml_emit_depth_write_off(int off) {
-    (void)off;
+    s_flush.context[0].depthOff = off;
 }
 static void nml_emit_depth_write_off_2(unsigned int off) {
-    (void)off;
+    s_flush.context[1].depthOff = (int)off;
 }
 
 /* nmlPacketAddGsFBA / nmlPacketAddGsFBA1: queued FBA_1 / FBA_2. A nonzero
  * value sets the destination alpha bit of every pixel drawn (the stencil
  * mark of a model). */
 static void nml_emit_dest_alpha_mark(int on) {
-    (void)on;
+    s_flush.context[0].destAlpha = on != 0;
 }
 static void nml_emit_dest_alpha_mark_2(unsigned int on) {
-    (void)on;
+    s_flush.context[1].destAlpha = on != 0;
 }
 
 /* nmlPacketAddGsPixeltest / nmlPacketAddGsPixeltest1: queued TEST_1 / TEST_2
  * with the given word (enum NmlPixelTest). */
 static void nml_emit_pixel_test(unsigned int test) {
-    (void)test;
+    s_flush.context[0].test = test;
 }
 static void nml_emit_pixel_test_2(unsigned int test) {
-    (void)test;
+    s_flush.context[1].test = test;
 }
 
 /* nmlPacketAddGsAlpha / nmlPacketAddGsAlpha1: queued ALPHA_1 / ALPHA_2 with
  * the given blend word (enum NmlBlend, fixed alpha in bits 32 to 39). */
 static void nml_emit_blend(u64 blend) {
-    (void)blend;
+    s_flush.context[0].blend = blend;
 }
 static void nml_emit_blend_2(u64 blend) {
-    (void)blend;
+    s_flush.context[1].blend = blend;
+}
+
+/* The target that a FRAME page names. */
+static int nml_target_of(int page) {
+    page &= 0xffff;
+    if (page == (x1_sRender.display_buffer_base & 0xffff)) {
+        return NML_TARGET_PICTURE;
+    }
+    if (page == (x1_sRender.flip_base & 0xffff)) {
+        return NML_TARGET_FLIP;
+    }
+    if (page == (x1_sRender.texture_buffer_base & 0xffff)) {
+        return NML_TARGET_TEXTURE;
+    }
+    return NML_TARGET_PICTURE;
 }
 
 /* nmlPacketAddGsFrame / nmlPacketAddGsFrame1: queued FRAME_1 / FRAME_2 with
  * the buffer page (the display page, the flip buffer or the texture area),
  * 512 pixels wide, 32-bit color, and a write mask: bits set in the mask are
  * not written (0x80000000 protects the destination alpha bit, 0xffffff
- * leaves only alpha writable). */
+ * leaves only alpha writable). The flip buffer and the texture area are
+ * auxiliary targets here. */
 static void nml_emit_target(int page, int mask) {
-    (void)page;
-    (void)mask;
+    s_flush.context[0].frameMask = mask;
+    s_flush.target = nml_target_of(page);
 }
 static void nml_emit_target_2(int page, int mask) {
     (void)page;
-    (void)mask;
+    s_flush.context[1].frameMask = mask;
 }
 
 /* nmlPacketAddGsScissor / nmlPacketAddGsScissor1: queued SCISSOR_1 /
  * SCISSOR_2: first x in bits 0, last x in bits 16, first y in bits 32, last
  * y in bits 48. */
 static void nml_emit_scissor(u64 scissor) {
-    (void)scissor;
+    s_flush.context[0].scissor = scissor;
 }
 static void nml_emit_scissor_2(u64 scissor) {
-    (void)scissor;
+    s_flush.context[1].scissor = scissor;
 }
 
 /* nmlPacketAddGsTexture: queued TEX1_1 (bilinear filter, no mipmaps) and a
- * texture flush. */
+ * texture flush. The filter of a block's texture comes with its material. */
 static void nml_emit_texture_defaults(void) {}
 
-/* nmlPacketAddGsClamp: queued CLAMP_1 with the given wrap word (0 repeats). */
+/* nmlPacketAddGsClamp: queued CLAMP_1 with the given wrap word (0 repeats).
+ * The wrap of a block's texture comes with its material. */
 static void nml_emit_texture_wrap(unsigned int wrap) {
     (void)wrap;
 }
 
 /* nmlPacketAddGsFogCol: queued FOGCOL with the three color values as bytes. */
 static void nml_emit_fog_color(const float color[3]) {
-    (void)color;
+    s_flush.fogParams.color[0] = color[0];
+    s_flush.fogParams.color[1] = color[1];
+    s_flush.fogParams.color[2] = color[2];
 }
 
 /* nmlPacketAddFog: uploaded the layout's fog color to VU1 0x3e6 (lane w: the
- * one fog value of a skinned model, from the fog intensity of the viewport)
- * and its fog parameters to 0x3ef. */
+ * one fog value of a skinned model, from the fog intensity of the viewport,
+ * as an integer with four fraction bits) and its fog parameters to 0x3ef. */
 static void nml_emit_fog(LayoutStore *layout, int viewport) {
-    (void)layout;
-    (void)viewport;
+    if (x1_g_aSubWindow[viewport] != 0) {
+        layout->fields.fogColor.intensity = ((int)(layout->fields.fogIntensity[viewport] * 255.0f)) << 4;
+    }
+    s_flush.fogParams.color[3] = (float)layout->fields.fogColor.intensity * (1.0f / 16.0f);
+    memcpy(s_flush.fogParams.params, &layout->fields.fogPara, sizeof(s_flush.fogParams.params));
 }
 
 /* nmlPacketAddGifTagStandard(texture, blend): uploaded the three primitive
@@ -603,83 +877,244 @@ static void nml_emit_fog(LayoutStore *layout, int viewport) {
  * pass that names no block: a triangle strip with or without texture and
  * with or without blending. */
 static void nml_emit_strip_tags_standard(int textured, int blended) {
-    (void)textured;
-    (void)blended;
+    s_flush.textured = textured != 0;
+    s_flush.blended = blended != 0;
+    s_flush.fog = 0;
 }
 
 /* nmlPacketAddGifTag(block, layout, alpha): uploaded the block's own
  * primitive tag in its three variants. The tag enables texturing by material
  * flag 1 and fog by the layout's fog bits. alpha 1 turns blending on. */
 static void nml_emit_strip_tags(NmlModelBlock *block, LayoutStore *layout, int alpha) {
-    (void)block;
-    (void)layout;
-    (void)alpha;
+    u32 status = layout->fields.render_status;
+
+    s_flush.fog = (status & (NML_RENDER_GLOBAL_FOG | NML_RENDER_FOG)) != 0 && (status & NML_RENDER_FOG_CANCEL) == 0;
+    s_flush.textured = (block->materialFlags & 1) != 0;
+    s_flush.blended = alpha != 0;
+    if (status & NML_RENDER_TEXTURE_PASS) {
+        s_flush.textured = 0;
+        s_flush.blended = 0;
+    }
+    if (status & NML_RENDER_PROREAL) {
+        s_flush.textured = 1;
+    }
 }
 
 /* nmlPacketAddScreen: uploaded the camera's screen scale to VU1 0x3c6 and
  * its screen offset to 0x3c7 (lane w of the offset nonzero when the textures
  * sit in the flip buffer). */
 static void nml_emit_screen(const StudioCamera *camera) {
-    (void)camera;
+    s_flush.camera = camera;
+    if (s_flush.viewOpen) {
+        nml_view_close();
+    }
 }
 
 /* nmlPacketAddScreenClear: drew a sprite over the sub-window's rectangle
  * that clears its color and depth. */
-static void nml_emit_screen_clear(void) {}
+static void nml_emit_screen_clear(void) {
+    ZrState state;
+    const StudioCamera *camera = s_flush.camera;
+
+    if (s_flush.frame == 0 || camera == 0) {
+        return;
+    }
+    nml_target_apply();
+    zr_state_default(&state);
+    state.depth_test = ZR_DEPTH_ALWAYS;
+    state.depth_write = 1;
+    nml_sprite(&state, (int)SCISSOR_F(camera, 0), (int)SCISSOR_F(camera, 1), (int)SCISSOR_F(camera, 2),
+               (int)SCISSOR_F(camera, 3), 0, 0);
+}
 
 /* nmlPacketAddTransMicrocodeInit: sent the PLAIN program family and forgot
- * which family was loaded. */
-static void nml_emit_family_reset(void) {}
+ * which family was loaded, the pixel test and every cache. It also advanced
+ * the turn of the reflection map unless the game was paused. */
+static void nml_emit_family_reset(void) {
+    s_flush.family = NML_FAMILY_PLAIN;
+    s_nPixelTestType = -1;
+    s_pModelCache = 0;
+    s_flush.reflectionRotationType = 1;
+    s_inReflRotX = x1_xglSin(s_inReflRotY);
+    if ((x1_GameLoopState.flags & 1) == 0) {
+        s_inReflRotY += x1_inReflRotYStep;
+    }
+}
 
 /* nmlPacketAddTransMicrocode: loaded the program family of the block
  * (x1_nmlModelBlockFamily) when it differed from the loaded one. The ADD and
- * PROREAL families also received the table of 114 unit normals at VU1 0x350. */
+ * PROREAL families also received the table of 114 unit normals at VU1 0x350,
+ * which the scene renderer has of its own. */
 static void nml_emit_family(const NmlModelBlock *block, const LayoutStore *layout) {
-    (void)block;
-    (void)layout;
+    s_flush.family = x1_nmlModelBlockFamily(block, layout);
 }
 
 /* nmlPacketAddTexture: uploaded the layout's texture set (or the set embedded
  * in the model) to the texture area when it differed from the last one sent.
- * Returned nonzero when the packet was full. */
+ * Returned nonzero when the packet was full. The entry looked the twin up
+ * already, and the frame has no size limit. */
 static int nml_emit_texture_set(LayoutStore *layout) {
-    (void)layout;
+    s_flush.textureSet = layout->fields.textureTwin;
     return 0;
 }
 
 /* nmlPacketAddTextureParam: queued TEX0_1, TEX1_1 and CLAMP_1 from the
- * block's texture values, with the texture area's base added. */
+ * block's texture values, with the texture area's base added. The scene
+ * renderer takes the texture of each run from the twin's material. */
 static void nml_emit_texture_registers(NmlModelBlock *block, LayoutStore *layout) {
     (void)block;
     (void)layout;
 }
 
-/* nmlPacketAddPixelControl(block, layout, mode): queued the pixel test and
- * blend of the block's kind, and the two pixel test packets of the
- * reflection strips at VU1 0x3fa and 0x3fd. The low bits of mode are the
- * viewport. 0x10000 selects the color pass of an alpha group and 0x30000 its
- * depth pass (color masked by a failing alpha test for a block that only
- * writes depth). */
-static void nml_emit_pixel_control(NmlModelBlock *block, LayoutStore *layout, int mode) {
-    (void)block;
-    (void)layout;
-    (void)mode;
+/* nmlPacketSetPixelBlend: the pixel test of a block kind and the fixed alpha
+ * of its highlight strips, sent when the kind changed. */
+static void nml_pixel_blend(LayoutStore *layout, int kind, float alpha, float reflectAlpha, int reference,
+                            int useReference) {
+    if (s_nPixelTestType != kind) {
+        int alphaValue = (int)(layout->fields.transparency * 128.0f * alpha);
+        u32 test = NML_TEST_DEPTH_GEQUAL;
+
+        if (reflectAlpha < 2.0f) {
+            alphaValue = (int)(reflectAlpha * 128.0f * alpha);
+        }
+        if (useReference) {
+            test = NML_TEST_ALPHA_ON | (3u << 1) | ((u32)reference << 4) | NML_TEST_DEPTH_GEQUAL;
+        }
+        s_nPixelTestType = kind;
+        s_flush.context[0].test = test;
+        s_flush.context[1].blend = ((u64)(alphaValue & 0xff) << 32) | NML_BLEND_FIXED_ADD;
+    }
 }
 
-/* nmlPacketAddReflRot: uploaded the reflection rotation (a rotation about y
- * that advances every frame) to VU1 0x3ec. */
+/* nmlPacketAddPixelControl(block, layout, mode): queued the pixel test and
+ * blend of the block's kind, and the two pixel test packets of the
+ * reflection strips at VU1 0x3fa and 0x3fd (the scene renderer gives the
+ * reflection strip its own state). The low bits of mode are the viewport.
+ * 0x10000 selects the color pass of an alpha group and 0x30000 its depth pass
+ * (color masked by a failing alpha test for a block that only writes depth). */
+static void nml_emit_pixel_control(NmlModelBlock *block, LayoutStore *layout, int mode) {
+    int viewport = mode & 0xffff;
+    int reference = layout->fields.pixelAlpha;
+    float reflectAlpha = layout->fields.reflTransparency;
+    float alpha = layout->fields.defaultBlockAlpha;
+    int special = 0;
+    u32 materialFlags = block->materialFlags;
+    int index;
+
+    if (viewport != layout->fields.window) {
+        alpha = layout->fields.viewportAlpha[viewport];
+    }
+    if ((layout->fields.render_status & NML_RENDER_FACE_MODEL) &&
+        (strstr(block->name, x1_lenz_name) != 0 || strstr(block->name, x1_eyeMaterialName) != 0)) {
+        alpha = layout->fields.specialBlockAlpha;
+        reflectAlpha = 2.0f;
+        special = 1;
+        s_nPixelTestType = -1;
+    }
+    /* The alpha reference listed for this part, when there is one. */
+    for (index = 0; index < layout->fields.partPixelAlphaCount; index++) {
+        s_nPixelTestType = -1;
+        if (layout->fields.partPixelAlpha[index].partId == block->partId) {
+            reference = layout->fields.partPixelAlpha[index].alpha;
+            break;
+        }
+    }
+    if (materialFlags & NML_BLOCK_MATERIAL_NAMED_PARTS) {
+        reference = 0x7f;
+    }
+    if (s_pModelCache != layout->fields.model) {
+        s_nPixelTestType = -1;
+        s_pModelCache = layout->fields.model;
+    }
+
+    if (mode & 0x10000) {
+        if (materialFlags & 4) {
+            if (mode & 0x20000) {
+                if (s_nPixelTestType != 1) {
+                    s_nPixelTestType = 1;
+                    if (block->materialFlags & 0x8000) {
+                        s_flush.context[0].test = NML_TEST_DEPTH_GEQUAL;
+                    } else {
+                        s_flush.context[0].test =
+                            NML_TEST_ALPHA_ON | (5u << 1) | ((u32)(reference & 0xff) << 4) | NML_TEST_DEPTH_GEQUAL;
+                    }
+                    s_flush.context[0].blend = NML_BLEND_FIXED_ADD;
+                }
+            } else if (layout->fields.render_status & NML_RENDER_TOUMEI) {
+                nml_pixel_blend(layout, 2, alpha, reflectAlpha, reference, 0);
+            } else {
+                nml_pixel_blend(layout, 3, alpha, reflectAlpha, reference & 0xff, 1);
+            }
+        } else if (mode & 0x20000) {
+            if (s_nPixelTestType != 4) {
+                s_nPixelTestType = 4;
+                s_flush.context[0].test = NML_TEST_DEPTH_GEQUAL;
+                s_flush.context[0].blend = NML_BLEND_FIXED_ADD;
+            }
+        } else {
+            nml_pixel_blend(layout, 5, alpha, reflectAlpha, reference, 0);
+        }
+    } else if (materialFlags & 4) {
+        if (s_nPixelTestType != 6) {
+            reference = (int)(layout->fields.transparency * (float)reference);
+            s_flush.context[0].test =
+                NML_TEST_ALPHA_ON | (5u << 1) | ((u32)(reference & 0xff) << 4) | NML_TEST_DEPTH_GEQUAL;
+            s_nPixelTestType = 6;
+        }
+    } else if (s_nPixelTestType != 7) {
+        s_nPixelTestType = 7;
+        s_flush.context[0].test = NML_TEST_DEPTH_GEQUAL;
+        s_flush.context[1].blend = ((u64)((int)(alpha * 128.0f) & 0xff) << 32) | NML_BLEND_FIXED_ADD;
+    }
+    if (special) {
+        s_nPixelTestType = -1;
+    }
+}
+
+/* nmlPacketAddReflRot: uploaded the reflection rotation to VU1 0x3ec: the
+ * identity, or for material flag 0x2000 the turn about y and x that advances
+ * every frame. */
 static void nml_emit_reflection_rotation(NmlModelBlock *block, LayoutStore *layout) {
-    (void)block;
+    float matrix[4][4];
+    int type = (block->materialFlags & 0x2000u) ? 2 : 1;
+    int row;
+
     (void)layout;
+    if (type == 2) {
+        x1_xglMatrixStackUnit();
+        x1_xglMatrixStackRotY(s_inReflRotY);
+        x1_xglMatrixStackRotX(s_inReflRotX);
+        x1_xglMatrixStackSave(matrix);
+    } else {
+        x1_xglMatrixUnit(matrix);
+    }
+    for (row = 0; row < 3; row++) {
+        memcpy(&s_flush.highlight.reflection_rotation[row * 4], matrix[row], 4 * sizeof(float));
+    }
+    s_flush.reflectionRotationType = type;
 }
 
 /* nmlPacketAddReflectParam: uploaded the reflection texture registers to VU1
- * 0x3da, the reflection window to 0x3c9 and the reflection color (the
- * block's reflection alpha times the layout's reflection transparency times
- * 128) to 0x3f1. */
+ * 0x3da, the reflection window to 0x3c9 (the block's +0xe0, sent with the
+ * material) and the reflection color to 0x3f1: the layout's reflection
+ * transparency times 128, or the block's own reflection alpha times 128 when
+ * that transparency is 2 or more (the default, and always for the eyes of a
+ * face model). */
 static void nml_emit_reflection(NmlModelBlock *block, LayoutStore *layout) {
-    (void)block;
-    (void)layout;
+    float reflection = layout->fields.reflTransparency;
+
+    if ((layout->fields.render_status & NML_RENDER_FACE_MODEL) && strstr(block->name, x1_eyeMaterialName) != 0) {
+        reflection = 2.0f;
+    }
+    s_flush.highlight.reflection_alpha = reflection < 2.0f ? reflection : block->reflectAlpha;
+}
+
+/* The length of the first three lanes of a matrix row. */
+static float nml_row_length(const Vector4 *row) {
+    float length;
+
+    x1_xglVectorLength(&length, row);
+    return length;
 }
 
 /* nmlPacketAddBlockMaterial(block, layout, depthPass, viewport): uploaded
@@ -691,10 +1126,98 @@ static void nml_emit_reflection(NmlModelBlock *block, LayoutStore *layout) {
  * (specular exponent, highlight scale, the normalize switch, the shape
  * target kind) and the mirror value at 0x3f9. */
 static void nml_emit_block_material(NmlModelBlock *block, LayoutStore *layout, int depthPass, int viewport) {
-    (void)block;
-    (void)layout;
-    (void)depthPass;
-    (void)viewport;
+    union {
+        float value;
+        u32 bits;
+    } partAlpha;
+    float alpha = layout->fields.defaultBlockAlpha;
+    const NmlWeightedMatrix *matrices = layout->fields.weightedMatrices;
+    float length;
+    int row;
+
+    /* The alpha: the model's transparency, times the part's in row 1 w when its
+     * lowest bit is set. The depth pass of an alpha group takes the material's
+     * own. */
+    s_flush.transparency = layout->fields.transparency;
+    partAlpha.value = matrices[block->partId].rows[1].w;
+    if (partAlpha.bits & 1) {
+        s_flush.transparency *= partAlpha.value;
+    }
+    if (depthPass) {
+        s_flush.transparency = 1.0f;
+    }
+
+    /* The highlight scale of the material tag. */
+    if (viewport != layout->fields.window) {
+        alpha = layout->fields.viewportAlpha[viewport];
+    }
+    if ((layout->fields.render_status & NML_RENDER_FACE_MODEL) &&
+        (strstr(block->name, x1_lenz_name) != 0 || strstr(block->name, x1_eyeMaterialName) != 0)) {
+        alpha = layout->fields.specialBlockAlpha;
+    }
+    s_flush.highlight.scale = alpha;
+    memcpy(s_flush.highlight.reflection_window, &block->materialParameters.lanes[4],
+           sizeof(s_flush.highlight.reflection_window));
+
+    /* The normalize switch: a model or a part matrix with a scale. */
+    s_flush.normalize = layout->fields.alphaLimit > x1_alphaLimitHigh || layout->fields.alphaLimit < x1_alphaLimitLow;
+    length = nml_row_length(&matrices[block->partId].rows[0]);
+    if (length > x1_alphaLimitHigh || length < x1_alphaLimitLow) {
+        s_flush.normalize = 1;
+    }
+    if (block->flags & 1) {
+        length = nml_row_length(&matrices[block->matrixIndices[1] - 1].rows[0]);
+        if (length > x1_alphaLimitHigh || length < x1_alphaLimitLow) {
+            s_flush.normalize = 1;
+        }
+    }
+
+    /* The light colors and the ambient color. */
+    if (layout->fields.render_status & NML_RENDER_DROP_PASS) {
+        layout->fields.lightColorMatrix[3][3] =
+            (float)(0x80 - (int)(layout->fields.texMapSize * layout->fields.transparency *
+                                 layout->fields.fogIntensity[viewport]));
+    }
+    for (row = 0; row < 3; row++) {
+        memcpy(s_flush.lights.color[row], layout->fields.lightColorMatrix[row], 4 * sizeof(float));
+    }
+    memcpy(s_flush.lights.ambient, layout->fields.lightColorMatrix[3], 4 * sizeof(float));
+    if (block->materialFlags & NML_MATERIAL_LIGHT_PARA) {
+        /* The single light parameter set: no light, an ambient of 1. */
+        memset(s_flush.lights.color, 0, sizeof(s_flush.lights.color));
+        s_flush.lights.ambient[0] = s_flush.lights.ambient[1] = s_flush.lights.ambient[2] = 1.0f;
+        s_flush.lights.ambient[3] = 1.0f;
+    }
+    for (row = 0; row < 3; row++) {
+        memcpy(s_flush.lights.point_color[row], &layout->fields.pointColor[row], 4 * sizeof(float));
+    }
+}
+
+/* a times b for row vectors: a is applied first. */
+static void nml_matrix_multiply(float out[16], const float *a, const float *b) {
+    float result[16];
+    int row;
+    int column;
+
+    for (row = 0; row < 4; row++) {
+        for (column = 0; column < 4; column++) {
+            result[row * 4 + column] = a[row * 4 + 0] * b[0 * 4 + column] + a[row * 4 + 1] * b[1 * 4 + column] +
+                                       a[row * 4 + 2] * b[2 * 4 + column] + a[row * 4 + 3] * b[3 * 4 + column];
+        }
+    }
+    memcpy(out, result, sizeof(result));
+}
+
+/* A point as a row vector through a matrix, w taken as 1. */
+static void nml_apply_point(float out[4], const float *point, const float *matrix) {
+    int column;
+    float result[4];
+
+    for (column = 0; column < 4; column++) {
+        result[column] = point[0] * matrix[0 * 4 + column] + point[1] * matrix[1 * 4 + column] +
+                         point[2] * matrix[2 * 4 + column] + matrix[3 * 4 + column];
+    }
+    memcpy(out, result, sizeof(result));
 }
 
 /* nmlPacketAddParts: uploaded the matrices of the block: the bone matrices
@@ -703,42 +1226,322 @@ static void nml_emit_block_material(NmlModelBlock *block, LayoutStore *layout, i
  * part's space at 0x3d0, the point light positions at 0x3f5 and the clip
  * matrix at 0x3c2 (the camera's view matrix times the placement times the
  * part. The silhouette pass used the layout's projection matrix instead and
- * the drop pass both). Returned nonzero when the packet was full. */
+ * the drop pass both). Returned nonzero when the packet was full.
+ *
+ * Here the bone list, the part's matrix times the placement (and the drop
+ * pass's projection) and the light inputs go to the next draw item. The
+ * renderer multiplies by the view itself. */
 static int nml_emit_block_matrices(NmlModelBlock *block, LayoutStore *layout, StudioCamera *camera) {
-    (void)block;
-    (void)layout;
-    (void)camera;
+    const NmlWeightedMatrix *matrices = layout->fields.weightedMatrices;
+    const unsigned short *bones = block->matrixIndices;
+    const float *partRows = &matrices[bones[0] - 1].matrix[0][0];
+    const float(*normals)[4] = layout->fields.lightNormalMatrix;
+    float part[16];
+    float inverse[16];
+    float toPart[16];
+    float camera_position[4];
+    int index;
+    int row;
+
+    /* The bone matrices, up to the first 0 of the list. */
+    s_flush.boneCount = 0;
+    for (index = 0; index < 48 && bones[index] != 0; index++) {
+        memcpy(&s_flush.bones[index * 16], &matrices[bones[index] - 1], 16 * sizeof(float));
+        s_flush.boneCount++;
+    }
+    /* The shape weight of the blend: lane w of row 2 of the first of them. */
+    s_flush.shapeWeight = partRows[2 * 4 + 3];
+
+    /* The part's matrix without the values the game keeps in lane w, and its
+     * inverse: computed for a rigid block, the next matrix array of the file
+     * for a skinned block and a block with named parts. */
+    memcpy(part, partRows, sizeof(part));
+    part[3] = part[7] = part[11] = 0.0f;
+    if ((block->flags & 1) == 0 && (block->materialFlags & NML_BLOCK_MATERIAL_NAMED_PARTS) == 0) {
+        x1_xglMatrixInverse((float(*)[4])inverse, (float(*)[4])part);
+    } else {
+        memcpy(inverse, &matrices[bones[0] - 1 + layout->fields.model->partCount], sizeof(inverse));
+    }
+
+    /* The world to the part's space: the inverse placement, then the part's
+     * inverse. The light directions, the camera and the point lights go
+     * through it. */
+    nml_matrix_multiply(toPart, &layout->fields.inversePlace[0][0], inverse);
+    if ((layout->fields.render_status & NML_RENDER_PROREAL) && layout->fields.prorealOverride != 0) {
+        normals = layout->fields.prorealOverride->normal_transform;
+    } else if (layout->fields.render_status & NML_RENDER_PROREAL) {
+        normals = layout->fields.proreal->normal_transform;
+    }
+    for (row = 0; row < 3; row++) {
+        float direction[3];
+        float length;
+        int lane;
+
+        for (lane = 0; lane < 3; lane++) {
+            direction[lane] = normals[row][0] * toPart[0 * 4 + lane] + normals[row][1] * toPart[1 * 4 + lane] +
+                              normals[row][2] * toPart[2 * 4 + lane];
+        }
+        length = __builtin_sqrtf(direction[0] * direction[0] + direction[1] * direction[1] + direction[2] * direction[2]);
+        for (lane = 0; lane < 3; lane++) {
+            s_flush.lights.direction[row][lane] = length > 0.0f ? direction[lane] / length : 0.0f;
+        }
+        s_flush.lights.direction[row][3] = 0.0f;
+    }
+    nml_apply_point(camera_position, &camera->position.vector.x, toPart);
+    memcpy(s_flush.lights.camera, camera_position, sizeof(camera_position));
+    s_flush.lights.point_count = 0;
+    if (layout->fields.render_status & (NML_RENDER_GLOBAL_POINT_LIGHT | NML_RENDER_POINT_LIGHT)) {
+        s_flush.lights.point_count = NML_POINT_LIGHT_MAX;
+        for (index = 0; index < (int)NML_POINT_LIGHT_MAX; index++) {
+            nml_apply_point(s_flush.lights.point_position[index], &layout->fields.pointPosition[index].x, toPart);
+        }
+    }
+
+    /* The block's space to the world, through the placement when the model
+     * has one. The drop pass flattens the model with its projection before
+     * the view. */
+    if (layout->fields.render_status & NML_RENDER_PLACE) {
+        nml_matrix_multiply(s_flush.part, part, &layout->fields.place[0][0]);
+    } else {
+        memcpy(s_flush.part, part, sizeof(part));
+    }
+    if (layout->fields.render_status & NML_RENDER_DROP_PASS) {
+        nml_matrix_multiply(s_flush.part, s_flush.part, &layout->fields.projectionMatrix[0][0]);
+    }
+    s_flush.camera = camera;
     return 0;
+}
+
+/* The index of a block in its model, by the model's offset table. */
+static int nml_block_index(const NmlModel *model, const NmlModelBlock *block) {
+    int offset = (int)((const char *)block - (const char *)model);
+    int index;
+
+    for (index = 0; index < model->blockCount; index++) {
+        if (model->blockOffsets[index] == offset) {
+            return index;
+        }
+    }
+    return -1;
+}
+
+/* The lighting variant of the program that add_exec_prog chose, and whether
+ * the table had one, by the rules of its slots. row is the row of
+ * s_aUcodeTbl: 0 the depth pass, 1 face, 2 back, 3 normal, 4 and 5 the
+ * extended face and back rows. */
+static int nml_program(const NmlModelBlock *block, const LayoutStore *layout, int family, int row, int *variant,
+                       int *sides) {
+    int eye = (layout->fields.render_status & NML_RENDER_FACE_MODEL) &&
+              (strstr(block->name, x1_lenz_name) != 0 || strstr(block->name, x1_eyeMaterialName) != 0);
+    int named = (block->materialFlags & NML_BLOCK_MATERIAL_NAMED_PARTS) != 0;
+    int skinned = family == NML_FAMILY_ENV || family == NML_FAMILY_ADD_ENV;
+
+    *sides = row == 1 || row == 4 ? ZR_SIDES_FRONT : row == 2 || row == 5 ? ZR_SIDES_BACK : ZR_SIDES_BOTH;
+    *variant = ZR_VARIANT_LIGHT;
+    switch (family) {
+    case NML_FAMILY_TEX_ENV:
+    case NML_FAMILY_DROP:
+        /* One table in every row but the depth pass's, without a face test, and
+         * an empty slot for the map layout. */
+        *sides = ZR_SIDES_BOTH;
+        return row != 0 && !(named && (block->flags & 1) == 0);
+    case NML_FAMILY_PROREAL:
+        /* The normal programs in the face tables, nothing in the back tables. */
+        *sides = ZR_SIDES_BOTH;
+        return row == 1 || row == 3 || row == 4;
+    case NML_FAMILY_ADD:
+        if (row == 0) {
+            return 0;
+        }
+        break;
+    default: break;
+    }
+    if (skinned && row == 5) {
+        return 0;
+    }
+    if (skinned && row == 4) {
+        *sides = ZR_SIDES_BOTH;
+    }
+    if (!skinned && named) {
+        *variant = ZR_VARIANT_VERTEX_COLOR;
+        return 1;
+    }
+    if (row == 0) {
+        return 1;
+    }
+    if ((block->materialFlags & NML_MATERIAL_REFLECT) && (!(layout->fields.renderLevel & 0x10) || eye)) {
+        *variant = ZR_VARIANT_REFLECTION;
+    } else if ((block->materialFlags & 8) && (!(layout->fields.renderLevel & 2) || eye)) {
+        if ((block->materialFlags & 0x800) || ((layout->fields.renderLevel & 1) && !eye)) {
+            *variant = ZR_VARIANT_SPECULAR;
+        } else {
+            *variant = ZR_VARIANT_SPECULAR_TWO_STRIPS;
+        }
+    }
+    return 1;
+}
+
+/* The draw item of one program call of the block. */
+static void nml_draw_program(NmlModelBlock *block, LayoutStore *layout, int blockIndex, int variant, int sides) {
+    ZrDrawItem item;
+    int textureFamily = s_flush.family == NML_FAMILY_TEX_ENV;
+    u32 status = layout->fields.render_status;
+
+    zr_draw_item_default(&item, layout->fields.modelTwin, s_flush.textureSet, (uint32_t)blockIndex);
+    item.identity = ((uint64_t)(unsigned int)layout->fields.modelIndex << 32) | (unsigned int)blockIndex;
+    item.family = (uint16_t)s_flush.family;
+    item.variant = (uint16_t)variant;
+    item.pass = (uint16_t)(s_flush.pass | (s_flush.viewport << 8));
+    item.sides = (uint16_t)sides;
+    nml_state_of(&item.state, &s_flush.context[0], s_flush.blended);
+    item.state.fog = (uint8_t)s_flush.fog;
+    item.flags = 0;
+    if (!s_flush.textured) {
+        item.flags |= ZR_ITEM_STATE_TEXTURE;
+        item.state.texture.kind = ZR_TEXTURE_NONE;
+    }
+    if (s_flush.normalize) {
+        item.flags |= ZR_ITEM_NORMALIZE;
+    }
+    if (layout->fields.axisSymmetryFlag & 1) {
+        item.flags |= ZR_ITEM_MIRROR_Y;
+    }
+    item.part_matrix = s_flush.part;
+    if (block->flags & 1) {
+        item.bone_matrices = s_flush.bones;
+        item.bone_count = s_flush.boneCount;
+    }
+    item.lights = &s_flush.lights;
+    item.fog = item.state.fog ? &s_flush.fogParams : 0;
+    memcpy(item.multiply_color, &block->multiplyColor, sizeof(item.multiply_color));
+    item.uv_scroll[0] = block->translationX;
+    item.uv_scroll[1] = block->translationY;
+    item.shape_weight = s_flush.shapeWeight;
+    item.transparency = s_flush.transparency;
+    if (variant > ZR_VARIANT_LIGHT) {
+        /* The highlight strip draws with the second context. */
+        nml_state_of(&s_flush.highlightState, &s_flush.context[1], 1);
+        s_flush.highlightState.fog = item.state.fog;
+        s_flush.highlight.highlight_state = &s_flush.highlightState;
+        s_flush.highlight.reflection_state = 0;
+        if (s_flush.reflectionRotationType == 1) {
+            memset(s_flush.highlight.reflection_rotation, 0, sizeof(s_flush.highlight.reflection_rotation));
+            s_flush.highlight.reflection_rotation[0] = 1.0f;
+            s_flush.highlight.reflection_rotation[5] = 1.0f;
+            s_flush.highlight.reflection_rotation[10] = 1.0f;
+        }
+        item.highlight = &s_flush.highlight;
+    }
+    if (textureFamily && (status & NML_RENDER_TEXTURE_PASS)) {
+        nml_view_open(2, &layout->fields.projectionMatrix[0][0]);
+    } else if (s_flush.camera != 0) {
+        nml_view_open(1, &s_flush.camera->viewMatrix[0][0]);
+    }
+    zr_scene_draw(s_flush.frame, &item, 1);
 }
 
 /* nmlPacketAddExecProg(block, layout, alphaPass, depthPass): called the
  * block's program (one or two entry points of the loaded family, by the
- * face and back rules) and sent the block's own vertex data behind it. */
+ * face and back rules) and sent the block's own vertex data behind it. Each
+ * call becomes a draw item of the twin's block. */
 static void nml_emit_block(NmlModelBlock *block, LayoutStore *layout, int alphaPass, int depthPass) {
-    (void)block;
-    (void)layout;
-    (void)alphaPass;
-    (void)depthPass;
+    u32 status = layout->fields.render_status;
+    int rows[2];
+    int rowCount = 1;
+    int blockIndex;
+    int index;
+
+    if (s_flush.frame == 0) {
+        return;
+    }
+    if (layout->fields.modelTwin == 0) {
+        nml_not_drawn(1, "a model without a registered twin is not drawn");
+        return;
+    }
+    blockIndex = nml_block_index(layout->fields.model, block);
+    if (blockIndex < 0) {
+        return;
+    }
+    if (status & NML_RENDER_TEXTURE_PASS) {
+        s_flush.pass = NML_PASS_SILHOUETTE;
+    } else if (status & NML_RENDER_PROREAL) {
+        s_flush.pass = NML_PASS_PROREAL;
+    } else if (status & NML_RENDER_DROP_PASS) {
+        s_flush.pass = NML_PASS_DROP;
+    } else if (depthPass) {
+        s_flush.pass = NML_PASS_ALPHA_DEPTH;
+    } else {
+        s_flush.pass = alphaPass ? NML_PASS_ALPHA_COLOR : NML_PASS_OPAQUE;
+    }
+
+    rows[0] = 3;
+    if (depthPass) {
+        rows[0] = 0;
+    } else if ((block->flags & 0x80) || (status & 0x100)) {
+        rows[0] = 1;
+    } else if ((block->flags & 0x100) || (status & 0x200)) {
+        rows[0] = 2;
+    } else if (block->flags & 0x200) {
+        rows[0] = 2;
+        rows[1] = 1;
+        rowCount = 2;
+    } else if (alphaPass && (block->flags & 0x400) == 0 && (status & NML_RENDER_ZWRITE) == 0) {
+        if ((layout->fields.renderLevel & 0x4) == 0) {
+            rows[0] = 5;
+            rows[1] = 4;
+            rowCount = 2;
+        }
+    }
+    nml_target_apply();
+    for (index = 0; index < rowCount; index++) {
+        int variant;
+        int sides;
+
+        if (nml_program(block, layout, s_flush.family, rows[index], &variant, &sides)) {
+            nml_draw_program(block, layout, blockIndex, variant, sides);
+        }
+    }
 }
 
 /* nmlPacketClrModelCache: forgot the last bone matrix list, primitive tag
  * and pixel test sent, so the next block sends its own. */
-static void nml_emit_forget_block_state(void) {}
+static void nml_emit_forget_block_state(void) {
+    s_pModelCache = 0;
+}
 
 /* nmlPacketClrTextureCache: forgot the last texture set sent. */
 static void nml_emit_forget_texture_set(void) {}
 
 /* nmlPacketDirectData: added a reference to the queued direct data, count
  * quadwords that start with their own transfer tag. Returned nonzero when
- * the packet was full. */
+ * the packet was full. A record of the port's own kind draws through the
+ * frame services at this place of the order. The texture uploads of
+ * nmlModelDirectSendXtx need nothing, the textures are twins. */
 static int nml_emit_direct(const NmlDirectRecord *record) {
-    (void)record;
+    if (s_flush.frame == 0) {
+        return 0;
+    }
+    switch (record->kind) {
+    case NML_DIRECT_CALL:
+        if (record->draw != 0) {
+            nml_view_close();
+            nml_target_apply();
+            record->draw((void *)record->data);
+        }
+        break;
+    case NML_DIRECT_DATA:
+        nml_not_drawn(2, "direct data of console drawing commands is not drawn: its sender has to queue a draw "
+                         "function with nmlModelDirectDraw");
+        break;
+    default: break;
+    }
     return 0;
 }
 
 /* nmlPacketSendCircleTexture: uploaded the 64 x 64 circle shadow texture and
  * its palette (with the alpha ramp of circleShadowRatioTable) to the texture
- * area. */
+ * area, for the projected circle shadow and the drop circle that follow. Neither
+ * is drawn yet (see those hooks), so nothing takes the texture. */
 static void nml_emit_circle_texture(const struct NmlShadowTexture *shadow, const int *alphaRamp) {
     (void)shadow;
     (void)alphaRamp;
@@ -749,31 +1552,72 @@ static void nml_emit_circle_texture(const struct NmlShadowTexture *shadow, const
 static void nml_emit_drop_circle(LayoutStore *layout, StudioCamera *camera) {
     (void)layout;
     (void)camera;
+    nml_not_drawn(3, "the drop circle shadow is not drawn");
 }
 
 /* nmlFilterSetFrameAlphaClear: a sprite over the picture with the color
  * channels masked, which cleared the destination alpha. */
-static void nml_emit_filter_dest_alpha_clear(void) {}
+static void nml_emit_filter_dest_alpha_clear(void) {
+    ZrState state;
+
+    if (s_flush.frame == 0) {
+        return;
+    }
+    nml_target_apply();
+    zr_state_default(&state);
+    state.color_mask = ZR_WRITE_A;
+    state.mask_write = ZR_MASK_CLEAR;
+    nml_sprite(&state, 0, 0, ZR_GAME_WIDTH, ZR_GAME_HEIGHT, 0, 0);
+}
 
 /* nmlFilterSetFrameToBuffer(page): copied the 512 x 448 picture at the page
- * into the flip buffer. */
+ * into the flip buffer: the capture slot that stands for it. */
 static void nml_emit_filter_capture(int page) {
     (void)page;
+    if (s_flush.frame == 0) {
+        return;
+    }
+    nml_target_apply();
+    zr_target_capture(s_flush.frame, X1_FRAME_CAPTURE_FLIP);
 }
 
 /* nmlFilterSetBufferRender(opacity): drew the flip buffer over the picture
  * as one sprite with a fixed alpha. */
 static void nml_emit_filter_capture_draw(float opacity) {
-    (void)opacity;
+    ZrState state;
+    int fixed = (int)(opacity * 128.0f);
+
+    if (s_flush.frame == 0) {
+        return;
+    }
+    nml_target_apply();
+    zr_state_default(&state);
+    state.blend = ZR_BLEND_FIXED;
+    state.fixed_alpha = (uint8_t)(fixed < 0 ? 0 : fixed > 128 ? 128 : fixed);
+    zr_fx_draw_capture(s_flush.frame, X1_FRAME_CAPTURE_FLIP, &state, 0, 0x80808080u);
 }
 
-/* nmlFilterBackClear: cleared the flip buffer, with the depth test off. */
+/* nmlFilterBackClear: cleared the flip buffer, with the depth test off. The
+ * auxiliary target that stands for it starts empty when it opens. */
 static void nml_emit_filter_back_clear(void) {}
 
 /* nmlFilterSetFlatRender(layout): composited the flip buffer onto the
  * picture with the layout's transparency. */
 static void nml_emit_filter_flat(LayoutStore *layout) {
-    (void)layout;
+    ZrState state;
+    float transparency = layout != 0 ? layout->fields.transparency : 1.0f;
+    int fixed = (int)(transparency * 128.0f);
+
+    if (s_flush.frame == 0) {
+        return;
+    }
+    s_flush.target = NML_TARGET_PICTURE;
+    nml_target_apply();
+    zr_state_default(&state);
+    state.blend = ZR_BLEND_FIXED;
+    state.fixed_alpha = (uint8_t)(fixed < 0 ? 0 : fixed > 128 ? 128 : fixed);
+    state.texture.kind = ZR_TEXTURE_AUX;
+    nml_sprite(&state, 0, 0, ZR_GAME_WIDTH, ZR_GAME_HEIGHT, 0x80808080u, 0);
 }
 
 /* nmlFilterSetPacket(layout, count): drew the filters of the layout's mask:
@@ -782,9 +1626,11 @@ static void nml_emit_filter_flat(LayoutStore *layout) {
 static void nml_emit_filter(LayoutStore *layout, int count) {
     (void)layout;
     (void)count;
+    nml_not_drawn(4, "the Gnosis and stealth filters are not drawn");
 }
 
-/* nmlFilterSetTexClear(page): cleared the texture area used as a target. */
+/* nmlFilterSetTexClear(page): cleared the texture area used as a target. The
+ * auxiliary target that stands for it starts empty when it opens. */
 static void nml_emit_filter_texture_clear(int page) {
     (void)page;
 }
@@ -794,6 +1640,7 @@ static void nml_emit_filter_texture_clear(int page) {
 static void nml_emit_filter_texture_fill(int page, LayoutStore *layout) {
     (void)page;
     (void)layout;
+    nml_not_drawn(5, "projected shadows are not drawn");
 }
 
 /* nmlFilterSetVolumeCubeRender(min, max): drew the box of the projected
@@ -809,12 +1656,29 @@ static int nml_emit_filter_volume(Vector4 *min, Vector4 *max) {
 /* fade_render: added direct data with the whole-picture scissor, normal
  * blending, the depth test set to "always" and one sprite over the picture
  * in the fade color with the level (0 to 128) as alpha. The sprite's depth
- * was 0x00fffffc for a fade-out and 0x02ffffff for a fade-in. */
+ * was 0x00fffffc for a fade-out and 0x02ffffff for a fade-in (24 bits of it
+ * reach the depth buffer). */
 static void nml_emit_fade_sprite(XglPacket *packet, const int color[3], int level, unsigned int depth) {
+    const ZGameRunArgs *session = x1_frame_session();
+    ZrFrame *frame;
+    ZrFrame *saved = s_flush.frame;
+    ZrState state;
+    u32 rgba;
+
     (void)packet;
-    (void)color;
-    (void)level;
-    (void)depth;
+    if (session == 0 || session->render == 0) {
+        return;
+    }
+    frame = x1_frame_current();
+    zr_state_default(&state);
+    state.blend = ZR_BLEND_NORMAL;
+    state.depth_test = ZR_DEPTH_ALWAYS;
+    state.depth_write = 1;
+    rgba = ((u32)color[0] & 0xff) | (((u32)color[1] & 0xff) << 8) | (((u32)color[2] & 0xff) << 16) |
+           (((u32)level & 0xff) << 24);
+    s_flush.frame = frame;
+    nml_sprite(&state, 0, 0, ZR_GAME_WIDTH, ZR_GAME_HEIGHT, rgba, depth);
+    s_flush.frame = saved;
 }
 
 static float _VectorLengthSQ(const Vector4 *first, const Vector4 *second) {
@@ -1447,24 +2311,24 @@ void x1_nmlModelSetFadeInDispose(void) {
 }
 
 void x1_nmlModelSetFadeOut(int duration, int mode) {
-    fade_set(&s_inFadeOut, x1_GameLoopState.color, x1_GameLoopState.level, duration + 2, 0, mode, 0);
+    fade_set(&s_inFadeOut, x1_GameLoopState.fade_out.color, x1_GameLoopState.fade_mode, duration + 2, 0, mode, 0);
 }
 
 void x1_nmlModelSetFadeIn(int duration, int mode) {
     float zeroValue;
 
-    fade_set(&s_inFadeIn, x1_GameLoopState.previousFade.color, x1_GameLoopState.previousFadeMode, duration, 1, mode, 0);
+    fade_set(&s_inFadeIn, x1_GameLoopState.fade_in.color, x1_GameLoopState.previous_fade_mode, duration, 1, mode, 0);
     zeroValue = 0.0f;
-    x1_GameLoopState.level = 0;
-    x1_GameLoopState.previousFade.color[2] = zeroValue;
-    x1_GameLoopState.previousFade.color[1] = zeroValue;
-    x1_GameLoopState.previousFade.color[0] = zeroValue;
-    x1_GameLoopState.previousFade.duration = 30.0f;
-    x1_GameLoopState.previousFadeMode = 0;
-    x1_GameLoopState.fade.color[2] = zeroValue;
-    x1_GameLoopState.fade.color[1] = zeroValue;
-    x1_GameLoopState.fade.duration = 30.0f;
-    x1_GameLoopState.fade.color[0] = zeroValue;
+    x1_GameLoopState.fade_mode = 0;
+    x1_GameLoopState.fade_in.color[2] = zeroValue;
+    x1_GameLoopState.fade_in.color[1] = zeroValue;
+    x1_GameLoopState.fade_in.color[0] = zeroValue;
+    x1_GameLoopState.fade_in.frames = 30.0f;
+    x1_GameLoopState.previous_fade_mode = 0;
+    x1_GameLoopState.fade_out.color[2] = zeroValue;
+    x1_GameLoopState.fade_out.color[1] = zeroValue;
+    x1_GameLoopState.fade_out.frames = 30.0f;
+    x1_GameLoopState.fade_out.color[0] = zeroValue;
 }
 
 void x1_nmlModelSetFadeInInterrupt(int frames, float red, float green, float blue) {
@@ -1823,7 +2687,7 @@ void x1_nmlModelSetFilter(int filter, float x1_start, float end) {
     x1_s_inLayout.fields.filterAmplitude = end;
     if ((filter & 2) != 0) {
         s_nUseStealth = 1;
-        if (x1_GameLoopState.stealthMode == 2 && x1_SCRIPT_getCfTime() < 2) {
+        if (x1_GameLoopState.kind == 2 && x1_SCRIPT_getCfTime() < 2) {
             s_nUseStealth = 0;
         }
     }
@@ -2212,6 +3076,25 @@ static int direct_attribute(int mode) {
 }
 
 /*
+ * The port's form of direct data: a function that draws with the frame
+ * services, called by the flush where the original sent the data of the same
+ * mode. It is queued under the same conditions as nmlModelDirectSend.
+ */
+void x1_nmlModelDirectDraw(int mode, void (*draw)(void *user), void *user) {
+    NmlDirectRecord *entry;
+
+    if (s_nPacketSignal != 0 || s_nDirect >= NML_DIRECT_MAX || draw == 0) {
+        return;
+    }
+    entry = &s_aDirect[s_nDirect++];
+    entry->data = user;
+    entry->draw = draw;
+    entry->count = 0;
+    entry->attribute = (u16)direct_attribute(mode);
+    entry->kind = NML_DIRECT_CALL;
+}
+
+/*
  * Appends a direct-data record for count quadwords of data to s_aDirect. Odd
  * modes copy the data into the frame's memory, even modes keep the pointer,
  * and the record's attribute is taken from mode.
@@ -2232,6 +3115,7 @@ void x1_nmlModelDirectSend(int mode, const void *data, int count) {
     entry->attribute = 1;
     entry->kind = NML_DIRECT_DATA;
     entry->data = 0;
+    entry->draw = 0;
     switch (mode) {
     case 1:
     case 3:
@@ -2274,6 +3158,7 @@ static void nmlModelDirectXtxSub(const void *data, int modelId, int nextModelId)
             NmlDirectRecord *setup = &s_aDirect[s_nDirect++];
 
             setup->data = entry;
+            setup->draw = 0;
             setup->count = 6;
             setup->attribute = (u16)direct_attribute(modelId);
             setup->kind = NML_DIRECT_UPLOAD_SETUP;
@@ -4402,6 +5287,7 @@ static int nmlModelFlushSub(int viewport) {
     if (camera == 0) {
         return 0;
     }
+    s_flush.viewport = viewport;
     nml_emit_screen(camera);
     nml_emit_state_begin();
     nml_emit_scissor(((u64)(int)SCISSOR_F(camera, 0) | ((u64)(int)SCISSOR_F(camera, 1) << 32)) |
@@ -4601,6 +5487,7 @@ void x1_nmlModelFlush(void) {
 
     AlphaGroupSort();
     AlphaGroupLastEntry();
+    nml_flush_begin();
     nml_emit_family_reset();
     nml_emit_state_begin();
     nml_emit_depth_write_off(0);
@@ -4716,6 +5603,7 @@ void x1_nmlModelFlush(void) {
     } else {
         s_nRenderCancel = 0;
     }
+    nml_flush_end();
     x1_nmlModelFlushClear();
 }
 

@@ -41,4 +41,20 @@ void x1_nml_twin_remove(const void *game_data);
 /* The registered twin, or null. */
 void *x1_nml_twin_get(const void *game_data);
 
+/* The twins of the files that the game reads. After a model file (.lex) or a texture set
+ * (.xtx) was read to data under its game path, this opens the twin of that path from the
+ * render pack ("twin:<path>", and "twin:<path>#set" for the set embedded in a model) and
+ * registers it for the address of the data. Other files, and a session without a render
+ * context, register nothing. The registration belongs to the memory block that holds the
+ * data. */
+void x1_nml_twin_register_file(const char *game_path, const void *data);
+/* Removes the registrations of the twins whose data lies in this memory block, before
+ * the block is freed. The twins are closed after the next flush of the model library,
+ * which may still draw models entered before. */
+void x1_nml_twin_release_block(const void *block);
+/* The same for every registration of x1_nml_twin_register_file. */
+void x1_nml_twin_release_all(void);
+/* Registrations made by x1_nml_twin_register_file that are alive. */
+int x1_nml_twin_file_count(void);
+
 #endif

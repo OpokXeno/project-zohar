@@ -140,7 +140,25 @@ struct NmlProRealState;
  * for it, 2 only the models of window 0. */
 extern int x1_g_aSubWindow[NML_WINDOW_COUNT];
 
+/*
+ * The passes of the flush, as the draw items name them in their pass number
+ * (the low byte, with the viewport in the byte above it).
+ */
+enum NmlPass {
+    NML_PASS_OPAQUE = 1,      /* nmlModelFlushSubNonAlpha */
+    NML_PASS_ALPHA_DEPTH = 2, /* the depth pass of an alpha group */
+    NML_PASS_ALPHA_COLOR = 3, /* the color pass of an alpha group */
+    NML_PASS_SILHOUETTE = 4,  /* nmlModelRenderTexture, into the texture area */
+    NML_PASS_PROREAL = 5,     /* nmlModelRenderProreal */
+    NML_PASS_DROP = 6         /* nmlModelRenderDrop */
+};
+
 /* ---- The library's functions ---- */
+
+/* Queues a function that draws with the frame services at the place of the
+ * flush where direct data of the same mode is sent (nmlModelDirectSend). The
+ * port's replacement for console drawing commands queued as direct data. */
+void x1_nmlModelDirectDraw(int mode, void (*draw)(void *user), void *user);
 
 int x1_nmlModelLexDataCheck(NmlModel *model);
 void x1_nmlModelEntry(NmlModel *model);

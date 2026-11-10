@@ -1,9 +1,15 @@
 /* Frame memory, pointer check and twin table of the model library. See x1_nml.h. */
 #include "x1_nml.h"
 
+#include "x1_files.h"
+#include "x1_frame.h"
+#include "zohar/zlog.h"
 #include "zohar/zmem.h"
+#include "zohar/zr_scene.h"
 
 #include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 /* ---- Frame memory ---- */
@@ -48,7 +54,10 @@ void *x1_nml_frame_copy(const void *data, size_t size) {
     return block;
 }
 
+static void close_released(void);
+
 void x1_nml_frame_flip(void) {
+    close_released();
     sCurrent ^= 1;
     if (sFrame[sCurrent])
         zmem_linear_reset(sFrame[sCurrent], 0);
@@ -155,4 +164,198 @@ void *x1_nml_twin_get(const void *game_data) {
             return entry->twin;
     }
     return NULL;
+}
+
+/* ---- Twins of the files the game reads ---- */
+
+enum { TWIN_MODEL = 0, TWIN_SET = 1 };
+
+typedef struct FileTwin {
+    const void *data;  /* the game data the twin is registered for */
+    const void *block; /* the memory block that holds it */
+    void *twin;
+    int kind;
+} FileTwin;
+
+static FileTwin *sFileTwins;
+static int sFileTwinCount;
+static int sFileTwinCapacity;
+
+/* Twins taken out of the table, closed at the next frame flip. */
+static FileTwin *sReleased;
+static int sReleasedCount;
+static int sReleasedCapacity;
+
+static int twin_log_channel(void) {
+    static int channel = -1;
+
+    if (channel < 0)
+        channel = zlog_channel("x1.nml");
+    return channel;
+}
+
+static int grow(FileTwin **list, int *capacity, int needed) {
+    FileTwin *bigger;
+    int size;
+
+    if (needed <= *capacity)
+        return 0;
+    size = *capacity ? *capacity * 2 : 64;
+    while (size < needed)
+        size *= 2;
+    bigger = realloc(*list, (size_t)size * sizeof(FileTwin));
+    if (!bigger)
+        return -1;
+    *list = bigger;
+    *capacity = size;
+    return 0;
+}
+
+static void close_twin(const FileTwin *entry) {
+    if (entry->kind == TWIN_MODEL)
+        zr_model_close(entry->twin);
+    else
+        zr_texture_set_close(entry->twin);
+}
+
+static void close_released(void) {
+    int i;
+
+    for (i = 0; i < sReleasedCount; i++)
+        close_twin(&sReleased[i]);
+    sReleasedCount = 0;
+}
+
+static void release(int index) {
+    FileTwin *entry = &sFileTwins[index];
+
+    if (x1_nml_twin_get(entry->data) == entry->twin)
+        x1_nml_twin_remove(entry->data);
+    if (grow(&sReleased, &sReleasedCapacity, sReleasedCount + 1) == 0)
+        sReleased[sReleasedCount++] = *entry;
+    else
+        close_twin(entry);
+    sFileTwins[index] = sFileTwins[--sFileTwinCount];
+}
+
+static void add(const void *data, void *twin, int kind) {
+    int i;
+
+    /* Data read again to the same place replaces its twin. */
+    for (i = 0; i < sFileTwinCount; i++) {
+        if (sFileTwins[i].data == data) {
+            release(i);
+            break;
+        }
+    }
+    if (grow(&sFileTwins, &sFileTwinCapacity, sFileTwinCount + 1) != 0 || x1_nml_twin_set(data, twin) != 0) {
+        FileTwin lost = {data, 0, twin, kind};
+
+        zlog_write(twin_log_channel(), ZLOG_ERROR, "the twin table is full");
+        close_twin(&lost);
+        return;
+    }
+    sFileTwins[sFileTwinCount].data = data;
+    sFileTwins[sFileTwinCount].block = zmem_block_base(data);
+    sFileTwins[sFileTwinCount].twin = twin;
+    sFileTwins[sFileTwinCount].kind = kind;
+    sFileTwinCount++;
+}
+
+static int has_suffix(const char *path, const char *suffix) {
+    size_t length = strlen(path);
+    size_t suffix_length = strlen(suffix);
+    size_t i;
+
+    if (length < suffix_length)
+        return 0;
+    for (i = 0; i < suffix_length; i++) {
+        char c = path[length - suffix_length + i];
+
+        if (c >= 'A' && c <= 'Z')
+            c = (char)(c - 'A' + 'a');
+        if (c != suffix[i])
+            return 0;
+    }
+    return 1;
+}
+
+/* The pack path of a name of the game's file layer, by the rule of its lookup: a name that
+ * starts with a backslash is taken as it is after it, in any other name each '/' becomes a
+ * backslash. */
+static int pack_path(char *out, size_t size, const char *name) {
+    int convert = name[0] != '\\';
+    size_t i;
+
+    if (!convert)
+        name++;
+    if (strlen(name) >= size)
+        return -1;
+    for (i = 0; name[i]; i++)
+        out[i] = convert && name[i] == '/' ? '\\' : name[i];
+    out[i] = 0;
+    return 0;
+}
+
+void x1_nml_twin_register_file(const char *game_path, const void *data) {
+    const ZGameRunArgs *session = x1_frame_session();
+    ZfsSystem *files = session && session->files ? session->files : x1_files_system();
+    char path[256];
+    char entry[300];
+
+    if (!session || !session->render || !files || !game_path || !data)
+        return;
+    if (pack_path(path, sizeof(path), game_path) != 0)
+        return;
+    if (has_suffix(path, ".lex")) {
+        ZrModel *model = zr_model_open_path(session->render, files, path);
+        uint32_t set_offset;
+
+        if (!model)
+            return;
+        add(data, model, TWIN_MODEL);
+        /* A model with a texture set of its own: the offset of the set at +0x6c, as the
+         * model library reads it. */
+        memcpy(&set_offset, (const unsigned char *)data + 0x6c, sizeof(set_offset));
+        if (set_offset - 1u <= 0x7ffffeu) {
+            ZfsFile *probe;
+
+            snprintf(entry, sizeof(entry), "twin:%s#set", path);
+            probe = zfs_open(files, entry);
+            if (probe) {
+                ZrTextureSet *set;
+
+                zfs_close(probe);
+                snprintf(entry, sizeof(entry), "%s#set", path);
+                set = zr_texture_set_open_path(session->render, files, entry);
+                if (set)
+                    add((const unsigned char *)data + set_offset, set, TWIN_SET);
+            }
+        }
+    } else if (has_suffix(path, ".xtx")) {
+        ZrTextureSet *set = zr_texture_set_open_path(session->render, files, path);
+
+        if (set)
+            add(data, set, TWIN_SET);
+    }
+}
+
+void x1_nml_twin_release_block(const void *block) {
+    int i = 0;
+
+    while (i < sFileTwinCount) {
+        if (sFileTwins[i].block == block)
+            release(i);
+        else
+            i++;
+    }
+}
+
+void x1_nml_twin_release_all(void) {
+    while (sFileTwinCount > 0)
+        release(sFileTwinCount - 1);
+}
+
+int x1_nml_twin_file_count(void) {
+    return sFileTwinCount;
 }

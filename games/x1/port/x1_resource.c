@@ -1,6 +1,7 @@
 /* The scope of the resource table's memory and the count of its limit events. */
 #include "x1_resource.h"
 
+#include "x1_nml.h"
 #include "zohar/zlog.h"
 
 #include <stdarg.h>
@@ -20,6 +21,8 @@ ZmemScope *x1_resource_scope(void) {
 }
 
 void x1_resource_mem_close(void) {
+    /* The twins of the models and texture sets go with the memory they were read to. */
+    x1_nml_twin_release_all();
     if (sScope) {
         zmem_scope_close(sScope);
         sScope = 0;
@@ -31,8 +34,10 @@ void *x1_resource_alloc(size_t size, const char *tag) {
 }
 
 void x1_resource_free(void *block) {
-    if (block)
+    if (block) {
+        x1_nml_twin_release_block(block);
         zmem_free(block);
+    }
 }
 
 unsigned int x1_resource_limit_count(void) {
