@@ -279,3 +279,6 @@ src/audio/ssd/ssd_wave.c
 src/main/xgl_1.c
 src/main/xgl_1.h
 include/main/xgl_1.h
+src/main/xgl_jpeg.c
+src/main/xgl_jpeg.h
+include/main/xgl_jpeg.h

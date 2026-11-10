@@ -1,7 +1,23 @@
 #include "common.h"
 #include "shared.h"
 #include "main/xgl_2.h"
-#include "main/xgl_packet.h"
+#include "main/xgl_jpeg.h"
+#include "x1_picture.h"
+#include "x1_vecmath.h"
+#include "zohar/zr.h"
+
+/*
+ * The game's baseline JPEG decoder and encoder.
+ *
+ * The decoder stores pixels in the caller's buffer, and every caller in the game gives one
+ * and shows the pixels itself. The encoder reads a rectangle of picture memory: the
+ * finished frame for a snapshot, or the reduced copy of it for a save thumbnail. The port
+ * gets those pixels from x1_picture_read.
+ *
+ * The transforms and the color conversion work on floats. Products and sums are kept as
+ * separate operations in the original order, each with its own rounding.
+ */
+#pragma STDC FP_CONTRACT OFF
 
 /* JPEG block geometry: 8x8 coefficient blocks, six per MCU (up to four Y, then Cb, Cr). */
 #define JPEG_BLOCK_DIM 8
@@ -10,13 +26,12 @@
 #define JPEG_BLOCK_CB 4
 #define JPEG_BLOCK_CR 5
 #define JPEG_MCU_PIXELS 16
-/* One decoded pixel is a float Y/Cb/Cr triple; a 16-pixel MCU row holds 48 floats. */
+/* One decoded pixel is a float Y/Cb/Cr triple, and a 16-pixel MCU row holds 48 floats. */
 #define JPEG_YUV_ROW_FLOATS (JPEG_MCU_PIXELS * 3)
 #define JPEG_LEVEL_SHIFT 128.0f
 #define JPEG_IDCT_SCALE 0.125f
 
-/* Chroma subsampling mode; each mode's SOF sampling factors (H << 4 | V) are JPEG_SAMPLING_FACTORS_*. */
-typedef enum JpegSamplingMode { JPEG_SAMPLING_444, JPEG_SAMPLING_422, JPEG_SAMPLING_420 } JpegSamplingMode;
+/* The SOF sampling factors (H << 4 | V) of each JpegSamplingMode are JPEG_SAMPLING_FACTORS_*. */
 /* Component order in the scan and in the DC predictor array. */
 typedef enum JpegComponent { JPEG_COMPONENT_Y, JPEG_COMPONENT_CB, JPEG_COMPONENT_CR } JpegComponent;
 #define JPEG_SAMPLING_FACTORS_444 0x11
@@ -34,7 +49,7 @@ typedef enum JpegComponent { JPEG_COMPONENT_Y, JPEG_COMPONENT_CB, JPEG_COMPONENT
 #define JPEG_MARKER_DQT 0xDB
 #define JPEG_MARKER_DRI 0xDD
 
-/* Huffman tables: 16 code lengths; decoder tables use 0xFE/0xFF boundary entries. */
+/* Huffman tables: 16 code lengths. Decoder tables use 0xFE/0xFF boundary entries. */
 #define JPEG_HUFF_LENGTHS 16
 #define JPEG_HUFF_DC_SYMBOLS 16
 #define JPEG_HUFF_AC_SYMBOLS 256
@@ -60,13 +75,6 @@ typedef enum JpegComponent { JPEG_COMPONENT_Y, JPEG_COMPONENT_CB, JPEG_COMPONENT
 #define JPEG_DENSITY_HEIGHT_NUMERATOR 0xAF00
 #define JPEG_DENSITY_WIDTH_NUMERATOR 0xFA00
 
-/* The codec work area lives in the scratchpad; pixel staging buffers start 0x3000 bytes above its base. */
-#define JPEG_WORK_ADDRESS SCRATCHPAD_BASE
-#define JPEG_STAGING_ADDRESS (SCRATCHPAD_BASE + 0x3000)
-
-/* Offset of the GS store/load image packet inside the work area. */
-#define JPEG_STORE_IMAGE_OFFSET 0x60
-
 /* JFIF RGB -> YCbCr matrix. */
 #define JPEG_Y_FROM_R 0.299f
 #define JPEG_Y_FROM_G 0.587f
@@ -85,12 +93,6 @@ typedef enum JpegComponent { JPEG_COMPONENT_Y, JPEG_COMPONENT_CB, JPEG_COMPONENT
 #define JPEG_QUALITY_HIGH_BASE 200.0f
 #define JPEG_QUANT_ROUNDING 50.0f
 #define JPEG_PERCENT_SCALE 0.01f
-/* JpegDecodeControl.scaleMode: which colour scale percentages apply. */
-#define JPEG_SCALE_NONE 0
-#define JPEG_SCALE_YUV 1
-#define JPEG_SCALE_RGB 2
-/* JpegDecodeControl.pixelFormat bit 0: 16-bit RGB555 destination instead of 32-bit RGBA. */
-#define JPEG_PIXEL_FORMAT_RGB555 1
 /* Bytes per staged RGBA texel / RGB555 pixel. */
 #define JPEG_RGBA_BYTES 4
 #define JPEG_RGB555_BYTES 2
@@ -135,85 +137,55 @@ typedef union JpegDecodedYuv {
     int blocks[16][JPEG_BLOCK_COEFFS];
 } JpegDecodedYuv;
 
-typedef struct JpegImageDimensions {
-    short width;
-    short height;
-} JpegImageDimensions;
-
-typedef struct JpegDecodeControl {
-    u8 *source;
-    u8 *destination;
-    u8 unmodeled_08[4];
-    short frameBufferBase;
-    short frameBufferWidth;
-    u16 originX;
-    u16 originY;
-    JpegImageDimensions imageLimits;
-    u8 luminancePercent;
-    u8 chrominancePercent;
-    u8 scaleMode;
-    u8 pixelFormat;
-    u8 redPercent;
-    u8 greenPercent;
-    u8 bluePercent;
-    u8 unmodeled_1f;
-} JpegDecodeControl;
-
-typedef struct JpegEncodeRequest {
-    u8 unmodeled_00[4];
-    u8 *outputBuffer;
-    int outputSize;
-    short sourceX;
-    short sourceY;
-    short destinationX;
-    short destinationY;
-    short width;
-    short height;
-    u8 luminanceQuality;
-    u8 chrominanceQuality;
-    u8 samplingMode;
-    u8 unmodeled_1b;
-} JpegEncodeRequest;
-
-/* The codec work area is quadword aligned for FFIDCT's VU0 transfers.
- * Quantization tables occupy +0xD0 and +0x1D0; bit input, IDCT storage and
- * restart counters are modeled below. Other regions remain explicit partial
- * spans. */
+/*
+ * The codec work area. The original kept it in the processor's scratch memory, with the
+ * staged pixels of one MCU behind it. It is one static object here, so the codec serves one
+ * request at a time, as before.
+ *
+ * The two quantization arrays stay next to each other: a DQT segment with more than one
+ * table runs from the first into the second, as it did in the original.
+ */
 typedef struct JpegWork {
-    u8 unmodeled_0000[0xD0];
-    float luminanceQuantization[JPEG_BLOCK_COEFFS];   /* +0xD0 */
-    float chrominanceQuantization[JPEG_BLOCK_COEFFS]; /* +0x1D0 */
-    u8 unmodeled_02d0[0x350 - 0x2D0];
+    float luminanceQuantization[JPEG_BLOCK_COEFFS];
+    float chrominanceQuantization[JPEG_BLOCK_COEFFS];
+    /* The encoder's quantizers as bytes, for the header of the file. */
+    u8 luminanceQuantizers[JPEG_BLOCK_COEFFS];
+    u8 chrominanceQuantizers[JPEG_BLOCK_COEFFS];
     u8 *buffer;
     int outputPosition;
     signed char bitsRemaining;
     u8 bufferedByte;
-    u8 unmodeled_035a[0x360 - 0x35a];
     int samplingMode;
     short imageWidth;
     short imageHeight;
-    short maximumX; /* +0x368 */
-    short maximumY; /* +0x36a */
+    short maximumX;
+    short maximumY;
     int rowBytes;
-    JpegHuffDcTable luminanceDcCodes;   /* +0x370 */
-    JpegHuffDcTable chrominanceDcCodes; /* +0x3f0 */
-    JpegHuffAcTable luminanceAcCodes;   /* +0x470 */
-    JpegHuffAcTable chrominanceAcCodes; /* +0xc70 */
+    JpegHuffDcTable luminanceDcCodes;
+    JpegHuffDcTable chrominanceDcCodes;
+    JpegHuffAcTable luminanceAcCodes;
+    JpegHuffAcTable chrominanceAcCodes;
     float idct_block[JPEG_BLOCK_DIM][JPEG_BLOCK_DIM];
     float idct_stage[JPEG_BLOCK_DIM];
-    int dcPredictors[3]; /* +0x1590 */
-    unsigned char unmodeled_159c[0x15a0 - 0x159c];
-    JpegDecodedYuv decodedYuvPixels; /* +0x15a0 */
-    JpegMcuPlanes decodedMcuPlanes;  /* +0x25a0 */
+    int dcPredictors[3];
+    JpegDecodedYuv decodedYuvPixels;
+    JpegMcuPlanes decodedMcuPlanes;
     u32 restart_interval;
     u32 restart_interval_plus_one;
-    int colorScaleMode;      /* +0x2ba8 */
-    float luminanceScale;    /* +0x2bac */
-    float firstChromaScale;  /* +0x2bb0 */
-    float secondChromaScale; /* +0x2bb4 */
-    float redScale;          /* +0x2bb8 */
-    float greenScale;        /* +0x2bbc */
-    float blueScale;         /* +0x2bc0 */
+    int colorScaleMode;
+    float luminanceScale;
+    float firstChromaScale;
+    float secondChromaScale;
+    float redScale;
+    float greenScale;
+    float blueScale;
+    /* The rows of the inverse transform for the first and the second pass, and the rows of
+     * the color matrix. StartOfScan fills them. */
+    float idctFirstPass[JPEG_BLOCK_DIM][4];
+    float idctSecondPass[JPEG_BLOCK_DIM][4];
+    float colorMatrix[4][4];
+    /* The RGBA texels of the MCU being stored, rows of the MCU's width. */
+    u8 staging[JPEG_MCU_PIXELS * JPEG_MCU_PIXELS * JPEG_RGBA_BYTES];
 } JpegWork;
 
 extern const float x1_dctOddWeight1;
@@ -231,12 +203,6 @@ extern const float x1_dctNegativeEvenWeight2;
 
 static u8 *StartOfScan(u8 *segment, void *requestAddress);
 
-extern int sceGsSetDefStoreImage(void *x1_image, short sourceX, short sourceY, short psm, short destinationX,
-                                 short destinationY, unsigned int width, unsigned int height);
-
-extern int sceGsExecStoreImage(void *x1_image, void *buffer);
-extern void sceGsSetDefLoadImage(void *x1_image, short fbp, short fbw, short psm, short x, short y, short w, short h);
-extern void sceGsExecLoadImage(void *x1_image, void *data);
 static void PutBits(u16 code, int length);
 static int GetBit(void);
 
@@ -252,7 +218,11 @@ static float imm0_3[32];
 
 static u32 imm1_4[24];
 
-static JpegWork *sw = (JpegWork *)JPEG_WORK_ADDRESS;
+static JpegWork work_area;
+static JpegWork *sw = &work_area;
+
+/* Names the picture of a decode without destination buffer for x1_picture_image. */
+static const char direct_picture_key = 0;
 
 static u8 ZigZag[JPEG_BLOCK_COEFFS];
 
@@ -276,6 +246,10 @@ static float ffdct_0[8][8] = {{1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f},
                               {0.27589899301528931f, -0.78569501638412476f, 1.175879955291748f, -1.3870400190353394f,
                                1.3870400190353394f, -1.175879955291748f, 0.78569400310516357f, -0.27589800953865051f}};
 
+/*
+ * The one-dimensional inverse transform as eight rows of four lanes. Rows 0 to 3 take the
+ * even-indexed coefficients c0, c2, c4, c6 and rows 4 to 7 the odd-indexed c1, c3, c5, c7.
+ */
 static float imm0_3[32] = {1.0f,
                            1.0f,
                            0.0f,
@@ -309,6 +283,12 @@ static float imm0_3[32] = {1.0f,
                            1.175879955291748f,
                            -1.3870400190353394f};
 
+/*
+ * Six rows of four lanes for the color conversion. Rows 0 to 3 are floats, given by their
+ * bits: the factors of Y (1, 1, 1, 0), of Cb (0, -0.34414, 1.772, 0), of Cr (1.402,
+ * -0.71414, 0, 0) and the constant (128, 128, 128, 0). Rows 4 and 5 are the integer limits
+ * 0 and 255 of the channels.
+ */
 static u32 imm1_4[24] = {1065353216U, 1065353216U, 1065353216U, 0U, 0U,          3199218462U, 1071829221U, 0U,
                          1068725436U, 3208040929U, 0U,          0U, 1124073472U, 1124073472U, 1124073472U, 0U,
                          0U,          0U,          0U,          0U, 255U,        255U,        255U,        255U};
@@ -361,7 +341,7 @@ static u8 headerALL[JPEG_HEADER_SIZE] = {
 /*
  * Splits YUV float pixels into the 8x8 planes of one MCU for the given sampling
  * mode. Input rows hold sixteen consecutive Y/U/V float triples. Luma planes are
- * level-shifted by 128; subsampled chroma planes are averaged over their pixels.
+ * level-shifted by 128, and subsampled chroma planes are averaged over their pixels.
  */
 static void ConvertYUV2MCU(float *planes, const float *pixels, int samplingMode) {
     int row;
@@ -426,7 +406,7 @@ static void ConvertYUV2MCU(float *planes, const float *pixels, int samplingMode)
 
 /*
  * Forward 8x8 DCT of a float block, in place. The first pass transforms each
- * row into work->idct_block; the second transforms each column back into block.
+ * row into work->idct_block, the second transforms each column back into block.
  */
 static void FFDCT(float *block) {
     JpegWork *work = sw;
@@ -630,7 +610,7 @@ static void EncodeDc(int value, JpegHuffCode *table) {
 }
 
 /*
- * Encodes one AC coefficient; runIndex is the zero-run times 16. A zero value
+ * Encodes one AC coefficient. runIndex is the zero-run times 16. A zero value
  * emits the table entry at runIndex instead (EOB or ZRL, as used by HuffmanEncode).
  */
 static void EncodeAc(int value, int runIndex, JpegHuffCode *table) {
@@ -736,9 +716,13 @@ static void ExtractHuffmanTableSub(JpegHuffCode *table, const u8 *symbols, int t
 }
 
 /*
- * Encodes the request's frame buffer rectangle as a baseline JPEG into
+ * Encodes the request's rectangle of picture memory as a baseline JPEG into
  * request->outputBuffer and stores the byte count in request->outputSize.
- * The image is read one MCU at a time and converted from RGB to YCbCr.
+ * The image is taken one MCU at a time and converted from RGB to YCbCr.
+ *
+ * The rectangle is read once, rounded up to whole MCUs, before anything is written. The
+ * original read MCU by MCU while it encoded, from memory that did not change meanwhile.
+ * Returns -1 with an output size of 0 when the pixels cannot be read.
  */
 int x1_xglJpegEncode(JpegEncodeRequest *request) {
     u8 *header;
@@ -751,12 +735,48 @@ int x1_xglJpegEncode(JpegEncodeRequest *request) {
     int mcuWidth;
     int mcuHeight;
     int quotient;
+    u8 *frame;
+    int frameWidth;
+    int frameHeight;
+
+    switch (request->samplingMode) {
+    case JPEG_SAMPLING_444:
+        mcuWidth = JPEG_BLOCK_DIM;
+        mcuHeight = mcuWidth;
+        break;
+    case JPEG_SAMPLING_422:
+        mcuWidth = JPEG_MCU_PIXELS;
+        mcuHeight = JPEG_BLOCK_DIM;
+        break;
+    case JPEG_SAMPLING_420:
+    default:
+        mcuWidth = JPEG_MCU_PIXELS;
+        mcuHeight = mcuWidth;
+        break;
+    }
+
+    /* The pixels of every MCU of the rectangle, 4 bytes each in the order red, green, blue,
+     * alpha. The last MCUs of a row or column may reach past the rectangle, as the
+     * original's reads did. */
+    request->outputSize = 0;
+    if (request->width <= 0 || request->height <= 0) {
+        return -1;
+    }
+    frameWidth = (request->width + mcuWidth - 1) / mcuWidth * mcuWidth;
+    frameHeight = (request->height + mcuHeight - 1) / mcuHeight * mcuHeight;
+    frame = malloc((size_t)frameWidth * frameHeight * JPEG_RGBA_BYTES);
+    if (frame == 0) {
+        return -1;
+    }
+    if (x1_picture_read(request->bufferBase, request->x, request->y, frameWidth, frameHeight, frame) != 0) {
+        free(frame);
+        return -1;
+    }
 
     /* Quantizer and Huffman tables, then the canned header with the image size. */
     sw->rowBytes = request->width * 3;
-    RebuildQuantizeTable(sw->unmodeled_02d0, sw->luminanceQuantization, 0, request->luminanceQuality);
-    RebuildQuantizeTable(&sw->unmodeled_02d0[JPEG_BLOCK_COEFFS], sw->chrominanceQuantization, 1,
-                         request->chrominanceQuality);
+    RebuildQuantizeTable(sw->luminanceQuantizers, sw->luminanceQuantization, 0, request->luminanceQuality);
+    RebuildQuantizeTable(sw->chrominanceQuantizers, sw->chrominanceQuantization, 1, request->chrominanceQuality);
     ExtractHuffmanTableSub(sw->luminanceDcCodes.encode, headerALL + JPEG_HEADER_DHT_DC_LUMA_OFFSET,
                            JPEG_HUFF_DC_SYMBOLS);
     ExtractHuffmanTableSub(sw->chrominanceDcCodes.encode, headerALL + JPEG_HEADER_DHT_DC_CHROMA_OFFSET,
@@ -782,12 +802,12 @@ int x1_xglJpegEncode(JpegEncodeRequest *request) {
 
     header = sw->buffer + JPEG_HEADER_DQT_LUMA_OFFSET;
     for (i = 0; i < JPEG_BLOCK_COEFFS; i++) {
-        *header = sw->unmodeled_02d0[ZigZag[i]];
+        *header = sw->luminanceQuantizers[ZigZag[i]];
         header++;
     }
     header = sw->buffer + JPEG_HEADER_DQT_CHROMA_OFFSET;
     for (i = 0; i < JPEG_BLOCK_COEFFS; i++) {
-        *header = sw->unmodeled_02d0[JPEG_BLOCK_COEFFS + ZigZag[i]];
+        *header = sw->chrominanceQuantizers[ZigZag[i]];
         header++;
     }
 
@@ -808,32 +828,13 @@ int x1_xglJpegEncode(JpegEncodeRequest *request) {
     sw->dcPredictors[JPEG_COMPONENT_CB] = 0;
     sw->dcPredictors[JPEG_COMPONENT_Y] = 0;
 
-    switch (request->samplingMode) {
-    case JPEG_SAMPLING_444:
-        mcuWidth = JPEG_BLOCK_DIM;
-        mcuHeight = mcuWidth;
-        break;
-    case JPEG_SAMPLING_422:
-        mcuWidth = JPEG_MCU_PIXELS;
-        mcuHeight = JPEG_BLOCK_DIM;
-        break;
-    case JPEG_SAMPLING_420:
-    default:
-        mcuWidth = JPEG_MCU_PIXELS;
-        mcuHeight = mcuWidth;
-        break;
-    }
-
-    /* Per MCU: store the frame buffer rectangle, convert to YUV, transform, quantize and encode. */
+    /* Per MCU: take its rectangle of the picture, convert to YUV, transform, quantize and encode.
+     * The original read each rectangle from picture memory with an image transfer, 3 bytes
+     * per pixel. Here the rectangle comes out of the picture read above. */
     for (y = 0; y < request->height; y += mcuHeight) {
         for (x = 0; x < request->width; x += mcuWidth) {
-            sceGsSetDefStoreImage(&sw->unmodeled_0000[JPEG_STORE_IMAGE_OFFSET], request->sourceX, request->sourceY,
-                                  SCE_GS_PSMCT24, request->destinationX + x, request->destinationY + y,
-                                  ((unsigned)mcuWidth << 16) >> 16, ((unsigned)mcuHeight << 16) >> 16);
-            sceGsExecStoreImage(&sw->unmodeled_0000[JPEG_STORE_IMAGE_OFFSET], (void *)JPEG_STAGING_ADDRESS);
-
             for (row = 0; row < mcuHeight; row++) {
-                u8 *rgb = (u8 *)JPEG_STAGING_ADDRESS + row * mcuWidth * 3;
+                u8 *rgb = frame + ((size_t)(y + row) * frameWidth + x) * JPEG_RGBA_BYTES;
                 float *pixel = sw->decodedYuvPixels.floats + row * JPEG_YUV_ROW_FLOATS;
                 for (column = 0; column < mcuWidth; column++) {
                     float red = x1_I2F(rgb[0]);
@@ -843,7 +844,7 @@ int x1_xglJpegEncode(JpegEncodeRequest *request) {
                     pixel[0] = red * JPEG_Y_FROM_R + green * JPEG_Y_FROM_G + blue * JPEG_Y_FROM_B;
                     pixel[1] = red * JPEG_CB_FROM_R + green * JPEG_CB_FROM_G + blue * JPEG_CB_FROM_B;
                     pixel[2] = red * JPEG_CR_FROM_R + green * JPEG_CR_FROM_G + blue * JPEG_CR_FROM_B;
-                    rgb += 3;
+                    rgb += JPEG_RGBA_BYTES;
                     pixel += 3;
                 }
             }
@@ -933,11 +934,12 @@ int x1_xglJpegEncode(JpegEncodeRequest *request) {
     sw->buffer[sw->outputPosition + 1] = JPEG_MARKER_EOI;
     sw->outputPosition += 2;
     request->outputSize = sw->outputPosition;
+    free(frame);
     return 0;
 }
 
 /* A DRI marker carries a big-endian restart interval in bytes 2 and 3.
- * The parser stores that value and its successor at +0x2BA0/+0x2BA4,
+ * The parser stores that value and its successor in the work area,
  * then returns the pointer 4 bytes past the marker. */
 static void *DefineRestartInterval(void *marker) {
     u8 *segment = marker;
@@ -1047,7 +1049,7 @@ static u8 *DefineHuffmanTable(u8 *segment) {
 
 /*
  * Returns the next entropy-coded bit, most significant first. A new byte is read
- * when the current one is used up; the 0x00 after each 0xFF is skipped.
+ * when the current one is used up, and the 0x00 after each 0xFF is skipped.
  */
 static int GetBit(void) {
     u8 *buffer;
@@ -1070,7 +1072,7 @@ static int GetBit(void) {
     return (sw->bufferedByte >> sw->bitsRemaining) & 1;
 }
 
-/* Reads bits, one code length at a time, until the code matches a table entry; returns its symbol. */
+/* Reads bits, one code length at a time, until the code matches a table entry, and returns its symbol. */
 static s16 decode_sub(s16 *codes) {
     u32 code = 0;
     s16 terminator = JPEG_HUFF_LENGTH_END;
@@ -1146,7 +1148,7 @@ static void HuffmanDecode(float *coefficients, int component) {
     *predictor = value;
     coefficients[0] = x1_I2F(value) * quantization[0];
 
-    /* AC: run and size symbols until the block is full; runs of zeros are stored as 0.0f. */
+    /* AC: run and size symbols until the block is full. Runs of zeros are stored as 0.0f. */
     do {
         value = 0;
         bits = decode_sub(acCodes);
@@ -1180,21 +1182,44 @@ static void HuffmanDecode(float *coefficients, int component) {
 }
 
 /*
+ * One half of a line of the inverse transform: the product of a matrix of four rows with
+ * four samples, lane by lane. The original ran it as a multiply and three multiply-adds on
+ * the accumulator of the vector unit:
+ *   acc = row0 * s0,  acc = acc + row1 * s1,  acc = acc + row2 * s2,  out = acc + row3 * s3
+ * Each product and each sum is rounded on its own, in this order. The samples are read
+ * before the results are stored, so out may be the array of the samples.
+ */
+static void IdctProduct(float out[4], const float rows[4][4], const float samples[4]) {
+    float s0 = samples[0];
+    float s1 = samples[1];
+    float s2 = samples[2];
+    float s3 = samples[3];
+    int lane;
+
+    for (lane = 0; lane < 4; lane++) {
+        float acc = rows[0][lane] * s0;
+
+        acc = acc + rows[1][lane] * s1;
+        acc = acc + rows[2][lane] * s2;
+        out[lane] = acc + rows[3][lane] * s3;
+    }
+}
+
+/*
  * Two-dimensional inverse DCT of one 8x8 block of floating-point coefficients,
  * in place.
  *
- * StartOfScan leaves the one-dimensional transform in the VU0 register file and
- * it stays there for every block of the scan: vf1-vf8 for the first pass and
- * vf11-vf18, the same rows scaled through I, for the second.  A pass therefore
- * reduces to one matrix-by-vector product per line, which is the only part of
- * this routine that cannot be written in C.  The even-indexed samples of the
- * line go to vf9 and the odd-indexed ones to vf10, and the accumulator chain
- * multiplies them by the transform; what VU0 returns is the butterfly's four
- * sums and four differences, which the scalar code below combines into the
- * eight output samples.
+ * StartOfScan prepares the one-dimensional transform as two tables of eight rows: the
+ * first pass uses the rows as they are and the second pass the same rows scaled by 0.125.
+ * A pass is two matrix products per line. The even-indexed samples of the line meet rows
+ * 0 to 3 and give the even part of the butterfly:
+ *   stage[0] = c0 + c4                       stage[1] = c0 - c4
+ *   stage[2] = 1.30656 c2 + 0.541196 c6      stage[3] = 0.541196 c2 - 1.30656 c6
+ * The odd-indexed samples meet rows 4 to 7 and give the four odd sums stage[4] to stage[7].
+ * The scalar code then combines them into the eight output samples.
  *
  * The first pass reads the columns of the caller's block and writes the rows of
- * the decoder's intermediate block; the second pass reads the columns of that
+ * the decoder's intermediate block, and the second pass reads the columns of that
  * intermediate block and writes the rows of the caller's block back.
  */
 static void FFIDCT(float block[8][8]) {
@@ -1215,21 +1240,8 @@ static void FFIDCT(float block[8][8]) {
         stage[5] = block[3][i];
         stage[6] = block[5][i];
         stage[7] = block[7][i];
-        __asm__ __volatile__("lqc2 vf9,0(%0)\n"
-                             "lqc2 vf10,16(%0)\n"
-                             "vmulax.xyzw ACCxyzw,vf1xyzw,vf9x\n"
-                             "vmadday.xyzw ACCxyzw,vf2xyzw,vf9y\n"
-                             "vmaddaz.xyzw ACCxyzw,vf3xyzw,vf9z\n"
-                             "vmaddw.xyzw vf19xyzw,vf4xyzw,vf9w\n"
-                             "vmulax.xyzw ACCxyzw,vf5xyzw,vf10x\n"
-                             "vmadday.xyzw ACCxyzw,vf6xyzw,vf10y\n"
-                             "vmaddaz.xyzw ACCxyzw,vf7xyzw,vf10z\n"
-                             "vmaddw.xyzw vf20xyzw,vf8xyzw,vf10w\n"
-                             "sqc2 vf19,0(%0)\n"
-                             "sqc2 vf20,16(%0)\n"
-                             :
-                             : "r"(stage)
-                             : "memory");
+        IdctProduct(stage, sw->idctFirstPass, stage);
+        IdctProduct(stage + 4, sw->idctFirstPass + 4, stage + 4);
         line = sw->idct_block[i];
         line[0] = stage[0] + stage[2] + stage[4];
         line[1] = stage[1] + stage[3] + stage[5];
@@ -1251,21 +1263,8 @@ static void FFIDCT(float block[8][8]) {
         stage[5] = column[3 * 8];
         stage[6] = column[5 * 8];
         stage[7] = column[7 * 8];
-        __asm__ __volatile__("lqc2 vf9,0(%0)\n"
-                             "lqc2 vf10,16(%0)\n"
-                             "vmulax.xyzw ACCxyzw,vf11xyzw,vf9x\n"
-                             "vmadday.xyzw ACCxyzw,vf12xyzw,vf9y\n"
-                             "vmaddaz.xyzw ACCxyzw,vf13xyzw,vf9z\n"
-                             "vmaddw.xyzw vf19xyzw,vf14xyzw,vf9w\n"
-                             "vmulax.xyzw ACCxyzw,vf15xyzw,vf10x\n"
-                             "vmadday.xyzw ACCxyzw,vf16xyzw,vf10y\n"
-                             "vmaddaz.xyzw ACCxyzw,vf17xyzw,vf10z\n"
-                             "vmaddw.xyzw vf20xyzw,vf18xyzw,vf10w\n"
-                             "sqc2 vf19,0(%0)\n"
-                             "sqc2 vf20,16(%0)\n"
-                             :
-                             : "r"(stage)
-                             : "memory");
+        IdctProduct(stage, sw->idctSecondPass, stage);
+        IdctProduct(stage + 4, sw->idctSecondPass + 4, stage + 4);
         out = block[i];
         out[0] = stage[0] + stage[2] + stage[4];
         out[1] = stage[1] + stage[3] + stage[5];
@@ -1340,12 +1339,28 @@ static void ConvertMCU2YUV(void) {
 }
 
 /*
- * Converts a width x height block of YUV pixels into 32-bit words at the staging
- * address, clamping each channel to 0..255 on VU0.
+ * Converts a width x height block of YUV pixels into staged RGBA texels, 4 bytes each in
+ * the order red, green, blue, alpha.
+ *
+ * The original did this per pixel on the vector unit and with the 128-bit integer
+ * instructions. In its order:
+ *   1. The matrix product, lane by lane, with one rounding per operation:
+ *        acc = row0 * Y,  acc = acc + row1 * Cb,  acc = acc + row2 * Cr,
+ *        sum = acc + row3 * 1.0
+ *      The rows are (1, 1, 1, 0), (0, -0.34414, 1.772, 0), (1.402, -0.71414, 0, 0) and
+ *      (128, 128, 128, 0), so the lanes are red, green, blue and a fourth lane that is
+ *      always 0. The 128 is the level shift of the luminance.
+ *   2. Each lane to a signed 32-bit integer, truncated toward zero, saturating.
+ *   3. The larger of the lane and 0, then the smaller of that and 255 (signed compares).
+ *   4. The low byte of each lane packed into one word: red in the low byte, then green,
+ *      then blue, then the fourth lane, which makes the alpha byte 0.
+ * The fourth lane multiplied the pixel's unused fourth float by 0. The vector unit has no
+ * infinity and no not-a-number, so that product was 0 whatever the float held. The alpha
+ * byte is written as 0 here without reading it.
  */
 static void ConvertYUV2RGB(int width, int height) {
     int row = 0;
-    u32 *rgb = (u32 *)JPEG_STAGING_ADDRESS;
+    u8 *rgb = sw->staging;
 
     if (height > 0) {
         do {
@@ -1356,27 +1371,24 @@ static void ConvertYUV2RGB(int width, int height) {
                 int remaining = width;
 
                 do {
-                    /* StartOfScan installs VF21-VF26; FFIDCT leaves them live. */
-                    __asm__ __volatile__("lqc2 vf10, 0(%0)\n\t"
-                                         "vmulax.xyzw ACCxyzw,vf21xyzw,vf10x\n\t"
-                                         "vmadday.xyzw ACCxyzw,vf22xyzw,vf10y\n\t"
-                                         "vmaddaz.xyzw ACCxyzw,vf23xyzw,vf10z\n\t"
-                                         "vmaddw.xyzw vf9xyzw,vf24xyzw,vf0w\n\t"
-                                         "qmfc2 $8,vf25\n\t"
-                                         "vftoi0.xyzw vf10xyzw,vf9xyzw\n\t"
-                                         "qmfc2 $9,vf26\n\t"
-                                         "qmfc2 $2,vf10\n\t"
-                                         "pmaxw $3,$2,$8\n\t"
-                                         "pminw $2,$3,$9\n\t"
-                                         "ppach $3,$0,$2\n\t"
-                                         "ppacb $2,$0,$3\n\t"
-                                         "sw $2,0(%1)"
-                                         :
-                                         : "r"(pixel), "r"(rgb)
-                                         : "$2", "$3", "$8", "$9", "memory");
+                    int lane;
+
+                    for (lane = 0; lane < 3; lane++) {
+                        float sum = work->colorMatrix[0][lane] * pixel->luminance;
+                        int value;
+
+                        sum = sum + work->colorMatrix[1][lane] * pixel->firstChroma;
+                        sum = sum + work->colorMatrix[2][lane] * pixel->secondChroma;
+                        sum = sum + work->colorMatrix[3][lane] * 1.0f;
+                        value = x1_vu0_float_to_fixed(sum, 0);
+                        value = value > (int)imm1_4[16 + lane] ? value : (int)imm1_4[16 + lane];
+                        value = value < (int)imm1_4[20 + lane] ? value : (int)imm1_4[20 + lane];
+                        rgb[lane] = (u8)value;
+                    }
+                    rgb[3] = 0;
                     remaining--;
                     pixel++;
-                    rgb++;
+                    rgb += JPEG_RGBA_BYTES;
                 } while (remaining != 0);
             }
             row++;
@@ -1385,9 +1397,9 @@ static void ConvertYUV2RGB(int width, int height) {
 }
 
 /*
- * Decodes the entropy-coded data of the scan that follows segment, MCU by MCU,
- * into the request's destination or the GS frame buffer. Returns the address of
- * the next marker.
+ * Decodes the entropy-coded data of the scan that follows segment, MCU by MCU, into the
+ * request's destination, or into a picture drawn into the frame when there is none. Returns
+ * the address of the next marker.
  */
 static u8 *StartOfScan(u8 *segment, void *requestAddress) {
     JpegDecodeControl *request = requestAddress;
@@ -1396,41 +1408,32 @@ static u8 *StartOfScan(u8 *segment, void *requestAddress) {
     int mcuX;
     int mcuY;
     int texelRow;
+    int line;
+    int lane;
     u8 *destCursor;
     u8 *stagedRgba;
+    u8 *picture = 0;
+    int pictureWidth = 0;
+    int pictureHeight = 0;
 
-    /* VU0 setup: the I register is loaded with 0.125f through $2 (hence the clobber),
-     * vf1-vf8 are scaled into vf11-vf18 and vf21-vf26 are loaded. */
-    __asm__ __volatile__("lui $2,0x3e00\n\t"
-                         "ctc2 $2,$vi21\n\t"
-                         "lqc2 vf1,0(%0)\n\t"
-                         "lqc2 vf2,16(%0)\n\t"
-                         "lqc2 vf3,32(%0)\n\t"
-                         "lqc2 vf4,48(%0)\n\t"
-                         "lqc2 vf5,64(%0)\n\t"
-                         "lqc2 vf6,80(%0)\n\t"
-                         "lqc2 vf7,96(%0)\n\t"
-                         "lqc2 vf8,112(%0)\n\t"
-                         "vmuli.xyzw vf11xyzw,vf1xyzw,I\n\t"
-                         "vmuli.xyzw vf12xyzw,vf2xyzw,I\n\t"
-                         "vmuli.xyzw vf13xyzw,vf3xyzw,I\n\t"
-                         "vmuli.xyzw vf14xyzw,vf4xyzw,I\n\t"
-                         "vmuli.xyzw vf15xyzw,vf5xyzw,I\n\t"
-                         "vmuli.xyzw vf16xyzw,vf6xyzw,I\n\t"
-                         "vmuli.xyzw vf17xyzw,vf7xyzw,I\n\t"
-                         "vmuli.xyzw vf18xyzw,vf8xyzw,I\n\t"
-                         :
-                         : "r"(imm0_3)
-                         : "$2", "memory");
-    __asm__ __volatile__("lqc2 vf21,0(%0)\n\t"
-                         "lqc2 vf22,16(%0)\n\t"
-                         "lqc2 vf23,32(%0)\n\t"
-                         "lqc2 vf24,48(%0)\n\t"
-                         "lqc2 vf25,64(%0)\n\t"
-                         "lqc2 vf26,80(%0)\n\t"
-                         :
-                         : "r"(imm1_4)
-                         : "memory");
+    /*
+     * Transform set-up. The original loaded the eight rows of the one-dimensional inverse
+     * transform (imm0_3) into the vector unit for the first pass, and the same rows times
+     * 0.125 for the second pass. The factor is a power of two, so the products are exact.
+     * The rows of the color matrix (imm1_4) were loaded next to them. Both stayed in the
+     * registers for the whole scan. Here they are tables of the work area.
+     */
+    for (line = 0; line < JPEG_BLOCK_DIM; line++) {
+        for (lane = 0; lane < 4; lane++) {
+            sw->idctFirstPass[line][lane] = imm0_3[line * 4 + lane];
+            sw->idctSecondPass[line][lane] = imm0_3[line * 4 + lane] * JPEG_IDCT_SCALE;
+        }
+    }
+    for (line = 0; line < 4; line++) {
+        for (lane = 0; lane < 4; lane++) {
+            sw->colorMatrix[line][lane] = x1_bits_float(imm1_4[line * 4 + lane]);
+        }
+    }
 
     /* Skip the scan header (length, component count, selectors, spectral range). */
     segment += 12;
@@ -1456,6 +1459,23 @@ static u8 *StartOfScan(u8 *segment, void *requestAddress) {
         mcuWidth = JPEG_MCU_PIXELS;
         mcuHeight = JPEG_MCU_PIXELS;
         break;
+    }
+
+    /*
+     * No destination buffer: the original sent each MCU to the picture buffer with an image
+     * transfer at the request's origin. The port collects the same MCUs, whole, in one
+     * picture and draws it into the frame after the scan. The picture covers every MCU
+     * that starts inside the image and inside the crop limit.
+     */
+    if (request->destination == 0 && sw->imageWidth > 0 && sw->imageHeight > 0) {
+        int lastX = sw->imageWidth - 1 < sw->maximumX ? sw->imageWidth - 1 : sw->maximumX;
+        int lastY = sw->imageHeight - 1 < sw->maximumY ? sw->imageHeight - 1 : sw->maximumY;
+
+        if (lastX >= 0 && lastY >= 0) {
+            pictureWidth = (lastX / mcuWidth + 1) * mcuWidth;
+            pictureHeight = (lastY / mcuHeight + 1) * mcuHeight;
+            picture = calloc((size_t)pictureWidth * pictureHeight, JPEG_RGBA_BYTES);
+        }
     }
 
     /* Decode the image one MCU at a time, left to right, top to bottom. */
@@ -1497,32 +1517,34 @@ static u8 *StartOfScan(u8 *segment, void *requestAddress) {
                 }
                 FFIDCT(sw->decodedMcuPlanes.blocks[JPEG_BLOCK_CB]);
                 FFIDCT(sw->decodedMcuPlanes.blocks[JPEG_BLOCK_CR]);
-                /* Gather the IDCT output into per-pixel YUV, then convert to RGBA at 0x70003000. */
+                /* Gather the IDCT output into per-pixel YUV, then convert to staged RGBA. */
                 ConvertMCU2YUV();
                 ConvertYUV2RGB(mcuWidth, mcuHeight);
 
-                /* No destination buffer: upload the MCU to the GS (frame buffer base and width come from the request).
-                 */
                 if (request->destination == 0) {
-                    /* The load-image packet lives in the work area; the MCU is read from 0x70003000. */
-                    sceGsSetDefLoadImage(sw, request->frameBufferBase, request->frameBufferWidth, SCE_GS_PSMCT32,
-                                         (short)(request->originX + mcuX), (short)(request->originY + mcuY),
-                                         (short)mcuWidth, (short)mcuHeight); /* upload size: one MCU */
-                    sceGsExecLoadImage(sw, (void *)JPEG_STAGING_ADDRESS);
+                    /* The whole MCU goes into the picture that is drawn after the scan. */
+                    if (picture != 0) {
+                        for (texelRow = 0; texelRow < mcuHeight; texelRow++) {
+                            memcpy(picture + ((size_t)(mcuY + texelRow) * pictureWidth + mcuX) * JPEG_RGBA_BYTES,
+                                   sw->staging + texelRow * (mcuWidth * JPEG_RGBA_BYTES), mcuWidth * JPEG_RGBA_BYTES);
+                        }
+                    }
                 } else if (request->pixelFormat & JPEG_PIXEL_FORMAT_RGB555) {
                     /* 16-bit RGB555 destination: pack each RGBA texel. */
                     for (texelRow = 0; texelRow < mcuHeight; texelRow++) {
                         int texelsLeft;
 
-                        stagedRgba = (u8 *)JPEG_STAGING_ADDRESS + texelRow * (mcuWidth * JPEG_RGBA_BYTES);
+                        stagedRgba = sw->staging + texelRow * (mcuWidth * JPEG_RGBA_BYTES);
                         destCursor =
                             request->destination + ((mcuY + texelRow) * sw->imageWidth + mcuX) * JPEG_RGB555_BYTES;
                         texelsLeft = sw->imageWidth < mcuX + mcuWidth ? sw->imageWidth - mcuX : mcuWidth;
                         for (; texelsLeft > 0; texelsLeft--) {
                             int green555 = (stagedRgba[1] >> 3) << 5;
                             int blue555 = (stagedRgba[2] >> 3) << 10;
+                            u16 packed = (u16)((stagedRgba[0] >> 3) + (blue555 + green555));
 
-                            *(u16 *)destCursor = (u16)((stagedRgba[0] >> 3) + (blue555 + green555));
+                            /* The destination is a byte buffer that need not be aligned. */
+                            memcpy(destCursor, &packed, JPEG_RGB555_BYTES);
                             destCursor += JPEG_RGB555_BYTES;
                             stagedRgba += JPEG_RGBA_BYTES;
                         }
@@ -1530,7 +1552,7 @@ static u8 *StartOfScan(u8 *segment, void *requestAddress) {
                 } else {
                     /* 32-bit destination: copy each MCU row with memcpy. */
                     destCursor = request->destination + (mcuY * sw->imageWidth + mcuX) * JPEG_RGBA_BYTES;
-                    stagedRgba = (u8 *)JPEG_STAGING_ADDRESS;
+                    stagedRgba = sw->staging;
 
                     for (texelRow = 0; texelRow < mcuHeight; texelRow++) {
                         if (sw->imageWidth < mcuX + mcuWidth) {
@@ -1548,6 +1570,22 @@ static u8 *StartOfScan(u8 *segment, void *requestAddress) {
         }
     }
 
+    /*
+     * The picture of a request without destination: one runtime image, drawn where the
+     * transfers put the MCUs, with the state of a plain transfer (the texels replace color
+     * and alpha, no blending, no tests). The image belongs to this decoder, so a second
+     * such decode replaces the pixels of the first.
+     */
+    if (picture != 0) {
+        ZrImage *image = x1_picture_image(&direct_picture_key, pictureWidth, pictureHeight);
+
+        if (image != 0) {
+            zr_image_update(image, picture);
+            x1_picture_draw(image, request->originX, request->originY, pictureWidth, pictureHeight, 0, 0);
+        }
+        free(picture);
+    }
+
     /* Scan for the next marker: a 0xFF that is not a stuffed 0x00 byte. The
      * returned pointer addresses that 0xFF. */
     for (;;) {
@@ -1560,9 +1598,12 @@ static u8 *StartOfScan(u8 *segment, void *requestAddress) {
 }
 
 /*
- * Decodes the JPEG at request->source: applies the colour scale percentages,
+ * Decodes the JPEG at request->source: records the color scale percentages,
  * walks the markers up to EOI or the first RST marker, and writes the image
  * size back to request->imageLimits.
+ *
+ * The scale percentages are stored in the work area and nothing reads them back, in the
+ * original as here: the pixels do not depend on them.
  */
 int x1_xglJpegDecode(void *requestAddress) {
     JpegDecodeControl *request = requestAddress;
@@ -1628,8 +1669,7 @@ int x1_xglJpegDecode(void *requestAddress) {
     return 0;
 }
 
-/* Defined here, not with the data above: moving it before the functions that use it changes the original code or data
- * order. */
+/* The weights of the forward transform: cosines of multiples of pi / 16 times the square root of 2. */
 const float x1_dctOddWeight1 = 1.3870400190353394f;
 
 const float x1_dctOddWeight3 = 1.175879955291748f;

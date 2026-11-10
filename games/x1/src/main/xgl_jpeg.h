@@ -1,5 +1,5 @@
 /*
- * Declarations owned by main/tu097 (src/main/xgl_jpeg.c).
+ * Declarations owned by src/main/xgl_jpeg.c.
  */
 
 #ifndef SRC_MAIN_XGL_JPEG_H
@@ -7,8 +7,6 @@
 
 #include "shared.h"
 #include "main/game_over.h"
-
-/* ASM accepts the request address; callers use several compatible views. */
-extern int x1_xglJpegDecode(void *request_address);
+#include "main/xgl_jpeg.h"
 
 #endif /* SRC_MAIN_XGL_JPEG_H */

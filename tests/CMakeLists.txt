@@ -116,6 +116,12 @@ if(TARGET zohar_x1_main)
     add_test(NAME test_x1_movie COMMAND test_x1_movie)
     set_tests_properties(test_x1_movie PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
 
+    # The game's JPEG coder: a round trip, and the user's pictures when the data is there.
+    add_executable(test_x1_jpeg test_x1_jpeg.c)
+    target_link_libraries(test_x1_jpeg PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base)
+    add_test(NAME test_x1_jpeg COMMAND test_x1_jpeg)
+    set_tests_properties(test_x1_jpeg PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
+
     # Overlay data restore, with stand-in files compiled the way the overlays' files are.
     foreach(_ov 01 12)
         math(EXPR _number "${_ov}")
