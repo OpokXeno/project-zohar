@@ -1,13 +1,18 @@
 /* The texture set twin: a synthetic texture set is built into a twin with a 32-bit window
  * and an indexed window, and the images are compared with the pixels that went in. Then the
  * loaded set itself: which windows its uploads cover, the order of windows, the default
- * windows of a set without a model, and a set embedded in a model file. */
+ * windows of a set without a model, and a set embedded in a model file. Last an effect
+ * file: a synthetic chunk list with a script, images and palettes, whose twin must hold one
+ * image per pair that the script, the names or the guess rule give, at the blocks the
+ * game's image mapper computes. */
 #include "x1_font_twin.h"
 #include "x1_gsmem.h"
 #include "x1_texture_twin.h"
 #include "ztest.h"
 
 #include <cstring>
+#include <string>
+#include <utility>
 #include <vector>
 
 static void put16(std::vector<uint8_t> &d, size_t at, uint32_t v) {
@@ -50,6 +55,261 @@ static std::vector<uint8_t> build_xtx(const std::vector<TestRect> &rects) {
     }
     put32(d, 4, static_cast<uint32_t>(d.size()));
     return d;
+}
+
+/* ---- A synthetic effect file ---- */
+struct TestChunk {
+    uint32_t kind, id, width, height, bits, storage;
+    const char *name;
+    std::vector<uint8_t> data;
+};
+
+static std::vector<uint8_t> build_effect(const std::vector<TestChunk> &chunks) {
+    std::vector<uint8_t> d(0x40, 0);
+    put16(d, 8, 1); /* the file header */
+    for (const TestChunk &c : chunks) {
+        size_t at = d.size(), bytes = 0x40 + (c.data.size() + 63) / 64 * 64;
+        d.resize(at + bytes, 0);
+        put32(d, at, static_cast<uint32_t>(bytes));
+        put32(d, at + 4, c.storage);
+        put16(d, at + 8, c.kind);
+        put16(d, at + 10, c.id);
+        put16(d, at + 12, c.width);
+        put16(d, at + 14, c.height);
+        put16(d, at + 16, c.bits);
+        std::memcpy(d.data() + at + 0x14, c.name, std::strlen(c.name));
+        std::memcpy(d.data() + at + 0x40, c.data.data(), c.data.size());
+    }
+    d.resize(d.size() + 0x40, 0); /* the end chunk */
+    put32(d, 0, static_cast<uint32_t>(d.size()));
+    return d;
+}
+
+static std::vector<uint8_t> words_bytes(const std::vector<uint16_t> &words) {
+    std::vector<uint8_t> d(words.size() * 2);
+    for (size_t i = 0; i < words.size(); i++)
+        put16(d, i * 2, words[i]);
+    return d;
+}
+
+/* A script table whose program starts one scheduler with one emitter, whose image
+ * animation records name the given pairs, and one missile block with one more pair. */
+static std::vector<uint16_t> build_script(const std::vector<std::pair<uint16_t, uint16_t>> &records,
+                                          std::pair<uint16_t, uint16_t> missile) {
+    std::vector<uint16_t> t = {3, 6, 0xFFFF, 8, 0xFFFF, 1, 0xFFFF, 0};
+    /* word 8: EFFECT 16, MISSILE 80, WAITMISSILE, WAITEFT -1, EXIT */
+    t.insert(t.end(), {60, 16, 71, 80, 54, 52, 0xFFFF, 4});
+    /* word 16: the scheduler record: no timelines, one descriptor with the command list at
+     * word 26, the end */
+    t.insert(t.end(), {0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0, 26, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF});
+    /* word 26: one command with the line header at word 38, the end record */
+    t.insert(t.end(), {0, 30, 38, 0xFFFF, 1, 0, 0x400, 0x400, 0xFFFF, 0, 1, 0});
+    /* word 38: the line header with the global track table at word 44 */
+    t.insert(t.end(), {44, 0xFFFF, 0, 0, 0, 0});
+    /* word 44: the global track table, entry 9 names the records at word 54 */
+    t.insert(t.end(), {0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 54});
+    for (const auto &r : records)
+        t.insert(t.end(), {10, r.first, r.second, 0x00FF});
+    t.insert(t.end(), {0x400, 0, 0xFFFE});
+    t.resize(80, 0);
+    /* word 80: the missile block: its first pair, the rest empty */
+    t.insert(t.end(), {0, missile.first, missile.second, 529, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0, 0});
+    t.insert(t.end(), {1024, 0, 0, 0, 0, 0});
+    return t;
+}
+
+static void test_effect_twin() {
+    /* An 8-bit picture of 64 x 64 with every index, a 4-bit picture of 32 x 32, a wide
+     * 4-bit picture that takes twice its size, a tall 8-bit picture, and one picture that
+     * nothing names. Palettes: red is the index for 8 bits, sixteen times it for 4 bits. */
+    std::vector<uint8_t> big(64 * 64), small4(32 * 32 / 2), wide4(64 * 16 / 2), tall(32 * 64), lone(32 * 32 / 2);
+    for (size_t i = 0; i < big.size(); i++)
+        big[i] = static_cast<uint8_t>(i * 7 + i / 64);
+    auto index4 = [](size_t n) { return static_cast<uint8_t>((n * 5 + n / 32) & 15); };
+    for (size_t i = 0; i < small4.size(); i++)
+        small4[i] = static_cast<uint8_t>(index4(i * 2) | index4(i * 2 + 1) << 4);
+    for (size_t i = 0; i < wide4.size(); i++)
+        wide4[i] = static_cast<uint8_t>(index4(i * 2 + 3) | index4(i * 2 + 4) << 4);
+    for (size_t i = 0; i < tall.size(); i++)
+        tall[i] = static_cast<uint8_t>(i * 3);
+    for (size_t i = 0; i < lone.size(); i++)
+        lone[i] = static_cast<uint8_t>(i);
+    /* A palette of 256 colors is stored in the order of the memory: the color of index i
+     * at position i with bits 3 and 4 swapped. */
+    auto palette8 = [](uint8_t green) {
+        std::vector<uint8_t> d(1024);
+        for (uint32_t i = 0; i < 256; i++) {
+            size_t at = x1::csm1_position(i) * 4;
+            d[at] = static_cast<uint8_t>(i), d[at + 1] = green, d[at + 2] = static_cast<uint8_t>(255 - i),
+            d[at + 3] = 0x80;
+        }
+        return d;
+    };
+    auto palette4 = [](uint8_t green) {
+        std::vector<uint8_t> d(64);
+        for (uint32_t i = 0; i < 16; i++)
+            d[i * 4] = static_cast<uint8_t>(i * 16), d[i * 4 + 1] = green, d[i * 4 + 2] = 1, d[i * 4 + 3] = 0x40;
+        return d;
+    };
+    /* The script pairs: the 8-bit picture with palette 2 through the list of the file, the
+     * 4-bit picture with palette 4 through the battle image, a pair of the common pack and a
+     * model reference that both stay out, a pair of two depths that is refused. The missile
+     * block pairs the tall picture with palette 12. */
+    std::vector<uint16_t> table = build_script(
+        {{0x0201, 0x0202}, {0x0003, 0x0004}, {0x0120, 0x013F}, {0x2205, 0x2206}, {0x0201, 0x0204}}, {0x0409, 0x040C});
+    std::vector<TestChunk> chunks = {
+        {5, 0, 0, 0, 0, static_cast<uint32_t>(table.size() * 2), "test.esd", words_bytes(table)},
+        {4, 1, 64, 64, 8, 0x1000, "dir\\big.bmp", big},
+        {4, 3, 32, 32, 4, 0x200, "dir\\small.bmp", small4},
+        {4, 7, 64, 16, 4, 0x200, "wide.bmp", wide4},
+        {4, 9, 32, 64, 8, 0xC00, "tall.bmp", tall},
+        {4, 11, 32, 32, 4, 0x200, "lone.bmp", lone},
+        {3, 2, 8, 8, 8, 0x400, "dir\\other.clt", palette8(10)},
+        {3, 4, 8, 2, 4, 0x40, "dir\\four.clt", palette4(20)},
+        {3, 8, 8, 2, 4, 0x40, "wide.clt", palette4(30)},
+        {3, 12, 8, 8, 8, 0x400, "second.clt", palette8(40)},
+    };
+    std::vector<uint8_t> file = build_effect(chunks);
+    ZTEST_CHECK(x1::is_effect_file(file.data(), file.size()));
+    ZTEST_CHECK(!x1::is_effect_file(file.data(), file.size() - 0x40));
+    ZTEST_CHECK(!x1::is_effect_file(file.data() + 0x40, file.size() - 0x40));
+
+    ZTEST_CHECK_EQ(x1::effect_reference_list(0x0120), x1::kEffectListCommon);
+    ZTEST_CHECK_EQ(x1::effect_reference_list(0x0201), x1::kEffectListOwn);
+    ZTEST_CHECK_EQ(x1::effect_reference_list(0x0401), x1::kEffectListOwn);
+    ZTEST_CHECK_EQ(x1::effect_reference_list(0x1001), x1::kEffectListOwn);
+    ZTEST_CHECK_EQ(x1::effect_reference_list(0x0801), x1::kEffectListField);
+    ZTEST_CHECK_EQ(x1::effect_reference_list(0x0C01), x1::kEffectListOwn);
+    ZTEST_CHECK_EQ(x1::effect_reference_list(0x0001), x1::kEffectListBattle);
+
+    std::vector<x1::EffectReference> references;
+    x1::effect_script_references(file.data(), file.size(), references);
+    /* The missile block first, then the records. The model reference is left out. */
+    ZTEST_CHECK_EQ(references.size(), 5);
+    if (references.size() == 5) {
+        ZTEST_CHECK(references[0].image == 0x0409 && references[0].palette == 0x040C);
+        ZTEST_CHECK(references[1].image == 0x0201 && references[1].palette == 0x0202);
+        ZTEST_CHECK(references[2].image == 0x0003 && references[2].palette == 0x0004);
+        ZTEST_CHECK(references[3].image == 0x0120 && references[3].palette == 0x013F);
+        ZTEST_CHECK(references[4].image == 0x0201 && references[4].palette == 0x0204);
+    }
+    std::vector<x1::EffectPair> own;
+    x1::effect_own_pairs(file.data(), file.size(), own);
+    ZTEST_CHECK_EQ(own.size(), 4);
+
+    /* The blocks, by the mapper's arithmetic in words: the 8-bit picture takes 0x1000 / 4,
+     * the 4-bit one 0x200 / 4, the wide one twice 0x200 / 4 because its height is less than
+     * half its width, the tall one 0xC00 / 4 (its 2 x 4 blocks are spread over 12 blocks of
+     * the page), the lone one 0x200 / 4, a palette of 256 colors 256 and one of 16 colors
+     * 128. */
+    const uint32_t big_block = 0, small_block = 16, wide_block = 18, tall_block = 22, lone_block = 34;
+    const uint32_t other_block = 36, four_block = 40, wide_palette_block = 42, second_block = 44;
+    x1::TextureSetSource source;
+    std::string error;
+    ZTEST_CHECK(source.load_effect(file.data(), file.size(), error));
+    const std::vector<x1::EffectEntry> &entries = source.effect_entries();
+    ZTEST_CHECK_EQ(entries.size(), 9);
+    if (entries.size() == 9) {
+        const uint32_t blocks[9] = {big_block,   small_block, wide_block,         tall_block,  lone_block,
+                                    other_block, four_block,  wide_palette_block, second_block};
+        const uint32_t widths[9] = {1, 0, 0, 1, 0, 0, 0, 0, 0}; /* buffer widths */
+        for (size_t i = 0; i < 9; i++) {
+            ZTEST_CHECK_EQ(entries[i].block, blocks[i]);
+            ZTEST_CHECK_EQ(entries[i].buffer_width, widths[i]);
+            ZTEST_CHECK(entries[i].problem.empty());
+            ZTEST_CHECK_EQ(entries[i].kind, i < 5 ? x1::kEffectChunkImage : x1::kEffectChunkPalette);
+        }
+        ZTEST_CHECK(entries[0].name == "dir\\big.bmp" && entries[0].id == 1 && entries[0].bits == 8);
+    }
+
+    std::vector<uint8_t> twin;
+    x1::EffectTwinReport report;
+    ZTEST_CHECK(x1::build_effect_twin(file.data(), file.size(), {}, twin, report, error));
+    ZTEST_CHECK_EQ(report.images, 5);
+    ZTEST_CHECK_EQ(report.palettes, 4);
+    ZTEST_CHECK_EQ(report.images_from_scripts, 3);
+    ZTEST_CHECK_EQ(report.images_from_names, 1);
+    ZTEST_CHECK_EQ(report.images_guessed, 1);
+    ZTEST_CHECK_EQ(report.pairs_refused, 1);
+    ZTEST_CHECK(report.failed.empty());
+    x1::TextureTwinView view;
+    ZTEST_CHECK(x1::parse_texture_twin(twin.data(), twin.size(), view, error));
+    uint8_t key[16];
+    x1::content_key(file.data(), file.size(), key);
+    ZTEST_CHECK(std::memcmp(key, view.content_key, 16) == 0);
+    /* Sorted by block: big, small, wide, tall, and the lone picture once per 4-bit palette. */
+    ZTEST_CHECK_EQ(view.images.size(), 6);
+    if (view.images.size() == 6) {
+        struct Expected {
+            uint32_t block, palette, width, height, format, flags;
+            const std::vector<uint8_t> *indices;
+            uint8_t green;
+        } const expected[6] = {
+            {big_block, other_block, 64, 64, x1::kPixelFormatT8, x1::kTextureImageEffectScript, &big, 10},
+            {small_block, four_block, 32, 32, x1::kPixelFormatT4, x1::kTextureImageEffectScript, &small4, 20},
+            {wide_block, wide_palette_block, 64, 16, x1::kPixelFormatT4, x1::kTextureImageEffectName, &wide4, 30},
+            {tall_block, second_block, 32, 64, x1::kPixelFormatT8, x1::kTextureImageEffectScript, &tall, 40},
+            {lone_block, four_block, 32, 32, x1::kPixelFormatT4, x1::kTextureImageIndexedGuess, &lone, 20},
+            {lone_block, wide_palette_block, 32, 32, x1::kPixelFormatT4, x1::kTextureImageIndexedGuess, &lone, 30},
+        };
+        for (size_t i = 0; i < 6; i++) {
+            const x1::TextureTwinImage &image = view.images[i];
+            const Expected &e = expected[i];
+            ZTEST_CHECK_EQ(image.window.base_block, e.block);
+            ZTEST_CHECK_EQ(image.window.palette_block, e.palette);
+            ZTEST_CHECK_EQ(image.width, e.width);
+            ZTEST_CHECK_EQ(image.height, e.height);
+            ZTEST_CHECK_EQ(image.window.pixel_format, e.format);
+            ZTEST_CHECK_EQ(image.flags, e.flags);
+            int wrong = 0;
+            for (uint32_t n = 0; n < e.width * e.height && image.width == e.width && image.height == e.height; n++) {
+                const uint8_t *p = image.rgba + n * 4;
+                if (e.format == x1::kPixelFormatT8) {
+                    uint8_t index = (*e.indices)[n];
+                    wrong += p[0] != index || p[1] != e.green || p[2] != 255 - index || p[3] != 0x80;
+                } else {
+                    uint8_t index = ((*e.indices)[n / 2] >> ((n & 1) * 4)) & 15;
+                    wrong += p[0] != index * 16 || p[1] != e.green || p[2] != 1 || p[3] != 0x40;
+                }
+            }
+            ZTEST_CHECK_EQ(wrong, 0);
+        }
+    }
+
+    /* Pairs that scripts of other files name: the lone picture gets its palette and is no
+     * longer guessed. */
+    ZTEST_CHECK(x1::build_effect_twin(file.data(), file.size(), {{11, 8}}, twin, report = {}, error));
+    ZTEST_CHECK_EQ(report.images_from_scripts, 4);
+    ZTEST_CHECK_EQ(report.images_guessed, 0);
+    ZTEST_CHECK(x1::parse_texture_twin(twin.data(), twin.size(), view, error));
+    ZTEST_CHECK_EQ(view.images.size(), 5);
+
+    /* The lookup key covers the bytes up to the end chunk, and nothing behind it. */
+    uint64_t lookup = x1::effect_lookup_key(file.data(), file.size());
+    std::vector<uint8_t> padded = file;
+    padded.resize(padded.size() + 0x800, 0xEE);
+    ZTEST_CHECK(x1::effect_lookup_key(padded.data(), padded.size()) == lookup);
+    uint64_t by_hand = 0xCBF29CE484222325ull;
+    for (uint8_t byte : file)
+        by_hand = (by_hand ^ byte) * 0x100000001B3ull;
+    ZTEST_CHECK(lookup == by_hand);
+    padded[0x50] ^= 1;
+    ZTEST_CHECK(x1::effect_lookup_key(padded.data(), padded.size()) != lookup);
+    ZTEST_CHECK(x1::effect_lookup_name(0x0123456789ABCDEFull) == "effect:0123456789abcdef");
+
+    /* A file without images gives no twin. An image without a palette of its depth, and one
+     * cut short, are reported. */
+    std::vector<uint8_t> script_only = build_effect({chunks[0]});
+    ZTEST_CHECK(x1::build_effect_twin(script_only.data(), script_only.size(), {}, twin, report = {}, error));
+    ZTEST_CHECK(twin.empty());
+    ZTEST_CHECK_EQ(report.images, 0);
+    std::vector<TestChunk> broken = {chunks[1], chunks[2], chunks[7]};
+    broken[1].data.resize(100);
+    std::vector<uint8_t> broken_file = build_effect(broken);
+    ZTEST_CHECK(x1::build_effect_twin(broken_file.data(), broken_file.size(), {}, twin, report = {}, error));
+    ZTEST_CHECK(twin.empty());
+    ZTEST_CHECK_EQ(report.failed.size(), 2);
+    ZTEST_CHECK(!x1::build_effect_twin(file.data(), 0x30, {}, twin, report = {}, error));
 }
 
 int main() {
@@ -330,6 +590,8 @@ int main() {
         ZTEST_CHECK(!x1::embedded_set_span(model.data(), set_at + set.size() - 1, offset, length));
         ZTEST_CHECK(!source.load_embedded(set.data(), set.size() - 1, error));
     }
+
+    test_effect_twin();
 
     ZTEST_END();
 }

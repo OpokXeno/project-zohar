@@ -5,6 +5,7 @@
 #include "x1_xtx.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <cstring>
 
 namespace x1 {
@@ -227,8 +228,14 @@ bool window_in_range(const TextureWindow &w) {
     /* A buffer width of zero is what a block with all its texture registers at zero states:
      * a 32-bit texture of 1 x 1 at the base of the set. It has a meaning as long as the
      * window stays inside the first page, where the buffer width does not count. */
-    if (w.buffer_width == 0)
-        return w.pixel_format == kPixelFormatCt32 && w.x + w.width <= 64 && w.y + w.height <= 32;
+    if (w.buffer_width == 0) {
+        /* The effect images narrower than 64 pixels state it too, in their indexed format. */
+        if (w.pixel_format == kPixelFormatT8)
+            return w.x + w.width <= 128 && w.y + w.height <= 64;
+        if (w.pixel_format == kPixelFormatT4)
+            return w.x + w.width <= 128 && w.y + w.height <= 128;
+        return w.x + w.width <= 64 && w.y + w.height <= 32;
+    }
     return true;
 }
 
@@ -387,6 +394,437 @@ bool build_texture_twin(const uint8_t *data, size_t size, const TextureWindow *w
     if (!source.load_xtx(data, size, error))
         return false;
     return build_texture_twin(source, windows, nullptr, window_count, twin, error);
+}
+
+/* ---- Effect files ---- */
+
+namespace {
+
+/* Room for the lists whose files reserve more than the 512 KiB of the texture area. */
+const size_t kEffectMemoryWords = 2 * TextureMemory::kTextureAreaWords;
+
+struct EffectChunk {
+    size_t offset = 0;
+    uint32_t byte_size = 0, storage_size = 0, kind = 0, id = 0;
+    int32_t width = 0, height = 0, bits = 0;
+};
+
+/* Walks the chunks the way the game does: the file header and kind 2 are stepped over by
+ * their 64 bytes, the kinds the game knows by their size, and the walk stops on the end
+ * chunk or on any other kind. Returns true when it stopped on an end chunk. extent is the
+ * end of the last header that was read. */
+bool walk_effect_chunks(const uint8_t *data, size_t size, std::vector<EffectChunk> *chunks, size_t &extent) {
+    size_t at = 0;
+    extent = 0;
+    while (size >= kEffectChunkHeader && at <= size - kEffectChunkHeader) {
+        const uint8_t *h = data + at;
+        EffectChunk c;
+        c.offset = at;
+        c.byte_size = get_u32(h);
+        c.storage_size = get_u32(h + 4);
+        c.kind = get_u16(h + 8);
+        c.id = get_u16(h + 10) & 0xFFu;
+        c.width = static_cast<int16_t>(get_u16(h + 12));
+        c.height = get_u16(h + 14);
+        c.bits = static_cast<int16_t>(get_u16(h + 16));
+        extent = at + kEffectChunkHeader;
+        if (c.kind == kEffectChunkEnd)
+            return true;
+        if (c.kind == kEffectChunkFile || c.kind == 2) {
+            at += kEffectChunkHeader;
+            continue;
+        }
+        if (c.kind != kEffectChunkPalette && c.kind != kEffectChunkImage && c.kind != kEffectChunkScript &&
+            c.kind != kEffectChunkModel && c.kind != kEffectChunkPackImage && c.kind != kEffectChunkTextures &&
+            c.kind != kEffectChunkEmbedded)
+            return false;
+        if (c.byte_size < kEffectChunkHeader || c.byte_size > size - at)
+            return false;
+        if (chunks)
+            chunks->push_back(c);
+        at += c.byte_size;
+    }
+    return false;
+}
+
+std::string chunk_name(const uint8_t *header) {
+    const char *name = reinterpret_cast<const char *>(header + 0x14);
+    return std::string(name, strnlen(name, kEffectChunkHeader - 0x14));
+}
+
+/* The image references of one script table. */
+void script_table_references(const uint8_t *table, size_t words, std::vector<EffectReference> &out) {
+    auto word = [&](size_t i) -> uint32_t { return i < words ? get_u16(table + i * 2) : 0xFFFFu; };
+    auto add = [&](uint32_t image, uint32_t palette) {
+        if (image == 0 || image >= 0x8000u || (image & 0x2000u))
+            return;
+        out.push_back({static_cast<uint16_t>(image), static_cast<uint16_t>(palette)});
+    };
+    /* The program: only the commands without a jump are followed, which is every command of
+     * the shipped scripts. */
+    std::vector<uint32_t> schedulers, missiles;
+    size_t pc = word(0) < words ? word(word(0)) : words;
+    for (int steps = 0; steps < 256 && pc < words; steps++) {
+        uint32_t op = word(pc);
+        if (op == 60) { /* EFFECT */
+            schedulers.push_back(word(pc + 1));
+            pc += 2;
+        } else if (op == 61) { /* EFFECT2 */
+            uint32_t count = std::min<uint32_t>(word(pc + 1), 64);
+            for (uint32_t i = 0; i < count; i++)
+                schedulers.push_back(word(pc + 2 + i));
+            pc += 2 + word(pc + 1);
+        } else if (op == 62) { /* EFFECT3 */
+            schedulers.push_back(word(pc + 2));
+            schedulers.push_back(word(pc + 3));
+            pc += 4;
+        } else if (op == 71) { /* MISSILE */
+            missiles.push_back(word(pc + 1));
+            pc += 2;
+        } else if (op == 72) { /* MISSILE3 */
+            missiles.push_back(word(pc + 2));
+            pc += 3;
+        } else if (op == 41 || op == 50 || op == 51 || op == 52 || op == 11 || op == 21 || op == 22 || op == 31 ||
+                   op == 32 || op == 34) {
+            pc += 2;
+        } else if (op == 20 || (op >= 23 && op <= 30)) {
+            pc += 3;
+        } else if (op == 33) {
+            pc += 4;
+        } else if (op == 12 || op == 13 || op == 14 || op == 15 || op == 42 || op == 53 || op == 54) {
+            pc += 1;
+        } else {
+            break; /* EXIT, RETURN, ERROR, and the commands that jump or carry a string */
+        }
+    }
+    for (uint32_t m : missiles) {
+        if (m >= words)
+            continue;
+        add(word(m + 1), word(m + 2));
+        for (uint32_t pair = 0; pair < 3; pair++)
+            add(word(m + 4 + pair * 2), word(m + 5 + pair * 2));
+    }
+    for (uint32_t s : schedulers) {
+        if (s >= words)
+            continue;
+        /* The alter timeline: rows of 18 words, two pairs at word 14. */
+        uint32_t alter = word(s + 3);
+        for (int rows = 0; rows < 256 && alter < words && word(alter) != 0x400 && word(alter) < 0x8000u; rows++) {
+            add(word(alter + 14), word(alter + 15));
+            add(word(alter + 16), word(alter + 17));
+            alter += 18;
+        }
+        /* The effect slots: descriptors of three words up to a negative first word. The game
+         * uses 32 of them. Each names a command list of six-word records up to a start
+         * time of 0x400, of which the game runs 32. A command names a line header, whose
+         * first word is the global track table, whose tenth entry is the list of image
+         * animation records: four words each, up to an image reference of 0 or less. */
+        size_t descriptor = s + 4;
+        for (int slots = 0; slots < 32 && word(descriptor) < 0x8000u; slots++, descriptor += 3) {
+            size_t command = word(descriptor + 1);
+            for (int commands = 0; commands < 32 && command < words && word(command) != 0x400; commands++) {
+                size_t line = word(command + 2);
+                command += 6;
+                if (line >= words)
+                    continue;
+                size_t global = word(line);
+                if (global >= words)
+                    continue;
+                size_t record = word(global + 9);
+                if (record == 0)
+                    continue;
+                for (int records = 0; records < 256 && record < words; records++, record += 4) {
+                    uint32_t image = word(record + 1);
+                    if (image == 0 || image >= 0x8000u)
+                        break;
+                    add(image, word(record + 2));
+                }
+            }
+        }
+    }
+}
+
+} // namespace
+
+EffectList effect_reference_list(uint32_t reference) {
+    /* The order of the tests is the order of the game's lookup. */
+    if (reference & 0x100u)
+        return kEffectListCommon;
+    if (reference & 0x600u)
+        return kEffectListOwn;
+    if (reference & 0x800u)
+        return kEffectListField;
+    if (reference & 0x1000u)
+        return kEffectListOwn;
+    return kEffectListBattle;
+}
+
+bool is_effect_file(const uint8_t *data, size_t size) {
+    size_t extent = 0;
+    return size >= kEffectChunkHeader && get_u16(data + 8) == kEffectChunkFile &&
+           walk_effect_chunks(data, size, nullptr, extent);
+}
+
+uint64_t effect_lookup_key(const uint8_t *data, size_t size) {
+    size_t extent = 0;
+    walk_effect_chunks(data, size, nullptr, extent);
+    uint64_t hash = 0xCBF29CE484222325ull;
+    for (size_t i = 0; i < extent; i++)
+        hash = (hash ^ data[i]) * 0x100000001B3ull;
+    return hash;
+}
+
+std::string effect_lookup_name(uint64_t lookup_key) {
+    char text[40];
+    std::snprintf(text, sizeof(text), "effect:%016llx", static_cast<unsigned long long>(lookup_key));
+    return text;
+}
+
+void effect_script_references(const uint8_t *data, size_t size, std::vector<EffectReference> &references) {
+    std::vector<EffectChunk> chunks;
+    size_t extent = 0;
+    walk_effect_chunks(data, size, &chunks, extent);
+    for (const EffectChunk &c : chunks) {
+        /* An embedded file is a file header, the script chunk and an end chunk. */
+        size_t start = c.kind == kEffectChunkScript ? kEffectChunkHeader : 3 * kEffectChunkHeader;
+        if ((c.kind != kEffectChunkScript && c.kind != kEffectChunkEmbedded) || c.byte_size < start)
+            continue;
+        script_table_references(data + c.offset + start, (c.byte_size - start) / 2, references);
+    }
+}
+
+void effect_own_pairs(const uint8_t *data, size_t size, std::vector<EffectPair> &pairs) {
+    std::vector<EffectReference> references;
+    effect_script_references(data, size, references);
+    for (const EffectReference &r : references) {
+        EffectList image = effect_reference_list(r.image), palette = effect_reference_list(r.palette);
+        if (image != palette || (image != kEffectListOwn && image != kEffectListBattle))
+            continue;
+        pairs.push_back({static_cast<uint8_t>(r.image), static_cast<uint8_t>(r.palette)});
+    }
+}
+
+bool TextureSetSource::load_effect(const uint8_t *data, size_t size, std::string &error) {
+    memory_ = TextureMemory(kEffectMemoryWords);
+    written_.assign(memory_.word_count() / TextureMemory::kWordsPerBlock, 0);
+    uploads_.clear();
+    effect_entries_.clear();
+    std::vector<EffectChunk> chunks;
+    size_t extent = 0;
+    if (size < kEffectChunkHeader || get_u16(data + 8) != kEffectChunkFile ||
+        !walk_effect_chunks(data, size, &chunks, extent)) {
+        error = "not an effect file: the chunk list does not start with a file header or does not end";
+        return false;
+    }
+    /* The bookkeeping of the image mapper: every chunk takes an entry of the list, images
+     * and palettes take texture memory at the running address, counted in words. */
+    uint64_t address = 0;
+    size_t entries = 0;
+    for (const EffectChunk &c : chunks) {
+        if (entries >= kEffectListEntries)
+            break;
+        entries++;
+        const bool image = c.kind == kEffectChunkImage || c.kind == kEffectChunkPackImage;
+        if (!image && c.kind != kEffectChunkPalette)
+            continue;
+        EffectEntry e;
+        e.kind = image ? kEffectChunkImage : kEffectChunkPalette;
+        e.id = c.id;
+        e.chunk_offset = static_cast<uint32_t>(c.offset);
+        e.width = static_cast<uint16_t>(c.width);
+        e.height = static_cast<uint16_t>(c.height);
+        e.bits = static_cast<uint16_t>(c.bits);
+        e.name = chunk_name(data + c.offset);
+        e.block = static_cast<uint32_t>((address & 0xFFFFFFFFu) >> 6) & 0xFFFFu;
+        uint64_t reserve;
+        uint32_t row_bytes;
+        if (!image) {
+            row_bytes = e.width * 4;
+            reserve = e.bits == 8 ? 256 : 128;
+        } else {
+            reserve = c.storage_size;
+            if (c.bits == 4) {
+                row_bytes = static_cast<uint32_t>(c.width >> 1) & 0xFFFFu;
+                if (e.height * 2 < e.width)
+                    reserve *= e.width / (e.height * 2);
+            } else if (e.width < e.height) {
+                row_bytes =
+                    e.width ? (static_cast<uint32_t>(c.width * static_cast<int32_t>(e.height)) / e.width) & 0xFFFFu : 0;
+            } else {
+                row_bytes = e.width;
+            }
+            reserve = (reserve & 0xFFFFFFFFu) >> 2;
+        }
+        e.buffer_width = row_bytes >> 6;
+        address += reserve;
+
+        /* The upload. */
+        const uint8_t *pixels = data + c.offset + kEffectChunkHeader;
+        const size_t room = c.byte_size - kEffectChunkHeader;
+        const uint64_t base = static_cast<uint64_t>(e.block) * TextureMemory::kWordsPerBlock;
+        if (!image) {
+            const uint32_t width = e.bits == 8 ? 16 : 8, height = e.bits == 8 ? 16 : 2;
+            if (room < static_cast<size_t>(width) * height * 4) {
+                e.problem = "the chunk is shorter than its colors";
+            } else {
+                std::vector<uint32_t> colors(static_cast<size_t>(width) * height);
+                for (size_t i = 0; i < colors.size(); i++)
+                    colors[i] = get_u32(pixels + i * 4);
+                if (!memory_.write_rect_ct32(static_cast<uint32_t>(base), 1, width, height, colors.data()))
+                    e.problem = "the upload reaches outside the texture memory";
+                for (uint32_t y = 0; y < height; y++)
+                    for (uint32_t x = 0; x < width; x++)
+                        mark(static_cast<uint32_t>(base) + place_ct32(1, x, y).word);
+                uploads_.push_back({e.block, 1, width, height, kPixelFormatCt32});
+            }
+        } else if ((e.bits != 4 && e.bits != 8) || e.width == 0 || e.height == 0 || e.width > 1024 || e.height > 1024) {
+            e.problem = "a size or a depth the converter does not know";
+        } else if (room < static_cast<uint64_t>(e.width) * e.height * e.bits / 8) {
+            e.problem = "the chunk is shorter than its pixels";
+        } else {
+            const bool four_bit = e.bits == 4;
+            uint32_t *words = memory_.words();
+            for (uint32_t y = 0; y < e.height && e.problem.empty(); y++) {
+                for (uint32_t x = 0; x < e.width; x++) {
+                    size_t n = static_cast<size_t>(y) * e.width + x;
+                    /* In a byte of 4-bit pixels the low half is the left pixel. */
+                    uint32_t index = four_bit ? (pixels[n / 2] >> ((n & 1) * 4)) & 15u : pixels[n];
+                    TexelPlace place = four_bit ? place_t4(e.buffer_width, x, y) : place_t8(e.buffer_width, x, y);
+                    uint64_t at = base + place.word;
+                    if (at >= memory_.word_count()) {
+                        e.problem = "the upload reaches outside the texture memory";
+                        break;
+                    }
+                    uint32_t mask = (four_bit ? 15u : 255u) << place.shift;
+                    words[at] = (words[at] & ~mask) | index << place.shift;
+                    mark(static_cast<uint32_t>(at));
+                }
+            }
+            uploads_.push_back(
+                {e.block, e.buffer_width, e.width, e.height, four_bit ? kPixelFormatT4 : kPixelFormatT8});
+        }
+        effect_entries_.push_back(std::move(e));
+    }
+    x1::content_key(data, size, key_);
+    return true;
+}
+
+void effect_windows(const TextureSetSource &source, const std::vector<EffectPair> &pairs,
+                    std::vector<TextureWindow> &windows, std::vector<uint32_t> &flags, EffectTwinReport &report) {
+    const std::vector<EffectEntry> &entries = source.effect_entries();
+    windows.clear();
+    flags.clear();
+    struct Found {
+        TextureWindow window;
+        uint32_t flags;
+    };
+    std::vector<Found> found;
+    std::vector<uint32_t> rule(entries.size(), 0); /* per image: the flags of its windows */
+    auto window_of = [](const EffectEntry &image, const EffectEntry &palette) {
+        return TextureWindow{
+            image.block, image.buffer_width, image.bits == 4 ? kPixelFormatT4 : kPixelFormatT8, palette.block, 0, 0,
+            image.width, image.height};
+    };
+    auto add = [&](size_t image, size_t palette, uint32_t flag) {
+        TextureWindow w = window_of(entries[image], entries[palette]);
+        rule[image] |= flag;
+        for (Found &f : found)
+            if (texture_window_equal(f.window, w)) {
+                f.flags |= flag;
+                return;
+            }
+        found.push_back({w, flag});
+    };
+    auto usable = [&](size_t i, uint32_t kind) { return entries[i].kind == kind && entries[i].problem.empty(); };
+    /* The game's lookup takes the first entry of the list with the id. The ids of a file's
+     * chunks are distinct, so an id of another kind of chunk finds nothing here. */
+    auto by_id = [&](uint32_t id) -> size_t {
+        for (size_t i = 0; i < entries.size(); i++)
+            if (entries[i].id == id)
+                return i;
+        return entries.size();
+    };
+    std::vector<uint32_t> distinct;
+    for (const EffectPair &p : pairs)
+        distinct.push_back(static_cast<uint32_t>(p.image) << 8 | p.palette);
+    std::sort(distinct.begin(), distinct.end());
+    distinct.erase(std::unique(distinct.begin(), distinct.end()), distinct.end());
+    for (uint32_t pair : distinct) {
+        const EffectPair p = {static_cast<uint8_t>(pair >> 8), static_cast<uint8_t>(pair)};
+        size_t image = by_id(p.image), palette = by_id(p.palette);
+        if (image == entries.size() || palette == entries.size() || !usable(image, kEffectChunkImage) ||
+            !usable(palette, kEffectChunkPalette) || entries[image].bits != entries[palette].bits) {
+            report.pairs_refused++;
+            continue;
+        }
+        add(image, palette, kTextureImageEffectScript);
+    }
+    auto stem = [](const std::string &name, const char *extension) {
+        size_t n = std::strlen(extension);
+        return name.size() > n && name.compare(name.size() - n, n, extension) == 0 ? name.substr(0, name.size() - n)
+                                                                                   : std::string();
+    };
+    for (size_t i = 0; i < entries.size(); i++) {
+        std::string name = stem(entries[i].name, ".bmp");
+        if (!usable(i, kEffectChunkImage) || name.empty())
+            continue;
+        /* The lookup by name takes the first palette of the name. */
+        for (size_t k = 0; k < entries.size(); k++)
+            if (usable(k, kEffectChunkPalette) && stem(entries[k].name, ".clt") == name) {
+                if (entries[k].bits == entries[i].bits)
+                    add(i, k, kTextureImageEffectName);
+                break;
+            }
+    }
+    for (size_t i = 0; i < entries.size(); i++) {
+        if (entries[i].kind == kEffectChunkPalette) {
+            report.palettes++;
+            continue;
+        }
+        report.images++;
+        if (!entries[i].problem.empty()) {
+            report.failed.push_back(entries[i].name + ": " + entries[i].problem);
+            continue;
+        }
+        if (rule[i] == 0) {
+            for (size_t k = 0; k < entries.size(); k++)
+                if (usable(k, kEffectChunkPalette) && entries[k].bits == entries[i].bits)
+                    add(i, k, kTextureImageIndexedGuess);
+            if (rule[i] == 0) {
+                report.failed.push_back(entries[i].name + ": the file has no palette of " +
+                                        std::to_string(entries[i].bits) + " bits");
+                continue;
+            }
+        }
+        if (rule[i] & kTextureImageEffectScript)
+            report.images_from_scripts++;
+        else if (rule[i] & kTextureImageEffectName)
+            report.images_from_names++;
+        else
+            report.images_guessed++;
+    }
+    std::sort(found.begin(), found.end(),
+              [](const Found &a, const Found &b) { return texture_window_less(a.window, b.window); });
+    for (const Found &f : found) {
+        windows.push_back(f.window);
+        flags.push_back(f.flags);
+    }
+}
+
+bool build_effect_twin(const uint8_t *data, size_t size, const std::vector<EffectPair> &pairs,
+                       std::vector<uint8_t> &twin, EffectTwinReport &report, std::string &error) {
+    twin.clear();
+    TextureSetSource source;
+    if (!source.load_effect(data, size, error))
+        return false;
+    std::vector<EffectPair> all = pairs;
+    effect_own_pairs(data, size, all);
+    std::vector<TextureWindow> windows;
+    std::vector<uint32_t> flags;
+    effect_windows(source, all, windows, flags, report);
+    if (windows.empty())
+        return true;
+    return build_texture_twin(source, windows.data(), flags.data(), windows.size(), twin, error);
 }
 
 bool parse_texture_twin(const uint8_t *twin, size_t size, TextureTwinView &view, std::string &error) {

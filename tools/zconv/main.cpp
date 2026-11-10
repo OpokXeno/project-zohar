@@ -200,6 +200,12 @@ static int cmd_twins(const char *main_pack_path, const char *output, bool verbos
                 "of models without a set\n",
                 n(report.materials), n(report.windows), n(report.windows_resolved),
                 n(report.windows - report.windows_resolved - report.windows_unbound), n(report.windows_unbound));
+    std::printf("effect files: %llu with %llu images and %llu palettes, %llu twins with %llu images, %.1f MiB. "
+                "Palette by script %llu, by name %llu, guessed %llu, failed %llu. Script pairs refused %llu\n",
+                n(report.effect_files), n(report.effect_images), n(report.effect_palettes), n(report.effect_twins),
+                n(report.effect_twin_images), static_cast<double>(report.effect_bytes) / (1024.0 * 1024.0),
+                n(report.effect_images_from_scripts), n(report.effect_images_from_names),
+                n(report.effect_images_guessed), n(report.effect_images_failed), n(report.effect_pairs_refused));
     for (const x1::UncoveredWindow &w : report.uncovered)
         std::printf("  not covered: %s material %u%s (block %s): %s is not in %s\n", w.model_path.c_str(), w.material,
                     w.reflection ? " reflection" : "", w.block.c_str(), w.window.c_str(), w.set_path.c_str());
@@ -555,6 +561,18 @@ static bool make_texture_twin(const char *pack_path, const char *key, std::vecto
     if (!load_entry(pack_path, key, file))
         return false;
     std::string error;
+    if (x1::is_effect_file(file.data(), file.size())) {
+        std::fprintf(stderr,
+                     "zconv: no render pack has '%s': built from the file alone, without the image pairs "
+                     "that the scripts of other effect files name\n",
+                     key);
+        x1::EffectTwinReport report;
+        if (!x1::build_effect_twin(file.data(), file.size(), {}, twin, report, error) || twin.empty()) {
+            std::fprintf(stderr, "zconv: '%s': %s\n", key, twin.empty() && error.empty() ? "no images" : error.c_str());
+            return false;
+        }
+        return true;
+    }
     x1::TextureSetSource source;
     if (!source.load_xtx(file.data(), file.size(), error)) {
         std::fprintf(stderr, "zconv: '%s': %s\n", key, error.c_str());
@@ -742,7 +760,8 @@ static int usage() {
                  "  zconv texturepng <pack> <key> <out.png> [--image <n>] [--opaque]\n"
                  "                               write one image of a texture set twin as a picture\n"
                  "        <pack> is a render pack, or a main pack with its render.zpk beside it. <key> is\n"
-                 "        the game path of a set, a model path with #set for an embedded set, or 32 digits\n"
+                 "        the game path of a set or of an effect file (.esd, .esp: one image per pair of\n"
+                 "        an image and a palette), a model path with #set for an embedded set, or 32 digits\n"
                  "  zconv modeltex <pack> <model key> <out-folder> [--opaque]\n"
                  "                               write the image of every material of a model as a picture\n"
                  "  zconv twins <main.zpk> <folder> [--verbose] [--threads <n>]\n"

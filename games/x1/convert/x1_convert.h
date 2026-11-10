@@ -79,6 +79,10 @@ int verify_pack(const std::string &pack_path, const ConvertOptions &options, std
  *                             code that knows a path before it has the file's bytes
  *   twin:<model path>#set     the same for the texture set embedded in that model file.
  *                             Embedded sets without images have no twin
+ *   twin:effect:<16 digits>   the same for an effect file (.esd, .esp), by the lookup key of
+ *                             its bytes (effect_lookup_key of x1_texture_twin.h). An effect
+ *                             file with images gets a texture set twin keyed like a texture
+ *                             set file, and a twin:<game path> entry too
  *   .manifest                 text: what built the pack and from which main pack
  *
  * Every entry has tag 0, because the file system reads the tag as the disc an entry belongs
@@ -139,6 +143,14 @@ struct RenderPackReport {
     uint64_t models_by_pairing[5] = {}; /* by ModelTwinPairing */
     uint64_t models_untextured = 0;     /* of those without a set: no textured material */
     uint64_t materials = 0, windows = 0, windows_resolved = 0, windows_unbound = 0;
+    /* Effect files: files with a chunk list, their image and palette chunks, the twins and
+     * the images in them (one per pair of an image and a palette), and by which rule of
+     * x1_texture_twin.h an image chunk got its palette. A failed image has a note. */
+    uint64_t effect_files = 0, effect_images = 0, effect_palettes = 0;
+    uint64_t effect_twins = 0, effect_twin_images = 0, effect_bytes = 0;
+    uint64_t effect_images_from_scripts = 0, effect_images_from_names = 0, effect_images_guessed = 0;
+    uint64_t effect_images_failed = 0;
+    uint64_t effect_pairs_refused = 0;      /* script pairs that do not name an image and a palette of one list */
     std::vector<UncoveredWindow> uncovered; /* windows the paired set does not cover */
     std::vector<std::string> unpaired;      /* models with textured materials and no set */
     std::vector<std::string> notes;         /* files that were skipped, each with its reason */

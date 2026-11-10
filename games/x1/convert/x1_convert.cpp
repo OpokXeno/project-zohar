@@ -804,6 +804,158 @@ int add_texture_and_model_twins(const ZpkPack *pack, ZpkWriter *writer, const Co
     return Z_OK;
 }
 
+/* The twins of the effect files (.esd and .esp): one per content key, with a path entry per
+ * file and an entry by the lookup key of the file's bytes, which is how the run time finds
+ * the twin of a file it has in memory. The first pass reads the scripts of every file for
+ * the image pairs they name in the two shared packs, the second builds the twins. */
+int add_effect_twins(const ZpkPack *pack, ZpkWriter *writer, const ConvertOptions &options, RenderPackReport &report,
+                     std::map<std::string, bool> &written) {
+    const uint64_t kEffectSizeLimit = 16u << 20;
+    unsigned threads = options.threads ? options.threads : std::thread::hardware_concurrency();
+    threads = std::max(1u, std::min(threads, 64u));
+    struct EffectFile {
+        std::string path;
+        uint64_t index = 0, size = 0;
+        bool effect = false;
+        std::vector<EffectReference> references;
+        /* The result of the second pass. */
+        bool ok = false;
+        std::string error;
+        uint8_t key[16] = {};
+        uint64_t lookup = 0;
+        std::vector<uint8_t> twin;
+        EffectTwinReport twin_report;
+        uint32_t twin_images = 0;
+    };
+    std::vector<EffectFile> files;
+    uint64_t total_bytes = 0;
+    for (uint64_t index = 0, count = zpk_entry_count(pack); index < count; index++) {
+        ZpkEntryInfo info;
+        if (zpk_entry_info(pack, index, &info) != Z_OK || info.tag != 0)
+            continue;
+        std::string path = info.key;
+        if (!ends_with(path, ".esd") && !ends_with(path, ".esp"))
+            continue;
+        EffectFile file;
+        file.path = path;
+        file.index = index;
+        file.size = info.size;
+        total_bytes += info.size;
+        files.push_back(std::move(file));
+    }
+    if (files.empty())
+        return Z_OK;
+    std::sort(files.begin(), files.end(), [](const EffectFile &a, const EffectFile &b) { return a.path < b.path; });
+
+    /* The pairs that the scripts of all files name in the common pack and in the field pack. */
+    std::vector<EffectPair> common_pairs, field_pairs;
+    int result = run_ordered(
+        files.size(), threads, options.cancel,
+        [&](size_t i) {
+            EffectFile &f = files[i];
+            std::vector<uint8_t> data;
+            std::string error;
+            if (!read_entry(pack, f.index, kEffectSizeLimit, data, error) || !is_effect_file(data.data(), data.size()))
+                return;
+            f.effect = true;
+            effect_script_references(data.data(), data.size(), f.references);
+        },
+        [&](size_t i) {
+            for (const EffectReference &r : files[i].references) {
+                EffectList list = effect_reference_list(r.image);
+                if (list != effect_reference_list(r.palette)) {
+                    report.effect_pairs_refused++;
+                    continue;
+                }
+                if (list == kEffectListCommon)
+                    common_pairs.push_back({static_cast<uint8_t>(r.image), static_cast<uint8_t>(r.palette)});
+                else if (list == kEffectListField)
+                    field_pairs.push_back({static_cast<uint8_t>(r.image), static_cast<uint8_t>(r.palette)});
+            }
+            std::vector<EffectReference>().swap(files[i].references);
+            return static_cast<int>(Z_OK);
+        });
+    if (result != Z_OK) {
+        report.error = "interrupted";
+        return Z_ERROR_BUSY;
+    }
+
+    uint64_t done_bytes = 0;
+    result = run_ordered(
+        files.size(), threads, options.cancel,
+        [&](size_t i) {
+            EffectFile &f = files[i];
+            if (!f.effect)
+                return;
+            std::vector<uint8_t> data;
+            if (!read_entry(pack, f.index, kEffectSizeLimit, data, f.error))
+                return;
+            const std::string lower = lower_text(f.path);
+            static const std::vector<EffectPair> none;
+            const std::vector<EffectPair> &shared = ends_with(lower, "\\esp\\default.esp")  ? common_pairs
+                                                    : ends_with(lower, "\\esp\\cf_def.esp") ? field_pairs
+                                                                                            : none;
+            content_key(data.data(), data.size(), f.key);
+            f.lookup = effect_lookup_key(data.data(), data.size());
+            f.ok = build_effect_twin(data.data(), data.size(), shared, f.twin, f.twin_report, f.error);
+            if (f.ok && !f.twin.empty()) {
+                const uint8_t *count = f.twin.data() + 28; /* the image count of the twin's header */
+                f.twin_images = count[0] | count[1] << 8 | count[2] << 16 | static_cast<uint32_t>(count[3]) << 24;
+            }
+        },
+        [&](size_t i) {
+            EffectFile &f = files[i];
+            done_bytes += f.size;
+            if (options.progress)
+                options.progress({"effect twins", f.path.c_str(), i + 1, files.size(), done_bytes, total_bytes});
+            if (!f.effect)
+                return static_cast<int>(Z_OK); /* the name table of the effects has the same extension */
+            if (!f.ok) {
+                report.notes.push_back(f.path + ": " + f.error);
+                return static_cast<int>(Z_OK);
+            }
+            report.effect_files++;
+            report.effect_images += f.twin_report.images;
+            report.effect_palettes += f.twin_report.palettes;
+            report.effect_images_from_scripts += f.twin_report.images_from_scripts;
+            report.effect_images_from_names += f.twin_report.images_from_names;
+            report.effect_images_guessed += f.twin_report.images_guessed;
+            report.effect_images_failed += f.twin_report.failed.size();
+            report.effect_pairs_refused += f.twin_report.pairs_refused;
+            for (const std::string &why : f.twin_report.failed)
+                report.notes.push_back(f.path + ": image " + why);
+            if (f.twin.empty())
+                return static_cast<int>(Z_OK);
+            int r = Z_OK;
+            std::string name = twin_entry_name(f.key);
+            if (!written[name]) {
+                r = add_entry(writer, name, f.twin.data(), f.twin.size());
+                written[name] = true;
+                report.twins_written++;
+                report.effect_twins++;
+                report.effect_twin_images += f.twin_images;
+                report.effect_bytes += f.twin.size();
+            }
+            if (r == Z_OK) {
+                r = zpk_writer_add(writer, (kTwinPathPrefix + f.path).c_str(), f.key, 16, 0, 0);
+                report.paths_written++;
+            }
+            std::string lookup = kTwinPathPrefix + effect_lookup_name(f.lookup);
+            if (r == Z_OK && !written[lookup]) {
+                r = zpk_writer_add(writer, lookup.c_str(), f.key, 16, 0, 0);
+                written[lookup] = true;
+                report.paths_written++;
+            }
+            if (r != Z_OK)
+                report.error = "cannot write the twin of " + f.path;
+            std::vector<uint8_t>().swap(f.twin);
+            return r;
+        });
+    if (result == Z_ERROR_BUSY)
+        report.error = "interrupted";
+    return result;
+}
+
 } // namespace
 
 int build_render_pack(const std::string &main_pack_path, const ConvertOptions &options, RenderPackReport &report) {
@@ -888,6 +1040,8 @@ int build_render_pack(const std::string &main_pack_path, const ConvertOptions &o
     }
     if (result == Z_OK)
         result = add_texture_and_model_twins(main_pack, writer, options, report, written);
+    if (result == Z_OK)
+        result = add_effect_twins(main_pack, writer, options, report, written);
     zpk_close(main_pack);
     if (result != Z_OK) {
         zpk_writer_abort(writer);
