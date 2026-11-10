@@ -22,6 +22,7 @@ add_library(zohar_base STATIC
     services/fs/zpk.cpp
     services/fs/zfs.cpp
     services/input/zi.cpp
+    services/save/zsv.cpp
     services/video/zv.cpp
     render/gpu/zr_gpu.cpp
     render/services/zr_frame.cpp
