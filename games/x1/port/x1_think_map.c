@@ -6,6 +6,8 @@
  * live here so that the main unit has them without the rest of the overlay. */
 #include "shared.h"
 #include "main/sdv.h"
+#include "ov01/cmd.h"
+#include "zohar/zmem.h"
 
 #include <string.h>
 
@@ -64,14 +66,27 @@ int x1_dataThinkNameGet(char *name, int thinkNo) {
     return 0;
 }
 
-/* Installs the 16 KiB think data block of map thinkNo and selects its file number. The
- * original copies the whole block whatever the file's size. */
+/* Installs the think data of map thinkNo and selects its file number. The original copies
+ * the whole 16 KiB block whatever the file's size. The copy here stops at the end of the
+ * allocation the file was read into, clears the rest of the block, and names the bytes copied
+ * as the think file of the next battle (x1_thinkFileSet). */
 int x1_dataThinkDataSet(int thinkNo, const void *data) {
     int mappedNo;
+    size_t size;
+    const unsigned char *base;
 
     mappedNo = x1_thinkMapGet(thinkNo);
     if (mappedNo != -1 && data != 0) {
-        memcpy(x1_thinkBuf, data, sizeof(x1_thinkBuf));
+        size = sizeof(x1_thinkBuf);
+        base = zmem_block_base(data);
+        if (base != 0) {
+            size_t available = zmem_block_size(data) - (size_t)((const unsigned char *)data - base);
+            if (available < size)
+                size = available;
+        }
+        memcpy(x1_thinkBuf, data, size);
+        memset(x1_thinkBuf + size, 0, sizeof(x1_thinkBuf) - size);
+        x1_thinkFileSet(x1_thinkBuf, (int)size);
         x1_thinkNoSet(mappedNo);
         return 1;
     }

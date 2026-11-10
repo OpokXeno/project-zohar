@@ -11,13 +11,11 @@
 #include "ov01/snd.h"
 
 /*
- * Sound-effect type: picks a unit's sound name in dataSndSeNameGet and tags a
- * loaded bank with its 1-based index.  Names are the ones the code proves:
- * entry 0 of the suffix tables (ov01:0x00a427f8 and following) is the empty
- * suffix of the base file, plChaMidSeName[4] is "_AT2" and [23] is "_CV"; 3..5
- * are the banks of weaponId[seType - 3] for an AGWS unit (lh $4,0x58($3) with
- * $3 = param + seType * 2, ov01:0x00a2d100) and of normalTechniqueId[seType - 3]
- * for an enemy (lh $17,0x70($3), ov01:0x00a2d178).
+ * Sound-effect type: picks a unit's sound file name in dataSndSeNameGet and tags a loaded
+ * bank with its 1-based index. Type 0 names the unit's base file. 3 to 5 are the banks of the
+ * weapons of an A.G.W.S. (weaponId[seType - 3]) and of the techniques of an enemy
+ * (normalTechniqueId[seType - 3]). Party members name their banks with the suffix table:
+ * 4 is "_AT2" and 23 "_CV".
  */
 typedef enum SndSeType {
     SND_SE_TYPE_NONE = 0,           /* no bank loaded: rejected by sndSeRegChk */
@@ -39,109 +37,96 @@ typedef enum SndSeType {
 #define SND_SE_REG_SPLIT_ID 0x21
 #define SND_SE_BANK_COUNT 5
 
+/*
+ * The load of one battle sound container: its type, the block it was read into (its own
+ * allocation of the game memory, sized to the file rounded up to whole CD sectors, null while
+ * none is loaded), that size and the file's own size.
+ */
 typedef struct {
-    SndSeType seType; /* +0x00: the resolved type; SND_SE_TYPE_NONE on lookup failure */
-    void *dest;       /* +0x04: destination address dataFileLoadNB loads into */
-    int size;         /* +0x08: file size rounded up to a whole CD sector */
+    SndSeType seType; /* the resolved type; SND_SE_TYPE_NONE on lookup failure */
+    void *dest;
+    int size;
+    int fileSize;
 } SndSeLoadWork;
 
 /*
- * One loaded sound-effect bank of a registration: its load descriptor, then the
- * addresses of its "sed" and "swd" blocks once dataSndSeLoad2 resolves them.
+ * One sound bank of a registration: the load of its container, then its "sed" and "swd"
+ * blocks inside a loaded container (dataSndSeLoad2, dataSndSeRegLoad2), which sndSeTrans
+ * checks and sends to the sound driver.
  */
 typedef struct {
-    SndSeLoadWork work; /* +0x00 */
-    /* +0x0c: address of the loaded bank's "sed"-tagged sound-effect block,
-     * computed from the header offset at dest+8 once the bank is loaded
-     * (dataSndSeLoad2 ov01:0x00a2d67c; checked against a magic before
-     * playback in sndSeTrans ov01:0x00a2d984). */
+    SndSeLoadWork work;
     void *sed;
-    /* +0x10: address of the loaded bank's "swd"-tagged wave-data block,
-     * computed from the header offset at dest+0xc the same way (dataSndSeLoad2
-     * ov01:0x00a2d684; checked in sndSeTrans ov01:0x00a2d9c8). */
     void *swd;
 } SndSeRegBank;
 
 /* One sound registration: the character id it serves, then its five banks. */
 typedef struct {
-    int id;                               /* +0x00 */
-    SndSeRegBank bank[SND_SE_BANK_COUNT]; /* +0x04 */
+    int id;
+    SndSeRegBank bank[SND_SE_BANK_COUNT];
 } SndSeRegDat;
 
 /*
- * Byte offsets of one bank's "sed" and "swd" blocks from the start of the
- * loaded sound-effect bank file it belongs to.
+ * A battle sound container (data\yamamoto\snd\sed\*.bin) is disc layout: little-endian
+ * words, the number of offset words, the file size, then one pair of offsets per bank, the
+ * "seds" block and the "swdm" block, from the file start. snd.c reads it through accessors
+ * that add the base and check the offsets against the loaded size.
  */
-typedef struct SndSeBankOffset {
-    int sed; /* +0x00 */
-    int swd; /* +0x04 */
-} SndSeBankOffset;
-
-/*
- * Header of a loaded sound-effect bank file (SndSeLoadWork.dest): the 64-bit
- * count of 32-bit offset words that follow (ld 0(a2) at ov01:0x00a2d7fc,
- * halved into the bank count at 0x00a2d800..0x00a2d80c), then one
- * SndSeBankOffset per bank (lw 8(a3) / lw 12(a3) at ov01:0x00a2d824/
- * 0x00a2d828, stride 8 at 0x00a2d82c).
- */
-typedef struct SndSeBankHeader {
-    long long count;        /* +0x00 */
-    SndSeBankOffset offset; /* +0x08: the first bank's pair */
-} SndSeBankHeader;
+#define SND_CONTAINER_COUNT_WORD 0x00
+#define SND_CONTAINER_SIZE_WORD 0x04
+#define SND_CONTAINER_OFFSETS 0x08
 
 extern int x1_dataNormIdxGet(BattleUnit *unit, int seType);
 
 /*
- * The deferred sound-effect object sndSeTransPlay allocates and
- * sndSeTransPlayObj plays back once the SPU DMA transfer completes.  Only the
- * ObjectTask prefix (base, +0x00) and the three words sndSeTransPlayObj
- * forwards to sndSePlay are evidenced (lw a0,28(s0); lw a1,32(s0);
- * lw a2,36(s0) at 0x00a2e128..0x00a2e134); the 8 bytes between them are read
- * by nothing this allocation touches and stay unmodelled.
+ * The deferred sound-effect object sndSeTransPlay allocates and sndSeTransPlayObj plays back
+ * once the sound driver has the bank: the unit, the sound-effect id and the sound number.
  */
 typedef struct {
-    ObjectTask base;               /* +0x00 */
-    unsigned char unmodeled_14[8]; /* +0x14 */
-    BattleUnit *unit;              /* +0x1c: the unit the sound belongs to */
-    int seId;                      /* +0x20: the sound-effect id */
-    int pan;                       /* +0x24 */
+    ObjectTask base;
+    BattleUnit *unit;
+    int seId;
+    int pan;
 } SndSePlayTask;
 
+/* The object task pool's slots are 0x80 bytes (src/ov01/obj.h). */
+#define SND_OBJECT_TASK_BYTES 0x80
+_Static_assert(sizeof(SndSePlayTask) <= SND_OBJECT_TASK_BYTES, "the play task fits a task slot");
+
+/* The object task pool (src/ov01/obj.c): a node whose scheduler callback is callback. */
+ObjectTask *x1_objEntryPure(int (*callback)(XglTaskPrefix *task));
+
 /*
- * The loaded music bank sndMuTrans transfers to the sound engine.  Only the
- * three word fields sndMuTrans reads are evidenced (lw a0,4(s0) at
- * 0x00a2e36c, lw a0,12(s0) at 0x00a2e370, lw a0,11656(v0) i.e. sndMuDat+8 at
- * 0x00a2e390); the word before them and the twelve bytes after stay
- * unmodelled.  The three are addresses of loaded sound data:
- * xglSoundSendSmd hands its argument to xglSoundSendSmd2, which null-checks
- * it and passes it to SsdAddSequenceData.
+ * The loaded battle music: the set number, the normal sequence, the alternate sequence (the
+ * victory jingle, null for a set without one) and the wave bank, each in its own block of the
+ * game memory, with the sizes rounded up to whole CD sectors.
  */
 typedef struct {
-    int mode;        /* +0x00 */
-    void *smdNormal; /* +0x04 */
-    void *smdAlt;    /* +0x08 */
-    void *swd;       /* +0x0c */
-    int smdSize;     /* +0x10 */
-    int smdAltSize;  /* +0x14 */
-    int swdSize;     /* +0x18 */
+    int mode;
+    void *smdNormal;
+    void *smdAlt;
+    void *swd;
+    int smdSize;
+    int smdAltSize;
+    int swdSize;
 } SndMuData;
 
 extern SndMuData x1_sndMuDat;
 
-/*
- * Despite its name, returns the SPU-DMA busy bit of RssdWork (bit 2): nonzero
- * while a transfer is still running.  A nonzero wait first spins on the SIF
- * request queue until the bit clears (main:0x002409b0).
- */
+/* Nonzero while a transfer to the sound memory is still running (src/main/ssd_1.c). */
 extern int x1_SsdSpuDmaCompleted(int wait);
+extern void x1_SsdCheckSpuMemory(int value);
 
 extern void x1_xglSoundSendSmd(void *smd);
 /* Returns the bank id it also stores into the swd header (0xffff when none). */
 extern int x1_xglSoundSendSwd(void *swd, int bank);
+extern int x1_xglSoundSendSed(void *sed, int bank);
+extern void x1_xglSoundSendEffect(void *swd, void *sed, int bank);
 extern void x1_xglSoundSequenceNormal(int volume);
 extern void x1_xglSoundSequenceFadeOut(int time);
 extern void x1_xglSoundSequenceNormal3(int channel, int volume, int time);
 
 int x1_sndMuPlay(void);
+int x1_sndBankGet(BattleUnit *unit, int id);
 
 #endif /* SRC_OV01_SND_H */

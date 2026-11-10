@@ -1,11 +1,21 @@
 /*
- * OV01 original TU 13: 0x00a2c9f8..0x00a2e4b0 (34 functions)
+ * Battle sound (OV01 original TU 13, 34 functions): the music sets, the sound containers of
+ * the units and the effects, the choice of the sound bank a sound plays from, and the
+ * transfer of a bank to the sound driver.
+ *
+ * A sound container is read whole into its own block of the game memory and stays disc
+ * layout: the "seds" and "swdm" blocks of each bank are found through accessors that add the
+ * container's base to its offsets and check them against the loaded size. The blocks live
+ * until the registration is removed, the next load replaces them or sndRelease frees them.
  */
 #include "common.h"
 #include "shared.h"
-#include "main/act_1.h"
+#include "ov01/actor.h"
 #include "ov01/data_unit_org_get.h"
 #include "snd.h"
+#include "zohar/zmem.h"
+
+#include <string.h>
 
 extern int x1_dataFileLoadNB(const char *filename, void *destination);
 
@@ -20,9 +30,11 @@ extern int x1_dataFileLoadNB(const char *filename, void *destination);
 #define SND_SECTOR_ROUND_NEG_BIAS (SND_SECTOR_SIZE * 2 - 2)
 
 /* The tags a sound-effect bank's "sed" and "swd" blocks start with (the
- * little-endian words of the ASCII tags) and the largest "sed" block. */
+ * little-endian words of the ASCII tags), the size word of a block and the largest "sed"
+ * block. */
 #define SND_SED_TAG 0x73646573
 #define SND_SWD_TAG 0x6D647773
+#define SND_BLOCK_SIZE_WORD 0x08
 #define SND_SED_MAX_SIZE 0x10000
 
 /* Sound-effect id of the damage sound, which plays once per damage bank. */
@@ -32,45 +44,167 @@ extern int x1_dataFileLoadNB(const char *filename, void *destination);
 #define SND_SYS_SE_COUNT 0x26
 #define SND_MONS_ID_RANGE_LEN 0x24U
 #define SND_SE_AGWS_BANK_COUNT 3
+/* The sound banks of the driver that the battle sends units' sounds to (sndBankGet). */
+#define SND_BATTLE_BANK_FIRST 1
+#define SND_BATTLE_BANK_LAST (SND_DMG_BANK_FIRST + SND_DMG_BANK_COUNT - 1)
 /* Sound ids sndConvSe and sndConvHitSe return for the two heavier reaction
  * categories (normal indices 3 and 5). */
 #define SND_SE_REACT_HEAVY 0x21
 #define SND_SE_HIT_HEAVY 0x22
+/* The size of a sound file name without its directory and extension. */
+#define SND_SE_NAME_SIZE 16
 
 /* Character id ranges: the boss range is CALC_SPECIAL_MODEL_CHARACTER_ID_BEGIN
  * up to CALC_SPECIAL_MODEL_CHARACTER_ID_END (exclusive, include/ov01/calc.h);
  * enemy ids start at SND_CHARA_ID_ENEMY_FIRST. */
 #define SND_CHARA_ID_ENEMY_FIRST 0x97
 
-/* The flags word at the head of a battle actor (unit->work, Actor.flags). */
 /* The same bit value on CalcUnitParam.flags means AGWS, not enemy. */
 #define SND_SE_UNIT_FLAG_AGWS 0x40u
 
-/* Unprototyped on purpose: sndSeStop calls it with no arguments, while
- * sndSePlay passes (unit, id) and the definition below takes (BattleUnit *unit, int id). */
-extern int x1_sndBankGet();
-
-/* Loaded sound-effect bank metadata: sndSeDat is one record shaped like a
- * sndSeRegDat element (0x68 bytes). */
+/* Loaded sound-effect bank metadata: sndSeDat is the shared record of the start and end
+ * voices and the effect sounds, sndSeRegDat the registrations of the units. */
 extern SndSeRegDat x1_sndSeDat;
 extern SndSeRegDat x1_sndSeRegDat[SND_SE_REG_COUNT];
 
-/* Clears the sound-effect bank records and sets their load addresses. */
+/*
+ * The game memory of the loaded sound files. It survives a load of the overlay, which
+ * restores the overlay's data, so that the blocks can still be freed.
+ */
+#if defined(__APPLE__)
+#define SND_KEPT_DATA __attribute__((section("__DATA,x1keep")))
+#else
+#define SND_KEPT_DATA __attribute__((section("x1keep")))
+#endif
+static ZmemScope *sndScope SND_KEPT_DATA = 0;
+
+static void sndNameAppend(char *name, const char *text);
+static void sndNameSet(char *name, const char *text);
+
+/* ---- Loaded blocks and container accessors ---- */
+
+/* A file's size rounded up to whole CD sectors, as the original recorded it. */
+static int sndSectorSize(int fileSize) {
+    int withSlack = fileSize + SND_SECTOR_ROUND_BIAS;
+
+    if (withSlack < 0) {
+        withSlack = fileSize + SND_SECTOR_ROUND_NEG_BIAS;
+    }
+    return (withSlack >> SND_SECTOR_SHIFT) << SND_SECTOR_SHIFT;
+}
+
+/* Frees a block of the sound files. */
+static void sndBlockFree(void **block) {
+    if (*block != 0) {
+        zmem_free(*block);
+        *block = 0;
+    }
+}
+
+/* A block for a file of fileSize bytes, rounded up to whole sectors. Null when there is no
+ * file or no memory. */
+static void *sndBlockAlloc(int fileSize, const char *tag) {
+    void *block;
+
+    if (fileSize <= 0) {
+        return 0;
+    }
+    if (sndScope == 0) {
+        sndScope = zmem_scope_open(ZMEM_OVERLAY, "x1 battle sound");
+    }
+    block = sndScope != 0 ? zmem_alloc(sndScope, (size_t)sndSectorSize(fileSize), 64, tag) : 0;
+    if (block == 0) {
+        printf("** snd: no memory for %d bytes\n", fileSize);
+    }
+    return block;
+}
+
+/* Frees the files of one sound load. */
+static void sndLoadFree(SndSeLoadWork *work) {
+    sndBlockFree(&work->dest);
+    work->size = 0;
+    work->fileSize = 0;
+}
+
+/* The little-endian word at offset of a loaded container, 0 when it lies outside. */
+static unsigned int sndContainerWord(const SndSeLoadWork *work, unsigned int offset) {
+    const unsigned char *bytes = work->dest;
+
+    if (bytes == 0 || offset > (unsigned int)work->fileSize || work->fileSize - offset < 4) {
+        return 0;
+    }
+    return bytes[offset] | (bytes[offset + 1] << 8) | (bytes[offset + 2] << 16) | ((unsigned int)bytes[offset + 3] << 24);
+}
+
+/* The number of banks a loaded container holds: half its offset words, as many as fit. */
+static int sndContainerBankCount(const SndSeLoadWork *work) {
+    unsigned int pairs = sndContainerWord(work, SND_CONTAINER_COUNT_WORD) / 2;
+    unsigned int room = work->fileSize > SND_CONTAINER_OFFSETS ? (work->fileSize - SND_CONTAINER_OFFSETS) / 8 : 0;
+
+    return (int)(pairs < room ? pairs : room);
+}
+
+/*
+ * Block `which` (0 the "sed", 1 the "swd") of bank `bank` of a loaded container: the base
+ * plus its offset. Null when the offset leaves no room for the block's header.
+ */
+static void *sndContainerBlock(const SndSeLoadWork *work, int bank, int which) {
+    unsigned int offset = sndContainerWord(work, SND_CONTAINER_OFFSETS + bank * 8 + which * 4);
+
+    if (bank < 0 || bank >= sndContainerBankCount(work) || offset < SND_CONTAINER_OFFSETS ||
+        offset > (unsigned int)work->fileSize || work->fileSize - offset < 16) {
+        printf("** snd: bank %d of the container outside the file\n", bank);
+        return 0;
+    }
+    return (unsigned char *)work->dest + offset;
+}
+
+/* The little-endian word at offset of a block. */
+static unsigned int sndBlockWord(const void *block, int offset) {
+    const unsigned char *bytes = (const unsigned char *)block + offset;
+
+    return bytes[0] | (bytes[1] << 8) | (bytes[2] << 16) | ((unsigned int)bytes[3] << 24);
+}
+
+/* Whether block, with the size of its header, lies inside the container of bank. */
+static int sndBlockInside(const SndSeRegBank *bank, const void *block) {
+    const unsigned char *base = bank->work.dest;
+    const unsigned char *start = block;
+    unsigned int size;
+
+    if (base == 0 || start < base || start - base > bank->work.fileSize - 16) {
+        return 0;
+    }
+    size = sndBlockWord(block, SND_BLOCK_SIZE_WORD);
+    return size <= (unsigned int)(bank->work.fileSize - (start - base));
+}
+
+/* Clears the sound-effect records and frees every loaded sound file. */
 void x1_sndInit(void) {
     int i;
 
+    if (sndScope != 0) {
+        zmem_scope_close(sndScope);
+        sndScope = 0;
+    }
     for (i = 0; i < SND_SE_REG_COUNT; i++) {
         memset(&x1_sndSeRegDat[i], 0, sizeof(SndSeRegDat));
-        if (i < SND_SE_REG_HALF) {
-            x1_sndSeRegDat[i].bank[0].work.dest = (void *)(0x1914000 + i * 0x50000);
-        } else {
-            x1_sndSeRegDat[i].bank[0].work.dest = (void *)(0x1905000 + i * 0x55000);
-        }
     }
     memset(&x1_sndSeDat, 0, sizeof(SndSeRegDat));
-    x1_sndSeDat.bank[0].work.dest = (void *)0x1B4E000;
     memset(&x1_sndMuDat, 0, sizeof(SndMuData));
-    x1_sndMuDat.smdNormal = (void *)0x1904000;
+}
+
+/*
+ * Ends the battle's sound: clears the sound banks the battle sends its units' sounds to and
+ * frees every loaded sound file with the records.
+ */
+void x1_sndRelease(void) {
+    int bank;
+
+    for (bank = SND_BATTLE_BANK_FIRST; bank <= SND_BATTLE_BANK_LAST; bank++) {
+        x1_xglSoundSendEffect(0, 0, bank);
+    }
+    x1_sndInit();
 }
 
 extern int x1_dmgBankOffs[SND_DMG_BANK_COUNT];
@@ -174,7 +308,6 @@ int x1_dataSndStEdNumSub(BattleUnit *unit, int condition) {
     BattleUnit **t;
     int n;
     int i;
-    int v;
     int x;
     int one;
     UnitInitData *d;
@@ -204,7 +337,7 @@ int x1_dataSndStEdNumSub(BattleUnit *unit, int condition) {
             break;
         if (x1_MenuScenarioNoGet() < 10)
             break;
-        for (i = 0; m[i].id != 0; i++) {
+        for (i = 0; m != 0 && m[i].id != 0; i++) {
             d = x1_dataUnitInitGet(m[i].id);
             if (d->flags & 0x2000)
                 ret = 1;
@@ -237,25 +370,25 @@ int x1_dataSndStEdNumSub(BattleUnit *unit, int condition) {
         break;
     /* Monster-set scans: each returns whether the set holds a matching id. */
     case SND_STED_COND_MONS_RANGE:
-        for (i = 0; m[i].id != 0; i++) {
+        for (i = 0; m != 0 && m[i].id != 0; i++) {
             if ((unsigned short)m[i].id - SND_CHARA_ID_ENEMY_FIRST < SND_MONS_ID_RANGE_LEN)
                 ret = 1;
         }
         return ret;
     case SND_STED_COND_MONS_A2:
-        for (i = 0; m[i].id != 0; i++) {
+        for (i = 0; m != 0 && m[i].id != 0; i++) {
             if (m[i].id == 0xA2)
                 ret = 1;
         }
         return ret;
     case SND_STED_COND_MONS_AA:
-        for (i = 0; m[i].id != 0; i++) {
+        for (i = 0; m != 0 && m[i].id != 0; i++) {
             if (m[i].id == 0xAA)
                 ret = 1;
         }
         return ret;
     case SND_STED_COND_MONS_AC:
-        for (i = 0; m[i].id != 0; i++) {
+        for (i = 0; m != 0 && m[i].id != 0; i++) {
             if (m[i].id == 0xAC)
                 ret = 1;
         }
@@ -297,8 +430,8 @@ char *x1_dataSndStEdNameGet(char *name, BattleUnit *unit, int type) {
             if ((*pdata)->unitId == charaId) {
                 n = x1_dataSndStEdNum(*pdata, unit, type);
                 num[0] += n;
-                strcpy(name, (*pdata)->name);
-                strcat(name, num);
+                sndNameSet(name, (*pdata)->name);
+                sndNameAppend(name, num);
             }
         }
     }
@@ -312,14 +445,66 @@ typedef struct {
     short spid;                       /* +0x16 */
 } TecData;
 extern TecData *x1_dataTecGet(int tecId);
-extern unsigned char *x1_dataWpnGet(int index);
+/* The weapon record of data_unit_org_get.c as far as this file reads it. */
+typedef struct {
+    unsigned char unmodeled_00[0x14]; /* +0x00 */
+    short tecId;                      /* +0x14: the weapon's technique */
+} SndWpnData;
+extern SndWpnData *x1_dataWpnGet(int index);
 extern char *x1_sefGetEffectName(int effectNo);
-extern char *strlwr(char *s);
-extern char *x1_sndUnitSeBaseName[];
-/* Defined below with the name tables (keeps the data order). */
+/* Defined below with the name tables. */
+static const char *plChaBaseSeName[16];
+static const char *plAgwsBaseSeName[16];
+static const char *enemyBaseSeName[161];
 static const char *plChaMidSeName[24];
 static const char *plAgwsMidSeName[3];
 static const char *enemyMidSeName[3];
+
+/* The first character id of the A.G.W.S. and of the enemies. */
+#define SND_CHARA_ID_AGWS_FIRST 17
+#define SND_CHARA_ID_OTHER_FIRST 33
+
+/*
+ * The base name of a unit's sound files by character id: the party members from id 1, the
+ * A.G.W.S. from id 17 and the enemies from id 33. The original read one table indexed by the
+ * character id, whose entries ran on into the three tables. Null for a unit without sounds.
+ */
+static const char *sndUnitSeBaseName(int charaId) {
+    if (charaId >= 1 && charaId < SND_CHARA_ID_AGWS_FIRST) {
+        return plChaBaseSeName[charaId - 1];
+    }
+    if (charaId >= SND_CHARA_ID_AGWS_FIRST && charaId < SND_CHARA_ID_OTHER_FIRST) {
+        return plAgwsBaseSeName[charaId - SND_CHARA_ID_AGWS_FIRST];
+    }
+    if (charaId >= SND_CHARA_ID_OTHER_FIRST && charaId < SND_CHARA_ID_OTHER_FIRST + 161) {
+        return enemyBaseSeName[charaId - SND_CHARA_ID_OTHER_FIRST];
+    }
+    return 0;
+}
+
+/* Appends text to the name in a SND_SE_NAME_SIZE buffer, cutting what does not fit. */
+static void sndNameAppend(char *name, const char *text) {
+    size_t length = strlen(name);
+
+    if (text != 0 && length < SND_SE_NAME_SIZE - 1) {
+        strncat(name, text, SND_SE_NAME_SIZE - 1 - length);
+    }
+}
+
+/* Replaces the name in a SND_SE_NAME_SIZE buffer with text. */
+static void sndNameSet(char *name, const char *text) {
+    name[0] = 0;
+    sndNameAppend(name, text);
+}
+
+/* Lowers the ASCII letters of a name. */
+static void sndNameLower(char *name) {
+    for (; *name != 0; name++) {
+        if (*name >= 'A' && *name <= 'Z') {
+            *name = *name - 'A' + 'a';
+        }
+    }
+}
 
 /*
  * Writes the sound-effect name for seType of unit into name, lowercased. Types
@@ -329,67 +514,58 @@ static const char *enemyMidSeName[3];
  * seType - 0x1A directly.
  */
 char *x1_dataSndSeNameGet(char *name, BattleUnit *unit, int seType) {
-    short charaId;
-    char *base;
+    CalcUnitParam *up = x1_calcUPGet(unit);
+    short charaId = up->charaId;
+    const char *base = sndUnitSeBaseName(charaId);
     short id;
     short wpn;
 
-    charaId = x1_calcUPGet(unit)->charaId;
     *name = 0;
     if (seType < SND_SE_TYPE_EFFECT_FIRST) {
-        if (!(unit->work->flags & ACTOR_FLAG_ENEMY) && !(x1_calcUPGet(unit)->flags & SND_SE_UNIT_FLAG_AGWS) &&
-            (x1_calcUPGet(unit)->charaId < CALC_SPECIAL_MODEL_CHARACTER_ID_BEGIN ||
-             x1_calcUPGet(unit)->charaId >= CALC_SPECIAL_MODEL_CHARACTER_ID_END)) {
+        if (!(unit->work->flags & ACTOR_FLAG_ENEMY) && !(up->flags & SND_SE_UNIT_FLAG_AGWS) &&
+            (charaId < CALC_SPECIAL_MODEL_CHARACTER_ID_BEGIN || charaId >= CALC_SPECIAL_MODEL_CHARACTER_ID_END)) {
             if ((unsigned int)(seType - SND_SE_TYPE_STED_BTST) < 2) {
                 x1_dataSndStEdNameGet(name, unit, seType);
-            } else {
-                base = x1_sndUnitSeBaseName[charaId];
-                if (base != 0) {
-                    strcpy(name, base);
-                    strcat(name, plChaMidSeName[seType]);
-                }
+            } else if (base != 0 && (unsigned int)seType < 24) {
+                sndNameSet(name, base);
+                sndNameAppend(name, plChaMidSeName[seType]);
             }
-        } else if (x1_calcUPGet(unit)->flags & SND_SE_UNIT_FLAG_AGWS) {
-            base = x1_sndUnitSeBaseName[charaId];
+        } else if (up->flags & SND_SE_UNIT_FLAG_AGWS) {
             if (base != 0) {
-                if (seType < SND_SE_TYPE_SLOT_FIRST) {
-                    strcpy(name, base);
-                    strcat(name, plAgwsMidSeName[seType]);
-                } else {
-                    wpn = x1_calcUPGet(unit)->weaponId[seType - SND_SE_TYPE_SLOT_FIRST];
+                if ((unsigned int)seType < SND_SE_TYPE_SLOT_FIRST) {
+                    sndNameSet(name, base);
+                    sndNameAppend(name, plAgwsMidSeName[seType]);
+                } else if (seType - SND_SE_TYPE_SLOT_FIRST < 3) {
+                    wpn = up->weaponId[seType - SND_SE_TYPE_SLOT_FIRST];
                     if (wpn != 0) {
-                        strcpy(name, x1_sefGetEffectName(x1_dataTecGet(*(short *)(x1_dataWpnGet(wpn) + 0x14))->spid));
+                        sndNameSet(name, x1_sefGetEffectName(x1_dataTecGet(x1_dataWpnGet(wpn)->tecId)->spid));
                     }
                 }
             }
-        } else {
-            base = x1_sndUnitSeBaseName[charaId];
-            if (base != 0) {
-                if (seType < SND_SE_TYPE_SLOT_FIRST) {
-                    strcpy(name, base);
-                    strcat(name, enemyMidSeName[seType]);
-                } else {
-                    id = x1_calcUPGet(unit)->normalTechniqueId[seType - SND_SE_TYPE_SLOT_FIRST];
-                    if (id != 0) {
-                        strcpy(name, base);
-                        strcpy(name, x1_sefGetEffectName(x1_dataTecGet(id)->spid));
-                    }
+        } else if (base != 0) {
+            if ((unsigned int)seType < SND_SE_TYPE_SLOT_FIRST) {
+                sndNameSet(name, base);
+                sndNameAppend(name, enemyMidSeName[seType]);
+            } else if (seType - SND_SE_TYPE_SLOT_FIRST < CALC_NORMAL_TECHNIQUE_COUNT) {
+                id = up->normalTechniqueId[seType - SND_SE_TYPE_SLOT_FIRST];
+                if (id != 0) {
+                    /* The base name is written first and replaced at once, as in the original. */
+                    sndNameSet(name, base);
+                    sndNameSet(name, x1_sefGetEffectName(x1_dataTecGet(id)->spid));
                 }
             }
         }
     } else {
-        strcpy(name, x1_sefGetEffectName(seType - SND_SE_TYPE_EFFECT_FIRST));
+        sndNameSet(name, x1_sefGetEffectName(seType - SND_SE_TYPE_EFFECT_FIRST));
     }
-    strlwr(name);
+    sndNameLower(name);
     return name;
 }
 
-/*
- * Returns the shared sound-effect registration sndSeDat. Declared unprototyped
- * in this TU: dataSndSeLoad2 and dataSndSeLoad evaluate and pass the owning
- * unit's charaId here even though the body below ignores every argument.
- */
-SndSeRegDat *x1_sndSeAdrGet() {
+/* Returns the shared sound-effect registration sndSeDat. The callers pass the unit's charaId,
+ * which it ignores. */
+SndSeRegDat *x1_sndSeAdrGet(int id) {
+    (void)id;
     return &x1_sndSeDat;
 }
 
@@ -438,7 +614,7 @@ SndSeRegDat *x1_sndSeRegAdrGet(int id) {
     return 0;
 }
 
-/* Clears the registration for id and resets its bank types. Returns 1 when found. */
+/* Clears the registration for id, resets its bank types and frees its files. Returns 1 when found. */
 int x1_sndSeRegRemove(int id) {
     int i;
     int j;
@@ -447,7 +623,12 @@ int x1_sndSeRegRemove(int id) {
         if (x1_sndSeRegDat[i].id == id) {
             x1_sndSeRegDat[i].id = 0;
             for (j = SND_SE_BANK_COUNT - 1; j >= 0; j--) {
-                x1_sndSeRegDat[i].bank[j].work.seType = SND_SE_TYPE_NONE;
+                SndSeRegBank *bank = &x1_sndSeRegDat[i].bank[j];
+
+                bank->work.seType = SND_SE_TYPE_NONE;
+                bank->sed = 0;
+                bank->swd = 0;
+                sndLoadFree(&bank->work);
             }
             return 1;
         }
@@ -514,15 +695,13 @@ typedef struct {
 #define SND_SE_LOAD_SKIP_FORMAT "** dataSndSeLoad: skip %d %d\n"
 
 /*
- * Loads the sound-effect file of seType for unit into work->dest and stores its
- * size rounded up to whole sectors. Returns 0 when the unit has no file name.
+ * Loads the sound-effect file of seType for unit into a block of its own, which replaces the
+ * load's previous block, and records the block's size rounded up to whole sectors. Returns 0
+ * when the unit has no file name.
  */
 int x1_dataSndSeLoadSub(BattleUnit *unit, int seType, SndSeLoadWork *work) {
-    char name[16];
+    char name[SND_SE_NAME_SIZE];
     int fileSize;
-    int withSlack;
-    int clamped;
-    int roundedSize;
 
     x1_dataSndSeNameGet(name, unit, seType);
     if (name[0] == 0) {
@@ -534,32 +713,30 @@ int x1_dataSndSeLoadSub(BattleUnit *unit, int seType, SndSeLoadWork *work) {
     strcpy(fileName, sndSeNameBase);
     strcat(fileName, name);
     strcat(fileName, sndSeNameExt);
-    x1_dataFileLoadNB(fileName, work->dest);
-
+    sndLoadFree(work);
     fileSize = x1_xglCdGetFileSize(fileName);
-    withSlack = fileSize + SND_SECTOR_ROUND_BIAS;
-    clamped = (withSlack < 0) ? (fileSize + SND_SECTOR_ROUND_NEG_BIAS) : withSlack;
-    roundedSize = (clamped >> SND_SECTOR_SHIFT) << SND_SECTOR_SHIFT;
-    work->size = roundedSize;
-    printf(SND_SE_LOAD_SUB_SIZE_FORMAT, roundedSize);
+    work->dest = sndBlockAlloc(fileSize, "battle sound container");
+    if (work->dest != 0) {
+        work->fileSize = fileSize;
+        x1_dataFileLoadNB(fileName, work->dest);
+    }
+    work->size = sndSectorSize(fileSize);
+    printf(SND_SE_LOAD_SUB_SIZE_FORMAT, work->size);
     work->seType = seType;
     return 1;
 }
 
 /*
- * Loads the sound-effect bank seType of unit into the record of its character
- * (sndSeAdrGet). A record already holding this character and bank is skipped
- * with a message; otherwise the record's sed and swd addresses are cleared
- * before the file is loaded, and the character id is stored only on success.
+ * Loads the sound-effect bank seType of unit into the shared record (sndSeAdrGet). A record
+ * already holding this character and bank is skipped with a message; otherwise the record's
+ * sed and swd blocks are cleared before the file is loaded, and the character id is stored
+ * only on success.
  */
 int x1_dataSndSeLoad(BattleUnit *unit, int seType) {
-    short charaId;
-    SndSeRegDat *dat;
-    SndSeRegBank *bank;
+    short charaId = x1_calcUPGet(unit)->charaId;
+    SndSeRegDat *dat = x1_sndSeAdrGet(charaId);
+    SndSeRegBank *bank = &dat->bank[0];
 
-    charaId = x1_calcUPGet(unit)->charaId;
-    dat = x1_sndSeAdrGet(charaId);
-    bank = &dat->bank[0];
     if (dat->id == charaId && bank->work.seType == seType) {
         printf(SND_SE_LOAD_SKIP_FORMAT, charaId, seType);
         return 1;
@@ -573,43 +750,26 @@ int x1_dataSndSeLoad(BattleUnit *unit, int seType) {
     return 1;
 }
 
-/*
- * Derives the sed and swd block pointers of the unit's base sound-effect bank
- * from its loaded file header, unless either is already set.
- */
+/* Finds the sed and swd blocks of the first bank of the shared record's loaded file, unless
+ * either is already set. */
 void x1_dataSndSeLoad2(BattleUnit *unit) {
-    SndSeRegDat *record;
-    SndSeRegBank *bank;
-    SndSeBankHeader *header;
+    SndSeRegDat *record = x1_sndSeAdrGet(x1_calcUPGet(unit)->charaId);
+    SndSeRegBank *bank = &record->bank[0];
 
-    /* sndSeAdrGet ignores its argument, but the caller still passes the owning
-     * unit's charaId here, matching every other lookup in this TU that keys off
-     * calcUPGet(unit)->charaId. */
-    record = x1_sndSeAdrGet(x1_calcUPGet(unit)->charaId);
-    bank = &record->bank[0];
-    if (bank->sed != 0) {
+    if (bank->sed != 0 || bank->swd != 0) {
         return;
     }
-    if (bank->swd != 0) {
-        return;
-    }
-    header = bank->work.dest;
-    bank->sed = (unsigned char *)header + header->offset.sed;
-    bank->swd = (unsigned char *)header + header->offset.swd;
+    bank->sed = sndContainerBlock(&bank->work, 0, 0);
+    bank->swd = sndContainerBlock(&bank->work, 0, 1);
 }
 
-/*
- * Claims a sound registration for unit, loads its base bank, then loads the
- * three AGWS-specific banks when the unit is AGWS.
- */
+/* Claims a sound registration for unit, loads its base file, then the three files of the
+ * weapon banks when the unit is an A.G.W.S. */
 int x1_dataSndSeRegLoad(BattleUnit *unit) {
-    short charaId;
+    short charaId = x1_calcUPGet(unit)->charaId;
     SndSeRegDat *record;
-    SndSeRegBank *bank;
-    void *end;
     int seType;
 
-    charaId = x1_calcUPGet(unit)->charaId;
     if (x1_sndSeRegAdrChk(charaId) != 0) {
         printf(SND_SE_REG_LOAD_SKIP_FORMAT, charaId);
         return 1;
@@ -618,20 +778,17 @@ int x1_dataSndSeRegLoad(BattleUnit *unit) {
     if (record == 0) {
         return 0;
     }
-    bank = &record->bank[0];
-    if (x1_dataSndSeLoadSub(unit, SND_SE_TYPE_BASE, &bank->work) == 0) {
+    if (x1_dataSndSeLoadSub(unit, SND_SE_TYPE_BASE, &record->bank[0].work) == 0) {
         return 0;
     }
     if (x1_calcUPGet(unit)->flags & SND_SE_UNIT_FLAG_AGWS) {
-        end = (unsigned char *)bank->work.dest + bank->work.size;
         for (seType = SND_SE_TYPE_SLOT_FIRST; seType <= SND_SE_TYPE_SLOT_LAST; seType++) {
-            bank = &record->bank[seType - 1];
-            bank->work.dest = end;
+            SndSeRegBank *bank = &record->bank[seType - 1];
+
             if (x1_dataSndSeLoadSub(unit, seType, &bank->work) == 0) {
-                bank->work.size = 0;
+                sndLoadFree(&bank->work);
                 bank->work.seType = SND_SE_TYPE_NONE;
             }
-            end = (unsigned char *)bank->work.dest + bank->work.size;
         }
     }
     record->id = charaId;
@@ -639,17 +796,15 @@ int x1_dataSndSeRegLoad(BattleUnit *unit) {
 }
 
 /*
- * Resolves each bank's sed/swd addresses from the base file's 8-byte offset
- * records, read from the file start (record 0 is the count; bank i uses the
- * record after record i). An AGWS unit also resolves the three bank files
- * loaded after it, from their own headers.
+ * Finds the sed and swd blocks of each bank of the unit's base file: bank i of the file goes
+ * to bank record i. An A.G.W.S. also takes the first bank of each of its three weapon files.
+ * The blocks lie inside the base file, whose bytes the bank records share.
  */
 void x1_dataSndSeRegLoad2(BattleUnit *unit) {
-    char name[16];
+    char name[SND_SE_NAME_SIZE];
     SndSeRegDat *record;
+    SndSeLoadWork *base;
     SndSeRegBank *bank;
-    SndSeBankHeader *header;
-    SndSeBankOffset *entry;
     int count;
     int i;
 
@@ -661,22 +816,24 @@ void x1_dataSndSeRegLoad2(BattleUnit *unit) {
     if (record == 0) {
         return;
     }
+    base = &record->bank[0].work;
+    count = sndContainerBankCount(base);
+    if (count > SND_SE_BANK_COUNT) {
+        printf("** snd: %d banks in a container of %d\n", count, SND_SE_BANK_COUNT);
+        count = SND_SE_BANK_COUNT;
+    }
     bank = &record->bank[0];
-    header = bank->work.dest;
-    count = header->count / 2;
     for (i = 0; i < count; i++) {
-        entry = (SndSeBankOffset *)header + i;
-        bank->sed = (unsigned char *)header + entry[1].sed;
-        bank->swd = (unsigned char *)header + entry[1].swd;
+        bank->sed = sndContainerBlock(base, i, 0);
+        bank->swd = sndContainerBlock(base, i, 1);
         bank->work.seType = i + 1;
         bank++;
     }
     if (x1_calcUPGet(unit)->flags & SND_SE_UNIT_FLAG_AGWS) {
-        for (i = SND_SE_AGWS_BANK_COUNT - 1; i >= 0; i--) {
+        for (i = SND_SE_AGWS_BANK_COUNT - 1; i >= 0 && bank < record->bank + SND_SE_BANK_COUNT; i--) {
             if (bank->work.seType != SND_SE_TYPE_NONE) {
-                header = bank->work.dest;
-                bank->sed = (unsigned char *)header + header->offset.sed;
-                bank->swd = (unsigned char *)header + header->offset.swd;
+                bank->sed = sndContainerBlock(&bank->work, 0, 0);
+                bank->swd = sndContainerBlock(&bank->work, 0, 1);
             }
             bank++;
         }
@@ -684,27 +841,45 @@ void x1_dataSndSeRegLoad2(BattleUnit *unit) {
 }
 
 extern int x1_sndConvRegNo(int id);
-extern int x1_xglSoundSendSed(void *sed, int bank);
-extern int x1_SsdCheckSpuMemory(int verbose);
+
+/*
+ * The mark of damage bank `bank` (4 to 6), set when its damage sound has played and cleared
+ * by sndInit2. The original indexed dmgBankOffs by the bank number itself, past its three
+ * entries, into the words that follow it.
+ */
+static int *sndDamageMark(int bank) {
+    if (bank < SND_DMG_BANK_FIRST || bank >= SND_DMG_BANK_FIRST + SND_DMG_BANK_COUNT) {
+        return 0;
+    }
+    return &x1_dmgBankStat[bank - SND_DMG_BANK_FIRST];
+}
 
 #define SND_SE_TRANS_SET_ERROR_FORMAT ">>>> SetTrans err\n"
-#define SND_SE_TRANS_SED_TYPE_FORMAT "** sndSeTrans: err! sedType %X %X\n"
+#define SND_SE_TRANS_SED_TYPE_FORMAT "** sndSeTrans: err! sedType %X\n"
 #define SND_SE_TRANS_SED_SIZE_FORMAT "** sndSeTrans: err! sedSize %d\n"
-#define SND_SE_TRANS_SWD_TYPE_FORMAT "** sndSeTrans: err! swdType %X %X\n"
+#define SND_SE_TRANS_SWD_TYPE_FORMAT "** sndSeTrans: err! swdType %X\n"
 #define SND_SE_TRANS_RESULT_FORMAT "** sndSeTrans: %d %d\n"
 #define SND_SE_TRANS_BANK_ERROR_FORMAT "** sndSeTrans: err -> (%d) %d\n"
 
+/* The loaded file whose bytes hold bank: the bank's own load, or the base file of its
+ * registration, whose banks share it. */
+static const SndSeRegBank *sndBankFile(const SndSeRegDat *record, const SndSeRegBank *bank) {
+    return bank->work.dest != 0 ? bank : &record->bank[0];
+}
+
 /*
- * Sends the sound-effect bank for seId of unit to the SPU, taken from the unit's
- * registration (sndSeRegChk) or the shared sndSeDat entry. Returns 0 when no
- * file is loaded, the damage bank is already marked, or a "sed" or "swd" block
- * has a bad tag or an oversized "sed"; otherwise sends both and returns 1.
+ * Sends the sound-effect bank for seId of unit to the sound driver, taken from the unit's
+ * registration (sndSeRegChk) or the shared sndSeDat record, into the bank sndBankGet picks.
+ * Returns 0 when no file is loaded, the damage bank is already marked, or a "sed" or "swd"
+ * block has a bad tag, an oversized "sed" or does not lie inside its file; otherwise sends
+ * both and returns 1.
  */
 int x1_sndSeTrans(BattleUnit *unit, int seId) {
     short charaId;
-    SndSeRegBank *bank;
-    int *sed;
-    int *swd;
+    const SndSeRegDat *record;
+    const SndSeRegBank *bank;
+    const SndSeRegBank *file;
+    int regNo;
     int b;
     int r1;
     int r2;
@@ -713,41 +888,42 @@ int x1_sndSeTrans(BattleUnit *unit, int seId) {
         return 0;
     }
     charaId = x1_calcUPGet(unit)->charaId;
+    record = &x1_sndSeDat;
+    bank = &x1_sndSeDat.bank[0];
     if (x1_sndSeRegChk(unit, seId) != 0) {
-        bank = &x1_sndSeRegAdrGet(charaId)->bank[x1_sndConvRegNo(seId)];
-    } else {
-        bank = &x1_sndSeDat.bank[0];
+        record = x1_sndSeRegAdrGet(charaId);
+        regNo = x1_sndConvRegNo(seId);
+        bank = record != 0 && regNo >= 0 ? &record->bank[regNo] : 0;
     }
-    if (bank->work.seType != 0) {
-        b = x1_sndBankGet(unit, seId);
-        if (seId == SND_SE_ID_DAMAGE && x1_dmgBankOffs[b] != 0) {
-            printf(SND_SE_TRANS_SET_ERROR_FORMAT);
-            return 0;
-        }
-        sed = bank->sed;
-        if (sed[0] != SND_SED_TAG) {
-            printf(SND_SE_TRANS_SED_TYPE_FORMAT, sed[0], sed);
-            return 0;
-        }
-        if (sed[2] > SND_SED_MAX_SIZE) {
-            printf(SND_SE_TRANS_SED_SIZE_FORMAT, sed[2]);
-            return 0;
-        }
-        swd = bank->swd;
-        if (swd[0] != SND_SWD_TAG) {
-            printf(SND_SE_TRANS_SWD_TYPE_FORMAT, swd[0], swd);
-            return 0;
-        }
-        r1 = x1_xglSoundSendSed(sed, b);
-        r2 = x1_xglSoundSendSwd(bank->swd, b);
-        printf(SND_SE_TRANS_RESULT_FORMAT, r1, r2);
-        if (r1 < 0 || r2 < 0) {
-            x1_SsdCheckSpuMemory(1);
-        }
-        return 1;
+    if (bank == 0 || bank->work.seType == 0) {
+        printf(SND_SE_TRANS_BANK_ERROR_FORMAT, charaId, seId);
+        return 0;
     }
-    printf(SND_SE_TRANS_BANK_ERROR_FORMAT, charaId, seId);
-    return 0;
+    file = sndBankFile(record, bank);
+    b = x1_sndBankGet(unit, seId);
+    if (seId == SND_SE_ID_DAMAGE && sndDamageMark(b) != 0 && *sndDamageMark(b) != 0) {
+        printf(SND_SE_TRANS_SET_ERROR_FORMAT);
+        return 0;
+    }
+    if (bank->sed == 0 || !sndBlockInside(file, bank->sed) || sndBlockWord(bank->sed, 0) != SND_SED_TAG) {
+        printf(SND_SE_TRANS_SED_TYPE_FORMAT, bank->sed != 0 ? sndBlockWord(bank->sed, 0) : 0);
+        return 0;
+    }
+    if (sndBlockWord(bank->sed, SND_BLOCK_SIZE_WORD) > SND_SED_MAX_SIZE) {
+        printf(SND_SE_TRANS_SED_SIZE_FORMAT, sndBlockWord(bank->sed, SND_BLOCK_SIZE_WORD));
+        return 0;
+    }
+    if (bank->swd == 0 || !sndBlockInside(file, bank->swd) || sndBlockWord(bank->swd, 0) != SND_SWD_TAG) {
+        printf(SND_SE_TRANS_SWD_TYPE_FORMAT, bank->swd != 0 ? sndBlockWord(bank->swd, 0) : 0);
+        return 0;
+    }
+    r1 = x1_xglSoundSendSed(bank->sed, b);
+    r2 = x1_xglSoundSendSwd(bank->swd, b);
+    printf(SND_SE_TRANS_RESULT_FORMAT, r1, r2);
+    if (r1 < 0 || r2 < 0) {
+        x1_SsdCheckSpuMemory(1);
+    }
+    return 1;
 }
 
 extern void x1_xglSoundEffectNormalID(int sound_id, int variant);
@@ -764,21 +940,23 @@ int x1_sndSysSePlay(int soundId) {
 
 /*
  * Starts sound-effect id on the unit's bank (sndBankGet). A damage sound (id 2)
- * plays once per bank: the first one marks the bank in dmgBankOffs and later
+ * plays once per bank: the first one marks the bank in dmgBankStat and later
  * ones on that bank are dropped. Only the other sounds advance ctrlId.
  */
 int x1_sndSePlay(BattleUnit *unit, int id, int no) {
     int bank;
+    int *mark;
 
     if (id == 0) {
         return 0;
     }
     bank = x1_sndBankGet(unit, id);
-    if (id == SND_SE_ID_DAMAGE) {
-        if (x1_dmgBankOffs[bank] != 0) {
+    mark = sndDamageMark(bank);
+    if (id == SND_SE_ID_DAMAGE && mark != 0) {
+        if (*mark != 0) {
             return 0;
         }
-        x1_dmgBankOffs[bank] = 1;
+        *mark = 1;
     }
     x1_xglSoundEffectNormalID((bank << 16) | no, x1_ctrlId);
     printf(SND_SE_PLAY_FORMAT, bank, id, no, x1_ctrlId);
@@ -790,11 +968,16 @@ int x1_sndSePlay(BattleUnit *unit, int id, int no) {
 
 extern void x1_xglSoundEffectStopID(int sound_id, int flags);
 
-int x1_sndSeStop(int unused, int pack) {
+/*
+ * Stops the sounds of the bank that sound-effect id of unit plays from when pack is nonzero.
+ * The original called sndBankGet without arguments, so it took the unit and the id from its
+ * own two arguments.
+ */
+int x1_sndSeStop(BattleUnit *unit, int pack) {
     int stopped = 0;
 
     if (pack != 0) {
-        x1_xglSoundEffectStopID(x1_sndBankGet() << 0x10, 0);
+        x1_xglSoundEffectStopID(x1_sndBankGet(unit, pack) << 0x10, 0);
         printf(SND_SE_STOP_FORMAT, pack);
         stopped = 1;
     }
@@ -947,19 +1130,25 @@ int x1_sndConvHitSe(BattleUnit *unit, int mode, int seType) {
     return result;
 }
 
-extern void *x1_objEntryPure();
 void x1_sndSeTransPlayObj(SndSePlayTask *task);
 
-/* Sends the bank for seId and, if that succeeds, queues a task that plays it
- * with pan once the SPU DMA has completed. */
+static int sndSeTransPlayTask(XglTaskPrefix *task) {
+    x1_sndSeTransPlayObj((SndSePlayTask *)task);
+    return 0;
+}
+
+/* Sends the bank for seId and, if that succeeds, queues a task that plays it with pan once
+ * the sound driver has the bank. */
 void x1_sndSeTransPlay(BattleUnit *unit, int seId, int pan) {
     SndSePlayTask *task;
 
     if (x1_sndSeTrans(unit, seId) != 0) {
-        task = x1_objEntryPure(x1_sndSeTransPlayObj);
-        task->unit = unit;
-        task->seId = seId;
-        task->pan = pan;
+        task = (SndSePlayTask *)x1_objEntryPure(sndSeTransPlayTask);
+        if (task != 0) {
+            task->unit = unit;
+            task->seId = seId;
+            task->pan = pan;
+        }
     }
 }
 
@@ -973,71 +1162,57 @@ void x1_sndSeTransPlayObj(SndSePlayTask *task) {
 
 /*
  * Loads the sound files of music set mode into sndMuDat: the normal sequence,
- * the alternate one the set may not have, and the wave table, each laid out
- * right behind the previous one and its size rounded up to a 2048-byte CD
- * sector. Returns whether the set exists.
+ * the alternate one the set may not have, and the wave table, each into a block of
+ * its own with its size rounded up to a 2048-byte CD sector. Returns whether the
+ * set exists.
  */
 int x1_dataSndMuLoad(int mode) {
     SndMuData *mu;
-    int smdFileSize;
-    int altFileSize;
-    int swdFileSize;
-    int smdSectorSize;
-    int altSectorSize;
-    int swdSectorSize;
+    int fileSize;
 
     if (mode >= SND_MU_SET_COUNT) {
         return 0;
     }
     mu = &x1_sndMuDat;
+    sndBlockFree(&mu->smdNormal);
+    sndBlockFree(&mu->smdAlt);
+    sndBlockFree(&mu->swd);
 
     strcpy(fileName, sndMuNameBase);
     strcat(fileName, muName[mode]);
     strcat(fileName, sndMuNameExt1);
-    x1_dataFileLoadNB(fileName, mu->smdNormal);
-    smdFileSize = x1_xglCdGetFileSize(fileName);
-    smdSectorSize = smdFileSize + SND_SECTOR_ROUND_BIAS;
-    if (smdSectorSize < 0) {
-        smdSectorSize = smdFileSize + SND_SECTOR_ROUND_NEG_BIAS;
+    fileSize = x1_xglCdGetFileSize(fileName);
+    mu->smdNormal = sndBlockAlloc(fileSize, "battle music sequence");
+    if (mu->smdNormal != 0) {
+        x1_dataFileLoadNB(fileName, mu->smdNormal);
     }
-    smdSectorSize >>= SND_SECTOR_SHIFT;
-    smdSectorSize <<= SND_SECTOR_SHIFT;
-    mu->smdSize = smdSectorSize;
-    mu->smdAlt = (unsigned char *)mu->smdNormal + smdSectorSize;
+    mu->smdSize = sndSectorSize(fileSize);
 
     /* The alternate sequence exists only for sets with a mu2Name entry. */
+    mu->smdAltSize = 0;
     if (mu2Name[mode] != 0) {
         strcpy(fileName, sndMuNameBase);
         strcat(fileName, mu2Name[mode]);
         strcat(fileName, sndMuNameExt1);
-        x1_dataFileLoadNB(fileName, mu->smdAlt);
-        altFileSize = x1_xglCdGetFileSize(fileName);
-        altSectorSize = altFileSize + SND_SECTOR_ROUND_BIAS;
-        if (altSectorSize < 0) {
-            altSectorSize = altFileSize + SND_SECTOR_ROUND_NEG_BIAS;
+        fileSize = x1_xglCdGetFileSize(fileName);
+        mu->smdAlt = sndBlockAlloc(fileSize, "battle jingle sequence");
+        if (mu->smdAlt != 0) {
+            x1_dataFileLoadNB(fileName, mu->smdAlt);
         }
-        altSectorSize >>= SND_SECTOR_SHIFT;
-        altSectorSize <<= SND_SECTOR_SHIFT;
-        mu->smdAltSize = altSectorSize;
-    } else {
-        mu->smdAltSize = 0;
+        mu->smdAltSize = sndSectorSize(fileSize);
     }
-    mu->swd = (unsigned char *)mu->smdAlt + mu->smdAltSize;
 
-    /* Wave table, placed after the sequence(s). */
+    /* The wave bank of the set. */
     strcpy(fileName, sndMuNameBase);
     strcat(fileName, muName[mode]);
     strcat(fileName, sndMuNameExt2);
-    x1_dataFileLoadNB(fileName, mu->swd);
-    swdFileSize = x1_xglCdGetFileSize(fileName);
-    mu->mode = mode;
-    swdSectorSize = swdFileSize + SND_SECTOR_ROUND_BIAS;
-    if (swdSectorSize < 0) {
-        swdSectorSize = swdFileSize + SND_SECTOR_ROUND_NEG_BIAS;
+    fileSize = x1_xglCdGetFileSize(fileName);
+    mu->swd = sndBlockAlloc(fileSize, "battle music wave bank");
+    if (mu->swd != 0) {
+        x1_dataFileLoadNB(fileName, mu->swd);
     }
-    swdSectorSize >>= SND_SECTOR_SHIFT;
-    swdSectorSize <<= SND_SECTOR_SHIFT;
-    mu->swdSize = swdSectorSize;
+    mu->mode = mode;
+    mu->swdSize = sndSectorSize(fileSize);
     return 1;
 }
 
@@ -1079,11 +1254,16 @@ void x1_sndMuFadeIn(void) {
 
 void x1_sndMuTransPlayObj(ObjectTask *task);
 
-/* Sends music set mode and queues sndMuPlay once the SPU DMA has completed. */
+static int sndMuTransPlayTask(XglTaskPrefix *task) {
+    x1_sndMuTransPlayObj((ObjectTask *)task);
+    return 0;
+}
+
+/* Sends music set mode and queues sndMuPlay once the sound driver has its data. */
 void x1_sndMuTransPlay(int mode) {
     if (x1_sndMuTrans(mode) != 0) {
         printf(SND_MU_PLAY_FORMAT, mode);
-        x1_objEntryPure(x1_sndMuTransPlayObj);
+        x1_objEntryPure(sndMuTransPlayTask);
     }
 }
 
@@ -1248,8 +1428,6 @@ extern const char x1_sndSoBedText[];
 extern const char x1_sndZ8BedText[];
 extern const char x1_sndMoBedText[];
 extern const char x1_sndJrBedText[];
-
-char *x1_sndUnitSeBaseName[1] = {0};
 
 static const char *plChaBaseSeName[16] = {x1_sndCSText, x1_sndKMText, x1_sndSOText, 0, x1_sndZ8Text, x1_sndMOText, x1_sndJRText, 0,
                                           0,         x1_sndBGText, 0,         0, 0,         0,         0,         0};
