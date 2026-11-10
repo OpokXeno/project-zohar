@@ -313,3 +313,8 @@ src/main/outer_product.h
 include/main/outer_product.h
 include/main/xgl_studio.h
 include/main/transform_vector.h
+src/main/control_entry.c
+include/main/control_entry.h
+src/ov02/logo.c
+src/ov02/title.c
+src/ov02/title.h

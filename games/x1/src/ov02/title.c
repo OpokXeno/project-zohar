@@ -1,5 +1,14 @@
 /*
  * OV02 original TU 2: 0x00a00858..0x00a017a0 (4 functions)
+ *
+ * The title screen. The original built one hardware packet per frame: an image transfer of
+ * the decoded background picture into the picture buffer, an upload of a small dot texture
+ * and one sprite per snow particle, an upload of the menu label texture and one sprite per
+ * menu entry, and a sprite over the whole picture that mixed in the picture kept from
+ * before the title. Here the same layers are drawn into the frame of the render services,
+ * with the states of those packets. The pictures are runtime images: the background from
+ * the game's JPEG decoder, the labels from the twin of the title's texture set, the dot
+ * from the pixel table of the original upload.
  */
 #include "common.h"
 #include "shared.h"
@@ -7,7 +16,6 @@
 #include "main/xgl_render.h"
 #include "ov02/ov02.h"
 #include "ov02/title_game_init.h"
-#include "ov02/title_hdd_install.h"
 #include "title.h"
 #include "main/xgl_cd.h"
 #include "main/xgl_mc.h"
@@ -18,8 +26,11 @@
 #include "main/xgl_dma.h"
 #include "main/control_entry.h"
 #include "main/file.h"
-
-#include "main/xgl_packet.h"
+#include "xgl_mc.h"
+#include "x1_boot.h"
+#include "x1_frame.h"
+#include "x1_picture.h"
+#include "zohar/zmem.h"
 
 /* Options of the title menu (flag in Title). */
 #define TITLE_CHOICE_NEW_GAME 0
@@ -33,168 +44,99 @@
 #define TITLE_TIMEOUT_FRAMES 600
 #define TITLE_PREROLL_FRAMES 4
 
-/* The fade overlay alpha (TestEnv_12) starts at TITLE_FADE_MAX and drops TITLE_FADE_STEP per frame. */
+/* The weight of the kept picture starts at TITLE_FADE_MAX and drops TITLE_FADE_STEP per frame. */
 #define TITLE_FADE_MAX 128
 #define TITLE_FADE_STEP 4
 
-/* Snow particles: 256 records at TITLE_PARTICLE_BASE. */
+/* Snow particles. */
 #define TITLE_PARTICLE_COUNT 256
-#define TITLE_PARTICLE_BASE 0x01000000
 
-/* Memory map of the loaded title data: the object texture archive, then the jpeg behind it. */
-#define TITLE_OBJECT_BASE 0x01001000
-#define TITLE_JPEG_BASE 0x010E1000
+/* The decoded background: the size of the picture buffer, 4 bytes per pixel. The original
+ * sent these 0xE0000 bytes in two halves of 0x7000 quadwords. */
+#define TITLE_PICTURE_BYTES (OV02_SCREEN_WIDTH * OV02_SCREEN_HEIGHT * 4)
 
-/* The object texture is sent in two halves of TITLE_TEXTURE_QWC quadwords. */
-#define TITLE_TEXTURE_QWC 0x7000
-#define TITLE_TEXTURE_HALF_SIZE (TITLE_TEXTURE_QWC * 16)
+/* Size of a sector of the disc: a file read fills whole sectors. */
+#define TITLE_SECTOR_BYTES 2048
 
-#define TITLE_PARTICLE_STRIDE 16
-#define TITLE_PARTICLE_AT(storage, index) ((TitleParticleView *)((u8 *)(storage) + ((index) * TITLE_PARTICLE_STRIDE)))
+/* The corner of the picture in packet coordinates, as the fixed sprites of the original
+ * had it: half a pixel left of the picture and nine sixteenths above it. */
+#define TITLE_SPRITE_ORIGIN_Y (OV02_GS_ORIGIN_Y * 16 - 9)
 
-extern u8 gameEntrySelection[];
+/* The dot texture of the snow: 8 by 8 pixels. */
+#define TITLE_DOT_SIZE 8
 
-/* Queues a VIF1 packet that copies the frame through the GS transfer registers. */
-static int copyframe(void) {
-    XglPacket *packet;
-    u64 *scratch;
+/*
+ * The menu label texture. The original uploaded every rectangle of the texture set at word
+ * address 0xE0000 plus the rectangle's own address and sampled the labels from block 0x3800
+ * with a buffer width of 512 pixels and 32-bit pixels. The twin names the picture by the
+ * same window, counted from the set's load address.
+ */
+#define TITLE_LABEL_BASE_BLOCK 0
+#define TITLE_LABEL_BUFFER_WIDTH 8
+/* Texels of one label row, with 4 fraction bits: 18 rows of pixels, and the right edge the
+ * original gave the sprites (0x77F). */
+#define TITLE_LABEL_ROW_TEXELS 288
+#define TITLE_LABEL_RIGHT_TEXEL 1919
 
-    packet = x1_xglPacketGetCurrent();
-    scratch = (u64 *)SCRATCHPAD_BASE;
-    scratch[0] = 0;
-    scratch[1] = 0x51000009;
-    scratch[2] = ((u64)0x10000000 << 32) | 0x8008;
-    scratch[3] = GIF_REG_AD;
-    scratch[4] = (0x80000 | (x1_sRender.width << 5)) | ((u64)x1_sRender.height << 37) | ((u64)0x8000 << 36);
-    scratch[5] = SCE_GS_BITBLTBUF;
-    scratch[6] = 0;
-    scratch[7] = SCE_GS_TRXPOS;
-    scratch[8] = ((u64)OV02_SCREEN_HEIGHT << 32) | OV02_SCREEN_WIDTH;
-    scratch[9] = SCE_GS_TRXREG;
-    scratch[10] = 2;
-    scratch[11] = SCE_GS_TRXDIR;
-    scratch[12] = 0;
-    scratch[13] = SCE_GS_TEXFLUSH;
-    scratch[14] = (0x80000 | (x1_sRender.width << 5)) | ((u64)x1_sRender.flip_base << 37) | ((u64)0x8000 << 36);
-    scratch[15] = SCE_GS_BITBLTBUF;
-    scratch[16] = 2;
-    scratch[17] = SCE_GS_TRXDIR;
-    scratch[18] = 0;
-    scratch[19] = SCE_GS_TEXFLUSH;
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    sceVif1PkAddDirectDataN(packet, scratch, 10);
-    sceVif1PkCloseDirectHLCode(packet);
+/* The neutral vertex color of the original's modulation. */
+#define TITLE_COLOR_NEUTRAL 0x80808080u
+
+/* The status of both card ports as xglMcMain returns it: port 1 in the low halfword, port 2 in the high one. */
+#define MC_PORT_1(status) ((short)((status) & 0xffff))
+#define MC_PORT_2(status) ((short)(((unsigned int)(status) >> 16) & 0xffff))
+
+extern unsigned short x1_xglSRand(void);
+
+static TitleParticleView sParticles[TITLE_PARTICLE_COUNT];
+
+/* The identity of the background picture for x1_picture_image. */
+static const char sTitlePictureKey = 0;
+
+/*
+ * The pixels of the dot (image_4 of the original, behind its two packet words): a white
+ * round spot with full alpha on transparent black. Red is the low byte.
+ */
+#define DOT 0x80FFFFFFu
+static const u32 sDotPixels[TITLE_DOT_SIZE * TITLE_DOT_SIZE] = {
+    0,   0,   0, 0,   0,   0,   0,   0,   0,   0, 0, DOT, DOT, 0,   0,   0,   0,   0, DOT, DOT, DOT, DOT,
+    0,   0,   0, DOT, DOT, DOT, DOT, DOT, DOT, 0, 0, DOT, DOT, DOT, DOT, DOT, DOT, 0, 0,   0,   DOT, DOT,
+    DOT, DOT, 0, 0,   0,   0,   0,   DOT, DOT, 0, 0, 0,   0,   0,   0,   0,   0,   0, 0,   0,
+};
+#undef DOT
+
+/*
+ * Keeps the picture that is on screen. The original copied the displayed buffer into the
+ * draw buffer and into the flip buffer, so that the picture stayed visible while the title
+ * loaded and could be mixed with the title afterwards. The render services keep the
+ * picture of the frame before in the game target by themselves, so only the copy for the
+ * later mix remains: the capture slot that stands for the flip buffer.
+ */
+static void copyframe(void) {
+    zr_target_capture(x1_frame_current(), X1_FRAME_CAPTURE_FLIP);
 }
 
-/* Queues a VIF1 packet that draws the title's textured quad and sets its mipmap state from the render buffer bases. */
-static void build_mipmap(XglPacket *packet) {
-    TitleMipmapPacket *gif;
-    u32 copy_u = OV02_SCREEN_WIDTH << 4; /* right edge of the full-size copy, in 12.4 */
+/*
+ * One sprite between two corners given in packet coordinates with 4 fraction bits. The
+ * texture coordinates are fractions of the texture's size. Depth 0, as in the original's
+ * vertices.
+ */
+static void title_sprite(ZrFrame *frame, int x0, int y0, int x1, int y1, float s0, float t0, float s1, float t1,
+                         u32 rgba) {
+    Zr2dVertex corners[2];
 
-    gif = (TitleMipmapPacket *)SCRATCHPAD_BASE;
-    gif->vif_direct.lo = 0;
-    gif->vif_direct.hi = 0x51000023;
-    gif->frame_tag.lo = 0x1000000000000004ULL;
-    gif->frame_tag.hi = GIF_REG_AD;
-    gif->frame_1.data = (u64)x1_sRender.texture_buffer_base | ((u64)8 << 16);
-    gif->frame_1.reg = SCE_GS_FRAME_1;
-    gif->tex0_1.data = 0x24020000 | (x1_sRender.display_buffer_base << 5) | (0xC800ULL << 19);
-    gif->tex0_1.reg = SCE_GS_TEX0_1;
-    gif->tex1_1.data = 0x60;
-    gif->tex1_1.reg = SCE_GS_TEX1_1;
-    gif->test_1.data = 0x30000;
-    gif->test_1.reg = SCE_GS_TEST_1;
-    gif->vertex_tag.lo = 0x508B400000000001ULL;
-    gif->vertex_tag.hi = 0x53531;
-    gif->rgbaq_0.r = 0x80;
-    gif->rgbaq_0.g = 0x80;
-    gif->rgbaq_0.b = 0x80;
-    gif->rgbaq_0.a = 0x80;
-    gif->uv_0.u = 0;
-    gif->uv_0.v = 0;
-    gif->xyz_0.x = 0x6FF8;
-    gif->xyz_0.y = 0x71F7;
-    gif->xyz_0.z = 0;
-    gif->xyz_0.adc = 0;
-    gif->uv_1.u = copy_u;
-    gif->uv_1.v = 0x1C00;
-    gif->xyz_1.x = 0x7FF8;
-    gif->xyz_1.y = 0x7FF7;
-    gif->xyz_1.z = 0;
-    gif->xyz_1.adc = 0;
-    gif->texture_tag.lo = 0x008B400000000001ULL;
-    gif->texture_tag.hi = 0x535315353153531EULL;
-    gif->tex0_texture.data = 0x24020000 | (x1_sRender.texture_buffer_base << 5) | (0xC800ULL << 19);
-    gif->tex0_texture.reg = SCE_GS_TEX0_1;
-    gif->rgbaq_1.r = 0x80;
-    gif->rgbaq_1.g = 0x80;
-    gif->rgbaq_1.b = 0x80;
-    gif->rgbaq_1.a = 0x80;
-    gif->uv_2.u = 0;
-    gif->uv_2.v = 0;
-    gif->xyz_2.x = 0x7FF8;
-    gif->xyz_2.y = 0x71F7;
-    gif->xyz_2.z = 0;
-    gif->xyz_2.adc = 0;
-    gif->uv_3.u = 0x1000;
-    gif->uv_3.v = 0xE00;
-    gif->xyz_3.x = 0x87F8;
-    gif->xyz_3.y = 0x78F7;
-    gif->xyz_3.z = 0;
-    gif->xyz_3.adc = 0;
-    gif->rgbaq_2.r = 0x80;
-    gif->rgbaq_2.g = 0x80;
-    gif->rgbaq_2.b = 0x80;
-    gif->rgbaq_2.a = 0x80;
-    gif->uv_4.u = 0x1000;
-    gif->uv_4.v = 0;
-    gif->xyz_4.x = 0x87F8;
-    gif->xyz_4.y = 0x71F7;
-    gif->xyz_4.z = 0;
-    gif->xyz_4.adc = 0;
-    gif->uv_5.u = 0x1800;
-    gif->uv_5.v = 0x700;
-    gif->xyz_5.x = 0x8BF8;
-    gif->xyz_5.y = 0x7577;
-    gif->xyz_5.z = 0;
-    gif->xyz_5.adc = 0;
-    gif->rgbaq_3.r = 0x80;
-    gif->rgbaq_3.g = 0x80;
-    gif->rgbaq_3.b = 0x80;
-    gif->rgbaq_3.a = 0x80;
-    gif->uv_6.u = 0x1800;
-    gif->uv_6.v = 0;
-    gif->xyz_6.x = 0x8BF8;
-    gif->xyz_6.y = 0x71F7;
-    gif->xyz_6.z = 0;
-    gif->xyz_6.adc = 0;
-    gif->uv_7.u = 0x1C00;
-    gif->uv_7.v = 0x380;
-    gif->xyz_7.x = 0x8DF8;
-    gif->xyz_7.y = 0x73B7;
-    gif->xyz_7.z = 0;
-    gif->xyz_7.adc = 0;
-    gif->mip_tag.lo = 0x1000000000008006ULL;
-    gif->mip_tag.hi = GIF_REG_AD;
-    gif->frame_2.data = (u64)x1_sRender.display_buffer_base | ((u64)8 << 16);
-    gif->frame_2.reg = SCE_GS_FRAME_1;
-    gif->miptbp1.data = (u64)(x1_sRender.texture_buffer_base << 5) | ((u64)8 << 14) |
-                        ((u64)((x1_sRender.texture_buffer_base << 5) + 128) << 20) | ((u64)8 << 34) |
-                        ((u64)((x1_sRender.texture_buffer_base << 5) + 192) << 40) | ((u64)8 << 54);
-    gif->miptbp1.reg = SCE_GS_MIPTBP1_1;
-    gif->miptbp2.data = (u64)((x1_sRender.texture_buffer_base << 5) + 224) | ((u64)8 << 14);
-    gif->miptbp2.reg = SCE_GS_MIPTBP2_1;
-    gif->tex1_2.data = 0x170;
-    gif->tex1_2.reg = SCE_GS_TEX1_1;
-    gif->tex0_2.data = 0x24020000 | (x1_sRender.display_buffer_base << 5) | (0xC800ULL << 19);
-    gif->tex0_2.reg = SCE_GS_TEX0_1;
-    gif->texture_flush.data = 0;
-    gif->texture_flush.reg = SCE_GS_TEXFLUSH;
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    sceVif1PkAddDirectDataN(packet, gif, 36);
-    sceVif1PkCloseDirectHLCode(packet);
+    memset(corners, 0, sizeof(corners));
+    corners[0].x = x0 - OV02_GS_ORIGIN_X * 16;
+    corners[0].y = y0 - OV02_GS_ORIGIN_Y * 16;
+    corners[0].s = s0;
+    corners[0].t = t0;
+    corners[1].x = x1 - OV02_GS_ORIGIN_X * 16;
+    corners[1].y = y1 - OV02_GS_ORIGIN_Y * 16;
+    corners[1].s = s1;
+    corners[1].t = t1;
+    corners[0].rgba = corners[1].rgba = rgba;
+    corners[0].q = corners[1].q = 1.0f;
+    corners[0].fog = corners[1].fog = 255;
+    zr_2d_sprite(frame, corners);
 }
 
 /* Gives particle index a new start position, depth and speed. */
@@ -203,56 +145,235 @@ static void particle_reset(TitleParticleView *particles, int index) {
     int y;
 
     if (index & 1) {
-        TITLE_PARTICLE_AT(particles, index)->x = (s16)((x1_xglSRand() & 0x7ff) + 6656);
-        TITLE_PARTICLE_AT(particles, index)->y = (s16)((x1_xglSRand() & 0x7f) + 8);
+        particles[index].x = (s16)((x1_xglSRand() & 0x7ff) + 6656);
+        particles[index].y = (s16)((x1_xglSRand() & 0x7f) + 8);
     } else {
         u16 random_x = (u16)(x1_xglSRand() & 0x7ff);
-        TITLE_PARTICLE_AT(particles, index)->x = (u16)(random_x + (u16)0xfe00);
-        TITLE_PARTICLE_AT(particles, index)->y = (s16) - ((x1_xglSRand() & 0x7f) + 8);
+        particles[index].x = (u16)(random_x + (u16)0xfe00);
+        particles[index].y = (s16) - ((x1_xglSRand() & 0x7f) + 8);
     }
 
-    TITLE_PARTICLE_AT(particles, index)->z = (s16)(x1_xglSRand() & 0x1fff);
-    y = TITLE_PARTICLE_AT(particles, index)->y;
-    random_value = TITLE_PARTICLE_AT(particles, index)->z - 3584;
+    particles[index].z = (s16)(x1_xglSRand() & 0x1fff);
+    y = particles[index].y;
+    random_value = particles[index].z - 3584;
     if (random_value < 0)
-        random_value = TITLE_PARTICLE_AT(particles, index)->z - 3073;
+        random_value = particles[index].z - 3073;
     if (y < 0)
         y = -y;
     random_value >>= 9;
     random_value *= y;
     if (random_value < 0)
         random_value += 15;
-    TITLE_PARTICLE_AT(particles, index)->depth = (s16)(random_value >> 4);
-    TITLE_PARTICLE_AT(particles, index)->speed = (s16)((x1_xglSRand() & 0x3f) + 16);
+    particles[index].depth = (s16)(random_value >> 4);
+    particles[index].speed = (s16)((x1_xglSRand() & 0x3f) + 16);
+}
+
+/*
+ * Reads data\title.jpg and decodes it into the background image. The original read the file
+ * into free memory behind the place of the decoded picture and decoded it there. Both
+ * buffers now come from a scope of the game memory that is closed again once the image has
+ * the pixels. Returns the image, or null when the picture cannot be shown.
+ */
+static ZrImage *load_background(void) {
+    static const char path[] = "data\\title.jpg";
+    ZmemScope *scope;
+    JpegDecodeControl jpeg;
+    ZrImage *image;
+    u8 *source;
+    u8 *pixels;
+    int file_bytes;
+    int width;
+    int height;
+
+    file_bytes = x1_xglCdGetFileSize(path);
+    if (file_bytes <= 0)
+        return 0;
+    image = 0;
+    scope = zmem_scope_open(ZMEM_SCREEN, "title picture");
+    source = zmem_alloc(scope, ((size_t)file_bytes + TITLE_SECTOR_BYTES - 1) / TITLE_SECTOR_BYTES * TITLE_SECTOR_BYTES,
+                        64, "title.jpg");
+    pixels = zmem_alloc(scope, TITLE_PICTURE_BYTES, 64, "title picture");
+    if (source != 0 && pixels != 0) {
+        x1_xglCdReadFile(path, source, 0, CD_NOTIFY_NONE);
+        memset(&jpeg, 0, sizeof(jpeg));
+        jpeg.source = source;
+        jpeg.destination = pixels;
+        x1_xglJpegDecode(&jpeg);
+        width = jpeg.imageLimits.width;
+        height = jpeg.imageLimits.height;
+        /* The original took the picture for one of the size of the picture buffer. */
+        if (width > 0 && height > 0 && width * height * 4 <= TITLE_PICTURE_BYTES) {
+            image = x1_picture_image(&sTitlePictureKey, width, height);
+            if (image != 0)
+                zr_image_update(image, pixels);
+        }
+    }
+    zmem_scope_close(scope);
+    return image;
+}
+
+/*
+ * Draws one frame of the title: the background, the snow, the menu labels and the mix with
+ * the kept picture. Moves the particles.
+ */
+static void title_draw(ZrImage *background, ZrImage *dot, ZrImage *labels, int labelWidth, int labelHeight, int flag,
+                       int cursor, int fade) {
+    ZrFrame *frame;
+    ZrState state;
+    int particleIndex;
+    int m;
+
+    frame = x1_frame_current();
+
+    /* The background: a plain transfer of the decoded picture into the picture buffer. */
+    if (background != 0)
+        x1_picture_draw(background, 0, 0, OV02_SCREEN_WIDTH, OV02_SCREEN_HEIGHT, 0, 0);
+
+    /*
+     * Snow particles: move each one and reset it once it leaves the visible area. Each is a
+     * sprite of the dot texture, added to the picture as Cs * As + Cd with a random alpha
+     * of 1 to 16. The depth test always passes, the filter is linear, the texture repeats.
+     */
+    zr_state_default(&state);
+    state.blend = ZR_BLEND_ADD;
+    state.depth_test = ZR_DEPTH_ALWAYS;
+    state.depth_write = 1;
+    state.mask_write = ZR_MASK_CLEAR;
+    state.texture_function = ZR_TFX_MODULATE;
+    state.texture_alpha = 1;
+    state.filter_linear = 1;
+    state.clamp_u = 0;
+    state.clamp_v = 0;
+    state.texture.kind = dot != 0 ? ZR_TEXTURE_IMAGE : ZR_TEXTURE_NONE;
+    state.texture.image = dot;
+    zr_2d_set_state(frame, &state);
+    for (particleIndex = 0; TITLE_PARTICLE_COUNT > particleIndex; particleIndex++) {
+        TitleParticleView *particle = &sParticles[particleIndex];
+        u32 alpha;
+        int x;
+        int y;
+
+        alpha = 1 + (x1_xglSRand() & 0xf);
+        x = OV02_GS_VERTEX_X + (s16)particle->x;
+        y = OV02_GS_VERTEX_Y + (s16)particle->z;
+        title_sprite(frame, x, y, x + (u16)particle->speed, y + (u16)particle->speed, 0.0f, 0.0f, 1.0f, 1.0f,
+                     0x808080u | (alpha << 24));
+        particle->x = (u16)particle->x + (u16)particle->y;
+        particle->z = (s16)((u16)particle->z + (u16)particle->depth);
+        if (!(8193 > (u16)particle->x && 0 <= particle->z && 7169 > particle->z))
+            particle_reset(sParticles, particleIndex);
+    }
+
+    /*
+     * Menu entries: the selected entry is drawn highlighted, and HDD install is skipped when
+     * no disk is usable. The label texture holds one row of 18 pixels per entry. The sprites replace the
+     * picture (the original's blend (Cs - Cd) * FIX + Cd with FIX at 1.0), with a linear
+     * filter and clamped texture coordinates.
+     */
+    if (labels != 0) {
+        zr_state_default(&state);
+        state.blend = ZR_BLEND_FIXED;
+        state.fixed_alpha = 0x80;
+        state.depth_test = ZR_DEPTH_ALWAYS;
+        state.depth_write = 1;
+        state.mask_write = ZR_MASK_FROM_ALPHA;
+        state.texture_function = ZR_TFX_MODULATE;
+        state.texture_alpha = 1;
+        state.filter_linear = 1;
+        state.clamp_u = 1;
+        state.clamp_v = 1;
+        state.texture.kind = ZR_TEXTURE_IMAGE;
+        state.texture.image = labels;
+        zr_2d_set_state(frame, &state);
+        for (m = 0; 4 > m; m++) {
+            int sel;
+            int w9;
+            int w3;
+            int w8;
+            int w6;
+
+            w9 = 166;
+            w8 = 288 + m * 18;
+            w3 = 180;
+            w6 = 18;
+            sel = m;
+            if (m == TITLE_CHOICE_HDD_INSTALL) {
+                if (cursor == TITLE_HDD_UNAVAILABLE)
+                    continue;
+                if (cursor == 1)
+                    sel = 3;
+            }
+            if (flag != m) {
+                w9 = 186;
+                w3 = 140;
+                w8 = 291 + m * 18;
+                w6 = 12;
+            }
+            if (m <= TITLE_CHOICE_HDD_INSTALL) {
+                int selRow = sel * TITLE_LABEL_ROW_TEXELS;
+                int row9 = w9 * 16 + OV02_GS_VERTEX_X;
+                int row8 = w8 * 16 + TITLE_SPRITE_ORIGIN_Y;
+
+                title_sprite(frame, row9, row8, row9 + w3 * 16, row8 + w6 * 16, 0.0f,
+                             (float)selRow / (float)(labelHeight * 16),
+                             (float)TITLE_LABEL_RIGHT_TEXEL / (float)(labelWidth * 16),
+                             (float)(selRow + TITLE_LABEL_ROW_TEXELS) / (float)(labelHeight * 16), TITLE_COLOR_NEUTRAL);
+            }
+        }
+    }
+
+    /*
+     * The picture kept by copyframe, over the whole frame, mixed as (Cs - Cd) * FIX + Cd
+     * with FIX the fade value: the title appears out of the picture that was shown before
+     * it. The original sampled the flip buffer as a texture without alpha and drew the
+     * sprite in every frame, also with a weight of 0.
+     */
+    zr_state_default(&state);
+    state.blend = ZR_BLEND_FIXED;
+    state.fixed_alpha = (u8)fade;
+    state.depth_test = ZR_DEPTH_ALWAYS;
+    state.depth_write = 1;
+    state.mask_write = ZR_MASK_SET;
+    state.texture_function = ZR_TFX_MODULATE;
+    state.texture_alpha = 0;
+    state.filter_linear = 1;
+    state.clamp_u = 1;
+    state.clamp_v = 1;
+    state.texture.kind = ZR_TEXTURE_CAPTURE;
+    state.texture.slot = X1_FRAME_CAPTURE_FLIP;
+    zr_2d_set_state(frame, &state);
+    title_sprite(frame, OV02_GS_VERTEX_X, TITLE_SPRITE_ORIGIN_Y, OV02_GS_VERTEX_X + OV02_SCREEN_WIDTH * 16,
+                 TITLE_SPRITE_ORIGIN_Y + OV02_SCREEN_HEIGHT * 16, 0.0f, 0.0f, 1.0f, 1.0f, TITLE_COLOR_NEUTRAL);
 }
 
 /*
  * Runs the title screen: reads the memory cards and the HDD, loads and decodes the
  * title data, then loops over the menu until an entry is chosen or the timeout ends.
- * Returns the selection value for the caller, or 0 when nothing starts.
+ * Returns the selection for the control thread (X1TitleSelection): the play session, the
+ * logo movies after the timeout, or none when nothing starts.
  */
 int x1_Title(void) {
-    XglPacket *packet;
-    int *scratch;
     int mcResult[3];
-    TitleMcRequest mc;
+    McRequestArguments mc;
     struct HddExistRequest hddRequest;
-    short portStatus[2];
-    TitleJpegRequest jpeg;
-    u8 *objectEnd;
+    int portStatus;
+    X1TextureSet *objects;
+    ZrImage *background;
+    ZrImage *dot;
+    ZrImage *labels;
+    int labelWidth;
+    int labelHeight;
     int frameTimer;
     int preroll;
     int flag;
     int fade;
     int x1_cursor;
-    u8 *jpegDst;
-    int bytesRead;
+    int timedOut;
     int i;
-    XglRenderState *render;
     int r;
-    u64 recordWord;
 
     copyframe();
+    memset(&mc, 0, sizeof(mc));
     mc.buffer = x1_WorkEnd;
     mc.slot = -1;
     frameTimer = TITLE_TIMEOUT_FRAMES;
@@ -264,10 +385,11 @@ int x1_Title(void) {
     x1_xglFontLoad(1, 1);
     do {
         /* xglMcMain returns both ports' status halfwords as one word. */
-        *(unsigned int *)portStatus = x1_xglMcMain();
+        portStatus = x1_xglMcMain();
         x1_xglSleep();
-    } while (0 != x1_xglCdSync() || MC_STATUS_BUSY == portStatus[0] || MC_STATUS_ERROR == portStatus[0] ||
-             MC_STATUS_BUSY == portStatus[1] || MC_STATUS_ERROR == portStatus[1]);
+    } while (0 != x1_xglCdSync() || MC_STATUS_BUSY == MC_PORT_1(portStatus) ||
+             MC_STATUS_ERROR == MC_PORT_1(portStatus) || MC_STATUS_BUSY == MC_PORT_2(portStatus) ||
+             MC_STATUS_ERROR == MC_PORT_2(portStatus));
     if (mcResult[0] > 0 || mcResult[1] > 0 || mcResult[2] > 0)
         flag = TITLE_CHOICE_CONTINUE;
     else
@@ -281,37 +403,39 @@ int x1_Title(void) {
     case 1: x1_cursor = 1; break;
     default: x1_cursor = TITLE_HDD_UNAVAILABLE; break;
     }
-    bytesRead = x1_xglCdReadFile("data\\yajima\\title_obj.xtx", (void *)TITLE_OBJECT_BASE, 0, 1);
-    jpegDst = (u8 *)TITLE_JPEG_BASE + bytesRead;
-    objectEnd = (u8 *)TITLE_OBJECT_BASE + bytesRead;
-    x1_xglCdReadFile("data\\title.jpg", jpegDst, 0, 1);
-    memset(&jpeg, 0, 32);
-    jpeg.source = jpegDst;
-    jpeg.output_end = objectEnd;
-    x1_xglJpegDecode(&jpeg);
+
+    /*
+     * The title data. The original read data\yajima\title_obj.xtx, the texture set with the
+     * menu labels, and uploaded its rectangles every frame. The labels now come from the
+     * set's twin in the render pack, so the file itself is not read.
+     */
+    objects = x1_texture_set_open("data\\yajima\\title_obj.xtx");
+    labelWidth = 1;
+    labelHeight = 1;
+    labels = x1_texture_set_image(objects, TITLE_LABEL_BASE_BLOCK, TITLE_LABEL_BUFFER_WIDTH, X1_TEXTURE_FORMAT_32,
+                                  &labelWidth, &labelHeight);
+    background = load_background();
+    dot = x1_picture_image(sDotPixels, TITLE_DOT_SIZE, TITLE_DOT_SIZE);
+    if (dot != 0)
+        zr_image_update(dot, sDotPixels);
     for (i = 0; TITLE_PARTICLE_COUNT > i; i++)
-        particle_reset((TitleParticleView *)TITLE_PARTICLE_BASE, i);
+        particle_reset(sParticles, i);
     copyframe();
-    scratch = (int *)SCRATCHPAD_BASE;
     fade = TITLE_FADE_MAX;
     preroll = TITLE_PREROLL_FRAMES;
+    timedOut = 0;
 
-    /* Per-frame loop: handles input, then builds the frame packet. */
+    /* Per-frame loop: handles input, then draws the frame. */
     for (;;) {
-        TitleRecordHeader *header;
-        TitleRecord *record;
-        int particleIndex;
-        int recordIndex;
-        int m;
-        int rowOffset;
         int step;
         int maxFlag;
         u16 repeat;
 
-        packet = x1_xglPacketGetCurrent();
         frameTimer--;
-        if (0 >= frameTimer)
-            return (int)logoEntrySelection;
+        if (0 >= frameTimer) {
+            timedOut = 1;
+            break;
+        }
         if (0 < preroll) {
             preroll--;
         } else if (fade == 0 && (x1_PadData.half_2a & (PAD_START | PAD_CIRCLE))) {
@@ -348,270 +472,41 @@ int x1_Title(void) {
             fade = 0 > fade ? 0 : fade;
         }
 
-        render = &x1_sRender;
-        TestEnv_0_00A0F780[4] = ((u64)x1_sRender.display_buffer_base << 37) | (0x8000ULL << 36);
-        sceVif1PkCnt(packet, 0);
-        sceVif1PkAddDataN(packet, TestEnv_0_00A0F780, 24);
-        sceVif1PkRef(packet, TransEnv_1_00A0F7E0, 2, 0, 0, 0);
-        sceVif1PkRef(packet, objectEnd, TITLE_TEXTURE_QWC, 0, 0x51007000, 0);
-        sceVif1PkRef(packet, TransEnv_1_00A0F7E0, 2, 0, 0, 0);
-        sceVif1PkRef(packet, objectEnd + TITLE_TEXTURE_HALF_SIZE, TITLE_TEXTURE_QWC, 0, 0x51007000, 0);
-        sceVif1PkRef(packet, FlushEnv_2_00A0F800, 3, 0, 0, 0);
-        sceVif1PkRef(packet, TestEnv_3, 11, 0, 0, 0);
-        sceVif1PkRef(packet, image_4, 18, 0, 0, 0);
-        *(TitleFrameCopy *)scratch = TestEnvOrg_6;
-        sceVif1PkRef(packet, FlushEnv_5, 3, 0, 0, 0);
-        sceVif1PkCnt(packet, 0);
-
-        /* Snow particles: move each one and reset it once it leaves the visible area. */
-        for (particleIndex = 0; TITLE_PARTICLE_COUNT > particleIndex; particleIndex++) {
-            TitleParticleView *particle =
-                (TitleParticleView *)(TITLE_PARTICLE_BASE + particleIndex * TITLE_PARTICLE_STRIDE);
-
-            scratch[11] = 1 + (x1_xglSRand() & 0xf);
-            scratch[16] = OV02_GS_VERTEX_X + (s16)particle->x;
-            scratch[17] = OV02_GS_VERTEX_Y + (s16)particle->z;
-            scratch[24] = scratch[16] + (u16)particle->speed;
-            scratch[25] = scratch[17] + (u16)particle->speed;
-            particle->x = (u16)particle->x + (u16)particle->y;
-            particle->z = (s16)((u16)particle->z + (u16)particle->depth);
-            if (!(8193 > (u16)particle->x && 0 <= particle->z && 7169 > particle->z))
-                particle_reset((TitleParticleView *)TITLE_PARTICLE_BASE, particleIndex);
-            sceVif1PkAddDataN(packet, scratch, 28);
-        }
-
-        header = (TitleRecordHeader *)TITLE_OBJECT_BASE;
-        record = (TitleRecord *)(TITLE_OBJECT_BASE + header->first);
-        for (recordIndex = 0; (int)header->count > recordIndex; record++, recordIndex++) {
-            u32 width;
-
-            width = record->widthAndBufferFormat & 0xffff;
-            TestEnv_10[4] =
-                ((u64)((record->vramAddress + 0xE0000) >> 6) << 32) | ((u64)(record->widthAndBufferFormat >> 16) << 48);
-            TestEnv_10[8] = width | ((u64)record->height << 32);
-            sceVif1PkCnt(packet, 0);
-            sceVif1PkAddDataN(packet, TestEnv_10, 24);
-            sceVif1PkRef(packet, (u8 *)header + record->dataOffset, record->size, 0, 0, 0);
-        }
-
-        /* Menu entries: the selected entry is drawn highlighted; HDD install is skipped when no disk is usable. */
-        for (m = 0; 4 > m; m++) {
-            int sel;
-            int w9;
-            int w3;
-            int w8;
-            int w6;
-
-            w9 = 166;
-            w8 = 288 + m * 18;
-            w3 = 180;
-            w6 = 18;
-            sel = m;
-            if (m == TITLE_CHOICE_HDD_INSTALL) {
-                if (x1_cursor == TITLE_HDD_UNAVAILABLE)
-                    continue;
-                if (x1_cursor == 1)
-                    sel = 3;
-            }
-            if (flag != m) {
-                w9 = 186;
-                w3 = 140;
-                w8 = 291 + m * 18;
-                w6 = 12;
-            }
-            if (m <= TITLE_CHOICE_HDD_INSTALL) {
-                int selRow = sel * 288;
-                int row9 = w9 * 16 + OV02_GS_VERTEX_X;
-                int row8 = w8 * 16 + 29175;
-
-                TestEnv_11[45] = selRow + 288;
-                TestEnv_11[48] = row9 + w3 * 16;
-                TestEnv_11[37] = selRow;
-                TestEnv_11[49] = row8 + w6 * 16;
-                TestEnv_11[40] = row9;
-                TestEnv_11[41] = row8;
-                sceVif1PkCnt(packet, 0);
-                sceVif1PkAddDataN(packet, TestEnv_11, 52);
-            }
-        }
-
-        recordWord = (x1_sRender.flip_base << 5) | 0x24120000ULL;
-        recordWord |= 0xC800ULL << 19;
-        TestEnv_12[8] = 100 | ((u64)fade << 32);
-        TestEnv_12[6] = recordWord;
-        FlushCache(0);
-        sceVif1PkRef(packet, TestEnv_12, 10, 0, 0, 0);
+        title_draw(background, dot, labels, labelWidth, labelHeight, flag, x1_cursor, fade);
         x1_xglSleep();
     }
+
+    /* The title's pictures are not drawn again: the last frame stays in the game target. */
+    x1_picture_release(&sTitlePictureKey);
+    x1_picture_release(sDotPixels);
+    x1_texture_set_close(objects);
+    if (timedOut)
+        return X1_TITLE_SELECT_LOGO;
+
     /* Starts the chosen option. */
     switch (flag) {
     case TITLE_CHOICE_NEW_GAME:
         x1_TitleGameInit();
         x1_GameLoopState.word_18 = 0x100003E8;
         x1_GameLoopState.half_0e = 0;
-        return (int)gameEntrySelection;
+        return X1_TITLE_SELECT_GAME;
     case TITLE_CHOICE_CONTINUE:
         x1_TitleGameInit();
         r = x1_MenuFileMain(1);
         if (r == flag) {
             x1_GameLoopState.half_0e = r;
-            return (int)gameEntrySelection;
+            return X1_TITLE_SELECT_GAME;
         }
-        return 0;
+        return X1_TITLE_SELECT_NONE;
     case TITLE_CHOICE_HDD_INSTALL:
-        if (0 <= x1_cursor)
-            x1_TitleHddInstall(x1_cursor);
-        return 0;
+        /* The original ran the hard disk install screen here when the disk state was known.
+         * The port has no such disk, so the entry is never shown and nothing starts. */
+        return X1_TITLE_SELECT_NONE;
     case 3:
         x1_TitleGameInit();
         x1_GameLoopState.word_18 = 0;
         x1_GameLoopState.half_0e = 0;
-        return (int)gameEntrySelection;
-    default: return 0;
+        return X1_TITLE_SELECT_GAME;
+    default: return X1_TITLE_SELECT_NONE;
     }
 }
-
-static u8 TitleMenuSelect = 1;
-
-u32 x1_title_dummy_table[21] = {
-    0x00000000, 0x63257EC0, 0x0AA003F8, 0x6325A1C0, 0x0BA00070, 0x01A00000, 0x0226F4D8,
-    0x012BCE98, 0x012CB1A8, 0x012D9100, 0x012DC3F0, 0x012DD8F8, 0x01A31340, 0x0CA00000,
-    0x50A00000, 0x00000000, 0x63A02090, 0x63A0E228, 0x63A0ABE8, 0x63A039A8, 0x00000000,
-};
-
-static u64 TestEnv_0_00A0F780[12] = {0ULL,
-                                     5836665138546999296ULL,
-                                     1152921504606846980ULL,
-                                     14ULL,
-                                     0ULL,
-                                     80ULL,
-                                     0ULL,
-                                     81ULL,
-                                     1924145349120ULL,
-                                     82ULL,
-                                     0ULL,
-                                     83ULL};
-
-static u64 TransEnv_1_00A0F7E0[4] = {0ULL, 5836665121367130112ULL, 576460752303452160ULL, 0ULL};
-
-static u64 FlushEnv_2_00A0F800[6] = {0ULL, 5836665125662097408ULL, 1152921504606879745ULL, 14ULL, 0ULL, 63ULL};
-
-static u64 TestEnv_3[22] = {0ULL,
-                            5836665160021835776ULL,
-                            1152921504606879753ULL,
-                            14ULL,
-                            72ULL,
-                            66ULL,
-                            196608ULL,
-                            71ULL,
-                            2305843029816260608ULL,
-                            6ULL,
-                            96ULL,
-                            20ULL,
-                            0ULL,
-                            8ULL,
-                            2313372464840704ULL,
-                            80ULL,
-                            0ULL,
-                            81ULL,
-                            34359738376ULL,
-                            82ULL,
-                            0ULL,
-                            83ULL};
-
-static u64 image_4[36] = {0ULL,
-                          5836665190086606848ULL,
-                          576460752303456272ULL,
-                          0ULL,
-                          0ULL,
-                          0ULL,
-                          0ULL,
-                          0ULL,
-                          0ULL,
-                          9295429626597736448ULL,
-                          2164260863ULL,
-                          0ULL,
-                          0ULL,
-                          9295429628761997311ULL,
-                          9295429628761997311ULL,
-                          0ULL,
-                          9295429626597736448ULL,
-                          9295429628761997311ULL,
-                          9295429628761997311ULL,
-                          2164260863ULL,
-                          9295429626597736448ULL,
-                          9295429628761997311ULL,
-                          9295429628761997311ULL,
-                          2164260863ULL,
-                          0ULL,
-                          9295429628761997311ULL,
-                          9295429628761997311ULL,
-                          0ULL,
-                          0ULL,
-                          9295429626597736448ULL,
-                          2164260863ULL,
-                          0ULL,
-                          0ULL,
-                          0ULL,
-                          0ULL,
-                          0ULL};
-
-static u64 FlushEnv_5[6] = {0ULL, 5764607531624169472ULL, 1152921504606879745ULL, 14ULL, 0ULL, 63ULL};
-
-static TitleFrameCopy TestEnvOrg_6 = {
-    .bytes = {0,   0,  0,  0, 0,   0,   0, 0, 0,   0,   0, 0,   6, 0,   0, 80,  1, 128, 0,   0,   0, 64, 171,
-              80,  49, 53, 5, 0,   0,   0, 0, 0,   128, 0, 0,   0, 128, 0, 0,   0, 128, 0,   0,   0, 16, 0,
-              0,   0,  0,  0, 0,   0,   0, 0, 0,   0,   0, 0,   0, 0,   0, 0,   0, 0,   248, 115, 0, 0,  247,
-              117, 0,  0,  0, 0,   0,   0, 0, 0,   0,   0, 128, 0, 0,   0, 128, 0, 0,   0,   0,   0, 0,  0,
-              0,   0,  0,  0, 248, 119, 0, 0, 247, 121, 0, 0,   0, 0,   0, 0,   0, 0,   0,   0}};
-
-static int x_7 = 0x1000;
-
-static int y_8 = 0x1400;
-
-static u64 TestEnv_9[50] = {
-    0,
-    0x5000001800000000,
-    0x408EC00000000001,
-    0xE5E3,
-    0,
-    0,
-    0x3A83126F80808080,
-    0x1,
-    0,
-    0,
-    0x3F80000080808080,
-    0x1,
-    0x2000000000008009,
-    0x53,
-};
-
-static u64 TestEnv_10[12] = {
-    0ULL, 5836665138546999296ULL, 4611686018427420673ULL, 61166ULL, 0ULL, 80ULL, 0ULL, 81ULL, 0ULL, 82ULL, 0ULL, 83ULL};
-
-static u32 TestEnv_11[52] = {
-    0U, 0U,     0U,     1342177292U, 32769U, 2964013056U, 837742318U, 1333U,   0U,   0U,     63U,    0U,          5U,
-    0U, 8U,     0U,     96U,         0U,     20U,         0U,         196608U, 0U,   71U,    0U,     1677867008U, 6U,
-    6U, 0U,     100U,   128U,        66U,    0U,          128U,       128U,    128U, 128U,   0U,     0U,          0U,
-    0U, 28664U, 33271U, 0U,          0U,     1919U,       1152U,      0U,      0U,   30584U, 30327U, 0U,          0U};
-
-static u64 TestEnv_12[20] = {0ULL,
-                             5764607561688940544ULL,
-                             9271574626616508417ULL,
-                             1397956206ULL,
-                             196608ULL,
-                             71ULL,
-                             0ULL,
-                             6ULL,
-                             0ULL,
-                             66ULL,
-                             549755814016ULL,
-                             549755814016ULL,
-                             0ULL,
-                             0ULL,
-                             125305670889464ULL,
-                             0ULL,
-                             30786325585920ULL,
-                             0ULL,
-                             156091996475384ULL,
-                             0ULL};

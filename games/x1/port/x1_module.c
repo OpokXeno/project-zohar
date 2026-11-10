@@ -15,7 +15,7 @@
 #include "zohar/zlog.h"
 #include "zohar/zrt.h"
 
-void x1_xglPadInitial(void);
+int x1_main(int argc, char **argv);
 
 static const ZGameRunArgs *session;
 
@@ -35,21 +35,8 @@ static int run(const ZGameRunArgs *args) {
     x1_files_set_system(args->files);
     x1_overlay_init();
 
-    /* What the original's system initialisation did for the parts that are ported:
-     * the file layer and the controllers. The render thread initialises itself. */
-    x1_xglCdInitial();
-    x1_xglPadInitial();
-
-    ZfsFile *font = zfs_open(args->files, "data\\font1.tex");
-    if (font) {
-        zlog_write(zlog_channel("x1"), ZLOG_INFO, "data\\font1.tex: %lld bytes", (long long)zfs_size(font));
-        zfs_close(font);
-    } else {
-        zlog_write(zlog_channel("x1"), ZLOG_WARN, "the game data is not mounted: data\\font1.tex is missing");
-    }
-
-    x1_xglThreadInitial();
-    x1_xglThreadRotate();
+    /* The game's own entry: system initialisation, then the thread module runs until the game asks to exit. */
+    x1_main(args->argc, (char **)args->argv);
     return x1_xglThreadExitReason();
 }
 

@@ -46,6 +46,10 @@ int main(int argc, char **argv) {
             zp_set_data_root(args.data_dir.c_str());
         } else if (!std::strcmp(argv[i], "--launcher-frames"))
             args.launcher_frames = std::atoi(value());
+        else if (!std::strcmp(argv[i], "--capture"))
+            args.capture_path = value();
+        else if (!std::strcmp(argv[i], "--capture-frame"))
+            args.capture_frame = std::atoi(value());
         else if (!std::strcmp(argv[i], "--overlay"))
             args.overlay = true;
         else if (!std::strcmp(argv[i], "--hidden"))

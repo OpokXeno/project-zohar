@@ -3,6 +3,7 @@
 #include "x1_archive.h"
 #include "x1_arx.h"
 #include "x1_font_twin.h"
+#include "x1_texture_twin.h"
 #include "zohar/zfs.h"
 #include "zohar/zlog.h"
 
@@ -284,6 +285,9 @@ namespace {
 /* The files that get a font twin. */
 const char *const kFontPaths[] = {"data\\font0.tex", "data\\font1.tex"};
 
+/* No texture set of the game comes near this size. */
+const uint64_t kTextureSetSizeLimit = 64u << 20;
+
 std::string render_manifest_text(const uint8_t main_identity[16], uint64_t twin_count, uint64_t entry_count) {
     std::string text;
     text += "format = \"zohar render pack\"\n";
@@ -291,6 +295,7 @@ std::string render_manifest_text(const uint8_t main_identity[16], uint64_t twin_
     text += "converter_version = " + std::to_string(kConverterVersion) + "\n";
     text += "container_version = " + std::to_string(ZPK_CONTAINER_VERSION) + "\n";
     text += "font_twin_version = " + std::to_string(kFontTwinVersion) + "\n";
+    text += "texture_twin_version = " + std::to_string(kTextureTwinVersion) + "\n";
     text += "main_pack_identity = \"" + hash_text(main_identity) + "\"\n";
     text += "twin_count = " + std::to_string(twin_count) + "\n";
     text += "entry_count = " + std::to_string(entry_count) + "\n";
@@ -361,6 +366,54 @@ int build_render_pack(const std::string &main_pack_path, const ConvertOptions &o
         }
         std::string why;
         if (!build_font_twin(source.data(), source.size(), twin, why)) {
+            report.notes.push_back(std::string(path) + ": " + why);
+            continue;
+        }
+        uint8_t key[16];
+        content_key(source.data(), source.size(), key);
+        std::string name = twin_entry_name(key);
+        if (!written[name]) {
+            result = zpk_writer_add(writer, name.c_str(), twin.data(), twin.size(), 0, 0);
+            written[name] = true;
+            report.twins_written++;
+        }
+        if (result == Z_OK) {
+            result = zpk_writer_add(writer, (std::string(kTwinPathPrefix) + path).c_str(), key, sizeof(key), 0, 0);
+            report.paths_written++;
+        }
+        if (result != Z_OK)
+            report.error = std::string("cannot write the twin of ") + path;
+    }
+    /* The standalone texture sets whose pictures the drawing code names (x1_texture_twin.cpp). */
+    size_t spec_count = 0;
+    const TextureSetSpec *specs = texture_set_specs(spec_count);
+    for (size_t s = 0; s < spec_count && result == Z_OK; s++) {
+        const char *path = specs[s].path;
+        if (options.cancel && options.cancel->load()) {
+            report.error = "interrupted";
+            result = Z_ERROR_BUSY;
+            break;
+        }
+        int64_t index = zpk_find(main_pack, path, 0);
+        ZpkEntryInfo info;
+        if (index < 0 || zpk_entry_info(main_pack, static_cast<uint64_t>(index), &info) != Z_OK) {
+            report.texture_sets_missing++;
+            continue;
+        }
+        if (options.progress)
+            options.progress({"texture twins", path, s + 1, spec_count, s + 1, spec_count});
+        if (info.size > kTextureSetSizeLimit) {
+            report.notes.push_back(std::string(path) + ": too large for a texture set");
+            continue;
+        }
+        source.resize(static_cast<size_t>(info.size));
+        result = zpk_read(main_pack, static_cast<uint64_t>(index), 0, source.data(), source.size());
+        if (result != Z_OK) {
+            report.error = std::string("cannot read ") + path;
+            break;
+        }
+        std::string why;
+        if (!build_texture_twin(source.data(), source.size(), specs[s].windows, specs[s].window_count, twin, why)) {
             report.notes.push_back(std::string(path) + ": " + why);
             continue;
         }

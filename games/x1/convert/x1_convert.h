@@ -65,7 +65,9 @@ int verify_pack(const std::string &pack_path, const ConvertOptions &options, std
  * so a change of a twin format rebuilds it without reading the disc again. Its entries:
  *
  *   <32 hexadecimal digits>   a twin, named by its content key in lowercase: XXH3-128 of the
- *                             original file's bytes as the main pack stores them (expanded)
+ *                             original file's bytes as the main pack stores them (expanded).
+ *                             Font files get a font twin (x1_font_twin.h), the standalone
+ *                             texture sets listed in x1_texture_twin.cpp a texture set twin
  *   twin:<game path>          the 16 bytes of the content key of the twin of that file, for
  *                             code that knows a path before it has the file's bytes
  *   .manifest                 text: what built the pack and from which main pack
@@ -75,10 +77,11 @@ int verify_pack(const std::string &pack_path, const ConvertOptions &options, std
 const char *const kTwinPathPrefix = "twin:";
 
 struct RenderPackReport {
-    uint64_t twins_written = 0;     /* twin entries */
-    uint64_t paths_written = 0;     /* twin:<path> entries */
-    uint64_t sources_missing = 0;   /* files the main pack does not have */
-    std::vector<std::string> notes; /* files that were skipped, each with its reason */
+    uint64_t twins_written = 0;        /* twin entries */
+    uint64_t paths_written = 0;        /* twin:<path> entries */
+    uint64_t sources_missing = 0;      /* font files the main pack does not have */
+    uint64_t texture_sets_missing = 0; /* texture sets with a twin that the main pack does not have */
+    std::vector<std::string> notes;    /* files that were skipped, each with its reason */
     std::string pack_path;
     std::string error;
 };

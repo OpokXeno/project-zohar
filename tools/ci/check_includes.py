@@ -101,6 +101,13 @@ def check(rel, name):
         for base in ("include", "src"):
             if os.path.exists(os.path.join(SCAN_ROOT, "games", game, base, name)):
                 return None
+        # A header that sits beside the sources of another unit of the same game (the overlays
+        # use the main unit's local headers).
+        source_root = os.path.join(SCAN_ROOT, "games", game, "src")
+        if "/" not in name and os.path.isdir(source_root):
+            for unit in os.listdir(source_root):
+                if os.path.exists(os.path.join(source_root, unit, name)):
+                    return None
         if name in C_STANDARD:
             return None
         if converter and (name in CONVERTER_EXTRA or is_cxx_standard(name)):

@@ -3,6 +3,7 @@
 #include "x1_convert.h"
 #include "x1_font_twin.h"
 #include "x1_gsmem.h"
+#include "x1_texture_twin.h"
 #include "x1_xtx.h"
 #include "zohar/zd.h"
 #include "zohar/zfs.h"
@@ -179,7 +180,7 @@ static int cmd_twins(const char *main_pack_path, const char *output) {
     std::printf("twins: %llu written, %llu paths, %llu files not in the pack\n",
                 static_cast<unsigned long long>(report.twins_written),
                 static_cast<unsigned long long>(report.paths_written),
-                static_cast<unsigned long long>(report.sources_missing));
+                static_cast<unsigned long long>(report.sources_missing + report.texture_sets_missing));
     std::string error;
     result = x1::verify_pack(report.pack_path, options, error);
     if (result != Z_OK) {
@@ -478,6 +479,98 @@ static int cmd_texture(int argc, char **argv) {
     return 0;
 }
 
+/* Builds the texture set twin of a file that has one. */
+static bool make_texture_twin(const char *pack_path, const char *key, std::vector<uint8_t> &twin) {
+    const x1::TextureSetSpec *spec = x1::find_texture_set_spec(key);
+    if (!spec) {
+        std::fprintf(stderr, "zconv: '%s' is not a texture set with a twin. The sets with one:\n", key);
+        size_t count = 0;
+        const x1::TextureSetSpec *specs = x1::texture_set_specs(count);
+        for (size_t i = 0; i < count; i++)
+            std::fprintf(stderr, "  %s\n", specs[i].path);
+        return false;
+    }
+    std::vector<uint8_t> file;
+    if (!load_entry(pack_path, key, file))
+        return false;
+    std::string error;
+    if (!x1::build_texture_twin(file.data(), file.size(), spec->windows, spec->window_count, twin, error)) {
+        std::fprintf(stderr, "zconv: '%s': %s\n", key, error.c_str());
+        return false;
+    }
+    return true;
+}
+
+static int cmd_texturetwin(const char *pack_path, const char *key, const char *out_path) {
+    std::vector<uint8_t> twin;
+    if (!make_texture_twin(pack_path, key, twin))
+        return 1;
+    FILE *out = std::fopen(out_path, "wb");
+    if (!out || std::fwrite(twin.data(), 1, twin.size(), out) != twin.size()) {
+        std::fprintf(stderr, "zconv: cannot write '%s'\n", out_path);
+        if (out)
+            std::fclose(out);
+        return 1;
+    }
+    std::fclose(out);
+    x1::TextureTwinView view;
+    std::string error;
+    x1::parse_texture_twin(twin.data(), twin.size(), view, error);
+    std::printf("texture set twin of %s: key %s, %zu bytes, %zu images\n", key, x1::hash_text(view.content_key).c_str(),
+                twin.size(), view.images.size());
+    for (size_t i = 0; i < view.images.size(); i++) {
+        const x1::TextureTwinImage &image = view.images[i];
+        std::printf("  image %zu: %u x %u, window base block %u, buffer width %u, format 0x%02x, at (%u, %u)\n", i,
+                    image.width, image.height, image.window.base_block, image.window.buffer_width,
+                    image.window.pixel_format, image.window.x, image.window.y);
+    }
+    return 0;
+}
+
+/* One image of a texture set twin as a picture. Alpha is spread to the full scale, or
+ * dropped with --opaque so that pixels without alpha can be looked at too. */
+static int cmd_texturepng(int argc, char **argv) {
+    const char *pack_path = argv[2], *key = argv[3], *out_path = argv[4];
+    long image_index = 0;
+    bool opaque = false;
+    for (int i = 5; i < argc; i++) {
+        if (!std::strcmp(argv[i], "--image") && i + 1 < argc) {
+            image_index = std::strtol(argv[++i], nullptr, 0);
+        } else if (!std::strcmp(argv[i], "--opaque")) {
+            opaque = true;
+        } else {
+            std::fprintf(stderr, "zconv: unknown or incomplete option '%s'\n", argv[i]);
+            return 2;
+        }
+    }
+    std::vector<uint8_t> twin;
+    if (!make_texture_twin(pack_path, key, twin))
+        return 1;
+    x1::TextureTwinView view;
+    std::string error;
+    if (!x1::parse_texture_twin(twin.data(), twin.size(), view, error)) {
+        std::fprintf(stderr, "zconv: %s\n", error.c_str());
+        return 1;
+    }
+    if (image_index < 0 || static_cast<size_t>(image_index) >= view.images.size()) {
+        std::fprintf(stderr, "zconv: the twin has %zu images\n", view.images.size());
+        return 2;
+    }
+    const x1::TextureTwinImage &image = view.images[static_cast<size_t>(image_index)];
+    size_t count = static_cast<size_t>(image.width) * image.height;
+    std::vector<uint8_t> rgba(image.rgba, image.rgba + count * 4);
+    x1::alpha_to_full_scale(rgba.data(), count);
+    if (opaque)
+        for (size_t i = 0; i < count; i++)
+            rgba[i * 4 + 3] = 255;
+    if (!stbi_write_png(out_path, static_cast<int>(image.width), static_cast<int>(image.height), 4, rgba.data(),
+                        static_cast<int>(image.width) * 4)) {
+        std::fprintf(stderr, "zconv: cannot write '%s'\n", out_path);
+        return 1;
+    }
+    return 0;
+}
+
 static int usage() {
     std::fprintf(stderr,
                  "usage:\n"
@@ -495,6 +588,9 @@ static int usage() {
                  "  zconv fonttwin <pack> <key> <out-file>  build the twin of a font file\n"
                  "  zconv fontpng <pack> <key> <out.png> [--sheet <n>] [--cell <first> --count <n> --zoom <n>]\n"
                  "                               write the decoded glyph sheets of a font as a picture\n"
+                 "  zconv texturetwin <main.zpk> <key> <out-file>  build the twin of a texture set\n"
+                 "  zconv texturepng <main.zpk> <key> <out.png> [--image <n>] [--opaque]\n"
+                 "                               write one image of a texture set twin as a picture\n"
                  "  zconv twins <main.zpk> <folder>  rebuild the render pack from a main pack\n");
     return 2;
 }
@@ -523,6 +619,10 @@ int main(int argc, char **argv) {
         return cmd_fonttwin(argv[2], argv[3], argv[4]);
     if (argc >= 5 && !std::strcmp(argv[1], "fontpng"))
         return cmd_fontpng(argc, argv);
+    if (argc >= 5 && !std::strcmp(argv[1], "texturetwin"))
+        return cmd_texturetwin(argv[2], argv[3], argv[4]);
+    if (argc >= 5 && !std::strcmp(argv[1], "texturepng"))
+        return cmd_texturepng(argc, argv);
     if (argc >= 4 && !std::strcmp(argv[1], "twins"))
         return cmd_twins(argv[2], argv[3]);
     return usage();

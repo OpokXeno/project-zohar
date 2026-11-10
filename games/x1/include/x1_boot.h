@@ -1,0 +1,59 @@
+/* Start-up of the game in the port: where the title screen leads, and the pictures of a
+ * standalone texture set.
+ *
+ * The original title screen returned the entry address of the next screen packed with the
+ * number of the overlay that holds it, and the control thread loaded that overlay and
+ * jumped to the address. Here the title returns one of the values below and the control
+ * thread looks up what it stands for. */
+#ifndef X1_BOOT_H
+#define X1_BOOT_H
+
+#include "zohar/zr.h"
+
+/* What the title screen returns: the live destinations of the original. Its table of
+ * entries for the developers' test programs, which nothing read, is not carried over. */
+typedef enum X1TitleSelection {
+    X1_TITLE_SELECT_NONE = 0, /* stay on the title screen (the original's 0) */
+    X1_TITLE_SELECT_GAME = 1, /* the play session Game, with overlay 1 resident */
+    X1_TITLE_SELECT_LOGO = 2, /* the logo movies Logo of overlay 2, after the timeout */
+    X1_TITLE_SELECT_COUNT
+} X1TitleSelection;
+
+typedef struct X1TitleDestination {
+    int overlay;         /* the overlay to load before the call */
+    void (*entry)(void); /* null for a selection that stays on the title screen */
+    const char *name;    /* for the log */
+} X1TitleDestination;
+
+/* The destination of a selection. Null for a value that is no selection. */
+const X1TitleDestination *x1_title_destination(int selection);
+
+/* ---- The pictures of a standalone texture set ----
+ *
+ * A texture set file holds uploads for the console's texture memory. The converter decodes
+ * the pictures that the drawing code takes from them into the set's twin (see
+ * games/x1/convert/x1_texture_twin.h for the layout), which the render pack holds under the
+ * content key of the file, with an entry "twin:<game path>" that gives the key. */
+typedef struct X1TextureSet X1TextureSet;
+
+/* The pixel formats of a window of the original texture memory. */
+#define X1_TEXTURE_FORMAT_32 0x00
+#define X1_TEXTURE_FORMAT_INDEX_8 0x13
+#define X1_TEXTURE_FORMAT_INDEX_4 0x14
+
+/* Opens the twin of the set at game_path. Null when the render pack has none or it cannot
+ * be read, which is logged. */
+X1TextureSet *x1_texture_set_open(const char *game_path);
+/* Number of images of the set. */
+int x1_texture_set_count(const X1TextureSet *set);
+/* The image that the original sampled with these values: the texture base in blocks
+ * counted from the address the set was loaded to, the buffer width in units of 64 pixels
+ * and the pixel format. width and height receive its size when they are not null. The
+ * image is created at the first use and belongs to the set. Null when the set has no such
+ * image or there is no session. */
+ZrImage *x1_texture_set_image(X1TextureSet *set, unsigned int base_block, unsigned int buffer_width,
+                              unsigned int pixel_format, int *width, int *height);
+/* Destroys the images and releases the twin. Null does nothing. */
+void x1_texture_set_close(X1TextureSet *set);
+
+#endif

@@ -71,6 +71,8 @@ zohar_test(test_x1_font_twin test_x1_font_twin.cpp)
 target_link_libraries(test_x1_font_twin PRIVATE zohar_x1_convert zohar_xxhash)
 zohar_test(test_x1_render_pack test_x1_render_pack.cpp)
 target_link_libraries(test_x1_render_pack PRIVATE zohar_x1_convert zohar_xxhash)
+zohar_test(test_x1_texture_twin test_x1_texture_twin.cpp)
+target_link_libraries(test_x1_texture_twin PRIVATE zohar_x1_convert zohar_xxhash)
 zohar_test(test_x1_convert test_x1_convert.cpp)
 target_link_libraries(test_x1_convert PRIVATE zohar_x1_convert)
 
@@ -144,6 +146,13 @@ if(TARGET zohar_x1_main)
     target_link_libraries(test_x1_math PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base)
     target_include_directories(test_x1_math PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main)
     add_test(NAME test_x1_math COMMAND test_x1_math)
+
+    # The boot path against the user's converted data: logos, title screen, menu.
+    add_executable(test_x1_boot test_x1_boot.c)
+    target_link_libraries(test_x1_boot PRIVATE zohar_x1_main zohar_x1_ov02 zohar_x1_ssd zohar_x1_port zohar_x1_flags zohar_base zohar_stb)
+    target_include_directories(test_x1_boot PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main ${PROJECT_SOURCE_DIR}/games/x1/src/ov02)
+    add_test(NAME test_x1_boot COMMAND test_x1_boot ${CMAKE_CURRENT_BINARY_DIR})
+    set_tests_properties(test_x1_boot PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu TIMEOUT 300)
 
     # Overlay data restore, with stand-in files compiled the way the overlays' files are.
     foreach(_ov 01 12)

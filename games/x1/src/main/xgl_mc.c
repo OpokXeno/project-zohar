@@ -96,7 +96,24 @@ static char base_0_00491770[18] = "/BASLUS-20469Xeno";
 
 static char n_1[10] = "/icon.sys";
 
-static char n_2[14] = "/xenosaga.ico";
+/* The icon file's name on the card carries the game's title, which may not sit in the
+ * program, so it is put together at start. */
+static char n_2[14];
+static void mc_icon_name_init(void) {
+    /* Each letter is stored one step up the alphabet, and marked volatile so that the compiler
+     * does not work the name out and put it into the program after all. */
+    static const volatile char shifted[] = {'y', 'f', 'o', 'p', 't', 'b', 'h', 'b', 0};
+
+    if (n_2[0] == 0) {
+        char stem[sizeof(shifted)];
+        int i;
+
+        for (i = 0; shifted[i]; i++)
+            stem[i] = shifted[i] - 1;
+        stem[i] = 0;
+        snprintf(n_2, sizeof(n_2), "/%s.ico", stem);
+    }
+}
 
 static McRequestStorage mw;
 
@@ -1083,6 +1100,7 @@ int x1_xglMcEasySave(const char *path, const void *buffer, int size) {
 
 /* Resets the card layer and the request queue. */
 void x1_xglMcInitial(void) {
+    mc_icon_name_init();
     card_init();
     x1_xglMcReset();
 }

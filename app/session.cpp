@@ -10,7 +10,9 @@
 #include "zohar/zr.h"
 #include "zohar/zrt.h"
 
+#include <cstdio>
 #include <cstring>
+#include <vector>
 
 namespace {
 
@@ -26,6 +28,8 @@ struct Session {
     ZcfgOption *opt_mode = nullptr;
     int log = 0;
     uint64_t last_turn_ns = 0;
+    std::string capture_path;
+    uint64_t capture_frame = 0;
 };
 
 /* The main thread's turn, once per round of the game's threads. */
@@ -65,6 +69,19 @@ bool service(void *user) {
         s->last_turn_ns = now;
         zr_context_set_overlay(s->render, zdbg_overlay_build(s->overlay));
     }
+    /* A capture of the game target, for checking a run by its picture. */
+    if (!s->capture_path.empty() && zr_context_frames(s->render) >= s->capture_frame) {
+        std::vector<uint8_t> rgba(static_cast<size_t>(ZR_GAME_WIDTH) * ZR_GAME_HEIGHT * 4);
+        if (zr_target_read(s->render, 0, 0, ZR_GAME_WIDTH, ZR_GAME_HEIGHT, rgba.data()) == Z_OK) {
+            if (std::FILE *f = std::fopen(s->capture_path.c_str(), "wb")) {
+                std::fprintf(f, "P6\n%d %d\n255\n", ZR_GAME_WIDTH, ZR_GAME_HEIGHT);
+                for (size_t i = 0; i < rgba.size(); i += 4)
+                    std::fwrite(&rgba[i], 1, 3, f);
+                std::fclose(f);
+            }
+        }
+        s->capture_path.clear();
+    }
     zi_frame_advance();
     return keep_running;
 }
@@ -78,6 +95,8 @@ int app_run_session(const AppArgs &args) {
         return Z_EXIT_ERROR;
     }
     Session s;
+    s.capture_path = args.capture_path;
+    s.capture_frame = static_cast<uint64_t>(args.capture_frame);
     s.log = zlog_channel("session");
     const ZGameModule *game = app_find_game(args.game);
     if (!game) {

@@ -43,25 +43,5 @@ X1_PENDING void *x1_xglPacketGetCurrent(void) {
 }
 X1_PENDING void x1_xglPacketInterpolate(void) {}
 
-/* The game's control thread: start-up, logos, title, and from there the whole game. Until it
- * is ported, the thread draws a moving bar through the game's own frame, so that a session
- * shows the ported threads, files, input and frame control at work. */
-X1_PENDING void x1_ControlEntry(void *argument) {
-    int turn = 0;
-    ZrState state;
-    (void)argument;
-    for (;;) {
-        ZrFrame *frame = x1_frame_current();
-        int x = (turn * 4) % (ZR_GAME_WIDTH + 64) - 64;
-        Zr2dVertex corners[2] = {{x * 16, 200 * 16, 0, 0x80C0C0C0u, 0, 0, 1, 255},
-                                 {(x + 64) * 16, 248 * 16, 0, 0x80C0C0C0u, 0, 0, 1, 255}};
-        zr_state_default(&state);
-        zr_2d_set_state(frame, &state);
-        zr_2d_sprite(frame, corners);
-        turn++;
-        zrt_coop_yield();
-    }
-}
-
 /* The studio thread's cameras and lights (the vector math file of the system library). */
 X1_PENDING int x1_StudioEntrySkip;

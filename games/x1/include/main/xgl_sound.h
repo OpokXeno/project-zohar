@@ -37,16 +37,14 @@ typedef struct SePacket {
 } SePacket;
 
 /*
- * The CD stream of sound stream 0. The CD layer opens, reads and closes it
- * as a CdStreamParam; a sound stream reads only the first ring, so the sound
- * layer keeps its playback state in the alternate ring's slot (+0x30).
+ * Sound stream 0: its CD stream, which the CD layer opens, reads and closes, and its
+ * playback state. The original kept the playback state in the slot of the CD stream's
+ * alternate ring, which a sound stream does not use.
  */
-typedef union SoundStream {
+typedef struct SoundStream {
     CdStreamParam cd;
     struct {
-        unsigned char unmodeled_00[0x30];
         unsigned char type; /* 0 none, 1 pcm, 2 vag stereo, 3 vag multi */
-        unsigned char unmodeled_31[2];
         unsigned char segment_index;
         unsigned char *playback_buffer;
     } playback;
@@ -58,8 +56,12 @@ struct x1_SoundWork {
     SoundEffectBankEntry effect_banks[SOUND_EFFECT_BANKS];
     SoundStream stream;
     int packet_count;
-    /* The 0x800-byte SE queue: 64 fixed-size packets. */
-    SePacket packets[SOUND_SE_PACKET_COUNT];
+    /*
+     * The SE queue: 64 fixed-size packets, 0x800 bytes. xglMakeSePacket accepts one packet
+     * more than that, which the original wrote past the end of the queue and sent with the
+     * others. The queue has room for it here.
+     */
+    SePacket packets[SOUND_SE_PACKET_COUNT + 1];
 };
 
 extern int x1_xglSoundStreamMain(void);

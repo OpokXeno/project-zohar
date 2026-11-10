@@ -1,6 +1,6 @@
 # Game modules. Each game has a converter part (used by zconv) and its game code.
 add_library(zohar_x1_convert STATIC x1/convert/x1_archive.cpp x1/convert/x1_arx.cpp x1/convert/x1_convert.cpp
-    x1/convert/x1_gsmem.cpp x1/convert/x1_xtx.cpp x1/convert/x1_font_twin.cpp)
+    x1/convert/x1_gsmem.cpp x1/convert/x1_xtx.cpp x1/convert/x1_font_twin.cpp x1/convert/x1_texture_twin.cpp)
 target_include_directories(zohar_x1_convert PUBLIC x1/convert)
 target_link_libraries(zohar_x1_convert PUBLIC zohar_base PRIVATE zohar_warnings zohar_xxhash)
 
@@ -52,7 +52,7 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang")
     endfunction()
 
     # Code written for the port: replacements for the console's runtime library.
-    add_library(zohar_x1_port STATIC x1/port/x1_compat.c x1/port/x1_overlay.c x1/port/x1_vecmath.c x1/port/x1_module.c x1/port/x1_data.c x1/port/x1_files.c x1/port/x1_frame.c x1/port/x1_pending.c x1/port/x1_saves.c x1/port/x1_sound_hw.c x1/port/x1_movie.c x1/port/x1_picture.c x1/port/x1_font.c x1/port/x1_random.c)
+    add_library(zohar_x1_port STATIC x1/port/x1_compat.c x1/port/x1_overlay.c x1/port/x1_vecmath.c x1/port/x1_module.c x1/port/x1_data.c x1/port/x1_files.c x1/port/x1_frame.c x1/port/x1_pending.c x1/port/x1_saves.c x1/port/x1_sound_hw.c x1/port/x1_movie.c x1/port/x1_picture.c x1/port/x1_font.c x1/port/x1_random.c x1/port/x1_boot.c)
     # The port's glue calls into the game's main unit and the other way round.
     target_link_libraries(zohar_x1_port PUBLIC zohar_x1_main)
     target_include_directories(zohar_x1_port PUBLIC x1/include)
@@ -68,4 +68,8 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang")
     target_link_libraries(zohar_x1_main PUBLIC zohar_x1_port)
     target_link_libraries(zohar_x1_ssd PUBLIC zohar_x1_port)
     target_link_libraries(zohar_x1_main PUBLIC zohar_x1_ssd)
+    # The boot path runs from the main unit into overlay 2 (logos and title), which uses the main unit's headers.
+    target_link_libraries(zohar_x1_main PUBLIC zohar_x1_ov02)
+    target_link_libraries(zohar_x1_ov02 PUBLIC zohar_x1_main zohar_x1_port)
+    target_include_directories(zohar_x1_ov02 PRIVATE x1/src/main)
 endif()

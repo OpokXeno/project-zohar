@@ -63,8 +63,10 @@ void x1_MenuModelSubWindowSet(MenuModelUnit *unit, int studioId, int mode);
 void x1_MenuModelSubWindowBreak(MenuModelUnit *unit);
 void x1_MenuLoadFile(const char *name, void *buffer);
 extern short x1_UmnKosmosSpecialBox[4];
-void x1_xglFontLoad(int mode, int variant);
-void x1_WindowTexLoad(int window_id, int texture_set);
+/* Selects a font and reads its file. Returns the font that was selected before. */
+unsigned char x1_xglFontLoad(int font_index, int load_flags);
+/* Reads the window textures of a request. A null buffer selects the module's own. */
+int x1_WindowTexLoad(unsigned char *buffer, unsigned int request);
 void FlushCache(int mode);
 
 /* The VIF1 packet builders of the Sony SDK. */
