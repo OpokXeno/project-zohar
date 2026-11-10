@@ -195,8 +195,6 @@ src/ov12/xrg_hostfile.h
 src/ov12/xrg_main_font.c
 src/ov12/xrg_pad.c
 include/debug_break.h
-src/main/exm_1.c
-src/main/exm_1.h
 src/main/game_init_camera.c
 src/main/game_init_camera.h
 src/main/m_output_debug_string.c

@@ -19,7 +19,7 @@ ROOT = os.path.join(REPO, "games", "x1")
 
 # The compiler policy for game code.
 FLAGS = [
-    "-std=gnu17", "-fsyntax-only", "-ferror-limit=0", "-fno-strict-aliasing", "-fwrapv", "-fsigned-char",
+    "-std=gnu17", "-c", "-o", os.devnull, "-ferror-limit=0", "-fno-strict-aliasing", "-fwrapv", "-fsigned-char",
     "-ftrivial-auto-var-init=zero", "-fno-builtin", "-Wno-everything",
     "-Werror=int-to-pointer-cast", "-Werror=pointer-to-int-cast", "-Werror=void-pointer-to-int-cast",
     "-Werror=int-conversion",
@@ -126,7 +126,7 @@ def main():
     kinds = [name for name, _ in CLASSES] + ["other"]
     lines = []
     lines.append("Backlog of the copied Episode I code, written by tools/port/x1_backlog.py.")
-    lines.append("Each file is compiled for the host with the compiler policy for game code, syntax only.")
+    lines.append("Each file is compiled for the host with the compiler policy for game code.")
     lines.append("")
     lines.append(f"files: {len(results)}, without errors: {len(clean)}")
     for kind in kinds:

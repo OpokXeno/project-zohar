@@ -25,7 +25,8 @@ CHECKS = [
         r"|CpuSuspendIntr|CpuResumeIntr|RegisterLibraryEntries|DelayThread|iWakeupThread)\b")),
     ("hardware address", re.compile(r"\b0x(1000|1200|7000|1100|B000|b000|1F80|1f80|BF80|bf80)[0-9A-Fa-f]{4}\b")),
     ("inline assembly", re.compile(r"__asm__")),
-    ("packet building", re.compile(r"\b(GIF|VIF|DMA|GS_SET|SCE_GS|giftag|GifTag|x1_xglPacket|UNPACK|qword|QWORD)\w*")),
+    # The kit's register macros are caught by the "kit name" check above.
+    ("packet building", re.compile(r"\b(GIF|VIF|DMA|GS_SET|giftag|GifTag|x1_xglPacket|UNPACK|qword|QWORD)\w*")),
 ]
 
 

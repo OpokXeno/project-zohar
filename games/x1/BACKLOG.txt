@@ -1,8 +1,8 @@
 Backlog of the copied Episode I code, written by tools/port/x1_backlog.py.
-Each file is compiled for the host with the compiler policy for game code, syntax only.
+Each file is compiled for the host with the compiler policy for game code.
 
-files: 373, without errors: 189
-  assembly                       406 errors in   51 files
+files: 373, without errors: 174
+  assembly                       834 errors in   66 files
   pointer size                  1201 errors in  142 files
   static after extern             14 errors in    8 files
   missing header                   0 errors in    0 files
@@ -43,13 +43,13 @@ Per file (errors by class: assembly, pointer size, static after extern, missing 
   src/main/act_1.c                                         0     2     0     0     1     0     0     0
   src/main/act_2.c                                         3    16     0     0     0     0     0     0
   src/main/act_3.c                                         4     0     0     0     0     0     0     0
-  src/main/align.c                                         0     0     0     0     0     0     0     0
+  src/main/align.c                                       116     0     0     0     0     0     0     0
   src/main/anm.c                                           0    11     0     0     0     0     0     0
   src/main/call_java_method.c                              0     0     0     0     0     0     0     1
   src/main/camera.c                                        4     0     0     0     0     0     0     0
   src/main/check.c                                         0     0     0     0     0     0     0     0
   src/main/chr.c                                           0     1     1     0     0     0     0     0
-  src/main/colli_test.c                                    0     0     0     0     0     0     0     0
+  src/main/colli_test.c                                    2     0     0     0     0     0     0     0
   src/main/control_entry.c                                 0     1     0     0     0     0     0     0
   src/main/create_evt_item_get_task.c                      0     0     0     0     0     0     0     0
   src/main/data.c                                          0     0     0     0     0     0     0     0
@@ -69,7 +69,7 @@ Per file (errors by class: assembly, pointer size, static after extern, missing 
   src/main/enemy_system_init.c                             0     0     0     0     0     0     0     0
   src/main/ether_tree.c                                    0     1     0     0     0     0     0     0
   src/main/ew_sprt_set_cursor_uv.c                         0    12     0     0     0     0     0     0
-  src/main/exm_1.c                                         0     0     0     0     0     0     0     0
+  src/main/exm_1.c                                         4     0     0     0     0     0     0     0
   src/main/exm_2.c                                         0     0     0     0     0     0     0     0
   src/main/face_point.c                                    3     1     0     0     1     0     0     0
   src/main/fcv2.c                                          0     0     0     0     0     0     0     0
@@ -144,7 +144,7 @@ Per file (errors by class: assembly, pointer size, static after extern, missing 
   src/main/nml_model_set.c                                47    13     0     0     0     3     2     0
   src/main/nml_packet_add.c                                8    28     0     0     1     0     0     0
   src/main/open_close_main.c                               0     0     0     0     0     0     0     0
-  src/main/outer_product.c                                 0     0     0     0     0     0     0     0
+  src/main/outer_product.c                                20     0     0     0     0     0     0     0
   src/main/party.c                                         0     0     0     0     0     0     0     0
   src/main/pause_menu_page_enemy.c                         2     0     0     0     0     0     0     0
   src/main/pause_menu_page_uwamono.c                       0     0     0     0     0     0     0     0
@@ -309,17 +309,17 @@ Per file (errors by class: assembly, pointer size, static after extern, missing 
   src/ov12/rg_charmgr.c                                    0     0     0     0     0     0     0     0
   src/ov12/rg_colidata.c                                  10     0     0     0     0     0     0     0
   src/ov12/rg_debug_flags.c                                0     0     0     0     0     0     0     0
-  src/ov12/rg_disp.c                                       0     0     0     0     0     0     0     0
+  src/ov12/rg_disp.c                                       2     0     0     0     0     0     0     0
   src/ov12/rg_disp_gameinfo.c                              0     0     0     0     0     0     0     0
-  src/ov12/rg_disp_life.c                                  0     0     0     0     0     0     0     0
+  src/ov12/rg_disp_life.c                                  2     0     0     0     0     0     0     0
   src/ov12/rg_disp_wpn1p.c                                 0     0     0     0     0     0     0     0
   src/ov12/rg_disp_wpn2p.c                                 0     0     0     0     0     0     0     0
   src/ov12/rg_dispmodel.c                                  0     0     0     0     0     0     0     0
-  src/ov12/rg_draw.c                                       0     0     0     0     0     0     0     0
+  src/ov12/rg_draw.c                                       4     0     0     0     0     0     0     0
   src/ov12/rg_drop_weapon.c                                0     0     0     0     0     0     0     0
   src/ov12/rg_dull_flag.c                                  0     0     0     0     0     0     0     0
   src/ov12/rg_effect_env.c                                 0     0     0     0     0     0     0     0
-  src/ov12/rg_enemy.c                                      0     0     0     0     0     0     0     0
+  src/ov12/rg_enemy.c                                      2     0     0     0     0     0     0     0
   src/ov12/rg_equip_type.c                                 0     0     0     0     0     0     0     0
   src/ov12/rg_error.c                                      0     0     0     0     0     0     0     0
   src/ov12/rg_filesys.c                                    0     0     0     0     0     0     0     0
@@ -329,13 +329,13 @@ Per file (errors by class: assembly, pointer size, static after extern, missing 
   src/ov12/rg_gauge_disp.c                                 0     0     0     0     0     0     0     0
   src/ov12/rg_geom.c                                       0     0     0     0     0     0     0     0
   src/ov12/rg_geom_ball.c                                  1     0     0     0     0     0     0     0
-  src/ov12/rg_geom_collision.c                             0     0     0     0     0     0     0     0
+  src/ov12/rg_geom_collision.c                            66     0     0     0     0     0     0     0
   src/ov12/rg_geom_group.c                                 0     0     0     0     0     0     0     0
-  src/ov12/rg_geom_pillar.c                                0     0     0     0     0     0     0     0
-  src/ov12/rg_geom_point.c                                 0     0     0     0     0     0     0     0
-  src/ov12/rg_geom_poly.c                                  0     0     0     0     0     0     0     0
+  src/ov12/rg_geom_pillar.c                               84     0     0     0     0     0     0     0
+  src/ov12/rg_geom_point.c                                 4     0     0     0     0     0     0     0
+  src/ov12/rg_geom_poly.c                                 30     0     0     0     0     0     0     0
   src/ov12/rg_geom_robot.c                                 0     0     0     0     0     0     0     0
-  src/ov12/rg_geom_tray.c                                  0     0     0     0     0     0     0     0
+  src/ov12/rg_geom_tray.c                                 70     0     0     0     0     0     0     0
   src/ov12/rg_get_frame_time.c                             0     0     0     0     0     0     0     0
   src/ov12/rg_handler.c                                    0     0     0     0     0     0     0     0
   src/ov12/rg_heap.c                                       0     2     0     0     0     0     0     0
@@ -346,7 +346,7 @@ Per file (errors by class: assembly, pointer size, static after extern, missing 
   src/ov12/rg_main.c                                       0     0     0     0     0     0     0     1
   src/ov12/rg_matrices_effector.c                          0     0     0     0     0     0     0     0
   src/ov12/rg_motion_info_db.c                             0     0     0     0     0     0     0     0
-  src/ov12/rg_particle_effect.c                            0     0     0     0     0     0     0     0
+  src/ov12/rg_particle_effect.c                           10     0     0     0     0     0     0     0
   src/ov12/rg_piclist.c                                    0     0     0     0     0     0     0     0
   src/ov12/rg_player.c                                     0     0     0     0     0     0     0     0
   src/ov12/rg_read_text.c                                  0     0     0     0     0     0     0     0
@@ -361,7 +361,7 @@ Per file (errors by class: assembly, pointer size, static after extern, missing 
   src/ov12/rg_select_subcon.c                              0     0     0     0     0     0     0     0
   src/ov12/rg_shot.c                                       0     0     0     0     0     0     0     0
   src/ov12/rg_shot_db.c                                    0     0     0     0     0     0     0     0
-  src/ov12/rg_shot_effect.c                                0     0     0     0     0     0     0     0
+  src/ov12/rg_shot_effect.c                               12     0     0     0     0     0     0     0
   src/ov12/rg_shot_thread.c                                0     0     0     0     0     0     0     0
   src/ov12/rg_shotmot_control.c                            0     0     0     0     0     0     0     0
   src/ov12/rg_simple_db.c                                  0     0     0     0     0     0     0     0
