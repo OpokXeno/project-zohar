@@ -209,3 +209,14 @@ src/ov12/rg_error.c
 src/ov12/xrg_sysinit.c
 src/ov12/xrg_sysinit.h
 src/ov12/xrg_v_log.c
+src/main/camera.c
+src/main/camera.h
+src/main/exm_1.c
+src/main/exm_1.h
+src/main/game_id_light_set.c
+src/main/game_id_light_set.h
+src/main/look.c
+src/main/look.h
+src/main/pause_menu_page_enemy.c
+src/main/pause_menu_page_enemy.h
+src/main/tcamera.c

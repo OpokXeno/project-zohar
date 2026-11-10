@@ -60,6 +60,26 @@ if(TARGET zohar_x1_main)
     add_executable(test_x1_thread test_x1_thread.c)
     target_link_libraries(test_x1_thread PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base)
     add_test(NAME test_x1_thread COMMAND test_x1_thread)
+
+    # Overlay data restore, with stand-in files compiled the way the overlays' files are.
+    foreach(_ov 01 12)
+        math(EXPR _number "${_ov}")
+        add_library(test_x1_overlay_ov${_ov} OBJECT x1_overlay/ov${_ov}_fixture.c)
+        target_link_libraries(test_x1_overlay_ov${_ov} PRIVATE zohar_x1_flags)
+        target_compile_definitions(test_x1_overlay_ov${_ov} PRIVATE X1_OVERLAY=${_number})
+        target_compile_options(test_x1_overlay_ov${_ov} PRIVATE
+            "SHELL:-include \"${PROJECT_SOURCE_DIR}/games/x1/include/x1_overlay_sections.h\"")
+    endforeach()
+    add_executable(test_x1_overlay test_x1_overlay.c
+        $<TARGET_OBJECTS:test_x1_overlay_ov01> $<TARGET_OBJECTS:test_x1_overlay_ov12>)
+    target_link_libraries(test_x1_overlay PRIVATE zohar_x1_port zohar_x1_flags zohar_base)
+    add_test(NAME test_x1_overlay COMMAND test_x1_overlay)
+
+    # The vector macros that replace the console's vector unit helpers.
+    add_executable(test_x1_vecmath test_x1_vecmath.c)
+    target_compile_definitions(test_x1_vecmath PRIVATE X1_VECMATH_TEST_NO_STUB)
+    target_link_libraries(test_x1_vecmath PRIVATE zohar_x1_port zohar_x1_flags zohar_base)
+    add_test(NAME test_x1_vecmath COMMAND test_x1_vecmath)
 endif()
 
 # The render services on each graphics path of the machine.

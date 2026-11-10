@@ -51,7 +51,7 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang")
     endfunction()
 
     # Code written for the port: replacements for the console's runtime library.
-    add_library(zohar_x1_port STATIC x1/port/x1_compat.c)
+    add_library(zohar_x1_port STATIC x1/port/x1_compat.c x1/port/x1_overlay.c x1/port/x1_vecmath.c)
     target_link_libraries(zohar_x1_port PRIVATE zohar_x1_flags)
 
     zohar_x1_unit(main main 0)

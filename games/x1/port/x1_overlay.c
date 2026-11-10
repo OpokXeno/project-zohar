@@ -1,0 +1,118 @@
+#include "x1_overlay.h"
+#include "x1_port.h"
+
+#include "zohar/zlog.h"
+
+/* The build puts each overlay's writable data into two sections of its own
+ * (x1_overlay_sections.h). The linker gives their bounds. An overlay with no file in
+ * the build has no sections, so the bounds are weak and may be absent. */
+#if defined(__APPLE__)
+#define X1_BOUNDS(number)                                                                                              \
+    extern char x1_start_d##number[] __asm("section$start$__DATA$x1ov" #number "d");                                   \
+    extern char x1_stop_d##number[] __asm("section$end$__DATA$x1ov" #number "d");                                      \
+    extern char x1_start_b##number[] __asm("section$start$__DATA$x1ov" #number "b");                                   \
+    extern char x1_stop_b##number[] __asm("section$end$__DATA$x1ov" #number "b");
+#elif defined(_WIN32)
+/* The object format has no section bounds of its own. Markers placed before and after the
+ * overlay's data by section name ordering give them. */
+#define X1_BOUNDS(number)                                                                                              \
+    __attribute__((section("x1ov" #number "d$a"))) char x1_start_d##number[1] = {0};                                   \
+    __attribute__((section("x1ov" #number "d$z"))) char x1_stop_d##number[1] = {0};                                    \
+    __attribute__((section("x1ov" #number "b$a"))) char x1_start_b##number[1] = {0};                                   \
+    __attribute__((section("x1ov" #number "b$z"))) char x1_stop_b##number[1] = {0};
+#else
+#define X1_BOUNDS(number)                                                                                              \
+    extern char x1_start_d##number[] __asm("__start_x1ov" #number "d") __attribute__((weak));                          \
+    extern char x1_stop_d##number[] __asm("__stop_x1ov" #number "d") __attribute__((weak));                            \
+    extern char x1_start_b##number[] __asm("__start_x1ov" #number "b") __attribute__((weak));                          \
+    extern char x1_stop_b##number[] __asm("__stop_x1ov" #number "b") __attribute__((weak));
+#endif
+
+X1_BOUNDS(01)
+X1_BOUNDS(02)
+X1_BOUNDS(10)
+X1_BOUNDS(11)
+X1_BOUNDS(12)
+
+typedef struct OverlayData {
+    int number;
+    char *data_start, *data_stop;
+    char *zero_start, *zero_stop;
+    char *snapshot;
+} OverlayData;
+
+#define X1_ENTRY(number, id) {number, x1_start_d##id, x1_stop_d##id, x1_start_b##id, x1_stop_b##id, 0}
+
+static OverlayData overlays[] = {
+    X1_ENTRY(1, 01), X1_ENTRY(2, 02), X1_ENTRY(10, 10), X1_ENTRY(11, 11), X1_ENTRY(12, 12),
+};
+#define OVERLAY_COUNT ((int)(sizeof(overlays) / sizeof(overlays[0])))
+
+static int current_overlay = 2;
+static int initialised;
+
+static OverlayData *find(int overlay) {
+    for (int i = 0; i < OVERLAY_COUNT; i++) {
+        if (overlays[i].number == overlay)
+            return &overlays[i];
+    }
+    return 0;
+}
+
+static size_t span(const char *start, const char *stop) {
+    return (start && stop && stop > start) ? (size_t)(stop - start) : 0;
+}
+
+void x1_overlay_init(void) {
+    if (initialised)
+        return;
+    for (int i = 0; i < OVERLAY_COUNT; i++) {
+        OverlayData *o = &overlays[i];
+        size_t size = span(o->data_start, o->data_stop);
+        if (size != 0) {
+            o->snapshot = malloc(size);
+            memcpy(o->snapshot, o->data_start, size);
+        }
+    }
+    current_overlay = 2;
+    initialised = 1;
+}
+
+void x1_overlay_load(int overlay) {
+    OverlayData *o = find(overlay);
+    if (!o) {
+        zdbg_assert_fail(ZDBG_KIND_INVARIANT, __FILE__, __LINE__, "load of an overlay that does not exist");
+        return;
+    }
+    if (!initialised)
+        x1_overlay_init();
+    if (overlay == current_overlay)
+        return;
+    size_t data_size = span(o->data_start, o->data_stop);
+    if (data_size != 0)
+        memcpy(o->data_start, o->snapshot, data_size);
+    size_t zero_size = span(o->zero_start, o->zero_stop);
+    if (zero_size != 0)
+        memset(o->zero_start, 0, zero_size);
+    current_overlay = overlay;
+}
+
+int x1_overlay_current(void) {
+    return current_overlay;
+}
+
+void x1_overlay_sizes(int overlay, unsigned long *data_bytes, unsigned long *zero_bytes) {
+    OverlayData *o = find(overlay);
+    *data_bytes = o ? (unsigned long)span(o->data_start, o->data_stop) : 0;
+    *zero_bytes = o ? (unsigned long)span(o->zero_start, o->zero_stop) : 0;
+}
+
+/* A call into an overlay from the main unit. The original jumped to a fixed address and got
+ * whatever was loaded there. A call while another overlay is current is a defect to look at. */
+void x1_overlay_expect(int overlay) {
+    if (overlay != current_overlay) {
+        char text[96];
+        snprintf(text, sizeof(text), "call into overlay %d while overlay %d is current", overlay, current_overlay);
+        zdbg_assert_fail(ZDBG_KIND_INVARIANT, __FILE__, __LINE__, text);
+    }
+}

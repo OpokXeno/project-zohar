@@ -1,0 +1,392 @@
+/* Portable forms of the vector unit and quadword operations that the game code used through
+ * inline assembly. Every operation here follows the documented meaning of one instruction of
+ * the console's vector coprocessor (VU0 in macro mode) or of its 128-bit moves. The helpers
+ * in vu0_macro.h and quadword.h are sequences of these operations in the original order. */
+#ifndef X1_VECMATH_H
+#define X1_VECMATH_H
+
+/* A multiply followed by an add stays two operations with two roundings, as on the console. */
+#pragma STDC FP_CONTRACT OFF
+
+#include <float.h>
+#include <stdint.h>
+#include <string.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/*
+ * The register file of the vector unit, one per thread.
+ *
+ *   x1_vu0_vf      the 32 float registers, four lanes each in the order x, y, z, w.
+ *                  Register 0 always reads (0, 0, 0, 1) and nothing writes it.
+ *   x1_vu0_vi      the 16 integer registers.
+ *   x1_vu0_acc     the accumulator of the multiply and add instructions.
+ *   x1_vu0_q       the Q register, which receives the result of a division.
+ *   x1_vu0_clip    the clipping flag (control register 18), 24 bits, the newest
+ *                  judgement in the low 6 bits.
+ *   x1_vu0_cmsar0  the microprogram start address (control register 27), counted in
+ *                  instruction pairs of 8 bytes.
+ *
+ * A float register can hold the bits of an integer after a float to fixed conversion. Such
+ * lanes are moved with byte copies and never through a float value.
+ */
+extern _Thread_local float x1_vu0_vf[32][4];
+extern _Thread_local uint32_t x1_vu0_vi[16];
+extern _Thread_local float x1_vu0_acc[4];
+extern _Thread_local float x1_vu0_q;
+extern _Thread_local uint32_t x1_vu0_clip;
+extern _Thread_local uint32_t x1_vu0_cmsar0;
+
+/* Starts the resident microprogram at a byte address. The routines are not ported yet and the
+ * call reports that. The registers are left as they were. */
+void x1_vu0_micro_call(int address);
+
+/* Marks a helper whose result depends on a microprogram routine that is not ported. */
+#define X1_VU0_MICRO_TODO(name) x1_vu0_micro_todo_##name
+
+/* A 128-bit value in little-endian order: lo holds bits 0 to 63. */
+typedef struct x1_quadword {
+    uint64_t lo;
+    uint64_t hi;
+} x1_quadword;
+
+/* Lane selection of an instruction, one bit per lane. */
+enum { X1_VU0_X = 1, X1_VU0_Y = 2, X1_VU0_Z = 4, X1_VU0_W = 8, X1_VU0_XYZ = 7, X1_VU0_XYZW = 15 };
+
+/* Lane numbers for the instructions that broadcast one lane of a register. */
+enum { X1_LANE_X = 0, X1_LANE_Y = 1, X1_LANE_Z = 2, X1_LANE_W = 3 };
+
+/*
+ * An operand of a helper is an address. Most call sites pass a pointer of some type and a few
+ * pass an integer that holds an address, as the original code did. Both are accepted here.
+ * An address does not fit a 32-bit integer on the host, so each site of the integer form
+ * needs a change in the game code. Compiling with X1_VECMATH_STRICT_ADDRESSES defined turns
+ * every such site into an error, which is the way to list them.
+ */
+static inline void *x1_address_from_pointer(const void *pointer) {
+    return (void *)(uintptr_t)pointer;
+}
+
+static inline void *x1_address_from_integer(uintptr_t address) {
+    return (void *)address;
+}
+
+#ifdef X1_VECMATH_STRICT_ADDRESSES
+#define X1_ADDRESS(value) (value)
+#else
+/* The operand is named once in the expansion, so that the compiler reports a fault in it once. */
+#define X1_ADDRESS(value)                                                                                              \
+    __extension__({                                                                                                    \
+        __auto_type x1_address_value = (value);                                                                        \
+        _Generic(x1_address_value,                                                                                     \
+            char: x1_address_from_integer,                                                                             \
+            signed char: x1_address_from_integer,                                                                      \
+            unsigned char: x1_address_from_integer,                                                                    \
+            short: x1_address_from_integer,                                                                            \
+            unsigned short: x1_address_from_integer,                                                                   \
+            int: x1_address_from_integer,                                                                              \
+            unsigned int: x1_address_from_integer,                                                                     \
+            long: x1_address_from_integer,                                                                             \
+            unsigned long: x1_address_from_integer,                                                                    \
+            long long: x1_address_from_integer,                                                                        \
+            unsigned long long: x1_address_from_integer,                                                               \
+            default: x1_address_from_pointer)(x1_address_value);                                                       \
+    })
+#endif
+
+/* The bits of a float and back. */
+static inline uint32_t x1_float_bits(float value) {
+    uint32_t bits;
+    __builtin_memcpy(&bits, &value, 4);
+    return bits;
+}
+
+static inline float x1_bits_float(uint32_t bits) {
+    float value;
+    __builtin_memcpy(&value, &bits, 4);
+    return value;
+}
+
+/* ---- Moves between memory and the float registers ---- */
+
+/* lqc2: loads the four lanes of a register from 16 bytes of memory. */
+static inline void x1_vu0_lqc2(int reg, const void *address) {
+    __builtin_memcpy(x1_vu0_vf[reg], address, 16);
+}
+
+/* sqc2: stores the four lanes of a register to 16 bytes of memory. */
+static inline void x1_vu0_sqc2(int reg, void *address) {
+    __builtin_memcpy(address, x1_vu0_vf[reg], 16);
+}
+
+/*
+ * qmtc2 of a general register that holds a 32-bit word: the word goes to lane x and its sign
+ * extension to lane y. Lanes z and w would receive the upper half of the general register,
+ * which no helper defines, so they are left as they were.
+ */
+static inline void x1_vu0_qmtc2_word(int reg, uint32_t word) {
+    uint32_t extension = (word & 0x80000000u) ? 0xFFFFFFFFu : 0u;
+    __builtin_memcpy(&x1_vu0_vf[reg][0], &word, 4);
+    __builtin_memcpy(&x1_vu0_vf[reg][1], &extension, 4);
+}
+
+/* qmfc2 as far as a 32-bit reader sees it: the bits of lane x. */
+static inline uint32_t x1_vu0_qmfc2_word(int reg) {
+    uint32_t word;
+    __builtin_memcpy(&word, &x1_vu0_vf[reg][0], 4);
+    return word;
+}
+
+/* ---- Lane-wise arithmetic ---- */
+
+/* vadd: d = s + t on the selected lanes. */
+static inline void x1_vu0_vadd(int mask, int d, int s, int t) {
+    for (int lane = 0; lane < 4; lane++) {
+        if (mask & (1 << lane)) {
+            float sum = x1_vu0_vf[s][lane] + x1_vu0_vf[t][lane];
+            x1_vu0_vf[d][lane] = sum;
+        }
+    }
+}
+
+/* vsub: d = s - t on the selected lanes. */
+static inline void x1_vu0_vsub(int mask, int d, int s, int t) {
+    for (int lane = 0; lane < 4; lane++) {
+        if (mask & (1 << lane)) {
+            float difference = x1_vu0_vf[s][lane] - x1_vu0_vf[t][lane];
+            x1_vu0_vf[d][lane] = difference;
+        }
+    }
+}
+
+/* vmul: d = s * t on the selected lanes. */
+static inline void x1_vu0_vmul(int mask, int d, int s, int t) {
+    for (int lane = 0; lane < 4; lane++) {
+        if (mask & (1 << lane)) {
+            float product = x1_vu0_vf[s][lane] * x1_vu0_vf[t][lane];
+            x1_vu0_vf[d][lane] = product;
+        }
+    }
+}
+
+/* vaddx, vaddy, vaddz, vaddw: d = s + (one lane of t) on the selected lanes. */
+static inline void x1_vu0_vadd_bc(int mask, int d, int s, int t, int from) {
+    float operand = x1_vu0_vf[t][from];
+    for (int lane = 0; lane < 4; lane++) {
+        if (mask & (1 << lane)) {
+            float sum = x1_vu0_vf[s][lane] + operand;
+            x1_vu0_vf[d][lane] = sum;
+        }
+    }
+}
+
+/* vsubx, vsuby, vsubz, vsubw: d = s - (one lane of t) on the selected lanes. */
+static inline void x1_vu0_vsub_bc(int mask, int d, int s, int t, int from) {
+    float operand = x1_vu0_vf[t][from];
+    for (int lane = 0; lane < 4; lane++) {
+        if (mask & (1 << lane)) {
+            float difference = x1_vu0_vf[s][lane] - operand;
+            x1_vu0_vf[d][lane] = difference;
+        }
+    }
+}
+
+/* vmulx, vmuly, vmulz, vmulw: d = s * (one lane of t) on the selected lanes. */
+static inline void x1_vu0_vmul_bc(int mask, int d, int s, int t, int from) {
+    float operand = x1_vu0_vf[t][from];
+    for (int lane = 0; lane < 4; lane++) {
+        if (mask & (1 << lane)) {
+            float product = x1_vu0_vf[s][lane] * operand;
+            x1_vu0_vf[d][lane] = product;
+        }
+    }
+}
+
+/* vmulq: d = s * Q on the selected lanes. */
+static inline void x1_vu0_vmulq(int mask, int d, int s) {
+    float operand = x1_vu0_q;
+    for (int lane = 0; lane < 4; lane++) {
+        if (mask & (1 << lane)) {
+            float product = x1_vu0_vf[s][lane] * operand;
+            x1_vu0_vf[d][lane] = product;
+        }
+    }
+}
+
+/* vmulax, vmulay, vmulaz, vmulaw: ACC = s * (one lane of t) on the selected lanes. */
+static inline void x1_vu0_vmula_bc(int mask, int s, int t, int from) {
+    float operand = x1_vu0_vf[t][from];
+    for (int lane = 0; lane < 4; lane++) {
+        if (mask & (1 << lane)) {
+            float product = x1_vu0_vf[s][lane] * operand;
+            x1_vu0_acc[lane] = product;
+        }
+    }
+}
+
+/* vmaddax, vmadday, vmaddaz, vmaddaw: ACC = ACC + s * (one lane of t) on the selected lanes. */
+static inline void x1_vu0_vmadda_bc(int mask, int s, int t, int from) {
+    float operand = x1_vu0_vf[t][from];
+    for (int lane = 0; lane < 4; lane++) {
+        if (mask & (1 << lane)) {
+            float product = x1_vu0_vf[s][lane] * operand;
+            float sum = x1_vu0_acc[lane] + product;
+            x1_vu0_acc[lane] = sum;
+        }
+    }
+}
+
+/* vmaddx, vmaddy, vmaddz, vmaddw: d = ACC + s * (one lane of t) on the selected lanes. */
+static inline void x1_vu0_vmadd_bc(int mask, int d, int s, int t, int from) {
+    float operand = x1_vu0_vf[t][from];
+    for (int lane = 0; lane < 4; lane++) {
+        if (mask & (1 << lane)) {
+            float product = x1_vu0_vf[s][lane] * operand;
+            float sum = x1_vu0_acc[lane] + product;
+            x1_vu0_vf[d][lane] = sum;
+        }
+    }
+}
+
+/* vmadd: d = ACC + s * t on the selected lanes. */
+static inline void x1_vu0_vmadd(int mask, int d, int s, int t) {
+    for (int lane = 0; lane < 4; lane++) {
+        if (mask & (1 << lane)) {
+            float product = x1_vu0_vf[s][lane] * x1_vu0_vf[t][lane];
+            float sum = x1_vu0_acc[lane] + product;
+            x1_vu0_vf[d][lane] = sum;
+        }
+    }
+}
+
+/* vmove: d = s on the selected lanes, bit for bit. */
+static inline void x1_vu0_vmove(int mask, int d, int s) {
+    for (int lane = 0; lane < 4; lane++) {
+        if (mask & (1 << lane))
+            __builtin_memcpy(&x1_vu0_vf[d][lane], &x1_vu0_vf[s][lane], 4);
+    }
+}
+
+/* vmr32: d = s rotated by one lane, so that d = (s.y, s.z, s.w, s.x) on the selected lanes. */
+static inline void x1_vu0_vmr32(int mask, int d, int s) {
+    float rotated[4];
+    rotated[0] = x1_vu0_vf[s][1];
+    rotated[1] = x1_vu0_vf[s][2];
+    rotated[2] = x1_vu0_vf[s][3];
+    rotated[3] = x1_vu0_vf[s][0];
+    for (int lane = 0; lane < 4; lane++) {
+        if (mask & (1 << lane))
+            x1_vu0_vf[d][lane] = rotated[lane];
+    }
+}
+
+/*
+ * vdiv: Q = (one lane of s) / (one lane of t). A zero divisor does not give an infinity on
+ * the vector unit. It gives the largest finite value with the sign of the quotient.
+ */
+static inline void x1_vu0_vdiv(int s, int s_lane, int t, int t_lane) {
+    float dividend = x1_vu0_vf[s][s_lane];
+    float divisor = x1_vu0_vf[t][t_lane];
+    if (divisor == 0.0f) {
+        uint32_t sign = (x1_float_bits(dividend) ^ x1_float_bits(divisor)) & 0x80000000u;
+        x1_vu0_q = sign ? -FLT_MAX : FLT_MAX;
+    } else {
+        x1_vu0_q = dividend / divisor;
+    }
+}
+
+/* ---- Conversions between float and fixed point ---- */
+
+/*
+ * vftoi0, vftoi4, vftoi12, vftoi15: the float times 2 to the power of the fraction bits,
+ * truncated toward zero to a signed 32-bit integer. A value out of range saturates to the
+ * nearest end of the range. A value that is not a number saturates by its sign.
+ */
+static inline int32_t x1_vu0_float_to_fixed(float value, int fraction_bits) {
+    float scaled = value * (float)(1 << fraction_bits);
+    if (scaled >= 2147483648.0f)
+        return INT32_MAX;
+    if (scaled <= -2147483648.0f)
+        return INT32_MIN;
+    if (scaled != scaled)
+        return (x1_float_bits(value) & 0x80000000u) ? INT32_MIN : INT32_MAX;
+    return (int32_t)scaled;
+}
+
+/* vitof0, vitof4, vitof12, vitof15: the signed 32-bit integer as a float, divided by 2 to the
+ * power of the fraction bits. The division is exact because the divisor is a power of two. */
+static inline float x1_vu0_fixed_to_float(int32_t value, int fraction_bits) {
+    float converted = (float)value;
+    return converted / (float)(1 << fraction_bits);
+}
+
+/* The vftoi family on the selected lanes: d receives integer bits. */
+static inline void x1_vu0_vftoi(int mask, int d, int s, int fraction_bits) {
+    for (int lane = 0; lane < 4; lane++) {
+        if (mask & (1 << lane)) {
+            int32_t fixed = x1_vu0_float_to_fixed(x1_vu0_vf[s][lane], fraction_bits);
+            __builtin_memcpy(&x1_vu0_vf[d][lane], &fixed, 4);
+        }
+    }
+}
+
+/* The vitof family on the selected lanes: s holds integer bits. */
+static inline void x1_vu0_vitof(int mask, int d, int s, int fraction_bits) {
+    for (int lane = 0; lane < 4; lane++) {
+        if (mask & (1 << lane)) {
+            int32_t fixed;
+            __builtin_memcpy(&fixed, &x1_vu0_vf[s][lane], 4);
+            x1_vu0_vf[d][lane] = x1_vu0_fixed_to_float(fixed, fraction_bits);
+        }
+    }
+}
+
+/*
+ * vclipw: judges x, y and z of s against the magnitude of lane w of t. The clipping flag moves
+ * up by 6 bits and receives the new judgement: bit 0 for x above +|w|, bit 1 for x below
+ * -|w|, bits 2 and 3 the same for y, bits 4 and 5 the same for z.
+ */
+static inline void x1_vu0_vclipw(int s, int t) {
+    float limit = x1_bits_float(x1_float_bits(x1_vu0_vf[t][3]) & 0x7FFFFFFFu);
+    float negative_limit = -limit;
+    uint32_t judgement = 0;
+    for (int lane = 0; lane < 3; lane++) {
+        float value = x1_vu0_vf[s][lane];
+        if (value > limit)
+            judgement |= 1u << (lane * 2);
+        if (value < negative_limit)
+            judgement |= 2u << (lane * 2);
+    }
+    x1_vu0_clip = ((x1_vu0_clip << 6) | judgement) & 0x00FFFFFFu;
+}
+
+/* ---- The 128-bit moves of the main processor ---- */
+
+/* lq: reads a quadword. */
+static inline x1_quadword x1_quadword_load(const void *address) {
+    x1_quadword value;
+    __builtin_memcpy(&value, address, 16);
+    return value;
+}
+
+/* sq: writes a quadword. */
+static inline void x1_quadword_store(void *address, x1_quadword value) {
+    __builtin_memcpy(address, &value, 16);
+}
+
+/* The address a number of bytes after another. */
+static inline const void *x1_offset_const(const void *address, size_t bytes) {
+    return (const unsigned char *)address + bytes;
+}
+
+static inline void *x1_offset(void *address, size_t bytes) {
+    return (unsigned char *)address + bytes;
+}
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif
