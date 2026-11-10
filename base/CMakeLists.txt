@@ -1,4 +1,18 @@
 # The base: infrastructure and services behind C interfaces.
+
+# Shader sources are embedded as string constants.
+set(ZOHAR_SHADER_SOURCES)
+foreach(shader draw present)
+    set(_in "${CMAKE_CURRENT_SOURCE_DIR}/render/gpu/shaders/${shader}.wgsl")
+    set(_out "${CMAKE_CURRENT_BINARY_DIR}/shaders/${shader}.wgsl.cpp")
+    add_custom_command(OUTPUT "${_out}"
+        COMMAND ${CMAKE_COMMAND} -DINPUT=${_in} -DOUTPUT=${_out} -DNAME=zr_gpu_shader_${shader}
+                -P "${PROJECT_SOURCE_DIR}/cmake/EmbedText.cmake"
+        DEPENDS "${_in}" "${PROJECT_SOURCE_DIR}/cmake/EmbedText.cmake"
+        VERBATIM)
+    list(APPEND ZOHAR_SHADER_SOURCES "${_out}")
+endforeach()
+
 add_library(zohar_base STATIC
     infra/log/zlog.cpp
     infra/cfg/zcfg.cpp
@@ -7,6 +21,8 @@ add_library(zohar_base STATIC
     services/disc/zd_compressed.cpp
     services/fs/zpk.cpp
     services/fs/zfs.cpp
+    render/gpu/zr_gpu.cpp
+    ${ZOHAR_SHADER_SOURCES}
 )
 target_include_directories(zohar_base PUBLIC include)
-target_link_libraries(zohar_base PRIVATE zohar_warnings zohar_toml zohar_xxhash zohar_zstd zohar_lz4 zohar_chdr SDL3::SDL3)
+target_link_libraries(zohar_base PRIVATE zohar_warnings zohar_toml zohar_xxhash zohar_zstd zohar_lz4 zohar_chdr zohar_wgpu SDL3::SDL3)

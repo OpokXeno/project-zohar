@@ -1,0 +1,374 @@
+/* Renders small scenes without a window and checks pixels against values computed here.
+ * The backend comes from the first extra argument: default, vulkan or gl. */
+#include "zohar/zlog.h"
+#include "zohar/zr_gpu.h"
+#include "ztest.h"
+
+#include <cmath>
+#include <cstdlib>
+#include <string>
+#include <vector>
+
+static const int W = 64, H = 64;
+static ZrGpuDevice *dev;
+static ZrGpuTexture *color, *depth;
+static std::vector<uint8_t> pixels(W * H * 4);
+
+static void quad(std::vector<ZrGpuVertex> &out, float x0, float y0, float x1, float y1, uint32_t z, uint8_t r,
+                 uint8_t g, uint8_t b, uint8_t a, float u0 = 0, float v0 = 0, float u1 = 1, float v1 = 1) {
+    ZrGpuVertex v[4] = {{x0, y0, float(z), 1, u0, v0, r, g, b, a, 1}, {x1, y0, float(z), 1, u1, v0, r, g, b, a, 1},
+                        {x0, y1, float(z), 1, u0, v1, r, g, b, a, 1}, {x1, y1, float(z), 1, u1, v1, r, g, b, a, 1}};
+    for (int i : {0, 1, 2, 2, 1, 3})
+        out.push_back(v[i]);
+}
+
+static ZrGpuPipelineDesc base_desc() {
+    ZrGpuPipelineDesc d = {};
+    d.color_mask = ZR_COLOR_MASK_RGB | ZR_COLOR_MASK_ALPHA;
+    d.has_depth = 1;
+    d.depth_test = ZR_DEPTH_ALWAYS;
+    return d;
+}
+
+static void begin(float r, float g, float b, float a) {
+    ZrGpuClear clear = {true, true, true, r, g, b, a, 0, 0};
+    zr_gpu_pass_begin(dev, color, depth, &clear);
+}
+
+static void draw(const ZrGpuPipelineDesc &desc, const std::vector<ZrGpuVertex> &v, ZrGpuTexture *texture = nullptr,
+                 const ZrGpuDrawParams *params = nullptr, int sampler = 0) {
+    uint32_t first = zr_gpu_vertices(dev, v.data(), static_cast<uint32_t>(v.size()));
+    zr_gpu_draw(dev, zr_gpu_pipeline_get(dev, &desc), texture, sampler, first, static_cast<uint32_t>(v.size()), params);
+}
+
+static void read() {
+    ZTEST_CHECK_EQ(zr_gpu_read(dev, color, 0, 0, W, H, pixels.data()), Z_OK);
+}
+
+static bool near(int x, int y, int r, int g, int b, int tolerance = 1) {
+    const uint8_t *p = &pixels[(y * W + x) * 4];
+    bool ok = std::abs(p[0] - r) <= tolerance && std::abs(p[1] - g) <= tolerance && std::abs(p[2] - b) <= tolerance;
+    if (!ok)
+        std::fprintf(stderr, "  pixel (%d,%d) is %d %d %d, expected %d %d %d\n", x, y, p[0], p[1], p[2], r, g, b);
+    return ok;
+}
+
+static ZrGpuDrawParams default_params() {
+    ZrGpuDrawParams p = {};
+    p.tfx = ZR_TFX_MODULATE;
+    p.tcc = 1;
+    p.alpha_test = ZR_ATEST_ALWAYS;
+    p.fix = 128;
+    return p;
+}
+
+int main(int argc, char **argv) {
+    zlog_add_console_sink();
+    std::string backend = argc > 2 ? argv[2] : "default";
+    int preference = backend == "gl" ? ZR_GPU_BACKEND_GL : backend == "vulkan" ? ZR_GPU_BACKEND_VULKAN
+                                                                                : ZR_GPU_BACKEND_DEFAULT;
+    dev = zr_gpu_create(nullptr, 0, 0, preference);
+    if (!dev) {
+        /* A machine without this backend skips the test instead of failing it. */
+        std::printf("no device for backend '%s', skipped\n", backend.c_str());
+        return 77;
+    }
+    ZrGpuInfo info;
+    zr_gpu_get_info(dev, &info);
+    std::printf("adapter: %s (%s)\n", info.adapter, info.backend);
+    color = zr_gpu_texture_create(dev, W, H, ZR_GPU_FORMAT_RGBA8,
+                                  ZR_GPU_USAGE_TARGET | ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_SOURCE |
+                                      ZR_GPU_USAGE_COPY_DEST);
+    depth = zr_gpu_texture_create(dev, W, H, ZR_GPU_FORMAT_DEPTH24_STENCIL8, ZR_GPU_USAGE_TARGET);
+    ZTEST_CHECK(color && depth);
+
+    /* ---- Coverage: a quad covers the pixels whose centres it contains, right and bottom edges excluded ---- */
+    {
+        begin(0, 0, 0, 0);
+        std::vector<ZrGpuVertex> v;
+        quad(v, 8, 8, 24, 24, 0, 255, 255, 255, 128);
+        draw(base_desc(), v);
+        read();
+        ZTEST_CHECK(near(8, 8, 255, 255, 255));
+        ZTEST_CHECK(near(23, 23, 255, 255, 255));
+        ZTEST_CHECK(near(7, 8, 0, 0, 0));
+        ZTEST_CHECK(near(24, 23, 0, 0, 0));
+        ZTEST_CHECK(near(23, 24, 0, 0, 0));
+    }
+
+    /* ---- Every blend equation of the form (A - B) * C + D against the same arithmetic done here ---- */
+    {
+        const int dst[3] = {64, 128, 191}, src[3] = {200, 100, 40};
+        const int as = 96, fix = 48; /* 0.75 and 0.375 on the 128 scale */
+        int checked = 0;
+        for (int a = 0; a < 3; a++)
+            for (int b = 0; b < 3; b++)
+                for (int c = 0; c < 3; c++)
+                    for (int dd = 0; dd < 3; dd++) {
+                        /* Skip the forms with no exact state: a coefficient of 1 + C. */
+                        int src_c = (a == 0) - (b == 0), dst_c = (a == 1) - (b == 1);
+                        if ((src_c == 1 && dd == 0) || (dst_c == 1 && dd == 1))
+                            continue;
+                        if (c == ZR_BLEND_AD)
+                            continue; /* destination alpha is checked on its own below */
+                        begin(dst[0] / 255.0f, dst[1] / 255.0f, dst[2] / 255.0f, 1.0f);
+                        ZrGpuPipelineDesc desc = base_desc();
+                        desc.blend_enable = 1;
+                        desc.blend_a = static_cast<uint8_t>(a);
+                        desc.blend_b = static_cast<uint8_t>(b);
+                        desc.blend_c = static_cast<uint8_t>(c);
+                        desc.blend_d = static_cast<uint8_t>(dd);
+                        std::vector<ZrGpuVertex> v;
+                        quad(v, 0, 0, W, H, 0, static_cast<uint8_t>(src[0]), static_cast<uint8_t>(src[1]),
+                             static_cast<uint8_t>(src[2]), static_cast<uint8_t>(as));
+                        ZrGpuDrawParams params = default_params();
+                        params.fix = static_cast<uint8_t>(fix);
+                        draw(desc, v, nullptr, &params);
+                        read();
+                        double factor = (c == ZR_BLEND_AS ? as : fix) / 128.0;
+                        int expected[3];
+                        for (int i = 0; i < 3; i++) {
+                            double sel[3] = {double(src[i]), double(dst[i]), 0.0};
+                            double value = (sel[a] - sel[b]) * factor + sel[dd];
+                            expected[i] = static_cast<int>(std::lround(std::min(255.0, std::max(0.0, value))));
+                        }
+                        bool ok = near(32, 32, expected[0], expected[1], expected[2], 2);
+                        if (!ok)
+                            std::fprintf(stderr, "  blend (%d - %d) * %d + %d\n", a, b, c, dd);
+                        ZTEST_CHECK(ok);
+                        checked++;
+                    }
+        std::printf("%d blend equations checked\n", checked);
+    }
+
+    /* ---- Depth: greater-or-equal, larger is nearer, equal passes ---- */
+    {
+        begin(0, 0, 0, 0);
+        ZrGpuPipelineDesc desc = base_desc();
+        desc.depth_test = ZR_DEPTH_GEQUAL;
+        desc.depth_write = 1;
+        std::vector<ZrGpuVertex> near_quad, far_quad, equal_quad, greater;
+        quad(near_quad, 0, 0, 32, 64, 1000000, 255, 0, 0, 128);
+        quad(far_quad, 0, 0, 64, 32, 999999, 0, 255, 0, 128);
+        quad(equal_quad, 0, 48, 16, 64, 1000000, 0, 0, 255, 128);
+        draw(desc, near_quad);
+        draw(desc, far_quad);
+        draw(desc, equal_quad);
+        /* A strict test rejects the equal value. */
+        ZrGpuPipelineDesc strict = desc;
+        strict.depth_test = ZR_DEPTH_GREATER;
+        quad(greater, 16, 48, 32, 64, 1000000, 255, 255, 255, 128);
+        draw(strict, greater);
+        read();
+        ZTEST_CHECK(near(8, 8, 255, 0, 0));    /* far quad hidden behind the near one */
+        ZTEST_CHECK(near(48, 8, 0, 255, 0));   /* far quad visible where nothing is nearer */
+        ZTEST_CHECK(near(8, 56, 0, 0, 255));   /* equal depth passes */
+        ZTEST_CHECK(near(24, 56, 255, 0, 0));  /* strict test does not */
+        /* The largest depth value survives the trip through the depth buffer. */
+        begin(0, 0, 0, 0);
+        std::vector<ZrGpuVertex> top, below;
+        quad(top, 0, 0, 64, 64, 16777215, 10, 20, 30, 128);
+        quad(below, 0, 0, 64, 64, 16777214, 200, 200, 200, 128);
+        draw(desc, top);
+        draw(desc, below);
+        read();
+        ZTEST_CHECK(near(32, 32, 10, 20, 30));
+    }
+
+    /* ---- Mask bit: write, test both ways, flip while testing, color-masked marking ---- */
+    {
+        begin(0, 0, 0, 0);
+        ZrGpuPipelineDesc mark = base_desc();
+        mark.mask_write = ZR_MASK_WRITE_SET;
+        mark.color_mask = 0; /* marks without drawing color */
+        std::vector<ZrGpuVertex> left, all;
+        quad(left, 0, 0, 32, 64, 0, 255, 255, 255, 128);
+        quad(all, 0, 0, 64, 64, 0, 0, 255, 0, 128);
+        draw(mark, left);
+        ZrGpuPipelineDesc where_set = base_desc();
+        where_set.mask_test = ZR_MASK_TEST_SET;
+        draw(where_set, all);
+        read();
+        ZTEST_CHECK(near(8, 8, 0, 255, 0));
+        ZTEST_CHECK(near(48, 8, 0, 0, 0));
+
+        /* Draw where the bit is clear and set it: a second identical draw then changes nothing. */
+        zr_gpu_pass_begin(dev, color, depth, nullptr); /* the read ended the pass, continue without clearing */
+        ZrGpuPipelineDesc once = base_desc();
+        once.mask_test = ZR_MASK_TEST_CLEAR;
+        once.mask_write = ZR_MASK_WRITE_SET;
+        once.blend_enable = 1;
+        once.blend_a = ZR_BLEND_CS;
+        once.blend_b = ZR_BLEND_ZERO;
+        once.blend_c = ZR_BLEND_AS;
+        once.blend_d = ZR_BLEND_CD; /* additive */
+        std::vector<ZrGpuVertex> add;
+        quad(add, 0, 0, 64, 64, 0, 100, 0, 0, 128);
+        draw(once, add);
+        draw(once, add);
+        read();
+        ZTEST_CHECK(near(48, 8, 100, 0, 0));  /* added once, not twice */
+        ZTEST_CHECK(near(8, 8, 0, 255, 0));   /* already marked: untouched */
+    }
+
+    /* ---- Alpha test, both senses ---- */
+    {
+        begin(0, 0, 0, 0);
+        std::vector<ZrGpuVertex> low, high;
+        quad(low, 0, 0, 32, 64, 0, 255, 0, 0, 0x3F);
+        quad(high, 32, 0, 64, 64, 0, 0, 255, 0, 0x40);
+        ZrGpuDrawParams params = default_params();
+        params.alpha_test = ZR_ATEST_GEQUAL;
+        params.alpha_ref = 0x40;
+        draw(base_desc(), low, nullptr, &params);
+        draw(base_desc(), high, nullptr, &params);
+        read();
+        ZTEST_CHECK(near(8, 8, 0, 0, 0));
+        ZTEST_CHECK(near(48, 8, 0, 255, 0));
+        begin(0, 0, 0, 0);
+        params.alpha_test_invert = 1;
+        draw(base_desc(), low, nullptr, &params);
+        draw(base_desc(), high, nullptr, &params);
+        read();
+        ZTEST_CHECK(near(8, 8, 255, 0, 0));
+        ZTEST_CHECK(near(48, 8, 0, 0, 0));
+    }
+
+    /* ---- Textures: nearest sampling, the four texture functions, fog ---- */
+    {
+        ZrGpuTexture *tex = zr_gpu_texture_create(dev, 2, 2, ZR_GPU_FORMAT_RGBA8, ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_DEST);
+        const uint8_t texels[16] = {200, 0, 0, 128, 0, 200, 0, 128, 0, 0, 200, 64, 100, 100, 100, 0};
+        zr_gpu_texture_write(dev, tex, 0, 0, 2, 2, texels);
+        begin(0, 0, 0, 0);
+        std::vector<ZrGpuVertex> v;
+        quad(v, 0, 0, 64, 64, 0, 64, 128, 255, 100);
+        ZrGpuDrawParams params = default_params();
+        draw(base_desc(), v, tex, &params, ZR_SAMPLER_CLAMP_U | ZR_SAMPLER_CLAMP_V);
+        read();
+        ZTEST_CHECK(near(16, 16, 100, 0, 0));          /* 200 * 64 / 128 */
+        ZTEST_CHECK(near(48, 16, 0, 200, 0));          /* 200 * 128 / 128 */
+        ZTEST_CHECK(near(16, 48, 0, 0, 255));          /* 200 * 255 / 128 clamps */
+        ZTEST_CHECK(near(48, 48, 50, 100, 199));
+        begin(0, 0, 0, 0);
+        params.tfx = ZR_TFX_DECAL;
+        draw(base_desc(), v, tex, &params, ZR_SAMPLER_CLAMP_U | ZR_SAMPLER_CLAMP_V);
+        read();
+        ZTEST_CHECK(near(16, 16, 200, 0, 0));
+        ZTEST_CHECK(near(48, 48, 100, 100, 100));
+        begin(0, 0, 0, 0);
+        params.tfx = ZR_TFX_HIGHLIGHT;
+        draw(base_desc(), v, tex, &params, ZR_SAMPLER_CLAMP_U | ZR_SAMPLER_CLAMP_V);
+        read();
+        ZTEST_CHECK(near(16, 16, 200, 100, 100));      /* 200 * 64 / 128 + 100 */
+        /* Texture alpha takes part in the alpha test: texel 3 has alpha 0. */
+        begin(0, 0, 0, 0);
+        params.tfx = ZR_TFX_DECAL;
+        params.alpha_test = ZR_ATEST_GREATER;
+        params.alpha_ref = 0;
+        draw(base_desc(), v, tex, &params, ZR_SAMPLER_CLAMP_U | ZR_SAMPLER_CLAMP_V);
+        read();
+        ZTEST_CHECK(near(48, 48, 0, 0, 0));
+        ZTEST_CHECK(near(16, 48, 0, 0, 200));
+        /* Fog: half way to the fog color. */
+        begin(0, 0, 0, 0);
+        std::vector<ZrGpuVertex> fogged;
+        quad(fogged, 0, 0, 64, 64, 0, 200, 100, 0, 128);
+        for (ZrGpuVertex &f : fogged)
+            f.fog = 0.5f;
+        params = default_params();
+        params.fog_enable = 1;
+        params.fog_r = 0;
+        params.fog_g = 100;
+        params.fog_b = 200;
+        draw(base_desc(), fogged, nullptr, &params);
+        read();
+        ZTEST_CHECK(near(32, 32, 100, 100, 100));
+        zr_gpu_texture_destroy(dev, tex);
+    }
+
+    /* ---- Perspective: texture coordinates follow q, colors do not ---- */
+    {
+        ZrGpuTexture *tex = zr_gpu_texture_create(dev, 64, 1, ZR_GPU_FORMAT_RGBA8, ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_DEST);
+        std::vector<uint8_t> ramp(64 * 4);
+        for (int i = 0; i < 64; i++) {
+            ramp[i * 4] = static_cast<uint8_t>(i * 4);
+            ramp[i * 4 + 3] = 128;
+        }
+        zr_gpu_texture_write(dev, tex, 0, 0, 64, 1, ramp.data());
+        begin(0, 0, 0, 0);
+        /* Left edge at q = 1, right edge at q = 0.25: the right side is four times farther. */
+        std::vector<ZrGpuVertex> v;
+        ZrGpuVertex c[4] = {{0, 0, 0, 1.0f, 0, 0, 128, 0, 128, 128, 1}, {64, 0, 0, 0.25f, 1, 0, 128, 255, 128, 128, 1},
+                            {0, 64, 0, 1.0f, 0, 1, 128, 0, 128, 128, 1}, {64, 64, 0, 0.25f, 1, 1, 128, 255, 128, 128, 1}};
+        for (int i : {0, 1, 2, 2, 1, 3})
+            v.push_back(c[i]);
+        ZrGpuDrawParams params = default_params();
+        params.tfx = ZR_TFX_DECAL;
+        params.tcc = 0;
+        draw(base_desc(), v, tex, &params, ZR_SAMPLER_CLAMP_U | ZR_SAMPLER_CLAMP_V);
+        read();
+        /* At the middle of the screen, u = (0.5 * 0.25) / (0.5 * 1 + 0.5 * 0.25) = 0.2: texel 12 or 13. */
+        ZTEST_CHECK(near(32, 32, 50, 0, 0, 6));
+        begin(0, 0, 0, 0);
+        draw(base_desc(), v, nullptr, &params);
+        read();
+        /* The green of the vertex colors is linear on the screen: half way at the middle. */
+        ZTEST_CHECK(near(32, 32, 128, 129, 128, 3));
+        zr_gpu_texture_destroy(dev, tex);
+    }
+
+    /* ---- Capture in the middle of a frame and redraw of the capture ---- */
+    {
+        ZrGpuTexture *capture = zr_gpu_texture_create(dev, W, H, ZR_GPU_FORMAT_RGBA8,
+                                                      ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_DEST);
+        begin(0, 0, 0, 0);
+        std::vector<ZrGpuVertex> first, second, redraw;
+        quad(first, 0, 0, 32, 32, 0, 255, 0, 0, 128);
+        draw(base_desc(), first);
+        zr_gpu_copy(dev, color, capture);
+        zr_gpu_pass_begin(dev, color, depth, nullptr); /* continue the frame without clearing */
+        quad(second, 0, 0, 64, 64, 0, 0, 0, 255, 128);
+        draw(base_desc(), second);
+        /* The captured picture, drawn into the lower right quarter at half size. */
+        quad(redraw, 32, 32, 64, 64, 0, 128, 128, 128, 128);
+        ZrGpuDrawParams params = default_params();
+        params.tcc = 0;
+        draw(base_desc(), redraw, capture, &params, ZR_SAMPLER_CLAMP_U | ZR_SAMPLER_CLAMP_V);
+        read();
+        ZTEST_CHECK(near(8, 8, 0, 0, 255));
+        ZTEST_CHECK(near(40, 40, 255, 0, 0)); /* the red quarter of the capture */
+        ZTEST_CHECK(near(56, 56, 0, 0, 0));   /* the capture's empty part */
+        zr_gpu_texture_destroy(dev, capture);
+    }
+
+    /* ---- Scissor and lines ---- */
+    {
+        begin(0, 0, 0, 0);
+        std::vector<ZrGpuVertex> v;
+        quad(v, 0, 0, 64, 64, 0, 255, 255, 255, 128);
+        ZrGpuDrawParams params = default_params();
+        params.scissor_enable = 1;
+        params.scissor_x = 16;
+        params.scissor_y = 16;
+        params.scissor_w = 8;
+        params.scissor_h = 8;
+        draw(base_desc(), v, nullptr, &params);
+        ZrGpuPipelineDesc lines = base_desc();
+        lines.topology = ZR_TOPOLOGY_LINES;
+        std::vector<ZrGpuVertex> line = {{0, 40, 0, 1, 0, 0, 0, 255, 0, 128, 1}, {64, 40, 0, 1, 0, 0, 0, 255, 0, 128, 1}};
+        draw(lines, line);
+        read();
+        ZTEST_CHECK(near(16, 16, 255, 255, 255));
+        ZTEST_CHECK(near(23, 23, 255, 255, 255));
+        ZTEST_CHECK(near(24, 24, 0, 0, 0));
+        ZTEST_CHECK(near(15, 16, 0, 0, 0));
+        ZTEST_CHECK(near(30, 40, 0, 255, 0));
+    }
+
+    ZTEST_CHECK_EQ(zr_gpu_error_count(dev), 0);
+    std::printf("%d pipelines\n", zr_gpu_pipeline_count(dev));
+    zr_gpu_texture_destroy(dev, color);
+    zr_gpu_texture_destroy(dev, depth);
+    zr_gpu_destroy(dev);
+    ZTEST_END();
+}

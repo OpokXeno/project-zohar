@@ -18,3 +18,15 @@ set_tests_properties(app_smoke test_zp PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=d
 
 zohar_test(test_x1_archive test_x1_archive.cpp)
 target_link_libraries(test_x1_archive PRIVATE zohar_x1_convert)
+
+# The device layer on each graphics path of the machine. A missing path skips its test.
+add_executable(test_zr_gpu test_zr_gpu.cpp)
+target_link_libraries(test_zr_gpu PRIVATE zohar_base zohar_warnings)
+target_include_directories(test_zr_gpu PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+foreach(backend default vulkan gl)
+    add_test(NAME test_zr_gpu_${backend} COMMAND test_zr_gpu ${CMAKE_CURRENT_BINARY_DIR} ${backend})
+    set_tests_properties(test_zr_gpu_${backend} PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
+endforeach()
+add_test(NAME test_zr_gpu_software_gl COMMAND test_zr_gpu ${CMAKE_CURRENT_BINARY_DIR} gl)
+set_tests_properties(test_zr_gpu_software_gl PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu
+    ENVIRONMENT "LIBGL_ALWAYS_SOFTWARE=1;__GLX_VENDOR_LIBRARY_NAME=mesa;__EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json")

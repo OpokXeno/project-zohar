@@ -1,0 +1,164 @@
+/* GPU device layer. Used only by the render services, the debug overlay and tools.
+ *
+ * The layer rasterises screen-space vertices. States are given under the
+ * original hardware's own terms (blend equation selectors, alpha test, the
+ * alpha mask bit) and mapped to pipeline states inside. Nothing here builds
+ * or reads hardware packets.
+ *
+ * Calls record work. The work runs at zr_gpu_flush, zr_gpu_read or
+ * zr_gpu_present. All calls are for the render thread. */
+#ifndef ZOHAR_ZR_GPU_H
+#define ZOHAR_ZR_GPU_H
+
+#include "zohar/zbase.h"
+#include "zohar/zp.h"
+
+ZOHAR_EXTERN_C_BEGIN
+
+typedef struct ZrGpuDevice ZrGpuDevice;
+typedef struct ZrGpuTexture ZrGpuTexture;
+typedef struct ZrGpuPipeline ZrGpuPipeline;
+
+enum { ZR_GPU_BACKEND_DEFAULT = 0, ZR_GPU_BACKEND_VULKAN, ZR_GPU_BACKEND_GL, ZR_GPU_BACKEND_METAL, ZR_GPU_BACKEND_DX12 };
+enum { ZR_GPU_FORMAT_RGBA8 = 0, ZR_GPU_FORMAT_DEPTH24_STENCIL8 = 1 };
+enum {
+    ZR_GPU_USAGE_SAMPLED = 1 << 0,
+    ZR_GPU_USAGE_TARGET = 1 << 1,
+    ZR_GPU_USAGE_COPY_SOURCE = 1 << 2,
+    ZR_GPU_USAGE_COPY_DEST = 1 << 3
+};
+
+/* Blend selectors, with the original's meaning: color = (A - B) * C + D. */
+enum { ZR_BLEND_CS = 0, ZR_BLEND_CD = 1, ZR_BLEND_ZERO = 2 };  /* A, B and D */
+enum { ZR_BLEND_AS = 0, ZR_BLEND_AD = 1, ZR_BLEND_FIX = 2 };   /* C */
+enum { ZR_DEPTH_ALWAYS = 0, ZR_DEPTH_GEQUAL = 1, ZR_DEPTH_GREATER = 2, ZR_DEPTH_NEVER = 3 };
+/* The mask bit: the top alpha bit of the original frame buffer, kept in the stencil buffer. */
+enum { ZR_MASK_TEST_OFF = 0, ZR_MASK_TEST_SET = 1, ZR_MASK_TEST_CLEAR = 2 };
+enum { ZR_MASK_WRITE_KEEP = 0, ZR_MASK_WRITE_SET = 1, ZR_MASK_WRITE_CLEAR = 2 };
+enum { ZR_COLOR_MASK_RGB = 1, ZR_COLOR_MASK_ALPHA = 2 };
+enum { ZR_TOPOLOGY_TRIANGLES = 0, ZR_TOPOLOGY_LINES = 1, ZR_TOPOLOGY_POINTS = 2 };
+
+typedef struct ZrGpuPipelineDesc {
+    uint8_t blend_enable;
+    uint8_t blend_a, blend_b, blend_c, blend_d;
+    uint8_t depth_test;  /* ZR_DEPTH_ */
+    uint8_t depth_write;
+    uint8_t mask_test;   /* ZR_MASK_TEST_ */
+    uint8_t mask_write;  /* ZR_MASK_WRITE_ */
+    uint8_t color_mask;  /* ZR_COLOR_MASK_ bits */
+    uint8_t topology;    /* ZR_TOPOLOGY_ */
+    uint8_t has_depth;   /* the pass has a depth and mask attachment */
+} ZrGpuPipelineDesc;
+
+/* A screen-space vertex. x and y are pixels of the target in the original's
+ * drawing coordinates (pixel centres on whole numbers). z is 0 to 16777215,
+ * larger is nearer. q is the perspective term: texture coordinates are given
+ * already divided (s/q, t/q) together with q. Use q = 1 for flat drawing. */
+typedef struct ZrGpuVertex {
+    float x, y, z, q;
+    float u, v;         /* normalised texture coordinates */
+    uint8_t r, g, b, a; /* original scale: 128 is 1.0 */
+    float fog;          /* 0 = all fog color, 1 = none */
+} ZrGpuVertex;
+
+/* Texture functions and alpha tests, numbered as in the original. */
+enum { ZR_TFX_MODULATE = 0, ZR_TFX_DECAL = 1, ZR_TFX_HIGHLIGHT = 2, ZR_TFX_HIGHLIGHT2 = 3 };
+enum {
+    ZR_ATEST_NEVER = 0, ZR_ATEST_ALWAYS = 1, ZR_ATEST_LESS = 2, ZR_ATEST_LEQUAL = 3,
+    ZR_ATEST_EQUAL = 4, ZR_ATEST_GEQUAL = 5, ZR_ATEST_GREATER = 6, ZR_ATEST_NOTEQUAL = 7
+};
+enum { ZR_SAMPLER_LINEAR = 1 << 0, ZR_SAMPLER_CLAMP_U = 1 << 1, ZR_SAMPLER_CLAMP_V = 1 << 2 };
+
+typedef struct ZrGpuDrawParams {
+    uint8_t tfx;            /* ZR_TFX_, used when a texture is given */
+    uint8_t tcc;            /* 1: the texture's alpha takes part */
+    uint8_t alpha_test;     /* ZR_ATEST_. Pixels that fail are discarded */
+    uint8_t alpha_ref;
+    uint8_t alpha_test_invert; /* discard the pixels that pass instead (second draw of a two-draw state) */
+    uint8_t fog_enable;
+    uint8_t fix;            /* blend constant, 128 is 1.0 */
+    uint8_t fog_r, fog_g, fog_b;
+    uint8_t scissor_enable;
+    int scissor_x, scissor_y, scissor_w, scissor_h;
+} ZrGpuDrawParams;
+
+typedef struct ZrGpuClear {
+    bool clear_color, clear_depth, clear_mask;
+    float r, g, b, a; /* 0..1 as stored */
+    uint32_t z;       /* 0..16777215 */
+    uint8_t mask;
+} ZrGpuClear;
+
+enum { ZR_PRESENT_NEAREST = 0, ZR_PRESENT_LINEAR = 1 };
+
+/* An overlay drawn over the presented picture, in window pixels (the debug interface). */
+typedef struct ZrGpuUiVertex {
+    float x, y, u, v;
+    uint32_t color; /* r, g, b, a bytes in memory order */
+} ZrGpuUiVertex;
+typedef struct ZrGpuUiCommand {
+    ZrGpuTexture *texture; /* null for untextured */
+    uint32_t first_index, index_count;
+    int32_t base_vertex;
+    int clip_x, clip_y, clip_w, clip_h;
+} ZrGpuUiCommand;
+typedef struct ZrGpuUiList {
+    const ZrGpuUiVertex *vertices;
+    uint32_t vertex_count;
+    const uint32_t *indices;
+    uint32_t index_count;
+    const ZrGpuUiCommand *commands;
+    uint32_t command_count;
+} ZrGpuUiList;
+
+typedef struct ZrGpuPresentDesc {
+    int filter;                           /* ZR_PRESENT_ */
+    int dest_x, dest_y, dest_w, dest_h;   /* rectangle of the window in pixels, 0 size = whole window */
+    const ZrGpuUiList *ui;                /* may be null */
+} ZrGpuPresentDesc;
+
+typedef struct ZrGpuInfo {
+    char adapter[128];
+    char backend[16];
+    uint32_t max_texture_size;
+} ZrGpuInfo;
+
+/* Creates the device. With a native window the device can present. With null it is headless. */
+ZrGpuDevice *zr_gpu_create(const ZpNativeHandle *native_window, int width, int height, int backend_preference);
+void zr_gpu_destroy(ZrGpuDevice *d);
+void zr_gpu_get_info(ZrGpuDevice *d, ZrGpuInfo *out);
+/* Number of errors the graphics library reported since creation. */
+uint64_t zr_gpu_error_count(ZrGpuDevice *d);
+void zr_gpu_resize(ZrGpuDevice *d, int width, int height);
+void zr_gpu_set_vsync(ZrGpuDevice *d, bool enabled);
+
+ZrGpuTexture *zr_gpu_texture_create(ZrGpuDevice *d, int width, int height, int format, int usage);
+void zr_gpu_texture_destroy(ZrGpuDevice *d, ZrGpuTexture *t);
+void zr_gpu_texture_size(const ZrGpuTexture *t, int *width, int *height);
+/* Writes a rectangle of RGBA pixels, row by row without padding. */
+void zr_gpu_texture_write(ZrGpuDevice *d, ZrGpuTexture *t, int x, int y, int width, int height, const void *pixels);
+
+/* Returns the pipeline for a state, creating it on first use. */
+ZrGpuPipeline *zr_gpu_pipeline_get(ZrGpuDevice *d, const ZrGpuPipelineDesc *desc);
+int zr_gpu_pipeline_count(ZrGpuDevice *d);
+
+/* Adds vertices to the frame's stream and returns the index of the first one. */
+uint32_t zr_gpu_vertices(ZrGpuDevice *d, const ZrGpuVertex *vertices, uint32_t count);
+
+void zr_gpu_pass_begin(ZrGpuDevice *d, ZrGpuTexture *color, ZrGpuTexture *depth_mask, const ZrGpuClear *clear);
+void zr_gpu_draw(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *texture, int sampler, uint32_t first_vertex,
+                 uint32_t count, const ZrGpuDrawParams *params);
+void zr_gpu_pass_end(ZrGpuDevice *d);
+/* Copies a whole texture to another of the same size and format. Not allowed inside a pass. */
+void zr_gpu_copy(ZrGpuDevice *d, ZrGpuTexture *from, ZrGpuTexture *to);
+
+/* Runs the recorded work. */
+void zr_gpu_flush(ZrGpuDevice *d);
+/* Runs the recorded work and reads RGBA pixels back. Slow: for captures and tests. */
+int zr_gpu_read(ZrGpuDevice *d, ZrGpuTexture *from, int x, int y, int width, int height, void *rgba_out);
+/* Runs the recorded work and shows the game target in the window. Z_ERROR_BUSY when the frame was skipped. */
+int zr_gpu_present(ZrGpuDevice *d, ZrGpuTexture *game_target, const ZrGpuPresentDesc *desc);
+
+ZOHAR_EXTERN_C_END
+
+#endif
