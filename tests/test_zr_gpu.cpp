@@ -375,6 +375,39 @@ int main(int argc, char **argv) {
         zr_gpu_texture_destroy(dev, capture);
     }
 
+    /* ---- One texel per pixel with point sampling: every pixel gets its own texel ---- */
+    {
+        ZrGpuTexture *tex =
+            zr_gpu_texture_create(dev, W, H, ZR_GPU_FORMAT_RGBA8, ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_DEST);
+        std::vector<uint8_t> image(W * H * 4);
+        for (int y = 0; y < H; y++)
+            for (int x = 0; x < W; x++) {
+                uint8_t *p = &image[(y * W + x) * 4];
+                p[0] = static_cast<uint8_t>(x * 4);
+                p[1] = static_cast<uint8_t>(y * 4);
+                p[2] = static_cast<uint8_t>((x ^ y) & 1 ? 255 : 0);
+                p[3] = 128;
+            }
+        zr_gpu_texture_write(dev, tex, 0, 0, W, H, image.data());
+        begin(0, 0, 0, 0);
+        std::vector<ZrGpuVertex> v;
+        /* A quarter of the picture, moved: texel (16 + i, 16 + j) lands on pixel (8 + i, 24 + j). */
+        quad(v, 8, 24, 40, 56, 0, 128, 128, 128, 128, 0.25f, 0.25f, 0.75f, 0.75f);
+        ZrGpuDrawParams params = default_params();
+        params.tfx = ZR_TFX_DECAL;
+        draw(base_desc(), v, tex, &params, ZR_SAMPLER_CLAMP_U | ZR_SAMPLER_CLAMP_V);
+        read();
+        int wrong = 0;
+        for (int j = 0; j < 32; j++)
+            for (int i = 0; i < 32; i++) {
+                const uint8_t *got = &pixels[((24 + j) * W + 8 + i) * 4];
+                const uint8_t *want = &image[((16 + j) * W + 16 + i) * 4];
+                wrong += got[0] != want[0] || got[1] != want[1] || got[2] != want[2];
+            }
+        ZTEST_CHECK_EQ(wrong, 0);
+        zr_gpu_texture_destroy(dev, tex);
+    }
+
     /* ---- Scissor and lines ---- */
     {
         begin(0, 0, 0, 0);

@@ -1002,6 +1002,7 @@ void zr_gpu_draw(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *texture, int sa
     u.target_size[0] = static_cast<float>(d->pass_color->width);
     u.target_size[1] = static_cast<float>(d->pass_color->height);
     u.target_size[2] = 0.5f;
+    u.target_size[3] = (texture && !(sampler & ZR_SAMPLER_LINEAR)) ? 1.0f / 32.0f : 0.0f;
     u.fog_color[0] = params->fog_r / 255.0f;
     u.fog_color[1] = params->fog_g / 255.0f;
     u.fog_color[2] = params->fog_b / 255.0f;

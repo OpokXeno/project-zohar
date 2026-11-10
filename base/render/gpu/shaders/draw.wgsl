@@ -2,7 +2,7 @@
 // alpha test and fog. Alpha values are on the original scale: 128 is 1.0.
 
 struct Draw {
-    target_size: vec4f,   // width, height, pixel centre offset, unused
+    target_size: vec4f,   // width, height, pixel centre offset, point sampling bias in texels
     fog_color: vec4f,     // rgb, and FIX / 128 in a
     modes: vec4u,         // texture function, texture alpha flag, alpha test, alpha reference
     flags: vec4u,         // textured, fog, invert alpha test, premultiply (1 by alpha, 2 by FIX)
@@ -57,7 +57,11 @@ fn alpha_passes(mode: u32, alpha: f32, reference: f32) -> bool {
 
 @fragment
 fn fs_main(in: VertexOut) -> @location(0) vec4f {
-    let texel = textureSample(tex, samp, in.uv);
+    // With point sampling the original takes the texel that contains the coordinate, and its
+    // coordinates have sixteenth-of-a-texel steps. Drawing one texel per pixel puts every sample
+    // exactly on a texel border here, so a bias of a thirty-second of a texel settles the choice.
+    let bias = vec2f(draw.target_size.w) / vec2f(textureDimensions(tex));
+    let texel = textureSample(tex, samp, in.uv + bias);
     // Vertex color and texel alpha as 0..255 values.
     let cf = in.color.rgb * 255.0;
     let af = in.color.a * 255.0;
