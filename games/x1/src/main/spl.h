@@ -27,7 +27,7 @@ typedef struct SplineState {
     float coefficients[3][96];
 } SplineState;
 
-/* Five 128-byte float tables at the start of EE scratchpad memory. */
+/* Five 128-byte float tables that the cardinal spline set-up works in. */
 struct SplineWorkspace {
     float interval[32];
     float slope[32];

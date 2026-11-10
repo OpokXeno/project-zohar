@@ -24,7 +24,18 @@
 #define SEQ_USE_CHANNEL_MASK 0x100
 #define SEQ_HANDLER_COUNT 4
 
-/* Spline channel of a sequence entry (near_dir.c and chr.c read it at +0x38/+0xb8/+0x1b8). */
+/*
+ * The sequence table is a runtime structure: its entries hold real pointers and
+ * no code may assume the offset of a member. The offsets in the comments below
+ * are those of the original program, where a pointer had 4 bytes and an entry
+ * 0x260, and are kept as a reference to it only.
+ */
+
+/* A sequence handler: called once a frame with the actor whose entry holds it. */
+typedef void (*ActSequenceHandler)(struct Actor *x1_actor);
+
+/* Spline channel of a sequence entry (the move, rotation and scale channels have this form
+ * when a spline drives them). */
 typedef struct {
     void *spline;
     short frame;
@@ -33,31 +44,24 @@ typedef struct {
 } SplineTrack;
 
 /*
- * The actSequence entry head. `flags` and `state_flags` are the two words
- * every function below reads; ACT_initSequenceAt additionally clears six
- * more words of the same entry when it (re)starts a slot:
+ * The head of an actSequence entry.
  *
- *   +0x0c cleared_on_init
- *                    one word ACT_initSequenceAt clears; no function in this
- *                    TU reads it, so nothing beyond that is evidenced.
- *   +0x14 cleared_on_init_run[4]
- *                    four consecutive words (+0x14/+0x18/+0x1c/+0x20)
- *                    ACT_initSequenceAt clears the same way, otherwise
- *                    unread here.
- *   +0x24 handler[4] the sequence's four handler slots: ACT_updateSequence
- *                    walks +0x24..+0x30 and calls whichever of the four is
- *                    non-null with the actor (0x0030abe8..0x0030ac18,
- *                    src/main/chr.h's SEQ_HANDLER family names the same
- *                    layout), and SEQ_scale installs SEQ_scale itself into
- *                    the scale channel's own handler slot the same way
- *                    (main/tu248). ACT_initSequenceAt clears all four.
- *
- * +0x08 channel_mask
- *                    the spline natives in chr.c select their channel group
- *                    here (SequenceState's view of this entry).
- *
- * +0x10 is between evidenced words and untouched by every function in this
- * TU, so it stays an unmodeled gap.
+ *   flags         the channels that have been started (SEQ_CHANNEL bits) and
+ *                 SEQ_USE_CHANNEL_MASK.
+ *   state_flags   the channels that are still running. A handler clears its bit
+ *                 when it reaches its goal.
+ *   channel_mask  the channels a waiting script thread waits for: with
+ *                 SEQ_USE_CHANNEL_MASK, ACT_updateSequence clears the actor's
+ *                 busy flag once none of these runs.
+ *   cleared_on_init
+ *                 the start mode Chr.start stores.
+ *   cleared_on_init_run[4]
+ *                 four words ACT_initSequenceAt clears. Chr.start keeps the
+ *                 script method of the Chr's thread in the first.
+ *   handler[4]    the four handler slots: movement, rotation, motion and scale.
+ *                 A slot holds the address of an ActSequenceHandler or null.
+ *                 The slots are data pointers because their users store
+ *                 handlers declared with different parameter lists.
  */
 typedef struct SequenceState {
     u32 flags;
@@ -102,7 +106,7 @@ typedef struct RotationTrack {
     float step[3];
 } RotationTrack;
 
-/* The scale track of a sequence entry (+0x1b8): per-axis frame counts, then
+/* The scale track of a sequence entry: per-axis frame counts, then
  * the start, goal and per-frame step SEQ_scale walks the actor's scale
  * through. */
 typedef struct ScaleTrack {
@@ -119,13 +123,13 @@ typedef struct ScaleTrack {
 typedef struct ActSequenceEntry {
     SequenceState state;
     u32 frame_counter;
-    /* +0x38: the movement channel (SEQ_move) or, in the spline form, the spline channel. */
+    /* The movement channel (SEQ_move) or, in the spline form, the spline channel. */
     union {
         SplineTrack spline;
         MoveTrack move;
     } move_channel;
     u8 unmodeled_68[0xb8 - 0x68];
-    /* +0xb8: the rotation channel (SEQ_rotate) or, in the spline form, the spline channel. */
+    /* The rotation channel (SEQ_rotate) or, in the spline form, the spline channel. */
     union {
         SplineTrack spline;
         RotationTrack rotation;
@@ -133,7 +137,7 @@ typedef struct ActSequenceEntry {
     u8 unmodeled_104[0x138 - 0x104];
     MotionTrack motion;
     u8 unmodeled_158[0x1b8 - 0x158];
-    /* +0x1b8: the scale channel (SEQ_scale) or, in the spline form, the spline channel. */
+    /* The scale channel (SEQ_scale) or, in the spline form, the spline channel. */
     union {
         SplineTrack spline;
         ScaleTrack scale;
@@ -145,7 +149,7 @@ typedef struct ActSequenceEntry {
     u8 unmodeled_250[0x260 - 0x250];
 } ActSequenceEntry;
 
-/* The original array at 0x0046f460 has 64 records, totaling 0x9800 bytes. */
+/* One entry per actor, selected by Actor.number. */
 extern ActSequenceEntry x1_actSequence[ACTOR_COUNT];
 
 /* Functions and data used by other translation units. */

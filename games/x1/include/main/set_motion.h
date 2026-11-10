@@ -2,6 +2,8 @@
 #define INCLUDE_MAIN_SET_MOTION_H
 
 #include "shared.h"
+#include "main/Undulate.h"
+#include "main/act_1.h"
 
 /* Functions and data used by other translation units. */
 extern float x1_LocaterAngle[16];
@@ -9,13 +11,13 @@ extern x1_s64 x1_EneTerritoryID[20];
 extern short x1_EfTab_Code[];
 extern short x1_EfTab_Intr[];
 extern float x1_EfTab_Scal[];
-extern UnduTestStorage x1_UnduTest;
+extern UnduParam x1_UnduTest;
 extern UnduParam x1_UnduTemp;
 extern short x1_EfTab_Loop[15];
-void x1_Check_Encount(EncountActor *enemy, signed char enable, signed char command);
+void x1_Check_Encount(struct Actor *enemy, signed char enable, signed char command);
 short x1_Get_DefaultMotion(struct Actor *x1_actor, short motion_number);
 extern void x1_Set_Motion(struct Actor *x1_actor, int motion, unsigned int mode);
-void x1_Homing_Search(ActorEnemyDetectView *enemy);
+void x1_Homing_Search(struct Actor *enemy);
 extern void x1_Homing_Add(int actor_index, float x, float y, float z, short target_index);
 void x1_Actor_LookAt(struct Actor *viewer);
 extern void x1_Check_Discovery(struct Actor *enemy);
@@ -32,6 +34,6 @@ int x1_Actor_LookAt_Release(struct Actor *x1_actor, signed char duration);
 extern void x1_EnemySound(struct Actor *x1_actor, short sound_index, signed char play, signed char ignore_se_type);
 void x1_Actor_LookAt_Init(struct Actor *x1_actor);
 void x1_EnemySound_StopAll(signed char which);
-void x1_Enemy_FindByEar(ActorEnemyDetectView *enemy, const Vector4 *sound_position);
+void x1_Enemy_FindByEar(struct Actor *enemy, const Vector4 *sound_position);
 
 #endif /* INCLUDE_MAIN_SET_MOTION_H */

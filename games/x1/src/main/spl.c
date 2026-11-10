@@ -151,7 +151,10 @@ void x1_SPL_init2(SplineState *spline, int interpolation_mode, float *samples, i
 
 /* Builds the cardinal spline terms (linear, quadratic, cubic) of every component from the samples. */
 static void SPL_cardinalInit(SplineState *spline) {
-    struct SplineWorkspace *workspace = (struct SplineWorkspace *)SCRATCHPAD_BASE;
+    /* The original kept these tables in the processor's scratchpad memory. Only the
+     * calling thread uses them during one call. */
+    static struct SplineWorkspace workspace_storage;
+    struct SplineWorkspace *workspace = &workspace_storage;
     float *next_curvature_cell;
     int component = 0;
     float *linear = spline->coefficients[SPL_LINEAR_TERM];
