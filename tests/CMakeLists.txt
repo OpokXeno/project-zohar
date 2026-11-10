@@ -8,6 +8,7 @@ endfunction()
 zohar_test(test_zlog test_zlog.cpp)
 zohar_test(test_zcfg test_zcfg.cpp)
 zohar_test(test_zp test_zp.cpp)
+zohar_test(test_zd test_zd.cpp)
 
 # The program starts, opens a hidden window, runs three frames and ends.
 add_test(NAME app_smoke COMMAND zohar --smoke-test --data-dir ${CMAKE_CURRENT_BINARY_DIR}/app_smoke_root)

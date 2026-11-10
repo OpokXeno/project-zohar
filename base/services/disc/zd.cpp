@@ -1,0 +1,443 @@
+#include "zd_internal.h"
+
+#include "zohar/zlog.h"
+
+#include <xxhash.h>
+
+#include <algorithm>
+#include <cctype>
+#include <cstring>
+#include <filesystem>
+#include <mutex>
+#include <system_error>
+#include <vector>
+
+#ifdef _WIN32
+#define zd_fseek _fseeki64
+#define zd_ftell _ftelli64
+#else
+#define zd_fseek fseeko
+#define zd_ftell ftello
+#endif
+
+namespace zd {
+
+File::~File() {
+    if (file_)
+        std::fclose(file_);
+}
+
+bool File::open(const char *path) {
+    file_ = std::fopen(path, "rb");
+    if (!file_)
+        return false;
+    zd_fseek(file_, 0, SEEK_END);
+    size_ = static_cast<uint64_t>(zd_ftell(file_));
+    return true;
+}
+
+bool File::read_at(uint64_t offset, void *out, size_t size) {
+    if (offset + size > size_)
+        return false;
+    if (zd_fseek(file_, static_cast<int64_t>(offset), SEEK_SET) != 0)
+        return false;
+    return std::fread(out, 1, size, file_) == size;
+}
+
+namespace {
+
+class RawIso final : public SectorSource {
+  public:
+    File file;
+    int kind() const override { return ZD_KIND_ISO; }
+    uint64_t sector_count() const override { return file.size() / ZD_SECTOR_SIZE; }
+    int read(uint64_t lba, uint32_t count, void *out) override {
+        return file.read_at(lba * ZD_SECTOR_SIZE, out, static_cast<size_t>(count) * ZD_SECTOR_SIZE) ? Z_OK
+                                                                                                    : Z_ERROR_IO;
+    }
+};
+
+} // namespace
+
+std::unique_ptr<SectorSource> open_raw_iso(const char *path, int *error) {
+    auto iso = std::make_unique<RawIso>();
+    if (!iso->file.open(path)) {
+        *error = Z_ERROR_NOT_FOUND;
+        return nullptr;
+    }
+    return iso;
+}
+
+} // namespace zd
+
+namespace {
+
+uint32_t read_u32(const uint8_t *p) {
+    return static_cast<uint32_t>(p[0]) | (static_cast<uint32_t>(p[1]) << 8) | (static_cast<uint32_t>(p[2]) << 16) |
+           (static_cast<uint32_t>(p[3]) << 24);
+}
+
+std::string upper(std::string s) {
+    for (char &c : s)
+        c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    return s;
+}
+
+/* Splits a path into upper-case components without version suffixes. */
+std::vector<std::string> split_path(const char *path) {
+    std::vector<std::string> parts;
+    std::string current;
+    for (const char *p = path;; p++) {
+        if (*p == '/' || *p == '\\' || *p == '\0') {
+            if (!current.empty()) {
+                size_t semi = current.find(';');
+                if (semi != std::string::npos)
+                    current.resize(semi);
+                parts.push_back(upper(current));
+                current.clear();
+            }
+            if (*p == '\0')
+                break;
+        } else {
+            current += *p;
+        }
+    }
+    return parts;
+}
+
+struct Entry {
+    std::string name; /* as stored, without the version suffix */
+    ZdExtent extent;
+};
+
+} // namespace
+
+struct ZdDisc {
+    std::mutex mutex;
+    std::unique_ptr<zd::SectorSource> source; /* null for a folder */
+    std::filesystem::path folder;
+    std::vector<std::filesystem::path> folder_files; /* indexed by ZdExtent.location */
+    ZdDiscInfo info = {};
+    ZdExtent root = {};
+    /* The second layer of a two-layer image has its own volume, with positions
+     * counted from the layer's start. Its root is listed together with the first. */
+    ZdExtent second_root = {};
+
+    int read_dir(const ZdExtent &dir, std::vector<Entry> &out);
+    int find(const char *path, ZdExtent *out);
+    int read(const ZdExtent &extent, uint64_t offset, void *out, size_t size);
+};
+
+int ZdDisc::read_dir(const ZdExtent &dir, std::vector<Entry> &out) {
+    if (!source) {
+        std::error_code ec;
+        const std::filesystem::path &base = dir.location == UINT64_MAX ? folder : folder_files[dir.location];
+        for (const auto &item : std::filesystem::directory_iterator(base, ec)) {
+            Entry e;
+            e.name = item.path().filename().string();
+            e.extent.is_directory = item.is_directory(ec);
+            /* Symbolic links to directories are not followed: an extracted tree may link to itself. */
+            if (item.is_symlink(ec) && e.extent.is_directory)
+                continue;
+            e.extent.size = e.extent.is_directory ? 0 : static_cast<uint64_t>(item.file_size(ec));
+            e.extent.location = folder_files.size();
+            folder_files.push_back(item.path());
+            out.push_back(std::move(e));
+        }
+        return ec ? Z_ERROR_IO : Z_OK;
+    }
+
+    if (dir.size > (64u << 20))
+        return Z_ERROR_CORRUPT;
+    std::vector<uint8_t> data((dir.size + ZD_SECTOR_SIZE - 1) / ZD_SECTOR_SIZE * ZD_SECTOR_SIZE);
+    int result = source->read(dir.location, static_cast<uint32_t>(data.size() / ZD_SECTOR_SIZE), data.data());
+    if (result != Z_OK)
+        return result;
+    /* A directory of the second layer holds positions relative to that layer. */
+    const uint64_t layer_base = (info.layer_break != 0 && dir.location >= info.layer_break) ? info.layer_break : 0;
+    size_t pos = 0;
+    while (pos < data.size()) {
+        uint8_t length = data[pos];
+        if (length == 0) {
+            /* Records do not cross sectors. The rest of this sector is padding. */
+            pos = (pos / ZD_SECTOR_SIZE + 1) * ZD_SECTOR_SIZE;
+            continue;
+        }
+        if (length < 34 || pos + length > data.size())
+            return Z_ERROR_CORRUPT;
+        const uint8_t *record = &data[pos];
+        uint8_t name_length = record[32];
+        if (33u + name_length > length)
+            return Z_ERROR_CORRUPT;
+        pos += length;
+        /* Names 0x00 and 0x01 are the directory itself and its parent. */
+        if (name_length == 1 && record[33] <= 1)
+            continue;
+        Entry e;
+        e.name.assign(reinterpret_cast<const char *>(record + 33), name_length);
+        size_t semi = e.name.find(';');
+        if (semi != std::string::npos)
+            e.name.resize(semi);
+        if (!e.name.empty() && e.name.back() == '.')
+            e.name.pop_back();
+        e.extent.location = read_u32(record + 2) + record[1] + layer_base;
+        e.extent.size = read_u32(record + 10);
+        e.extent.is_directory = (record[25] & 2) != 0;
+        out.push_back(std::move(e));
+    }
+    if (second_root.is_directory && dir.location == root.location)
+        return read_dir(second_root, out);
+    return Z_OK;
+}
+
+int ZdDisc::find(const char *path, ZdExtent *out) {
+    ZdExtent current = root;
+    for (const std::string &part : split_path(path)) {
+        if (!current.is_directory)
+            return Z_ERROR_NOT_FOUND;
+        std::vector<Entry> entries;
+        int result = read_dir(current, entries);
+        if (result != Z_OK)
+            return result;
+        bool found = false;
+        for (const Entry &e : entries) {
+            if (upper(e.name) == part) {
+                current = e.extent;
+                found = true;
+                break;
+            }
+        }
+        if (!found)
+            return Z_ERROR_NOT_FOUND;
+    }
+    *out = current;
+    return Z_OK;
+}
+
+int ZdDisc::read(const ZdExtent &extent, uint64_t offset, void *out, size_t size) {
+    if (offset > extent.size || size > extent.size - offset)
+        return Z_ERROR_RANGE;
+    if (size == 0)
+        return Z_OK;
+    if (!source) {
+        if (extent.location >= folder_files.size())
+            return Z_ERROR_INVALID_ARGUMENT;
+        zd::File file;
+        if (!file.open(folder_files[extent.location].string().c_str()))
+            return Z_ERROR_IO;
+        return file.read_at(offset, out, size) ? Z_OK : Z_ERROR_IO;
+    }
+    uint8_t *dst = static_cast<uint8_t *>(out);
+    uint64_t lba = extent.location + offset / ZD_SECTOR_SIZE;
+    size_t in_sector = static_cast<size_t>(offset % ZD_SECTOR_SIZE);
+    uint8_t sector[ZD_SECTOR_SIZE];
+    /* Leading partial sector. */
+    if (in_sector != 0) {
+        int result = source->read(lba, 1, sector);
+        if (result != Z_OK)
+            return result;
+        size_t n = std::min(size, static_cast<size_t>(ZD_SECTOR_SIZE) - in_sector);
+        std::memcpy(dst, sector + in_sector, n);
+        dst += n;
+        size -= n;
+        lba++;
+    }
+    /* Whole sectors, in runs that keep the count inside 32 bits. */
+    while (size >= ZD_SECTOR_SIZE) {
+        uint32_t count = static_cast<uint32_t>(std::min<uint64_t>(size / ZD_SECTOR_SIZE, 1u << 16));
+        int result = source->read(lba, count, dst);
+        if (result != Z_OK)
+            return result;
+        dst += static_cast<size_t>(count) * ZD_SECTOR_SIZE;
+        size -= static_cast<size_t>(count) * ZD_SECTOR_SIZE;
+        lba += count;
+    }
+    if (size > 0) {
+        int result = source->read(lba, 1, sector);
+        if (result != Z_OK)
+            return result;
+        std::memcpy(dst, sector, size);
+    }
+    return Z_OK;
+}
+
+namespace {
+
+void trim_right(char *text) {
+    size_t n = std::strlen(text);
+    while (n > 0 && (text[n - 1] == ' ' || text[n - 1] == '\r' || text[n - 1] == '\n'))
+        text[--n] = '\0';
+}
+
+/* Reads the boot executable's name from SYSTEM.CNF: "BOOT2 = cdrom0:\NAME;1". */
+void read_boot_file(ZdDisc *disc) {
+    ZdExtent cnf;
+    if (disc->find("SYSTEM.CNF", &cnf) != Z_OK || cnf.is_directory || cnf.size == 0 || cnf.size > 4096)
+        return;
+    std::string text(cnf.size, '\0');
+    if (disc->read(cnf, 0, text.data(), text.size()) != Z_OK)
+        return;
+    size_t at = text.find("BOOT2");
+    if (at == std::string::npos)
+        at = text.find("BOOT");
+    if (at == std::string::npos)
+        return;
+    size_t end = text.find_first_of("\r\n", at);
+    std::string line = text.substr(at, end == std::string::npos ? std::string::npos : end - at);
+    size_t start = line.find_last_of(":\\/");
+    if (start == std::string::npos)
+        start = line.find('=');
+    if (start == std::string::npos)
+        return;
+    std::string name = line.substr(start + 1);
+    size_t semi = name.find(';');
+    if (semi != std::string::npos)
+        name.resize(semi);
+    while (!name.empty() && name.front() == ' ')
+        name.erase(name.begin());
+    std::snprintf(disc->info.boot_file, sizeof(disc->info.boot_file), "%s", name.c_str());
+    trim_right(disc->info.boot_file);
+}
+
+int open_image(ZdDisc *disc) {
+    uint8_t sector[ZD_SECTOR_SIZE];
+    int result = disc->source->read(16, 1, sector);
+    if (result != Z_OK)
+        return Z_ERROR_FORMAT;
+    if (sector[0] != 1 || std::memcmp(sector + 1, "CD001", 5) != 0)
+        return Z_ERROR_FORMAT;
+    std::memcpy(disc->info.volume_id, sector + 40, 32);
+    disc->info.volume_id[32] = '\0';
+    trim_right(disc->info.volume_id);
+    disc->info.kind = disc->source->kind();
+    disc->info.sector_count = disc->source->sector_count();
+    disc->info.layer_count = 1;
+    disc->root.location = read_u32(sector + 156 + 2) + sector[156 + 1];
+    disc->root.size = read_u32(sector + 156 + 10);
+    disc->root.is_directory = true;
+
+    /* A two-layer image carries a second volume. The first volume's size counts
+     * 16 sectors more than the first layer holds, so the second layer's own
+     * descriptor (its sector 16) sits exactly at that size in the image. */
+    uint64_t volume_sectors = read_u32(sector + 80);
+    if (volume_sectors > 16 && volume_sectors + 1 <= disc->info.sector_count) {
+        uint8_t second[ZD_SECTOR_SIZE];
+        if (disc->source->read(volume_sectors, 1, second) == Z_OK && second[0] == 1 &&
+            std::memcmp(second + 1, "CD001", 5) == 0) {
+            disc->info.layer_count = 2;
+            disc->info.layer_break = volume_sectors - 16;
+            disc->second_root.location = read_u32(second + 156 + 2) + second[156 + 1] + disc->info.layer_break;
+            disc->second_root.size = read_u32(second + 156 + 10);
+            disc->second_root.is_directory = true;
+        }
+    }
+    return Z_OK;
+}
+
+} // namespace
+
+ZdDisc *zd_open(const char *path, int *error) {
+    int local_error = Z_OK;
+    if (!error)
+        error = &local_error;
+    *error = Z_OK;
+    auto disc = std::make_unique<ZdDisc>();
+    std::error_code ec;
+    if (std::filesystem::is_directory(path, ec)) {
+        disc->folder = path;
+        disc->info.kind = ZD_KIND_FOLDER;
+        disc->info.layer_count = 1;
+        disc->root.location = UINT64_MAX;
+        disc->root.is_directory = true;
+        read_boot_file(disc.get());
+        return disc.release();
+    }
+    /* Try the compressed forms first: each recognizes its own magic value. */
+    disc->source = zd::open_chd(path, error);
+    if (!disc->source && *error == Z_ERROR_FORMAT)
+        disc->source = zd::open_cso(path, error);
+    if (!disc->source && *error == Z_ERROR_FORMAT)
+        disc->source = zd::open_raw_iso(path, error);
+    if (!disc->source)
+        return nullptr;
+    *error = open_image(disc.get());
+    if (*error != Z_OK)
+        return nullptr;
+    read_boot_file(disc.get());
+    return disc.release();
+}
+
+void zd_close(ZdDisc *disc) {
+    delete disc;
+}
+
+int zd_info(ZdDisc *disc, ZdDiscInfo *out) {
+    *out = disc->info;
+    return Z_OK;
+}
+
+int zd_read_sectors(ZdDisc *disc, uint64_t lba, uint32_t count, void *out) {
+    if (!disc->source)
+        return Z_ERROR_UNSUPPORTED;
+    std::lock_guard<std::mutex> lock(disc->mutex);
+    if (lba + count > disc->source->sector_count())
+        return Z_ERROR_RANGE;
+    return disc->source->read(lba, count, out);
+}
+
+int zd_find_file(ZdDisc *disc, const char *iso_path, ZdExtent *out) {
+    std::lock_guard<std::mutex> lock(disc->mutex);
+    return disc->find(iso_path, out);
+}
+
+int zd_read(ZdDisc *disc, const ZdExtent *extent, uint64_t offset, void *out, size_t size) {
+    std::lock_guard<std::mutex> lock(disc->mutex);
+    return disc->read(*extent, offset, out, size);
+}
+
+int zd_list(ZdDisc *disc, const char *iso_path, ZdListCallback callback, void *user) {
+    std::vector<Entry> entries;
+    {
+        std::lock_guard<std::mutex> lock(disc->mutex);
+        ZdExtent dir;
+        int result = disc->find(iso_path ? iso_path : "", &dir);
+        if (result != Z_OK)
+            return result;
+        if (!dir.is_directory)
+            return Z_ERROR_INVALID_ARGUMENT;
+        result = disc->read_dir(dir, entries);
+        if (result != Z_OK)
+            return result;
+    }
+    std::sort(entries.begin(), entries.end(), [](const Entry &a, const Entry &b) { return a.name < b.name; });
+    for (const Entry &e : entries)
+        callback(user, e.name.c_str(), &e.extent);
+    return Z_OK;
+}
+
+int zd_hash_file(ZdDisc *disc, const char *iso_path, uint8_t out[16]) {
+    ZdExtent extent;
+    int result = zd_find_file(disc, iso_path, &extent);
+    if (result != Z_OK)
+        return result;
+    if (extent.is_directory)
+        return Z_ERROR_INVALID_ARGUMENT;
+    XXH3_state_t *state = XXH3_createState();
+    XXH3_128bits_reset(state);
+    std::vector<uint8_t> buffer(1u << 20);
+    for (uint64_t offset = 0; offset < extent.size;) {
+        size_t n = static_cast<size_t>(std::min<uint64_t>(buffer.size(), extent.size - offset));
+        result = zd_read(disc, &extent, offset, buffer.data(), n);
+        if (result != Z_OK) {
+            XXH3_freeState(state);
+            return result;
+        }
+        XXH3_128bits_update(state, buffer.data(), n);
+        offset += n;
+    }
+    XXH128_canonical_t canonical;
+    XXH128_canonicalFromHash(&canonical, XXH3_128bits_digest(state));
+    XXH3_freeState(state);
+    std::memcpy(out, canonical.digest, 16);
+    return Z_OK;
+}

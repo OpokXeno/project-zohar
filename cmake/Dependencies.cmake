@@ -102,3 +102,12 @@ add_library(zohar_imgui STATIC
 # than the pinned wgpu-native. The overlay draws through zr_gpu_ instead.
 target_include_directories(zohar_imgui PUBLIC "${imgui_SOURCE_DIR}" "${imgui_SOURCE_DIR}/backends")
 target_link_libraries(zohar_imgui PUBLIC SDL3::SDL3)
+
+# ---- xxHash ---------------------------------------------------------------
+FetchContent_Declare(xxhash
+    GIT_REPOSITORY https://github.com/Cyan4973/xxHash.git
+    GIT_TAG e626a72bc2321cd320e953a0ccf1584cad60f363 # v0.8.3
+    SOURCE_SUBDIR _none_)
+FetchContent_MakeAvailable(xxhash)
+add_library(zohar_xxhash STATIC "${xxhash_SOURCE_DIR}/xxhash.c")
+target_include_directories(zohar_xxhash PUBLIC "${xxhash_SOURCE_DIR}")

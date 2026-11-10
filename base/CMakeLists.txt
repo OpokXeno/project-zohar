@@ -3,6 +3,8 @@ add_library(zohar_base STATIC
     infra/log/zlog.cpp
     infra/cfg/zcfg.cpp
     infra/platform/zp.cpp
+    services/disc/zd.cpp
+    services/disc/zd_compressed.cpp
 )
 target_include_directories(zohar_base PUBLIC include)
-target_link_libraries(zohar_base PRIVATE zohar_warnings zohar_toml SDL3::SDL3)
+target_link_libraries(zohar_base PRIVATE zohar_warnings zohar_toml zohar_xxhash zohar_zstd SDL3::SDL3)
