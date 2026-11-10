@@ -7,6 +7,11 @@
  * color of the lighting variant. It drops the triangles the original dropped and hands the
  * rest to the frame as screen-space triangles, through the path of the 2D interface.
  *
+ * Before the transform the stage applies what the block's program applied: the blend of the
+ * shape targets, and for the skinned families the weighted sum over the joints of a vertex.
+ * After it, the face test of the passes that draw one side, and the extra strips of the
+ * programs with a separate highlight or a reflection map.
+ *
  * Matrices are 16 floats, rows first, with the translation in the last row: a point is a
  * row vector and is multiplied from the left (p' = p * M), as in the game's data.
  *
@@ -49,7 +54,11 @@ enum {
     ZR_ITEM_MATERIAL_COLOR = 1 << 0, /* material_color replaces the color of the twin's materials */
     ZR_ITEM_STATE_TEXTURE = 1 << 1,  /* the texture, filter, wrap and function of the state are used as given,
                                         with texture coordinates over the whole image */
-    ZR_ITEM_NO_FOG_VALUE = 1 << 2    /* vertices carry no fog (255) whatever the fog parameters say */
+    ZR_ITEM_NO_FOG_VALUE = 1 << 2,   /* vertices carry no fog (255) whatever the fog parameters say */
+    ZR_ITEM_NORMALIZE = 1 << 3,      /* the skinned and the highlight programs scale normals back to length 1:
+                                        the original's switch for parts and models with a scaled matrix */
+    ZR_ITEM_MIRROR_Y = 1 << 4        /* the mirror of a skinned model: with the face test of a skinned family,
+                                        the y of every skinned vertex changes its sign */
 };
 /* The arrays a block has, as the twin states them. */
 enum {
@@ -122,6 +131,11 @@ const float *zr_model_matrix(const ZrModel *model, uint32_t index);
 /* The content key of the texture set of binding i, and how the converter paired it
  * (0 none, 1 same name, 2 body, 3 embedded, 4 prefix). */
 int zr_model_binding(const ZrModel *model, uint32_t binding, uint8_t key_out[16], uint32_t *pairing_out);
+/* The joint data of a skinned block, vertex after vertex in the order of its runs: four
+ * indices into the block's matrix index list (entry 0 is the block's part, 255 an unused
+ * entry) and the four weights that go with them. Z_ERROR_RANGE for a bad block,
+ * Z_ERROR_NOT_FOUND for a block without joints. The arrays live as long as the model. */
+int zr_model_block_skin(const ZrModel *model, uint32_t block, const uint8_t **indices_out, const float **weights_out);
 
 /* Opens a texture set twin by content key, by game path ("twin:<path>", and
  * "twin:<model path>#set" for the set embedded in a model) or from memory. */
@@ -167,11 +181,30 @@ typedef struct ZrViewParams {
 typedef struct ZrLightParams {
     float direction[3][4]; /* the three light directions in the part's own space */
     float color[3][4];     /* their colors, 1.0 full */
-    float ambient[4];
-    float camera[4]; /* the camera position in the part's space (highlights, face test) */
-    int point_count; /* point lights: positions in the part's space */
+    float ambient[4];      /* lane w is the flat color of the DROP family */
+    float camera[4];       /* the camera position in the part's space (highlights, face test) */
+    /* Point lights of the families ADD and ADD_ENV: positions in the part's space. Each adds
+     * its color times max(0, normal . offset) / |offset|^2 to the vertex color, where offset
+     * runs from the vertex to the light, so the colors are on the scale of vertex colors
+     * (128 is full intensity) at distance 1. */
+    int point_count;
     float point_position[3][4], point_color[3][4];
 } ZrLightParams;
+
+/* What the programs with a highlight or a reflection map take besides the lights. An item
+ * without one uses a scale of 1, the reflection alpha of the material, a window over the
+ * whole reflection texture and no rotation. */
+typedef struct ZrHighlightParams {
+    float scale;                   /* multiplies the highlight: the model's block alpha */
+    float reflection_alpha;        /* the reflection strip's color is this times 128 in every lane */
+    float reflection_window[4];    /* the block's window as the file has it: start and extent of u, then of v */
+    float reflection_rotation[12]; /* three rows of four, applied to the reflection vector */
+    /* The states of the second strips, or null for the item's state with these changes:
+     * highlight strip: no texture, color times FIX 128 added to the picture, no depth write.
+     * reflection strip: the reflection texture, blended by its alpha, no depth write. */
+    const ZrState *highlight_state;
+    const ZrState *reflection_state;
+} ZrHighlightParams;
 
 /* A projected texture or drop shadow. Not used yet. */
 typedef struct ZrProjectionParams {
@@ -199,8 +232,14 @@ typedef struct ZrDrawItem {
      * the texture, filter, wrap, texture function and texture alpha come from the material
      * of each run. With the fog switch on, the fog color comes from fog or from the view. */
     ZrState state;
-    const float *part_matrix;   /* the block's space to the world, 4 x 4. Null for identity */
-    const float *bone_matrices; /* 4 x 4 each, in the order of the block's matrix index list */
+    const float *part_matrix; /* the block's space to the world, 4 x 4. Null for identity */
+    /* The matrices of the block's matrix index list, 4 x 4 each, in the order of the list:
+     * entry 0 is the part's, the others are the skin matrices of the joints. A vertex of a
+     * skinned family is the sum over its joints of weight times (vertex * matrix), and the
+     * result is then taken through part_matrix and the view like any other vertex. Only the
+     * first three lanes of each row are read, so the values the game keeps in lane w do
+     * not matter. A skinned block without them is drawn with part_matrix alone. */
+    const float *bone_matrices;
     int bone_count;
     const ZrLightParams *lights; /* null: no directional light and an ambient of 1.0 */
     const ZrFogParams *fog;      /* null: the view's */
@@ -210,6 +249,7 @@ typedef struct ZrDrawItem {
     float shape_weight;
     float transparency; /* multiplies the material's alpha scale */
     const ZrProjectionParams *projection;
+    const ZrHighlightParams *highlight; /* for the variants above ZR_VARIANT_LIGHT, or null */
 } ZrDrawItem;
 
 /* Fills an item for a block with what the twin states: family, variant, multiply color and
@@ -230,6 +270,11 @@ typedef struct ZrSceneStats {
     uint32_t untextured_runs;    /* runs of a textured material whose window has no image */
     uint64_t cpu_microseconds;   /* time spent inside zr_scene_draw */
     uint32_t items_by_family[ZR_FAMILY_COUNT];
+    uint32_t vertices_skinned;  /* vertices through the weighted sum over joints */
+    uint32_t vertices_blended;  /* vertices through the shape blend */
+    uint32_t triangles_culled;  /* triangles dropped by the face test */
+    uint32_t highlight_strips;  /* second strips with the highlight alone */
+    uint32_t reflection_strips; /* second strips with the reflection map */
 } ZrSceneStats;
 
 /* Starts a view. The parameters are copied. One view is open at a time per frame. */
@@ -240,6 +285,32 @@ void zr_scene_draw(ZrFrame *f, const ZrDrawItem *items, int count);
 void zr_scene_end_view(ZrFrame *f);
 /* The counters of the frame, for the render inspector. Call before the frame is submitted. */
 void zr_scene_stats(ZrFrame *f, ZrSceneStats *out);
+
+/* ---- Inspector ---- */
+
+/* What became of one draw item. */
+typedef struct ZrSceneItemRecord {
+    uint64_t identity;
+    char model_name[33], block_name[33];
+    uint16_t block, family, variant, pass, sides, flags;
+    uint8_t blend;      /* ZR_BLEND_ of the item's state */
+    uint8_t joint_mode; /* joints per vertex of the block, 0 for none */
+    uint8_t drawn;      /* 0 when the item was skipped */
+    uint8_t textured;   /* 1 when its first run found its image */
+    uint32_t image;     /* the image of the first run in the texture set, or ZR_IMAGE_NONE */
+    uint32_t vertices, triangles_in, triangles_out, strips;
+} ZrSceneItemRecord;
+
+/* The items of the last frame that was submitted or dropped, in draw order, at most
+ * ZR_SCENE_RECORD_LIMIT of them. Copies up to capacity records and returns how many the
+ * frame had. Safe from any thread. */
+#define ZR_SCENE_RECORD_LIMIT 4096
+int zr_scene_last_items(ZrSceneItemRecord *out, int capacity);
+/* The counters of that frame. */
+void zr_scene_last_stats(ZrSceneStats *out);
+/* A panel for the debug overlay that lists those items with their family, vertex counts,
+ * texture and blend: zdbg_register_panel(overlay, "Scene", zr_scene_inspector_panel, NULL). */
+void zr_scene_inspector_panel(void *user);
 
 ZOHAR_EXTERN_C_END
 

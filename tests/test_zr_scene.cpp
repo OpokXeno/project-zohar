@@ -3,6 +3,10 @@
  * checks read pixels back: positions, the snap to sixteenths of a pixel, depth order, the
  * rejection of whole triangles at the clip volume, perspective-correct texturing, texture
  * windows, the UV scroll, vertex colors, the lit variant, fog and the counters.
+ * A second model carries the arrays of the skinned and blended programs. Its checks compare
+ * the picture with arithmetic that is written out here: the matrix palette of the joints,
+ * the sums of point lights and highlights, the reflection coordinates, the face test on
+ * stored and on computed normals, and the blend of shape targets.
  * The backend comes from the second argument: default, vulkan or gl. */
 #include "zohar/zlog.h"
 #include "zohar/zr.h"
@@ -347,6 +351,268 @@ void quad(std::vector<TestVertex> &out, float x0, float y0, float x1, float y1, 
     out.push_back(vertex(x1, y0, 0, 128, 128, 128, 128, s1, 0));
     out.push_back(vertex(x1, y1, 0, 128, 128, 128, 128, s1, 1));
 }
+
+/* ---- A second model for the skinned, lit and blended programs ---- */
+
+/* One strip with every array a block can have. Empty arrays are left out of the twin. */
+struct FeatureBlock {
+    const char *name = "";
+    bool map_layout = false; /* byte colors, else normals and float colors */
+    uint32_t family = ZR_FAMILY_PLAIN, variant = ZR_VARIANT_LIGHT, joint_mode = 0, material = 0;
+    std::vector<TestVertex> vertices;
+    std::vector<float> face_normals;     /* 3 per vertex */
+    std::vector<uint8_t> joint_indices;  /* 4 per vertex */
+    std::vector<float> joint_weights;    /* 4 per vertex */
+    std::vector<float> morph;            /* 4 per quadword */
+    std::vector<uint8_t> normal_indices; /* 1 per vertex */
+    uint32_t morph_quadwords = 0;
+    bool morph_enabled = false;
+    uint8_t shape_kind = 0;
+};
+
+struct FeatureMaterial {
+    float color[4] = {1, 1, 1, 0};
+    float specular[4] = {0, 0, 0, 0};
+    float exponent = 0;
+    bool reflection = false; /* a reflection window: image 0 of the set, 4 x 1 texels */
+};
+
+std::vector<uint8_t> build_feature_twin(const uint8_t key[16], const std::vector<FeatureBlock> &blocks,
+                                        const std::vector<FeatureMaterial> &materials, const uint8_t set_key[16]) {
+    std::vector<uint8_t> section[16];
+    uint32_t count[16] = {};
+    uint32_t vertex_total = 0;
+    auto grow = [&](int s, size_t bytes) {
+        size_t at = section[s].size();
+        section[s].resize(at + bytes);
+        return at;
+    };
+    auto floats = [&](int s, const std::vector<float> &values) {
+        for (float v : values)
+            put_f32(section[s], grow(s, 4), v);
+    };
+    for (const FeatureBlock &block : blocks) {
+        uint32_t n = static_cast<uint32_t>(block.vertices.size());
+        size_t b = grow(0, 0x148);
+        std::vector<uint8_t> &out = section[0];
+        std::snprintf(reinterpret_cast<char *>(&out[b]), 32, "%s", block.name);
+        put_u32(out, b + 0x40, count[1]);
+        put_u32(out, b + 0x44, 1);
+        put_u32(out, b + 0x48, block.morph_enabled ? 0x400u : 0u);
+        put_u32(out, b + 0x4C, block.joint_mode);
+        put_u32(out, b + 0x50, vertex_total);
+        put_u32(out, b + 0x54, n);
+        uint32_t arrays = block.map_layout ? 0x4u : 0x3u;
+        arrays |= block.normal_indices.empty() ? 0 : 0x10u;
+        arrays |= block.face_normals.empty() ? 0 : 0x20u;
+        arrays |= block.joint_indices.empty() ? 0 : 0x40u;
+        arrays |= block.morph.empty() ? 0 : 0x80u;
+        put_u32(out, b + 0x58, arrays);
+        /* Where the block starts in the sections 6 to 13. */
+        const uint32_t starts[8] = {count[6], count[7], count[8], count[9], count[10], count[11], count[12], count[13]};
+        const uint32_t bits[8] = {0x1, 0x2, 0x4, 0x10, 0x20, 0x40, 0x40, 0x80};
+        for (int k = 0; k < 8; k++)
+            put_u32(out, b + 0x5C + k * 4, (arrays & bits[k]) ? starts[k] : kNone);
+        put_u32(out, b + 0x7C, block.morph_quadwords);
+        put_u32(out, b + 0x80, block.family);
+        put_u32(out, b + 0x84, block.joint_mode ? 4 : 5);
+        put_u32(out, b + 0x88, block.variant);
+        put_u32(out, b + 0x9C, block.map_layout ? 0x10u : 0x80u);
+        put_u32(out, b + 0xA0, 3);
+        put_u16(out, b + 0xA4, 1);
+        put_u16(out, b + 0xA6, 3);
+        put_u16(out, b + 0xA8, 4);
+        for (int k = 0; k < 4; k++)
+            put_f32(out, b + 0x134 + k * 4, 1.0f);
+        out[b + 0x147] = block.shape_kind;
+        count[0]++;
+        size_t r = grow(1, 12);
+        put_u32(section[1], r, block.material);
+        put_u32(section[1], r + 4, vertex_total);
+        put_u32(section[1], r + 8, n);
+        count[1]++;
+        for (const TestVertex &v : block.vertices) {
+            floats(4, {v.x, v.y, v.z, v.s});
+            floats(5, {v.t});
+            count[4]++;
+            count[5]++;
+            vertex_total++;
+            if (block.map_layout) {
+                size_t c = grow(8, 4);
+                for (int k = 0; k < 4; k++)
+                    section[8][c + k] = static_cast<uint8_t>(v.color[k]);
+                count[8]++;
+            } else {
+                floats(6, {v.normal[0], v.normal[1], v.normal[2]});
+                floats(7, {v.color[0], v.color[1], v.color[2], v.color[3]});
+                count[6]++;
+                count[7]++;
+            }
+        }
+        section[9].insert(section[9].end(), block.normal_indices.begin(), block.normal_indices.end());
+        count[9] += static_cast<uint32_t>(block.normal_indices.size());
+        floats(10, block.face_normals);
+        count[10] += static_cast<uint32_t>(block.face_normals.size() / 3);
+        section[11].insert(section[11].end(), block.joint_indices.begin(), block.joint_indices.end());
+        count[11] += static_cast<uint32_t>(block.joint_indices.size() / 4);
+        floats(12, block.joint_weights);
+        count[12] += static_cast<uint32_t>(block.joint_weights.size() / 4);
+        floats(13, block.morph);
+        count[13] += static_cast<uint32_t>(block.morph.size() / 4);
+    }
+    for (const FeatureMaterial &m : materials) {
+        size_t at = grow(2, 0x100);
+        std::vector<uint8_t> &out = section[2];
+        put_u32(out, at + 4, kNone);
+        put_u32(out, at + 20, kNone);
+        put_u32(out, at + 0x68 + 4, kNone);
+        put_u32(out, at + 0x68 + 20, kNone);
+        if (m.reflection) {
+            size_t w = at + 0x68;
+            put_u32(out, w + 0, 1);
+            put_u32(out, w + 4, 0);
+            put_u32(out, w + 12, 1);
+            put_u32(out, w + 24, 2); /* 4 texels wide */
+            put_u32(out, w + 28, 0); /* 1 high */
+            put_u32(out, w + 32, 1);
+            put_u32(out, w + 36, 1);
+            put_u32(out, w + 64, 4);
+            put_u32(out, w + 68, 1);
+            put_u32(out, w + 76, 1);
+        }
+        for (int k = 0; k < 4; k++) {
+            put_f32(out, at + 0xD8 + k * 4, m.color[k]);
+            put_f32(out, at + 0xE8 + k * 4, m.specular[k]);
+        }
+        put_f32(out, at + 0xF8, m.exponent);
+        put_f32(out, at + 0xFC, 1.0f);
+        count[2]++;
+    }
+    /* One part and two joints: the arrays A and B, then C and D, all the identity. */
+    for (int i = 0; i < 6; i++) {
+        size_t at = grow(3, 64);
+        for (int k = 0; k < 4; k++)
+            put_f32(section[3], at + k * 20, 1.0f);
+        count[3]++;
+    }
+    size_t binding = grow(14, 24);
+    std::memcpy(&section[14][binding], set_key, 16);
+    put_u32(section[14], binding + 16, 1);
+    count[14]++;
+    for (const FeatureMaterial &m : materials) {
+        size_t pair = grow(15, 8);
+        put_u32(section[15], pair, kNone);
+        put_u32(section[15], pair + 4, m.reflection ? 0 : kNone);
+        count[15]++;
+    }
+
+    std::vector<uint8_t> out(0x108);
+    put_u32(out, 0, 0x31444D5Au);
+    put_u32(out, 4, 2);
+    std::memcpy(&out[8], key, 16);
+    put_u32(out, 0x1C, count[0]);
+    put_u32(out, 0x20, count[1]);
+    put_u32(out, 0x24, count[2]);
+    put_u32(out, 0x28, vertex_total);
+    put_u32(out, 0x2C, 1);
+    put_u32(out, 0x30, 2);
+    std::snprintf(reinterpret_cast<char *>(&out[0x68]), 32, "/features");
+    for (int s = 0; s < 16; s++) {
+        while (out.size() % 4)
+            out.push_back(0);
+        put_u32(out, 0x88 + s * 8, static_cast<uint32_t>(out.size()));
+        put_u32(out, 0x88 + s * 8 + 4, count[s]);
+        out.insert(out.end(), section[s].begin(), section[s].end());
+    }
+    while (out.size() % 4)
+        out.push_back(0);
+    put_u32(out, 0x18, static_cast<uint32_t>(out.size()));
+    return out;
+}
+
+/* ---- Reference arithmetic, written apart from the renderer ---- */
+
+struct V3 {
+    double x, y, z;
+};
+V3 operator+(V3 a, V3 b) {
+    return {a.x + b.x, a.y + b.y, a.z + b.z};
+}
+V3 operator-(V3 a, V3 b) {
+    return {a.x - b.x, a.y - b.y, a.z - b.z};
+}
+V3 operator*(V3 a, double k) {
+    return {a.x * k, a.y * k, a.z * k};
+}
+double dot(V3 a, V3 b) {
+    return a.x * b.x + a.y * b.y + a.z * b.z;
+}
+V3 cross(V3 a, V3 b) {
+    return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
+}
+V3 unit(V3 a) {
+    return a * (1.0 / std::sqrt(dot(a, a)));
+}
+
+/* A point, or with w = 0 a direction, as a row vector through a matrix. */
+V3 through(V3 p, const float *m, double w) {
+    return {p.x * m[0] + p.y * m[4] + p.z * m[8] + w * m[12], p.x * m[1] + p.y * m[5] + p.z * m[9] + w * m[13],
+            p.x * m[2] + p.y * m[6] + p.z * m[10] + w * m[14]};
+}
+
+/* The matrix palette: the sum over the joints of weight times the vector through the
+ * joint's matrix. */
+V3 palette(V3 p, const float *matrices, const int *joints, const double *weights, int count, double w) {
+    V3 sum = {0, 0, 0};
+    for (int k = 0; k < count; k++)
+        sum = sum + through(p, matrices + joints[k] * 16, w) * weights[k];
+    return sum;
+}
+
+/* What the color conversion leaves of a lane: cut to a whole number, at most the limit. */
+double lane(double value, double limit = 255) {
+    return std::floor(value > limit ? limit : value);
+}
+
+void identity(float *m) {
+    std::memset(m, 0, 16 * sizeof(float));
+    m[0] = m[5] = m[10] = m[15] = 1;
+}
+
+std::vector<TestVertex> square(float x0, float y0, float x1, float y1, float grey = 128) {
+    std::vector<TestVertex> out;
+    out.push_back(vertex(x0, y0, 0, grey, grey, grey));
+    out.push_back(vertex(x0, y1, 0, grey, grey, grey));
+    out.push_back(vertex(x1, y0, 0, grey, grey, grey));
+    out.push_back(vertex(x1, y1, 0, grey, grey, grey));
+    return out;
+}
+
+std::vector<TestVertex> corner(float grey) {
+    std::vector<TestVertex> out;
+    out.push_back(vertex(100, 100, 0, grey, grey, grey));
+    out.push_back(vertex(100, 200, 0, grey, grey, grey));
+    out.push_back(vertex(200, 100, 0, grey, grey, grey));
+    return out;
+}
+
+/* Blocks of the second model. */
+enum {
+    kSkinTwo,    /* two joints per vertex with different weights on the two columns */
+    kSkinOne,    /* one joint, with a weight that the program does not read */
+    kSkinFour,   /* up to four joints, with an entry after the end of the list */
+    kSkinLit,    /* two joints of which one turns the normal */
+    kPoint,      /* float layout under a point light */
+    kPointMap,   /* map layout with normal indices under a point light */
+    kSpecular,   /* a highlight */
+    kReflection, /* a reflection map */
+    kFace,       /* stored face normals, one triangle each way */
+    kFaceSkin,   /* a skinned strip for the face test on its own positions */
+    kShape,      /* shape targets for positions and normals */
+    kShapeColor, /* shape targets for colors */
+    kOutside,    /* a triangle with a vertex outside the clip volume */
+    kFeatureCount
+};
 
 } // namespace
 
@@ -893,7 +1159,7 @@ int main(int argc, char **argv) {
         zr_scene_draw(f, &item, 1);
         /* A family this renderer does not draw, and a block the model does not have. */
         zr_draw_item_default(&item, model, set, kBlockTriangle);
-        item.family = ZR_FAMILY_DROP;
+        item.family = ZR_FAMILY_PROREAL;
         zr_scene_draw(f, &item, 1);
         zr_draw_item_default(&item, model, set, kBlockTriangle);
         item.block = kBlockCount;
@@ -913,10 +1179,594 @@ int main(int argc, char **argv) {
         ZTEST_CHECK_EQ(stats.items, 4);
         ZTEST_CHECK_EQ(stats.items_skipped, 2);
         ZTEST_CHECK_EQ(stats.untextured_runs, 1);
-        ZTEST_CHECK_EQ(stats.items_by_family[ZR_FAMILY_DROP], 1);
+        ZTEST_CHECK_EQ(stats.items_by_family[ZR_FAMILY_PROREAL], 1);
         ZTEST_CHECK_EQ(stats.triangles_out, 4);
         zr_texture_set_close(other);
         zr_texture_set_close(bare);
+    }
+
+    /* ---- The second model: joints, point lights, highlights, reflections, the face test and
+     * the shape blend ---- */
+    {
+        uint8_t feature_key[16], feature_set_key[16];
+        for (int i = 0; i < 16; i++) {
+            feature_key[i] = static_cast<uint8_t>(0x30 + i);
+            feature_set_key[i] = static_cast<uint8_t>(0x70 + i);
+        }
+        /* The reflection map: four texels in a row, red, green, blue and yellow. */
+        std::vector<TestImage> maps(1);
+        maps[0] =
+            TestImage{4, 1, 0, 1, 0, 0, 0, kNone, {255, 0, 0, 128, 0, 255, 0, 128, 0, 0, 255, 128, 255, 255, 0, 128}};
+        std::vector<uint8_t> map_twin = build_texture_twin(feature_set_key, maps);
+        ZrTextureSet *map_set = zr_texture_set_open_memory(ctx, map_twin.data(), map_twin.size());
+        ZTEST_CHECK(map_set != nullptr);
+
+        std::vector<FeatureMaterial> fm(3);
+        /* 0: white. 1: a specular color with exponent 1. 2: a reflection window, alpha 0.5. */
+        fm[1].specular[0] = 1.0f;
+        fm[1].specular[1] = 0.5f;
+        fm[1].specular[2] = 0.25f;
+        fm[1].exponent = 1;
+        fm[2].specular[3] = 0.5f;
+        fm[2].reflection = true;
+
+        std::vector<FeatureBlock> fb(kFeatureCount);
+        auto skin = [](FeatureBlock &b, uint32_t mode, std::vector<uint8_t> indices, std::vector<float> weights) {
+            b.family = ZR_FAMILY_ENV;
+            b.joint_mode = mode;
+            b.joint_indices = std::move(indices);
+            b.joint_weights = std::move(weights);
+        };
+        const uint8_t X = 0xFF;
+        fb[kSkinTwo].name = "skin2";
+        fb[kSkinTwo].vertices = square(100, 100, 200, 200);
+        skin(fb[kSkinTwo], 2, {1, 2, X, X, 1, 2, X, X, 1, 2, X, X, 1, 2, X, X},
+             {1, 0, 0, 0, 1, 0, 0, 0, 0.25f, 0.75f, 0, 0, 0.25f, 0.75f, 0, 0});
+        fb[kSkinOne].name = "skin1";
+        fb[kSkinOne].vertices = square(100, 100, 200, 200);
+        skin(fb[kSkinOne], 1, {2, X, X, X, 2, X, X, X, 2, X, X, X, 2, X, X, X},
+             {0.3f, 0, 0, 0, 0.3f, 0, 0, 0, 0.3f, 0, 0, 0, 0.3f, 0, 0, 0});
+        fb[kSkinFour].name = "skin4";
+        fb[kSkinFour].vertices = square(100, 100, 200, 200);
+        skin(fb[kSkinFour], 4, {1, X, 2, X, 1, X, 2, X, 1, X, 2, X, 1, X, 2, X},
+             {1, 0, 0.5f, 0, 1, 0, 0.5f, 0, 1, 0, 0.5f, 0, 1, 0, 0.5f, 0});
+        fb[kSkinLit].name = "skinlit";
+        fb[kSkinLit].vertices = square(100, 100, 200, 200);
+        skin(fb[kSkinLit], 2, {1, 2, X, X, 1, 2, X, X, 1, 2, X, X, 1, 2, X, X},
+             {0.5f, 0.5f, 0, 0, 0.5f, 0.5f, 0, 0, 0.5f, 0.5f, 0, 0, 0.5f, 0.5f, 0, 0});
+        fb[kPoint].name = "point";
+        fb[kPoint].vertices = corner(64);
+        fb[kPointMap].name = "pointmap";
+        fb[kPointMap].map_layout = true;
+        fb[kPointMap].variant = ZR_VARIANT_VERTEX_COLOR;
+        fb[kPointMap].vertices = corner(64);
+        fb[kPointMap].normal_indices = {113, 5, 255};
+        fb[kSpecular].name = "specular";
+        fb[kSpecular].variant = ZR_VARIANT_SPECULAR;
+        fb[kSpecular].material = 1;
+        fb[kSpecular].vertices = corner(128);
+        fb[kReflection].name = "reflection";
+        fb[kReflection].variant = ZR_VARIANT_REFLECTION;
+        fb[kReflection].material = 2;
+        fb[kReflection].vertices = corner(128);
+        fb[kFace].name = "face";
+        fb[kFace].vertices = square(100, 100, 200, 200);
+        fb[kFace].face_normals = {0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, 1};
+        fb[kFaceSkin].name = "faceskin";
+        fb[kFaceSkin].vertices = square(100, 100, 200, 200);
+        skin(fb[kFaceSkin], 1, {0, X, X, X, 0, X, X, X, 0, X, X, X, 0, X, X, X}, std::vector<float>(16, 1.0f));
+        /* The base of the shape block lies where nothing may be drawn. The first target of
+         * each pair is the square at 100, the second the same square 100 further right. */
+        fb[kShape].name = "shape";
+        fb[kShape].vertices = square(300, 300, 350, 350);
+        fb[kShape].morph_quadwords = 4;
+        fb[kShape].morph_enabled = true;
+        fb[kShape].shape_kind = 1;
+        for (const TestVertex &v : square(100, 100, 200, 200))
+            for (float shift : {0.0f, 100.0f})
+                for (float value : {v.x + shift, v.y, 0.0f, 0.0f})
+                    fb[kShape].morph.push_back(value);
+        for (int i = 0; i < 4; i++)
+            for (float value : {0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f})
+                fb[kShape].morph.push_back(value);
+        fb[kShapeColor].name = "shapecolor";
+        fb[kShapeColor].map_layout = true;
+        fb[kShapeColor].variant = ZR_VARIANT_VERTEX_COLOR;
+        fb[kShapeColor].vertices = corner(10);
+        fb[kShapeColor].morph_quadwords = 2;
+        fb[kShapeColor].morph_enabled = true;
+        fb[kShapeColor].shape_kind = 2;
+        for (int i = 0; i < 3; i++)
+            for (float value : {200.0f, 0.0f, 0.0f, 128.0f, 0.0f, 200.0f, 0.0f, 128.0f})
+                fb[kShapeColor].morph.push_back(value);
+        fb[kOutside].name = "outside";
+        fb[kOutside].vertices = corner(128);
+        fb[kOutside].vertices[2].z = 2;
+
+        std::vector<uint8_t> feature_twin = build_feature_twin(feature_key, fb, fm, feature_set_key);
+        ZrModel *fmodel = zr_model_open_memory(ctx, feature_twin.data(), feature_twin.size());
+        ZTEST_CHECK(fmodel != nullptr);
+        if (!fmodel)
+            return 1;
+        ZTEST_CHECK_EQ(zr_model_bind(fmodel, map_set), 0);
+        const uint8_t *skin_indices = nullptr;
+        const float *skin_weights = nullptr;
+        ZTEST_CHECK_EQ(zr_model_block_skin(fmodel, kSkinTwo, &skin_indices, &skin_weights), Z_OK);
+        ZTEST_CHECK(skin_indices && skin_indices[1] == 2 && skin_indices[2] == 0xFF);
+        ZTEST_CHECK(skin_weights && skin_weights[8] == 0.25f && skin_weights[9] == 0.75f);
+        ZTEST_CHECK_EQ(zr_model_block_skin(fmodel, kPoint, nullptr, nullptr), Z_ERROR_NOT_FOUND);
+        ZTEST_CHECK_EQ(zr_model_block_skin(fmodel, kFeatureCount, nullptr, nullptr), Z_ERROR_RANGE);
+
+        /* A view like the first, but with a depth that no position leaves. */
+        ZrViewParams flat = pixel_view();
+        flat.clip_matrix[10] = 0;
+        ZrDrawItem it;
+        ZrSceneStats st;
+        auto draw_one = [&](const ZrViewParams &v) {
+            ZrFrame *f = begin_frame();
+            zr_scene_begin_view(f, &v);
+            zr_scene_draw(f, &it, 1);
+            zr_scene_end_view(f);
+            zr_scene_stats(f, &st);
+            zr_frame_submit(f);
+            read();
+        };
+
+        /* ---- Joints ---- */
+        /* Entry 0 is the part, entry 1 moves 100 to the right, entry 2 halves x and moves 50
+         * down. */
+        float bones[3 * 16];
+        for (int k = 0; k < 3; k++)
+            identity(bones + k * 16);
+        bones[16 + 12] = 100;
+        bones[32 + 0] = 0.5f;
+        bones[32 + 13] = 50;
+        {
+            /* Two joints. The left column follows entry 1 alone, the right column entry 1 by
+             * a quarter and entry 2 by three quarters. */
+            const int joints[2] = {1, 2};
+            const double left[2] = {1, 0}, right[2] = {0.25, 0.75};
+            V3 a = palette({100, 100, 0}, bones, joints, left, 2, 1),
+               b = palette({100, 200, 0}, bones, joints, left, 2, 1);
+            V3 c = palette({200, 100, 0}, bones, joints, right, 2, 1),
+               d = palette({200, 200, 0}, bones, joints, right, 2, 1);
+            /* By hand: (200, 100), (200, 200), then 0.25 * 300 + 0.75 * 100 = 150 and
+             * 0.25 * y + 0.75 * (y + 50) = y + 37.5. */
+            ZTEST_CHECK(a.x == 200 && a.y == 100 && b.x == 200 && b.y == 200);
+            ZTEST_CHECK(c.x == 150 && c.y == 137.5 && d.x == 150 && d.y == 237.5);
+            zr_draw_item_default(&it, fmodel, map_set, kSkinTwo);
+            ZTEST_CHECK_EQ(it.family, ZR_FAMILY_ENV);
+            it.bone_matrices = bones;
+            it.bone_count = 3;
+            draw_one(flat);
+            int mid_x = static_cast<int>((a.x + c.x) / 2);
+            double top = (a.y + c.y) / 2, bottom = (b.y + d.y) / 2;
+            ZTEST_CHECK(near(mid_x, static_cast<int>((top + bottom) / 2), 128, 128, 128, 1));
+            ZTEST_CHECK(near(mid_x, static_cast<int>(top) + 5, 128, 128, 128, 1));
+            ZTEST_CHECK(background(mid_x, static_cast<int>(top) - 5));
+            ZTEST_CHECK(near(mid_x, static_cast<int>(bottom) - 5, 128, 128, 128, 1));
+            ZTEST_CHECK(background(mid_x, static_cast<int>(bottom) + 5));
+            ZTEST_CHECK(near(static_cast<int>(c.x) + 4, 180, 128, 128, 128, 1));
+            ZTEST_CHECK(background(static_cast<int>(c.x) - 4, 180));
+            ZTEST_CHECK(near(static_cast<int>(a.x) - 4, 150, 128, 128, 128, 1));
+            ZTEST_CHECK(background(static_cast<int>(a.x) + 4, 150));
+            ZTEST_CHECK(background(120, 150)); /* where the square lies in the file */
+            ZTEST_CHECK_EQ(st.vertices_skinned, 4);
+            ZTEST_CHECK_EQ(st.triangles_out, 2);
+
+            /* One joint: entry 2 with its whole weight, whatever the weight array says. */
+            zr_draw_item_default(&it, fmodel, map_set, kSkinOne);
+            it.bone_matrices = bones;
+            it.bone_count = 3;
+            draw_one(flat);
+            V3 e = through({100, 100, 0}, bones + 32, 1), g = through({200, 200, 0}, bones + 32, 1);
+            ZTEST_CHECK(e.x == 50 && e.y == 150 && g.x == 100 && g.y == 250);
+            ZTEST_CHECK(near(75, 200, 128, 128, 128, 1));
+            ZTEST_CHECK(near(52, 152, 128, 128, 128, 1) && near(97, 247, 128, 128, 128, 1));
+            ZTEST_CHECK(background(46, 200) && background(104, 200) && background(75, 145) && background(75, 255));
+
+            /* Up to four joints: the list of a vertex ends at its first unused entry, so the
+             * entry behind it does not count. */
+            zr_draw_item_default(&it, fmodel, map_set, kSkinFour);
+            it.bone_matrices = bones;
+            it.bone_count = 3;
+            draw_one(flat);
+            ZTEST_CHECK(near(250, 150, 128, 128, 128, 1) && near(203, 103, 128, 128, 128, 1) &&
+                        near(297, 197, 128, 128, 128, 1));
+            ZTEST_CHECK(background(195, 150) && background(305, 150) && background(250, 205) && background(150, 150));
+
+            /* Without bone matrices a skinned block is drawn with its part matrix alone. */
+            it.bone_matrices = nullptr;
+            it.bone_count = 0;
+            draw_one(flat);
+            ZTEST_CHECK(near(150, 150, 128, 128, 128, 1) && background(250, 150));
+            ZTEST_CHECK_EQ(st.vertices_skinned, 0);
+        }
+        {
+            /* Normals go through the joints without the translation. Entry 2 turns x into z
+             * and z into -x. Half of each: a position (x, y, 0) becomes (x / 2, y, x / 2) and
+             * the normal (0, 0, 1) becomes (-0.5, 0, 0.5). */
+            float turn[3 * 16];
+            for (int k = 0; k < 3; k++)
+                identity(turn + k * 16);
+            float *m = turn + 32;
+            m[0] = 0;
+            m[2] = 1;
+            m[8] = -1;
+            m[10] = 0;
+            m[12] = 7; /* a translation must not reach the normal */
+            const int joints[2] = {1, 2};
+            const double half[2] = {0.5, 0.5};
+            V3 n = palette({0, 0, 1}, turn, joints, half, 2, 0);
+            ZTEST_CHECK(n.x == -0.5 && n.y == 0 && n.z == 0.5);
+            V3 p0 = palette({100, 100, 0}, turn, joints, half, 2, 1),
+               p3 = palette({200, 200, 0}, turn, joints, half, 2, 1);
+            ZTEST_CHECK(p0.x == 53.5 && p0.y == 100 && p3.x == 103.5 && p3.y == 200);
+            ZrLightParams lights = {};
+            lights.direction[0][0] = -1;
+            lights.color[0][0] = lights.color[0][1] = lights.color[0][2] = 1;
+            lights.direction[1][2] = 1;
+            lights.color[1][1] = 0.5f;
+            zr_draw_item_default(&it, fmodel, map_set, kSkinLit);
+            it.bone_matrices = turn;
+            it.bone_count = 3;
+            it.lights = &lights;
+            draw_one(flat);
+            /* The two lights weigh max(0, n . direction) each. */
+            double w0 = dot(n, {-1, 0, 0}), w1 = dot(n, {0, 0, 1});
+            ZTEST_CHECK(near(78, 150, lane(w0 * 128), lane((w0 + w1 * 0.5) * 128), lane(w0 * 128), 1));
+            ZTEST_CHECK(near(78, 150, 64, 96, 64, 1));
+            ZTEST_CHECK(background(110, 150) && background(48, 150));
+            /* With the switch the normal is brought back to length 1 first. */
+            it.flags |= ZR_ITEM_NORMALIZE;
+            draw_one(flat);
+            V3 nn = unit(n);
+            w0 = dot(nn, {-1, 0, 0});
+            w1 = dot(nn, {0, 0, 1});
+            ZTEST_CHECK(near(78, 150, lane(w0 * 128), lane((w0 + w1 * 0.5) * 128), lane(w0 * 128), 1));
+            ZTEST_CHECK(near(78, 150, 90, 135, 90, 1));
+        }
+
+        /* ---- Point lights ---- */
+        {
+            /* The pixel at the middle of the triangle shows the mean of its three vertex
+             * colors. Each vertex: the light adds color * max(0, n . offset) / |offset|^2 to
+             * the vertex color of 64, and the lit program multiplies by the ambient 0.5. */
+            ZrLightParams lights = {};
+            lights.ambient[0] = lights.ambient[1] = lights.ambient[2] = 0.5f;
+            lights.point_count = 1;
+            lights.point_position[0][0] = 130;
+            lights.point_position[0][1] = 130;
+            lights.point_position[0][2] = 50;
+            lights.point_color[0][0] = 8000;
+            lights.point_color[0][1] = 4000;
+            const V3 corners[3] = {{100, 100, 0}, {100, 200, 0}, {200, 100, 0}};
+            const V3 light = {130, 130, 50};
+            double mean[3] = {0, 0, 0};
+            for (const V3 &p : corners) {
+                V3 offset = light - p;
+                double d = std::fmax(0.0, dot({0, 0, 1}, offset)) / dot(offset, offset);
+                mean[0] += lane((64 + d * 8000) * 0.5) / 3;
+                mean[1] += lane((64 + d * 4000) * 0.5) / 3;
+                mean[2] += lane(64 * 0.5) / 3;
+            }
+            /* By hand for the first corner: offset (30, 30, 50), 50 / 4300 = 0.011628, so red
+             * is (64 + 93.02) * 0.5 = 78. */
+            ZTEST_CHECK(std::fabs(mean[0] - (78 + 56 + 56) / 3.0) < 0.01);
+            zr_draw_item_default(&it, fmodel, map_set, kPoint);
+            it.family = ZR_FAMILY_ADD;
+            it.lights = &lights;
+            draw_one(flat);
+            ZTEST_CHECK(near(133, 133, mean[0], mean[1], mean[2], 2));
+            /* The plain family takes no point lights. */
+            it.family = ZR_FAMILY_PLAIN;
+            draw_one(flat);
+            ZTEST_CHECK(near(133, 133, 32, 32, 32, 1));
+            /* A light behind the surface adds nothing. */
+            it.family = ZR_FAMILY_ADD;
+            lights.point_position[0][2] = -50;
+            draw_one(flat);
+            ZTEST_CHECK(near(133, 133, 32, 32, 32, 1));
+
+            /* A map block takes its normals from the table of 114 directions: index 113
+             * points up the y axis, index 5 is the first ring's fifth entry (0.5, -0.866, 0),
+             * and 255 is no normal. The light is added to the vertex color, which the
+             * program multiplies by the multiply color. */
+            lights.point_position[0][0] = 180;
+            lights.point_position[0][1] = 160;
+            lights.point_position[0][2] = 0;
+            const V3 above = {180, 160, 0};
+            const V3 normals[2] = {{0, 1, 0}, {0.5, -0.866, 0}};
+            double sum[3] = {0, 0, 64.0 * 3};
+            for (int i = 0; i < 2; i++) {
+                V3 offset = above - corners[i];
+                double d = std::fmax(0.0, dot(normals[i], offset)) / dot(offset, offset);
+                sum[0] += lane(64 + d * 8000);
+                sum[1] += lane(64 + d * 4000);
+            }
+            sum[0] += 64;
+            sum[1] += 64;
+            zr_draw_item_default(&it, fmodel, map_set, kPointMap);
+            it.family = ZR_FAMILY_ADD;
+            it.lights = &lights;
+            draw_one(flat);
+            ZTEST_CHECK(sum[0] / 3 > 64 + 20);
+            ZTEST_CHECK(near(133, 133, sum[0] / 3, sum[1] / 3, sum[2] / 3, 2));
+        }
+
+        /* ---- Highlights ---- */
+        {
+            ZrLightParams lights = {};
+            lights.direction[0][2] = 1;
+            lights.color[0][0] = lights.color[0][1] = lights.color[0][2] = 0.5f;
+            lights.ambient[0] = lights.ambient[1] = lights.ambient[2] = 0.1f;
+            lights.camera[0] = 150;
+            lights.camera[1] = 150;
+            lights.camera[2] = 200;
+            ZrHighlightParams extra = {};
+            extra.scale = 0.8f;
+            /* Per vertex: the direction to the camera mirrored about the normal, its dot
+             * product with the light direction squared twice for the exponent 1, times the
+             * light color, the specular color (1, 0.5, 0.25), the scale and the vertex color. */
+            const V3 corners[3] = {{100, 100, 0}, {100, 200, 0}, {200, 100, 0}};
+            const V3 normal = {0, 0, 1}, camera = {150, 150, 200};
+            const double specular[3] = {1, 0.5, 0.25};
+            const double diffuse = (1.0 * 0.5 * 1.0 + 0.1) * 128;
+            double one[3] = {0, 0, 0}, alone[3] = {0, 0, 0}, two[3] = {0, 0, 0};
+            for (const V3 &p : corners) {
+                V3 to_camera = unit(camera - p);
+                V3 mirrored = normal * (2 * dot(normal, to_camera)) - to_camera;
+                double s = std::fmax(0.0, dot(mirrored, {0, 0, 1}));
+                s = s * s;
+                s = s * s;
+                for (int k = 0; k < 3; k++) {
+                    double shine = s * 0.5 * specular[k] * 0.8 * 128;
+                    one[k] += lane(diffuse + shine) / 3;
+                    alone[k] += lane(shine) / 3;
+                    two[k] += std::fmin(255.0, lane(diffuse) + lane(shine)) / 3;
+                }
+            }
+            ZTEST_CHECK(alone[0] > 30 && alone[0] > alone[1] * 1.9 && alone[1] > alone[2] * 1.8);
+            zr_draw_item_default(&it, fmodel, map_set, kSpecular);
+            ZTEST_CHECK_EQ(it.variant, ZR_VARIANT_SPECULAR);
+            it.lights = &lights;
+            it.highlight = &extra;
+            draw_one(flat);
+            ZTEST_CHECK(near(133, 133, one[0], one[1], one[2], 2));
+            ZTEST_CHECK_EQ(st.highlight_strips, 0);
+            ZTEST_CHECK_EQ(st.draws, 1);
+            /* The lit variant of the same block has no highlight. */
+            it.variant = ZR_VARIANT_LIGHT;
+            draw_one(flat);
+            ZTEST_CHECK(near(133, 133, lane(diffuse), lane(diffuse), lane(diffuse), 1));
+            /* Two strips: the highlight alone is added over the lit strip. */
+            it.variant = ZR_VARIANT_SPECULAR_TWO_STRIPS;
+            draw_one(flat);
+            ZTEST_CHECK(near(133, 133, two[0], two[1], two[2], 2));
+            ZTEST_CHECK_EQ(st.highlight_strips, 1);
+            ZTEST_CHECK_EQ(st.draws, 2);
+            ZTEST_CHECK_EQ(st.triangles_out, 1);
+            /* With a state of its own that replaces the picture, the second strip shows. */
+            ZrState replace;
+            zr_state_default(&replace);
+            extra.highlight_state = &replace;
+            draw_one(flat);
+            ZTEST_CHECK(near(133, 133, alone[0], alone[1], alone[2], 2));
+        }
+
+        /* ---- Reflections ---- */
+        {
+            /* From far above, the direction to the camera and its mirror image are both
+             * (0, 0, 1). x and y of the mirrored direction go from -1..1 to 0..1: 0.5. The
+             * window starts at u = 0.125 and is 0.5 wide, so u = 0.375, the green texel. */
+            ZrLightParams lights = {};
+            lights.ambient[0] = lights.ambient[1] = lights.ambient[2] = 0.25f;
+            lights.camera[0] = 133;
+            lights.camera[1] = 133;
+            lights.camera[2] = 1.0e6f;
+            ZrHighlightParams extra = {};
+            extra.scale = 1;
+            extra.reflection_alpha = 0.5f;
+            extra.reflection_window[0] = 0.125f;
+            extra.reflection_window[1] = 0.5f;
+            extra.reflection_window[3] = 1;
+            extra.reflection_rotation[0] = extra.reflection_rotation[5] = extra.reflection_rotation[10] = 1;
+            ZrState replace;
+            zr_state_default(&replace);
+            extra.reflection_state = &replace;
+            zr_draw_item_default(&it, fmodel, map_set, kReflection);
+            ZTEST_CHECK_EQ(it.variant, ZR_VARIANT_REFLECTION);
+            it.lights = &lights;
+            it.highlight = &extra;
+            draw_one(flat);
+            /* The strip's color is the alpha times 128 in every lane: 64, which halves the texel. */
+            ZTEST_CHECK(near(133, 133, 0, 127, 0, 2));
+            ZTEST_CHECK_EQ(st.reflection_strips, 1);
+            ZTEST_CHECK_EQ(st.draws, 2);
+            /* A rotation that turns z into x moves the coordinate to the window's end:
+             * u = 0.125 + 1 * 0.5 = 0.625, the blue texel. */
+            extra.reflection_rotation[8] = 1;
+            draw_one(flat);
+            ZTEST_CHECK(near(133, 133, 0, 0, 127, 2));
+            /* The state of the second strip by default blends it by its alpha of 64 over the
+             * lit strip, whose color is 128 * 0.25 = 32. */
+            extra.reflection_state = nullptr;
+            draw_one(flat);
+            ZTEST_CHECK(near(133, 133, 16, 16, 32 + (127 - 32) / 2.0, 2));
+            /* The lit variant draws the first strip alone. */
+            it.variant = ZR_VARIANT_LIGHT;
+            draw_one(flat);
+            ZTEST_CHECK(near(133, 133, 32, 32, 32, 1));
+            ZTEST_CHECK_EQ(st.reflection_strips, 0);
+        }
+
+        /* ---- The face test ---- */
+        {
+            ZrLightParams lights = {};
+            lights.ambient[0] = lights.ambient[1] = lights.ambient[2] = 1;
+            lights.camera[2] = 1000;
+            /* Stored face normals point into the surface. The first triangle's points away
+             * from the camera, so the triangle faces it. The second triangle's is reversed. */
+            zr_draw_item_default(&it, fmodel, map_set, kFace);
+            it.lights = &lights;
+            it.sides = ZR_SIDES_FRONT;
+            draw_one(flat);
+            ZTEST_CHECK(near(120, 120, 128, 128, 128, 1) && background(180, 180));
+            ZTEST_CHECK_EQ(st.triangles_culled, 1);
+            ZTEST_CHECK_EQ(st.triangles_out, 1);
+            it.sides = ZR_SIDES_BACK;
+            draw_one(flat);
+            ZTEST_CHECK(background(120, 120) && near(180, 180, 128, 128, 128, 1));
+            it.sides = ZR_SIDES_BOTH;
+            draw_one(flat);
+            ZTEST_CHECK(near(120, 120, 128, 128, 128, 1) && near(180, 180, 128, 128, 128, 1));
+            ZTEST_CHECK_EQ(st.triangles_culled, 0);
+            /* A block without face normals is drawn whole. */
+            zr_draw_item_default(&it, fmodel, map_set, kPoint);
+            it.sides = ZR_SIDES_BACK;
+            draw_one(flat);
+            ZTEST_CHECK(near(133, 133, 64, 64, 64, 1));
+
+            /* A skinned strip has no stored normals. The normal of the triangle that vertex i
+             * closes is taken from its own positions, the way the stored ones of rigid
+             * blocks relate to theirs: against (p1 - p0) x (p2 - p0) for an even i, along it
+             * for an odd i. Both triangles of this flat strip get (0, 0, 10000), which
+             * points at the camera: as normals that point into the surface they say that
+             * the strip shows its back. */
+            const V3 q[4] = {{100, 100, 0}, {100, 200, 0}, {200, 100, 0}, {200, 200, 0}};
+            V3 even = cross(q[1] - q[0], q[2] - q[0]) * -1.0, odd = cross(q[2] - q[1], q[3] - q[1]);
+            ZTEST_CHECK(even.z == 10000 && odd.z == 10000);
+            ZTEST_CHECK(dot(even, V3{0, 0, 1000} - q[2]) > 0);
+            float part_bone[16];
+            identity(part_bone);
+            zr_draw_item_default(&it, fmodel, map_set, kFaceSkin);
+            it.lights = &lights;
+            it.bone_matrices = part_bone;
+            it.bone_count = 1;
+            it.sides = ZR_SIDES_BACK;
+            draw_one(flat);
+            ZTEST_CHECK(near(120, 120, 128, 128, 128, 1) && near(180, 180, 128, 128, 128, 1));
+            it.sides = ZR_SIDES_FRONT;
+            draw_one(flat);
+            ZTEST_CHECK(background(120, 120) && background(180, 180));
+            ZTEST_CHECK_EQ(st.triangles_culled, 2);
+            /* The mirror turns y into -y before the test, which turns the strip over. The
+             * part matrix brings the mirrored strip back into the picture: y becomes 448 - y. */
+            float down[16];
+            identity(down);
+            down[13] = 448;
+            it.part_matrix = down;
+            it.flags |= ZR_ITEM_MIRROR_Y;
+            draw_one(flat);
+            ZTEST_CHECK(near(150, 300, 128, 128, 128, 1) && background(150, 150));
+            ZTEST_CHECK(near(150, 250, 128, 128, 128, 1) && background(150, 240) && background(150, 355));
+            it.sides = ZR_SIDES_BACK;
+            draw_one(flat);
+            ZTEST_CHECK(background(150, 300));
+            /* Without the face test the mirror does not apply. */
+            it.sides = ZR_SIDES_BOTH;
+            it.part_matrix = nullptr;
+            draw_one(flat);
+            ZTEST_CHECK(near(150, 150, 128, 128, 128, 1));
+        }
+
+        /* ---- The shape blend ---- */
+        {
+            /* Each value is first + (second - first) * weight. Half way between the square
+             * at 100 and the one at 200 lies the square from 150 to 250. */
+            zr_draw_item_default(&it, fmodel, map_set, kShape);
+            it.shape_weight = 0.5f;
+            draw_one(flat);
+            ZTEST_CHECK(near(153, 150, 128, 128, 128, 1) && near(247, 150, 128, 128, 128, 1));
+            ZTEST_CHECK(background(145, 150) && background(255, 150));
+            ZTEST_CHECK(background(325, 325)); /* the positions of the file are replaced */
+            ZTEST_CHECK_EQ(st.vertices_blended, 4);
+            /* A weight above 1 counts as 1. */
+            it.shape_weight = 3;
+            draw_one(flat);
+            ZTEST_CHECK(near(203, 150, 128, 128, 128, 1) && near(297, 150, 128, 128, 128, 1));
+            ZTEST_CHECK(background(195, 150) && background(305, 150));
+            /* A weight of 0 gives the first target, not the positions of the file. */
+            it.shape_weight = 0;
+            draw_one(flat);
+            ZTEST_CHECK(near(103, 150, 128, 128, 128, 1) && background(205, 150) && background(325, 325));
+
+            /* Target kind 2 blends the colors: a quarter of the way from (200, 0, 0) to
+             * (0, 200, 0) is (150, 50, 0). */
+            zr_draw_item_default(&it, fmodel, map_set, kShapeColor);
+            it.shape_weight = 0.25f;
+            draw_one(flat);
+            ZTEST_CHECK(near(133, 133, 200 + (0 - 200) * 0.25, 0 + (200 - 0) * 0.25, 0, 1));
+            ZTEST_CHECK_EQ(st.vertices_blended, 3);
+        }
+
+        /* ---- The silhouette and drop shadow families ---- */
+        {
+            ZrViewParams deep = pixel_view();
+            /* The third vertex lies outside the clip volume: the plain family drops the triangle. */
+            zr_draw_item_default(&it, fmodel, map_set, kOutside);
+            draw_one(deep);
+            ZTEST_CHECK(background(120, 120));
+            ZTEST_CHECK_EQ(st.triangles_rejected, 1);
+            /* The silhouette family has no clip test, and its alpha stops at 110. */
+            it.family = ZR_FAMILY_TEX_ENV;
+            it.state.blend = ZR_BLEND_NORMAL;
+            draw_one(deep);
+            ZTEST_CHECK_EQ(st.triangles_rejected, 0);
+            ZTEST_CHECK(near(120, 120, kBackground[0] + (128 - kBackground[0]) * 110 / 128.0,
+                             kBackground[1] + (128 - kBackground[1]) * 110 / 128.0,
+                             kBackground[2] + (128 - kBackground[2]) * 110 / 128.0, 2));
+            /* The drop shadow family draws lane w of the ambient color in every lane. */
+            ZrLightParams lights = {};
+            lights.ambient[3] = 64;
+            zr_draw_item_default(&it, fmodel, map_set, kPoint);
+            it.family = ZR_FAMILY_DROP;
+            it.lights = &lights;
+            draw_one(flat);
+            ZTEST_CHECK(near(133, 133, 64, 64, 64, 1));
+            /* Neither has a program for the map layout. */
+            zr_draw_item_default(&it, fmodel, map_set, kPointMap);
+            it.family = ZR_FAMILY_TEX_ENV;
+            draw_one(flat);
+            ZTEST_CHECK(background(133, 133));
+            ZTEST_CHECK_EQ(st.items_skipped, 1);
+        }
+
+        /* ---- The records of the last frame ---- */
+        {
+            ZrFrame *f = begin_frame();
+            zr_scene_begin_view(f, &flat);
+            zr_draw_item_default(&it, fmodel, map_set, kReflection);
+            it.pass = 7;
+            it.identity = 0x1234;
+            it.state.blend = ZR_BLEND_ADD;
+            zr_scene_draw(f, &it, 1);
+            zr_draw_item_default(&it, fmodel, map_set, kSkinTwo);
+            it.family = ZR_FAMILY_PROREAL;
+            zr_scene_draw(f, &it, 1);
+            zr_scene_end_view(f);
+            zr_frame_submit(f);
+            zr_context_finish(ctx);
+            ZrSceneItemRecord records[4];
+            ZTEST_CHECK_EQ(zr_scene_last_items(records, 4), 2);
+            ZTEST_CHECK_EQ(zr_scene_last_items(nullptr, 0), 2);
+            ZTEST_CHECK_STR(records[0].model_name, "/features");
+            ZTEST_CHECK_STR(records[0].block_name, "reflection");
+            ZTEST_CHECK(records[0].identity == 0x1234 && records[0].pass == 7 && records[0].block == kReflection);
+            ZTEST_CHECK(records[0].family == ZR_FAMILY_PLAIN && records[0].variant == ZR_VARIANT_REFLECTION);
+            ZTEST_CHECK(records[0].blend == ZR_BLEND_ADD && records[0].drawn == 1 && records[0].joint_mode == 0);
+            ZTEST_CHECK(records[0].vertices == 3 && records[0].triangles_in == 1 && records[0].triangles_out == 1);
+            ZTEST_CHECK(records[0].image == ZR_IMAGE_NONE);
+            ZTEST_CHECK_STR(records[1].block_name, "skin2");
+            ZTEST_CHECK(records[1].drawn == 0 && records[1].joint_mode == 2 && records[1].family == ZR_FAMILY_PROREAL);
+            ZrSceneStats last;
+            zr_scene_last_stats(&last);
+            ZTEST_CHECK_EQ(last.items, 2);
+            ZTEST_CHECK_EQ(last.items_skipped, 1);
+        }
+
+        zr_model_close(fmodel);
+        zr_texture_set_close(map_set);
     }
 
     zr_model_close(model);
