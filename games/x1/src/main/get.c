@@ -20,34 +20,13 @@
 #define GET_BSPLINE_WEIGHTS_OFFSET 4304
 #define GET_BSPLINE_WEIGHT_SCALE 24576.0f
 
-/* Query layout and floating return follow the original UnduCheck accesses. */
-typedef struct SplineMotionParameters {
-    unsigned char unmodeled_00[8];
-    float step_length;
-} SplineMotionParameters;
-
-typedef struct SplineMotionActor {
-    unsigned char unmodeled_00[0x80];
-    unsigned char number;
-    unsigned char unmodeled_81[0xc0 - 0x81];
-    SplineMotionParameters parameters;
-} SplineMotionActor;
-
-typedef struct EnemySplineState {
-    unsigned char unmodeled_00[0x40];
-    short frame;
-    unsigned char unmodeled_42[4];
-    short segment_steps;
-    unsigned char unmodeled_48[0x38b0 - 0x48];
-} EnemySplineState;
-
 typedef struct ParabolaVec {
     float x, y, z, w;
 } ParabolaVec;
 
 typedef struct LayoutHeader LayoutHeader;
 
-extern EnemySplineState x1_enepc[];
+extern EnemyWorkEntry x1_enepc[ENEMY_COUNT];
 extern UnduParam x1_UnduTest;
 extern UnduParam x1_UnduTemp;
 extern const float x1_unduDistanceTolerance;
@@ -684,8 +663,9 @@ float x1_Get_HeightAttr(const Vector4 *position, int mapIndex, int attrMask, Und
     return x1_UnduCheck(position, 0, param);
 }
 
-/* Runs the height query at position into UnduTest, with the header choice of Get_HeightAttr. */
-void x1_Get_Height(const Vector4 *position, int mapIndex, int attrMask) {
+/* Runs the height query at position into UnduTest, with the header choice of Get_HeightAttr, and
+ * returns its result. */
+float x1_Get_Height(const Vector4 *position, int mapIndex, int attrMask) {
     x1_UnduParamInit(&x1_UnduTest);
     x1_UnduTest.queryFlags = 0;
     x1_UnduTest.attrMask = (short)(attrMask | 0x800);
@@ -694,7 +674,7 @@ void x1_Get_Height(const Vector4 *position, int mapIndex, int attrMask) {
     } else {
         x1_UnduTest.header = x1_UnduDataGetHeader(mapIndex, GET_UNDU_HEADER_BY_INDEX);
     }
-    x1_UnduCheck(position, 0, &x1_UnduTest);
+    return x1_UnduCheck(position, 0, &x1_UnduTest);
 }
 
 /* Returns the attribute at position on mapIndex. AttrMask always gets bit 0x800 set. */
@@ -805,26 +785,30 @@ void x1_GetBSplineLoop(short frame, short count, int period_value, Vector4 *poin
                      GET_BSPLINE_WEIGHT_SCALE;
 }
 
-/* Advances the actor's enepc state by one frame and writes the interpolated position to destination. */
+/*
+ * Advances the actor's spline parameter by one step of its move speed and writes
+ * the interpolated position to destination. The number of steps of the current
+ * segment is kept in the enemy's hit_limit.
+ */
 void x1_GetBSplineLoopDummy(short frame, short count, short period, const Vector4 *points, Vector4 *destination,
-                            const SplineMotionActor *x1_actor) {
+                            const Actor *x1_actor) {
     int actor_number = x1_actor->number;
     int period_index = frame / period;
     unsigned short phase = frame % period;
-    EnemySplineState *state = &x1_enepc[actor_number];
-    const SplineMotionParameters *parameters = &x1_actor->parameters;
+    EnemyWorkEntry *state = &x1_enepc[actor_number];
+    const EnemyParams *parameters = &x1_actor->enemy;
     int index = (unsigned short)(period_index % count);
     int next = index + 1;
 
-    state->segment_steps = (int)(x1_Get_Distance(&points[index], &points[next % count]) / parameters->step_length);
-    if (phase >= state->segment_steps - 1) {
-        state->frame = state->frame - state->frame % 128 + 128;
+    state->hit_limit = (int)(x1_Get_Distance(&points[index], &points[next % count]) / parameters->move_speed);
+    if (phase >= state->hit_limit - 1) {
+        state->spline_parameter = state->spline_parameter - state->spline_parameter % 128 + 128;
     } else {
-        state->frame++;
+        state->spline_parameter++;
     }
-    state->frame %= period * count;
+    state->spline_parameter %= period * count;
     {
-        short segment_steps = state->segment_steps;
+        short segment_steps = state->hit_limit;
         if (segment_steps == 0) {
             destination->x = points[index].x;
             destination->y = points[index].y;

@@ -6,7 +6,8 @@
 #include "main/xgl_2.h"
 #include "main/xgl_studio.h"
 
-void x1_Debug_Mark(const Vector4 *position, int entry);
+/* Draws the marker model `model` (one of the models Enemy_SystemInit loads) one unit above position. */
+void x1_Debug_Mark(const Vector4 *position, void *model);
 
 /* Functions and data used by other translation units. */
 extern short x1_DebugActor;

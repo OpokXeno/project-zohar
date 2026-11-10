@@ -4,10 +4,8 @@
 #include "shared.h"
 #include "main/enemy_1.h"
 
-/* Sibling of this TU, still original bytes (INCLUDE_ASM above): converts a
- * command's target selector into the enepc/Actor index Enemy_Command_Target
- * below stores, the same numbering ACT_create hands out into Actor.number
- * (+0x80). */
+/* Returns the number of the enemy whose event type is target (main/enemy_2.c), the
+ * index of both enepc and actor, or -1. */
 extern int x1_Get_ActorNumber(int target);
 
 /* Enemy_Command_Scale's per-entry blend, stored in each enemy-work entry at
@@ -20,9 +18,9 @@ typedef struct EnemyScale {
     short duration;
 } EnemyScale;
 
-/* One entry of the 16-entry enemy-work array `enepc` (main .data
- * 0x00379110, 0x38b0 bytes per entry); the offsets are the ones every TU
- * agrees on, see src/main/enemy_2.h and src/main/set_motion.h. */
+/* The original 0x38b0-byte layout of one enemy work entry, under the names of
+ * the pause menu page. The array x1_enepc is EnemyWorkEntry (include/main/enemy_1.h),
+ * whose entries hold pointers and are larger: this type must not be used to index it. */
 typedef struct EnemyWork {
     float tentacle_range;
     short tentacle_duration;

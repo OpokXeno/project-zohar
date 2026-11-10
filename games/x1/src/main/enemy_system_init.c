@@ -1,13 +1,18 @@
 #include "common.h"
 #include "shared.h"
 #include "main/xgl_cd.h"
+#include "main/Undulate.h"
 #include "enemy_system_init.h"
 #include "main/enemy_system_init.h"
-#include "main/act_1.h"
-#include "main/enemy_1.h"
 #include "main/game_loop_state.h"
+#include "zohar/zlog.h"
 
 #define ENEMY_INITIAL_MOTION_ID 30
+
+/* Ids outside 0x4000..0x4805 get the extra locator flags. */
+#define ENEMY_LOCATOR_ID_BASE 0x4000
+#define ENEMY_LOCATOR_ID_COUNT 0x806
+#define ENEMY_EXTRA_LOCATOR_FLAGS 0x1001b
 
 typedef struct EnemyPresetPathPrefix {
     char bytes[15];
@@ -24,14 +29,6 @@ typedef union EnemyPresetPathStorage {
 } EnemyPresetPathStorage;
 
 extern const char x1_enemyDatSuffix[];
-
-/* GetBSplineLoop in main/tu201 indexes DataSpline from its .sdata slot. */
-extern void *x1_DataSpline[1];
-
-extern void *x1_AdrsEnemy;
-
-extern void x1_ACT_updateEnemy(ActorEnemyInitView *x1_actor);
-extern void x1_UnduParamInit(void *undulation);
 
 const char x1_enemyDataPath[24] = "data\\matumoto\\enemy.dat";
 
@@ -127,45 +124,58 @@ int x1_Enemy_LoadPreset(void *buffer, const char *preset_name) {
     return x1_xglCdReadFile(path.bytes, buffer, 0, 0);
 }
 
+/* Appends a point to the spline of enemy `number`. */
 void x1_TM_Script_Spline_Add(int number, float x, float y, float z) {
-    short point = x1_enepc[number].spline_point_count;
+    EnemyWorkEntry *work = &x1_enepc[number];
+    short point = work->spline_point_count;
 
-    x1_enepc[number].spline_point_count++;
-    x1_enepc[number].spline_points[point][0] = x;
-    x1_enepc[number].spline_points[point][1] = y;
-    x1_enepc[number].spline_points[point][2] = z;
-    x1_enepc[number].spline_points[point][3] = 1.0f;
+    work->spline_point_count++;
+    work->spline_points[point].x = x;
+    work->spline_points[point].y = y;
+    work->spline_points[point].z = z;
+    work->spline_points[point].w = 1.0f;
 }
 
 /*
  * Initializes the enemy actor for `number` with its default parameters and returns it.
  * A negative `number` takes the first free actor slot; returns 0 when none is free.
+ *
+ * The enemy work records exist for the first ENEMY_COUNT actor slots only. The
+ * original took any free slot of the 64 and wrote the record of a slot past the
+ * sixteenth over the data that follows enepc; here the search stays within the
+ * slots that have a record, and a slot without one is refused.
  */
-ActorEnemyInitView *x1_ACT_createEnemy(int number, int id) {
-    ActorEnemyInitView *enemy;
-    EnemyParamsInitView *params;
-    EnemyInitWork *work;
+Actor *x1_ACT_createEnemy(int number, int id) {
+    Actor *enemy;
+    EnemyParams *params;
+    EnemyWorkEntry *work;
     short i;
     short j;
     short k;
+
     /* A negative number searches for an actor slot whose id is 0. */
     if (number < 0) {
-        for (i = 0; i < ACTOR_COUNT; i++) {
-            if (x1_actor[i].id == 0) {
+        for (i = 0; i < ENEMY_COUNT; i++) {
+            if (x1_actor[i].inUseId == 0) {
                 number = i;
                 break;
             }
         }
         if (number < 0) {
+            zlog_write(zlog_channel("x1.enemy"), ZLOG_WARN, "no free actor slot with an enemy record for enemy id %#x", id);
             return 0;
         }
     }
+    if (number >= ENEMY_COUNT) {
+        zlog_write(zlog_channel("x1.enemy"), ZLOG_WARN, "actor slot %d has no enemy record (enemy id %#x)", number, id);
+        return 0;
+    }
 
     enemy = &x1_actor[number];
-    params = &enemy->params;
+    params = &enemy->enemy;
 
     enemy->number = number;
-    enemy->id = id;
+    enemy->inUseId = id;
     work = &x1_enepc[enemy->number];
     params->route_step_length = 15.0f;
     params->preset_index = -1;
@@ -182,28 +192,30 @@ ActorEnemyInitView *x1_ACT_createEnemy(int number, int id) {
     params->wall_attribute = 0;
     work->route_point_count = 0;
     params->sight_angle = 90.0f;
-    params->move_kind = 1;
+    /* The original stores move_kind as a halfword. */
+    params->move_kind = ENEMY_MOVE_WANDER_A;
+    params->unmodeled_2b = 0;
     work->initial_motion_id = ENEMY_INITIAL_MOTION_ID;
     work->locator_start_frame = 5;
     params->hearing_distance = 10.0f;
     params->homing_value_count = 0;
     params->locator_distance = 4.0f;
     params->body_radius = 0.35f;
-    work->homing_point_count = 0;
+    work->homing_count = 0;
     params->value_108 = 1.0f;
     work->locator_end_frame = 25;
     params->ex_motion_resource = -1;
     params->value_120 = 0;
     params->event_type = -1;
-    work->scale_frame = -1;
-    work->scale = 1.0f;
+    work->escape_target.scale_frame = -1;
+    work->escape_target.scale = 1.0f;
     for (i = 0; i < ENEMY_HOMING_MAX; i++) {
-        work->route_state[i] = 0;
-        for (k = 0; k < 4; k++) {
-            work->route_value[i][k] = -1;
+        work->homing_neighbour_count[i] = 0;
+        for (k = 0; k < ENEMY_HOMING_NEIGHBOURS; k++) {
+            work->homing_neighbours[i][k] = -1;
         }
     }
-    work->homing_point_count = 0;
+    work->homing_count = 0;
     work->encounter_side = -1;
     work->spline_parameter = 0;
     work->fast_point_count = 0;
@@ -215,8 +227,8 @@ ActorEnemyInitView *x1_ACT_createEnemy(int number, int id) {
     enemy->flags |= 0x20000;
     enemy->flags |= 0x40000000;
     work->target_number = x1_GameLoopState.controlled_actor->number;
-    enemy->lookat_timer = 0;
-    enemy->lookat_target = -1;
+    enemy->look_at_timer = 0;
+    enemy->look_at_target = -1;
     params->default_motion_table[1] = MOTION_ID_WALK;
     params->default_motion_table[2] = MOTION_ID_RUN;
     params->default_motion_table[0] = MOTION_ID_IDLE;
@@ -226,23 +238,22 @@ ActorEnemyInitView *x1_ACT_createEnemy(int number, int id) {
     params->default_motion_table[3] = MOTION_BLEND_DEFAULT;
     params->default_motion_table[6] = 0;
     params->encounter_event_flags = 0;
-    work->state_37b4 = 0;
-    work->turn_flags = 0;
+    work->post_talk_flags = 0;
+    work->state_flags = 0;
     work->turn_lock = 0;
-    work->effect_state = 0;
+    work->stiff_flag = 0;
     params->value_2c4 = 0;
     work->encount_lock = 0;
     params->value_2c0 = 0;
     params->locator_flags = 0;
-    /* Ids outside 0x4000..0x4805 also get the extra locator flags. */
-    if ((unsigned short)enemy->id - 0x4000 >= 0x806U) {
-        params->locator_flags = 0x1001b;
+    if ((unsigned short)enemy->inUseId - ENEMY_LOCATOR_ID_BASE >= ENEMY_LOCATOR_ID_COUNT) {
+        params->locator_flags = ENEMY_EXTRA_LOCATOR_FLAGS;
     }
-    work->turn_frame = -1;
-    work->movement_step = -1;
-    work->turn_duration = 0;
-    work->movement_duration = 0;
-    x1_UnduParamInit(enemy->undulation);
+    work->turn.frame = -1;
+    work->sac_move.frame = -1;
+    work->turn.duration = 0;
+    work->sac_move.duration = 0;
+    x1_UnduParamInit(&enemy->ground_query);
     work->applied_light_level = ENEMY_LIGHT_LEVEL_FULL;
     params->gravity_mode = 0;
     enemy->update = x1_ACT_updateEnemy;
@@ -251,14 +262,14 @@ ActorEnemyInitView *x1_ACT_createEnemy(int number, int id) {
     for (i = 0; i < 4; i++) {
         params->linked_actors[i] = -1;
     }
-    work->effect = 0;
+    work->stiff_effect = 0;
     for (i = 0; i < ACTOR_EFFECT_SLOT_COUNT; i++) {
         enemy->effects[i] = 0;
     }
-    enemy->effect_interval = -1;
-    enemy->effect_next = 0;
-    x1_DataSpline[0] = x1_AdrsEnemySpline;
-    work->light = 0;
+    enemy->effect_timer = -1;
+    enemy->effect_slot = 0;
+    x1_DataSpline = x1_AdrsEnemySpline;
+    work->casts_shadow = 0;
     /* Clear the 256 x 4 action and motion tables. */
     for (j = 0; j < 256; j++) {
         for (i = 0; i < 4; i++) {
@@ -271,7 +282,7 @@ ActorEnemyInitView *x1_ACT_createEnemy(int number, int id) {
     }
     work->sense_block_timer = 0;
     work->action = ENEMY_ACT_INIT;
-    x1_AdrsEnemy = (char *)x1_AdrsEnemyPreset + 4;
+    x1_AdrsEnemy = (EnemyPreset *)((char *)x1_AdrsEnemyPreset + ENEMY_PRESET_HEADER_SIZE);
     return enemy;
 }
 

@@ -176,7 +176,7 @@ enum EnemyDebugPage {
 #define ENEMY_LOCATOR_FLAG_TOUCH 0x20000
 #define ENEMY_LOCATOR_FLAG_LOCATOR 0x40000
 
-/* EnemyWork.state_flags bits, as listed on the traits page. */
+/* EnemyWorkEntry.state_flags bits, as listed on the traits page. */
 #define ENEMY_STATE_ENCOUNTER 0x1
 #define ENEMY_STATE_CONVEYOR 0x4
 #define ENEMY_STATE_OUTING 0x8
@@ -197,50 +197,16 @@ enum EnemyDebugPage {
 #define ENEMY_LOCATOR_LIST_HEADER_ID 0x207
 #define ENEMY_LOCATOR_ROW_COUNT 16
 #define ENEMY_MONSTER_SET_COUNT 8
-/* Positions of the homing graph; route_metadata[2 * 64] holds their neighbour counts, then link targets. */
-#define ENEMY_HOMING_POSITION_COUNT 64
 /* Upper limit shown for the satellite mark timer. */
 #define ENEMY_MARK_TIMER_MAX 0x40
 /* START toggles the frame mode with this controller feedback. */
 #define DEBUG_VIBRATION_STRENGTH 0xff
 #define DEBUG_VIBRATION_FRAMES 0x3c
 
-/* Partial view of Actor; the full type changes this object (the body_radius and motion_number fields and the Vector4
- * scale have no matching Actor fields yet). Its EnemyParams record at +0xc0 is the canonical one from
- * include/main/enemy_1.h. */
-typedef struct ActorPauseView {
-    unsigned int flags;
-    void (*update)(struct ActorPauseView *x1_actor);
-    void (*draw)(struct ActorPauseView *x1_actor);
-    unsigned char unmodeled_0c[4];
-    Vector4 position;
-    Vector4 previous_position;
-    Vector4 velocity;
-    Vector4 acceleration;
-    Vector4 rotation;
-    Vector4 scale;
-    Vector4 global_position;
-    unsigned char number;
-    unsigned char unmodeled_81;
-    unsigned char kind;
-    unsigned char unmodeled_83[3];
-    short in_use_id;
-    unsigned char unmodeled_88[0xc0 - 0x88];
-    EnemyParams parameters;
-    unsigned char unmodeled_2e8[0x704 - 0x2e8];
-    unsigned short motion_number;
-    unsigned char unmodeled_706[0x9e4 - 0x706];
-    float target_angle;
-    float body_radius;
-    short look_at_state;
-    short look_at_target;
-    unsigned char unmodeled_9f0[0xa70 - 0x9f0];
-} ActorPauseView;
-
-extern ActorPauseView x1_actor[ACTOR_COUNT];
-extern EnemyWork x1_enepc[ENEMY_COUNT];
+extern Actor x1_actor[ACTOR_COUNT];
+extern EnemyWorkEntry x1_enepc[ENEMY_COUNT];
 static short Page_0;
-extern unsigned long long x1_EneTerritoryID[];
+extern x1_s64 x1_EneTerritoryID[20];
 extern const char x1_PauseMenuPageEnemyNotInitializedText[];
 extern const char x1_PauseMenuPageEnemyAlertPoseText[];
 extern const char x1_PauseMenuPageEnemyAlertIntimidationText[];
@@ -282,8 +248,8 @@ extern const char x1_freezeNormalText[];
 extern const char x1_selectCursorText[];
 extern const char x1_downText[];
 
-void x1_nmlModelEntry(int entry);
+void x1_nmlModelEntry(NmlModel *model);
 void x1_UnduParamInit(UnduParam *param);
-float x1_UnduCheck(const Vector4 *position, void *exclude, UnduParam *param);
+float x1_UnduCheck(float *sample, void *output, UnduParam *query);
 char x1_Get_LocaterType(short index);
 #endif

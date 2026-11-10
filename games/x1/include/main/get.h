@@ -22,7 +22,7 @@ float x1_Get_Angle(const Vector4 *first, const Vector4 *second);
 int x1_Get_Attr(const Vector4 *position, int mapIndex, int attrMask);
 int x1_Check_Undu(const Vector4 *x1_start, const Vector4 *end, int map_index, Vector4 *destination, int query_mode,
                int excluded_units, int flags);
-void x1_Get_Height(const Vector4 *position, int mapIndex, int attrMask);
+float x1_Get_Height(const Vector4 *position, int mapIndex, int attrMask);
 void x1_Get_EnemyIDPos(const Vector4 *origin, Vector4 *destination);
 int x1_Check_InsideFan_Wooo(const Vector4 *origin, const Vector4 *target, float facing, float radius,
                          float fanWidthDegrees);

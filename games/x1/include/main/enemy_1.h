@@ -3,6 +3,7 @@
 
 #include "common.h"
 #include "shared.h"
+#include "zohar/zmem.h"
 
 /* Number of enemy work records (enepc) and of the actor slots they drive. */
 #define ENEMY_COUNT 16
@@ -125,7 +126,7 @@ typedef struct EnemyEscapeTarget {
 
 /* Enemy_Command_Sac_Move's timed move at +0x3800 of each entry: the original
  * stores two four-float vectors at +0x3800/+0x3810 and frame/duration
- * halfwords at +0x3820/+0x3822 (0x002d33b0..0x002d33f4); set_motion.c's
+ * halfwords at +0x3820/+0x3822; set_motion.c's
  * Script_Action walks it. */
 typedef struct EnemySacMove {
     Vector4 x1_start;
@@ -143,6 +144,23 @@ typedef struct EnemyTurn {
     short frame;
     short duration;
 } EnemyTurn;
+
+/* The ladder climb of the entry's actor at +0x3834 (get_ladder.c): the climbable range, the
+ * step being taken, which ladder and from which end, and the facing on the ladder. While the
+ * actor flies onto or off a ladder, sac_move holds the two end points and the frame count. */
+typedef struct EnemyLadder {
+    float limit_low;
+    float limit_high;
+    float step_from;
+    float step_to;
+    float ceiling_height;
+    short step_frame;
+    short step_wait;
+    signed char ladder_id;
+    signed char from_top;
+    unsigned char unmodeled_1a[2];
+    float facing_angle;
+} EnemyLadder;
 
 /* The look-at target at +0x3860 that ACT_initMotion clears (control, point)
  * and look.c reads (its LookEnemyTargetSlot); Actor_LookAt points `point` at
@@ -183,6 +201,7 @@ typedef struct EnemyWorkEntry {
     short locator_end_frame;
     short wall_attribute;
     float value_0c;
+    /* The last step, which TM_Check_Move_at_GoBack undoes. */
     union {
         struct {
             float goback_x;
@@ -191,6 +210,7 @@ typedef struct EnemyWorkEntry {
             unsigned char unmodeled_01c[4];
         };
         float goback[4];
+        Vector4 goback_vector;
     };
     Vector4 step_limit;
     union {
@@ -201,6 +221,7 @@ typedef struct EnemyWorkEntry {
             unsigned char unmodeled_03c[4];
         };
         float drift[4];
+        Vector4 drift_vector;
     };
     short spline_parameter;
     short fast_point_count;
@@ -209,7 +230,7 @@ typedef struct EnemyWorkEntry {
     signed char action;
     signed char move_result;
     unsigned char pause_kind;
-    unsigned char unmodeled_04b[1];
+    unsigned char hidden_unit; /* +0x4b: shown on the enemy debug page */
     unsigned short value_4c;
     unsigned short stiff_timer;
     /* Countdowns of stiff_flag bits 2 (electrified, Check_EnemyElec; its
@@ -253,17 +274,30 @@ typedef struct EnemyWorkEntry {
     short target_number;
     unsigned char unmodeled_37a6[2];
     int saved_motion; /* +0x37a8: Before_Talk keeps the talk motion here */
-    unsigned char unmodeled_37ac[0xc];
+    unsigned char unmodeled_37ac[4];
+    /* +0x37b0: the animation speed Enemy_Command_Freeze keeps while the enemy is
+     * frozen, ENEMY_FREEZE_NO_SAVED_SPEED when there is none. */
+    float freeze_speed;
+    /* +0x37b4: the field loop's no-talk flag as it was when the enemy's talk ended (game.c),
+     * cleared by ACT_createEnemy and when a talk starts. */
+    int post_talk_flags;
     int event_type;
     unsigned char unmodeled_37bc[4];
     EnemyEscapeTarget escape_target;
     u32 state_flags;
-    unsigned char unmodeled_37e4[0xc];
+    short active_locator_index; /* +0x37e4: the locator Check_Locater found (call_java_method.c) */
+    unsigned char unmodeled_37e6[0xa];
     DoublewordVector4 last_player_position;
     EnemySacMove sac_move; /* +0x3800 */
     EnemyTurn turn;        /* +0x3824 */
-    short encount_lock;
-    unsigned char unmodeled_3832[0x22];
+    /* +0x3830: set while the entry's actor may not be encountered or pause the game. While the
+     * actor climbs a ladder (get_ladder.c) the same word holds the ladder state. */
+    union {
+        short encount_lock;
+        short ladder_state;
+    };
+    unsigned char unmodeled_3832[2];
+    EnemyLadder ladder; /* +0x3834 */
     float stiff_saved_speed;
     float value_3858;
     unsigned char unmodeled_385c[4];
@@ -273,25 +307,25 @@ typedef struct EnemyWorkEntry {
     EnemyLookLimits look_limits; /* +0x3880 */
     unsigned char unmodeled_3888[8];
     Vector4 lookat_position; /* +0x3890 */
-    void *stiff_effect;
+    SchedulerState *stiff_effect;
     unsigned char unmodeled_38a4[4];
     short applied_light_level;
-    short casts_shadow; /* +0x38aa: Set_Shadow's test, set_motion.c */
+    /* +0x38aa: Set_Shadow's test (set_motion.c), switched by Enemy_Command_Light. */
+    short casts_shadow;
     short sense_block_timer;
     unsigned char unmodeled_38ae[2];
 } EnemyWorkEntry;
 
+/* The animation speed sentinel of EnemyWorkEntry.freeze_speed. */
+#define ENEMY_FREEZE_NO_SAVED_SPEED -1000.0f
+
 /* Enemy parameter record at Actor +0xc0. Member offsets are relative to +0xc0
- * (actor offset = +0xc0 + member offset); the record ends at +0x228, the end of
- * the largest view (EnemyParamsInitView in enemy_system_init.h). Embedded by the
- * TU-local Actor views of the same bytes: ActorEnemyWorkView (enemy_1.c),
- * ActorEnemyDetectView (set_motion.c, hearing), EncountActor (set_motion.c) and
- * ActorPauseView (pause_menu_page_enemy.h, parameters). Views that keep their own
- * declaration: EnemyParamsInitView (ACT_createEnemy, move_kind stored as a
- * halfword) and EnemyParamsActionView (enemy_3.c, idle/reaction motion ids).
- * A member whose readers disagree on width or signedness is not a union here:
- * GCC 2.96 schedules union-member accesses differently (measured on enemy_1.c),
- * so the TU keeps its own EnemyParams*View declaration instead. */
+ * (actor offset = +0xc0 + member offset). Scripts fill it with Chr.setArgs at
+ * these byte offsets, so the layout is fixed: the two arrays the script hands
+ * over are 32-bit references into the game range (the data and the length of a
+ * script array, as Chr.setArgs(int, Object, int) stores them), read through
+ * x1_EnemyRouteValues and x1_EnemyHomingValues. ACT_createEnemy stores
+ * move_kind as a halfword, which clears unmodeled_2b too. */
 typedef struct EnemyParams {
     float route_step_length; /* +0x00 */
     float chase_distance;    /* +0x04 */
@@ -310,9 +344,9 @@ typedef struct EnemyParams {
     unsigned char move_kind; /* +0x2a: Enemy_Init loads one byte */
     unsigned char unmodeled_2b;
     int preset_index;              /* +0x2c: -1 when no AdrsEnemy preset */
-    float *route_values;           /* +0x30 */
+    zref route_values;             /* +0x30: float[route_value_count], three per point */
     int route_value_count;         /* +0x34 */
-    Vector4 *homing_values;        /* +0x38 */
+    zref homing_values;            /* +0x38: float[homing_value_count], four per node */
     int homing_value_count;        /* +0x3c */
     float body_radius;             /* +0x40 */
     int ex_motion_resource;        /* +0x44: -1 means no ACT_initExMotion */
@@ -332,7 +366,64 @@ typedef struct EnemyParams {
     short linked_actors[4]; /* +0x220: Enemy_After_Battle */
 } EnemyParams;
 
+_Static_assert(offsetof(EnemyParams, route_values) == 0x30, "layout written by scripts");
+_Static_assert(offsetof(EnemyParams, homing_values) == 0x38, "layout written by scripts");
+_Static_assert(offsetof(EnemyParams, locator_flags) == 0x64, "layout written by scripts");
+_Static_assert(offsetof(EnemyParams, default_motion_table) == 0x70, "layout written by scripts");
+_Static_assert(offsetof(EnemyParams, value_2c0) == 0x200, "layout written by scripts");
+_Static_assert(offsetof(EnemyParams, linked_actors) == 0x220, "layout written by scripts");
+_Static_assert(sizeof(EnemyParams) == 0x228, "layout written by scripts");
+
+/* The route values of an enemy: three floats (x, y, z) per route point. */
+static inline const float *x1_EnemyRouteValues(const EnemyParams *params) {
+    return (const float *)zref_to_ptr(params->route_values);
+}
+
+/* The homing values of an enemy: four floats per node, the position and the
+ * index of the node it links to. */
+static inline const Vector4 *x1_EnemyHomingValues(const EnemyParams *params) {
+    return (const Vector4 *)zref_to_ptr(params->homing_values);
+}
+
+/*
+ * One record of a preset table (data\matumoto\<name>.dat after its 4-byte
+ * count), as Enemy_Init copies it into the parameters and the work entry. The
+ * records come from disc.
+ */
+typedef struct EnemyPreset {
+    float route_step_length;
+    float chase_distance;
+    float move_speed;
+    float chase_speed;
+    float sight_angle;
+    float sight_distance;
+    float hearing_distance;
+    float body_radius;
+    float value_108;
+    unsigned short stiff_duration;
+    unsigned short pause_interval;
+    unsigned short threat_duration;
+    unsigned short threat_interval;
+    unsigned short value_2c;
+    unsigned char move_kind;
+    unsigned char unmodeled_2f;
+    unsigned short chase_frame_limit;
+    unsigned short initial_motion_id;
+    float locator_distance;
+    unsigned short locator_start_frame;
+    unsigned short locator_end_frame;
+    int state_flags;
+    float value_3858;
+    unsigned char unmodeled_44[0xc];
+} EnemyPreset;
+
+_Static_assert(sizeof(EnemyPreset) == 0x50, "record read from disc");
+
+/* Size of the record count in front of the records of a preset table. */
+#define ENEMY_PRESET_HEADER_SIZE 4
+
 /* Functions and data used by other translation units. */
+extern void *x1_AdrsEnemySpline;
 extern void *x1_AdrsEnemyExclamation;
 extern void *x1_AdrsEnemyQuestion;
 extern void *x1_AdrsEnemySphere;

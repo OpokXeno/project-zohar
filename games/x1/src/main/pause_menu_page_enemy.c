@@ -4,19 +4,7 @@
 #include "main/game_loop_state.h"
 #include "quadword.h"
 
-/* Partial view of UnduParam; the full type changes this object (the extern
- * UnduTemp of this TU is recorded at its 0x28-byte view size). */
-typedef struct UnduParamPauseView {
-    int queryFlags;
-    unsigned char unmodeled_04[4];
-    short attrMask;
-    unsigned char unmodeled_0a[0x18 - 0x0a];
-    struct LayoutHeader *header;
-    unsigned char unmodeled_1c[4];
-    long long attribute;
-} UnduParamPauseView;
-
-extern UnduParamPauseView x1_UnduTemp;
+extern UnduParam x1_UnduTemp;
 
 short x1_DebugActor = 0;
 
@@ -169,10 +157,10 @@ static inline int printEnemyFlag(int y, const char *format, int value, const cha
     return y + 12;
 }
 
-static inline int printEnemyLookAt(int y, const EnemyWork *enemy, const ActorPauseView *selected) {
+static inline int printEnemyLookAt(int y, const EnemyWorkEntry *enemy, const Actor *selected) {
     const char *height_format = ENEMY_HEIGHT_LOOK_AT_FORMAT;
-    double display_height = enemy->height;
-    x1_xglFontDebugPrintf(8, y, height_format, display_height, selected->look_at_state, selected->look_at_target);
+    double display_height = enemy->value_0c;
+    x1_xglFontDebugPrintf(8, y, height_format, display_height, selected->look_at_timer, selected->look_at_target);
     return y + 12;
 }
 
@@ -222,12 +210,12 @@ static inline int printEnemySplinePoint(int y, int row, double position_x, doubl
     return y + 10;
 }
 
-static inline void printEnemyPageHeader(const EnemyWork *enemy) {
+static inline void printEnemyPageHeader(const EnemyWorkEntry *enemy) {
     if (x1_FLAG_FRAME_60 == FRAME_60_MODE_60)
         x1_xglFontDebugPrintf(8, 0x18, DEBUG_WELCOME_60FRAME_TEXT);
     if (x1_FLAG_FRAME_60 == FRAME_60_MODE_30_DEBUG)
         x1_xglFontDebugPrintf(8, 0x18, DEBUG_MODE_30FRAME_TEXT);
-    x1_xglFontDebugPrintf(0, 0, PAGE_HEADER_FORMAT, Page_0, x1_DebugActor, enemy->entry_id);
+    x1_xglFontDebugPrintf(0, 0, PAGE_HEADER_FORMAT, Page_0, x1_DebugActor, enemy->event_type);
 }
 
 static inline int wrappedEnemyDebugPage(int page, int increment) {
@@ -239,9 +227,9 @@ static inline int wrappedEnemyDebugPage(int page, int increment) {
  * and the frame-60 mode, then the page selected by Page_0 is printed.
  */
 void x1_PauseMenuPageEnemy(void) {
-    const ActorPauseView *selected = &x1_actor[x1_DebugActor];
-    const EnemyWork *enemy = &x1_enepc[selected->number];
-    const EnemyParams *parameters = &selected->parameters;
+    const Actor *selected = &x1_actor[x1_DebugActor];
+    const EnemyWorkEntry *enemy = &x1_enepc[selected->number];
+    const EnemyParams *parameters = &selected->enemy;
     int line_spacing;
     short y;
     short row;
@@ -312,7 +300,7 @@ void x1_PauseMenuPageEnemy(void) {
     if (x1_PadData.half_2a & PAD_LEFT) {
         for (column = ACTOR_COUNT - 1; column > 0; --column) {
             short actor_index = (x1_DebugActor + column) % ACTOR_COUNT;
-            if (x1_actor[actor_index].in_use_id > 0) {
+            if (x1_actor[actor_index].inUseId > 0) {
                 x1_DebugActor = actor_index;
                 break;
             }
@@ -321,7 +309,7 @@ void x1_PauseMenuPageEnemy(void) {
     if (x1_PadData.half_2a & PAD_RIGHT) {
         for (column = 1; column < ACTOR_COUNT; ++column) {
             short actor_index = (x1_DebugActor + column) % ACTOR_COUNT;
-            if (x1_actor[actor_index].in_use_id > 0) {
+            if (x1_actor[actor_index].inUseId > 0) {
                 x1_DebugActor = actor_index;
                 break;
             }
@@ -340,9 +328,13 @@ void x1_PauseMenuPageEnemy(void) {
         switch (Page_0) {
         case ENEMY_PAGE_MOVE: {
             const Vector4 *position = &selected->position;
-            x1_UnduParamInit((UnduParam *)&x1_UnduTemp);
-            x1_UnduTemp.header = x1_UnduDataGetHeader(enemy->map_index, 0x8000);
-            x1_UnduCheck(position, 0, (UnduParam *)&x1_UnduTemp);
+            {
+                Vector4 sample = *position;
+
+                x1_UnduParamInit(&x1_UnduTemp);
+                x1_UnduTemp.header = x1_UnduDataGetHeader(enemy->map_index, 0x8000);
+                x1_UnduCheck(&sample.x, 0, &x1_UnduTemp);
+            }
             {
                 const char *position_format = ENEMY_CURRENT_POSITION_FORMAT;
                 x1_xglFontDebugPrintf(0x60, y, ENEMY_MOVE_HEADING_TEXT);
@@ -352,15 +344,15 @@ void x1_PauseMenuPageEnemy(void) {
                     x1_xglFontDebugPrintf(8, y, position_format, position_x, selected->position.y, selected->position.z);
                 }
                 y += 12;
-                x1_xglFontDebugPrintf(8, y, ENEMY_PLANNED_OFFSET_FORMAT, enemy->goback_position.x,
-                                   enemy->goback_position.y, enemy->goback_position.z);
+                x1_xglFontDebugPrintf(8, y, ENEMY_PLANNED_OFFSET_FORMAT, enemy->goback_vector.x,
+                                   enemy->goback_vector.y, enemy->goback_vector.z);
             }
             y += line_spacing;
             x1_xglFontDebugPrintf(8, y, ENEMY_TARGET_POINT_FORMAT, enemy->step_limit.x, enemy->step_limit.y,
                                enemy->step_limit.z);
             y += line_spacing;
-            x1_xglFontDebugPrintf(8, y, ENEMY_INERTIA_FORMAT, enemy->stop_cause.x, enemy->stop_cause.y,
-                               enemy->stop_cause.z);
+            x1_xglFontDebugPrintf(8, y, ENEMY_INERTIA_FORMAT, enemy->drift_vector.x, enemy->drift_vector.y,
+                               enemy->drift_vector.z);
             y += line_spacing;
             x1_xglFontDebugPrintf(8, y, ENEMY_ROTATION_ANGLE_FORMAT, selected->rotation.y, selected->target_angle);
             y += line_spacing;
@@ -377,23 +369,23 @@ void x1_PauseMenuPageEnemy(void) {
                                enemy->chase_frame_limit);
             {
                 y += line_spacing;
-                final_target = enemy->final_target;
+                final_target = enemy->last_player_position.vector;
                 x1_xglFontDebugPrintf(8, y, ENEMY_FINAL_TARGET_SIZE_FORMAT, &final_target, selected->body_radius);
             }
             y += line_spacing;
-            x1_xglFontDebugPrintf(8, y, ENEMY_AREA_ID_FORMAT, enemy->territory_index, enemy->map_index);
+            x1_xglFontDebugPrintf(8, y, ENEMY_AREA_ID_FORMAT, enemy->wall_attribute, enemy->map_index);
             y += line_spacing;
-            x1_xglFontDebugPrintf(8, y, ENEMY_ATTRIBUTE_ID_FORMAT, enemy->territory_index,
+            x1_xglFontDebugPrintf(8, y, ENEMY_ATTRIBUTE_ID_FORMAT, enemy->wall_attribute,
                                x1_Get_Attr(position, enemy->map_index, 0));
             y += line_spacing;
-            x1_xglFontDebugPrintf(8, y, ENEMY_ATTRIBUTE_ID_FORMAT, enemy->territory_index,
+            x1_xglFontDebugPrintf(8, y, ENEMY_ATTRIBUTE_ID_FORMAT, enemy->wall_attribute,
                                x1_Get_Attr(position, enemy->map_index, 0x10));
             y += line_spacing;
             {
-                int territory_index = enemy->territory_index;
+                int territory_index = enemy->wall_attribute;
                 y = printEnemyTerritoryID(y, territory_index, x1_EneTerritoryID[territory_index]);
             }
-            id = selected->in_use_id;
+            id = selected->inUseId;
             if ((unsigned int)id - ENEMY_IN_USE_ID_BASE < ENEMY_IN_USE_ID_COUNT)
                 x1_xglFontDebugPrintf(0xc0, 0xa4, ENEMY_TITLE_TEXT);
             else
@@ -418,8 +410,8 @@ void x1_PauseMenuPageEnemy(void) {
                 int freeze_state = enemy->freeze_state;
                 y = printEnemyFreeze(y, freeze_state, freeze_labels[freeze_state]);
             }
-            x1_xglFontDebugPrintf(8, y, ENEMY_STOP_CAUSE_FORMAT, enemy->stop_cause.x, enemy->stop_cause.y,
-                               enemy->stop_cause.z);
+            x1_xglFontDebugPrintf(8, y, ENEMY_STOP_CAUSE_FORMAT, enemy->drift_vector.x, enemy->drift_vector.y,
+                               enemy->drift_vector.z);
             y += line_spacing;
             y = printEnemyHiddenUnit(y, enemy->hidden_unit);
             x1_xglFontDebugPrintf(8, y, ENEMY_COUNTER_HEADER_TEXT);
@@ -428,13 +420,13 @@ void x1_PauseMenuPageEnemy(void) {
                                    parameters->pause_interval);
             y = printEnemyCounters(y, ENEMY_THREAT_COUNTERS_FORMAT, parameters->threat_duration,
                                    parameters->threat_interval);
-            y = printEnemyCounter(y, ENEMY_TURN_COUNT_FORMAT, enemy->turn_count);
-            y = printEnemyCounter(y, ENEMY_EXPLOSION_COUNT_FORMAT, enemy->explosion_count);
-            y = printEnemyCounter(y, ENEMY_ELECTRIC_COUNT_FORMAT, enemy->electric_count);
-            y = printEnemyCounter(y, ENEMY_FALL_COUNT_FORMAT, enemy->fall_count);
+            y = printEnemyCounter(y, ENEMY_TURN_COUNT_FORMAT, enemy->value_4c);
+            y = printEnemyCounter(y, ENEMY_EXPLOSION_COUNT_FORMAT, enemy->stiff_timer);
+            y = printEnemyCounter(y, ENEMY_ELECTRIC_COUNT_FORMAT, enemy->elec_timer);
+            y = printEnemyCounter(y, ENEMY_FALL_COUNT_FORMAT, enemy->status_4_timer);
             y = printEnemyLookAt(y, enemy, selected);
-            x1_xglFontDebugPrintf(8, y, ENEMY_SIGHT_POSITION_FORMAT, enemy->sight_position[0], enemy->sight_position[1],
-                               enemy->sight_position[2]);
+            x1_xglFontDebugPrintf(8, y, ENEMY_SIGHT_POSITION_FORMAT, enemy->lookat_position.x, enemy->lookat_position.y,
+                               enemy->lookat_position.z);
             y += 12;
             break;
         case ENEMY_PAGE_FLAGS:
@@ -470,21 +462,21 @@ void x1_PauseMenuPageEnemy(void) {
             break;
         case ENEMY_PAGE_TENTACLE:
             y = printEnemyHeading(0x60, y, ENEMY_TENTACLE_HEADING_TEXT);
-            x1_xglFontDebugPrintf(8, y, ENEMY_TENTACLE_RANGE_FORMAT, enemy->tentacle_range);
+            x1_xglFontDebugPrintf(8, y, ENEMY_TENTACLE_RANGE_FORMAT, enemy->locator_distance);
             y += 12;
-            y = printEnemyCounter(y, ENEMY_TENTACLE_DURATION_FORMAT, enemy->tentacle_duration);
+            y = printEnemyCounter(y, ENEMY_TENTACLE_DURATION_FORMAT, enemy->initial_motion_id);
             printEnemyFinalCounters(y, ENEMY_CHECK_START_END_FORMAT, enemy->locator_start_frame,
                                     enemy->locator_end_frame);
             y += line_spacing;
             break;
         case ENEMY_PAGE_SCALE:
             y = printEnemyHeading(0x60, y, ENEMY_SCALE_HEADING_TEXT);
-            x1_xglFontDebugPrintf(8, y, ENEMY_CURRENT_SCALE_FORMAT, enemy->scale.current);
+            x1_xglFontDebugPrintf(8, y, ENEMY_CURRENT_SCALE_FORMAT, enemy->escape_target.scale);
             y += 12;
-            y = printEnemyCounters(y, ENEMY_COUNTER_FORMAT, enemy->scale.frame, enemy->scale.duration);
+            y = printEnemyCounters(y, ENEMY_COUNTER_FORMAT, enemy->escape_target.scale_frame, enemy->escape_target.scale_frame_count);
             {
                 const char *scale_format = ENEMY_SCALE_TRANSITION_FORMAT;
-                x1_xglFontDebugPrintf(8, y, scale_format, enemy->scale.x1_start, enemy->scale.target);
+                x1_xglFontDebugPrintf(8, y, scale_format, enemy->escape_target.scale_from, enemy->escape_target.scale_to);
                 y += 12;
                 /* Leave a blank row after the scale range. */
                 y += line_spacing;
@@ -523,7 +515,7 @@ void x1_PauseMenuPageEnemy(void) {
                 int freeze_flags = enemy->state_flags;
                 const char *freeze_label = boolean_labels[(freeze_flags & ENEMY_STATE_CLIPPING) != 0];
                 x1_xglFontDebugPrintf(8, y, ENEMY_CLIPPING_FORMAT, (freeze_flags >> 8) & 1, freeze_label,
-                                   enemy->freeze_saved_speed);
+                                   enemy->value_3858);
             }
             y += 12;
             {
@@ -536,15 +528,16 @@ void x1_PauseMenuPageEnemy(void) {
                 x1_xglFontDebugPrintf(8, y, ENEMY_ROTATION_LOCK_FORMAT, turn_lock, boolean_labels[turn_lock]);
             }
             y += 12;
-            x1_xglFontDebugPrintf(8, y, ENEMY_MOTION_TRANSITION_FORMAT, selected->motion_number, enemy->previous_motion);
+            x1_xglFontDebugPrintf(8, y, ENEMY_MOTION_TRANSITION_FORMAT, selected->animation.slot.currentDataId, enemy->saved_motion);
             y += 12;
             {
-                x1_xglFontDebugPrintf(8, y, ENEMY_CHASE_TARGET_FORMAT, enemy->target_number, enemy->target_position.x,
-                                   enemy->target_position.y, enemy->target_position.z);
+                x1_xglFontDebugPrintf(8, y, ENEMY_CHASE_TARGET_FORMAT, enemy->target_number,
+                                   enemy->escape_target.position.x, enemy->escape_target.position.y,
+                                   enemy->escape_target.position.z);
             }
             y += 12;
             {
-                const unsigned int *actor_flags = &selected->flags;
+                const u32 *actor_flags = &selected->flags;
                 x1_xglFontDebugPrintf(8, y, ENEMY_FLAGS_LABEL);
                 {
                     int x = 0xd0;
@@ -615,8 +608,8 @@ void x1_PauseMenuPageEnemy(void) {
             row = 0;
             if (enemy->spline_point_count > 0) {
                 do {
-                    const float *point_z = &enemy->spline_coordinates[row * 4 + 2];
-                    y = printEnemySplinePoint(y, row, point_z[-2], point_z[-1], *point_z);
+                    const float *point = enemy->spline_coordinates[row];
+                    y = printEnemySplinePoint(y, row, point[0], point[1], point[2]);
                     ++row;
                 } while (row < enemy->spline_point_count);
             }
@@ -625,14 +618,14 @@ void x1_PauseMenuPageEnemy(void) {
         case ENEMY_PAGE_SPLINE_PLAN: {
             y = printEnemyHeading(0x60, y, ENEMY_SPLINE_PLAN_HEADING_TEXT);
             y = printEnemySplineSummary(y, enemy->spline_parameter, enemy->spline_point_count);
-            x1_xglFontDebugPrintf(8, y, ENEMY_ROUTE_ORDER_FORMAT, enemy->route_index, enemy->action_index * 128,
+            x1_xglFontDebugPrintf(8, y, ENEMY_ROUTE_ORDER_FORMAT, enemy->unique_pattern, enemy->unique_step * 128,
                                enemy->spline_point_count);
             y += line_spacing;
             for (row = 0; row < enemy->spline_point_count; ++row) {
                 for (column = 0; column < 4; ++column) {
-                    int motion = enemy->motion_tables[0][row][column];
+                    int motion = enemy->action_motion_table[row][column];
                     if (motion != -1) {
-                        int motion_id = enemy->motion_tables[1][row][column];
+                        int motion_id = enemy->motion_id_table[row][column];
                         y = printEnemyMotion(y, row, column, motion, motion_id);
                     }
                 }
@@ -651,9 +644,9 @@ void x1_PauseMenuPageEnemy(void) {
             }
             {
                 short page = Page_0 - ENEMY_PAGE_PAUSE_EVENT;
-                y = printEnemyCounters(y, ENEMY_COUNTER_RANGE_FORMAT, enemy->page_count[page], count);
+                y = printEnemyCounters(y, ENEMY_COUNTER_RANGE_FORMAT, enemy->route_cursor[page], count);
                 for (row = 0; row < count; ++row) {
-                    int status = enemy->page_status[page][row];
+                    int status = enemy->route_marks[page][row];
                     const char *status_label = boolean_labels[status == 1];
                     x1_xglFontDebugPrintf(8, y, ENEMY_STATUS_ROW_FORMAT, row, status_label);
                     y += line_spacing;
@@ -666,21 +659,20 @@ void x1_PauseMenuPageEnemy(void) {
             {
                 short spline_count = enemy->spline_point_count;
                 short spline_parameter = enemy->spline_parameter;
-                short point_count = enemy->route_point_count;
+                short point_count = enemy->homing_count;
                 x1_xglFontDebugPrintf(8, y, ENEMY_SPLINE_SUMMARY_FORMAT, spline_parameter, spline_count * 128,
                                    point_count);
             }
             y += 12;
-            for (row = 0; row < enemy->route_point_count; ++row) {
-                const float *point_z = &enemy->route_coordinates[row * 4 + 2];
-                x1_xglFontDebugPrintf(8, y, ENEMY_ROW_POINT_FORMAT, row, point_z[-2], *point_z);
-                if (enemy->route_metadata[ENEMY_HOMING_POSITION_COUNT + row] != -1)
-                    x1_xglFontDebugPrintf(0xb0, y, ENEMY_ROW_INDEX_FORMAT,
-                                       enemy->route_metadata[ENEMY_HOMING_POSITION_COUNT + row]);
+            for (row = 0; row < enemy->homing_count; ++row) {
+                const HomingPosition *point = &enemy->homing_positions[row];
+                x1_xglFontDebugPrintf(8, y, ENEMY_ROW_POINT_FORMAT, row, point->elements[0], point->elements[2]);
+                if (enemy->homing_linked_target[row] != -1)
+                    x1_xglFontDebugPrintf(0xb0, y, ENEMY_ROW_INDEX_FORMAT, enemy->homing_linked_target[row]);
                 else
                     x1_xglFontDebugPrintf(0xb0, y, ENEMY_NONE_LABEL);
-                for (column = 0; column < enemy->route_metadata[row]; ++column) {
-                    x1_xglFontDebugPrintf(0xc0 + column * 0x10, y, "%2d", enemy->route_values[row][column]);
+                for (column = 0; column < enemy->homing_neighbour_count[row]; ++column) {
+                    x1_xglFontDebugPrintf(0xc0 + column * 0x10, y, "%2d", enemy->homing_neighbours[row][column]);
                 }
                 y += 10;
             }
@@ -688,9 +680,9 @@ void x1_PauseMenuPageEnemy(void) {
             {
                 unsigned short route_buttons = x1_PadData.half_2a;
                 if (route_buttons & PAD_L2)
-                    x1_SelNum = (x1_SelNum + enemy->route_point_count - 1) % enemy->route_point_count;
+                    x1_SelNum = (x1_SelNum + enemy->homing_count - 1) % enemy->homing_count;
                 if (route_buttons & PAD_R2)
-                    x1_SelNum = (x1_SelNum + 1) % enemy->route_point_count;
+                    x1_SelNum = (x1_SelNum + 1) % enemy->homing_count;
                 x1_xglFontDebugPrintf(0, x1_SelNum * 10 + 48, x1_selectCursorText);
             }
             break;
@@ -700,8 +692,8 @@ void x1_PauseMenuPageEnemy(void) {
     x1_xglFontDebugPrintf(8, y, x1_downText);
 }
 
-/* Draws the debug marker model `entry` one unit above position, spinning with Times and lit by the studio light. */
-void x1_Debug_Mark(const Vector4 *position, int entry) {
+/* Draws the debug marker model `model` one unit above position, spinning with Times and lit by the studio light. */
+void x1_Debug_Mark(const Vector4 *position, void *model) {
     Matrix4 place;
     Vector4 translation;
     Vector4 rotation;
@@ -726,7 +718,7 @@ void x1_Debug_Mark(const Vector4 *position, int entry) {
     QuadwordCopyMatrix(normalMatrix, &light->normal_matrix);
     x1_nmlModelSetLight(&colorMatrix, &normalMatrix);
     x1_nmlModelSetPlace(&place);
-    x1_nmlModelEntry(entry);
+    x1_nmlModelEntry(model);
 }
 
 /* Defined here, not with the data above: in the original object it follows data that the functions above emit into the

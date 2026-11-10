@@ -5,6 +5,10 @@
 #include "main/sef.h"
 #include "main/vibration.h"
 #include "main/xgl_2.h"
+#include "main/set_motion.h"
+#include "enemy_3.h"
+#include "main/enemy_3.h"
+#include "main/game_loop_state.h"
 
 #define ENEMY_RANDOM_DIRECTION_SCALE 0.0625f
 #define ENEMY_FULL_TURN (6.2831855f)
@@ -52,19 +56,8 @@ enum {
     ENEMY_ACTION_SPECIAL_SOUND_ID = 0x2201
 };
 
-
-extern short x1_Get_DefaultMotion(Actor *x1_actor, short motion_number);
-extern void x1_Set_Motion(Actor *x1_actor, short motion_id, short blend);
-
-extern void x1_EnemySound(Actor *x1_actor, short sound_index, signed char play, signed char ignore_type);
-
-extern void x1_EnemySoundEnd(Actor *x1_actor, short sound_offset);
-
-extern void x1_sefDeleteEffectCf(SchedulerState *effect);
-/* Declared here, not at the top: moving it up changes the original code. */
-#include "enemy_3.h"
-#include "main/enemy_3.h"
-#include "main/game_loop_state.h"
+void x1_EnemySoundEnd(Actor *x1_actor, short sound_offset);
+void x1_sefDeleteEffectCf(SchedulerState *effect);
 
 /*
  * Starts `action` for an actor whose enable flag is set: records it in the
@@ -72,7 +65,7 @@ extern void x1_sefDeleteEffectCf(SchedulerState *effect);
  * actions, creates or replaces its effects.
  */
 void x1_Enemy_ActionReady(Actor *x1_actor, signed char action) {
-    EnemyReadyWork *work;
+    EnemyWorkEntry *work;
     ActorJavaArgs *motion;
     SchedulerState *effect;
     int action_index;
@@ -82,7 +75,7 @@ void x1_Enemy_ActionReady(Actor *x1_actor, signed char action) {
 
     if ((x1_actor->flags & ENEMY_ACTION_ENABLED) != 0) {
         work->action = action;
-        work->motion_mode = 0;
+        work->hit_count = 0;
         action_index = (int)action - ENEMY_ACTION_INDEX_BIAS;
 
         if ((unsigned int)action_index < ENEMY_ACTION_COUNT) {
@@ -93,19 +86,19 @@ void x1_Enemy_ActionReady(Actor *x1_actor, signed char action) {
                 break;
 
             case ENEMY_ACTION_DEFAULT_MOTION:
-                work->motion_id = motion->idle_motion_id;
+                work->hit_limit = motion->idle_motion_id;
                 x1_Set_Motion(x1_actor, x1_Get_DefaultMotion(x1_actor, ENEMY_ACTION_DEFAULT_MOTION), ENEMY_MOTION_BLEND);
                 x1_EnemySound(x1_actor, ENEMY_SOUND_DEFAULT, 1, 0);
                 break;
 
             case ENEMY_ACTION_PLAY_MOTION_10:
-                work->motion_id = motion->idle_motion_id;
+                work->hit_limit = motion->idle_motion_id;
                 x1_Set_Motion(x1_actor, x1_Get_DefaultMotion(x1_actor, 0), 8);
                 x1_EnemySound(x1_actor, ENEMY_SOUND_DEFAULT, 1, 0);
                 work->action = 1;
                 break;
             case ENEMY_ACTION_PLAY_MOTION_27:
-                work->motion_id = motion->reaction_motion_id;
+                work->hit_limit = motion->reaction_motion_id;
                 x1_Set_Motion(x1_actor, 27, ENEMY_MOTION_BLEND);
                 x1_EnemySound(x1_actor, ENEMY_SOUND_ACTION, 1, 1);
                 break;
@@ -131,7 +124,7 @@ void x1_Enemy_ActionReady(Actor *x1_actor, signed char action) {
                     available_count = ENEMY_RANDOM_DIRECTION_COUNT;
                 }
                 random_direction = x1_xglSRand() % available_count;
-                work->motion_id = work->action_motion_id;
+                work->hit_limit = work->value_4c;
                 x1_actor->target_angle =
                     wall_directions[random_direction] * ENEMY_FULL_TURN * ENEMY_RANDOM_DIRECTION_SCALE;
                 x1_Set_Motion(x1_actor, 11, ENEMY_MOTION_BLEND);
@@ -139,17 +132,17 @@ void x1_Enemy_ActionReady(Actor *x1_actor, signed char action) {
             }
 
             case ENEMY_ACTION_PLAY_MOTION_14:
-                work->motion_id = 14;
+                work->hit_limit = 14;
                 x1_Set_Motion(x1_actor, 10, 1);
                 x1_EnemySound(x1_actor, ENEMY_SOUND_SPECIAL, 1, 1);
-                if ((work->reaction_flags & ENEMY_REACTION_CREATE_EFFECT) != 0 && x1_GameLoopState.found_effect == 0) {
+                if ((work->state_flags & ENEMY_REACTION_CREATE_EFFECT) != 0 && x1_GameLoopState.found_effect == 0) {
                     x1_GameLoopState.found_effect = x1_sefCreateEffectCf(ENEMY_EFFECT_WALL_REACTION, 0, 0);
                     x1_Vibration_Set_Weak(30);
                 }
                 if (x1_actor->inUseId == ENEMY_ACTION_SPECIAL_SOUND_ID) {
-                    work->effect = x1_sefCreateEffectCf(ENEMY_EFFECT_SPECIAL_REACTION, 0, 0);
-                    if (work->effect != 0) {
-                        effect = work->effect;
+                    work->stiff_effect = x1_sefCreateEffectCf(ENEMY_EFFECT_SPECIAL_REACTION, 0, 0);
+                    if (work->stiff_effect != 0) {
+                        effect = work->stiff_effect;
                         effect->caster = x1_actor;
                         effect->flags &= ~ENEMY_EFFECT_DETACHED_FLAG;
                     }
@@ -158,37 +151,37 @@ void x1_Enemy_ActionReady(Actor *x1_actor, signed char action) {
 
             case ENEMY_ACTION_RANDOM_MOTION:
                 x1_actor->flags = (x1_actor->flags | ENEMY_ACTOR_RANDOM_MOTION_FLAG) & 0x7fffffff;
-                work->motion_id = 30;
-                work->random_turn_x = (2.0f * x1_xglFRand()) - 1.0f;
-                work->random_turn_z = (2.0f * x1_xglFRand()) - 1.0f;
-                work->action_counter = 0;
+                work->hit_limit = 30;
+                work->step_limit.x = (2.0f * x1_xglFRand()) - 1.0f;
+                work->step_limit.z = (2.0f * x1_xglFRand()) - 1.0f;
+                work->chase_frame = 0;
                 x1_Set_Motion(x1_actor, x1_Get_DefaultMotion(x1_actor, 2), ENEMY_MOTION_BLEND);
                 x1_EnemySoundEnd(x1_actor, 2);
                 x1_EnemySound(x1_actor, ENEMY_SOUND_RANDOM, 1, 0);
                 break;
 
             case ENEMY_ACTION_TABLE_MOTION:
-                work->motion_id = work->motion_id_table[work->motion_table_row][work->motion_table_column];
-                x1_Set_Motion(x1_actor, work->action_motion_table[work->motion_table_row][work->motion_table_column],
+                work->hit_limit = work->motion_id_table[work->unique_pattern][work->unique_step];
+                x1_Set_Motion(x1_actor, work->action_motion_table[work->unique_pattern][work->unique_step],
                            ENEMY_MOTION_BLEND);
                 break;
 
             case ENEMY_ACTION_REPLACE_EFFECT: {
                 SchedulerState *replacement_effect;
 
-                work->motion_id = work->initial_motion_id;
+                work->hit_limit = work->initial_motion_id;
                 x1_Set_Motion(x1_actor, 30, ENEMY_MOTION_BLEND);
-                replacement_effect = work->effect;
+                replacement_effect = work->stiff_effect;
                 if (replacement_effect != 0) {
                     x1_sefDeleteEffectCf(replacement_effect);
                 }
 
-                work->effect = x1_sefCreateEffectCf(ENEMY_EFFECT_REPLACE, 0, 0);
-                if (work->effect != 0) {
-                    replacement_effect = work->effect;
+                work->stiff_effect = x1_sefCreateEffectCf(ENEMY_EFFECT_REPLACE, 0, 0);
+                if (work->stiff_effect != 0) {
+                    replacement_effect = work->stiff_effect;
                     replacement_effect->caster = x1_actor;
                     replacement_effect->flags &= ~ENEMY_EFFECT_DETACHED_FLAG;
-                    if ((work->reaction_flags & ENEMY_REACTION_CREATE_EFFECT) != 0 &&
+                    if ((work->state_flags & ENEMY_REACTION_CREATE_EFFECT) != 0 &&
                         x1_GameLoopState.found_effect == 0) {
                         x1_GameLoopState.found_effect = x1_sefCreateEffectCf(ENEMY_EFFECT_WALL_REACTION, 0, 0);
                         x1_Vibration_Set_Weak(30);
@@ -197,23 +190,23 @@ void x1_Enemy_ActionReady(Actor *x1_actor, signed char action) {
                 break;
             }
 
-            /* Effect sequences A to C each create two effects in turn; work->effect keeps the second. */
+            /* Effect sequences A to C each create two effects in turn; work->stiff_effect keeps the second. */
             case ENEMY_ACTION_EFFECT_SEQUENCE_A: {
                 SchedulerState *prior_effect;
 
-                work->effect_state |= 1;
-                work->action_timer_a += ENEMY_ACTION_TIMER_STEP;
-                work->motion_id = 30;
+                work->stiff_flag |= 1;
+                work->stiff_timer += ENEMY_ACTION_TIMER_STEP;
+                work->hit_limit = 30;
                 x1_actor->flags &= ~ENEMY_ACTOR_EFFECT_A_FLAG;
-                prior_effect = work->effect;
+                prior_effect = work->stiff_effect;
                 if (prior_effect != 0) {
                     x1_sefDeleteEffectCf(prior_effect);
                 }
 
-                work->effect = x1_sefCreateEffectCf(ENEMY_EFFECT_SEQUENCE_A_FIRST, 0, 0);
-                work->effect = x1_sefCreateEffectCf(ENEMY_EFFECT_SEQUENCE_A_SECOND, 0, 0);
-                if (work->effect != 0) {
-                    effect = work->effect;
+                work->stiff_effect = x1_sefCreateEffectCf(ENEMY_EFFECT_SEQUENCE_A_FIRST, 0, 0);
+                work->stiff_effect = x1_sefCreateEffectCf(ENEMY_EFFECT_SEQUENCE_A_SECOND, 0, 0);
+                if (work->stiff_effect != 0) {
+                    effect = work->stiff_effect;
                     effect->caster = x1_actor;
                     effect->flags &= ~ENEMY_EFFECT_DETACHED_FLAG;
                 }
@@ -224,19 +217,19 @@ void x1_Enemy_ActionReady(Actor *x1_actor, signed char action) {
                 SchedulerState *prior_effect;
 
                 x1_Set_Motion(x1_actor, 29, ENEMY_MOTION_BLEND);
-                work->effect_state |= 2;
-                work->action_timer_b += ENEMY_ACTION_TIMER_STEP;
-                work->motion_id = 90;
+                work->stiff_flag |= 2;
+                work->elec_timer += ENEMY_ACTION_TIMER_STEP;
+                work->hit_limit = 90;
                 x1_actor->flags &= ~ENEMY_ACTOR_EFFECT_B_FLAG;
-                prior_effect = work->effect;
+                prior_effect = work->stiff_effect;
                 if (prior_effect != 0) {
                     x1_sefDeleteEffectCf(prior_effect);
                 }
 
-                work->effect = x1_sefCreateEffectCf(ENEMY_EFFECT_SEQUENCE_B_FIRST, 0, 0);
-                work->effect = x1_sefCreateEffectCf(ENEMY_EFFECT_SEQUENCE_B_SECOND, 0, 0);
-                if (work->effect != 0) {
-                    effect = work->effect;
+                work->stiff_effect = x1_sefCreateEffectCf(ENEMY_EFFECT_SEQUENCE_B_FIRST, 0, 0);
+                work->stiff_effect = x1_sefCreateEffectCf(ENEMY_EFFECT_SEQUENCE_B_SECOND, 0, 0);
+                if (work->stiff_effect != 0) {
+                    effect = work->stiff_effect;
                     effect->caster = x1_actor;
                     effect->flags &= ~ENEMY_EFFECT_DETACHED_FLAG;
                 }
@@ -247,19 +240,19 @@ void x1_Enemy_ActionReady(Actor *x1_actor, signed char action) {
                 SchedulerState *prior_effect;
 
                 x1_Set_Motion(x1_actor, 28, ENEMY_MOTION_BLEND);
-                work->effect_state |= 4;
-                work->action_timer_c = ENEMY_ACTION_TIMER_STEP;
-                work->motion_id = 30;
+                work->stiff_flag |= 4;
+                work->status_4_timer = ENEMY_ACTION_TIMER_STEP;
+                work->hit_limit = 30;
                 x1_actor->flags &= ~ENEMY_ACTOR_EFFECT_C_FLAG;
-                prior_effect = work->effect;
+                prior_effect = work->stiff_effect;
                 if (prior_effect != 0) {
                     x1_sefDeleteEffectCf(prior_effect);
                 }
 
-                work->effect = x1_sefCreateEffectCf(ENEMY_EFFECT_SEQUENCE_C_FIRST, 0, 0);
-                work->effect = x1_sefCreateEffectCf(ENEMY_EFFECT_SEQUENCE_C_FINAL, 0, 0);
-                if (work->effect != 0) {
-                    effect = work->effect;
+                work->stiff_effect = x1_sefCreateEffectCf(ENEMY_EFFECT_SEQUENCE_C_FIRST, 0, 0);
+                work->stiff_effect = x1_sefCreateEffectCf(ENEMY_EFFECT_SEQUENCE_C_FINAL, 0, 0);
+                if (work->stiff_effect != 0) {
+                    effect = work->stiff_effect;
                     effect->caster = x1_actor;
                     effect->flags &= ~ENEMY_EFFECT_DETACHED_FLAG;
                 }
@@ -267,7 +260,7 @@ void x1_Enemy_ActionReady(Actor *x1_actor, signed char action) {
             }
 
             case ENEMY_ACTION_STOP_MOVEMENT:
-                work->saved_actor_speed = x1_actor->animation.slot.speed;
+                work->stiff_saved_speed = x1_actor->animation.slot.speed;
                 x1_actor->animation.slot.speed = 0.0f;
                 break;
             }

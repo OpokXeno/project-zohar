@@ -44,7 +44,7 @@
 DoublewordVector4 x1_EnemyTarget = {.vector = {.x = 0.0f, .y = 0.0f, .z = 0.0f, .w = 0.0f}};
 
 /* Per-actor work records, indexed by Actor.number. */
-EnemyWorkEntry x1_enepc[16] = {{0}};
+EnemyWorkEntry x1_enepc[ENEMY_COUNT] = {{0}};
 
 /* JP: 目撃
  * EN: Witnessed */
@@ -69,6 +69,27 @@ const char x1_addText[5] = "\304\311\262\303";
 static unsigned short CoolDown_0 = 0;
 
 static unsigned short CoolDown_1 = 0;
+
+/* The point Check_Straight writes, which it takes as two doublewords. */
+typedef union StraightCheckPoint {
+    Vector4 vector;
+    x1_u64 words[2];
+} StraightCheckPoint;
+
+/* The ground height of a point on a map layer. */
+static float groundHeight(const Vector4 *position, int map_index, int attr_mask) {
+    return x1_Get_Height(position, map_index, attr_mask);
+}
+
+/* A point as the three coordinates the spline helpers of main/get.c take. */
+static Vector3 splinePoint(const Vector4 *point) {
+    Vector3 result;
+
+    result.x = point->x;
+    result.y = point->y;
+    result.z = point->z;
+    return result;
+}
 
 void *x1_AdrsEnemyPreset = 0;
 
@@ -138,12 +159,12 @@ void x1_Enemy_Init(Actor *self) {
         self->body_radius = params->body_radius;
         work->value_0c = params->value_108;
     } else {
-        params->stiff_duration = x1_AdrsEnemy[params->preset_index].value_d8;
+        params->stiff_duration = x1_AdrsEnemy[params->preset_index].stiff_duration;
         params->route_step_length = x1_AdrsEnemy[params->preset_index].route_step_length;
         params->pause_interval = x1_AdrsEnemy[params->preset_index].pause_interval;
         params->chase_distance = x1_AdrsEnemy[params->preset_index].chase_distance;
-        params->threat_duration = x1_AdrsEnemy[params->preset_index].value_dc;
-        params->move_speed = x1_AdrsEnemy[params->preset_index].value_c8;
+        params->threat_duration = x1_AdrsEnemy[params->preset_index].threat_duration;
+        params->move_speed = x1_AdrsEnemy[params->preset_index].move_speed;
         params->threat_interval = x1_AdrsEnemy[params->preset_index].threat_interval;
         params->chase_speed = x1_AdrsEnemy[params->preset_index].chase_speed;
         work->value_4c = x1_AdrsEnemy[params->preset_index].value_2c;
@@ -166,14 +187,13 @@ void x1_Enemy_Init(Actor *self) {
     self->target_angle = self->rotation.y;
     /* Expands the route values into route points. */
     if (work->route_point_count == 0) {
+        const float *route_values = x1_EnemyRouteValues(params);
+
         work->route_point_count = params->route_value_count / 3;
         for (i = 0; i < work->route_point_count; i++) {
-            Vector4 *point = &work->route_points[i];
-            float *dest = &point->z;
-
-            dest[-2] = params->route_values[i * 3];
-            dest[-1] = params->route_values[i * 3 + 1];
-            dest[0] = params->route_values[i * 3 + 2];
+            work->route_points[i].x = route_values[i * 3];
+            work->route_points[i].y = route_values[i * 3 + 1];
+            work->route_points[i].z = route_values[i * 3 + 2];
         }
     }
     /* Back-and-forth routes append the inner points in reverse order. */
@@ -181,8 +201,7 @@ void x1_Enemy_Init(Actor *self) {
         work->pause_kind == ENEMY_MOVE_ROUTE_BACK_AND_FORTH_A) {
         for (i = 0; i < work->route_point_count - 2; i++) {
             work->route_points[work->route_point_count + i].x = work->route_points[work->route_point_count - i - 2].x;
-            *(&work->route_points[work->route_point_count + i].z) =
-                *(&work->route_points[work->route_point_count - i - 2].z);
+            work->route_points[work->route_point_count + i].z = work->route_points[work->route_point_count - i - 2].z;
         }
         work->route_point_count = work->route_point_count * 2 - 2;
         if (work->pause_kind == ENEMY_MOVE_ROUTE_BACK_AND_FORTH_B)
@@ -198,10 +217,12 @@ void x1_Enemy_Init(Actor *self) {
     }
     if (work->homing_count == 0) {
         if (params->homing_value_count != 0) {
+            const Vector4 *homing_values = x1_EnemyHomingValues(params);
+
             work->homing_count = 0;
             for (i = 0; i < params->homing_value_count / 4; i++) {
-                x1_Homing_Add(self->number, params->homing_values[i].x, params->homing_values[i].y,
-                           params->homing_values[i].z, (short)params->homing_values[i].w);
+                x1_Homing_Add(self->number, homing_values[i].x, homing_values[i].y, homing_values[i].z,
+                              (short)homing_values[i].w);
             }
         }
     }
@@ -227,17 +248,17 @@ void x1_Enemy_Init(Actor *self) {
     else
         work->map_index = 768;
     if (params->ex_motion_resource != -1) {
-        x1_ACT_initExMotion(self, 0, x1_GameResource[params->ex_motion_resource].motion);
+        x1_ACT_initExMotion(self, 0, x1_GameResource[params->ex_motion_resource].address);
     }
     x1_Enemy_ActionReady(self, ENEMY_ACT_READY);
     work->hit_limit = 0;
-    if (x1_GameLoopState.player == self)
+    if (x1_GameLoopState.controlled_actor == self)
         x1_CallMethod_I(x1_finalInitMethodName, 100);
     else
         x1_CallMethod_I(x1_finalInitMethodName, work->event_type);
-    x1_UnduParamInit(&self->undulation);
+    x1_UnduParamInit(&self->ground_query);
     self->status_flags = 2;
-    x1_UnduCheck(&self->position, 0, &self->undulation);
+    x1_UnduCheck(&self->position.x, 0, &self->ground_query);
     self->status_flags |= 0x1000;
 }
 
@@ -254,7 +275,7 @@ void x1_Enemy_Damage_Explosion(Actor *x1_actor) {
     work->goback_x = 0.0f;
     work->goback_z = 0.0f;
     x1_TM_Enemy_Move_Step(x1_actor->number, &work->step_limit, work->goback_x);
-    x1_actor->target_angle = x1_Get_Angle(&x1_actor->position, &x1_GameLoopState.player->position);
+    x1_actor->target_angle = x1_Get_Angle(&x1_actor->position, &x1_GameLoopState.controlled_actor->position);
 
     count = work->hit_count;
     limit = work->hit_limit;
@@ -345,7 +366,7 @@ void x1_Enemy_Found(Actor *x1_actor) {
         x1_Enemy_ActionReady(x1_actor, ENEMY_ACT_CHASE);
 
     if (x1_actor->inUseId != 0x2201) {
-        Actor *player = x1_GameLoopState.player;
+        Actor *player = x1_GameLoopState.controlled_actor;
         x1_actor->target_angle = x1_Get_Angle(&x1_actor->position, &player->position);
     }
 }
@@ -365,11 +386,11 @@ void x1_Enemy_Tentacle(Actor *self) {
     short i;
 
     if (work->locator_start_frame <= (short)work->hit_count && (short)work->hit_count <= work->locator_end_frame) {
-        distance = x1_Get_Distance(&self->position, &x1_GameLoopState.player->position);
+        distance = x1_Get_Distance(&self->position, &x1_GameLoopState.controlled_actor->position);
         radius = self->body_radius + (work->locator_distance - self->body_radius) *
                                          ((short)work->hit_count - work->locator_start_frame) /
                                          (work->locator_end_frame - work->locator_start_frame);
-        self->target_angle = x1_Get_Angle(&self->position, &x1_GameLoopState.player->position);
+        self->target_angle = x1_Get_Angle(&self->position, &x1_GameLoopState.controlled_actor->position);
 
         if (x1_FLAG_FRAME_60) {
             for (i = 0; i < ENEMY_RANGE_CIRCLE_SEGMENTS; i++) {
@@ -379,7 +400,7 @@ void x1_Enemy_Tentacle(Actor *self) {
                 mark.y = self->position.y + 1.0f;
                 mark.z = self->position.z + cosf(angle) * radius;
                 mark.w = 1.0f;
-                x1_Debug_Mark(&mark, (int)x1_AdrsEnemySphere);
+                x1_Debug_Mark(&mark, x1_AdrsEnemySphere);
             }
         }
 
@@ -388,10 +409,10 @@ void x1_Enemy_Tentacle(Actor *self) {
         if (unit != -1)
             x1_SendBrokenSignal(&x1_MapUnit[unit]);
 
-        if (x1_GameLoopState.player->flash_timer == 0 && distance < radius)
+        if (x1_GameLoopState.controlled_actor->flash_timer == 0 && distance < radius)
             x1_Check_Encount(self, 0, 0);
         else
-            x1_GameLoopState.encount_reset = -1;
+            x1_GameLoopState.encount.encounter_side = -1;
     }
 
     count = work->hit_count;
@@ -437,8 +458,8 @@ void x1_Enemy_Chase(Actor *self) {
         work->last_player_position.vector = cross_point;
         x1_xglFontDebugPrintf(8, 112, x1_fieldObjectText);
     } else {
-        if (x1_Check_MoveSquare(self->body_radius, &work->escape_target.position, &self->position, &square.vector,
-                             work->map_index) == 1) {
+        if (x1_Check_MoveSquare(&work->escape_target.position, &self->position, &square.vector, work->map_index,
+                                self->body_radius) == 1) {
             work->last_player_position = square;
             x1_xglFontDebugPrintf(8, 112, x1_newText);
         }
@@ -454,7 +475,7 @@ void x1_Enemy_Chase(Actor *self) {
     }
 
     if (work->move_result == ENEMY_MOVE_RESULT_MAP_UNIT) {
-        if (x1_Check_MoveSquare(self->body_radius, &cross_point, &self->position, &square.vector, work->map_index) == 1) {
+        if (x1_Check_MoveSquare(&cross_point, &self->position, &square.vector, work->map_index, self->body_radius) == 1) {
             work->last_player_position = square;
             x1_xglFontDebugPrintf(8, 124, x1_fieldObjectText);
         } else {
@@ -473,8 +494,8 @@ void x1_Enemy_Chase(Actor *self) {
         x1_Homing_Search(self);
         x1_Enemy_ActionReady(self, ENEMY_ACT_THREAT);
     } else if (x1_Get_Distance(&self->position, &work->last_player_position.vector) < LAST_PLAYER_REACHED_DISTANCE) {
-        if (x1_Check_MoveSquare(self->body_radius, &work->escape_target.position, &self->position, &square.vector,
-                             work->map_index) == 1) {
+        if (x1_Check_MoveSquare(&work->escape_target.position, &self->position, &square.vector, work->map_index,
+                                self->body_radius) == 1) {
             work->last_player_position = square;
             x1_xglFontDebugPrintf(8, 112, x1_addText);
             x1_TM_Enemy_Move_Step(self->number, &work->last_player_position.vector, speed);
@@ -511,7 +532,7 @@ void x1_Enemy_Route(Actor *self) {
     work->unique_pattern = saved_parameter / 128;
     if (work->spline_point_count * 128 - 384 <= saved_parameter && (self->flags & ACTOR_FLAG_HOMING) != 0) {
         if (work->pause_kind != ENEMY_MOVE_ROUTE_B) {
-            x1_Set_Spline_By_Random();
+            x1_Set_Spline_By_Random(self);
         } else {
             x1_Set_Spline_By_Route(self, 0);
         }
@@ -588,8 +609,8 @@ void x1_Enemy_Route(Actor *self) {
             work->spline_parameter = saved_parameter;
         } else {
             available = 0;
-            x1_Check_Wall(1.0f, self->body_radius, &origin, directions, -16, work->map_index, self->number,
-                       work->wall_attribute);
+            x1_Check_Wall(1.0f, self->body_radius, &origin.x, directions, -16, work->map_index, self->number,
+                          work->wall_attribute);
             for (i = 0; i < ENEMY_WALL_DIRECTION_COUNT; i++) {
                 if (directions[i] == 0)
                     directions[available++] = i;
@@ -598,7 +619,11 @@ void x1_Enemy_Route(Actor *self) {
                 angle = x1_xglSRand() % 360 / 180.0f * ROUTE_HALF_TURN_RADIANS;
             else
                 angle = directions[x1_xglSRand() % available] * ROUTE_DIRECTION_FULL_TURN * 0.0625f;
-            x1_BSpline_Init(work->spline_points, &self->position, angle);
+            {
+                Vector3 start = splinePoint(&self->position);
+
+                x1_BSpline_Init(work->spline_points, &start);
+            }
             work->spline_parameter = 0;
         }
         x1_Set_Motion(self, x1_Get_DefaultMotion(self, ENEMY_DEFAULT_MOTION_IDLE), MOTION_BLEND_DEFAULT);
@@ -620,8 +645,8 @@ void x1_Enemy_Route(Actor *self) {
         origin.y = work->spline_coordinates[index][1];
         origin.z = work->spline_coordinates[index][2];
         available = 0;
-        x1_Check_Wall(1.0f, self->body_radius, &origin, directions, -16, work->map_index, self->number,
-                   work->wall_attribute);
+        x1_Check_Wall(1.0f, self->body_radius, &origin.x, directions, -16, work->map_index, self->number,
+                      work->wall_attribute);
         for (i = 0; i < ENEMY_WALL_DIRECTION_COUNT; i++) {
             if (directions[i] == 0)
                 directions[available++] = i;
@@ -634,11 +659,18 @@ void x1_Enemy_Route(Actor *self) {
         target.y = self->position.y;
         target.z = origin.z + cosf(angle) * params->route_step_length;
         target.w = 1.0f;
-        x1_Check_Straight(self->body_radius, &origin, &target, 16, &hit, work->map_index, self->number,
-                       work->wall_attribute);
-        if (work->state_flags & ENEMY_STATE_FLAG_AIRBORNE)
-            hit.y = x1_Get_Height(&hit, work->map_index, 0) + x1_Get_Rnd(30, 50) / 10.0f;
-        x1_BSpline_Add(work->spline_parameter, work->spline_point_count, 128, work->spline_points, &hit, 3);
+        {
+            StraightCheckPoint reached;
+            Vector3 added;
+
+            x1_Check_Straight(&origin, &target, 16, reached.words, self->body_radius, work->map_index, self->number,
+                              work->wall_attribute);
+            hit = reached.vector;
+            if (work->state_flags & ENEMY_STATE_FLAG_AIRBORNE)
+                hit.y = groundHeight(&hit, work->map_index, 0) + x1_Get_Rnd(30, 50) / 10.0f;
+            added = splinePoint(&hit);
+            x1_BSpline_Add(work->spline_parameter, work->spline_point_count, 128, work->spline_points, &added, 3);
+        }
     }
 }
 
@@ -763,7 +795,7 @@ void x1_Enemy_Pause(Actor *x1_actor) {
 
     if (work->pause_kind == ENEMY_MOVE_STAND_A || work->pause_kind == ENEMY_MOVE_STAND_B) {
         if (x1_actor->flags & ACTOR_FLAG_FACE_PLAYER) {
-            x1_actor->target_angle = x1_Get_Angle(&x1_actor->position, &x1_GameLoopState.player->position);
+            x1_actor->target_angle = x1_Get_Angle(&x1_actor->position, &x1_GameLoopState.controlled_actor->position);
         }
     }
 
@@ -902,12 +934,12 @@ void x1_ACT_updateEnemy(Actor *self) {
     }
     work->move_result = ENEMY_MOVE_RESULT_FREE;
     if (params->gravity_mode != 1) {
-        if (x1_Get_Height(&self->position, work->map_index, 16) != GROUND_HEIGHT_NONE)
+        if (groundHeight(&self->position, work->map_index, 16) != GROUND_HEIGHT_NONE)
             self->saved_position = self->position;
     }
     if (work->sense_block_timer > 0)
         work->sense_block_timer--;
-    if (!(self->flags & ACTOR_FLAG_COLLIDABLE) || self->inUseId <= 0 || self == x1_GameLoopState.player)
+    if (!(self->flags & ACTOR_FLAG_COLLIDABLE) || self->inUseId <= 0 || self == x1_GameLoopState.controlled_actor)
         return;
 
     /* The light level sets the translucency flag and the draw transparency. */
@@ -994,10 +1026,10 @@ void x1_ACT_updateEnemy(Actor *self) {
     if (work->freeze_state != ENEMY_FREEZE_RELEASE) {
         if (work->freeze_state < ENEMY_FREEZE_STOP)
             x1_Script_Action(self);
-        if (x1_Get_Distance(&self->position, &x1_GameLoopState.player->position) <=
-                self->body_radius + x1_GameLoopState.player->body_radius + ENEMY_CONTACT_PADDING &&
-            __builtin_fabsf(self->position.y - x1_GameLoopState.player->position.y) < ENEMY_CONTACT_HEIGHT &&
-            x1_GameLoopState.player->flash_timer == 0 && x1_enepc[x1_GameLoopState.player->number].encount_lock == 0 &&
+        if (x1_Get_Distance(&self->position, &x1_GameLoopState.controlled_actor->position) <=
+                self->body_radius + x1_GameLoopState.controlled_actor->body_radius + ENEMY_CONTACT_PADDING &&
+            __builtin_fabsf(self->position.y - x1_GameLoopState.controlled_actor->position.y) < ENEMY_CONTACT_HEIGHT &&
+            x1_GameLoopState.controlled_actor->flash_timer == 0 && x1_enepc[x1_GameLoopState.controlled_actor->number].encount_lock == 0 &&
             x1_FLAG_FRAME_60 == 0)
             x1_Check_Encount(self, 0, 0);
         {
@@ -1011,7 +1043,7 @@ void x1_ACT_updateEnemy(Actor *self) {
             float height;
 
             self->data_header = x1_UnduDataGetHeader(work->map_index, 0x8000);
-            height = x1_Get_Height(&self->position, work->map_index, 16);
+            height = groundHeight(&self->position, work->map_index, 16);
             self->translate_y = height;
             work->fall_speed += ENEMY_FALL_ACCEL;
             self->position.y += work->fall_speed;
@@ -1051,9 +1083,9 @@ void x1_ACT_updateEnemy(Actor *self) {
         if (!(self->flags & ACTOR_FLAG_HIDDEN) && work->sense_block_timer <= 0 && x1_enepc[0].encount_lock == 0) {
             if (params->sight_angle < 0.0f) {
                 if (self->inUseId == 8705 || self->inUseId == 16646) {
-                    if (x1_Check_InsideFan_Wooo(self->rotation.y + INSIDE_FAN_WOOO_ANGLE_OFFSET, params->sight_distance,
-                                             __builtin_fabsf(params->sight_angle), self->body_radius, &self->position,
-                                             &work->escape_target.position, work->map_index) == 1)
+                    if (x1_Check_InsideFan_Wooo(&self->position, &work->escape_target.position,
+                                                self->rotation.y + INSIDE_FAN_WOOO_ANGLE_OFFSET, params->sight_distance,
+                                                __builtin_fabsf(params->sight_angle)) == 1)
                         x1_Check_Discovery(self);
                 } else if (x1_Check_InsideFan(self->rotation.y + INSIDE_FAN_ANGLE_OFFSET, params->sight_distance,
                                            __builtin_fabsf(params->sight_angle), self->body_radius, &self->position,
@@ -1062,9 +1094,8 @@ void x1_ACT_updateEnemy(Actor *self) {
                 }
             } else {
                 if (self->inUseId == 8705 || self->inUseId == 16646) {
-                    if (x1_Check_InsideFan_Wooo(self->rotation.y, params->sight_distance,
-                                             __builtin_fabsf(params->sight_angle), self->body_radius, &self->position,
-                                             &work->escape_target.position, work->map_index) == 1)
+                    if (x1_Check_InsideFan_Wooo(&self->position, &work->escape_target.position, self->rotation.y,
+                                                params->sight_distance, __builtin_fabsf(params->sight_angle)) == 1)
                         x1_Check_Discovery(self);
                 } else if (x1_Check_InsideFan(self->rotation.y, params->sight_distance,
                                            __builtin_fabsf(params->sight_angle), self->body_radius, &self->position,
@@ -1074,10 +1105,12 @@ void x1_ACT_updateEnemy(Actor *self) {
             }
         }
     }
-    if (x1_FLAG_FRAME_60 && (x1_PadData.pressed & 1)) {
+    if (x1_FLAG_FRAME_60 && (x1_PadData[0].pressed & PAD_L2)) {
+        Vector3 start = splinePoint(&self->position);
+
         angle = self->target_angle;
         work->spline_parameter = 0;
-        x1_BSpline_Init(work->spline_points, &self->position, angle);
+        x1_BSpline_Init(work->spline_points, &start);
         x1_Enemy_ActionReady(self, ENEMY_ACT_THREAT);
         x1_Homing_Search(self);
     }
@@ -1109,7 +1142,8 @@ void x1_ACT_updateEnemy(Actor *self) {
         if (work->action != ENEMY_ACT_ROUTE) {
             x1_xglSoundEffectStopID(x1_RES_GetEnemySeBank(self->inUseId) + 2, self->number + 1);
         } else if (x1_SCRIPT_getCfTime() >= 3) {
-            x1_xglSoundEffectPosID(x1_RES_GetEnemySeBank(self->inUseId) + 2, &self->position.x, 1, self->number + 1);
+            x1_xglSoundEffectPosID(x1_RES_GetEnemySeBank(self->inUseId) + ENEMY_SE_WALK, &self->position.x, 1,
+                                   self->number + 1);
         }
         if (work->action != ENEMY_ACT_CHASE) {
             x1_xglSoundEffectStopID(x1_RES_GetEnemySeBank(self->inUseId) + 4, self->number + 1);
@@ -1133,15 +1167,15 @@ void x1_ACT_updateEnemy(Actor *self) {
         }
     }
     if (x1_FLAG_FRAME_60) {
-        if (x1_PadData.held & 1)
-            x1_GameLoopState.player = &x1_actor[x1_NowTester];
+        if (x1_PadData[0].buttons & PAD_L2)
+            x1_GameLoopState.controlled_actor = &x1_actor[x1_NowTester];
         else
-            x1_GameLoopState.player = &x1_actor[0];
+            x1_GameLoopState.controlled_actor = &x1_actor[0];
     }
-    if (x1_Get_Distance(&self->position, &x1_GameLoopState.player->position) <=
-            self->body_radius + x1_GameLoopState.player->body_radius + ENEMY_HIT_PADDING &&
-        __builtin_fabsf(self->position.y - x1_GameLoopState.player->position.y) < ENEMY_HIT_HEIGHT &&
-        x1_GameLoopState.player->flash_timer == 0 && x1_enepc[x1_GameLoopState.player->number].encount_lock == 0 &&
+    if (x1_Get_Distance(&self->position, &x1_GameLoopState.controlled_actor->position) <=
+            self->body_radius + x1_GameLoopState.controlled_actor->body_radius + ENEMY_HIT_PADDING &&
+        __builtin_fabsf(self->position.y - x1_GameLoopState.controlled_actor->position.y) < ENEMY_HIT_HEIGHT &&
+        x1_GameLoopState.controlled_actor->flash_timer == 0 && x1_enepc[x1_GameLoopState.controlled_actor->number].encount_lock == 0 &&
         x1_FLAG_FRAME_60 == 0)
         x1_Check_Encount(self, 0, 0);
     x1_Script_Action(self);
@@ -1160,12 +1194,12 @@ void x1_ACT_updateEnemy(Actor *self) {
         self->scale.w = 1.0f;
     }
     if (params->gravity_mode != 1) {
-        if (x1_Get_Height(&self->position, work->map_index, 16) == GROUND_HEIGHT_NONE)
+        if (groundHeight(&self->position, work->map_index, 16) == GROUND_HEIGHT_NONE)
             self->position = self->saved_position;
     }
     x1_ACT_updateMotion(self);
     if (params->gravity_mode == 0) {
-        float height = x1_Get_Height(&self->position, work->map_index, 16);
+        float height = groundHeight(&self->position, work->map_index, 16);
 
         self->translate_y = height;
         work->fall_speed += ENEMY_AIR_FALL_ACCEL;
@@ -1180,28 +1214,33 @@ void x1_ACT_updateEnemy(Actor *self) {
         x1_Disp_EnemyMark(self);
 }
 
-unsigned char x1_TM_Enemy_Move_Step(int actor_number, Vector4 *step_limit, float goback_x) {
-    EnemyActorHead *self = &x1_actor[actor_number];
-    DoublewordVector4 old = self->position_pair;
+/*
+ * Steps enemy actor_number `speed` units toward `step_limit`, plus its drift,
+ * without passing the limit, and checks the move. Returns TM_Check_Move's result.
+ */
+unsigned char x1_TM_Enemy_Move_Step(int actor_number, Vector4 *step_limit, float speed) {
+    Actor *self = &x1_actor[actor_number];
+    EnemyWorkEntry *work = &x1_enepc[actor_number];
+    Vector4 old = self->position;
 
-    x1_Get_One_Step(goback_x, &x1_actor[actor_number].position, step_limit, &x1_enepc[actor_number].goback[0]);
-    x1_enepc[actor_number].goback[0] += (&x1_enepc[actor_number])->drift[0];
-    x1_enepc[actor_number].goback[2] += x1_enepc[actor_number].drift[2];
+    x1_Get_One_Step(speed, &self->position, step_limit, &work->goback_vector);
+    work->goback[0] += work->drift[0];
+    work->goback[2] += work->drift[2];
 
-    if (old.vector.x < step_limit->x) {
-        if (step_limit->x < self->position.x + x1_enepc[actor_number].goback[0])
-            x1_enepc[actor_number].goback[0] = step_limit->x - self->position.x;
+    if (old.x < step_limit->x) {
+        if (step_limit->x < self->position.x + work->goback[0])
+            work->goback[0] = step_limit->x - self->position.x;
     }
-    if (old.vector.z < step_limit->z) {
-        if (step_limit->z < self->position.z + x1_enepc[actor_number].goback[2])
-            x1_enepc[actor_number].goback[2] = step_limit->z - self->position.z;
+    if (old.z < step_limit->z) {
+        if (step_limit->z < self->position.z + work->goback[2])
+            work->goback[2] = step_limit->z - self->position.z;
     }
 
-    x1_enepc[actor_number].drift[0] *= ENEMY_DRIFT_DAMPING;
-    x1_enepc[actor_number].drift[2] *= ENEMY_DRIFT_DAMPING;
-    x1_actor[actor_number].position.x += x1_enepc[actor_number].goback[0];
-    x1_actor[actor_number].position_f[2] += x1_enepc[actor_number].goback[2];
-    x1_actor[actor_number].target_angle = atan2f(x1_enepc[actor_number].goback[0], x1_enepc[actor_number].goback[2]);
+    work->drift[0] *= ENEMY_DRIFT_DAMPING;
+    work->drift[2] *= ENEMY_DRIFT_DAMPING;
+    self->position.x += work->goback[0];
+    self->position.z += work->goback[2];
+    self->target_angle = atan2f(work->goback[0], work->goback[2]);
     return x1_TM_Check_Move(self);
 }
 
@@ -1219,7 +1258,7 @@ void x1_TM_Check_Move_at_GoBack(Actor *x1_actor) {
  */
 int x1_TM_Check_Move(Actor *self) {
     EnemyWorkEntry *work = &x1_enepc[self->number];
-    float height = x1_Get_Height(&self->position, work->map_index, 0x10);
+    float height = groundHeight(&self->position, work->map_index, 0x10);
     int attr = x1_Get_Attr(&self->position, work->map_index, 0x10);
     AlignedVector4 x1_start;
     AlignedVector4 end;
@@ -1268,7 +1307,9 @@ int x1_TM_Check_Move(Actor *self) {
     }
 
     if ((int)self->flags >= 0 && x1_HitCheckMapUnitPosSize(&self->position, self->body_radius) != -1) {
-        if (x1_CheckBrokenMapUnit(&x1_MapUnit[x1_HitCheckMapUnitPosSize(&self->position, self->body_radius)]) & 2) {
+        int unit = x1_HitCheckMapUnitPosSize(&self->position, self->body_radius);
+
+        if (unit >= 0 && unit < MAP_UNIT_COUNT && (x1_CheckBrokenMapUnit(&x1_MapUnit[unit]) & 2)) {
             x1_SendBrokenSignal(&x1_MapUnit[x1_HitCheckMapUnitPosSize(&self->position, self->body_radius)]);
         }
         x1_TM_Check_Move_at_GoBack(self);
@@ -1305,7 +1346,7 @@ char x1_TM_Check_Before_Eyes(Actor *self, float length) {
         }
     }
 
-    if (x1_Get_Height(&self->position, work->map_index, 0) == GROUND_HEIGHT_NONE)
+    if (groundHeight(&self->position, work->map_index, 0) == GROUND_HEIGHT_NONE)
         return ENEMY_MOVE_RESULT_NO_GROUND;
     return ENEMY_MOVE_RESULT_FREE;
 }

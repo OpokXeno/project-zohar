@@ -49,20 +49,6 @@ typedef struct MapUnitRecordTrapView MapUnitRecordTrapView;
 #define TRAP_END_FRAMES 5       /* frames until the wind of a fired trap stops */
 
 typedef struct {
-    unsigned int flags;
-    unsigned char unmodeled_04[0x0c];
-    DoublewordAlignedVector4 position;
-    unsigned char unmodeled_20[0xa50];
-} TrapDamageActor;
-
-typedef struct {
-    unsigned char unmodeled_00[0x20];
-    DoublewordAlignedVector4 trapPosition;
-    unsigned long long unmodeled_30;
-    unsigned char unmodeled_38[0x3878];
-} TrapEnemyWorkEntry;
-
-typedef struct {
     unsigned int red;
     unsigned int green;
     unsigned int blue;
@@ -125,8 +111,8 @@ typedef struct {
     unsigned char unmodeled_21[0x0f];
 } KowareKindEntry;
 
-extern TrapDamageActor x1_actor[ACTOR_COUNT];
-extern TrapEnemyWorkEntry x1_enepc[ENEMY_COUNT];
+extern Actor x1_actor[ACTOR_COUNT];
+extern EnemyWorkEntry x1_enepc[ENEMY_COUNT];
 extern const char x1_actElectricFormat[24];
 extern const char x1_actExplosionFormat[24];
 extern const char x1_actFallFormat[16];
@@ -405,7 +391,7 @@ int x1_GivesEnemyDamage(MapUnitRecordTrapView *unit) {
     /* Fills collisionRecord when collision display is enabled; the record is not read later in this function. */
     TrapCollisionRecord collisionRecord;
     int actorIndex;
-    TrapDamageActor *target;
+    Actor *target;
     TrapDamageProperties *trap = &unit->trap;
 
     if (unit->flags & TRAP_FLAG_BREAKABLE) {
@@ -430,7 +416,11 @@ int x1_GivesEnemyDamage(MapUnitRecordTrapView *unit) {
         if (target->flags & ACTOR_FLAG_TRAP_HIT) {
             continue;
         }
-        x1_enepc[actorIndex].trapPosition = unit->position;
+        /* The enemy steps toward the trap (TM_Enemy_Move_Step's limit). The original
+         * wrote this record for actor slots past the 16 enemy records too, over the
+         * data that follows enepc. */
+        if (actorIndex < ENEMY_COUNT)
+            x1_enepc[actorIndex].step_limit = unit->position;
         if (!(x1_CheckDist3D(&x1_actor[actorIndex].position, &unit->position) < trap->damageRadius)) {
             continue;
         }

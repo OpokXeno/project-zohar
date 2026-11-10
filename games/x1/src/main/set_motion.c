@@ -410,6 +410,8 @@ int x1_Check_EnemyElec(void) {
 /*
  * Runs Check_Discovery for each actor other than enemy that is within its
  * hearing distance of sound_position. Does nothing while PAD_L3 is held.
+ * The original walked all 64 actor slots and read enepc past its 16 records
+ * for slots 16 to 63. Only the slots with a record are walked here.
  */
 void x1_Enemy_FindByEar(Actor *enemy, const Vector4 *sound_position) {
     short index;
@@ -417,7 +419,7 @@ void x1_Enemy_FindByEar(Actor *enemy, const Vector4 *sound_position) {
     if (x1_PadData[0].buttons & PAD_L3) {
         return;
     }
-    for (index = 0; index < ACTOR_COUNT; index++) {
+    for (index = 0; index < ENEMY_COUNT; index++) {
         if (enemy != &x1_actor[index]) {
             EnemyParams *hearing = &x1_actor[index].enemy;
             if (hearing->hearing_distance != 0.0f) {
@@ -663,8 +665,11 @@ void x1_Enemy_After_Battle(int victory) {
         }
         for (i = 0; i < 4; i++) {
             if (params->linked_actors[i] >= 0) {
-                if (x1_actor[x1_Get_ActorNumber(params->linked_actors[i])].inUseId != 0) {
-                    x1_actor[x1_Get_ActorNumber(params->linked_actors[i])].inUseId = 0;
+                int linked = x1_Get_ActorNumber(params->linked_actors[i]);
+
+                /* An event type no enemy has gives -1, which the original used as an index. */
+                if (linked >= 0 && x1_actor[linked].inUseId != 0) {
+                    x1_actor[linked].inUseId = 0;
                 }
             }
         }
@@ -1146,7 +1151,10 @@ void x1_Actor_LookAt(struct Actor *viewer) {
         state->lookat_position.z = x1_actor[target_index].look_head_position.z;
     } else {
         state->lookat_position.x = x1_actor[target_index].position.x;
-        state->lookat_position.y = x1_actor[target_index].position.y + x1_enepc[target_index].value_0c;
+        /* A target without an enemy record (slots 16 to 63) has no height offset. The
+         * original read the word past the 16 records. */
+        state->lookat_position.y = x1_actor[target_index].position.y +
+                                   (target_index < ENEMY_COUNT ? x1_enepc[target_index].value_0c : 0.0f);
         state->lookat_position.z = x1_actor[target_index].position.z;
     }
 }
