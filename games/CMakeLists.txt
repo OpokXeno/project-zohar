@@ -19,7 +19,8 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang")
         -Wno-everything
         -Werror=int-to-pointer-cast -Werror=pointer-to-int-cast -Werror=void-pointer-to-int-cast
         -Werror=int-conversion -Werror=incompatible-pointer-types
-        -Werror=implicit-function-declaration -Werror=implicit-int -Werror=return-type)
+        -Werror=implicit-function-declaration -Werror=implicit-int -Werror=return-type
+        -Werror=excess-initializers -Werror=many-braces-around-scalar-init)
     # Every file of the game code sees the port's definitions first, also the files of the
     # sound driver, which include none of the game's common headers.
     target_compile_options(zohar_x1_flags INTERFACE "SHELL:-include \"${CMAKE_CURRENT_SOURCE_DIR}/x1/include/x1_port.h\"")
