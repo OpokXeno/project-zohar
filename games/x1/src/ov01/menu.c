@@ -119,8 +119,11 @@ static void menuDrawEnv(unsigned int tbp, unsigned int cbp, unsigned int blendCo
 }
 
 /* The draw state: the alpha test lets through what is not fully transparent and the depth
- * test passes everything (the original's test setting 0x3000D). Nothing is written to the
- * depth: the interface is drawn last. */
+ * test passes everything (the original's test setting 0x3000D). The original wrote no depth
+ * buffer register here. The menus are drawn by object tasks, which run as a final packet
+ * callback of the render step (objExec2) after nmlModelFlush and the 2D effect pass: the
+ * first ends with ZBUF_1 writing the depth and the second, when it draws, ends with
+ * SGsRestoreEnv doing the same, and no object task writes ZBUF_1. So the depth is written. */
 static void menuDrawState(ZrState *state, ZrImage *image) {
     zr_state_default(state);
     state->blend = menuBlendName(menuDraw.blendCode);
@@ -128,7 +131,7 @@ static void menuDrawState(ZrState *state, ZrImage *image) {
     state->alpha_test = ZR_ATEST_NOTEQUAL;
     state->alpha_ref = 0;
     state->depth_test = ZR_DEPTH_ALWAYS;
-    state->depth_write = 0;
+    state->depth_write = 1;
     state->texture_function = ZR_TFX_MODULATE;
     state->texture_alpha = 1;
     state->filter_linear = menuDraw.linear != 0;

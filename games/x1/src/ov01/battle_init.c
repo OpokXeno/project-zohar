@@ -5801,9 +5801,12 @@ void x1_curTexTrans(int unused) {
  *
  * The original chose the picture by two texture bases in texture memory. The port takes the
  * image of the same window from the twin of the cursor set that curTexTrans made current.
- * The image can be a part of the window: the packet is told where it lies. Whether the
- * original wrote the depth here is not known: it wrote no depth buffer register, so it drew
- * with the setting the draw before it left. The port writes none.
+ * The image can be a part of the window: the packet is told where it lies. The original
+ * wrote no depth buffer register, so it drew with the setting the draw before it left. The
+ * cursor is drawn by an object task, and the object tasks run as a final packet callback of
+ * the render step (objExec2) after nmlModelFlush, which ends with ZBUF_1 writing the depth,
+ * and after the 2D effect pass, which when it draws ends with SGsRestoreEnv doing the same.
+ * No object task writes ZBUF_1, so the cursor writes the depth.
  */
 void x1_curEnvMake(GrPacket *packet, int isAlly) {
     ZrState state;
@@ -5819,7 +5822,7 @@ void x1_curEnvMake(GrPacket *packet, int isAlly) {
     state.alpha_ref = 0;
     state.alpha_fail = ZR_AFAIL_KEEP;
     state.depth_test = ZR_DEPTH_GEQUAL;
-    state.depth_write = 0;
+    state.depth_write = 1;
     state.texture_function = ZR_TFX_MODULATE;
     state.texture_alpha = 1;
     state.filter_linear = 0;

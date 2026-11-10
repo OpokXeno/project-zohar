@@ -1500,9 +1500,18 @@ static void nml_draw_program(NmlModelBlock *block, LayoutStore *layout, int bloc
     ZrDrawItem item;
     int textureFamily = s_flush.family == NML_FAMILY_TEX_ENV;
     u32 status = layout->fields.render_status;
+    /* The depth pass of an alpha group uploaded the layout's set and the block's texture
+     * registers only for a block with material flag 4 (cut by its texture's alpha). Every
+     * other block was drawn with the texture area and TEX0 that the block before it left,
+     * another model's texture under this block's coordinates. That pass blends with fixed
+     * alpha 0 and so leaves the colors as they are: its items name no set and draw without
+     * a texture. The difference is the alpha written below the stencil bit, which the
+     * original took from that unrelated texel. */
+    int staleTexture = s_flush.pass == NML_PASS_ALPHA_DEPTH && (block->materialFlags & 4) == 0;
 
     /* The silhouette pass drew without texturing and sent no set, so its items name none. */
-    zr_draw_item_default(&item, layout->fields.modelTwin, (status & NML_RENDER_TEXTURE_PASS) ? 0 : s_flush.textureSet,
+    zr_draw_item_default(&item, layout->fields.modelTwin,
+                         ((status & NML_RENDER_TEXTURE_PASS) || staleTexture) ? 0 : s_flush.textureSet,
                          (uint32_t)blockIndex);
     item.identity = ((uint64_t)(unsigned int)layout->fields.modelIndex << 32) | (unsigned int)blockIndex;
     item.family = (uint16_t)s_flush.family;
@@ -1512,7 +1521,7 @@ static void nml_draw_program(NmlModelBlock *block, LayoutStore *layout, int bloc
     nml_state_of(&item.state, &s_flush.context[0], s_flush.blended);
     item.state.fog = (uint8_t)s_flush.fog;
     item.flags = 0;
-    if (!s_flush.textured) {
+    if (!s_flush.textured || staleTexture) {
         item.flags |= ZR_ITEM_STATE_TEXTURE;
         item.state.texture.kind = ZR_TEXTURE_NONE;
     }
