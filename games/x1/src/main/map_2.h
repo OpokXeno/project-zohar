@@ -20,19 +20,8 @@ typedef struct MapPosition {
     float z;
 } MapPosition;
 
-/* MAP_drawUnitAt reads the matrix array at +0x824 in a parent record. */
-struct MapUnitParent {
-    unsigned char unmodeled_00[0x824];
-    Matrix4 *matrices;
-};
-
-/* The two words consumed from the map resource returned by RES_loadFile. */
-typedef struct MapUnitResource {
-    void *model;
-    const char *status;
-} MapUnitResource;
-
 extern MapUnitRecord x1_MapUnit[MAP_UNIT_COUNT];
 
 void x1_MAP_getHeight(MapPosition *position);
+int x1_MAP_loadUnitResource(MapUnitRecord *unit, int resource_id);
 #endif

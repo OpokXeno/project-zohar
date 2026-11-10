@@ -5,9 +5,13 @@
 #include "main/mdl.h"
 #include "main/nml_model_set.h"
 #include "main/res_get_path.h"
-#include "quadword.h"
+#include "main/act_1.h"
 
+#include <string.h>
+
+#ifndef NULL
 #define NULL ((void *)0)
+#endif
 
 #define MAP_UNIT_RESOURCE_GROUP_MASK 0x7F00 /* fallback: the group's first resource */
 #define MAP_UNIT_SERIAL_UNIT6003 0x6025     /* gets unit6003_update as typeUpdate */
@@ -22,22 +26,26 @@
 #define MAP_PARENT_MATRIX_JOINT 0x8000
 #define MAP_PARENT_MATRIX_MASK 0x7FFF
 
-struct MdlHandle;
-
-extern MapUnitResource *x1_RES_loadFile(int command, int callback, int resource_id, int flags);
+extern void *x1_RES_loadFile(int command, int callback, int resource_id, int flags);
 extern void x1_LOG(const char *format, ...);
-extern int x1_MDL_create(void *model_instance, void *resource_model);
+extern void x1_MDL_create(MdlHandle *model, const void *resource);
 extern void x1_unit6003_update(MapUnitRecord *unit);
+/* The entry functions of the model library (main/nml_model_set.c). */
 extern void x1_nmlModelSetShadowMapEntry(void);
-extern void x1_nmlModelEntry(int entry);
+extern void x1_nmlModelEntry(NmlModel *model);
+
 /*
  * Loads the model for `resource_id`, falling back to the group's first resource
- * when that fails, and stores it in the unit. Returns MDL_create's result.
+ * when that fails, and stores it in the unit: the model file, its texture set
+ * and the model draw record of the unit.
+ *
+ * The original returned what MDL_create left in the result register, which no
+ * caller reads. Here the result is 0.
  */
 int x1_MAP_loadUnitResource(MapUnitRecord *unit, int resource_id) {
-    MapUnitResource *resource = x1_RES_loadFile(RES_LOAD_ANY_BLOCK, RES_TYPE_MODEL_NO_JOINTS, resource_id, 0);
+    ResourceFileSet *resource = x1_RES_loadFile(RES_LOAD_ANY_BLOCK, RES_TYPE_MODEL_NO_JOINTS, resource_id, 0);
     void *model;
-    const char *status;
+    const char *texture;
 
     if (resource == 0) {
         resource =
@@ -45,11 +53,11 @@ int x1_MAP_loadUnitResource(MapUnitRecord *unit, int resource_id) {
     }
 
     if (resource != 0) {
-        model = resource->model;
-        status = resource->status;
+        model = resource->first_file;
+        texture = resource->second_file;
     } else {
         model = 0;
-        status = 0;
+        texture = 0;
     }
 
     if (model == 0) {
@@ -60,10 +68,11 @@ int x1_MAP_loadUnitResource(MapUnitRecord *unit, int resource_id) {
             "\244\277\241\243\n");
     }
 
-    unit->resourceStatus = status;
+    unit->resourceStatus = texture;
     unit->resourceModel = model;
     unit->model = model;
-    return x1_MDL_create(&unit->modelState, model);
+    x1_MDL_create((MdlHandle *)unit->modelBlock, model);
+    return 0;
 }
 
 /* Resets every record in MapUnit to its default state. */
@@ -192,11 +201,10 @@ void x1_MAP_drawUnitAt(MapUnitRecord *unit) {
     Matrix4 root;
     Matrix4 *matrices;
     int matrixIndex;
-    int model;
+    NmlModel *model;
     int i;
     unsigned short *shadowPart;
     void (*draw)(MapUnitRecord *);
-    void *modelState;
     float homogeneousZero;
 
     x1_xglMatrixStackUnit();
@@ -206,23 +214,21 @@ void x1_MAP_drawUnitAt(MapUnitRecord *unit) {
     x1_xglMatrixStackRotZ(unit->rotation.z);
     x1_xglMatrixStackScale(&unit->scale.x);
     x1_xglMatrixStackSave(place);
-    if (unit->parent != 0) {
+    if (unit->parent_peer != 0) {
+        /* The parent is the actor of a Chr (Unit.setParent). Its joint matrices are one 4 by 4 matrix per joint. */
         matrixIndex = unit->parentMatrixIndex;
-        matrices = unit->parent->matrices;
+        matrices = ((Actor *)unit->parent_peer)->jointMatrices;
         if (matrixIndex >= 0) {
-            /* The matrices are copied with quadword moves (QuadwordCopyMatrix). */
             if (matrixIndex & MAP_PARENT_MATRIX_JOINT) {
-                QuadwordCopyMatrix(joint,
-                                   (matrixIndex & MAP_PARENT_MATRIX_MASK) * sizeof(Matrix4) + (unsigned int)matrices);
+                memcpy(joint, matrices[matrixIndex & MAP_PARENT_MATRIX_MASK], sizeof(Matrix4));
                 homogeneousZero = 0.0f;
                 joint[2][3] = homogeneousZero;
                 joint[1][3] = homogeneousZero;
                 joint[0][3] = homogeneousZero;
                 x1_xglMatrixStackLoad(joint);
             } else {
-                QuadwordCopyMatrix(root, matrices[0]);
-                QuadwordCopyMatrix(joint, (unit->parentMatrixIndex & MAP_PARENT_MATRIX_MASK) * sizeof(Matrix4) +
-                                              (unsigned int)matrices);
+                memcpy(root, matrices[0], sizeof(Matrix4));
+                memcpy(joint, matrices[unit->parentMatrixIndex & MAP_PARENT_MATRIX_MASK], sizeof(Matrix4));
                 homogeneousZero = 0.0f;
                 joint[2][3] = homogeneousZero;
                 joint[1][3] = homogeneousZero;
@@ -237,15 +243,14 @@ void x1_MAP_drawUnitAt(MapUnitRecord *unit) {
             x1_xglMatrixStackSave(place);
         }
     }
-    model = unit->modelEntry;
+    model = unit->model;
     if (model != 0) {
         /* Model state and render settings, then the model entry itself. */
         if (!(unit->flags & 4)) {
             if (unit->resourceStatus != 0) {
                 x1_nmlModelSetTexture(unit->resourceStatus);
             }
-            modelState = &unit->modelState;
-            x1_MDL_partsSetVisible(modelState);
+            x1_MDL_partsSetVisible((MdlHandle *)unit->modelBlock);
             x1_nmlModelSetPlace(&place);
             x1_nmlModelSetRenderLevel(unit->render_command);
             x1_nmlModelSetSortOffset((float)unit->sort_offset);
@@ -304,7 +309,7 @@ void x1_MAP_drawUnit(void) {
     }
 }
 
-/* Sets position->y to the ground height at x and z when the lookup finds ground; otherwise leaves y unchanged. */
+/* Sets position->y to the ground height at x and z when the lookup finds ground. Otherwise y stays unchanged. */
 void x1_MAP_getHeight(MapPosition *position) {
     float height = x1_UnduGet(position->x, position->z);
     int found = 1;

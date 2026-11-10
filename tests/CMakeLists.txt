@@ -261,6 +261,13 @@ if(TARGET zohar_x1_main)
     add_test(NAME test_x1_movie_pss COMMAND test_x1_movie_pss ${CMAKE_CURRENT_BINARY_DIR})
     set_tests_properties(test_x1_movie_pss PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu TIMEOUT 300)
 
+    # Map loading, the map table and map units on real maps.
+    add_executable(test_x1_map test_x1_map.c)
+    target_link_libraries(test_x1_map PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base)
+    target_include_directories(test_x1_map PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main)
+    add_test(NAME test_x1_map COMMAND test_x1_map)
+    set_tests_properties(test_x1_map PROPERTIES SKIP_RETURN_CODE 77)
+
     # The game's resource system against the user's converted data.
     add_executable(test_x1_resource test_x1_resource.c)
     target_link_libraries(test_x1_resource PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base)

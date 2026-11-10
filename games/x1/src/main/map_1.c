@@ -9,48 +9,57 @@
 #include "main/nml_model_set.h"
 #include "main/xgl_light.h"
 #include "main/xgl_packet.h"
+#include "main/xgl_render.h"
+#include "main/act_1.h"
+#include "x1_frame.h"
 
-/* Partial view of the resource record RES_loadFile returns for a map.
- * MapReset reads it at +0x04 (xglCullingMapSet argument), +0x0c (UnduInit
- * argument) and +0x10 (second argument to func_A1CFB8). The other fields are
- * not modeled. */
-typedef struct {
-    Matrix4 *place;
-    int culling_map;
-    const char *texture;
-    union UnduColiBlob *undu_state;
-    const void *think_data;
-} MapResource;
+/*
+ * The resource of a map is the header of its block, SubMapLoadState of
+ * main/res_get_path.h: the placement matrix, the scenery model (.lex), its
+ * texture set (.xtx), the collision file (.id) and the think file. MapReset
+ * hands the collision file to UnduInit, the model to xglCullingMapSet and the
+ * think file to dataThinkDataSet. The files keep the bytes they have on disc.
+ */
 
 /* Map change fade (taskMapChange): fade level 0x80 counts down by 4 per frame. */
 #define MAP_FADE_START 0x80
 #define MAP_FADE_STEP 4
+/* The entry of the renderer's final callbacks that the fade takes. */
+#define MAP_FADE_CALLBACK_SLOT 3
 
 /* Locator data of the map entrances (UnduDataGetHeader). */
 #define MAP_ENTRANCE_DATA_KIND 0x201
 #define MAP_ENTRANCE_ID_BASE 0x8000
 
-typedef struct MapPlayerActorState MapPlayerActorState;
-
+/*
+ * The record of the game loop, as far as the map code reads it. The record
+ * lives in memory only and has no single definition yet: every file declares
+ * the members it uses. Up to map_resource this view has the members of the
+ * view in main/res_get_path.c in the same order and with the same types, so
+ * the map that the scene loader stores there is the map this file draws. The
+ * offsets in the comments are the original's, where a pointer had 4 bytes.
+ */
 typedef struct {
-    u8 unmodeled_00[4];
-    MapPlayerActorState *player_actor;
-    u8 unmodeled_08[4];
-    u16 map_draw_mode;
-    u8 unmodeled_0e[2];
-    u32 render_flags;
-    u8 unmodeled_14[0x3c];
-    short map_no;
-    short entrance_no;
-    MapResource *map_resource;
+    u32 unmodeled_00;
+    Actor *player_actor; /* +0x04 */
+    u32 unmodeled_08;
+    u16 map_draw_mode; /* +0x0c */
+    u16 unmodeled_0e;
+    u32 render_flags; /* +0x10 */
+    u8 unmodeled_14[4];
+    int scene_id; /* +0x18 */
+    u8 unmodeled_1c[0x34];
+    short map_no;                  /* +0x50 */
+    short entrance_no;             /* +0x52 */
+    SubMapLoadState *map_resource; /* +0x54 */
     u8 unmodeled_58[0x28];
-    float render_color[4];
+    Vector4 render_color; /* +0x80 */
     u8 unmodeled_90[0x20];
-    int render_level;
-    int clip_mode;
-    int fade_countdown;
+    int render_level;   /* +0xb0 */
+    int clip_mode;      /* +0xb4 */
+    int fade_countdown; /* +0xb8 */
     u8 unmodeled_bc[5];
-    u8 map_flags;
+    u8 map_flags; /* +0xc1 */
 } MapGameState;
 
 typedef struct {
@@ -59,51 +68,20 @@ typedef struct {
     u8 unmodeled_11[3];
 } MapTaskState;
 
-typedef void (*MapTaskCallback)(void *task);
-
-typedef struct {
-    u8 unmodeled_00[0x14];
-    u16 packet_offset_units;
-    u8 unmodeled_16[0x1a];
-    MapTaskCallback callback;
-} MapRenderState;
-
-struct MapPlayerActorState {
-    u8 unmodeled_00[0x10];
-    float position_x;
-    float position_y;
-    float position_z;
-    u8 unmodeled_1c[0x38];
-    float entrance_rotation;
-    u8 unmodeled_58[0x98c];
-    float entrance_rotation_copy;
-};
-
-typedef struct {
-    u8 unmodeled_00[0x20];
-    u64 task_state_word;
-    u8 unmodeled_28[0x28];
-    u64 vif_command_word;
-    u8 unmodeled_58[0x58];
-} MapTestPrimData;
-
 extern MapGameState x1_GameLoopState;
 extern MapTaskState x1_tsk;
-extern MapRenderState x1_sRender;
-extern GameResourceEntry x1_GameResource[];
 
-extern MapResource *x1_RES_loadFile(int file_id, int resource_type, int map_id, int flags);
-extern void x1_xglRenderDrawFlipPk(XglPacket *packet);
-static void taskMapChange(void *task);
+static void taskMapChange(XglPacket *packet);
 /* OV01's dataThinkDataSet: copies a map's think data into its think buffer. */
 extern int x1_dataThinkDataSet(int think_no, const void *data);
-extern void x1_xglCullingMapSet(int culling_map);
+extern void x1_xglCullingMapSet(const void *culling_map);
+extern GameResourceEntry x1_GameResource[];
+extern void *x1_RES_loadFile(int command, int callback, int resource_id, int flags);
 extern StudioLight *x1_xglStudioGetLight2(void);
+/* The entry functions of the model library (main/nml_model_set.c). */
+extern void x1_nmlModelEntry(NmlModel *model);
 extern void x1_nmlModelSetMapEntry(void);
-extern void x1_nmlModelSetMulColor(const float color[4]);
-extern void x1_nmlModelEntry(int entry);
-extern void sceVif1PkCnt(XglPacket *packet, int count);
-extern void sceVif1PkAddDataN(XglPacket *packet, const void *data, int count);
+extern void x1_nmlModelSetMulColor(const Vector4 *color);
 extern void x1_nmlModelSendBackBufferSignal(void);
 
 const char x1_mapDefaultPath[16] = "data\\map\\";
@@ -770,31 +748,36 @@ const char *x1_MAP_getPath(void) {
     return x1_mapTestPath;
 }
 
-/* Fade task: sends the fade packet, steps tsk.state down, and clears the callback when the fade ends. */
-static void taskMapChange(void *task) {
-    static MapTestPrimData TestPrim = {
-        .unmodeled_00 = {0, 0,   0, 0, 0, 0,  0,   0,   0,   0,   0,  0,  10, 0, 0, 81,
-                         1, 128, 0, 0, 0, 64, 171, 144, 238, 238, 49, 53, 5,  0, 0, 0},
-        .task_state_word = 274877907044ULL,
-        .unmodeled_28 = {66, 0, 0, 0, 0, 0,  0, 0, 5, 192, 127, 0, 252, 6, 0, 0, 8, 0, 0, 0,
-                         0,  0, 0, 0, 1, 48, 7, 0, 0, 0,   0,   0, 71,  0, 0, 0, 0, 0, 0, 0},
-        .vif_command_word = 0ULL,
-        .unmodeled_58 = {6,   0,   0,   0,  0,   0,   0, 0,  128, 0,   0,   0,   128, 0,   0,   0,   128, 0,
-                         0,   0,   128, 0,  0,   0,   0, 0,  0,   0,   0,   0,   0,   0,   0,   0,   0,   0,
-                         0,   0,   0,   0,  248, 111, 0, 0,  247, 113, 0,   0,   255, 255, 255, 255, 0,   0,
-                         0,   0,   0,   32, 0,   0,   0, 28, 0,   0,   0,   0,   0,   0,   0,   0,   0,   0,
-                         248, 143, 0,   0,  247, 141, 0, 0,  255, 255, 255, 255, 0,   0,   0,   0}};
+/*
+ * Fade task: draws the picture kept at the map change over the new picture, steps tsk.state down, and clears the
+ * callback when the fade ends.
+ *
+ * The original added one sprite to the packet: the flip buffer as a 512 by 448 texture over the whole screen, color
+ * and alpha 128, blended as (Cs - Cd) * FIX + Cd with tsk.state as FIX, clamped, with an alpha test that never
+ * passes and writes red, green and blue only, and a depth test that its nearest depth passes. Here that is a draw of
+ * the capture slot that stands for the flip buffer, with the same blend, writing color only.
+ */
+static void taskMapChange(XglPacket *packet) {
+    (void)packet;
+    if (x1_frame_session() != 0) {
+        ZrState state;
 
-    int command_low = 0x24120000 | ((u32)x1_sRender.packet_offset_units << 5);
-
-    TestPrim.task_state_word = ((u64)x1_tsk.state << 32) | 100;
-    TestPrim.vif_command_word = ((u64)0xc800 << 19) | command_low;
-    sceVif1PkCnt(task, 0);
-    sceVif1PkAddDataN(task, &TestPrim, 0x2c);
+        zr_state_default(&state);
+        state.blend = ZR_BLEND_FIXED;
+        state.fixed_alpha = x1_tsk.state;
+        state.depth_test = ZR_DEPTH_ALWAYS;
+        state.depth_write = 0;
+        state.color_mask = ZR_WRITE_RGB;
+        state.texture_function = ZR_TFX_MODULATE;
+        state.texture_alpha = 1;
+        state.clamp_u = 1;
+        state.clamp_v = 1;
+        zr_fx_draw_capture(x1_frame_current(), X1_FRAME_CAPTURE_FLIP, &state, 0, 0x80808080u);
+    }
     x1_nmlModelSendBackBufferSignal();
     x1_tsk.state -= MAP_FADE_STEP;
     if (x1_tsk.state == 0) {
-        x1_sRender.callback = 0;
+        x1_sRender.final_packet_callback[MAP_FADE_CALLBACK_SLOT] = 0;
     }
 }
 
@@ -803,27 +786,44 @@ void x1_MapChangeFadeSet(void) {
     if (x1_GameLoopState.fade_countdown <= 0) {
         x1_xglRenderDrawFlipPk(x1_xglPacketGetCurrent());
         x1_tsk.state = MAP_FADE_START;
-        x1_sRender.callback = taskMapChange;
+        x1_sRender.final_packet_callback[MAP_FADE_CALLBACK_SLOT] = taskMapChange;
         x1_nmlModelSetFadeInCancel(5);
         x1_nmlModelSetFadeOutCancel(5);
     }
 }
 
-/* Resets the current map: initializes its Undu state and think data, sets its culling map, and makes the render colour
- * white. */
+/* The resource of the current map, or null when no map is loaded. */
+SubMapLoadState *x1_MapGetResource(void) {
+    return x1_GameLoopState.map_resource;
+}
+
+/*
+ * Resets the current map: initializes its Undu state and think data, sets its culling map, and makes the render colour
+ * white.
+ *
+ * The original read the resource without a check. A map change whose load found no map (an id without a name)
+ * therefore read low memory. Here such a map installs no collision data and no culling data and leaves the think
+ * buffer as it is.
+ */
 void x1_MapReset(void) {
-    x1_UnduInit(x1_GameLoopState.map_resource->undu_state);
+    SubMapLoadState *resource = x1_GameLoopState.map_resource;
+
+    x1_UnduInit(resource != 0 ? resource->id_file : 0);
     x1_GameLoopState.map_flags |= 0x80;
     x1_GameLoopState.render_flags |= 0x30;
-    X1_OVERLAY_CALL(1, x1_dataThinkDataSet)(x1_GameLoopState.map_no, x1_GameLoopState.map_resource->think_data);
+    if (resource != 0) {
+        X1_OVERLAY_CALL(1, x1_dataThinkDataSet)(x1_GameLoopState.map_no, resource->think_file);
+    }
     x1_nmlModelSetMapLastInit();
-    x1_xglCullingMapSet(x1_GameLoopState.map_resource->culling_map);
+    if (resource != 0) {
+        x1_xglCullingMapSet(resource->lex_file);
+    }
     x1_GameLoopState.render_level = 0;
     x1_GameLoopState.clip_mode = 0;
-    x1_GameLoopState.render_color[3] = 1.0f;
-    x1_GameLoopState.render_color[2] = 1.0f;
-    x1_GameLoopState.render_color[1] = 1.0f;
-    x1_GameLoopState.render_color[0] = 1.0f;
+    x1_GameLoopState.render_color.w = 1.0f;
+    x1_GameLoopState.render_color.z = 1.0f;
+    x1_GameLoopState.render_color.y = 1.0f;
+    x1_GameLoopState.render_color.x = 1.0f;
 }
 
 /*
@@ -833,7 +833,7 @@ void x1_MapReset(void) {
 void x1_MapChangeResource(int map_id, int entrance_id) {
     if (x1_GameResource[map_id].state == RES_TYPE_MAP) {
         x1_GameLoopState.map_no = x1_GameResource[map_id].handle;
-        x1_GameLoopState.map_resource = (MapResource *)x1_GameResource[map_id].address;
+        x1_GameLoopState.map_resource = (SubMapLoadState *)x1_GameResource[map_id].address;
         if (map_id < 1000) {
             x1_MapChangeFadeSet();
         }
@@ -843,14 +843,15 @@ void x1_MapChangeResource(int map_id, int entrance_id) {
             LayoutHeader *header = x1_UnduDataGetHeader(MAP_ENTRANCE_DATA_KIND, entrance_id + MAP_ENTRANCE_ID_BASE);
 
             if (header != 0) {
+                Actor *player = x1_GameLoopState.player_actor;
                 float last_component;
 
-                x1_GameLoopState.player_actor->position_x = header->locator.x;
-                x1_GameLoopState.player_actor->position_y = header->locator.y;
-                x1_GameLoopState.player_actor->position_z = header->locator.z;
+                player->position.x = header->locator.x;
+                player->position.y = header->locator.y;
+                player->position.z = header->locator.z;
                 last_component = header->locator.w;
-                x1_GameLoopState.player_actor->entrance_rotation = last_component;
-                x1_GameLoopState.player_actor->entrance_rotation_copy = last_component;
+                player->rotation.y = last_component;
+                player->target_angle = last_component;
             }
         }
     }
@@ -895,7 +896,7 @@ char *x1_MapGetName(int map_no) {
 /* Draws the current map: in draw mode 2 clears one render flag, then sets light, colour and texture and submits its
  * culling model. */
 void x1_MapDraw(void) {
-    MapResource *resource = x1_GameLoopState.map_resource;
+    SubMapLoadState *resource = x1_GameLoopState.map_resource;
 
     if (x1_GameLoopState.map_draw_mode == 2 && (x1_GameLoopState.render_flags & 0x20) != 0) {
         if ((x1_GameLoopState.render_flags & 0x10) != 0) {
@@ -905,24 +906,24 @@ void x1_MapDraw(void) {
         }
     }
 
-    if (resource != 0 && resource->culling_map != 0) {
+    if (resource != 0 && resource->lex_file != 0) {
         StudioLight *light = x1_xglStudioGetLight2();
 
         x1_xglLightCalcMatrix(light);
         x1_nmlModelSetLight(&light->color_modifier_matrix, &light->normal_matrix);
-        if (resource->texture != 0) {
-            x1_nmlModelSetTexture(resource->texture);
+        if (resource->texture_file != 0) {
+            x1_nmlModelSetTexture(resource->texture_file);
         }
         x1_nmlModelSetMapEntry();
-        x1_nmlModelSetMulColor(x1_GameLoopState.render_color);
+        x1_nmlModelSetMulColor(&x1_GameLoopState.render_color);
         x1_nmlModelSetRenderLevel(x1_GameLoopState.render_level);
-        x1_nmlModelSetPlace(resource->place);
+        x1_nmlModelSetPlace((Matrix4 *)resource->matrix);
         if (x1_GameLoopState.clip_mode != 0) {
             x1_nmlModelSetClip(1);
         } else {
             x1_nmlModelSetClip(2);
         }
-        x1_nmlModelEntry(resource->culling_map);
+        x1_nmlModelEntry(resource->lex_file);
     }
 }
 
@@ -934,6 +935,5 @@ void x1_MapInit(void) {
     x1_UseTestPath = 0;
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
- * same section. */
+/* The state of the map change fade: its level, 0 when no fade runs. */
 MapTaskState x1_tsk = {{0}, 0, {0, 0, 0}};

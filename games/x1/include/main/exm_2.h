@@ -2,6 +2,7 @@
 #define INCLUDE_MAIN_EXM_2_H
 
 #include "shared.h"
+#include "main/mdl.h"
 
 typedef struct UnitTrack {
     void *source;   /* +0x00 */
@@ -394,7 +395,7 @@ typedef struct MapUnitRecord {
     };
     union {
         void *modelState;                        /* +0x240 */
-        unsigned char modelBlock[0x2d0 - 0x240]; /* +0x240 */
+        unsigned char modelBlock[sizeof(MdlHandle)]; /* +0x240: the unit's model handle, in place */
     };
     unsigned short shadow_map_ids[8]; /* +0x2d0 */
     int shadow_map_count;             /* +0x2e0 */

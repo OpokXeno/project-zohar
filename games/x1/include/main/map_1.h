@@ -1,7 +1,12 @@
 #ifndef INCLUDE_MAIN_MAP_1_H
 #define INCLUDE_MAIN_MAP_1_H
 
+#include "main/res_get_path.h"
+
 void x1_MapDraw(void);
+/* The resource of the current map (the header of its block), or null when no map is loaded. */
+SubMapLoadState *x1_MapGetResource(void);
+void x1_MapChangeResource(int map_id, int entrance_id);
 
 /* Functions and data used by other translation units. */
 void x1_MapChange(int map_id);

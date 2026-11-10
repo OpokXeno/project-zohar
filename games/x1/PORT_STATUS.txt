@@ -442,3 +442,12 @@ include/main/effect.h
 src/main/game_movie.c
 src/main/game_movie.h
 include/main/game_movie.h
+src/main/map_1.c
+src/main/map_2.c
+src/main/map_2.h
+src/main/map_create_unit_peer.c
+src/main/map_create_unit_peer.h
+include/main/map_1.h
+include/main/map_2.h
+include/main/map_create_unit_peer.h
+include/main/maptbl.h
