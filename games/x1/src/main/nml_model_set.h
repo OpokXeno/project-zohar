@@ -1,5 +1,6 @@
 /*
- * TU-local declarations of main/tu106 (src/main/nml_model_set.c).
+ * Declarations of the model library's entry and flush file
+ * (src/main/nml_model_set.c): its limits, its records and its functions.
  */
 
 #ifndef SRC_MAIN_NML_MODEL_SET_H
@@ -32,66 +33,81 @@
 
 #define NML_BLOCK_HIDDEN 0x8u
 
+/* The vertex program families, by the library's own numbers. */
+enum NmlFamily {
+    NML_FAMILY_ENV = 1,     /* skinned blocks */
+    NML_FAMILY_PLAIN = 2,   /* ordinary blocks */
+    NML_FAMILY_PROREAL = 3, /* projected texture pass */
+    NML_FAMILY_ADD_ENV = 4, /* point lights, skinned blocks */
+    NML_FAMILY_ADD = 5,     /* point lights */
+    NML_FAMILY_TEX_ENV = 6, /* silhouette */
+    NML_FAMILY_DROP = 7     /* drop shadow */
+};
+
 /*
- * One render group: a run of s_apBlock entries drawn together.  The alpha
- * groups (s_aAlphaGroup) and the non-alpha groups (s_aNonAlphaGroup) share
- * this record and its render-kind flags (1 texture, 0x80 drop, 0x100 circle,
- * 0x200 drop circle), so the render helpers take either.  Only alpha groups
- * are depth sorted.  The block range is reached through a union (alias set
- * 0): in nmlModelEntryEffect the original keeps the blockCount store ahead
- * of the following s_apBlock store, which a plain short member does not
- * order.
+ * The pixel test word of a pass, in the original's encoding: the alpha test
+ * switch (with the comparison "never" in the words used here) and what a
+ * failed alpha test still writes, the destination alpha test and the value it
+ * wants, and the depth test with its comparison.
+ */
+enum NmlPixelTest {
+    NML_TEST_ALPHA_ON = 0x1,
+    NML_TEST_ALPHA_FAIL_COLOR_ONLY = 0x1000, /* a failed alpha test writes color, not depth */
+    NML_TEST_DEST_ALPHA_ON = 0x4000,
+    NML_TEST_DEST_ALPHA_ONE = 0x8000, /* passes where the destination alpha bit is set */
+    NML_TEST_DEPTH_ON = 0x10000,
+    NML_TEST_DEPTH_ALWAYS = 0x20000,
+    NML_TEST_DEPTH_GEQUAL = 0x50000 /* depth test on, greater or equal passes */
+};
+
+/* The blend word of a pass, in the original's encoding. A fixed alpha sits in
+ * bits 32 to 39. */
+enum NmlBlend {
+    NML_BLEND_SUBTRACT = 0x42,      /* destination - source * source alpha */
+    NML_BLEND_NORMAL = 0x44,        /* (source - destination) * source alpha + destination */
+    NML_BLEND_ADD = 0x48,           /* source * source alpha + destination */
+    NML_BLEND_FIXED_ADD = 0x68,     /* source * fixed alpha + destination */
+    NML_BLEND_DEST_BY_SOURCE = 0x89 /* destination * source alpha */
+};
+
+/* The scissor word of the whole 512 x 448 picture: x from 0 to 511 in bits 0
+ * and 16, y from 0 to 447 in bits 32 and 48. */
+#define NML_SCISSOR_WHOLE_PICTURE 0x01bf000001ff0000ULL
+#define NML_SCISSOR_LAST_X 0x1ff
+#define NML_SCISSOR_LAST_Y 0x1bf
+
+/*
+ * One render group: a run of block slots drawn together.  The alpha groups
+ * (s_aAlphaGroup) and the non-alpha groups (s_aNonAlphaGroup) share this
+ * record and its render-kind flags (enum NmlGroupFlag), so the render helpers
+ * take either.  Only alpha groups are depth sorted.  An alpha group's slots
+ * run downward from firstBlock, a non-alpha group's upward.
  */
 typedef struct NmlBlockGroup {
-    union {
-        struct {
-            short firstBlock;
-            short blockCount;
-        };
-    };
-    float sortDistance; /* +0x04; alpha groups only */
+    short firstBlock;
+    short blockCount;
+    float sortDistance; /* alpha groups only */
     u32 flags;
-    union {
+    struct {
         union LayoutStore *layout; /* layout record this group was built from */
-        int address;               /* read back as a word by the circle renderers */
-    } owner;                       /* +0x0c */
+    } owner;
 } NmlBlockGroup;
 
 /*
- * Partial view of one fade controller (the four global instances are
- * s_inFadeIn/s_inFadeOut/s_inActiveFadeIn/s_inActiveFadeOut, all still
- * INCLUDE_ASM in this TU). Field names below are witnessed by callers/
- * readers outside this file's own two functions -- fade_set (0x0022eca8),
- * fade_render (0x0022e988), nmlModelFadeDoit (0x0022eda0) and the
- * nmlModelSetFade{In,Out}{Dispose,Cancel} / nmlModelSetFadeOutLock{,Off}
- * families -- which this file cites only as evidence, not as claimed
- * source:
- *   - +0x00..+0x08: RGB color scaled by 255 (fade_set, nmlModelSetFadeInInterrupt)
- *   - +0x0c: computed fade level, frame/duration * 128 (fade_render)
- *   - +0x10 "frame": countdown frame counter; -1 while inactive
- *   - +0x14 "duration": fade length in frames; also read as a float divisor
- *   - +0x18 "skipRender": fade_render skips building its DMA packet when set
- *   - +0x24 "dispose": set to 1 by nmlModelSetFadeOutDispose/FadeInDispose
- *     (fadeOutDisposeFlag/fadeInDisposeFlag, a plain `sw 1`); fade_render tests it, and when
- *     set resets frame to 0 instead of running the countdown, i.e. a dispose
- *     request rather than an "active" flag.
- *   - +0x28 "cancelFrames": written by nmlModelSetFadeOutCancel/FadeInCancel
- *     and nmlModelSetActiveFadeOutCancel/FadeInCancel (fadeOutCancelFrames/fadeInCancelFrames,
- *     the argument clamped to >= 0 with slti/movn); nmlModelFadeDoit
- *     decrements it once per tick while nonzero, and fade_render skips its
- *     DMA packet build while it is nonzero, i.e. a cancel countdown rather
- *     than a "lockFrames" count.
- *   - +0x2c "startDelay": fade_set's last argument; fade_render tests it
- *     first and, while nonzero, only decrements it and returns, i.e. a
- *     start-delay frame count rather than a "repeatCount".
- *   - +0x30 "locked": set to 1 by nmlModelSetFadeOutLock (fadeOutLockedFlag, a
- *     plain `sw 1`) and cleared by nmlModelSetFadeOutLockOff (`sw 0`);
- *     fade_render reads it once frame has counted down to 0 and, while set,
- *     holds frame at 0 instead of letting skipRender clear and the fade
- *     finish, i.e. a lock flag rather than "done".
- * CONSTRUCT_FADE_CONTROL/INIT_FADE_CONTROL never touch +0x1c or +0x20 (only
- * fade_set, outside this file, writes them), so those two stay an unclaimed
- * byte gap rather than a guessed int member.
+ * One fade controller (the four instances are s_inFadeIn, s_inFadeOut,
+ * s_inActiveFadeIn and s_inActiveFadeOut):
+ *   - color: red, green and blue scaled to 0..255
+ *   - level: the computed fade level, frame / duration * 128
+ *   - frame: countdown frame counter, -1 while inactive
+ *   - duration: fade length in frames
+ *   - skipRender: the fade counts down without drawing its sprite
+ *   - direction: 0 for a fade-out (the level rises), 1 for a fade-in
+ *   - mode: the mode argument of the setter, stored and not read here
+ *   - dispose: a request to end the fade at its next step
+ *   - cancelFrames: frames during which the fade is suppressed. Counted down
+ *     once per flush by nmlModelFadeDoit
+ *   - startDelay: frames to wait before the fade starts
+ *   - locked: holds the fade at its last frame instead of letting it finish
  */
 typedef struct {
     int color[3];
@@ -99,128 +115,135 @@ typedef struct {
     int frame;
     int duration;
     int skipRender;
-    int unclassified_1c;
-    int unclassified_20;
+    int direction;
+    int mode;
     int dispose;
     int cancelFrames;
     int startDelay;
     int locked;
 } FadeControl;
 
-typedef unsigned int NmlPointQuadword __attribute__((mode(TI)));
-
-/* Parent records reference render layouts; +8/+0xc are the two entry counters. */
+/* Parent records reference render layouts, with the two counters of the
+ * blocks the parent added to its alpha and non-alpha groups. */
 typedef struct NmlParentBuffer {
     LayoutStore *layout;
-    unsigned char unmodeled_04[4];
     int nonAlphaCount;
     int alphaCount;
 } NmlParentBuffer;
 
 typedef NmlParentBuffer NmlParentBuf;
 
-static Vector4 s_inMainCameraPos;
-static Vector4 s_inMainCameraAng;
-static int s_nModel;
-static int s_nBlocks;
-static int s_nDirect;
-static int s_nBlocksAlpha;
-static int s_nBlocksAlphaLast;
-static int s_nAnotherStudio;
-static int s_nUseStealth;
-static int s_nUseGnosys;
-static int s_nMapAlphaEntry;
-static int s_nMainCameraWarp;
-static NmlBlockGroup s_aAlphaGroup[NML_GROUP_MAX];
-static float s_fSortOffset;
+/* The projected texture parameters a caller hands to nmlModelSetProreal. */
+struct NmlProRealState;
 
-/*
- * Bounded evidenced partial view of the 800-byte .data object at 0x004a91e0.
- * The extent (200 four-byte slots = 800 bytes) matches the original symbol;
- * no field names, struct layout or padding members are claimed. Each slot
- * is explicitly a float-or-int untagged word: the body witnesses float
- * members (shadow inputs at 0x40/0x60, plane value at 0xb4, matrix rows at
- * 0x180/0x190/0x194/0x198/0x1b0/0x1b4/0x1b8, height value at 0x2ac) and one
- * integer flag (height enable at 0x2a8). The flag is read through the .i
- * member, a documented GNU C union access, never a pun through a float
- * array. Uses beyond this body's witnessed offsets (for example the
- * pointer-width slot evidenced only by other callers) are unknown here and
- * receive no member. All accesses below name explicit original byte offsets.
- */
-/* canon: config/header-canon.json chose src/math/main/spark-cont01-00231d50/nmlModelCalcDropShadow.c over 0 other
- * accepted spellings */
-extern LayoutStore x1_s_inLayout;
-static Vector4 s_inShadowVec;
-static Vector4 s_inScale;
-static Vector4 s_inGblPointC[4];
-static NmlPointQuadword s_inGblPointP[4];
-static NmlPointQuadword s_inGblFogCol[1];
-static Vector4 s_inGblFogPara;
-static float s_aTexOffset[2];
+/* The mode of each of the four windows: 0 off, 1 only the models entered
+ * for it, 2 only the models of window 0. */
+extern int x1_g_aSubWindow[NML_WINDOW_COUNT];
 
-/* The four fade-control instances nmlModelSendSignalMovieStart initializes
- * through INIT_FADE_CONTROL; see the FadeControl comment above. */
-static FadeControl s_inFadeIn;
-static FadeControl s_inFadeOut;
-static FadeControl s_inActiveFadeIn;
-static FadeControl s_inActiveFadeOut;
+/* ---- The library's functions ---- */
 
-/* TU-local scalar state referenced by the recovered model-system setters. */
-static int s_nEffectWrite;
+int x1_nmlModelLexDataCheck(NmlModel *model);
+void x1_nmlModelEntry(NmlModel *model);
+void x1_nmlModelEntryEffect(NmlModel *model);
+void x1_nmlModelEntryCard(NmlModel *model);
+void x1_nmlModelInit(void);
 
-/*
- * Render-group counters CONSTRUCT_ALPHA_GROUP/FLUSH_ALPHA_GROUP reset to
- * zero; s_aAlphaGroup/s_aNonAlphaGroup (main 0x00957940/0x00959940) are the
- * arrays they index into elsewhere in this TU.
- */
-static int s_nAlphaGroup;
-static int s_nNonAlphaGroup;
-
-/*
- * These two status words have no published C owner in this TU. They are
- * declared as unsized arrays, not scalars, on purpose: under this TU's -G8
- * contract, GCC 2.96 only routes an extern *scalar* through gp-relative
- * (small-data) addressing when it can see the referenced object is within
- * the -G threshold; an incomplete array type has no known size, so the
- * compiler cannot classify it as small and always emits the original's
- * standard lui %hi / lw|sw %lo pair instead. Both readers below (
- * nmlModelIsBackBufferRequest, nmlModelSendPacketChangeSignal for
- * nmlModelBackBufferRequestFlags; nmlModelSetMpeg2CrossFadeTime for nmlModelMpeg2CrossFadeTime) are witnessed
- * doing exactly that in the original object -- never the gp-relative
- * single-symbol form the small-data statics of this TU use (compare
- * s_nPacketSignal/s_nFadeDoit) -- so declaring a plain `extern int` here
- * would let the compiler choose the wrong addressing and miss the gate.
- */
-extern int nmlModelBackBufferRequestFlags[];
-extern int nmlModelMpeg2CrossFadeTime[];
-
-/*
- * The 40-byte back-buffer request record (main 0x0095bb20). CONSTRUCT_BACK_
- * BUFFER/INIT_BACK_BUFFER/FLUSH_BACK_BUFFER address every word of it through
- * one base register (lui %hi(s_inBackBuffer)/addiu %lo), including the two
- * words nmlModelBackBufferRequestFlags (+0x1c) and nmlModelMpeg2CrossFadeTime (+0x24) already declared above
- * under those names for nmlModelIsBackBufferRequest/
- * nmlModelSendPacketChangeSignal/nmlModelSetMpeg2CrossFadeTime; this array
- * is a second declaration of the same asm-owned bytes for the three
- * functions that reach them from the s_inBackBuffer symbol instead, for the
- * same reason nmlModelBackBufferRequestFlags/nmlModelMpeg2CrossFadeTime stay unsized arrays: an incomplete type
- * keeps GCC from routing it through gp-relative small-data addressing,
- * which the original object never uses for these words.
- */
-static int s_inBackBuffer[10];
-
-static NmlParentBuffer s_aParentBuf[NML_PARENT_BUF_MAX];
-
-/*
- * s_inLayout is the 800-byte layout store at main:0x004A91E0, modelled as 200
- * four-byte slots.  LayoutSlot is four bytes wide, so slots[0x23c / 4] is byte
- * offset 0x23c exactly: the pointer-width slot this function writes.
- */
 void x1_nmlModelSetMatrix(void *matrix);
+void x1_nmlModelSetParent(void *parent);
+void x1_nmlModelSetFaceModel(int enabled);
+void x1_nmlModelSetHumanModel(int enabled);
+void x1_nmlModelSetShapeId(int shapeId, float weight);
+void x1_nmlModelSetToumeiParts(int partId, float alpha);
+void x1_nmlModelSetPixelAlpha(int alpha);
+void x1_nmlModelSetPartsPixelAlpha(int partId, int alpha);
+void x1_nmlModelSetScale(const Vector4 *scale);
+void x1_nmlModelSetTexfunc(int texfunc);
+void x1_nmlModelSetMulColor(const Vector4 *color);
+void x1_nmlModelSetGlobalFogCol(const Vector4 *color);
+void x1_nmlModelSetPointLight(unsigned int index, const Vector4 *position, const Vector4 *color);
+void x1_nmlModelSetGlobalPointLight(int index, const Vector4 *position, const Vector4 *color);
+void x1_nmlModelSetShadowHeight(float height);
+void x1_nmlModelSetShadowVec(const Vector4 *shadowVector);
+void x1_nmlModelSetShadowMapEntry(void);
+void x1_nmlModelSetMapEntry(void);
+void x1_nmlModelSetProreal(struct NmlProRealState *input);
+int x1_nmlModelSetTexProreal(void);
+int x1_nmlModelSetAxisSymmetry(float symmetry);
+void x1_nmlModelSetTexOffset(const char *name, float offsetU, float offsetV);
+void x1_nmlModelInitPartsVisible(NmlModel *model, int visible);
+void x1_nmlModelSetPartsVisible(NmlModel *model, int partId, int visible);
+void x1_nmlModelSetNameVisible(NmlModel *model, const char *name, int visible, int match);
+unsigned int x1_nmlModelGetFogPara(const Vector4 *position);
+unsigned int x1_nmlModelGetFogParaStudio(const Vector4 *position, int studio);
+int x1_nmlModelAskNonLinearCamera(void);
 
-void x1_nmlPacketAddGsScissor1(u64 scissor);
-void x1_nmlPacketAddScreenClear(void);
-void x1_nmlPacketClrTextureCache(void);
-int x1_nmlPacketDirectData(const void *data, int size);
+void x1_nmlModelSetBackBufferClear(void);
+void x1_nmlModelSetBackBufferToEventSkip(int ownerIndex);
+void x1_nmlModelSendBackBufferSignal(void);
+int x1_nmlModelIsBackBufferRequest(void);
+void x1_nmlModelSendPacketChangeSignal(void);
+void x1_nmlModelSendPauseSignal(int pause);
+void x1_nmlModelSendMenuStart(void);
+void x1_nmlModelSendMenuEnd(void);
+int x1_nmlModelGetMenuStatus(void);
+void x1_nmlModelSendSignalStartBattle(void);
+void x1_nmlModelSendSignalEventFinish(void);
+void x1_nmlModelSendSignalMovieStart(void);
+void x1_nmlModelSendSignalMovieFinish(int mode);
+void x1_nmlModelSetMpeg2CrossFadeTime(int time);
+void x1_nmlModelSendRenderCancel(void);
+int x1_nmlModelGetRenderCancel(void);
+
+void x1_nmlModelSetFadeOut(int duration, int mode);
+void x1_nmlModelSetFadeInInterrupt(int frames, float red, float green, float blue);
+void x1_nmlModelSetActiveFadeOut(int duration, int packedColor, int startDelay);
+void x1_nmlModelSetActiveFadeIn(int duration, int packedColor, int startDelay);
+void x1_nmlModelSetActiveFadeInCancel(int frames);
+void x1_nmlModelSetActiveFadeOutCancel(int frames);
+void x1_nmlModelSetFadeOutLock(void);
+void x1_nmlModelSetFadeOutLockOff(void);
+void x1_nmlModelSetFadeOutDispose(void);
+void x1_nmlModelSetFadeInDispose(void);
+void x1_nmlModelFadeDoit(void);
+int x1_nmlModelGetFadeLevel(void);
+
+/* ---- The entry side's records, for the flush and for tests ---- */
+
+/* The program family of a block under a layout, by the rule of the original's
+ * program loader: the pass bits of the render status first (silhouette,
+ * projected texture, drop shadow), then point lights, then the skin bit. */
+int x1_nmlModelBlockFamily(const NmlModelBlock *block, const LayoutStore *layout);
+
+typedef struct NmlEntryGroupInfo {
+    int firstSlot; /* first block slot. An alpha group runs downward from it */
+    int blockCount;
+    float sortDistance;
+    u32 flags; /* enum NmlGroupFlag */
+    const LayoutStore *layout;
+} NmlEntryGroupInfo;
+
+typedef struct NmlEntrySlotInfo {
+    const NmlModelBlock *block;
+    int blockIndex; /* index of the block in its model */
+    int modelIndex; /* index of the entered model */
+    const LayoutStore *layout;
+    int family; /* enum NmlMicrocode, outside the shadow passes */
+} NmlEntrySlotInfo;
+
+int x1_nmlModelEntryCount(void);
+const LayoutStore *x1_nmlModelEntryLayout(int modelIndex);
+/* alpha 0: the non-alpha groups. alpha 1: the alpha groups. */
+int x1_nmlModelGroupCount(int alpha);
+int x1_nmlModelGroupInfo(int alpha, int groupIndex, NmlEntryGroupInfo *out);
+int x1_nmlModelSlotInfo(int slot, NmlEntrySlotInfo *out);
+/* Blocks waiting in the map's last entry list. */
+int x1_nmlModelLastEntryCount(void);
+/* The two steps the flush starts with: the sort of the alpha groups, far to
+ * near, and one group per block of the last entry list behind them. */
+void x1_nmlModelGroupSort(void);
+void x1_nmlModelGroupLastEntry(void);
+/* The back buffer record, by the index of the documentation (0 to 9). */
+int x1_nmlModelBackBufferWord(int index);
+const LayoutStore *x1_nmlModelInputLayout(void);
 
 #endif /* SRC_MAIN_NML_MODEL_SET_H */

@@ -377,6 +377,40 @@ static inline void x1_vu0_vaddq(int mask, int d, int s) {
     }
 }
 
+/* vmaddq: d = ACC + s * Q on the selected lanes. */
+static inline void x1_vu0_vmaddq(int mask, int d, int s) {
+    float operand = x1_vu0_q;
+    for (int lane = 0; lane < 4; lane++) {
+        if (mask & (1 << lane)) {
+            float product = x1_vu0_vf[s][lane] * operand;
+            float sum = x1_vu0_acc[lane] + product;
+            x1_vu0_vf[d][lane] = sum;
+        }
+    }
+}
+
+/* vmaxx .. vmaxw, vminix .. vminiw: d = the larger or the smaller of s and one lane of t on
+ * the selected lanes. */
+static inline void x1_vu0_vmax_bc(int mask, int d, int s, int t, int from) {
+    float operand = x1_vu0_vf[t][from];
+    for (int lane = 0; lane < 4; lane++) {
+        if (mask & (1 << lane)) {
+            float value = x1_vu0_vf[s][lane];
+            x1_vu0_vf[d][lane] = value < operand ? operand : value;
+        }
+    }
+}
+
+static inline void x1_vu0_vmini_bc(int mask, int d, int s, int t, int from) {
+    float operand = x1_vu0_vf[t][from];
+    for (int lane = 0; lane < 4; lane++) {
+        if (mask & (1 << lane)) {
+            float value = x1_vu0_vf[s][lane];
+            x1_vu0_vf[d][lane] = operand < value ? operand : value;
+        }
+    }
+}
+
 /* A value minus itself on the selected lanes (vsub with three equal registers). The vector
  * unit has no infinity and no not-a-number, so the result is zero whatever bits the lane
  * held. */
@@ -600,6 +634,51 @@ static inline x1_quadword x1_quadword_pcpyud(x1_quadword rs, x1_quadword rt) {
     x1_quadword value;
     value.lo = rs.hi;
     value.hi = rt.hi;
+    return value;
+}
+
+/* ldl and ldr of one address: reads the 64 bits of a general register from memory that
+ * need not be aligned. */
+static inline uint64_t x1_doubleword_load(const void *address) {
+    uint64_t value;
+    __builtin_memcpy(&value, address, 8);
+    return value;
+}
+
+/*
+ * The halfword operations of the main processor. A quadword is eight 16-bit lanes, lane 0
+ * the lowest. The operands are named as in the instruction: rd = op(rs, rt).
+ *
+ *   pcgth   each lane of rd is all ones where the lane of rs is greater than the lane of
+ *           rt as signed numbers, and zero elsewhere
+ *   pextlh  rd = (rt.lane0, rs.lane0, rt.lane1, rs.lane1, rt.lane2, rs.lane2, rt.lane3,
+ *           rs.lane3): the low halves of rt and rs, lane by lane
+ *
+ * pcgth with rs zero gives the sign of each lane of rt, and pextlh of that sign and rt
+ * widens the four low lanes of rt to four signed 32-bit words.
+ */
+static inline x1_quadword x1_quadword_pcgth(x1_quadword rs, x1_quadword rt) {
+    x1_quadword value;
+    value.lo = 0;
+    value.hi = 0;
+    for (int lane = 0; lane < 4; lane++) {
+        int16_t left_low = (int16_t)(rs.lo >> (lane * 16));
+        int16_t right_low = (int16_t)(rt.lo >> (lane * 16));
+        int16_t left_high = (int16_t)(rs.hi >> (lane * 16));
+        int16_t right_high = (int16_t)(rt.hi >> (lane * 16));
+        if (left_low > right_low)
+            value.lo |= (uint64_t)0xFFFFu << (lane * 16);
+        if (left_high > right_high)
+            value.hi |= (uint64_t)0xFFFFu << (lane * 16);
+    }
+    return value;
+}
+static inline x1_quadword x1_quadword_pextlh(x1_quadword rs, x1_quadword rt) {
+    x1_quadword value;
+    value.lo = (rt.lo & 0xFFFFu) | ((rs.lo & 0xFFFFu) << 16) | (((rt.lo >> 16) & 0xFFFFu) << 32) |
+               (((rs.lo >> 16) & 0xFFFFu) << 48);
+    value.hi = ((rt.lo >> 32) & 0xFFFFu) | (((rs.lo >> 32) & 0xFFFFu) << 16) | (((rt.lo >> 48) & 0xFFFFu) << 32) |
+               (((rs.lo >> 48) & 0xFFFFu) << 48);
     return value;
 }
 

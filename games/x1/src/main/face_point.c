@@ -3,6 +3,7 @@
 #include "main/nml_packet_add.h"
 #include "main/xgl_2.h"
 #include "main/face_point.h"
+#include "main/nml_model_set.h"
 #include "main/xgl_studio.h"
 #include "quadword.h"
 #include "vu0_macro.h"
@@ -53,7 +54,7 @@ typedef struct CullingMap {
     CullingVolume volumes[CULLING_VOLUME_MAX];
     s32 count;
     const s32 *source;
-    s32 cullingMap;
+    const void *cullingMap; /* the map's model, as given to xglCullingMapSet */
 } CullingMap;
 
 /* The map table points to separately defined volume and index data. */
@@ -69,15 +70,6 @@ typedef struct CullingMapNameSource {
     u8 unmodeled_000[0x10];
     char name_with_prefix[32];
 } CullingMapNameSource;
-
-/*
- * Declared as an incomplete array, not a scalar: cc1 -G8 would otherwise
- * classify a plain scalar extern as small data and emit a single
- * gp-relative load, but the original site is two absolute hi/lo
- * instructions; an incomplete-extent declaration keeps the target's
- * unknown size ineligible for that optimization.
- */
-extern s32 cullingExistFlag[];
 
 extern int x1_g_aSubWindow[SUB_WINDOW_COUNT];
 extern const char x1_cullingMapVok03Name[16];
@@ -409,7 +401,7 @@ static const CullingMapEntry s_aCullingMap[70] = {
     {x1_cullingMapKas31Name, 0, s_aMapLastKas31, {0, 0, 0, 0}},
     {x1_cullingMapUtk04Name, 0, s_aMapLastUtk04, {0, 0, 0, 0}},
     {x1_cullingMapUtk05Name, 0, s_aMapLastUtk05, {0, 0, 0, 0}},
-    {x1_nmlEmptyName, 0, 0, {0, 0, 0, 0}},
+    {"", 0, 0, {0, 0, 0, 0}},
 };
 
 const char x1_cullingMapUtk05Name[16] = "MC_UTK05";
@@ -800,8 +792,11 @@ s32 x1_xglCullingCheckSeparate(const StudioCamera *camera, const Vector4 *model)
     return result;
 }
 
+/* Nonzero while the map has culling volumes. The original read a word of the
+ * culling state by its address. No code of the game calls this, and the word is
+ * taken here to be the number of volumes. */
 s32 x1_xglCullingExist(void) {
-    return cullingExistFlag[0];
+    return s_inCulling.count;
 }
 
 /*
@@ -816,7 +811,7 @@ void x1_xglCullingMapLastCheck(void) {
         for (i = 0; i < CULLING_LAST_ENTRY_MAX; i++) {
             entry = s_inCulling.source[i];
             if (entry >= 0) {
-                x1_nmlModelSetMapLastEntry(s_inCulling.cullingMap, entry);
+                x1_nmlModelSetMapLastEntry((void *)s_inCulling.cullingMap, entry);
             } else {
                 break;
             }
@@ -854,8 +849,8 @@ s32 x1_check_culling_map(const char *name) {
  * name's first character. Volume records are read until a negative scale value
  * or the volume limit.
  */
-void x1_xglCullingMapSet(s32 cullingMap) {
-    const CullingMapNameSource *nameSource = (const CullingMapNameSource *)cullingMap;
+void x1_xglCullingMapSet(const void *cullingMap) {
+    const CullingMapNameSource *nameSource = cullingMap;
     const float *record;
     CullingVolume *volume;
     s32 index;

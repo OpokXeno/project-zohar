@@ -10,10 +10,7 @@
  * row2 * v.z + row3 * v.w.
  *
  * face_point.c is compiled as a part of this file, which gives the checks access to its
- * static clip tests and to the list of culling volumes. Two statements of that file outside
- * the part that is checked here do not pass the compiler policy for game code yet: a call
- * of a function that no header declares and an address kept in a 32-bit integer. The
- * declaration and the pragma below let the file compile here.
+ * static clip tests and to the list of culling volumes.
  *
  * Built by hand with the flags of the game code:
  *   tests/test_x1_mmath.c games/x1/src/main/m_math.c games/x1/src/main/xgl_2.c
@@ -34,12 +31,7 @@
 #include "vu0_macro.h"
 #include "zohar/zrt.h"
 
-void x1_nmlModelSetMapLastEntry(int map, int entry);
-
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wint-to-pointer-cast"
 #include "../games/x1/src/main/face_point.c"
-#pragma clang diagnostic pop
 
 #undef printf
 
@@ -94,7 +86,7 @@ StudioCamera *x1_xglStudioGetCamera2(int index) {
 int x1_g_aSubWindow[SUB_WINDOW_COUNT];
 const char x1_nmlEmptyName[4] = "";
 s32 cullingExistFlag[1];
-void x1_nmlModelSetMapLastEntry(int map, int entry) {
+__attribute__((weak)) void x1_nmlModelSetMapLastEntry(void *map, int entry) {
     (void)map;
     (void)entry;
 }
