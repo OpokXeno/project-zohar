@@ -3,9 +3,9 @@
 
 struct Draw {
     target_size: vec4f,   // width, height, pixel centre offset, unused
-    fog_color: vec4f,
+    fog_color: vec4f,     // rgb, and FIX / 128 in a
     modes: vec4u,         // texture function, texture alpha flag, alpha test, alpha reference
-    flags: vec4u,         // textured, fog, invert alpha test, unused
+    flags: vec4u,         // textured, fog, invert alpha test, premultiply (1 by alpha, 2 by FIX)
 }
 
 @group(0) @binding(0) var<uniform> draw: Draw;
@@ -93,6 +93,12 @@ fn fs_main(in: VertexOut) -> @location(0) vec4f {
     }
     if (draw.flags.y != 0u) {
         rgb = mix(draw.fog_color.rgb * 255.0, rgb, clamp(in.fog, 0.0, 1.0));
+    }
+    // Factors above 1.0 are applied here, before the target clamps them.
+    if (draw.flags.w == 1u) {
+        rgb = min(rgb * (alpha / 128.0), vec3f(255.0));
+    } else if (draw.flags.w == 2u) {
+        rgb = min(rgb * draw.fog_color.a, vec3f(255.0));
     }
     return vec4f(rgb / 255.0, min(alpha / 128.0, 1.0));
 }

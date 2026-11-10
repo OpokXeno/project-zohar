@@ -38,6 +38,7 @@ if(ZOHAR_SANITIZE)
 endif()
 
 include(cmake/Dependencies.cmake)
+include(cmake/FFmpeg.cmake)
 
 add_subdirectory(base)
 add_subdirectory(games)

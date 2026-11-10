@@ -144,6 +144,33 @@ int main(int argc, char **argv) {
         std::printf("%d blend equations checked\n", checked);
     }
 
+    /* ---- Factors above 1.0: additive and subtractive with alpha 200 and FIX 255 ---- */
+    {
+        ZrGpuPipelineDesc add = base_desc();
+        add.blend_enable = 1;
+        add.blend_a = ZR_BLEND_CS;
+        add.blend_b = ZR_BLEND_ZERO;
+        add.blend_c = ZR_BLEND_ONE;
+        add.blend_d = ZR_BLEND_CD;
+        ZrGpuPipelineDesc sub = add;
+        sub.blend_a = ZR_BLEND_ZERO;
+        sub.blend_b = ZR_BLEND_CS;
+        std::vector<ZrGpuVertex> v;
+        quad(v, 0, 0, W, H, 0, 60, 100, 10, 200);
+        ZrGpuDrawParams params = default_params();
+        params.premultiply = ZR_PREMULTIPLY_ALPHA;
+        begin(20 / 255.0f, 20 / 255.0f, 20 / 255.0f, 0);
+        draw(add, v, nullptr, &params);
+        read();
+        ZTEST_CHECK(near(32, 32, 114, 176, 36, 2)); /* 20 + c * 200 / 128 */
+        begin(200 / 255.0f, 200 / 255.0f, 200 / 255.0f, 0);
+        params.premultiply = ZR_PREMULTIPLY_FIX;
+        params.fix = 255;
+        draw(sub, v, nullptr, &params);
+        read();
+        ZTEST_CHECK(near(32, 32, 80, 1, 180, 2)); /* 200 - c * 255 / 128 */
+    }
+
     /* ---- Depth: greater-or-equal, larger is nearer, equal passes ---- */
     {
         begin(0, 0, 0, 0);

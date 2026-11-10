@@ -206,6 +206,13 @@ bool factor_for(const Coefficient &k, int c, WGPUBlendFactor *factor, bool *nega
     static const WGPUBlendFactor kOneMinus[3] = {WGPUBlendFactor_OneMinusSrcAlpha, WGPUBlendFactor_OneMinusDstAlpha,
                                                  WGPUBlendFactor_OneMinusConstant};
     *negative = false;
+    if (c == ZR_BLEND_ONE) {
+        /* A factor of one: n + m is -1, 0, 1 or 2. Two has no blend factor. */
+        int total = k.by_c + k.one;
+        *factor = total == 0 ? WGPUBlendFactor_Zero : WGPUBlendFactor_One;
+        *negative = total < 0;
+        return total <= 1;
+    }
     if (k.by_c == 0) {
         *factor = k.one ? WGPUBlendFactor_One : WGPUBlendFactor_Zero;
         return true;
@@ -229,7 +236,7 @@ bool factor_for(const Coefficient &k, int c, WGPUBlendFactor *factor, bool *nega
 }
 
 bool map_blend(const ZrGpuPipelineDesc &desc, WGPUBlendState *out) {
-    int a = desc.blend_a % 3, b = desc.blend_b % 3, c = desc.blend_c % 3, dd = desc.blend_d % 3;
+    int a = desc.blend_a % 3, b = desc.blend_b % 3, c = desc.blend_c % 4, dd = desc.blend_d % 3;
     Coefficient src = {(a == ZR_BLEND_CS) - (b == ZR_BLEND_CS), dd == ZR_BLEND_CS};
     Coefficient dst = {(a == ZR_BLEND_CD) - (b == ZR_BLEND_CD), dd == ZR_BLEND_CD};
     bool src_negative = false, dst_negative = false;
@@ -259,7 +266,7 @@ uint64_t pipeline_key(const ZrGpuPipelineDesc &desc) {
     key = key * 2 + (desc.blend_enable ? 1 : 0);
     key = key * 3 + (desc.blend_enable ? desc.blend_a % 3 : 0);
     key = key * 3 + (desc.blend_enable ? desc.blend_b % 3 : 0);
-    key = key * 3 + (desc.blend_enable ? desc.blend_c % 3 : 0);
+    key = key * 4 + (desc.blend_enable ? desc.blend_c % 4 : 0);
     key = key * 3 + (desc.blend_enable ? desc.blend_d % 3 : 0);
     key = key * 4 + (desc.has_depth ? desc.depth_test % 4 : 0);
     key = key * 2 + (desc.has_depth && desc.depth_write ? 1 : 0);
@@ -303,7 +310,7 @@ ZrGpuPipeline *create_pipeline(ZrGpuDevice *d, const ZrGpuPipelineDesc &desc) {
             zlog_write(log_channel(), ZLOG_WARN, "blend (%d - %d) * %d + %d has no exact state, approximated",
                        desc.blend_a, desc.blend_b, desc.blend_c, desc.blend_d);
         target.blend = &blend;
-        p->uses_constant = desc.blend_c % 3 == ZR_BLEND_FIX;
+        p->uses_constant = desc.blend_c % 4 == ZR_BLEND_FIX;
     }
     target.writeMask = WGPUColorWriteMask_None;
     if (desc.color_mask & ZR_COLOR_MASK_RGB)
@@ -985,9 +992,12 @@ void zr_gpu_draw(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *texture, int sa
     if (!d->in_pass || count == 0)
         return;
     ZDBG_ASSERT((p->desc.has_depth != 0) == d->pass_has_depth);
-    static const ZrGpuDrawParams kDefault = {ZR_TFX_MODULATE, 1, ZR_ATEST_ALWAYS, 0, 0, 0, 128, 0, 0, 0, 0, 0, 0, 0, 0};
+    ZrGpuDrawParams defaults = {};
+    defaults.tcc = 1;
+    defaults.alpha_test = ZR_ATEST_ALWAYS;
+    defaults.fix = 128;
     if (!params)
-        params = &kDefault;
+        params = &defaults;
     DrawUniform u = {};
     u.target_size[0] = static_cast<float>(d->pass_color->width);
     u.target_size[1] = static_cast<float>(d->pass_color->height);
@@ -1002,6 +1012,8 @@ void zr_gpu_draw(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *texture, int sa
     u.flags[0] = texture ? 1 : 0;
     u.flags[1] = params->fog_enable;
     u.flags[2] = params->alpha_test_invert;
+    u.flags[3] = params->premultiply;
+    u.fog_color[3] = params->fix / 128.0f;
     /* Consecutive draws with the same parameters share one block. */
     if (d->uniforms.empty() || std::memcmp(&d->uniforms.back(), &u, sizeof(u)) != 0)
         d->uniforms.push_back(u);
