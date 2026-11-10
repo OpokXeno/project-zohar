@@ -1,7 +1,11 @@
 /* Portable forms of the vector unit and quadword operations that the game code used through
  * inline assembly. Every operation here follows the documented meaning of one instruction of
  * the console's vector coprocessor (VU0 in macro mode) or of its 128-bit moves. The helpers
- * in vu0_macro.h and quadword.h are sequences of these operations in the original order. */
+ * in vu0_macro.h and quadword.h are sequences of these operations in the original order.
+ *
+ * The register file below is being replaced by the plain arithmetic of x1_vec.h (task
+ * X1-M2-57). New code uses x1_vec.h. The register helpers stay only until the last file that
+ * calls them is converted. */
 #ifndef X1_VECMATH_H
 #define X1_VECMATH_H
 
@@ -26,56 +30,27 @@ extern "C" {
  *   x1_vu0_q       the Q register, which receives the result of a division.
  *   x1_vu0_clip    the clipping flag (control register 18), 24 bits, the newest
  *                  judgement in the low 6 bits.
- *   x1_vu0_cmsar0  the microprogram start address (control register 27), counted in
- *                  instruction pairs of 8 bytes.
- *   x1_vu0_data    the data memory of the unit: 256 quadwords of four lanes. The resident
- *                  microprogram keeps its matrix stack in quadwords 0 to 127 and reads the
- *                  frustum planes from quadwords 128 and 129.
  *
  * A float register can hold the bits of an integer after a float to fixed conversion. Such
  * lanes are moved with byte copies and never through a float value.
  *
- * The integer registers have 16 bits. Register 13 is the matrix stack pointer of the resident
- * microprogram, counted in quadwords of the data memory.
+ * The integer registers have 16 bits.
  */
 extern _Thread_local float x1_vu0_vf[32][4];
 extern _Thread_local uint32_t x1_vu0_vi[16];
 extern _Thread_local float x1_vu0_acc[4];
 extern _Thread_local float x1_vu0_q;
 extern _Thread_local uint32_t x1_vu0_clip;
-extern _Thread_local uint32_t x1_vu0_cmsar0;
-extern _Thread_local float x1_vu0_data[256][4];
 
 /*
- * The entries of the resident microprogram, as byte addresses in the instruction memory of
- * the unit. The current matrix M is the four registers vf28..vf31, one column each. Every
- * routine is described at its function in x1_vecmath.c.
+ * The two entries of the resident microprogram that unconverted code still starts by
+ * address: the sine and the cosine, argument in lane x of vf4, result in lane x of vf1. The
+ * other routines of the program are the plain functions of x1_vec.c.
  */
 enum {
-    X1_VU0_MICRO_SIN = 0x020,                     /* vf1.x = sin(vf4.x) */
-    X1_VU0_MICRO_COS = 0x0e8,                     /* vf1.x = cos(vf4.x) */
-    X1_VU0_MICRO_MATRIX_STACK_UNIT = 0x108,       /* M = identity */
-    X1_VU0_MICRO_MATRIX_STACK_MUL = 0x130,        /* M = M * (vf4..vf7) */
-    X1_VU0_MICRO_MATRIX_STACK_REVERSE = 0x1b8,    /* M = transpose of M */
-    X1_VU0_MICRO_MATRIX_STACK_INVERSE = 0x218,    /* M = inverse of the affine M */
-    X1_VU0_MICRO_MATRIX_STACK_SCALE = 0x2e8,      /* M = M * diagonal(vf4) */
-    X1_VU0_MICRO_MATRIX_STACK_TRANS = 0x310,      /* M = M * translation(vf4) */
-    X1_VU0_MICRO_MATRIX_STACK_ROT_V = 0x338,      /* M = M * rotation about the axis vf5 by vf4.x */
-    X1_VU0_MICRO_MATRIX_STACK_ROT_X = 0x3d0,      /* M = M * rotation about X by vf4.x */
-    X1_VU0_MICRO_MATRIX_STACK_ROT_Y = 0x418,      /* M = M * rotation about Y by vf4.x */
-    X1_VU0_MICRO_MATRIX_STACK_ROT_Z = 0x460,      /* M = M * rotation about Z by vf4.x */
-    X1_VU0_MICRO_MATRIX_STACK_FRUSTUM = 0x4a8,    /* M = M * frustum of the planes in data memory */
-    X1_VU0_MICRO_MATRIX_STACK_PUSH_UNIT = 0x538,  /* pushes M, then M = identity */
-    X1_VU0_MICRO_MATRIX_STACK_PUSH = 0x580,       /* pushes M */
-    X1_VU0_MICRO_MATRIX_STACK_POP = 0x5c8,        /* drops vi1 matrices and loads M */
-    X1_VU0_MICRO_MATRIX_STACK_MUL_VECTOR = 0x620, /* vf5 = M * vf4 */
-    X1_VU0_MICRO_MATRIX_STACK_RTPS = 0x648,       /* vf7 = screen point of vf4 */
-    X1_VU0_MICRO_LIGHT_CALC_MATRIX = 0x6a8        /* vf20..vf27 = the two light matrices */
+    X1_VU0_MICRO_SIN = 0x020, /* vf1.x = sin(vf4.x) */
+    X1_VU0_MICRO_COS = 0x0e8  /* vf1.x = cos(vf4.x) */
 };
-
-/* The quadwords of the data memory that the frustum routine reads: (left, bottom, near, 0)
- * and (right, top, far, 0). */
-enum { X1_VU0_DATA_FRUSTUM_LOW = 0x80, X1_VU0_DATA_FRUSTUM_HIGH = 0x81 };
 
 /* Starts the resident microprogram at a byte address and returns when the routine there has
  * ended. An address that is not an entry of the list above is reported and leaves the

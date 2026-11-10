@@ -1,7 +1,7 @@
 #include "common.h"
 #include "shared.h"
 #include "quadword.h"
-#include "vu0_macro.h"
+#include "x1_vec.h"
 
 /* Studio camera states handled by xglCameraControl. */
 #define CAMERA_STATE_TRAVEL_MANUAL 2 /* pad-flown free camera */
@@ -315,15 +315,15 @@ static void xglCameraTravelManual(XglCamera *camera) {
     travel->fov += travel->fov_velocity;
     x1_xglVectorScaleXYZ(&travel->angle_velocity, &travel->angle_velocity, damping);
     x1_xglVectorScaleXYZ(&travel->place_velocity, &travel->place_velocity, damping);
-    Vu0AddVectorXYZ(&travel->angle_velocity, &travel->angle_velocity, &travel->angle_delta);
+    travel->angle_velocity = x1_vec_add_xyz(travel->angle_velocity, travel->angle_delta);
     x1_xglMatrixStackUnit();
     x1_xglMatrixStackRotY(travel->rotation.y);
     x1_xglMatrixStackSave((float (*)[4])axes);
     x1_xglVectorScaleAddXYZ(travel->place_delta.x, &travel->place_velocity, &axes[0], &travel->place_velocity);
     travel->place_velocity.y += travel->place_delta.y;
     x1_xglVectorScaleAddXYZ(travel->place_delta.z, &travel->place_velocity, &axes[2], &travel->place_velocity);
-    Vu0AddVectorXYZ(&travel->rotation, &travel->rotation, &travel->angle_velocity);
-    Vu0AddVectorXYZ(&travel->position, &travel->position, &travel->place_velocity);
+    travel->rotation = x1_vec_add_xyz(travel->rotation, travel->angle_velocity);
+    travel->position = x1_vec_add_xyz(travel->position, travel->place_velocity);
 }
 
 /*
@@ -368,8 +368,8 @@ static void xglCameraTravelChase(XglCamera *camera) {
     travel->fov += travel->fov_velocity;
     x1_xglVectorScaleXYZ(&travel->angle_velocity, &travel->angle_velocity, damping);
     x1_xglVectorScaleXYZ(&travel->place_velocity, &travel->place_velocity, damping);
-    Vu0AddVectorXYZ(&travel->angle_velocity, &travel->angle_velocity, &travel->angle_delta);
-    Vu0AddVectorXYZ(&travel->place_velocity, &travel->place_velocity, &travel->place_delta);
+    travel->angle_velocity = x1_vec_add_xyz(travel->angle_velocity, travel->angle_delta);
+    travel->place_velocity = x1_vec_add_xyz(travel->place_velocity, travel->place_delta);
     travel->chase_distance += travel->place_velocity.z;
     travel->chase_yaw += travel->angle_velocity.y;
     if (travel->chase_distance < CAMERA_CHASE_DISTANCE_MIN) {
@@ -380,7 +380,7 @@ static void xglCameraTravelChase(XglCamera *camera) {
     }
     /* Move the chase point toward the reference by CAMERA_CHASE_FOLLOW_RATE while it is within 1.0, otherwise snap to
      * it. */
-    Vu0SubVectorXYZ(&offset, &travel->chase_reference, &travel->chase_position);
+    offset = x1_vec_sub_xyz(travel->chase_reference, travel->chase_position);
     x1_xglVectorLength(&offset.w, &offset);
     if (offset.w < 1.0f) {
         x1_xglVectorScaleAddXYZ(CAMERA_CHASE_FOLLOW_RATE, &travel->chase_position, &offset, &travel->chase_position);
@@ -406,7 +406,7 @@ static void xglCameraTravelChase(XglCamera *camera) {
         travel->position.y = CAMERA_CHASE_HEIGHT_MAX;
     }
     /* Derive yaw and pitch of the direction from position to the chase point. */
-    Vu0SubVectorXYZ(&offset, &travel->chase_position, &travel->position);
+    offset = x1_vec_sub_xyz(travel->chase_position, travel->position);
     x1_xglVectorNormal(&offset, &offset);
     offset.z = -offset.z;
     travel->rotation.y = atan2f(offset.x, offset.z);
@@ -528,19 +528,13 @@ static void xglCameraViewTravel(StudioCamera *studio, Vector4 *offset) {
     travel->frustum[3].w = travel->frustum[3].y = screen->clipRange.y;
     travel->frustum[3].z = nearClip;
     /* frustum[3] *= extent, lane by lane. */
-    x1_vu0_lqc2(20, frustum);
-    x1_vu0_lqc2(21, &extent);
-    x1_vu0_vmul(X1_VU0_XYZW, 20, 20, 21);
-    x1_vu0_sqc2(20, frustum);
+    *frustum = x1_vec_mul(*frustum, extent);
     x1_xglVectorScale(&camera->travel.frustum[2], frustum, -1.0f);
     /* frustum[1] = frustum[3] * ratio, lane by lane. */
-    x1_vu0_lqc2(20, frustum);
-    x1_vu0_lqc2(21, &ratio);
-    x1_vu0_vmul(X1_VU0_XYZW, 20, 20, 21);
-    x1_vu0_sqc2(20, &camera->travel.frustum[1]);
+    camera->travel.frustum[1] = x1_vec_mul(*frustum, ratio);
     x1_xglVectorScale(&camera->travel.frustum[0], &camera->travel.frustum[1], -1.0f);
     x1_xglMatrixStackUnit();
-    Vu0SubVectorXYZ(&shift, &travel->position, offset);
+    shift = x1_vec_sub_xyz(travel->position, *offset);
     x1_xglMatrixStackTrans(&shift.x);
     x1_xglMatrixStackRotY(travel->rotation.y);
     x1_xglMatrixStackRotX(travel->rotation.x);

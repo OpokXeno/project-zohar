@@ -28,7 +28,7 @@
 #include "xgl_2.h"
 #include "main/xgl_studio.h"
 #include "quadword.h"
-#include "vu0_macro.h"
+#include "x1_vec.h"
 #include "zohar/zrt.h"
 
 #include "../games/x1/src/main/face_point.c"
@@ -635,7 +635,6 @@ static void test_projection(void) {
         CHECK(abs(words[0] - (int32_t)(sx * 16.0)) <= 1 && abs(words[1] - (int32_t)(sy * 16.0)) <= 1);
         CHECK(abs(words[2] - (int32_t)sz) <= 1 && words[3] == 0);
 
-        x1_vu0_ctc2_clip(0x123456);
         clipped = x1_MMathRotTransPersClip(&d, &test_camera, &matrix, point);
         memcpy(words, &d, 16);
         CHECK(clipped == (expected_clip ? 0x8000 : 0));
@@ -755,8 +754,7 @@ static void test_clip(void) {
     for (size_t i = 0; i < sizeof(spheres) / sizeof(spheres[0]); i++) {
         const Vec *sphere = &spheres[i];
         CHECK(ref_clip(sphere->x, sphere->y, sphere->z, sphere->w) == expected[i]);
-        _ModelCalcClipInit(test_camera.clipMatrices);
-        CHECK(_ModelCalcClip(sphere) == expected[i]);
+        CHECK(_ModelCalcClip(sphere, test_camera.clipMatrices) == expected[i]);
         CHECK(x1_nmlModelCalcClip(sphere) == expected[i]);
         CHECK(x1_nmlModelCalcClipNoCulling(sphere) == expected[i]);
         CHECK(x1_nmlModelCalcClipStudio(sphere, 2) == expected[i]);
@@ -780,21 +778,18 @@ static void test_clip(void) {
 
         d_apply(r, d_first, v);
         reference = ref_clip(r[0], r[1], r[2], sphere->w);
-        _ModelCalcClipInit(test_camera.clipMatrices);
-        CHECK(_ModelCalcClipMat1(sphere, &first) == reference);
+        CHECK(_ModelCalcClipMat1(sphere, &first, test_camera.clipMatrices) == reference);
 
         d_apply(r, product, v);
         reference = ref_clip(r[0], r[1], r[2], sphere->w);
-        _ModelCalcClipInit(test_camera.clipMatrices);
-        CHECK(_ModelCalcClipMat2(sphere, &first, &second) == reference);
+        CHECK(_ModelCalcClipMat2(sphere, &first, &second, test_camera.clipMatrices) == reference);
     }
     /* Hand-built cases: a sphere in the middle is moved out by a translation and back in by
      * a second one. */
     memcpy(first, shift_x, sizeof(first));
     memcpy(second, shift_back, sizeof(second));
-    _ModelCalcClipInit(test_camera.clipMatrices);
-    CHECK(_ModelCalcClipMat1(&spheres[0], &first) == 1);
-    CHECK(_ModelCalcClipMat2(&spheres[0], &first, &second) == 0);
+    CHECK(_ModelCalcClipMat1(&spheres[0], &first, test_camera.clipMatrices) == 1);
+    CHECK(_ModelCalcClipMat2(&spheres[0], &first, &second, test_camera.clipMatrices) == 0);
     CHECK(x1_nmlModelCalcClipMat1(&spheres[0], &first) == 1);
     CHECK(x1_nmlModelCalcClipMat2(&spheres[0], &first, &second) == 0);
     /* A turned sphere: (0, 0, -50) goes to (-100 + 1, -1, -30), far out on the left. */
@@ -904,8 +899,6 @@ int main(void) {
     /* Game threads run with rounding toward zero and without denormals. */
     zrt_float_mode_enter();
 
-    CHECK(x1_vu0_vf[0][0] == 0.0f && x1_vu0_vf[0][3] == 1.0f);
-
     test_scalars();
     test_hermite();
     test_vectors();
@@ -915,8 +908,6 @@ int main(void) {
     test_face_point();
     test_clip();
     test_culling();
-
-    CHECK(x1_vu0_vf[0][0] == 0.0f && x1_vu0_vf[0][1] == 0.0f && x1_vu0_vf[0][2] == 0.0f && x1_vu0_vf[0][3] == 1.0f);
 
     printf("test_x1_mmath: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;

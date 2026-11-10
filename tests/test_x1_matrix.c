@@ -19,7 +19,7 @@
  *
  * Built by hand with the flags of the game code:
  *   tests/test_x1_matrix.c games/x1/src/main/matrix_print.c games/x1/src/main/xgl_2.c
- *   games/x1/port/x1_vecmath.c games/x1/port/x1_random.c games/x1/port/x1_compat.c
+ *   games/x1/port/x1_vec.c games/x1/port/x1_random.c games/x1/port/x1_compat.c
  * and the base libraries. */
 #include <float.h>
 #include <math.h>
@@ -31,7 +31,7 @@
 #include "shared.h"
 #include "main/matrix_print.h"
 #include "main/xgl_studio.h"
-#include "vu0_macro.h"
+#include "x1_vec.h"
 #include "zohar/zrt.h"
 
 #undef printf
@@ -715,8 +715,7 @@ static void test_current_matrix(void) {
     /* Set and Get move all 16 values bit for bit, and the matrix lives in vf27..vf30. */
     memcpy(scaled, general_matrix, sizeof(scaled));
     x1_CUR_MATRIX_Set(scaled);
-    CHECK(same_bits(x1_vu0_vf[27], general_matrix[0], 16) && same_bits(x1_vu0_vf[28], general_matrix[1], 16) &&
-          same_bits(x1_vu0_vf[29], general_matrix[2], 16) && same_bits(x1_vu0_vf[30], general_matrix[3], 16));
+    CHECK(same_bits(x1_CurMatrix, general_matrix, sizeof(Matrix4)));
     memset(result, 0xAA, sizeof(result));
     x1_CUR_MATRIX_Get(result);
     CHECK(same_bits(result, general_matrix, sizeof(result)));
@@ -1022,8 +1021,6 @@ int main(void) {
     /* Game threads run with rounding toward zero and without denormals. */
     zrt_float_mode_enter();
 
-    CHECK(x1_vu0_vf[0][0] == 0.0f && x1_vu0_vf[0][3] == 1.0f);
-
     test_identity_and_copies();
     test_products();
     test_rotations();
@@ -1033,8 +1030,6 @@ int main(void) {
     test_current_matrix();
     test_current_rotations();
     test_current_product();
-
-    CHECK(x1_vu0_vf[0][0] == 0.0f && x1_vu0_vf[0][1] == 0.0f && x1_vu0_vf[0][2] == 0.0f && x1_vu0_vf[0][3] == 1.0f);
 
     printf("test_x1_matrix: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;

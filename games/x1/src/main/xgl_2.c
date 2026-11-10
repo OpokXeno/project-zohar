@@ -5,7 +5,7 @@
 #include "main/xgl_dma.h"
 #include "main/xgl_studio.h"
 #include "quadword.h"
-#include "vu0_macro.h"
+#include "x1_vec.h"
 #include "zohar/zrt.h"
 
 extern const int x1_nextAxisTable[3];
@@ -337,57 +337,30 @@ void x1_xglVectorOuter(Vector4 *destination, const Vector4 *left, const Vector4 
 
 /* Stores the length of the xyz part of vector in *destination. */
 void x1_xglVectorLength(float *destination, const Vector4 *vector) {
-    uint32_t bits;
-
-    /* vf3.x = x^2 + y^2 + z^2, summed in that order. vf4.x = its square root. */
-    x1_vu0_lqc2(3, vector);
-    x1_vu0_vmul(X1_VU0_XYZ, 3, 3, 3);
-    x1_vu0_vadd_bc(X1_VU0_X, 3, 3, 3, X1_LANE_Y);
-    x1_vu0_vadd_bc(X1_VU0_X, 3, 3, 3, X1_LANE_Z);
-    x1_vu0_vsqrt(3, X1_LANE_X);
-    x1_vu0_vaddq(X1_VU0_X, 4, 0);
-    bits = x1_vu0_qmfc2_word(4);
-    __builtin_memcpy(destination, &bits, 4);
+    /* x^2 + y^2 + z^2, summed in that order, and its square root moved by a sum with zero. */
+    *destination = 0.0f + x1_vec_length_xyz(*vector);
 }
 
 /* Returns the distance between the xyz parts of point1 and point2. */
 float x1_xglPointLength(const Vector4 *point1, const Vector4 *point2) {
-    /* vf2 = point1 - point2, vf3.x = the sum of its squares, vf4.x = the square root. */
-    x1_vu0_lqc2(2, point1);
-    x1_vu0_lqc2(3, point2);
-    x1_vu0_vsub(X1_VU0_XYZ, 2, 2, 3);
-    x1_vu0_vmul(X1_VU0_XYZ, 3, 2, 2);
-    x1_vu0_vadd_bc(X1_VU0_X, 3, 3, 3, X1_LANE_Y);
-    x1_vu0_vadd_bc(X1_VU0_X, 3, 3, 3, X1_LANE_Z);
-    x1_vu0_vsqrt(3, X1_LANE_X);
-    x1_vu0_vaddq(X1_VU0_X, 4, 0);
-    return x1_bits_float(x1_vu0_qmfc2_word(4));
+    return 0.0f + x1_vec_length_xyz(x1_vec_sub_xyz(*point1, *point2));
 }
 
 /* Returns the distance between point1 and point2 projected onto the XZ plane. */
 float x1_xglPointLengthXZ(const Vector4 *point1, const Vector4 *point2) {
     /* As xglPointLength, without the square of y in the sum. */
-    x1_vu0_lqc2(2, point1);
-    x1_vu0_lqc2(3, point2);
-    x1_vu0_vsub(X1_VU0_XYZ, 2, 2, 3);
-    x1_vu0_vmul(X1_VU0_XYZ, 3, 2, 2);
-    x1_vu0_vadd_bc(X1_VU0_X, 3, 3, 3, X1_LANE_Z);
-    x1_vu0_vsqrt(3, X1_LANE_X);
-    x1_vu0_vaddq(X1_VU0_X, 4, 0);
-    return x1_bits_float(x1_vu0_qmfc2_word(4));
+    Vector4 difference = x1_vec_sub_xyz(*point1, *point2);
+    float x = difference.x * difference.x;
+    float z = difference.z * difference.z;
+
+    return 0.0f + x1_vec_root(x + z);
 }
 
 /* Normalizes the xyz part of source into destination; w is copied unchanged. */
 void x1_xglVectorNormal(Vector4 *destination, const Vector4 *source) {
-    /* Q = 1 / the length, and the vector unit gives the largest finite value for a length of
-     * zero. A zero vector therefore stays a zero vector. */
-    x1_vu0_lqc2(2, source);
-    x1_vu0_vmul(X1_VU0_XYZ, 3, 2, 2);
-    x1_vu0_vadd_bc(X1_VU0_X, 3, 3, 3, X1_LANE_Y);
-    x1_vu0_vadd_bc(X1_VU0_X, 3, 3, 3, X1_LANE_Z);
-    x1_vu0_vrsqrt(0, X1_LANE_W, 3, X1_LANE_X);
-    x1_vu0_vmulq(X1_VU0_XYZ, 2, 2);
-    x1_vu0_sqc2(2, destination);
+    /* The reciprocal of a zero length is the largest finite value, so a zero vector stays
+     * a zero vector. */
+    *destination = x1_vec_normalize_xyz(*source);
 }
 
 /* Clamps each component of source to [minimum, maximum] into destination. */
@@ -414,9 +387,8 @@ void x1_xglPlaneParameter(Vector4 *destination, const Vector4 *p0, const Vector4
     Vector4 edge0;
     Vector4 edge1;
 
-    Vu0SubVectorXYZ(&edge0, p1, p0);
-
-    Vu0SubVectorXYZ(&edge1, p2, p1);
+    edge0 = x1_vec_sub_xyz(*p1, *p0);
+    edge1 = x1_vec_sub_xyz(*p2, *p1);
 
     x1_xglVectorOuter(destination, &edge0, &edge1);
     x1_xglVectorNormal(destination, destination);
@@ -424,17 +396,10 @@ void x1_xglPlaneParameter(Vector4 *destination, const Vector4 *p0, const Vector4
     destination->w = -destination->w;
 }
 
-/* Transforms vector by matrix into destination, all four components. */
+/* Transforms vector by matrix into destination, all four components: row 0 times x plus
+ * row 1 times y plus row 2 times z plus row 3 times w, accumulated in that order. */
 void x1_xglVectorMulMat(Vector4 *destination, Matrix4 matrix, const Vector4 *vector) {
-    /* The rows of the matrix in vf27..vf30: row 0 times x plus row 1 times y plus row 2 times
-     * z plus row 3 times w, accumulated in that order. */
-    x1_vu0_lqc2(1, vector);
-    x1_vu0_load_matrix_27_30(matrix);
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 27, 1, X1_LANE_X);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 28, 1, X1_LANE_Y);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 29, 1, X1_LANE_Z);
-    x1_vu0_vmadd_bc(X1_VU0_XYZW, 31, 30, 1, X1_LANE_W);
-    x1_vu0_sqc2(31, destination);
+    *destination = x1_vec_apply(matrix, *vector);
 }
 
 /*
@@ -490,26 +455,10 @@ void x1_xglMatrixUnit4s(Matrix4 destination) {
     QuadwordCopyMatrix(destination, unit);
 }
 
-/* Writes the product left * right into destination. */
+/* Writes the product left * right into destination: row i of the result is left applied to
+ * row i of right. Both operands are read before destination is written. */
 void x1_xglMatrixMul(Matrix *destination, Matrix *left, Matrix *right) {
-    /* The rows of right in vf2..vf5 and the rows of left in vf27..vf30. Row i of the result
-     * is left applied to row i of right. The last row is built in vf30, which the sum reads
-     * as its last operand. */
-    x1_vu0_lqc2(2, right);
-    x1_vu0_lqc2(3, x1_offset_const(right, 16));
-    x1_vu0_lqc2(4, x1_offset_const(right, 32));
-    x1_vu0_lqc2(5, x1_offset_const(right, 48));
-    x1_vu0_load_matrix_27_30(left);
-    for (int row = 2; row <= 5; row++) {
-        x1_vu0_vmula_bc(X1_VU0_XYZW, 27, row, X1_LANE_X);
-        x1_vu0_vmadda_bc(X1_VU0_XYZW, 28, row, X1_LANE_Y);
-        x1_vu0_vmadda_bc(X1_VU0_XYZW, 29, row, X1_LANE_Z);
-        x1_vu0_vmadd_bc(X1_VU0_XYZW, row == 5 ? 30 : row, 30, row, X1_LANE_W);
-    }
-    x1_vu0_sqc2(2, destination);
-    x1_vu0_sqc2(3, x1_offset(destination, 16));
-    x1_vu0_sqc2(4, x1_offset(destination, 32));
-    x1_vu0_sqc2(30, x1_offset(destination, 48));
+    x1_vec_mul_matrix(destination->rows, left->rows, right->rows);
 }
 
 /* Writes the transpose of source into destination. */
@@ -632,13 +581,13 @@ void x1_xglMatrixRotV(Matrix *destination, Matrix *source, Vector4 *axis, float 
     float sinZ;
 
     /* Scaled axis terms: (1 - cos) * axis and sin * axis. */
-    Vu0CallMicroResult(cosineForScale, X1_VU0_MICRO_COS / 8, angle);
+    cosineForScale = x1_vec_cos(angle);
     x1_xglVectorScaleXYZ(&oneMinusCosAxis, axis, 1.0f - cosineForScale);
 
-    Vu0CallMicroResult(sine, X1_VU0_MICRO_SIN / 8, angle);
+    sine = x1_vec_sin(angle);
     x1_xglVectorScaleXYZ(&sinAxis, axis, sine);
 
-    Vu0CallMicroResult(cosineForRow0, X1_VU0_MICRO_COS / 8, angle);
+    cosineForRow0 = x1_vec_cos(angle);
     ax = axis->x;
     oneMinusCosX = oneMinusCosAxis.x;
     oneMinusCosY = oneMinusCosAxis.y;
@@ -653,7 +602,7 @@ void x1_xglMatrixRotV(Matrix *destination, Matrix *source, Vector4 *axis, float 
     rotation.elements[3] = 0.0f;
     rotation.elements[4] = oneMinusCosX * ay - sinZ;
 
-    Vu0CallMicroResult(cosineForRow1, X1_VU0_MICRO_COS / 8, angle);
+    cosineForRow1 = x1_vec_cos(angle);
     sinX = sinAxis.x;
     az = axis->z;
     rotation.elements[5] = oneMinusCosY * ay + cosineForRow1;
@@ -662,7 +611,7 @@ void x1_xglMatrixRotV(Matrix *destination, Matrix *source, Vector4 *axis, float 
     rotation.elements[8] = oneMinusCosX * az + sinY;
     rotation.elements[9] = oneMinusCosY * az - sinX;
 
-    Vu0CallMicroResult(cosineForRow2, X1_VU0_MICRO_COS / 8, angle);
+    cosineForRow2 = x1_vec_cos(angle);
     rotation.elements[10] = oneMinusCosZ * az + cosineForRow2;
     rotation.elements[11] = 0.0f;
     rotation.elements[12] = 0.0f;
@@ -673,91 +622,51 @@ void x1_xglMatrixRotV(Matrix *destination, Matrix *source, Vector4 *axis, float 
     x1_xglMatrixMul(destination, source, &rotation);
 }
 
-/* Writes source rotated by angle about the X axis into destination. */
+/*
+ * The rotations about one axis: two rows are copied and the two others are mixed by the
+ * cosine c and the sine s of the angle. Both mixed rows are read before any row is written.
+ */
+
+/* Writes source rotated by angle about the X axis into destination: row 1 = row 1 * c +
+ * row 2 * s, row 2 = row 2 * c - row 1 * s. */
 void x1_xglMatrixRotX(Matrix4 destination, const Matrix4 source, float angle) {
-    /* Lanes z and w of the pair are loaded into the unit and not used. */
-    float cosSin[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-    float sine;
-    float cosine;
-    x1_quadword row;
+    float sine = x1_vec_sin(angle);
+    float cosine = x1_vec_cos(angle);
+    Vector4 row1 = x1_vec_row(source, 1);
+    Vector4 row2 = x1_vec_row(source, 2);
 
-    Vu0CallMicroResult(sine, X1_VU0_MICRO_SIN / 8, angle);
-    cosSin[1] = sine;
-    Vu0CallMicroResult(cosine, X1_VU0_MICRO_COS / 8, angle);
-    cosSin[0] = cosine;
-
-    /* Rows 0 and 3 are copied. vf1 = (cosine, sine), and the two other rows are mixed. */
-    row = x1_quadword_load(x1_offset_const(source, 0));
-    x1_vu0_lqc2(28, x1_offset_const(source, 16));
-    x1_vu0_lqc2(29, x1_offset_const(source, 32));
-    x1_vu0_lqc2(1, cosSin);
-    x1_quadword_store(x1_offset(destination, 0), row);
-    row = x1_quadword_load(x1_offset_const(source, 48));
-    x1_quadword_store(x1_offset(destination, 48), row);
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 28, 1, X1_LANE_X);
-    x1_vu0_vmadd_bc(X1_VU0_XYZW, 27, 29, 1, X1_LANE_Y);
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 29, 1, X1_LANE_X);
-    x1_vu0_vmsub_bc(X1_VU0_XYZW, 30, 28, 1, X1_LANE_Y);
-    x1_vu0_sqc2(27, x1_offset(destination, 16));
-    x1_vu0_sqc2(30, x1_offset(destination, 32));
+    x1_vec_set_row(destination, 0, x1_vec_row(source, 0));
+    x1_vec_set_row(destination, 3, x1_vec_row(source, 3));
+    x1_vec_set_row(destination, 1, x1_vec_add(x1_vec_scale(row1, cosine), x1_vec_scale(row2, sine)));
+    x1_vec_set_row(destination, 2, x1_vec_sub(x1_vec_scale(row2, cosine), x1_vec_scale(row1, sine)));
 }
 
-/* Writes source rotated by angle about the Y axis into destination. */
+/* Writes source rotated by angle about the Y axis into destination: row 0 = row 0 * c -
+ * row 2 * s, row 2 = row 2 * c + row 0 * s. */
 void x1_xglMatrixRotY(Matrix4 destination, const Matrix4 source, float angle) {
-    /* Lanes z and w of the pair are loaded into the unit and not used. */
-    float cosSin[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-    float sine;
-    float cosine;
-    x1_quadword row;
+    float sine = x1_vec_sin(angle);
+    float cosine = x1_vec_cos(angle);
+    Vector4 row0 = x1_vec_row(source, 0);
+    Vector4 row2 = x1_vec_row(source, 2);
 
-    Vu0CallMicroResult(sine, X1_VU0_MICRO_SIN / 8, angle);
-    cosSin[1] = sine;
-    Vu0CallMicroResult(cosine, X1_VU0_MICRO_COS / 8, angle);
-    cosSin[0] = cosine;
-
-    /* Rows 1 and 3 are copied. vf1 = (cosine, sine), and the two other rows are mixed. */
-    row = x1_quadword_load(x1_offset_const(source, 16));
-    x1_vu0_lqc2(27, x1_offset_const(source, 0));
-    x1_vu0_lqc2(29, x1_offset_const(source, 32));
-    x1_vu0_lqc2(1, cosSin);
-    x1_quadword_store(x1_offset(destination, 16), row);
-    row = x1_quadword_load(x1_offset_const(source, 48));
-    x1_quadword_store(x1_offset(destination, 48), row);
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 27, 1, X1_LANE_X);
-    x1_vu0_vmsub_bc(X1_VU0_XYZW, 28, 29, 1, X1_LANE_Y);
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 29, 1, X1_LANE_X);
-    x1_vu0_vmadd_bc(X1_VU0_XYZW, 30, 27, 1, X1_LANE_Y);
-    x1_vu0_sqc2(28, destination);
-    x1_vu0_sqc2(30, x1_offset(destination, 32));
+    x1_vec_set_row(destination, 1, x1_vec_row(source, 1));
+    x1_vec_set_row(destination, 3, x1_vec_row(source, 3));
+    x1_vec_set_row(destination, 0, x1_vec_sub(x1_vec_scale(row0, cosine), x1_vec_scale(row2, sine)));
+    x1_vec_set_row(destination, 2, x1_vec_add(x1_vec_scale(row2, cosine), x1_vec_scale(row0, sine)));
 }
 
-/* Writes source rotated by angle about the Z axis into destination. */
+/* Writes source rotated by angle about the Z axis into destination: row 0 = row 0 * c +
+ * row 1 * s, row 1 = row 1 * c - row 0 * s. */
 void x1_xglMatrixRotZ(Matrix4 destination, const Matrix4 source, float angle) {
-    /* Lanes z and w of the pair are loaded into the unit and not used. */
-    float cosSin[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-    float sine;
-    float cosine;
-    x1_quadword row;
+    float sine = x1_vec_sin(angle);
+    float cosine = x1_vec_cos(angle);
+    Vector4 row0 = x1_vec_row(source, 0);
+    Vector4 row1 = x1_vec_row(source, 1);
 
-    Vu0CallMicroResult(sine, X1_VU0_MICRO_SIN / 8, angle);
-    cosSin[1] = sine;
-    Vu0CallMicroResult(cosine, X1_VU0_MICRO_COS / 8, angle);
-    cosSin[0] = cosine;
-
-    /* Rows 2 and 3 are copied. vf1 = (cosine, sine), and the two other rows are mixed. */
-    row = x1_quadword_load(x1_offset_const(source, 32));
-    x1_vu0_lqc2(27, x1_offset_const(source, 0));
-    x1_vu0_lqc2(28, x1_offset_const(source, 16));
-    x1_vu0_lqc2(1, cosSin);
-    x1_quadword_store(x1_offset(destination, 32), row);
-    row = x1_quadword_load(x1_offset_const(source, 48));
-    x1_quadword_store(x1_offset(destination, 48), row);
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 27, 1, X1_LANE_X);
-    x1_vu0_vmadd_bc(X1_VU0_XYZW, 29, 28, 1, X1_LANE_Y);
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 28, 1, X1_LANE_X);
-    x1_vu0_vmsub_bc(X1_VU0_XYZW, 30, 27, 1, X1_LANE_Y);
-    x1_vu0_sqc2(29, destination);
-    x1_vu0_sqc2(30, x1_offset(destination, 16));
+    x1_vec_set_row(destination, 2, x1_vec_row(source, 2));
+    x1_vec_set_row(destination, 3, x1_vec_row(source, 3));
+    x1_vec_set_row(destination, 0, x1_vec_add(x1_vec_scale(row0, cosine), x1_vec_scale(row1, sine)));
+    x1_vec_set_row(destination, 1, x1_vec_sub(x1_vec_scale(row1, cosine), x1_vec_scale(row0, sine)));
 }
 
 /* Writes source multiplied by the perspective projection of the given frustum into destination. */
@@ -784,152 +693,107 @@ void x1_xglMatrixFrustum(Matrix *destination, Matrix *source, float left, float 
     x1_xglMatrixMul(destination, source, &projection);
 }
 
-void x1_xglMatrixStackUnit(void) {
-    unsigned int entry = X1_VU0_MICRO_MATRIX_STACK_UNIT >> 3;
+/*
+ * The matrix stack. The original kept the current matrix in four registers of the vector
+ * coprocessor and the stack in its data memory, a ring of 32 matrices: a push past the last
+ * entry overwrites the first. The routines that change the current matrix are those of
+ * x1_vec.c.
+ */
+XglMatrixStack x1_xglMatrixStack;
 
-    Vu0CallMicro(entry);
+void x1_xglMatrixStackUnit(void) {
+    x1_vec_matrix_identity(x1_xglMatrixStack.current);
 }
 
-/* Calls the VU0 micro routine that multiplies the matrix stack by matrix. */
+/* Multiplies the current matrix by matrix: row i becomes the current matrix applied to row
+ * i of matrix. */
 void x1_xglMatrixStackMul(Matrix4 matrix) {
-    unsigned int entry = X1_VU0_MICRO_MATRIX_STACK_MUL >> 3;
-
-    x1_vu0_cmsar0 = entry;
-    x1_vu0_lqc2(4, matrix);
-    x1_vu0_lqc2(5, x1_offset_const(matrix, 16));
-    x1_vu0_lqc2(6, x1_offset_const(matrix, 32));
-    x1_vu0_lqc2(7, x1_offset_const(matrix, 48));
-    x1_vu0_micro_call((int)(x1_vu0_cmsar0 * 8));
+    x1_vec_matrix_compose(x1_xglMatrixStack.current, matrix);
 }
 
 void x1_xglMatrixStackReverse(void) {
-    unsigned int entry = X1_VU0_MICRO_MATRIX_STACK_REVERSE >> 3;
-
-    Vu0CallMicro(entry);
+    x1_vec_matrix_transpose(x1_xglMatrixStack.current);
 }
 
 void x1_xglMatrixStackInverse(void) {
-    unsigned int entry = X1_VU0_MICRO_MATRIX_STACK_INVERSE >> 3;
-
-    Vu0CallMicro(entry);
+    x1_vec_matrix_invert(x1_xglMatrixStack.current);
 }
 
 void x1_xglMatrixStackScale(const float scale[4]) {
-    unsigned int entry = X1_VU0_MICRO_MATRIX_STACK_SCALE >> 3;
-
-    Vu0CallMicroVector(entry, scale);
+    x1_vec_matrix_scale(x1_xglMatrixStack.current, x1_vec_load(scale));
 }
 
 void x1_xglMatrixStackTrans(const float translation[4]) {
-    unsigned int entry = X1_VU0_MICRO_MATRIX_STACK_TRANS >> 3;
-
-    Vu0CallMicroVector(entry, translation);
+    x1_vec_matrix_translate(x1_xglMatrixStack.current, x1_vec_load(translation));
 }
 
-/* Calls the VU0 micro routine that rotates the matrix stack by angle about axis. */
+/* Rotates the current matrix by angle about axis, a unit vector. */
 void x1_xglMatrixStackRotV(const float axis[4], float angle) {
-    unsigned int entry = X1_VU0_MICRO_MATRIX_STACK_ROT_V >> 3;
-
-    x1_vu0_cmsar0 = entry;
-    x1_vu0_lqc2(5, axis);
-    x1_vu0_qmtc2_word(4, x1_float_bits(angle));
-    x1_vu0_micro_call((int)(x1_vu0_cmsar0 * 8));
+    x1_vec_matrix_rotate_axis(x1_xglMatrixStack.current, x1_vec_load(axis), angle);
 }
 
 void x1_xglMatrixStackRotX(float angle) {
-    unsigned int entry = X1_VU0_MICRO_MATRIX_STACK_ROT_X >> 3;
-
-    Vu0CallMicroArgument(entry, angle);
+    x1_vec_matrix_rotate_x(x1_xglMatrixStack.current, angle);
 }
 
 void x1_xglMatrixStackRotY(float angle) {
-    unsigned int entry = X1_VU0_MICRO_MATRIX_STACK_ROT_Y >> 3;
-
-    Vu0CallMicroArgument(entry, angle);
+    x1_vec_matrix_rotate_y(x1_xglMatrixStack.current, angle);
 }
 
 void x1_xglMatrixStackRotZ(float angle) {
-    unsigned int entry = X1_VU0_MICRO_MATRIX_STACK_ROT_Z >> 3;
-
-    Vu0CallMicroArgument(entry, angle);
+    x1_vec_matrix_rotate_z(x1_xglMatrixStack.current, angle);
 }
 
 void x1_xglMatrixStackFrustum(float left, float right, float bottom, float top, float nearPlane, float farPlane) {
-    /* the quadword pair in VU0 data memory the microprogram reads */
-    float *low = x1_vu0_data[X1_VU0_DATA_FRUSTUM_LOW];
-    float *high = x1_vu0_data[X1_VU0_DATA_FRUSTUM_HIGH];
-    unsigned int entry = X1_VU0_MICRO_MATRIX_STACK_FRUSTUM >> 3;
-
-    x1_vu0_cmsar0 = entry;
-    low[0] = left;
-    low[1] = bottom;
-    low[2] = nearPlane;
-    high[0] = right;
-    high[1] = top;
-    high[2] = farPlane;
-    high[3] = 0;
-    low[3] = 0;
-    x1_vu0_micro_call((int)(x1_vu0_cmsar0 * 8));
+    x1_vec_matrix_frustum(x1_xglMatrixStack.current, x1_vec_make(left, bottom, nearPlane, 0.0f),
+                          x1_vec_make(right, top, farPlane, 0.0f));
 }
 
-/* Stores the VU0 current matrix (vf28-vf31) into matrix. */
+/* Stores the current matrix into matrix. */
 void x1_xglMatrixStackSave(float matrix[4][4]) {
-    x1_vu0_sqc2(28, matrix);
-    x1_vu0_sqc2(29, x1_offset(matrix, 16));
-    x1_vu0_sqc2(30, x1_offset(matrix, 32));
-    x1_vu0_sqc2(31, x1_offset(matrix, 48));
+    x1_vec_copy_matrix(matrix, x1_xglMatrixStack.current);
 }
 
-/* Loads matrix into the VU0 current matrix (vf28-vf31). */
+/* Makes matrix the current matrix. */
 void x1_xglMatrixStackLoad(float matrix[4][4]) {
-    x1_vu0_lqc2(28, matrix);
-    x1_vu0_lqc2(29, x1_offset_const(matrix, 16));
-    x1_vu0_lqc2(30, x1_offset_const(matrix, 32));
-    x1_vu0_lqc2(31, x1_offset_const(matrix, 48));
+    x1_vec_copy_matrix(x1_xglMatrixStack.current, matrix);
 }
 
+/* Pushes the current matrix and makes the identity current. */
 void x1_xglMatrixStackPushUnit(void) {
-    unsigned int entry = X1_VU0_MICRO_MATRIX_STACK_PUSH_UNIT >> 3;
-
-    Vu0CallMicro(entry);
+    x1_xglMatrixStackPush();
+    x1_vec_matrix_identity(x1_xglMatrixStack.current);
 }
 
+/* Pushes the current matrix, which stays current. */
 void x1_xglMatrixStackPush(void) {
-    unsigned int entry = X1_VU0_MICRO_MATRIX_STACK_PUSH >> 3;
+    XglMatrixStack *stack = &x1_xglMatrixStack;
 
-    Vu0CallMicro(entry);
+    x1_vec_copy_matrix(stack->entries[stack->top], stack->current);
+    stack->top = (stack->top + 1) % XGL_MATRIX_STACK_DEPTH;
 }
 
-/* Calls the VU0 micro routine that pops count entries off the matrix stack. */
+/* Drops count entries and makes the entry that is then on top current. The count is taken
+ * modulo the depth of the ring, as the original's 16-bit stack pointer did. */
 void x1_xglMatrixStackPop(int count) {
-    unsigned int entry = X1_VU0_MICRO_MATRIX_STACK_POP >> 3;
+    XglMatrixStack *stack = &x1_xglMatrixStack;
 
-    /* The count goes to integer register 1 of the unit, which the routine reads. */
-    x1_vu0_cmsar0 = entry;
-    x1_vu0_ctc2_vi(1, (uint32_t)count);
-    x1_vu0_micro_call((int)(x1_vu0_cmsar0 * 8));
+    stack->top = (stack->top - (unsigned int)count) % XGL_MATRIX_STACK_DEPTH;
+    x1_vec_copy_matrix(stack->current, stack->entries[stack->top]);
 }
 
-/* Transforms vector by the VU0 matrix stack into out. */
+/* Transforms vector by the current matrix into out, all four components. */
 void x1_xglMatrixStackMulVector(Vector4 *out, const Vector4 *vector) {
-    unsigned int entry = X1_VU0_MICRO_MATRIX_STACK_MUL_VECTOR >> 3;
-
-    x1_vu0_cmsar0 = entry;
-    x1_vu0_lqc2(4, vector);
-    x1_vu0_micro_call((int)(x1_vu0_cmsar0 * 8));
-    x1_vu0_sqc2(5, out);
+    *out = x1_vec_apply(x1_xglMatrixStack.current, *vector);
 }
 
-/* Transforms point into screen space with the VU0 RTPS micro routine, using scale and offset. */
+/* The screen point of point through the current matrix with scale and offset: x and y as
+ * integers with 4 fraction bits, z as an integer, and w = 1 / the w of the transformed point
+ * as a float. */
 void x1_xglMatrixStackRTPS(Vector4 *out, const Vector4 *point, const Vector4 *scale, const Vector4 *offset) {
-    unsigned int entry = X1_VU0_MICRO_MATRIX_STACK_RTPS >> 3;
+    X1VecScreenPoint screen = x1_vec_matrix_project(x1_xglMatrixStack.current, *point, *scale, *offset);
 
-    x1_vu0_cmsar0 = entry;
-    x1_vu0_lqc2(4, point);
-    x1_vu0_lqc2(5, scale);
-    x1_vu0_lqc2(6, offset);
-    x1_vu0_micro_call((int)(x1_vu0_cmsar0 * 8));
-    x1_vu0_sqc2(7, out);
+    __builtin_memcpy(out, &screen, sizeof(screen));
 }
 
 /* Converts the rotation part of matrix into quaternion (x, y, z, w). */
@@ -979,37 +843,41 @@ void x1_xglMatrix2Quaternion(float quaternion[4], const Matrix *matrix) {
     }
 }
 
+/* Writes the rotation of the quaternion (x, y, z, w) into rows 0 to 2 of destination, and
+ * (0, 0, 0, 1) into row 3. The products are taken with the doubled lanes 2x, 2y and 2z. */
 void x1_xglQuaternion2Matrix(Matrix4 destination, const Vector4 *quaternion) {
-    /* vf27..vf29 start as the rows of the identity without lane w, which is cleared. */
-    x1_vu0_lqc2(31, quaternion);
-    x1_vu0_vadd_bc(X1_VU0_X, 27, 0, 0, X1_LANE_W);
-    x1_vu0_vadd_bc(X1_VU0_Y, 28, 0, 0, X1_LANE_W);
-    x1_vu0_vadd_bc(X1_VU0_Z, 29, 0, 0, X1_LANE_W);
-    /* vf14 = 2q, and vf15, vf16, vf17 = q times 2x, 2y and 2z. */
-    x1_vu0_vadd(X1_VU0_XYZW, 14, 31, 31);
-    x1_vu0_vclear(X1_VU0_W, 27);
-    x1_vu0_vclear(X1_VU0_W, 28);
-    x1_vu0_vclear(X1_VU0_W, 29);
-    x1_vu0_vmul_bc(X1_VU0_XYZW, 15, 31, 14, X1_LANE_X);
-    x1_vu0_vmul_bc(X1_VU0_XYZW, 16, 31, 14, X1_LANE_Y);
-    x1_vu0_vmul_bc(X1_VU0_XYZW, 17, 31, 14, X1_LANE_Z);
-    /* vf20 = (2xx + 2yy, 2yy + 2zz, 2zz + 2xx), which the diagonal subtracts from 1. */
-    x1_vu0_vadd_bc(X1_VU0_X, 20, 15, 16, X1_LANE_Y);
-    x1_vu0_vadd_bc(X1_VU0_Y, 20, 16, 17, X1_LANE_Z);
-    x1_vu0_vadd_bc(X1_VU0_Z, 20, 17, 15, X1_LANE_X);
-    x1_vu0_vsub_bc(X1_VU0_Z, 27, 15, 16, X1_LANE_W);
-    x1_vu0_vadd_bc(X1_VU0_Y, 27, 15, 17, X1_LANE_W);
-    x1_vu0_vsub_bc(X1_VU0_X, 27, 27, 20, X1_LANE_Y);
-    x1_vu0_vsub_bc(X1_VU0_X, 28, 16, 17, X1_LANE_W);
-    x1_vu0_vadd_bc(X1_VU0_Z, 28, 16, 15, X1_LANE_W);
-    x1_vu0_vsub_bc(X1_VU0_Y, 28, 28, 20, X1_LANE_Z);
-    x1_vu0_vsub_bc(X1_VU0_Y, 29, 17, 15, X1_LANE_W);
-    x1_vu0_vadd_bc(X1_VU0_X, 29, 17, 16, X1_LANE_W);
-    x1_vu0_vsub_bc(X1_VU0_Z, 29, 29, 20, X1_LANE_X);
-    x1_vu0_sqc2(0, x1_offset(destination, 48));
-    x1_vu0_sqc2(27, destination);
-    x1_vu0_sqc2(28, x1_offset(destination, 16));
-    x1_vu0_sqc2(29, x1_offset(destination, 32));
+    Vector4 q = *quaternion;
+    Vector4 twice = x1_vec_add(q, q);
+    Vector4 by_x = x1_vec_scale(q, twice.x);
+    Vector4 by_y = x1_vec_scale(q, twice.y);
+    Vector4 by_z = x1_vec_scale(q, twice.z);
+    float xx_yy = by_x.x + by_y.y;
+    float yy_zz = by_y.y + by_z.z;
+    float zz_xx = by_z.z + by_x.x;
+    Matrix4 rotation;
+
+    rotation[0][0] = 1.0f - yy_zz;
+    rotation[0][1] = by_x.y + by_z.w;
+    rotation[0][2] = by_x.z - by_y.w;
+    rotation[0][3] = 0.0f;
+    rotation[1][0] = by_y.x - by_z.w;
+    rotation[1][1] = 1.0f - zz_xx;
+    rotation[1][2] = by_y.z + by_x.w;
+    rotation[1][3] = 0.0f;
+    rotation[2][0] = by_z.x + by_y.w;
+    rotation[2][1] = by_z.y - by_x.w;
+    rotation[2][2] = 1.0f - xx_yy;
+    rotation[2][3] = 0.0f;
+    x1_vec_set_row(destination, 3, x1_vec_origin());
+    x1_vec_set_row(destination, 0, x1_vec_row(rotation, 0));
+    x1_vec_set_row(destination, 1, x1_vec_row(rotation, 1));
+    x1_vec_set_row(destination, 2, x1_vec_row(rotation, 2));
+}
+
+/* The sum of the four lanes of v as ((x + y) + z) + w, the last three moved by a sum with
+ * zero first. */
+static float xglSumLanes(Vector4 v) {
+    return v.x + (0.0f + v.y) + (0.0f + v.z) + (0.0f + v.w);
 }
 
 /*
@@ -1019,40 +887,16 @@ void x1_xglQuaternion2Matrix(Matrix4 destination, const Vector4 *quaternion) {
  */
 void x1_xglQuaternionInterpolateLinear(Vector4 *destination, const Vector4 *left, const Vector4 *right,
                                        float left_weight, float right_weight) {
-    float dot;
+    Vector4 first = *left;
+    Vector4 second = *right;
+    float dot = xglSumLanes(x1_vec_mul(first, second));
+    Vector4 blend;
 
-    x1_vu0_qmtc2_word(10, x1_float_bits(left_weight));
-    x1_vu0_qmtc2_word(11, x1_float_bits(right_weight));
-    x1_vu0_lqc2(20, left);
-    x1_vu0_lqc2(21, right);
-    /* vf26.x = the dot product of the two, summed as ((x + y) + z) + w. vf1.x = -1. */
-    x1_vu0_vmul(X1_VU0_XYZW, 18, 20, 21);
-    x1_vu0_vsub_bc(X1_VU0_X, 1, 0, 0, X1_LANE_W);
-    x1_vu0_vadd_bc(X1_VU0_X, 23, 0, 18, X1_LANE_Y);
-    x1_vu0_vadd_bc(X1_VU0_X, 24, 0, 18, X1_LANE_Z);
-    x1_vu0_vadd_bc(X1_VU0_X, 25, 0, 18, X1_LANE_W);
-    x1_vu0_vmula_bc(X1_VU0_X, 18, 0, X1_LANE_W);
-    x1_vu0_vmadda_bc(X1_VU0_X, 23, 0, X1_LANE_W);
-    x1_vu0_vmadda_bc(X1_VU0_X, 24, 0, X1_LANE_W);
-    x1_vu0_vmadd_bc(X1_VU0_X, 26, 25, 0, X1_LANE_W);
-    dot = x1_bits_float(x1_vu0_qmfc2_word(26));
     if (!(0.0f < dot))
-        x1_vu0_vmul_bc(X1_VU0_XYZW, 21, 21, 1, X1_LANE_X);
-    /* vf22 = left * left_weight + right * right_weight, then divided by its length. */
-    x1_vu0_vmul_bc(X1_VU0_XYZW, 20, 20, 10, X1_LANE_X);
-    x1_vu0_vmul_bc(X1_VU0_XYZW, 21, 21, 11, X1_LANE_X);
-    x1_vu0_vadd(X1_VU0_XYZW, 22, 20, 21);
-    x1_vu0_vmul(X1_VU0_XYZW, 19, 22, 22);
-    x1_vu0_vadd_bc(X1_VU0_X, 23, 0, 19, X1_LANE_Y);
-    x1_vu0_vadd_bc(X1_VU0_X, 24, 0, 19, X1_LANE_Z);
-    x1_vu0_vadd_bc(X1_VU0_X, 25, 0, 19, X1_LANE_W);
-    x1_vu0_vmula_bc(X1_VU0_X, 19, 0, X1_LANE_W);
-    x1_vu0_vmadda_bc(X1_VU0_X, 23, 0, X1_LANE_W);
-    x1_vu0_vmadda_bc(X1_VU0_X, 24, 0, X1_LANE_W);
-    x1_vu0_vmadd_bc(X1_VU0_X, 26, 25, 0, X1_LANE_W);
-    x1_vu0_vrsqrt(0, X1_LANE_W, 26, X1_LANE_X);
-    x1_vu0_vmulq(X1_VU0_XYZW, 22, 22);
-    x1_vu0_sqc2(22, destination);
+        second = x1_vec_scale(second, 0.0f - 1.0f);
+    /* left * left_weight + right * right_weight, then divided by its length. */
+    blend = x1_vec_add(x1_vec_scale(first, left_weight), x1_vec_scale(second, right_weight));
+    *destination = x1_vec_scale(blend, x1_vec_quotient_root(1.0f, xglSumLanes(x1_vec_mul(blend, blend))));
 }
 
 /* Seeds the VU0 random generator and resets the integer seed. */
@@ -1063,7 +907,7 @@ void x1_xglGeometryInit(void) {
     x1_xglRandSeedInit();
     /* The original then sent a packet to the vector unit that loaded the resident
      * microprogram into its instruction memory. The routines of that program are functions
-     * of x1_vecmath.c here, so there is nothing to load. */
+     * of x1_vec.c here, so there is nothing to load. */
 }
 
 /* Converts value to an int with the FPU's float-to-word conversion: toward zero, and a value
@@ -1076,22 +920,14 @@ float x1_I2F(int value) {
     return (float)value;
 }
 
-/* Returns the sine of angle, computed by the VU0 sine micro routine. */
+/* Returns the sine of angle, by the polynomial of the coprocessor's resident program. */
 float x1_xglSin(float angle) {
-    unsigned int entry = X1_VU0_MICRO_SIN >> 3;
-    float result;
-
-    Vu0CallMicroResult(result, entry, angle);
-    return result;
+    return x1_vec_sin(angle);
 }
 
-/* Returns the cosine of angle, computed by the VU0 cosine micro routine. */
+/* Returns the cosine of angle, by the polynomial of the coprocessor's resident program. */
 float x1_xglCos(float angle) {
-    unsigned int entry = X1_VU0_MICRO_COS >> 3;
-    float result;
-
-    Vu0CallMicroResult(result, entry, angle);
-    return result;
+    return x1_vec_cos(angle);
 }
 
 /* Defined here, not with the data above: moving it before the functions that use it changes the original code or data

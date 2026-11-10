@@ -11,6 +11,20 @@ typedef union Matrix {
     XglQuadword quadwords[4];
 } Matrix;
 
+/*
+ * The matrix stack of xglMatrixStack*: the current matrix and a ring of 32 saved matrices.
+ * top is the entry the next push writes. A push past the last entry wraps to the first.
+ */
+enum { XGL_MATRIX_STACK_DEPTH = 32 };
+
+typedef struct XglMatrixStack {
+    Matrix4 current;
+    Matrix4 entries[XGL_MATRIX_STACK_DEPTH];
+    unsigned int top;
+} XglMatrixStack;
+
+extern XglMatrixStack x1_xglMatrixStack;
+
 extern void x1_xglVectorLength(float *destination, const Vector4 *vector);
 extern void x1_xglMatrixUnit(float matrix[4][4]);
 void x1_xglMatrixInverse(Matrix4 destination, Matrix4 source);

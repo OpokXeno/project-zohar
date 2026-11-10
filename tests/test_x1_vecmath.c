@@ -1,7 +1,8 @@
 #include "zohar/zlog.h"
 /* Checks the portable vector and quadword helpers of the Episode I code against values that
  * are computed here with plain scalar arithmetic. A standalone program: it returns non-zero
- * when a check fails. */
+ * when a check fails. The register helpers checked here serve the code that is not yet
+ * converted to x1_vec.h, which test_x1_vec.c checks. */
 #include <float.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -259,52 +260,6 @@ static void test_sef_state(void) {
 }
 
 static void test_matrices(void) {
-    Vec d = {9, 9, 9, 9};
-    Vec e;
-
-    Vu0ApplyMatrixXYZ(&d, M, &A);
-    e.x = transform_lane(M, 0, A.x, A.y, A.z);
-    e.y = transform_lane(M, 1, A.x, A.y, A.z);
-    e.z = transform_lane(M, 2, A.x, A.y, A.z);
-    CHECK(vec_is(&d, e.x, e.y, e.z, A.w));
-    /* The matrix stays in vf27..vf30 afterwards. */
-    for (int row = 0; row < 4; row++)
-        CHECK(same_bits(x1_vu0_vf[27 + row], M[row], 16));
-
-    d = A;
-    Vu0ApplyMatrixXYZ(&d, &M, &d);
-    CHECK(vec_is(&d, e.x, e.y, e.z, A.w));
-
-    /* The 3x3 part only: the z term is added last and reads z before the result lands. */
-    float e33[3];
-    for (int lane = 0; lane < 3; lane++) {
-        float acc = M[0][lane] * A.x;
-        float p1 = M[1][lane] * A.y;
-        acc = acc + p1;
-        float p2 = M[2][lane] * A.z;
-        e33[lane] = acc + p2;
-    }
-    d = (Vec){9, 9, 9, 9};
-    Vu0ApplyMatrix33XYZ(&d, M, &A);
-    CHECK(vec_is(&d, e33[0], e33[1], e33[2], A.w));
-    d = A;
-    Vu0ApplyMatrix33XYZ(&d, M, &d);
-    CHECK(vec_is(&d, e33[0], e33[1], e33[2], A.w));
-
-    /* Two matrices in a row. */
-    Vec e2;
-    e2.x = transform_lane(N, 0, e.x, e.y, e.z);
-    e2.y = transform_lane(N, 1, e.x, e.y, e.z);
-    e2.z = transform_lane(N, 2, e.x, e.y, e.z);
-    d = (Vec){9, 9, 9, 9};
-    Vu0ApplyMatrix2XYZ(&d, M, N, &A);
-    CHECK(vec_is(&d, e2.x, e2.y, e2.z, A.w));
-    d = A;
-    Vu0ApplyMatrix2XYZ(&d, M, N, &d);
-    CHECK(vec_is(&d, e2.x, e2.y, e2.z, A.w));
-    for (int row = 0; row < 4; row++)
-        CHECK(same_bits(x1_vu0_vf[27 + row], N[row], 16));
-
     Mat unit;
     memset(unit, 0xAA, sizeof(unit));
     Vu0UnitMatrix(unit);
@@ -312,7 +267,7 @@ static void test_matrices(void) {
         for (int column = 0; column < 4; column++)
             CHECK(bits_of(unit[row][column]) == bits_of(row == column ? 1.0f : 0.0f));
 
-    d = (Vec){9, 9, 9, 9};
+    Vec d = {9, 9, 9, 9};
     Vu0SetOrigin(&d);
     CHECK(vec_is(&d, 0.0f, 0.0f, 0.0f, 1.0f));
     CHECK(reg_is(0, 0.0f, 0.0f, 0.0f, 1.0f));
@@ -522,65 +477,11 @@ static void test_micro_calls(void) {
     /* The cosine is the sine of the angle plus a quarter turn, which stays in vf4. */
     CHECK(x1_vu0_vf[4][0] == -0.25f + 1.5707963268f);
 
-    /* The entries by address: the start address register holds the address / 8. */
-    float angle = 1.5f;
-    result = 0.0f;
-    Vu0CallMicroResult(result, X1_VU0_MICRO_SIN / 8, angle);
-    CHECK(micro_reports == before);
-    CHECK(x1_vu0_cmsar0 == X1_VU0_MICRO_SIN / 8 && x1_vu0_vf[4][0] == 1.5f);
-    CHECK(result > 0.9974948f && result < 0.9974952f);
-
-    /* An integer argument and result carry the same bits. */
-    int32_t word_argument = (int32_t)bits_of(1.5f);
-    int32_t word_result = 0;
-    Vu0CallMicroResult(word_result, X1_VU0_MICRO_SIN / 8, word_argument);
-    CHECK((uint32_t)word_result == bits_of(result));
-
-    /* The current matrix of the program is vf28..vf31. Unit sets the identity, a vector
-     * argument in vf4 scales its columns, an angle in vf4 rotates it. */
-    Vu0CallMicro(X1_VU0_MICRO_MATRIX_STACK_UNIT / 8);
-    CHECK(micro_reports == before);
-    CHECK(x1_vu0_cmsar0 == X1_VU0_MICRO_MATRIX_STACK_UNIT / 8);
-    CHECK(reg_is(28, 1, 0, 0, 0) && reg_is(29, 0, 1, 0, 0) && reg_is(30, 0, 0, 1, 0) && reg_is(31, 0, 0, 0, 1));
-    Vu0CallMicroVector(X1_VU0_MICRO_MATRIX_STACK_SCALE / 8, &B);
-    CHECK(micro_reports == before);
-    CHECK(x1_vu0_cmsar0 == X1_VU0_MICRO_MATRIX_STACK_SCALE / 8 && reg_is(4, B.x, B.y, B.z, B.w));
-    /* A zero times a negative factor is a negative zero. */
-    CHECK(reg_is(28, B.x, 0, 0, 0) && reg_is(29, 0, B.y, 0, 0) && reg_is(30, -0.0f, -0.0f, B.z, -0.0f) &&
-          reg_is(31, 0, 0, 0, B.w));
-    Vu0CallMicro(X1_VU0_MICRO_MATRIX_STACK_UNIT / 8);
-    float turn = 0.5f;
-    Vu0CallMicroArgument(X1_VU0_MICRO_MATRIX_STACK_ROT_Z / 8, turn);
-    CHECK(micro_reports == before);
-    CHECK(x1_vu0_cmsar0 == X1_VU0_MICRO_MATRIX_STACK_ROT_Z / 8);
-    float sine = 0.0f, cosine = 0.0f;
-    Vu0Sin(sine, 0.5f);
-    Vu0Cos(cosine, 0.5f);
-    CHECK(reg_is(28, cosine, sine, 0, 0) && reg_is(29, 0.0f - sine, cosine, 0, 0) && reg_is(30, 0, 0, 1, 0));
-
     /* An address that is not an entry of the program is reported and changes no register. */
-    unsigned int entry = 0x1230 >> 3;
     memcpy(x1_vu0_vf[1], &marker, 16);
     before = micro_reports;
-    Vu0CallMicro(entry);
+    x1_vu0_micro_call(0x1230);
     CHECK(micro_reports == before + 1);
-    CHECK(x1_vu0_cmsar0 == entry);
-
-    before = micro_reports;
-    Vu0CallMicroArgument(entry + 1, angle);
-    CHECK(micro_reports == before + 1);
-    CHECK(x1_vu0_cmsar0 == entry + 1 && x1_vu0_vf[4][0] == 1.5f);
-
-    before = micro_reports;
-    Vu0CallMicroVector(entry + 2, &B);
-    CHECK(micro_reports == before + 1);
-    CHECK(x1_vu0_cmsar0 == entry + 2 && reg_is(4, B.x, B.y, B.z, B.w));
-
-    before = micro_reports;
-    result = 0.0f;
-    Vu0CallMicroResult(result, entry + 3, angle);
-    CHECK(micro_reports == before + 1);
-    CHECK(x1_vu0_cmsar0 == entry + 3 && x1_vu0_vf[4][0] == 1.5f && result == 123.25f);
     CHECK(reg_is(1, 123.25f, 1, 2, 3));
 }
 

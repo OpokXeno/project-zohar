@@ -4,7 +4,7 @@
 #include "main/xgl_light.h"
 #include "main/xgl_2.h"
 #include "quadword.h"
-#include "vu0_macro.h"
+#include "x1_vec.h"
 
 void x1_xglLightIntensityAmbient(StudioLight *lightSet, const XglLightQuadword *intensity);
 
@@ -75,19 +75,20 @@ void x1_xglLightAngle(StudioLight *lightSet, unsigned int index, const Vector4 *
 }
 
 /*
- * Runs the light matrix routine of the resident VU0 microprogram on the seven quadwords at
- * lightSet+0x00..0x60 and stores two 4x4 matrices: the transposed light directions at
- * lightSet+0x70, and the light intensities (w=0) with ambient intensity (w=1) as columns at +0xB0.
+ * Builds the two light matrices from the ambient colour and the three parallel lights: the
+ * transposed light directions at lightSet+0x70, and the light intensities (w=0) with ambient
+ * intensity (w=1) as rows at +0xB0, by the light routine of the coprocessor's resident program.
  */
 void x1_xglLightCalcMatrix(StudioLight *lightSet) {
-    x1_vu0_cmsar0 = X1_VU0_MICRO_LIGHT_CALC_MATRIX / 8;
-    for (int index = 0; index < 7; index++)
-        x1_vu0_lqc2(4 + index, &lightSet->parameters[index]);
-    x1_vu0_micro_call((int)(x1_vu0_cmsar0 * 8));
-    for (int row = 0; row < 4; row++)
-        x1_vu0_sqc2(20 + row, lightSet->normal_matrix[row]);
-    for (int row = 0; row < 4; row++)
-        x1_vu0_sqc2(24 + row, lightSet->color_modifier_matrix[row]);
+    Vector4 colors[3];
+    Vector4 directions[3];
+
+    for (int index = 0; index < 3; index++) {
+        colors[index] = lightSet->lights[index].color;
+        directions[index] = lightSet->lights[index].direction;
+    }
+    x1_vec_light_matrices(lightSet->normal_matrix, lightSet->color_modifier_matrix, lightSet->ambient_color, colors,
+                          directions);
 }
 
 /*

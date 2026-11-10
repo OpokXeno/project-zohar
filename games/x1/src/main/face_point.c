@@ -6,7 +6,7 @@
 #include "main/nml_model_set.h"
 #include "main/xgl_studio.h"
 #include "quadword.h"
-#include "vu0_macro.h"
+#include "x1_vec.h"
 
 typedef int s32;
 
@@ -149,10 +149,11 @@ extern const DoublewordAlignedVector4 x1_cullingCornerUpperLeftVector;
 
 void x1_setup_occlusion(CullingVolume *volume, const StudioCamera *camera);
 
-static s32 _ModelCalcClip(const Vector4 *model);
+static s32 _ModelCalcClip(const Vector4 *model, const Matrix4 clip[2]);
 s32 x1_xglCullingCheck(const StudioCamera *camera, const Vector4 *model);
-static s32 _ModelCalcClipMat1(const Vector4 *model, const Matrix4 *matrix);
-static s32 _ModelCalcClipMat2(const Vector4 *model, const Matrix4 *matrix1, const Matrix4 *matrix2);
+static s32 _ModelCalcClipMat1(const Vector4 *model, const Matrix4 *matrix, const Matrix4 clip[2]);
+static s32 _ModelCalcClipMat2(const Vector4 *model, const Matrix4 *matrix1, const Matrix4 *matrix2,
+                              const Matrix4 clip[2]);
 static const float s_aCullingBase[9];
 
 static int s_nIgnoreCulling = 0;
@@ -555,7 +556,7 @@ static void culling_matrix(CullingVolume *volume) {
     x1_xglMatrixStackSave(volume->inverseTransform);
 
     axis = x1_cullingForwardAxisVector;
-    Vu0ApplyMatrix33XYZ(&volume->normalizedDirection, volume->transform, &axis);
+    x1_vec_apply_matrix33_xyz(&volume->normalizedDirection, volume->transform, &axis);
     x1_xglVectorNormal(&volume->normalizedDirection, &volume->normalizedDirection);
 
     corners[0] = x1_cullingCornerLowerLeftVector;
@@ -563,10 +564,10 @@ static void culling_matrix(CullingVolume *volume) {
     corners[2] = x1_cullingCornerUpperRightVector;
     corners[3] = x1_cullingCornerUpperLeftVector;
 
-    Vu0ApplyMatrixXYZ(&volume->cullingCorners[0], volume->transform, &corners[0]);
-    Vu0ApplyMatrixXYZ(&volume->cullingCorners[1], volume->transform, &corners[1]);
-    Vu0ApplyMatrixXYZ(&volume->cullingCorners[2], volume->transform, &corners[2]);
-    Vu0ApplyMatrixXYZ(&volume->cullingCorners[3], volume->transform, &corners[3]);
+    x1_vec_apply_matrix_xyz(&volume->cullingCorners[0], volume->transform, &corners[0]);
+    x1_vec_apply_matrix_xyz(&volume->cullingCorners[1], volume->transform, &corners[1]);
+    x1_vec_apply_matrix_xyz(&volume->cullingCorners[2], volume->transform, &corners[2]);
+    x1_vec_apply_matrix_xyz(&volume->cullingCorners[3], volume->transform, &corners[3]);
 }
 
 /* An empty per-volume debug display hook; the caller still passes the volume. */
@@ -576,41 +577,34 @@ static void culling_cell_disp(CullingVolume *volume) {}
  * Line-plane intersection. lineStart/lineEnd are the two points of the
  * directed line; normal.xyz is the plane normal and normal.w scales
  * lineStart.w to offset planePoint along the normal before use. The
- * intersection point is destination = lineStart + t * (lineEnd - lineStart),
- * with t = (dot(normal, C) - dot(normal, lineStart)) / dot(normal, lineEnd -
- * lineStart) and C = planePoint + normal.xyz * (normal.w * lineStart.w).
- * Only destination's xyz lanes are computed by the vsub.xyz that produces
- * vf15; destination->w keeps whatever is in vf15's w lane going into that
- * sqc2, unrelated to lineStart/lineEnd/planePoint's own w.
+ * intersection point is destination = lineEnd - (lineEnd - lineStart) * t,
+ * with t = (dot(normal, lineEnd) - dot(normal, C)) / dot(normal, lineEnd -
+ * lineStart) and C = planePoint + normal.xyz * normal.w * lineStart.w. Each dot
+ * product takes the lanes of the normal moved by a sum with zero, and the
+ * quotient is a product with the reciprocal.
+ *
+ * Only x, y and z of destination are computed. The original stored a whole
+ * register whose lane w it had not written, so destination->w received what
+ * earlier code had left there. The port leaves destination->w as it was.
  */
 void x1__FacePoint(Vector4 *destination, const Vector4 *lineStart, const Vector4 *lineEnd, const Vector4 *normal,
                    const Vector4 *planePoint) {
-    x1_vu0_lqc2(22, normal);
-    x1_vu0_lqc2(20, lineStart);
-    x1_vu0_lqc2(21, lineEnd);
-    x1_vu0_lqc2(23, planePoint);
-    x1_vu0_vmul_bc(X1_VU0_XYZ, 14, 22, 22, X1_LANE_W);
-    x1_vu0_vmul_bc(X1_VU0_XYZ, 14, 14, 20, X1_LANE_W);
-    x1_vu0_vadd(X1_VU0_XYZ, 23, 23, 14);
-    x1_vu0_vadd_bc(X1_VU0_X, 10, 0, 22, X1_LANE_X);
-    x1_vu0_vadd_bc(X1_VU0_X, 11, 0, 22, X1_LANE_Y);
-    x1_vu0_vadd_bc(X1_VU0_X, 12, 0, 22, X1_LANE_Z);
-    x1_vu0_vsub(X1_VU0_XYZ, 19, 21, 20);
-    x1_vu0_vmula_bc(X1_VU0_X, 10, 21, X1_LANE_X);
-    x1_vu0_vmadda_bc(X1_VU0_X, 11, 21, X1_LANE_Y);
-    x1_vu0_vmadd_bc(X1_VU0_X, 17, 12, 21, X1_LANE_Z);
-    x1_vu0_vmula_bc(X1_VU0_X, 10, 19, X1_LANE_X);
-    x1_vu0_vmadda_bc(X1_VU0_X, 11, 19, X1_LANE_Y);
-    x1_vu0_vmadd_bc(X1_VU0_X, 18, 12, 19, X1_LANE_Z);
-    x1_vu0_vmula_bc(X1_VU0_X, 10, 23, X1_LANE_X);
-    x1_vu0_vmadda_bc(X1_VU0_X, 11, 23, X1_LANE_Y);
-    x1_vu0_vmadd_bc(X1_VU0_X, 16, 12, 23, X1_LANE_Z);
-    x1_vu0_vdiv(0, X1_LANE_W, 18, X1_LANE_X);
-    x1_vu0_vsub(X1_VU0_X, 16, 17, 16);
-    x1_vu0_vmulq(X1_VU0_X, 16, 16);
-    x1_vu0_vmul_bc(X1_VU0_XYZ, 15, 19, 16, X1_LANE_X);
-    x1_vu0_vsub(X1_VU0_XYZ, 15, 21, 15);
-    x1_vu0_sqc2(15, destination);
+    Vector4 n = *normal;
+    Vector4 start = *lineStart;
+    Vector4 end = *lineEnd;
+    Vector4 offset = x1_vec_scale_xyz(x1_vec_scale_xyz(n, n.w), start.w);
+    Vector4 corner = x1_vec_add_xyz(*planePoint, offset);
+    Vector4 axis = x1_vec_make(0.0f + n.x, 0.0f + n.y, 0.0f + n.z, 0.0f);
+    Vector4 delta = x1_vec_sub_xyz(end, start);
+    float along_end = x1_vec_dot_xyz(axis, end);
+    float along_delta = x1_vec_dot_xyz(axis, delta);
+    float along_corner = x1_vec_dot_xyz(axis, corner);
+    float t = (along_end - along_corner) * x1_vec_quotient(1.0f, along_delta);
+    Vector4 point = x1_vec_sub_xyz(end, x1_vec_scale_xyz(delta, t));
+
+    destination->x = point.x;
+    destination->y = point.y;
+    destination->z = point.z;
 }
 
 /*
@@ -630,17 +624,17 @@ float x1__CheckLine(const Vector4 *offsetStart, const Vector4 *offsetEnd, const 
     x1_xglVectorScaleXYZ(&adjustedStart, offsetStart, planePoint->w * 0.5f);
     x1_xglVectorScaleXYZ(&adjustedEnd, offsetEnd, planePoint->w * 0.5f);
 
-    Vu0SubVectorXYZ(&adjustedStart, endpointStart, &adjustedStart);
+    x1_vec_store(&adjustedStart, x1_vec_sub_xyz(x1_vec_load(endpointStart), x1_vec_load(&adjustedStart)));
 
-    Vu0SubVectorXYZ(&adjustedEnd, endpointEnd, &adjustedEnd);
+    x1_vec_store(&adjustedEnd, x1_vec_sub_xyz(x1_vec_load(endpointEnd), x1_vec_load(&adjustedEnd)));
 
-    Vu0AddVectorXYZ(&adjustedStart, &adjustedStart, &normalOffset);
+    x1_vec_store(&adjustedStart, x1_vec_add_xyz(x1_vec_load(&adjustedStart), x1_vec_load(&normalOffset)));
 
-    Vu0AddVectorXYZ(&adjustedEnd, &adjustedEnd, &normalOffset);
+    x1_vec_store(&adjustedEnd, x1_vec_add_xyz(x1_vec_load(&adjustedEnd), x1_vec_load(&normalOffset)));
 
-    Vu0SubVectorXYZ(&endpointDelta, &adjustedEnd, &adjustedStart);
+    x1_vec_store(&endpointDelta, x1_vec_sub_xyz(x1_vec_load(&adjustedEnd), x1_vec_load(&adjustedStart)));
 
-    Vu0SubVectorXYZ(&pointFromStart, planePoint, &adjustedStart);
+    x1_vec_store(&pointFromStart, x1_vec_sub_xyz(x1_vec_load(planePoint), x1_vec_load(&adjustedStart)));
 
     return endpointDelta.x * pointFromStart.x + endpointDelta.y * pointFromStart.y + endpointDelta.z * pointFromStart.z;
 }
@@ -674,10 +668,10 @@ void x1_setup_occlusion(CullingVolume *volume, const StudioCamera *camera) {
     Vector4 corners[4];
     Vector4 origin;
 
-    Vu0ApplyMatrixXYZ(&corners[0], cameraTransform, &volume->cullingCorners[0]);
-    Vu0ApplyMatrixXYZ(&corners[1], cameraTransform, &volume->cullingCorners[1]);
-    Vu0ApplyMatrixXYZ(&corners[2], cameraTransform, &volume->cullingCorners[2]);
-    Vu0ApplyMatrixXYZ(&corners[3], cameraTransform, &volume->cullingCorners[3]);
+    x1_vec_apply_matrix_xyz(&corners[0], cameraTransform, &volume->cullingCorners[0]);
+    x1_vec_apply_matrix_xyz(&corners[1], cameraTransform, &volume->cullingCorners[1]);
+    x1_vec_apply_matrix_xyz(&corners[2], cameraTransform, &volume->cullingCorners[2]);
+    x1_vec_apply_matrix_xyz(&corners[3], cameraTransform, &volume->cullingCorners[3]);
 
     corners[0].z = -corners[0].z;
     corners[1].z = -corners[1].z;
@@ -722,7 +716,7 @@ s32 x1_check_occlusion(CullingVolume *volume, const StudioCamera *camera, const 
     float negativeW;
     s32 result;
 
-    Vu0ApplyMatrixXYZ(&viewPoint, cameraTransform, modelBounds);
+    x1_vec_apply_matrix_xyz(&viewPoint, cameraTransform, modelBounds);
 
     result = 0;
     negativeZ = -viewPoint.z;
@@ -943,198 +937,63 @@ void x1_xglCullingIgnoreOff(void) {
 void x1_xglCullingMapDebug(void) {}
 
 /*
- * Loads the two 4x4 clip matrices of a camera into VU0 registers: clip[0]'s rows
- * go to vf12..vf15 and clip[1]'s rows to vf16..vf19, in address order.
- *
- * The registers stay in VU0 state for _ModelCalcClip, _ModelCalcClipMat1 and
- * _ModelCalcClipMat2, which read them without reloading. Every nmlModelCalcClip*
- * wrapper calls this before its test.
+ * The clip test of a bounding sphere: center (x, y, z) and radius. The plane distances are
+ * x, y and z of clip[1] applied to the center as a point, then the same of clip[0]. The
+ * sphere is clipped (1) as soon as one distance is not below the radius, else 0.
  */
-static void _ModelCalcClipInit(const Matrix4 clip[2]) {
-    Vu0SetClipMatrices(clip);
+static s32 _ModelClipSphere(const Matrix4 clip[2], Vector4 center, float radius) {
+    for (int set = 1; set >= 0; set--) {
+        Vector4 distance = x1_vec_apply_point(clip[set], center);
+
+        if (!(distance.x < radius))
+            return 1;
+        if (!(distance.y < radius))
+            return 1;
+        if (!(distance.z < radius))
+            return 1;
+    }
+    return 0;
 }
 
 /*
  * _ModelCalcClipMat2: transform the bounding sphere at `model` (xyz centre,
  * w radius) by `matrix1` and then `matrix2` (each with its w row cleared) and
- * test it against the clip matrices _ModelCalcClipInit left in vf12..vf19.
+ * test it against the camera's clip matrices. The two matrices are combined
+ * first: row i of the product is matrix1 applied to row i of matrix2, whose
+ * lane w is 0 for rows 0 to 2, so those rows add matrix1's row 3 times zero.
  * Returns 1 as soon as one plane distance is not below the radius, else 0.
  */
-static s32 _ModelCalcClipMat2(const Vector4 *model, const Matrix4 *matrix1, const Matrix4 *matrix2) {
-    float radius;
-    float distance;
+static s32 _ModelCalcClipMat2(const Vector4 *model, const Matrix4 *matrix1, const Matrix4 *matrix2,
+                              const Matrix4 clip[2]) {
+    Matrix4 combined;
+    Vector4 center;
 
-    /* Transforms the sphere by both matrices, then tests the clip planes. */
-    x1_vu0_lqc2(10, model);
-    x1_vu0_lqc2(27, matrix1);
-    x1_vu0_lqc2(28, x1_offset_const(matrix1, 16));
-    x1_vu0_lqc2(29, x1_offset_const(matrix1, 32));
-    x1_vu0_lqc2(30, x1_offset_const(matrix1, 48));
-    x1_vu0_vclear(X1_VU0_W, 27);
-    x1_vu0_vclear(X1_VU0_W, 28);
-    x1_vu0_vclear(X1_VU0_W, 29);
-    x1_vu0_lqc2(20, matrix2);
-    x1_vu0_lqc2(21, x1_offset_const(matrix2, 16));
-    x1_vu0_lqc2(22, x1_offset_const(matrix2, 32));
-    x1_vu0_lqc2(23, x1_offset_const(matrix2, 48));
-    x1_vu0_vclear(X1_VU0_W, 20);
-    x1_vu0_vclear(X1_VU0_W, 21);
-    x1_vu0_vclear(X1_VU0_W, 22);
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 27, 20, X1_LANE_X);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 28, 20, X1_LANE_Y);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 29, 20, X1_LANE_Z);
-    x1_vu0_vmadd_bc(X1_VU0_XYZW, 20, 30, 20, X1_LANE_W);
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 27, 21, X1_LANE_X);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 28, 21, X1_LANE_Y);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 29, 21, X1_LANE_Z);
-    x1_vu0_vmadd_bc(X1_VU0_XYZW, 21, 30, 21, X1_LANE_W);
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 27, 22, X1_LANE_X);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 28, 22, X1_LANE_Y);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 29, 22, X1_LANE_Z);
-    x1_vu0_vmadd_bc(X1_VU0_XYZW, 22, 30, 22, X1_LANE_W);
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 27, 23, X1_LANE_X);
-    x1_vu0_vmove(X1_VU0_XYZW, 27, 20);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 28, 23, X1_LANE_Y);
-    x1_vu0_vmove(X1_VU0_XYZW, 28, 21);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 29, 23, X1_LANE_Z);
-    x1_vu0_vmove(X1_VU0_XYZW, 29, 22);
-    x1_vu0_vmadd_bc(X1_VU0_XYZW, 30, 30, 23, X1_LANE_W);
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 27, 10, X1_LANE_X);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 28, 10, X1_LANE_Y);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 29, 10, X1_LANE_Z);
-    x1_vu0_vmadd_bc(X1_VU0_XYZW, 20, 30, 0, X1_LANE_W);
-    x1_vu0_vadd_bc(X1_VU0_X, 2, 0, 10, X1_LANE_W);
-    radius = x1_bits_float(x1_vu0_qmfc2_word(2));
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 16, 20, X1_LANE_X);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 17, 20, X1_LANE_Y);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 18, 20, X1_LANE_Z);
-    x1_vu0_vmadd_bc(X1_VU0_XYZW, 9, 19, 0, X1_LANE_W);
-    distance = x1_bits_float(x1_vu0_qmfc2_word(9));
-    if (!(distance < radius))
-        return 1;
-    x1_vu0_vmr32(X1_VU0_XYZW, 9, 9);
-    distance = x1_bits_float(x1_vu0_qmfc2_word(9));
-    if (!(distance < radius))
-        return 1;
-    x1_vu0_vmr32(X1_VU0_XYZW, 9, 9);
-    distance = x1_bits_float(x1_vu0_qmfc2_word(9));
-    if (!(distance < radius))
-        return 1;
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 12, 20, X1_LANE_X);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 13, 20, X1_LANE_Y);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 14, 20, X1_LANE_Z);
-    x1_vu0_vmadd_bc(X1_VU0_XYZW, 9, 15, 0, X1_LANE_W);
-    distance = x1_bits_float(x1_vu0_qmfc2_word(9));
-    if (!(distance < radius))
-        return 1;
-    x1_vu0_vmr32(X1_VU0_XYZW, 9, 9);
-    distance = x1_bits_float(x1_vu0_qmfc2_word(9));
-    if (!(distance < radius))
-        return 1;
-    x1_vu0_vmr32(X1_VU0_XYZW, 9, 9);
-    distance = x1_bits_float(x1_vu0_qmfc2_word(9));
-    if (!(distance < radius))
-        return 1;
-    return 0;
+    for (int i = 0; i < 4; i++) {
+        Vector4 row = x1_vec_row(*matrix2, i);
+
+        if (i < 3)
+            row.w = 0.0f;
+        x1_vec_set_row(combined, i, x1_vec_apply(*matrix1, row));
+    }
+    center = x1_vec_apply_point(combined, *model);
+    return _ModelClipSphere(clip, center, 0.0f + model->w);
 }
 
 /*
  * _ModelCalcClipMat1: the same test after one transform by `matrix`.
  */
-static s32 _ModelCalcClipMat1(const Vector4 *model, const Matrix4 *matrix) {
-    float radius;
-    float distance;
+static s32 _ModelCalcClipMat1(const Vector4 *model, const Matrix4 *matrix, const Matrix4 clip[2]) {
+    Vector4 center = x1_vec_apply_point(*matrix, *model);
 
-    x1_vu0_lqc2(10, model);
-    x1_vu0_lqc2(27, matrix);
-    x1_vu0_lqc2(28, x1_offset_const(matrix, 16));
-    x1_vu0_lqc2(29, x1_offset_const(matrix, 32));
-    x1_vu0_lqc2(30, x1_offset_const(matrix, 48));
-    x1_vu0_vclear(X1_VU0_W, 27);
-    x1_vu0_vclear(X1_VU0_W, 28);
-    x1_vu0_vclear(X1_VU0_W, 29);
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 27, 10, X1_LANE_X);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 28, 10, X1_LANE_Y);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 29, 10, X1_LANE_Z);
-    x1_vu0_vmadd_bc(X1_VU0_XYZW, 20, 30, 0, X1_LANE_W);
-    x1_vu0_vadd_bc(X1_VU0_X, 2, 0, 10, X1_LANE_W);
-    radius = x1_bits_float(x1_vu0_qmfc2_word(2));
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 16, 20, X1_LANE_X);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 17, 20, X1_LANE_Y);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 18, 20, X1_LANE_Z);
-    x1_vu0_vmadd_bc(X1_VU0_XYZW, 9, 19, 0, X1_LANE_W);
-    distance = x1_bits_float(x1_vu0_qmfc2_word(9));
-    if (!(distance < radius))
-        return 1;
-    x1_vu0_vmr32(X1_VU0_XYZW, 9, 9);
-    distance = x1_bits_float(x1_vu0_qmfc2_word(9));
-    if (!(distance < radius))
-        return 1;
-    x1_vu0_vmr32(X1_VU0_XYZW, 9, 9);
-    distance = x1_bits_float(x1_vu0_qmfc2_word(9));
-    if (!(distance < radius))
-        return 1;
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 12, 20, X1_LANE_X);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 13, 20, X1_LANE_Y);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 14, 20, X1_LANE_Z);
-    x1_vu0_vmadd_bc(X1_VU0_XYZW, 9, 15, 0, X1_LANE_W);
-    distance = x1_bits_float(x1_vu0_qmfc2_word(9));
-    if (!(distance < radius))
-        return 1;
-    x1_vu0_vmr32(X1_VU0_XYZW, 9, 9);
-    distance = x1_bits_float(x1_vu0_qmfc2_word(9));
-    if (!(distance < radius))
-        return 1;
-    x1_vu0_vmr32(X1_VU0_XYZW, 9, 9);
-    distance = x1_bits_float(x1_vu0_qmfc2_word(9));
-    if (!(distance < radius))
-        return 1;
-    return 0;
+    return _ModelClipSphere(clip, center, 0.0f + model->w);
 }
 
 /*
  * _ModelCalcClip: test the untransformed bounding sphere at `model` against
- * the six planes of the clip matrices in vf16..vf19 and vf12..vf15.
+ * the six planes of the camera's clip matrices.
  */
-static s32 _ModelCalcClip(const Vector4 *model) {
-    float radius;
-    float distance;
-
-    /* Tests the sphere against the planes in vf16..vf19, then those in vf12..vf15. */
-    x1_vu0_lqc2(10, model);
-    x1_vu0_vadd_bc(X1_VU0_X, 2, 0, 10, X1_LANE_W);
-    radius = x1_bits_float(x1_vu0_qmfc2_word(2));
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 16, 10, X1_LANE_X);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 17, 10, X1_LANE_Y);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 18, 10, X1_LANE_Z);
-    x1_vu0_vmadd_bc(X1_VU0_XYZW, 9, 19, 0, X1_LANE_W);
-    distance = x1_bits_float(x1_vu0_qmfc2_word(9));
-    if (!(distance < radius))
-        return 1;
-    x1_vu0_vmr32(X1_VU0_XYZW, 9, 9);
-    distance = x1_bits_float(x1_vu0_qmfc2_word(9));
-    if (!(distance < radius))
-        return 1;
-    x1_vu0_vmr32(X1_VU0_XYZW, 9, 9);
-    distance = x1_bits_float(x1_vu0_qmfc2_word(9));
-    if (!(distance < radius))
-        return 1;
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 12, 10, X1_LANE_X);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 13, 10, X1_LANE_Y);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 14, 10, X1_LANE_Z);
-    x1_vu0_vmadd_bc(X1_VU0_XYZW, 9, 15, 0, X1_LANE_W);
-    distance = x1_bits_float(x1_vu0_qmfc2_word(9));
-    if (!(distance < radius))
-        return 1;
-    x1_vu0_vmr32(X1_VU0_XYZW, 9, 9);
-    distance = x1_bits_float(x1_vu0_qmfc2_word(9));
-    if (!(distance < radius))
-        return 1;
-    x1_vu0_vmr32(X1_VU0_XYZW, 9, 9);
-    distance = x1_bits_float(x1_vu0_qmfc2_word(9));
-    if (!(distance < radius))
-        return 1;
-    return 0;
+static s32 _ModelCalcClip(const Vector4 *model, const Matrix4 clip[2]) {
+    return _ModelClipSphere(clip, *model, 0.0f + model->w);
 }
 
 /* Returns nonzero when the model is clipped by the active camera's planes or its culling volumes. */
@@ -1143,8 +1002,7 @@ s32 x1_nmlModelCalcClip(const Vector4 *model) {
     const StudioCamera *camera = x1_xglStudioGetActiveCamera();
 
     if (camera != 0) {
-        _ModelCalcClipInit(camera->clipMatrices);
-        clip = _ModelCalcClip(model);
+        clip = _ModelCalcClip(model, camera->clipMatrices);
         clip |= x1_xglCullingCheck(camera, model);
         return clip;
     }
@@ -1155,8 +1013,7 @@ s32 x1_nmlModelCalcClipNoCulling(const Vector4 *model) {
     const StudioCamera *camera = x1_xglStudioGetActiveCamera();
 
     if (camera != 0) {
-        _ModelCalcClipInit(camera->clipMatrices);
-        return _ModelCalcClip(model);
+        return _ModelCalcClip(model, camera->clipMatrices);
     }
     return 0;
 }
@@ -1167,9 +1024,8 @@ s32 x1_nmlModelCalcClipMat1(const Vector4 *model, const Matrix4 *matrix) {
     const StudioCamera *camera = x1_xglStudioGetActiveCamera();
 
     if (camera != 0) {
-        Vu0ApplyMatrixXYZ(&bounds, matrix, model);
-        _ModelCalcClipInit(camera->clipMatrices);
-        clip = _ModelCalcClip(&bounds);
+        x1_vec_apply_matrix_xyz(&bounds, matrix, model);
+        clip = _ModelCalcClip(&bounds, camera->clipMatrices);
         clip |= x1_xglCullingCheck(camera, &bounds);
         return clip;
     }
@@ -1182,9 +1038,8 @@ s32 x1_nmlModelCalcClipMat2(const Vector4 *model, const Matrix4 *matrix1, const 
     const StudioCamera *camera = x1_xglStudioGetActiveCamera();
 
     if (camera != 0) {
-        Vu0ApplyMatrix2XYZ(&bounds, matrix1, matrix2, model);
-        _ModelCalcClipInit(camera->clipMatrices);
-        clip = _ModelCalcClip(&bounds);
+        x1_vec_apply_matrix2_xyz(&bounds, matrix1, matrix2, model);
+        clip = _ModelCalcClip(&bounds, camera->clipMatrices);
         clip |= x1_xglCullingCheck(camera, &bounds);
         return clip;
     }
@@ -1192,19 +1047,16 @@ s32 x1_nmlModelCalcClipMat2(const Vector4 *model, const Matrix4 *matrix1, const 
 }
 
 void x1_nmlModelCalcClipCam(const Vector4 *model, const StudioCamera *camera) {
-    _ModelCalcClipInit(camera->clipMatrices);
-    _ModelCalcClip(model);
+    _ModelCalcClip(model, camera->clipMatrices);
 }
 
 void x1_nmlModelCalcClipMat1Cam(const Vector4 *model, const Matrix4 *matrix, const StudioCamera *camera) {
-    _ModelCalcClipInit(camera->clipMatrices);
-    _ModelCalcClipMat1(model, matrix);
+    _ModelCalcClipMat1(model, matrix, camera->clipMatrices);
 }
 
 void x1_nmlModelCalcClipMat2Cam(const Vector4 *model, const Matrix4 *matrix1, const Matrix4 *matrix2,
                                 const StudioCamera *camera) {
-    _ModelCalcClipInit(camera->clipMatrices);
-    _ModelCalcClipMat2(model, matrix1, matrix2);
+    _ModelCalcClipMat2(model, matrix1, matrix2, camera->clipMatrices);
 }
 
 /* Same test as nmlModelCalcClip, for the studio camera selected by cameraIndex. */
@@ -1213,8 +1065,7 @@ s32 x1_nmlModelCalcClipStudio(const Vector4 *model, s32 cameraIndex) {
     const StudioCamera *camera = x1_xglStudioSelectGetActiveCamera(cameraIndex);
 
     if (camera != 0) {
-        _ModelCalcClipInit(camera->clipMatrices);
-        clip = _ModelCalcClip(model);
+        clip = _ModelCalcClip(model, camera->clipMatrices);
         clip |= x1_xglCullingCheck(camera, model);
     }
     return clip;
@@ -1237,9 +1088,8 @@ s32 x1_nmlModelCalcClipMat1AllCam(const Vector4 *model, const Matrix4 *matrix) {
             return 0;
         }
         if (x1_g_aSubWindow[i] != 0) {
-            Vu0ApplyMatrixXYZ(&bounds, matrix, model);
-            _ModelCalcClipInit(camera->clipMatrices);
-            clip = _ModelCalcClip(&bounds);
+            x1_vec_apply_matrix_xyz(&bounds, matrix, model);
+            clip = _ModelCalcClip(&bounds, camera->clipMatrices);
             clip |= x1_xglCullingCheck(camera, &bounds);
             if (clip == 0) {
                 clipped = 0;
@@ -1269,9 +1119,8 @@ s32 x1_nmlModelCalcClipMat2AllCam(const Vector4 *model, const Matrix4 *matrix1, 
             if (camera == 0) {
                 return 0;
             }
-            _ModelCalcClipInit(camera->clipMatrices);
-            Vu0ApplyMatrix2XYZ(&bounds, matrix1, matrix2, model);
-            clip = _ModelCalcClip(&bounds);
+            x1_vec_apply_matrix2_xyz(&bounds, matrix1, matrix2, model);
+            clip = _ModelCalcClip(&bounds, camera->clipMatrices);
             tested++;
             clipMask |= clip << i;
             total += clip;
@@ -1286,15 +1135,15 @@ s32 x1_nmlModelCalcClipMat2AllCam(const Vector4 *model, const Matrix4 *matrix1, 
 }
 
 void x1__ApplyMatrix33(Vector4 *destination, const Matrix4 matrix, const Vector4 *vector) {
-    Vu0ApplyMatrix33XYZ(destination, matrix, vector);
+    x1_vec_apply_matrix33_xyz(destination, matrix, vector);
 }
 
 void x1__ApplyMatrix(Vector4 *destination, Matrix4 matrix, const Vector4 *vector) {
-    Vu0ApplyMatrixXYZ(destination, matrix, vector);
+    x1_vec_apply_matrix_xyz(destination, matrix, vector);
 }
 
 void x1__ApplyMatrix2Mat(Vector4 *destination, const Matrix4 matrix1, const Matrix4 matrix2, const Vector4 *vector) {
-    Vu0ApplyMatrix2XYZ(destination, matrix1, matrix2, vector);
+    x1_vec_apply_matrix2_xyz(destination, matrix1, matrix2, vector);
 }
 
 /* Defined here, not with the data above: moving it before the functions that use it changes the original code or data

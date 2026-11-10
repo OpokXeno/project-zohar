@@ -18,16 +18,6 @@
  * it.
  */
 
-/* The bits of a 32-bit argument that the original passed in a general register. */
-#define X1_VU0_WORD_BITS(value)                                                                                        \
-    __extension__({                                                                                                    \
-        __typeof__(value) x1_word_value = (value);                                                                     \
-        uint32_t x1_word_bits;                                                                                         \
-        _Static_assert(sizeof(x1_word_value) == 4, "a general register argument is one 32-bit word");                  \
-        __builtin_memcpy(&x1_word_bits, &x1_word_value, 4);                                                            \
-        x1_word_bits;                                                                                                  \
-    })
-
 /*
  * Vector operations through vf2/vf3, the second operand loaded first (used
  * across the game code), and the four-lane difference through vf20/vf21.
@@ -198,9 +188,6 @@ static inline void x1_vu0_sef_quad_corners(float half_width, float half_height, 
  * vf27..vf30 and applies to the point (v.xyz, 1) in vf31: the sum of row 0 times x, row 1
  * times y, row 2 times z and row 3, accumulated in that order.
  *
- *   Vu0ApplyMatrixXYZ(d, m, v)      d.xyz = m * (v.xyz, 1), d.w = v.w
- *   Vu0ApplyMatrix33XYZ(d, m, v)    d.xyz = m (3x3) * v.xyz, d.w = v.w
- *   Vu0ApplyMatrix2XYZ(d, a, b, v)  d.xyz = b * (a * (v.xyz, 1)), d.w = v.w
  *   Vu0UnitMatrix(d)                m = identity
  *   Vu0SetOrigin(d)                 v = (0, 0, 0, 1)
  */
@@ -221,32 +208,6 @@ static inline void x1_vu0_transform_point_31(int mask) {
     x1_vu0_vmadd_bc(mask, 31, 30, 0, X1_LANE_W);
 }
 
-static inline void x1_vu0_apply_matrix_xyz(void *destination, const void *matrix, const void *vector) {
-    x1_vu0_lqc2(31, vector);
-    x1_vu0_load_matrix_27_30(matrix);
-    x1_vu0_transform_point_31(X1_VU0_XYZ);
-    x1_vu0_sqc2(31, destination);
-}
-
-static inline void x1_vu0_apply_matrix33_xyz(void *destination, const void *matrix, const void *vector) {
-    x1_vu0_lqc2(31, vector);
-    x1_vu0_load_matrix_27_30(matrix);
-    x1_vu0_vmula_bc(X1_VU0_XYZ, 27, 31, X1_LANE_X);
-    x1_vu0_vmadda_bc(X1_VU0_XYZ, 28, 31, X1_LANE_Y);
-    x1_vu0_vmadd_bc(X1_VU0_XYZ, 31, 29, 31, X1_LANE_Z);
-    x1_vu0_sqc2(31, destination);
-}
-
-static inline void x1_vu0_apply_matrix2_xyz(void *destination, const void *first, const void *second,
-                                            const void *vector) {
-    x1_vu0_lqc2(31, vector);
-    x1_vu0_load_matrix_27_30(first);
-    x1_vu0_transform_point_31(X1_VU0_XYZ);
-    x1_vu0_load_matrix_27_30(second);
-    x1_vu0_transform_point_31(X1_VU0_XYZ);
-    x1_vu0_sqc2(31, destination);
-}
-
 static inline void x1_vu0_unit_matrix(void *destination) {
     x1_vu0_vmr32(X1_VU0_XYZW, 1, 0);
     x1_vu0_vmr32(X1_VU0_XYZW, 2, 1);
@@ -260,15 +221,6 @@ static inline void x1_vu0_unit_matrix(void *destination) {
 static inline void x1_vu0_set_origin(void *destination) {
     x1_vu0_sqc2(0, destination);
 }
-
-#define Vu0ApplyMatrixXYZ(destination, matrix, vector)                                                                 \
-    x1_vu0_apply_matrix_xyz(X1_ADDRESS(destination), X1_ADDRESS(matrix), X1_ADDRESS(vector))
-
-#define Vu0ApplyMatrix33XYZ(destination, matrix, vector)                                                               \
-    x1_vu0_apply_matrix33_xyz(X1_ADDRESS(destination), X1_ADDRESS(matrix), X1_ADDRESS(vector))
-
-#define Vu0ApplyMatrix2XYZ(destination, first, second, vector)                                                         \
-    x1_vu0_apply_matrix2_xyz(X1_ADDRESS(destination), X1_ADDRESS(first), X1_ADDRESS(second), X1_ADDRESS(vector))
 
 #define Vu0UnitMatrix(destination) x1_vu0_unit_matrix(X1_ADDRESS(destination))
 
@@ -368,18 +320,13 @@ static inline float x1_vu0_distance_squared_xyz(const void *first, const void *s
     ((void)((result) = x1_vu0_distance_squared_xyz(X1_ADDRESS(first), X1_ADDRESS(second))))
 
 /*
- * VU0 micro subroutines: the routines of the resident microprogram, which x1_vecmath.c
- * provides. Sine and cosine are called at the byte addresses 0x20 and 0xe8: argument in
- * lane x of vf4, result in lane x of vf1. The cosine leaves the angle plus pi / 2 in vf4.
- * The others pass the address / 8 in the start address register and call that. The entry
- * addresses are the X1_VU0_MICRO_ values of x1_vecmath.h.
+ * VU0 micro subroutines: the sine and the cosine of the resident microprogram, which
+ * x1_vecmath.c provides, called at the byte addresses 0x20 and 0xe8: argument in lane x of
+ * vf4, result in lane x of vf1. The cosine leaves the angle plus pi / 2 in vf4. The other
+ * routines of the program are the plain functions of x1_vec.c.
  *
  *   Vu0Sin(r, x)                 r = sin(x)
  *   Vu0Cos(r, x)                 r = cos(x)
- *   Vu0CallMicro(a)              call
- *   Vu0CallMicroArgument(a, x)   vf4 = x (a general register word), call
- *   Vu0CallMicroVector(a, v)     vf4 = *v, call
- *   Vu0CallMicroResult(r, a, x)  vf4 = x, call, r = vf1 (a general register word)
  */
 
 static inline float x1_vu0_sin(float angle) {
@@ -394,46 +341,8 @@ static inline float x1_vu0_cos(float angle) {
     return x1_bits_float(x1_vu0_qmfc2_word(1));
 }
 
-/* The start address register keeps 16 bits. */
-static inline void x1_vu0_call_micro(uint32_t address) {
-    x1_vu0_cmsar0 = address & 0xFFFFu;
-    x1_vu0_micro_call((int)(x1_vu0_cmsar0 * 8));
-}
-
-static inline void x1_vu0_call_micro_argument(uint32_t address, uint32_t argument) {
-    x1_vu0_cmsar0 = address & 0xFFFFu;
-    x1_vu0_qmtc2_word(4, argument);
-    x1_vu0_micro_call((int)(x1_vu0_cmsar0 * 8));
-}
-
-static inline void x1_vu0_call_micro_vector(uint32_t address, const void *vector) {
-    x1_vu0_cmsar0 = address & 0xFFFFu;
-    x1_vu0_lqc2(4, vector);
-    x1_vu0_micro_call((int)(x1_vu0_cmsar0 * 8));
-}
-
-static inline uint32_t x1_vu0_call_micro_result(uint32_t address, uint32_t argument) {
-    x1_vu0_cmsar0 = address & 0xFFFFu;
-    x1_vu0_qmtc2_word(4, argument);
-    x1_vu0_micro_call((int)(x1_vu0_cmsar0 * 8));
-    return x1_vu0_qmfc2_word(1);
-}
-
 #define Vu0Sin(result, angle) ((void)((result) = x1_vu0_sin(angle)))
 
 #define Vu0Cos(result, angle) ((void)((result) = x1_vu0_cos(angle)))
-
-#define Vu0CallMicro(address) x1_vu0_call_micro(address)
-
-#define Vu0CallMicroArgument(address, argument) x1_vu0_call_micro_argument((address), X1_VU0_WORD_BITS(argument))
-
-#define Vu0CallMicroVector(address, vector) x1_vu0_call_micro_vector((address), X1_ADDRESS(vector))
-
-#define Vu0CallMicroResult(result, address, argument)                                                                  \
-    do {                                                                                                               \
-        uint32_t x1_micro_result = x1_vu0_call_micro_result((address), X1_VU0_WORD_BITS(argument));                    \
-        _Static_assert(sizeof(result) == 4, "a general register result is one 32-bit word");                           \
-        __builtin_memcpy(&(result), &x1_micro_result, 4);                                                              \
-    } while (0)
 
 #endif

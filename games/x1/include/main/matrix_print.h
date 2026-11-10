@@ -42,10 +42,11 @@ void x1_QUAT_interpL(float destination[4], const float first[4], const float sec
                      float second_weight);
 
 /*
- * The current matrix, held in the scaled form in four registers of the vector unit between
- * calls. The angles are radians, passed as the address of the bits of a float. Rzyx4s takes
- * three angles: the first about Z, the second about Y, the third about X.
+ * The current matrix of the CUR_MATRIX functions, held in the scaled form between calls.
+ * The angles are radians, passed as the address of the bits of a float. Rzyx4s takes three
+ * angles: the first about Z, the second about Y, the third about X.
  */
+extern Matrix4 x1_CurMatrix;
 void x1_CUR_MATRIX_Unit(void);
 void x1_CUR_MATRIX_Unit4s(void);
 void x1_CUR_MATRIX_Set(Matrix4 matrix);

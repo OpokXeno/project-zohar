@@ -51,9 +51,8 @@ void x1_xglVectorInterXYZ(float fraction, Vector4 *destination, const Vector4 *x
 float x1_xglVectorInner4(const Vector4 *left, const Vector4 *right);
 
 /*
- * xglMatrixStack*: the thin wrappers of the matrix stack routines of the resident VU0
- * microprogram. Each one passes its arguments in the registers of the unit and starts the
- * routine at its entry address, one of the X1_VU0_MICRO_ values of x1_vecmath.h.
+ * xglMatrixStack*: the matrix stack x1_xglMatrixStack (main/xgl_2.h), changed by the
+ * matrix routines of x1_vec.h.
  */
 void x1_xglMatrixStackRotV(const float axis[4], float angle);
 void x1_xglMatrixStackPushUnit(void);

@@ -25,7 +25,7 @@
 #include "main/outer_product.h"
 #include "main/transform_vector.h"
 #include "quadword.h"
-#include "vu0_macro.h"
+#include "x1_vec.h"
 #include "zohar/zrt.h"
 
 typedef struct XglCamera XglCamera;
@@ -363,28 +363,18 @@ static void test_sine_cosine(void) {
     CHECK(sine_far < 1.2e-5);
     CHECK(cosine_far < 1.2e-5);
 
-    /* Exact cases and the registers. */
+    /* Exact cases. */
     CHECK(x1_xglSin(0.0f) == 0.0f);
     CHECK(x1_xglSin(-0.5f) == -x1_xglSin(0.5f));
-    float result = 0.0f;
-    Vu0Sin(result, 0.75f);
+    float result = x1_vec_sin(0.75f);
     CHECK(close_to(result, sin(0.75), 2e-7));
-    CHECK(x1_vu0_vf[4][0] == 0.75f && x1_vu0_vf[1][0] == result);
-    Vu0Cos(result, -0.25f);
+    CHECK(result == x1_xglSin(0.75f));
+    result = x1_vec_cos(-0.25f);
     CHECK(close_to(result, cos(0.25), 2e-7));
-    /* The cosine leaves the angle plus a quarter turn in the argument register. */
-    CHECK(x1_vu0_vf[4][0] == -0.25f + 1.5707963268f);
-    /* n = 1 is odd: the routine negates. Integer register 1 holds n & 1 afterwards. */
-    (void)x1_xglSin(3.0f);
-    CHECK(x1_vu0_vi[1] == 1);
-    (void)x1_xglSin(6.0f);
-    CHECK(x1_vu0_vi[1] == 0);
-    /* The entries through the start address register. */
-    float by_address = 0.0f;
-    float angle = 1.25f;
-    Vu0CallMicroResult(by_address, X1_VU0_MICRO_SIN / 8, angle);
-    CHECK(by_address == x1_xglSin(1.25f));
-    CHECK(x1_vu0_cmsar0 == X1_VU0_MICRO_SIN / 8);
+    /* The cosine is the sine of the angle plus a quarter turn. */
+    CHECK(result == x1_vec_sin(-0.25f + 1.5707963268f));
+    /* n = 1 is odd: the result is negated, so sin(3) is positive and close to sin(3). */
+    CHECK(close_to(x1_xglSin(3.0f), sin(3.0), 3e-7) && close_to(x1_xglSin(6.0f), sin(6.0), 3e-7));
 
     /* The arc tangent of the math module, a polynomial as well. */
     double worst = 0.0;
@@ -583,14 +573,12 @@ static void test_matrix_stack(void) {
     x1_xglMatrixStackSave(saved);
     d_unit(expected);
     CHECK(mat_close(saved, expected, 0.0));
-    CHECK(x1_vu0_cmsar0 == X1_VU0_MICRO_MATRIX_STACK_UNIT / 8);
-    CHECK(x1_vu0_vi[14] == 0);
 
-    /* Load and save move the four registers of the current matrix. */
+    /* Load and save move the current matrix of the stack. */
     x1_xglMatrixStackLoad(sample_full);
     x1_xglMatrixStackSave(saved);
     CHECK(same_bits(saved, sample_full, sizeof(FMat)));
-    CHECK(same_bits(x1_vu0_vf[28], sample_full[0], 16) && same_bits(x1_vu0_vf[31], sample_full[3], 16));
+    CHECK(same_bits(x1_xglMatrixStack.current, sample_full, sizeof(FMat)));
 
     /* Multiply: the same operations as xglMatrixMul, so the same bits. */
     x1_xglMatrixStackLoad(sample_a);
@@ -631,7 +619,6 @@ static void test_matrix_stack(void) {
     x1_xglMatrixStackLoad(flat);
     x1_xglMatrixStackInverse();
     x1_xglMatrixStackSave(saved);
-    CHECK(x1_vu0_q == FLT_MAX);
     CHECK(saved[2][2] == FLT_MAX && saved[0][0] == 0.0f && saved[3][2] == -FLT_MAX);
     CHECK(saved[0][3] == 0.0f && saved[1][3] == 0.0f && saved[2][3] == 0.0f && saved[3][3] == 1.0f);
 
@@ -678,8 +665,6 @@ static void test_matrix_stack(void) {
     x1_xglMatrixStackLoad(sample_a);
     x1_xglMatrixStackRotZ(2.6f);
     x1_xglMatrixStackSave(saved);
-    /* The call of the cosine from the rotation left its return address in the link. */
-    CHECK(x1_vu0_vi[15] == (0x468 + 0x20) / 8 && x1_vu0_vi[14] == 0);
     d_rot_z(r, 2.6f);
     d_mul(expected, a, r);
     CHECK(mat_close(saved, expected, 2e-6));
@@ -701,11 +686,10 @@ static void test_matrix_stack(void) {
     x1_xglMatrixStackSave(saved);
     CHECK(close_to(saved[0][0], 0.0, 1e-6) && close_to(saved[0][1], 1.0, 1e-6) && close_to(saved[1][0], -1.0, 1e-6));
 
-    /* The frustum, from the planes in the data memory of the unit. */
+    /* The frustum. */
     x1_xglMatrixStackLoad(sample_a);
     x1_xglMatrixStackFrustum(-0.4f, 0.6f, -0.3f, 0.2f, 0.5f, 200.0f);
     x1_xglMatrixStackSave(saved);
-    CHECK(x1_vu0_data[X1_VU0_DATA_FRUSTUM_LOW][0] == -0.4f && x1_vu0_data[X1_VU0_DATA_FRUSTUM_HIGH][2] == 200.0f);
     d_frustum(r, -0.4f, 0.6f, -0.3f, 0.2f, 0.5f, 200.0f);
     d_mul(expected, a, r);
     CHECK(mat_close(saved, expected, 2e-6));
@@ -749,14 +733,14 @@ static void test_matrix_stack_push_pop(void) {
             for (int j = 0; j < 4; j++)
                 numbered[n][i][j] = (float)(n * 100 + i * 4 + j);
 
-    uint32_t base = x1_vu0_vi[13];
-    CHECK((base & 3) == 0 && base < 128);
+    unsigned int base = x1_xglMatrixStack.top;
+    CHECK(base < XGL_MATRIX_STACK_DEPTH);
 
     /* Three pushes and three pops, one of them of two matrices. */
     x1_xglMatrixStackLoad(numbered[0]);
     x1_xglMatrixStackPush();
-    CHECK(x1_vu0_vi[13] == ((base + 4) & 0x7c));
-    CHECK(same_bits(x1_vu0_data[base], numbered[0], sizeof(FMat)));
+    CHECK(x1_xglMatrixStack.top == ((base + 1) & 31));
+    CHECK(same_bits(x1_xglMatrixStack.entries[base], numbered[0], sizeof(FMat)));
     /* The push leaves the current matrix as it is. */
     x1_xglMatrixStackSave(saved);
     CHECK(same_bits(saved, numbered[0], sizeof(FMat)));
@@ -765,14 +749,14 @@ static void test_matrix_stack_push_pop(void) {
     x1_xglMatrixStackLoad(numbered[2]);
     x1_xglMatrixStackPush();
     x1_xglMatrixStackLoad(numbered[3]);
-    CHECK(x1_vu0_vi[13] == ((base + 12) & 0x7c));
+    CHECK(x1_xglMatrixStack.top == ((base + 3) & 31));
     x1_xglMatrixStackPop(1);
     x1_xglMatrixStackSave(saved);
     CHECK(same_bits(saved, numbered[2], sizeof(FMat)));
     x1_xglMatrixStackPop(2);
     x1_xglMatrixStackSave(saved);
     CHECK(same_bits(saved, numbered[0], sizeof(FMat)));
-    CHECK(x1_vu0_vi[13] == base);
+    CHECK(x1_xglMatrixStack.top == base);
 
     /* Push and unit. */
     x1_xglMatrixStackLoad(numbered[5]);
@@ -784,14 +768,14 @@ static void test_matrix_stack_push_pop(void) {
     x1_xglMatrixStackPop(1);
     x1_xglMatrixStackSave(saved);
     CHECK(same_bits(saved, numbered[5], sizeof(FMat)));
-    CHECK(x1_vu0_vi[13] == base);
+    CHECK(x1_xglMatrixStack.top == base);
 
     /* The stack is a ring of 32 matrices: the 33rd push lands on the first. */
     for (int n = 0; n < 33; n++) {
         x1_xglMatrixStackLoad(numbered[n]);
         x1_xglMatrixStackPush();
     }
-    CHECK(x1_vu0_vi[13] == ((base + 4) & 0x7c));
+    CHECK(x1_xglMatrixStack.top == ((base + 1) & 31));
     x1_xglMatrixStackPop(1);
     x1_xglMatrixStackSave(saved);
     CHECK(same_bits(saved, numbered[32], sizeof(FMat)));
@@ -803,9 +787,9 @@ static void test_matrix_stack_push_pop(void) {
     x1_xglMatrixStackSave(saved);
     CHECK(same_bits(saved, numbered[32], sizeof(FMat)));
     x1_xglMatrixStackPop(31);
-    CHECK(x1_vu0_vi[13] == ((base + 4) & 0x7c));
+    CHECK(x1_xglMatrixStack.top == ((base + 1) & 31));
     x1_xglMatrixStackPop(1);
-    CHECK(x1_vu0_vi[13] == base);
+    CHECK(x1_xglMatrixStack.top == base);
 }
 
 /* ---- Lights ---- */
@@ -993,9 +977,9 @@ static void test_camera(void) {
     /* A point straight ahead of the camera lands in the middle of the screen, with the
      * reciprocal of its distance as w. A point one unit to the right lands right of it. */
     Vec ahead = {0.0f, 1.0f, 0.0f, 1.0f}, right = {1.0f, 1.0f, 0.0f, 1.0f}, projected;
-    uint32_t stack_before = x1_vu0_vi[13];
+    unsigned int stack_before = x1_xglMatrixStack.top;
     float w = x1_xglRotTransPers(&projected, 0, &ahead, 0);
-    CHECK(x1_vu0_vi[13] == stack_before);
+    CHECK(x1_xglMatrixStack.top == stack_before);
     CHECK(int_bits(projected.x) == 2048 * 16 && int_bits(projected.y) == 2048 * 16);
     CHECK(close_to(w, 0.25, 1e-6) && w == projected.w);
     double z_clip = -(f + n) / (f - n) * -4.0 - 2.0 * f * n / (f - n);
@@ -1146,8 +1130,6 @@ int main(void) {
     /* Game threads run with rounding toward zero and without denormals. */
     zrt_float_mode_enter();
 
-    /* Register 0 is the constant. */
-    CHECK(x1_vu0_vf[0][0] == 0.0f && x1_vu0_vf[0][3] == 1.0f);
     x1_xglGeometryInit();
 
     test_sine_cosine();
@@ -1158,8 +1140,6 @@ int main(void) {
     test_lights();
     test_camera();
     test_geometry_files();
-
-    CHECK(x1_vu0_vf[0][0] == 0.0f && x1_vu0_vf[0][1] == 0.0f && x1_vu0_vf[0][2] == 0.0f && x1_vu0_vf[0][3] == 1.0f);
 
     printf("test_x1_math: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;

@@ -4,7 +4,7 @@
 #include "m_math.h"
 #include "main/m_math.h"
 #include "main/sdv.h"
-#include "vu0_macro.h"
+#include "x1_vec.h"
 
 #define MMATH_PI 3.1415927f
 #define MMATH_TWO_PI 6.283185f
@@ -53,181 +53,153 @@ float x1_MMathCalcRotFar(float first, float second) {
  * Evaluates a cubic Hermite curve at parameter t from the two tangents and two
  * endpoints, stores the result in destination and returns destination.
  *
- * The parameter goes to lane x of vf1. The powers of t and the four blending
- * weights are built in vf2, vf3 and vf5..vf8 before the operands are loaded.
+ * With p2 = (0 + t) * t and p3 = p2 * t the four weights are
+ *
+ *   first tangent   (p3 - 2 p2) + t
+ *   second tangent  p3 - p2
+ *   first endpoint  (2 p3 - 3 p2) + 1
+ *   second endpoint 3 p2 - 2 p3
+ *
+ * and the weighted sum is accumulated in that order on x, y and z. Lane w becomes 1.
  */
 float *x1_MMathCalcHermite(float *destination, float parameter, HermiteVector *tangent_first,
                            HermiteVector *tangent_second, HermiteVector *endpoint_first,
                            HermiteVector *endpoint_second) {
-    x1_vu0_qmtc2_word(1, x1_float_bits(parameter));
-    x1_vu0_vadd_bc(X1_VU0_XYZ, 2, 0, 1, X1_LANE_X);
-    x1_vu0_vmul_bc(X1_VU0_XYZ, 2, 2, 1, X1_LANE_X);
-    x1_vu0_vmul_bc(X1_VU0_Y, 2, 2, 1, X1_LANE_X);
-    x1_vu0_vadd_bc(X1_VU0_XYZW, 3, 0, 0, X1_LANE_W);
-    x1_vu0_vadd_bc(X1_VU0_XYZW, 3, 3, 0, X1_LANE_W);
-    x1_vu0_vmr32(X1_VU0_XYZW, 3, 3);
-    x1_vu0_vmul(X1_VU0_XYZ, 3, 3, 2);
-    x1_vu0_vsub_bc(X1_VU0_Y, 5, 3, 3, X1_LANE_Z);
-    x1_vu0_vadd_bc(X1_VU0_Y, 5, 5, 0, X1_LANE_W);
-    x1_vu0_vsub_bc(X1_VU0_Z, 6, 3, 3, X1_LANE_Y);
-    x1_vu0_vsub_bc(X1_VU0_Y, 7, 2, 3, X1_LANE_X);
-    x1_vu0_vadd_bc(X1_VU0_Y, 7, 7, 1, X1_LANE_X);
-    x1_vu0_vsub_bc(X1_VU0_Y, 8, 2, 2, X1_LANE_X);
-    x1_vu0_lqc2(1, tangent_first);
-    x1_vu0_lqc2(2, tangent_second);
-    x1_vu0_lqc2(3, endpoint_first);
-    x1_vu0_lqc2(4, endpoint_second);
-    x1_vu0_vmula_bc(X1_VU0_XYZ, 1, 7, X1_LANE_Y);
-    x1_vu0_vmadda_bc(X1_VU0_XYZ, 2, 8, X1_LANE_Y);
-    x1_vu0_vmadda_bc(X1_VU0_XYZ, 3, 5, X1_LANE_Y);
-    x1_vu0_vmadd_bc(X1_VU0_XYZ, 1, 4, 6, X1_LANE_Z);
-    x1_vu0_vmove(X1_VU0_W, 1, 0);
-    x1_vu0_sqc2(1, destination);
+    float square = (0.0f + parameter) * parameter;
+    float cube = square * parameter;
+    float twice_cube = 2.0f * cube;
+    float twice_square = 2.0f * square;
+    float thrice_square = 3.0f * square;
+    float weight_first_endpoint = (twice_cube - thrice_square) + 1.0f;
+    float weight_second_endpoint = thrice_square - twice_cube;
+    float weight_first_tangent = (cube - twice_square) + parameter;
+    float weight_second_tangent = cube - square;
+    Vector4 t1 = x1_vec_load(tangent_first);
+    Vector4 t2 = x1_vec_load(tangent_second);
+    Vector4 e1 = x1_vec_load(endpoint_first);
+    Vector4 e2 = x1_vec_load(endpoint_second);
+    Vector4 result;
+
+    result.x = t1.x * weight_first_tangent + t2.x * weight_second_tangent + e1.x * weight_first_endpoint +
+               e2.x * weight_second_endpoint;
+    result.y = t1.y * weight_first_tangent + t2.y * weight_second_tangent + e1.y * weight_first_endpoint +
+               e2.y * weight_second_endpoint;
+    result.z = t1.z * weight_first_tangent + t2.z * weight_second_tangent + e1.z * weight_first_endpoint +
+               e2.z * weight_second_endpoint;
+    result.w = 1.0f;
+    x1_vec_store(destination, result);
     return destination;
 }
 
+/*
+ * The tangents of a Catmull-Rom segment: half the difference of the points around each
+ * endpoint, on x, y and z.
+ *
+ * The original stored whole registers whose lane w it had not written, so lane w of the
+ * tangents received what earlier code had left there. The port leaves lane w of the
+ * tangents as it was. No reader uses it: the Hermite evaluation reads x, y and z only.
+ */
 void x1_MMathCalcHermitePrm(HermiteVector *tangent_start, HermiteVector *tangent_end, const HermiteVector *point_prev,
                             const HermiteVector *point_start, const HermiteVector *point_end,
                             const HermiteVector *point_next) {
-    x1_vu0_lqc2(1, point_prev);
-    x1_vu0_lqc2(2, point_start);
-    x1_vu0_lqc2(3, point_end);
-    x1_vu0_lqc2(4, point_next);
-    x1_vu0_viaddi(5, 0, 8);
-    x1_vu0_vmfir(X1_VU0_X, 5, 5);
-    x1_vu0_vitof(X1_VU0_X, 5, 5, 4);
-    x1_vu0_vsub(X1_VU0_XYZ, 6, 3, 1);
-    x1_vu0_vsub(X1_VU0_XYZ, 7, 4, 2);
-    x1_vu0_vmul_bc(X1_VU0_XYZ, 6, 6, 5, X1_LANE_X);
-    x1_vu0_vmul_bc(X1_VU0_XYZ, 7, 7, 5, X1_LANE_X);
-    x1_vu0_sqc2(6, tangent_start);
-    x1_vu0_sqc2(7, tangent_end);
+    Vector4 prev = x1_vec_load(point_prev);
+    Vector4 start = x1_vec_load(point_start);
+    Vector4 end = x1_vec_load(point_end);
+    Vector4 next = x1_vec_load(point_next);
+    /* 8 as an integer with 4 fraction bits. */
+    float half = x1_vec_from_fixed(8, 4);
+    Vector4 first = x1_vec_scale_xyz(x1_vec_sub_xyz(end, prev), half);
+    Vector4 second = x1_vec_scale_xyz(x1_vec_sub_xyz(next, start), half);
+
+    tangent_start->x = first.x;
+    tangent_start->y = first.y;
+    tangent_start->z = first.z;
+    tangent_end->x = second.x;
+    tangent_end->y = second.y;
+    tangent_end->z = second.z;
 }
 
 void *x1_MMathDeg2RadVector(void *destination, const Vector4 *source) {
-    x1_vu0_qmtc2_word(1, x1_float_bits(0.017453292f));
-    x1_vu0_lqc2(2, source);
-    x1_vu0_vmul_bc(X1_VU0_XYZ, 2, 2, 1, X1_LANE_X);
-    x1_vu0_sqc2(2, destination);
+    x1_vec_store(destination, x1_vec_scale_xyz(x1_vec_load(source), 0.017453292f));
     return destination;
 }
 
+/* The source holds integers in x, y and z. Lane w is copied bit for bit. */
 void *x1_MMathDeg2RadVectorI(void *destination, const Vector4 *source) {
-    x1_vu0_qmtc2_word(1, x1_float_bits(0.017453292f));
-    x1_vu0_lqc2(2, source);
-    x1_vu0_vitof(X1_VU0_XYZ, 2, 2, 0);
-    x1_vu0_vmul_bc(X1_VU0_XYZ, 2, 2, 1, X1_LANE_X);
-    x1_vu0_sqc2(2, destination);
+    Vector4 value = x1_vec_load(source);
+
+    value.x = x1_vec_from_fixed(x1_vec_lane_int(value.x), 0) * 0.017453292f;
+    value.y = x1_vec_from_fixed(x1_vec_lane_int(value.y), 0) * 0.017453292f;
+    value.z = x1_vec_from_fixed(x1_vec_lane_int(value.z), 0) * 0.017453292f;
+    x1_vec_store(destination, value);
     return destination;
 }
 
 void *x1_MMathRad2DegVector(void *destination, const Vector4 *source) {
-    x1_vu0_qmtc2_word(1, x1_float_bits(57.29578f));
-    x1_vu0_lqc2(2, source);
-    x1_vu0_vmul_bc(X1_VU0_XYZ, 2, 2, 1, X1_LANE_X);
-    x1_vu0_sqc2(2, destination);
+    x1_vec_store(destination, x1_vec_scale_xyz(x1_vec_load(source), 57.29578f));
     return destination;
 }
 
+/* The destination receives integers in x, y and z. Lane w is copied bit for bit. */
 void *x1_MMathRad2DegVectorI(void *destination, const Vector4 *source) {
-    x1_vu0_qmtc2_word(1, x1_float_bits(57.29578f));
-    x1_vu0_lqc2(2, source);
-    x1_vu0_vmul_bc(X1_VU0_XYZ, 2, 2, 1, X1_LANE_X);
-    x1_vu0_vftoi(X1_VU0_XYZ, 2, 2, 0);
-    x1_vu0_sqc2(2, destination);
+    Vector4 value = x1_vec_load(source);
+
+    value.x = x1_vec_int_lane(x1_vec_to_fixed(value.x * 57.29578f, 0));
+    value.y = x1_vec_int_lane(x1_vec_to_fixed(value.y * 57.29578f, 0));
+    value.z = x1_vec_int_lane(x1_vec_to_fixed(value.z * 57.29578f, 0));
+    x1_vec_store(destination, value);
     return destination;
 }
 
+/* x, y and z of source divided by their length, and w = 1. */
 void *x1_MMathNormalizeVector2(void *destination, const Vector4 *source) {
-    x1_vu0_lqc2(1, source);
-    x1_vu0_vmul(X1_VU0_XYZ, 2, 1, 1);
-    x1_vu0_vadd_bc(X1_VU0_X, 2, 2, 2, X1_LANE_Y);
-    x1_vu0_vadd_bc(X1_VU0_X, 2, 2, 2, X1_LANE_Z);
-    x1_vu0_vrsqrt(0, X1_LANE_W, 2, X1_LANE_X);
-    x1_vu0_vmove(X1_VU0_W, 2, 0);
-    x1_vu0_vmulq(X1_VU0_XYZ, 2, 1);
-    x1_vu0_sqc2(2, destination);
+    x1_vec_store(destination, x1_vec_with_w(x1_vec_normalize_xyz(*source), 1.0f));
     return destination;
 }
 
+/* The lengths are moved by a sum with zero, as the original moved the square root out of
+ * its quotient register. */
 float x1_MMathCalcLength(const Vector4 *vector) {
-    float result;
-    x1_vu0_lqc2(1, vector);
-    x1_vu0_vmul(X1_VU0_XYZ, 1, 1, 1);
-    x1_vu0_vadd_bc(X1_VU0_X, 1, 1, 1, X1_LANE_Y);
-    x1_vu0_vadd_bc(X1_VU0_X, 1, 1, 1, X1_LANE_Z);
-    x1_vu0_vsqrt(1, X1_LANE_X);
-    x1_vu0_vaddq(X1_VU0_X, 1, 0);
-    result = x1_bits_float(x1_vu0_qmfc2_word(1));
-    return result;
+    return 0.0f + x1_vec_length_xyz(*vector);
 }
 
 float x1_MMathCalcLengthXY(const Vector4 *vector) {
-    float result;
-    x1_vu0_lqc2(1, vector);
-    x1_vu0_vmul(X1_VU0_X | X1_VU0_Y, 1, 1, 1);
-    x1_vu0_vadd_bc(X1_VU0_X, 1, 1, 1, X1_LANE_Y);
-    x1_vu0_vsqrt(1, X1_LANE_X);
-    x1_vu0_vaddq(X1_VU0_X, 1, 0);
-    result = x1_bits_float(x1_vu0_qmfc2_word(1));
-    return result;
+    float x = vector->x * vector->x;
+    float y = vector->y * vector->y;
+
+    return 0.0f + x1_vec_root(x + y);
 }
 
 float x1_MMathCalcLengthXZ(const Vector4 *vector) {
-    float result;
-    x1_vu0_lqc2(1, vector);
-    x1_vu0_vmul(X1_VU0_X | X1_VU0_Z, 1, 1, 1);
-    x1_vu0_vadd_bc(X1_VU0_X, 1, 1, 1, X1_LANE_Z);
-    x1_vu0_vsqrt(1, X1_LANE_X);
-    x1_vu0_vaddq(X1_VU0_X, 1, 0);
-    result = x1_bits_float(x1_vu0_qmfc2_word(1));
-    return result;
+    float x = vector->x * vector->x;
+    float z = vector->z * vector->z;
+
+    return 0.0f + x1_vec_root(x + z);
 }
 
 float x1_MMathCalcLengthYZ(const Vector4 *vector) {
-    float result;
-    x1_vu0_lqc2(1, vector);
-    x1_vu0_vmul(X1_VU0_Y | X1_VU0_Z, 1, 1, 1);
-    x1_vu0_vadd_bc(X1_VU0_Y, 1, 1, 1, X1_LANE_Z);
-    x1_vu0_vsqrt(1, X1_LANE_Y);
-    x1_vu0_vaddq(X1_VU0_X, 1, 0);
-    result = x1_bits_float(x1_vu0_qmfc2_word(1));
-    return result;
+    float y = vector->y * vector->y;
+    float z = vector->z * vector->z;
+
+    return 0.0f + x1_vec_root(y + z);
 }
 
 float x1_MMathCalcDist(const Vector4 *first, const Vector4 *second) {
-    float result;
-    x1_vu0_lqc2(1, first);
-    x1_vu0_lqc2(2, second);
-    x1_vu0_vsub(X1_VU0_XYZ, 1, 2, 1);
-    x1_vu0_vmul(X1_VU0_XYZ, 1, 1, 1);
-    x1_vu0_vadd_bc(X1_VU0_X, 1, 1, 1, X1_LANE_Y);
-    x1_vu0_vadd_bc(X1_VU0_X, 1, 1, 1, X1_LANE_Z);
-    x1_vu0_vsqrt(1, X1_LANE_X);
-    x1_vu0_vaddq(X1_VU0_X, 1, 0);
-    result = x1_bits_float(x1_vu0_qmfc2_word(1));
-    return result;
+    return 0.0f + x1_vec_length_xyz(x1_vec_sub_xyz(*second, *first));
 }
 
 float x1_MMathCalcDistXZ(const Vector4 *first, const Vector4 *second) {
-    float result;
-    x1_vu0_lqc2(1, first);
-    x1_vu0_lqc2(2, second);
-    x1_vu0_vsub(X1_VU0_X | X1_VU0_Z, 1, 2, 1);
-    x1_vu0_vmul(X1_VU0_X | X1_VU0_Z, 1, 1, 1);
-    x1_vu0_vadd_bc(X1_VU0_X, 1, 1, 1, X1_LANE_Z);
-    x1_vu0_vsqrt(1, X1_LANE_X);
-    x1_vu0_vaddq(X1_VU0_X, 1, 0);
-    result = x1_bits_float(x1_vu0_qmfc2_word(1));
-    return result;
+    float x = second->x - first->x;
+    float z = second->z - first->z;
+    float xx = x * x;
+    float zz = z * z;
+
+    return 0.0f + x1_vec_root(xx + zz);
 }
 
 /* Stores the normalized vector from source to target in destination and returns it. */
 Vector4 *x1_MMathCalcDirVector(Vector4 *destination, const Vector4 *source, const Vector4 *target) {
-    x1_vu0_lqc2(1, source);
-    x1_vu0_lqc2(2, target);
-    x1_vu0_vsub(X1_VU0_XYZ, 2, 2, 1);
-    x1_vu0_sqc2(2, destination);
+    *destination = x1_vec_sub_xyz(*target, *source);
     return x1_MMathNormalizeVector2(destination, destination);
 }
 
@@ -242,22 +214,19 @@ float x1_MMathCalcDir(const Vector4 *from, const Vector4 *to) {
  */
 Vector4 *x1_MMathCalcAngle(Vector4 *out, Vector4 *source, Vector4 *target) {
     Vector4 difference;
-    float lengthXZ = 0.0f;
+    float xx;
+    float zz;
+    float lengthXZ;
 
     if (source == NULL)
         source = (Vector4 *)&x1_McMathUnitVector;
     if (target == NULL)
         target = (Vector4 *)&x1_McMathUnitVector;
-    x1_vu0_lqc2(1, source);
-    x1_vu0_lqc2(2, target);
-    x1_vu0_vsub(X1_VU0_XYZ, 3, 2, 1);
-    x1_vu0_vmul(X1_VU0_X | X1_VU0_Z, 4, 3, 3);
-    x1_vu0_vadd_bc(X1_VU0_X, 4, 4, 4, X1_LANE_Z);
-    x1_vu0_vsqrt(4, X1_LANE_X);
-    x1_vu0_sqc2(3, &difference);
-    x1_vu0_sqc2(0, out);
-    x1_vu0_vaddq(X1_VU0_X, 1, 0);
-    lengthXZ = x1_bits_float(x1_vu0_qmfc2_word(1));
+    difference = x1_vec_sub_xyz(*target, *source);
+    xx = difference.x * difference.x;
+    zz = difference.z * difference.z;
+    lengthXZ = 0.0f + x1_vec_root(xx + zz);
+    *out = x1_vec_origin();
 
     out->x = x1_srsAtan2(difference.y, lengthXZ);
     out->y = x1_srsAtan2(difference.x, difference.z);
@@ -267,161 +236,126 @@ Vector4 *x1_MMathCalcAngle(Vector4 *out, Vector4 *source, Vector4 *target) {
 /* Like MMathCalcAngle, with the x and z offsets negated. */
 Vector4 *x1_MMathCalcAngleCam(Vector4 *out, Vector4 *source, Vector4 *target) {
     Vector4 difference;
-    float lengthXZ = 0.0f;
+    float xx;
+    float zz;
+    float lengthXZ;
 
     if (source == NULL)
         source = (Vector4 *)&x1_McMathUnitVector;
     if (target == NULL)
         target = (Vector4 *)&x1_McMathUnitVector;
-    x1_vu0_lqc2(1, source);
-    x1_vu0_lqc2(2, target);
-    x1_vu0_vsub(X1_VU0_XYZ, 3, 1, 2);
-    x1_vu0_vmul(X1_VU0_X | X1_VU0_Z, 4, 3, 3);
-    x1_vu0_vadd_bc(X1_VU0_X, 4, 4, 4, X1_LANE_Z);
-    x1_vu0_vsqrt(4, X1_LANE_X);
-    x1_vu0_vsub(X1_VU0_Y, 3, 2, 1);
-    x1_vu0_sqc2(3, &difference);
-    x1_vu0_sqc2(0, out);
-    x1_vu0_vaddq(X1_VU0_X, 1, 0);
-    lengthXZ = x1_bits_float(x1_vu0_qmfc2_word(1));
+    difference = x1_vec_sub_xyz(*source, *target);
+    xx = difference.x * difference.x;
+    zz = difference.z * difference.z;
+    lengthXZ = 0.0f + x1_vec_root(xx + zz);
+    difference.y = target->y - source->y;
+    *out = x1_vec_origin();
 
     out->x = x1_srsAtan2(difference.y, lengthXZ);
     out->y = x1_srsAtan2(difference.x, difference.z);
     return out;
 }
 
+/* offset turned about the Y axis by the cosine and the sine: (x c + (0 + z) s, y,
+ * z c + (0 - x) s). */
+static Vector4 mmathTurnY(Vector4 offset, float cosine, float sine) {
+    Vector4 turned = offset;
+
+    turned.x = offset.x * cosine + (0.0f + offset.z) * sine;
+    turned.z = offset.z * cosine + (0.0f - offset.x) * sine;
+    return turned;
+}
+
 /* Stores base plus offset rotated about the Y axis by angle into destination. */
 Vector4 *x1_MMathAddRotateVectorY(Vector4 *destination, float angle, const Vector4 *base, const Vector4 *offset) {
-    x1_vu0_qmtc2_word(6, x1_float_bits(angle));
-    x1_vu0_vmove(X1_VU0_X, 4, 6);
-    x1_vu0_micro_call(X1_VU0_MICRO_COS);
-    x1_vu0_vmove(X1_VU0_X, 5, 1);
-    x1_vu0_vmove(X1_VU0_X, 4, 6);
-    x1_vu0_micro_call(X1_VU0_MICRO_SIN);
-    x1_vu0_vmove(X1_VU0_X, 6, 1);
-    x1_vu0_lqc2(2, base);
-    x1_vu0_lqc2(3, offset);
-    x1_vu0_vadd_bc(X1_VU0_X, 4, 0, 3, X1_LANE_Z);
-    x1_vu0_vsub_bc(X1_VU0_Z, 4, 0, 3, X1_LANE_X);
-    x1_vu0_vmula_bc(X1_VU0_X | X1_VU0_Z, 3, 5, X1_LANE_X);
-    x1_vu0_vmadd_bc(X1_VU0_X | X1_VU0_Z, 3, 4, 6, X1_LANE_X);
-    x1_vu0_vadd(X1_VU0_XYZ, 2, 2, 3);
-    x1_vu0_sqc2(2, destination);
+    float cosine = x1_vec_cos(angle);
+    float sine = x1_vec_sin(angle);
+
+    *destination = x1_vec_add_xyz(*base, mmathTurnY(*offset, cosine, sine));
     return destination;
 }
 
+/*
+ * The point at distance second.w from first in the direction of the angles (second.x,
+ * first.w + second.y): with a = 0 + (first.w + second.y) and b = second.x,
+ * first + (sin a cos b, 0 + sin b, (0 + cos a) cos b) * second.w on x, y and z.
+ */
 Vector4 *x1_MMathCalcOffset(Vector4 *destination, const Vector4 *first, const Vector4 *second) {
-    x1_vu0_lqc2(5, first);
-    x1_vu0_lqc2(6, second);
-    x1_vu0_vadd_bc(X1_VU0_W, 7, 5, 6, X1_LANE_Y);
-    x1_vu0_vadd_bc(X1_VU0_X, 4, 0, 7, X1_LANE_W);
-    x1_vu0_micro_call(X1_VU0_MICRO_COS);
-    x1_vu0_vadd_bc(X1_VU0_Z, 7, 0, 1, X1_LANE_X);
-    x1_vu0_vadd_bc(X1_VU0_X, 4, 0, 7, X1_LANE_W);
-    x1_vu0_micro_call(X1_VU0_MICRO_SIN);
-    x1_vu0_vmove(X1_VU0_X, 7, 1);
-    x1_vu0_vmove(X1_VU0_X, 4, 6);
-    x1_vu0_micro_call(X1_VU0_MICRO_SIN);
-    x1_vu0_vadd_bc(X1_VU0_Y, 7, 0, 1, X1_LANE_X);
-    x1_vu0_vmove(X1_VU0_X, 4, 6);
-    x1_vu0_micro_call(X1_VU0_MICRO_COS);
-    x1_vu0_vmul_bc(X1_VU0_X | X1_VU0_Z, 7, 7, 1, X1_LANE_X);
-    x1_vu0_vmula_bc(X1_VU0_XYZ, 7, 6, X1_LANE_W);
-    x1_vu0_vmadd_bc(X1_VU0_XYZ, 5, 5, 0, X1_LANE_W);
-    x1_vu0_sqc2(5, destination);
+    float heading = 0.0f + (first->w + second->y);
+    float pitch_cosine;
+    Vector4 direction;
+
+    direction.z = 0.0f + x1_vec_cos(heading);
+    direction.x = x1_vec_sin(heading);
+    direction.y = 0.0f + x1_vec_sin(second->x);
+    pitch_cosine = x1_vec_cos(second->x);
+    direction.x = direction.x * pitch_cosine;
+    direction.z = direction.z * pitch_cosine;
+    direction.w = 0.0f;
+    *destination = x1_vec_add_xyz(*first, x1_vec_scale_xyz(direction, second->w));
     return destination;
 }
 
+/* first plus second turned about the Y axis by the angle 0 + first.w, on x, y and z. */
 Vector4 *x1_MMathCalcOffsetXYZ(Vector4 *destination, const Vector4 *first, const Vector4 *second) {
-    x1_vu0_lqc2(5, first);
-    x1_vu0_lqc2(6, second);
-    x1_vu0_vadd_bc(X1_VU0_X, 4, 0, 5, X1_LANE_W);
-    x1_vu0_micro_call(X1_VU0_MICRO_COS);
-    x1_vu0_vmove(X1_VU0_X, 7, 1);
-    x1_vu0_vadd_bc(X1_VU0_X, 4, 0, 5, X1_LANE_W);
-    x1_vu0_micro_call(X1_VU0_MICRO_SIN);
-    x1_vu0_vadd_bc(X1_VU0_X, 2, 0, 6, X1_LANE_Z);
-    x1_vu0_vsub_bc(X1_VU0_Z, 2, 0, 6, X1_LANE_X);
-    x1_vu0_vmula_bc(X1_VU0_X | X1_VU0_Z, 6, 7, X1_LANE_X);
-    x1_vu0_vmadd_bc(X1_VU0_X | X1_VU0_Z, 6, 2, 1, X1_LANE_X);
-    x1_vu0_vadd(X1_VU0_XYZ, 5, 5, 6);
-    x1_vu0_sqc2(5, destination);
+    float cosine = x1_vec_cos(0.0f + first->w);
+    float sine = x1_vec_sin(0.0f + first->w);
+
+    *destination = x1_vec_add_xyz(*first, mmathTurnY(*second, cosine, sine));
     return destination;
 }
 
 /* Stores (first - second) * scale in destination. */
 Vector4 *x1_MMathSubVectorMulS(Vector4 *destination, const Vector4 *first, const Vector4 *second, float scale) {
-    x1_vu0_qmtc2_word(3, x1_float_bits(scale));
-    x1_vu0_lqc2(1, first);
-    x1_vu0_lqc2(2, second);
-    x1_vu0_vsub(X1_VU0_XYZ, 1, 1, 2);
-    x1_vu0_vmul_bc(X1_VU0_XYZ, 1, 1, 3, X1_LANE_X);
-    x1_vu0_sqc2(1, destination);
+    *destination = x1_vec_scale_xyz(x1_vec_sub_xyz(*first, *second), scale);
     return destination;
 }
 
-/* Stores (first - second) / scale in destination. */
+/* Stores (first - second) / scale in destination, as a product with the reciprocal. */
 Vector4 *x1_MMathSubVectorDivS(Vector4 *destination, const Vector4 *first, const Vector4 *second, float scale) {
-    x1_vu0_qmtc2_word(3, x1_float_bits(scale));
-    x1_vu0_lqc2(1, first);
-    x1_vu0_vdiv(0, X1_LANE_W, 3, X1_LANE_X);
-    x1_vu0_lqc2(2, second);
-    x1_vu0_vsub(X1_VU0_XYZ, 1, 1, 2);
-    x1_vu0_vmulq(X1_VU0_XYZ, 1, 1);
-    x1_vu0_sqc2(1, destination);
+    *destination = x1_vec_scale_xyz(x1_vec_sub_xyz(*first, *second), x1_vec_quotient(1.0f, scale));
     return destination;
 }
 
 /* Stores the component-wise quotient first / second in destination; w is copied from first. */
 Vector4 *x1_MMathDivVector(Vector4 *destination, const Vector4 *first, const Vector4 *second) {
-    x1_vu0_lqc2(1, first);
-    x1_vu0_lqc2(2, second);
-    x1_vu0_vdiv(1, X1_LANE_X, 2, X1_LANE_X);
-    x1_vu0_vmove(X1_VU0_W, 3, 1);
-    x1_vu0_vaddq(X1_VU0_X, 3, 0);
-    x1_vu0_vdiv(1, X1_LANE_Y, 2, X1_LANE_Y);
-    x1_vu0_vaddq(X1_VU0_Y, 3, 0);
-    x1_vu0_vdiv(1, X1_LANE_Z, 2, X1_LANE_Z);
-    x1_vu0_vaddq(X1_VU0_Z, 3, 0);
-    x1_vu0_sqc2(3, destination);
+    Vector4 quotient;
+
+    quotient.x = 0.0f + x1_vec_quotient(first->x, second->x);
+    quotient.y = 0.0f + x1_vec_quotient(first->y, second->y);
+    quotient.z = 0.0f + x1_vec_quotient(first->z, second->z);
+    quotient.w = first->w;
+    *destination = quotient;
     return destination;
 }
 
 /* Divides the xyz components of source by scale and stores them in destination. */
 Vector4 *x1_MMathDivVectorS(Vector4 *destination, const Vector4 *source, float scale) {
-    x1_vu0_qmtc2_word(2, x1_float_bits(scale));
-    x1_vu0_lqc2(1, source);
-    x1_vu0_vdiv(0, X1_LANE_W, 2, X1_LANE_X);
-    x1_vu0_vmulq(X1_VU0_XYZ, 1, 1);
-    x1_vu0_sqc2(1, destination);
+    *destination = x1_vec_scale_xyz(*source, x1_vec_quotient(1.0f, scale));
     return destination;
 }
 
 /* Stores the component-wise quotient first / second in destination, including w. */
 Vector4 *x1_MMathDivVector4(Vector4 *destination, const Vector4 *first, const Vector4 *second) {
-    x1_vu0_lqc2(1, first);
-    x1_vu0_lqc2(2, second);
-    x1_vu0_vdiv(1, X1_LANE_X, 2, X1_LANE_X);
-    x1_vu0_vclear(X1_VU0_W, 3);
-    x1_vu0_vaddq(X1_VU0_X, 3, 0);
-    x1_vu0_vdiv(1, X1_LANE_Y, 2, X1_LANE_Y);
-    x1_vu0_vaddq(X1_VU0_Y, 3, 0);
-    x1_vu0_vdiv(1, X1_LANE_Z, 2, X1_LANE_Z);
-    x1_vu0_vaddq(X1_VU0_Z, 3, 0);
-    x1_vu0_vdiv(1, X1_LANE_W, 2, X1_LANE_W);
-    x1_vu0_vaddq(X1_VU0_W, 3, 3);
-    x1_vu0_sqc2(3, destination);
+    Vector4 quotient;
+
+    quotient.x = 0.0f + x1_vec_quotient(first->x, second->x);
+    quotient.y = 0.0f + x1_vec_quotient(first->y, second->y);
+    quotient.z = 0.0f + x1_vec_quotient(first->z, second->z);
+    quotient.w = 0.0f + x1_vec_quotient(first->w, second->w);
+    *destination = quotient;
     return destination;
 }
 
 /* Divides all four components of source by scale and stores them in destination. */
 Vector4 *x1_MMathDivVectorS4(Vector4 *destination, const Vector4 *source, float scale) {
-    x1_vu0_qmtc2_word(2, x1_float_bits(scale));
-    x1_vu0_lqc2(1, source);
-    x1_vu0_vdiv(0, X1_LANE_W, 2, X1_LANE_X);
-    x1_vu0_vmulq(X1_VU0_XYZW, 1, 1);
-    x1_vu0_sqc2(1, destination);
+    *destination = x1_vec_scale(*source, x1_vec_quotient(1.0f, scale));
     return destination;
+}
+
+/* The two 64-bit halves of a vector: x and y, then z and w. */
+static void mmathHalves(const Vector4 *vector, uint64_t halves[2]) {
+    __builtin_memcpy(halves, vector, 16);
 }
 
 /*
@@ -431,17 +365,19 @@ Vector4 *x1_MMathDivVectorS4(Vector4 *destination, const Vector4 *source, float 
  */
 short x1_MMathIsVectorEqual(const Vector4 *first, const Vector4 *second) {
     short equal;
-    x1_quadword left = x1_quadword_load(first);
-    x1_quadword right = x1_quadword_load(second);
-    x1_quadword difference;
+    uint64_t left[2];
+    uint64_t right[2];
+    uint64_t difference[2];
     uint64_t wordsZY;
 
-    difference.lo = left.lo ^ right.lo;
-    difference.hi = left.hi ^ right.hi;
+    mmathHalves(first, left);
+    mmathHalves(second, right);
+    difference[0] = left[0] ^ right[0];
+    difference[1] = left[1] ^ right[1];
     equal = 1;
-    if (difference.lo != 0)
+    if (difference[0] != 0)
         equal = 0;
-    wordsZY = (difference.hi & 0xFFFFFFFFu) | (difference.lo & 0xFFFFFFFF00000000u);
+    wordsZY = (difference[1] & 0xFFFFFFFFu) | (difference[0] & 0xFFFFFFFF00000000u);
     if (wordsZY != 0)
         equal = 0;
     return equal;
@@ -450,54 +386,36 @@ short x1_MMathIsVectorEqual(const Vector4 *first, const Vector4 *second) {
 /* Returns 1 when the 128-bit contents of the two vectors are identical, 0 otherwise. */
 short x1_MMathIsVectorEqual4(const Vector4 *first, const Vector4 *second) {
     short equal;
-    x1_quadword left = x1_quadword_load(first);
-    x1_quadword right = x1_quadword_load(second);
-    x1_quadword difference;
+    uint64_t left[2];
+    uint64_t right[2];
 
-    difference.lo = left.lo ^ right.lo;
-    difference.hi = left.hi ^ right.hi;
+    mmathHalves(first, left);
+    mmathHalves(second, right);
     equal = 1;
-    if (difference.lo != 0)
+    if ((left[0] ^ right[0]) != 0)
         equal = 0;
-    if (difference.hi != 0)
+    if ((left[1] ^ right[1]) != 0)
         equal = 0;
     return equal;
 }
 
 /* Returns the dot product of the xyz components of first and second. */
 float x1_MMathVectorDotProduct(const Vector4 *first, const Vector4 *second) {
-    float result;
-
-    x1_vu0_lqc2(1, first);
-    x1_vu0_lqc2(2, second);
-    x1_vu0_vmul(X1_VU0_XYZ, 1, 1, 2);
-    x1_vu0_vadd_bc(X1_VU0_X, 1, 1, 1, X1_LANE_Y);
-    x1_vu0_vadd_bc(X1_VU0_X, 1, 1, 1, X1_LANE_Z);
-    result = x1_bits_float(x1_vu0_qmfc2_word(1));
-    return result;
+    return x1_vec_dot_xyz(*first, *second);
 }
 
-/* Stores the cross product of the xyz components in destination. Lane w is set to 1, the w of register 0. */
+/* Stores the cross product of the xyz components in destination, with w = 1. */
 Vector4 *x1_MMathVectorCrossProduct(Vector4 *destination, const Vector4 *first, const Vector4 *second) {
-    x1_vu0_lqc2(1, first);
-    x1_vu0_lqc2(2, second);
-    x1_vu0_vopmula(X1_VU0_XYZ, 1, 2);
-    x1_vu0_vopmsub(X1_VU0_XYZ, 1, 2, 1);
-    x1_vu0_vmove(X1_VU0_W, 1, 0);
-    x1_vu0_sqc2(1, destination);
+    *destination = x1_vec_cross_xyz(*first, *second, 1.0f);
     return destination;
 }
 
 /* Stores first * (1 - parameter) + second * parameter in the xyz components of destination. */
 Vector4 *x1_MMathVectorInterpolation(Vector4 *destination, const Vector4 *first, const Vector4 *second,
                                      float parameter) {
-    x1_vu0_qmtc2_word(3, x1_float_bits(parameter));
-    x1_vu0_vsub_bc(X1_VU0_W, 3, 0, 3, X1_LANE_X);
-    x1_vu0_lqc2(1, first);
-    x1_vu0_lqc2(2, second);
-    x1_vu0_vmula_bc(X1_VU0_XYZ, 1, 3, X1_LANE_W);
-    x1_vu0_vmadd_bc(X1_VU0_XYZ, 1, 2, 3, X1_LANE_X);
-    x1_vu0_sqc2(1, destination);
+    float rest = 1.0f - parameter;
+
+    *destination = x1_vec_add_xyz(x1_vec_scale_xyz(*first, rest), x1_vec_scale_xyz(*second, parameter));
     return destination;
 }
 
@@ -507,374 +425,265 @@ Vector4 *x1_MMathVectorInterpolation(Vector4 *destination, const Vector4 *first,
  */
 Vector4 *x1_MMathSpecialVectorSub(Vector4 *destination, const Vector4 *first, const Vector4 *second, float parameter) {
     float scaled;
+    Vector4 from_axis;
 
     if (second == NULL)
         second = (Vector4 *)&x1_McMathUnitVector;
     scaled = 0.001953125f * parameter;
-    x1_vu0_qmtc2_word(4, x1_float_bits(scaled));
-    x1_vu0_lqc2(1, first);
-    x1_vu0_lqc2(2, second);
-    x1_vu0_vmr32(X1_VU0_XYZW, 3, 0);
-    x1_vu0_vsub(X1_VU0_XYZ, 1, 3, 1);
-    x1_vu0_vmula_bc(X1_VU0_XYZ, 1, 4, X1_LANE_X);
-    x1_vu0_vmadd_bc(X1_VU0_XYZ, 1, 2, 0, X1_LANE_W);
-    x1_vu0_sqc2(1, destination);
+    from_axis = x1_vec_sub_xyz(x1_vec_make(0.0f, 0.0f, 1.0f, first->w), *first);
+    *destination = x1_vec_add_xyz(x1_vec_scale_xyz(from_axis, scaled), *second);
     return destination;
 }
 
+/* a * c + b * s and a * c - b * s on all four lanes: the two halves of a rotation. */
+static Vector4 mmathTurnAdd(Vector4 a, float c, Vector4 b, float s) {
+    return x1_vec_add(x1_vec_scale(a, c), x1_vec_scale(b, s));
+}
+
+static Vector4 mmathTurnSub(Vector4 a, float c, Vector4 b, float s) {
+    return x1_vec_sub(x1_vec_scale(a, c), x1_vec_scale(b, s));
+}
+
 /*
- * Stores matrix multiplied by a rotation about the X axis by angle in out.
+ * The rotations about one axis. All four rows are read before out is written, and the rows
+ * that do not change are copied:
+ *
+ *   about X  row 1 = row 1 * c + row 2 * s,  row 2 = row 2 * c - row 1 * s
+ *   about Y  row 0 = row 0 * c - row 2 * s,  row 2 = row 2 * c + row 0 * s
+ *   about Z  row 0 = row 0 * c + row 1 * s,  row 1 = row 1 * c - row 0 * s
+ *
  * A null matrix uses McMathUnitMatrix.
  */
 Matrix4 *x1_MMathRotateMatrixX(Matrix4 *out, Matrix4 *matrix, float angle) {
+    float cosine;
+    float sine;
+    Vector4 r0, r1, r2, r3;
+
     if (matrix == NULL)
         matrix = (Matrix4 *)&x1_McMathUnitMatrix;
-    x1_vu0_qmtc2_word(4, x1_float_bits(angle));
-    x1_vu0_micro_call(X1_VU0_MICRO_COS);
-    x1_vu0_vmove(X1_VU0_X, 5, 1);
-    x1_vu0_qmtc2_word(4, x1_float_bits(angle));
-    x1_vu0_micro_call(X1_VU0_MICRO_SIN);
-    x1_vu0_vmove(X1_VU0_X, 6, 1);
-    x1_vu0_lqc2(1, matrix);
-    x1_vu0_lqc2(2, x1_offset_const(matrix, 16));
-    x1_vu0_lqc2(3, x1_offset_const(matrix, 32));
-    x1_vu0_lqc2(4, x1_offset_const(matrix, 48));
-    x1_vu0_sqc2(1, out);
-    x1_vu0_sqc2(4, x1_offset(out, 48));
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 2, 5, X1_LANE_X);
-    x1_vu0_vmadd_bc(X1_VU0_XYZW, 1, 3, 6, X1_LANE_X);
-    x1_vu0_sqc2(1, x1_offset(out, 16));
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 3, 5, X1_LANE_X);
-    x1_vu0_vmsub_bc(X1_VU0_XYZW, 1, 2, 6, X1_LANE_X);
-    x1_vu0_sqc2(1, x1_offset(out, 32));
+    cosine = x1_vec_cos(angle);
+    sine = x1_vec_sin(angle);
+    r0 = x1_vec_row(*matrix, 0);
+    r1 = x1_vec_row(*matrix, 1);
+    r2 = x1_vec_row(*matrix, 2);
+    r3 = x1_vec_row(*matrix, 3);
+    x1_vec_set_row(*out, 0, r0);
+    x1_vec_set_row(*out, 3, r3);
+    x1_vec_set_row(*out, 1, mmathTurnAdd(r1, cosine, r2, sine));
+    x1_vec_set_row(*out, 2, mmathTurnSub(r2, cosine, r1, sine));
     return out;
 }
 
-/*
- * Stores matrix multiplied by a rotation about the Y axis by angle in out.
- * A null matrix uses McMathUnitMatrix.
- */
 Matrix4 *x1_MMathRotateMatrixY(Matrix4 *out, Matrix4 *matrix, float angle) {
+    float cosine;
+    float sine;
+    Vector4 r0, r1, r2, r3;
+
     if (matrix == NULL)
         matrix = (Matrix4 *)&x1_McMathUnitMatrix;
-    x1_vu0_qmtc2_word(4, x1_float_bits(angle));
-    x1_vu0_micro_call(X1_VU0_MICRO_COS);
-    x1_vu0_vmove(X1_VU0_X, 5, 1);
-    x1_vu0_qmtc2_word(4, x1_float_bits(angle));
-    x1_vu0_micro_call(X1_VU0_MICRO_SIN);
-    x1_vu0_vmove(X1_VU0_X, 6, 1);
-    x1_vu0_lqc2(1, matrix);
-    x1_vu0_lqc2(2, x1_offset_const(matrix, 16));
-    x1_vu0_lqc2(3, x1_offset_const(matrix, 32));
-    x1_vu0_lqc2(4, x1_offset_const(matrix, 48));
-    x1_vu0_sqc2(2, x1_offset(out, 16));
-    x1_vu0_sqc2(4, x1_offset(out, 48));
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 1, 5, X1_LANE_X);
-    x1_vu0_vmsub_bc(X1_VU0_XYZW, 2, 3, 6, X1_LANE_X);
-    x1_vu0_sqc2(2, out);
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 3, 5, X1_LANE_X);
-    x1_vu0_vmadd_bc(X1_VU0_XYZW, 2, 1, 6, X1_LANE_X);
-    x1_vu0_sqc2(2, x1_offset(out, 32));
+    cosine = x1_vec_cos(angle);
+    sine = x1_vec_sin(angle);
+    r0 = x1_vec_row(*matrix, 0);
+    r1 = x1_vec_row(*matrix, 1);
+    r2 = x1_vec_row(*matrix, 2);
+    r3 = x1_vec_row(*matrix, 3);
+    x1_vec_set_row(*out, 1, r1);
+    x1_vec_set_row(*out, 3, r3);
+    x1_vec_set_row(*out, 0, mmathTurnSub(r0, cosine, r2, sine));
+    x1_vec_set_row(*out, 2, mmathTurnAdd(r2, cosine, r0, sine));
     return out;
 }
 
-/*
- * Stores matrix multiplied by a rotation about the Z axis by angle in out.
- * A null matrix uses McMathUnitMatrix.
- */
 Matrix4 *x1_MMathRotateMatrixZ(Matrix4 *out, Matrix4 *matrix, float angle) {
+    float cosine;
+    float sine;
+    Vector4 r0, r1, r2, r3;
+
     if (matrix == NULL)
         matrix = (Matrix4 *)&x1_McMathUnitMatrix;
-    x1_vu0_qmtc2_word(4, x1_float_bits(angle));
-    x1_vu0_micro_call(X1_VU0_MICRO_COS);
-    x1_vu0_vmove(X1_VU0_X, 5, 1);
-    x1_vu0_qmtc2_word(4, x1_float_bits(angle));
-    x1_vu0_micro_call(X1_VU0_MICRO_SIN);
-    x1_vu0_vmove(X1_VU0_X, 6, 1);
-    x1_vu0_lqc2(1, matrix);
-    x1_vu0_lqc2(2, x1_offset_const(matrix, 16));
-    x1_vu0_lqc2(3, x1_offset_const(matrix, 32));
-    x1_vu0_lqc2(4, x1_offset_const(matrix, 48));
-    x1_vu0_sqc2(3, x1_offset(out, 32));
-    x1_vu0_sqc2(4, x1_offset(out, 48));
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 1, 5, X1_LANE_X);
-    x1_vu0_vmadd_bc(X1_VU0_XYZW, 3, 2, 6, X1_LANE_X);
-    x1_vu0_sqc2(3, out);
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 2, 5, X1_LANE_X);
-    x1_vu0_vmsub_bc(X1_VU0_XYZW, 3, 1, 6, X1_LANE_X);
-    x1_vu0_sqc2(3, x1_offset(out, 16));
+    cosine = x1_vec_cos(angle);
+    sine = x1_vec_sin(angle);
+    r0 = x1_vec_row(*matrix, 0);
+    r1 = x1_vec_row(*matrix, 1);
+    r2 = x1_vec_row(*matrix, 2);
+    r3 = x1_vec_row(*matrix, 3);
+    x1_vec_set_row(*out, 2, r2);
+    x1_vec_set_row(*out, 3, r3);
+    x1_vec_set_row(*out, 0, mmathTurnAdd(r0, cosine, r1, sine));
+    x1_vec_set_row(*out, 1, mmathTurnSub(r1, cosine, r0, sine));
     return out;
 }
 
+/* The cosines and the sines of the three angles, each taken of 0 + the angle and moved by a
+ * sum with zero. */
+static void mmathCosSin(const Vector4 *angles, Vector4 *cosines, Vector4 *sines) {
+    Vector4 a = *angles;
+
+    cosines->x = 0.0f + x1_vec_cos(0.0f + a.x);
+    cosines->y = 0.0f + x1_vec_cos(0.0f + a.y);
+    cosines->z = 0.0f + x1_vec_cos(0.0f + a.z);
+    sines->x = 0.0f + x1_vec_sin(0.0f + a.x);
+    sines->y = 0.0f + x1_vec_sin(0.0f + a.y);
+    sines->z = 0.0f + x1_vec_sin(0.0f + a.z);
+}
+
 /*
- * Stores matrix multiplied by rotations about the X and Y axes, by the x and y
- * components of angles, in out.
+ * The rotations about two and three axes: the rotation about the first axis named, then
+ * the next one applied to its result, as MMathRotateMatrixX, Y and Z would in turn. Row 3
+ * is copied.
  */
 Matrix4 *x1_MMathRotateMatrixXY(Matrix4 *out, const Matrix4 *matrix, const Vector4 *angles) {
+    Vector4 c, s;
+    Vector4 r0, r1, r2, r3, row1, row2, row0;
+
     if (matrix == NULL)
         matrix = (Matrix4 *)&x1_McMathUnitMatrix;
-    x1_vu0_lqc2(7, angles);
-    x1_vu0_vadd_bc(X1_VU0_X, 4, 0, 7, X1_LANE_X);
-    x1_vu0_micro_call(X1_VU0_MICRO_COS);
-    x1_vu0_vadd_bc(X1_VU0_X, 5, 0, 1, X1_LANE_X);
-    x1_vu0_vadd_bc(X1_VU0_X, 4, 0, 7, X1_LANE_Y);
-    x1_vu0_micro_call(X1_VU0_MICRO_COS);
-    x1_vu0_vadd_bc(X1_VU0_Y, 5, 0, 1, X1_LANE_X);
-    x1_vu0_vadd_bc(X1_VU0_X, 4, 0, 7, X1_LANE_X);
-    x1_vu0_micro_call(X1_VU0_MICRO_SIN);
-    x1_vu0_vadd_bc(X1_VU0_X, 6, 0, 1, X1_LANE_X);
-    x1_vu0_vadd_bc(X1_VU0_X, 4, 0, 7, X1_LANE_Y);
-    x1_vu0_micro_call(X1_VU0_MICRO_SIN);
-    x1_vu0_vadd_bc(X1_VU0_Y, 6, 0, 1, X1_LANE_X);
-    x1_vu0_lqc2(1, matrix);
-    x1_vu0_lqc2(2, x1_offset_const(matrix, 16));
-    x1_vu0_lqc2(3, x1_offset_const(matrix, 32));
-    x1_vu0_lqc2(4, x1_offset_const(matrix, 48));
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 2, 5, X1_LANE_X);
-    x1_vu0_vmadd_bc(X1_VU0_XYZW, 7, 3, 6, X1_LANE_X);
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 3, 5, X1_LANE_X);
-    x1_vu0_vmsub_bc(X1_VU0_XYZW, 3, 2, 6, X1_LANE_X);
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 1, 5, X1_LANE_Y);
-    x1_vu0_vmsub_bc(X1_VU0_XYZW, 8, 3, 6, X1_LANE_Y);
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 3, 5, X1_LANE_Y);
-    x1_vu0_vmadd_bc(X1_VU0_XYZW, 3, 1, 6, X1_LANE_Y);
-    x1_vu0_sqc2(8, out);
-    x1_vu0_sqc2(7, x1_offset(out, 16));
-    x1_vu0_sqc2(3, x1_offset(out, 32));
-    x1_vu0_sqc2(4, x1_offset(out, 48));
+    mmathCosSin(angles, &c, &s);
+    r0 = x1_vec_row(*matrix, 0);
+    r1 = x1_vec_row(*matrix, 1);
+    r2 = x1_vec_row(*matrix, 2);
+    r3 = x1_vec_row(*matrix, 3);
+    /* About X. */
+    row1 = mmathTurnAdd(r1, c.x, r2, s.x);
+    row2 = mmathTurnSub(r2, c.x, r1, s.x);
+    /* About Y. */
+    row0 = mmathTurnSub(r0, c.y, row2, s.y);
+    row2 = mmathTurnAdd(row2, c.y, r0, s.y);
+    x1_vec_set_row(*out, 0, row0);
+    x1_vec_set_row(*out, 1, row1);
+    x1_vec_set_row(*out, 2, row2);
+    x1_vec_set_row(*out, 3, r3);
     return out;
 }
 
-/*
- * Stores matrix multiplied by rotations about the Y and X axes, by the y and x
- * components of angles, in out.
- */
 Matrix4 *x1_MMathRotateMatrixYX(Matrix4 *out, const Matrix4 *matrix, const Vector4 *angles) {
+    Vector4 c, s;
+    Vector4 r0, r1, r2, r3, row0, row2, row1;
+
     if (matrix == NULL)
         matrix = (Matrix4 *)&x1_McMathUnitMatrix;
-    x1_vu0_lqc2(7, angles);
-    x1_vu0_vadd_bc(X1_VU0_X, 4, 0, 7, X1_LANE_X);
-    x1_vu0_micro_call(X1_VU0_MICRO_COS);
-    x1_vu0_vadd_bc(X1_VU0_X, 5, 0, 1, X1_LANE_X);
-    x1_vu0_vadd_bc(X1_VU0_X, 4, 0, 7, X1_LANE_Y);
-    x1_vu0_micro_call(X1_VU0_MICRO_COS);
-    x1_vu0_vadd_bc(X1_VU0_Y, 5, 0, 1, X1_LANE_X);
-    x1_vu0_vadd_bc(X1_VU0_X, 4, 0, 7, X1_LANE_X);
-    x1_vu0_micro_call(X1_VU0_MICRO_SIN);
-    x1_vu0_vadd_bc(X1_VU0_X, 6, 0, 1, X1_LANE_X);
-    x1_vu0_vadd_bc(X1_VU0_X, 4, 0, 7, X1_LANE_Y);
-    x1_vu0_micro_call(X1_VU0_MICRO_SIN);
-    x1_vu0_vadd_bc(X1_VU0_Y, 6, 0, 1, X1_LANE_X);
-    x1_vu0_lqc2(1, matrix);
-    x1_vu0_lqc2(2, x1_offset_const(matrix, 16));
-    x1_vu0_lqc2(3, x1_offset_const(matrix, 32));
-    x1_vu0_lqc2(4, x1_offset_const(matrix, 48));
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 1, 5, X1_LANE_Y);
-    x1_vu0_vmsub_bc(X1_VU0_XYZW, 7, 3, 6, X1_LANE_Y);
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 3, 5, X1_LANE_Y);
-    x1_vu0_vmadd_bc(X1_VU0_XYZW, 3, 1, 6, X1_LANE_Y);
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 2, 5, X1_LANE_X);
-    x1_vu0_vmadd_bc(X1_VU0_XYZW, 8, 3, 6, X1_LANE_X);
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 3, 5, X1_LANE_X);
-    x1_vu0_vmsub_bc(X1_VU0_XYZW, 3, 2, 6, X1_LANE_X);
-    x1_vu0_sqc2(7, out);
-    x1_vu0_sqc2(8, x1_offset(out, 16));
-    x1_vu0_sqc2(3, x1_offset(out, 32));
-    x1_vu0_sqc2(4, x1_offset(out, 48));
+    mmathCosSin(angles, &c, &s);
+    r0 = x1_vec_row(*matrix, 0);
+    r1 = x1_vec_row(*matrix, 1);
+    r2 = x1_vec_row(*matrix, 2);
+    r3 = x1_vec_row(*matrix, 3);
+    /* About Y. */
+    row0 = mmathTurnSub(r0, c.y, r2, s.y);
+    row2 = mmathTurnAdd(r2, c.y, r0, s.y);
+    /* About X. */
+    row1 = mmathTurnAdd(r1, c.x, row2, s.x);
+    row2 = mmathTurnSub(row2, c.x, r1, s.x);
+    x1_vec_set_row(*out, 0, row0);
+    x1_vec_set_row(*out, 1, row1);
+    x1_vec_set_row(*out, 2, row2);
+    x1_vec_set_row(*out, 3, r3);
     return out;
 }
 
-/* Stores matrix multiplied by rotations about X, Y and Z, by the components of angles, in out. */
 Matrix4 *x1_MMathRotateMatrixXYZ(Matrix4 *out, Matrix4 *matrix, const Vector4 *angles) {
+    Vector4 c, s;
+    Vector4 r0, r1, r2, r3, row0, row1, row2, row0z;
+
     if (matrix == NULL)
         matrix = (Matrix4 *)&x1_McMathUnitMatrix;
-    x1_vu0_lqc2(7, angles);
-    x1_vu0_vadd_bc(X1_VU0_X, 4, 0, 7, X1_LANE_X);
-    x1_vu0_micro_call(X1_VU0_MICRO_COS);
-    x1_vu0_vadd_bc(X1_VU0_X, 5, 0, 1, X1_LANE_X);
-    x1_vu0_vadd_bc(X1_VU0_X, 4, 0, 7, X1_LANE_Y);
-    x1_vu0_micro_call(X1_VU0_MICRO_COS);
-    x1_vu0_vadd_bc(X1_VU0_Y, 5, 0, 1, X1_LANE_X);
-    x1_vu0_vadd_bc(X1_VU0_X, 4, 0, 7, X1_LANE_Z);
-    x1_vu0_micro_call(X1_VU0_MICRO_COS);
-    x1_vu0_vadd_bc(X1_VU0_Z, 5, 0, 1, X1_LANE_X);
-    x1_vu0_vadd_bc(X1_VU0_X, 4, 0, 7, X1_LANE_X);
-    x1_vu0_micro_call(X1_VU0_MICRO_SIN);
-    x1_vu0_vadd_bc(X1_VU0_X, 6, 0, 1, X1_LANE_X);
-    x1_vu0_vadd_bc(X1_VU0_X, 4, 0, 7, X1_LANE_Y);
-    x1_vu0_micro_call(X1_VU0_MICRO_SIN);
-    x1_vu0_vadd_bc(X1_VU0_Y, 6, 0, 1, X1_LANE_X);
-    x1_vu0_vadd_bc(X1_VU0_X, 4, 0, 7, X1_LANE_Z);
-    x1_vu0_micro_call(X1_VU0_MICRO_SIN);
-    x1_vu0_vadd_bc(X1_VU0_Z, 6, 0, 1, X1_LANE_X);
-    x1_vu0_lqc2(1, matrix);
-    x1_vu0_lqc2(2, x1_offset_const(matrix, 16));
-    x1_vu0_lqc2(3, x1_offset_const(matrix, 32));
-    x1_vu0_lqc2(4, x1_offset_const(matrix, 48));
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 2, 5, X1_LANE_X);
-    x1_vu0_vmadd_bc(X1_VU0_XYZW, 7, 3, 6, X1_LANE_X);
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 3, 5, X1_LANE_X);
-    x1_vu0_vmsub_bc(X1_VU0_XYZW, 3, 2, 6, X1_LANE_X);
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 1, 5, X1_LANE_Y);
-    x1_vu0_vmsub_bc(X1_VU0_XYZW, 8, 3, 6, X1_LANE_Y);
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 3, 5, X1_LANE_Y);
-    x1_vu0_vmadd_bc(X1_VU0_XYZW, 3, 1, 6, X1_LANE_Y);
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 8, 5, X1_LANE_Z);
-    x1_vu0_vmadd_bc(X1_VU0_XYZW, 1, 7, 6, X1_LANE_Z);
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 7, 5, X1_LANE_Z);
-    x1_vu0_vmsub_bc(X1_VU0_XYZW, 2, 8, 6, X1_LANE_Z);
-    x1_vu0_sqc2(1, out);
-    x1_vu0_sqc2(2, x1_offset(out, 16));
-    x1_vu0_sqc2(3, x1_offset(out, 32));
-    x1_vu0_sqc2(4, x1_offset(out, 48));
+    mmathCosSin(angles, &c, &s);
+    r0 = x1_vec_row(*matrix, 0);
+    r1 = x1_vec_row(*matrix, 1);
+    r2 = x1_vec_row(*matrix, 2);
+    r3 = x1_vec_row(*matrix, 3);
+    /* About X. */
+    row1 = mmathTurnAdd(r1, c.x, r2, s.x);
+    row2 = mmathTurnSub(r2, c.x, r1, s.x);
+    /* About Y. */
+    row0 = mmathTurnSub(r0, c.y, row2, s.y);
+    row2 = mmathTurnAdd(row2, c.y, r0, s.y);
+    /* About Z. */
+    row0z = mmathTurnAdd(row0, c.z, row1, s.z);
+    row1 = mmathTurnSub(row1, c.z, row0, s.z);
+    x1_vec_set_row(*out, 0, row0z);
+    x1_vec_set_row(*out, 1, row1);
+    x1_vec_set_row(*out, 2, row2);
+    x1_vec_set_row(*out, 3, r3);
     return out;
 }
 
-/* Stores matrix multiplied by rotations about Y, X and Z, by the components of angles, in out. */
 Matrix4 *x1_MMathRotateMatrixYXZ(Matrix4 *out, Matrix4 *matrix, const Vector4 *angles) {
+    Vector4 c, s;
+    Vector4 r0, r1, r2, r3, row0, row1, row2, row0z;
+
     if (matrix == NULL)
         matrix = (Matrix4 *)&x1_McMathUnitMatrix;
-    x1_vu0_lqc2(7, angles);
-    x1_vu0_vadd_bc(X1_VU0_X, 4, 0, 7, X1_LANE_X);
-    x1_vu0_micro_call(X1_VU0_MICRO_COS);
-    x1_vu0_vadd_bc(X1_VU0_X, 5, 0, 1, X1_LANE_X);
-    x1_vu0_vadd_bc(X1_VU0_X, 4, 0, 7, X1_LANE_Y);
-    x1_vu0_micro_call(X1_VU0_MICRO_COS);
-    x1_vu0_vadd_bc(X1_VU0_Y, 5, 0, 1, X1_LANE_X);
-    x1_vu0_vadd_bc(X1_VU0_X, 4, 0, 7, X1_LANE_Z);
-    x1_vu0_micro_call(X1_VU0_MICRO_COS);
-    x1_vu0_vadd_bc(X1_VU0_Z, 5, 0, 1, X1_LANE_X);
-    x1_vu0_vadd_bc(X1_VU0_X, 4, 0, 7, X1_LANE_X);
-    x1_vu0_micro_call(X1_VU0_MICRO_SIN);
-    x1_vu0_vadd_bc(X1_VU0_X, 6, 0, 1, X1_LANE_X);
-    x1_vu0_vadd_bc(X1_VU0_X, 4, 0, 7, X1_LANE_Y);
-    x1_vu0_micro_call(X1_VU0_MICRO_SIN);
-    x1_vu0_vadd_bc(X1_VU0_Y, 6, 0, 1, X1_LANE_X);
-    x1_vu0_vadd_bc(X1_VU0_X, 4, 0, 7, X1_LANE_Z);
-    x1_vu0_micro_call(X1_VU0_MICRO_SIN);
-    x1_vu0_vadd_bc(X1_VU0_Z, 6, 0, 1, X1_LANE_X);
-    x1_vu0_lqc2(1, matrix);
-    x1_vu0_lqc2(2, x1_offset_const(matrix, 16));
-    x1_vu0_lqc2(3, x1_offset_const(matrix, 32));
-    x1_vu0_lqc2(4, x1_offset_const(matrix, 48));
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 1, 5, X1_LANE_Y);
-    x1_vu0_vmsub_bc(X1_VU0_XYZW, 7, 3, 6, X1_LANE_Y);
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 3, 5, X1_LANE_Y);
-    x1_vu0_vmadd_bc(X1_VU0_XYZW, 3, 1, 6, X1_LANE_Y);
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 2, 5, X1_LANE_X);
-    x1_vu0_vmadd_bc(X1_VU0_XYZW, 8, 3, 6, X1_LANE_X);
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 3, 5, X1_LANE_X);
-    x1_vu0_vmsub_bc(X1_VU0_XYZW, 3, 2, 6, X1_LANE_X);
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 7, 5, X1_LANE_Z);
-    x1_vu0_vmadd_bc(X1_VU0_XYZW, 1, 8, 6, X1_LANE_Z);
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 8, 5, X1_LANE_Z);
-    x1_vu0_vmsub_bc(X1_VU0_XYZW, 2, 7, 6, X1_LANE_Z);
-    x1_vu0_sqc2(1, out);
-    x1_vu0_sqc2(2, x1_offset(out, 16));
-    x1_vu0_sqc2(3, x1_offset(out, 32));
-    x1_vu0_sqc2(4, x1_offset(out, 48));
+    mmathCosSin(angles, &c, &s);
+    r0 = x1_vec_row(*matrix, 0);
+    r1 = x1_vec_row(*matrix, 1);
+    r2 = x1_vec_row(*matrix, 2);
+    r3 = x1_vec_row(*matrix, 3);
+    /* About Y. */
+    row0 = mmathTurnSub(r0, c.y, r2, s.y);
+    row2 = mmathTurnAdd(r2, c.y, r0, s.y);
+    /* About X. */
+    row1 = mmathTurnAdd(r1, c.x, row2, s.x);
+    row2 = mmathTurnSub(row2, c.x, r1, s.x);
+    /* About Z. */
+    row0z = mmathTurnAdd(row0, c.z, row1, s.z);
+    row1 = mmathTurnSub(row1, c.z, row0, s.z);
+    x1_vec_set_row(*out, 0, row0z);
+    x1_vec_set_row(*out, 1, row1);
+    x1_vec_set_row(*out, 2, row2);
+    x1_vec_set_row(*out, 3, r3);
     return out;
 }
 
-/* Stores matrix multiplied by vector in out. */
+/* Stores matrix applied to vector in out, all four lanes. */
 Vector4 *x1_MMathApplyMatrix(Vector4 *out, Matrix4 *matrix, const Vector4 *vector) {
-    x1_vu0_lqc2(1, vector);
-    x1_vu0_lqc2(2, matrix);
-    x1_vu0_lqc2(3, x1_offset_const(matrix, 16));
-    x1_vu0_lqc2(4, x1_offset_const(matrix, 32));
-    x1_vu0_lqc2(5, x1_offset_const(matrix, 48));
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 2, 1, X1_LANE_X);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 3, 1, X1_LANE_Y);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 4, 1, X1_LANE_Z);
-    x1_vu0_vmadd_bc(X1_VU0_XYZW, 1, 5, 1, X1_LANE_W);
-    x1_vu0_sqc2(1, out);
+    *out = x1_vec_apply(*matrix, *vector);
     return out;
 }
 
-/* Stores left multiplied by right in out. */
+/* Stores left multiplied by right in out: row i is left applied to row i of right. */
 Matrix4 *x1_MMathMulMatrix(Matrix4 *out, Matrix4 *left, Matrix4 *right) {
-    x1_vu0_lqc2(2, left);
-    x1_vu0_lqc2(3, x1_offset_const(left, 16));
-    x1_vu0_lqc2(4, x1_offset_const(left, 32));
-    x1_vu0_lqc2(5, x1_offset_const(left, 48));
-    x1_vu0_lqc2(1, right);
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 2, 1, X1_LANE_X);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 3, 1, X1_LANE_Y);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 4, 1, X1_LANE_Z);
-    x1_vu0_vmadd_bc(X1_VU0_XYZW, 6, 5, 1, X1_LANE_W);
-    x1_vu0_sqc2(6, out);
-    x1_vu0_lqc2(1, x1_offset_const(right, 16));
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 2, 1, X1_LANE_X);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 3, 1, X1_LANE_Y);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 4, 1, X1_LANE_Z);
-    x1_vu0_vmadd_bc(X1_VU0_XYZW, 6, 5, 1, X1_LANE_W);
-    x1_vu0_sqc2(6, x1_offset(out, 16));
-    x1_vu0_lqc2(1, x1_offset_const(right, 32));
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 2, 1, X1_LANE_X);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 3, 1, X1_LANE_Y);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 4, 1, X1_LANE_Z);
-    x1_vu0_vmadd_bc(X1_VU0_XYZW, 6, 5, 1, X1_LANE_W);
-    x1_vu0_sqc2(6, x1_offset(out, 32));
-    x1_vu0_lqc2(1, x1_offset_const(right, 48));
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 2, 1, X1_LANE_X);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 3, 1, X1_LANE_Y);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 4, 1, X1_LANE_Z);
-    x1_vu0_vmadd_bc(X1_VU0_XYZW, 6, 5, 1, X1_LANE_W);
-    x1_vu0_sqc2(6, x1_offset(out, 48));
+    x1_vec_mul_matrix(*out, *left, *right);
     return out;
 }
 
-/* Multiplies each column of matrix by the matching component of scale, storing the result in out. */
+/* Multiplies row i of matrix by lane i of scale, storing the result in out. */
 Matrix4 *x1_MMathScaleMatrix(Matrix4 *out, Matrix4 *matrix, const Vector4 *scale) {
-    x1_vu0_lqc2(5, scale);
-    x1_vu0_lqc2(1, matrix);
-    x1_vu0_lqc2(2, x1_offset_const(matrix, 16));
-    x1_vu0_lqc2(3, x1_offset_const(matrix, 32));
-    x1_vu0_lqc2(4, x1_offset_const(matrix, 48));
-    x1_vu0_vmul_bc(X1_VU0_XYZW, 1, 1, 5, X1_LANE_X);
-    x1_vu0_vmul_bc(X1_VU0_XYZW, 2, 2, 5, X1_LANE_Y);
-    x1_vu0_vmul_bc(X1_VU0_XYZW, 3, 3, 5, X1_LANE_Z);
-    x1_vu0_vmul_bc(X1_VU0_XYZW, 4, 4, 5, X1_LANE_W);
-    x1_vu0_sqc2(1, out);
-    x1_vu0_sqc2(2, x1_offset(out, 16));
-    x1_vu0_sqc2(3, x1_offset(out, 32));
-    x1_vu0_sqc2(4, x1_offset(out, 48));
+    Vector4 s = *scale;
+    Vector4 r0 = x1_vec_row(*matrix, 0);
+    Vector4 r1 = x1_vec_row(*matrix, 1);
+    Vector4 r2 = x1_vec_row(*matrix, 2);
+    Vector4 r3 = x1_vec_row(*matrix, 3);
+
+    x1_vec_set_row(*out, 0, x1_vec_scale(r0, s.x));
+    x1_vec_set_row(*out, 1, x1_vec_scale(r1, s.y));
+    x1_vec_set_row(*out, 2, x1_vec_scale(r2, s.z));
+    x1_vec_set_row(*out, 3, x1_vec_scale(r3, s.w));
     return out;
 }
 
 /* Multiplies every element of matrix by scale, storing the result in out. */
 Matrix4 *x1_MMathScaleMatrixS(Matrix4 *out, const Matrix4 *matrix, float scale) {
-    x1_vu0_qmtc2_word(5, x1_float_bits(scale));
-    x1_vu0_lqc2(1, matrix);
-    x1_vu0_lqc2(2, x1_offset_const(matrix, 16));
-    x1_vu0_lqc2(3, x1_offset_const(matrix, 32));
-    x1_vu0_lqc2(4, x1_offset_const(matrix, 48));
-    x1_vu0_vmul_bc(X1_VU0_XYZW, 1, 1, 5, X1_LANE_X);
-    x1_vu0_vmul_bc(X1_VU0_XYZW, 2, 2, 5, X1_LANE_X);
-    x1_vu0_vmul_bc(X1_VU0_XYZW, 3, 3, 5, X1_LANE_X);
-    x1_vu0_vmul_bc(X1_VU0_XYZW, 4, 4, 5, X1_LANE_X);
-    x1_vu0_sqc2(1, out);
-    x1_vu0_sqc2(2, x1_offset(out, 16));
-    x1_vu0_sqc2(3, x1_offset(out, 32));
-    x1_vu0_sqc2(4, x1_offset(out, 48));
+    Vector4 r0 = x1_vec_row(*matrix, 0);
+    Vector4 r1 = x1_vec_row(*matrix, 1);
+    Vector4 r2 = x1_vec_row(*matrix, 2);
+    Vector4 r3 = x1_vec_row(*matrix, 3);
+
+    x1_vec_set_row(*out, 0, x1_vec_scale(r0, scale));
+    x1_vec_set_row(*out, 1, x1_vec_scale(r1, scale));
+    x1_vec_set_row(*out, 2, x1_vec_scale(r2, scale));
+    x1_vec_set_row(*out, 3, x1_vec_scale(r3, scale));
     return out;
 }
 
-/* Stores matrix multiplied by the translation matrix for translation in out. */
+/* Stores matrix multiplied by the translation matrix for translation in out: row 3 becomes
+ * matrix applied to the point (translation.xyz, 1), the other rows are copied. */
 Matrix4 *x1_MMathTranslateMatrix(Matrix4 *out, Matrix4 *matrix, const Vector4 *translation) {
-    x1_vu0_lqc2(5, translation);
-    x1_vu0_lqc2(1, matrix);
-    x1_vu0_lqc2(2, x1_offset_const(matrix, 16));
-    x1_vu0_lqc2(3, x1_offset_const(matrix, 32));
-    x1_vu0_lqc2(4, x1_offset_const(matrix, 48));
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 1, 5, X1_LANE_X);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 2, 5, X1_LANE_Y);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 3, 5, X1_LANE_Z);
-    x1_vu0_vmadd_bc(X1_VU0_XYZW, 4, 4, 0, X1_LANE_W);
-    x1_vu0_sqc2(1, out);
-    x1_vu0_sqc2(2, x1_offset(out, 16));
-    x1_vu0_sqc2(3, x1_offset(out, 32));
-    x1_vu0_sqc2(4, x1_offset(out, 48));
+    Vector4 moved = x1_vec_apply_point(*matrix, *translation);
+
+    x1_vec_set_row(*out, 0, x1_vec_row(*matrix, 0));
+    x1_vec_set_row(*out, 1, x1_vec_row(*matrix, 1));
+    x1_vec_set_row(*out, 2, x1_vec_row(*matrix, 2));
+    x1_vec_set_row(*out, 3, moved);
     return out;
 }
 
@@ -882,7 +691,7 @@ Matrix4 *x1_MMathTranslateMatrix(Matrix4 *out, Matrix4 *matrix, const Vector4 *t
 Matrix4 *x1_MMathCalcMatrixVector(Matrix4 *out, const Vector4 *direction) {
     float directionX;
 
-    Vu0UnitMatrix(out);
+    x1_vec_identity(*out);
 
     directionX = direction->x;
     if (directionX == 0.0f && direction->z == 0.0f) {
@@ -894,11 +703,9 @@ Matrix4 *x1_MMathCalcMatrixVector(Matrix4 *out, const Vector4 *direction) {
     return out;
 }
 
-/* Stores the negation of the third column of matrix in out. */
+/* Stores (0, 0, 0, 1) minus row 2 of matrix in out: x, y and z negated, w = 1 - w. */
 Vector4 *x1_MMathCalcVectorMatrix(Vector4 *out, const Matrix4 *matrix) {
-    x1_vu0_lqc2(1, x1_offset_const(matrix, 32));
-    x1_vu0_vsub(X1_VU0_XYZW, 2, 0, 1);
-    x1_vu0_sqc2(2, out);
+    *out = x1_vec_sub(x1_vec_origin(), x1_vec_row(*matrix, 2));
     return out;
 }
 
@@ -907,65 +714,57 @@ Vector4 *x1_MMathCalcAngleMatrix(Vector4 *out, const Matrix4 *matrix) {
     Vector4 direction;
 
     x1_MMathCalcVectorMatrix(&direction, matrix);
-    Vu0SetOrigin(out);
+    *out = x1_vec_origin();
     out->x = x1_srsAtan2(direction.y, x1_MMathCalcLengthXZ(&direction));
     out->y = x1_srsAtan2(direction.x, direction.z);
     return out;
 }
 
-/* Transforms point by matrix, divides by w and stores the screen coordinates in destination. */
-void x1_MMathRotTransPers(Vector4 *destination, const StudioCamera *camera, const Matrix4 *matrix,
-                          const Vector4 *point) {
-    x1_vu0_lqc2(1, point);
-    x1_vu0_lqc2(2, matrix);
-    x1_vu0_lqc2(3, x1_offset_const(matrix, 16));
-    x1_vu0_lqc2(4, x1_offset_const(matrix, 32));
-    x1_vu0_lqc2(5, x1_offset_const(matrix, 48));
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 2, 1, X1_LANE_X);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 3, 1, X1_LANE_Y);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 4, 1, X1_LANE_Z);
-    x1_vu0_vmadd_bc(X1_VU0_XYZW, 1, 5, 1, X1_LANE_W);
-    x1_vu0_vdiv(0, X1_LANE_W, 1, X1_LANE_W);
-    x1_vu0_lqc2(2, &camera->screenScale);
-    x1_vu0_lqc2(3, &camera->screenOffset);
-    x1_vu0_vsub(X1_VU0_XYZW, 4, 0, 0);
-    x1_vu0_vmulq(X1_VU0_XYZ, 1, 1);
-    x1_vu0_vmula(X1_VU0_XYZ, 1, 2);
-    x1_vu0_vmadd_bc(X1_VU0_XYZ, 4, 3, 0, X1_LANE_W);
-    x1_vu0_vftoi(X1_VU0_X | X1_VU0_Y, 1, 4, 4);
-    x1_vu0_vftoi(X1_VU0_Z | X1_VU0_W, 1, 4, 0);
-    x1_vu0_sqc2(1, destination);
+/* The point through matrix divided by its w, times the screen scale plus the screen offset,
+ * on x, y and z. */
+static Vector4 mmathScreen(const StudioCamera *camera, const Matrix4 *matrix, const Vector4 *point) {
+    Vector4 p = x1_vec_apply(*matrix, *point);
+    float reciprocal = x1_vec_quotient(1.0f, p.w);
+    Vector4 divided = x1_vec_scale_xyz(p, reciprocal);
+
+    return x1_vec_add_xyz(x1_vec_mul_xyz(divided, camera->screenScale), camera->screenOffset);
 }
 
-/* Like MMathRotTransPers, but clips the point; returns 0x8000 when the VU0 clip flags are set, 0 otherwise. */
+/* Transforms point by matrix, divides by w and stores the screen coordinates in destination:
+ * x and y as integers with 4 fraction bits, z as an integer and w = 0. */
+void x1_MMathRotTransPers(Vector4 *destination, const StudioCamera *camera, const Matrix4 *matrix,
+                          const Vector4 *point) {
+    Vector4 screen = mmathScreen(camera, matrix, point);
+    int32_t fixed[4];
+
+    fixed[0] = x1_vec_to_fixed(screen.x, 4);
+    fixed[1] = x1_vec_to_fixed(screen.y, 4);
+    fixed[2] = x1_vec_to_fixed(screen.z, 0);
+    fixed[3] = x1_vec_to_fixed(0.0f, 0);
+    __builtin_memcpy(destination, fixed, sizeof(fixed));
+}
+
+/*
+ * Like MMathRotTransPers, but also judges the divided point against the unit cube: returns
+ * 0x8000 when x, y or z lies outside -1 to 1, 0 otherwise. Lane w of destination receives
+ * the same value as an integer.
+ */
 int x1_MMathRotTransPersClip(Vector4 *destination, const StudioCamera *camera, const Matrix4 *matrix,
                              const Vector4 *point) {
-    int result;
+    Vector4 p = x1_vec_apply(*matrix, *point);
+    float reciprocal = x1_vec_quotient(1.0f, p.w);
+    Vector4 divided = x1_vec_scale_xyz(p, reciprocal);
+    Vector4 screen = x1_vec_add_xyz(x1_vec_mul_xyz(divided, camera->screenScale), camera->screenOffset);
+    int32_t fixed[4];
+    int result = 0;
 
-    x1_vu0_lqc2(1, point);
-    x1_vu0_lqc2(2, matrix);
-    x1_vu0_lqc2(3, x1_offset_const(matrix, 16));
-    x1_vu0_lqc2(4, x1_offset_const(matrix, 32));
-    x1_vu0_lqc2(5, x1_offset_const(matrix, 48));
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 2, 1, X1_LANE_X);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 3, 1, X1_LANE_Y);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 4, 1, X1_LANE_Z);
-    x1_vu0_vmadd_bc(X1_VU0_XYZW, 1, 5, 1, X1_LANE_W);
-    x1_vu0_vdiv(0, X1_LANE_W, 1, X1_LANE_W);
-    x1_vu0_ctc2_clip(0);
-    x1_vu0_lqc2(2, &camera->screenScale);
-    x1_vu0_lqc2(3, &camera->screenOffset);
-    x1_vu0_vmulq(X1_VU0_XYZ, 4, 1);
-    x1_vu0_vclipw(4, 0);
-    x1_vu0_vmula(X1_VU0_XYZ, 4, 2);
-    x1_vu0_vmadd_bc(X1_VU0_XYZ, 5, 3, 0, X1_LANE_W);
-    x1_vu0_vftoi(X1_VU0_X | X1_VU0_Y, 1, 5, 4);
-    x1_vu0_vftoi(X1_VU0_Z, 1, 5, 0);
-    result = (int)x1_vu0_cfc2_clip();
-    if (result != 0)
+    if (divided.x > 1.0f || divided.x < -1.0f || divided.y > 1.0f || divided.y < -1.0f || divided.z > 1.0f ||
+        divided.z < -1.0f)
         result = 0x8000;
-    x1_vu0_qmtc2_word(2, (uint32_t)result);
-    x1_vu0_vmr32(X1_VU0_W, 1, 2);
-    x1_vu0_sqc2(1, destination);
+    fixed[0] = x1_vec_to_fixed(screen.x, 4);
+    fixed[1] = x1_vec_to_fixed(screen.y, 4);
+    fixed[2] = x1_vec_to_fixed(screen.z, 0);
+    fixed[3] = result;
+    __builtin_memcpy(destination, fixed, sizeof(fixed));
     return result;
 }
