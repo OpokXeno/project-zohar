@@ -297,17 +297,16 @@ static int pack_path(char *out, size_t size, const char *name) {
     return 0;
 }
 
-void x1_nml_twin_register_file(const char *game_path, const void *data) {
+/* Opens and registers the twin of "twin:<path>" for data, a model when is_model is set and a
+ * texture set otherwise. path is a pack path. */
+static void register_twin(const char *path, int is_model, const void *data) {
     const ZGameRunArgs *session = x1_frame_session();
     ZfsSystem *files = session && session->files ? session->files : x1_files_system();
-    char path[256];
     char entry[300];
 
-    if (!session || !session->render || !files || !game_path || !data)
+    if (!session || !session->render || !files || !data)
         return;
-    if (pack_path(path, sizeof(path), game_path) != 0)
-        return;
-    if (has_suffix(path, ".lex")) {
+    if (is_model) {
         ZrModel *model = zr_model_open_path(session->render, files, path);
         uint32_t set_offset;
 
@@ -332,12 +331,40 @@ void x1_nml_twin_register_file(const char *game_path, const void *data) {
                     add((const unsigned char *)data + set_offset, set, TWIN_SET);
             }
         }
-    } else if (has_suffix(path, ".xtx")) {
+    } else {
         ZrTextureSet *set = zr_texture_set_open_path(session->render, files, path);
 
         if (set)
             add(data, set, TWIN_SET);
     }
+}
+
+void x1_nml_twin_register_file(const char *game_path, const void *data) {
+    char path[256];
+
+    if (!game_path || pack_path(path, sizeof(path), game_path) != 0)
+        return;
+    if (has_suffix(path, ".lex"))
+        register_twin(path, 1, data);
+    else if (has_suffix(path, ".xtx"))
+        register_twin(path, 0, data);
+}
+
+void x1_nml_twin_register_member(const char *archive_path, int member, const char *game_path, const void *data) {
+    char archive[256];
+    char path[280];
+    int is_model;
+
+    if (!archive_path || !game_path || member < 0 || pack_path(archive, sizeof(archive), archive_path) != 0)
+        return;
+    if (has_suffix(game_path, ".lex"))
+        is_model = 1;
+    else if (has_suffix(game_path, ".xtx"))
+        is_model = 0;
+    else
+        return;
+    snprintf(path, sizeof(path), "%s#%d", archive, member);
+    register_twin(path, is_model, data);
 }
 
 void x1_nml_twin_release_block(const void *block) {

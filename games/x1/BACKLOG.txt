@@ -1,15 +1,15 @@
 Backlog of the copied Episode I code, written by tools/port/x1_backlog.py.
 Each file is compiled for the host with the compiler policy for game code.
 
-files: 374, without errors: 280
-  assembly                        86 errors in   19 files
-  pointer size                   611 errors in   67 files
-  static after extern             13 errors in    7 files
+files: 374, without errors: 290
+  assembly                        77 errors in   17 files
+  pointer size                   571 errors in   59 files
+  static after extern             11 errors in    6 files
   missing header                   2 errors in    2 files
   undeclared name                186 errors in   33 files
   conflicting declaration          9 errors in    5 files
-  incompatible pointer            10 errors in    3 files
-  other                          150 errors in   27 files
+  incompatible pointer             5 errors in    1 files
+  other                          147 errors in   25 files
 
 development kit names that errors mention: 0
 
@@ -43,7 +43,7 @@ Per file (errors by class: assembly, pointer size, static after extern, missing 
   src/main/Undulate.c                                      0     0     0     0     0     0     0     0
   src/main/act_1.c                                         0     0     0     0     0     0     0     0
   src/main/act_2.c                                         0     0     0     0     0     0     0     0
-  src/main/act_3.c                                         1     0     0     0     0     0     0     0
+  src/main/act_3.c                                         0     0     0     0     0     0     0     0
   src/main/align.c                                         0     0     0     0     0     0     0     0
   src/main/anm.c                                           0     0     0     0     0     0     0     0
   src/main/call_java_method.c                              0     0     0     0     0     0     0     0
@@ -63,9 +63,9 @@ Per file (errors by class: assembly, pointer size, static after extern, missing 
   src/main/e_number_main.c                                 0     1     0     0     0     0     0     0
   src/main/effect.c                                        0     0     0     0     0     0     0     0
   src/main/end_print.c                                     0     7     2     0     0     0     0    35
-  src/main/endou_test.c                                    0    36     0     0     1     0     0     6
-  src/main/enemy_1.c                                       0     1     0     0     0     0     3     0
-  src/main/enemy_2.c                                       0     3     0     0     0     0     0     0
+  src/main/endou_test.c                                    0    37     0     0     1     0     0     6
+  src/main/enemy_1.c                                       0     0     0     0     0     0     0     0
+  src/main/enemy_2.c                                       0     0     0     0     0     0     0     0
   src/main/enemy_3.c                                       0     0     0     0     0     0     0     0
   src/main/enemy_system_init.c                             0     0     0     0     0     0     0     0
   src/main/ether_tree.c                                    0     1     0     0     0     0     0     0
@@ -79,7 +79,7 @@ Per file (errors by class: assembly, pointer size, static after extern, missing 
   src/main/format.c                                        0     0     0     0     0     0     0     0
   src/main/fx_screen_mask.c                                0     0     0     0     0     0     0     0
   src/main/game.c                                          0     0     0     0     0     0     0     0
-  src/main/game_bg_draw_type.c                             0     2     0     0     0     0     0     0
+  src/main/game_bg_draw_type.c                             0     0     0     0     0     0     0     0
   src/main/game_camera.c                                   0     0     0     0     0     0     0     0
   src/main/game_debug_menu.c                               0     0     0     0     0     0     0     0
   src/main/game_defocus.c                                  0     0     0     0     0     0     0     0
@@ -87,10 +87,10 @@ Per file (errors by class: assembly, pointer size, static after extern, missing 
   src/main/game_id_light_set.c                             0     0     0     0     0     0     0     0
   src/main/game_init_camera.c                              0     0     0     0     0     0     0     0
   src/main/game_movie.c                                    0     0     0     0     0     0     0     0
-  src/main/game_over.c                                     0    13     0     0     0     0     0     1
-  src/main/game_pause_disp.c                               0     0     0     0     0     0     0     2
-  src/main/game_radar.c                                    0     3     2     0     0     0     0     0
-  src/main/game_snap_shot.c                                0     5     0     0     0     0     0     0
+  src/main/game_over.c                                     0     0     0     0     0     0     0     0
+  src/main/game_pause_disp.c                               0     0     0     0     0     0     0     0
+  src/main/game_radar.c                                    0     0     0     0     0     0     0     0
+  src/main/game_snap_shot.c                                0     0     0     0     0     0     0     0
   src/main/get.c                                           0     0     0     0     0     0     0     0
   src/main/get_ladder.c                                    0     0     0     0     0     0     0     0
   src/main/get_method_signature_class.c                    0     0     0     0     0     0     0     0
@@ -161,7 +161,7 @@ Per file (errors by class: assembly, pointer size, static after extern, missing 
   src/main/scene_1.c                                       0     0     0     0     0     0     0     0
   src/main/scene_2.c                                       0     0     0     0     0     0     0     0
   src/main/script.c                                        0     0     0     0     0     0     0     0
-  src/main/sdv.c                                           8     9     0     0     0     0     2     0
+  src/main/sdv.c                                           0     0     0     0     0     0     0     0
   src/main/sef.c                                           0     0     0     0     0     0     0     0
   src/main/sef_print.c                                     0     0     0     0     0     0     0     0
   src/main/seisan_count_init1.c                            0     0     3     0     0     0     0     0
@@ -200,7 +200,7 @@ Per file (errors by class: assembly, pointer size, static after extern, missing 
   src/main/vibration.c                                     0     0     0     0     0     0     0     0
   src/main/wind_test.c                                     0     0     0     0     0     0     0     0
   src/main/window.c                                        0     0     0     0     0     0     0     0
-  src/main/window_tex_load.c                               0     5     0     0     0     0     0     0
+  src/main/window_tex_load.c                               0     0     0     0     0     0     0     0
   src/main/xgl_1.c                                         0     0     0     0     0     0     0     0
   src/main/xgl_2.c                                         0     0     0     0     0     0     0     0
   src/main/xgl_camera.c                                    0     0     0     0     0     0     0     0
@@ -389,8 +389,7 @@ Per file (errors by class: assembly, pointer size, static after extern, missing 
   src/ov12/xrg_sysinit.c                                   0     0     0     0     0     0     0     0
   src/ov12/xrg_v_log.c                                     0     0     0     0     0     0     0     0
 
-External data declared but defined in no source file: 52
-  D_8000  (declared in src/main/game_disk_change.c)
+External data declared but defined in no source file: 49
   NewVu1AddEnvGsKick  (declared in src/main/nml_packet_add.c)
   NewVu1AddEnvGsKickWide  (declared in src/main/nml_packet_add.c)
   NewVu1AddGsKick  (declared in src/main/nml_packet_add.c)
@@ -421,13 +420,11 @@ External data declared but defined in no source file: 52
   PacketSizeNewVu1TexEnvMicroCode  (declared in src/main/nml_packet_add.c)
   _impure_ptr  (declared in src/ov11/mini_g.c)
   etherPos  (declared in src/ov01/debug_entry.c)
-  image_004DC554  (declared in src/main/game_radar.c)
   menuShopBulletTailFirst  (declared in src/main/menu_shop.c)
   menuShopBulletTailFourth  (declared in src/main/menu_shop.c)
   menuShopBulletTailSecond  (declared in src/main/menu_shop.c)
   menuShopBulletTailThird  (declared in src/main/menu_shop.c)
   ngReelStatusWork  (declared in src/ov11/mini_g.c)
-  rate  (declared in src/main/game_radar.c)
   rgSimpleDBDumpFormat  (declared in src/ov12/rg_simple_db.c)
   skillPos  (declared in src/ov01/debug_entry.c)
   slot  (declared in src/ov01/debug_entry.c)

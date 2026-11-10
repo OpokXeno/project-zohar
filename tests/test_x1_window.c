@@ -122,20 +122,21 @@ void x1_xglSoundEffectNormalID(int sound_id, int variant) {
     (void)variant;
     sound_effects++;
 }
-/* The e-widget cursor and the sprites of the message icons belong to files that are not in
- * this program. */
+/* The e-widget cursor of the message icons: these replace the real ones of
+ * main/open_close_main.c, which the window textures bring in, to count the times it is shown. */
 static int cursol_shown;
-__attribute__((weak)) void x1_eCursolSet(ECursolMainData *cursol, int width) {
+void x1_eCursolSet(ECursolMainData *cursol, int width) {
     (void)width;
     memset(cursol, 0, sizeof(*cursol));
 }
-__attribute__((weak)) void x1_eCursolModeChange(ECursolMainData *cursol, unsigned int mode) {
+void x1_eCursolModeChange(ECursolMainData *cursol, unsigned int mode) {
     (void)cursol;
     cursol_shown += mode == E_MODE_SHOW_START;
 }
-__attribute__((weak)) void x1_eCursolMain(ECursolMainData *cursol) {
+void x1_eCursolMain(ECursolMainData *cursol) {
     (void)cursol;
 }
+/* The sprites of the message icons belong to a file that is not in this program. */
 __attribute__((weak)) void x1_endSpriteSet(void *sprite, int attributes) {
     (void)sprite;
     (void)attributes;

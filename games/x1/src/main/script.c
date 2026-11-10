@@ -243,11 +243,10 @@ extern void x1_drawRect2(Matrix4 *matrix, int color);
 extern void x1_ACT_init(void);
 extern void x1_nmlModelInit(void);
 void x1_sceneObserver(XglTaskPrefix *task_prefix);
-extern void x1_GameDefocusSet(int a, int b, int c);
 extern void x1_initLight2(void);
 extern void x1_initLight3(void);
 extern int x1_updateLight(int mode);
-extern void *x1_RES_loadFile(int, int, const char *, int);
+extern void *x1_RES_loadFileName(int command, int callback, const char *name, int flags);
 extern void x1_DB_cmode(int mode);
 
 /*
@@ -338,6 +337,7 @@ static int heapInfo[34];
 static int lightActFlags[4];
 
 #include "main/script.h"
+#include "main/game_defocus.h"
 
 static void DB_light(ScriptMenuTask *task);
 void x1_DB_memory(ScriptMenuTask *task);
@@ -2052,10 +2052,10 @@ int x1_loadScriptCD2(ScriptDbEntry *entry, const char *path) {
     snprintf(resource_path, sizeof(resource_path), "%s%s", x1_mtnpackPathPrefix.bytes,
              base_name != 0 ? base_name + 1 : "");
     replacePathExt(resource_path, x1_fpkExtension);
-    entry->motion_data = x1_RES_loadFile(RES_LOAD_ANY_BLOCK, RES_TYPE_FILE, resource_path, 0);
+    entry->motion_data = x1_RES_loadFileName(RES_LOAD_ANY_BLOCK, RES_TYPE_FILE, resource_path, 0);
     x1_ACT_initExMotion(0, 1, entry->motion_data);
     replacePathExt(resource_path, x1_arcExtension);
-    entry->pdb = x1_RES_loadFile(RES_LOAD_ANY_BLOCK, RES_TYPE_FILE, resource_path, 0);
+    entry->pdb = x1_RES_loadFileName(RES_LOAD_ANY_BLOCK, RES_TYPE_FILE, resource_path, 0);
     setActiveClass(entry, active);
     entry->skip_count = skip_count;
     return entry->pdb != 0;

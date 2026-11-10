@@ -284,6 +284,7 @@ if(TARGET zohar_x1_main)
     add_executable(test_x1_sef test_x1_sef.c)
     target_link_libraries(test_x1_sef PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base)
     target_include_directories(test_x1_sef PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main)
+    target_link_options(test_x1_sef PRIVATE -Wl,--allow-multiple-definition)
     add_test(NAME test_x1_sef COMMAND test_x1_sef)
     set_tests_properties(test_x1_sef PROPERTIES SKIP_RETURN_CODE 77)
 
@@ -348,6 +349,50 @@ if(TARGET zohar_x1_main)
     target_link_options(test_x1_nml_flush PRIVATE -Wl,--allow-multiple-definition)
     add_test(NAME test_x1_nml_flush COMMAND test_x1_nml_flush)
     set_tests_properties(test_x1_nml_flush PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
+
+    # The effect scheduler's drawing: alters, specials, screen masks and effect objects.
+    add_executable(test_x1_effect_draw test_x1_effect_draw.c)
+    target_link_libraries(test_x1_effect_draw PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base zohar_stb)
+    target_include_directories(test_x1_effect_draw PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main)
+    target_link_options(test_x1_effect_draw PRIVATE -Wl,--allow-multiple-definition)
+    add_test(NAME test_x1_effect_draw COMMAND test_x1_effect_draw)
+    set_tests_properties(test_x1_effect_draw PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
+
+    # Actor shadows and the model library's filters.
+    add_executable(test_x1_shadow test_x1_shadow.c)
+    target_link_libraries(test_x1_shadow PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base zohar_stb)
+    target_include_directories(test_x1_shadow PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main)
+    target_link_options(test_x1_shadow PRIVATE -Wl,--allow-multiple-definition)
+    add_test(NAME test_x1_shadow COMMAND test_x1_shadow)
+    set_tests_properties(test_x1_shadow PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
+
+    # A scene's resources read from its archive: model twins of the members, window textures, sound.
+    if(TARGET zohar_x1_ov01)
+        add_executable(test_x1_scene_resources test_x1_scene_resources.c)
+        target_link_libraries(test_x1_scene_resources PRIVATE zohar_x1_ov01 zohar_x1_main zohar_x1_port zohar_x1_flags
+            zohar_base)
+        target_include_directories(test_x1_scene_resources PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main)
+        target_link_options(test_x1_scene_resources PRIVATE -Wl,--allow-multiple-definition)
+        add_test(NAME test_x1_scene_resources COMMAND test_x1_scene_resources)
+        set_tests_properties(test_x1_scene_resources PROPERTIES SKIP_RETURN_CODE 77)
+    endif()
+
+    # The screens of the field loop: pause, defocus, backgrounds, snapshot, radar, game over.
+    add_executable(test_x1_field_screens test_x1_field_screens.c)
+    target_link_libraries(test_x1_field_screens PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base zohar_stb)
+    target_include_directories(test_x1_field_screens PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main)
+    target_link_options(test_x1_field_screens PRIVATE -Wl,--allow-multiple-definition)
+    add_test(NAME test_x1_field_screens COMMAND test_x1_field_screens)
+    set_tests_properties(test_x1_field_screens PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
+
+    # The enemies of the first field, created by its script.
+    add_executable(test_x1_enemy test_x1_enemy.c)
+    target_link_libraries(test_x1_enemy PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base)
+    target_include_directories(test_x1_enemy PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main)
+    target_link_options(test_x1_enemy PRIVATE -Wl,--allow-multiple-definition -Wl,--wrap=x1_ACT_createEnemy
+        -Wl,--wrap=x1_ACT_initMotion -Wl,--wrap=x1_RES_loadFile)
+    add_test(NAME test_x1_enemy COMMAND test_x1_enemy)
+    set_tests_properties(test_x1_enemy PROPERTIES SKIP_RETURN_CODE 77)
 
     # The game's resource system against the user's converted data.
     add_executable(test_x1_resource test_x1_resource.c)

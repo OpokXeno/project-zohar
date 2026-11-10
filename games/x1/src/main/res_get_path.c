@@ -210,7 +210,7 @@ extern void x1_Intermission(int save_number);
 extern void x1_SCRIPT_fade(int time);
 static char *command_mpeg2_core(int command, char *x1_cursor, int mode);
 static int next_arc_size(void *address, size_t room);
-extern void x1_Enemy_LoadPreset(void *address, const char *name);
+extern int x1_Enemy_LoadPreset(void *address, const char *name);
 extern void x1_ACT_init(void);
 extern void x1_MapChangeFadeSet(void);
 static void *res_load(int command, int callback, int resource_id, const char *resource_name, ResLoader *loader);
@@ -1119,6 +1119,10 @@ static int arcfilepreload;
  * original read the archive to the top of memory, below the end by its size. */
 static u8 *arc_block;
 static int arc_bytes;
+
+/* The path of the scene archive in use, by which the render pack names the twins of its
+ * members. */
+static char arc_path[RES_PATH_MAX];
 
 static EnemySeEntry EnemySeBank[ENEMY_SE_BANK_COUNT];
 
@@ -2588,6 +2592,7 @@ static int scene_text_read(const char *path, int mode) {
  * The original read it to the top of memory, below the end by its size in whole sectors.
  */
 static void scene_archive_read(const char *path, int archive_size, int mode) {
+    snprintf(arc_path, sizeof(arc_path), "%s", path);
     arc_block = x1_resource_alloc(round_sector(archive_size), "x1 scene archive");
     arc_bytes = arc_block != 0 ? archive_size : 0;
     if (arc_block != 0)
@@ -2787,12 +2792,19 @@ static size_t round_sector(int size) {
     return ((size_t)size + RES_SECTOR - 1) & ~(size_t)(RES_SECTOR - 1);
 }
 
-/* The next entry of the scene archive, placed at offset of the block. Returns its size. */
-static int arc_fetch(size_t offset) {
+/* The next entry of the scene archive, placed at offset of the block. Returns its size.
+ * game_path is the file the entry stands for, or only its suffix, and may be null: the
+ * scene renderer draws a model or a texture set of the archive through the twin of the
+ * entry. */
+static int arc_fetch(size_t offset, const char *game_path) {
+    int member = arcno;
     int size = next_arc_size(res_at(offset), res_block.base != 0 ? res_block.bytes - offset : 0);
 
-    if (size > 0)
+    if (size > 0) {
         res_need(offset + round_16(size));
+        if (res_block.base != 0 && game_path != 0)
+            x1_nml_twin_register_member(arc_path, member, game_path, res_at(offset));
+    }
     return size;
 }
 
@@ -2805,7 +2817,7 @@ static int res_fetch(const char *path, size_t offset) {
     int size;
 
     if (arcfileaddr != 0)
-        return arc_fetch(offset);
+        return arc_fetch(offset, path);
     size = x1_xglCdGetFileSize(path);
     if (size > 0) {
         res_need(offset + round_sector(size));
@@ -2868,7 +2880,7 @@ static int RES_loadFileSubMapSub(char *name, const char *suffix, size_t offset) 
 /* One file of a map: the next archive entry, or the map's file with this suffix. */
 static int map_fetch(char *map_name, const char *suffix, size_t offset) {
     if (arcfileaddr != 0)
-        return arc_fetch(offset);
+        return arc_fetch(offset, suffix);
     return RES_loadFileSubMapSub(map_name, suffix, offset);
 }
 
@@ -2918,7 +2930,7 @@ static int RES_loadFileSubMap(int scene_id) {
 
     if (X1_OVERLAY_CALL(1, x1_dataThinkNameGet)(path, scene_id) != 0) {
         if (arcfileaddr != 0) {
-            file_size = arc_fetch(at);
+            file_size = arc_fetch(at, 0);
         } else {
             /* The size of a finished read is the file's size in whole sectors. */
             file_size = x1_xglCdGetFileSize(path);
@@ -3213,7 +3225,7 @@ static int RES_loadFileSub(int callback, int resource_id, const char *resource_n
         const char *named_source;
 
         if (arcfileaddr != 0) {
-            size = arc_fetch(0);
+            size = arc_fetch(0, 0);
             break;
         }
         if (resource_name == 0) {

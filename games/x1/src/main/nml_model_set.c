@@ -1538,119 +1538,248 @@ static int nml_emit_direct(const NmlDirectRecord *record) {
     return 0;
 }
 
+/* The circle shadow texture as an image of the render services: the 64 x 64 palette
+ * indices through the palette, black with the alpha of the ramp. Made on first use and
+ * filled again when the ramp changes. */
+static ZrImage *s_circleImage;
+static int s_circleImageRamp[16];
+static int s_circleImageFilled;
+
 /* nmlPacketSendCircleTexture: uploaded the 64 x 64 circle shadow texture and
  * its palette (with the alpha ramp of circleShadowRatioTable) to the texture
- * area, for the projected circle shadow and the drop circle that follow. Neither
- * is drawn yet (see those hooks), so nothing takes the texture. */
+ * area, for the projected circle shadow and the drop circle that follow. Here
+ * the image of the render services that stands for it is filled. */
 static void nml_emit_circle_texture(const struct NmlShadowTexture *shadow, const int *alphaRamp) {
-    (void)shadow;
-    (void)alphaRamp;
+    static u32 rgba[NML_CIRCLE_SHADOW_SIZE * NML_CIRCLE_SHADOW_SIZE];
+    int ramp[16];
+    int index;
+
+    if (s_flush.frame == 0) {
+        return;
+    }
+    /* The ramp's 16 colors in palette order: the original's table has them in the
+     * console's order, entries 0 to 7 and 16 to 23. */
+    for (index = 0; index < 16; index++) {
+        ramp[index] = alphaRamp[index < 8 ? index : index + 8];
+    }
+    if (s_circleImage == 0) {
+        s_circleImage = zr_image_create(zr_frame_context(s_flush.frame), NML_CIRCLE_SHADOW_SIZE,
+                                        NML_CIRCLE_SHADOW_SIZE);
+        if (s_circleImage == 0) {
+            return;
+        }
+    }
+    if (s_circleImageFilled && memcmp(ramp, s_circleImageRamp, sizeof(ramp)) == 0) {
+        return;
+    }
+    for (index = 0; index < NML_CIRCLE_SHADOW_SIZE * NML_CIRCLE_SHADOW_SIZE; index++) {
+        unsigned int pixel = shadow->pixels[index / NML_CIRCLE_SHADOW_SIZE][index % NML_CIRCLE_SHADOW_SIZE] & 15;
+
+        rgba[index] = (u32)ramp[pixel] & 0xff000000u;
+    }
+    zr_image_update(s_circleImage, rgba);
+    memcpy(s_circleImageRamp, ramp, sizeof(ramp));
+    s_circleImageFilled = 1;
 }
 
-/* nmlPacketMakeCircleTexture: drew the circle shadow as a textured, blended
- * quad on the ground under the model (the drop circle). */
+/* nmlPacketMakeCircleTexture: projected four corners of a square around the
+ * model's centre (x and z plus and minus circleScale times 0.4, at the
+ * placement's height or the shadow height, plus 0.005) and drew it as a strip
+ * with the circle texture over it (s and t from 0 to 1, perspective-correct):
+ * the picture times the texture's alpha (blend Cd * As), with the depth test
+ * "greater" and no depth write. A triangle with a clipped corner was not
+ * drawn. */
 static void nml_emit_drop_circle(LayoutStore *layout, StudioCamera *camera) {
-    (void)layout;
-    (void)camera;
-    nml_not_drawn(3, "the drop circle shadow is not drawn");
+    static const float xOffsets[4] = {-1.0f, 1.0f, -1.0f, 1.0f};
+    static const float zOffsets[4] = {-1.0f, -1.0f, 1.0f, 1.0f};
+    const float radiusScale = 0.40000000596046448f;
+    const float heightOffset = 0.004999999888241291f;
+    Zr2dVertex corners[4];
+    Zr2dVertex triangles[6];
+    int clipped[4];
+    ZrState state;
+    int count = 0;
+    int i;
+
+    if (s_flush.frame == 0 || layout == 0 || camera == 0) {
+        return;
+    }
+    if (s_circleImage == 0) {
+        nml_not_drawn(3, "the drop circle shadow has no circle texture");
+        return;
+    }
+    for (i = 0; i < 4; i++) {
+        float position[4];
+        float clip[4];
+        float q;
+        int lane;
+
+        position[0] = layout->fields.center.v.x + xOffsets[i] * layout->fields.circleScale * radiusScale;
+        position[2] = layout->fields.center.v.z + zOffsets[i] * layout->fields.circleScale * radiusScale;
+        position[1] = layout->fields.place[3][1] + heightOffset;
+        if (layout->fields.shadowHeightEnabled != 0) {
+            position[1] = layout->fields.shadowHeight + heightOffset;
+        }
+        position[3] = 1.0f;
+        for (lane = 0; lane < 4; lane++) {
+            clip[lane] = position[0] * camera->viewMatrix[0][lane] + position[1] * camera->viewMatrix[1][lane] +
+                         position[2] * camera->viewMatrix[2][lane] + position[3] * camera->viewMatrix[3][lane];
+        }
+        clipped[i] = fabsf(clip[0]) > fabsf(clip[3]) || fabsf(clip[1]) > fabsf(clip[3]) ||
+                     fabsf(clip[2]) > fabsf(clip[3]);
+        q = 1.0f / clip[3];
+        memset(&corners[i], 0, sizeof(corners[i]));
+        corners[i].x = (int)((clip[0] * q * camera->screenScale.x + camera->screenOffset.x) * 16.0f) -
+                       (2048 - ZR_GAME_WIDTH / 2) * 16;
+        corners[i].y = (int)((clip[1] * q * camera->screenScale.y + camera->screenOffset.y) * 16.0f) -
+                       (2048 - ZR_GAME_HEIGHT / 2) * 16;
+        corners[i].z = (u32)(int)(clip[2] * q * camera->screenScale.z + camera->screenOffset.z) & 0xffffffu;
+        corners[i].s = (float)(i & 1);
+        corners[i].t = (float)(i >> 1);
+        corners[i].q = q;
+        corners[i].rgba = 0x80808080u;
+        corners[i].fog = 255;
+    }
+    for (i = 0; i < 2; i++) {
+        if (clipped[i] || clipped[i + 1] || clipped[i + 2]) {
+            continue;
+        }
+        triangles[count++] = corners[i];
+        triangles[count++] = corners[i + 1];
+        triangles[count++] = corners[i + 2];
+    }
+    if (count == 0) {
+        return;
+    }
+    nml_view_close();
+    nml_target_apply();
+    zr_state_default(&state);
+    state.blend = ZR_BLEND_DARKEN;
+    state.depth_test = ZR_DEPTH_GREATER;
+    state.depth_write = 0;
+    state.mask_write = ZR_MASK_KEEP;
+    state.filter_linear = 1;
+    state.clamp_u = state.clamp_v = 0;
+    state.texture.kind = ZR_TEXTURE_IMAGE;
+    state.texture.image = s_circleImage;
+    zr_2d_set_state(s_flush.frame, &state);
+    zr_2d_triangles(s_flush.frame, triangles, count);
+}
+
+/* The filters (nml_filter_set.c) draw on the picture, as the original's set
+ * its frame buffer and FBA 0 in the first drawing context. */
+static void nml_filter_on_picture(void) {
+    s_flush.context[0].frameMask = 0;
+    s_flush.context[0].destAlpha = 0;
+    s_flush.target = NML_TARGET_PICTURE;
+    nml_view_close();
+    nml_target_apply();
 }
 
 /* nmlFilterSetFrameAlphaClear: a sprite over the picture with the color
  * channels masked, which cleared the destination alpha. */
 static void nml_emit_filter_dest_alpha_clear(void) {
-    ZrState state;
-
     if (s_flush.frame == 0) {
         return;
     }
-    nml_target_apply();
-    zr_state_default(&state);
-    state.color_mask = ZR_WRITE_A;
-    state.mask_write = ZR_MASK_CLEAR;
-    nml_sprite(&state, 0, 0, ZR_GAME_WIDTH, ZR_GAME_HEIGHT, 0, 0);
+    nml_filter_on_picture();
+    x1_nmlFilterSetFrameAlphaClear();
 }
 
 /* nmlFilterSetFrameToBuffer(page): copied the 512 x 448 picture at the page
  * into the flip buffer: the capture slot that stands for it. */
 static void nml_emit_filter_capture(int page) {
-    (void)page;
     if (s_flush.frame == 0) {
         return;
     }
+    nml_view_close();
     nml_target_apply();
-    zr_target_capture(s_flush.frame, X1_FRAME_CAPTURE_FLIP);
+    x1_nmlFilterSetFrameToBuffer(page);
 }
 
 /* nmlFilterSetBufferRender(opacity): drew the flip buffer over the picture
  * as one sprite with a fixed alpha. */
 static void nml_emit_filter_capture_draw(float opacity) {
-    ZrState state;
-    int fixed = (int)(opacity * 128.0f);
-
     if (s_flush.frame == 0) {
         return;
     }
+    nml_view_close();
     nml_target_apply();
-    zr_state_default(&state);
-    state.blend = ZR_BLEND_FIXED;
-    state.fixed_alpha = (uint8_t)(fixed < 0 ? 0 : fixed > 128 ? 128 : fixed);
-    zr_fx_draw_capture(s_flush.frame, X1_FRAME_CAPTURE_FLIP, &state, 0, 0x80808080u);
+    x1_nmlFilterSetBufferRender(opacity);
 }
 
-/* nmlFilterBackClear: cleared the flip buffer, with the depth test off. The
- * auxiliary target that stands for it starts empty when it opens. */
-static void nml_emit_filter_back_clear(void) {}
-
-/* nmlFilterSetFlatRender(layout): composited the flip buffer onto the
- * picture with the layout's transparency. */
-static void nml_emit_filter_flat(LayoutStore *layout) {
-    ZrState state;
-    float transparency = layout != 0 ? layout->fields.transparency : 1.0f;
-    int fixed = (int)(transparency * 128.0f);
-
+/* nmlFilterBackClear: cleared the flip buffer, with the depth test off. Its
+ * frame buffer stays set for the BACK_CLEAR group that draws into it next. */
+static void nml_emit_filter_back_clear(void) {
     if (s_flush.frame == 0) {
         return;
     }
-    s_flush.target = NML_TARGET_PICTURE;
+    s_flush.context[0].depthOff = 1;
+    s_flush.target = NML_TARGET_FLIP;
+    nml_view_close();
     nml_target_apply();
-    zr_state_default(&state);
-    state.blend = ZR_BLEND_FIXED;
-    state.fixed_alpha = (uint8_t)(fixed < 0 ? 0 : fixed > 128 ? 128 : fixed);
-    state.texture.kind = ZR_TEXTURE_AUX;
-    nml_sprite(&state, 0, 0, ZR_GAME_WIDTH, ZR_GAME_HEIGHT, 0x80808080u, 0);
+    x1_nmlFilterBackClear();
+}
+
+/* nmlFilterSetFlatRender(layout): composited the flip buffer onto the
+ * picture (the auxiliary target that stands for it), additively with the
+ * layout's transparency (its copy in circleShadowScale) as fixed alpha. */
+static void nml_emit_filter_flat(LayoutStore *layout) {
+    if (s_flush.frame == 0) {
+        return;
+    }
+    s_flush.context[0].depthOff = 1;
+    nml_filter_on_picture();
+    x1_nmlFilterSetFlatRender(layout);
 }
 
 /* nmlFilterSetPacket(layout, count): drew the filters of the layout's mask:
  * bit 0 the Gnosis grid, bit 1 the stealth strips. count is the library's
  * frame counter, which animates them. */
 static void nml_emit_filter(LayoutStore *layout, int count) {
-    (void)layout;
-    (void)count;
-    nml_not_drawn(4, "the Gnosis and stealth filters are not drawn");
+    if (s_flush.frame == 0) {
+        return;
+    }
+    nml_filter_on_picture();
+    x1_nmlFilterSetPacket(layout, count);
 }
 
-/* nmlFilterSetTexClear(page): cleared the texture area used as a target. The
- * auxiliary target that stands for it starts empty when it opens. */
+/* nmlFilterSetTexClear(page): cleared the texture area used as a target. */
 static void nml_emit_filter_texture_clear(int page) {
-    (void)page;
+    if (s_flush.frame == 0) {
+        return;
+    }
+    nml_view_close();
+    nml_target_apply();
+    x1_nmlFilterSetTexClear(page);
 }
 
 /* nmlFilterSetTexFillDraw(page, layout): finished the silhouette texture of
- * a projected shadow (flattened its alpha to the shadow strength). */
+ * a projected shadow (flattened its alpha to the shadow strength). The
+ * receivers' pass that projects it (PROREAL family) is not drawn by the scene
+ * renderer. */
 static void nml_emit_filter_texture_fill(int page, LayoutStore *layout) {
-    (void)page;
-    (void)layout;
-    nml_not_drawn(5, "projected shadows are not drawn");
+    if (s_flush.frame == 0) {
+        return;
+    }
+    nml_view_close();
+    nml_target_apply();
+    x1_nmlFilterSetTexFillDraw(page, layout);
+    nml_not_drawn(5, "projected shadows: the silhouette is drawn, the receivers' projected texture pass is not");
 }
 
 /* nmlFilterSetVolumeCubeRender(min, max): drew the box of the projected
  * shadow's volume into the destination alpha for the receiver test. Returned
- * nonzero when the camera is inside the box, in which case the receivers are
- * drawn without the destination alpha test. */
+ * nonzero when a face of the box needed clipping, in which case the receivers
+ * are drawn without the destination alpha test. */
 static int nml_emit_filter_volume(Vector4 *min, Vector4 *max) {
-    (void)min;
-    (void)max;
-    return 0;
+    if (x1_xglStudioGetActiveCamera() == 0) {
+        return 0;
+    }
+    if (s_flush.frame != 0) {
+        nml_filter_on_picture();
+    }
+    return x1_nmlFilterSetVolumeCubeRender(min, max);
 }
 
 /* fade_render: added direct data with the whole-picture scissor, normal

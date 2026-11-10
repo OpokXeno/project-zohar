@@ -13,6 +13,7 @@
 #include "main/face_point.h"
 #include "main/fx_screen_mask.h"
 #include "main/game.h"
+#include "main/game_defocus.h"
 #include "main/game_movie.h"
 #include "main/jthread.h"
 #include "main/look_at_player.h"
@@ -78,10 +79,6 @@ typedef struct {
     int destination;
     int argument;
 } DeferredJumpCall;
-
-/* A defocus parameter table of seventeen-entry rows, one word ahead of the
-   symbol (index 0 is untouched by this TU). */
-extern int x1_GameDefocusParam[];
 
 extern StudioLight x1_GameIdLight[];
 
@@ -504,8 +501,6 @@ extern void x1_LoadMapOnly(int map_id);
 extern void x1_GameCfPlayerMoveParamSet(float walk_threshold, float run_threshold, float vector_rate);
 
 extern void x1_SCRIPT_talkIgnoreSet(void);
-extern void x1_GameDefocusQuickSet(int first, int second, int third, int fourth);
-extern void x1_GameDefocusSet(int mode, int strength, int *table);
 extern void x1_MapChangeResource(int map_id, int resource_id);
 extern int x1_CreateEvtItemGetTask(int item, int count);
 extern void x1_sefProgressEffect(int frame_count);
@@ -2037,7 +2032,7 @@ void x1_Java_xeno_util_Runtime_setDefocusParam__III(JThread *thread, VMSlot *arg
         x1_script_fault("Runtime.setDefocusParam of layer %d, field %d", layer, field);
         return;
     }
-    x1_GameDefocusParam[1 + layer * RUNTIME_DEFOCUS_PARAM_STRIDE + field] = arguments[2].i;
+    x1_GameDefocusParamSet(layer, field, arguments[2].i);
 }
 
 /* Native for Runtime.setEventTimer(String, int): after the frame count, calls the named method of the map script. */

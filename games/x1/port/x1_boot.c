@@ -50,51 +50,15 @@ X1_PENDING int x1_MenuFileMain(int mode) {
     return 0;
 }
 
-/* The window textures (main/window_tex_load.c), which the font module and the session
- * set-up ask for. */
-X1_PENDING int x1_WindowTexLoad(unsigned char *buffer, unsigned int request) {
-    static int noted;
-    (void)buffer;
-    (void)request;
-    if (!noted) {
-        noted = 1;
-        zlog_write(log_channel(), ZLOG_INFO, "not ported yet: the window textures (WindowTexLoad)");
-    }
-    return 0;
-}
-
 /* Initialisations of the system library that the start-up calls in the original order. */
 X1_PENDING void x1_xglPacketInit(void) {}
 X1_PENDING void x1_xglMenuInitial(void) {}
 
 /*
  * What the set-up of a new session (TitleGameInit, then PartyDataInit of main/party.c)
- * needs from files that are not ported: the menu's work buffer, the mail boxes, the
- * inventories, the simulator's number and, for the linker alone, three names that other functions of main/party.c
- * use. With these a new game can be prepared. The values they hold are not a session's
- * state yet.
+ * needs from files that are not ported: for the linker alone, names that other functions
+ * of main/party.c use. The values they hold are not a session's state yet.
  */
-X1_PENDING void *x1_MenuWorkEndGet(void) {
-    /* As the real function: one buffer of 0x10000 bytes, cleared at every call. */
-    static unsigned char work[0x10000];
-    memset(work, 0, sizeof(work));
-    return work;
-}
-X1_PENDING void x1_UmnMailBoxSet(int mail_id) {
-    (void)mail_id;
-}
-X1_PENDING unsigned char *x1_UmnMailDataGet(int box_id) {
-    static unsigned char data[2];
-    (void)box_id;
-    return data;
-}
-X1_PENDING unsigned short x1_itmBox[255];
-X1_PENDING unsigned short x1_wpnBox[255];
-X1_PENDING unsigned short x1_bltBox[255];
-X1_PENDING unsigned short x1_accBox[255];
-X1_PENDING unsigned short x1_evtBox[255];
-X1_PENDING unsigned long long x1_moneyBox;
-X1_PENDING int x1_UmnSimulationNo;
 X1_PENDING unsigned char x1__CountTime[8]; /* the play time clock, an XglClock */
 X1_PENDING int x1_dataCidGet(int chara_id) {
     return chara_id;
@@ -111,7 +75,6 @@ X1_PENDING int x1_MenuMaryIdChange(int id) {
 #define TWIN_HEADER_SIZE 32u
 #define TWIN_RECORD_SIZE 48u
 #define TWIN_FORMAT_RGBA 3u
-#define TWIN_MAX_IMAGES 64u
 #define TWIN_PATH_PREFIX "twin:"
 #define TWIN_KEY_SIZE 16
 
@@ -168,8 +131,7 @@ X1TextureSet *x1_texture_set_open(const char *game_path) {
     bytes = data;
     count = size >= TWIN_HEADER_SIZE ? get_u32(bytes + 28) : 0;
     if (size < TWIN_HEADER_SIZE || get_u32(bytes) != TWIN_MAGIC || get_u32(bytes + 4) != TWIN_VERSION ||
-        get_u32(bytes + 24) != size || count > TWIN_MAX_IMAGES ||
-        count > (size - TWIN_HEADER_SIZE) / TWIN_RECORD_SIZE) {
+        get_u32(bytes + 24) != size || count > (size - TWIN_HEADER_SIZE) / TWIN_RECORD_SIZE) {
         zlog_write(log_channel(), ZLOG_ERROR, "the twin of '%s' is not a texture set twin of version %u", game_path,
                    TWIN_VERSION);
         zfs_twin_release(files, data);

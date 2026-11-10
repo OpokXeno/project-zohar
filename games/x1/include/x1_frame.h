@@ -12,6 +12,11 @@
 /* Capture slot that stands for the original's flip buffer, the third picture buffer that
  * kept a finished picture for cross-fades. */
 #define X1_FRAME_CAPTURE_FLIP 0
+/* Capture slots of the field screens (x1_field_screens.h). The work slot holds a copy of the
+ * picture for an effect that reads what it draws over. The last-frame slot holds the picture
+ * as it was when the defocus finished the frame before. */
+#define X1_FRAME_CAPTURE_SCREEN_WORK 2
+#define X1_FRAME_CAPTURE_SCREEN_LAST 3
 
 /* The session the frame code draws for: the one given to x1_frame_session_set, or else the
  * running module's session. */

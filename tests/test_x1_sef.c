@@ -206,48 +206,52 @@ STAND_IN void x1_svDrawScheduler2D(int flags) {
     (void)flags;
 }
 
-/* ---- Stand-ins for the timelines of sdv.c ---- */
+/* ---- Replacements for the timelines of sdv.c ----
+ *
+ * The test counts the steps that the scheduler hands to sdv.c, so these definitions replace
+ * the real ones (the test is linked first with --allow-multiple-definition). */
+#define REPLACES
 static int timeline_steps;
 static int camera_choices; /* sefCreateScheduler2 asks once for each scheduler it starts */
 
-STAND_IN int x1_sdvSelectCamera(void *choice, short *table, const unsigned short *cameraTable) {
+REPLACES int x1_sdvSelectCamera(void *choice, short *table, const unsigned short *cameraTable) {
     camera_choices++;
     (void)choice;
     (void)table;
     (void)cameraTable;
     return 0;
 }
-STAND_IN void x1_sdvExecAmbient(void) {}
-STAND_IN void x1_sdvInitAmbient(void) {}
-STAND_IN void x1_sdvInitSpecialWork(void) {}
-STAND_IN void x1_sdvClearSpecialWork(void) {}
-STAND_IN void x1_sdvScheduleSound(void *sound) {
+REPLACES void x1_sdvExecAmbient(void) {}
+REPLACES void x1_sdvInitAmbient(void) {}
+REPLACES void x1_sdvInitSpecialWork(void) {}
+REPLACES void x1_sdvClearSpecialWork(void) {}
+REPLACES void x1_sdvScheduleSound(void *sound) {
     (void)sound;
     timeline_steps++;
 }
-STAND_IN void x1_sdvScheduleCamera(void *camera) {
+REPLACES void x1_sdvScheduleCamera(void *camera) {
     (void)camera;
 }
-STAND_IN void x1_sdvExecSpecial(void *special, void *work) {
+REPLACES void x1_sdvExecSpecial(void *special, void *work) {
     (void)special;
     (void)work;
 }
-STAND_IN void x1_sdvDrawSpecial(void *special, void *work) {
+REPLACES void x1_sdvDrawSpecial(void *special, void *work) {
     (void)special;
     (void)work;
 }
-STAND_IN void x1_sdvScheduleAlter(void *alter, void *request) {
+REPLACES void x1_sdvScheduleAlter(void *alter, void *request) {
     (void)alter;
     (void)request;
 }
-STAND_IN void x1_sdvInitAlters(void) {}
-STAND_IN void x1_sdvDestroyAlters(void) {}
-STAND_IN void x1_sdvExecAlters(void) {}
-STAND_IN void x1_sdvSetAmbState(int state, int effect_no) {
+REPLACES void x1_sdvInitAlters(void) {}
+REPLACES void x1_sdvDestroyAlters(void) {}
+REPLACES void x1_sdvExecAlters(void) {}
+REPLACES void x1_sdvSetAmbState(int state, int effect_no) {
     (void)state;
     (void)effect_no;
 }
-STAND_IN void x1_sdvSetAmbState2(int state, int effect_no) {
+REPLACES void x1_sdvSetAmbState2(int state, int effect_no) {
     (void)state;
     (void)effect_no;
 }

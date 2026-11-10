@@ -48,6 +48,11 @@ void *x1_nml_twin_get(const void *game_data);
  * context, register nothing. The registration belongs to the memory block that holds the
  * data. */
 void x1_nml_twin_register_file(const char *game_path, const void *data);
+/* The same for member `member` (from 0) of the scene archive at archive_path, which the
+ * resource loader copied to data in place of the file at game_path. The twin is the one of
+ * "twin:<archive path>#<member>". game_path only tells the kind of the file by its suffix
+ * (.lex or .xtx), so a bare suffix will do. */
+void x1_nml_twin_register_member(const char *archive_path, int member, const char *game_path, const void *data);
 /* Removes the registrations of the twins whose data lies in this memory block, before
  * the block is freed. The twins are closed after the next flush of the model library,
  * which may still draw models entered before. */

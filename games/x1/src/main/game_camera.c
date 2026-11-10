@@ -9,6 +9,7 @@
 #include "main/nml_model_set.h"
 #include "main/Undulate.h"
 #include "main/xgl_2.h"
+#include "main/game_defocus.h"
 #include "quadword.h"
 #include "vu0_macro.h"
 
@@ -173,14 +174,6 @@ struct CameraFloorTriangle {
 _Static_assert(sizeof(CameraFloorMesh) == 0x14, "collision mesh header layout");
 _Static_assert(sizeof(struct CameraFloorTriangle) == 0x18, "collision triangle layout");
 
-typedef struct CameraDefocusLayer {
-    unsigned char type;
-    unsigned char state;
-    unsigned char index;
-    unsigned char unmodeled_03;
-    int parameters[16];
-} CameraDefocusLayer;
-
 typedef struct CameraFloorVertex {
     float x;
     float y;
@@ -189,7 +182,6 @@ typedef struct CameraFloorVertex {
 
 extern const float x1_cameraYawHalfTurn;
 
-extern CameraDefocusLayer x1_GameDefocusParam[16];
 extern const float x1_nearestCenterInitialDistance;
 extern const float x1_oneThirdCornerSum;
 extern const float x1_oneThirdCentroid;
@@ -198,7 +190,6 @@ extern EnemyWorkEntry x1_enepc[16];
 
 extern StudioCamera *x1_xglStudioGetActiveCamera(void);
 extern float x1_xglRotTransPers(int *, void *, const float *, int);
-extern void x1_GameDefocusCheck(void);
 /* The queries of src/main/Undulate.c. */
 extern float x1_UnduCheck(float *sample, void *output, UnduParam *query);
 extern void x1_UnduParamInit(UnduParam *query);
@@ -968,7 +959,7 @@ static void CameraType4(void) {
  */
 static void GameCameraDefocus(struct CameraWork *work) {
     StudioCamera *camera;
-    CameraDefocusLayer *layers = x1_GameDefocusParam;
+    DefocusLayer *layers = x1_GameDefocusParam;
     float scale;
 
     camera = x1_xglStudioGetCamera2(0);

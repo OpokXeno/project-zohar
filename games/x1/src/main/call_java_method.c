@@ -55,14 +55,14 @@ extern int x1_Check_InsideFan(Vector4 *origin, LayoutHeader *target, int flag, f
  */
 void x1_Call_JavaMethod(void *x1_actor, int method_id) {
     CallJavaActorPrefix *actor_record;
-    CallJavaEnemyWork *enemy_work;
+    EnemyWorkEntry *enemy_work;
     (void)method_id;
     actor_record = x1_actor;
-    enemy_work = &((CallJavaEnemyWork *)x1_enepc)[actor_record->number];
+    enemy_work = &x1_enepc[actor_record->number];
     if (x1_GameLoopState.controlled_actor == actor_record) {
         x1_CallMethod_II("KickEvent", 100, x1_EventID);
     } else {
-        x1_CallMethod_II("KickEvent", enemy_work->kick_event_type, x1_EventID);
+        x1_CallMethod_II("KickEvent", enemy_work->event_type, x1_EventID);
     }
     x1_FlagExEvent = 1;
 }
@@ -113,7 +113,7 @@ void x1_EventCheck_Square_Touch(void *x1_actor, LayoutHeader *first, LayoutHeade
  */
 void x1_Check_Locater(EventLocatorFunctionActor *x1_actor) {
     EventLocatorFunctionActor *actor_record;
-    CallJavaEnemyWork *enemy_work;
+    EnemyWorkEntry *enemy_work;
     ActorJavaArgs *event_data;
     LayoutHeader *first_header;
     LayoutHeader *second_header;
@@ -123,7 +123,7 @@ void x1_Check_Locater(EventLocatorFunctionActor *x1_actor) {
     first_header = 0;
     second_header = 0;
     actor_record = x1_actor;
-    enemy_work = &((CallJavaEnemyWork *)x1_enepc)[actor_record->number];
+    enemy_work = &x1_enepc[actor_record->number];
     event_data = &actor_record->args;
 
     if ((x1_GameLoopState.flags & 0x400) != 0) {
@@ -235,7 +235,7 @@ int x1_Check_InsideID(void *actor_ptr, LayoutHeader *first, LayoutHeader *second
     int color[4];
     DoublewordAlignedVector4 origin[1];
     DoublewordAlignedVector4 adjusted;
-    CallJavaEnemyWork *enemy;
+    EnemyWorkEntry *enemy;
     float radius;
     float first_x;
     float first_z;
@@ -248,13 +248,13 @@ int x1_Check_InsideID(void *actor_ptr, LayoutHeader *first, LayoutHeader *second
     int locator_type;
 
     locator_type = x1_Get_LocaterType_Angle(first->locator.w);
-    enemy = &((CallJavaEnemyWork *)x1_enepc)[x1_actor->number];
+    enemy = &x1_enepc[x1_actor->number];
     __builtin_memcpy(&origin[0], &x1_actor->position, sizeof(origin[0]));
     /* Mode 10 moves the test origin along the actor's facing by an interpolated distance. */
-    if (enemy->locator_mode == 10) {
+    if (enemy->action == 10) {
         float x1_start = x1_actor->body_radius;
         float interpolated = x1_start + (enemy->locator_distance - x1_start) *
-                                         (float)(enemy->locator_current_frame - enemy->locator_start_frame) /
+                                         (float)((short)enemy->hit_count - enemy->locator_start_frame) /
                                          (float)(enemy->locator_end_frame - enemy->locator_start_frame);
         x1_Get_Point_By_AngleLength(&x1_actor->position, &adjusted, x1_actor->rotation.y, interpolated);
         __builtin_memcpy(&origin[0], &adjusted, sizeof(origin[0]));

@@ -8,6 +8,7 @@
 #include "main/xgl_font.h"
 #include "main/xgl_sound.h"
 #include "main/game_loop_state.h"
+#include "main/enemy_1.h"
 
 #define FLY_TO_LADDER_SPEED (0.033333335071802139f)
 #define FLY_TO_LADDER_RISE_STEP (0.69999998807907104f)
@@ -29,7 +30,7 @@
 #define LADDER_STEP_WAIT_FRAMES 20
 #define LADDER_CLIMB_SE 0x20011 /* sound while climbing */
 
-/* LadderWork.state */
+/* EnemyWorkEntry.ladder_state */
 enum LadderState {
     LADDER_STATE_IDLE = 0,
     LADDER_STATE_APPROACH = 1, /* waiting before turning to the ladder */
@@ -49,32 +50,6 @@ struct ArrivalAttributeTable {
     int attributes[ARRIVAL_COUNT];
 };
 
-typedef struct LadderWork {
-    unsigned char unmodeled_0000[0x3800];
-    AlignedVector4 from;
-    AlignedVector4 to;
-    short fly_frame;
-    short fly_frames;
-    unsigned char unmodeled_3824[0x3830 - 0x3824];
-    short state;
-    float limit_low;
-    float limit_high;
-    float step_from;
-    float step_to;
-    float ceiling_height;
-    short step_frame;
-    short step_wait;
-    signed char ladder_id;
-    signed char from_top;
-    unsigned char unmodeled_384e[2];
-    float facing_angle;
-    unsigned char unmodeled_3854[0x386c - 0x3854];
-    float *lookat_point;
-    unsigned char unmodeled_3870[0x3890 - 0x3870];
-    Vector4 lookat_target;
-    unsigned char unmodeled_38a0[0x10];
-} LadderWork;
-
 typedef struct LadderPad {
     unsigned char unmodeled_00[0x28];
     unsigned short buttons;
@@ -83,7 +58,7 @@ typedef struct LadderPad {
 } LadderPad;
 
 extern short x1_NowLadderStep;
-extern LadderWork x1_enepc[16];
+extern EnemyWorkEntry x1_enepc[16];
 extern LadderPad x1_PadData[2];
 extern const char x1_hashigoBottomName[16];
 extern int x1_Get_Attr_NU(const float *position, int mapIndex, int attrMask);
@@ -229,58 +204,58 @@ int x1_Get_ArrivalID_First(const float *x1_start, float *position, float xStep, 
  * the actor is set on the ladder and LadderStep[] is filled around the middle rung.
  */
 void x1_Fly_to_Ladder(Actor *x1_actor) {
-    LadderWork *work = &x1_enepc[x1_actor->number];
+    EnemyWorkEntry *work = &x1_enepc[x1_actor->number];
     AlignedVector4 point;
     float height;
     short i;
-    short state = work->state;
+    short state = work->ladder_state;
 
     if (state == LADDER_STATE_APPROACH) {
-        work->fly_frame++;
-        if (work->fly_frame < LADDER_FLY_FRAMES) {
+        work->sac_move.frame++;
+        if (work->sac_move.frame < LADDER_FLY_FRAMES) {
             return;
         }
 
-        work->fly_frame = 0;
-        x1_actor->target_angle = work->facing_angle;
+        work->sac_move.frame = 0;
+        x1_actor->target_angle = work->ladder.facing_angle;
 
-        if (work->from_top == 0) {
-            int direction = x1_GameLoopState.ladder_direction[work->ladder_id];
+        if (work->ladder.from_top == 0) {
+            int direction = x1_GameLoopState.ladder_direction[work->ladder.ladder_id];
             int motion = 21;
 
-            if (direction == 0 && work->to.x < work->from.x) {
+            if (direction == 0 && work->sac_move.target.x < work->sac_move.x1_start.x) {
                 motion = 19;
-            } else if (direction == state && work->from.y < work->to.y) {
+            } else if (direction == state && work->sac_move.x1_start.y < work->sac_move.target.y) {
                 motion = 19;
-            } else if (direction == 3 && work->from.y < work->to.y) {
+            } else if (direction == 3 && work->sac_move.x1_start.y < work->sac_move.target.y) {
                 motion = 19;
             }
             x1_ACT_setMotion2(x1_actor, motion, 8);
         } else {
             x1_ACT_setMotion2(x1_actor, 28, 8);
         }
-        work->state = LADDER_STATE_FLY_ON;
+        work->ladder_state = LADDER_STATE_FLY_ON;
     }
 
-    x1_Get_MiddlePoint_Parabora(&work->from, &work->to, work->fly_frame, work->fly_frames, 0.0f, &x1_actor->position);
+    x1_Get_MiddlePoint_Parabora(&work->sac_move.x1_start, &work->sac_move.target, work->sac_move.frame, work->sac_move.duration, 0.0f, &x1_actor->position);
 
-    if (work->fly_frame++ < work->fly_frames) {
+    if (work->sac_move.frame++ < work->sac_move.duration) {
         return;
     }
 
-    work->fly_frame = -1;
-    work->state = LADDER_STATE_HANG;
-    work->step_wait = LADDER_STEP_WAIT_FRAMES;
+    work->sac_move.frame = -1;
+    work->ladder_state = LADDER_STATE_HANG;
+    work->ladder.step_wait = LADDER_STEP_WAIT_FRAMES;
     x1_ACT_setMotion2(x1_actor, 20, 8);
     x1_actor->animation.slot.speed = FLY_TO_LADDER_SPEED;
 
     point = x1_actor->position;
-    point.x -= x1_AdjTable_X[x1_GameLoopState.ladder_direction[work->ladder_id]];
-    point.z -= x1_AdjTable_Z[x1_GameLoopState.ladder_direction[work->ladder_id]];
+    point.x -= x1_AdjTable_X[x1_GameLoopState.ladder_direction[work->ladder.ladder_id]];
+    point.z -= x1_AdjTable_Z[x1_GameLoopState.ladder_direction[work->ladder.ladder_id]];
     height = x1_Get_Height(&point, 0, 0);
 
     x1_NowLadderStep = LADDER_STEP_MIDDLE;
-    if (x1_actor->position.y < height || work->from_top == 1) {
+    if (x1_actor->position.y < height || work->ladder.from_top == 1) {
         x1_actor->position.y = height;
     }
     x1_LadderStep[LADDER_STEP_MIDDLE] = x1_actor->position.y;
@@ -300,14 +275,14 @@ void x1_Fly_to_Ladder(Actor *x1_actor) {
  * to idle and sets player flag 0x1000 and map flag 0x20.
  */
 void x1_Get_Off_Ladder(Actor *x1_actor) {
-    LadderWork *work = &x1_enepc[x1_actor->number];
+    EnemyWorkEntry *work = &x1_enepc[x1_actor->number];
 
-    work->fly_frame++;
-    x1_Get_MiddlePoint(&work->from.x, &work->to.x, work->fly_frame, work->fly_frames, &x1_actor->position.x);
+    work->sac_move.frame++;
+    x1_Get_MiddlePoint(&work->sac_move.x1_start.x, &work->sac_move.target.x, work->sac_move.frame, work->sac_move.duration, &x1_actor->position.x);
 
-    if (work->fly_frame >= work->fly_frames) {
-        work->fly_frame = -1;
-        work->state = LADDER_STATE_IDLE;
+    if (work->sac_move.frame >= work->sac_move.duration) {
+        work->sac_move.frame = -1;
+        work->ladder_state = LADDER_STATE_IDLE;
         x1_ACT_setMotion2(x1_actor, 0, 8);
         x1_GameLoopState.controlled_actor->status_flags |= 0x1000;
         x1_GameLoopState.camera_flags |= 0x20;
@@ -328,7 +303,7 @@ short x1_Ready_Ladder(Actor *x1_actor) {
     float probe_x[4] = {0.0f, 0.79999995f, 0.0f, -0.79999995f};
     float probe_z[4] = {-0.79999995f, 0.0f, 0.79999995f, 0.0f};
     float facing[4] = {3.14159274f, 1.57079637f, 0.0f, -1.57079637f};
-    LadderWork *work = &x1_enepc[x1_actor->number];
+    EnemyWorkEntry *work = &x1_enepc[x1_actor->number];
     int attribute;
     short ladder;
     int direction = -1;
@@ -343,13 +318,13 @@ short x1_Ready_Ladder(Actor *x1_actor) {
         return 0;
     }
 
-    work->from = x1_actor->position;
+    work->sac_move.x1_start = x1_actor->position;
     /* Standing on a ladder, or on an arrival point with a ladder ahead of it. */
     if (ladder != -1) {
         direction = x1_GameLoopState.ladder_direction[ladder];
-        work->to = x1_actor->position;
-        work->from_top = 1;
-        work->fly_frames = LADDER_FLY_FRAMES;
+        work->sac_move.target = x1_actor->position;
+        work->ladder.from_top = 1;
+        work->sac_move.duration = LADDER_FLY_FRAMES;
         lift = 0.0f;
     } else {
         x1_actor->target_angle = facing[x1_Get_Arrival(attribute)];
@@ -360,54 +335,54 @@ short x1_Ready_Ladder(Actor *x1_actor) {
         if (ladder == -1) {
             return 0;
         }
-        work->to = point;
-        work->fly_frames = LADDER_FLY_FRAMES;
-        work->from_top = 0;
+        work->sac_move.target = point;
+        work->sac_move.duration = LADDER_FLY_FRAMES;
+        work->ladder.from_top = 0;
         direction = x1_GameLoopState.ladder_direction[ladder];
     }
 
-    work->facing_angle = facing[direction];
-    x1_actor->target_angle = work->facing_angle;
-    work->state = LADDER_STATE_APPROACH;
+    work->ladder.facing_angle = facing[direction];
+    x1_actor->target_angle = work->ladder.facing_angle;
+    work->ladder_state = LADDER_STATE_APPROACH;
     x1_ACT_setMotion2(x1_actor, 0, 9);
 
-    point = work->to;
-    point.y += x1_Get_Height(&work->to, 0, 0);
+    point = work->sac_move.target;
+    point.y += x1_Get_Height(&work->sac_move.target, 0, 0);
     x1_Get_LadderID_Limit(&point.x, &edge.x, limit_x[direction], limit_z[direction]);
     height = x1_Get_Height(&edge, 0, 0);
-    work->to = edge;
+    work->sac_move.target = edge;
     ceiling = x1_Get_Multi_Max_Under(height, 0.7f, x1_actor->position.y + lift + 0.35f);
-    work->to.y = ceiling;
-    work->fly_frame = 0;
-    work->ladder_id = ladder;
-    work->ceiling_height = ceiling;
+    work->sac_move.target.y = ceiling;
+    work->sac_move.frame = 0;
+    work->ladder.ladder_id = ladder;
+    work->ladder.ceiling_height = ceiling;
     point = edge;
 
     /* Find the ladder's limits along its axis and aim the target at their midpoint. */
     switch (direction) {
     case 0:
         x1_Get_LadderID_Limit(&point.x, &edge.x, -0.001f, 0.0f);
-        work->limit_low = edge.x;
+        work->ladder.limit_low = edge.x;
         x1_Get_LadderID_Limit(&point.x, &edge.x, 0.001f, 0.0f);
-        work->limit_high = edge.x;
-        work->to.x = work->limit_low + (work->limit_high - work->limit_low) * 0.5f;
-        work->to.z -= 0.4f;
+        work->ladder.limit_high = edge.x;
+        work->sac_move.target.x = work->ladder.limit_low + (work->ladder.limit_high - work->ladder.limit_low) * 0.5f;
+        work->sac_move.target.z -= 0.4f;
         break;
     case 1:
         x1_Get_LadderID_Limit(&point.x, &edge.x, 0.0f, -0.001f);
-        work->limit_low = edge.z;
+        work->ladder.limit_low = edge.z;
         x1_Get_LadderID_Limit(&point.x, &edge.x, 0.0f, 0.001f);
-        work->limit_high = edge.z;
-        work->to.x += 0.4f;
-        work->to.z = work->limit_low + (work->limit_high - work->limit_low) * 0.5f;
+        work->ladder.limit_high = edge.z;
+        work->sac_move.target.x += 0.4f;
+        work->sac_move.target.z = work->ladder.limit_low + (work->ladder.limit_high - work->ladder.limit_low) * 0.5f;
         break;
     case 3:
         x1_Get_LadderID_Limit(&point.x, &edge.x, 0.0f, -0.001f);
-        work->limit_low = edge.z;
+        work->ladder.limit_low = edge.z;
         x1_Get_LadderID_Limit(&point.x, &edge.x, 0.0f, 0.001f);
-        work->limit_high = edge.z;
-        work->to.x -= 0.4f;
-        work->to.z = work->limit_low + (work->limit_high - work->limit_low) * 0.5f;
+        work->ladder.limit_high = edge.z;
+        work->sac_move.target.x -= 0.4f;
+        work->sac_move.target.z = work->ladder.limit_low + (work->ladder.limit_high - work->ladder.limit_low) * 0.5f;
         break;
     }
 
@@ -442,7 +417,7 @@ void x1_On_Ladder(register Actor *const x1_actor) {
     short step;
     int rung;
     int arrived;
-    register LadderWork *work;
+    register EnemyWorkEntry *work;
 
     work = &x1_enepc[x1_actor->number];
     memset(up_step, 0, sizeof(up_step));
@@ -462,7 +437,7 @@ void x1_On_Ladder(register Actor *const x1_actor) {
     right_step[1][1] = 0.025f;
     right_step[3][1] = -0.025f;
 
-    ladder_id = work->ladder_id;
+    ladder_id = work->ladder.ladder_id;
     direction = x1_GameLoopState.ladder_direction[ladder_id];
     probe = x1_actor->position;
     probe.x -= x1_AdjTable_X[direction];
@@ -536,7 +511,7 @@ void x1_On_Ladder(register Actor *const x1_actor) {
     x1_xglFontDebugPrintf(4, 10, "XYZ = %4f,%4f,%4f", move_x, move_y, move_z);
     top = ground + height;
     x1_xglFontDebugPrintf(4, 18, "HEI = %4f<%4f<%4f", ground, x1_actor->position.y, top);
-    x1_xglFontDebugPrintf(4, 26, "LIM = %4f<%4f<%4f", work->limit_low, x1_actor->position.x, work->limit_high);
+    x1_xglFontDebugPrintf(4, 26, "LIM = %4f<%4f<%4f", work->ladder.limit_low, x1_actor->position.x, work->ladder.limit_high);
 
     for (step = 0; step < LADDER_STEP_COUNT; step++) {
         rung = LADDER_STEP_MIDDLE + step;
@@ -550,38 +525,38 @@ void x1_On_Ladder(register Actor *const x1_actor) {
     }
 
     /* Climb state machine: a rung step runs for LADDER_STEP_FRAMES; HANG starts the next one from move_y. */
-    switch (work->state) {
+    switch (work->ladder_state) {
     case LADDER_STATE_STEP_UP:
-        work->step_frame++;
-        if (work->step_frame >= LADDER_STEP_FRAMES) {
-            work->state = LADDER_STATE_HANG;
+        work->ladder.step_frame++;
+        if (work->ladder.step_frame >= LADDER_STEP_FRAMES) {
+            work->ladder_state = LADDER_STATE_HANG;
         }
-        move_y = work->step_from + (work->step_to - work->step_from) * work->step_frame / LADDER_STEP_FRAMES_F -
+        move_y = work->ladder.step_from + (work->ladder.step_to - work->ladder.step_from) * work->ladder.step_frame / LADDER_STEP_FRAMES_F -
                  x1_actor->position.y;
-        work->lookat_point = &work->lookat_target.x;
-        work->lookat_target.x = x1_actor->position.x - x1_AdjTable_X[direction];
-        work->lookat_target.y = x1_actor->position.y + 2.0f;
-        work->lookat_target.z = x1_actor->position.z - x1_AdjTable_Z[direction];
+        work->look_target.lookat_point = &work->lookat_position.x;
+        work->lookat_position.x = x1_actor->position.x - x1_AdjTable_X[direction];
+        work->lookat_position.y = x1_actor->position.y + 2.0f;
+        work->lookat_position.z = x1_actor->position.z - x1_AdjTable_Z[direction];
         break;
     case LADDER_STATE_STEP_DOWN:
-        work->step_frame++;
-        if (work->step_frame >= LADDER_STEP_FRAMES) {
-            work->state = LADDER_STATE_HANG;
+        work->ladder.step_frame++;
+        if (work->ladder.step_frame >= LADDER_STEP_FRAMES) {
+            work->ladder_state = LADDER_STATE_HANG;
         }
-        move_y = work->step_from + (work->step_to - work->step_from) * work->step_frame / LADDER_STEP_FRAMES_F -
+        move_y = work->ladder.step_from + (work->ladder.step_to - work->ladder.step_from) * work->ladder.step_frame / LADDER_STEP_FRAMES_F -
                  x1_actor->position.y;
-        work->lookat_point = &work->lookat_target.x;
-        work->lookat_target.x = x1_actor->position.x - x1_AdjTable_X[direction];
-        work->lookat_target.y = x1_actor->position.y - 2.0f;
-        work->lookat_target.z = x1_actor->position.z - x1_AdjTable_Z[direction];
+        work->look_target.lookat_point = &work->lookat_position.x;
+        work->lookat_position.x = x1_actor->position.x - x1_AdjTable_X[direction];
+        work->lookat_position.y = x1_actor->position.y - 2.0f;
+        work->lookat_position.z = x1_actor->position.z - x1_AdjTable_Z[direction];
         break;
     case LADDER_STATE_HANG:
-        work->step_frame = 0;
-        work->lookat_point = 0;
+        work->ladder.step_frame = 0;
+        work->look_target.lookat_point = 0;
         if (move_y == 0.0f) {
             x1_xglSoundEffectStopID(LADDER_CLIMB_SE, 0);
         }
-        if (work->step_wait >= 18) {
+        if (work->ladder.step_wait >= 18) {
             move_y = 0.0f;
         }
         if (move_y < 0.0f) {
@@ -589,36 +564,36 @@ void x1_On_Ladder(register Actor *const x1_actor) {
                 return;
             }
             x1_xglSoundEffectNormalID(LADDER_CLIMB_SE, 0);
-            work->step_frame = 0;
-            work->step_from = x1_actor->position.y;
-            work->state = LADDER_STATE_STEP_DOWN;
-            work->step_to = x1_LadderStep[x1_NowLadderStep-- - 1];
+            work->ladder.step_frame = 0;
+            work->ladder.step_from = x1_actor->position.y;
+            work->ladder_state = LADDER_STATE_STEP_DOWN;
+            work->ladder.step_to = x1_LadderStep[x1_NowLadderStep-- - 1];
             x1_ACT_setMotion(x1_actor, 20);
-            move_y = work->step_from + (work->step_to - work->step_from) * work->step_frame / LADDER_STEP_FRAMES_F -
+            move_y = work->ladder.step_from + (work->ladder.step_to - work->ladder.step_from) * work->ladder.step_frame / LADDER_STEP_FRAMES_F -
                      x1_actor->position.y;
         }
         if (move_y > 0.0f) {
             if (top <= x1_actor->position.y + 0.7f) {
-                x1_CallMethod_I("HashigoTop", work->ladder_id);
+                x1_CallMethod_I("HashigoTop", work->ladder.ladder_id);
                 if (x1_GameLoopState.flags & 0x20) {
-                    work->state = LADDER_STATE_AT_EXIT;
+                    work->ladder_state = LADDER_STATE_AT_EXIT;
                 }
                 return;
             }
             x1_xglSoundEffectNormalID(LADDER_CLIMB_SE, 0);
-            work->step_frame = 0;
-            work->step_from = x1_actor->position.y;
-            work->state = LADDER_STATE_STEP_UP;
-            work->step_to = x1_LadderStep[x1_NowLadderStep++ + 1];
+            work->ladder.step_frame = 0;
+            work->ladder.step_from = x1_actor->position.y;
+            work->ladder_state = LADDER_STATE_STEP_UP;
+            work->ladder.step_to = x1_LadderStep[x1_NowLadderStep++ + 1];
             x1_ACT_setMotion(x1_actor, 16);
-            move_y = work->step_from + (work->step_to - work->step_from) * work->step_frame / LADDER_STEP_FRAMES_F -
+            move_y = work->ladder.step_from + (work->ladder.step_to - work->ladder.step_from) * work->ladder.step_frame / LADDER_STEP_FRAMES_F -
                      x1_actor->position.y;
         }
         break;
     }
 
-    if (work->step_wait < 0 || --work->step_wait < 0) {
-        work->step_wait = 0;
+    if (work->ladder.step_wait < 0 || --work->ladder.step_wait < 0) {
+        work->ladder.step_wait = 0;
     }
 
     if (x1_actor->position.y + move_y > top) {
@@ -628,13 +603,13 @@ void x1_On_Ladder(register Actor *const x1_actor) {
 
     x1_actor->animation.slot.speed = 0.0f;
     x1_actor->animation.slot.frame = (x1_actor->animation.slot.forwardLimit - x1_actor->animation.slot.reverseLimit) *
-                                  work->step_frame / LADDER_STEP_FRAMES_F;
+                                  work->ladder.step_frame / LADDER_STEP_FRAMES_F;
 
     /* Bottom exit when below the ground, otherwise apply the move and check the sides for an arrival point. */
     if (x1_actor->position.y + move_y < ground && x1_GameLoopState.ladder_bottom_exit[ladder_id] == 1) {
-        x1_CallMethod_I(x1_hashigoBottomName, work->ladder_id);
+        x1_CallMethod_I(x1_hashigoBottomName, work->ladder.ladder_id);
         if (x1_GameLoopState.flags & 0x20) {
-            work->state = LADDER_STATE_AT_EXIT;
+            work->ladder_state = LADDER_STATE_AT_EXIT;
             return;
         }
         x1_actor->position.y = ground;
@@ -657,7 +632,7 @@ void x1_On_Ladder(register Actor *const x1_actor) {
         arrived = 0;
         destination = x1_actor->position;
 
-        if (work->step_wait == 0) {
+        if (work->ladder.step_wait == 0) {
             if (direction == 0) {
                 if (move_x < 0.0f) {
                     probe = x1_actor->position;
@@ -669,7 +644,7 @@ void x1_On_Ladder(register Actor *const x1_actor) {
                             destination = probe;
                             destination.x -= 0.15f;
                             x1_actor->target_angle = 3.1415927f;
-                            work->lookat_point = 0;
+                            work->look_target.lookat_point = 0;
                             arrived = 1;
                             x1_ACT_setMotion2(x1_actor, 18, 0);
                         }
@@ -685,7 +660,7 @@ void x1_On_Ladder(register Actor *const x1_actor) {
                             destination = probe;
                             destination.x += 0.15f;
                             x1_actor->target_angle = 3.1415927f;
-                            work->lookat_point = 0;
+                            work->look_target.lookat_point = 0;
                             arrived = 1;
                             x1_ACT_setMotion2(x1_actor, 17, 0);
                         }
@@ -702,7 +677,7 @@ void x1_On_Ladder(register Actor *const x1_actor) {
                             arrived = 1;
                             destination = probe;
                             destination.z -= 0.15f;
-                            work->lookat_point = 0;
+                            work->look_target.lookat_point = 0;
                             if (direction == 1) {
                                 x1_ACT_setMotion2(x1_actor, 18, 8);
                             } else {
@@ -721,7 +696,7 @@ void x1_On_Ladder(register Actor *const x1_actor) {
                             arrived = 1;
                             destination = probe;
                             destination.z += 0.15f;
-                            work->lookat_point = 0;
+                            work->look_target.lookat_point = 0;
                             if (direction == 1) {
                                 x1_ACT_setMotion2(x1_actor, 17, 8);
                             } else {
@@ -735,12 +710,12 @@ void x1_On_Ladder(register Actor *const x1_actor) {
     }
 
     if (arrived == 1) {
-        work->from = x1_actor->position;
-        work->to = destination;
-        work->to.y = ground;
-        work->fly_frames = LADDER_FLY_FRAMES;
-        work->fly_frame = 0;
-        work->state = LADDER_STATE_GET_OFF;
+        work->sac_move.x1_start = x1_actor->position;
+        work->sac_move.target = destination;
+        work->sac_move.target.y = ground;
+        work->sac_move.duration = LADDER_FLY_FRAMES;
+        work->sac_move.frame = 0;
+        work->ladder_state = LADDER_STATE_GET_OFF;
         x1_xglSoundEffectStopID(LADDER_CLIMB_SE, 0);
         x1_actor->animation.slot.speed = 0.033333335f;
     }
@@ -756,11 +731,11 @@ const char x1_hashigoBottomName[16] = "HashigoBottom";
  * Ready_Ladder result when the actor is idle.
  */
 int x1_Ladder_Main(Actor *x1_actor) {
-    LadderWork *work = &x1_enepc[x1_actor->number];
+    EnemyWorkEntry *work = &x1_enepc[x1_actor->number];
 
     x1_actor->rotation.y = x1_Get_Cursol_by_Reduce_Speed_Angle_Loop(x1_actor->rotation.y, x1_actor->target_angle, 6.0f);
 
-    switch (work->state) {
+    switch (work->ladder_state) {
     case LADDER_STATE_APPROACH:
     case LADDER_STATE_FLY_ON: x1_Fly_to_Ladder(x1_actor); break;
     case LADDER_STATE_HANG:

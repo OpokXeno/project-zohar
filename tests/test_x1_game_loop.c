@@ -127,7 +127,6 @@ static void note_standin(const char *name) {
     }
 
 /* Functions of files that are not ported. */
-STANDIN(sceGsResetGraph)
 STANDIN(x1_ACT_DrawShadow)
 STANDIN(x1_ACT_DrawShadowEnd)
 STANDIN(x1_ACT_updateEnemy)

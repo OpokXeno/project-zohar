@@ -310,14 +310,14 @@ void x1_TWSYS_init(void) {
 }
 
 /*
- * The resource system's file loader (RES_loadFile of main/res_get_path.c, in work elsewhere):
- * a plain file under data\ by name. The stand-in reads it into the game's range through the
+ * The resource system's file loader by name (RES_loadFileName of main/res_get_path.c): a
+ * plain file under data\ by name. The stand-in reads it into the game's range through the
  * file layer and remembers what it was asked for. Null when the file does not exist.
  */
 static char resource_names[8][64];
 static int resource_requests;
 
-void *x1_RES_loadFile(int block, int type, const char *name, int flags) {
+void *x1_RES_loadFileName(int block, int type, const char *name, int flags) {
     char path[128];
     int size;
     void *data;

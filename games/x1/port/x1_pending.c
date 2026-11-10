@@ -57,93 +57,6 @@ X1_PENDING XglPacket *x1_xglPacketGetCurrent(void) {
 }
 X1_PENDING void x1_xglPacketInterpolate(void) {}
 
-/* ---- Effect scheduler: ambient effects, alters, specials, cameras (main/sdv.c) ---- */
-
-X1_PENDING const Vector4 x1_McMathUnitVector = {0.0f, 0.0f, 0.0f, 1.0f};
-X1_PENDING const float x1_McMathUnitMatrix[4][4] = {
-    {1.0f, 0.0f, 0.0f, 0.0f},
-    {0.0f, 1.0f, 0.0f, 0.0f},
-    {0.0f, 0.0f, 1.0f, 0.0f},
-    {0.0f, 0.0f, 0.0f, 1.0f},
-};
-X1_PENDING MEfObjCamParams x1_mefCamParams;
-X1_PENDING GamePlayerRecord x1_plChaData[16];
-X1_PENDING unsigned char x1_orgData[33][0x180];
-X1_PENDING void x1_sdvExecAlters(void) {}
-X1_PENDING void x1_sdvDrawAlters(int category) {
-    (void)category;
-    NOTE("the effect scheduler's alters (sdvDrawAlters)");
-}
-X1_PENDING void x1_sdvDestroyAlters(void) {}
-X1_PENDING void x1_sdvSetAmbState(int state, int effect_no) {
-    (void)state;
-    (void)effect_no;
-}
-X1_PENDING void x1_sdvSetAmbState2(int state, int effect_no) {
-    (void)state;
-    (void)effect_no;
-}
-X1_PENDING void x1_sdvInitAmbient(void) {}
-X1_PENDING void x1_sdvExecAmbient(void) {}
-X1_PENDING void x1_sdvClearSpecialWork(void) {}
-X1_PENDING void x1_sdvExecSpecial(void *special) {
-    (void)special;
-}
-X1_PENDING void x1_sdvDrawSpecial(void *special) {
-    (void)special;
-    NOTE("the effect scheduler's specials (sdvDrawSpecial)");
-}
-X1_PENDING int x1_sdvSelectCamera(void *choice, int script_base, unsigned short *table) {
-    (void)choice;
-    (void)script_base;
-    (void)table;
-    return 0;
-}
-X1_PENDING void x1_sdvScheduleSound(void *sequence) {
-    (void)sequence;
-    NOTE("the effect scheduler's sounds (sdvScheduleSound)");
-}
-X1_PENDING void x1_sdvScheduleCamera(void *task) {
-    (void)task;
-}
-X1_PENDING void x1_sdvScheduleAlter(void *sequence, void *request) {
-    (void)sequence;
-    (void)request;
-}
-
-/* ---- Enemies on the field (main/enemy_1.c, main/enemy_2.c) ---- */
-
-X1_PENDING EnemyWorkEntry x1_enepc[16];
-X1_PENDING DoublewordVector4 x1_EnemyTarget;
-/* An EnemyPreset pointer: the type is private to main/enemy_1.c. */
-X1_PENDING void *x1_AdrsEnemy;
-X1_PENDING void *x1_AdrsEnemyPreset;
-X1_PENDING void *x1_AdrsEnemySphere;
-X1_PENDING void *x1_AdrsEnemySquare;
-X1_PENDING void *x1_AdrsEnemySpline;
-X1_PENDING void *x1_AdrsEnemyQuestion;
-X1_PENDING void *x1_AdrsEnemyExclamation;
-X1_PENDING void x1_ACT_updateEnemy(Actor *self) {
-    (void)self;
-}
-X1_PENDING int x1_Get_EffectCode(int attr) {
-    (void)attr;
-    return 0;
-}
-X1_PENDING int x1_Get_ActorNumber(int target) {
-    (void)target;
-    return 0;
-}
-X1_PENDING int x1_Enemy_Command_LookAt(Actor *enemy_actor, int target) {
-    (void)enemy_actor;
-    (void)target;
-    return 0;
-}
-X1_PENDING void x1_Enemy_Command_Freeze(Actor *actor, int command) {
-    (void)actor;
-    (void)command;
-}
-
 /* ---- The drill and tester (main/init_drill.c) ---- */
 
 X1_PENDING short x1_Times;
@@ -167,18 +80,32 @@ X1_PENDING MapUnitRecord *x1_Unit_CreateUwamono(int index, int resourceId) {
     (void)resourceId;
     return 0;
 }
+/* -1 is the answer of the hit tests for "no unit is hit": 0 would name unit 0 and block every
+ * move. */
 X1_PENDING int x1_HitCheckMapUnit(void *x1_actor) {
     (void)x1_actor;
-    return 0;
+    return -1;
 }
 X1_PENDING int x1_HitCheckMapUnitPos(const Vector4 *position) {
     (void)position;
-    return 0;
+    return -1;
 }
 X1_PENDING int x1_HitCheckMapUnitPosSize(const Vector4 *position, float radius) {
     (void)position;
     (void)radius;
+    return -1;
+}
+X1_PENDING int x1_CrossCheckMapUnit(Vector4 *from, Vector4 *to) {
+    (void)from;
+    (void)to;
+    return -1;
+}
+X1_PENDING int x1_CheckBrokenMapUnit(MapUnitRecord *unit) {
+    (void)unit;
     return 0;
+}
+X1_PENDING void x1_SendBrokenSignal(MapUnitRecord *unit) {
+    (void)unit;
 }
 X1_PENDING int x1_HitCheckMapUnitWithNyuru(void *x1_actor) {
     (void)x1_actor;
@@ -189,107 +116,6 @@ X1_PENDING int x1_CrossPointUwamono(const Vector4 *position, const Vector4 *prev
     (void)previous;
     (void)radius;
     (void)result;
-    return 0;
-}
-
-/* ---- Actor shadows (main/act_3.c) ---- */
-
-X1_PENDING void x1_ACT_DrawShadowBegin(void) {}
-X1_PENDING void x1_ACT_DrawShadow(void *x1_actor) {
-    (void)x1_actor;
-    NOTE("the actors' shadows (ACT_DrawShadow)");
-}
-X1_PENDING void x1_ACT_DrawShadowEnd(void) {}
-
-/* ---- The model library's filters (main/nml_filter_set.c) ---- */
-
-X1_PENDING void x1_nmlFilterStealthMake(int partIndex, StudioCamera *camera, void *model, float widthScale) {
-    (void)partIndex;
-    (void)camera;
-    (void)model;
-    (void)widthScale;
-    NOTE("the stealth filter (nmlFilterStealthMake)");
-}
-
-/* ---- Screen effects of the field (main/game_defocus.c, main/game_bg_draw_type.c) ---- */
-
-/* One layer: type, state, index, one byte, sixteen settings. */
-typedef struct PendingDefocusLayer {
-    unsigned char type;
-    unsigned char state;
-    unsigned char index;
-    unsigned char unmodeled_03;
-    int parameters[16];
-} PendingDefocusLayer;
-X1_PENDING PendingDefocusLayer x1_GameDefocusParam[16];
-X1_PENDING void x1_GameDefocusSet(int index, int type, const int *settings) {
-    (void)index;
-    (void)type;
-    (void)settings;
-}
-X1_PENDING void x1_GameDefocusQuickSet(int group_index, int preset, int color, int intensity) {
-    (void)group_index;
-    (void)preset;
-    (void)color;
-    (void)intensity;
-}
-X1_PENDING void x1_GameDefocusCheck(void) {}
-X1_PENDING StudioLight x1_GameIdLight[16];
-X1_PENDING void x1_GameBgDrawType0(void) {}
-X1_PENDING void x1_GameBgDrawType1Entry(void) {
-    NOTE("the particle background (GameBgDrawType1Entry)");
-}
-X1_PENDING void x1_GameBgDrawType2Entry(int parameter, struct StageBackground *background) {
-    (void)parameter;
-    (void)background;
-    NOTE("the background of type 2 (GameBgDrawType2Entry)");
-}
-
-/* ---- Snapshots and movie fades of the field (main/game_snap_shot.c) ---- */
-
-X1_PENDING char x1_GameMovieTransparent;
-X1_PENDING char x1_GameMovieAlpha;
-X1_PENDING short x1_GameMovieFrame;
-X1_PENDING void x1_GameSnapShotCheck(void) {}
-
-/* ---- Pause screen (main/game_pause_disp.c) ---- */
-
-X1_PENDING void x1_PauseMenu(void) {
-    NOTE("the pause menu (PauseMenu)");
-}
-X1_PENDING void x1_GamePauseDispBG(void) {
-    NOTE("the pause background (GamePauseDispBG)");
-}
-X1_PENDING void x1_GamePauseDispEvent(void) {
-    NOTE("the event pause screen (GamePauseDispEvent)");
-}
-
-/* ---- Radar (main/game_radar.c) ---- */
-
-X1_PENDING void x1_GameRadarInit(void) {}
-X1_PENDING void x1_GameRadarDraw(void *origin) {
-    (void)origin;
-    NOTE("the radar (GameRadarDraw)");
-}
-X1_PENDING int x1_CheckActorExist(Actor *x1_actor) {
-    (void)x1_actor;
-    return 0;
-}
-
-/* ---- Game over and the chapter intermission (main/game_over.c) ---- */
-
-X1_PENDING void x1_GameOver(void) {
-    NOTE("the game over screen (GameOver)");
-}
-X1_PENDING void x1_Intermission(int chapter) {
-    (void)chapter;
-    NOTE("the chapter intermission (Intermission)");
-}
-
-/* ---- Disc change (main/game_disk_change.c) ---- */
-
-X1_PENDING int x1_GameDiskChange(int disk_number) {
-    (void)disk_number;
     return 0;
 }
 
@@ -343,6 +169,10 @@ X1_PENDING const char *x1_GetItemName(int category, int item) {
     (void)item;
     return "";
 }
+X1_PENDING char *x1_dataEvtItmNameGet(int item) {
+    (void)item;
+    return "";
+}
 X1_PENDING int x1_CreateEvtItemGetTask(int item, int count) {
     (void)item;
     (void)count;
@@ -350,23 +180,378 @@ X1_PENDING int x1_CreateEvtItemGetTask(int item, int count) {
     return 0;
 }
 
-/* ---- Main menu, mail, recoveries (main/window_tex_load.c) ---- */
+/* The menus of the field, reached from the main menu of main/window_tex_load.c and from
+ * main/menu_item.c, main/menu_agws_para_set.c, main/e_battle_win_open.c, main/e_message.c and
+ * main/open_close_main.c. Getters of records answer null, names are empty. */
 
-X1_PENDING int x1_MenuDrillCall;
-X1_PENDING void x1_MainMenu(void) {
-    NOTE("the main menu (MainMenu)");
+/* ---- Menu lists, sorting and checks (main/menu_1.c) ---- */
+
+X1_PENDING int x1_MenuAccessoryEquipCheck(int chrNo, int accessoryId, int slot) {
+    (void)chrNo;
+    (void)accessoryId;
+    (void)slot;
+    return 0;
 }
-X1_PENDING void x1_UmnMailMain(int menuId) {
-    (void)menuId;
-    NOTE("the mail screen (UmnMailMain)");
+X1_PENDING int x1_MenuAgwsPilotCheck(int chrNo) {
+    (void)chrNo;
+    return 0;
 }
-X1_PENDING void x1_CharactorAllRecovery(int unused, int continueFlag) {
+X1_PENDING int x1_MenuBoxChk(int index) {
+    (void)index;
+    return 0;
+}
+X1_PENDING int x1_MenuBoxDec(int itemId) {
+    (void)itemId;
+    return 0;
+}
+X1_PENDING int x1_MenuBulletCheck(int weaponId, int ammoId) {
+    (void)weaponId;
+    (void)ammoId;
+    return 0;
+}
+X1_PENDING int x1_MenuCharEpCheck(int character) {
+    (void)character;
+    return 0;
+}
+X1_PENDING int x1_MenuCharHpCheck(int character) {
+    (void)character;
+    return 0;
+}
+X1_PENDING const char *x1_MenuCharNameGet(int character) {
+    (void)character;
+    return "";
+}
+X1_PENDING int x1_MenuCursorKeepCheck(void) {
+    return 0;
+}
+X1_PENDING int x1_MenuEquipStealMaskCheck(void) {
+    return 0;
+}
+X1_PENDING unsigned short x1_MenuFaceEpidGet(int charId, int smallPortrait) {
+    (void)charId;
+    (void)smallPortrait;
+    return 0;
+}
+X1_PENDING int x1_MenuIdChange(short id, int highPart) {
+    (void)id;
+    (void)highPart;
+    return 0;
+}
+X1_PENDING void *x1_MenuListGet(int list) {
+    (void)list;
+    return 0;
+}
+X1_PENDING void x1_MenuListMake(int list, int mode) {
+    (void)list;
+    (void)mode;
+}
+X1_PENDING int x1_MenuMainAgwsCheck(short id) {
+    (void)id;
+    return 0;
+}
+X1_PENDING unsigned char *x1_MenuMapExTextLoad(unsigned char *buffer, int number) {
+    (void)buffer;
+    (void)number;
+    return 0;
+}
+X1_PENDING int x1_MenuRWeaponCheck(short weaponId, int mode) {
+    (void)weaponId;
+    (void)mode;
+    return 0;
+}
+X1_PENDING int x1_MenuRWeaponCheck2(int weaponId) {
+    (void)weaponId;
+    return 0;
+}
+X1_PENDING unsigned char *x1_MenuSaveDataGet(void) {
+    return 0;
+}
+X1_PENDING int x1_MenuScenarioNoGet(void) {
+    return 0;
+}
+X1_PENDING const char *x1_MenuSegmentInfoTextGet(int segment) {
+    (void)segment;
+    return "";
+}
+X1_PENDING const char *x1_MenuSegmentItemNameGet(int segment) {
+    (void)segment;
+    return "";
+}
+X1_PENDING const char *x1_MenuSegmentMapNameGet(int segment) {
+    (void)segment;
+    return "";
+}
+X1_PENDING int *x1_MenuSortAddrGet(int list) {
+    (void)list;
+    return 0;
+}
+X1_PENDING void x1_MenuSortChange(int list, int index) {
+    (void)list;
+    (void)index;
+}
+X1_PENDING int x1_MenuSortCheck(int list) {
+    (void)list;
+    return 0;
+}
+X1_PENDING int x1_MenuSortGet(int list, int index) {
+    (void)list;
+    (void)index;
+    return 0;
+}
+X1_PENDING void x1_MenuSortSet(int listIndex, int type, int order) {
+    (void)listIndex;
+    (void)type;
+    (void)order;
+}
+X1_PENDING char *x1_MenuTagTextGet(int index) {
+    (void)index;
+    return "";
+}
+X1_PENDING void *x1_MenuTextGet(int index) {
+    (void)index;
+    return 0;
+}
+X1_PENDING int x1_MenuWeaponEquipPosCheck(int chrNo, int weaponId, int position, int hand) {
+    (void)chrNo;
+    (void)weaponId;
+    (void)position;
+    (void)hand;
+    return 0;
+}
+X1_PENDING int x1_OptMntToWpnPos(int mountCode) {
+    (void)mountCode;
+    return 0;
+}
+
+/* ---- Character and AGWS menus: their texts and functions (main/menu_para_pt_rate_get.c) ---- */
+
+X1_PENDING const char x1_MenuAgwsAccessoryAvailableText[31] = "";
+X1_PENDING const char x1_MenuAgwsAccessoryCommandLabel[1] = "";
+X1_PENDING const char x1_MenuAgwsAltSlotChoicesText[16] = "";
+X1_PENDING const char x1_MenuAgwsAmmoCommandLabel[1] = "";
+X1_PENDING const char x1_MenuAgwsAmmoRemoveBlockedText[30] = "";
+X1_PENDING const char x1_MenuAgwsAndEquipAnotherText[27] = "";
+X1_PENDING const char x1_MenuAgwsAndEquipOnText[15] = "";
+X1_PENDING const char x1_MenuAgwsArmSlotChoicesText[16] = "";
+X1_PENDING const char x1_MenuAgwsAsPilotOfThisText[31] = "";
+X1_PENDING const char x1_MenuAgwsAssignCommandLabel[1] = "";
+X1_PENDING const char x1_MenuAgwsAssignHelpText[26] = "";
+X1_PENDING const char x1_MenuAgwsAssignPilotCommandLabel[1] = "";
+X1_PENDING const char x1_MenuAgwsAssignRemoveCancelText[21] = "";
+X1_PENDING const char x1_MenuAgwsConfirmPromptText[15] = "";
+X1_PENDING const char x1_MenuAgwsEngineUnitCommandLabel[1] = "";
+X1_PENDING const char x1_MenuAgwsEquipCommandLabel[1] = "";
+X1_PENDING const char x1_MenuAgwsEquipHelpText[31] = "";
+X1_PENDING const char x1_MenuAgwsEquipUnequipCancelText[21] = "";
+X1_PENDING const char x1_MenuAgwsEquipUnequipPilotText[20] = "";
+X1_PENDING const char x1_MenuAgwsEquipWeaponOnText[17] = "";
+X1_PENDING const char x1_MenuAgwsGrayedSlotChoicesText[76] = "";
+X1_PENDING const char x1_MenuAgwsIsAssignedToText[17] = "";
+X1_PENDING const char x1_MenuAgwsLeftAltCommandLabel[1] = "";
+X1_PENDING const char x1_MenuAgwsLeftAltLabel[7] = "";
+X1_PENDING const char x1_MenuAgwsLeftArmCommandLabel[1] = "";
+X1_PENDING const char x1_MenuAgwsLeftArmLabel[7] = "";
+X1_PENDING const char x1_MenuAgwsLeftShoulderCommandLabel[1] = "";
+X1_PENDING const char x1_MenuAgwsLeftShoulderLabel[12] = "";
+X1_PENDING const char x1_MenuAgwsLeftShoulderSlotText[13] = "";
+X1_PENDING const char x1_MenuAgwsListCommandLabel[1] = "";
+X1_PENDING const char x1_MenuAgwsNameLabel[1] = "";
+X1_PENDING const char x1_MenuAgwsNothingEquippedText[18] = "";
+X1_PENDING const char x1_MenuAgwsPilotChoicesText[26] = "";
+X1_PENDING const char x1_MenuAgwsPilotCommandLabel[1] = "";
+X1_PENDING const char x1_MenuAgwsRemoveCommandLabel[1] = "";
+X1_PENDING const char x1_MenuAgwsRemoveWeaponFromText[20] = "";
+X1_PENDING const char x1_MenuAgwsRightAltCommandLabel[1] = "";
+X1_PENDING const char x1_MenuAgwsRightAltLabel[7] = "";
+X1_PENDING const char x1_MenuAgwsRightArmCommandLabel[1] = "";
+X1_PENDING const char x1_MenuAgwsRightArmLabel[7] = "";
+X1_PENDING const char x1_MenuAgwsRightShoulderCommandLabel[1] = "";
+X1_PENDING const char x1_MenuAgwsRightShoulderLabel[12] = "";
+X1_PENDING const char x1_MenuAgwsRightShoulderSlotText[13] = "";
+X1_PENDING const char x1_MenuAgwsSelectPromptText[19] = "";
+X1_PENDING const char x1_MenuAgwsSeparatorText[3] = "";
+X1_PENDING const char x1_MenuAgwsShoulderSlotChoicesText[24] = "";
+X1_PENDING const char x1_MenuAgwsUnequipCommandLabel[1] = "";
+X1_PENDING const char x1_MenuAgwsUnequipHelpText[41] = "";
+X1_PENDING const char x1_MenuAgwsViewHelpText[42] = "";
+X1_PENDING const char x1_MenuAgwsWeaponAvailableText[28] = "";
+X1_PENDING void x1_MenuCharactor(int partyMode) {
+    (void)partyMode;
+    NOTE("the character menu (MenuCharactor)");
+}
+X1_PENDING int x1_MenuPasLengthGet(const char *text) {
+    (void)text;
+    return 0;
+}
+
+/* ---- Top menu and its windows (main/menu_top_command_check.c) ---- */
+
+X1_PENDING unsigned char *x1_MenuBackModelSet(unsigned char *buffer) {
+    (void)buffer;
+    return 0;
+}
+X1_PENDING int x1_MenuInfoWindow(void *window, void *arg) {
+    (void)window;
+    (void)arg;
+    return 0;
+}
+X1_PENDING void x1_MenuPasWindow(struct WindowDX *window, void *arg) {
+    (void)window;
+    (void)arg;
+}
+X1_PENDING int x1_MenuSelectWindow(void *window, void *arg) {
+    (void)window;
+    (void)arg;
+    return 0;
+}
+X1_PENDING void x1_MenuStatusDisp(void *window, void *arg) {
+    (void)window;
+    (void)arg;
+    NOTE("the menu status window (MenuStatusDisp)");
+}
+X1_PENDING void x1_TopMenu(void) {
+    NOTE("the top menu (TopMenu)");
+}
+
+/* ---- Ether menu (main/menu_ether.c) ---- */
+
+X1_PENDING void x1_MenuEther(void) {
+    NOTE("the ether menu (MenuEther)");
+}
+
+/* ---- Load screen texts and background (main/file.c) ---- */
+
+X1_PENDING const char x1_MenuItemCancelText[1] = "";
+X1_PENDING const char x1_MenuItemInfoLabelsText[1] = "";
+X1_PENDING void x1_endBackTexDraw(unsigned char *color) {
+    (void)color;
+    NOTE("the menu background (endBackTexDraw)");
+}
+
+/* ---- Models of the menus (main/menu_model.c) ---- */
+
+X1_PENDING void x1_MenuModelAllBreak(void) {}
+X1_PENDING void x1_MenuModelControl2(void *unit, int mode) {
+    (void)unit;
+    (void)mode;
+}
+X1_PENDING void x1_MenuModelCreate(void **output, int character) {
+    (void)output;
+    (void)character;
+}
+X1_PENDING void x1_MenuModelDirectSendZClear(void) {}
+X1_PENDING void x1_MenuModelExtFuncSet(void *unit, void *extFunc1, void *extFunc2) {
+    (void)unit;
+    (void)extFunc1;
+    (void)extFunc2;
+}
+X1_PENDING void *x1_MenuModelInit(void *pool) {
+    (void)pool;
+    return 0;
+}
+X1_PENDING void x1_MenuModelMain(void) {
+    NOTE("the menu models (MenuModelMain)");
+}
+X1_PENDING void x1_MenuModelMemoryInit(void *base, int size) {
+    (void)base;
+    (void)size;
+}
+X1_PENDING void x1_MenuModelMemorySet(int mode) {
+    (void)mode;
+}
+X1_PENDING void x1_MenuModelMenuMotionLoad(void) {}
+X1_PENDING void x1_MenuModelUnitBreak(void *unit) {
+    (void)unit;
+}
+X1_PENDING void x1_MenuModelUnitOpen(void *unit, int drawType) {
+    (void)unit;
+    (void)drawType;
+}
+X1_PENDING int x1_MenuModelWeaponCreate(void *unit, int drawType, int weaponIndex) {
+    (void)unit;
+    (void)drawType;
+    (void)weaponIndex;
+    return 0;
+}
+
+/* ---- Skill menu (main/menu_skill.c) ---- */
+
+X1_PENDING void x1_MenuSkill(void) {
+    NOTE("the skill menu (MenuSkill)");
+}
+
+/* ---- System menu (main/menu_system.c) ---- */
+
+X1_PENDING void x1_MenuSystem(void) {
+    NOTE("the system menu (MenuSystem)");
+}
+
+/* ---- Tech menu (main/menu_tec.c) ---- */
+
+X1_PENDING void x1_MenuTec(void) {
+    NOTE("the tech menu (MenuTec)");
+}
+
+/* ---- Menu widgets: sprites, numbers, ribbons and tags (main/e_number_main.c) ---- */
+
+X1_PENDING void x1_eNumberMain(void *number) {
+    (void)number;
+    NOTE("the menu numbers (eNumberMain)");
+}
+X1_PENDING void x1_eNumberSet(void *number, int unused) {
+    (void)number;
     (void)unused;
-    (void)continueFlag;
 }
-X1_PENDING void x1_AgwsAllRecovery(int unused, int continueFlag) {
-    (void)unused;
-    (void)continueFlag;
+X1_PENDING void x1_eRibbonMain(void *ribbon) {
+    (void)ribbon;
+    NOTE("the menu ribbons (eRibbonMain)");
+}
+X1_PENDING void x1_eRibbonSet(void *ribbon, int style) {
+    (void)ribbon;
+    (void)style;
+}
+X1_PENDING void x1_eSpriteMain(void *sprite) {
+    (void)sprite;
+    NOTE("the menu sprites (eSpriteMain)");
+}
+X1_PENDING void x1_eSpriteSet(void *sprite, short spriteId) {
+    (void)sprite;
+    (void)spriteId;
+}
+X1_PENDING void x1_eTagFontMain(void *tag) {
+    (void)tag;
+    NOTE("the menu tags (eTagFontMain)");
+}
+X1_PENDING void x1_eTagFontSet(void *tag, const char *text) {
+    (void)tag;
+    (void)text;
+}
+
+/* ---- Menu sprite printer (main/end_print.c) ---- */
+
+X1_PENDING void x1_endPrintDirectFrameCopy(XglPacket *packet, int width, int height) {
+    (void)packet;
+    (void)width;
+    (void)height;
+}
+X1_PENDING void x1_endPrintExtFunc(int color, int id, void *data) {
+    (void)color;
+    (void)id;
+    (void)data;
+    NOTE("the menu sprite printer (endPrintExtFunc)");
+}
+X1_PENDING void x1_endPrintInit(void) {}
+X1_PENDING void x1_endSpriteSet(void *sprite, int mode) {
+    (void)sprite;
+    (void)mode;
+}
+
+/* ---- Menu background task (main/tya_menu_bg_entry.c) ---- */
+
+X1_PENDING void x1_tyaMenuBgEntry(void *scheduler, void *work) {
+    (void)scheduler;
+    (void)work;
+    NOTE("the menu background task (tyaMenuBgEntry)");
 }
 
 /* ---- Shops (main/menu_shop.c) ---- */
@@ -376,7 +561,9 @@ X1_PENDING void x1_MenuShopMain(int shopType) {
     NOTE("the shop (MenuShopMain)");
 }
 
-/* ---- Battle and its data (overlay 1: entry_first_init.c, battle_init.c, data_unit_org_get.c) ---- */
+/* ---- Battle and its data (overlay 1: entry_first_init.c, battle_init.c, data_unit_org_get.c) ----
+ *
+ * The think map of data_unit_org_get.c is in x1_think_map.c. */
 
 X1_PENDING void x1_entryFirstInit(void) {}
 X1_PENDING void x1_battleProc(void) {
@@ -394,19 +581,74 @@ X1_PENDING void x1_monsSetNoSet(int monsSetNo) {
 X1_PENDING void x1_mapNoSet(int mapNo) {
     (void)mapNo;
 }
-X1_PENDING int x1_dataThinkNameGet(char *name, int thinkNo) {
-    (void)thinkNo;
-    if (name)
-        name[0] = 0;
-    return 0;
-}
-X1_PENDING int x1_dataThinkDataSet(int thinkNo, const void *data) {
-    (void)thinkNo;
-    (void)data;
-    return 0;
+X1_PENDING void x1_thinkNoSet(int no) {
+    (void)no;
 }
 X1_PENDING void x1_dataEtherTecSet(int selector) {
     (void)selector;
+}
+
+/* ---- Database menu (overlay 2: tsk_umn_object_task_main.c) ---- */
+
+X1_PENDING void x1_UmnMain(void) {
+    NOTE("the database menu (UmnMain)");
+}
+X1_PENDING void x1_UmnMain2(int menuId) {
+    (void)menuId;
+    NOTE("the database menu (UmnMain2)");
+}
+
+/* ---- Battle parameter calculations (overlay 1: calc.c) ---- */
+
+X1_PENDING void *x1_calcTotalParaMenu(int character, int *attack, int *defense) {
+    (void)character;
+    (void)attack;
+    (void)defense;
+    return 0;
+}
+X1_PENDING int x1_calcUseItemMenu(int character, int itemId) {
+    (void)character;
+    (void)itemId;
+    return 0;
+}
+
+/* ---- Battle names (overlay 1: data_eth_name_get.c) ---- */
+
+X1_PENDING const char *const *x1_dataEnemyNameGet(int unit_id) {
+    static const char *const no_name = "";
+    (void)unit_id;
+    return &no_name;
+}
+
+/* ---- Battle data getters (overlay 1: data_unit_org_get.c) ---- */
+
+X1_PENDING void *x1_dataGainGet(int unit_id) {
+    (void)unit_id;
+    return 0;
+}
+X1_PENDING void *x1_dataItmGet(short itemId) {
+    (void)itemId;
+    return 0;
+}
+X1_PENDING void *x1_dataPlChaGet(int character) {
+    (void)character;
+    return 0;
+}
+X1_PENDING void x1_dataSpecLearnSet(int category, int item) {
+    (void)category;
+    (void)item;
+}
+X1_PENDING void *x1_dataUnitInitGet(int unit_id) {
+    (void)unit_id;
+    return 0;
+}
+X1_PENDING void *x1_dataUnitOrgGet(int chrNo) {
+    (void)chrNo;
+    return 0;
+}
+X1_PENDING void *x1_dataWpnGet(int weaponId) {
+    (void)weaponId;
+    return 0;
 }
 
 /* ---- Battle movies, cameras, effects and map display (overlay 1: m_mv.c, m_cam.c, m_ef_create.c,
@@ -428,9 +670,39 @@ X1_PENDING Vector4 *x1_MCamGetCurrentCoord(Vector4 *coord, int point) {
     (void)point;
     return coord;
 }
+/* The camera moves and shakes of an effect script. The request type is private to the
+ * effect scheduler (src/main/sdv.h). */
+X1_PENDING void x1_MCamMove(int kind, void *request) {
+    (void)kind;
+    (void)request;
+    NOTE("the battle camera's moves (MCamMove)");
+}
+X1_PENDING void x1_MCamStopMove(int kind) {
+    (void)kind;
+}
+X1_PENDING int x1_MCamIsMoving(int kind) {
+    (void)kind;
+    return 0;
+}
+X1_PENDING void x1_MCamShake(int value0, int value1, int value2, int value3, int value4) {
+    (void)value0;
+    (void)value1;
+    (void)value2;
+    (void)value3;
+    (void)value4;
+    NOTE("the battle camera's shake (MCamShake)");
+}
 X1_PENDING int x1_MEfCreate(void *param) {
     (void)param;
     return 0;
+}
+/* The map's color multiplier, 1.0 in every component as mapInit leaves it. */
+static Vector4 pending_map_multiplier = {1.0f, 1.0f, 1.0f, 1.0f};
+X1_PENDING void x1_mapMulSet(const Vector4 *value) {
+    pending_map_multiplier = *value;
+}
+X1_PENDING Vector4 *x1_mapMulGet(void) {
+    return &pending_map_multiplier;
 }
 X1_PENDING void x1_mapDispOn(int mapId) {
     (void)mapId;

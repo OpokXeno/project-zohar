@@ -1528,11 +1528,16 @@ static void test_screen_natives(void) {
     set_int(2, 1234);
     rt("setDefocusParam", "(III)");
     CHECK_INT(x1_GameDefocusParam[1 + 2 * 17 + 5], 1234);
-    set_int(0, 15);
+    /* Field 16 is the first word of the next layer. The last layer has none: the original
+     * wrote past the table, the port ignores the write (GameDefocusParamSet). */
+    set_int(0, 14);
     set_int(1, 16);
     set_int(2, 99);
     rt("setDefocusParam", "(III)");
-    CHECK_INT(x1_GameDefocusParam[1 + 15 * 17 + 16], 99);
+    CHECK_INT(x1_GameDefocusParam[1 + 14 * 17 + 16], 99);
+    set_int(0, 15);
+    rt("setDefocusParam", "(III)");
+    CHECK_INT(x1_GameDefocusParam[1 + 15 * 17 + 16], 0);
     before = faults_now();
     set_int(0, 16);
     set_int(1, 0);

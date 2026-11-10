@@ -753,7 +753,7 @@ static void taskMapChange(XglPacket *packet) {
 /* Starts the map change fade, unless the fade countdown is still running. */
 void x1_MapChangeFadeSet(void) {
     if (x1_GameLoopState.frame_countdown <= 0) {
-        x1_xglRenderDrawFlipPk(x1_xglPacketGetCurrent());
+        x1_xglRenderDrawFlipPk(0);
         x1_tsk.state = MAP_FADE_START;
         x1_sRender.final_packet_callback[MAP_FADE_CALLBACK_SLOT] = taskMapChange;
         x1_nmlModelSetFadeInCancel(5);

@@ -19,10 +19,11 @@ struct FontDrawCursor;
 #define X1_WINDOW_TEXTURE_BUFFER_WIDTH 16
 
 /* The image of the window texture for the current session, with its size in texels. Texel
- * (0, 0) of the image is texel (0, 0) of the window. Opened at the first use. Null when the
- * render pack has no twin of the set or there is no session, which is logged once. */
+ * (0, 0) of the image is texel (0, 0) of the window. The set is the one WindowTexLoad read to
+ * the window texture buffer. Null before that, when the render pack has no twin of the set
+ * or when there is no session, which is logged once. */
 ZrImage *x1_window_texture(int *width, int *height);
-/* Releases the set and its images. */
+/* Nothing to release: the set belongs to the buffer it was read to. */
 void x1_window_texture_close(void);
 
 /*

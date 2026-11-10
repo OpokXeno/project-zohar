@@ -363,24 +363,29 @@ WEAK unsigned char *x1_STRING_int(unsigned char *destination, int value) {
 }
 
 /*
- * The resource system's loader (RES_loadFile of main/res_get_path.c). The script host asks
- * it for a plain file under data\ by name, and Toolkit.loadResource(Object, int, int) for a
- * resource by id. The stand-in reads a named file into the game's range through the file
- * layer, as tests/test_x1_script_host.c does, and has no resources by id.
+ * The resource system's loaders (RES_loadFile and RES_loadFileName of main/res_get_path.c).
+ * The script host asks for a plain file under data\ by name, and
+ * Toolkit.loadResource(Object, int, int) for a resource by id. The stand-ins read a named file
+ * into the game's range through the file layer, as tests/test_x1_script_host.c does, and have
+ * no resources by id.
  */
-#define TEST_RES_TYPE_FILE 5
-void *x1_RES_loadFile(int block, int type, intptr_t name_or_id, int flags) {
-    const char *name = (const char *)name_or_id;
+void *x1_RES_loadFile(int block, int type, int resource_id, int flags) {
+    (void)block;
+    (void)type;
+    (void)resource_id;
+    (void)flags;
+    standin_hit("x1_RES_loadFile");
+    return 0;
+}
+
+void *x1_RES_loadFileName(int block, int type, const char *name, int flags) {
     char path[128];
     int size;
     void *data;
 
     (void)block;
+    (void)type;
     (void)flags;
-    if (type != TEST_RES_TYPE_FILE) {
-        standin_hit("x1_RES_loadFile");
-        return 0;
-    }
     snprintf(path, sizeof(path), "data\\%s", name);
     size = x1_xglCdGetFileSize(path);
     if (size <= 0)

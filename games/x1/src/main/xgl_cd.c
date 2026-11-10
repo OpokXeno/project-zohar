@@ -899,6 +899,11 @@ void x1_xglCdStreamReadRingCore(CdStreamParam *stream) {
 int x1_xglCdStreamReadRing(CdStreamParam *stream, int bytes) {
     int aligned;
 
+    /* A stream without a ring has nothing to fill. The sound module gives its stream the
+     * ring in xglSoundInitial, and a stream opened before that had a ring of 0 bytes, by
+     * which the original divided. */
+    if (stream->ring.buffer == 0 || stream->ring.capacity <= 0)
+        return 0;
     aligned = (bytes + CD_SECTOR_BYTES - 1) & -CD_SECTOR_BYTES;
     stream->ring.read_position = (stream->ring.read_position + aligned) % stream->ring.capacity;
     do {

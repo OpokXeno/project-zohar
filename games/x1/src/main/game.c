@@ -19,6 +19,8 @@
 #include "main/game_movie.h"
 #include "main/game_over.h"
 #include "main/game_pause_disp.h"
+#include "main/game_radar.h"
+#include "main/enemy_1.h"
 #include "main/get.h"
 #include "main/init_drill.h"
 #include "main/init_uwamono_sys.h"
@@ -143,7 +145,7 @@
 /* Radar position and colors given to GameRadarDraw. */
 #define GAME_RADAR_X 0x160
 #define GAME_RADAR_Y 0x120
-#define GAME_RADAR_COLOR 0xFFFF00
+#define GAME_RADAR_DEPTH 0xFFFF00
 #define GAME_RADAR_RGB 0x80
 #define GAME_RADAR_ALPHA 0x60
 
@@ -197,29 +199,6 @@ typedef struct GameClearEnvironment {
     u32 alpha;
 } GameClearEnvironment;
 
-typedef struct EnemyWorkPostTalk {
-    u8 unmodeled_00[0x4e];
-    u16 stiff_timer;
-    short effect_timer[2];
-    u8 unmodeled_54[0x37b4 - 0x54];
-    u32 post_talk_flags;
-    int enemy_id;
-    u8 unmodeled_37bc[0x3830 - 0x37bc];
-    short encount_lock;
-    u8 unmodeled_3832[0x38b0 - 0x3832];
-} EnemyWorkPostTalk;
-
-/* GameRadarDraw reads x/y, RGB and four unsigned RGBA bytes at +12..15. */
-typedef struct GameRadarParams {
-    int x;
-    int y;
-    int color;
-    u8 red;
-    u8 green;
-    u8 blue;
-    u8 alpha;
-} GameRadarParams;
-
 /* The RTPS producer writes integer screen x, y and z and a float reciprocal w. */
 typedef struct GameProjectedPoint {
     int x;
@@ -237,7 +216,7 @@ extern u16 x1_accBox[255];
 extern u16 x1_evtBox[255];
 extern GameClearEnvironment x1_ClearEnv;
 extern MapUnitRecord x1_MapUnit[64];
-extern EnemyWorkPostTalk x1_enepc[16];
+extern EnemyWorkEntry x1_enepc[16];
 extern Actor x1_actor[ACTOR_COUNT];
 extern const char x1_eobMethodName[];
 extern void *const x1_stageVM;
@@ -283,7 +262,6 @@ extern void x1_Actor_LookAt_Release(Actor *x1_actor, int flag);
 extern void x1_ACT_updateSequence(Actor *x1_actor);
 extern void x1_SCRIPT_execEntered(int attribute);
 extern void x1_SCRIPT_execTouchto(void *x1_actor);
-extern void x1_GameRadarDraw(GameRadarParams *params);
 extern void x1_Enemy_SystemInit(void);
 extern void x1_xglRenderClearDepth(void);
 extern void x1_GameResourceInit(int first, int second);
@@ -291,12 +269,10 @@ extern void x1_SCRIPT_sceneChangeTimeInit(void);
 extern void x1_SCRIPT_sceneChangeTimeDec(void);
 extern void x1_SCRIPT_clrEventActiveFlag(void);
 extern void x1_SCRIPT_talkIgnoreClr(void);
-extern void x1_GameDefocusSet(int first, int second, int third);
 extern void x1_GameBgDrawType0(void);
 extern void x1_entryFirstInit(void);
 extern void *x1_xglTaskInitial(void *manager, int capacity, int flags);
 extern u8 *x1_SCRIPT_init(u8 *work);
-extern void x1_GameRadarInit(void);
 extern void x1_nmlModelSendPauseSignal(int paused);
 extern void x1_Disp_Homing(void);
 extern void x1_xglCullingMapInit(void);
@@ -337,6 +313,7 @@ static Actor *prevTouch;
 /* Declared here, not at the top: moving it up changes the original code. */
 #include "game.h"
 #include "main/game.h"
+#include "main/game_defocus.h"
 
 const char x1_dispTagFormat[8] = "%4x\n%6x";
 
@@ -1483,7 +1460,7 @@ int x1_GameModeCfMain(void) {
     VMSlot drill_arguments[2];
     Actor *player;
     Actor *window_owner;
-    EnemyWorkPostTalk *encounter_enemy;
+    EnemyWorkEntry *encounter_enemy;
     int battle_result;
     int attribute;
     Actor *touch;
@@ -1575,7 +1552,7 @@ int x1_GameModeCfMain(void) {
     /* A pending event_sub_id starts a battle; the field state is pushed before it and popped after. */
     if (x1_GameLoopState.event_sub_id != 0) {
         const char *always_method;
-        EnemyWorkPostTalk *battle_enemies;
+        EnemyWorkEntry *battle_enemies;
 
         x1_Game_Data_Push();
         x1_GameLoopState.kind = GAME_MODE_BATTLE;
@@ -1606,15 +1583,15 @@ int x1_GameModeCfMain(void) {
         x1_WindowTexLoad(0, 0);
         always_method = x1_eobAlwaysMethodName;
         battle_enemies = x1_enepc;
-        x1_CallMethod_I(always_method, battle_enemies[x1_GameLoopState.encount.enemy->number].enemy_id);
+        x1_CallMethod_I(always_method, battle_enemies[x1_GameLoopState.encount.enemy->number].event_type);
         switch (battle_result) {
         case BATTLE_RESULT_WIN:
             x1_Enemy_After_Battle(BATTLE_RESULT_WIN);
-            x1_CallMethod_I(x1_eobMethodName, battle_enemies[x1_GameLoopState.encount.enemy->number].enemy_id);
+            x1_CallMethod_I(x1_eobMethodName, battle_enemies[x1_GameLoopState.encount.enemy->number].event_type);
             break;
         case BATTLE_RESULT_ESCAPE:
             x1_Enemy_After_Battle(BATTLE_RESULT_ESCAPE);
-            x1_CallMethod_I(x1_eobEscapeMethodName, battle_enemies[x1_GameLoopState.encount.enemy->number].enemy_id);
+            x1_CallMethod_I(x1_eobEscapeMethodName, battle_enemies[x1_GameLoopState.encount.enemy->number].event_type);
             break;
         default: x1_Enemy_After_Battle(BATTLE_RESULT_WIN); break;
         }
@@ -1719,24 +1696,24 @@ int x1_GameModeCfMain(void) {
     } else {
         for (countdown = GAME_ENEMY_WORK_COUNT - 1; countdown > -1; countdown--) {
             int first_countdown = x1_enepc[GAME_ENEMY_WORK_COUNT - 1 - countdown].stiff_timer;
-            int second_countdown = (u16)x1_enepc[GAME_ENEMY_WORK_COUNT - 1 - countdown].effect_timer[0] - 1;
+            int second_countdown = (u16)x1_enepc[GAME_ENEMY_WORK_COUNT - 1 - countdown].elec_timer - 1;
             first_countdown -= 1;
-            x1_enepc[GAME_ENEMY_WORK_COUNT - 1 - countdown].effect_timer[0] = second_countdown;
+            x1_enepc[GAME_ENEMY_WORK_COUNT - 1 - countdown].elec_timer = second_countdown;
             x1_enepc[GAME_ENEMY_WORK_COUNT - 1 - countdown].stiff_timer = first_countdown;
             if ((short)first_countdown < 0) {
                 x1_enepc[GAME_ENEMY_WORK_COUNT - 1 - countdown].stiff_timer = 0;
             }
-            if (x1_enepc[GAME_ENEMY_WORK_COUNT - 1 - countdown].effect_timer[0] < 0) {
-                x1_enepc[GAME_ENEMY_WORK_COUNT - 1 - countdown].effect_timer[0] = 0;
+            if (x1_enepc[GAME_ENEMY_WORK_COUNT - 1 - countdown].elec_timer < 0) {
+                x1_enepc[GAME_ENEMY_WORK_COUNT - 1 - countdown].elec_timer = 0;
             }
         }
         x1_ACT_pauseUpdate();
     }
     x1_MAP_updateUnit();
     {
-        GameRadarParams radar;
+        struct RadarOrigin radar;
         radar.x = GAME_RADAR_X;
-        radar.color = GAME_RADAR_COLOR;
+        radar.depth = GAME_RADAR_DEPTH;
         radar.y = GAME_RADAR_Y;
         radar.red = radar.green = radar.blue = GAME_RADAR_RGB;
         radar.alpha = GAME_RADAR_ALPHA;
@@ -1783,7 +1760,7 @@ void x1_checkTalkPoint(void) {
         }
         talker = checkTalk(x1_GameLoopState.controlled_actor);
         if (talker != 0) {
-            EnemyWorkPostTalk *enemy = &x1_enepc[talker->number];
+            EnemyWorkEntry *enemy = &x1_enepc[talker->number];
             enemy->post_talk_flags = 0;
             x1_SCRIPT_execTalkto(talker);
         } else {
@@ -1816,7 +1793,7 @@ void x1_actSequenceClear(Actor *x1_actor) {
 }
 
 void x1_actTalkAfter(SceneObject object) {
-    EnemyWorkPostTalk *enemy = &x1_enepc[((Actor *)object)->number];
+    EnemyWorkEntry *enemy = &x1_enepc[((Actor *)object)->number];
 
     x1_After_Talk(object);
     enemy->post_talk_flags = x1_GameLoopState.flags & GAME_FLAG_NO_TALK;
