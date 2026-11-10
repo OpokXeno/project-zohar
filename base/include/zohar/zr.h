@@ -131,6 +131,13 @@ ZrFrame *zr_frame_begin(ZrContext *c);
 /* Takes the frame. It is drawn into the game target and shown. In a threaded context this
  * returns when the render thread has taken the frame, not when it is drawn. */
 void zr_frame_submit(ZrFrame *frame);
+/* The context a frame belongs to. */
+ZrContext *zr_frame_context(ZrFrame *f);
+/* One slot for the service that draws scenes into the frame (zr_scene.h). The frame calls
+ * destroy on the data when it is freed, which can happen on the render thread. Like the
+ * rest of a frame under construction, the slot is for the thread that builds the frame. */
+void *zr_frame_scene_slot(ZrFrame *f);
+void zr_frame_set_scene_slot(ZrFrame *f, void *data, void (*destroy)(void *));
 /* Blocks until every submitted frame has been executed. */
 void zr_context_finish(ZrContext *c);
 /* Keeps showing the last frame: frames submitted while held are executed but not shown. */

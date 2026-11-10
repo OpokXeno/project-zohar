@@ -87,6 +87,13 @@ struct ZrFrame {
     ZrState state = {};
     std::vector<Variant> variants; /* what the current state expands to, per topology */
     int variants_topology = -1;
+    /* What the scene service keeps with the frame (zr_scene.h). */
+    void *scene = nullptr;
+    void (*scene_destroy)(void *) = nullptr;
+    ~ZrFrame() {
+        if (scene && scene_destroy)
+            scene_destroy(scene);
+    }
 };
 
 struct ZrContext {
@@ -544,6 +551,21 @@ ZrFrame *zr_frame_begin(ZrContext *c) {
     f->context = c;
     zr_state_default(&f->state);
     return f;
+}
+
+ZrContext *zr_frame_context(ZrFrame *f) {
+    return f->context;
+}
+
+void *zr_frame_scene_slot(ZrFrame *f) {
+    return f->scene;
+}
+
+void zr_frame_set_scene_slot(ZrFrame *f, void *data, void (*destroy)(void *)) {
+    if (f->scene && f->scene_destroy && f->scene != data)
+        f->scene_destroy(f->scene);
+    f->scene = data;
+    f->scene_destroy = destroy;
 }
 
 void zr_frame_submit(ZrFrame *frame) {

@@ -28,6 +28,7 @@ add_library(zohar_base STATIC
     services/video/zv_pss_reader.cpp
     render/gpu/zr_gpu.cpp
     render/services/zr_frame.cpp
+    render/services/zr_scene.cpp
     runtime/zmem.cpp
     audio/za_voice_bank.cpp
     audio/za_reverb.cpp
