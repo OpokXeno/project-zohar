@@ -1,6 +1,5 @@
 /* The frame being built, see x1_frame.h. */
 #include "x1_frame.h"
-#include "x1_module.h"
 
 #include "zohar/zrt.h"
 
@@ -13,8 +12,13 @@ static int clear_color;
 static int clear_depth;
 static uint32_t clear_rgba;
 
+/* The session of the running program. A test that brings its own session does not link the module. */
+extern const ZGameRunArgs *x1_session(void) __attribute__((weak));
+
 const ZGameRunArgs *x1_frame_session(void) {
-    return session_override ? session_override : x1_session();
+    if (session_override)
+        return session_override;
+    return x1_session ? x1_session() : 0;
 }
 
 void x1_frame_session_set(const ZGameRunArgs *args) {

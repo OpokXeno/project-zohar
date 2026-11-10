@@ -1,79 +1,56 @@
 /* The game module descriptor and the session entry of Episode I.
  *
- * The game's own start-up (the main unit's entry and system initialisation) is not ported
- * yet. Until it is, a session runs the port's four cooperative threads with stand-in bodies:
- * they prove the path from the program to a presented frame, with the pack mounted, the
- * overlay data snapshot taken and the frame clock pacing the render thread. */
+ * A session runs the game's own thread module: the renderer thread, the file service thread,
+ * the studio thread and the control thread, in the original order. The parts of the game
+ * that are not ported yet are stand-ins (x1_pending.c). */
 #include "x1_module.h"
 #include "x1_files.h"
+#include "x1_frame.h"
 #include "x1_overlay.h"
 #include "x1_port.h"
+#include "main/xgl_cd.h"
+#include "main/xgl_render.h"
+#include "main/xgl_thread.h"
 
 #include "zohar/zlog.h"
 #include "zohar/zrt.h"
 
+void x1_xglPadInitial(void);
+
 static const ZGameRunArgs *session;
-static int frames_shown;
 
 const ZGameRunArgs *x1_session(void) {
     return session;
 }
 
-static void main_turn(void *user) {
+/* The program's turn, once per round of the game's threads, on the thread that runs them. */
+void x1_session_main_turn(void *user) {
     (void)user;
-    if (!session->service(session->service_user))
+    if (session && session->service && !session->service(session->service_user))
         zrt_coop_request_exit(Z_EXIT_QUIT);
 }
 
-/* Stand-in for the renderer thread: one frame per turn at the logic rate. */
-static void render_thread(void) {
-    ZrState state;
-    for (;;) {
-        ZrFrame *frame = zr_frame_begin(session->render);
-        zr_clear(frame, 1, 1, 0x00100808u);
-        zr_state_default(&state);
-        zr_2d_set_state(frame, &state);
-        /* A bar that crosses the picture, so that pacing is visible. */
-        int x = (frames_shown * 4) % (ZR_GAME_WIDTH + 64) - 64;
-        Zr2dVertex corners[2] = {{x * 16, 200 * 16, 0, 0x80C0C0C0u, 0, 0, 1, 255},
-                                 {(x + 64) * 16, 248 * 16, 0, 0x80C0C0C0u, 0, 0, 1, 255}};
-        zr_2d_sprite(frame, corners);
-        zr_frame_submit(frame);
-        frames_shown++;
-        if (session->frame_limit > 0 && frames_shown >= session->frame_limit)
-            zrt_coop_request_exit(Z_EXIT_QUIT);
-        int late = 0;
-        zrt_clock_wait_frame(2, &late);
-        zrt_coop_yield();
-    }
-}
+static int run(const ZGameRunArgs *args) {
+    session = args;
+    x1_files_set_system(args->files);
+    x1_overlay_init();
 
-static void idle_thread(void) {
-    for (;;)
-        zrt_coop_yield();
-}
+    /* What the original's system initialisation did for the parts that are ported:
+     * the file layer and the controllers. The render thread initialises itself. */
+    x1_xglCdInitial();
+    x1_xglPadInitial();
 
-/* Stand-in for the control thread: checks that the game's data is there. */
-static void control_thread(void) {
-    ZfsFile *font = zfs_open(session->files, "data\\font1.tex");
+    ZfsFile *font = zfs_open(args->files, "data\\font1.tex");
     if (font) {
         zlog_write(zlog_channel("x1"), ZLOG_INFO, "data\\font1.tex: %lld bytes", (long long)zfs_size(font));
         zfs_close(font);
     } else {
         zlog_write(zlog_channel("x1"), ZLOG_WARN, "the game data is not mounted: data\\font1.tex is missing");
     }
-    for (;;)
-        zrt_coop_yield();
-}
 
-static int run(const ZGameRunArgs *args) {
-    static void (*const entries[4])(void) = {render_thread, idle_thread, idle_thread, control_thread};
-    session = args;
-    x1_files_set_system(args->files);
-    x1_overlay_init();
-    ZrtCoop *threads = zrt_coop_create(4, entries, 0);
-    zrt_coop_set_main_turn(threads, main_turn, 0);
-    return zrt_coop_run(threads);
+    x1_xglThreadInitial();
+    x1_xglThreadRotate();
+    return x1_xglThreadExitReason();
 }
 
 static const ZGameDiscSpec discs[] = {

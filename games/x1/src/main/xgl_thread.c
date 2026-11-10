@@ -33,6 +33,11 @@ static void control_thread(void) {
 }
 
 static ZrtCoop *sThreads;
+static int sExitReason;
+
+/* The session's turn on the thread that runs the others: window events, input, the overlay.
+ * A program without a session (a test) does not define it. */
+extern void x1_session_main_turn(void *user) __attribute__((weak));
 
 /*
  * Runs the system threads, the first one first, until the game asks to exit.
@@ -40,7 +45,12 @@ static ZrtCoop *sThreads;
  * rotate signal and advanced to the next thread.
  */
 void x1_xglThreadRotate(void) {
-    zrt_coop_run(sThreads);
+    sExitReason = zrt_coop_run(sThreads);
+}
+
+/* The reason the threads stopped with, for the session that started them. */
+int x1_xglThreadExitReason(void) {
+    return sExitReason;
 }
 
 /* Lets the next system thread run and returns when the turn comes back. */
@@ -53,4 +63,6 @@ void x1_xglThreadInitial(void) {
     static void (*const entries[XGL_THREAD_COUNT])(void) = {render_thread, file_thread, studio_thread, control_thread};
 
     sThreads = zrt_coop_create(XGL_THREAD_COUNT, entries, 0);
+    if (x1_session_main_turn)
+        zrt_coop_set_main_turn(sThreads, x1_session_main_turn, 0);
 }

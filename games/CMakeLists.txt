@@ -52,7 +52,9 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang")
     endfunction()
 
     # Code written for the port: replacements for the console's runtime library.
-    add_library(zohar_x1_port STATIC x1/port/x1_compat.c x1/port/x1_overlay.c x1/port/x1_vecmath.c x1/port/x1_module.c x1/port/x1_data.c x1/port/x1_files.c x1/port/x1_frame.c)
+    add_library(zohar_x1_port STATIC x1/port/x1_compat.c x1/port/x1_overlay.c x1/port/x1_vecmath.c x1/port/x1_module.c x1/port/x1_data.c x1/port/x1_files.c x1/port/x1_frame.c x1/port/x1_pending.c)
+    # The port's glue calls into the game's main unit and the other way round.
+    target_link_libraries(zohar_x1_port PUBLIC zohar_x1_main)
     target_include_directories(zohar_x1_port PUBLIC x1/include)
     target_link_libraries(zohar_x1_port PRIVATE zohar_x1_flags)
 
@@ -63,4 +65,5 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang")
     zohar_x1_unit(ov11 ov11 11)
     zohar_x1_unit(ov12 ov12 12)
     zohar_x1_unit(ssd audio/ssd 0)
+    target_link_libraries(zohar_x1_main PUBLIC zohar_x1_port)
 endif()
