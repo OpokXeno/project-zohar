@@ -98,10 +98,16 @@ typedef struct XglMovieInfo {
     int errorState;                   /* +0x18, was the stream's read error. Always 0 */
     unsigned char unmodeled_1c[0x14];
     XglMpegState mpeg;   /* +0x30 */
-    int audioSampleRate; /* +0x58, 0 until the sound of the stream is fed */
+    int audioSampleRate; /* +0x58, samples per second of the movie's sound, 0 without sound */
     unsigned char isOpen;
-    unsigned char unmodeled_5d[3];
+    unsigned char audioOpen;  /* the sound driver's stereo stream was created for this movie */
+    unsigned char audioEnded; /* the file has no more sound */
+    unsigned char unmodeled_5f;
+    int audioPending; /* bytes of the next piece of sound that are read and wait for the driver */
 } XglMovieInfo;
+
+_Static_assert(__builtin_offsetof(XglMovieInfo, mpeg.frameCount) == 0x38, "callers read the frame number at +0x38");
+_Static_assert(sizeof(XglMovieInfo) <= 0xc0, "callers reserve 0xc0 bytes for the record");
 
 int x1_xglMovieInit(void);
 void x1_xglMovieInfoInit(XglMovieWork *info);

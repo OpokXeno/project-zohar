@@ -1,16 +1,28 @@
+/* The field's two movie players.
+ *
+ * A scene movie is a picture stream that scripts start through the xeno.Movie natives. It
+ * loops and is drawn into the scene once per frame by GameMovieMain, opaque or blended with
+ * a fixed alpha, with dark pixels made transparent on request.
+ *
+ * A full-screen movie is a program stream with sound that GameMpeg2Play plays to its end,
+ * one picture per frame of the game, with the pause screen, the skip button and the caption
+ * track of the movie.
+ */
 #include "common.h"
 #include "game_movie.h"
 #include "shared.h"
+#include "main/xgl_1.h"
 #include "main/xgl_thread.h"
 #include "main/xgl_font.h"
 #include "main/xgl_cd.h"
+#include "main/xgl_render.h"
 #include "main/party.h"
 #include "main/game_movie.h"
 #include "main/game_pause_disp.h"
-#include "main/nml_model_set.h"
+#include "main/game_snap_shot.h"
 #include "main/res_get_path.h"
-#include "main/xgl_dma.h"
 #include "main/xgl_sound.h"
+#include "x1_movie.h"
 
 #define MOVIE_FLAG_SKIP_ALL 0x10000000
 #define PAD_BUTTON_SKIP PAD_TRIANGLE
@@ -33,47 +45,40 @@
 #define MOVIE_SEEK_ERROR_X 96
 #define MOVIE_SEEK_ERROR_Y 200
 
-/* CD stream ring size handed to xglMpeg2InfoInit2, and the display buffer that
+/* Stream ring size handed to xglMpeg2InfoInit2, and the display buffer that
  * follows the source data in GameMovieInit's allocation. */
 #define MOVIE_MPEG_CD_RING_SIZE 0x40000
 #define MOVIE_DISPLAY_BUFFER_SIZE 0x8000
 
-/* Byte-sized settings the Java class xeno.Movie writes through its
- * "transparent" and "alpha" fields. */
-typedef enum MovieTransparency {
-    MOVIE_TRANSPARENCY_OFF = 0,
-    MOVIE_TRANSPARENCY_ON = 1
-} __attribute__((packed)) MovieTransparency;
+/* Byte-sized settings the Java class xeno.Movie writes through its "transparent" and
+ * "alpha" fields: the darkness threshold of transparent pixels, 0 for none, and the fixed
+ * alpha of the blend, 0x80 for an opaque picture. */
+#define MOVIE_TRANSPARENCY_OFF 0
+#define MOVIE_ALPHA_OPAQUE 0x80
 
-typedef enum MovieAlpha { MOVIE_ALPHA_OPAQUE = 0x80 } __attribute__((packed)) MovieAlpha;
+/* The sprite of the scene movie: the whole 512 by 448 picture, half a pixel up and left so
+ * that pixel centres meet texel centres, at depth 0xF00000 of the scene. */
+#define MOVIE_SPRITE_X0 (0x6ff8 - X1_MOVIE_ORIGIN_X)
+#define MOVIE_SPRITE_Y0 (0x71f7 - X1_MOVIE_ORIGIN_Y)
+#define MOVIE_SPRITE_X1 (0x8ff8 - X1_MOVIE_ORIGIN_X)
+#define MOVIE_SPRITE_Y1 (0x8df7 - X1_MOVIE_ORIGIN_Y)
+#define MOVIE_SPRITE_TEXEL_U 0x2000
+#define MOVIE_SPRITE_TEXEL_V 0x1c00
+#define MOVIE_SPRITE_DEPTH 0xf00000
+#define MOVIE_SPRITE_COLOR 0x80808080u
 
 extern MovieGameLoopState x1_GameLoopState;
-extern MovieRenderState x1_sRender;
-extern MovieTransparency x1_GameMovieTransparent;
-extern MovieAlpha x1_GameMovieAlpha;
-extern short x1_GameMovieFrame;
-
-/* Defined in src/main/xgl_1.c. */
-extern int x1_xglMovieClose(void *movie);
-
-extern void x1_xglMovieInfoInit(MovieInfo *movie);
-/* Defined in src/main/xgl_1.c. */
-extern int x1_xglMovieOpen(void *movie, char *name);
+/* The pad state of the frame. */
+extern PadPrefix x1_PadData;
 
 extern int x1_SCRIPT_getEventActiveFlag(void);
 extern int x1_SCRIPT_getFadeTime(void);
 extern void x1_SCRIPT_sendMovieSkipSignal(void);
 extern void x1_nmlModelSetActiveFadeInCancel(int fadeTime);
-extern int x1_xglMoviePlay(void *movie);
 extern char *x1_GameResourceGetFreeAddr(void);
 extern void x1_nmlModelSendSignalMovieStart(void);
 extern void x1_nmlModelSendSignalMovieFinish(int mode);
 extern void x1_xglRenderClearDepth(void);
-extern void *x1_xglMpeg2InfoInit2(void *info, void *arena, int ring_size);
-extern int x1_xglMpeg2Open(void *info, const char *name);
-extern int x1_xglMpeg2Play(void *info);
-extern int x1_xglMpeg2Close(void *info);
-extern void x1_xglRenderCopyDisp2Draw(void);
 extern void x1_PartyTimePauseStart(void);
 static char *caption_nextline(char *x1_cursor);
 static char *caption_getparam(char *x1_cursor, int *time, char *out);
@@ -90,45 +95,59 @@ const char x1_movieSeekErrorText[] =
     "\014\200  \241\373\014\200\200\200Button: Replay\n\n"
     "\014 \200 \242\244\014\200\200\200Button: Skip";
 
-static MovieOverlayPacket TestEnv_0_00367980 = {{0, 0x5100000C00000000ULL},
-                                                {0xB0AB400000008001ULL, 0x0000053531EEEEEEULL},
-                                                {{0, 0x3f}, {0x60, 0x14}, {0, 6}, {0, 8}, {0x7000d, 0x47}, {0, 0x42}},
-                                                {0x80, 0x80, 0x80, 0x80},
-                                                {0, 0, 0, 0},
-                                                {0x6ff8, 0x71f7, 0x00f00000, 0},
-                                                {0x2000, 0x1c00, 0, 0},
-                                                {0x8ff8, 0x8df7, 0x00f00000, 0}};
-
-static MovieInfo mi;
+/* The scene movie. A width other than 0 means that a movie is open. */
+static XglMovieWork mi;
 
 static inline char caption_peek(char *x1_cursor) {
     return *x1_cursor;
 }
 
-/* Per-frame update while a movie is active: plays the next frame unless flags bit 0 is set, then sends the overlay
- * packet. */
+/*
+ * Per-frame update while a scene movie is active: decodes the next picture unless flags bit
+ * 0 is set, then draws the picture over the whole screen.
+ *
+ * The original queued a sprite textured with the flip buffer, where the player had put the
+ * picture, in the model library's direct list (layer 5): a linear filter, the blend
+ * (Cs - Cd) * GameMovieAlpha + Cd, the alpha test "greater than 0", which leaves out the
+ * pixels that the threshold made transparent, and the depth test "greater" at depth
+ * 0xF00000. The sprite now goes into the frame at once.
+ */
 void x1_GameMovieMain(void) {
-    if (mi.state != 0) {
+    X1MovieSprite sprite;
+
+    if (mi.width != 0) {
         if (!(x1_GameLoopState.flags & 1)) {
-            mi.transparent = x1_GameMovieTransparent;
+            mi.threshold0 = x1_GameMovieTransparent;
             x1_xglMoviePlay(&mi);
         }
 
-        x1_GameMovieFrame = mi.frame;
-        TestEnv_0_00367980.registers[5].value = ((unsigned long long)x1_GameMovieAlpha << 32) | 100;
-        TestEnv_0_00367980.registers[2].value = 0x24020000 | (x1_sRender.flip_base << 5) | 0x2000000640000000ULL;
-        x1_nmlModelDirectSend(5, &TestEnv_0_00367980, 13);
+        x1_GameMovieFrame = mi.currentFrame;
+        memset(&sprite, 0, sizeof(sprite));
+        sprite.x0 = MOVIE_SPRITE_X0;
+        sprite.y0 = MOVIE_SPRITE_Y0;
+        sprite.x1 = MOVIE_SPRITE_X1;
+        sprite.y1 = MOVIE_SPRITE_Y1;
+        sprite.texel_u = MOVIE_SPRITE_TEXEL_U;
+        sprite.texel_v = MOVIE_SPRITE_TEXEL_V;
+        sprite.z = MOVIE_SPRITE_DEPTH;
+        sprite.rgba = MOVIE_SPRITE_COLOR;
+        sprite.blend = ZR_BLEND_FIXED;
+        sprite.fixed_alpha = (unsigned char)x1_GameMovieAlpha;
+        sprite.alpha_greater = 1;
+        sprite.depth_greater = 1;
+        sprite.linear = 1;
+        x1_movie_draw(&mi, &sprite);
     }
 }
 
 void x1_GameMovieStop(void) {
     x1_xglMovieClose(&mi);
-    mi.state = 0;
+    mi.width = 0;
 }
 
 /* Closes the movie that is playing, if any, then opens name. Returns the xglMovieOpen result. */
 int x1_GameMoviePlay(char *name) {
-    if (mi.state != 0) {
+    if (mi.width != 0) {
         x1_xglMovieClose(&mi);
     }
 
@@ -262,7 +281,7 @@ static void caption_convert(char *text) {
 
 /* Plays the movie name with its caption track. Handles pause (START), skip and replay, and the skip-all combo. */
 void x1_GameMpeg2Play(char *name, int mode) {
-    MovieMpegContext mpeg;
+    XglMovieInfo mpeg;
     char *text;
     unsigned char *x1_cursor;
     char *src;
@@ -332,7 +351,7 @@ void x1_GameMpeg2Play(char *name, int mode) {
                         while (*x1_cursor++ != 0) {
                         }
                         time = x1_cursor[0] + (x1_cursor[1] << 8);
-                        if (time >= 0 && mpeg.frame >= time) {
+                        if (time >= 0 && mpeg.mpeg.frameCount >= time) {
                             text = (char *)(x1_cursor + 2);
                         }
                         x1_xglFontPrint(MOVIE_CAPTION_X, MOVIE_CAPTION_Y, MOVIE_TEXT_WHITE, x1_movieCaptionControl);
@@ -341,7 +360,8 @@ void x1_GameMpeg2Play(char *name, int mode) {
                     if (status < 0) {
                         x1_xglRenderCopyDisp2Draw();
                         for (pass = 0; pass < 2; pass++) {
-                            x1_xglFontPrint(MOVIE_SEEK_ERROR_X, MOVIE_SEEK_ERROR_Y, MOVIE_TEXT_WHITE, x1_movieSeekErrorText);
+                            x1_xglFontPrint(MOVIE_SEEK_ERROR_X, MOVIE_SEEK_ERROR_Y, MOVIE_TEXT_WHITE,
+                                            x1_movieSeekErrorText);
                             x1_GamePauseDispBG();
                             x1_xglSleep();
                         }
@@ -418,26 +438,31 @@ void x1_GameMpeg2Play(char *name, int mode) {
     }
 }
 
-/* Allocates the movie buffers for size bytes of source data and resets the movie state. */
+/*
+ * Allocates the movie buffers for size bytes of source data and resets the state of the
+ * scene movie: a looping movie without transparency, drawn opaque.
+ *
+ * The original used the first part of the block as the ring of the disc stream and the
+ * two areas behind it for its transfer packets. The movie module has its own memory, so
+ * the block is only kept for the resource system's accounting of the scene.
+ */
 void x1_GameMovieInit(int size) {
     unsigned int span;
     unsigned char *buffer;
-    MovieAlpha *alpha = &x1_GameMovieAlpha;
-    MovieTransparency *transparent = &x1_GameMovieTransparent;
 
     span = size * 2;
     buffer = x1_GameResourceAlloc(span + 0x10000);
     x1_xglMovieInfoInit(&mi);
-    mi.source_data = buffer;
+    mi.source = (XglMovieSourceHeader *)buffer;
     buffer += span;
-    mi.display_base = buffer;
+    mi.imageAddress[0] = buffer;
     buffer += MOVIE_DISPLAY_BUFFER_SIZE;
-    mi.opened = 1;
-    mi.source_size = size;
-    mi.display_end = buffer;
-    mi.copy_mode = 0;
+    mi.loop = 1;
+    mi.sourceSize = size;
+    mi.imageAddress[1] = buffer;
+    mi.transMode = MOVIE_TRANS_BUFFER_0;
     mi.threshold1 = 0;
-    mi.transparent = 0;
-    *alpha = MOVIE_ALPHA_OPAQUE;
-    *transparent = MOVIE_TRANSPARENCY_OFF;
+    mi.threshold0 = 0;
+    x1_GameMovieAlpha = (char)MOVIE_ALPHA_OPAQUE;
+    x1_GameMovieTransparent = MOVIE_TRANSPARENCY_OFF;
 }

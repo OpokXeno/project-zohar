@@ -17,6 +17,8 @@
 #include "shared.h"
 #include "main/xgl_1.h"
 #include "xgl_1.h"
+#include "main/ssd_3.h"
+#include "main/ssd_init.h"
 #include "x1_movie.h"
 #include "zohar/zlog.h"
 
@@ -228,34 +230,136 @@ XglXtxHeader *x1_xglMovieMakeXtxHeader(XglMovieWork *info, XglXtxHeader *header)
 }
 
 /*
- * The sound of a program stream movie. Not connected yet: the three functions below mark
- * the places where the original talked to the sound driver.
+ * The sound of a program stream movie.
  *
- * At open the original created a stereo stream voice of the sound driver with four chunks
- * of 4 KiB (SsdInitVagStreamStereo) and waited for the driver's answer.
+ * The movie carries compressed stereo sound in the sound driver's own format, and the
+ * driver's stereo stream plays it: the player hands the driver pieces of 4 KiB, which the
+ * driver keeps in a ring of four and takes from inside the mix, one piece for every half
+ * of the stream voices' double buffer.
+ *
+ * The original collected the sound packets in a ring of 128 KiB while it split the stream
+ * for the picture decoder. The port's movie module reads the sound on its own, so the ring
+ * is gone and one piece is staged here. One movie with sound plays at a time: the driver
+ * has one stream.
+ *
+ * Timing. The original had no clock of its own for a movie. Every call of xglMpeg2Play
+ * showed the next picture, the caller made one call per frame of the game, and the sound
+ * ran at the sample rate of the sound hardware. Picture and sound stayed together because
+ * the display and the sound hardware of the console kept their ratio. The sound was heard
+ * a little after its picture: the driver started the voices on an empty double buffer, so
+ * the first piece followed one half of it later. That rule is kept as it is: one picture
+ * per call, the voices started with the first picture, at most one piece per call when the
+ * driver has room. What the console's two clocks did is done by the frame clock, which
+ * follows the mixed sound from the first picture to the close (x1_movie_clock_follow_sound).
  */
+#define MPEG_AUDIO_CHUNK_BYTES 0x1000
+#define MPEG_AUDIO_CHUNK_SLOTS 4
+#define MPEG_AUDIO_VOLUME_MAX 0x7f
+#define MPEG_AUDIO_BASE_RATE 48000
+/* The stream status word holds the free slots of the driver's ring from bit 8 up. */
+#define MPEG_AUDIO_STATUS_FREE_SHIFT 8
+
+static unsigned char audio_chunk[MPEG_AUDIO_CHUNK_BYTES];
+
+/* Creates the driver's stereo stream with four pieces of 4 KiB, as the original did at the
+ * end of the open, also for a movie without sound. */
 static void movie_audio_open(XglMovieInfo *info) {
+    X1MovieSound sound;
+    int result;
+
     info->audioSampleRate = 0;
+    info->audioPending = 0;
+    info->audioEnded = 0;
+    if (x1_movie_sound_info(info, &sound) == 0)
+        info->audioSampleRate = sound.sample_rate;
+    else
+        info->audioEnded = 1;
+    x1_SsdInitVagStreamStereo(MPEG_AUDIO_CHUNK_BYTES, MPEG_AUDIO_CHUNK_SLOTS);
+    do {
+    } while (x1_SsdGetResultValue(&result) < 0);
+    info->audioOpen = 1;
+}
+
+/* Reads the sound up to a whole piece into the staging area. Returns 1 when a piece is
+ * ready for the driver. */
+static int movie_audio_stage(XglMovieInfo *info) {
+    int count;
+
+    if (info->audioPending == MPEG_AUDIO_CHUNK_BYTES)
+        return 1;
+    if (info->audioEnded)
+        return 0;
+    count = x1_movie_sound_read(info, audio_chunk + info->audioPending, MPEG_AUDIO_CHUNK_BYTES - info->audioPending);
+    if (count < 0) {
+        info->audioEnded = 1;
+        info->audioPending = 0;
+        return 0;
+    }
+    info->audioPending += count;
+    if (info->audioPending == MPEG_AUDIO_CHUNK_BYTES)
+        return 1;
+    /* The sound ended inside this piece. The original handed a piece over only while its
+     * ring held more than one, so the last 4 KiB or less of a movie's sound were never
+     * played. Here the rest goes to the driver too, filled up with silence. */
+    info->audioEnded = 1;
+    if (info->audioPending == 0)
+        return 0;
+    memset(audio_chunk + info->audioPending, 0, MPEG_AUDIO_CHUNK_BYTES - info->audioPending);
+    return 1;
 }
 
 /*
- * Once per picture. The stream's sound packets (private stream 1, compressed stereo sound
- * of the driver's own format) were collected in a ring of 128 KiB while the stream was
- * split. The first packet carries a header of 0x2C bytes with the sample rate at +0x10,
- * every later one a header of 4 bytes. With the first picture the original started the
- * voice at full volume and at the pitch (rate << 12) / 48000 (SsdPlayVagStream). Then,
- * whenever the ring held more than 4 KiB and the driver reported room
- * (SsdGetVagStreamStatusStereo), it handed the next 4 KiB to the driver
- * (SsdSetVagStreamDataStereo).
+ * Once per picture. With the first picture the voices start at full volume and at the pitch
+ * (rate << 12) / 48000, which is one sample per output sample for the 48 kHz of every
+ * movie. Then, when a piece of sound is ready and the driver reports a free slot in its
+ * ring, the piece is handed over. The driver copies it, so the staging area is free again.
  */
 static void movie_audio_feed(XglMovieInfo *info) {
-    (void)info;
+    int result;
+    int status;
+    int bytes;
+
+    if (!info->audioOpen)
+        return;
+    if (info->mpeg.frameCount == 0) {
+        x1_SsdPlayVagStream(MPEG_AUDIO_VOLUME_MAX, 0, (info->audioSampleRate << 12) / MPEG_AUDIO_BASE_RATE);
+        do {
+        } while (x1_SsdGetResultValue(&result) < 0);
+        if (info->audioSampleRate != 0)
+            x1_movie_clock_follow_sound(info, 1);
+    }
+    if (movie_audio_stage(info)) {
+        x1_SsdGetVagStreamStatusStereo();
+        do {
+        } while (x1_SsdGetResultValue(&status) < 0);
+        if (status >> MPEG_AUDIO_STATUS_FREE_SHIFT != 0) {
+            bytes = info->audioPending;
+            x1_SsdSetVagStreamDataStereo(0, audio_chunk, MPEG_AUDIO_CHUNK_BYTES);
+            /* A negative status means that the driver has no stream, which happens when
+             * the sound is not started. The piece is then dropped, as the original's call
+             * dropped it. */
+            if (status >= 0)
+                x1_movie_sound_queued(info, bytes);
+            info->audioPending = 0;
+        }
+    }
 }
 
-/* At close the original stopped the voice and disposed of it (SsdStopVagStream,
- * SsdDisposeVagStream), waiting for the driver's answer each time. */
+/* Stops the voices at once, which also empties the driver's ring, and disposes of the
+ * stream. The frame clock is given back when the movie module closes the movie. */
 static void movie_audio_close(XglMovieInfo *info) {
-    (void)info;
+    int value;
+
+    if (!info->audioOpen)
+        return;
+    x1_SsdStopVagStream(0);
+    do {
+    } while (x1_SsdGetResultValue(&value) < 0);
+    x1_SsdDisposeVagStream();
+    do {
+    } while (x1_SsdGetResultValue(&value) < 0);
+    info->audioOpen = 0;
+    info->audioPending = 0;
 }
 
 /*
@@ -362,6 +466,9 @@ void *x1_xglMpeg2InfoInit2(void *info, void *arena, int ring_size) {
     movie->errorState = 0;
     movie->audioSampleRate = 0;
     movie->isOpen = 0;
+    movie->audioOpen = 0;
+    movie->audioEnded = 0;
+    movie->audioPending = 0;
     next = arena;
     next += MPEG_ARENA_ALIGN(MPEG_WORK_SIZE);
     next += MPEG_ARENA_ALIGN(MPEG_VIDEO_BUFFER_SIZE);

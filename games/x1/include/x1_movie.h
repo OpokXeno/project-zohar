@@ -2,8 +2,9 @@
  *
  * The game's two movie players (src/main/xgl_1.c) keep one work record per movie. This
  * module holds what the port adds to such a record: the open decoder and the runtime image
- * with the current picture. Both live in a table keyed by the address of the work record,
- * so the records themselves carry no host objects.
+ * with the current picture, and for a program stream movie the reader of its sound. They
+ * live in a table keyed by the address of the work record, so the records themselves carry
+ * no host objects.
  *
  * The original players wrote each decoded picture into the flip buffer of the video memory
  * and the code that showed the movie drew a sprite textured with that buffer. Here the
@@ -48,6 +49,57 @@ void x1_movie_close(const void *work);
 ZrImage *x1_movie_image(const void *work);
 /* Movies open at the moment. */
 int x1_movie_open_count(void);
+
+/* ---- The sound of a program stream movie ----
+ *
+ * A program stream movie carries its sound as one stream of compressed stereo sound in the
+ * sound driver's own format: blocks of 1024 bytes, left and right in turn. The bytes are
+ * handed out as they are in the file and the game's player queues them to the driver's
+ * stream voices. The sound is read independently of the pictures. */
+#define X1_MOVIE_SOUND_INTERLEAVE 1024
+
+typedef struct X1MovieSound {
+    int sample_rate; /* samples per second */
+    int channels;    /* always 2 */
+} X1MovieSound;
+
+/* Returns 0 and fills out when the record's movie has sound that the stream voices play:
+ * stereo, in the driver's format, with the interleave above. Otherwise -1. */
+int x1_movie_sound_info(const void *work, X1MovieSound *out);
+/* Copies the next bytes of the sound in file order. Returns the count, which is smaller
+ * than asked only at the end of the sound and 0 after it, or a negative value when the file
+ * is damaged or the record has no movie with sound. */
+int x1_movie_sound_read(const void *work, void *out, int bytes);
+/* The player reports the bytes it handed to the sound driver, for the counters below. */
+void x1_movie_sound_queued(const void *work, int bytes);
+
+/* Makes the frame clock follow the sound while the record's movie plays (follow 1), and
+ * gives the clock back (follow 0, also done when the movie closes).
+ *
+ * The original showed one picture per frame of the display and played the sound at the
+ * sample rate of the sound hardware: two clocks of one machine, which kept their ratio of
+ * 1,601.6 samples per frame for the length of any movie. A PC's display, timer and sound
+ * device do not keep such a ratio. So while a movie with sound plays, a logic frame lasts
+ * until the voice bank has mixed that many output samples, and picture and sound cannot
+ * drift apart. Between two blocks of the sound device the time is carried on with the
+ * host's timer, which also keeps the frames coming when nothing pulls the voice bank.
+ *
+ * Does nothing in the deterministic clock mode: there the caller of the session pulls the
+ * mixer by the logic frame, which gives the same ratio. */
+void x1_movie_clock_follow_sound(const void *work, int follow);
+/* True while the frame clock follows the sound of a movie. */
+int x1_movie_clock_follows_sound(void);
+
+/* Counters of the program stream movie that was opened last, for tests and the overlay. */
+typedef struct X1MovieStreamStats {
+    int open;             /* the movie is still open */
+    int pictures;         /* pictures decoded */
+    int sample_rate;      /* of the sound, 0 without sound */
+    int64_t sound_read;   /* bytes of sound taken from the file */
+    int64_t sound_queued; /* bytes of sound handed to the sound driver */
+    int sound_ended;      /* the file has no more sound */
+} X1MovieStreamStats;
+void x1_movie_stream_stats(X1MovieStreamStats *out);
 
 /* The sprite that shows a movie picture. The fields are those of the original's packets.
  *

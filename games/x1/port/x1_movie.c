@@ -2,9 +2,12 @@
 #include "x1_movie.h"
 #include "x1_files.h"
 #include "x1_frame.h"
+#include "x1_sound_hw.h"
 
 #include "zohar/zfs.h"
 #include "zohar/zlog.h"
+#include "zohar/zp.h"
+#include "zohar/zrt.h"
 #include "zohar/zv.h"
 
 #include <stdlib.h>
@@ -15,9 +18,18 @@
 #define MOVIE_PATH_MAX 256
 #define MOVIE_SIGNATURE "ipum"
 
+/* A movie has one of two decoders: the picture decoder of a picture stream or of a
+ * replacement movie, or the reader of a program stream, which also hands out the sound. */
+typedef struct Decoder {
+    ZvMovie *pictures;
+    ZvPss *stream;
+} Decoder;
+
 typedef struct Movie {
     const void *work; /* the key, null for a free slot */
-    ZvMovie *decoder;
+    Decoder decoder;
+    int has_sound; /* the program stream has sound for the stream voices */
+    int sample_rate;
     ZrImage *image;
     int width, height;    /* size of the image */
     int has_picture;      /* the image holds a decoded picture */
@@ -47,39 +59,128 @@ static Movie *find(const void *work) {
     return 0;
 }
 
-static ZvMovie *open_decoder(const char *key, X1MovieInfo *info) {
+static void close_decoder(Decoder *decoder) {
+    if (decoder->pictures != 0)
+        zv_close(decoder->pictures);
+    if (decoder->stream != 0)
+        zv_pss_close(decoder->stream);
+    decoder->pictures = 0;
+    decoder->stream = 0;
+}
+
+/* Opens the file at key with the decoder of its kind. Returns 0 or -1. */
+static int open_decoder(const char *key, Decoder *decoder, X1MovieInfo *info) {
     ZfsSystem *files = x1_files_system();
     ZfsFile *file;
-    ZvMovie *decoder;
     ZvOpenParams params;
     char head[4];
     int64_t pictures = -1;
 
+    decoder->pictures = 0;
+    decoder->stream = 0;
     if (files == 0) {
         zlog_write(log_channel(), ZLOG_ERROR, "no file system is set, cannot open %s", key);
-        return 0;
+        return -1;
     }
     file = zfs_open(files, key);
     if (file == 0)
-        return 0;
+        return -1;
     memset(head, 0, sizeof(head));
     if (zfs_size(file) >= (int64_t)sizeof(head))
         zfs_read(file, 0, head, sizeof(head));
     memset(&params, 0, sizeof(params));
-    params.kind = ZV_KIND_AUTO;
-    /* The decoder takes the file, also when it refuses it. */
-    decoder = zv_open(file, &params);
-    if (decoder == 0) {
+    /* Either decoder takes the file, also when it refuses it. */
+    if (zv_pss_probe(file)) {
+        params.kind = ZV_KIND_PSS;
+        decoder->stream = zv_pss_open(file, &params);
+    } else {
+        params.kind = ZV_KIND_AUTO;
+        decoder->pictures = zv_open(file, &params);
+    }
+    if (decoder->pictures == 0 && decoder->stream == 0) {
         zlog_write(log_channel(), ZLOG_WARN, "%s is not a movie this build decodes", key);
-        return 0;
+        return -1;
     }
     if (info != 0) {
         memset(info, 0, sizeof(*info));
-        zv_info(decoder, &info->width, &info->height, 0, 0, &pictures);
+        if (decoder->stream != 0)
+            zv_pss_info(decoder->stream, &info->width, &info->height, 0, 0, &pictures);
+        else
+            zv_info(decoder->pictures, &info->width, &info->height, 0, 0, &pictures);
         info->pictures = pictures < 0 || pictures > INT32_MAX ? -1 : (int)pictures;
         info->is_stream = memcmp(head, MOVIE_SIGNATURE, sizeof(head)) == 0;
     }
-    return decoder;
+    return 0;
+}
+
+/* ---- The program stream movie opened last: its counters and the frame clock ---- */
+
+static struct {
+    const void *work; /* null once the movie is closed */
+    X1MovieStreamStats stats;
+} stream_state;
+
+static struct {
+    const void *work; /* the movie the clock follows, or null */
+    ZrtClockMode previous;
+    uint64_t rendered;   /* the voice bank's frame count seen last */
+    uint64_t changed_at; /* host time when that count changed */
+    uint64_t first;      /* the frame count when the clock was taken */
+    uint64_t last;       /* the value returned last */
+} sound_clock;
+
+/* The time source of the frame clock: nanoseconds of sound mixed since the clock was taken,
+ * carried on with the host's timer since the mixer's last block. It never runs backward:
+ * when the sound device falls behind, the value waits for it. */
+static uint64_t sound_clock_ns(void *user) {
+    ZaBank *bank = x1_sound_hw_bank();
+    uint64_t now = zp_time_ns();
+    uint64_t rendered = bank != 0 ? za_bank_frames_rendered(bank) : sound_clock.rendered;
+    uint64_t value;
+
+    (void)user;
+    if (rendered != sound_clock.rendered) {
+        sound_clock.rendered = rendered;
+        sound_clock.changed_at = now;
+    }
+    value = (rendered - sound_clock.first) * 1000000000ull / ZA_OUTPUT_RATE + (now - sound_clock.changed_at);
+    if (value < sound_clock.last)
+        value = sound_clock.last;
+    sound_clock.last = value;
+    return value;
+}
+
+void x1_movie_clock_follow_sound(const void *work, int follow) {
+    ZaBank *bank = x1_sound_hw_bank();
+
+    if (follow) {
+        if (sound_clock.work != 0 || work == 0 || bank == 0 || zrt_clock_mode() == ZRT_CLOCK_STEP)
+            return;
+        sound_clock.work = work;
+        sound_clock.previous = zrt_clock_mode();
+        sound_clock.first = sound_clock.rendered = za_bank_frames_rendered(bank);
+        sound_clock.changed_at = zp_time_ns();
+        sound_clock.last = 0;
+        zrt_clock_set_audio_source(sound_clock_ns, 0);
+        zrt_clock_set_mode(ZRT_CLOCK_AUDIO);
+        return;
+    }
+    if (sound_clock.work == 0 || (work != 0 && work != sound_clock.work))
+        return;
+    sound_clock.work = 0;
+    /* The mode is given back unless somebody else changed it in the meantime. */
+    if (zrt_clock_mode() == ZRT_CLOCK_AUDIO)
+        zrt_clock_set_mode(sound_clock.previous);
+    zrt_clock_set_audio_source(0, 0);
+}
+
+int x1_movie_clock_follows_sound(void) {
+    return sound_clock.work != 0;
+}
+
+void x1_movie_stream_stats(X1MovieStreamStats *out) {
+    *out = stream_state.stats;
+    out->open = stream_state.work != 0;
 }
 
 /* Makes the image fit a picture of the given size. */
@@ -137,10 +238,29 @@ int x1_movie_open(const void *work, const char *path, X1MovieInfo *info) {
                 movie->key[index] = '\\';
         }
     }
-    movie->decoder = open_decoder(movie->key, &local);
-    if (movie->decoder == 0)
+    if (open_decoder(movie->key, &movie->decoder, &local) != 0)
         return -1;
     movie->work = work;
+    if (movie->decoder.stream != 0) {
+        ZvPssAudioInfo sound;
+
+        memset(&stream_state, 0, sizeof(stream_state));
+        stream_state.work = work;
+        /* The player relies on what every movie of the game has: stereo sound in the
+         * driver's format with blocks of 1024 bytes. Anything else plays without sound. */
+        if (zv_pss_audio_info(movie->decoder.stream, &sound) == Z_OK) {
+            if (sound.format == ZV_PSS_AUDIO_FORMAT_ADPCM && sound.channels == 2 &&
+                sound.interleave == X1_MOVIE_SOUND_INTERLEAVE && sound.sample_rate > 0) {
+                movie->has_sound = 1;
+                movie->sample_rate = (int)sound.sample_rate;
+                stream_state.stats.sample_rate = movie->sample_rate;
+            } else {
+                zlog_write(log_channel(), ZLOG_WARN,
+                           "%s: sound of format 0x%x with %u channels and interleave %u is not played", movie->key,
+                           sound.format, sound.channels, sound.interleave);
+            }
+        }
+    }
     /* A file that does not state its size gets its image with the first picture. */
     if (local.width > 0 && local.height > 0 && fit_image(movie, local.width, local.height) != 0) {
         zlog_write(log_channel(), ZLOG_ERROR, "no image for %s", movie->key);
@@ -179,12 +299,17 @@ int x1_movie_next(const void *work, int threshold0, int threshold1, void *copy, 
     const unsigned char *pixels;
     int result;
 
-    if (movie == 0 || movie->decoder == 0)
+    if (movie == 0 || (movie->decoder.pictures == 0 && movie->decoder.stream == 0))
         return Z_ERROR_INVALID_ARGUMENT;
     memset(&picture, 0, sizeof(picture));
-    result = zv_next_picture(movie->decoder, &picture);
+    if (movie->decoder.stream != 0)
+        result = zv_pss_next_picture(movie->decoder.stream, &picture);
+    else
+        result = zv_next_picture(movie->decoder.pictures, &picture);
     if (result != 1)
         return result;
+    if (movie->decoder.stream != 0 && stream_state.work == work)
+        stream_state.stats.pictures++;
     if (fit_image(movie, picture.width, picture.height) != 0)
         return Z_ERROR_INVALID_ARGUMENT;
     pixels = picture.rgba;
@@ -201,15 +326,14 @@ int x1_movie_next(const void *work, int threshold0, int threshold1, void *copy, 
 
 int x1_movie_rewind(const void *work) {
     Movie *movie = find(work);
-    ZvMovie *decoder;
+    Decoder decoder;
 
     if (movie == 0)
         return -1;
     /* A fresh decoder on the same file. The image and its picture stay. */
-    decoder = open_decoder(movie->key, 0);
-    if (decoder == 0)
+    if (open_decoder(movie->key, &decoder, 0) != 0)
         return -1;
-    zv_close(movie->decoder);
+    close_decoder(&movie->decoder);
     movie->decoder = decoder;
     return 0;
 }
@@ -219,11 +343,47 @@ void x1_movie_close(const void *work) {
 
     if (movie == 0)
         return;
-    zv_close(movie->decoder);
+    x1_movie_clock_follow_sound(work, 0);
+    if (stream_state.work == work)
+        stream_state.work = 0;
+    close_decoder(&movie->decoder);
     if (movie->image != 0)
         zr_image_destroy(movie->image);
     free(movie->alpha);
     memset(movie, 0, sizeof(*movie));
+}
+
+int x1_movie_sound_info(const void *work, X1MovieSound *out) {
+    Movie *movie = find(work);
+
+    if (movie == 0 || !movie->has_sound)
+        return -1;
+    if (out != 0) {
+        out->sample_rate = movie->sample_rate;
+        out->channels = 2;
+    }
+    return 0;
+}
+
+int x1_movie_sound_read(const void *work, void *out, int bytes) {
+    Movie *movie = find(work);
+    int count;
+
+    if (movie == 0 || !movie->has_sound || out == 0 || bytes < 0)
+        return Z_ERROR_INVALID_ARGUMENT;
+    count = zv_pss_read_audio(movie->decoder.stream, out, bytes, 0);
+    if (stream_state.work == work) {
+        if (count > 0)
+            stream_state.stats.sound_read += count;
+        if (count >= 0 && count < bytes)
+            stream_state.stats.sound_ended = 1;
+    }
+    return count;
+}
+
+void x1_movie_sound_queued(const void *work, int bytes) {
+    if (work != 0 && stream_state.work == work)
+        stream_state.stats.sound_queued += bytes;
 }
 
 ZrImage *x1_movie_image(const void *work) {
