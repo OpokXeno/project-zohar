@@ -526,7 +526,7 @@ char *x1_MenuSegmentItemNameGet(int segment) {
  * from the CD, any other mode uses MenuLoadFile. Returns the end of the buffer.
  */
 unsigned char *x1_MenuMapExTextLoad(unsigned char *work, int mode) {
-    unsigned char *aligned = (unsigned char *)(((u32)work + 0xF) & ~0xF);
+    unsigned char *aligned = (unsigned char *)(((uintptr_t)work + 0xF) & ~(uintptr_t)0xF);
     unsigned char *next = aligned + MAPEX_BUFFER_SIZE;
 
     x1_map_ex_text = aligned;
@@ -560,7 +560,7 @@ const unsigned char *x1_MenuSaveMapNameGet(int mapId) {
  * from the CD, any other mode uses MenuLoadFile. Returns the end of the buffer.
  */
 void *x1_MenuSaveMapTextLoad(void *work, int mode) {
-    unsigned char *aligned = (unsigned char *)(((u32)work + 0xF) & ~0xF);
+    unsigned char *aligned = (unsigned char *)(((uintptr_t)work + 0xF) & ~(uintptr_t)0xF);
     unsigned char *next = aligned + SAVEMAP_BUFFER_SIZE;
 
     x1_save_map_text = (SaveMapNameEntry *)aligned;

@@ -106,7 +106,7 @@ void x1_PauseMenu(void) {
     case PAUSE_MODE_SNAPSHOT: break;
     default: return;
     }
-    snapshot_work = (unsigned char *)(((unsigned int)x1_WorkEnd + 63) & ~63u);
+    snapshot_work = (unsigned char *)(((uintptr_t)x1_WorkEnd + 63) & ~(uintptr_t)63);
     snapshot_size = x1_GameSnapShotSave(x1_GameLoopState.snapshot_slot, snapshot_work);
     x1_GameSnapShotSaveFile(-1, snapshot_work, snapshot_size);
     x1_xglFontSetFlags(x1_GameLoopState.snapshot_flags);

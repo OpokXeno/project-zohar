@@ -4141,7 +4141,7 @@ void x1_MenuCharactor(int partyMode) {
         int id;
 
         if (partyMode == 0) {
-            x1_ParaDataBuf = (unsigned short *)(((int)heap + 0x7FF) & ~0x7FF);
+            x1_ParaDataBuf = (unsigned short *)(((uintptr_t)heap + 0x7FF) & ~(uintptr_t)0x7FF);
             heap = (unsigned char *)x1_ParaDataBuf + 0x800;
             x1_xglCdReadFile(x1_paraUpBinPath, x1_ParaDataBuf, 0, 1);
         }

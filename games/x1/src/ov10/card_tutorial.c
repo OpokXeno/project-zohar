@@ -151,7 +151,7 @@ void x1_CardTutorialInit(void) {
     count = x1_xglCdReadFile(path, CARD_TUTORIAL_BUFFER, 0, 1);
     if (count > 0) {
         buffer += count;
-        buffer = (char *)(((unsigned int)buffer + CARD_TUTORIAL_ALIGN - 1) & ~(CARD_TUTORIAL_ALIGN - 1u));
+        buffer = (char *)(((uintptr_t)buffer + CARD_TUTORIAL_ALIGN - 1) & ~(uintptr_t)(CARD_TUTORIAL_ALIGN - 1u));
     }
 
     for (i = 0; i < CARD_TUTORIAL_SET_COUNT && names.name[i] != 0; i++) {
@@ -163,7 +163,7 @@ void x1_CardTutorialInit(void) {
         count = x1_xglCdReadFile(path, buffer, 0, 1);
         if (count > 0) {
             buffer += count;
-            buffer = (char *)(((unsigned int)buffer + CARD_TUTORIAL_ALIGN - 1) & ~(CARD_TUTORIAL_ALIGN - 1u));
+            buffer = (char *)(((uintptr_t)buffer + CARD_TUTORIAL_ALIGN - 1) & ~(uintptr_t)(CARD_TUTORIAL_ALIGN - 1u));
         }
 
         memset(path, 0, sizeof(path));
@@ -174,7 +174,7 @@ void x1_CardTutorialInit(void) {
         count = x1_xglCdReadFile(path, buffer, 0, 1);
         if (count > 0) {
             buffer += count;
-            buffer = (char *)(((unsigned int)buffer + CARD_TUTORIAL_ALIGN - 1) & ~(CARD_TUTORIAL_ALIGN - 1u));
+            buffer = (char *)(((uintptr_t)buffer + CARD_TUTORIAL_ALIGN - 1) & ~(uintptr_t)(CARD_TUTORIAL_ALIGN - 1u));
         }
     }
 

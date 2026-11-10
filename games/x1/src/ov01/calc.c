@@ -968,8 +968,8 @@ int x1_calcUseItem(BattleUnit *user, BattleUnit *target, int itmId) {
         slot = up->charaId;
         slot += CALC_PARTY_CHARA_BYTE;
         party[slot] += item->power;
-        if (*(unsigned char *)((int)up->charaId + (int)x1_PartyDataGet() + CALC_PARTY_CHARA_BYTE) >= 6) {
-            *(unsigned char *)((int)up->charaId + (int)x1_PartyDataGet() + CALC_PARTY_CHARA_BYTE) = 5;
+        if (*(unsigned char *)((int)up->charaId + (uintptr_t)x1_PartyDataGet() + CALC_PARTY_CHARA_BYTE) >= 6) {
+            *(unsigned char *)((int)up->charaId + (uintptr_t)x1_PartyDataGet() + CALC_PARTY_CHARA_BYTE) = 5;
         }
     }
     if (item->effectBits & ITEM_EFFECT_HP_THIRD) {

@@ -4354,7 +4354,7 @@ void x1_MenuShopMain(int shopType) {
     x1_xglStudioChange(0);
     x1_endPrintDirectFrameCopy(x1_xglPacketGetCurrent(), x1_sRender.height << 5, x1_sRender.flip_base << 5);
 
-    workspace = (unsigned char *)(((unsigned int)x1_MenuWorkEndGet() + 127) & ~127U);
+    workspace = (unsigned char *)(((uintptr_t)x1_MenuWorkEndGet() + 127) & ~(uintptr_t)127);
     ShopDataBufTop = workspace;
     {
         MenuShopWorkData *initialWork = MenuShopAlignBuffer(workspace + SHOP_DATA_BUFFER_SIZE, 2048);

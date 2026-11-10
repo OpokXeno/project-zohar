@@ -1808,14 +1808,14 @@ void x1_InitUwamonoSys(void) {
         strcat(path, x1_lexFileExtension);
         x1_uwares_tbl[index] = (int)dataEnd;
         dataEnd += x1_xglCdReadFile(path, dataEnd, 0, 1);
-        dataEnd = (unsigned char *)(((unsigned int)dataEnd + 15) & ~15);
+        dataEnd = (unsigned char *)(((uintptr_t)dataEnd + 15) & ~(uintptr_t)15);
 
         memset(path, 0, sizeof(path));
         strcpy(path, paths[index]);
         strcat(path, x1_xtxFileExtension);
         x1_xtxres_tbl[index] = (int)dataEnd;
         dataEnd += x1_xglCdReadFile(path, dataEnd, 0, 1);
-        dataEnd = (unsigned char *)(((unsigned int)dataEnd + 15) & ~15);
+        dataEnd = (unsigned char *)(((uintptr_t)dataEnd + 15) & ~(uintptr_t)15);
     }
 
     size = (int)(dataEnd - uwamono_dat);

@@ -1136,21 +1136,21 @@ void *x1_xglMpeg2InfoInit2(void *info, void *arena, int ring_size) {
 
     movie = info;
     movie->arena = arena;
-    next = (unsigned char *)(((unsigned int)arena + MPEG_WORK_SIZE + 0x3F) & ~0x3F);
+    next = (unsigned char *)(((uintptr_t)arena + MPEG_WORK_SIZE + 0x3F) & ~(uintptr_t)0x3F);
     movie->videoBuffer = next;
-    next = (unsigned char *)(((unsigned int)next + MPEG_VIDEO_BUFFER_SIZE + 0x3F) & ~0x3F);
+    next = (unsigned char *)(((uintptr_t)next + MPEG_VIDEO_BUFFER_SIZE + 0x3F) & ~(uintptr_t)0x3F);
     movie->mpegBuffer = next;
-    next = (unsigned char *)(((unsigned int)next + MPEG_PACKET_BUFFER_SIZE + 0x3F) & ~0x3F);
+    next = (unsigned char *)(((uintptr_t)next + MPEG_PACKET_BUFFER_SIZE + 0x3F) & ~(uintptr_t)0x3F);
     movie->readBuffer = next;
-    next = (unsigned char *)(((unsigned int)next + MPEG_READ_BUFFER_SIZE + 0x3F) & ~0x3F);
+    next = (unsigned char *)(((uintptr_t)next + MPEG_READ_BUFFER_SIZE + 0x3F) & ~(uintptr_t)0x3F);
     movie->dmaBuffer = next;
-    next = (unsigned char *)(((unsigned int)next + MPEG_DMA_BUFFER_SIZE + 0x3F) & ~0x3F);
+    next = (unsigned char *)(((uintptr_t)next + MPEG_DMA_BUFFER_SIZE + 0x3F) & ~(uintptr_t)0x3F);
     movie->reservedSize = MPEG_WORK_SIZE;
     movie->dmaSize = MPEG_DMA_BUFFER_SIZE;
     movie->dmaWrite = MPEG_DMA_START_OFFSET;
     movie->dmaNextRead = MPEG_DMA_START_OFFSET;
     movie->soundBuffer = next;
-    next = (unsigned char *)(((unsigned int)next + MPEG_SOUND_BUFFER_SIZE + 0x3F) & ~0x3F);
+    next = (unsigned char *)(((uintptr_t)next + MPEG_SOUND_BUFFER_SIZE + 0x3F) & ~(uintptr_t)0x3F);
     movie->soundBufferSize = MPEG_SOUND_BUFFER_SIZE;
     movie->dmaRead = 0;
     movie->soundWrite = 0;
@@ -1158,7 +1158,7 @@ void *x1_xglMpeg2InfoInit2(void *info, void *arena, int ring_size) {
     x1_xglCdStreamParamInit((struct CdStreamParam *)movie);
     movie->ringBuffer = next;
     movie->ringCapacity = ring_size;
-    return (void *)(((unsigned int)next + ring_size + 0x3F) & ~0x3F);
+    return (void *)(((uintptr_t)next + ring_size + 0x3F) & ~(uintptr_t)0x3F);
 }
 
 void x1_xglMpeg2InfoInit(void *info, void *arena) {

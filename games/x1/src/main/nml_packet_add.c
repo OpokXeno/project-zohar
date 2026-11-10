@@ -1984,7 +1984,7 @@ void x1_nmlPacketAddTransData(NmlModelBlock *material) {
     selected.sdk = x1_xglPacketGetCurrent();
     s_pPacket = selected;
     /* The span starts dataOffset bytes into the block (32-bit EE addresses). */
-    sceVif1PkRef(selected.sdk, (void *)(material->dataOffset + (u32)material), material->dataSize / 16, 0, 0, 0);
+    sceVif1PkRef(selected.sdk, (void *)(material->dataOffset + (uintptr_t)material), material->dataSize / 16, 0, 0, 0);
     x1_nmlPacketAddWaitMicrocode();
 }
 

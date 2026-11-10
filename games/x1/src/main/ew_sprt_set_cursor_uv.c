@@ -561,7 +561,7 @@ static void mask_put(FontDrawCursor *x1_cursor, void *arg) {
 
     widget = (EwMaskWidget *)arg;
     mask = &widget->mask;
-    gif = (unsigned int *)(((unsigned int)&x1_cursor->work + 15) & ~15);
+    gif = (unsigned int *)(((uintptr_t)&x1_cursor->work + 15) & ~(uintptr_t)15);
     qword = gif;
     qword[0] = 1;
     qword[1] = GIF_TAG_NREG_AD;
@@ -686,7 +686,7 @@ static void sprt_put(FontDrawCursor *x1_cursor, EwSpriteWidget *widget) {
     int screenY;
     int z;
 
-    packet = (unsigned int *)(((unsigned int)&x1_cursor->work + 15) & ~15);
+    packet = (unsigned int *)(((uintptr_t)&x1_cursor->work + 15) & ~(uintptr_t)15);
     quad = packet;
     quad[0] = 1;
     quad[1] = 0x20000000;

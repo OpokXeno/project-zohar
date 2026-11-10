@@ -2670,7 +2670,7 @@ static void sefAnalyzeAnim(unsigned char *object) {
 
             if (index < 32) {
                 unsigned long long tex0;
-                unsigned char *dest = (unsigned char *)((index << 5) + (int)object) + 512;
+                unsigned char *dest = (unsigned char *)((index << 5) + (uintptr_t)object) + 512;
                 int psm;
 
                 *(float *)(dest + 8) = (float)item_a->u24 * scale;
@@ -3373,7 +3373,7 @@ static int sefAllocScheduler(void *table) {
         index %= SEF_SCHEDULER_COUNT;
         record_offset = index * SEF_SCHEDULER_RECORD_SIZE;
         marker_offset = record_offset + offsetof(SchedulerState, inUse);
-        inUse = (int *)(marker_offset + (int)_scheduler);
+        inUse = (int *)(marker_offset + (uintptr_t)_scheduler);
         if (*inUse == 0) {
             binding_offset = record_offset + offsetof(SchedulerState, scriptBinding);
             binding = (ScriptBinding *)(binding_offset + (int)_scheduler);
@@ -3946,7 +3946,7 @@ int x1_sefExecScheduler(void) {
             /* A hit flag creates the reaction effects on the binding's first hit; the count is kept on the binding. */
             if (x1__hitFlag != 0 || x1__hitSignal != 0) {
                 unsigned int reaction_offset = record_offset + offsetof(SchedulerState, scriptBinding);
-                signed char *binding = (signed char *)(reaction_offset + (unsigned int)table);
+                signed char *binding = (signed char *)(reaction_offset + (uintptr_t)table);
 
                 if (binding[11] == 0) {
                     x1_sefCreateReactionEffect();

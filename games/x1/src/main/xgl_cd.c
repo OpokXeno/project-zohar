@@ -1797,7 +1797,7 @@ static unsigned char *xglCdArcInitSub2(unsigned char *archive_data) {
 
     /* Round up to the next ARC_TABLE_ALIGN_BYTES-byte boundary and write a
      * two-byte zero terminator marking the end of the table. */
-    x1_cursor = (unsigned char *)(((u32)x1_cursor + ARC_TABLE_ALIGN_BYTES) & (u32)-ARC_TABLE_ALIGN_BYTES);
+    x1_cursor = (unsigned char *)(((uintptr_t)x1_cursor + ARC_TABLE_ALIGN_BYTES) & (u32)-ARC_TABLE_ALIGN_BYTES);
     x1_cursor[1] = 0;
     x1_cursor[0] = 0;
     return x1_cursor;

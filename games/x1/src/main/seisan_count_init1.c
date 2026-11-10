@@ -1203,7 +1203,7 @@ void x1_SeisanInit(void) {
     int entrySlot;
 
     work = x1_MenuWorkEndGet();
-    work = (void *)(((unsigned int)work + 127) & ~127U);
+    work = (void *)(((uintptr_t)work + 127) & ~(uintptr_t)127);
     x1_endPrintInit();
     work = x1_MenuBgTaskInit(work, 3);
     x1_xglStudioGetCamera2(3)->active = 1;

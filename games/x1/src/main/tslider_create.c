@@ -281,7 +281,7 @@ void x1_TMENU_addQuery2(MenuNativeQueryView *menu, char **texts, int count) {
     if (menu->width < windowWidth) {
         menu->width = windowWidth;
     }
-    menu->rows = (unsigned char **)(((unsigned int)textBlockEnd + 3) >> 2 << 2);
+    menu->rows = (unsigned char **)(((uintptr_t)textBlockEnd + 3) >> 2 << 2);
     menu->textEnd = (unsigned char *)(menu->rows + lines);
     for (row = 0; row < lines; row++) {
         menu->rows[row] = menu->textEnd;

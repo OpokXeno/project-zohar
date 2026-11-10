@@ -3303,7 +3303,7 @@ int x1_MenuFileMain(int menu_mode) {
         }
     }
     x1_FileSaveData = (FileSaveRecord *)((buffer_end + FILE_STAGING_ALIGN - 1) & ~(FILE_STAGING_ALIGN - 1));
-    x1_FileExistCheckWork = (void *)(((unsigned int)x1_FileSaveData + 0x16baf) & ~0x7ff);
+    x1_FileExistCheckWork = (void *)(((uintptr_t)x1_FileSaveData + 0x16baf) & ~(uintptr_t)0x7ff);
     memset(x1_FileExistCheckWork, 0, FILE_EXIST_CHECK_SIZE);
     if (menu_mode == 0) {
         unsigned char *thumbnail = x1_FileObjectData[102].thumbnail;

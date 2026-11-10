@@ -1694,7 +1694,7 @@ void x1_MenuModelAllBreak(void) {
 
 /* Aligns pool to 16 bytes, builds the menu task list in it and returns the first byte after it. */
 void *x1_MenuModelInit(void *pool) {
-    pool = (void *)(((int)pool + 0xF) & ~0xF);
+    pool = (void *)(((uintptr_t)pool + 0xF) & ~(uintptr_t)0xF);
     x1_MenuModelTask = pool;
     x1_MenuModelFlag = 0;
     pool = x1_xglTaskInitial(pool, 32, 0);

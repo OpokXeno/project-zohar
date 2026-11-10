@@ -1,9 +1,9 @@
 Backlog of the copied Episode I code, written by tools/port/x1_backlog.py.
 Each file is compiled for the host with the compiler policy for game code.
 
-files: 373, without errors: 181
+files: 373, without errors: 182
   assembly                       583 errors in   47 files
-  pointer size                  1201 errors in  142 files
+  pointer size                  1107 errors in  137 files
   static after extern             14 errors in    8 files
   missing header                   0 errors in    0 files
   undeclared name                203 errors in   45 files
@@ -62,18 +62,18 @@ Per file (errors by class: assembly, pointer size, static after extern, missing 
   src/main/e_number_main.c                                 0     1     0     0     0     0     0     0
   src/main/effect.c                                        0     1     0     0     0     0     0     0
   src/main/end_print.c                                     0     7     2     0     0     0     0     0
-  src/main/endou_test.c                                    0    40     0     0     1     0     0     0
+  src/main/endou_test.c                                    0    36     0     0     1     0     0     0
   src/main/enemy_1.c                                       0     1     0     0     0     0     3     0
   src/main/enemy_2.c                                       0     3     0     0     0     0     0     0
   src/main/enemy_3.c                                       0     0     0     0     0     0     0     0
   src/main/enemy_system_init.c                             0     0     0     0     0     0     0     0
   src/main/ether_tree.c                                    0     1     0     0     0     0     0     0
-  src/main/ew_sprt_set_cursor_uv.c                         0    12     0     0     0     0     0     0
+  src/main/ew_sprt_set_cursor_uv.c                         0     8     0     0     0     0     0     0
   src/main/exm_1.c                                         0     0     0     0     0     0     0     0
   src/main/exm_2.c                                         0     0     0     0     0     0     0     0
   src/main/face_point.c                                    3     1     0     0     1     0     0     0
   src/main/fcv2.c                                          0     0     0     0     0     0     0     0
-  src/main/file.c                                          0    17     1     0     4     0     0     1
+  src/main/file.c                                          0    15     1     0     4     0     0     1
   src/main/find_native_method.c                            0     5     0     0     0     0     0     0
   src/main/format.c                                        0     3     0     0     0     0     0     0
   src/main/fx_screen_mask.c                                0     0     0     0     0     0     0     0
@@ -87,7 +87,7 @@ Per file (errors by class: assembly, pointer size, static after extern, missing 
   src/main/game_init_camera.c                              0     0     0     0     0     0     0     0
   src/main/game_movie.c                                    0     0     0     0     0     0     0     0
   src/main/game_over.c                                     0    13     0     0     0     0     0     1
-  src/main/game_pause_disp.c                               0     2     0     0     0     0     0     0
+  src/main/game_pause_disp.c                               0     0     0     0     0     0     0     0
   src/main/game_radar.c                                    0     3     2     0     0     0     0     0
   src/main/game_snap_shot.c                                0     5     0     0     0     0     0     0
   src/main/get.c                                           0     5     0     0     0     0     0     0
@@ -98,7 +98,7 @@ Per file (errors by class: assembly, pointer size, static after extern, missing 
   src/main/init_drill.c                                    0     2     0     0     0     0     0     0
   src/main/init_map_door.c                                 0     0     0     0     0     0     0    15
   src/main/init_map_trap.c                                 0     0     0     0     0     0     0     0
-  src/main/init_uwamono_sys.c                              0    11     0     0     2     0     0     0
+  src/main/init_uwamono_sys.c                              0     7     0     0     2     0     0     0
   src/main/init_vm.c                                       0     0     0     0     0     0     0     0
   src/main/input.c                                         0     1     0     0     0     0     0     0
   src/main/jc_face.c                                       0    19     0     0     0     0     0     0
@@ -124,14 +124,14 @@ Per file (errors by class: assembly, pointer size, static after extern, missing 
   src/main/matrix_print.c                                  0     0     0     0     0     3     0     0
   src/main/matumoto_test.c                                 0     0     0     0     0     0     0     0
   src/main/mdl.c                                           0     4     0     0     0     0     0     0
-  src/main/menu_1.c                                        0     4     0     0     2     2     5     7
+  src/main/menu_1.c                                        0     0     0     0     2     2     5     7
   src/main/menu_2.c                                        0     0     0     0     0     0     0     0
   src/main/menu_agws_para_set.c                            0     0     0     0     0     0     0     0
   src/main/menu_ether.c                                    0    21     0     0     0     0     0     0
   src/main/menu_item.c                                     0     0     0     0     0     0     0     0
-  src/main/menu_model.c                                    0     5     0     0     0     0     0     0
-  src/main/menu_para_pt_rate_get.c                         0     2     0     0     0     0     0     1
-  src/main/menu_shop.c                                     0     5     0     0     5     1     0     9
+  src/main/menu_model.c                                    0     3     0     0     0     0     0     0
+  src/main/menu_para_pt_rate_get.c                         0     0     0     0     0     0     0     1
+  src/main/menu_shop.c                                     0     3     0     0     5     1     0     9
   src/main/menu_skill.c                                    0     4     3     0     0     0     0     0
   src/main/menu_system.c                                   0     4     0     0     0     0     0     0
   src/main/menu_tec.c                                      0     0     0     0     7     0     0     2
@@ -142,7 +142,7 @@ Per file (errors by class: assembly, pointer size, static after extern, missing 
   src/main/near_dir.c                                      0     4     0     0     0     0     0     0
   src/main/nml_filter_set.c                                1     0     0     0     0     0     0     0
   src/main/nml_model_set.c                                 2    13     0     0     0     3     2     0
-  src/main/nml_packet_add.c                                1    28     0     0     1     0     0     0
+  src/main/nml_packet_add.c                                1    26     0     0     1     0     0     0
   src/main/open_close_main.c                               0     0     0     0     0     0     0     0
   src/main/outer_product.c                                 4     0     0     0     0     0     0     0
   src/main/party.c                                         0     0     0     0     0     0     0     0
@@ -155,15 +155,15 @@ Per file (errors by class: assembly, pointer size, static after extern, missing 
   src/main/res_get_path.c                                  0    25     0     0     1     0     0     0
   src/main/rsrc.c                                          0     2     0     0     0     0     0     0
   src/main/runtime.c                                       0     1     0     0     1     0     0     0
-  src/main/sc_get.c                                        0    14     0     0     0     0     0     0
+  src/main/sc_get.c                                        0    10     0     0     0     0     0     0
   src/main/sc_wait_parse_script.c                          0     0     0     0     0     0     0     0
   src/main/scene_1.c                                       0     0     0     0     0     0     0     0
   src/main/scene_2.c                                       0     0     0     0     0     0     0     0
   src/main/script.c                                        0     6     0     0     0     0     0     3
   src/main/sdv.c                                           8     9     0     0     0     0     2     0
-  src/main/sef.c                                          16    74     0     0     0     0     0     0
+  src/main/sef.c                                          16    68     0     0     0     0     0     0
   src/main/sef_print.c                                     0     0     0     0     0     0     0     0
-  src/main/seisan_count_init1.c                            0     2     3     0     0     0     0     0
+  src/main/seisan_count_init1.c                            0     0     3     0     0     0     0     0
   src/main/set_motion.c                                    0     5     0     0     0     0     0     0
   src/main/set_path.c                                      0     5     0     0     0     0     0     0
   src/main/sm_initilize.c                                  0     0     0     0     0     0     0     0
@@ -175,7 +175,7 @@ Per file (errors by class: assembly, pointer size, static after extern, missing 
   src/main/ssd_2.c                                         0     0     0     0     0     0     0     0
   src/main/ssd_3.c                                         0     2     0     0     0     0     0     0
   src/main/ssd_4.c                                         0    10     0     0     0     0     0     0
-  src/main/ssd_init.c                                      0     4     0     0     7     0     0     0
+  src/main/ssd_init.c                                      0     2     0     0     7     0     0     0
   src/main/ssd_set.c                                       0     0     0     0     0     0     0     0
   src/main/stage_1.c                                       0     0     0     0     1     0     0     0
   src/main/stage_2.c                                       0     2     0     0     0     0     0     0
@@ -187,7 +187,7 @@ Per file (errors by class: assembly, pointer size, static after extern, missing 
   src/main/thread_2.c                                      0     0     0     0     0     0     0     0
   src/main/toolkit.c                                       0     1     0     0     0     0     0     0
   src/main/transform_vector.c                              0     0     0     0     0     0     0     0
-  src/main/tslider_create.c                                0     3     0     0     0     0     0     0
+  src/main/tslider_create.c                                0     1     0     0     0     0     0     0
   src/main/twsys_init.c                                    0     5     0     0     0     0     0     0
   src/main/tya.c                                           0     4     0     0     0     0     0     0
   src/main/tya_display_setting.c                           0     0     0     0     0     0     0     0
@@ -199,14 +199,14 @@ Per file (errors by class: assembly, pointer size, static after extern, missing 
   src/main/vibration.c                                     0     0     0     0     0     0     0     0
   src/main/wind_test.c                                     0     0     0     0     0     0     0     0
   src/main/window.c                                        0     1     0     0     0     0     0     0
-  src/main/window_tex_load.c                               0     9     0     0     0     0     0     0
-  src/main/xgl_1.c                                         0    47     0     0     0     0     0     0
+  src/main/window_tex_load.c                               0     5     0     0     0     0     0     0
+  src/main/xgl_1.c                                         0    33     0     0     0     0     0     0
   src/main/xgl_2.c                                        14    30     0     0     0     0     0     0
   src/main/xgl_camera.c                                    0     0     0     0     0     0     0     1
-  src/main/xgl_cd.c                                        0     9     0     0     8     0     0     0
+  src/main/xgl_cd.c                                        0     7     0     0     8     0     0     0
   src/main/xgl_dma.c                                       0     1     0     0     0     0     0     0
   src/main/xgl_flags.c                                     0     0     0     0     0     0     0     0
-  src/main/xgl_font.c                                      0    10     0     0     0     1     0     2
+  src/main/xgl_font.c                                      0     8     0     0     0     1     0     2
   src/main/xgl_hdd.c                                       0     3     0     0     0     0     0     2
   src/main/xgl_jpeg.c                                      2     0     0     0     0     0     0     0
   src/main/xgl_light.c                                     0     3     0     0     0     0     0     0
@@ -226,10 +226,10 @@ Per file (errors by class: assembly, pointer size, static after extern, missing 
   src/main/yosikawa_test.c                                 0     0     0     0     0     0     0     0
   src/main/ytachi_test.c                                   0     0     0     0     0     0     0     0
   src/ov01/battle_init.c                                   0    66     0     0    12     0     0     0
-  src/ov01/calc.c                                          0     5     0     0     6     0     0     0
+  src/ov01/calc.c                                          0     1     0     0     6     0     0     0
   src/ov01/cmd.c                                           0    51     0     0     3     0     0     0
   src/ov01/data_eth_name_get.c                             0     0     0     0     0     0     0     0
-  src/ov01/data_unit_org_get.c                             0    41     0     0     5     0     0     0
+  src/ov01/data_unit_org_get.c                             0    35     0     0     5     0     0     0
   src/ov01/debug_entry.c                                   0     2     1     0     7     0     0     0
   src/ov01/entry_first_init.c                              0     0     0     0     1     0     0     0
   src/ov01/gr_gp_init.c                                    0     0     0     0     0     0     0     0
@@ -284,12 +284,12 @@ Per file (errors by class: assembly, pointer size, static after extern, missing 
   src/ov10/card_enemy.c                                    0     0     0     0     0     0     0     0
   src/ov10/card_fread.c                                    0     7     0     0     0     0     0     0
   src/ov10/card_play_sound1.c                              2     2     0     0     2     0     0     0
-  src/ov10/card_tutorial.c                                 0     8     0     0     1     0     0     0
+  src/ov10/card_tutorial.c                                 0     2     0     0     1     0     0     0
   src/ov10/card_view_proc.c                                0     0     0     0     0     0     0     0
   src/ov10/ccu_038_exec_sub.c                              0     0     0     0     2     0     0     0
   src/ov10/cgp.c                                           5    39     0     0     0     0     0     0
   src/ov11/cajino_get.c                                    0     0     0     0     0     0     0     0
-  src/ov11/mini_g.c                                        0     4     0     0     0     4     0     2
+  src/ov11/mini_g.c                                        0     0     0     0     0     4     0     2
   src/ov11/tanaka_test.c                                   0     0     0     0     0     0     0     0
   src/ov12/assert_prog.c                                   0     0     0     0     0     0     0     0
   src/ov12/create_rg.c                                     0     0     0     0     0     0     0     0
@@ -381,7 +381,7 @@ Per file (errors by class: assembly, pointer size, static after extern, missing 
   src/ov12/xrg_hostfile.c                                  0     0     0     0     0     0     0     0
   src/ov12/xrg_main_font.c                                 0     0     0     0     0     0     0     0
   src/ov12/xrg_pad.c                                       0     0     0     0     0     0     0     0
-  src/ov12/xrg_paint2d.c                                   2    14     0     0     2     0     0     0
+  src/ov12/xrg_paint2d.c                                   2     6     0     0     2     0     0     0
   src/ov12/xrg_particle.c                                  1     0     0     0     0     0     0     0
   src/ov12/xrg_rand_int.c                                  1     0     0     0     0     0     0     0
   src/ov12/xrg_sound.c                                     0     0     0     0     1     0     0     0

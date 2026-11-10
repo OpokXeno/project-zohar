@@ -2717,7 +2717,7 @@ void x1_TexturTest(void) {
     if (size < 0)
         return;
     texture_end = (u8 *)texture_file + size;
-    second_file = (void *)(((u32)texture_end + 15U) & 0xfffffff0U);
+    second_file = (void *)(((uintptr_t)texture_end + 15U) & 0xfffffff0U);
     x1_WorkEnd = texture_end;
     size = x1_xglCdReadFile(x1_textureTestDataMenuPath, second_file, 0, 0);
     if (size < 0)
@@ -3018,7 +3018,7 @@ void x1_UmlTest(void) {
 
     x1_xglRenderClearFrame();
     x1_xglSleep();
-    file_buffer = (unsigned char *)(((unsigned int)x1_WorkEnd + 127) ^ 127);
+    file_buffer = (unsigned char *)(((uintptr_t)x1_WorkEnd + 127) ^ 127);
     x1_WorkEnd = file_buffer + ENDOU_UML_BUFFER_SIZE;
     buffer_72 = file_buffer;
     memset(file_buffer, 0, ENDOU_UML_CLEAR_SIZE);

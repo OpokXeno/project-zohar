@@ -666,25 +666,25 @@ static int _Line3D(XrgPaint2DDrawReq *req, XrgPaint2DVertex *corners) {
         dx0 = offset[0].i.x;
         dy0 = offset[0].i.y;
         {
-            int *x = (int *)(idx[0] * 16 + (int)corners);
+            int *x = (int *)(idx[0] * 16 + (uintptr_t)corners);
             int *y = x + 1;
             x[0] += dx0;
             y[0] += dy0;
         }
         {
-            int *x = (int *)(idx[1] * 16 + (int)corners);
+            int *x = (int *)(idx[1] * 16 + (uintptr_t)corners);
             int *y = x + 1;
             x[0] -= dx0;
             y[0] -= dy0;
         }
         {
-            int *x = (int *)(idx[2] * 16 + (int)corners);
+            int *x = (int *)(idx[2] * 16 + (uintptr_t)corners);
             int *y = x + 1;
             x[0] += offset[1].i.x;
             y[0] += offset[1].i.y;
         }
         {
-            int *x = (int *)(idx[3] * 16 + (int)corners);
+            int *x = (int *)(idx[3] * 16 + (uintptr_t)corners);
             int *y = x + 1;
             x[0] -= offset[1].i.x;
             y[0] -= offset[1].i.y;

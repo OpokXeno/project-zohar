@@ -1379,7 +1379,7 @@ static void xglFontFlushCore(struct FontDrawCursor *x1_cursor, unsigned char *te
             break;
         case FONT_OP_EFFECT_PACKET: {
             struct FontEffectScratchPacket *packet =
-                (struct FontEffectScratchPacket *)(((unsigned int)&x1_cursor->work.effect_packet + 15) & ~15);
+                (struct FontEffectScratchPacket *)(((uintptr_t)&x1_cursor->work.effect_packet + 15) & ~(uintptr_t)15);
             long long horizontal_mode;
             long long horizontal_mask;
             long long vertical_mask;

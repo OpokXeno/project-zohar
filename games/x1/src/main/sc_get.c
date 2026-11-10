@@ -518,7 +518,7 @@ unsigned short x1_scGetAdrIdx(ScriptTask *task, int index) {
     table = (unsigned short *)0;
     operand = task->script_pc[task->branch_depth];
     if (operand != 0) {
-        table = (unsigned short *)((int)x1__scriptWork[x1__nowScript].dataTable + operand * 2);
+        table = (unsigned short *)((uintptr_t)x1__scriptWork[x1__nowScript].dataTable + operand * 2);
     }
     value = table[index];
     if (value == SCRIPT_ADDRESS_NONE || value == -1) {
@@ -767,7 +767,7 @@ static int scPRINTScript(ScriptTask *task) {
 
     string = (char *)0;
     if (task->script_pc[task->branch_depth] != 0) {
-        string = (char *)((int)x1__scriptWork[x1__nowScript].dataTable + task->script_pc[task->branch_depth] * 2);
+        string = (char *)((uintptr_t)x1__scriptWork[x1__nowScript].dataTable + task->script_pc[task->branch_depth] * 2);
     }
     length = strlen(string);
     length = (length & 1) ? length + 1 : length + 2;

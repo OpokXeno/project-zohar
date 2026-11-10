@@ -520,7 +520,7 @@ void x1_dataPlUnitInit(void) {
         p2->f6 = *((unsigned short *)(((unsigned char *)eq) + 0x1C));
         /* Ids 1 to 16 also fill their character records. */
         if (i < 0x10) {
-            memset((void *)((i * 0xA8) + ((int)cha)), 0, 0xA8);
+            memset((void *)((i * 0xA8) + ((uintptr_t)cha)), 0, 0xA8);
             for (k = 7; k >= 0; k--) {
                 ((short *)(cha + (i * 0xA8)))[(k * 6) + 0x27] = 2;
             }
@@ -1412,7 +1412,7 @@ int x1_dataMotNameGetSub(char *name, CalcUnitParam *up, int motionId, int weapon
                 if (motionId >= MOTION_NAME_REMAP_ID) {
                     lrIdx = 2;
                 } else {
-                    lrIdx = *(signed char *)(weaponId + (int)up + 0x5A) < 0x20;
+                    lrIdx = *(signed char *)(weaponId + (uintptr_t)up + 0x5A) < 0x20;
                 }
                 strcat(name, agwsName[agwsIdx]);
                 strcat(name, suffix);
@@ -2274,7 +2274,7 @@ int x1_dataFileLoadWepSp2(BattleUnit *unit, int tecId) {
             x1_dataPackWpnMdl2(x1_actor);
         }
         if ((unsigned int)(wid - 0xD) >= 4) {
-            x1_ACT_setArms(x1_actor, parent, *(signed char *)(slot + (int)x1_calcUPGet(unit) + 0x5A), 0);
+            x1_ACT_setArms(x1_actor, parent, *(signed char *)(slot + (uintptr_t)x1_calcUPGet(unit) + 0x5A), 0);
         }
         x1_ACT_allocMatrix(x1_actor, -1);
         x1_ACT_setModelWrapper(x1_actor, 0);

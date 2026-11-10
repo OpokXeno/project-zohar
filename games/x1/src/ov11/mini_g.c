@@ -1430,8 +1430,8 @@ static void linepay_check(void) {
     do {
         int offset = (*p) * 2;
         int scoreoff = offset + 80;
-        short *score = (short *)((unsigned)scoreoff + (unsigned)score_root);
-        char *at = (char *)((unsigned)offset + (unsigned)root);
+        short *score = (short *)((unsigned)scoreoff + (uintptr_t)score_root);
+        char *at = (char *)((unsigned)offset + (uintptr_t)root);
         sum += *score;
         if (cap < sum) {
             *score = 0;

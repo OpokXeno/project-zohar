@@ -420,7 +420,7 @@ unsigned char *x1_MenuBgTaskInit(unsigned char *work, int camera_id) {
     align_mask = ~15U;
     x1_MenuBgTask = (XglTaskScheduler *)(((u32)(work + 15)) & align_mask);
     work = x1_xglTaskInitial(x1_MenuBgTask, 16, 0);
-    param_base = (MenuBgTaskParameters *)(((u32)(work + 127)) & ~127U);
+    param_base = (MenuBgTaskParameters *)(((uintptr_t)(work + 127)) & ~(uintptr_t)127);
     x1_MenuBgParam = param_base;
     live_camera = x1_xglStudioGetCamera2(camera_id);
     x1_MenuBgKeepCamera = (StudioCamera *)(((u32)param_base + 0x84f) & align_mask);
@@ -489,7 +489,7 @@ unsigned char *x1_MenuTairetuLoad(unsigned char *buffer, int load_flags) {
     unsigned char *destination;
 
     (void)load_flags;
-    x1_MenuTairetuModelXtxAddr = (unsigned char *)(((unsigned int)buffer + 0x7f) & ~0x7f);
+    x1_MenuTairetuModelXtxAddr = (unsigned char *)(((uintptr_t)buffer + 0x7f) & ~(uintptr_t)0x7f);
     filename = x1_tairetuTexturePath;
     filename.path[20] = '0';
     filename.path[22] = 'x';

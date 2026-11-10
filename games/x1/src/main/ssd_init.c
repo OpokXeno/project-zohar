@@ -101,7 +101,7 @@ void x1_SsdInit(int init_size) {
     sema.option = 0;
     x1_RssdWork.response_source =
         (RssdRpcResponse *)(((unsigned int)MYclientPtr + RSSD_BUFFER_ALIGN - 1) & -RSSD_BUFFER_ALIGN);
-    x1_RssdWork.server_buffer = (void *)(((unsigned int)MYserverPtr + RSSD_BUFFER_ALIGN - 1) & -RSSD_BUFFER_ALIGN);
+    x1_RssdWork.server_buffer = (void *)(((uintptr_t)MYserverPtr + RSSD_BUFFER_ALIGN - 1) & -RSSD_BUFFER_ALIGN);
     x1_RssdWork.flags = 0;
     x1_RssdWork.request_parameter = 0;
     x1_RssdWork.sample_rate = 0;
