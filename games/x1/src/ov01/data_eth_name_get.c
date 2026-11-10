@@ -2294,15 +2294,17 @@ const char **x1_dataEnemyNameGet(int index) {
 }
 
 /*
- * Returns the slot at `index` in the name table of statType, or 0 when statType
- * is 9 or more. The bound is 9 although statNameTbl has eight entries, so
- * statType 8 reads one entry past the end, as the original does (kept as is).
+ * Returns the slot at `index` in the name table of statType, or 0 for a statType without a
+ * table. The original tested statType < 9 although statNameTbl has eight entries, so 8 read
+ * the word behind the table. The only caller (menuStatNamePut) never passes 8, and the port
+ * returns 0 for it, as for the eighth entry, which has no table.
  */
 const char **x1_dataStatNameGet(int statType, int index) {
     const char **name;
 
     name = 0;
-    if (statType < 9) {
+    if (statType >= 0 && statType < (int)(sizeof(statNameTbl) / sizeof(statNameTbl[0])) &&
+        statNameTbl[statType] != 0) {
         name = statNameTbl[statType] + index;
     }
     return name;

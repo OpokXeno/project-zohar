@@ -33,5 +33,7 @@ void x1_menuCritDispOn(int count);
 void x1_menuCritDispOff(void);
 void x1_menuMapHSet(int enable);
 void x1_menuActCurPut(GrPacket *packet, ObjectTask *x1_cursor, BattleUnit *unit, int frame);
+/* A unit's name in its frame: isEnemy 1 reads the enemy names, other values the party's. */
+void x1_monsNameDisp(void *packet, BattleUnit *unitTask, int x, int y, int isEnemy);
 
 #endif /* INCLUDE_OV01_MENU_H */

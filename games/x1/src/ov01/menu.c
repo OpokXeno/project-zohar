@@ -7,17 +7,17 @@
 #include "shared.h"
 #include "ov01/battle_init.h"
 #include "ov01/calc.h"
-#include "main/xgl_packet.h"
+#include "ov01/data_unit_org_get.h"
 #include "ov01/gr_gp_init.h"
 #include "ov01/menu.h"
+#include "x1_battle_ui.h"
+#include "x1_boot.h"
+#include "x1_field_screens.h"
+#include "x1_picture.h"
+#include "zohar/zr.h"
 
 /* The pad's direction bits: PAD_UP | PAD_RIGHT | PAD_DOWN | PAD_LEFT. */
 #define PAD_DPAD_MASK 0xF000
-
-typedef struct MenuEtherStatusEntry {
-    unsigned char unmodeled_00[0xE];
-    short etherStatus;
-} MenuEtherStatusEntry;
 
 /* dataEthGet's record as menuOpenEth reads it: the technique id at +6, passed
  * to dataTecGet. Same layout as CalcEtherStatus in src/ov01/calc.h. */
@@ -50,34 +50,206 @@ typedef struct MenuRGBA {
     unsigned char a;
 } MenuRGBA;
 
-/* The sprite colour: menuStatSpriteRGB copies a caller's MenuRGBA into it
- * byte-wise, while menuStatSprite/menuStatSprite2 copy the whole word from an
- * aligned local, so the field is word-aligned. */
-typedef union MenuColor {
-    unsigned int word;
-    MenuRGBA rgba;
-} MenuColor;
-
-/* grPutSpr's sprite record: two corner vertices, a colour and the texel rectangle. */
-typedef struct GrSprite {
-    float x0, y0, z0, w0; /* +0x00 */
-    float x1, y1, z1, w1; /* +0x10 */
-    MenuColor color;      /* +0x20 */
-    short u0;             /* +0x24 */
-    short u1;             /* +0x26 */
-    short v0;             /* +0x28 */
-    short v1;             /* +0x2A */
-} GrSprite;
-
-#define SPRITE_Z 16777212.0f
-
-extern void x1_grPutSpr(GrPacket *packet, GrSprite *sprite, int flags);
-/* Defined by ov01/tu008 (src/ov01/gr_gp_init.c); the owner keeps them TU-local. */
-extern void x1_grOpenSpr(GrPacket *packet);
-extern void x1_grCloseSpr(void);
-void x1_menuStatSpriteRGB(GrPacket *packet, int x, int y, int width, int height, int srcX, int srcY, const MenuRGBA *rgba);
 /* The shared sprite colour, the word 0x80808080. */
 extern const MenuRGBA x1_menuNeutralGray;
+void x1_menuStatSpriteRGB(GrPacket *packet, int x, int y, int width, int height, int srcX, int srcY, const MenuRGBA *rgba);
+
+/* ---- Drawing ----
+ *
+ * The original built each draw of this file as a packet of the battle's primitive builder
+ * (gr_gp_init.c): register writes that chose the texture window, its palette, the blend and
+ * the filter, then sprites, lines and quads, sent when the function was done. The port draws
+ * the same primitives into the frame being built, through the 2D interface of the render
+ * services, with the same corners, colors, texture regions, blend and order. The packet
+ * argument of the drawing functions is kept for their callers and no longer used.
+ *
+ * menuDraw holds what the register writes chose, for the draws that follow them, as the
+ * original's drawing state stayed set between packets. Positions are pixels of the 512 by
+ * 448 picture. The original added the origin of the picture in its drawing space and gave
+ * positions with 4 fraction bits, which x1_screen_vertex takes. Texture positions are
+ * texels of the window the original sampled.
+ */
+
+/* The depth of every draw of the interface: the original's 16777212.0 written as an integer. */
+#define SPRITE_Z 16777212.0f
+#define MENU_DEPTH 0xFFFFFCu
+
+/* The windows of the status sheets: 1024 by 256 texels of 8-bit indices, read with a buffer
+ * width of 16 (1024 texels). */
+#define MENU_TEXTURE_BUFFER_WIDTH 16
+
+/* The blend codes of the original: four selectors of two bits, A, B, C and D of
+ * (A - B) * C + D (0 source, 1 destination, 2 nothing, and for C 2 the constant). */
+#define MENU_BLEND_OPAQUE 0x00
+#define MENU_BLEND_NORMAL 0x44
+
+static struct {
+    const void *sheet;       /* the set whose upload is in the texture area (menuTexTrans, menuStatTexTrans) */
+    unsigned int base;       /* the window's base, in blocks from the set's load address */
+    unsigned int palette;    /* the palette's base, likewise */
+    unsigned int blendCode;  /* MENU_BLEND_ and the codes below */
+    unsigned int blendFix;   /* the constant of a blend with C = 2 */
+    int linear;              /* the texture is filtered when enlarged or reduced */
+} menuDraw;
+
+/* The named blend of a blend code, as far as the interface uses them. */
+static int menuBlendName(unsigned int code) {
+    unsigned int a = code & 3, b = (code >> 2) & 3, c = (code >> 4) & 3, d = (code >> 6) & 3;
+
+    if (a == b) {
+        return d == 0 ? ZR_BLEND_NONE : d == 1 ? ZR_BLEND_KEEP : ZR_BLEND_ZERO;
+    }
+    if (a == 0 && b == 1 && d == 1) {
+        return c == 2 ? ZR_BLEND_FIXED : ZR_BLEND_NORMAL;
+    }
+    if (a == 0 && b == 2 && d == 1) {
+        return c == 2 ? ZR_BLEND_FIXED_ADD : ZR_BLEND_ADD;
+    }
+    if (a == 2 && b == 0 && d == 1) {
+        return c == 2 ? ZR_BLEND_FIXED_SUBTRACT : ZR_BLEND_SUBTRACT;
+    }
+    if (a == 1 && b == 2 && d == 0) {
+        return c == 2 ? ZR_BLEND_DARKEN_FIXED_ADD : ZR_BLEND_NORMAL;
+    }
+    return ZR_BLEND_NORMAL;
+}
+
+/* The register block of the *EnvMake functions: the window of the uploaded sheet at texture
+ * base tbp read through the palette at cbp, the blend, no filter. The bases are those of
+ * dataXtxAdrGet, blocks of the texture memory. */
+static void menuDrawEnv(unsigned int tbp, unsigned int cbp, unsigned int blendCode) {
+    menuDraw.base = tbp - X1_BATTLE_UI_SET_AREA;
+    menuDraw.palette = cbp - X1_BATTLE_UI_SET_AREA;
+    menuDraw.blendCode = blendCode;
+    menuDraw.blendFix = 0;
+    menuDraw.linear = 0;
+}
+
+/* The draw state: the alpha test lets through what is not fully transparent and the depth
+ * test passes everything (the original's test setting 0x3000D). Nothing is written to the
+ * depth: the interface is drawn last. */
+static void menuDrawState(ZrState *state, ZrImage *image) {
+    zr_state_default(state);
+    state->blend = menuBlendName(menuDraw.blendCode);
+    state->fixed_alpha = menuDraw.blendFix;
+    state->alpha_test = ZR_ATEST_NOTEQUAL;
+    state->alpha_ref = 0;
+    state->depth_test = ZR_DEPTH_ALWAYS;
+    state->depth_write = 0;
+    state->texture_function = ZR_TFX_MODULATE;
+    state->texture_alpha = 1;
+    state->filter_linear = menuDraw.linear != 0;
+    if (image != 0) {
+        state->texture.kind = ZR_TEXTURE_IMAGE;
+        state->texture.image = image;
+    }
+}
+
+typedef struct MenuTexture {
+    ZrImage *image;
+    int left, top, width, height;
+} MenuTexture;
+
+/* The image of the current window, or 0 when there is no frame or no such picture. */
+static ZrFrame *menuDrawBegin(MenuTexture *texture) {
+    ZrFrame *frame = x1_screen_frame();
+
+    memset(texture, 0, sizeof(*texture));
+    if (frame == 0) {
+        return 0;
+    }
+    if (menuDraw.sheet != 0) {
+        texture->image =
+            x1_battle_ui_texture_at(menuDraw.sheet, menuDraw.base, MENU_TEXTURE_BUFFER_WIDTH,
+                                    X1_TEXTURE_FORMAT_INDEX_8, menuDraw.palette, &texture->left, &texture->top,
+                                    &texture->width, &texture->height);
+    }
+    return frame;
+}
+
+static uint32_t menuRgba(const MenuRGBA *color) {
+    return x1_screen_rgba(color->r, color->g, color->b, color->a);
+}
+
+/* A vertex at (x, y) with 4 fraction bits counted from the picture's corner and the texel
+ * (u, v) of the window. */
+static void menuVertex(Zr2dVertex *vertex, int x, int y, uint32_t rgba, const MenuTexture *texture, float u,
+                       float v) {
+    float s = 0.0f;
+    float t = 0.0f;
+
+    if (texture != 0 && texture->image != 0) {
+        s = (u - (float)texture->left) / (float)texture->width;
+        t = (v - (float)texture->top) / (float)texture->height;
+    }
+    x1_screen_vertex(vertex, x + X1_SCREEN_ORIGIN_X, y + X1_SCREEN_ORIGIN_Y, MENU_DEPTH, rgba, s, t);
+}
+
+/* One textured sprite between the pixels (x0, y0) and (x1, y1), with the texels (u0, v0) and
+ * (u1, v1) at its corners: what grPutSpr wrote. */
+static void menuSprite(int x0, int y0, int x1, int y1, int u0, int v0, int u1, int v1, const MenuRGBA *color) {
+    MenuTexture texture;
+    ZrFrame *frame = menuDrawBegin(&texture);
+    ZrState state;
+    Zr2dVertex corners[2];
+    uint32_t rgba = menuRgba(color);
+
+    if (frame == 0 || texture.image == 0) {
+        return;
+    }
+    menuDrawState(&state, texture.image);
+    zr_2d_set_state(frame, &state);
+    menuVertex(&corners[0], x0 * 16, y0 * 16, rgba, &texture, (float)u0, (float)v0);
+    menuVertex(&corners[1], x1 * 16, y1 * 16, rgba, &texture, (float)u1, (float)v1);
+    zr_2d_sprite(frame, corners);
+}
+
+/* A quad of four corners in strip order, positions in pixels: textured with the texels u, v
+ * (grPutFT4), or of one color (grPutF4). */
+static void menuQuad(const float x[4], const float y[4], const float *u, const float *v, const MenuRGBA *color,
+                     int wholePixels) {
+    MenuTexture texture;
+    ZrFrame *frame = menuDrawBegin(&texture);
+    ZrState state;
+    Zr2dVertex corners[4];
+    uint32_t rgba = menuRgba(color);
+    int i;
+
+    if (frame == 0 || (u != 0 && texture.image == 0)) {
+        return;
+    }
+    menuDrawState(&state, u != 0 ? texture.image : 0);
+    zr_2d_set_state(frame, &state);
+    for (i = 0; i < 4; i++) {
+        /* grPutF4 took whole pixels, grPutFT4 the position with its fraction. */
+        int px = wholePixels ? (int)x[i] * 16 : (int)(x[i] * 16.0f);
+        int py = wholePixels ? (int)y[i] * 16 : (int)(y[i] * 16.0f);
+
+        menuVertex(&corners[i], px, py, rgba, u != 0 ? &texture : 0, u != 0 ? u[i] : 0.0f, v != 0 ? v[i] : 0.0f);
+    }
+    zr_2d_strip(frame, corners, 4);
+}
+
+static void menuDrawBlend(unsigned int code, unsigned int fix);
+static void menuDrawFilter(int linear);
+
+/* A line of one color between two pixels (grPutF2). */
+static void menuLine(int x0, int y0, int x1, int y1, const MenuRGBA *color) {
+    MenuTexture texture;
+    ZrFrame *frame = menuDrawBegin(&texture);
+    ZrState state;
+    Zr2dVertex ends[2];
+    uint32_t rgba = menuRgba(color);
+
+    if (frame == 0) {
+        return;
+    }
+    menuDrawState(&state, 0);
+    zr_2d_set_state(frame, &state);
+    menuVertex(&ends[0], x0 * 16, y0 * 16, rgba, 0, 0.0f, 0.0f);
+    menuVertex(&ends[1], x1 * 16, y1 * 16, rgba, 0, 0.0f, 0.0f);
+    zr_2d_lines(frame, ends, 2);
+}
 
 void x1_menuATBEnvMake(void *packet);
 void x1_menuEventTimerDispSub(ObjectTask *task, GrPacket *packet);
@@ -155,11 +327,12 @@ static MenuBatCmdEntry agwsTbl_00A3F088[5];
 typedef struct MenuBatWork {
     unsigned char unmodeled_00[0x80];
     BattleUnit *unit; /* +0x80: the unit the menu commands */
-    unsigned char unmodeled_84[0x90 - 0x84];
+    unsigned char unmodeled_84[0x90 - 0x80 - sizeof(BattleUnit *)];
     Vector4 pos; /* +0x90: the window's screen origin (menuOpenBat stores x = 8, z = 292, y = 0) */
     unsigned char unmodeled_A0[0xF0 - 0xA0];
-    Vector4 splinePoints[2]; /* +0xF0: calcSpline's control points (menuBatObjDraw) */
+    Vector4 splinePoints[2]; /* +0xF0: calcSpline's output, the lines' offset (menuBatObjDraw) */
 } MenuBatWork;
+_Static_assert(offsetof(MenuBatWork, pos) == 0x90, "the movement block of an object's work starts at +0x90");
 
 /* The highlighted menu line (0..4, wrapping) and its animation counter. */
 static int menuSel;
@@ -168,8 +341,8 @@ void x1_menuBatObj(ObjectTask *task);
 void x1_menuBatObjDraw(ObjectTask *task);
 int x1_sndSysSePlay(int soundId);
 static Vector4 cPoint[4];
-static int sSp[8];
-void x1_calcSplineInit(void *spline, Vector4 *points, int count, int duration);
+/* The spline that brings the lines of the command menu in (calc.c). */
+static CalcSpline sSp;
 extern ObjectTask *x1_objEntry2(void *argument, void (*callback)(ObjectTask *task));
 extern void x1_objStdInit(ObjectTask *task);
 
@@ -206,7 +379,7 @@ void x1_menuOpenBat(BattleUnit *unit) {
     cPoint[2].z = y;
     cPoint[3].x = x;
     cPoint[3].z = y;
-    x1_calcSplineInit(sSp, cPoint, 4, 4);
+    x1_calcSplineInit(&sSp, cPoint, 4, 4);
     pMenuBat = task;
     ((MenuBatWork *)task->work)->unit = unit;
     x1_sndSysSePlay(7);
@@ -298,8 +471,6 @@ void x1_menuBatObjFree(ObjectTask *task) {
 }
 
 extern const MenuRGBA x1_menuStartGray;
-static int sSp[8];
-int x1_calcSpline(void *spline, Vector4 *out, int mode);
 void x1_menuTexTrans(void);
 void x1_menuEnvMake(void *packet);
 
@@ -308,12 +479,11 @@ void x1_menuEnvMake(void *packet);
  * stepping through its animation frames and then showing its command icon.
  */
 void x1_menuBatObjDraw(ObjectTask *task) {
-    GrPacket packet;
+    GrPacket *packet = 0;
     MenuRGBA col;
     MenuBatCmdEntry *table;
     int *anchor; /* the current line's offsetY; its offsetX is anchor[-1] */
-    float *pos;
-    float *newVar;
+    MenuBatWork *work;
     float fx;
     float fy;
     int i;
@@ -324,11 +494,10 @@ void x1_menuBatObjDraw(ObjectTask *task) {
     int cy;
     int t;
 
-    pos = &((MenuBatWork *)task->work)->pos.x;
-    newVar = &pos[2];
-    fx = pos[0];
-    fy = *newVar;
-    unit = ((MenuBatWork *)task->work)->unit;
+    work = task->work;
+    fx = work->pos.x;
+    fy = work->pos.z;
+    unit = work->unit;
     col = x1_menuStartGray;
     x = (int)fx;
     y = (int)fy;
@@ -337,29 +506,27 @@ void x1_menuBatObjDraw(ObjectTask *task) {
     } else {
         table = chaTbl_00A3F038;
     }
-    x1_grGpInit(&packet);
     x1_menuTexTrans();
-    x1_menuEnvMake(&packet);
-    x1_grOpenSpr(&packet);
+    x1_menuEnvMake(packet);
     /* Lines from the bottom (4) up to the top (0). */
     i = 4;
     anchor = &table[4].offsetY;
     do {
-        cx = (int)pos[24];
-        if (!(pos[24] < (float)anchor[-1])) {
+        cx = (int)work->splinePoints[0].x;
+        if (!(work->splinePoints[0].x < (float)anchor[-1])) {
             cx = anchor[-1];
         }
-        cy = (int)pos[26];
-        if (!(pos[26] < (float)anchor[0])) {
+        cy = (int)work->splinePoints[0].z;
+        if (!(work->splinePoints[0].z < (float)anchor[0])) {
             cy = anchor[0];
         }
         if (menuSel == i) {
-            x1_menuStatSprite(&packet, x + cx, y + cy, 0x8E, 0x20, 0, menuSelCnt << 5);
+            x1_menuStatSprite(packet, x + cx, y + cy, 0x8E, 0x20, 0, menuSelCnt << 5);
             if (menuSelCnt == 3) {
                 if (x1_menuCmdExecChk(unit, table[menuSel].command) != 0) {
-                    x1_menuStatSprite(&packet, x + cx + 0x1B, y + cy + 7, 0x69, 0x14, 0x8F, table[menuSel].iconRow * 0x14);
+                    x1_menuStatSprite(packet, x + cx + 0x1B, y + cy + 7, 0x69, 0x14, 0x8F, table[menuSel].iconRow * 0x14);
                 } else {
-                    x1_menuStatSpriteRGB(&packet, x + cx + 0x1B, y + cy + 7, 0x69, 0x14, 0x8F,
+                    x1_menuStatSpriteRGB(packet, x + cx + 0x1B, y + cy + 7, 0x69, 0x14, 0x8F,
                                       table[menuSel].iconRow * 0x14, &col);
                 }
             } else {
@@ -370,14 +537,12 @@ void x1_menuBatObjDraw(ObjectTask *task) {
                 }
             }
         } else {
-            x1_menuStatSprite(&packet, x + cx, y + cy, 0x8E, 0x20, 0, 0);
+            x1_menuStatSprite(packet, x + cx, y + cy, 0x8E, 0x20, 0, 0);
         }
         i -= 1;
         anchor -= 4;
     } while (i >= 0);
-    x1_grCloseSpr();
-    x1_calcSpline(sSp, (Vector4 *)(pos + 24), 2);
-    x1_grPacketSend(&packet);
+    x1_calcSpline(&sSp, &work->splinePoints[0], 2);
 }
 
 extern int x1_dataItmBoxChk(int id);
@@ -450,21 +615,16 @@ int x1_menuCmdExecChk(BattleUnit *unit, int command) {
     return ret;
 }
 
-/* Counts the unit's ether entries whose status is set. */
+/* Counts the unit's ether slots that hold an ether. */
 int x1_menuEtherNumChk(BattleUnit *unit) {
     int count;
     int slot;
-    int offset;
-    int countIfPresent;
-    MenuEtherStatusEntry *etherEntry;
 
     count = 0;
-    offset = 0x80;
-    for (slot = 0xB; slot >= 0; slot--) {
-        etherEntry = (MenuEtherStatusEntry *)((char *)x1_calcUPGet(unit) + offset);
-        countIfPresent = count + 1;
-        offset += 2;
-        count = (etherEntry->etherStatus != 0) ? countIfPresent : count;
+    for (slot = 0; slot < 12; slot++) {
+        if (x1_calcUPGet(unit)->etherId[slot] != 0) {
+            count++;
+        }
     }
     return count;
 }
@@ -573,7 +733,6 @@ int x1_menuResultEth(int *ethId) {
  */
 static MenuWinCommand itmBw[101];
 extern const char x1_menuItemsListText[];
-const char **x1_dataItmNameGet(int index);
 int x1_calcItmEnableChk(BattleUnit *unit, int id);
 
 /* Fills the item window's command list from the owned items and opens the window. */
@@ -692,12 +851,9 @@ typedef struct MenuCritWork {
  * rather than a macro. */
 enum MenuCritWorkFlag { MENU_CRIT_HIDDEN = 0x4 };
 
-/* Reads the work slot as an int-sized word, like menuStockWorkGet below.
- * menuCritDispOn reloads the slot after each int store, as the original does. */
+/* The indicator's work record. */
 static __inline__ MenuCritWork *menuCritWorkGet(ObjectTask *task) {
-    /* Read as a u32 on purpose: a direct `(MenuCritWork *)task->work` cast
-     * compiles the callers' loads differently. */
-    return (MenuCritWork *)*(u32 *)&task->work;
+    return task->work;
 }
 
 typedef struct MenuStockWork {
@@ -707,14 +863,8 @@ typedef struct MenuStockWork {
                      * update; command 3 moves the face
                      * only once it is nonzero */
     unsigned char unmodeled_74[4];
-    /* A code-shape device, not data: width is only ever read and written as
-     * `value`. `alias` is never accessed; it makes the int store to width
-     * conflict with the void * load of ObjectTask.work in gcc 2.96's alias
-     * analysis, so menuStockObj reloads the slot after storing width, as the
-     * original does. */
-    union {
+    struct {
         int value;
-        void *alias;
     } width;       /* +0x78: menuStockStart seeds 4;
                     * menuStockObj adds 4 while it is below
                     * 0x14 and writes 0x14 otherwise;
@@ -743,15 +893,9 @@ void *x1_objCmdTailGet(ObjectTask *task);
  * the fifth face and clears it for the other four; menuStockObjDraw tests it. */
 enum MenuStockWorkFlag { MENU_STOCK_HIDDEN = 0x4 };
 
-/*
- * Reads a stock face's MenuStockWork from its ObjectTask work slot as an
- * int-sized word. The original reloads the slot after each int store into the
- * record, but schedules the reload above the float stores: the slot's load
- * conflicts with int stores only. Read as the published `void *`, gcc keeps
- * the first load across those stores.
- */
+/* A stock face's work record. */
 static __inline__ MenuStockWork *menuStockWorkGet(ObjectTask *task) {
-    return (MenuStockWork *)*(u32 *)&task->work;
+    return task->work;
 }
 
 /*
@@ -782,9 +926,10 @@ struct MenuStatObjWork {
     int charaId;      /* +0x78 */
     int iconSlot;     /* +0x7C */
     BattleUnit *unit; /* +0x80 */
-    unsigned char unmodeled_84[0x90 - 0x84];
+    unsigned char unmodeled_84[0x90 - 0x80 - sizeof(BattleUnit *)];
     MenuStatDisplay display; /* +0x90 */
 };
+_Static_assert(offsetof(MenuStatObjWork, display) == 0x90, "the movement block of an object's work starts at +0x90");
 
 /*
  * objCmdPtrGet's return record as this TU reads it: the selector word at
@@ -841,11 +986,21 @@ typedef struct MenuObjWork {
     MenuObjTransform transform; /* +0x90 */
 } MenuObjWork;
 
+/* The views of this file share the work slot of obj.c (0x110 bytes) and its movement block. */
+#define MENU_WORK_SLOT_SIZE 0x110
+_Static_assert(offsetof(MenuObjWork, transform) == 0x90 && sizeof(MenuObjWork) <= MENU_WORK_SLOT_SIZE,
+               "an object's work view moved");
+_Static_assert(offsetof(MenuCritWork, transform) == 0x90 && sizeof(MenuCritWork) <= MENU_WORK_SLOT_SIZE,
+               "an object's work view moved");
+_Static_assert(offsetof(MenuStockWork, transform) == 0x90 && sizeof(MenuStockWork) <= MENU_WORK_SLOT_SIZE,
+               "an object's work view moved");
+_Static_assert(sizeof(MenuStatObjWork) <= MENU_WORK_SLOT_SIZE, "an object's work view moved");
+
 void x1_objStdInit(ObjectTask *task);
 void *x1_objCmdPush(ObjectTask *task);
 
 static __inline__ MenuStatObjWork *menuStatWorkGet(ObjectTask *task) {
-    return (MenuStatObjWork *)*(u32 *)&task->work;
+    return task->work;
 }
 
 /*
@@ -934,35 +1089,14 @@ void x1_menuStatDispCreate(void) {
     /* One status object per unit. */
     count = x1_unitTblGet(0, &units);
     offset = 0;
-    if (count != 0) {
-        float w = *(float *)&units;
-
-        *(float *)&units = w;
-    }
     for (i = 0; i < count; i++) {
-        void *object = x1_menuStatObj;
         BattleUnit *unit = units[i];
 
         if (unit == 0) {
             pStatObj[i] = 0;
         } else {
-            void (*draw)(ObjectTask *);
-            float keep;
-
-            draw = x1_menuStatObjDraw;
-            draw = 0;
-            draw = x1_menuStatObjDraw;
-            keep = *(float *)unit;
-            if (count != 0) {
-                *(float *)unit = keep;
-            }
-            task = x1_objEntry2(x1_menuStatObj, draw);
+            task = x1_objEntry2(x1_menuStatObj, x1_menuStatObjDraw);
             x = offset;
-            if (offset != 0) {
-                float word = *(float *)unit;
-
-                *(float *)unit = word;
-            }
             x1_objStdInit(task);
             offset += 172;
             transform = (MenuObjTransform *)&menuStatWorkGet(task)->display;
@@ -1129,7 +1263,7 @@ extern int x1_calcStatGetNorm(BattleUnit *unit, int category, int flag);
  * status icon once its countdown runs out.
  */
 void x1_menuStatObj(ObjectTask *arg0) {
-    u32 *cmd;
+    MenuCmdEntryView *cmd;
     BattleUnit *unit;
     CalcUnitParam *up;
     MenuStatDisplay *display;
@@ -1152,20 +1286,20 @@ void x1_menuStatObj(ObjectTask *arg0) {
     int cur;
     int bit;
 
-    display = &((MenuStatObjWork *)*(u32 *)&arg0->work)->display;
+    display = &((MenuStatObjWork *)arg0->work)->display;
     cmd = x1_objCmdPtrGet(arg0);
-    switch (cmd[0]) {
+    switch ((unsigned int)cmd->selector) {
     case 0: break;
     case 2:
         x1_objHatoVec(arg0, 8);
         if (x1_objStdMove(arg0) != 0) {
-            cmd[1] = 0;
+            cmd->argument = 0;
             x1_objCmdNext(arg0);
         }
         return;
     case 1:
-        if ((int)--cmd[1] < 0) {
-            cmd[1] = 0;
+        if (--cmd->argument < 0) {
+            cmd->argument = 0;
             x1_objCmdNext(arg0);
         }
         return;
@@ -1176,7 +1310,7 @@ void x1_menuStatObj(ObjectTask *arg0) {
     p1 = &display->hp;
     p2 = &display->ep;
     p3 = &display->bp;
-    unit = ((MenuStatObjWork *)*(u32 *)&arg0->work)->unit;
+    unit = ((MenuStatObjWork *)arg0->work)->unit;
     up = x1_calcUPGet(unit);
 
     d0 = up->dblActKind - *p0;
@@ -1241,28 +1375,28 @@ void x1_menuStatObj(ObjectTask *arg0) {
         j |= x1_calcStatGetNorm(unit, i, 0x7FFF);
     }
     if (j == 0) {
-        ((MenuStatObjWork *)*(u32 *)&arg0->work)->charaId = 7;
-        ((MenuStatObjWork *)*(u32 *)&arg0->work)->iconSlot = 0x8000;
+        ((MenuStatObjWork *)arg0->work)->charaId = 7;
+        ((MenuStatObjWork *)arg0->work)->iconSlot = 0x8000;
         return;
     }
-    cur = ((MenuStatObjWork *)*(u32 *)&arg0->work)->charaId;
-    bit = *(u16 *)&((MenuStatObjWork *)*(u32 *)&arg0->work)->iconSlot;
+    cur = ((MenuStatObjWork *)arg0->work)->charaId;
+    bit = ((MenuStatObjWork *)arg0->work)->iconSlot & 0xFFFF;
     /* When the countdown is spent, pick the next icon: first the current
      * unit's next bit, then the other units in turn. */
-    if ((int)cmd[1] <= 0 && bit != 0) {
-        cmd[1] = 0x1E;
+    if (cmd->argument <= 0 && bit != 0) {
+        cmd->argument = 0x1E;
         ret = -1;
         if (x1_menuStatIconChk(cur, x1_calcStatGetNorm(unit, cur, bit)) == -1) {
-            ((MenuStatObjWork *)*(u32 *)&arg0->work)->charaId = 7;
-            ((MenuStatObjWork *)*(u32 *)&arg0->work)->iconSlot = 0x8000;
+            ((MenuStatObjWork *)arg0->work)->charaId = 7;
+            ((MenuStatObjWork *)arg0->work)->iconSlot = 0x8000;
         }
         for (i = 0; i < 8; i++) {
             idx = (cur + i) % 8;
             for (j = bit >> 1; j != 0; j >>= 1) {
                 ret = x1_menuStatIconChk(idx, x1_calcStatGetNorm(unit, idx, j));
                 if (ret != -1) {
-                    ((MenuStatObjWork *)*(u32 *)&arg0->work)->charaId = idx;
-                    ((MenuStatObjWork *)*(u32 *)&arg0->work)->iconSlot = j;
+                    ((MenuStatObjWork *)arg0->work)->charaId = idx;
+                    ((MenuStatObjWork *)arg0->work)->iconSlot = j;
                     break;
                 }
             }
@@ -1273,14 +1407,14 @@ void x1_menuStatObj(ObjectTask *arg0) {
         if (ret == -1) {
             for (j = 0x4000; j != 0; j >>= 1) {
                 if (x1_menuStatIconChk(cur, x1_calcStatGetNorm(unit, cur, j)) != -1) {
-                    ((MenuStatObjWork *)*(u32 *)&arg0->work)->charaId = cur;
-                    ((MenuStatObjWork *)*(u32 *)&arg0->work)->iconSlot = j;
+                    ((MenuStatObjWork *)arg0->work)->charaId = cur;
+                    ((MenuStatObjWork *)arg0->work)->iconSlot = j;
                     break;
                 }
             }
         }
     }
-    cmd[1]--;
+    cmd->argument--;
 }
 
 /* Advances the boost ring's rotation by one step. */
@@ -1314,17 +1448,9 @@ void x1_menuBoostObjDraw(ObjectTask *task) {
 extern void x1_xglMatrixUnit(float matrix[4][4]);
 extern void x1_xglVectorMulMat(float *dst, float mtx[4][4], void *src);
 extern void x1_grRotMatrix(float dst[4][4], float src[4][4], float *rot);
-extern void x1_grOpenFT4(GrPacket *packet);
-extern void x1_grCloseFT4(void);
-extern void x1_grPutFT4(GrPacket *packet, void *prim, int flag);
-extern void x1_grGsRegSet(GrPacket *packet, unsigned long long reg, unsigned long long value);
 extern BattleUnit **x1_actStockGet(void);
 void x1_menuATBEnvPalSet(GrPacket *packet, int palette);
 void x1_faceUVGet(BattleUnit *unit, int *srcX, int *srcY);
-typedef union BoostColU {
-    float f;
-    unsigned char c[4];
-} BoostColU;
 typedef struct BoostFT4 {
     AlignedVector4 vertex[4];
     unsigned char col[4];
@@ -1336,9 +1462,28 @@ typedef struct BoostFT4Pair {
 } BoostFT4Pair;
 extern const BoostFT4Pair x1_boostFT4Pair;
 
+/* A textured quad of the ring: the four corners of vtx in strip order, its color and its
+ * texels (grPutFT4). */
+static void menuQuadFT4(const BoostFT4 *vtx) {
+    float x[4];
+    float y[4];
+    MenuRGBA color;
+    int i;
+
+    for (i = 0; i < 4; i++) {
+        x[i] = vtx->vertex[i].x;
+        y[i] = vtx->vertex[i].y;
+    }
+    color.r = vtx->col[0];
+    color.g = vtx->col[1];
+    color.b = vtx->col[2];
+    color.a = vtx->col[3];
+    menuQuad(x, y, vtx->u, vtx->v, &color, 0);
+}
+
 /* Draws the boost ring, rotated by RingRot, around the selected unit's face. */
 void x1_menuBoostObjDrawCha(ObjectTask *task) {
-    GrPacket packet;
+    GrPacket *packet = 0;
     float mtx[4][4];
     float rot[4];
     float vec[4];
@@ -1365,16 +1510,15 @@ void x1_menuBoostObjDrawCha(ObjectTask *task) {
         sel = x1_actStockGet()[4];
     }
     if (sel != 0) {
-        x1_grGpInit(&packet);
-        x1_menuATBEnvMake(&packet);
+        x1_menuATBEnvMake(packet);
         {
             Vector4 *pos = &((MenuObjWork *)task->work)->transform.position;
             x = (int)pos->x;
             y = (int)pos->z;
         }
-        x1_grGsRegSet(&packet, SCE_GS_ALPHA_1, 0x44);
-        x1_grGsRegSet(&packet, SCE_GS_TEX1_1, 0x60);
-        x1_menuATBEnvPalSet(&packet, mode);
+        menuDrawBlend(MENU_BLEND_NORMAL, 0);
+        menuDrawFilter(1);
+        x1_menuATBEnvPalSet(packet, mode);
         x1_xglMatrixUnit(mtx);
         rot[0] = 0;
         rot[1] = 0;
@@ -1383,10 +1527,10 @@ void x1_menuBoostObjDrawCha(ObjectTask *task) {
         x1_grRotMatrix(mtx, mtx, rot);
         /* Two ring quads, each vertex rotated and offset to the window origin. */
         for (j = 0, n = 0; j < 2; j++, n += 7) {
-            Vector4 *src = (Vector4 *)((char *)(n * sizeof(Vector4)) + (int)tbl.e[0].vertex);
+            Vector4 *src = tbl.e[j].vertex;
             for (k = 0; k < 4; k++) {
                 x1_xglVectorMulMat(vec, mtx, src);
-                *(BoostColU *)vtx.col = *(BoostColU *)tbl.e[j].col;
+                memcpy(vtx.col, tbl.e[j].col, sizeof(vtx.col));
                 {
                     Vector4 *dst = &vtx.vertex[k];
                     dst->x = (float)(x + 0x32) + vec[0];
@@ -1397,20 +1541,15 @@ void x1_menuBoostObjDrawCha(ObjectTask *task) {
                 vtx.v[k] = tbl.e[j].v[k];
                 src++;
             }
-            x1_grOpenFT4(&packet);
-            x1_grPutFT4(&packet, &vtx, 0);
-            x1_grCloseFT4();
+            menuQuadFT4(&vtx);
         }
-        x1_grGsRegSet(&packet, SCE_GS_ALPHA_1, 0);
-        x1_grGsRegSet(&packet, SCE_GS_TEX1_1, 0);
-        x1_menuATBEnvPalSet(&packet, 1);
-        x1_grOpenSpr(&packet);
+        menuDrawBlend(MENU_BLEND_OPAQUE, 0);
+        menuDrawFilter(0);
+        x1_menuATBEnvPalSet(packet, 1);
         x1_faceUVGet(sel, &fw, &fh);
-        x1_menuStatSprite(&packet, x, y, 0x5E, 0x20, 0x9A, 0x60);
-        x1_menuStatSprite(&packet, x + 0x28, y - 0x22, 0x14, 0x18, fw, fh);
-        x1_menuStatSprite(&packet, x + 0x26, y - 0x24, 0x18, 0x1C, 0xC0, 0x20);
-        x1_grCloseSpr();
-        x1_grPacketSend(&packet);
+        x1_menuStatSprite(packet, x, y, 0x5E, 0x20, 0x9A, 0x60);
+        x1_menuStatSprite(packet, x + 0x28, y - 0x22, 0x14, 0x18, fw, fh);
+        x1_menuStatSprite(packet, x + 0x26, y - 0x24, 0x18, 0x1C, 0xC0, 0x20);
     }
 }
 
@@ -1428,7 +1567,7 @@ extern const BoostCol3 x1_boostColors;
 
 /* Draws the boost window frame and the face of each unit whose calcBoostChk passes. */
 void x1_menuBoostObjDrawSel(ObjectTask *task) {
-    GrPacket packet;
+    GrPacket *packet = 0;
     BoostOfs3 xo = x1_boostOffsetsFirst;
     BoostOfs3 yo = x1_boostOffsetsSecond;
     BoostCol3 col = x1_boostColors;
@@ -1440,31 +1579,27 @@ void x1_menuBoostObjDrawSel(ObjectTask *task) {
     int fw;
     int fh;
 
-    if (!(((MenuObjWork *)*(u32 *)&task->work)->flags & 4)) {
-        x1_grGpInit(&packet);
-        x1_menuATBEnvMake(&packet);
+    if (!(((MenuObjWork *)task->work)->flags & 4)) {
+        x1_menuATBEnvMake(packet);
         {
             Vector4 *pos = &((MenuObjWork *)task->work)->transform.position;
             x = (int)pos->x;
             y = (int)pos->z;
         }
-        x1_grOpenSpr(&packet);
-        x1_menuStatSprite(&packet, x, y, 0x5E, 0x20, 0x9A, 0x60);
-        x1_menuStatSprite(&packet, x + 0x24, y - 0x14, 0x18, 0xE, 0x80, 0x20);
+        x1_menuStatSprite(packet, x, y, 0x5E, 0x20, 0x9A, 0x60);
+        x1_menuStatSprite(packet, x + 0x24, y - 0x14, 0x18, 0xE, 0x80, 0x20);
         i = 0;
         n = x1_unitTblGet(0, &units);
         if (n > 0) {
             do {
                 if (units[i] != 0 && x1_calcBoostChk(units[i], 1) != 0) {
                     x1_faceUVGet(units[i], &fw, &fh);
-                    x1_menuStatSprite(&packet, x + xo.v[i], y + yo.v[i], 0x14, 0x18, fw, fh);
-                    x1_menuStatSpriteRGB(&packet, x + xo.v[i] - 2, y + yo.v[i] - 4, 0x18, 0x20, 0x80, 0, &col.c[i]);
+                    x1_menuStatSprite(packet, x + xo.v[i], y + yo.v[i], 0x14, 0x18, fw, fh);
+                    x1_menuStatSpriteRGB(packet, x + xo.v[i] - 2, y + yo.v[i] - 4, 0x18, 0x20, 0x80, 0, &col.c[i]);
                 }
                 i++;
             } while (i < n);
         }
-        x1_grCloseSpr();
-        x1_grPacketSend(&packet);
     }
 }
 
@@ -1551,7 +1686,7 @@ void x1_menuStatIconEnvMake(void *packet);
  * combined (count - 1) * 0x18 + 0xB1 expression would fold to a different form.
  */
 void x1_menuCritObjDraw(ObjectTask *task) {
-    GrPacket packet;
+    GrPacket *packet = 0;
     int x;
     int z;
     int count;
@@ -1559,23 +1694,19 @@ void x1_menuCritObjDraw(ObjectTask *task) {
     int digitX;
 
     if ((((MenuCritWork *)task->work)->flags & MENU_CRIT_HIDDEN) == 0 && mapH == MENU_MAP_H_SET) {
-        x1_grGpInit(&packet);
-        x1_menuStatIconEnvMake(&packet);
+        x1_menuStatIconEnvMake(packet);
         x = (int)((MenuCritWork *)task->work)->transform.position.x;
         z = (int)((MenuCritWork *)task->work)->transform.position.z;
-        x1_grOpenSpr(&packet);
-        x1_menuStatSprite(&packet, x, z, 0x84, 0x18, 0x7C, 0);
+        x1_menuStatSprite(packet, x, z, 0x84, 0x18, 0x7C, 0);
         count = ((MenuCritWork *)task->work)->count;
         if (count == 0) {
-            x1_menuStatSprite(&packet, x + 0x12, z + 4, 0x61, 0x10, 0x9B, 0x19);
+            x1_menuStatSprite(packet, x + 0x12, z + 4, 0x61, 0x10, 0x9B, 0x19);
         } else {
             digit = count - 1;
             digitX = digit * 0x18;
-            x1_menuStatSprite(&packet, x + 0x12, z + 4, 0x41, 0x10, 0xB1, 0x2A);
-            x1_menuStatSprite(&packet, x + 0x53, z + 4, 0x18, 0x10, digitX + 0xB1, 0x3B);
+            x1_menuStatSprite(packet, x + 0x12, z + 4, 0x41, 0x10, 0xB1, 0x2A);
+            x1_menuStatSprite(packet, x + 0x53, z + 4, 0x18, 0x10, digitX + 0xB1, 0x3B);
         }
-        x1_grCloseSpr();
-        x1_grPacketSend(&packet);
     }
 }
 
@@ -1591,21 +1722,19 @@ void x1_menuTgtLineDisp(ObjectTask *task, GrPacket *packet);
  * and target line while the map is at its reset height.
  */
 void x1_menuATBObjDraw(ObjectTask *task) {
-    GrPacket packet;
+    GrPacket *packet = 0;
     int h;
 
-    x1_grGpInit(&packet);
     selX = selY = 0;
-    x1_menuEventTimerDisp(task, &packet);
-    x1_menuMapDisp(task, &packet);
+    x1_menuEventTimerDisp(task, packet);
+    x1_menuMapDisp(task, packet);
     h = mapH;
     if (h == MENU_MAP_H_RESET) {
-        x1_menuMapItemDisp(task, &packet);
+        x1_menuMapItemDisp(task, packet);
         if (mapH == h) {
-            x1_menuTgtLineDisp(task, &packet);
+            x1_menuTgtLineDisp(task, packet);
         }
     }
-    x1_grPacketSend(&packet);
 }
 
 /* Sets the rest height mapH moves toward: nonzero selects MENU_MAP_H_SET. */
@@ -1653,10 +1782,9 @@ void x1_menuMapDisp(ObjectTask *task, GrPacket *packet) {
     x17 = x + 63;
     sp20 = 0x35 - d;
     x1_menuATBEnvMake(packet);
-    x1_grGsRegSet(packet, SCE_GS_TEX1_1, 0x60U);
-    x1_grGsRegSet(packet, SCE_GS_ALPHA_1, 0x44U);
+    menuDrawFilter(1);
+    menuDrawBlend(MENU_BLEND_NORMAL, 0);
     x1_menuATBEnvPalSet(packet, 0);
-    x1_grOpenSpr(packet);
     x1_menuStatSprite2(packet, x, y22, 0x40, h, 1, 1, 0x40, h);
     x1_menuStatSprite2(packet, x17, y22, 0x40, h, 0x40, 1, 0, h);
     x1_menuStatSprite2(packet, x, y23, 0x40, h, 1, h, 0x40, 0);
@@ -1675,12 +1803,7 @@ void x1_menuMapDisp(ObjectTask *task, GrPacket *packet) {
     x1_menuStatSprite2RGB(packet, x20, y22, 0xC, 0xA, 0xC, 0x40, 0, 0x4A, &col[a]);
     x1_menuStatSprite2RGB(packet, x19, yb, 0xC, 0xA, 0, 0x4B, 0xC, 0x55, &col[b]);
     x1_menuStatSprite2RGB(packet, x20, yb, 0xC, 0xA, 0xC, 0x4B, 0, 0x55, &col[b]);
-    x1_grCloseSpr();
 }
-
-/* Defined by ov01/tu008 (src/ov01/gr_gp_init.c). */
-extern void x1_grCloseSpr(void);
-extern void x1_grGsRegSet(GrPacket *packet, unsigned long long reg, unsigned long long value);
 
 void x1_menuATBEnvPalSet(GrPacket *packet, int palette);
 void x1_menuMapItemDispSub(ObjectTask *task, GrPacket *packet, int index, int x, int z);
@@ -1698,14 +1821,12 @@ void x1_menuMapItemDisp(ObjectTask *task, GrPacket *packet) {
     work = task->work;
     z = (int)work->transform.position.z;
     x = (int)work->transform.position.x;
-    x1_grGsRegSet(packet, SCE_GS_ALPHA_1, 0);
+    menuDrawBlend(MENU_BLEND_OPAQUE, 0);
     zFar = z + 0x4C;
-    x1_grGsRegSet(packet, SCE_GS_TEX1_1, 0);
+    menuDrawFilter(0);
     x1_menuATBEnvPalSet(packet, 1);
-    x1_grOpenSpr(packet);
     x1_menuMapItemDispSub(task, packet, 0, x, zFar);
     x1_menuMapItemDispSub(task, packet, 1, x, z);
-    x1_grCloseSpr();
 }
 
 /* The target line's screen end point; 0 means unset. */
@@ -1727,7 +1848,6 @@ void x1_menuStatEnvMake(void *packet);
 void x1_menuTgtLineDisp(ObjectTask *task, GrPacket *packet) {
     MenuObjWork *work;
     BattleUnit *target;
-    Actor *x1_actor;
     CalcUnitParam *up;
     int x;
     int y;
@@ -1742,9 +1862,7 @@ void x1_menuTgtLineDisp(ObjectTask *task, GrPacket *packet) {
     if (selX != 0 && selY != 0) {
         target = x1_tgtUnitGet();
         x1_menuSelLine(packet, x + 0x80, y - 4, selX + 8, selY + 8, x1_calcLineChk(target) == 0);
-        x1_actor = target->work;
-        if (x1_actor->flags & ACTOR_FLAG_ENEMY) {
-            x1_grOpenSpr(packet);
+        if (target->work->flags & ACTOR_FLAG_ENEMY) {
             up = x1_calcUPGet(target);
             if (up->flags & 0x4000) {
                 srcX = 0xF0;
@@ -1757,7 +1875,6 @@ void x1_menuTgtLineDisp(ObjectTask *task, GrPacket *packet) {
                 srcY = 0x30;
             }
             x1_menuStatSprite(packet, x + 0x70, y - 0x12, 0x10, 0x10, srcX, srcY);
-            x1_grCloseSpr();
         }
         hp = x1_calcUPGet(target)->currentHp;
         if (hp < 10000 && x1_calcSkillEquChkAll(0x41) != 0) {
@@ -1766,9 +1883,7 @@ void x1_menuTgtLineDisp(ObjectTask *task, GrPacket *packet) {
             style = 3;
         }
         x1_menuStatEnvMake(packet);
-        x1_grOpenSpr(packet);
         x1_menuNumPut(packet, x + 0x48, y - 0x12, hp, 4, style);
-        x1_grCloseSpr();
     }
 }
 
@@ -1957,11 +2072,6 @@ typedef struct MenuActStockDrawView {
     int boostState;        /* +0x24: compared with 2 */
 } MenuActStockDrawView;
 
-/* A stock unit's actor flags, read as one doubleword. */
-typedef struct MenuStockActor {
-    u64 flags;
-} MenuStockActor;
-
 /* The face's unit must be present (bit 0x1) and not down (bit 0x80). */
 #define MENU_STOCK_ACTOR_MASK 0x81
 #define MENU_STOCK_ACTOR_PRESENT 0x1
@@ -1985,7 +2095,7 @@ void x1_menuStatSprite2RGB(GrPacket *packet, int x, int y, int width, int height
  * stored as b, g, r to match the original's store order.
  */
 void x1_menuStockObjDraw(ObjectTask *task) {
-    GrPacket packet;
+    GrPacket *packet = 0;
     MenuRGBA color = {0, 0, 0, 0x80};
     int srcX;
     int srcY;
@@ -2034,7 +2144,7 @@ void x1_menuStockObjDraw(ObjectTask *task) {
     if (unit == 0) {
         return;
     }
-    if ((((MenuStockActor *)unit->work)->flags & MENU_STOCK_ACTOR_MASK) != MENU_STOCK_ACTOR_PRESENT) {
+    if ((unit->work->flags & MENU_STOCK_ACTOR_MASK) != MENU_STOCK_ACTOR_PRESENT) {
         return;
     }
     /* The face position is relative to the ATB window origin. */
@@ -2042,8 +2152,7 @@ void x1_menuStockObjDraw(ObjectTask *task) {
     y = (int)work->transform.position.z;
     x += ((MenuObjWork *)pAtbObj->work)->transform.position.x;
     y += ((MenuObjWork *)pAtbObj->work)->transform.position.z;
-    x1_grGpInit(&packet);
-    x1_menuATBEnvMake(&packet);
+    x1_menuATBEnvMake(packet);
     x1_faceUVGet(unit, &srcX, &srcY);
     raise = -4;
     if (unit != x1_tgtUnitGet()) {
@@ -2052,9 +2161,8 @@ void x1_menuStockObjDraw(ObjectTask *task) {
     faceY = y + raise;
     width = ((MenuStockWork *)task->work)->width.value;
     inset = 10 - width / 2;
-    x1_grOpenSpr(&packet);
     faceX = x + inset;
-    x1_menuStatSprite2(&packet, faceX, faceY, width, 0x18, srcX, srcY, srcX + 0x14, srcY + 0x18);
+    x1_menuStatSprite2(packet, faceX, faceY, width, 0x18, srcX, srcY, srcX + 0x14, srcY + 0x18);
     if (index == 0 || index == MENU_STOCK_BOOST_FACE) {
         pulse = (x1_frameCntGet() * 2) & 0x7F;
         if (pulse >= 0x40) {
@@ -2063,12 +2171,10 @@ void x1_menuStockObjDraw(ObjectTask *task) {
         color.b = pulse + 0x80;
         color.g = pulse + 0x80;
         color.r = pulse + 0x80;
-        x1_menuStatSprite2RGB(&packet, faceX - 4, faceY - 4, width + 8, 0x20, 0xD8, 0x40, 0xF4, 0x61, &color);
+        x1_menuStatSprite2RGB(packet, faceX - 4, faceY - 4, width + 8, 0x20, 0xD8, 0x40, 0xF4, 0x61, &color);
     } else {
-        x1_menuStatSprite2(&packet, faceX - 2, faceY - 2, width + 4, 0x1C, 0xC0, 0x20, 0xD9, 0x3D);
+        x1_menuStatSprite2(packet, faceX - 2, faceY - 2, width + 4, 0x1C, 0xC0, 0x20, 0xD9, 0x3D);
     }
-    x1_grCloseSpr();
-    x1_grPacketSend(&packet);
 }
 
 /*
@@ -2079,6 +2185,8 @@ void x1_menuStockObjDraw(ObjectTask *task) {
  * selects 0xD5, else 0xEA. Neither bit has an established name, so they stay
  * numeric.
  */
+int x1_menuStatChrIdGet(BattleUnit *unit);
+
 void x1_faceUVGet(BattleUnit *unit, int *srcX, int *srcY) {
     int chrId;
     CalcUnitParam *up;
@@ -2132,7 +2240,7 @@ void x1_menuMapItemDispSub(ObjectTask *task, GrPacket *packet, int index, int x,
         if (unit == 0) {
             continue;
         }
-        if (*(int *)unit->work & 0x80) {
+        if (unit->work->flags & 0x80) {
             continue;
         }
         id = x1_calcUPGet(unit)->posId;
@@ -2186,36 +2294,21 @@ void x1_menuMapItemDispSub(ObjectTask *task, GrPacket *packet, int index, int x,
  * integer constant, which the original converts at run time.
  */
 void x1_menuSelLine(GrPacket *packet, int x0, int y0, int x1, int y1, int blocked) {
-    GrF2Vertices line;
-    int depth;
+    MenuRGBA color;
 
-    depth = 0xFFFFFC;
-    line.color[3] = 0x80;
+    (void)packet;
+    color.a = 0x80;
     if (blocked == 0) {
-        line.color[0] = 0;
-        line.color[1] = 0xFF;
-        line.color[2] = 0x80;
+        color.r = 0;
+        color.g = 0xFF;
+        color.b = 0x80;
     } else {
-        line.color[0] = 0xF0;
-        line.color[1] = 0;
-        line.color[2] = 0x80;
+        color.r = 0xF0;
+        color.g = 0;
+        color.b = 0x80;
     }
-    x1_grOpenF2(packet);
-    line.points[0].x = x0;
-    line.points[0].y = y0;
-    line.points[0].z = depth;
-    line.points[1].x = x0 - 0x3A;
-    line.points[1].y = y0;
-    line.points[1].z = depth;
-    x1_grPutF2(packet, &line, 0);
-    line.points[0].x = line.points[1].x;
-    line.points[0].y = line.points[1].y;
-    line.points[0].z = depth;
-    line.points[1].x = x1;
-    line.points[1].y = y1;
-    line.points[1].z = depth;
-    x1_grPutF2(packet, &line, 0);
-    x1_grCloseF2();
+    menuLine(x0, y0, x0 - 0x3A, y0, &color);
+    menuLine(x0 - 0x3A, y0, x1, y1, &color);
 }
 
 void x1_menuEventTimerDisp(ObjectTask *task, GrPacket *packet) {
@@ -2230,9 +2323,7 @@ void x1_menuEventTimerDisp(ObjectTask *task, GrPacket *packet) {
     x1_menuEventTimerDispSub(task, packet);
     x -= 0x18;
     y += 0x38;
-    x1_grOpenSpr(packet);
     x1_menuStatSprite(packet, x, y, 0x18, 0x4E, 0x80, 0x32);
-    x1_grCloseSpr();
 }
 
 extern float x1_xglSin(float angle);
@@ -2269,7 +2360,7 @@ void x1_menuEventTimerDispSub(ObjectTask *task, GrPacket *packet) {
 
     /* Read the work slot as a word, like menuCritWorkGet: a pointer-typed load
      * of task->work is hoisted above the table copies above. */
-    work = (MenuObjWork *)*(u32 *)&task->work;
+    work = task->work;
     originX = (int)work->transform.position.x;
     originY = (int)work->transform.position.z;
     originY += 101;
@@ -2286,13 +2377,6 @@ void x1_menuEventTimerDispSub(ObjectTask *task, GrPacket *packet) {
     rot[2] = 0;
     rot[3] = 1.0f;
     x1_grRotMatrix(mtx, mtx, rot);
-    /* Store-back of an unchanged element: reload_cse deletes it, but until then
-     * it holds the memory slot that decides where the -9 and 16777212 constants
-     * are born. */
-    {
-        float v = mtx[0][0];
-        mtx[0][0] = v;
-    }
     vtx.col[0] = 0x80;
     vtx.col[1] = 0x80;
     vtx.col[2] = 0x80;
@@ -2320,9 +2404,7 @@ void x1_menuEventTimerDispSub(ObjectTask *task, GrPacket *packet) {
             vtx.v[j] = (float)(vBase[cellRow] + i % 3 * cellSize) + (float)(row * cellSize);
         }
         if (vtx.vertex[0].y < vtx.vertex[2].y) {
-            x1_grOpenFT4(packet);
-            x1_grPutFT4(packet, &vtx, 0);
-            x1_grCloseFT4();
+            menuQuadFT4(&vtx);
         }
     }
 }
@@ -2369,20 +2451,17 @@ int x1_menuTimeXGet(void) {
 }
 
 extern BattleUnit *x1_actUnitGet(void);
-void x1_grGpInit(GrPacket *packet);
 void x1_menuPlStatPut(ObjectTask *task, GrPacket *packet, BattleUnit *unit);
 void x1_menuStatNamePut(ObjectTask *task);
 
 void x1_menuStatObjDraw(ObjectTask *task) {
-    GrPacket packet;
+    GrPacket *packet = 0;
     MenuStatObjWork *work;
     BattleUnit *unit;
 
-    x1_grGpInit(&packet);
     work = task->work;
     unit = work->unit;
-    x1_menuPlStatPut(task, &packet, unit);
-    x1_grPacketSend(&packet);
+    x1_menuPlStatPut(task, packet, unit);
     if (unit == x1_actUnitGet()) {
         x1_menuStatNamePut(task);
     }
@@ -2463,18 +2542,14 @@ void x1_menuPlStatPut(ObjectTask *task, GrPacket *packet, BattleUnit *unit) {
     if (pulse >= 0x80) {
         pulse = 0xFF - pulse;
     }
-    x1_grGsRegSet(packet, SCE_GS_ALPHA_1, ((long long)(pulse + 10) << 32) | 0x68);
-    x1_grOpenSpr(packet);
+    /* The highlight of the acting unit: Cs * FIX + Cd, FIX pulsing between 10 and 137. */
+    menuDrawBlend(0x68, pulse + 10);
     if (x1_actUnitGet() == unit) {
         x1_menuStatSprite2(packet, x + 0xC, z - 0xC, 0xA0, 0x58, 0xC8, 0xA0, 0xFF, 0xF0);
     }
-    x1_grCloseSpr();
-    x1_grGsRegSet(packet, SCE_GS_ALPHA_1, 0);
-    x1_grOpenSpr(packet);
+    menuDrawBlend(MENU_BLEND_OPAQUE, 0);
     x1_menuStatSprite(packet, x + 0x10, z - 8, 0x28, 0x50, faceU, faceV);
-    x1_grCloseSpr();
     x1_menuStatEnvMake(packet);
-    x1_grOpenSpr(packet);
     x1_menuStatSprite(packet, x + 0x30, z, 0x12, 0xC, 0, 0xAE);
     x1_menuStatSprite(packet, x + 0x30, z + 0x10, 0x12, 0xC, 0x12, 0xAE);
     x1_menuStatSprite(packet, x + 0x30, z + 0x22, 0x12, 0xC, 0x24, 0xAE);
@@ -2488,13 +2563,10 @@ void x1_menuPlStatPut(ObjectTask *task, GrPacket *packet, BattleUnit *unit) {
     x1_menuApBarPut(packet, x + 0x42, z + 0x22, (int)*ap, unit);
     x1_menuStatSprite(packet, x + 0x44, z + 0x30, 0x3C, 0x10, 0x30, 0xF0);
     x1_menuNumPut(packet, x + 0x82, z + 0x30, up->bcValue, 1, 1);
-    x1_grCloseSpr();
     x1_menuBpBarPut(packet, x, z, (int)*bp);
     if (iconSlot != 0) {
         x1_menuStatIconEnvMake(packet);
-        x1_grOpenSpr(packet);
         x1_menuStatIconPut(packet, x, z, charaId, iconSlot);
-        x1_grCloseSpr();
     }
 }
 
@@ -2572,42 +2644,29 @@ void x1_menuApBarPut(GrPacket *packet, int x, int y, int amount, BattleUnit *uni
     }
 }
 
-/* grPutF4's quad: four corners and one colour at +0x40. */
-typedef struct GrF4Vertices {
-    Vector4 points[4]; /* +0x00 */
-    MenuRGBA color;    /* +0x40 */
-} GrF4Vertices;
-
-extern void x1_grOpenF4(GrPacket *packet);
-extern void x1_grPutF4(GrPacket *packet, GrF4Vertices *quad, const Matrix4 matrix);
-extern void x1_grCloseF4(void);
-
 /*
  * The BP bar: a quad 4 pixels high and length pixels long, at
  * (x + 0x49, y + 0x36), in the fixed colour (0xFF, 0x20, 0x80).
  */
 void x1_menuBpBarPut(GrPacket *packet, int x, int y, int length) {
-    GrF4Vertices quad;
+    MenuRGBA color;
+    float xs[4];
+    float ys[4];
 
-    x1_grOpenF4(packet);
-    quad.color.r = 0xFF;
-    quad.color.g = 0x20;
-    quad.color.b = 0x80;
-    quad.color.a = 0x80;
-    quad.points[0].x = x + 0x49;
-    quad.points[0].y = y + 0x36;
-    quad.points[0].z = SPRITE_Z;
-    quad.points[1].x = x + length + 0x49;
-    quad.points[1].y = y + 0x36;
-    quad.points[1].z = SPRITE_Z;
-    quad.points[2].x = x + 0x49;
-    quad.points[2].y = y + 0x3A;
-    quad.points[2].z = SPRITE_Z;
-    quad.points[3].x = x + length + 0x49;
-    quad.points[3].y = y + 0x3A;
-    quad.points[3].z = SPRITE_Z;
-    x1_grPutF4(packet, &quad, 0);
-    x1_grCloseF4();
+    (void)packet;
+    color.r = 0xFF;
+    color.g = 0x20;
+    color.b = 0x80;
+    color.a = 0x80;
+    xs[0] = x + 0x49;
+    ys[0] = y + 0x36;
+    xs[1] = x + length + 0x49;
+    ys[1] = y + 0x36;
+    xs[2] = x + 0x49;
+    ys[2] = y + 0x3A;
+    xs[3] = x + length + 0x49;
+    ys[3] = y + 0x3A;
+    menuQuad(xs, ys, 0, 0, &color, 1);
 }
 
 /*
@@ -2733,7 +2792,7 @@ void x1_menuKeyGuideVal(GrPacket *packet, BattleUnit *unit, int key, int x, int 
  * by index, as the original's code shape requires.
  */
 void x1_menuKeyGuideDisp(ObjectTask *guideTask, BattleUnit *unitTask, int phase) {
-    GrPacket packet;
+    GrPacket *packet = 0;
     MenuObjWork *work;
     BattleUnit *target;
     KeyGuideLine *lines;
@@ -2762,8 +2821,7 @@ void x1_menuKeyGuideDisp(ObjectTask *guideTask, BattleUnit *unitTask, int phase)
     work = guideTask->work;
     x = (int)work->transform.position.x;
     y = (int)work->transform.position.z;
-    x1_grGpInit(&packet);
-    x1_menuStatEnvMake(&packet);
+    x1_menuStatEnvMake(packet);
     target = x1_tgtUnitGet();
     if (x1_calcUPGet(unitTask)->flags & CALC_UNIT_FLAG_IS_AGWS) {
         lines = keyGuideTblAgws[phase].lines;
@@ -2774,7 +2832,7 @@ void x1_menuKeyGuideDisp(ObjectTask *guideTask, BattleUnit *unitTask, int phase)
     }
     if (buttons != 0) {
         for (i = 0; buttons[i] != 0; i++) {
-            x1_keyGideDisp(&packet, x, y, buttons[i]);
+            x1_keyGideDisp(packet, x, y, buttons[i]);
             x += 0x18;
         }
     }
@@ -2792,10 +2850,10 @@ void x1_menuKeyGuideDisp(ObjectTask *guideTask, BattleUnit *unitTask, int phase)
                     } else {
                         icon = lines[i].button + 4;
                     }
-                    x1_keyGideDisp(&packet, x, y, icon);
+                    x1_keyGideDisp(packet, x, y, icon);
                     if (x1_battleCtrlHelpGet() != 2) {
-                        x1_menuKeyGuideHelp(&packet, unitTask, lines[i].key, x, y);
-                        x1_menuKeyGuideVal(&packet, unitTask, lines[i].key, x, y);
+                        x1_menuKeyGuideHelp(packet, unitTask, lines[i].key, x, y);
+                        x1_menuKeyGuideVal(packet, unitTask, lines[i].key, x, y);
                     }
                     x += 4;
                     y += 0x1C;
@@ -2803,10 +2861,7 @@ void x1_menuKeyGuideDisp(ObjectTask *guideTask, BattleUnit *unitTask, int phase)
             }
         }
     }
-    x1_grOpenSpr(&packet);
-    x1_menuStatSprite(&packet, 8, 0x1A8, 0xB2, 0xB, 0x4C, 0xAF);
-    x1_grCloseSpr();
-    x1_grPacketSend(&packet);
+    x1_menuStatSprite(packet, 8, 0x1A8, 0xB2, 0xB, 0x4C, 0xAF);
 }
 
 /*
@@ -2828,10 +2883,8 @@ static UvTblEntry uvTbl[8];
  * the table index.
  */
 void x1_keyGideDisp(GrPacket *packet, int x, int y, int button) {
-    x1_grOpenSpr(packet);
     button--;
     x1_menuStatSprite(packet, x, y, uvTbl[button].width, uvTbl[button].height, uvTbl[button].srcX, uvTbl[button].srcY);
-    x1_grCloseSpr();
 }
 
 /* The guide frame's colour table, three RGBA entries. */
@@ -2844,17 +2897,14 @@ void x1_menuGuideFrameDisp(GrPacket *packet, int x, int y, int width, int sel) {
     GuideFrameCol col;
 
     col = x1_guideFrameCol;
-    x1_grGsRegSet(packet, SCE_GS_ALPHA_1, 0x2000000029ULL);
-    x1_grOpenSpr(packet);
+    /* Cd * FIX + Cs with FIX 0x20: the frame darkens what is behind it to a quarter. */
+    menuDrawBlend(0x29, 0x20);
     x1_menuStatSprite2RGB(packet, x, y, width, 0xC, 0x84, 0xC4, 0xBC, 0xCF, &col.c[sel]);
     x1_menuStatSprite2RGB(packet, x + width, y, width + 1, 0xC, 0xBC, 0xC4, 0x84, 0xCF, &col.c[sel]);
     x1_menuStatSprite2RGB(packet, x, y + 0xC, width, 0xC, 0x84, 0xCF, 0xBC, 0xC4, &col.c[sel]);
     x1_menuStatSprite2RGB(packet, x + width, y + 0xC, width + 1, 0xC, 0xBC, 0xCF, 0x84, 0xC4, &col.c[sel]);
-    x1_grCloseSpr();
 }
 
-extern const char **x1_dataEnemyNameGet(int index);
-extern const char **x1_dataPlayerNameGet(int id);
 void x1_menuGuideFrameDisp(GrPacket *packet, int x, int y, int width, int sel);
 void x1_menuFontEnvMake(void *packet);
 void x1_menuFontPut(GrPacket *packet, int x, int y, const char *text);
@@ -2906,9 +2956,6 @@ typedef struct MenuWpnData {
 
 extern MenuTecData *x1_dataTecGet(int tecId);
 
-extern const char **x1_dataNrmNameGet(int tecId);
-extern const char **x1_dataSpcNameGet(int tecId);
-extern const char **x1_dataWepNameGet(int weaponId);
 static const char *atr1Name[3];
 static const char *atr2Name[4];
 static const char *atr3Name[6];
@@ -3050,8 +3097,7 @@ void x1_menuKeyGuideVal(GrPacket *packet, BattleUnit *unit, int key, int x, int 
     x1_menuGuideFrameDisp(packet, valueX, valueY, 0x38, x1_dataTecGet(tecId)->extraRow != 0);
     valueX += 8;
     valueY += 6;
-    x1_grGsRegSet(packet, SCE_GS_ALPHA_1, 0);
-    x1_grOpenSpr(packet);
+    menuDrawBlend(MENU_BLEND_OPAQUE, 0);
     if (weapon->equipped != 0) {
         x1_menuNumPut(packet, valueX, valueY, x1_calcUPGet(unit)->wpnSlotValue[slot], 2, 1);
     }
@@ -3062,11 +3108,8 @@ void x1_menuKeyGuideVal(GrPacket *packet, BattleUnit *unit, int key, int x, int 
     } else {
         apCost = weapon->apCost;
     }
-    do {
-        x1_menuStatSprite(packet, valueX + 0x42, valueY, 0x12, 0xC, 0x24, 0xAE);
-        x1_menuNumPut(packet, valueX + 0x54, valueY, apCost, 1, 1);
-        x1_grCloseSpr();
-    } while (0);
+    x1_menuStatSprite(packet, valueX + 0x42, valueY, 0x12, 0xC, 0x24, 0xAE);
+    x1_menuNumPut(packet, valueX + 0x54, valueY, apCost, 1, 1);
 }
 
 /* obj.c (ov01/tu001): allocates a task from the free list and stores the
@@ -3085,10 +3128,11 @@ typedef struct {
     int value;     /* +0x74 */
     int flags;     /* +0x78 */
     int dy;        /* +0x7C: objDmgNum stores the vertical offset here */
-    void *target;  /* +0x80 */
-    unsigned char unmodeled_84[0x90 - 0x84];
+    BattleUnit *target; /* +0x80: the unit the number belongs to */
+    unsigned char unmodeled_84[0x90 - 0x80 - sizeof(BattleUnit *)];
     Vector4 position; /* +0x90: objDmgNum passes it to sefGetNullPosition */
 } DmgNumWork;
+_Static_assert(offsetof(DmgNumWork, position) == 0x90, "the movement block of an object's work starts at +0x90");
 
 /* Creates a damage number task for target that shows value; the low byte of flags selects the display type, the next
  * byte the message icon. */
@@ -3104,8 +3148,8 @@ ObjectTask *x1_objDmgNumCreate(void *target, int value, int flags) {
         work->value = value;
         work->flags = flags;
         work->countdown = 30;
-        return task;
     }
+    return task;
 }
 
 extern void x1_sefGetNullPosition(Vector4 *position, void *x1_actor, int part, int flag);
@@ -3121,14 +3165,8 @@ void x1_objDmgNum(ObjectTask *task) {
     };
     DmgNumWork *work;
 
-    /* Codegen-only statement: it keeps the work load after the table copy, as the original orders it. */
-    {
-        float _sb = task != 0;
-        if (_sb) {
-        }
-    }
     work = task->work;
-    x1_sefGetNullPosition(&work->position, *(void **)((char *)work->target + 0x14), 15, 0);
+    x1_sefGetNullPosition(&work->position, work->target->x1_actor, 15, 0);
     work->dy = ofs[30 - work->countdown];
     if (work->countdown-- <= 0) {
         x1_objRemove(task);
@@ -3140,7 +3178,7 @@ void x1_dmgNumPut(GrPacket *packet, int x, int y, int num, int type);
 
 /* Draws the damage number and its message icon while grBBCalc returns nonzero for the task. */
 void x1_objDmgNumDraw(ObjectTask *task) {
-    GrPacket packet;
+    GrPacket *packet = 0;
     DmgNumWork *work;
     int x;
     int y;
@@ -3153,10 +3191,8 @@ void x1_objDmgNumDraw(ObjectTask *task) {
 
     work = task->work;
     if (x1_grBBCalc(task, &x, &y) != 0) {
-        x1_grGpInit(&packet);
         x1_menuStatTexTrans();
-        x1_menuStatEnvMake(&packet);
-        x1_grOpenSpr(&packet);
+        x1_menuStatEnvMake(packet);
         flags = work->flags;
         type = flags & 0xFF;
         ofs = work->countdown - 8;
@@ -3164,7 +3200,7 @@ void x1_objDmgNumDraw(ObjectTask *task) {
         ofs = (ofs >= 0) ? -ofs : 0;
         dy = work->dy;
         switch (type) {
-        case 0: x1_dmgMsgPut(&packet, x, y + dy, 2); break;
+        case 0: x1_dmgMsgPut(packet, x, y + dy, 2); break;
         case 1:
         case 2:
         case 3:
@@ -3172,7 +3208,7 @@ void x1_objDmgNumDraw(ObjectTask *task) {
         case 7:
         case 8:
         case 9:
-        case 10: x1_dmgNumPut(&packet, x, y + dy, work->value, type); break;
+        case 10: x1_dmgNumPut(packet, x, y + dy, work->value, type); break;
         }
         id = -1;
         if (bits & 1) {
@@ -3185,10 +3221,8 @@ void x1_objDmgNumDraw(ObjectTask *task) {
             id = 4;
         }
         if (id != -1) {
-            x1_dmgMsgPut(&packet, x + ofs, y, id);
+            x1_dmgMsgPut(packet, x + ofs, y, id);
         }
-        x1_grCloseSpr();
-        x1_grPacketSend(&packet);
     }
 }
 
@@ -3313,7 +3347,6 @@ void x1_menuFontPut(GrPacket *packet, int x, int y, const char *text) {
     int consumed;
     const char *x1_cursor;
 
-    x1_grOpenSpr(packet);
     for (consumed = 0; text[consumed] != '\0'; consumed++, x += FONT_GLYPH_WIDTH) {
         x1_cursor = &text[consumed];
         if (*x1_cursor == '#') {
@@ -3332,7 +3365,6 @@ void x1_menuFontPut(GrPacket *packet, int x, int y, const char *text) {
             x1_menuFontPutSub(packet, x, y, (int)glyph);
         }
     }
-    x1_grCloseSpr();
 }
 
 /*
@@ -3359,7 +3391,7 @@ typedef struct MenuCursorWork {
 
 /* Same prototype as in src/ov01/cmd.h and src/ov01/m_cam.c. */
 extern void x1_sefGetNullPosition(Vector4 *position, void *x1_actor, int part, int flag);
-/* Declared in src/ov01/gr_gp_init.c with a MatrixCommand * parameter; the cursor task is passed as is. */
+/* gr_gp_init.c: the screen position of an object task's origin. */
 extern int x1_grBBCalc(ObjectTask *task, int *screenX, int *screenY);
 
 /*
@@ -3382,216 +3414,118 @@ void x1_menuActCurPut(GrPacket *packet, ObjectTask *x1_cursor, BattleUnit *unit,
     transform->fields.offset.y = 1.3f;
     if (x1_grBBCalc(x1_cursor, &screenX, &screenY) != 0) {
         x1_menuStatEnvMake(packet);
-        x1_grOpenSpr(packet);
         x1_menuStatSprite(packet, screenX - 8, screenY - 8, 16, 16, (frame % 8) * 16, 0x80);
-        x1_grCloseSpr();
-        x1_grPacketSend(packet);
     }
     *transform = saved;
 }
 
-/* Adds a width x height sprite at (x, y) sampled from (srcX, srcY), in the neutral gray colour. */
+/* Adds a width x height sprite at (x, y) sampled from (srcX, srcY), in the neutral gray colour.
+ * The texels reach one past the far edge (srcX + width + 1), as the original's did. */
 void x1_menuStatSprite(GrPacket *packet, int x, int y, int width, int height, int srcX, int srcY) {
-    GrSprite sprite;
-    MenuColor color;
-
-    color.rgba = x1_menuNeutralGray;
-    sprite.x0 = x;
-    sprite.y0 = y;
-    sprite.z0 = SPRITE_Z;
-    sprite.x1 = x + width;
-    sprite.y1 = y + height;
-    sprite.z1 = SPRITE_Z;
-    sprite.u0 = srcX;
-    sprite.u1 = srcX + width + 1;
-    sprite.v0 = srcY;
-    sprite.v1 = srcY + height + 1;
-    sprite.color = color;
-    x1_grPutSpr(packet, &sprite, 0);
+    (void)packet;
+    menuSprite(x, y, x + width, y + height, srcX, srcY, srcX + width + 1, srcY + height + 1, &x1_menuNeutralGray);
 }
 
 /* Adds a sprite at (x, y) sampled from the texture rectangle srcLeft..srcRight, srcTop..srcBottom, in the neutral gray
  * colour. */
 void x1_menuStatSprite2(GrPacket *packet, int x, int y, int width, int height, int srcLeft, int srcTop, int srcRight,
                      int srcBottom) {
-    GrSprite sprite;
-    MenuColor color;
-
-    color.rgba = x1_menuNeutralGray;
-    sprite.u0 = srcLeft;
-    sprite.x0 = x;
-    sprite.y0 = y;
-    sprite.v0 = srcTop;
-    sprite.z0 = SPRITE_Z;
-    sprite.x1 = x + width;
-    sprite.y1 = y + height;
-    sprite.z1 = SPRITE_Z;
-    sprite.u1 = srcRight;
-    sprite.v1 = srcBottom;
-    sprite.color = color;
-    x1_grPutSpr(packet, &sprite, 0);
+    (void)packet;
+    menuSprite(x, y, x + width, y + height, srcLeft, srcTop, srcRight, srcBottom, &x1_menuNeutralGray);
 }
 
 /* Same as menuStatSprite, with the colour taken from rgba. */
 void x1_menuStatSpriteRGB(GrPacket *packet, int x, int y, int width, int height, int srcX, int srcY,
                        const MenuRGBA *rgba) {
-    GrSprite sprite;
-
-    sprite.x0 = x;
-    sprite.y0 = y;
-    sprite.z0 = SPRITE_Z;
-    sprite.x1 = x + width;
-    sprite.y1 = y + height;
-    sprite.z1 = SPRITE_Z;
-    sprite.u0 = srcX;
-    sprite.u1 = srcX + width + 1;
-    sprite.v0 = srcY;
-    sprite.v1 = srcY + height + 1;
-    sprite.color.rgba = *rgba;
-    x1_grPutSpr(packet, &sprite, 0);
+    (void)packet;
+    menuSprite(x, y, x + width, y + height, srcX, srcY, srcX + width + 1, srcY + height + 1, rgba);
 }
 
 /* Same as menuStatSprite2, with the colour taken from rgba. */
 void x1_menuStatSprite2RGB(GrPacket *packet, int x, int y, int width, int height, int srcLeft, int srcTop, int srcRight,
                         int srcBottom, const MenuRGBA *rgba) {
-    GrSprite sprite;
-
-    sprite.u0 = srcLeft;
-    sprite.v0 = srcTop;
-    sprite.x0 = x;
-    sprite.y0 = y;
-    sprite.z0 = SPRITE_Z;
-    sprite.x1 = x + width;
-    sprite.y1 = y + height;
-    sprite.z1 = SPRITE_Z;
-    sprite.u1 = srcRight;
-    sprite.v1 = srcBottom;
-    /* The colour is copied as four bytes, since the caller's record may be unaligned. */
-    __builtin_memcpy(&sprite.color, rgba, 4);
-    x1_grPutSpr(packet, &sprite, 0);
+    (void)packet;
+    menuSprite(x, y, x + width, y + height, srcLeft, srcTop, srcRight, srcBottom, rgba);
 }
 
-/* dataXtxFileGet's record: only the texture id at +0x4 is read here. */
-extern int *x1_dataXtxFileGet(int index);
-extern void x1_xglPacketTextureTrans(int textureId);
-
-/* Transfers the texture from xtx entry 1 and flushes the texture cache. */
-void x1_menuTexTrans(void) {
-    GrPacket packet;
-
-    x1_xglPacketTextureTrans(x1_dataXtxFileGet(1)[1]);
-    x1_grGpInit(&packet);
-    x1_grGsRegSet(&packet, SCE_GS_TEXFLUSH, 1);
-    x1_grPacketSend(&packet);
-}
-
-/* Transfers the texture from xtx entry 0 and flushes the texture cache. */
-void x1_menuStatTexTrans(void) {
-    GrPacket packet;
-
-    x1_xglPacketTextureTrans(x1_dataXtxFileGet(0)[1]);
-    x1_grGpInit(&packet);
-    x1_grGsRegSet(&packet, SCE_GS_TEXFLUSH, 1);
-    x1_grPacketSend(&packet);
-}
-
-/* Defined in src/ov01/gr_gp_init.c. The six *EnvMake callers pass their packet
- * parameter as void *, which converts here. */
-extern void x1_GS_REG_SET(GrPacket *packet, long long register_id, long long control);
+/* The status texture files of data_unit_org_get.c, in the order of its xtxFile table (0 the
+ * status sheet, 1 the menu sheet, 2 the cursors), and the addresses of their texture windows
+ * and palettes. */
+extern char x1_unitOrgDataYamamotoStatStatXtxText[32];
+extern char x1_unitOrgDataYamamotoStatManuXtxText[32];
 extern unsigned short x1_dataXtxAdrGet(int index);
 
 /*
- * The six *EnvMake functions below write one GIF packet each. The GS registers
- * and packed words are written as numbers:
- * - 0xE is the GIF A+D descriptor; its word is the GIFtag (NLOOP 5 for the five
- *   register writes that follow, EOP set, NREG 1);
- * - 0x06 TEX0_1: tbp0 is the texture base, tbp1 << 37 the CLUT base (CBP); the
- *   constant carries the buffer width, pixel formats, size and function bits;
- * - 0x42 ALPHA_1 (blend equation; menuFontEnvMake uses 0x44, the others 0),
- *   0x47 TEST_1 (0x3000D: alpha test on, depth test on), 0x08 CLAMP_1 and
- *   0x14 TEX1_1 both 0.
- * The dataXtxAdrGet indices select which texture/CLUT pair each environment
- * binds.
+ * Uploads the status texture file index into the texture area, which the texture bases of
+ * the *EnvMake functions then read. The original sent the set's rectangles with
+ * xglPacketTextureTrans and flushed the texture cache. The port opens the twin of the set for
+ * the buffer the file was read to, and the draws that follow take their pictures from it.
+ */
+static void menuSheetUpload(int index, const char *path) {
+    void *buffer = x1_dataXtxFileAdrGet(index);
+
+    if (buffer == 0) {
+        return;
+    }
+    if (x1_picture_set_path(buffer) == 0 || strcmp(x1_picture_set_path(buffer), path) != 0) {
+        x1_picture_set_load(buffer, path);
+    }
+    menuDraw.sheet = buffer;
+}
+
+/* Transfers the menu sheet (xtx entry 1). */
+void x1_menuTexTrans(void) {
+    menuSheetUpload(1, x1_unitOrgDataYamamotoStatManuXtxText);
+}
+
+/* Transfers the status sheet (xtx entry 0). */
+void x1_menuStatTexTrans(void) {
+    menuSheetUpload(0, x1_unitOrgDataYamamotoStatStatXtxText);
+}
+
+/*
+ * The six *EnvMake functions below wrote one register block each: the texture window at the
+ * texture base of one dataXtxAdrGet index read as 8-bit indices through the palette of
+ * another, 1024 by 256 texels with a buffer width of 16, the texture's alpha in use; the
+ * blend (menuFontEnvMake mixes (Cs - Cd) * As + Cd, the others draw opaque); the test setting
+ * 0x3000D; no filter and the repeat mode of both axes. The packet argument is not used.
  */
 
 void x1_menuEnvMake(void *packet) {
-    unsigned short tbp0 = x1_dataXtxAdrGet(0xD);
-    unsigned short tbp1 = x1_dataXtxAdrGet(0xE);
-
-    x1_GS_REG_SET(packet, 0xE, 0x1000000000008005LL);
-    x1_GS_REG_SET(packet, 0x6, tbp0 | ((long long)tbp1 << 37) | 0x2000000629340000LL);
-    x1_GS_REG_SET(packet, 0x42, 0);
-    x1_GS_REG_SET(packet, 0x47, 0x3000D);
-    x1_GS_REG_SET(packet, 0x8, 0);
-    x1_GS_REG_SET(packet, 0x14, 0);
+    (void)packet;
+    menuDrawEnv(x1_dataXtxAdrGet(0xD), x1_dataXtxAdrGet(0xE), MENU_BLEND_OPAQUE);
 }
 
 void x1_menuStatEnvMake(void *packet) {
-    unsigned short tbp0 = x1_dataXtxAdrGet(0);
-    unsigned short tbp1 = x1_dataXtxAdrGet(3);
-
-    x1_GS_REG_SET(packet, 0xE, 0x1000000000008005LL);
-    x1_GS_REG_SET(packet, 0x6, tbp0 | ((long long)tbp1 << 37) | 0x2000000629340000LL);
-    x1_GS_REG_SET(packet, 0x42, 0);
-    x1_GS_REG_SET(packet, 0x47, 0x3000D);
-    x1_GS_REG_SET(packet, 0x8, 0);
-    x1_GS_REG_SET(packet, 0x14, 0);
+    (void)packet;
+    menuDrawEnv(x1_dataXtxAdrGet(0), x1_dataXtxAdrGet(3), MENU_BLEND_OPAQUE);
 }
 
 void x1_menuFaceEnvMake(void *packet) {
-    unsigned short tbp0 = x1_dataXtxAdrGet(0x8);
-    unsigned short tbp1 = x1_dataXtxAdrGet(0x9);
-
-    x1_GS_REG_SET(packet, 0xE, 0x1000000000008005LL);
-    x1_GS_REG_SET(packet, 0x6, tbp0 | ((long long)tbp1 << 37) | 0x2000000629340000LL);
-    x1_GS_REG_SET(packet, 0x42, 0);
-    x1_GS_REG_SET(packet, 0x47, 0x3000D);
-    x1_GS_REG_SET(packet, 0x8, 0);
-    x1_GS_REG_SET(packet, 0x14, 0);
+    (void)packet;
+    menuDrawEnv(x1_dataXtxAdrGet(0x8), x1_dataXtxAdrGet(0x9), MENU_BLEND_OPAQUE);
 }
 
 void x1_menuATBEnvMake(void *packet) {
-    unsigned short tbp0 = x1_dataXtxAdrGet(4);
-    unsigned short tbp1 = x1_dataXtxAdrGet(7);
-
-    x1_GS_REG_SET(packet, 0xE, 0x1000000000008005LL);
-    x1_GS_REG_SET(packet, 0x6, tbp0 | ((long long)tbp1 << 37) | 0x2000000629340000LL);
-    x1_GS_REG_SET(packet, 0x42, 0);
-    x1_GS_REG_SET(packet, 0x47, 0x3000D);
-    x1_GS_REG_SET(packet, 0x8, 0);
-    x1_GS_REG_SET(packet, 0x14, 0);
+    (void)packet;
+    menuDrawEnv(x1_dataXtxAdrGet(4), x1_dataXtxAdrGet(7), MENU_BLEND_OPAQUE);
 }
 
 void x1_menuFontEnvMake(void *packet) {
-    unsigned short tbp0 = x1_dataXtxAdrGet(0xB);
-    unsigned short tbp1 = x1_dataXtxAdrGet(0xC);
-
-    x1_GS_REG_SET(packet, 0xE, 0x1000000000008005LL);
-    x1_GS_REG_SET(packet, 0x6, tbp0 | ((long long)tbp1 << 37) | 0x2000000629340000LL);
-    x1_GS_REG_SET(packet, 0x42, 0x44);
-    x1_GS_REG_SET(packet, 0x47, 0x3000D);
-    x1_GS_REG_SET(packet, 0x8, 0);
-    x1_GS_REG_SET(packet, 0x14, 0);
+    (void)packet;
+    menuDrawEnv(x1_dataXtxAdrGet(0xB), x1_dataXtxAdrGet(0xC), MENU_BLEND_NORMAL);
 }
 
 void x1_menuStatIconEnvMake(void *packet) {
-    unsigned short tbp0 = x1_dataXtxAdrGet(0);
-    unsigned short tbp1 = x1_dataXtxAdrGet(1);
-
-    x1_GS_REG_SET(packet, 0xE, 0x1000000000008005LL);
-    x1_GS_REG_SET(packet, 0x6, tbp0 | ((long long)tbp1 << 37) | 0x2000000629340000LL);
-    x1_GS_REG_SET(packet, 0x42, 0);
-    x1_GS_REG_SET(packet, 0x47, 0x3000D);
-    x1_GS_REG_SET(packet, 0x8, 0);
-    x1_GS_REG_SET(packet, 0x14, 0);
+    (void)packet;
+    menuDrawEnv(x1_dataXtxAdrGet(0), x1_dataXtxAdrGet(1), MENU_BLEND_OPAQUE);
 }
 
-/* Sets TEX0_1 for the ATB texture with the CLUT of palette 0, 1 or, for any other value, 2. */
+/* Selects the palette of the ATB window: palette 0, 1 or, for any other value, 2. */
 void x1_menuATBEnvPalSet(GrPacket *packet, int palette) {
-    unsigned short tbp;
     unsigned short cbp;
 
-    tbp = x1_dataXtxAdrGet(4);
+    (void)packet;
     if (palette == 0) {
         cbp = x1_dataXtxAdrGet(5);
     } else if (palette == 1) {
@@ -3599,8 +3533,21 @@ void x1_menuATBEnvPalSet(GrPacket *packet, int palette) {
     } else {
         cbp = x1_dataXtxAdrGet(10);
     }
-    x1_grGsRegSet(packet, SCE_GS_TEX0_1,
-               (unsigned long long)tbp | ((unsigned long long)cbp << 37) | 0x2000000629340000ULL);
+    menuDraw.base = x1_dataXtxAdrGet(4) - X1_BATTLE_UI_SET_AREA;
+    menuDraw.palette = cbp - X1_BATTLE_UI_SET_AREA;
+}
+
+/* The blend of the draws that follow, as the original's write of the blend register set it:
+ * the code and, for a blend with a constant, the constant. */
+static void menuDrawBlend(unsigned int code, unsigned int fix) {
+    menuDraw.blendCode = code;
+    menuDraw.blendFix = fix;
+}
+
+/* The filter of the draws that follow, as the write of the filter register set it (0x60:
+ * filtered when enlarged and when reduced, 0: not filtered). */
+static void menuDrawFilter(int linear) {
+    menuDraw.linear = linear;
 }
 
 const signed char x1_menu0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyzText[232] =
@@ -3835,7 +3782,6 @@ static int menuSel;
 
 static int menuSelCnt;
 
-static int sSp[8];
 
 static Vector4 cPoint[4];
 

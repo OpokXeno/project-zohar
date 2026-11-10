@@ -5,27 +5,44 @@
 #include "main/xgl_jpeg.h"
 #include "main/xgl_packet.h"
 #include "main/xgl_2.h"
-#include "main/xgl_prim_add.h"
+#include "x1_battle_ui.h"
+#include "x1_boot.h"
+#include "x1_field_screens.h"
+#include "x1_frame.h"
+#include "x1_picture.h"
+#include "x1_window.h"
+#include "zohar/zr.h"
 
+/*
+ * The print module of the menus: windows, sprites of the window texture, numbers, tag text,
+ * lines, ribbons and circles, queued behind the font's text and drawn when the font queue is
+ * flushed.
+ *
+ * The original built hardware packets in the work area of the font's draw cursor. The port
+ * draws the same primitives into the frame the cursor carries, through the 2D interface of
+ * the render services: the same corners, colors, texture rectangles, tests, blend and order.
+ * Positions stay in the original's drawing space, where the picture starts at (1792, 1824)
+ * and positions have 4 fraction bits. x1_screen_vertex takes the origin out.
+ */
+
+#ifndef NULL
 #define NULL ((void *)0)
+#endif
 
 #define SPRITE_UV(u, v, width, height) {(u), (v), (width), (height)}
-
-/* EE scratchpad RAM base, used for VIF1 direct-mode packets. */
-#define END_PRINT_SCRATCHPAD ((void *)SCRATCHPAD_BASE)
 
 /* Size of the screen the print routines clip to. */
 #define END_PRINT_SCREEN_WIDTH 512
 #define END_PRINT_SCREEN_HEIGHT 448
 
-/* GS primitive coordinates are 12.4 fixed point; screen (0, 0) sits at
- * (0x700, 0x720) minus half a pixel. */
-#define END_PRINT_GS_ORIGIN_X 0x700
-#define END_PRINT_GS_ORIGIN_Y 0x720
-#define END_PRINT_GS_OFFSET_X (END_PRINT_GS_ORIGIN_X * 16 - 8)
-#define END_PRINT_GS_OFFSET_Y (END_PRINT_GS_ORIGIN_Y * 16 - 8)
+/* Positions have 4 fraction bits. Pixel (0, 0) of the picture is at (0x700, 0x720) of the
+ * drawing space, and a pixel's corner lies half a pixel before its centre. */
+#define END_PRINT_SPACE_ORIGIN_X 0x700
+#define END_PRINT_SPACE_ORIGIN_Y 0x720
+#define END_PRINT_SPACE_OFFSET_X (END_PRINT_SPACE_ORIGIN_X * 16 - 8)
+#define END_PRINT_SPACE_OFFSET_Y (END_PRINT_SPACE_ORIGIN_Y * 16 - 8)
 
-/* GS Z buffer values are 24 bits. */
+/* Depths have 24 bits. */
 #define END_PRINT_DEPTH_MASK 0xFFFFFF
 
 /* Window frame: 3 pixel border pieces (win_uv[0..7]) around interior tiles of
@@ -35,43 +52,6 @@
 #define WINDOW_TILE_SIZE 128
 #define WINDOW_BORDER_PIECES 8
 #define WINDOW_INTERIOR_UV 8
-
-/* GIF tag: low word is NLOOP | EOP, high word is NREG | PRIM | PRE; the third
- * word lists the registers (4 bits each). */
-#define GIF_NREG_1 0x10000000
-/* PRE set, PRIM = type | IIP/TME/ABE/AA/FST bits as noted. */
-#define GIF_HI_SPRITE_TEX_NREG5 0x50AB4000 /* sprite, TME, ABE, FST */
-#define GIF_HI_SPRITE_TEX_NREG4 0x40AB4000
-#define GIF_HI_SPRITE_PLAIN_NREG4 0x40834000 /* sprite, FST */
-#define GIF_HI_TRISTRIP_TEX_NREG3 0x30AE4000 /* tristrip, IIP, TME, ABE, FST */
-#define GIF_HI_TRISTRIP_ST_NREG3 0x302A4000  /* tristrip, TME, ABE (ST coordinates) */
-#define GIF_HI_TRISTRIP_RIBBON 0x20A64000    /* tristrip, IIP, ABE, FST */
-#define GIF_HI_LINESTRIP 0x20654000          /* linestrip, IIP, ABE, AA */
-#define GIF_HI_POINT 0x20204000              /* point, ABE */
-#define GIF_HI_TRIFAN 0x2026C000             /* trifan, IIP, ABE */
-#define GIF_REGS_RGBAQ_XYZ2 0x51
-#define GIF_REGS_RGBAQ_UV_XYZ2 0x531
-#define GIF_REGS_RGBAQ_ST_XYZ2 0x521
-#define GIF_REGS_UV_XYZ2_X2 0x5353
-#define GIF_REGS_RGBAQ_UV_XYZ2_UV_XYZ2 0x53531
-#define GIF_REGS_AD_RGBAQ_XYZ2_X2 0x551E
-
-/* SCE_GS_FRAME_1 / BITBLTBUF buffer-width field = 8 (512 pixels). */
-#define GS_BUFFER_WIDTH_512 0x80000
-/* SCE_GS_ZBUF_1: ZMSK, Z buffer writes disabled. */
-#define GS_ZBUF_ZMSK (1ULL << 32)
-
-/* SCE_GS_ALPHA_1 value:(Cs - Cd) * As + Cd. */
-#define GS_ALPHA_BLEND 0x44
-/* SCE_GS_TEST_1 values. */
-#define GS_TEST_ANEQ_ZGEQUAL 0x5000D          /* alpha test NOTEQUAL, Z test GEQUAL */
-#define GS_TEST_ANEQ_ZGEQUAL_AFAIL_ZB 0x5200D /* same, failed pixels still write Z */
-#define GS_TEST_ANEQ_ZALWAYS 0x3000D          /* alpha test NOTEQUAL, Z test ALWAYS */
-#define GS_TEST_ZALWAYS 0x30000               /* alpha test off, Z test ALWAYS */
-#define GS_TEST_COLOR_ONLY 0x31001            /* ATST NEVER, failed pixels write color only */
-#define GS_TEST_Z_ONLY 0x32001                /* ATST NEVER, failed pixels write Z only */
-#define GS_CLAMP_PRINT 0x3FFFF0
-#define GS_CLAMP_PRINT_BACK 0x7FDFF0
 
 /* UV-table high byte already shifted: base values of the packed uv word. */
 #define TAG_UV_UPPER_A ((END_PRINT_UV_TAG << 8) + 0)
@@ -87,12 +67,34 @@
 #define PRINT_NUMBER_STYLE_MASK 0xF
 #define PRINT_NUMBER_RIGHT_ALIGN 0x10
 
-/* CLUT addresses (uv_clut) passed to endPrintInfoSet by the text/number and window printers. */
+/* Palette addresses (uv_clut) passed to endPrintInfoSet by the text/number and window printers.
+ * They are word addresses of texture memory: the palette's block is the address >> 6. */
 #define CLUT_TAG_NUM 0xFDB00
 #define CLUT_WINDOW 0xFDE00
 
-/* GS VRAM offset added to a window texture entry's vramAddress. */
-#define WINDOW_TEX_VRAM_BASE 0xF0000
+/* The window texture as endPrintInfoSet reads it: 8-bit indices from block 0 of the window
+ * texture area, 1024 texels a row. With palette address 0 it reads the area as 32-bit pixels
+ * in rows of 128, which is where a save thumbnail lies. */
+#define WINDOW_TEXTURE_BUFFER_WIDTH 16
+#define THUMBNAIL_TEXTURE_BUFFER_WIDTH 2
+
+/* A save thumbnail: 128 by 112 pixels. Its sprite shows texels (0, 0) to (128, 102) on 128
+ * by 94 pixels of the screen. */
+#define THUMBNAIL_WIDTH 128
+#define THUMBNAIL_HEIGHT 112
+#define THUMBNAIL_SPRITE_U 128
+#define THUMBNAIL_SPRITE_V 102
+#define THUMBNAIL_SPRITE_WIDTH 128
+#define THUMBNAIL_SPRITE_HEIGHT 94
+
+/* A JPEG picture decoded by endDecodeJpeg: the whole screen. */
+#define JPEG_PICTURE_WIDTH 512
+#define JPEG_PICTURE_HEIGHT 448
+
+/* The capture slot that stands for the original's back buffer: the picture buffer that
+ * endPrintDirectFrameCopy copied the screen to, that DrawBackSet drew into and that the back
+ * sprites read. */
+#define END_PRINT_CAPTURE_BACK X1_FRAME_CAPTURE_END_BACK
 
 /* Tag text: a leading byte 1 right-aligns the string (the loop first measures
  * it), byte 3 is followed by a custom advance in pixels, a space advances 8. */
@@ -100,15 +102,7 @@
 #define TAG_TEXT_ADVANCE_CODE 3
 #define TAG_TEXT_SPACE_WIDTH 8
 
-typedef struct EndPrintRenderState {
-    unsigned char unmodeled_00[4];
-    short scissor_width;  /* +0x04 */
-    short scissor_height; /* +0x06 */
-    unsigned char unmodeled_08[0x0c];
-    unsigned short draw_back_value; /* +0x14 */
-    unsigned char unmodeled_16[0x0a];
-    unsigned short draw_back_reset_value; /* +0x20 */
-} EndPrintRenderState;
+#define PRINT_COLOR(c) x1_screen_rgba((c)[0], (c)[1], (c)[2], (c)[3])
 
 typedef struct SpriteUv {
     short u;      /* +0x00 */
@@ -117,13 +111,10 @@ typedef struct SpriteUv {
     short height; /* +0x06 */
 } SpriteUv;
 
-/*
- * uv_clut: a fixed table of UV/CLUT entries; only the CLUT id at +0x04 of
- * each 8-byte entry is read here.
- */
+/* uv_clut: the UV table of each END_PRINT_UV_ value and the address of its palette. */
 typedef struct UvClutEntry {
-    const SpriteUv *uv; /* +0x00 */
-    int clut;           /* +0x04 */
+    const SpriteUv *uv;
+    int clut;
 } UvClutEntry;
 
 typedef struct PrintPointInfo {
@@ -133,6 +124,8 @@ typedef struct PrintPointInfo {
     unsigned char color[4]; /* +0x08..+0x0b */
 } PrintPointInfo;
 
+/* The circle of PrintCircle and endPrintDirectCircle (menu_para_pt_rate_get.c names the same
+ * record DirectCircle). */
 typedef struct PrintCircleInfo {
     short x;                     /* +0x00 */
     short y;                     /* +0x02 */
@@ -144,24 +137,17 @@ typedef struct PrintCircleInfo {
 } PrintCircleInfo;
 
 /*
- * The JPEG-decode setup context: only the fields endDecodeJpeg itself
- * reads or writes are named. +0x10/+0x14 are filled from the source and
- * destination words already stored at +0x30/+0x34, and +0x20..+0x27 is
- * cleared before the decode call; the rest of the struct is untouched
- * here.
+ * endDecodeJpeg's record: a decode request of the JPEG coder, set up here for a picture of
+ * the whole screen from source into destination. destination receives 32-bit pixels.
  */
 typedef struct EndDecodeJpegContext {
-    unsigned char unmodeled_00[8]; /* +0x00..+0x07 */
-    short width;                   /* +0x08 */
-    short height;                  /* +0x0a */
-    unsigned char unmodeled_0c[4]; /* +0x0c..+0x0f */
-    int decodeSource;              /* +0x10 */
-    int decodeDestination;         /* +0x14 */
-    unsigned char unmodeled_18[8]; /* +0x18..+0x1f */
-    short decodeParam[4];          /* +0x20..+0x27 */
-    unsigned char unmodeled_28[8]; /* +0x28..+0x2f */
-    int source;                    /* +0x30 */
-    int destination;               /* +0x34 */
+    unsigned char unmodeled_00[8];
+    short width;
+    short height;
+    unsigned char unmodeled_0c[4];
+    JpegDecodeControl decode;
+    unsigned char *source;
+    unsigned char *destination;
 } EndDecodeJpegContext;
 
 typedef struct PrintTagFontInfo {
@@ -182,23 +168,7 @@ typedef struct PrintNumberInfo {
     unsigned short flags;   /* +0x12 */
 } PrintNumberInfo;
 
-/* One image of the window texture file, sent by endPrintWinTexLoad. */
-typedef struct WindowTexEntry {
-    /* +0x00: low half the width in pixels (TRXREG RRW), high half the
-     * buffer width and pixel format (BITBLTBUF DBW | DPSM << 8). */
-    unsigned int widthAndBufferFormat;
-    unsigned int height;      /* +0x04: TRXREG RRH */
-    unsigned int vramAddress; /* +0x08 */
-    int size;                 /* +0x0c */
-    int dataOffset;           /* +0x10 */
-} WindowTexEntry;
-
-typedef struct WindowTexDirectory {
-    unsigned char unmodeled_00[8]; /* +0x00..+0x07 */
-    int entryCount;                /* +0x08 */
-    int entryOffset;               /* +0x0c */
-} WindowTexDirectory;
-
+/* A point of PrintLine2 and endPrintDirectLine, in the drawing space. */
 typedef struct PrintLinePoint {
     int x;                          /* +0x00 */
     int y;                          /* +0x04 */
@@ -216,12 +186,13 @@ typedef struct PrintRect {
     short height; /* +0x0a */
 } PrintRect;
 
+/* A save thumbnail: x1_image is its 128 by 112 pixels, RGBA, alpha on the original scale. */
 typedef struct PrintThumbnailInfo {
     short x;                       /* +0x00 */
     short y;                       /* +0x02 */
     int depth;                     /* +0x04 */
     unsigned char unmodeled_08[4]; /* +0x08..+0x0b */
-    const void *x1_image;             /* +0x0c */
+    const void *x1_image;          /* +0x0c */
 } PrintThumbnailInfo;
 
 typedef struct PrintBackQuadVertex {
@@ -247,6 +218,7 @@ typedef struct PrintBackSpriteInfo {
     short v;                /* +0x12 */
 } PrintBackSpriteInfo;
 
+/* endPrintJpeg's record: x1_image is a picture decoded by endDecodeJpeg, 512 by 448 pixels. */
 typedef struct PrintJpegInfo {
     short x;                          /* +0x00 */
     short y;                          /* +0x02 */
@@ -256,7 +228,7 @@ typedef struct PrintJpegInfo {
     short offsetX;                    /* +0x0c */
     short offsetY;                    /* +0x0e */
     unsigned char unmodeled_10[0x24]; /* +0x10..+0x33 */
-    const unsigned char *x1_image;       /* +0x34 */
+    const unsigned char *x1_image;    /* +0x34 */
 } PrintJpegInfo;
 
 enum { QUAD_X, QUAD_Y, QUAD_DEPTH };
@@ -309,25 +281,27 @@ typedef struct EtherLineEndpoint {
     unsigned char unmodeled_14[12];
 } EtherLineEndpoint;
 
-extern EndPrintRenderState x1_sRender;
-extern void (*func_tbl_4[])(FontDrawCursor *context, int param);
-extern FontExtFunc func_tbl2_5[];
+/* The tests the print primitives were drawn with. The alpha test of most is "alpha greater
+ * than 0" with the depth test "greater or equal". */
+typedef enum PrintTest {
+    PRINT_TEST_ALPHA_DEPTH,        /* alpha > 0, depth >= */
+    PRINT_TEST_ALPHA_DEPTH_KEEP_Z, /* the same, a pixel that fails the alpha test still writes depth */
+    PRINT_TEST_ALPHA,              /* alpha > 0, every depth */
+    PRINT_TEST_NONE,               /* every pixel */
+    PRINT_TEST_COLOR_ONLY,         /* every pixel writes color and alpha only */
+    PRINT_TEST_DEPTH_ONLY,         /* every pixel writes depth only */
+    PRINT_TEST_DEPTH               /* every alpha, depth >= */
+} PrintTest;
 
-extern void sceVif1PkAddDirectDataN(XglPacket *packet, const void *data, int count);
 extern void x1_eMessageSpriteReset(void);
+unsigned char *x1_WindowTexAddrGet(int index);
+void x1_endPrintExtFuncPack(void (*func)(FontDrawCursor *context, void *param), void *param);
+
 static void endPrintInfoSet(FontDrawCursor *context, int clut, int flag);
 static void subPrintSprite(FontDrawCursor *context, PrintSpriteInfo *sprite);
 static void subPrintLine(FontDrawCursor *context, PrintPointInfo *line);
 static void subPrintRibbon(FontDrawCursor *context, PrintPointInfo *ribbon);
-extern void sceVif1PkCnt(XglPacket *packet, int count);
-extern void sceVif1PkOpenDirectHLCode(XglPacket *packet, int mode);
-extern void sceVif1PkCloseDirectHLCode(XglPacket *packet);
-
-static void PrintCircleCore(XglPacket *packet, void *buffer, PrintCircleInfo *circle);
-
-extern void x1_endSpriteSet(PrintSpriteInfo *sprite, int flags);
-extern WindowTexDirectory *x1_WindowTexAddrGet(int index);
-extern void sceVif1PkAddDataN(XglPacket *packet, const void *data, int count);
+static void PrintCircleCore(ZrFrame *frame, PrintCircleInfo *circle);
 
 static const SpriteUv cur_uv[4] = {SPRITE_UV(0, 192, 16, 16), SPRITE_UV(64, 160, 16, 16), SPRITE_UV(0, 176, 16, 16),
                                    SPRITE_UV(64, 176, 16, 16)};
@@ -474,28 +448,143 @@ static PrintFuncEntry PrintFunc[PRINT_FUNC_MAX + 1];
 
 static PrintFuncEntry *pPrintFuncTop;
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
- * same section. */
-static u64 ePrintEnv_0[12];
+/* The texture of the textured draws since the last endPrintInfoSet: an image of the window
+ * texture read through the palette that the draw named, with the place of its first texel in
+ * the window. Null when the twin of the set has no such picture: the textured draws are then
+ * left out. */
+static struct {
+    int textured;
+    ZrImage *image;
+    int left, top, width, height;
+} sTexture;
 
-static u64 ThumImageEnv_1[12];
+/* The buffer whose set FontTexChange put into the window texture area, or null for the
+ * window texture of WindowTexAddrGet(0) that the font reloads. */
+static const void *sWindowBuffer;
 
-static u64 ThumDrawEnv_2[24];
+/* The clip rectangle that ScissorSet left, in pixels. The original set the hardware's clip,
+ * which stayed until ScissorReset or the next frame. */
+static struct {
+    int enabled;
+    short x, y, width, height;
+} sScissor;
 
-static u64 Env_3[12];
+/* The back buffer was last drawn into by DrawBackSet (the auxiliary target holds it), not
+ * copied by endPrintDirectFrameCopy (the capture slot holds it). */
+static int sBackInAux;
 
-static u64 sJpegEnv00_7[16];
+/* The state of a print draw. The blend of every print primitive is (Cs - Cd) * As + Cd. Depth
+ * is written where the tests pass. */
+static void print_state(ZrState *state, PrintTest test) {
+    zr_state_default(state);
+    state->blend = ZR_BLEND_NORMAL;
+    state->alpha_test = ZR_ATEST_GREATER;
+    state->alpha_ref = 0;
+    state->alpha_fail = ZR_AFAIL_KEEP;
+    state->depth_test = ZR_DEPTH_GEQUAL;
+    state->depth_write = 1;
+    switch (test) {
+    case PRINT_TEST_ALPHA_DEPTH: break;
+    case PRINT_TEST_ALPHA_DEPTH_KEEP_Z: state->alpha_fail = ZR_AFAIL_DEPTH_ONLY; break;
+    case PRINT_TEST_ALPHA: state->depth_test = ZR_DEPTH_ALWAYS; break;
+    case PRINT_TEST_NONE:
+        state->alpha_test = ZR_ATEST_ALWAYS;
+        state->depth_test = ZR_DEPTH_ALWAYS;
+        break;
+    case PRINT_TEST_COLOR_ONLY:
+        state->alpha_test = ZR_ATEST_NEVER;
+        state->alpha_fail = ZR_AFAIL_COLOR_ONLY;
+        state->depth_test = ZR_DEPTH_ALWAYS;
+        break;
+    case PRINT_TEST_DEPTH_ONLY:
+        state->alpha_test = ZR_ATEST_NEVER;
+        state->alpha_fail = ZR_AFAIL_DEPTH_ONLY;
+        state->depth_test = ZR_DEPTH_ALWAYS;
+        break;
+    case PRINT_TEST_DEPTH: state->alpha_test = ZR_ATEST_ALWAYS; break;
+    }
+    /* The mask follows the written alpha. The render services map that only for draws without
+     * an alpha test, and the print draws write alpha 128 or more where they draw, so the
+     * others set it. */
+    state->mask_write = state->alpha_test == ZR_ATEST_ALWAYS ? ZR_MASK_FROM_ALPHA : ZR_MASK_SET;
+    state->texture_function = ZR_TFX_MODULATE;
+    state->texture_alpha = 1;
+    state->filter_linear = 0;
+    /* The texture coordinates repeat. */
+    state->clamp_u = state->clamp_v = 0;
+    if (sScissor.enabled) {
+        state->scissor_enable = 1;
+        state->scissor[0] = sScissor.x;
+        state->scissor[1] = sScissor.y;
+        state->scissor[2] = sScissor.width;
+        state->scissor[3] = sScissor.height;
+    }
+}
 
-static u64 JpegEnv01_8[20];
+/* Sets the state on frame, with the texture of the last endPrintInfoSet when textured. */
+static void print_state_set(ZrFrame *frame, PrintTest test, int textured) {
+    ZrState state;
 
-static u64 JpegEnv10_9[16];
+    print_state(&state, test);
+    if (textured && sTexture.image != 0) {
+        state.texture.kind = ZR_TEXTURE_IMAGE;
+        state.texture.image = sTexture.image;
+    }
+    zr_2d_set_state(frame, &state);
+}
 
-static u64 JpegEnv11_10[20];
+/* A vertex of the drawing space. u and v are texels of the window texture with 4 fraction
+ * bits. */
+static void print_vertex(Zr2dVertex *vertex, int x, int y, unsigned int z, uint32_t rgba, int u, int v) {
+    float s = 0.0f;
+    float t = 0.0f;
 
-/* The original direct-mode writers use EE scratchpad RAM. */
-#ifndef SCRATCHPAD_BASE
+    if (sTexture.image != 0) {
+        s = (float)(u - sTexture.left * 16) / (float)(sTexture.width * 16);
+        t = (float)(v - sTexture.top * 16) / (float)(sTexture.height * 16);
+    }
+    x1_screen_vertex(vertex, x, y, z, rgba, s, t);
+}
 
-#endif
+/* A textured sprite of the window texture between two corners of the drawing space. */
+static void print_sprite(ZrFrame *frame, int x0, int y0, int u0, int v0, int x1, int y1, int u1, int v1,
+                         unsigned int z, uint32_t rgba) {
+    Zr2dVertex corners[2];
+
+    if (sTexture.image == 0) {
+        return;
+    }
+    print_vertex(&corners[0], x0, y0, z, rgba, u0, v0);
+    print_vertex(&corners[1], x1, y1, z, rgba, u1, v1);
+    zr_2d_sprite(frame, corners);
+}
+
+/* An untextured rectangle between two corners of the drawing space. */
+static void print_rect(ZrFrame *frame, int x0, int y0, int x1, int y1, unsigned int z, uint32_t rgba) {
+    Zr2dVertex corners[2];
+
+    x1_screen_vertex(&corners[0], x0, y0, z, rgba, 0.0f, 0.0f);
+    x1_screen_vertex(&corners[1], x1, y1, z, rgba, 0.0f, 0.0f);
+    zr_2d_sprite(frame, corners);
+}
+
+/* The window texture of the current buffer, read through the palette at word address clut, or
+ * as 32-bit pixels for clut 0. */
+static void print_texture_select(int clut) {
+    const void *buffer = sWindowBuffer != NULL ? sWindowBuffer : x1_WindowTexAddrGet(0);
+
+    sTexture.left = sTexture.top = 0;
+    if (clut != 0) {
+        sTexture.image = x1_battle_ui_texture_at(buffer, 0, WINDOW_TEXTURE_BUFFER_WIDTH, X1_TEXTURE_FORMAT_INDEX_8,
+                                                 ((unsigned int)clut >> 6) - X1_BATTLE_UI_WINDOW_AREA, &sTexture.left,
+                                                 &sTexture.top, &sTexture.width, &sTexture.height);
+    } else {
+        sTexture.image =
+            x1_battle_ui_texture_at(buffer, 0, THUMBNAIL_TEXTURE_BUFFER_WIDTH, X1_TEXTURE_FORMAT_32,
+                                    X1_BATTLE_UI_NO_PALETTE, &sTexture.left, &sTexture.top, &sTexture.width,
+                                    &sTexture.height);
+    }
+}
 
 int x1_ePrintWHGet(void) {
     return 0;
@@ -507,51 +596,44 @@ void x1_endPrintInit(void) {
     x1_eMessageSpriteReset();
 }
 
-/* Sends each window texture of the directory at WindowTexAddrGet(0) to packet: a GS state block, then the data. */
+/*
+ * The original uploaded each rectangle of the window texture set in WindowTexAddrGet(0) into
+ * the window texture area. The port draws from the twin of the set, which WindowTexLoad opened
+ * for the buffer, so there is nothing to send.
+ */
 void x1_endPrintWinTexLoad(XglPacket *packet) {
-    int i;
-    WindowTexDirectory *directory;
-    WindowTexEntry *entry;
-    unsigned int x1_image;
-    unsigned int width;
-
-    i = 0;
-    directory = x1_WindowTexAddrGet(0);
-    entry = (WindowTexEntry *)((unsigned char *)directory + directory->entryOffset);
-    for (; i < directory->entryCount; i++, entry++) {
-        x1_image = entry->widthAndBufferFormat;
-        width = x1_image & 0xFFFF;
-        ePrintEnv_0[4] = ((u64)((entry->vramAddress + WINDOW_TEX_VRAM_BASE) >> 6) << 32) | ((u64)(x1_image >> 16) << 48);
-        ePrintEnv_0[8] = width | ((u64)entry->height << 32);
-        sceVif1PkCnt(packet, 0);
-        sceVif1PkAddDataN(packet, ePrintEnv_0, 24);
-        sceVif1PkRef(packet, (unsigned char *)directory + entry->dataOffset, entry->size, 0, 0, 0);
-    }
+    (void)packet;
 }
 
-/* Runs every queued print callback, then resets the queue and the message sprites. */
-static void PrintFlush(FontDrawCursor *context) {
+/* Runs every queued print callback, then resets the queue and the message sprites. The
+ * original's frame set-up opened the clip again at the start of every frame. */
+static void PrintFlush(FontDrawCursor *context, void *argument) {
     PrintFuncEntry *x1_cursor;
-    void (*func)(FontDrawCursor *context, int param);
-    int param;
+    void (*func)(FontDrawCursor *context, void *param);
+    void *param;
 
+    (void)argument;
+    sScissor.enabled = 0;
+    sWindowBuffer = NULL;
     x1_xglFontReloadTexture(context, 2);
     x1_cursor = PrintFunc;
-    do {
-        func = x1_cursor->func;
-        if (func == NULL)
-            break;
-        param = x1_cursor->param;
-        x1_cursor++;
-        func(context, param);
-    } while (1);
+    if (context->frame != NULL) {
+        do {
+            func = x1_cursor->func;
+            if (func == NULL)
+                break;
+            param = x1_cursor->param;
+            x1_cursor++;
+            func(context, param);
+        } while (1);
+    }
     x1_endPrintInit();
     x1_xglFontReloadTexture(context, 1);
     x1_eMessageSpriteReset();
 }
 
 /* Appends a deferred print callback and its parameter to the queue; resets the queue when it overflows. */
-void x1_endPrintExtFuncPack(void (*func)(FontDrawCursor *context, int param), int param) {
+void x1_endPrintExtFuncPack(void (*func)(FontDrawCursor *context, void *param), void *param) {
     PrintFuncEntry *entry;
 
     entry = pPrintFuncTop;
@@ -566,41 +648,18 @@ void x1_endPrintExtFuncPack(void (*func)(FontDrawCursor *context, int param), in
     entry->func = NULL;
 }
 
-/* Emits the GS state packet (texture, alpha, clamp and test) for a print; bit 0 of flag selects the CLUT texture. */
+/*
+ * The state of a print: blend (Cs - Cd) * As + Cd, repeating texture coordinates and the test
+ * "alpha greater than 0, depth greater or equal". Bit 0 of flag selects the window texture
+ * read through the palette at word address clut (32-bit pixels for clut 0); without it the
+ * primitives that follow are untextured.
+ */
 static void endPrintInfoSet(FontDrawCursor *context, int clut, int flag) {
-    u64 *command;
-    int count;
-    unsigned short useClut;
-
-    command = context->work.qwords + 2;
-    command[1] = SCE_GS_TEXFLUSH;
-    command[0] = 0;
-    command = context->work.qwords + 4;
-    command[0] = GS_ALPHA_BLEND;
-    command[1] = SCE_GS_ALPHA_1;
-    command = context->work.qwords + 6;
-    command[0] = GS_CLAMP_PRINT;
-    command[1] = SCE_GS_CLAMP_1;
-    command = context->work.qwords + 8;
-    count = 3;
-    useClut = flag & 1;
-    if (useClut) {
-        if (clut != 0) {
-            command[0] = ((u64)((unsigned int)clut >> 6) << 37) | 0x2000000629343C00ULL;
-        } else {
-            command[0] = 0x00000005DC00BC00ULL;
-        }
-        command[1] = SCE_GS_TEX0_1;
-        count = 4;
-        command += 2;
+    sTexture.textured = flag & 1;
+    if (sTexture.textured) {
+        print_texture_select(clut);
     }
-    command[0] = GS_TEST_ANEQ_ZGEQUAL;
-    count++;
-    command[1] = SCE_GS_TEST_1;
-    command = context->work.qwords;
-    command[0] = count + ((u64)GIF_NREG_1 << 32);
-    command[1] = GIF_REG_AD;
-    x1_xglPrimAddGifTagDirect(context->packet, command, count + 1);
+    print_state_set(context->frame, PRINT_TEST_ALPHA_DEPTH, sTexture.textured);
 }
 
 /* Fills the size, color and/or cell fields of a sprite, as selected by flags. */
@@ -608,8 +667,8 @@ void x1_endSpriteSet(PrintSpriteInfo *sprite, int flags) {
     unsigned int entry;
     const SpriteUv *table;
 
-    entry = ((const unsigned char *)&sprite->uv)[0];
-    table = uv_clut[((const unsigned char *)&sprite->uv)[1]].uv;
+    entry = sprite->uv & 0xFF;
+    table = uv_clut[(sprite->uv >> 8) & 0xFF].uv;
     if (flags & END_SPRITE_SET_SIZE) {
         sprite->width = table[entry].width;
         sprite->height = table[entry].height;
@@ -622,9 +681,9 @@ void x1_endSpriteSet(PrintSpriteInfo *sprite, int flags) {
     }
 }
 
-/* Emits one textured sprite's GIF packet from its uv cell, position, size and depth. */
+/* One textured sprite from its uv cell, position, size and depth. The texture rectangle is
+ * the cell's size, the sprite's own size can differ. */
 static void subPrintSprite(FontDrawCursor *context, PrintSpriteInfo *sprite) {
-    int *words;
     const SpriteUv *table;
     int uvLeft;
     int uvTop;
@@ -632,60 +691,42 @@ static void subPrintSprite(FontDrawCursor *context, PrintSpriteInfo *sprite) {
     int height;
     int left;
     int top;
+    int u;
+    int v;
 
-    words = context->work.words;
-    words[0] = GIF_TAG_EOP | 1;
-    words[1] = GIF_HI_SPRITE_TEX_NREG5;
-    words[2] = GIF_REGS_RGBAQ_UV_XYZ2_UV_XYZ2;
-    words[3] = 0;
     table = uv_clut[(sprite->uv >> 8) & 0xFF].uv;
     uvLeft = table[sprite->uv & 0xFF].u;
     uvTop = table[sprite->uv & 0xFF].v;
     width = table[sprite->uv & 0xFF].width;
     height = table[sprite->uv & 0xFF].height;
-    words = context->work.words + 4;
-    words[0] = sprite->color[0];
-    words[1] = sprite->color[1];
-    words[2] = sprite->color[2];
-    words[3] = sprite->color[3];
-    words = context->work.words + 8;
-    left = sprite->x * 16 + END_PRINT_GS_OFFSET_X;
-    top = sprite->y * 16 + END_PRINT_GS_OFFSET_Y;
-    words[0] = (uvLeft + width * sprite->column) * 16;
-    words[1] = (uvTop + height * sprite->row) * 16;
-    words[2] = 0;
-    words[3] = 0;
-    words[4] = left;
-    words[5] = top;
-    words[6] = sprite->depth & END_PRINT_DEPTH_MASK;
-    words[7] = 0;
-    words[8] = words[0] + width * 16;
-    words[9] = words[1] + height * 16;
-    words[10] = 0;
-    words[11] = 0;
-    words[12] = left + sprite->width * 16;
-    words[13] = top + sprite->height * 16;
-    words[14] = words[6];
-    words[15] = 0;
-    x1_xglPrimAddGifTagDirect(context->packet, context->work.qwords, 6);
+    left = sprite->x * 16 + END_PRINT_SPACE_OFFSET_X;
+    top = sprite->y * 16 + END_PRINT_SPACE_OFFSET_Y;
+    u = (uvLeft + width * sprite->column) * 16;
+    v = (uvTop + height * sprite->row) * 16;
+    print_sprite(context->frame, left, top, u, v, left + sprite->width * 16, top + sprite->height * 16, u + width * 16,
+                 v + height * 16, sprite->depth & END_PRINT_DEPTH_MASK, PRINT_COLOR(sprite->color));
 }
 
-/* The high byte of the packed UV word selects the CLUT on little-endian EE. */
-static void PrintSprite00(FontDrawCursor *context, PrintSpriteInfo *sprite) {
-    endPrintInfoSet(context, uv_clut[((const unsigned char *)&sprite->uv)[1]].clut, 1);
+/* A sprite of its uv cell, with the palette of the cell's table. */
+static void PrintSprite00(FontDrawCursor *context, void *param) {
+    PrintSpriteInfo *sprite = param;
+
+    endPrintInfoSet(context, uv_clut[(sprite->uv >> 8) & 0xFF].clut, 1);
     subPrintSprite(context, sprite);
 }
 
 /*
- * Emits a textured quad from four vertices. In origin-and-size mode the far
- * corners are derived first; both modes then convert positions to GS coordinates.
+ * A textured quad from four vertices, drawn as a strip. In origin-and-size mode the far
+ * corners are derived first. Both modes then convert the positions to the drawing space in
+ * the record itself, as the original did.
  */
-static void PrintSprite01(FontDrawCursor *context, PrintSpriteQuad *sprite) {
+static void PrintSprite01(FontDrawCursor *context, void *param) {
+    PrintSpriteQuad *sprite = param;
     int cornerU[4];
     int cornerV[4];
     const SpriteUv *table;
     unsigned int entry;
-    int *words;
+    Zr2dVertex strip[4];
     int i;
     unsigned char useDefaultColor;
 
@@ -707,6 +748,7 @@ static void PrintSprite01(FontDrawCursor *context, PrintSpriteQuad *sprite) {
         sprite->vertices[2].position[QUAD_X] = left + table[entry].width;
         sprite->vertices[1].position[QUAD_DEPTH] = quadDepth;
     }
+    /* fall through */
     case QUAD_MODE_CORNERS:
         useDefaultColor = sprite->flags & QUAD_FLAG_DEFAULT_COLOR;
         if (useDefaultColor) {
@@ -716,12 +758,12 @@ static void PrintSprite01(FontDrawCursor *context, PrintSpriteQuad *sprite) {
             }
         }
         for (i = 0; i < 4; i++) {
-            sprite->vertices[i].position[QUAD_X] = sprite->vertices[i].position[QUAD_X] * 16 + END_PRINT_GS_OFFSET_X;
-            sprite->vertices[i].position[QUAD_Y] = sprite->vertices[i].position[QUAD_Y] * 16 + END_PRINT_GS_OFFSET_Y;
+            sprite->vertices[i].position[QUAD_X] = sprite->vertices[i].position[QUAD_X] * 16 + END_PRINT_SPACE_OFFSET_X;
+            sprite->vertices[i].position[QUAD_Y] = sprite->vertices[i].position[QUAD_Y] * 16 + END_PRINT_SPACE_OFFSET_Y;
         }
         break;
     }
-    /* Texture corners in tristrip order: (u, v), (u, v + h), (u + w, v), (u + w, v + h). */
+    /* Texture corners in strip order: (u, v), (u, v + h), (u + w, v), (u + w, v + h). */
     cornerU[0] = table[entry].u * 16;
     cornerU[1] = cornerU[0];
     cornerU[3] = (table[entry].u + table[entry].width) * 16;
@@ -730,254 +772,142 @@ static void PrintSprite01(FontDrawCursor *context, PrintSpriteQuad *sprite) {
     cornerV[2] = cornerV[0];
     cornerV[3] = (table[entry].v + table[entry].height) * 16;
     cornerV[1] = cornerV[3];
-    words = context->work.words;
-    words[0] = GIF_TAG_EOP | 4;
-    words[1] = GIF_HI_TRISTRIP_TEX_NREG3;
-    words[2] = GIF_REGS_RGBAQ_UV_XYZ2;
-    words[3] = 0;
-    words += 4;
+    if (sTexture.image == 0) {
+        return;
+    }
     for (i = 0; i < 4; i++) {
-        words[0] = sprite->colors[i].red;
-        words[1] = sprite->colors[i].green;
-        words[2] = sprite->colors[i].blue;
-        words[3] = sprite->colors[i].alpha;
-        words += 4;
-        words[0] = cornerU[i];
-        words[1] = cornerV[i];
-        words[2] = 0;
-        words[3] = 0;
-        words += 4;
-        words[0] = sprite->vertices[i].position[QUAD_X];
-        words[1] = sprite->vertices[i].position[QUAD_Y];
-        words[2] = sprite->vertices[i].position[QUAD_DEPTH];
-        words[3] = 0;
-        words += 4;
+        print_vertex(&strip[i], sprite->vertices[i].position[QUAD_X], sprite->vertices[i].position[QUAD_Y],
+                     (unsigned int)sprite->vertices[i].position[QUAD_DEPTH],
+                     x1_screen_rgba(sprite->colors[i].red, sprite->colors[i].green, sprite->colors[i].blue,
+                                    sprite->colors[i].alpha),
+                     cornerU[i], cornerV[i]);
     }
-    x1_xglPrimAddGifTagDirect(context->packet, context->work.qwords, 13);
+    zr_2d_strip(context->frame, strip, 4);
 }
 
-/* Draws one point primitive at the point's position, with its color and depth. */
-static void PrintPoint(FontDrawCursor *context, PrintPointInfo *point) {
-    int *words;
-    int tagHigh;
-    int tagLow;
+/* One point at the point's position, with its color and depth: the pixel it covers. */
+static void PrintPoint(FontDrawCursor *context, void *param) {
+    PrintPointInfo *point = param;
+    int x;
+    int y;
 
     endPrintInfoSet(context, 0, 0);
-    tagLow = GIF_TAG_EOP | 1;
-    tagHigh = GIF_HI_POINT;
-    words = context->work.words;
-    words[0] = tagLow;
-    words[1] = tagHigh;
-    words[2] = GIF_REGS_RGBAQ_XYZ2;
-    words[3] = 0;
-    words = context->work.words + 4;
-    words[0] = point->color[0];
-    words[1] = point->color[1];
-    words[2] = point->color[2];
-    words[3] = point->color[3];
-    words = context->work.words + 8;
-    words[0] = point->x * 16 + END_PRINT_GS_OFFSET_X;
-    words[1] = point->y * 16 + END_PRINT_GS_OFFSET_Y;
-    words[2] = point->depth & END_PRINT_DEPTH_MASK;
-    words[3] = 0;
-    sceVif1PkAddDirectDataN(context->packet, context->work.qwords, 3);
+    x = point->x * 16 + END_PRINT_SPACE_OFFSET_X;
+    y = point->y * 16 + END_PRINT_SPACE_OFFSET_Y;
+    print_rect(context->frame, x, y, x + 16, y + 16, point->depth & END_PRINT_DEPTH_MASK, PRINT_COLOR(point->color));
 }
 
-/* Emits a line strip starting at line and ending at the first point whose depth is 0. */
+/* The points of a strip of PrintPointInfo points: up to the first whose depth is 0. */
+static int point_count(const PrintPointInfo *points) {
+    int count = 0;
+
+    while (points[count].depth != 0) {
+        count++;
+    }
+    return count;
+}
+
+/* A line strip from line through the last point before the first whose depth is 0. Every
+ * point takes the first point's depth. */
 static void subPrintLine(FontDrawCursor *context, PrintPointInfo *line) {
-    int *words;
-    PrintPointInfo *point;
-    PrintPointInfo *scan;
-    int count;
-    int qwords;
+    Zr2dVertex pair[2];
+    int count = point_count(line);
+    int i;
 
-    words = context->work.words;
-    count = 0;
-    scan = line + 1;
-    if (line->depth != 0) {
-        do {
-            count++;
-        } while ((scan++)->depth != 0);
+    for (i = 0; i < count; i++) {
+        pair[0] = pair[1];
+        x1_screen_vertex(&pair[1], line[i].x * 16 + END_PRINT_SPACE_OFFSET_X, line[i].y * 16 + END_PRINT_SPACE_OFFSET_Y,
+                         line->depth & END_PRINT_DEPTH_MASK, PRINT_COLOR(line[i].color), 0.0f, 0.0f);
+        if (i > 0) {
+            zr_2d_lines(context->frame, pair, 2);
+        }
     }
-    words[0] = GIF_TAG_EOP + count;
-    words[1] = GIF_HI_LINESTRIP;
-    qwords = 1;
-    words[2] = GIF_REGS_RGBAQ_XYZ2;
-    words[3] = 0;
-    point = line;
-    words += 4;
-    while (count > 0) {
-        count--;
-        qwords += 2;
-        words[0] = point->color[0];
-        words[1] = point->color[1];
-        words[2] = point->color[2];
-        words[3] = point->color[3];
-        words += 4;
-        words[0] = point->x * 16 + END_PRINT_GS_OFFSET_X;
-        words[1] = point->y * 16 + END_PRINT_GS_OFFSET_Y;
-        words[2] = line->depth & END_PRINT_DEPTH_MASK;
-        words[3] = 0;
-        words += 4;
-        point++;
-    }
-    sceVif1PkAddDirectDataN(context->packet, context->work.qwords, qwords);
 }
 
-/* Deferred print callbacks receive their descriptor address in an int slot. */
-static void PrintLine(FontDrawCursor *context, int lineAddress) {
+/* A line strip of PrintPointInfo points (see subPrintLine). */
+static void PrintLine(FontDrawCursor *context, void *param) {
     endPrintInfoSet(context, 0, 0);
-    subPrintLine(context, (PrintPointInfo *)lineAddress);
+    subPrintLine(context, param);
 }
 
-/* Emits a line strip through the points from line while their terminator is nonzero. */
-static void PrintLine2(FontDrawCursor *context, PrintLinePoint *line) {
-    int *words;
-    PrintLinePoint *point;
-    PrintLinePoint *scan;
-    int count;
-    int qwords;
+/* The points of a strip of PrintLinePoint points: up to the first whose terminator (or z, for
+ * the direct strip) is 0. */
+static int line2_count(const PrintLinePoint *line, int by_z) {
+    int count = 0;
+
+    while ((by_z ? line[count].z : line[count].terminator) != 0) {
+        count++;
+    }
+    return count;
+}
+
+/* A line strip of points given in the drawing space. */
+static void line2_draw(ZrFrame *frame, const PrintLinePoint *line, int count) {
+    Zr2dVertex pair[2];
+    int i;
+
+    for (i = 0; i + 1 < count; i++) {
+        x1_screen_vertex(&pair[0], line[i].x, line[i].y, (unsigned int)line[i].z, PRINT_COLOR(line[i].color), 0.0f,
+                         0.0f);
+        x1_screen_vertex(&pair[1], line[i + 1].x, line[i + 1].y, (unsigned int)line[i + 1].z,
+                         PRINT_COLOR(line[i + 1].color), 0.0f, 0.0f);
+        zr_2d_lines(frame, pair, 2);
+    }
+}
+
+/* A line strip through the points from line while their terminator is nonzero. */
+static void PrintLine2(FontDrawCursor *context, void *param) {
+    PrintLinePoint *line = param;
 
     endPrintInfoSet(context, 0, 0);
-    scan = line + 1;
-    words = context->work.words;
-    count = 0;
-    if (line->terminator != 0) {
-        do {
-            count++;
-        } while ((scan++)->terminator != 0);
-    }
-    words[0] = GIF_TAG_EOP + count;
-    words[1] = GIF_HI_LINESTRIP;
-    qwords = 1;
-    words[2] = GIF_REGS_RGBAQ_XYZ2;
-    words[3] = 0;
-    point = line;
-    words += 4;
-    while (count > 0) {
-        count--;
-        qwords += 2;
-        words[0] = point->color[0];
-        words[1] = point->color[1];
-        words[2] = point->color[2];
-        words[3] = point->color[3];
-        words += 4;
-        words[0] = point->x;
-        words[1] = point->y;
-        words[2] = point->z;
-        words[3] = 0;
-        words += 4;
-        point++;
-    }
-    sceVif1PkAddDirectDataN(context->packet, context->work.qwords, qwords);
+    line2_draw(context->frame, line, line2_count(line, 0));
 }
 
-/* Sends a tristrip ribbon through the scratchpad packet; the points run until the first with depth 0. */
+/* A ribbon of PrintPointInfo points as a triangle strip, drawn at once into the frame being
+ * built. Pixels are written without tests. */
 void x1_endPrintDirectRibbon(PrintPointInfo *ribbon) {
-    XglPacket *packet;
-    u64 *header;
-    int *words;
-    PrintPointInfo *point;
-    int count;
-    int qwords;
+    ZrFrame *frame = x1_screen_frame();
 
-    packet = x1_xglPacketGetCurrent();
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    header = END_PRINT_SCRATCHPAD;
-    header[0] = ((u64)GIF_NREG_1 << 32) | 3;
-    header[1] = GIF_REG_AD;
-    header[2] = 0;
-    header[3] = SCE_GS_TEXFLUSH;
-    header[4] = GS_ALPHA_BLEND;
-    header[5] = SCE_GS_ALPHA_1;
-    header[6] = GS_TEST_COLOR_ONLY;
-    header[7] = SCE_GS_TEST_1;
-    sceVif1PkAddDirectDataN(packet, END_PRINT_SCRATCHPAD, 4);
-    point = ribbon;
-    count = 0;
-    if ((point++)->depth != 0) {
-        do {
-            count++;
-        } while ((point++)->depth != 0);
+    if (frame == NULL) {
+        return;
     }
-    ((int *)END_PRINT_SCRATCHPAD)[0] = GIF_TAG_EOP + count;
-    ((int *)END_PRINT_SCRATCHPAD)[1] = GIF_HI_TRISTRIP_RIBBON;
-    ((int *)END_PRINT_SCRATCHPAD)[2] = GIF_REGS_RGBAQ_XYZ2;
-    ((int *)END_PRINT_SCRATCHPAD)[3] = 0;
-    point = ribbon;
-    words = (int *)END_PRINT_SCRATCHPAD + 4;
-    qwords = 1;
-    while (count > 0) {
-        count--;
-        qwords += 2;
-        words[0] = point->color[0];
-        words[1] = point->color[1];
-        words[2] = point->color[2];
-        words[3] = point->color[3];
-        words += 4;
-        words[0] = point->x * 16 + END_PRINT_GS_OFFSET_X;
-        words[1] = point->y * 16 + END_PRINT_GS_OFFSET_Y;
-        words[2] = ribbon->depth & END_PRINT_DEPTH_MASK;
-        words[3] = 0;
-        words += 4;
-        point++;
-    }
-    sceVif1PkAddDirectDataN(packet, END_PRINT_SCRATCHPAD, qwords);
-    sceVif1PkCloseDirectHLCode(packet);
+    print_state_set(frame, PRINT_TEST_COLOR_ONLY, 0);
+    subPrintRibbon(NULL, ribbon);
 }
 
-/* Emits a tristrip ribbon GIF packet from ribbon through the first point whose depth is 0. */
+/* A triangle strip from ribbon through the last point before the first whose depth is 0, at
+ * the first point's depth. A null context draws into the frame being built. */
 static void subPrintRibbon(FontDrawCursor *context, PrintPointInfo *ribbon) {
-    int *words;
+    Zr2dVertex strip[64];
+    ZrFrame *frame = context != NULL ? context->frame : x1_screen_frame();
     PrintPointInfo *point;
-    PrintPointInfo *scan;
     int count;
-    int qwords;
+    int i;
 
-    words = context->work.words;
-    count = 0;
-    scan = ribbon + 1;
-    if (ribbon->depth != 0) {
-        do {
-            count++;
-        } while ((scan++)->depth != 0);
+    count = point_count(ribbon);
+    if (count > 64) {
+        count = 64;
     }
-    words[0] = GIF_TAG_EOP + count;
-    words[1] = GIF_HI_TRISTRIP_RIBBON;
-    qwords = 1;
-    words[2] = GIF_REGS_RGBAQ_XYZ2;
-    words[3] = 0;
     point = ribbon;
-    words += 4;
-    while (count > 0) {
-        count--;
-        qwords += 2;
-        words[0] = point->color[0];
-        words[1] = point->color[1];
-        words[2] = point->color[2];
-        words[3] = point->color[3];
-        words += 4;
-        words[0] = point->x * 16 + END_PRINT_GS_OFFSET_X;
-        words[1] = point->y * 16 + END_PRINT_GS_OFFSET_Y;
-        words[2] = ribbon->depth & END_PRINT_DEPTH_MASK;
-        words[3] = 0;
-        words += 4;
-        point++;
+    for (i = 0; i < count; i++, point++) {
+        x1_screen_vertex(&strip[i], point->x * 16 + END_PRINT_SPACE_OFFSET_X, point->y * 16 + END_PRINT_SPACE_OFFSET_Y,
+                         ribbon->depth & END_PRINT_DEPTH_MASK, PRINT_COLOR(point->color), 0.0f, 0.0f);
     }
-    sceVif1PkAddDirectDataN(context->packet, context->work.qwords, qwords);
+    if (frame != NULL && count >= 3) {
+        zr_2d_strip(frame, strip, count);
+    }
 }
 
-static void PrintRibbon(FontDrawCursor *context, int ribbonAddress) {
+static void PrintRibbon(FontDrawCursor *context, void *param) {
     endPrintInfoSet(context, 0, 0);
-    subPrintRibbon(context, (PrintPointInfo *)ribbonAddress);
+    subPrintRibbon(context, param);
 }
-
 /*
  * Draws a text tag one character sprite at a time. A leading TAG_TEXT_RIGHT_ALIGN
  * byte right-aligns the string.
  */
-static void PrintTagFont(FontDrawCursor *context, PrintTagFontInfo *tag) {
+static void PrintTagFont(FontDrawCursor *context, void *param) {
+    PrintTagFontInfo *tag = param;
     PrintSpriteInfo sprite;
     unsigned char *text;
     unsigned char *x1_start;
@@ -1082,69 +1012,12 @@ static void PrintTagFont(FontDrawCursor *context, PrintTagFontInfo *tag) {
         x += sprite.width;
     }
 }
-
-/* Sets the GS scissor to rect clipped to the print screen; draws nothing when rect starts past the right or bottom
- * edge. */
-static void ScissorSet(FontDrawCursor *context, PrintRect *rect) {
-    u64 *scratch;
-    int x;
-    int y;
-    int width;
-    int height;
-
-    scratch = context->work.qwords;
-    scratch[0] = ((u64)GIF_NREG_1 << 32) | GIF_TAG_EOP | 1;
-    scratch[1] = GIF_REG_AD;
-    x = rect->x;
-    y = rect->y;
-    width = rect->width;
-    height = rect->height;
-    if (x < 0) {
-        width += x;
-        if (width <= 0) {
-            width = 1;
-        }
-        x = 0;
-    } else if (x + width >= END_PRINT_SCREEN_WIDTH) {
-        if (x >= END_PRINT_SCREEN_WIDTH) {
-            return;
-        }
-        width -= x + width - END_PRINT_SCREEN_WIDTH;
-    }
-    if (y < 0) {
-        height += y;
-        if (height <= 0) {
-            height = 1;
-        }
-        y = 0;
-    } else if (y + height >= END_PRINT_SCREEN_HEIGHT) {
-        if (y >= END_PRINT_SCREEN_HEIGHT) {
-            return;
-        }
-        height -= y + height - END_PRINT_SCREEN_HEIGHT;
-    }
-    scratch[2] = x | ((u64)(x + width - 1) << 16) | ((u64)y << 32) | ((u64)(y + height - 1) << 48);
-    scratch[3] = SCE_GS_SCISSOR_1;
-    sceVif1PkAddDirectDataN(context->packet, scratch, 2);
-}
-
-/* Restores the scissor to the render state's full size. */
-static void ScissorReset(FontDrawCursor *context) {
-    u64 *scratch;
-
-    scratch = context->work.qwords;
-    scratch[0] = ((u64)GIF_NREG_1 << 32) | GIF_TAG_EOP | 1;
-    scratch[1] = GIF_REG_AD;
-    scratch[2] = ((u64)(x1_sRender.scissor_width - 1) << 16) | ((u64)(x1_sRender.scissor_height - 1) << 48);
-    scratch[3] = SCE_GS_SCISSOR_1;
-    sceVif1PkAddDirectDataN(context->packet, scratch, 2);
-}
-
 /*
  * Draws a number with the digit sprites, or a leading minus sign for negative
  * values. flags pick the digit style (low nibble) and right alignment (bit 4).
  */
-static void PrintNumber(FontDrawCursor *context, PrintNumberInfo *number) {
+static void PrintNumber(FontDrawCursor *context, void *param) {
+    PrintNumberInfo *number = param;
     PrintSpriteInfo sprite;
     int offset;
     int x;
@@ -1204,119 +1077,85 @@ static void PrintNumber(FontDrawCursor *context, PrintNumberInfo *number) {
     }
 }
 
-/*
- * Draws a window frame: tiled interior strips when the frame is tall enough,
- * then the eight border pieces.
- */
-static void PrintWindow(FontDrawCursor *context, PrintFrameInfo *frame) {
-    short left[8];
-    short top[8];
-    short width[8];
-    short height[8];
-    int count;
-    int *words;
-    int *command;
-    int i;
-    short windowHeight;
-    unsigned short frameHeight;
-    unsigned short frameX;
-    unsigned short frameY;
-    unsigned short frameWidth;
+/* Limits the print primitives, and the text drawn behind them, to rect clipped to the screen.
+ * Nothing changes when rect starts past the right or bottom edge. */
+static void ScissorSet(FontDrawCursor *context, void *param) {
+    PrintRect *rect = param;
+    int x;
+    int y;
+    int width;
+    int height;
+
+    x = rect->x;
+    y = rect->y;
+    width = rect->width;
+    height = rect->height;
+    if (x < 0) {
+        width += x;
+        if (width <= 0) {
+            width = 1;
+        }
+        x = 0;
+    } else if (x + width >= END_PRINT_SCREEN_WIDTH) {
+        if (x >= END_PRINT_SCREEN_WIDTH) {
+            return;
+        }
+        width -= x + width - END_PRINT_SCREEN_WIDTH;
+    }
+    if (y < 0) {
+        height += y;
+        if (height <= 0) {
+            height = 1;
+        }
+        y = 0;
+    } else if (y + height >= END_PRINT_SCREEN_HEIGHT) {
+        if (y >= END_PRINT_SCREEN_HEIGHT) {
+            return;
+        }
+        height -= y + height - END_PRINT_SCREEN_HEIGHT;
+    }
+    sScissor.enabled = 1;
+    sScissor.x = x;
+    sScissor.y = y;
+    sScissor.width = width;
+    sScissor.height = height;
+    x1_font_clip(context, x, y, width, height);
+}
+
+/* Opens the clip to the whole screen again. */
+static void ScissorReset(FontDrawCursor *context, void *param) {
+    (void)param;
+    sScissor.enabled = 0;
+    x1_font_clip(context, 0, 0, END_PRINT_SCREEN_WIDTH, END_PRINT_SCREEN_HEIGHT);
+}
+
+/* The places of the eight border pieces of a window (win_uv[0..7]) around its inside. */
+static void window_border_pieces(short left[8], short top[8], short width[8], short height[8], int frameX, int frameY,
+                                 int frameWidth, int frameHeight) {
     int innerX;
     int innerY;
     int right;
     int bottom;
     int innerWidth;
     int innerHeight;
-    int depth;
-    int strip;
 
-    command = context->work.words;
-    endPrintInfoSet(context, CLUT_WINDOW, 1);
-    words = command;
-    words[1] = GIF_NREG_1;
-    words[2] = words[0] = 1;
-    count = 2;
-    words[3] = 0;
-    windowHeight = frame->height;
-    words += 4;
-    words[0] = frame->color[0];
-    frameHeight = frame->height;
-    words[1] = frame->color[2];
-    words[2] = frame->color[1];
-    words[3] = frame->color[3];
-    words += 4;
-    /* Interior fill: strips of up to WINDOW_TILE_SIZE rows from win_uv[WINDOW_INTERIOR_UV]. */
-    if (windowHeight >= WINDOW_BORDER_BOTH_SIDES + 1) {
-        int remaining = windowHeight - WINDOW_BORDER_BOTH_SIDES;
-        int strips;
-
-        strips = remaining / WINDOW_TILE_SIZE + 1;
-        words[0] = strips;
-        words[1] = GIF_HI_SPRITE_TEX_NREG4;
-        words[2] = GIF_REGS_UV_XYZ2_X2;
-        words[3] = 0;
-        words += 4;
-        for (strip = 0; strip < strips; strip++) {
-            int textureV;
-            int depthWord;
-            int stripWidth;
-            const SpriteUv *interiorUv = win_uv;
-            unsigned short windowX = frame->x;
-            unsigned short windowY = frame->y;
-            unsigned short windowWidth = frame->width;
-
-            words[0] = interiorUv[WINDOW_INTERIOR_UV].u * 16;
-            textureV = interiorUv[WINDOW_INTERIOR_UV].v * 16;
-            words[4] = ((short)windowX + WINDOW_BORDER) * 16 + END_PRINT_GS_OFFSET_X;
-            words[1] = textureV;
-            words[2] = 0;
-            words[3] = 0;
-            words[5] = ((short)windowY + WINDOW_BORDER + strip * WINDOW_TILE_SIZE) * 16 + END_PRINT_GS_OFFSET_Y;
-            depthWord = frame->depth;
-            words[7] = 0;
-            words[6] = depthWord & END_PRINT_DEPTH_MASK;
-            if (remaining > WINDOW_TILE_SIZE) {
-                words[13] = words[5] + WINDOW_TILE_SIZE * 16;
-                words[9] = words[1] + interiorUv[WINDOW_INTERIOR_UV].height * 16;
-            } else {
-                words[9] = textureV + remaining * 16;
-                words[13] = words[5] + remaining * 16;
-            }
-            remaining -= WINDOW_TILE_SIZE;
-            words[10] = 0;
-            words[11] = 0;
-            words[15] = 0;
-            words[8] = words[0] + interiorUv[WINDOW_INTERIOR_UV].width * 16;
-            stripWidth = ((short)windowWidth - WINDOW_BORDER_BOTH_SIDES) * 16;
-            words[12] = words[4] + stripWidth;
-            words[14] = words[6];
-            words += 16;
-        }
-        count = strips * 4 + 3;
-    }
-    /* Border: eight pieces from win_uv[0..7], placed by the left/top/width/height tables. */
-    frameX = frame->x;
-    frameY = frame->y;
-    frameWidth = frame->width;
-    words[0] = GIF_TAG_EOP | WINDOW_BORDER_PIECES;
     left[5] = left[3] = left[0] = frameX;
     innerX = frameX + WINDOW_BORDER;
     left[6] = left[1] = innerX;
     right = innerX + frameWidth - WINDOW_BORDER_BOTH_SIDES;
     left[2] = right;
     left[4] = right;
+    left[7] = right;
     innerWidth = frameWidth - WINDOW_BORDER_BOTH_SIDES;
     top[2] = top[1] = top[0] = frameY;
     innerY = frameY + WINDOW_BORDER;
     top[3] = innerY;
-    left[7] = right;
     top[4] = innerY;
     bottom = innerY + frameHeight - WINDOW_BORDER_BOTH_SIDES;
     top[5] = bottom;
-    innerHeight = frameHeight - WINDOW_BORDER_BOTH_SIDES;
     top[6] = bottom;
     top[7] = bottom;
+    innerHeight = frameHeight - WINDOW_BORDER_BOTH_SIDES;
     width[0] = WINDOW_BORDER;
     width[2] = WINDOW_BORDER;
     width[7] = width[5] = width[4] = width[3] = WINDOW_BORDER;
@@ -1324,446 +1163,270 @@ static void PrintWindow(FontDrawCursor *context, PrintFrameInfo *frame) {
     height[6] = height[5] = height[2] = height[1] = height[0] = WINDOW_BORDER;
     height[7] = WINDOW_BORDER;
     height[4] = height[3] = innerHeight;
-    words[1] = GIF_HI_SPRITE_TEX_NREG4;
-    words[2] = GIF_REGS_UV_XYZ2_X2;
-    words[3] = 0;
-    words += 4;
+}
+
+/* Draws the eight border pieces, each its win_uv rectangle stretched over its place. */
+static void window_border_draw(ZrFrame *frame, const short left[8], const short top[8], const short width[8],
+                               const short height[8], int depth, uint32_t rgba) {
+    int i;
+    int x;
+    int y;
+    int u;
+    int v;
+
     for (i = 0; i < WINDOW_BORDER_PIECES; i++) {
-        words[0] = win_uv[i].u * 16;
-        words[1] = win_uv[i].v * 16;
-        words[4] = left[i] * 16 + END_PRINT_GS_OFFSET_X;
-        words[5] = top[i] * 16 + END_PRINT_GS_OFFSET_Y;
-        words[2] = 0;
-        words[3] = 0;
-        depth = frame->depth & END_PRINT_DEPTH_MASK;
-        words[8] = words[0] + win_uv[i].width * 16;
-        words[9] = words[1] + win_uv[i].height * 16;
-        words[12] = words[4] + width[i] * 16;
-        words[13] = words[5] + height[i] * 16;
-        words[14] = words[6] = depth;
-        words[7] = 0;
-        words[10] = 0;
-        words[11] = 0;
-        words[15] = 0;
-        words += 16;
+        u = win_uv[i].u * 16;
+        v = win_uv[i].v * 16;
+        x = left[i] * 16 + END_PRINT_SPACE_OFFSET_X;
+        y = top[i] * 16 + END_PRINT_SPACE_OFFSET_Y;
+        print_sprite(frame, x, y, u, v, x + width[i] * 16, y + height[i] * 16, u + win_uv[i].width * 16,
+                     v + win_uv[i].height * 16, depth & END_PRINT_DEPTH_MASK, rgba);
     }
-    x1_xglPrimAddGifTagDirect(context->packet, command, count + i * 4 + 1);
+}
+
+/*
+ * Draws a window: the inside in strips of up to 128 rows of win_uv[8] when the window is
+ * taller than its two borders, then the eight border pieces. The record's color bytes are
+ * red, blue, green and alpha.
+ */
+static void PrintWindow(FontDrawCursor *context, void *param) {
+    PrintFrameInfo *frame = param;
+    short left[8];
+    short top[8];
+    short width[8];
+    short height[8];
+    short windowHeight;
+    unsigned short frameHeight;
+    uint32_t rgba;
+    int strip;
+
+    endPrintInfoSet(context, CLUT_WINDOW, 1);
+    windowHeight = frame->height;
+    frameHeight = frame->height;
+    rgba = x1_screen_rgba(frame->color[0], frame->color[2], frame->color[1], frame->color[3]);
+    if (windowHeight >= WINDOW_BORDER_BOTH_SIDES + 1) {
+        int remaining = windowHeight - WINDOW_BORDER_BOTH_SIDES;
+        int strips = remaining / WINDOW_TILE_SIZE + 1;
+        const SpriteUv *interiorUv = &win_uv[WINDOW_INTERIOR_UV];
+
+        for (strip = 0; strip < strips; strip++) {
+            int u0 = interiorUv->u * 16;
+            int v0 = interiorUv->v * 16;
+            int x0 = (frame->x + WINDOW_BORDER) * 16 + END_PRINT_SPACE_OFFSET_X;
+            int y0 = (frame->y + WINDOW_BORDER + strip * WINDOW_TILE_SIZE) * 16 + END_PRINT_SPACE_OFFSET_Y;
+            int y1;
+            int v1;
+
+            if (remaining > WINDOW_TILE_SIZE) {
+                y1 = y0 + WINDOW_TILE_SIZE * 16;
+                v1 = v0 + interiorUv->height * 16;
+            } else {
+                v1 = v0 + remaining * 16;
+                y1 = y0 + remaining * 16;
+            }
+            remaining -= WINDOW_TILE_SIZE;
+            print_sprite(context->frame, x0, y0, u0, v0, x0 + (frame->width - WINDOW_BORDER_BOTH_SIDES) * 16, y1,
+                         u0 + interiorUv->width * 16, v1, frame->depth & END_PRINT_DEPTH_MASK, rgba);
+        }
+    }
+    window_border_pieces(left, top, width, height, (unsigned short)frame->x, (unsigned short)frame->y,
+                         (unsigned short)frame->width, frameHeight);
+    window_border_draw(context->frame, left, top, width, height, frame->depth, rgba);
 }
 
 /* Draws the eight border pieces of a PrintUnsignedFrameInfo window frame. */
-static void PrintFrame(FontDrawCursor *context, int param) {
-    const PrintUnsignedFrameInfo *frame;
+static void PrintFrame(FontDrawCursor *context, void *param) {
+    const PrintUnsignedFrameInfo *frame = param;
     short left[8];
     short top[8];
     short width[8];
     short height[8];
-    int *words;
-    int *command;
-    int i;
-    int innerX;
-    int innerY;
-    int right;
-    int bottom;
-    int innerWidth;
-    int innerHeight;
-    int depth;
-    int frameX;
-    int frameY;
-    int frameWidth;
-    int frameHeight;
 
-    frame = (const PrintUnsignedFrameInfo *)param;
-    command = context->work.words;
     endPrintInfoSet(context, CLUT_WINDOW, 1);
-    words = command;
-    words[1] = GIF_NREG_1;
-    words[2] = words[0] = 1;
-    words[3] = 0;
-    words += 4;
-    words[0] = frame->color[0];
-    words[1] = frame->color[2];
-    words[2] = frame->color[1];
-    words[3] = frame->color[3];
-    frameX = frame->x;
-    frameWidth = frame->width;
-    frameY = frame->y;
-    left[5] = left[3] = left[0] = frameX;
-    innerX = frameX + WINDOW_BORDER;
-    left[6] = left[1] = innerX;
-    right = innerX + frameWidth - WINDOW_BORDER_BOTH_SIDES;
-    left[2] = right;
-    left[4] = right;
-    innerWidth = frameWidth - WINDOW_BORDER_BOTH_SIDES;
-    top[2] = top[1] = top[0] = frameY;
-    frameHeight = frame->height;
-    innerY = frameY + WINDOW_BORDER;
-    top[3] = innerY;
-    left[7] = right;
-    top[4] = innerY;
-    bottom = innerY + frameHeight - WINDOW_BORDER_BOTH_SIDES;
-    top[5] = bottom;
-    innerHeight = frameHeight - WINDOW_BORDER_BOTH_SIDES;
-    top[6] = bottom;
-    top[7] = bottom;
-    width[0] = WINDOW_BORDER;
-    width[2] = WINDOW_BORDER;
-    width[7] = width[5] = width[4] = width[3] = WINDOW_BORDER;
-    width[6] = width[1] = innerWidth;
-    height[6] = height[5] = height[2] = height[1] = height[0] = WINDOW_BORDER;
-    height[7] = WINDOW_BORDER;
-    height[4] = height[3] = innerHeight;
-    words += 4;
-    words[0] = GIF_TAG_EOP | WINDOW_BORDER_PIECES;
-    words[1] = GIF_HI_SPRITE_TEX_NREG4;
-    words[2] = GIF_REGS_UV_XYZ2_X2;
-    words[3] = 0;
-    words += 4;
-    for (i = 0; i < WINDOW_BORDER_PIECES; i++) {
-        words[0] = win_uv[i].u * 16;
-        words[1] = win_uv[i].v * 16;
-        words[4] = left[i] * 16 + END_PRINT_GS_OFFSET_X;
-        words[5] = top[i] * 16 + END_PRINT_GS_OFFSET_Y;
-        words[2] = 0;
-        words[3] = 0;
-        depth = frame->depth & END_PRINT_DEPTH_MASK;
-        words[8] = words[0] + win_uv[i].width * 16;
-        words[9] = words[1] + win_uv[i].height * 16;
-        words[12] = words[4] + width[i] * 16;
-        words[13] = words[5] + height[i] * 16;
-        words[14] = words[6] = depth;
-        words[7] = 0;
-        words[10] = 0;
-        words[11] = 0;
-        words[15] = 0;
-        words += 16;
-    }
-    x1_xglPrimAddGifTagDirect(context->packet, command, i * 4 + 3);
-}
-
-/* Sends the thumbnail image reference and draws its quad at the thumbnail's position and depth. */
-static void PrintThumbnail(FontDrawCursor *context, PrintThumbnailInfo *thumbnail) {
-    int *words;
-
-    sceVif1PkCloseDirectHLCode(context->packet);
-    sceVif1PkRef(context->packet, ThumImageEnv_1, 6, 0, 0, 0);
-    sceVif1PkRef(context->packet, thumbnail->x1_image, 3586, 0, 0, 0);
-    sceVif1PkCnt(context->packet, 0);
-    sceVif1PkOpenDirectHLCode(context->packet, 0);
-    words = (int *)ThumDrawEnv_2;
-    words[36] = thumbnail->x * 16 + END_PRINT_GS_OFFSET_X;
-    words[37] = thumbnail->y * 16 + END_PRINT_GS_OFFSET_Y;
-    words[38] = thumbnail->depth;
-    words[44] = thumbnail->x * 16 + 0x77F8;
-    words[45] = thumbnail->y * 16 + 0x77D8;
-    words[46] = thumbnail->depth;
-    sceVif1PkAddDirectDataN(context->packet, ThumDrawEnv_2, 12);
+    window_border_pieces(left, top, width, height, frame->x, frame->y, frame->width, frame->height);
+    window_border_draw(context->frame, left, top, width, height, frame->depth,
+                       x1_screen_rgba(frame->color[0], frame->color[2], frame->color[1], frame->color[3]));
 }
 
 /*
- * Writes the GIF packet for a circle (a trifan of pointCount rim points) into
- * buffer and sends it on packet.
+ * A save thumbnail: its 128 by 112 pixels as one sprite, texels (0, 0) to (128, 102) on 128
+ * by 94 pixels. The original uploaded the picture to the texture area and drew it without
+ * blending, with every alpha and the depth test "greater or equal".
  */
-static void PrintCircleCore(XglPacket *packet, void *buffer, PrintCircleInfo *circle) {
-    u64 *header;
-    int *words;
+static void PrintThumbnail(FontDrawCursor *context, void *param) {
+    PrintThumbnailInfo *thumbnail = param;
+    ZrImage *image;
+    ZrState state;
+    Zr2dVertex corners[2];
+    uint32_t gray = x1_screen_rgba(END_PRINT_COLOR_NEUTRAL, END_PRINT_COLOR_NEUTRAL, END_PRINT_COLOR_NEUTRAL,
+                                   END_PRINT_COLOR_NEUTRAL);
+    int x;
+    int y;
+
+    if (thumbnail->x1_image == NULL) {
+        return;
+    }
+    image = x1_picture_image(thumbnail->x1_image, THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT);
+    if (image == NULL) {
+        return;
+    }
+    zr_image_update(image, thumbnail->x1_image);
+    print_state(&state, PRINT_TEST_DEPTH);
+    state.blend = ZR_BLEND_NONE;
+    state.texture.kind = ZR_TEXTURE_IMAGE;
+    state.texture.image = image;
+    zr_2d_set_state(context->frame, &state);
+    x = thumbnail->x * 16 + END_PRINT_SPACE_OFFSET_X;
+    y = thumbnail->y * 16 + END_PRINT_SPACE_OFFSET_Y;
+    x1_screen_vertex(&corners[0], x, y, (unsigned int)thumbnail->depth, gray, 0.0f, 0.0f);
+    x1_screen_vertex(&corners[1], x + THUMBNAIL_SPRITE_WIDTH * 16, y + THUMBNAIL_SPRITE_HEIGHT * 16,
+                     (unsigned int)thumbnail->depth, gray, (float)THUMBNAIL_SPRITE_U / THUMBNAIL_WIDTH,
+                     (float)THUMBNAIL_SPRITE_V / THUMBNAIL_HEIGHT);
+    zr_2d_sprite(context->frame, corners);
+}
+
+/*
+ * A circle: a fan from the centre in color through pointCount rim points in pointColor, the
+ * last on the first. A pixel that fails the alpha test still writes its depth.
+ */
+static void PrintCircleCore(ZrFrame *frame, PrintCircleInfo *circle) {
+    Zr2dVertex fan[130];
     int count;
     int i;
     float angle;
 
-    header = buffer;
-    header[0] = ((u64)GIF_NREG_1 << 32) | 2;
-    header[1] = GIF_REG_AD;
-    header[2] = GS_ALPHA_BLEND;
-    header[3] = SCE_GS_ALPHA_1;
-    header[4] = GS_TEST_ANEQ_ZGEQUAL_AFAIL_ZB;
-    header[5] = SCE_GS_TEST_1;
-    sceVif1PkAddDirectDataN(packet, buffer, 3);
-    words = (int *)buffer + 4;
-    words[0] = circle->color[0];
-    words[1] = circle->color[1];
-    words[2] = circle->color[2];
-    words[3] = circle->color[3];
-    words = (int *)buffer + 8;
-    words[0] = circle->x * 16 + END_PRINT_GS_OFFSET_X;
-    words[1] = circle->y * 16 + END_PRINT_GS_OFFSET_Y;
-    words[2] = circle->depth;
-    words[3] = 0;
-    words = (int *)buffer + 12;
-    count = 2;
-    for (i = 0; i < circle->pointCount; i++) {
+    if (frame == NULL) {
+        return;
+    }
+    print_state_set(frame, PRINT_TEST_ALPHA_DEPTH_KEEP_Z, 0);
+    x1_screen_vertex(&fan[0], circle->x * 16 + END_PRINT_SPACE_OFFSET_X, circle->y * 16 + END_PRINT_SPACE_OFFSET_Y,
+                     (unsigned int)circle->depth, PRINT_COLOR(circle->color), 0.0f, 0.0f);
+    count = 1;
+    for (i = 0; i < circle->pointCount && count < (int)(sizeof(fan) / sizeof(fan[0])); i++) {
         angle = 6.2831855f / ((float)circle->pointCount - 1.0f) * (float)i;
-        words[0] = circle->pointColor[0];
-        words[1] = circle->pointColor[1];
-        words[2] = circle->pointColor[2];
-        words[3] = circle->pointColor[3];
-        words += 4;
-        count++;
-        words[0] = (unsigned int)(((float)(circle->x + END_PRINT_GS_ORIGIN_X) + x1_xglSin(angle) * (float)circle->radius) *
-                                      16.0f -
-                                  8.0f);
-        words[1] = (unsigned int)(((float)(circle->y + END_PRINT_GS_ORIGIN_Y) + x1_xglCos(angle) * (float)circle->radius) *
-                                      16.0f -
-                                  8.0f);
-        words[2] = circle->depth;
-        words[3] = 0;
-        words += 4;
+        x1_screen_vertex(
+            &fan[count],
+            (int)(((float)(circle->x + END_PRINT_SPACE_ORIGIN_X) + x1_xglSin(angle) * (float)circle->radius) * 16.0f -
+                  8.0f),
+            (int)(((float)(circle->y + END_PRINT_SPACE_ORIGIN_Y) + x1_xglCos(angle) * (float)circle->radius) * 16.0f -
+                  8.0f),
+            (unsigned int)circle->depth, PRINT_COLOR(circle->pointColor), 0.0f, 0.0f);
         count++;
     }
-    words = (int *)buffer;
-    words[0] = GIF_TAG_EOP + count / 2;
-    words[1] = GIF_HI_TRIFAN;
-    words[2] = GIF_REGS_RGBAQ_XYZ2;
-    words[3] = 0;
-    sceVif1PkAddDirectDataN(packet, buffer, count + 1);
+    if (count >= 3) {
+        zr_2d_fan(frame, fan, count);
+    }
 }
 
-void x1_endPrintDirectCircle(int circleAddress) {
-    XglPacket *vif1Packet;
-
-    vif1Packet = x1_xglPacketGetCurrent();
-    sceVif1PkCnt(vif1Packet, 0);
-    sceVif1PkOpenDirectHLCode(vif1Packet, 0);
-    PrintCircleCore(vif1Packet, END_PRINT_SCRATCHPAD, (PrintCircleInfo *)circleAddress);
-    sceVif1PkCloseDirectHLCode(vif1Packet);
+/* A circle drawn at once into the frame being built. */
+void x1_endPrintDirectCircle(PrintCircleInfo *circle) {
+    PrintCircleCore(x1_screen_frame(), circle);
 }
 
-static void PrintCircle(FontDrawCursor *context, int circleAddress) {
-    PrintCircleCore(context->packet, context->work.qwords, (PrintCircleInfo *)circleAddress);
+static void PrintCircle(FontDrawCursor *context, void *param) {
+    PrintCircleCore(context->frame, param);
 }
 
-static void FontTexReload(FontDrawCursor *context) {
-    u64 *scratch;
-
-    scratch = context->work.qwords;
-    scratch[0] = ((u64)GIF_NREG_1 << 32) | GIF_TAG_EOP;
-    scratch[1] = GIF_REG_AD;
-    scratch[3] = SCE_GS_TEXFLUSH;
-    scratch[2] = 0;
-    sceVif1PkAddDirectDataN(context->packet, scratch, 1);
+/* The window texture of the font again (WindowTexAddrGet(0)) for the draws that follow. */
+static void FontTexReload(FontDrawCursor *context, void *param) {
+    (void)param;
+    sWindowBuffer = NULL;
     x1_xglFontReloadTexture(context, 2);
 }
 
-/* Flushes the texture cache, then sends each window texture of *window to the packet. */
-static void FontTexChange(FontDrawCursor *context, WindowTexDirectory **window) {
-    u64 *scratch;
+/* The set read to *window becomes the window texture of the draws that follow. The original
+ * uploaded its rectangles into the window texture area. */
+static void FontTexChange(FontDrawCursor *context, void *param) {
+    const void *const *window = param;
+
+    (void)context;
+    sWindowBuffer = *window;
+}
+
+/* The draws that follow go to the back buffer, without writing depth. In the port the back
+ * buffer is the auxiliary target, which starts with the picture the back buffer held. */
+static void DrawBackSet(FontDrawCursor *context, void *param) {
+    (void)param;
+    zr_target_aux_begin(context->frame, END_PRINT_SCREEN_WIDTH, END_PRINT_SCREEN_HEIGHT);
+    if (!sBackInAux) {
+        zr_fx_draw_capture(context->frame, END_PRINT_CAPTURE_BACK, NULL, NULL, 0x80808080u);
+    }
+    sBackInAux = 1;
+}
+
+/* The draws that follow go to the screen again. */
+static void DrawBackReset(FontDrawCursor *context, void *param) {
+    (void)param;
+    zr_target_aux_end(context->frame);
+}
+
+/* A sprite over the whole screen with color 0 that writes color and alpha only: the blend
+ * keeps the color and the alpha, and so the mask, is cleared. */
+static void ScreenClear(FontDrawCursor *context, void *param) {
+    (void)param;
+    print_state_set(context->frame, PRINT_TEST_COLOR_ONLY, 0);
+    print_rect(context->frame, END_PRINT_SPACE_OFFSET_X, END_PRINT_SPACE_OFFSET_Y,
+               END_PRINT_SPACE_OFFSET_X + END_PRINT_SCREEN_WIDTH * 16,
+               END_PRINT_SPACE_OFFSET_Y + END_PRINT_SCREEN_HEIGHT * 16, 0, 0);
+}
+
+/* Writes the depth over rect without touching color. */
+static void ZScissor(FontDrawCursor *context, void *param) {
+    PrintRect *rect = param;
+
+    print_state_set(context->frame, PRINT_TEST_DEPTH_ONLY, 0);
+    print_rect(context->frame, rect->x * 16 + END_PRINT_SPACE_OFFSET_X, rect->y * 16 + END_PRINT_SPACE_OFFSET_Y,
+               (rect->x + rect->width) * 16 + END_PRINT_SPACE_OFFSET_X,
+               (rect->y + rect->height) * 16 + END_PRINT_SPACE_OFFSET_Y, (unsigned int)rect->depth, 0);
+}
+
+/* The state of a draw from the back buffer: smoothed texels, the given test. */
+static void back_state_set(ZrFrame *frame, PrintTest test) {
+    ZrState state;
+
+    print_state(&state, test);
+    state.filter_linear = 1;
+    if (sBackInAux) {
+        state.texture.kind = ZR_TEXTURE_AUX;
+    } else {
+        state.texture.kind = ZR_TEXTURE_CAPTURE;
+        state.texture.slot = END_PRINT_CAPTURE_BACK;
+    }
+    zr_2d_set_state(frame, &state);
+}
+
+/* A quad of the back buffer as a strip; each vertex takes its texture coordinates from
+ * quad->uv in a fixed order. The positions are in the drawing space. */
+static void PrintBackSprite(FontDrawCursor *context, void *param) {
+    static const short order[8] = {0, 1, 0, 3, 2, 1, 2, 3};
+    PrintBackQuad *quad = param;
+    Zr2dVertex strip[4];
+    uint32_t gray = x1_screen_rgba(END_PRINT_COLOR_NEUTRAL, END_PRINT_COLOR_NEUTRAL, END_PRINT_COLOR_NEUTRAL,
+                                   END_PRINT_COLOR_NEUTRAL);
     int i;
-    WindowTexDirectory *directory;
-    WindowTexEntry *entry;
-    unsigned int x1_image;
-    unsigned int width;
 
-    i = 0;
-    scratch = context->work.qwords;
-    scratch[0] = ((u64)GIF_NREG_1 << 32) | GIF_TAG_EOP;
-    scratch[1] = GIF_REG_AD;
-    scratch[3] = SCE_GS_TEXFLUSH;
-    scratch[2] = 0;
-    sceVif1PkAddDirectDataN(context->packet, scratch, 1);
-    sceVif1PkCloseDirectHLCode(context->packet);
-    directory = *window;
-    entry = (WindowTexEntry *)((unsigned char *)directory + directory->entryOffset);
-    for (; i < directory->entryCount; i++, entry++) {
-        x1_image = entry->widthAndBufferFormat;
-        width = x1_image & 0xFFFF;
-        Env_3[4] = ((u64)((entry->vramAddress + WINDOW_TEX_VRAM_BASE) >> 6) << 32) | ((u64)(x1_image >> 16) << 48);
-        Env_3[8] = width | ((u64)entry->height << 32);
-        sceVif1PkCnt(context->packet, 0);
-        sceVif1PkAddDataN(context->packet, Env_3, 24);
-        sceVif1PkRef(context->packet, (unsigned char *)directory + entry->dataOffset, entry->size, 0, 0, 0);
+    back_state_set(context->frame, PRINT_TEST_NONE);
+    for (i = 0; i < 4; i++) {
+        x1_screen_vertex(&strip[i], quad->vertex[i].x, quad->vertex[i].y, (unsigned int)quad->vertex[i].z, gray,
+                         quad->uv[order[i * 2]], quad->uv[order[i * 2 + 1]]);
     }
-    sceVif1PkCnt(context->packet, 0);
-    sceVif1PkOpenDirectHLCode(context->packet, 0);
+    zr_2d_strip(context->frame, strip, 4);
 }
 
-/* Sets the back-buffer frame and Z state from the render state's draw_back_value. */
-static void DrawBackSet(FontDrawCursor *context) {
-    u64 *scratch;
-    unsigned int draw_back_control;
+/* A sprite of the back buffer: texels (0, 0) to (u, v) on the sprite's rectangle. */
+static void PrintBackSprite2(FontDrawCursor *context, void *param) {
+    PrintBackSpriteInfo *sprite = param;
+    Zr2dVertex corners[2];
+    int x = sprite->x * 16 + END_PRINT_SPACE_OFFSET_X;
+    int y = sprite->y * 16 + END_PRINT_SPACE_OFFSET_Y;
 
-    scratch = context->work.qwords;
-    draw_back_control = x1_sRender.draw_back_value;
-    draw_back_control |= GS_BUFFER_WIDTH_512;
-    scratch[0] = ((u64)GIF_NREG_1 << 32) | GIF_TAG_EOP | 3;
-    scratch[1] = GIF_REG_AD;
-    scratch[3] = SCE_GS_TEXFLUSH;
-    scratch[4] = GS_ZBUF_ZMSK;
-    scratch[5] = SCE_GS_ZBUF_1;
-    scratch[6] = draw_back_control;
-    scratch[7] = SCE_GS_FRAME_1;
-    scratch[2] = 0;
-    sceVif1PkAddDirectDataN(context->packet, scratch, 4);
-}
-
-/* Restores the back-buffer frame and Z state from the render state's draw_back_reset_value. */
-static void DrawBackReset(FontDrawCursor *context) {
-    u64 *scratch;
-    unsigned int draw_back_control;
-
-    scratch = context->work.qwords;
-    draw_back_control = x1_sRender.draw_back_reset_value;
-    draw_back_control |= GS_BUFFER_WIDTH_512;
-    scratch[0] = ((u64)GIF_NREG_1 << 32) | GIF_TAG_EOP | 3;
-    scratch[1] = GIF_REG_AD;
-    scratch[3] = SCE_GS_TEXFLUSH;
-    scratch[4] = (u64)0x3100 << 16;
-    scratch[5] = SCE_GS_ZBUF_1;
-    scratch[6] = draw_back_control;
-    scratch[7] = SCE_GS_FRAME_1;
-    scratch[2] = 0;
-    sceVif1PkAddDirectDataN(context->packet, scratch, 4);
-}
-
-/* Draws a full-screen sprite over the 512x448 print area with the color-only test. */
-static void ScreenClear(FontDrawCursor *context) {
-    u64 *scratch;
-
-    scratch = context->work.qwords;
-    scratch[0] = ((u64)GIF_HI_SPRITE_TEX_NREG4 << 32) | GIF_TAG_EOP | 1;
-    scratch[1] = GIF_REGS_AD_RGBAQ_XYZ2_X2;
-    scratch[2] = GS_TEST_COLOR_ONLY;
-    scratch[3] = SCE_GS_TEST_1;
-    scratch[4] = 0;
-    scratch[5] = 0;
-    scratch = context->work.qwords + 6;
-    ((int *)scratch)[0] = END_PRINT_GS_OFFSET_X;
-    ((int *)scratch)[1] = END_PRINT_GS_OFFSET_Y;
-    ((int *)scratch)[2] = 0;
-    ((int *)scratch)[3] = 0;
-    ((int *)scratch)[4] = END_PRINT_GS_OFFSET_X + END_PRINT_SCREEN_WIDTH * 16;
-    ((int *)scratch)[5] = END_PRINT_GS_OFFSET_Y + END_PRINT_SCREEN_HEIGHT * 16;
-    ((int *)scratch)[6] = 0;
-    ((int *)scratch)[7] = 0;
-    sceVif1PkAddDirectDataN(context->packet, context->work.qwords, 5);
-}
-
-/* Writes the Z buffer over rect without touching color. */
-static void ZScissor(FontDrawCursor *context, PrintRect *rect) {
-    u64 *scratch;
-
-    scratch = context->work.qwords;
-    scratch[0] = ((u64)GIF_HI_SPRITE_PLAIN_NREG4 << 32) | GIF_TAG_EOP | 1;
-    scratch[1] = GIF_REGS_AD_RGBAQ_XYZ2_X2;
-    scratch[2] = GS_TEST_Z_ONLY;
-    scratch[3] = SCE_GS_TEST_1;
-    scratch[4] = 0;
-    scratch[5] = 0;
-    scratch = context->work.qwords + 6;
-    ((int *)scratch)[0] = rect->x * 16 + END_PRINT_GS_OFFSET_X;
-    ((int *)scratch)[1] = rect->y * 16 + END_PRINT_GS_OFFSET_Y;
-    ((int *)scratch)[2] = rect->depth;
-    ((int *)scratch)[3] = 0;
-    ((int *)scratch)[4] = (rect->x + rect->width) * 16 + END_PRINT_GS_OFFSET_X;
-    ((int *)scratch)[5] = (rect->y + rect->height) * 16 + END_PRINT_GS_OFFSET_Y;
-    ((int *)scratch)[6] = rect->depth;
-    ((int *)scratch)[7] = 0;
-    sceVif1PkAddDirectDataN(context->packet, context->work.qwords, 5);
-}
-
-/* Draws a back-buffer quad as a textured tristrip; each vertex takes its UV pair from quad->uv in a fixed order. */
-static void PrintBackSprite(FontDrawCursor *context, PrintBackQuad *quad) {
-    u64 *scratch;
-
-    scratch = context->work.qwords;
-    scratch[0] = ((u64)GIF_NREG_1 << 32) | 5;
-    scratch[1] = GIF_REG_AD;
-    scratch[2] = GS_ALPHA_BLEND;
-    scratch[3] = SCE_GS_ALPHA_1;
-    scratch[4] = GS_CLAMP_PRINT_BACK;
-    scratch[5] = SCE_GS_CLAMP_1;
-    scratch[6] = 96;
-    scratch[7] = SCE_GS_TEX1_1;
-    scratch[8] = (0x24020000 | (x1_sRender.draw_back_value << 5)) | (((u64)0x20000006 << 32) | 0x40000000);
-    scratch[9] = SCE_GS_TEX0_1;
-    scratch[10] = GS_TEST_ZALWAYS;
-    scratch[11] = SCE_GS_TEST_1;
-    sceVif1PkAddDirectDataN(context->packet, scratch, 6);
-    {
-        short order[8] = {0, 1, 0, 3, 2, 1, 2, 3};
-        int *words;
-        float *texture;
-        PrintBackQuadVertex *vertex;
-        int i;
-        int gray;
-
-        ((int *)scratch)[0] = GIF_TAG_EOP | 4;
-        ((int *)scratch)[1] = GIF_HI_TRISTRIP_ST_NREG3;
-        ((int *)scratch)[2] = GIF_REGS_RGBAQ_ST_XYZ2;
-        ((int *)scratch)[3] = 0;
-        words = context->work.words + 4;
-        gray = END_PRINT_COLOR_NEUTRAL;
-        vertex = quad->vertex;
-        for (i = 0; i < 4; i++) {
-            words[3] = gray;
-            words[2] = gray;
-            words[1] = gray;
-            words[0] = gray;
-            words += 4;
-            texture = (float *)words;
-            texture[0] = quad->uv[order[i * 2]];
-            texture[1] = quad->uv[order[i * 2 + 1]];
-            texture[2] = 1.0f;
-            words[3] = 0;
-            words += 4;
-            words[0] = vertex->x;
-            words[1] = vertex->y;
-            words[2] = vertex->z;
-            words[3] = 0;
-            words += 4;
-            vertex++;
-        }
-    }
-    sceVif1PkAddDirectDataN(context->packet, scratch, 13);
-}
-
-/* Draws a textured back-buffer sprite from its position, size and uv origin. */
-static void PrintBackSprite2(FontDrawCursor *context, PrintBackSpriteInfo *sprite) {
-    u64 *scratch;
-    int *words;
-
-    scratch = context->work.qwords;
-    scratch[0] = ((u64)GIF_NREG_1 << 32) | 5;
-    scratch[1] = GIF_REG_AD;
-    scratch[2] = GS_ALPHA_BLEND;
-    scratch[3] = SCE_GS_ALPHA_1;
-    scratch[4] = GS_CLAMP_PRINT_BACK;
-    scratch[5] = SCE_GS_CLAMP_1;
-    scratch[6] = 96;
-    scratch[7] = SCE_GS_TEX1_1;
-    scratch[8] = (0x24020000 | (x1_sRender.draw_back_value << 5)) | (((u64)0x20000006 << 32) | 0x40000000);
-    scratch[9] = SCE_GS_TEX0_1;
-    scratch[10] = GS_TEST_ANEQ_ZALWAYS;
-    scratch[11] = SCE_GS_TEST_1;
-    sceVif1PkAddDirectDataN(context->packet, scratch, 6);
-    ((int *)scratch)[0] = GIF_TAG_EOP | 1;
-    ((int *)scratch)[1] = GIF_HI_SPRITE_TEX_NREG5;
-    ((int *)scratch)[2] = GIF_REGS_RGBAQ_UV_XYZ2_UV_XYZ2;
-    ((int *)scratch)[3] = 0;
-    words = context->work.words + 4;
-    words[0] = sprite->color[0];
-    words[1] = sprite->color[1];
-    words[2] = sprite->color[2];
-    words[3] = sprite->color[3];
-    words = context->work.words + 8;
-    words[0] = 0;
-    words[1] = 0;
-    words[2] = 0;
-    words[3] = 0;
-    words = context->work.words + 12;
-    words[0] = sprite->x * 16 + END_PRINT_GS_OFFSET_X;
-    words[1] = sprite->y * 16 + END_PRINT_GS_OFFSET_Y;
-    words[2] = sprite->depth;
-    words[3] = 0;
-    words = context->work.words + 16;
-    words[0] = sprite->u * 16;
-    words[1] = sprite->v * 16;
-    words[2] = 0;
-    words[3] = 0;
-    words = context->work.words + 20;
-    words[0] = (sprite->x + sprite->width) * 16 + END_PRINT_GS_OFFSET_X;
-    words[1] = (sprite->y + sprite->height) * 16 + END_PRINT_GS_OFFSET_Y;
-    words[2] = sprite->depth;
-    words[3] = 0;
-    sceVif1PkAddDirectDataN(context->packet, context->work.qwords, 6);
+    back_state_set(context->frame, PRINT_TEST_ALPHA);
+    x1_screen_vertex(&corners[0], x, y, (unsigned int)sprite->depth, PRINT_COLOR(sprite->color), 0.0f, 0.0f);
+    x1_screen_vertex(&corners[1], (sprite->x + sprite->width) * 16 + END_PRINT_SPACE_OFFSET_X,
+                     (sprite->y + sprite->height) * 16 + END_PRINT_SPACE_OFFSET_Y, (unsigned int)sprite->depth,
+                     PRINT_COLOR(sprite->color), (float)sprite->u / END_PRINT_SCREEN_WIDTH,
+                     (float)sprite->v / END_PRINT_SCREEN_HEIGHT);
+    zr_2d_sprite(context->frame, corners);
 }
 
 /* Glow ribbons drawn around an ether line, each half as opaque as the last. */
@@ -1773,23 +1436,14 @@ static void PrintBackSprite2(FontDrawCursor *context, PrintBackSpriteInfo *sprit
  * Draws an ether line from two endpoints: a line strip, then the glow ribbons
  * around it.
  */
-static void PrintEtherLine(FontDrawCursor *context, int param) {
-    const EtherLineEndpoint *endpoints;
+static void PrintEtherLine(FontDrawCursor *context, void *param) {
+    const EtherLineEndpoint *endpoints = param;
     PrintPointInfo line[3];
     PrintPointInfo ribbon[5];
     float opacity;
     int i;
-    u64 *command;
 
-    endpoints = (const EtherLineEndpoint *)param;
-    command = context->work.qwords;
-    command[0] = ((u64)GIF_NREG_1 << 32) | 2;
-    command[1] = GIF_REG_AD;
-    command[2] = GS_ALPHA_BLEND;
-    command[3] = SCE_GS_ALPHA_1;
-    command[4] = GS_TEST_ANEQ_ZGEQUAL;
-    command[5] = SCE_GS_TEST_1;
-    sceVif1PkAddDirectDataN(context->packet, command, 3);
+    print_state_set(context->frame, PRINT_TEST_ALPHA_DEPTH, 0);
     line[0].color[0] = endpoints[0].color[0];
     line[0].color[1] = endpoints[0].color[1];
     line[0].color[2] = endpoints[0].color[2];
@@ -1862,254 +1516,92 @@ static void PrintEtherLine(FontDrawCursor *context, int param) {
     }
 }
 
+/* The standard print commands, by EndPrintCommand. The last five are reached only from inside
+ * this file. */
+static void (*const func_tbl_4[])(FontDrawCursor *context, void *param) = {
+    PrintLine,      PrintWindow,   PrintSprite00, PrintRibbon,    PrintPoint,     ScissorSet,
+    ScissorReset,   PrintTagFont,  PrintSprite01, PrintFrame,     PrintNumber,    PrintLine2,
+    ZScissor,       PrintThumbnail, FontTexChange, FontTexReload, PrintEtherLine, PrintCircle,
+    DrawBackSet,    DrawBackReset, ScreenClear,   PrintBackSprite, PrintBackSprite2};
+
+/* The commands run at once through the font queue, by EndPrintExtCommand. */
+static const FontExtFunc func_tbl2_5[] = {PrintFlush, ScissorSet, ScissorReset, FontTexChange, FontTexReload, ZScissor};
+
 /*
  * Dispatches a print command: standard commands are queued through func_tbl_4,
  * extended commands run through xglFontPrintExtFunc.
  */
 void x1_endPrintExtFunc(int order, int command, void *param) {
-    if (command < END_PRINT_CMD_EXT_BASE)
-        goto standard_command;
-    goto extended_command;
-    do {
-    standard_command:
+    if (command < END_PRINT_CMD_EXT_BASE) {
         if (command < END_PRINT_CMD_STANDARD_COUNT)
-            x1_endPrintExtFuncPack(func_tbl_4[command], (int)param);
-        break;
-    extended_command:
+            x1_endPrintExtFuncPack(func_tbl_4[command], param);
+    } else {
         command -= END_PRINT_CMD_EXT_BASE;
-        if (command < END_PRINT_EXT_CMD_LIMIT)
+        if (command < (int)(sizeof(func_tbl2_5) / sizeof(func_tbl2_5[0])))
             x1_xglFontPrintExtFunc(order, func_tbl2_5[command], param);
-    } while (0);
+    }
 }
 
-/* Sends the frame-copy template to packet, with element 4 set from tagLow and tagHigh. */
+/*
+ * The original copied one picture buffer to another (tagLow and tagHigh held their bases),
+ * which the menus use to keep the screen in the back buffer. The port copies the picture
+ * drawn so far into the capture slot that stands for the back buffer.
+ */
 void x1_endPrintDirectFrameCopy(XglPacket *packet, int tagLow, int tagHigh) {
-    /* This 12-qword VIF/GIF template is retained across calls; element 4 is
-     * patched with the per-copy tag below. */
-    static u64 FrameCopyEnv[12] = {
-        0x0000000000000000ULL, 0x5100000511000000ULL, 0x1000000000008004ULL, 0x000000000000000EULL,
-        0x0000000000000000ULL, 0x0000000000000050ULL, 0x0000000000000000ULL, 0x0000000000000051ULL,
-        0x000001C000000200ULL, 0x0000000000000052ULL, 0x0000000000000002ULL, 0x0000000000000053ULL,
-    };
+    ZrFrame *frame = x1_screen_frame();
 
-    if (packet != NULL) {
-        FrameCopyEnv[4] =
-            (u64)(u32)(tagLow | GS_BUFFER_WIDTH_512) | ((u64)tagHigh << 0x20) | ((u64)GS_BUFFER_WIDTH_512 << 32);
-        sceVif1PkRef(packet, FrameCopyEnv, 6, 0, 0, 0);
+    (void)tagLow;
+    (void)tagHigh;
+    if (packet != NULL && frame != NULL) {
+        zr_target_capture(frame, END_PRINT_CAPTURE_BACK);
+        sBackInAux = 0;
     }
 }
 
-/* Sends a line strip through the scratchpad packet; the points run until the first with z 0. */
+/* A line strip of points given in the drawing space, drawn at once into the frame being
+ * built, up to the first point whose z is 0. Pixels are written without tests. */
 void x1_endPrintDirectLine(PrintLinePoint *line) {
-    XglPacket *packet;
-    u64 *header;
-    int *words;
-    PrintLinePoint *point;
-    int count;
-    int qwords;
+    ZrFrame *frame = x1_screen_frame();
 
-    packet = x1_xglPacketGetCurrent();
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    header = END_PRINT_SCRATCHPAD;
-    header[0] = ((u64)GIF_NREG_1 << 32) | 3;
-    header[1] = GIF_REG_AD;
-    header[2] = 0;
-    header[3] = SCE_GS_TEXFLUSH;
-    header[4] = GS_ALPHA_BLEND;
-    header[5] = SCE_GS_ALPHA_1;
-    header[6] = GS_TEST_COLOR_ONLY;
-    header[7] = SCE_GS_TEST_1;
-    sceVif1PkAddDirectDataN(packet, END_PRINT_SCRATCHPAD, 4);
-    point = line;
-    count = 0;
-    if ((point++)->z != 0) {
-        do {
-            count++;
-        } while ((point++)->z != 0);
+    if (frame == NULL) {
+        return;
     }
-    ((int *)END_PRINT_SCRATCHPAD)[0] = GIF_TAG_EOP + count;
-    ((int *)END_PRINT_SCRATCHPAD)[1] = GIF_HI_LINESTRIP;
-    ((int *)END_PRINT_SCRATCHPAD)[2] = GIF_REGS_RGBAQ_XYZ2;
-    ((int *)END_PRINT_SCRATCHPAD)[3] = 0;
-    point = line;
-    words = (int *)END_PRINT_SCRATCHPAD + 4;
-    qwords = 1;
-    while (count > 0) {
-        count--;
-        qwords += 2;
-        words[0] = point->color[0];
-        words[1] = point->color[1];
-        words[2] = point->color[2];
-        words[3] = point->color[3];
-        words += 4;
-        words[0] = point->x;
-        words[1] = point->y;
-        words[2] = point->z;
-        words[3] = 0;
-        words += 4;
-        point++;
-    }
-    sceVif1PkAddDirectDataN(packet, END_PRINT_SCRATCHPAD, qwords);
-    sceVif1PkCloseDirectHLCode(packet);
+    print_state_set(frame, PRINT_TEST_COLOR_ONLY, 0);
+    line2_draw(frame, line, line2_count(line, 1));
 }
 
-/* Sets up the context for a full-screen (512x448) decode and runs xglJpegDecode. */
+/* Decodes a JPEG picture of the whole screen (512 by 448) from context->source into
+ * context->destination, 32-bit pixels. */
 void x1_endDecodeJpeg(EndDecodeJpegContext *context) {
-    int source;
-    int destination;
-
-    source = context->source;
-    destination = context->destination;
     context->width = END_PRINT_SCREEN_WIDTH;
     context->height = END_PRINT_SCREEN_HEIGHT;
-    context->decodeSource = source;
-    context->decodeDestination = destination;
-    context->decodeParam[0] = 0;
-    context->decodeParam[1] = 0;
-    context->decodeParam[2] = 0;
-    context->decodeParam[3] = 0;
-    x1_xglJpegDecode(&context->decodeSource);
+    memset(&context->decode, 0, sizeof(context->decode));
+    context->decode.source = context->source;
+    context->decode.destination = context->destination;
+    context->decode.originX = 0;
+    context->decode.originY = 0;
+    context->decode.imageLimits.width = 0;
+    context->decode.imageLimits.height = 0;
+    x1_xglJpegDecode(&context->decode);
 }
 
-/* A decoded 512x448 image is sent in two halves of this many quadwords. */
-#define JPEG_HALF_QWORDS 28672
-
-/* Sends a JPEG image as two halves, each with its own GS position block. */
+/*
+ * Shows a picture decoded by endDecodeJpeg on the rectangle (x, y, width, height), moved by
+ * the offsets. The original sent it in two halves of 224 rows into the texture area and drew
+ * each on half of the rectangle, without blending. The port draws the whole picture as one
+ * sprite. The decoder's alpha is 0, which the plain transfer state writes as it is.
+ */
 void x1_endPrintJpeg(PrintJpegInfo *jpeg) {
-    XglPacket *packet;
-    int *topWords;
-    int *bottomWords;
+    ZrImage *image;
 
-    packet = x1_xglPacketGetCurrent();
-    sceVif1PkRef(packet, sJpegEnv00_7, 8, 0, 0, 0);
-    sceVif1PkRef(packet, jpeg->x1_image, JPEG_HALF_QWORDS, 0, 0, 0);
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    topWords = (int *)JpegEnv01_8;
-    topWords[28] = (jpeg->x + jpeg->offsetX) * 16 + END_PRINT_GS_OFFSET_X;
-    topWords[29] = (jpeg->y + jpeg->offsetY) * 16 + END_PRINT_GS_OFFSET_Y;
-    topWords[30] = jpeg->depth;
-    topWords[36] = (jpeg->x + jpeg->width + jpeg->offsetX) * 16 + END_PRINT_GS_OFFSET_X;
-    topWords[37] = (jpeg->y + jpeg->height / 2 + jpeg->offsetY) * 16 + END_PRINT_GS_OFFSET_Y;
-    topWords[38] = jpeg->depth;
-    sceVif1PkAddDirectDataN(packet, JpegEnv01_8, 10);
-    sceVif1PkCloseDirectHLCode(packet);
-    sceVif1PkRef(packet, JpegEnv10_9, 8, 0, 0, 0);
-    sceVif1PkRef(packet, jpeg->x1_image + JPEG_HALF_QWORDS * 16, JPEG_HALF_QWORDS, 0, 0, 0);
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    bottomWords = (int *)JpegEnv11_10;
-    bottomWords[28] = (jpeg->x + jpeg->offsetX) * 16 + END_PRINT_GS_OFFSET_X;
-    bottomWords[29] = (jpeg->y + jpeg->height / 2 + jpeg->offsetY) * 16 + END_PRINT_GS_OFFSET_Y;
-    bottomWords[30] = jpeg->depth;
-    bottomWords[36] = (jpeg->x + jpeg->width + jpeg->offsetX) * 16 + END_PRINT_GS_OFFSET_X;
-    bottomWords[37] = (jpeg->y + jpeg->height + jpeg->offsetY) * 16 + END_PRINT_GS_OFFSET_Y;
-    bottomWords[38] = jpeg->depth;
-    sceVif1PkAddDirectDataN(packet, JpegEnv11_10, 10);
-    sceVif1PkCloseDirectHLCode(packet);
+    if (jpeg->x1_image == NULL || x1_screen_frame() == NULL) {
+        return;
+    }
+    image = x1_picture_image(jpeg->x1_image, JPEG_PICTURE_WIDTH, JPEG_PICTURE_HEIGHT);
+    if (image == NULL) {
+        return;
+    }
+    zr_image_update(image, jpeg->x1_image);
+    x1_picture_draw(image, jpeg->x + jpeg->offsetX, jpeg->y + jpeg->offsetY, jpeg->width, jpeg->height,
+                    x1_screen_depth((unsigned int)jpeg->depth), NULL);
 }
-
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
- * same section. */
-static u64 ThumImageEnv_1[12] = {0ULL,
-                                 5836665138832211968ULL,
-                                 1152921504606879748ULL,
-                                 14ULL,
-                                 624522604576768ULL,
-                                 80ULL,
-                                 0ULL,
-                                 81ULL,
-                                 481036337280ULL,
-                                 82ULL,
-                                 0ULL,
-                                 83ULL};
-
-static u64 sJpegEnv00_7[16] = {0ULL,
-                               5836665138546999296ULL,
-                               1152921504606846980ULL,
-                               14ULL,
-                               2313372464840704ULL,
-                               80ULL,
-                               0ULL,
-                               81ULL,
-                               962072674816ULL,
-                               82ULL,
-                               0ULL,
-                               83ULL,
-                               0ULL,
-                               5836788266669441024ULL,
-                               576460752303484928ULL,
-                               0ULL};
-
-static u64 JpegEnv10_9[16] = {0ULL,
-                              5836665138546999296ULL,
-                              1152921504606846980ULL,
-                              14ULL,
-                              2313372464840704ULL,
-                              80ULL,
-                              0ULL,
-                              81ULL,
-                              962072674816ULL,
-                              82ULL,
-                              0ULL,
-                              83ULL,
-                              0ULL,
-                              5836788266669441024ULL,
-                              576460752303452160ULL,
-                              0ULL};
-
-static u64 ePrintEnv_0[12] = {0x0000000000000000ULL, 0x5100000500000000ULL, 0x1000000000000004ULL,
-                              0x000000000000000eULL, 0x00083c0000000000ULL, 0x0000000000000050ULL,
-                              0x0000000000000000ULL, 0x0000000000000051ULL, 0x0000000000000000ULL,
-                              0x0000000000000052ULL, 0x0000000000000000ULL, 0x0000000000000053ULL};
-
-static u64 ThumDrawEnv_2[24] = {
-    0x1000000000000005ULL, 0x000000000000000eULL, 0x0000000000000000ULL, 0x000000000000003fULL, 0x0000000000000000ULL,
-    0x0000000000000008ULL, 0x0000000000000000ULL, 0x0000000000000014ULL, 0x00000005dc00b800ULL, 0x0000000000000006ULL,
-    0x0000000000050003ULL, 0x0000000000000047ULL, 0x508b400000008001ULL, 0x0000000000053531ULL, 0x0000008000000080ULL,
-    0x0000008000000080ULL, 0x0000008000000000ULL, 0x0000000000000000ULL, 0x0000000000000000ULL, 0x0000000000000000ULL,
-    0x0000066000000800ULL, 0x0000000000000000ULL, 0x0000000000000000ULL, 0x0000000000000000ULL};
-
-static u64 Env_3[12] = {0x0000000000000000ULL, 0x5100000500000000ULL, 0x1000000000000004ULL, 0x000000000000000eULL,
-                        0x0000000000000000ULL, 0x0000000000000050ULL, 0x0000000000000000ULL, 0x0000000000000051ULL,
-                        0x0000000000000000ULL, 0x0000000000000052ULL, 0x0000000000000000ULL, 0x0000000000000053ULL};
-
-static void (*func_tbl_4[])(FontDrawCursor *context, int param) = {PrintLine,
-                                                                   (void (*)(FontDrawCursor *, int))PrintWindow,
-                                                                   (void (*)(FontDrawCursor *, int))PrintSprite00,
-                                                                   PrintRibbon,
-                                                                   (void (*)(FontDrawCursor *, int))PrintPoint,
-                                                                   (void (*)(FontDrawCursor *, int))ScissorSet,
-                                                                   (void (*)(FontDrawCursor *, int))ScissorReset,
-                                                                   (void (*)(FontDrawCursor *, int))PrintTagFont,
-                                                                   (void (*)(FontDrawCursor *, int))PrintSprite01,
-                                                                   PrintFrame,
-                                                                   (void (*)(FontDrawCursor *, int))PrintNumber,
-                                                                   (void (*)(FontDrawCursor *, int))PrintLine2,
-                                                                   (void (*)(FontDrawCursor *, int))ZScissor,
-                                                                   (void (*)(FontDrawCursor *, int))PrintThumbnail,
-                                                                   (void (*)(FontDrawCursor *, int))FontTexChange,
-                                                                   (void (*)(FontDrawCursor *, int))FontTexReload,
-                                                                   PrintEtherLine,
-                                                                   PrintCircle,
-                                                                   (void (*)(FontDrawCursor *, int))DrawBackSet,
-                                                                   (void (*)(FontDrawCursor *, int))DrawBackReset,
-                                                                   (void (*)(FontDrawCursor *, int))ScreenClear,
-                                                                   (void (*)(FontDrawCursor *, int))PrintBackSprite,
-                                                                   (void (*)(FontDrawCursor *, int))PrintBackSprite2};
-
-static FontExtFunc func_tbl2_5[] = {(FontExtFunc)PrintFlush,    (FontExtFunc)ScissorSet,    (FontExtFunc)ScissorReset,
-                                    (FontExtFunc)FontTexChange, (FontExtFunc)FontTexReload, (FontExtFunc)ZScissor};
-
-static u64 JpegEnv01_8[20] = {
-    0x908b400000008001ULL, 0x000000053531eeeeULL, 0x0000000000000000ULL, 0x000000000000003fULL, 0x0000000000000000ULL,
-    0x0000000000000014ULL, 0x0000000664023800ULL, 0x0000000000000006ULL, 0x0000000000000005ULL, 0x0000000000000008ULL,
-    0x0000008000000080ULL, 0x0000008000000080ULL, 0x0000000000000000ULL, 0x0000000000000000ULL, 0x00007bf800007c00ULL,
-    0x0000000010000000ULL, 0x00000e0000002000ULL, 0x0000000000000000ULL, 0x000083f800008400ULL, 0x0000000010000000ULL};
-
-static u64 JpegEnv11_10[20] = {
-    0x908b400000008001ULL, 0x000000053531eeeeULL, 0x0000000000000000ULL, 0x000000000000003fULL, 0x0000000000000000ULL,
-    0x0000000000000014ULL, 0x0000000664023800ULL, 0x0000000000000006ULL, 0x0000000000000005ULL, 0x0000000000000008ULL,
-    0x0000008000000080ULL, 0x0000008000000080ULL, 0x0000000000000000ULL, 0x0000000000000000ULL, 0x00007bf800007c00ULL,
-    0x0000000010000000ULL, 0x00000e0000002000ULL, 0x0000000000000000ULL, 0x000083f800008400ULL, 0x0000000010000000ULL};

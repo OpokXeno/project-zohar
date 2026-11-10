@@ -1,0 +1,42 @@
+/* Pictures of the battle interface and of the print module (ov01/menu.c, main/end_print.c).
+ *
+ * The original uploaded a texture set into texture memory and drew sprites that read a
+ * window of that memory through a palette. The battle interface reads one upload through
+ * several palettes (the status sheet data\yamamoto\stat\stat.xtx is read through seven), so
+ * the lookup of x1_texture_set_image, which does not take the palette, cannot tell those
+ * pictures apart. This glue reads the twin of the set itself and finds a picture by all of
+ * its window values, the palette included. */
+#ifndef X1_BATTLE_UI_H
+#define X1_BATTLE_UI_H
+
+#include "zohar/zr.h"
+
+/* The palette block of a window read without a palette. */
+#define X1_BATTLE_UI_NO_PALETTE 0xFFFFFFFFu
+
+/* The blocks of texture memory where the original placed the sets these files draw from:
+ * the texture area that xglPacketTextureTrans uploads to (word 0xE0000) and the window
+ * texture area that endPrintWinTexLoad uploads to (word 0xF0000). A texture base or a
+ * palette base of the original less the area's block is the block counted from the set's
+ * load address, as the twin counts it. */
+#define X1_BATTLE_UI_SET_AREA 0x3800u
+#define X1_BATTLE_UI_WINDOW_AREA 0x3C00u
+
+/* The image of a window of the twin of the set that was read to buffer (x1_picture_set_load):
+ * base and palette blocks counted from the set's load address, the buffer width in units of
+ * 64 texels, the pixel format (X1_TEXTURE_FORMAT_ in x1_boot.h). width and height receive
+ * the image's size. Null when the buffer has no set, when the twin has no such window or
+ * when there is no session. A missing window is logged once. */
+ZrImage *x1_battle_ui_texture(const void *buffer, unsigned int base_block, unsigned int buffer_width,
+                              unsigned int pixel_format, unsigned int palette_block, int *width, int *height);
+
+/* The same, with the place of the image's top left texel in the window: a texel (u, v) of the
+ * original is pixel (u - left, v - top) of the image. */
+ZrImage *x1_battle_ui_texture_at(const void *buffer, unsigned int base_block, unsigned int buffer_width,
+                                 unsigned int pixel_format, unsigned int palette_block, int *left, int *top,
+                                 int *width, int *height);
+
+/* Forgets every image and twin, for a render context that goes away. */
+void x1_battle_ui_release(void);
+
+#endif
