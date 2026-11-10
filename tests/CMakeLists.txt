@@ -53,3 +53,10 @@ endif()
 
 zohar_test(test_x1_convert test_x1_convert.cpp)
 target_link_libraries(test_x1_convert PRIVATE zohar_x1_convert)
+
+# Ported game code. Each test links the game's unit library with stand-ins for what is not ported yet.
+if(TARGET zohar_x1_main)
+    add_executable(test_x1_thread test_x1_thread.c)
+    target_link_libraries(test_x1_thread PRIVATE zohar_x1_main zohar_x1_flags zohar_base)
+    add_test(NAME test_x1_thread COMMAND test_x1_thread)
+endif()

@@ -1,3 +1,5 @@
 # Files of the copied tree (paths under games/x1) that have been ported.
 # The repository rules bind a file from the moment it is listed here:
 # no development kit name, no include outside the allowed set.
+src/main/xgl_thread.c
+src/main/xgl_thread.h
