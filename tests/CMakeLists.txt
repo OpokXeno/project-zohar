@@ -15,3 +15,6 @@ target_link_libraries(test_zd PRIVATE zohar_lz4 miniz)
 # The program starts, opens a hidden window, runs three frames and ends.
 add_test(NAME app_smoke COMMAND zohar --smoke-test --data-dir ${CMAKE_CURRENT_BINARY_DIR}/app_smoke_root)
 set_tests_properties(app_smoke test_zp PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy")
+
+zohar_test(test_x1_archive test_x1_archive.cpp)
+target_link_libraries(test_x1_archive PRIVATE zohar_x1_convert)

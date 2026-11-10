@@ -1,4 +1,5 @@
 /* zconv: the command-line converter. */
+#include "x1_archive.h"
 #include "zohar/zd.h"
 #include "zohar/zlog.h"
 
@@ -82,10 +83,42 @@ static int cmd_hash(const char *path, const char *file) {
     return result == Z_OK ? 0 : 1;
 }
 
+static int cmd_list(const char *path, bool totals_only) {
+    ZdDisc *disc = open_disc(path);
+    if (!disc)
+        return 1;
+    int status = 0;
+    for (int group = 0; group < 3; group++) {
+        x1::ArchiveGroup archive;
+        int result = archive.open(disc, group);
+        if (result != Z_OK) {
+            std::fprintf(stderr, "zconv: archive group %d0 cannot be read (%d)\n", group, result);
+            status = 1;
+            continue;
+        }
+        uint64_t stored = 0, unpacked = 0;
+        size_t packed = 0;
+        for (const x1::ArchiveFile &f : archive.files()) {
+            stored += f.stored_size;
+            unpacked += f.unpacked_size;
+            packed += f.packed;
+            if (!totals_only)
+                std::printf("%d0 %8u %10u %10u %c %s\n", group, f.sector, f.stored_size, f.unpacked_size,
+                            f.packed ? 'P' : '-', f.path.c_str());
+        }
+        std::printf("group %d0: %zu files, %zu packed, %" PRIu64 " bytes stored, %" PRIu64
+                    " bytes unpacked, %u directory sectors\n",
+                    group, archive.files().size(), packed, stored, unpacked, archive.directory_sectors());
+    }
+    zd_close(disc);
+    return status;
+}
+
 static int usage() {
     std::fprintf(stderr, "usage:\n"
                          "  zconv info <disc>            identify a disc image or folder\n"
                          "  zconv ls <disc> [directory]  list a directory of the disc\n"
+                         "  zconv list <disc> [--totals] list the files of the three archive groups\n"
                          "  zconv hash <disc> <file>     print the content hash of a file of the disc\n");
     return 2;
 }
@@ -96,6 +129,8 @@ int main(int argc, char **argv) {
         return cmd_info(argv[2]);
     if (argc >= 3 && !std::strcmp(argv[1], "ls"))
         return cmd_ls(argv[2], argc >= 4 ? argv[3] : "");
+    if (argc >= 3 && !std::strcmp(argv[1], "list"))
+        return cmd_list(argv[2], argc >= 4 && !std::strcmp(argv[3], "--totals"));
     if (argc >= 4 && !std::strcmp(argv[1], "hash"))
         return cmd_hash(argv[2], argv[3]);
     return usage();

@@ -30,6 +30,7 @@ endif()
 include(cmake/Dependencies.cmake)
 
 add_subdirectory(base)
+add_subdirectory(games)
 add_subdirectory(app)
 add_subdirectory(tools)
 
