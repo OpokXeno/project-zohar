@@ -9,6 +9,7 @@
 #include "shared.h"
 #include "main/act_1.h"
 #include "main/jni.h"
+#include "x1_script_debug.h"
 #include "main/xgl_cd.h"
 #include "main/xgl_thread.h"
 #include "main/xgl_render.h"
@@ -2758,6 +2759,9 @@ void x1_SCRIPT_traceNatives(int enabled) {
  */
 void x1_SCRIPT_update(void) {
     x1_script_trace_frame(++scriptFrameCount);
+    /* The debugger holds the machine at a breakpoint: no script thread advances. */
+    if (x1_script_debug_hold())
+        return;
     x1_JTHREAD_cntl();
 }
 

@@ -4,10 +4,12 @@
  * the studio thread and the control thread, in the original order. The parts of the game
  * that are not ported yet are stand-ins (x1_pending.c). */
 #include "x1_module.h"
+#include "x1_debug_panels.h"
 #include "x1_files.h"
 #include "x1_frame.h"
 #include "x1_overlay.h"
 #include "x1_port.h"
+#include "x1_script_debug.h"
 #include "main/xgl_cd.h"
 #include "main/xgl_render.h"
 #include "main/xgl_thread.h"
@@ -34,6 +36,10 @@ static int run(const ZGameRunArgs *args) {
     session = args;
     x1_files_set_system(args->files);
     x1_overlay_init();
+    if (args->overlay)
+        x1_debug_panels_register(args->overlay);
+    if (args->debug_break)
+        x1_script_debug_set_break(args->debug_break);
 
     /* The game's own entry: system initialisation, then the thread module runs until the game asks to exit. */
     x1_main(args->argc, (char **)args->argv);

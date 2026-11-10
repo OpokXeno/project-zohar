@@ -115,6 +115,7 @@ void x1_RES_GetMapEnvSeName(char *name);
 /* Data used by other translation units. */
 extern u8 x1_ScenePath;
 extern GameResourceEntry x1_GameResource[GAME_RESOURCE_COUNT];
+
 extern void (*x1_GameResourceReadFileCallback)(void);
 
 #endif /* SRC_MAIN_RES_GET_PATH_H */

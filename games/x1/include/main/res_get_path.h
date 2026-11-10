@@ -126,6 +126,8 @@ enum ResourceType {
  * full interface, with the functions whose prototypes differ from the
  * original's, is in src/main/res_get_path.h.
  */
+/* The first file that the loaded slot was read from, empty when it has none (for debug panels). */
+const char *x1_GameResourceName(int slot);
 unsigned char *x1_GameResourceWorkAlloc(int size);
 void x1_GameResourceWorkReload(void);
 extern unsigned char x1_ModelPath;

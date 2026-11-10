@@ -43,6 +43,7 @@
 #include "main/xheap.h"
 #include "script.h"
 #include "x1_files.h"
+#include "x1_script_debug.h"
 #include "x1_script_mem.h"
 #include "zohar/zfs.h"
 #include "zohar/zlog.h"
@@ -1080,6 +1081,71 @@ static void test_peers(void) {
     CHECK_INT(reports[ZDBG_KIND_INVARIANT], 0);
 }
 
+/* The debugger: the thread list, a breakpoint on the method that a thread is in, the stop that
+ * holds the machine's update, the single step and the resume. */
+static void test_debugger(void) {
+    const JThread *thread;
+    const JThread *found = 0;
+    char name[96];
+    char state[64];
+    int listed = 0;
+    unsigned int total;
+    unsigned int updates;
+
+    for (thread = x1_script_debug_first_thread(); thread != 0; thread = x1_script_debug_next_thread(thread)) {
+        listed++;
+        CHECK(x1_script_debug_thread_valid(thread));
+        x1_script_debug_state_text(thread, state, sizeof(state));
+        CHECK(state[0] != 0);
+        CHECK(strcmp(x1_script_debug_kind_name(thread->kind), "?") != 0);
+        if (!found && (thread->flags & JTHREAD_FLAG_RUNNABLE) && thread->kind != 0 &&
+            x1_script_debug_current_method(thread, 0) != 0)
+            found = thread;
+    }
+    CHECK_INT(listed, x1_JTHREAD_count(0));
+    CHECK(!x1_script_debug_thread_valid((const JThread *)&state));
+    CHECK(!x1_script_debug_stopped() && x1_script_debug_hold() == 0);
+    CHECK(found != 0);
+    if (!found)
+        return;
+    snprintf(name, sizeof(name), "%s.%s", x1_script_debug_class_name(x1_script_debug_current_method(found, 0)),
+             x1_script_debug_method_name(x1_script_debug_current_method(found, 0)));
+    printf("debugger: breakpoint %s\n", name);
+    /* A name that no method has does not stop the machine. */
+    x1_script_debug_set_break("NoSuchClass.noSuchMethod");
+    CHECK_INT(x1_script_debug_hold(), 0);
+    x1_script_debug_set_break(name);
+    CHECK_INT(x1_script_debug_hold(), 1);
+    CHECK(x1_script_debug_stopped());
+    CHECK_INT(x1_script_debug_hit_count(), 1);
+    CHECK(x1_script_debug_stopped_thread() != 0);
+    CHECK(strcmp(x1_script_debug_method_name(x1_script_debug_current_method(x1_script_debug_stopped_thread(), 0)),
+                 x1_script_debug_method_name(x1_script_debug_current_method(found, 0))) == 0);
+    /* While it is stopped no script thread advances. */
+    total = x1_script_trace_total();
+    updates = x1_script_debug_update_count();
+    for (int i = 0; i < 5; i++)
+        x1_SCRIPT_update();
+    CHECK_INT(x1_script_trace_total(), total);
+    CHECK_INT(x1_script_debug_update_count(), updates);
+    /* One step lets one update through. */
+    x1_script_debug_step_frame();
+    CHECK_INT(x1_script_debug_hold(), 0);
+    CHECK_INT(x1_script_debug_hold(), 1);
+    CHECK(x1_script_debug_stopped());
+    /* A resume lets the machine run, and the thread that has not moved does not hit again. */
+    x1_script_debug_resume();
+    CHECK(!x1_script_debug_stopped());
+    CHECK_INT(x1_script_debug_hold(), 0);
+    CHECK_INT(x1_script_debug_hit_count(), 1);
+    x1_script_debug_pause();
+    CHECK(x1_script_debug_stopped() && x1_script_debug_stopped_thread() == 0);
+    x1_script_debug_resume();
+    x1_script_debug_set_break("");
+    CHECK(!x1_script_debug_stopped());
+    CHECK_INT(x1_script_debug_hold(), 0);
+}
+
 static ZpkPack *pack;
 static ZfsSystem *files;
 
@@ -1088,6 +1154,7 @@ void x1_ControlEntry(void *argument) {
     test_start();
     test_opening();
     test_second();
+    test_debugger();
     test_end();
     test_wait();
     test_peers();

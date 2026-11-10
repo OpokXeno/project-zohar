@@ -298,6 +298,16 @@ static const char *scene_directories[SCENE_PATH_COUNT] = {
 
 GameResourceEntry x1_GameResource[GAME_RESOURCE_COUNT] = {0};
 
+/* The first file that each loaded slot was read from, for the debug panels. The table itself
+ * keeps only the kind and the id. */
+#define RESOURCE_NAME_SIZE 72
+static char resource_names[GAME_RESOURCE_COUNT][RESOURCE_NAME_SIZE];
+static char resource_load_name[RESOURCE_NAME_SIZE];
+
+const char *x1_GameResourceName(int slot) {
+    return slot >= 0 && slot < GAME_RESOURCE_COUNT ? resource_names[slot] : "";
+}
+
 static const char *CID0[54] = {x1_ResShionShion4Name,
                                x1_ResKosmosName,
                                x1_ResChaosName,
@@ -1549,6 +1559,7 @@ void *x1_GameResourceAlloc(int size) {
     x1_GameResource[index].size = size;
     x1_GameResource[index].state = RES_TYPE_ALLOC;
     x1_GameResource[index].handle = x1_xglSRand();
+    resource_names[index][0] = 0;
     /* The original wrote the entry behind the last one when the last slot was taken. */
     if (index + 1 < GAME_RESOURCE_COUNT)
         tail_place(index + 1, rest);
@@ -2869,6 +2880,9 @@ static int arc_fetch(size_t offset, const char *game_path) {
 static int res_fetch(const char *path, size_t offset) {
     int size;
 
+    if (resource_load_name[0] == 0 && path != 0)
+        snprintf(resource_load_name, sizeof(resource_load_name), "%s", path);
+
     if (arcfileaddr != 0)
         return arc_fetch(offset, path);
     size = x1_xglCdGetFileSize(path);
@@ -3459,6 +3473,7 @@ static void *res_load(int command, int callback, int resource_id, const char *re
             res_block.base = 0;
             res_block.bytes = 0;
             res_block.real_end = 0;
+            resource_load_name[0] = 0;
             measured = loader(callback, resource_id, resource_name);
             /* A resource that fails has used up its archive entries, as in the original. */
             if (measured < 0)
@@ -3485,6 +3500,7 @@ static void *res_load(int command, int callback, int resource_id, const char *re
                 }
             }
         } else {
+            resource_load_name[0] = 0;
             loaded_size = loader(callback, resource_id, resource_name);
             if (loaded_size < 0)
                 return 0;
@@ -3514,6 +3530,7 @@ static void *res_load(int command, int callback, int resource_id, const char *re
             resource_typeid_translate(command, &callback, &resource_id);
             entry->state = callback;
             entry->handle = resource_id;
+            snprintf(resource_names[command], RESOURCE_NAME_SIZE, "%s", resource_load_name);
         }
     }
     return result;

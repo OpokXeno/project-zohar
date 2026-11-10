@@ -546,3 +546,12 @@ endforeach()
 add_test(NAME test_zr_services_software_gl COMMAND test_zr_services ${CMAKE_CURRENT_BINARY_DIR} gl)
 set_tests_properties(test_zr_services_software_gl PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu
     ENVIRONMENT "LIBGL_ALWAYS_SOFTWARE=1;__GLX_VENDOR_LIBRARY_NAME=mesa;__EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json")
+
+# The bytecode decoder, the interface's C calls, and the script tool's listings on real volumes.
+zohar_test(test_zbc test_zbc.cpp)
+zohar_test(test_zdbg_ui test_zdbg_ui.cpp)
+target_link_libraries(test_zdbg_ui PRIVATE zohar_imgui)
+add_test(NAME test_zscript_disasm
+    COMMAND ${CMAKE_COMMAND} -DZSCRIPT=$<TARGET_FILE:zscript> -DPACK=${PROJECT_SOURCE_DIR}/out/x1/main.zpk
+            -DOUT=${CMAKE_CURRENT_BINARY_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/check_zscript_disasm.cmake)
+set_tests_properties(test_zscript_disasm PROPERTIES SKIP_REGULAR_EXPRESSION "skipped")
