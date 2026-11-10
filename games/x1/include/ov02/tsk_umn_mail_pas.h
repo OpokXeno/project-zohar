@@ -12,6 +12,6 @@
 #define UMN_MAIL_ID_REPLY_REQUIRED 30
 
 /* Functions and data used by other translation units. */
-void UmnMail(int menu_id);
+void x1_UmnMail(int menu_id);
 
 #endif /* INCLUDE_OV02_TSK_UMN_MAIL_PAS_H */

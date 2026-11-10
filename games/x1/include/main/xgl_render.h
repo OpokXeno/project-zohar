@@ -35,16 +35,16 @@ typedef struct XglRenderState {
     unsigned char unmodeled_59[3];
 } XglRenderState;
 
-extern XglRenderState sRender;
+extern XglRenderState x1_sRender;
 
 /* Functions and data used by other translation units. */
-extern int ScanLineInterpolate;
-void xglRenderClearFrame(void);
-extern void xglRenderInit(void);
-void xglRenderCopyDisp2Draw(void);
-extern void xglRenderGlobalFadeInit(void);
-extern void xglRenderClearOff(void);
-void xglRenderClearColor(u32 color);
-void xglRenderDrawFlipPk(XglPacket *packet);
+extern int x1_ScanLineInterpolate;
+void x1_xglRenderClearFrame(void);
+extern void x1_xglRenderInit(void);
+void x1_xglRenderCopyDisp2Draw(void);
+extern void x1_xglRenderGlobalFadeInit(void);
+extern void x1_xglRenderClearOff(void);
+void x1_xglRenderClearColor(u32 color);
+void x1_xglRenderDrawFlipPk(XglPacket *packet);
 
 #endif /* INCLUDE_MAIN_XGL_RENDER_H */

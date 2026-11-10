@@ -8,7 +8,7 @@
 #include "ov10/ccu_038_exec_sub.h"
 #include "ccu_038_exec_sub.h"
 
-const char cardPlayDiscardPrompt[40] = "\x0b\x19\x03\x0d\0Select card to discard.";
+const char x1_cardPlayDiscardPrompt[40] = "\x0b\x19\x03\x0d\0Select card to discard.";
 static int cnt_2;
 static int cnt_3;
 static int cnt_8;
@@ -45,20 +45,20 @@ static CardCursorPosition work_30;
 static CardCursorPosition work_31;
 
 /* Zeroes a disposal slot's base-layer life when the slot holds a card. */
-void CCU038ExecSub(CardPlaySide *owner, CardCursorPosition *position) {
+void x1_CCU038ExecSub(CardPlaySide *owner, CardCursorPosition *position) {
     if (position != 0) {
         if (owner->disposal[position->index].battle.layers[0].cardId >= 0)
             owner->disposal[position->index].battle.layers[0].life = 0;
     }
 }
 
-void CCU055ExecSub(CardPlaySide *owner, CardCursorPosition *position) {
+void x1_CCU055ExecSub(CardPlaySide *owner, CardCursorPosition *position) {
     if (position != 0)
-        CardPlayDesertOperation(owner, position->index);
+        x1_CardPlayDesertOperation(owner, position->index);
 }
 
 /* Freezes a battle slot when the slot holds a card. */
-void CCU058ExecSub(int side, CardPlaySide *owner, CardCursorPosition *position) {
+void x1_CCU058ExecSub(int side, CardPlaySide *owner, CardCursorPosition *position) {
     if (position != 0) {
         if (owner->battle[position->index].battle.layers[0].cardId >= 0)
             owner->battle[position->index].battle.flags |= CARD_STACK_FLAG_FROZEN;
@@ -66,7 +66,7 @@ void CCU058ExecSub(int side, CardPlaySide *owner, CardCursorPosition *position) 
 }
 
 /* Freezes a disposal slot when the slot holds a card. */
-void CCU061ExecSub(CardPlaySide *side, CardCursorPosition *position) {
+void x1_CCU061ExecSub(CardPlaySide *side, CardCursorPosition *position) {
     if (position != 0) {
         if (side->disposal[position->index].battle.layers[0].cardId >= 0)
             side->disposal[position->index].battle.flags |= CARD_STACK_FLAG_FROZEN;
@@ -74,9 +74,9 @@ void CCU061ExecSub(CardPlaySide *side, CardCursorPosition *position) {
 }
 
 /* Moves the stacked cards of a disposal slot back into the owner's hand. */
-void CCU062ExecSub(CardPlaySide *owner, CardCursorPosition *position) {
+void x1_CCU062ExecSub(CardPlaySide *owner, CardCursorPosition *position) {
     if (position != 0) {
-        int cardCount = CardPlayHandCnt(&owner->hand);
+        int cardCount = x1_CardPlayHandCnt(&owner->hand);
         int layerIndex;
 
         for (layerIndex = 0; layerIndex < CARD_STACK_LAYERS; layerIndex++) {
@@ -90,7 +90,7 @@ void CCU062ExecSub(CardPlaySide *owner, CardCursorPosition *position) {
 }
 
 /* Adds 1 power to each battle card with the Human attribute. */
-void CCU063ExecSub(CardGameWork *work, CardPlaySide *owner) {
+void x1_CCU063ExecSub(CardGameWork *work, CardPlaySide *owner) {
     int i;
 
     for (i = 0; i < CARD_BOARD_SLOTS; i++) {
@@ -102,13 +102,13 @@ void CCU063ExecSub(CardGameWork *work, CardPlaySide *owner) {
     }
 }
 
-void CCU063ExecCPUSub(CardGameWork *work, CardPlaySide *owner) {
-    CGPSetErrorMessPlus(-1, work, CGP_MESS_CONFIRM_CARD, CARD_ID_JULI_MIZRAHI);
-    CCU063ExecSub(work, owner);
+void x1_CCU063ExecCPUSub(CardGameWork *work, CardPlaySide *owner) {
+    x1_CGPSetErrorMessPlus(-1, work, CGP_MESS_CONFIRM_CARD, CARD_ID_JULI_MIZRAHI);
+    x1_CCU063ExecSub(work, owner);
 }
 
 /* Adds 1 power to each battle card with the Mech attribute. */
-void CCU064ExecSub(CardGameWork *work, CardPlaySide *owner) {
+void x1_CCU064ExecSub(CardGameWork *work, CardPlaySide *owner) {
     int i;
 
     for (i = 0; i < CARD_BOARD_SLOTS; i++) {
@@ -120,13 +120,13 @@ void CCU064ExecSub(CardGameWork *work, CardPlaySide *owner) {
     }
 }
 
-void CCU064ExecCPUSub(CardGameWork *work, CardPlaySide *owner) {
-    CGPSetErrorMessPlus(-1, work, CGP_MESS_CONFIRM_CARD, CARD_ID_PELLEGRI);
-    CCU064ExecSub(work, owner);
+void x1_CCU064ExecCPUSub(CardGameWork *work, CardPlaySide *owner) {
+    x1_CGPSetErrorMessPlus(-1, work, CGP_MESS_CONFIRM_CARD, CARD_ID_PELLEGRI);
+    x1_CCU064ExecSub(work, owner);
 }
 
 /* Adds 2 power to each battle card with the Gnosis attribute. */
-void CCU065ExecSub(CardGameWork *work, CardPlaySide *owner) {
+void x1_CCU065ExecSub(CardGameWork *work, CardPlaySide *owner) {
     int i;
 
     for (i = 0; i < CARD_BOARD_SLOTS; i++) {
@@ -138,15 +138,15 @@ void CCU065ExecSub(CardGameWork *work, CardPlaySide *owner) {
     }
 }
 
-void CCU065ExecCPUSub(CardGameWork *work, CardPlaySide *owner) {
-    CGPSetErrorMessPlus(-1, work, CGP_MESS_CONFIRM_CARD, CARD_ID_ZOHAR_EMULATOR);
-    CCU065ExecSub(work, owner);
+void x1_CCU065ExecCPUSub(CardGameWork *work, CardPlaySide *owner) {
+    x1_CGPSetErrorMessPlus(-1, work, CGP_MESS_CONFIRM_CARD, CARD_ID_ZOHAR_EMULATOR);
+    x1_CCU065ExecSub(work, owner);
 }
 
 /* Stim DX's check: returns 1 when the base card is Proto Dora, AG-05, VX-7000,
  * VX-20000, Lizardman or Hydra, or the second layer is Cannon or Aird;
  * otherwise 0. */
-s32 CCC107ChkSub(CardLayerStack *stack) {
+s32 x1_CCC107ChkSub(CardLayerStack *stack) {
     s32 matched = 0;
     u16 cardId = stack->layers[0].cardId;
 
@@ -163,24 +163,24 @@ s32 CCC107ChkSub(CardLayerStack *stack) {
     return matched;
 }
 
-void CCC02ExecSub(u8 *flags) {
+void x1_CCC02ExecSub(u8 *flags) {
     *flags &= ~CARD_STACK_FLAG_FROZEN;
 }
 
 /* Restores the card's life to its operation duration and shows the amount gained. */
-void CCC03ExecSub(int side, CardGameWork *work, CardHand *hand, CardLayerStack *card) {
+void x1_CCC03ExecSub(int side, CardGameWork *work, CardHand *hand, CardLayerStack *card) {
     float *position = card->position;
     int oldLife = card->layers[0].life;
     int amount = CardDefinitionsFor(work)[card->layers[0].cardId].operationDuration;
 
     card->layers[0].life = amount;
     amount -= oldLife;
-    CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, 0, position, 0);
-    CardSetEffect(side, work, CARD_EFFECT_NUMBER, amount, CARD_SE_REGEN, position, card);
+    x1_CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, 0, position, 0);
+    x1_CardSetEffect(side, work, CARD_EFFECT_NUMBER, amount, CARD_SE_REGEN, position, card);
 }
 
 /* Adds 3 life to each battle card except Gnosis cards, capped at its operation duration. */
-void CCC04ExecSub(int side, CardGameWork *work, CardPlaySide *owner) {
+void x1_CCC04ExecSub(int side, CardGameWork *work, CardPlaySide *owner) {
     int i;
 
     for (i = 0; i < CARD_BOARD_SLOTS; i++) {
@@ -198,14 +198,14 @@ void CCC04ExecSub(int side, CardGameWork *work, CardPlaySide *owner) {
         if (CardDefinitionsFor(work)[cardId].operationDuration < (s8)life) {
             owner->battle[i].battle.layers[0].life = CardDefinitionsFor(work)[cardId].operationDuration;
         }
-        CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, 0, owner->battle[i].battle.position, 0);
-        CardSetEffect(side, work, CARD_EFFECT_NUMBER, 3, CARD_SE_REGEN, owner->battle[i].battle.position,
+        x1_CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, 0, owner->battle[i].battle.position, 0);
+        x1_CardSetEffect(side, work, CARD_EFFECT_NUMBER, 3, CARD_SE_REGEN, owner->battle[i].battle.position,
                       &owner->battle[i].battle);
     }
 }
 
 /* Runs CardPlayRecavery once for each card on the owner's board, then shows the count. */
-void CCC06ExecSub(int side, CardGameWork *work, CardPlaySide *owner) {
+void x1_CCC06ExecSub(int side, CardGameWork *work, CardPlaySide *owner) {
     int cardCount = 0;
     int i;
 
@@ -220,18 +220,18 @@ void CCC06ExecSub(int side, CardGameWork *work, CardPlaySide *owner) {
     if (cardCount > 0) {
         i = cardCount;
         do {
-            CardPlayRecavery(owner);
+            x1_CardPlayRecavery(owner);
         } while (--i != 0);
     }
     if (cardCount == 0)
         return;
 
-    CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, 0, 0, 0);
-    CardSetEffect(side, work, CARD_EFFECT_NUMBER, cardCount, CARD_SE_REGEN, 0, 0);
+    x1_CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, 0, 0, 0);
+    x1_CardSetEffect(side, work, CARD_EFFECT_NUMBER, cardCount, CARD_SE_REGEN, 0, 0);
 }
 
 /* Moves the battle card at position into the first empty disposal slot. */
-void CCC07ExecSub(CardGameWork *work, CardPlaySide *owner, CardCursorPosition *position) {
+void x1_CCC07ExecSub(CardGameWork *work, CardPlaySide *owner, CardCursorPosition *position) {
     int destinationIndex;
 
     for (destinationIndex = 0; destinationIndex < CARD_BOARD_SLOTS; destinationIndex++) {
@@ -239,53 +239,53 @@ void CCC07ExecSub(CardGameWork *work, CardPlaySide *owner, CardCursorPosition *p
             break;
     }
 
-    CGPMoveDSBATTLEwork(&owner->disposal[destinationIndex].battle, &owner->battle[position->index].battle);
+    x1_CGPMoveDSBATTLEwork(&owner->disposal[destinationIndex].battle, &owner->battle[position->index].battle);
 }
 
 /* Deals 2 damage to the battle card at position, down to 0 life, and shows the damage. */
-void CCC10ExecSub(int side, CardGameWork *work, CardPlaySide *owner, CardCursorPosition *position) {
+void x1_CCC10ExecSub(int side, CardGameWork *work, CardPlaySide *owner, CardCursorPosition *position) {
     owner->battle[position->index].battle.layers[0].life -= 2;
     if (owner->battle[position->index].battle.layers[0].life < 0)
         owner->battle[position->index].battle.layers[0].life = 0;
 
-    CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, 0, owner->battle[position->index].battle.position, 0);
-    CardSetEffect(side, work, CARD_EFFECT_DAMAGE_NUMBER, -2, CARD_SE_HIT,
+    x1_CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, 0, owner->battle[position->index].battle.position, 0);
+    x1_CardSetEffect(side, work, CARD_EFFECT_DAMAGE_NUMBER, -2, CARD_SE_HIT,
                   owner->battle[position->index].battle.position, &owner->battle[position->index].battle);
 }
 
 /* Increments the boost count of the battle card at position, shows the regen, then calls CardCursorPassive. */
-void CCC26ExecSub(int side, CardGameWork *work, CardPlaySide *owner, CardCursorPosition *position) {
+void x1_CCC26ExecSub(int side, CardGameWork *work, CardPlaySide *owner, CardCursorPosition *position) {
     owner->battle[position->index].battle.layers[0].boostCount++;
-    CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, CARD_SE_REGEN, owner->battle[position->index].battle.position, 0);
-    CardCursorPassive(CardCursorFor(work));
+    x1_CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, CARD_SE_REGEN, owner->battle[position->index].battle.position, 0);
+    x1_CardCursorPassive(CardCursorFor(work));
 }
 
-void CCC30ExecSub(int side, CardGameWork *work, CardLayerStack *card) {
+void x1_CCC30ExecSub(int side, CardGameWork *work, CardLayerStack *card) {
     card->flags |= CARD_STACK_FLAG_FROZEN;
-    CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, CARD_SE_REGEN, card->position, 0);
+    x1_CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, CARD_SE_REGEN, card->position, 0);
 }
 
 /* Reduces the card's life by 1, down to 0, and shows the damage. */
-void CCC31ExecSub(int side, CardGameWork *work, CardLayerStack *card) {
+void x1_CCC31ExecSub(int side, CardGameWork *work, CardLayerStack *card) {
     float *position = card->position;
 
     card->layers[0].life--;
     if (card->layers[0].life < 0)
         card->layers[0].life = 0;
 
-    CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, 0, position, 0);
-    CardSetEffect(side, work, CARD_EFFECT_DAMAGE_NUMBER, -1, CARD_SE_HIT, position, card);
+    x1_CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, 0, position, 0);
+    x1_CardSetEffect(side, work, CARD_EFFECT_DAMAGE_NUMBER, -1, CARD_SE_HIT, position, card);
 }
 
 /* Deals 2 damage to the disposal card at position, down to 0 life, then calls CardCursorPassive. */
-void CCC38ExecSub(int side, CardGameWork *work, CardPlaySide *owner, CardCursorPosition *position) {
+void x1_CCC38ExecSub(int side, CardGameWork *work, CardPlaySide *owner, CardCursorPosition *position) {
     owner->disposal[position->index].battle.layers[0].life -= 2;
     if (owner->disposal[position->index].battle.layers[0].life < 0)
         owner->disposal[position->index].battle.layers[0].life = 0;
-    CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, 0, owner->disposal[position->index].battle.position, 0);
-    CardSetEffect(side, work, CARD_EFFECT_DAMAGE_NUMBER, -2, CARD_SE_HIT,
+    x1_CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, 0, owner->disposal[position->index].battle.position, 0);
+    x1_CardSetEffect(side, work, CARD_EFFECT_DAMAGE_NUMBER, -2, CARD_SE_HIT,
                   owner->disposal[position->index].battle.position, &owner->disposal[position->index].battle);
-    CardCursorPassive(CardCursorFor(work));
+    x1_CardCursorPassive(CardCursorFor(work));
 }
 
 /* Phases Invitation, Article 4-13, Stim DX and Invoke can be played in (event phase of each side). */
@@ -313,7 +313,7 @@ enum CardCommandConditionResult {
  * `result` themselves (Miyuki's Email, Song, Retreat, Woglinde, Revive DX)
  * leave through `goto done` instead, skipping that store.
  */
-s32 CardPlayCommandCondition(u16 side, u16 cardId, CardGameWork *work) {
+s32 x1_CardPlayCommandCondition(u16 side, u16 cardId, CardGameWork *work) {
     CardPlaySide *own = CardPlayerSide(work);
     CardPlaySide *other = CardEnemySide(work);
     int met = 0;
@@ -647,7 +647,7 @@ s32 CardPlayCommandCondition(u16 side, u16 cardId, CardGameWork *work) {
 
         do {
         case CARD_ID_RECYCLER: {
-            junkCount = CardPlayJunkCnt(own);
+            junkCount = x1_CardPlayJunkCnt(own);
             for (i = 0; i < junkCount; i++) {
                 if (work->definitions[own->junk[i]].flags &
                     (CARD_ATTR_MECH | CARD_ATTR_MECH_WEAPON | CARD_ATTR_HUMAN_WEAPON)) {
@@ -659,7 +659,7 @@ s32 CardPlayCommandCondition(u16 side, u16 cardId, CardGameWork *work) {
         }
 
         case CARD_ID_REVIVE_DX: {
-            junkCount = CardPlayJunkCnt(own);
+            junkCount = x1_CardPlayJunkCnt(own);
             met = 0;
             for (i = 0; i < junkCount; i++) {
                 if (work->definitions[own->junk[i]].flags & CARD_ATTR_HUMAN)
@@ -685,7 +685,7 @@ s32 CardPlayCommandCondition(u16 side, u16 cardId, CardGameWork *work) {
             }
             if (result == CARD_CONDITION_MET) {
                 for (i = 0; i < CARD_BOARD_SLOTS; i++) {
-                    if (own->battle[i].battle.layers[0].cardId >= 0 && CCC107ChkSub(&own->battle[i].battle) == 0) {
+                    if (own->battle[i].battle.layers[0].cardId >= 0 && x1_CCC107ChkSub(&own->battle[i].battle) == 0) {
                         met = 1;
                         break;
                     }
@@ -698,7 +698,7 @@ s32 CardPlayCommandCondition(u16 side, u16 cardId, CardGameWork *work) {
             break;
 
         case CARD_ID_SIMULATION: {
-            junkCount = CardPlayJunkCnt(own) - 1;
+            junkCount = x1_CardPlayJunkCnt(own) - 1;
             if (junkCount < 0)
                 break;
             if (work->definitions[own->junk[junkCount]].kind & CARD_KIND_SITUATION)
@@ -712,10 +712,10 @@ s32 CardPlayCommandCondition(u16 side, u16 cardId, CardGameWork *work) {
         break;
 
     case CARD_ID_DESTINY: {
-        junkCount = CardPlayJunkCnt(own);
+        junkCount = x1_CardPlayJunkCnt(own);
         for (i = 0; i < junkCount; i++) {
             if ((work->definitions[own->junk[i]].flags & CARD_ATTR_HUMAN) &&
-                CardPlayIdentityCheck(work, own, work->definitions[own->junk[i]].identity) == 0) {
+                x1_CardPlayIdentityCheck(work, own, work->definitions[own->junk[i]].identity) == 0) {
                 met = 1;
                 break;
             }
@@ -749,7 +749,7 @@ done:
 }
 
 /* Returns the first free command queue slot of the side, or 0 when the queue is full. */
-s16 *CPCSearchCommWk(u16 side, CardGameWork *work) {
+s16 *x1_CPCSearchCommWk(u16 side, CardGameWork *work) {
     int i;
 
     if (side == 0) {
@@ -778,7 +778,7 @@ s16 *CPCSearchCommWk(u16 side, CardGameWork *work) {
  * them CardLayerStack * moves them by CardBoardSlot's 12-byte header
  * (measured: stack frame and every temporary address change).
  */
-void CPCPSwapDSBATTLE(void *destination, void *source) {
+void x1_CPCPSwapDSBATTLE(void *destination, void *source) {
     CardLayerStackView *dst = destination;
     CardLayerStackView *src = source;
     int i;
@@ -811,7 +811,7 @@ static inline int CardLowByteAiFlag(u8 flags, u8 mask) {
  * the effects it queues, and the damage or movement it applies. Sets complete
  * when the command has finished. Returns the complete flag.
  */
-s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, s16 target) {
+s32 x1_CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, s16 target) {
     s16 *queued;
     CardCursorPosition position;
     CardBoardSlot swapFirst;
@@ -892,17 +892,17 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
         switch (CardCommandStep(work)) {
         case 0:
             if (operand >= 0)
-                CGPSetErrorMessPlus(side, work, CGP_ERR_USE_CARD_EFFECT, operand);
+                x1_CGPSetErrorMessPlus(side, work, CGP_ERR_USE_CARD_EFFECT, operand);
             CardCommandAdvance(work);
             break;
         case 1:
             complete = 1;
-            CardPlayDrawCard(ownSide);
+            x1_CardPlayDrawCard(ownSide);
             break;
         }
         break;
     case CARD_COMMAND_REALIAN_MALE:
-        queued = CPCSearchCommWk(side, work);
+        queued = x1_CPCSearchCommWk(side, work);
         if (queued != 0) {
             queued[CARD_QUEUE_COMMAND] = CARD_COMMAND_DRAW_CARD;
             queued[CARD_QUEUE_PHASE] = CARD_PHASE_ADJUST;
@@ -913,7 +913,7 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
         complete = 1;
         break;
     case CARD_COMMAND_REALIAN_FEMALE:
-        queued = CPCSearchCommWk(side, work);
+        queued = x1_CPCSearchCommWk(side, work);
         if (queued != 0) {
             queued[CARD_QUEUE_COMMAND] = CARD_COMMAND_DRAW_CARD;
             queued[CARD_QUEUE_PHASE] = CARD_PHASE_ADJUST;
@@ -924,7 +924,7 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
         complete = 1;
         break;
     case CARD_COMMAND_LV_1_SHION_TRIGGER:
-        queued = CPCSearchCommWk(side, work);
+        queued = x1_CPCSearchCommWk(side, work);
         if (queued != 0) {
             queued[CARD_QUEUE_COMMAND] = CARD_COMMAND_LV_1_SHION;
             queued[CARD_QUEUE_PHASE] = CardCommandPhase(work);
@@ -933,7 +933,7 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
         complete = 1;
         break;
     case CARD_COMMAND_VX_9000_TRIGGER:
-        queued = CPCSearchCommWk(side, work);
+        queued = x1_CPCSearchCommWk(side, work);
         if (queued != 0) {
             queued[CARD_QUEUE_COMMAND] = CARD_COMMAND_VX_9000;
             queued[CARD_QUEUE_PHASE] = CardCommandPhase(work);
@@ -952,14 +952,14 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
         }
         switch (CardCommandStep(work)) {
         case 0:
-            CGPSetPermanentMess(work, CGP_PERM_MESS_SELECT_REMOVE_DOWN);
-            CardCursorPassive(CardCursorFor(work));
+            x1_CGPSetPermanentMess(work, CGP_PERM_MESS_SELECT_REMOVE_DOWN);
+            x1_CardCursorPassive(CardCursorFor(work));
             for (i = 0; i < CARD_BOARD_SLOTS; i++) {
                 if (ownSide->disposal[i].battle.layers[0].cardId >= 0 &&
                     (ownSide->disposal[i].battle.flags & CARD_STACK_FLAG_FROZEN)) {
                     position.zone = disposeZone;
                     position.index = i;
-                    CardCursorActive(CardCursorFor(work), &position, CARD_CURSOR_SELECTABLE);
+                    x1_CardCursorActive(CardCursorFor(work), &position, CARD_CURSOR_SELECTABLE);
                 }
             }
             for (i = 0; i < CARD_BOARD_SLOTS; i++) {
@@ -967,31 +967,31 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
                     (ownSide->battle[i].battle.flags & CARD_STACK_FLAG_FROZEN)) {
                     position.zone = battleZone;
                     position.index = i;
-                    CardCursorActive(CardCursorFor(work), &position, CARD_CURSOR_SELECTABLE);
+                    x1_CardCursorActive(CardCursorFor(work), &position, CARD_CURSOR_SELECTABLE);
                 }
             }
             CardCommandAdvance(work);
             break;
         case 1:
-            CGPCursorMove(side, work);
-            CGPCursor2Pos(&work_0, work);
+            x1_CGPCursorMove(side, work);
+            x1_CGPCursor2Pos(&work_0, work);
             if (pressed & PAD_CIRCLE) {
                 if ((disposeZone == work_0.zone || battleZone == work_0.zone) && work_0.cardId >= 0 &&
                     (CardSelectBattle(ownSide, work_0.index, disposeZone == work_0.zone)->flags &
                      CARD_STACK_FLAG_FROZEN)) {
                     CardCommandAdvance(work);
-                    xglSoundEffectNormalID(SE_DECIDE, 0);
+                    x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                 } else {
-                    xglSoundEffectNormalID(SE_BUZZER, 0);
+                    x1_xglSoundEffectNormalID(SE_BUZZER, 0);
                 }
             } else if (pressed & PAD_CROSS) {
-                xglSoundEffectNormalID(SE_BUZZER, 0);
+                x1_xglSoundEffectNormalID(SE_BUZZER, 0);
             }
             break;
         case 2:
             complete = 1;
-            CCC02ExecSub(&CardSelectBattle(ownSide, work_0.index, disposeZone == work_0.zone)->flags);
-            CardCursorPassive(CardCursorFor(work));
+            x1_CCC02ExecSub(&CardSelectBattle(ownSide, work_0.index, disposeZone == work_0.zone)->flags);
+            x1_CardCursorPassive(CardCursorFor(work));
             break;
         }
         break;
@@ -1007,15 +1007,15 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
         }
         switch (CardCommandStep(work)) {
         case 0:
-            CGPSetPermanentMess(work, CGP_PERM_MESS_SELECT_RECOVER_HP);
-            CardCursorPassive(CardCursorFor(work));
+            x1_CGPSetPermanentMess(work, CGP_PERM_MESS_SELECT_RECOVER_HP);
+            x1_CardCursorPassive(CardCursorFor(work));
             for (i = 0; i < CARD_BOARD_SLOTS; i++) {
                 s16 *slotCardId = &ownSide->disposal[i].battle.layers[0].cardId;
                 int cardId = *slotCardId;
                 if (cardId >= 0 && !(CardDefinitionsFor(work)[cardId].flags & CARD_ATTR_GNOSIS)) {
                     position.zone = disposeZone;
                     position.index = i;
-                    CardCursorActive(CardCursorFor(work), &position, CARD_CURSOR_SELECTABLE);
+                    x1_CardCursorActive(CardCursorFor(work), &position, CARD_CURSOR_SELECTABLE);
                 }
             }
             for (i = 0; i < CARD_BOARD_SLOTS; i++) {
@@ -1024,49 +1024,49 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
                 if (cardId >= 0 && !(CardDefinitionsFor(work)[cardId].flags & CARD_ATTR_GNOSIS)) {
                     position.zone = battleZone;
                     position.index = i;
-                    CardCursorActive(CardCursorFor(work), &position, CARD_CURSOR_SELECTABLE);
+                    x1_CardCursorActive(CardCursorFor(work), &position, CARD_CURSOR_SELECTABLE);
                 }
             }
             CardCommandAdvance(work);
             break;
         case 1:
-            CGPCursorMove(side, work);
-            CGPCursor2Pos(&work_1, work);
+            x1_CGPCursorMove(side, work);
+            x1_CGPCursor2Pos(&work_1, work);
             if (pressed & PAD_CIRCLE) {
                 if ((disposeZone == work_1.zone || battleZone == work_1.zone) && work_1.cardId >= 0 &&
                     !(CardDefinitionsFor(work)[work_1.cardId].flags & CARD_ATTR_GNOSIS)) {
                     CardCommandAdvance(work);
-                    xglSoundEffectNormalID(SE_DECIDE, 0);
+                    x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                 } else {
-                    xglSoundEffectNormalID(SE_BUZZER, 0);
+                    x1_xglSoundEffectNormalID(SE_BUZZER, 0);
                 }
             } else if (pressed & PAD_CROSS) {
-                xglSoundEffectNormalID(SE_BUZZER, 0);
+                x1_xglSoundEffectNormalID(SE_BUZZER, 0);
             }
             break;
         case 2:
             complete = 1;
-            CCC03ExecSub(side, work, &ownSide->hand,
+            x1_CCC03ExecSub(side, work, &ownSide->hand,
                          CardSelectBattle(ownSide, work_1.index, disposeZone == work_1.zone));
-            CardCursorPassive(CardCursorFor(work));
+            x1_CardCursorPassive(CardCursorFor(work));
             break;
         }
         break;
     }
     case CARD_COMMAND_BIO_SPHERE:
         complete = 1;
-        CCC04ExecSub(side, work, ownSide);
+        x1_CCC04ExecSub(side, work, ownSide);
         break;
     case CARD_COMMAND_SUPPLY_SHIP:
         switch (CardCommandStep(work)) {
         case 0:
             CardCommandAdvance(work);
             cnt_2 = CARD_SUPPLY_SHIP_RECOVERY;
-            CardSetEffect(side, work, CARD_EFFECT_NUMBER, CARD_SUPPLY_SHIP_RECOVERY, CARD_SE_REGEN, 0, 0);
+            x1_CardSetEffect(side, work, CARD_EFFECT_NUMBER, CARD_SUPPLY_SHIP_RECOVERY, CARD_SE_REGEN, 0, 0);
             /* The first recovery occurs in the same tick as setup. */
         case 1:
-            CardPlayRecavery(ownSide);
-            CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, 0, 0, 0);
+            x1_CardPlayRecavery(ownSide);
+            x1_CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, 0, 0, 0);
             {
                 /* Typed reference: the original schedules this store apart
                  * from the step store below. */
@@ -1097,11 +1097,11 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
                 if (ownSide->battle[i].battle.layers[0].cardId > 0)
                     cnt_3++;
             }
-            CardSetEffect(side, work, CARD_EFFECT_NUMBER, cnt_3, CARD_SE_REGEN, 0, 0);
+            x1_CardSetEffect(side, work, CARD_EFFECT_NUMBER, cnt_3, CARD_SE_REGEN, 0, 0);
             CardCommandAdvance(work);
         case 1:
-            CardPlayRecavery(ownSide);
-            CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, 0, 0, 0);
+            x1_CardPlayRecavery(ownSide);
+            x1_CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, 0, 0, 0);
             {
                 /* Typed reference: the original schedules this store apart
                  * from the step store below. */
@@ -1127,34 +1127,34 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
             battleZone = CARD_ZONE_SIDE0_BATTLE;
         switch (CardCommandStep(work)) {
         case 0:
-            CGPSetPermanentMess(work, CGP_PERM_MESS_SELECT_RETURN_TO_STANDBY);
-            CardCursorPassive(CardCursorFor(work));
+            x1_CGPSetPermanentMess(work, CGP_PERM_MESS_SELECT_RETURN_TO_STANDBY);
+            x1_CardCursorPassive(CardCursorFor(work));
             for (i = 0; i < CARD_BOARD_SLOTS; i++) {
                 if (otherSide->battle[i].battle.layers[0].cardId >= 0) {
                     position.zone = battleZone;
                     position.index = i;
-                    CardCursorActive(CardCursorFor(work), &position, CARD_CURSOR_SELECTABLE);
+                    x1_CardCursorActive(CardCursorFor(work), &position, CARD_CURSOR_SELECTABLE);
                 }
             }
             CardCommandAdvance(work);
             break;
         case 1:
-            CGPCursorMove(side, work);
-            CGPCursor2Pos(&work_4, work);
+            x1_CGPCursorMove(side, work);
+            x1_CGPCursor2Pos(&work_4, work);
             if (pressed & PAD_CIRCLE) {
                 if (battleZone == work_4.zone && work_4.cardId >= 0) {
                     CardCommandAdvance(work);
-                    xglSoundEffectNormalID(SE_DECIDE, 0);
+                    x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                 } else {
-                    xglSoundEffectNormalID(SE_BUZZER, 0);
+                    x1_xglSoundEffectNormalID(SE_BUZZER, 0);
                 }
             } else if (pressed & PAD_CROSS) {
-                xglSoundEffectNormalID(SE_BUZZER, 0);
+                x1_xglSoundEffectNormalID(SE_BUZZER, 0);
             }
             break;
         case 2:
-            CCC07ExecSub(work, otherSide, &work_4);
-            CardCursorPassive(CardCursorFor(work));
+            x1_CCC07ExecSub(work, otherSide, &work_4);
+            x1_CardCursorPassive(CardCursorFor(work));
             complete = 1;
             break;
         }
@@ -1171,36 +1171,36 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
         }
         switch (CardCommandStep(work)) {
         case 0:
-            CGPSetPermanentMess(work, CGP_PERM_MESS_SELECT_ATTACK);
-            CardCursorPassive(CardCursorFor(work));
+            x1_CGPSetPermanentMess(work, CGP_PERM_MESS_SELECT_ATTACK);
+            x1_CardCursorPassive(CardCursorFor(work));
             for (i = 0; i < CARD_BOARD_SLOTS; i++) {
                 if (otherSide->disposal[i].battle.layers[0].cardId >= 0) {
                     position.zone = disposalTargetZone;
                     position.index = i;
-                    CardCursorActive(CardCursorFor(work), &position, CARD_CURSOR_SELECTABLE);
+                    x1_CardCursorActive(CardCursorFor(work), &position, CARD_CURSOR_SELECTABLE);
                 }
             }
             for (i = 0; i < CARD_BOARD_SLOTS; i++) {
                 if (otherSide->battle[i].battle.layers[0].cardId >= 0) {
                     position.zone = battleTargetZone;
                     position.index = i;
-                    CardCursorActive(CardCursorFor(work), &position, CARD_CURSOR_SELECTABLE);
+                    x1_CardCursorActive(CardCursorFor(work), &position, CARD_CURSOR_SELECTABLE);
                 }
             }
             CardCommandAdvance(work);
             break;
         case 1:
-            CGPCursorMove(side, work);
-            CGPCursor2Pos(&work_5, work);
+            x1_CGPCursorMove(side, work);
+            x1_CGPCursor2Pos(&work_5, work);
             if (pressed & PAD_CIRCLE) {
                 if ((disposalTargetZone == work_5.zone || battleTargetZone == work_5.zone) && work_5.cardId >= 0) {
                     CardCommandAdvance(work);
-                    xglSoundEffectNormalID(SE_DECIDE, 0);
+                    x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                 } else {
-                    xglSoundEffectNormalID(SE_BUZZER, 0);
+                    x1_xglSoundEffectNormalID(SE_BUZZER, 0);
                 }
             } else if (pressed & PAD_CROSS) {
-                xglSoundEffectNormalID(SE_BUZZER, 0);
+                x1_xglSoundEffectNormalID(SE_BUZZER, 0);
             }
             break;
         case 2: {
@@ -1210,21 +1210,21 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
             else
                 selected = &otherSide->battle[work_5.index].battle;
             complete = 1;
-            CCC31ExecSub(opponentSide, work, selected);
-            CardCursorPassive(CardCursorFor(work));
+            x1_CCC31ExecSub(opponentSide, work, selected);
+            x1_CardCursorPassive(CardCursorFor(work));
             break;
         }
         }
         break;
     }
     case CARD_COMMAND_CONFUSION:
-        CPCPSwapDSBATTLE(&swapFirst, &otherSide->battle[0].battle);
-        CPCPSwapDSBATTLE(&swapSecond, &otherSide->battle[1].battle);
-        CPCPSwapDSBATTLE(&otherSide->battle[0].battle, &otherSide->battle[2].battle);
+        x1_CPCPSwapDSBATTLE(&swapFirst, &otherSide->battle[0].battle);
+        x1_CPCPSwapDSBATTLE(&swapSecond, &otherSide->battle[1].battle);
+        x1_CPCPSwapDSBATTLE(&otherSide->battle[0].battle, &otherSide->battle[2].battle);
         complete = 1;
-        CPCPSwapDSBATTLE(&otherSide->battle[1].battle, &otherSide->battle[3].battle);
-        CPCPSwapDSBATTLE(&otherSide->battle[2].battle, &swapFirst);
-        CPCPSwapDSBATTLE(&otherSide->battle[3].battle, &swapSecond);
+        x1_CPCPSwapDSBATTLE(&otherSide->battle[1].battle, &otherSide->battle[3].battle);
+        x1_CPCPSwapDSBATTLE(&otherSide->battle[2].battle, &swapFirst);
+        x1_CPCPSwapDSBATTLE(&otherSide->battle[3].battle, &swapSecond);
         break;
     case CARD_COMMAND_BREAK_THROUGH: {
         int disposalTargetZone;
@@ -1233,34 +1233,34 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
             disposalTargetZone = CARD_ZONE_SIDE0_DISPOSAL;
         switch (CardCommandStep(work)) {
         case 0:
-            CGPSetPermanentMess(work, CGP_PERM_MESS_SELECT_ATTACK);
-            CardCursorPassive(CardCursorFor(work));
+            x1_CGPSetPermanentMess(work, CGP_PERM_MESS_SELECT_ATTACK);
+            x1_CardCursorPassive(CardCursorFor(work));
             for (i = 0; i < CARD_BOARD_SLOTS; i++) {
                 if (otherSide->disposal[i].battle.layers[0].cardId >= 0) {
                     position.zone = disposalTargetZone;
                     position.index = i;
-                    CardCursorActive(CardCursorFor(work), &position, CARD_CURSOR_SELECTABLE);
+                    x1_CardCursorActive(CardCursorFor(work), &position, CARD_CURSOR_SELECTABLE);
                 }
             }
             CardCommandAdvance(work);
             break;
         case 1:
-            CGPCursorMove(side, work);
-            CGPCursor2Pos(&work_6, work);
+            x1_CGPCursorMove(side, work);
+            x1_CGPCursor2Pos(&work_6, work);
             if (pressed & PAD_CIRCLE) {
                 if (disposalTargetZone == work_6.zone && work_6.cardId >= 0) {
                     CardCommandAdvance(work);
-                    xglSoundEffectNormalID(SE_DECIDE, 0);
+                    x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                 } else {
-                    xglSoundEffectNormalID(SE_BUZZER, 0);
+                    x1_xglSoundEffectNormalID(SE_BUZZER, 0);
                 }
             } else if (pressed & PAD_CROSS) {
-                xglSoundEffectNormalID(SE_BUZZER, 0);
+                x1_xglSoundEffectNormalID(SE_BUZZER, 0);
             }
             break;
         case 2:
             complete = 1;
-            CCC38ExecSub(opponentSide, work, otherSide, &work_6);
+            x1_CCC38ExecSub(opponentSide, work, otherSide, &work_6);
             break;
         default: break;
         }
@@ -1274,34 +1274,34 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
             battleZone = CARD_ZONE_SIDE0_BATTLE;
         switch (CardCommandStep(work)) {
         case 0:
-            CardCursorPassive(CardCursorFor(work));
+            x1_CardCursorPassive(CardCursorFor(work));
             for (i = 0; i < CARD_BOARD_SLOTS; i++) {
                 if (otherSide->battle[i].battle.layers[0].cardId >= 0) {
                     position.zone = battleZone;
                     position.index = i;
-                    CardCursorActive(CardCursorFor(work), &position, CARD_CURSOR_SELECTABLE);
+                    x1_CardCursorActive(CardCursorFor(work), &position, CARD_CURSOR_SELECTABLE);
                 }
             }
             CardCommandAdvance(work);
             break;
         case 1:
-            CGPCursorMove(side, work);
-            CGPCursor2Pos(&work_7, work);
+            x1_CGPCursorMove(side, work);
+            x1_CGPCursor2Pos(&work_7, work);
             if (pressed & PAD_CIRCLE) {
                 if (battleZone == work_7.zone && work_7.cardId >= 0) {
                     CardCommandAdvance(work);
-                    xglSoundEffectNormalID(SE_DECIDE, 0);
+                    x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                 } else {
-                    xglSoundEffectNormalID(SE_BUZZER, 0);
+                    x1_xglSoundEffectNormalID(SE_BUZZER, 0);
                 }
             } else if (pressed & PAD_CROSS) {
-                xglSoundEffectNormalID(SE_BUZZER, 0);
+                x1_xglSoundEffectNormalID(SE_BUZZER, 0);
             }
             break;
         case 2:
             complete = 1;
-            CCC10ExecSub(opponentSide, work, otherSide, &work_7);
-            CardCursorPassive(CardCursorFor(work));
+            x1_CCC10ExecSub(opponentSide, work, otherSide, &work_7);
+            x1_CardCursorPassive(CardCursorFor(work));
             break;
         }
         break;
@@ -1315,20 +1315,20 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
             for (i = 0; i < CARD_BOARD_SLOTS; i++) {
                 CardLayerStack *card = &ownSide->battle[i].battle;
                 if (card->layers[0].cardId >= 0 &&
-                    CardChkAttackType(CardDefinitionsFor(work), card) == CARD_ATTACK_HAND) {
+                    x1_CardChkAttackType(CardDefinitionsFor(work), card) == CARD_ATTACK_HAND) {
                     int power = CardDefinitionsFor(work)[card->layers[0].cardId].attackPower;
                     if (card->layers[1].cardId >= 0)
                         power = CardDefinitionsFor(work)[card->layers[1].cardId].attackPower;
-                    cnt_8 += CGPCalcPowerPlus(work, card, power);
+                    cnt_8 += x1_CGPCalcPowerPlus(work, card, power);
                 }
             }
             CardCommandAdvance(work);
             break;
         case 1: {
             int remainingRecovery;
-            CardPlayRecavery(ownSide);
-            CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, 0, 0, 0);
-            CardSetEffect(side, work, CARD_EFFECT_NUMBER, 1, CARD_SE_REGEN, 0, 0);
+            x1_CardPlayRecavery(ownSide);
+            x1_CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, 0, 0, 0);
+            x1_CardSetEffect(side, work, CARD_EFFECT_NUMBER, 1, CARD_SE_REGEN, 0, 0);
             remainingRecovery = cnt_8 - 1;
             CardCommandAdvance(work);
             cnt_8 = remainingRecovery;
@@ -1355,7 +1355,7 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
             break;
         case 1: {
             int drawsRemaining;
-            CardPlayDrawCard(ownSide);
+            x1_CardPlayDrawCard(ownSide);
             drawsRemaining = cnt_9 - 1;
             CardCommandAdvance(work);
             cnt_9 = drawsRemaining;
@@ -1378,7 +1378,7 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
             break;
         case 1: {
             int drawsRemaining;
-            CardPlayDrawSute(ownSide);
+            x1_CardPlayDrawSute(ownSide);
             drawsRemaining = cnt_10 - 1;
             CardCommandAdvance(work);
             cnt_10 = drawsRemaining;
@@ -1397,53 +1397,53 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
         switch (CardCommandStep(work)) {
         case 0:
             CardCommandAdvance(work);
-            CGPSetPermanentMess(work, CGP_PERM_MESS_SELECT_ADD_TO_HAND);
+            x1_CGPSetPermanentMess(work, CGP_PERM_MESS_SELECT_ADD_TO_HAND);
             break;
         case 1: {
-            int count = CardPlayYamaCnt(ownSide);
+            int count = x1_CardPlayYamaCnt(ownSide);
             int rotated;
             if (count > CARD_DECK_VIEW_COUNT)
                 count = CARD_DECK_VIEW_COUNT;
             if (repeated & PAD_RIGHT) {
                 NowNo_11++;
-                xglSoundEffectNormalID(SE_CURSOR, 0);
+                x1_xglSoundEffectNormalID(SE_CURSOR, 0);
                 if (NowNo_11 >= count)
                     NowNo_11 = count - 1;
             }
             if (repeated & PAD_LEFT) {
                 NowNo_11--;
-                xglSoundEffectNormalID(SE_CURSOR, 0);
+                x1_xglSoundEffectNormalID(SE_CURSOR, 0);
                 if (NowNo_11 < 0)
                     NowNo_11 = 0;
             }
             if (pressed & PAD_CIRCLE) {
-                xglSoundEffectNormalID(SE_DECIDE, 0);
+                x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                 CardCommandAdvance(work);
             } else if (pressed & PAD_CROSS) {
-                xglSoundEffectNormalID(SE_BUZZER, 0);
+                x1_xglSoundEffectNormalID(SE_BUZZER, 0);
             }
             rotated = 1;
             if (!(held & PAD_TRIANGLE)) {
                 if ((side != 0 && work->rotStageId == 0) || (side == 0 && work->rotStageId != 0)) {
-                    CGCPHandDispSub3(CardDefinitionsFor(work), ownSide, -1, 0, 0);
+                    x1_CGCPHandDispSub3(CardDefinitionsFor(work), ownSide, -1, 0, 0);
                 } else {
                     rotated = 0;
-                    CGCPHandDispSub2(CardDefinitionsFor(work), ownSide, -1, 0);
+                    x1_CGCPHandDispSub2(CardDefinitionsFor(work), ownSide, -1, 0);
                 }
             }
-            CGCPYamaDispSub(ownSide, NowNo_11, count, held, rotated);
+            x1_CGCPYamaDispSub(ownSide, NowNo_11, count, held, rotated);
             break;
         }
         case 2: {
-            int first = CardPlayYamaCnt(ownSide);
+            int first = x1_CardPlayYamaCnt(ownSide);
             if (first > CARD_DECK_VIEW_COUNT)
                 first -= CARD_DECK_VIEW_COUNT;
             else
                 first = 0;
-            ownSide->hand.cards[CardPlayHandCnt(&ownSide->hand)] = ownSide->deck[first + NowNo_11];
+            ownSide->hand.cards[x1_CardPlayHandCnt(&ownSide->hand)] = ownSide->deck[first + NowNo_11];
             ownSide->deck[first + NowNo_11] = -1;
-            CardPlayCleanYama(ownSide);
-            CardPlayShuffleYama(ownSide);
+            x1_CardPlayCleanYama(ownSide);
+            x1_CardPlayShuffleYama(ownSide);
             CardCommandAdvance(work);
             break;
         }
@@ -1458,35 +1458,35 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
             operationZone = CARD_ZONE_SIDE0_OPERATION;
         switch (CardCommandStep(work)) {
         case 0:
-            CGPSetPermanentMess(work, CGP_PERM_MESS_SELECT_DISCARDED);
-            CardCursorPassive(CardCursorFor(work));
+            x1_CGPSetPermanentMess(work, CGP_PERM_MESS_SELECT_DISCARDED);
+            x1_CardCursorPassive(CardCursorFor(work));
             for (i = 0; i < CARD_OPERATION_SLOTS; i++) {
                 if (otherSide->operations[i] >= 0) {
                     position.zone = operationZone;
                     position.index = i;
-                    CardCursorActive(CardCursorFor(work), &position, CARD_CURSOR_SELECTABLE);
+                    x1_CardCursorActive(CardCursorFor(work), &position, CARD_CURSOR_SELECTABLE);
                 }
             }
             CardCommandAdvance(work);
             break;
         case 1:
-            CGPCursorMove(side, work);
-            CGPCursor2Pos(&work_12, work);
+            x1_CGPCursorMove(side, work);
+            x1_CGPCursor2Pos(&work_12, work);
             if (pressed & PAD_CIRCLE) {
                 if (operationZone == work_12.zone && work_12.cardId >= 0) {
                     CardCommandAdvance(work);
-                    xglSoundEffectNormalID(SE_DECIDE, 0);
+                    x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                 } else {
-                    xglSoundEffectNormalID(SE_BUZZER, 0);
+                    x1_xglSoundEffectNormalID(SE_BUZZER, 0);
                 }
             } else if (pressed & PAD_CROSS) {
-                xglSoundEffectNormalID(SE_BUZZER, 0);
+                x1_xglSoundEffectNormalID(SE_BUZZER, 0);
             }
             break;
         case 2:
             complete = 1;
-            CardPlayDesertOperation(otherSide, work_12.index);
-            CardCursorPassive(CardCursorFor(work));
+            x1_CardPlayDesertOperation(otherSide, work_12.index);
+            x1_CardCursorPassive(CardCursorFor(work));
             break;
         }
         break;
@@ -1504,28 +1504,28 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
         }
         switch (CardCommandStep(work)) {
         case 0:
-            CGPSetPermanentMess(work, CGP_PERM_MESS_SELECT_DISCARDED);
-            CardCursorPassive(CardCursorFor(work));
+            x1_CGPSetPermanentMess(work, CGP_PERM_MESS_SELECT_DISCARDED);
+            x1_CardCursorPassive(CardCursorFor(work));
             for (i = 0; i < CARD_BOARD_SLOTS; i++) {
                 if (otherSide->disposal[i].battle.layers[0].cardId >= 0 &&
                     (otherSide->disposal[i].battle.flags & CARD_STACK_FLAG_END)) {
                     work_13.zone = disposalTargetZone;
                     work_13.index = i;
-                    CardCursorActive(CardCursorFor(work), &work_13, CARD_CURSOR_SELECTABLE);
+                    x1_CardCursorActive(CardCursorFor(work), &work_13, CARD_CURSOR_SELECTABLE);
                 }
             }
             for (i = 0; i < CARD_OPERATION_SLOTS; i++) {
                 if (otherSide->operations[i] >= 0 && (otherSide->operationFlags[i] & 1)) {
                     work_13.zone = operationTargetZone;
                     work_13.index = i;
-                    CardCursorActive(CardCursorFor(work), &work_13, CARD_CURSOR_SELECTABLE);
+                    x1_CardCursorActive(CardCursorFor(work), &work_13, CARD_CURSOR_SELECTABLE);
                 }
             }
             CardCommandAdvance(work);
             break;
         case 1:
-            CGPCursorMove(side, work);
-            CGPCursor2Pos(&work_13, work);
+            x1_CGPCursorMove(side, work);
+            x1_CGPCursor2Pos(&work_13, work);
             if (pressed & PAD_CIRCLE) {
                 if (work_13.cardId >= 0) {
                     if (disposalTargetZone == work_13.zone) {
@@ -1536,20 +1536,20 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
                     }
                 }
                 if (CardCommandStep(work) == 2)
-                    xglSoundEffectNormalID(SE_DECIDE, 0);
+                    x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                 else
-                    xglSoundEffectNormalID(SE_BUZZER, 0);
+                    x1_xglSoundEffectNormalID(SE_BUZZER, 0);
             } else if (pressed & PAD_CROSS) {
-                xglSoundEffectNormalID(SE_BUZZER, 0);
+                x1_xglSoundEffectNormalID(SE_BUZZER, 0);
             }
             break;
         case 2:
             if (disposalTargetZone == work_13.zone)
                 otherSide->disposal[work_13.index].battle.layers[0].life = 0;
             else
-                CardPlayDesertOperation(otherSide, work_13.index);
+                x1_CardPlayDesertOperation(otherSide, work_13.index);
             complete = 1;
-            CardCursorPassive(CardCursorFor(work));
+            x1_CardCursorPassive(CardCursorFor(work));
             break;
         }
         break;
@@ -1568,14 +1568,14 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
         case 0: {
             CardBoardSlot *slot;
             CardCommandAdvance(work);
-            CardCursorPassive(CardCursorFor(work));
+            x1_CardCursorPassive(CardCursorFor(work));
             work_14.zone = disposeZone;
             for (i = 0; i < CARD_BOARD_SLOTS; i++) {
                 slot = &otherSide->disposal[i];
                 if (slot->battle.layers[0].cardId >= 0 && (slot->battle.flags & CARD_STACK_FLAG_FROZEN) &&
                     (CardDefinitionsFor(work)[slot->battle.layers[0].cardId].flags & CARD_ATTR_GNOSIS)) {
                     work_14.index = i;
-                    CardCursorActive(CardCursorFor(work), &work_14, CARD_CURSOR_SELECTABLE);
+                    x1_CardCursorActive(CardCursorFor(work), &work_14, CARD_CURSOR_SELECTABLE);
                 }
             }
             work_14.zone = battleZone;
@@ -1584,15 +1584,15 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
                 if (slot->battle.layers[0].cardId >= 0 && (slot->battle.flags & CARD_STACK_FLAG_FROZEN) &&
                     (CardDefinitionsFor(work)[slot->battle.layers[0].cardId].flags & CARD_ATTR_GNOSIS)) {
                     work_14.index = i;
-                    CardCursorActive(CardCursorFor(work), &work_14, CARD_CURSOR_SELECTABLE);
+                    x1_CardCursorActive(CardCursorFor(work), &work_14, CARD_CURSOR_SELECTABLE);
                 }
             }
-            CGPSetPermanentMess(work, CGP_PERM_MESS_SELECT_DISCARDED);
+            x1_CGPSetPermanentMess(work, CGP_PERM_MESS_SELECT_DISCARDED);
             break;
         }
         case 1:
-            CGPCursorMove(side, work);
-            CGPCursor2Pos(&work_14, work);
+            x1_CGPCursorMove(side, work);
+            x1_CGPCursor2Pos(&work_14, work);
             if (pressed & PAD_CIRCLE) {
                 if (work_14.cardId >= 0 && (disposeZone == work_14.zone || battleZone == work_14.zone)) {
                     card = &otherSide->disposal[work_14.index].battle;
@@ -1600,17 +1600,17 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
                         card = &otherSide->battle[work_14.index].battle;
                     if ((CardDefinitionsFor(work)[card->layers[0].cardId].flags & CARD_ATTR_GNOSIS) &&
                         (card->flags & CARD_STACK_FLAG_FROZEN)) {
-                        CardCursorPassive(CardCursorFor(work));
-                        xglSoundEffectNormalID(SE_DECIDE, 0);
+                        x1_CardCursorPassive(CardCursorFor(work));
+                        x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                         CardCommandAdvance(work);
                     } else {
-                        xglSoundEffectNormalID(SE_BUZZER, 0);
+                        x1_xglSoundEffectNormalID(SE_BUZZER, 0);
                     }
                 } else {
-                    xglSoundEffectNormalID(SE_BUZZER, 0);
+                    x1_xglSoundEffectNormalID(SE_BUZZER, 0);
                 }
             } else if (pressed & PAD_CROSS) {
-                xglSoundEffectNormalID(SE_BUZZER, 0);
+                x1_xglSoundEffectNormalID(SE_BUZZER, 0);
             }
             break;
         case 2: {
@@ -1619,7 +1619,7 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
                 stack = &otherSide->battle[work_14.index].battle;
             complete = 1;
             stack->layers[0].life = 0;
-            CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, CARD_SE_HIT, stack->position, 0);
+            x1_CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, CARD_SE_HIT, stack->position, 0);
             break;
         }
         }
@@ -1632,8 +1632,8 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
             targetZone = CARD_ZONE_SIDE0_DISPOSAL;
         switch (CardCommandStep(work)) {
         case 0:
-            CGPSetPermanentMess(work, CGP_PERM_MESS_SELECT_DISCARDED);
-            CardCursorPassive(CardCursorFor(work));
+            x1_CGPSetPermanentMess(work, CGP_PERM_MESS_SELECT_DISCARDED);
+            x1_CardCursorPassive(CardCursorFor(work));
             for (i = 0; i < CARD_BOARD_SLOTS; i++) {
                 CardBoardSlot *slot = &otherSide->disposal[i];
                 if (slot->battle.layers[0].cardId >= 0 &&
@@ -1641,35 +1641,35 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
                     (slot->battle.flags & CARD_STACK_FLAG_END)) {
                     work_15.zone = targetZone;
                     work_15.index = i;
-                    CardCursorActive(CardCursorFor(work), &work_15, CARD_CURSOR_SELECTABLE);
+                    x1_CardCursorActive(CardCursorFor(work), &work_15, CARD_CURSOR_SELECTABLE);
                 }
             }
             CardCommandAdvance(work);
             break;
         case 1:
-            CGPCursorMove(side, work);
-            CGPCursor2Pos(&work_15, work);
+            x1_CGPCursorMove(side, work);
+            x1_CGPCursor2Pos(&work_15, work);
             if (pressed & PAD_CIRCLE) {
                 if (work_15.cardId >= 0 && targetZone == work_15.zone) {
                     if ((CardDefinitionsFor(work)[otherSide->disposal[work_15.index].battle.layers[0].cardId].flags &
                          CARD_ATTR_HUMAN) &&
                         (otherSide->disposal[work_15.index].battle.flags & CARD_STACK_FLAG_END)) {
-                        xglSoundEffectNormalID(SE_DECIDE, 0);
+                        x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                         CardCommandAdvance(work);
                     } else {
-                        xglSoundEffectNormalID(SE_BUZZER, 0);
+                        x1_xglSoundEffectNormalID(SE_BUZZER, 0);
                     }
                 } else {
-                    xglSoundEffectNormalID(SE_BUZZER, 0);
+                    x1_xglSoundEffectNormalID(SE_BUZZER, 0);
                 }
             } else if (pressed & PAD_CROSS) {
-                xglSoundEffectNormalID(SE_BUZZER, 0);
+                x1_xglSoundEffectNormalID(SE_BUZZER, 0);
             }
             break;
         case 2:
             complete = 1;
             otherSide->disposal[work_15.index].battle.layers[0].life = 0;
-            CardCursorPassive(CardCursorFor(work));
+            x1_CardCursorPassive(CardCursorFor(work));
             break;
         }
         break;
@@ -1679,7 +1679,7 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
         complete = 1;
         break;
     case CARD_COMMAND_IMPREGNABLE_GUARD_TRIGGER:
-        queued = CPCSearchCommWk(side, work);
+        queued = x1_CPCSearchCommWk(side, work);
         if (queued != 0) {
             queued[CARD_QUEUE_COMMAND] = CARD_COMMAND_IMPREGNABLE_GUARD_NOTICE;
             queued[CARD_QUEUE_PHASE] = CardCommandPhase(work);
@@ -1687,7 +1687,7 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
         complete = 1;
         break;
     case CARD_COMMAND_IMPREGNABLE_GUARD_NOTICE:
-        CGPSetErrorMessPlus(side, work, CGP_ERR_USE_CARD_EFFECT, CARD_ID_IMPREGNABLE_GUARD);
+        x1_CGPSetErrorMessPlus(side, work, CGP_ERR_USE_CARD_EFFECT, CARD_ID_IMPREGNABLE_GUARD);
         complete = 1;
         break;
     case CARD_COMMAND_ARTICLE_4_13: {
@@ -1697,10 +1697,10 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
                 (CardDefinitionsFor(work)[ownSide->battle[i].battle.layers[0].cardId].flags & CARD_ATTR_REALIAN)) {
                 ownSide->battle[i].battle.layers[0].life = 1;
                 ownSide->battle[i].battle.flags |= CARD_STACK_FLAG_NO_DAMAGE;
-                CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, CARD_SE_REGEN, ownSide->battle[i].battle.position, 0);
+                x1_CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, CARD_SE_REGEN, ownSide->battle[i].battle.position, 0);
             }
         }
-        queued = CPCSearchCommWk(side, work);
+        queued = x1_CPCSearchCommWk(side, work);
         if (queued != 0) {
             queued[CARD_QUEUE_COMMAND] = CARD_COMMAND_ARTICLE_4_13_ADJUST;
             queued[CARD_QUEUE_PHASE] = CARD_PHASE_ADJUST_SIDE1;
@@ -1725,7 +1725,7 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
                 }
             }
             if (count) {
-                CGPSetErrorMessPlus(side, work, CGP_ERR_USE_CARD_EFFECT, CARD_ID_ARTICLE_4_13);
+                x1_CGPSetErrorMessPlus(side, work, CGP_ERR_USE_CARD_EFFECT, CARD_ID_ARTICLE_4_13);
                 CardCommandAdvance(work);
             } else {
                 complete = 1;
@@ -1739,18 +1739,18 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
                     (CardDefinitionsFor(work)[ownSide->battle[i].battle.layers[0].cardId].flags & CARD_ATTR_REALIAN) &&
                     ownSide->battle[i].battle.layers[0].life != 0) {
                     int remaining;
-                    CardPlayDesertBattle(ownSide, &ownSide->battle[i].battle);
+                    x1_CardPlayDesertBattle(ownSide, &ownSide->battle[i].battle);
                     count += CARD_ARTICLE_4_13_DAMAGE;
                     remaining = CARD_ARTICLE_4_13_DAMAGE - 1;
                     do {
                         remaining--;
-                        CardPlayCostCard(otherSide);
+                        x1_CardPlayCostCard(otherSide);
                     } while (remaining >= 0);
                 }
             }
             if (count != 0) {
-                CardSetEffect(side, work, CARD_EFFECT_HIT_NUMBER, count, CARD_SE_HIT, 0, 0);
-                CardSetEffect(side, work, CARD_EFFECT_DECK_BURST, 0, 0, 0, 0);
+                x1_CardSetEffect(side, work, CARD_EFFECT_HIT_NUMBER, count, CARD_SE_HIT, 0, 0);
+                x1_CardSetEffect(side, work, CARD_EFFECT_DECK_BURST, 0, 0, 0, 0);
             }
             complete = 1;
             break;
@@ -1765,10 +1765,10 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
                 (CardDefinitionsFor(work)[ownSide->battle[i].battle.layers[0].cardId].flags & CARD_ATTR_REALIAN)) {
                 ownSide->battle[i].battle.layers[0].life = 1;
                 ownSide->battle[i].battle.flags |= CARD_STACK_FLAG_NO_DAMAGE;
-                CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, CARD_SE_REGEN, ownSide->battle[i].battle.position, 0);
+                x1_CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, CARD_SE_REGEN, ownSide->battle[i].battle.position, 0);
             }
         }
-        queued = CPCSearchCommWk(side, work);
+        queued = x1_CPCSearchCommWk(side, work);
         if (queued != 0) {
             queued[CARD_QUEUE_COMMAND] = CARD_COMMAND_VIRGIL;
             queued[CARD_QUEUE_PHASE] = CARD_PHASE_ADJUST_SIDE1;
@@ -1793,7 +1793,7 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
                 }
             }
             if (count) {
-                CGPSetErrorMessPlus(side, work, CGP_ERR_USE_CARD_EFFECT, CARD_ID_VIRGIL);
+                x1_CGPSetErrorMessPlus(side, work, CGP_ERR_USE_CARD_EFFECT, CARD_ID_VIRGIL);
                 CardCommandAdvance(work);
             } else {
                 complete = 1;
@@ -1807,18 +1807,18 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
                     (CardDefinitionsFor(work)[ownSide->battle[i].battle.layers[0].cardId].flags & CARD_ATTR_REALIAN) &&
                     ownSide->battle[i].battle.layers[0].life != 0) {
                     int remaining;
-                    CardPlayDesertBattle(ownSide, &ownSide->battle[i].battle);
+                    x1_CardPlayDesertBattle(ownSide, &ownSide->battle[i].battle);
                     count += CARD_VIRGIL_DAMAGE;
                     remaining = CARD_VIRGIL_DAMAGE - 1;
                     do {
                         remaining--;
-                        CardPlayCostCard(otherSide);
+                        x1_CardPlayCostCard(otherSide);
                     } while (remaining >= 0);
                 }
             }
             if (count != 0) {
-                CardSetEffect(side, work, CARD_EFFECT_HIT_NUMBER, count, CARD_SE_HIT, 0, 0);
-                CardSetEffect(side, work, CARD_EFFECT_DECK_BURST, 0, 0, 0, 0);
+                x1_CardSetEffect(side, work, CARD_EFFECT_HIT_NUMBER, count, CARD_SE_HIT, 0, 0);
+                x1_CardSetEffect(side, work, CARD_EFFECT_DECK_BURST, 0, 0, 0, 0);
             }
             complete = 1;
             break;
@@ -1831,23 +1831,23 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
         int lifeLoss;
         for (i = 0; i < CARD_OPERATION_SLOTS; i++) {
             if (ownSide->operations[i] >= 0)
-                CardPlayDesertOperation(ownSide, i);
+                x1_CardPlayDesertOperation(ownSide, i);
             if (otherSide->operations[i] >= 0)
-                CardPlayDesertOperation(otherSide, i);
+                x1_CardPlayDesertOperation(otherSide, i);
         }
         for (i = 0; i < CARD_BOARD_SLOTS; i++) {
             if (ownSide->disposal[i].battle.layers[0].cardId >= 0) {
                 lifeLoss = -ownSide->disposal[i].battle.layers[0].life;
                 ownSide->disposal[i].battle.layers[0].life = 0;
-                CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, 0, ownSide->disposal[i].battle.position, 0);
-                CardSetEffect(side, work, CARD_EFFECT_DAMAGE_NUMBER, lifeLoss, 0, ownSide->disposal[i].battle.position,
+                x1_CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, 0, ownSide->disposal[i].battle.position, 0);
+                x1_CardSetEffect(side, work, CARD_EFFECT_DAMAGE_NUMBER, lifeLoss, 0, ownSide->disposal[i].battle.position,
                               &ownSide->disposal[i].battle);
             }
             if (otherSide->disposal[i].battle.layers[0].cardId >= 0) {
                 lifeLoss = -otherSide->disposal[i].battle.layers[0].life;
                 otherSide->disposal[i].battle.layers[0].life = 0;
-                CardSetEffect(opponentSide, work, CARD_EFFECT_SWIRL, 0, 0, otherSide->disposal[i].battle.position, 0);
-                CardSetEffect(opponentSide, work, CARD_EFFECT_DAMAGE_NUMBER, lifeLoss, 0,
+                x1_CardSetEffect(opponentSide, work, CARD_EFFECT_SWIRL, 0, 0, otherSide->disposal[i].battle.position, 0);
+                x1_CardSetEffect(opponentSide, work, CARD_EFFECT_DAMAGE_NUMBER, lifeLoss, 0,
                               otherSide->disposal[i].battle.position, &otherSide->disposal[i].battle);
             }
         }
@@ -1855,20 +1855,20 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
             if (ownSide->battle[i].battle.layers[0].cardId >= 0) {
                 lifeLoss = -ownSide->battle[i].battle.layers[0].life;
                 ownSide->battle[i].battle.layers[0].life = 0;
-                CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, 0, ownSide->battle[i].battle.position, 0);
-                CardSetEffect(side, work, CARD_EFFECT_DAMAGE_NUMBER, lifeLoss, 0, ownSide->battle[i].battle.position,
+                x1_CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, 0, ownSide->battle[i].battle.position, 0);
+                x1_CardSetEffect(side, work, CARD_EFFECT_DAMAGE_NUMBER, lifeLoss, 0, ownSide->battle[i].battle.position,
                               &ownSide->disposal[i].battle);
             }
             if (otherSide->battle[i].battle.layers[0].cardId >= 0) {
                 lifeLoss = -otherSide->battle[i].battle.layers[0].life;
                 otherSide->battle[i].battle.layers[0].life = 0;
-                CardSetEffect(opponentSide, work, CARD_EFFECT_SWIRL, 0, 0, otherSide->battle[i].battle.position, 0);
-                CardSetEffect(opponentSide, work, CARD_EFFECT_DAMAGE_NUMBER, lifeLoss, 0,
+                x1_CardSetEffect(opponentSide, work, CARD_EFFECT_SWIRL, 0, 0, otherSide->battle[i].battle.position, 0);
+                x1_CardSetEffect(opponentSide, work, CARD_EFFECT_DAMAGE_NUMBER, lifeLoss, 0,
                               otherSide->battle[i].battle.position, &otherSide->battle[i].battle);
             }
         }
         complete = 1;
-        xglSoundEffectNormalID(CARD_SE_HIT, 0);
+        x1_xglSoundEffectNormalID(CARD_SE_HIT, 0);
         break;
     }
     case CARD_COMMAND_PHASE_CANNON: {
@@ -1879,9 +1879,9 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
                  (CARD_ATTR_GNOSIS | CARD_ATTR_MECH))) {
                 lifeLoss = -ownSide->battle[destructionIndex].battle.layers[0].life;
                 ownSide->battle[destructionIndex].battle.layers[0].life = 0;
-                CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, 0, ownSide->battle[destructionIndex].battle.position,
+                x1_CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, 0, ownSide->battle[destructionIndex].battle.position,
                               0);
-                CardSetEffect(side, work, CARD_EFFECT_DAMAGE_NUMBER, lifeLoss, 0,
+                x1_CardSetEffect(side, work, CARD_EFFECT_DAMAGE_NUMBER, lifeLoss, 0,
                               ownSide->battle[destructionIndex].battle.position,
                               &ownSide->disposal[destructionIndex].battle);
             }
@@ -1890,15 +1890,15 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
                  (CARD_ATTR_GNOSIS | CARD_ATTR_MECH))) {
                 lifeLoss = -otherSide->battle[destructionIndex].battle.layers[0].life;
                 otherSide->battle[destructionIndex].battle.layers[0].life = 0;
-                CardSetEffect(opponentSide, work, CARD_EFFECT_SWIRL, 0, 0,
+                x1_CardSetEffect(opponentSide, work, CARD_EFFECT_SWIRL, 0, 0,
                               otherSide->battle[destructionIndex].battle.position, 0);
-                CardSetEffect(opponentSide, work, CARD_EFFECT_DAMAGE_NUMBER, lifeLoss, 0,
+                x1_CardSetEffect(opponentSide, work, CARD_EFFECT_DAMAGE_NUMBER, lifeLoss, 0,
                               otherSide->battle[destructionIndex].battle.position,
                               &otherSide->battle[destructionIndex].battle);
             }
         }
         complete = 1;
-        xglSoundEffectNormalID(CARD_SE_HIT, 0);
+        x1_xglSoundEffectNormalID(CARD_SE_HIT, 0);
         break;
     }
     /* Notice: the player picks an enemy card that has a stacked layer; the layers above the base go to junk. */
@@ -1913,14 +1913,14 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
         }
         switch (CardCommandStep(work)) {
         case 0:
-            CGPSetPermanentMess(work, CGP_PERM_MESS_SELECT_DISCARD_WEAPON);
-            CardCursorPassive(CardCursorFor(work));
+            x1_CGPSetPermanentMess(work, CGP_PERM_MESS_SELECT_DISCARD_WEAPON);
+            x1_CardCursorPassive(CardCursorFor(work));
             for (i = 0; i < CARD_BOARD_SLOTS; i++) {
                 if (otherSide->disposal[i].battle.layers[0].cardId >= 0 &&
                     otherSide->disposal[i].battle.layers[1].cardId >= 0) {
                     work_16.zone = disposalTargetZone;
                     work_16.index = i;
-                    CardCursorActive(CardCursorFor(work), &work_16, CARD_CURSOR_SELECTABLE);
+                    x1_CardCursorActive(CardCursorFor(work), &work_16, CARD_CURSOR_SELECTABLE);
                 }
             }
             for (i = 0; i < CARD_BOARD_SLOTS; i++) {
@@ -1928,30 +1928,30 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
                     otherSide->battle[i].battle.layers[1].cardId >= 0) {
                     work_16.zone = battleTargetZone;
                     work_16.index = i;
-                    CardCursorActive(CardCursorFor(work), &work_16, CARD_CURSOR_SELECTABLE);
+                    x1_CardCursorActive(CardCursorFor(work), &work_16, CARD_CURSOR_SELECTABLE);
                 }
             }
             CardCommandAdvance(work);
             break;
         case 1:
-            CGPCursorMove(side, work);
-            CGPCursor2Pos(&work_16, work);
+            x1_CGPCursorMove(side, work);
+            x1_CGPCursor2Pos(&work_16, work);
             if (pressed & PAD_CIRCLE) {
                 if (work_16.cardId >= 0 && (disposalTargetZone == work_16.zone || battleTargetZone == work_16.zone)) {
                     CardLayerStack *card = &otherSide->battle[work_16.index].battle;
                     if (disposalTargetZone == work_16.zone)
                         card = &otherSide->disposal[work_16.index].battle;
                     if (card->layers[1].cardId >= 0) {
-                        xglSoundEffectNormalID(SE_DECIDE, 0);
+                        x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                         CardCommandAdvance(work);
                     } else {
-                        xglSoundEffectNormalID(SE_BUZZER, 0);
+                        x1_xglSoundEffectNormalID(SE_BUZZER, 0);
                     }
                 } else {
-                    xglSoundEffectNormalID(SE_BUZZER, 0);
+                    x1_xglSoundEffectNormalID(SE_BUZZER, 0);
                 }
             } else if (pressed & PAD_CROSS) {
-                xglSoundEffectNormalID(SE_BUZZER, 0);
+                x1_xglSoundEffectNormalID(SE_BUZZER, 0);
             }
             break;
         case 2: {
@@ -1965,7 +1965,7 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
                 stack->power = CardDefinitionsFor(work)[stack->layers[0].cardId].basePower;
                 stack->powerLimit = CardDefinitionsFor(work)[stack->layers[0].cardId].basePower;
             }
-            junkCount = CardPlayJunkCnt(otherSide);
+            junkCount = x1_CardPlayJunkCnt(otherSide);
             for (layerIndex = 1; layerIndex < CARD_STACK_LAYERS; layerIndex++) {
                 if (stack->layers[layerIndex].cardId >= 0) {
                     otherSide->junk[junkCount++] = stack->layers[layerIndex].cardId;
@@ -1974,8 +1974,8 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
                     stack->layers[layerIndex].cardId = -1;
                 }
             }
-            CardSetEffect(opponentSide, work, CARD_EFFECT_SWIRL, 0, CARD_SE_REGEN, stack->position, 0);
-            CardCursorPassive(CardCursorFor(work));
+            x1_CardSetEffect(opponentSide, work, CARD_EFFECT_SWIRL, 0, CARD_SE_REGEN, stack->position, 0);
+            x1_CardCursorPassive(CardCursorFor(work));
             complete = 1;
             break;
         }
@@ -1985,8 +1985,8 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
     case CARD_COMMAND_RESOLUTION: {
         int opponentJunkCount;
         int layerIndex;
-        ownJunkCount = CardPlayJunkCnt(ownSide);
-        opponentJunkCount = CardPlayJunkCnt(otherSide);
+        ownJunkCount = x1_CardPlayJunkCnt(ownSide);
+        opponentJunkCount = x1_CardPlayJunkCnt(otherSide);
         /* Walk corresponding slots together; append only occupied layers to
          * each player's junk pile. The base layer at index zero stays in place. */
         for (slotIndex = 0; slotIndex < CARD_BOARD_SLOTS; slotIndex++) {
@@ -1999,7 +1999,7 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
                 }
                 for (layerIndex = 1; layerIndex < CARD_STACK_LAYERS; layerIndex++) {
                     if (ownSide->disposal[slotIndex].battle.layers[layerIndex].cardId >= 0) {
-                        CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, 0, ownSide->disposal[slotIndex].battle.position,
+                        x1_CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, 0, ownSide->disposal[slotIndex].battle.position,
                                       0);
                         ownSide->junk[ownJunkCount++] = ownSide->disposal[slotIndex].battle.layers[layerIndex].cardId;
                         ownSide->disposal[slotIndex].battle.layers[layerIndex].life = 0;
@@ -2017,7 +2017,7 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
                 }
                 for (layerIndex = 1; layerIndex < CARD_STACK_LAYERS; layerIndex++) {
                     if (otherSide->disposal[slotIndex].battle.layers[layerIndex].cardId >= 0) {
-                        CardSetEffect(opponentSide, work, CARD_EFFECT_SWIRL, 0, 0,
+                        x1_CardSetEffect(opponentSide, work, CARD_EFFECT_SWIRL, 0, 0,
                                       otherSide->disposal[slotIndex].battle.position, 0);
                         otherSide->junk[opponentJunkCount++] =
                             otherSide->disposal[slotIndex].battle.layers[layerIndex].cardId;
@@ -2038,7 +2038,7 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
                 }
                 for (layerIndex = 1; layerIndex < CARD_STACK_LAYERS; layerIndex++) {
                     if (ownSide->battle[slotIndex].battle.layers[layerIndex].cardId >= 0) {
-                        CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, 0, ownSide->battle[slotIndex].battle.position,
+                        x1_CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, 0, ownSide->battle[slotIndex].battle.position,
                                       0);
                         ownSide->junk[ownJunkCount++] = ownSide->battle[slotIndex].battle.layers[layerIndex].cardId;
                         ownSide->battle[slotIndex].battle.layers[layerIndex].life = 0;
@@ -2056,7 +2056,7 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
                 }
                 for (layerIndex = 1; layerIndex < CARD_STACK_LAYERS; layerIndex++) {
                     if (otherSide->battle[slotIndex].battle.layers[layerIndex].cardId >= 0) {
-                        CardSetEffect(opponentSide, work, CARD_EFFECT_SWIRL, 0, 0,
+                        x1_CardSetEffect(opponentSide, work, CARD_EFFECT_SWIRL, 0, 0,
                                       otherSide->battle[slotIndex].battle.position, 0);
                         otherSide->junk[opponentJunkCount++] =
                             otherSide->battle[slotIndex].battle.layers[layerIndex].cardId;
@@ -2068,26 +2068,26 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
             }
         }
         complete = 1;
-        xglSoundEffectNormalID(CARD_SE_REGEN, 0);
+        x1_xglSoundEffectNormalID(CARD_SE_REGEN, 0);
         break;
     }
     case CARD_COMMAND_RECYCLER:
         switch (CardCommandStep(work)) {
         case 0:
-            CGPSetPermanentMess(work, CGP_PERM_MESS_SELECT_ADD_TO_HAND);
+            x1_CGPSetPermanentMess(work, CGP_PERM_MESS_SELECT_ADD_TO_HAND);
             CardCommandAdvance(work);
             break;
         case 1: {
-            int count = CardPlayJunkCnt(ownSide);
+            int count = x1_CardPlayJunkCnt(ownSide);
             if (pressed & PAD_RIGHT) {
                 NowNo_17++;
-                xglSoundEffectNormalID(SE_CURSOR, 0);
+                x1_xglSoundEffectNormalID(SE_CURSOR, 0);
                 if (NowNo_17 >= count)
                     NowNo_17 = count - 1;
             }
             if (pressed & PAD_LEFT) {
                 NowNo_17--;
-                xglSoundEffectNormalID(SE_CURSOR, 0);
+                x1_xglSoundEffectNormalID(SE_CURSOR, 0);
                 if (NowNo_17 < 0)
                     NowNo_17 = 0;
             }
@@ -2096,21 +2096,21 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
                 if (CardDefinitionsFor(work)[cardId].kind == CARD_KIND_BATTLE &&
                     (CardDefinitionsFor(work)[cardId].flags &
                      (CARD_ATTR_MECH | CARD_ATTR_MECH_WEAPON | CARD_ATTR_HUMAN_WEAPON))) {
-                    xglSoundEffectNormalID(SE_DECIDE, 0);
+                    x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                     CardCommandAdvance(work);
                 } else {
-                    xglSoundEffectNormalID(SE_BUZZER, 0);
+                    x1_xglSoundEffectNormalID(SE_BUZZER, 0);
                 }
             } else if (pressed & PAD_CROSS) {
-                xglSoundEffectNormalID(SE_BUZZER, 0);
+                x1_xglSoundEffectNormalID(SE_BUZZER, 0);
             }
-            CGCPJunkDispSub(ownSide, NowNo_17);
+            x1_CGCPJunkDispSub(ownSide, NowNo_17);
             break;
         }
         case 2:
-            ownSide->hand.cards[CardPlayHandCnt(&ownSide->hand)] = ownSide->junk[NowNo_17];
+            ownSide->hand.cards[x1_CardPlayHandCnt(&ownSide->hand)] = ownSide->junk[NowNo_17];
             ownSide->junk[NowNo_17] = -1;
-            CardPlayCleanJunk(ownSide);
+            x1_CardPlayCleanJunk(ownSide);
             CardCommandAdvance(work);
             break;
         case 3: complete = 1; break;
@@ -2121,39 +2121,39 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
         case 0:
             CardCommandAdvance(work);
             lpcnt_19 = 1;
-            CGPSetPermanentMess(work, CGP_PERM_MESS_SELECT_ADD_TO_HAND);
+            x1_CGPSetPermanentMess(work, CGP_PERM_MESS_SELECT_ADD_TO_HAND);
             break;
         case 1: {
-            int count = CardPlayJunkCnt(ownSide);
+            int count = x1_CardPlayJunkCnt(ownSide);
             if (pressed & PAD_RIGHT) {
                 NowNo_18++;
-                xglSoundEffectNormalID(SE_CURSOR, 0);
+                x1_xglSoundEffectNormalID(SE_CURSOR, 0);
                 if (NowNo_18 >= count)
                     NowNo_18 = count - 1;
             }
             if (pressed & PAD_LEFT) {
                 NowNo_18--;
-                xglSoundEffectNormalID(SE_CURSOR, 0);
+                x1_xglSoundEffectNormalID(SE_CURSOR, 0);
                 if (NowNo_18 < 0)
                     NowNo_18 = 0;
             }
             if (pressed & PAD_CIRCLE) {
                 if (CardDefinitionsFor(work)[ownSide->junk[NowNo_18]].flags & CARD_ATTR_HUMAN) {
-                    xglSoundEffectNormalID(SE_DECIDE, 0);
+                    x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                     CardCommandAdvance(work);
                 } else {
-                    xglSoundEffectNormalID(SE_BUZZER, 0);
+                    x1_xglSoundEffectNormalID(SE_BUZZER, 0);
                 }
             } else if (pressed & PAD_CROSS) {
-                xglSoundEffectNormalID(SE_BUZZER, 0);
+                x1_xglSoundEffectNormalID(SE_BUZZER, 0);
             }
-            CGCPJunkDispSub(ownSide, NowNo_18);
+            x1_CGCPJunkDispSub(ownSide, NowNo_18);
             break;
         }
         case 2:
-            ownSide->hand.cards[CardPlayHandCnt(&ownSide->hand)] = ownSide->junk[NowNo_18];
+            ownSide->hand.cards[x1_CardPlayHandCnt(&ownSide->hand)] = ownSide->junk[NowNo_18];
             ownSide->junk[NowNo_18] = -1;
-            CardPlayCleanJunk(ownSide);
+            x1_CardPlayCleanJunk(ownSide);
             CardCommandAdvance(work);
             break;
         case 3:
@@ -2174,42 +2174,42 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
             battleZone = CARD_ZONE_SIDE1_BATTLE;
         switch (CardCommandStep(work)) {
         case 0:
-            CGPSetPermanentMess(work, CGP_PERM_MESS_SELECT_DOUBLE_ATK);
-            CardCursorPassive(CardCursorFor(work));
+            x1_CGPSetPermanentMess(work, CGP_PERM_MESS_SELECT_DOUBLE_ATK);
+            x1_CardCursorPassive(CardCursorFor(work));
             for (i = 0; i < CARD_BOARD_SLOTS; i++) {
-                if (ownSide->battle[i].battle.layers[0].cardId >= 0 && CCC107ChkSub(&ownSide->battle[i].battle) == 0) {
+                if (ownSide->battle[i].battle.layers[0].cardId >= 0 && x1_CCC107ChkSub(&ownSide->battle[i].battle) == 0) {
                     work_20.zone = battleZone;
                     work_20.index = i;
-                    CardCursorActive(CardCursorFor(work), &work_20, CARD_CURSOR_SELECTABLE);
+                    x1_CardCursorActive(CardCursorFor(work), &work_20, CARD_CURSOR_SELECTABLE);
                 }
             }
             CardCommandAdvance(work);
             break;
         case 1:
-            CGPCursorMove(side, work);
-            CGPCursor2Pos(&work_20, work);
+            x1_CGPCursorMove(side, work);
+            x1_CGPCursor2Pos(&work_20, work);
             if (pressed & PAD_CIRCLE) {
                 if (work_20.cardId >= 0 && battleZone == work_20.zone &&
-                    CCC107ChkSub(&ownSide->battle[work_20.index].battle) == 0) {
-                    xglSoundEffectNormalID(SE_DECIDE, 0);
+                    x1_CCC107ChkSub(&ownSide->battle[work_20.index].battle) == 0) {
+                    x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                     CardCommandAdvance(work);
                 } else {
-                    xglSoundEffectNormalID(SE_BUZZER, 0);
+                    x1_xglSoundEffectNormalID(SE_BUZZER, 0);
                 }
             } else if (pressed & PAD_CROSS) {
-                xglSoundEffectNormalID(SE_BUZZER, 0);
+                x1_xglSoundEffectNormalID(SE_BUZZER, 0);
             }
             break;
         case 2:
             complete = 1;
-            CCC26ExecSub(side, work, ownSide, &work_20);
+            x1_CCC26ExecSub(side, work, ownSide, &work_20);
             break;
         default: break;
         }
         break;
     }
     case CARD_COMMAND_SIMULATION: {
-        int junkIndex = CardPlayJunkCnt(ownSide) - 1;
+        int junkIndex = x1_CardPlayJunkCnt(ownSide) - 1;
         int operation;
         for (operation = 0; operation < CARD_OPERATION_SLOTS; operation++) {
             if (ownSide->operations[operation] < 0)
@@ -2234,24 +2234,24 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
         switch (CardCommandStep(work)) {
         case 0: {
             int disposeCount;
-            CGPSetPermanentMess(work, CGP_PERM_MESS_SELECT_DISCARDED);
-            CardCursorPassive(CardCursorFor(work));
-            disposeCount = CardPlayDisposeCnt(ownSide);
-            if (disposeCount + CardPlayBattleCnt(ownSide) == 0) {
+            x1_CGPSetPermanentMess(work, CGP_PERM_MESS_SELECT_DISCARDED);
+            x1_CardCursorPassive(CardCursorFor(work));
+            disposeCount = x1_CardPlayDisposeCnt(ownSide);
+            if (disposeCount + x1_CardPlayBattleCnt(ownSide) == 0) {
                 complete = 1;
             } else {
                 for (i = 0; i < CARD_BOARD_SLOTS; i++) {
                     if (ownSide->disposal[i].battle.layers[0].cardId >= 0) {
                         work_21.zone = disposeZone;
                         work_21.index = i;
-                        CardCursorActive(CardCursorFor(work), &work_21, CARD_CURSOR_SELECTABLE);
+                        x1_CardCursorActive(CardCursorFor(work), &work_21, CARD_CURSOR_SELECTABLE);
                     }
                 }
                 for (i = 0; i < CARD_BOARD_SLOTS; i++) {
                     if (ownSide->battle[i].battle.layers[0].cardId >= 0) {
                         work_21.zone = battleZone;
                         work_21.index = i;
-                        CardCursorActive(CardCursorFor(work), &work_21, CARD_CURSOR_SELECTABLE);
+                        x1_CardCursorActive(CardCursorFor(work), &work_21, CARD_CURSOR_SELECTABLE);
                     }
                 }
             }
@@ -2259,29 +2259,29 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
             break;
         }
         case 1:
-            CGPCursorMove(side, work);
-            CGPCursor2Pos(&work_21, work);
+            x1_CGPCursorMove(side, work);
+            x1_CGPCursor2Pos(&work_21, work);
             if (pressed & PAD_CIRCLE) {
                 if ((disposeZone == work_21.zone || battleZone == work_21.zone) && work_21.cardId >= 0) {
-                    CardCursorActive(CardCursorFor(work), &work_21, CARD_CURSOR_CHOSEN);
+                    x1_CardCursorActive(CardCursorFor(work), &work_21, CARD_CURSOR_CHOSEN);
                     CardCommandAdvance(work);
-                    xglSoundEffectNormalID(SE_DECIDE, 0);
+                    x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                 } else {
-                    xglSoundEffectNormalID(SE_BUZZER, 0);
+                    x1_xglSoundEffectNormalID(SE_BUZZER, 0);
                 }
             } else if (pressed & PAD_CROSS) {
                 complete = 1;
-                CardCursorPassive(CardCursorFor(work));
-                xglSoundEffectNormalID(SE_CANCEL, 0);
+                x1_CardCursorPassive(CardCursorFor(work));
+                x1_xglSoundEffectNormalID(SE_CANCEL, 0);
             }
             break;
         case 2:
-            CGPDispErrorMess(side, CGP_MESS_SELECT_DISCARD);
+            x1_CGPDispErrorMess(side, CGP_MESS_SELECT_DISCARD);
             if (pressed & PAD_CIRCLE) {
-                xglSoundEffectNormalID(SE_DECIDE, 0);
+                x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                 CardCommandAdvance(work);
             } else if (pressed & PAD_CROSS) {
-                xglSoundEffectNormalID(SE_CANCEL, 0);
+                x1_xglSoundEffectNormalID(SE_CANCEL, 0);
                 CardCommandSetStep(work, 0);
             }
             break;
@@ -2292,13 +2292,13 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
                 ownSide->battle[work_21.index].battle.layers[0].life = 0;
             CardCommandAdvance(work);
             lp_22 = CARD_WAR_CASUALTY_RECOVERY;
-            xglSoundEffectNormalID(CARD_SE_REGEN, 0);
+            x1_xglSoundEffectNormalID(CARD_SE_REGEN, 0);
             break;
         case 4: {
             int remainingRecovery;
-            CardPlayRecavery(ownSide);
-            CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, 0, 0, 0);
-            CardSetEffect(side, work, CARD_EFFECT_NUMBER, 1, 0, 0, 0);
+            x1_CardPlayRecavery(ownSide);
+            x1_CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, 0, 0, 0);
+            x1_CardSetEffect(side, work, CARD_EFFECT_NUMBER, 1, 0, 0, 0);
             remainingRecovery = lp_22 - 1;
             CardCommandAdvance(work);
             lp_22 = remainingRecovery;
@@ -2317,17 +2317,17 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
         for (damageIndex = 0; damageIndex < CARD_BOARD_SLOTS; damageIndex++) {
             if (ownSide->disposal[damageIndex].battle.layers[0].cardId >= 0) {
                 ownSide->disposal[damageIndex].battle.layers[0].life--;
-                CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, 0, ownSide->disposal[damageIndex].battle.position, 0);
-                CardSetEffect(side, work, CARD_EFFECT_DAMAGE_NUMBER, -1, 0,
+                x1_CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, 0, ownSide->disposal[damageIndex].battle.position, 0);
+                x1_CardSetEffect(side, work, CARD_EFFECT_DAMAGE_NUMBER, -1, 0,
                               ownSide->disposal[damageIndex].battle.position, &ownSide->disposal[damageIndex].battle);
                 if (ownSide->disposal[damageIndex].battle.layers[0].life < 0)
                     ownSide->disposal[damageIndex].battle.layers[0].life = 0;
             }
             if (otherSide->disposal[damageIndex].battle.layers[0].cardId >= 0) {
                 otherSide->disposal[damageIndex].battle.layers[0].life--;
-                CardSetEffect(opponentSide, work, CARD_EFFECT_SWIRL, 0, 0,
+                x1_CardSetEffect(opponentSide, work, CARD_EFFECT_SWIRL, 0, 0,
                               otherSide->disposal[damageIndex].battle.position, 0);
-                CardSetEffect(opponentSide, work, CARD_EFFECT_DAMAGE_NUMBER, -1, 0,
+                x1_CardSetEffect(opponentSide, work, CARD_EFFECT_DAMAGE_NUMBER, -1, 0,
                               otherSide->disposal[damageIndex].battle.position,
                               &otherSide->disposal[damageIndex].battle);
                 if (otherSide->disposal[damageIndex].battle.layers[0].life < 0)
@@ -2337,24 +2337,24 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
         for (damageIndex = 0; damageIndex < CARD_BOARD_SLOTS; damageIndex++) {
             if (ownSide->battle[damageIndex].battle.layers[0].cardId >= 0) {
                 ownSide->battle[damageIndex].battle.layers[0].life--;
-                CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, 0, ownSide->battle[damageIndex].battle.position, 0);
-                CardSetEffect(side, work, CARD_EFFECT_DAMAGE_NUMBER, -1, 0,
+                x1_CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, 0, ownSide->battle[damageIndex].battle.position, 0);
+                x1_CardSetEffect(side, work, CARD_EFFECT_DAMAGE_NUMBER, -1, 0,
                               ownSide->battle[damageIndex].battle.position, &ownSide->battle[damageIndex].battle);
                 if (ownSide->battle[damageIndex].battle.layers[0].life < 0)
                     ownSide->battle[damageIndex].battle.layers[0].life = 0;
             }
             if (otherSide->battle[damageIndex].battle.layers[0].cardId >= 0) {
                 otherSide->battle[damageIndex].battle.layers[0].life--;
-                CardSetEffect(opponentSide, work, CARD_EFFECT_SWIRL, 0, 0,
+                x1_CardSetEffect(opponentSide, work, CARD_EFFECT_SWIRL, 0, 0,
                               otherSide->battle[damageIndex].battle.position, 0);
-                CardSetEffect(opponentSide, work, CARD_EFFECT_DAMAGE_NUMBER, -1, 0,
+                x1_CardSetEffect(opponentSide, work, CARD_EFFECT_DAMAGE_NUMBER, -1, 0,
                               otherSide->battle[damageIndex].battle.position, &otherSide->battle[damageIndex].battle);
                 if (otherSide->battle[damageIndex].battle.layers[0].life < 0)
                     otherSide->battle[damageIndex].battle.layers[0].life = 0;
             }
         }
         complete = 1;
-        xglSoundEffectNormalID(CARD_SE_HIT, 0);
+        x1_xglSoundEffectNormalID(CARD_SE_HIT, 0);
         break;
     }
     case CARD_COMMAND_CHARGE: {
@@ -2369,42 +2369,42 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
         }
         switch (CardCommandStep(work)) {
         case 0:
-            CGPSetPermanentMess(work, CGP_PERM_MESS_SELECT_DOWN);
-            CardCursorPassive(CardCursorFor(work));
+            x1_CGPSetPermanentMess(work, CGP_PERM_MESS_SELECT_DOWN);
+            x1_CardCursorPassive(CardCursorFor(work));
             for (i = 0; i < CARD_BOARD_SLOTS; i++) {
                 if (otherSide->disposal[i].battle.layers[0].cardId >= 0) {
                     work_23.zone = disposeZone;
                     work_23.index = i;
-                    CardCursorActive(CardCursorFor(work), &work_23, CARD_CURSOR_SELECTABLE);
+                    x1_CardCursorActive(CardCursorFor(work), &work_23, CARD_CURSOR_SELECTABLE);
                 }
             }
             for (i = 0; i < CARD_BOARD_SLOTS; i++) {
                 if (otherSide->battle[i].battle.layers[0].cardId >= 0) {
                     work_23.zone = battleZone;
                     work_23.index = i;
-                    CardCursorActive(CardCursorFor(work), &work_23, CARD_CURSOR_SELECTABLE);
+                    x1_CardCursorActive(CardCursorFor(work), &work_23, CARD_CURSOR_SELECTABLE);
                 }
             }
             CardCommandAdvance(work);
             break;
         case 1:
-            CGPCursorMove(side, work);
-            CGPCursor2Pos(&work_23, work);
+            x1_CGPCursorMove(side, work);
+            x1_CGPCursor2Pos(&work_23, work);
             if (pressed & PAD_CIRCLE) {
                 if ((disposeZone == work_23.zone || battleZone == work_23.zone) && work_23.cardId >= 0) {
                     CardCommandAdvance(work);
-                    xglSoundEffectNormalID(SE_DECIDE, 0);
+                    x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                 } else {
-                    xglSoundEffectNormalID(SE_BUZZER, 0);
+                    x1_xglSoundEffectNormalID(SE_BUZZER, 0);
                 }
             } else if (pressed & PAD_CROSS) {
-                xglSoundEffectNormalID(SE_BUZZER, 0);
+                x1_xglSoundEffectNormalID(SE_BUZZER, 0);
             }
             break;
         case 2:
             complete = 1;
-            CCC30ExecSub(opponentSide, work, CardSelectBattle(otherSide, work_23.index, disposeZone == work_23.zone));
-            CardCursorPassive(CardCursorFor(work));
+            x1_CCC30ExecSub(opponentSide, work, CardSelectBattle(otherSide, work_23.index, disposeZone == work_23.zone));
+            x1_CardCursorPassive(CardCursorFor(work));
             break;
         }
         break;
@@ -2413,7 +2413,7 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
         int i;
         for (i = 2; i < CARD_BOARD_SLOTS; i++) {
             if (otherSide->battle[i].battle.layers[0].cardId >= 0) {
-                CardSetEffect(opponentSide, work, CARD_EFFECT_SWIRL, 0, CARD_SE_REGEN,
+                x1_CardSetEffect(opponentSide, work, CARD_EFFECT_SWIRL, 0, CARD_SE_REGEN,
                               otherSide->battle[i].battle.position, 0);
                 otherSide->battle[i].battle.flags |= CARD_STACK_FLAG_FROZEN;
             }
@@ -2428,104 +2428,104 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
         if (side != 0)
             battleZone = CARD_ZONE_SIDE1_BATTLE;
         switch (CardCommandStep(work)) {
-        case 0: CGPSetPermanentMess(work, CGP_PERM_MESS_SELECT_REPLACED); CardCommandAdvance(work);
+        case 0: x1_CGPSetPermanentMess(work, CGP_PERM_MESS_SELECT_REPLACED); CardCommandAdvance(work);
         case 1:
-            CardCursorPassive(CardCursorFor(work));
+            x1_CardCursorPassive(CardCursorFor(work));
             for (i = 0; i < CARD_BOARD_SLOTS; i++) {
                 const s16 *slotCardId = &ownSide->battle[i].battle.layers[0].cardId;
                 int cardId = *slotCardId;
                 if (cardId >= 0 && (CardDefinitionsFor(work)[cardId].flags & CARD_ATTR_HUMAN)) {
                     work_25.zone = battleZone;
                     work_25.index = i;
-                    CardCursorActive(CardCursorFor(work), &work_25, CARD_CURSOR_SELECTABLE);
+                    x1_CardCursorActive(CardCursorFor(work), &work_25, CARD_CURSOR_SELECTABLE);
                 }
             }
             CardCommandAdvance(work);
             break;
         case 2:
-            CGPCursorMove(side, work);
-            CGPCursor2Pos(&work_25, work);
+            x1_CGPCursorMove(side, work);
+            x1_CGPCursor2Pos(&work_25, work);
             if (pressed & PAD_CIRCLE) {
                 if (battleZone == work_25.zone && work_25.cardId >= 0 &&
                     CardDefinitionsFor(work)[work_25.index].kind == CARD_KIND_BATTLE &&
                     CardDefinitionsFor(work)[work_25.cardId].flags == CARD_ATTR_HUMAN) {
-                    CardCursorActive(CardCursorFor(work), &work_25, CARD_CURSOR_CHOSEN);
+                    x1_CardCursorActive(CardCursorFor(work), &work_25, CARD_CURSOR_CHOSEN);
                     CardCommandAdvance(work);
-                    xglSoundEffectNormalID(SE_DECIDE, 0);
+                    x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                 } else {
-                    xglSoundEffectNormalID(SE_BUZZER, 0);
+                    x1_xglSoundEffectNormalID(SE_BUZZER, 0);
                 }
             } else if (pressed & PAD_CROSS) {
-                xglSoundEffectNormalID(SE_BUZZER, 0);
+                x1_xglSoundEffectNormalID(SE_BUZZER, 0);
             }
             break;
         case 3:
-            CGPDispErrorMess(side, CGP_MESS_SELECT_DISCARD);
+            x1_CGPDispErrorMess(side, CGP_MESS_SELECT_DISCARD);
             if (pressed & PAD_CIRCLE) {
                 u16 nextStep;
-                xglSoundEffectNormalID(SE_DECIDE, 0);
+                x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                 nextStep = work->command.step;
                 nextStep++;
                 NowNo_24 = 0;
                 CardCommandSetStep(work, nextStep);
             }
             if (pressed & PAD_CROSS) {
-                CardCursorPassive(CardCursorFor(work));
-                xglSoundEffectNormalID(SE_CANCEL, 0);
+                x1_CardCursorPassive(CardCursorFor(work));
+                x1_xglSoundEffectNormalID(SE_CANCEL, 0);
                 CardCommandSetStep(work, 1);
             }
             break;
         case 4: {
-            int junkCount = CardPlayJunkCnt(ownSide);
+            int junkCount = x1_CardPlayJunkCnt(ownSide);
             if (repeated & PAD_RIGHT) {
                 if (NowNo_24 < junkCount - 1) {
-                    xglSoundEffectNormalID(SE_CURSOR, 0);
+                    x1_xglSoundEffectNormalID(SE_CURSOR, 0);
                     NowNo_24++;
                 }
             } else if ((repeated & PAD_LEFT) && NowNo_24 > 0) {
-                xglSoundEffectNormalID(SE_CURSOR, 0);
+                x1_xglSoundEffectNormalID(SE_CURSOR, 0);
                 NowNo_24--;
             }
             if (pressed & PAD_CIRCLE) {
                 int cardId = ownSide->junk[NowNo_24];
                 if ((CardDefinitionsFor(work)[cardId].flags & CARD_ATTR_HUMAN) &&
-                    CardPlayIdentityCheck(work, ownSide, CardDefinitionsFor(work)[cardId].identity) == 0) {
-                    xglSoundEffectNormalID(SE_DECIDE, 0);
+                    x1_CardPlayIdentityCheck(work, ownSide, CardDefinitionsFor(work)[cardId].identity) == 0) {
+                    x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                     CardCommandAdvance(work);
                 } else {
-                    xglSoundEffectNormalID(SE_BUZZER, 0);
+                    x1_xglSoundEffectNormalID(SE_BUZZER, 0);
                 }
             } else if (pressed & PAD_CROSS) {
-                xglSoundEffectNormalID(SE_CANCEL, 0);
+                x1_xglSoundEffectNormalID(SE_CANCEL, 0);
                 CardCommandSetStep(work, 1);
             }
-            CGCPJunkDispSub(ownSide, NowNo_24);
+            x1_CGCPJunkDispSub(ownSide, NowNo_24);
             break;
         }
         case 5:
-            CGPDispErrorMess(side, CGP_MESS_SELECT_CARD);
+            x1_CGPDispErrorMess(side, CGP_MESS_SELECT_CARD);
             if (pressed & PAD_CIRCLE) {
-                xglSoundEffectNormalID(SE_DECIDE, 0);
+                x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                 CardCommandAdvance(work);
             } else if (pressed & PAD_CROSS) {
-                xglSoundEffectNormalID(SE_CANCEL, 0);
+                x1_xglSoundEffectNormalID(SE_CANCEL, 0);
                 CardCommandSetStep(work, 4);
             }
-            CGCPJunkDispSub(ownSide, NowNo_24);
+            x1_CGCPJunkDispSub(ownSide, NowNo_24);
             break;
         case 6:
             complete = 1;
-            CardPlayDesertBattle(ownSide, &ownSide->battle[work_25.index].battle);
+            x1_CardPlayDesertBattle(ownSide, &ownSide->battle[work_25.index].battle);
             ownSide->battle[work_25.index].battle.layers[0].cardId = ownSide->junk[NowNo_24];
             ownSide->junk[NowNo_24] = -1;
-            CardPlayCleanJunk(ownSide);
-            CardCursorPassive(CardCursorFor(work));
+            x1_CardPlayCleanJunk(ownSide);
+            x1_CardCursorPassive(CardCursorFor(work));
             break;
         }
         break;
     }
     case CARD_COMMAND_TERRITORY_SHIFT_TRIGGER:
-        queued = CPCSearchCommWk(side, work);
+        queued = x1_CPCSearchCommWk(side, work);
         if (queued != 0) {
             queued[CARD_QUEUE_COMMAND] = CARD_COMMAND_TERRITORY_SHIFT;
             queued[CARD_QUEUE_PHASE] = CARD_PHASE_BATTLE;
@@ -2536,14 +2536,14 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
         break;
     /* Territory Shift: the opposing player picks a card from the target side's hand to discard. */
     case CARD_COMMAND_TERRITORY_SHIFT: {
-        int count = CardPlayHandCnt(&otherSide->hand);
+        int count = x1_CardPlayHandCnt(&otherSide->hand);
         int step = CardCommandStep(work);
         switch (step) {
         case 0:
             if (count != 0) {
                 u16 nextStep;
                 int *selectedCard;
-                CGPSetErrorMessPlus(opponentSide, work, CGP_ERR_USE_CARD_EFFECT, CARD_ID_TERRITORY_SHIFT);
+                x1_CGPSetErrorMessPlus(opponentSide, work, CGP_ERR_USE_CARD_EFFECT, CARD_ID_TERRITORY_SHIFT);
                 selectedCard = &NowNo_26;
                 nextStep = work->command.step;
                 *selectedCard = 0;
@@ -2555,51 +2555,51 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
             break;
         case 1:
             if (opponentControlledByAi) {
-                CC_Kara_EndFase(opponentSide, work);
+                x1_CC_Kara_EndFase(opponentSide, work);
                 complete = 1;
                 break;
             }
             if (opponentRepeated & PAD_LEFT) {
                 if (NowNo_26 > 0) {
-                    xglSoundEffectNormalID(SE_CURSOR, 0);
+                    x1_xglSoundEffectNormalID(SE_CURSOR, 0);
                     NowNo_26--;
                 }
             } else if (opponentRepeated & PAD_RIGHT) {
                 if (NowNo_26 < count - 1) {
-                    xglSoundEffectNormalID(SE_CURSOR, 0);
+                    x1_xglSoundEffectNormalID(SE_CURSOR, 0);
                     NowNo_26++;
                 }
             }
             if (opponentRepeated & PAD_CIRCLE) {
                 CardCommandAdvance(work);
-                xglSoundEffectNormalID(SE_DECIDE, 0);
+                x1_xglSoundEffectNormalID(SE_DECIDE, 0);
             }
-            xglFontPrint(143, 213, 0xFFF8, cardPlayDiscardPrompt);
+            x1_xglFontPrint(143, 213, 0xFFF8, x1_cardPlayDiscardPrompt);
             scale[0] = 1.5f;
             scale[1] = scale[2] = scale[3] = 1.0f;
             translation[0] = translation[1] = 0.0f;
             translation[2] = 0.91f;
             translation[3] = 1.0f;
-            xglMatrixUnit(matrix);
-            xglMatrixTrans(matrix, matrix, translation);
-            xglMatrixScale(matrix, matrix, scale);
-            nmlModelSetPlace(&matrix);
-            nmlModelSetTexture(CARD_PROMPT_TEXTURE);
-            nmlModelEntryCard(CARD_PROMPT_MODEL);
+            x1_xglMatrixUnit(matrix);
+            x1_xglMatrixTrans(matrix, matrix, translation);
+            x1_xglMatrixScale(matrix, matrix, scale);
+            x1_nmlModelSetPlace(&matrix);
+            x1_nmlModelSetTexture(CARD_PROMPT_TEXTURE);
+            x1_nmlModelEntryCard(CARD_PROMPT_MODEL);
             if ((side != 0 && work->rotStageId == 0) || (side == 0 && work->rotStageId != 0)) {
-                CGCPHandDispSub2(CardDefinitionsFor(work), otherSide, NowNo_26, 0);
+                x1_CGCPHandDispSub2(CardDefinitionsFor(work), otherSide, NowNo_26, 0);
             } else {
-                CGCPHandDispSub3(CardDefinitionsFor(work), otherSide, NowNo_26, 0, 0);
+                x1_CGCPHandDispSub3(CardDefinitionsFor(work), otherSide, NowNo_26, 0, 0);
             }
             break;
         case 2:
-            CGPDispErrorMessPlus(opponentSide, CGP_MESS_SELECT_DISCARD, otherSide->hand.cards[NowNo_26]);
+            x1_CGPDispErrorMessPlus(opponentSide, CGP_MESS_SELECT_DISCARD, otherSide->hand.cards[NowNo_26]);
             if (opponentRepeated & PAD_CIRCLE) {
-                xglSoundEffectNormalID(SE_DECIDE, 0);
+                x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                 CardCommandAdvance(work);
-                CardPlayDesertCard(otherSide, NowNo_26);
+                x1_CardPlayDesertCard(otherSide, NowNo_26);
             } else if (opponentRepeated & PAD_CROSS) {
-                xglSoundEffectNormalID(SE_DECIDE, 0);
+                x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                 CardCommandRewind(work);
             }
             break;
@@ -2609,7 +2609,7 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
         break;
     }
     case CARD_COMMAND_TESTAMENT_TRIGGER:
-        queued = CPCSearchCommWk(side, work);
+        queued = x1_CPCSearchCommWk(side, work);
         if (queued != 0) {
             queued[CARD_QUEUE_COMMAND] = CARD_COMMAND_TESTAMENT;
             queued[CARD_QUEUE_PHASE] = CARD_PHASE_BATTLE;
@@ -2623,20 +2623,20 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
         int battleZone;
         if ((side == 0 && CardLowByteAiFlag(flags, CGP_FLAG_SIDE0_AUTO)) ||
             (side != 0 && CardLowByteAiFlag(flags, CGP_FLAG_SIDE1_AUTO)))
-            return CardEnemyAnswerCardxx(side, work, CARD_ID_TESTAMENT);
+            return x1_CardEnemyAnswerCardxx(side, work, CARD_ID_TESTAMENT);
         battleZone = CARD_ZONE_SIDE1_BATTLE;
         if (side != 0)
             battleZone = CARD_ZONE_SIDE0_BATTLE;
         switch (CardCommandStep(work)) {
         case 0:
-            CardCursorPassive(CardCursorFor(work));
-            if (CardPlayBattleCnt(otherSide) != 0) {
-                CGPSetErrorMessPlus(side, work, CGP_ERR_USE_CARD_EFFECT, CARD_ID_TESTAMENT);
+            x1_CardCursorPassive(CardCursorFor(work));
+            if (x1_CardPlayBattleCnt(otherSide) != 0) {
+                x1_CGPSetErrorMessPlus(side, work, CGP_ERR_USE_CARD_EFFECT, CARD_ID_TESTAMENT);
                 position.zone = battleZone;
                 for (i = 0; i < CARD_BOARD_SLOTS; i++) {
                     if (otherSide->battle[i].battle.layers[0].cardId >= 0) {
                         position.index = i;
-                        CardCursorActive(CardCursorFor(work), &position, CARD_CURSOR_SELECTABLE);
+                        x1_CardCursorActive(CardCursorFor(work), &position, CARD_CURSOR_SELECTABLE);
                     }
                 }
                 CardCommandAdvance(work);
@@ -2645,26 +2645,26 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
             }
             break;
         case 1:
-            CGPSetPermanentMess(work, CGP_PERM_MESS_SELECT_DOWN);
-            CGPCursorMove(side, work);
-            CGPCursor2Pos(&work_27, work);
+            x1_CGPSetPermanentMess(work, CGP_PERM_MESS_SELECT_DOWN);
+            x1_CGPCursorMove(side, work);
+            x1_CGPCursor2Pos(&work_27, work);
             if (pressed & PAD_CIRCLE) {
                 if (battleZone == work_27.zone && work_27.cardId >= 0) {
                     CardCommandAdvance(work);
-                    xglSoundEffectNormalID(SE_DECIDE, 0);
+                    x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                 } else {
-                    xglSoundEffectNormalID(SE_BUZZER, 0);
+                    x1_xglSoundEffectNormalID(SE_BUZZER, 0);
                 }
             }
             break;
         case 2:
-            CGPDispErrorMess(side, CGP_MESS_SELECT_CARD);
+            x1_CGPDispErrorMess(side, CGP_MESS_SELECT_CARD);
             if (pressed & PAD_CIRCLE) {
                 otherSide->battle[work_27.index].battle.flags |= CARD_STACK_FLAG_FROZEN;
-                xglSoundEffectNormalID(SE_DECIDE, 0);
+                x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                 CardCommandAdvance(work);
             } else if (pressed & PAD_CROSS) {
-                xglSoundEffectNormalID(SE_CANCEL, 0);
+                x1_xglSoundEffectNormalID(SE_CANCEL, 0);
                 CardCommandRewind(work);
             }
             break;
@@ -2673,7 +2673,7 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
         break;
     }
     case CARD_COMMAND_ALLEN_TRIGGER:
-        queued = CPCSearchCommWk(side, work);
+        queued = x1_CPCSearchCommWk(side, work);
         if (queued != 0) {
             queued[CARD_QUEUE_COMMAND] = CARD_COMMAND_ALLEN;
             queued[CARD_QUEUE_PHASE] = CARD_PHASE_BATTLE;
@@ -2687,50 +2687,50 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
         int targetZone;
         if ((side == 0 && CardLowByteAiFlag(flags, CGP_FLAG_SIDE0_AUTO)) ||
             (side != 0 && CardLowByteAiFlag(flags, CGP_FLAG_SIDE1_AUTO)))
-            return CardEnemyAnswerCardxx(side, work, CARD_ID_ALLEN);
+            return x1_CardEnemyAnswerCardxx(side, work, CARD_ID_ALLEN);
         targetZone = CARD_ZONE_SIDE1_BATTLE;
         if (side != 0)
             targetZone = CARD_ZONE_SIDE0_BATTLE;
         switch (CardCommandStep(work)) {
         case 0:
-            CardCursorPassive(CardCursorFor(work));
-            if (CardPlayBattleCnt(otherSide) == 0) {
+            x1_CardCursorPassive(CardCursorFor(work));
+            if (x1_CardPlayBattleCnt(otherSide) == 0) {
                 complete = 1;
-            } else if (CardPlayDisposeCnt(otherSide) == CARD_BOARD_SLOTS) {
+            } else if (x1_CardPlayDisposeCnt(otherSide) == CARD_BOARD_SLOTS) {
                 complete = 1;
             } else {
-                CGPSetErrorMessPlus(side, work, CGP_ERR_USE_CARD_EFFECT, CARD_ID_ALLEN);
+                x1_CGPSetErrorMessPlus(side, work, CGP_ERR_USE_CARD_EFFECT, CARD_ID_ALLEN);
                 position.zone = targetZone;
                 for (i = 0; i < CARD_BOARD_SLOTS; i++) {
                     if (otherSide->battle[i].battle.layers[0].cardId >= 0) {
                         position.index = i;
-                        CardCursorActive(CardCursorFor(work), &position, CARD_CURSOR_SELECTABLE);
+                        x1_CardCursorActive(CardCursorFor(work), &position, CARD_CURSOR_SELECTABLE);
                     }
                 }
                 CardCommandAdvance(work);
             }
             break;
         case 1:
-            CGPSetPermanentMess(work, CGP_PERM_MESS_SELECT_RETURN_TO_HAND);
-            CGPCursorMove(side, work);
-            CGPCursor2Pos(&work_28, work);
+            x1_CGPSetPermanentMess(work, CGP_PERM_MESS_SELECT_RETURN_TO_HAND);
+            x1_CGPCursorMove(side, work);
+            x1_CGPCursor2Pos(&work_28, work);
             if (pressed & PAD_CIRCLE) {
                 if (targetZone == work_28.zone && work_28.cardId >= 0) {
                     CardCommandAdvance(work);
-                    xglSoundEffectNormalID(SE_DECIDE, 0);
+                    x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                 } else {
-                    xglSoundEffectNormalID(SE_BUZZER, 0);
+                    x1_xglSoundEffectNormalID(SE_BUZZER, 0);
                 }
             }
             break;
         case 2:
-            CGPDispErrorMess(side, CGP_MESS_SELECT_CARD);
+            x1_CGPDispErrorMess(side, CGP_MESS_SELECT_CARD);
             if (pressed & PAD_CIRCLE) {
-                CCC07ExecSub(work, otherSide, &work_28);
-                xglSoundEffectNormalID(SE_DECIDE, 0);
+                x1_CCC07ExecSub(work, otherSide, &work_28);
+                x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                 CardCommandAdvance(work);
             } else if (pressed & PAD_CROSS) {
-                xglSoundEffectNormalID(SE_CANCEL, 0);
+                x1_xglSoundEffectNormalID(SE_CANCEL, 0);
                 CardCommandRewind(work);
             }
             break;
@@ -2739,7 +2739,7 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
         break;
     }
     case CARD_COMMAND_TONY_TRIGGER:
-        queued = CPCSearchCommWk(side, work);
+        queued = x1_CPCSearchCommWk(side, work);
         if (queued != 0) {
             queued[CARD_QUEUE_COMMAND] = CARD_COMMAND_TONY;
             queued[CARD_QUEUE_PHASE] = CARD_PHASE_BATTLE;
@@ -2753,20 +2753,20 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
         int targetZone;
         if ((side == 0 && CardLowByteAiFlag(flags, CGP_FLAG_SIDE0_AUTO)) ||
             (side != 0 && CardLowByteAiFlag(flags, CGP_FLAG_SIDE1_AUTO)))
-            return CardEnemyAnswerCardxx(side, work, CARD_ID_TONY);
+            return x1_CardEnemyAnswerCardxx(side, work, CARD_ID_TONY);
         targetZone = CARD_ZONE_SIDE1_DISPOSAL;
         if (side != 0)
             targetZone = CARD_ZONE_SIDE0_DISPOSAL;
         switch (CardCommandStep(work)) {
         case 0:
-            CardCursorPassive(CardCursorFor(work));
-            if (CardPlayDisposeCnt(otherSide) != 0) {
-                CGPSetErrorMessPlus(side, work, CGP_ERR_USE_CARD_EFFECT, CARD_ID_TONY);
+            x1_CardCursorPassive(CardCursorFor(work));
+            if (x1_CardPlayDisposeCnt(otherSide) != 0) {
+                x1_CGPSetErrorMessPlus(side, work, CGP_ERR_USE_CARD_EFFECT, CARD_ID_TONY);
                 position.zone = targetZone;
                 for (i = 0; i < CARD_BOARD_SLOTS; i++) {
                     if (otherSide->disposal[i].battle.layers[0].cardId >= 0) {
                         position.index = i;
-                        CardCursorActive(CardCursorFor(work), &position, CARD_CURSOR_SELECTABLE);
+                        x1_CardCursorActive(CardCursorFor(work), &position, CARD_CURSOR_SELECTABLE);
                     }
                 }
                 CardCommandAdvance(work);
@@ -2775,26 +2775,26 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
             }
             break;
         case 1:
-            CGPSetPermanentMess(work, CGP_PERM_MESS_SELECT_DOWN);
-            CGPCursorMove(side, work);
-            CGPCursor2Pos(&work_29, work);
+            x1_CGPSetPermanentMess(work, CGP_PERM_MESS_SELECT_DOWN);
+            x1_CGPCursorMove(side, work);
+            x1_CGPCursor2Pos(&work_29, work);
             if (pressed & PAD_CIRCLE) {
                 if (targetZone == work_29.zone && work_29.cardId >= 0) {
                     CardCommandAdvance(work);
-                    xglSoundEffectNormalID(SE_DECIDE, 0);
+                    x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                 } else {
-                    xglSoundEffectNormalID(SE_BUZZER, 0);
+                    x1_xglSoundEffectNormalID(SE_BUZZER, 0);
                 }
             }
             break;
         case 2:
-            CGPDispErrorMess(side, CGP_MESS_SELECT_CARD);
+            x1_CGPDispErrorMess(side, CGP_MESS_SELECT_CARD);
             if (pressed & PAD_CIRCLE) {
                 otherSide->disposal[work_29.index].battle.flags |= CARD_STACK_FLAG_FROZEN;
-                xglSoundEffectNormalID(SE_DECIDE, 0);
+                x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                 CardCommandAdvance(work);
             } else if (pressed & PAD_CROSS) {
-                xglSoundEffectNormalID(SE_CANCEL, 0);
+                x1_xglSoundEffectNormalID(SE_CANCEL, 0);
                 CardCommandRewind(work);
             }
             break;
@@ -2803,7 +2803,7 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
         break;
     }
     case CARD_COMMAND_MARGULIS_TRIGGER:
-        queued = CPCSearchCommWk(side, work);
+        queued = x1_CPCSearchCommWk(side, work);
         if (queued != 0) {
             queued[CARD_QUEUE_COMMAND] = CARD_COMMAND_MARGULIS;
             queued[CARD_QUEUE_PHASE] = CARD_PHASE_BATTLE;
@@ -2817,22 +2817,22 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
         int operationZone;
         if ((side == 0 && CardLowByteAiFlag(flags, CGP_FLAG_SIDE0_AUTO)) ||
             (side != 0 && CardLowByteAiFlag(flags, CGP_FLAG_SIDE1_AUTO)))
-            return CardEnemyAnswerCardxx(side, work, CARD_ID_MARGULIS);
+            return x1_CardEnemyAnswerCardxx(side, work, CARD_ID_MARGULIS);
         switch (CardCommandStep(work)) {
         case 0:
-            if (CardPlayOperationCnt(otherSide) != 0) {
-                CGPSetErrorMessPlus(side, work, CGP_ERR_USE_CARD_EFFECT, CARD_ID_MARGULIS);
-                CardCursorPassive(CardCursorFor(work));
+            if (x1_CardPlayOperationCnt(otherSide) != 0) {
+                x1_CGPSetErrorMessPlus(side, work, CGP_ERR_USE_CARD_EFFECT, CARD_ID_MARGULIS);
+                x1_CardCursorPassive(CardCursorFor(work));
                 position.zone = CARD_ZONE_SIDE1_OPERATION;
                 if (side != 0)
                     position.zone = CARD_ZONE_SIDE0_OPERATION;
                 for (i = 0; i < CARD_OPERATION_SLOTS; i++) {
                     if (otherSide->operations[i] >= 0) {
                         position.index = i;
-                        CardCursorActive(CardCursorFor(work), &position, CARD_CURSOR_SELECTABLE);
+                        x1_CardCursorActive(CardCursorFor(work), &position, CARD_CURSOR_SELECTABLE);
                     }
                 }
-                CGPSetPermanentMess(work, CGP_PERM_MESS_SELECT_DISCARDED);
+                x1_CGPSetPermanentMess(work, CGP_PERM_MESS_SELECT_DISCARDED);
                 CardCommandAdvance(work);
             } else {
                 complete = 1;
@@ -2842,25 +2842,25 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
             operationZone = CARD_ZONE_SIDE1_OPERATION;
             if (side != 0)
                 operationZone = CARD_ZONE_SIDE0_OPERATION;
-            CGPCursorMove(side, work);
-            CGPCursor2Pos(&work_30, work);
+            x1_CGPCursorMove(side, work);
+            x1_CGPCursor2Pos(&work_30, work);
             if (pressed & PAD_CIRCLE) {
                 if (operationZone == work_30.zone && work_30.cardId >= 0) {
                     CardCommandAdvance(work);
-                    xglSoundEffectNormalID(SE_DECIDE, 0);
+                    x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                 } else {
-                    xglSoundEffectNormalID(SE_BUZZER, 0);
+                    x1_xglSoundEffectNormalID(SE_BUZZER, 0);
                 }
             }
             break;
         case 2:
-            CGPDispErrorMess(side, CGP_MESS_SELECT_CARD);
+            x1_CGPDispErrorMess(side, CGP_MESS_SELECT_CARD);
             if (pressed & PAD_CIRCLE) {
                 CardCommandAdvance(work);
-                CCU055ExecSub(otherSide, &work_30);
-                xglSoundEffectNormalID(SE_DECIDE, 0);
+                x1_CCU055ExecSub(otherSide, &work_30);
+                x1_xglSoundEffectNormalID(SE_DECIDE, 0);
             } else if (pressed & PAD_CROSS) {
-                xglSoundEffectNormalID(SE_CANCEL, 0);
+                x1_xglSoundEffectNormalID(SE_CANCEL, 0);
                 CardCommandRewind(work);
             }
             break;
@@ -2869,7 +2869,7 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
         break;
     }
     case CARD_COMMAND_BUNNIE_TRIGGER:
-        queued = CPCSearchCommWk(side, work);
+        queued = x1_CPCSearchCommWk(side, work);
         if (queued != 0) {
             queued[CARD_QUEUE_COMMAND] = CARD_COMMAND_BUNNIE;
             queued[CARD_QUEUE_PHASE] = CARD_PHASE_BATTLE;
@@ -2881,7 +2881,7 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
     case CARD_COMMAND_BUNNIE: {
         switch (CardCommandStep(work)) {
         case 0:
-            CGPSetErrorMessPlus(side, work, CGP_ERR_USE_CARD_EFFECT, CARD_ID_BUNNIE);
+            x1_CGPSetErrorMessPlus(side, work, CGP_ERR_USE_CARD_EFFECT, CARD_ID_BUNNIE);
             CardCommandAdvance(work);
             break;
         case 1: CardCommandAdvance(work); break;
@@ -2906,7 +2906,7 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
         break;
     }
     case CARD_COMMAND_GAIGNUN_TRIGGER:
-        queued = CPCSearchCommWk(side, work);
+        queued = x1_CPCSearchCommWk(side, work);
         if (queued != 0) {
             queued[CARD_QUEUE_COMMAND] = CARD_COMMAND_GAIGNUN;
             queued[CARD_QUEUE_PHASE] = CARD_PHASE_BATTLE;
@@ -2936,7 +2936,7 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
                 }
             }
             if (found) {
-                CGPSetErrorMessPlus(side, work, CGP_ERR_USE_CARD_EFFECT, CARD_ID_GAIGNUN);
+                x1_CGPSetErrorMessPlus(side, work, CGP_ERR_USE_CARD_EFFECT, CARD_ID_GAIGNUN);
                 CardCommandAdvance(work);
             } else {
                 complete = 1;
@@ -2948,13 +2948,13 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
             for (i = 0; i < CARD_BOARD_SLOTS; i++) {
                 int cardId = work->player.battle[i].battle.layers[0].cardId;
                 if (cardId >= 0 && (CardDefinitionsFor(work)[cardId].flags & CARD_ATTR_REALIAN)) {
-                    CardPlayReturnCard(&playerSide->hand, &work->player.battle[0].battle, i);
+                    x1_CardPlayReturnCard(&playerSide->hand, &work->player.battle[0].battle, i);
                 }
                 {
                     s16 *otherSlotCardId = &work->enemy.battle[i].battle.layers[0].cardId;
                     cardId = *otherSlotCardId;
                     if (cardId >= 0 && (CardDefinitionsFor(work)[cardId].flags & CARD_ATTR_REALIAN)) {
-                        CardPlayReturnCard(&enemySide->hand, &work->enemy.battle[0].battle, i);
+                        x1_CardPlayReturnCard(&enemySide->hand, &work->enemy.battle[0].battle, i);
                     }
                 }
             }
@@ -2966,12 +2966,12 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
         break;
     }
     case CARD_COMMAND_CHERENKOV_TRIGGER: {
-        int junkIndex = CardPlayJunkCnt(ownSide) - 1;
+        int junkIndex = x1_CardPlayJunkCnt(ownSide) - 1;
         if (junkIndex >= 0) {
             int cardId = ownSide->junk[junkIndex];
             if (CardDefinitionsFor(work)[cardId].kind == CARD_KIND_BATTLE &&
                 (CardDefinitionsFor(work)[cardId].flags & (CARD_ATTR_HUMAN | CARD_ATTR_REALIAN | CARD_ATTR_MECH))) {
-                queued = CPCSearchCommWk(side, work);
+                queued = x1_CPCSearchCommWk(side, work);
                 if (queued != 0) {
                     queued[CARD_QUEUE_COMMAND] = CARD_COMMAND_CHERENKOV;
                     queued[CARD_QUEUE_PHASE] = CARD_PHASE_ADJUST_SIDE1;
@@ -2989,7 +2989,7 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
     case CARD_COMMAND_CHERENKOV:
         switch (CardCommandStep(work)) {
         case 0:
-            CGPSetErrorMessPlus(opponentSide, work, CGP_ERR_USE_CARD_EFFECT, CARD_ID_CHERENKOV);
+            x1_CGPSetErrorMessPlus(opponentSide, work, CGP_ERR_USE_CARD_EFFECT, CARD_ID_CHERENKOV);
             CardCommandAdvance(work);
             break;
         case 1: {
@@ -3000,13 +3000,13 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
             otherSide->battle[operand].battle.layers[0].cardId = restoredCardId;
             otherSide->junk[target] = -1;
             complete = 1;
-            CardPlayCleanJunk(otherSide);
+            x1_CardPlayCleanJunk(otherSide);
             break;
         }
         }
         break;
     case CARD_COMMAND_VX_9000_BATTLE_TRIGGER:
-        queued = CPCSearchCommWk(side, work);
+        queued = x1_CPCSearchCommWk(side, work);
         if (queued != 0) {
             queued[CARD_QUEUE_COMMAND] = CARD_COMMAND_VX_9000;
             queued[CARD_QUEUE_PHASE] = CardCommandPhase(work);
@@ -3020,22 +3020,22 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
         int ownDisposalZone;
         if ((opponentSide == 0 && CardLowByteAiFlag(flags, CGP_FLAG_SIDE0_AUTO)) ||
             (opponentSide != 0 && CardLowByteAiFlag(flags, CGP_FLAG_SIDE1_AUTO)))
-            return CardEnemyAnswerCardxx(opponentSide, work, CARD_ID_TONY);
+            return x1_CardEnemyAnswerCardxx(opponentSide, work, CARD_ID_TONY);
         ownDisposalZone = CARD_ZONE_SIDE0_DISPOSAL;
         if (side != 0)
             ownDisposalZone = CARD_ZONE_SIDE1_DISPOSAL;
         switch (CardCommandStep(work)) {
         case 0:
-            if (CardPlayDisposeCnt(ownSide) != 0) {
-                CGPSetErrorMessPlus(opponentSide, work, CGP_ERR_USE_CARD_EFFECT, CARD_ID_VX_9000);
-                CardCursorPassive(CardCursorFor(work));
-                CGPSetPermanentMess(work, CGP_PERM_MESS_SELECT_DISCARDED);
+            if (x1_CardPlayDisposeCnt(ownSide) != 0) {
+                x1_CGPSetErrorMessPlus(opponentSide, work, CGP_ERR_USE_CARD_EFFECT, CARD_ID_VX_9000);
+                x1_CardCursorPassive(CardCursorFor(work));
+                x1_CGPSetPermanentMess(work, CGP_PERM_MESS_SELECT_DISCARDED);
                 CardCursorSetSelectionMode(work, 1);
                 work_31.zone = ownDisposalZone;
                 for (i = 0; i < CARD_BOARD_SLOTS; i++) {
                     if (ownSide->disposal[i].battle.layers[0].cardId > 0) {
                         work_31.index = i;
-                        CardCursorActive(CardCursorFor(work), &work_31, CARD_CURSOR_SELECTABLE);
+                        x1_CardCursorActive(CardCursorFor(work), &work_31, CARD_CURSOR_SELECTABLE);
                     }
                 }
                 CardCommandAdvance(work);
@@ -3045,30 +3045,30 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
             break;
         case 1:
             CardCursorSetSide(work, opponentSide);
-            CGPCursorMove(opponentSide, work);
-            CGPCursor2Pos(&work_31, work);
+            x1_CGPCursorMove(opponentSide, work);
+            x1_CGPCursor2Pos(&work_31, work);
             if (opponentPressed & PAD_CIRCLE) {
                 if (ownDisposalZone == work_31.zone && work_31.cardId >= 0) {
                     CardCommandAdvance(work);
-                    xglSoundEffectNormalID(SE_DECIDE, 0);
+                    x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                 } else {
-                    xglSoundEffectNormalID(SE_BUZZER, 0);
+                    x1_xglSoundEffectNormalID(SE_BUZZER, 0);
                 }
             } else if (opponentPressed & PAD_SQUARE) {
-                xglSoundEffectNormalID(SE_CANCEL, 0);
+                x1_xglSoundEffectNormalID(SE_CANCEL, 0);
                 CardCursorSetSide(work, -1);
                 complete = 1;
             }
             break;
         case 2:
-            CGPDispErrorMess(opponentSide, CGP_MESS_SELECT_CARD);
+            x1_CGPDispErrorMess(opponentSide, CGP_MESS_SELECT_CARD);
             if (opponentPressed & PAD_CIRCLE) {
                 CardCommandAdvance(work);
-                CCU038ExecSub(ownSide, &work_31);
-                xglSoundEffectNormalID(SE_DECIDE, 0);
+                x1_CCU038ExecSub(ownSide, &work_31);
+                x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                 CardCursorSetSelectionMode(work, 0);
             } else if (opponentPressed & PAD_CROSS) {
-                xglSoundEffectNormalID(SE_CANCEL, 0);
+                x1_xglSoundEffectNormalID(SE_CANCEL, 0);
                 CardCommandRewind(work);
             }
             break;
@@ -3086,15 +3086,15 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
         case 0: CardCommandAdvance(work); break;
         case 1:
             if (controlledByAi) {
-                CardEnemyAnswerSionSearch(side, work);
+                x1_CardEnemyAnswerSionSearch(side, work);
                 complete = 1;
-                CGPSetErrorMessPlus(-1, work, CGP_ERR_USE_CARD_EFFECT, CARD_ID_LV_1_SHION);
+                x1_CGPSetErrorMessPlus(-1, work, CGP_ERR_USE_CARD_EFFECT, CARD_ID_LV_1_SHION);
             } else {
                 work->flags = flags | CGP_FLAG_ERROR_PLUS;
-                CGPDispErrorMessPlus(side, CGP_MESS_CONFIRM_CARD, CARD_ID_LV_1_SHION);
+                x1_CGPDispErrorMessPlus(side, CGP_MESS_CONFIRM_CARD, CARD_ID_LV_1_SHION);
                 if (pressed & PAD_CIRCLE) {
                     u16 nextStep;
-                    CGPSetPermanentMess(work, CGP_PERM_MESS_SELECT_LV10_SHION);
+                    x1_CGPSetPermanentMess(work, CGP_PERM_MESS_SELECT_LV10_SHION);
                     nextStep = work->command.step;
                     nextStep++;
                     NowNo_32 = 0;
@@ -3105,38 +3105,38 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
             }
             break;
         case 2: {
-            int count = CardPlayYamaCnt(ownSide);
+            int count = x1_CardPlayYamaCnt(ownSide);
             if (repeated & PAD_RIGHT) {
                 NowNo_32++;
-                xglSoundEffectNormalID(SE_CURSOR, 0);
+                x1_xglSoundEffectNormalID(SE_CURSOR, 0);
                 if (NowNo_32 >= count)
                     NowNo_32 = count - 1;
             }
             if (repeated & PAD_LEFT) {
                 NowNo_32--;
-                xglSoundEffectNormalID(SE_CURSOR, 0);
+                x1_xglSoundEffectNormalID(SE_CURSOR, 0);
                 if (NowNo_32 < 0)
                     NowNo_32 = 0;
             }
             if (pressed & PAD_CIRCLE) {
                 if (ownSide->deck[NowNo_32] == CARD_ID_LV_10_SHION) {
-                    xglSoundEffectNormalID(SE_DECIDE, 0);
+                    x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                     CardCommandAdvance(work);
                 } else {
-                    xglSoundEffectNormalID(SE_BUZZER, 0);
+                    x1_xglSoundEffectNormalID(SE_BUZZER, 0);
                 }
             } else if (pressed & PAD_CROSS) {
-                xglSoundEffectNormalID(SE_CANCEL, 0);
+                x1_xglSoundEffectNormalID(SE_CANCEL, 0);
                 CardCommandSetStep(work, CARD_STEP_FINISH);
             }
-            CGCPYamaDispSub(ownSide, NowNo_32, count, held, 0);
+            x1_CGCPYamaDispSub(ownSide, NowNo_32, count, held, 0);
             break;
         }
         case 3:
-            ownSide->hand.cards[CardPlayHandCnt(&ownSide->hand)] = ownSide->deck[NowNo_32];
+            ownSide->hand.cards[x1_CardPlayHandCnt(&ownSide->hand)] = ownSide->deck[NowNo_32];
             ownSide->deck[NowNo_32] = -1;
-            CardPlayCleanYama(ownSide);
-            CardPlayShuffleYama(ownSide);
+            x1_CardPlayCleanYama(ownSide);
+            x1_CardPlayShuffleYama(ownSide);
             CardCommandAdvance(work);
             break;
         case 4:
@@ -3147,7 +3147,7 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
         }
         break;
     case CARD_COMMAND_U_TIC_SOLDIER_TRIGGER:
-        queued = CPCSearchCommWk(side, work);
+        queued = x1_CPCSearchCommWk(side, work);
         if (queued != 0) {
             queued[CARD_QUEUE_COMMAND] = CARD_COMMAND_U_TIC_SOLDIER;
             queued[CARD_QUEUE_PHASE] = CardCommandPhase(work);
@@ -3159,17 +3159,17 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
     case CARD_COMMAND_U_TIC_SOLDIER:
         switch (CardCommandStep(work)) {
         case 0:
-            CGPSetErrorMessPlus(operand, work, CGP_ERR_USE_CARD_EFFECT, CARD_ID_U_TIC_SOLDIER);
+            x1_CGPSetErrorMessPlus(operand, work, CGP_ERR_USE_CARD_EFFECT, CARD_ID_U_TIC_SOLDIER);
             CardCommandAdvance(work);
             break;
         case 1:
             complete = 1;
-            CardPlayCostCard(otherSide);
+            x1_CardPlayCostCard(otherSide);
             break;
         }
         break;
     case CARD_COMMAND_WILHELM_TRIGGER:
-        queued = CPCSearchCommWk(side, work);
+        queued = x1_CPCSearchCommWk(side, work);
         if (queued != 0) {
             queued[CARD_QUEUE_COMMAND] = CARD_COMMAND_WILHELM;
             queued[CARD_QUEUE_PHASE] = CardCommandPhase(work);
@@ -3183,7 +3183,7 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
         case 0: {
             u16 nextStep;
             s8 *timer;
-            CGPSetErrorMessPlus(opponentSide, work, CGP_ERR_USE_CARD_EFFECT, CARD_ID_WILHELM);
+            x1_CGPSetErrorMessPlus(opponentSide, work, CGP_ERR_USE_CARD_EFFECT, CARD_ID_WILHELM);
             timer = &timer_33;
             nextStep = work->command.step;
             nextStep++;
@@ -3194,7 +3194,7 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
         case 1: CardCommandAdvance(work); break;
         case 2:
             ownSide->battle[operand].battle.layers[0].life = 0;
-            xglSoundEffectNormalID(CARD_SE_HIT, 0);
+            x1_xglSoundEffectNormalID(CARD_SE_HIT, 0);
             CardCommandAdvance(work);
             break;
         case 3:
@@ -3202,12 +3202,12 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
                 timer_33--;
             } else {
                 u16 nextStep;
-                CardPlayCostCard(ownSide);
-                CardPlayCostCard(ownSide);
-                CardPlayCostCard(ownSide);
-                CardPlayCostCard(ownSide);
-                CardSetEffect(opponentSide, work, CARD_EFFECT_DECK_BURST, 0, CARD_SE_HIT, 0, 0);
-                CardSetEffect(opponentSide, work, CARD_EFFECT_DAMAGE_NUMBER, 4, 0, 0, 0);
+                x1_CardPlayCostCard(ownSide);
+                x1_CardPlayCostCard(ownSide);
+                x1_CardPlayCostCard(ownSide);
+                x1_CardPlayCostCard(ownSide);
+                x1_CardSetEffect(opponentSide, work, CARD_EFFECT_DECK_BURST, 0, CARD_SE_HIT, 0, 0);
+                x1_CardSetEffect(opponentSide, work, CARD_EFFECT_DAMAGE_NUMBER, 4, 0, 0, 0);
                 nextStep = work->command.step;
                 nextStep++;
                 timer_33 = CARD_WILHELM_FINISH_DELAY;
@@ -3223,7 +3223,7 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
         }
         break;
     case CARD_COMMAND_JOACHIM_MIZRAHI_TRIGGER:
-        queued = CPCSearchCommWk(side, work);
+        queued = x1_CPCSearchCommWk(side, work);
         if (queued != 0) {
             queued[CARD_QUEUE_COMMAND] = CARD_COMMAND_JOACHIM_MIZRAHI;
             queued[CARD_QUEUE_PHASE] = CardCommandPhase(work);
@@ -3235,14 +3235,14 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
     case CARD_COMMAND_JOACHIM_MIZRAHI:
         switch (CardCommandStep(work)) {
         case 0:
-            CGPSetErrorMessPlus(opponentSide, work, CGP_ERR_USE_CARD_EFFECT, CARD_ID_JOACHIM_MIZRAHI);
+            x1_CGPSetErrorMessPlus(opponentSide, work, CGP_ERR_USE_CARD_EFFECT, CARD_ID_JOACHIM_MIZRAHI);
             CardCommandAdvance(work);
             break;
         case 1: complete = 1; break;
         }
         break;
     case CARD_COMMAND_GARGOYLE_TRIGGER:
-        queued = CPCSearchCommWk(side, work);
+        queued = x1_CPCSearchCommWk(side, work);
         if (queued != 0) {
             queued[CARD_QUEUE_COMMAND] = CARD_COMMAND_GARGOYLE;
             queued[CARD_QUEUE_PHASE] = CardCommandPhase(work);
@@ -3261,14 +3261,14 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
                 otherSide->disposal[victimIndex].battle.layers[0].damageTimer = CARD_DAMAGE_TIMER_FRAMES;
                 otherSide->disposal[victimIndex].battle.layers[0].life--;
                 attackerRecord = (void *)&((CardBoardSlot *)(void *)ownSide)[operand];
-                CardSetEffect(side, work, CARD_EFFECT_SHOT, 0, 0, attackerRecord->battle[0].battle.position,
+                x1_CardSetEffect(side, work, CARD_EFFECT_SHOT, 0, 0, attackerRecord->battle[0].battle.position,
                               &otherSide->disposal[victimIndex].battle);
                 if (rotated) {
-                    CardSetEffect(side, work, CARD_EFFECT_HIT_NUMBER_ROTATED, 1, 0,
+                    x1_CardSetEffect(side, work, CARD_EFFECT_HIT_NUMBER_ROTATED, 1, 0,
                                   otherSide->disposal[victimIndex].battle.position,
                                   &otherSide->disposal[victimIndex].battle);
                 } else {
-                    CardSetEffect(side, work, CARD_EFFECT_HIT_NUMBER, 1, 0,
+                    x1_CardSetEffect(side, work, CARD_EFFECT_HIT_NUMBER, 1, 0,
                                   otherSide->disposal[victimIndex].battle.position,
                                   &otherSide->disposal[victimIndex].battle);
                 }
@@ -3281,17 +3281,17 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
                 CardLayerStack *card = &otherSide->battle[victimIndex].battle;
                 otherSide->battle[victimIndex].battle.layers[0].damageTimer = CARD_DAMAGE_TIMER_FRAMES;
                 otherSide->battle[victimIndex].battle.layers[0].life--;
-                CardSetEffect(side, work, CARD_EFFECT_SHOT, 0, 0, ownSide->battle[operand].battle.position, card);
-                CardSetEffect(side, work, CARD_EFFECT_HIT_NUMBER, 1, 0, otherSide->battle[victimIndex].battle.position,
+                x1_CardSetEffect(side, work, CARD_EFFECT_SHOT, 0, 0, ownSide->battle[operand].battle.position, card);
+                x1_CardSetEffect(side, work, CARD_EFFECT_HIT_NUMBER, 1, 0, otherSide->battle[victimIndex].battle.position,
                               card);
             }
         }
         complete = 1;
-        xglSoundEffectNormalID(CARD_SE_HIT, 0);
+        x1_xglSoundEffectNormalID(CARD_SE_HIT, 0);
         break;
     }
     case CARD_COMMAND_SUPPLY_ORDER_TRIGGER:
-        queued = CPCSearchCommWk(side, work);
+        queued = x1_CPCSearchCommWk(side, work);
         if (queued != 0) {
             queued[CARD_QUEUE_COMMAND] = CARD_COMMAND_SUPPLY_ORDER;
             queued[CARD_QUEUE_PHASE] = CardCommandPhase(work);
@@ -3306,11 +3306,11 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
             drawSide = enemySide;
         switch (CardCommandStep(work)) {
         case 0:
-            CGPSetErrorMessPlus(operand, work, CGP_ERR_USE_CARD_EFFECT, CARD_ID_SUPPLY_ORDER);
+            x1_CGPSetErrorMessPlus(operand, work, CGP_ERR_USE_CARD_EFFECT, CARD_ID_SUPPLY_ORDER);
             CardCommandAdvance(work);
             break;
         case 1:
-            CardPlayDrawCard(drawSide);
+            x1_CardPlayDrawCard(drawSide);
             complete = 1;
             break;
         }
@@ -3330,7 +3330,7 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, 
  * Runs the first queued command of the side whose phase equals phase, and
  * clears its queue entry once the command completes.
  */
-void CardPlayCommandBattleExecute(s16 side, s16 phase, CardGameWork *work) {
+void x1_CardPlayCommandBattleExecute(s16 side, s16 phase, CardGameWork *work) {
     s16 *entry;
     int checked;
 
@@ -3341,9 +3341,9 @@ void CardPlayCommandBattleExecute(s16 side, s16 phase, CardGameWork *work) {
     do {
         if (entry[CARD_QUEUE_PHASE] == phase) {
             work->command.commandIndex = 1;
-            if (CardPlayCommandPlay(side, entry[CARD_QUEUE_COMMAND], work, entry[CARD_QUEUE_OPERAND],
+            if (x1_CardPlayCommandPlay(side, entry[CARD_QUEUE_COMMAND], work, entry[CARD_QUEUE_OPERAND],
                                     entry[CARD_QUEUE_TARGET]) != 0) {
-                CGPSetPermanentMess(work, 0);
+                x1_CGPSetPermanentMess(work, 0);
                 work->command.commandIndex = 0;
                 work->command.step = 0;
                 entry[CARD_QUEUE_PHASE] = -1;
@@ -3358,7 +3358,7 @@ void CardPlayCommandBattleExecute(s16 side, s16 phase, CardGameWork *work) {
 }
 
 /* Runs the first queued command in either side's queue whose phase equals phase. Returns 1. */
-int CardPlayCommandExecute(s16 phase, CardGameWork *work) {
+int x1_CardPlayCommandExecute(s16 phase, CardGameWork *work) {
     int i;
     s16 *own;
     s16 *foe;
@@ -3378,10 +3378,10 @@ int CardPlayCommandExecute(s16 phase, CardGameWork *work) {
         own = (s16 *)(base + ownOffset);
         if (own[CARD_QUEUE_PHASE] == phase) {
             work->command.commandIndex = 1;
-            if (CardPlayCommandPlay(0, work->commandQueue[0][i][CARD_QUEUE_COMMAND], work,
+            if (x1_CardPlayCommandPlay(0, work->commandQueue[0][i][CARD_QUEUE_COMMAND], work,
                                     work->commandQueue[0][i][CARD_QUEUE_OPERAND],
                                     work->commandQueue[0][i][CARD_QUEUE_TARGET]) != 0) {
-                CGPSetPermanentMess(work, 0);
+                x1_CGPSetPermanentMess(work, 0);
                 work->command.commandIndex = 0;
                 work->command.step = 0;
                 own[CARD_QUEUE_PHASE] = -1;
@@ -3393,10 +3393,10 @@ int CardPlayCommandExecute(s16 phase, CardGameWork *work) {
         foe = (s16 *)(base + foeOffset);
         if (foe[CARD_QUEUE_PHASE] == phase) {
             work->command.commandIndex = 1;
-            if (CardPlayCommandPlay(1, work->commandQueue[1][i][CARD_QUEUE_COMMAND], work,
+            if (x1_CardPlayCommandPlay(1, work->commandQueue[1][i][CARD_QUEUE_COMMAND], work,
                                     work->commandQueue[1][i][CARD_QUEUE_OPERAND],
                                     work->commandQueue[1][i][CARD_QUEUE_TARGET]) != 0) {
-                CGPSetPermanentMess(work, 0);
+                x1_CGPSetPermanentMess(work, 0);
                 work->command.commandIndex = 0;
                 work->command.step = 0;
                 foe[CARD_QUEUE_PHASE] = -1;
@@ -3410,7 +3410,7 @@ int CardPlayCommandExecute(s16 phase, CardGameWork *work) {
 }
 
 /* Counts the entries of a command queue whose phase equals phase. */
-int CardPlayCommandCheck(s16 phase, s16 *queue) {
+int x1_CardPlayCommandCheck(s16 phase, s16 *queue) {
     int i;
     int count = 0;
 

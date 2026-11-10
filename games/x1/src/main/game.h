@@ -70,34 +70,34 @@ typedef struct PadDataDebugLayout {
 
 /* The eight-byte format prefix is evidenced. Its complete source-object
  * extent is unknown; the following EOB string is not an invented tail. */
-extern const char dispTagFormat[];
+extern const char x1_dispTagFormat[];
 
-extern int UseVMFlag;
+extern int x1_UseVMFlag;
 
 /* Private defining-owner proposals: sef.c2078..2086 returns/releases
  * SchedulerState pointers. These declarations need later owner transport. */
 extern int shopNo;
 
-extern const char cfRegistSoundName[9];
-extern int UmnSimulationNo;
-extern int MenuDrillCall;
+extern const char x1_cfRegistSoundName[9];
+extern int x1_UmnSimulationNo;
+extern int x1_MenuDrillCall;
 
 extern float atan2f(float y, float x);
-void xglMatrixMul(Matrix *destination, Matrix *left, Matrix *right);
+void x1_xglMatrixMul(Matrix *destination, Matrix *left, Matrix *right);
 
-float xglRotTransPers(Vector4 *out, Matrix4 matrix, Vector4 *point, int camera_id);
+float x1_xglRotTransPers(Vector4 *out, Matrix4 matrix, Vector4 *point, int camera_id);
 
-extern StudioLight *xglStudioGetLight2(void);
-int SsdResetSegmentAllocMode(int segment);
-int SsdSetSegmentAllocMode(int segment, int mode);
-void xglSoundLoadEffect(const char *name, void *segment, int bank);
-void EnemySound_StopAll(int mode);
-void *GameResourceGetFreeAddr(void);
-const char *RES_GetEnemySeName(int index);
-void RES_GetMapEnvSeName(char *name);
-void GamePopSaveDataUser(void);
-void actSequenceClear(Actor *actor);
-void *XTK_getWindowOwner(void);
+extern StudioLight *x1_xglStudioGetLight2(void);
+int x1_SsdResetSegmentAllocMode(int segment);
+int x1_SsdSetSegmentAllocMode(int segment, int mode);
+void x1_xglSoundLoadEffect(const char *name, void *segment, int bank);
+void x1_EnemySound_StopAll(int mode);
+void *x1_GameResourceGetFreeAddr(void);
+const char *x1_RES_GetEnemySeName(int index);
+void x1_RES_GetMapEnvSeName(char *name);
+void x1_GamePopSaveDataUser(void);
+void x1_actSequenceClear(Actor *x1_actor);
+void *x1_XTK_getWindowOwner(void);
 
 static char str_0[12];
 

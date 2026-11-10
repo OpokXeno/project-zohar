@@ -22,126 +22,126 @@ typedef union EnemyPresetPathStorage {
     char bytes[256];
 } EnemyPresetPathStorage;
 
-extern const char enemyDatSuffix[];
+extern const char x1_enemyDatSuffix[];
 
 /* GetBSplineLoop in main/tu201 indexes DataSpline from its .sdata slot. */
-extern void *DataSpline[1];
+extern void *x1_DataSpline[1];
 
-extern void *AdrsEnemy;
+extern void *x1_AdrsEnemy;
 
 extern char *strcat(char *destination, const char *source);
-extern void ACT_updateEnemy(ActorEnemyInitView *actor);
-extern void UnduParamInit(void *undulation);
+extern void x1_ACT_updateEnemy(ActorEnemyInitView *x1_actor);
+extern void x1_UnduParamInit(void *undulation);
 
-const char enemyDataPath[24] = "data\\matumoto\\enemy.dat";
+const char x1_enemyDataPath[24] = "data\\matumoto\\enemy.dat";
 
-const char enemySplinePath[32] = "data\\matumoto\\spline.dat";
+const char x1_enemySplinePath[32] = "data\\matumoto\\spline.dat";
 
-const char enemyBikkuriLexPath[32] = "data\\matumoto\\bikkuri.lex";
+const char x1_enemyBikkuriLexPath[32] = "data\\matumoto\\bikkuri.lex";
 
-const char enemyHatenaLexPath[32] = "data\\matumoto\\hatena.lex";
+const char x1_enemyHatenaLexPath[32] = "data\\matumoto\\hatena.lex";
 
-const char enemyMaruLexPath[24] = "data\\matumoto\\maru.lex";
+const char x1_enemyMaruLexPath[24] = "data\\matumoto\\maru.lex";
 
-const char enemySikakuLexPath[32] = "data\\matumoto\\sikaku.lex";
+const char x1_enemySikakuLexPath[32] = "data\\matumoto\\sikaku.lex";
 
-const EnemyPresetPathPrefix enemyPresetPathPrefix = {"data\\matumoto\\"};
+const EnemyPresetPathPrefix x1_enemyPresetPathPrefix = {"data\\matumoto\\"};
 
 /* JP: 初期化していない
  * EN: Not initialized */
-const char PauseMenuPageEnemyNotInitializedText[17] =
+const char x1_PauseMenuPageEnemyNotInitializedText[17] =
     "\275\351\264\374\262\275\244\267\244\306\244\244\244\312\244\244";
 
 /* JP: 警戒中：ポーズ
  * EN: On alert: pose */
-const char PauseMenuPageEnemyAlertPoseText[15] = "\267\331\262\374\303\346\241\247\245\335\241\274\245\272";
+const char x1_PauseMenuPageEnemyAlertPoseText[15] = "\267\331\262\374\303\346\241\247\245\335\241\274\245\272";
 
 /* JP: 警戒中：威嚇
  * EN: On alert: intimidation */
-const char PauseMenuPageEnemyAlertIntimidationText[13] = "\267\331\262\374\303\346\241\247\260\322\263\305";
+const char x1_PauseMenuPageEnemyAlertIntimidationText[13] = "\267\331\262\374\303\346\241\247\260\322\263\305";
 
 /* JP: 警戒中：回転
  * EN: On alert: turning */
-const char PauseMenuPageEnemyAlertTurningText[13] = "\267\331\262\374\303\346\241\247\262\363\305\276";
+const char x1_PauseMenuPageEnemyAlertTurningText[13] = "\267\331\262\374\303\346\241\247\262\363\305\276";
 
 /* JP: 警戒中：ルート移動
  * EN: On alert: moving along route */
-const char PauseMenuPageEnemyAlertPatrolText[19] =
+const char x1_PauseMenuPageEnemyAlertPatrolText[19] =
     "\267\331\262\374\303\346\241\247\245\353\241\274\245\310\260\334\306\260";
 
 /* JP: ユニーク動作
  * EN: Unique action */
-const char PauseMenuPageEnemyUniqueActionText[13] = "\245\346\245\313\241\274\245\257\306\260\272\356";
+const char x1_PauseMenuPageEnemyUniqueActionText[13] = "\245\346\245\313\241\274\245\257\306\260\272\356";
 
 /* JP: 爆発ダメージ中
  * EN: Taking explosion damage */
-const char PauseMenuPageEnemyExplosionDamageText[15] = "\307\372\310\257\245\300\245\341\241\274\245\270\303\346";
+const char x1_PauseMenuPageEnemyExplosionDamageText[15] = "\307\372\310\257\245\300\245\341\241\274\245\270\303\346";
 
 /* JP: 電撃ダメージ中
  * EN: Taking electric shock damage */
-const char PauseMenuPageEnemyElectricDamageText[15] = "\305\305\267\342\245\300\245\341\241\274\245\270\303\346";
+const char x1_PauseMenuPageEnemyElectricDamageText[15] = "\305\305\267\342\245\300\245\341\241\274\245\270\303\346";
 
 /* JP: 封印ダメージ中
  * EN: Taking seal damage */
-const char PauseMenuPageEnemySealDamageText[15] = "\311\365\260\365\245\300\245\341\241\274\245\270\303\346";
+const char x1_PauseMenuPageEnemySealDamageText[15] = "\311\365\260\365\245\300\245\341\241\274\245\270\303\346";
 
 /* JP: ルート上を逃亡
  * EN: Fleeing along route */
-const char PauseMenuPageEnemyFleeRouteText[15] = "\245\353\241\274\245\310\276\345\244\362\306\250\313\264";
+const char x1_PauseMenuPageEnemyFleeRouteText[15] = "\245\353\241\274\245\310\276\345\244\362\306\250\313\264";
 
 /* JP: ルート上を追跡
  * EN: Pursuing along route */
-const char PauseMenuPageEnemyPursueRouteText[15] = "\245\353\241\274\245\310\276\345\244\362\304\311\300\327";
+const char x1_PauseMenuPageEnemyPursueRouteText[15] = "\245\353\241\274\245\310\276\345\244\362\304\311\300\327";
 
 /* Reads the enemy data, spline and lex files into consecutive areas of the work buffer. */
-void Enemy_SystemInit(void) {
-    AdrsEnemyPreset = WorkEnd;
-    GameLoopState[0x1c / sizeof(ActorEnemyInitView *)] = 0;
-    WorkEnd += xglCdReadFile(enemyDataPath, WorkEnd, 0, 0);
+void x1_Enemy_SystemInit(void) {
+    x1_AdrsEnemyPreset = x1_WorkEnd;
+    x1_GameLoopState[0x1c / sizeof(ActorEnemyInitView *)] = 0;
+    x1_WorkEnd += x1_xglCdReadFile(x1_enemyDataPath, x1_WorkEnd, 0, 0);
 
-    AdrsEnemySpline = WorkEnd;
-    WorkEnd += xglCdReadFile(enemySplinePath, WorkEnd, 0, 0);
+    x1_AdrsEnemySpline = x1_WorkEnd;
+    x1_WorkEnd += x1_xglCdReadFile(x1_enemySplinePath, x1_WorkEnd, 0, 0);
 
-    AdrsEnemyExclamation = WorkEnd;
-    WorkEnd += xglCdReadFile(enemyBikkuriLexPath, WorkEnd, 0, 0);
+    x1_AdrsEnemyExclamation = x1_WorkEnd;
+    x1_WorkEnd += x1_xglCdReadFile(x1_enemyBikkuriLexPath, x1_WorkEnd, 0, 0);
 
-    AdrsEnemyQuestion = WorkEnd;
-    WorkEnd += xglCdReadFile(enemyHatenaLexPath, WorkEnd, 0, 0);
+    x1_AdrsEnemyQuestion = x1_WorkEnd;
+    x1_WorkEnd += x1_xglCdReadFile(x1_enemyHatenaLexPath, x1_WorkEnd, 0, 0);
 
-    AdrsEnemySphere = WorkEnd;
-    WorkEnd += xglCdReadFile(enemyMaruLexPath, WorkEnd, 0, 0);
+    x1_AdrsEnemySphere = x1_WorkEnd;
+    x1_WorkEnd += x1_xglCdReadFile(x1_enemyMaruLexPath, x1_WorkEnd, 0, 0);
 
-    AdrsEnemySquare = WorkEnd;
-    WorkEnd += xglCdReadFile(enemySikakuLexPath, WorkEnd, 0, 0);
+    x1_AdrsEnemySquare = x1_WorkEnd;
+    x1_WorkEnd += x1_xglCdReadFile(x1_enemySikakuLexPath, x1_WorkEnd, 0, 0);
 }
 
 /* Reads the preset file data\matumoto\<preset_name>.dat into `buffer`; returns the read result. */
-int Enemy_LoadPreset(void *buffer, const char *preset_name) {
+int x1_Enemy_LoadPreset(void *buffer, const char *preset_name) {
     EnemyPresetPathStorage path;
 
-    path.parts.prefix = enemyPresetPathPrefix;
+    path.parts.prefix = x1_enemyPresetPathPrefix;
     memset(path.parts.suffix, 0, sizeof(path.parts.suffix));
     strcat(path.bytes, preset_name);
-    strcat(path.bytes, enemyDatSuffix);
-    AdrsEnemyPreset = buffer;
-    return xglCdReadFile(path.bytes, buffer, 0, 0);
+    strcat(path.bytes, x1_enemyDatSuffix);
+    x1_AdrsEnemyPreset = buffer;
+    return x1_xglCdReadFile(path.bytes, buffer, 0, 0);
 }
 
-void TM_Script_Spline_Add(int number, float x, float y, float z) {
-    short point = enepc[number].spline_point_count;
+void x1_TM_Script_Spline_Add(int number, float x, float y, float z) {
+    short point = x1_enepc[number].spline_point_count;
 
-    enepc[number].spline_point_count++;
-    enepc[number].spline_points[point][0] = x;
-    enepc[number].spline_points[point][1] = y;
-    enepc[number].spline_points[point][2] = z;
-    enepc[number].spline_points[point][3] = 1.0f;
+    x1_enepc[number].spline_point_count++;
+    x1_enepc[number].spline_points[point][0] = x;
+    x1_enepc[number].spline_points[point][1] = y;
+    x1_enepc[number].spline_points[point][2] = z;
+    x1_enepc[number].spline_points[point][3] = 1.0f;
 }
 
 /*
  * Initializes the enemy actor for `number` with its default parameters and returns it.
  * A negative `number` takes the first free actor slot; returns 0 when none is free.
  */
-ActorEnemyInitView *ACT_createEnemy(int number, int id) {
+ActorEnemyInitView *x1_ACT_createEnemy(int number, int id) {
     ActorEnemyInitView *enemy;
     EnemyParamsInitView *params;
     EnemyInitWork *work;
@@ -151,7 +151,7 @@ ActorEnemyInitView *ACT_createEnemy(int number, int id) {
     /* A negative number searches for an actor slot whose id is 0. */
     if (number < 0) {
         for (i = 0; i < ACTOR_COUNT; i++) {
-            if (actor[i].id == 0) {
+            if (x1_actor[i].id == 0) {
                 number = i;
                 break;
             }
@@ -161,12 +161,12 @@ ActorEnemyInitView *ACT_createEnemy(int number, int id) {
         }
     }
 
-    enemy = &actor[number];
+    enemy = &x1_actor[number];
     params = &enemy->params;
 
     enemy->number = number;
     enemy->id = id;
-    work = &enepc[enemy->number];
+    work = &x1_enepc[enemy->number];
     params->route_step_length = 15.0f;
     params->preset_index = -1;
     params->route_value_count = 0;
@@ -214,7 +214,7 @@ ActorEnemyInitView *ACT_createEnemy(int number, int id) {
     work->mark_timer = 0;
     enemy->flags |= 0x20000;
     enemy->flags |= 0x40000000;
-    work->target_number = GameLoopState[1]->number;
+    work->target_number = x1_GameLoopState[1]->number;
     enemy->lookat_timer = 0;
     enemy->lookat_target = -1;
     params->default_motion_table[1] = MOTION_ID_WALK;
@@ -242,10 +242,10 @@ ActorEnemyInitView *ACT_createEnemy(int number, int id) {
     work->movement_step = -1;
     work->turn_duration = 0;
     work->movement_duration = 0;
-    UnduParamInit(enemy->undulation);
+    x1_UnduParamInit(enemy->undulation);
     work->applied_light_level = ENEMY_LIGHT_LEVEL_FULL;
     params->gravity_mode = 0;
-    enemy->update = ACT_updateEnemy;
+    enemy->update = x1_ACT_updateEnemy;
     enemy->flags |= 0x20;
     params->light_level = ENEMY_LIGHT_LEVEL_FULL;
     for (i = 0; i < 4; i++) {
@@ -257,7 +257,7 @@ ActorEnemyInitView *ACT_createEnemy(int number, int id) {
     }
     enemy->effect_interval = -1;
     enemy->effect_next = 0;
-    DataSpline[0] = AdrsEnemySpline;
+    x1_DataSpline[0] = x1_AdrsEnemySpline;
     work->light = 0;
     /* Clear the 256 x 4 action and motion tables. */
     for (j = 0; j < 256; j++) {
@@ -271,10 +271,10 @@ ActorEnemyInitView *ACT_createEnemy(int number, int id) {
     }
     work->sense_block_timer = 0;
     work->action = ENEMY_ACT_INIT;
-    AdrsEnemy = (char *)AdrsEnemyPreset + 4;
+    x1_AdrsEnemy = (char *)x1_AdrsEnemyPreset + 4;
     return enemy;
 }
 
 /* Defined here, not with the data above: moving it before the functions that use it changes the original code or data
  * order. */
-const char enemyDatSuffix[8] = ".dat";
+const char x1_enemyDatSuffix[8] = ".dat";

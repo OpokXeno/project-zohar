@@ -20,18 +20,18 @@ static ObjectWork objWork[OBJ_WORK_COUNT];
 static XglTaskScheduler taskMan;
 static ObjectTaskStorage taskBuf[OBJ_TASK_CAPACITY];
 
-const char objRemoveError[24] = "** objRemove: Error\n";
-const char objEntryPureErrorText[24] = "** objEntryPure: Error\n";
-const char objRemovePureError[32] = "** objRemovePure: Error\n";
-const char objWorkGetErrorText[24] = "** objWorkGet: Error\n";
-const char objWorkFreeErrorText[32] = "** objWorkFree: Error %x\n";
-const char objCmdPushBuffOverText[32] = "** objCmdPush: buff over\n";
-const char objCmdPopBuffOverText[32] = "** objCmdPop: buff over\n";
-const char objFifoPushErrorText[24] = "** fifoPush error\n";
-const char objFifoPopErrorText[24] = "** fifoPop error\n";
+const char x1_objRemoveError[24] = "** objRemove: Error\n";
+const char x1_objEntryPureErrorText[24] = "** objEntryPure: Error\n";
+const char x1_objRemovePureError[32] = "** objRemovePure: Error\n";
+const char x1_objWorkGetErrorText[24] = "** objWorkGet: Error\n";
+const char x1_objWorkFreeErrorText[32] = "** objWorkFree: Error %x\n";
+const char x1_objCmdPushBuffOverText[32] = "** objCmdPush: buff over\n";
+const char x1_objCmdPopBuffOverText[32] = "** objCmdPop: buff over\n";
+const char x1_objFifoPushErrorText[24] = "** fifoPush error\n";
+const char x1_objFifoPopErrorText[24] = "** fifoPop error\n";
 
 /* Clears every task slot, then initializes the task scheduler and the work pool. */
-void objInit(void) {
+void x1_objInit(void) {
     int index;
     unsigned char *slot;
 
@@ -40,20 +40,20 @@ void objInit(void) {
         memset(slot, 0, OBJ_TASK_SLOT_SIZE);
         slot += OBJ_TASK_SLOT_SIZE;
     }
-    xglTaskInitial(&taskMan, OBJ_TASK_CAPACITY, 0);
-    objWorkInit();
+    x1_xglTaskInitial(&taskMan, OBJ_TASK_CAPACITY, 0);
+    x1_objWorkInit();
 }
 
-void objExec(void) {
-    objExecSub(&taskMan);
+void x1_objExec(void) {
+    x1_objExecSub(&taskMan);
 }
 
-void objExecSub(XglTaskScheduler *manager) {
-    xglTaskExecute(manager);
+void x1_objExecSub(XglTaskScheduler *manager) {
+    x1_xglTaskExecute(manager);
 }
 
 /* Runs the exec callback of each active task. The next task is read from next_to_visit after each callback. */
-void objExec2(void) {
+void x1_objExec2(void) {
     XglTaskScheduler *manager;
     ObjectTaskNode *task;
 
@@ -73,14 +73,14 @@ void objExec2(void) {
     }
 }
 
-void objEntry(ObjectSchedulerCallback schedulerCallback) {
-    objEntrySub(&taskMan, schedulerCallback, 0);
+void x1_objEntry(ObjectSchedulerCallback schedulerCallback) {
+    x1_objEntrySub(&taskMan, schedulerCallback, 0);
 }
 
-ObjectTask *objEntry2(ObjectSchedulerCallback schedulerCallback, ObjectTaskCallback callback) {
+ObjectTask *x1_objEntry2(ObjectSchedulerCallback schedulerCallback, ObjectTaskCallback callback) {
     ObjectTask *task;
 
-    task = objEntrySub(&taskMan, schedulerCallback, 0);
+    task = x1_objEntrySub(&taskMan, schedulerCallback, 0);
     if (task != 0) {
         ((ObjectTaskNode *)task)->exec = callback;
     }
@@ -89,21 +89,21 @@ ObjectTask *objEntry2(ObjectSchedulerCallback schedulerCallback, ObjectTaskCallb
 
 /* Allocates a task at the tail of manager, or at the head when reverse is set, and gives it a work slot. Returns 0 on
  * failure. */
-ObjectTask *objEntrySub(XglTaskScheduler *manager, ObjectSchedulerCallback schedulerCallback, int reverse) {
+ObjectTask *x1_objEntrySub(XglTaskScheduler *manager, ObjectSchedulerCallback schedulerCallback, int reverse) {
     XglTaskPrefix *entry;
     XglTaskPrefix *allocated;
     ObjectWork *work;
 
     if (reverse == 0) {
         entry = manager ? manager->active_tail : 0;
-        allocated = xglTaskEntryNext(manager, schedulerCallback, entry);
+        allocated = x1_xglTaskEntryNext(manager, schedulerCallback, entry);
     } else {
         entry = manager ? manager->active_head : 0;
-        allocated = xglTaskEntryPrev(manager, schedulerCallback, entry);
+        allocated = x1_xglTaskEntryPrev(manager, schedulerCallback, entry);
     }
-    work = objWorkGet();
+    work = x1_objWorkGet();
     if (allocated == 0 || work == 0) {
-        printf(objEntryErrorText);
+        printf(x1_objEntryErrorText);
         return 0;
     }
     ((ObjectTaskNode *)allocated)->exec = 0;
@@ -111,14 +111,14 @@ ObjectTask *objEntrySub(XglTaskScheduler *manager, ObjectSchedulerCallback sched
     return (ObjectTask *)allocated;
 }
 
-void objEntryRev(ObjectSchedulerCallback schedulerCallback) {
-    objEntrySub(&taskMan, schedulerCallback, 1);
+void x1_objEntryRev(ObjectSchedulerCallback schedulerCallback) {
+    x1_objEntrySub(&taskMan, schedulerCallback, 1);
 }
 
-ObjectTask *objEntry2Rev(ObjectSchedulerCallback schedulerCallback, ObjectTaskCallback callback) {
+ObjectTask *x1_objEntry2Rev(ObjectSchedulerCallback schedulerCallback, ObjectTaskCallback callback) {
     ObjectTask *task;
 
-    task = objEntrySub(&taskMan, schedulerCallback, 1);
+    task = x1_objEntrySub(&taskMan, schedulerCallback, 1);
     if (task != 0) {
         ((ObjectTaskNode *)task)->exec = callback;
     }
@@ -126,19 +126,19 @@ ObjectTask *objEntry2Rev(ObjectSchedulerCallback schedulerCallback, ObjectTaskCa
 }
 
 /* Frees the task's work slot and removes the task from its scheduler. */
-void objRemove(ObjectTask *task) {
+void x1_objRemove(ObjectTask *task) {
     if (task == 0) {
-        printf(objRemoveError);
+        printf(x1_objRemoveError);
         return;
     }
 
     ((ObjectTaskNode *)task)->exec = 0;
-    objWorkFree(task->work);
-    xglTaskRemove(&task->task);
+    x1_objWorkFree(task->work);
+    x1_xglTaskRemove(&task->task);
 }
 
 /* Allocates a task in the default scheduler without a work slot. Returns 0 on failure. */
-ObjectTask *objEntryPure(ObjectSchedulerCallback callback) {
+ObjectTask *x1_objEntryPure(ObjectSchedulerCallback callback) {
     XglTaskScheduler *scheduler;
     XglTaskPrefix *entry;
     XglTaskPrefix *allocated;
@@ -151,24 +151,24 @@ ObjectTask *objEntryPure(ObjectSchedulerCallback callback) {
     if (scheduler != 0) {
         entry = scheduler->active_tail;
     }
-    allocated = xglTaskEntryNext(scheduler, callback, entry);
+    allocated = x1_xglTaskEntryNext(scheduler, callback, entry);
     task = (ObjectTask *)allocated;
     if (task != 0) {
         return task;
     }
-    printf(objEntryPureErrorText);
+    printf(x1_objEntryPureErrorText);
     return 0;
 }
 
-void objRemovePure(ObjectTask *task) {
+void x1_objRemovePure(ObjectTask *task) {
     if (task == 0) {
-        printf(objRemovePureError);
+        printf(x1_objRemovePureError);
         return;
     }
-    xglTaskRemove(&task->task);
+    x1_xglTaskRemove(&task->task);
 }
 
-void objWorkInit(void) {
+void x1_objWorkInit(void) {
     int index;
 
     for (index = OBJ_WORK_COUNT - 1; index >= 0; index--) {
@@ -177,7 +177,7 @@ void objWorkInit(void) {
 }
 
 /* Returns the first free work slot and marks it in use, or 0 when all are in use. */
-ObjectWork *objWorkGet(void) {
+ObjectWork *x1_objWorkGet(void) {
     ObjectWork *slot;
     int count;
 
@@ -191,21 +191,21 @@ ObjectWork *objWorkGet(void) {
         count++;
         slot++;
     } while (count < OBJ_WORK_COUNT);
-    printf(objWorkGetErrorText);
+    printf(x1_objWorkGetErrorText);
     return 0;
 }
 
 /* Marks a work slot as free. Prints an error when work is outside the pool. */
-void objWorkFree(ObjectWork *work) {
+void x1_objWorkFree(ObjectWork *work) {
     if (work < objWork || &objWork[OBJ_WORK_COUNT] < work) {
-        printf(objWorkFreeErrorText, work);
+        printf(x1_objWorkFreeErrorText, work);
         return;
     }
     work->used = 0;
 }
 
 /* Resets the task's transform to unit scale and zero translation, then clears its command queue. */
-void objStdInit(ObjectTask *task) {
+void x1_objStdInit(ObjectTask *task) {
     ObjectWork *work;
     ObjectWorkTransform *transform;
 
@@ -217,7 +217,7 @@ void objStdInit(ObjectTask *task) {
     transform->scale.y = 1.0f;
     transform->scale.x = 1.0f;
     transform->homogeneousVector.w = 1.0f;
-    objCmdClear(task);
+    x1_objCmdClear(task);
 }
 
 /*
@@ -227,7 +227,7 @@ void objStdInit(ObjectTask *task) {
  * magnitude is |distance|; each side of the sign test compares its own copy,
  * which is the shape the original's duplicated compare comes from.
  */
-int objStdMove(ObjectTask *task) {
+int x1_objStdMove(ObjectTask *task) {
     ObjectWork *work;
     ObjectWorkTransform *transform;
     int arrived;
@@ -311,7 +311,7 @@ int objStdMove(ObjectTask *task) {
  * which the two sides of the sign test reach by different values: the negative
  * side negates the distance, the positive side compares it as it stands.
  */
-void objHatoVec(ObjectTask *task, int steps) {
+void x1_objHatoVec(ObjectTask *task, int steps) {
     ObjectWork *work;
     ObjectWorkTransform *transform;
     float deltaX;
@@ -344,7 +344,7 @@ void objHatoVec(ObjectTask *task, int steps) {
 }
 
 /* Empties the task's command queue. */
-void objCmdClear(ObjectTask *task) {
+void x1_objCmdClear(ObjectTask *task) {
     ObjectCommandQueue *queue;
 
     queue = task->work;
@@ -356,14 +356,14 @@ void objCmdClear(ObjectTask *task) {
     queue->flags &= ~OBJCMD_QUEUE_PENDING;
 }
 
-ObjectCommandEntry *objCmdPtrGet(ObjectTask *task) {
+ObjectCommandEntry *x1_objCmdPtrGet(ObjectTask *task) {
     ObjectCommandQueue *queue;
 
     queue = task->work;
     return &queue->entries[queue->writeIndex];
 }
 
-ObjectCommandEntry *objCmdTailGet(ObjectTask *task) {
+ObjectCommandEntry *x1_objCmdTailGet(ObjectTask *task) {
     ObjectCommandQueue *queue;
 
     queue = task->work;
@@ -371,7 +371,7 @@ ObjectCommandEntry *objCmdTailGet(ObjectTask *task) {
 }
 
 /* Returns the entry at the read index and advances it. Returns 0 with an error when the queue is full. */
-ObjectCommandEntry *objCmdPush(ObjectTask *task) {
+ObjectCommandEntry *x1_objCmdPush(ObjectTask *task) {
     ObjectCommandQueue *queue;
     int index;
 
@@ -380,7 +380,7 @@ ObjectCommandEntry *objCmdPush(ObjectTask *task) {
     queue->readIndex = index + 1;
     if (queue->readIndex >= OBJ_CMD_QUEUE_CAPACITY) {
         queue->readIndex = OBJ_CMD_QUEUE_CAPACITY - 1;
-        printf(objCmdPushBuffOverText);
+        printf(x1_objCmdPushBuffOverText);
         return 0;
     }
     return &queue->entries[index];
@@ -392,7 +392,7 @@ ObjectCommandEntry *objCmdPush(ObjectTask *task) {
     } while (0)
 
 /* Steps the read index back and returns the entry it passes. Returns 0 with an error at the bottom of the queue. */
-ObjectCommandEntry *objCmdPop(ObjectTask *task) {
+ObjectCommandEntry *x1_objCmdPop(ObjectTask *task) {
     ObjectCommandQueue *queue;
     int index;
 
@@ -401,7 +401,7 @@ ObjectCommandEntry *objCmdPop(ObjectTask *task) {
     queue->readIndex = index - 1;
     if (queue->readIndex < 0) {
         queue->readIndex = 0;
-        OBJ_DEBUG_PRINT((objCmdPopBuffOverText, queue));
+        OBJ_DEBUG_PRINT((x1_objCmdPopBuffOverText, queue));
         return 0;
     }
     return &queue->entries[index];
@@ -409,7 +409,7 @@ ObjectCommandEntry *objCmdPop(ObjectTask *task) {
 
 /* Advances the write index and returns 1. Clears the queue and returns 0 when the write index reaches the read index.
  */
-int objCmdNext(ObjectTask *task) {
+int x1_objCmdNext(ObjectTask *task) {
     ObjectCommandQueue *queue;
     int index;
 
@@ -417,7 +417,7 @@ int objCmdNext(ObjectTask *task) {
     index = queue->writeIndex + 1;
     queue->writeIndex = index;
     if (index >= queue->readIndex) {
-        objCmdClear(task);
+        x1_objCmdClear(task);
         return 0;
     }
     queue->word70 = 0;
@@ -426,7 +426,7 @@ int objCmdNext(ObjectTask *task) {
 }
 
 /* Empties a FIFO that holds capacity entries, with indices starting at base 0. */
-void fifoInit(Fifo *fifo, int capacity) {
+void x1_fifoInit(Fifo *fifo, int capacity) {
     fifo->base = 0;
     fifo->maxIndex = capacity - 1;
     fifo->readIndex = 0;
@@ -435,7 +435,7 @@ void fifoInit(Fifo *fifo, int capacity) {
 }
 
 /* Adds one entry at the write index and returns the new write index. Returns -1 when the FIFO is full. */
-int fifoPush(Fifo *fifo) {
+int x1_fifoPush(Fifo *fifo) {
     int count;
     int capacity;
     int writeIndex;
@@ -443,7 +443,7 @@ int fifoPush(Fifo *fifo) {
     count = fifo->count;
     capacity = (fifo->maxIndex - fifo->base) + 1;
     if (count >= capacity) {
-        printf(objFifoPushErrorText);
+        printf(x1_objFifoPushErrorText);
         return -1;
     }
     writeIndex = fifo->writeIndex + 1;
@@ -456,7 +456,7 @@ int fifoPush(Fifo *fifo) {
 }
 
 /* Removes one entry at the read index and returns the new read index. Returns -1 when the FIFO is empty. */
-int fifoPop(Fifo *fifo) {
+int x1_fifoPop(Fifo *fifo) {
     int count;
     int newCount;
     int readIndex;
@@ -464,7 +464,7 @@ int fifoPop(Fifo *fifo) {
     count = fifo->count;
     newCount = count - 1;
     if (count <= 0) {
-        printf(objFifoPopErrorText, newCount);
+        printf(x1_objFifoPopErrorText, newCount);
         return -1;
     }
     readIndex = fifo->readIndex + 1;
@@ -476,16 +476,16 @@ int fifoPop(Fifo *fifo) {
     return fifo->readIndex;
 }
 
-int fifoEdGet(Fifo *fifo) {
+int x1_fifoEdGet(Fifo *fifo) {
     return fifo->writeIndex;
 }
 
-int fifoStGet(Fifo *fifo) {
+int x1_fifoStGet(Fifo *fifo) {
     return fifo->readIndex;
 }
 
-int fifoNumGet(Fifo *fifo) {
+int x1_fifoNumGet(Fifo *fifo) {
     return fifo->count;
 }
 
-const char objEntryErrorText[24] = "** objEntry: Error\n";
+const char x1_objEntryErrorText[24] = "** objEntry: Error\n";

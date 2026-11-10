@@ -55,16 +55,16 @@ struct ClassCacheEntry {
     struct ClassCacheEntry *next;
 };
 
-extern ClassCacheEntry **classEntryPool;
-extern NativeMethodEntry default_native[];
-extern JavaClass *classByte;
-extern JavaClass *classVoid;
+extern ClassCacheEntry **x1_classEntryPool;
+extern NativeMethodEntry x1_default_native[];
+extern JavaClass *x1_classByte;
+extern JavaClass *x1_classVoid;
 int strcmp(const char *, const char *);
-JavaClass *findClass(ClassCacheEntry *entry);
-ClassCacheEntry *lookupClassEntry(SceneString *name, void *classLoader);
-int processClass(JavaClass *clazz, int targetState);
-void *classFromSig(const char **cursor, void *classLoader);
-static int sizeofDescripter(u8 **cursor);
+JavaClass *x1_findClass(ClassCacheEntry *entry);
+ClassCacheEntry *x1_lookupClassEntry(SceneString *name, void *classLoader);
+int x1_processClass(JavaClass *clazz, int targetState);
+void *x1_classFromSig(const char **x1_cursor, void *classLoader);
+static int sizeofDescripter(u8 **x1_cursor);
 char *strcpy(char *, const char *);
 static struct JavaMethod *findSuperMethod(struct JavaMethod *method, JavaClass *classEntry);
 static void buildDispatchMethodTable(JavaClass *clazz);
@@ -72,10 +72,10 @@ static void allocStaticField(JavaClass *classEntry);
 static void resolveInstanceField(JavaClass *classEntry);
 static void resolveStaticField(JavaClass *clazz);
 static int resolveConstants(JavaClass *classEntry);
-extern JavaClass *getClass(JavaClass *classRef, JavaClass *owner);
-extern JavaMethod *findMethodLocal(JavaClass *clazz, SceneString *name, SceneString *type);
-extern void JNI_initThread(SceneVm *thread);
-static int sizeofDescripterType(u8 **cursor);
+extern JavaClass *x1_getClass(JavaClass *classRef, JavaClass *owner);
+extern JavaMethod *x1_findMethodLocal(JavaClass *clazz, SceneString *name, SceneString *type);
+extern void x1_JNI_initThread(SceneVm *thread);
+static int sizeofDescripterType(u8 **x1_cursor);
 static JavaClass _dummyClass;
 
 /*
@@ -83,8 +83,8 @@ static JavaClass _dummyClass;
  * and returns the matching native implementation, or NULL if the table is
  * empty or no entry's name matches.
  */
-void *findNativeMethod(const char *name) {
-    NativeMethodEntry *entry = default_native;
+void *x1_findNativeMethod(const char *name) {
+    NativeMethodEntry *entry = x1_default_native;
 
     if (entry->name != 0) {
         do {
@@ -102,10 +102,10 @@ void *findNativeMethod(const char *name) {
  * in default_native[]. When that fails and the descriptor has array arguments, it
  * retries with the array marks replaced by '_'. Sets method->native when found.
  */
-void resolveNativeMethod(JavaMethod *method) {
+void x1_resolveNativeMethod(JavaMethod *method) {
     char name[512];
     char *arrays[8];
-    char *cursor;
+    char *x1_cursor;
     int arrayCount;
     void *function;
     char letter;
@@ -113,55 +113,55 @@ void resolveNativeMethod(JavaMethod *method) {
 
     arrayCount = 0;
     __builtin_strcpy(name, "Java_");
-    cursor = name + 5;
-    strcpy(cursor, method->owner->name->bytes);
-    letter = *cursor;
+    x1_cursor = name + 5;
+    strcpy(x1_cursor, method->owner->name->bytes);
+    letter = *x1_cursor;
     if (letter != 0 && letter != ';') {
         do {
             if (letter == '/') {
-                *cursor = '_';
+                *x1_cursor = '_';
             }
-            cursor++;
-            letter = *cursor;
+            x1_cursor++;
+            letter = *x1_cursor;
         } while (letter != 0 && letter != ';');
     }
-    *cursor++ = '_';
-    strcpy(cursor, method->name->bytes);
-    letter = *cursor;
+    *x1_cursor++ = '_';
+    strcpy(x1_cursor, method->name->bytes);
+    letter = *x1_cursor;
     while (letter != 0) {
         if (letter == '/' || letter == '(' || letter == ')' || letter == ';') {
-            *cursor = '_';
+            *x1_cursor = '_';
         }
-        cursor++;
-        letter = *cursor;
+        x1_cursor++;
+        letter = *x1_cursor;
     }
-    *cursor++ = '_';
-    strcpy(cursor, method->descriptor->bytes);
-    letter = *cursor;
+    *x1_cursor++ = '_';
+    strcpy(x1_cursor, method->descriptor->bytes);
+    letter = *x1_cursor;
     if (letter != 0) {
         do {
             if (letter == '[') {
-                arrays[arrayCount++] = cursor;
-                *cursor++ = 'a';
+                arrays[arrayCount++] = x1_cursor;
+                *x1_cursor++ = 'a';
             } else {
                 if (letter == '/' || letter == '(' || letter == ';') {
-                    *cursor = '_';
+                    *x1_cursor = '_';
                 } else if (letter == ')') {
-                    *cursor = 0;
+                    *x1_cursor = 0;
                     break;
                 }
-                cursor++;
+                x1_cursor++;
             }
-            letter = *cursor;
+            letter = *x1_cursor;
         } while (letter != 0);
     }
-    function = findNativeMethod(name);
+    function = x1_findNativeMethod(name);
     if (function == 0 && arrayCount > 0) {
         for (i = 0; i < arrayCount; i++) {
-            cursor = arrays[i];
-            *cursor = '_';
+            x1_cursor = arrays[i];
+            *x1_cursor = '_';
         }
-        function = findNativeMethod(name);
+        function = x1_findNativeMethod(name);
     }
     if (function != 0) {
         method->native = function;
@@ -169,52 +169,52 @@ void resolveNativeMethod(JavaMethod *method) {
 }
 
 /* Returns a java.lang.String instance that refers to the constant's length and UTF-8 buffer. */
-StringInstance *Const2JavaString(StringConstant *constant) {
+StringInstance *x1_Const2JavaString(StringConstant *constant) {
     StringInstance *string;
     StringValue *value;
     int length;
     char *bytes;
 
-    value = xmalloc(sizeof(StringValue), VM_HEAP_OBJECT);
+    value = x1_xmalloc(sizeof(StringValue), VM_HEAP_OBJECT);
     length = constant->length;
     bytes = constant->bytes;
     value->length = length;
     value->bytes = bytes;
-    string = newObject(classString);
+    string = x1_newObject(x1_classString);
     string->value = value;
     return string;
 }
 
 /* Allocates an instance of clazz's instance size and sets its class pointer. */
-void *newObject(JavaClass *clazz) {
-    ObjectHeader *instance = xmalloc(clazz->instanceSize, VM_HEAP_OBJECT);
+void *x1_newObject(JavaClass *clazz) {
+    ObjectHeader *instance = x1_xmalloc(clazz->instanceSize, VM_HEAP_OBJECT);
 
     instance->classPointer = clazz->classPointer;
     return instance;
 }
 
 /* Allocates an empty JavaClass record. */
-void *newClass(void) {
+void *x1_newClass(void) {
     JavaClass *clazz;
 
-    clazz = xmalloc(sizeof(JavaClass), VM_HEAP_OBJECT);
+    clazz = x1_xmalloc(sizeof(JavaClass), VM_HEAP_OBJECT);
     clazz->instanceSize = 0;
     clazz->staticFieldCount = 0;
-    clazz->classPointer = (void *)*(int *)&classClass->classPointer;
+    clazz->classPointer = (void *)*(int *)&x1_classClass->classPointer;
     return clazz;
 }
 
 /* Allocates an array of length elements: primitive elements use their size, references 4 bytes. */
-void *newArray(JavaClass *elementType, int length) {
+void *x1_newArray(JavaClass *elementType, int length) {
     ArrayHeader *array;
     void *classPointer;
 
     if (elementType->flags & VM_CLASS_FLAG_PRIMITIVE) {
-        array = xmalloc(elementType->elementSize * length + sizeof(ArrayHeader), VM_HEAP_OBJECT);
+        array = x1_xmalloc(elementType->elementSize * length + sizeof(ArrayHeader), VM_HEAP_OBJECT);
     } else {
-        array = xmalloc(length * 4 + sizeof(ArrayHeader), VM_HEAP_OBJECT);
+        array = x1_xmalloc(length * 4 + sizeof(ArrayHeader), VM_HEAP_OBJECT);
     }
-    classPointer = lookupArray(elementType)->classPointer;
+    classPointer = x1_lookupArray(elementType)->classPointer;
     array->length = length;
     array->classPointer = classPointer;
     array->data = array + 1;
@@ -225,7 +225,7 @@ void *newArray(JavaClass *elementType, int length) {
  * Advances clazz through the loading states up to targetState: members, constants,
  * prepared, and finally initialized, which runs the class's <init> method.
  */
-int processClass(JavaClass *clazz, int targetState) {
+int x1_processClass(JavaClass *clazz, int targetState) {
     JavaClass *super;
     u16 interfaceCount;
     int i;
@@ -241,21 +241,21 @@ int processClass(JavaClass *clazz, int targetState) {
     if (clazz->state < CLASS_STATE_MEMBERS_RESOLVED && targetState >= CLASS_STATE_MEMBERS_RESOLVED) {
         allocStaticField(clazz);
         if (clazz->superClass != 0) {
-            clazz->superClass = getClass(clazz->superClass, clazz);
+            clazz->superClass = x1_getClass(clazz->superClass, clazz);
             if (clazz->superClass != 0) {
                 clazz->instanceSize = clazz->superClass->instanceSize;
             }
         }
         super = clazz->superClass;
         interfaceCount = clazz->declaredInterfaceCount;
-        if (super != 0 && super != classObject) {
+        if (super != 0 && super != x1_classObject) {
             if (clazz->accessFlags & JVM_ACC_INTERFACE) {
                 interfaceCount++;
             }
             interfaceCount += super->interfaceCount;
         }
         for (i = 0; i < clazz->declaredInterfaceCount; i++) {
-            JavaClass *interface = getClass(clazz->interfaces[i], clazz);
+            JavaClass *interface = x1_getClass(clazz->interfaces[i], clazz);
 
             clazz->interfaces[i] = interface;
             if (interface != 0) {
@@ -263,7 +263,7 @@ int processClass(JavaClass *clazz, int targetState) {
             }
         }
         clazz->interfaceCount = interfaceCount;
-        clazz->header.classPointer = classClass->classPointer;
+        clazz->header.classPointer = x1_classClass->classPointer;
         resolveInstanceField(clazz);
         resolveStaticField(clazz);
         if (!(clazz->accessFlags & JVM_ACC_INTERFACE)) {
@@ -286,10 +286,10 @@ int processClass(JavaClass *clazz, int targetState) {
     /* Initialization: run the <init> method with no arguments once. */
     if (clazz->state < initializedState && targetState >= CLASS_STATE_INITIALIZED) {
         clazz->state = initializedState;
-        init = findMethodLocal(clazz, NAME_Init, TYPE_Void);
+        init = x1_findMethodLocal(clazz, x1_NAME_Init, x1_TYPE_Void);
         if (init != 0) {
-            JNI_initThread(initVMThread);
-            JNI_callMethod(initVMThread, init, 0, 0);
+            x1_JNI_initThread(x1_initVMThread);
+            x1_JNI_callMethod(x1_initVMThread, init, 0, 0);
         }
     }
     return 1;
@@ -332,7 +332,7 @@ static void buildDispatchMethodTable(JavaClass *clazz) {
     JavaMethod **inherited;
     int inheritedCount;
     int slot;
-    SceneString **constructorName = &NAME_Constructor;
+    SceneString **constructorName = &x1_NAME_Constructor;
 
     if (clazz->superClass != 0) {
         clazz->dispatchSize = clazz->superClass->dispatchSize;
@@ -352,7 +352,7 @@ static void buildDispatchMethodTable(JavaClass *clazz) {
             }
         }
     }
-    table = xmalloc(clazz->dispatchSize * 4 + 8, VM_HEAP_DISPATCH_TABLE);
+    table = x1_xmalloc(clazz->dispatchSize * 4 + 8, VM_HEAP_DISPATCH_TABLE);
     table->clazz = clazz;
     slots = table->methods;
     clazz->classPointer = table;
@@ -391,34 +391,34 @@ static void resolveStaticField(JavaClass *clazz) {
         address = field->location.address;
         switch (constants[0].tags[index]) {
         case JVM_CONSTANT_INTEGER:
-            if (field->type.resolved == classBoolean || field->type.resolved == classByte) {
+            if (field->type.resolved == x1_classBoolean || field->type.resolved == x1_classByte) {
                 address->byteValue = constants[index].byteValue;
-                field->payload.constant_index = classByte->elementSize;
+                field->payload.constant_index = x1_classByte->elementSize;
             } else {
-                JavaClass *shortType = classShort;
+                JavaClass *shortType = x1_classShort;
 
-                if (field->type.resolved == classChar || field->type.resolved == shortType) {
+                if (field->type.resolved == x1_classChar || field->type.resolved == shortType) {
                     address->halfValue = constants[index].halfValue;
                     field->payload.constant_index = shortType->elementSize;
                 } else {
                     address->intValue = constants[index].intValue;
-                    field->payload.constant_index = classInt->elementSize;
+                    field->payload.constant_index = x1_classInt->elementSize;
                 }
             }
             break;
         case JVM_CONSTANT_FLOAT:
             address->floatValue = constants[index].floatValue;
-            field->payload.constant_index = classFloat->elementSize;
+            field->payload.constant_index = x1_classFloat->elementSize;
             break;
         case JVM_CONSTANT_LONG:
         case JVM_CONSTANT_DOUBLE:
             address[0].intValue = constants[index].intValue;
             address[1].intValue = constants[index + 1].intValue;
-            field->payload.constant_index = classLong->elementSize;
+            field->payload.constant_index = x1_classLong->elementSize;
             break;
         case JVM_CONSTANT_STRING:
             constants[0].tags[index] = VM_CONSTANT_RESOLVED_STRING;
-            constants[index].object = Const2JavaString(constants[index].object);
+            constants[index].object = x1_Const2JavaString(constants[index].object);
             /* fall through: the slot now holds the String instance */
         case VM_CONSTANT_RESOLVED_STRING:
             address->object = constants[index].object;
@@ -468,7 +468,7 @@ static int resolveConstants(JavaClass *classEntry) {
                 StringInstance *string;
 
                 *tag = resolvedStringTag;
-                string = Const2JavaString(constant->stringConstant);
+                string = x1_Const2JavaString(constant->stringConstant);
                 constant->stringObject = string;
                 constantCount = classEntry->constantCount;
             }
@@ -479,26 +479,26 @@ static int resolveConstants(JavaClass *classEntry) {
 }
 
 /* Returns the array class whose element type is named by name, a descriptor without its leading '['. */
-JavaClass *loadArray(SceneString *name, void *classLoader) {
-    void *elementClass = getClassFromSignature(name->bytes + 1, classLoader);
+JavaClass *x1_loadArray(SceneString *name, void *classLoader) {
+    void *elementClass = x1_getClassFromSignature(name->bytes + 1, classLoader);
 
     if (elementClass != 0) {
-        return lookupArray(elementClass);
+        return x1_lookupArray(elementClass);
     }
     return 0;
 }
 
 /* Returns the class for classKey, loading it through the class cache when needed, or 0 when it cannot be found. */
-JavaClass *loadClass(SceneString *classKey, void *classLoader) {
+JavaClass *x1_loadClass(SceneString *classKey, void *classLoader) {
     ClassCacheEntry *entry;
     void *resolved;
     JavaClass *result;
 
-    entry = lookupClassEntry(classKey, classLoader);
+    entry = x1_lookupClassEntry(classKey, classLoader);
     resolved = entry->resolvedClass;
     if (resolved == 0) {
         if (classLoader == 0) {
-            resolved = findClass(entry);
+            resolved = x1_findClass(entry);
         }
         if (resolved != 0) {
             entry->resolvedClass = resolved;
@@ -507,18 +507,18 @@ JavaClass *loadClass(SceneString *classKey, void *classLoader) {
     if (resolved == 0) {
         result = 0;
     } else {
-        result = (processClass(resolved, CLASS_STATE_INITIALIZED) == 0) ? 0 : resolved;
+        result = (x1_processClass(resolved, CLASS_STATE_INITIALIZED) == 0) ? 0 : resolved;
     }
     return result;
 }
 
 /* Loads the class named name into *class_slot and initializes it; the slot is set to 0 when the class is not found. */
-void loadStaticClass(void *class_slot, const char *name) {
+void x1_loadStaticClass(void *class_slot, const char *name) {
     JavaClass **slot = class_slot;
-    ClassCacheEntry *entry = lookupClassEntry(loadConstString(name, -1), 0);
+    ClassCacheEntry *entry = x1_lookupClassEntry(x1_loadConstString(name, -1), 0);
 
     if (entry->resolvedClass == 0) {
-        JavaClass *resolved = findClass(entry);
+        JavaClass *resolved = x1_findClass(entry);
 
         if (resolved == 0) {
             *slot = 0;
@@ -527,12 +527,12 @@ void loadStaticClass(void *class_slot, const char *name) {
         entry->resolvedClass = resolved;
         *slot = resolved;
     }
-    processClass(entry->resolvedClass, CLASS_STATE_INITIALIZED);
+    x1_processClass(entry->resolvedClass, CLASS_STATE_INITIALIZED);
 }
 
 /* Unlinks the leading cache entries of each bucket that lie at or above heapBoundary. */
-void reloadClassEntry(void *heapBoundary) {
-    ClassCacheEntry **bucket = classEntryPool;
+void x1_reloadClassEntry(void *heapBoundary) {
+    ClassCacheEntry **bucket = x1_classEntryPool;
     int bucketsRemaining = VM_HASH_LAST_BUCKET;
 
     do {
@@ -554,8 +554,8 @@ void reloadClassEntry(void *heapBoundary) {
 }
 
 /* Returns the cache entry for name and classLoader, creating the lookup table and the entry when missing. */
-ClassCacheEntry *lookupClassEntry(SceneString *name, void *classLoader) {
-    ClassCacheEntry **pool = classEntryPool;
+ClassCacheEntry *x1_lookupClassEntry(SceneString *name, void *classLoader) {
+    ClassCacheEntry **pool = x1_classEntryPool;
     ClassCacheEntry **slot;
     ClassCacheEntry *entry;
     unsigned int bucket;
@@ -563,8 +563,8 @@ ClassCacheEntry *lookupClassEntry(SceneString *name, void *classLoader) {
     if (pool == 0) {
         int remaining = VM_HASH_LAST_BUCKET;
 
-        pool = xmalloc(VM_HASH_BUCKETS * sizeof(ClassCacheEntry *), VM_HEAP_LOOKUP_TABLE);
-        classEntryPool = pool;
+        pool = x1_xmalloc(VM_HASH_BUCKETS * sizeof(ClassCacheEntry *), VM_HEAP_LOOKUP_TABLE);
+        x1_classEntryPool = pool;
         slot = pool + VM_HASH_LAST_BUCKET;
         do {
             remaining--;
@@ -580,41 +580,41 @@ ClassCacheEntry *lookupClassEntry(SceneString *name, void *classLoader) {
     if (entry != 0) {
         return entry;
     }
-    entry = xmalloc(sizeof(ClassCacheEntry), VM_HEAP_LOOKUP_TABLE);
+    entry = x1_xmalloc(sizeof(ClassCacheEntry), VM_HEAP_LOOKUP_TABLE);
     entry->name = name;
     entry->classLoader = classLoader;
-    entry->next = classEntryPool[bucket];
+    entry->next = x1_classEntryPool[bucket];
     entry->resolvedClass = 0;
-    classEntryPool[bucket] = entry;
+    x1_classEntryPool[bucket] = entry;
     return entry;
 }
 
 /* Returns the array class for elementType, creating and caching it on first use. */
-JavaClass *lookupArray(JavaClass *elementType) {
-    extern const char primitiveArrayDescriptorFormat[];
-    extern const char nestedArrayDescriptorFormat[];
-    extern const char objectArrayDescriptorFormat[];
+JavaClass *x1_lookupArray(JavaClass *elementType) {
+    extern const char x1_primitiveArrayDescriptorFormat[];
+    extern const char x1_nestedArrayDescriptorFormat[];
+    extern const char x1_objectArrayDescriptorFormat[];
     char name[1024];
     ClassCacheEntry *entry;
     SceneString *key;
 
     if (elementType->flags & VM_CLASS_FLAG_PRIMITIVE) {
-        sprintf(name, primitiveArrayDescriptorFormat, elementType->typeCode);
+        sprintf(name, x1_primitiveArrayDescriptorFormat, elementType->typeCode);
     } else {
         const char *typeName = elementType->name->bytes;
 
         if (typeName[0] == '[') {
-            sprintf(name, nestedArrayDescriptorFormat, typeName);
+            sprintf(name, x1_nestedArrayDescriptorFormat, typeName);
         } else {
-            sprintf(name, objectArrayDescriptorFormat, typeName);
+            sprintf(name, x1_objectArrayDescriptorFormat, typeName);
         }
     }
-    key = loadConstString2(name, -1);
-    entry = lookupClassEntry(key, elementType->classLoader);
+    key = x1_loadConstString2(name, -1);
+    entry = x1_lookupClassEntry(key, elementType->classLoader);
     if (entry->resolvedClass == 0) {
-        JavaClass *clazz = newClass();
+        JavaClass *clazz = x1_newClass();
         void *classLoader = elementType->classLoader;
-        JavaClass *parentClass = classObject;
+        JavaClass *parentClass = x1_classObject;
 
         clazz->accessFlags = JVM_ACC_PUBLIC | JVM_ACC_FINAL | JVM_ACC_ABSTRACT;
         entry->resolvedClass = clazz;
@@ -629,40 +629,40 @@ JavaClass *lookupArray(JavaClass *elementType) {
 }
 
 /* Reads one type from *cursor, advances past it and returns its class. */
-void *classFromSig(const char **cursor, void *classLoader) {
-    const char *start;
+void *x1_classFromSig(const char **x1_cursor, void *classLoader) {
+    const char *x1_start;
     const char *end;
 
-    switch (*(*cursor)++) {
-    case 'V': return classVoid;
-    case 'Z': return classBoolean;
-    case 'B': return classByte;
-    case 'C': return classChar;
-    case 'S': return classShort;
-    case 'I': return classInt;
-    case 'J': return classLong;
-    case 'F': return classFloat;
-    case 'D': return classDouble;
-    case '[': return lookupArray(classFromSig(cursor, classLoader));
+    switch (*(*x1_cursor)++) {
+    case 'V': return x1_classVoid;
+    case 'Z': return x1_classBoolean;
+    case 'B': return x1_classByte;
+    case 'C': return x1_classChar;
+    case 'S': return x1_classShort;
+    case 'I': return x1_classInt;
+    case 'J': return x1_classLong;
+    case 'F': return x1_classFloat;
+    case 'D': return x1_classDouble;
+    case '[': return x1_lookupArray(x1_classFromSig(x1_cursor, classLoader));
     case 'L':
-        start = *cursor;
-        end = start;
+        x1_start = *x1_cursor;
+        end = x1_start;
         while (*end != 0 && *end != ';') {
             end++;
         }
-        *cursor = end;
+        *x1_cursor = end;
         if (*end != 0) {
-            *cursor = end + 1;
+            *x1_cursor = end + 1;
         }
-        return loadClass(loadConstString(start, end - start), classLoader);
+        return x1_loadClass(x1_loadConstString(x1_start, end - x1_start), classLoader);
     }
     return 0;
 }
 
-JavaClass *getClassFromSignature(const char *signature, void *classLoader) {
-    const char *cursor = signature;
+JavaClass *x1_getClassFromSignature(const char *signature, void *classLoader) {
+    const char *x1_cursor = signature;
 
-    return classFromSig(&cursor, classLoader);
+    return x1_classFromSig(&x1_cursor, classLoader);
 }
 
 /* Lays out the static fields in one allocated block and copies each field's initial value into it. */
@@ -681,7 +681,7 @@ static void allocStaticField(JavaClass *classEntry) {
             field++;
         }
         {
-            unsigned char *storage = xmalloc(storageOffset, VM_HEAP_FIELDS);
+            unsigned char *storage = x1_xmalloc(storageOffset, VM_HEAP_FIELDS);
 
             field = classEntry->fields;
             remaining = classEntry->staticFieldCount;
@@ -698,21 +698,21 @@ static void allocStaticField(JavaClass *classEntry) {
 }
 
 /* Computes the parameter size, return type and return size of a method descriptor. */
-void methodDescripter(u8 *descriptor, s16 *paramSize, s16 *returnSize, s8 *returnType) {
-    u8 *cursor = descriptor;
+void x1_methodDescripter(u8 *descriptor, s16 *paramSize, s16 *returnSize, s8 *returnType) {
+    u8 *x1_cursor = descriptor;
 
-    *paramSize = sizeofDescripter(&cursor);
-    *returnType = (s8)*cursor;
-    *returnSize = sizeofDescripter(&cursor);
+    *paramSize = sizeofDescripter(&x1_cursor);
+    *returnType = (s8)*x1_cursor;
+    *returnSize = sizeofDescripter(&x1_cursor);
 }
 
 /* Sums the slot sizes of consecutive types from cursor, stopping at ')' or the end of the descriptor. */
-static int sizeofDescripter(u8 **cursor) {
+static int sizeofDescripter(u8 **x1_cursor) {
     int size = 0;
     int typeSize;
 
     while (1) {
-        typeSize = sizeofDescripterType(cursor);
+        typeSize = sizeofDescripterType(x1_cursor);
         if (typeSize < 0) {
             return size;
         }
@@ -736,12 +736,12 @@ static inline u8 arrayInstanceOf(JavaClass *source, JavaClass *target) {
         return source == target;
     }
     if (target->name->bytes[0] == '[') {
-        return source == classObject;
+        return source == x1_classObject;
     }
     if (target->flags & VM_CLASS_FLAG_PRIMITIVE) {
         return 0;
     }
-    return instanceOf(source, target);
+    return x1_instanceOf(source, target);
 }
 
 static inline int implementsInterface(JavaClass *from, JavaClass *to) {
@@ -768,7 +768,7 @@ static inline int inheritsFrom(JavaClass *from, JavaClass *to) {
 }
 
 /* Returns 1 when an instance of from can be used as to: same class, array assignable, interface or superclass. */
-int instanceOf(JavaClass *from, JavaClass *to) {
+int x1_instanceOf(JavaClass *from, JavaClass *to) {
     if (from == to) {
         return 1;
     }
@@ -785,8 +785,8 @@ int instanceOf(JavaClass *from, JavaClass *to) {
  * Returns the slot size of the type at *cursor: 0 for '(' and void, 2 for J and D,
  * 1 for other types, or -1 at the end of the descriptor. Advances past the type.
  */
-static int sizeofDescripterType(u8 **cursor) {
-    u8 *descriptorByte = *cursor;
+static int sizeofDescripterType(u8 **x1_cursor) {
+    u8 *descriptorByte = *x1_cursor;
     int size;
 
     switch ((char)*descriptorByte) {
@@ -822,14 +822,14 @@ static int sizeofDescripterType(u8 **cursor) {
     case 0:
     default: size = -1; break;
     }
-    *cursor = descriptorByte + 1;
+    *x1_cursor = descriptorByte + 1;
     return size;
 }
 
 /* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
  * same section. */
-const char primitiveArrayDescriptorFormat[8] = "[%c";
+const char x1_primitiveArrayDescriptorFormat[8] = "[%c";
 
-const char nestedArrayDescriptorFormat[8] = "[%s";
+const char x1_nestedArrayDescriptorFormat[8] = "[%s";
 
-const char objectArrayDescriptorFormat[8] = "[L%s;";
+const char x1_objectArrayDescriptorFormat[8] = "[L%s;";

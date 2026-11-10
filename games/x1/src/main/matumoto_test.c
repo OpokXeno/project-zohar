@@ -1,3 +1,3 @@
 #include "common.h"
 
-void MatumotoTest(void) {}
+void x1_MatumotoTest(void) {}

@@ -25,6 +25,6 @@ typedef struct PDBHeader {
     PDBGroup groups[1];
 } PDBHeader;
 
-void PDB_getEntry(int class_id, void **groups, int *group_count);
+void x1_PDB_getEntry(int class_id, void **groups, int *group_count);
 
 #endif

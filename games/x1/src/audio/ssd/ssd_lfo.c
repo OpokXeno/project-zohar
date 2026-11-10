@@ -2,15 +2,15 @@
 #include "ssd/ssd_init.h"
 #include "ssd/ssd_voic.h"
 
-int SsdLfoOffProc(SsdLfoState *state, SsdGlobalWork *work);
-int SsdLfoRectangularSingleProc(SsdLfoState *state, SsdGlobalWork *work);
-int SsdLfoRectangularDoubleProc(SsdLfoState *state, SsdGlobalWork *work);
-int SsdLfoSawtoothSingleProc(SsdLfoState *state, SsdGlobalWork *work);
-int SsdLfoNoiseSingleProc(SsdLfoState *state, SsdGlobalWork *work);
-int SsdLfoNoiseDoubleProc(SsdLfoState *state, SsdGlobalWork *work);
-int SsdGetRSLFORandom(SsdGlobalWork *work);
+int x1_SsdLfoOffProc(SsdLfoState *state, SsdGlobalWork *work);
+int x1_SsdLfoRectangularSingleProc(SsdLfoState *state, SsdGlobalWork *work);
+int x1_SsdLfoRectangularDoubleProc(SsdLfoState *state, SsdGlobalWork *work);
+int x1_SsdLfoSawtoothSingleProc(SsdLfoState *state, SsdGlobalWork *work);
+int x1_SsdLfoNoiseSingleProc(SsdLfoState *state, SsdGlobalWork *work);
+int x1_SsdLfoNoiseDoubleProc(SsdLfoState *state, SsdGlobalWork *work);
+int x1_SsdGetRSLFORandom(SsdGlobalWork *work);
 
-void SsdInitLfoWork(SsdLfoWork *work) {
+void x1_SsdInitLfoWork(SsdLfoWork *work) {
     int i;
     work->active = 0;
     work->pitch = 0;
@@ -26,7 +26,7 @@ void SsdInitLfoWork(SsdLfoWork *work) {
  * Loads the LFO parameter entries. An entry without flags is cleared, and active
  * takes the bit of the last enabled entry.
  */
-void SsdInitLfoParam(SsdLfoWork *work, const SsdLfoParam *params) {
+void x1_SsdInitLfoParam(SsdLfoWork *work, const SsdLfoParam *params) {
     int i;
     int active;
     work->first = 0;
@@ -34,7 +34,7 @@ void SsdInitLfoParam(SsdLfoWork *work, const SsdLfoParam *params) {
     for (i = 0; i < SSD_LFO_STATE_COUNT; ++i) {
         if (params->flags) {
             work->states[i].param = *params;
-            work->states[i].process = WaveformTable[params->waveform];
+            work->states[i].process = x1_WaveformTable[params->waveform];
             active = 1 << i;
         } else {
             work->states[i].param.flags = 0;
@@ -48,7 +48,7 @@ void SsdInitLfoParam(SsdLfoWork *work, const SsdLfoParam *params) {
  * Rebuilds the work's running LFO list from source: each enabled state is copied,
  * restarted from zero and linked into the list, with its phase flags cleared.
  */
-void SsdResetLfoProc(SsdLfoWork *work, SsdLfoWork *source) {
+void x1_SsdResetLfoProc(SsdLfoWork *work, SsdLfoWork *source) {
     int count;
     SsdLfoState *state;
     SsdLfoState *initial;
@@ -83,7 +83,7 @@ void SsdResetLfoProc(SsdLfoWork *work, SsdLfoWork *source) {
  * Scales a depth for the period: divided by period for the triangular waveforms,
  * and by period - 1 for waveforms 4 and 5 (when period is not 1).
  */
-int SsdSeqGetLFODepth(int depth, int period, int waveform) {
+int x1_SsdSeqGetLFODepth(int depth, int period, int waveform) {
     if (depth && period) {
         switch (waveform) {
         case SSD_LFO_WAVEFORM_TRIANGULAR_SINGLE:
@@ -105,7 +105,7 @@ int SsdSeqGetLFODepth(int depth, int period, int waveform) {
  * Runs the LFO states of every active voice and adds each output to the voice's
  * volume, pan or pitch total, according to the state's target. Sets the matching event bits.
  */
-void SsdLfoControlProc(SsdGlobalWork *work) {
+void x1_SsdLfoControlProc(SsdGlobalWork *work) {
     int remaining;
     int value;
     int fade;
@@ -168,13 +168,13 @@ void SsdLfoControlProc(SsdGlobalWork *work) {
     } while (remaining != -1);
 }
 
-int SsdLfoOffProc(SsdLfoState *state, SsdGlobalWork *work) {
+int x1_SsdLfoOffProc(SsdLfoState *state, SsdGlobalWork *work) {
     state->param.flags &= ~SSD_LFO_ENABLED;
     return 0;
 }
 
 /* Square wave that toggles between 0 and depth every period. */
-int SsdLfoRectangularSingleProc(SsdLfoState *state, SsdGlobalWork *work) {
+int x1_SsdLfoRectangularSingleProc(SsdLfoState *state, SsdGlobalWork *work) {
     int value = 0;
     if (--state->countdown == 0) {
         state->countdown = state->param.period;
@@ -186,7 +186,7 @@ int SsdLfoRectangularSingleProc(SsdLfoState *state, SsdGlobalWork *work) {
 }
 
 /* Square wave that alternates between +depth and -depth every period. */
-int SsdLfoRectangularDoubleProc(SsdLfoState *state, SsdGlobalWork *work) {
+int x1_SsdLfoRectangularDoubleProc(SsdLfoState *state, SsdGlobalWork *work) {
     if (--state->countdown == 0) {
         int depth = state->param.depth;
         state->countdown = state->param.period;
@@ -199,7 +199,7 @@ int SsdLfoRectangularDoubleProc(SsdLfoState *state, SsdGlobalWork *work) {
 }
 
 /* Triangle wave: the value moves by a step that reverses every period. */
-int SsdLfoTriangularSingleProc(SsdLfoState *state, SsdGlobalWork *work) {
+int x1_SsdLfoTriangularSingleProc(SsdLfoState *state, SsdGlobalWork *work) {
     if (--state->countdown == 0) {
         int depth = state->param.depth;
         state->countdown = state->param.period;
@@ -215,7 +215,7 @@ int SsdLfoTriangularSingleProc(SsdLfoState *state, SsdGlobalWork *work) {
  * Triangle wave whose step reverses at each change. After the first segment,
  * each segment lasts twice the period.
  */
-int SsdLfoTriangularDoubleProc(SsdLfoState *state, SsdGlobalWork *work) {
+int x1_SsdLfoTriangularDoubleProc(SsdLfoState *state, SsdGlobalWork *work) {
     int countdown = state->countdown;
     --countdown;
     if (countdown == 0) {
@@ -235,7 +235,7 @@ int SsdLfoTriangularDoubleProc(SsdLfoState *state, SsdGlobalWork *work) {
 }
 
 /* Sawtooth wave: adds depth each step and resets to zero every period. */
-int SsdLfoSawtoothSingleProc(SsdLfoState *state, SsdGlobalWork *work) {
+int x1_SsdLfoSawtoothSingleProc(SsdLfoState *state, SsdGlobalWork *work) {
     if (--state->countdown == 0) {
         state->value = 0;
         state->countdown = state->param.period;
@@ -246,29 +246,29 @@ int SsdLfoSawtoothSingleProc(SsdLfoState *state, SsdGlobalWork *work) {
 }
 
 /* Noise: picks a new random level, scaled by depth, every period. */
-int SsdLfoNoiseSingleProc(SsdLfoState *state, SsdGlobalWork *work) {
+int x1_SsdLfoNoiseSingleProc(SsdLfoState *state, SsdGlobalWork *work) {
     if (--state->countdown == 0) {
         int random;
         state->countdown = state->param.period;
-        random = SsdGetRSLFORandom(work);
+        random = x1_SsdGetRSLFORandom(work);
         state->value = (state->param.depth >> 15) * random;
     }
     return state->value;
 }
 
 /* Noise centred on zero: picks a new random level between -depth and +depth every period. */
-int SsdLfoNoiseDoubleProc(SsdLfoState *state, SsdGlobalWork *work) {
+int x1_SsdLfoNoiseDoubleProc(SsdLfoState *state, SsdGlobalWork *work) {
     if (--state->countdown == 0) {
         int random;
         state->countdown = state->param.period;
-        random = SsdGetRSLFORandom(work);
+        random = x1_SsdGetRSLFORandom(work);
         state->value = (state->param.depth >> 14) * random - state->param.depth;
     }
     return state->value;
 }
 
 /* Advances the work's xorshift random state and returns a 15-bit value. */
-int SsdGetRSLFORandom(SsdGlobalWork *work) {
+int x1_SsdGetRSLFORandom(SsdGlobalWork *work) {
     int random = work->random_state;
     random ^= random << 17;
     random ^= random >> 15;
@@ -277,21 +277,21 @@ int SsdGetRSLFORandom(SsdGlobalWork *work) {
 }
 
 /* LFO waveform procedures by waveform number; unused numbers are off. */
-SsdLfoProcedure WaveformTable[16] = {
-    /*  0 */ SsdLfoRectangularSingleProc,
-    /*  1 */ SsdLfoRectangularDoubleProc,
-    /*  2 */ SsdLfoTriangularSingleProc,
-    /*  3 */ SsdLfoTriangularDoubleProc,
-    /*  4 */ SsdLfoSawtoothSingleProc,
-    /*  5 */ SsdLfoSawtoothSingleProc,
-    /*  6 */ SsdLfoNoiseSingleProc,
-    /*  7 */ SsdLfoNoiseDoubleProc,
-    /*  8 */ SsdLfoOffProc,
-    /*  9 */ SsdLfoOffProc,
-    /* 10 */ SsdLfoOffProc,
-    /* 11 */ SsdLfoOffProc,
-    /* 12 */ SsdLfoOffProc,
-    /* 13 */ SsdLfoOffProc,
-    /* 14 */ SsdLfoOffProc,
-    /* 15 */ SsdLfoOffProc,
+SsdLfoProcedure x1_WaveformTable[16] = {
+    /*  0 */ x1_SsdLfoRectangularSingleProc,
+    /*  1 */ x1_SsdLfoRectangularDoubleProc,
+    /*  2 */ x1_SsdLfoTriangularSingleProc,
+    /*  3 */ x1_SsdLfoTriangularDoubleProc,
+    /*  4 */ x1_SsdLfoSawtoothSingleProc,
+    /*  5 */ x1_SsdLfoSawtoothSingleProc,
+    /*  6 */ x1_SsdLfoNoiseSingleProc,
+    /*  7 */ x1_SsdLfoNoiseDoubleProc,
+    /*  8 */ x1_SsdLfoOffProc,
+    /*  9 */ x1_SsdLfoOffProc,
+    /* 10 */ x1_SsdLfoOffProc,
+    /* 11 */ x1_SsdLfoOffProc,
+    /* 12 */ x1_SsdLfoOffProc,
+    /* 13 */ x1_SsdLfoOffProc,
+    /* 14 */ x1_SsdLfoOffProc,
+    /* 15 */ x1_SsdLfoOffProc,
 };

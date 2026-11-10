@@ -37,27 +37,27 @@
  * sequenced units and motion-pack units. */
 #define MAP_BUILD_UNIT_TRANSFORM(unit)                                                                                 \
     do {                                                                                                               \
-        xglMatrixStackUnit();                                                                                          \
-        xglMatrixStackTrans(&(unit)->position.x);                                                                      \
-        xglMatrixStackRotX((unit)->rotation.x);                                                                        \
-        xglMatrixStackRotY((unit)->rotation.y);                                                                        \
-        xglMatrixStackRotZ((unit)->rotation.z);                                                                        \
-        xglMatrixStackScale(&(unit)->scale.x);                                                                         \
-        xglMatrixStackSave((unit)->matrix);                                                                            \
+        x1_xglMatrixStackUnit();                                                                                          \
+        x1_xglMatrixStackTrans(&(unit)->position.x);                                                                      \
+        x1_xglMatrixStackRotX((unit)->rotation.x);                                                                        \
+        x1_xglMatrixStackRotY((unit)->rotation.y);                                                                        \
+        x1_xglMatrixStackRotZ((unit)->rotation.z);                                                                        \
+        x1_xglMatrixStackScale(&(unit)->scale.x);                                                                         \
+        x1_xglMatrixStackSave((unit)->matrix);                                                                            \
     } while (0)
 
-extern void ANM_resetDefault(MapUnitAnmState *anim, int param);
-extern void *PLAY_getCurrent(void);
+extern void x1_ANM_resetDefault(MapUnitAnmState *anim, int param);
+extern void *x1_PLAY_getCurrent(void);
 /*
  * Creates the unit for slot and serial, then resets its animation, scale and
  * sequence entry to defaults. Returns the unit, or 0 when none was created.
  */
-MapUnitGroupEntry *MAP_createUnitPeer(int slot, int serial) {
-    MapUnitGroupEntry *unit = (MapUnitGroupEntry *)MAP_createUnit(slot, serial);
+MapUnitGroupEntry *x1_MAP_createUnitPeer(int slot, int serial) {
+    MapUnitGroupEntry *unit = (MapUnitGroupEntry *)x1_MAP_createUnit(slot, serial);
     MapUnitGroupSequenceEntry *sequence;
 
     if (unit != 0) {
-        sequence = &unitSequence[unit->serial];
+        sequence = &x1_unitSequence[unit->serial];
         unit->animationMask = 0x1ff;
         unit->anim.speed = 0.033333335f;
         unit->serialFlags = 0;
@@ -98,10 +98,10 @@ MapUnitGroupEntry *MAP_createUnitPeer(int slot, int serial) {
  * Turns the unit's yaw toward the track goal point, transformed by the bone
  * matrix.
  */
-void SEQ_rotYCNSUnitChr(MapUnitRecord *unit) {
+void x1_SEQ_rotYCNSUnitChr(MapUnitRecord *unit) {
     Vector4 *position = &unit->position;
     Vector4 *rotation = &unit->rotation;
-    MapUnitGroupSequenceEntry *sequence = &unitSequence[unit->slot];
+    MapUnitGroupSequenceEntry *sequence = &x1_unitSequence[unit->slot];
     MapUnitBoneAimTrack *track = &sequence->rotation.bone;
     Vector4 goal;
     Vector4 world;
@@ -114,13 +114,13 @@ void SEQ_rotYCNSUnitChr(MapUnitRecord *unit) {
     world.x = MAP_BONE_TRANSFORM(track->owner->matrices[sequence->rotation.bone.boneIndex], 0);
     world.y = MAP_BONE_TRANSFORM(track->owner->matrices[sequence->rotation.bone.boneIndex], 1);
     world.z = MAP_BONE_TRANSFORM(track->owner->matrices[sequence->rotation.bone.boneIndex], 2);
-    rotation->y = xglAtan2(world.x - position->x, world.z - position->z);
+    rotation->y = x1_xglAtan2(world.x - position->x, world.z - position->z);
 }
 
 /* Moves the unit to the track offset point, transformed by the bone matrix. */
-void SEQ_transCNSUnitChr(MapUnitRecord *unit) {
+void x1_SEQ_transCNSUnitChr(MapUnitRecord *unit) {
     Vector4 *position = &unit->position;
-    MapUnitGroupSequenceEntry *sequence = &unitSequence[unit->slot];
+    MapUnitGroupSequenceEntry *sequence = &x1_unitSequence[unit->slot];
     MapUnitBoneTrack *track = &sequence->move.bone;
     Vector4 goal;
     Vector4 world;
@@ -140,12 +140,12 @@ void SEQ_transCNSUnitChr(MapUnitRecord *unit) {
 }
 
 /* Steps each rotation axis toward its goal angle over its track duration. */
-void SEQ_rotateUnit(MapUnitRecord *unit) {
+void x1_SEQ_rotateUnit(MapUnitRecord *unit) {
     Vector4 *position = &unit->position;
     Vector4 *rotation = &unit->rotation;
-    MapUnitGroupSequenceEntry *sequence = &unitSequence[unit->slot];
+    MapUnitGroupSequenceEntry *sequence = &x1_unitSequence[unit->slot];
     MapUnitTurnTrack *track = &sequence->rotation.turn;
-    float *start = track->start;
+    float *x1_start = track->x1_start;
     float *goal = track->goal;
     float *step = track->step;
     MapUnitRecord *target = track->target;
@@ -157,13 +157,13 @@ void SEQ_rotateUnit(MapUnitRecord *unit) {
      */
     if ((sequence->flags & MAP_SEQ_ROTATE_X) == 0) {
         if (sequence->state & MAP_SEQ_ROTATE_X) {
-            start[0] = rotation->x;
+            x1_start[0] = rotation->x;
             if (track->faceFlags & 0x1)
-                goal[1] = xglAtan2(target->position.y - position->y, target->position.z - position->z);
+                goal[1] = x1_xglAtan2(target->position.y - position->y, target->position.z - position->z);
             if (track->duration[0] > 0) {
                 float inverse = 1.0f / track->duration[0];
 
-                step[0] = nearDir(start[0], goal[0]) * inverse;
+                step[0] = x1_nearDir(x1_start[0], goal[0]) * inverse;
             }
             sequence->frameCounter = 0;
             sequence->flags |= MAP_SEQ_ROTATE_X;
@@ -174,13 +174,13 @@ void SEQ_rotateUnit(MapUnitRecord *unit) {
     }
     if ((sequence->flags & MAP_SEQ_ROTATE_Y) == 0) {
         if (sequence->state & MAP_SEQ_ROTATE_Y) {
-            start[1] = rotation->y;
+            x1_start[1] = rotation->y;
             if (track->faceFlags & 0x2)
-                goal[1] = xglAtan2(target->position.x - position->x, target->position.z - position->z);
+                goal[1] = x1_xglAtan2(target->position.x - position->x, target->position.z - position->z);
             if (track->duration[1] > 0) {
                 float inverse = 1.0f / track->duration[1];
 
-                step[1] = nearDir(start[1], goal[1]) * inverse;
+                step[1] = x1_nearDir(x1_start[1], goal[1]) * inverse;
             }
             sequence->frameCounter = 0;
             sequence->flags |= MAP_SEQ_ROTATE_Y;
@@ -191,13 +191,13 @@ void SEQ_rotateUnit(MapUnitRecord *unit) {
     }
     if ((sequence->flags & MAP_SEQ_ROTATE_Z) == 0) {
         if (sequence->state & MAP_SEQ_ROTATE_Z) {
-            start[2] = rotation->z;
+            x1_start[2] = rotation->z;
             if (track->faceFlags & 0x4)
-                goal[1] = xglAtan2(unit->position.x - position->x, unit->position.y - position->y);
+                goal[1] = x1_xglAtan2(unit->position.x - position->x, unit->position.y - position->y);
             if (track->duration[2] > 0) {
                 float inverse = 1.0f / track->duration[2];
 
-                step[2] = nearDir(start[2], goal[2]) * inverse;
+                step[2] = x1_nearDir(x1_start[2], goal[2]) * inverse;
             }
             sequence->frameCounter = 0;
             sequence->flags |= MAP_SEQ_ROTATE_Z;
@@ -210,8 +210,8 @@ void SEQ_rotateUnit(MapUnitRecord *unit) {
     /* Advance each axis that is still turning toward its goal. */
     if (sequence->state & MAP_SEQ_ROTATE_X) {
         if (track->faceFlags & 0x1)
-            goal[1] = xglAtan2(unit->position.y - position->y, unit->position.z - position->z);
-        distance[0] = __builtin_fabsf(nearDir(goal[0], rotation->x));
+            goal[1] = x1_xglAtan2(unit->position.y - position->y, unit->position.z - position->z);
+        distance[0] = __builtin_fabsf(x1_nearDir(goal[0], rotation->x));
         if (distance[0] <= __builtin_fabsf(step[0])) {
             sequence->state &= ~MAP_SEQ_ROTATE_X;
             rotation->x = goal[0];
@@ -221,8 +221,8 @@ void SEQ_rotateUnit(MapUnitRecord *unit) {
     }
     if (sequence->state & MAP_SEQ_ROTATE_Y) {
         if (track->faceFlags & 0x2)
-            goal[1] = xglAtan2(unit->position.x - position->x, unit->position.z - position->z);
-        distance[1] = __builtin_fabsf(nearDir(goal[1], rotation->y));
+            goal[1] = x1_xglAtan2(unit->position.x - position->x, unit->position.z - position->z);
+        distance[1] = __builtin_fabsf(x1_nearDir(goal[1], rotation->y));
         if (distance[1] <= __builtin_fabsf(step[1])) {
             sequence->state &= ~MAP_SEQ_ROTATE_Y;
             rotation->y = goal[1];
@@ -232,8 +232,8 @@ void SEQ_rotateUnit(MapUnitRecord *unit) {
     }
     if (sequence->state & MAP_SEQ_ROTATE_Z) {
         if (track->faceFlags & 0x4)
-            goal[1] = xglAtan2(unit->position.x - position->x, unit->position.y - position->y);
-        distance[2] = __builtin_fabsf(nearDir(goal[2], rotation->z));
+            goal[1] = x1_xglAtan2(unit->position.x - position->x, unit->position.y - position->y);
+        distance[2] = __builtin_fabsf(x1_nearDir(goal[2], rotation->z));
         if (distance[2] <= __builtin_fabsf(step[2])) {
             rotation->z = goal[2];
             sequence->state &= ~MAP_SEQ_ROTATE_Z;
@@ -244,10 +244,10 @@ void SEQ_rotateUnit(MapUnitRecord *unit) {
 }
 
 /* Steps each scale axis toward its goal over its track duration. */
-void SEQ_scaleUnit(MapUnitRecord *unit) {
-    MapUnitGroupSequenceEntry *sequence = &unitSequence[unit->slot];
+void x1_SEQ_scaleUnit(MapUnitRecord *unit) {
+    MapUnitGroupSequenceEntry *sequence = &x1_unitSequence[unit->slot];
     MapUnitScaleTrack *track = &sequence->scale;
-    float *start = track->start;
+    float *x1_start = track->x1_start;
     float *goal = track->goal;
     float *step = track->step;
     Vector4 *scale = &unit->scale;
@@ -259,9 +259,9 @@ void SEQ_scaleUnit(MapUnitRecord *unit) {
      */
     if ((sequence->flags & 0x20) == 0) {
         if (sequence->state & 0x20) {
-            start[0] = scale->x;
+            x1_start[0] = scale->x;
             if (track->duration[0] > 0)
-                step[0] = (goal[0] - start[0]) * (1.0f / track->duration[0]);
+                step[0] = (goal[0] - x1_start[0]) * (1.0f / track->duration[0]);
             sequence->flags |= 0x20;
             sequence->frameCounter = 0;
         } else {
@@ -271,9 +271,9 @@ void SEQ_scaleUnit(MapUnitRecord *unit) {
     }
     if ((sequence->flags & 0x40) == 0) {
         if (sequence->state & 0x40) {
-            start[1] = scale->y;
+            x1_start[1] = scale->y;
             if (track->duration[1] > 0)
-                step[1] = (goal[1] - start[1]) * (1.0f / track->duration[1]);
+                step[1] = (goal[1] - x1_start[1]) * (1.0f / track->duration[1]);
             sequence->flags |= 0x40;
             sequence->frameCounter = 0;
         } else {
@@ -283,9 +283,9 @@ void SEQ_scaleUnit(MapUnitRecord *unit) {
     }
     if ((sequence->flags & 0x80) == 0) {
         if (sequence->state & 0x80) {
-            start[2] = scale->z;
+            x1_start[2] = scale->z;
             if (track->duration[2] > 0)
-                step[2] = (goal[2] - start[2]) * (1.0f / track->duration[2]);
+                step[2] = (goal[2] - x1_start[2]) * (1.0f / track->duration[2]);
             sequence->flags |= 0x80;
             sequence->frameCounter = 0;
         } else {
@@ -328,8 +328,8 @@ void SEQ_scaleUnit(MapUnitRecord *unit) {
  * Samples the rotation spline for the current frame and stores the angles in
  * radians.
  */
-void SEQ_rotateUnitSPL(MapUnitRecord *unit) {
-    MapUnitGroupSequenceEntry *sequence = &unitSequence[unit->slot];
+void x1_SEQ_rotateUnitSPL(MapUnitRecord *unit) {
+    MapUnitGroupSequenceEntry *sequence = &x1_unitSequence[unit->slot];
     MapUnitSplineTrack *track = &sequence->rotation.spline;
     void *spline = track->spline;
     float sample[3];
@@ -339,7 +339,7 @@ void SEQ_rotateUnitSPL(MapUnitRecord *unit) {
         track->frame = 0;
     }
 
-    SPL_getValueXYZ(sample, spline, (float)track->frame);
+    x1_SPL_getValueXYZ(sample, spline, (float)track->frame);
 
     unit->rotation.x = sample[0] / 180.0f * 3.1415927f;
     unit->rotation.y = sample[1] / 180.0f * 3.1415927f;
@@ -351,8 +351,8 @@ void SEQ_rotateUnitSPL(MapUnitRecord *unit) {
 }
 
 /* Samples the scale spline for the current frame and stores the scale. */
-void SEQ_scaleUnitSPL(MapUnitRecord *unit) {
-    MapUnitGroupSequenceEntry *sequence = &unitSequence[unit->slot];
+void x1_SEQ_scaleUnitSPL(MapUnitRecord *unit) {
+    MapUnitGroupSequenceEntry *sequence = &x1_unitSequence[unit->slot];
     MapUnitScaleTrack *track = &sequence->scale;
     void *spline = track->spline;
     float sample[3];
@@ -362,7 +362,7 @@ void SEQ_scaleUnitSPL(MapUnitRecord *unit) {
         track->frame = 0;
     }
 
-    SPL_getValueXYZ(sample, spline, (float)track->frame);
+    x1_SPL_getValueXYZ(sample, spline, (float)track->frame);
 
     unit->scale.x = sample[0];
     unit->scale.y = sample[1];
@@ -378,8 +378,8 @@ void SEQ_scaleUnitSPL(MapUnitRecord *unit) {
  * sample. Faces the unit along the path when the move track asks for it and no
  * Y rotation track is running.
  */
-void SEQ_moveUnitSPL(MapUnitRecord *unit) {
-    MapUnitGroupSequenceEntry *sequence = &unitSequence[unit->slot];
+void x1_SEQ_moveUnitSPL(MapUnitRecord *unit) {
+    MapUnitGroupSequenceEntry *sequence = &x1_unitSequence[unit->slot];
     MapUnitSplineTrack *track = &sequence->move.spline;
     void *spline = track->spline;
     float sample[3];
@@ -389,11 +389,11 @@ void SEQ_moveUnitSPL(MapUnitRecord *unit) {
         track->frame = 0;
     }
 
-    SPL_getValueXYZ(sample, spline, (float)track->frame);
+    x1_SPL_getValueXYZ(sample, spline, (float)track->frame);
 
     if ((sequence->state & MAP_SEQ_ROTATE_Y) == 0) {
         if (track->flags & 0x10)
-            unit->rotation.y = xglAtan2(sample[0] - unit->position.x, sample[2] - unit->position.z);
+            unit->rotation.y = x1_xglAtan2(sample[0] - unit->position.x, sample[2] - unit->position.z);
     }
 
     track->frame++;
@@ -408,12 +408,12 @@ void SEQ_moveUnitSPL(MapUnitRecord *unit) {
  * Walks the unit toward its followed unit at the track step, turning to face
  * it, and ends the move when it gets close to that unit.
  */
-void SEQ_moveUnitChr(MapUnitRecord *unit) {
+void x1_SEQ_moveUnitChr(MapUnitRecord *unit) {
     Vector4 *position = &unit->position;
     Vector4 *rotation = &unit->rotation;
-    MapUnitGroupSequenceEntry *sequence = &unitSequence[unit->slot];
+    MapUnitGroupSequenceEntry *sequence = &x1_unitSequence[unit->slot];
     MapUnitWalkTrack *track = &sequence->move.walk;
-    Vector4 *start = &track->start;
+    Vector4 *x1_start = &track->x1_start;
     float *step = &track->destination.w;
     Vector4 *target = &track->followed->position;
     float yaw;
@@ -422,22 +422,22 @@ void SEQ_moveUnitChr(MapUnitRecord *unit) {
 
     if ((sequence->flags & 0x1) == 0) {
         sequence->flags |= 0x1;
-        start->x = position->x;
-        start->y = position->y;
-        start->z = position->z;
+        x1_start->x = position->x;
+        x1_start->y = position->y;
+        x1_start->z = position->z;
         if (track->frames > 0) {
             float inverse = 1.0f / track->frames;
 
-            velocity.x = (target->x - start->x) * inverse;
-            velocity.z = (target->z - start->z) * inverse;
+            velocity.x = (target->x - x1_start->x) * inverse;
+            velocity.z = (target->z - x1_start->z) * inverse;
             velocity.y = 0.0f;
-            xglVectorLength(step, &velocity);
+            x1_xglVectorLength(step, &velocity);
         }
-        xglAtan2(target->x - position->x, target->z - position->z);
+        x1_xglAtan2(target->x - position->x, target->z - position->z);
         sequence->frameCounter = 0;
     }
 
-    yaw = xglAtan2(target->x - position->x, target->z - position->z);
+    yaw = x1_xglAtan2(target->x - position->x, target->z - position->z);
     if ((sequence->state & MAP_SEQ_ROTATE_Y) == 0)
         rotation->y = yaw;
 
@@ -450,8 +450,8 @@ void SEQ_moveUnitChr(MapUnitRecord *unit) {
         if ((sequence->state & ~0x10) == 0)
             sequence->state = 0;
     } else {
-        position->x += xglSin(yaw) * *step;
-        position->z += xglCos(yaw) * *step;
+        position->x += x1_xglSin(yaw) * *step;
+        position->z += x1_xglCos(yaw) * *step;
         sequence->frameCounter++;
     }
 }
@@ -460,12 +460,12 @@ void SEQ_moveUnitChr(MapUnitRecord *unit) {
  * Walks the unit toward the track destination in the XZ plane at the track
  * step, and ends the move when it is within one step.
  */
-void SEQ_moveUnitXZ(MapUnitRecord *unit) {
+void x1_SEQ_moveUnitXZ(MapUnitRecord *unit) {
     Vector4 *position = &unit->position;
     Vector4 *rotation = &unit->rotation;
-    MapUnitGroupSequenceEntry *sequence = &unitSequence[unit->slot];
+    MapUnitGroupSequenceEntry *sequence = &x1_unitSequence[unit->slot];
     MapUnitWalkTrack *track = &sequence->move.walk;
-    Vector4 *start = &track->start;
+    Vector4 *x1_start = &track->x1_start;
     Vector4 *target = &track->destination;
     float *step = &track->destination.w;
     float yaw;
@@ -474,22 +474,22 @@ void SEQ_moveUnitXZ(MapUnitRecord *unit) {
 
     if ((sequence->flags & 0x1) == 0) {
         sequence->flags |= 0x1;
-        start->x = position->x;
-        start->y = position->y;
-        start->z = position->z;
+        x1_start->x = position->x;
+        x1_start->y = position->y;
+        x1_start->z = position->z;
         if (track->frames > 0) {
             float inverse = 1.0f / track->frames;
 
-            velocity.x = (target->x - start->x) * inverse;
+            velocity.x = (target->x - x1_start->x) * inverse;
             velocity.y = 0.0f;
-            velocity.z = (target->z - start->z) * inverse;
-            xglVectorLength(step, &velocity);
-            xglAtan2(target->x - position->x, target->z - position->z);
+            velocity.z = (target->z - x1_start->z) * inverse;
+            x1_xglVectorLength(step, &velocity);
+            x1_xglAtan2(target->x - position->x, target->z - position->z);
         }
         sequence->frameCounter = 0;
     }
 
-    yaw = xglAtan2(target->x - position->x, target->z - position->z);
+    yaw = x1_xglAtan2(target->x - position->x, target->z - position->z);
     if ((sequence->state & MAP_SEQ_ROTATE_Y) == 0)
         rotation->y = yaw;
 
@@ -502,8 +502,8 @@ void SEQ_moveUnitXZ(MapUnitRecord *unit) {
         if ((sequence->state & ~0x10) == 0)
             sequence->state = 0;
     }
-    position->x += xglSin(yaw) * *step;
-    position->z += xglCos(yaw) * *step;
+    position->x += x1_xglSin(yaw) * *step;
+    position->z += x1_xglCos(yaw) * *step;
     sequence->frameCounter++;
 }
 
@@ -511,14 +511,14 @@ void SEQ_moveUnitXZ(MapUnitRecord *unit) {
  * Starts the motion track on the first call. Clears the sequence state when
  * only the motion bit remains and the animation has flag 0x1000.
  */
-void SEQ_motionUnit(MapUnitMotionRecord *unit) {
-    MapUnitGroupSequenceEntry *sequence = &unitSequence[unit->serial];
+void x1_SEQ_motionUnit(MapUnitMotionRecord *unit) {
+    MapUnitGroupSequenceEntry *sequence = &x1_unitSequence[unit->serial];
     MapUnitMotionTrack *track = &sequence->motion;
     MapUnitAnmState *anim = &unit->anim;
 
     if ((sequence->flags & 0x10) == 0) {
         sequence->flags |= 0x10;
-        MAP_setUnitMotion(unit, track->motion);
+        x1_MAP_setUnitMotion(unit, track->motion);
         anim->flags = track->flags;
         if (track->loopStart >= 0) {
             float loop_start = track->loopStart * 0.033333335f;
@@ -537,26 +537,26 @@ void SEQ_motionUnit(MapUnitMotionRecord *unit) {
     }
 }
 
-void MAP_setUnitMotion(MapUnitMotionRecord *unit, int motionId) {
+void x1_MAP_setUnitMotion(MapUnitMotionRecord *unit, int motionId) {
     unit->anim.motionId = (short)motionId;
-    ANM_resetDefault(&unit->anim, unit->animResetParam);
+    x1_ANM_resetDefault(&unit->anim, unit->animResetParam);
 }
 
-void MAP_updateUnitMotion(void) {}
+void x1_MAP_updateUnitMotion(void) {}
 
 /*
  * Calls callback with the flags of every unit whose sequence entry belongs to
  * group. Returns 0.
  */
-int MAP_callUnitGroup(int group, void (*callback)(int *)) {
+int x1_MAP_callUnitGroup(int group, void (*callback)(int *)) {
     MapUnitGroupSequenceEntry *sequence_entry;
     int index;
 
     if (callback != 0) {
         for (index = 0; index < 64; index++) {
-            sequence_entry = &unitSequence[index];
+            sequence_entry = &x1_unitSequence[index];
             if (sequence_entry->group == group) {
-                callback(&MapUnit[index].flags);
+                callback(&x1_MapUnit[index].flags);
             }
         }
     }
@@ -567,11 +567,11 @@ int MAP_callUnitGroup(int group, void (*callback)(int *)) {
  * Rebuilds the unit transform, advances its motion and copies the play time
  * into the animation.
  */
-void MAP_updateUnitMPack(MapUnitMotionRecord *unit) {
-    Play *play = PLAY_getCurrent();
+void x1_MAP_updateUnitMPack(MapUnitMotionRecord *unit) {
+    Play *play = x1_PLAY_getCurrent();
 
     MAP_BUILD_UNIT_TRANSFORM(unit);
-    SEQ_motionUnit(unit);
+    x1_SEQ_motionUnit(unit);
 
     /* Play.currentTime is the float at +0x44. */
     unit->anim.motionTime = play->currentTime;
@@ -582,11 +582,11 @@ void MAP_updateUnitMPack(MapUnitMotionRecord *unit) {
  * running, snaps the unit to the ground when flagged, and rebuilds the
  * transform.
  */
-void MAP_updateUnitSequence(MapUnitRecord *unit) {
+void x1_MAP_updateUnitSequence(MapUnitRecord *unit) {
     MapUnitGroupSequenceEntry *sequence_entry;
     int callback_index;
 
-    sequence_entry = &unitSequence[unit->slot];
+    sequence_entry = &x1_unitSequence[unit->slot];
     for (callback_index = 0; callback_index < 4; callback_index++) {
         if (sequence_entry->update_callbacks[callback_index] != 0) {
             sequence_entry->update_callbacks[callback_index](unit);
@@ -603,7 +603,7 @@ void MAP_updateUnitSequence(MapUnitRecord *unit) {
     }
 
     if (unit->flags & MAP_UNIT_FOLLOW_GROUND) {
-        float ground_height = UnduGet(unit->position.x, unit->position.z);
+        float ground_height = x1_UnduGet(unit->position.x, unit->position.z);
 
         if (ground_height != GROUND_HEIGHT_NONE) {
             unit->position.y = ground_height;
@@ -614,27 +614,27 @@ void MAP_updateUnitSequence(MapUnitRecord *unit) {
 }
 
 /* Snaps the unit to the ground when flagged, then rebuilds its transform. */
-void MAP_updateUnitDefault(MapUnitRecord *unit) {
+void x1_MAP_updateUnitDefault(MapUnitRecord *unit) {
     if (unit->flags & MAP_UNIT_FOLLOW_GROUND) {
-        float undulation = UnduGet(unit->position.x, unit->position.z);
+        float undulation = x1_UnduGet(unit->position.x, unit->position.z);
 
         if (undulation != GROUND_HEIGHT_NONE)
             unit->position.y = undulation;
     }
 
-    xglMatrixStackUnit();
-    xglMatrixStackTrans(&unit->position.x);
-    xglMatrixStackRotX(unit->rotation.x);
-    xglMatrixStackRotY(unit->rotation.y);
-    xglMatrixStackRotZ(unit->rotation.z);
-    xglMatrixStackScale(&unit->scale.x);
-    xglMatrixStackSave(unit->matrix);
+    x1_xglMatrixStackUnit();
+    x1_xglMatrixStackTrans(&unit->position.x);
+    x1_xglMatrixStackRotX(unit->rotation.x);
+    x1_xglMatrixStackRotY(unit->rotation.y);
+    x1_xglMatrixStackRotZ(unit->rotation.z);
+    x1_xglMatrixStackScale(&unit->scale.x);
+    x1_xglMatrixStackSave(unit->matrix);
 }
 
 /* Resets all 64 sequence entries and unit records to their defaults. */
-void MAP_initUnitSequance(void) {
-    MapUnitGroupEntry *unit = MapUnit;
-    MapUnitGroupSequenceEntry *sequence = unitSequence;
+void x1_MAP_initUnitSequance(void) {
+    MapUnitGroupEntry *unit = x1_MapUnit;
+    MapUnitGroupSequenceEntry *sequence = x1_unitSequence;
     int remaining = 63;
 
     do {
@@ -660,7 +660,7 @@ void MAP_initUnitSequance(void) {
         unit->flags = 0;
         unit->serialFlags = 0;
         unit->animationIndex = 0;
-        unit->update = MAP_updateUnitDefault;
+        unit->update = x1_MAP_updateUnitDefault;
         unit++;
     } while (remaining >= 0);
 }
@@ -670,12 +670,12 @@ void MAP_initUnitSequance(void) {
  * Without a resource model, saves its matrix into its part slot of the display
  * model.
  */
-void MAP_updateUnitPartsSequence(MapUnitRecord *unit) {
+void x1_MAP_updateUnitPartsSequence(MapUnitRecord *unit) {
     MapUnitGroupSequenceEntry *sequence_entry;
     MapPartsDisplay *display;
     int callback_index;
 
-    sequence_entry = &unitSequence[unit->slot];
+    sequence_entry = &x1_unitSequence[unit->slot];
     for (callback_index = 0; callback_index < 4; callback_index++) {
         if (sequence_entry->update_callbacks[callback_index] != 0) {
             sequence_entry->update_callbacks[callback_index](unit);
@@ -692,22 +692,22 @@ void MAP_updateUnitPartsSequence(MapUnitRecord *unit) {
     }
 
     if (unit->flags & MAP_UNIT_FOLLOW_GROUND) {
-        unit->position.y = UnduGet(unit->position.x, unit->position.z);
+        unit->position.y = x1_UnduGet(unit->position.x, unit->position.z);
     }
 
     if (unit->resourceModel == 0) {
-        display = GameLoopState.display;
+        display = x1_GameLoopState.display;
         if (display != 0 && display->model != 0) {
             Matrix4 *matrices = (Matrix4 *)((unsigned char *)display->model + display->model->matrixOffset);
 
-            xglMatrixStackUnit();
-            xglMatrixStackTrans(&unit->position.x);
-            xglMatrixStackRotX(unit->rotation.x);
-            xglMatrixStackRotY(unit->rotation.y);
-            xglMatrixStackRotZ(unit->rotation.z);
-            xglMatrixStackScale(&unit->scale.x);
+            x1_xglMatrixStackUnit();
+            x1_xglMatrixStackTrans(&unit->position.x);
+            x1_xglMatrixStackRotX(unit->rotation.x);
+            x1_xglMatrixStackRotY(unit->rotation.y);
+            x1_xglMatrixStackRotZ(unit->rotation.z);
+            x1_xglMatrixStackScale(&unit->scale.x);
             if (display->model->partCount > unit->partIndex) {
-                xglMatrixStackSave(matrices[unit->partIndex]);
+                x1_xglMatrixStackSave(matrices[unit->partIndex]);
             }
         }
     }
@@ -717,12 +717,12 @@ void MAP_updateUnitPartsSequence(MapUnitRecord *unit) {
  * Like MAP_updateUnitPartsSequence, but builds the part matrix about the
  * sequence pivot in the axis selected by axis_w.
  */
-void MAP_updateUnitPartsSequence2(MapUnitRecord *unit) {
+void x1_MAP_updateUnitPartsSequence2(MapUnitRecord *unit) {
     MapUnitGroupSequenceEntry *sequence_entry;
     MapPartsDisplay *display;
     int callback_index;
 
-    sequence_entry = &unitSequence[unit->slot];
+    sequence_entry = &x1_unitSequence[unit->slot];
     for (callback_index = 0; callback_index < 4; callback_index++) {
         if (sequence_entry->update_callbacks[callback_index] != 0) {
             sequence_entry->update_callbacks[callback_index](unit);
@@ -739,11 +739,11 @@ void MAP_updateUnitPartsSequence2(MapUnitRecord *unit) {
     }
 
     if (unit->flags & MAP_UNIT_FOLLOW_GROUND) {
-        unit->position.y = UnduGet(unit->position.x, unit->position.z);
+        unit->position.y = x1_UnduGet(unit->position.x, unit->position.z);
     }
 
     if (unit->resourceModel == 0) {
-        display = GameLoopState.display;
+        display = x1_GameLoopState.display;
         if (display != 0 && display->model != 0) {
             Matrix4 *matrices = (Matrix4 *)((unsigned char *)display->model + display->model->matrixOffset);
             Matrix4 local;
@@ -764,15 +764,15 @@ void MAP_updateUnitPartsSequence2(MapUnitRecord *unit) {
             local[3][1] = 0.0f;
             local[3][2] = 0.0f;
             switch ((int)sequence_entry->axis_w) {
-            case 1: alignXAxis(&sequence_entry->axis_x, aligned); break;
-            case 2: alignYAxis(&sequence_entry->axis_x, aligned); break;
-            case 3: alignZAxis(&sequence_entry->axis_x, aligned); break;
+            case 1: x1_alignXAxis(&sequence_entry->axis_x, aligned); break;
+            case 2: x1_alignYAxis(&sequence_entry->axis_x, aligned); break;
+            case 3: x1_alignZAxis(&sequence_entry->axis_x, aligned); break;
             }
-            xglMatrixStackLoad(aligned);
-            xglMatrixStackReverse();
-            xglMatrixStackSave(inverse);
-            xglMatrixStackLoad(aligned);
-            xglMatrixStackMul(local);
+            x1_xglMatrixStackLoad(aligned);
+            x1_xglMatrixStackReverse();
+            x1_xglMatrixStackSave(inverse);
+            x1_xglMatrixStackLoad(aligned);
+            x1_xglMatrixStackMul(local);
             Vu0SubVector(&delta, &sequence_entry->pivot_x, unit->matrix[3]);
             rot_x = unit->rotation.x;
             rot_y = unit->rotation.y;
@@ -800,17 +800,17 @@ void MAP_updateUnitPartsSequence2(MapUnitRecord *unit) {
             /*
              * Compose the part matrix about the pivot, then save it to local.
              */
-            xglMatrixStackUnit();
-            xglMatrixStackTrans(&centre.x);
-            xglMatrixStackMul(inverse);
-            xglMatrixStackRotX(angles.x);
-            xglMatrixStackRotY(angles.y);
-            xglMatrixStackRotZ(angles.z);
-            xglMatrixStackScale(&unit->scale.x);
-            xglMatrixStackMul(local);
-            xglMatrixStackMul(aligned);
-            xglMatrixStackTrans(&negated.x);
-            xglMatrixStackSave(local);
+            x1_xglMatrixStackUnit();
+            x1_xglMatrixStackTrans(&centre.x);
+            x1_xglMatrixStackMul(inverse);
+            x1_xglMatrixStackRotX(angles.x);
+            x1_xglMatrixStackRotY(angles.y);
+            x1_xglMatrixStackRotZ(angles.z);
+            x1_xglMatrixStackScale(&unit->scale.x);
+            x1_xglMatrixStackMul(local);
+            x1_xglMatrixStackMul(aligned);
+            x1_xglMatrixStackTrans(&negated.x);
+            x1_xglMatrixStackSave(local);
             /* Fold the rotated unit position into the translation row. */
             angles.x =
                 unit->position.x * inverse[0][0] + unit->position.y * inverse[1][0] + unit->position.z * inverse[2][0];

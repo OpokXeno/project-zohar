@@ -79,90 +79,90 @@ typedef struct CullingMapNameSource {
  */
 extern s32 cullingExistFlag[];
 
-extern int g_aSubWindow[SUB_WINDOW_COUNT];
-extern const char cullingMapVok03Name[16];
-extern const char cullingMapVok04Name[16];
-extern const char cullingMapVok07Name[16];
-extern const char cullingMapVok10Name[16];
-extern const char cullingMapVok11Name[16];
-extern const char cullingMapVok12Name[16];
-extern const char cullingMapVok12bName[16];
-extern const char cullingMapPro02Name[16];
-extern const char cullingMapEls10Name[16];
-extern const char cullingMapEls09Name[16];
-extern const char cullingMapEls02Name[16];
-extern const char cullingMapEls02bName[16];
-extern const char cullingMapEls03Name[16];
-extern const char cullingMapEls04Name[16];
-extern const char cullingMapEls04bName[16];
-extern const char cullingMapEls01Name[16];
-extern const char cullingMapVok24Name[16];
-extern const char cullingMapDyu01Name[16];
-extern const char cullingMapKou01Name[16];
-extern const char cullingMapKou04Name[16];
-extern const char cullingMapKou05Name[16];
-extern const char cullingMapDyu16Name[16];
-extern const char cullingMapDyu15Name[16];
-extern const char cullingMapDyu13Name[16];
-extern const char cullingMapDyu12Name[16];
-extern const char cullingMapDyu10Name[16];
-extern const char cullingMapDyu07Name[16];
-extern const char cullingMapDyu04Name[16];
-extern const char cullingMapKuk02Name[16];
-extern const char cullingMapKuk11Name[16];
-extern const char cullingMapKuk12Name[16];
-extern const char cullingMapKuk16Name[16];
-extern const char cullingMapGnu06Name[16];
-extern const char cullingMapGnu05Name[16];
-extern const char cullingMapGnu04Name[16];
-extern const char cullingMapGnu03Name[16];
-extern const char cullingMapGnu02Name[16];
-extern const char cullingMapGnu01Name[16];
-extern const char cullingMapVok13bName[16];
-extern const char cullingMapVok13Name[16];
-extern const char cullingMapGnk02Name[16];
-extern const char cullingMapGnk21Name[16];
-extern const char cullingMapGnk20Name[16];
-extern const char cullingMapGnk18Name[16];
-extern const char cullingMapGnk15Name[16];
-extern const char cullingMapGnk14Name[16];
-extern const char cullingMapGnk13Name[16];
-extern const char cullingMapGnk12Name[16];
-extern const char cullingMapGnk11Name[16];
-extern const char cullingMapGnk10Name[16];
-extern const char cullingMapGnk09Name[16];
-extern const char cullingMapGnk04Name[16];
-extern const char cullingMapUta17Name[16];
-extern const char cullingMapUta13Name[16];
-extern const char cullingMapUta08Name[16];
-extern const char cullingMapUta07Name[16];
-extern const char cullingMapUta06Name[16];
-extern const char cullingMapUta05Name[16];
-extern const char cullingMapUta04Name[16];
-extern const char cullingMapUta03Name[16];
-extern const char cullingMapKas20Name[16];
-extern const char cullingMapKas19Name[16];
-extern const char cullingMapKas18Name[16];
-extern const char cullingMapKas13Name[16];
-extern const char cullingMapKas12Name[16];
-extern const char cullingMapKas04Name[16];
-extern const char cullingMapKas31Name[16];
-extern const char cullingMapUtk04Name[16];
-extern const char cullingMapUtk05Name[16];
-extern const DoublewordAlignedVector4 cullingForwardAxisVector;
-extern const DoublewordAlignedVector4 cullingCornerLowerLeftVector;
-extern const DoublewordAlignedVector4 cullingCornerLowerRightVector;
-extern const DoublewordAlignedVector4 cullingCornerUpperRightVector;
-extern const DoublewordAlignedVector4 cullingCornerUpperLeftVector;
+extern int x1_g_aSubWindow[SUB_WINDOW_COUNT];
+extern const char x1_cullingMapVok03Name[16];
+extern const char x1_cullingMapVok04Name[16];
+extern const char x1_cullingMapVok07Name[16];
+extern const char x1_cullingMapVok10Name[16];
+extern const char x1_cullingMapVok11Name[16];
+extern const char x1_cullingMapVok12Name[16];
+extern const char x1_cullingMapVok12bName[16];
+extern const char x1_cullingMapPro02Name[16];
+extern const char x1_cullingMapEls10Name[16];
+extern const char x1_cullingMapEls09Name[16];
+extern const char x1_cullingMapEls02Name[16];
+extern const char x1_cullingMapEls02bName[16];
+extern const char x1_cullingMapEls03Name[16];
+extern const char x1_cullingMapEls04Name[16];
+extern const char x1_cullingMapEls04bName[16];
+extern const char x1_cullingMapEls01Name[16];
+extern const char x1_cullingMapVok24Name[16];
+extern const char x1_cullingMapDyu01Name[16];
+extern const char x1_cullingMapKou01Name[16];
+extern const char x1_cullingMapKou04Name[16];
+extern const char x1_cullingMapKou05Name[16];
+extern const char x1_cullingMapDyu16Name[16];
+extern const char x1_cullingMapDyu15Name[16];
+extern const char x1_cullingMapDyu13Name[16];
+extern const char x1_cullingMapDyu12Name[16];
+extern const char x1_cullingMapDyu10Name[16];
+extern const char x1_cullingMapDyu07Name[16];
+extern const char x1_cullingMapDyu04Name[16];
+extern const char x1_cullingMapKuk02Name[16];
+extern const char x1_cullingMapKuk11Name[16];
+extern const char x1_cullingMapKuk12Name[16];
+extern const char x1_cullingMapKuk16Name[16];
+extern const char x1_cullingMapGnu06Name[16];
+extern const char x1_cullingMapGnu05Name[16];
+extern const char x1_cullingMapGnu04Name[16];
+extern const char x1_cullingMapGnu03Name[16];
+extern const char x1_cullingMapGnu02Name[16];
+extern const char x1_cullingMapGnu01Name[16];
+extern const char x1_cullingMapVok13bName[16];
+extern const char x1_cullingMapVok13Name[16];
+extern const char x1_cullingMapGnk02Name[16];
+extern const char x1_cullingMapGnk21Name[16];
+extern const char x1_cullingMapGnk20Name[16];
+extern const char x1_cullingMapGnk18Name[16];
+extern const char x1_cullingMapGnk15Name[16];
+extern const char x1_cullingMapGnk14Name[16];
+extern const char x1_cullingMapGnk13Name[16];
+extern const char x1_cullingMapGnk12Name[16];
+extern const char x1_cullingMapGnk11Name[16];
+extern const char x1_cullingMapGnk10Name[16];
+extern const char x1_cullingMapGnk09Name[16];
+extern const char x1_cullingMapGnk04Name[16];
+extern const char x1_cullingMapUta17Name[16];
+extern const char x1_cullingMapUta13Name[16];
+extern const char x1_cullingMapUta08Name[16];
+extern const char x1_cullingMapUta07Name[16];
+extern const char x1_cullingMapUta06Name[16];
+extern const char x1_cullingMapUta05Name[16];
+extern const char x1_cullingMapUta04Name[16];
+extern const char x1_cullingMapUta03Name[16];
+extern const char x1_cullingMapKas20Name[16];
+extern const char x1_cullingMapKas19Name[16];
+extern const char x1_cullingMapKas18Name[16];
+extern const char x1_cullingMapKas13Name[16];
+extern const char x1_cullingMapKas12Name[16];
+extern const char x1_cullingMapKas04Name[16];
+extern const char x1_cullingMapKas31Name[16];
+extern const char x1_cullingMapUtk04Name[16];
+extern const char x1_cullingMapUtk05Name[16];
+extern const DoublewordAlignedVector4 x1_cullingForwardAxisVector;
+extern const DoublewordAlignedVector4 x1_cullingCornerLowerLeftVector;
+extern const DoublewordAlignedVector4 x1_cullingCornerLowerRightVector;
+extern const DoublewordAlignedVector4 x1_cullingCornerUpperRightVector;
+extern const DoublewordAlignedVector4 x1_cullingCornerUpperLeftVector;
 
 extern unsigned int strlen(const char *string);
 
-void setup_occlusion(CullingVolume *volume, const StudioCamera *camera);
+void x1_setup_occlusion(CullingVolume *volume, const StudioCamera *camera);
 
 int strcmp(const char *, const char *);
 
 static s32 _ModelCalcClip(const Vector4 *model);
-s32 xglCullingCheck(const StudioCamera *camera, const Vector4 *model);
+s32 x1_xglCullingCheck(const StudioCamera *camera, const Vector4 *model);
 static s32 _ModelCalcClipMat1(const Vector4 *model, const Matrix4 *matrix);
 static s32 _ModelCalcClipMat2(const Vector4 *model, const Matrix4 *matrix1, const Matrix4 *matrix2);
 static const float s_aCullingBase[9];
@@ -344,236 +344,236 @@ static const s32 s_aMapLastUtk05[12] = {23, -1, -1, -1, -1, -1, -1, -1, -1, -1, 
 static const s32 s_aMapLastUtk04[12] = {54, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
 
 static const CullingMapEntry s_aCullingMap[70] = {
-    {cullingMapVok03Name, s_aMapCullingVok03, s_aMapLastVok03, {0, 0, 0, 0}},
-    {cullingMapVok04Name, s_aMapCullingVok04, s_aMapLastVok04, {0, 0, 0, 0}},
-    {cullingMapVok07Name, s_aMapCullingVok07, s_aMapLastVok07, {0, 0, 0, 0}},
-    {cullingMapVok10Name, s_aMapCullingVok10, s_aMapLastVok10, {0, 0, 0, 0}},
-    {cullingMapVok11Name, s_aMapCullingVok11, 0, {0, 0, 0, 0}},
-    {cullingMapVok12Name, s_aMapCullingVok12, s_aMapLastVok12, {0, 0, 0, 0}},
-    {cullingMapVok12bName, s_aMapCullingVok12, s_aMapLastVok12b, {0, 0, 0, 0}},
-    {cullingMapPro02Name, s_aMapCullingPro02, 0, {0, 0, 0, 0}},
-    {cullingMapEls10Name, 0, s_aMapLastEls10, {0, 0, 0, 0}},
-    {cullingMapEls09Name, 0, s_aMapLastEls09, {0, 0, 0, 0}},
-    {cullingMapEls02Name, 0, s_aMapLastEls02, {0, 0, 0, 0}},
-    {cullingMapEls02bName, 0, s_aMapLastEls02b, {0, 0, 0, 0}},
-    {cullingMapEls03Name, 0, s_aMapLastEls03, {0, 0, 0, 0}},
-    {cullingMapEls04Name, 0, s_aMapLastEls04, {0, 0, 0, 0}},
-    {cullingMapEls04bName, 0, s_aMapLastEls04b, {0, 0, 0, 0}},
-    {cullingMapEls01Name, 0, s_aMapLastEls01, {0, 0, 0, 0}},
-    {cullingMapVok24Name, 0, s_aMapLastVok24, {0, 0, 0, 0}},
-    {cullingMapDyu01Name, s_aMapCullingVok11, 0, {0, 0, 0, 0}},
-    {cullingMapKou01Name, s_aMapCullingKou01, s_aMapLastKou01, {0, 0, 0, 0}},
-    {cullingMapKou04Name, 0, s_aMapLastKou04, {0, 0, 0, 0}},
-    {cullingMapKou05Name, 0, s_aMapLastKou05, {0, 0, 0, 0}},
-    {cullingMapDyu16Name, 0, s_aMapLastDyu16, {0, 0, 0, 0}},
-    {cullingMapDyu15Name, 0, s_aMapLastDyu15, {0, 0, 0, 0}},
-    {cullingMapDyu13Name, 0, s_aMapLastDyu13, {0, 0, 0, 0}},
-    {cullingMapDyu12Name, 0, s_aMapLastDyu12, {0, 0, 0, 0}},
-    {cullingMapDyu10Name, 0, s_aMapLastDyu10, {0, 0, 0, 0}},
-    {cullingMapDyu07Name, 0, s_aMapLastDyu07, {0, 0, 0, 0}},
-    {cullingMapDyu04Name, 0, s_aMapLastDyu04, {0, 0, 0, 0}},
-    {cullingMapKuk02Name, 0, s_aMapLastKuk02, {0, 0, 0, 0}},
-    {cullingMapKuk11Name, 0, s_aMapLastKuk11, {0, 0, 0, 0}},
-    {cullingMapKuk12Name, 0, s_aMapLastKuk12, {0, 0, 0, 0}},
-    {cullingMapKuk16Name, 0, s_aMapLastKuk16, {0, 0, 0, 0}},
-    {cullingMapGnu06Name, 0, s_aMapLastGnu06, {0, 0, 0, 0}},
-    {cullingMapGnu05Name, 0, s_aMapLastGnu05, {0, 0, 0, 0}},
-    {cullingMapGnu04Name, 0, s_aMapLastGnu04, {0, 0, 0, 0}},
-    {cullingMapGnu03Name, 0, s_aMapLastGnu03, {0, 0, 0, 0}},
-    {cullingMapGnu02Name, 0, s_aMapLastGnu02, {0, 0, 0, 0}},
-    {cullingMapGnu01Name, 0, s_aMapLastGnu01, {0, 0, 0, 0}},
-    {cullingMapVok13bName, 0, s_aMapLastVok13b, {0, 0, 0, 0}},
-    {cullingMapVok13Name, 0, s_aMapLastVok13, {0, 0, 0, 0}},
-    {cullingMapGnk02Name, 0, s_aMapLastGnk02, {0, 0, 0, 0}},
-    {cullingMapGnk21Name, 0, s_aMapLastGnk21, {0, 0, 0, 0}},
-    {cullingMapGnk20Name, 0, s_aMapLastGnk20, {0, 0, 0, 0}},
-    {cullingMapGnk18Name, 0, s_aMapLastGnk18, {0, 0, 0, 0}},
-    {cullingMapGnk15Name, 0, s_aMapLastGnk15, {0, 0, 0, 0}},
-    {cullingMapGnk14Name, 0, s_aMapLastGnk14, {0, 0, 0, 0}},
-    {cullingMapGnk13Name, 0, s_aMapLastGnk13, {0, 0, 0, 0}},
-    {cullingMapGnk12Name, 0, s_aMapLastGnk12, {0, 0, 0, 0}},
-    {cullingMapGnk11Name, 0, s_aMapLastGnk11, {0, 0, 0, 0}},
-    {cullingMapGnk10Name, 0, s_aMapLastGnk10, {0, 0, 0, 0}},
-    {cullingMapGnk09Name, 0, s_aMapLastGnk09, {0, 0, 0, 0}},
-    {cullingMapGnk04Name, 0, s_aMapLastGnk04, {0, 0, 0, 0}},
-    {cullingMapUta17Name, 0, s_aMapLastUta17, {0, 0, 0, 0}},
-    {cullingMapUta13Name, 0, s_aMapLastUta13, {0, 0, 0, 0}},
-    {cullingMapUta08Name, 0, s_aMapLastUta08, {0, 0, 0, 0}},
-    {cullingMapUta07Name, 0, s_aMapLastUta07, {0, 0, 0, 0}},
-    {cullingMapUta06Name, 0, s_aMapLastUta06, {0, 0, 0, 0}},
-    {cullingMapUta05Name, 0, s_aMapLastUta05, {0, 0, 0, 0}},
-    {cullingMapUta04Name, 0, s_aMapLastUta04, {0, 0, 0, 0}},
-    {cullingMapUta03Name, 0, s_aMapLastUta03, {0, 0, 0, 0}},
-    {cullingMapKas20Name, 0, s_aMapLastKas20, {0, 0, 0, 0}},
-    {cullingMapKas19Name, 0, s_aMapLastKas19, {0, 0, 0, 0}},
-    {cullingMapKas18Name, 0, s_aMapLastKas18, {0, 0, 0, 0}},
-    {cullingMapKas13Name, 0, s_aMapLastKas13, {0, 0, 0, 0}},
-    {cullingMapKas12Name, 0, s_aMapLastKas12, {0, 0, 0, 0}},
-    {cullingMapKas04Name, 0, s_aMapLastKas04, {0, 0, 0, 0}},
-    {cullingMapKas31Name, 0, s_aMapLastKas31, {0, 0, 0, 0}},
-    {cullingMapUtk04Name, 0, s_aMapLastUtk04, {0, 0, 0, 0}},
-    {cullingMapUtk05Name, 0, s_aMapLastUtk05, {0, 0, 0, 0}},
-    {nmlEmptyName, 0, 0, {0, 0, 0, 0}},
+    {x1_cullingMapVok03Name, s_aMapCullingVok03, s_aMapLastVok03, {0, 0, 0, 0}},
+    {x1_cullingMapVok04Name, s_aMapCullingVok04, s_aMapLastVok04, {0, 0, 0, 0}},
+    {x1_cullingMapVok07Name, s_aMapCullingVok07, s_aMapLastVok07, {0, 0, 0, 0}},
+    {x1_cullingMapVok10Name, s_aMapCullingVok10, s_aMapLastVok10, {0, 0, 0, 0}},
+    {x1_cullingMapVok11Name, s_aMapCullingVok11, 0, {0, 0, 0, 0}},
+    {x1_cullingMapVok12Name, s_aMapCullingVok12, s_aMapLastVok12, {0, 0, 0, 0}},
+    {x1_cullingMapVok12bName, s_aMapCullingVok12, s_aMapLastVok12b, {0, 0, 0, 0}},
+    {x1_cullingMapPro02Name, s_aMapCullingPro02, 0, {0, 0, 0, 0}},
+    {x1_cullingMapEls10Name, 0, s_aMapLastEls10, {0, 0, 0, 0}},
+    {x1_cullingMapEls09Name, 0, s_aMapLastEls09, {0, 0, 0, 0}},
+    {x1_cullingMapEls02Name, 0, s_aMapLastEls02, {0, 0, 0, 0}},
+    {x1_cullingMapEls02bName, 0, s_aMapLastEls02b, {0, 0, 0, 0}},
+    {x1_cullingMapEls03Name, 0, s_aMapLastEls03, {0, 0, 0, 0}},
+    {x1_cullingMapEls04Name, 0, s_aMapLastEls04, {0, 0, 0, 0}},
+    {x1_cullingMapEls04bName, 0, s_aMapLastEls04b, {0, 0, 0, 0}},
+    {x1_cullingMapEls01Name, 0, s_aMapLastEls01, {0, 0, 0, 0}},
+    {x1_cullingMapVok24Name, 0, s_aMapLastVok24, {0, 0, 0, 0}},
+    {x1_cullingMapDyu01Name, s_aMapCullingVok11, 0, {0, 0, 0, 0}},
+    {x1_cullingMapKou01Name, s_aMapCullingKou01, s_aMapLastKou01, {0, 0, 0, 0}},
+    {x1_cullingMapKou04Name, 0, s_aMapLastKou04, {0, 0, 0, 0}},
+    {x1_cullingMapKou05Name, 0, s_aMapLastKou05, {0, 0, 0, 0}},
+    {x1_cullingMapDyu16Name, 0, s_aMapLastDyu16, {0, 0, 0, 0}},
+    {x1_cullingMapDyu15Name, 0, s_aMapLastDyu15, {0, 0, 0, 0}},
+    {x1_cullingMapDyu13Name, 0, s_aMapLastDyu13, {0, 0, 0, 0}},
+    {x1_cullingMapDyu12Name, 0, s_aMapLastDyu12, {0, 0, 0, 0}},
+    {x1_cullingMapDyu10Name, 0, s_aMapLastDyu10, {0, 0, 0, 0}},
+    {x1_cullingMapDyu07Name, 0, s_aMapLastDyu07, {0, 0, 0, 0}},
+    {x1_cullingMapDyu04Name, 0, s_aMapLastDyu04, {0, 0, 0, 0}},
+    {x1_cullingMapKuk02Name, 0, s_aMapLastKuk02, {0, 0, 0, 0}},
+    {x1_cullingMapKuk11Name, 0, s_aMapLastKuk11, {0, 0, 0, 0}},
+    {x1_cullingMapKuk12Name, 0, s_aMapLastKuk12, {0, 0, 0, 0}},
+    {x1_cullingMapKuk16Name, 0, s_aMapLastKuk16, {0, 0, 0, 0}},
+    {x1_cullingMapGnu06Name, 0, s_aMapLastGnu06, {0, 0, 0, 0}},
+    {x1_cullingMapGnu05Name, 0, s_aMapLastGnu05, {0, 0, 0, 0}},
+    {x1_cullingMapGnu04Name, 0, s_aMapLastGnu04, {0, 0, 0, 0}},
+    {x1_cullingMapGnu03Name, 0, s_aMapLastGnu03, {0, 0, 0, 0}},
+    {x1_cullingMapGnu02Name, 0, s_aMapLastGnu02, {0, 0, 0, 0}},
+    {x1_cullingMapGnu01Name, 0, s_aMapLastGnu01, {0, 0, 0, 0}},
+    {x1_cullingMapVok13bName, 0, s_aMapLastVok13b, {0, 0, 0, 0}},
+    {x1_cullingMapVok13Name, 0, s_aMapLastVok13, {0, 0, 0, 0}},
+    {x1_cullingMapGnk02Name, 0, s_aMapLastGnk02, {0, 0, 0, 0}},
+    {x1_cullingMapGnk21Name, 0, s_aMapLastGnk21, {0, 0, 0, 0}},
+    {x1_cullingMapGnk20Name, 0, s_aMapLastGnk20, {0, 0, 0, 0}},
+    {x1_cullingMapGnk18Name, 0, s_aMapLastGnk18, {0, 0, 0, 0}},
+    {x1_cullingMapGnk15Name, 0, s_aMapLastGnk15, {0, 0, 0, 0}},
+    {x1_cullingMapGnk14Name, 0, s_aMapLastGnk14, {0, 0, 0, 0}},
+    {x1_cullingMapGnk13Name, 0, s_aMapLastGnk13, {0, 0, 0, 0}},
+    {x1_cullingMapGnk12Name, 0, s_aMapLastGnk12, {0, 0, 0, 0}},
+    {x1_cullingMapGnk11Name, 0, s_aMapLastGnk11, {0, 0, 0, 0}},
+    {x1_cullingMapGnk10Name, 0, s_aMapLastGnk10, {0, 0, 0, 0}},
+    {x1_cullingMapGnk09Name, 0, s_aMapLastGnk09, {0, 0, 0, 0}},
+    {x1_cullingMapGnk04Name, 0, s_aMapLastGnk04, {0, 0, 0, 0}},
+    {x1_cullingMapUta17Name, 0, s_aMapLastUta17, {0, 0, 0, 0}},
+    {x1_cullingMapUta13Name, 0, s_aMapLastUta13, {0, 0, 0, 0}},
+    {x1_cullingMapUta08Name, 0, s_aMapLastUta08, {0, 0, 0, 0}},
+    {x1_cullingMapUta07Name, 0, s_aMapLastUta07, {0, 0, 0, 0}},
+    {x1_cullingMapUta06Name, 0, s_aMapLastUta06, {0, 0, 0, 0}},
+    {x1_cullingMapUta05Name, 0, s_aMapLastUta05, {0, 0, 0, 0}},
+    {x1_cullingMapUta04Name, 0, s_aMapLastUta04, {0, 0, 0, 0}},
+    {x1_cullingMapUta03Name, 0, s_aMapLastUta03, {0, 0, 0, 0}},
+    {x1_cullingMapKas20Name, 0, s_aMapLastKas20, {0, 0, 0, 0}},
+    {x1_cullingMapKas19Name, 0, s_aMapLastKas19, {0, 0, 0, 0}},
+    {x1_cullingMapKas18Name, 0, s_aMapLastKas18, {0, 0, 0, 0}},
+    {x1_cullingMapKas13Name, 0, s_aMapLastKas13, {0, 0, 0, 0}},
+    {x1_cullingMapKas12Name, 0, s_aMapLastKas12, {0, 0, 0, 0}},
+    {x1_cullingMapKas04Name, 0, s_aMapLastKas04, {0, 0, 0, 0}},
+    {x1_cullingMapKas31Name, 0, s_aMapLastKas31, {0, 0, 0, 0}},
+    {x1_cullingMapUtk04Name, 0, s_aMapLastUtk04, {0, 0, 0, 0}},
+    {x1_cullingMapUtk05Name, 0, s_aMapLastUtk05, {0, 0, 0, 0}},
+    {x1_nmlEmptyName, 0, 0, {0, 0, 0, 0}},
 };
 
-const char cullingMapUtk05Name[16] = "MC_UTK05";
+const char x1_cullingMapUtk05Name[16] = "MC_UTK05";
 
-const char cullingMapUtk04Name[16] = "MC_UTK04";
+const char x1_cullingMapUtk04Name[16] = "MC_UTK04";
 
-const char cullingMapKas31Name[16] = "MC_KAS31";
+const char x1_cullingMapKas31Name[16] = "MC_KAS31";
 
-const char cullingMapKas04Name[16] = "MC_KAS04";
+const char x1_cullingMapKas04Name[16] = "MC_KAS04";
 
-const char cullingMapKas12Name[16] = "MC_KAS12";
+const char x1_cullingMapKas12Name[16] = "MC_KAS12";
 
-const char cullingMapKas13Name[16] = "MC_KAS13";
+const char x1_cullingMapKas13Name[16] = "MC_KAS13";
 
-const char cullingMapKas18Name[16] = "MC_KAS18";
+const char x1_cullingMapKas18Name[16] = "MC_KAS18";
 
-const char cullingMapKas19Name[16] = "MC_KAS19";
+const char x1_cullingMapKas19Name[16] = "MC_KAS19";
 
-const char cullingMapKas20Name[16] = "MC_KAS20";
+const char x1_cullingMapKas20Name[16] = "MC_KAS20";
 
-const char cullingMapUta03Name[16] = "MC_UTA03";
+const char x1_cullingMapUta03Name[16] = "MC_UTA03";
 
-const char cullingMapUta04Name[16] = "MC_UTA04";
+const char x1_cullingMapUta04Name[16] = "MC_UTA04";
 
-const char cullingMapUta05Name[16] = "MC_UTA05";
+const char x1_cullingMapUta05Name[16] = "MC_UTA05";
 
-const char cullingMapUta06Name[16] = "MC_UTA06";
+const char x1_cullingMapUta06Name[16] = "MC_UTA06";
 
-const char cullingMapUta07Name[16] = "MC_UTA07";
+const char x1_cullingMapUta07Name[16] = "MC_UTA07";
 
-const char cullingMapUta08Name[16] = "MC_UTA08";
+const char x1_cullingMapUta08Name[16] = "MC_UTA08";
 
-const char cullingMapUta13Name[16] = "MC_UTA13";
+const char x1_cullingMapUta13Name[16] = "MC_UTA13";
 
-const char cullingMapUta17Name[16] = "MC_UTA17";
+const char x1_cullingMapUta17Name[16] = "MC_UTA17";
 
-const char cullingMapGnk04Name[16] = "MC_GNK04";
+const char x1_cullingMapGnk04Name[16] = "MC_GNK04";
 
-const char cullingMapGnk09Name[16] = "MC_GNK09";
+const char x1_cullingMapGnk09Name[16] = "MC_GNK09";
 
-const char cullingMapGnk10Name[16] = "MC_GNK10";
+const char x1_cullingMapGnk10Name[16] = "MC_GNK10";
 
-const char cullingMapGnk11Name[16] = "MC_GNK11";
+const char x1_cullingMapGnk11Name[16] = "MC_GNK11";
 
-const char cullingMapGnk12Name[16] = "MC_GNK12";
+const char x1_cullingMapGnk12Name[16] = "MC_GNK12";
 
-const char cullingMapGnk13Name[16] = "MC_GNK13";
+const char x1_cullingMapGnk13Name[16] = "MC_GNK13";
 
-const char cullingMapGnk14Name[16] = "MC_GNK14";
+const char x1_cullingMapGnk14Name[16] = "MC_GNK14";
 
-const char cullingMapGnk15Name[16] = "MC_GNK15";
+const char x1_cullingMapGnk15Name[16] = "MC_GNK15";
 
-const char cullingMapGnk18Name[16] = "MC_GNK18";
+const char x1_cullingMapGnk18Name[16] = "MC_GNK18";
 
-const char cullingMapGnk20Name[16] = "MC_GNK20";
+const char x1_cullingMapGnk20Name[16] = "MC_GNK20";
 
-const char cullingMapGnk21Name[16] = "MC_GNK21";
+const char x1_cullingMapGnk21Name[16] = "MC_GNK21";
 
-const char cullingMapGnk02Name[16] = "MC_GNK02";
+const char x1_cullingMapGnk02Name[16] = "MC_GNK02";
 
-const char cullingMapVok13Name[16] = "MC_VOK13";
+const char x1_cullingMapVok13Name[16] = "MC_VOK13";
 
-const char cullingMapVok13bName[16] = "MC_VOK13B";
+const char x1_cullingMapVok13bName[16] = "MC_VOK13B";
 
-const char cullingMapGnu01Name[16] = "MC_GNU01";
+const char x1_cullingMapGnu01Name[16] = "MC_GNU01";
 
-const char cullingMapGnu02Name[16] = "MC_GNU02";
+const char x1_cullingMapGnu02Name[16] = "MC_GNU02";
 
-const char cullingMapGnu03Name[16] = "MC_GNU03";
+const char x1_cullingMapGnu03Name[16] = "MC_GNU03";
 
-const char cullingMapGnu04Name[16] = "MC_GNU04";
+const char x1_cullingMapGnu04Name[16] = "MC_GNU04";
 
-const char cullingMapGnu05Name[16] = "MC_GNU05";
+const char x1_cullingMapGnu05Name[16] = "MC_GNU05";
 
-const char cullingMapGnu06Name[16] = "MC_GNU06";
+const char x1_cullingMapGnu06Name[16] = "MC_GNU06";
 
-const char cullingMapKuk16Name[16] = "MC_KUK16";
+const char x1_cullingMapKuk16Name[16] = "MC_KUK16";
 
-const char cullingMapKuk12Name[16] = "MC_KUK12";
+const char x1_cullingMapKuk12Name[16] = "MC_KUK12";
 
-const char cullingMapKuk11Name[16] = "MC_KUK11";
+const char x1_cullingMapKuk11Name[16] = "MC_KUK11";
 
-const char cullingMapKuk02Name[16] = "MC_KUK02";
+const char x1_cullingMapKuk02Name[16] = "MC_KUK02";
 
-const char cullingMapDyu04Name[16] = "Mc_dyu04";
+const char x1_cullingMapDyu04Name[16] = "Mc_dyu04";
 
-const char cullingMapDyu07Name[16] = "MC_DYU07";
+const char x1_cullingMapDyu07Name[16] = "MC_DYU07";
 
-const char cullingMapDyu10Name[16] = "MC_DYU10";
+const char x1_cullingMapDyu10Name[16] = "MC_DYU10";
 
-const char cullingMapDyu12Name[16] = "MC_DYU12";
+const char x1_cullingMapDyu12Name[16] = "MC_DYU12";
 
-const char cullingMapDyu13Name[16] = "MC_DYU13";
+const char x1_cullingMapDyu13Name[16] = "MC_DYU13";
 
-const char cullingMapDyu15Name[16] = "MC_DYU15";
+const char x1_cullingMapDyu15Name[16] = "MC_DYU15";
 
-const char cullingMapDyu16Name[16] = "MC_DYU16";
+const char x1_cullingMapDyu16Name[16] = "MC_DYU16";
 
-const char cullingMapKou05Name[16] = "MC_KOU05";
+const char x1_cullingMapKou05Name[16] = "MC_KOU05";
 
-const char cullingMapKou04Name[16] = "MC_KOU04";
+const char x1_cullingMapKou04Name[16] = "MC_KOU04";
 
-const char cullingMapKou01Name[16] = "MC_KOU01";
+const char x1_cullingMapKou01Name[16] = "MC_KOU01";
 
-const char cullingMapDyu01Name[16] = "MC_DYU01";
+const char x1_cullingMapDyu01Name[16] = "MC_DYU01";
 
-const char cullingMapVok24Name[16] = "MC_VOK24";
+const char x1_cullingMapVok24Name[16] = "MC_VOK24";
 
-const char cullingMapEls01Name[16] = "MC_ELS01";
+const char x1_cullingMapEls01Name[16] = "MC_ELS01";
 
-const char cullingMapEls04bName[16] = "MC_ELS04B";
+const char x1_cullingMapEls04bName[16] = "MC_ELS04B";
 
-const char cullingMapEls04Name[16] = "MC_ELS04";
+const char x1_cullingMapEls04Name[16] = "MC_ELS04";
 
-const char cullingMapEls03Name[16] = "MC_ELS03";
+const char x1_cullingMapEls03Name[16] = "MC_ELS03";
 
-const char cullingMapEls02bName[16] = "MC_ELS02B";
+const char x1_cullingMapEls02bName[16] = "MC_ELS02B";
 
-const char cullingMapEls02Name[16] = "mc_els02";
+const char x1_cullingMapEls02Name[16] = "mc_els02";
 
-const char cullingMapEls09Name[16] = "MC_ELS09";
+const char x1_cullingMapEls09Name[16] = "MC_ELS09";
 
-const char cullingMapEls10Name[16] = "MC_ELS10";
+const char x1_cullingMapEls10Name[16] = "MC_ELS10";
 
-const char cullingMapPro02Name[16] = "MC_PRO02";
+const char x1_cullingMapPro02Name[16] = "MC_PRO02";
 
-const char cullingMapVok12bName[16] = "MC_VOK12b";
+const char x1_cullingMapVok12bName[16] = "MC_VOK12b";
 
-const char cullingMapVok12Name[16] = "mc_vok12";
+const char x1_cullingMapVok12Name[16] = "mc_vok12";
 
-const char cullingMapVok11Name[16] = "MC_VOK11";
+const char x1_cullingMapVok11Name[16] = "MC_VOK11";
 
-const char cullingMapVok10Name[16] = "MC_VOK10";
+const char x1_cullingMapVok10Name[16] = "MC_VOK10";
 
-const char cullingMapVok07Name[16] = "MC_VOK07";
+const char x1_cullingMapVok07Name[16] = "MC_VOK07";
 
-const char cullingMapVok04Name[16] = "mc_vok04";
+const char x1_cullingMapVok04Name[16] = "mc_vok04";
 
 static void culling_matrix(CullingVolume *volume) {
     DoublewordAlignedVector4 axis;
     DoublewordAlignedVector4 corners[4];
 
-    xglMatrixStackUnit();
-    xglMatrixStackTrans(&volume->position.x);
-    xglMatrixStackRotY(volume->rotation.y);
-    xglMatrixStackRotX(volume->rotation.x);
-    xglMatrixStackRotZ(volume->rotation.z);
-    xglMatrixStackScale(&volume->scale.x);
-    xglMatrixStackSave(volume->transform);
-    xglMatrixStackInverse();
-    xglMatrixStackSave(volume->inverseTransform);
+    x1_xglMatrixStackUnit();
+    x1_xglMatrixStackTrans(&volume->position.x);
+    x1_xglMatrixStackRotY(volume->rotation.y);
+    x1_xglMatrixStackRotX(volume->rotation.x);
+    x1_xglMatrixStackRotZ(volume->rotation.z);
+    x1_xglMatrixStackScale(&volume->scale.x);
+    x1_xglMatrixStackSave(volume->transform);
+    x1_xglMatrixStackInverse();
+    x1_xglMatrixStackSave(volume->inverseTransform);
 
-    axis = cullingForwardAxisVector;
+    axis = x1_cullingForwardAxisVector;
     Vu0ApplyMatrix33XYZ(&volume->normalizedDirection, volume->transform, &axis);
-    xglVectorNormal(&volume->normalizedDirection, &volume->normalizedDirection);
+    x1_xglVectorNormal(&volume->normalizedDirection, &volume->normalizedDirection);
 
-    corners[0] = cullingCornerLowerLeftVector;
-    corners[1] = cullingCornerLowerRightVector;
-    corners[2] = cullingCornerUpperRightVector;
-    corners[3] = cullingCornerUpperLeftVector;
+    corners[0] = x1_cullingCornerLowerLeftVector;
+    corners[1] = x1_cullingCornerLowerRightVector;
+    corners[2] = x1_cullingCornerUpperRightVector;
+    corners[3] = x1_cullingCornerUpperLeftVector;
 
     Vu0ApplyMatrixXYZ(&volume->cullingCorners[0], volume->transform, &corners[0]);
     Vu0ApplyMatrixXYZ(&volume->cullingCorners[1], volume->transform, &corners[1]);
@@ -595,7 +595,7 @@ static void culling_cell_disp(CullingVolume *volume) {}
  * vf15; destination->w keeps whatever is in vf15's w lane going into that
  * sqc2, unrelated to lineStart/lineEnd/planePoint's own w.
  */
-void _FacePoint(Vector4 *destination, const Vector4 *lineStart, const Vector4 *lineEnd, const Vector4 *normal,
+void x1__FacePoint(Vector4 *destination, const Vector4 *lineStart, const Vector4 *lineEnd, const Vector4 *normal,
                 const Vector4 *planePoint) {
     __asm__ __volatile__("lqc2 vf22, 0(%0)\n\t"
                          "lqc2 vf20, 0(%1)\n\t"
@@ -634,7 +634,7 @@ void _FacePoint(Vector4 *destination, const Vector4 *lineStart, const Vector4 *l
  * the adjusted start to planePoint. Both endpoints are moved by their offset
  * points and shifted along planeNormal before use.
  */
-float _CheckLine(const Vector4 *offsetStart, const Vector4 *offsetEnd, const Vector4 *endpointStart,
+float x1__CheckLine(const Vector4 *offsetStart, const Vector4 *offsetEnd, const Vector4 *endpointStart,
                  const Vector4 *endpointEnd, const Vector4 *planePoint, const Vector4 *planeNormal) {
     Vector4 adjustedStart;
     Vector4 adjustedEnd;
@@ -642,9 +642,9 @@ float _CheckLine(const Vector4 *offsetStart, const Vector4 *offsetEnd, const Vec
     Vector4 pointFromStart;
     Vector4 normalOffset;
 
-    xglVectorScaleXYZ(&normalOffset, planeNormal, planeNormal->w * planePoint->w * 0.5f);
-    xglVectorScaleXYZ(&adjustedStart, offsetStart, planePoint->w * 0.5f);
-    xglVectorScaleXYZ(&adjustedEnd, offsetEnd, planePoint->w * 0.5f);
+    x1_xglVectorScaleXYZ(&normalOffset, planeNormal, planeNormal->w * planePoint->w * 0.5f);
+    x1_xglVectorScaleXYZ(&adjustedStart, offsetStart, planePoint->w * 0.5f);
+    x1_xglVectorScaleXYZ(&adjustedEnd, offsetEnd, planePoint->w * 0.5f);
 
     Vu0SubVectorXYZ(&adjustedStart, endpointStart, &adjustedStart);
 
@@ -673,8 +673,8 @@ static void plane_from_points(const Vector4 *point0, const Vector4 *point1, cons
     edge1.x = point2->x - point0->x;
     edge1.y = point2->y - point0->y;
     edge1.z = point2->z - point0->z;
-    xglVectorOuter(&normal, &edge0, &edge1);
-    xglVectorNormal(&normal, &normal);
+    x1_xglVectorOuter(&normal, &edge0, &edge1);
+    x1_xglVectorNormal(&normal, &normal);
     plane->x = normal.x;
     plane->y = normal.y;
     plane->z = normal.z;
@@ -685,7 +685,7 @@ static void plane_from_points(const Vector4 *point0, const Vector4 *point1, cons
  * Computes the volume's occlusion depth and its five occlusion planes as seen
  * through the camera's occlusion transform.
  */
-void setup_occlusion(CullingVolume *volume, const StudioCamera *camera) {
+void x1_setup_occlusion(CullingVolume *volume, const StudioCamera *camera) {
     const Matrix4 *cameraTransform = &camera->occlusionTransform;
     Vector4 corners[4];
     Vector4 origin;
@@ -730,7 +730,7 @@ void setup_occlusion(CullingVolume *volume, const StudioCamera *camera) {
  * Returns 1 when neither the depth test nor any of the five occlusion plane tests
  * rejects the model's transformed point, otherwise 0.
  */
-s32 check_occlusion(CullingVolume *volume, const StudioCamera *camera, const Vector4 *model) {
+s32 x1_check_occlusion(CullingVolume *volume, const StudioCamera *camera, const Vector4 *model) {
     const Matrix4 *cameraTransform = &camera->occlusionTransform;
     const Vector4 *modelBounds = model;
     Vector4 viewPoint;
@@ -765,14 +765,14 @@ s32 check_occlusion(CullingVolume *volume, const StudioCamera *camera, const Vec
  * Checks the model against the registered culling volumes unless culling is
  * ignored. Returns the first nonzero result, or 0.
  */
-s32 xglCullingCheck(const StudioCamera *camera, const Vector4 *model) {
+s32 x1_xglCullingCheck(const StudioCamera *camera, const Vector4 *model) {
     s32 i = 0;
     s32 result = 0;
 
     if (s_nIgnoreCulling == 0) {
         for (i = result; i < s_inCulling.count; i++) {
-            setup_occlusion(&s_inCulling.volumes[i], camera);
-            result = check_occlusion(&s_inCulling.volumes[i], camera, model);
+            x1_setup_occlusion(&s_inCulling.volumes[i], camera);
+            result = x1_check_occlusion(&s_inCulling.volumes[i], camera, model);
             if (result != 0) {
                 break;
             }
@@ -786,21 +786,21 @@ s32 xglCullingCheck(const StudioCamera *camera, const Vector4 *model) {
  * that the xglCullingCheckSeparate calls that follow only have to test
  * model against them. xglCullingCheck does both steps per volume instead.
  */
-void xglCullingCheckSeparateInit(const StudioCamera *camera) {
+void x1_xglCullingCheckSeparateInit(const StudioCamera *camera) {
     s32 i;
 
     for (i = 0; i < s_inCulling.count; i++) {
-        setup_occlusion(&s_inCulling.volumes[i], camera);
+        x1_setup_occlusion(&s_inCulling.volumes[i], camera);
     }
 }
 
 /* Returns the first nonzero check_occlusion result, using the planes set up by xglCullingCheckSeparateInit. */
-s32 xglCullingCheckSeparate(const StudioCamera *camera, const Vector4 *model) {
+s32 x1_xglCullingCheckSeparate(const StudioCamera *camera, const Vector4 *model) {
     s32 i = 0;
     s32 result = 0;
 
     for (i = 0; i < s_inCulling.count; i++) {
-        result = check_occlusion(&s_inCulling.volumes[i], camera, model);
+        result = x1_check_occlusion(&s_inCulling.volumes[i], camera, model);
         if (result != 0) {
             break;
         }
@@ -808,7 +808,7 @@ s32 xglCullingCheckSeparate(const StudioCamera *camera, const Vector4 *model) {
     return result;
 }
 
-s32 xglCullingExist(void) {
+s32 x1_xglCullingExist(void) {
     return cullingExistFlag[0];
 }
 
@@ -816,7 +816,7 @@ s32 xglCullingExist(void) {
  * Passes the entries of the current map's source list to nmlModelSetMapLastEntry,
  * up to the first negative entry or CULLING_LAST_ENTRY_MAX entries.
  */
-void xglCullingMapLastCheck(void) {
+void x1_xglCullingMapLastCheck(void) {
     s32 entry;
     s32 i;
 
@@ -824,7 +824,7 @@ void xglCullingMapLastCheck(void) {
         for (i = 0; i < CULLING_LAST_ENTRY_MAX; i++) {
             entry = s_inCulling.source[i];
             if (entry >= 0) {
-                nmlModelSetMapLastEntry(s_inCulling.cullingMap, entry);
+                x1_nmlModelSetMapLastEntry(s_inCulling.cullingMap, entry);
             } else {
                 break;
             }
@@ -832,7 +832,7 @@ void xglCullingMapLastCheck(void) {
     }
 }
 
-void xglCullingMapInit(void) {
+void x1_xglCullingMapInit(void) {
     s_nIgnoreCulling = 0;
     s_inCulling.count = 0;
     s_inCulling.active = 0;
@@ -844,7 +844,7 @@ void xglCullingMapInit(void) {
  * index or minus one. The table ends at the first row with entryCount and
  * source both zero.
  */
-s32 check_culling_map(const char *name) {
+s32 x1_check_culling_map(const char *name) {
     s32 result = -1;
     s32 i;
 
@@ -862,7 +862,7 @@ s32 check_culling_map(const char *name) {
  * name's first character. Volume records are read until a negative scale value
  * or the volume limit.
  */
-void xglCullingMapSet(s32 cullingMap) {
+void x1_xglCullingMapSet(s32 cullingMap) {
     const CullingMapNameSource *nameSource = (const CullingMapNameSource *)cullingMap;
     const float *record;
     CullingVolume *volume;
@@ -874,7 +874,7 @@ void xglCullingMapSet(s32 cullingMap) {
     if (strlen(nameSource->name_with_prefix) < 32) {
         strcpy(s_inCulling.name, &nameSource->name_with_prefix[1]);
     }
-    index = check_culling_map(s_inCulling.name);
+    index = x1_check_culling_map(s_inCulling.name);
     if (index >= 0) {
         s_inCulling.cullingMap = cullingMap;
         s_inCulling.source = s_aCullingMap[index].source;
@@ -908,7 +908,7 @@ void xglCullingMapSet(s32 cullingMap) {
 }
 
 /* Appends the base volume from s_aCullingBase to the map when there is room. */
-void xglCullingMapCreate(void) {
+void x1_xglCullingMapCreate(void) {
     CullingVolume *volume = &s_inCulling.volumes[s_inCulling.count];
     const float *record = s_aCullingBase;
 
@@ -929,7 +929,7 @@ void xglCullingMapCreate(void) {
     }
 }
 
-void xglCullingMapDisp(void) {
+void x1_xglCullingMapDisp(void) {
     s32 remaining;
     CullingVolume *volume;
 
@@ -944,16 +944,16 @@ void xglCullingMapDisp(void) {
     }
 }
 
-void xglCullingIgnore(void) {
+void x1_xglCullingIgnore(void) {
     s_nIgnoreCulling = 1;
 }
 
-void xglCullingIgnoreOff(void) {
+void x1_xglCullingIgnoreOff(void) {
     s_nIgnoreCulling = 0;
 }
 
 /* Empty in this build: the original body is a bare return. */
-void xglCullingMapDebug(void) {}
+void x1_xglCullingMapDebug(void) {}
 
 /*
  * Loads the two 4x4 clip matrices of a camera into VU0 registers: clip[0]'s rows
@@ -1207,21 +1207,21 @@ static s32 _ModelCalcClip(const Vector4 *model) {
 }
 
 /* Returns nonzero when the model is clipped by the active camera's planes or its culling volumes. */
-s32 nmlModelCalcClip(const Vector4 *model) {
+s32 x1_nmlModelCalcClip(const Vector4 *model) {
     s32 clip;
-    const StudioCamera *camera = xglStudioGetActiveCamera();
+    const StudioCamera *camera = x1_xglStudioGetActiveCamera();
 
     if (camera != 0) {
         _ModelCalcClipInit(camera->clipMatrices);
         clip = _ModelCalcClip(model);
-        clip |= xglCullingCheck(camera, model);
+        clip |= x1_xglCullingCheck(camera, model);
         return clip;
     }
     return 0;
 }
 
-s32 nmlModelCalcClipNoCulling(const Vector4 *model) {
-    const StudioCamera *camera = xglStudioGetActiveCamera();
+s32 x1_nmlModelCalcClipNoCulling(const Vector4 *model) {
+    const StudioCamera *camera = x1_xglStudioGetActiveCamera();
 
     if (camera != 0) {
         _ModelCalcClipInit(camera->clipMatrices);
@@ -1230,61 +1230,61 @@ s32 nmlModelCalcClipNoCulling(const Vector4 *model) {
     return 0;
 }
 
-s32 nmlModelCalcClipMat1(const Vector4 *model, const Matrix4 *matrix) {
+s32 x1_nmlModelCalcClipMat1(const Vector4 *model, const Matrix4 *matrix) {
     Vector4 bounds;
     s32 clip;
-    const StudioCamera *camera = xglStudioGetActiveCamera();
+    const StudioCamera *camera = x1_xglStudioGetActiveCamera();
 
     if (camera != 0) {
         Vu0ApplyMatrixXYZ(&bounds, matrix, model);
         _ModelCalcClipInit(camera->clipMatrices);
         clip = _ModelCalcClip(&bounds);
-        clip |= xglCullingCheck(camera, &bounds);
+        clip |= x1_xglCullingCheck(camera, &bounds);
         return clip;
     }
     return 0;
 }
 
-s32 nmlModelCalcClipMat2(const Vector4 *model, const Matrix4 *matrix1, const Matrix4 *matrix2) {
+s32 x1_nmlModelCalcClipMat2(const Vector4 *model, const Matrix4 *matrix1, const Matrix4 *matrix2) {
     Vector4 bounds;
     s32 clip;
-    const StudioCamera *camera = xglStudioGetActiveCamera();
+    const StudioCamera *camera = x1_xglStudioGetActiveCamera();
 
     if (camera != 0) {
         Vu0ApplyMatrix2XYZ(&bounds, matrix1, matrix2, model);
         _ModelCalcClipInit(camera->clipMatrices);
         clip = _ModelCalcClip(&bounds);
-        clip |= xglCullingCheck(camera, &bounds);
+        clip |= x1_xglCullingCheck(camera, &bounds);
         return clip;
     }
     return 0;
 }
 
-void nmlModelCalcClipCam(const Vector4 *model, const StudioCamera *camera) {
+void x1_nmlModelCalcClipCam(const Vector4 *model, const StudioCamera *camera) {
     _ModelCalcClipInit(camera->clipMatrices);
     _ModelCalcClip(model);
 }
 
-void nmlModelCalcClipMat1Cam(const Vector4 *model, const Matrix4 *matrix, const StudioCamera *camera) {
+void x1_nmlModelCalcClipMat1Cam(const Vector4 *model, const Matrix4 *matrix, const StudioCamera *camera) {
     _ModelCalcClipInit(camera->clipMatrices);
     _ModelCalcClipMat1(model, matrix);
 }
 
-void nmlModelCalcClipMat2Cam(const Vector4 *model, const Matrix4 *matrix1, const Matrix4 *matrix2,
+void x1_nmlModelCalcClipMat2Cam(const Vector4 *model, const Matrix4 *matrix1, const Matrix4 *matrix2,
                              const StudioCamera *camera) {
     _ModelCalcClipInit(camera->clipMatrices);
     _ModelCalcClipMat2(model, matrix1, matrix2);
 }
 
 /* Same test as nmlModelCalcClip, for the studio camera selected by cameraIndex. */
-s32 nmlModelCalcClipStudio(const Vector4 *model, s32 cameraIndex) {
+s32 x1_nmlModelCalcClipStudio(const Vector4 *model, s32 cameraIndex) {
     s32 clip = 0;
-    const StudioCamera *camera = xglStudioSelectGetActiveCamera(cameraIndex);
+    const StudioCamera *camera = x1_xglStudioSelectGetActiveCamera(cameraIndex);
 
     if (camera != 0) {
         _ModelCalcClipInit(camera->clipMatrices);
         clip = _ModelCalcClip(model);
-        clip |= xglCullingCheck(camera, model);
+        clip |= x1_xglCullingCheck(camera, model);
     }
     return clip;
 }
@@ -1293,7 +1293,7 @@ s32 nmlModelCalcClipStudio(const Vector4 *model, s32 cameraIndex) {
  * Returns 1 when every active sub window clips the model transformed by matrix,
  * 0 otherwise.
  */
-s32 nmlModelCalcClipMat1AllCam(const Vector4 *model, const Matrix4 *matrix) {
+s32 x1_nmlModelCalcClipMat1AllCam(const Vector4 *model, const Matrix4 *matrix) {
     Vector4 bounds;
     s32 clipped = 1;
     const StudioCamera *camera;
@@ -1301,15 +1301,15 @@ s32 nmlModelCalcClipMat1AllCam(const Vector4 *model, const Matrix4 *matrix) {
     s32 i;
 
     for (i = 0; i < SUB_WINDOW_COUNT; i++) {
-        camera = xglStudioSelectGetActiveCamera(i);
+        camera = x1_xglStudioSelectGetActiveCamera(i);
         if (camera == 0) {
             return 0;
         }
-        if (g_aSubWindow[i] != 0) {
+        if (x1_g_aSubWindow[i] != 0) {
             Vu0ApplyMatrixXYZ(&bounds, matrix, model);
             _ModelCalcClipInit(camera->clipMatrices);
             clip = _ModelCalcClip(&bounds);
-            clip |= xglCullingCheck(camera, &bounds);
+            clip |= x1_xglCullingCheck(camera, &bounds);
             if (clip == 0) {
                 clipped = 0;
                 break;
@@ -1323,7 +1323,7 @@ s32 nmlModelCalcClipMat1AllCam(const Vector4 *model, const Matrix4 *matrix) {
  * Returns a mask with bit i set when sub window i clips the model transformed by
  * matrix1 and matrix2, plus CLIP_ALL_VIEWS_CLIPPED when every tested window clips it.
  */
-s32 nmlModelCalcClipMat2AllCam(const Vector4 *model, const Matrix4 *matrix1, const Matrix4 *matrix2) {
+s32 x1_nmlModelCalcClipMat2AllCam(const Vector4 *model, const Matrix4 *matrix1, const Matrix4 *matrix2) {
     Vector4 bounds;
     s32 clipMask = 0;
     s32 tested = 0;
@@ -1333,8 +1333,8 @@ s32 nmlModelCalcClipMat2AllCam(const Vector4 *model, const Matrix4 *matrix1, con
     s32 i;
 
     for (i = 0; i < 3; i++) {
-        if (g_aSubWindow[i] != 0) {
-            camera = xglStudioSelectGetActiveCamera(i);
+        if (x1_g_aSubWindow[i] != 0) {
+            camera = x1_xglStudioSelectGetActiveCamera(i);
             if (camera == 0) {
                 return 0;
             }
@@ -1354,30 +1354,30 @@ s32 nmlModelCalcClipMat2AllCam(const Vector4 *model, const Matrix4 *matrix1, con
     return clipMask;
 }
 
-void _ApplyMatrix33(Vector4 *destination, const Matrix4 matrix, const Vector4 *vector) {
+void x1__ApplyMatrix33(Vector4 *destination, const Matrix4 matrix, const Vector4 *vector) {
     Vu0ApplyMatrix33XYZ(destination, matrix, vector);
 }
 
-void _ApplyMatrix(Vector4 *destination, Matrix4 matrix, const Vector4 *vector) {
+void x1__ApplyMatrix(Vector4 *destination, Matrix4 matrix, const Vector4 *vector) {
     Vu0ApplyMatrixXYZ(destination, matrix, vector);
 }
 
-void _ApplyMatrix2Mat(Vector4 *destination, const Matrix4 matrix1, const Matrix4 matrix2, const Vector4 *vector) {
+void x1__ApplyMatrix2Mat(Vector4 *destination, const Matrix4 matrix1, const Matrix4 matrix2, const Vector4 *vector) {
     Vu0ApplyMatrix2XYZ(destination, matrix1, matrix2, vector);
 }
 
 /* Defined here, not with the data above: moving it before the functions that use it changes the original code or data
  * order. */
-const char cullingMapVok03Name[16] = "MC_VOK03";
+const char x1_cullingMapVok03Name[16] = "MC_VOK03";
 
 static const float s_aCullingBase[9] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f};
 
-const DoublewordAlignedVector4 cullingForwardAxisVector = {0.0f, 0.0f, 1.0f, 1.0f};
+const DoublewordAlignedVector4 x1_cullingForwardAxisVector = {0.0f, 0.0f, 1.0f, 1.0f};
 
-const DoublewordAlignedVector4 cullingCornerLowerLeftVector = {-1.0f, -1.0f, 0.0f, 1.0f};
+const DoublewordAlignedVector4 x1_cullingCornerLowerLeftVector = {-1.0f, -1.0f, 0.0f, 1.0f};
 
-const DoublewordAlignedVector4 cullingCornerLowerRightVector = {1.0f, -1.0f, 0.0f, 1.0f};
+const DoublewordAlignedVector4 x1_cullingCornerLowerRightVector = {1.0f, -1.0f, 0.0f, 1.0f};
 
-const DoublewordAlignedVector4 cullingCornerUpperRightVector = {1.0f, 1.0f, 0.0f, 1.0f};
+const DoublewordAlignedVector4 x1_cullingCornerUpperRightVector = {1.0f, 1.0f, 0.0f, 1.0f};
 
-const DoublewordAlignedVector4 cullingCornerUpperLeftVector = {-1.0f, 1.0f, 0.0f, 1.0f};
+const DoublewordAlignedVector4 x1_cullingCornerUpperLeftVector = {-1.0f, 1.0f, 0.0f, 1.0f};

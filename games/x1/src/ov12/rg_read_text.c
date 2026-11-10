@@ -17,23 +17,23 @@ static int _IsEOF(RgReadText *pReader);
 static char *_SkipWhiteSpace(RgReadText *pReader);
 static void _GetString(RgReadText *pReader, char *pszOut, unsigned int nCapacity);
 static float _GetFloat(RgReadText *pReader);
-static int _GetInt(RgReadText *pReader);
+static int x1__GetInt(RgReadText *pReader);
 static int _GetBool(RgReadText *pReader);
 
 /* Defined at the end of this file: the data directory and the message of the
  * token-capacity assertion. */
-extern const char readTextDirectory[];
-extern const char readTextAssertCapacityPositive[];
+extern const char x1_readTextDirectory[];
+extern const char x1_readTextAssertCapacityPositive[];
 
-const char readTextAssertReaderNotNil[] = "pReader != NIL";
-const char readTextSourcePath[] = "../rg_read_text.euc.c";
-const char readTextCurrentOutOfRangeFormat[] = "pCur - pReader->m_pszBuf = %d\npReader->m_nSize = %d\n";
-const char readTextAssertCursorNotNil[] = "pCur != NIL";
-const char readTextTrueToken[] = "true";
-const char readTextOnToken[] = "on";
-const char readTextAssertUngetTokenNotNil[] = "pszUngetToken != NIL";
-const char readTextDelimiterNotFoundError[0x18] = "not find delimiter";
-const char readTextQuestionMarkString[8] = "?";
+const char x1_readTextAssertReaderNotNil[] = "pReader != NIL";
+const char x1_readTextSourcePath[] = "../rg_read_text.euc.c";
+const char x1_readTextCurrentOutOfRangeFormat[] = "pCur - pReader->m_pszBuf = %d\npReader->m_nSize = %d\n";
+const char x1_readTextAssertCursorNotNil[] = "pCur != NIL";
+const char x1_readTextTrueToken[] = "true";
+const char x1_readTextOnToken[] = "on";
+const char x1_readTextAssertUngetTokenNotNil[] = "pszUngetToken != NIL";
+const char x1_readTextDelimiterNotFoundError[0x18] = "not find delimiter";
+const char x1_readTextQuestionMarkString[8] = "?";
 
 /* Opens the named file from the data directory into the reader. Returns 0 when it cannot be read. */
 static int _InitReader(RgReadText *pReader, const char *pszName) {
@@ -42,12 +42,12 @@ static int _InitReader(RgReadText *pReader, const char *pszName) {
     char *pBuf;
 
     if (pReader == 0) {
-        assert_prog(readTextAssertReaderNotNil, readTextSourcePath, 40);
+        x1_assert_prog(x1_readTextAssertReaderNotNil, x1_readTextSourcePath, 40);
     }
-    XrgFileSysPushMode(XRG_FILESYS_MODE_HEAP);
-    pFile = RgFileSysRead(InstanceOfRgFileSys(), pszName, readTextDirectory);
+    x1_XrgFileSysPushMode(XRG_FILESYS_MODE_HEAP);
+    pFile = x1_RgFileSysRead(x1_InstanceOfRgFileSys(), pszName, x1_readTextDirectory);
     pReader->m_pFile = pFile;
-    XrgFileSysPopMode();
+    x1_XrgFileSysPopMode();
     if (pFile == 0) {
         return 0;
     }
@@ -65,11 +65,11 @@ static void _DisposeReader(RgReadText *pReader) {
     RgFileSysData *pFile;
 
     if (pReader == 0) {
-        assert_prog(readTextAssertReaderNotNil, readTextSourcePath, 83);
+        x1_assert_prog(x1_readTextAssertReaderNotNil, x1_readTextSourcePath, 83);
     }
     pFile = pReader->m_pFile;
     if (pFile != 0) {
-        DisposeRgFileSysData_sub(pFile, readTextSourcePath, 85);
+        x1_DisposeRgFileSysData_sub(pFile, x1_readTextSourcePath, 85);
     }
 }
 
@@ -128,7 +128,7 @@ static void _SetCurrent(RgReadText *pReader, char *pCur) {
     nSize = pReader->m_nSize;
     nOffset = pCur - pReader->m_pszBuf;
     if (nSize + 1 < nOffset) {
-        RgError(readTextCurrentOutOfRangeFormat, readTextSourcePath, 141, nOffset, nSize);
+        x1_RgError(x1_readTextCurrentOutOfRangeFormat, x1_readTextSourcePath, 141, nOffset, nSize);
     }
     pReader->m_pszCur = pCur;
 }
@@ -153,11 +153,11 @@ static void _GetString(RgReadText *pReader, char *pszOut, unsigned int nCapacity
     } else {
         pCur = (unsigned char *)_SkipWhiteSpace(pReader);
         if (pCur == 0) {
-            assert_prog(readTextAssertCursorNotNil, readTextSourcePath, 171);
+            x1_assert_prog(x1_readTextAssertCursorNotNil, x1_readTextSourcePath, 171);
         }
         while (!_IsWhiteSpace(*pCur)) {
             if (nCapacity == 0) {
-                assert_prog(readTextAssertCapacityPositive, readTextSourcePath, 173);
+                x1_assert_prog(x1_readTextAssertCapacityPositive, x1_readTextSourcePath, 173);
             }
             if (*pCur == '@') {
                 *pszOut = ' ';
@@ -181,19 +181,19 @@ static float _GetFloat(RgReadText *pReader) {
 
     pCur = _SkipWhiteSpace(pReader);
     if (pCur == 0) {
-        assert_prog(readTextAssertCursorNotNil, readTextSourcePath, 198);
+        x1_assert_prog(x1_readTextAssertCursorNotNil, x1_readTextSourcePath, 198);
     }
     _GetString(pReader, szToken, RG_READ_TEXT_TOKEN_MAX - 1);
     return (float)atof(szToken);
 }
 
-int _GetInt(RgReadText *pReader) {
+int x1__GetInt(RgReadText *pReader) {
     char szToken[RG_READ_TEXT_TOKEN_MAX];
     char *pCur;
 
     pCur = _SkipWhiteSpace(pReader);
     if (pCur == 0) {
-        assert_prog(readTextAssertCursorNotNil, readTextSourcePath, 208);
+        x1_assert_prog(x1_readTextAssertCursorNotNil, x1_readTextSourcePath, 208);
     }
     _GetString(pReader, szToken, RG_READ_TEXT_TOKEN_MAX - 1);
     return atoi(szToken);
@@ -206,59 +206,59 @@ static int _GetBool(RgReadText *pReader) {
 
     pCur = _SkipWhiteSpace(pReader);
     if (pCur == 0) {
-        assert_prog(readTextAssertCursorNotNil, readTextSourcePath, 218);
+        x1_assert_prog(x1_readTextAssertCursorNotNil, x1_readTextSourcePath, 218);
     }
     _GetString(pReader, szToken, RG_READ_TEXT_TOKEN_MAX - 1);
-    if (strcmp(szToken, readTextTrueToken) == 0 || strcmp(szToken, readTextOnToken) == 0) {
+    if (strcmp(szToken, x1_readTextTrueToken) == 0 || strcmp(szToken, x1_readTextOnToken) == 0) {
         return 1;
     }
     return 0;
 }
 
 /* Creates a reader over the named file. Returns 0 when the file cannot be opened. */
-RgReadText *CreateRgReadText(const char *pszName) {
+RgReadText *x1_CreateRgReadText(const char *pszName) {
     RgReadText *pReader;
 
-    pReader = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgReadText), readTextSourcePath, 233);
+    pReader = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), sizeof(RgReadText), x1_readTextSourcePath, 233);
     if (pReader == 0) {
-        assert_prog(readTextAssertReaderNotNil, readTextSourcePath, 234);
+        x1_assert_prog(x1_readTextAssertReaderNotNil, x1_readTextSourcePath, 234);
     }
     if (_InitReader(pReader, pszName) == 0) {
-        RgHeapFree(InstanceOfRgHeap(), pReader, readTextSourcePath, 236);
+        x1_RgHeapFree(x1_InstanceOfRgHeap(), pReader, x1_readTextSourcePath, 236);
         pReader = 0;
     }
     return pReader;
 }
 
-void DisposeRgReadText(RgReadText *pReader) {
+void x1_DisposeRgReadText(RgReadText *pReader) {
     if (pReader == 0) {
-        assert_prog(readTextAssertReaderNotNil, readTextSourcePath, 244);
+        x1_assert_prog(x1_readTextAssertReaderNotNil, x1_readTextSourcePath, 244);
     }
     _DisposeReader(pReader);
-    RgHeapFree(InstanceOfRgHeap(), pReader, readTextSourcePath, 246);
+    x1_RgHeapFree(x1_InstanceOfRgHeap(), pReader, x1_readTextSourcePath, 246);
 }
 
-int RgReadTextIsEOF(RgReadText *pReader) {
+int x1_RgReadTextIsEOF(RgReadText *pReader) {
     if (pReader == 0) {
-        assert_prog(readTextAssertReaderNotNil, readTextSourcePath, 256);
+        x1_assert_prog(x1_readTextAssertReaderNotNil, x1_readTextSourcePath, 256);
     }
     return _IsEOF(pReader);
 }
 
-int RgReadTextIsOnDelimitor(RgReadText *pReader) {
+int x1_RgReadTextIsOnDelimitor(RgReadText *pReader) {
     if (pReader == 0) {
-        assert_prog(readTextAssertReaderNotNil, readTextSourcePath, 264);
+        x1_assert_prog(x1_readTextAssertReaderNotNil, x1_readTextSourcePath, 264);
     }
     return pReader->m_pszDelim != 0;
 }
 
 /* Stores a token to be returned by the next get call instead of reading the file. */
-void RgReadTextUnget(RgReadText *pReader, char *pszUngetToken) {
+void x1_RgReadTextUnget(RgReadText *pReader, char *pszUngetToken) {
     if (pReader == 0) {
-        assert_prog(readTextAssertReaderNotNil, readTextSourcePath, 279);
+        x1_assert_prog(x1_readTextAssertReaderNotNil, x1_readTextSourcePath, 279);
     }
     if (pszUngetToken == 0) {
-        assert_prog(readTextAssertUngetTokenNotNil, readTextSourcePath, 280);
+        x1_assert_prog(x1_readTextAssertUngetTokenNotNil, x1_readTextSourcePath, 280);
     }
     if (strlen(pszUngetToken) != 0) {
         pReader->m_bUngetPending = RG_UNGET_SET;
@@ -267,50 +267,50 @@ void RgReadTextUnget(RgReadText *pReader, char *pszUngetToken) {
     }
 }
 
-void RgReadTextRewind(RgReadText *pReader) {
+void x1_RgReadTextRewind(RgReadText *pReader) {
     if (pReader == 0) {
-        assert_prog(readTextAssertReaderNotNil, readTextSourcePath, 294);
+        x1_assert_prog(x1_readTextAssertReaderNotNil, x1_readTextSourcePath, 294);
     }
     pReader->m_bUngetPending = RG_UNGET_CLEAR;
     pReader->m_pszDelim = 0;
     pReader->m_pszCur = pReader->m_pszBuf;
 }
 
-void RgReadTextGetString(RgReadText *pReader, char *pszOut) {
+void x1_RgReadTextGetString(RgReadText *pReader, char *pszOut) {
     if (pReader == 0) {
-        assert_prog(readTextAssertReaderNotNil, readTextSourcePath, 306);
+        x1_assert_prog(x1_readTextAssertReaderNotNil, x1_readTextSourcePath, 306);
     }
     _GetString(pReader, pszOut, RG_READ_TEXT_TOKEN_MAX);
 }
 
-float RgReadTextGetFloat(RgReadText *pReader) {
+float x1_RgReadTextGetFloat(RgReadText *pReader) {
     if (pReader == 0) {
-        assert_prog(readTextAssertReaderNotNil, readTextSourcePath, 313);
+        x1_assert_prog(x1_readTextAssertReaderNotNil, x1_readTextSourcePath, 313);
     }
     return _GetFloat(pReader);
 }
 
-int RgReadTextGetInt(RgReadText *pReader) {
+int x1_RgReadTextGetInt(RgReadText *pReader) {
     if (pReader == 0) {
-        assert_prog(readTextAssertReaderNotNil, readTextSourcePath, 320);
+        x1_assert_prog(x1_readTextAssertReaderNotNil, x1_readTextSourcePath, 320);
     }
-    return _GetInt(pReader);
+    return x1__GetInt(pReader);
 }
 
-int RgReadTextGetBool(RgReadText *pReader) {
+int x1_RgReadTextGetBool(RgReadText *pReader) {
     if (pReader == 0) {
-        assert_prog(readTextAssertReaderNotNil, readTextSourcePath, 327);
+        x1_assert_prog(x1_readTextAssertReaderNotNil, x1_readTextSourcePath, 327);
     }
     return _GetBool(pReader);
 }
 
 /* Moves the cursor past the current '%' paragraph delimiter. Raises an error when there is none. */
-void RgReadTextNextParagraph(RgReadText *pReader) {
+void x1_RgReadTextNextParagraph(RgReadText *pReader) {
     if (pReader == 0) {
-        assert_prog(readTextAssertReaderNotNil, readTextSourcePath, 340);
+        x1_assert_prog(x1_readTextAssertReaderNotNil, x1_readTextSourcePath, 340);
     }
     if (pReader->m_pszDelim == 0) {
-        RgError(readTextDelimiterNotFoundError, readTextSourcePath, 344);
+        x1_RgError(x1_readTextDelimiterNotFoundError, x1_readTextSourcePath, 344);
     }
     pReader->m_pszCur = pReader->m_pszDelim + 1;
     pReader->m_pszDelim = 0;
@@ -321,25 +321,25 @@ void RgReadTextNextParagraph(RgReadText *pReader) {
  * A paragraph delimiter reached on the way is stepped over. Returns 1 when found, 0 at
  * the end of the file.
  */
-int RgReadTextFindParagraph(RgReadText *pReader, const char *pszTag, const char *pszSubTag) {
+int x1_RgReadTextFindParagraph(RgReadText *pReader, const char *pszTag, const char *pszSubTag) {
     char szToken[256];
 
     if (pReader == 0) {
-        assert_prog(readTextAssertReaderNotNil, readTextSourcePath, 357);
+        x1_assert_prog(x1_readTextAssertReaderNotNil, x1_readTextSourcePath, 357);
     }
     for (;;) {
-        if (RgReadTextIsEOF(pReader)) {
-            if (!RgReadTextIsOnDelimitor(pReader)) {
+        if (x1_RgReadTextIsEOF(pReader)) {
+            if (!x1_RgReadTextIsOnDelimitor(pReader)) {
                 return 0;
             }
-            RgReadTextNextParagraph(pReader);
+            x1_RgReadTextNextParagraph(pReader);
         }
-        RgReadTextGetString(pReader, szToken);
+        x1_RgReadTextGetString(pReader, szToken);
         if (strcmp(szToken, pszTag) == 0) {
             if (pszSubTag == 0) {
                 return 1;
             }
-            RgReadTextGetString(pReader, szToken);
+            x1_RgReadTextGetString(pReader, szToken);
             if (strcmp(szToken, pszSubTag) == 0) {
                 return 1;
             }
@@ -347,6 +347,6 @@ int RgReadTextFindParagraph(RgReadText *pReader, const char *pszTag, const char 
     }
 }
 
-const char readTextDirectory[16] = "data\\nisimori\\";
+const char x1_readTextDirectory[16] = "data\\nisimori\\";
 
-const char readTextAssertCapacityPositive[16] = "nCapa > 0";
+const char x1_readTextAssertCapacityPositive[16] = "nCapa > 0";

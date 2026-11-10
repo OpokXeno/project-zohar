@@ -24,17 +24,17 @@ struct RgReadText {
 };
 
 /* Functions and data used by other translation units. */
-RgReadText *CreateRgReadText(const char *pszName);
-void DisposeRgReadText(RgReadText *pReader);
-int RgReadTextIsEOF(RgReadText *pReader);
-int RgReadTextIsOnDelimitor(RgReadText *pReader);
-void RgReadTextUnget(RgReadText *pReader, char *pszUngetToken);
-void RgReadTextRewind(RgReadText *pReader);
-void RgReadTextGetString(RgReadText *pReader, char *pszOut);
-float RgReadTextGetFloat(RgReadText *pReader);
-int RgReadTextGetInt(RgReadText *pReader);
-int RgReadTextGetBool(RgReadText *pReader);
-void RgReadTextNextParagraph(RgReadText *pReader);
-int RgReadTextFindParagraph(RgReadText *pReader, const char *pszTag, const char *pszSubTag);
+RgReadText *x1_CreateRgReadText(const char *pszName);
+void x1_DisposeRgReadText(RgReadText *pReader);
+int x1_RgReadTextIsEOF(RgReadText *pReader);
+int x1_RgReadTextIsOnDelimitor(RgReadText *pReader);
+void x1_RgReadTextUnget(RgReadText *pReader, char *pszUngetToken);
+void x1_RgReadTextRewind(RgReadText *pReader);
+void x1_RgReadTextGetString(RgReadText *pReader, char *pszOut);
+float x1_RgReadTextGetFloat(RgReadText *pReader);
+int x1_RgReadTextGetInt(RgReadText *pReader);
+int x1_RgReadTextGetBool(RgReadText *pReader);
+void x1_RgReadTextNextParagraph(RgReadText *pReader);
+int x1_RgReadTextFindParagraph(RgReadText *pReader, const char *pszTag, const char *pszSubTag);
 
 #endif /* INCLUDE_OV12_RG_READ_TEXT_H */

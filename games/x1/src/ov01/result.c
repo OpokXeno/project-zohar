@@ -3,23 +3,23 @@
  */
 #include "common.h"
 
-extern void SeisanInit(void);
+extern void x1_SeisanInit(void);
 /*
  * Returns nonzero while the settlement (seisan) screen is still running
  * (SeisanWork byte +0x01 is not 0xff).
  */
-extern int SeisanMain(void);
+extern int x1_SeisanMain(void);
 
-void resultProcInit(void) {
-    SeisanInit();
+void x1_resultProcInit(void) {
+    x1_SeisanInit();
 }
 
 /* Runs the settlement screen and returns nonzero while it runs; entryPhase90 advances to entryPhase100 once this
  * returns 0. */
-int resultProc(void) {
-    return SeisanMain();
+int x1_resultProc(void) {
+    return x1_SeisanMain();
 }
 
-void resultDisp(void) {}
+void x1_resultDisp(void) {}
 
-void resultBackDisp(void) {}
+void x1_resultBackDisp(void) {}

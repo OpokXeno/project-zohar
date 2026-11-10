@@ -4,7 +4,7 @@
 #include "common.h"
 #include "ov01/m_ef_create.h"
 
-int MEfCreate_SO14(MEfObjRecord *self) {
+int x1_MEfCreate_SO14(MEfObjRecord *self) {
     (void)self;
     return 0;
 }

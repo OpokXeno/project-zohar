@@ -41,15 +41,15 @@ enum ScriptCondition {
 };
 
 /* Sixteen zero-filled script records (SCRIPT_COUNT). */
-ScriptRecord _scriptWork[];
+ScriptRecord x1__scriptWork[];
 
 /* EUC-JP: "clear effect outside the valid range %d %d". */
 static const char outOfRangeEffectDeleteFormat[];
 
 static const char registerOverflowFormat[];
 static const char effectStackUnderflowFormat[];
-extern int _nowDataIdx;
-const char registerDumpFormat[];
+extern int x1__nowDataIdx;
+const char x1_registerDumpFormat[];
 
 static const char noLoadEffectDataFormat[];
 
@@ -59,11 +59,11 @@ static const char effectStackOverflowFormat[];
 static const char badExpressionFormat[];
 static const char simajiriMoviePath[];
 
-extern void sefDestroyScriptScheduler2(int script_index, int task_index);
+extern void x1_sefDestroyScriptScheduler2(int script_index, int task_index);
 
 static void scDeleteTask(int script_index, int task_index);
 
-extern void scDestroyScript(int script_index);
+extern void x1_scDestroyScript(int script_index);
 
 /* scExecScript is defined below in this file; declare it so its caller does
  * not see an implicit declaration. */
@@ -73,35 +73,35 @@ static int scDispatchScript(ScriptTask *task);
 
 /* Runs the effect scheduler's tick (defined in sef.c). scExecEffect calls scExecScript, then tail-calls (`j`, not
  * `jal`) into it. */
-extern void sefExecScheduler(void);
+extern void x1_sefExecScheduler(void);
 
-extern int tracePrint();
+extern int x1_tracePrint();
 
-extern int scGetCmdScript(ScriptTask *task);
+extern int x1_scGetCmdScript(ScriptTask *task);
 
-extern int scGetReg(int reg);
-extern int scGetAdrScript(ScriptTask *task);
+extern int x1_scGetReg(int reg);
+extern int x1_scGetAdrScript(ScriptTask *task);
 static int scCreateTask(int script_index, int task_index, int address, ScriptTaskParameters *data);
 static void scDeleteTaskAll(int event, int task_index);
 
-extern int scGetNumScript(ScriptTask *task);
+extern int x1_scGetNumScript(ScriptTask *task);
 
 extern unsigned int strlen(const char *s);
 
 /* Same indirect-selector and bound-check logic as scGetReg above, writing
  * `value` into the resolved register instead of reading it. */
-extern void scSetReg(int reg, int value);
+extern void x1_scSetReg(int reg, int value);
 
-extern int scGetAdrImmScript(ScriptTask *task);
+extern int x1_scGetAdrImmScript(ScriptTask *task);
 
 /*
  * Creates a scheduler entry for an effect started by a script task. It receives
  * the task's parameters and initial position, the script's data table, and -1,
  * which selects an automatic task index.
  */
-extern int sefCreateScheduler(int address, void *taskField0x30, void *taskField0x20, int table, int taskIndex);
+extern int x1_sefCreateScheduler(int address, void *taskField0x30, void *taskField0x20, int table, int taskIndex);
 
-extern void sefCreateBattleActorTbl(short effect_no);
+extern void x1_sefCreateBattleActorTbl(short effect_no);
 
 static void scFreezeCamera(int effect_no);
 
@@ -148,16 +148,16 @@ static int scEFFECT3Script(ScriptTask *task);
 static int scMOVIEScript(ScriptTask *task);
 static int scMISSILEScript(ScriptTask *task);
 static int scMISSILE3Script(ScriptTask *task);
-extern void **svGetScript(int effectNo);
-extern void sefDestroyScriptScheduler(int script_index);
-extern int func_A32FA8(const char *filename);
+extern void **x1_svGetScript(int effectNo);
+extern void x1_sefDestroyScriptScheduler(int script_index);
+extern int x1_MMvPlay(const char *filename);
 extern int rand(void);
-extern void func_A31500(int *position, int mode);
-extern void func_A31920(int mode, int *position);
+extern void x1_MCamGetCurrentCoord(int *position, int mode);
+extern void x1_MCamSet(int mode, int *position);
 
 static short _cmdPut;
 
-int _scMslCate;
+int x1__scMslCate;
 
 static int (*_scFuncHandler[SCRIPT_COMMAND_COUNT])(ScriptTask *task);
 
@@ -165,11 +165,11 @@ static DoublewordAlignedVector4 _zeroPos_0041E290;
 
 static short _cmdPut = 0;
 
-int _scMslCate = 0;
+int x1__scMslCate = 0;
 
-const char registerDumpFormat[8] = " %04x";
+const char x1_registerDumpFormat[8] = " %04x";
 
-ScriptRecord _scriptWork[SCRIPT_COUNT] = {{0}};
+ScriptRecord x1__scriptWork[SCRIPT_COUNT] = {{0}};
 
 /* The constant position scCreateTask seeds every task with: (0, 0, 0, 1). */
 static DoublewordAlignedVector4 _zeroPos_0041E290 = {0.0f, 0.0f, 0.0f, 1.0f};
@@ -191,24 +191,24 @@ static int (*_scFuncHandler[SCRIPT_COMMAND_COUNT])(ScriptTask *task) = {
 
 /* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
  * same section. */
-int _nowScript;
+int x1__nowScript;
 
-int _nowEvent;
+int x1__nowEvent;
 
 /* Clears every script record and task slot, and stores each slot's task and script numbers. */
-void scInitScript(void) {
+void x1_scInitScript(void) {
     int script;
     int task;
 
     _cmdPut = 0;
     for (script = 0; script < SCRIPT_COUNT; script++) {
-        _scriptWork[script].dataTable = 0;
-        _scriptWork[script].dataIndex = -1;
-        _scriptWork[script].activeTasks = 0;
-        _scriptWork[script].eventValue = 0;
-        _scriptWork[script].event = 0;
+        x1__scriptWork[script].dataTable = 0;
+        x1__scriptWork[script].dataIndex = -1;
+        x1__scriptWork[script].activeTasks = 0;
+        x1__scriptWork[script].eventValue = 0;
+        x1__scriptWork[script].event = 0;
         for (task = 0; task < SCRIPT_TASK_COUNT; task++) {
-            ScriptTask *slot = &_scriptWork[script].tasks[task];
+            ScriptTask *slot = &x1__scriptWork[script].tasks[task];
 
             memset(slot, 0, SCRIPT_TASK_SIZE);
             slot->task_no = task;
@@ -218,7 +218,7 @@ void scInitScript(void) {
 }
 
 static int scFindScriptData(int eftNo) {
-    return sefSearchMapperIndex(eftNo);
+    return x1_sefSearchMapperIndex(eftNo);
 }
 
 /*
@@ -226,7 +226,7 @@ static int scFindScriptData(int eftNo) {
  * reused first, otherwise a free script record is taken. Returns the task index
  * with the script number in bits 8 and up, or a negative value on failure.
  */
-int scCreateScript(ScriptTaskParameters *info) {
+int x1_scCreateScript(ScriptTaskParameters *info) {
     int effectNo;
     int dataIndex;
     int script;
@@ -236,27 +236,27 @@ int scCreateScript(ScriptTaskParameters *info) {
     effectNo = info->effect_no;
     dataIndex = scFindScriptData(effectNo);
     if (dataIndex < 0) {
-        tracePrint(noLoadEffectDataFormat, effectNo);
+        x1_tracePrint(noLoadEffectDataFormat, effectNo);
         return dataIndex;
     }
     for (script = 0; script < SCRIPT_COUNT; script++) {
-        if (_scriptWork[script].dataTable != 0 && _scriptWork[script].event == effectNo) {
-            task = scCreateTask(script, -1, _scriptWork[script].dataTable[_scriptWork[script].dataTable[0]], info);
+        if (x1__scriptWork[script].dataTable != 0 && x1__scriptWork[script].event == effectNo) {
+            task = scCreateTask(script, -1, x1__scriptWork[script].dataTable[x1__scriptWork[script].dataTable[0]], info);
             if (task >= 0) {
                 return task | (script << 8);
             }
         }
     }
     for (script = 0; script < SCRIPT_COUNT; script++) {
-        if (_scriptWork[script].dataTable == 0) {
-            entry = svGetScript(effectNo);
+        if (x1__scriptWork[script].dataTable == 0) {
+            entry = x1_svGetScript(effectNo);
             if (entry == 0) {
                 return -1;
             }
-            _scriptWork[script].event = effectNo;
-            _scriptWork[script].dataIndex = dataIndex;
-            _scriptWork[script].dataTable = *entry;
-            task = scCreateTask(script, 0, _scriptWork[script].dataTable[_scriptWork[script].dataTable[0]], info);
+            x1__scriptWork[script].event = effectNo;
+            x1__scriptWork[script].dataIndex = dataIndex;
+            x1__scriptWork[script].dataTable = *entry;
+            task = scCreateTask(script, 0, x1__scriptWork[script].dataTable[x1__scriptWork[script].dataTable[0]], info);
             if (task >= 0) {
                 task |= script << 8;
             }
@@ -267,19 +267,19 @@ int scCreateScript(ScriptTaskParameters *info) {
 }
 
 /* Removes the script's scheduler entry; when the script has data, clears the record and its tasks. */
-void scDestroyScript(int script_index) {
+void x1_scDestroyScript(int script_index) {
     int task;
 
     if (script_index >= 0) {
-        sefDestroyScriptScheduler(script_index);
-        if (_scriptWork[script_index].dataTable != 0) {
-            _scriptWork[script_index].dataTable = 0;
-            _scriptWork[script_index].dataIndex = -1;
-            _scriptWork[script_index].activeTasks = 0;
-            _scriptWork[script_index].eventValue = 0;
-            _scriptWork[script_index].event = 0;
+        x1_sefDestroyScriptScheduler(script_index);
+        if (x1__scriptWork[script_index].dataTable != 0) {
+            x1__scriptWork[script_index].dataTable = 0;
+            x1__scriptWork[script_index].dataIndex = -1;
+            x1__scriptWork[script_index].activeTasks = 0;
+            x1__scriptWork[script_index].eventValue = 0;
+            x1__scriptWork[script_index].event = 0;
             for (task = 0; task < SCRIPT_TASK_COUNT; task++) {
-                ScriptTask *slot = &_scriptWork[script_index].tasks[task];
+                ScriptTask *slot = &x1__scriptWork[script_index].tasks[task];
 
                 memset(slot, 0, SCRIPT_TASK_SIZE);
                 slot->task_no = task;
@@ -294,27 +294,27 @@ void scDestroyScript(int script_index) {
  * ignored. Otherwise both indexes go to the scheduler, and the task is deleted
  * when the script has data.
  */
-void scDestroyScript2(int script_index, int task_index) {
+void x1_scDestroyScript2(int script_index, int task_index) {
     /* tracePrint's other callers in this TU (below) declare it with fewer
      * trailing arguments; this call needs both script_index and task_index. */
-    extern int tracePrint(const char *fmt, int script_index, int task_index);
+    extern int x1_tracePrint(const char *fmt, int script_index, int task_index);
 
     if ((unsigned int)script_index >= SCRIPT_COUNT) {
-        tracePrint(outOfRangeEffectDeleteFormat, script_index, task_index);
+        x1_tracePrint(outOfRangeEffectDeleteFormat, script_index, task_index);
         return;
     }
-    sefDestroyScriptScheduler2(script_index, task_index);
-    if (_scriptWork[script_index].dataTable != 0) {
+    x1_sefDestroyScriptScheduler2(script_index, task_index);
+    if (x1__scriptWork[script_index].dataTable != 0) {
         scDeleteTask(script_index, task_index);
         return;
     }
 }
 
-void scDestroyScriptAll(void) {
+void x1_scDestroyScriptAll(void) {
     int script_index;
 
     for (script_index = 0; script_index < SCRIPT_COUNT; script_index++)
-        scDestroyScript(script_index);
+        x1_scDestroyScript(script_index);
 }
 
 static void scExecScript(void) {
@@ -323,15 +323,15 @@ static void scExecScript(void) {
     ScriptRecord *scripts = 0;
 
     for (script = 0; script < SCRIPT_COUNT; script++) {
-        _nowScript = script;
-        if (_scriptWork[script].dataTable != 0) {
-            _nowDataIdx = _scriptWork[script].dataIndex;
-            if (_scriptWork[script].activeTasks == 0) {
-                scDestroyScript(script);
+        x1__nowScript = script;
+        if (x1__scriptWork[script].dataTable != 0) {
+            x1__nowDataIdx = x1__scriptWork[script].dataIndex;
+            if (x1__scriptWork[script].activeTasks == 0) {
+                x1_scDestroyScript(script);
             } else {
                 for (task = 0; task < SCRIPT_TASK_COUNT; task++) {
-                    _nowEvent = task;
-                    scripts = _scriptWork;
+                    x1__nowEvent = task;
+                    scripts = x1__scriptWork;
                     scDispatchScript(&scripts[script].tasks[task]);
                 }
             }
@@ -339,9 +339,9 @@ static void scExecScript(void) {
     }
 }
 
-void scExecEffect(void) {
+void x1_scExecEffect(void) {
     scExecScript();
-    sefExecScheduler();
+    x1_sefExecScheduler();
 }
 
 static int scCreateTask(int script_index, int task_index, int address, ScriptTaskParameters *data) {
@@ -349,12 +349,12 @@ static int scCreateTask(int script_index, int task_index, int address, ScriptTas
     ScriptTask *task;
 
     if (task_index >= SCRIPT_TASK_COUNT) {
-        tracePrint(taskOutOfRangeFormat, task_index);
+        x1_tracePrint(taskOutOfRangeFormat, task_index);
         return -1;
     }
     if (task_index < 0) {
         for (slot = 0; slot < SCRIPT_TASK_COUNT; slot++) {
-            task = &_scriptWork[script_index].tasks[slot];
+            task = &x1__scriptWork[script_index].tasks[slot];
             if ((task->flags & SCRIPT_TASK_ACTIVE) == 0) {
                 task_index = slot;
                 break;
@@ -362,17 +362,17 @@ static int scCreateTask(int script_index, int task_index, int address, ScriptTas
         }
     }
     if (task_index >= 0) {
-        task = &_scriptWork[script_index].tasks[task_index];
+        task = &x1__scriptWork[script_index].tasks[task_index];
         task->flags = SCRIPT_TASK_ACTIVE;
         task->script_pc[task->branch_depth] = address;
         task->parameters = *data;
         task->effect_scheduler = -1;
         task->initial_position = _zeroPos_0041E290;
         task->slot_no = task_index;
-        _scriptWork[script_index].eventValue = task_index;
-        _scriptWork[script_index].activeTasks++;
+        x1__scriptWork[script_index].eventValue = task_index;
+        x1__scriptWork[script_index].activeTasks++;
     } else {
-        tracePrint(taskWorkEmptyFormat, script_index);
+        x1_tracePrint(taskWorkEmptyFormat, script_index);
     }
     return task_index;
 }
@@ -386,13 +386,13 @@ static void scDeleteTask(int script_index, int task_index) {
         if (task_index < 0) {
             task = (ScriptTask *)0;
         } else {
-            task = &_scriptWork[script_index].tasks[task_index];
+            task = &x1__scriptWork[script_index].tasks[task_index];
         }
 
         if (task->flags != 0) {
-            remaining_tasks = (ScSchedulerWord)_scriptWork[script_index].activeTasks;
+            remaining_tasks = (ScSchedulerWord)x1__scriptWork[script_index].activeTasks;
             remaining_tasks -= 1;
-            _scriptWork[script_index].activeTasks = (ScSchedulerWord)remaining_tasks;
+            x1__scriptWork[script_index].activeTasks = (ScSchedulerWord)remaining_tasks;
         }
 
         task->flags = 0;
@@ -418,18 +418,18 @@ static void scDeleteTaskAll(int selected_script, int unused_task_index) {
  * whose value is used as the selector. An out-of-range selector is reported
  * through tracePrint and reads as 0.
  */
-int scGetReg(int reg) {
+int x1_scGetReg(int reg) {
     int *address;
     int value;
 
     if (reg & SCRIPT_REG_INDIRECT) {
-        reg = scGetReg(reg & ~SCRIPT_REG_INDIRECT);
+        reg = x1_scGetReg(reg & ~SCRIPT_REG_INDIRECT);
     }
     if ((unsigned int)reg >= SCRIPT_REGISTER_COUNT) {
-        tracePrint(registerOverflowFormat, reg);
+        x1_tracePrint(registerOverflowFormat, reg);
         address = (int *)0;
     } else {
-        address = &_scriptWork[_nowScript].registers[reg];
+        address = &x1__scriptWork[x1__nowScript].registers[reg];
     }
     value = 0;
     if (address != (int *)0) {
@@ -438,24 +438,24 @@ int scGetReg(int reg) {
     return value;
 }
 
-void scSetReg(int reg, int value) {
+void x1_scSetReg(int reg, int value) {
     int *address;
 
     if (reg & SCRIPT_REG_INDIRECT) {
-        reg = scGetReg(reg & ~SCRIPT_REG_INDIRECT);
+        reg = x1_scGetReg(reg & ~SCRIPT_REG_INDIRECT);
     }
     if ((unsigned int)reg >= SCRIPT_REGISTER_COUNT) {
-        tracePrint(registerOverflowFormat, reg);
+        x1_tracePrint(registerOverflowFormat, reg);
         address = (int *)0;
     } else {
-        address = &_scriptWork[_nowScript].registers[reg];
+        address = &x1__scriptWork[x1__nowScript].registers[reg];
     }
     if (address != (int *)0) {
         *address = value;
     }
 }
 
-int scGetCmdScript(ScriptTask *task) {
+int x1_scGetCmdScript(ScriptTask *task) {
     short *command;
     int offset;
 
@@ -465,36 +465,36 @@ int scGetCmdScript(ScriptTask *task) {
     offset = task->script_pc[task->branch_depth];
     depth = task->branch_depth;
     if (offset != 0) {
-        command = _scriptWork[_nowScript].dataTable + offset;
+        command = x1__scriptWork[x1__nowScript].dataTable + offset;
     }
     task->script_pc[(short)depth]++;
     return *command;
 }
 
 /* Decodes the current command's next numeric operand: a literal, or the value of the register it names. */
-int scGetNumScript(ScriptTask *task) {
+int x1_scGetNumScript(ScriptTask *task) {
     int value;
     short reg;
 
-    value = scGetCmdScript(task);
+    value = x1_scGetCmdScript(task);
     if (value & SCRIPT_OPERAND_IMMEDIATE) {
         if (!(value & SCRIPT_OPERAND_SIGNED)) {
             value &= SCRIPT_OPERAND_VALUE_MASK;
         }
     } else {
-        reg = scGetReg(value);
+        reg = x1_scGetReg(value);
         value = reg;
     }
     return value;
 }
 
-int scGetRegScript(ScriptTask *task) {
+int x1_scGetRegScript(ScriptTask *task) {
     int operand;
     int resolved_operand;
 
-    operand = scGetCmdScript(task);
+    operand = x1_scGetCmdScript(task);
     if (operand & SCRIPT_OPERAND_IMMEDIATE) {
-        resolved_operand = (short)scGetReg(operand & 0xFFFF7FFF);
+        resolved_operand = (short)x1_scGetReg(operand & 0xFFFF7FFF);
     } else {
         resolved_operand = operand;
     }
@@ -502,17 +502,17 @@ int scGetRegScript(ScriptTask *task) {
     return resolved_operand;
 }
 
-int scGetAdrScript(ScriptTask *task) {
+int x1_scGetAdrScript(ScriptTask *task) {
     int address;
 
-    address = scGetCmdScript(task) & 0xFFFF;
+    address = x1_scGetCmdScript(task) & 0xFFFF;
     if (address == SCRIPT_ADDRESS_NONE || address == -1) {
         address = 0;
     }
     return address;
 }
 
-unsigned short scGetAdrIdx(ScriptTask *task, int index) {
+unsigned short x1_scGetAdrIdx(ScriptTask *task, int index) {
     int operand;
     unsigned short *table;
     int value;
@@ -520,7 +520,7 @@ unsigned short scGetAdrIdx(ScriptTask *task, int index) {
     table = (unsigned short *)0;
     operand = task->script_pc[task->branch_depth];
     if (operand != 0) {
-        table = (unsigned short *)((int)_scriptWork[_nowScript].dataTable + operand * 2);
+        table = (unsigned short *)((int)x1__scriptWork[x1__nowScript].dataTable + operand * 2);
     }
     value = table[index];
     if (value == SCRIPT_ADDRESS_NONE || value == -1) {
@@ -529,13 +529,13 @@ unsigned short scGetAdrIdx(ScriptTask *task, int index) {
     return value;
 }
 
-unsigned short scGetTableAdrIdx(int base, int index) {
+unsigned short x1_scGetTableAdrIdx(int base, int index) {
     unsigned short *table;
     int value;
 
     table = 0;
     if (base != 0) {
-        table = (unsigned short *)_scriptWork[_nowScript].dataTable + base;
+        table = (unsigned short *)x1__scriptWork[x1__nowScript].dataTable + base;
     }
     value = table[index];
     if (value == SCRIPT_ADDRESS_NONE || value == -1) {
@@ -544,19 +544,19 @@ unsigned short scGetTableAdrIdx(int base, int index) {
     return value;
 }
 
-int scGetTableAdrImmIdx(int base, int index) {
+int x1_scGetTableAdrImmIdx(int base, int index) {
     unsigned short entry;
     int address;
 
-    entry = scGetTableAdrIdx(base, index);
+    entry = x1_scGetTableAdrIdx(base, index);
     address = 0;
     if (entry != 0) {
-        address = (int)_scriptWork[_nowScript].dataTable + entry * 2;
+        address = (int)x1__scriptWork[x1__nowScript].dataTable + entry * 2;
     }
     return address;
 }
 
-int scGetImmAdrImmIdx(const unsigned short *table, int index) {
+int x1_scGetImmAdrImmIdx(const unsigned short *table, int index) {
     int entry;
     int address;
 
@@ -566,12 +566,12 @@ int scGetImmAdrImmIdx(const unsigned short *table, int index) {
     }
     address = 0;
     if (entry != 0) {
-        address = (int)_scriptWork[_nowScript].dataTable + entry * 2;
+        address = (int)x1__scriptWork[x1__nowScript].dataTable + entry * 2;
     }
     return address;
 }
 
-int scGetImmAdrImmIdx2(int base, unsigned short *table, int index) {
+int x1_scGetImmAdrImmIdx2(int base, unsigned short *table, int index) {
     int offset;
     int address;
 
@@ -586,30 +586,30 @@ int scGetImmAdrImmIdx2(int base, unsigned short *table, int index) {
     return address;
 }
 
-short scGetTableNumIdx(int base, int index) {
+short x1_scGetTableNumIdx(int base, int index) {
     short *table;
 
     table = 0;
     if (base != 0) {
-        table = _scriptWork[_nowScript].dataTable + base;
+        table = x1__scriptWork[x1__nowScript].dataTable + base;
     }
     return table[index];
 }
 
-short scGetImmNumIdx(short *table, int index) {
+short x1_scGetImmNumIdx(short *table, int index) {
     return table[index];
 }
 
-int scGetAdrImmScript(ScriptTask *task) {
+int x1_scGetAdrImmScript(ScriptTask *task) {
     int table_index;
     ScriptRecord *script_record;
     unsigned short *table;
 
-    table_index = scGetAdrScript(task);
+    table_index = x1_scGetAdrScript(task);
     if (table_index == 0)
         return 0;
 
-    script_record = &_scriptWork[_nowScript];
+    script_record = &x1__scriptWork[x1__nowScript];
     table = (unsigned short *)script_record->dataTable;
     return (int)&table[table_index];
 }
@@ -619,12 +619,12 @@ static int scERRORScript(ScriptTask *task) {
 }
 
 static int scGOScript(ScriptTask *task) {
-    task->script_pc[task->branch_depth] = scGetAdrScript(task);
+    task->script_pc[task->branch_depth] = x1_scGetAdrScript(task);
     return 1;
 }
 
 static int scGOSUBScript(ScriptTask *task) {
-    int destination = scGetAdrScript(task);
+    int destination = x1_scGetAdrScript(task);
     short branch_depth = task->branch_depth;
     unsigned int next_depth = (unsigned short)task->branch_depth + 1;
 
@@ -633,7 +633,7 @@ static int scGOSUBScript(ScriptTask *task) {
         task->branch_depth = next_depth;
         task->script_pc[(int)shifted_depth >> 16] = destination;
     } else {
-        tracePrint(effectStackOverflowFormat);
+        x1_tracePrint(effectStackOverflowFormat);
     }
     return 1;
 }
@@ -646,7 +646,7 @@ static int scRETURNScript(ScriptTask *task) {
         task->branch_depth = depthU - 1;
         task->script_pc[depth] = 0;
     } else {
-        tracePrint(effectStackUnderflowFormat, depthU);
+        x1_tracePrint(effectStackUnderflowFormat, depthU);
     }
     return 1;
 }
@@ -657,10 +657,10 @@ static int scEXITScript(ScriptTask *task) {
 
 static int scBRAScript(ScriptTask *task) {
     int take_branch = 0;
-    int left = scGetNumScript(task);
-    int comparison = scGetCmdScript(task);
-    int right = scGetNumScript(task);
-    int destination = scGetAdrScript(task);
+    int left = x1_scGetNumScript(task);
+    int comparison = x1_scGetCmdScript(task);
+    int right = x1_scGetNumScript(task);
+    int destination = x1_scGetAdrScript(task);
 
     switch (comparison) {
     case SCRIPT_COND_EQ:
@@ -687,7 +687,7 @@ static int scBRAScript(ScriptTask *task) {
         if (left <= right)
             take_branch = 1;
         break;
-    default: tracePrint(badExpressionFormat, comparison); break;
+    default: x1_tracePrint(badExpressionFormat, comparison); break;
     }
     if (take_branch)
         task->script_pc[task->branch_depth] = destination;
@@ -700,11 +700,11 @@ static int scONGOSUB(ScriptTask *task) {
     int next;
     int target;
 
-    index = scGetNumScript(task);
-    count = scGetCmdScript(task);
+    index = x1_scGetNumScript(task);
+    count = x1_scGetCmdScript(task);
     next = task->script_pc[task->branch_depth] + count;
     if (index >= 0 && index < count) {
-        target = scGetAdrIdx(task, index);
+        target = x1_scGetAdrIdx(task, index);
     } else {
         target = next;
     }
@@ -735,10 +735,10 @@ static int scOBJEVEScript(ScriptTask *task) {
     int newTaskIndex;
     ScriptTask *newTask;
 
-    number = scGetNumScript(task);
-    newTaskIndex = scCreateTask(_nowScript, -1, scGetAdrScript(task), &task->parameters);
+    number = x1_scGetNumScript(task);
+    newTaskIndex = scCreateTask(x1__nowScript, -1, x1_scGetAdrScript(task), &task->parameters);
     if (newTaskIndex >= 0) {
-        newTask = &_scriptWork[_nowScript].tasks[newTaskIndex];
+        newTask = &x1__scriptWork[x1__nowScript].tasks[newTaskIndex];
         newTask->effect_scheduler = number;
     }
     return 1;
@@ -748,12 +748,12 @@ static int scABORTScript(ScriptTask *task) {
     int taskIndex;
     int event;
 
-    taskIndex = (event = scGetNumScript(task));
+    taskIndex = (event = x1_scGetNumScript(task));
     if (taskIndex < 0) {
-        event = _nowEvent;
+        event = x1__nowEvent;
         scDeleteTaskAll(event, taskIndex);
     } else {
-        scDeleteTask(_nowScript, taskIndex);
+        scDeleteTask(x1__nowScript, taskIndex);
     }
     return 1;
 }
@@ -769,7 +769,7 @@ static int scPRINTScript(ScriptTask *task) {
 
     string = (char *)0;
     if (task->script_pc[task->branch_depth] != 0) {
-        string = (char *)((int)_scriptWork[_nowScript].dataTable + task->script_pc[task->branch_depth] * 2);
+        string = (char *)((int)x1__scriptWork[x1__nowScript].dataTable + task->script_pc[task->branch_depth] * 2);
     }
     length = strlen(string);
     length = (length & 1) ? length + 1 : length + 2;
@@ -778,7 +778,7 @@ static int scPRINTScript(ScriptTask *task) {
 }
 
 static int scRPUTScript(ScriptTask *task) {
-    scGetReg(scGetCmdScript(task));
+    x1_scGetReg(x1_scGetCmdScript(task));
     return 1;
 }
 
@@ -791,7 +791,7 @@ static int scRDUMPScript(ScriptTask *task) {
     length = 0;
     for (i = 0; i < SCRIPT_DUMP_ROWS; i++) {
         for (j = 0; j < SCRIPT_DUMP_COLUMNS; j++) {
-            length += sprintf(line + length, registerDumpFormat, scGetReg(i * SCRIPT_DUMP_COLUMNS + j));
+            length += sprintf(line + length, x1_registerDumpFormat, x1_scGetReg(i * SCRIPT_DUMP_COLUMNS + j));
         }
         line[0] = 0;
     }
@@ -809,107 +809,107 @@ static int scCMDPUTOFFScript(ScriptTask *task) {
 }
 
 static int scRSETScript(ScriptTask *task) {
-    int reg = scGetCmdScript(task);
+    int reg = x1_scGetCmdScript(task);
 
-    scSetReg(reg, scGetNumScript(task));
+    x1_scSetReg(reg, x1_scGetNumScript(task));
     return 1;
 }
 
 static int scRINCScript(ScriptTask *task) {
-    int reg = scGetCmdScript(task);
+    int reg = x1_scGetCmdScript(task);
 
-    scSetReg(reg, scGetReg(reg) + 1);
+    x1_scSetReg(reg, x1_scGetReg(reg) + 1);
     return 1;
 }
 
 static int scRDECScript(ScriptTask *task) {
-    int reg = scGetCmdScript(task);
+    int reg = x1_scGetCmdScript(task);
 
-    scSetReg(reg, scGetReg(reg) - 1);
+    x1_scSetReg(reg, x1_scGetReg(reg) - 1);
     return 1;
 }
 
 static int scRADDScript(ScriptTask *task) {
-    int reg = scGetCmdScript(task);
-    int operand = scGetNumScript(task);
+    int reg = x1_scGetCmdScript(task);
+    int operand = x1_scGetNumScript(task);
 
-    scSetReg(reg, scGetReg(reg) + operand);
+    x1_scSetReg(reg, x1_scGetReg(reg) + operand);
     return 1;
 }
 
 static int scRSUBScript(ScriptTask *task) {
-    int reg = scGetCmdScript(task);
-    int operand = scGetNumScript(task);
+    int reg = x1_scGetCmdScript(task);
+    int operand = x1_scGetNumScript(task);
 
-    scSetReg(reg, scGetReg(reg) - operand);
+    x1_scSetReg(reg, x1_scGetReg(reg) - operand);
     return 1;
 }
 
 static int scRMULScript(ScriptTask *task) {
-    int reg = scGetCmdScript(task);
-    int operand = scGetNumScript(task);
+    int reg = x1_scGetCmdScript(task);
+    int operand = x1_scGetNumScript(task);
 
-    scSetReg(reg, scGetReg(reg) * operand);
+    x1_scSetReg(reg, x1_scGetReg(reg) * operand);
     return 1;
 }
 
 static int scRDIVScript(ScriptTask *task) {
-    int reg = scGetCmdScript(task);
-    int operand = scGetNumScript(task);
+    int reg = x1_scGetCmdScript(task);
+    int operand = x1_scGetNumScript(task);
     int divisor = operand;
 
     if (divisor != 0) {
-        scSetReg(reg, scGetReg(reg) / divisor);
+        x1_scSetReg(reg, x1_scGetReg(reg) / divisor);
     }
     return 1;
 }
 
 static int scRMODScript(ScriptTask *task) {
-    int reg = scGetCmdScript(task);
-    int operand = scGetNumScript(task);
+    int reg = x1_scGetCmdScript(task);
+    int operand = x1_scGetNumScript(task);
     int divisor = operand;
 
     if (divisor != 0) {
-        scSetReg(reg, scGetReg(reg) % divisor);
+        x1_scSetReg(reg, x1_scGetReg(reg) % divisor);
     }
     return 1;
 }
 
 static int scR_ANDScript(ScriptTask *task) {
-    int reg = scGetCmdScript(task);
-    int operand = scGetNumScript(task);
+    int reg = x1_scGetCmdScript(task);
+    int operand = x1_scGetNumScript(task);
 
-    scSetReg(reg, scGetReg(reg) & operand);
+    x1_scSetReg(reg, x1_scGetReg(reg) & operand);
     return 1;
 }
 
 static int scR_ORScript(ScriptTask *task) {
-    int reg = scGetCmdScript(task);
-    int operand = scGetNumScript(task);
+    int reg = x1_scGetCmdScript(task);
+    int operand = x1_scGetNumScript(task);
 
-    scSetReg(reg, scGetReg(reg) | operand);
+    x1_scSetReg(reg, x1_scGetReg(reg) | operand);
     return 1;
 }
 
 static int scR_XORScript(ScriptTask *task) {
-    int reg = scGetCmdScript(task);
-    int operand = scGetNumScript(task);
+    int reg = x1_scGetCmdScript(task);
+    int operand = x1_scGetNumScript(task);
 
-    scSetReg(reg, scGetReg(reg) ^ operand);
+    x1_scSetReg(reg, x1_scGetReg(reg) ^ operand);
     return 1;
 }
 
 static int scR_NOTScript(ScriptTask *task) {
-    int reg = scGetCmdScript(task);
+    int reg = x1_scGetCmdScript(task);
 
-    scSetReg(reg, ~scGetReg(reg));
+    x1_scSetReg(reg, ~x1_scGetReg(reg));
     return 1;
 }
 
 static int scR_NEGScript(ScriptTask *task) {
-    int reg = scGetCmdScript(task);
+    int reg = x1_scGetCmdScript(task);
 
-    scSetReg(reg, -scGetReg(reg));
+    x1_scSetReg(reg, -x1_scGetReg(reg));
     return 1;
 }
 
@@ -919,9 +919,9 @@ static int scRRNDScript(ScriptTask *task) {
     int span;
     int value;
 
-    reg = scGetCmdScript(task);
-    low = scGetNumScript(task);
-    span = scGetNumScript(task);
+    reg = x1_scGetCmdScript(task);
+    low = x1_scGetNumScript(task);
+    span = x1_scGetNumScript(task);
     if (span < low) {
         value = span;
         span = low;
@@ -933,7 +933,7 @@ static int scRRNDScript(ScriptTask *task) {
     } else {
         value = 0;
     }
-    scSetReg(reg, value + low);
+    x1_scSetReg(reg, value + low);
     return 1;
 }
 
@@ -941,16 +941,16 @@ static int scREVEScript(ScriptTask *task) {
     int reg;
     short value;
 
-    reg = scGetCmdScript(task);
-    value = _scriptWork[_nowScript].eventValue;
-    scSetReg(reg, value);
+    reg = x1_scGetCmdScript(task);
+    value = x1__scriptWork[x1__nowScript].eventValue;
+    x1_scSetReg(reg, value);
     return 1;
 }
 
 static int scWAITCNTScript(ScriptTask *task) {
     int wait_count;
 
-    wait_count = scGetNumScript(task);
+    wait_count = x1_scGetNumScript(task);
     if (wait_count <= 0)
         return 1;
 
@@ -962,13 +962,13 @@ static int scWAITCNTScript(ScriptTask *task) {
 }
 
 static int scWAITEVEScript(ScriptTask *task) {
-    task->wait_operand = scGetNumScript(task);
+    task->wait_operand = x1_scGetNumScript(task);
     task->wait_mode = SCRIPT_WAIT_EVENT;
     return 2;
 }
 
 static int scWAITEFTScript(ScriptTask *task) {
-    scGetNumScript(task);
+    x1_scGetNumScript(task);
     task->wait_mode = SCRIPT_WAIT_EFFECT;
     task->wait_operand = task->effect_scheduler;
     return 2;
@@ -999,8 +999,8 @@ static void scFreezeCamera(int effect_no) {
 
         for (i = 0; i < 2; i++) {
             memset(params, 0, sizeof(params));
-            func_A31500(&params[4], modes[i]);
-            func_A31920(modes[i], (params[0] = 0, params[28] = 0, params));
+            X1_OVERLAY_CALL(1, x1_MCamGetCurrentCoord)(&params[4], modes[i]);
+            X1_OVERLAY_CALL(1, x1_MCamSet)(modes[i], (params[0] = 0, params[28] = 0, params));
         }
     }
 }
@@ -1010,27 +1010,27 @@ static void scFreezeCamera(int effect_no) {
 static void scSetAmbient(ScriptTask *task) {
     short effectNo;
 
-    if (_nowEvent != 0) {
+    if (x1__nowEvent != 0) {
         return;
     }
     effectNo = task->parameters.effect_no;
     if (task->flags & SCRIPT_TASK_FADE_ON) {
-        sdvSetAmbState2(1, effectNo);
+        x1_sdvSetAmbState2(1, effectNo);
         return;
     }
-    sdvSetAmbState(1, effectNo);
+    x1_sdvSetAmbState(1, effectNo);
 }
 
 static int scEFFECTScript(ScriptTask *task) {
     int address;
     int schedulerId;
 
-    address = scGetAdrImmScript(task);
+    address = x1_scGetAdrImmScript(task);
     if (address != 0) {
-        schedulerId = sefCreateScheduler(address, &task->parameters, &task->initial_position,
-                                         (int)_scriptWork[_nowScript].dataTable, -1);
+        schedulerId = x1_sefCreateScheduler(address, &task->parameters, &task->initial_position,
+                                         (int)x1__scriptWork[x1__nowScript].dataTable, -1);
         task->effect_scheduler = schedulerId;
-        sefCreateBattleActorTbl(task->parameters.effect_no);
+        x1_sefCreateBattleActorTbl(task->parameters.effect_no);
         if (schedulerId >= 0) {
             scSetAmbient(task);
             scFreezeCamera(task->parameters.effect_no);
@@ -1047,26 +1047,26 @@ static int scEFFECT2Script(ScriptTask *task) {
     int entry;
 
     address = 0;
-    command = scGetCmdScript(task);
-    selector = srsGetEffect2Idx(task->parameters.effect_no);
+    command = x1_scGetCmdScript(task);
+    selector = x1_srsGetEffect2Idx(task->parameters.effect_no);
     if ((unsigned int)((unsigned short)task->parameters.effect_no - SCRIPT_SINGLE_VARIANT_EFFECT_FIRST) <
         SCRIPT_SINGLE_VARIANT_EFFECT_COUNT) {
         selector = 1;
     }
     next = task->script_pc[task->branch_depth] + command;
     if (selector < command) {
-        entry = scGetAdrIdx(task, selector);
+        entry = x1_scGetAdrIdx(task, selector);
         if (entry == 0) {
             address = 0;
         } else {
-            address = (int)_scriptWork[_nowScript].dataTable + entry * 2;
+            address = (int)x1__scriptWork[x1__nowScript].dataTable + entry * 2;
         }
     }
     task->script_pc[task->branch_depth] = next;
     if (address != 0) {
-        task->effect_scheduler = sefCreateScheduler(address, &task->parameters, &task->initial_position,
-                                                    (int)_scriptWork[_nowScript].dataTable, -1);
-        sefCreateBattleActorTbl(task->parameters.effect_no);
+        task->effect_scheduler = x1_sefCreateScheduler(address, &task->parameters, &task->initial_position,
+                                                    (int)x1__scriptWork[x1__nowScript].dataTable, -1);
+        x1_sefCreateBattleActorTbl(task->parameters.effect_no);
     }
     return 1;
 }
@@ -1079,16 +1079,16 @@ static int scEFFECT3Script(ScriptTask *task) {
     short savedHalf;
     int schedulerId;
 
-    count = scGetNumScript(task);
-    firstAddress = scGetAdrImmScript(task);
-    secondAddress = scGetAdrImmScript(task);
-    if (_nowEvent == 0) {
+    count = x1_scGetNumScript(task);
+    firstAddress = x1_scGetAdrImmScript(task);
+    secondAddress = x1_scGetAdrImmScript(task);
+    if (x1__nowEvent == 0) {
         savedWord = task->parameters.scheduler_word;
         savedHalf = task->parameters.scheduler_halfword;
         task->parameters.scheduler_word = 0;
         task->parameters.scheduler_halfword = 0;
-        schedulerId = sefCreateScheduler(firstAddress, &task->parameters, &task->initial_position,
-                                         (int)_scriptWork[_nowScript].dataTable, -1);
+        schedulerId = x1_sefCreateScheduler(firstAddress, &task->parameters, &task->initial_position,
+                                         (int)x1__scriptWork[x1__nowScript].dataTable, -1);
         task->parameters.scheduler_word = savedWord;
         task->parameters.scheduler_halfword = savedHalf;
         if (schedulerId >= 0) {
@@ -1096,9 +1096,9 @@ static int scEFFECT3Script(ScriptTask *task) {
             scFreezeCamera(task->parameters.effect_no);
         }
     }
-    task->effect_scheduler = sefCreateScheduler2(secondAddress, &task->parameters, &task->initial_position,
-                                                 (int)_scriptWork[_nowScript].dataTable, count * _nowEvent, -1);
-    sefCreateBattleActorTbl(task->parameters.effect_no);
+    task->effect_scheduler = x1_sefCreateScheduler2(secondAddress, &task->parameters, &task->initial_position,
+                                                 (int)x1__scriptWork[x1__nowScript].dataTable, count * x1__nowEvent, -1);
+    x1_sefCreateBattleActorTbl(task->parameters.effect_no);
     return 1;
 }
 
@@ -1109,14 +1109,14 @@ static int scMOVIEScript(ScriptTask *task) {
 
     name = (char *)0;
     if (task->script_pc[task->branch_depth] != 0) {
-        name = (char *)_scriptWork[_nowScript].dataTable + task->script_pc[task->branch_depth] * 2;
+        name = (char *)x1__scriptWork[x1__nowScript].dataTable + task->script_pc[task->branch_depth] * 2;
     }
     length = strlen(name);
     length = (length & 1) ? length + 1 : length + 2;
     task->script_pc[task->branch_depth] += length / 2;
-    if (_nowEvent == 0) {
+    if (x1__nowEvent == 0) {
         sprintf(path, "%s%s", simajiriMoviePath, name);
-        func_A32FA8(path);
+        X1_OVERLAY_CALL(1, x1_MMvPlay)(path);
     }
     return 1;
 }
@@ -1125,14 +1125,14 @@ static int scMISSILEScript(ScriptTask *task) {
     int charId;
     int address;
 
-    address = scGetAdrImmScript(task);
-    if (address != 0 && _nowEvent == 0) {
+    address = x1_scGetAdrImmScript(task);
+    if (address != 0 && x1__nowEvent == 0) {
         task->missile_adr = address;
         task->missile_active = 1;
         task->flags |= SCRIPT_TASK_MISSILE;
         task->missile_wait_frames = 0;
         task->missile_record_index = 0;
-        srsAnalyzeEftNo(task->parameters.effect_no, &charId, &_scMslCate);
+        x1_srsAnalyzeEftNo(task->parameters.effect_no, &charId, &x1__scMslCate);
     }
     return 1;
 }
@@ -1142,15 +1142,15 @@ static int scMISSILE3Script(ScriptTask *task) {
     int address;
     int count;
 
-    count = scGetNumScript(task);
-    address = scGetAdrImmScript(task);
+    count = x1_scGetNumScript(task);
+    address = x1_scGetAdrImmScript(task);
     if (address != 0) {
         task->missile_active = 1;
         task->missile_adr = address;
         task->flags |= SCRIPT_TASK_MISSILE;
         task->missile_record_index = 0;
-        task->missile_wait_frames = -count * _nowEvent;
-        srsAnalyzeEftNo(task->parameters.effect_no, &charId, &_scMslCate);
+        task->missile_wait_frames = -count * x1__nowEvent;
+        x1_srsAnalyzeEftNo(task->parameters.effect_no, &charId, &x1__scMslCate);
     }
     return 1;
 }
@@ -1165,7 +1165,7 @@ static int scDispatchScript(ScriptTask *task) {
         return 4;
 
     if (flags & SCRIPT_TASK_WAITING) {
-        scWaitParseScript(task);
+        x1_scWaitParseScript(task);
         flags = task->flags;
     }
 
@@ -1174,7 +1174,7 @@ static int scDispatchScript(ScriptTask *task) {
         flags = task->flags;
     }
     if (flags & SCRIPT_TASK_MISSILE)
-        scMoveParseScript(task);
+        x1_scMoveParseScript(task);
     return 1;
 }
 
@@ -1187,7 +1187,7 @@ static inline void scRunScript(ScriptTask *task) {
     unsigned short flags;
 
     count = 0;
-    while (command = scGetCmdScript(task), (result = _scFuncHandler[command](task)) != 0) {
+    while (command = x1_scGetCmdScript(task), (result = _scFuncHandler[command](task)) != 0) {
         flags = task->flags;
         if (flags == 0 || (flags & SCRIPT_TASK_PAUSED)) {
             return;
@@ -1201,7 +1201,7 @@ static inline void scRunScript(ScriptTask *task) {
             return;
         }
     }
-    scDeleteTask(_nowScript, _nowEvent);
+    scDeleteTask(x1__nowScript, x1__nowEvent);
 }
 
 static int scParseScript(ScriptTask *task) {
@@ -1223,7 +1223,7 @@ static inline int scOffsetOrNone(int offset) {
  * Returns the script table of an effect and writes the offset of its entry to
  * *offset. Returns NULL when the effect has no entry.
  */
-short *scAnalyzeScriptCf(int effectNo, int *offset) {
+short *x1_scAnalyzeScriptCf(int effectNo, int *offset) {
     short *table;
     void **entry;
     int index;
@@ -1233,10 +1233,10 @@ short *scAnalyzeScriptCf(int effectNo, int *offset) {
     index = scFindScriptData(effectNo);
     *offset = 0;
     if (index < 0) {
-        tracePrint(noLoadEffectDataFormat, effectNo);
+        x1_tracePrint(noLoadEffectDataFormat, effectNo);
         return (short *)0;
     }
-    entry = svGetScript(effectNo);
+    entry = x1_svGetScript(effectNo);
     if (entry != 0) {
         table = *entry;
         if (table != 0) {
@@ -1245,7 +1245,7 @@ short *scAnalyzeScriptCf(int effectNo, int *offset) {
                 tableOffset = (unsigned short)table[9];
                 value = scOffsetOrNone(tableOffset);
             } else if (table[8] == SCRIPT_TABLE_KIND_INDEXED) {
-                index = srsGetEffect2Idx(effectNo);
+                index = x1_srsGetEffect2Idx(effectNo);
                 if (index < table[9]) {
                     tableOffset = (unsigned short)table[10 + index];
                     value = scOffsetOrNone(tableOffset);
@@ -1264,47 +1264,47 @@ short *scAnalyzeScriptCf(int effectNo, int *offset) {
     return (short *)0;
 }
 
-ScriptTask *scGetTaskAdr(int script_index, int task_index) {
+ScriptTask *x1_scGetTaskAdr(int script_index, int task_index) {
     if (task_index < 0)
         return 0;
 
-    return &_scriptWork[script_index].tasks[task_index];
+    return &x1__scriptWork[script_index].tasks[task_index];
 }
 
 /* Returns the address of a register of the current script, or NULL when the number is out of range. */
-void *scGetRegAdr(unsigned int reg) {
+void *x1_scGetRegAdr(unsigned int reg) {
     if (reg >= SCRIPT_REGISTER_COUNT) {
-        tracePrint(registerOverflowFormat, reg);
+        x1_tracePrint(registerOverflowFormat, reg);
         return (void *)0;
     }
-    return &_scriptWork[_nowScript].registers[reg];
+    return &x1__scriptWork[x1__nowScript].registers[reg];
 }
 
-int scOfsToAdr(int offset) {
+int x1_scOfsToAdr(int offset) {
     if (offset == SCRIPT_ADDRESS_NONE || offset == -1) {
         offset = 0;
     }
     return offset;
 }
 
-int scAdrToImm(int index) {
+int x1_scAdrToImm(int index) {
     int address;
 
     address = 0;
     if (index != 0) {
-        address = (int)_scriptWork[_nowScript].dataTable + index * 2;
+        address = (int)x1__scriptWork[x1__nowScript].dataTable + index * 2;
     }
     return address;
 }
 
-int scGetCmdAdrScript(ScriptTask *task) {
+int x1_scGetCmdAdrScript(ScriptTask *task) {
     int operand;
     int address;
 
     address = 0;
     operand = task->script_pc[task->branch_depth];
     if (operand != 0) {
-        address = (int)_scriptWork[_nowScript].dataTable + operand * 2;
+        address = (int)x1__scriptWork[x1__nowScript].dataTable + operand * 2;
     }
     return address;
 }
@@ -1337,8 +1337,8 @@ static const char badExpressionFormat[16] = "--- bad exp(%d)";
 
 static const char simajiriMoviePath[24] = "data\\simajiri\\movie\\";
 
-int _nowScript = 0;
+int x1__nowScript = 0;
 
-int _nowEvent = 0;
+int x1__nowEvent = 0;
 
-int _nowDataIdx = 0;
+int x1__nowDataIdx = 0;

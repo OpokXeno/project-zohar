@@ -13,7 +13,7 @@
 extern void *memset(void *destination, int value, unsigned int count);
 static void makePath(SolbState *state);
 static void makeHermiteParam(int mode, SolbState *state);
-extern void MGsGPInit(void *work, int flags, int mode);
+extern void x1_MGsGPInit(void *work, int flags, int mode);
 static void fnSOLB_PR000(void *self, SolbState *state);
 static void fnSOLB_DP000(void *self, SolbState *state);
 static void fnSOLB_PO000(void *self, SolbState *state);
@@ -23,7 +23,7 @@ static void fnSOLB_PO000(void *self, SolbState *state);
  * first segment's tangents, sets up the GS packet and installs the process,
  * draw and post-process callbacks. Returns 1.
  */
-int MEfCreate_SOLB(MEfObjRecord *work) {
+int x1_MEfCreate_SOLB(MEfObjRecord *work) {
     SolbObject *object = (SolbObject *)work;
     SolbState *state = &object->state;
 
@@ -31,24 +31,24 @@ int MEfCreate_SOLB(MEfObjRecord *work) {
     memset(state->active, 0, sizeof(state->active));
     memset(state->birth_age, 0, sizeof(state->birth_age));
     memset(state->trail, 0, sizeof(state->trail));
-    MEfGetActorCoord(state->trail, state->actor, state->coord);
+    x1_MEfGetActorCoord(state->trail, state->x1_actor, state->coord);
     state->segment = 0;
     state->frame = 0;
     makePath(state);
     makeHermiteParam(0, state);
     /* The MGs packet record follows the SOLB state, at state + 0x350. */
-    MGsGPInit(&state->packet, 0, 0);
+    x1_MGsGPInit(&state->packet, 0, 0);
     object->process_callback = fnSOLB_PR000;
     object->draw_packet_callback = fnSOLB_DP000;
     object->post_process_callback = fnSOLB_PO000;
     return 1;
 }
 
-extern Vector4 *MMathApplyMatrix(Vector4 *out, Matrix4 *matrix, const Vector4 *vector);
-extern Matrix4 *MMathRotateMatrixX(Matrix4 *out, Matrix4 *matrix, float angle);
-extern Matrix4 *MMathRotateMatrixY(Matrix4 *out, Matrix4 *matrix, float angle);
-extern Matrix4 *MMathRotateMatrixZ(Matrix4 *out, Matrix4 *matrix, float angle);
-extern float srsAtan2(float deltaX, float deltaZ);
+extern Vector4 *x1_MMathApplyMatrix(Vector4 *out, Matrix4 *matrix, const Vector4 *vector);
+extern Matrix4 *x1_MMathRotateMatrixX(Matrix4 *out, Matrix4 *matrix, float angle);
+extern Matrix4 *x1_MMathRotateMatrixY(Matrix4 *out, Matrix4 *matrix, float angle);
+extern Matrix4 *x1_MMathRotateMatrixZ(Matrix4 *out, Matrix4 *matrix, float angle);
+extern float x1_srsAtan2(float deltaX, float deltaZ);
 static const int timetbl[4] = {5, 6, 12, 23};
 /*
  * Fills state->control with the four path points. Each offset is rotated by the
@@ -69,8 +69,8 @@ static void makePath(SolbState *state) {
     float heading;
     int i;
 
-    MEfGetActorMatrix(&actorMatrix, state->actor, state->coord);
-    MMathApplyMatrix(&worldOrigin, &actorMatrix, &state->localOffset);
+    x1_MEfGetActorMatrix(&actorMatrix, state->x1_actor, state->coord);
+    x1_MMathApplyMatrix(&worldOrigin, &actorMatrix, &state->localOffset);
     __asm__ __volatile__("lqc2 $vf1, 0(%0)" : : "r"(&worldOrigin) : "memory");
     __asm__ __volatile__("vmove.w $vf1, $vf0" : : : "memory");
     __asm__ __volatile__("sqc2 $vf1, 48(%0)" : : "r"(&actorMatrix) : "memory");
@@ -92,31 +92,31 @@ static void makePath(SolbState *state) {
     __asm__ __volatile__("sqc2 $vf1, 48(%0)" : : "r"(&matrix) : "memory");
 
     direction.x = 1.0f;
-    MMathApplyMatrix(&direction, &matrix, &direction);
-    MMathRotateMatrixY(&matrix, 0, -state->actorAngle->yaw);
-    MMathApplyMatrix(&direction, &matrix, &direction);
+    x1_MMathApplyMatrix(&direction, &matrix, &direction);
+    x1_MMathRotateMatrixY(&matrix, 0, -state->actorAngle->yaw);
+    x1_MMathApplyMatrix(&direction, &matrix, &direction);
 
-    heading = srsAtan2(direction.y, direction.x);
+    heading = x1_srsAtan2(direction.y, direction.x);
     sweepStep = (float)state->sweepDegrees * 0.017453292f;
     sweepStep /= 3.0f;
-    MMathRotateMatrixX(&pitchMatrix, 0, 0.13962634f);
-    MMathRotateMatrixY(&yawMatrix, 0, state->actorAngle->yaw);
-    MMathRotateMatrixZ(&headingMatrix, 0, heading);
+    x1_MMathRotateMatrixX(&pitchMatrix, 0, 0.13962634f);
+    x1_MMathRotateMatrixY(&yawMatrix, 0, state->actorAngle->yaw);
+    x1_MMathRotateMatrixZ(&headingMatrix, 0, heading);
 
     for (i = 0; i < SOLB_CONTROL_POINTS; i++) {
-        MMathApplyMatrix(&direction, &headingMatrix, &offset[i]);
-        MMathApplyMatrix(&direction, &pitchMatrix, &direction);
-        MMathApplyMatrix(&direction, &yawMatrix, &direction);
+        x1_MMathApplyMatrix(&direction, &headingMatrix, &offset[i]);
+        x1_MMathApplyMatrix(&direction, &pitchMatrix, &direction);
+        x1_MMathApplyMatrix(&direction, &yawMatrix, &direction);
         __asm__ __volatile__("lqc2 $vf1, 0(%0)" : : "r"(&direction) : "memory");
         __asm__ __volatile__("lqc2 $vf2, 0(%0)" : : "r"(&worldOrigin) : "memory");
         __asm__ __volatile__("vadd.xyz $vf1xyz, $vf1xyz, $vf2xyz" : : : "memory");
         __asm__ __volatile__("sqc2 $vf1, 0(%0)" : : "r"(&state->control[i]) : "memory");
-        MMathRotateMatrixY(&yawMatrix, &yawMatrix, sweepStep);
+        x1_MMathRotateMatrixY(&yawMatrix, &yawMatrix, sweepStep);
     }
 }
 
 /* The parameter routine writes both tangents for the current path segment. */
-extern void MMathCalcHermitePrm(HermiteVector *tangent_start, HermiteVector *tangent_end,
+extern void x1_MMathCalcHermitePrm(HermiteVector *tangent_start, HermiteVector *tangent_end,
                                 const HermiteVector *point_previous, const HermiteVector *point_start,
                                 const HermiteVector *point_end, const HermiteVector *point_next);
 
@@ -139,7 +139,7 @@ static void makeHermiteParam(int segment, SolbState *state) {
     } else {
         point_next = point_end;
     }
-    MMathCalcHermitePrm(&state->tangent_at_segment_start, &state->tangent_at_segment_end, point_previous, point_start,
+    x1_MMathCalcHermitePrm(&state->tangent_at_segment_start, &state->tangent_at_segment_end, point_previous, point_start,
                         point_end, point_next);
 }
 
@@ -152,7 +152,7 @@ static void makeHermiteCoord(float *destination, SolbState *state) {
     short segment_index = state->segment;
     short frame_index = state->frame;
 
-    MMathCalcHermite(destination, (float)frame_index / (float)timetbl[segment_index], &state->tangent_at_segment_start,
+    x1_MMathCalcHermite(destination, (float)frame_index / (float)timetbl[segment_index], &state->tangent_at_segment_start,
                      &state->tangent_at_segment_end, &state->control[segment_index],
                      &state->control[segment_index + 1]);
 }
@@ -198,12 +198,12 @@ static void fnSOLB_PR000(void *self, SolbState *state) {
 }
 
 static Quadword coltbl_1_00A43780[3];
-extern Vector4 *MEfCalcAngle(Vector4 *destination, const Vector4 *from, const Vector4 *to);
-extern float MMathMakeRandom2PI(void);
-extern int MMathRotTransPersClip(Vector4 *destination, const StudioCamera *camera, Matrix4 *matrix,
+extern Vector4 *x1_MEfCalcAngle(Vector4 *destination, const Vector4 *from, const Vector4 *to);
+extern float x1_MMathMakeRandom2PI(void);
+extern int x1_MMathRotTransPersClip(Vector4 *destination, const StudioCamera *camera, Matrix4 *matrix,
                                  const Vector4 *point);
-extern void MGsGPTerm(MEfGsPacket *packet);
-extern MEfObjCamParams mefCamParams;
+extern void x1_MGsGPTerm(MEfGsPacket *packet);
+extern MEfObjCamParams x1_mefCamParams;
 
 #define SOLB_RIBBON_PRIM 0x4C
 #define SOLB_LINE_PRIM 0x4A
@@ -260,10 +260,10 @@ static void fnSOLB_DP000(void *self, SolbState *state) {
     int i;
     int j;
 
-    screen = mefCamParams.screen;
-    view = mefCamParams.matrix;
+    screen = x1_mefCamParams.screen;
+    view = x1_mefCamParams.matrix;
     point = (Vector4 *)&state->packet;
-    MGsGPInit(point, 0, 0);
+    x1_MGsGPInit(point, 0, 0);
     /* Render state for the ribbons: alpha test, no depth write, additive blend. */
     {
         MEfGsQword *setting = ((MEfGsPacket *)point)->current;
@@ -310,8 +310,8 @@ static void fnSOLB_DP000(void *self, SolbState *state) {
                 width = 0.0f;
             }
             point = &state->trail[i];
-            MEfCalcAngle(&aim, point, &state->trail[i + 1]);
-            MMathRotateMatrixYXZ(&matrix, 0, &aim);
+            x1_MEfCalcAngle(&aim, point, &state->trail[i + 1]);
+            x1_MMathRotateMatrixYXZ(&matrix, 0, &aim);
             __asm__ __volatile__("lqc2 $vf1, 0(%1)\n"
                                  "vmove.w $vf1w, $vf0w\n"
                                  "sqc2 $vf1, 48(%0)\n"
@@ -320,16 +320,16 @@ static void fnSOLB_DP000(void *self, SolbState *state) {
                                  : "memory");
 
             (&lead.x)[pass] = width;
-            MMathApplyMatrix(&aim, &matrix, &lead);
-            if (MMathRotTransPersClip(&vertex[0].vector, screen, view, &aim)) {
+            x1_MMathApplyMatrix(&aim, &matrix, &lead);
+            if (x1_MMathRotTransPersClip(&vertex[0].vector, screen, view, &aim)) {
                 clip = 2;
             } else if (clip != 0) {
                 clip--;
                 vertex[0].xyz.adc = MEF_GS_XYZ_ADC;
             }
             (&lead.x)[pass] = -width;
-            MMathApplyMatrix(&aim, &matrix, &lead);
-            if (MMathRotTransPersClip(&vertex[1].vector, screen, view, &aim)) {
+            x1_MMathApplyMatrix(&aim, &matrix, &lead);
+            if (x1_MMathRotTransPersClip(&vertex[1].vector, screen, view, &aim)) {
                 clip = 2;
             } else if (clip != 0) {
                 clip--;
@@ -377,8 +377,8 @@ static void fnSOLB_DP000(void *self, SolbState *state) {
                 }
             }
             point = &state->trail[j];
-            MEfCalcAngle(&aim, point, &state->trail[j + 1]);
-            MMathRotateMatrixYXZ(&matrix, 0, &aim);
+            x1_MEfCalcAngle(&aim, point, &state->trail[j + 1]);
+            x1_MMathRotateMatrixYXZ(&matrix, 0, &aim);
             __asm__ __volatile__("lqc2 $vf1, 0(%1)\n"
                                  "vmove.w $vf1w, $vf0w\n"
                                  "sqc2 $vf1, 48(%0)\n"
@@ -400,8 +400,8 @@ static void fnSOLB_DP000(void *self, SolbState *state) {
                 Vu0Sin(aim.y, width);
                 aim.y = aim.y * 0.1f;
             }
-            MMathApplyMatrix(&aim, &matrix, &aim);
-            if (MMathRotTransPersClip(&vertex[0].vector, screen, view, &aim)) {
+            x1_MMathApplyMatrix(&aim, &matrix, &aim);
+            if (x1_MMathRotTransPersClip(&vertex[0].vector, screen, view, &aim)) {
                 clip = 1;
             } else if (clip != 0) {
                 clip--;
@@ -447,8 +447,8 @@ static void fnSOLB_DP000(void *self, SolbState *state) {
                 }
             }
             point = &state->trail[j];
-            MEfCalcAngle(&aim, point, &state->trail[j + 1]);
-            MMathRotateMatrixYXZ(&matrix, 0, &aim);
+            x1_MEfCalcAngle(&aim, point, &state->trail[j + 1]);
+            x1_MMathRotateMatrixYXZ(&matrix, 0, &aim);
             __asm__ __volatile__("lqc2 $vf1, 0(%1)\n"
                                  "vmove.w $vf1w, $vf0w\n"
                                  "sqc2 $vf1, 48(%0)\n"
@@ -473,14 +473,14 @@ static void fnSOLB_DP000(void *self, SolbState *state) {
             }
             Vu0SetOrigin(&aim);
             if (j != 0 && j < SOLB_TRAIL_DRAWN - 1) {
-                width = MMathMakeRandom2PI();
+                width = x1_MMathMakeRandom2PI();
                 Vu0Cos(aim.x, width);
                 aim.x = aim.x * 0.25f;
                 Vu0Sin(aim.y, width);
                 aim.y = aim.y * 0.25f;
             }
-            MMathApplyMatrix(&aim, &matrix, &aim);
-            if (MMathRotTransPersClip(&vertex[0].vector, screen, view, &aim)) {
+            x1_MMathApplyMatrix(&aim, &matrix, &aim);
+            if (x1_MMathRotTransPersClip(&vertex[0].vector, screen, view, &aim)) {
                 clip = 1;
             } else if (clip != 0) {
                 clip--;
@@ -495,22 +495,22 @@ static void fnSOLB_DP000(void *self, SolbState *state) {
             solbCloseTag(packet, drawn);
         }
     }
-    MGsGPTerm(packet);
+    x1_MGsGPTerm(packet);
     drawn = *(int *)point;
     drawn++;
 }
 
 /* MEfObjDestroy is defined by src/main/m_ef_obj.c; sefHitEffect
  * is defined by src/main/sef.c. */
-extern void sefHitEffect(void);
+extern void x1_sefHitEffect(void);
 
 static void fnSOLB_PO000(void *self, SolbState *state) {
     state->age++;
     if (state->age == SOLB_HIT_FRAME) {
-        sefHitEffect();
+        x1_sefHitEffect();
     }
     if (state->age >= SOLB_LIFETIME) {
-        MEfObjDestroy(self);
+        x1_MEfObjDestroy(self);
     }
 }
 

@@ -18,10 +18,10 @@ typedef struct ConstString ConstString;
  */
 typedef struct DataBuffer DataBuffer;
 
-void setupClass(JavaClass *class_info, u32 this_class_index, u32 super_class_index, u32 access_flags,
+void x1_setupClass(JavaClass *class_info, u32 this_class_index, u32 super_class_index, u32 access_flags,
                 void *class_loader);
 
-void addCode(DataBuffer *buffer, JavaClass *class_info, JavaMethod *method, u32 attribute_length);
+void x1_addCode(DataBuffer *buffer, JavaClass *class_info, JavaMethod *method, u32 attribute_length);
 
 /*
  * readConstantPool/readInterfaces/readFields/readMethods/readAttributes
@@ -40,6 +40,6 @@ static void readMethods(DataBuffer *buffer, JavaClass *class_info);
 
 static void readAttributes(DataBuffer *buffer, JavaClass *class_info, void *attribute_target);
 
-JavaClass *readClass(DataBuffer *buffer, JavaClass *class_info, void *class_loader);
+JavaClass *x1_readClass(DataBuffer *buffer, JavaClass *class_info, void *class_loader);
 
 #endif /* SRC_MAIN_INIT_CLASS_DB_H */

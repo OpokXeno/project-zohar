@@ -24,6 +24,6 @@ typedef struct {
 /* Functions and data used by other translation units. */
 /* The game-over screen: show the game-over image with its stream, then
  * fade picture and stream volume out together. */
-void GameOver(void);
+void x1_GameOver(void);
 
 #endif /* INCLUDE_MAIN_GAME_OVER_H */

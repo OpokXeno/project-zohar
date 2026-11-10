@@ -126,41 +126,41 @@ typedef struct {
     unsigned char unmodeled_21[0x0f];
 } KowareKindEntry;
 
-extern TrapDamageActor actor[ACTOR_COUNT];
-extern TrapEnemyWorkEntry enepc[ENEMY_COUNT];
-extern const char actElectricFormat[24];
-extern const char actExplosionFormat[24];
-extern const char actFallFormat[16];
-extern const char actSlotFormat[16];
-extern const char actSealFormat[16];
-extern TrapGameLoopStateWords GameLoopState;
-extern const char unitTrapDeleteFormat[0x28];
-extern char trapBrokenMethodName[];
-extern KowareKindEntry KowareKind_t[KOWARE_KIND_COUNT];
-extern int uwares_tbl[UWAMONO_RESIDENT_COUNT];
-extern int xtxres_tbl[UWAMONO_RESIDENT_COUNT];
-extern const char setTrapSizeFormat[16];
-extern const char trapSizeXyzFormat[16];
-extern const char createTrapPosFormat[0x30];
+extern TrapDamageActor x1_actor[ACTOR_COUNT];
+extern TrapEnemyWorkEntry x1_enepc[ENEMY_COUNT];
+extern const char x1_actElectricFormat[24];
+extern const char x1_actExplosionFormat[24];
+extern const char x1_actFallFormat[16];
+extern const char x1_actSlotFormat[16];
+extern const char x1_actSealFormat[16];
+extern TrapGameLoopStateWords x1_GameLoopState;
+extern const char x1_unitTrapDeleteFormat[0x28];
+extern char x1_trapBrokenMethodName[];
+extern KowareKindEntry x1_KowareKind_t[KOWARE_KIND_COUNT];
+extern int x1_uwares_tbl[UWAMONO_RESIDENT_COUNT];
+extern int x1_xtxres_tbl[UWAMONO_RESIDENT_COUNT];
+extern const char x1_setTrapSizeFormat[16];
+extern const char x1_trapSizeXyzFormat[16];
+extern const char x1_createTrapPosFormat[0x30];
 
 extern int printf(const char *, ...);
 
-extern void DrawActiveCursol(MapUnitRecordTrapView *unit);
-extern void UwamonoCommonFunc(MapUnitRecordTrapView *unit);
-extern void ClearUwamonoEffect(MapUnitRecordTrapView *unit);
-extern void SetUwaWind(MapUnitRecordTrapView *unit);
-extern void UwamonoBrokenSe(MapUnitRecordTrapView *unit);
-extern void CallMethod_I(const char *method_name, int argument1);
-extern void CreateUwamonoCommon(MapUnitRecordTrapView *unit);
-extern void SetContainerParam(MapUnitRecordTrapView *unit);
-void MAP_updateUnitTrap(MapUnitRecordTrapView *unit);
-int GivesEnemyDamage(MapUnitRecordTrapView *unit);
+extern void x1_DrawActiveCursol(MapUnitRecordTrapView *unit);
+extern void x1_UwamonoCommonFunc(MapUnitRecordTrapView *unit);
+extern void x1_ClearUwamonoEffect(MapUnitRecordTrapView *unit);
+extern void x1_SetUwaWind(MapUnitRecordTrapView *unit);
+extern void x1_UwamonoBrokenSe(MapUnitRecordTrapView *unit);
+extern void x1_CallMethod_I(const char *method_name, int argument1);
+extern void x1_CreateUwamonoCommon(MapUnitRecordTrapView *unit);
+extern void x1_SetContainerParam(MapUnitRecordTrapView *unit);
+void x1_MAP_updateUnitTrap(MapUnitRecordTrapView *unit);
+int x1_GivesEnemyDamage(MapUnitRecordTrapView *unit);
 
 /*
  * Initializes a trap unit: takes its flags, dimensions and effect from TrapKind_t (or the
  * container and breakable paths), applies the size overrides and builds its transform.
  */
-void InitMapTrap(MapUnitRecordTrapView *unit) {
+void x1_InitMapTrap(MapUnitRecordTrapView *unit) {
     static TrapKindEntry TrapKind_t[5] = {{.windState = 2,
                                            .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
                                            .dimensions = {0.25f, 1.0f, 0.25f, 0.0f},
@@ -197,11 +197,11 @@ void InitMapTrap(MapUnitRecordTrapView *unit) {
     int xtxres;
     int uwares;
 
-    unit->update = MAP_updateUnitTrap;
+    unit->update = x1_MAP_updateUnitTrap;
     if ((u16)(unit->trapId - TRAP_ID_KIND_FIRST) < TRAP_ID_KIND_COUNT) {
         index = unit->trapId - TRAP_ID_KIND_FIRST;
-        uwares = uwares_tbl[index];
-        xtxres = xtxres_tbl[index];
+        uwares = x1_uwares_tbl[index];
+        xtxres = x1_xtxres_tbl[index];
         unit->uwaresId = uwares;
         unit->xtxresId = xtxres;
         if (trap->windState == -1) {
@@ -217,18 +217,18 @@ void InitMapTrap(MapUnitRecordTrapView *unit) {
             trap->effectId = TrapKind_t[index].effectId;
         }
     } else if ((u16)(unit->trapId - TRAP_ID_CONTAINER_FIRST) < TRAP_ID_CONTAINER_COUNT) {
-        SetContainerParam(unit);
+        x1_SetContainerParam(unit);
     } else {
         unit->flags |= TrapKind_t[TRAP_KIND_BREAKABLE].flags;
         unit->dimensions = TrapKind_t[TRAP_KIND_BREAKABLE].dimensions;
         trap->damageRadius = 3.0f;
         if (trap->kindIndex != -1) {
             if (trap->windState == -1) {
-                trap->windState = KowareKind_t[trap->kindIndex].shape;
+                trap->windState = x1_KowareKind_t[trap->kindIndex].shape;
             } else {
                 trap->windState = TrapKind_t[TRAP_KIND_BREAKABLE].windState;
             }
-            unit->dimensions = KowareKind_t[trap->kindIndex].dimensions;
+            unit->dimensions = x1_KowareKind_t[trap->kindIndex].dimensions;
             if (trap->effectId == -1) {
                 trap->effectId = TrapKind_t[trap->kindIndex].effectId;
             }
@@ -236,7 +236,7 @@ void InitMapTrap(MapUnitRecordTrapView *unit) {
             trap->windState = TrapKind_t[TRAP_KIND_BREAKABLE].windState;
         }
         if (trap->target == -1) {
-            trap->target = KowareKind_t[trap->kindIndex].target;
+            trap->target = x1_KowareKind_t[trap->kindIndex].target;
         }
         if (trap->effectId == -1) {
             trap->effectId = TrapKind_t[TRAP_KIND_BREAKABLE].effectId;
@@ -246,9 +246,9 @@ void InitMapTrap(MapUnitRecordTrapView *unit) {
         unit->dimensions.x = trap->sizeX * 0.5f;
         unit->dimensions.y = trap->sizeY;
         unit->dimensions.z = trap->sizeZ * 0.5f;
-        if (printflg) {
-            printf(setTrapSizeFormat);
-            printf(trapSizeXyzFormat, trap->sizeX, trap->sizeY, trap->sizeZ);
+        if (x1_printflg) {
+            printf(x1_setTrapSizeFormat);
+            printf(x1_trapSizeXyzFormat, trap->sizeX, trap->sizeY, trap->sizeZ);
         }
     }
     unit->dimensions.x += trap->offsetX * 0.5f;
@@ -266,17 +266,17 @@ void InitMapTrap(MapUnitRecordTrapView *unit) {
         trap->activeFlags = 0;
         trap->windState = 0;
     }
-    CreateUwamonoCommon(unit);
-    xglMatrixStackUnit();
-    xglMatrixStackTrans(&unit->position.x);
-    xglMatrixStackRotX(unit->effectOrientation.x);
-    xglMatrixStackRotY(unit->effectOrientation.y);
-    xglMatrixStackRotZ(unit->effectOrientation.z);
-    xglMatrixStackSave(unit->matrix);
+    x1_CreateUwamonoCommon(unit);
+    x1_xglMatrixStackUnit();
+    x1_xglMatrixStackTrans(&unit->position.x);
+    x1_xglMatrixStackRotX(unit->effectOrientation.x);
+    x1_xglMatrixStackRotY(unit->effectOrientation.y);
+    x1_xglMatrixStackRotZ(unit->effectOrientation.z);
+    x1_xglMatrixStackSave(unit->matrix);
     unit->matrixRef = unit->matrix;
-    SetHideObject(unit);
-    if (printflg) {
-        printf(createTrapPosFormat, unit->position.x, unit->position.y, unit->position.z,
+    x1_SetHideObject(unit);
+    if (x1_printflg) {
+        printf(x1_createTrapPosFormat, unit->position.x, unit->position.y, unit->position.z,
                unit->effectOrientation.y / 3.1415927f * 180.0f);
     }
 }
@@ -285,13 +285,13 @@ void InitMapTrap(MapUnitRecordTrapView *unit) {
  * Per-frame update of a trap unit: follows its linked object, plays the trigger and break
  * sound and effect, and ends the wind after TRAP_END_FRAMES.
  */
-void MAP_updateUnitTrap(MapUnitRecordTrapView *unit) {
+void x1_MAP_updateUnitTrap(MapUnitRecordTrapView *unit) {
     TrapDamageProperties *trap = &unit->trap;
 
     if (trap->activeFlags != 0) {
-        DrawActiveCursol(unit);
+        x1_DrawActiveCursol(unit);
     }
-    UwamonoCommonFunc(unit);
+    x1_UwamonoCommonFunc(unit);
     /* State 0 waits for trap->state: 1 fires the trap, 2 breaks it. */
     switch (unit->trapState) {
     case 0: {
@@ -309,57 +309,57 @@ void MAP_updateUnitTrap(MapUnitRecordTrapView *unit) {
             if (unit->trapId == TRAP_ID_NO_EFFECT) {
                 unit->update = 0;
                 unit->trapId = -1;
-                ClearUwamonoEffect(unit);
+                x1_ClearUwamonoEffect(unit);
                 return;
             }
 
             unit->trapState = 3;
             flags = unit->flags;
             if (flags & TRAP_FLAG_ELECTRIC) {
-                xglSoundEffectNormalID(TRAP_SE_ELECTRIC, unit->trapSerial + 1);
+                x1_xglSoundEffectNormalID(TRAP_SE_ELECTRIC, unit->trapSerial + 1);
             } else if (flags & TRAP_FLAG_EXPLOSION) {
-                xglSoundEffectNormalID(TRAP_SE_EXPLOSION, unit->trapSerial + 1);
+                x1_xglSoundEffectNormalID(TRAP_SE_EXPLOSION, unit->trapSerial + 1);
             } else if (flags & TRAP_FLAG_FALL) {
-                xglSoundEffectNormalID(TRAP_SE_FALL, unit->trapSerial + 1);
+                x1_xglSoundEffectNormalID(TRAP_SE_FALL, unit->trapSerial + 1);
             } else if (flags & TRAP_FLAG_SLOT) {
-                xglSoundEffectNormalID(TRAP_SE_FALL, unit->trapSerial + 1);
+                x1_xglSoundEffectNormalID(TRAP_SE_FALL, unit->trapSerial + 1);
             } else if (unit->flags & TRAP_FLAG_SEAL) {
-                xglSoundEffectNormalID(TRAP_SE_SEAL, unit->trapSerial + 1);
+                x1_xglSoundEffectNormalID(TRAP_SE_SEAL, unit->trapSerial + 1);
             } else if (unit->flags & TRAP_FLAG_BREAKABLE) {
-                UwamonoBrokenSe(unit);
+                x1_UwamonoBrokenSe(unit);
             }
 
             if (unit->flags & TRAP_FLAG_BREAKABLE) {
-                Vibration_Set_Strong(0xff, 0x20, 0x1e);
+                x1_Vibration_Set_Strong(0xff, 0x20, 0x1e);
             } else {
-                Vibration_Set_Strong(0xff, 0x20, 0x5a);
+                x1_Vibration_Set_Strong(0xff, 0x20, 0x5a);
             }
-            sefCreateEffectCf(trap->effectId, &unit->position, &unit->effectOrientation);
+            x1_sefCreateEffectCf(trap->effectId, &unit->position, &unit->effectOrientation);
             unit->flags |= 0x00020004;
-            ClearUwamonoEffect(unit);
-            SetUwaWind(unit);
+            x1_ClearUwamonoEffect(unit);
+            x1_SetUwaWind(unit);
             if (trap->methodId != -1) {
-                CallMethod_I(trapBrokenMethodName, trap->methodId);
+                x1_CallMethod_I(x1_trapBrokenMethodName, trap->methodId);
             }
         }
         if (trap->state == 2) {
             if (unit->trapId == TRAP_ID_NO_EFFECT) {
                 unit->update = 0;
                 unit->trapId = -1;
-                ClearUwamonoEffect(unit);
+                x1_ClearUwamonoEffect(unit);
                 return;
             }
             unit->trapState = 1;
-            UwamonoBrokenSe(unit);
-            sefCreateEffectCf(TRAP_EFFECT_BREAK, &unit->position, &unit->effectOrientation);
+            x1_UwamonoBrokenSe(unit);
+            x1_sefCreateEffectCf(TRAP_EFFECT_BREAK, &unit->position, &unit->effectOrientation);
             unit->flags |= 0x00020004u;
-            ClearUwamonoEffect(unit);
-            SetUwaWind(unit);
+            x1_ClearUwamonoEffect(unit);
+            x1_SetUwaWind(unit);
             if (trap->methodId != -1) {
-                GameLoopState[7] = 0;
-                CallMethod_I(trapBrokenMethodName, trap->methodId);
+                x1_GameLoopState[7] = 0;
+                x1_CallMethod_I(x1_trapBrokenMethodName, trap->methodId);
             }
-            Vibration_Set_Strong(0xff, 0x20, 0x1e);
+            x1_Vibration_Set_Strong(0xff, 0x20, 0x1e);
         }
         break;
     }
@@ -369,17 +369,17 @@ void MAP_updateUnitTrap(MapUnitRecordTrapView *unit) {
         unit->trapTimer = unit->trapTimer + 1;
         if (unit->trapTimer >= TRAP_END_FRAMES) {
             trap->windState = 0;
-            EXM_ClearWindStruct();
+            x1_EXM_ClearWindStruct();
         }
         if (unit->trapTimer < trap->activeDuration) {
-            GivesEnemyDamage(unit);
+            x1_GivesEnemyDamage(unit);
         } else if (unit->trapTimer > trap->activeDuration) {
-            if (printflg != 0) {
-                printf(unitTrapDeleteFormat, unit->trapId, unit->trapSerial);
+            if (x1_printflg != 0) {
+                printf(x1_unitTrapDeleteFormat, unit->trapId, unit->trapSerial);
             }
             unit->update = 0;
             unit->trapId = -1;
-            EXM_ClearWindStruct();
+            x1_EXM_ClearWindStruct();
         }
         break;
     }
@@ -391,12 +391,12 @@ void MAP_updateUnitTrap(MapUnitRecordTrapView *unit) {
         elapsed = unit->trapTimer = unit->trapTimer + 1;
         if (elapsed >= TRAP_END_FRAMES) {
             trap->windState = 0;
-            if (printflg != 0) {
-                printf(unitTrapDeleteFormat, unit->trapId, unit->trapSerial);
+            if (x1_printflg != 0) {
+                printf(x1_unitTrapDeleteFormat, unit->trapId, unit->trapSerial);
             }
             unit->update = 0;
             unit->trapId = -1;
-            EXM_ClearWindStruct();
+            x1_EXM_ClearWindStruct();
         }
         break;
     }
@@ -404,7 +404,7 @@ void MAP_updateUnitTrap(MapUnitRecordTrapView *unit) {
 }
 
 /* Applies the trap's damage to each actor inside its radius and sets the hit and damage-kind flags. Returns 0. */
-int GivesEnemyDamage(MapUnitRecordTrapView *unit) {
+int x1_GivesEnemyDamage(MapUnitRecordTrapView *unit) {
     /* Fills collisionRecord when collision display is enabled; the record is not read later in this function. */
     TrapCollisionRecord collisionRecord;
     int actorIndex;
@@ -414,7 +414,7 @@ int GivesEnemyDamage(MapUnitRecordTrapView *unit) {
     if (unit->flags & TRAP_FLAG_BREAKABLE) {
         return 0;
     }
-    if (collflg) {
+    if (x1_collflg) {
         collisionRecord.sphere = unit->position;
         collisionRecord.sphere.w = trap->damageRadius;
         collisionRecord.red = 255;
@@ -423,7 +423,7 @@ int GivesEnemyDamage(MapUnitRecordTrapView *unit) {
         collisionRecord.mode = 128;
     }
     for (actorIndex = 0; actorIndex < ACTOR_COUNT; actorIndex++) {
-        target = &actor[actorIndex];
+        target = &x1_actor[actorIndex];
         if (target->flags & 8) {
             continue;
         }
@@ -433,34 +433,34 @@ int GivesEnemyDamage(MapUnitRecordTrapView *unit) {
         if (target->flags & ACTOR_FLAG_TRAP_HIT) {
             continue;
         }
-        enepc[actorIndex].trapPosition = unit->position;
-        if (!(CheckDist3D(&actor[actorIndex].position, &unit->position) < trap->damageRadius)) {
+        x1_enepc[actorIndex].trapPosition = unit->position;
+        if (!(x1_CheckDist3D(&x1_actor[actorIndex].position, &unit->position) < trap->damageRadius)) {
             continue;
         }
         target->flags |= ACTOR_FLAG_TRAP_HIT;
         if (unit->flags & TRAP_FLAG_ELECTRIC) {
             target->flags |= ACTOR_FLAG_TRAP_ELECTRIC;
-            if (printflg) {
-                printf(actElectricFormat, actorIndex);
+            if (x1_printflg) {
+                printf(x1_actElectricFormat, actorIndex);
             }
         } else if (unit->flags & TRAP_FLAG_EXPLOSION) {
             target->flags |= ACTOR_FLAG_TRAP_EXPLOSION;
-            if (printflg) {
-                printf(actExplosionFormat, actorIndex);
+            if (x1_printflg) {
+                printf(x1_actExplosionFormat, actorIndex);
             }
         } else if (unit->flags & TRAP_FLAG_FALL) {
             target->flags |= ACTOR_FLAG_TRAP_FALL;
-            if (printflg) {
-                printf(actFallFormat, actorIndex);
+            if (x1_printflg) {
+                printf(x1_actFallFormat, actorIndex);
             }
         } else if (unit->flags & TRAP_FLAG_SLOT) {
-            if (printflg) {
-                printf(actSlotFormat, actorIndex);
+            if (x1_printflg) {
+                printf(x1_actSlotFormat, actorIndex);
             }
         } else if (unit->flags & TRAP_FLAG_SEAL) {
             target->flags |= ACTOR_FLAG_TRAP_SEAL;
-            if (printflg) {
-                printf(actSealFormat, actorIndex);
+            if (x1_printflg) {
+                printf(x1_actSealFormat, actorIndex);
             }
         }
     }
@@ -469,42 +469,42 @@ int GivesEnemyDamage(MapUnitRecordTrapView *unit) {
 
 /* Defined here, not with the data above: moving it before the functions that use it changes the original code or data
  * order. */
-char trapBrokenMethodName[8] = "broken";
+char x1_trapBrokenMethodName[8] = "broken";
 
-const char CreateEvtItemGetDigit9Text[8] = "9";
+const char x1_CreateEvtItemGetDigit9Text[8] = "9";
 
-const char CreateEvtItemGetDigit8Text[8] = "8";
+const char x1_CreateEvtItemGetDigit8Text[8] = "8";
 
-const char CreateEvtItemGetDigit7Text[8] = "7";
+const char x1_CreateEvtItemGetDigit7Text[8] = "7";
 
-const char CreateEvtItemGetDigit6Text[8] = "6";
+const char x1_CreateEvtItemGetDigit6Text[8] = "6";
 
-const char CreateEvtItemGetDigit5Text[8] = "5";
+const char x1_CreateEvtItemGetDigit5Text[8] = "5";
 
-const char CreateEvtItemGetDigit4Text[8] = "4";
+const char x1_CreateEvtItemGetDigit4Text[8] = "4";
 
-const char CreateEvtItemGetDigit3Text[8] = "3";
+const char x1_CreateEvtItemGetDigit3Text[8] = "3";
 
-const char CreateEvtItemGetDigit2Text[8] = "2";
+const char x1_CreateEvtItemGetDigit2Text[8] = "2";
 
-const char CreateEvtItemGetDigit1Text[8] = "1";
+const char x1_CreateEvtItemGetDigit1Text[8] = "1";
 
-const char CreateEvtItemGetDigit0Text[8] = "0";
+const char x1_CreateEvtItemGetDigit0Text[8] = "0";
 
-const char setTrapSizeFormat[16] = "SetTrapSize\n";
+const char x1_setTrapSizeFormat[16] = "SetTrapSize\n";
 
-const char trapSizeXyzFormat[16] = "x=%f y=%f z=%f\n";
+const char x1_trapSizeXyzFormat[16] = "x=%f y=%f z=%f\n";
 
-const char createTrapPosFormat[48] = "Create Trap pos=x=%f, y=%f, z=%f, rotY=%f\n";
+const char x1_createTrapPosFormat[48] = "Create Trap pos=x=%f, y=%f, z=%f, rotY=%f\n";
 
-const char unitTrapDeleteFormat[40] = "unit trap delete id=0x%x serial=%d\n";
+const char x1_unitTrapDeleteFormat[40] = "unit trap delete id=0x%x serial=%d\n";
 
-const char actElectricFormat[24] = "act[%d] Electric\n";
+const char x1_actElectricFormat[24] = "act[%d] Electric\n";
 
-const char actExplosionFormat[24] = "act[%d] Explosion\n";
+const char x1_actExplosionFormat[24] = "act[%d] Explosion\n";
 
-const char actFallFormat[16] = "act[%d] Fall\n";
+const char x1_actFallFormat[16] = "act[%d] Fall\n";
 
-const char actSlotFormat[16] = "act[%d] Slot\n";
+const char x1_actSlotFormat[16] = "act[%d] Slot\n";
 
-const char actSealFormat[16] = "act[%d] Seal\n";
+const char x1_actSealFormat[16] = "act[%d] Seal\n";

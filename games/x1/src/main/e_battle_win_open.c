@@ -39,7 +39,7 @@ typedef struct BattleWinAnalysisParams {
     int ether_points;
     int skill_points;
     int experience;
-    long money;
+    x1_s64 money;
     unsigned short item;
     unsigned short rare_item;
     const char *item_text;
@@ -56,51 +56,51 @@ typedef struct BattleWinOpenParams {
     const char *title;
 } BattleWinOpenParams;
 
-extern const char analysisTagText[];
-extern const char hpText[];
-extern const BattleWinConditionLabelTable conditionLabelTable;
-extern MenuListEntry *BW_item;
-extern const char informationTagText[];
-extern const char weaknessPrefixText[16];
-extern const char rareItemPrefixText[16];
-extern const char itemPrefixText[8];
-extern const char moneyText[8];
-extern const char ePtsText[8];
-extern const char expText[8];
-extern const char tPtsText[8];
-extern const char sPtsText[8];
+extern const char x1_analysisTagText[];
+extern const char x1_hpText[];
+extern const BattleWinConditionLabelTable x1_conditionLabelTable;
+extern MenuListEntry *x1_BW_item;
+extern const char x1_informationTagText[];
+extern const char x1_weaknessPrefixText[16];
+extern const char x1_rareItemPrefixText[16];
+extern const char x1_itemPrefixText[8];
+extern const char x1_moneyText[8];
+extern const char x1_ePtsText[8];
+extern const char x1_expText[8];
+extern const char x1_tPtsText[8];
+extern const char x1_sPtsText[8];
 
 /* Data the original stores for this TU; no C code here reads it, and its type comes from the original bytes. */
-extern const char conditionBText[8];
+extern const char x1_conditionBText[8];
 
-extern const char conditionSpText[8];
-extern const char conditionLText[8];
-extern const char conditionFText[8];
-extern const char conditionIText[8];
-extern const char conditionPrText[8];
-extern const char conditionSlText[8];
-extern const char conditionHtText[8];
-extern const char conditionArText[8];
-extern const char conditionCuText[8];
+extern const char x1_conditionSpText[8];
+extern const char x1_conditionLText[8];
+extern const char x1_conditionFText[8];
+extern const char x1_conditionIText[8];
+extern const char x1_conditionPrText[8];
+extern const char x1_conditionSlText[8];
+extern const char x1_conditionHtText[8];
+extern const char x1_conditionArText[8];
+extern const char x1_conditionCuText[8];
 
-extern int MenuCursorKeepCheck(WindowSPKeepBuffer keep);
-const char **func_A2C5F8(int id);
-const char **func_A2C698(int id);
-const char **func_A2C6E8(int id);
-const char **func_A2C738(int id);
-int BW3BattleOrDataBase = 0;
+extern int x1_MenuCursorKeepCheck(WindowSPKeepBuffer keep);
+const char **x1_dataItmNameGet(int id);
+const char **x1_dataAccNameGet(int id);
+const char **x1_dataWepNameGet(int id);
+const char **x1_dataBltNameGet(int id);
+int x1_BW3BattleOrDataBase = 0;
 
-BattleWindow *BW = 0;
+BattleWindow *x1_BW = 0;
 
-BattleWindow2 *BW2 = 0;
+BattleWindow2 *x1_BW2 = 0;
 
-BattleWindow3 *BW3 = 0;
+BattleWindow3 *x1_BW3 = 0;
 
-BattleWindow4 *BW4 = 0;
+BattleWindow4 *x1_BW4 = 0;
 
-const char MenuFileSlot2Text[8] = "slot 2";
+const char x1_MenuFileSlot2Text[8] = "slot 2";
 
-const char MenuFileSlot1Text[8] = "slot 1";
+const char x1_MenuFileSlot1Text[8] = "slot 1";
 
 static const char *msg00_1_0036D600[3];
 
@@ -108,75 +108,75 @@ static const char *msg01_2_0036D610[5];
 
 static const char text_0;
 
-static const char *msg00_1_0036D600[3] = {weaknessPrefixText, rareItemPrefixText, itemPrefixText};
+static const char *msg00_1_0036D600[3] = {x1_weaknessPrefixText, x1_rareItemPrefixText, x1_itemPrefixText};
 
-static const char *msg01_2_0036D610[5] = {tPtsText, ePtsText, sPtsText, expText, moneyText};
+static const char *msg01_2_0036D610[5] = {x1_tPtsText, x1_ePtsText, x1_sPtsText, x1_expText, x1_moneyText};
 
 static const char text_0 = 0;
 
-const char itemPrefixText[8] = "Item: ";
+const char x1_itemPrefixText[8] = "Item: ";
 
 /* Text: \x01Money */
-const char moneyText[8] = "\001Money";
+const char x1_moneyText[8] = "\001Money";
 
 /* Text: \x01Exp */
-const char expText[8] = "\001Exp";
+const char x1_expText[8] = "\001Exp";
 
 /* Text: \x01S.Pts */
-const char sPtsText[8] = "\001S.Pts";
+const char x1_sPtsText[8] = "\001S.Pts";
 
 /* Text: \x01E.Pts */
-const char ePtsText[8] = "\001E.Pts";
+const char x1_ePtsText[8] = "\001E.Pts";
 
 /* Text: \x01T.Pts */
-const char tPtsText[8] = "\001T.Pts";
+const char x1_tPtsText[8] = "\001T.Pts";
 
 /* Text: \x01Hp */
-const char hpText[4] = "\001Hp";
+const char x1_hpText[4] = "\001Hp";
 
-MenuListEntry *BW_item = 0;
+MenuListEntry *x1_BW_item = 0;
 
-const char MenuFileFormatText[8] = "Format";
+const char x1_MenuFileFormatText[8] = "Format";
 
-const char MenuFileLoadText[8] = "Load";
+const char x1_MenuFileLoadText[8] = "Load";
 
-const char MenuFileSaveText[8] = "Save";
+const char x1_MenuFileSaveText[8] = "Save";
 
-const char MenuFileCancelText[8] = "Cancel.";
+const char x1_MenuFileCancelText[8] = "Cancel.";
 
-const char conditionBText[8] = "B";
+const char x1_conditionBText[8] = "B";
 
-const char conditionSpText[8] = "Sp";
+const char x1_conditionSpText[8] = "Sp";
 
-const char conditionLText[8] = "L";
+const char x1_conditionLText[8] = "L";
 
-const char conditionFText[8] = "F";
+const char x1_conditionFText[8] = "F";
 
-const char conditionIText[8] = "I";
+const char x1_conditionIText[8] = "I";
 
-const char conditionPrText[8] = "Pr";
+const char x1_conditionPrText[8] = "Pr";
 
-const char conditionSlText[8] = "Sl";
+const char x1_conditionSlText[8] = "Sl";
 
-const char conditionHtText[8] = "Ht";
+const char x1_conditionHtText[8] = "Ht";
 
-const char conditionArText[8] = "Ar";
+const char x1_conditionArText[8] = "Ar";
 
-const char conditionCuText[8] = "Cu";
+const char x1_conditionCuText[8] = "Cu";
 
 static unsigned short msg03_3[3];
 
 /* Defined here, not with the data above: moving it before the functions that use it changes the original code or data
  * order. */
-const char MenuFileHardDiskDriveText[16] = "Hard Disk Drive";
+const char x1_MenuFileHardDiskDriveText[16] = "Hard Disk Drive";
 
 /*
  * Copies the command list into the list menu and opens the command window and
  * its information window at the given position.
  */
-void eBattleWinOpen(BattleWinOpenParams *params) {
-    BattleWindow *window = BW;
-    MenuListEntry *items = BW_item;
+void x1_eBattleWinOpen(BattleWinOpenParams *params) {
+    BattleWindow *window = x1_BW;
+    MenuListEntry *items = x1_BW_item;
     BattleWindow *information;
     BattleWinCommand *command;
     MenuListEntry *item;
@@ -200,8 +200,8 @@ void eBattleWinOpen(BattleWinOpenParams *params) {
             next_text = command->text;
             text = next_text;
         } while (next_text != 0);
-        window = BW;
-        items = BW_item;
+        window = x1_BW;
+        items = x1_BW_item;
     }
     item[1].name = 0;
     item->name = &text_0;
@@ -219,34 +219,34 @@ void eBattleWinOpen(BattleWinOpenParams *params) {
         window->list.items = items;
         window->list.columns = 2;
     }
-    BW->list.rows = 4;
-    BW->list.draw_flags = WINDOWSP_DRAW_CURSORS | WINDOWSP_DRAW_MESSAGES | WINDOWSP_DRAW_NUMBERS;
-    WindowSPSet(&BW->list);
-    BW->list.state = WINDOWSP_STATE_OPEN;
-    BW->list.window.alpha = 64;
-    WindowDXSet(&BW->window);
-    information = BW;
+    x1_BW->list.rows = 4;
+    x1_BW->list.draw_flags = WINDOWSP_DRAW_CURSORS | WINDOWSP_DRAW_MESSAGES | WINDOWSP_DRAW_NUMBERS;
+    x1_WindowSPSet(&x1_BW->list);
+    x1_BW->list.state = WINDOWSP_STATE_OPEN;
+    x1_BW->list.window.alpha = 64;
+    x1_WindowDXSet(&x1_BW->window);
+    information = x1_BW;
     {
         information->window.x = (unsigned short)params->x + (unsigned short)params->window_dx;
         information->window.y = (unsigned short)params->y + (unsigned short)params->window_dy;
         information->window.style = params->style;
         information->window.width = 312;
         information->window.height = 64;
-        information->window.tag_id = informationTagText;
+        information->window.tag_id = x1_informationTagText;
         information->window.ribbon_initialized = 1;
     }
-    BW->window.state = WINDOWDX_STATE_OPEN;
-    eMessageSet(&BW->message, 0);
-    BW->message.mode = E_MODE_SHOW_START;
-    BW->message.x = BW->window.x + 3;
-    BW->message.y = BW->window.y + 3;
-    BW->message.draw_parameter = BW->window.style + 2;
+    x1_BW->window.state = WINDOWDX_STATE_OPEN;
+    x1_eMessageSet(&x1_BW->message, 0);
+    x1_BW->message.mode = E_MODE_SHOW_START;
+    x1_BW->message.x = x1_BW->window.x + 3;
+    x1_BW->message.y = x1_BW->window.y + 3;
+    x1_BW->message.draw_parameter = x1_BW->window.style + 2;
 }
 
-void eBattleWinClose(void *window) {
-    BW->list.state = WINDOWSP_STATE_CLOSE;
-    BW->window.state = WINDOWDX_STATE_CLOSE;
-    BW->message.mode = 0;
+void x1_eBattleWinClose(void *window) {
+    x1_BW->list.state = WINDOWSP_STATE_CLOSE;
+    x1_BW->window.state = WINDOWDX_STATE_CLOSE;
+    x1_BW->message.mode = 0;
 }
 
 /*
@@ -254,29 +254,29 @@ void eBattleWinClose(void *window) {
  * pad selection into the task and updates the windows; otherwise it passes
  * mode to the task as the selection.
  */
-void eBattleWinMain(BattleWinTask *task) {
+void x1_eBattleWinMain(BattleWinTask *task) {
     int selection = -1;
-    int mode = BW->mode;
+    int mode = x1_BW->mode;
     BattleWinCommand *command;
-    unsigned short input = PadData.half_34;
+    unsigned short input = x1_PadData.half_34;
 
     if (mode != -1) {
         if (mode >= -1) {
             if (mode < 2) {
-                selection = WindowSPSelect(&BW->list, input);
+                selection = x1_WindowSPSelect(&x1_BW->list, input);
                 if (selection >= 0) {
-                    command = BW->commands + selection;
-                    BW->message.text = command->description;
+                    command = x1_BW->commands + selection;
+                    x1_BW->message.text = command->description;
                 }
             }
         }
         task->selection = selection;
-        task->buttons = PadData.half_2a;
-        endPrintExtFunc(0, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_FLUSH, 0);
-        WindowSPMain(&BW->list);
-        BW->list.window.ribbon_initialized = 1;
-        WindowDXMain(&BW->window);
-        eMessageMain(&BW->message);
+        task->buttons = x1_PadData.half_2a;
+        x1_endPrintExtFunc(0, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_FLUSH, 0);
+        x1_WindowSPMain(&x1_BW->list);
+        x1_BW->list.window.ribbon_initialized = 1;
+        x1_WindowDXMain(&x1_BW->window);
+        x1_eMessageMain(&x1_BW->message);
         return;
     }
     task->selection = mode;
@@ -286,7 +286,7 @@ void eBattleWinMain(BattleWinTask *task) {
  * Opens the message window with the text and title. A negative width
  * positions the text from the widest line of the text.
  */
-void eBattleWinOpen2(BattleWinOpen2Params *param) {
+void x1_eBattleWinOpen2(BattleWinOpen2Params *param) {
     BattleWindow2 *window;
     BattleWindow2 *height_window;
     BattleWindow2 *message_window;
@@ -295,8 +295,8 @@ void eBattleWinOpen2(BattleWinOpen2Params *param) {
     int max_width;
     int lines;
 
-    WindowDXSet(&BW2->window);
-    window = BW2;
+    x1_WindowDXSet(&x1_BW2->window);
+    window = x1_BW2;
     window->window.x = param->x;
     window->window.y = param->y;
     window->window.style = param->style;
@@ -320,36 +320,36 @@ void eBattleWinOpen2(BattleWinOpen2Params *param) {
     } else {
         window->text_offset = 0;
     }
-    lines = eMessageNextGyouMaxGet(param->text);
-    height_window = BW2;
+    lines = x1_eMessageNextGyouMaxGet(param->text);
+    height_window = x1_BW2;
     height_window->window.ribbon_initialized = 1;
     height_window->window.height = lines * 24 + 6;
-    BW2->window.tag_id = param->title;
-    eMessageSet(&BW2->message, param->text);
-    message_window = BW2;
+    x1_BW2->window.tag_id = param->title;
+    x1_eMessageSet(&x1_BW2->message, param->text);
+    message_window = x1_BW2;
     message_window->message.mode = E_MODE_SHOW_START;
     message_window->message.y = message_window->window.y + 3;
     message_window->message.draw_parameter = message_window->window.style + 2;
     message_window->message.x = message_window->window.x + message_window->text_offset + 3;
-    BW2->window.state = WINDOWDX_STATE_OPEN;
-    WindowDXMain(&BW2->window);
-    BW2->window.state = WINDOWDX_STATE_READY;
-    BW2->active = 1;
+    x1_BW2->window.state = WINDOWDX_STATE_OPEN;
+    x1_WindowDXMain(&x1_BW2->window);
+    x1_BW2->window.state = WINDOWDX_STATE_READY;
+    x1_BW2->active = 1;
 }
 
 /*
  * Advances the message window. Returns 0 when inactive or closed, 1 while it
  * animates, and 2 when it is ready.
  */
-int eBattleWinMain2(void) {
-    if (BW2->active == 0) {
+int x1_eBattleWinMain2(void) {
+    if (x1_BW2->active == 0) {
         return 0;
     }
-    endPrintExtFunc(0xffffff, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_FLUSH, 0);
-    WindowDXMain(&BW2->window);
-    switch (BW2->window.state) {
-    case WINDOWDX_STATE_CLOSED: BW2->active = 0; return 0;
-    case WINDOWDX_STATE_READY: eMessageMain(&BW2->message); return 2;
+    x1_endPrintExtFunc(0xffffff, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_FLUSH, 0);
+    x1_WindowDXMain(&x1_BW2->window);
+    switch (x1_BW2->window.state) {
+    case WINDOWDX_STATE_CLOSED: x1_BW2->active = 0; return 0;
+    case WINDOWDX_STATE_READY: x1_eMessageMain(&x1_BW2->message); return 2;
     case WINDOWDX_STATE_OPEN:
     case WINDOWDX_STATE_OPENING:
     case WINDOWDX_STATE_CLOSE:
@@ -358,17 +358,17 @@ int eBattleWinMain2(void) {
     return 0;
 }
 
-void eBattleWinClose2(void) {
-    BW2->window.state = WINDOWDX_STATE_CLOSED;
+void x1_eBattleWinClose2(void) {
+    x1_BW2->window.state = WINDOWDX_STATE_CLOSED;
 }
 
 /*
  * Opens the analysis windows for an analysis record: the name and labels,
  * the condition labels, the point numbers and the code rows.
  */
-void eBattleWinOpen3(void *data) {
+void x1_eBattleWinOpen3(void *data) {
     const BattleWinAnalysisParams *param = data;
-    BattleWinConditionLabelTable condition_labels = conditionLabelTable;
+    BattleWinConditionLabelTable condition_labels = x1_conditionLabelTable;
     unsigned char code_ids[2];
     unsigned char code_kinds[2];
     unsigned char rare_category;
@@ -379,14 +379,14 @@ void eBattleWinOpen3(void *data) {
     int points_digit_count;
     int entry_index;
     BattleWindow3 **analysis_window_slot;
-    const int *database_mode = &BW3BattleOrDataBase;
+    const int *database_mode = &x1_BW3BattleOrDataBase;
 
-    WindowDXSet(&BW3->window);
-    analysis_window_slot = &BW3;
+    x1_WindowDXSet(&x1_BW3->window);
+    analysis_window_slot = &x1_BW3;
     {
         BattleWindow3 *window = (*analysis_window_slot);
         unsigned int x = (unsigned short)param->x;
-        const char *tag = analysisTagText;
+        const char *tag = x1_analysisTagText;
         unsigned int y = (unsigned short)param->y;
         int depth = param->style;
         unsigned int mode = *database_mode;
@@ -404,7 +404,7 @@ void eBattleWinOpen3(void *data) {
             break;
         default: break;
         }
-        eMessageSet(&window->messages[0], param->name);
+        x1_eMessageSet(&window->messages[0], param->name);
     }
     {
         BattleWindow3 *message_window = (*analysis_window_slot);
@@ -418,7 +418,7 @@ void eBattleWinOpen3(void *data) {
         message_window->messages[0].draw_parameter = depth + 2;
         message_window->messages[0].x = x + 3;
     }
-    eMessageSet(&(*analysis_window_slot)->messages[1], msg00_1_0036D600[0]);
+    x1_eMessageSet(&(*analysis_window_slot)->messages[1], msg00_1_0036D600[0]);
     {
         BattleWindow3 *message_window = (*analysis_window_slot);
 
@@ -456,7 +456,7 @@ void eBattleWinOpen3(void *data) {
             }
         }
     }
-    eMessageSet(&(*analysis_window_slot)->messages[2], (const char *)msg03_3);
+    x1_eMessageSet(&(*analysis_window_slot)->messages[2], (const char *)msg03_3);
     {
         BattleWindow3 *message_window = (*analysis_window_slot);
         unsigned short x = message_window->window.x;
@@ -468,11 +468,11 @@ void eBattleWinOpen3(void *data) {
         message_window->messages[2].draw_parameter = depth + 2;
         message_window->messages[2].x = x + 123;
     }
-    eTagFontSet(&(*analysis_window_slot)->tag_font, hpText);
+    x1_eTagFontSet(&(*analysis_window_slot)->tag_font, x1_hpText);
     (*analysis_window_slot)->tag_font.x = (*analysis_window_slot)->window.x + 191;
     (*analysis_window_slot)->tag_font.y = (*analysis_window_slot)->window.y + 16;
     (*analysis_window_slot)->tag_font.work = (*analysis_window_slot)->window.style + 2;
-    eNumberSet(&(*analysis_window_slot)->number, 0);
+    x1_eNumberSet(&(*analysis_window_slot)->number, 0);
     {
         BattleWindow3 *number_window = (*analysis_window_slot);
         int depth = number_window->window.style;
@@ -484,9 +484,9 @@ void eBattleWinOpen3(void *data) {
         number_window->number.y = y + 16;
         number_window->number.x = x + 250;
     }
-    (*analysis_window_slot)->number.digits = 5;
+    (*analysis_window_slot)->number.x1_digits = 5;
     (*analysis_window_slot)->number.value = ((unsigned int)param->max_hp << 16) + param->current_hp;
-    WindowDXSet(&(*analysis_window_slot)->window2);
+    x1_WindowDXSet(&(*analysis_window_slot)->window2);
     {
         BattleWindow3 *window = (*analysis_window_slot);
         unsigned short y = param->y;
@@ -506,7 +506,7 @@ void eBattleWinOpen3(void *data) {
         }
         entry_index = 0;
         do {
-            eTagFontSet(&window->tag_fonts[entry_index], msg01_2_0036D610[entry_index]);
+            x1_eTagFontSet(&window->tag_fonts[entry_index], msg01_2_0036D610[entry_index]);
             window = (*analysis_window_slot);
             window->tag_fonts[entry_index].x = window->window2.x + (entry_index / 3) * 120 + 54;
             window->tag_fonts[entry_index].y = window->window2.y + (entry_index % 3) * 24 + 7;
@@ -515,19 +515,19 @@ void eBattleWinOpen3(void *data) {
         } while (entry_index < 5);
         entry_index = 0;
     initialize_next_number:
-        eNumberSet(&window->numbers[entry_index], 0);
+        x1_eNumberSet(&window->numbers[entry_index], 0);
         points_digit_count = 4;
-        BW3->numbers[entry_index].x = BW3->window2.x + (entry_index / 3) * 120 + 58;
-        BW3->numbers[entry_index].y = BW3->window2.y + (entry_index % 3) * 24 + 7;
-        BW3->numbers[entry_index].work = BW3->window2.style + 2;
-        BW3->numbers[entry_index].format = 0;
+        x1_BW3->numbers[entry_index].x = x1_BW3->window2.x + (entry_index / 3) * 120 + 58;
+        x1_BW3->numbers[entry_index].y = x1_BW3->window2.y + (entry_index % 3) * 24 + 7;
+        x1_BW3->numbers[entry_index].work = x1_BW3->window2.style + 2;
+        x1_BW3->numbers[entry_index].format = 0;
         if (entry_index < 3) {
-            BW3->numbers[entry_index].digits = points_digit_count;
+            x1_BW3->numbers[entry_index].x1_digits = points_digit_count;
         } else {
-            BW3->numbers[entry_index].digits = 10;
+            x1_BW3->numbers[entry_index].x1_digits = 10;
         }
         entry_index++;
-        window = BW3;
+        window = x1_BW3;
         if (entry_index < 5) {
             goto initialize_next_number;
         }
@@ -552,7 +552,7 @@ void eBattleWinOpen3(void *data) {
             BattleWindow3 *message_window;
 
             text = msg00_1_0036D600[entry_index + 1];
-            eMessageSet(&(*analysis_window_slot)->messages2[entry_index], text);
+            x1_eMessageSet(&(*analysis_window_slot)->messages2[entry_index], text);
             message_window = (*analysis_window_slot);
             message_window->messages2[entry_index].x = message_window->window2.x + entry_index * 40 + 3;
             message_window->messages2[entry_index].y = message_window->window2.y + entry_index * 24 + 75;
@@ -569,10 +569,10 @@ void eBattleWinOpen3(void *data) {
 
             if (*catalog_id != 0) {
                 switch (code_kinds[entry_index]) {
-                case 0: text = *func_A2C5F8(*catalog_id); break;
-                case 1: text = *func_A2C6E8(*catalog_id); break;
-                case 2: text = *func_A2C738(*catalog_id); break;
-                case 3: text = *func_A2C698(*catalog_id); break;
+                case 0: text = *X1_OVERLAY_CALL(1, x1_dataItmNameGet)(*catalog_id); break;
+                case 1: text = *X1_OVERLAY_CALL(1, x1_dataWepNameGet)(*catalog_id); break;
+                case 2: text = *X1_OVERLAY_CALL(1, x1_dataBltNameGet)(*catalog_id); break;
+                case 3: text = *X1_OVERLAY_CALL(1, x1_dataAccNameGet)(*catalog_id); break;
                 default: text = 0; break;
                 }
             } else {
@@ -583,7 +583,7 @@ void eBattleWinOpen3(void *data) {
         } else {
             text = param->item_text;
         }
-        eMessageSet(&(*analysis_window_slot)->messages2[entry_index + 2], text);
+        x1_eMessageSet(&(*analysis_window_slot)->messages2[entry_index + 2], text);
         {
             BattleWindow3 *message_window = (*analysis_window_slot);
 
@@ -603,30 +603,30 @@ void eBattleWinOpen3(void *data) {
  * Advances the analysis windows. Returns 0 when inactive, 1 while they
  * animate, and 2 when they are ready.
  */
-int eBattleWinMain3(void) {
+int x1_eBattleWinMain3(void) {
     int i;
 
-    if (BW3->active == 0) {
+    if (x1_BW3->active == 0) {
         return 0;
     }
-    endPrintExtFunc(0xffffff, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_FLUSH, 0);
-    WindowDXMain(&BW3->window);
-    WindowDXMain(&BW3->window2);
-    switch (BW3->window.state) {
+    x1_endPrintExtFunc(0xffffff, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_FLUSH, 0);
+    x1_WindowDXMain(&x1_BW3->window);
+    x1_WindowDXMain(&x1_BW3->window2);
+    switch (x1_BW3->window.state) {
     case WINDOWDX_STATE_READY:
         for (i = 0; i < 3; i++) {
-            eMessageMain(&BW3->messages[i]);
+            x1_eMessageMain(&x1_BW3->messages[i]);
         }
-        eTagFontMain(&BW3->tag_font);
-        eNumberMain(&BW3->number);
+        x1_eTagFontMain(&x1_BW3->tag_font);
+        x1_eNumberMain(&x1_BW3->number);
         for (i = 0; i < 4; i++) {
-            eMessageMain(&BW3->messages2[i]);
+            x1_eMessageMain(&x1_BW3->messages2[i]);
         }
         for (i = 0; i < 5; i++) {
-            eTagFontMain(&BW3->tag_fonts[i]);
+            x1_eTagFontMain(&x1_BW3->tag_fonts[i]);
         }
         for (i = 0; i < 5; i++) {
-            eNumberMain(&BW3->numbers[i]);
+            x1_eNumberMain(&x1_BW3->numbers[i]);
         }
         return 2;
     case WINDOWDX_STATE_OPEN:
@@ -637,31 +637,31 @@ int eBattleWinMain3(void) {
     return 0;
 }
 
-void eBattleWinClose3(void) {
-    BW3->window.state = WINDOWDX_STATE_CLOSE;
-    BW3->window2.state = WINDOWDX_STATE_CLOSE;
+void x1_eBattleWinClose3(void) {
+    x1_BW3->window.state = WINDOWDX_STATE_CLOSE;
+    x1_BW3->window2.state = WINDOWDX_STATE_CLOSE;
 }
 
 /* Opens the single message window with the title and text at the given position. */
-void eBattleWinOpen4(BattleWinOpenParam4 *param) {
-    WindowDXSet(&BW4->window);
-    BW4->window.x = param->x;
-    BW4->window.y = param->y;
-    BW4->window.style = param->style;
-    BW4->window.width = 468;
-    BW4->window.height = 112;
-    BW4->window.tag_id = param->title;
-    BW4->window.ribbon_initialized = 1;
-    eMessageSet(&BW4->message, param->text);
-    BW4->message.page_available = 1;
-    eMessageTextChange(&BW4->message, param->text);
-    BW4->message.draw_parameter = BW4->window.style + 2;
-    BW4->message.x = BW4->window.x + 3;
-    BW4->message.y = BW4->window.y + 3;
-    BW4->message.mode = 34;
-    BW4->window.state = WINDOWDX_STATE_OPEN;
-    BW4->active = 1;
-    BW4->page = 0;
+void x1_eBattleWinOpen4(BattleWinOpenParam4 *param) {
+    x1_WindowDXSet(&x1_BW4->window);
+    x1_BW4->window.x = param->x;
+    x1_BW4->window.y = param->y;
+    x1_BW4->window.style = param->style;
+    x1_BW4->window.width = 468;
+    x1_BW4->window.height = 112;
+    x1_BW4->window.tag_id = param->title;
+    x1_BW4->window.ribbon_initialized = 1;
+    x1_eMessageSet(&x1_BW4->message, param->text);
+    x1_BW4->message.page_available = 1;
+    x1_eMessageTextChange(&x1_BW4->message, param->text);
+    x1_BW4->message.draw_parameter = x1_BW4->window.style + 2;
+    x1_BW4->message.x = x1_BW4->window.x + 3;
+    x1_BW4->message.y = x1_BW4->window.y + 3;
+    x1_BW4->message.mode = 34;
+    x1_BW4->window.state = WINDOWDX_STATE_OPEN;
+    x1_BW4->active = 1;
+    x1_BW4->page = 0;
 }
 
 /*
@@ -669,22 +669,22 @@ void eBattleWinOpen4(BattleWinOpenParam4 *param) {
  * is set to 1 when eMessageNextPage returns 0 (no page left). Returns 0 when inactive, 1 while
  * the window animates, and 2 when it is ready.
  */
-int eBattleWinMain4(void) {
-    if (BW4->active == 0) {
+int x1_eBattleWinMain4(void) {
+    if (x1_BW4->active == 0) {
         return 0;
     }
-    endPrintExtFunc(0xffffff, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_FLUSH, 0);
-    WindowDXMain(&BW4->window);
-    switch (BW4->window.state) {
+    x1_endPrintExtFunc(0xffffff, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_FLUSH, 0);
+    x1_WindowDXMain(&x1_BW4->window);
+    switch (x1_BW4->window.state) {
     case WINDOWDX_STATE_READY:
-        if (PadData.half_2a & PAD_CIRCLE) {
-            if (eMessageNextPage(&BW4->message, 0) == 0) {
-                BW4->page = 1;
-                eMessageMain(&BW4->message);
+        if (x1_PadData.half_2a & PAD_CIRCLE) {
+            if (x1_eMessageNextPage(&x1_BW4->message, 0) == 0) {
+                x1_BW4->page = 1;
+                x1_eMessageMain(&x1_BW4->message);
                 return 2;
             }
         }
-        eMessageMain(&BW4->message);
+        x1_eMessageMain(&x1_BW4->message);
         return 2;
     case WINDOWDX_STATE_OPEN:
     case WINDOWDX_STATE_OPENING:
@@ -694,59 +694,59 @@ int eBattleWinMain4(void) {
     return 0;
 }
 
-void eBattleWinClose4(void) {
-    BW4->window.state = WINDOWDX_STATE_CLOSE;
+void x1_eBattleWinClose4(void) {
+    x1_BW4->window.state = WINDOWDX_STATE_CLOSE;
 }
 
-int eBattleWinPageCheck4(void) {
-    return BW4->page;
+int x1_eBattleWinPageCheck4(void) {
+    return x1_BW4->page;
 }
 
 /*
  * Places the battle window structs and their item list in the arena, one
  * after another, and returns the first address after them.
  */
-void *eBattleWinInit2(void *arena) {
-    void *cursor = arena;
+void *x1_eBattleWinInit2(void *arena) {
+    void *x1_cursor = arena;
     int *active_flag;
     int *third_flag;
     int *second_flag;
-    BattleWindow2 **dialog_slot = &BW2;
+    BattleWindow2 **dialog_slot = &x1_BW2;
 
-    BW = cursor;
-    cursor = BW + 1;
-    BW->mode = 0;
-    BW_item = cursor;
-    cursor = BW_item + 256;
+    x1_BW = x1_cursor;
+    x1_cursor = x1_BW + 1;
+    x1_BW->mode = 0;
+    x1_BW_item = x1_cursor;
+    x1_cursor = x1_BW_item + 256;
     {
-        *dialog_slot = cursor;
+        *dialog_slot = x1_cursor;
         active_flag = &(*dialog_slot)->active;
-        cursor = *dialog_slot + 1;
+        x1_cursor = *dialog_slot + 1;
         *active_flag = 0;
     }
     {
-        BattleWindow3 **analysis_slot = &BW3;
+        BattleWindow3 **analysis_slot = &x1_BW3;
 
-        *analysis_slot = cursor;
+        *analysis_slot = x1_cursor;
         second_flag = &(*analysis_slot)->active;
-        cursor = *analysis_slot + 1;
+        x1_cursor = *analysis_slot + 1;
         *second_flag = 0;
     }
     {
-        BattleWindow4 **paged_slot = &BW4;
+        BattleWindow4 **paged_slot = &x1_BW4;
 
-        *paged_slot = cursor;
+        *paged_slot = x1_cursor;
         third_flag = &(*paged_slot)->active;
-        cursor = *paged_slot + 1;
-        BW3BattleOrDataBase = 0;
+        x1_cursor = *paged_slot + 1;
+        x1_BW3BattleOrDataBase = 0;
         *third_flag = 0;
     }
-    endPrintInit();
-    return cursor;
+    x1_endPrintInit();
+    return x1_cursor;
 }
 
-void eBattleWinInit(void) {
-    eBattleWinInit2(MenuWorkEndGet());
+void x1_eBattleWinInit(void) {
+    x1_eBattleWinInit2(x1_MenuWorkEndGet());
 }
 
 /*
@@ -754,7 +754,7 @@ void eBattleWinInit(void) {
  * closed, close or closing states, a close request only from ready, and other
  * flags are stored as given.
  */
-void WindowDXFlagChange(WindowDX *window, int flag) {
+void x1_WindowDXFlagChange(WindowDX *window, int flag) {
     unsigned char current_state;
     unsigned char next_state;
 
@@ -781,7 +781,7 @@ void WindowDXFlagChange(WindowDX *window, int flag) {
 }
 
 /* Resets a window to the closed state with its default alpha, colour and callback. */
-void WindowDXSet(WindowDX *window) {
+void x1_WindowDXSet(WindowDX *window) {
     /*
      * These nine stores are independent of each other, so -O2 schedules them
      * out of source order: it fills the jr delay slot with the third-to-last
@@ -804,7 +804,7 @@ void WindowDXSet(WindowDX *window) {
  * Runs one frame of a window. Open and close animate through the frame state;
  * the ready state draws the frame, its ribbons and its title.
  */
-void WindowDXMain(WindowDX *window) {
+void x1_WindowDXMain(WindowDX *window) {
     char state;
 
     switch (window->state & 0xf) {
@@ -825,10 +825,10 @@ void WindowDXMain(WindowDX *window) {
         window->state = state;
         window->frame.progress = 0;
         window->frame.mode = 0;
-        endSpriteSet(&window->sprite, 255);
-        eTagFontSet(&window->title_font, window->tag_id);
-        eRibbonSet(&window->ribbon_top, 1);
-        eRibbonSet(&window->ribbon_bottom, 1);
+        x1_endSpriteSet(&window->sprite, 255);
+        x1_eTagFontSet(&window->title_font, window->tag_id);
+        x1_eRibbonSet(&window->ribbon_top, 1);
+        x1_eRibbonSet(&window->ribbon_bottom, 1);
         /* Bottom ribbon: six points, each with its colour and alpha. */
         window->ribbon_bottom.points[3].red = 32;
         window->ribbon_bottom.points[2].red = 32;
@@ -859,7 +859,7 @@ void WindowDXMain(WindowDX *window) {
         }
         window->state = WINDOWDX_STATE_OPENING;
     case WINDOWDX_STATE_OPENING:
-        OpenCloseMain(&window->frame);
+        x1_OpenCloseMain(&window->frame);
         if (window->frame.progress >= 0) {
             break;
         }
@@ -870,14 +870,14 @@ void WindowDXMain(WindowDX *window) {
         window->rect.style = window->style;
         window->rect.width = window->width;
         window->rect.height = window->height;
-        endPrintExtFunc(window->style, END_PRINT_CMD_WINDOW, &window->rect);
+        x1_endPrintExtFunc(window->style, END_PRINT_CMD_WINDOW, &window->rect);
         if (window->tag_id != 0) {
             window->ribbon_top.x = window->x;
             window->ribbon_top.y = window->y - 13;
             window->ribbon_top.work = window->style;
             window->ribbon_top.width = window->width - 2;
             window->ribbon_top.height = 14;
-            eRibbonMain(&window->ribbon_top);
+            x1_eRibbonMain(&window->ribbon_top);
             window->title_font.x = window->x + 8;
             window->title_font.y = window->y - 14;
             window->title_font.work = window->style + 2;
@@ -885,7 +885,7 @@ void WindowDXMain(WindowDX *window) {
             window->title_font.color[1] = 0x80;
             window->title_font.color[2] = 0x80;
             window->title_font.color[0] = 0x80;
-            eTagFontMain(&window->title_font);
+            x1_eTagFontMain(&window->title_font);
         }
         if (window->ribbon_initialized == 0) {
             window->ribbon_bottom.x = window->rect.x + 3;
@@ -893,7 +893,7 @@ void WindowDXMain(WindowDX *window) {
             window->ribbon_bottom.work = window->rect.style;
             window->ribbon_bottom.width = window->rect.width - 6;
             window->ribbon_bottom.height = window->rect.height - 6;
-            eRibbonMain(&window->ribbon_bottom);
+            x1_eRibbonMain(&window->ribbon_bottom);
         }
         if (window->close_callback != 0) {
             ((WindowDXCallback)window->close_callback)(window, window->close_callback_arg);
@@ -912,7 +912,7 @@ void WindowDXMain(WindowDX *window) {
         }
         window->state = WINDOWDX_STATE_CLOSING;
     case WINDOWDX_STATE_CLOSING:
-        OpenCloseMain(&window->frame);
+        x1_OpenCloseMain(&window->frame);
         if (window->frame.progress < 0) {
             window->state = WINDOWDX_STATE_FINISHED;
         }
@@ -924,7 +924,7 @@ void WindowDXMain(WindowDX *window) {
  * Fills the visible list rows from the item table, colours them by item flag
  * and sets the scroll cursors. With no items it shows only the first row.
  */
-void subMWModeExSet(WindowSPCursor *list) {
+void x1_subMWModeExSet(WindowSPCursor *list) {
     int i;
     int j;
     int first = list->current_row * list->visible_cols;
@@ -944,7 +944,7 @@ void subMWModeExSet(WindowSPCursor *list) {
             list->messages[i].text = item->name;
             list->messages[i].mode = E_MODE_SHOW_START;
             list->numbers[i].format = 0;
-            list->numbers[i].digits = list->mode;
+            list->numbers[i].x1_digits = list->mode;
             list->numbers[i].value = item->amount;
             list->numbers[i].mode = 3;
             if (item->flag == 0) {
@@ -968,22 +968,22 @@ void subMWModeExSet(WindowSPCursor *list) {
             list->messages[i].mode = E_MODE_HIDE_START;
             list->numbers[i].mode = 0;
         }
-        list->numbers[WINDOWSP_NUMBER_INDEX].digits = 3;
+        list->numbers[WINDOWSP_NUMBER_INDEX].x1_digits = 3;
         list->numbers[WINDOWSP_NUMBER_INDEX].value = list->selected_index + 1;
-        list->numbers[WINDOWSP_NUMBER_COUNT].digits = 3;
+        list->numbers[WINDOWSP_NUMBER_COUNT].x1_digits = 3;
         list->numbers[WINDOWSP_NUMBER_COUNT].value = list->item_count;
         list->cursors[0].active = 1;
-        eCursolModeChange(&list->cursors[0], E_MODE_RUN_START);
+        x1_eCursolModeChange(&list->cursors[0], E_MODE_RUN_START);
         if (list->max_scroll != 0) {
             if (list->current_row != 0) {
-                eCursolModeChange(&list->cursors[1], E_MODE_RUN_START);
+                x1_eCursolModeChange(&list->cursors[1], E_MODE_RUN_START);
             } else {
                 list->cursors[1].state = E_MODE_HIDE_START;
             }
             if (list->current_row == list->max_scroll) {
                 list->cursors[2].state = E_MODE_HIDE_START;
             } else if (list->current_row < list->max_scroll) {
-                eCursolModeChange(&list->cursors[2], E_MODE_RUN_START);
+                x1_eCursolModeChange(&list->cursors[2], E_MODE_RUN_START);
             } else {
                 list->cursors[2].state = E_MODE_HIDE_START;
             }
@@ -1009,7 +1009,7 @@ void subMWModeExSet(WindowSPCursor *list) {
  * Positions the list window, its counters, cursors and rows from the list
  * geometry. With no items, the first message is centred in the window.
  */
-void subMWPosSet(WindowSPCursor *list) {
+void x1_subMWPosSet(WindowSPCursor *list) {
     int row;
     int col;
     int i;
@@ -1102,45 +1102,45 @@ void subMWPosSet(WindowSPCursor *list) {
 }
 
 /* Draws one frame of the list: window, cursors, messages and numbers, inside its scissor rect. */
-void subMWDraw(WindowSPCursor *list) {
+void x1_subMWDraw(WindowSPCursor *list) {
     int i;
     unsigned char flags = list->draw_flags;
 
-    WindowDXMain(&list->window);
+    x1_WindowDXMain(&list->window);
     if (flags & WINDOWSP_DRAW_CURSORS) {
         for (i = 0; i < WINDOWSP_CURSOR_COUNT; i++) {
-            eCursolMain(&list->cursors[i]);
+            x1_eCursolMain(&list->cursors[i]);
         }
     }
-    endPrintExtFunc(list->rect.style, END_PRINT_CMD_SCISSOR_SET, &list->rect);
+    x1_endPrintExtFunc(list->rect.style, END_PRINT_CMD_SCISSOR_SET, &list->rect);
     if (flags & WINDOWSP_DRAW_MESSAGES) {
         for (i = 0; i < WINDOWSP_ITEM_SLOTS; i++) {
-            eMessageMain(&list->messages[i]);
+            x1_eMessageMain(&list->messages[i]);
         }
     }
     if (list->item_count != 0) {
         if (flags & WINDOWSP_DRAW_NUMBERS) {
             for (i = 0; i < WINDOWSP_ITEM_SLOTS; i++) {
-                eNumberMain(&list->numbers[i]);
+                x1_eNumberMain(&list->numbers[i]);
             }
         }
     }
-    endPrintExtFunc(list->rect.style, END_PRINT_CMD_SCISSOR_RESET, 0);
+    x1_endPrintExtFunc(list->rect.style, END_PRINT_CMD_SCISSOR_RESET, 0);
 }
 
 /* Moves the selection up or down a one-column list, wrapping at the ends and scrolling the rows. */
-void subMWControlType00(WindowSPCursor *list) {
+void x1_subMWControlType00(WindowSPCursor *list) {
     if (list->item_count < 2) {
         return;
     }
     if (list->buttons & PAD_UP) {
         list->selected_index--;
         if (list->selected_index < 0) {
-            if (PadData.half_32 & PAD_UP) {
+            if (x1_PadData.half_32 & PAD_UP) {
                 list->selected_index = list->item_count - 1;
                 list->visible_bottom = list->visible_rows - 1;
                 list->current_row = list->max_scroll;
-                xglSoundEffectNormalID(SE_CURSOR, 0);
+                x1_xglSoundEffectNormalID(SE_CURSOR, 0);
             } else {
                 list->selected_index++;
             }
@@ -1150,17 +1150,17 @@ void subMWControlType00(WindowSPCursor *list) {
             } else {
                 list->visible_bottom--;
             }
-            xglSoundEffectNormalID(SE_CURSOR, 0);
+            x1_xglSoundEffectNormalID(SE_CURSOR, 0);
         }
     }
     if (list->buttons & PAD_DOWN) {
         list->selected_index++;
         if (list->item_count - 1 < list->selected_index) {
-            if (PadData.half_32 & PAD_DOWN) {
+            if (x1_PadData.half_32 & PAD_DOWN) {
                 list->selected_index = 0;
                 list->visible_bottom = 0;
                 list->current_row = 0;
-                xglSoundEffectNormalID(SE_CURSOR, 0);
+                x1_xglSoundEffectNormalID(SE_CURSOR, 0);
             } else {
                 list->selected_index--;
             }
@@ -1170,24 +1170,24 @@ void subMWControlType00(WindowSPCursor *list) {
             } else {
                 list->visible_bottom++;
             }
-            xglSoundEffectNormalID(SE_CURSOR, 0);
+            x1_xglSoundEffectNormalID(SE_CURSOR, 0);
         }
     }
 }
 
 /* Moves the selection through a multi-column list with the pad directions, wrapping at the ends. */
-void subMWControlType01(WindowSPCursor *list) {
+void x1_subMWControlType01(WindowSPCursor *list) {
     if (list->item_count < 2) {
         return;
     }
     if (list->buttons & PAD_LEFT) {
         list->selected_index--;
         if (list->selected_index < 0) {
-            if (PadData.half_32 & PAD_LEFT) {
+            if (x1_PadData.half_32 & PAD_LEFT) {
                 list->selected_index = list->item_count - 1;
                 list->current_row = list->max_scroll;
                 list->visible_bottom = list->visible_rows - 1;
-                xglSoundEffectNormalID(SE_CURSOR, 0);
+                x1_xglSoundEffectNormalID(SE_CURSOR, 0);
             } else {
                 list->selected_index++;
             }
@@ -1201,18 +1201,18 @@ void subMWControlType01(WindowSPCursor *list) {
                     list->visible_bottom--;
                 }
             }
-            xglSoundEffectNormalID(SE_CURSOR, 0);
+            x1_xglSoundEffectNormalID(SE_CURSOR, 0);
         }
         list->visible_top = list->selected_index % list->visible_cols;
     }
     if (list->buttons & PAD_RIGHT) {
         list->selected_index++;
         if (list->item_count - 1 < list->selected_index) {
-            if (PadData.half_32 & PAD_RIGHT) {
+            if (x1_PadData.half_32 & PAD_RIGHT) {
                 list->selected_index = 0;
                 list->current_row = 0;
                 list->visible_bottom = 0;
-                xglSoundEffectNormalID(SE_CURSOR, 0);
+                x1_xglSoundEffectNormalID(SE_CURSOR, 0);
             } else {
                 list->selected_index--;
             }
@@ -1226,7 +1226,7 @@ void subMWControlType01(WindowSPCursor *list) {
                     list->visible_bottom++;
                 }
             }
-            xglSoundEffectNormalID(SE_CURSOR, 0);
+            x1_xglSoundEffectNormalID(SE_CURSOR, 0);
         }
         list->visible_top = list->selected_index % list->visible_cols;
     }
@@ -1236,7 +1236,7 @@ void subMWControlType01(WindowSPCursor *list) {
     if (list->buttons & PAD_UP) {
         list->selected_index -= list->visible_cols;
         if (list->selected_index < 0) {
-            if (PadData.half_32 & PAD_UP) {
+            if (x1_PadData.half_32 & PAD_UP) {
                 if ((list->item_count - 1) % 2 != 0) {
                     list->selected_index = list->item_count + list->selected_index;
                 } else {
@@ -1244,7 +1244,7 @@ void subMWControlType01(WindowSPCursor *list) {
                 }
                 list->visible_bottom = list->visible_rows - 1;
                 list->current_row = list->max_scroll;
-                xglSoundEffectNormalID(SE_CURSOR, 0);
+                x1_xglSoundEffectNormalID(SE_CURSOR, 0);
             } else {
                 list->selected_index += list->visible_cols;
             }
@@ -1254,7 +1254,7 @@ void subMWControlType01(WindowSPCursor *list) {
             } else {
                 list->visible_bottom--;
             }
-            xglSoundEffectNormalID(SE_CURSOR, 0);
+            x1_xglSoundEffectNormalID(SE_CURSOR, 0);
         }
         list->visible_top = list->selected_index % list->visible_cols;
     }
@@ -1262,20 +1262,20 @@ void subMWControlType01(WindowSPCursor *list) {
         list->selected_index += list->visible_cols;
         if (list->item_count - 1 < list->selected_index) {
             if ((list->item_count - 1) % 2 != 0) {
-                if (PadData.half_32 & PAD_DOWN) {
+                if (x1_PadData.half_32 & PAD_DOWN) {
                     list->visible_bottom = 0;
                     list->selected_index -= list->item_count;
                     list->current_row = 0;
-                    xglSoundEffectNormalID(SE_CURSOR, 0);
+                    x1_xglSoundEffectNormalID(SE_CURSOR, 0);
                 } else {
                     list->selected_index -= list->visible_cols;
                 }
             } else if (list->item_count != list->selected_index) {
-                if (PadData.half_32 & PAD_DOWN) {
+                if (x1_PadData.half_32 & PAD_DOWN) {
                     list->selected_index = 0;
                     list->visible_bottom = 0;
                     list->current_row = 0;
-                    xglSoundEffectNormalID(SE_CURSOR, 0);
+                    x1_xglSoundEffectNormalID(SE_CURSOR, 0);
                 } else {
                     list->selected_index -= list->visible_cols;
                 }
@@ -1283,7 +1283,7 @@ void subMWControlType01(WindowSPCursor *list) {
                 list->selected_index = list->item_count - 1;
                 list->visible_bottom = list->visible_rows - 1;
                 list->current_row = list->max_scroll;
-                xglSoundEffectNormalID(SE_CURSOR, 0);
+                x1_xglSoundEffectNormalID(SE_CURSOR, 0);
             }
         } else {
             if (list->visible_bottom == list->visible_rows - 1) {
@@ -1291,7 +1291,7 @@ void subMWControlType01(WindowSPCursor *list) {
             } else {
                 list->visible_bottom++;
             }
-            xglSoundEffectNormalID(SE_CURSOR, 0);
+            x1_xglSoundEffectNormalID(SE_CURSOR, 0);
         }
         list->visible_top = list->selected_index % list->visible_cols;
     }
@@ -1301,34 +1301,34 @@ void subMWControlType01(WindowSPCursor *list) {
  * Applies the pad buttons to an active list and returns the selected index.
  * Returns -1 when there is no list, no items, or the list is not active.
  */
-int WindowSPSelect(WindowSPCursor *cursor, int button_flags) {
+int x1_WindowSPSelect(WindowSPCursor *x1_cursor, int button_flags) {
     int control_type;
 
-    if (cursor == 0) {
+    if (x1_cursor == 0) {
         return -1;
     }
-    if (cursor->items == 0) {
+    if (x1_cursor->items == 0) {
         return -1;
     }
-    if (cursor->item_count == 0) {
+    if (x1_cursor->item_count == 0) {
         return -1;
     }
-    if (cursor->state != 3) {
+    if (x1_cursor->state != 3) {
         return -1;
     }
 
-    control_type = cursor->columns;
-    cursor->buttons = button_flags;
+    control_type = x1_cursor->columns;
+    x1_cursor->buttons = button_flags;
     switch (control_type) {
-    case 1: subMWControlType00(cursor); break;
-    case 2: subMWControlType01(cursor); break;
+    case 1: x1_subMWControlType00(x1_cursor); break;
+    case 2: x1_subMWControlType01(x1_cursor); break;
     }
 
-    return cursor->selected_index;
+    return x1_cursor->selected_index;
 }
 
 /* Resets the list selection and computes its visible rows and columns from the item count. */
-void WindowSPSet(WindowSPCursor *list) {
+void x1_WindowSPSet(WindowSPCursor *list) {
     MenuListEntry *item = list->items;
     int count = 0;
 
@@ -1380,7 +1380,7 @@ void WindowSPSet(WindowSPCursor *list) {
 }
 
 /* Recomputes the item count, scroll range and visible rows and columns after the item table changes. */
-void WindowSPItemChange(WindowSPCursor *list) {
+void x1_WindowSPItemChange(WindowSPCursor *list) {
     MenuListEntry *item;
     int count = 0;
 
@@ -1438,7 +1438,7 @@ void WindowSPItemChange(WindowSPCursor *list) {
 }
 
 /* Moves the selection of a one-column list to index, scrolling the visible rows as needed. */
-void WindowSPSelectJump(WindowSPCursor *list, int index) {
+void x1_WindowSPSelectJump(WindowSPCursor *list, int index) {
     if (list->items == 0) {
         return;
     }
@@ -1474,7 +1474,7 @@ void WindowSPSelectJump(WindowSPCursor *list, int index) {
  * Runs one frame of the list window: opens it, waits until the window is ready,
  * then updates and draws the rows while active, and closes it.
  */
-void WindowSPMain(WindowSPCursor *list) {
+void x1_WindowSPMain(WindowSPCursor *list) {
     int sub;
     int i;
 
@@ -1487,7 +1487,7 @@ void WindowSPMain(WindowSPCursor *list) {
         sub = list->state >> 4;
         switch (sub) {
         case WINDOWSP_OPEN_FRESH:
-            WindowDXSet(&list->window);
+            x1_WindowDXSet(&list->window);
             list->window.x = list->x;
             list->window.y = list->y;
             list->window.style = list->style;
@@ -1496,18 +1496,18 @@ void WindowSPMain(WindowSPCursor *list) {
             list->window.state = WINDOWDX_STATE_OPEN;
             list->window.tag_id = list->title;
             for (i = 0; i < WINDOWSP_CURSOR_COUNT; i++) {
-                eCursolSet(&list->cursors[i], i);
+                x1_eCursolSet(&list->cursors[i], i);
             }
             for (i = 0; i < WINDOWSP_ITEM_SLOTS; i++) {
-                eMessageSet(&list->messages[i], 0);
+                x1_eMessageSet(&list->messages[i], 0);
             }
             for (i = 0; i < WINDOWSP_NUMBER_SLOTS; i++) {
-                eNumberSet(&list->numbers[i], 0);
+                x1_eNumberSet(&list->numbers[i], 0);
             }
-            subMWModeExSet(list);
+            x1_subMWModeExSet(list);
             break;
         case WINDOWSP_OPEN_NO_ANIMATION:
-            WindowDXSet(&list->window);
+            x1_WindowDXSet(&list->window);
             list->window.x = list->x;
             list->window.y = list->y;
             list->window.style = list->style;
@@ -1515,23 +1515,23 @@ void WindowSPMain(WindowSPCursor *list) {
             list->window.height = list->height;
             list->window.tag_id = list->title;
             list->window.state = sub;
-            WindowDXMain(&list->window);
+            x1_WindowDXMain(&list->window);
             list->window.state = WINDOWDX_STATE_READY;
             for (i = 0; i < WINDOWSP_CURSOR_COUNT; i++) {
-                eCursolSet(&list->cursors[i], i);
+                x1_eCursolSet(&list->cursors[i], i);
             }
             for (i = 0; i < WINDOWSP_ITEM_SLOTS; i++) {
-                eMessageSet(&list->messages[i], 0);
+                x1_eMessageSet(&list->messages[i], 0);
             }
             for (i = 0; i < WINDOWSP_NUMBER_SLOTS; i++) {
-                eNumberSet(&list->numbers[i], 0);
+                x1_eNumberSet(&list->numbers[i], 0);
             }
-            subMWModeExSet(list);
+            x1_subMWModeExSet(list);
             break;
         }
         list->state = WINDOWSP_STATE_OPEN_WAIT;
     case WINDOWSP_STATE_OPEN_WAIT:
-        WindowDXMain(&list->window);
+        x1_WindowDXMain(&list->window);
         if (list->window.state != WINDOWDX_STATE_READY) {
             break;
         }
@@ -1543,9 +1543,9 @@ void WindowSPMain(WindowSPCursor *list) {
         }
         list->anim = 0;
     case WINDOWSP_STATE_ACTIVE:
-        subMWModeExSet(list);
-        subMWPosSet(list);
-        subMWDraw(list);
+        x1_subMWModeExSet(list);
+        x1_subMWPosSet(list);
+        x1_subMWDraw(list);
         break;
     case WINDOWSP_STATE_CLOSE:
         list->window.x = list->x;
@@ -1559,7 +1559,7 @@ void WindowSPMain(WindowSPCursor *list) {
         list->window.close_callback_arg = 0;
         list->window.close_callback = 0;
     case WINDOWSP_STATE_CLOSING:
-        WindowDXMain(&list->window);
+        x1_WindowDXMain(&list->window);
         if (list->window.state == WINDOWDX_STATE_CLOSED) {
             list->state = WINDOWSP_STATE_CLOSED;
         }
@@ -1568,24 +1568,24 @@ void WindowSPMain(WindowSPCursor *list) {
 }
 
 /* Saves the list selection (item count, index, visible top and bottom, row) into keep when the list has items. */
-void WindowSPKeepSelect(WindowSPCursor *cursor, WindowSPKeepBuffer keep) {
-    if (cursor->item_count != 0) {
-        keep[0] = (unsigned char)cursor->item_count;
-        keep[1] = (unsigned char)cursor->selected_index;
-        keep[2] = cursor->visible_top;
-        keep[3] = cursor->visible_bottom;
-        keep[4] = cursor->current_row;
+void x1_WindowSPKeepSelect(WindowSPCursor *x1_cursor, WindowSPKeepBuffer keep) {
+    if (x1_cursor->item_count != 0) {
+        keep[0] = (unsigned char)x1_cursor->item_count;
+        keep[1] = (unsigned char)x1_cursor->selected_index;
+        keep[2] = x1_cursor->visible_top;
+        keep[3] = x1_cursor->visible_bottom;
+        keep[4] = x1_cursor->current_row;
     }
 }
 
-void WindowSPKeepSelectCheck(WindowSPKeepBuffer keep) {
-    if (MenuCursorKeepCheck(keep) == 0) {
+void x1_WindowSPKeepSelectCheck(WindowSPKeepBuffer keep) {
+    if (x1_MenuCursorKeepCheck(keep) == 0) {
         memset(keep, 0, 5);
     }
 }
 
-void WindowSPSetSelect(WindowSPCursor *list, unsigned char *keep) {
-    if (WindowSPSelect(list, 0) < 0) {
+void x1_WindowSPSetSelect(WindowSPCursor *list, unsigned char *keep) {
+    if (x1_WindowSPSelect(list, 0) < 0) {
         return;
     }
     if (list->item_count == 0) {
@@ -1612,23 +1612,23 @@ void WindowSPSetSelect(WindowSPCursor *list, unsigned char *keep) {
 
 /* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
  * same section. */
-const char informationTagText[16] = "Information";
+const char x1_informationTagText[16] = "Information";
 
-const char rareItemPrefixText[16] = "Rare Item: ";
+const char x1_rareItemPrefixText[16] = "Rare Item: ";
 
-const char weaknessPrefixText[16] = "Weakness: ";
+const char x1_weaknessPrefixText[16] = "Weakness: ";
 
-const char analysisTagText[16] = "Analysis";
+const char x1_analysisTagText[16] = "Analysis";
 
-const char MenuFileHardDiskDrivePath[24] = "/Hard Disk Drive";
+const char x1_MenuFileHardDiskDrivePath[24] = "/Hard Disk Drive";
 
-const char MenuFileMemoryCardSlot2Path[24] = "/MEMORY CARD slot 2";
+const char x1_MenuFileMemoryCardSlot2Path[24] = "/MEMORY CARD slot 2";
 
-const char MenuFileMemoryCardSlot1Path[32] = "/MEMORY CARD slot 1";
+const char x1_MenuFileMemoryCardSlot1Path[32] = "/MEMORY CARD slot 1";
 
-const BattleWinConditionLabelTable conditionLabelTable = {
-    {(const unsigned short *)conditionBText, (const unsigned short *)conditionSpText,
-     (const unsigned short *)conditionLText, (const unsigned short *)conditionFText,
-     (const unsigned short *)conditionIText, (const unsigned short *)conditionPrText,
-     (const unsigned short *)conditionSlText, (const unsigned short *)conditionHtText,
-     (const unsigned short *)conditionArText, (const unsigned short *)conditionCuText}};
+const BattleWinConditionLabelTable x1_conditionLabelTable = {
+    {(const unsigned short *)x1_conditionBText, (const unsigned short *)x1_conditionSpText,
+     (const unsigned short *)x1_conditionLText, (const unsigned short *)x1_conditionFText,
+     (const unsigned short *)x1_conditionIText, (const unsigned short *)x1_conditionPrText,
+     (const unsigned short *)x1_conditionSlText, (const unsigned short *)x1_conditionHtText,
+     (const unsigned short *)x1_conditionArText, (const unsigned short *)x1_conditionCuText}};

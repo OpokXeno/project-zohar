@@ -30,10 +30,10 @@ enum {
 };
 
 /* Functions and data used by other translation units. */
-extern RgTitle *CreateRgTitle(int count);
-extern void DisposeRgTitle(RgTitle *pTitle);
-extern int RgTitleGetResult(RgTitle *pTitle);
-extern void RgTitlePassTime(RgTitle *pTitle, float delta);
-extern void RgTitleDisp(RgTitle *pTitle);
+extern RgTitle *x1_CreateRgTitle(int count);
+extern void x1_DisposeRgTitle(RgTitle *pTitle);
+extern int x1_RgTitleGetResult(RgTitle *pTitle);
+extern void x1_RgTitlePassTime(RgTitle *pTitle, float delta);
+extern void x1_RgTitleDisp(RgTitle *pTitle);
 
 #endif /* INCLUDE_OV12_RG_TITLE_H */

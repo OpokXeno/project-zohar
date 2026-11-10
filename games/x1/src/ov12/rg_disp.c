@@ -22,28 +22,28 @@ typedef struct {
 } RgWpnPicEntry;
 
 /* Defined here: dispWpnDatSpeedFormat ("%d k"), after RgDispWpnDat_GetNameUVWH. */
-extern const char dispWpnDatSpeedFormat[];
+extern const char x1_dispWpnDatSpeedFormat[];
 
-const char dispWpnDatRestNumFractionFormat[] = "%d/%d";
-const char dispWpnDatRestNumPercentFormat[] = "%d%%";
+const char x1_dispWpnDatRestNumFractionFormat[] = "%d/%d";
+const char x1_dispWpnDatRestNumPercentFormat[] = "%d%%";
 
 /* Writes the remaining shots of a weapon into buffer as a count, a fraction or a percentage, by its rest unit. */
-void RgDispWpnDat_CreateRestNumStr(RgWeapon *weapon, char *buffer) {
+void x1_RgDispWpnDat_CreateRestNumStr(RgWeapon *weapon, char *buffer) {
     RgWeaponEssence *ess;
     unsigned int restUnit;
     float shotNum;
     float capacity;
 
-    ess = RgWeaponGetEss(weapon);
-    restUnit = RgWeaponGetRestUnit(weapon);
-    shotNum = RgWeaponGetShotNum(weapon);
+    ess = x1_RgWeaponGetEss(weapon);
+    restUnit = x1_RgWeaponGetRestUnit(weapon);
+    shotNum = x1_RgWeaponGetShotNum(weapon);
     capacity = ess->capacity;
     switch (restUnit) {
     case RG_WEAPON_REST_UNIT_COUNT:
-        sprintf(buffer, dispWpnDatRestNumFractionFormat, (int)shotNum, (int)capacity);
+        sprintf(buffer, x1_dispWpnDatRestNumFractionFormat, (int)shotNum, (int)capacity);
         break;
     case RG_WEAPON_REST_UNIT_PERCENT:
-        sprintf(buffer, dispWpnDatRestNumPercentFormat, (int)(shotNum / capacity * 100.0f));
+        sprintf(buffer, x1_dispWpnDatRestNumPercentFormat, (int)(shotNum / capacity * 100.0f));
         break;
     case RG_WEAPON_REST_UNIT_NONE: *buffer = 0; break;
     }
@@ -65,7 +65,7 @@ static RgWpnPicEntry s_aWepPicTbl_0[RG_WPN_PIC_COUNT] = {
 };
 
 /* Copies the picture UVWH block of the weapon named name into uvwh. Returns 1 when found, else 0. */
-int RgDispWpnDat_GetNameUVWH(const char *name, u64 *uvwh) {
+int x1_RgDispWpnDat_GetNameUVWH(const char *name, u64 *uvwh) {
     unsigned int i;
 
     for (i = 0; i < RG_WPN_PIC_COUNT; i++) {
@@ -81,11 +81,11 @@ int RgDispWpnDat_GetNameUVWH(const char *name, u64 *uvwh) {
     return 0;
 }
 
-const char dispWpnDatSpeedFormat[] = "%d k";
+const char x1_dispWpnDatSpeedFormat[] = "%d k";
 
 /* Writes the horizontal speed of a robot into buffer, with a small random offset when it moves; empties buffer for a
  * null robot. */
-void RgDispWpnDat_CreateSpeedStr(RgStatus *robot, char *buffer) {
+void x1_RgDispWpnDat_CreateSpeedStr(RgStatus *robot, char *buffer) {
     RgVector velocity;
     int speed;
 
@@ -93,11 +93,11 @@ void RgDispWpnDat_CreateSpeedStr(RgStatus *robot, char *buffer) {
         *buffer = 0;
         return;
     }
-    RgGeomPointGetVel(RgRobotGetGeom(robot), velocity);
+    x1_RgGeomPointGetVel(x1_RgRobotGetGeom(robot), velocity);
     velocity[1] = 0.0f;
-    speed = (int)((float)(int)XrgLengthVector(velocity) * 6.0f * 6.0f / 10.0f);
+    speed = (int)((float)(int)x1_XrgLengthVector(velocity) * 6.0f * 6.0f / 10.0f);
     if (speed > 0) {
-        speed = speed + (XrgRandInt() & 3) - 1;
+        speed = speed + (x1_XrgRandInt() & 3) - 1;
     }
-    sprintf(buffer, dispWpnDatSpeedFormat, speed);
+    sprintf(buffer, x1_dispWpnDatSpeedFormat, speed);
 }

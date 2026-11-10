@@ -108,231 +108,231 @@ static int rootBorn = 0;
 static ExCollisionPrimitive shioncol[5] = {
     {.joint = 48,
      .kind = EX_COLLISION_SPHERE,
-     .start = {0.029999999329447746f, -0.10000000149011612f, 0.0f, 0.10999999940395355f}},
+     .x1_start = {0.029999999329447746f, -0.10000000149011612f, 0.0f, 0.10999999940395355f}},
     {.joint = 51,
      .kind = EX_COLLISION_CAPSULE,
-     .start = {-0.05000000074505806f, 0.0099999997764825821f, 0.0099999997764825821f, 0.075000002980232239f},
+     .x1_start = {-0.05000000074505806f, 0.0099999997764825821f, 0.0099999997764825821f, 0.075000002980232239f},
      .end = {0.14000000059604645f, -0.0099999997764825821f, -0.0099999997764825821f, 0.059999998658895493f}},
-    {.joint = 45, .kind = EX_COLLISION_SPHERE_FLAG1, .start = {0.0f, 0.47999998927116394f, 0.0f, 0.60000002384185791f}},
-    {.joint = 42, .kind = EX_COLLISION_SPHERE_FLAG8, .start = {0.0f, 0.25999999046325684f, 0.0f, 0.40000000596046448f}},
+    {.joint = 45, .kind = EX_COLLISION_SPHERE_FLAG1, .x1_start = {0.0f, 0.47999998927116394f, 0.0f, 0.60000002384185791f}},
+    {.joint = 42, .kind = EX_COLLISION_SPHERE_FLAG8, .x1_start = {0.0f, 0.25999999046325684f, 0.0f, 0.40000000596046448f}},
     {0}};
 
 static ExCollisionPrimitive chaoscol[2] = {
     {.joint = 48,
      .kind = EX_COLLISION_SPHERE,
-     .start = {0.0099999997764825821f, -0.090000003576278687f, 0.0f, 0.11500000208616257f}},
+     .x1_start = {0.0099999997764825821f, -0.090000003576278687f, 0.0f, 0.11500000208616257f}},
     {0}};
 
 static ExCollisionPrimitive momocol[4] = {
     {.joint = 48,
      .kind = EX_COLLISION_SPHERE,
-     .start = {0.039999999105930328f, -0.10000000149011612f, 0.0f, 0.090000003576278687f}},
+     .x1_start = {0.039999999105930328f, -0.10000000149011612f, 0.0f, 0.090000003576278687f}},
     {.joint = 51,
      .kind = EX_COLLISION_CAPSULE,
-     .start = {0.0f, 0.0f, 0.0f, 0.090000003576278687f},
+     .x1_start = {0.0f, 0.0f, 0.0f, 0.090000003576278687f},
      .end = {0.10000000149011612f, 0.0f, 0.0f, 0.070000000298023224f}},
     {.joint = 63,
      .kind = EX_COLLISION_CAPSULE,
-     .start = {0.0f, 0.0f, 0.0f, 0.090000003576278687f},
+     .x1_start = {0.0f, 0.0f, 0.0f, 0.090000003576278687f},
      .end = {0.10000000149011612f, 0.0f, 0.0f, 0.070000000298023224f}},
     {0}};
 
 static ExCollisionPrimitive momo1col[8] = {
     {.joint = 48,
      .kind = EX_COLLISION_SPHERE,
-     .start = {0.039999999105930328f, -0.10000000149011612f, 0.0f, 0.090000003576278687f}},
+     .x1_start = {0.039999999105930328f, -0.10000000149011612f, 0.0f, 0.090000003576278687f}},
     {.joint = 51,
      .kind = EX_COLLISION_CAPSULE,
-     .start = {0.0f, 0.0f, 0.0f, 0.090000003576278687f},
+     .x1_start = {0.0f, 0.0f, 0.0f, 0.090000003576278687f},
      .end = {0.10000000149011612f, 0.0f, 0.0f, 0.070000000298023224f}},
     {.joint = 63,
      .kind = EX_COLLISION_CAPSULE,
-     .start = {0.0f, 0.0f, 0.0f, 0.090000003576278687f},
+     .x1_start = {0.0f, 0.0f, 0.0f, 0.090000003576278687f},
      .end = {0.10000000149011612f, 0.0f, 0.0f, 0.070000000298023224f}},
     {.joint = 16,
      .kind = EX_COLLISION_CAPSULE,
-     .start = {0.0f, 0.0f, -0.0f, 0.12999999523162842f},
+     .x1_start = {0.0f, 0.0f, -0.0f, 0.12999999523162842f},
      .end = {0.40000000596046448f, 0.0f, 0.0f, 0.12999999523162842f}},
     {.joint = 26,
      .kind = EX_COLLISION_CAPSULE,
-     .start = {0.0f, 0.0f, 0.0f, 0.12999999523162842f},
+     .x1_start = {0.0f, 0.0f, 0.0f, 0.12999999523162842f},
      .end = {0.40000000596046448f, 0.0f, 0.0f, 0.12999999523162842f}},
     {.joint = 17,
      .kind = EX_COLLISION_CAPSULE,
-     .start = {0.0f, 0.0f, -0.0f, 0.10000000149011612f},
+     .x1_start = {0.0f, 0.0f, -0.0f, 0.10000000149011612f},
      .end = {0.40000000596046448f, 0.0f, 0.0f, 0.12999999523162842f}},
     {.joint = 27,
      .kind = EX_COLLISION_CAPSULE,
-     .start = {0.0f, 0.0f, 0.0f, 0.10000000149011612f},
+     .x1_start = {0.0f, 0.0f, 0.0f, 0.10000000149011612f},
      .end = {0.40000000596046448f, 0.0f, 0.0f, 0.12999999523162842f}},
     {0}};
 
 static ExCollisionPrimitive momo4col[5] = {
     {.joint = 48,
      .kind = EX_COLLISION_SPHERE,
-     .start = {0.039999999105930328f, -0.10000000149011612f, 0.0f, 0.090000003576278687f}},
+     .x1_start = {0.039999999105930328f, -0.10000000149011612f, 0.0f, 0.090000003576278687f}},
     {.joint = 51,
      .kind = EX_COLLISION_CAPSULE,
-     .start = {0.0f, 0.0f, 0.0f, 0.090000003576278687f},
+     .x1_start = {0.0f, 0.0f, 0.0f, 0.090000003576278687f},
      .end = {0.10000000149011612f, 0.0f, 0.0f, 0.070000000298023224f}},
     {.joint = 63,
      .kind = EX_COLLISION_CAPSULE,
-     .start = {0.0f, 0.0f, 0.0f, 0.090000003576278687f},
+     .x1_start = {0.0f, 0.0f, 0.0f, 0.090000003576278687f},
      .end = {0.10000000149011612f, 0.0f, 0.0f, 0.070000000298023224f}},
     {.joint = 39,
      .kind = EX_COLLISION_SPHERE_FLAG1,
-     .start = {0.11999999731779099f, 0.40000000596046448f, 0.0f, 0.55000001192092896f}},
+     .x1_start = {0.11999999731779099f, 0.40000000596046448f, 0.0f, 0.55000001192092896f}},
     {0}};
 
 static ExCollisionPrimitive hyakucol[4] = {
     {.joint = 48,
      .kind = EX_COLLISION_SPHERE,
-     .start = {0.039999999105930328f, -0.10000000149011612f, 0.0f, 0.090000003576278687f}},
+     .x1_start = {0.039999999105930328f, -0.10000000149011612f, 0.0f, 0.090000003576278687f}},
     {.joint = 51,
      .kind = EX_COLLISION_CAPSULE,
-     .start = {0.0f, 0.0f, 0.0f, 0.079999998211860657f},
+     .x1_start = {0.0f, 0.0f, 0.0f, 0.079999998211860657f},
      .end = {0.05000000074505806f, 0.0f, 0.0f, 0.059999998658895493f}},
     {.joint = 63,
      .kind = EX_COLLISION_CAPSULE,
-     .start = {0.0f, 0.0f, 0.0f, 0.079999998211860657f},
+     .x1_start = {0.0f, 0.0f, 0.0f, 0.079999998211860657f},
      .end = {0.05000000074505806f, 0.0f, 0.0f, 0.059999998658895493f}},
     {0}};
 
 static ExCollisionPrimitive shitancol[4] = {
     {.joint = 48,
      .kind = EX_COLLISION_SPHERE,
-     .start = {0.039999999105930328f, -0.05000000074505806f, 0.0f, 0.070000000298023224f}},
+     .x1_start = {0.039999999105930328f, -0.05000000074505806f, 0.0f, 0.070000000298023224f}},
     {.joint = 42,
      .kind = EX_COLLISION_SPHERE_FLAG1,
-     .start = {-0.10000000149011612f, 0.62999999523162842f, 0.0f, 0.80000001192092896f}},
+     .x1_start = {-0.10000000149011612f, 0.62999999523162842f, 0.0f, 0.80000001192092896f}},
     {.joint = 42,
      .kind = EX_COLLISION_SPHERE,
-     .start = {0.05000000074505806f, -0.15000000596046448f, 0.0f, 0.30000001192092896f}},
+     .x1_start = {0.05000000074505806f, -0.15000000596046448f, 0.0f, 0.30000001192092896f}},
     {0}};
 
 static ExCollisionPrimitive ellycol[5] = {
     {.joint = 48,
      .kind = EX_COLLISION_SPHERE,
-     .start = {0.0099999997764825821f, -0.079999998211860657f, 0.0f, 0.10000000149011612f}},
+     .x1_start = {0.0099999997764825821f, -0.079999998211860657f, 0.0f, 0.10000000149011612f}},
     {.joint = 51,
      .kind = EX_COLLISION_CAPSULE,
-     .start = {0.0f, 0.0f, 0.0f, 0.079999998211860657f},
+     .x1_start = {0.0f, 0.0f, 0.0f, 0.079999998211860657f},
      .end = {0.079999998211860657f, 0.0f, 0.0f, 0.059999998658895493f}},
     {.joint = 63,
      .kind = EX_COLLISION_CAPSULE,
-     .start = {0.0f, 0.0f, 0.0f, 0.079999998211860657f},
+     .x1_start = {0.0f, 0.0f, 0.0f, 0.079999998211860657f},
      .end = {0.079999998211860657f, 0.0f, 0.0f, 0.059999998658895493f}},
     {.joint = 42,
      .kind = EX_COLLISION_SPHERE_FLAG1,
-     .start = {-0.079999998211860657f, 0.30000001192092896f, 0.0f, 0.40000000596046448f}},
+     .x1_start = {-0.079999998211860657f, 0.30000001192092896f, 0.0f, 0.40000000596046448f}},
     {0}};
 
 static ExCollisionPrimitive tonnycol[4] = {
     {.joint = 48,
      .kind = EX_COLLISION_SPHERE,
-     .start = {0.039999999105930328f, -0.10000000149011612f, 0.0f, 0.090000003576278687f}},
+     .x1_start = {0.039999999105930328f, -0.10000000149011612f, 0.0f, 0.090000003576278687f}},
     {.joint = 16,
      .kind = EX_COLLISION_CAPSULE,
-     .start = {-0.10000000149011612f, 0.0f, -0.019999999552965164f, 0.15000000596046448f},
+     .x1_start = {-0.10000000149011612f, 0.0f, -0.019999999552965164f, 0.15000000596046448f},
      .end = {0.40000000596046448f, 0.0f, 0.0f, 0.14000000059604645f}},
     {.joint = 26,
      .kind = EX_COLLISION_CAPSULE,
-     .start = {-0.10000000149011612f, 0.0f, 0.019999999552965164f, 0.15000000596046448f},
+     .x1_start = {-0.10000000149011612f, 0.0f, 0.019999999552965164f, 0.15000000596046448f},
      .end = {0.40000000596046448f, 0.0f, 0.0f, 0.14000000059604645f}},
     {0}};
 
 static ExCollisionPrimitive albeltcol[3] = {
     {.joint = 48,
      .kind = EX_COLLISION_SPHERE,
-     .start = {0.05000000074505806f, -0.079999998211860657f, 0.0f, 0.079999998211860657f}},
+     .x1_start = {0.05000000074505806f, -0.079999998211860657f, 0.0f, 0.079999998211860657f}},
     {.joint = 36,
      .kind = EX_COLLISION_SPHERE_FLAG1,
-     .start = {-0.05000000074505806f, 0.20000000298023224f, 0.0f, 0.40000000596046448f}},
+     .x1_start = {-0.05000000074505806f, 0.20000000298023224f, 0.0f, 0.40000000596046448f}},
     {0}};
 
 static ExCollisionPrimitive kebincol[3] = {
     {.joint = 48,
      .kind = EX_COLLISION_SPHERE,
-     .start = {0.039999999105930328f, -0.059999998658895493f, 0.0f, 0.10000000149011612f}},
+     .x1_start = {0.039999999105930328f, -0.059999998658895493f, 0.0f, 0.10000000149011612f}},
     {.joint = 48,
      .kind = EX_COLLISION_SPHERE_INSIDE,
-     .start = {0.041999999433755875f, -0.059999998658895493f, 0.0f, 0.10999999940395355f}},
+     .x1_start = {0.041999999433755875f, -0.059999998658895493f, 0.0f, 0.10999999940395355f}},
     {0}};
 
 static ExCollisionPrimitive kebinhcol[2] = {
     {.joint = 48,
      .kind = EX_COLLISION_SPHERE,
-     .start = {0.014999999664723873f, -0.070000000298023224f, 0.0f, 0.10000000149011612f}},
+     .x1_start = {0.014999999664723873f, -0.070000000298023224f, 0.0f, 0.10000000149011612f}},
     {0}};
 
 static ExCollisionPrimitive shionchcol[3] = {
     {.joint = 48,
      .kind = EX_COLLISION_SPHERE,
-     .start = {0.0099999997764825821f, -0.079999998211860657f, 0.0f, 0.10000000149011612f}},
+     .x1_start = {0.0099999997764825821f, -0.079999998211860657f, 0.0f, 0.10000000149011612f}},
     {.joint = 42,
      .kind = EX_COLLISION_SPHERE_FLAG1,
-     .start = {-0.079999998211860657f, 0.30000001192092896f, 0.0f, 0.40000000596046448f}},
+     .x1_start = {-0.079999998211860657f, 0.30000001192092896f, 0.0f, 0.40000000596046448f}},
     {0}};
 
 static ExCollisionPrimitive helmercol[3] = {
     {.joint = 55,
      .kind = EX_COLLISION_SPHERE_FLAG8,
-     .start = {0.34999999403953552f, 0.0f, -0.2199999988079071f, 0.30000001192092896f}},
+     .x1_start = {0.34999999403953552f, 0.0f, -0.2199999988079071f, 0.30000001192092896f}},
     {.joint = 67,
      .kind = EX_COLLISION_SPHERE_FLAG16,
-     .start = {0.34999999403953552f, 0.0f, 0.2199999988079071f, 0.30000001192092896f}},
+     .x1_start = {0.34999999403953552f, 0.0f, 0.2199999988079071f, 0.30000001192092896f}},
     {0}};
 
 static ExCollisionPrimitive allencol[2] = {
     {.joint = 48,
      .kind = EX_COLLISION_SPHERE,
-     .start = {0.029999999329447746f, -0.090000003576278687f, 0.0f, 0.090000003576278687f}},
+     .x1_start = {0.029999999329447746f, -0.090000003576278687f, 0.0f, 0.090000003576278687f}},
     {0}};
 
 static ExCollisionPrimitive abelcol[3] = {
     {.joint = 48,
      .kind = EX_COLLISION_SPHERE,
-     .start = {0.0099999997764825821f, -0.070000000298023224f, 0.0f, 0.10000000149011612f}},
-    {.joint = 42, .kind = EX_COLLISION_SPHERE_FLAG1, .start = {0.0f, 0.20000000298023224f, 0.0f, 0.30000001192092896f}},
+     .x1_start = {0.0099999997764825821f, -0.070000000298023224f, 0.0f, 0.10000000149011612f}},
+    {.joint = 42, .kind = EX_COLLISION_SPHERE_FLAG1, .x1_start = {0.0f, 0.20000000298023224f, 0.0f, 0.30000001192092896f}},
     {0}};
 
 static ExCollisionPrimitive mamcol[4] = {
     {.joint = 48,
      .kind = EX_COLLISION_SPHERE,
-     .start = {0.0099999997764825821f, -0.070000000298023224f, 0.0f, 0.10000000149011612f}},
+     .x1_start = {0.0099999997764825821f, -0.070000000298023224f, 0.0f, 0.10000000149011612f}},
     {.joint = 42,
      .kind = EX_COLLISION_SPHERE_FLAG1,
-     .start = {0.05000000074505806f, 0.15000000596046448f, 0.0f, 0.2800000011920929f}},
+     .x1_start = {0.05000000074505806f, 0.15000000596046448f, 0.0f, 0.2800000011920929f}},
     {.joint = 42,
      .kind = EX_COLLISION_SPHERE_FLAG8,
-     .start = {0.05000000074505806f, -0.15000000596046448f, 0.0f, 0.2800000011920929f}},
+     .x1_start = {0.05000000074505806f, -0.15000000596046448f, 0.0f, 0.2800000011920929f}},
     {0}};
 
 static ExCollisionPrimitive gaignuncol[2] = {
     {.joint = 48,
      .kind = EX_COLLISION_SPHERE_FLAG8,
-     .start = {0.0099999997764825821f, -0.070000000298023224f, 0.0f, 0.10000000149011612f}},
+     .x1_start = {0.0099999997764825821f, -0.070000000298023224f, 0.0f, 0.10000000149011612f}},
     {0}};
 
 static ExCollisionPrimitive offcol[2] = {
     {.joint = 42,
      .kind = EX_COLLISION_SPHERE_FLAG1,
-     .start = {0.05000000074505806f, 0.18000000715255737f, 0.0f, 0.30000001192092896f}},
+     .x1_start = {0.05000000074505806f, 0.18000000715255737f, 0.0f, 0.30000001192092896f}},
     {0}};
 
 static ExCollisionPrimitive miyukicol[3] = {
     {.joint = 48,
      .kind = EX_COLLISION_SPHERE,
-     .start = {0.039999999105930328f, -0.10000000149011612f, 0.0f, 0.090000003576278687f}},
+     .x1_start = {0.039999999105930328f, -0.10000000149011612f, 0.0f, 0.090000003576278687f}},
     {.joint = 39,
      .kind = EX_COLLISION_SPHERE_FLAG1,
-     .start = {0.11999999731779099f, 0.30000001192092896f, 0.0f, 0.40000000596046448f}},
+     .x1_start = {0.11999999731779099f, 0.30000001192092896f, 0.0f, 0.40000000596046448f}},
     {0}};
 
 static ExCollisionPrimitive robotcol[2] = {
     {.joint = 39,
      .kind = EX_COLLISION_SPHERE_FLAG1,
-     .start = {0.079999998211860657f, -0.20000000298023224f, 0.0f, 0.40000000596046448f}},
+     .x1_start = {0.079999998211860657f, -0.20000000298023224f, 0.0f, 0.40000000596046448f}},
     {0}};
 
 static ExHairParameters hairpara[22] = {{.gravity = 0.019999999552965164f,
@@ -554,10 +554,10 @@ static inline void OrientExMotionJoint(ExMotionJointWork *work, int index, Vecto
     yawSin = -transformed->y / horizontalLength;
     yawCos = transformed->x / horizontalLength;
     pitchAngle = -atan2f(transformed->z / length, horizontalLength / length);
-    MATRIX_rotY4s(ExMotionMatrices(work)[work->saved_index + index].rows, pitchAngle);
+    x1_MATRIX_rotY4s(ExMotionMatrices(work)[work->saved_index + index].rows, pitchAngle);
     yawAngle = -atan2f(yawSin, yawCos);
     matrixIndex = work->saved_index + index;
-    MATRIX_rotZ4s(ExMotionMatrices(work)[matrixIndex].rows, yawAngle);
+    x1_MATRIX_rotZ4s(ExMotionMatrices(work)[matrixIndex].rows, yawAngle);
 }
 
 /*
@@ -586,7 +586,7 @@ static signed char GetLastWord(signed char *text) {
  * Sets the collision palette, skirt sizes and per-joint hair types for the
  * hair joint named by work->hair_joint_name. A null name leaves no palette.
  */
-void EXM_PresetHair(ExMotionJointWork *work) {
+void x1_EXM_PresetHair(ExMotionJointWork *work) {
     int lastLetter = GetLastWord(work->hair_joint_name);
     signed char *name;
 
@@ -651,9 +651,9 @@ void EXM_PresetHair(ExMotionJointWork *work) {
                 return;
             }
             case 'D': {
-                float size = exmHairAnDSize;
+                float size = x1_exmHairAnDSize;
                 float unitSize = 1.0f;
-                float footRadius = exmHairAnDFootRadius;
+                float footRadius = x1_exmHairAnDFootRadius;
                 collibuf[0] = humancol;
                 skirtColliSizeB = skirtColliSize = size;
                 skirtColliSizeS = unitSize;
@@ -672,7 +672,7 @@ void EXM_PresetHair(ExMotionJointWork *work) {
             }
             break;
         case 'B': {
-            float footRadius = exmHairAbFootRadius;
+            float footRadius = x1_exmHairAbFootRadius;
             collibuf[0] = abelcol;
             skirtColliSizeS = skirtColliSizeB = skirtColliSize = 1.0f;
             skirtColliFootRad = footRadius;
@@ -689,8 +689,8 @@ void EXM_PresetHair(ExMotionJointWork *work) {
         }
         case 'S': {
             float unitSize = 1.0f;
-            float backSize = exmHairAsBackSize;
-            float footRadius = exmHairAsFootRadius;
+            float backSize = x1_exmHairAsBackSize;
+            float footRadius = x1_exmHairAsFootRadius;
             skirtColliSizeB = backSize;
             skirtColliSizeS = skirtColliSize = unitSize;
             skirtColliFootRad = footRadius;
@@ -707,9 +707,9 @@ void EXM_PresetHair(ExMotionJointWork *work) {
         switch (name[1]) {
         case 'R':
             if (lastLetter == 'D') {
-                skirtColliSize = exmHairBrDSkirtColliSize;
+                skirtColliSize = x1_exmHairBrDSkirtColliSize;
                 skirtColliSizeS = skirtColliSizeB = 1.0f;
-                skirtColliFootRad = exmHairBrDSkirtColliFootRad;
+                skirtColliFootRad = x1_exmHairBrDSkirtColliFootRad;
                 htypebuf[0].flags = EX_HAIR_SKIRT_180 | EX_SKIRT_FLAG_HEM_LIFT_A;
                 htypebuf[0].kind = EX_HAIR_PARAM_SKIRT;
                 break;
@@ -726,10 +726,10 @@ void EXM_PresetHair(ExMotionJointWork *work) {
         case 'O':
             switch (name[5]) {
             case '2':
-                skirtColliSize = exmHairBo2SkirtColliSize;
+                skirtColliSize = x1_exmHairBo2SkirtColliSize;
                 startjnt = 136;
                 skirtColliSizeS = skirtColliSizeB = 1.0f;
-                skirtColliFootRad = exmHairBo2SkirtColliFootRad;
+                skirtColliFootRad = x1_exmHairBo2SkirtColliFootRad;
                 htypebuf[0].flags = EX_HAIR_SKIRT_90 | EX_HAIR_FLAG_SKIRT_SPLIT_A;
                 htypebuf[1].flags = EX_HAIR_SKIRT_270 | EX_HAIR_FLAG_SKIRT_SPLIT_A;
                 htypebuf[2].flags = EX_HAIR_SKIRT_0 | EX_HAIR_FLAG_SKIRT_SPLIT_A;
@@ -775,9 +775,9 @@ void EXM_PresetHair(ExMotionJointWork *work) {
             }
             break;
         case 'L': {
-            float size = exmHairClSize;
+            float size = x1_exmHairClSize;
             float unitSize = 1.0f;
-            float footRadius = exmHairClFootRadius;
+            float footRadius = x1_exmHairClFootRadius;
             skirtColliSizeB = skirtColliSize = size;
             skirtColliSizeS = unitSize;
             skirtColliFootRad = footRadius;
@@ -789,9 +789,9 @@ void EXM_PresetHair(ExMotionJointWork *work) {
         }
         break;
     case 'E': {
-        float size = exmHairESize;
+        float size = x1_exmHairESize;
         float unitSize = 1.0f;
-        float footRadius = exmHairEFootRadius;
+        float footRadius = x1_exmHairEFootRadius;
         collibuf[0] = ellycol;
         skirtColliSizeB = skirtColliSize = size;
         skirtColliSizeS = unitSize;
@@ -817,10 +817,10 @@ void EXM_PresetHair(ExMotionJointWork *work) {
             htypebuf[0].kind = htypebuf[1].kind = 5;
             break;
         case 'E':
-            skirtColliSize = exmHairFrSkirtColliSize;
-            skirtColliSizeB = exmHairFrSkirtColliSizeB;
+            skirtColliSize = x1_exmHairFrSkirtColliSize;
+            skirtColliSizeB = x1_exmHairFrSkirtColliSizeB;
             skirtColliSizeS = 1.0f;
-            skirtColliFootRad = exmHairFrSkirtColliFootRad;
+            skirtColliFootRad = x1_exmHairFrSkirtColliFootRad;
             htypebuf[0].flags = EX_HAIR_SKIRT_45;
             htypebuf[1].flags = EX_HAIR_SKIRT_315;
             htypebuf[2].flags = EX_HAIR_SKIRT_135 | EX_SKIRT_FLAG_HEM_LIFT_A;
@@ -847,9 +847,9 @@ void EXM_PresetHair(ExMotionJointWork *work) {
             htypebuf[5].kind = 8;
             break;
         case 'I':
-            skirtColliSize = exmHairGiSkirtColliSize;
+            skirtColliSize = x1_exmHairGiSkirtColliSize;
             skirtColliSizeS = skirtColliSizeB = 1.0f;
-            skirtColliFootRad = exmHairGiSkirtColliFootRad;
+            skirtColliFootRad = x1_exmHairGiSkirtColliFootRad;
             htypebuf[0].flags = EX_HAIR_SKIRT_45 | EX_SKIRT_FLAG_HEM_LIFT_B;
             htypebuf[1].flags = EX_HAIR_SKIRT_315 | EX_SKIRT_FLAG_HEM_LIFT_B;
             htypebuf[2].flags = EX_HAIR_SKIRT_135 | EX_SKIRT_FLAG_HEM_LIFT_A;
@@ -866,10 +866,10 @@ void EXM_PresetHair(ExMotionJointWork *work) {
             break;
         case 'E':
             collibuf[0] = helmercol;
-            skirtColliSize = exmHairHeSkirtColliSize;
-            skirtColliSizeB = exmHairHeSkirtColliSizeB;
+            skirtColliSize = x1_exmHairHeSkirtColliSize;
+            skirtColliSizeB = x1_exmHairHeSkirtColliSizeB;
             skirtColliSizeS = 1.0f;
-            skirtColliFootRad = exmHairHeSkirtColliFootRad;
+            skirtColliFootRad = x1_exmHairHeSkirtColliFootRad;
             htypebuf[0].flags = EX_HAIR_SKIRT_45;
             htypebuf[1].flags = EX_HAIR_SKIRT_315;
             htypebuf[2].flags = EX_HAIR_SKIRT_135 | EX_SKIRT_FLAG_HEM_LIFT_A;
@@ -894,10 +894,10 @@ void EXM_PresetHair(ExMotionJointWork *work) {
         }
         break;
     case 'I':
-        skirtColliSize = exmHairISkirtColliSize;
-        skirtColliSizeB = exmHairISkirtColliSizeB;
+        skirtColliSize = x1_exmHairISkirtColliSize;
+        skirtColliSizeB = x1_exmHairISkirtColliSizeB;
         skirtColliSizeS = 1.0f;
-        skirtColliFootRad = exmHairISkirtColliFootRad;
+        skirtColliFootRad = x1_exmHairISkirtColliFootRad;
         htypebuf[0].flags = EX_HAIR_SKIRT_45 | EX_SKIRT_FLAG_HEM_LIFT_B;
         htypebuf[1].flags = EX_HAIR_SKIRT_315 | EX_SKIRT_FLAG_HEM_LIFT_B;
         htypebuf[2].flags = EX_HAIR_SKIRT_135 | EX_SKIRT_FLAG_HEM_LIFT_A;
@@ -912,9 +912,9 @@ void EXM_PresetHair(ExMotionJointWork *work) {
                 htypebuf[0].flags = 0;
                 return;
             }
-            skirtColliSize = exmHairJr1SkirtColliSize;
+            skirtColliSize = x1_exmHairJr1SkirtColliSize;
             skirtColliSizeS = skirtColliSizeB = 1.0f;
-            skirtColliFootRad = exmHairJr1SkirtColliFootRad;
+            skirtColliFootRad = x1_exmHairJr1SkirtColliFootRad;
             htypebuf[0].flags = EX_HAIR_SKIRT_0;
             htypebuf[1].flags = EX_HAIR_SKIRT_90;
             htypebuf[2].flags = EX_HAIR_SKIRT_270;
@@ -973,9 +973,9 @@ void EXM_PresetHair(ExMotionJointWork *work) {
                 collibuf[0] = defaultPalette;
                 if (lastLetter == 'N') {
                     skirtColliSize = 2.0f;
-                    skirtColliSizeB = exmHairKeNSkirtColliSizeB;
-                    skirtColliSizeS = exmHairKeNSkirtColliSizeS;
-                    skirtColliFootRad = exmHairKeNSkirtColliFootRad;
+                    skirtColliSizeB = x1_exmHairKeNSkirtColliSizeB;
+                    skirtColliSizeS = x1_exmHairKeNSkirtColliSizeS;
+                    skirtColliFootRad = x1_exmHairKeNSkirtColliFootRad;
                     htypebuf[0].flags = EX_HAIR_SKIRT_0;
                     htypebuf[1].flags = EX_HAIR_SKIRT_90 | EX_SKIRT_FLAG_LONG;
                     htypebuf[2].flags = EX_HAIR_SKIRT_270 | EX_SKIRT_FLAG_LONG;
@@ -1017,9 +1017,9 @@ void EXM_PresetHair(ExMotionJointWork *work) {
                     htypebuf[10].kind = 8;
                     return;
                 }
-                skirtColliSize = exmHairMoHmSkirtColliSize;
+                skirtColliSize = x1_exmHairMoHmSkirtColliSize;
                 skirtColliSizeS = skirtColliSizeB = 1.0f;
-                skirtColliFootRad = exmHairMoHmSkirtColliFootRad;
+                skirtColliFootRad = x1_exmHairMoHmSkirtColliFootRad;
                 htypebuf[0].flags = EX_HAIR_SKIRT_0;
                 htypebuf[1].flags = EX_HAIR_SKIRT_180;
                 htypebuf[1].kind = htypebuf[0].kind = EX_HAIR_PARAM_SKIRT;
@@ -1095,9 +1095,9 @@ void EXM_PresetHair(ExMotionJointWork *work) {
     case 'O':
         switch (name[1]) {
         case 'B':
-            skirtColliSize = exmHairObSkirtColliSize;
+            skirtColliSize = x1_exmHairObSkirtColliSize;
             skirtColliSizeS = skirtColliSizeB = 1.0f;
-            skirtColliFootRad = exmHairObSkirtColliFootRad;
+            skirtColliFootRad = x1_exmHairObSkirtColliFootRad;
             htypebuf[0].flags = EX_HAIR_SKIRT_45;
             htypebuf[1].flags = EX_HAIR_SKIRT_315;
             htypebuf[2].flags = EX_HAIR_SKIRT_135;
@@ -1146,9 +1146,9 @@ void EXM_PresetHair(ExMotionJointWork *work) {
                     if (lastLetter == 'H') {
                         if (name[6] == 'C') {
                             collibuf[0] = shionchcol;
-                            skirtColliSize = exmHairShioCSkirtColliSize;
+                            skirtColliSize = x1_exmHairShioCSkirtColliSize;
                             skirtColliSizeS = skirtColliSizeB = 1.0f;
-                            skirtColliFootRad = exmHairShioCSkirtColliFootRad;
+                            skirtColliFootRad = x1_exmHairShioCSkirtColliFootRad;
                             htypebuf[0].flags = EX_HAIR_SKIRT_45;
                             htypebuf[1].flags = EX_HAIR_SKIRT_315;
                             htypebuf[2].flags = EX_HAIR_SKIRT_135 | EX_SKIRT_FLAG_HEM_LIFT_A;
@@ -1222,9 +1222,9 @@ void EXM_PresetHair(ExMotionJointWork *work) {
             }
             break;
         case 'E':
-            skirtColliSize = exmHairSeSkirtColliSize;
+            skirtColliSize = x1_exmHairSeSkirtColliSize;
             skirtColliSizeS = skirtColliSizeB = 1.0f;
-            skirtColliFootRad = exmHairSeSkirtColliFootRad;
+            skirtColliFootRad = x1_exmHairSeSkirtColliFootRad;
             htypebuf[0].flags = EX_HAIR_SKIRT_45;
             htypebuf[1].flags = EX_HAIR_SKIRT_315;
             htypebuf[2].flags = EX_HAIR_SKIRT_135;
@@ -1258,9 +1258,9 @@ void EXM_PresetHair(ExMotionJointWork *work) {
         break;
     case 'V':
         skirtColliSize = 2.0f;
-        skirtColliSizeB = exmHairVSkirtColliSizeB;
-        skirtColliSizeS = exmHairVSkirtColliSizeS;
-        skirtColliFootRad = exmHairVSkirtColliFootRad;
+        skirtColliSizeB = x1_exmHairVSkirtColliSizeB;
+        skirtColliSizeS = x1_exmHairVSkirtColliSizeS;
+        skirtColliFootRad = x1_exmHairVSkirtColliFootRad;
         htypebuf[0].flags = EX_HAIR_SKIRT_0;
         htypebuf[1].flags = EX_HAIR_SKIRT_90 | EX_SKIRT_FLAG_LONG;
         htypebuf[2].flags = EX_HAIR_SKIRT_270 | EX_SKIRT_FLAG_LONG;
@@ -1270,9 +1270,9 @@ void EXM_PresetHair(ExMotionJointWork *work) {
         break;
     case 'W':
         skirtColliSize = 1.5f;
-        skirtColliSizeB = exmHairWSkirtColliSizeB;
+        skirtColliSizeB = x1_exmHairWSkirtColliSizeB;
         skirtColliSizeS = 1.0f;
-        skirtColliFootRad = exmHairWSkirtColliFootRad;
+        skirtColliFootRad = x1_exmHairWSkirtColliFootRad;
         htypebuf[0].flags = EX_HAIR_SKIRT_45;
         htypebuf[1].flags = EX_HAIR_SKIRT_315;
         htypebuf[2].flags = EX_HAIR_SKIRT_135 | EX_SKIRT_FLAG_HEM_LIFT_A;
@@ -1281,7 +1281,7 @@ void EXM_PresetHair(ExMotionJointWork *work) {
         break;
     case 'Y':
         skirtColliSizeS = skirtColliSizeB = skirtColliSize = 1.0f;
-        skirtColliFootRad = exmHairYSkirtColliFootRad;
+        skirtColliFootRad = x1_exmHairYSkirtColliFootRad;
         htypebuf[0].flags = EX_HAIR_SKIRT_45;
         htypebuf[1].flags = EX_HAIR_SKIRT_315;
         htypebuf[2].flags = EX_HAIR_SKIRT_135;
@@ -1453,22 +1453,22 @@ static int EXM_CheckExCollision(ExMotionJointWork *work, const float position[3]
     vel_0[0] = vel_0[1] = vel_0[2] = 0.0f;
     index = 0;
     while (request->primitives[index].kind != EX_COLLISION_END) {
-        const ExCollisionPrimitive *primitive = &request->primitives[index];
+        const ExCollisionPrimitive *x1_primitive = &request->primitives[index];
         u32 filterFlags = request->flags;
 
-        if ((filterFlags & EX_HAIR_FLAG_KIND6_ONLY) && primitive->kind != EX_COLLISION_SPHERE_FLAG8) {
+        if ((filterFlags & EX_HAIR_FLAG_KIND6_ONLY) && x1_primitive->kind != EX_COLLISION_SPHERE_FLAG8) {
             index++;
             continue;
         }
-        if ((filterFlags & EX_HAIR_FLAG_KIND7_ONLY) && primitive->kind != EX_COLLISION_SPHERE_FLAG16) {
+        if ((filterFlags & EX_HAIR_FLAG_KIND7_ONLY) && x1_primitive->kind != EX_COLLISION_SPHERE_FLAG16) {
             index++;
             continue;
         }
-        __builtin_memcpy(startMatrix.elements, work->matrix_buffer[primitive->joint].elements,
+        __builtin_memcpy(startMatrix.elements, work->matrix_buffer[x1_primitive->joint].elements,
                          sizeof(startMatrix.elements));
-        MATRIX_translate4s(startMatrix.elements, primitive->start.x, primitive->start.y, primitive->start.z);
+        x1_MATRIX_translate4s(startMatrix.elements, x1_primitive->x1_start.x, x1_primitive->x1_start.y, x1_primitive->x1_start.z);
         /* Sphere kinds share one check; capsules first project the point onto their axis. */
-        switch (primitive->kind) {
+        switch (x1_primitive->kind) {
         case EX_COLLISION_SPHERE_FLAG2:
             if (!(request->flags & EX_HAIR_FLAG_KIND5)) {
                 break;
@@ -1495,12 +1495,12 @@ static int EXM_CheckExCollision(ExMotionJointWork *work, const float position[3]
             difference.y = position[1] - startMatrix.elements[3][1];
             difference.z = position[2] - startMatrix.elements[3][2];
             separationMeasure = difference.x * difference.x + difference.y * difference.y + difference.z * difference.z;
-            correctionScale = primitive->start.w * jointMatrix[0][3];
+            correctionScale = x1_primitive->x1_start.w * jointMatrix[0][3];
             if (separationMeasure == 0.0f) {
                 break;
             }
             radiusSquared = correctionScale * correctionScale;
-            if (primitive->kind == EX_COLLISION_SPHERE_INSIDE) {
+            if (x1_primitive->kind == EX_COLLISION_SPHERE_INSIDE) {
                 if (radiusSquared < separationMeasure) {
                     float correctedX;
                     float correctedY;
@@ -1540,7 +1540,7 @@ static int EXM_CheckExCollision(ExMotionJointWork *work, const float position[3]
                 difference.z = position[2] - startMatrix.elements[3][2];
                 separationMeasure =
                     difference.x * difference.x + difference.y * difference.y + difference.z * difference.z;
-                correctionScale = primitive->start.w * jointMatrix[0][3];
+                correctionScale = x1_primitive->x1_start.w * jointMatrix[0][3];
                 if (separationMeasure == 0.0f) {
                     break;
                 }
@@ -1572,7 +1572,7 @@ static int EXM_CheckExCollision(ExMotionJointWork *work, const float position[3]
                 float originY;
                 float originZ;
                 __builtin_memcpy(endMatrix.elements, startMatrix.elements, sizeof(endMatrix.elements));
-                MATRIX_translate4s(endMatrix.elements, primitive->end.x, primitive->end.y, primitive->end.z);
+                x1_MATRIX_translate4s(endMatrix.elements, x1_primitive->end.x, x1_primitive->end.y, x1_primitive->end.z);
                 originX = startMatrix.elements[3][0];
                 originY = startMatrix.elements[3][1];
                 axis.x = endMatrix.elements[3][0] - originX;
@@ -1603,8 +1603,8 @@ static int EXM_CheckExCollision(ExMotionJointWork *work, const float position[3]
                 axis.z = position[2] - (originZ + axis.z * projection);
                 separationMeasure = axis.x * axis.x + axis.y * axis.y + axis.z * axis.z;
                 {
-                    float startRadius = primitive->start.w;
-                    float endRadius = primitive->end.w;
+                    float startRadius = x1_primitive->x1_start.w;
+                    float endRadius = x1_primitive->end.w;
                     if (endRadius == startRadius) {
                         capsuleRadius = startRadius;
                     } else {
@@ -1720,13 +1720,13 @@ static void CheckSkirtCollisionSub(ExMotionJointWork *work, float position[4], f
             if (reverseSide) {
                 __builtin_memcpy(basis.elements, work->matrix_buffer[14].elements, sizeof(basis.elements));
                 basis.elements[3][0] = basis.elements[3][1] = basis.elements[3][2] = 0.0f;
-                MATRIX_translate4s(basis.elements, 0.0f, 0.0f, 1.0f);
+                x1_MATRIX_translate4s(basis.elements, 0.0f, 0.0f, 1.0f);
                 orientationCos = basis.elements[3][0];
                 orientationSin = -basis.elements[3][2];
             } else {
                 __builtin_memcpy(basis.elements, work->matrix_buffer[36].elements, sizeof(basis.elements));
                 basis.elements[3][0] = basis.elements[3][1] = basis.elements[3][2] = 0.0f;
-                MATRIX_translate4s(basis.elements, 0.0f, 0.0f, 1.0f);
+                x1_MATRIX_translate4s(basis.elements, 0.0f, 0.0f, 1.0f);
                 orientationCos = basis.elements[3][0];
                 orientationSin = -basis.elements[3][2];
             }
@@ -1783,10 +1783,10 @@ static void CheckSkirtCollisionSub(ExMotionJointWork *work, float position[4], f
                 if (reverseSide) {
                     float angle = -1.5707964f - profileAngle;
                     float sine;
-                    responseZ = xglCos(angle);
-                    sine = xglSin(angle);
+                    responseZ = x1_xglCos(angle);
+                    sine = x1_xglSin(angle);
                     __builtin_memcpy(&basis.elements, &work->matrix_buffer[14].elements, sizeof(basis.elements));
-                    MATRIX_translate4s(basis.elements, 0.0f, responseZ, sine);
+                    x1_MATRIX_translate4s(basis.elements, 0.0f, responseZ, sine);
                     {
                         float (*translatedOrigin)[4] = &basis.elements[3];
                         responseX = (*translatedOrigin)[0] - (*originRow)[0];
@@ -1799,11 +1799,11 @@ static void CheckSkirtCollisionSub(ExMotionJointWork *work, float position[4], f
                     responseX = orientationCos * responseX - orientationSin * distanceScale;
                 } else {
                     float sine;
-                    responseZ = xglCos(profileAngle);
-                    sine = xglSin(profileAngle);
+                    responseZ = x1_xglCos(profileAngle);
+                    sine = x1_xglSin(profileAngle);
                     __builtin_memcpy(basis.elements, work->matrix_buffer[EX_JOINT_HIP].elements,
                                      sizeof(basis.elements));
-                    MATRIX_translate4s(basis.elements, 0.0f, responseZ, sine);
+                    x1_MATRIX_translate4s(basis.elements, 0.0f, responseZ, sine);
                     {
                         float (*translatedOrigin)[4] = &basis.elements[3];
                         distanceScale = (*translatedOrigin)[0] - (*originRow)[0];
@@ -1833,7 +1833,7 @@ static void CheckSkirtCollisionSub(ExMotionJointWork *work, float position[4], f
             normalizedPosition.x = position[0];
             normalizedPosition.y = position[1];
             normalizedPosition.z = position[2];
-            xglVectorNormal(&normalizedPosition, &normalizedPosition);
+            x1_xglVectorNormal(&normalizedPosition, &normalizedPosition);
         }
         {
             float deltaX = position[0] - (*firstStart)[0];
@@ -2162,7 +2162,7 @@ static void AdjustJrCoatWidth(float width, Vector4 *position, const Vector4 *joi
     difference.x = position->x - joint_position->x;
     difference.y = position->y - joint_position->y;
     difference.z = position->z - joint_position->z;
-    xglVectorLength(&difference.w, &difference);
+    x1_xglVectorLength(&difference.w, &difference);
     if (difference.w == 0.0f) {
         difference.w = 1.0f;
     }
@@ -2180,7 +2180,7 @@ static void AdjustJrCoatWidth(float width, Vector4 *position, const Vector4 *joi
  * queues one joint's transform, and SOLVE simulates the queued joints and
  * orients them. Returns the next channel.
  */
-ExMotionChannel *EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *channel) {
+ExMotionChannel *x1_EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *channel) {
     Matrix matrix;
     const Vector4 *translation = &channel->translation;
     const Vector4 *rotation = &channel->rotation;
@@ -2217,12 +2217,12 @@ ExMotionChannel *EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *chan
         baseMatrixIndex = channel->matrix_index;
         work->saved_index = groupStart;
         work->matrix_index = 0;
-        MATRIX_translate4s(
+        x1_MATRIX_translate4s(
             ExMatrixRows(CopyExMatrix(matrix.elements, ExMotionMatrices(work)[baseMatrixIndex].elements)),
             translation->x, translation->y, translation->z);
-        MATRIX_rotZ4s(matrix.rows, rotation->x);
-        MATRIX_rotY4s(matrix.rows, rotation->y);
-        MATRIX_rotX4s(matrix.rows, rotation->z);
+        x1_MATRIX_rotZ4s(matrix.rows, rotation->x);
+        x1_MATRIX_rotY4s(matrix.rows, rotation->y);
+        x1_MATRIX_rotX4s(matrix.rows, rotation->z);
         jointIndex = work->current_index;
         currentMatrix = CopyExMatrixObject(&ExMotionMatrices(work)[jointIndex], &matrix);
         CopyExMatrix(work->saved_matrix.elements, currentMatrix->elements);
@@ -2252,7 +2252,7 @@ ExMotionChannel *EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *chan
         /* Sway from the hip's movement, when the owner has moved hair enabled. */
         if (owner != 0 && (owner->moved_hair_mode & 1) && owner->moved_hair_sway.w > 0.0f) {
             CopyExMatrix(matrix.elements, ExMotionMatrices(work)[EX_JOINT_HIP].elements);
-            MATRIX_translate4s(ExMatrixRows(&matrix), 0.0f, 1.0f, 0.0f);
+            x1_MATRIX_translate4s(ExMatrixRows(&matrix), 0.0f, 1.0f, 0.0f);
             sway.x =
                 (matrix.elements[12] - ExMotionMatrices(work)[EX_JOINT_HIP].elements[12]) * owner->moved_hair_sway.w;
             sway.y =
@@ -2266,10 +2266,10 @@ ExMotionChannel *EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *chan
         }
         state = &work->channels[0];
         matrix = work->saved_matrix;
-        MATRIX_translate4s(ExMatrixRows(&matrix), state->translation.x, state->translation.y, state->translation.z);
-        MATRIX_rotZ4s(matrix.rows, state->rotation.x);
-        MATRIX_rotY4s(matrix.rows, state->rotation.y);
-        MATRIX_rotX4s(matrix.rows, state->rotation.z);
+        x1_MATRIX_translate4s(ExMatrixRows(&matrix), state->translation.x, state->translation.y, state->translation.z);
+        x1_MATRIX_rotZ4s(matrix.rows, state->rotation.x);
+        x1_MATRIX_rotY4s(matrix.rows, state->rotation.y);
+        x1_MATRIX_rotX4s(matrix.rows, state->rotation.z);
         {
             int matrixIndex = work->saved_index;
             ExMotionMatrices(work)[matrixIndex + 1] = matrix;
@@ -2280,7 +2280,7 @@ ExMotionChannel *EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *chan
             previousMatrices = owner->previous_joint_matrices;
         }
         index = 1;
-        EXM_ResetWave();
+        x1_EXM_ResetWave();
         jointCount = work->matrix_index;
         for (; index < jointCount;) {
             Matrix *current = &ExMotionMatrices(work)[work->saved_index + index + 1];
@@ -2291,10 +2291,10 @@ ExMotionChannel *EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *chan
             if (work->animation_flags & EX_ANIM_FLAG_RELATIVE_PREVIOUS) {
                 int matrixIndex = work->saved_index;
                 Matrix *previousGroup = &previousMatrices[matrixIndex];
-                xglMatrixInverse(ExMatrixRows(&inverse), ExMatrixRows(&previousGroup[1]));
-                xglMatrixMul(&relative, &inverse, &previousMatrices[work->saved_index + index + 1]);
+                x1_xglMatrixInverse(ExMatrixRows(&inverse), ExMatrixRows(&previousGroup[1]));
+                x1_xglMatrixMul(&relative, &inverse, &previousMatrices[work->saved_index + index + 1]);
                 matrixIndex = work->saved_index;
-                xglMatrixMul(&inverse, &ExMotionMatrices(work)[matrixIndex + 1], &relative);
+                x1_xglMatrixMul(&inverse, &ExMotionMatrices(work)[matrixIndex + 1], &relative);
                 position[0] = previousPosition[0] = inverse.elements[12];
                 position[1] = previousPosition[1] = inverse.elements[13];
                 position[2] = previousPosition[2] = inverse.elements[14];
@@ -2308,16 +2308,16 @@ ExMotionChannel *EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *chan
             } else {
                 parent = current - 1;
                 CopyExMatrix(ExMatrixData(current), ExMatrixData(parent));
-                MATRIX_translate4s(ExMatrixRows(current), state->translation.x, state->translation.y,
+                x1_MATRIX_translate4s(ExMatrixRows(current), state->translation.x, state->translation.y,
                                    state->translation.z);
-                MATRIX_rotZ4s(current->rows, state->rotation.x);
-                MATRIX_rotY4s(current->rows, state->rotation.y);
-                MATRIX_rotX4s(current->rows, state->rotation.z);
+                x1_MATRIX_rotZ4s(current->rows, state->rotation.x);
+                x1_MATRIX_rotY4s(current->rows, state->rotation.y);
+                x1_MATRIX_rotX4s(current->rows, state->rotation.z);
                 if (!(work->animation_flags & EX_ANIM_FLAG_NO_GRAVITY)) {
                     position[1] -= parameters->gravity;
                 }
                 if (!(work->animation_flags & EX_ANIM_FLAG_NO_WIND)) {
-                    EXM_GetWindPower(position, work, position, &parent->elements[12]);
+                    x1_EXM_GetWindPower(position, work, position, &parent->elements[12]);
                 }
                 amount = (float)index * 0.3f + 0.4f;
                 response = parameters->chain_response / ((float)(index - 1) + parameters->chain_response);
@@ -2351,9 +2351,9 @@ ExMotionChannel *EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *chan
                     if (owner != 0 && owner->translate_y != GROUND_HEIGHT_NONE) {
                         response = owner->translate_y - owner->position.y + 0.07f;
                     } else {
-                        UnduParamInit(&ground);
+                        x1_UnduParamInit(&ground);
                         ground.attribute_mask = 0x800;
-                        response = UnduCheck(&work->root_matrix.elements[12], 0, &ground) -
+                        response = x1_UnduCheck(&work->root_matrix.elements[12], 0, &ground) -
                                    work->root_matrix.elements[13] + 0.07f;
                     }
                     if (position[1] < response) {
@@ -2401,18 +2401,18 @@ ExMotionChannel *EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *chan
         /* EX_HAIR_FLAG_ALT_SHAPES bends the chain: the bend angle comes from joints 39 and 48. */
         if (flags & 1) {
             CopyExMatrix(matrix.elements, ExMotionMatrices(work)[39].elements);
-            MATRIX_translate4s(ExMatrixRows(&matrix), 0.0f, 0.0f, 1.0f);
+            x1_MATRIX_translate4s(ExMatrixRows(&matrix), 0.0f, 0.0f, 1.0f);
             firstDirection.x = matrix.elements[12] - ExMotionMatrices(work)[39].elements[12];
             firstDirection.y = 0.0001f;
             firstDirection.z = matrix.elements[14] - ExMotionMatrices(work)[39].elements[14];
             CopyExMatrix(matrix.elements, ExMotionMatrices(work)[48].elements);
-            MATRIX_translate4s(ExMatrixRows(&matrix), 1.0f, 0.0f, 0.0f);
+            x1_MATRIX_translate4s(ExMatrixRows(&matrix), 1.0f, 0.0f, 0.0f);
             secondDirection.x = matrix.elements[12] - ExMotionMatrices(work)[48].elements[12];
             secondDirection.y = 0.0001f;
             secondDirection.z = matrix.elements[14] - ExMotionMatrices(work)[48].elements[14];
-            xglVectorNormal(&firstDirection, &firstDirection);
-            xglVectorNormal(&secondDirection, &secondDirection);
-            xglVectorInner(&response, &firstDirection, &secondDirection);
+            x1_xglVectorNormal(&firstDirection, &firstDirection);
+            x1_xglVectorNormal(&secondDirection, &secondDirection);
+            x1_xglVectorInner(&response, &firstDirection, &secondDirection);
             response = asinf(response);
             jointCount = work->matrix_index;
         }
@@ -2425,7 +2425,7 @@ ExMotionChannel *EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *chan
                 Vu0SubVector(&direction, &current[1].elements[12], &current->elements[12]);
                 OrientExMotionJoint(work, index, &direction);
                 if (flags & 1) {
-                    MATRIX_rotX4s(ExMotionMatrices(work)[work->saved_index + index].rows, (float)index * response);
+                    x1_MATRIX_rotX4s(ExMotionMatrices(work)[work->saved_index + index].rows, (float)index * response);
                 }
                 index++;
             } while (index < work->matrix_index);
@@ -2448,122 +2448,122 @@ ExMotionChannel *EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *chan
     return next;
 }
 
-void EXM_InitMovedHair(Actor *actor) {
-    if (actor != 0) {
-        actor->moved_hair_mode = 2;
-        actor->moved_hair_delay = 0.5f;
-        actor->moved_hair_sway.x = 0.0f;
-        actor->moved_hair_sway.y = 0.0f;
-        actor->moved_hair_sway.z = 0.0f;
-        actor->moved_hair_sway.w = 0.0f;
+void x1_EXM_InitMovedHair(Actor *x1_actor) {
+    if (x1_actor != 0) {
+        x1_actor->moved_hair_mode = 2;
+        x1_actor->moved_hair_delay = 0.5f;
+        x1_actor->moved_hair_sway.x = 0.0f;
+        x1_actor->moved_hair_sway.y = 0.0f;
+        x1_actor->moved_hair_sway.z = 0.0f;
+        x1_actor->moved_hair_sway.w = 0.0f;
     }
 }
 
-void EXM_OnMovedHair(Actor *actor) {
-    if (actor != 0) {
-        actor->moved_hair_mode = 2;
+void x1_EXM_OnMovedHair(Actor *x1_actor) {
+    if (x1_actor != 0) {
+        x1_actor->moved_hair_mode = 2;
     }
 }
 
-void EXM_OffMovedHair(Actor *actor) {
-    if (actor != 0) {
-        actor->moved_hair_mode = 0;
+void x1_EXM_OffMovedHair(Actor *x1_actor) {
+    if (x1_actor != 0) {
+        x1_actor->moved_hair_mode = 0;
     }
 }
 
-void EXM_SetDelayMovedHair(Actor *actor, float delay) {
-    if (actor != 0) {
-        actor->moved_hair_delay = delay;
+void x1_EXM_SetDelayMovedHair(Actor *x1_actor, float delay) {
+    if (x1_actor != 0) {
+        x1_actor->moved_hair_delay = delay;
     }
 }
 
 /* Defined here, not with the data above: moving it before the functions that use it changes the original code or data
  * order. */
-const float exmHairAnDSize = 1.1000000238418579f;
+const float x1_exmHairAnDSize = 1.1000000238418579f;
 
-const float exmHairAnDFootRadius = 0.05000000074505806f;
+const float x1_exmHairAnDFootRadius = 0.05000000074505806f;
 
-const float exmHairAbFootRadius = 0.05000000074505806f;
+const float x1_exmHairAbFootRadius = 0.05000000074505806f;
 
-const float exmHairAsBackSize = 0.80000001192092896f;
+const float x1_exmHairAsBackSize = 0.80000001192092896f;
 
-const float exmHairAsFootRadius = 0.05000000074505806f;
+const float x1_exmHairAsFootRadius = 0.05000000074505806f;
 
-const float exmHairBrDSkirtColliSize = 1.2999999523162842f;
+const float x1_exmHairBrDSkirtColliSize = 1.2999999523162842f;
 
-const float exmHairBrDSkirtColliFootRad = 0.05000000074505806f;
+const float x1_exmHairBrDSkirtColliFootRad = 0.05000000074505806f;
 
-const float exmHairBo2SkirtColliSize = 1.3999999761581421f;
+const float x1_exmHairBo2SkirtColliSize = 1.3999999761581421f;
 
-const float exmHairBo2SkirtColliFootRad = 0.05000000074505806f;
+const float x1_exmHairBo2SkirtColliFootRad = 0.05000000074505806f;
 
-const float exmHairClSize = 1.1000000238418579f;
+const float x1_exmHairClSize = 1.1000000238418579f;
 
-const float exmHairClFootRadius = 0.070000000298023224f;
+const float x1_exmHairClFootRadius = 0.070000000298023224f;
 
-const float exmHairESize = 1.1000000238418579f;
+const float x1_exmHairESize = 1.1000000238418579f;
 
-const float exmHairEFootRadius = 0.070000000298023224f;
+const float x1_exmHairEFootRadius = 0.070000000298023224f;
 
-const float exmHairFrSkirtColliSize = 1.3999999761581421f;
+const float x1_exmHairFrSkirtColliSize = 1.3999999761581421f;
 
-const float exmHairFrSkirtColliSizeB = 1.1000000238418579f;
+const float x1_exmHairFrSkirtColliSizeB = 1.1000000238418579f;
 
-const float exmHairFrSkirtColliFootRad = 0.05000000074505806f;
+const float x1_exmHairFrSkirtColliFootRad = 0.05000000074505806f;
 
-const float exmHairGiSkirtColliSize = 1.3999999761581421f;
+const float x1_exmHairGiSkirtColliSize = 1.3999999761581421f;
 
-const float exmHairGiSkirtColliFootRad = 0.05000000074505806f;
+const float x1_exmHairGiSkirtColliFootRad = 0.05000000074505806f;
 
-const float exmHairHeSkirtColliSize = 1.7000000476837158f;
+const float x1_exmHairHeSkirtColliSize = 1.7000000476837158f;
 
-const float exmHairHeSkirtColliSizeB = 1.1000000238418579f;
+const float x1_exmHairHeSkirtColliSizeB = 1.1000000238418579f;
 
-const float exmHairHeSkirtColliFootRad = 0.10000000149011612f;
+const float x1_exmHairHeSkirtColliFootRad = 0.10000000149011612f;
 
-const float exmHairISkirtColliSize = 1.3999999761581421f;
+const float x1_exmHairISkirtColliSize = 1.3999999761581421f;
 
-const float exmHairISkirtColliSizeB = 0.80000001192092896f;
+const float x1_exmHairISkirtColliSizeB = 0.80000001192092896f;
 
-const float exmHairISkirtColliFootRad = 0.05000000074505806f;
+const float x1_exmHairISkirtColliFootRad = 0.05000000074505806f;
 
-const float exmHairJr1SkirtColliSize = 1.3999999761581421f;
+const float x1_exmHairJr1SkirtColliSize = 1.3999999761581421f;
 
-const float exmHairJr1SkirtColliFootRad = 0.05000000074505806f;
+const float x1_exmHairJr1SkirtColliFootRad = 0.05000000074505806f;
 
-const float exmHairKeNSkirtColliSizeB = 0.40000000596046448f;
+const float x1_exmHairKeNSkirtColliSizeB = 0.40000000596046448f;
 
-const float exmHairKeNSkirtColliSizeS = 0.60000002384185791f;
+const float x1_exmHairKeNSkirtColliSizeS = 0.60000002384185791f;
 
-const float exmHairKeNSkirtColliFootRad = 0.05000000074505806f;
+const float x1_exmHairKeNSkirtColliFootRad = 0.05000000074505806f;
 
-const float exmHairMoHmSkirtColliSize = 1.1000000238418579f;
+const float x1_exmHairMoHmSkirtColliSize = 1.1000000238418579f;
 
-const float exmHairMoHmSkirtColliFootRad = 0.059999998658895493f;
+const float x1_exmHairMoHmSkirtColliFootRad = 0.059999998658895493f;
 
-const float exmHairObSkirtColliSize = 1.2999999523162842f;
+const float x1_exmHairObSkirtColliSize = 1.2999999523162842f;
 
-const float exmHairObSkirtColliFootRad = 0.05000000074505806f;
+const float x1_exmHairObSkirtColliFootRad = 0.05000000074505806f;
 
-const float exmHairShioCSkirtColliSize = 1.2999999523162842f;
+const float x1_exmHairShioCSkirtColliSize = 1.2999999523162842f;
 
-const float exmHairShioCSkirtColliFootRad = 0.05000000074505806f;
+const float x1_exmHairShioCSkirtColliFootRad = 0.05000000074505806f;
 
-const float exmHairSeSkirtColliSize = 1.3999999761581421f;
+const float x1_exmHairSeSkirtColliSize = 1.3999999761581421f;
 
-const float exmHairSeSkirtColliFootRad = 0.05000000074505806f;
+const float x1_exmHairSeSkirtColliFootRad = 0.05000000074505806f;
 
-const float exmHairVSkirtColliSizeB = 0.40000000596046448f;
+const float x1_exmHairVSkirtColliSizeB = 0.40000000596046448f;
 
-const float exmHairVSkirtColliSizeS = 0.60000002384185791f;
+const float x1_exmHairVSkirtColliSizeS = 0.60000002384185791f;
 
-const float exmHairVSkirtColliFootRad = 0.05000000074505806f;
+const float x1_exmHairVSkirtColliFootRad = 0.05000000074505806f;
 
-const float exmHairWSkirtColliSizeB = 0.80000001192092896f;
+const float x1_exmHairWSkirtColliSizeB = 0.80000001192092896f;
 
-const float exmHairWSkirtColliFootRad = 0.05000000074505806f;
+const float x1_exmHairWSkirtColliFootRad = 0.05000000074505806f;
 
-const float exmHairYSkirtColliFootRad = 0.05000000074505806f;
+const float x1_exmHairYSkirtColliFootRad = 0.05000000074505806f;
 
 static void *collibuf[1] = {0};
 

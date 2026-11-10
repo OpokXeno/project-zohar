@@ -133,7 +133,7 @@ static FCV2Attribute defaultAttr = {.size = 0, .type = 0, .payload = {255, 255, 
  * nibbles at bits 4-7 and 8-11 select the behaviour after the last key and
  * before the first (0 hold, 1 repeat).
  */
-f32 FCV_getValue(FCVCurve *curve, f32 frame) {
+f32 x1_FCV_getValue(FCVCurve *curve, f32 frame) {
     FCVKeyFrame *key;
     f32 first_frame = curve->keys[0].frame;
     f32 last_frame;
@@ -228,14 +228,14 @@ f32 FCV_getValue(FCVCurve *curve, f32 frame) {
     }
 }
 
-void FCV_resetPack(FCVPack *pack, FCVKeyData *source) {
+void x1_FCV_resetPack(FCVPack *pack, FCVKeyData *source) {
     pack->key_types = source->key_types;
     pack->key_frames = source->key_frames;
     pack->key_values = source->key_values;
     pack->key_index = 0;
 }
 
-void FCV_skipPack(FCVPack *pack, s32 keyCount) {
+void x1_FCV_skipPack(FCVPack *pack, s32 keyCount) {
     FCV_getPackVal2f(pack, keyCount, 0.0f);
 }
 
@@ -244,7 +244,7 @@ void FCV_skipPack(FCVPack *pack, s32 keyCount) {
  * Key type 1 reads a stored value, type 3 decodes a run of keys, and the
  * other types give 0.
  */
-f32 FCV_getPackValue(FCVPack *pack, f32 frame) {
+f32 x1_FCV_getPackValue(FCVPack *pack, f32 frame) {
     u32 keyType = FCV_getFKeyType((u32)pack->key_index, pack->key_types);
     f32 value;
 
@@ -611,7 +611,7 @@ static f32 FCV2_getPackVal(FCV2Pack *pack, void *key_data, s32 key_count, f32 fr
             default: break;
             }
         }
-        pack->cursor = next;
+        pack->x1_cursor = next;
         return values->value;
     }
 
@@ -637,7 +637,7 @@ static f32 FCV2_getPackVal(FCV2Pack *pack, void *key_data, s32 key_count, f32 fr
         default: break;
         }
     }
-    pack->cursor = next;
+    pack->x1_cursor = next;
     if (near_previous == 0) {
         return previous->values.value;
     }
@@ -854,9 +854,9 @@ static f32 FCV2_getVal(void *output, void *data, s32 key_count, f32 frame) {
     }
 }
 
-f32 FCV2_getValue(FCV2Value *curve, f32 frame) {
+f32 x1_FCV2_getValue(FCV2Value *curve, f32 frame) {
     if (curve->type == 3) {
-        return FCV2_getVal(0, &curve->value, curve->cursor, frame);
+        return FCV2_getVal(0, &curve->value, curve->x1_cursor, frame);
     }
     if (curve->type == 1) {
         return curve->value;
@@ -869,10 +869,10 @@ f32 FCV2_getValue(FCV2Value *curve, f32 frame) {
  * output parameter only while walking a spline (curve->type == 3);
  * FCV2_getValue's equivalent call passes a null output there instead.
  */
-f32 FCV2_getValueAndKey(s32 *key, FCV2Value *curve, f32 frame) {
+f32 x1_FCV2_getValueAndKey(s32 *key, FCV2Value *curve, f32 frame) {
     *key = 0;
     if (curve->type == 3) {
-        return FCV2_getVal(key, &curve->value, curve->cursor, frame);
+        return FCV2_getVal(key, &curve->value, curve->x1_cursor, frame);
     }
     if (curve->type == 1) {
         return curve->value;
@@ -885,7 +885,7 @@ f32 FCV2_getValueAndKey(s32 *key, FCV2Value *curve, f32 frame) {
  * the curve attribute from a type 3 record, and the type 2 records whose
  * id matches attribute_id (split by their flag bit).
  */
-void FCV2_readAttribute(FCV2Pack *pack, FCV2AttributeStream *attributes) {
+void x1_FCV2_readAttribute(FCV2Pack *pack, FCV2AttributeStream *attributes) {
     FCV2AttributeStream *stream = attributes;
     FCV2AttributeRecord *attribute;
     u32 *stream_size = &stream->byte_size;
@@ -936,7 +936,7 @@ void FCV2_readAttribute(FCV2Pack *pack, FCV2AttributeStream *attributes) {
 }
 
 /* Returns 0 when data starts with the "FCV" signature, 1 for null and 2 otherwise. */
-int FCV2_checkData(void *data) {
+int x1_FCV2_checkData(void *data) {
     FCV2DataHeader *header;
 
     if (data == 0) {
@@ -950,7 +950,7 @@ int FCV2_checkData(void *data) {
     return 0;
 }
 
-void FCV2_setStep(f32 step) {
+void x1_FCV2_setStep(f32 step) {
     fcv2Step = __builtin_fabsf(step) * 0.5f;
 }
 
@@ -959,11 +959,11 @@ void FCV2_setStep(f32 step) {
  * and the cursor at the first key. Format 2 and later read their attribute
  * stream first and start the keys after it.
  */
-void FCV2_resetPack(FCV2Pack *pack, FCV2CurveData *curve) {
+void x1_FCV2_resetPack(FCV2Pack *pack, FCV2CurveData *curve) {
     f32 frame_scale;
     f32 frame_offset;
     u16 *frame_cursor;
-    void *cursor;
+    void *x1_cursor;
 
     if (curve == 0) {
         return;
@@ -986,13 +986,13 @@ void FCV2_resetPack(FCV2Pack *pack, FCV2CurveData *curve) {
         FCV2AttributeStream *attributes = &curve->attributes;
         u32 stream_size;
 
-        FCV2_readAttribute(pack, attributes);
+        x1_FCV2_readAttribute(pack, attributes);
         stream_size = attributes->byte_size;
-        cursor = (u8 *)attributes + stream_size;
+        x1_cursor = (u8 *)attributes + stream_size;
     } else {
-        cursor = &curve->attributes;
+        x1_cursor = &curve->attributes;
     }
-    pack->cursor = cursor;
+    pack->x1_cursor = x1_cursor;
     pack->frame_scale = frame_scale;
     pack->frame_offset = frame_offset;
     pack->step = fcv2Step;
@@ -1002,13 +1002,13 @@ void FCV2_resetPack(FCV2Pack *pack, FCV2CurveData *curve) {
  * Returns the type 4 attribute at *cursor and advances the cursor past it.
  * Any other record yields defaultAttr and leaves the cursor in place.
  */
-FCV2Attribute *FCV2_getPackAttribute(void **cursor) {
-    FCV2Attribute *attribute = *cursor;
+FCV2Attribute *x1_FCV2_getPackAttribute(void **x1_cursor) {
+    FCV2Attribute *attribute = *x1_cursor;
     FCV2Attribute *result;
 
     if (attribute->type == 4) {
         result = attribute;
-        *cursor = &attribute->payload[attribute->size];
+        *x1_cursor = &attribute->payload[attribute->size];
     } else {
         result = &defaultAttr;
     }
@@ -1019,21 +1019,21 @@ FCV2Attribute *FCV2_getPackAttribute(void **cursor) {
  * Returns the next key's value from a compact pack and advances the cursor.
  * Type 1 is a constant, type 3 a spline run, and type 0 or others give 0.
  */
-f32 FCV2_getPackValue(FCV2Pack *pack, f32 frame) {
-    FCV2KeyHeader *key = pack->cursor;
+f32 x1_FCV2_getPackValue(FCV2Pack *pack, f32 frame) {
+    FCV2KeyHeader *key = pack->x1_cursor;
     s32 type = key->type_flags & 0xf;
     f32 value = 0.0f;
 
     switch (type) {
     case 1:
         value = key->value_or_spline_data;
-        pack->cursor = key + 1;
+        pack->x1_cursor = key + 1;
         break;
-    case 0: pack->cursor = &key->value_or_spline_data; break;
+    case 0: pack->x1_cursor = &key->value_or_spline_data; break;
     case 3: value = FCV2_getPackVal(pack, &key->value_or_spline_data, key->key_count, frame); break;
     default:
         value = 0.0f;
-        pack->cursor = &key->value_or_spline_data;
+        pack->x1_cursor = &key->value_or_spline_data;
         break;
     }
 
@@ -1044,29 +1044,29 @@ f32 FCV2_getPackValue(FCV2Pack *pack, f32 frame) {
  * Returns the first key of a type 3 key stream whose frame is at or after
  * frame, or the last key when none is. Returns 0 for other streams.
  */
-u16 *FCV2_getKey(u16 *cursor, f32 frame) {
+u16 *x1_FCV2_getKey(u16 *x1_cursor, f32 frame) {
     s32 last_key;
     s32 index;
     u16 type;
 
-    if ((cursor[1] & 0xf) == 3) {
-        last_key = (s32)cursor[0] - 1;
-        cursor += 2;
+    if ((x1_cursor[1] & 0xf) == 3) {
+        last_key = (s32)x1_cursor[0] - 1;
+        x1_cursor += 2;
         index = 0;
         if (last_key > 0) {
             f32 frame_scale = FCV2_KEY_FRAME_SCALE;
 
             do {
-                if (frame <= (f32)cursor[1] * frame_scale) {
-                    return cursor;
+                if (frame <= (f32)x1_cursor[1] * frame_scale) {
+                    return x1_cursor;
                 }
 
-                type = cursor[0];
+                type = x1_cursor[0];
                 switch (type) {
                 case 0:
                 case 2:
-                case 3: cursor += 4; break;
-                case 1: cursor += 8; break;
+                case 3: x1_cursor += 4; break;
+                case 1: x1_cursor += 8; break;
                 default: break;
                 }
 
@@ -1074,29 +1074,29 @@ u16 *FCV2_getKey(u16 *cursor, f32 frame) {
             } while (index < last_key);
         }
 
-        return cursor;
+        return x1_cursor;
     }
 
     return 0;
 }
 
 /* Steps through the keys of a type 3 stream. It computes and returns nothing. */
-void FCV2_dump(u16 *data) {
+void x1_FCV2_dump(u16 *data) {
     u16 key_count;
-    u16 *cursor;
+    u16 *x1_cursor;
     s32 index;
 
     if (data[1] == 3) {
         key_count = data[0];
-        cursor = data + 2;
+        x1_cursor = data + 2;
         index = 0;
         if (key_count != 0) {
             do {
-                switch (cursor[0]) {
+                switch (x1_cursor[0]) {
                 case 0:
                 case 2:
-                case 3: cursor += 4; break;
-                case 1: cursor += 8; break;
+                case 3: x1_cursor += 4; break;
+                case 1: x1_cursor += 8; break;
                 default: break;
                 }
                 index++;

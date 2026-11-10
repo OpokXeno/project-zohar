@@ -146,10 +146,10 @@ struct ScriptTask {
     unsigned char unmodeled_74[0x0C]; /* +0x74..+0x7F */
 };
 
-int scGetImmAdrImmIdx2(int base, unsigned short *table, int index);
-ScriptTask *scGetTaskAdr(int script_index, int task_index);
+int x1_scGetImmAdrImmIdx2(int base, unsigned short *table, int index);
+ScriptTask *x1_scGetTaskAdr(int script_index, int task_index);
 
 /* Functions and data used by other translation units. */
-extern int _nowScript;
+extern int x1__nowScript;
 
 #endif /* INCLUDE_MAIN_SC_GET_H */

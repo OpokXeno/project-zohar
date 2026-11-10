@@ -143,11 +143,11 @@ typedef union LookAlignedVector4 {
     Vector4 v;
 } LookAlignedVector4;
 
-void xglMatrixMul(Matrix4 destination, Matrix4 left, Matrix4 right);
-void xglVectorMulMat(Vector4 *destination, Matrix4 matrix, const Vector4 *source);
-void xglMatrixRotX(Matrix4 destination, Matrix4 source, float angle);
-void xglMatrixRotY(Matrix4 destination, Matrix4 source, float angle);
-float xglAsin(float value);
-void look_limit(float *angle, float limit);
-void look_limit_add(float *angle, float target, float step);
+void x1_xglMatrixMul(Matrix4 destination, Matrix4 left, Matrix4 right);
+void x1_xglVectorMulMat(Vector4 *destination, Matrix4 matrix, const Vector4 *source);
+void x1_xglMatrixRotX(Matrix4 destination, Matrix4 source, float angle);
+void x1_xglMatrixRotY(Matrix4 destination, Matrix4 source, float angle);
+float x1_xglAsin(float value);
+void x1_look_limit(float *angle, float limit);
+void x1_look_limit_add(float *angle, float target, float step);
 #endif /* SRC_MAIN_LOOK_H */

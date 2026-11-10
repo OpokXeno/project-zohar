@@ -26,11 +26,11 @@ typedef struct MdlHandle {
 } MdlHandle;
 
 /* Functions and data used by other translation units. */
-void MDL_setVisible(MdlHandle *model, int partIndex, int visible);
+void x1_MDL_setVisible(MdlHandle *model, int partIndex, int visible);
 /*
  * MDL_partsSetVisible: defined in this TU (src/main/mdl.c) and called by
  * MDL_draw.
  */
-extern void MDL_partsSetVisible(MdlHandle *model);
+extern void x1_MDL_partsSetVisible(MdlHandle *model);
 
 #endif /* INCLUDE_MAIN_MDL_H */

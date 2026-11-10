@@ -32,10 +32,10 @@ struct ScriptRecord {
     unsigned char unmodeled_44C[4];
 };
 
-extern ScriptRecord _scriptWork[SCRIPT_COUNT];
+extern ScriptRecord x1__scriptWork[SCRIPT_COUNT];
 
-extern int scWaitParseScript(ScriptTask *task);
-extern int scMoveParseScript(ScriptTask *task);
+extern int x1_scWaitParseScript(ScriptTask *task);
+extern int x1_scMoveParseScript(ScriptTask *task);
 static int scONGOSUB(ScriptTask *task);
 static int scParseScript(ScriptTask *task);
 

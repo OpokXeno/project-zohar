@@ -136,20 +136,20 @@ struct BattleWindow4 {
     EMessageParam message; /* +0x019C */
 };
 
-extern BattleWinPad PadData;
-extern BattleWindow *BW;
-extern BattleWindow2 *BW2;
-extern BattleWindow3 *BW3;
-extern BattleWindow4 *BW4;
+extern BattleWinPad x1_PadData;
+extern BattleWindow *x1_BW;
+extern BattleWindow2 *x1_BW2;
+extern BattleWindow3 *x1_BW3;
+extern BattleWindow4 *x1_BW4;
 
-void WindowSPSet(WindowSPCursor *list);
-void WindowSPSelectJump(WindowSPCursor *list, int index);
-void WindowSPMain(WindowSPCursor *list);
-void subMWModeExSet(WindowSPCursor *list);
-void subMWPosSet(WindowSPCursor *list);
-void subMWDraw(WindowSPCursor *list);
-void subMWControlType00(WindowSPCursor *list);
-void subMWControlType01(WindowSPCursor *list);
-void OpenCloseMain(void *controller);
-void endSpriteSet(void *sprite, int mode);
+void x1_WindowSPSet(WindowSPCursor *list);
+void x1_WindowSPSelectJump(WindowSPCursor *list, int index);
+void x1_WindowSPMain(WindowSPCursor *list);
+void x1_subMWModeExSet(WindowSPCursor *list);
+void x1_subMWPosSet(WindowSPCursor *list);
+void x1_subMWDraw(WindowSPCursor *list);
+void x1_subMWControlType00(WindowSPCursor *list);
+void x1_subMWControlType01(WindowSPCursor *list);
+void x1_OpenCloseMain(void *controller);
+void x1_endSpriteSet(void *sprite, int mode);
 #endif /* SRC_MAIN_E_BATTLE_WIN_OPEN_H */

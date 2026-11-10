@@ -42,33 +42,33 @@ typedef struct SoundStreamPlayCall {
 } SoundStreamPlayCall;
 
 /* xglSoundSequenceFadeOut is defined in src/main/xgl_sound.c. */
-extern void xglSoundSequenceFadeOut(int time);
+extern void x1_xglSoundSequenceFadeOut(int time);
 
 /* Declared with the (sound_id, volume, pan, flags) shape used by src/ov12/xrg_sound.h. */
-extern void xglSoundEffectParamID(int sound_id, int volume, int pan, int flags);
+extern void x1_xglSoundEffectParamID(int sound_id, int volume, int pan, int flags);
 
-void Java_xeno_Sound_sequencePlay__I(JThread *thread, int *arguments, unsigned int *result) {
-    xglSoundSequenceNormal(*arguments);
+void x1_Java_xeno_Sound_sequencePlay__I(JThread *thread, int *arguments, unsigned int *result) {
+    x1_xglSoundSequenceNormal(*arguments);
 }
 
-void Java_xeno_Sound_sequencePlay__II(JThread *thread, SoundChannelVolumeCall *arguments, unsigned int *result) {
-    xglSoundSequenceNormal2(arguments->channel, arguments->volume);
+void x1_Java_xeno_Sound_sequencePlay__II(JThread *thread, SoundChannelVolumeCall *arguments, unsigned int *result) {
+    x1_xglSoundSequenceNormal2(arguments->channel, arguments->volume);
 }
 
-void Java_xeno_Sound_sequenceStop__I(JThread *thread, int *arguments, unsigned int *result) {
-    xglSoundSequenceFadeOut(*arguments);
+void x1_Java_xeno_Sound_sequenceStop__I(JThread *thread, int *arguments, unsigned int *result) {
+    x1_xglSoundSequenceFadeOut(*arguments);
 }
 
-void Java_xeno_Sound_sequenceStop__II(JThread *thread, SoundChannelTimeCall *arguments, unsigned int *result) {
-    xglSoundSequenceFadeOut2(arguments->channel, arguments->time);
+void x1_Java_xeno_Sound_sequenceStop__II(JThread *thread, SoundChannelTimeCall *arguments, unsigned int *result) {
+    x1_xglSoundSequenceFadeOut2(arguments->channel, arguments->time);
 }
 
-void Java_xeno_Sound_effectPlay__III(JThread *thread, SoundEffectPlayCall *arguments, unsigned int *result) {
-    xglSoundEffectParamID(arguments->sound_id, arguments->volume, arguments->pan, 0);
+void x1_Java_xeno_Sound_effectPlay__III(JThread *thread, SoundEffectPlayCall *arguments, unsigned int *result) {
+    x1_xglSoundEffectParamID(arguments->sound_id, arguments->volume, arguments->pan, 0);
 }
 
-void Java_xeno_Sound_effectStop__I(JThread *thread, int *arguments, unsigned int *result) {
-    xglSoundEffectStopID(*arguments, 0);
+void x1_Java_xeno_Sound_effectStop__I(JThread *thread, int *arguments, unsigned int *result) {
+    x1_xglSoundEffectStopID(*arguments, 0);
 }
 
 /*
@@ -76,7 +76,7 @@ void Java_xeno_Sound_effectStop__I(JThread *thread, int *arguments, unsigned int
  * data\sound\vda\s<id>.vdm for ids below 1000000 (mono) or .vds above that (stereo). The pitch is
  * scaled from 48 kHz into the driver's 4.12 format.
  */
-void Java_xeno_Sound_streamPlay__IIII(JThread *thread, SoundStreamPlayCall *arguments, unsigned int *result) {
+void x1_Java_xeno_Sound_streamPlay__IIII(JThread *thread, SoundStreamPlayCall *arguments, unsigned int *result) {
     static char base[17] = "data\\sound\\vda\\s";
     char path[256];
     const char *prefix;
@@ -107,14 +107,14 @@ void Java_xeno_Sound_streamPlay__IIII(JThread *thread, SoundStreamPlayCall *argu
     if (quotient == 0) {
         path_end[9] = 'm';
         path_end[10] = '\0';
-        xglSoundStreamStop(0);
-        xglSoundStreamOpenVagMultiParam(0, path, (arguments->pitch << 12) / SOUND_STREAM_SAMPLE_RATE, arguments->volume,
+        x1_xglSoundStreamStop(0);
+        x1_xglSoundStreamOpenVagMultiParam(0, path, (arguments->pitch << 12) / SOUND_STREAM_SAMPLE_RATE, arguments->volume,
                                         arguments->pan);
         return;
     }
 
     path_end[9] = 's';
     path_end[10] = '\0';
-    xglSoundStreamStop(0);
-    xglSoundStreamOpenVagStereoParam(0, path, (arguments->pitch << 12) / SOUND_STREAM_SAMPLE_RATE, arguments->volume);
+    x1_xglSoundStreamStop(0);
+    x1_xglSoundStreamOpenVagStereoParam(0, path, (arguments->pitch << 12) / SOUND_STREAM_SAMPLE_RATE, arguments->volume);
 }

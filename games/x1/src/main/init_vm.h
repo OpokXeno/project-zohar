@@ -23,31 +23,31 @@
  */
 typedef struct xheap_block xheap_block;
 
-extern JavaClass *classStringBuffer;
-extern SceneString *TYPE_Chr_talk;
-extern SceneString *TYPE_Stage_entered;
-extern SceneString *ATTR_SourceFile;
-extern SceneString *ATTR_InnerClasses;
-extern SceneString *ATTR_LocalVariableTable;
+extern JavaClass *x1_classStringBuffer;
+extern SceneString *x1_TYPE_Chr_talk;
+extern SceneString *x1_TYPE_Stage_entered;
+extern SceneString *x1_ATTR_SourceFile;
+extern SceneString *x1_ATTR_InnerClasses;
+extern SceneString *x1_ATTR_LocalVariableTable;
 
 /* Neither ever dereferenced here: initVM only resets both to empty. */
-extern void *classEntryPool;
-extern const char clinitName[];                 /* "<clinit>" */
-extern const char sourceFileAttrName[];         /* "SourceFile" */
-extern const char innerClassesAttrName[];       /* "InnerClasses" */
-extern const char exceptionsAttrName[];         /* "Exceotions" */
-extern const char lineNumberTableAttrName[];    /* "LineNumberTable" */
-extern const char constantValueAttrName[];      /* "ConstantValue" */
-extern const char localVariableTableAttrName[]; /* "LocalVariableTable" */
-extern const char initVmConstructorName[];      /* "<init>" */
-extern const char voidMethodDescriptor[];       /* "()V" */
-extern const char intVoidMethodDescriptor[];    /* "(I)V" */
-extern const char codeAttrName[];               /* "Code" */
-extern const char objectClassName[];            /* "java/lang/Object" */
-extern const char stringBufferClassName[];      /* "java/lang/StringBuffer" */
-extern const char stringClassName[];            /* "java/lang/String" */
+extern void *x1_classEntryPool;
+extern const char x1_clinitName[];                 /* "<clinit>" */
+extern const char x1_sourceFileAttrName[];         /* "SourceFile" */
+extern const char x1_innerClassesAttrName[];       /* "InnerClasses" */
+extern const char x1_exceptionsAttrName[];         /* "Exceotions" */
+extern const char x1_lineNumberTableAttrName[];    /* "LineNumberTable" */
+extern const char x1_constantValueAttrName[];      /* "ConstantValue" */
+extern const char x1_localVariableTableAttrName[]; /* "LocalVariableTable" */
+extern const char x1_initVmConstructorName[];      /* "<init>" */
+extern const char x1_voidMethodDescriptor[];       /* "()V" */
+extern const char x1_intVoidMethodDescriptor[];    /* "(I)V" */
+extern const char x1_codeAttrName[];               /* "Code" */
+extern const char x1_objectClassName[];            /* "java/lang/Object" */
+extern const char x1_stringBufferClassName[];      /* "java/lang/StringBuffer" */
+extern const char x1_stringClassName[];            /* "java/lang/String" */
 
-extern void xheap_init(int keep_heap, xheap_block *heap, int size);
+extern void x1_xheap_init(int keep_heap, xheap_block *heap, int size);
 
 /*
  * JNI_createThread is defined in main/tu241 (src/main/toolkit.c); this TU
@@ -55,6 +55,6 @@ extern void xheap_init(int keep_heap, xheap_block *heap, int size);
  * the returned handle is modeled as an opaque pointer here rather than
  * restating toolkit.c's own TU-local thread-object type.
  */
-extern void *JNI_createThread(int kind, int stack_words, int frame_words);
+extern void *x1_JNI_createThread(int kind, int stack_words, int frame_words);
 
 #endif /* INIT_VM_RECOVERY_PRIVATE_H */

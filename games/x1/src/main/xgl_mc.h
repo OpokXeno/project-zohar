@@ -6,8 +6,8 @@
 #define SRC_MAIN_XGL_MC_H
 #include "main/xgl_mc.h"
 
-int xglMcGetState(void);
-void xglMcReset(void);
+int x1_xglMcGetState(void);
+void x1_xglMcReset(void);
 
 extern void sceMcInit(void);
 

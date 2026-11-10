@@ -32,13 +32,13 @@ typedef struct RgDispLife {
 } RgDispLife;
 
 /* Functions and data used by other translation units. */
-RgDispLife *CreateRgDispLife(RgBxx *dispTex, RgFont *timeFont);
-void DisposeRgDispLife(RgDispLife *pDisp);
-void RgDispLifeSetRobot(RgDispLife *pDisp, RgStatus *pRobot1, RgStatus *pRobot2);
-void RgDispLifeSetTimer(RgDispLife *pDisp, float timer);
-void RgDispLifeSetWin(RgDispLife *pDisp, int win1P, int win2P, int winnerMask);
-void RgDispLifeSetVsMode(RgDispLife *pDisp, int vsMode);
-void RgDispLifePassTime(RgDispLife *pDisp, float deltaTime);
-void RgDispLifeDisp(RgDispLife *pDisp);
+RgDispLife *x1_CreateRgDispLife(RgBxx *dispTex, RgFont *timeFont);
+void x1_DisposeRgDispLife(RgDispLife *pDisp);
+void x1_RgDispLifeSetRobot(RgDispLife *pDisp, RgStatus *pRobot1, RgStatus *pRobot2);
+void x1_RgDispLifeSetTimer(RgDispLife *pDisp, float timer);
+void x1_RgDispLifeSetWin(RgDispLife *pDisp, int win1P, int win2P, int winnerMask);
+void x1_RgDispLifeSetVsMode(RgDispLife *pDisp, int vsMode);
+void x1_RgDispLifePassTime(RgDispLife *pDisp, float deltaTime);
+void x1_RgDispLifeDisp(RgDispLife *pDisp);
 
 #endif /* INCLUDE_OV12_RG_DISP_LIFE_H */

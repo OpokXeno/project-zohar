@@ -24,20 +24,20 @@ struct MEfObj {
     u8 work[0x400];
 };
 
-extern void MOutputDebugStringWarn(const char *format, ...);
+extern void x1_MOutputDebugStringWarn(const char *format, ...);
 
 static u32 mefObjSysFlags = 0;
 
 static MEfObj mefObjBuff[MEFOBJ_COUNT];
 
 /* Clears the object pool and marks the system ready. */
-void MEfObjInit(void) {
+void x1_MEfObjInit(void) {
     memset(mefObjBuff, 0, MEFOBJ_COUNT * MEFOBJ_SIZE);
     mefObjSysFlags = 1;
 }
 
 /* Enables object updates when `enabled` is nonzero, and disables them otherwise. */
-void MEfObjEnabled(short enabled) {
+void x1_MEfObjEnabled(short enabled) {
     if (enabled != 0) {
         mefObjSysFlags |= MEFOBJ_SYS_ENABLED;
         return;
@@ -49,7 +49,7 @@ void MEfObjEnabled(short enabled) {
  * Updates the effect camera parameters from the current studio camera, then runs the
  * first update callbacks of every active object.  Does nothing unless ready and enabled.
  */
-void MEfObjExec1st(void) {
+void x1_MEfObjExec1st(void) {
     if ((mefObjSysFlags & (MEFOBJ_SYS_READY | MEFOBJ_SYS_ENABLED)) == (MEFOBJ_SYS_READY | MEFOBJ_SYS_ENABLED)) {
         StudioCamera *camera;
         Vector4 *rotation;
@@ -57,13 +57,13 @@ void MEfObjExec1st(void) {
         MEfObj *objects;
         int index;
 
-        camera = xglStudioGetCamera2(0);
+        camera = x1_xglStudioGetCamera2(0);
         rotation = &camera->rotation.vector;
         viewMatrix = &camera->viewMatrix;
-        mefCamParams.screen = camera;
-        mefCamParams.matrix = viewMatrix;
-        mefCamParams.rotation = rotation;
-        MMathRotateMatrixYXZ(&mefCamParams.basis, 0, rotation);
+        x1_mefCamParams.screen = camera;
+        x1_mefCamParams.matrix = viewMatrix;
+        x1_mefCamParams.rotation = rotation;
+        x1_MMathRotateMatrixYXZ(&x1_mefCamParams.basis, 0, rotation);
 
         objects = mefObjBuff;
         for (index = 0; index < MEFOBJ_COUNT; index++) {
@@ -81,7 +81,7 @@ void MEfObjExec1st(void) {
 }
 
 /* Runs the second update callbacks of every active object, when the system is ready and enabled. */
-void MEfObjExec2nd(void) {
+void x1_MEfObjExec2nd(void) {
     if ((mefObjSysFlags & (MEFOBJ_SYS_READY | MEFOBJ_SYS_ENABLED)) == (MEFOBJ_SYS_READY | MEFOBJ_SYS_ENABLED)) {
         MEfObj *objects = mefObjBuff;
         int index;
@@ -101,13 +101,13 @@ void MEfObjExec2nd(void) {
 }
 
 /* Returns a free pool object, marked active with no callbacks; returns 0 when not ready or the pool is full. */
-void *MEfObjCreate(void) {
+void *x1_MEfObjCreate(void) {
     MEfObj *object;
     int index;
 
     object = mefObjBuff;
     if ((mefObjSysFlags & MEFOBJ_SYS_READY) == 0) {
-        MOutputDebugStringWarn("MEfObjCreate: MEfObj is not be initialized");
+        x1_MOutputDebugStringWarn("MEfObjCreate: MEfObj is not be initialized");
         return 0;
     }
 
@@ -123,21 +123,21 @@ void *MEfObjCreate(void) {
         object = &object[1];
     }
 
-    MOutputDebugStringWarn("MEfObjCreate: Failed to create an Object");
+    x1_MOutputDebugStringWarn("MEfObjCreate: Failed to create an Object");
     return 0;
 }
 
 /* Deactivates `object` and clears its callbacks; returns 1 on success, 0 when not ready or not active. */
-int MEfObjDestroy(void *object) {
+int x1_MEfObjDestroy(void *object) {
     MEfObj *effect = object;
 
     if ((mefObjSysFlags & MEFOBJ_SYS_READY) == 0) {
-        MOutputDebugStringWarn("MEfObjDestroy: MEfObj is not be initialized");
+        x1_MOutputDebugStringWarn("MEfObjDestroy: MEfObj is not be initialized");
         return 0;
     }
 
     if ((effect->flags & MEFOBJ_ACTIVE) == 0) {
-        MOutputDebugStringWarn("MEfObjDestroy: Not alive");
+        x1_MOutputDebugStringWarn("MEfObjDestroy: Not alive");
         return 0;
     }
 

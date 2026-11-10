@@ -84,58 +84,58 @@ typedef struct PlayControlLoadTimeChartArguments {
 
 typedef struct PlayControlCallBackParams PlayControlCallBackParams;
 
-extern Play *PLAY_getCurrent(void);
+extern Play *x1_PLAY_getCurrent(void);
 
-extern void PLAY_setObserver(Play *play, int event_id, int event_key, SceneObject observer, JavaMethod *method);
+extern void x1_PLAY_setObserver(Play *play, int event_id, int event_key, SceneObject observer, JavaMethod *method);
 
-extern JavaMethod *findMethod(JavaClass *clazz, SceneString *name, void *signature_or_type);
+extern JavaMethod *x1_findMethod(JavaClass *clazz, SceneString *name, void *signature_or_type);
 
-extern int TCH_getInfoID(void *chart, const char *name, int length);
+extern int x1_TCH_getInfoID(void *chart, const char *name, int length);
 
 /* Defined in src/main/play.c; declared here because a TU-local declaration
    cannot be included from another TU. Stores its second argument into the
    playback controller's timeChart field (play.h +0x08). */
-extern void PLAY_setTimeChart(Play *play, void *time_chart);
+extern void x1_PLAY_setTimeChart(Play *play, void *time_chart);
 
-extern PlayControlCallBackParams *PLAY_getCallBackParams(Play *play);
+extern PlayControlCallBackParams *x1_PLAY_getCallBackParams(Play *play);
 
 /* Create the native playback object and attach the class reference expected by
    the script VM's SceneObject header. */
-void Java_xeno_PlayControl_create__(JThread *thread, void *arguments, int *result) {
+void x1_Java_xeno_PlayControl_create__(JThread *thread, void *arguments, int *result) {
     JavaClass *window_class;
     Play *play;
 
-    window_class = classJava_xeno_util_Window;
-    play = PLAY_getCurrent();
+    window_class = x1_classJava_xeno_util_Window;
+    play = x1_PLAY_getCurrent();
     play->class_ref = (int)window_class->classPointer;
     *result = (int)play;
 }
 
 /* Returns the playback controller's signal word. */
-void Java_xeno_PlayControl_getSignal__(JThread *thread, Play **arguments, int *result) {
+void x1_Java_xeno_PlayControl_getSignal__(JThread *thread, Play **arguments, int *result) {
     *result = (*arguments)->signal;
 }
 
 /* Sets the playback controller's signal word to the given value. */
-void Java_xeno_PlayControl_signal__I(JThread *thread, PlayControlSignalArguments *arguments) {
+void x1_Java_xeno_PlayControl_signal__I(JThread *thread, PlayControlSignalArguments *arguments) {
     arguments->control->signal = arguments->value;
 }
 
 /* Stores the camera index and flags, then sets up the playback controller. */
-void Java_xeno_PlayControl_init__II(JThread *thread, const PlayControlIntegerCall *arguments) {
+void x1_Java_xeno_PlayControl_init__II(JThread *thread, const PlayControlIntegerCall *arguments) {
     Play *play = arguments->control;
     Play *control = play;
 
     __builtin_memcpy(&control->cameraIndex, &arguments->cameraIndex, sizeof(control->cameraIndex));
     control->flags = arguments->flags;
-    PLAY_setup(play);
+    x1_PLAY_setup(play);
 }
 
 /*
  * Initializes the playback controller like init__II, and converts the frame range
  * and frame step to seconds for the start time, end time and current time.
  */
-void Java_xeno_PlayControl_init__IIIIF(JThread *thread, const PlayControlTimingCall *arguments) {
+void x1_Java_xeno_PlayControl_init__IIIIF(JThread *thread, const PlayControlTimingCall *arguments) {
     Play *control = arguments->control;
     int start_frame;
     int end_frame;
@@ -144,7 +144,7 @@ void Java_xeno_PlayControl_init__IIIIF(JThread *thread, const PlayControlTimingC
 
     __builtin_memcpy(&control->cameraIndex, &arguments->cameraIndex, sizeof(control->cameraIndex));
     control->flags = arguments->flags;
-    PLAY_setup(control);
+    x1_PLAY_setup(control);
     __builtin_memcpy(&start_frame, &arguments->frameRangeBits[0], sizeof(start_frame));
     start_time = (float)start_frame * PLAY_SECONDS_PER_FRAME;
     control->startTime = start_time;
@@ -156,25 +156,25 @@ void Java_xeno_PlayControl_init__IIIIF(JThread *thread, const PlayControlTimingC
 }
 
 /* Stores the given Object into the playback controller's source field. */
-void Java_xeno_PlayControl_loadCamera__Ljava_lang_Object_(JThread *thread, PlayControlLoadCameraArguments *arguments) {
+void x1_Java_xeno_PlayControl_loadCamera__Ljava_lang_Object_(JThread *thread, PlayControlLoadCameraArguments *arguments) {
     arguments->control->source = arguments->camera;
 }
 
-void Java_xeno_PlayControl_loadTimeChart__Ljava_lang_Object_(JThread *thread,
+void x1_Java_xeno_PlayControl_loadTimeChart__Ljava_lang_Object_(JThread *thread,
                                                              PlayControlLoadTimeChartArguments *arguments) {
-    PLAY_setTimeChart(arguments->control, arguments->time_chart);
+    x1_PLAY_setTimeChart(arguments->control, arguments->time_chart);
 }
 
-void Java_xeno_PlayControl_start__(JThread *thread, Play **arguments) {
+void x1_Java_xeno_PlayControl_start__(JThread *thread, Play **arguments) {
     (*arguments)->flags |= PLAY_FLAG_ENABLED;
 }
 
-void Java_xeno_PlayControl_stop__(JThread *thread, Play **arguments) {
+void x1_Java_xeno_PlayControl_stop__(JThread *thread, Play **arguments) {
     (*arguments)->flags &= ~PLAY_FLAG_ENABLED;
 }
 
 /* Registers the named method of the observer object as the callback for the event. */
-void Java_xeno_PlayControl_setObserver__IILjava_lang_Object_Ljava_lang_String_(
+void x1_Java_xeno_PlayControl_setObserver__IILjava_lang_Object_Ljava_lang_String_(
     JThread *thread, PlayControlSetObserverArguments *arguments) {
     SceneObject observer;
     ObjectHeader *observer_header;
@@ -187,16 +187,16 @@ void Java_xeno_PlayControl_setObserver__IILjava_lang_Object_Ljava_lang_String_(
     observer_header = (ObjectHeader *)observer;
     observer_class = observer_header->classPointer->clazz;
     name_storage = arguments->method_name->storage;
-    method_name = loadConstString(name_storage->bytes, name_storage->length);
-    method = findMethod(observer_class, method_name, TYPE_Void);
-    PLAY_setObserver(arguments->control, arguments->event_id, arguments->event_key, observer, method);
+    method_name = x1_loadConstString(name_storage->bytes, name_storage->length);
+    method = x1_findMethod(observer_class, method_name, x1_TYPE_Void);
+    x1_PLAY_setObserver(arguments->control, arguments->event_id, arguments->event_key, observer, method);
 }
 
 /*
  * Registers the named method of the observer as the callback for the event of the
  * named time chart's entry; does nothing when the chart has no such entry.
  */
-void Java_xeno_PlayControl_setObserver__ILjava_lang_String_Ljava_lang_Object_Ljava_lang_String_(
+void x1_Java_xeno_PlayControl_setObserver__ILjava_lang_String_Ljava_lang_Object_Ljava_lang_String_(
     JThread *thread, PlayControlSetChartObserverArguments *arguments) {
     Play *control;
     SceneObject observer;
@@ -212,20 +212,20 @@ void Java_xeno_PlayControl_setObserver__ILjava_lang_String_Ljava_lang_Object_Lja
     observer_header = (ObjectHeader *)observer;
     observer_class = observer_header->classPointer->clazz;
     method_name_storage = arguments->method_name->storage;
-    method_name = loadConstString(method_name_storage->bytes, method_name_storage->length);
-    method = findMethod(observer_class, method_name, TYPE_Void);
+    method_name = x1_loadConstString(method_name_storage->bytes, method_name_storage->length);
+    method = x1_findMethod(observer_class, method_name, x1_TYPE_Void);
 
     control = arguments->control;
     chart_name_storage = arguments->chart_name->storage;
-    event_key = TCH_getInfoID(control->timeChart, chart_name_storage->bytes, chart_name_storage->length);
+    event_key = x1_TCH_getInfoID(control->timeChart, chart_name_storage->bytes, chart_name_storage->length);
     if (event_key < 0) {
         return;
     }
 
-    PLAY_setObserver(control, arguments->event_id, event_key, observer, method);
+    x1_PLAY_setObserver(control, arguments->event_id, event_key, observer, method);
 }
 
 /* Returns the playback controller's callback-parameter object. */
-void Java_xeno_PlayControl_getParams__(JThread *thread, Play **arguments, PlayControlCallBackParams **result) {
-    *result = PLAY_getCallBackParams(*arguments);
+void x1_Java_xeno_PlayControl_getParams__(JThread *thread, Play **arguments, PlayControlCallBackParams **result) {
+    *result = x1_PLAY_getCallBackParams(*arguments);
 }

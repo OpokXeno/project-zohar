@@ -106,39 +106,39 @@ typedef struct {
     char rare_item_name[0x16];
 } UmnGunoRecord;
 
-extern UmnDataBase UmnDataBaseStateData[1];
-extern int MenuLoadCount;
-extern unsigned char MenuBibrationAct;
-extern unsigned char MenuBibrationCount;
-extern unsigned char MenuBibrationPad;
-extern unsigned char MenuBibrationSpeed;
-extern short UmnKosmosSpecialBox[4];
-extern XglPadRecord PadData[2];
-extern GameLoopStateLayout GameLoopState;
-extern XglRenderFadeCallback MenuCfTaiki[8];
+extern x1_UmnDataBase UmnDataBaseStateData[1];
+extern int x1_MenuLoadCount;
+extern unsigned char x1_MenuBibrationAct;
+extern unsigned char x1_MenuBibrationCount;
+extern unsigned char x1_MenuBibrationPad;
+extern unsigned char x1_MenuBibrationSpeed;
+extern short x1_UmnKosmosSpecialBox[4];
+extern XglPadRecord x1_PadData[2];
+extern GameLoopStateLayout x1_GameLoopState;
+extern XglRenderFadeCallback x1_MenuCfTaiki[8];
 extern const char *file_name_0[3];
-extern unsigned char *MenuWinAddr;
+extern unsigned char *x1_MenuWinAddr;
 extern int original_font_no_1;
-extern MenuBgTaskParameters *MenuBgParam;
-extern int MenuBgCameraId;
-extern StudioCamera *MenuBgKeepCamera;
-extern const MenuModelPath tairetuTexturePath;
-extern unsigned char *MenuTairetuModelXtxAddr;
-extern unsigned char *MenuTairetuModelLexAddr;
-extern unsigned char *MenuTairetuModelPointerXtxAddr;
-extern unsigned char *MenuTairetuModelPointerLexAddr;
-extern int mini_game_no;
-extern int MenuDrillCall;
-extern XglTaskScheduler *MenuTask;
-extern unsigned char *MenuModelWorkTop;
-extern int UmnSimulationNo;
-extern int MenuScenarioNo;
-extern UmnGunoRecord *UmnGunoDataBaseTop;
-extern XglTaskScheduler *MenuTask_XMX;
-extern unsigned char *MainMenuWorkEnd;
-extern void *MenuModelOut[4];
-extern const UmnTextPageMap menuTextPageTable;
-extern unsigned char defaultCharacterBuffer[];
+extern MenuBgTaskParameters *x1_MenuBgParam;
+extern int x1_MenuBgCameraId;
+extern StudioCamera *x1_MenuBgKeepCamera;
+extern const MenuModelPath x1_tairetuTexturePath;
+extern unsigned char *x1_MenuTairetuModelXtxAddr;
+extern unsigned char *x1_MenuTairetuModelLexAddr;
+extern unsigned char *x1_MenuTairetuModelPointerXtxAddr;
+extern unsigned char *x1_MenuTairetuModelPointerLexAddr;
+extern int x1_mini_game_no;
+extern int x1_MenuDrillCall;
+extern XglTaskScheduler *x1_MenuTask;
+extern unsigned char *x1_MenuModelWorkTop;
+extern int x1_UmnSimulationNo;
+extern int x1_MenuScenarioNo;
+extern UmnGunoRecord *x1_UmnGunoDataBaseTop;
+extern XglTaskScheduler *x1_MenuTask_XMX;
+extern unsigned char *x1_MainMenuWorkEnd;
+extern void *x1_MenuModelOut[4];
+extern const UmnTextPageMap x1_menuTextPageTable;
+extern unsigned char x1_defaultCharacterBuffer[];
 
 /*
  * The fourth argument of xglCdReadFile is the completion-callback slot that
@@ -149,15 +149,15 @@ extern unsigned char defaultCharacterBuffer[];
  * any other value as the callback address itself.  The slot is an int, so a
  * caller that supplies its own callback passes its address as one.
  */
-void MenuLoadFile(const char *name, void *buffer);
+void x1_MenuLoadFile(const char *name, void *buffer);
 
 static void menuCallback(int event);
-void UmnDataBaseMonsterSet(int monster_id);
-int UmnDataBaseMonsterCheck(int monster_id);
-void MenuLoadEnd(void);
+void x1_UmnDataBaseMonsterSet(int monster_id);
+int x1_UmnDataBaseMonsterCheck(int monster_id);
+void x1_MenuLoadEnd(void);
 
 /* Defined in main/xgl_cd.c (main:0x0021e330). */
-extern void xglCdReadCancel(void);
+extern void x1_xglCdReadCancel(void);
 
 /*
  * The vibration request MenuBibrationMain replays: while count is non-zero it
@@ -165,52 +165,52 @@ extern void xglCdReadCancel(void);
  * All four are unsigned bytes (MenuBibrationMain reads them with lbu, and
  * subMenuSystemMain passes speed 0x80).
  */
-void MenuBibrationSet(unsigned char pad, unsigned char act, unsigned char speed, unsigned char count);
+void x1_MenuBibrationSet(unsigned char pad, unsigned char act, unsigned char speed, unsigned char count);
 
-void MenuBibrationInit(void);
-void UmnkosmosSpecialInit(void);
-extern int xglFontLoad(int font, void (*callback)(int));
-extern void *xglTaskInitial(void *pool, int capacity, int flags);
-extern StudioCamera *xglStudioGetActiveCamera(void);
-extern void tyaMenuBgEntry(XglTaskScheduler *scheduler, MenuBgTaskParameters *work);
+void x1_MenuBibrationInit(void);
+void x1_UmnkosmosSpecialInit(void);
+extern int x1_xglFontLoad(int font, void (*callback)(int));
+extern void *x1_xglTaskInitial(void *pool, int capacity, int flags);
+extern StudioCamera *x1_xglStudioGetActiveCamera(void);
+extern void x1_tyaMenuBgEntry(XglTaskScheduler *scheduler, MenuBgTaskParameters *work);
 
-extern void GameCFSoundMenuPurge(int);
-extern void *xglStudioGetLight2(void);
-extern void xglLightIntensityAmbient(void *, void *);
-extern void xglLightIntensityParallel(void *, int, void *);
-extern void xglLightDirection(void *, int, void *);
-extern unsigned char *MenuBackModelSet(unsigned char *);
-extern unsigned char *MenuMapExTextLoad(unsigned char *, int);
-extern unsigned char *MenuTairetuLoad(unsigned char *, int);
-extern void TopMenu(void);
-extern int MenuItem(void);
-extern void MenuEther(void);
-extern void MenuCharactor(int);
-extern void MenuTec(void);
-extern void MenuSkill(void);
-extern void MenuAgws(void);
-extern void UmnInterface(void);
-extern void MenuSystem(void);
-extern void xglFontDebugHex(int, int, int, int);
-extern void xglPadSetRepeat(int, unsigned short, int, int);
-extern void xglCullingIgnoreOff(void);
-extern void nmlModelSendMenuEnd(void);
-extern void GameStateRestoreCameraLight(void);
-extern void Game_Data_Push(void);
-extern void Game_Data_Pop(void);
-extern void ACT_init(void);
-extern void xglCdLoadOverlay(int);
-extern void func_00A01EA8(void);
-extern void func_00A00338(void);
-extern void func_00A00070(void);
-extern void xglRenderClearDepth(void);
-extern void nmlModelInit(void);
-extern void func_A19750(int category, int item);
+extern void x1_GameCFSoundMenuPurge(int);
+extern void *x1_xglStudioGetLight2(void);
+extern void x1_xglLightIntensityAmbient(void *, void *);
+extern void x1_xglLightIntensityParallel(void *, int, void *);
+extern void x1_xglLightDirection(void *, int, void *);
+extern unsigned char *x1_MenuBackModelSet(unsigned char *);
+extern unsigned char *x1_MenuMapExTextLoad(unsigned char *, int);
+extern unsigned char *x1_MenuTairetuLoad(unsigned char *, int);
+extern void x1_TopMenu(void);
+extern int x1_MenuItem(void);
+extern void x1_MenuEther(void);
+extern void x1_MenuCharactor(int);
+extern void x1_MenuTec(void);
+extern void x1_MenuSkill(void);
+extern void x1_MenuAgws(void);
+extern void x1_UmnInterface(void);
+extern void x1_MenuSystem(void);
+extern void x1_xglFontDebugHex(int, int, int, int);
+extern void x1_xglPadSetRepeat(int, unsigned short, int, int);
+extern void x1_xglCullingIgnoreOff(void);
+extern void x1_nmlModelSendMenuEnd(void);
+extern void x1_GameStateRestoreCameraLight(void);
+extern void x1_Game_Data_Push(void);
+extern void x1_Game_Data_Pop(void);
+extern void x1_ACT_init(void);
+extern void x1_xglCdLoadOverlay(int);
+extern void x1_RobotGameMain(void);
+extern void x1_CardGameRoot(void);
+extern void x1_TanakaTest(void);
+extern void x1_xglRenderClearDepth(void);
+extern void x1_nmlModelInit(void);
+extern void x1_dataSpecLearnSet(int category, int item);
 /* OV01's dataUnitInitGet and dataGainGet. */
-extern UmnUnitInitRecord *func_A19270(int unit_id);
-extern UmnGainRecord *func_A1A698(int unit_id);
-extern const char *const *func_A2C828(int unit_id);
+extern UmnUnitInitRecord *x1_dataUnitInitGet(int unit_id);
+extern UmnGainRecord *x1_dataGainGet(int unit_id);
+extern const char *const *x1_dataEnemyNameGet(int unit_id);
 extern char *strcpy(char *destination, const char *source);
-extern void UmnMain(void);
+extern void x1_UmnMain(void);
 
 #endif /* SRC_MAIN_WINDOW_TEX_LOAD_H */

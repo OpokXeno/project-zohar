@@ -47,43 +47,43 @@ typedef enum MovieTransparency {
 
 typedef enum MovieAlpha { MOVIE_ALPHA_OPAQUE = 0x80 } __attribute__((packed)) MovieAlpha;
 
-extern MovieGameLoopState GameLoopState;
-extern MovieRenderState sRender;
-extern MovieTransparency GameMovieTransparent;
-extern MovieAlpha GameMovieAlpha;
-extern short GameMovieFrame;
+extern MovieGameLoopState x1_GameLoopState;
+extern MovieRenderState x1_sRender;
+extern MovieTransparency x1_GameMovieTransparent;
+extern MovieAlpha x1_GameMovieAlpha;
+extern short x1_GameMovieFrame;
 
 /* Defined in src/main/xgl_1.c. */
-extern int xglMovieClose(void *movie);
+extern int x1_xglMovieClose(void *movie);
 
-extern void xglMovieInfoInit(MovieInfo *movie);
+extern void x1_xglMovieInfoInit(MovieInfo *movie);
 /* Defined in src/main/xgl_1.c. */
-extern int xglMovieOpen(void *movie, char *name);
+extern int x1_xglMovieOpen(void *movie, char *name);
 
-extern int SCRIPT_getEventActiveFlag(void);
-extern int SCRIPT_getFadeTime(void);
-extern void SCRIPT_sendMovieSkipSignal(void);
-extern void nmlModelSetActiveFadeInCancel(int fadeTime);
-extern int xglMoviePlay(void *movie);
-extern char *GameResourceGetFreeAddr(void);
-extern void nmlModelSendSignalMovieStart(void);
-extern void nmlModelSendSignalMovieFinish(int mode);
-extern void xglRenderClearDepth(void);
-extern void *xglMpeg2InfoInit2(void *info, void *arena, int ring_size);
-extern int xglMpeg2Open(void *info, const char *name);
-extern int xglMpeg2Play(void *info);
-extern int xglMpeg2Close(void *info);
-extern void xglRenderCopyDisp2Draw(void);
-extern void PartyTimePauseStart(void);
-static char *caption_nextline(char *cursor);
-static char *caption_getparam(char *cursor, int *time, char *out);
+extern int x1_SCRIPT_getEventActiveFlag(void);
+extern int x1_SCRIPT_getFadeTime(void);
+extern void x1_SCRIPT_sendMovieSkipSignal(void);
+extern void x1_nmlModelSetActiveFadeInCancel(int fadeTime);
+extern int x1_xglMoviePlay(void *movie);
+extern char *x1_GameResourceGetFreeAddr(void);
+extern void x1_nmlModelSendSignalMovieStart(void);
+extern void x1_nmlModelSendSignalMovieFinish(int mode);
+extern void x1_xglRenderClearDepth(void);
+extern void *x1_xglMpeg2InfoInit2(void *info, void *arena, int ring_size);
+extern int x1_xglMpeg2Open(void *info, const char *name);
+extern int x1_xglMpeg2Play(void *info);
+extern int x1_xglMpeg2Close(void *info);
+extern void x1_xglRenderCopyDisp2Draw(void);
+extern void x1_PartyTimePauseStart(void);
+static char *caption_nextline(char *x1_cursor);
+static char *caption_getparam(char *x1_cursor, int *time, char *out);
 static void caption_convert(char *text);
 
-const char movieCaptionControl[] =
+const char x1_movieCaptionControl[] =
     /* Text: {effect 3}{style 3}{line height 13}{char width 8}{spacing 0,0} */
     "\015\003\031\003\025\002\001\015\025\002\002\010\025\003\003\000\000";
 
-const char movieSeekErrorText[] =
+const char x1_movieSeekErrorText[] =
     /* JP: ○ Button: Replay △ Button: Skip
      * EN: Circle Button: Replay Triangle Button: Skip */
     "\013\015\003A seek error has occured.\n\n\n"
@@ -101,74 +101,74 @@ static MovieOverlayPacket TestEnv_0_00367980 = {{0, 0x5100000C00000000ULL},
 
 static MovieInfo mi;
 
-static inline char caption_peek(char *cursor) {
-    return *cursor;
+static inline char caption_peek(char *x1_cursor) {
+    return *x1_cursor;
 }
 
 /* Per-frame update while a movie is active: plays the next frame unless flags bit 0 is set, then sends the overlay
  * packet. */
-void GameMovieMain(void) {
+void x1_GameMovieMain(void) {
     if (mi.state != 0) {
-        if (!(GameLoopState.flags & 1)) {
-            mi.transparent = GameMovieTransparent;
-            xglMoviePlay(&mi);
+        if (!(x1_GameLoopState.flags & 1)) {
+            mi.transparent = x1_GameMovieTransparent;
+            x1_xglMoviePlay(&mi);
         }
 
-        GameMovieFrame = mi.frame;
-        TestEnv_0_00367980.registers[5].value = ((unsigned long long)GameMovieAlpha << 32) | 100;
-        TestEnv_0_00367980.registers[2].value = 0x24020000 | (sRender.flip_base << 5) | 0x2000000640000000ULL;
-        nmlModelDirectSend(5, &TestEnv_0_00367980, 13);
+        x1_GameMovieFrame = mi.frame;
+        TestEnv_0_00367980.registers[5].value = ((unsigned long long)x1_GameMovieAlpha << 32) | 100;
+        TestEnv_0_00367980.registers[2].value = 0x24020000 | (x1_sRender.flip_base << 5) | 0x2000000640000000ULL;
+        x1_nmlModelDirectSend(5, &TestEnv_0_00367980, 13);
     }
 }
 
-void GameMovieStop(void) {
-    xglMovieClose(&mi);
+void x1_GameMovieStop(void) {
+    x1_xglMovieClose(&mi);
     mi.state = 0;
 }
 
 /* Closes the movie that is playing, if any, then opens name. Returns the xglMovieOpen result. */
-int GameMoviePlay(char *name) {
+int x1_GameMoviePlay(char *name) {
     if (mi.state != 0) {
-        xglMovieClose(&mi);
+        x1_xglMovieClose(&mi);
     }
 
-    return xglMovieOpen(&mi, name);
+    return x1_xglMovieOpen(&mi, name);
 }
 
 /* While a script event is active, marks the movie as skipped (mode 2 unless it is already 1), signals the script and
  * cancels the fade-in. */
 static void movie_skip(int *mode) {
-    if (SCRIPT_getEventActiveFlag() != 0) {
+    if (x1_SCRIPT_getEventActiveFlag() != 0) {
         if (*mode != 1) {
             *mode = 2;
         }
 
-        SCRIPT_sendMovieSkipSignal();
-        nmlModelSetActiveFadeInCancel(SCRIPT_getFadeTime());
+        x1_SCRIPT_sendMovieSkipSignal();
+        x1_nmlModelSetActiveFadeInCancel(x1_SCRIPT_getFadeTime());
     }
 }
 
 /* Skips line breaks and ';' markers after a caption entry and returns the start of the next line. */
-static char *caption_nextline(char *cursor) {
+static char *caption_nextline(char *x1_cursor) {
     char character;
 
     do {
-        if (*cursor != '\r' && *cursor != '\n') {
-            if (*cursor != ';') {
+        if (*x1_cursor != '\r' && *x1_cursor != '\n') {
+            if (*x1_cursor != ';') {
                 break;
             }
-            cursor++;
+            x1_cursor++;
         }
         for (;;) {
-            character = *cursor++;
+            character = *x1_cursor++;
             if (character == '\r' || character == '\n') {
-                if (*cursor != '\r' && *cursor != '\n' && *cursor != ';') {
+                if (*x1_cursor != '\r' && *x1_cursor != '\n' && *x1_cursor != ';') {
                     break;
                 }
             }
         }
     } while (0);
-    return cursor;
+    return x1_cursor;
 }
 
 /*
@@ -177,7 +177,7 @@ static char *caption_nextline(char *cursor) {
  * The text goes to out after a two-byte header; *time gets the stamp in frames, or -1.
  * Returns the start of the next entry.
  */
-static char *caption_getparam(char *cursor, int *time, char *out) {
+static char *caption_getparam(char *x1_cursor, int *time, char *out) {
     int frames;
     int colons;
     int value;
@@ -186,47 +186,47 @@ static char *caption_getparam(char *cursor, int *time, char *out) {
     char ch;
     char *text;
 
-    if ((unsigned)((unsigned char)caption_peek(cursor) - '0') < 10) {
+    if ((unsigned)((unsigned char)caption_peek(x1_cursor) - '0') < 10) {
         colons = 0;
         frames = 0;
         for (;;) {
             value = 0;
-            while ((unsigned)((unsigned char)caption_peek(cursor) - '0') < 10) {
-                value = value * 10 + *cursor++ - '0';
+            while ((unsigned)((unsigned char)caption_peek(x1_cursor) - '0') < 10) {
+                value = value * 10 + *x1_cursor++ - '0';
             }
             frames += value;
-            if (*cursor == ':') {
+            if (*x1_cursor == ':') {
                 colons++;
                 scaled = frames * 15;
                 frames = scaled * 2;
                 if (colons == 1) {
                     frames = scaled * 4;
                 }
-                cursor++;
+                x1_cursor++;
             }
-            if (*cursor == ' ' || *cursor == '\t') {
+            if (*x1_cursor == ' ' || *x1_cursor == '\t') {
                 break;
             }
         }
-        while (*cursor == ' ' || *cursor == '\t') {
-            cursor++;
+        while (*x1_cursor == ' ' || *x1_cursor == '\t') {
+            x1_cursor++;
         }
         for (;;) {
             out += 2;
             text = out;
-            ch = *cursor++;
+            ch = *x1_cursor++;
             while (ch != '\\' && ch != '\r' && ch != '\n') {
                 *out++ = ch;
-                ch = *cursor++;
+                ch = *x1_cursor++;
             }
             *out = 0;
-            width = xglFontGetStringWidth(text);
+            width = x1_xglFontGetStringWidth(text);
             text[-2] = 1;
             text[-1] = ~(width / 2);
             if (ch != '\\') {
                 break;
             }
-            cursor++;
+            x1_cursor++;
             *out++ = '\n';
         }
     } else {
@@ -235,7 +235,7 @@ static char *caption_getparam(char *cursor, int *time, char *out) {
 
     *time = frames;
     *out = 0;
-    return caption_nextline(cursor);
+    return caption_nextline(x1_cursor);
 }
 
 /* Converts a caption file in place: each entry gets its time stamp before its text, and the list ends at the first
@@ -245,7 +245,7 @@ static void caption_convert(char *text) {
     int time;
 
     src = text;
-    xglFontGetStringWidth(movieCaptionControl);
+    x1_xglFontGetStringWidth(x1_movieCaptionControl);
     if (*text == ';') {
         src = caption_nextline(text);
     }
@@ -261,10 +261,10 @@ static void caption_convert(char *text) {
 }
 
 /* Plays the movie name with its caption track. Handles pause (START), skip and replay, and the skip-all combo. */
-void GameMpeg2Play(char *name, int mode) {
+void x1_GameMpeg2Play(char *name, int mode) {
     MovieMpegContext mpeg;
     char *text;
-    unsigned char *cursor;
+    unsigned char *x1_cursor;
     char *src;
     char *dst;
     int size;
@@ -276,14 +276,14 @@ void GameMpeg2Play(char *name, int mode) {
     char next;
     int pass;
 
-    if (!(GameLoopState.flags & MOVIE_FLAG_SKIP_ALL)) {
-        xglRenderClearDepth();
-        xglSoundStreamStop(0);
-        nmlModelSendSignalMovieStart();
+    if (!(x1_GameLoopState.flags & MOVIE_FLAG_SKIP_ALL)) {
+        x1_xglRenderClearDepth();
+        x1_xglSoundStreamStop(0);
+        x1_nmlModelSendSignalMovieStart();
         /* Each pass plays the file once; a REPLAY press on the seek-error screen repeats it. */
         do {
             replay = 0;
-            text = GameResourceGetFreeAddr();
+            text = x1_GameResourceGetFreeAddr();
             separator = '.';
             src = name;
             dst = text;
@@ -311,123 +311,123 @@ void GameMpeg2Play(char *name, int mode) {
                 }
             }
             /* Read the caption file into text and convert it in place; a failed read leaves size 0. */
-            size = xglCdReadFile(text, text, 0, 0);
+            size = x1_xglCdReadFile(text, text, 0, 0);
             if (size < 0) {
                 size = 0;
             } else {
                 caption_convert(text);
             }
-            xglMpeg2InfoInit2(&mpeg, text + ((size + 63) & ~63), MOVIE_MPEG_CD_RING_SIZE);
+            x1_xglMpeg2InfoInit2(&mpeg, text + ((size + 63) & ~63), MOVIE_MPEG_CD_RING_SIZE);
             if (size == 0) {
                 text = 0;
             }
-            if (xglMpeg2Open(&mpeg, name) >= 0) {
-                GameLoopState.input_delay = MOVIE_INPUT_DELAY;
+            if (x1_xglMpeg2Open(&mpeg, name) >= 0) {
+                x1_GameLoopState.input_delay = MOVIE_INPUT_DELAY;
                 /* Play frames and print the caption due at the current frame. A negative status is a seek error; a
                  * positive one ends the movie. */
                 for (;;) {
-                    status = xglMpeg2Play(&mpeg);
+                    status = x1_xglMpeg2Play(&mpeg);
                     if (text != 0) {
-                        cursor = (unsigned char *)text;
-                        while (*cursor++ != 0) {
+                        x1_cursor = (unsigned char *)text;
+                        while (*x1_cursor++ != 0) {
                         }
-                        time = cursor[0] + (cursor[1] << 8);
+                        time = x1_cursor[0] + (x1_cursor[1] << 8);
                         if (time >= 0 && mpeg.frame >= time) {
-                            text = (char *)(cursor + 2);
+                            text = (char *)(x1_cursor + 2);
                         }
-                        xglFontPrint(MOVIE_CAPTION_X, MOVIE_CAPTION_Y, MOVIE_TEXT_WHITE, movieCaptionControl);
-                        xglFontPrintDirect(text);
+                        x1_xglFontPrint(MOVIE_CAPTION_X, MOVIE_CAPTION_Y, MOVIE_TEXT_WHITE, x1_movieCaptionControl);
+                        x1_xglFontPrintDirect(text);
                     }
                     if (status < 0) {
-                        xglRenderCopyDisp2Draw();
+                        x1_xglRenderCopyDisp2Draw();
                         for (pass = 0; pass < 2; pass++) {
-                            xglFontPrint(MOVIE_SEEK_ERROR_X, MOVIE_SEEK_ERROR_Y, MOVIE_TEXT_WHITE, movieSeekErrorText);
-                            GamePauseDispBG();
-                            xglSleep();
+                            x1_xglFontPrint(MOVIE_SEEK_ERROR_X, MOVIE_SEEK_ERROR_Y, MOVIE_TEXT_WHITE, x1_movieSeekErrorText);
+                            x1_GamePauseDispBG();
+                            x1_xglSleep();
                         }
-                        PartyTimePauseStart();
+                        x1_PartyTimePauseStart();
                         for (;;) {
-                            if (PadData.half_2a & PAD_BUTTON_SKIP) {
+                            if (x1_PadData.half_2a & PAD_BUTTON_SKIP) {
                                 movie_skip(&mode);
                                 break;
                             }
-                            if (PadData.half_2a & PAD_BUTTON_REPLAY) {
+                            if (x1_PadData.half_2a & PAD_BUTTON_REPLAY) {
                                 replay = 1;
                                 break;
                             }
-                            xglSleep();
+                            x1_xglSleep();
                         }
-                        PartyTimePauseEnd();
+                        x1_PartyTimePauseEnd();
                         break;
                     }
                     if (status > 0) {
                         break;
                     }
                     /* Pad input is ignored while input_delay counts down; START opens the pause screen. */
-                    if (GameLoopState.input_delay != 0) {
-                        GameLoopState.input_delay--;
-                    } else if (PadData.half_2a & PAD_BUTTON_START) {
-                        GameLoopState.input_delay = MOVIE_INPUT_DELAY;
-                        if ((PadData.half_28 & PAD_COMBO_ABORT) == PAD_COMBO_ABORT) {
-                            GameLoopState.flags |= MOVIE_FLAG_SKIP_ALL;
+                    if (x1_GameLoopState.input_delay != 0) {
+                        x1_GameLoopState.input_delay--;
+                    } else if (x1_PadData.half_2a & PAD_BUTTON_START) {
+                        x1_GameLoopState.input_delay = MOVIE_INPUT_DELAY;
+                        if ((x1_PadData.half_28 & PAD_COMBO_ABORT) == PAD_COMBO_ABORT) {
+                            x1_GameLoopState.flags |= MOVIE_FLAG_SKIP_ALL;
                             break;
                         }
                         /* Pause screen: SKIP skips the movie, START resumes it. */
-                        xglSoundEffectNormalDirect(MOVIE_SE_PAUSE);
-                        sRender.scene_disabled = 1;
-                        xglRenderCopyDisp2Draw();
-                        GamePauseDispEvent();
-                        xglSleep();
-                        GamePauseDispEvent();
-                        xglSleep();
-                        PartyTimePauseStart();
+                        x1_xglSoundEffectNormalDirect(MOVIE_SE_PAUSE);
+                        x1_sRender.scene_disabled = 1;
+                        x1_xglRenderCopyDisp2Draw();
+                        x1_GamePauseDispEvent();
+                        x1_xglSleep();
+                        x1_GamePauseDispEvent();
+                        x1_xglSleep();
+                        x1_PartyTimePauseStart();
                         for (;;) {
-                            pad = PadData.half_2a;
+                            pad = x1_PadData.half_2a;
                             if (pad & PAD_BUTTON_SKIP) {
                                 movie_skip(&mode);
                                 break;
                             }
-                            if (GameLoopState.input_delay != 0) {
-                                GameLoopState.input_delay--;
+                            if (x1_GameLoopState.input_delay != 0) {
+                                x1_GameLoopState.input_delay--;
                             } else if (pad & PAD_BUTTON_START) {
                                 /* START resumes without skipping the movie. */
                                 goto finish_movie_pause;
                             }
-                            xglSleep();
+                            x1_xglSleep();
                         }
                     finish_movie_pause:
-                        PartyTimePauseEnd();
-                        xglSoundEffectNormalDirect(MOVIE_SE_PAUSE);
-                        sRender.scene_disabled = 0;
-                        GameLoopState.input_delay = MOVIE_INPUT_DELAY;
+                        x1_PartyTimePauseEnd();
+                        x1_xglSoundEffectNormalDirect(MOVIE_SE_PAUSE);
+                        x1_sRender.scene_disabled = 0;
+                        x1_GameLoopState.input_delay = MOVIE_INPUT_DELAY;
                         /* Leaving the pause with SKIP ends the movie, with a longer input delay. */
-                        if (PadData.half_2a & PAD_BUTTON_SKIP) {
-                            GameLoopState.input_delay = MOVIE_INPUT_DELAY_AFTER_SKIP;
+                        if (x1_PadData.half_2a & PAD_BUTTON_SKIP) {
+                            x1_GameLoopState.input_delay = MOVIE_INPUT_DELAY_AFTER_SKIP;
                             break;
                         }
-                        xglSoundStreamMute();
+                        x1_xglSoundStreamMute();
                     }
-                    xglSleep();
+                    x1_xglSleep();
                 }
-                xglMpeg2Close(&mpeg);
+                x1_xglMpeg2Close(&mpeg);
             }
         } while (replay != 0);
-        xglRenderCopyDisp2Draw();
-        nmlModelSendSignalMovieFinish(mode);
-        xglSleep();
+        x1_xglRenderCopyDisp2Draw();
+        x1_nmlModelSendSignalMovieFinish(mode);
+        x1_xglSleep();
     }
 }
 
 /* Allocates the movie buffers for size bytes of source data and resets the movie state. */
-void GameMovieInit(int size) {
+void x1_GameMovieInit(int size) {
     unsigned int span;
     unsigned char *buffer;
-    MovieAlpha *alpha = &GameMovieAlpha;
-    MovieTransparency *transparent = &GameMovieTransparent;
+    MovieAlpha *alpha = &x1_GameMovieAlpha;
+    MovieTransparency *transparent = &x1_GameMovieTransparent;
 
     span = size * 2;
-    buffer = GameResourceAlloc(span + 0x10000);
-    xglMovieInfoInit(&mi);
+    buffer = x1_GameResourceAlloc(span + 0x10000);
+    x1_xglMovieInfoInit(&mi);
     mi.source_data = buffer;
     buffer += span;
     mi.display_base = buffer;

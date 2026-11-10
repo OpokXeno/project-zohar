@@ -135,6 +135,6 @@ typedef struct UnduQuery {
     float sample[3];
 } UnduQuery;
 
-extern UnduGameLoopState GameLoopState;
+extern UnduGameLoopState x1_GameLoopState;
 
 #endif /* SRC_MAIN_UNDULATE_H */

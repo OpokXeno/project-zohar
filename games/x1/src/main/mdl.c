@@ -9,7 +9,7 @@
 #define MDL_VISIBLE_WORDS 4
 
 /* Sets or clears the visibility of every part in `group` (byte-swapped) and returns how many parts matched. */
-int MDL_setGroupVisible(MdlHandle *model, int group, int visible) {
+int x1_MDL_setGroupVisible(MdlHandle *model, int group, int visible) {
     MdlResource *resource = (MdlResource *)model->entry;
     u32 bit;
     int count;
@@ -44,7 +44,7 @@ int MDL_setGroupVisible(MdlHandle *model, int group, int visible) {
  * Sets or clears the visibility of every part whose name words match `name` under the
  * masks in name[2] and name[3] (byte-swapped).  Returns how many parts matched.
  */
-int MDL_setNameVisible(MdlHandle *model, const int *name, int visible) {
+int x1_MDL_setNameVisible(MdlHandle *model, const int *name, int visible) {
     MdlResource *resource = (MdlResource *)model->entry;
     u32 bit;
     int key0;
@@ -89,7 +89,7 @@ int MDL_setNameVisible(MdlHandle *model, const int *name, int visible) {
     return count;
 }
 
-void MDL_setVisible(MdlHandle *model, int partIndex, int visible) {
+void x1_MDL_setVisible(MdlHandle *model, int partIndex, int visible) {
     int bitIndex = partIndex & 31;
     int wordIndex = partIndex >> 5;
     u32 bit = 1u << bitIndex;
@@ -105,7 +105,7 @@ void MDL_setVisible(MdlHandle *model, int partIndex, int visible) {
  * Initializes `model` for `resource`: copies three of its data words (in permuted
  * order), points the model at it and makes all parts visible.
  */
-void MDL_create(MdlHandle *model, const MdlResource *resource) {
+void x1_MDL_create(MdlHandle *model, const MdlResource *resource) {
     int wordIndex;
 
     if (resource != 0) {
@@ -121,7 +121,7 @@ void MDL_create(MdlHandle *model, const MdlResource *resource) {
 }
 
 /* Passes each part's visibility flag, for up to MDL_MAX_PARTS parts, to nmlModelSetPartsVisible. */
-void MDL_partsSetVisible(MdlHandle *model) {
+void x1_MDL_partsSetVisible(MdlHandle *model) {
     MdlResource *resource = (MdlResource *)model->entry;
     u32 *visibleWords;
     int partCount;
@@ -145,16 +145,16 @@ void MDL_partsSetVisible(MdlHandle *model) {
         u32 bit = 1u << (partIndex & bitIndexMask);
         u32 visibilityMask = visibleWords[partIndex >> 5] & bit;
 
-        nmlModelSetPartsVisible(resource, partIndex, visibilityMask);
+        x1_nmlModelSetPartsVisible(resource, partIndex, visibilityMask);
     }
 }
 
 /* Draws the model: sets its texture and placement, applies the part visibility, then draws the entry. */
-void MDL_draw(MdlHandle *model, Matrix4 *place) {
+void x1_MDL_draw(MdlHandle *model, Matrix4 *place) {
     int entry = model->entry;
 
-    nmlModelSetTexture(model->texture);
-    nmlModelSetPlace(place);
-    MDL_partsSetVisible(model);
-    nmlModelEntry(entry);
+    x1_nmlModelSetTexture(model->texture);
+    x1_nmlModelSetPlace(place);
+    x1_MDL_partsSetVisible(model);
+    x1_nmlModelEntry(entry);
 }

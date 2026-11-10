@@ -22,30 +22,30 @@
 /* sceCdMmode media: DVD. */
 #define SCECdDVD 2
 
-extern char soundEffectBankName[];
-extern char sio2manModuleName[];
-extern char mcmanModuleName[];
-extern char mcservModuleName[];
-extern char padmanModuleName[];
-extern char libsdModuleName[];
-extern char ssdModuleName[];
-extern char rssdModuleName[];
-extern const char soundRegist2Path[16];
-extern const char iopRebootImagePath[32];
+extern char x1_soundEffectBankName[];
+extern char x1_sio2manModuleName[];
+extern char x1_mcmanModuleName[];
+extern char x1_mcservModuleName[];
+extern char x1_padmanModuleName[];
+extern char x1_libsdModuleName[];
+extern char x1_ssdModuleName[];
+extern char x1_rssdModuleName[];
+extern const char x1_soundRegist2Path[16];
+extern const char x1_iopRebootImagePath[32];
 
-extern void BootDisplay(void);
+extern void x1_BootDisplay(void);
 /* InitializeSystem is file-local. */
 static void InitializeSystem(void);
 
-extern void xglCdLoadOverlay(int overlayId);
+extern void x1_xglCdLoadOverlay(int overlayId);
 
-extern void xglSoundLoadEffect(const char *bankName, void *buffer, int mode);
-extern void xglSoundLoadSwd(const char *swdName, void *buffer);
-extern int SsdAddWaveData(void *data, int size, int wave);
-extern int SsdSpuDmaCompleted(int wait);
-extern void xglRenderDispOn(void);
-extern void LogoFirst(void);
-extern int Title(void);
+extern void x1_xglSoundLoadEffect(const char *bankName, void *buffer, int mode);
+extern void x1_xglSoundLoadSwd(const char *swdName, void *buffer);
+extern int x1_SsdAddWaveData(void *data, int size, int wave);
+extern int x1_SsdSpuDmaCompleted(int wait);
+extern void x1_xglRenderDispOn(void);
+extern void x1_LogoFirst(void);
+extern int x1_Title(void);
 
 /* SCE SDK entry points that InitializeSystem calls to bring up the IOP and its CD and file-system modules. */
 extern void sceSifInitRpc(int mode);
@@ -59,37 +59,37 @@ extern int sceCdMmode(int media);
 extern int sceFsReset(void);
 extern void *sceCdPOffCallback(void (*func)(void), void *old_func);
 
-extern int xglCdSifLoadModule(const char *path, int flags);
+extern int x1_xglCdSifLoadModule(const char *path, int flags);
 
-extern void xglSoundInitial(void);
-extern void xglPadInitial(void);
-extern void *xglTaskInitial(void *pool, int capacity, int flags);
-extern void xglDmaInitial(void);
-extern void xglGeometryInit(void);
-extern void xglPacketInit(void);
-extern void xglFontInitial(void);
-extern int xglMovieInit(void);
-char soundEffectBankName[8] = "REGIST";
+extern void x1_xglSoundInitial(void);
+extern void x1_xglPadInitial(void);
+extern void *x1_xglTaskInitial(void *pool, int capacity, int flags);
+extern void x1_xglDmaInitial(void);
+extern void x1_xglGeometryInit(void);
+extern void x1_xglPacketInit(void);
+extern void x1_xglFontInitial(void);
+extern int x1_xglMovieInit(void);
+char x1_soundEffectBankName[8] = "REGIST";
 
-char sio2manModuleName[8] = "sio2man";
+char x1_sio2manModuleName[8] = "sio2man";
 
-char mcmanModuleName[8] = "mcman";
+char x1_mcmanModuleName[8] = "mcman";
 
-char mcservModuleName[8] = "mcserv";
+char x1_mcservModuleName[8] = "mcserv";
 
-char padmanModuleName[8] = "padman";
+char x1_padmanModuleName[8] = "padman";
 
-char libsdModuleName[8] = "libsd";
+char x1_libsdModuleName[8] = "libsd";
 
-char ssdModuleName[8] = "ssd";
+char x1_ssdModuleName[8] = "ssd";
 
-char rssdModuleName[8] = "rssd";
+char x1_rssdModuleName[8] = "rssd";
 
-u8 *WorkEnd = 0;
+u8 *x1_WorkEnd = 0;
 
-int main_param_argc = 0;
+int x1_main_param_argc = 0;
 
-char **main_param_argv = 0;
+char **x1_main_param_argv = 0;
 
 /*
  * Loads the boot sound banks, waits for the SPU DMA transfer to finish,
@@ -99,31 +99,31 @@ char **main_param_argv = 0;
  * screen's entry address and the top byte is the overlay to load before
  * jumping to it. Never returns.
  */
-void ControlEntry(void) {
+void x1_ControlEntry(void) {
     unsigned int selection;
     int (*entry)(void);
 
-    xglSleep();
-    xglSoundLoadEffect(soundEffectBankName, WorkEnd, 0);
-    xglSoundLoadSwd(soundRegist2Path, WorkEnd);
-    SsdAddWaveData(WorkEnd, 0, 0);
-    while (SsdSpuDmaCompleted(0) != 0) {
+    x1_xglSleep();
+    x1_xglSoundLoadEffect(x1_soundEffectBankName, x1_WorkEnd, 0);
+    x1_xglSoundLoadSwd(x1_soundRegist2Path, x1_WorkEnd);
+    x1_SsdAddWaveData(x1_WorkEnd, 0, 0);
+    while (x1_SsdSpuDmaCompleted(0) != 0) {
     }
-    xglRenderDispOn();
-    xglCdLoadOverlay(OVERLAY_TITLE);
-    LogoFirst();
+    x1_xglRenderDispOn();
+    x1_xglCdLoadOverlay(OVERLAY_TITLE);
+    x1_LogoFirst();
 
     for (;;) {
-        xglCdLoadOverlay(OVERLAY_TITLE);
-        selection = Title();
+        x1_xglCdLoadOverlay(OVERLAY_TITLE);
+        selection = x1_Title();
         if (selection == 0) {
             continue;
         }
         entry = (int (*)(void))(selection & TITLE_ENTRY_MASK);
-        if (entry == Title) {
+        if (entry == x1_Title) {
             continue;
         }
-        xglCdLoadOverlay(selection >> TITLE_OVERLAY_SHIFT);
+        x1_xglCdLoadOverlay(selection >> TITLE_OVERLAY_SHIFT);
         entry();
     }
 }
@@ -136,7 +136,7 @@ void ControlEntry(void) {
 static void InitializeSystem(void) {
     sceSifInitRpc(0);
     sceCdInit(0);
-    while (sceSifRebootIop(iopRebootImagePath) == 0) {
+    while (sceSifRebootIop(x1_iopRebootImagePath) == 0) {
     }
     while (sceSifSyncIop() == 0) {
     }
@@ -146,27 +146,27 @@ static void InitializeSystem(void) {
     sceCdInit(0);
     sceCdMmode(SCECdDVD);
     sceFsReset();
-    xglCdSifLoadModule(sio2manModuleName, 0);
-    xglCdSifLoadModule(mcmanModuleName, 0);
-    xglCdSifLoadModule(mcservModuleName, 0);
-    xglCdSifLoadModule(padmanModuleName, 0);
-    xglCdSifLoadModule(libsdModuleName, 0);
-    xglCdSifLoadModule(ssdModuleName, 0);
-    xglCdSifLoadModule(rssdModuleName, 0);
-    sceCdPOffCallback(xglCdPowerOffCB, 0);
-    WorkEnd = (u8 *)WORK_HEAP_START;
-    xglSoundInitial();
-    xglCdInitial();
-    xglPadInitial();
-    xglMcInitial();
-    xglTaskInitial(0, 0, 0);
-    xglDmaInitial();
-    xglGeometryInit();
-    xglPacketInit();
-    xglRenderInit();
-    xglFontInitial();
-    xglMovieInit();
-    xglMenuInitial();
+    x1_xglCdSifLoadModule(x1_sio2manModuleName, 0);
+    x1_xglCdSifLoadModule(x1_mcmanModuleName, 0);
+    x1_xglCdSifLoadModule(x1_mcservModuleName, 0);
+    x1_xglCdSifLoadModule(x1_padmanModuleName, 0);
+    x1_xglCdSifLoadModule(x1_libsdModuleName, 0);
+    x1_xglCdSifLoadModule(x1_ssdModuleName, 0);
+    x1_xglCdSifLoadModule(x1_rssdModuleName, 0);
+    sceCdPOffCallback(x1_xglCdPowerOffCB, 0);
+    x1_WorkEnd = (u8 *)WORK_HEAP_START;
+    x1_xglSoundInitial();
+    x1_xglCdInitial();
+    x1_xglPadInitial();
+    x1_xglMcInitial();
+    x1_xglTaskInitial(0, 0, 0);
+    x1_xglDmaInitial();
+    x1_xglGeometryInit();
+    x1_xglPacketInit();
+    x1_xglRenderInit();
+    x1_xglFontInitial();
+    x1_xglMovieInit();
+    x1_xglMenuInitial();
 }
 
 /*
@@ -175,17 +175,17 @@ static void InitializeSystem(void) {
  * (static and global constructors) at entry to main, so no source-level call is needed.
  */
 int main(int argc, char **argv) {
-    main_param_argc = argc;
-    main_param_argv = argv;
-    BootDisplay();
+    x1_main_param_argc = argc;
+    x1_main_param_argv = argv;
+    x1_BootDisplay();
     InitializeSystem();
-    xglThreadInitial();
-    xglThreadRotate();
+    x1_xglThreadInitial();
+    x1_xglThreadRotate();
     return 0;
 }
 
 /* Defined here, not with the data above: moving it before the functions that use it changes the original code or data
  * order. */
-const char soundRegist2Path[16] = "sed\\REGIST2";
+const char x1_soundRegist2Path[16] = "sed\\REGIST2";
 
-const char iopRebootImagePath[32] = "cdrom0:\\IOP\\IOPRP24D.IMG;1";
+const char x1_iopRebootImagePath[32] = "cdrom0:\\IOP\\IOPRP24D.IMG;1";

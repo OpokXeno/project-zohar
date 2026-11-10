@@ -4,33 +4,33 @@
 #include "ssd/ssd_dev.h"
 #include "ssd/ssd_init.h"
 
-void SsdKeyoffUnlinkVoice(SsdVoice *voice);
-void SsdCutoffVoice(SsdVoice *voice);
+void x1_SsdKeyoffUnlinkVoice(SsdVoice *voice);
+void x1_SsdCutoffVoice(SsdVoice *voice);
 
 /* Clears the per-core switch words and gives every voice its index, core and number. */
-void SsdInitVoiceManager(void) {
+void x1_SsdInitVoiceManager(void) {
     int i;
     int core;
     int index;
     for (i = 0; i < SSD_CORE_COUNT; ++i) {
         sceSdSetSwitch(i | SD_S_KOFF, SSD_CORE_VOICE_MASK);
-        SsdWork.cores.switches.key_on[i] = 0;
-        SsdWork.cores.switches.key_off[i] = 0;
-        SsdWork.cores.switches.cutoff[i] = 0;
-        SsdWork.cores.switches.pitch_modulation[i] = 0;
-        SsdWork.cores.switches.noise[i] = 0;
-        SsdWork.cores.switches.reverb_mix[i] = 0;
-        SsdWork.cores.switches.dry_mix[i] = 0;
+        x1_SsdWork.cores.switches.key_on[i] = 0;
+        x1_SsdWork.cores.switches.key_off[i] = 0;
+        x1_SsdWork.cores.switches.cutoff[i] = 0;
+        x1_SsdWork.cores.switches.pitch_modulation[i] = 0;
+        x1_SsdWork.cores.switches.noise[i] = 0;
+        x1_SsdWork.cores.switches.reverb_mix[i] = 0;
+        x1_SsdWork.cores.switches.dry_mix[i] = 0;
     }
-    SsdWork.cores.switches.active_voices = 0;
+    x1_SsdWork.cores.switches.active_voices = 0;
     index = 0;
     for (core = 0; core < SSD_CORE_COUNT; ++core) {
         for (i = 0; i < SSD_CORE_VOICE_COUNT; ++i) {
-            SsdWork.voices[index].index = index;
-            SsdWork.voices[index].number = i;
-            SsdWork.voices[index].core = core;
-            SsdWork.voices[index].state = 0;
-            SsdWork.voices[index].allocation.priority = 0;
+            x1_SsdWork.voices[index].index = index;
+            x1_SsdWork.voices[index].number = i;
+            x1_SsdWork.voices[index].core = core;
+            x1_SsdWork.voices[index].state = 0;
+            x1_SsdWork.voices[index].allocation.priority = 0;
             ++index;
         }
     }
@@ -41,7 +41,7 @@ void SsdInitVoiceManager(void) {
  * range->first only when its priority is below the channel's, else returns null.
  * Other modes take the lowest-priority voice in the range.
  */
-SsdVoice *SsdGetKeyonVoice(SsdChannel *channel, SsdVoiceRange *range) {
+SsdVoice *x1_SsdGetKeyonVoice(SsdChannel *channel, SsdVoiceRange *range) {
     SsdVoice *voice;
     int i;
     unsigned int priority;
@@ -51,10 +51,10 @@ SsdVoice *SsdGetKeyonVoice(SsdChannel *channel, SsdVoiceRange *range) {
         voice = channel->voices;
         if (voice != 0)
             return voice;
-        voice = &SsdWork.voices[range->first];
+        voice = &x1_SsdWork.voices[range->first];
         priority = (channel->priority << 16) + SSD_VOICE_PRIORITY_ACTIVE;
         if (voice->allocation.priority < priority)
-            SsdUnlinkChannelVoice(voice);
+            x1_SsdUnlinkChannelVoice(voice);
         else
             voice = 0;
         return voice;
@@ -70,7 +70,7 @@ SsdVoice *SsdGetKeyonVoice(SsdChannel *channel, SsdVoiceRange *range) {
     priority = (channel->priority << 16) + SSD_VOICE_PRIORITY_ACTIVE;
     selected = range->last;
     for (; i <= range->last; ++i) {
-        unsigned int candidate = SsdWork.voices[i].allocation.priority;
+        unsigned int candidate = x1_SsdWork.voices[i].allocation.priority;
         if (candidate < priority) {
             selected = i;
             if (candidate == 0)
@@ -82,73 +82,73 @@ SsdVoice *SsdGetKeyonVoice(SsdChannel *channel, SsdVoiceRange *range) {
     if (selected >= SSD_VOICE_COUNT) {
         voice = 0;
     } else {
-        voice = &SsdWork.voices[i];
-        SsdUnlinkChannelVoice(voice);
+        voice = &x1_SsdWork.voices[i];
+        x1_SsdUnlinkChannelVoice(voice);
     }
     return voice;
 }
 
 /* Marks a voice active with its flags fully set, and queues key-on for its hardware voice. */
-void SsdKeyonVoice(SsdVoice *voice) {
+void x1_SsdKeyonVoice(SsdVoice *voice) {
     int core;
     unsigned int mask;
     voice->allocation.priority |= SSD_VOICE_PRIORITY_ACTIVE;
     voice->flags = SSD_VOICE_FLAG_ALL;
     core = voice->core;
     mask = 1 << voice->number;
-    SsdWork.cores.switches.key_off[core] &= ~mask;
-    SsdWork.cores.switches.cutoff[core] &= ~mask;
-    SsdWork.cores.switches.key_on[core] |= mask;
+    x1_SsdWork.cores.switches.key_off[core] &= ~mask;
+    x1_SsdWork.cores.switches.cutoff[core] &= ~mask;
+    x1_SsdWork.cores.switches.key_on[core] |= mask;
 }
 
 /* Moves a voice's key bit from the key-on word to the key-off word. */
-void SsdKeyoffUnlinkVoice(SsdVoice *voice) {
+void x1_SsdKeyoffUnlinkVoice(SsdVoice *voice) {
     unsigned int mask;
     int core;
     voice->allocation.priority = (unsigned char)voice->allocation.priority;
     mask = 1 << voice->number;
     core = voice->core;
-    SsdWork.cores.switches.key_on[core] &= ~mask;
-    SsdWork.cores.switches.key_off[core] |= mask;
+    x1_SsdWork.cores.switches.key_on[core] &= ~mask;
+    x1_SsdWork.cores.switches.key_off[core] |= mask;
 }
 
 /* Moves a voice's key bit from the key-on word to the cutoff word. */
-void SsdCutoffUnlinkVoice(SsdVoice *voice) {
+void x1_SsdCutoffUnlinkVoice(SsdVoice *voice) {
     unsigned int mask;
     int core;
     voice->allocation.priority = (unsigned char)voice->allocation.priority;
     mask = 1 << voice->number;
     core = voice->core;
-    SsdWork.cores.switches.key_on[core] &= ~mask;
-    SsdWork.cores.switches.cutoff[core] |= mask;
+    x1_SsdWork.cores.switches.key_on[core] &= ~mask;
+    x1_SsdWork.cores.switches.cutoff[core] |= mask;
 }
 
 /* Clears the voice's key-on bit and sets its cutoff bit. */
-void SsdCutoffVoice(SsdVoice *voice) {
+void x1_SsdCutoffVoice(SsdVoice *voice) {
     unsigned int mask;
     int core;
     voice->allocation.priority &= SSD_VOICE_PRIORITY_KEYOFF_MASK;
     mask = 1 << voice->number;
     core = voice->core;
-    SsdWork.cores.switches.key_on[core] &= ~mask;
-    SsdWork.cores.switches.cutoff[core] |= mask;
+    x1_SsdWork.cores.switches.key_on[core] &= ~mask;
+    x1_SsdWork.cores.switches.cutoff[core] |= mask;
 }
 
 /* Clears the voice's key-on bit and sets its key-off bit. */
-void SsdKeyoffVoice(SsdVoice *voice) {
+void x1_SsdKeyoffVoice(SsdVoice *voice) {
     unsigned int mask;
     int core;
     voice->allocation.priority &= SSD_VOICE_PRIORITY_KEYOFF_MASK;
     mask = 1 << voice->number;
     core = voice->core;
-    SsdWork.cores.switches.key_on[core] &= ~mask;
-    SsdWork.cores.switches.key_off[core] |= mask;
+    x1_SsdWork.cores.switches.key_on[core] &= ~mask;
+    x1_SsdWork.cores.switches.key_off[core] |= mask;
 }
 
 /* Writes the dirty parameters of every active voice to the SPU, then applies the switches. */
-void SsdSetVoiceKeyon(void) {
+void x1_SsdSetVoiceKeyon(void) {
     unsigned short changes[2];
-    SsdVoice *voice = SsdWork.voices;
+    SsdVoice *voice = x1_SsdWork.voices;
     int i;
     int core;
     int hardware_voice;
@@ -180,30 +180,30 @@ void SsdSetVoiceKeyon(void) {
                     if (dirty & SSD_VOICE_FLAG_PITCH_MOD) {
                         changes[core] |= SSD_VOICE_FLAG_PITCH_MOD;
                         if (voice->effects & SSD_VOICE_EFFECT_PITCH_MOD)
-                            SsdWork.cores.switches.pitch_modulation[core] |= mask;
+                            x1_SsdWork.cores.switches.pitch_modulation[core] |= mask;
                         else
-                            SsdWork.cores.switches.pitch_modulation[core] &= ~mask;
+                            x1_SsdWork.cores.switches.pitch_modulation[core] &= ~mask;
                     }
                     if (dirty & SSD_VOICE_FLAG_NOISE) {
                         changes[core] |= SSD_VOICE_FLAG_NOISE;
                         if (voice->effects & SSD_VOICE_EFFECT_NOISE)
-                            SsdWork.cores.switches.noise[core] |= mask;
+                            x1_SsdWork.cores.switches.noise[core] |= mask;
                         else
-                            SsdWork.cores.switches.noise[core] &= ~mask;
+                            x1_SsdWork.cores.switches.noise[core] &= ~mask;
                     }
                     if (dirty & SSD_VOICE_FLAG_REVERB) {
                         changes[core] |= SSD_VOICE_FLAG_REVERB;
                         if (voice->effects & SSD_VOICE_EFFECT_REVERB)
-                            SsdWork.cores.switches.reverb_mix[core] |= mask;
+                            x1_SsdWork.cores.switches.reverb_mix[core] |= mask;
                         else
-                            SsdWork.cores.switches.reverb_mix[core] &= ~mask;
+                            x1_SsdWork.cores.switches.reverb_mix[core] &= ~mask;
                     }
                     if (dirty & SSD_VOICE_FLAG_DRY) {
                         changes[core] |= SSD_VOICE_FLAG_DRY;
                         if (voice->effects & SSD_VOICE_EFFECT_DRY)
-                            SsdWork.cores.switches.dry_mix[core] |= mask;
+                            x1_SsdWork.cores.switches.dry_mix[core] |= mask;
                         else
-                            SsdWork.cores.switches.dry_mix[core] &= ~mask;
+                            x1_SsdWork.cores.switches.dry_mix[core] &= ~mask;
                     }
                 }
                 voice->flags = 0;
@@ -215,21 +215,21 @@ void SsdSetVoiceKeyon(void) {
     for (core = 0; core < SSD_CORE_COUNT; ++core) {
         if (changes[core] & SSD_VOICE_FLAG_EFFECTS) {
             if (changes[core] & SSD_VOICE_FLAG_PITCH_MOD)
-                sceSdSetSwitch(core | SD_S_PMON, SsdWork.cores.switches.pitch_modulation[core]);
+                sceSdSetSwitch(core | SD_S_PMON, x1_SsdWork.cores.switches.pitch_modulation[core]);
             if (changes[core] & SSD_VOICE_FLAG_NOISE)
-                sceSdSetSwitch(core | SD_S_NON, SsdWork.cores.switches.noise[core]);
+                sceSdSetSwitch(core | SD_S_NON, x1_SsdWork.cores.switches.noise[core]);
             if (changes[core] & SSD_VOICE_FLAG_REVERB) {
-                sceSdSetSwitch(core | SD_S_VMIXEL, SsdWork.cores.switches.reverb_mix[core]);
-                sceSdSetSwitch(core | SD_S_VMIXER, SsdWork.cores.switches.reverb_mix[core]);
+                sceSdSetSwitch(core | SD_S_VMIXEL, x1_SsdWork.cores.switches.reverb_mix[core]);
+                sceSdSetSwitch(core | SD_S_VMIXER, x1_SsdWork.cores.switches.reverb_mix[core]);
             }
             if (changes[core] & SSD_VOICE_FLAG_DRY) {
-                sceSdSetSwitch(core | SD_S_VMIXL, SsdWork.cores.switches.dry_mix[core]);
-                sceSdSetSwitch(core | SD_S_VMIXR, SsdWork.cores.switches.dry_mix[core]);
+                sceSdSetSwitch(core | SD_S_VMIXL, x1_SsdWork.cores.switches.dry_mix[core]);
+                sceSdSetSwitch(core | SD_S_VMIXR, x1_SsdWork.cores.switches.dry_mix[core]);
             }
         }
-        if (SsdWork.cores.switches.key_on[core] != 0) {
-            sceSdSetSwitch(core | SD_S_KON, SsdWork.cores.switches.key_on[core]);
-            SsdWork.cores.switches.key_on[core] = 0;
+        if (x1_SsdWork.cores.switches.key_on[core] != 0) {
+            sceSdSetSwitch(core | SD_S_KON, x1_SsdWork.cores.switches.key_on[core]);
+            x1_SsdWork.cores.switches.key_on[core] = 0;
         }
     }
 }
@@ -238,12 +238,12 @@ void SsdSetVoiceKeyon(void) {
  * Applies pending key-offs per core. Cut-off voices first get their ADSR2 low bits
  * set to 0x66; the key-off switch write then clears both pending masks.
  */
-void SsdSetVoiceKeyoff(void) {
+void x1_SsdSetVoiceKeyoff(void) {
     int core;
     int voice;
     unsigned int bits;
     for (core = 0; core < SSD_CORE_COUNT; ++core) {
-        bits = SsdWork.cores.switches.cutoff[core];
+        bits = x1_SsdWork.cores.switches.cutoff[core];
         if (bits != 0) {
             for (voice = 0; voice < SSD_CORE_VOICE_COUNT; ++voice) {
                 if (bits & (1 << voice)) {
@@ -253,17 +253,17 @@ void SsdSetVoiceKeyoff(void) {
                 }
             }
         }
-        bits |= SsdWork.cores.switches.key_off[core];
+        bits |= x1_SsdWork.cores.switches.key_off[core];
         if (bits != 0) {
             sceSdSetSwitch(core | SD_S_KOFF, bits);
-            SsdWork.cores.switches.key_off[core] = SsdWork.cores.switches.cutoff[core] = 0;
+            x1_SsdWork.cores.switches.key_off[core] = x1_SsdWork.cores.switches.cutoff[core] = 0;
         }
     }
 }
 
 /* Converts a note to a pitch: looks up the pitch table, then shifts the value by a key-table term. */
-int SsdNoteToPitch(int note) {
-    int key = SsdAllKeyTable[(unsigned)(note & 0x7fff) >> 8];
+int x1_SsdNoteToPitch(int note) {
+    int key = x1_SsdAllKeyTable[(unsigned)(note & 0x7fff) >> 8];
     int pitch;
     int distance;
     unsigned normalized;
@@ -271,7 +271,7 @@ int SsdNoteToPitch(int note) {
     do {
         note += (key & 0xf) << 8;
     } while (0);
-    pitch = SsdAllPitchTable[note];
+    pitch = x1_SsdAllPitchTable[note];
     distance = 6 - (key >> 4);
     normalized = (unsigned)distance;
     distance >>= 31;
@@ -282,17 +282,17 @@ int SsdNoteToPitch(int note) {
 }
 
 /* Applies the release attribute to every voice, sends key-off to both cores and unlinks all voices. */
-void SsdCompellingKeyoff(void) {
+void x1_SsdCompellingKeyoff(void) {
     int i;
     SsdVoice *voice;
     for (i = 0; i < SSD_VOICE_COUNT; ++i) {
-        SsdSetVoiceRRAttr(i, 6, 3);
+        x1_SsdSetVoiceRRAttr(i, 6, 3);
     }
     sceSdSetSwitch(0 | SD_S_KOFF, SSD_CORE_VOICE_MASK);
     sceSdSetSwitch(1 | SD_S_KOFF, SSD_CORE_VOICE_MASK);
-    voice = SsdWork.voices;
+    voice = x1_SsdWork.voices;
     for (i = 0; i < SSD_VOICE_COUNT; ++i) {
-        SsdUnlinkChannelVoice(voice);
+        x1_SsdUnlinkChannelVoice(voice);
         ++voice;
     }
 }
@@ -301,7 +301,7 @@ void SsdCompellingKeyoff(void) {
  * Computes the left and right output volumes from a volume and a pan value.
  * The volume is squared first; mono output uses one level for both sides.
  */
-void SsdCalcDirectVoiceVolume(short output[2], int volume, int pan) {
+void x1_SsdCalcDirectVoiceVolume(short output[2], int volume, int pan) {
     int left;
     int right;
     volume *= volume;
@@ -310,7 +310,7 @@ void SsdCalcDirectVoiceVolume(short output[2], int volume, int pan) {
         pan = SSD_PAN_RANGE;
     if (pan < 0)
         pan = 0;
-    if (SsdWork.output_mode) {
+    if (x1_SsdWork.output_mode) {
         if (pan < SSD_PAN_CENTER) {
             right = pan * SSD_PAN_CENTER_GAIN / SSD_PAN_CENTER;
             left = SSD_PAN_UNITY_GAIN - pan * SSD_PAN_ATTENUATION / SSD_PAN_CENTER;

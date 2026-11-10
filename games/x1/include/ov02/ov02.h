@@ -55,16 +55,16 @@ typedef struct UmnInfoPanel {
  * the same record (the light set is a StudioLight here, a void pointer in
  * main/db_light_write.c and main/runtime.c).
  */
-StudioLight *xglStudioGetLight2(void);
-void MenuModelCreate(MenuModelUnit **result, int modelId);
-void MenuModelExtFuncSet(MenuModelUnit *unit, void (*extFunc1)(MenuModelUnit *, void *), void *extFunc2);
-void MenuModelUnitOpen(MenuModelUnit *unit, int drawType);
-void MenuModelSubWindowSet(MenuModelUnit *unit, int studioId, int mode);
-void MenuModelSubWindowBreak(MenuModelUnit *unit);
-void MenuLoadFile(const char *name, void *buffer);
-extern short UmnKosmosSpecialBox[4];
-void xglFontLoad(int mode, int variant);
-void WindowTexLoad(int window_id, int texture_set);
+StudioLight *x1_xglStudioGetLight2(void);
+void x1_MenuModelCreate(MenuModelUnit **result, int modelId);
+void x1_MenuModelExtFuncSet(MenuModelUnit *unit, void (*extFunc1)(MenuModelUnit *, void *), void *extFunc2);
+void x1_MenuModelUnitOpen(MenuModelUnit *unit, int drawType);
+void x1_MenuModelSubWindowSet(MenuModelUnit *unit, int studioId, int mode);
+void x1_MenuModelSubWindowBreak(MenuModelUnit *unit);
+void x1_MenuLoadFile(const char *name, void *buffer);
+extern short x1_UmnKosmosSpecialBox[4];
+void x1_xglFontLoad(int mode, int variant);
+void x1_WindowTexLoad(int window_id, int texture_set);
 void FlushCache(int mode);
 
 /* The VIF1 packet builders of the Sony SDK. */
@@ -73,8 +73,8 @@ void sceVif1PkAddDataN(XglPacket *packet, const void *data, int count);
 void sceVif1PkOpenDirectHLCode(XglPacket *packet, int mode);
 void sceVif1PkAddDirectDataN(XglPacket *packet, const void *data, int count);
 void sceVif1PkCloseDirectHLCode(XglPacket *packet);
-void xglLightIntensityAmbient(StudioLight *lightSet, const XglLightQuadword *intensity);
-void xglLightIntensityParallel(StudioLight *lightSet, unsigned int index, const XglLightQuadword *intensity);
-void xglLightDirection(StudioLight *lightSet, unsigned int index, const Vector4 *source);
+void x1_xglLightIntensityAmbient(StudioLight *lightSet, const XglLightQuadword *intensity);
+void x1_xglLightIntensityParallel(StudioLight *lightSet, unsigned int index, const XglLightQuadword *intensity);
+void x1_xglLightDirection(StudioLight *lightSet, unsigned int index, const Vector4 *source);
 
 #endif /* INCLUDE_OV02_OV02_H */

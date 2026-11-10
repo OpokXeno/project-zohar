@@ -13,9 +13,9 @@ static inline void copyMatrix(void *destination, const void *source) {
  * is a union of the float and quadword views (alias set 0), which fixes the
  * original store/load order of the w-column stores against the quadword copies.
  */
-JntStaticChannel *JC_face(JntWork *work, JntStaticChannel *elements, JcChain *chain) {
+JntStaticChannel *x1_JC_face(JntWork *work, JntStaticChannel *elements, JcChain *chain) {
     JntStaticChannel *element_array;
-    JntStaticChannel *cursor;
+    JntStaticChannel *x1_cursor;
     JntMatrix *destination;
     JntMatrix *root_destination;
     JntProductionConsumer filter;
@@ -51,21 +51,21 @@ JntStaticChannel *JC_face(JntWork *work, JntStaticChannel *elements, JcChain *ch
 
     chain_length = 0;
     work->flags |= 0x18;
-    cursor = JNT_getElement(element_array, chain->index);
-    if (cursor->type == 2) {
+    x1_cursor = x1_JNT_getElement(element_array, chain->index);
+    if (x1_cursor->type == 2) {
         do {
             chain_length++;
-            cursor = JNT_nextElement(cursor);
-        } while (cursor->type != 4);
+            x1_cursor = x1_JNT_nextElement(x1_cursor);
+        } while (x1_cursor->type != 4);
     }
     flags_after_scan = work->flags;
 
     /* Flag 0x20 selects the static-value path; otherwise the animated path below. */
     if (flags_after_scan & 0x20) {
         bound = chain_length + chain->index + 1;
-        cursor = element_array;
+        x1_cursor = element_array;
         while (work->current_index < bound) {
-            cursor = JNT_getStaticVal2(work, cursor);
+            x1_cursor = x1_JNT_getStaticVal2(work, x1_cursor);
         }
         target_index = bound;
         if (chain->index == 0) {
@@ -81,15 +81,15 @@ JntStaticChannel *JC_face(JntWork *work, JntStaticChannel *elements, JcChain *ch
 
         bound = work->hair_id_source->channel_limit;
         while (work->current_index < bound) {
-            cursor = JNT_getStaticVal(work, cursor);
+            x1_cursor = x1_JNT_getStaticVal(work, x1_cursor);
         }
-        JNT_setInterrupt(work, work->producer);
+        x1_JNT_setInterrupt(work, work->producer);
         previous_index = work->current_index;
         work->current_index = target_index;
-        cursor = &element_array[target_index];
+        x1_cursor = &element_array[target_index];
         if (target_index < previous_index) {
             do {
-                cursor = JNT_constructMatrix(work, cursor);
+                x1_cursor = x1_JNT_constructMatrix(work, x1_cursor);
             } while (work->current_index < previous_index);
         }
         if (work->flags & 2) {
@@ -106,8 +106,8 @@ JntStaticChannel *JC_face(JntWork *work, JntStaticChannel *elements, JcChain *ch
                 }
             }
             slot = 0;
-            cursor = &element_array[work->current_index];
-            if (work->current_index < previous_index && cursor->type != 4) {
+            x1_cursor = &element_array[work->current_index];
+            if (work->current_index < previous_index && x1_cursor->type != 4) {
                 do {
                     int destination_index = chain->index + slot;
                     int source_index = chain->static_index + slot;
@@ -118,22 +118,22 @@ JntStaticChannel *JC_face(JntWork *work, JntStaticChannel *elements, JcChain *ch
                         QuadwordCopyMatrix(destination, source);
                     }
                     slot++;
-                    cursor = JNT_nextElement(cursor);
+                    x1_cursor = x1_JNT_nextElement(x1_cursor);
                     work->current_index++;
-                } while (work->current_index < previous_index && cursor->type != 4);
+                } while (work->current_index < previous_index && x1_cursor->type != 4);
             }
-            cursor = &element_array[work->current_index];
+            x1_cursor = &element_array[work->current_index];
             interpolate_end = previous_index;
             while (work->current_index < interpolate_end) {
-                cursor = JNT_interpolate(work, cursor);
+                x1_cursor = x1_JNT_interpolate(work, x1_cursor);
             }
         }
     } else {
         /* Animated path: channels are sampled at the current frame. */
         bound = chain_length + chain->index + 1;
-        cursor = element_array;
+        x1_cursor = element_array;
         while (work->current_index < bound) {
-            cursor = JNT_getVal2(work, cursor, frame);
+            x1_cursor = x1_JNT_getVal2(work, x1_cursor, frame);
         }
         target_index = bound;
         if (chain->index == 0) {
@@ -150,48 +150,48 @@ JntStaticChannel *JC_face(JntWork *work, JntStaticChannel *elements, JcChain *ch
         bound = work->hair_id_source->primary_id + work->hair_id_source->secondary_id;
         if (work->attribute_key == work->requested_attribute_key) {
             while (work->current_index < bound) {
-                cursor = JNT_getVal(work, cursor, frame);
+                x1_cursor = x1_JNT_getVal(work, x1_cursor, frame);
                 if (work->flags & 4) {
                     break;
                 }
             }
-            filter = JNT_getFilter(work, work->producer);
+            filter = x1_JNT_getFilter(work, work->producer);
             if (filter != 0) {
                 filter(work, element_array, 0);
             }
-            JNT_setInterrupt(work, work->producer);
+            x1_JNT_setInterrupt(work, work->producer);
             previous_index = work->current_index;
             work->current_index = target_index;
-            cursor = &element_array[target_index];
+            x1_cursor = &element_array[target_index];
             if (target_index < previous_index) {
                 do {
-                    cursor = JNT_constructMatrix(work, cursor);
+                    x1_cursor = x1_JNT_constructMatrix(work, x1_cursor);
                 } while (work->current_index < previous_index);
             }
         } else {
             while (work->current_index < bound) {
-                cursor = JNT_getVal_staticChain(work, cursor, frame);
+                x1_cursor = x1_JNT_getVal_staticChain(work, x1_cursor, frame);
                 if (work->flags & 4) {
                     break;
                 }
             }
-            filter = JNT_getFilter(work, work->producer);
+            filter = x1_JNT_getFilter(work, work->producer);
             if (filter != 0) {
                 filter(work, element_array, 0);
             }
-            JNT_setInterrupt(work, work->producer);
+            x1_JNT_setInterrupt(work, work->producer);
             previous_index = work->current_index;
             work->current_index = target_index;
-            cursor = &element_array[target_index];
+            x1_cursor = &element_array[target_index];
             if (target_index < previous_index) {
                 do {
-                    cursor = JNT_constructMatrix(work, cursor);
+                    x1_cursor = x1_JNT_constructMatrix(work, x1_cursor);
                 } while (work->current_index < previous_index);
             }
         }
         bound = work->hair_id_source->channel_limit;
         while (work->current_index < bound) {
-            cursor = JNT_getStaticVal2(work, cursor);
+            x1_cursor = x1_JNT_getStaticVal2(work, x1_cursor);
             if (work->flags & 4) {
                 break;
             }
@@ -200,18 +200,18 @@ JntStaticChannel *JC_face(JntWork *work, JntStaticChannel *elements, JcChain *ch
 
     work->flags &= ~0x40;
     if (chain->index == 0) {
-        xglMatrixUnit4s(work->matrix_buffer->elements);
+        x1_xglMatrixUnit4s(work->matrix_buffer->elements);
     }
-    return cursor;
+    return x1_cursor;
 }
 
 /*
  * Builds the joint matrices of one chain into work->matrix_buffer, like JC_face,
  * and returns the element cursor (0 for a null element array or source).
  */
-void *JC_setParent(JntWork *work, JntStaticChannel *elements, const JcChain *chain) {
+void *x1_JC_setParent(JntWork *work, JntStaticChannel *elements, const JcChain *chain) {
     JntStaticChannel *element_array;
-    JntStaticChannel *cursor;
+    JntStaticChannel *x1_cursor;
     const JntMatrix *records;
     JntMatrix *destination;
     JntMatrix *root_destination;
@@ -248,12 +248,12 @@ void *JC_setParent(JntWork *work, JntStaticChannel *elements, const JcChain *cha
 
     chain_length = 0;
     work->flags |= 0x18;
-    cursor = JNT_getElement(element_array, chain->index);
-    if (cursor->type == 2) {
+    x1_cursor = x1_JNT_getElement(element_array, chain->index);
+    if (x1_cursor->type == 2) {
         do {
             chain_length++;
-            cursor = JNT_nextElement(cursor);
-        } while (cursor->type != 4);
+            x1_cursor = x1_JNT_nextElement(x1_cursor);
+        } while (x1_cursor->type != 4);
     }
     flags_after_scan = work->flags;
 
@@ -261,9 +261,9 @@ void *JC_setParent(JntWork *work, JntStaticChannel *elements, const JcChain *cha
     if (flags_after_scan & 0x20) {
 
         bound = chain_length + chain->index + 1;
-        cursor = element_array;
+        x1_cursor = element_array;
         while (work->current_index < bound) {
-            cursor = JNT_getStaticVal2(work, cursor);
+            x1_cursor = x1_JNT_getStaticVal2(work, x1_cursor);
         }
         if (chain->index == 0) {
             source_byte_offset = chain->static_index;
@@ -286,7 +286,7 @@ void *JC_setParent(JntWork *work, JntStaticChannel *elements, const JcChain *cha
 
         bound = work->hair_id_source->channel_limit;
         while (work->current_index < bound) {
-            cursor = JNT_getStaticVal2(work, cursor);
+            x1_cursor = x1_JNT_getStaticVal2(work, x1_cursor);
         }
         if (work->flags & 2) {
             work->current_index = chain->index;
@@ -301,31 +301,31 @@ void *JC_setParent(JntWork *work, JntStaticChannel *elements, const JcChain *cha
                 }
             }
             slot = 0;
-            cursor = &element_array[work->current_index];
-            if (work->current_index < bound && cursor->type != 4) {
+            x1_cursor = &element_array[work->current_index];
+            if (work->current_index < bound && x1_cursor->type != 4) {
                 do {
                     {
                         QuadwordCopyMatrix(((chain->index + slot) * sizeof(JntMatrix)) +
                                                (unsigned int)work->matrix_buffer,
                                            ((chain->static_index + slot) * sizeof(*records)) + (unsigned int)records);
                     }
-                    cursor = JNT_nextElement(cursor);
+                    x1_cursor = x1_JNT_nextElement(x1_cursor);
                     work->current_index++;
                     slot++;
-                } while (work->current_index < bound && cursor->type != 4);
+                } while (work->current_index < bound && x1_cursor->type != 4);
             }
-            cursor = &element_array[work->current_index];
+            x1_cursor = &element_array[work->current_index];
             interpolate_end = bound;
             while (work->current_index < interpolate_end) {
-                cursor = JNT_interpolate(work, cursor);
+                x1_cursor = x1_JNT_interpolate(work, x1_cursor);
             }
         }
     } else {
         /* Animated path: channels are sampled at the current frame. */
         bound = chain_length + chain->index + 1;
-        cursor = element_array;
+        x1_cursor = element_array;
         while (work->current_index < bound) {
-            cursor = JNT_getVal2(work, cursor, frame);
+            x1_cursor = x1_JNT_getVal2(work, x1_cursor, frame);
         }
         if (chain->index == 0) {
             source_byte_offset = chain->static_index;
@@ -349,14 +349,14 @@ void *JC_setParent(JntWork *work, JntStaticChannel *elements, const JcChain *cha
         bound = work->hair_id_source->primary_id + work->hair_id_source->secondary_id;
         if (work->attribute_key == work->requested_attribute_key) {
             while (work->current_index < bound) {
-                cursor = JNT_getVal2(work, cursor, frame);
+                x1_cursor = x1_JNT_getVal2(work, x1_cursor, frame);
                 if (work->flags & 4) {
                     break;
                 }
             }
         } else {
             while (work->current_index < bound) {
-                cursor = JNT_getVal_HOGE2(work, cursor, frame);
+                x1_cursor = x1_JNT_getVal_HOGE2(work, x1_cursor, frame);
                 if (work->flags & 4) {
                     break;
                 }
@@ -364,7 +364,7 @@ void *JC_setParent(JntWork *work, JntStaticChannel *elements, const JcChain *cha
         }
         bound = work->hair_id_source->channel_limit;
         while (work->current_index < bound) {
-            cursor = JNT_getStaticVal2(work, cursor);
+            x1_cursor = x1_JNT_getStaticVal2(work, x1_cursor);
             if (work->flags & 4) {
                 break;
             }
@@ -382,8 +382,8 @@ void *JC_setParent(JntWork *work, JntStaticChannel *elements, const JcChain *cha
                 }
             }
             slot = 0;
-            cursor = &element_array[work->current_index];
-            if (work->current_index < bound && cursor->type != 4) {
+            x1_cursor = &element_array[work->current_index];
+            if (work->current_index < bound && x1_cursor->type != 4) {
                 do {
                     {
                         QuadwordCopyMatrix(((chain->index + slot) * sizeof(JntMatrix)) +
@@ -391,31 +391,31 @@ void *JC_setParent(JntWork *work, JntStaticChannel *elements, const JcChain *cha
                                            ((chain->static_index + slot) * sizeof(*records)) + (unsigned int)records);
                     }
                     slot++;
-                    cursor = JNT_nextElement(cursor);
+                    x1_cursor = x1_JNT_nextElement(x1_cursor);
                     work->current_index++;
-                } while (work->current_index < bound && cursor->type != 4);
+                } while (work->current_index < bound && x1_cursor->type != 4);
             }
-            cursor = &element_array[work->current_index];
+            x1_cursor = &element_array[work->current_index];
             interpolate_end = bound;
             while (work->current_index < interpolate_end) {
-                cursor = JNT_interpolate(work, cursor);
+                x1_cursor = x1_JNT_interpolate(work, x1_cursor);
             }
         }
     }
     work->flags &= ~0x40;
     if (chain->index == 0) {
-        xglMatrixUnit4s(work->matrix_buffer->elements);
+        x1_xglMatrixUnit4s(work->matrix_buffer->elements);
     }
-    return cursor;
+    return x1_cursor;
 }
 
 /*
  * Variant of JC_setParent that copies each matrix through copyMatrix. Returns
  * the element cursor (0 for a null element array or source).
  */
-JntStaticChannel *JC_setParent2(JntWork *work, JntStaticChannel *elements, JcChain *chain) {
+JntStaticChannel *x1_JC_setParent2(JntWork *work, JntStaticChannel *elements, JcChain *chain) {
     JntStaticChannel *element_array;
-    JntStaticChannel *cursor;
+    JntStaticChannel *x1_cursor;
     JntMatrix *matrix_buffer;
     const JntMatrix *records;
     JntMatrix *destination;
@@ -449,20 +449,20 @@ JntStaticChannel *JC_setParent2(JntWork *work, JntStaticChannel *elements, JcCha
 
     chain_length = 0;
     work->flags |= 0x18;
-    cursor = JNT_getElement(element_array, chain->index);
-    if (cursor->type == 2) {
+    x1_cursor = x1_JNT_getElement(element_array, chain->index);
+    if (x1_cursor->type == 2) {
         do {
             chain_length++;
-            cursor = JNT_nextElement(cursor);
-        } while (cursor->type != 4);
+            x1_cursor = x1_JNT_nextElement(x1_cursor);
+        } while (x1_cursor->type != 4);
     }
     /* Flag 0x20 selects the static-value path; otherwise the animated path below. */
     if (work->flags & 0x20) {
 
         bound = chain_length + chain->index + 1;
-        cursor = element_array;
+        x1_cursor = element_array;
         while (work->current_index < bound) {
-            cursor = JNT_getStaticVal2(work, cursor);
+            x1_cursor = x1_JNT_getStaticVal2(work, x1_cursor);
         }
         if (chain->index == 0) {
             JntMatrix *row_base = work->matrix_buffer;
@@ -480,7 +480,7 @@ JntStaticChannel *JC_setParent2(JntWork *work, JntStaticChannel *elements, JcCha
         }
         bound = work->hair_id_source->channel_limit;
         while (work->current_index < bound) {
-            cursor = JNT_getStaticVal2(work, cursor);
+            x1_cursor = x1_JNT_getStaticVal2(work, x1_cursor);
         }
         if (work->flags & 2) {
             work->current_index = chain->index;
@@ -490,27 +490,27 @@ JntStaticChannel *JC_setParent2(JntWork *work, JntStaticChannel *elements, JcCha
                 previous_destination = &work->matrix_buffer[chain->index - 1];
                 copyMatrix(previous_destination, &records[chain->static_index]);
             }
-            cursor = &element_array[work->current_index];
+            x1_cursor = &element_array[work->current_index];
             slot = 0;
-            if (work->current_index < bound && cursor->type != 4) {
+            if (work->current_index < bound && x1_cursor->type != 4) {
                 do {
                     copyMatrix(&work->matrix_buffer[chain->index + slot], &records[chain->static_index + slot]);
-                    cursor = JNT_nextElement(cursor);
+                    x1_cursor = x1_JNT_nextElement(x1_cursor);
                     slot++;
                     work->current_index++;
-                } while (work->current_index < bound && cursor->type != 4);
+                } while (work->current_index < bound && x1_cursor->type != 4);
             }
-            cursor = &element_array[work->current_index];
+            x1_cursor = &element_array[work->current_index];
             while (bound > work->current_index) {
-                cursor = JNT_interpolate(work, cursor);
+                x1_cursor = x1_JNT_interpolate(work, x1_cursor);
             }
         }
     } else {
         /* Animated path: channels are sampled at the current frame. */
         bound = chain_length + chain->index + 1;
-        cursor = element_array;
+        x1_cursor = element_array;
         while (work->current_index < bound) {
-            cursor = JNT_getVal2(work, cursor, frame);
+            x1_cursor = x1_JNT_getVal2(work, x1_cursor, frame);
         }
         if (chain->index == 0) {
             JntMatrix *row_base = work->matrix_buffer;
@@ -529,14 +529,14 @@ JntStaticChannel *JC_setParent2(JntWork *work, JntStaticChannel *elements, JcCha
         bound = work->hair_id_source->primary_id + work->hair_id_source->secondary_id;
         if (work->attribute_key == work->requested_attribute_key) {
             while (work->current_index < bound) {
-                cursor = JNT_getVal2(work, cursor, frame);
+                x1_cursor = x1_JNT_getVal2(work, x1_cursor, frame);
                 if (work->flags & 4) {
                     break;
                 }
             }
         } else {
             while (work->current_index < bound) {
-                cursor = JNT_getVal_HOGE2(work, cursor, frame);
+                x1_cursor = x1_JNT_getVal_HOGE2(work, x1_cursor, frame);
                 if (work->flags & 4) {
                     break;
                 }
@@ -544,7 +544,7 @@ JntStaticChannel *JC_setParent2(JntWork *work, JntStaticChannel *elements, JcCha
         }
         bound = work->hair_id_source->channel_limit;
         while (work->current_index < bound) {
-            cursor = JNT_getStaticVal2(work, cursor);
+            x1_cursor = x1_JNT_getStaticVal2(work, x1_cursor);
             if (work->flags & 4) {
                 break;
             }
@@ -557,27 +557,27 @@ JntStaticChannel *JC_setParent2(JntWork *work, JntStaticChannel *elements, JcCha
                 previous_destination = &work->matrix_buffer[chain->index - 1];
                 copyMatrix(previous_destination, &records[chain->static_index]);
             }
-            cursor = &element_array[work->current_index];
+            x1_cursor = &element_array[work->current_index];
             slot = 0;
-            if (work->current_index < bound && cursor->type != 4) {
+            if (work->current_index < bound && x1_cursor->type != 4) {
                 do {
                     copyMatrix(&work->matrix_buffer[chain->index + slot], &records[chain->static_index + slot]);
                     slot++;
-                    cursor = JNT_nextElement(cursor);
+                    x1_cursor = x1_JNT_nextElement(x1_cursor);
                     work->current_index++;
-                } while (work->current_index < bound && cursor->type != 4);
+                } while (work->current_index < bound && x1_cursor->type != 4);
             }
-            cursor = &element_array[work->current_index];
+            x1_cursor = &element_array[work->current_index];
             while (work->current_index < bound) {
-                cursor = JNT_interpolate(work, cursor);
+                x1_cursor = x1_JNT_interpolate(work, x1_cursor);
             }
         }
     }
     work->flags &= ~0x40;
     if (chain->index == 0) {
-        xglMatrixUnit4s(work->matrix_buffer->elements);
+        x1_xglMatrixUnit4s(work->matrix_buffer->elements);
     }
-    return cursor;
+    return x1_cursor;
 }
 
 static inline void copyJointMatrix(JntMatrix *destination, const JntMatrix *source) {
@@ -592,9 +592,9 @@ static inline void copyChainSlot(JntWork *work, const JcChain *chain, const JntM
  * Copies the static joint matrices of one chain into work->matrix_buffer and
  * returns the element cursor (0 for a null element).
  */
-void *JC_copyChain(JntWork *work, void *element, JcChain *chain) {
+void *x1_JC_copyChain(JntWork *work, void *element, JcChain *chain) {
     const JntMatrix *records = *chain->source;
-    void *cursor;
+    void *x1_cursor;
     unsigned int flags_after_element;
     int bound;
     unsigned int slot;
@@ -605,37 +605,37 @@ void *JC_copyChain(JntWork *work, void *element, JcChain *chain) {
         return 0;
     }
     work->flags |= 0x18;
-    JNT_getElement(element, chain->index);
+    x1_JNT_getElement(element, chain->index);
     flags_after_element = work->flags;
-    cursor = element;
+    x1_cursor = element;
 
     if (flags_after_element & 0x20) {
         bound = chain->index + 1;
         while (work->current_index < bound)
-            cursor = JNT_getStaticVal2(work, cursor);
+            x1_cursor = x1_JNT_getStaticVal2(work, x1_cursor);
         bound = work->hair_id_source->channel_limit;
         slot = 0;
         copyJointMatrix(&work->matrix_buffer[0], &records[0]);
         while (work->current_index < bound) {
             copyChainSlot(work, chain, records, slot);
-            cursor = JNT_nextElement(cursor);
+            x1_cursor = x1_JNT_nextElement(x1_cursor);
             slot++;
             work->current_index++;
         }
     } else {
         bound = chain->index + 1;
         while (work->current_index < bound)
-            cursor = JNT_getStaticVal2(work, cursor);
+            x1_cursor = x1_JNT_getStaticVal2(work, x1_cursor);
         copyJointMatrix(&work->matrix_buffer[0], &records[0]);
         bound = work->hair_id_source->channel_limit;
         slot = 0;
         while (work->current_index < bound) {
             copyChainSlot(work, chain, records, slot);
-            cursor = JNT_nextElement(cursor);
+            x1_cursor = x1_JNT_nextElement(x1_cursor);
             slot++;
             work->current_index++;
         }
     }
     work->flags &= ~0x40;
-    return cursor;
+    return x1_cursor;
 }

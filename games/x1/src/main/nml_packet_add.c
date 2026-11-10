@@ -79,7 +79,7 @@ typedef union NmlAttributeCursor {
 struct NmlAttributePacket {
     unsigned char unmodeled_00[0x20];
     u32 limit;
-    NmlAttributeCursor cursor;
+    NmlAttributeCursor x1_cursor;
 };
 
 typedef struct NmlPixelTestPacket {
@@ -159,11 +159,11 @@ typedef struct NmlPartsWorkingScratch {
 
 extern const u32 PacketSizeNewVu1MicroCode[];
 extern const u8 PacketDataNewVu1MicroCode[];
-extern GameLoopStateWords GameLoopState;
-extern const float inReflRotYStep;
-extern int g_aSubWindow[4];
-extern int g_nGsEntry;
-extern NmlZbufRenderState sRender;
+extern GameLoopStateWords x1_GameLoopState;
+extern const float x1_inReflRotYStep;
+extern int x1_g_aSubWindow[4];
+extern int x1_g_nGsEntry;
+extern NmlZbufRenderState x1_sRender;
 extern const u8 NewVu1EnvGsKick[];
 extern const u8 NewVu1GsKick[];
 extern const u8 NewVu1ProGsKick[];
@@ -190,26 +190,26 @@ extern const u32 PacketSizeNewVu1ProMicroCode[];
 extern const u32 PacketSizeNewVu1AddMicroCode[];
 extern const u32 PacketSizeNewVu1AddEnvMicroCode[];
 extern const u32 PacketSizeNewVu1DropMicroCode[];
-extern const float alphaLimitHigh;
-extern const float alphaLimitLow;
-extern const float vectorLengthHigh;
-extern const float vectorLengthLow;
-extern const float previousVectorLengthHigh;
-extern const float previousVectorLengthLow;
-extern float circleRadiusScale;
-extern const float circleHeightOffset;
-extern const NmlCircleOffsetTable circleXOffsetTable;
-extern const NmlCircleOffsetTable circleZOffsetTable;
+extern const float x1_alphaLimitHigh;
+extern const float x1_alphaLimitLow;
+extern const float x1_vectorLengthHigh;
+extern const float x1_vectorLengthLow;
+extern const float x1_previousVectorLengthHigh;
+extern const float x1_previousVectorLengthLow;
+extern float x1_circleRadiusScale;
+extern const float x1_circleHeightOffset;
+extern const NmlCircleOffsetTable x1_circleXOffsetTable;
+extern const NmlCircleOffsetTable x1_circleZOffsetTable;
 
 /* One VIF unpack value passed to sceVif1PkAddUpkData128 by value. */
 extern void sceVif1PkAddUpkData128(XglPacket *packet, Quadword data);
 extern void *memcpy(void *destination, const void *source, unsigned int count);
 extern int sceVif1PkSize(XglPacket *packet);
 
-void nmlPacketAddPixelTestPacket(int first_address, u64 first_value, u64 first_test, int second_address,
+void x1_nmlPacketAddPixelTestPacket(int first_address, u64 first_value, u64 first_test, int second_address,
                                  u64 second_value, u64 second_test);
 
-extern void sceGsSetDefLoadImage(XglLoadImage *image, short address, short width, short psm, short x, short y, short w,
+extern void sceGsSetDefLoadImage(XglLoadImage *x1_image, short address, short width, short psm, short x, short y, short w,
                                  short h);
 
 extern void sceVif1PkOpenDirectCode(XglPacket *packet, int mode);
@@ -217,7 +217,7 @@ extern void sceVif1PkOpenDirectCode(XglPacket *packet, int mode);
 extern void sceVif1PkAddDirectDataN(XglPacket *packet, const void *data, int count);
 
 extern void sceVif1PkCloseDirectCode(XglPacket *packet);
-extern void xglPacketTextureTrans(const void *texture);
+extern void x1_xglPacketTextureTrans(const void *texture);
 static void nmlPacketTextureTrans(LayoutStore *model);
 static int s_nPixelTestType;
 
@@ -243,9 +243,9 @@ static float s_inReflRotX = 0.0f;
 
 static float s_inReflRotY = 0.0f;
 
-const char eye_name[8] = "eye";
+const char x1_eye_name[8] = "eye";
 
-const char lenz_name[8] = "lenz";
+const char x1_lenz_name[8] = "lenz";
 
 static u32 s_aUcodeEnvAdrZbuf[12] = {1456U, 1456U, 1456U,  1456U,  6032U,  6032U,
                                      6032U, 6032U, 10320U, 10320U, 10320U, 10320U};
@@ -326,17 +326,17 @@ static UcodeTableRow s_aUcodeTbl[6] = {
  * at [2 * count + 2] and its register address at [2 * count + 3]. Some writers
  * store the data as two 32-bit words.
  */
-GsTag g_aGsTag[162] = {{0}};
+GsTag x1_g_aGsTag[162] = {{0}};
 
-RssdWorkFlags RssdWork = {0};
+RssdWorkFlags x1_RssdWork = {0};
 
-char RssdStrWork[32] = {0};
+char x1_RssdStrWork[32] = {0};
 
-const char nmlEmptyName[4] = "";
+const char x1_nmlEmptyName[4] = "";
 
 static int s_nLightPara;
 
-struct NmlStealthDescriptor s_aStealthDat[10] = {
+struct NmlStealthDescriptor x1_s_aStealthDat[10] = {
     {.firstJoint = 9,
      .secondJoint = 12,
      .unmodeled_08 = {0, 0, 0, 0},
@@ -428,7 +428,7 @@ struct NmlStealthDescriptor s_aStealthDat[10] = {
      .secondExtension = 0.15000000596046448f,
      .longitudinalStretch = {1.0f, 0.89999997615814209f, 0.69999998807907104f, 0.0f}}};
 
-struct NmlStealthDescriptor s_inStealthUnitDat = {
+struct NmlStealthDescriptor x1_s_inStealthUnitDat = {
     .firstJoint = 10000,
     .secondJoint = 10000,
     .unmodeled_08 = {0, 0, 0, 0},
@@ -439,7 +439,7 @@ struct NmlStealthDescriptor s_inStealthUnitDat = {
     .secondExtension = 0.0f,
     .longitudinalStretch = {1.0f, 0.94999998807907104f, 0.89999997615814209f, 0.60000002384185791f}};
 
-char __ps2_klibinfo__[16] = "PsIIlibkernl2420";
+char x1___ps2_klibinfo__[16] = "PsIIlibkernl2420";
 
 static NmlPacketData128 s_inLc0[4];
 
@@ -453,14 +453,14 @@ static inline void nmlPacketSelectLighting(LayoutStore *model, const u32 *materi
 }
 
 static inline void nmlPacketAppendGsWords(u32 address, u32 high, u32 low) {
-    g_aGsTag[g_nGsEntry * 2 + 2].words[0] = low;
-    g_aGsTag[g_nGsEntry * 2 + 2].words[1] = high;
-    g_aGsTag[g_nGsEntry++ * 2 + 3].value = address;
+    x1_g_aGsTag[x1_g_nGsEntry * 2 + 2].words[0] = low;
+    x1_g_aGsTag[x1_g_nGsEntry * 2 + 2].words[1] = high;
+    x1_g_aGsTag[x1_g_nGsEntry++ * 2 + 3].value = address;
 }
 
 static inline void nmlPacketAppendGsValue(u32 address, const u64 *value) {
-    g_aGsTag[g_nGsEntry * 2 + 2].value = *value;
-    g_aGsTag[g_nGsEntry++ * 2 + 3].value = address;
+    x1_g_aGsTag[x1_g_nGsEntry * 2 + 2].value = *value;
+    x1_g_aGsTag[x1_g_nGsEntry++ * 2 + 3].value = address;
 }
 
 static inline void nmlPacketAppendGsFields(u32 address, u32 high, const u32 *low) {
@@ -539,7 +539,7 @@ static inline void nmlPacketSetPixelBlend(LayoutStore *model, int pixel_type, fl
         s_nPixelTestType = pixel_type;
         nmlPacketAppendGsWords(NML_GS_REG_TEST_1, 0, (u32)test_value);
         nmlPacketAppendGsValue(NML_GS_REG_ALPHA_2, &blend_value);
-        nmlPacketAddPixelTestPacket(NML_GS_REG_TEST_1, test_value, NML_GS_TEST_ZGEQUAL, NML_GS_REG_ALPHA_1,
+        x1_nmlPacketAddPixelTestPacket(NML_GS_REG_TEST_1, test_value, NML_GS_TEST_ZGEQUAL, NML_GS_REG_ALPHA_1,
                                     *(u64 *)&model->fields.alpha, blend_value);
     }
 }
@@ -717,19 +717,19 @@ static void _CurSetMatrix(Matrix4 matrix) {
  * Uploads the queued GS writes to VU1, starts the kick microprogram for the current
  * program type and waits for it to finish. Clears the queue.
  */
-void nmlPacketAddGsFlush(void) {
+void x1_nmlPacketAddGsFlush(void) {
     XglPacket *packet;
 
-    packet = xglPacketGetCurrent();
+    packet = x1_xglPacketGetCurrent();
     s_pPacket.sdk = packet;
-    if (g_nGsEntry > 0) {
-        g_aGsTag[0].words[1] = NML_GIF_NREG_1;
-        g_aGsTag[1].words[0] = NML_GIF_REG_AD;
-        g_aGsTag[0].words[0] = g_nGsEntry + NML_GIF_EOP;
-        g_aGsTag[1].words[1] = 0;
+    if (x1_g_nGsEntry > 0) {
+        x1_g_aGsTag[0].words[1] = NML_GIF_NREG_1;
+        x1_g_aGsTag[1].words[0] = NML_GIF_REG_AD;
+        x1_g_aGsTag[0].words[0] = x1_g_nGsEntry + NML_GIF_EOP;
+        x1_g_aGsTag[1].words[1] = 0;
         sceVif1PkCnt(s_pPacket.sdk, 0);
         sceVif1PkOpenUpkCode(s_pPacket.sdk, NML_VU1_GS_TAGS, VIF_UNPACK_V4_32, 1, 1);
-        sceVif1PkAddUpkData128N(s_pPacket.sdk, g_aGsTag, g_nGsEntry + 1);
+        sceVif1PkAddUpkData128N(s_pPacket.sdk, x1_g_aGsTag, x1_g_nGsEntry + 1);
         sceVif1PkCloseUpkCode(s_pPacket.sdk);
         switch (s_nProgType) {
         case NML_UCODE_DROP: sceVif1PkAddCode(s_pPacket.sdk, ((u32)NewVu1DropGsKick >> 3) | VIF_CODE_MSCAL); break;
@@ -741,28 +741,28 @@ void nmlPacketAddGsFlush(void) {
         case NML_UCODE_TEX_ENV: sceVif1PkAddCode(s_pPacket.sdk, ((u32)NewVu1TexEnvGsKick >> 3) | VIF_CODE_MSCAL); break;
         }
         sceVif1PkAddCode(s_pPacket.sdk, 0x17000000);
-        nmlPacketAddWaitMicrocode();
+        x1_nmlPacketAddWaitMicrocode();
     }
-    g_nGsEntry = 0;
+    x1_g_nGsEntry = 0;
 }
 
 /*
  * Same as nmlPacketAddGsFlush with the wide kick programs. Waits for the microcode
  * before the upload.
  */
-void nmlPacketAddGsFlushWide(void) {
-    XglPacket *packet = xglPacketGetCurrent();
+void x1_nmlPacketAddGsFlushWide(void) {
+    XglPacket *packet = x1_xglPacketGetCurrent();
 
     s_pPacket.sdk = packet;
-    if (g_nGsEntry > 0) {
-        g_aGsTag[0].words[1] = NML_GIF_NREG_1;
-        g_aGsTag[1].words[0] = NML_GIF_REG_AD;
-        g_aGsTag[0].words[0] = g_nGsEntry + NML_GIF_EOP;
-        g_aGsTag[1].words[1] = 0;
+    if (x1_g_nGsEntry > 0) {
+        x1_g_aGsTag[0].words[1] = NML_GIF_NREG_1;
+        x1_g_aGsTag[1].words[0] = NML_GIF_REG_AD;
+        x1_g_aGsTag[0].words[0] = x1_g_nGsEntry + NML_GIF_EOP;
+        x1_g_aGsTag[1].words[1] = 0;
         sceVif1PkCnt(s_pPacket.sdk, 0);
-        nmlPacketAddWaitMicrocode();
+        x1_nmlPacketAddWaitMicrocode();
         sceVif1PkOpenUpkCode(s_pPacket.sdk, NML_VU1_WIDE_GS_TAGS, VIF_UNPACK_V4_32, 1, 1);
-        sceVif1PkAddUpkData128N(s_pPacket.sdk, g_aGsTag, g_nGsEntry + 1);
+        sceVif1PkAddUpkData128N(s_pPacket.sdk, x1_g_aGsTag, x1_g_nGsEntry + 1);
         sceVif1PkCloseUpkCode(s_pPacket.sdk);
         switch (s_nProgType) {
         case NML_UCODE_DROP: sceVif1PkAddCode(s_pPacket.sdk, ((u32)NewVu1DropGsKickWide >> 3) | VIF_CODE_MSCAL); break;
@@ -780,23 +780,23 @@ void nmlPacketAddGsFlushWide(void) {
             break;
         }
         sceVif1PkAddCode(s_pPacket.sdk, 0x17000000);
-        nmlPacketAddWaitMicrocode();
+        x1_nmlPacketAddWaitMicrocode();
     }
-    g_nGsEntry = 0;
+    x1_g_nGsEntry = 0;
 }
 
 /*
  * Uploads the reflection parameters for `material`: its texture registers as a GS tag list,
  * then the reflection alpha.
  */
-void nmlPacketAddReflectParam(const NmlModelBlock *material, const LayoutStore *model) {
+void x1_nmlPacketAddReflectParam(const NmlModelBlock *material, const LayoutStore *model) {
     NmlCurrentPacket *current_packet = &s_pPacket;
     NmlReflectionPacketTag tags[5];
     float reflection_alpha;
 
-    s_pPacket.sdk = xglPacketGetCurrent();
+    s_pPacket.sdk = x1_xglPacketGetCurrent();
     reflection_alpha = model->fields.reflTransparency;
-    if ((model->fields.render_status & NML_RENDER_FACE_MODEL) && (strstr(material->name, eye_name) != 0))
+    if ((model->fields.render_status & NML_RENDER_FACE_MODEL) && (strstr(material->name, x1_eye_name) != 0))
         reflection_alpha = 2.0f;
     sceVif1PkCnt(current_packet->sdk, 0);
 
@@ -806,8 +806,8 @@ void nmlPacketAddReflectParam(const NmlModelBlock *material, const LayoutStore *
     tags[0].words[3] = 0;
     tags[1].halves[0] = 0;
     tags[1].halves[1] = NML_GS_REG_TEXFLUSH;
-    tags[2].words[0] = material->textureParameters[0].buffer + (sRender.texture_buffer_base << 5);
-    tags[2].words[1] = material->textureParameters[0].width + (sRender.texture_buffer_base << 10);
+    tags[2].words[0] = material->textureParameters[0].buffer + (x1_sRender.texture_buffer_base << 5);
+    tags[2].words[1] = material->textureParameters[0].width + (x1_sRender.texture_buffer_base << 10);
     tags[2].halves[1] = NML_GS_REG_TEX0_1;
     tags[3].words[0] = material->textureParameters[1].buffer;
     tags[3].words[1] = material->textureParameters[1].width;
@@ -819,8 +819,8 @@ void nmlPacketAddReflectParam(const NmlModelBlock *material, const LayoutStore *
     sceVif1PkAddUpkData128N(current_packet->sdk, tags, 5);
     sceVif1PkCloseUpkCode(current_packet->sdk);
 
-    tags[2].words[0] = material->textureParameters[3].buffer + (sRender.texture_buffer_base << 5);
-    tags[2].words[1] = material->textureParameters[3].width + (sRender.texture_buffer_base << 10);
+    tags[2].words[0] = material->textureParameters[3].buffer + (x1_sRender.texture_buffer_base << 5);
+    tags[2].words[1] = material->textureParameters[3].width + (x1_sRender.texture_buffer_base << 10);
     tags[3].words[0] = material->textureParameters[4].buffer;
     tags[3].words[1] = material->textureParameters[4].width;
     tags[4].words[0] = material->textureParameters[5].buffer;
@@ -849,10 +849,10 @@ void nmlPacketAddReflectParam(const NmlModelBlock *material, const LayoutStore *
  * Starts a transform microcode pass: selects the plain program, resets the cached state,
  * advances the reflection rotation, uploads an identity matrix and resets the light parameters.
  */
-void nmlPacketAddTransMicrocodeInit(void) {
+void x1_nmlPacketAddTransMicrocodeInit(void) {
     Matrix4 matrix;
     NmlCurrentPacket selected;
-    XglPacket *packet = xglPacketGetCurrent();
+    XglPacket *packet = x1_xglPacketGetCurrent();
 
     selected.sdk = packet;
     s_pPacket = selected;
@@ -864,10 +864,10 @@ void nmlPacketAddTransMicrocodeInit(void) {
     s_pModelCache = 0;
     s_nModelParts = 0;
     s_pLightLayout = 0;
-    s_inReflRotX = xglSin(s_inReflRotY);
-    if (!(GameLoopState[4] & 1))
-        s_inReflRotY += inReflRotYStep;
-    xglMatrixUnit(matrix);
+    s_inReflRotX = x1_xglSin(s_inReflRotY);
+    if (!(x1_GameLoopState[4] & 1))
+        s_inReflRotY += x1_inReflRotYStep;
+    x1_xglMatrixUnit(matrix);
     selected = s_pPacket;
     sceVif1PkCnt(selected.sdk, 0);
     selected = s_pPacket;
@@ -886,12 +886,12 @@ void nmlPacketAddTransMicrocodeInit(void) {
  * Selects the transform microprogram for the material's render status and flags. Loads its
  * reference data unless it is already the current program.
  */
-void nmlPacketAddTransMicrocode(const NmlModelBlock *material, const LayoutStore *model) {
+void x1_nmlPacketAddTransMicrocode(const NmlModelBlock *material, const LayoutStore *model) {
     NmlCurrentPacket selected;
     u32 status;
     int program_type;
 
-    selected.sdk = xglPacketGetCurrent();
+    selected.sdk = x1_xglPacketGetCurrent();
     s_pPacket = selected;
     status = model->fields.render_status;
     /* Pick the program from the render status, then from the material flags. */
@@ -987,9 +987,9 @@ void nmlPacketAddTransMicrocode(const NmlModelBlock *material, const LayoutStore
 }
 
 /* Uploads the camera's screen offset and screen scale to VU1. */
-void nmlPacketAddScreen(const StudioCamera *camera) {
+void x1_nmlPacketAddScreen(const StudioCamera *camera) {
     NmlPacketData128 translation;
-    XglPacket *packet = xglPacketGetCurrent();
+    XglPacket *packet = x1_xglPacketGetCurrent();
 
     s_pPacket.sdk = packet;
     sceVif1PkCnt(packet, 0);
@@ -997,7 +997,7 @@ void nmlPacketAddScreen(const StudioCamera *camera) {
      * below is an ordinary native-TI argument load. */
     QuadwordCopy(&translation, &camera->screenOffset);
     translation.lanes[3] = 0.0f;
-    if ((sRender.texture_buffer_base << 5) != 0x3800)
+    if ((x1_sRender.texture_buffer_base << 5) != 0x3800)
         translation.lanes[3] = 3.1415927f;
     sceVif1PkOpenUpkCode(s_pPacket.sdk, NML_VU1_SCREEN_OFFSET, VIF_UNPACK_V4_32, 1, 1);
     sceVif1PkAddUpkData128(s_pPacket.sdk, translation.quad);
@@ -1013,11 +1013,11 @@ void nmlPacketAddScreen(const StudioCamera *camera) {
  * Uploads two GS register writes to VU1 in two passes: the first carries the test values,
  * the second the real values, both with their register addresses.
  */
-void nmlPacketAddPixelTestPacket(int first_address, u64 first_value, u64 first_test, int second_address,
+void x1_nmlPacketAddPixelTestPacket(int first_address, u64 first_value, u64 first_test, int second_address,
                                  u64 second_value, u64 second_test) {
     NmlPixelTestPacket packet;
     NmlCurrentPacket selected;
-    selected.sdk = xglPacketGetCurrent();
+    selected.sdk = x1_xglPacketGetCurrent();
     s_pPacket = selected;
     sceVif1PkCnt(selected.sdk, 0);
     packet.first_value = first_test;
@@ -1046,9 +1046,9 @@ void nmlPacketAddPixelTestPacket(int first_address, u64 first_value, u64 first_t
     sceVif1PkCloseUpkCode(selected.sdk);
 }
 
-void nmlPacketAddWaitMicrocode(void) {
+void x1_nmlPacketAddWaitMicrocode(void) {
     NmlCurrentPacket selected;
-    selected.sdk = xglPacketGetCurrent();
+    selected.sdk = x1_xglPacketGetCurrent();
     s_pPacket = selected;
     sceVif1PkCnt(selected.sdk, 0);
     selected = s_pPacket;
@@ -1059,7 +1059,7 @@ void nmlPacketAddWaitMicrocode(void) {
  * Uploads one material block: material parameters, the alpha tag and its limit flags,
  * alpha options, the ProReal or model data, and the light parameters when the material uses them.
  */
-void nmlPacketAddBlockMaterial(NmlModelBlock *material, LayoutStore *model, int use_base_alpha, int view_index) {
+void x1_nmlPacketAddBlockMaterial(NmlModelBlock *material, LayoutStore *model, int use_base_alpha, int view_index) {
     NmlCurrentPacket selected;
     NmlPacketData128 material_tag;
     NmlPacketData128 axis_symmetry;
@@ -1071,7 +1071,7 @@ void nmlPacketAddBlockMaterial(NmlModelBlock *material, LayoutStore *model, int 
     proreal = model->fields.proreal;
     if (model->fields.prorealOverride != 0)
         proreal = model->fields.prorealOverride;
-    selected.sdk = xglPacketGetCurrent();
+    selected.sdk = x1_xglPacketGetCurrent();
     s_pPacket = selected;
     sceVif1PkCnt(selected.sdk, 0);
 
@@ -1104,25 +1104,25 @@ void nmlPacketAddBlockMaterial(NmlModelBlock *material, LayoutStore *model, int 
     if (view_index != model->fields.window)
         material_alpha = model->fields.viewportAlpha[view_index];
     if ((model->fields.render_status & NML_RENDER_FACE_MODEL) &&
-        ((strstr(material->name, lenz_name) != 0) || (strstr(material->name, eye_name) != 0)))
+        ((strstr(material->name, x1_lenz_name) != 0) || (strstr(material->name, x1_eye_name) != 0)))
         material_alpha = model->fields.specialBlockAlpha;
 
     /* Material tag: alpha tag, alpha value, and the limit flag in words[2]. */
     material_tag_data->words[0] = material->alphaTag;
     material_tag.lanes[1] = material_alpha;
     material_tag_data->words[2] = 0;
-    if ((alphaLimitHigh < model->fields.alphaLimit) || (model->fields.alphaLimit < alphaLimitLow))
+    if ((x1_alphaLimitHigh < model->fields.alphaLimit) || (model->fields.alphaLimit < x1_alphaLimitLow))
         material_tag_data->words[2] = 1;
 
-    xglVectorLength(&vector_length, &model->fields.weightedMatrices[material->partId].rows[0]);
-    if ((vectorLengthHigh < vector_length) || (vector_length < vectorLengthLow))
+    x1_xglVectorLength(&vector_length, &model->fields.weightedMatrices[material->partId].rows[0]);
+    if ((x1_vectorLengthHigh < vector_length) || (vector_length < x1_vectorLengthLow))
         material_tag_data->words[2] = 1;
 
     if (material->flags & 1) {
         const Vector4 *previous_block = &model->fields.weightedMatrices[material->matrixIndices[1] - 1].rows[0];
 
-        xglVectorLength(&vector_length, previous_block);
-        if ((previousVectorLengthHigh < vector_length) || (vector_length < previousVectorLengthLow))
+        x1_xglVectorLength(&vector_length, previous_block);
+        if ((x1_previousVectorLengthHigh < vector_length) || (vector_length < x1_previousVectorLengthLow))
             material_tag_data->words[2] = 1;
     }
 
@@ -1189,7 +1189,7 @@ void nmlPacketAddBlockMaterial(NmlModelBlock *material, LayoutStore *model, int 
  * Projects four points around the circle through the camera, builds the GS records that
  * draw the circle texture and flushes them to VU1.
  */
-void nmlPacketMakeCircleTexture(LayoutStore *model, StudioCamera *camera) {
+void x1_nmlPacketMakeCircleTexture(LayoutStore *model, StudioCamera *camera) {
     NmlCircleScratchpad *scratch = (NmlCircleScratchpad *)SCRATCHPAD_BASE;
     NmlCircleVector *transform = (NmlCircleVector *)(SCRATCHPAD_BASE + 0x40);
     float radius_scale;
@@ -1203,8 +1203,8 @@ void nmlPacketMakeCircleTexture(LayoutStore *model, StudioCamera *camera) {
     int second_clip_flags;
     int third_clip_flags;
 
-    x_offsets = circleXOffsetTable;
-    z_offsets = circleZOffsetTable;
+    x_offsets = x1_circleXOffsetTable;
+    z_offsets = x1_circleZOffsetTable;
 
     matrix = transform->lanes;
 
@@ -1219,12 +1219,12 @@ void nmlPacketMakeCircleTexture(LayoutStore *model, StudioCamera *camera) {
     matrix[9] = 1.0f;
     matrix[10] = 1.0f;
     matrix[12] = 1.0f;
-    radius_scale = circleRadiusScale;
+    radius_scale = x1_circleRadiusScale;
     matrix[13] = 1.0f;
 
     _CurSetViewScaleTrans(&camera->screenScale, &camera->screenOffset);
     _CurSetMatrix(camera->viewMatrix);
-    height_offset = circleHeightOffset;
+    height_offset = x1_circleHeightOffset;
 
     /* Project the four circle points through the camera. */
     for (i = 0; i < 4;) {
@@ -1251,7 +1251,7 @@ void nmlPacketMakeCircleTexture(LayoutStore *model, StudioCamera *camera) {
 
     /* GS records 0-18: the state, then each point's colour, ST and position. */
     nmlCircleSetGsRecord(nmlCircleGsRecord(0), NML_GS_REG_TEXFLUSH, 0);
-    texture_base = sRender.texture_buffer_base << 5;
+    texture_base = x1_sRender.texture_buffer_base << 5;
     nmlCircleSetGsRecord(nmlCircleGsRecord(1), NML_GS_REG_TEX0_1, nmlCircleMakeTextureParameter(texture_base));
     nmlCircleSetGsRecord(nmlCircleGsRecord(2), NML_GS_REG_TEX1_1, 0x60);
     nmlCircleSetGsRecord(nmlCircleGsRecord(3), NML_GS_REG_TEST_1, 0x71001);
@@ -1301,28 +1301,28 @@ void nmlPacketMakeCircleTexture(LayoutStore *model, StudioCamera *camera) {
                                    ((u64)scratch->projected[3].words[2] << 32),
                                &scratch->projected[3].words[3], third_clip_flags, second_clip_flags);
 
-    g_nGsEntry = 0;
+    x1_g_nGsEntry = 0;
     {
         int remaining;
-        NmlCircleGsRecord *cursor = (NmlCircleGsRecord *)NML_SCRATCH_GS_RECORDS;
+        NmlCircleGsRecord *x1_cursor = (NmlCircleGsRecord *)NML_SCRATCH_GS_RECORDS;
 
         /* Append the 19 records in order. */
         for (remaining = 18; remaining >= 0; remaining--) {
-            nmlPacketAppendGsValue(cursor->address.words[0], &cursor->value.value);
-            cursor++;
+            nmlPacketAppendGsValue(x1_cursor->address.words[0], &x1_cursor->value.value);
+            x1_cursor++;
         }
     }
-    nmlPacketAddGsFlushWide();
+    x1_nmlPacketAddGsFlushWide();
 }
 
 /*
  * Uploads the circle texture: a 64x64 8-bit index image, a 16x16 32-bit image after it,
  * and a copy of the palette.
  */
-void nmlPacketSendCircleTexture(const void *indices, const void *palette) {
-    XglLoadImage image;
+void x1_nmlPacketSendCircleTexture(const void *indices, const void *palette) {
+    XglLoadImage x1_image;
     NmlCurrentPacket selected;
-    XglPacket *packet = xglPacketGetCurrent();
+    XglPacket *packet = x1_xglPacketGetCurrent();
     u8 *palette_copy;
 
     selected.sdk = packet;
@@ -1330,27 +1330,27 @@ void nmlPacketSendCircleTexture(const void *indices, const void *palette) {
     sceVif1PkCnt(packet, 0);
     selected = s_pPacket;
     sceVif1PkAddCode(selected.sdk, VIF_CODE_FLUSH);
-    sceGsSetDefLoadImage(&image, sRender.texture_buffer_base << 5, 1, NML_GS_PSMT8, 0, 0, 64, 64);
-    image.giftag |= NML_GIF_EOP;
+    sceGsSetDefLoadImage(&x1_image, x1_sRender.texture_buffer_base << 5, 1, NML_GS_PSMT8, 0, 0, 64, 64);
+    x1_image.giftag |= NML_GIF_EOP;
     selected = s_pPacket;
     sceVif1PkOpenDirectCode(selected.sdk, 0);
     selected = s_pPacket;
-    sceVif1PkAddDirectDataN(selected.sdk, &image, 5);
+    sceVif1PkAddDirectDataN(selected.sdk, &x1_image, 5);
     selected = s_pPacket;
     sceVif1PkCloseDirectCode(selected.sdk);
     selected = s_pPacket;
     sceVif1PkRef(selected.sdk, indices, 258, 0, 0, 0);
     selected = s_pPacket;
     sceVif1PkCnt(selected.sdk, 0);
-    sceGsSetDefLoadImage(&image, (sRender.texture_buffer_base << 5) + 128, 1, NML_GS_PSMCT32, 0, 0, 16, 16);
-    image.giftag |= NML_GIF_EOP;
+    sceGsSetDefLoadImage(&x1_image, (x1_sRender.texture_buffer_base << 5) + 128, 1, NML_GS_PSMCT32, 0, 0, 16, 16);
+    x1_image.giftag |= NML_GIF_EOP;
     selected = s_pPacket;
     sceVif1PkOpenDirectCode(selected.sdk, 0);
     selected = s_pPacket;
-    sceVif1PkAddDirectDataN(selected.sdk, &image, 5);
+    sceVif1PkAddDirectDataN(selected.sdk, &x1_image, 5);
     selected = s_pPacket;
     sceVif1PkCloseDirectCode(selected.sdk);
-    palette_copy = nmlPacketSetAttributeData16N(palette, 66);
+    palette_copy = x1_nmlPacketSetAttributeData16N(palette, 66);
     selected = s_pPacket;
     sceVif1PkRef(selected.sdk, palette_copy, 66, 0, 0, 0);
 }
@@ -1360,7 +1360,7 @@ void nmlPacketSendCircleTexture(const void *indices, const void *palette) {
  * with its image descriptor and pixel data.
  */
 static void nmlPacketTextureTrans(LayoutStore *model) {
-    XglLoadImage image;
+    XglLoadImage x1_image;
     NmlCurrentPacket selected;
     NmlModel *resource;
     NmlTextureResourceSet *set;
@@ -1368,7 +1368,7 @@ static void nmlPacketTextureTrans(LayoutStore *model) {
     const u32 *offset;
     int index;
 
-    selected.sdk = xglPacketGetCurrent();
+    selected.sdk = x1_xglPacketGetCurrent();
     s_pPacket = selected;
     resource = model->fields.model;
     if (resource->textureSetOffset == 0)
@@ -1388,15 +1388,15 @@ static void nmlPacketTextureTrans(LayoutStore *model) {
         sceVif1PkCnt(selected.sdk, 0);
         selected = s_pPacket;
         sceVif1PkAddCode(selected.sdk, VIF_CODE_FLUSH);
-        address = sRender.texture_buffer_base << 5;
+        address = x1_sRender.texture_buffer_base << 5;
         address += entry->vram_offset;
-        sceGsSetDefLoadImage(&image, (short)address, entry->buffer_width, entry->psm, 0, 0, entry->width,
+        sceGsSetDefLoadImage(&x1_image, (short)address, entry->buffer_width, entry->psm, 0, 0, entry->width,
                              entry->height);
-        image.giftag |= NML_GIF_EOP;
+        x1_image.giftag |= NML_GIF_EOP;
         selected = s_pPacket;
         sceVif1PkOpenDirectCode(selected.sdk, 0);
         selected = s_pPacket;
-        sceVif1PkAddDirectDataN(selected.sdk, &image, 5);
+        sceVif1PkAddDirectDataN(selected.sdk, &x1_image, 5);
         selected = s_pPacket;
         sceVif1PkCloseDirectCode(selected.sdk);
         /* Pixel bytes follow the fixed image descriptor. */
@@ -1405,11 +1405,11 @@ static void nmlPacketTextureTrans(LayoutStore *model) {
     }
 }
 
-void nmlPacketClrTextureCache(void) {
+void x1_nmlPacketClrTextureCache(void) {
     s_pCacheTexture = 0;
 }
 
-void nmlPacketClrModelCache(void) {
+void x1_nmlPacketClrModelCache(void) {
     s_pMatrixCache = 0;
     s_pModelCache = 0;
     s_pModelLayout = 0;
@@ -1420,7 +1420,7 @@ void nmlPacketClrModelCache(void) {
  * Uploads the model's texture unless it is already the cached one. Returns nonzero when the
  * packet is too full.
  */
-int nmlPacketAddTexture(LayoutStore *model) {
+int x1_nmlPacketAddTexture(LayoutStore *model) {
     NmlProRealParam *proreal = model->fields.proreal;
     NmlCurrentPacket selected;
     XglPacket *packet;
@@ -1430,13 +1430,13 @@ int nmlPacketAddTexture(LayoutStore *model) {
 
     if (model->fields.prorealOverride)
         proreal = model->fields.prorealOverride;
-    packet = xglPacketGetCurrent();
+    packet = x1_xglPacketGetCurrent();
     selected.sdk = packet;
     s_pPacket = selected;
     size = sceVif1PkSize(packet);
     selected = s_pPacket;
     packet = selected.sdk;
-    if (size * 0x10u + (packet->limit - (u32)packet->cursor) + NML_PACKET_SLACK > NML_PACKET_SIZE_LIMIT)
+    if (size * 0x10u + (packet->limit - (u32)packet->x1_cursor) + NML_PACKET_SLACK > NML_PACKET_SIZE_LIMIT)
         return 1;
 
     /* ProReal models take their texture from the ProReal parameters. */
@@ -1446,7 +1446,7 @@ int nmlPacketAddTexture(LayoutStore *model) {
         cached_texture = s_pCacheTexture;
         if (texture && cached_texture != texture) {
             s_pCacheTexture = texture;
-            xglPacketTextureTrans(texture);
+            x1_xglPacketTextureTrans(texture);
             selected = s_pPacket;
             packet = selected.sdk;
         }
@@ -1464,7 +1464,7 @@ int nmlPacketAddTexture(LayoutStore *model) {
             if (texture && s_pCacheTexture != texture) {
                 const void *const *texture_slot = &model->fields.texture;
                 s_pCacheTexture = texture;
-                xglPacketTextureTrans(*texture_slot);
+                x1_xglPacketTextureTrans(*texture_slot);
                 selected = s_pPacket;
                 packet = selected.sdk;
             }
@@ -1474,7 +1474,7 @@ int nmlPacketAddTexture(LayoutStore *model) {
     {
         XglPacket *finished_packet = s_pPacket.sdk;
 
-        return size * 0x10u + (finished_packet->limit - (u32)finished_packet->cursor) + NML_PACKET_SLACK >
+        return size * 0x10u + (finished_packet->limit - (u32)finished_packet->x1_cursor) + NML_PACKET_SLACK >
                NML_PACKET_SIZE_LIMIT;
     }
 }
@@ -1483,7 +1483,7 @@ int nmlPacketAddTexture(LayoutStore *model) {
  * Uploads the vertex data, bone matrices, matrices and light data for one model block.
  * Returns nonzero when the packet is too full.
  */
-int nmlPacketAddParts(const NmlModelBlock *block, LayoutStore *model, StudioCamera *camera) {
+int x1_nmlPacketAddParts(const NmlModelBlock *block, LayoutStore *model, StudioCamera *camera) {
     NmlCurrentPacket selected;
     NmlCurrentPacket current;
     XglPacket *packet;
@@ -1504,12 +1504,12 @@ int nmlPacketAddParts(const NmlModelBlock *block, LayoutStore *model, StudioCame
     if (model->fields.prorealOverride != 0)
         proreal = model->fields.prorealOverride;
     resource = model->fields.model;
-    packet = xglPacketGetCurrent();
+    packet = x1_xglPacketGetCurrent();
     current.sdk = packet;
     s_pPacket = current;
     sceVif1PkCnt(packet, 0);
     size = sceVif1PkSize(s_pPacket.sdk);
-    if (size * 0x10u + (s_pPacket.sdk->limit - (u32)s_pPacket.sdk->cursor) + NML_PACKET_SLACK > NML_PACKET_SIZE_LIMIT)
+    if (size * 0x10u + (s_pPacket.sdk->limit - (u32)s_pPacket.sdk->x1_cursor) + NML_PACKET_SLACK > NML_PACKET_SIZE_LIMIT)
         return 1;
     {
         /* Vertex vectors, for blocks that index their vertices. */
@@ -1575,7 +1575,7 @@ int nmlPacketAddParts(const NmlModelBlock *block, LayoutStore *model, StudioCame
             nmlPartsSetRowW(&matrices.part, homogeneous_w);
 
             if (!(block->flags & 1) && !(block->materialFlags & NML_BLOCK_MATERIAL_NAMED_PARTS)) {
-                xglMatrixInverse(matrices.inverse_part.values, matrices.part.values);
+                x1_xglMatrixInverse(matrices.inverse_part.values, matrices.part.values);
             } else {
                 /* Byte arithmetic with the offset first: the original adds
                  * partCount * 0x40 to the base in that operand order, which
@@ -1625,7 +1625,7 @@ int nmlPacketAddParts(const NmlModelBlock *block, LayoutStore *model, StudioCame
             }
 
             if (model->fields.render_status & NML_RENDER_PROREAL) {
-                xglMatrixMul(&matrices.projected_placement.xgl_matrix, &proreal->projection_transform,
+                x1_xglMatrixMul(&matrices.projected_placement.xgl_matrix, &proreal->projection_transform,
                              &model->fields.place);
                 selected = s_pPacket;
                 sceVif1PkOpenUpkCode(selected.sdk, 0x3ec, VIF_UNPACK_V4_32, 1, 1);
@@ -1677,7 +1677,7 @@ int nmlPacketAddParts(const NmlModelBlock *block, LayoutStore *model, StudioCame
         }
     }
     size = sceVif1PkSize(s_pPacket.sdk);
-    return size * 0x10u + (s_pPacket.sdk->limit - (u32)s_pPacket.sdk->cursor) + NML_PACKET_SLACK >
+    return size * 0x10u + (s_pPacket.sdk->limit - (u32)s_pPacket.sdk->x1_cursor) + NML_PACKET_SLACK >
            NML_PACKET_SIZE_LIMIT;
 }
 
@@ -1685,13 +1685,13 @@ int nmlPacketAddParts(const NmlModelBlock *block, LayoutStore *model, StudioCame
  * Adds the texture GS registers for the material: the ProReal texture registers when the
  * model uses ProReal, otherwise the material's texture parameters when materialFlags bit 0 is set.
  */
-void nmlPacketAddTextureParam(NmlModelBlock *material, LayoutStore *model) {
+void x1_nmlPacketAddTextureParam(NmlModelBlock *material, LayoutStore *model) {
     NmlProRealParam *proreal;
 
     proreal = model->fields.proreal;
     if (model->fields.prorealOverride != 0)
         proreal = model->fields.prorealOverride;
-    s_pPacket.sdk = xglPacketGetCurrent();
+    s_pPacket.sdk = x1_xglPacketGetCurrent();
     if (model->fields.render_status & NML_RENDER_PROREAL) {
         u64 texture_filter = 0x60;
 
@@ -1700,8 +1700,8 @@ void nmlPacketAddTextureParam(NmlModelBlock *material, LayoutStore *model) {
         nmlPacketAppendGsValue(NML_GS_REG_TEX1_1, &texture_filter);
         nmlPacketAppendGsValue(8, &proreal->texture_gs_parameters[1].value);
     } else if (material->materialFlags & 1) {
-        u32 tex0_low = material->textureParameters[0].buffer + (sRender.texture_buffer_base << 5);
-        u32 tex0_high = material->textureParameters[0].width + (sRender.texture_buffer_base << 10);
+        u32 tex0_low = material->textureParameters[0].buffer + (x1_sRender.texture_buffer_base << 5);
+        u32 tex0_high = material->textureParameters[0].width + (x1_sRender.texture_buffer_base << 10);
 
         nmlPacketAppendGsWords(NML_GS_REG_TEXFLUSH, 0, 0);
         nmlPacketAppendGsWords(6, tex0_high, tex0_low);
@@ -1742,10 +1742,10 @@ static int add_exec_prog(NmlModelBlock *material, LayoutStore *model, int progra
         proreal = model->fields.prorealOverride;
 
     if ((model->fields.render_status & NML_RENDER_FACE_MODEL) != 0 &&
-        (strstr(material->name, lenz_name) != 0 || strstr(material->name, eye_name) != 0))
+        (strstr(material->name, x1_lenz_name) != 0 || strstr(material->name, x1_eye_name) != 0))
         eye_material = 1;
 
-    s_pPacket.sdk = xglPacketGetCurrent();
+    s_pPacket.sdk = x1_xglPacketGetCurrent();
     sceVif1PkCnt(s_pPacket.sdk, 0);
 
     /* One case per program family; each picks a slot in its table. */
@@ -1924,36 +1924,36 @@ static int add_exec_prog(NmlModelBlock *material, LayoutStore *model, int progra
  * Adds the material's VU1 program and transform data. Some flag combinations run a second
  * program after waiting for the microcode to finish.
  */
-void nmlPacketAddExecProg(NmlModelBlock *material, LayoutStore *model, int allow_extended_programs,
+void x1_nmlPacketAddExecProg(NmlModelBlock *material, LayoutStore *model, int allow_extended_programs,
                           int add_transform_data) {
     if (add_transform_data) {
         if (!add_exec_prog(material, model, 0))
             return;
-        nmlPacketAddTransData(material);
+        x1_nmlPacketAddTransData(material);
         return;
     }
 
     if ((material->flags & 0x80) || (model->fields.render_status & 0x100)) {
         if (!add_exec_prog(material, model, 1))
             return;
-        nmlPacketAddTransData(material);
+        x1_nmlPacketAddTransData(material);
         return;
     }
 
     if ((material->flags & 0x100) || (model->fields.render_status & 0x200)) {
         if (!add_exec_prog(material, model, 2))
             return;
-        nmlPacketAddTransData(material);
+        x1_nmlPacketAddTransData(material);
         return;
     }
 
     if (material->flags & 0x200) {
         if (add_exec_prog(material, model, 2))
-            nmlPacketAddTransData(material);
-        nmlPacketAddWaitMicrocode();
+            x1_nmlPacketAddTransData(material);
+        x1_nmlPacketAddWaitMicrocode();
         if (!add_exec_prog(material, model, 1))
             return;
-        nmlPacketAddTransData(material);
+        x1_nmlPacketAddTransData(material);
         return;
     }
 
@@ -1961,53 +1961,53 @@ void nmlPacketAddExecProg(NmlModelBlock *material, LayoutStore *model, int allow
         if (model->fields.renderLevel & 0x4) {
             if (!add_exec_prog(material, model, 3))
                 return;
-            nmlPacketAddTransData(material);
+            x1_nmlPacketAddTransData(material);
             return;
         }
 
         if (add_exec_prog(material, model, 5))
-            nmlPacketAddTransData(material);
-        nmlPacketAddWaitMicrocode();
+            x1_nmlPacketAddTransData(material);
+        x1_nmlPacketAddWaitMicrocode();
         if (!add_exec_prog(material, model, 4))
             return;
-        nmlPacketAddTransData(material);
+        x1_nmlPacketAddTransData(material);
         return;
     }
 
     if (!add_exec_prog(material, model, 3))
         return;
-    nmlPacketAddTransData(material);
+    x1_nmlPacketAddTransData(material);
 }
 
-void nmlPacketAddTransData(NmlModelBlock *material) {
+void x1_nmlPacketAddTransData(NmlModelBlock *material) {
     NmlCurrentPacket selected;
 
-    selected.sdk = xglPacketGetCurrent();
+    selected.sdk = x1_xglPacketGetCurrent();
     s_pPacket = selected;
     /* The span starts dataOffset bytes into the block (32-bit EE addresses). */
     sceVif1PkRef(selected.sdk, (void *)(material->dataOffset + (u32)material), material->dataSize / 16, 0, 0, 0);
-    nmlPacketAddWaitMicrocode();
+    x1_nmlPacketAddWaitMicrocode();
 }
 
 /*
  * Copies `size` bytes from `data` into the attribute area of the current packet.
  * Returns the address of the copy.
  */
-u8 *nmlPacketSetAttributeData(const void *data, u32 size) {
+u8 *x1_nmlPacketSetAttributeData(const void *data, u32 size) {
     NmlCurrentPacket selected;
     NmlAttributePacket *packet;
     NmlAttributePacket *current;
 
-    packet = (void *)xglPacketGetCurrent();
+    packet = (void *)x1_xglPacketGetCurrent();
     selected.sdk = (void *)packet;
     s_pPacket = selected;
-    packet->cursor.bytes -= size;
+    packet->x1_cursor.bytes -= size;
     selected = s_pPacket;
     current = selected.attributes;
-    memcpy(current->cursor.bytes, data, size);
+    memcpy(current->x1_cursor.bytes, data, size);
     {
         NmlCurrentPacket finished = s_pPacket;
-        return finished.attributes->cursor.bytes;
+        return finished.attributes->x1_cursor.bytes;
     }
 }
 
@@ -2015,16 +2015,16 @@ u8 *nmlPacketSetAttributeData(const void *data, u32 size) {
  * Reserves one 64-byte attribute record in the current packet, copies four quadwords from
  * `data` into it and returns the record's address.
  */
-u8 *nmlPacketSetAttributeData64(const void *data) {
+u8 *x1_nmlPacketSetAttributeData64(const void *data) {
     NmlAttributePacket *packet;
-    NmlCurrentPacket selected = {xglPacketGetCurrent()};
+    NmlCurrentPacket selected = {x1_xglPacketGetCurrent()};
 
     s_pPacket = selected;
     packet = selected.attributes;
-    packet->cursor.bytes -= 64;
+    packet->x1_cursor.bytes -= 64;
     {
         NmlCurrentPacket allocated = s_pPacket;
-        Quadword *destination = allocated.attributes->cursor.quadwords;
+        Quadword *destination = allocated.attributes->x1_cursor.quadwords;
         const Quadword *source = data;
         /* The original transfers reuse GPR2 for all four aligned quadwords.
          * Address calculation and allocation stay in C; only the copy is the
@@ -2033,7 +2033,7 @@ u8 *nmlPacketSetAttributeData64(const void *data) {
     }
     {
         NmlCurrentPacket finished = s_pPacket;
-        return finished.attributes->cursor.bytes;
+        return finished.attributes->x1_cursor.bytes;
     }
 }
 
@@ -2041,58 +2041,58 @@ u8 *nmlPacketSetAttributeData64(const void *data) {
  * Reserves `count` 64-byte attribute records and copies `count` records from `data`.
  * Returns the start of the reserved block.
  */
-void *nmlPacketSetAttributeData64N(const void *data, int count) {
+void *x1_nmlPacketSetAttributeData64N(const void *data, int count) {
     int remaining;
     XglPacket *packet;
     Quadword *destination;
     const Quadword *source;
 
-    packet = xglPacketGetCurrent();
+    packet = x1_xglPacketGetCurrent();
     s_pPacket.sdk = packet;
     remaining = count;
-    packet->cursor -= count * 64;
-    destination = (Quadword *)s_pPacket.sdk->cursor;
+    packet->x1_cursor -= count * 64;
+    destination = (Quadword *)s_pPacket.sdk->x1_cursor;
     source = data;
     /* One 64-byte attribute record per pass: four quadword copies, then the
      * count, pointer and branch of the original copy loop (delay slot nop). */
     QuadwordCopyMatrixArray(destination, source, remaining);
-    return s_pPacket.sdk->cursor;
+    return s_pPacket.sdk->x1_cursor;
 }
 
 /*
  * Reserves `count` quadwords in the attribute area and copies them from `data`.
  * Returns the start of the reserved block.
  */
-void *nmlPacketSetAttributeData16N(const void *data, int count) {
+void *x1_nmlPacketSetAttributeData16N(const void *data, int count) {
     NmlAttributePacket *packet;
     Quadword *destination;
     const Quadword *source;
     int remaining;
 
-    packet = (void *)xglPacketGetCurrent();
+    packet = (void *)x1_xglPacketGetCurrent();
     s_pPacket.attributes = packet;
     remaining = count;
-    packet->cursor.bytes -= count * 16;
-    destination = s_pPacket.attributes->cursor.quadwords;
+    packet->x1_cursor.bytes -= count * 16;
+    destination = s_pPacket.attributes->x1_cursor.quadwords;
     source = data;
     /* One 16-byte quadword per pass: copy, then the count, pointer and branch
      * of the original copy loop (the delay-slot nop is emitted by GCC). */
     QuadwordCopyArray(destination, source, remaining);
-    return s_pPacket.attributes->cursor.bytes;
+    return s_pPacket.attributes->x1_cursor.bytes;
 }
 
 /* Reserves `count` quadwords in the attribute area without filling them and returns their address. */
-u8 *nmlPacketSetAttributeAlloc16N(u32 count) {
+u8 *x1_nmlPacketSetAttributeAlloc16N(u32 count) {
     NmlCurrentPacket selected;
     NmlAttributePacket *packet;
     NmlAttributePacket *current;
 
-    packet = (void *)xglPacketGetCurrent();
+    packet = (void *)x1_xglPacketGetCurrent();
     selected.sdk = (void *)packet;
     s_pPacket = selected;
-    packet->cursor.bytes -= count * 0x10;
+    packet->x1_cursor.bytes -= count * 0x10;
     current = s_pPacket.attributes;
-    return current->cursor.bytes;
+    return current->x1_cursor.bytes;
 }
 
 /*
@@ -2102,7 +2102,7 @@ u8 *nmlPacketSetAttributeAlloc16N(u32 count) {
  * textured. The highlight copy at 0x3f4 drops TME and adds ABE and CTXT, and
  * the reflection copy at 0x3f2 sets TME and clears CTXT again.
  */
-void nmlPacketAddGifTag(NmlModelBlock *material, LayoutStore *model, int alpha_blend) {
+void x1_nmlPacketAddGifTag(NmlModelBlock *material, LayoutStore *model, int alpha_blend) {
     NmlPacketData128 giftag;
     NmlCurrentPacket *current_packet = &s_pPacket;
     u32 flags = model->fields.render_status;
@@ -2111,7 +2111,7 @@ void nmlPacketAddGifTag(NmlModelBlock *material, LayoutStore *model, int alpha_b
     if (flags & NML_RENDER_FOG_CANCEL)
         fog = 0;
 
-    current_packet->sdk = xglPacketGetCurrent();
+    current_packet->sdk = x1_xglPacketGetCurrent();
     sceVif1PkCnt(current_packet->sdk, 0);
     giftag.quad = material->gifTag;
     giftag.words[1] |= (alpha_blend << 21) | (fog << 20);
@@ -2144,11 +2144,11 @@ void nmlPacketAddGifTag(NmlModelBlock *material, LayoutStore *model, int alpha_b
  * and XYZF2 per vertex and EOP set (the microcode fills in NLOOP). `texture`
  * sets the PRIM TME bit and `alpha_blend` the ABE bit.
  */
-void nmlPacketAddGifTagStandard(int texture, int alpha_blend) {
+void x1_nmlPacketAddGifTagStandard(int texture, int alpha_blend) {
     NmlPacketData128 gif_tag;
     NmlCurrentPacket selected;
 
-    selected.sdk = xglPacketGetCurrent();
+    selected.sdk = x1_xglPacketGetCurrent();
     s_pPacket = selected;
     sceVif1PkCnt(selected.sdk, 0);
 
@@ -2168,11 +2168,11 @@ void nmlPacketAddGifTagStandard(int texture, int alpha_blend) {
  * Sends the model's fog color and fog parameters. The color intensity is set from the
  * viewport's fog intensity when that viewport is a sub-window.
  */
-void nmlPacketAddFog(LayoutStore *model, int viewport_index) {
-    s_pPacket.sdk = xglPacketGetCurrent();
+void x1_nmlPacketAddFog(LayoutStore *model, int viewport_index) {
+    s_pPacket.sdk = x1_xglPacketGetCurrent();
     sceVif1PkCnt(s_pPacket.sdk, 0);
 
-    if (g_aSubWindow[viewport_index] != 0)
+    if (x1_g_aSubWindow[viewport_index] != 0)
         model->fields.fogColor.intensity = ((int)(model->fields.fogIntensity[viewport_index] * 255.0f)) << 4;
 
     sceVif1PkOpenUpkCode(s_pPacket.sdk, 998, VIF_UNPACK_V4_32, 1, 1);
@@ -2187,7 +2187,7 @@ void nmlPacketAddFog(LayoutStore *model, int viewport_index) {
  * Queues the GS pixel test and alpha registers for one material. The mode comes from the
  * pixel control flags, the render status and the material's alpha.
  */
-void nmlPacketAddPixelControl(NmlModelBlock *material, LayoutStore *model, u32 pixel_control_flags) {
+void x1_nmlPacketAddPixelControl(NmlModelBlock *material, LayoutStore *model, u32 pixel_control_flags) {
     NmlCurrentPacket selected;
     u16 viewport = pixel_control_flags;
     int pixel_reference = model->fields.pixelAlpha;
@@ -2202,7 +2202,7 @@ void nmlPacketAddPixelControl(NmlModelBlock *material, LayoutStore *model, u32 p
     if (viewport != model->fields.window)
         alpha = model->fields.viewportAlpha[viewport];
     if (model->fields.render_status & NML_RENDER_FACE_MODEL) {
-        if (strstr(material->name, lenz_name) != 0 || strstr(material->name, eye_name) != 0) {
+        if (strstr(material->name, x1_lenz_name) != 0 || strstr(material->name, x1_eye_name) != 0) {
             alpha = model->fields.specialBlockAlpha;
             reflect_alpha = 2.0f;
             special_material = 1;
@@ -2219,7 +2219,7 @@ void nmlPacketAddPixelControl(NmlModelBlock *material, LayoutStore *model, u32 p
         }
     }
 
-    selected.sdk = xglPacketGetCurrent();
+    selected.sdk = x1_xglPacketGetCurrent();
     s_pPacket = selected;
     material_flags = material->materialFlags;
     if (material_flags & NML_BLOCK_MATERIAL_NAMED_PARTS)
@@ -2258,7 +2258,7 @@ void nmlPacketAddPixelControl(NmlModelBlock *material, LayoutStore *model, u32 p
                 nmlPacketAppendGsWords(NML_GS_REG_TEST_1, 0, NML_GS_TEST_ZGEQUAL);
                 blend_mode = NML_GS_ALPHA_FIXED;
                 nmlPacketAppendGsValue(NML_GS_REG_ALPHA_1, &blend_mode);
-                nmlPacketAddPixelTestPacket(NML_GS_REG_TEST_1, NML_GS_TEST_ZGEQUAL, NML_GS_TEST_ZGEQUAL,
+                x1_nmlPacketAddPixelTestPacket(NML_GS_REG_TEST_1, NML_GS_TEST_ZGEQUAL, NML_GS_TEST_ZGEQUAL,
                                             NML_GS_REG_ALPHA_1, *&model->fields.alpha, blend_mode);
             }
         } else {
@@ -2271,21 +2271,21 @@ void nmlPacketAddPixelControl(NmlModelBlock *material, LayoutStore *model, u32 p
 
             pixel_reference = (int)(model->fields.transparency * (float)pixel_reference);
             test_value = nmlPacketMakeGsTest(1, NML_GS_ATST_GEQUAL, pixel_reference, 0, 0, 0, 1, NML_GS_ZTST_GEQUAL);
-            depth_base = sRender.depth_buffer_base;
+            depth_base = x1_sRender.depth_buffer_base;
 
             nmlPacketAppendGsWords(NML_GS_REG_TEST_1, 0, (u32)test_value);
             s_nPixelTestType = 6;
-            nmlPacketAddPixelTestPacket(NML_GS_REG_TEST_1, test_value, NML_GS_TEST_ZGEQUAL + 1, NML_GS_REG_ZBUF_1,
+            x1_nmlPacketAddPixelTestPacket(NML_GS_REG_TEST_1, test_value, NML_GS_TEST_ZGEQUAL + 1, NML_GS_REG_ZBUF_1,
                                         depth_base | NML_GS_ZBUF_PSMZ24, depth_base | (0x8080ULL << 0x11));
         }
     } else if (s_nPixelTestType != 7) {
-        u32 depth_base = sRender.depth_buffer_base;
+        u32 depth_base = x1_sRender.depth_buffer_base;
 
         packed_alpha = nmlPacketMakeGsFixedAlpha((int)(alpha * 128.0f));
         s_nPixelTestType = 7;
         nmlPacketAppendGsWords(NML_GS_REG_TEST_1, 0, NML_GS_TEST_ZGEQUAL);
         nmlPacketAppendGsValue(NML_GS_REG_ALPHA_2, &packed_alpha);
-        nmlPacketAddPixelTestPacket(NML_GS_REG_TEST_1, NML_GS_TEST_ZGEQUAL, NML_GS_TEST_ZGEQUAL, NML_GS_REG_ZBUF_1,
+        x1_nmlPacketAddPixelTestPacket(NML_GS_REG_TEST_1, NML_GS_TEST_ZGEQUAL, NML_GS_TEST_ZGEQUAL, NML_GS_REG_ZBUF_1,
                                     depth_base | NML_GS_ZBUF_PSMZ24, depth_base | (0x8080ULL << 0x11));
     }
 
@@ -2294,9 +2294,9 @@ void nmlPacketAddPixelControl(NmlModelBlock *material, LayoutStore *model, u32 p
 }
 
 /* Sends `size` bytes of direct data to VU1. Returns nonzero when the packet is too full. */
-int nmlPacketDirectData(const void *data, int size) {
-    s_pPacket.sdk = xglPacketGetCurrent();
-    if (sceVif1PkSize(s_pPacket.sdk) * 0x10u + (s_pPacket.sdk->limit - (u32)s_pPacket.sdk->cursor) + NML_PACKET_SLACK >
+int x1_nmlPacketDirectData(const void *data, int size) {
+    s_pPacket.sdk = x1_xglPacketGetCurrent();
+    if (sceVif1PkSize(s_pPacket.sdk) * 0x10u + (s_pPacket.sdk->limit - (u32)s_pPacket.sdk->x1_cursor) + NML_PACKET_SLACK >
         NML_PACKET_SIZE_LIMIT)
         return 1;
 
@@ -2304,15 +2304,15 @@ int nmlPacketDirectData(const void *data, int size) {
     return 0;
 }
 
-void nmlPacketSetCurrent(void) {
-    s_pPacket.sdk = xglPacketGetCurrent();
+void x1_nmlPacketSetCurrent(void) {
+    s_pPacket.sdk = x1_xglPacketGetCurrent();
 }
 
 /*
  * Uploads the reflection rotation matrix for the material: the identity for type 1, or the
  * saved rotation for type 2. Skips the upload when that matrix is already loaded.
  */
-void nmlPacketAddReflRot(const NmlModelBlock *material, const LayoutStore *model) {
+void x1_nmlPacketAddReflRot(const NmlModelBlock *material, const LayoutStore *model) {
     float matrix[4][4];
     int type = 1;
     NmlCurrentPacket selected;
@@ -2320,7 +2320,7 @@ void nmlPacketAddReflRot(const NmlModelBlock *material, const LayoutStore *model
     if ((material->materialFlags & 0x2000u) != 0)
         type = 2;
 
-    selected.sdk = xglPacketGetCurrent();
+    selected.sdk = x1_xglPacketGetCurrent();
     s_pPacket = selected;
 
     if (type != 1) {
@@ -2328,14 +2328,14 @@ void nmlPacketAddReflRot(const NmlModelBlock *material, const LayoutStore *model
             return;
         if (s_nReflRotType == type)
             return;
-        xglMatrixStackUnit();
-        xglMatrixStackRotY(s_inReflRotY);
-        xglMatrixStackRotX(s_inReflRotX);
-        xglMatrixStackSave(matrix);
+        x1_xglMatrixStackUnit();
+        x1_xglMatrixStackRotY(s_inReflRotY);
+        x1_xglMatrixStackRotX(s_inReflRotX);
+        x1_xglMatrixStackSave(matrix);
     } else {
         if (s_nReflRotType == type)
             return;
-        xglMatrixUnit(matrix);
+        x1_xglMatrixUnit(matrix);
     }
 
     selected = s_pPacket;
@@ -2355,16 +2355,16 @@ static inline void nmlScreenClearSetScratch(NmlScreenGsScratchEntry *entry, u32 
 }
 
 static inline void nmlScreenClearAppendGs(u32 address, const u64 *value) {
-    g_aGsTag[g_nGsEntry * 2 + 2].value = *value;
-    g_aGsTag[g_nGsEntry * 2 + 3].value = address;
-    g_nGsEntry++;
+    x1_g_aGsTag[x1_g_nGsEntry * 2 + 2].value = *value;
+    x1_g_aGsTag[x1_g_nGsEntry * 2 + 3].value = address;
+    x1_g_nGsEntry++;
 }
 
 /*
  * Queues the GS state for a full-screen clear (alpha override, depth, pixel test, frame buffer
  * and a sprite spanning the frame) and flushes it.
  */
-void nmlPacketAddScreenClear(void) {
+void x1_nmlPacketAddScreenClear(void) {
     u64 depth_format = NML_GS_ZBUF_PSMZ24;
     NmlScreenGsScratchEntry *scratch;
     NmlScreenGsScratchEntry *alpha_override = (NmlScreenGsScratchEntry *)SCRATCHPAD_BASE;
@@ -2372,7 +2372,7 @@ void nmlPacketAddScreenClear(void) {
     NmlScreenGsScratchEntry *pixel_test = (NmlScreenGsScratchEntry *)(SCRATCHPAD_BASE + 0x20);
     NmlScreenGsScratchEntry *frame_buffer = (NmlScreenGsScratchEntry *)(SCRATCHPAD_BASE + 0x30);
     NmlScreenGsScratchEntry *rgba = (NmlScreenGsScratchEntry *)(SCRATCHPAD_BASE + 0x40);
-    NmlScreenGsScratchEntry *primitive = (NmlScreenGsScratchEntry *)(SCRATCHPAD_BASE + 0x50);
+    NmlScreenGsScratchEntry *x1_primitive = (NmlScreenGsScratchEntry *)(SCRATCHPAD_BASE + 0x50);
     NmlScreenGsScratchEntry *first_corner = (NmlScreenGsScratchEntry *)(SCRATCHPAD_BASE + 0x60);
     NmlScreenGsScratchEntry *last_corner = (NmlScreenGsScratchEntry *)(SCRATCHPAD_BASE + 0x70);
     int remaining;
@@ -2383,143 +2383,143 @@ void nmlPacketAddScreenClear(void) {
     rgba_value = NML_GS_RGBAQ_Q_ONE;
 
     nmlScreenClearSetScratch(alpha_override, NML_GS_REG_FBA_1, 0);
-    nmlScreenClearSetScratch(depth_buffer, NML_GS_REG_ZBUF_1, sRender.depth_buffer_base | depth_format);
+    nmlScreenClearSetScratch(depth_buffer, NML_GS_REG_ZBUF_1, x1_sRender.depth_buffer_base | depth_format);
     nmlScreenClearSetScratch(pixel_test, NML_GS_REG_TEST_1, NML_GS_TEST_ZTE | NML_GS_TEST_ZTST_ALWAYS);
-    frame_width = sRender.frame_width;
+    frame_width = x1_sRender.frame_width;
     nmlScreenClearSetScratch(frame_buffer, NML_GS_REG_FRAME_1,
-                             sRender.display_buffer_base | (u64)((frame_width / 64) * 0x10000) |
-                                 ((u64)sRender.frame_psm << 24));
+                             x1_sRender.display_buffer_base | (u64)((frame_width / 64) * 0x10000) |
+                                 ((u64)x1_sRender.frame_psm << 24));
     nmlScreenClearSetScratch(rgba, NML_GS_REG_RGBAQ, rgba_value);
-    primitive->payload.value = NML_GS_PRIM_SPRITE;
-    primitive->address.value = NML_GS_REG_PRIM;
-    frame_height = sRender.frame_height;
+    x1_primitive->payload.value = NML_GS_PRIM_SPRITE;
+    x1_primitive->address.value = NML_GS_REG_PRIM;
+    frame_height = x1_sRender.frame_height;
     nmlScreenClearSetScratch(first_corner, NML_GS_REG_XYZF2,
                              ((u64)(2048 - frame_width) << 4) | ((u64)(2048 - frame_height) << 20));
     nmlScreenClearSetScratch(last_corner, NML_GS_REG_XYZF2,
                              ((u64)(2048 + frame_width) << 4) | ((u64)(2048 + frame_height) << 20));
     scratch = (NmlScreenGsScratchEntry *)SCRATCHPAD_BASE;
-    g_nGsEntry = 0;
+    x1_g_nGsEntry = 0;
     for (remaining = 7; remaining >= 0; remaining--) {
         nmlScreenClearAppendGs(scratch[0].address.words[0], &scratch[0].payload.value);
         scratch++;
     }
-    nmlPacketAddGsFlushWide();
+    x1_nmlPacketAddGsFlushWide();
 }
 
-void nmlPacketGsInit(void) {
-    g_nGsEntry = 0;
+void x1_nmlPacketGsInit(void) {
+    x1_g_nGsEntry = 0;
 }
 
-void nmlPacketAddGsClamp(u64 clamp) {
-    g_aGsTag[g_nGsEntry * 2 + 2].value = clamp;
-    g_aGsTag[g_nGsEntry * 2 + 3].value = 8;
-    g_nGsEntry++;
+void x1_nmlPacketAddGsClamp(u64 clamp) {
+    x1_g_aGsTag[x1_g_nGsEntry * 2 + 2].value = clamp;
+    x1_g_aGsTag[x1_g_nGsEntry * 2 + 3].value = 8;
+    x1_g_nGsEntry++;
 }
 
-void nmlPacketAddGsPixeltest(u32 pixeltest) {
-    g_aGsTag[g_nGsEntry * 2 + 2].words[0] = pixeltest;
-    g_aGsTag[g_nGsEntry * 2 + 2].words[1] = 0;
-    g_aGsTag[g_nGsEntry * 2 + 3].value = NML_GS_REG_TEST_1;
-    g_nGsEntry++;
+void x1_nmlPacketAddGsPixeltest(u32 pixeltest) {
+    x1_g_aGsTag[x1_g_nGsEntry * 2 + 2].words[0] = pixeltest;
+    x1_g_aGsTag[x1_g_nGsEntry * 2 + 2].words[1] = 0;
+    x1_g_aGsTag[x1_g_nGsEntry * 2 + 3].value = NML_GS_REG_TEST_1;
+    x1_g_nGsEntry++;
 }
 
-void nmlPacketAddGsPixeltest1(u32 pixeltest) {
-    g_aGsTag[g_nGsEntry * 2 + 2].words[0] = pixeltest;
-    g_aGsTag[g_nGsEntry * 2 + 2].words[1] = 0;
-    g_aGsTag[g_nGsEntry * 2 + 3].value = NML_GS_REG_TEST_2;
-    g_nGsEntry++;
+void x1_nmlPacketAddGsPixeltest1(u32 pixeltest) {
+    x1_g_aGsTag[x1_g_nGsEntry * 2 + 2].words[0] = pixeltest;
+    x1_g_aGsTag[x1_g_nGsEntry * 2 + 2].words[1] = 0;
+    x1_g_aGsTag[x1_g_nGsEntry * 2 + 3].value = NML_GS_REG_TEST_2;
+    x1_g_nGsEntry++;
 }
 
-void nmlPacketAddGsZbuf(u32 zbuf) {
-    g_aGsTag[g_nGsEntry * 2 + 2].value = sRender.depth_buffer_base | ((u64)zbuf << 32) | NML_GS_ZBUF_PSMZ24;
-    g_aGsTag[g_nGsEntry * 2 + 3].value = NML_GS_REG_ZBUF_1;
-    g_nGsEntry++;
+void x1_nmlPacketAddGsZbuf(u32 zbuf) {
+    x1_g_aGsTag[x1_g_nGsEntry * 2 + 2].value = x1_sRender.depth_buffer_base | ((u64)zbuf << 32) | NML_GS_ZBUF_PSMZ24;
+    x1_g_aGsTag[x1_g_nGsEntry * 2 + 3].value = NML_GS_REG_ZBUF_1;
+    x1_g_nGsEntry++;
 }
 
-void nmlPacketAddGsZbuf1(u32 zbuf) {
-    g_aGsTag[g_nGsEntry * 2 + 2].value = sRender.depth_buffer_base | ((u64)zbuf << 32) | NML_GS_ZBUF_PSMZ24;
-    g_aGsTag[g_nGsEntry * 2 + 3].value = NML_GS_REG_ZBUF_2;
-    g_nGsEntry++;
+void x1_nmlPacketAddGsZbuf1(u32 zbuf) {
+    x1_g_aGsTag[x1_g_nGsEntry * 2 + 2].value = x1_sRender.depth_buffer_base | ((u64)zbuf << 32) | NML_GS_ZBUF_PSMZ24;
+    x1_g_aGsTag[x1_g_nGsEntry * 2 + 3].value = NML_GS_REG_ZBUF_2;
+    x1_g_nGsEntry++;
 }
 
-void nmlPacketAddGsTexture(void) {
-    g_aGsTag[g_nGsEntry * 2 + 2].words[0] = 0;
-    g_aGsTag[g_nGsEntry * 2 + 2].words[1] = 0;
-    g_aGsTag[g_nGsEntry * 2 + 3].value = NML_GS_REG_TEXFLUSH;
-    g_nGsEntry++;
+void x1_nmlPacketAddGsTexture(void) {
+    x1_g_aGsTag[x1_g_nGsEntry * 2 + 2].words[0] = 0;
+    x1_g_aGsTag[x1_g_nGsEntry * 2 + 2].words[1] = 0;
+    x1_g_aGsTag[x1_g_nGsEntry * 2 + 3].value = NML_GS_REG_TEXFLUSH;
+    x1_g_nGsEntry++;
 }
 
-void nmlPacketAddGsAlpha(u64 alpha) {
-    g_aGsTag[g_nGsEntry * 2 + 2].value = alpha;
-    g_aGsTag[g_nGsEntry * 2 + 3].value = NML_GS_REG_ALPHA_1;
-    g_nGsEntry++;
+void x1_nmlPacketAddGsAlpha(u64 alpha) {
+    x1_g_aGsTag[x1_g_nGsEntry * 2 + 2].value = alpha;
+    x1_g_aGsTag[x1_g_nGsEntry * 2 + 3].value = NML_GS_REG_ALPHA_1;
+    x1_g_nGsEntry++;
 }
 
-void nmlPacketAddGsAlpha1(u64 alpha) {
-    g_aGsTag[g_nGsEntry * 2 + 2].value = alpha;
-    g_aGsTag[g_nGsEntry * 2 + 3].value = NML_GS_REG_ALPHA_2;
-    g_nGsEntry++;
+void x1_nmlPacketAddGsAlpha1(u64 alpha) {
+    x1_g_aGsTag[x1_g_nGsEntry * 2 + 2].value = alpha;
+    x1_g_aGsTag[x1_g_nGsEntry * 2 + 3].value = NML_GS_REG_ALPHA_2;
+    x1_g_nGsEntry++;
 }
 
-void nmlPacketAddGsScissor(u64 scissor) {
-    g_aGsTag[g_nGsEntry * 2 + 2].value = scissor;
-    g_aGsTag[g_nGsEntry * 2 + 3].value = NML_GS_REG_SCISSOR_1;
-    g_nGsEntry++;
+void x1_nmlPacketAddGsScissor(u64 scissor) {
+    x1_g_aGsTag[x1_g_nGsEntry * 2 + 2].value = scissor;
+    x1_g_aGsTag[x1_g_nGsEntry * 2 + 3].value = NML_GS_REG_SCISSOR_1;
+    x1_g_nGsEntry++;
 }
 
-void nmlPacketAddGsScissor1(u64 scissor) {
-    g_aGsTag[g_nGsEntry * 2 + 2].value = scissor;
-    g_aGsTag[g_nGsEntry * 2 + 3].value = NML_GS_REG_SCISSOR_2;
-    g_nGsEntry++;
+void x1_nmlPacketAddGsScissor1(u64 scissor) {
+    x1_g_aGsTag[x1_g_nGsEntry * 2 + 2].value = scissor;
+    x1_g_aGsTag[x1_g_nGsEntry * 2 + 3].value = NML_GS_REG_SCISSOR_2;
+    x1_g_nGsEntry++;
 }
 
-void nmlPacketAddGsFBA(u32 fba) {
-    g_aGsTag[g_nGsEntry * 2 + 2].words[0] = fba != 0;
-    g_aGsTag[g_nGsEntry * 2 + 2].words[1] = 0;
-    g_aGsTag[g_nGsEntry * 2 + 3].value = NML_GS_REG_FBA_1;
-    g_nGsEntry++;
+void x1_nmlPacketAddGsFBA(u32 fba) {
+    x1_g_aGsTag[x1_g_nGsEntry * 2 + 2].words[0] = fba != 0;
+    x1_g_aGsTag[x1_g_nGsEntry * 2 + 2].words[1] = 0;
+    x1_g_aGsTag[x1_g_nGsEntry * 2 + 3].value = NML_GS_REG_FBA_1;
+    x1_g_nGsEntry++;
 }
 
-void nmlPacketAddGsFBA1(u32 fba) {
-    g_aGsTag[g_nGsEntry * 2 + 2].words[0] = fba != 0;
-    g_aGsTag[g_nGsEntry * 2 + 2].words[1] = 0;
-    g_aGsTag[g_nGsEntry * 2 + 3].value = NML_GS_REG_FBA_2;
-    g_nGsEntry++;
+void x1_nmlPacketAddGsFBA1(u32 fba) {
+    x1_g_aGsTag[x1_g_nGsEntry * 2 + 2].words[0] = fba != 0;
+    x1_g_aGsTag[x1_g_nGsEntry * 2 + 2].words[1] = 0;
+    x1_g_aGsTag[x1_g_nGsEntry * 2 + 3].value = NML_GS_REG_FBA_2;
+    x1_g_nGsEntry++;
 }
 
-void nmlPacketAddGsFogCol(const float color[3]) {
+void x1_nmlPacketAddGsFogCol(const float color[3]) {
     u64 red = (u32)color[0];
     u64 green = (u64)(u32)color[1] << 8;
     u64 blue = (u64)(u32)color[2] << 16;
-    int entry = g_nGsEntry * 2;
+    int entry = x1_g_nGsEntry * 2;
 
-    g_aGsTag[entry + 2].words[0] = red | green | blue;
-    g_nGsEntry++;
-    g_aGsTag[entry + 2].words[1] = 0;
-    g_aGsTag[entry + 3].value = NML_GS_REG_FOGCOL;
+    x1_g_aGsTag[entry + 2].words[0] = red | green | blue;
+    x1_g_nGsEntry++;
+    x1_g_aGsTag[entry + 2].words[1] = 0;
+    x1_g_aGsTag[entry + 3].value = NML_GS_REG_FOGCOL;
 }
 
-void nmlPacketAddGsFrame(int frame_base, int frame_mask) {
-    g_aGsTag[g_nGsEntry * 2 + 2].value = (frame_base & 0xffff) | ((u64)(sRender.frame_width / 64) << 16) |
-                                         ((u64)sRender.frame_psm << 24) | ((u64)frame_mask << 32);
-    g_aGsTag[g_nGsEntry * 2 + 3].value = NML_GS_REG_FRAME_1;
-    g_nGsEntry++;
+void x1_nmlPacketAddGsFrame(int frame_base, int frame_mask) {
+    x1_g_aGsTag[x1_g_nGsEntry * 2 + 2].value = (frame_base & 0xffff) | ((u64)(x1_sRender.frame_width / 64) << 16) |
+                                         ((u64)x1_sRender.frame_psm << 24) | ((u64)frame_mask << 32);
+    x1_g_aGsTag[x1_g_nGsEntry * 2 + 3].value = NML_GS_REG_FRAME_1;
+    x1_g_nGsEntry++;
 }
 
-void nmlPacketAddGsFrame1(int frame_base, int frame_mask) {
-    g_aGsTag[g_nGsEntry * 2 + 2].value = (frame_base & 0xffff) | ((u64)(sRender.frame_width / 64) << 16) |
-                                         ((u64)sRender.frame_psm << 24) | ((u64)frame_mask << 32);
-    g_aGsTag[g_nGsEntry * 2 + 3].value = NML_GS_REG_FRAME_2;
-    g_nGsEntry++;
+void x1_nmlPacketAddGsFrame1(int frame_base, int frame_mask) {
+    x1_g_aGsTag[x1_g_nGsEntry * 2 + 2].value = (frame_base & 0xffff) | ((u64)(x1_sRender.frame_width / 64) << 16) |
+                                         ((u64)x1_sRender.frame_psm << 24) | ((u64)frame_mask << 32);
+    x1_g_aGsTag[x1_g_nGsEntry * 2 + 3].value = NML_GS_REG_FRAME_2;
+    x1_g_nGsEntry++;
 }
 
-void nmlPacketAddGsPAbe(u64 pabe) {
-    g_aGsTag[g_nGsEntry * 2 + 2].value = pabe;
-    g_aGsTag[g_nGsEntry * 2 + 3].value = NML_GS_REG_PABE;
-    g_nGsEntry++;
+void x1_nmlPacketAddGsPAbe(u64 pabe) {
+    x1_g_aGsTag[x1_g_nGsEntry * 2 + 2].value = pabe;
+    x1_g_aGsTag[x1_g_nGsEntry * 2 + 3].value = NML_GS_REG_PABE;
+    x1_g_nGsEntry++;
 }
 
-void nmlPacketAddGsPrmode(NmlModelBlock *material) {
+void x1_nmlPacketAddGsPrmode(NmlModelBlock *material) {
     u64 mode;
 
     mode = 72;
@@ -2527,57 +2527,57 @@ void nmlPacketAddGsPrmode(NmlModelBlock *material) {
         mode = 88;
     else if (material->materialFlags & 2)
         mode = 72;
-    g_aGsTag[g_nGsEntry * 2 + 2].value = mode;
-    g_aGsTag[g_nGsEntry * 2 + 3].value = 27;
-    g_nGsEntry++;
+    x1_g_aGsTag[x1_g_nGsEntry * 2 + 2].value = mode;
+    x1_g_aGsTag[x1_g_nGsEntry * 2 + 3].value = 27;
+    x1_g_nGsEntry++;
 }
 
-void nmlPacketAddGsPrmodecont(u64 prmode_control) {
-    g_aGsTag[g_nGsEntry * 2 + 2].value = prmode_control;
-    g_aGsTag[g_nGsEntry * 2 + 3].value = 26;
-    g_nGsEntry++;
+void x1_nmlPacketAddGsPrmodecont(u64 prmode_control) {
+    x1_g_aGsTag[x1_g_nGsEntry * 2 + 2].value = prmode_control;
+    x1_g_aGsTag[x1_g_nGsEntry * 2 + 3].value = 26;
+    x1_g_nGsEntry++;
 }
 
-void packet_gs_entry32(u32 reg, u32 high, u32 low) {
-    g_aGsTag[g_nGsEntry * 2 + 2].words[0] = low;
-    g_aGsTag[g_nGsEntry * 2 + 2].words[1] = high;
-    g_aGsTag[g_nGsEntry++ * 2 + 3].value = reg;
+void x1_packet_gs_entry32(u32 reg, u32 high, u32 low) {
+    x1_g_aGsTag[x1_g_nGsEntry * 2 + 2].words[0] = low;
+    x1_g_aGsTag[x1_g_nGsEntry * 2 + 2].words[1] = high;
+    x1_g_aGsTag[x1_g_nGsEntry++ * 2 + 3].value = reg;
 }
 
-void packet_gs_entry64(u32 reg, const u64 *value) {
-    g_aGsTag[g_nGsEntry * 2 + 2].value = *value;
-    g_aGsTag[g_nGsEntry++ * 2 + 3].value = reg;
+void x1_packet_gs_entry64(u32 reg, const u64 *value) {
+    x1_g_aGsTag[x1_g_nGsEntry * 2 + 2].value = *value;
+    x1_g_aGsTag[x1_g_nGsEntry++ * 2 + 3].value = reg;
 }
 
-void nmlPacketAddGsFba(u64 fba) {
-    g_aGsTag[g_nGsEntry * 2 + 2].value = fba;
-    g_aGsTag[g_nGsEntry * 2 + 3].value = NML_GS_REG_FBA_1;
-    g_nGsEntry++;
+void x1_nmlPacketAddGsFba(u64 fba) {
+    x1_g_aGsTag[x1_g_nGsEntry * 2 + 2].value = fba;
+    x1_g_aGsTag[x1_g_nGsEntry * 2 + 3].value = NML_GS_REG_FBA_1;
+    x1_g_nGsEntry++;
 }
 
 /* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
  * same section. */
-const NmlCircleOffsetTable circleXOffsetTable = {.values = {-1.0f, 1.0f, -1.0f, 1.0f}};
+const NmlCircleOffsetTable x1_circleXOffsetTable = {.values = {-1.0f, 1.0f, -1.0f, 1.0f}};
 
-const NmlCircleOffsetTable circleZOffsetTable = {.values = {-1.0f, -1.0f, 1.0f, 1.0f}};
+const NmlCircleOffsetTable x1_circleZOffsetTable = {.values = {-1.0f, -1.0f, 1.0f, 1.0f}};
 
-const float inReflRotYStep = 0.0099999997764825821f;
+const float x1_inReflRotYStep = 0.0099999997764825821f;
 
-const float alphaLimitHigh = 1.0199999809265137f;
+const float x1_alphaLimitHigh = 1.0199999809265137f;
 
-const float alphaLimitLow = 0.98000001907348633f;
+const float x1_alphaLimitLow = 0.98000001907348633f;
 
-const float vectorLengthHigh = 1.0199999809265137f;
+const float x1_vectorLengthHigh = 1.0199999809265137f;
 
-const float vectorLengthLow = 0.98000001907348633f;
+const float x1_vectorLengthLow = 0.98000001907348633f;
 
-const float previousVectorLengthHigh = 1.0199999809265137f;
+const float x1_previousVectorLengthHigh = 1.0199999809265137f;
 
-const float previousVectorLengthLow = 0.98000001907348633f;
+const float x1_previousVectorLengthLow = 0.98000001907348633f;
 
-float circleRadiusScale = 0.40000000596046448f;
+float x1_circleRadiusScale = 0.40000000596046448f;
 
-const float circleHeightOffset = 0.004999999888241291f;
+const float x1_circleHeightOffset = 0.004999999888241291f;
 
 static int s_nModelParts = 0;
 

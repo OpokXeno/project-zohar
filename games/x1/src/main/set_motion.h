@@ -44,7 +44,7 @@
  * (docs/style.md rule 2) instead of a member of Actor. */
 #define ACTOR_DEFAULT_MOTION_TABLE_OFFSET 0x130
 
-#define ACTOR_DEFAULT_MOTION_TABLE(actor) ((short *)((unsigned char *)(actor) + ACTOR_DEFAULT_MOTION_TABLE_OFFSET))
+#define ACTOR_DEFAULT_MOTION_TABLE(x1_actor) ((short *)((unsigned char *)(x1_actor) + ACTOR_DEFAULT_MOTION_TABLE_OFFSET))
 
 /* The actor's enepc slot number, set by ACT_create when it hands the record
  * out (see the Actor struct comment above). EnemySoundEnd reads it right
@@ -55,7 +55,7 @@
  * documented fallback. */
 #define ACTOR_NUMBER_OFFSET 0x80
 
-#define ACTOR_NUMBER(actor) (((unsigned char *)(actor))[ACTOR_NUMBER_OFFSET])
+#define ACTOR_NUMBER(x1_actor) (((unsigned char *)(x1_actor))[ACTOR_NUMBER_OFFSET])
 
 /* The actor's active sound-effect id, matched against RES_GetEnemySeBank's and
  * RES_GetEnemySeType's own EnemySeBank[].id table entries. EnemySoundEnd reads
@@ -66,7 +66,7 @@
  * docs/style.md rule 2's documented fallback. */
 #define ACTOR_SOUND_EFFECT_ID_OFFSET 0x86
 
-#define ACTOR_SOUND_EFFECT_ID(actor) ((short *)((unsigned char *)(actor) + ACTOR_SOUND_EFFECT_ID_OFFSET))
+#define ACTOR_SOUND_EFFECT_ID(x1_actor) ((short *)((unsigned char *)(x1_actor) + ACTOR_SOUND_EFFECT_ID_OFFSET))
 
 /* The actor's look-at countdown, in frames. Actor_LookAt_Init clears it to 0
  * (`sh $0,0x9EC($4)` at main:0x002d2d2c); Actor_LookAt treats a value below 2
@@ -78,7 +78,7 @@
  * docs/style.md rule 2's documented fallback. */
 #define ACTOR_LOOKAT_TIMER_OFFSET 0x9ec
 
-#define ACTOR_LOOKAT_TIMER(actor) ((short *)((unsigned char *)(actor) + ACTOR_LOOKAT_TIMER_OFFSET))
+#define ACTOR_LOOKAT_TIMER(x1_actor) ((short *)((unsigned char *)(x1_actor) + ACTOR_LOOKAT_TIMER_OFFSET))
 
 /* The actor's look-at target: another `actor` slot index, or -1 for none.
  * Actor_LookAt_Init sets it to -1 (`addiu $2,$0,-1` / `sh $2,0x9EE($4)` at
@@ -88,7 +88,7 @@
  * array's own 0xa70 stride to reach the target's record. */
 #define ACTOR_LOOKAT_TARGET_OFFSET 0x9ee
 
-#define ACTOR_LOOKAT_TARGET(actor) ((short *)((unsigned char *)(actor) + ACTOR_LOOKAT_TARGET_OFFSET))
+#define ACTOR_LOOKAT_TARGET(x1_actor) ((short *)((unsigned char *)(x1_actor) + ACTOR_LOOKAT_TARGET_OFFSET))
 
 struct Actor;
 
@@ -116,8 +116,8 @@ struct Actor;
  */
 typedef struct ActorHead {
     u32 flags;
-    void (*update)(struct Actor *actor);
-    void (*draw)(struct Actor *actor);
+    void (*update)(struct Actor *x1_actor);
+    void (*draw)(struct Actor *x1_actor);
     u32 quadword_alignment_gap;
     Vector4 position;
     Vector4 previous_position;

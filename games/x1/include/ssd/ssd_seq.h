@@ -62,7 +62,7 @@ typedef struct SsdTrackLoop {
     unsigned char unmodeled_01;
     unsigned char start_octave;
     unsigned char escape_octave;
-    unsigned char *start;
+    unsigned char *x1_start;
     unsigned char *escape;
 } SsdTrackLoop;
 
@@ -188,22 +188,22 @@ typedef struct SsdTrackPatchSet {
 } SsdTrackPatchSet;
 
 /* Functions and data used by other translation units. */
-void SsdInitSequence(SsdSequence *sequence);
-void SsdLinkSequence(SsdSequence *sequence);
-int SsdUnlinkSequence(SsdSequence *sequence);
-void SsdDisposeSequenceBuffer(SsdSequence *sequence);
-int SsdGetSeqPlayStatus(int sequence_id);
-void SsdSetSeqMasterTempo(int id, int bpm, int ticks);
-void SsdSetSeqMasterVolume(int id, int volume, int ticks);
-void SsdSetSeqMasterNote(int sequence_id, int note, int duration);
-void SsdSetSeqMasterPanpot(int sequence_id, int pan, int duration);
-void SsdSetSeqMute(int sequence_id, int mute_mask);
-void SsdSetSeqVolumeFader(int sequence_id, int track_index, int volume);
-void SsdSetSeqPatchNumber(int sequence_id, int patch_number);
-void SsdSetTrackPatchSet(int id, const SsdTrackPatchSet *patches);
-void SsdSetSeqSignal(int sequence_id, int signal);
-void SsdSetSeqReverb(SsdSequence *sequence);
-SsdSequence *SsdGetSequencePtr(int sequence_id);
-void SsdStoppingSequence(SsdSequence *sequence);
+void x1_SsdInitSequence(SsdSequence *sequence);
+void x1_SsdLinkSequence(SsdSequence *sequence);
+int x1_SsdUnlinkSequence(SsdSequence *sequence);
+void x1_SsdDisposeSequenceBuffer(SsdSequence *sequence);
+int x1_ssd_SsdGetSeqPlayStatus(int sequence_id);
+void x1_ssd_SsdSetSeqMasterTempo(int id, int bpm, int ticks);
+void x1_ssd_SsdSetSeqMasterVolume(int id, int volume, int ticks);
+void x1_ssd_SsdSetSeqMasterNote(int sequence_id, int note, int duration);
+void x1_ssd_SsdSetSeqMasterPanpot(int sequence_id, int pan, int duration);
+void x1_ssd_SsdSetSeqMute(int sequence_id, int mute_mask);
+void x1_ssd_SsdSetSeqVolumeFader(int sequence_id, int track_index, int volume);
+void x1_ssd_SsdSetSeqPatchNumber(int sequence_id, int patch_number);
+void x1_ssd_SsdSetTrackPatchSet(int id, const SsdTrackPatchSet *patches);
+void x1_ssd_SsdSetSeqSignal(int sequence_id, int signal);
+void x1_SsdSetSeqReverb(SsdSequence *sequence);
+SsdSequence *x1_SsdGetSequencePtr(int sequence_id);
+void x1_SsdStoppingSequence(SsdSequence *sequence);
 
 #endif

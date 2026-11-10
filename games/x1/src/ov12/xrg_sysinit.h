@@ -10,7 +10,7 @@
 
 /* Defined in xrg_sysinit.c: log strings and the source-file tag. */
 extern const char xrg_system_init_log_1[];
-extern const char xrg_system_init_source_file[];
+extern const char x1_xrg_system_init_source_file[];
 extern const char xrg_system_init_log_2[];
 extern const char xrg_system_init_log_3[];
 extern const char xrg_system_init_log_4[];

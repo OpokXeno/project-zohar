@@ -42,23 +42,23 @@ typedef struct RsrcManager {
     u8 unmodeled_14[12];
 } RsrcManager;
 
-void RSRC_inactiveSource(RsrcManager *manager, int source);
-RsrcManager *RSRC_create(void *memory, u32 memory_size, int item_capacity);
-void RSRC_setPrintParam(int index, int length);
-int RSRC_info(RsrcManager *manager, int mode);
-char *RSRC_getDefaultPath(void);
-char *RSRC_setDefaultPath(char *path);
-void RSRC_init(RsrcManager *manager);
-int RSRC_check(RsrcManager *manager, int size);
-void *RSRC_alloc(RsrcManager *manager, u32 size, int key);
-void *RSRC_searchFile(RsrcManager *manager, char *name);
-void RSRC_dispose(RsrcManager *manager, int mode);
-RsrcItem *RSRC_getItemID(RsrcManager *manager, int id);
-RsrcItem *RSRC_getItem2(RsrcManager *manager, u32 key);
-RsrcItem *RSRC_getItem(RsrcManager *manager, void *data);
-void *RSRC_loadFileSub(RsrcManager *manager, char *path, char *file_name);
-void *RSRC_loadFile2(RsrcManager *manager, char *path, char *file_name);
-void *RSRC_loadFile(RsrcManager *manager, char *file_name);
-RsrcItem *RSRC_getDirtyItem(RsrcManager *manager, u32 size);
+void x1_RSRC_inactiveSource(RsrcManager *manager, int source);
+RsrcManager *x1_RSRC_create(void *memory, u32 memory_size, int item_capacity);
+void x1_RSRC_setPrintParam(int index, int length);
+int x1_RSRC_info(RsrcManager *manager, int mode);
+char *x1_RSRC_getDefaultPath(void);
+char *x1_RSRC_setDefaultPath(char *path);
+void x1_RSRC_init(RsrcManager *manager);
+int x1_RSRC_check(RsrcManager *manager, int size);
+void *x1_RSRC_alloc(RsrcManager *manager, u32 size, int key);
+void *x1_RSRC_searchFile(RsrcManager *manager, char *name);
+void x1_RSRC_dispose(RsrcManager *manager, int mode);
+RsrcItem *x1_RSRC_getItemID(RsrcManager *manager, int id);
+RsrcItem *x1_RSRC_getItem2(RsrcManager *manager, u32 key);
+RsrcItem *x1_RSRC_getItem(RsrcManager *manager, void *data);
+void *x1_RSRC_loadFileSub(RsrcManager *manager, char *path, char *file_name);
+void *x1_RSRC_loadFile2(RsrcManager *manager, char *path, char *file_name);
+void *x1_RSRC_loadFile(RsrcManager *manager, char *file_name);
+RsrcItem *x1_RSRC_getDirtyItem(RsrcManager *manager, u32 size);
 
 #endif /* INCLUDE_MAIN_RSRC_H */

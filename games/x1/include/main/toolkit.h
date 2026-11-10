@@ -13,6 +13,6 @@ typedef struct JavaThread {
 } JavaThread;
 
 /* Functions and data used by other translation units. */
-extern void *getPeer_Chr(SceneObject java_character);
+extern void *x1_getPeer_Chr(SceneObject java_character);
 
 #endif /* INCLUDE_MAIN_TOOLKIT_H */

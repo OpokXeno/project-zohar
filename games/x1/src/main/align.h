@@ -8,6 +8,6 @@
 #include "shared.h"
 #include "main/xgl_2.h"
 
-void alignXAxisEuler(const Vector4 *direction, Vector4 *euler);
+void x1_alignXAxisEuler(const Vector4 *direction, Vector4 *euler);
 
 #endif

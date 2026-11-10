@@ -12,16 +12,16 @@ typedef struct RgGeomGroup {
 } RgGeomGroup;
 
 /* Functions and data used by other translation units. */
-RgGeomGroup *CreateRgGeomGroup(void);
-void DisposeRgGeomGroup(RgGeomGroup *pGroup);
-RgGeom *RgGeomGroupCreatePoint(RgGeomGroup *pGroup, void *parent);
-RgGeomBall *RgGeomGroupCreateBall(RgGeomGroup *pGroup, void *parent);
+RgGeomGroup *x1_CreateRgGeomGroup(void);
+void x1_DisposeRgGeomGroup(RgGeomGroup *pGroup);
+RgGeom *x1_RgGeomGroupCreatePoint(RgGeomGroup *pGroup, void *parent);
+RgGeomBall *x1_RgGeomGroupCreateBall(RgGeomGroup *pGroup, void *parent);
 /* RgGeomGroupCreateRobot is defined void but its caller rg_player.c uses the
  * returned geometry, so rg_player.c declares the pointer return itself. */
-RgGeom *RgGeomGroupCreatePoly(RgGeomGroup *pGroup, void *parent, RgColiData *coliData);
-RgGeom *RgGeomGroupCreateTray(RgGeomGroup *pGroup, void *parent);
-RgGeom *RgGeomGroupCreatePiller(RgGeomGroup *pGroup, void *parent);
-void RgGeomGroupDisposeElm(RgGeomGroup *pGroup, RgGeom *pElm);
-void RgGeomGroupDebugDisp(RgGeomGroup *pGroup);
+RgGeom *x1_RgGeomGroupCreatePoly(RgGeomGroup *pGroup, void *parent, RgColiData *coliData);
+RgGeom *x1_RgGeomGroupCreateTray(RgGeomGroup *pGroup, void *parent);
+RgGeom *x1_RgGeomGroupCreatePiller(RgGeomGroup *pGroup, void *parent);
+void x1_RgGeomGroupDisposeElm(RgGeomGroup *pGroup, RgGeom *pElm);
+void x1_RgGeomGroupDebugDisp(RgGeomGroup *pGroup);
 
 #endif /* INCLUDE_OV12_RG_GEOM_GROUP_H */

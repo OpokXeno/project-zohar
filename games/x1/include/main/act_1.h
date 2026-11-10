@@ -193,15 +193,15 @@ typedef struct ActorMenuControl {
     AlignedVector4 position; /* +0x100 */
     unsigned char unmodeled_50[0x10];
     float transparency;                            /* +0x120: menu draw progress */
-    void (*drawTypeFunction)(struct Actor *actor); /* +0x124 */
+    void (*drawTypeFunction)(struct Actor *x1_actor); /* +0x124 */
     int initialMotionId;                           /* +0x128: selected before opening the unit actor */
     unsigned char unmodeled_6C[4];
 } ActorMenuControl;
 
 typedef struct Actor {
     u32 flags;                           /* +0x00 */
-    void (*update)(struct Actor *actor); /* +0x04 */
-    void (*draw)(struct Actor *actor);   /* +0x08 */
+    void (*update)(struct Actor *x1_actor); /* +0x04 */
+    void (*draw)(struct Actor *x1_actor);   /* +0x08 */
     u32 quadword_alignment_gap;          /* +0x0c */
     AlignedVector4 position;             /* +0x10 */
     Vector4 previous_position;           /* +0x20 */
@@ -341,21 +341,21 @@ typedef struct Actor {
     unsigned char unmodeled_a64[0xa70 - 0xa64];
 } Actor;
 
-void ACT_init(void);
-void ACT_dispose(Actor *self);
-void ACT_dispose2(Actor *self, int quick);
-int ACT_allocMatrix(Actor *self, int count);
-Actor *ACT_create(int slot, int id);
-void ACT_draw(void);
+void x1_ACT_init(void);
+void x1_ACT_dispose(Actor *self);
+void x1_ACT_dispose2(Actor *self, int quick);
+int x1_ACT_allocMatrix(Actor *self, int count);
+Actor *x1_ACT_create(int slot, int id);
+void x1_ACT_draw(void);
 
 /* The 11 consecutive resource pointers at Actor +0x8d0, modelResource first
  * (ACT_init clears them and ACT_info prints each non-null one by index). */
-#define ACTOR_RESOURCES(actor) (&(actor)->modelResource)
+#define ACTOR_RESOURCES(x1_actor) (&(x1_actor)->modelResource)
 #define ACTOR_RESOURCE_COUNT 11
 
 /* The Java argument copy area of a Chr peer, +0xc0..+0x4bf (the bytes of the
  * gap above locator_flags and up to java_object). */
-#define ACTOR_ARGS(actor) ((unsigned char *)(actor) + 0xc0)
+#define ACTOR_ARGS(x1_actor) ((unsigned char *)(x1_actor) + 0xc0)
 
 /* Number of entries of the global `actor` array. */
 #define ACTOR_COUNT 64
@@ -397,8 +397,8 @@ void ACT_draw(void);
 #define ACTOR_TRANSLUCENT_ALPHA 0x48
 
 /* Functions and data used by other translation units. */
-void ACT_init(void);
-void ACT_matrixInit(void);
-void ACT_update(void);
+void x1_ACT_init(void);
+void x1_ACT_matrixInit(void);
+void x1_ACT_update(void);
 
 #endif /* INCLUDE_MAIN_ACT_1_H */

@@ -29,7 +29,7 @@ struct XglPacket {
      * argument at +0x00 and +0x04, and xglPacketInit passes it each entry's
      * buffer base (0x00c00000 and 0x00e00000).
      */
-    u32 start;
+    u32 x1_start;
     /*
      * +0x08 and +0x0c: xglPrimAddGifTagDirect (main 0x00222c00 lw v0,8(s0);
      * main 0x00222c0c lw v0,0xc(s0)) tests both for non-zero to decide
@@ -62,7 +62,7 @@ struct XglPacket {
      * and 0x00238fe0-0x00238ff4),
      * which is why the member is byte-addressed instead of scaled.
      */
-    u8 *cursor;
+    u8 *x1_cursor;
 };
 
 /* The entry list starts at entryOffset and contains count records. */
@@ -72,7 +72,7 @@ typedef struct XglTextureTransSet {
     u32 entryOffset;
 } XglTextureTransSet;
 
-extern XglPacket *xglPacketGetCurrent(void);
+extern XglPacket *x1_xglPacketGetCurrent(void);
 
 /* VIFcodes. */
 #define VIF_CODE_FLUSHE 0x11000000

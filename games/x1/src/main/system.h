@@ -11,8 +11,8 @@
 /* Native argument/result slots: main/tu226, src/main/init_vm.c. */
 
 extern char tmpString[];
-extern const char systemFloatFormat[];
+extern const char x1_systemFloatFormat[];
 
 extern char *strncpy(char *destination, const char *source, unsigned int length);
-extern int JNI_getRegister(int register_index);
+extern int x1_JNI_getRegister(int register_index);
 #endif

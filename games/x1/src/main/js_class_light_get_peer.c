@@ -29,16 +29,16 @@ typedef struct {
     JsLightColor color[3];
 } JsClassLight;
 
-extern char jsClassLightGetPeerLightClassName[];
+extern char x1_jsClassLightGetPeerLightClassName[];
 
-extern void initLight2(void);
+extern void x1_initLight2(void);
 
-char jsClassLightGetPeerLightClassName[8] = "light";
+char x1_jsClassLightGetPeerLightClassName[8] = "light";
 
 /* Returns the light class name for identifier -1, or 0 for any other identifier. */
-void *JS_classLight_getPeer(int identifier) {
+void *x1_JS_classLight_getPeer(int identifier) {
     if (identifier == -1)
-        return jsClassLightGetPeerLightClassName;
+        return x1_jsClassLightGetPeerLightClassName;
     return 0;
 }
 
@@ -47,14 +47,14 @@ void *JS_classLight_getPeer(int identifier) {
  * integer components from 0..255 when color_mode says so, then calls initLight2. Returns 1 for an
  * unknown light_type, else 0.
  */
-int JS_classLight_setColor(void *peer) {
+int x1_JS_classLight_setColor(void *peer) {
     StudioLight *studio;
     Vector4 *destination;
     int light_type;
     JsClassLight *light;
 
     light = peer;
-    xglStudioGetLight(&studio);
+    x1_xglStudioGetLight(&studio);
     light_type = light->light_type;
     if (light_type == JS_LIGHT_AMBIENT)
         destination = &studio->ambient_color;
@@ -72,7 +72,7 @@ int JS_classLight_setColor(void *peer) {
         destination->y = light->color[1].real;
         destination->z = light->color[2].real;
     }
-    initLight2();
+    x1_initLight2();
     return 0;
 }
 
@@ -80,14 +80,14 @@ int JS_classLight_setColor(void *peer) {
  * Sets the direction of the directional light the peer selects from its three float components,
  * then calls initLight2. Returns 1 for an unknown light_type, else 0.
  */
-int JS_classLight_setDirection2(void *peer) {
+int x1_JS_classLight_setDirection2(void *peer) {
     StudioLight *studio;
     Vector4 *destination;
     int light_type;
     JsClassLight *light;
 
     light = peer;
-    xglStudioGetLight(&studio);
+    x1_xglStudioGetLight(&studio);
     light_type = light->light_type;
     if ((unsigned int)(light_type - 1) < JS_LIGHT_COUNT)
         destination = &studio->lights[light_type - 1].direction;
@@ -97,6 +97,6 @@ int JS_classLight_setDirection2(void *peer) {
     destination->x = light->color[0].real;
     destination->y = light->color[1].real;
     destination->z = light->color[2].real;
-    initLight2();
+    x1_initLight2();
     return 0;
 }

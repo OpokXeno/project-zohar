@@ -12,28 +12,28 @@
 #define RG_FONT_DEFAULT_RGB 0x80
 #define RG_FONT_DEFAULT_ALPHA 0x7F
 
-const char fontSourcePath[] = "../rg_font.euc.c";
+const char x1_fontSourcePath[] = "../rg_font.euc.c";
 
-const char fontAssertFontTableNotNil[] = "pFontTable != NIL";
+const char x1_fontAssertFontTableNotNil[] = "pFontTable != NIL";
 
-const char fontAssertPicNotNil[] = "pPic != NIL";
+const char x1_fontAssertPicNotNil[] = "pPic != NIL";
 
-const char fontAssertFontNotNil[] = "pFont != NIL";
+const char x1_fontAssertFontNotNil[] = "pFont != NIL";
 
-const char fontAssertPaintNotNil[] = "pPaint != NIL";
+const char x1_fontAssertPaintNotNil[] = "pPaint != NIL";
 
-const char fontAssertStringNotNil[] = "pszStr != NIL";
+const char x1_fontAssertStringNotNil[] = "pszStr != NIL";
 
 /* Creates a font over a glyph table and its picture, with the default color. */
-RgFont *CreateRgFont(RgFontGlyph *glyph_table, int glyph_count, RgBxxPic *picture) {
+RgFont *x1_CreateRgFont(RgFontGlyph *glyph_table, int glyph_count, RgBxxPic *picture) {
     RgFont *font;
 
-    font = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgFont), fontSourcePath, 24);
+    font = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), sizeof(RgFont), x1_fontSourcePath, 24);
     if (glyph_table == 0) {
-        assert_prog(fontAssertFontTableNotNil, fontSourcePath, 25);
+        x1_assert_prog(x1_fontAssertFontTableNotNil, x1_fontSourcePath, 25);
     }
     if (picture == 0) {
-        assert_prog(fontAssertPicNotNil, fontSourcePath, 26);
+        x1_assert_prog(x1_fontAssertPicNotNil, x1_fontSourcePath, 26);
     }
     font->picture = picture;
     font->glyphs = glyph_table;
@@ -45,24 +45,24 @@ RgFont *CreateRgFont(RgFontGlyph *glyph_table, int glyph_count, RgBxxPic *pictur
     return font;
 }
 
-void DisposeRgFont(RgFont *pFont) {
+void x1_DisposeRgFont(RgFont *pFont) {
     if (pFont == 0)
-        assert_prog(fontAssertFontNotNil, fontSourcePath, 39);
-    RgHeapFree(InstanceOfRgHeap(), pFont, fontSourcePath, 40);
+        x1_assert_prog(x1_fontAssertFontNotNil, x1_fontSourcePath, 39);
+    x1_RgHeapFree(x1_InstanceOfRgHeap(), pFont, x1_fontSourcePath, 40);
 }
 
-void RgFontSetColor(RgFont *pFont, const RgFontColor *color) {
+void x1_RgFontSetColor(RgFont *pFont, const RgFontColor *color) {
     if (pFont == 0)
-        assert_prog(fontAssertFontNotNil, fontSourcePath, 50);
+        x1_assert_prog(x1_fontAssertFontNotNil, x1_fontSourcePath, 50);
     pFont->color.r = color->r;
     pFont->color.g = color->g;
     pFont->color.b = color->b;
     pFont->color.a = color->a;
 }
 
-void RgFontSetDefaultColor(RgFont *pFont) {
+void x1_RgFontSetDefaultColor(RgFont *pFont) {
     if (pFont == 0)
-        assert_prog(fontAssertFontNotNil, fontSourcePath, 61);
+        x1_assert_prog(x1_fontAssertFontNotNil, x1_fontSourcePath, 61);
     pFont->color.r = RG_FONT_DEFAULT_RGB;
     pFont->color.g = RG_FONT_DEFAULT_RGB;
     pFont->color.b = RG_FONT_DEFAULT_RGB;
@@ -73,7 +73,7 @@ void RgFontSetDefaultColor(RgFont *pFont) {
  * Draws the glyph of character at (x, y) when draw is set, except for spaces, and
  * returns its advance. Returns 0 for a character the font does not have.
  */
-int RgFontPut(XrgPaint2D *paint, RgFont *font, signed char character, int x, int y, int draw) {
+int x1_RgFontPut(XrgPaint2D *paint, RgFont *font, signed char character, int x, int y, int draw) {
     RgFontGlyph *glyph;
     unsigned int glyph_count;
     unsigned int glyph_index;
@@ -86,9 +86,9 @@ int RgFontPut(XrgPaint2D *paint, RgFont *font, signed char character, int x, int
     RgBxxPic *texture;
 
     if (paint == 0)
-        assert_prog(fontAssertPaintNotNil, fontSourcePath, 79);
+        x1_assert_prog(x1_fontAssertPaintNotNil, x1_fontSourcePath, 79);
     if (font == 0)
-        assert_prog(fontAssertFontNotNil, fontSourcePath, 80);
+        x1_assert_prog(x1_fontAssertFontNotNil, x1_fontSourcePath, 80);
     glyph_count = font->glyph_count;
     glyph_index = 0;
     if (glyph_count != 0) {
@@ -104,13 +104,13 @@ int RgFontPut(XrgPaint2D *paint, RgFont *font, signed char character, int x, int
                 if (character != ' ' && draw != 0) {
                     texture = font->picture;
                     if (texture == 0)
-                        assert_prog(fontAssertPicNotNil, fontSourcePath, 92);
-                    XrgPaint2DUseTexture(paint, texture);
-                    XrgPaint2DAlpha(paint, 0);
-                    XrgPaint2DSetUVOffset(paint, texture_u, texture_v);
-                    XrgPaint2DSetUVSize(paint, width, height);
-                    XrgPaint2DColor(paint, &font->color);
-                    XrgPaint2DDrawXYWH(paint, 0, x, y + y_offset, width, height);
+                        x1_assert_prog(x1_fontAssertPicNotNil, x1_fontSourcePath, 92);
+                    x1_XrgPaint2DUseTexture(paint, texture);
+                    x1_XrgPaint2DAlpha(paint, 0);
+                    x1_XrgPaint2DSetUVOffset(paint, texture_u, texture_v);
+                    x1_XrgPaint2DSetUVSize(paint, width, height);
+                    x1_XrgPaint2DColor(paint, &font->color);
+                    x1_XrgPaint2DDrawXYWH(paint, 0, x, y + y_offset, width, height);
                     if (advance < 1)
                         advance += width;
                 }
@@ -127,31 +127,31 @@ int RgFontPut(XrgPaint2D *paint, RgFont *font, signed char character, int x, int
  * Draws text starting at (x, y). With right_align set, the text is measured first
  * and placed so that it ends at x. Returns the x position after the last character.
  */
-int RgFontStr(XrgPaint2D *paint, RgFont *font, const char *text, int x, int y, int right_align) {
+int x1_RgFontStr(XrgPaint2D *paint, RgFont *font, const char *text, int x, int y, int right_align) {
     const char *string_start;
     int text_width;
 
     if (paint == 0) {
-        assert_prog(fontAssertPaintNotNil, fontSourcePath, 114);
+        x1_assert_prog(x1_fontAssertPaintNotNil, x1_fontSourcePath, 114);
     }
     if (font == 0) {
-        assert_prog(fontAssertFontNotNil, fontSourcePath, 115);
+        x1_assert_prog(x1_fontAssertFontNotNil, x1_fontSourcePath, 115);
     }
     if (text == 0) {
-        assert_prog(fontAssertStringNotNil, fontSourcePath, 116);
+        x1_assert_prog(x1_fontAssertStringNotNil, x1_fontSourcePath, 116);
     }
     if (right_align != 0) {
         string_start = text;
         text_width = 0;
         while (*text != '\0') {
-            text_width += RgFontPut(paint, font, *text, 0, 0, 0);
+            text_width += x1_RgFontPut(paint, font, *text, 0, 0, 0);
             text++;
         }
         text = string_start;
         x -= text_width;
     }
     while (*text != '\0') {
-        x += RgFontPut(paint, font, *text, x, y, 1);
+        x += x1_RgFontPut(paint, font, *text, x, y, 1);
         text++;
     }
     return x;

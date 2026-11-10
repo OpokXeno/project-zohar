@@ -160,7 +160,7 @@ typedef struct MapPartsRoot {
 
 typedef struct UwamonoGameLoopState {
     unsigned char unmodeled_00[4];
-    Actor *actor; /* +0x04 */
+    Actor *x1_actor; /* +0x04 */
     unsigned char unmodeled_08[8];
     unsigned int systemFlags; /* +0x10 */
     unsigned char unmodeled_14[8];
@@ -674,213 +674,213 @@ typedef struct UwamonoAimCandidate {
 
 typedef struct NativeUnitPeer NativeUnitPeer;
 
-extern UwamonoGameLoopState GameLoopState;
-extern UwamonoMapSlot MapUnit[];
-extern UwamonoSoundWorkView SoundWork;
-extern const char createUwamonoUnitOverflowFormat[32];
-extern UwamonoKowareKind KowareKind_t[];
-extern const char createKowaremonoUnitOverflowFormat[];
-extern const float mapUnitHitHeightScale;
-extern const float mapUnitHitBelowMargin;
-extern const float mapUnitPosHitHeightScale;
-extern const float mapUnitPosHitBelowMargin;
-extern UwamonoEnemyUnit actor[ACTOR_COUNT];
-extern const float crossActorHeightLimit;
-extern UwamonoEnemyLink enepc[16];
-extern const char fieldResidentOverflowFormat[];
-extern const char uwamonoDatUsageFormat[];
-extern const char karakamaItemboxPath[];
-extern const char karakamaEvtItemPath[];
-extern const char lexFileExtension[];
-extern const char xtxFileExtension[];
-extern unsigned char ItemBoxTbl[ITEM_BOX_TABLE_SIZE];
-extern unsigned char EvtItemTbl[EVT_ITEM_TABLE_SIZE];
-extern const char alreadyMapUnitFormat[];
-extern const char createUwamonoOverflowFormat[];
-extern UwamonoSequenceRecord unitSequence[];
-extern const char setSizeFormat[];
-extern const char xyzVectorFormat[];
-extern const char illegalUwaNullFormat[];
-extern const char illegalUwamonoTypeFormat[];
-extern const char hitCheckMatrixFormat[];
-extern const char hitCheckPosFormat[];
-extern const char hitCheckLenRadiusFormat[];
-extern const char matrixHitLabel[];
+extern UwamonoGameLoopState x1_GameLoopState;
+extern UwamonoMapSlot x1_MapUnit[];
+extern UwamonoSoundWorkView x1_SoundWork;
+extern const char x1_createUwamonoUnitOverflowFormat[32];
+extern UwamonoKowareKind x1_KowareKind_t[];
+extern const char x1_createKowaremonoUnitOverflowFormat[];
+extern const float x1_mapUnitHitHeightScale;
+extern const float x1_mapUnitHitBelowMargin;
+extern const float x1_mapUnitPosHitHeightScale;
+extern const float x1_mapUnitPosHitBelowMargin;
+extern UwamonoEnemyUnit x1_actor[ACTOR_COUNT];
+extern const float x1_crossActorHeightLimit;
+extern UwamonoEnemyLink x1_enepc[16];
+extern const char x1_fieldResidentOverflowFormat[];
+extern const char x1_uwamonoDatUsageFormat[];
+extern const char x1_karakamaItemboxPath[];
+extern const char x1_karakamaEvtItemPath[];
+extern const char x1_lexFileExtension[];
+extern const char x1_xtxFileExtension[];
+extern unsigned char x1_ItemBoxTbl[ITEM_BOX_TABLE_SIZE];
+extern unsigned char x1_EvtItemTbl[EVT_ITEM_TABLE_SIZE];
+extern const char x1_alreadyMapUnitFormat[];
+extern const char x1_createUwamonoOverflowFormat[];
+extern UwamonoSequenceRecord x1_unitSequence[];
+extern const char x1_setSizeFormat[];
+extern const char x1_xyzVectorFormat[];
+extern const char x1_illegalUwaNullFormat[];
+extern const char x1_illegalUwamonoTypeFormat[];
+extern const char x1_hitCheckMatrixFormat[];
+extern const char x1_hitCheckPosFormat[];
+extern const char x1_hitCheckLenRadiusFormat[];
+extern const char x1_matrixHitLabel[];
 extern const float uwamonoUnusedFloat;
 extern const float uwamonoUnusedFloatNext;
-extern const char hitCheckLenFormat[];
-extern const char hitCheckXFormat[];
-extern const char hitCheckYFormat[];
-extern const char hitCheckZFormat[];
-extern const char hitCheckUFormat[];
-extern const char hitCheckVFormat[];
-extern const char hitCheckWFormat[];
-extern const char illegalKowareKindFormat[];
-extern const char breakableCreateErrorFormat[];
-extern const char createKowaremonoFormat[];
-extern const char brokenMethodName[];
-extern const char kowareDeleteFormat[];
-extern float activeCursolMinScale;
-extern float activeCursolScaleFloor;
-extern float nyuruCircleRadiusMargin;
-extern float nyuruMatrixStillThreshold;
-extern float nyuruMatrixStillEpsilon;
-extern const char shootMapUnitFormat[];
-extern float shootMotionSpeed;
-extern float shootProgressThreshold;
-extern const float uwamonoAreaHeightScale;
-extern const float uwamonoAreaLowerMargin;
-extern float crossCheckMapUnitPadding;
-extern float uwamonoMaxFallVelocity;
-extern float uwamonoGravity;
-extern float uwamonoFloorOffset;
-extern float uwamonoLandStopVelocity;
-extern float uwamonoBounceStopVelocity;
-extern float uwamonoHitHeightPadding;
-extern float aimMapUnitLookEpsilon;
-extern float nyuruCornerRadius;
+extern const char x1_hitCheckLenFormat[];
+extern const char x1_hitCheckXFormat[];
+extern const char x1_hitCheckYFormat[];
+extern const char x1_hitCheckZFormat[];
+extern const char x1_hitCheckUFormat[];
+extern const char x1_hitCheckVFormat[];
+extern const char x1_hitCheckWFormat[];
+extern const char x1_illegalKowareKindFormat[];
+extern const char x1_breakableCreateErrorFormat[];
+extern const char x1_createKowaremonoFormat[];
+extern const char x1_brokenMethodName[];
+extern const char x1_kowareDeleteFormat[];
+extern float x1_activeCursolMinScale;
+extern float x1_activeCursolScaleFloor;
+extern float x1_nyuruCircleRadiusMargin;
+extern float x1_nyuruMatrixStillThreshold;
+extern float x1_nyuruMatrixStillEpsilon;
+extern const char x1_shootMapUnitFormat[];
+extern float x1_shootMotionSpeed;
+extern float x1_shootProgressThreshold;
+extern const float x1_uwamonoAreaHeightScale;
+extern const float x1_uwamonoAreaLowerMargin;
+extern float x1_crossCheckMapUnitPadding;
+extern float x1_uwamonoMaxFallVelocity;
+extern float x1_uwamonoGravity;
+extern float x1_uwamonoFloorOffset;
+extern float x1_uwamonoLandStopVelocity;
+extern float x1_uwamonoBounceStopVelocity;
+extern float x1_uwamonoHitHeightPadding;
+extern float x1_aimMapUnitLookEpsilon;
+extern float x1_nyuruCornerRadius;
 
 extern int printf(const char *format, ...);
 extern float atan2f(float y, float x);
-extern void sefDeleteEffectCf(int effectId);
-extern void xglSoundEffectStopID(int soundId, int channel);
-extern void InitMapDoor(InitMapPartsUnit *unit);
-void InitMapKoware(InitMapPartsUnit *mapUnit);
-extern void InitDrill(InitMapPartsUnit *unit);
+extern void x1_sefDeleteEffectCf(int effectId);
+extern void x1_xglSoundEffectStopID(int soundId, int channel);
+extern void x1_InitMapDoor(InitMapPartsUnit *unit);
+void x1_InitMapKoware(InitMapPartsUnit *mapUnit);
+extern void x1_InitDrill(InitMapPartsUnit *unit);
 
 /* Defined in src/main/map_create_unit_peer.c. */
-extern void MAP_updateUnitPartsSequence(void *unit);
+extern void x1_MAP_updateUnitPartsSequence(void *unit);
 
-extern void MAP_updateUnitSequence(void *unit);
-
-/* Defined later in this TU. */
-void CheckUwamonoHeight(UwamonoCommonUnit *unit);
+extern void x1_MAP_updateUnitSequence(void *unit);
 
 /* Defined later in this TU. */
-void UwamonoBgmFunc(UwamonoCommonUnit *unit);
+void x1_CheckUwamonoHeight(UwamonoCommonUnit *unit);
+
+/* Defined later in this TU. */
+void x1_UwamonoBgmFunc(UwamonoCommonUnit *unit);
 
 /* Defined in src/audio/ssd/ssd_sec.c. */
-extern void SsdFadeoutEffect(int effect_id, int source_id, int fade_time);
+extern void x1_SsdFadeoutEffect(int effect_id, int source_id, int fade_time);
 
-void MAP_updateUnitSaveSymbol(MapUnitRecord *unit);
-void MAP_updateUnitShopSymbol(MapUnitRecord *unit);
-void MAP_updateUnitSymbol(MapUnitRecord *unit);
-extern int MAP_loadUnitResource(MapUnitRecord *unit, int resourceId);
-extern void InitMapTrap(MapUnitRecord *unit);
+void x1_MAP_updateUnitSaveSymbol(MapUnitRecord *unit);
+void x1_MAP_updateUnitShopSymbol(MapUnitRecord *unit);
+void x1_MAP_updateUnitSymbol(MapUnitRecord *unit);
+extern int x1_MAP_loadUnitResource(MapUnitRecord *unit, int resourceId);
+extern void x1_InitMapTrap(MapUnitRecord *unit);
 extern void *memset(void *destination, int value, unsigned int bytes);
-void MAP_updateUnitKoware(void *argument);
-void CreateUwamonoCommon(MapUnitRecord *unit);
-int HitCheckBoxCorner(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit);
-unsigned int HitCheckMapUnitPosAt(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit);
-int HitCheckBox(UwamonoCollisionActor *actor, struct UwamonoBoxUnit *boxUnit);
-int HitCheckCorner(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit);
-static int NyuruCircle(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit);
-static int NyuruMatrix(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit, int mode);
+void x1_MAP_updateUnitKoware(void *argument);
+void x1_CreateUwamonoCommon(MapUnitRecord *unit);
+int x1_HitCheckBoxCorner(UwamonoCollisionActor *x1_actor, UwamonoCollisionUnit *unit);
+unsigned int x1_HitCheckMapUnitPosAt(UwamonoCollisionActor *x1_actor, UwamonoCollisionUnit *unit);
+int x1_HitCheckBox(UwamonoCollisionActor *x1_actor, struct UwamonoBoxUnit *boxUnit);
+int x1_HitCheckCorner(UwamonoCollisionActor *x1_actor, UwamonoCollisionUnit *unit);
+static int NyuruCircle(UwamonoCollisionActor *x1_actor, UwamonoCollisionUnit *unit);
+static int NyuruMatrix(UwamonoCollisionActor *x1_actor, UwamonoCollisionUnit *unit, int mode);
 /*
  * Reads only `from` and `to`, plus the unit's position and radius
  * (+0x10/+0x18, +0xB0), so it takes the collision view.
  */
-int CrossCheckMapUnitCircle(const Vector4 *from, const Vector4 *to, UwamonoCollisionUnit *unit);
+int x1_CrossCheckMapUnitCircle(const Vector4 *from, const Vector4 *to, UwamonoCollisionUnit *unit);
 
-int AreaCheckBox(const Vector4 *position, UwamonoMapSlot *unit, float radius);
-int CrossCheckMapUnitAt(Vector4 *first, Vector4 *second, UwamonoCrossUnit *unit);
-extern int CheckCrossCircle(float radius, const Vector4 *from, const Vector4 *to, const Vector4 *center);
+int x1_AreaCheckBox(const Vector4 *position, UwamonoMapSlot *unit, float radius);
+int x1_CrossCheckMapUnitAt(Vector4 *first, Vector4 *second, UwamonoCrossUnit *unit);
+extern int x1_CheckCrossCircle(float radius, const Vector4 *from, const Vector4 *to, const Vector4 *center);
 static float CheckCornerDist(const Vector4 *position, UwamonoCollisionUnit *unit);
-int CheckBrokenMapUnit(BrokenMapUnit *unit);
-extern void xglSoundEffectPosID(int soundId, const float *position, int enabled, int channel);
+int x1_CheckBrokenMapUnit(BrokenMapUnit *unit);
+extern void x1_xglSoundEffectPosID(int soundId, const float *position, int enabled, int channel);
 
-int HitCheckUwamonoAt(UwamonoBoxUnit *actor, UwamonoBoxUnit *unit);
+int x1_HitCheckUwamonoAt(UwamonoBoxUnit *x1_actor, UwamonoBoxUnit *unit);
 
-extern void ACT_updateEnemy(UwamonoEnemyUnit *unit);
-extern void EXM_SetWindStruct(UwamonoWind *wind);
-extern void xglSoundEffectNormalID(int soundId, int channel);
-int HitCheckBoxUwamono(UwamonoBoxUnit *actor, UwamonoMapSlot *unit);
-extern void nmlModelSetPartsVisible(void *resource, int partsId, int visible);
+extern void x1_ACT_updateEnemy(UwamonoEnemyUnit *unit);
+extern void x1_EXM_SetWindStruct(UwamonoWind *wind);
+extern void x1_xglSoundEffectNormalID(int soundId, int channel);
+int x1_HitCheckBoxUwamono(UwamonoBoxUnit *x1_actor, UwamonoMapSlot *unit);
+extern void x1_nmlModelSetPartsVisible(void *resource, int partsId, int visible);
 /*
  * The hit and cross checks read a MapUnit[] slot through the collision view
  * (position, radius/height, shape byte); callers holding the slot as a
  * UwamonoMapSlot or MapUnitRecord pass it in that view, the same way
  * CheckNearMapUnit hands its scan slot to CheckCornerDist.
  */
-int HitCheckMapUnitAt(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit);
+int x1_HitCheckMapUnitAt(UwamonoCollisionActor *x1_actor, UwamonoCollisionUnit *unit);
 
-void CalcNearCrossPointCircle(const Vector4 *from, const Vector4 *to, UwamonoCollisionUnit *unit, Vector4 *out);
+void x1_CalcNearCrossPointCircle(const Vector4 *from, const Vector4 *to, UwamonoCollisionUnit *unit, Vector4 *out);
 
-void CalcNearCrossPointBox(const Vector4 *first, const Vector4 *second, MapUnitRecord *unit, AlignedVector4 *result);
+void x1_CalcNearCrossPointBox(const Vector4 *first, const Vector4 *second, MapUnitRecord *unit, AlignedVector4 *result);
 
-int CrossCheckMapUnitBox(Vector4 *first, Vector4 *second, UwamonoCrossUnit *unit);
+int x1_CrossCheckMapUnitBox(Vector4 *first, Vector4 *second, UwamonoCrossUnit *unit);
 
 extern char *strcpy(char *destination, const char *source);
-void InitUwamono(MapUnitRecord *unit);
+void x1_InitUwamono(MapUnitRecord *unit);
 extern double fptodp(float value);
-extern void UnduParamInit(void *parameters);
-extern float UnduCheck(Vector4 *position, Vector4 *displacement, void *parameters);
-extern void InitItemBox(MapUnitRecord *unit);
-extern void InitItemSymbol(MapUnitRecord *unit);
-void InitSaveSymbol(MapUnitRecord *unit);
-void InitShopSymbol(MapUnitRecord *unit);
-void InitEvsSymbol(MapUnitRecord *unit);
-void InitRetSymbol(MapUnitRecord *unit);
-extern void InitSpecialSymbol(MapUnitRecord *unit);
-void MAP_updateUnitHide(void *argument);
-void DrawActiveCursol(MapUnitRecord *argument);
-extern void MAP_updateUnitTrap(void *unit);
-extern void MAP_updateUnitItemBox(void *unit);
-extern void MAP_drawUnitItemBox(void *unit);
-extern void MAP_updateUnitItemSymbol(void *unit);
-int AimMapUnit(void);
-extern void DispCollUwamono(void);
-extern void Enemy_FindByEar(Actor *actor, Vector4 *position);
-int UwamonoAreaCheck(const Vector4 *position, UwamonoMapSlot *unit, float radius);
+extern void x1_UnduParamInit(void *parameters);
+extern float x1_UnduCheck(Vector4 *position, Vector4 *displacement, void *parameters);
+extern void x1_InitItemBox(MapUnitRecord *unit);
+extern void x1_InitItemSymbol(MapUnitRecord *unit);
+void x1_InitSaveSymbol(MapUnitRecord *unit);
+void x1_InitShopSymbol(MapUnitRecord *unit);
+void x1_InitEvsSymbol(MapUnitRecord *unit);
+void x1_InitRetSymbol(MapUnitRecord *unit);
+extern void x1_InitSpecialSymbol(MapUnitRecord *unit);
+void x1_MAP_updateUnitHide(void *argument);
+void x1_DrawActiveCursol(MapUnitRecord *argument);
+extern void x1_MAP_updateUnitTrap(void *unit);
+extern void x1_MAP_updateUnitItemBox(void *unit);
+extern void x1_MAP_drawUnitItemBox(void *unit);
+extern void x1_MAP_updateUnitItemSymbol(void *unit);
+int x1_AimMapUnit(void);
+extern void x1_DispCollUwamono(void);
+extern void x1_Enemy_FindByEar(Actor *x1_actor, Vector4 *position);
+int x1_UwamonoAreaCheck(const Vector4 *position, UwamonoMapSlot *unit, float radius);
 
-extern int CheckCrossLine(const Vector4 *first, const Vector4 *second, const Vector4 *edgeStart,
+extern int x1_CheckCrossLine(const Vector4 *first, const Vector4 *second, const Vector4 *edgeStart,
                           const Vector4 *edgeEnd);
 
-extern void CalcCrossPoint(const Vector4 *first, const Vector4 *second, const Vector4 *edgeStart,
+extern void x1_CalcCrossPoint(const Vector4 *first, const Vector4 *second, const Vector4 *edgeStart,
                            const Vector4 *edgeEnd, Vector4 *out);
 
-float xglRotTransPers(Vector4 *out, Matrix4 matrix, Vector4 *point, int camera_id);
+float x1_xglRotTransPers(Vector4 *out, Matrix4 matrix, Vector4 *point, int camera_id);
 
-void InitMapParts(InitMapPartsUnit *unit);
-int HitCheckNyuru(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit);
-void MAP_updateUnitEnemy(UwamonoEnemyUnit *unit);
-void UwamonoBrokenSe(UwamonoBrokenSoundUnit *unit);
+void x1_InitMapParts(InitMapPartsUnit *unit);
+int x1_HitCheckNyuru(UwamonoCollisionActor *x1_actor, UwamonoCollisionUnit *unit);
+void x1_MAP_updateUnitEnemy(UwamonoEnemyUnit *unit);
+void x1_UwamonoBrokenSe(UwamonoBrokenSoundUnit *unit);
 
-void DrawSprite(const UwamonoAlignedScreenPoint *position, const UwamonoScreenPoint *color, int width, int height);
+void x1_DrawSprite(const UwamonoAlignedScreenPoint *position, const UwamonoScreenPoint *color, int width, int height);
 
-static void NyuruCorner(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit);
+static void NyuruCorner(UwamonoCollisionActor *x1_actor, UwamonoCollisionUnit *unit);
 
-void CrossPointUwamonoAt(const Vector4 *first, const Vector4 *second, MapUnitRecord *unit, void *result);
+void x1_CrossPointUwamonoAt(const Vector4 *first, const Vector4 *second, MapUnitRecord *unit, void *result);
 
-void CheckNearPoint(const Vector4 *origin, const Vector4 *candA, const Vector4 *candB, Vector4 *out);
+void x1_CheckNearPoint(const Vector4 *origin, const Vector4 *candA, const Vector4 *candB, Vector4 *out);
 
-int AimMapUnitLookCheck(UwamonoScanUnit *target);
+int x1_AimMapUnitLookCheck(UwamonoScanUnit *target);
 
-void SortLine(const UwamonoAlignedScreenPoint *from, const UwamonoAlignedScreenPoint *to, int mode);
+void x1_SortLine(const UwamonoAlignedScreenPoint *from, const UwamonoAlignedScreenPoint *to, int mode);
 
-int HitCheckUwamono(UwamonoScanUnit *actor);
+int x1_HitCheckUwamono(UwamonoScanUnit *x1_actor);
 extern const signed char printflgReadOnly __asm__("printflg");
-void SetUwaWind(UwamonoWindUnit *unit);
-void UwamonoCommonFunc(UwamonoCommonUnit *unit);
+void x1_SetUwaWind(UwamonoWindUnit *unit);
+void x1_UwamonoCommonFunc(UwamonoCommonUnit *unit);
 
 /* Loading resident field objects, followed by their hexadecimal identifier. */
-const char loadResidentObjectFormat[24] = "\xBE\xEF\xC3\xF3\xBE\xE5\xCA\xAA\xA5\xED\xA1\xBC\xA5\xC9 %x\n";
+const char x1_loadResidentObjectFormat[24] = "\xBE\xEF\xC3\xF3\xBE\xE5\xCA\xAA\xA5\xED\xA1\xBC\xA5\xC9 %x\n";
 
-const char illegalPartsTypeFormat[24] = "Illegal Parts Type %d\n";
+const char x1_illegalPartsTypeFormat[24] = "Illegal Parts Type %d\n";
 
-const char createSaveSymbolFormat[32] = "Create Save Symbol %f %f %f\n";
+const char x1_createSaveSymbolFormat[32] = "Create Save Symbol %f %f %f\n";
 
-const char createShopSymbolFormat[32] = "Create Shop Symbol %f %f %f\n";
+const char x1_createShopSymbolFormat[32] = "Create Shop Symbol %f %f %f\n";
 
 static UwamonoSpritePacket sPoint_0;
 
 static UwamonoLinePacket sSortLine_1;
 
-int uwares_tbl[UWAMONO_RESIDENT_COUNT] = {0};
+int x1_uwares_tbl[UWAMONO_RESIDENT_COUNT] = {0};
 
-int xtxres_tbl[UWAMONO_RESIDENT_COUNT] = {0};
+int x1_xtxres_tbl[UWAMONO_RESIDENT_COUNT] = {0};
 
-UwamonoWind uwaWind = {0};
+UwamonoWind x1_uwaWind = {0};
 
 static UwamonoSpritePacket sPoint_0 = {.unmodeled_00 = {1,  128, 0, 0, 0, 64, 35, 96, 238, 81, 81, 0, 0, 0, 0, 0,
                                                         3,  16,  3, 0, 0, 0,  0,  0,  71,  0,  0,  0, 0, 0, 0, 0,
@@ -897,7 +897,7 @@ static UwamonoLinePacket sSortLine_1 = {.unmodeled_00 = {0, 0,   0, 0, 0, 0,  0,
                                         .color1 = {.x = 0, .y = 0, .z = 255, .w = 0},
                                         .position1 = {.x = 0, .y = 0, .z = 0, .w = 0}};
 
-UwamonoKowareKind KowareKind_t[KOWARE_KIND_COUNT] = {{.shape = 2,
+UwamonoKowareKind x1_KowareKind_t[KOWARE_KIND_COUNT] = {{.shape = 2,
                                                       .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
                                                       .dimensions = {0.5f, 1.0f, 0.5f, 0.0f},
                                                       .target = 0,
@@ -1794,7 +1794,7 @@ static inline float UwamonoProjectBoxBasisXZ(float x, float z, const struct Uwam
 }
 
 /* Reads the resident model and texture pairs into uwamono_dat, then the karakama item tables. */
-void InitUwamonoSys(void) {
+void x1_InitUwamonoSys(void) {
     char path[128];
     const char *paths[UWAMONO_RESIDENT_COUNT] = {
         "data\\obj\\muobj\\MU_001", "data\\obj\\muobj\\MU_002",  "data\\obj\\muobj\\MU_003",
@@ -1809,39 +1809,39 @@ void InitUwamonoSys(void) {
     for (index = 0; index < UWAMONO_RESIDENT_COUNT; index++) {
         memset(path, 0, sizeof(path));
         strcpy(path, paths[index]);
-        strcat(path, lexFileExtension);
-        uwares_tbl[index] = (int)dataEnd;
-        dataEnd += xglCdReadFile(path, dataEnd, 0, 1);
+        strcat(path, x1_lexFileExtension);
+        x1_uwares_tbl[index] = (int)dataEnd;
+        dataEnd += x1_xglCdReadFile(path, dataEnd, 0, 1);
         dataEnd = (unsigned char *)(((unsigned int)dataEnd + 15) & ~15);
 
         memset(path, 0, sizeof(path));
         strcpy(path, paths[index]);
-        strcat(path, xtxFileExtension);
-        xtxres_tbl[index] = (int)dataEnd;
-        dataEnd += xglCdReadFile(path, dataEnd, 0, 1);
+        strcat(path, x1_xtxFileExtension);
+        x1_xtxres_tbl[index] = (int)dataEnd;
+        dataEnd += x1_xglCdReadFile(path, dataEnd, 0, 1);
         dataEnd = (unsigned char *)(((unsigned int)dataEnd + 15) & ~15);
     }
 
     size = (int)(dataEnd - uwamono_dat);
     if (size > UWAMONO_DAT_SIZE) {
-        printf(fieldResidentOverflowFormat, size / 1024);
+        printf(x1_fieldResidentOverflowFormat, size / 1024);
     } else {
-        printf(uwamonoDatUsageFormat, size / 1024, index);
+        printf(x1_uwamonoDatUsageFormat, size / 1024, index);
     }
 
-    memset(ItemBoxTbl, 0, sizeof(ItemBoxTbl));
-    memset(EvtItemTbl, 0, sizeof(EvtItemTbl));
+    memset(x1_ItemBoxTbl, 0, sizeof(x1_ItemBoxTbl));
+    memset(x1_EvtItemTbl, 0, sizeof(x1_EvtItemTbl));
     {
-        unsigned char *workEnd = WorkEnd;
+        unsigned char *workEnd = x1_WorkEnd;
 
-        xglCdReadFile(karakamaItemboxPath, workEnd, 0, 1);
-        __builtin_memcpy(ItemBoxTbl, workEnd, ITEM_BOX_TABLE_SIZE);
-        xglCdReadFile(karakamaEvtItemPath, workEnd, 0, 1);
-        __builtin_memcpy(EvtItemTbl, workEnd, EVT_ITEM_TABLE_SIZE);
+        x1_xglCdReadFile(x1_karakamaItemboxPath, workEnd, 0, 1);
+        __builtin_memcpy(x1_ItemBoxTbl, workEnd, ITEM_BOX_TABLE_SIZE);
+        x1_xglCdReadFile(x1_karakamaEvtItemPath, workEnd, 0, 1);
+        __builtin_memcpy(x1_EvtItemTbl, workEnd, EVT_ITEM_TABLE_SIZE);
     }
 
-    GameLoopState.aimHeightFlags |= 3;
-    GameLoopState.selectionDistance = 3.0f;
+    x1_GameLoopState.aimHeightFlags |= 3;
+    x1_GameLoopState.selectionDistance = 3.0f;
 }
 
 /*
@@ -1849,7 +1849,7 @@ void InitUwamonoSys(void) {
  * reuse an active unit with the same serial; otherwise a new unit is created.
  * The uwamono state is reset to its defaults.
  */
-MapUnitRecord *Unit_CreateUwamono(int index, int resourceId) {
+MapUnitRecord *x1_Unit_CreateUwamono(int index, int resourceId) {
     int slot;
     float identityScale;
     MapUnitRecord *unit = 0;
@@ -1857,24 +1857,24 @@ MapUnitRecord *Unit_CreateUwamono(int index, int resourceId) {
 
     if (resourceId < UWAMONO_SERIAL_RESOURCE_BASE) {
         for (slot = 0; slot < MAP_UNIT_COUNT; slot++) {
-            if (resourceId != MapUnit[slot].serial) {
+            if (resourceId != x1_MapUnit[slot].serial) {
                 continue;
             }
-            if ((MapUnit[slot].flags & MAP_UNIT_ACTIVE) == 0) {
+            if ((x1_MapUnit[slot].flags & MAP_UNIT_ACTIVE) == 0) {
                 continue;
             }
-            if (printflg != 0) {
-                printf(alreadyMapUnitFormat, resourceId);
+            if (x1_printflg != 0) {
+                printf(x1_alreadyMapUnitFormat, resourceId);
             }
-            unit = (MapUnitRecord *)&MapUnit[slot];
+            unit = (MapUnitRecord *)&x1_MapUnit[slot];
             break;
         }
     }
 
     if (unit == 0) {
-        unit = MAP_createUnit(index, resourceId);
+        unit = x1_MAP_createUnit(index, resourceId);
         if (unit == 0) {
-            printf(createUwamonoOverflowFormat);
+            printf(x1_createUwamonoOverflowFormat);
             return 0;
         }
     }
@@ -1883,7 +1883,7 @@ MapUnitRecord *Unit_CreateUwamono(int index, int resourceId) {
     if (resourceId >= UWAMONO_SERIAL_RESOURCE_BASE + 1 &&
         ((unsigned int)(resourceId - UWAMONO_ID_SPECIAL_FIRST) >= UWAMONO_ID_SPECIAL_COUNT) &&
         ((unsigned int)(resourceId - UWAMONO_ID_SYMBOL_FIRST) >= UWAMONO_ID_SYMBOL_COUNT) && (resourceId != 0x7013)) {
-        MAP_loadUnitResource(unit, resourceId);
+        x1_MAP_loadUnitResource(unit, resourceId);
     }
 
     identityScale = 1.0f;
@@ -1912,9 +1912,9 @@ MapUnitRecord *Unit_CreateUwamono(int index, int resourceId) {
     state->initialValue38 = -1;
     state->initialValue40 = -1;
     state->initialPartId = -1;
-    unit->update = InitUwamono;
+    unit->update = x1_InitUwamono;
     {
-        UwamonoSequenceRecord *sequence = &unitSequence[unit->slot];
+        UwamonoSequenceRecord *sequence = &x1_unitSequence[unit->slot];
 
         sequence->initialValues00[0] = 0;
         sequence->initialValues00[1] = 0;
@@ -1945,16 +1945,16 @@ MapUnitRecord *Unit_CreateUwamono(int index, int resourceId) {
  * uwares_tbl and xtxres_tbl); 0x7012 is excluded explicitly ahead of the
  * broader >= 0x1000 range check.
  */
-void MAP_LoadUwamonoResource(MapUnitRecord *unit, int resourceId) {
+void x1_MAP_LoadUwamonoResource(MapUnitRecord *unit, int resourceId) {
     int index;
     int uwaresId;
     int xtxresId;
 
-    printf(loadResidentObjectFormat);
+    printf(x1_loadResidentObjectFormat);
     if (resourceId != UWAMONO_ID_SOUND && resourceId >= UWAMONO_SERIAL_RESOURCE_BASE) {
         index = resourceId - UWAMONO_ID_RESIDENT_FIRST;
-        uwaresId = uwares_tbl[index];
-        xtxresId = xtxres_tbl[index];
+        uwaresId = x1_uwares_tbl[index];
+        xtxresId = x1_xtxres_tbl[index];
         unit->xtxresId = xtxresId;
         unit->uwaresId = uwaresId;
     }
@@ -1962,13 +1962,13 @@ void MAP_LoadUwamonoResource(MapUnitRecord *unit, int resourceId) {
 
 /* Copies the parts matrix for unit->serial from the map-parts resource into the unit's basis, position and Y rotation.
  */
-void GetPartsPos(MapUnitRecord *unit) {
+void x1_GetPartsPos(MapUnitRecord *unit) {
     MapPartsRoot *root;
     MapPartsResource *resource;
     Matrix4 *table;
     float (*entry)[4];
 
-    root = GameLoopState.partsRoot;
+    root = x1_GameLoopState.partsRoot;
     resource = root->resource;
     table = (Matrix4 *)((char *)resource + resource->arrayOffset);
     entry = table[unit->serial];
@@ -1983,7 +1983,7 @@ void GetPartsPos(MapUnitRecord *unit) {
     unit->rotation.z = 0.0f;
 }
 
-void SendBrokenSignal(MapUnitRecord *unit) {
+void x1_SendBrokenSignal(MapUnitRecord *unit) {
     unit->trap.state = 2;
 }
 
@@ -1991,40 +1991,40 @@ void SendBrokenSignal(MapUnitRecord *unit) {
  * Sets a breakable part's dimensions from its base size, or from its kind
  * table entry when no base size is set, then applies the size offsets.
  */
-void GetPartsSize(UwamonoKowareSizeUnit *unit) {
+void x1_GetPartsSize(UwamonoKowareSizeUnit *unit) {
     UwamonoMapUnitState *state;
     short kindIndex;
 
     state = &unit->state;
     kindIndex = state->kindIndex;
     if (state->state == -1) {
-        state->state = KowareKind_t[kindIndex].shape;
+        state->state = x1_KowareKind_t[kindIndex].shape;
     }
     if (state->baseSizeX > 0.0f) {
         unit->dimensions.x = state->baseSizeX * 0.5f;
         unit->dimensions.y = state->baseSizeY;
         unit->dimensions.z = state->baseSizeZ * 0.5f;
-        if (printflg != 0) {
-            const char *format = xyzVectorFormat;
-            printf(setSizeFormat);
+        if (x1_printflg != 0) {
+            const char *format = x1_xyzVectorFormat;
+            printf(x1_setSizeFormat);
             printf(format, fptodp(state->baseSizeX), fptodp(state->baseSizeY), fptodp(state->baseSizeZ));
         }
     } else {
-        unit->dimensions = KowareKind_t[kindIndex].dimensions;
+        unit->dimensions = x1_KowareKind_t[kindIndex].dimensions;
     }
     unit->dimensions.x += state->sizeOffsetX * 0.5f;
     unit->dimensions.y += state->sizeOffsetY;
     unit->dimensions.z += state->sizeOffsetZ * 0.5f;
     if (state->target == -1) {
-        state->target = KowareKind_t[kindIndex].target;
+        state->target = x1_KowareKind_t[kindIndex].target;
     }
     if (state->kindParameter == -1) {
-        state->kindParameter = KowareKind_t[kindIndex].kindParameter;
+        state->kindParameter = x1_KowareKind_t[kindIndex].kindParameter;
     }
 }
 
 /* Deletes the unit's effect handles, and stops its BGM sound when a BGM timer is running. */
-void ClearUwamonoEffect(UwamonoEffectUnit *unit) {
+void x1_ClearUwamonoEffect(UwamonoEffectUnit *unit) {
     int i;
     int effectId;
     struct UwamonoEffectTimers *timers = &unit->timers;
@@ -2032,28 +2032,28 @@ void ClearUwamonoEffect(UwamonoEffectUnit *unit) {
     for (i = 0; i < 3; i++) {
         effectId = unit->effectCf[i];
         if (effectId != 0) {
-            sefDeleteEffectCf(effectId);
+            x1_sefDeleteEffectCf(effectId);
             unit->effectCf[i] = 0;
         }
     }
     if (timers->bgmTimer > 0) {
-        xglSoundEffectStopID(timers->bgmTimer, unit->seChannel + 1);
+        x1_xglSoundEffectStopID(timers->bgmTimer, unit->seChannel + 1);
         timers->bgmTimer = -1;
     }
 }
 
-signed char GetUwamonoSignal(MapUnitRecord *unit) {
+signed char x1_GetUwamonoSignal(MapUnitRecord *unit) {
     return unit->trap.state;
 }
 
 /* Initializes a map unit: probes its ground height, then dispatches to the parts or symbol init for its map type. */
-void InitUwamono(MapUnitRecord *unit) {
+void x1_InitUwamono(MapUnitRecord *unit) {
     UwamonoCreatedState *map = &unit->uwamono;
     UwamonoProbeParameters parameters;
 
     unit->flags &= ~MAP_UNIT_NO_DRAW;
     if (map->mapType == 0) {
-        printf(illegalUwaNullFormat, unit->serial, unit->slot);
+        printf(x1_illegalUwaNullFormat, unit->serial, unit->slot);
         unit->serial = -1;
         unit->update = 0;
         return;
@@ -2062,45 +2062,45 @@ void InitUwamono(MapUnitRecord *unit) {
     if (map->heightCheckFlag == -1) {
         map->heightCheckFlag = 0;
     }
-    UnduParamInit(&parameters);
-    parameters.dataHeader = UnduDataGetHeader(0, UNDU_HEADER_DIRECT);
+    x1_UnduParamInit(&parameters);
+    parameters.dataHeader = x1_UnduDataGetHeader(0, UNDU_HEADER_DIRECT);
     if (map->unmodeled_2f != 0) {
         parameters.flags |= UNDU_QUERY_HEIGHT_TABLE;
     }
-    if (UnduCheck(&unit->position, 0, &parameters) == UNDU_NO_HEIGHT && map->unmodeled_2f == 0) {
+    if (x1_UnduCheck(&unit->position, 0, &parameters) == UNDU_NO_HEIGHT && map->unmodeled_2f == 0) {
         map->heightCheckFlag = 0;
     }
 
     if (unit->serial < UWAMONO_SERIAL_RESOURCE_BASE) {
-        InitMapParts((InitMapPartsUnit *)unit);
+        x1_InitMapParts((InitMapPartsUnit *)unit);
         return;
     }
 
     switch (map->mapType) {
-    case UWAMONO_TYPE_ITEM_BOX: InitItemBox(unit); return;
-    case UWAMONO_TYPE_ITEM_SYMBOL: InitItemSymbol(unit); return;
-    case UWAMONO_TYPE_TRAP: InitMapTrap(unit); return;
-    case UWAMONO_TYPE_SAVE_SYMBOL: InitSaveSymbol(unit); return;
-    case UWAMONO_TYPE_SHOP_SYMBOL: InitShopSymbol(unit); return;
-    case UWAMONO_TYPE_EVS_SYMBOL: InitEvsSymbol(unit); return;
-    case UWAMONO_TYPE_RET_SYMBOL: InitRetSymbol(unit); return;
-    case UWAMONO_TYPE_SPECIAL_SYMBOL: InitSpecialSymbol(unit); return;
+    case UWAMONO_TYPE_ITEM_BOX: x1_InitItemBox(unit); return;
+    case UWAMONO_TYPE_ITEM_SYMBOL: x1_InitItemSymbol(unit); return;
+    case UWAMONO_TYPE_TRAP: x1_InitMapTrap(unit); return;
+    case UWAMONO_TYPE_SAVE_SYMBOL: x1_InitSaveSymbol(unit); return;
+    case UWAMONO_TYPE_SHOP_SYMBOL: x1_InitShopSymbol(unit); return;
+    case UWAMONO_TYPE_EVS_SYMBOL: x1_InitEvsSymbol(unit); return;
+    case UWAMONO_TYPE_RET_SYMBOL: x1_InitRetSymbol(unit); return;
+    case UWAMONO_TYPE_SPECIAL_SYMBOL: x1_InitSpecialSymbol(unit); return;
     default:
-        printf(illegalUwamonoTypeFormat, map->mapType);
+        printf(x1_illegalUwamonoTypeFormat, map->mapType);
         unit->update = 0;
         return;
     }
 }
 
 /* Dispatches a map parts unit to its init by map type; an unknown type disables the unit. */
-void InitMapParts(InitMapPartsUnit *unit) {
+void x1_InitMapParts(InitMapPartsUnit *unit) {
     unit->uwaresId = 0;
     switch (unit->mapType) {
-    case UWAMONO_TYPE_KOWARE: InitMapKoware(unit); break;
-    case UWAMONO_TYPE_DOOR: InitMapDoor(unit); break;
-    case UWAMONO_TYPE_DRILL: InitDrill(unit); break;
+    case UWAMONO_TYPE_KOWARE: x1_InitMapKoware(unit); break;
+    case UWAMONO_TYPE_DOOR: x1_InitMapDoor(unit); break;
+    case UWAMONO_TYPE_DRILL: x1_InitDrill(unit); break;
     default:
-        printf(illegalPartsTypeFormat, unit->mapType);
+        printf(x1_illegalPartsTypeFormat, unit->mapType);
         unit->update = 0;
         break;
     }
@@ -2111,53 +2111,53 @@ void InitMapParts(InitMapPartsUnit *unit) {
  * and makes its model part visible. An out-of-range serial is reported and
  * disables the part.
  */
-void InitMapKoware(InitMapPartsUnit *mapUnit) {
+void x1_InitMapKoware(InitMapPartsUnit *mapUnit) {
     KowareInitUnit *unit = (KowareInitUnit *)mapUnit;
-    MapPartsResource *resource = GameLoopState.partsRoot->resource;
+    MapPartsResource *resource = x1_GameLoopState.partsRoot->resource;
     MapPartsResource *resourceCount = (MapPartsResource *)resource;
     KowareInitState *state = &unit->state;
     short kindIndex = state->kindIndex;
     if (kindIndex < 0) {
-        printf(illegalKowareKindFormat, kindIndex);
+        printf(x1_illegalKowareKindFormat, kindIndex);
     }
-    GetPartsPos((MapUnitRecord *)unit);
-    GetPartsSize((UwamonoKowareSizeUnit *)unit);
+    x1_GetPartsPos((MapUnitRecord *)unit);
+    x1_GetPartsSize((UwamonoKowareSizeUnit *)unit);
     if (state->timer == -1) {
         state->timer = 1;
     }
     unit->flags = 0;
-    unit->updateFunction = MAP_updateUnitKoware;
-    CreateUwamonoCommon((MapUnitRecord *)unit);
-    SetHideObject(unit);
+    unit->updateFunction = x1_MAP_updateUnitKoware;
+    x1_CreateUwamonoCommon((MapUnitRecord *)unit);
+    x1_SetHideObject(unit);
     if (unit->serial >= 0 && unit->serial < resourceCount->partCount) {
-        nmlModelSetPartsVisible(resource, unit->serial, 1);
+        x1_nmlModelSetPartsVisible(resource, unit->serial, 1);
     } else {
-        printf(breakableCreateErrorFormat, unit->serial);
+        printf(x1_breakableCreateErrorFormat, unit->serial);
         unit->serial = -1;
         unit->updateFunction = 0;
     }
-    if (printflg != 0) {
-        printf(createKowaremonoFormat, unit->serial, kindIndex, fptodp(unit->position.x), fptodp(unit->position.y),
+    if (x1_printflg != 0) {
+        printf(x1_createKowaremonoFormat, unit->serial, kindIndex, fptodp(unit->position.x), fptodp(unit->position.y),
                fptodp(unit->position.z));
     }
 }
 
 /* Initializes a save point symbol: sets its resource ids and transform, then its update function. */
-void InitSaveSymbol(MapUnitRecord *unit) {
+void x1_InitSaveSymbol(MapUnitRecord *unit) {
     UwamonoInitSymbolState *timerState = &unit->symbol;
     float (*matrix)[4] = unit->matrix;
     Vector4 *position = &unit->position;
-    int uwaresId = uwares_tbl[5];
+    int uwaresId = x1_uwares_tbl[5];
 
-    unit->xtxresId = xtxres_tbl[5];
+    unit->xtxresId = x1_xtxres_tbl[5];
     unit->uwaresId = uwaresId;
 
-    xglMatrixStackUnit();
-    xglMatrixStackTrans(&position->x);
-    xglMatrixStackRotX(unit->rotation.x);
-    xglMatrixStackRotY(unit->rotation.y);
-    xglMatrixStackRotZ(unit->rotation.z);
-    xglMatrixStackSave(matrix);
+    x1_xglMatrixStackUnit();
+    x1_xglMatrixStackTrans(&position->x);
+    x1_xglMatrixStackRotX(unit->rotation.x);
+    x1_xglMatrixStackRotY(unit->rotation.y);
+    x1_xglMatrixStackRotZ(unit->rotation.z);
+    x1_xglMatrixStackSave(matrix);
     unit->basis = matrix;
 
     if (timerState->state == -1) {
@@ -2166,31 +2166,31 @@ void InitSaveSymbol(MapUnitRecord *unit) {
     /* Stored through the timer's address (a plain int store, not a member
      * store), so the printflg load below stays behind it. */
     *&timerState->timer = 0;
-    unit->update = MAP_updateUnitSaveSymbol;
+    unit->update = x1_MAP_updateUnitSaveSymbol;
     unit->flags |= MAP_UNIT_ACTIVE;
     unit->flags |= MAP_UNIT_SAVE_SYMBOL;
 
-    if (printflg != 0) {
-        printf(createSaveSymbolFormat, fptodp(position->x), fptodp(unit->position.y), fptodp(unit->position.z));
+    if (x1_printflg != 0) {
+        printf(x1_createSaveSymbolFormat, fptodp(position->x), fptodp(unit->position.y), fptodp(unit->position.z));
     }
 }
 
 /* Initializes a shop symbol with the shop resource ids and transform, then its update function. */
-void InitShopSymbol(MapUnitRecord *unit) {
+void x1_InitShopSymbol(MapUnitRecord *unit) {
     UwamonoInitSymbolState *timerState = &unit->symbol;
     float (*matrix)[4] = unit->matrix;
     Vector4 *position = &unit->position;
-    int uwaresId = uwares_tbl[6];
+    int uwaresId = x1_uwares_tbl[6];
 
-    unit->xtxresId = xtxres_tbl[6];
+    unit->xtxresId = x1_xtxres_tbl[6];
     unit->uwaresId = uwaresId;
 
-    xglMatrixStackUnit();
-    xglMatrixStackTrans(&position->x);
-    xglMatrixStackRotX(unit->rotation.x);
-    xglMatrixStackRotY(unit->rotation.y);
-    xglMatrixStackRotZ(unit->rotation.z);
-    xglMatrixStackSave(matrix);
+    x1_xglMatrixStackUnit();
+    x1_xglMatrixStackTrans(&position->x);
+    x1_xglMatrixStackRotX(unit->rotation.x);
+    x1_xglMatrixStackRotY(unit->rotation.y);
+    x1_xglMatrixStackRotZ(unit->rotation.z);
+    x1_xglMatrixStackSave(matrix);
     unit->basis = matrix;
 
     if (timerState->state == -1) {
@@ -2198,61 +2198,61 @@ void InitShopSymbol(MapUnitRecord *unit) {
     }
     /* As in InitSaveSymbol: a plain int store through the timer's address. */
     *&timerState->timer = 0;
-    unit->update = MAP_updateUnitShopSymbol;
+    unit->update = x1_MAP_updateUnitShopSymbol;
     unit->flags |= MAP_UNIT_ACTIVE;
     unit->flags |= MAP_UNIT_SHOP_SYMBOL;
 
-    if (printflg != 0) {
-        printf(createShopSymbolFormat, fptodp(position->x), fptodp(unit->position.y), fptodp(unit->position.z));
+    if (x1_printflg != 0) {
+        printf(x1_createShopSymbolFormat, fptodp(position->x), fptodp(unit->position.y), fptodp(unit->position.z));
     }
 }
 
 /* Initializes an EVS symbol: builds its transform and sets its update function. */
-void InitEvsSymbol(MapUnitRecord *unit) {
+void x1_InitEvsSymbol(MapUnitRecord *unit) {
     UwamonoInitSymbolState *timerState = &unit->symbol;
 
-    xglMatrixStackUnit();
-    xglMatrixStackTrans(&unit->position.x);
-    xglMatrixStackRotX(unit->rotation.x);
-    xglMatrixStackRotY(unit->rotation.y);
-    xglMatrixStackRotZ(unit->rotation.z);
-    xglMatrixStackSave(&unit->matrix[0]);
+    x1_xglMatrixStackUnit();
+    x1_xglMatrixStackTrans(&unit->position.x);
+    x1_xglMatrixStackRotX(unit->rotation.x);
+    x1_xglMatrixStackRotY(unit->rotation.y);
+    x1_xglMatrixStackRotZ(unit->rotation.z);
+    x1_xglMatrixStackSave(&unit->matrix[0]);
     unit->basis = &unit->matrix[0];
 
     if (timerState->state == -1) {
         timerState->state = 0;
     }
     timerState->timer = 0;
-    unit->update = MAP_updateUnitSymbol;
+    unit->update = x1_MAP_updateUnitSymbol;
     unit->flags = unit->flags | MAP_UNIT_ACTIVE;
     if (printflgReadOnly == 0)
         return;
-    printf(createShopSymbolFormat, fptodp(unit->position.x), fptodp(unit->position.y), fptodp(unit->position.z));
+    printf(x1_createShopSymbolFormat, fptodp(unit->position.x), fptodp(unit->position.y), fptodp(unit->position.z));
 }
 
 /* Initializes a return symbol: builds its transform and sets its update function. */
-void InitRetSymbol(MapUnitRecord *unit) {
+void x1_InitRetSymbol(MapUnitRecord *unit) {
     UwamonoInitSymbolState *timerState = &unit->symbol;
     float (*matrix)[4] = unit->matrix;
     Vector4 *position = &unit->position;
 
-    xglMatrixStackUnit();
-    xglMatrixStackTrans(&position->x);
-    xglMatrixStackRotX(unit->rotation.x);
-    xglMatrixStackRotY(unit->rotation.y);
-    xglMatrixStackRotZ(unit->rotation.z);
-    xglMatrixStackSave(matrix);
+    x1_xglMatrixStackUnit();
+    x1_xglMatrixStackTrans(&position->x);
+    x1_xglMatrixStackRotX(unit->rotation.x);
+    x1_xglMatrixStackRotY(unit->rotation.y);
+    x1_xglMatrixStackRotZ(unit->rotation.z);
+    x1_xglMatrixStackSave(matrix);
     unit->basis = matrix;
 
     if (timerState->state == -1) {
         timerState->state = 0;
     }
     timerState->timer = 0;
-    unit->update = MAP_updateUnitSymbol;
+    unit->update = x1_MAP_updateUnitSymbol;
     unit->flags |= MAP_UNIT_ACTIVE;
 
     if (printflgReadOnly != 0) {
-        printf(createShopSymbolFormat, fptodp(position->x), fptodp(unit->position.y), fptodp(unit->position.z));
+        printf(x1_createShopSymbolFormat, fptodp(position->x), fptodp(unit->position.y), fptodp(unit->position.z));
     }
 }
 
@@ -2260,7 +2260,7 @@ void InitRetSymbol(MapUnitRecord *unit) {
  * Links a new breakable part to its enemy actor and hidden map unit at the same
  * position, and hides the part's model.
  */
-void SetHideObject(void *argument) {
+void x1_SetHideObject(void *argument) {
     MapUnitRecord *created = argument;
     UwamonoCreatedPosition *createdPosition = argument;
     UwamonoCreatedState *state = &created->uwamono;
@@ -2269,30 +2269,30 @@ void SetHideObject(void *argument) {
 
     if (actorIndex != -1) {
         unsigned char sequenceIndex = created->slot;
-        UwamonoEnemyUnit *enemy = &actor[actorIndex];
-        unsigned char *linkState = enepc[enemy->actorIndex].linkState;
+        UwamonoEnemyUnit *enemy = &x1_actor[actorIndex];
+        unsigned char *linkState = x1_enepc[enemy->actorIndex].linkState;
 
-        enemy->update = MAP_updateUnitEnemy;
+        enemy->update = x1_MAP_updateUnitEnemy;
         linkState[8] = 0;
         linkState[11] = sequenceIndex;
         enemy->position = createdPosition->position;
         enemy->rotationX = 0.0f;
         enemy->heading = 0.0f;
         enemy->rotationZ = 0.0f;
-        ACT_updateEnemy(enemy);
+        x1_ACT_updateEnemy(enemy);
         enemy->flags |= UWAMONO_ACTOR_HIDDEN;
     }
 
     mapUnitIndex = state->signal;
     if (mapUnitIndex != -1) {
-        UwamonoMapSlot *unit = &MapUnit[mapUnitIndex];
+        UwamonoMapSlot *unit = &x1_MapUnit[mapUnitIndex];
         struct UwamonoMapCollisionState *mapState = &unit->state;
         UwamonoHideEffect *effect = (UwamonoHideEffect *)unit->effectCf[0];
-        MapPartsResource *resource = GameLoopState.partsRoot->resource;
+        MapPartsResource *resource = x1_GameLoopState.partsRoot->resource;
 
         unit->linkedUnitIndex = created->slot;
         unit->position = createdPosition->position;
-        unit->update = MAP_updateUnitHide;
+        unit->update = x1_MAP_updateUnitHide;
         unit->flags |= MAP_UNIT_HIDDEN | MAP_UNIT_NO_DRAW;
         unit->draw = 0;
         if (effect != 0) {
@@ -2300,10 +2300,10 @@ void SetHideObject(void *argument) {
         }
         if (mapState->kindIndex == UWAMONO_TYPE_KOWARE) {
             if (unit->serial >= 0 && unit->serial < resource->partCount) {
-                nmlModelSetPartsVisible(resource, unit->serial, 0);
+                x1_nmlModelSetPartsVisible(resource, unit->serial, 0);
                 return;
             }
-            printf(breakableCreateErrorFormat, unit->serial, effect, resource);
+            printf(x1_breakableCreateErrorFormat, unit->serial, effect, resource);
             unit->serial = -1;
             unit->update = 0;
         }
@@ -2311,21 +2311,21 @@ void SetHideObject(void *argument) {
 }
 
 /* Hides the model of every breakable part recorded in the shoot list. */
-void GameStateRestoreKoware(void) {
+void x1_GameStateRestoreKoware(void) {
     UwamonoGameLoopState *state;
     int index;
     index = 0;
-    while (index < MAP_UNIT_COUNT && GameLoopState.shootUnit[index] != -1) {
-        state = &GameLoopState;
-        nmlModelSetPartsVisible(state->partsRoot->resource, state->shootUnit[index], 0);
+    while (index < MAP_UNIT_COUNT && x1_GameLoopState.shootUnit[index] != -1) {
+        state = &x1_GameLoopState;
+        x1_nmlModelSetPartsVisible(state->partsRoot->resource, state->shootUnit[index], 0);
         ++index;
     }
 }
 
 /* Clears the shoot list, runs the update of each active map unit, then unlocks the units. */
-void SetMapUwamono(void) {
-    UwamonoGameLoopState *state = &GameLoopState;
-    UwamonoMapSlot *unit = MapUnit;
+void x1_SetMapUwamono(void) {
+    UwamonoGameLoopState *state = &x1_GameLoopState;
+    UwamonoMapSlot *unit = x1_MapUnit;
     short *shootUnit = state->shootUnit;
     int remaining = MAP_UNIT_COUNT - 1;
 
@@ -2338,12 +2338,12 @@ void SetMapUwamono(void) {
         --remaining;
         ++unit;
     } while (remaining >= 0);
-    UnlockMapUnit();
+    x1_UnlockMapUnit();
 }
 
 /* Fills the shoot list with -1 and unlocks the map units. */
-void ResetShootSys(void) {
-    UwamonoGameLoopState *state = &GameLoopState;
+void x1_ResetShootSys(void) {
+    UwamonoGameLoopState *state = &x1_GameLoopState;
     short emptyShootUnitId = -1;
     int index = MAP_UNIT_COUNT - 1;
     short *shootUnit = &state->shootUnit[MAP_UNIT_COUNT - 1];
@@ -2354,20 +2354,20 @@ void ResetShootSys(void) {
         shootUnit--;
     } while (index >= 0);
 
-    UnlockMapUnit();
+    x1_UnlockMapUnit();
 }
 
 /* Creates a map unit at a position and Y rotation with a cleared uwamono state, then sets up its trap. */
-MapUnitRecord *CreateUwamono(float x, float y, float z, float rotationY, int resourceId) {
-    MapUnitRecord *unit = MAP_createUnit(-1, resourceId);
+MapUnitRecord *x1_CreateUwamono(float x, float y, float z, float rotationY, int resourceId) {
+    MapUnitRecord *unit = x1_MAP_createUnit(-1, resourceId);
     UwamonoCreatedState *state;
     int inactiveValue;
 
     if (unit == 0) {
-        printf(createUwamonoUnitOverflowFormat);
+        printf(x1_createUwamonoUnitOverflowFormat);
         return 0;
     }
-    MAP_loadUnitResource(unit, resourceId);
+    x1_MAP_loadUnitResource(unit, resourceId);
     state = &unit->uwamono;
     memset(state, 0, sizeof(*state));
     inactiveValue = -1;
@@ -2384,35 +2384,35 @@ MapUnitRecord *CreateUwamono(float x, float y, float z, float rotationY, int res
     unit->rotation.y = rotationY;
     unit->rotation.x = 0.0f;
     unit->rotation.z = 0.0f;
-    InitMapTrap(unit);
+    x1_InitMapTrap(unit);
     return unit;
 }
 
 /* Creates a breakable map part at its parts-table position, taking its shape, dimensions and target from the kind table
  * entry. */
-UwamonoKowareUnit *CreateKowaremono(short resourceId, short kindIndex) {
-    UwamonoKowareUnit *unit = (UwamonoKowareUnit *)MAP_createUnit(-1, resourceId);
+UwamonoKowareUnit *x1_CreateKowaremono(short resourceId, short kindIndex) {
+    UwamonoKowareUnit *unit = (UwamonoKowareUnit *)x1_MAP_createUnit(-1, resourceId);
     UwamonoMapUnitState *state;
     if (unit == 0) {
-        printf(createKowaremonoUnitOverflowFormat);
+        printf(x1_createKowaremonoUnitOverflowFormat);
         return 0;
     }
-    GetPartsPos((MapUnitRecord *)unit);
+    x1_GetPartsPos((MapUnitRecord *)unit);
     state = &unit->state;
     if (state->state == -1) {
-        state->state = KowareKind_t[kindIndex].shape;
+        state->state = x1_KowareKind_t[kindIndex].shape;
     }
-    unit->dimensions = KowareKind_t[kindIndex].dimensions;
+    unit->dimensions = x1_KowareKind_t[kindIndex].dimensions;
     if (state->target == -1) {
-        state->target = KowareKind_t[kindIndex].target;
+        state->target = x1_KowareKind_t[kindIndex].target;
     }
     unit->flags = 0;
-    CreateUwamonoCommon((MapUnitRecord *)unit);
-    unit->updateFunction = MAP_updateUnitKoware;
+    x1_CreateUwamonoCommon((MapUnitRecord *)unit);
+    unit->updateFunction = x1_MAP_updateUnitKoware;
     return unit;
 }
 
-void CreateUwamonoCommon(MapUnitRecord *unit) {
+void x1_CreateUwamonoCommon(MapUnitRecord *unit) {
     unit->actionNo = 0;
     unit->flags |= MAP_UNIT_ACTIVE;
     unit->sequenceNo = 0;
@@ -2425,15 +2425,15 @@ void CreateUwamonoCommon(MapUnitRecord *unit) {
  * shoot list and plays the break effects and sound. Its model is hidden after
  * UWAMONO_KOWARE_HIDE_COUNT frames, and the part is removed after its frame limit.
  */
-void MAP_updateUnitKoware(void *argument) {
+void x1_MAP_updateUnitKoware(void *argument) {
     UwamonoKowareUnit *unit = argument;
     UwamonoMapUnitState *state = &unit->state;
     int slot;
 
     if (state->timer != 0) {
-        DrawActiveCursol((MapUnitRecord *)unit);
+        x1_DrawActiveCursol((MapUnitRecord *)unit);
     }
-    UwamonoCommonFunc((UwamonoCommonUnit *)unit);
+    x1_UwamonoCommonFunc((UwamonoCommonUnit *)unit);
 
     switch (unit->actionSub) {
     case 0:
@@ -2442,20 +2442,20 @@ void MAP_updateUnitKoware(void *argument) {
         }
         unit->actionSub = 1;
         for (slot = 0; slot < MAP_UNIT_COUNT; slot++) {
-            if (GameLoopState.shootUnit[slot] == -1) {
-                GameLoopState.shootUnit[slot] = unit->serial;
+            if (x1_GameLoopState.shootUnit[slot] == -1) {
+                x1_GameLoopState.shootUnit[slot] = unit->serial;
                 break;
             }
         }
 
-        Vibration_Set_Strong(255, 32, 30);
-        UwamonoBrokenSe((UwamonoBrokenSoundUnit *)unit);
-        sefCreateEffectCf(state->effectResourceId, &unit->position, &unit->rotation);
-        ClearUwamonoEffect((UwamonoEffectUnit *)unit);
-        SetUwaWind((UwamonoWindUnit *)unit);
+        x1_Vibration_Set_Strong(255, 32, 30);
+        x1_UwamonoBrokenSe((UwamonoBrokenSoundUnit *)unit);
+        x1_sefCreateEffectCf(state->effectResourceId, &unit->position, &unit->rotation);
+        x1_ClearUwamonoEffect((UwamonoEffectUnit *)unit);
+        x1_SetUwaWind((UwamonoWindUnit *)unit);
         if (state->initialPartId != -1) {
-            GameLoopState.enemyUpdateState = 0;
-            CallMethod_I(brokenMethodName, state->initialPartId);
+            x1_GameLoopState.enemyUpdateState = 0;
+            x1_CallMethod_I(x1_brokenMethodName, state->initialPartId);
         }
         return;
     case 1: break;
@@ -2463,35 +2463,35 @@ void MAP_updateUnitKoware(void *argument) {
     }
     unit->breakCount++;
     if (unit->breakCount >= UWAMONO_KOWARE_HIDE_COUNT) {
-        nmlModelSetPartsVisible(GameLoopState.partsRoot->resource, unit->serial, 0);
+        x1_nmlModelSetPartsVisible(x1_GameLoopState.partsRoot->resource, unit->serial, 0);
         unit->flags |= MAP_UNIT_BROKEN;
     }
     if (state->frameLimit < unit->breakCount) {
-        if (printflg != 0) {
-            printf(kowareDeleteFormat, unit->serial, unit->sequenceIndex);
+        if (x1_printflg != 0) {
+            printf(x1_kowareDeleteFormat, unit->serial, unit->sequenceIndex);
         }
         unit->updateFunction = 0;
         unit->flags = 0;
         unit->serial = -1;
-        EXM_ClearWindStruct();
+        x1_EXM_ClearWindStruct();
     }
 }
 
 /* Hides the linked enemy actor while its map unit is inactive; otherwise moves it to the unit and hands it to
  * ACT_updateEnemy. */
-void MAP_updateUnitEnemy(UwamonoEnemyUnit *unit) {
-    unsigned char linkedUnitId = enepc[unit->actorIndex].unitId;
+void x1_MAP_updateUnitEnemy(UwamonoEnemyUnit *unit) {
+    unsigned char linkedUnitId = x1_enepc[unit->actorIndex].unitId;
     UwamonoGameLoopState *state;
 
-    if (!MapUnit[linkedUnitId].actionSub) {
+    if (!x1_MapUnit[linkedUnitId].actionSub) {
         unit->flags |= UWAMONO_ACTOR_HIDDEN;
     } else {
-        unit->position = MapUnit[linkedUnitId].position;
+        unit->position = x1_MapUnit[linkedUnitId].position;
         unit->flags &= ~UWAMONO_ACTOR_HIDDEN;
-        unit->update = ACT_updateEnemy;
-        state = &GameLoopState;
+        unit->update = x1_ACT_updateEnemy;
+        state = &x1_GameLoopState;
         state->enemyUpdateState = 0;
-        unit->actorHeading = (unit->heading = Get_Angle(&unit->position, &state->actor->position));
+        unit->actorHeading = (unit->heading = x1_Get_Angle(&unit->position, &state->x1_actor->position));
     }
 }
 
@@ -2499,14 +2499,14 @@ void MAP_updateUnitEnemy(UwamonoEnemyUnit *unit) {
  * Per-frame update of a hidden map unit: follows its linked unit while that unit
  * is active, then sets the update and draw functions for its kind.
  */
-void MAP_updateUnitHide(void *argument) {
+void x1_MAP_updateUnitHide(void *argument) {
     UwamonoMapSlot *unit = argument;
     UwamonoHideEffect *effect;
     struct UwamonoMapCollisionState *state = &unit->state;
     MapPartsResource *resource;
     Matrix4 *matrix;
 
-    if (MapUnit[unit->linkedUnitIndex].actionSub == 0) {
+    if (x1_MapUnit[unit->linkedUnitIndex].actionSub == 0) {
         unit->flags |= MAP_UNIT_HIDDEN;
         state->hideOverride = 0;
         effect = (UwamonoHideEffect *)unit->effectCf[0];
@@ -2516,7 +2516,7 @@ void MAP_updateUnitHide(void *argument) {
         return;
     }
 
-    unit->position = MapUnit[unit->linkedUnitIndex].position;
+    unit->position = x1_MapUnit[unit->linkedUnitIndex].position;
     unit->flags &= ~MAP_UNIT_HIDDEN;
     state->hideOverride = 1;
     effect = (UwamonoHideEffect *)unit->effectCf[0];
@@ -2530,52 +2530,52 @@ void MAP_updateUnitHide(void *argument) {
 
     switch (state->kindIndex) {
     case UWAMONO_TYPE_ITEM_BOX:
-        unit->update = MAP_updateUnitItemBox;
-        unit->draw = MAP_drawUnitItemBox;
+        unit->update = x1_MAP_updateUnitItemBox;
+        unit->draw = x1_MAP_drawUnitItemBox;
         break;
     case UWAMONO_TYPE_ITEM_SYMBOL:
         unit->flags &= ~MAP_UNIT_NO_DRAW;
-        unit->update = MAP_updateUnitItemSymbol;
+        unit->update = x1_MAP_updateUnitItemSymbol;
         break;
     case UWAMONO_TYPE_KOWARE:
         unit->flags &= ~MAP_UNIT_NO_DRAW;
-        unit->update = MAP_updateUnitKoware;
-        resource = GameLoopState.partsRoot->resource;
+        unit->update = x1_MAP_updateUnitKoware;
+        resource = x1_GameLoopState.partsRoot->resource;
         if (unit->serial < 0 || unit->serial >= resource->partCount) {
-            printf(breakableCreateErrorFormat, unit->serial);
+            printf(x1_breakableCreateErrorFormat, unit->serial);
             unit->serial = -1;
             unit->update = 0;
         } else {
-            nmlModelSetPartsVisible(resource, unit->serial, 1);
+            x1_nmlModelSetPartsVisible(resource, unit->serial, 1);
         }
         break;
     case UWAMONO_TYPE_TRAP:
         unit->flags &= ~MAP_UNIT_NO_DRAW;
-        unit->update = MAP_updateUnitTrap;
+        unit->update = x1_MAP_updateUnitTrap;
         break;
     default: break;
     }
 }
 
-void MAP_updateUnitSaveSymbol(MapUnitRecord *unit) {
+void x1_MAP_updateUnitSaveSymbol(MapUnitRecord *unit) {
     unit->rotation.y += SAVE_SYMBOL_PHASE_STEP;
-    if (CheckDist3D(&GameLoopState.actor->position, &unit->position) < 0.0f)
+    if (x1_CheckDist3D(&x1_GameLoopState.x1_actor->position, &unit->position) < 0.0f)
         return;
 }
 
-void MAP_updateUnitShopSymbol(MapUnitRecord *unit) {
+void x1_MAP_updateUnitShopSymbol(MapUnitRecord *unit) {
     unit->rotation.y += SHOP_SYMBOL_PHASE_STEP;
-    if (CheckDist3D(&GameLoopState.actor->position, &unit->position) < 0.0f)
+    if (x1_CheckDist3D(&x1_GameLoopState.x1_actor->position, &unit->position) < 0.0f)
         return;
 }
 
-void MAP_updateUnitSymbol(MapUnitRecord *unit) {
+void x1_MAP_updateUnitSymbol(MapUnitRecord *unit) {
     unit->rotation.y = unit->rotation.y + UWAMONO_SYMBOL_PHASE_STEP;
 }
 
 /* Sets the global wind from the unit's position and height and passes it to EXM_SetWindStruct. */
-void SetUwaWind(UwamonoWindUnit *unit) {
-    UwamonoWind *wind = &uwaWind;
+void x1_SetUwaWind(UwamonoWindUnit *unit) {
+    UwamonoWind *wind = &x1_uwaWind;
     float heightDelta;
 
     wind->mode = 2;
@@ -2586,24 +2586,24 @@ void SetUwaWind(UwamonoWindUnit *unit) {
     wind->strength = 1.0f;
     wind->timer = 0;
     wind->position.y += heightDelta;
-    EXM_SetWindStruct(wind);
+    x1_EXM_SetWindStruct(wind);
 }
 
 /* Plays the break sound: the unit's own sound id when set, otherwise the one for its material. */
-void UwamonoBrokenSe(UwamonoBrokenSoundUnit *unit) {
+void x1_UwamonoBrokenSe(UwamonoBrokenSoundUnit *unit) {
     UwamonoBrokenSoundState *state = &unit->state;
     int soundId = state->soundId;
     int channel = unit->seChannel + 1;
 
     if (soundId != -1) {
-        xglSoundEffectNormalID(soundId, channel);
+        x1_xglSoundEffectNormalID(soundId, channel);
         return;
     }
     switch (state->material) {
-    case 0: xglSoundEffectNormalID(UWAMONO_SE_BREAK_MATERIAL0, channel); break;
-    case 1: xglSoundEffectNormalID(UWAMONO_SE_BREAK_MATERIAL1, channel); break;
-    case 2: xglSoundEffectNormalID(UWAMONO_SE_BREAK_MATERIAL2, channel); break;
-    default: xglSoundEffectNormalID(UWAMONO_SE_BREAK_MATERIAL0, channel); break;
+    case 0: x1_xglSoundEffectNormalID(UWAMONO_SE_BREAK_MATERIAL0, channel); break;
+    case 1: x1_xglSoundEffectNormalID(UWAMONO_SE_BREAK_MATERIAL1, channel); break;
+    case 2: x1_xglSoundEffectNormalID(UWAMONO_SE_BREAK_MATERIAL2, channel); break;
+    default: x1_xglSoundEffectNormalID(UWAMONO_SE_BREAK_MATERIAL0, channel); break;
     }
 }
 
@@ -2612,7 +2612,7 @@ void UwamonoBrokenSe(UwamonoBrokenSoundUnit *unit) {
  * unit, the plain cursor on the others, and none when the unit is signalled or
  * not selectable.
  */
-void DrawActiveCursol(MapUnitRecord *argument) {
+void x1_DrawActiveCursol(MapUnitRecord *argument) {
     DrawActiveCursorUnit *unit = (DrawActiveCursorUnit *)argument;
     UwamonoEffectUnit *effects = (UwamonoEffectUnit *)argument;
     SchedulerState *effect;
@@ -2620,29 +2620,29 @@ void DrawActiveCursol(MapUnitRecord *argument) {
     /* effectCf[1] is the plain cursor and effectCf[2] the aimed cursor. */
     if (unit->signal == 1 || !(unit->flags & MAP_UNIT_SELECTABLE)) {
         if (effects->effectCf[1] != 0) {
-            sefDeleteEffectCf(effects->effectCf[1]);
+            x1_sefDeleteEffectCf(effects->effectCf[1]);
             effects->effectCf[1] = 0;
         }
         if (effects->effectCf[2] != 0) {
-            sefDeleteEffectCf(effects->effectCf[2]);
+            x1_sefDeleteEffectCf(effects->effectCf[2]);
             effects->effectCf[2] = 0;
         }
         return;
-    } else if (GameLoopState.aimMapUnitIndex == unit->aimIndex) {
+    } else if (x1_GameLoopState.aimMapUnitIndex == unit->aimIndex) {
         if (effects->effectCf[1] != 0) {
-            sefDeleteEffectCf(effects->effectCf[1]);
+            x1_sefDeleteEffectCf(effects->effectCf[1]);
             effects->effectCf[1] = 0;
         }
         if (effects->effectCf[2] == 0) {
-            effect = sefCreateEffectCf(UWAMONO_EFFECT_CURSOR_AIMED, 0, 0);
+            effect = x1_sefCreateEffectCf(UWAMONO_EFFECT_CURSOR_AIMED, 0, 0);
             if (effect != 0) {
                 scale = (unit->cursorScale[0] + unit->cursorScale[1] + unit->cursorScale[2]) / 3.0f;
-                scale = scale * activeCursolMinScale;
+                scale = scale * x1_activeCursolMinScale;
 
                 effect->casterUnit = argument;
                 effect->flags = (effect->flags & ~0x400u) | 4;
-                if (scale < activeCursolMinScale)
-                    scale = activeCursolMinScale;
+                if (scale < x1_activeCursolMinScale)
+                    scale = x1_activeCursolMinScale;
                 if (scale > 2.0f)
                     scale = 2.0f;
                 effects->effectCf[2] = (int)effect;
@@ -2654,19 +2654,19 @@ void DrawActiveCursol(MapUnitRecord *argument) {
         }
     } else {
         if (effects->effectCf[2] != 0) {
-            sefDeleteEffectCf(effects->effectCf[2]);
+            x1_sefDeleteEffectCf(effects->effectCf[2]);
             effects->effectCf[2] = 0;
         }
         if (effects->effectCf[1] == 0) {
-            effect = sefCreateEffectCf(UWAMONO_EFFECT_CURSOR, 0, 0);
+            effect = x1_sefCreateEffectCf(UWAMONO_EFFECT_CURSOR, 0, 0);
             if (effect != 0) {
                 scale = (unit->cursorScale[0] + unit->cursorScale[1] + unit->cursorScale[2]) / 3.0f;
-                scale = scale * activeCursolScaleFloor;
+                scale = scale * x1_activeCursolScaleFloor;
 
                 effect->casterUnit = argument;
                 effect->flags = (effect->flags & ~0x400u) | 4;
-                if (scale < activeCursolScaleFloor)
-                    scale = activeCursolScaleFloor;
+                if (scale < x1_activeCursolScaleFloor)
+                    scale = x1_activeCursolScaleFloor;
                 if (scale > 2.0f)
                     scale = 2.0f;
                 effects->effectCf[1] = (int)effect;
@@ -2683,16 +2683,16 @@ void DrawActiveCursol(MapUnitRecord *argument) {
 }
 
 /* Returns the index of the first active, visible map unit whose collision test hits the actor, or -1. */
-int HitCheckMapUnit(void *actor) {
+int x1_HitCheckMapUnit(void *x1_actor) {
     int index = 0;
 
     do {
-        struct UwamonoMapCollisionState *state = &MapUnit[index].state;
-        UwamonoMapSlot *unit = &MapUnit[index];
+        struct UwamonoMapCollisionState *state = &x1_MapUnit[index].state;
+        UwamonoMapSlot *unit = &x1_MapUnit[index];
         if (unit->serial != -1) {
             unsigned int flags = unit->flags;
             if (!(flags & MAP_UNIT_HIDDEN) && state->crossType && (flags & MAP_UNIT_ACTIVE) &&
-                HitCheckMapUnitAt(actor, (UwamonoCollisionUnit *)unit)) {
+                x1_HitCheckMapUnitAt(x1_actor, (UwamonoCollisionUnit *)unit)) {
                 return index;
             }
         }
@@ -2705,7 +2705,7 @@ int HitCheckMapUnit(void *actor) {
  * Collision test that pushes the actor out of the map units it hits. Returns 1
  * when the actor was pushed clear of every hit unit, otherwise 0.
  */
-int HitCheckMapUnitWithNyuru(UwamonoCollisionActor *actor) {
+int x1_HitCheckMapUnitWithNyuru(UwamonoCollisionActor *x1_actor) {
     int candidates[MAP_UNIT_COUNT];
     int count;
     int index;
@@ -2720,10 +2720,10 @@ int HitCheckMapUnitWithNyuru(UwamonoCollisionActor *actor) {
     count = 0;
     index = 0;
     for (; index < MAP_UNIT_COUNT; index++) {
-        struct UwamonoMapCollisionState *state = &MapUnit[index].state;
-        UwamonoMapSlot *unit = &MapUnit[index];
+        struct UwamonoMapCollisionState *state = &x1_MapUnit[index].state;
+        UwamonoMapSlot *unit = &x1_MapUnit[index];
         if (unit->serial != -1 && !(unit->flags & MAP_UNIT_HIDDEN) && state->crossType != 0 &&
-            (unit->flags & MAP_UNIT_ACTIVE) && HitCheckMapUnitAt(actor, (UwamonoCollisionUnit *)unit)) {
+            (unit->flags & MAP_UNIT_ACTIVE) && x1_HitCheckMapUnitAt(x1_actor, (UwamonoCollisionUnit *)unit)) {
             candidates[count] = index;
             count++;
         }
@@ -2733,7 +2733,7 @@ int HitCheckMapUnitWithNyuru(UwamonoCollisionActor *actor) {
         return 0;
     }
     if (count == 1) {
-        return HitCheckNyuru(actor, (UwamonoCollisionUnit *)&MapUnit[candidates[0]]);
+        return x1_HitCheckNyuru(x1_actor, (UwamonoCollisionUnit *)&x1_MapUnit[candidates[0]]);
     }
 
     /* Try each candidate in turn: keep the first push that clears every unit, otherwise restore the position and cancel
@@ -2741,43 +2741,43 @@ int HitCheckMapUnitWithNyuru(UwamonoCollisionActor *actor) {
     if (candidates[0] != -1) {
         candidate = 0;
         while (candidates[candidate] != -1) {
-            UwamonoMapSlot *unit = &MapUnit[candidates[candidate]];
+            UwamonoMapSlot *unit = &x1_MapUnit[candidates[candidate]];
 
-            position = actor->position;
-            displacement = actor->displacement;
+            position = x1_actor->position;
+            displacement = x1_actor->displacement;
             switch (unit->state.crossType) {
-            case UWAMONO_SHAPE_CIRCLE: NyuruCircle(actor, (UwamonoCollisionUnit *)unit); break;
-            case UWAMONO_SHAPE_BOX: NyuruMatrix(actor, (UwamonoCollisionUnit *)unit, 1); break;
+            case UWAMONO_SHAPE_CIRCLE: NyuruCircle(x1_actor, (UwamonoCollisionUnit *)unit); break;
+            case UWAMONO_SHAPE_BOX: NyuruMatrix(x1_actor, (UwamonoCollisionUnit *)unit, 1); break;
             }
 
-            if (HitCheckMapUnit(actor) == -1) {
+            if (x1_HitCheckMapUnit(x1_actor) == -1) {
                 return 1;
             }
 
-            actor->position = position;
-            actor->displacement = displacement;
+            x1_actor->position = position;
+            x1_actor->displacement = displacement;
             candidate++;
         }
     }
 
-    actor->position.x -= actor->displacement.x;
-    actor->position.z -= actor->displacement.z;
-    actor->displacement.x = 0.0f;
-    actor->displacement.z = 0.0f;
+    x1_actor->position.x -= x1_actor->displacement.x;
+    x1_actor->position.z -= x1_actor->displacement.z;
+    x1_actor->displacement.x = 0.0f;
+    x1_actor->displacement.z = 0.0f;
     return 0;
 }
 
 /* Like HitCheckMapUnit, but scans downward from MAP_UNIT_COUNT and stops before index 0. */
-int HitCheckMapUnitReverse(void *actor) {
+int x1_HitCheckMapUnitReverse(void *x1_actor) {
     int index = MAP_UNIT_COUNT;
 
     do {
-        struct UwamonoMapCollisionState *state = &MapUnit[index].state;
-        UwamonoMapSlot *unit = &MapUnit[index];
+        struct UwamonoMapCollisionState *state = &x1_MapUnit[index].state;
+        UwamonoMapSlot *unit = &x1_MapUnit[index];
         if (unit->serial != -1) {
             unsigned int flags = unit->flags;
             if (!(flags & MAP_UNIT_HIDDEN) && state->crossType && (flags & MAP_UNIT_ACTIVE) &&
-                HitCheckMapUnitAt(actor, (UwamonoCollisionUnit *)unit))
+                x1_HitCheckMapUnitAt(x1_actor, (UwamonoCollisionUnit *)unit))
                 return index;
         }
         --index;
@@ -2789,22 +2789,22 @@ int HitCheckMapUnitReverse(void *actor) {
  * Tests a point against the map units: HitCheckMapUnitPosSize with a radius
  * of 0.0f.
  */
-int HitCheckMapUnitPos(const Vector4 *position) {
-    return HitCheckMapUnitPosSize(position, 0.0f);
+int x1_HitCheckMapUnitPos(const Vector4 *position) {
+    return x1_HitCheckMapUnitPosSize(position, 0.0f);
 }
 
 /* Returns the index of the first active map unit that a point with the given radius hits, or -1. */
-int HitCheckMapUnitPosSize(const Vector4 *position, float radius) {
+int x1_HitCheckMapUnitPosSize(const Vector4 *position, float radius) {
     UwamonoCollisionActor probe;
     int index = 0;
 
     probe.position = *position;
     probe.radius = radius;
     do {
-        struct UwamonoMapCollisionState *state = &MapUnit[index].state;
-        UwamonoMapSlot *unit = &MapUnit[index];
+        struct UwamonoMapCollisionState *state = &x1_MapUnit[index].state;
+        UwamonoMapSlot *unit = &x1_MapUnit[index];
         if (unit->serial != -1 && state->crossType && (unit->flags & MAP_UNIT_ACTIVE) &&
-            HitCheckMapUnitPosAt(&probe, (UwamonoCollisionUnit *)unit)) {
+            x1_HitCheckMapUnitPosAt(&probe, (UwamonoCollisionUnit *)unit)) {
             return index;
         }
         ++index;
@@ -2813,17 +2813,17 @@ int HitCheckMapUnitPosSize(const Vector4 *position, float radius) {
 }
 
 /* Like HitCheckMapUnitPosSize with a zero radius, but scans downward from MAP_UNIT_COUNT and stops before index 0. */
-int HitCheckMapUnitPosReverse(Vector4 *position) {
+int x1_HitCheckMapUnitPosReverse(Vector4 *position) {
     UwamonoCollisionActor probe;
     int index = MAP_UNIT_COUNT;
 
     probe.position = *position;
     probe.radius = 0.0f;
     do {
-        struct UwamonoMapCollisionState *state = &MapUnit[index].state;
-        UwamonoMapSlot *unit = &MapUnit[index];
+        struct UwamonoMapCollisionState *state = &x1_MapUnit[index].state;
+        UwamonoMapSlot *unit = &x1_MapUnit[index];
         if (unit->serial != -1 && state->crossType && (unit->flags & MAP_UNIT_ACTIVE) &&
-            HitCheckMapUnitAt(&probe, (UwamonoCollisionUnit *)unit))
+            x1_HitCheckMapUnitAt(&probe, (UwamonoCollisionUnit *)unit))
             return index;
         --index;
     } while (index > 0);
@@ -2831,59 +2831,59 @@ int HitCheckMapUnitPosReverse(Vector4 *position) {
 }
 
 /* Tests the actor against one map unit by height, then by its circle or box shape. Returns 1 on a hit. */
-int HitCheckMapUnitAt(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit) {
+int x1_HitCheckMapUnitAt(UwamonoCollisionActor *x1_actor, UwamonoCollisionUnit *unit) {
     UwamonoMapUnitState *state;
 
-    if (unit->position.vector.y + unit->dimensions.y * mapUnitHitHeightScale < actor->position.y) {
+    if (unit->position.vector.y + unit->dimensions.y * x1_mapUnitHitHeightScale < x1_actor->position.y) {
         return 0;
     }
 
     state = &unit->state;
-    if (actor->position.y < unit->position.vector.y - mapUnitHitBelowMargin) {
+    if (x1_actor->position.y < unit->position.vector.y - x1_mapUnitHitBelowMargin) {
         return 0;
     }
 
     switch (state->state) {
     case UWAMONO_SHAPE_CIRCLE: {
-        float distance = CheckDist2D(&actor->position, &unit->position.vector);
-        float collisionRadius = actor->radius + unit->dimensions.x;
+        float distance = x1_CheckDist2D(&x1_actor->position, &unit->position.vector);
+        float collisionRadius = x1_actor->radius + unit->dimensions.x;
         if (!(distance < collisionRadius)) {
             return 0;
         }
         return 1;
     }
-    case UWAMONO_SHAPE_BOX: return HitCheckBox(actor, (struct UwamonoBoxUnit *)unit);
+    case UWAMONO_SHAPE_BOX: return x1_HitCheckBox(x1_actor, (struct UwamonoBoxUnit *)unit);
     }
     return 0;
 }
 
 /* Tests a point against one map unit by height, then by its shape. Returns nonzero on a hit. */
-unsigned int HitCheckMapUnitPosAt(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit) {
+unsigned int x1_HitCheckMapUnitPosAt(UwamonoCollisionActor *x1_actor, UwamonoCollisionUnit *unit) {
     UwamonoMapUnitState *state = &unit->state;
     float unitY = unit->position.vector.y;
-    float actorY = actor->position.y;
+    float actorY = x1_actor->position.y;
     signed char shape;
 
-    if (unitY + unit->dimensions.y * mapUnitPosHitHeightScale < actorY) {
+    if (unitY + unit->dimensions.y * x1_mapUnitPosHitHeightScale < actorY) {
         return 0;
     }
-    if (actorY < unitY - mapUnitPosHitBelowMargin) {
+    if (actorY < unitY - x1_mapUnitPosHitBelowMargin) {
         return 0;
     }
     shape = state->state;
     switch (shape) {
     case UWAMONO_SHAPE_CIRCLE:
-        if (CheckDist2D(&actor->position, &unit->position.vector) < actor->radius + unit->dimensions.x) {
+        if (x1_CheckDist2D(&x1_actor->position, &unit->position.vector) < x1_actor->radius + unit->dimensions.x) {
             return 1;
         }
         return 0;
-    case UWAMONO_SHAPE_BOX: return HitCheckBoxCorner(actor, unit);
+    case UWAMONO_SHAPE_BOX: return x1_HitCheckBoxCorner(x1_actor, unit);
     default: return 0;
     }
 }
 
 /* Tests a circle actor against a box unit in the box's own X and Z axes. Returns nonzero when they overlap. */
-int HitCheckBox(UwamonoCollisionActor *actor, struct UwamonoBoxUnit *boxUnit) {
+int x1_HitCheckBox(UwamonoCollisionActor *x1_actor, struct UwamonoBoxUnit *boxUnit) {
     const float (*basis)[4];
     UwamonoCornerCollisionUnit *unit = (UwamonoCornerCollisionUnit *)boxUnit;
     AlignedVector4 dimensions = unit->halfSize;
@@ -2907,15 +2907,15 @@ int HitCheckBox(UwamonoCollisionActor *actor, struct UwamonoBoxUnit *boxUnit) {
     position.words[0] = unit->position.words[0];
     /* Begin with unit-relative X before reconstructing projected world X. */
     unitX = position.vector.x;
-    actorX = actor->position.x;
-    actorZ = actor->position.z;
+    actorX = x1_actor->position.x;
+    actorZ = x1_actor->position.z;
     deltaZ = actorZ - position.vector.z;
     basis = unit->basis;
     axisX = actorX - unitX;
     /* The saved transform's first row supplies the horizontal box axis. */
     testDistance = axisX * basis[0][0] + deltaZ * basis[0][2];
     halfWidth = dimensions.x;
-    margin = actor->radius * UWAMONO_RADIUS_SCALE;
+    margin = x1_actor->radius * UWAMONO_RADIUS_SCALE;
     if (halfWidth + margin < __builtin_fabsf(testDistance)) {
         return 0;
     }
@@ -2933,7 +2933,7 @@ int HitCheckBox(UwamonoCollisionActor *actor, struct UwamonoBoxUnit *boxUnit) {
 }
 
 /* Tests an actor against a box unit, falling back to HitCheckCorner when the actor is beyond the box's width. */
-int HitCheckBoxCorner(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit) {
+int x1_HitCheckBoxCorner(UwamonoCollisionActor *x1_actor, UwamonoCollisionUnit *unit) {
     UwamonoMapSlot *box = (UwamonoMapSlot *)unit;
     int outsideWidth = 0;
     AlignedVector4 dimensions = box->dimensions;
@@ -2953,8 +2953,8 @@ int HitCheckBoxCorner(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit) 
 
     position.words[1] = unit->position.words[1];
     position.words[0] = unit->position.words[0];
-    actorX = actor->position.x;
-    actorZ = actor->position.z;
+    actorX = x1_actor->position.x;
+    actorZ = x1_actor->position.z;
     basisSlot = &box->basis;
     basis = *basisSlot;
     basisX = basis->x;
@@ -2962,7 +2962,7 @@ int HitCheckBoxCorner(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit) 
     offsetX = actorX - position.vector.x;
     offsetZ = actorZ - position.vector.z;
     testDistance = offsetX * basisX + offsetZ * basisZ;
-    if (dimensions.x + actor->radius * UWAMONO_RADIUS_SCALE < __builtin_fabsf(testDistance)) {
+    if (dimensions.x + x1_actor->radius * UWAMONO_RADIUS_SCALE < __builtin_fabsf(testDistance)) {
         return 0;
     }
     if (dimensions.x < __builtin_fabsf(testDistance)) {
@@ -2972,11 +2972,11 @@ int HitCheckBoxCorner(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit) 
     differenceX = actorX - offsetX;
     offsetZ = testDistance * basisZ + position.vector.z;
     differenceZ = actorZ - offsetZ;
-    depth = dimensions.z + actor->radius * UWAMONO_RADIUS_SCALE;
+    depth = dimensions.z + x1_actor->radius * UWAMONO_RADIUS_SCALE;
     testDistance = differenceX * differenceX + differenceZ * differenceZ;
     if (testDistance < depth * depth) {
         if (dimensions.z * dimensions.z < testDistance && outsideWidth == 1) {
-            return HitCheckCorner(actor, unit) != 0;
+            return x1_HitCheckCorner(x1_actor, unit) != 0;
         }
         return 1;
     }
@@ -2984,7 +2984,7 @@ int HitCheckBoxCorner(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit) 
 }
 
 /* Tests the actor against the four corners of a box unit; returns 1 when any corner is within the actor's radius. */
-int HitCheckCorner(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit) {
+int x1_HitCheckCorner(UwamonoCollisionActor *x1_actor, UwamonoCollisionUnit *unit) {
     UwamonoCornerCollisionUnit *box = (UwamonoCornerCollisionUnit *)unit;
     const float (*basis)[4] = box->basis;
     Vector4 corners[4];
@@ -2994,35 +2994,35 @@ int HitCheckCorner(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit) {
     corners[0].x = center.vector.x + (halfSize.x * basis[0][0] + halfSize.z * basis[2][0]);
     corners[0].y = center.vector.y;
     corners[0].z = center.vector.z + (halfSize.x * basis[0][2] + halfSize.z * basis[2][2]);
-    if (CheckDist2D(&actor->position, &corners[0]) < actor->radius * UWAMONO_RADIUS_SCALE) {
+    if (x1_CheckDist2D(&x1_actor->position, &corners[0]) < x1_actor->radius * UWAMONO_RADIUS_SCALE) {
         return 1;
     }
 
     corners[1].x = center.vector.x - (halfSize.z * basis[0][2] + halfSize.x * basis[2][2]);
     corners[1].y = center.vector.y;
     corners[1].z = center.vector.z + (halfSize.z * basis[0][0] + halfSize.x * basis[2][0]);
-    if (CheckDist2D(&actor->position, &corners[1]) < actor->radius * UWAMONO_RADIUS_SCALE) {
+    if (x1_CheckDist2D(&x1_actor->position, &corners[1]) < x1_actor->radius * UWAMONO_RADIUS_SCALE) {
         return 1;
     }
 
     corners[2].x = center.vector.x - (halfSize.x * basis[0][0] + halfSize.z * basis[2][0]);
     corners[2].y = center.vector.y;
     corners[2].z = center.vector.z - (halfSize.x * basis[0][2] + halfSize.z * basis[2][2]);
-    if (CheckDist2D(&actor->position, &corners[2]) < actor->radius * UWAMONO_RADIUS_SCALE) {
+    if (x1_CheckDist2D(&x1_actor->position, &corners[2]) < x1_actor->radius * UWAMONO_RADIUS_SCALE) {
         return 1;
     }
 
     corners[3].x = center.vector.x + (halfSize.z * basis[0][2] + halfSize.x * basis[2][2]);
     corners[3].y = center.vector.y;
     corners[3].z = center.vector.z - (halfSize.z * basis[0][0] + halfSize.x * basis[2][0]);
-    return CheckDist2D(&actor->position, &corners[3]) < actor->radius * UWAMONO_RADIUS_SCALE;
+    return x1_CheckDist2D(&x1_actor->position, &corners[3]) < x1_actor->radius * UWAMONO_RADIUS_SCALE;
 }
 
 /*
  * Debug probe for a box unit: holding circle or cross turns the unit about Y, and
  * the box matrix and distances are printed to the debug font. Always returns 0.
  */
-int HitCheckBoxTest(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit) {
+int x1_HitCheckBoxTest(UwamonoCollisionActor *x1_actor, UwamonoCollisionUnit *unit) {
     UwamonoCrossBasis basisCopy;
     float (*basis)[4];
     AlignedVector4 dimensions;
@@ -3039,30 +3039,30 @@ int HitCheckBoxTest(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit) {
     basis = unit->basis->rows;
     basisCopy = *unit->basis;
     dimensions = unit->dimensions;
-    if (PadData.half_28 & PAD_CIRCLE) {
+    if (x1_PadData.half_28 & PAD_CIRCLE) {
         unit->rotationY += 0.05f;
-        xglMatrixStackUnit();
-        xglMatrixStackTrans(&unit->position.vector.x);
-        xglMatrixStackRotX(unit->rotationX);
-        xglMatrixStackRotY(unit->rotationY);
-        xglMatrixStackRotZ(unit->rotationZ);
-        xglMatrixStackSave(unit->matrix);
+        x1_xglMatrixStackUnit();
+        x1_xglMatrixStackTrans(&unit->position.vector.x);
+        x1_xglMatrixStackRotX(unit->rotationX);
+        x1_xglMatrixStackRotY(unit->rotationY);
+        x1_xglMatrixStackRotZ(unit->rotationZ);
+        x1_xglMatrixStackSave(unit->matrix);
     }
-    if (PadData.half_28 & PAD_CROSS) {
+    if (x1_PadData.half_28 & PAD_CROSS) {
         unit->rotationY -= 0.05f;
-        xglMatrixStackUnit();
-        xglMatrixStackTrans(&unit->position.vector.x);
-        xglMatrixStackRotX(unit->rotationX);
-        xglMatrixStackRotY(unit->rotationY);
-        xglMatrixStackRotZ(unit->rotationZ);
-        xglMatrixStackSave(unit->matrix);
+        x1_xglMatrixStackUnit();
+        x1_xglMatrixStackTrans(&unit->position.vector.x);
+        x1_xglMatrixStackRotX(unit->rotationX);
+        x1_xglMatrixStackRotY(unit->rotationY);
+        x1_xglMatrixStackRotZ(unit->rotationZ);
+        x1_xglMatrixStackSave(unit->matrix);
     }
 
     /* Print the four matrix rows to the debug font. */
-    xglFontDebugPrintf(8, 0x80, hitCheckMatrixFormat, basis[0][0], basis[0][1], basis[0][2]);
-    xglFontDebugPrintf(8, 0x88, hitCheckMatrixFormat, basis[1][0], basis[1][1], basis[1][2]);
-    xglFontDebugPrintf(8, 0x90, hitCheckMatrixFormat, basis[2][0], basis[2][1], basis[2][2]);
-    xglFontDebugPrintf(8, 0x98, hitCheckPosFormat, basis[3][0], basis[3][1], basis[3][2]);
+    x1_xglFontDebugPrintf(8, 0x80, x1_hitCheckMatrixFormat, basis[0][0], basis[0][1], basis[0][2]);
+    x1_xglFontDebugPrintf(8, 0x88, x1_hitCheckMatrixFormat, basis[1][0], basis[1][1], basis[1][2]);
+    x1_xglFontDebugPrintf(8, 0x90, x1_hitCheckMatrixFormat, basis[2][0], basis[2][1], basis[2][2]);
+    x1_xglFontDebugPrintf(8, 0x98, x1_hitCheckPosFormat, basis[3][0], basis[3][1], basis[3][2]);
 
     center = unit->position;
     center.vector.x = unit->position.vector.x - ((dimensions.x * basis[0][0] + dimensions.z * basis[2][0]) * 0.5f);
@@ -3077,11 +3077,11 @@ int HitCheckBoxTest(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit) {
     basisCopy.anchor[0] = unit->position.vector.x + basis[2][0];
     basisCopy.anchor[1] = unit->position.vector.y + 2.0f;
     basisCopy.anchor[2] = unit->position.vector.z + basis[2][2];
-    nearestX = actor->position.x - center.vector.x;
-    nearestY = actor->position.y - center.vector.y;
-    nearestZ = actor->position.z - center.vector.z;
+    nearestX = x1_actor->position.x - center.vector.x;
+    nearestY = x1_actor->position.y - center.vector.y;
+    nearestZ = x1_actor->position.z - center.vector.z;
     distance = (nearestX * basis[0][0]) + (nearestY * basis[0][1]) + (nearestZ * basis[0][2]);
-    xglFontDebugPrintf(8, 0x3C, hitCheckLenFormat, distance);
+    x1_xglFontDebugPrintf(8, 0x3C, x1_hitCheckLenFormat, distance);
 
     if (distance < 0.0f) {
         return 0;
@@ -3092,21 +3092,21 @@ int HitCheckBoxTest(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit) {
     nearestX = distance * basis[0][0] + center.vector.x;
     nearestY = distance * basis[0][1] + center.vector.y;
     nearestZ = distance * basis[0][2] + center.vector.z;
-    xglFontDebugPrintf(8, 0x18, hitCheckXFormat, nearestX);
-    xglFontDebugPrintf(8, 0x20, hitCheckYFormat, nearestY);
-    xglFontDebugPrintf(8, 0x28, hitCheckZFormat, nearestZ);
+    x1_xglFontDebugPrintf(8, 0x18, x1_hitCheckXFormat, nearestX);
+    x1_xglFontDebugPrintf(8, 0x20, x1_hitCheckYFormat, nearestY);
+    x1_xglFontDebugPrintf(8, 0x28, x1_hitCheckZFormat, nearestZ);
 
-    dx = actor->position.x - nearestX;
-    dy = actor->position.y - nearestY;
-    dz = actor->position.z - nearestZ;
+    dx = x1_actor->position.x - nearestX;
+    dy = x1_actor->position.y - nearestY;
+    dz = x1_actor->position.z - nearestZ;
     radiusSquared = unit->dimensions.z * unit->dimensions.z;
     distance = (dx * dx) + (dy * dy) + (dz * dz);
-    xglFontDebugPrintf(8, 0x54, hitCheckUFormat, dx);
-    xglFontDebugPrintf(8, 0x5C, hitCheckVFormat, dy);
-    xglFontDebugPrintf(8, 0x64, hitCheckWFormat, dz);
-    xglFontDebugPrintf(8, 0x6C, hitCheckLenRadiusFormat, distance, radiusSquared);
+    x1_xglFontDebugPrintf(8, 0x54, x1_hitCheckUFormat, dx);
+    x1_xglFontDebugPrintf(8, 0x5C, x1_hitCheckVFormat, dy);
+    x1_xglFontDebugPrintf(8, 0x64, x1_hitCheckWFormat, dz);
+    x1_xglFontDebugPrintf(8, 0x6C, x1_hitCheckLenRadiusFormat, distance, radiusSquared);
     if (distance < radiusSquared) {
-        xglFontDebugPrintf(8, 8, matrixHitLabel);
+        x1_xglFontDebugPrintf(8, 8, x1_matrixHitLabel);
     }
 
     return 0;
@@ -3114,32 +3114,32 @@ int HitCheckBoxTest(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit) {
 
 /* Pushes the actor out of one unit (circle or box). Returns 1 when the push leaves it clear of every map unit,
  * otherwise 0. */
-int HitCheckNyuru(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit) {
-    AlignedVector4 position = actor->position;
-    AlignedVector4 displacement = actor->displacement;
+int x1_HitCheckNyuru(UwamonoCollisionActor *x1_actor, UwamonoCollisionUnit *unit) {
+    AlignedVector4 position = x1_actor->position;
+    AlignedVector4 displacement = x1_actor->displacement;
     int mapIndex = -1;
 
     switch (unit->state.state) {
     case UWAMONO_SHAPE_CIRCLE:
-        if (!NyuruCircle(actor, unit)) {
+        if (!NyuruCircle(x1_actor, unit)) {
             return 0;
         }
-        mapIndex = HitCheckMapUnit(actor);
+        mapIndex = x1_HitCheckMapUnit(x1_actor);
         break;
     case UWAMONO_SHAPE_BOX:
-        if (!NyuruMatrix(actor, unit, 0)) {
+        if (!NyuruMatrix(x1_actor, unit, 0)) {
             return 0;
         }
-        mapIndex = HitCheckMapUnit(actor);
+        mapIndex = x1_HitCheckMapUnit(x1_actor);
         break;
     }
     if (mapIndex != -1) {
-        actor->position = position;
-        actor->displacement = displacement;
-        actor->position.x -= actor->displacement.x;
-        actor->position.z -= actor->displacement.z;
-        actor->displacement.x = 0.0f;
-        actor->displacement.z = 0.0f;
+        x1_actor->position = position;
+        x1_actor->displacement = displacement;
+        x1_actor->position.x -= x1_actor->displacement.x;
+        x1_actor->position.z -= x1_actor->displacement.z;
+        x1_actor->displacement.x = 0.0f;
+        x1_actor->displacement.z = 0.0f;
         return 0;
     }
     return 1;
@@ -3149,7 +3149,7 @@ int HitCheckNyuru(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit) {
  * Slides the actor around a circular unit along its displacement, then checks the
  * ground height there. Returns 0 and undoes the move when no ground height is found.
  */
-static int NyuruCircle(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit) {
+static int NyuruCircle(UwamonoCollisionActor *x1_actor, UwamonoCollisionUnit *unit) {
     float gapZ;
     float gapX;
     float displacementLength;
@@ -3164,22 +3164,22 @@ static int NyuruCircle(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit)
     Vector4 direction;
 
     displacementLength =
-        __builtin_sqrtf(actor->displacement.x * actor->displacement.x + actor->displacement.z * actor->displacement.z);
+        __builtin_sqrtf(x1_actor->displacement.x * x1_actor->displacement.x + x1_actor->displacement.z * x1_actor->displacement.z);
     scale = displacementLength;
-    direction.x = actor->displacement.x / scale;
-    direction.z = actor->displacement.z / scale;
+    direction.x = x1_actor->displacement.x / scale;
+    direction.z = x1_actor->displacement.z / scale;
 
-    displacementAngle = Get_Angle(&actor->position, &unit->position.vector);
-    (void)atan2f(actor->displacement.x, actor->displacement.z);
-    combinedRadius = actor->radius + unit->dimensions.x;
-    actor->position.x -= actor->displacement.x;
-    actor->position.z -= actor->displacement.z;
-    movedAngle = Get_Angle(&actor->position, &unit->position.vector);
+    displacementAngle = x1_Get_Angle(&x1_actor->position, &unit->position.vector);
+    (void)atan2f(x1_actor->displacement.x, x1_actor->displacement.z);
+    combinedRadius = x1_actor->radius + unit->dimensions.x;
+    x1_actor->position.x -= x1_actor->displacement.x;
+    x1_actor->position.z -= x1_actor->displacement.z;
+    movedAngle = x1_Get_Angle(&x1_actor->position, &unit->position.vector);
 
-    target.x = unit->position.vector.x - combinedRadius * xglSin(displacementAngle);
-    target.z = unit->position.vector.z - combinedRadius * xglCos(displacementAngle);
-    gapX = actor->position.x - target.x;
-    gapZ = actor->position.z - target.z;
+    target.x = unit->position.vector.x - combinedRadius * x1_xglSin(displacementAngle);
+    target.z = unit->position.vector.z - combinedRadius * x1_xglCos(displacementAngle);
+    gapX = x1_actor->position.x - target.x;
+    gapZ = x1_actor->position.z - target.z;
     distance = __builtin_sqrtf(gapX * gapX + gapZ * gapZ);
     scale = (displacementLength - distance) * 0.25f;
     angleCorrection = scale / (unit->dimensions.x * 2.0f);
@@ -3189,18 +3189,18 @@ static int NyuruCircle(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit)
         displacementAngle += angleCorrection;
     }
 
-    combinedRadius = actor->radius + unit->dimensions.x + nyuruCircleRadiusMargin;
-    target.x = unit->position.vector.x - combinedRadius * xglSin(displacementAngle);
-    target.z = unit->position.vector.z - combinedRadius * xglCos(displacementAngle);
-    actor->displacement.x = target.x - actor->position.x;
-    actor->displacement.z = target.z - actor->position.z;
-    height = UnduCheck(&actor->position, &actor->displacement, &actor->undulation);
+    combinedRadius = x1_actor->radius + unit->dimensions.x + x1_nyuruCircleRadiusMargin;
+    target.x = unit->position.vector.x - combinedRadius * x1_xglSin(displacementAngle);
+    target.z = unit->position.vector.z - combinedRadius * x1_xglCos(displacementAngle);
+    x1_actor->displacement.x = target.x - x1_actor->position.x;
+    x1_actor->displacement.z = target.z - x1_actor->position.z;
+    height = x1_UnduCheck(&x1_actor->position, &x1_actor->displacement, &x1_actor->undulation);
     if (height == UNDU_NO_HEIGHT) {
-        actor->position.x -= actor->displacement.x;
-        actor->position.z -= actor->displacement.z;
+        x1_actor->position.x -= x1_actor->displacement.x;
+        x1_actor->position.z -= x1_actor->displacement.z;
         return 0;
     }
-    actor->position.y = height;
+    x1_actor->position.y = height;
     return 1;
 }
 
@@ -3208,13 +3208,13 @@ static int NyuruCircle(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit)
  * Slides the actor along the box unit's X or Z axis, whichever side it is on.
  * Returns 0 when no ground height is found; mode 0 also halves stalled moves.
  */
-static int NyuruMatrix(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit, int mode) {
+static int NyuruMatrix(UwamonoCollisionActor *x1_actor, UwamonoCollisionUnit *unit, int mode) {
     UwamonoCrossBasis *basis;
     AlignedVector4 dims;
-    float dx = actor->displacement.x;
-    float dz = actor->displacement.z;
-    float remainingX = actor->position.x - dx;
-    float remainingZ = actor->position.z - dz;
+    float dx = x1_actor->displacement.x;
+    float dz = x1_actor->displacement.z;
+    float remainingX = x1_actor->position.x - dx;
+    float remainingZ = x1_actor->position.z - dz;
     float distanceSquared = dx * dx + dz * dz;
     float distance;
     float relativeX;
@@ -3227,8 +3227,8 @@ static int NyuruMatrix(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit,
     dims = unit->dimensions;
     basis = unit->basis;
     basisCopy = *basis;
-    actor->position.x = remainingX;
-    actor->position.z = remainingZ;
+    x1_actor->position.x = remainingX;
+    x1_actor->position.z = remainingZ;
     relativeX = remainingX - unit->position.vector.x;
     relativeZ = remainingZ - unit->position.vector.z;
     alongX = relativeX * basis->xAxisX + relativeZ * basis->xAxisZ;
@@ -3236,51 +3236,51 @@ static int NyuruMatrix(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit,
     if (distance == 0.0f) {
         return 0;
     }
-    direction.x = actor->displacement.x / distance;
-    direction.z = actor->displacement.z / distance;
+    direction.x = x1_actor->displacement.x / distance;
+    direction.z = x1_actor->displacement.z / distance;
     direction.y = 0.0f;
 
     /* Inside the box's X extent the X axis is the wall to slide along, otherwise the Z axis. */
-    if (__builtin_fabsf(alongX) < dims.x + actor->radius * UWAMONO_RADIUS_SCALE) {
+    if (__builtin_fabsf(alongX) < dims.x + x1_actor->radius * UWAMONO_RADIUS_SCALE) {
         projection = direction.x * basis->xAxisX + direction.z * basis->xAxisZ;
-        actor->displacement.x = projection * basis->xAxisX * distance;
-        actor->displacement.z = projection * basis->xAxisZ * distance;
-        if (__builtin_fabsf(actor->displacement.x) < nyuruMatrixStillThreshold &&
-            __builtin_fabsf(actor->displacement.z) < nyuruMatrixStillThreshold && mode == 0) {
+        x1_actor->displacement.x = projection * basis->xAxisX * distance;
+        x1_actor->displacement.z = projection * basis->xAxisZ * distance;
+        if (__builtin_fabsf(x1_actor->displacement.x) < x1_nyuruMatrixStillThreshold &&
+            __builtin_fabsf(x1_actor->displacement.z) < x1_nyuruMatrixStillThreshold && mode == 0) {
             if (alongX > dims.x) {
-                actor->displacement.x = basis->xAxisX * distance * 0.5f;
-                actor->displacement.z = basis->xAxisZ * distance * 0.5f;
+                x1_actor->displacement.x = basis->xAxisX * distance * 0.5f;
+                x1_actor->displacement.z = basis->xAxisZ * distance * 0.5f;
             } else if (alongX < -dims.x) {
-                actor->displacement.x = -basis->xAxisX * distance * 0.5f;
-                actor->displacement.z = -basis->xAxisZ * distance * 0.5f;
+                x1_actor->displacement.x = -basis->xAxisX * distance * 0.5f;
+                x1_actor->displacement.z = -basis->xAxisZ * distance * 0.5f;
             }
         }
     } else {
         projection = direction.x * basis->zAxisX + direction.z * basis->zAxisZ;
-        actor->displacement.x = projection * basis->zAxisX * distance;
-        actor->displacement.z = projection * basis->zAxisZ * distance;
-        if (__builtin_fabsf(actor->displacement.x) < nyuruMatrixStillEpsilon &&
-            __builtin_fabsf(actor->displacement.z) < nyuruMatrixStillEpsilon && mode == 0) {
+        x1_actor->displacement.x = projection * basis->zAxisX * distance;
+        x1_actor->displacement.z = projection * basis->zAxisZ * distance;
+        if (__builtin_fabsf(x1_actor->displacement.x) < x1_nyuruMatrixStillEpsilon &&
+            __builtin_fabsf(x1_actor->displacement.z) < x1_nyuruMatrixStillEpsilon && mode == 0) {
             alongX = relativeX * basis->zAxisX + relativeZ * basis->zAxisZ;
             if (alongX > dims.z) {
-                actor->displacement.x = basis->zAxisX * distance * 0.5f;
-                actor->displacement.z = basis->zAxisZ * distance * 0.5f;
+                x1_actor->displacement.x = basis->zAxisX * distance * 0.5f;
+                x1_actor->displacement.z = basis->zAxisZ * distance * 0.5f;
             } else if (alongX < -dims.z) {
-                actor->displacement.x = -basis->zAxisX * distance * 0.5f;
-                actor->displacement.z = -basis->zAxisZ * distance * 0.5f;
+                x1_actor->displacement.x = -basis->zAxisX * distance * 0.5f;
+                x1_actor->displacement.z = -basis->zAxisZ * distance * 0.5f;
             }
         }
     }
 
-    actor->undulation.attributeMask |= 0x4000;
+    x1_actor->undulation.attributeMask |= 0x4000;
     {
-        float height = UnduCheck(&actor->position, &actor->displacement, &actor->undulation);
+        float height = x1_UnduCheck(&x1_actor->position, &x1_actor->displacement, &x1_actor->undulation);
         if (height == UNDU_NO_HEIGHT) {
-            actor->position.x -= actor->displacement.x;
-            actor->position.z -= actor->displacement.z;
+            x1_actor->position.x -= x1_actor->displacement.x;
+            x1_actor->position.z -= x1_actor->displacement.z;
             return 0;
         }
-        actor->position.y = height;
+        x1_actor->position.y = height;
     }
     return 1;
 }
@@ -3289,7 +3289,7 @@ static int NyuruMatrix(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit,
  * Like NyuruMatrix for a box unit. For mode 0 it first tries NyuruCorner when the
  * actor is at a corner. Returns 0 when no ground height is found.
  */
-int NyuruBox(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit, int mode) {
+int x1_NyuruBox(UwamonoCollisionActor *x1_actor, UwamonoCollisionUnit *unit, int mode) {
     UwamonoCrossBasis *basis;
     AlignedVector4 dims;
     Vector4 normal;
@@ -3306,52 +3306,52 @@ int NyuruBox(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit, int mode)
     basisCopy = *basis;
     dims = unit->dimensions;
 
-    if (mode == 0 && HitCheckCorner(actor, unit)) {
-        NyuruCorner(actor, unit);
+    if (mode == 0 && x1_HitCheckCorner(x1_actor, unit)) {
+        NyuruCorner(x1_actor, unit);
         return 1;
     }
-    dx = actor->displacement.x;
-    dz = actor->displacement.z;
-    actor->position.x -= dx;
-    actor->position.z -= dz;
-    relativeX = actor->position.x - unit->position.vector.x;
-    relativeZ = actor->position.z - unit->position.vector.z;
+    dx = x1_actor->displacement.x;
+    dz = x1_actor->displacement.z;
+    x1_actor->position.x -= dx;
+    x1_actor->position.z -= dz;
+    relativeX = x1_actor->position.x - unit->position.vector.x;
+    relativeZ = x1_actor->position.z - unit->position.vector.z;
     alongX = relativeX * basis->xAxisX + relativeZ * basis->xAxisZ;
     distance =
-        __builtin_sqrtf(actor->displacement.x * actor->displacement.x + actor->displacement.z * actor->displacement.z);
+        __builtin_sqrtf(x1_actor->displacement.x * x1_actor->displacement.x + x1_actor->displacement.z * x1_actor->displacement.z);
     if (distance == 0.0f) {
         return 0;
     }
 
-    normal.x = actor->displacement.x / distance;
+    normal.x = x1_actor->displacement.x / distance;
     normal.y = 0.0f;
-    normal.z = actor->displacement.z / distance;
-    if (__builtin_fabsf(alongX) < dims.x + actor->radius * UWAMONO_RADIUS_SCALE) {
+    normal.z = x1_actor->displacement.z / distance;
+    if (__builtin_fabsf(alongX) < dims.x + x1_actor->radius * UWAMONO_RADIUS_SCALE) {
         projection = normal.x * basis->xAxisX + normal.z * basis->xAxisZ;
-        actor->displacement.x = projection * basis->xAxisX * distance;
-        actor->displacement.z = projection * basis->xAxisZ * distance;
+        x1_actor->displacement.x = projection * basis->xAxisX * distance;
+        x1_actor->displacement.z = projection * basis->xAxisZ * distance;
     } else {
         projection = normal.x * basis->zAxisX + normal.z * basis->zAxisZ;
-        actor->displacement.x = projection * basis->zAxisX * distance;
-        actor->displacement.z = projection * basis->zAxisZ * distance;
+        x1_actor->displacement.x = projection * basis->zAxisX * distance;
+        x1_actor->displacement.z = projection * basis->zAxisZ * distance;
     }
 
-    actor->undulation.attributeMask |= 0x4000;
+    x1_actor->undulation.attributeMask |= 0x4000;
     {
-        float height = UnduCheck(&actor->position, &actor->displacement, &actor->undulation);
+        float height = x1_UnduCheck(&x1_actor->position, &x1_actor->displacement, &x1_actor->undulation);
         if (height == UNDU_NO_HEIGHT) {
-            actor->position.x -= actor->displacement.x;
-            actor->position.z -= actor->displacement.z;
+            x1_actor->position.x -= x1_actor->displacement.x;
+            x1_actor->position.z -= x1_actor->displacement.z;
             return 0;
         }
-        actor->position.y = height;
+        x1_actor->position.y = height;
     }
     return 1;
 }
 
 /* Pushes the actor away from the nearest corner of a box unit, treating that corner as a small circle of
  * nyuruCornerRadius. */
-static void NyuruCorner(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit) {
+static void NyuruCorner(UwamonoCollisionActor *x1_actor, UwamonoCollisionUnit *unit) {
     UwamonoCrossBasis *basis;
     DoublewordVector4 nearest;
     DoublewordVector4 candidate;
@@ -3373,8 +3373,8 @@ static void NyuruCorner(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit
     candidate.vector.x = center.vector.x - (dimensions.z * basis->xAxisZ + dimensions.x * basis->zAxisZ);
     candidate.vector.y = center.vector.y;
     candidate.vector.z = center.vector.z + (dimensions.z * basis->xAxisX + dimensions.x * basis->zAxisX);
-    nearestDistance = CheckDist2D(&actor->position, &nearest.vector);
-    distance = CheckDist2D(&actor->position, &candidate.vector);
+    nearestDistance = x1_CheckDist2D(&x1_actor->position, &nearest.vector);
+    distance = x1_CheckDist2D(&x1_actor->position, &candidate.vector);
     if (nearestDistance > distance) {
         nearest = candidate;
     }
@@ -3382,8 +3382,8 @@ static void NyuruCorner(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit
     candidate.vector.x = center.vector.x - (dimensions.x * basis->xAxisX + dimensions.z * basis->zAxisX);
     candidate.vector.y = center.vector.y;
     candidate.vector.z = center.vector.z - (dimensions.x * basis->xAxisZ + dimensions.z * basis->zAxisZ);
-    nearestDistance = CheckDist2D(&actor->position, &nearest.vector);
-    distance = CheckDist2D(&actor->position, &candidate.vector);
+    nearestDistance = x1_CheckDist2D(&x1_actor->position, &nearest.vector);
+    distance = x1_CheckDist2D(&x1_actor->position, &candidate.vector);
     if (nearestDistance > distance) {
         nearest = candidate;
     }
@@ -3391,21 +3391,21 @@ static void NyuruCorner(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit
     candidate.vector.x = center.vector.x + (dimensions.z * basis->xAxisZ + dimensions.x * basis->zAxisZ);
     candidate.vector.y = center.vector.y;
     candidate.vector.z = center.vector.z - (dimensions.z * basis->xAxisX + dimensions.x * basis->zAxisX);
-    nearestDistance = CheckDist2D(&actor->position, &nearest.vector);
-    distance = CheckDist2D(&actor->position, &candidate.vector);
+    nearestDistance = x1_CheckDist2D(&x1_actor->position, &nearest.vector);
+    distance = x1_CheckDist2D(&x1_actor->position, &candidate.vector);
     if (nearestDistance > distance) {
         nearest = candidate;
     }
 
     adjustedUnit = *unit;
     adjustedUnit.position = nearest;
-    actorRadius = actor->radius;
+    actorRadius = x1_actor->radius;
     adjustedRadius = actorRadius * UWAMONO_RADIUS_SCALE;
     adjustedUnit.dimensions.z = adjustedRadius;
     adjustedUnit.dimensions.x = adjustedRadius;
-    actor->radius = nyuruCornerRadius;
-    NyuruCircle(actor, &adjustedUnit);
-    actor->radius = actorRadius;
+    x1_actor->radius = x1_nyuruCornerRadius;
+    NyuruCircle(x1_actor, &adjustedUnit);
+    x1_actor->radius = actorRadius;
 }
 
 /*
@@ -3413,75 +3413,75 @@ static void NyuruCorner(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit
  * starts the shoot motion. During the motion it signals the aimed unit and releases
  * the aim and shoot flags after frame 0.5.
  */
-void ShootMapUnit(void) {
-    UwamonoGameLoopState *state = &GameLoopState;
-    Actor *actor = state->actor;
+void x1_ShootMapUnit(void) {
+    UwamonoGameLoopState *state = &x1_GameLoopState;
+    Actor *x1_actor = state->x1_actor;
     int unitIndex;
     struct UwamonoMapCollisionState *unitState;
     float threshold;
 
-    if (actor->attribute_flags & 0x0F000000) {
-        UnlockMapUnit();
+    if (x1_actor->attribute_flags & 0x0F000000) {
+        x1_UnlockMapUnit();
         return;
     }
-    if (dispflg == 1) {
-        DispDebugUwamono();
+    if (x1_dispflg == 1) {
+        x1_DispDebugUwamono();
     }
-    if (collflg == 1) {
-        DispCollUwamono();
+    if (x1_collflg == 1) {
+        x1_DispCollUwamono();
     }
 
-    if (actor->animation.slot.currentDataId != UWAMONO_SHOOT_MOTION) {
+    if (x1_actor->animation.slot.currentDataId != UWAMONO_SHOOT_MOTION) {
         if (!(state->systemFlags & UWAMONO_SYSTEM_SHOOT_BUSY)) {
-            AimMapUnit();
-            if ((PadData.half_2a & PAD_SQUARE) && state->aimMapUnitIndex != -1) {
+            x1_AimMapUnit();
+            if ((x1_PadData.half_2a & PAD_SQUARE) && state->aimMapUnitIndex != -1) {
                 const Vector4 *targetPosition;
 
                 unitIndex = state->aimMapUnitIndex;
-                targetPosition = &MapUnit[unitIndex].position;
-                actor->target_angle = Get_Angle(&actor->position, targetPosition);
+                targetPosition = &x1_MapUnit[unitIndex].position;
+                x1_actor->target_angle = x1_Get_Angle(&x1_actor->position, targetPosition);
                 {
                     UwamonoShotEffect *effect =
-                        (UwamonoShotEffect *)(void *)sefCreateEffectCf(UWAMONO_EFFECT_SHOT, 0, 0);
+                        (UwamonoShotEffect *)(void *)x1_sefCreateEffectCf(UWAMONO_EFFECT_SHOT, 0, 0);
                     if (effect != 0) {
-                        effect->owner = actor;
+                        effect->owner = x1_actor;
                         effect->flags &= ~0x400u;
                     }
                 }
-                actor->animation.slot.speed = shootMotionSpeed;
+                x1_actor->animation.slot.speed = x1_shootMotionSpeed;
                 state->systemFlags |= UWAMONO_SYSTEM_SHOOT_MOTION | UWAMONO_SYSTEM_SHOOT_BUSY;
-                ACT_setMotion(actor, UWAMONO_SHOOT_MOTION);
-                actor->animation.slot.flags = actor->animation.slot.flags & ~8;
-                xglSoundEffectNormalID(UWAMONO_SE_SHOOT, 0);
+                x1_ACT_setMotion(x1_actor, UWAMONO_SHOOT_MOTION);
+                x1_actor->animation.slot.flags = x1_actor->animation.slot.flags & ~8;
+                x1_xglSoundEffectNormalID(UWAMONO_SE_SHOOT, 0);
             }
         }
-        if (actor->animation.slot.currentDataId != UWAMONO_SHOOT_MOTION) {
+        if (x1_actor->animation.slot.currentDataId != UWAMONO_SHOOT_MOTION) {
             return;
         }
     }
 
-    unitIndex = GameLoopState.aimMapUnitIndex;
-    unitState = &MapUnit[unitIndex].state;
-    if (actor->animation.slot.frame > shootProgressThreshold && actor->animation.slot.frame < 0.36f) {
-        Vibration_Set_Weak(4);
+    unitIndex = x1_GameLoopState.aimMapUnitIndex;
+    unitState = &x1_MapUnit[unitIndex].state;
+    if (x1_actor->animation.slot.frame > x1_shootProgressThreshold && x1_actor->animation.slot.frame < 0.36f) {
+        x1_Vibration_Set_Weak(4);
     }
     /* Signal the aimed unit once the motion passes the threshold frame. */
     threshold = 0.36f;
-    if (threshold < actor->animation.slot.frame) {
+    if (threshold < x1_actor->animation.slot.frame) {
         if (unitState->signal == 0) {
-            if (printflg != 0) {
-                printf(shootMapUnitFormat, GameLoopState.aimMapUnitIndex);
+            if (x1_printflg != 0) {
+                printf(x1_shootMapUnitFormat, x1_GameLoopState.aimMapUnitIndex);
             }
-            Enemy_FindByEar(actor, &MapUnit[unitIndex].position);
+            x1_Enemy_FindByEar(x1_actor, &x1_MapUnit[unitIndex].position);
             unitState->signal = 1;
         }
     }
     /* After frame 0.5 release the aim and shoot flags. */
-    if (actor->animation.slot.frame > 0.5f) {
-        GameLoopState.aimMapUnitIndex = -1;
-        GameLoopState.systemFlags &= ~UWAMONO_SYSTEM_SHOOT_MOTION;
-        GameLoopState.systemFlags &= ~UWAMONO_SYSTEM_SHOOT_BUSY;
-        actor->animation.slot.flags |= 8;
+    if (x1_actor->animation.slot.frame > 0.5f) {
+        x1_GameLoopState.aimMapUnitIndex = -1;
+        x1_GameLoopState.systemFlags &= ~UWAMONO_SYSTEM_SHOOT_MOTION;
+        x1_GameLoopState.systemFlags &= ~UWAMONO_SYSTEM_SHOOT_BUSY;
+        x1_actor->animation.slot.flags |= 8;
     }
 }
 
@@ -3490,7 +3490,7 @@ void ShootMapUnit(void) {
  * first hits a map unit, and writes the stop point to result. Returns 1 on a hit;
  * otherwise returns 0 with result set to previous.
  */
-int CrossPointUwamono(const Vector4 *position, const Vector4 *previous, float radius, Vector4 *result) {
+int x1_CrossPointUwamono(const Vector4 *position, const Vector4 *previous, float radius, Vector4 *result) {
     int candidates[MAP_UNIT_COUNT];
     Vector4 nearStart;
     Vector4 nearEnd;
@@ -3517,11 +3517,11 @@ int CrossPointUwamono(const Vector4 *position, const Vector4 *previous, float ra
     }
     count = 0;
     for (i = 0; i < MAP_UNIT_COUNT; i++) {
-        struct UwamonoMapCollisionState *state = &MapUnit[i].state;
-        UwamonoMapSlot *unit = &MapUnit[i];
+        struct UwamonoMapCollisionState *state = &x1_MapUnit[i].state;
+        UwamonoMapSlot *unit = &x1_MapUnit[i];
         if (unit->serial != -1 && !(unit->flags & MAP_UNIT_HIDDEN) &&
             !(UWAMONO_CROSS_HEIGHT_RANGE < __builtin_fabsf(position->y - unit->position.y)) && state->crossType != 0 &&
-            (unit->flags & MAP_UNIT_ACTIVE) && UwamonoAreaCheck(position, unit, reach)) {
+            (unit->flags & MAP_UNIT_ACTIVE) && x1_UwamonoAreaCheck(position, unit, reach)) {
             candidates[count] = i;
             count++;
         }
@@ -3535,7 +3535,7 @@ int CrossPointUwamono(const Vector4 *position, const Vector4 *previous, float ra
         return 0;
     }
 
-    xglVectorNormal(&normal, &normal);
+    x1_xglVectorNormal(&normal, &normal);
     nearStart = *position;
     nearEnd = *previous;
     farStart = *position;
@@ -3556,22 +3556,22 @@ int CrossPointUwamono(const Vector4 *position, const Vector4 *previous, float ra
         if (candidates[i] == -1) {
             break;
         }
-        unit = &MapUnit[candidates[i]];
-        CrossPointUwamonoAt(&nearStart, &nearEnd, (MapUnitRecord *)unit, &candidate);
+        unit = &x1_MapUnit[candidates[i]];
+        x1_CrossPointUwamonoAt(&nearStart, &nearEnd, (MapUnitRecord *)unit, &candidate);
         if (candidate.y != CROSS_POINT_NONE) {
-            CheckNearPoint(position, &candidate, result, result);
+            x1_CheckNearPoint(position, &candidate, result, result);
         }
-        CrossPointUwamonoAt(&farStart, &farEnd, (MapUnitRecord *)unit, &candidate);
+        x1_CrossPointUwamonoAt(&farStart, &farEnd, (MapUnitRecord *)unit, &candidate);
         if (candidate.y != CROSS_POINT_NONE) {
-            CheckNearPoint(position, &candidate, result, result);
+            x1_CheckNearPoint(position, &candidate, result, result);
         }
         candidate.x = position->x - unit->position.x;
         candidate.z = position->z - unit->position.z;
         if ((normal.x * candidate.x + normal.z * candidate.z) > 0.0f &&
-            CheckPointLine(&nearStart, &nearEnd, &unit->position) !=
-                CheckPointLine(&farStart, &farEnd, &unit->position)) {
-            CrossPointUwamonoAt(position, &unit->position, (MapUnitRecord *)unit, &candidate);
-            CheckNearPoint(position, &candidate, result, result);
+            x1_CheckPointLine(&nearStart, &nearEnd, &unit->position) !=
+                x1_CheckPointLine(&farStart, &farEnd, &unit->position)) {
+            x1_CrossPointUwamonoAt(position, &unit->position, (MapUnitRecord *)unit, &candidate);
+            x1_CheckNearPoint(position, &candidate, result, result);
         }
     }
 
@@ -3596,25 +3596,25 @@ int CrossPointUwamono(const Vector4 *position, const Vector4 *previous, float ra
 }
 
 /* Intersects a segment with one map unit, using the circle or box test for its shape. */
-void CrossPointUwamonoAt(const Vector4 *first, const Vector4 *second, MapUnitRecord *unit, void *result) {
+void x1_CrossPointUwamonoAt(const Vector4 *first, const Vector4 *second, MapUnitRecord *unit, void *result) {
     switch (unit->trap.windState) {
-    case UWAMONO_SHAPE_CIRCLE: CalcNearCrossPointCircle(first, second, (UwamonoCollisionUnit *)unit, result); return;
-    case UWAMONO_SHAPE_BOX: CalcNearCrossPointBox(first, second, unit, result); break;
+    case UWAMONO_SHAPE_CIRCLE: x1_CalcNearCrossPointCircle(first, second, (UwamonoCollisionUnit *)unit, result); return;
+    case UWAMONO_SHAPE_BOX: x1_CalcNearCrossPointBox(first, second, unit, result); break;
     }
 }
 
 /* Writes the point where a segment reaches a circular unit's edge; out->y is CROSS_POINT_NONE when the segment misses.
  */
-void CalcNearCrossPointCircle(const Vector4 *from, const Vector4 *to, UwamonoCollisionUnit *unit, Vector4 *out) {
+void x1_CalcNearCrossPointCircle(const Vector4 *from, const Vector4 *to, UwamonoCollisionUnit *unit, Vector4 *out) {
     Vector4 delta;
     Vector4 direction;
     float distance;
-    if (CrossCheckMapUnitCircle(from, to, unit)) {
+    if (x1_CrossCheckMapUnitCircle(from, to, unit)) {
         delta = *from;
         delta.y = unit->position.vector.y;
         Vu0SubVectorXYZ(&delta, &unit->position, from);
-        xglVectorLength(&distance, &delta);
-        xglVectorNormal(&direction, &delta);
+        x1_xglVectorLength(&distance, &delta);
+        x1_xglVectorNormal(&direction, &delta);
         distance -= unit->dimensions.x;
         if (distance < 0.0f) {
             *out = *from;
@@ -3630,7 +3630,7 @@ void CalcNearCrossPointCircle(const Vector4 *from, const Vector4 *to, UwamonoCol
 
 /* Writes the nearest crossing of a segment with a box unit's four edges to result; result->y is CROSS_POINT_NONE when
  * there is none. */
-void CalcNearCrossPointBox(const Vector4 *first, const Vector4 *second, MapUnitRecord *unit, AlignedVector4 *result) {
+void x1_CalcNearCrossPointBox(const Vector4 *first, const Vector4 *second, MapUnitRecord *unit, AlignedVector4 *result) {
     Vector4 corners[4];
     DoublewordVector4
         centerCopy; /* read through the pointer cast below: only the union keeps the 8-byte alignment (ld/sd) there */
@@ -3655,30 +3655,30 @@ void CalcNearCrossPointBox(const Vector4 *first, const Vector4 *second, MapUnitR
     corners[3].x = centerCopy.vector.x + (dims.value.boxDepth * basis[0][2] + dims.value.radius * basis[2][2]);
     corners[3].y = centerCopy.vector.y;
     corners[3].z = centerCopy.vector.z - (dims.value.boxDepth * basis[0][0] + dims.value.radius * basis[2][0]);
-    if (CheckCrossLine(first, second, &corners[0], &corners[1])) {
-        CalcCrossPoint(first, second, &corners[0], &corners[1], &candidate);
+    if (x1_CheckCrossLine(first, second, &corners[0], &corners[1])) {
+        x1_CalcCrossPoint(first, second, &corners[0], &corners[1], &candidate);
         *result = candidate;
     }
-    if (CheckCrossLine(first, second, &corners[1], &corners[2])) {
-        CalcCrossPoint(first, second, &corners[1], &corners[2], &candidate);
+    if (x1_CheckCrossLine(first, second, &corners[1], &corners[2])) {
+        x1_CalcCrossPoint(first, second, &corners[1], &corners[2], &candidate);
         if (result->y != CROSS_POINT_NONE) {
-            CheckNearPoint(first, &candidate, result, result);
+            x1_CheckNearPoint(first, &candidate, result, result);
         } else {
             *result = candidate;
         }
     }
-    if (CheckCrossLine(first, second, &corners[2], &corners[3])) {
-        CalcCrossPoint(first, second, &corners[2], &corners[3], &candidate);
+    if (x1_CheckCrossLine(first, second, &corners[2], &corners[3])) {
+        x1_CalcCrossPoint(first, second, &corners[2], &corners[3], &candidate);
         if (result->y != CROSS_POINT_NONE) {
-            CheckNearPoint(first, &candidate, result, result);
+            x1_CheckNearPoint(first, &candidate, result, result);
         } else {
             *result = candidate;
         }
     }
-    if (CheckCrossLine(first, second, &corners[3], &corners[0])) {
-        CalcCrossPoint(first, second, &corners[3], &corners[0], &candidate);
+    if (x1_CheckCrossLine(first, second, &corners[3], &corners[0])) {
+        x1_CalcCrossPoint(first, second, &corners[3], &corners[0], &candidate);
         if (result->y != CROSS_POINT_NONE) {
-            CheckNearPoint(first, &candidate, result, result);
+            x1_CheckNearPoint(first, &candidate, result, result);
         } else {
             *result = candidate;
         }
@@ -3686,16 +3686,16 @@ void CalcNearCrossPointBox(const Vector4 *first, const Vector4 *second, MapUnitR
 }
 
 /* Writes whichever of the two candidate points is nearer to origin into out. */
-void CheckNearPoint(const Vector4 *origin, const Vector4 *candA, const Vector4 *candB, Vector4 *out) {
+void x1_CheckNearPoint(const Vector4 *origin, const Vector4 *candA, const Vector4 *candB, Vector4 *out) {
     Vector4 delta;
     float lenA;
     float lenB;
 
     Vu0SubVectorXYZ(&delta, origin, candA);
-    xglVectorLength(&lenA, &delta);
+    x1_xglVectorLength(&lenA, &delta);
 
     Vu0SubVectorXYZ(&delta, origin, candB);
-    xglVectorLength(&lenB, &delta);
+    x1_xglVectorLength(&lenB, &delta);
 
     if (lenA < lenB)
         *out = *candA;
@@ -3704,27 +3704,27 @@ void CheckNearPoint(const Vector4 *origin, const Vector4 *candA, const Vector4 *
 }
 
 /* Returns 1 when a point with the given radius lies inside a unit's circle or box, within the unit's height range. */
-int UwamonoAreaCheck(const Vector4 *position, UwamonoMapSlot *unit, float radius) {
+int x1_UwamonoAreaCheck(const Vector4 *position, UwamonoMapSlot *unit, float radius) {
     const struct UwamonoMapCollisionState *state = &unit->state;
     float positionY = position->y;
     float unitY = unit->position.y;
     float lowerHeight;
 
-    if (positionY > unitY + unit->dimensions.y * uwamonoAreaHeightScale)
+    if (positionY > unitY + unit->dimensions.y * x1_uwamonoAreaHeightScale)
         return 0;
-    lowerHeight = unitY - uwamonoAreaLowerMargin;
+    lowerHeight = unitY - x1_uwamonoAreaLowerMargin;
     if (positionY < lowerHeight)
         return 0;
     switch (state->crossType) {
     case UWAMONO_SHAPE_CIRCLE: {
-        float distance = CheckDist2D(position, &unit->position);
+        float distance = x1_CheckDist2D(position, &unit->position);
         float limit = radius + unit->dimensions.x;
         if (distance < limit)
             return 1;
         break;
     }
     case UWAMONO_SHAPE_BOX: {
-        int boxResult = AreaCheckBox(position, unit, radius);
+        int boxResult = x1_AreaCheckBox(position, unit, radius);
         if (boxResult != 0)
             return 1;
         break;
@@ -3739,7 +3739,7 @@ static inline float UwamonoProjectBoxAxisXZ(float x, float z, Matrix4 *matrix) {
 }
 
 /* Returns 1 when a point with the given radius lies inside a box unit's footprint along its X and Z axes. */
-int AreaCheckBox(const Vector4 *position, UwamonoMapSlot *unit, float radius) {
+int x1_AreaCheckBox(const Vector4 *position, UwamonoMapSlot *unit, float radius) {
     AlignedVector4 dimensionsSnapshot;
     float pointX = position->x;
     float pointZ = position->z;
@@ -3782,40 +3782,40 @@ int AreaCheckBox(const Vector4 *position, UwamonoMapSlot *unit, float radius) {
 
 /* Returns the index of the first map unit, other than one on the aim's own channel, that the segment from `from` to the
  * aim position crosses, or -1. */
-int CrossCheckMapUnitAim(Vector4 *from, UwamonoScanUnit *aim) {
+int x1_CrossCheckMapUnitAim(Vector4 *from, UwamonoScanUnit *aim) {
     int index = 0;
     int unitOffset = 0;
 
     do {
-        struct UwamonoMapCollisionState *state = &MapUnit[index].state;
-        UwamonoScanUnit *scanUnit = &((UwamonoScanUnit *)MapUnit)[index];
+        struct UwamonoMapCollisionState *state = &x1_MapUnit[index].state;
+        UwamonoScanUnit *scanUnit = &((UwamonoScanUnit *)x1_MapUnit)[index];
         UwamonoScanFields *scan = &scanUnit->scan;
 
         if (scan->resourceId != -1 && scan->resourceId != 0x7000) {
-            UwamonoMapSlot *unit = (UwamonoMapSlot *)&((unsigned char *)&MapUnit)[unitOffset];
+            UwamonoMapSlot *unit = (UwamonoMapSlot *)&((unsigned char *)&x1_MapUnit)[unitOffset];
             unsigned int flags = scanUnit->flags;
             if (!(flags & MAP_UNIT_HIDDEN) && scan->channel != aim->scan.channel && state->crossType &&
-                (flags & MAP_UNIT_ACTIVE) && CrossCheckMapUnitAt(from, &aim->position, (UwamonoCrossUnit *)unit)) {
+                (flags & MAP_UNIT_ACTIVE) && x1_CrossCheckMapUnitAt(from, &aim->position, (UwamonoCrossUnit *)unit)) {
                 return index;
             }
         }
         ++index;
-        unitOffset += sizeof(MapUnit[0]);
+        unitOffset += sizeof(x1_MapUnit[0]);
     } while (index < MAP_UNIT_COUNT);
     return -1;
 }
 
 /* Returns the index of the first active map unit that the segment from `from` to `to` crosses, or -1. */
-int CrossCheckMapUnit(Vector4 *from, Vector4 *to) {
+int x1_CrossCheckMapUnit(Vector4 *from, Vector4 *to) {
     int index = 0;
 
     do {
-        struct UwamonoMapCollisionState *state = &MapUnit[index].state;
-        UwamonoMapSlot *unit = &MapUnit[index];
+        struct UwamonoMapCollisionState *state = &x1_MapUnit[index].state;
+        UwamonoMapSlot *unit = &x1_MapUnit[index];
         if (unit->serial != -1) {
             unsigned int flags = unit->flags;
             if (!(flags & MAP_UNIT_HIDDEN) && state->crossType && (flags & MAP_UNIT_ACTIVE) &&
-                CrossCheckMapUnitAt(from, to, (UwamonoCrossUnit *)unit)) {
+                x1_CrossCheckMapUnitAt(from, to, (UwamonoCrossUnit *)unit)) {
                 return index;
             }
         }
@@ -3826,13 +3826,13 @@ int CrossCheckMapUnit(Vector4 *from, Vector4 *to) {
 
 /* Returns the index of the first visible actor, other than the source, whose circle the segment from the source to `to`
  * crosses, or -1. */
-int CrossCheckActor(UwamonoEnemyUnit *source, const Vector4 *to) {
+int x1_CrossCheckActor(UwamonoEnemyUnit *source, const Vector4 *to) {
     int index;
     for (index = 0; index < ACTOR_COUNT; ++index) {
-        if (!(crossActorHeightLimit < __builtin_fabsf(source->position.y - actor[index].position.y)) &&
-            actor[index].resourceId >= 0 && !(actor[index].flags & UWAMONO_ACTOR_HIDDEN) &&
-            actor[index].collisionObject != 0 && index != source->actorIndex &&
-            CheckCrossCircle(actor[index].radius, &source->position, to, &actor[index].position)) {
+        if (!(x1_crossActorHeightLimit < __builtin_fabsf(source->position.y - x1_actor[index].position.y)) &&
+            x1_actor[index].resourceId >= 0 && !(x1_actor[index].flags & UWAMONO_ACTOR_HIDDEN) &&
+            x1_actor[index].collisionObject != 0 && index != source->actorIndex &&
+            x1_CheckCrossCircle(x1_actor[index].radius, &source->position, to, &x1_actor[index].position)) {
             return index;
         }
     }
@@ -3840,20 +3840,20 @@ int CrossCheckActor(UwamonoEnemyUnit *source, const Vector4 *to) {
 }
 
 /* Tests a segment against one map unit by height, then by its circle or box shape. */
-int CrossCheckMapUnitAt(Vector4 *first, Vector4 *second, UwamonoCrossUnit *unit) {
+int x1_CrossCheckMapUnitAt(Vector4 *first, Vector4 *second, UwamonoCrossUnit *unit) {
     UwamonoCrossState *state = &unit->state;
 
     if (CROSS_CHECK_MAP_UNIT_HEIGHT < __builtin_fabsf(first->y - unit->position.y))
         return 0;
     switch (state->crossType) {
-    case UWAMONO_SHAPE_CIRCLE: return CrossCheckMapUnitCircle(first, second, (UwamonoCollisionUnit *)unit);
-    case UWAMONO_SHAPE_BOX: return CrossCheckMapUnitBox(first, second, unit);
+    case UWAMONO_SHAPE_CIRCLE: return x1_CrossCheckMapUnitCircle(first, second, (UwamonoCollisionUnit *)unit);
+    case UWAMONO_SHAPE_BOX: return x1_CrossCheckMapUnitBox(first, second, unit);
     default: return 0;
     }
 }
 
 /* Returns 1 when the segment from `from` to `to` passes within a circular unit. */
-int CrossCheckMapUnitCircle(const Vector4 *from, const Vector4 *to, UwamonoCollisionUnit *unit) {
+int x1_CrossCheckMapUnitCircle(const Vector4 *from, const Vector4 *to, UwamonoCollisionUnit *unit) {
     Vector4 middle;
     Vector4 direction;
     float radius;
@@ -3870,7 +3870,7 @@ int CrossCheckMapUnitCircle(const Vector4 *from, const Vector4 *to, UwamonoColli
     radius = unit->dimensions.x;
     halfLength = __builtin_sqrtf(direction.x * direction.x + direction.z * direction.z) * 0.5f;
     /* The normalizer's vector ABI uses w as storage, not an xyz input. */
-    xglVectorNormal(&direction, &direction);
+    x1_xglVectorNormal(&direction, &direction);
     halfLength += radius;
     hit = 0;
     middle.x = from->x + (to->x - from->x) * 0.5f;
@@ -3892,7 +3892,7 @@ int CrossCheckMapUnitCircle(const Vector4 *from, const Vector4 *to, UwamonoColli
 
 /* Returns 1 when the segment from `first` to `second` crosses any edge of a box unit, widened by
  * crossCheckMapUnitPadding. */
-int CrossCheckMapUnitBox(Vector4 *first, Vector4 *second, UwamonoCrossUnit *unit) {
+int x1_CrossCheckMapUnitBox(Vector4 *first, Vector4 *second, UwamonoCrossUnit *unit) {
     Vector4 corners[4];
     AlignedVector4 center;
     DoublewordVector4 extents;
@@ -3902,8 +3902,8 @@ int CrossCheckMapUnitBox(Vector4 *first, Vector4 *second, UwamonoCrossUnit *unit
     extents.words[0] = unit->dimensions.words[0];
     center = unit->position;
     basis = unit->basis;
-    extents.vector.x += crossCheckMapUnitPadding;
-    extents.vector.z += crossCheckMapUnitPadding;
+    extents.vector.x += x1_crossCheckMapUnitPadding;
+    extents.vector.z += x1_crossCheckMapUnitPadding;
     corners[0].x = center.x + (extents.vector.x * basis->xAxisX + extents.vector.z * basis->zAxisX);
     corners[0].y = center.y;
     corners[0].z = center.z + (extents.vector.x * basis->xAxisZ + extents.vector.z * basis->zAxisZ);
@@ -3911,61 +3911,61 @@ int CrossCheckMapUnitBox(Vector4 *first, Vector4 *second, UwamonoCrossUnit *unit
     corners[1].x = center.x - (extents.vector.z * basis->xAxisZ + extents.vector.x * basis->zAxisZ);
     corners[1].y = center.y;
     corners[1].z = center.z + (extents.vector.z * basis->xAxisX + extents.vector.x * basis->zAxisX);
-    if (CheckCrossLine(first, second, &corners[0], &corners[1]) != 0) {
+    if (x1_CheckCrossLine(first, second, &corners[0], &corners[1]) != 0) {
         return 1;
     }
 
     corners[2].x = center.x - (extents.vector.x * basis->xAxisX + extents.vector.z * basis->zAxisX);
     corners[2].y = center.y;
     corners[2].z = center.z - (extents.vector.x * basis->xAxisZ + extents.vector.z * basis->zAxisZ);
-    if (CheckCrossLine(first, second, &corners[1], &corners[2]) != 0) {
+    if (x1_CheckCrossLine(first, second, &corners[1], &corners[2]) != 0) {
         return 1;
     }
 
     corners[3].x = center.x + (extents.vector.z * basis->xAxisZ + extents.vector.x * basis->zAxisZ);
     corners[3].y = center.y;
     corners[3].z = center.z - (extents.vector.z * basis->xAxisX + extents.vector.x * basis->zAxisX);
-    if (CheckCrossLine(first, second, &corners[2], &corners[3]) != 0) {
+    if (x1_CheckCrossLine(first, second, &corners[2], &corners[3]) != 0) {
         return 1;
     }
-    return CheckCrossLine(first, second, &corners[3], &corners[0]) != 0;
+    return x1_CheckCrossLine(first, second, &corners[3], &corners[0]) != 0;
 }
 
 /* Clears the selectable flag on every map unit, deletes their cursor effects and clears the aim index. */
-void UnlockMapUnit(void) {
+void x1_UnlockMapUnit(void) {
     int unitIndex = MAP_UNIT_COUNT - 1;
-    int *effectCf = &MapUnit[0].effectCf[0];
+    int *effectCf = &x1_MapUnit[0].effectCf[0];
 
     do {
-        MapUnit[MAP_UNIT_COUNT - 1 - unitIndex].flags &= ~MAP_UNIT_SELECTABLE;
+        x1_MapUnit[MAP_UNIT_COUNT - 1 - unitIndex].flags &= ~MAP_UNIT_SELECTABLE;
         if (effectCf[1] != 0) {
-            sefDeleteEffectCf(effectCf[1]);
+            x1_sefDeleteEffectCf(effectCf[1]);
             effectCf[1] = 0;
         }
         if (effectCf[2] != 0) {
-            sefDeleteEffectCf(effectCf[2]);
+            x1_sefDeleteEffectCf(effectCf[2]);
             effectCf[2] = 0;
         }
         unitIndex--;
         if (unitIndex >= 0)
-            effectCf = &MapUnit[MAP_UNIT_COUNT - 1 - unitIndex].effectCf[0];
+            effectCf = &x1_MapUnit[MAP_UNIT_COUNT - 1 - unitIndex].effectCf[0];
     } while (unitIndex >= 0);
 
-    GameLoopState.aimMapUnitIndex = -1;
+    x1_GameLoopState.aimMapUnitIndex = -1;
 }
 
 /* Returns the index of the selectable map unit nearest the actor within the selection distance, or -1. */
-int CheckNearMapUnit(void) {
-    UwamonoScanUnit *unit = (UwamonoScanUnit *)MapUnit;
-    Actor *actor = GameLoopState.actor;
-    float nearest = GameLoopState.selectionDistance + 1000.0f;
+int x1_CheckNearMapUnit(void) {
+    UwamonoScanUnit *unit = (UwamonoScanUnit *)x1_MapUnit;
+    Actor *x1_actor = x1_GameLoopState.x1_actor;
+    float nearest = x1_GameLoopState.selectionDistance + 1000.0f;
     int selected = -1;
     int index = 0;
 
     do {
-        if (CheckBrokenMapUnit((BrokenMapUnit *)unit) & 1) {
+        if (x1_CheckBrokenMapUnit((BrokenMapUnit *)unit) & 1) {
             if (unit->flags & MAP_UNIT_SELECTABLE) {
-                float distance = CheckCornerDist(&actor->position, (UwamonoCollisionUnit *)unit);
+                float distance = CheckCornerDist(&x1_actor->position, (UwamonoCollisionUnit *)unit);
                 if (distance < nearest) {
                     nearest = distance;
                     selected = index;
@@ -3975,14 +3975,14 @@ int CheckNearMapUnit(void) {
         ++index;
         ++unit;
     } while (index < MAP_UNIT_COUNT);
-    if (nearest < GameLoopState.selectionDistance) {
+    if (nearest < x1_GameLoopState.selectionDistance) {
         return selected;
     }
     return -1;
 }
 
 /* Returns the unit's broken id, or 0 when the unit is inactive, already signalled or has no id. */
-int CheckBrokenMapUnit(BrokenMapUnit *unit) {
+int x1_CheckBrokenMapUnit(BrokenMapUnit *unit) {
     BrokenMapUnitState *state = &unit->brokenState;
     int flags;
     int brokenId;
@@ -4002,9 +4002,9 @@ int CheckBrokenMapUnit(BrokenMapUnit *unit) {
 
 /* Returns 1 when the aim height check is off, or when the unit is within UWAMONO_AIM_HEIGHT_RANGE of the actor's
  * height. */
-int AimHeightCheck(MapUnitRecord *unit) {
-    UwamonoGameLoopState *state = &GameLoopState;
-    Actor *heightReference = state->actor;
+int x1_AimHeightCheck(MapUnitRecord *unit) {
+    UwamonoGameLoopState *state = &x1_GameLoopState;
+    Actor *heightReference = state->x1_actor;
     if (!(state->aimHeightFlags & UWAMONO_AIM_HEIGHT_CHECK))
         return 1;
     return __builtin_fabsf(heightReference->position.y - unit->position.y) < UWAMONO_AIM_HEIGHT_RANGE;
@@ -4014,7 +4014,7 @@ int AimHeightCheck(MapUnitRecord *unit) {
  * Chooses the aim target among the units in range and steps it with R1 and L1.
  * Returns the selected unit index, or the first candidate's index when none is selected.
  */
-int AimMapUnit(void) {
+int x1_AimMapUnit(void) {
     UwamonoAlignedScreenPoint actorScreen;
     UwamonoAimCandidate candidates[MAP_UNIT_COUNT];
     UwamonoAimCandidate savedCandidate;
@@ -4024,58 +4024,58 @@ int AimMapUnit(void) {
     int selectedFound;
     UwamonoAimCandidate *candidate;
     UwamonoAimCandidate *list;
-    Actor *actor = GameLoopState.actor;
+    Actor *x1_actor = x1_GameLoopState.x1_actor;
     int index;
 
-    actorPosition = actor->position;
+    actorPosition = x1_actor->position;
     actorPosition.y += 1.0f;
-    xglRotTransPers((Vector4 *)&actorScreen, 0, &actorPosition, 0);
+    x1_xglRotTransPers((Vector4 *)&actorScreen, 0, &actorPosition, 0);
     candidateCount = 0;
     selectedFound = 0;
     candidate = candidates;
     list = candidates;
 
     for (index = 0; index < MAP_UNIT_COUNT; ++index) {
-        unsigned int oldFlags = MapUnit[index].flags;
+        unsigned int oldFlags = x1_MapUnit[index].flags;
         float distance;
 
-        MapUnit[index].flags &= ~MAP_UNIT_SELECTABLE;
+        x1_MapUnit[index].flags &= ~MAP_UNIT_SELECTABLE;
         candidate->unitIndex = -1;
-        if (!(CheckBrokenMapUnit((BrokenMapUnit *)&MapUnit[index]) & 1)) {
+        if (!(x1_CheckBrokenMapUnit((BrokenMapUnit *)&x1_MapUnit[index]) & 1)) {
             continue;
         }
-        if (!AimHeightCheck((MapUnitRecord *)&MapUnit[index])) {
+        if (!x1_AimHeightCheck((MapUnitRecord *)&x1_MapUnit[index])) {
             continue;
         }
 
-        distance = CheckCornerDist(&actor->position, (UwamonoCollisionUnit *)&MapUnit[index]);
-        if (GameLoopState.selectionDistance < distance) {
+        distance = CheckCornerDist(&x1_actor->position, (UwamonoCollisionUnit *)&x1_MapUnit[index]);
+        if (x1_GameLoopState.selectionDistance < distance) {
             continue;
         }
-        if (!AimMapUnitLookCheck((UwamonoScanUnit *)&MapUnit[index])) {
+        if (!x1_AimMapUnitLookCheck((UwamonoScanUnit *)&x1_MapUnit[index])) {
             continue;
         }
 
         if ((oldFlags & MAP_UNIT_SELECTABLE) == 0) {
-            xglSoundEffectNormalID(UWAMONO_SE_AIM_LOCK, 0);
+            x1_xglSoundEffectNormalID(UWAMONO_SE_AIM_LOCK, 0);
         }
         candidate->distance = distance;
-        unitPosition = MapUnit[index].position;
-        unitPosition.y += 0.5f * MapUnit[index].dimensions.y;
-        MapUnit[index].flags = MapUnit[index].flags | MAP_UNIT_SELECTABLE;
-        if (GameLoopState.aimMapUnitIndex == index) {
+        unitPosition = x1_MapUnit[index].position;
+        unitPosition.y += 0.5f * x1_MapUnit[index].dimensions.y;
+        x1_MapUnit[index].flags = x1_MapUnit[index].flags | MAP_UNIT_SELECTABLE;
+        if (x1_GameLoopState.aimMapUnitIndex == index) {
             selectedFound = 1;
         }
         candidate->unitIndex = index;
-        xglRotTransPers((Vector4 *)&candidate->screenPoint, 0, &unitPosition, 0);
+        x1_xglRotTransPers((Vector4 *)&candidate->screenPoint, 0, &unitPosition, 0);
         ++candidateCount;
         ++candidate;
     }
 
     if (candidateCount < 2) {
-        GameLoopState.aimMapUnitIndex = candidates[0].unitIndex;
+        x1_GameLoopState.aimMapUnitIndex = candidates[0].unitIndex;
         if (candidates[0].unitIndex != -1) {
-            SortLine(&actorScreen, &candidates[0].screenPoint, 1);
+            x1_SortLine(&actorScreen, &candidates[0].screenPoint, 1);
         }
         return candidates[0].unitIndex;
     }
@@ -4099,46 +4099,46 @@ int AimMapUnit(void) {
 
     /* Draw a sight line to each candidate, highlighting the selected one. */
     for (index = 0; index < MAP_UNIT_COUNT - 1 && candidates[index].unitIndex != -1; ++index) {
-        if (GameLoopState.aimMapUnitIndex == candidates[index].unitIndex) {
+        if (x1_GameLoopState.aimMapUnitIndex == candidates[index].unitIndex) {
             int offset = index * 48 + 16;
 
-            SortLine(&actorScreen, (UwamonoAlignedScreenPoint *)((char *)candidates + offset), 1);
+            x1_SortLine(&actorScreen, (UwamonoAlignedScreenPoint *)((char *)candidates + offset), 1);
         } else {
             int offset = index * 48 + 16;
 
-            SortLine(&actorScreen, (UwamonoAlignedScreenPoint *)((char *)candidates + offset), 0);
+            x1_SortLine(&actorScreen, (UwamonoAlignedScreenPoint *)((char *)candidates + offset), 0);
         }
     }
 
     if (!selectedFound) {
-        GameLoopState.aimMapUnitIndex = CheckNearMapUnit();
+        x1_GameLoopState.aimMapUnitIndex = x1_CheckNearMapUnit();
     }
 
     /* R1 and L1 step the selection to the next and previous candidate. */
-    if (PadData.half_2a & PAD_R1) {
-        xglSoundEffectNormalID(UWAMONO_SE_CURSOR_MOVE, 0);
+    if (x1_PadData.half_2a & PAD_R1) {
+        x1_xglSoundEffectNormalID(UWAMONO_SE_CURSOR_MOVE, 0);
         for (index = 0; index <= candidateCount; ++index) {
-            if (GameLoopState.aimMapUnitIndex == candidates[index].unitIndex) {
+            if (x1_GameLoopState.aimMapUnitIndex == candidates[index].unitIndex) {
                 if (candidates[index + 1].unitIndex == -1) {
-                    GameLoopState.aimMapUnitIndex = candidates[0].unitIndex;
+                    x1_GameLoopState.aimMapUnitIndex = candidates[0].unitIndex;
                 } else {
-                    GameLoopState.aimMapUnitIndex = candidates[index + 1].unitIndex;
+                    x1_GameLoopState.aimMapUnitIndex = candidates[index + 1].unitIndex;
                 }
-                return GameLoopState.aimMapUnitIndex;
+                return x1_GameLoopState.aimMapUnitIndex;
             }
         }
     }
 
-    if (PadData.half_2a & PAD_L1) {
-        xglSoundEffectNormalID(UWAMONO_SE_CURSOR_MOVE, 0);
+    if (x1_PadData.half_2a & PAD_L1) {
+        x1_xglSoundEffectNormalID(UWAMONO_SE_CURSOR_MOVE, 0);
         for (index = candidateCount - 1; index >= 0; --index) {
-            if (GameLoopState.aimMapUnitIndex == candidates[index].unitIndex) {
+            if (x1_GameLoopState.aimMapUnitIndex == candidates[index].unitIndex) {
                 if (index == 0) {
-                    GameLoopState.aimMapUnitIndex = candidates[candidateCount - 1].unitIndex;
+                    x1_GameLoopState.aimMapUnitIndex = candidates[candidateCount - 1].unitIndex;
                 } else {
-                    GameLoopState.aimMapUnitIndex = candidates[index - 1].unitIndex;
+                    x1_GameLoopState.aimMapUnitIndex = candidates[index - 1].unitIndex;
                 }
-                return GameLoopState.aimMapUnitIndex;
+                return x1_GameLoopState.aimMapUnitIndex;
             }
         }
     }
@@ -4151,25 +4151,25 @@ int AimMapUnit(void) {
  * line (when UWAMONO_AIM_LOOK_UNITS is set), and the ground check reaches the
  * target (when UWAMONO_AIM_LOOK_GROUND is set).
  */
-int AimMapUnitLookCheck(UwamonoScanUnit *target) {
-    Actor *listener = GameLoopState.actor;
+int x1_AimMapUnitLookCheck(UwamonoScanUnit *target) {
+    Actor *listener = x1_GameLoopState.x1_actor;
     UwamonoAimQuery query;
     AlignedVector4 position;
     Vector4 direction;
     float result;
 
-    if ((GameLoopState.aimHeightFlags & UWAMONO_AIM_LOOK_UNITS) != 0 &&
-        CrossCheckMapUnitAim(&listener->position, target) != -1) {
+    if ((x1_GameLoopState.aimHeightFlags & UWAMONO_AIM_LOOK_UNITS) != 0 &&
+        x1_CrossCheckMapUnitAim(&listener->position, target) != -1) {
         return 0;
     }
-    if ((GameLoopState.aimHeightFlags & UWAMONO_AIM_LOOK_GROUND) == 0) {
+    if ((x1_GameLoopState.aimHeightFlags & UWAMONO_AIM_LOOK_GROUND) == 0) {
         return 1;
     }
 
-    UnduParamInit(&query);
-    query.header = UnduDataGetHeader(0x305, UNDU_HEADER_DIRECT);
+    x1_UnduParamInit(&query);
+    query.header = x1_UnduDataGetHeader(0x305, UNDU_HEADER_DIRECT);
     if (query.header == 0) {
-        query.header = UnduDataGetHeader(0, UNDU_HEADER_DIRECT);
+        query.header = x1_UnduDataGetHeader(0, UNDU_HEADER_DIRECT);
         if ((listener->status_flags & 0x20) != 0) {
             query.attributeMask |= UNDU_QUERY_HEIGHT_TABLE;
         }
@@ -4180,14 +4180,14 @@ int AimMapUnitLookCheck(UwamonoScanUnit *target) {
     direction.z = target->position.z - listener->position.z;
     direction.w = 1.0f;
     query.attributeMask = 0x1000 | UNDU_QUERY_FLOOR_BELOW | UNDU_QUERY_SAME_LEVEL;
-    result = UnduCheck(&position, &direction, &query);
+    result = x1_UnduCheck(&position, &direction, &query);
     if (result == UNDU_NO_HEIGHT) {
         return 0;
     }
-    if (!(__builtin_fabsf(position.x - target->position.x) < aimMapUnitLookEpsilon)) {
+    if (!(__builtin_fabsf(position.x - target->position.x) < x1_aimMapUnitLookEpsilon)) {
         return 0;
     }
-    return __builtin_fabsf(position.z - target->position.z) < aimMapUnitLookEpsilon;
+    return __builtin_fabsf(position.z - target->position.z) < x1_aimMapUnitLookEpsilon;
 }
 
 /* Returns the distance from a point to a unit's outline: to the circle's edge, or for a box to its nearest corner. */
@@ -4196,7 +4196,7 @@ static float CheckCornerDist(const Vector4 *position, UwamonoCollisionUnit *unit
     float distance;
 
     switch (unit->state.state) {
-    case UWAMONO_SHAPE_CIRCLE: distance = CheckDist2D(position, &unit->position.vector) - unit->dimensions.x; break;
+    case UWAMONO_SHAPE_CIRCLE: distance = x1_CheckDist2D(position, &unit->position.vector) - unit->dimensions.x; break;
     case UWAMONO_SHAPE_BOX:
         corner = unit->dimensions;
         {
@@ -4211,10 +4211,10 @@ static float CheckCornerDist(const Vector4 *position, UwamonoCollisionUnit *unit
                 corner.z = offsetZ;
             }
         }
-        distance = CheckDist2D(position, &unit->position.vector);
+        distance = x1_CheckDist2D(position, &unit->position.vector);
         distance -= __builtin_sqrtf(corner.x * corner.x + corner.z * corner.z);
         break;
-    default: distance = CheckDist2D(position, &unit->position.vector); break;
+    default: distance = x1_CheckDist2D(position, &unit->position.vector); break;
     }
     return distance;
 }
@@ -4224,17 +4224,17 @@ static float CheckCornerDist(const Vector4 *position, UwamonoCollisionUnit *unit
  * the height check, copies the position to the linked unit and plays the BGM when
  * its timer runs.
  */
-void UwamonoCommonFunc(UwamonoCommonUnit *unit) {
+void x1_UwamonoCommonFunc(UwamonoCommonUnit *unit) {
     UwamonoTimers *timers = &unit->timers;
 
     if (unit->serial < UWAMONO_SERIAL_RESOURCE_BASE) {
-        MAP_updateUnitPartsSequence(unit);
+        x1_MAP_updateUnitPartsSequence(unit);
     } else {
-        MAP_updateUnitSequence(unit);
+        x1_MAP_updateUnitSequence(unit);
     }
 
     if (timers->heightCheckFlag != 0) {
-        CheckUwamonoHeight(unit);
+        x1_CheckUwamonoHeight(unit);
     }
 
     unit->linkedUnit->position.x = unit->position.x;
@@ -4242,13 +4242,13 @@ void UwamonoCommonFunc(UwamonoCommonUnit *unit) {
     unit->linkedUnit->position.z = unit->position.z;
 
     if (timers->bgmTimer > 0) {
-        UwamonoBgmFunc(unit);
+        x1_UwamonoBgmFunc(unit);
     }
 }
 
 /* Plays the unit's BGM sound at its position, or, when projectSound is set, at the point of its direction line nearest
  * the actor. */
-void UwamonoBgmFunc(UwamonoCommonUnit *unit) {
+void x1_UwamonoBgmFunc(UwamonoCommonUnit *unit) {
     UwamonoTimers *timers = &unit->timers;
     AlignedVector4 soundPosition;
 
@@ -4259,27 +4259,27 @@ void UwamonoBgmFunc(UwamonoCommonUnit *unit) {
         float y = unit->position.y;
         float z = unit->position.z;
         UwamonoLinkedUnit *linkedUnit = unit->linkedUnit;
-        float projection = (GameLoopState.actor->position.x - x) * linkedUnit->direction[0] +
-                           (GameLoopState.actor->position.y - y) * linkedUnit->direction[1] +
-                           (GameLoopState.actor->position.z - z) * linkedUnit->direction[2];
+        float projection = (x1_GameLoopState.x1_actor->position.x - x) * linkedUnit->direction[0] +
+                           (x1_GameLoopState.x1_actor->position.y - y) * linkedUnit->direction[1] +
+                           (x1_GameLoopState.x1_actor->position.z - z) * linkedUnit->direction[2];
 
         soundPosition.x = x + projection * linkedUnit->direction[0];
         soundPosition.y = y + projection * linkedUnit->direction[1];
         soundPosition.z = z + projection * linkedUnit->direction[2];
         soundPosition.w = 1.0f;
     }
-    xglSoundEffectPosID(timers->bgmTimer, &soundPosition.x, 1, unit->seChannel + 1);
+    x1_xglSoundEffectPosID(timers->bgmTimer, &soundPosition.x, 1, unit->seChannel + 1);
 }
 
 /* Fades out the BGM of every active unit that has one. */
-void UwamonoBgmFadeOut(void) {
+void x1_UwamonoBgmFadeOut(void) {
     MapUnitRecord *unit;
     int i;
     int bgmTimer;
     int bank;
     unsigned short handle;
 
-    unit = (MapUnitRecord *)MapUnit;
+    unit = (MapUnitRecord *)x1_MapUnit;
     for (i = 0; i < MAP_UNIT_COUNT; i++, unit++) {
         if (!(unit->flags & MAP_UNIT_ACTIVE)) {
             continue;
@@ -4292,53 +4292,53 @@ void UwamonoBgmFadeOut(void) {
             continue;
         }
         bank = bgmTimer >> 16;
-        handle = SoundWork.effectBanks[bank].handle;
+        handle = x1_SoundWork.effectBanks[bank].handle;
         if (handle == SOUND_BANK_EMPTY) {
             continue;
         }
-        SsdFadeoutEffect((handle << 16) + (bgmTimer & SOUND_ID_ENTRY_MASK), UWAMONO_BGM_FADE_FRAMES, unit->slot + 1);
+        x1_SsdFadeoutEffect((handle << 16) + (bgmTimer & SOUND_ID_ENTRY_MASK), UWAMONO_BGM_FADE_FRAMES, unit->slot + 1);
     }
 }
 
 /* Applies gravity to the unit, then bounces it off the ground or off a unit above it. */
-void CheckUwamonoHeight(UwamonoCommonUnit *unit) {
+void x1_CheckUwamonoHeight(UwamonoCommonUnit *unit) {
     UwamonoTimers *timers = &unit->timers;
     float floorHeight;
     UwamonoAimQuery query;
 
-    UnduParamInit(&query);
-    query.header = UnduDataGetHeader(0, UNDU_HEADER_DIRECT);
+    x1_UnduParamInit(&query);
+    query.header = x1_UnduDataGetHeader(0, UNDU_HEADER_DIRECT);
     if (timers->heightBounce != 0) {
         query.attributeMask |= UNDU_QUERY_HEIGHT_TABLE;
     } else {
         query.attributeMask = 0x1000 | UNDU_QUERY_SAME_LEVEL;
     }
 
-    floorHeight = UnduCheck(&unit->position, 0, &query);
-    if (unit->heightVelocity > uwamonoMaxFallVelocity) {
-        unit->heightVelocity -= uwamonoGravity;
+    floorHeight = x1_UnduCheck(&unit->position, 0, &query);
+    if (unit->heightVelocity > x1_uwamonoMaxFallVelocity) {
+        unit->heightVelocity -= x1_uwamonoGravity;
     }
 
     unit->position.y += unit->heightVelocity;
     if (floorHeight > unit->position.y) {
         unit->heightVelocity = -unit->heightVelocity * UWAMONO_BOUNCE_DAMPING;
-        unit->position.y = floorHeight + uwamonoFloorOffset;
-        if (unit->heightVelocity < uwamonoLandStopVelocity) {
+        unit->position.y = floorHeight + x1_uwamonoFloorOffset;
+        if (unit->heightVelocity < x1_uwamonoLandStopVelocity) {
             unit->flags |= MAP_UNIT_LANDED;
             unit->heightVelocity = 0.0f;
         }
     } else {
-        int hitIndex = HitCheckUwamono((UwamonoScanUnit *)unit);
+        int hitIndex = x1_HitCheckUwamono((UwamonoScanUnit *)unit);
         float hitHeight;
         float reboundVelocity;
         if (hitIndex == -1) {
             return;
         }
-        hitHeight = MapUnit[hitIndex].position.y + MapUnit[hitIndex].dimensions.y + uwamonoHitHeightPadding;
+        hitHeight = x1_MapUnit[hitIndex].position.y + x1_MapUnit[hitIndex].dimensions.y + x1_uwamonoHitHeightPadding;
         reboundVelocity = -unit->heightVelocity;
         unit->heightVelocity = UWAMONO_BOUNCE_DAMPING * reboundVelocity;
         unit->position.y = hitHeight;
-        if (unit->heightVelocity < uwamonoBounceStopVelocity) {
+        if (unit->heightVelocity < x1_uwamonoBounceStopVelocity) {
             unit->heightVelocity = 0.0f;
         }
     }
@@ -4346,46 +4346,46 @@ void CheckUwamonoHeight(UwamonoCommonUnit *unit) {
 
 /* Returns the index of the first unbroken, visible, active map unit on another channel that the actor's box hits, or
  * -1. */
-int HitCheckUwamono(UwamonoScanUnit *actor) {
+int x1_HitCheckUwamono(UwamonoScanUnit *x1_actor) {
     int index = 0;
     unsigned int callByteOffset = 0;
 
     do {
-        struct UwamonoMapCollisionState *state = &MapUnit[index].state;
-        UwamonoScanUnit *scanUnit = &((UwamonoScanUnit *)MapUnit)[index];
+        struct UwamonoMapCollisionState *state = &x1_MapUnit[index].state;
+        UwamonoScanUnit *scanUnit = &((UwamonoScanUnit *)x1_MapUnit)[index];
         UwamonoScanFields *scan = &scanUnit->scan;
 
         if (scan->resourceId != -1) {
-            UwamonoBoxUnit *target = (UwamonoBoxUnit *)((unsigned char *)MapUnit + callByteOffset);
-            if (scan->channel != actor->scan.channel) {
-                unsigned int flags = MapUnit[index].flags;
+            UwamonoBoxUnit *target = (UwamonoBoxUnit *)((unsigned char *)x1_MapUnit + callByteOffset);
+            if (scan->channel != x1_actor->scan.channel) {
+                unsigned int flags = x1_MapUnit[index].flags;
                 if (!(flags & MAP_UNIT_BROKEN)) {
                     if (!(flags & MAP_UNIT_HIDDEN) && state->crossType && (flags & MAP_UNIT_ACTIVE) &&
-                        HitCheckUwamonoAt((UwamonoBoxUnit *)actor, target)) {
+                        x1_HitCheckUwamonoAt((UwamonoBoxUnit *)x1_actor, target)) {
                         return index;
                     }
                 }
             }
         }
         ++index;
-        callByteOffset += sizeof(MapUnit[0]);
+        callByteOffset += sizeof(x1_MapUnit[0]);
     } while (index < MAP_UNIT_COUNT);
     return -1;
 }
 
 /* Tests a box actor against one unit by height, then by its circle or box shape. Returns 1 on a hit. */
-int HitCheckUwamonoAt(UwamonoBoxUnit *actor, UwamonoBoxUnit *unit) {
+int x1_HitCheckUwamonoAt(UwamonoBoxUnit *x1_actor, UwamonoBoxUnit *unit) {
     UwamonoBoxCollisionState *state = &unit->state;
-    float actorHeight = actor->position.y;
+    float actorHeight = x1_actor->position.y;
     float baseHeight = unit->position.y;
 
     if (!(actorHeight < baseHeight) && !(baseHeight + unit->dimensions.y < actorHeight)) {
         switch (state->crossType) {
         case UWAMONO_SHAPE_CIRCLE:
-            if (CheckDist2D(&actor->position, &unit->position) < unit->dimensions.x + UWAMONO_HIT_RADIUS_PADDING)
+            if (x1_CheckDist2D(&x1_actor->position, &unit->position) < unit->dimensions.x + UWAMONO_HIT_RADIUS_PADDING)
                 return 1;
             return 0;
-        case UWAMONO_SHAPE_BOX: return HitCheckBoxUwamono(actor, (UwamonoMapSlot *)unit);
+        case UWAMONO_SHAPE_BOX: return x1_HitCheckBoxUwamono(x1_actor, (UwamonoMapSlot *)unit);
         default: return 0;
         }
     }
@@ -4394,7 +4394,7 @@ int HitCheckUwamonoAt(UwamonoBoxUnit *actor, UwamonoBoxUnit *unit) {
 
 /* Tests the actor against a box unit's footprint along its own axes, widened by UWAMONO_BOX_HIT_MARGIN. Returns nonzero
  * on a hit. */
-int HitCheckBoxUwamono(UwamonoBoxUnit *actor, UwamonoMapSlot *unit) {
+int x1_HitCheckBoxUwamono(UwamonoBoxUnit *x1_actor, UwamonoMapSlot *unit) {
     AlignedVector4 dimensionsSnapshot;
     AlignedVector4 position;
     Matrix4 *matrix;
@@ -4410,8 +4410,8 @@ int HitCheckBoxUwamono(UwamonoBoxUnit *actor, UwamonoMapSlot *unit) {
     float differenceZ;
     float depthSquared;
 
-    actorX = actor->position.x;
-    actorZ = actor->position.z;
+    actorX = x1_actor->position.x;
+    actorZ = x1_actor->position.z;
     position = unit->position;
     /* The dimensions copy is not used below: the checks read unit->dimensions directly. */
     dimensionsSnapshot = unit->dimensions;
@@ -4439,10 +4439,10 @@ int HitCheckBoxUwamono(UwamonoBoxUnit *actor, UwamonoMapSlot *unit) {
  * Draws the radar: a red dot at the centre for the player, and a yellow dot for each
  * visible enemy within RADAR_RANGE, offset by RADAR_SCALE.
  */
-void DrawRadar(void) {
+void x1_DrawRadar(void) {
     UwamonoScreenPoint color;
     UwamonoAlignedScreenPoint position;
-    const Actor *listener = GameLoopState.actor;
+    const Actor *listener = x1_GameLoopState.x1_actor;
     const UwamonoEnemyUnit *candidate;
     int index;
     float diffX;
@@ -4462,14 +4462,14 @@ void DrawRadar(void) {
     position.value.y = RADAR_CENTER_Y;
     position.value.z = RADAR_DEPTH;
     position.value.w = 0;
-    DrawSprite(&position, &color, RADAR_DOT_HALF_SIZE, RADAR_DOT_HALF_SIZE);
+    x1_DrawSprite(&position, &color, RADAR_DOT_HALF_SIZE, RADAR_DOT_HALF_SIZE);
 
     color.x = 0xFF;
     color.y = 0xFF;
     color.z = 0;
     color.w = 0x80;
     for (index = 0; index < ACTOR_COUNT; index++) {
-        candidate = actor + index;
+        candidate = x1_actor + index;
         if (candidate->resourceId < 0 || (candidate->flags & UWAMONO_ACTOR_HIDDEN) != 0 ||
             !candidate->collisionObject || index == listener->number) {
             continue;
@@ -4489,14 +4489,14 @@ void DrawRadar(void) {
             if (absX < RADAR_RANGE && absZ < RADAR_RANGE) {
                 (&position.value)->x = x + RADAR_CENTER_X;
                 (&position.value)->y = z + RADAR_CENTER_Y;
-                DrawSprite(&position, &color, RADAR_DOT_HALF_SIZE, RADAR_DOT_HALF_SIZE);
+                x1_DrawSprite(&position, &color, RADAR_DOT_HALF_SIZE, RADAR_DOT_HALF_SIZE);
             }
         }
     }
 }
 
 /* Adds one sprite to the draw list, centred on position, with the given colour and half sizes. */
-void DrawSprite(const UwamonoAlignedScreenPoint *position, const UwamonoScreenPoint *color, int width, int height) {
+void x1_DrawSprite(const UwamonoAlignedScreenPoint *position, const UwamonoScreenPoint *color, int width, int height) {
     UwamonoAlignedScreenPoint point = *position;
     UwamonoSpritePacket *packet = &sPoint_0;
 
@@ -4516,7 +4516,7 @@ void DrawSprite(const UwamonoAlignedScreenPoint *position, const UwamonoScreenPo
     packet->position0.w = point.value.w;
     packet->position1.z = point.value.z;
     packet->position1.w = point.value.w;
-    xglPrimAddGifTagDirect(0, packet, 7);
+    x1_xglPrimAddGifTagDirect(0, packet, 7);
 }
 
 /*
@@ -4524,7 +4524,7 @@ void DrawSprite(const UwamonoAlignedScreenPoint *position, const UwamonoScreenPo
  * red otherwise. It is drawn only when lineflg is set and both points have a
  * non-negative depth.
  */
-void SortLine(const UwamonoAlignedScreenPoint *from, const UwamonoAlignedScreenPoint *to, int mode) {
+void x1_SortLine(const UwamonoAlignedScreenPoint *from, const UwamonoAlignedScreenPoint *to, int mode) {
     UwamonoAlignedScreenPoint first;
     UwamonoAlignedScreenPoint second;
 
@@ -4535,7 +4535,7 @@ void SortLine(const UwamonoAlignedScreenPoint *from, const UwamonoAlignedScreenP
     second.words[1] = to->words[1];
     to = &second;
 
-    if (from->coordinates[2] >= 0 && to->coordinates[2] >= 0 && lineflg) {
+    if (from->coordinates[2] >= 0 && to->coordinates[2] >= 0 && x1_lineflg) {
         if (mode == 1) {
             sSortLine_1.color0.x = 0;
             sSortLine_1.color0.y = 0;
@@ -4563,7 +4563,7 @@ void SortLine(const UwamonoAlignedScreenPoint *from, const UwamonoAlignedScreenP
         sSortLine_1.position1.y = to->coordinates[1];
         sSortLine_1.position1.z = to->coordinates[2];
         sSortLine_1.position1.w = 128;
-        nmlModelDirectSend(5, &sSortLine_1, 6);
+        x1_nmlModelDirectSend(5, &sSortLine_1, 6);
     }
 }
 
@@ -4571,116 +4571,116 @@ void SortLine(const UwamonoAlignedScreenPoint *from, const UwamonoAlignedScreenP
  * same section. */
 /* JP: ■■■上物常駐物オーバーフロー %dK byte■■■
  * EN: === Field object resident overflow %dK bytes === */
-const char fieldResidentOverflowFormat[48] =
+const char x1_fieldResidentOverflowFormat[48] =
     "\242\243\242\243\242\243\276\345\312\252\276\357\303\363\312\252\245\252\241\274\245\320\241\274\245\325\245\355"
     "\241\274 %dK byte\242\243\242\243\242\243\n";
 
-const char uwamonoDatUsageFormat[40] = "use uwamono dat=%dK byte obj count=%d\n";
+const char x1_uwamonoDatUsageFormat[40] = "use uwamono dat=%dK byte obj count=%d\n";
 
-const char karakamaItemboxPath[32] = "data\\karakama\\itembox.dat";
+const char x1_karakamaItemboxPath[32] = "data\\karakama\\itembox.dat";
 
-const char karakamaEvtItemPath[32] = "data\\karakama\\evtitem.dat";
+const char x1_karakamaEvtItemPath[32] = "data\\karakama\\evtitem.dat";
 
-const char alreadyMapUnitFormat[24] = "ID=%d already MapUnit\n";
+const char x1_alreadyMapUnitFormat[24] = "ID=%d already MapUnit\n";
 
-const char createUwamonoOverflowFormat[32] = "Create Uwamono over flow!\n";
+const char x1_createUwamonoOverflowFormat[32] = "Create Uwamono over flow!\n";
 
-const char setSizeFormat[16] = "SetSize\n";
+const char x1_setSizeFormat[16] = "SetSize\n";
 
-const char xyzVectorFormat[16] = "x=%f y=%f z=%f\n";
+const char x1_xyzVectorFormat[16] = "x=%f y=%f z=%f\n";
 
-const char illegalUwaNullFormat[40] = "Illegal UWA_NULL!  id=%d serial=%d\n";
+const char x1_illegalUwaNullFormat[40] = "Illegal UWA_NULL!  id=%d serial=%d\n";
 
-const char illegalUwamonoTypeFormat[40] = "Illegal Uwamono Type %d\n";
+const char x1_illegalUwamonoTypeFormat[40] = "Illegal Uwamono Type %d\n";
 
-const char illegalKowareKindFormat[32] = "Illegal Koware Kind = %d\n";
+const char x1_illegalKowareKindFormat[32] = "Illegal Koware Kind = %d\n";
 
 /* JP: 壊れ物生成エラー パーツナンバーが不正です %d
  * EN: Breakable creation error: invalid part number %d */
-const char breakableCreateErrorFormat[48] =
+const char x1_breakableCreateErrorFormat[48] =
     "\262\365\244\354\312\252\300\270\300\256\245\250\245\351\241\274 "
     "\245\321\241\274\245\304\245\312\245\363\245\320\241\274\244\254\311\324\300\265\244\307\244\271 %d\n";
 
-const char createKowaremonoFormat[56] = "Create Kowaremono id=%d kind=%d pos x=%f y=%f z=%f\n";
+const char x1_createKowaremonoFormat[56] = "Create Kowaremono id=%d kind=%d pos x=%f y=%f z=%f\n";
 
-const char createUwamonoUnitOverflowFormat[32] = "Create Uwamono unit over flow!\n";
+const char x1_createUwamonoUnitOverflowFormat[32] = "Create Uwamono unit over flow!\n";
 
-const char createKowaremonoUnitOverflowFormat[40] = "Create Kowaremono unit over flow!\n";
+const char x1_createKowaremonoUnitOverflowFormat[40] = "Create Kowaremono unit over flow!\n";
 
-const char kowareDeleteFormat[40] = "unit koware delete id=0x%x serial=%d\n";
+const char x1_kowareDeleteFormat[40] = "unit koware delete id=0x%x serial=%d\n";
 
-const char hitCheckMatrixFormat[16] = "MAT %f %f %f";
+const char x1_hitCheckMatrixFormat[16] = "MAT %f %f %f";
 
-const char hitCheckPosFormat[16] = "POS %f %f %f";
+const char x1_hitCheckPosFormat[16] = "POS %f %f %f";
 
-const char hitCheckLenRadiusFormat[16] = "len=%f r=%f";
+const char x1_hitCheckLenRadiusFormat[16] = "len=%f r=%f";
 
-const char matrixHitLabel[16] = "MATRIX_HIT";
+const char x1_matrixHitLabel[16] = "MATRIX_HIT";
 
-const char shootMapUnitFormat[32] = "Act Shoot MapUnit=%d\n";
+const char x1_shootMapUnitFormat[32] = "Act Shoot MapUnit=%d\n";
 
-float activeCursolMinScale = 0.55000001192092896f;
+float x1_activeCursolMinScale = 0.55000001192092896f;
 
-float activeCursolScaleFloor = 0.55000001192092896f;
+float x1_activeCursolScaleFloor = 0.55000001192092896f;
 
-const float mapUnitHitHeightScale = 0.89999997615814209f;
+const float x1_mapUnitHitHeightScale = 0.89999997615814209f;
 
-const float mapUnitHitBelowMargin = 1.7999999523162842f;
+const float x1_mapUnitHitBelowMargin = 1.7999999523162842f;
 
-const float mapUnitPosHitHeightScale = 0.89999997615814209f;
+const float x1_mapUnitPosHitHeightScale = 0.89999997615814209f;
 
-const float mapUnitPosHitBelowMargin = 1.7999999523162842f;
+const float x1_mapUnitPosHitBelowMargin = 1.7999999523162842f;
 
-float nyuruCircleRadiusMargin = 0.0099999997764825821f;
+float x1_nyuruCircleRadiusMargin = 0.0099999997764825821f;
 
-float nyuruMatrixStillThreshold = 0.0010000000474974513f;
+float x1_nyuruMatrixStillThreshold = 0.0010000000474974513f;
 
-float nyuruMatrixStillEpsilon = 0.0010000000474974513f;
+float x1_nyuruMatrixStillEpsilon = 0.0010000000474974513f;
 
-float nyuruCornerRadius = 0.0099999997764825821f;
+float x1_nyuruCornerRadius = 0.0099999997764825821f;
 
-float shootMotionSpeed = 0.033333335071802139f;
+float x1_shootMotionSpeed = 0.033333335071802139f;
 
-float shootProgressThreshold = 0.20000000298023224f;
+float x1_shootProgressThreshold = 0.20000000298023224f;
 
-const float uwamonoAreaHeightScale = 0.89999997615814209f;
+const float x1_uwamonoAreaHeightScale = 0.89999997615814209f;
 
-const float uwamonoAreaLowerMargin = 1.7999999523162842f;
+const float x1_uwamonoAreaLowerMargin = 1.7999999523162842f;
 
-const float crossActorHeightLimit = 0.30000001192092896f;
+const float x1_crossActorHeightLimit = 0.30000001192092896f;
 
-float crossCheckMapUnitPadding = 0.10000000149011612f;
+float x1_crossCheckMapUnitPadding = 0.10000000149011612f;
 
-float aimMapUnitLookEpsilon = 0.0099999997764825821f;
+float x1_aimMapUnitLookEpsilon = 0.0099999997764825821f;
 
-float uwamonoMaxFallVelocity = -0.60000002384185791f;
+float x1_uwamonoMaxFallVelocity = -0.60000002384185791f;
 
-float uwamonoGravity = 0.05000000074505806f;
+float x1_uwamonoGravity = 0.05000000074505806f;
 
-float uwamonoFloorOffset = 0.0010000000474974513f;
+float x1_uwamonoFloorOffset = 0.0010000000474974513f;
 
-float uwamonoLandStopVelocity = 0.05000000074505806f;
+float x1_uwamonoLandStopVelocity = 0.05000000074505806f;
 
-float uwamonoBounceStopVelocity = 0.10000000149011612f;
+float x1_uwamonoBounceStopVelocity = 0.10000000149011612f;
 
-float uwamonoHitHeightPadding = 0.0010000000474974513f;
+float x1_uwamonoHitHeightPadding = 0.0010000000474974513f;
 
-const char lexFileExtension[8] = ".lex";
+const char x1_lexFileExtension[8] = ".lex";
 
-const char xtxFileExtension[8] = ".xtx";
+const char x1_xtxFileExtension[8] = ".xtx";
 
-const char brokenMethodName[8] = "broken";
+const char x1_brokenMethodName[8] = "broken";
 
-const char hitCheckLenFormat[8] = "len=%f";
+const char x1_hitCheckLenFormat[8] = "len=%f";
 
-const char hitCheckXFormat[8] = "x=%f";
+const char x1_hitCheckXFormat[8] = "x=%f";
 
-const char hitCheckYFormat[8] = "y=%f";
+const char x1_hitCheckYFormat[8] = "y=%f";
 
-const char hitCheckZFormat[8] = "z=%f";
+const char x1_hitCheckZFormat[8] = "z=%f";
 
-const char hitCheckUFormat[8] = "u=%f";
+const char x1_hitCheckUFormat[8] = "u=%f";
 
-const char hitCheckVFormat[8] = "v=%f";
+const char x1_hitCheckVFormat[8] = "v=%f";
 
-const char hitCheckWFormat[8] = "w=%f";
+const char x1_hitCheckWFormat[8] = "w=%f";

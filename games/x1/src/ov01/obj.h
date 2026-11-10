@@ -21,7 +21,7 @@
 /* The scheduler callback xglTaskEntryNext stores in XglTaskPrefix.callback. */
 typedef int (*ObjectSchedulerCallback)(XglTaskPrefix *task);
 
-XglTaskPrefix *xglTaskEntryPrev(XglTaskScheduler *scheduler, ObjectSchedulerCallback callback, XglTaskPrefix *entry);
+XglTaskPrefix *x1_xglTaskEntryPrev(XglTaskScheduler *scheduler, ObjectSchedulerCallback callback, XglTaskPrefix *entry);
 
 /*
  * The object task node this unit allocates.  ObjectTask (include/shared.h)
@@ -113,81 +113,81 @@ typedef struct {
     ObjectWorkTransform transform;    /* +0x90 */
 } ObjectWork;
 
-void objInit(void);
+void x1_objInit(void);
 
-void objExec(void);
+void x1_objExec(void);
 
-extern void objExecSub(XglTaskScheduler *manager);
+extern void x1_objExecSub(XglTaskScheduler *manager);
 
-void objExec2(void);
+void x1_objExec2(void);
 
-void objEntry(ObjectSchedulerCallback schedulerCallback);
+void x1_objEntry(ObjectSchedulerCallback schedulerCallback);
 
-ObjectTask *objEntry2(ObjectSchedulerCallback schedulerCallback, ObjectTaskCallback callback);
+ObjectTask *x1_objEntry2(ObjectSchedulerCallback schedulerCallback, ObjectTaskCallback callback);
 
-extern ObjectTask *objEntrySub(XglTaskScheduler *manager, ObjectSchedulerCallback schedulerCallback, int reverse);
+extern ObjectTask *x1_objEntrySub(XglTaskScheduler *manager, ObjectSchedulerCallback schedulerCallback, int reverse);
 
-void objEntryRev(ObjectSchedulerCallback schedulerCallback);
+void x1_objEntryRev(ObjectSchedulerCallback schedulerCallback);
 
-ObjectTask *objEntry2Rev(ObjectSchedulerCallback schedulerCallback, ObjectTaskCallback callback);
+ObjectTask *x1_objEntry2Rev(ObjectSchedulerCallback schedulerCallback, ObjectTaskCallback callback);
 
-void objRemove(ObjectTask *task);
+void x1_objRemove(ObjectTask *task);
 
-void objWorkInit(void);
+void x1_objWorkInit(void);
 
-extern void objWorkFree(ObjectWork *work);
+extern void x1_objWorkFree(ObjectWork *work);
 
-extern ObjectWork *objWorkGet(void);
+extern ObjectWork *x1_objWorkGet(void);
 
-extern const char objEntryErrorText[];
+extern const char x1_objEntryErrorText[];
 
-extern const char objEntryPureErrorText[];
-extern const char objWorkGetErrorText[];
-extern const char objCmdPushBuffOverText[];
-extern const char objFifoPushErrorText[];
+extern const char x1_objEntryPureErrorText[];
+extern const char x1_objWorkGetErrorText[];
+extern const char x1_objCmdPushBuffOverText[];
+extern const char x1_objFifoPushErrorText[];
 
-extern const char objWorkFreeErrorText[];
+extern const char x1_objWorkFreeErrorText[];
 
-void objStdInit(ObjectTask *task);
+void x1_objStdInit(ObjectTask *task);
 
 extern int printf(const char *format, ...);
 
-extern const char objRemoveError[];
+extern const char x1_objRemoveError[];
 
-extern const char objRemovePureError[];
+extern const char x1_objRemovePureError[];
 
-void objCmdClear(ObjectTask *task);
+void x1_objCmdClear(ObjectTask *task);
 
-ObjectCommandEntry *objCmdPtrGet(ObjectTask *task);
+ObjectCommandEntry *x1_objCmdPtrGet(ObjectTask *task);
 
-ObjectCommandEntry *objCmdTailGet(ObjectTask *task);
+ObjectCommandEntry *x1_objCmdTailGet(ObjectTask *task);
 
-extern const char objCmdPopBuffOverText[];
+extern const char x1_objCmdPopBuffOverText[];
 
-ObjectCommandEntry *objCmdPush(ObjectTask *task);
+ObjectCommandEntry *x1_objCmdPush(ObjectTask *task);
 
-ObjectCommandEntry *objCmdPop(ObjectTask *task);
+ObjectCommandEntry *x1_objCmdPop(ObjectTask *task);
 
-int objCmdNext(ObjectTask *task);
+int x1_objCmdNext(ObjectTask *task);
 
-ObjectTask *objEntryPure(ObjectSchedulerCallback callback);
+ObjectTask *x1_objEntryPure(ObjectSchedulerCallback callback);
 
-int objStdMove(ObjectTask *task);
+int x1_objStdMove(ObjectTask *task);
 
-void objHatoVec(ObjectTask *task, int steps);
+void x1_objHatoVec(ObjectTask *task, int steps);
 
-void fifoInit(Fifo *fifo, int capacity);
+void x1_fifoInit(Fifo *fifo, int capacity);
 
-extern const char objFifoPopErrorText[];
+extern const char x1_objFifoPopErrorText[];
 
-int fifoPush(Fifo *fifo);
+int x1_fifoPush(Fifo *fifo);
 
-int fifoPop(Fifo *fifo);
+int x1_fifoPop(Fifo *fifo);
 
-int fifoEdGet(Fifo *fifo);
+int x1_fifoEdGet(Fifo *fifo);
 
-int fifoStGet(Fifo *fifo);
+int x1_fifoStGet(Fifo *fifo);
 
-int fifoNumGet(Fifo *fifo);
+int x1_fifoNumGet(Fifo *fifo);
 
 #endif /* SRC_OV01_OBJ_H */

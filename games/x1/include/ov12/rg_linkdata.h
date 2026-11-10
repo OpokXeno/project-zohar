@@ -8,15 +8,15 @@ struct RgLinkData {
 };
 
 /* Functions and data used by other translation units. */
-void InitRgLinkData(RgLinkData *pAna, void *pBuf);
-int RgLinkDataMatchDataName(RgLinkData *pAna, const char *name);
-unsigned int RgLinkDataVersion(RgLinkData *pAna);
-unsigned int RgLinkDataTime(RgLinkData *pAna);
-unsigned int RgLinkDataNumOfData(RgLinkData *pAna);
-char *RgLinkDataGetName(RgLinkData *pAna, unsigned int nIndex);
-unsigned int RgLinkDataGetSize(RgLinkData *pAna, const char *name);
-void *RgLinkDataGet(RgLinkData *pAna, const char *name);
-void *RgLinkDataFindExt(RgLinkData *pAna, const char *ext);
-void *RgLinkDataGetIndex(RgLinkData *pAna, int index);
+void x1_InitRgLinkData(RgLinkData *pAna, void *pBuf);
+int x1_RgLinkDataMatchDataName(RgLinkData *pAna, const char *name);
+unsigned int x1_RgLinkDataVersion(RgLinkData *pAna);
+unsigned int x1_RgLinkDataTime(RgLinkData *pAna);
+unsigned int x1_RgLinkDataNumOfData(RgLinkData *pAna);
+char *x1_RgLinkDataGetName(RgLinkData *pAna, unsigned int nIndex);
+unsigned int x1_RgLinkDataGetSize(RgLinkData *pAna, const char *name);
+void *x1_RgLinkDataGet(RgLinkData *pAna, const char *name);
+void *x1_RgLinkDataFindExt(RgLinkData *pAna, const char *ext);
+void *x1_RgLinkDataGetIndex(RgLinkData *pAna, int index);
 
 #endif /* INCLUDE_OV12_RG_LINKDATA_H */

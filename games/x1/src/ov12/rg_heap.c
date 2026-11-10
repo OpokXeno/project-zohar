@@ -11,29 +11,29 @@
 #define RG_HEAP_ARENA_SIZE 0x800
 
 /* Defined here: the strings and the heap singletons' arenas (below). */
-extern const char heapAllocZeroSizeFormat[];
-extern const char heapAssertHeapNotNilParenthesized[];
-extern const char heapAllocEntryHeapPtrComment[];
-extern const char heapAllocNoHeapFormat[];
-extern const char heapNoDataHeapComment[];
-extern const char heapAllocTooBigDataHeapFormat[];
-extern const char heapNoNormalHeapComment[];
-extern const char heapAllocTooBigNormalHeapFormat[];
-extern const char heapNoUnknownHeapComment[];
-extern const char heapAllocTooBigUnknownHeapFormat[];
-extern const char heapAssertMatchBlockSizeEnough[];
-extern const char heapBlockAlignComment[];
-extern const char heapAssertAllocAligned[];
-extern const char heapNotAlignedBlockComment[];
-extern const char heapFreeEntryComment[];
-extern const char heapFreeNilAddressFormat[];
-extern const char heapErrorComment[];
-extern const char heapAlreadyFreeFormat[];
-extern const char heapNotAllocatedFreeFormat[];
-extern const char heapBlockDestroyedFormat[];
-extern const char heapPtrNotInAreaFormat[];
-extern const char heapAllocListNodeFreeBlockMismatchFormat[];
-extern const unsigned char heapMagicString[];
+extern const char x1_heapAllocZeroSizeFormat[];
+extern const char x1_heapAssertHeapNotNilParenthesized[];
+extern const char x1_heapAllocEntryHeapPtrComment[];
+extern const char x1_heapAllocNoHeapFormat[];
+extern const char x1_heapNoDataHeapComment[];
+extern const char x1_heapAllocTooBigDataHeapFormat[];
+extern const char x1_heapNoNormalHeapComment[];
+extern const char x1_heapAllocTooBigNormalHeapFormat[];
+extern const char x1_heapNoUnknownHeapComment[];
+extern const char x1_heapAllocTooBigUnknownHeapFormat[];
+extern const char x1_heapAssertMatchBlockSizeEnough[];
+extern const char x1_heapBlockAlignComment[];
+extern const char x1_heapAssertAllocAligned[];
+extern const char x1_heapNotAlignedBlockComment[];
+extern const char x1_heapFreeEntryComment[];
+extern const char x1_heapFreeNilAddressFormat[];
+extern const char x1_heapErrorComment[];
+extern const char x1_heapAlreadyFreeFormat[];
+extern const char x1_heapNotAllocatedFreeFormat[];
+extern const char x1_heapBlockDestroyedFormat[];
+extern const char x1_heapPtrNotInAreaFormat[];
+extern const char x1_heapAllocListNodeFreeBlockMismatchFormat[];
+extern const unsigned char x1_heapMagicString[];
 
 /*
  * _Error logs the tag, then the failed expression with its call site, and
@@ -43,65 +43,65 @@ extern const unsigned char heapMagicString[];
 static void _Error(const char *expression, const char *tag, RgHeap *pHeap, const char *source_file, int line);
 static struct RgHeapBlock *_SetHeapHead(void *pTop, u32 nBufSize);
 
-const char heapAssertHeaderFormat[40] = "-------- Heap Assert %s ---------\n";
+const char x1_heapAssertHeaderFormat[40] = "-------- Heap Assert %s ---------\n";
 
-const char heapSourcePath[24] = "../rg_heap.euc.c";
+const char x1_heapSourcePath[24] = "../rg_heap.euc.c";
 
-const char heapAssertExpressionFormat[24] = "%s (in %s at %d)\n\n";
+const char x1_heapAssertExpressionFormat[24] = "%s (in %s at %d)\n\n";
 
-const char heapAssertHeapInfoFormat[32] = "heap = %p top = %p size = %d\n\n";
+const char x1_heapAssertHeapInfoFormat[32] = "heap = %p top = %p size = %d\n\n";
 
-const char heapAssertDumpComment[16] = "heap-dump";
+const char x1_heapAssertDumpComment[16] = "heap-dump";
 
-const char heapAssertHeapNilFormat[16] = "heap = NIL\n";
+const char x1_heapAssertHeapNilFormat[16] = "heap = NIL\n";
 
-const char heapAssertHeadSizeBelowBlockSize[24] = "HEAD_SIZE < nBlockSize";
+const char x1_heapAssertHeadSizeBelowBlockSize[24] = "HEAD_SIZE < nBlockSize";
 
-const char heapMakeBlockComment[16] = "make block";
+const char x1_heapMakeBlockComment[16] = "make block";
 
 /* Three adjacent diagnostics share one 48-byte string pool. */
 const struct {
     char heapNotNil[16];
     char alignedHeaderSize[24];
     char initPhase[8];
-} heapErrorTexts = {"pHeap != NIL", "(HEAD_SIZE & 0xf) == 0", "init-1"};
+} x1_heapErrorTexts = {"pHeap != NIL", "(HEAD_SIZE & 0xf) == 0", "init-1"};
 
-const char heapAssertBufSizeAligned[24] = "(nBufSize & 0xf) == 0";
+const char x1_heapAssertBufSizeAligned[24] = "(nBufSize & 0xf) == 0";
 
-const char heapInitStageComment[8] = "init-2";
+const char x1_heapInitStageComment[8] = "init-2";
 
-const char heapDumpSeparatorFormat[40] = "\n\n---------------------------------\n";
+const char x1_heapDumpSeparatorFormat[40] = "\n\n---------------------------------\n";
 
-const char heapDumpHeadFormat[32] = "HEAD DUMP %p from %s %d\n";
+const char x1_heapDumpHeadFormat[32] = "HEAD DUMP %p from %s %d\n";
 
-const char heapDumpFreeMapFormat[40] = "***** FREE MAP top %p (comment %s)\n";
+const char x1_heapDumpFreeMapFormat[40] = "***** FREE MAP top %p (comment %s)\n";
 
-const char heapDumpFreeBlockFormat[32] = "%p : size = %x(%d) next:%p\n";
+const char x1_heapDumpFreeBlockFormat[32] = "%p : size = %x(%d) next:%p\n";
 
-const char heapDumpAllocMapFormat[40] = "***** ALLOC MAP top %p (comment %s)\n";
+const char x1_heapDumpAllocMapFormat[40] = "***** ALLOC MAP top %p (comment %s)\n";
 
-const char heapDumpAllocBlockFormat[48] = "%p : size = %x(%d) next:%p allocated at %s,%d\n";
+const char x1_heapDumpAllocBlockFormat[48] = "%p : size = %x(%d) next:%p allocated at %s,%d\n";
 
-const char heapAssertHeapAndPtrNotNil[32] = "pHeap != NIL && pPtr != NIL";
+const char x1_heapAssertHeapAndPtrNotNil[32] = "pHeap != NIL && pPtr != NIL";
 
-const char heapDumpBlockHeaderFormat[24] = "------------ dump %p\n";
+const char x1_heapDumpBlockHeaderFormat[24] = "------------ dump %p\n";
 
-const char heapDumpBlockLinksFormat[16] = "pre %p next %p\n";
+const char x1_heapDumpBlockLinksFormat[16] = "pre %p next %p\n";
 
-const char heapDumpBlockSizeMarkFormat[24] = "size %p mark %d\n";
+const char x1_heapDumpBlockSizeMarkFormat[24] = "size %p mark %d\n";
 
-const char heapDumpBlockModuleFormat[24] = "module '%s' line %d\n";
+const char x1_heapDumpBlockModuleFormat[24] = "module '%s' line %d\n";
 
-const char heapDumpBlockNotInHeapFormat[32] = "  this block is not in heap %p\n";
+const char x1_heapDumpBlockNotInHeapFormat[32] = "  this block is not in heap %p\n";
 
 static void _Error(const char *expression, const char *tag, RgHeap *pHeap, const char *source_file, int line) {
-    XrgLog(heapAssertHeaderFormat, heapSourcePath, 19, tag);
-    XrgLog(heapAssertExpressionFormat, heapSourcePath, 20, expression, source_file, line);
+    x1_XrgLog(x1_heapAssertHeaderFormat, x1_heapSourcePath, 19, tag);
+    x1_XrgLog(x1_heapAssertExpressionFormat, x1_heapSourcePath, 20, expression, source_file, line);
     if (pHeap != 0) {
-        XrgLog(heapAssertHeapInfoFormat, heapSourcePath, 22, pHeap, pHeap->top, pHeap->size);
-        RgHeapDump_sub(pHeap, heapAssertDumpComment, heapSourcePath, 23);
+        x1_XrgLog(x1_heapAssertHeapInfoFormat, x1_heapSourcePath, 22, pHeap, pHeap->top, pHeap->size);
+        x1_RgHeapDump_sub(pHeap, x1_heapAssertDumpComment, x1_heapSourcePath, 23);
     } else {
-        XrgLog(heapAssertHeapNilFormat, heapSourcePath, 25);
+        x1_XrgLog(x1_heapAssertHeapNilFormat, x1_heapSourcePath, 25);
     }
     for (;;) {
     }
@@ -145,7 +145,7 @@ static int _IsAllocated(struct RgHeapBlock *pBlock) {
  * s_szMagicString is a pointer to the stamp whose first 15 bytes are copied into
  * every block's magic field (it loads the symbol's address, not an inline array).
  */
-static const unsigned char *s_szMagicString = heapMagicString;
+static const unsigned char *s_szMagicString = x1_heapMagicString;
 
 static void _SetMagicString(struct RgHeapBlock *pBlock) {
     int i;
@@ -173,7 +173,7 @@ static struct RgHeapBlock *_SetHeapHead(void *pTop, u32 nBufSize) {
 
     pHead = (struct RgHeapBlock *)pTop;
     if (nBufSize <= RG_HEAP_HEAD_SIZE) {
-        _Error(heapAssertHeadSizeBelowBlockSize, heapMakeBlockComment, 0, heapSourcePath, 130);
+        _Error(x1_heapAssertHeadSizeBelowBlockSize, x1_heapMakeBlockComment, 0, x1_heapSourcePath, 130);
     }
     _Link(pHead, pHead, pHead);
     pHead->size = nBufSize;
@@ -204,34 +204,34 @@ static void _MergeBlocks(struct RgHeapBlock *pHead) {
 }
 
 /* Returns the normal heap, initializing it over its static arena on first use. */
-RgHeap *InstanceOfRgHeap(void) {
+RgHeap *x1_InstanceOfRgHeap(void) {
     static int s_bInit1 = 0;
     static RgHeap s_inHeap;
     static u8 s_aTmp[RG_HEAP_ARENA_SIZE];
 
     if (s_bInit1 == 0) {
         s_bInit1 = 1;
-        InitRgHeap(&s_inHeap, s_aTmp, RG_HEAP_ARENA_SIZE);
+        x1_InitRgHeap(&s_inHeap, s_aTmp, RG_HEAP_ARENA_SIZE);
     }
     return &s_inHeap;
 }
 
 /* Returns the data heap, initializing it over its static arena on first use. */
-RgHeap *InstanceOfRgHeapData(void) {
+RgHeap *x1_InstanceOfRgHeapData(void) {
     static int s_bInit2 = 0;
     static RgHeap s_inHeap;
     static u8 s_aTmp[RG_HEAP_ARENA_SIZE];
 
     if (s_bInit2 == 0) {
         s_bInit2 = 1;
-        InitRgHeap(&s_inHeap, s_aTmp, RG_HEAP_ARENA_SIZE);
+        x1_InitRgHeap(&s_inHeap, s_aTmp, RG_HEAP_ARENA_SIZE);
     }
     return &s_inHeap;
 }
 
-void ClearRgHeap(RgHeap *pHeap) {
+void x1_ClearRgHeap(RgHeap *pHeap) {
     if (pHeap == 0) {
-        assert_prog(heapErrorTexts.heapNotNil, heapSourcePath, 188);
+        x1_assert_prog(x1_heapErrorTexts.heapNotNil, x1_heapSourcePath, 188);
     }
     pHeap->pHead = _SetHeapHead(pHeap->top, pHeap->size);
 }
@@ -240,14 +240,14 @@ void ClearRgHeap(RgHeap *pHeap) {
  * Attaches a heap to nBufSize bytes at pTop, zeroes them and makes them one free
  * block. nBufSize must be a multiple of 16.
  */
-void InitRgHeap(RgHeap *pHeap, void *pTop, u32 nBufSize) {
+void x1_InitRgHeap(RgHeap *pHeap, void *pTop, u32 nBufSize) {
     struct RgHeapBlock *pHead;
 
     if (pHeap == 0) {
-        assert_prog(heapErrorTexts.heapNotNil, heapSourcePath, 193);
+        x1_assert_prog(x1_heapErrorTexts.heapNotNil, x1_heapSourcePath, 193);
     }
     if (nBufSize & RG_HEAP_ALIGN_MASK) {
-        _Error(heapAssertBufSizeAligned, heapInitStageComment, 0, heapSourcePath, 195);
+        _Error(x1_heapAssertBufSizeAligned, x1_heapInitStageComment, 0, x1_heapSourcePath, 195);
     }
     memset(pTop, 0, nBufSize);
     pHeap->top = pTop;
@@ -262,7 +262,7 @@ void InitRgHeap(RgHeap *pHeap, void *pTop, u32 nBufSize) {
  * unused tail. source_file and line are kept in the block for heap dumps. Returns 0
  * when no free block is large enough.
  */
-void *RgHeapAlloc(RgHeap *pHeap, u32 nSize, const char *source_file, int line) {
+void *x1_RgHeapAlloc(RgHeap *pHeap, u32 nSize, const char *source_file, int line) {
     struct RgHeapBlock *pHead;
     struct RgHeapBlock *pCur;
     struct RgHeapBlock *pBest;
@@ -274,14 +274,14 @@ void *RgHeapAlloc(RgHeap *pHeap, u32 nSize, const char *source_file, int line) {
     void *pPtr;
 
     if (nSize == 0) {
-        RgError(heapAllocZeroSizeFormat, heapSourcePath, 217, source_file, line);
+        x1_RgError(x1_heapAllocZeroSizeFormat, x1_heapSourcePath, 217, source_file, line);
     }
     if (pHeap == 0) {
-        _Error(heapAssertHeapNotNilParenthesized, heapAllocEntryHeapPtrComment, 0, heapSourcePath, 218);
+        _Error(x1_heapAssertHeapNotNilParenthesized, x1_heapAllocEntryHeapPtrComment, 0, x1_heapSourcePath, 218);
     }
     pHead = pHeap->pHead;
     if (pHead == 0) {
-        RgError(heapAllocNoHeapFormat, heapSourcePath, 223, source_file, line);
+        x1_RgError(x1_heapAllocNoHeapFormat, x1_heapSourcePath, 223, source_file, line);
         return 0;
     }
     nNeed = ((nSize + RG_HEAP_ALIGN_MASK) & ~RG_HEAP_ALIGN_MASK) + sizeof(struct RgHeapBlock);
@@ -300,20 +300,20 @@ void *RgHeapAlloc(RgHeap *pHeap, u32 nSize, const char *source_file, int line) {
 
     /* No free block fits: dump the heap, then report the failure. */
     if (pBest == 0) {
-        if (pHeap == InstanceOfRgHeapData()) {
-            RgHeapDump_sub(pHeap, heapNoDataHeapComment, heapSourcePath, 245);
-            RgError(heapAllocTooBigDataHeapFormat, heapSourcePath, 246, nSize, source_file, line);
-        } else if (pHeap == InstanceOfRgHeap()) {
-            RgHeapDump_sub(pHeap, heapNoNormalHeapComment, heapSourcePath, 248);
-            RgError(heapAllocTooBigNormalHeapFormat, heapSourcePath, 249, nSize, source_file, line);
+        if (pHeap == x1_InstanceOfRgHeapData()) {
+            x1_RgHeapDump_sub(pHeap, x1_heapNoDataHeapComment, x1_heapSourcePath, 245);
+            x1_RgError(x1_heapAllocTooBigDataHeapFormat, x1_heapSourcePath, 246, nSize, source_file, line);
+        } else if (pHeap == x1_InstanceOfRgHeap()) {
+            x1_RgHeapDump_sub(pHeap, x1_heapNoNormalHeapComment, x1_heapSourcePath, 248);
+            x1_RgError(x1_heapAllocTooBigNormalHeapFormat, x1_heapSourcePath, 249, nSize, source_file, line);
         } else {
-            RgHeapDump_sub(pHeap, heapNoUnknownHeapComment, heapSourcePath, 251);
-            RgError(heapAllocTooBigUnknownHeapFormat, heapSourcePath, 252, nSize, source_file, line);
+            x1_RgHeapDump_sub(pHeap, x1_heapNoUnknownHeapComment, x1_heapSourcePath, 251);
+            x1_RgError(x1_heapAllocTooBigUnknownHeapFormat, x1_heapSourcePath, 252, nSize, source_file, line);
         }
         return 0;
     }
     if (nBestSize < nNeed) {
-        _Error(heapAssertMatchBlockSizeEnough, heapBlockAlignComment, pHeap, heapSourcePath, 262);
+        _Error(x1_heapAssertMatchBlockSizeEnough, x1_heapBlockAlignComment, pHeap, x1_heapSourcePath, 262);
     }
     /* Split off the tail when it can hold a block header; otherwise give out the whole block. */
     nRemain = nBestSize - nNeed;
@@ -354,7 +354,7 @@ void *RgHeapAlloc(RgHeap *pHeap, u32 nSize, const char *source_file, int line) {
     }
     pPtr = (void *)(pBest + 1);
     if ((u32)pPtr & RG_HEAP_ALIGN_MASK) {
-        _Error(heapAssertAllocAligned, heapNotAlignedBlockComment, pHeap, heapSourcePath, 304);
+        _Error(x1_heapAssertAllocAligned, x1_heapNotAlignedBlockComment, pHeap, x1_heapSourcePath, 304);
     }
     return pPtr;
 }
@@ -363,38 +363,38 @@ void *RgHeapAlloc(RgHeap *pHeap, u32 nSize, const char *source_file, int line) {
  * Returns a block to the heap. The block leaves the allocated list, goes back into
  * the address-ordered free list and is merged with adjacent free blocks.
  */
-void RgHeapFree(RgHeap *pHeap, void *pPtr, const char *source_file, int line) {
+void x1_RgHeapFree(RgHeap *pHeap, void *pPtr, const char *source_file, int line) {
     struct RgHeapBlock *pHdr = (struct RgHeapBlock *)pPtr - 1;
     struct RgHeapBlock *pCur;
     struct RgHeapBlock *pAlloc;
     struct RgHeapBlock *pNext;
 
     if (pHeap == 0) {
-        _Error(heapErrorTexts.heapNotNil, heapFreeEntryComment, pHeap, heapSourcePath, 316);
+        _Error(x1_heapErrorTexts.heapNotNil, x1_heapFreeEntryComment, pHeap, x1_heapSourcePath, 316);
     }
     if (pPtr == 0) {
-        RgError(heapFreeNilAddressFormat, heapSourcePath, 320, source_file, line);
+        x1_RgError(x1_heapFreeNilAddressFormat, x1_heapSourcePath, 320, source_file, line);
     }
     if (!_IsAllocated(pHdr)) {
         if (_IsCollectMagicString(pHdr)) {
-            RgHeapDump_sub(pHeap, heapErrorComment, heapSourcePath, 329);
-            RgError(heapAlreadyFreeFormat, heapSourcePath, 335, pPtr, source_file, line, pHdr->module, pHdr->line);
+            x1_RgHeapDump_sub(pHeap, x1_heapErrorComment, x1_heapSourcePath, 329);
+            x1_RgError(x1_heapAlreadyFreeFormat, x1_heapSourcePath, 335, pPtr, source_file, line, pHdr->module, pHdr->line);
         } else {
-            RgError(heapNotAllocatedFreeFormat, heapSourcePath, 339, pPtr, source_file, line);
+            x1_RgError(x1_heapNotAllocatedFreeFormat, x1_heapSourcePath, 339, pPtr, source_file, line);
         }
     }
     if (!_IsCollectMagicString(pHdr)) {
-        RgError(heapBlockDestroyedFormat, heapSourcePath, 345, pPtr, source_file, line);
+        x1_RgError(x1_heapBlockDestroyedFormat, x1_heapSourcePath, 345, pPtr, source_file, line);
     }
-    if (!RgHeapIsInSelf(pHeap, pHdr)) {
-        RgError(heapPtrNotInAreaFormat, heapSourcePath, 350, pHeap, source_file, line);
+    if (!x1_RgHeapIsInSelf(pHeap, pHdr)) {
+        x1_RgError(x1_heapPtrNotInAreaFormat, x1_heapSourcePath, 350, pHeap, source_file, line);
     }
     /* Remove the block from the allocated list. */
     pAlloc = pHeap->pAlloc;
     pNext = pAlloc->next;
     if (pNext == pAlloc) {
         if (pHdr != pNext) {
-            RgError(heapAllocListNodeFreeBlockMismatchFormat, heapSourcePath, 359);
+            x1_RgError(x1_heapAllocListNodeFreeBlockMismatchFormat, x1_heapSourcePath, 359);
         }
         pHeap->pAlloc = 0;
     } else {
@@ -429,9 +429,9 @@ void RgHeapFree(RgHeap *pHeap, void *pPtr, const char *source_file, int line) {
     _MergeBlocks(pHeap->pHead);
 }
 
-int RgHeapIsInSelf(RgHeap *pHeap, void *pPtr) {
+int x1_RgHeapIsInSelf(RgHeap *pHeap, void *pPtr) {
     if (pHeap == 0) {
-        assert_prog(heapErrorTexts.heapNotNil, heapSourcePath, 403);
+        x1_assert_prog(x1_heapErrorTexts.heapNotNil, x1_heapSourcePath, 403);
     }
     if ((u8 *)pPtr >= (u8 *)pHeap->top && (u8 *)pPtr < (u8 *)pHeap->top + pHeap->size) {
         return 1;
@@ -440,7 +440,7 @@ int RgHeapIsInSelf(RgHeap *pHeap, void *pPtr) {
 }
 
 /* Returns nonzero when pPtr is NIL, not allocated, damaged or outside the heap. */
-int RgHeapIsInvalidMemory(RgHeap *pHeap, void *pPtr) {
+int x1_RgHeapIsInvalidMemory(RgHeap *pHeap, void *pPtr) {
     struct RgHeapBlock *pBlock;
 
     if (pPtr == 0) {
@@ -453,26 +453,26 @@ int RgHeapIsInvalidMemory(RgHeap *pHeap, void *pPtr) {
     if (!_IsCollectMagicString(pBlock)) {
         return 1;
     }
-    return !RgHeapIsInSelf(pHeap, pBlock);
+    return !x1_RgHeapIsInSelf(pHeap, pBlock);
 }
 
 /* Logs the free and allocated block lists of a heap under the given comment tag. */
-void RgHeapDump_sub(RgHeap *pHeap, const char *comment, const char *source_file, int line) {
+void x1_RgHeapDump_sub(RgHeap *pHeap, const char *comment, const char *source_file, int line) {
     struct RgHeapBlock *pBlock;
 
     pBlock = pHeap->pHead;
-    XrgLog(heapDumpSeparatorFormat, heapSourcePath, 439);
-    XrgLog(heapDumpHeadFormat, heapSourcePath, 440, pHeap, source_file, line);
-    XrgLog(heapDumpFreeMapFormat, heapSourcePath, 441, pBlock, comment);
+    x1_XrgLog(x1_heapDumpSeparatorFormat, x1_heapSourcePath, 439);
+    x1_XrgLog(x1_heapDumpHeadFormat, x1_heapSourcePath, 440, pHeap, source_file, line);
+    x1_XrgLog(x1_heapDumpFreeMapFormat, x1_heapSourcePath, 441, pBlock, comment);
     do {
-        XrgLog(heapDumpFreeBlockFormat, heapSourcePath, 443, pBlock, pBlock->size, pBlock->size, pBlock->next);
+        x1_XrgLog(x1_heapDumpFreeBlockFormat, x1_heapSourcePath, 443, pBlock, pBlock->size, pBlock->size, pBlock->next);
         pBlock = pBlock->next;
     } while (pBlock != pHeap->pHead);
     pBlock = pHeap->pAlloc;
-    XrgLog(heapDumpAllocMapFormat, heapSourcePath, 448, pBlock, comment);
+    x1_XrgLog(x1_heapDumpAllocMapFormat, x1_heapSourcePath, 448, pBlock, comment);
     if (pBlock != 0) {
         do {
-            XrgLog(heapDumpAllocBlockFormat, heapSourcePath, 453, pBlock, pBlock->size, pBlock->size, pBlock->next,
+            x1_XrgLog(x1_heapDumpAllocBlockFormat, x1_heapSourcePath, 453, pBlock, pBlock->size, pBlock->size, pBlock->next,
                    pBlock->module, pBlock->line);
             pBlock = pBlock->next;
         } while (pBlock != pHeap->pAlloc);
@@ -480,65 +480,65 @@ void RgHeapDump_sub(RgHeap *pHeap, const char *comment, const char *source_file,
 }
 
 /* Logs the header fields of the block that holds pPtr, or a note when it is outside the heap. */
-void RgHeapDumpBlock(RgHeap *pHeap, void *pPtr) {
+void x1_RgHeapDumpBlock(RgHeap *pHeap, void *pPtr) {
     struct RgHeapBlock *pBlock;
 
     pBlock = (struct RgHeapBlock *)pPtr - 1;
     if (pHeap == 0 || pPtr == 0) {
-        assert_prog(heapAssertHeapAndPtrNotNil, heapSourcePath, 463);
+        x1_assert_prog(x1_heapAssertHeapAndPtrNotNil, x1_heapSourcePath, 463);
     }
-    XrgLog(heapDumpBlockHeaderFormat, heapSourcePath, 465, pPtr);
-    if (RgHeapIsInSelf(pHeap, pPtr)) {
-        XrgLog(heapDumpBlockLinksFormat, heapSourcePath, 467, pBlock->pre, pBlock->next);
-        XrgLog(heapDumpBlockSizeMarkFormat, heapSourcePath, 468, (void *)pBlock->size, pBlock->mark);
-        XrgLog(heapDumpBlockModuleFormat, heapSourcePath, 469, pBlock->module, pBlock->line);
+    x1_XrgLog(x1_heapDumpBlockHeaderFormat, x1_heapSourcePath, 465, pPtr);
+    if (x1_RgHeapIsInSelf(pHeap, pPtr)) {
+        x1_XrgLog(x1_heapDumpBlockLinksFormat, x1_heapSourcePath, 467, pBlock->pre, pBlock->next);
+        x1_XrgLog(x1_heapDumpBlockSizeMarkFormat, x1_heapSourcePath, 468, (void *)pBlock->size, pBlock->mark);
+        x1_XrgLog(x1_heapDumpBlockModuleFormat, x1_heapSourcePath, 469, pBlock->module, pBlock->line);
         return;
     }
-    XrgLog(heapDumpBlockNotInHeapFormat, heapSourcePath, 471, pHeap);
+    x1_XrgLog(x1_heapDumpBlockNotInHeapFormat, x1_heapSourcePath, 471, pHeap);
 }
 
-const unsigned char heapMagicString[24] = "gAMe sHoW 2001.10.15";
+const unsigned char x1_heapMagicString[24] = "gAMe sHoW 2001.10.15";
 
-const char heapAllocZeroSizeFormat[40] = "size <= 0 error allocated at %s,%d";
+const char x1_heapAllocZeroSizeFormat[40] = "size <= 0 error allocated at %s,%d";
 
-const char heapAssertHeapNotNilParenthesized[16] = "(pHeap != NIL)";
+const char x1_heapAssertHeapNotNilParenthesized[16] = "(pHeap != NIL)";
 
-const char heapAllocEntryHeapPtrComment[24] = "alloc-entry-heap-ptr";
+const char x1_heapAllocEntryHeapPtrComment[24] = "alloc-entry-heap-ptr";
 
-const char heapAllocNoHeapFormat[48] = "there is no heap for allocation at %s,%d";
+const char x1_heapAllocNoHeapFormat[48] = "there is no heap for allocation at %s,%d";
 
-const char heapNoDataHeapComment[16] = "no heap 1";
+const char x1_heapNoDataHeapComment[16] = "no heap 1";
 
-const char heapAllocTooBigDataHeapFormat[56] = "too big size (%d) of allocation\nat %s,%d\nfrom data heap";
+const char x1_heapAllocTooBigDataHeapFormat[56] = "too big size (%d) of allocation\nat %s,%d\nfrom data heap";
 
-const char heapNoNormalHeapComment[16] = "no heap 2";
+const char x1_heapNoNormalHeapComment[16] = "no heap 2";
 
-const char heapAllocTooBigNormalHeapFormat[64] = "too big size (%d) of allocation\nat %s,%d\nfrom normal heap";
+const char x1_heapAllocTooBigNormalHeapFormat[64] = "too big size (%d) of allocation\nat %s,%d\nfrom normal heap";
 
-const char heapNoUnknownHeapComment[16] = "no heap 3";
+const char x1_heapNoUnknownHeapComment[16] = "no heap 3";
 
-const char heapAllocTooBigUnknownHeapFormat[64] = "too big size (%d) of allocation\nat %s,%d\nfrom unknown heap";
+const char x1_heapAllocTooBigUnknownHeapFormat[64] = "too big size (%d) of allocation\nat %s,%d\nfrom unknown heap";
 
-const char heapAssertMatchBlockSizeEnough[40] = "(nMatchBlockSiz >= nNeedBlockSiz)";
+const char x1_heapAssertMatchBlockSizeEnough[40] = "(nMatchBlockSiz >= nNeedBlockSiz)";
 
-const char heapBlockAlignComment[16] = "block align";
+const char x1_heapBlockAlignComment[16] = "block align";
 
-const char heapAssertAllocAligned[48] = "(((int)(BYTE*)pAlloc + HEAD_SIZE) & 0xf) == 0";
+const char x1_heapAssertAllocAligned[48] = "(((int)(BYTE*)pAlloc + HEAD_SIZE) & 0xf) == 0";
 
-const char heapNotAlignedBlockComment[24] = "not aligned block";
+const char x1_heapNotAlignedBlockComment[24] = "not aligned block";
 
-const char heapFreeEntryComment[16] = "free entry";
+const char x1_heapFreeEntryComment[16] = "free entry";
 
-const char heapFreeNilAddressFormat[32] = "free NIL address at %s,%d";
+const char x1_heapFreeNilAddressFormat[32] = "free NIL address at %s,%d";
 
-const char heapErrorComment[16] = "heap error";
+const char x1_heapErrorComment[16] = "heap error";
 
-const char heapAlreadyFreeFormat[64] = "%p is already free at %s,%d\n(MAYBE allocated at %s,%d !\?)";
+const char x1_heapAlreadyFreeFormat[64] = "%p is already free at %s,%d\n(MAYBE allocated at %s,%d !\?)";
 
-const char heapNotAllocatedFreeFormat[32] = "not allocated %p free at %s,%d";
+const char x1_heapNotAllocatedFreeFormat[32] = "not allocated %p free at %s,%d";
 
-const char heapBlockDestroyedFormat[56] = "heap block is destroyed or not in heap %p free at %s,%d";
+const char x1_heapBlockDestroyedFormat[56] = "heap block is destroyed or not in heap %p free at %s,%d";
 
-const char heapPtrNotInAreaFormat[48] = "%p is not in %p HEAP memory area\nfree at %s %d";
+const char x1_heapPtrNotInAreaFormat[48] = "%p is not in %p HEAP memory area\nfree at %s %d";
 
-const char heapAllocListNodeFreeBlockMismatchFormat[48] = "alloc list node 1 && free block is not this";
+const char x1_heapAllocListNodeFreeBlockMismatchFormat[48] = "alloc list node 1 && free block is not this";

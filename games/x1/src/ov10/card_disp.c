@@ -16,7 +16,7 @@
  * Declared void, not int as in main/nml_model_set.h: the int return changes the code
  * generated around the calls in CardHelpProc.
  */
-extern void nmlModelSetRenderLevel(int level);
+extern void x1_nmlModelSetRenderLevel(int level);
 
 /*
  * 16-byte float vector the original copies with doubleword moves (ld/sd pairs): the u64 member gives
@@ -158,31 +158,31 @@ enum CardHelpResource {
     3 /* PageStatusLst bytes per page (177 = 59 pages x 3): mark, number in the category, one more */
 #define CARD_HELP_RADIX 10 /* Radix of the page-number digits. */
 
-extern char *CardSkipTitleTxtLst[];
-extern char *CardBookMarkTxtLst[];
-extern char *CardTitleTxtLst[];
-extern char *CardHelpTxtLst[];
+extern char *x1_CardSkipTitleTxtLst[];
+extern char *x1_CardBookMarkTxtLst[];
+extern char *x1_CardTitleTxtLst[];
+extern char *x1_CardHelpTxtLst[];
 
 /* Original 16-byte vectors (translation, scale and place constants) of the help screen. */
-const CardHelpFloat4 cardDispCtrTranslation = {{1.48f, 0.16f, 0.0f, 1.0f}};
-const CardHelpFloat4 cardDispDeckMakeTranslation = {{1.37f, 0.2f, 0.0f, 1.0f}};
-const CardHelpFloat4 cardDispDeckMakeScale = {{0.9f, 0.9f, 1.0f, 1.0f}};
-const CardHelpFloat4 cardDispTurnTranslation = {{1.5f, 0.18f, 0.0f, 1.0f}};
-const CardHelpFloat4 cardDispTurnScale = {{0.9f, 0.9f, 1.0f, 1.0f}};
-const CardHelpFloat4 cardDispTejyunTranslation = {{1.397f, -0.317f, 0.0f, 1.0f}};
-const CardHelpFloat4 cardDispTejyunOffset = {{1.397f, 1.457f, 0.0f, 1.0f}};
-const CardHelpFloat4 cardDispTejyunScale = {{0.9f, 0.9f, 1.0f, 1.0f}};
-const CardHelpFloat4 cardDispGunTranslation = {{1.397f, 0.863f, 0.0f, 1.0f}};
-const CardHelpFloat4 cardDispGunScale = {{0.6f, 0.6f, 1.0f, 1.0f}};
-const CardHelpFloat4 cardDispShineCurryScale = {{0.17f, 0.17f, 1.0f, 1.0f}};
-const CardHelpFloat4 cardDispAttrTranslation = {{-2.64f, 1.16f, 0.02f, 1.0f}};
-const CardHelpFloat4 cardDispNazoTranslation = {{-2.2f, 0.58f, 0.02f, 1.0f}};
-const CardHelpFloat4 cardDispGunoTranslation = {{-1.1f, 1.53f, 0.02f, 1.0f}};
-const CardHelpFloat4 cardDispOnceTranslation = {{1.397f, 0.179f, 0.0f, 1.0f}};
-const CardHelpFloat4 cardDispCommTranslation = {{1.36f, 0.15f, 0.0f, 1.0f}};
-const CardHelpFloat4 cardDispPhaseTranslation = {{1.36f, 0.15f, 0.0f, 1.0f}};
-const char *cardxtx_tbl[64] = {0};
-u32 cardlex_tbl[64] = {0};
+const CardHelpFloat4 x1_cardDispCtrTranslation = {{1.48f, 0.16f, 0.0f, 1.0f}};
+const CardHelpFloat4 x1_cardDispDeckMakeTranslation = {{1.37f, 0.2f, 0.0f, 1.0f}};
+const CardHelpFloat4 x1_cardDispDeckMakeScale = {{0.9f, 0.9f, 1.0f, 1.0f}};
+const CardHelpFloat4 x1_cardDispTurnTranslation = {{1.5f, 0.18f, 0.0f, 1.0f}};
+const CardHelpFloat4 x1_cardDispTurnScale = {{0.9f, 0.9f, 1.0f, 1.0f}};
+const CardHelpFloat4 x1_cardDispTejyunTranslation = {{1.397f, -0.317f, 0.0f, 1.0f}};
+const CardHelpFloat4 x1_cardDispTejyunOffset = {{1.397f, 1.457f, 0.0f, 1.0f}};
+const CardHelpFloat4 x1_cardDispTejyunScale = {{0.9f, 0.9f, 1.0f, 1.0f}};
+const CardHelpFloat4 x1_cardDispGunTranslation = {{1.397f, 0.863f, 0.0f, 1.0f}};
+const CardHelpFloat4 x1_cardDispGunScale = {{0.6f, 0.6f, 1.0f, 1.0f}};
+const CardHelpFloat4 x1_cardDispShineCurryScale = {{0.17f, 0.17f, 1.0f, 1.0f}};
+const CardHelpFloat4 x1_cardDispAttrTranslation = {{-2.64f, 1.16f, 0.02f, 1.0f}};
+const CardHelpFloat4 x1_cardDispNazoTranslation = {{-2.2f, 0.58f, 0.02f, 1.0f}};
+const CardHelpFloat4 x1_cardDispGunoTranslation = {{-1.1f, 1.53f, 0.02f, 1.0f}};
+const CardHelpFloat4 x1_cardDispOnceTranslation = {{1.397f, 0.179f, 0.0f, 1.0f}};
+const CardHelpFloat4 x1_cardDispCommTranslation = {{1.36f, 0.15f, 0.0f, 1.0f}};
+const CardHelpFloat4 x1_cardDispPhaseTranslation = {{1.36f, 0.15f, 0.0f, 1.0f}};
+const char *x1_cardxtx_tbl[64] = {0};
+u32 x1_cardlex_tbl[64] = {0};
 static int ChangeCnt = 0;
 
 /*
@@ -192,18 +192,18 @@ static int ChangeCnt = 0;
  * The lists are CardListWindow records: the title strings are drawn from `top`
  * (`rows` strings), and `cursor` is the selected row.
  */
-void CHPTitleInitSub(CardListWindow *list, int category) {
+void x1_CHPTitleInitSub(CardListWindow *list, int category) {
     const u8 *entry;
     u8 raw;
 
     list->x = HELP_TOPICS_X;
     list->y = HELP_LIST_Y;
-    entry = &TitleMaxList[category];
+    entry = &x1_TitleMaxList[category];
     list->textLength = HELP_LIST_TEXT_LENGTH;
     list->active = 0;
     list->baseColor = 0;
     list->cursorColor = 0;
-    list->cursor = 0;
+    list->x1_cursor = 0;
     list->top = 0;
     raw = *entry;
     list->shownCount = 1;
@@ -216,19 +216,19 @@ void CHPTitleInitSub(CardListWindow *list, int category) {
  * Resets the help-menu list `menu` (`rows` is CARD_HELP_INDEX_ROWS, `count` the seven
  * categories), then resets the title list `title` for category 0.
  */
-void CHPMenuInitSub(CardListWindow *menu, CardListWindow *title) {
+void x1_CHPMenuInitSub(CardListWindow *menu, CardListWindow *title) {
     menu->x = HELP_INDEX_X;
     menu->y = HELP_LIST_Y;
     menu->textLength = HELP_LIST_TEXT_LENGTH;
     menu->active = 0;
     menu->baseColor = 0;
     menu->cursorColor = 0;
-    menu->cursor = 0;
+    menu->x1_cursor = 0;
     menu->top = 0;
     menu->rows = CARD_HELP_INDEX_ROWS;
     menu->shownCount = 1;
     menu->count = CARD_HELP_CATEGORY_COUNT;
-    CHPTitleInitSub(title, 0);
+    x1_CHPTitleInitSub(title, 0);
 }
 
 /*
@@ -240,7 +240,7 @@ void CHPMenuInitSub(CardListWindow *menu, CardListWindow *title) {
  * memset, strcpy and strcat results are not read. `dir` and `names` are initialised
  * automatics, copied from rodata on each call.
  */
-void CardHelpFileLoad(void) {
+void x1_CardHelpFileLoad(void) {
     char dir[64] = "data\\carddata\\help\\";
     char path[128];
     const char *names[CARD_HELP_NAME_COUNT] = {
@@ -259,8 +259,8 @@ void CardHelpFileLoad(void) {
         strcpy(path, dir);
         strcat(path, names[i]);
         strcat(path, ".lex");
-        cardlex_tbl[i] = dest;
-        size = xglCdReadFile(path, (void *)dest, 0, 1);
+        x1_cardlex_tbl[i] = dest;
+        size = x1_xglCdReadFile(path, (void *)dest, 0, 1);
         if (size > 0) {
             dest += size;
             dest = (dest + (CARD_HELP_FILE_ALIGN - 1)) & ~(CARD_HELP_FILE_ALIGN - 1);
@@ -270,8 +270,8 @@ void CardHelpFileLoad(void) {
         strcpy(path, dir);
         strcat(path, names[i]);
         strcat(path, ".xtx");
-        cardxtx_tbl[i] = (const char *)dest;
-        size = xglCdReadFile(path, (void *)dest, 0, 1);
+        x1_cardxtx_tbl[i] = (const char *)dest;
+        size = x1_xglCdReadFile(path, (void *)dest, 0, 1);
         if (size > 0) {
             dest += size;
             dest = (dest + (CARD_HELP_FILE_ALIGN - 1)) & ~(CARD_HELP_FILE_ALIGN - 1);
@@ -296,28 +296,28 @@ static void CHPMenuBackDispSub(Matrix4 matrix) {
     position[2] = zero;
     position[1] = zero;
     position[3] = 1.0f;
-    xglMatrixTrans(transformed, matrix, position);
-    nmlModelSetTexture(CARD_HELP_FRAME_TEXTURE_A);
-    nmlModelSetPlace(&transformed);
-    nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-    nmlModelEntryCard(CARD_HELP_FRAME_MODEL_C);
+    x1_xglMatrixTrans(transformed, matrix, position);
+    x1_nmlModelSetTexture(CARD_HELP_FRAME_TEXTURE_A);
+    x1_nmlModelSetPlace(&transformed);
+    x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
+    x1_nmlModelEntryCard(CARD_HELP_FRAME_MODEL_C);
 
     position[0] = 1.4184f;
     position[2] = zero;
     position[1] = zero;
-    xglMatrixTrans(transformed, matrix, position);
-    nmlModelSetTexture(CARD_HELP_FRAME_TEXTURE_A);
-    nmlModelSetPlace(&transformed);
-    nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-    nmlModelEntryCard(CARD_HELP_FRAME_MODEL_A);
+    x1_xglMatrixTrans(transformed, matrix, position);
+    x1_nmlModelSetTexture(CARD_HELP_FRAME_TEXTURE_A);
+    x1_nmlModelSetPlace(&transformed);
+    x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
+    x1_nmlModelEntryCard(CARD_HELP_FRAME_MODEL_A);
 
     position[0] = left;
     position[1] = -1.832f;
-    xglMatrixTrans(transformed, matrix, position);
-    nmlModelSetTexture(CARD_HELP_FRAME_TEXTURE_B);
-    nmlModelSetPlace(&transformed);
-    nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-    nmlModelEntryCard(CARD_HELP_FRAME_MODEL_D);
+    x1_xglMatrixTrans(transformed, matrix, position);
+    x1_nmlModelSetTexture(CARD_HELP_FRAME_TEXTURE_B);
+    x1_nmlModelSetPlace(&transformed);
+    x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
+    x1_nmlModelEntryCard(CARD_HELP_FRAME_MODEL_D);
 }
 
 /*
@@ -325,7 +325,7 @@ static void CHPMenuBackDispSub(Matrix4 matrix) {
  * with y = 1.186, 0.215 and -0.757: Lv 1 Shion (a battle card), Curry (a situation card)
  * and Hilbert Effect (an event card). Called from CardDispHelpCard.
  */
-void CardDispHelpCurrySet(Matrix4 matrix) {
+void x1_CardDispHelpCurrySet(Matrix4 matrix) {
     Matrix4 transformed;
     float translation[4];
     float scale[4];
@@ -338,19 +338,19 @@ void CardDispHelpCurrySet(Matrix4 matrix) {
     scale[1] = 0.46f;
     scale[2] = 1.0f;
     scale[3] = 1.0f;
-    xglMatrixTrans(transformed, matrix, translation);
-    xglMatrixScale(transformed, transformed, scale);
-    CardDisp(&transformed, CARD_ID_LV_1_SHION, 1, 0);
+    x1_xglMatrixTrans(transformed, matrix, translation);
+    x1_xglMatrixScale(transformed, transformed, scale);
+    x1_CardDisp(&transformed, CARD_ID_LV_1_SHION, 1, 0);
 
     translation[1] = 0.215f;
-    xglMatrixTrans(transformed, matrix, translation);
-    xglMatrixScale(transformed, transformed, scale);
-    CardDisp(&transformed, CARD_ID_CURRY, 1, 0);
+    x1_xglMatrixTrans(transformed, matrix, translation);
+    x1_xglMatrixScale(transformed, transformed, scale);
+    x1_CardDisp(&transformed, CARD_ID_CURRY, 1, 0);
 
     translation[1] = -0.757f;
-    xglMatrixTrans(transformed, matrix, translation);
-    xglMatrixScale(transformed, transformed, scale);
-    CardDisp(&transformed, CARD_ID_HILBERT_EFFECT, 1, 0);
+    x1_xglMatrixTrans(transformed, matrix, translation);
+    x1_xglMatrixScale(transformed, transformed, scale);
+    x1_CardDisp(&transformed, CARD_ID_HILBERT_EFFECT, 1, 0);
 }
 
 /*
@@ -358,7 +358,7 @@ void CardDispHelpCurrySet(Matrix4 matrix) {
  * (0.368, 0.368, 1, 1). The entry is picked from ChangeCnt; the lists and `trans` are
  * function-local statics. Called from CardDispHelpCard with the page id and the matrix.
  */
-void CardDispHelpSlide1(s8 page, Matrix4 matrix) {
+void x1_CardDispHelpSlide1(s8 page, Matrix4 matrix) {
     static s16 list16[4] = {0, 42, 2, 29};
     static s16 list17[3] = {84, 85, 86};
     static s16 list18[3] = {120, 121, 122};
@@ -375,23 +375,23 @@ void CardDispHelpSlide1(s8 page, Matrix4 matrix) {
     case CARD_HELP_PAGE_BATTLE_CARD:
         ChangeCnt %= HELP_SLIDE_CYCLE_4;
         i = ChangeCnt / HELP_SLIDE_ENTRY_TICKS;
-        xglMatrixTrans(transformed, matrix, trans);
-        xglMatrixScale(transformed, transformed, scale);
-        CardDisp(&transformed, list16[i], 1, 0);
+        x1_xglMatrixTrans(transformed, matrix, trans);
+        x1_xglMatrixScale(transformed, transformed, scale);
+        x1_CardDisp(&transformed, list16[i], 1, 0);
         break;
     case CARD_HELP_PAGE_EVENT_CARD:
         ChangeCnt %= HELP_SLIDE_CYCLE_3;
         i = ChangeCnt / HELP_SLIDE_ENTRY_TICKS;
-        xglMatrixTrans(transformed, matrix, trans);
-        xglMatrixScale(transformed, transformed, scale);
-        CardDisp(&transformed, list17[i], 1, 0);
+        x1_xglMatrixTrans(transformed, matrix, trans);
+        x1_xglMatrixScale(transformed, transformed, scale);
+        x1_CardDisp(&transformed, list17[i], 1, 0);
         break;
     case CARD_HELP_PAGE_SITUATION_CARD:
         ChangeCnt %= HELP_SLIDE_CYCLE_3;
         i = ChangeCnt / HELP_SLIDE_ENTRY_TICKS;
-        xglMatrixTrans(transformed, matrix, trans);
-        xglMatrixScale(transformed, transformed, scale);
-        CardDisp(&transformed, list18[i], 1, 0);
+        x1_xglMatrixTrans(transformed, matrix, trans);
+        x1_xglMatrixScale(transformed, transformed, scale);
+        x1_CardDisp(&transformed, list18[i], 1, 0);
         break;
     }
 }
@@ -404,7 +404,7 @@ void CardDispHelpSlide1(s8 page, Matrix4 matrix) {
  * As in CardDispHelpSlide3, the place is a CardHelpVector, so the copy is a doubleword
  * ld/sd pair. Called from CardDispHelpCard.
  */
-void CardDispHelpSlide2(s8 page, Matrix4 matrix) {
+void x1_CardDispHelpSlide2(s8 page, Matrix4 matrix) {
     static s16 list19[3] = {0, 84, 120};
     static s16 list20[3] = {0, 84, 120};
     static s16 list21[3] = {0, 84, 120};
@@ -429,79 +429,79 @@ void CardDispHelpSlide2(s8 page, Matrix4 matrix) {
     case CARD_HELP_PAGE_DETAILS:
         ChangeCnt %= HELP_SLIDE_CYCLE_3;
         i = ChangeCnt / HELP_SLIDE_ENTRY_TICKS;
-        xglMatrixTrans(transformed, matrix, translation.v);
-        xglMatrixScale(transformed, transformed, scale);
-        CardDisp(&transformed, list19[i], 1, 0);
+        x1_xglMatrixTrans(transformed, matrix, translation.v);
+        x1_xglMatrixScale(transformed, transformed, scale);
+        x1_CardDisp(&transformed, list19[i], 1, 0);
         break;
     case CARD_HELP_PAGE_TYPES:
         ChangeCnt %= HELP_SLIDE_CYCLE_3;
         i = ChangeCnt / HELP_SLIDE_ENTRY_TICKS;
-        xglMatrixTrans(transformed, matrix, translation.v);
-        xglMatrixScale(transformed, transformed, scale);
-        CardDisp(&transformed, list20[i], 1, 0);
+        x1_xglMatrixTrans(transformed, matrix, translation.v);
+        x1_xglMatrixScale(transformed, transformed, scale);
+        x1_CardDisp(&transformed, list20[i], 1, 0);
         break;
     case CARD_HELP_PAGE_NAMES:
         ChangeCnt %= HELP_SLIDE_CYCLE_3;
         i = ChangeCnt / HELP_SLIDE_ENTRY_TICKS;
-        xglMatrixTrans(transformed, matrix, translation.v);
-        xglMatrixScale(transformed, transformed, scale);
-        CardDisp(&transformed, list21[i], 1, 0);
+        x1_xglMatrixTrans(transformed, matrix, translation.v);
+        x1_xglMatrixScale(transformed, transformed, scale);
+        x1_CardDisp(&transformed, list21[i], 1, 0);
         break;
     case CARD_HELP_PAGE_ATTRIBUTES:
         ChangeCnt %= HELP_SLIDE_CYCLE_6;
         i = ChangeCnt / HELP_SLIDE_ENTRY_TICKS;
-        xglMatrixTrans(transformed, matrix, translation.v);
-        xglMatrixScale(transformed, transformed, scale);
-        CardDispLight(&transformed, list22[i], 1, CARD_LIGHT_ATTRIBUTE);
+        x1_xglMatrixTrans(transformed, matrix, translation.v);
+        x1_xglMatrixScale(transformed, transformed, scale);
+        x1_CardDispLight(&transformed, list22[i], 1, CARD_LIGHT_ATTRIBUTE);
         break;
     case CARD_HELP_PAGE_COST:
         ChangeCnt %= HELP_SLIDE_CYCLE_3;
         i = ChangeCnt / HELP_SLIDE_ENTRY_TICKS;
-        xglMatrixTrans(transformed, matrix, translation.v);
-        xglMatrixScale(transformed, transformed, scale);
-        CardDispLight(&transformed, list25[i], 1, CARD_LIGHT_RESERVE);
+        x1_xglMatrixTrans(transformed, matrix, translation.v);
+        x1_xglMatrixScale(transformed, transformed, scale);
+        x1_CardDispLight(&transformed, list25[i], 1, CARD_LIGHT_RESERVE);
         break;
     case CARD_HELP_PAGE_HP:
         ChangeCnt %= HELP_SLIDE_CYCLE_6;
         i = ChangeCnt / HELP_SLIDE_ENTRY_TICKS;
-        xglMatrixTrans(transformed, matrix, translation.v);
-        xglMatrixScale(transformed, transformed, scale);
-        CardDispLight(&transformed, list26[i], 1, CARD_LIGHT_HIT_POINTS);
+        x1_xglMatrixTrans(transformed, matrix, translation.v);
+        x1_xglMatrixScale(transformed, transformed, scale);
+        x1_CardDispLight(&transformed, list26[i], 1, CARD_LIGHT_HIT_POINTS);
         break;
     case CARD_HELP_PAGE_ATK:
         ChangeCnt %= HELP_SLIDE_CYCLE_6;
         i = ChangeCnt / HELP_SLIDE_ENTRY_TICKS;
-        xglMatrixTrans(transformed, matrix, translation.v);
-        xglMatrixScale(transformed, transformed, scale);
-        CardDispLight(&transformed, list27[i], 1, CARD_LIGHT_POWER);
+        x1_xglMatrixTrans(transformed, matrix, translation.v);
+        x1_xglMatrixScale(transformed, transformed, scale);
+        x1_CardDispLight(&transformed, list27[i], 1, CARD_LIGHT_POWER);
         break;
     case CARD_HELP_PAGE_ATTACK_TYPE:
         ChangeCnt %= HELP_SLIDE_CYCLE_4;
         i = ChangeCnt / HELP_SLIDE_ENTRY_TICKS;
-        xglMatrixTrans(transformed, matrix, translation.v);
-        xglMatrixScale(transformed, transformed, scale);
-        CardDispLight(&transformed, list28[i], 1, CARD_LIGHT_ATTACK);
+        x1_xglMatrixTrans(transformed, matrix, translation.v);
+        x1_xglMatrixScale(transformed, transformed, scale);
+        x1_CardDispLight(&transformed, list28[i], 1, CARD_LIGHT_ATTACK);
         break;
     case CARD_HELP_PAGE_WEAPONS_A:
         ChangeCnt %= HELP_SLIDE_CYCLE_6;
         i = ChangeCnt / HELP_SLIDE_ENTRY_TICKS;
-        xglMatrixTrans(transformed, matrix, translation.v);
-        xglMatrixScale(transformed, transformed, scale);
-        CardDisp(&transformed, list45[i], 1, 0);
+        x1_xglMatrixTrans(transformed, matrix, translation.v);
+        x1_xglMatrixScale(transformed, transformed, scale);
+        x1_CardDisp(&transformed, list45[i], 1, 0);
         break;
     case CARD_HELP_PAGE_WEAPONS_B:
         ChangeCnt %= HELP_SLIDE_CYCLE_6;
         i = ChangeCnt / HELP_SLIDE_ENTRY_TICKS;
-        xglMatrixTrans(transformed, matrix, translation.v);
-        xglMatrixScale(transformed, transformed, scale);
-        CardDisp(&transformed, list46[i], 1, 0);
+        x1_xglMatrixTrans(transformed, matrix, translation.v);
+        x1_xglMatrixScale(transformed, transformed, scale);
+        x1_CardDisp(&transformed, list46[i], 1, 0);
         break;
     case CARD_HELP_PAGE_GNOSIS:
         ChangeCnt %= HELP_SLIDE_CYCLE_4;
         i = ChangeCnt / HELP_SLIDE_ENTRY_TICKS;
-        xglMatrixTrans(transformed, matrix, translation.v);
-        xglMatrixScale(transformed, transformed, scale);
-        CardDisp(&transformed, list47[i], 1, 0);
+        x1_xglMatrixTrans(transformed, matrix, translation.v);
+        x1_xglMatrixScale(transformed, transformed, scale);
+        x1_CardDisp(&transformed, list47[i], 1, 0);
         break;
     }
 }
@@ -513,7 +513,7 @@ void CardDispHelpSlide2(s8 page, Matrix4 matrix) {
  * member of CardHelpVector gives the aggregate its 16-byte alignment, so the copy is a
  * doubleword ld/sd pair instead of ldl/ldr pairs. CardDisp's result is not used.
  */
-void CardDispHelpSlide3(s8 page, Matrix4 matrix) {
+void x1_CardDispHelpSlide3(s8 page, Matrix4 matrix) {
     static s16 list23[3] = {0, 84, 120};
     static s16 list24[3] = {0, 84, 120};
     Matrix4 transformed;
@@ -529,92 +529,92 @@ void CardDispHelpSlide3(s8 page, Matrix4 matrix) {
     case CARD_HELP_PAGE_REQUIREMENTS_A:
         ChangeCnt %= HELP_SLIDE_CYCLE_3;
         i = ChangeCnt / HELP_SLIDE_ENTRY_TICKS;
-        xglMatrixTrans(transformed, matrix, translation.v);
-        xglMatrixScale(transformed, transformed, scale);
-        CardDisp(&transformed, list23[i], 1, 0);
+        x1_xglMatrixTrans(transformed, matrix, translation.v);
+        x1_xglMatrixScale(transformed, transformed, scale);
+        x1_CardDisp(&transformed, list23[i], 1, 0);
         break;
     case CARD_HELP_PAGE_REQUIREMENTS_B:
         ChangeCnt %= HELP_SLIDE_CYCLE_3;
         i = ChangeCnt / HELP_SLIDE_ENTRY_TICKS;
-        xglMatrixTrans(transformed, matrix, translation.v);
-        xglMatrixScale(transformed, transformed, scale);
-        CardDisp(&transformed, list24[i], 1, 0);
+        x1_xglMatrixTrans(transformed, matrix, translation.v);
+        x1_xglMatrixScale(transformed, transformed, scale);
+        x1_CardDisp(&transformed, list24[i], 1, 0);
         break;
     }
 }
 
-void CardDispCtr(Matrix4 matrix) {
+void x1_CardDispCtr(Matrix4 matrix) {
     Matrix4 transformed;
     CardHelpFloat4 translation;
 
-    translation = cardDispCtrTranslation;
-    xglMatrixTrans(transformed, matrix, translation.v);
-    nmlModelSetPlace(&transformed);
-    nmlModelSetTexture(cardxtx_tbl[CARD_HELP_RES_HELP5]);
-    nmlModelEntry(cardlex_tbl[CARD_HELP_RES_HELP5]);
+    translation = x1_cardDispCtrTranslation;
+    x1_xglMatrixTrans(transformed, matrix, translation.v);
+    x1_nmlModelSetPlace(&transformed);
+    x1_nmlModelSetTexture(x1_cardxtx_tbl[CARD_HELP_RES_HELP5]);
+    x1_nmlModelEntry(x1_cardlex_tbl[CARD_HELP_RES_HELP5]);
 }
 
-void CardDispField(Matrix4 matrix, const float translation[4]) {
+void x1_CardDispField(Matrix4 matrix, const float translation[4]) {
     Matrix4 transformed;
 
-    xglMatrixTrans(transformed, matrix, translation);
-    nmlModelSetPlace(&transformed);
-    nmlModelSetTexture(cardxtx_tbl[CARD_HELP_RES_FIELD]);
-    nmlModelEntry(cardlex_tbl[CARD_HELP_RES_FIELD]);
+    x1_xglMatrixTrans(transformed, matrix, translation);
+    x1_nmlModelSetPlace(&transformed);
+    x1_nmlModelSetTexture(x1_cardxtx_tbl[CARD_HELP_RES_FIELD]);
+    x1_nmlModelEntry(x1_cardlex_tbl[CARD_HELP_RES_FIELD]);
 }
 
-void CardDispDeckMake(Matrix4 matrix) {
-    Matrix4 transformed;
-    CardHelpFloat4 translation;
-    CardHelpFloat4 scale;
-
-    translation = cardDispDeckMakeTranslation;
-    scale = cardDispDeckMakeScale;
-    xglMatrixTrans(transformed, matrix, translation.v);
-    xglMatrixScale(transformed, transformed, scale.v);
-    nmlModelSetPlace(&transformed);
-    nmlModelSetTexture(cardxtx_tbl[CARD_HELP_RES_DECKMAKE]);
-    nmlModelEntry(cardlex_tbl[CARD_HELP_RES_DECKMAKE]);
-}
-
-void CardDispH1P2P(Matrix4 matrix, const float translation[4]) {
-    Matrix4 transformed;
-
-    xglMatrixTrans(transformed, matrix, translation);
-    nmlModelSetPlace(&transformed);
-    nmlModelSetTexture(cardxtx_tbl[CARD_HELP_RES_H1P2P]);
-    nmlModelEntry(cardlex_tbl[CARD_HELP_RES_H1P2P]);
-}
-
-void CardDispTurn(Matrix4 matrix) {
+void x1_CardDispDeckMake(Matrix4 matrix) {
     Matrix4 transformed;
     CardHelpFloat4 translation;
     CardHelpFloat4 scale;
 
-    translation = cardDispTurnTranslation;
-    scale = cardDispTurnScale;
-    xglMatrixTrans(transformed, matrix, translation.v);
-    xglMatrixScale(transformed, transformed, scale.v);
-    nmlModelSetPlace(&transformed);
-    nmlModelSetTexture(cardxtx_tbl[CARD_HELP_RES_HELP6]);
-    nmlModelEntry(cardlex_tbl[CARD_HELP_RES_HELP6]);
+    translation = x1_cardDispDeckMakeTranslation;
+    scale = x1_cardDispDeckMakeScale;
+    x1_xglMatrixTrans(transformed, matrix, translation.v);
+    x1_xglMatrixScale(transformed, transformed, scale.v);
+    x1_nmlModelSetPlace(&transformed);
+    x1_nmlModelSetTexture(x1_cardxtx_tbl[CARD_HELP_RES_DECKMAKE]);
+    x1_nmlModelEntry(x1_cardlex_tbl[CARD_HELP_RES_DECKMAKE]);
+}
+
+void x1_CardDispH1P2P(Matrix4 matrix, const float translation[4]) {
+    Matrix4 transformed;
+
+    x1_xglMatrixTrans(transformed, matrix, translation);
+    x1_nmlModelSetPlace(&transformed);
+    x1_nmlModelSetTexture(x1_cardxtx_tbl[CARD_HELP_RES_H1P2P]);
+    x1_nmlModelEntry(x1_cardlex_tbl[CARD_HELP_RES_H1P2P]);
+}
+
+void x1_CardDispTurn(Matrix4 matrix) {
+    Matrix4 transformed;
+    CardHelpFloat4 translation;
+    CardHelpFloat4 scale;
+
+    translation = x1_cardDispTurnTranslation;
+    scale = x1_cardDispTurnScale;
+    x1_xglMatrixTrans(transformed, matrix, translation.v);
+    x1_xglMatrixScale(transformed, transformed, scale.v);
+    x1_nmlModelSetPlace(&transformed);
+    x1_nmlModelSetTexture(x1_cardxtx_tbl[CARD_HELP_RES_HELP6]);
+    x1_nmlModelEntry(x1_cardlex_tbl[CARD_HELP_RES_HELP6]);
 }
 
 /* Draws one card of resource `kind` at translation and scale, lit with the pulse of ChangeCnt. */
-void CardDispFieldPointScale(Matrix4 matrix, const float translation[4], const float scale[4], int kind) {
+void x1_CardDispFieldPointScale(Matrix4 matrix, const float translation[4], const float scale[4], int kind) {
     Matrix4 transformed;
     Matrix4 color;
     float light;
 
-    light = (xglSin((((float)ChangeCnt * HELP_PULSE_DEGREES_PER_TICK) / HELP_PULSE_HALF_TURN) * HELP_PULSE_PI) * 0.5f) +
+    light = (x1_xglSin((((float)ChangeCnt * HELP_PULSE_DEGREES_PER_TICK) / HELP_PULSE_HALF_TURN) * HELP_PULSE_PI) * 0.5f) +
             1.0f;
     color[3][0] = color[3][1] = color[3][2] = light;
-    xglMatrixTrans(transformed, matrix, translation);
-    xglMatrixScale(transformed, transformed, scale);
-    nmlModelSetLight(&color, &asDir);
-    nmlModelSetPlace(&transformed);
-    nmlModelSetTexture(cardxtx_tbl[kind]);
-    nmlModelEntry(cardlex_tbl[kind]);
+    x1_xglMatrixTrans(transformed, matrix, translation);
+    x1_xglMatrixScale(transformed, transformed, scale);
+    x1_nmlModelSetLight(&color, &x1_asDir);
+    x1_nmlModelSetPlace(&transformed);
+    x1_nmlModelSetTexture(x1_cardxtx_tbl[kind]);
+    x1_nmlModelEntry(x1_cardlex_tbl[kind]);
 }
 
 /*
@@ -626,7 +626,7 @@ void CardDispFieldPointScale(Matrix4 matrix, const float translation[4], const f
  * own card is lit by nmlModelSetLight, and the extra cards the page explains are drawn
  * by CardDispFieldPointScale. An out-of-range kind draws the frame only.
  */
-void CardDispTejyun(Matrix4 matrix, int kind) {
+void x1_CardDispTejyun(Matrix4 matrix, int kind) {
     Matrix4 transformed;
     CardHelpFloat4 translation;
     CardHelpFloat4 offset;
@@ -634,243 +634,243 @@ void CardDispTejyun(Matrix4 matrix, int kind) {
     Matrix4 color;
     float light;
 
-    translation = cardDispTejyunTranslation;
-    offset = cardDispTejyunOffset;
-    scale = cardDispTejyunScale;
-    light = (xglSin((((float)ChangeCnt * HELP_PULSE_DEGREES_PER_TICK) / HELP_PULSE_HALF_TURN) * HELP_PULSE_PI) * 0.5f) +
+    translation = x1_cardDispTejyunTranslation;
+    offset = x1_cardDispTejyunOffset;
+    scale = x1_cardDispTejyunScale;
+    light = (x1_xglSin((((float)ChangeCnt * HELP_PULSE_DEGREES_PER_TICK) / HELP_PULSE_HALF_TURN) * HELP_PULSE_PI) * 0.5f) +
             1.0f;
     color[3][0] = color[3][1] = color[3][2] = light;
-    xglMatrixTrans(transformed, matrix, translation.v);
-    xglMatrixScale(transformed, transformed, scale.v);
-    nmlModelSetPlace(&transformed);
-    nmlModelSetTexture(cardxtx_tbl[CARD_HELP_RES_FIELD]);
-    nmlModelEntry(cardlex_tbl[CARD_HELP_RES_FIELD]);
-    xglMatrixTrans(transformed, matrix, offset.v);
+    x1_xglMatrixTrans(transformed, matrix, translation.v);
+    x1_xglMatrixScale(transformed, transformed, scale.v);
+    x1_nmlModelSetPlace(&transformed);
+    x1_nmlModelSetTexture(x1_cardxtx_tbl[CARD_HELP_RES_FIELD]);
+    x1_nmlModelEntry(x1_cardlex_tbl[CARD_HELP_RES_FIELD]);
+    x1_xglMatrixTrans(transformed, matrix, offset.v);
 
     /* Each phase case draws its extra point cards, then its column of phase cards. */
     switch (kind) {
     case CARD_HELP_RES_PHASE1:
-        CardDispFieldPointScale(matrix, translation.v, scale.v, CARD_HELP_RES_BASE);
-        CardDispFieldPointScale(matrix, translation.v, scale.v, CARD_HELP_RES_HAND);
-        nmlModelSetLight(&color, &asDir);
-        nmlModelSetPlace(&transformed);
-        nmlModelSetTexture(cardxtx_tbl[CARD_HELP_RES_PHASE1]);
-        nmlModelEntry(cardlex_tbl[CARD_HELP_RES_PHASE1]);
+        x1_CardDispFieldPointScale(matrix, translation.v, scale.v, CARD_HELP_RES_BASE);
+        x1_CardDispFieldPointScale(matrix, translation.v, scale.v, CARD_HELP_RES_HAND);
+        x1_nmlModelSetLight(&color, &x1_asDir);
+        x1_nmlModelSetPlace(&transformed);
+        x1_nmlModelSetTexture(x1_cardxtx_tbl[CARD_HELP_RES_PHASE1]);
+        x1_nmlModelEntry(x1_cardlex_tbl[CARD_HELP_RES_PHASE1]);
         transformed[3][1] -= HELP_PHASE_ROW_STEP;
-        nmlModelSetPlace(&transformed);
-        nmlModelSetTexture(cardxtx_tbl[CARD_HELP_RES_PHASE2]);
-        nmlModelEntry(cardlex_tbl[CARD_HELP_RES_PHASE2]);
+        x1_nmlModelSetPlace(&transformed);
+        x1_nmlModelSetTexture(x1_cardxtx_tbl[CARD_HELP_RES_PHASE2]);
+        x1_nmlModelEntry(x1_cardlex_tbl[CARD_HELP_RES_PHASE2]);
         transformed[3][1] -= HELP_PHASE_ROW_STEP;
-        nmlModelSetPlace(&transformed);
-        nmlModelSetTexture(cardxtx_tbl[CARD_HELP_RES_PHASE3]);
-        nmlModelEntry(cardlex_tbl[CARD_HELP_RES_PHASE3]);
+        x1_nmlModelSetPlace(&transformed);
+        x1_nmlModelSetTexture(x1_cardxtx_tbl[CARD_HELP_RES_PHASE3]);
+        x1_nmlModelEntry(x1_cardlex_tbl[CARD_HELP_RES_PHASE3]);
         break;
     case CARD_HELP_RES_PHASE2:
-        CardDispFieldPointScale(matrix, translation.v, scale.v, CARD_HELP_RES_BATTL);
-        CardDispFieldPointScale(matrix, translation.v, scale.v, CARD_HELP_RES_STANDBY);
-        nmlModelSetPlace(&transformed);
-        nmlModelSetTexture(cardxtx_tbl[CARD_HELP_RES_PHASE1]);
-        nmlModelEntry(cardlex_tbl[CARD_HELP_RES_PHASE1]);
+        x1_CardDispFieldPointScale(matrix, translation.v, scale.v, CARD_HELP_RES_BATTL);
+        x1_CardDispFieldPointScale(matrix, translation.v, scale.v, CARD_HELP_RES_STANDBY);
+        x1_nmlModelSetPlace(&transformed);
+        x1_nmlModelSetTexture(x1_cardxtx_tbl[CARD_HELP_RES_PHASE1]);
+        x1_nmlModelEntry(x1_cardlex_tbl[CARD_HELP_RES_PHASE1]);
         transformed[3][1] -= HELP_PHASE_ROW_STEP;
-        nmlModelSetPlace(&transformed);
-        nmlModelSetLight(&color, &asDir);
-        nmlModelSetTexture(cardxtx_tbl[CARD_HELP_RES_PHASE2]);
-        nmlModelEntry(cardlex_tbl[CARD_HELP_RES_PHASE2]);
+        x1_nmlModelSetPlace(&transformed);
+        x1_nmlModelSetLight(&color, &x1_asDir);
+        x1_nmlModelSetTexture(x1_cardxtx_tbl[CARD_HELP_RES_PHASE2]);
+        x1_nmlModelEntry(x1_cardlex_tbl[CARD_HELP_RES_PHASE2]);
         transformed[3][1] -= HELP_PHASE_ROW_STEP;
-        nmlModelSetPlace(&transformed);
-        nmlModelSetTexture(cardxtx_tbl[CARD_HELP_RES_PHASE3]);
-        nmlModelEntry(cardlex_tbl[CARD_HELP_RES_PHASE3]);
+        x1_nmlModelSetPlace(&transformed);
+        x1_nmlModelSetTexture(x1_cardxtx_tbl[CARD_HELP_RES_PHASE3]);
+        x1_nmlModelEntry(x1_cardlex_tbl[CARD_HELP_RES_PHASE3]);
         break;
     case CARD_HELP_RES_PHASE3:
-        CardDispFieldPointScale(matrix, translation.v, scale.v, CARD_HELP_RES_HAND);
-        nmlModelSetPlace(&transformed);
-        nmlModelSetTexture(cardxtx_tbl[CARD_HELP_RES_PHASE2]);
-        nmlModelEntry(cardlex_tbl[CARD_HELP_RES_PHASE2]);
+        x1_CardDispFieldPointScale(matrix, translation.v, scale.v, CARD_HELP_RES_HAND);
+        x1_nmlModelSetPlace(&transformed);
+        x1_nmlModelSetTexture(x1_cardxtx_tbl[CARD_HELP_RES_PHASE2]);
+        x1_nmlModelEntry(x1_cardlex_tbl[CARD_HELP_RES_PHASE2]);
         transformed[3][1] -= HELP_PHASE_ROW_STEP;
-        nmlModelSetPlace(&transformed);
-        nmlModelSetLight(&color, &asDir);
-        nmlModelSetTexture(cardxtx_tbl[CARD_HELP_RES_PHASE3]);
-        nmlModelEntry(cardlex_tbl[CARD_HELP_RES_PHASE3]);
+        x1_nmlModelSetPlace(&transformed);
+        x1_nmlModelSetLight(&color, &x1_asDir);
+        x1_nmlModelSetTexture(x1_cardxtx_tbl[CARD_HELP_RES_PHASE3]);
+        x1_nmlModelEntry(x1_cardlex_tbl[CARD_HELP_RES_PHASE3]);
         transformed[3][1] -= HELP_PHASE_ROW_STEP;
-        nmlModelSetPlace(&transformed);
-        nmlModelSetTexture(cardxtx_tbl[CARD_HELP_RES_PHASE4]);
-        nmlModelEntry(cardlex_tbl[CARD_HELP_RES_PHASE4]);
+        x1_nmlModelSetPlace(&transformed);
+        x1_nmlModelSetTexture(x1_cardxtx_tbl[CARD_HELP_RES_PHASE4]);
+        x1_nmlModelEntry(x1_cardlex_tbl[CARD_HELP_RES_PHASE4]);
         break;
     case CARD_HELP_RES_PHASE4:
-        CardDispFieldPointScale(matrix, translation.v, scale.v, CARD_HELP_RES_HAND);
-        CardDispFieldPointScale(matrix, translation.v, scale.v, CARD_HELP_RES_STANDBY);
-        nmlModelSetPlace(&transformed);
-        nmlModelSetTexture(cardxtx_tbl[CARD_HELP_RES_PHASE3]);
-        nmlModelEntry(cardlex_tbl[CARD_HELP_RES_PHASE3]);
+        x1_CardDispFieldPointScale(matrix, translation.v, scale.v, CARD_HELP_RES_HAND);
+        x1_CardDispFieldPointScale(matrix, translation.v, scale.v, CARD_HELP_RES_STANDBY);
+        x1_nmlModelSetPlace(&transformed);
+        x1_nmlModelSetTexture(x1_cardxtx_tbl[CARD_HELP_RES_PHASE3]);
+        x1_nmlModelEntry(x1_cardlex_tbl[CARD_HELP_RES_PHASE3]);
         transformed[3][1] -= HELP_PHASE_ROW_STEP;
-        nmlModelSetPlace(&transformed);
-        nmlModelSetLight(&color, &asDir);
-        nmlModelSetTexture(cardxtx_tbl[CARD_HELP_RES_PHASE4]);
-        nmlModelEntry(cardlex_tbl[CARD_HELP_RES_PHASE4]);
+        x1_nmlModelSetPlace(&transformed);
+        x1_nmlModelSetLight(&color, &x1_asDir);
+        x1_nmlModelSetTexture(x1_cardxtx_tbl[CARD_HELP_RES_PHASE4]);
+        x1_nmlModelEntry(x1_cardlex_tbl[CARD_HELP_RES_PHASE4]);
         transformed[3][1] -= HELP_PHASE_ROW_STEP;
-        nmlModelSetPlace(&transformed);
-        nmlModelSetTexture(cardxtx_tbl[CARD_HELP_RES_PHASE5]);
-        nmlModelEntry(cardlex_tbl[CARD_HELP_RES_PHASE5]);
+        x1_nmlModelSetPlace(&transformed);
+        x1_nmlModelSetTexture(x1_cardxtx_tbl[CARD_HELP_RES_PHASE5]);
+        x1_nmlModelEntry(x1_cardlex_tbl[CARD_HELP_RES_PHASE5]);
         break;
     case CARD_HELP_RES_PHASE5:
-        CardDispFieldPointScale(matrix, translation.v, scale.v, CARD_HELP_RES_HAND2);
-        nmlModelSetPlace(&transformed);
-        nmlModelSetTexture(cardxtx_tbl[CARD_HELP_RES_PHASE4]);
-        nmlModelEntry(cardlex_tbl[CARD_HELP_RES_PHASE4]);
+        x1_CardDispFieldPointScale(matrix, translation.v, scale.v, CARD_HELP_RES_HAND2);
+        x1_nmlModelSetPlace(&transformed);
+        x1_nmlModelSetTexture(x1_cardxtx_tbl[CARD_HELP_RES_PHASE4]);
+        x1_nmlModelEntry(x1_cardlex_tbl[CARD_HELP_RES_PHASE4]);
         transformed[3][1] -= HELP_PHASE_ROW_STEP;
-        nmlModelSetPlace(&transformed);
-        nmlModelSetLight(&color, &asDir);
-        nmlModelSetTexture(cardxtx_tbl[CARD_HELP_RES_PHASE5]);
-        nmlModelEntry(cardlex_tbl[CARD_HELP_RES_PHASE5]);
+        x1_nmlModelSetPlace(&transformed);
+        x1_nmlModelSetLight(&color, &x1_asDir);
+        x1_nmlModelSetTexture(x1_cardxtx_tbl[CARD_HELP_RES_PHASE5]);
+        x1_nmlModelEntry(x1_cardlex_tbl[CARD_HELP_RES_PHASE5]);
         transformed[3][1] -= HELP_PHASE_ROW_STEP;
-        nmlModelSetPlace(&transformed);
-        nmlModelSetTexture(cardxtx_tbl[CARD_HELP_RES_PHASE6]);
-        nmlModelEntry(cardlex_tbl[CARD_HELP_RES_PHASE6]);
+        x1_nmlModelSetPlace(&transformed);
+        x1_nmlModelSetTexture(x1_cardxtx_tbl[CARD_HELP_RES_PHASE6]);
+        x1_nmlModelEntry(x1_cardlex_tbl[CARD_HELP_RES_PHASE6]);
         break;
     case CARD_HELP_RES_PHASE6:
-        CardDispFieldPointScale(matrix, translation.v, scale.v, CARD_HELP_RES_BATTL);
-        nmlModelSetPlace(&transformed);
-        nmlModelSetTexture(cardxtx_tbl[CARD_HELP_RES_PHASE5]);
-        nmlModelEntry(cardlex_tbl[CARD_HELP_RES_PHASE5]);
+        x1_CardDispFieldPointScale(matrix, translation.v, scale.v, CARD_HELP_RES_BATTL);
+        x1_nmlModelSetPlace(&transformed);
+        x1_nmlModelSetTexture(x1_cardxtx_tbl[CARD_HELP_RES_PHASE5]);
+        x1_nmlModelEntry(x1_cardlex_tbl[CARD_HELP_RES_PHASE5]);
         transformed[3][1] -= HELP_PHASE_ROW_STEP;
-        nmlModelSetPlace(&transformed);
-        nmlModelSetLight(&color, &asDir);
-        nmlModelSetTexture(cardxtx_tbl[CARD_HELP_RES_PHASE6]);
-        nmlModelEntry(cardlex_tbl[CARD_HELP_RES_PHASE6]);
+        x1_nmlModelSetPlace(&transformed);
+        x1_nmlModelSetLight(&color, &x1_asDir);
+        x1_nmlModelSetTexture(x1_cardxtx_tbl[CARD_HELP_RES_PHASE6]);
+        x1_nmlModelEntry(x1_cardlex_tbl[CARD_HELP_RES_PHASE6]);
         transformed[3][1] -= HELP_PHASE_ROW_STEP;
-        nmlModelSetPlace(&transformed);
-        nmlModelSetTexture(cardxtx_tbl[CARD_HELP_RES_PHASE7]);
-        nmlModelEntry(cardlex_tbl[CARD_HELP_RES_PHASE7]);
+        x1_nmlModelSetPlace(&transformed);
+        x1_nmlModelSetTexture(x1_cardxtx_tbl[CARD_HELP_RES_PHASE7]);
+        x1_nmlModelEntry(x1_cardlex_tbl[CARD_HELP_RES_PHASE7]);
         break;
     case CARD_HELP_RES_PHASE7:
-        CardDispFieldPointScale(matrix, translation.v, scale.v, CARD_HELP_RES_HAND);
-        nmlModelSetPlace(&transformed);
-        nmlModelSetTexture(cardxtx_tbl[CARD_HELP_RES_PHASE5]);
-        nmlModelEntry(cardlex_tbl[CARD_HELP_RES_PHASE5]);
+        x1_CardDispFieldPointScale(matrix, translation.v, scale.v, CARD_HELP_RES_HAND);
+        x1_nmlModelSetPlace(&transformed);
+        x1_nmlModelSetTexture(x1_cardxtx_tbl[CARD_HELP_RES_PHASE5]);
+        x1_nmlModelEntry(x1_cardlex_tbl[CARD_HELP_RES_PHASE5]);
         transformed[3][1] -= HELP_PHASE_ROW_STEP;
-        nmlModelSetPlace(&transformed);
-        nmlModelSetTexture(cardxtx_tbl[CARD_HELP_RES_PHASE6]);
-        nmlModelEntry(cardlex_tbl[CARD_HELP_RES_PHASE6]);
+        x1_nmlModelSetPlace(&transformed);
+        x1_nmlModelSetTexture(x1_cardxtx_tbl[CARD_HELP_RES_PHASE6]);
+        x1_nmlModelEntry(x1_cardlex_tbl[CARD_HELP_RES_PHASE6]);
         transformed[3][1] -= HELP_PHASE_ROW_STEP;
-        nmlModelSetPlace(&transformed);
-        nmlModelSetTexture(cardxtx_tbl[CARD_HELP_RES_PHASE7]);
-        nmlModelSetLight(&color, &asDir);
-        nmlModelEntry(cardlex_tbl[CARD_HELP_RES_PHASE7]);
+        x1_nmlModelSetPlace(&transformed);
+        x1_nmlModelSetTexture(x1_cardxtx_tbl[CARD_HELP_RES_PHASE7]);
+        x1_nmlModelSetLight(&color, &x1_asDir);
+        x1_nmlModelEntry(x1_cardlex_tbl[CARD_HELP_RES_PHASE7]);
         break;
     }
 }
 
 /* Draws one card of resource `kind` at translation, lit with the pulse of ChangeCnt. */
-void CardDispFieldPoint(Matrix4 matrix, const float translation[4], int kind) {
+void x1_CardDispFieldPoint(Matrix4 matrix, const float translation[4], int kind) {
     Matrix4 transformed;
     Matrix4 color;
     float light;
 
-    light = (xglSin((((float)ChangeCnt * HELP_PULSE_DEGREES_PER_TICK) / HELP_PULSE_HALF_TURN) * HELP_PULSE_PI) * 0.5f) +
+    light = (x1_xglSin((((float)ChangeCnt * HELP_PULSE_DEGREES_PER_TICK) / HELP_PULSE_HALF_TURN) * HELP_PULSE_PI) * 0.5f) +
             1.0f;
     color[3][0] = color[3][1] = color[3][2] = light;
-    xglMatrixTrans(transformed, matrix, translation);
-    nmlModelSetLight(&color, &asDir);
-    nmlModelSetPlace(&transformed);
-    nmlModelSetTexture(cardxtx_tbl[kind]);
-    nmlModelEntry(cardlex_tbl[kind]);
+    x1_xglMatrixTrans(transformed, matrix, translation);
+    x1_nmlModelSetLight(&color, &x1_asDir);
+    x1_nmlModelSetPlace(&transformed);
+    x1_nmlModelSetTexture(x1_cardxtx_tbl[kind]);
+    x1_nmlModelEntry(x1_cardlex_tbl[kind]);
 }
 
 /*
  * Draws Handgun at the gun translation and scale (0.6, 0.6, 1, 1), then moves the
  * placement down by 1.33 and draws Ogre. Called from CardDispHelpCard.
  */
-void CardDispGun(Matrix4 matrix) {
+void x1_CardDispGun(Matrix4 matrix) {
     Matrix4 transformed;
     CardHelpFloat4 translation;
     CardHelpFloat4 scale;
 
-    translation = cardDispGunTranslation;
-    scale = cardDispGunScale;
-    xglMatrixTrans(transformed, matrix, translation.v);
-    xglMatrixScale(transformed, transformed, scale.v);
-    CardDisp(&transformed, CARD_ID_HANDGUN, 1, 0);
+    translation = x1_cardDispGunTranslation;
+    scale = x1_cardDispGunScale;
+    x1_xglMatrixTrans(transformed, matrix, translation.v);
+    x1_xglMatrixScale(transformed, transformed, scale.v);
+    x1_CardDisp(&transformed, CARD_ID_HANDGUN, 1, 0);
     transformed[3][1] -= 1.33;
-    CardDisp(&transformed, CARD_ID_OGRE, 1, 0);
+    x1_CardDisp(&transformed, CARD_ID_OGRE, 1, 0);
 }
 
-void CardDispShineCurry(Matrix4 matrix, const float translation[4]) {
+void x1_CardDispShineCurry(Matrix4 matrix, const float translation[4]) {
     Matrix4 transformed;
     CardHelpFloat4 scale;
 
-    scale = cardDispShineCurryScale;
-    xglMatrixTrans(transformed, matrix, translation);
-    xglMatrixScale(transformed, transformed, scale.v);
-    CardDispLight(&transformed, CARD_ID_CURRY, 1, CARD_LIGHT_ALL);
+    scale = x1_cardDispShineCurryScale;
+    x1_xglMatrixTrans(transformed, matrix, translation);
+    x1_xglMatrixScale(transformed, transformed, scale.v);
+    x1_CardDispLight(&transformed, CARD_ID_CURRY, 1, CARD_LIGHT_ALL);
 }
 
 /* Draws the six attribute icon models stacked down from the translation. */
-void CardDispAttr(Matrix4 matrix) {
+void x1_CardDispAttr(Matrix4 matrix) {
     Matrix4 transformed;
     CardHelpFloat4 translation;
     const float step = -0.38f;
 
-    translation = cardDispAttrTranslation;
-    xglMatrixTrans(transformed, matrix, translation.v);
-    nmlModelSetPlace(&transformed);
+    translation = x1_cardDispAttrTranslation;
+    x1_xglMatrixTrans(transformed, matrix, translation.v);
+    x1_nmlModelSetPlace(&transformed);
 
-    nmlModelSetTexture(CARD_ICON_TEXTURE);
-    nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-    nmlModelEntry(CARD_ICON_MODEL_BASE);
+    x1_nmlModelSetTexture(CARD_ICON_TEXTURE);
+    x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
+    x1_nmlModelEntry(CARD_ICON_MODEL_BASE);
     transformed[3][1] += step;
 
-    nmlModelSetPlace(&transformed);
-    nmlModelSetTexture(CARD_ICON_TEXTURE);
-    nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-    nmlModelEntry(CARD_ICON_MODEL_BASE + 2 * CARD_MODEL_STRIDE);
+    x1_nmlModelSetPlace(&transformed);
+    x1_nmlModelSetTexture(CARD_ICON_TEXTURE);
+    x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
+    x1_nmlModelEntry(CARD_ICON_MODEL_BASE + 2 * CARD_MODEL_STRIDE);
     transformed[3][1] += step;
 
-    nmlModelSetPlace(&transformed);
-    nmlModelSetTexture(CARD_ICON_TEXTURE);
-    nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-    nmlModelEntry(CARD_ICON_MODEL_BASE + 3 * CARD_MODEL_STRIDE);
+    x1_nmlModelSetPlace(&transformed);
+    x1_nmlModelSetTexture(CARD_ICON_TEXTURE);
+    x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
+    x1_nmlModelEntry(CARD_ICON_MODEL_BASE + 3 * CARD_MODEL_STRIDE);
     transformed[3][1] += step;
 
-    nmlModelSetPlace(&transformed);
-    nmlModelSetTexture(CARD_ICON_TEXTURE);
-    nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-    nmlModelEntry(CARD_ICON_MODEL_BASE + 1 * CARD_MODEL_STRIDE);
+    x1_nmlModelSetPlace(&transformed);
+    x1_nmlModelSetTexture(CARD_ICON_TEXTURE);
+    x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
+    x1_nmlModelEntry(CARD_ICON_MODEL_BASE + 1 * CARD_MODEL_STRIDE);
     transformed[3][1] += step;
 
-    nmlModelSetPlace(&transformed);
-    nmlModelSetTexture(CARD_ICON_TEXTURE);
-    nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-    nmlModelEntry(CARD_ICON_MODEL_BASE + 5 * CARD_MODEL_STRIDE);
+    x1_nmlModelSetPlace(&transformed);
+    x1_nmlModelSetTexture(CARD_ICON_TEXTURE);
+    x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
+    x1_nmlModelEntry(CARD_ICON_MODEL_BASE + 5 * CARD_MODEL_STRIDE);
     transformed[3][1] += -0.57f;
 
-    nmlModelSetPlace(&transformed);
-    nmlModelSetTexture(CARD_ICON_TEXTURE);
-    nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-    nmlModelEntry(CARD_ICON_MODEL_BASE + 4 * CARD_MODEL_STRIDE);
+    x1_nmlModelSetPlace(&transformed);
+    x1_nmlModelSetTexture(CARD_ICON_TEXTURE);
+    x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
+    x1_nmlModelEntry(CARD_ICON_MODEL_BASE + 4 * CARD_MODEL_STRIDE);
 }
 
-void CardDispNazo(Matrix4 matrix) {
+void x1_CardDispNazo(Matrix4 matrix) {
     Matrix4 transformed;
     CardHelpFloat4 translation;
 
-    translation = cardDispNazoTranslation;
-    xglMatrixTrans(transformed, matrix, translation.v);
-    nmlModelSetPlace(&transformed);
-    nmlModelSetTexture(CARD_ICON_TEXTURE);
-    nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-    nmlModelEntry(CARD_ICON_MODEL_BASE + 7 * CARD_MODEL_STRIDE);
+    translation = x1_cardDispNazoTranslation;
+    x1_xglMatrixTrans(transformed, matrix, translation.v);
+    x1_nmlModelSetPlace(&transformed);
+    x1_nmlModelSetTexture(CARD_ICON_TEXTURE);
+    x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
+    x1_nmlModelEntry(CARD_ICON_MODEL_BASE + 7 * CARD_MODEL_STRIDE);
 }
 
-void CardDispGuno(Matrix4 matrix) {
+void x1_CardDispGuno(Matrix4 matrix) {
     Matrix4 transformed;
     CardHelpFloat4 translation;
 
-    translation = cardDispGunoTranslation;
-    xglMatrixTrans(transformed, matrix, translation.v);
-    nmlModelSetPlace(&transformed);
-    nmlModelSetTexture(CARD_ICON_TEXTURE);
-    nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-    nmlModelEntry(CARD_ICON_MODEL_BASE + 3 * CARD_MODEL_STRIDE);
+    translation = x1_cardDispGunoTranslation;
+    x1_xglMatrixTrans(transformed, matrix, translation.v);
+    x1_nmlModelSetPlace(&transformed);
+    x1_nmlModelSetTexture(CARD_ICON_TEXTURE);
+    x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
+    x1_nmlModelEntry(CARD_ICON_MODEL_BASE + 3 * CARD_MODEL_STRIDE);
 }
 
 /*
@@ -879,150 +879,150 @@ void CardDispGuno(Matrix4 matrix) {
  * cards 7 and 0x1D. `card` is a plain int, widened to the s16 `card` parameter of
  * CardDispLight.
  */
-void CardDispOnce(Matrix4 matrix, int card) {
+void x1_CardDispOnce(Matrix4 matrix, int card) {
     Matrix4 transformed;
     CardHelpFloat4 translation;
     float scale[4];
 
-    translation = cardDispOnceTranslation;
+    translation = x1_cardDispOnceTranslation;
     scale[0] = 0.9f;
     scale[1] = 0.9f;
     scale[2] = 1.0f;
     scale[3] = 1.0f;
-    xglMatrixTrans(transformed, matrix, translation.v);
-    xglMatrixScale(transformed, transformed, scale);
-    CardDispLight(&transformed, card, 1, CARD_LIGHT_NEED);
+    x1_xglMatrixTrans(transformed, matrix, translation.v);
+    x1_xglMatrixScale(transformed, transformed, scale);
+    x1_CardDispLight(&transformed, card, 1, CARD_LIGHT_NEED);
 }
 
 /* Draws one card of resource `kind` at the comm translation. */
-void CardDispComm(Matrix4 matrix, int kind) {
+void x1_CardDispComm(Matrix4 matrix, int kind) {
     Matrix4 transformed;
     CardHelpFloat4 translation;
 
-    translation = cardDispCommTranslation;
-    xglMatrixTrans(transformed, matrix, translation.v);
-    nmlModelSetPlace(&transformed);
-    nmlModelSetTexture(cardxtx_tbl[kind]);
-    nmlModelEntry(cardlex_tbl[kind]);
+    translation = x1_cardDispCommTranslation;
+    x1_xglMatrixTrans(transformed, matrix, translation.v);
+    x1_nmlModelSetPlace(&transformed);
+    x1_nmlModelSetTexture(x1_cardxtx_tbl[kind]);
+    x1_nmlModelEntry(x1_cardlex_tbl[kind]);
 }
 
 /* Draws one phase card at the phase translation, lit with the pulse of ChangeCnt. */
-void CardDispPhase(Matrix4 matrix, int kind) {
+void x1_CardDispPhase(Matrix4 matrix, int kind) {
     Matrix4 transformed;
     Matrix4 color;
     CardHelpFloat4 translation;
     float light;
 
-    translation = cardDispPhaseTranslation;
-    light = (xglSin((((float)ChangeCnt * HELP_PULSE_DEGREES_PER_TICK) / HELP_PULSE_HALF_TURN) * HELP_PULSE_PI) * 0.5f) +
+    translation = x1_cardDispPhaseTranslation;
+    light = (x1_xglSin((((float)ChangeCnt * HELP_PULSE_DEGREES_PER_TICK) / HELP_PULSE_HALF_TURN) * HELP_PULSE_PI) * 0.5f) +
             1.0f;
     color[3][0] = color[3][1] = color[3][2] = light;
-    xglMatrixTrans(transformed, matrix, translation.v);
-    nmlModelSetLight(&color, &asDir);
-    nmlModelSetPlace(&transformed);
-    nmlModelSetTexture(cardxtx_tbl[kind]);
-    nmlModelEntry(cardlex_tbl[kind]);
+    x1_xglMatrixTrans(transformed, matrix, translation.v);
+    x1_nmlModelSetLight(&color, &x1_asDir);
+    x1_nmlModelSetPlace(&transformed);
+    x1_nmlModelSetTexture(x1_cardxtx_tbl[kind]);
+    x1_nmlModelEntry(x1_cardlex_tbl[kind]);
 }
 
-const CardHelpFloat4 cardDispHelpCardTranslationA = {{1.397f, 0.215f, 0.0f, 1.0f}};
-const CardHelpFloat4 cardDispHelpCardTranslationB = {{1.397f, -0.188f, 0.0f, 1.0f}};
+const CardHelpFloat4 x1_cardDispHelpCardTranslationA = {{1.397f, 0.215f, 0.0f, 1.0f}};
+const CardHelpFloat4 x1_cardDispHelpCardTranslationB = {{1.397f, -0.188f, 0.0f, 1.0f}};
 
 /*
  * Draws the help card for `page` (a CARD_HELP_PAGE id) at the world matrix `matrix`, and
  * advances ChangeCnt. Each case is the call sequence for that page, grouped by the callee
  * names. Ids 48 and 57 and out-of-range values draw nothing.
  */
-void CardDispHelpCard(s8 page, Matrix4 matrix) {
+void x1_CardDispHelpCard(s8 page, Matrix4 matrix) {
     CardHelpFloat4 pair[2];
 
     ChangeCnt++;
-    pair[0] = cardDispHelpCardTranslationA;
-    pair[1] = cardDispHelpCardTranslationB;
+    pair[0] = x1_cardDispHelpCardTranslationA;
+    pair[1] = x1_cardDispHelpCardTranslationB;
     switch (page) {
-    case CARD_HELP_PAGE_WHAT_IS_XENO_CARD: CardDispComm(matrix, CARD_HELP_RES_TITTLE); break;
-    case CARD_HELP_PAGE_CONTROLS: CardDispCtr(matrix); break;
-    case CARD_HELP_PAGE_GAME_PROGRESSION: CardDispComm(matrix, CARD_HELP_RES_PH1); break;
+    case CARD_HELP_PAGE_WHAT_IS_XENO_CARD: x1_CardDispComm(matrix, CARD_HELP_RES_TITTLE); break;
+    case CARD_HELP_PAGE_CONTROLS: x1_CardDispCtr(matrix); break;
+    case CARD_HELP_PAGE_GAME_PROGRESSION: x1_CardDispComm(matrix, CARD_HELP_RES_PH1); break;
     case CARD_HELP_PAGE_PROGRESSION_PHASE:
-        CardDispComm(matrix, CARD_HELP_RES_PH1);
-        CardDispPhase(matrix, CARD_HELP_RES_PH2);
+        x1_CardDispComm(matrix, CARD_HELP_RES_PH1);
+        x1_CardDispPhase(matrix, CARD_HELP_RES_PH2);
         break;
     case CARD_HELP_PAGE_POSITIONING:
-        CardDispField(matrix, pair[0].v);
-        CardDispH1P2P(matrix, pair[0].v);
+        x1_CardDispField(matrix, pair[0].v);
+        x1_CardDispH1P2P(matrix, pair[0].v);
         break;
     case CARD_HELP_PAGE_DECK:
-        CardDispField(matrix, pair[0].v);
-        CardDispFieldPoint(matrix, pair[0].v, CARD_HELP_RES_BASE);
+        x1_CardDispField(matrix, pair[0].v);
+        x1_CardDispFieldPoint(matrix, pair[0].v, CARD_HELP_RES_BASE);
         break;
     case CARD_HELP_PAGE_LOST_PILE:
-        CardDispField(matrix, pair[0].v);
-        CardDispFieldPoint(matrix, pair[0].v, CARD_HELP_RES_LOST);
+        x1_CardDispField(matrix, pair[0].v);
+        x1_CardDispFieldPoint(matrix, pair[0].v, CARD_HELP_RES_LOST);
         break;
     case CARD_HELP_PAGE_HAND:
-        CardDispField(matrix, pair[0].v);
-        CardDispFieldPoint(matrix, pair[0].v, CARD_HELP_RES_HAND);
+        x1_CardDispField(matrix, pair[0].v);
+        x1_CardDispFieldPoint(matrix, pair[0].v, CARD_HELP_RES_HAND);
         break;
     case CARD_HELP_PAGE_JUNK_PILE:
-        CardDispField(matrix, pair[0].v);
-        CardDispFieldPoint(matrix, pair[0].v, CARD_HELP_RES_JUNK);
+        x1_CardDispField(matrix, pair[0].v);
+        x1_CardDispFieldPoint(matrix, pair[0].v, CARD_HELP_RES_JUNK);
         break;
     case CARD_HELP_PAGE_STANDBY_AREA:
-        CardDispField(matrix, pair[0].v);
-        CardDispFieldPoint(matrix, pair[0].v, CARD_HELP_RES_STANDBY);
+        x1_CardDispField(matrix, pair[0].v);
+        x1_CardDispFieldPoint(matrix, pair[0].v, CARD_HELP_RES_STANDBY);
         break;
     case CARD_HELP_PAGE_SITUATION_AREA:
-        CardDispField(matrix, pair[0].v);
-        CardDispFieldPoint(matrix, pair[0].v, CARD_HELP_RES_SITUATION);
+        x1_CardDispField(matrix, pair[0].v);
+        x1_CardDispFieldPoint(matrix, pair[0].v, CARD_HELP_RES_SITUATION);
         break;
     case CARD_HELP_PAGE_BATTLEFIELD:
-        CardDispField(matrix, pair[0].v);
-        CardDispFieldPoint(matrix, pair[0].v, CARD_HELP_RES_BATTL);
+        x1_CardDispField(matrix, pair[0].v);
+        x1_CardDispFieldPoint(matrix, pair[0].v, CARD_HELP_RES_BATTL);
         break;
-    case CARD_HELP_PAGE_FIELD: CardDispField(matrix, pair[0].v); break;
+    case CARD_HELP_PAGE_FIELD: x1_CardDispField(matrix, pair[0].v); break;
     case CARD_HELP_PAGE_CARD_OUTLINE:
-    case CARD_HELP_PAGE_CARD: CardDispHelpCurrySet(matrix); break;
+    case CARD_HELP_PAGE_CARD: x1_CardDispHelpCurrySet(matrix); break;
     case CARD_HELP_PAGE_BATTLE_CARD:
-        CardDispHelpSlide1(page, matrix);
-        CardDispField(matrix, pair[1].v);
-        CardDispFieldPoint(matrix, pair[1].v, CARD_HELP_RES_BATTL);
-        CardDispFieldPoint(matrix, pair[1].v, CARD_HELP_RES_STANDBY);
+        x1_CardDispHelpSlide1(page, matrix);
+        x1_CardDispField(matrix, pair[1].v);
+        x1_CardDispFieldPoint(matrix, pair[1].v, CARD_HELP_RES_BATTL);
+        x1_CardDispFieldPoint(matrix, pair[1].v, CARD_HELP_RES_STANDBY);
         break;
     case CARD_HELP_PAGE_EVENT_CARD:
-        CardDispHelpSlide1(page, matrix);
-        CardDispField(matrix, pair[1].v);
-        CardDispShineCurry(matrix, pair[1].v);
+        x1_CardDispHelpSlide1(page, matrix);
+        x1_CardDispField(matrix, pair[1].v);
+        x1_CardDispShineCurry(matrix, pair[1].v);
         break;
     case CARD_HELP_PAGE_SITUATION_CARD:
-        CardDispHelpSlide1(page, matrix);
-        CardDispField(matrix, pair[1].v);
-        CardDispFieldPoint(matrix, pair[1].v, CARD_HELP_RES_SITUATION);
+        x1_CardDispHelpSlide1(page, matrix);
+        x1_CardDispField(matrix, pair[1].v);
+        x1_CardDispFieldPoint(matrix, pair[1].v, CARD_HELP_RES_SITUATION);
         break;
     case CARD_HELP_PAGE_ATTRIBUTES:
-        CardDispHelpSlide2(page, matrix);
-        CardDispAttr(matrix);
+        x1_CardDispHelpSlide2(page, matrix);
+        x1_CardDispAttr(matrix);
         break;
-    case CARD_HELP_PAGE_REQUIREMENTS_A: CardDispOnce(matrix, CARD_HELP_CARD_REQUIREMENTS_A); break;
+    case CARD_HELP_PAGE_REQUIREMENTS_A: x1_CardDispOnce(matrix, CARD_HELP_CARD_REQUIREMENTS_A); break;
     case CARD_HELP_PAGE_REQUIREMENTS_B:
-        CardDispNazo(matrix);
-        CardDispOnce(matrix, CARD_HELP_CARD_REQUIREMENTS_B);
+        x1_CardDispNazo(matrix);
+        x1_CardDispOnce(matrix, CARD_HELP_CARD_REQUIREMENTS_B);
         break;
-    case CARD_HELP_PAGE_TEXT: CardDispComm(matrix, CARD_HELP_RES_TEXT); break;
+    case CARD_HELP_PAGE_TEXT: x1_CardDispComm(matrix, CARD_HELP_RES_TEXT); break;
     case CARD_HELP_PAGE_PROGRESSION_TURN:
     case CARD_HELP_PAGE_HOW_TO_PLAY:
     case CARD_HELP_PAGE_TURNS_A:
-    case CARD_HELP_PAGE_TURNS_B: CardDispTurn(matrix); break;
-    case CARD_HELP_PAGE_DRAW_PHASE: CardDispTejyun(matrix, CARD_HELP_RES_PHASE1); break;
-    case CARD_HELP_PAGE_MOVE_PHASE: CardDispTejyun(matrix, CARD_HELP_RES_PHASE2); break;
+    case CARD_HELP_PAGE_TURNS_B: x1_CardDispTurn(matrix); break;
+    case CARD_HELP_PAGE_DRAW_PHASE: x1_CardDispTejyun(matrix, CARD_HELP_RES_PHASE1); break;
+    case CARD_HELP_PAGE_MOVE_PHASE: x1_CardDispTejyun(matrix, CARD_HELP_RES_PHASE2); break;
     case CARD_HELP_PAGE_EVENT_PHASE_A:
     case CARD_HELP_PAGE_EVENT_PHASE_B:
-    case CARD_HELP_PAGE_EVENT_PHASE_C: CardDispTejyun(matrix, CARD_HELP_RES_PHASE3); break;
+    case CARD_HELP_PAGE_EVENT_PHASE_C: x1_CardDispTejyun(matrix, CARD_HELP_RES_PHASE3); break;
     case CARD_HELP_PAGE_SET_PHASE_A:
-    case CARD_HELP_PAGE_SET_PHASE_B: CardDispTejyun(matrix, CARD_HELP_RES_PHASE4); break;
-    case CARD_HELP_PAGE_BLOCK_PHASE: CardDispTejyun(matrix, CARD_HELP_RES_PHASE5); break;
+    case CARD_HELP_PAGE_SET_PHASE_B: x1_CardDispTejyun(matrix, CARD_HELP_RES_PHASE4); break;
+    case CARD_HELP_PAGE_BLOCK_PHASE: x1_CardDispTejyun(matrix, CARD_HELP_RES_PHASE5); break;
     case CARD_HELP_PAGE_BATTLE_PHASE_A:
-    case CARD_HELP_PAGE_BATTLE_PHASE_B: CardDispTejyun(matrix, CARD_HELP_RES_PHASE6); break;
-    case CARD_HELP_PAGE_ADJUST_PHASE: CardDispTejyun(matrix, CARD_HELP_RES_PHASE7); break;
-    case CARD_HELP_PAGE_SPECIAL_CARD: CardDispGun(matrix); break;
+    case CARD_HELP_PAGE_BATTLE_PHASE_B: x1_CardDispTejyun(matrix, CARD_HELP_RES_PHASE6); break;
+    case CARD_HELP_PAGE_ADJUST_PHASE: x1_CardDispTejyun(matrix, CARD_HELP_RES_PHASE7); break;
+    case CARD_HELP_PAGE_SPECIAL_CARD: x1_CardDispGun(matrix); break;
     case CARD_HELP_PAGE_DETAILS:
     case CARD_HELP_PAGE_TYPES:
     case CARD_HELP_PAGE_NAMES:
@@ -1031,20 +1031,20 @@ void CardDispHelpCard(s8 page, Matrix4 matrix) {
     case CARD_HELP_PAGE_ATK:
     case CARD_HELP_PAGE_ATTACK_TYPE:
     case CARD_HELP_PAGE_WEAPONS_A:
-    case CARD_HELP_PAGE_WEAPONS_B: CardDispHelpSlide2(page, matrix); break;
+    case CARD_HELP_PAGE_WEAPONS_B: x1_CardDispHelpSlide2(page, matrix); break;
     case CARD_HELP_PAGE_GNOSIS:
-        CardDispHelpSlide2(page, matrix);
-        CardDispGuno(matrix);
+        x1_CardDispHelpSlide2(page, matrix);
+        x1_CardDispGuno(matrix);
         break;
-    case CARD_HELP_PAGE_PENETRATE: CardDispComm(matrix, CARD_HELP_RES_BATTLE2); break;
-    case CARD_HELP_PAGE_DOWN: CardDispComm(matrix, CARD_HELP_RES_DOWN); break;
-    case CARD_HELP_PAGE_E_MARK: CardDispComm(matrix, CARD_HELP_RES_EMARK); break;
-    case CARD_HELP_PAGE_EVENT_BLOCK: CardDispComm(matrix, CARD_HELP_RES_EBLAKE); break;
-    case CARD_HELP_PAGE_OPENING_CARDS: CardDispComm(matrix, CARD_HELP_RES_OPEN); break;
-    case CARD_HELP_PAGE_VIEWING_CARDS: CardDispComm(matrix, CARD_HELP_RES_VIEWER); break;
-    case CARD_HELP_PAGE_CREATING_DECKS: CardDispComm(matrix, CARD_HELP_RES_DECKMAKE); break;
-    case CARD_HELP_PAGE_SAVING_DECKS: CardDispComm(matrix, CARD_HELP_RES_DECKSAVE); break;
-    case CARD_HELP_PAGE_SELECTING_DECKS: CardDispComm(matrix, CARD_HELP_RES_DECKLIST); break;
+    case CARD_HELP_PAGE_PENETRATE: x1_CardDispComm(matrix, CARD_HELP_RES_BATTLE2); break;
+    case CARD_HELP_PAGE_DOWN: x1_CardDispComm(matrix, CARD_HELP_RES_DOWN); break;
+    case CARD_HELP_PAGE_E_MARK: x1_CardDispComm(matrix, CARD_HELP_RES_EMARK); break;
+    case CARD_HELP_PAGE_EVENT_BLOCK: x1_CardDispComm(matrix, CARD_HELP_RES_EBLAKE); break;
+    case CARD_HELP_PAGE_OPENING_CARDS: x1_CardDispComm(matrix, CARD_HELP_RES_OPEN); break;
+    case CARD_HELP_PAGE_VIEWING_CARDS: x1_CardDispComm(matrix, CARD_HELP_RES_VIEWER); break;
+    case CARD_HELP_PAGE_CREATING_DECKS: x1_CardDispComm(matrix, CARD_HELP_RES_DECKMAKE); break;
+    case CARD_HELP_PAGE_SAVING_DECKS: x1_CardDispComm(matrix, CARD_HELP_RES_DECKSAVE); break;
+    case CARD_HELP_PAGE_SELECTING_DECKS: x1_CardDispComm(matrix, CARD_HELP_RES_DECKLIST); break;
     default: /* 48, 57 and out-of-range ids: nothing to draw */ break;
     }
 }
@@ -1057,7 +1057,7 @@ static CardListWindow cld1_18;
  * (CARD_HELP_STATE_INDEX), the topic list (CARD_HELP_STATE_TOPICS) and the help pages
  * (default); each state draws its lists or its page.
  */
-void CardHelpProc(CardGameWork *work) {
+void x1_CardHelpProc(CardGameWork *work) {
     Matrix4 matrix;
     Matrix4 transformed;
     float translation[4];
@@ -1068,12 +1068,12 @@ void CardHelpProc(CardGameWork *work) {
     int cardModel;
     int digit;
 
-    xglMatrixUnit(matrix);
+    x1_xglMatrixUnit(matrix);
     scale[0] = scale[1] = 0.97f;
     scale[2] = scale[3] = 1.0f;
     translation[0] = translation[1] = translation[2] = 0.0f;
     translation[3] = 1.0f;
-    xglMatrixScale(matrix, matrix, scale);
+    x1_xglMatrixScale(matrix, matrix, scale);
 
     pressed = work->command.input[0].pressed;
     directions = work->command.input[0].directions;
@@ -1085,73 +1085,73 @@ void CardHelpProc(CardGameWork *work) {
     state = work->helpState & CARD_HELP_STATE_MASK;
     switch (state) {
     case CARD_HELP_STATE_OPEN:
-        CHPMenuInitSub(&cld0_17, &cld1_18);
+        x1_CHPMenuInitSub(&cld0_17, &cld1_18);
         work->helpState = CARD_HELP_STATE_INDEX;
         /* falls through into the INDEX body */
     case CARD_HELP_STATE_INDEX: {
         if (pressed & PAD_CROSS) {
-            xglSoundEffectNormalID(SE_CANCEL, 0);
+            x1_xglSoundEffectNormalID(SE_CANCEL, 0);
             work->helpState = CARD_HELP_STATE_PAGE;
         }
         if (directions & PAD_UP) {
-            if (cld0_17.cursor != 0) {
-                xglSoundEffectNormalID(SE_CURSOR, 0);
-                cld0_17.cursor--;
-                CHPTitleInitSub(&cld1_18, cld0_17.cursor);
+            if (cld0_17.x1_cursor != 0) {
+                x1_xglSoundEffectNormalID(SE_CURSOR, 0);
+                cld0_17.x1_cursor--;
+                x1_CHPTitleInitSub(&cld1_18, cld0_17.x1_cursor);
             }
         } else if (directions & PAD_DOWN) {
-            if (cld0_17.cursor < CARD_HELP_CATEGORY_COUNT - 1) {
-                xglSoundEffectNormalID(SE_CURSOR, 0);
-                cld0_17.cursor++;
-                CHPTitleInitSub(&cld1_18, cld0_17.cursor);
+            if (cld0_17.x1_cursor < CARD_HELP_CATEGORY_COUNT - 1) {
+                x1_xglSoundEffectNormalID(SE_CURSOR, 0);
+                cld0_17.x1_cursor++;
+                x1_CHPTitleInitSub(&cld1_18, cld0_17.x1_cursor);
             }
         } else if (pressed & CARD_HELP_PAD_SELECT_OR_RIGHT) {
-            xglSoundEffectNormalID(SE_DECIDE, 0);
+            x1_xglSoundEffectNormalID(SE_DECIDE, 0);
             work->helpState = CARD_HELP_STATE_TOPICS;
         }
-        xglFontPrint(0, 0, 0, "\031\003");
-        xglFontPrint(HELP_INDEX_X, HELP_HEADER_Y, CARD_TEXT_COLOR, "\r");
-        xglFontPrint(HELP_INDEX_X, HELP_HEADER_Y, CARD_TEXT_COLOR, "Help Index");
-        xglFontPrint(HELP_TOPICS_X, HELP_HEADER_Y, CARD_TEXT_COLOR, "Topics");
-        CardStrListDisp(&cld0_17, CardBookMarkTxtLst, cld0_17.cursor);
-        CardStrListDisp(&cld1_18, &CardSkipTitleTxtLst[SkipStartList[cld0_17.cursor]], -1);
+        x1_xglFontPrint(0, 0, 0, "\031\003");
+        x1_xglFontPrint(HELP_INDEX_X, HELP_HEADER_Y, CARD_TEXT_COLOR, "\r");
+        x1_xglFontPrint(HELP_INDEX_X, HELP_HEADER_Y, CARD_TEXT_COLOR, "Help Index");
+        x1_xglFontPrint(HELP_TOPICS_X, HELP_HEADER_Y, CARD_TEXT_COLOR, "Topics");
+        x1_CardStrListDisp(&cld0_17, x1_CardBookMarkTxtLst, cld0_17.x1_cursor);
+        x1_CardStrListDisp(&cld1_18, &x1_CardSkipTitleTxtLst[x1_SkipStartList[cld0_17.x1_cursor]], -1);
         CHPMenuBackDispSub(matrix);
     } break;
     case CARD_HELP_STATE_TOPICS: {
         if (pressed & CARD_HELP_PAD_BACK_OR_LEFT) {
-            xglSoundEffectNormalID(SE_CANCEL, 0);
+            x1_xglSoundEffectNormalID(SE_CANCEL, 0);
             work->helpState = CARD_HELP_STATE_INDEX;
         }
         if (directions & PAD_UP) {
-            if (cld1_18.cursor != 0) {
-                xglSoundEffectNormalID(SE_CURSOR, 0);
-                cld1_18.cursor--;
+            if (cld1_18.x1_cursor != 0) {
+                x1_xglSoundEffectNormalID(SE_CURSOR, 0);
+                cld1_18.x1_cursor--;
             }
         } else if (directions & PAD_DOWN) {
-            if (cld1_18.cursor < cld1_18.rows - 1) {
-                xglSoundEffectNormalID(SE_CURSOR, 0);
-                cld1_18.cursor++;
+            if (cld1_18.x1_cursor < cld1_18.rows - 1) {
+                x1_xglSoundEffectNormalID(SE_CURSOR, 0);
+                cld1_18.x1_cursor++;
             }
         } else if (pressed & PAD_CIRCLE) {
-            xglSoundEffectNormalID(SE_DECIDE, 0);
-            work->helpTopic = SkipPageLst[cld1_18.cursor + cld0_17.cursor * CARD_HELP_TOPICS_PER_CATEGORY];
+            x1_xglSoundEffectNormalID(SE_DECIDE, 0);
+            work->helpTopic = x1_SkipPageLst[cld1_18.x1_cursor + cld0_17.x1_cursor * CARD_HELP_TOPICS_PER_CATEGORY];
             work->helpState = CARD_HELP_STATE_PAGE;
             if (work->activeHelpPage < CARD_HELP_HISTORY_MAX) {
                 work->activeHelpPage++;
             }
             work->helpPage[work->activeHelpPage] = work->helpTopic;
         }
-        CardStrListDisp(&cld0_17, CardBookMarkTxtLst, cld0_17.cursor);
-        CardStrListDisp(&cld1_18, &CardSkipTitleTxtLst[SkipStartList[cld0_17.cursor]], cld1_18.cursor);
-        xglFontPrint(0, 0, 0, "\031\003");
-        xglFontPrint(HELP_INDEX_X, HELP_HEADER_Y, CARD_TEXT_COLOR, "\r");
-        xglFontPrint(HELP_INDEX_X, HELP_HEADER_Y, CARD_TEXT_COLOR, "Help Index");
-        xglFontPrint(HELP_TOPICS_X, HELP_HEADER_Y, CARD_TEXT_COLOR, "Topics");
+        x1_CardStrListDisp(&cld0_17, x1_CardBookMarkTxtLst, cld0_17.x1_cursor);
+        x1_CardStrListDisp(&cld1_18, &x1_CardSkipTitleTxtLst[x1_SkipStartList[cld0_17.x1_cursor]], cld1_18.x1_cursor);
+        x1_xglFontPrint(0, 0, 0, "\031\003");
+        x1_xglFontPrint(HELP_INDEX_X, HELP_HEADER_Y, CARD_TEXT_COLOR, "\r");
+        x1_xglFontPrint(HELP_INDEX_X, HELP_HEADER_Y, CARD_TEXT_COLOR, "Help Index");
+        x1_xglFontPrint(HELP_TOPICS_X, HELP_HEADER_Y, CARD_TEXT_COLOR, "Topics");
         CHPMenuBackDispSub(matrix);
     } break;
     default: {
         if (pressed & PAD_R1) {
-            xglSoundEffectNormalID(SE_CURSOR, 0);
+            x1_xglSoundEffectNormalID(SE_CURSOR, 0);
             work->helpTopic++;
             if (work->helpTopic >= CARD_HELP_PAGE_COUNT) {
                 work->helpTopic = 0;
@@ -1161,7 +1161,7 @@ void CardHelpProc(CardGameWork *work) {
             }
             work->helpPage[work->activeHelpPage] = work->helpTopic;
         } else if (pressed & PAD_L1) {
-            xglSoundEffectNormalID(SE_CURSOR, 0);
+            x1_xglSoundEffectNormalID(SE_CURSOR, 0);
             work->helpTopic = work->helpTopic - 1;
             if (work->helpTopic < 0) {
                 work->helpTopic = CARD_HELP_PAGE_LAST;
@@ -1171,11 +1171,11 @@ void CardHelpProc(CardGameWork *work) {
             }
             work->helpPage[work->activeHelpPage] = work->helpTopic;
         } else if (pressed & PAD_SQUARE) {
-            CHPMenuInitSub(&cld0_17, &cld1_18);
-            xglSoundEffectNormalID(SE_DECIDE, 0);
+            x1_CHPMenuInitSub(&cld0_17, &cld1_18);
+            x1_xglSoundEffectNormalID(SE_DECIDE, 0);
             work->helpState = CARD_HELP_STATE_INDEX;
         } else if (pressed & PAD_CROSS) {
-            xglSoundEffectNormalID(SE_CANCEL, 0);
+            x1_xglSoundEffectNormalID(SE_CANCEL, 0);
             if (work->activeHelpPage == 0) {
                 work->helpState = CARD_HELP_STATE_OFF;
             } else {
@@ -1184,12 +1184,12 @@ void CardHelpProc(CardGameWork *work) {
             }
         }
 
-        xglFontPrint(HELP_INDEX_X, HELP_HEADER_Y, CARD_TEXT_COLOR, "");
-        CardDispTxtSub(HELP_INDEX_X, HELP_HEADER_Y, CardTitleTxtLst[work->helpTopic], HELP_TITLE_COLOR);
-        CardDispTxtSub2(HELP_INDEX_X, HELP_LIST_Y, CardHelpTxtLst[work->helpTopic]);
-        CardDispTxtSub(HELP_CATEGORY_X, HELP_HEADER_Y,
-                       CardBookMarkTxtLst[PageStatusLst[CARD_HELP_STATUS_STRIDE * work->helpTopic]], HELP_TITLE_COLOR);
-        CardDispHelpCard(work->helpTopic, matrix);
+        x1_xglFontPrint(HELP_INDEX_X, HELP_HEADER_Y, CARD_TEXT_COLOR, "");
+        x1_CardDispTxtSub(HELP_INDEX_X, HELP_HEADER_Y, x1_CardTitleTxtLst[work->helpTopic], HELP_TITLE_COLOR);
+        x1_CardDispTxtSub2(HELP_INDEX_X, HELP_LIST_Y, x1_CardHelpTxtLst[work->helpTopic]);
+        x1_CardDispTxtSub(HELP_CATEGORY_X, HELP_HEADER_Y,
+                       x1_CardBookMarkTxtLst[x1_PageStatusLst[CARD_HELP_STATUS_STRIDE * work->helpTopic]], HELP_TITLE_COLOR);
+        x1_CardDispHelpCard(work->helpTopic, matrix);
 
         /* Status mark and page-number digits, then the frame cards. */
         translation[1] = -1.496f;
@@ -1199,91 +1199,91 @@ void CardHelpProc(CardGameWork *work) {
         scale[2] = scale[3] = 1.0f;
         translation[0] = 1.0064001f;
         cardModel = CARD_HELP_STATUS_MODEL_BASE +
-                    (PageStatusLst[CARD_HELP_STATUS_STRIDE * work->helpTopic] << CARD_DIGIT_MODEL_SHIFT);
-        xglMatrixTrans(transformed, matrix, translation);
-        xglMatrixScale(transformed, transformed, scale);
-        nmlModelSetPlace(&transformed);
-        nmlModelSetTexture(CARD_DIGIT_TEXTURE);
-        nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-        nmlModelEntryCard(cardModel);
+                    (x1_PageStatusLst[CARD_HELP_STATUS_STRIDE * work->helpTopic] << CARD_DIGIT_MODEL_SHIFT);
+        x1_xglMatrixTrans(transformed, matrix, translation);
+        x1_xglMatrixScale(transformed, transformed, scale);
+        x1_nmlModelSetPlace(&transformed);
+        x1_nmlModelSetTexture(CARD_DIGIT_TEXTURE);
+        x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
+        x1_nmlModelEntryCard(cardModel);
 
-        digit = (PageStatusLst[CARD_HELP_STATUS_STRIDE * work->helpTopic + 1] + 1) / CARD_HELP_RADIX;
+        digit = (x1_PageStatusLst[CARD_HELP_STATUS_STRIDE * work->helpTopic + 1] + 1) / CARD_HELP_RADIX;
         if (digit != 0) {
             translation[0] = 1.3564f;
             cardModel = CARD_DIGIT_MODEL_BASE + (digit << CARD_DIGIT_MODEL_SHIFT);
-            xglMatrixTrans(transformed, matrix, translation);
-            xglMatrixScale(transformed, transformed, scale);
-            nmlModelSetPlace(&transformed);
-            nmlModelSetTexture(CARD_DIGIT_TEXTURE);
-            nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-            nmlModelEntryCard(cardModel);
+            x1_xglMatrixTrans(transformed, matrix, translation);
+            x1_xglMatrixScale(transformed, transformed, scale);
+            x1_nmlModelSetPlace(&transformed);
+            x1_nmlModelSetTexture(CARD_DIGIT_TEXTURE);
+            x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
+            x1_nmlModelEntryCard(cardModel);
         }
 
         cardModel = CARD_DIGIT_MODEL_BASE +
-                    (((PageStatusLst[CARD_HELP_STATUS_STRIDE * work->helpTopic + 1] + 1) % CARD_HELP_RADIX)
+                    (((x1_PageStatusLst[CARD_HELP_STATUS_STRIDE * work->helpTopic + 1] + 1) % CARD_HELP_RADIX)
                      << CARD_DIGIT_MODEL_SHIFT);
         translation[0] = 1.4824001f;
-        xglMatrixTrans(transformed, matrix, translation);
-        xglMatrixScale(transformed, transformed, scale);
-        nmlModelSetPlace(&transformed);
-        nmlModelSetTexture(CARD_DIGIT_TEXTURE);
-        nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-        nmlModelEntryCard(cardModel);
+        x1_xglMatrixTrans(transformed, matrix, translation);
+        x1_xglMatrixScale(transformed, transformed, scale);
+        x1_nmlModelSetPlace(&transformed);
+        x1_nmlModelSetTexture(CARD_DIGIT_TEXTURE);
+        x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
+        x1_nmlModelEntryCard(cardModel);
 
         digit = (work->helpTopic + 1) / CARD_HELP_RADIX;
         if (digit != 0) {
             translation[0] = 1.8304f;
             cardModel = CARD_DIGIT_MODEL_BASE + (digit << CARD_DIGIT_MODEL_SHIFT);
-            xglMatrixTrans(transformed, matrix, translation);
-            xglMatrixScale(transformed, transformed, scale);
-            nmlModelSetPlace(&transformed);
-            nmlModelSetTexture(CARD_DIGIT_TEXTURE);
-            nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-            nmlModelEntryCard(cardModel);
+            x1_xglMatrixTrans(transformed, matrix, translation);
+            x1_xglMatrixScale(transformed, transformed, scale);
+            x1_nmlModelSetPlace(&transformed);
+            x1_nmlModelSetTexture(CARD_DIGIT_TEXTURE);
+            x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
+            x1_nmlModelEntryCard(cardModel);
         }
 
         cardModel = CARD_DIGIT_MODEL_BASE + (((work->helpTopic + 1) % CARD_HELP_RADIX) << CARD_DIGIT_MODEL_SHIFT);
         translation[0] = 1.9564f;
-        xglMatrixTrans(transformed, matrix, translation);
-        xglMatrixScale(transformed, transformed, scale);
-        nmlModelSetPlace(&transformed);
-        nmlModelSetTexture(CARD_DIGIT_TEXTURE);
-        nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-        nmlModelEntryCard(cardModel);
+        x1_xglMatrixTrans(transformed, matrix, translation);
+        x1_xglMatrixScale(transformed, transformed, scale);
+        x1_nmlModelSetPlace(&transformed);
+        x1_nmlModelSetTexture(CARD_DIGIT_TEXTURE);
+        x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
+        x1_nmlModelEntryCard(cardModel);
 
         translation[0] = -1.4184f;
         translation[1] = translation[2] = 0.0f;
         translation[3] = 1.0f;
         cardModel = CARD_HELP_FRAME_MODEL_A;
-        xglMatrixTrans(transformed, matrix, translation);
-        nmlModelSetTexture(CARD_HELP_FRAME_TEXTURE_A);
-        nmlModelSetPlace(&transformed);
-        nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-        nmlModelEntryCard(cardModel);
+        x1_xglMatrixTrans(transformed, matrix, translation);
+        x1_nmlModelSetTexture(CARD_HELP_FRAME_TEXTURE_A);
+        x1_nmlModelSetPlace(&transformed);
+        x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
+        x1_nmlModelEntryCard(cardModel);
 
         translation[0] = 1.4184f;
         translation[1] = 1.832f;
         cardModel = CARD_HELP_FRAME_MODEL_B;
-        xglMatrixTrans(transformed, matrix, translation);
-        nmlModelSetTexture(CARD_HELP_FRAME_TEXTURE_B);
-        nmlModelSetPlace(&transformed);
-        nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-        nmlModelEntryCard(cardModel);
+        x1_xglMatrixTrans(transformed, matrix, translation);
+        x1_nmlModelSetTexture(CARD_HELP_FRAME_TEXTURE_B);
+        x1_nmlModelSetPlace(&transformed);
+        x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
+        x1_nmlModelEntryCard(cardModel);
 
         translation[0] = 1.4184f;
         translation[1] = -1.832f;
         cardModel = CARD_HELP_FRAME_MODEL_E;
-        xglMatrixTrans(transformed, matrix, translation);
-        nmlModelSetTexture(CARD_HELP_FRAME_TEXTURE_B);
-        nmlModelSetPlace(&transformed);
-        nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-        nmlModelEntryCard(cardModel);
+        x1_xglMatrixTrans(transformed, matrix, translation);
+        x1_nmlModelSetTexture(CARD_HELP_FRAME_TEXTURE_B);
+        x1_nmlModelSetPlace(&transformed);
+        x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
+        x1_nmlModelEntryCard(cardModel);
     } break;
     }
 }
 
 /* Clears all 256 helpPage[] entries, from the last down, then resets activeHelpPage. */
-void CardHelpPageInit(CardGameWork *work) {
+void x1_CardHelpPageInit(CardGameWork *work) {
     int i;
 
     for (i = 255; i >= 0; i--) {
@@ -1857,7 +1857,7 @@ static char BookMark6_txt[16] = "TERMINOLOGY";
 
 static char BookMark7_txt[8] = "OTHERS";
 
-char *CardHelpTxtLst[59] = {
+char *x1_CardHelpTxtLst[59] = {
     Help1_01_txt, Help1_02_txt, Help1_03_txt, Help1_04_txt, Help1_05_txt, Help1_06_txt, Help2_01_txt, Help2_02_txt,
     Help2_03_txt, Help2_04_txt, Help2_05_txt, Help2_06_txt, Help2_07_txt, Help2_08_txt, Help2_09_txt, Help3_01_txt,
     Help3_02_txt, Help3_03_txt, Help3_04_txt, Help3_05_txt, Help3_06_txt, Help3_07_txt, Help3_08_txt, Help3_09_txt,
@@ -1867,7 +1867,7 @@ char *CardHelpTxtLst[59] = {
     Help6_01_txt, Help6_02_txt, Help6_03_txt, Help6_04_txt, Help6_05_txt, Help7_01_txt, Help7_02_txt, Help7_03_txt,
     Help7_04_txt, Help7_05_txt, Help7_06_txt};
 
-char *CardTitleTxtLst[59] = {Title1_01_txt, Title1_02_txt, Title1_03_txt, Title1_04_txt, Title1_05_txt, Title1_06_txt,
+char *x1_CardTitleTxtLst[59] = {Title1_01_txt, Title1_02_txt, Title1_03_txt, Title1_04_txt, Title1_05_txt, Title1_06_txt,
                              Title2_01_txt, Title2_02_txt, Title2_03_txt, Title2_04_txt, Title2_05_txt, Title2_06_txt,
                              Title2_07_txt, Title2_08_txt, Title2_09_txt, Title3_01_txt, Title3_02_txt, Title3_03_txt,
                              Title3_04_txt, Title3_05_txt, Title3_06_txt, Title3_07_txt, Title3_08_txt, Title3_09_txt,
@@ -1878,7 +1878,7 @@ char *CardTitleTxtLst[59] = {Title1_01_txt, Title1_02_txt, Title1_03_txt, Title1
                              Title6_01_txt, Title6_02_txt, Title6_03_txt, Title6_04_txt, Title6_05_txt, Title7_01_txt,
                              Title7_02_txt, Title7_03_txt, Title7_04_txt, Title7_05_txt, Title7_06_txt};
 
-char *CardSkipTitleTxtLst[52] = {
+char *x1_CardSkipTitleTxtLst[52] = {
     Title1_01_txt, Title1_02_txt, Title1_03_txt, Title1_04_txt, Title1_05_txt, Title1_06_txt, Title2_01_txt,
     Title2_02_txt, Title2_03_txt, Title2_04_txt, Title2_05_txt, Title2_06_txt, Title2_07_txt, Title2_08_txt,
     Title2_09_txt, Title3_01_txt, Title3_02_txt, Title3_03_txt, Title3_04_txt, Title3_05_txt, Title3_06_txt,
@@ -1888,7 +1888,7 @@ char *CardSkipTitleTxtLst[52] = {
     Title6_02_txt, Title6_03_txt, Title6_04_txt, Title6_05_txt, Title7_01_txt, Title7_02_txt, Title7_03_txt,
     Title7_04_txt, Title7_05_txt, Title7_06_txt};
 
-char *CardBookMarkTxtLst[7] = {BookMark1_txt, BookMark2_txt, BookMark3_txt, BookMark4_txt,
+char *x1_CardBookMarkTxtLst[7] = {BookMark1_txt, BookMark2_txt, BookMark3_txt, BookMark4_txt,
                                BookMark5_txt, BookMark6_txt, BookMark7_txt};
 
 static CardListWindow cld0_17;

@@ -3,10 +3,10 @@
 
 #include "shared.h"
 
-extern u8 *WorkEnd;
+extern u8 *x1_WorkEnd;
 
 /* Functions and data used by other translation units. */
-extern int main_param_argc;
-extern char **main_param_argv;
+extern int x1_main_param_argc;
+extern char **x1_main_param_argv;
 
 #endif /* INCLUDE_MAIN_CONTROL_ENTRY_H */

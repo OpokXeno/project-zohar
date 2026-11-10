@@ -64,11 +64,11 @@ typedef struct TyaUmlDatabase {
 } TyaUmlDatabase;
 
 /* Functions and data used by other translation units. */
-extern TyaUmlImage image[8];
-int tyaUmlDispMain(TyaUmlDispParam *parameter);
-int tyaUmlDatabaseMain(TyaUmlDatabase *database);
-int tyaUmlDispParamReset(TyaUmlDispParam *parameter, int mode);
-void tyaUmlDispInit2(u8 *work_buffer);
-void tyaUmlDispInit(void);
+extern TyaUmlImage x1_image[8];
+int x1_tyaUmlDispMain(TyaUmlDispParam *parameter);
+int x1_tyaUmlDatabaseMain(TyaUmlDatabase *database);
+int x1_tyaUmlDispParamReset(TyaUmlDispParam *parameter, int mode);
+void x1_tyaUmlDispInit2(u8 *work_buffer);
+void x1_tyaUmlDispInit(void);
 
 #endif /* INCLUDE_OV02_TYA_UML_H */

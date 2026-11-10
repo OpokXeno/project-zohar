@@ -40,15 +40,15 @@ typedef struct SsdReverbState {
 } SsdReverbState;
 
 /* Functions and data used by other translation units. */
-void SsdInitOutputControl(void);
-void SsdSetOutputMode(int mode);
-void SsdSetSpuVolume(int volume, int frames);
-void SsdSetCDVolume(int volume, int frames);
-void SsdSetSequenceOutputVolume(int volume, int unused);
-void SsdSetEffectOutputVolume(int volume, int unused);
-int SsdSetReverbParameter(int mode, int depth, int delay, int feedback);
-void SsdEnableReverbParam(int core);
-void SsdSetVolumeRec(int volume, SsdStereoVolume *output, int reverb);
-int SsdReverbClearCompleted(int core, int wait);
+void x1_SsdInitOutputControl(void);
+void x1_ssd_SsdSetOutputMode(int mode);
+void x1_ssd_SsdSetSpuVolume(int volume, int frames);
+void x1_ssd_SsdSetCDVolume(int volume, int frames);
+void x1_ssd_SsdSetSequenceOutputVolume(int volume, int unused);
+void x1_SsdSetEffectOutputVolume(int volume, int unused);
+int x1_ssd_SsdSetReverbParameter(int mode, int depth, int delay, int feedback);
+void x1_SsdEnableReverbParam(int core);
+void x1_SsdSetVolumeRec(int volume, SsdStereoVolume *output, int reverb);
+int x1_SsdReverbClearCompleted(int core, int wait);
 
 #endif

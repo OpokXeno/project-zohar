@@ -34,11 +34,11 @@ extern const float degrees_to_radians_integer;
 extern const float radians_to_degrees;
 extern const float radians_to_degrees_integer;
 
-float MMathMakeRandom(void);
-float MMathMakeRandom2PI(void);
-void MMathCalcDir(const Vector4 *from, const Vector4 *to);
-extern float MMathCalcRotNear(float first, float second);
+float x1_MMathMakeRandom(void);
+float x1_MMathMakeRandom2PI(void);
+void x1_MMathCalcDir(const Vector4 *from, const Vector4 *to);
+extern float x1_MMathCalcRotNear(float first, float second);
 extern float fmodf(float value, float modulus);
-float MMathCalcRotFar(float first, float second);
+float x1_MMathCalcRotFar(float first, float second);
 
 #endif /* SRC_MAIN_M_MATH_H */

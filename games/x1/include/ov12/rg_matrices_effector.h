@@ -62,7 +62,7 @@ typedef struct SkeMani {
 struct MatrixEffector {
     void *identifier;
     void *units;
-    void (*start)(MatrixEffector *effector);
+    void (*x1_start)(MatrixEffector *effector);
     void (*job)(MatrixEffector *effector);
     void (*destruct)(MatrixEffector *effector);
     void (*set_activity)(MatrixEffector *effector, int activity);
@@ -132,17 +132,17 @@ struct MatrixConstraint {
 };
 
 /* Functions and data used by other translation units. */
-MatrixCombine *CreateRgMatEffCombine(void);
-void RgMatEffCombineSetRoot(MatrixCombine *combine, SkeMani *root, SkeMani *top);
-void RgMatricesEffectorSetActivity(MatrixEffector *effector, int activity);
-void DisposeRgMatricesEffector(MatrixEffector *effector);
-void RgMatricesEffectorAddManipulator(MatrixEffector *effector, SkeMani *unit);
-void RgMatricesEffectorAddDoubleMani(MatrixEffector *effector, SkeMani *first, SkeMani *second);
-void RgMatricesEffectorJob(MatrixEffector *effector);
-MatrixConstraint *CreateRgMatEffConstraint(void);
-void RgMatEffConstraintSetRoot(MatrixConstraint *constraint, SkeMani *root, SkeMani *joint);
-void RgMatEffConstraintSetTop(MatrixConstraint *constraint, SkeMani *top);
-void RgMatEffConstraintSetTarget(MatrixConstraint *constraint, RgVector target);
-void RgMatEffConstraintGetTarget(MatrixConstraint *constraint, RgVector target);
+MatrixCombine *x1_CreateRgMatEffCombine(void);
+void x1_RgMatEffCombineSetRoot(MatrixCombine *combine, SkeMani *root, SkeMani *top);
+void x1_RgMatricesEffectorSetActivity(MatrixEffector *effector, int activity);
+void x1_DisposeRgMatricesEffector(MatrixEffector *effector);
+void x1_RgMatricesEffectorAddManipulator(MatrixEffector *effector, SkeMani *unit);
+void x1_RgMatricesEffectorAddDoubleMani(MatrixEffector *effector, SkeMani *first, SkeMani *second);
+void x1_RgMatricesEffectorJob(MatrixEffector *effector);
+MatrixConstraint *x1_CreateRgMatEffConstraint(void);
+void x1_RgMatEffConstraintSetRoot(MatrixConstraint *constraint, SkeMani *root, SkeMani *joint);
+void x1_RgMatEffConstraintSetTop(MatrixConstraint *constraint, SkeMani *top);
+void x1_RgMatEffConstraintSetTarget(MatrixConstraint *constraint, RgVector target);
+void x1_RgMatEffConstraintGetTarget(MatrixConstraint *constraint, RgVector target);
 
 #endif /* INCLUDE_OV12_RG_MATRICES_EFFECTOR_H */

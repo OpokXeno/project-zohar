@@ -3,35 +3,35 @@
 
 typedef struct Actor Actor;
 
-int ACT_jointGetAccessories(Actor *actor, unsigned int accessoryId);
-Actor *ACT_setArms(Actor *actor, Actor *parent, unsigned int accessoryId, int flags);
-void *ACT_animGetData(Actor *actor, unsigned int dataId);
+int x1_ACT_jointGetAccessories(Actor *x1_actor, unsigned int accessoryId);
+Actor *x1_ACT_setArms(Actor *x1_actor, Actor *parent, unsigned int accessoryId, int flags);
+void *x1_ACT_animGetData(Actor *x1_actor, unsigned int dataId);
 
 /* Functions and data used by other translation units. */
-void ACT_resetParent(Actor *actor, Actor *parent);
-void ACT_modelDraw(Actor *actor);
-void ACT_resetMatrix(Actor *actor);
-void ACT_setHumanHand(Actor *actor, int hand);
+void x1_ACT_resetParent(Actor *x1_actor, Actor *parent);
+void x1_ACT_modelDraw(Actor *x1_actor);
+void x1_ACT_resetMatrix(Actor *x1_actor);
+void x1_ACT_setHumanHand(Actor *x1_actor, int hand);
 /*
  * acc_id 0x108 is the only accessory kind reset here: ACT_resetParent(actor,
  * other) drops the parent link the accessory got from ACT_setArms, then
  * ACT_setHumanHand(other, 0) puts the character's own hand back to its
  * default (main:0x00306ae8..0x00306b1c).
  */
-Actor *ACT_setParent(Actor *actor, int type, Actor *parent, int joint, int flags);
+Actor *x1_ACT_setParent(Actor *x1_actor, int type, Actor *parent, int joint, int flags);
 /* ACT_setVisible's third argument is forwarded to both MDL tail calls. */
-void ACT_setVisible(Actor *actor, int part, int visible);
-extern void ACT_initMotion(Actor *actor);
-void ACT_setMotion2(Actor *actor, int motionId, unsigned int flags);
-void ACT_resetArms(Actor *actor, Actor *other, int acc_id);
-Actor *ACT_setFace(Actor *actor, Actor *parent, int faceId);
-void ACT_initMTNResource(void);
-void ACT_resourceInit(void);
-void ACT_setModelWrapper(Actor *actor, int unused);
-void ACT_setMotion(Actor *actor, int motionId);
-void ACT_updateMotion(Actor *actor);
-void ACT_initExMotion(Actor *target, unsigned int slot, void *motion);
-void ACT_loadMotion(Actor *actor, int id, int bank);
-void ACT_loadResource(Actor *actor, int resourceId);
+void x1_ACT_setVisible(Actor *x1_actor, int part, int visible);
+extern void x1_ACT_initMotion(Actor *x1_actor);
+void x1_ACT_setMotion2(Actor *x1_actor, int motionId, unsigned int flags);
+void x1_ACT_resetArms(Actor *x1_actor, Actor *other, int acc_id);
+Actor *x1_ACT_setFace(Actor *x1_actor, Actor *parent, int faceId);
+void x1_ACT_initMTNResource(void);
+void x1_ACT_resourceInit(void);
+void x1_ACT_setModelWrapper(Actor *x1_actor, int unused);
+void x1_ACT_setMotion(Actor *x1_actor, int motionId);
+void x1_ACT_updateMotion(Actor *x1_actor);
+void x1_ACT_initExMotion(Actor *target, unsigned int slot, void *motion);
+void x1_ACT_loadMotion(Actor *x1_actor, int id, int bank);
+void x1_ACT_loadResource(Actor *x1_actor, int resourceId);
 
 #endif /* INCLUDE_MAIN_ACT_2_H */

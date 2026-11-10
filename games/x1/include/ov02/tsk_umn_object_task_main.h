@@ -24,10 +24,10 @@ struct UmnObjectTask {
 };
 
 /* Functions and data used by other translation units. */
-int tskUmnObjectTaskMain(XglTaskPrefix *base);
-void UmnObjectTaskCreate(UmnObjectTaskWorker worker, void *data);
-void UmnChangeTopLevel(int level);
-void UmnMain(void);
-void UmnMain2(int menuId);
+int x1_tskUmnObjectTaskMain(XglTaskPrefix *base);
+void x1_UmnObjectTaskCreate(UmnObjectTaskWorker worker, void *data);
+void x1_UmnChangeTopLevel(int level);
+void x1_UmnMain(void);
+void x1_UmnMain2(int menuId);
 
 #endif /* INCLUDE_OV02_TSK_UMN_OBJECT_TASK_MAIN_H */

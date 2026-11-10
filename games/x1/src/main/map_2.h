@@ -32,7 +32,7 @@ typedef struct MapUnitResource {
     const char *status;
 } MapUnitResource;
 
-extern MapUnitRecord MapUnit[MAP_UNIT_COUNT];
+extern MapUnitRecord x1_MapUnit[MAP_UNIT_COUNT];
 
-void MAP_getHeight(MapPosition *position);
+void x1_MAP_getHeight(MapPosition *position);
 #endif

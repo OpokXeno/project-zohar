@@ -27,29 +27,29 @@ typedef struct CpuDeckRecord {
 } CpuDeckRecord;
 
 /* Functions and data used by other translation units. */
-extern CpuDeckRecord cpudeck[CPU_DECK_COUNT];
-extern unsigned char *EnemyDeckListStr[CPU_DECK_COUNT];
-extern unsigned char *DeckGeneLst[CPU_DECK_COUNT];
-extern unsigned char *EnemyDeckLst[CPU_DECK_COUNT];
-extern unsigned char *DeckDataLst[CPU_DECK_COUNT];
+extern CpuDeckRecord x1_cpudeck[CPU_DECK_COUNT];
+extern unsigned char *x1_EnemyDeckListStr[CPU_DECK_COUNT];
+extern unsigned char *x1_DeckGeneLst[CPU_DECK_COUNT];
+extern unsigned char *x1_EnemyDeckLst[CPU_DECK_COUNT];
+extern unsigned char *x1_DeckDataLst[CPU_DECK_COUNT];
 
-void InitCpuDeck(void);
+void x1_InitCpuDeck(void);
 
-void CardEnemyMove(int side, CardGameWork *work);
-void CardEnemySet(int side, CardGameWork *work);
-s32 CardEnemyCommandRequest(int side, CardGameWork *work);
-int CardEnemyOperationPlay(int side, CardGameWork *work);
-s32 CardEnemyCommandPlay(int side, CardGameWork *work);
-s32 CardEnemy1stAnswer(int side, CardGameWork *work);
-int CardEnemyAnswer(int side, CardGameWork *work);
-int CardEnemyAnswerCardxx(int side, CardGameWork *work, s16 cardId);
-void CardEnemyComm(int side, CardGameWork *work);
-void CardEnemyAnswerSionSearch(int side, CardGameWork *work);
-void CardEnemyEnd(int side, CardGameWork *work);
+void x1_CardEnemyMove(int side, CardGameWork *work);
+void x1_CardEnemySet(int side, CardGameWork *work);
+s32 x1_CardEnemyCommandRequest(int side, CardGameWork *work);
+int x1_CardEnemyOperationPlay(int side, CardGameWork *work);
+s32 x1_CardEnemyCommandPlay(int side, CardGameWork *work);
+s32 x1_CardEnemy1stAnswer(int side, CardGameWork *work);
+int x1_CardEnemyAnswer(int side, CardGameWork *work);
+int x1_CardEnemyAnswerCardxx(int side, CardGameWork *work, s16 cardId);
+void x1_CardEnemyComm(int side, CardGameWork *work);
+void x1_CardEnemyAnswerSionSearch(int side, CardGameWork *work);
+void x1_CardEnemyEnd(int side, CardGameWork *work);
 
 /* Plays the command card the side has chosen; targets holds count positions. */
-int CGPEnemyExecCommand(int side, CardGameWork *work, CardCursorPosition *targets, int count);
+int x1_CGPEnemyExecCommand(int side, CardGameWork *work, CardCursorPosition *targets, int count);
 /* Plays the Lv10 version of a character from the hand over its base card; 0 when it did. */
-int CGPEnemyLv10SetSub(int side, CardGameWork *work, int index);
+int x1_CGPEnemyLv10SetSub(int side, CardGameWork *work, int index);
 
 #endif /* INCLUDE_OV10_CARD_ENEMY_H */

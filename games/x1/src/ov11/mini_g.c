@@ -32,7 +32,7 @@ struct Reent {
 extern struct Reent *_impure_ptr;
 extern int vfprintf(void *stream, const char *format, va_list args);
 
-void dprintf(const char *fmt, ...) {
+void x1_dprintf(const char *fmt, ...) {
     va_list args;
 
     va_start(args, fmt);
@@ -63,30 +63,30 @@ extern void sceVif1PkAddGsAD(XglPacket *packet, int reg, u64 value);
 extern void sceVif1PkAddGsData(XglPacket *packet, u64 value);
 extern void sceVif1PkCloseGifTag(XglPacket *packet);
 extern void sceVif1PkCloseDirectCode(XglPacket *packet);
-extern const Ov11GifTag spriteTextureGifTag;
-extern const Ov11GifTag spritePrimGifTag;
-extern const Ov11GifTag drawStatusGifTag;
-extern const Ov11GifTag setTestGifTag;
-extern const Ov11GifTag setRegisterGifTag;
-extern const Ov11GifTag nonTextureBoxGifTag;
+extern const Ov11GifTag x1_spriteTextureGifTag;
+extern const Ov11GifTag x1_spritePrimGifTag;
+extern const Ov11GifTag x1_drawStatusGifTag;
+extern const Ov11GifTag x1_setTestGifTag;
+extern const Ov11GifTag x1_setRegisterGifTag;
+extern const Ov11GifTag x1_nonTextureBoxGifTag;
 static unsigned long long BoxPOS[4];
 
 /* Main executable: texture upload, sound, the item box (read as ints by
  * the casino; src/main/data.h declares void for dataAccBoxInc and
  * dataEvtBoxInc, so the header cannot be included), debug printf. */
-extern void xglPacketTextureTrans(void *buffer);
-extern void xglSoundEffectStopDirect(int soundEffectId);
-extern void xglSoundSendSmd(void *smd);
-extern int SsdSpuDmaCompleted(int wait);
+extern void x1_xglPacketTextureTrans(void *buffer);
+extern void x1_xglSoundEffectStopDirect(int soundEffectId);
+extern void x1_xglSoundSendSmd(void *smd);
+extern int x1_SsdSpuDmaCompleted(int wait);
 extern int sprintf(char *buffer, const char *format, ...);
-extern int dataMoneyBoxInc(int amount);
-extern int dataMoneyBoxChk(void);
-extern int dataMoneyBoxDec(int amount);
-extern int dataItmBoxChk(int id);
-extern int dataItmBoxInc(int id);
-extern int dataAccBoxInc(int id);
-extern int dataEvtBoxInc(int id);
-extern CasinoPadView PadData;
+extern int x1_dataMoneyBoxInc(int amount);
+extern int x1_dataMoneyBoxChk(void);
+extern int x1_dataMoneyBoxDec(int amount);
+extern int x1_dataItmBoxChk(int id);
+extern int x1_dataItmBoxInc(int id);
+extern int x1_dataAccBoxInc(int id);
+extern int x1_dataEvtBoxInc(int id);
+extern CasinoPadView x1_PadData;
 
 /* Soft-float helpers: they take raw 64-bit values, either a double or its
  * encoding, so these three stay unprototyped. */
@@ -110,7 +110,7 @@ extern const struct PayLayout {
         short x;
         short y;
     } row[5];
-} linePayPositionTable;
+} x1_linePayPositionTable;
 extern short slotTotalPay;
 static struct SpriteTex spinbt[3];
 static struct SpriteRect spinbt_rect_6;
@@ -118,12 +118,12 @@ static int pushcnt_7;
 static struct SpriteTex stopbt[3];
 static struct SpriteRect stopbt_rect_8[3];
 static struct SpriteTex DeciList_9[10];
-extern const struct SpriteRect rateTableOption1UpperRect;
-extern const struct SpriteRect rateTableOption1MiddleRect;
-extern const struct SpriteRect rateTableOption1LowerRect;
-extern const struct SpriteRect rateTableOption2Rect;
-extern const struct SpriteRect rateTableOption3Rect;
-extern const struct SpriteRect rateTableOption4Rect;
+extern const struct SpriteRect x1_rateTableOption1UpperRect;
+extern const struct SpriteRect x1_rateTableOption1MiddleRect;
+extern const struct SpriteRect x1_rateTableOption1LowerRect;
+extern const struct SpriteRect x1_rateTableOption2Rect;
+extern const struct SpriteRect x1_rateTableOption3Rect;
+extern const struct SpriteRect x1_rateTableOption4Rect;
 static int pos_10[7][2];
 static struct SpriteTex PicTable[7];
 static struct SpriteTex OptionText[5];
@@ -133,28 +133,28 @@ static struct SpriteTex Pic_13[9];
 static struct SpriteTex Total_14;
 static struct SpriteTex linetex_15;
 static struct SpriteRect linerect_16[9];
-extern const struct SpriteRect resultTotalLabelRect;
+extern const struct SpriteRect x1_resultTotalLabelRect;
 static struct SpriteTex Text_17[3];
 static struct SpriteTex Bar_18;
 static struct SpriteTex TimeBar_19;
-extern const struct SpriteRect bonusBannerRect;
-extern const struct SpriteRect bonusIdleBannerRect;
-extern const struct SpriteRect bonusTimeBarFrameRect;
-extern const struct SpriteRect bonusTimeBarRect;
-extern const struct StakeSteps lineStakeStepTable;
+extern const struct SpriteRect x1_bonusBannerRect;
+extern const struct SpriteRect x1_bonusIdleBannerRect;
+extern const struct SpriteRect x1_bonusTimeBarFrameRect;
+extern const struct SpriteRect x1_bonusTimeBarRect;
+extern const struct StakeSteps x1_lineStakeStepTable;
 static struct SlotPatternPoint {
     short reel;
     short offset;
 } pat_22[5][3];
-extern const char lineCheckFormat[];
-extern const char prizeCheckFormat[];
-extern const char paidCheckFormat[];
+extern const char x1_lineCheckFormat[];
+extern const char x1_prizeCheckFormat[];
+extern const char x1_paidCheckFormat[];
 static int inter_23;
 extern const struct W22LineIds {
     int index[5];
-} linePayCheckOrderTable;
-extern const struct SpriteTex prizeEffectTexDefault;
-extern const struct SpriteRect prizeEffectRectDefault;
+} x1_linePayCheckOrderTable;
+extern const struct SpriteTex x1_prizeEffectTexDefault;
+extern const struct SpriteRect x1_prizeEffectRectDefault;
 static int mode_24;
 static int count_25;
 static int dx_26;
@@ -167,11 +167,11 @@ static struct SlReelPanel sht_31[3];
 static struct SlReelPanel *psht_32;
 static int wait_34;
 static int busy_35;
-extern const struct SpriteTex slotHelpTex;
-extern const struct SpriteRect slotHelpRect;
+extern const struct SpriteTex x1_slotHelpTex;
+extern const struct SpriteRect x1_slotHelpRect;
 
 /* Nine-game. */
-extern const struct SpriteRect ngTimeBarRect;
+extern const struct SpriteRect x1_ngTimeBarRect;
 static struct SpriteTex tex_36;
 static struct SpriteTex tex_37[3];
 static struct SpriteRect rect_38;
@@ -187,12 +187,12 @@ static struct SpriteTex NgReal_Tex_48[2];
 static struct NgPanelPos NgReal_49[9];
 static unsigned short ptmove_50[11][4];
 static int se_51;
-extern const struct SpriteTex ngHelpTopTex;
-extern const struct SpriteTex ngHelpBottomTex;
-extern const struct SpriteRect ngHelpTopRect;
-extern const struct SpriteRect ngHelpBottomRect;
-extern const struct SpriteRect pokerMoneyDigitRect;
-extern const struct SpriteRect pokerMoneyFrameRect;
+extern const struct SpriteTex x1_ngHelpTopTex;
+extern const struct SpriteTex x1_ngHelpBottomTex;
+extern const struct SpriteRect x1_ngHelpTopRect;
+extern const struct SpriteRect x1_ngHelpBottomRect;
+extern const struct SpriteRect x1_pokerMoneyDigitRect;
+extern const struct SpriteRect x1_pokerMoneyFrameRect;
 static struct SpriteTex fontlist_52[10];
 static struct SpriteTex waku_53[2];
 
@@ -200,12 +200,12 @@ static struct SpriteTex waku_53[2];
 static struct SpriteTex PoCurTex[8];
 static int cnt_54;
 static struct SpriteRect rect_55;
-extern const struct SpriteRect pokerWindowRect;
+extern const struct SpriteRect x1_pokerWindowRect;
 static struct SpriteTex Ltex_56;
 static struct SpriteTex Rtex_57;
 static struct SpriteTex tex_58;
-extern const char pokerWindowFontControlFirst[];
-extern const char pokerWindowFontControlSecond[];
+extern const char x1_pokerWindowFontControlFirst[];
+extern const char x1_pokerWindowFontControlSecond[];
 static struct SpriteTex tex_59;
 static struct SpriteRect rect_60[2];
 static struct SpriteTex type0_tex_61;
@@ -247,25 +247,25 @@ static int mode_93;
 static short selpos_94[5][2];
 static short chgpos_95[2];
 static int status_96;
-extern const char pokerSortedCardFormat[];
-extern const char debugNewlineText[];
-extern const char pokerRankMatch1Text[];
-extern const char pokerRankMatch2Text[];
-extern const char pokerRankMatch3Text[];
-extern const char pokerRankSeparatorText[];
-extern const char pokerStraightDebugText[];
-extern const char pokerPlay5CoinsText[];
-extern const char pokerPlay10CoinsText[];
-extern const char pokerPlay30CoinsText[];
-extern const char pokerPlay100CoinsText[];
-extern const PokerReadyMessageTable pokerReadyTexts; /* "Play 5/10/30/100 coins" */
-extern const PokerReadyWidthTable pokerReadyWidthTable;
+extern const char x1_pokerSortedCardFormat[];
+extern const char x1_debugNewlineText[];
+extern const char x1_pokerRankMatch1Text[];
+extern const char x1_pokerRankMatch2Text[];
+extern const char x1_pokerRankMatch3Text[];
+extern const char x1_pokerRankSeparatorText[];
+extern const char x1_pokerStraightDebugText[];
+extern const char x1_pokerPlay5CoinsText[];
+extern const char x1_pokerPlay10CoinsText[];
+extern const char x1_pokerPlay30CoinsText[];
+extern const char x1_pokerPlay100CoinsText[];
+extern const PokerReadyMessageTable x1_pokerReadyTexts; /* "Play 5/10/30/100 coins" */
+extern const PokerReadyWidthTable x1_pokerReadyWidthTable;
 static int init_99;
 static int PokerCoinRate[4];
 static int PokerRate[10];
-extern const char pokerNoMoreCoinsText[];
-extern const char pokerContinueGameText[];
-extern const char pokerDoubleOrNothingText[];
+extern const char x1_pokerNoMoreCoinsText[];
+extern const char x1_pokerContinueGameText[];
+extern const char x1_pokerDoubleOrNothingText[];
 
 /* Menu, coin exchange and test mode. */
 static int anm_100;
@@ -286,13 +286,13 @@ static struct CoinCursorPos {
     short x;
     short y;
 } curpt_109[5];
-extern const char coinExchangeTitleFontControl[];
-extern const char coinExchangeBuyCoinsText[];
-extern const char coinExchangeAfterTitleFontControl[];
-extern const char coinExchangeListFontControl[];
-extern const char coinExchangeExitFontControl[];
-extern const char coinExchangeExitText[];
-extern const char coinExchangeAfterExitFontControl[];
+extern const char x1_coinExchangeTitleFontControl[];
+extern const char x1_coinExchangeBuyCoinsText[];
+extern const char x1_coinExchangeAfterTitleFontControl[];
+extern const char x1_coinExchangeListFontControl[];
+extern const char x1_coinExchangeExitFontControl[];
+extern const char x1_coinExchangeExitText[];
+extern const char x1_coinExchangeAfterExitFontControl[];
 
 /* Shop. */
 static int shpmenu_work[51];
@@ -300,18 +300,18 @@ static int MenuNum;
 static int init_110;
 static int cur_111;
 static int top_112;
-extern const char fontModeControl[];
-extern const char shopItemNameFontControl[];
-extern const char infoFontControl[];
+extern const char x1_fontModeControl[];
+extern const char x1_shopItemNameFontControl[];
+extern const char x1_infoFontControl[];
 
 /* Data viewer and music. */
-extern const char viewerImageY1PathFormat[];
-extern const char tanakaDirectoryPath[];
-extern const char viewerImageY2PathFormat[];
-extern const char viewerImageW1PathFormat[];
-extern const char viewerImageW2PathFormat[];
-extern const char viewerImageW3PathFormat[];
-extern const char viewerImageW4PathFormat[];
+extern const char x1_viewerImageY1PathFormat[];
+extern const char x1_tanakaDirectoryPath[];
+extern const char x1_viewerImageY2PathFormat[];
+extern const char x1_viewerImageW1PathFormat[];
+extern const char x1_viewerImageW2PathFormat[];
+extern const char x1_viewerImageW3PathFormat[];
+extern const char x1_viewerImageW4PathFormat[];
 static char fileinfo[30];
 static int old_113;
 static struct SpriteTex tex_114;
@@ -324,20 +324,20 @@ static int cur_119;
 static int ofs_120;
 static int init_121;
 static int cnt_122;
-extern const char viewerCursorText[];
-extern const char viewerTitleFontControl[];
-extern const char viewerInfoFontControl[];
+extern const char x1_viewerCursorText[];
+extern const char x1_viewerTitleFontControl[];
+extern const char x1_viewerInfoFontControl[];
 static int mode_123;
 static int pic_124;
 static int MUSICLIST_125[1];
 static int oldreq_126;
-extern const char miniSlotSedPath[];
-extern const char miniSlotSwdPath[];
-extern const char musicSmdPathFormat[];
-extern const char soundDirectoryPath[];
-extern const char musicSwdPathFormat[];
-extern const char versionDebugFormat[];
-extern const char casinoBuildDateText[];
+extern const char x1_miniSlotSedPath[];
+extern const char x1_miniSlotSwdPath[];
+extern const char x1_musicSmdPathFormat[];
+extern const char x1_soundDirectoryPath[];
+extern const char x1_musicSwdPathFormat[];
+extern const char x1_versionDebugFormat[];
+extern const char x1_casinoBuildDateText[];
 
 /* BoxRGBA is declared before Pkt: the NOBITS storage keeps the original
  * order, so the box color state must come first. */
@@ -349,8 +349,8 @@ static XglPacket *Pkt;
  * corners of pos (x, y, width, height) go out as UV and XYZ pairs with the
  * screen origin offset and z = 0x80. */
 static void MakeSprite(const struct SpriteTex *tex, const struct SpriteRect *pos) {
-    Ov11GifTag tex_tag = spriteTextureGifTag;
-    Ov11GifTag prim_tag = spritePrimGifTag;
+    Ov11GifTag tex_tag = x1_spriteTextureGifTag;
+    Ov11GifTag prim_tag = x1_spritePrimGifTag;
     int u0 = tex->u + 1;
     int v0 = tex->v + 1;
     int du = tex->w - 1;
@@ -408,7 +408,7 @@ static void MakeSprite(const struct SpriteTex *tex, const struct SpriteRect *pos
  * 5 and 6 put arg in the upper word; the other modes use a fixed value, and
  * the default writes 0. */
 static void SetDrawStatus(int mode, int arg) {
-    Ov11GifTag tag = drawStatusGifTag;
+    Ov11GifTag tag = x1_drawStatusGifTag;
 
     sceVif1PkCnt(Pkt, 0);
     sceVif1PkOpenDirectCode(Pkt, 0);
@@ -432,7 +432,7 @@ static void SetDrawStatus(int mode, int arg) {
 
 /* Writes the GS TEST_1 register with the given value. */
 static void SetTest(int value) {
-    Ov11GifTag tag = setTestGifTag;
+    Ov11GifTag tag = x1_setTestGifTag;
     sceVif1PkCnt(Pkt, 0);
     sceVif1PkOpenDirectCode(Pkt, 0);
     sceVif1PkOpenGifTag(Pkt, tag.quad);
@@ -442,7 +442,7 @@ static void SetTest(int value) {
 }
 
 static void SetRegAD(XglPacket *packet, int reg, int value) {
-    Ov11GifTag tag = setRegisterGifTag;
+    Ov11GifTag tag = x1_setRegisterGifTag;
     sceVif1PkCnt(packet, 0);
     sceVif1PkOpenDirectCode(packet, 0);
     sceVif1PkOpenGifTag(packet, tag.quad);
@@ -489,7 +489,7 @@ static short real51array[SLOT_REEL_CELLS];
 static short real52array[SLOT_REEL_CELLS];
 static short real53array[SLOT_REEL_CELLS];
 
-static struct CasinoSaveWork *SaveWork = (struct CasinoSaveWork *)(SaveData + 0x15190);
+static struct CasinoSaveWork *SaveWork = (struct CasinoSaveWork *)(x1_SaveData + 0x15190);
 static short real01array[SLOT_REEL_CELLS];
 static short real02array[SLOT_REEL_CELLS];
 static short real03array[SLOT_REEL_CELLS];
@@ -559,7 +559,7 @@ static void MakeBoxPos(int x, int y, int width, int height) {
 
 /* Draws a filled box at (x, y) as a GS packet, colored by BoxRGBA. */
 static void DrawNonTextureBox(XglPacket *packet, int x, int y, int width, int height) {
-    Ov11GifTag tag = nonTextureBoxGifTag;
+    Ov11GifTag tag = x1_nonTextureBoxGifTag;
     u64 *pos;
     short *color;
     int count;
@@ -631,8 +631,8 @@ static const char soundRequestFormat[] = "Sound Req = SE_%.3d:Sound num = %x\n";
 static void RES_SoundEffect(int soundId) {
     int soundEffectId = ResData->sound_effect_id[soundId];
 
-    dprintf(soundRequestFormat, soundId, soundEffectId);
-    xglSoundEffectNormalID(soundEffectId, 0);
+    x1_dprintf(soundRequestFormat, soundId, soundEffectId);
+    x1_xglSoundEffectNormalID(soundEffectId, 0);
 }
 
 static const char soundStopRequestFormat[] = "Sound Req = SE_%.3d:Sound Stop num = %x\n";
@@ -640,8 +640,8 @@ static const char soundStopRequestFormat[] = "Sound Req = SE_%.3d:Sound Stop num
 static void RES_SoundEffectStop(int soundId) {
     int soundEffectId = ResData->sound_effect_id[soundId];
 
-    dprintf(soundStopRequestFormat, soundId, soundEffectId);
-    xglSoundEffectStopDirect(soundEffectId);
+    x1_dprintf(soundStopRequestFormat, soundId, soundEffectId);
+    x1_xglSoundEffectStopDirect(soundEffectId);
 }
 
 /* Loads the casino resource table (CASINO.res) into CASINO_RES_BUFFER and
@@ -649,7 +649,7 @@ static void RES_SoundEffectStop(int soundId) {
 static const char casinoResPath[] = "data\\tanaka\\CASINO.res";
 
 static void RES_Load(void) {
-    xglCdReadFile(casinoResPath, CASINO_RES_BUFFER, 0, 0);
+    x1_xglCdReadFile(casinoResPath, CASINO_RES_BUFFER, 0, 0);
     ResData = CASINO_RES_BUFFER;
 }
 
@@ -664,7 +664,7 @@ static int AddCoin(int amount) {
     total = save->coin_balance + amount;
     if (total > CASINO_COIN_MAX) {
         excess = total - CASINO_COIN_MAX;
-        dataMoneyBoxInc(excess * 8);
+        x1_dataMoneyBoxInc(excess * 8);
         amount -= excess;
     }
     save = SaveWork;
@@ -738,21 +738,21 @@ static void SlRealDraw(void) {
  * decfont, right-aligned at x and moving left. A negative digits count
  * means as many digits as value needs (at most 11, found by comparing
  * against powers of ten); zero digits still draws one zero. */
-static void decprint(int value, int digits, int x, int y) {
+static void decprint(int value, int x1_digits, int x, int y) {
     struct SpriteRect rect;
     double number;
     unsigned long long power;
     int i;
 
-    if (digits < 0) {
-        digits = 0;
+    if (x1_digits < 0) {
+        x1_digits = 0;
         while (1) {
-            if (digits < 11) {
+            if (x1_digits < 11) {
                 number = (double)value;
-                if (dpcmp(number, pow(DOUBLE_TEN, litodp(digits))) < 0) {
+                if (dpcmp(number, pow(DOUBLE_TEN, litodp(x1_digits))) < 0) {
                     break;
                 }
-                digits++;
+                x1_digits++;
             } else {
                 break;
             }
@@ -760,8 +760,8 @@ static void decprint(int value, int digits, int x, int y) {
     }
     rect.w = 16;
     rect.h = 24;
-    if (digits > 0) {
-        for (i = 0; i < digits;) {
+    if (x1_digits > 0) {
+        for (i = 0; i < x1_digits;) {
             rect.x = x - i * 16;
             rect.y = y;
             power = pow(DOUBLE_TEN, litodp(i++));
@@ -786,7 +786,7 @@ static void SlCashPrint(void) {
 /* Slot: prints the five per-line pay amounts with decprint at five fixed
  * screen positions (a 20-byte position table copied to the stack). */
 static void pay_print(XglPacket *packet) {
-    struct PayLayout layout = linePayPositionTable;
+    struct PayLayout layout = x1_linePayPositionTable;
     int i;
 
     for (i = 0; i < 5; i++) {
@@ -894,25 +894,25 @@ static void SlDecPrintSmall(int x, int y, int w, int value) {
     struct SpriteRect rect;
     double number;
     unsigned long long power;
-    int digits;
+    int x1_digits;
     int i;
 
-    digits = 0;
+    x1_digits = 0;
     while (1) {
-        if (digits < 11) {
+        if (x1_digits < 11) {
             number = (double)value;
-            if (dpcmp(number, pow(DOUBLE_TEN, litodp(digits))) < 0) {
+            if (dpcmp(number, pow(DOUBLE_TEN, litodp(x1_digits))) < 0) {
                 break;
             }
-            digits++;
+            x1_digits++;
         } else {
             break;
         }
     }
     rect.w = 12;
     rect.h = 16;
-    if (digits > 0) {
-        for (i = 0; i < digits;) {
+    if (x1_digits > 0) {
+        for (i = 0; i < x1_digits;) {
             rect.x = x - i * w;
             rect.y = y;
             power = pow(DOUBLE_TEN, litodp(i++));
@@ -949,17 +949,17 @@ static void SlRateTableDraw(void) {
     rect.x = pos_10[i][0];
     rect.w = 0x1C;
     MakeSprite(&PicTable[i], &rect);
-    rect = rateTableOption1UpperRect;
+    rect = x1_rateTableOption1UpperRect;
     MakeSprite(&OptionText[1], &rect);
-    rect = rateTableOption1MiddleRect;
+    rect = x1_rateTableOption1MiddleRect;
     MakeSprite(&OptionText[1], &rect);
-    rect = rateTableOption1LowerRect;
+    rect = x1_rateTableOption1LowerRect;
     MakeSprite(&OptionText[1], &rect);
-    rect = rateTableOption2Rect;
+    rect = x1_rateTableOption2Rect;
     MakeSprite(&OptionText[2], &rect);
-    rect = rateTableOption3Rect;
+    rect = x1_rateTableOption3Rect;
     MakeSprite(&OptionText[3], &rect);
-    rect = rateTableOption4Rect;
+    rect = x1_rateTableOption4Rect;
     MakeSprite(&OptionText[4], &rect);
     for (i = 0; i < 6; i++) {
         if (Gwork.slot.double_pay != 0) {
@@ -1030,7 +1030,7 @@ static void SlResultDraw(void) {
             y += 0x14;
         }
     }
-    rect = resultTotalLabelRect;
+    rect = x1_resultTotalLabelRect;
     MakeSprite(&Total_14, &rect);
     SlDecPrintSmall(0x119, 0x19D, 0xC, total);
     /* Clear the 3x3 grid flags, then mark the cells of each winning line. */
@@ -1082,22 +1082,22 @@ static void SlModePrint(void) {
     struct SpriteRect bar;
 
     if (Gwork.slot.double_pay != 0 && Gwork.slot.bonus == 0) {
-        rect = bonusBannerRect;
+        rect = x1_bonusBannerRect;
         MakeSprite(&Text_17[1], &rect);
     }
     if (Gwork.slot.bonus != 0) {
-        rect = bonusBannerRect;
+        rect = x1_bonusBannerRect;
         MakeSprite(&Text_17[2], &rect);
     }
     if (Gwork.slot.bonus == 0 && Gwork.slot.double_pay == 0) {
-        rect = bonusIdleBannerRect;
+        rect = x1_bonusIdleBannerRect;
         MakeSprite(&Text_17[0], &rect);
     } else {
         float elapsed;
 
-        rect = bonusTimeBarFrameRect;
+        rect = x1_bonusTimeBarFrameRect;
         MakeSprite(&Bar_18, &rect);
-        bar = bonusTimeBarRect;
+        bar = x1_bonusTimeBarRect;
         elapsed = Gwork.slot.bonus_time;
         elapsed = 180.0f * (elapsed / RES_GetBonusTime());
         bar.w = (int)elapsed;
@@ -1129,14 +1129,14 @@ static void point_control(XglPacket *packet) {
     case 0: SlGuidPrint(Gwork.slot.guide); break;
     case 1:
         SlGuidPrint(Gwork.slot.pointer + 5);
-        if (PadData.canonical.half_2a & PAD_RIGHT) {
+        if (x1_PadData.canonical.half_2a & PAD_RIGHT) {
             Gwork.slot.pointer = Gwork.slot.pointer + 1;
             if (Gwork.slot.pointer >= 3) {
                 Gwork.slot.pointer = 0;
             }
             RES_SoundEffect(CASINO_SE_SLOT_POINTER_RIGHT);
         }
-        if (PadData.canonical.half_2a & PAD_LEFT) {
+        if (x1_PadData.canonical.half_2a & PAD_LEFT) {
             Gwork.slot.pointer = Gwork.slot.pointer - 1;
             if (Gwork.slot.pointer < 0) {
                 Gwork.slot.pointer = 2;
@@ -1174,10 +1174,10 @@ static void SlBgDraw(XglPacket *packet) {
  * total stays below the coin balance; any other button toggles the help
  * flag. line_pay is each step times the stake chosen by the menu level. */
 static void SlCoinEntry(void) {
-    struct StakeSteps steps = lineStakeStepTable;
+    struct StakeSteps steps = x1_lineStakeStepTable;
     int i;
 
-    if (PadData.canonical.half_2a & PAD_UP) {
+    if (x1_PadData.canonical.half_2a & PAD_UP) {
         Gwork.slot.guide = Gwork.slot.guide - 1;
         Gwork.slot.help = 0;
         if (Gwork.slot.guide < 0) {
@@ -1185,7 +1185,7 @@ static void SlCoinEntry(void) {
         }
         RES_SoundEffect(CASINO_SE_SLOT_LINE_UP);
     }
-    if (PadData.canonical.half_2a & PAD_DOWN) {
+    if (x1_PadData.canonical.half_2a & PAD_DOWN) {
         Gwork.slot.guide = Gwork.slot.guide + 1;
         Gwork.slot.help = 0;
         if (Gwork.slot.guide >= 5) {
@@ -1193,7 +1193,7 @@ static void SlCoinEntry(void) {
         }
         RES_SoundEffect(CASINO_SE_SLOT_LINE_DOWN);
     }
-    if (PadData.wide.repeat & PAD_RIGHT) {
+    if (x1_PadData.wide.repeat & PAD_RIGHT) {
         Gwork.slot.help = 0;
         if (Gwork.slot.line_bet[Gwork.slot.guide] < 3) {
             if (Gwork.slot.total_bet + steps.step[Gwork.slot.level] < SaveWork->coin_balance) {
@@ -1204,14 +1204,14 @@ static void SlCoinEntry(void) {
             }
         }
     }
-    if (PadData.wide.repeat & PAD_LEFT) {
+    if (x1_PadData.wide.repeat & PAD_LEFT) {
         Gwork.slot.help = 0;
         if (Gwork.slot.line_bet[Gwork.slot.guide] > 0) {
             Gwork.slot.line_bet[Gwork.slot.guide]--;
             RES_SoundEffect(CASINO_SE_SLOT_STAKE_DOWN);
         }
     }
-    if (PadData.canonical.half_2a &
+    if (x1_PadData.canonical.half_2a &
         (PAD_L2 | PAD_R2 | PAD_L1 | PAD_R1 | PAD_TRIANGLE | PAD_SQUARE | PAD_SELECT | PAD_START)) {
         if (Gwork.slot.help == 0) {
             Gwork.slot.help = 1;
@@ -1332,7 +1332,7 @@ static void SlLineCheck(void) {
     for (i = 0; i < 5; i++) {
         short *pic = Gwork.slot.line[i].pic;
 
-        dprintf(lineCheckFormat, i, pic[0], pic[1], pic[2]);
+        x1_dprintf(x1_lineCheckFormat, i, pic[0], pic[1], pic[2]);
     }
     /* Score each line that has a stake and keep the best kind. */
     best = 0;
@@ -1344,7 +1344,7 @@ static void SlLineCheck(void) {
             amount = ln->prize * Gwork.slot.line_pay[i];
             prize_kind = ln->kind;
             Gwork.slot.payout += amount;
-            dprintf(prizeCheckFormat, amount, prize_kind);
+            x1_dprintf(x1_prizeCheckFormat, amount, prize_kind);
             kind = ln->kind;
             if (kind == 1) {
                 if (best <= 0) {
@@ -1370,7 +1370,7 @@ static void SlLineCheck(void) {
             RES_SoundEffect(CASINO_SE_SLOT_WIN_NO_EVENT);
         }
     }
-    dprintf(paidCheckFormat, Gwork.slot.payout);
+    x1_dprintf(x1_paidCheckFormat, Gwork.slot.payout);
 }
 
 /* Runs the slot line evaluation and returns 1 when the payout is nonzero. */
@@ -1394,13 +1394,13 @@ static int paid_action(void) {
         inter_23 = 0;
         return 1;
     }
-    if (PadData.canonical.half_2a & PAD_CIRCLE) {
+    if (x1_PadData.canonical.half_2a & PAD_CIRCLE) {
         AddCoin(Gwork.slot.payout);
         Gwork.slot.payout = 0;
         RES_SoundEffectStop(CASINO_SE_SLOT_PAYOUT);
     }
     if (Gwork.slot.payout == 0) {
-        if (PadData.canonical.half_2a & PAD_CIRCLE) {
+        if (x1_PadData.canonical.half_2a & PAD_CIRCLE) {
             inter_23 = 0;
             return 1;
         }
@@ -1422,7 +1422,7 @@ static int paid_action(void) {
  * line_pay. A line that takes the total above the coin balance has its line_pay
  * and line_bet cleared. */
 static void linepay_check(void) {
-    struct W22LineIds ids = linePayCheckOrderTable;
+    struct W22LineIds ids = x1_linePayCheckOrderTable;
     char *root = (char *)&Gwork;
     char *score_root = root + 6;
     int cap = SaveWork->coin_balance;
@@ -1466,13 +1466,13 @@ static void slot_key(void) {
     pressed = 0;
     switch (Gwork.slot.state) {
     case SLOT_STATE_IDLE:
-        if (PadData.canonical.half_2a & PAD_CROSS) {
+        if (x1_PadData.canonical.half_2a & PAD_CROSS) {
             RES_SoundEffect(CASINO_SE_SLOT_LEAVE);
             GameModeChange(CASINO_MENU);
             break;
         }
         SlCoinEntry();
-        if ((PadData.canonical.half_2a & PAD_CIRCLE) && Gwork.slot.total_bet > 0) {
+        if ((x1_PadData.canonical.half_2a & PAD_CIRCLE) && Gwork.slot.total_bet > 0) {
             Gwork.slot.help = 0;
             Gwork.slot.pointer = 0;
             for (i = 0; i < 3; i++) {
@@ -1487,7 +1487,7 @@ static void slot_key(void) {
         for (i = 0; i < 3; i++) {
             switch (Gwork.slot.reel_state[i]) {
             case SLOT_REEL_SPINNING:
-                if (Gwork.slot.pointer == i && (PadData.canonical.half_2a & PAD_CIRCLE)) {
+                if (Gwork.slot.pointer == i && (x1_PadData.canonical.half_2a & PAD_CIRCLE)) {
                     Gwork.slot.reel_state[i] = SLOT_REEL_STOPPING;
                     Gwork.slot.stop_travel[i] = 0;
                     RES_SoundEffect(CASINO_SE_SLOT_REEL_STOP);
@@ -1508,7 +1508,7 @@ static void slot_key(void) {
                 Gwork.slot.reel_pos[i] += 0x10;
                 break;
             case SLOT_REEL_STOPPED:
-                if ((PadData.canonical.half_2a & PAD_CIRCLE) && Gwork.slot.pointer == i) {
+                if ((x1_PadData.canonical.half_2a & PAD_CIRCLE) && Gwork.slot.pointer == i) {
                     RES_SoundEffect(CASINO_SE_SLOT_STOP_IGNORED);
                 }
                 stopped++;
@@ -1550,14 +1550,14 @@ static int SlPrizeEffect(int kind) {
     /* Steps the prize banner through the state in mode_24. */
     switch (mode_24) {
     case 0:
-        tex_28 = prizeEffectTexDefault;
+        tex_28 = x1_prizeEffectTexDefault;
         switch (kind) {
         case 1: tex_28.v = 0x40; break;
         case 2: tex_28.v = 0xC0; break;
         case 3: tex_28.v = 0x80; break;
         case 4: tex_28.v = 0; break;
         }
-        rect_29 = prizeEffectRectDefault;
+        rect_29 = x1_prizeEffectRectDefault;
         count_25 = 0;
         dx_26 = -0x20;
         dy_27 = 0;
@@ -1616,11 +1616,11 @@ static int SlPrizeEffect(int kind) {
         break;
     }
     SetDrawStatus(1, 0);
-    xglPacketTextureTrans(SLOT_W1_TEX_BUFFER);
+    x1_xglPacketTextureTrans(SLOT_W1_TEX_BUFFER);
     SetRegAD(Pkt, SCE_GS_TEXFLUSH, 0);
     MakeSprite(&tex_28, &rect_29);
     SetDrawStatus(3, 0);
-    xglPacketTextureTrans(BASE_TEX_BUFFER);
+    x1_xglPacketTextureTrans(BASE_TEX_BUFFER);
     SetRegAD(Pkt, SCE_GS_TEXFLUSH, 0);
     return 1;
 }
@@ -1699,7 +1699,7 @@ static int SlChangeRealEffect(int bonus) {
                 Gwork.slot.row = 0;
             } else {
                 for (;;) {
-                    number = xglSRand() % 5 + 1;
+                    number = x1_xglSRand() % 5 + 1;
                     if (number != Gwork.slot.row) {
                         Gwork.slot.row = number;
                         break;
@@ -1801,11 +1801,11 @@ static int SlEvent(int event) {
 /* Slot help screen: uploads the help texture (SLOT_HELP_TEX_BUFFER) and draws
  * it as one sprite from the slotHelpTex descriptor and slotHelpRect rectangle. */
 static void SlHelpMode(void) {
-    struct SpriteTex tex = slotHelpTex;
-    struct SpriteRect rect = slotHelpRect;
+    struct SpriteTex tex = x1_slotHelpTex;
+    struct SpriteRect rect = x1_slotHelpRect;
 
     SetDrawStatus(1, 0);
-    xglPacketTextureTrans(SLOT_HELP_TEX_BUFFER);
+    x1_xglPacketTextureTrans(SLOT_HELP_TEX_BUFFER);
     SetRegAD(Pkt, SCE_GS_TEXFLUSH, 0);
     MakeSprite(&tex, &rect);
 }
@@ -1817,17 +1817,17 @@ static void SlHelpMode(void) {
  * the result). Then runs SlEvent on Gwork.slot.event and, when it returns 0,
  * slot_key, and shows the help screen when Gwork.slot.help is 1. */
 static void slot_main(void) {
-    Pkt = xglPacketGetCurrent();
-    xglPacketTextureTrans(BASE_TEX_BUFFER);
+    Pkt = x1_xglPacketGetCurrent();
+    x1_xglPacketTextureTrans(BASE_TEX_BUFFER);
     SetRegAD(Pkt, SCE_GS_TEXFLUSH, 0);
     SlRealDraw();
     SlCashPrint();
     pay_print(Pkt);
     total_pay_print(Pkt);
-    xglPacketTextureTrans(SLOT_1_TEX_BUFFER);
+    x1_xglPacketTextureTrans(SLOT_1_TEX_BUFFER);
     SetRegAD(Pkt, SCE_GS_TEXFLUSH, 0);
     SlBgDraw(Pkt);
-    xglPacketTextureTrans(BASE_TEX_BUFFER);
+    x1_xglPacketTextureTrans(BASE_TEX_BUFFER);
     SetRegAD(Pkt, SCE_GS_TEXFLUSH, 0);
     SpinBtnPrint();
     SlStopBtnPrint();
@@ -1856,17 +1856,17 @@ static const char slotW1TexturePath[] = "data\\tanaka\\w1.xtx";
 static const char slotHelpTexturePath[] = "data\\tanaka\\help_all.xtx";
 
 static void init_slot(void) {
-    xglCdReadFile(slot1TexturePath, SLOT_1_TEX_BUFFER, 0, 0);
-    xglCdReadFile(slot2TexturePath, SLOT_2_TEX_BUFFER, 0, 0);
-    xglCdReadFile(baseTexturePath, BASE_TEX_BUFFER, 0, 0);
-    xglCdReadFile(slotW1TexturePath, SLOT_W1_TEX_BUFFER, 0, 0);
-    xglCdReadFile(slotHelpTexturePath, SLOT_HELP_TEX_BUFFER, 0, 0);
+    x1_xglCdReadFile(slot1TexturePath, SLOT_1_TEX_BUFFER, 0, 0);
+    x1_xglCdReadFile(slot2TexturePath, SLOT_2_TEX_BUFFER, 0, 0);
+    x1_xglCdReadFile(baseTexturePath, BASE_TEX_BUFFER, 0, 0);
+    x1_xglCdReadFile(slotW1TexturePath, SLOT_W1_TEX_BUFFER, 0, 0);
+    x1_xglCdReadFile(slotHelpTexturePath, SLOT_HELP_TEX_BUFFER, 0, 0);
 }
 
 /* Draws the nine-game time bar. The time is capped at 900 and scales the bar
  * width up to 188 pixels. */
 static void NgTimePrint(int time) {
-    struct SpriteRect rect = ngTimeBarRect;
+    struct SpriteRect rect = x1_ngTimeBarRect;
     if (time > 900)
         time = 900;
     rect.w = (time * 47 * 4) / 900;
@@ -1964,7 +1964,7 @@ static void NgLamp(void) {
  * nine-game background sprite. */
 
 static void NineGameBG_Draw(void) {
-    xglPacketTextureTrans(SLOT_2_TEX_BUFFER);
+    x1_xglPacketTextureTrans(SLOT_2_TEX_BUFFER);
     SetRegAD(Pkt, SCE_GS_TEXFLUSH, 0);
     SetDrawStatus(3, 0);
     MakeSprite(&NineGameBG_Tex_43, &NineGameBG_Rect_44);
@@ -2196,7 +2196,7 @@ static void NgGame_GetsDown(void) {
 static void NgGame_Select(void) {
     int i;
 
-    if (PadData.canonical.half_2a & (PAD_DOWN | PAD_UP)) {
+    if (x1_PadData.canonical.half_2a & (PAD_DOWN | PAD_UP)) {
         Gwork.nine.flag = 0;
         RES_SoundEffect(0x2E);
         switch (Gwork.nine.mode) {
@@ -2204,7 +2204,7 @@ static void NgGame_Select(void) {
         case 10: Gwork.nine.mode = 9; break;
         }
     }
-    if (PadData.canonical.half_2a & PAD_CIRCLE) {
+    if (x1_PadData.canonical.half_2a & PAD_CIRCLE) {
         Gwork.nine.flag = 0;
         switch (Gwork.nine.mode) {
         case 9:
@@ -2222,7 +2222,7 @@ static void NgGame_Select(void) {
             break;
         }
     }
-    if (PadData.canonical.half_2a &
+    if (x1_PadData.canonical.half_2a &
         (PAD_START | PAD_SELECT | PAD_SQUARE | PAD_TRIANGLE | PAD_R1 | PAD_L1 | PAD_R2 | PAD_L2)) {
         if (Gwork.nine.flag == 0) {
             Gwork.nine.flag = 1;
@@ -2246,28 +2246,28 @@ enum NgCursorMove { NG_MOVE_LEFT, NG_MOVE_UP, NG_MOVE_RIGHT, NG_MOVE_DOWN };
 static void NgGame_Key(void) {
     struct NineGameReel *reel;
 
-    if (PadData.wide.repeat & PAD_LEFT) {
+    if (x1_PadData.wide.repeat & PAD_LEFT) {
         Gwork.nine.mode = ptmove_50[Gwork.nine.mode][NG_MOVE_LEFT];
         RES_SoundEffect(0x2E);
     }
-    if (PadData.wide.repeat & PAD_UP) {
+    if (x1_PadData.wide.repeat & PAD_UP) {
         Gwork.nine.mode = ptmove_50[Gwork.nine.mode][NG_MOVE_UP];
         RES_SoundEffect(0x2E);
     }
-    if (PadData.wide.repeat & PAD_RIGHT) {
+    if (x1_PadData.wide.repeat & PAD_RIGHT) {
         Gwork.nine.mode = ptmove_50[Gwork.nine.mode][NG_MOVE_RIGHT];
         RES_SoundEffect(0x2E);
     }
-    if (PadData.wide.repeat & PAD_DOWN) {
+    if (x1_PadData.wide.repeat & PAD_DOWN) {
         Gwork.nine.mode = ptmove_50[Gwork.nine.mode][NG_MOVE_DOWN];
         RES_SoundEffect(0x2E);
     }
     /* Cross jumps to the gets-down button; circle acts on the cursor. */
-    if (PadData.canonical.half_2a & PAD_CROSS) {
+    if (x1_PadData.canonical.half_2a & PAD_CROSS) {
         Gwork.nine.mode = 10;
         RES_SoundEffect(0x31);
     }
-    if (PadData.canonical.half_2a & PAD_CIRCLE) {
+    if (x1_PadData.canonical.half_2a & PAD_CIRCLE) {
         switch (Gwork.nine.mode) {
         case 0 ... 8:
             reel = &Gwork.nine.reel[Gwork.nine.mode];
@@ -2306,7 +2306,7 @@ static void NgGame_Paid(void) {
         se_51 = 1;
     }
     amount = Gwork.nine.payout;
-    if (PadData.canonical.half_2a & PAD_CIRCLE) {
+    if (x1_PadData.canonical.half_2a & PAD_CIRCLE) {
         AddCoin(amount);
         Gwork.nine.payout = 0;
     } else {
@@ -2318,13 +2318,13 @@ static void NgGame_Paid(void) {
 /* Nine-game help screen: two textured sprites from fixed
  * tables. */
 static void NgHelpMode(void) {
-    struct SpriteTex tex1 = ngHelpTopTex;
-    struct SpriteTex tex2 = ngHelpBottomTex;
-    struct SpriteRect rect1 = ngHelpTopRect;
-    struct SpriteRect rect2 = ngHelpBottomRect;
+    struct SpriteTex tex1 = x1_ngHelpTopTex;
+    struct SpriteTex tex2 = x1_ngHelpBottomTex;
+    struct SpriteRect rect1 = x1_ngHelpTopRect;
+    struct SpriteRect rect2 = x1_ngHelpBottomRect;
 
     SetDrawStatus(1, 0);
-    xglPacketTextureTrans(SLOT_HELP_TEX_BUFFER);
+    x1_xglPacketTextureTrans(SLOT_HELP_TEX_BUFFER);
     SetRegAD(Pkt, SCE_GS_TEXFLUSH, 0);
     MakeSprite(&tex1, &rect1);
     MakeSprite(&tex2, &rect2);
@@ -2337,12 +2337,12 @@ static void NgHelpMode(void) {
  * state 1 it counts time_left down and calls NgGame_GetsDown when it runs
  * out, and it shows the help screen when the flag is 1. */
 static void NineGameMain(void) {
-    Pkt = xglPacketGetCurrent();
-    xglPacketTextureTrans(BASE_TEX_BUFFER);
+    Pkt = x1_xglPacketGetCurrent();
+    x1_xglPacketTextureTrans(BASE_TEX_BUFFER);
     NgReal();
     NgPaidPrint();
     NineGameBG_Draw();
-    xglPacketTextureTrans(BASE_TEX_BUFFER);
+    x1_xglPacketTextureTrans(BASE_TEX_BUFFER);
     SetRegAD(Pkt, SCE_GS_TEXFLUSH, 0);
     NgLamp();
     NgSpinBtnPrint(-1);
@@ -2384,10 +2384,10 @@ static void init_ninegame(void) {
         Gwork.nine.reel[i].state = 1;
     }
     for (i = 0; i < 9; i++) {
-        number = xglSRand() % 20;
+        number = x1_xglSRand() % 20;
         for (j = 0; j < i; j++) {
             if (number == Gwork.nine.reel[j].number) {
-                number = xglSRand() % 20;
+                number = x1_xglSRand() % 20;
                 j = -1;
             }
         }
@@ -2403,25 +2403,25 @@ static void init_ninegame(void) {
  * from x = 472 (a single 0 for a value below 1). The digit count comes from
  * comparing value with the powers of ten. */
 static void PoMoneyPrint(int mode, int value) {
-    int digits = 0;
-    struct SpriteRect digit_rect = pokerMoneyDigitRect;
-    struct SpriteRect frame_rect = pokerMoneyFrameRect;
+    int x1_digits = 0;
+    struct SpriteRect digit_rect = x1_pokerMoneyDigitRect;
+    struct SpriteRect frame_rect = x1_pokerMoneyFrameRect;
     int i;
     unsigned long long scale;
     unsigned long long amount;
 
-    while (digits < 11) {
+    while (x1_digits < 11) {
         double amount_d = value;
-        if (dpcmp(amount_d, pow(10.0, litodp(digits))) >= 0) {
-            digits++;
+        if (dpcmp(amount_d, pow(10.0, litodp(x1_digits))) >= 0) {
+            x1_digits++;
         } else {
             break;
         }
     }
     SetDrawStatus(3, 0);
     MakeSprite(&waku_53[mode], &frame_rect);
-    if (digits > 0) {
-        for (i = 0; i < digits;) {
+    if (x1_digits > 0) {
+        for (i = 0; i < x1_digits;) {
             digit_rect.x = 472 - i * 16;
             scale = pow(10.0, litodp(i++));
             do {
@@ -2442,7 +2442,7 @@ static void PoMoneyPrint(int mode, int value) {
 static void PoCurDraw(short *pos) {
     struct SpriteRect *rect;
 
-    xglPacketTextureTrans(POKER_TABLE2_TEX_BUFFER);
+    x1_xglPacketTextureTrans(POKER_TABLE2_TEX_BUFFER);
     SetRegAD(Pkt, SCE_GS_TEXFLUSH, 0);
     rect = &rect_55;
     rect->h = 24;
@@ -2456,7 +2456,7 @@ static void PoCurDraw(short *pos) {
 /* Poker: draws a message window sized by the text length
  * (left cap, right cap, middle) and prints the message. */
 static void PoWindowMessage(const char *message, int length) {
-    struct SpriteRect rect = pokerWindowRect;
+    struct SpriteRect rect = x1_pokerWindowRect;
 
     SetDrawStatus(3, 0);
     SetTest(CASINO_TEST_DEPTH_GEQUAL);
@@ -2468,9 +2468,9 @@ static void PoWindowMessage(const char *message, int length) {
     rect.x = 24;
     rect.w = length * 9 + 4;
     MakeSprite(&tex_58, &rect);
-    xglFontPrint(0, 0, 0, pokerWindowFontControlFirst);
-    xglFontPrint(0, 0, 0, pokerWindowFontControlSecond);
-    xglFontPrint(24, 218, 0xFF00, message);
+    x1_xglFontPrint(0, 0, 0, x1_pokerWindowFontControlFirst);
+    x1_xglFontPrint(0, 0, 0, x1_pokerWindowFontControlSecond);
+    x1_xglFontPrint(24, 218, 0xFF00, message);
 }
 
 static short PoGetBase(int cardValue);
@@ -2484,20 +2484,20 @@ static int PoDialog(int type) {
     int limit;
     int selected;
 
-    xglPacketTextureTrans(POKER_TABLE2_TEX_BUFFER);
+    x1_xglPacketTextureTrans(POKER_TABLE2_TEX_BUFFER);
     SetRegAD(Pkt, SCE_GS_TEXFLUSH, 0);
     limit = 2;
     if (type != 0) {
         limit = 3;
     }
-    if (PadData.canonical.half_2a & PAD_UP) {
+    if (x1_PadData.canonical.half_2a & PAD_UP) {
         dialog_cur_67--;
         RES_SoundEffect(0x3C);
         if (dialog_cur_67 == 0) {
             dialog_cur_67 = limit;
         }
     }
-    if (PadData.canonical.half_2a & PAD_DOWN) {
+    if (x1_PadData.canonical.half_2a & PAD_DOWN) {
         RES_SoundEffect(0x3C);
         dialog_cur_67++;
         if (dialog_cur_67 == limit + 1) {
@@ -2514,13 +2514,13 @@ static int PoDialog(int type) {
         MakeSprite(&type1_tex_63, &type1_rect_64);
         PoCurDraw(type1_pos_66[dialog_cur_67 - 1]);
     }
-    if (PadData.canonical.half_2a & PAD_CIRCLE) {
+    if (x1_PadData.canonical.half_2a & PAD_CIRCLE) {
         RES_SoundEffect(0x3F);
         selected = dialog_cur_67;
         dialog_cur_67 = 1;
         return selected;
     }
-    if (PadData.canonical.half_2a & PAD_CROSS) {
+    if (x1_PadData.canonical.half_2a & PAD_CROSS) {
         RES_SoundEffect(0x40);
         dialog_cur_67 = 1;
         return -1;
@@ -2533,7 +2533,7 @@ static int PoDialog(int type) {
 
 static void PoBgDraw(void) {
     SetDrawStatus(3, 0);
-    xglPacketTextureTrans(POKER_TABLE1_TEX_BUFFER);
+    x1_xglPacketTextureTrans(POKER_TABLE1_TEX_BUFFER);
     SetRegAD(Pkt, SCE_GS_TEXFLUSH, 0);
     SetDrawStatus(3, 0);
     MakeSprite(&tex_68, &rect_69);
@@ -2551,7 +2551,7 @@ static void PoCardDraw(void) {
     SetDrawStatus(3, 0);
     SetTest(CASINO_TEST_DEPTH_GEQUAL);
     for (suit = 0; suit < 4; suit++) {
-        xglPacketTextureTrans(CardBuf_70[suit]);
+        x1_xglPacketTextureTrans(CardBuf_70[suit]);
         SetRegAD(Pkt, SCE_GS_TEXFLUSH, 0);
         for (slot = 0; slot < 5; slot++) {
             int card = Gwork.poker_deal.cards.hand[slot];
@@ -2574,7 +2574,7 @@ static int PoCardDrawAnime(void) {
     int i;
     int arrived;
 
-    xglPacketTextureTrans(POKER_SPADE_TEX_BUFFER);
+    x1_xglPacketTextureTrans(POKER_SPADE_TEX_BUFFER);
     SetRegAD(Pkt, SCE_GS_TEXFLUSH, 0);
     switch (status_73) {
     case 0:
@@ -2626,7 +2626,7 @@ static int PoBonusCardAnime(void) {
     int card;
     int blank;
 
-    xglPacketTextureTrans(POKER_SPADE_TEX_BUFFER);
+    x1_xglPacketTextureTrans(POKER_SPADE_TEX_BUFFER);
     SetRegAD(Pkt, SCE_GS_TEXFLUSH, 0);
     card = Gwork.poker_deal.bonus_round;
     switch (status_77) {
@@ -2674,7 +2674,7 @@ static void PoRateTableDraw(void) {
 static void PoBonusBGDraw(void) {
     int i;
 
-    xglPacketTextureTrans(POKER_TABLE2_TEX_BUFFER);
+    x1_xglPacketTextureTrans(POKER_TABLE2_TEX_BUFFER);
     SetRegAD(Pkt, SCE_GS_TEXFLUSH, 0);
     MakeSprite(&tex_85, &rect_86);
     if (cnt_82 < 8) {
@@ -2743,7 +2743,7 @@ static int PoShuffleCard(void) {
     /* Pick an unused card for slot i: random normally, fixed values in bonus mode. */
     for (;;) {
         if (Gwork.poker_deal.bonus_mode == 0) {
-            card = xglSRand() % 52;
+            card = x1_xglSRand() % 52;
         } else {
             switch (i) {
             case 0: card = 0; break;
@@ -2771,7 +2771,7 @@ static int PoShuffleCard(void) {
 static void PoSelectMarkDraw(void) {
     int i;
 
-    xglPacketTextureTrans(POKER_TABLE2_TEX_BUFFER);
+    x1_xglPacketTextureTrans(POKER_TABLE2_TEX_BUFFER);
     SetRegAD(Pkt, SCE_GS_TEXFLUSH, 0);
     SetDrawStatus(1, 0);
     for (i = 0; i < 5; i++) {
@@ -2786,38 +2786,38 @@ static void PoSelectMarkDraw(void) {
  * with wraparound and circle toggles the card's replace flag. In button
  * mode circle plays a sound, resets both and returns 1; otherwise 0. */
 static int PoKey(void) {
-    if (PadData.canonical.half_2a & PAD_UP) {
+    if (x1_PadData.canonical.half_2a & PAD_UP) {
         RES_SoundEffect(0x3E);
         mode_93 = 0;
     }
-    if (PadData.canonical.half_2a & PAD_DOWN) {
+    if (x1_PadData.canonical.half_2a & PAD_DOWN) {
         RES_SoundEffect(0x3E);
         mode_93 = 1;
     }
     if (mode_93 == 1) {
         PoCurDraw(chgpos_95);
-        if (PadData.canonical.half_2a & PAD_CIRCLE) {
+        if (x1_PadData.canonical.half_2a & PAD_CIRCLE) {
             RES_SoundEffect(0x37);
             cur_92 = 0;
             mode_93 = 0;
             return 1;
         }
     } else {
-        if (PadData.wide.repeat & PAD_RIGHT) {
+        if (x1_PadData.wide.repeat & PAD_RIGHT) {
             RES_SoundEffect(0x3E);
             cur_92++;
             if (cur_92 >= 5) {
                 cur_92 = 0;
             }
         }
-        if (PadData.wide.repeat & PAD_LEFT) {
+        if (x1_PadData.wide.repeat & PAD_LEFT) {
             RES_SoundEffect(0x3E);
             cur_92--;
             if (cur_92 < 0) {
                 cur_92 = 4;
             }
         }
-        if (PadData.canonical.half_2a & PAD_CIRCLE) {
+        if (x1_PadData.canonical.half_2a & PAD_CIRCLE) {
             RES_SoundEffect(0x37);
             if (Gwork.poker_deal.replace_selected[cur_92] == 0) {
                 Gwork.poker_deal.replace_selected[cur_92] = 1;
@@ -2960,9 +2960,9 @@ static void PoSortCard(void) {
         }
     }
     for (i = 0; i < 5; i++) {
-        dprintf(pokerSortedCardFormat, Gwork.poker_deal.sorted_hand[i]);
+        x1_dprintf(x1_pokerSortedCardFormat, Gwork.poker_deal.sorted_hand[i]);
     }
-    dprintf(debugNewlineText);
+    x1_dprintf(x1_debugNewlineText);
 }
 
 /* Poker: counts, over all ordered pairs of the five
@@ -2987,20 +2987,20 @@ static int PoMultiChk(void) {
             other = Gwork.poker_deal.sorted_hand[j];
             if (other == card + 13) {
                 matches++;
-                dprintf(pokerRankMatch1Text);
+                x1_dprintf(x1_pokerRankMatch1Text);
             }
             if (other == card + 26) {
                 matches++;
-                dprintf(pokerRankMatch2Text);
+                x1_dprintf(x1_pokerRankMatch2Text);
             }
             if (other == card + 39) {
                 matches++;
-                dprintf(pokerRankMatch3Text);
+                x1_dprintf(x1_pokerRankMatch3Text);
             }
         }
-        dprintf(pokerRankSeparatorText);
+        x1_dprintf(x1_pokerRankSeparatorText);
     }
-    dprintf(debugNewlineText);
+    x1_dprintf(x1_debugNewlineText);
     switch (matches) {
     case 6: return POKER_MULTI_FOUR_OF_A_KIND;
     case 4: return POKER_MULTI_FULL_HOUSE;
@@ -3040,7 +3040,7 @@ static const char pokerOnePairDebugText[16] = "\xA5\xEF\xA5\xF3\xA5\xDA\xA5\xA2\
 
 static int PoChk1(void) {
     if (PoMultiChk() == POKER_MULTI_ONE_PAIR) {
-        dprintf(pokerOnePairDebugText);
+        x1_dprintf(pokerOnePairDebugText);
         return POKER_HAND_ONE_PAIR;
     }
     return 0;
@@ -3053,7 +3053,7 @@ static const char pokerTwoPairDebugText[16] = "\xA5\xC4\xA1\xBC\xA5\xDA\xA5\xA2\
 
 static int PoChk2(void) {
     if (PoMultiChk() == POKER_MULTI_TWO_PAIR) {
-        dprintf(pokerTwoPairDebugText);
+        x1_dprintf(pokerTwoPairDebugText);
         return POKER_HAND_TWO_PAIR;
     }
     return 0;
@@ -3066,7 +3066,7 @@ static const char pokerThreeOfAKindDebugText[16] = "\xA5\xB9\xA5\xEA\xA1\xBC\xA5
 
 static int PoChk3(void) {
     if (PoMultiChk() == POKER_MULTI_THREE_OF_A_KIND) {
-        dprintf(pokerThreeOfAKindDebugText);
+        x1_dprintf(pokerThreeOfAKindDebugText);
         return POKER_HAND_THREE_OF_A_KIND;
     }
     return 0;
@@ -3095,7 +3095,7 @@ static int PoChk4(void) {
         }
     }
     if (diff[1] == diff[0] + 1 && diff[2] == diff[0] + 2 && diff[3] == diff[0] + 3 && diff[4] == diff[0] + 4) {
-        dprintf(pokerStraightDebugText);
+        x1_dprintf(x1_pokerStraightDebugText);
         return POKER_HAND_STRAIGHT;
     }
     return 0;
@@ -3111,7 +3111,7 @@ static int PoChk5(void) {
     int category = PoFlushChk();
 
     if (category != 0) {
-        dprintf(pokerFlushDebugText);
+        x1_dprintf(pokerFlushDebugText);
         category = POKER_HAND_FLUSH;
     }
     return category;
@@ -3124,7 +3124,7 @@ static const char pokerFullHouseDebugText[16] = "\xA5\xD5\xA5\xEB\xA5\xCF\xA5\xA
 
 static int PoChk6(void) {
     if (PoMultiChk() == POKER_MULTI_FULL_HOUSE) {
-        dprintf(pokerFullHouseDebugText);
+        x1_dprintf(pokerFullHouseDebugText);
         return POKER_HAND_FULL_HOUSE;
     }
     return 0;
@@ -3137,7 +3137,7 @@ static const char pokerFourOfAKindDebugText[16] = "\xA5\xD5\xA5\xA9\xA1\xBC\xA5\
 
 static int PoChk7(void) {
     if (PoMultiChk() == POKER_MULTI_FOUR_OF_A_KIND) {
-        dprintf(pokerFourOfAKindDebugText);
+        x1_dprintf(pokerFourOfAKindDebugText);
         return POKER_HAND_FOUR_OF_A_KIND;
     }
     return 0;
@@ -3162,7 +3162,7 @@ static int PoChk8(void) {
         return 0;
     }
     if (hand->sorted_hand[4] == first + 4) {
-        dprintf(pokerStraightFlushDebugText);
+        x1_dprintf(pokerStraightFlushDebugText);
         return POKER_HAND_STRAIGHT_FLUSH;
     }
     return 0;
@@ -3190,7 +3190,7 @@ static int PoChk9(void) {
     if (base == PoGetBase(PoGetBase(base))) {
         if (hand->sorted_hand[1] == base + 9 && hand->sorted_hand[2] == base + 0xA &&
             hand->sorted_hand[3] == base + 0xB && hand->sorted_hand[4] == base + 0xC) {
-            dprintf(pokerRoyalStraightFlushDebugText);
+            x1_dprintf(pokerRoyalStraightFlushDebugText);
             return POKER_HAND_ROYAL_STRAIGHT_FLUSH;
         }
     }
@@ -3251,7 +3251,7 @@ static int PoCardCheck(void) {
         RES_SoundEffect(CASINO_SE_POKER_NO_WIN);
     }
 
-    dprintf(pokerResultFormat, category);
+    x1_dprintf(pokerResultFormat, category);
     return category;
 }
 
@@ -3279,19 +3279,19 @@ static void PoSeqChange(int sequenceState) {
  * array (a bare array cannot be copied by value in C). */
 
 static void PokerReadyMes(void) {
-    PokerReadyMessageTable readyMessage = pokerReadyTexts;
-    PokerReadyWidthTable readyWidth = pokerReadyWidthTable;
+    PokerReadyMessageTable readyMessage = x1_pokerReadyTexts;
+    PokerReadyWidthTable readyWidth = x1_pokerReadyWidthTable;
 
     PoWindowMessage(readyMessage.text[Gwork.modes.level], readyWidth.width[Gwork.modes.level]);
 }
 
-const PokerReadyMessageTable pokerReadyTexts = {{
-    pokerPlay5CoinsText,
-    pokerPlay10CoinsText,
-    pokerPlay30CoinsText,
-    pokerPlay100CoinsText,
+const PokerReadyMessageTable x1_pokerReadyTexts = {{
+    x1_pokerPlay5CoinsText,
+    x1_pokerPlay10CoinsText,
+    x1_pokerPlay30CoinsText,
+    x1_pokerPlay100CoinsText,
 }};
-const PokerReadyWidthTable pokerReadyWidthTable = {{29, 30, 30, 31}};
+const PokerReadyWidthTable x1_pokerReadyWidthTable = {{29, 30, 30, 31}};
 
 /* Poker main loop, one call per frame, switching on Gwork.poker_deal.seq
  * (enum PokerSeq):
@@ -3325,9 +3325,9 @@ static void PokerMain(void) {
     int previous_rank;
     int current_rank;
 
-    Pkt = xglPacketGetCurrent();
+    Pkt = x1_xglPacketGetCurrent();
     PoBgDraw();
-    xglPacketTextureTrans(POKER_TABLE2_TEX_BUFFER);
+    x1_xglPacketTextureTrans(POKER_TABLE2_TEX_BUFFER);
     SetRegAD(Pkt, SCE_GS_TEXFLUSH, 0);
     switch (Gwork.poker_deal.seq) {
     case POKER_SEQ_READY:
@@ -3359,11 +3359,11 @@ static void PokerMain(void) {
     case POKER_SEQ_NO_COINS:
         if (init_99 != 0) {
             PoCardDraw();
-            xglPacketTextureTrans(POKER_TABLE2_TEX_BUFFER);
+            x1_xglPacketTextureTrans(POKER_TABLE2_TEX_BUFFER);
             SetRegAD(Pkt, SCE_GS_TEXFLUSH, 0);
         }
-        PoWindowMessage(pokerNoMoreCoinsText, 0x18);
-        if (PadData.canonical.half_2a != 0) {
+        PoWindowMessage(x1_pokerNoMoreCoinsText, 0x18);
+        if (x1_PadData.canonical.half_2a != 0) {
             GameModeChange(CASINO_MENU);
             init_99 = 0;
             RES_SoundEffect(CASINO_SE_POKER_LEAVE);
@@ -3424,7 +3424,7 @@ static void PokerMain(void) {
         break;
     case POKER_SEQ_CONTINUE:
         Gwork.poker_deal.rates_hidden = 1;
-        PoWindowMessage(pokerContinueGameText, 10);
+        PoWindowMessage(x1_pokerContinueGameText, 10);
         sel = PoDialog(0);
         if (sel != 0) {
             if (sel == 1) {
@@ -3445,7 +3445,7 @@ static void PokerMain(void) {
         Gwork.poker_deal.rates_hidden = 1;
         PoRateTableDraw();
         PoResultLamp(Gwork.poker_deal.hand_rank - 1);
-        PoWindowMessage(pokerDoubleOrNothingText, 0x11);
+        PoWindowMessage(x1_pokerDoubleOrNothingText, 0x11);
         sel = PoDialog(0);
         if (sel != 0) {
             if (sel == 1) {
@@ -3511,7 +3511,7 @@ static void PokerMain(void) {
     case POKER_SEQ_BONUS_LOST:
         PoBonusBGDraw();
         PoCardDraw();
-        if (PadData.canonical.half_2a & PAD_CIRCLE) {
+        if (x1_PadData.canonical.half_2a & PAD_CIRCLE) {
             PoSeqChange(POKER_SEQ_READY);
         }
         break;
@@ -3541,7 +3541,7 @@ static void PokerMain(void) {
             PoResultLamp(Gwork.poker_deal.hand_rank - 1);
         }
         PoCardDraw();
-        if (PadData.canonical.half_2a & PAD_CIRCLE) {
+        if (x1_PadData.canonical.half_2a & PAD_CIRCLE) {
             AddCoin(Gwork.poker_deal.pot);
             PoSeqChange(POKER_SEQ_READY);
             Gwork.poker_deal.in_round = 0;
@@ -3570,7 +3570,7 @@ static void PokerMain(void) {
         break;
     }
     SetDrawStatus(3, 0);
-    xglPacketTextureTrans(POKER_TABLE2_TEX_BUFFER);
+    x1_xglPacketTextureTrans(POKER_TABLE2_TEX_BUFFER);
     SetRegAD(Pkt, SCE_GS_TEXFLUSH, 0);
     /* Rate table unless hidden, then the balance or the pot. */
     if (Gwork.poker_deal.rates_hidden == 0) {
@@ -3604,12 +3604,12 @@ static const char pokerTable1TexturePath[] = "data\\tanaka\\poker_1.xtx";
 static const char pokerTable2TexturePath[] = "data\\tanaka\\poker_2.xtx";
 
 static void PokerInit(void) {
-    xglCdReadFile(pokerSpadeTexturePath, POKER_SPADE_TEX_BUFFER, 0, 0);
-    xglCdReadFile(pokerCloverTexturePath, POKER_CLOVER_TEX_BUFFER, 0, 0);
-    xglCdReadFile(pokerHeartTexturePath, POKER_HEART_TEX_BUFFER, 0, 0);
-    xglCdReadFile(pokerDiamondTexturePath, POKER_DIA_TEX_BUFFER, 0, 0);
-    xglCdReadFile(pokerTable1TexturePath, POKER_TABLE1_TEX_BUFFER, 0, 0);
-    xglCdReadFile(pokerTable2TexturePath, POKER_TABLE2_TEX_BUFFER, 0, 0);
+    x1_xglCdReadFile(pokerSpadeTexturePath, POKER_SPADE_TEX_BUFFER, 0, 0);
+    x1_xglCdReadFile(pokerCloverTexturePath, POKER_CLOVER_TEX_BUFFER, 0, 0);
+    x1_xglCdReadFile(pokerHeartTexturePath, POKER_HEART_TEX_BUFFER, 0, 0);
+    x1_xglCdReadFile(pokerDiamondTexturePath, POKER_DIA_TEX_BUFFER, 0, 0);
+    x1_xglCdReadFile(pokerTable1TexturePath, POKER_TABLE1_TEX_BUFFER, 0, 0);
+    x1_xglCdReadFile(pokerTable2TexturePath, POKER_TABLE2_TEX_BUFFER, 0, 0);
 }
 
 /* Switches the casino to another game and resets that
@@ -3677,7 +3677,7 @@ static void sub_window(XglPacket *packet, int x, int y) {
 static int submenu_select(XglPacket *packet, int x, int y, int iconCount, const struct SpriteTex *icons,
                           int *selected) {
     struct SpriteRect rect;
-    struct SpriteRect cursor;
+    struct SpriteRect x1_cursor;
     const struct SpriteTex *icon;
     int cursor_y;
     int i;
@@ -3696,17 +3696,17 @@ static int submenu_select(XglPacket *packet, int x, int y, int iconCount, const 
         }
         MakeSprite(&icon[i], &rect);
     }
-    cursor.x = rect.x - 0x10;
-    cursor.y = cursor_y;
-    cursor.h = 0x10;
-    cursor.w = 0x10;
-    MakeSprite(&Cursor_Tex[anm_100 % 8], &cursor);
+    x1_cursor.x = rect.x - 0x10;
+    x1_cursor.y = cursor_y;
+    x1_cursor.h = 0x10;
+    x1_cursor.w = 0x10;
+    MakeSprite(&Cursor_Tex[anm_100 % 8], &x1_cursor);
     anm_100++;
-    if (PadData.wide.repeat & PAD_UP) {
+    if (x1_PadData.wide.repeat & PAD_UP) {
         (*selected)--;
         RES_SoundEffect(CASINO_SE_SUBMENU_UP);
     }
-    if (PadData.wide.repeat & PAD_DOWN) {
+    if (x1_PadData.wide.repeat & PAD_DOWN) {
         (*selected)++;
         RES_SoundEffect(CASINO_SE_SUBMENU_DOWN);
     }
@@ -3716,7 +3716,7 @@ static int submenu_select(XglPacket *packet, int x, int y, int iconCount, const 
     if (*selected < 0) {
         *selected = iconCount - 1;
     }
-    if (PadData.canonical.half_2a & PAD_CIRCLE) {
+    if (x1_PadData.canonical.half_2a & PAD_CIRCLE) {
         return 1;
     }
     return 0;
@@ -3744,34 +3744,34 @@ static int exchange_select(XglPacket *packet, int x, int y) {
 static int menu_mode(void) {
     XglPacket **slot = &Pkt;
 
-    *slot = xglPacketGetCurrent();
-    xglPacketTextureTrans(MENU_BG_TEX_BUFFER);
+    *slot = x1_xglPacketGetCurrent();
+    x1_xglPacketTextureTrans(MENU_BG_TEX_BUFFER);
     SetRegAD(Pkt, SCE_GS_TEXFLUSH, 0);
     SetDrawStatus(3, 0);
     SetTest(CASINO_TEST_DEPTH_GEQUAL);
     MakeSprite(&EntryBG_Tex, &EntryBG_Rect);
-    xglPacketTextureTrans(MENU_WINDOW_TEX_BUFFER);
+    x1_xglPacketTextureTrans(MENU_WINDOW_TEX_BUFFER);
     SetRegAD(Pkt, SCE_GS_TEXFLUSH, 0);
     /* State 0 moves the cursor; state 2 acts on the entry the cursor chose. */
     switch (menu_mode_103) {
     case 0:
-        if (PadData.canonical.half_2a & PAD_UP) {
+        if (x1_PadData.canonical.half_2a & PAD_UP) {
             curpos_101 = 0;
             RES_SoundEffect(CASINO_SE_MENU_UP);
         }
-        if (PadData.canonical.half_2a & PAD_LEFT) {
+        if (x1_PadData.canonical.half_2a & PAD_LEFT) {
             curpos_101 = 1;
             RES_SoundEffect(CASINO_SE_MENU_LEFT);
         }
-        if (PadData.canonical.half_2a & PAD_RIGHT) {
+        if (x1_PadData.canonical.half_2a & PAD_RIGHT) {
             curpos_101 = 2;
             RES_SoundEffect(CASINO_SE_MENU_RIGHT);
         }
-        if (PadData.canonical.half_2a & PAD_DOWN) {
+        if (x1_PadData.canonical.half_2a & PAD_DOWN) {
             curpos_101 = 3;
             RES_SoundEffect(CASINO_SE_MENU_DOWN);
         }
-        if (PadData.canonical.half_2a & PAD_CIRCLE) {
+        if (x1_PadData.canonical.half_2a & PAD_CIRCLE) {
             menu_mode_103 = 2;
             RES_SoundEffect(CASINO_SE_MENU_DECIDE);
         }
@@ -3814,7 +3814,7 @@ static int menu_mode(void) {
             break;
         case 3: return 1;
         }
-        if (PadData.canonical.half_2a & (PAD_LEFT | PAD_RIGHT | PAD_CROSS)) {
+        if (x1_PadData.canonical.half_2a & (PAD_LEFT | PAD_RIGHT | PAD_CROSS)) {
             RES_SoundEffect(CASINO_SE_MENU_CANCEL);
             menu_mode_103 = 0;
         }
@@ -3830,8 +3830,8 @@ static const char menuBackgroundTexturePath[] = "data\\tanaka\\BG.xtx";
 static const char menuWindowTexturePath[] = "data\\tanaka\\window.xtx";
 
 static void init_menu_mode(void) {
-    xglCdReadFile(menuBackgroundTexturePath, MENU_BG_TEX_BUFFER, 0, 0);
-    xglCdReadFile(menuWindowTexturePath, MENU_WINDOW_TEX_BUFFER, 0, 0);
+    x1_xglCdReadFile(menuBackgroundTexturePath, MENU_BG_TEX_BUFFER, 0, 0);
+    x1_xglCdReadFile(menuWindowTexturePath, MENU_WINDOW_TEX_BUFFER, 0, 0);
 
     Gwork.modes.level = 0;
     Gwork.modes.unknown_10 = 0;
@@ -3840,7 +3840,7 @@ static void init_menu_mode(void) {
 /* Loads the casino test-mode background texture. */
 
 static void init_test_mode(void) {
-    xglCdReadFile(baseTexturePath, TEST_MODE_BASE_TEX_BUFFER, 0, 0);
+    x1_xglCdReadFile(baseTexturePath, TEST_MODE_BASE_TEX_BUFFER, 0, 0);
 }
 
 /* Lazily loads the test-mode background texture on first entry (flg_104
@@ -3852,8 +3852,8 @@ static void test_mode(void) {
         init_test_mode();
         flg_104 = 1;
     }
-    Pkt = xglPacketGetCurrent();
-    xglPacketTextureTrans(TEST_MODE_BASE_TEX_BUFFER);
+    Pkt = x1_xglPacketGetCurrent();
+    x1_xglPacketTextureTrans(TEST_MODE_BASE_TEX_BUFFER);
     SetRegAD(Pkt, SCE_GS_TEXFLUSH, 0);
     SetDrawStatus(3, 0);
     MakeSprite(&BGTEST_Tex, &BGTEST_Rect);
@@ -3863,21 +3863,21 @@ static void test_mode(void) {
  * from tex_105, stepping left by 14 per digit; a nonzero flag adds the
  * eleventh sprite of the table, the one past the digits, 16 pixels right
  * of x. */
-static void DecPrint2(int value, int digits, int x, int y, int flag) {
+static void DecPrint2(int value, int x1_digits, int x, int y, int flag) {
     struct SpriteRect rect;
     double number;
     unsigned long long power;
     int i;
 
-    if (digits < 0) {
-        digits = 0;
+    if (x1_digits < 0) {
+        x1_digits = 0;
         while (1) {
-            if (digits < 11) {
+            if (x1_digits < 11) {
                 number = (double)value;
-                if (dpcmp(number, pow(DOUBLE_TEN, litodp(digits))) < 0) {
+                if (dpcmp(number, pow(DOUBLE_TEN, litodp(x1_digits))) < 0) {
                     break;
                 }
-                digits++;
+                x1_digits++;
             } else {
                 break;
             }
@@ -3885,8 +3885,8 @@ static void DecPrint2(int value, int digits, int x, int y, int flag) {
     }
     rect.w = 14;
     rect.h = 24;
-    if (digits > 0) {
-        for (i = 0; i < digits;) {
+    if (x1_digits > 0) {
+        for (i = 0; i < x1_digits;) {
             rect.x = x - i * 14;
             rect.y = y;
             power = pow(DOUBLE_TEN, litodp(i++));
@@ -3911,7 +3911,7 @@ static void DecPrint2(int value, int digits, int x, int y, int flag) {
 static void UtlCurPrint(int x, int y) {
     struct SpriteRect rect;
     int n;
-    xglPacketTextureTrans(MENU_WINDOW_TEX_BUFFER);
+    x1_xglPacketTextureTrans(MENU_WINDOW_TEX_BUFFER);
     SetRegAD(Pkt, SCE_GS_TEXFLUSH, 0);
     rect.h = 24;
     rect.w = 24;
@@ -3933,28 +3933,28 @@ static void UtlCurPrint(int x, int y) {
 static void coin_main(void) {
     int leave;
 
-    Pkt = xglPacketGetCurrent();
-    xglPacketTextureTrans(COIN_EXCHANGE_TEX_BUFFER);
+    Pkt = x1_xglPacketGetCurrent();
+    x1_xglPacketTextureTrans(COIN_EXCHANGE_TEX_BUFFER);
     SetRegAD(Pkt, SCE_GS_TEXFLUSH, 0);
     SetDrawStatus(3, 0);
     MakeSprite(&BG_Tex, &BG_Rect);
-    xglFontPrint(0, 0, 0xFF00, coinExchangeTitleFontControl);
-    xglFontPrint(0xD2, 0x20, 0xFF00, coinExchangeBuyCoinsText);
-    xglFontPrint(0, 0, 0xFF00, coinExchangeAfterTitleFontControl);
-    xglFontPrint(0, 0, 0xFF00, coinExchangeListFontControl);
-    xglFontPrint(0x104, 0x40, 0xFF00, RES_Coin_Info(0));
-    xglFontPrint(0x104, 0x58, 0xFF00, RES_Coin_Info(1));
-    xglFontPrint(0x104, 0x70, 0xFF00, RES_Coin_Info(2));
-    xglFontPrint(0x104, 0x88, 0xFF00, RES_Coin_Info(3));
-    xglFontPrint(0, 0, 0, coinExchangeExitFontControl);
-    xglFontPrint(0x19A, 0xD0, 0xFF00, coinExchangeExitText);
-    xglFontPrint(0, 0, 0xFF00, coinExchangeAfterExitFontControl);
+    x1_xglFontPrint(0, 0, 0xFF00, x1_coinExchangeTitleFontControl);
+    x1_xglFontPrint(0xD2, 0x20, 0xFF00, x1_coinExchangeBuyCoinsText);
+    x1_xglFontPrint(0, 0, 0xFF00, x1_coinExchangeAfterTitleFontControl);
+    x1_xglFontPrint(0, 0, 0xFF00, x1_coinExchangeListFontControl);
+    x1_xglFontPrint(0x104, 0x40, 0xFF00, RES_Coin_Info(0));
+    x1_xglFontPrint(0x104, 0x58, 0xFF00, RES_Coin_Info(1));
+    x1_xglFontPrint(0x104, 0x70, 0xFF00, RES_Coin_Info(2));
+    x1_xglFontPrint(0x104, 0x88, 0xFF00, RES_Coin_Info(3));
+    x1_xglFontPrint(0, 0, 0, x1_coinExchangeExitFontControl);
+    x1_xglFontPrint(0x19A, 0xD0, 0xFF00, x1_coinExchangeExitText);
+    x1_xglFontPrint(0, 0, 0xFF00, x1_coinExchangeAfterExitFontControl);
     /* Move the cursor over the five rows. */
-    if (PadData.wide.repeat & PAD_UP) {
+    if (x1_PadData.wide.repeat & PAD_UP) {
         RES_SoundEffect(CASINO_SE_EXCHANGE_UP);
         cur_108--;
     }
-    if (PadData.wide.repeat & PAD_DOWN) {
+    if (x1_PadData.wide.repeat & PAD_DOWN) {
         RES_SoundEffect(CASINO_SE_EXCHANGE_DOWN);
         cur_108++;
     }
@@ -3965,69 +3965,69 @@ static void coin_main(void) {
         cur_108 = 0;
     }
     leave = 0;
-    if (PadData.canonical.half_2a & PAD_CROSS) {
+    if (x1_PadData.canonical.half_2a & PAD_CROSS) {
         leave = 1;
     }
     /* Circle or R1 buys the selected row's coins; if the coin balance is already at the maximum, the money box is put
      * back. */
-    if (PadData.dword.words & (PAD_WORDS_PRESSED(PAD_CIRCLE) | PAD_WORDS_REPEAT(PAD_R1))) {
+    if (x1_PadData.dword.words & (PAD_WORDS_PRESSED(PAD_CIRCLE) | PAD_WORDS_REPEAT(PAD_R1))) {
         switch (cur_108) {
         case 0:
-            if (dataMoneyBoxDec(RES_Coin_Rate(0)) == 1) {
+            if (x1_dataMoneyBoxDec(RES_Coin_Rate(0)) == 1) {
                 if (SaveWork->coin_balance < CASINO_COIN_MAX) {
                     AddCoin(10);
                     RES_SoundEffect(CASINO_SE_EXCHANGE_BOUGHT);
                     break;
                 }
-                dataMoneyBoxInc(RES_Coin_Rate(0));
+                x1_dataMoneyBoxInc(RES_Coin_Rate(0));
             }
             RES_SoundEffect(CASINO_SE_EXCHANGE_REFUSED);
             break;
         case 1:
-            if (dataMoneyBoxDec(RES_Coin_Rate(1)) == 1) {
+            if (x1_dataMoneyBoxDec(RES_Coin_Rate(1)) == 1) {
                 if (SaveWork->coin_balance < CASINO_COIN_MAX) {
                     AddCoin(100);
                     RES_SoundEffect(CASINO_SE_EXCHANGE_BOUGHT);
                     break;
                 }
-                dataMoneyBoxInc(RES_Coin_Rate(1));
+                x1_dataMoneyBoxInc(RES_Coin_Rate(1));
             }
             RES_SoundEffect(CASINO_SE_EXCHANGE_REFUSED);
             break;
         case 2:
-            if (dataMoneyBoxDec(RES_Coin_Rate(2)) == 1) {
+            if (x1_dataMoneyBoxDec(RES_Coin_Rate(2)) == 1) {
                 if (SaveWork->coin_balance < CASINO_COIN_MAX) {
                     AddCoin(500);
                     RES_SoundEffect(CASINO_SE_EXCHANGE_BOUGHT);
                     break;
                 }
-                dataMoneyBoxInc(RES_Coin_Rate(2));
+                x1_dataMoneyBoxInc(RES_Coin_Rate(2));
             }
             RES_SoundEffect(CASINO_SE_EXCHANGE_REFUSED);
             break;
         case 3:
-            if (dataMoneyBoxDec(RES_Coin_Rate(3)) == 1) {
+            if (x1_dataMoneyBoxDec(RES_Coin_Rate(3)) == 1) {
                 if (SaveWork->coin_balance < CASINO_COIN_MAX) {
                     AddCoin(1000);
                     RES_SoundEffect(CASINO_SE_EXCHANGE_BOUGHT);
                     break;
                 }
-                dataMoneyBoxInc(RES_Coin_Rate(3));
+                x1_dataMoneyBoxInc(RES_Coin_Rate(3));
             }
             RES_SoundEffect(CASINO_SE_EXCHANGE_REFUSED);
             break;
         default:
-            if (PadData.canonical.half_2a & PAD_CIRCLE) {
+            if (x1_PadData.canonical.half_2a & PAD_CIRCLE) {
                 leave = 1;
             }
             break;
         }
     }
     UtlCurPrint(curpt_109[cur_108].x, curpt_109[cur_108].y);
-    xglPacketTextureTrans(MENU_WINDOW_TEX_BUFFER);
+    x1_xglPacketTextureTrans(MENU_WINDOW_TEX_BUFFER);
     SetRegAD(Pkt, SCE_GS_TEXFLUSH, 0);
     SetDrawStatus(6, 0x60);
-    DecPrint2(dataMoneyBoxChk(), -1, 0xE6, 0x104, 0);
+    DecPrint2(x1_dataMoneyBoxChk(), -1, 0xE6, 0x104, 0);
     DecPrint2(SaveWork->coin_balance, -1, 0x1D4, 0x104, 0);
     if (leave == 1) {
         cur_108 = 0;
@@ -4041,16 +4041,16 @@ static void coin_main(void) {
 static const char coinExchangeTexturePath[] = "data\\tanaka\\exchange2.xtx";
 
 static void init_coin(void) {
-    xglCdReadFile(baseTexturePath, BASE_TEX_BUFFER, 0, 0);
-    xglCdReadFile(coinExchangeTexturePath, COIN_EXCHANGE_TEX_BUFFER, 0, 0);
+    x1_xglCdReadFile(baseTexturePath, BASE_TEX_BUFFER, 0, 0);
+    x1_xglCdReadFile(coinExchangeTexturePath, COIN_EXCHANGE_TEX_BUFFER, 0, 0);
 }
 
 /* Loads the casino shop's exchange texture and the base background texture. */
 static const char shopExchangeTexturePath[] = "data\\tanaka\\exchange1.xtx";
 
 static void init_shop(void) {
-    xglCdReadFile(shopExchangeTexturePath, SHOP_EXCHANGE_TEX_BUFFER, 0, 0);
-    xglCdReadFile(baseTexturePath, BASE_TEX_BUFFER, 0, 0);
+    x1_xglCdReadFile(shopExchangeTexturePath, SHOP_EXCHANGE_TEX_BUFFER, 0, 0);
+    x1_xglCdReadFile(baseTexturePath, BASE_TEX_BUFFER, 0, 0);
 }
 
 /* Fills shpmenu_work with the indices of the enabled shop prizes and sets
@@ -4107,12 +4107,12 @@ static void init_shpmenu(void) {
             break;
         case 36:
         case 37:
-            if (xglFlagsGet1(115) == 1) {
+            if (x1_xglFlagsGet1(115) == 1) {
                 enabled = 1;
             }
             break;
         case 38:
-            if (xglFlagsGet1(301) == 1) {
+            if (x1_xglFlagsGet1(301) == 1) {
                 enabled = 1;
             }
             break;
@@ -4127,12 +4127,12 @@ static void init_shpmenu(void) {
         case 47:
         case 48:
         case 49:
-            if (xglFlagsGet1(389) == 1 && SaveWork->prize_bought[i] == 0) {
+            if (x1_xglFlagsGet1(389) == 1 && SaveWork->prize_bought[i] == 0) {
                 enabled = 1;
             }
             break;
         case 50:
-            if (xglFlagsGet1(391) == 1 && SaveWork->prize_bought[i] == 0) {
+            if (x1_xglFlagsGet1(391) == 1 && SaveWork->prize_bought[i] == 0) {
                 enabled = 1;
             }
             break;
@@ -4159,8 +4159,8 @@ static void shop_main(void) {
     int i;
     int *init;
 
-    Pkt = xglPacketGetCurrent();
-    xglPacketTextureTrans(SHOP_EXCHANGE_TEX_BUFFER);
+    Pkt = x1_xglPacketGetCurrent();
+    x1_xglPacketTextureTrans(SHOP_EXCHANGE_TEX_BUFFER);
     SetRegAD(Pkt, SCE_GS_TEXFLUSH, 0);
     {
         float current = *(float *)&Pkt;
@@ -4173,7 +4173,7 @@ static void shop_main(void) {
         *init = done;
     }
     MakeSprite(&BG_Tex, &BG_Rect);
-    xglPacketTextureTrans(MENU_WINDOW_TEX_BUFFER);
+    x1_xglPacketTextureTrans(MENU_WINDOW_TEX_BUFFER);
     SetRegAD(Pkt, SCE_GS_TEXFLUSH, 0);
     DecPrint2(SaveWork->coin_balance, -1, 468, 260, 0);
     if (*init == 0) {
@@ -4187,9 +4187,9 @@ static void shop_main(void) {
         do {
             if (i >= top_112 && shown != SHOP_PRIZE_COUNT) {
                 item = shpmenu_work[i];
-                xglFontPrint(0, 0, 0, fontModeControl);
-                xglFontPrint(0, 0, 0, shopItemNameFontControl);
-                xglFontPrint(240, shown * 24 + 32, 0xFF00, RES_ShopDataName(item));
+                x1_xglFontPrint(0, 0, 0, x1_fontModeControl);
+                x1_xglFontPrint(0, 0, 0, x1_shopItemNameFontControl);
+                x1_xglFontPrint(240, shown * 24 + 32, 0xFF00, RES_ShopDataName(item));
                 shown++;
             }
             i++;
@@ -4198,7 +4198,7 @@ static void shop_main(void) {
     SetDrawStatus(3, 0);
     UtlCurPrint(216, cur_111 * 24 + 34);
     /* Move the cursor, scrolling the list when it reaches the edge. */
-    if (PadData.wide.repeat & PAD_UP) {
+    if (x1_PadData.wide.repeat & PAD_UP) {
         RES_SoundEffect(19);
         if (cur_111 == 0) {
             top_112--;
@@ -4206,7 +4206,7 @@ static void shop_main(void) {
             cur_111--;
         }
     }
-    if (PadData.wide.repeat & PAD_DOWN) {
+    if (x1_PadData.wide.repeat & PAD_DOWN) {
         RES_SoundEffect(20);
         if (cur_111 + top_112 < MenuNum - 1 && cur_111 == SHOP_PRIZE_COUNT - 1) {
             top_112++;
@@ -4226,11 +4226,11 @@ static void shop_main(void) {
     prize = shpmenu_work[top_112 + cur_111];
     SetDrawStatus(0, 0);
     DecPrint2(RES_ShopDataCoin(prize), -1, 128, 260, 1);
-    xglFontPrint(0, 0, 0xFF00, fontModeControl);
-    xglFontPrint(0, 0, 0, infoFontControl);
-    xglFontPrint(32, 310, 0xFF00, RES_ShopDataInfo(prize));
+    x1_xglFontPrint(0, 0, 0xFF00, x1_fontModeControl);
+    x1_xglFontPrint(0, 0, 0, x1_infoFontControl);
+    x1_xglFontPrint(32, 310, 0xFF00, RES_ShopDataInfo(prize));
     /* Circle or R1 buys the selected prize when the balance covers its cost. */
-    if (PadData.dword.words & PAD_WORDS_REPEAT(PAD_CIRCLE | PAD_R1)) {
+    if (x1_PadData.dword.words & PAD_WORDS_REPEAT(PAD_CIRCLE | PAD_R1)) {
         if (RES_ShopDataCoin(prize) <= SaveWork->coin_balance) {
             SaveWork->coin_balance -= RES_ShopDataCoin(prize);
             if (prize >= 2 && prize <= 50) {
@@ -4242,30 +4242,30 @@ static void shop_main(void) {
             }
             switch (prize) {
             case 0:
-                if (dataItmBoxChk(1) == 99 && dataItmBoxChk(5) == 99 && dataItmBoxChk(10) == 99 &&
-                    dataItmBoxChk(12) == 99) {
+                if (x1_dataItmBoxChk(1) == 99 && x1_dataItmBoxChk(5) == 99 && x1_dataItmBoxChk(10) == 99 &&
+                    x1_dataItmBoxChk(12) == 99) {
                     RES_SoundEffect(CASINO_SE_SHOP_REFUSED);
                     SaveWork->coin_balance += RES_ShopDataCoin(prize);
                 } else {
                     RES_SoundEffect(CASINO_SE_SHOP_BOUGHT);
-                    dataItmBoxInc(1);
-                    dataItmBoxInc(5);
-                    dataItmBoxInc(10);
-                    dataItmBoxInc(12);
+                    x1_dataItmBoxInc(1);
+                    x1_dataItmBoxInc(5);
+                    x1_dataItmBoxInc(10);
+                    x1_dataItmBoxInc(12);
                 }
                 break;
             case 1:
-                if (dataItmBoxChk(16) == 99 && dataItmBoxChk(36) == 99) {
+                if (x1_dataItmBoxChk(16) == 99 && x1_dataItmBoxChk(36) == 99) {
                     RES_SoundEffect(CASINO_SE_SHOP_REFUSED);
                     SaveWork->coin_balance += RES_ShopDataCoin(prize);
                 } else {
-                    dataItmBoxInc(16);
-                    dataItmBoxInc(36);
+                    x1_dataItmBoxInc(16);
+                    x1_dataItmBoxInc(36);
                     RES_SoundEffect(CASINO_SE_SHOP_BOUGHT);
                 }
                 break;
             case 2:
-                if (dataAccBoxInc(100)) {
+                if (x1_dataAccBoxInc(100)) {
                     RES_SoundEffect(CASINO_SE_SHOP_BOUGHT);
                 } else {
                     RES_SoundEffect(CASINO_SE_SHOP_REFUSED);
@@ -4273,7 +4273,7 @@ static void shop_main(void) {
                 }
                 break;
             case 3:
-                if (dataAccBoxInc(109)) {
+                if (x1_dataAccBoxInc(109)) {
                     RES_SoundEffect(CASINO_SE_SHOP_BOUGHT);
                 } else {
                     RES_SoundEffect(CASINO_SE_SHOP_REFUSED);
@@ -4281,7 +4281,7 @@ static void shop_main(void) {
                 }
                 break;
             case 4:
-                if (dataItmBoxInc(11)) {
+                if (x1_dataItmBoxInc(11)) {
                     RES_SoundEffect(CASINO_SE_SHOP_BOUGHT);
                 } else {
                     RES_SoundEffect(CASINO_SE_SHOP_REFUSED);
@@ -4289,7 +4289,7 @@ static void shop_main(void) {
                 }
                 break;
             case 5:
-                if (dataItmBoxInc(18)) {
+                if (x1_dataItmBoxInc(18)) {
                     RES_SoundEffect(CASINO_SE_SHOP_BOUGHT);
                 } else {
                     RES_SoundEffect(CASINO_SE_SHOP_REFUSED);
@@ -4313,7 +4313,7 @@ static void shop_main(void) {
             case 50:
                 box_id = prize + 2;
             event:
-                if (dataEvtBoxInc(box_id)) {
+                if (x1_dataEvtBoxInc(box_id)) {
                     RES_SoundEffect(CASINO_SE_SHOP_BOUGHT);
                 } else {
                     RES_SoundEffect(CASINO_SE_SHOP_REFUSED);
@@ -4326,7 +4326,7 @@ static void shop_main(void) {
             RES_SoundEffect(CASINO_SE_SHOP_REFUSED);
         }
     }
-    if (PadData.canonical.half_2a & PAD_CROSS) {
+    if (x1_PadData.canonical.half_2a & PAD_CROSS) {
         top_112 = 0;
         cur_111 = 0;
         init_110 = 0;
@@ -4341,8 +4341,8 @@ static const char viewerDataViewerTexturePath[] = "data\\tanaka\\dataviewer.xtx"
 static const char viewerSampleTexturePath[] = "data\\tanaka\\sam.xtx";
 
 static void VW_Init(void) {
-    xglCdReadFile(viewerDataViewerTexturePath, VW_DATAVIEWER_TEX_BUFFER, 0, 0);
-    xglCdReadFile(viewerSampleTexturePath, VW_SAM_TEX_BUFFER, 0, 0);
+    x1_xglCdReadFile(viewerDataViewerTexturePath, VW_DATAVIEWER_TEX_BUFFER, 0, 0);
+    x1_xglCdReadFile(viewerSampleTexturePath, VW_SAM_TEX_BUFFER, 0, 0);
 }
 
 /* Start of Gwork.viewer.sample (word 114) and a zero count, for
@@ -4389,19 +4389,19 @@ static int VW_ViewModeInit(int index) {
     info = fileinfo[index];
     if (index != old_113) {
         if (info == 0) {
-            sprintf(path, viewerImageY1PathFormat, tanakaDirectoryPath, index + 1);
-            xglCdReadFile(path, VW_IMAGE_1_BUFFER, 0, 0);
-            sprintf(path, viewerImageY2PathFormat, tanakaDirectoryPath, index + 1);
-            xglCdReadFile(path, VW_IMAGE_2_BUFFER, 0, 0);
+            sprintf(path, x1_viewerImageY1PathFormat, x1_tanakaDirectoryPath, index + 1);
+            x1_xglCdReadFile(path, VW_IMAGE_1_BUFFER, 0, 0);
+            sprintf(path, x1_viewerImageY2PathFormat, x1_tanakaDirectoryPath, index + 1);
+            x1_xglCdReadFile(path, VW_IMAGE_2_BUFFER, 0, 0);
         } else {
-            sprintf(path, viewerImageW1PathFormat, tanakaDirectoryPath, index + 1);
-            xglCdReadFile(path, VW_IMAGE_1_BUFFER, 0, 0);
-            sprintf(path, viewerImageW2PathFormat, tanakaDirectoryPath, index + 1);
-            xglCdReadFile(path, VW_IMAGE_2_BUFFER, 0, 0);
-            sprintf(path, viewerImageW3PathFormat, tanakaDirectoryPath, index + 1);
-            xglCdReadFile(path, VW_IMAGE_3_BUFFER, 0, 0);
-            sprintf(path, viewerImageW4PathFormat, tanakaDirectoryPath, index + 1);
-            xglCdReadFile(path, VW_IMAGE_4_BUFFER, 0, 0);
+            sprintf(path, x1_viewerImageW1PathFormat, x1_tanakaDirectoryPath, index + 1);
+            x1_xglCdReadFile(path, VW_IMAGE_1_BUFFER, 0, 0);
+            sprintf(path, x1_viewerImageW2PathFormat, x1_tanakaDirectoryPath, index + 1);
+            x1_xglCdReadFile(path, VW_IMAGE_2_BUFFER, 0, 0);
+            sprintf(path, x1_viewerImageW3PathFormat, x1_tanakaDirectoryPath, index + 1);
+            x1_xglCdReadFile(path, VW_IMAGE_3_BUFFER, 0, 0);
+            sprintf(path, x1_viewerImageW4PathFormat, x1_tanakaDirectoryPath, index + 1);
+            x1_xglCdReadFile(path, VW_IMAGE_4_BUFFER, 0, 0);
         }
         Gwork.viewer.scroll_y = 0;
         Gwork.viewer.scroll_x = 0;
@@ -4450,37 +4450,37 @@ static int VW_ViewMode(int arg) {
     rect[2].x = Gwork.viewer.scroll_x + 578;
     rect[3].x = Gwork.viewer.scroll_x + 578;
     SetDrawStatus(3, 0);
-    xglPacketTextureTrans(VW_IMAGE_1_BUFFER);
+    x1_xglPacketTextureTrans(VW_IMAGE_1_BUFFER);
     SetRegAD(Pkt, SCE_GS_TEXFLUSH, 0);
     MakeSprite(&tex_114, &rect[0]);
-    xglPacketTextureTrans(VW_IMAGE_2_BUFFER);
+    x1_xglPacketTextureTrans(VW_IMAGE_2_BUFFER);
     SetRegAD(Pkt, SCE_GS_TEXFLUSH, 0);
     MakeSprite(&tex_114, &rect[1]);
     if (type == 1) {
-        xglPacketTextureTrans(VW_IMAGE_3_BUFFER);
+        x1_xglPacketTextureTrans(VW_IMAGE_3_BUFFER);
         SetRegAD(Pkt, SCE_GS_TEXFLUSH, 0);
         MakeSprite(&tex_114, &rect[2]);
-        xglPacketTextureTrans(VW_IMAGE_4_BUFFER);
+        x1_xglPacketTextureTrans(VW_IMAGE_4_BUFFER);
         SetRegAD(Pkt, SCE_GS_TEXFLUSH, 0);
         MakeSprite(&tex_114, &rect[3]);
     }
     /* Halved stick values, with their absolute values for choosing the larger axis. */
-    ax = PadData.wide.stick[0] / 2;
+    ax = x1_PadData.wide.stick[0] / 2;
     abs_ax = ax;
     if (ax < 0) {
         abs_ax = -ax;
     }
-    ay = PadData.wide.stick[1] / 2;
+    ay = x1_PadData.wide.stick[1] / 2;
     abs_ay = ay;
     if (abs_ay < 0) {
         abs_ay = -abs_ay;
     }
-    bx = PadData.wide.stick[2] / 2;
+    bx = x1_PadData.wide.stick[2] / 2;
     abs_bx = bx;
     if (bx < 0) {
         abs_bx = -bx;
     }
-    by = PadData.wide.stick[3] / 2;
+    by = x1_PadData.wide.stick[3] / 2;
     by_char = by;
     if (by_char < 0) {
         abs_by = -by_char;
@@ -4511,10 +4511,10 @@ static int VW_ViewMode(int arg) {
     if (Gwork.viewer.scroll_y > 0) {
         Gwork.viewer.scroll_y = 0;
     }
-    xglPacketTextureTrans(VW_DATAVIEWER_TEX_BUFFER);
+    x1_xglPacketTextureTrans(VW_DATAVIEWER_TEX_BUFFER);
     SetRegAD(Pkt, SCE_GS_TEXFLUSH, 0);
     MakeSprite(&keytex_115, &keyrect_116);
-    if (PadData.canonical.half_2a & PAD_CROSS) {
+    if (x1_PadData.canonical.half_2a & PAD_CROSS) {
         RES_SoundEffect(0x1C);
         return 1;
     }
@@ -4541,23 +4541,23 @@ static int VW_SamMode(int arg) {
         init_121 = 1;
         cnt_122 = VW_SamlistInit();
     }
-    xglPacketTextureTrans(VW_DATAVIEWER_TEX_BUFFER);
+    x1_xglPacketTextureTrans(VW_DATAVIEWER_TEX_BUFFER);
     SetRegAD(Pkt, SCE_GS_TEXFLUSH, 0);
     SetDrawStatus(3, 0);
     MakeSprite(&back_tex_118, &BG_Rect);
     y = 0x14;
     for (i = 0; i < cnt_122; i++) {
         if (i >= ofs_120 && i <= ofs_120 + 7) {
-            xglFontPrint(0, 0, 0, fontModeControl);
-            xglFontPrint(0, 0, 0, infoFontControl);
-            xglFontPrint(0x154, y * 2, 0xFF00, Cajino_GetTitle(Gwork.viewer.sample[i]));
+            x1_xglFontPrint(0, 0, 0, x1_fontModeControl);
+            x1_xglFontPrint(0, 0, 0, x1_infoFontControl);
+            x1_xglFontPrint(0x154, y * 2, 0xFF00, x1_Cajino_GetTitle(Gwork.viewer.sample[i]));
             y += 0xC;
         }
     }
     if (cnt_122 > 0) {
-        xglFontPrint(0x140, cur_119 * 24 + 0x2E, 0xFF00, viewerCursorText);
+        x1_xglFontPrint(0x140, cur_119 * 24 + 0x2E, 0xFF00, x1_viewerCursorText);
     }
-    if (PadData.wide.repeat & PAD_UP) {
+    if (x1_PadData.wide.repeat & PAD_UP) {
         RES_SoundEffect(0x18);
         if (cur_119 != 0) {
             cur_119--;
@@ -4565,7 +4565,7 @@ static int VW_SamMode(int arg) {
             ofs_120--;
         }
     }
-    if (PadData.wide.repeat & PAD_DOWN) {
+    if (x1_PadData.wide.repeat & PAD_DOWN) {
         RES_SoundEffect(0x19);
         if (cur_119 == 7) {
             if (ofs_120 + cur_119 < cnt_122 - 1) {
@@ -4578,12 +4578,12 @@ static int VW_SamMode(int arg) {
     sample = -1;
     if (cnt_122 > 0) {
         sample = Gwork.viewer.sample[ofs_120 + cur_119];
-        xglFontPrint(0, 0, 0, fontModeControl);
-        xglFontPrint(0, 0, 0, viewerTitleFontControl);
-        xglFontPrint(0x1C, 0x100, 0xFF00, Cajino_GetTitle(sample));
-        xglFontPrint(0, 0, 0, viewerInfoFontControl);
-        xglFontPrint(0x46, 0x118, 0xFF00, Cajino_GetInfo(sample));
-        xglPacketTextureTrans(VW_SAM_TEX_BUFFER);
+        x1_xglFontPrint(0, 0, 0, x1_fontModeControl);
+        x1_xglFontPrint(0, 0, 0, x1_viewerTitleFontControl);
+        x1_xglFontPrint(0x1C, 0x100, 0xFF00, x1_Cajino_GetTitle(sample));
+        x1_xglFontPrint(0, 0, 0, x1_viewerInfoFontControl);
+        x1_xglFontPrint(0x46, 0x118, 0xFF00, x1_Cajino_GetInfo(sample));
+        x1_xglPacketTextureTrans(VW_SAM_TEX_BUFFER);
         SetRegAD(Pkt, SCE_GS_TEXFLUSH, 0);
         MakeSprite(&ViewSamTex[sample], &sam_rect_117);
     }
@@ -4597,7 +4597,7 @@ static void VW_Main(void) {
     int result;
     XglPacket **slot = &Pkt;
 
-    *slot = xglPacketGetCurrent();
+    *slot = x1_xglPacketGetCurrent();
     if (mode_123 == 1) {
         if (VW_ViewMode(pic_124)) {
             mode_123 = 0;
@@ -4607,12 +4607,12 @@ static void VW_Main(void) {
     result = VW_SamMode(1);
     pic_124 = result;
     if (result != -1) {
-        if (PadData.canonical.half_2a & PAD_TRIANGLE) {
+        if (x1_PadData.canonical.half_2a & PAD_TRIANGLE) {
             RES_SoundEffect(0x1A);
             mode_123 = 1;
         }
     }
-    if (PadData.canonical.half_2a & PAD_CROSS) {
+    if (x1_PadData.canonical.half_2a & PAD_CROSS) {
         VW_SamMode(0);
         GameModeChange(CASINO_MENU);
         RES_SoundEffect(0x1B);
@@ -4634,23 +4634,23 @@ static void MUSIC_CALL(int musicId) {
     if (oldreq_126 == musicId) {
         return;
     }
-    xglSoundSendEffect(0, 0, 1);
-    xglSoundSendEffect(0, 0, 2);
-    xglCdReadFile(miniSlotSedPath, CASINO_EFFECT_1_BUFFER, 0, 0);
-    xglCdReadFile(miniSlotSwdPath, CASINO_EFFECT_2_BUFFER, 0, 0);
-    xglSoundSendEffect(CASINO_EFFECT_2_BUFFER, CASINO_EFFECT_1_BUFFER, 1);
-    while (SsdSpuDmaCompleted(0) != 0) {
+    x1_xglSoundSendEffect(0, 0, 1);
+    x1_xglSoundSendEffect(0, 0, 2);
+    x1_xglCdReadFile(x1_miniSlotSedPath, CASINO_EFFECT_1_BUFFER, 0, 0);
+    x1_xglCdReadFile(x1_miniSlotSwdPath, CASINO_EFFECT_2_BUFFER, 0, 0);
+    x1_xglSoundSendEffect(CASINO_EFFECT_2_BUFFER, CASINO_EFFECT_1_BUFFER, 1);
+    while (x1_SsdSpuDmaCompleted(0) != 0) {
     }
-    xglSoundSendEffect(CASINO_EFFECT_2_BUFFER, CASINO_EFFECT_1_BUFFER, 2);
-    sprintf(path, musicSmdPathFormat, soundDirectoryPath, MUSICLIST_125[musicId]);
-    xglCdReadFile(path, CASINO_MUSIC_SMD_BUFFER, 0, 0);
-    xglSoundSendSmd(CASINO_MUSIC_SMD_BUFFER);
-    sprintf(path, musicSwdPathFormat, soundDirectoryPath, MUSICLIST_125[musicId]);
-    xglCdReadFile(path, CASINO_MUSIC_SWD_BUFFER, 0, 0);
-    xglSoundSendSwd(CASINO_MUSIC_SWD_BUFFER, -1);
-    while (SsdSpuDmaCompleted(0) != 0) {
+    x1_xglSoundSendEffect(CASINO_EFFECT_2_BUFFER, CASINO_EFFECT_1_BUFFER, 2);
+    sprintf(path, x1_musicSmdPathFormat, x1_soundDirectoryPath, MUSICLIST_125[musicId]);
+    x1_xglCdReadFile(path, CASINO_MUSIC_SMD_BUFFER, 0, 0);
+    x1_xglSoundSendSmd(CASINO_MUSIC_SMD_BUFFER);
+    sprintf(path, x1_musicSwdPathFormat, x1_soundDirectoryPath, MUSICLIST_125[musicId]);
+    x1_xglCdReadFile(path, CASINO_MUSIC_SWD_BUFFER, 0, 0);
+    x1_xglSoundSendSwd(CASINO_MUSIC_SWD_BUFFER, -1);
+    while (x1_SsdSpuDmaCompleted(0) != 0) {
     }
-    xglSoundSequenceNormal(0x7F);
+    x1_xglSoundSequenceNormal(0x7F);
 }
 
 /* Resets the four leading Gwork words and the six per-game initialised flags,
@@ -4683,11 +4683,11 @@ static void InitWork(void) {
     MUSIC_CALL(0);
 
     if (RES_IsDebugMode() != 0) {
-        xglFlagsSet1(0x73, 1);
-        xglFlagsSet1(0x12D, 1);
-        xglFlagsSet1(0x185, 1);
-        xglFlagsSet1(0x187, 1);
-        dataMoneyBoxInc(999999999);
+        x1_xglFlagsSet1(0x73, 1);
+        x1_xglFlagsSet1(0x12D, 1);
+        x1_xglFlagsSet1(0x185, 1);
+        x1_xglFlagsSet1(0x187, 1);
+        x1_dataMoneyBoxInc(999999999);
         AddCoin(9999000);
     }
 
@@ -4705,8 +4705,8 @@ static const char workSizeFormat[] = "work size = %x\n";
 
 /* Prints the work size (0x7CF000) with dprintf, then initializes the casino
  * state through InitWork. */
-void MiniG_Init(void) {
-    dprintf(workSizeFormat, 0x7CF000);
+void x1_MiniG_Init(void) {
+    x1_dprintf(workSizeFormat, 0x7CF000);
     InitWork();
 }
 
@@ -4716,7 +4716,7 @@ void MiniG_Init(void) {
  * routine once, guarded by the flag in Gwork.modes.initialized; modes 6 and 7
  * have no flag. After a game runs it prints the build date line and returns 0;
  * an unknown mode returns 0 without printing. */
-int MiniG_Main(void) {
+int x1_MiniG_Main(void) {
     switch (Gwork.modes.game) {
     case CASINO_MENU:
         if (Gwork.modes.initialized[0] == 0) {
@@ -4766,7 +4766,7 @@ int MiniG_Main(void) {
     case CASINO_TEST_MODE: test_mode(); break;
     default: return 0;
     }
-    xglFontDebugPrintf(4, 0, versionDebugFormat, casinoBuildDateText);
+    x1_xglFontDebugPrintf(4, 0, x1_versionDebugFormat, x1_casinoBuildDateText);
     return 0;
 }
 
@@ -4806,15 +4806,15 @@ static short real52array[SLOT_REEL_CELLS] = {3, 0, 1, 8, 0, 8, 8, 1, 2, 8, 4, 0,
 
 static short real53array[SLOT_REEL_CELLS] = {1, 0, 8, 8, 2, 1, 0, 2, 1, 8, 2, 8, 0, 8, 5, 3, 1, 0, 5, 5, 3};
 
-const char pokerPlay5CoinsText[32] = "Play 5 coins per round poker\241\251";
+const char x1_pokerPlay5CoinsText[32] = "Play 5 coins per round poker\241\251";
 
-const char pokerPlay10CoinsText[32] = "Play 10 coins per round poker\241\251";
+const char x1_pokerPlay10CoinsText[32] = "Play 10 coins per round poker\241\251";
 
-const char pokerPlay30CoinsText[32] = "Play 30 coins per round poker\241\251";
+const char x1_pokerPlay30CoinsText[32] = "Play 30 coins per round poker\241\251";
 
-const char pokerPlay100CoinsText[40] = "Play 100 coins per round poker\241\251";
+const char x1_pokerPlay100CoinsText[40] = "Play 100 coins per round poker\241\251";
 
-int casinoUnusedWord = 0;
+int x1_casinoUnusedWord = 0;
 
 static struct SpriteTex slot_window_0 = {
     .u = 256, .v = 48, .w = 112, .h = 200, .texture_base = 0, .clut_base = 316, .format = 0};
@@ -5318,157 +5318,157 @@ static int MUSICLIST_125[1] = {0x00a0c658U};
 
 static int oldreq_126 = -1;
 
-const Ov11GifTag spriteTextureGifTag = {{0x1400000000008000ULL, 0x6ULL}};
+const Ov11GifTag x1_spriteTextureGifTag = {{0x1400000000008000ULL, 0x6ULL}};
 
-const Ov11GifTag spritePrimGifTag = {{0x9400000000008000ULL, 0x434343430ULL}};
+const Ov11GifTag x1_spritePrimGifTag = {{0x9400000000008000ULL, 0x434343430ULL}};
 
-const Ov11GifTag drawStatusGifTag = {{0x1000000000008000ULL, 0xeULL}};
+const Ov11GifTag x1_drawStatusGifTag = {{0x1000000000008000ULL, 0xeULL}};
 
-const Ov11GifTag setTestGifTag = {{0x1000000000008000ULL, 0xeULL}};
+const Ov11GifTag x1_setTestGifTag = {{0x1000000000008000ULL, 0xeULL}};
 
-const Ov11GifTag setRegisterGifTag = {{0x1000000000008000ULL, 0xeULL}};
+const Ov11GifTag x1_setRegisterGifTag = {{0x1000000000008000ULL, 0xeULL}};
 
-const Ov11GifTag nonTextureBoxGifTag = {{0x9400000000008000ULL, 0x414141410ULL}};
+const Ov11GifTag x1_nonTextureBoxGifTag = {{0x9400000000008000ULL, 0x414141410ULL}};
 
-const struct PayLayout linePayPositionTable = {{{52, 37}, {52, 86}, {52, 135}, {52, 184}, {52, 233}}};
+const struct PayLayout x1_linePayPositionTable = {{{52, 37}, {52, 86}, {52, 135}, {52, 184}, {52, 233}}};
 
-const struct SpriteRect rateTableOption1UpperRect = {.x = 197, .y = 313, .w = 96, .h = 16};
+const struct SpriteRect x1_rateTableOption1UpperRect = {.x = 197, .y = 313, .w = 96, .h = 16};
 
-const struct SpriteRect rateTableOption1MiddleRect = {.x = 197, .y = 333, .w = 96, .h = 16};
+const struct SpriteRect x1_rateTableOption1MiddleRect = {.x = 197, .y = 333, .w = 96, .h = 16};
 
-const struct SpriteRect rateTableOption1LowerRect = {.x = 197, .y = 353, .w = 96, .h = 16};
+const struct SpriteRect x1_rateTableOption1LowerRect = {.x = 197, .y = 353, .w = 96, .h = 16};
 
-const struct SpriteRect rateTableOption2Rect = {.x = 197, .y = 393, .w = 104, .h = 16};
+const struct SpriteRect x1_rateTableOption2Rect = {.x = 197, .y = 393, .w = 104, .h = 16};
 
-const struct SpriteRect rateTableOption3Rect = {.x = 197, .y = 413, .w = 48, .h = 16};
+const struct SpriteRect x1_rateTableOption3Rect = {.x = 197, .y = 413, .w = 48, .h = 16};
 
-const struct SpriteRect rateTableOption4Rect = {.x = 127, .y = 413, .w = 64, .h = 16};
+const struct SpriteRect x1_rateTableOption4Rect = {.x = 127, .y = 413, .w = 64, .h = 16};
 
-const struct SpriteRect resultTotalLabelRect = {.x = 129, .y = 414, .w = 40, .h = 16};
+const struct SpriteRect x1_resultTotalLabelRect = {.x = 129, .y = 414, .w = 40, .h = 16};
 
-const struct SpriteRect bonusBannerRect = {.x = 78, .y = 28, .w = 96, .h = 16};
+const struct SpriteRect x1_bonusBannerRect = {.x = 78, .y = 28, .w = 96, .h = 16};
 
-const struct SpriteRect bonusIdleBannerRect = {.x = 78, .y = 28, .w = 56, .h = 16};
+const struct SpriteRect x1_bonusIdleBannerRect = {.x = 78, .y = 28, .w = 56, .h = 16};
 
-const struct SpriteRect bonusTimeBarFrameRect = {.x = 180, .y = 21, .w = 256, .h = 32};
+const struct SpriteRect x1_bonusTimeBarFrameRect = {.x = 180, .y = 21, .w = 256, .h = 32};
 
-const struct SpriteRect bonusTimeBarRect = {.x = 189, .y = 33, .w = 0, .h = 8};
+const struct SpriteRect x1_bonusTimeBarRect = {.x = 189, .y = 33, .w = 0, .h = 8};
 
-const struct StakeSteps lineStakeStepTable = {.step = {1, 5, 10, 30}};
+const struct StakeSteps x1_lineStakeStepTable = {.step = {1, 5, 10, 30}};
 
-const char lineCheckFormat[24] = "line %d [%d,%d,%d]\n";
+const char x1_lineCheckFormat[24] = "line %d [%d,%d,%d]\n";
 
-const char prizeCheckFormat[24] = "prize = %d [%d]\n";
+const char x1_prizeCheckFormat[24] = "prize = %d [%d]\n";
 
-const char paidCheckFormat[16] = "paid = %d\n";
+const char x1_paidCheckFormat[16] = "paid = %d\n";
 
-const struct W22LineIds linePayCheckOrderTable = {{2, 1, 3, 0, 4}};
+const struct W22LineIds x1_linePayCheckOrderTable = {{2, 1, 3, 0, 4}};
 
-const struct SpriteTex prizeEffectTexDefault = {
+const struct SpriteTex x1_prizeEffectTexDefault = {
     .u = 0, .v = 0, .w = 256, .h = 64, .texture_base = 0, .clut_base = 64, .format = 0};
 
-const struct SpriteRect prizeEffectRectDefault = {.x = 128, .y = 112, .w = 1024, .h = 0};
+const struct SpriteRect x1_prizeEffectRectDefault = {.x = 128, .y = 112, .w = 1024, .h = 0};
 
-const struct SpriteTex slotHelpTex = {
+const struct SpriteTex x1_slotHelpTex = {
     .u = 0, .v = 0, .w = 480, .h = 256, .texture_base = 0, .clut_base = 508, .format = 0};
 
-const struct SpriteRect slotHelpRect = {.x = 16, .y = 32, .w = 480, .h = 256};
+const struct SpriteRect x1_slotHelpRect = {.x = 16, .y = 32, .w = 480, .h = 256};
 
-const struct SpriteRect ngTimeBarRect = {.x = 190, .y = 35, .w = 192, .h = 8};
+const struct SpriteRect x1_ngTimeBarRect = {.x = 190, .y = 35, .w = 192, .h = 8};
 
-const struct SpriteTex ngHelpTopTex = {0, 0x100, 0x100, 0x100, 0, 0x1fc, 0};
+const struct SpriteTex x1_ngHelpTopTex = {0, 0x100, 0x100, 0x100, 0, 0x1fc, 0};
 
-const struct SpriteTex ngHelpBottomTex = {0x100, 0x100, 0x100, 0x80, 0, 0x1fc, 0};
+const struct SpriteTex x1_ngHelpBottomTex = {0x100, 0x100, 0x100, 0x80, 0, 0x1fc, 0};
 
-const struct SpriteRect ngHelpTopRect = {.x = 144, .y = 48, .w = 256, .h = 256};
+const struct SpriteRect x1_ngHelpTopRect = {.x = 144, .y = 48, .w = 256, .h = 256};
 
-const struct SpriteRect ngHelpBottomRect = {.x = 144, .y = 304, .w = 256, .h = 128};
+const struct SpriteRect x1_ngHelpBottomRect = {.x = 144, .y = 304, .w = 256, .h = 128};
 
-const struct SpriteRect pokerMoneyDigitRect = {.x = 472, .y = 399, .w = 16, .h = 24};
+const struct SpriteRect x1_pokerMoneyDigitRect = {.x = 472, .y = 399, .w = 16, .h = 24};
 
-const struct SpriteRect pokerMoneyFrameRect = {.x = 366, .y = 371, .w = 129, .h = 56};
+const struct SpriteRect x1_pokerMoneyFrameRect = {.x = 366, .y = 371, .w = 129, .h = 56};
 
-const struct SpriteRect pokerWindowRect = {.x = 0, .y = 207, .w = 512, .h = 48};
+const struct SpriteRect x1_pokerWindowRect = {.x = 0, .y = 207, .w = 512, .h = 48};
 
-const char pokerWindowFontControlFirst[8] = "\r\002";
+const char x1_pokerWindowFontControlFirst[8] = "\r\002";
 
-const char pokerWindowFontControlSecond[8] = "\031\003";
+const char x1_pokerWindowFontControlSecond[8] = "\031\003";
 
-const char pokerSortedCardFormat[8] = "%d ";
+const char x1_pokerSortedCardFormat[8] = "%d ";
 
-const char debugNewlineText[8] = "\n";
+const char x1_debugNewlineText[8] = "\n";
 
-const char pokerRankMatch1Text[8] = "1";
+const char x1_pokerRankMatch1Text[8] = "1";
 
-const char pokerRankMatch2Text[8] = "2";
+const char x1_pokerRankMatch2Text[8] = "2";
 
-const char pokerRankMatch3Text[8] = "3";
+const char x1_pokerRankMatch3Text[8] = "3";
 
-const char pokerRankSeparatorText[8] = "/";
+const char x1_pokerRankSeparatorText[8] = "/";
 
-const char pokerStraightDebugText[16] = "\245\271\245\310\245\354\241\274\245\310\n";
+const char x1_pokerStraightDebugText[16] = "\245\271\245\310\245\354\241\274\245\310\n";
 
-const char pokerNoMoreCoinsText[32] = "There are no more coins.";
+const char x1_pokerNoMoreCoinsText[32] = "There are no more coins.";
 
-const char pokerContinueGameText[16] = "Continue game\?";
+const char x1_pokerContinueGameText[16] = "Continue game\?";
 
-const char pokerDoubleOrNothingText[24] = "Double or nothing\?";
+const char x1_pokerDoubleOrNothingText[24] = "Double or nothing\?";
 
-const char coinExchangeTitleFontControl[8] = "\r\002\014d\301{";
+const char x1_coinExchangeTitleFontControl[8] = "\r\002\014d\301{";
 
-const char coinExchangeBuyCoinsText[16] = "\031\003Buy Coins";
+const char x1_coinExchangeBuyCoinsText[16] = "\031\003Buy Coins";
 
-const char coinExchangeAfterTitleFontControl[8] = "\r\002\014\377\200";
+const char x1_coinExchangeAfterTitleFontControl[8] = "\r\002\014\377\200";
 
-const char coinExchangeListFontControl[8] = "\025\002\004\001";
+const char x1_coinExchangeListFontControl[8] = "\025\002\004\001";
 
-const char coinExchangeExitFontControl[8] = "\r\002\014\377";
+const char x1_coinExchangeExitFontControl[8] = "\r\002\014\377";
 
-const char coinExchangeExitText[8] = "EXIT";
+const char x1_coinExchangeExitText[8] = "EXIT";
 
-const char coinExchangeAfterExitFontControl[8] = "\025\002\004";
+const char x1_coinExchangeAfterExitFontControl[8] = "\025\002\004";
 
-const char fontModeControl[8] = "\r\003";
+const char x1_fontModeControl[8] = "\r\003";
 
-const char shopItemNameFontControl[8] = "\031\003\025\002\002\010";
+const char x1_shopItemNameFontControl[8] = "\031\003\025\002\002\010";
 
-const char infoFontControl[16] = "\031\003\025\002\002\010\025\002\001\014\025\003\003\002";
+const char x1_infoFontControl[16] = "\031\003\025\002\002\010\025\002\001\014\025\003\003\002";
 
-const char viewerImageY1PathFormat[16] = "%s\\%.2d_Y1.xtx";
+const char x1_viewerImageY1PathFormat[16] = "%s\\%.2d_Y1.xtx";
 
-const char tanakaDirectoryPath[16] = "data\\tanaka";
+const char x1_tanakaDirectoryPath[16] = "data\\tanaka";
 
-const char viewerImageY2PathFormat[16] = "%s\\%.2d_Y2.xtx";
+const char x1_viewerImageY2PathFormat[16] = "%s\\%.2d_Y2.xtx";
 
-const char viewerImageW1PathFormat[16] = "%s\\%.2d_W1.xtx";
+const char x1_viewerImageW1PathFormat[16] = "%s\\%.2d_W1.xtx";
 
-const char viewerImageW2PathFormat[16] = "%s\\%.2d_W2.xtx";
+const char x1_viewerImageW2PathFormat[16] = "%s\\%.2d_W2.xtx";
 
-const char viewerImageW3PathFormat[16] = "%s\\%.2d_W3.xtx";
+const char x1_viewerImageW3PathFormat[16] = "%s\\%.2d_W3.xtx";
 
-const char viewerImageW4PathFormat[16] = "%s\\%.2d_W4.xtx";
+const char x1_viewerImageW4PathFormat[16] = "%s\\%.2d_W4.xtx";
 
-const char viewerCursorText[8] = "\r\003\033\034";
+const char x1_viewerCursorText[8] = "\r\003\033\034";
 
-const char viewerTitleFontControl[16] = "\031\003\025\002\002\010\025\002\001\014\025\003\003";
+const char x1_viewerTitleFontControl[16] = "\031\003\025\002\002\010\025\002\001\014\025\003\003";
 
-const char viewerInfoFontControl[8] = "\025\002\001\013";
+const char x1_viewerInfoFontControl[8] = "\025\002\001\013";
 
-const char casinoUmnModeText[8] = "Umnmode";
+const char x1_casinoUmnModeText[8] = "Umnmode";
 
-const char miniSlotSedPath[32] = "data\\sound\\sed\\Minislot.sed";
+const char x1_miniSlotSedPath[32] = "data\\sound\\sed\\Minislot.sed";
 
-const char miniSlotSwdPath[32] = "data\\sound\\sed\\Minislot.swd";
+const char x1_miniSlotSwdPath[32] = "data\\sound\\sed\\Minislot.swd";
 
-const char musicSmdPathFormat[16] = "%s\\%s.SMD";
+const char x1_musicSmdPathFormat[16] = "%s\\%s.SMD";
 
-const char soundDirectoryPath[16] = "data\\sound\\smd";
+const char x1_soundDirectoryPath[16] = "data\\sound\\smd";
 
-const char musicSwdPathFormat[16] = "%s\\%s.SWD";
+const char x1_musicSwdPathFormat[16] = "%s\\%s.SWD";
 
-const char versionDebugFormat[16] = "\r\002 Ver %s";
+const char x1_versionDebugFormat[16] = "\r\002 Ver %s";
 
-const char casinoBuildDateText[16] = "Nov 24 2002";
+const char x1_casinoBuildDateText[16] = "Nov 24 2002";
 
 static int count_25;
 

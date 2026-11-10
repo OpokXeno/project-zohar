@@ -50,9 +50,9 @@ typedef struct CursorState {
     unsigned char unmodeled_58[8];
 } CursorState;
 
-extern CursorState cursor;
+extern CursorState x1_cursor;
 
 /* Functions and data used by other translation units. */
-void EvtTools(void);
+void x1_EvtTools(void);
 
 #endif /* INCLUDE_MAIN_DB_LIGHT_WRITE_H */

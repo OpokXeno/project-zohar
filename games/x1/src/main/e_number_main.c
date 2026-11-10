@@ -60,12 +60,12 @@ typedef struct ELineSetData {
 
 typedef ENumberRenderDescriptor ENumberRenderArray[4];
 
-extern void endSpriteSet(void *sprite, int mode);
+extern void x1_endSpriteSet(void *sprite, int mode);
 /*
  * Draws a number during its draw phase, laying out its digits, separators
  * or text according to ENumberMainData.format.
  */
-void eNumberMain(ENumberMainData *number) {
+void x1_eNumberMain(ENumberMainData *number) {
     unsigned char byteValue[4];
     short pairValue[2];
     unsigned char colors[2];
@@ -107,21 +107,21 @@ void eNumberMain(ENumberMainData *number) {
         number->render[0].payload.number.blue = number->color_b;
         number->render[0].payload.number.alpha = number->color_a;
         number->render[0].payload.number.value = number->value;
-        number->render[0].argument1 = number->digits;
+        number->render[0].argument1 = number->x1_digits;
         if (number->format == 1)
             number->render[0].argument2 = number->colorModeFirst * 16 + 1;
         else
             number->render[0].argument2 = number->colorModeFirst * 16;
-        endPrintExtFunc(number->work, END_PRINT_CMD_NUMBER, &number->render[0]);
+        x1_endPrintExtFunc(number->work, END_PRINT_CMD_NUMBER, &number->render[0]);
         if (number->format == 14 && number->value >= 0) {
             number->separators[0].spriteId = 0x506;
-            endSpriteSet(&number->separators[0], 255);
-            number->separators[0].x = number->x + number->digits * ENUMBER_DIGIT_WIDTH;
+            x1_endSpriteSet(&number->separators[0], 255);
+            number->separators[0].x = number->x + number->x1_digits * ENUMBER_DIGIT_WIDTH;
             number->separators[0].work = number->work;
             number->separators[0].color[0] = number->separators[0].color[1] = number->separators[0].color[2] =
                 number->separators[0].color[3] = ENUMBER_COLOR_NEUTRAL;
             number->separators[0].y = number->y;
-            endPrintExtFunc(number->work, END_PRINT_CMD_SPRITE, &number->separators[0]);
+            x1_endPrintExtFunc(number->work, END_PRINT_CMD_SPRITE, &number->separators[0]);
         }
         break;
     case ENUMBER_FORMAT_TIME:
@@ -145,12 +145,12 @@ void eNumberMain(ENumberMainData *number) {
             number->render[component].argument1 = 2;
             number->render[component].payload.number.value = componentValue;
             number->render[component].argument2 = 0;
-            endPrintExtFunc(number->work, END_PRINT_CMD_NUMBER, &number->render[component]);
+            x1_endPrintExtFunc(number->work, END_PRINT_CMD_NUMBER, &number->render[component]);
         }
         for (part = 0; part < 2; part++) {
             separatorSprite = &number->separators[part];
             number->separators[part].spriteId = ENUMBER_SPRITE_TIME_SEPARATOR;
-            endSpriteSet(separatorSprite, 255);
+            x1_endSpriteSet(separatorSprite, 255);
             number->separators[part].x = number->x + part * ENUMBER_TIME_FIELD_SPACING + ENUMBER_TIME_SEPARATOR_OFFSET;
             number->separators[part].work = number->work;
             number->separators[part].y = number->y + 2;
@@ -158,7 +158,7 @@ void eNumberMain(ENumberMainData *number) {
             number->separators[part].color[1] = number->color_g;
             number->separators[part].color[2] = number->color_b;
             number->separators[part].color[3] = number->color_a;
-            endPrintExtFunc(number->work, END_PRINT_CMD_SPRITE, separatorSprite);
+            x1_endPrintExtFunc(number->work, END_PRINT_CMD_SPRITE, separatorSprite);
         }
         break;
     case ENUMBER_FORMAT_TIME_BLANK:
@@ -180,12 +180,12 @@ void eNumberMain(ENumberMainData *number) {
             number->render[blankComponent].argument1 = 2;
             number->render[blankComponent].payload.number.value = blankValue;
             number->render[blankComponent].argument2 = 0;
-            endPrintExtFunc(number->work, END_PRINT_CMD_NUMBER, &number->render[blankComponent]);
+            x1_endPrintExtFunc(number->work, END_PRINT_CMD_NUMBER, &number->render[blankComponent]);
         }
         for (part = 0; part < 2; part++) {
             separatorSprite = &number->separators[part];
             number->separators[part].spriteId = ENUMBER_SPRITE_TIME_SEPARATOR;
-            endSpriteSet(separatorSprite, 255);
+            x1_endSpriteSet(separatorSprite, 255);
             number->separators[part].x = number->x + part * ENUMBER_TIME_FIELD_SPACING + ENUMBER_TIME_SEPARATOR_OFFSET;
             number->separators[part].work = number->work;
             number->separators[part].y = number->y + 2;
@@ -193,7 +193,7 @@ void eNumberMain(ENumberMainData *number) {
             number->separators[part].color[1] = number->color_g;
             number->separators[part].color[2] = number->color_b;
             number->separators[part].color[3] = number->color_a;
-            endPrintExtFunc(number->work, END_PRINT_CMD_SPRITE, separatorSprite);
+            x1_endPrintExtFunc(number->work, END_PRINT_CMD_SPRITE, separatorSprite);
         }
         break;
     case 3:
@@ -214,7 +214,7 @@ void eNumberMain(ENumberMainData *number) {
         case 2:
         case 3: number->separators[0].spriteId = 0x118; break;
         }
-        endSpriteSet(&number->separators[0], 255);
+        x1_endSpriteSet(&number->separators[0], 255);
         spacing = number->separators[0].width;
         if (number->firstOnly == 0) {
             number->separators[0].x = number->x;
@@ -225,7 +225,7 @@ void eNumberMain(ENumberMainData *number) {
             number->separators[0].work = number->work;
             number->separators[0].color[0] = number->separators[0].color[1] = number->separators[0].color[2] =
                 number->separators[0].color[3] = ENUMBER_COLOR_NEUTRAL;
-            endPrintExtFunc(number->work, END_PRINT_CMD_SPRITE, &number->separators[0]);
+            x1_endPrintExtFunc(number->work, END_PRINT_CMD_SPRITE, &number->separators[0]);
         }
         if ((unsigned char)(number->format - 12) < 2) {
             int maximum = pairValue[1];
@@ -264,9 +264,9 @@ void eNumberMain(ENumberMainData *number) {
                 break;
             }
             number->render[part].payload.number.value = pairValue[part];
-            number->render[part].argument1 = number->digits;
+            number->render[part].argument1 = number->x1_digits;
             number->render[part].argument2 = number->alignment + (1 - part) * 16;
-            endPrintExtFunc(number->work, END_PRINT_CMD_NUMBER, &number->render[part]);
+            x1_endPrintExtFunc(number->work, END_PRINT_CMD_NUMBER, &number->render[part]);
         }
         break;
     case 7:
@@ -277,7 +277,7 @@ void eNumberMain(ENumberMainData *number) {
             number->separators[0].spriteId = ENUMBER_SPRITE_MINUS;
         else
             number->separators[0].spriteId = ENUMBER_SPRITE_PLUS;
-        endSpriteSet(&number->separators[0], 255);
+        x1_endSpriteSet(&number->separators[0], 255);
         number->separators[0].x = signX;
         number->separators[0].y = number->y - number->format * 2 + 15;
         number->separators[0].color[0] = number->color_r;
@@ -285,7 +285,7 @@ void eNumberMain(ENumberMainData *number) {
         number->separators[0].color[2] = number->color_b;
         number->separators[0].color[3] = number->color_a;
         number->separators[0].work = number->work;
-        endPrintExtFunc(number->work, END_PRINT_CMD_SPRITE, &number->separators[0]);
+        x1_endPrintExtFunc(number->work, END_PRINT_CMD_SPRITE, &number->separators[0]);
         signX += number->separators[0].width;
         magnitude = number->value;
         if (magnitude < 0)
@@ -297,21 +297,21 @@ void eNumberMain(ENumberMainData *number) {
         number->render[0].payload.number.blue = number->color_b;
         number->render[0].payload.number.alpha = number->color_a;
         number->render[0].payload.number.value = magnitude;
-        number->render[0].argument1 = number->digits;
+        number->render[0].argument1 = number->x1_digits;
         number->render[0].argument2 = number->format - 7;
         number->render[0].work = number->work;
-        endPrintExtFunc(number->work, END_PRINT_CMD_NUMBER, &number->render[0]);
+        x1_endPrintExtFunc(number->work, END_PRINT_CMD_NUMBER, &number->render[0]);
         break;
     case ENUMBER_FORMAT_DASHES:
         dashX = number->x;
         sprite = &number->render[0];
-        for (dash = 0; dash < number->digits; dash++, sprite++) {
+        for (dash = 0; dash < number->x1_digits; dash++, sprite++) {
             sprite->argument1 = ENUMBER_SPRITE_MINUS;
-            endSpriteSet(sprite, 255);
+            x1_endSpriteSet(sprite, 255);
             sprite->x = dashX;
             sprite->work = number->work;
             sprite->y = number->y - 2;
-            endPrintExtFunc(number->work, END_PRINT_CMD_SPRITE, sprite);
+            x1_endPrintExtFunc(number->work, END_PRINT_CMD_SPRITE, sprite);
             dashX += sprite->payload.sprite.width;
         }
         break;
@@ -325,18 +325,18 @@ void eNumberMain(ENumberMainData *number) {
         text->payload.text.color[2] = number->color_b;
         text->payload.text.color[3] = number->color_a;
         E_NUMBER_STORE_STRING(&text->payload.text.text, (const char *)number->value);
-        endPrintExtFunc(number->work, END_PRINT_CMD_TAG_FONT, text);
+        x1_endPrintExtFunc(number->work, END_PRINT_CMD_TAG_FONT, text);
         break;
     }
 }
 
-void eNumberNumberChange(void) {}
+void x1_eNumberNumberChange(void) {}
 
 /*
  * Sets a number to the neutral colour and draw phase with zero layout fields.
  * Callers pass a second argument, which this initializer does not read.
  */
-void eNumberSet(ENumberMainData *number, int unused) {
+void x1_eNumberSet(ENumberMainData *number, int unused) {
     number->color_r = number->color_g = number->color_b = number->color_a = ENUMBER_COLOR_NEUTRAL;
     number->mode = ENUMBER_PHASE_DRAW;
     number->colorModeFirst = number->colorModeSecond = number->alignment = number->firstOnly = 0;
@@ -346,8 +346,8 @@ void eNumberSet(ENumberMainData *number, int unused) {
  * Copies the sprite's position, work and colour into its render fields and
  * queues it for printing.
  */
-void eSpriteMain(ESpriteMainData *sprite) {
-    endSpriteSet(&sprite->renderX, 5);
+void x1_eSpriteMain(ESpriteMainData *sprite) {
+    x1_endSpriteSet(&sprite->renderX, 5);
     sprite->renderX = sprite->x;
     sprite->renderWork = sprite->work;
     sprite->renderY = sprite->y;
@@ -355,11 +355,11 @@ void eSpriteMain(ESpriteMainData *sprite) {
     sprite->renderColor[1] = sprite->color[1];
     sprite->renderColor[2] = sprite->color[2];
     sprite->renderColor[3] = sprite->color[3];
-    endPrintExtFunc(sprite->work, END_PRINT_CMD_SPRITE, &sprite->renderX);
+    x1_endPrintExtFunc(sprite->work, END_PRINT_CMD_SPRITE, &sprite->renderX);
 }
 
 /* Resets a sprite's position, work and colour and stores its sprite id. */
-void eSpriteSet(ESprite *sprite, short spriteId) {
+void x1_eSpriteSet(ESprite *sprite, short spriteId) {
     sprite->x = 0;
     sprite->y = 0;
     sprite->work = 0;
@@ -375,7 +375,7 @@ void eSpriteSet(ESprite *sprite, short spriteId) {
  * Advances a ribbon through its show, run and end modes and queues it for
  * printing when it is visible.
  */
-void eRibbonMain(ERibbonMainData *ribbon) {
+void x1_eRibbonMain(ERibbonMainData *ribbon) {
     int right;
 
     switch (ribbon->mode) {
@@ -419,10 +419,10 @@ void eRibbonMain(ERibbonMainData *ribbon) {
     case E_MODE_END_STEP: break;
     }
     if (ribbon->visible)
-        endPrintExtFunc(ribbon->points[0].work, END_PRINT_CMD_RIBBON, &ribbon->points[0]);
+        x1_endPrintExtFunc(ribbon->points[0].work, END_PRINT_CMD_RIBBON, &ribbon->points[0]);
 }
 
-void eRibbonModeChange(ERibbonMainData *ribbon, signed char mode) {
+void x1_eRibbonModeChange(ERibbonMainData *ribbon, signed char mode) {
     ribbon->mode = mode;
 }
 
@@ -430,7 +430,7 @@ void eRibbonModeChange(ERibbonMainData *ribbon, signed char mode) {
  * Sets the ribbon style, resets its position and progress, and fills the
  * vertex colours and alphas for that style.
  */
-void eRibbonSet(ERibbonMainData *ribbon, int style) {
+void x1_eRibbonSet(ERibbonMainData *ribbon, int style) {
     int point;
 
     ribbon->mode = E_MODE_RUN_START;
@@ -492,7 +492,7 @@ void eRibbonSet(ERibbonMainData *ribbon, int style) {
  * Steps a line's progress animation, then computes the render points by
  * interpolating between the control points.
  */
-void eLineMain(ELineEntry *line) {
+void x1_eLineMain(ELineEntry *line) {
     int point;
     unsigned int segment;
     unsigned int reset;
@@ -572,7 +572,7 @@ void eLineMain(ELineEntry *line) {
  * Resets a line to state 0 and a duration of seven frames, with every point
  * at colour -1 and alpha -128.
  */
-void eLineSet(ELineSetData *line) {
+void x1_eLineSet(ELineSetData *line) {
     int point;
 
     line->duration = 7;
@@ -590,7 +590,7 @@ void eLineSet(ELineSetData *line) {
  * Copies the tag's position and colour into its render block and prints its
  * text when one is set. The green and blue entries are swapped.
  */
-void eTagFontMain(ETagFontMainData *tag) {
+void x1_eTagFontMain(ETagFontMainData *tag) {
     if (tag->render.text != 0) {
         tag->render.x = tag->x;
         tag->render.y = tag->y;
@@ -599,12 +599,12 @@ void eTagFontMain(ETagFontMainData *tag) {
         tag->render.color[2] = tag->color[1];
         tag->render.color[3] = tag->color[3];
         tag->render.work = tag->work;
-        endPrintExtFunc(tag->work, END_PRINT_CMD_TAG_FONT, &tag->render);
+        x1_endPrintExtFunc(tag->work, END_PRINT_CMD_TAG_FONT, &tag->render);
     }
 }
 
 /* Resets a tag's state and colour and sets the text it prints. */
-void eTagFontSet(ETagFontMainData *tag, const char *text) {
+void x1_eTagFontSet(ETagFontMainData *tag, const char *text) {
     tag->state = 0;
     tag->subState = 0;
     tag->color[3] = -128;
@@ -616,40 +616,40 @@ void eTagFontSet(ETagFontMainData *tag, const char *text) {
 
 /* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
  * same section. */
-const char TopMenuCommandListText[88] =
+const char x1_TopMenuCommandListText[88] =
     "Items\nEther\nTech Attack\nSkills\nCharacters\nA.G.W.S.\nBattle Formation\nU.M.N.\nGame Options";
 
-const char TopMenuSaveLoadDescriptionText[16] = "Save/Load data.";
+const char x1_TopMenuSaveLoadDescriptionText[16] = "Save/Load data.";
 
-const char TopMenuGameOptionsDescriptionText[32] = "Set various game play options.";
+const char x1_TopMenuGameOptionsDescriptionText[32] = "Set various game play options.";
 
-const char TopMenuUmnDescriptionText[48] = "Access the U.M.N. (Unus Mundus Network).";
+const char x1_TopMenuUmnDescriptionText[48] = "Access the U.M.N. (Unus Mundus Network).";
 
-const char TopMenuFormationDescriptionText[48] = "Select combatants and change battle formation.";
+const char x1_TopMenuFormationDescriptionText[48] = "Select combatants and change battle formation.";
 
-const char TopMenuAgwsDescriptionText[56] = "Equip A.G.W.S. weapons and accessories. Assign pilots.";
+const char x1_TopMenuAgwsDescriptionText[56] = "Equip A.G.W.S. weapons and accessories. Assign pilots.";
 
-const char TopMenuCharactersDescriptionText[72] =
+const char x1_TopMenuCharactersDescriptionText[72] =
     "Equip character weapons and accessories. Change on-screen characters.";
 
-const char TopMenuSkillsDescriptionText[56] = "Set skills and extract new skills from accessories.";
+const char x1_TopMenuSkillsDescriptionText[56] = "Set skills and extract new skills from accessories.";
 
-const char TopMenuTechDescriptionText[32] = "Set and improve Tech Attacks.";
+const char x1_TopMenuTechDescriptionText[32] = "Set and improve Tech Attacks.";
 
-const char TopMenuEtherDescriptionText[64] = "Use, set, and evolve Ether. Transfer Ether to other characters.";
+const char x1_TopMenuEtherDescriptionText[64] = "Use, set, and evolve Ether. Transfer Ether to other characters.";
 
-const char TopMenuItemsDescriptionText[80] =
+const char x1_TopMenuItemsDescriptionText[80] =
     "Use items. View your inventory of special items, weapons, and accessories.";
 
-const char TopMenuGameOptionsText[16] = "Game Options";
+const char x1_TopMenuGameOptionsText[16] = "Game Options";
 
-const char TopMenuBattleFormationText[24] = "Battle Formation";
+const char x1_TopMenuBattleFormationText[24] = "Battle Formation";
 
-const char TopMenuAgwsText[16] = "A.G.W.S.";
+const char x1_TopMenuAgwsText[16] = "A.G.W.S.";
 
-const char TopMenuCharactersText[16] = "Characters";
+const char x1_TopMenuCharactersText[16] = "Characters";
 
-const char TopMenuTechAttacksText[16] = "Tech Attacks";
+const char x1_TopMenuTechAttacksText[16] = "Tech Attacks";
 
 /* Text: \x01Reserve */
-const char TopMenuReserveText[24] = "\001Reserve";
+const char x1_TopMenuReserveText[24] = "\001Reserve";

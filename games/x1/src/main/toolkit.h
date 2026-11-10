@@ -162,20 +162,20 @@ typedef struct ToolkitStagePeer {
  */
 extern const float pi;
 
-extern const char unit_field_id[];
-extern const char unit_field_algorithm[];
-extern const char unit_field_px[];
-extern const char unit_field_py[];
-extern const char unit_field_pz[];
-extern const char unit_field_rx[];
-extern const char unit_field_ry[];
-extern const char unit_field_rz[];
-extern const char unit_field_peer[];
-extern const char lightPeerClassName[];
+extern const char x1_unit_field_id[];
+extern const char x1_unit_field_algorithm[];
+extern const char x1_unit_field_px[];
+extern const char x1_unit_field_py[];
+extern const char x1_unit_field_pz[];
+extern const char x1_unit_field_rx[];
+extern const char x1_unit_field_ry[];
+extern const char x1_unit_field_rz[];
+extern const char x1_unit_field_peer[];
+extern const char x1_lightPeerClassName[];
 extern const float toolkitEnemyConstant;
 
 /* canon: config/header-canon.json chose src/math/main/002ff538-chr-scl/private.h over 1 other accepted spelling */
-extern JavaField *lookupClassField(void *class_object, void *name, int flags);
+extern JavaField *x1_lookupClassField(void *class_object, void *name, int flags);
 
 /*
  * getPeer_Uwamono (main VA 0x002f93f8, 588 bytes, GLOBAL binding).
@@ -184,36 +184,36 @@ extern JavaField *lookupClassField(void *class_object, void *name, int flags);
  * into the peer, normalizes rotations from degrees to radians, and stores
  * the peer back into the Java peer field.
  */
-void *getPeer_Uwamono(SceneObject java_unit);
+void *x1_getPeer_Uwamono(SceneObject java_unit);
 
-extern NativeUnitPeer *Unit_CreateUwamono(int identifier, int unit_id);
+extern NativeUnitPeer *x1_Unit_CreateUwamono(int identifier, int unit_id);
 
-extern JavaThread *JNI_createThread(int kind, int stack_words, int frame_words);
+extern JavaThread *x1_JNI_createThread(int kind, int stack_words, int frame_words);
 
-extern Actor *ACT_createEnemy(int identifier, int enemy_id);
-extern int ACT_initMotion(void *peer);
+extern Actor *x1_ACT_createEnemy(int identifier, int enemy_id);
+extern int x1_ACT_initMotion(void *peer);
 
 /* Still INCLUDE_ASM in src/main/act_2.c (main/tu255); local hypothesis
  * prototypes until that TU's own header exposes one. */
-extern void ACT_loadResource(Actor *peer, int id);
+extern void x1_ACT_loadResource(Actor *peer, int id);
 
-extern int ACT_loadMotion(Actor *peer, int id, int category);
+extern int x1_ACT_loadMotion(Actor *peer, int id, int category);
 
 /* Still INCLUDE_ASM in src/main/map_2.c (main/tu269); local hypothesis
  * prototype until that TU's own header exposes one. */
-extern int MAP_loadUnitResource(ToolkitUnitPeer *peer, int id);
+extern int x1_MAP_loadUnitResource(ToolkitUnitPeer *peer, int id);
 
 /* Defined in src/main/script.c, which does not yet expose its own header;
  * reads the resourceID global. */
-extern int XTK_getResourceID(void);
+extern int x1_XTK_getResourceID(void);
 
 /* Still INCLUDE_ASM in src/main/script.c; local hypothesis prototype
  * until that TU's own header exposes one. */
-extern int XTK_findFile(const char *path);
+extern int x1_XTK_findFile(const char *path);
 
 /* Still INCLUDE_ASM in src/main/res_get_path.c; same spelling that TU
  * already hypothesizes for it (command, callback, resource_id, flags). */
-extern int RES_loadFile(int command, int callback, int resource_id, int flags);
+extern int x1_RES_loadFile(int command, int callback, int resource_id, int flags);
 
 /*
  * Java_xeno_util_Toolkit_loadResource__Ljava_lang_Object_I
@@ -225,7 +225,7 @@ extern int RES_loadFile(int command, int callback, int resource_id, int flags);
  * MAP_loadUnitResource (tail call); any other case returns that masked
  * algorithm value (0 for an object that is neither).
  */
-int Java_xeno_util_Toolkit_loadResource__Ljava_lang_Object_I(JThread *thread, ToolkitResourceCall *arguments);
+int x1_Java_xeno_util_Toolkit_loadResource__Ljava_lang_Object_I(JThread *thread, ToolkitResourceCall *arguments);
 
 /*
  * Java_xeno_util_Toolkit_loadResource__Ljava_lang_String_
@@ -233,7 +233,7 @@ int Java_xeno_util_Toolkit_loadResource__Ljava_lang_Object_I(JThread *thread, To
  * Reads the byte pointer out of the Java String argument's storage record
  * and writes XTK_findFile's result through the output pointer.
  */
-void Java_xeno_util_Toolkit_loadResource__Ljava_lang_String_(JThread *thread, ToolkitStringCall *arguments,
+void x1_Java_xeno_util_Toolkit_loadResource__Ljava_lang_String_(JThread *thread, ToolkitStringCall *arguments,
                                                              int *result);
 
 /*
@@ -247,6 +247,6 @@ void Java_xeno_util_Toolkit_loadResource__Ljava_lang_String_(JThread *thread, To
  * gets MAP_loadUnitResource, then RES_loadFile(-1, 2, resource_id +
  * 0x03000000, 0) with its result stored into the peer's +0xDC slot.
  */
-int Java_xeno_util_Toolkit_loadResource__Ljava_lang_Object_II(JThread *thread, ToolkitResourceIndexCall *arguments);
+int x1_Java_xeno_util_Toolkit_loadResource__Ljava_lang_Object_II(JThread *thread, ToolkitResourceIndexCall *arguments);
 
 #endif /* SRC_MAIN_TOOLKIT_H */

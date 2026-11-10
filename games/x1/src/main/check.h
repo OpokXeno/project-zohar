@@ -35,8 +35,8 @@ typedef struct CheckActorGameLoopState {
     CheckActorRecord *player;
 } CheckActorGameLoopState;
 
-extern CheckActorRecord actor[64];
-extern EnemyWorkEntry enepc[16];
-extern CheckActorGameLoopState GameLoopState;
+extern CheckActorRecord x1_actor[64];
+extern EnemyWorkEntry x1_enepc[16];
+extern CheckActorGameLoopState x1_GameLoopState;
 
 #endif

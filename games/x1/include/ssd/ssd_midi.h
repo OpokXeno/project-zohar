@@ -40,8 +40,8 @@ typedef struct SsdMidiState {
 } SsdMidiState;
 
 /* Functions and data used by other translation units. */
-extern SsdMidiState SsdMidi;
+extern SsdMidiState x1_SsdMidi;
 
-void SsdMidiEventDecode(SsdMidiDevice *device, unsigned int event);
+void x1_SsdMidiEventDecode(SsdMidiDevice *device, unsigned int event);
 
 #endif

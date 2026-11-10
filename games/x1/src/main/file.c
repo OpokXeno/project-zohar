@@ -237,7 +237,7 @@ typedef struct FileJpegDecodeSlotView {
     unsigned int gif_tag_high;
     unsigned int gif_regs_low;
     unsigned int gif_regs_high;
-    unsigned char image[FILE_JPEG_SLOT_SIZE - 0xa0];
+    unsigned char x1_image[FILE_JPEG_SLOT_SIZE - 0xa0];
 } FileJpegDecodeSlotView;
 
 typedef struct FileObjectEntryView {
@@ -324,7 +324,7 @@ struct FileDataContext {
     int initial_value;
     int work;
     struct FileThumbnailContext panels[FILE_PANELS_MAX];
-    ECursolMainData cursor;
+    ECursolMainData x1_cursor;
     struct FilePassClip clip;
 };
 
@@ -483,174 +483,174 @@ typedef union FileCardNumber {
     int number;
 } FileCardNumber;
 
-extern char MenuFileSlot1Text[];
-extern char MenuFileSlot2Text[];
-extern char MenuFileHardDiskDriveText[];
-extern const struct FileDeviceTexts fileDeviceTexts;
-extern const struct FileOperationTexts fileOperationTexts;
-extern const struct FileSelectionTexts fileSelectionTexts;
-extern struct FileListTexts fileListTexts[];
-extern const struct FileConfirmationTexts fileConfirmationTexts;
-extern const struct FileSlotTexts fileSlotTexts;
-extern const struct FileSlotStateTexts fileSlotStateTexts;
-extern const struct FileCardTexts fileCardTexts;
-extern const struct FileRequestTexts fileRequestTexts;
-extern const struct FileFormatTexts fileFormatTexts;
-extern struct FileFinishTexts fileFinishTexts[];
-extern const struct FileProgressTexts fileProgressTexts;
-extern char periodText[];
-extern char periodEndText[];
-extern const char insertCardPromptText[];
-extern XglTaskScheduler *FileTask;
-extern unsigned char *FileCardDataBuf;
-extern unsigned char *FileExistCheckWork;
-extern const unsigned char cardDataNewPath[];
-extern const unsigned char newDataThumbnailPath[];
-extern const unsigned char unusedDataThumbnailPath[];
-extern const unsigned char brokenDataThumbnailPath[];
-extern const char memoryCardSlot1Text[];
-extern const char memoryCardSlot2Text[];
-extern char cancelText[];
-extern char fileSelectText[];
+extern char x1_MenuFileSlot1Text[];
+extern char x1_MenuFileSlot2Text[];
+extern char x1_MenuFileHardDiskDriveText[];
+extern const struct FileDeviceTexts x1_fileDeviceTexts;
+extern const struct FileOperationTexts x1_fileOperationTexts;
+extern const struct FileSelectionTexts x1_fileSelectionTexts;
+extern struct FileListTexts x1_fileListTexts[];
+extern const struct FileConfirmationTexts x1_fileConfirmationTexts;
+extern const struct FileSlotTexts x1_fileSlotTexts;
+extern const struct FileSlotStateTexts x1_fileSlotStateTexts;
+extern const struct FileCardTexts x1_fileCardTexts;
+extern const struct FileRequestTexts x1_fileRequestTexts;
+extern const struct FileFormatTexts x1_fileFormatTexts;
+extern struct FileFinishTexts x1_fileFinishTexts[];
+extern const struct FileProgressTexts x1_fileProgressTexts;
+extern char x1_periodText[];
+extern char x1_periodEndText[];
+extern const char x1_insertCardPromptText[];
+extern XglTaskScheduler *x1_FileTask;
+extern unsigned char *x1_FileCardDataBuf;
+extern unsigned char *x1_FileExistCheckWork;
+extern const unsigned char x1_cardDataNewPath[];
+extern const unsigned char x1_newDataThumbnailPath[];
+extern const unsigned char x1_unusedDataThumbnailPath[];
+extern const unsigned char x1_brokenDataThumbnailPath[];
+extern const char x1_memoryCardSlot1Text[];
+extern const char x1_memoryCardSlot2Text[];
+extern char x1_cancelText[];
+extern char x1_fileSelectText[];
 static struct FileSelectSource msg01_2_0036D650[];
-extern const char shionLevelText[];
-extern const char newFileText[];
-extern const char corruptDataText[];
-extern const char cannotSaveText[];
-extern const char cannotLoadText[];
-extern char slotNumberText[];
+extern const char x1_shionLevelText[];
+extern const char x1_newFileText[];
+extern const char x1_corruptDataText[];
+extern const char x1_cannotSaveText[];
+extern const char x1_cannotLoadText[];
+extern char x1_slotNumberText[];
 static char *msg00_5_0036D668[];
-extern FileMenuPadData PadData;
-extern const char shortNumberFormat[];
-extern const char memoryCardMarkerText[];
-extern const char wideNumberFormat[];
-extern char MenuFileMemoryCardSlot2Path[24];
-extern char MenuFileLoadText[8];
-extern char MenuFileFormatText[8];
-extern char MenuFileSaveText[8];
-extern char MenuFileHardDiskDrivePath[24];
-extern char MenuFileMemoryCardSlot1Path[32];
-extern const char savingText[16];
-extern const char formattingText[16];
-extern const char loadingText[16];
-extern char timeText[8];
-extern char fileMoneyText[8];
-extern const char cardRemoveWarningText[72];
-extern const char savingToCardText[48];
-extern const char newDataSaveText[64];
-extern const char loadingFromCardText[48];
-extern const char overwriteSaveDataText[32];
-extern const char savingNewDataText[24];
-extern const char powerOffWarningText[32];
-extern const char saveCompleteText[24];
-extern const char formattingCardText[48];
-extern char saveStateBlankText[8];
-extern const char saveFailedText[16];
-extern const char loadFailedNotFoundText[48];
-extern const char loadFailedCorruptedText[48];
-extern const char saveDataCorruptedText[64];
-extern const char loadFailedText[16];
-extern const char maxSaveFilesHddText[64];
-extern const char maxSaveFilesExceededText[104];
-extern const char maxFoldersExceededText[104];
-extern const char notEnoughSpaceText[56];
-extern char MenuFileCancelText[8];
+extern FileMenuPadData x1_PadData;
+extern const char x1_shortNumberFormat[];
+extern const char x1_memoryCardMarkerText[];
+extern const char x1_wideNumberFormat[];
+extern char x1_MenuFileMemoryCardSlot2Path[24];
+extern char x1_MenuFileLoadText[8];
+extern char x1_MenuFileFormatText[8];
+extern char x1_MenuFileSaveText[8];
+extern char x1_MenuFileHardDiskDrivePath[24];
+extern char x1_MenuFileMemoryCardSlot1Path[32];
+extern const char x1_savingText[16];
+extern const char x1_formattingText[16];
+extern const char x1_loadingText[16];
+extern char x1_timeText[8];
+extern char x1_fileMoneyText[8];
+extern const char x1_cardRemoveWarningText[72];
+extern const char x1_savingToCardText[48];
+extern const char x1_newDataSaveText[64];
+extern const char x1_loadingFromCardText[48];
+extern const char x1_overwriteSaveDataText[32];
+extern const char x1_savingNewDataText[24];
+extern const char x1_powerOffWarningText[32];
+extern const char x1_saveCompleteText[24];
+extern const char x1_formattingCardText[48];
+extern char x1_saveStateBlankText[8];
+extern const char x1_saveFailedText[16];
+extern const char x1_loadFailedNotFoundText[48];
+extern const char x1_loadFailedCorruptedText[48];
+extern const char x1_saveDataCorruptedText[64];
+extern const char x1_loadFailedText[16];
+extern const char x1_maxSaveFilesHddText[64];
+extern const char x1_maxSaveFilesExceededText[104];
+extern const char x1_maxFoldersExceededText[104];
+extern const char x1_notEnoughSpaceText[56];
+extern char x1_MenuFileCancelText[8];
 
-void WindowSPSet(WindowSPCursor *cursor);
-void WindowSPMain(WindowSPCursor *cursor);
-void WindowSPSelectJump(WindowSPCursor *cursor, int selection);
-void FileJpegDecode(int number);
-void tyaDrawGauge(struct FileLoadGauge *progress);
-void MenuCfTaikiPush(void);
-void MenuCfTaikiPop(void);
-unsigned char *MenuBgTaskInit(void *work, int mode);
-void *xglTaskInitial(void *work, int entries, int mode);
-void MenuBgTaskMain(void);
-void MenuBgTaskBreak(void);
-void MenuLoadInit(void);
-void MenuFontLoad(int mode, int wait);
-void WindowTexLoad(int mode, int resource);
-void *MenuSaveMapTextLoad(void *work, int mode);
-void MenuLoadFile(const unsigned char *name, void *destination);
-void MenuWorkEndCheck(void *end);
-int MenuLoadSync(void);
-int GameSnapShotSaveThumbnail(int quality, void *destination);
-void GameSnapShotCheck(void);
+void x1_WindowSPSet(WindowSPCursor *x1_cursor);
+void x1_WindowSPMain(WindowSPCursor *x1_cursor);
+void x1_WindowSPSelectJump(WindowSPCursor *x1_cursor, int selection);
+void x1_FileJpegDecode(int number);
+void x1_tyaDrawGauge(struct FileLoadGauge *progress);
+void x1_MenuCfTaikiPush(void);
+void x1_MenuCfTaikiPop(void);
+unsigned char *x1_MenuBgTaskInit(void *work, int mode);
+void *x1_xglTaskInitial(void *work, int entries, int mode);
+void x1_MenuBgTaskMain(void);
+void x1_MenuBgTaskBreak(void);
+void x1_MenuLoadInit(void);
+void x1_MenuFontLoad(int mode, int wait);
+void x1_WindowTexLoad(int mode, int resource);
+void *x1_MenuSaveMapTextLoad(void *work, int mode);
+void x1_MenuLoadFile(const unsigned char *name, void *destination);
+void x1_MenuWorkEndCheck(void *end);
+int x1_MenuLoadSync(void);
+int x1_GameSnapShotSaveThumbnail(int quality, void *destination);
+void x1_GameSnapShotCheck(void);
 void exit(int status);
-void *MenuWorkEndGet(void);
-void MenuFile(void);
-void FileThumbnailDisp(struct FileThumbnailContext *panel);
-extern int xglHddMcLoad(struct HddLoadRequest *request);
-extern int MenuSelectMove(int selection, int count, int wrap);
-extern void xglFontDebugHex(int x, int y, int value, int digits);
-extern void xglFontDebugPrintf(int x, int y, const char *format, ...);
+void *x1_MenuWorkEndGet(void);
+void x1_MenuFile(void);
+void x1_FileThumbnailDisp(struct FileThumbnailContext *panel);
+extern int x1_xglHddMcLoad(struct HddLoadRequest *request);
+extern int x1_MenuSelectMove(int selection, int count, int wrap);
+extern void x1_xglFontDebugHex(int x, int y, int value, int x1_digits);
+extern void x1_xglFontDebugPrintf(int x, int y, const char *format, ...);
 
 static char *name_0_0036D628[3] = {
-    MenuFileSlot1Text,
-    MenuFileSlot2Text,
-    MenuFileHardDiskDriveText,
+    x1_MenuFileSlot1Text,
+    x1_MenuFileSlot2Text,
+    x1_MenuFileHardDiskDriveText,
 };
 
-FileWorkBlock *FileWork = 0;
+FileWorkBlock *x1_FileWork = 0;
 
-FileJpegDecodeSlotView *FileJpegDec = 0;
+FileJpegDecodeSlotView *x1_FileJpegDec = 0;
 
-FileObjectEntryView *FileObjectData = 0;
+FileObjectEntryView *x1_FileObjectData = 0;
 
 static char *msg00_1_0036D638[6];
 
 static char *msg00_1_0036D638[6] = {
-    MenuFileSaveText,          MenuFileLoadText,  MenuFileMemoryCardSlot1Path, MenuFileMemoryCardSlot2Path,
-    MenuFileHardDiskDrivePath, MenuFileFormatText};
+    x1_MenuFileSaveText,          x1_MenuFileLoadText,  x1_MenuFileMemoryCardSlot1Path, x1_MenuFileMemoryCardSlot2Path,
+    x1_MenuFileHardDiskDrivePath, x1_MenuFileFormatText};
 
-static const char *msg00_4_0036D658[3] = {savingText, loadingText, formattingText};
+static const char *msg00_4_0036D658[3] = {x1_savingText, x1_loadingText, x1_formattingText};
 
-static char *msg00_5_0036D668[] = {timeText, fileMoneyText};
+static char *msg00_5_0036D668[] = {x1_timeText, x1_fileMoneyText};
 
-char saveStateBlankText[8] = "";
+char x1_saveStateBlankText[8] = "";
 
-char periodText[8] = ".";
+char x1_periodText[8] = ".";
 
-const char yesNoText[8] = "Yes\nNo";
+const char x1_yesNoText[8] = "Yes\nNo";
 
-char cancelText[8] = "Cancel";
+char x1_cancelText[8] = "Cancel";
 
-char fileSelectText[8] = "Select";
+char x1_fileSelectText[8] = "Select";
 
 /* Text: \x01Money */
-char fileMoneyText[8] = "\001Money";
+char x1_fileMoneyText[8] = "\001Money";
 
 /* Text: \x01Time */
-char timeText[8] = "\001Time";
+char x1_timeText[8] = "\001Time";
 
-char slotNumberText[8] = "No.";
+char x1_slotNumberText[8] = "No.";
 
-const char shortNumberFormat[8] = "%3d";
+const char x1_shortNumberFormat[8] = "%3d";
 
-const char memoryCardMarkerText[8] = "-MC-";
+const char x1_memoryCardMarkerText[8] = "-MC-";
 
-const char wideNumberFormat[4] = "%6d";
+const char x1_wideNumberFormat[4] = "%6d";
 
-XglTaskScheduler *FileTask = 0;
+XglTaskScheduler *x1_FileTask = 0;
 
-unsigned char *FileCardDataBuf = 0;
+unsigned char *x1_FileCardDataBuf = 0;
 
-FileSaveRecord *FileSaveData = 0;
+FileSaveRecord *x1_FileSaveData = 0;
 
-unsigned char *FileExistCheckWork = 0;
+unsigned char *x1_FileExistCheckWork = 0;
 
-FileObjectSystem *FileObjectDataSystem = 0;
+FileObjectSystem *x1_FileObjectDataSystem = 0;
 
-const char itemsText[8] = "Items";
+const char x1_itemsText[8] = "Items";
 
-const char MenuItemCancelText[8] = "Cancel.";
+const char x1_MenuItemCancelText[8] = "Cancel.";
 
 static struct FileLoadGauge gauge;
 
 /* Bumps the save version and recomputes the checksum. */
 static void VersionUpDate(SaveDataHeader *save_data) {
     save_data->version += 1;
-    FileCheckSumGet((FileChecksumData *)save_data, (long long *)&save_data->checksum);
+    x1_FileCheckSumGet((FileChecksumData *)save_data, (long long *)&save_data->checksum);
 }
 
 /*
@@ -670,10 +670,10 @@ static void VersionChange00To01(SaveDataVersions *save_data) {
 }
 
 /* Does nothing. */
-void FileVersionCheck(SaveDataHeader *save_data) {}
+void x1_FileVersionCheck(SaveDataHeader *save_data) {}
 
 /* Returns the slot index of number + offset, wrapped into the range of the save slots. */
-int FileObjectDataNoGet(int number, int offset) {
+int x1_FileObjectDataNoGet(int number, int offset) {
     number += offset;
     if (number < 0)
         return number + FILE_SLOT_COUNT;
@@ -683,19 +683,19 @@ int FileObjectDataNoGet(int number, int offset) {
 }
 
 /* Marks the save entries up to FILE_ENTRY_UNUSABLE as empty and frees every JPEG decoder buffer. */
-void FileObjectDataClear(void) {
+void x1_FileObjectDataClear(void) {
     int i;
 
     for (i = 0; i <= FILE_ENTRY_UNUSABLE; ++i) {
-        FileObjectData[i].state = 0;
-        FileObjectData[i].number = -1;
+        x1_FileObjectData[i].state = 0;
+        x1_FileObjectData[i].number = -1;
     }
     for (i = 0; i <= FILE_JPEG_BUFFERS - 1; ++i)
-        FileJpegDec[i].number = -1;
+        x1_FileJpegDec[i].number = -1;
 }
 
 /* Decodes the JPEG at source into destination through xglJpegDecode. */
-void FileThumbnailDecode(u32 source, u32 destination) {
+void x1_FileThumbnailDecode(u32 source, u32 destination) {
     FileThumbnailRequest request;
 
     memset(&request, 0, sizeof(request));
@@ -705,14 +705,14 @@ void FileThumbnailDecode(u32 source, u32 destination) {
     request.destination_y = 0;
     request.width = 0;
     request.height = 0;
-    xglJpegDecode(&request);
+    x1_xglJpegDecode(&request);
 }
 
 /*
  * Computes the checksum of a save record: a weighted sum of its bytes, taken
  * with the stored checksum field cleared.
  */
-void FileCheckSumGet(FileChecksumData *source, long long *checksum) {
+void x1_FileCheckSumGet(FileChecksumData *source, long long *checksum) {
     FileChecksumData local = *source;
     byte *data = local.data;
     unsigned int count = 0;
@@ -728,10 +728,10 @@ void FileCheckSumGet(FileChecksumData *source, long long *checksum) {
     } while (count <= 0x163af);
 }
 
-int FileCheckSumCheck(FileChecksumData *data) {
+int x1_FileCheckSumCheck(FileChecksumData *data) {
     long long checksum;
 
-    FileCheckSumGet(data, &checksum);
+    x1_FileCheckSumGet(data, &checksum);
     return data->fields.stored_checksum == checksum;
 }
 
@@ -740,8 +740,8 @@ int FileCheckSumCheck(FileChecksumData *data) {
  * time, party and thumbnail for an existing save, or a placeholder entry for
  * a new, full or corrupt slot.
  */
-void FileObjectDataInput(int number, int state) {
-    FileObjectEntryView *entry = FileObjectData + number;
+void x1_FileObjectDataInput(int number, int state) {
+    FileObjectEntryView *entry = x1_FileObjectData + number;
     int i;
     int *party_ids;
     PartyDataPrefix *party;
@@ -751,30 +751,30 @@ void FileObjectDataInput(int number, int state) {
 
     memset(entry, 0, sizeof(*entry));
     switch (state) {
-    case FILE_SLOT_NEW: *entry = FileObjectData[FILE_ENTRY_NEW_DATA]; break;
-    case FILE_SLOT_FULL: *entry = FileObjectData[FILE_ENTRY_UNUSABLE]; break;
-    case FILE_SLOT_CORRUPT: *entry = FileObjectData[FILE_ENTRY_CORRUPT]; break;
+    case FILE_SLOT_NEW: *entry = x1_FileObjectData[FILE_ENTRY_NEW_DATA]; break;
+    case FILE_SLOT_FULL: *entry = x1_FileObjectData[FILE_ENTRY_UNUSABLE]; break;
+    case FILE_SLOT_CORRUPT: *entry = x1_FileObjectData[FILE_ENTRY_CORRUPT]; break;
     case FILE_SLOT_EXISTING:
-        if (FileSaveData->version != FILE_SAVE_VERSION) {
-            *entry = FileObjectData[FILE_ENTRY_CORRUPT];
-            FileObjectDataSystem->state[number] = FILE_SLOT_CORRUPT;
-        } else if (!FileCheckSumCheck((FileChecksumData *)FileSaveData)) {
-            *entry = FileObjectData[FILE_ENTRY_CORRUPT];
-            FileObjectDataSystem->state[number] = FILE_SLOT_CORRUPT;
+        if (x1_FileSaveData->version != FILE_SAVE_VERSION) {
+            *entry = x1_FileObjectData[FILE_ENTRY_CORRUPT];
+            x1_FileObjectDataSystem->state[number] = FILE_SLOT_CORRUPT;
+        } else if (!x1_FileCheckSumCheck((FileChecksumData *)x1_FileSaveData)) {
+            *entry = x1_FileObjectData[FILE_ENTRY_CORRUPT];
+            x1_FileObjectDataSystem->state[number] = FILE_SLOT_CORRUPT;
         } else {
             party_ids = entry->party_ids;
-            entry->chapter = FileSaveData->chapter;
-            entry->leader = FileSaveData->leader;
-            map_number = FileSaveData->map_number;
-            play_time = FileSaveData->play_time;
-            entry->elapsed.clock = FileSaveData->elapsed;
+            entry->chapter = x1_FileSaveData->chapter;
+            entry->leader = x1_FileSaveData->leader;
+            map_number = x1_FileSaveData->map_number;
+            play_time = x1_FileSaveData->play_time;
+            entry->elapsed.clock = x1_FileSaveData->elapsed;
             entry->map_number = map_number;
             entry->play_time = play_time;
-            PartyTimeDispChange(&entry->elapsed.clock);
-            party = &FileSaveData->party;
+            x1_PartyTimeDispChange(&entry->elapsed.clock);
+            party = &x1_FileSaveData->party;
             memset(party_ids, 0, sizeof(entry->party_ids));
-            PartyAllPartyGet2(party_ids, party);
-            thumbnail = FileSaveData->thumbnail;
+            x1_PartyAllPartyGet2(party_ids, party);
+            thumbnail = x1_FileSaveData->thumbnail;
             for (i = 0; i < FILE_THUMBNAIL_SIZE; ++i)
                 entry->thumbnail[i] = thumbnail[i];
         }
@@ -784,7 +784,7 @@ void FileObjectDataInput(int number, int state) {
 }
 
 /* Frees the JPEG decoder buffers whose object number is not one of the slots around the current slot. */
-void FileJpegCheck(void) {
+void x1_FileJpegCheck(void) {
     signed char valid_numbers[FILE_JPEG_BUFFERS];
     FileJpegDecodeSlotView *slot;
     int i;
@@ -792,12 +792,12 @@ void FileJpegCheck(void) {
 
     i = -1;
     do {
-        valid_numbers[i + 1] = FileObjectDataNoGet(FileWork->current_slot, i);
+        valid_numbers[i + 1] = x1_FileObjectDataNoGet(x1_FileWork->current_slot, i);
         i = i + 1;
     } while (i < FILE_JPEG_BUFFERS - 1);
 
     for (i = 0; i < FILE_JPEG_BUFFERS; ++i) {
-        slot = FileJpegDec + i;
+        slot = x1_FileJpegDec + i;
         for (j = 0; j < FILE_JPEG_BUFFERS; ++j) {
             if (slot->number == valid_numbers[j])
                 break;
@@ -809,9 +809,9 @@ void FileJpegCheck(void) {
 
 /* Queues the thumbnail of object number for decoding into a free JPEG buffer; returns at once if a buffer already holds
  * it. */
-void FileJpegDecode(int number) {
-    FileObjectEntryView *entry = FileObjectData + number;
-    FileJpegDecodeSlotView *jpeg = FileJpegDec;
+void x1_FileJpegDecode(int number) {
+    FileObjectEntryView *entry = x1_FileObjectData + number;
+    FileJpegDecodeSlotView *jpeg = x1_FileJpegDec;
     FileJpegDecodeSlotView *queued;
     FileJpegDecodeSlotView *slot;
     int i;
@@ -826,7 +826,7 @@ void FileJpegDecode(int number) {
     slot = jpeg;
     for (i = 0; i < FILE_JPEG_BUFFERS; ++i) {
         if (slot->number < 0) {
-            FileThumbnailDecode((u32)entry->thumbnail, (u32)slot->image);
+            x1_FileThumbnailDecode((u32)entry->thumbnail, (u32)slot->x1_image);
             slot->dma_qwc = 0;
             slot->dma_address = 0;
             slot->vif_nop = 0;
@@ -844,32 +844,32 @@ void FileJpegDecode(int number) {
 }
 
 /* Queues thumbnail decodes for the save slots around the current slot. */
-void FileObjectJpegSet(void) {
+void x1_FileObjectJpegSet(void) {
     int offset;
     int slot;
 
-    FileJpegCheck();
+    x1_FileJpegCheck();
     offset = -1;
     do {
-        slot = FileObjectDataNoGet(FileWork->current_slot, offset);
+        slot = x1_FileObjectDataNoGet(x1_FileWork->current_slot, offset);
         offset += 1;
-        FileJpegDecode(slot);
+        x1_FileJpegDecode(slot);
     } while (offset < FILE_JPEG_BUFFERS - 1);
 }
 
 /* Re-queues the thumbnail of number when a JPEG buffer holds it, after its save data changed. */
-void FileObjectJpegDecChange(int number) {
+void x1_FileObjectJpegDecChange(int number) {
     int i;
 
     for (i = 0; i < FILE_JPEG_BUFFERS; ++i) {
         /* The original adds the slot offset to the buffer address as integers
          * (addu offset, base); pointer arithmetic swaps the addu operands. */
         FileJpegDecodeSlotView *slot =
-            (FileJpegDecodeSlotView *)(i * sizeof(FileJpegDecodeSlotView) + (u32)FileJpegDec);
+            (FileJpegDecodeSlotView *)(i * sizeof(FileJpegDecodeSlotView) + (u32)x1_FileJpegDec);
 
         if (slot->number == number) {
             slot->number = -1;
-            FileJpegDecode(number);
+            x1_FileJpegDecode(number);
             break;
         }
     }
@@ -880,25 +880,25 @@ void FileObjectJpegDecChange(int number) {
  * from the HDD or memory card and fills its entry. Returns 1 while the load
  * runs and 0 once it has finished or failed.
  */
-int FileObjectAllLoad(void) {
+int x1_FileObjectAllLoad(void) {
     struct FileHddLoadRequest {
         int slot;
         FileSaveRecord *data;
         int size;
     } hdd_request;
     McRequestArguments card_request;
-    int xglHddMcLoadMount(void);
-    int xglHddMcLoadCore(void *request);
-    int xglHddMcUmount(void);
+    int x1_xglHddMcLoadMount(void);
+    int x1_xglHddMcLoadCore(void *request);
+    int x1_xglHddMcUmount(void);
     int index;
     int loaded_count;
     int state;
-    unsigned char *load_state = &FileObjectDataSystem->load_state;
-    unsigned char *load_index = &FileObjectDataSystem->load_index;
+    unsigned char *load_state = &x1_FileObjectDataSystem->load_state;
+    unsigned char *load_index = &x1_FileObjectDataSystem->load_index;
 
     switch (*load_state) {
     case FILE_LOAD_START: {
-        FileWorkBlock *initial_work = FileWork;
+        FileWorkBlock *initial_work = x1_FileWork;
 
         gauge.x = 123;
         gauge.y = FILE_GAUGE_Y;
@@ -919,7 +919,7 @@ int FileObjectAllLoad(void) {
         gauge.unfilled_color.alpha = FILE_GAUGE_ALPHA;
         __builtin_memset(&initial_work->hdd_result, 0, sizeof(initial_work->hdd_result));
         for (; index < FILE_SLOT_COUNT; index++) {
-            state = FileObjectDataSystem->state[index];
+            state = x1_FileObjectDataSystem->state[index];
 
             if (state != FILE_SLOT_EXISTING) {
                 int empty = state <= 0;
@@ -928,7 +928,7 @@ int FileObjectAllLoad(void) {
                     continue;
                 }
                 if (state < 5) {
-                    FileObjectDataInput(index, state);
+                    x1_FileObjectDataInput(index, state);
                     loaded_count++;
                 }
             } else {
@@ -938,7 +938,7 @@ int FileObjectAllLoad(void) {
         *load_state = FILE_LOAD_NEXT_SLOT;
         *load_index = 0;
         if (loaded_count == FILE_SLOT_COUNT) {
-            FileWorkBlock *work = FileWork;
+            FileWorkBlock *work = x1_FileWork;
 
             work->hdd_result = 0;
             if (!work->use_hdd) {
@@ -951,15 +951,15 @@ int FileObjectAllLoad(void) {
             *load_state = FILE_LOAD_START;
             return 0;
         }
-        if (FileWork->use_hdd) {
-            FileWork->hdd_result = xglHddMcLoadMount();
+        if (x1_FileWork->use_hdd) {
+            x1_FileWork->hdd_result = x1_xglHddMcLoadMount();
         }
     }
     /* Moves on to the next existing slot, or finishes when none is left. */
     case FILE_LOAD_NEXT_SLOT:
         gauge.current++;
         while (*load_index < FILE_SLOT_COUNT) {
-            if (FileObjectDataSystem->state[*load_index] == FILE_SLOT_EXISTING) {
+            if (x1_FileObjectDataSystem->state[*load_index] == FILE_SLOT_EXISTING) {
                 *load_state = FILE_LOAD_REQUEST;
                 break;
             }
@@ -967,55 +967,55 @@ int FileObjectAllLoad(void) {
         }
         if (*load_index == FILE_SLOT_COUNT) {
             *load_state = FILE_LOAD_START;
-            if (FileWork->use_hdd) {
-                FileWork->hdd_result = xglHddMcUmount();
+            if (x1_FileWork->use_hdd) {
+                x1_FileWork->hdd_result = x1_xglHddMcUmount();
             }
             return 0;
         }
     /* Starts the read of the slot at load_index. */
     case FILE_LOAD_REQUEST:
-        if (FileWork->use_hdd) {
+        if (x1_FileWork->use_hdd) {
             hdd_request.slot = *load_index;
-            hdd_request.data = FileSaveData;
-            hdd_request.size = sizeof(*FileSaveData);
-            memset(FileSaveData, 0, sizeof(*FileSaveData));
-            FileWork->hdd_result = xglHddMcLoadCore(&hdd_request);
+            hdd_request.data = x1_FileSaveData;
+            hdd_request.size = sizeof(*x1_FileSaveData);
+            memset(x1_FileSaveData, 0, sizeof(*x1_FileSaveData));
+            x1_FileWork->hdd_result = x1_xglHddMcLoadCore(&hdd_request);
             *load_state = FILE_LOAD_RESULT;
         } else {
             card_request.slot = *load_index;
-            card_request.buffer = (int)FileSaveData;
-            card_request.size = sizeof(*FileSaveData);
-            memset(FileSaveData, 0, sizeof(*FileSaveData));
-            xglMcRequest(FileWork->card_number, MC_REQUEST_LOAD, &card_request, &FileWork->request_result);
+            card_request.buffer = (int)x1_FileSaveData;
+            card_request.size = sizeof(*x1_FileSaveData);
+            memset(x1_FileSaveData, 0, sizeof(*x1_FileSaveData));
+            x1_xglMcRequest(x1_FileWork->card_number, MC_REQUEST_LOAD, &card_request, &x1_FileWork->request_result);
             *load_state = FILE_LOAD_RESULT;
-            tyaDrawGauge(&gauge);
+            x1_tyaDrawGauge(&gauge);
             return 1;
         }
     /* Stores the read result: the slot is loaded, or marked corrupt and the load fails. */
     case FILE_LOAD_RESULT:
-        if (FileWork->use_hdd) {
-            if (FileWork->hdd_result != 0) {
-                FileObjectDataSystem->state[*load_index] = FILE_SLOT_CORRUPT;
-                FileObjectDataInput(*load_index, FILE_SLOT_CORRUPT);
+        if (x1_FileWork->use_hdd) {
+            if (x1_FileWork->hdd_result != 0) {
+                x1_FileObjectDataSystem->state[*load_index] = FILE_SLOT_CORRUPT;
+                x1_FileObjectDataInput(*load_index, FILE_SLOT_CORRUPT);
                 *load_state = FILE_LOAD_FAILED;
             } else {
-                FileObjectDataInput(*load_index, FILE_SLOT_EXISTING);
+                x1_FileObjectDataInput(*load_index, FILE_SLOT_EXISTING);
                 *load_state = FILE_LOAD_SLOT_DONE;
             }
         } else {
-            FileWorkBlock *work = FileWork;
+            FileWorkBlock *work = x1_FileWork;
             unsigned short *card_status = work->card.status;
             int status = card_status[work->card_number];
 
             if (status != MC_STATUS_READY) {
                 if (status != MC_STATUS_BUSY) {
-                    FileObjectDataSystem->state[*load_index] = FILE_SLOT_CORRUPT;
-                    FileObjectDataInput(*load_index, FILE_SLOT_CORRUPT);
-                    FileWork->hdd_result = -1;
+                    x1_FileObjectDataSystem->state[*load_index] = FILE_SLOT_CORRUPT;
+                    x1_FileObjectDataInput(*load_index, FILE_SLOT_CORRUPT);
+                    x1_FileWork->hdd_result = -1;
                     *load_state = FILE_LOAD_FAILED;
                 }
             } else {
-                FileObjectDataInput(*load_index, FILE_SLOT_EXISTING);
+                x1_FileObjectDataInput(*load_index, FILE_SLOT_EXISTING);
                 *load_state = FILE_LOAD_SLOT_DONE;
             }
         }
@@ -1025,25 +1025,25 @@ int FileObjectAllLoad(void) {
         }
         if (*load_state == FILE_LOAD_FAILED) {
             *load_state = FILE_LOAD_START;
-            if (FileWork->use_hdd) {
-                FileWork->hdd_result = xglHddMcUmount();
+            if (x1_FileWork->use_hdd) {
+                x1_FileWork->hdd_result = x1_xglHddMcUmount();
             }
             return 0;
         }
         break;
     }
-    tyaDrawGauge(&gauge);
+    x1_tyaDrawGauge(&gauge);
     return 1;
 }
 
 /* Does nothing. */
-void FileSinkiSaveDataPush(void) {}
+void x1_FileSinkiSaveDataPush(void) {}
 
 /*
  * Prepares the save buffer for writing: copies the snapshot thumbnail, sets
  * the map name, unit count, scenario rank and time, then the checksum.
  */
-void FileSaveDataPush(void) {
+void x1_FileSaveDataPush(void) {
     long long checksum;
     const unsigned char *name;
     int scenario;
@@ -1051,47 +1051,47 @@ void FileSaveDataPush(void) {
     int i;
     short map_no;
 
-    GamePushSaveDataUser();
+    x1_GamePushSaveDataUser();
     for (i = 0; i < FILE_THUMBNAIL_SIZE; ++i)
-        ((FileSaveOutput *)SaveData)->thumbnail[i] = FileObjectData[FILE_ENTRY_SNAPSHOT].thumbnail[i];
-    map_no = GameLoopState.map_no;
-    ((FileSaveOutput *)SaveData)->map_no = map_no;
-    name = MenuSaveMapNameGet(map_no);
-    xglMcSetMapName(name, name + FILE_MAP_NAME_LINE_SIZE);
+        ((FileSaveOutput *)x1_SaveData)->thumbnail[i] = x1_FileObjectData[FILE_ENTRY_SNAPSHOT].thumbnail[i];
+    map_no = x1_GameLoopState.map_no;
+    ((FileSaveOutput *)x1_SaveData)->map_no = map_no;
+    name = x1_MenuSaveMapNameGet(map_no);
+    x1_xglMcSetMapName(name, name + FILE_MAP_NAME_LINE_SIZE);
     if (map_no == FILE_UNIT_MAP_NO)
-        ((FileSaveOutput *)SaveData)->unit_map_count++;
-    scenario = MenuScenarioNoGet();
+        ((FileSaveOutput *)x1_SaveData)->unit_map_count++;
+    scenario = x1_MenuScenarioNoGet();
     if (scenario > FILE_SCENARIO_RANK3_ABOVE)
         rank = 3;
     else if (scenario > FILE_SCENARIO_RANK2_ABOVE)
         rank = 2;
     else
         rank = 1;
-    ((FileSaveOutput *)SaveData)->version = FILE_SAVE_VERSION;
-    ((FileSaveOutput *)SaveData)->save_count++;
-    ((FileSaveOutput *)SaveData)->scenario_rank = rank;
-    PartyTimeUpDate();
-    xglClockRead(&((FileSaveOutput *)SaveData)->clock);
-    FileCheckSumGet((FileChecksumData *)SaveData, &checksum);
-    ((FileSaveOutput *)SaveData)->checksum = checksum;
+    ((FileSaveOutput *)x1_SaveData)->version = FILE_SAVE_VERSION;
+    ((FileSaveOutput *)x1_SaveData)->save_count++;
+    ((FileSaveOutput *)x1_SaveData)->scenario_rank = rank;
+    x1_PartyTimeUpDate();
+    x1_xglClockRead(&((FileSaveOutput *)x1_SaveData)->clock);
+    x1_FileCheckSumGet((FileChecksumData *)x1_SaveData, &checksum);
+    ((FileSaveOutput *)x1_SaveData)->checksum = checksum;
 }
 
-char *FileSlotNameGet(int slot) {
+char *x1_FileSlotNameGet(int slot) {
     return name_0_0036D628[slot];
 }
 
-void TskObjectSet(TskObject *task, TskObjectWorker worker, void *data) {
+void x1_TskObjectSet(TskObject *task, TskObjectWorker worker, void *data) {
     task->data = data;
     task->worker = worker;
     task->state = 0;
 }
 
 /* Runs the task's worker each frame, starting it on the first call; removes the task once the file menu is done. */
-void tskTskMain(TskObject *task) {
+void x1_tskTskMain(TskObject *task) {
     TskObjectWorker worker = task->worker;
 
-    if (FileWork->state == FILE_STATE_DONE) {
-        xglTaskWaitRemove(&task->base);
+    if (x1_FileWork->state == FILE_STATE_DONE) {
+        x1_xglTaskWaitRemove(&task->base);
         return;
     }
 
@@ -1117,24 +1117,24 @@ static void MenuFilePas(TskObject *task, void *data) {
     int card_target;
 
     for (i = 0; i < FILE_PAS_MESSAGES; ++i)
-        lengths[i] = MenuPasLengthGet(msg00_1_0036D638[i]);
+        lengths[i] = x1_MenuPasLengthGet(msg00_1_0036D638[i]);
 
     switch (task->state) {
     case 0:
         work->x = -272;
         work->y = 8;
         work->color = 0xfffff0;
-        WindowDXSet(&work->window);
+        x1_WindowDXSet(&work->window);
         work->window.x = work->x;
         work->window.style = work->color;
         work->window.width = 352;
         work->window.y = work->y;
         work->window.height = 32;
         work->window.state = 1;
-        WindowDXMain(&work->window);
+        x1_WindowDXMain(&work->window);
         work->window.state = 3;
         for (i = 0; i < FILE_PAS_MESSAGES; ++i) {
-            eMessageSet(&work->messages[i], msg00_1_0036D638[i]);
+            x1_eMessageSet(&work->messages[i], msg00_1_0036D638[i]);
             work->messages[i].mode = 32;
             work->messages[i].x = FILE_PAS_X_HIDDEN;
             work->messages[i].draw_parameter = work->color + 2;
@@ -1145,10 +1145,10 @@ static void MenuFilePas(TskObject *task, void *data) {
         slide_target = -16;
         for (i = 0; i < FILE_PAS_MESSAGES; ++i)
             targets[i] = FILE_PAS_X_HIDDEN;
-        switch (FileWork->state) {
+        switch (x1_FileWork->state) {
         case FILE_STATE_SELECT_DEVICE:
         case FILE_STATE_CARD_UNFORMATTED:
-        case FILE_STATE_FORMAT_CONFIRM: targets[FileWork->text_index] = FILE_PAS_X_SHOWN; break;
+        case FILE_STATE_FORMAT_CONFIRM: targets[x1_FileWork->text_index] = FILE_PAS_X_SHOWN; break;
         case FILE_STATE_CHECK_DEVICE:
         case 38:
         case FILE_STATE_LOAD_SLOTS:
@@ -1173,37 +1173,37 @@ static void MenuFilePas(TskObject *task, void *data) {
         case FILE_STATE_INSERT_CARD:
         case FILE_STATE_NO_CARD_SPACE:
         case FILE_STATE_NO_SAVE_DATA:
-            targets[FileWork->text_index] = FILE_PAS_X_SHOWN;
-            if (FileWork->use_hdd)
-                targets[FILE_PAS_HDD] = targets[FileWork->text_index] + (unsigned short)lengths[FileWork->text_index];
+            targets[x1_FileWork->text_index] = FILE_PAS_X_SHOWN;
+            if (x1_FileWork->use_hdd)
+                targets[FILE_PAS_HDD] = targets[x1_FileWork->text_index] + (unsigned short)lengths[x1_FileWork->text_index];
             else
-                targets[FILE_PAS_CARD + FileWork->card_number] =
-                    targets[FileWork->text_index] + (unsigned short)lengths[FileWork->text_index];
+                targets[FILE_PAS_CARD + x1_FileWork->card_number] =
+                    targets[x1_FileWork->text_index] + (unsigned short)lengths[x1_FileWork->text_index];
             break;
         case FILE_STATE_FORMAT:
         case FILE_STATE_FORMAT_DONE:
         case FILE_STATE_FORMAT_FAILED:
-            targets[FileWork->text_index] = -(unsigned short)lengths[FileWork->text_index];
+            targets[x1_FileWork->text_index] = -(unsigned short)lengths[x1_FileWork->text_index];
             targets[FILE_PAS_FORMAT] = FILE_PAS_X_SHOWN;
             card_target = (unsigned short)lengths[FILE_PAS_FORMAT] + FILE_PAS_X_SHOWN;
-            targets[FILE_PAS_CARD + ((FileCardNumber *)&FileWork->card_number)->number] = card_target;
+            targets[FILE_PAS_CARD + ((FileCardNumber *)&x1_FileWork->card_number)->number] = card_target;
             break;
         default: slide_target = -352; break;
         }
-        MoveSlide(&work->window.x, &slide_target, 3.0f);
-        WindowDXMain(&work->window);
+        x1_MoveSlide(&work->window.x, &slide_target, 3.0f);
+        x1_WindowDXMain(&work->window);
         work->rect.x = work->window.x + 3;
         work->rect.y = work->window.y + 3;
         work->rect.color = work->color;
         work->rect.width = work->window.width - 6;
         work->rect.height = work->window.height - 6;
-        endPrintExtFunc(work->color, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_SET, &work->rect);
+        x1_endPrintExtFunc(work->color, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_SET, &work->rect);
         for (i = 0; i < FILE_PAS_MESSAGES; ++i) {
-            MoveSlide(&work->messages[i].x, (short *)&targets[i], 3.0f);
+            x1_MoveSlide(&work->messages[i].x, (short *)&targets[i], 3.0f);
             if (work->messages[i].x < 256)
-                eMessageMain(&work->messages[i]);
+                x1_eMessageMain(&work->messages[i]);
         }
-        endPrintExtFunc(work->color, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_RESET, 0);
+        x1_endPrintExtFunc(work->color, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_RESET, 0);
         break;
     }
 }
@@ -1230,41 +1230,41 @@ static void MenuFileInfo(TskObject *task, void *data) {
     short target_height;
     struct FileInfoContext *view;
 
-    device_text = fileDeviceTexts;
-    operation_text = fileOperationTexts;
-    selection_text = fileSelectionTexts;
+    device_text = x1_fileDeviceTexts;
+    operation_text = x1_fileOperationTexts;
+    selection_text = x1_fileSelectionTexts;
     view = data;
-    list_text = fileListTexts[0];
-    confirmation_text = fileConfirmationTexts;
-    slot_text = fileSlotTexts;
-    slot_state_text = fileSlotStateTexts;
-    card_text = fileCardTexts;
-    request_text = fileRequestTexts;
-    status_text = insertCardPromptText;
-    format_text = fileFormatTexts;
-    finish_text = fileFinishTexts[0];
-    progress_text = fileProgressTexts;
+    list_text = x1_fileListTexts[0];
+    confirmation_text = x1_fileConfirmationTexts;
+    slot_text = x1_fileSlotTexts;
+    slot_state_text = x1_fileSlotStateTexts;
+    card_text = x1_fileCardTexts;
+    request_text = x1_fileRequestTexts;
+    status_text = x1_insertCardPromptText;
+    format_text = x1_fileFormatTexts;
+    finish_text = x1_fileFinishTexts[0];
+    progress_text = x1_fileProgressTexts;
 
     switch (task->state) {
     case 0: {
         struct FileInfoWindowData *contents;
 
         view->work = 0xfffff0;
-        WindowDXSet(&view->window);
+        x1_WindowDXSet(&view->window);
         view->window.x = -16;
         view->window.y = 480;
         view->window.width = 544;
         view->window.height = 54;
         view->window.state = 0;
         contents = &view->contents;
-        view->window.close_callback = MenuInfoWindow;
+        view->window.close_callback = x1_MenuInfoWindow;
         view->window.style = view->work;
         view->window.close_callback_arg = contents;
         contents->x = 0;
         view->window.state = 1;
         view->contents.y = 0;
         view->contents.text = 0;
-        WindowDXMain(&view->window);
+        x1_WindowDXMain(&view->window);
         view->window.state = 3;
         view->contents.mode = 1;
         memset(view->text, 0, sizeof(view->text));
@@ -1273,42 +1273,42 @@ static void MenuFileInfo(TskObject *task, void *data) {
     case 2:
         target_y = 378;
         target_height = 54;
-        switch (FileWork->state) {
+        switch (x1_FileWork->state) {
         case FILE_STATE_SELECT_DEVICE:
-            eMessageCpy(view->text, selection_text.text[FileWork->text_index]);
-            switch (FileWork->device_selection) {
+            x1_eMessageCpy(view->text, selection_text.text[x1_FileWork->text_index]);
+            switch (x1_FileWork->device_selection) {
             case 0:
             case 1: {
-                unsigned short *card_statuses = FileWork->card.status;
+                unsigned short *card_statuses = x1_FileWork->card.status;
 
-                switch (card_statuses[FileWork->device_selection]) {
+                switch (card_statuses[x1_FileWork->device_selection]) {
                 case MC_STATUS_NONE:
                 case MC_STATUS_PS1_CARD:
                 case MC_STATUS_POCKETSTATION:
-                    eMessageCpy(view->text, selection_text.text[2]);
-                    eMessageCat(FileSlotNameGet(FileWork->device_selection));
-                    eMessageCat(periodText);
+                    x1_eMessageCpy(view->text, selection_text.text[2]);
+                    x1_eMessageCat(x1_FileSlotNameGet(x1_FileWork->device_selection));
+                    x1_eMessageCat(x1_periodText);
                     break;
                 }
                 break;
             }
-            case FILE_DEVICE_CANCEL: eMessageCpy(view->text, device_text.text[0]); break;
+            case FILE_DEVICE_CANCEL: x1_eMessageCpy(view->text, device_text.text[0]); break;
             }
             break;
         case FILE_STATE_CHECK_DEVICE:
         case 38:
         case FILE_STATE_LOAD_SLOTS: {
-            unsigned char update_text = FileWork->input_flags & FILE_INPUT_ENTER;
+            unsigned char update_text = x1_FileWork->input_flags & FILE_INPUT_ENTER;
 
             if (update_text) {
-                if (FileWork->use_hdd) {
-                    eMessageCpy(view->text, operation_text.text[2]);
-                    eMessageCat(FileSlotNameGet(FILE_DEVICE_HDD));
-                    eMessageCat(operation_text.text[1]);
+                if (x1_FileWork->use_hdd) {
+                    x1_eMessageCpy(view->text, operation_text.text[2]);
+                    x1_eMessageCat(x1_FileSlotNameGet(FILE_DEVICE_HDD));
+                    x1_eMessageCat(operation_text.text[1]);
                 } else {
-                    eMessageCpy(view->text, operation_text.text[2]);
-                    eMessageCat(FileSlotNameGet(FileWork->card_number));
-                    eMessageCat(operation_text.text[0]);
+                    x1_eMessageCpy(view->text, operation_text.text[2]);
+                    x1_eMessageCat(x1_FileSlotNameGet(x1_FileWork->card_number));
+                    x1_eMessageCat(operation_text.text[0]);
                 }
             }
             target_y = 352;
@@ -1316,47 +1316,47 @@ static void MenuFileInfo(TskObject *task, void *data) {
             break;
         }
         case FILE_STATE_SLOT_LIST:
-            if (FileWork->input_flags & FILE_INPUT_ENTER)
-                eMessageCpy(view->text, list_text.text[FileWork->text_index]);
+            if (x1_FileWork->input_flags & FILE_INPUT_ENTER)
+                x1_eMessageCpy(view->text, list_text.text[x1_FileWork->text_index]);
             target_y = 404;
             target_height = 30;
             break;
         case FILE_STATE_SLOT_REJECTED:
-            switch (FileObjectDataSystem->state[FileWork->selected_slot]) {
-            case FILE_SLOT_NEW: eMessageCpy(view->text, slot_state_text.text[FileWork->text_index][2]); break;
-            case FILE_SLOT_FULL: eMessageCpy(view->text, slot_state_text.text[FileWork->text_index][0]); break;
-            case FILE_SLOT_CORRUPT: eMessageCpy(view->text, slot_state_text.text[FileWork->text_index][1]); break;
+            switch (x1_FileObjectDataSystem->state[x1_FileWork->selected_slot]) {
+            case FILE_SLOT_NEW: x1_eMessageCpy(view->text, slot_state_text.text[x1_FileWork->text_index][2]); break;
+            case FILE_SLOT_FULL: x1_eMessageCpy(view->text, slot_state_text.text[x1_FileWork->text_index][0]); break;
+            case FILE_SLOT_CORRUPT: x1_eMessageCpy(view->text, slot_state_text.text[x1_FileWork->text_index][1]); break;
             }
             break;
         case FILE_STATE_CONFIRM_SLOT:
-            if (FileWork->input_flags & FILE_INPUT_ENTER) {
-                if (FileWork->text_index == FILE_MODE_SAVE) {
-                    if (FileWork->use_hdd) {
-                        eMessageCpy(view->text, FileSlotNameGet(FILE_DEVICE_HDD));
-                        if (FileObjectDataSystem->state[FileWork->selected_slot] == FILE_SLOT_NEW)
-                            eMessageCat(confirmation_text.text[10]);
+            if (x1_FileWork->input_flags & FILE_INPUT_ENTER) {
+                if (x1_FileWork->text_index == FILE_MODE_SAVE) {
+                    if (x1_FileWork->use_hdd) {
+                        x1_eMessageCpy(view->text, x1_FileSlotNameGet(FILE_DEVICE_HDD));
+                        if (x1_FileObjectDataSystem->state[x1_FileWork->selected_slot] == FILE_SLOT_NEW)
+                            x1_eMessageCat(confirmation_text.text[10]);
                         else
-                            eMessageCpy(view->text, confirmation_text.text[1]);
+                            x1_eMessageCpy(view->text, confirmation_text.text[1]);
                     } else {
-                        int card_slot = FileWork->selected_slot;
+                        int card_slot = x1_FileWork->selected_slot;
 
-                        if (FileObjectDataSystem->state[card_slot] == FILE_SLOT_NEW) {
-                            eMessageCpy(view->text, confirmation_text.text[0]);
-                            eMessageCat(FileSlotNameGet(FileWork->card_number));
-                            eMessageCat(periodText);
+                        if (x1_FileObjectDataSystem->state[card_slot] == FILE_SLOT_NEW) {
+                            x1_eMessageCpy(view->text, confirmation_text.text[0]);
+                            x1_eMessageCat(x1_FileSlotNameGet(x1_FileWork->card_number));
+                            x1_eMessageCat(x1_periodText);
                         } else {
-                            eMessageCpy(view->text, confirmation_text.text[1]);
+                            x1_eMessageCpy(view->text, confirmation_text.text[1]);
                         }
                     }
                 } else {
-                    if (FileWork->use_hdd) {
-                        eMessageCpy(view->text, slot_text.text[2]);
-                        eMessageCat(FileSlotNameGet(FILE_DEVICE_HDD));
-                        eMessageCat(periodText);
+                    if (x1_FileWork->use_hdd) {
+                        x1_eMessageCpy(view->text, slot_text.text[2]);
+                        x1_eMessageCat(x1_FileSlotNameGet(FILE_DEVICE_HDD));
+                        x1_eMessageCat(x1_periodText);
                     } else {
-                        eMessageCpy(view->text, slot_text.text[0]);
-                        eMessageCat(FileSlotNameGet(FileWork->card_number));
-                        eMessageCat(periodText);
+                        x1_eMessageCpy(view->text, slot_text.text[0]);
+                        x1_eMessageCat(x1_FileSlotNameGet(x1_FileWork->card_number));
+                        x1_eMessageCat(x1_periodText);
                     }
                 }
             }
@@ -1364,138 +1364,138 @@ static void MenuFileInfo(TskObject *task, void *data) {
         case FILE_STATE_SAVE_WRITE:
         case FILE_STATE_SAVE_CREATE:
         case FILE_STATE_LOAD_READ:
-            if (FileWork->input_flags & FILE_INPUT_ENTER) {
-                if (FileWork->use_hdd) {
-                    if (FileWork->text_index == FILE_MODE_SAVE)
-                        eMessageCpy(view->text, confirmation_text.text[4]);
+            if (x1_FileWork->input_flags & FILE_INPUT_ENTER) {
+                if (x1_FileWork->use_hdd) {
+                    if (x1_FileWork->text_index == FILE_MODE_SAVE)
+                        x1_eMessageCpy(view->text, confirmation_text.text[4]);
                     else
-                        eMessageCpy(view->text, confirmation_text.text[5]);
-                    eMessageCat(FileSlotNameGet(FILE_DEVICE_HDD));
-                    eMessageCat(confirmation_text.text[6]);
+                        x1_eMessageCpy(view->text, confirmation_text.text[5]);
+                    x1_eMessageCat(x1_FileSlotNameGet(FILE_DEVICE_HDD));
+                    x1_eMessageCat(confirmation_text.text[6]);
                 } else {
-                    if (FileWork->text_index == FILE_MODE_SAVE)
-                        eMessageCpy(view->text, confirmation_text.text[7]);
+                    if (x1_FileWork->text_index == FILE_MODE_SAVE)
+                        x1_eMessageCpy(view->text, confirmation_text.text[7]);
                     else
-                        eMessageCpy(view->text, confirmation_text.text[8]);
-                    eMessageCat(FileSlotNameGet(FileWork->card_number));
-                    eMessageCat(confirmation_text.text[9]);
+                        x1_eMessageCpy(view->text, confirmation_text.text[8]);
+                    x1_eMessageCat(x1_FileSlotNameGet(x1_FileWork->card_number));
+                    x1_eMessageCat(confirmation_text.text[9]);
                 }
             }
             target_y = 336;
             target_height = 78;
             break;
         case FILE_STATE_FORMAT:
-            if ((FileWork->input_flags & FILE_INPUT_ENTER) && !FileWork->use_hdd) {
-                eMessageCpy(view->text, confirmation_text.text[2]);
-                eMessageCat(FileSlotNameGet(FileWork->card_number));
-                eMessageCat(confirmation_text.text[11]);
+            if ((x1_FileWork->input_flags & FILE_INPUT_ENTER) && !x1_FileWork->use_hdd) {
+                x1_eMessageCpy(view->text, confirmation_text.text[2]);
+                x1_eMessageCat(x1_FileSlotNameGet(x1_FileWork->card_number));
+                x1_eMessageCat(confirmation_text.text[11]);
             }
             target_y = 336;
             target_height = 78;
             break;
         case FILE_STATE_SAVE_DONE:
-            if (FileWork->input_flags & FILE_INPUT_ENTER)
-                eMessageCpy(view->text, confirmation_text.text[3]);
+            if (x1_FileWork->input_flags & FILE_INPUT_ENTER)
+                x1_eMessageCpy(view->text, confirmation_text.text[3]);
             break;
         case FILE_STATE_LOAD_DONE:
-            if (FileWork->input_flags & FILE_INPUT_ENTER)
-                eMessageCpy(view->text, slot_text.text[1]);
+            if (x1_FileWork->input_flags & FILE_INPUT_ENTER)
+                x1_eMessageCpy(view->text, slot_text.text[1]);
             break;
         case FILE_STATE_CARD_UNFORMATTED:
-            if (FileWork->input_flags & FILE_INPUT_ENTER) {
-                if (FileWork->use_hdd) {
-                    eMessageCpy(view->text, card_text.text[4]);
-                    eMessageCat(FileSlotNameGet(FILE_DEVICE_HDD));
-                    eMessageCat(card_text.text[6]);
+            if (x1_FileWork->input_flags & FILE_INPUT_ENTER) {
+                if (x1_FileWork->use_hdd) {
+                    x1_eMessageCpy(view->text, card_text.text[4]);
+                    x1_eMessageCat(x1_FileSlotNameGet(FILE_DEVICE_HDD));
+                    x1_eMessageCat(card_text.text[6]);
                 } else {
-                    eMessageCpy(view->text, card_text.text[0]);
-                    eMessageCat(FileSlotNameGet(FileWork->card_number));
-                    eMessageCat(card_text.text[5]);
+                    x1_eMessageCpy(view->text, card_text.text[0]);
+                    x1_eMessageCat(x1_FileSlotNameGet(x1_FileWork->card_number));
+                    x1_eMessageCat(card_text.text[5]);
                 }
             }
             break;
         case FILE_STATE_FORMAT_CONFIRM:
-            if (FileWork->input_flags & FILE_INPUT_ENTER) {
-                eMessageCpy(view->text, card_text.text[1]);
-                eMessageCat(FileSlotNameGet(FileWork->card_number));
-                eMessageCat(periodText);
+            if (x1_FileWork->input_flags & FILE_INPUT_ENTER) {
+                x1_eMessageCpy(view->text, card_text.text[1]);
+                x1_eMessageCat(x1_FileSlotNameGet(x1_FileWork->card_number));
+                x1_eMessageCat(x1_periodText);
             }
             break;
         case FILE_STATE_FORMAT_DONE:
-            if (FileWork->input_flags & FILE_INPUT_ENTER)
-                eMessageCpy(view->text, card_text.text[2]);
+            if (x1_FileWork->input_flags & FILE_INPUT_ENTER)
+                x1_eMessageCpy(view->text, card_text.text[2]);
             break;
         case FILE_STATE_FORMAT_FAILED:
-            if (FileWork->input_flags & FILE_INPUT_ENTER)
-                eMessageCpy(view->text, card_text.text[3]);
+            if (x1_FileWork->input_flags & FILE_INPUT_ENTER)
+                x1_eMessageCpy(view->text, card_text.text[3]);
             break;
         case FILE_STATE_ERROR_REQUEST_FAILED:
-            if (FileWork->input_flags & FILE_INPUT_ENTER)
-                eMessageCpy(view->text, request_text.text[FileWork->text_index]);
+            if (x1_FileWork->input_flags & FILE_INPUT_ENTER)
+                x1_eMessageCpy(view->text, request_text.text[x1_FileWork->text_index]);
             break;
         case FILE_STATE_ERROR_NO_CARD:
-            if (FileWork->input_flags & FILE_INPUT_ENTER) {
-                eMessageCpy(view->text, request_text.text[4]);
-                eMessageCat(FileSlotNameGet(FileWork->card_number));
-                eMessageCat(periodEndText);
+            if (x1_FileWork->input_flags & FILE_INPUT_ENTER) {
+                x1_eMessageCpy(view->text, request_text.text[4]);
+                x1_eMessageCat(x1_FileSlotNameGet(x1_FileWork->card_number));
+                x1_eMessageCat(x1_periodEndText);
             }
             break;
         case FILE_STATE_ERROR_CANNOT_ACCESS:
-            if (FileWork->input_flags & FILE_INPUT_ENTER) {
-                if (FileWork->use_hdd) {
-                    eMessageCpy(view->text, request_text.text[6]);
-                    eMessageCat(FileSlotNameGet(FILE_DEVICE_HDD));
-                    eMessageCat(request_text.text[8]);
+            if (x1_FileWork->input_flags & FILE_INPUT_ENTER) {
+                if (x1_FileWork->use_hdd) {
+                    x1_eMessageCpy(view->text, request_text.text[6]);
+                    x1_eMessageCat(x1_FileSlotNameGet(FILE_DEVICE_HDD));
+                    x1_eMessageCat(request_text.text[8]);
                 } else {
-                    eMessageCpy(view->text, request_text.text[5]);
-                    eMessageCat(FileSlotNameGet(FileWork->card_number));
-                    eMessageCat(request_text.text[7]);
+                    x1_eMessageCpy(view->text, request_text.text[5]);
+                    x1_eMessageCat(x1_FileSlotNameGet(x1_FileWork->card_number));
+                    x1_eMessageCat(request_text.text[7]);
                 }
             }
             break;
         case FILE_STATE_ERROR_HDD_TOO_MANY_SAVES:
         case FILE_STATE_ERROR_HDD_TOO_MANY_FOLDERS:
         case FILE_STATE_ERROR_HDD_NO_SPACE:
-            if (FileWork->input_flags & FILE_INPUT_ENTER)
-                eMessageCpy(view->text, progress_text.text[FileWork->state - FILE_STATE_ERROR_HDD_TOO_MANY_SAVES]);
+            if (x1_FileWork->input_flags & FILE_INPUT_ENTER)
+                x1_eMessageCpy(view->text, progress_text.text[x1_FileWork->state - FILE_STATE_ERROR_HDD_TOO_MANY_SAVES]);
             target_y = 336;
             target_height = 78;
             break;
         case 151:
-            if (FileWork->input_flags & FILE_INPUT_ENTER) {
-                if (FileWork->use_hdd) {
-                    eMessageCpy(view->text, FileSlotNameGet(FILE_DEVICE_HDD));
-                    eMessageCat(request_text.text[6]);
+            if (x1_FileWork->input_flags & FILE_INPUT_ENTER) {
+                if (x1_FileWork->use_hdd) {
+                    x1_eMessageCpy(view->text, x1_FileSlotNameGet(FILE_DEVICE_HDD));
+                    x1_eMessageCat(request_text.text[6]);
                 } else {
                     char *card_message = view->text;
 
-                    eMessageCpy(card_message, FileSlotNameGet(FileWork->card_number));
-                    eMessageCat(request_text.text[5]);
+                    x1_eMessageCpy(card_message, x1_FileSlotNameGet(x1_FileWork->card_number));
+                    x1_eMessageCat(request_text.text[5]);
                 }
             }
             break;
         case FILE_STATE_CANCEL_CONFIRM:
-            if (FileWork->input_flags & FILE_INPUT_ENTER)
-                eMessageCpy(view->text, request_text.text[FileWork->text_index + 2]);
+            if (x1_FileWork->input_flags & FILE_INPUT_ENTER)
+                x1_eMessageCpy(view->text, request_text.text[x1_FileWork->text_index + 2]);
             break;
         case FILE_STATE_INSERT_CARD:
-            if (FileWork->input_flags & FILE_INPUT_ENTER)
-                eMessageCpy(view->text, status_text);
+            if (x1_FileWork->input_flags & FILE_INPUT_ENTER)
+                x1_eMessageCpy(view->text, status_text);
             target_y = 336;
             target_height = 78;
             break;
         case FILE_STATE_NO_CARD_SPACE:
-            if (FileWork->input_flags & FILE_INPUT_ENTER) {
-                if (FileWork->use_hdd) {
-                    eMessageCpy(view->text, FileSlotNameGet(FILE_DEVICE_HDD));
-                    eMessageCat(format_text.text[1]);
+            if (x1_FileWork->input_flags & FILE_INPUT_ENTER) {
+                if (x1_FileWork->use_hdd) {
+                    x1_eMessageCpy(view->text, x1_FileSlotNameGet(FILE_DEVICE_HDD));
+                    x1_eMessageCat(format_text.text[1]);
                 } else {
-                    eMessageCpy(view->text, format_text.text[0]);
-                    eMessageCat(FileSlotNameGet(FileWork->card_number));
-                    eMessageCat(format_text.text[2]);
+                    x1_eMessageCpy(view->text, format_text.text[0]);
+                    x1_eMessageCat(x1_FileSlotNameGet(x1_FileWork->card_number));
+                    x1_eMessageCat(format_text.text[2]);
                 }
             }
-            if (FileWork->use_hdd) {
+            if (x1_FileWork->use_hdd) {
                 target_y = 352;
                 target_height = 78;
             } else {
@@ -1504,22 +1504,22 @@ static void MenuFileInfo(TskObject *task, void *data) {
             }
             break;
         case FILE_STATE_NO_SAVE_DATA:
-            if (FileWork->input_flags & FILE_INPUT_ENTER) {
-                if (FileWork->use_hdd) {
-                    eMessageCpy(view->text, finish_text.text[1]);
-                    eMessageCat(FileSlotNameGet(FILE_DEVICE_HDD));
-                    eMessageCat(periodEndText);
+            if (x1_FileWork->input_flags & FILE_INPUT_ENTER) {
+                if (x1_FileWork->use_hdd) {
+                    x1_eMessageCpy(view->text, finish_text.text[1]);
+                    x1_eMessageCat(x1_FileSlotNameGet(FILE_DEVICE_HDD));
+                    x1_eMessageCat(x1_periodEndText);
                 } else {
-                    eMessageCpy(view->text, finish_text.text[0]);
+                    x1_eMessageCpy(view->text, finish_text.text[0]);
                 }
             }
             break;
         default: target_y = 480; break;
         }
-        MoveSlide(&view->window.y, &target_y, 3.0f);
-        MoveSlide(&view->window.height, &target_height, 3.0f);
+        x1_MoveSlide(&view->window.y, &target_y, 3.0f);
+        x1_MoveSlide(&view->window.height, &target_height, 3.0f);
         view->contents.text = view->text;
-        WindowDXMain(&view->window);
+        x1_WindowDXMain(&view->window);
         break;
     }
 }
@@ -1535,7 +1535,7 @@ static void tskFileSelect(TskObject *task, void *data) {
     /* Sets color_state to 1 for each card entry whose status is none, PS1 or PocketStation, and to 0 otherwise. */
     void ListColorChage(void) {
         for (i = 0; i < 2; ++i) {
-            unsigned short *card_statuses = FileWork->card.status;
+            unsigned short *card_statuses = x1_FileWork->card.status;
             int card_status = card_statuses[i];
             switch (card_status) {
             case MC_STATUS_NONE:
@@ -1551,35 +1551,35 @@ static void tskFileSelect(TskObject *task, void *data) {
         struct FileSelectSource *confirmation;
 
         view->work = 0xfffff0;
-        view->entries[0].text = memoryCardSlot1Text;
-        view->entries[1].text = memoryCardSlot2Text;
+        view->entries[0].text = x1_memoryCardSlot1Text;
+        view->entries[1].text = x1_memoryCardSlot2Text;
         for (i = 0; i < 2; ++i)
             view->entries[i].color_state = 0;
-        view->entries[i].text = cancelText;
+        view->entries[i].text = x1_cancelText;
         view->entries[i].color_state = 0;
         view->entries[i + 1].text = 0;
         ListColorChage();
         for (i = 0; i < 2; ++i) {
-            WindowDXSet(&view->windows[i]);
+            x1_WindowDXSet(&view->windows[i]);
             view->windows[i].style = view->work;
             view->windows[i].close_callback_arg = &view->lists[i];
-            view->windows[i].close_callback = MenuSelectWindow;
+            view->windows[i].close_callback = x1_MenuSelectWindow;
             view->windows[i].width = 245;
             view->windows[i].height = 78;
             view->lists[i].selected = 0;
             view->lists[i].items = view->entries;
-            view->windows[i].tag_id = fileSelectText;
+            view->windows[i].tag_id = x1_fileSelectText;
             view->lists[i].layout_mode = 2;
         }
         view->windows[i].height = 102;
         confirmation = msg01_2_0036D650;
         for (i = 2; i < 4; ++i) {
-            WindowDXSet(&view->windows[i]);
+            x1_WindowDXSet(&view->windows[i]);
             view->windows[i].style = view->work;
             view->windows[i].close_callback_arg = &view->lists[i];
-            view->windows[i].close_callback = MenuSelectWindow;
+            view->windows[i].close_callback = x1_MenuSelectWindow;
             view->windows[i].width = 207;
-            view->windows[i].tag_id = fileSelectText;
+            view->windows[i].tag_id = x1_fileSelectText;
             view->lists[i].title = confirmation->title;
             view->windows[i].height = 102;
             view->lists[i].selected = 0;
@@ -1590,7 +1590,7 @@ static void tskFileSelect(TskObject *task, void *data) {
             view->windows[i].x = FILE_SELECT_HIDDEN_X;
             view->windows[i].y = 0;
             view->windows[i].state = 1;
-            WindowDXMain(&view->windows[i]);
+            x1_WindowDXMain(&view->windows[i]);
             view->windows[i].state = 3;
             view->targets[i] = FILE_SELECT_HIDDEN_X;
             view->animation_flags[i] = 0;
@@ -1604,49 +1604,49 @@ static void tskFileSelect(TskObject *task, void *data) {
 
         for (i = 0; i < 4; ++i)
             targets[i] = FILE_SELECT_HIDDEN_X;
-        switch (FileWork->state) {
+        switch (x1_FileWork->state) {
         case FILE_STATE_SELECT_DEVICE:
-            if (FileWork->input_flags & FILE_INPUT_ENTER) {
+            if (x1_FileWork->input_flags & FILE_INPUT_ENTER) {
                 view->windows[0].x = FILE_SLIDE_IN_X;
                 view->windows[0].y = 176;
             }
-            view->lists[0].selected = FileWork->device_selection;
+            view->lists[0].selected = x1_FileWork->device_selection;
             ListColorChage();
             /* fall through */
         case FILE_STATE_CHECK_DEVICE:
         case 38:
         case FILE_STATE_LOAD_SLOTS:
-            if (!FileWork->hide_selection)
+            if (!x1_FileWork->hide_selection)
                 targets[0] = 128;
             break;
         case FILE_STATE_CONFIRM_SLOT:
-            if (FileWork->input_flags & FILE_INPUT_ENTER) {
+            if (x1_FileWork->input_flags & FILE_INPUT_ENTER) {
                 view->windows[2].x = FILE_SLIDE_IN_X;
                 view->windows[2].y = 224;
             }
-            view->lists[2].selected = FileWork->action_selection;
+            view->lists[2].selected = x1_FileWork->action_selection;
             targets[2] = 160;
             break;
         case FILE_STATE_FORMAT_CONFIRM:
-            if (FileWork->input_flags & FILE_INPUT_ENTER) {
+            if (x1_FileWork->input_flags & FILE_INPUT_ENTER) {
                 view->windows[2].x = FILE_SLIDE_IN_X;
                 view->windows[2].y = 160;
             }
-            view->lists[2].selected = FileWork->action_selection;
+            view->lists[2].selected = x1_FileWork->action_selection;
             targets[2] = 160;
             break;
         case FILE_STATE_CANCEL_CONFIRM:
-            if (FileWork->input_flags & FILE_INPUT_ENTER) {
+            if (x1_FileWork->input_flags & FILE_INPUT_ENTER) {
                 view->windows[3].x = FILE_SLIDE_IN_X;
                 view->windows[3].y = 160;
             }
-            view->lists[3].selected = FileWork->action_selection;
+            view->lists[3].selected = x1_FileWork->action_selection;
             targets[3] = 160;
             break;
         }
         for (i = 0; i < 4; ++i) {
-            MoveSlide(&view->windows[i].x, &targets[i], 3.0f);
-            WindowDXMain(&view->windows[i]);
+            x1_MoveSlide(&view->windows[i].x, &targets[i], 3.0f);
+            x1_WindowDXMain(&view->windows[i]);
         }
         break;
     }
@@ -1660,29 +1660,29 @@ static void tskFileEx(TskObject *task, void *data) {
     switch (task->state) {
     case 0:
         text->color = 0xffffff;
-        eMessageSet(&text->message, 0);
+        x1_eMessageSet(&text->message, 0);
         text->message.draw_parameter = text->color;
         text->message.mode = 32;
         text->open = 0;
         break;
     case 2:
-        switch (FileWork->state) {
+        switch (x1_FileWork->state) {
         case FILE_STATE_SAVE_WRITE:
         case FILE_STATE_SAVE_CREATE:
         case FILE_STATE_LOAD_READ:
         case FILE_STATE_FORMAT:
-            if (FileWork->input_flags & FILE_INPUT_ENTER) {
+            if (x1_FileWork->input_flags & FILE_INPUT_ENTER) {
                 if (!text->open) {
                     text->open = 1;
                     text->message.x = FILE_SLIDE_IN_X;
-                    if (FileWork->state == 132) {
+                    if (x1_FileWork->state == 132) {
                         text->target_x = 192;
                         text->message.y = 192;
                         text->message.text = msg00_4_0036D658[2];
                     } else {
                         text->target_x = 224;
                         text->message.y = 256;
-                        text->message.text = msg00_4_0036D658[FileWork->text_index];
+                        text->message.text = msg00_4_0036D658[x1_FileWork->text_index];
                     }
                 }
             }
@@ -1694,9 +1694,9 @@ static void tskFileEx(TskObject *task, void *data) {
             break;
         }
         if (text->open) {
-            MoveSlide(&text->message.x, &text->target_x, 3.0f);
+            x1_MoveSlide(&text->message.x, &text->target_x, 3.0f);
             do {
-                eMessageMain(&text->message);
+                x1_eMessageMain(&text->message);
             } while (0);
         }
         break;
@@ -1707,7 +1707,7 @@ static void tskFileEx(TskObject *task, void *data) {
  * Draws one save-slot panel: state 0 builds its widgets once, state 2 places
  * and draws them for the panel's slot each frame.
  */
-void FileThumbnailDisp(struct FileThumbnailContext *panel) {
+void x1_FileThumbnailDisp(struct FileThumbnailContext *panel) {
     int i;
     int party_index;
     int party_count;
@@ -1721,18 +1721,18 @@ void FileThumbnailDisp(struct FileThumbnailContext *panel) {
         do {
         case 0:
             window_origin = (unsigned char *)&panel->body.window;
-            WindowDXSet(&panel->body.window);
+            x1_WindowDXSet(&panel->body.window);
             panel->body.window.x = 576;
             panel->body.window.style = panel->color;
             panel->body.window.width = 336;
-            panel->body.window.tag_id = shionLevelText;
+            panel->body.window.tag_id = x1_shionLevelText;
             panel->body.window.height = 96;
             panel->body.window.state = 1;
             panel->body.window.y = 0;
-            WindowDXMain(&panel->body.window);
+            x1_WindowDXMain(&panel->body.window);
             panel->body.window.state = 3;
             for (i = 0; i < 2; ++i) {
-                eMessageSet(&panel->body.messages[i], 0);
+                x1_eMessageSet(&panel->body.messages[i], 0);
                 panel->body.messages[i].draw_parameter = panel->color + 2;
                 panel->body.messages[i].mode = 32;
             }
@@ -1740,7 +1740,7 @@ void FileThumbnailDisp(struct FileThumbnailContext *panel) {
                 ETagFontMainData *label = panel->body.labels;
                 char **text = msg00_5_0036D668;
                 for (i = 0; i < 2; ++i) {
-                    eTagFontSet(label++, *text++);
+                    x1_eTagFontSet(label++, *text++);
                     panel->body.labels[i].work = panel->color + 2;
                 }
             }
@@ -1748,7 +1748,7 @@ void FileThumbnailDisp(struct FileThumbnailContext *panel) {
                 int *layer = &panel->body.numbers[0].work;
                 ENumberMainData *number = panel->body.numbers;
                 for (i = 0; i < 5; ++i) {
-                    eNumberSet(number++, 0);
+                    x1_eNumberSet(number++, 0);
                     *layer = panel->color + 2;
                     layer += sizeof(ENumberMainData) / sizeof(int);
                 }
@@ -1762,15 +1762,15 @@ void FileThumbnailDisp(struct FileThumbnailContext *panel) {
                 int ribbon_offset;
                 unsigned char *ribbon_fields;
                 int *ribbon_layer;
-                eTagFontSet(&panel->tab.label, slotNumberText);
+                x1_eTagFontSet(&panel->tab.label, x1_slotNumberText);
                 *label_layer = panel->color + 2;
                 number_layer = (int *)(window_origin + ((unsigned char *)&panel->tab.number.work -
                                                         (unsigned char *)&panel->body.window));
                 ribbon_width = 144;
                 ribbon_height = 110;
-                eNumberSet(&panel->tab.number, 0);
+                x1_eNumberSet(&panel->tab.number, 0);
                 *number_layer = panel->color + 2;
-                eRibbonSet(&panel->tab.ribbon, 1);
+                x1_eRibbonSet(&panel->tab.ribbon, 1);
                 ribbon_offset = (unsigned char *)&panel->tab.ribbon.work - (unsigned char *)&panel->body.window;
                 ribbon_fields = (unsigned char *)panel + ribbon_offset;
                 ribbon_layer = (int *)(window_origin + ribbon_offset);
@@ -1783,40 +1783,40 @@ void FileThumbnailDisp(struct FileThumbnailContext *panel) {
         case 2:
             if (!panel->visible)
                 break;
-            entry = FileObjectData + panel->slot;
+            entry = x1_FileObjectData + panel->slot;
             if (!entry)
                 break;
             panel->body.window.x = panel->x + 144;
             panel->body.window.y = panel->y;
-            WindowDXMain(&panel->body.window);
+            x1_WindowDXMain(&panel->body.window);
             {
                 ETagFontMainData *label = panel->body.labels;
                 int row_offset = 0;
                 for (i = 0; i < 2; ++i) {
                     panel->body.labels[i].x = panel->body.window.x + 67;
                     panel->body.labels[i].y = panel->body.window.y + row_offset + 54;
-                    eTagFontMain(label++);
+                    x1_eTagFontMain(label++);
                     row_offset += 18;
                 }
             }
-            switch (FileObjectDataSystem->state[panel->slot]) {
+            switch (x1_FileObjectDataSystem->state[panel->slot]) {
             case FILE_SLOT_NEW:
                 panel->body.messages[1].text = 0;
-                panel->body.messages[0].text = newFileText;
+                panel->body.messages[0].text = x1_newFileText;
                 break;
             case FILE_SLOT_CORRUPT:
                 panel->body.messages[1].text = 0;
-                panel->body.messages[0].text = corruptDataText;
+                panel->body.messages[0].text = x1_corruptDataText;
                 break;
             case FILE_SLOT_FULL:
-                if (FileWork->text_index == FILE_MODE_SAVE)
-                    panel->body.messages[0].text = cannotSaveText;
+                if (x1_FileWork->text_index == FILE_MODE_SAVE)
+                    panel->body.messages[0].text = x1_cannotSaveText;
                 else
-                    panel->body.messages[0].text = cannotLoadText;
+                    panel->body.messages[0].text = x1_cannotLoadText;
                 panel->body.messages[1].text = 0;
                 break;
             default:
-                map_name = MenuSaveMapNameGet(entry->map_number);
+                map_name = x1_MenuSaveMapNameGet(entry->map_number);
                 panel->body.messages[0].text = (const char *)map_name;
                 panel->body.messages[1].text = (const char *)map_name + FILE_MAP_NAME_LINE_SIZE;
                 break;
@@ -1827,17 +1827,17 @@ void FileThumbnailDisp(struct FileThumbnailContext *panel) {
                 for (i = 0; i < 2; ++i) {
                     panel->body.messages[i].x = panel->body.window.x + 3;
                     panel->body.messages[i].y = panel->body.window.y + row_offset + 3;
-                    eMessageMain(message++);
+                    x1_eMessageMain(message++);
                     row_offset += 24;
                 }
             }
             panel->body.numbers[0].value = entry->elapsed.packed;
-            if (FileObjectDataSystem->state[panel->slot] == FILE_SLOT_EXISTING)
+            if (x1_FileObjectDataSystem->state[panel->slot] == FILE_SLOT_EXISTING)
                 panel->body.numbers[0].format = 2;
             else
                 panel->body.numbers[0].format = 11;
             panel->body.numbers[1].value = entry->play_time;
-            panel->body.numbers[1].digits = 9;
+            panel->body.numbers[1].x1_digits = 9;
             panel->body.numbers[1].format = 14;
             {
                 ENumberMainData *number = panel->body.numbers;
@@ -1845,20 +1845,20 @@ void FileThumbnailDisp(struct FileThumbnailContext *panel) {
                     int row_offset = i * 9;
                     panel->body.numbers[i].x = panel->body.window.x + 72;
                     panel->body.numbers[i].y = panel->body.window.y + row_offset * 2 + 54;
-                    eNumberMain(number++);
+                    x1_eNumberMain(number++);
                 }
             }
-            panel->body.numbers[2].digits = 1;
+            panel->body.numbers[2].x1_digits = 1;
             panel->body.numbers[2].value = entry->chapter;
             panel->body.numbers[2].format = 1;
-            panel->body.numbers[3].digits = 2;
+            panel->body.numbers[3].x1_digits = 2;
             panel->body.numbers[3].value = entry->leader;
             panel->body.numbers[3].format = 1;
             /* i is 2 after the loop: the leader number follows the chapter. */
             panel->body.numbers[i + 1].x = panel->body.window.x + 82;
             panel->body.numbers[i + 1].y = panel->body.window.y - 13;
             party_index = 0;
-            eNumberMain(&panel->body.numbers[3]);
+            x1_eNumberMain(&panel->body.numbers[3]);
             party_count = 0;
             for (; party_index < FILE_PARTY_IDS_MAX && entry->party_ids[party_index] != 0; ++party_index) {
                 if (++party_count == FILE_PARTY_FACES_MAX)
@@ -1871,11 +1871,11 @@ void FileThumbnailDisp(struct FileThumbnailContext *panel) {
                 int *layer = &panel->body.faces[0].color;
                 party_index = party_count;
                 do {
-                    eSpriteSet(face, (short)MenuFaceEpidGet(*member++, 1));
+                    x1_eSpriteSet(face, (short)x1_MenuFaceEpidGet(*member++, 1));
                     face->x = panel->body.window.x + column_offset * 4 + 196;
                     *layer = panel->body.window.style + 2;
                     face->y = panel->body.window.y + 58;
-                    eSpriteMain(face++);
+                    x1_eSpriteMain(face++);
                     layer += sizeof(struct FileFaceSprite) / sizeof(int);
                     column_offset += 5;
                     --party_index;
@@ -1883,23 +1883,23 @@ void FileThumbnailDisp(struct FileThumbnailContext *panel) {
             }
             panel->tab.ribbon.x = panel->x;
             panel->tab.ribbon.y = panel->y - 14;
-            eRibbonMain(&panel->tab.ribbon);
+            x1_eRibbonMain(&panel->tab.ribbon);
             panel->tab.label.x = panel->x + 8;
             panel->tab.label.y = panel->y - 14;
-            eTagFontMain(&panel->tab.label);
-            panel->tab.number.digits = 2;
+            x1_eTagFontMain(&panel->tab.label);
+            panel->tab.number.x1_digits = 2;
             panel->tab.number.value = panel->slot + 1;
             panel->tab.number.format = 1;
             panel->tab.number.x = panel->tab.label.x + 30;
             panel->tab.number.y = panel->tab.label.y + 2;
-            eNumberMain(&panel->tab.number);
+            x1_eNumberMain(&panel->tab.number);
             panel->thumbnail.packet = &entry->jpeg->dma_qwc;
             panel->thumbnail.x = panel->x + 16;
             panel->thumbnail.y = panel->y + 1;
             panel->thumbnail.color = panel->color + 2;
             panel->thumbnail.channels[0] = panel->thumbnail.channels[1] = panel->thumbnail.channels[2] =
                 panel->thumbnail.channels[3] = -128;
-            endPrintExtFunc(panel->thumbnail.color, END_PRINT_CMD_THUMBNAIL, &panel->thumbnail);
+            x1_endPrintExtFunc(panel->thumbnail.color, END_PRINT_CMD_THUMBNAIL, &panel->thumbnail);
             break;
         } while (0);
     }
@@ -1934,9 +1934,9 @@ static void tskFileData(TskObject *task, void *data) {
             view->panels[i].visible = 0;
         }
         view->panels[3].x = FILE_PANEL_X;
-        eCursolSet(&view->cursor, 0);
-        view->cursor.work = view->work + 2;
-        view->cursor.state = 32;
+        x1_eCursolSet(&view->x1_cursor, 0);
+        view->x1_cursor.work = view->work + 2;
+        view->x1_cursor.state = 32;
         view->visible = 0;
         view->initial_value = 0;
         view->initial_flags = 0;
@@ -1948,7 +1948,7 @@ static void tskFileData(TskObject *task, void *data) {
         switch (view->state) {
         case FILE_PANEL_HIDDEN: view->visible = 0; view->state = FILE_PANEL_WAIT;
         case FILE_PANEL_WAIT:
-            if (FileWork->state == FILE_STATE_SLOT_LIST) {
+            if (x1_FileWork->state == FILE_STATE_SLOT_LIST) {
                 view->visible = 1;
                 view->state = FILE_PANEL_OPEN;
             }
@@ -1958,7 +1958,7 @@ static void tskFileData(TskObject *task, void *data) {
                 view->panels[i].y = FILE_PANEL_TOP + i * FILE_PANEL_PITCH;
                 view->panels[i].x = FILE_PANEL_ENTER_X;
             }
-            view->cursor.state = 32;
+            view->x1_cursor.state = 32;
             view->state = FILE_PANEL_SLIDE_IN;
         case FILE_PANEL_SLIDE_IN: {
             int panel_index;
@@ -1966,10 +1966,10 @@ static void tskFileData(TskObject *task, void *data) {
             complete = 0;
             entrance_x = FILE_PANEL_X;
             for (panel_index = 0; panel_index < FILE_PANELS_VISIBLE; ++panel_index) {
-                MoveSlide(&view->panels[panel_index].x, &entrance_x, 3.0f);
+                x1_MoveSlide(&view->panels[panel_index].x, &entrance_x, 3.0f);
                 if (view->panels[panel_index].x == entrance_x) {
                     entrance_y = FILE_PANEL_TOP + panel_index * FILE_PANEL_PITCH;
-                    MoveSlide(&view->panels[panel_index].y, &entrance_y, 3.0f);
+                    x1_MoveSlide(&view->panels[panel_index].y, &entrance_y, 3.0f);
                     if (view->panels[panel_index].y == entrance_y)
                         ++complete;
                 }
@@ -1986,12 +1986,12 @@ static void tskFileData(TskObject *task, void *data) {
             exit_x = FILE_PANEL_OFFSCREEN_X;
             exit_y = FILE_PANEL_TOP;
             for (panel_index = 0; panel_index < FILE_PANELS_VISIBLE; ++panel_index) {
-                if (FileWork->selected_panel != panel_index) {
-                    MoveSlide(&view->panels[panel_index].x, &exit_x, 3.0f);
+                if (x1_FileWork->selected_panel != panel_index) {
+                    x1_MoveSlide(&view->panels[panel_index].x, &exit_x, 3.0f);
                     if (view->panels[panel_index].x == exit_x)
                         ++exit_complete;
                 } else {
-                    MoveSlide(&view->panels[panel_index].y, &exit_y, 3.0f);
+                    x1_MoveSlide(&view->panels[panel_index].y, &exit_y, 3.0f);
                     if (view->panels[panel_index].y == exit_y)
                         ++exit_complete;
                 }
@@ -2003,8 +2003,8 @@ static void tskFileData(TskObject *task, void *data) {
         case FILE_PANEL_EXPAND: {
 
             expanded_y = 112;
-            MoveSlide(&view->panels[FileWork->selected_panel].y, &expanded_y, 3.0f);
-            if (view->panels[FileWork->selected_panel].y == expanded_y)
+            x1_MoveSlide(&view->panels[x1_FileWork->selected_panel].y, &expanded_y, 3.0f);
+            if (view->panels[x1_FileWork->selected_panel].y == expanded_y)
                 view->state = FILE_PANEL_EXPANDED;
             break;
         }
@@ -2015,7 +2015,7 @@ static void tskFileData(TskObject *task, void *data) {
             exit_complete = 0;
             closing_x = FILE_PANEL_OFFSCREEN_X;
             for (panel_index = 0; panel_index < FILE_PANELS_VISIBLE; ++panel_index) {
-                MoveSlide(&view->panels[panel_index].x, &closing_x, 3.0f);
+                x1_MoveSlide(&view->panels[panel_index].x, &closing_x, 3.0f);
                 if (view->panels[panel_index].x == closing_x)
                     ++exit_complete;
             }
@@ -2025,7 +2025,7 @@ static void tskFileData(TskObject *task, void *data) {
         }
         /* Picks the next panel state from the file state, and scrolls the panels. */
         case FILE_PANEL_BROWSE:
-            switch (FileWork->state) {
+            switch (x1_FileWork->state) {
             case FILE_STATE_SELECT_DEVICE:
             case FILE_STATE_ERROR_REQUEST_FAILED:
             case FILE_STATE_ERROR_NO_CARD:
@@ -2039,17 +2039,17 @@ static void tskFileData(TskObject *task, void *data) {
             case FILE_STATE_SAVE_DONE:
             case FILE_STATE_LOAD_READ: view->state = FILE_PANEL_EXPAND; break;
             }
-            if (FileWork->scroll_direction) {
+            if (x1_FileWork->scroll_direction) {
                 int scroll_speed;
                 int scroll_index;
 
                 for (scroll_index = 0; scroll_index < FILE_PANELS_VISIBLE; ++scroll_index) {
-                    int direction = FileWork->scroll_direction;
+                    int direction = x1_FileWork->scroll_direction;
 
                     view->panels[scroll_index].y += direction * FILE_PANEL_PITCH;
                 }
                 {
-                    FileWorkBlock *scroll_work = FileWork;
+                    FileWorkBlock *scroll_work = x1_FileWork;
 
                     view->panels[3].x = FILE_PANEL_X;
                     if (scroll_work->scroll_direction < 0)
@@ -2060,14 +2060,14 @@ static void tskFileData(TskObject *task, void *data) {
                     if (scroll_work->fast_scroll)
                         scroll_speed = FILE_SCROLL_SPEED_FAST;
                     for (scroll_index = 0; scroll_index < FILE_PANELS_MAX; ++scroll_index)
-                        view->panels[scroll_index].y += scroll_speed * -FileWork->scroll_direction;
+                        view->panels[scroll_index].y += scroll_speed * -x1_FileWork->scroll_direction;
                 }
                 view->extra_panel = 1;
                 view->state = FILE_PANEL_SCROLL;
             }
             break;
         case FILE_PANEL_EXPANDED:
-            switch (FileWork->state) {
+            switch (x1_FileWork->state) {
             case FILE_STATE_ERROR_REQUEST_FAILED:
             case FILE_STATE_ERROR_NO_CARD:
             case FILE_STATE_ERROR_CANNOT_ACCESS:
@@ -2087,15 +2087,15 @@ static void tskFileData(TskObject *task, void *data) {
         case FILE_PANEL_SCROLL: {
             int scroll_speed = FILE_SCROLL_SPEED;
 
-            if (FileWork->fast_scroll)
+            if (x1_FileWork->fast_scroll)
                 scroll_speed = FILE_SCROLL_SPEED_FAST;
 
             for (i = 0; i < FILE_PANELS_MAX; ++i)
-                view->panels[i].y += scroll_speed * -FileWork->scroll_direction;
+                view->panels[i].y += scroll_speed * -x1_FileWork->scroll_direction;
             if (view->panels[0].y == FILE_PANEL_TOP) {
                 view->extra_panel = 0;
                 view->state = FILE_PANEL_BROWSE;
-                FileWork->scroll_direction = 0;
+                x1_FileWork->scroll_direction = 0;
             }
             break;
         }
@@ -2104,30 +2104,30 @@ static void tskFileData(TskObject *task, void *data) {
             FileWorkBlock *work;
 
             for (i = 0; i < FILE_PANELS_VISIBLE; ++i)
-                view->panels[i].slot = FileObjectDataNoGet(FileWork->current_slot, i);
+                view->panels[i].slot = x1_FileObjectDataNoGet(x1_FileWork->current_slot, i);
             if (view->extra_panel) {
-                if (FileWork->scroll_direction < 0)
-                    view->panels[3].slot = FileObjectDataNoGet(FileWork->current_slot, 3);
+                if (x1_FileWork->scroll_direction < 0)
+                    view->panels[3].slot = x1_FileObjectDataNoGet(x1_FileWork->current_slot, 3);
                 else
-                    view->panels[3].slot = FileObjectDataNoGet(FileWork->current_slot, -1);
+                    view->panels[3].slot = x1_FileObjectDataNoGet(x1_FileWork->current_slot, -1);
             }
             view->clip.x = 0;
             view->clip.y = 48;
             view->clip.color = view->work;
             view->clip.width = 512;
             view->clip.height = 336;
-            endPrintExtFunc(view->work, END_PRINT_CMD_SCISSOR_SET, &view->clip);
-            endPrintExtFunc(view->work, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_SET, &view->clip);
+            x1_endPrintExtFunc(view->work, END_PRINT_CMD_SCISSOR_SET, &view->clip);
+            x1_endPrintExtFunc(view->work, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_SET, &view->clip);
             for (i = 0; i < view->extra_panel + FILE_PANELS_VISIBLE; ++i) {
                 view->panels[i].visible = 1;
-                FileThumbnailDisp(&view->panels[i]);
+                x1_FileThumbnailDisp(&view->panels[i]);
             }
-            work = FileWork;
-            view->cursor.x = view->panels[work->selected_panel].x;
-            view->cursor.y = view->panels[work->selected_panel].y + 32;
-            eCursolMain(&view->cursor);
-            endPrintExtFunc(view->work, END_PRINT_CMD_SCISSOR_RESET, 0);
-            endPrintExtFunc(view->work, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_RESET, 0);
+            work = x1_FileWork;
+            view->x1_cursor.x = view->panels[work->selected_panel].x;
+            view->x1_cursor.y = view->panels[work->selected_panel].y + 32;
+            x1_eCursolMain(&view->x1_cursor);
+            x1_endPrintExtFunc(view->work, END_PRINT_CMD_SCISSOR_RESET, 0);
+            x1_endPrintExtFunc(view->work, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_RESET, 0);
         }
         break;
     }
@@ -2137,7 +2137,7 @@ static void tskFileData(TskObject *task, void *data) {
  * Runs the file menu state machine for one frame: applies the pending command,
  * waits out dispatch_delay, then runs the handler of FileWork->state.
  */
-void MenuFile(void) {
+void x1_MenuFile(void) {
     unsigned char delay;
     unsigned char state;
     int card_status;
@@ -2150,80 +2150,80 @@ void MenuFile(void) {
         struct HddSaveRequest save;
     } hdd_request;
 
-    if (FileWork->state != FileWork->command) {
-        FileWork->state = FileWork->command;
-        FileWork->input_flags |= FILE_INPUT_ENTER;
+    if (x1_FileWork->state != x1_FileWork->command) {
+        x1_FileWork->state = x1_FileWork->command;
+        x1_FileWork->input_flags |= FILE_INPUT_ENTER;
     } else {
-        FileWork->input_flags &= 0xfe;
+        x1_FileWork->input_flags &= 0xfe;
     }
-    FileWork->card.word = xglMcMain();
-    delay = FileWork->dispatch_delay;
+    x1_FileWork->card.word = x1_xglMcMain();
+    delay = x1_FileWork->dispatch_delay;
     if (delay != 0) {
-        FileWork->dispatch_delay = delay - 1;
+        x1_FileWork->dispatch_delay = delay - 1;
         return;
     }
-    state = FileWork->state;
+    state = x1_FileWork->state;
     switch (state) {
     case FILE_STATE_SELECT_DEVICE: {
         signed char selection;
-        unsigned char input_flags = FileWork->input_flags;
+        unsigned char input_flags = x1_FileWork->input_flags;
         if (input_flags & FILE_INPUT_ENTER) {
-            if (FileWork->use_hdd) {
-                FileWork->device_selection = FILE_DEVICE_CANCEL;
+            if (x1_FileWork->use_hdd) {
+                x1_FileWork->device_selection = FILE_DEVICE_CANCEL;
             } else {
-                FileWork->device_selection = FileWork->card_number;
+                x1_FileWork->device_selection = x1_FileWork->card_number;
             }
-            FileWork->hdd_status = (unsigned short)xglHddCheck();
-            FileWork->dispatch_delay = FILE_DELAY_SHORT;
-            FileWork->hide_selection = 0;
+            x1_FileWork->hdd_status = (unsigned short)x1_xglHddCheck();
+            x1_FileWork->dispatch_delay = FILE_DELAY_SHORT;
+            x1_FileWork->hide_selection = 0;
             break;
         } else if (input_flags & FILE_INPUT_SKIP) {
             break;
         } else {
-            FileWork->device_selection = MenuSelectMove(FileWork->device_selection, FILE_DEVICE_ROWS, 0);
-            if (PadData.half_2a & PAD_CIRCLE) {
-                selection = FileWork->device_selection;
+            x1_FileWork->device_selection = x1_MenuSelectMove(x1_FileWork->device_selection, FILE_DEVICE_ROWS, 0);
+            if (x1_PadData.half_2a & PAD_CIRCLE) {
+                selection = x1_FileWork->device_selection;
                 switch (selection) {
                 case 0:
                 case 1:
-                    FileWork->use_hdd = 0;
-                    FileWork->card_number = FileWork->device_selection;
-                    card = &FileWork->card;
-                    card_status = card->status[FileWork->card_number];
+                    x1_FileWork->use_hdd = 0;
+                    x1_FileWork->card_number = x1_FileWork->device_selection;
+                    card = &x1_FileWork->card;
+                    card_status = card->status[x1_FileWork->card_number];
                     switch (card_status) {
                     case MC_STATUS_NONE:
                     case MC_STATUS_PS1_CARD:
-                    case MC_STATUS_POCKETSTATION: xglSoundEffectNormalID(FILE_SE_BUZZER, 0); break;
+                    case MC_STATUS_POCKETSTATION: x1_xglSoundEffectNormalID(FILE_SE_BUZZER, 0); break;
                     case MC_STATUS_UNFORMATTED:
-                        if (FileWork->text_index == FILE_MODE_SAVE) {
-                            FileWork->command = FILE_STATE_CARD_UNFORMATTED;
+                        if (x1_FileWork->text_index == FILE_MODE_SAVE) {
+                            x1_FileWork->command = FILE_STATE_CARD_UNFORMATTED;
                         } else {
-                            FileWork->command = FILE_STATE_NO_SAVE_DATA;
+                            x1_FileWork->command = FILE_STATE_NO_SAVE_DATA;
                         }
-                        xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
+                        x1_xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
                         break;
                     case MC_STATUS_BUSY: break;
                     default:
-                        FileWork->command = FILE_STATE_CHECK_DEVICE;
-                        xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
+                        x1_FileWork->command = FILE_STATE_CHECK_DEVICE;
+                        x1_xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
                         break;
                     }
                     break;
                 case FILE_DEVICE_CANCEL:
-                    xglSoundEffectNormalID(FILE_SE_CANCEL, 0);
-                    FileWork->command = FILE_STATE_CLOSING;
-                    if (FileWork->text_index == FILE_MODE_LOAD) {
-                        FileWork->result = 1;
+                    x1_xglSoundEffectNormalID(FILE_SE_CANCEL, 0);
+                    x1_FileWork->command = FILE_STATE_CLOSING;
+                    if (x1_FileWork->text_index == FILE_MODE_LOAD) {
+                        x1_FileWork->result = 1;
                     }
                     break;
                 default: break;
                 }
             }
-            if (PadData.half_2a & PAD_CROSS) {
-                FileWork->command = FILE_STATE_CLOSING;
-                xglSoundEffectNormalID(FILE_SE_CANCEL, 0);
-                if (FileWork->text_index == FILE_MODE_LOAD) {
-                    FileWork->result = 1;
+            if (x1_PadData.half_2a & PAD_CROSS) {
+                x1_FileWork->command = FILE_STATE_CLOSING;
+                x1_xglSoundEffectNormalID(FILE_SE_CANCEL, 0);
+                if (x1_FileWork->text_index == FILE_MODE_LOAD) {
+                    x1_FileWork->result = 1;
                 }
             }
         }
@@ -2233,154 +2233,154 @@ void MenuFile(void) {
     case FILE_STATE_CHECK_DEVICE: {
         int hdd_slot;
         int card_slot;
-        if (FileWork->input_flags & FILE_INPUT_ENTER) {
-            if (FileWork->use_hdd) {
-                FileWork->dispatch_delay = FILE_DELAY_SHORT;
-                FileWork->available_blocks = xglHddMcGetFree();
+        if (x1_FileWork->input_flags & FILE_INPUT_ENTER) {
+            if (x1_FileWork->use_hdd) {
+                x1_FileWork->dispatch_delay = FILE_DELAY_SHORT;
+                x1_FileWork->available_blocks = x1_xglHddMcGetFree();
             } else {
-                xglMcRequest(FileWork->card_number, MC_REQUEST_FREE_SPACE, 0, &FileWork->available_blocks);
+                x1_xglMcRequest(x1_FileWork->card_number, MC_REQUEST_FREE_SPACE, 0, &x1_FileWork->available_blocks);
                 card_request.slot = -1;
-                card_request.buffer = (int)FileExistCheckWork;
-                xglMcRequest(FileWork->card_number, MC_REQUEST_DIRECTORY, &card_request, &FileWork->directory_result);
-                FileWork->menu_substate = 0;
+                card_request.buffer = (int)x1_FileExistCheckWork;
+                x1_xglMcRequest(x1_FileWork->card_number, MC_REQUEST_DIRECTORY, &card_request, &x1_FileWork->directory_result);
+                x1_FileWork->menu_substate = 0;
             }
-        } else if (FileWork->use_hdd) {
-            if (FileWork->available_blocks < 0) {
-                if (FileWork->text_index == FILE_MODE_SAVE) {
-                    switch (FileWork->available_blocks) {
-                    case HDD_CHECK_ACCESS: FileWork->command = FILE_STATE_ERROR_CANNOT_ACCESS; break;
-                    case HDD_CHECK_TOO_MANY_FOLDERS: FileWork->command = FILE_STATE_ERROR_HDD_TOO_MANY_FOLDERS; break;
-                    case HDD_CHECK_TOO_MANY_SAVES: FileWork->command = FILE_STATE_ERROR_HDD_TOO_MANY_SAVES; break;
-                    case HDD_CHECK_NO_SPACE: FileWork->command = FILE_STATE_ERROR_HDD_NO_SPACE; break;
+        } else if (x1_FileWork->use_hdd) {
+            if (x1_FileWork->available_blocks < 0) {
+                if (x1_FileWork->text_index == FILE_MODE_SAVE) {
+                    switch (x1_FileWork->available_blocks) {
+                    case HDD_CHECK_ACCESS: x1_FileWork->command = FILE_STATE_ERROR_CANNOT_ACCESS; break;
+                    case HDD_CHECK_TOO_MANY_FOLDERS: x1_FileWork->command = FILE_STATE_ERROR_HDD_TOO_MANY_FOLDERS; break;
+                    case HDD_CHECK_TOO_MANY_SAVES: x1_FileWork->command = FILE_STATE_ERROR_HDD_TOO_MANY_SAVES; break;
+                    case HDD_CHECK_NO_SPACE: x1_FileWork->command = FILE_STATE_ERROR_HDD_NO_SPACE; break;
                     }
                 } else {
-                    switch (FileWork->available_blocks) {
-                    case HDD_CHECK_ACCESS: FileWork->command = FILE_STATE_ERROR_CANNOT_ACCESS; break;
+                    switch (x1_FileWork->available_blocks) {
+                    case HDD_CHECK_ACCESS: x1_FileWork->command = FILE_STATE_ERROR_CANNOT_ACCESS; break;
                     case HDD_CHECK_TOO_MANY_FOLDERS:
                     case HDD_CHECK_TOO_MANY_SAVES:
-                    case HDD_CHECK_NO_SPACE: FileWork->command = FILE_STATE_NO_SAVE_DATA; break;
+                    case HDD_CHECK_NO_SPACE: x1_FileWork->command = FILE_STATE_NO_SAVE_DATA; break;
                     }
                 }
-                xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
-                FileWork->dispatch_delay = FILE_DELAY_LONG;
+                x1_xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
+                x1_FileWork->dispatch_delay = FILE_DELAY_LONG;
                 break;
             }
             hdd_request.exist.card = -1;
-            hdd_request.exist.found = FileExistCheckWork;
-            FileWork->directory_result = xglHddMcExist(&hdd_request.exist);
-            if (FileWork->directory_result == 0) {
-                if (FileWork->text_index == FILE_MODE_SAVE) {
-                    if (FileWork->available_blocks < FILE_HDD_SAVE_KB) {
-                        FileWork->command = FILE_STATE_NO_CARD_SPACE;
-                        xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
+            hdd_request.exist.found = x1_FileExistCheckWork;
+            x1_FileWork->directory_result = x1_xglHddMcExist(&hdd_request.exist);
+            if (x1_FileWork->directory_result == 0) {
+                if (x1_FileWork->text_index == FILE_MODE_SAVE) {
+                    if (x1_FileWork->available_blocks < FILE_HDD_SAVE_KB) {
+                        x1_FileWork->command = FILE_STATE_NO_CARD_SPACE;
+                        x1_xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
                     } else {
                         for (hdd_slot = 0; hdd_slot < FILE_SLOT_COUNT; hdd_slot++) {
-                            if (FileWork->available_blocks >= FILE_HDD_SAVE_KB) {
-                                FileObjectDataSystem->state[hdd_slot] = FILE_SLOT_NEW;
-                                FileWork->available_blocks -= FILE_HDD_SAVE_KB;
+                            if (x1_FileWork->available_blocks >= FILE_HDD_SAVE_KB) {
+                                x1_FileObjectDataSystem->state[hdd_slot] = FILE_SLOT_NEW;
+                                x1_FileWork->available_blocks -= FILE_HDD_SAVE_KB;
                             } else {
-                                FileObjectDataSystem->state[hdd_slot] = FILE_SLOT_FULL;
+                                x1_FileObjectDataSystem->state[hdd_slot] = FILE_SLOT_FULL;
                             }
                         }
-                        FileExistCheckWork[MC_LATEST_SLOT_INDEX] = 0;
-                        FileWork->command = FILE_STATE_LOAD_SLOTS;
+                        x1_FileExistCheckWork[MC_LATEST_SLOT_INDEX] = 0;
+                        x1_FileWork->command = FILE_STATE_LOAD_SLOTS;
                     }
                 } else {
-                    FileWork->command = FILE_STATE_NO_SAVE_DATA;
-                    xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
+                    x1_FileWork->command = FILE_STATE_NO_SAVE_DATA;
+                    x1_xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
                 }
-            } else if (FileWork->directory_result < 0) {
-                xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
-                FileWork->command = FILE_STATE_ERROR_CANNOT_ACCESS;
+            } else if (x1_FileWork->directory_result < 0) {
+                x1_xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
+                x1_FileWork->command = FILE_STATE_ERROR_CANNOT_ACCESS;
             } else {
-                FileWork->selected_slot = 0;
-                FileWork->slot_count = FILE_SLOT_COUNT;
-                if (FileWork->directory_result == 0 && FileWork->available_blocks < FILE_HDD_SAVE_KB) {
-                    if (FileWork->text_index == FILE_MODE_SAVE) {
-                        FileWork->command = FILE_STATE_NO_CARD_SPACE;
+                x1_FileWork->selected_slot = 0;
+                x1_FileWork->slot_count = FILE_SLOT_COUNT;
+                if (x1_FileWork->directory_result == 0 && x1_FileWork->available_blocks < FILE_HDD_SAVE_KB) {
+                    if (x1_FileWork->text_index == FILE_MODE_SAVE) {
+                        x1_FileWork->command = FILE_STATE_NO_CARD_SPACE;
                     } else {
-                        FileWork->command = FILE_STATE_NO_SAVE_DATA;
+                        x1_FileWork->command = FILE_STATE_NO_SAVE_DATA;
                     }
-                    xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
+                    x1_xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
                     break;
                 }
                 for (hdd_slot = 0; hdd_slot < FILE_SLOT_COUNT; hdd_slot++) {
-                    if (FileExistCheckWork[hdd_slot] != 0) {
-                        FileObjectDataSystem->state[hdd_slot] = FILE_SLOT_EXISTING;
-                    } else if (FileWork->available_blocks >= FILE_HDD_SAVE_KB) {
-                        FileObjectDataSystem->state[hdd_slot] = FILE_SLOT_NEW;
-                        FileWork->available_blocks -= FILE_HDD_SAVE_KB;
+                    if (x1_FileExistCheckWork[hdd_slot] != 0) {
+                        x1_FileObjectDataSystem->state[hdd_slot] = FILE_SLOT_EXISTING;
+                    } else if (x1_FileWork->available_blocks >= FILE_HDD_SAVE_KB) {
+                        x1_FileObjectDataSystem->state[hdd_slot] = FILE_SLOT_NEW;
+                        x1_FileWork->available_blocks -= FILE_HDD_SAVE_KB;
                     } else {
-                        FileObjectDataSystem->state[hdd_slot] = FILE_SLOT_FULL;
+                        x1_FileObjectDataSystem->state[hdd_slot] = FILE_SLOT_FULL;
                     }
                 }
-                if (FileWork->text_index == FILE_MODE_SAVE) {
-                    FileWork->command = FILE_STATE_LOAD_SLOTS;
+                if (x1_FileWork->text_index == FILE_MODE_SAVE) {
+                    x1_FileWork->command = FILE_STATE_LOAD_SLOTS;
                 } else {
-                    switch (FileWork->directory_result) {
-                    default: FileWork->command = FILE_STATE_LOAD_SLOTS; break;
+                    switch (x1_FileWork->directory_result) {
+                    default: x1_FileWork->command = FILE_STATE_LOAD_SLOTS; break;
                     case 0:
-                        FileWork->command = FILE_STATE_NO_SAVE_DATA;
-                        xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
+                        x1_FileWork->command = FILE_STATE_NO_SAVE_DATA;
+                        x1_xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
                         break;
                     }
                 }
             }
         } else {
-            card = &FileWork->card;
-            card_status = card->status[FileWork->card_number];
+            card = &x1_FileWork->card;
+            card_status = card->status[x1_FileWork->card_number];
             switch (card_status) {
             case MC_STATUS_READY:
-                if (FileWork->menu_substate != 0) {
-                    FileWork->selected_slot = 0;
-                    FileWork->slot_count = FILE_SLOT_COUNT;
-                    if (FileWork->directory_result == 0 && FileWork->available_blocks < FILE_CARD_SAVE_KB) {
-                        if (FileWork->text_index == FILE_MODE_SAVE) {
-                            FileWork->command = FILE_STATE_NO_CARD_SPACE;
+                if (x1_FileWork->menu_substate != 0) {
+                    x1_FileWork->selected_slot = 0;
+                    x1_FileWork->slot_count = FILE_SLOT_COUNT;
+                    if (x1_FileWork->directory_result == 0 && x1_FileWork->available_blocks < FILE_CARD_SAVE_KB) {
+                        if (x1_FileWork->text_index == FILE_MODE_SAVE) {
+                            x1_FileWork->command = FILE_STATE_NO_CARD_SPACE;
                         } else {
-                            FileWork->command = FILE_STATE_NO_SAVE_DATA;
+                            x1_FileWork->command = FILE_STATE_NO_SAVE_DATA;
                         }
-                        xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
+                        x1_xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
                         break;
                     } else {
                         for (card_slot = 0; card_slot < FILE_SLOT_COUNT; card_slot++) {
-                            if (FileExistCheckWork[card_slot] != 0) {
-                                FileObjectDataSystem->state[card_slot] = FILE_SLOT_EXISTING;
-                            } else if (FileWork->available_blocks >= FILE_CARD_SAVE_KB) {
-                                FileObjectDataSystem->state[card_slot] = FILE_SLOT_NEW;
-                                FileWork->available_blocks -= FILE_CARD_SAVE_KB;
+                            if (x1_FileExistCheckWork[card_slot] != 0) {
+                                x1_FileObjectDataSystem->state[card_slot] = FILE_SLOT_EXISTING;
+                            } else if (x1_FileWork->available_blocks >= FILE_CARD_SAVE_KB) {
+                                x1_FileObjectDataSystem->state[card_slot] = FILE_SLOT_NEW;
+                                x1_FileWork->available_blocks -= FILE_CARD_SAVE_KB;
                             } else {
-                                FileObjectDataSystem->state[card_slot] = FILE_SLOT_FULL;
+                                x1_FileObjectDataSystem->state[card_slot] = FILE_SLOT_FULL;
                             }
                         }
-                        if (FileWork->directory_result < 0) {
-                            FileWork->command = FILE_STATE_ERROR_NO_CARD;
-                            xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
+                        if (x1_FileWork->directory_result < 0) {
+                            x1_FileWork->command = FILE_STATE_ERROR_NO_CARD;
+                            x1_xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
                         } else {
-                            if (FileWork->text_index == FILE_MODE_SAVE) {
-                                FileWork->command = FILE_STATE_LOAD_SLOTS;
+                            if (x1_FileWork->text_index == FILE_MODE_SAVE) {
+                                x1_FileWork->command = FILE_STATE_LOAD_SLOTS;
                             } else {
-                                switch (FileWork->directory_result) {
-                                default: FileWork->command = FILE_STATE_LOAD_SLOTS; break;
+                                switch (x1_FileWork->directory_result) {
+                                default: x1_FileWork->command = FILE_STATE_LOAD_SLOTS; break;
                                 case 0:
-                                    FileWork->command = FILE_STATE_NO_SAVE_DATA;
-                                    xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
+                                    x1_FileWork->command = FILE_STATE_NO_SAVE_DATA;
+                                    x1_xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
                                     break;
                                 }
                             }
                         }
                     }
                 }
-                FileWork->menu_substate = 1;
+                x1_FileWork->menu_substate = 1;
                 break;
             case MC_STATUS_NONE:
-                FileWork->command = FILE_STATE_ERROR_NO_CARD;
-                xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
+                x1_FileWork->command = FILE_STATE_ERROR_NO_CARD;
+                x1_xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
                 break;
             case MC_STATUS_BUSY: break;
             default:
-                FileWork->command = FILE_STATE_ERROR_NO_CARD;
-                xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
+                x1_FileWork->command = FILE_STATE_ERROR_NO_CARD;
+                x1_xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
                 break;
             }
         }
@@ -2389,86 +2389,86 @@ void MenuFile(void) {
     case FILE_STATE_DONE: break;
     /* Loads every slot of the chosen device, then opens the slot list. */
     case FILE_STATE_LOAD_SLOTS:
-        if (FileWork->input_flags & FILE_INPUT_ENTER) {
-            FileWork->selected_slot = FileExistCheckWork[MC_LATEST_SLOT_INDEX];
-            FileWork->panel_count = FILE_PANELS_VISIBLE;
-            FileWork->selected_panel = 0;
-            FileWork->scroll_direction = 0;
-            FileWork->current_slot = FileWork->selected_slot;
-            FileObjectDataClear();
-            FileObjectDataSystem->unmodeled_00[1] = FileWork->current_slot;
-        } else if (FileWork->use_hdd) {
-            int load_result = FileObjectAllLoad();
+        if (x1_FileWork->input_flags & FILE_INPUT_ENTER) {
+            x1_FileWork->selected_slot = x1_FileExistCheckWork[MC_LATEST_SLOT_INDEX];
+            x1_FileWork->panel_count = FILE_PANELS_VISIBLE;
+            x1_FileWork->selected_panel = 0;
+            x1_FileWork->scroll_direction = 0;
+            x1_FileWork->current_slot = x1_FileWork->selected_slot;
+            x1_FileObjectDataClear();
+            x1_FileObjectDataSystem->unmodeled_00[1] = x1_FileWork->current_slot;
+        } else if (x1_FileWork->use_hdd) {
+            int load_result = x1_FileObjectAllLoad();
             if (load_result == 0) {
-                if (FileWork->hdd_result >= 0) {
-                    FileWork->slot_count = FILE_SLOT_COUNT;
-                    FileObjectJpegSet();
-                    FileWork->command = FILE_STATE_SLOT_LIST;
-                    FileWork->dispatch_delay = FILE_DELAY_SHORT;
+                if (x1_FileWork->hdd_result >= 0) {
+                    x1_FileWork->slot_count = FILE_SLOT_COUNT;
+                    x1_FileObjectJpegSet();
+                    x1_FileWork->command = FILE_STATE_SLOT_LIST;
+                    x1_FileWork->dispatch_delay = FILE_DELAY_SHORT;
                 }
             }
-            if (FileWork->hdd_result != 0) {
-                FileWork->command = FILE_STATE_ERROR_CANNOT_ACCESS;
-                xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
+            if (x1_FileWork->hdd_result != 0) {
+                x1_FileWork->command = FILE_STATE_ERROR_CANNOT_ACCESS;
+                x1_xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
             }
         } else {
             unsigned short loaded_card_status;
-            int load_result = FileObjectAllLoad();
+            int load_result = x1_FileObjectAllLoad();
             if (load_result == 0) {
-                if (FileWork->hdd_result >= 0) {
-                    FileWork->slot_count = FILE_SLOT_COUNT;
-                    FileObjectJpegSet();
-                    FileWork->command = FILE_STATE_SLOT_LIST;
-                    FileWork->dispatch_delay = FILE_DELAY_SHORT;
+                if (x1_FileWork->hdd_result >= 0) {
+                    x1_FileWork->slot_count = FILE_SLOT_COUNT;
+                    x1_FileObjectJpegSet();
+                    x1_FileWork->command = FILE_STATE_SLOT_LIST;
+                    x1_FileWork->dispatch_delay = FILE_DELAY_SHORT;
                 }
             }
-            if (FileWork->hdd_result >= 0) {
+            if (x1_FileWork->hdd_result >= 0) {
                 break;
             }
-            card = &FileWork->card;
-            loaded_card_status = card->status[FileWork->card_number];
+            card = &x1_FileWork->card;
+            loaded_card_status = card->status[x1_FileWork->card_number];
             switch (loaded_card_status) {
             default:
-                FileWork->command = FILE_STATE_ERROR_CANNOT_ACCESS;
-                FileWork->slot_count = 0;
-                xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
+                x1_FileWork->command = FILE_STATE_ERROR_CANNOT_ACCESS;
+                x1_FileWork->slot_count = 0;
+                x1_xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
                 break;
             case MC_STATUS_BUSY: break;
             case MC_STATUS_NONE:
-                FileWork->command = FILE_STATE_ERROR_NO_CARD;
-                xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
+                x1_FileWork->command = FILE_STATE_ERROR_NO_CARD;
+                x1_xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
                 break;
             }
         }
         break;
     /* Browses the slot list: the pad moves the cursor, circle picks a slot, cross returns to the device list. */
     case FILE_STATE_SLOT_LIST: {
-        if (FileWork->input_flags & FILE_INPUT_ENTER) {
-            FileWork->scroll_direction = 0;
+        if (x1_FileWork->input_flags & FILE_INPUT_ENTER) {
+            x1_FileWork->scroll_direction = 0;
         }
-        if ((FileWork->input_flags & FILE_INPUT_SKIP) == 0) {
-            if (FileWork->scroll_direction == 0) {
+        if ((x1_FileWork->input_flags & FILE_INPUT_SKIP) == 0) {
+            if (x1_FileWork->scroll_direction == 0) {
                 unsigned short action = 0;
 
-                if (FileWork->fast_scroll != 0) {
-                    if (FileWork->scroll_repeat_count == FILE_FAST_SCROLL_STEPS) {
-                        FileWork->fast_scroll = 0;
+                if (x1_FileWork->fast_scroll != 0) {
+                    if (x1_FileWork->scroll_repeat_count == FILE_FAST_SCROLL_STEPS) {
+                        x1_FileWork->fast_scroll = 0;
                     } else {
-                        FileWork->scroll_repeat_count++;
-                        action = FileWork->scroll_repeat_direction < 0 ? PAD_UP : PAD_DOWN;
+                        x1_FileWork->scroll_repeat_count++;
+                        action = x1_FileWork->scroll_repeat_direction < 0 ? PAD_UP : PAD_DOWN;
                     }
-                    FileWork->menu_substate = 0;
+                    x1_FileWork->menu_substate = 0;
                 } else {
-                    if (FileWork->menu_substate == 0) {
-                        u16 menu_input = PadData.half_30;
+                    if (x1_FileWork->menu_substate == 0) {
+                        u16 menu_input = x1_PadData.half_30;
 
                         if (menu_input & PAD_UP) {
-                            if (FileWork->selected_panel == 0 || (PadData.mappedRepeat & PAD_UP)) {
+                            if (x1_FileWork->selected_panel == 0 || (x1_PadData.mappedRepeat & PAD_UP)) {
                                 action = PAD_UP;
                             }
                         } else if (menu_input & PAD_DOWN) {
-                            if (FileWork->selected_panel == FILE_PANELS_VISIBLE - 1 ||
-                                (PadData.mappedRepeat & PAD_DOWN)) {
+                            if (x1_FileWork->selected_panel == FILE_PANELS_VISIBLE - 1 ||
+                                (x1_PadData.mappedRepeat & PAD_DOWN)) {
                                 action = PAD_DOWN;
                             }
                         } else {
@@ -2478,195 +2478,195 @@ void MenuFile(void) {
                             }
                         }
                         if (action != 0) {
-                            FileWork->menu_substate = FILE_INPUT_REPEAT_DELAY;
+                            x1_FileWork->menu_substate = FILE_INPUT_REPEAT_DELAY;
                         }
                     } else {
-                        FileWork->menu_substate--;
+                        x1_FileWork->menu_substate--;
                     }
                 }
                 if (action == PAD_UP) {
-                    FileWork->selected_slot = FileObjectDataNoGet(FileWork->selected_slot, -1);
-                    if (FileWork->selected_panel == 0) {
-                        FileWork->scroll_direction = -1;
-                        FileWork->current_slot = FileObjectDataNoGet(FileWork->current_slot, -1);
-                        FileObjectJpegSet();
+                    x1_FileWork->selected_slot = x1_FileObjectDataNoGet(x1_FileWork->selected_slot, -1);
+                    if (x1_FileWork->selected_panel == 0) {
+                        x1_FileWork->scroll_direction = -1;
+                        x1_FileWork->current_slot = x1_FileObjectDataNoGet(x1_FileWork->current_slot, -1);
+                        x1_FileObjectJpegSet();
                     } else {
-                        FileWork->selected_panel--;
+                        x1_FileWork->selected_panel--;
                     }
-                    xglSoundEffectNormalID(FILE_SE_CURSOR, 0);
+                    x1_xglSoundEffectNormalID(FILE_SE_CURSOR, 0);
                 }
                 if (action == PAD_DOWN) {
-                    FileWork->selected_slot = FileObjectDataNoGet(FileWork->selected_slot, 1);
-                    if (FileWork->selected_panel == FileWork->panel_count - 1) {
-                        FileWork->scroll_direction = 1;
-                        FileWork->current_slot = FileObjectDataNoGet(FileWork->current_slot, 1);
-                        FileObjectJpegSet();
+                    x1_FileWork->selected_slot = x1_FileObjectDataNoGet(x1_FileWork->selected_slot, 1);
+                    if (x1_FileWork->selected_panel == x1_FileWork->panel_count - 1) {
+                        x1_FileWork->scroll_direction = 1;
+                        x1_FileWork->current_slot = x1_FileObjectDataNoGet(x1_FileWork->current_slot, 1);
+                        x1_FileObjectJpegSet();
                     } else {
-                        FileWork->selected_panel++;
+                        x1_FileWork->selected_panel++;
                     }
-                    xglSoundEffectNormalID(FILE_SE_CURSOR, 0);
+                    x1_xglSoundEffectNormalID(FILE_SE_CURSOR, 0);
                 }
                 if (action == PAD_CROSS) {
-                    FileWork->command = FILE_STATE_SELECT_DEVICE;
-                    xglSoundEffectNormalID(FILE_SE_CANCEL, 0);
+                    x1_FileWork->command = FILE_STATE_SELECT_DEVICE;
+                    x1_xglSoundEffectNormalID(FILE_SE_CANCEL, 0);
                 }
                 if (action == PAD_CIRCLE) {
-                    unsigned char object_status = FileObjectDataSystem->state[FileWork->selected_slot];
+                    unsigned char object_status = x1_FileObjectDataSystem->state[x1_FileWork->selected_slot];
                     switch (object_status) {
                     case FILE_SLOT_NEW:
-                        if (FileWork->text_index == FILE_MODE_SAVE) {
-                            FileWork->command = FILE_STATE_CONFIRM_SLOT;
-                            xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
+                        if (x1_FileWork->text_index == FILE_MODE_SAVE) {
+                            x1_FileWork->command = FILE_STATE_CONFIRM_SLOT;
+                            x1_xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
                         } else {
-                            FileWork->command = FILE_STATE_SLOT_REJECTED;
-                            xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
+                            x1_FileWork->command = FILE_STATE_SLOT_REJECTED;
+                            x1_xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
                         }
                         break;
                     case FILE_SLOT_FULL:
                     case FILE_SLOT_CORRUPT:
-                        FileWork->command = FILE_STATE_SLOT_REJECTED;
-                        xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
+                        x1_FileWork->command = FILE_STATE_SLOT_REJECTED;
+                        x1_xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
                         break;
                     default:
-                        if (FileWork->text_index == FILE_MODE_SAVE) {
-                            FileWork->command = FILE_STATE_CONFIRM_SLOT;
-                            xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
+                        if (x1_FileWork->text_index == FILE_MODE_SAVE) {
+                            x1_FileWork->command = FILE_STATE_CONFIRM_SLOT;
+                            x1_xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
                         } else {
-                            signed char selected_slot = FileWork->selected_slot;
-                            FileObjectEntryView *selected_entry = &FileObjectData[selected_slot];
+                            signed char selected_slot = x1_FileWork->selected_slot;
+                            FileObjectEntryView *selected_entry = &x1_FileObjectData[selected_slot];
                             if (selected_entry->map_number == FILE_UNIT_MAP_NO) {
-                                xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
+                                x1_xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
                             } else {
-                                FileWork->command = FILE_STATE_CONFIRM_SLOT;
-                                xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
+                                x1_FileWork->command = FILE_STATE_CONFIRM_SLOT;
+                                x1_xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
                             }
                         }
                         break;
                     }
                 }
             } else {
-                FileWork->menu_substate = 0;
+                x1_FileWork->menu_substate = 0;
             }
         }
-        if (FileWork->use_hdd == 0) {
-            card = &FileWork->card;
-            card_status = card->status[FileWork->card_number];
+        if (x1_FileWork->use_hdd == 0) {
+            card = &x1_FileWork->card;
+            card_status = card->status[x1_FileWork->card_number];
             switch (card_status) {
             case MC_STATUS_READY:
             case MC_STATUS_BUSY: break;
             case MC_STATUS_NONE:
             default:
-                FileWork->command = FILE_STATE_ERROR_NO_CARD;
-                xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
+                x1_FileWork->command = FILE_STATE_ERROR_NO_CARD;
+                x1_xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
                 break;
             }
         }
         break;
     }
     case FILE_STATE_SLOT_REJECTED: {
-        if (FileWork->input_flags & FILE_INPUT_ENTER) {
-            FileWork->dispatch_delay = FILE_DELAY_SHORT;
-        } else if (FileWork->use_hdd) {
-            if (PadData.half_2a & PAD_CIRCLE) {
-                FileWork->command = FILE_STATE_SLOT_LIST;
-                FileWork->dispatch_delay = FILE_DELAY_SHORT;
-                xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
+        if (x1_FileWork->input_flags & FILE_INPUT_ENTER) {
+            x1_FileWork->dispatch_delay = FILE_DELAY_SHORT;
+        } else if (x1_FileWork->use_hdd) {
+            if (x1_PadData.half_2a & PAD_CIRCLE) {
+                x1_FileWork->command = FILE_STATE_SLOT_LIST;
+                x1_FileWork->dispatch_delay = FILE_DELAY_SHORT;
+                x1_xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
             }
         } else {
-            card = &FileWork->card;
-            card_status = card->status[FileWork->card_number];
+            card = &x1_FileWork->card;
+            card_status = card->status[x1_FileWork->card_number];
             switch (card_status) {
             case MC_STATUS_READY:
-                if (PadData.half_2a & PAD_CIRCLE) {
-                    FileWork->command = FILE_STATE_SLOT_LIST;
-                    FileWork->dispatch_delay = FILE_DELAY_SHORT;
-                    xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
+                if (x1_PadData.half_2a & PAD_CIRCLE) {
+                    x1_FileWork->command = FILE_STATE_SLOT_LIST;
+                    x1_FileWork->dispatch_delay = FILE_DELAY_SHORT;
+                    x1_xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
                 }
                 break;
             case MC_STATUS_BUSY: break;
             case MC_STATUS_NONE:
             default:
-                xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
-                FileWork->command = FILE_STATE_ERROR_NO_CARD;
+                x1_xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
+                x1_FileWork->command = FILE_STATE_ERROR_NO_CARD;
                 break;
             }
         }
         break;
     }
     case FILE_STATE_CONFIRM_SLOT: {
-        if (FileWork->input_flags & FILE_INPUT_ENTER) {
-            FileWork->dispatch_delay = 10;
-            if (FileWork->text_index == FILE_MODE_SAVE) {
-                FileWork->action_selection = FILE_CHOICE_NO;
+        if (x1_FileWork->input_flags & FILE_INPUT_ENTER) {
+            x1_FileWork->dispatch_delay = 10;
+            if (x1_FileWork->text_index == FILE_MODE_SAVE) {
+                x1_FileWork->action_selection = FILE_CHOICE_NO;
             } else {
-                FileWork->action_selection = FILE_CHOICE_YES;
+                x1_FileWork->action_selection = FILE_CHOICE_YES;
             }
-            if (!FileWork->use_hdd) {
-                xglMcRequest(FileWork->card_number, MC_REQUEST_FREE_SPACE, 0, &FileWork->available_blocks);
+            if (!x1_FileWork->use_hdd) {
+                x1_xglMcRequest(x1_FileWork->card_number, MC_REQUEST_FREE_SPACE, 0, &x1_FileWork->available_blocks);
             }
-        } else if (FileWork->use_hdd) {
-            if (!(FileWork->input_flags & FILE_INPUT_SKIP)) {
-                FileWork->action_selection = MenuSelectMove(FileWork->action_selection, FILE_CONFIRM_ROWS, 0);
-                if (PadData.half_2a & PAD_CIRCLE) {
-                    if (FileWork->action_selection == FILE_CHOICE_YES) {
-                        if (FileWork->text_index != FILE_MODE_SAVE) {
-                            FileWork->command = FILE_STATE_LOAD_READ;
+        } else if (x1_FileWork->use_hdd) {
+            if (!(x1_FileWork->input_flags & FILE_INPUT_SKIP)) {
+                x1_FileWork->action_selection = x1_MenuSelectMove(x1_FileWork->action_selection, FILE_CONFIRM_ROWS, 0);
+                if (x1_PadData.half_2a & PAD_CIRCLE) {
+                    if (x1_FileWork->action_selection == FILE_CHOICE_YES) {
+                        if (x1_FileWork->text_index != FILE_MODE_SAVE) {
+                            x1_FileWork->command = FILE_STATE_LOAD_READ;
                         } else {
-                            switch (FileObjectDataSystem->state[FileWork->selected_slot]) {
-                            case FILE_SLOT_NEW: FileWork->command = FILE_STATE_SAVE_CREATE; break;
-                            default: FileWork->command = FILE_STATE_SAVE_CREATE; break;
+                            switch (x1_FileObjectDataSystem->state[x1_FileWork->selected_slot]) {
+                            case FILE_SLOT_NEW: x1_FileWork->command = FILE_STATE_SAVE_CREATE; break;
+                            default: x1_FileWork->command = FILE_STATE_SAVE_CREATE; break;
                             }
                         }
-                        xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
+                        x1_xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
                     } else {
-                        FileWork->command = FILE_STATE_SLOT_LIST;
-                        FileWork->dispatch_delay = FILE_DELAY_SHORT;
-                        xglSoundEffectNormalID(FILE_SE_CANCEL, 0);
+                        x1_FileWork->command = FILE_STATE_SLOT_LIST;
+                        x1_FileWork->dispatch_delay = FILE_DELAY_SHORT;
+                        x1_xglSoundEffectNormalID(FILE_SE_CANCEL, 0);
                     }
                 }
-                if (PadData.half_2a & PAD_CROSS) {
-                    FileWork->command = FILE_STATE_SLOT_LIST;
-                    FileWork->dispatch_delay = FILE_DELAY_SHORT;
-                    xglSoundEffectNormalID(FILE_SE_CANCEL, 0);
+                if (x1_PadData.half_2a & PAD_CROSS) {
+                    x1_FileWork->command = FILE_STATE_SLOT_LIST;
+                    x1_FileWork->dispatch_delay = FILE_DELAY_SHORT;
+                    x1_xglSoundEffectNormalID(FILE_SE_CANCEL, 0);
                 }
             }
         } else {
-            card = &FileWork->card;
-            card_status = card->status[FileWork->card_number];
+            card = &x1_FileWork->card;
+            card_status = card->status[x1_FileWork->card_number];
             switch (card_status) {
             case MC_STATUS_NONE:
-                FileWork->command = FILE_STATE_ERROR_NO_CARD;
-                xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
+                x1_FileWork->command = FILE_STATE_ERROR_NO_CARD;
+                x1_xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
                 break;
             case MC_STATUS_READY:
-                if (!(FileWork->input_flags & FILE_INPUT_SKIP)) {
-                    FileWork->action_selection = MenuSelectMove(FileWork->action_selection, FILE_CONFIRM_ROWS, 0);
-                    if (PadData.half_2a & PAD_CIRCLE) {
-                        if (FileWork->action_selection == FILE_CHOICE_YES) {
-                            if (FileWork->text_index != FILE_MODE_SAVE) {
-                                FileWork->command = FILE_STATE_LOAD_READ;
-                            } else if (FileObjectDataSystem->state[FileWork->selected_slot] != FILE_SLOT_NEW ||
-                                       FileWork->available_blocks >= FILE_CARD_SAVE_KB) {
-                                FileWork->command = FILE_STATE_SAVE_CREATE;
+                if (!(x1_FileWork->input_flags & FILE_INPUT_SKIP)) {
+                    x1_FileWork->action_selection = x1_MenuSelectMove(x1_FileWork->action_selection, FILE_CONFIRM_ROWS, 0);
+                    if (x1_PadData.half_2a & PAD_CIRCLE) {
+                        if (x1_FileWork->action_selection == FILE_CHOICE_YES) {
+                            if (x1_FileWork->text_index != FILE_MODE_SAVE) {
+                                x1_FileWork->command = FILE_STATE_LOAD_READ;
+                            } else if (x1_FileObjectDataSystem->state[x1_FileWork->selected_slot] != FILE_SLOT_NEW ||
+                                       x1_FileWork->available_blocks >= FILE_CARD_SAVE_KB) {
+                                x1_FileWork->command = FILE_STATE_SAVE_CREATE;
                             } else {
-                                FileWork->command = FILE_STATE_NO_CARD_SPACE;
+                                x1_FileWork->command = FILE_STATE_NO_CARD_SPACE;
                             }
-                            xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
+                            x1_xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
                         } else {
-                            FileWork->command = FILE_STATE_SLOT_LIST;
-                            FileWork->dispatch_delay = FILE_DELAY_SHORT;
-                            xglSoundEffectNormalID(FILE_SE_CANCEL, 0);
+                            x1_FileWork->command = FILE_STATE_SLOT_LIST;
+                            x1_FileWork->dispatch_delay = FILE_DELAY_SHORT;
+                            x1_xglSoundEffectNormalID(FILE_SE_CANCEL, 0);
                         }
                     }
-                    if (PadData.half_2a & PAD_CROSS) {
-                        FileWork->dispatch_delay = FILE_DELAY_SHORT;
-                        FileWork->command = FILE_STATE_SLOT_LIST;
-                        xglSoundEffectNormalID(FILE_SE_CANCEL, 0);
+                    if (x1_PadData.half_2a & PAD_CROSS) {
+                        x1_FileWork->dispatch_delay = FILE_DELAY_SHORT;
+                        x1_FileWork->command = FILE_STATE_SLOT_LIST;
+                        x1_xglSoundEffectNormalID(FILE_SE_CANCEL, 0);
                     }
                 }
                 break;
             case MC_STATUS_BUSY: break;
-            default: FileWork->command = FILE_STATE_ERROR_REQUEST_FAILED; break;
+            default: x1_FileWork->command = FILE_STATE_ERROR_REQUEST_FAILED; break;
             }
         }
         break;
@@ -2676,84 +2676,84 @@ void MenuFile(void) {
     case FILE_STATE_SAVE_WRITE: {
         int hdd_existing_slot;
         int card_existing_slot;
-        if (FileWork->input_flags & FILE_INPUT_ENTER) {
-            if (FileWork->use_hdd) {
-                FileWork->dispatch_delay = FILE_DELAY_LONG;
+        if (x1_FileWork->input_flags & FILE_INPUT_ENTER) {
+            if (x1_FileWork->use_hdd) {
+                x1_FileWork->dispatch_delay = FILE_DELAY_LONG;
             } else {
-                card_request.slot = FileWork->selected_slot;
-                card_request.buffer = (int)SaveData;
+                card_request.slot = x1_FileWork->selected_slot;
+                card_request.buffer = (int)x1_SaveData;
                 card_request.size = MC_SAVE_DATA_SIZE;
-                xglMcRequest(FileWork->card_number, MC_REQUEST_SAVE, &card_request, &FileWork->hdd_result);
-                xglMcRequest(FileWork->card_number, MC_REQUEST_FREE_SPACE, 0, &FileWork->available_blocks);
-                FileWork->menu_substate = 0;
-                tyaDrawGauge(&gauge);
+                x1_xglMcRequest(x1_FileWork->card_number, MC_REQUEST_SAVE, &card_request, &x1_FileWork->hdd_result);
+                x1_xglMcRequest(x1_FileWork->card_number, MC_REQUEST_FREE_SPACE, 0, &x1_FileWork->available_blocks);
+                x1_FileWork->menu_substate = 0;
+                x1_tyaDrawGauge(&gauge);
             }
-        } else if (FileWork->use_hdd) {
-            hdd_request.save.card = FileWork->selected_slot;
-            hdd_request.save.data = SaveData;
+        } else if (x1_FileWork->use_hdd) {
+            hdd_request.save.card = x1_FileWork->selected_slot;
+            hdd_request.save.data = x1_SaveData;
             hdd_request.save.size = MC_SAVE_DATA_SIZE;
-            FileWork->directory_result = xglHddMcSave(&hdd_request.save);
-            if (FileWork->directory_result != 0) {
-                FileWork->command = FILE_STATE_ERROR_REQUEST_FAILED;
-                xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
+            x1_FileWork->directory_result = x1_xglHddMcSave(&hdd_request.save);
+            if (x1_FileWork->directory_result != 0) {
+                x1_FileWork->command = FILE_STATE_ERROR_REQUEST_FAILED;
+                x1_xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
             } else {
-                xglSoundEffectNormalID(FILE_SE_SAVE_DONE, 0);
-                FileWork->available_blocks = xglHddMcGetFree();
-                *FileSaveData = *(FileSaveRecord *)SaveData;
+                x1_xglSoundEffectNormalID(FILE_SE_SAVE_DONE, 0);
+                x1_FileWork->available_blocks = x1_xglHddMcGetFree();
+                *x1_FileSaveData = *(FileSaveRecord *)x1_SaveData;
                 hdd_existing_slot = 0;
-                FileObjectDataInput(FileWork->selected_slot, FILE_SLOT_EXISTING);
-                FileObjectDataSystem->state[FileWork->selected_slot] = FILE_SLOT_EXISTING;
-                FileObjectJpegDecChange(FileWork->selected_slot);
+                x1_FileObjectDataInput(x1_FileWork->selected_slot, FILE_SLOT_EXISTING);
+                x1_FileObjectDataSystem->state[x1_FileWork->selected_slot] = FILE_SLOT_EXISTING;
+                x1_FileObjectJpegDecChange(x1_FileWork->selected_slot);
                 for (; hdd_existing_slot < FILE_SLOT_COUNT; hdd_existing_slot++) {
-                    if (FileObjectDataSystem->state[hdd_existing_slot] == FILE_SLOT_NEW) {
-                        FileWork->available_blocks -= FILE_HDD_SAVE_KB;
+                    if (x1_FileObjectDataSystem->state[hdd_existing_slot] == FILE_SLOT_NEW) {
+                        x1_FileWork->available_blocks -= FILE_HDD_SAVE_KB;
                     }
                 }
                 for (hdd_existing_slot = 0; hdd_existing_slot < FILE_SLOT_COUNT; hdd_existing_slot++) {
-                    if (FileObjectDataSystem->state[hdd_existing_slot] == FILE_SLOT_FULL &&
-                        FileWork->available_blocks >= FILE_HDD_SAVE_KB) {
-                        FileObjectDataInput(hdd_existing_slot, FILE_SLOT_NEW);
-                        FileObjectDataSystem->state[hdd_existing_slot] = FILE_SLOT_NEW;
-                        FileObjectJpegDecChange(hdd_existing_slot);
-                        FileWork->available_blocks -= FILE_HDD_SAVE_KB;
+                    if (x1_FileObjectDataSystem->state[hdd_existing_slot] == FILE_SLOT_FULL &&
+                        x1_FileWork->available_blocks >= FILE_HDD_SAVE_KB) {
+                        x1_FileObjectDataInput(hdd_existing_slot, FILE_SLOT_NEW);
+                        x1_FileObjectDataSystem->state[hdd_existing_slot] = FILE_SLOT_NEW;
+                        x1_FileObjectJpegDecChange(hdd_existing_slot);
+                        x1_FileWork->available_blocks -= FILE_HDD_SAVE_KB;
                     }
                 }
-                FileWork->command = FILE_STATE_SAVE_DONE;
+                x1_FileWork->command = FILE_STATE_SAVE_DONE;
             }
         } else {
-            card = &FileWork->card;
-            card_status = card->status[FileWork->card_number];
+            card = &x1_FileWork->card;
+            card_status = card->status[x1_FileWork->card_number];
             if (card_status != MC_STATUS_READY) {
                 if (card_status != MC_STATUS_BUSY) {
-                    FileWork->command = FILE_STATE_ERROR_REQUEST_FAILED;
-                    xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
+                    x1_FileWork->command = FILE_STATE_ERROR_REQUEST_FAILED;
+                    x1_xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
                 } else {
-                    tyaDrawGauge(&gauge);
+                    x1_tyaDrawGauge(&gauge);
                 }
-            } else if (FileWork->menu_substate == 0) {
-                xglSoundEffectNormalID(FILE_SE_SAVE_DONE, 0);
-                *FileSaveData = *(FileSaveRecord *)SaveData;
-                FileObjectDataInput(FileWork->selected_slot, FILE_SLOT_EXISTING);
-                FileObjectDataSystem->state[FileWork->selected_slot] = FILE_SLOT_EXISTING;
-                FileObjectJpegDecChange(FileWork->selected_slot);
-                FileWork->menu_substate = 1;
-                tyaDrawGauge(&gauge);
+            } else if (x1_FileWork->menu_substate == 0) {
+                x1_xglSoundEffectNormalID(FILE_SE_SAVE_DONE, 0);
+                *x1_FileSaveData = *(FileSaveRecord *)x1_SaveData;
+                x1_FileObjectDataInput(x1_FileWork->selected_slot, FILE_SLOT_EXISTING);
+                x1_FileObjectDataSystem->state[x1_FileWork->selected_slot] = FILE_SLOT_EXISTING;
+                x1_FileObjectJpegDecChange(x1_FileWork->selected_slot);
+                x1_FileWork->menu_substate = 1;
+                x1_tyaDrawGauge(&gauge);
             } else {
                 for (card_existing_slot = 0; card_existing_slot < FILE_SLOT_COUNT; card_existing_slot++) {
-                    if (FileObjectDataSystem->state[card_existing_slot] == FILE_SLOT_NEW) {
-                        FileWork->available_blocks -= FILE_CARD_SAVE_KB;
+                    if (x1_FileObjectDataSystem->state[card_existing_slot] == FILE_SLOT_NEW) {
+                        x1_FileWork->available_blocks -= FILE_CARD_SAVE_KB;
                     }
                 }
                 for (card_existing_slot = 0; card_existing_slot < FILE_SLOT_COUNT; card_existing_slot++) {
-                    if (FileObjectDataSystem->state[card_existing_slot] == FILE_SLOT_FULL &&
-                        FileWork->available_blocks >= FILE_CARD_SAVE_KB) {
-                        FileObjectDataInput(card_existing_slot, FILE_SLOT_NEW);
-                        FileObjectDataSystem->state[card_existing_slot] = FILE_SLOT_NEW;
-                        FileObjectJpegDecChange(card_existing_slot);
-                        FileWork->available_blocks -= FILE_CARD_SAVE_KB;
+                    if (x1_FileObjectDataSystem->state[card_existing_slot] == FILE_SLOT_FULL &&
+                        x1_FileWork->available_blocks >= FILE_CARD_SAVE_KB) {
+                        x1_FileObjectDataInput(card_existing_slot, FILE_SLOT_NEW);
+                        x1_FileObjectDataSystem->state[card_existing_slot] = FILE_SLOT_NEW;
+                        x1_FileObjectJpegDecChange(card_existing_slot);
+                        x1_FileWork->available_blocks -= FILE_CARD_SAVE_KB;
                     }
                 }
-                FileWork->command = FILE_STATE_SAVE_DONE;
+                x1_FileWork->command = FILE_STATE_SAVE_DONE;
             }
         }
         break;
@@ -2762,13 +2762,13 @@ void MenuFile(void) {
     case FILE_STATE_SAVE_CREATE: {
         int create_result;
 
-        if (FileWork->input_flags & FILE_INPUT_ENTER) {
-            if (FileWork->use_hdd) {
-                FileWork->menu_substate = FILE_WAIT_FRAMES;
+        if (x1_FileWork->input_flags & FILE_INPUT_ENTER) {
+            if (x1_FileWork->use_hdd) {
+                x1_FileWork->menu_substate = FILE_WAIT_FRAMES;
             } else {
-                card_request.slot = FileWork->selected_slot;
-                card_request.buffer = (int)FileCardDataBuf;
-                FileSaveDataPush();
+                card_request.slot = x1_FileWork->selected_slot;
+                card_request.buffer = (int)x1_FileCardDataBuf;
+                x1_FileSaveDataPush();
                 gauge.x = 128;
                 gauge.y = FILE_GAUGE_Y;
                 gauge.vertex_attribute = 0xffffffffU;
@@ -2784,282 +2784,282 @@ void MenuFile(void) {
                 gauge.unfilled_color.green = FILE_GAUGE_UNFILLED;
                 gauge.unfilled_color.blue = FILE_GAUGE_UNFILLED;
                 gauge.unfilled_color.alpha = FILE_GAUGE_ALPHA;
-                xglMcRequest(((FileCardNumber *)&FileWork->card_number)->number, MC_REQUEST_CREATE, &card_request,
-                             &FileWork->directory_result);
-                tyaDrawGauge(&gauge);
+                x1_xglMcRequest(((FileCardNumber *)&x1_FileWork->card_number)->number, MC_REQUEST_CREATE, &card_request,
+                             &x1_FileWork->directory_result);
+                x1_tyaDrawGauge(&gauge);
                 break;
             }
         }
-        if (FileWork->use_hdd) {
-            if (FileWork->menu_substate == 0) {
-                hdd_request.create.status = FileWork->selected_slot;
-                hdd_request.create.transfer.bytes = FileCardDataBuf;
+        if (x1_FileWork->use_hdd) {
+            if (x1_FileWork->menu_substate == 0) {
+                hdd_request.create.status = x1_FileWork->selected_slot;
+                hdd_request.create.transfer.bytes = x1_FileCardDataBuf;
                 hdd_request.create.dataSize = MC_SAVE_DATA_SIZE;
-                FileSaveDataPush();
-                create_result = xglHddMcCreate(&hdd_request.create);
-                FileWork->directory_result = create_result;
+                x1_FileSaveDataPush();
+                create_result = x1_xglHddMcCreate(&hdd_request.create);
+                x1_FileWork->directory_result = create_result;
                 switch (create_result) {
-                case 0: FileWork->command = FILE_STATE_SAVE_WRITE; break;
+                case 0: x1_FileWork->command = FILE_STATE_SAVE_WRITE; break;
                 case HDD_CREATE_TOO_MANY_SAVES:
-                    xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
-                    FileWork->command = FILE_STATE_ERROR_HDD_TOO_MANY_SAVES;
-                    FileWork->dispatch_delay = FILE_DELAY_LONG;
+                    x1_xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
+                    x1_FileWork->command = FILE_STATE_ERROR_HDD_TOO_MANY_SAVES;
+                    x1_FileWork->dispatch_delay = FILE_DELAY_LONG;
                     break;
                 case HDD_CREATE_TOO_MANY_FOLDERS:
-                    xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
-                    FileWork->command = FILE_STATE_ERROR_HDD_TOO_MANY_FOLDERS;
-                    FileWork->dispatch_delay = FILE_DELAY_LONG;
+                    x1_xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
+                    x1_FileWork->command = FILE_STATE_ERROR_HDD_TOO_MANY_FOLDERS;
+                    x1_FileWork->dispatch_delay = FILE_DELAY_LONG;
                     break;
                 case HDD_CREATE_NO_SPACE:
-                    xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
-                    FileWork->command = FILE_STATE_ERROR_HDD_NO_SPACE;
-                    FileWork->dispatch_delay = FILE_DELAY_LONG;
+                    x1_xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
+                    x1_FileWork->command = FILE_STATE_ERROR_HDD_NO_SPACE;
+                    x1_FileWork->dispatch_delay = FILE_DELAY_LONG;
                     break;
                 default:
-                    xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
-                    FileWork->command = FILE_STATE_ERROR_REQUEST_FAILED;
-                    FileWork->dispatch_delay = FILE_DELAY_LONG;
+                    x1_xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
+                    x1_FileWork->command = FILE_STATE_ERROR_REQUEST_FAILED;
+                    x1_FileWork->dispatch_delay = FILE_DELAY_LONG;
                     break;
                 }
             } else {
-                FileWork->menu_substate--;
+                x1_FileWork->menu_substate--;
             }
         } else {
-            card = &FileWork->card;
-            card_status = card->status[FileWork->card_number];
+            card = &x1_FileWork->card;
+            card_status = card->status[x1_FileWork->card_number];
             switch (card_status) {
             default:
-                FileWork->command = FILE_STATE_ERROR_REQUEST_FAILED;
-                xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
+                x1_FileWork->command = FILE_STATE_ERROR_REQUEST_FAILED;
+                x1_xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
                 break;
             case MC_STATUS_BUSY:
-                gauge.current = FileWork->directory_result;
-                tyaDrawGauge(&gauge);
+                gauge.current = x1_FileWork->directory_result;
+                x1_tyaDrawGauge(&gauge);
                 break;
             case MC_STATUS_READY:
-                if (FileWork->directory_result < 0) {
-                    FileWork->command = FILE_STATE_ERROR_REQUEST_FAILED;
-                    xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
+                if (x1_FileWork->directory_result < 0) {
+                    x1_FileWork->command = FILE_STATE_ERROR_REQUEST_FAILED;
+                    x1_xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
                 } else {
-                    FileWork->command = FILE_STATE_SAVE_WRITE;
+                    x1_FileWork->command = FILE_STATE_SAVE_WRITE;
                 }
                 gauge.current = FILE_CREATE_STEPS;
-                tyaDrawGauge(&gauge);
+                x1_tyaDrawGauge(&gauge);
                 break;
             }
         }
         break;
     }
     case FILE_STATE_SAVE_DONE: {
-        if (FileWork->use_hdd) {
-            if (PadData.half_2a & PAD_CIRCLE) {
-                FileWork->command = FILE_STATE_SLOT_LIST;
-                xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
-                FileWork->menu_substate = FILE_WAIT_FRAMES;
+        if (x1_FileWork->use_hdd) {
+            if (x1_PadData.half_2a & PAD_CIRCLE) {
+                x1_FileWork->command = FILE_STATE_SLOT_LIST;
+                x1_xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
+                x1_FileWork->menu_substate = FILE_WAIT_FRAMES;
             }
         } else {
-            card = &FileWork->card;
-            card_status = card->status[FileWork->card_number];
+            card = &x1_FileWork->card;
+            card_status = card->status[x1_FileWork->card_number];
             switch (card_status) {
             case MC_STATUS_READY:
-                if (PadData.half_2a & PAD_CIRCLE) {
-                    FileWork->command = FILE_STATE_SLOT_LIST;
-                    xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
-                    FileWork->menu_substate = FILE_WAIT_FRAMES;
+                if (x1_PadData.half_2a & PAD_CIRCLE) {
+                    x1_FileWork->command = FILE_STATE_SLOT_LIST;
+                    x1_xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
+                    x1_FileWork->menu_substate = FILE_WAIT_FRAMES;
                 }
                 break;
             case MC_STATUS_BUSY: break;
             case MC_STATUS_NONE:
             default:
-                FileWork->command = FILE_STATE_ERROR_NO_CARD;
-                xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
+                x1_FileWork->command = FILE_STATE_ERROR_NO_CARD;
+                x1_xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
                 break;
             }
         }
         break;
     }
     case FILE_STATE_LOAD_READ: {
-        if (FileWork->input_flags & FILE_INPUT_ENTER) {
-            if (FileWork->use_hdd) {
-                FileWork->dispatch_delay = FILE_DELAY_LONG;
+        if (x1_FileWork->input_flags & FILE_INPUT_ENTER) {
+            if (x1_FileWork->use_hdd) {
+                x1_FileWork->dispatch_delay = FILE_DELAY_LONG;
             } else {
-                card_request.slot = FileWork->selected_slot;
-                card_request.buffer = (int)FileSaveData;
+                card_request.slot = x1_FileWork->selected_slot;
+                card_request.buffer = (int)x1_FileSaveData;
                 card_request.size = MC_SAVE_DATA_SIZE;
-                memset(FileSaveData, 0, MC_SAVE_DATA_SIZE);
-                xglMcRequest(FileWork->card_number, MC_REQUEST_LOAD, &card_request, &FileWork->directory_result);
+                memset(x1_FileSaveData, 0, MC_SAVE_DATA_SIZE);
+                x1_xglMcRequest(x1_FileWork->card_number, MC_REQUEST_LOAD, &card_request, &x1_FileWork->directory_result);
             }
         } else {
-            if (FileWork->use_hdd) {
-                hdd_request.load.card = FileWork->selected_slot;
-                hdd_request.load.data = FileSaveData;
+            if (x1_FileWork->use_hdd) {
+                hdd_request.load.card = x1_FileWork->selected_slot;
+                hdd_request.load.data = x1_FileSaveData;
                 hdd_request.load.size = MC_SAVE_DATA_SIZE;
-                memset(FileSaveData, 0, MC_SAVE_DATA_SIZE);
-                FileWork->directory_result = xglHddMcLoad(&hdd_request.load);
-                if (FileWork->directory_result != 0) {
-                    FileWork->command = FILE_STATE_ERROR_REQUEST_FAILED;
-                    xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
+                memset(x1_FileSaveData, 0, MC_SAVE_DATA_SIZE);
+                x1_FileWork->directory_result = x1_xglHddMcLoad(&hdd_request.load);
+                if (x1_FileWork->directory_result != 0) {
+                    x1_FileWork->command = FILE_STATE_ERROR_REQUEST_FAILED;
+                    x1_xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
                     break;
                 }
-                *(FileSaveRecord *)SaveData = *FileSaveData;
-                FileVersionCheck((SaveDataHeader *)SaveData);
-                xglSoundEffectNormalID(FILE_SE_LOAD_DONE, 0);
-                FileWork->command = FILE_STATE_LOAD_DONE;
+                *(FileSaveRecord *)x1_SaveData = *x1_FileSaveData;
+                x1_FileVersionCheck((SaveDataHeader *)x1_SaveData);
+                x1_xglSoundEffectNormalID(FILE_SE_LOAD_DONE, 0);
+                x1_FileWork->command = FILE_STATE_LOAD_DONE;
             } else {
-                card = &FileWork->card;
-                card_status = card->status[FileWork->card_number];
+                card = &x1_FileWork->card;
+                card_status = card->status[x1_FileWork->card_number];
                 if (card_status != MC_STATUS_READY) {
                     if (card_status != MC_STATUS_BUSY) {
-                        FileWork->command = FILE_STATE_ERROR_REQUEST_FAILED;
-                        xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
+                        x1_FileWork->command = FILE_STATE_ERROR_REQUEST_FAILED;
+                        x1_xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
                     }
                     break;
                 }
-                *(FileSaveRecord *)SaveData = *FileSaveData;
-                FileVersionCheck((SaveDataHeader *)SaveData);
-                xglSoundEffectNormalID(FILE_SE_LOAD_DONE, 0);
-                FileWork->command = FILE_STATE_LOAD_DONE;
+                *(FileSaveRecord *)x1_SaveData = *x1_FileSaveData;
+                x1_FileVersionCheck((SaveDataHeader *)x1_SaveData);
+                x1_xglSoundEffectNormalID(FILE_SE_LOAD_DONE, 0);
+                x1_FileWork->command = FILE_STATE_LOAD_DONE;
             }
         }
         break;
     }
     case FILE_STATE_LOAD_DONE: {
-        if (FileWork->use_hdd) {
-            if (PadData.half_2a & PAD_CIRCLE) {
-                FileWork->command = FILE_STATE_CLOSING;
-                xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
+        if (x1_FileWork->use_hdd) {
+            if (x1_PadData.half_2a & PAD_CIRCLE) {
+                x1_FileWork->command = FILE_STATE_CLOSING;
+                x1_xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
             }
         } else {
-            card = &FileWork->card;
-            card_status = card->status[FileWork->card_number];
+            card = &x1_FileWork->card;
+            card_status = card->status[x1_FileWork->card_number];
             switch (card_status) {
             case MC_STATUS_READY:
-                if (PadData.half_2a & PAD_CIRCLE) {
-                    FileWork->command = FILE_STATE_CLOSING;
-                    xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
+                if (x1_PadData.half_2a & PAD_CIRCLE) {
+                    x1_FileWork->command = FILE_STATE_CLOSING;
+                    x1_xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
                 }
                 break;
             case MC_STATUS_BUSY: break;
             case MC_STATUS_NONE:
             default:
-                FileWork->command = FILE_STATE_ERROR_NO_CARD;
-                xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
+                x1_FileWork->command = FILE_STATE_ERROR_NO_CARD;
+                x1_xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
                 break;
             }
         }
         break;
     }
     case FILE_STATE_CARD_UNFORMATTED: {
-        if (FileWork->use_hdd) {
-            if (PadData.half_2a & PAD_CIRCLE) {
-                FileWork->command = FILE_STATE_CANCEL_CONFIRM;
-                xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
+        if (x1_FileWork->use_hdd) {
+            if (x1_PadData.half_2a & PAD_CIRCLE) {
+                x1_FileWork->command = FILE_STATE_CANCEL_CONFIRM;
+                x1_xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
             }
         } else {
-            card = &FileWork->card;
-            card_status = card->status[FileWork->card_number];
+            card = &x1_FileWork->card;
+            card_status = card->status[x1_FileWork->card_number];
             switch (card_status) {
             case MC_STATUS_UNFORMATTED:
-                if (PadData.half_2a & PAD_CIRCLE) {
-                    xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
-                    FileWork->command = FILE_STATE_FORMAT_CONFIRM;
+                if (x1_PadData.half_2a & PAD_CIRCLE) {
+                    x1_xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
+                    x1_FileWork->command = FILE_STATE_FORMAT_CONFIRM;
                 }
                 break;
             case MC_STATUS_NONE:
-                FileWork->command = FILE_STATE_ERROR_NO_CARD;
-                xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
+                x1_FileWork->command = FILE_STATE_ERROR_NO_CARD;
+                x1_xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
                 break;
             case MC_STATUS_BUSY: break;
             default:
-                FileWork->command = FILE_STATE_ERROR_NO_CARD;
-                xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
+                x1_FileWork->command = FILE_STATE_ERROR_NO_CARD;
+                x1_xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
                 break;
             }
         }
         break;
     }
     case FILE_STATE_FORMAT_CONFIRM: {
-        if (FileWork->input_flags & FILE_INPUT_ENTER) {
-            FileWork->action_selection = FILE_CHOICE_NO;
+        if (x1_FileWork->input_flags & FILE_INPUT_ENTER) {
+            x1_FileWork->action_selection = FILE_CHOICE_NO;
         }
-        card = &FileWork->card;
-        card_status = card->status[FileWork->card_number];
+        card = &x1_FileWork->card;
+        card_status = card->status[x1_FileWork->card_number];
         switch (card_status) {
         case MC_STATUS_UNFORMATTED:
-            FileWork->action_selection = MenuSelectMove(FileWork->action_selection, FILE_CONFIRM_ROWS, 0);
-            if (PadData.half_2a & PAD_CIRCLE) {
-                if (FileWork->action_selection == FILE_CHOICE_YES) {
-                    xglMcRequest(FileWork->card_number, MC_REQUEST_FORMAT, 0, &FileWork->available_blocks);
-                    FileWork->command = FILE_STATE_FORMAT;
+            x1_FileWork->action_selection = x1_MenuSelectMove(x1_FileWork->action_selection, FILE_CONFIRM_ROWS, 0);
+            if (x1_PadData.half_2a & PAD_CIRCLE) {
+                if (x1_FileWork->action_selection == FILE_CHOICE_YES) {
+                    x1_xglMcRequest(x1_FileWork->card_number, MC_REQUEST_FORMAT, 0, &x1_FileWork->available_blocks);
+                    x1_FileWork->command = FILE_STATE_FORMAT;
                 } else {
-                    FileWork->command = FILE_STATE_CANCEL_CONFIRM;
+                    x1_FileWork->command = FILE_STATE_CANCEL_CONFIRM;
                 }
-                xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
+                x1_xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
             }
-            if (PadData.half_2a & PAD_CROSS) {
-                FileWork->command = FILE_STATE_SELECT_DEVICE;
-                xglSoundEffectNormalID(FILE_SE_CANCEL, 0);
+            if (x1_PadData.half_2a & PAD_CROSS) {
+                x1_FileWork->command = FILE_STATE_SELECT_DEVICE;
+                x1_xglSoundEffectNormalID(FILE_SE_CANCEL, 0);
             }
             break;
         case MC_STATUS_NONE:
-            FileWork->command = FILE_STATE_ERROR_NO_CARD;
-            xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
+            x1_FileWork->command = FILE_STATE_ERROR_NO_CARD;
+            x1_xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
             break;
         case MC_STATUS_BUSY: break;
         default:
-            FileWork->command = FILE_STATE_ERROR_NO_CARD;
-            xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
+            x1_FileWork->command = FILE_STATE_ERROR_NO_CARD;
+            x1_xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
             break;
         }
         break;
     }
     case FILE_STATE_FORMAT: {
-        card = &FileWork->card;
-        card_status = card->status[FileWork->card_number];
+        card = &x1_FileWork->card;
+        card_status = card->status[x1_FileWork->card_number];
         switch (card_status) {
         case MC_STATUS_READY:
-            FileWork->command = FILE_STATE_FORMAT_DONE;
-            xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
+            x1_FileWork->command = FILE_STATE_FORMAT_DONE;
+            x1_xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
             break;
         case MC_STATUS_UNFORMATTED:
         case MC_STATUS_BUSY: break;
         default:
-            FileWork->command = FILE_STATE_FORMAT_FAILED;
-            xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
+            x1_FileWork->command = FILE_STATE_FORMAT_FAILED;
+            x1_xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
             break;
         }
         break;
     }
     case FILE_STATE_FORMAT_DONE: {
-        if (FileWork->dispatch_delay == 0) {
-            if (PadData.half_2a & PAD_CIRCLE) {
-                FileWork->command = FILE_STATE_CHECK_DEVICE;
-                FileWork->hide_selection = 1;
+        if (x1_FileWork->dispatch_delay == 0) {
+            if (x1_PadData.half_2a & PAD_CIRCLE) {
+                x1_FileWork->command = FILE_STATE_CHECK_DEVICE;
+                x1_FileWork->hide_selection = 1;
             }
-            card = &FileWork->card;
-            card_status = card->status[FileWork->card_number];
+            card = &x1_FileWork->card;
+            card_status = card->status[x1_FileWork->card_number];
             switch (card_status) {
             case MC_STATUS_NONE:
-                FileWork->command = FILE_STATE_ERROR_NO_CARD;
-                xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
+                x1_FileWork->command = FILE_STATE_ERROR_NO_CARD;
+                x1_xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
                 break;
             case MC_STATUS_READY:
             case MC_STATUS_BUSY: break;
             default:
-                FileWork->command = FILE_STATE_ERROR_NO_CARD;
-                xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
+                x1_FileWork->command = FILE_STATE_ERROR_NO_CARD;
+                x1_xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
                 break;
             }
         }
         break;
     }
     case FILE_STATE_FORMAT_FAILED:
-        if (FileWork->dispatch_delay != 0) {
+        if (x1_FileWork->dispatch_delay != 0) {
             break;
         }
-        if (PadData.half_2a & PAD_CIRCLE) {
-            FileWork->command = FILE_STATE_CANCEL_CONFIRM;
-            xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
+        if (x1_PadData.half_2a & PAD_CIRCLE) {
+            x1_FileWork->command = FILE_STATE_CANCEL_CONFIRM;
+            x1_xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
         }
         break;
     case FILE_STATE_ERROR_REQUEST_FAILED:
@@ -3070,112 +3070,112 @@ void MenuFile(void) {
     case FILE_STATE_ERROR_HDD_TOO_MANY_FOLDERS:
     case FILE_STATE_ERROR_HDD_NO_SPACE:
     case 0x97:
-        if (FileWork->dispatch_delay != 0) {
+        if (x1_FileWork->dispatch_delay != 0) {
             break;
         }
-        if (PadData.half_2a & PAD_CIRCLE) {
-            FileWork->command = FILE_STATE_CANCEL_CONFIRM;
-            xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
+        if (x1_PadData.half_2a & PAD_CIRCLE) {
+            x1_FileWork->command = FILE_STATE_CANCEL_CONFIRM;
+            x1_xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
         }
         break;
     case FILE_STATE_CANCEL_CONFIRM:
-        if (FileWork->input_flags & FILE_INPUT_ENTER) {
-            FileWork->action_selection = FILE_CHOICE_NO;
-            FileWork->dispatch_delay = 8;
-            xglHddCheck();
+        if (x1_FileWork->input_flags & FILE_INPUT_ENTER) {
+            x1_FileWork->action_selection = FILE_CHOICE_NO;
+            x1_FileWork->dispatch_delay = 8;
+            x1_xglHddCheck();
         }
-        if (FileWork->dispatch_delay == 0) {
-            FileWork->action_selection = MenuSelectMove(FileWork->action_selection, FILE_CONFIRM_ROWS, 0);
-            if (PadData.half_2a & PAD_CIRCLE) {
-                if (FileWork->action_selection == FILE_CHOICE_YES) {
-                    FileWork->result = 1;
-                    FileWork->command = FILE_STATE_CLOSING;
-                    xglSoundEffectNormalID(FILE_SE_CANCEL, 0);
+        if (x1_FileWork->dispatch_delay == 0) {
+            x1_FileWork->action_selection = x1_MenuSelectMove(x1_FileWork->action_selection, FILE_CONFIRM_ROWS, 0);
+            if (x1_PadData.half_2a & PAD_CIRCLE) {
+                if (x1_FileWork->action_selection == FILE_CHOICE_YES) {
+                    x1_FileWork->result = 1;
+                    x1_FileWork->command = FILE_STATE_CLOSING;
+                    x1_xglSoundEffectNormalID(FILE_SE_CANCEL, 0);
                 } else {
-                    FileWork->command = FILE_STATE_SELECT_DEVICE;
-                    xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
+                    x1_FileWork->command = FILE_STATE_SELECT_DEVICE;
+                    x1_xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
                 }
             }
         }
         break;
     case FILE_STATE_INSERT_CARD:
-        if (FileWork->dispatch_delay != 0) {
+        if (x1_FileWork->dispatch_delay != 0) {
             break;
         }
-        if (PadData.half_2a & PAD_CIRCLE) {
-            FileWork->command = FILE_STATE_SELECT_DEVICE;
-            xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
+        if (x1_PadData.half_2a & PAD_CIRCLE) {
+            x1_FileWork->command = FILE_STATE_SELECT_DEVICE;
+            x1_xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
         }
         break;
     case FILE_STATE_NO_CARD_SPACE:
-        if (FileWork->dispatch_delay != 0) {
+        if (x1_FileWork->dispatch_delay != 0) {
             break;
         }
-        if (PadData.half_2a & PAD_CIRCLE) {
-            FileWork->command = FILE_STATE_CANCEL_CONFIRM;
-            xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
+        if (x1_PadData.half_2a & PAD_CIRCLE) {
+            x1_FileWork->command = FILE_STATE_CANCEL_CONFIRM;
+            x1_xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
         }
         break;
     case FILE_STATE_NO_SAVE_DATA:
-        if (FileWork->dispatch_delay != 0) {
+        if (x1_FileWork->dispatch_delay != 0) {
             break;
         }
-        if (PadData.half_2a & PAD_CIRCLE) {
-            FileWork->command = FILE_STATE_CANCEL_CONFIRM;
-            xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
+        if (x1_PadData.half_2a & PAD_CIRCLE) {
+            x1_FileWork->command = FILE_STATE_CANCEL_CONFIRM;
+            x1_xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
         }
         break;
     case FILE_STATE_CLOSING:
-        if (FileWork->input_flags & FILE_INPUT_ENTER) {
-            FileWork->menu_substate = FILE_WAIT_FRAMES;
+        if (x1_FileWork->input_flags & FILE_INPUT_ENTER) {
+            x1_FileWork->menu_substate = FILE_WAIT_FRAMES;
         }
-        if (FileWork->menu_substate == 0) {
-            FileWork->command = FILE_STATE_DONE;
+        if (x1_FileWork->menu_substate == 0) {
+            x1_FileWork->command = FILE_STATE_DONE;
         } else {
-            FileWork->menu_substate--;
+            x1_FileWork->menu_substate--;
         }
         break;
     default: break;
     }
-    FileWork->input_flags &= 0xfd;
+    x1_FileWork->input_flags &= 0xfd;
     /* Debug overlay: state, command, input flags, substate, slot and card values. */
-    xglFontDebugHex(0, 0x48, FileWork->state, 2);
-    xglFontDebugHex(0, 0x50, FileWork->command, 2);
-    xglFontDebugHex(0, 0x58, FileWork->input_flags, 2);
-    xglFontDebugHex(0, 0x60, FileWork->menu_substate, 2);
-    xglFontDebugPrintf(0, 0x68, shortNumberFormat, FileWork->debug_value_11);
-    xglFontDebugPrintf(0x10, 0x68, shortNumberFormat, FileWork->debug_value_12);
-    xglFontDebugPrintf(0, 0x70, shortNumberFormat, FileWork->device_selection);
-    xglFontDebugPrintf(0x10, 0x70, shortNumberFormat, FileWork->debug_value_14);
-    xglFontDebugPrintf(0, 0x78, shortNumberFormat, FileWork->debug_value_16);
-    xglFontDebugPrintf(0x10, 0x78, shortNumberFormat, FileWork->debug_value_17);
-    xglFontDebugPrintf(0, 0x80, shortNumberFormat, FileWork->selected_panel);
-    xglFontDebugPrintf(0x10, 0x80, shortNumberFormat, FileWork->panel_count);
-    xglFontDebugPrintf(0, 0x88, shortNumberFormat, FileWork->scroll_direction);
-    xglFontDebugPrintf(0x10, 0x88, shortNumberFormat, FileWork->debug_value_1b);
-    xglFontDebugPrintf(0, 0x90, shortNumberFormat, FileWork->action_selection);
-    xglFontDebugPrintf(0, 0x98, shortNumberFormat, FileWork->selected_slot);
-    xglFontDebugPrintf(0x10, 0x98, shortNumberFormat, FileWork->slot_count);
-    xglFontDebugPrintf(0x20, 0x30, memoryCardMarkerText);
-    xglFontDebugHex(0x20, 0x38, FileWork->card.status[0], 2);
-    xglFontDebugHex(0x20, 0x40, FileWork->card.status[1], 2);
-    xglFontDebugPrintf(0x20, 0x50, wideNumberFormat, FileWork->available_blocks);
-    xglFontDebugPrintf(0x20, 0x58, wideNumberFormat, FileWork->directory_result);
-    xglFontDebugPrintf(0x20, 0x60, wideNumberFormat, FileWork->hdd_result);
-    xglFontDebugPrintf(0x20, 0x68, wideNumberFormat, FileWork->request_result);
+    x1_xglFontDebugHex(0, 0x48, x1_FileWork->state, 2);
+    x1_xglFontDebugHex(0, 0x50, x1_FileWork->command, 2);
+    x1_xglFontDebugHex(0, 0x58, x1_FileWork->input_flags, 2);
+    x1_xglFontDebugHex(0, 0x60, x1_FileWork->menu_substate, 2);
+    x1_xglFontDebugPrintf(0, 0x68, x1_shortNumberFormat, x1_FileWork->debug_value_11);
+    x1_xglFontDebugPrintf(0x10, 0x68, x1_shortNumberFormat, x1_FileWork->debug_value_12);
+    x1_xglFontDebugPrintf(0, 0x70, x1_shortNumberFormat, x1_FileWork->device_selection);
+    x1_xglFontDebugPrintf(0x10, 0x70, x1_shortNumberFormat, x1_FileWork->debug_value_14);
+    x1_xglFontDebugPrintf(0, 0x78, x1_shortNumberFormat, x1_FileWork->debug_value_16);
+    x1_xglFontDebugPrintf(0x10, 0x78, x1_shortNumberFormat, x1_FileWork->debug_value_17);
+    x1_xglFontDebugPrintf(0, 0x80, x1_shortNumberFormat, x1_FileWork->selected_panel);
+    x1_xglFontDebugPrintf(0x10, 0x80, x1_shortNumberFormat, x1_FileWork->panel_count);
+    x1_xglFontDebugPrintf(0, 0x88, x1_shortNumberFormat, x1_FileWork->scroll_direction);
+    x1_xglFontDebugPrintf(0x10, 0x88, x1_shortNumberFormat, x1_FileWork->debug_value_1b);
+    x1_xglFontDebugPrintf(0, 0x90, x1_shortNumberFormat, x1_FileWork->action_selection);
+    x1_xglFontDebugPrintf(0, 0x98, x1_shortNumberFormat, x1_FileWork->selected_slot);
+    x1_xglFontDebugPrintf(0x10, 0x98, x1_shortNumberFormat, x1_FileWork->slot_count);
+    x1_xglFontDebugPrintf(0x20, 0x30, x1_memoryCardMarkerText);
+    x1_xglFontDebugHex(0x20, 0x38, x1_FileWork->card.status[0], 2);
+    x1_xglFontDebugHex(0x20, 0x40, x1_FileWork->card.status[1], 2);
+    x1_xglFontDebugPrintf(0x20, 0x50, x1_wideNumberFormat, x1_FileWork->available_blocks);
+    x1_xglFontDebugPrintf(0x20, 0x58, x1_wideNumberFormat, x1_FileWork->directory_result);
+    x1_xglFontDebugPrintf(0x20, 0x60, x1_wideNumberFormat, x1_FileWork->hdd_result);
+    x1_xglFontDebugPrintf(0x20, 0x68, x1_wideNumberFormat, x1_FileWork->request_result);
 }
 
 /*
  * Builds the packet that draws the back texture in color: four RGBA bytes, or
  * half intensity on every channel when color is (unsigned char *)-1.
  */
-void endBackTexDraw(unsigned char *color) {
+void x1_endBackTexDraw(unsigned char *color) {
     signed char rgba[4];
     XglPacket *packet;
     int i;
     FileBackTexturePacket *draw = (FileBackTexturePacket *)SCRATCHPAD_BASE;
 
-    packet = xglPacketGetCurrent();
+    packet = x1_xglPacketGetCurrent();
     if (color == (unsigned char *)-1) {
         rgba[0] = rgba[1] = rgba[2] = rgba[3] = -128;
     } else {
@@ -3190,7 +3190,7 @@ void endBackTexDraw(unsigned char *color) {
     draw->texture_flush_register = 63;
     draw->depth_buffer = 0x131000000ULL;
     draw->depth_buffer_register = 78;
-    draw->texture = 0x2000000640000000ULL | (0x24020000 | (sRender.draw_back_value << 5));
+    draw->texture = 0x2000000640000000ULL | (0x24020000 | (x1_sRender.draw_back_value << 5));
     draw->texture_register = 6;
     draw->pixel_test = 0x31001;
     draw->pixel_test_register = 71;
@@ -3222,70 +3222,70 @@ void endBackTexDraw(unsigned char *color) {
  * screen is restored. Returns 1 when FileWork->result stayed 0; cancelling a load or accepting a
  * confirmation sets it to 1.
  */
-int MenuFileMain(int menu_mode) {
+int x1_MenuFileMain(int menu_mode) {
     extern void exit(int status) __attribute__((noreturn));
     void *task_work;
     int buffer_end;
     XglTaskPrefix *entry;
     FileObjectEntryView *images;
 
-    endPrintDirectFrameCopy(xglPacketGetCurrent(), sRender.copy_width << 5, sRender.copy_height << 5);
-    GameLoopState.runtime_flags |= FILE_RUNTIME_FLAG_MENU_OPEN;
-    xglSleep();
-    endPrintInit();
-    GameLoopState.runtime_flags |= FILE_RUNTIME_FLAG_MENU_OPEN;
-    MenuCfTaikiPush();
-    endPrintDirectFrameCopy(xglPacketGetCurrent(), sRender.copy_height << 5, sRender.draw_back_value << 5);
-    endBackTexDraw((unsigned char *)-1);
-    xglSleep();
+    x1_endPrintDirectFrameCopy(x1_xglPacketGetCurrent(), x1_sRender.copy_width << 5, x1_sRender.copy_height << 5);
+    x1_GameLoopState.runtime_flags |= FILE_RUNTIME_FLAG_MENU_OPEN;
+    x1_xglSleep();
+    x1_endPrintInit();
+    x1_GameLoopState.runtime_flags |= FILE_RUNTIME_FLAG_MENU_OPEN;
+    x1_MenuCfTaikiPush();
+    x1_endPrintDirectFrameCopy(x1_xglPacketGetCurrent(), x1_sRender.copy_height << 5, x1_sRender.draw_back_value << 5);
+    x1_endBackTexDraw((unsigned char *)-1);
+    x1_xglSleep();
 
     /* The work area follows the main menu's work block, 0x80-aligned. */
-    FileWork = (FileWorkBlock *)(((unsigned int)MenuWorkEndGet() + 0x7f) & ~0x7f);
-    task_work = FileWork + 1;
-    memset(FileWork, 0, sizeof(*FileWork));
-    task_work = MenuBgTaskInit(task_work, 1);
-    FileTask = (XglTaskScheduler *)task_work;
-    task_work = xglTaskInitial(task_work, 0x10, 0);
+    x1_FileWork = (FileWorkBlock *)(((unsigned int)x1_MenuWorkEndGet() + 0x7f) & ~0x7f);
+    task_work = x1_FileWork + 1;
+    memset(x1_FileWork, 0, sizeof(*x1_FileWork));
+    task_work = x1_MenuBgTaskInit(task_work, 1);
+    x1_FileTask = (XglTaskScheduler *)task_work;
+    task_work = x1_xglTaskInitial(task_work, 0x10, 0);
 
-    entry = xglTaskEntryNext(FileTask, (int (*)(XglTaskPrefix *))tskTskMain, FileTask ? FileTask->active_tail : 0);
-    TskObjectSet((TskObject *)entry, MenuFilePas, task_work);
+    entry = x1_xglTaskEntryNext(x1_FileTask, (int (*)(XglTaskPrefix *))x1_tskTskMain, x1_FileTask ? x1_FileTask->active_tail : 0);
+    x1_TskObjectSet((TskObject *)entry, MenuFilePas, task_work);
     task_work += 0x3cc;
-    entry = xglTaskEntryNext(FileTask, (int (*)(XglTaskPrefix *))tskTskMain, FileTask ? FileTask->active_tail : 0);
-    TskObjectSet((TskObject *)entry, MenuFileInfo, task_work);
+    entry = x1_xglTaskEntryNext(x1_FileTask, (int (*)(XglTaskPrefix *))x1_tskTskMain, x1_FileTask ? x1_FileTask->active_tail : 0);
+    x1_TskObjectSet((TskObject *)entry, MenuFileInfo, task_work);
     task_work += 0x460;
-    entry = xglTaskEntryNext(FileTask, (int (*)(XglTaskPrefix *))tskTskMain, FileTask ? FileTask->active_tail : 0);
-    TskObjectSet((TskObject *)entry, tskFileSelect, task_work);
+    entry = x1_xglTaskEntryNext(x1_FileTask, (int (*)(XglTaskPrefix *))x1_tskTskMain, x1_FileTask ? x1_FileTask->active_tail : 0);
+    x1_TskObjectSet((TskObject *)entry, tskFileSelect, task_work);
     task_work += 0x1e8c;
-    entry = xglTaskEntryNext(FileTask, (int (*)(XglTaskPrefix *))tskTskMain, FileTask ? FileTask->active_tail : 0);
-    TskObjectSet((TskObject *)entry, tskFileEx, task_work);
+    entry = x1_xglTaskEntryNext(x1_FileTask, (int (*)(XglTaskPrefix *))x1_tskTskMain, x1_FileTask ? x1_FileTask->active_tail : 0);
+    x1_TskObjectSet((TskObject *)entry, tskFileEx, task_work);
     task_work += 0x50;
-    entry = xglTaskEntryNext(FileTask, (int (*)(XglTaskPrefix *))tskTskMain, FileTask ? FileTask->active_tail : 0);
+    entry = x1_xglTaskEntryNext(x1_FileTask, (int (*)(XglTaskPrefix *))x1_tskTskMain, x1_FileTask ? x1_FileTask->active_tail : 0);
     buffer_end = FILE_STAGING_BASE;
-    TskObjectSet((TskObject *)entry, tskFileData, task_work);
+    x1_TskObjectSet((TskObject *)entry, tskFileData, task_work);
 
     /* Staging buffers from FILE_STAGING_BASE: card data, system block, JPEG slots, object table. */
-    FileCardDataBuf = (unsigned char *)buffer_end;
+    x1_FileCardDataBuf = (unsigned char *)buffer_end;
     buffer_end += FILE_CARD_DATA_BUF_SIZE;
-    FileObjectDataSystem = (FileObjectSystem *)buffer_end;
-    memset(FileObjectDataSystem, 0, FILE_SYSTEM_BLOCK_SIZE);
+    x1_FileObjectDataSystem = (FileObjectSystem *)buffer_end;
+    memset(x1_FileObjectDataSystem, 0, FILE_SYSTEM_BLOCK_SIZE);
     task_work += 0x249c;
     {
         int card;
 
         for (card = 0; card < 99; ++card)
-            FileObjectDataSystem->card_status[card] = -1;
+            x1_FileObjectDataSystem->card_status[card] = -1;
     }
 
-    FileJpegDec = (FileJpegDecodeSlotView *)(buffer_end + FILE_STAGING_ALIGN);
-    memset(FileJpegDec, 0, FILE_JPEG_AREA_SIZE);
-    FileObjectData = (struct FileObjectEntryView *)((buffer_end + FILE_STAGING_ALIGN + FILE_JPEG_AREA_SIZE +
+    x1_FileJpegDec = (FileJpegDecodeSlotView *)(buffer_end + FILE_STAGING_ALIGN);
+    memset(x1_FileJpegDec, 0, FILE_JPEG_AREA_SIZE);
+    x1_FileObjectData = (struct FileObjectEntryView *)((buffer_end + FILE_STAGING_ALIGN + FILE_JPEG_AREA_SIZE +
                                                      FILE_STAGING_ALIGN - 1) &
                                                     ~(FILE_STAGING_ALIGN - 1));
-    memset(FileObjectData, 0, FILE_OBJECT_AREA_SIZE);
+    memset(x1_FileObjectData, 0, FILE_OBJECT_AREA_SIZE);
     buffer_end =
         ((buffer_end + FILE_STAGING_ALIGN + FILE_JPEG_AREA_SIZE + FILE_STAGING_ALIGN - 1) & ~(FILE_STAGING_ALIGN - 1)) +
         FILE_OBJECT_AREA_SIZE;
-    images = FileObjectData;
+    images = x1_FileObjectData;
     /* Sets chapter, leader and play time of placeholder entries 99 to 101 to -1. */
     {
         int i;
@@ -3295,262 +3295,262 @@ int MenuFileMain(int menu_mode) {
             FileObjectEntryView *next_images;
 
             images[i + 99].chapter = -1;
-            leader_images = FileObjectData;
+            leader_images = x1_FileObjectData;
             leader_images[i + 99].leader = -1;
-            next_images = FileObjectData;
+            next_images = x1_FileObjectData;
             next_images[i + 99].play_time = -1;
             images = next_images;
         }
     }
-    FileSaveData = (FileSaveRecord *)((buffer_end + FILE_STAGING_ALIGN - 1) & ~(FILE_STAGING_ALIGN - 1));
-    FileExistCheckWork = (void *)(((unsigned int)FileSaveData + 0x16baf) & ~0x7ff);
-    memset(FileExistCheckWork, 0, FILE_EXIST_CHECK_SIZE);
+    x1_FileSaveData = (FileSaveRecord *)((buffer_end + FILE_STAGING_ALIGN - 1) & ~(FILE_STAGING_ALIGN - 1));
+    x1_FileExistCheckWork = (void *)(((unsigned int)x1_FileSaveData + 0x16baf) & ~0x7ff);
+    memset(x1_FileExistCheckWork, 0, FILE_EXIST_CHECK_SIZE);
     if (menu_mode == 0) {
-        unsigned char *thumbnail = FileObjectData[102].thumbnail;
+        unsigned char *thumbnail = x1_FileObjectData[102].thumbnail;
 
-        memset(thumbnail, 0, sizeof(FileObjectData[102].thumbnail));
-        if (GameSnapShotSaveThumbnail(FILE_THUMBNAIL_QUALITY, FileObjectData[102].thumbnail) > FILE_THUMBNAIL_SIZE)
+        memset(thumbnail, 0, sizeof(x1_FileObjectData[102].thumbnail));
+        if (x1_GameSnapShotSaveThumbnail(FILE_THUMBNAIL_QUALITY, x1_FileObjectData[102].thumbnail) > FILE_THUMBNAIL_SIZE)
             exit(1);
     }
-    MenuLoadInit();
-    MenuFontLoad(1, 1);
-    WindowTexLoad(0, 0x10001);
-    WindowTexLoad(0, 0x10002);
-    task_work = MenuSaveMapTextLoad(task_work, 1);
+    x1_MenuLoadInit();
+    x1_MenuFontLoad(1, 1);
+    x1_WindowTexLoad(0, 0x10001);
+    x1_WindowTexLoad(0, 0x10002);
+    task_work = x1_MenuSaveMapTextLoad(task_work, 1);
     if (menu_mode == 0)
-        MenuLoadFile(cardDataNewPath, FileCardDataBuf);
-    MenuLoadFile(newDataThumbnailPath, FileObjectData[99].thumbnail);
-    MenuLoadFile(unusedDataThumbnailPath, FileObjectData[100].thumbnail);
-    MenuLoadFile(brokenDataThumbnailPath, FileObjectData[101].thumbnail);
-    MenuWorkEndCheck(task_work);
+        x1_MenuLoadFile(x1_cardDataNewPath, x1_FileCardDataBuf);
+    x1_MenuLoadFile(x1_newDataThumbnailPath, x1_FileObjectData[99].thumbnail);
+    x1_MenuLoadFile(x1_unusedDataThumbnailPath, x1_FileObjectData[100].thumbnail);
+    x1_MenuLoadFile(x1_brokenDataThumbnailPath, x1_FileObjectData[101].thumbnail);
+    x1_MenuWorkEndCheck(task_work);
     if (menu_mode == 0)
-        xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
-    while (MenuLoadSync() != 0) {
-        MenuBgTaskMain();
-        xglSleep();
+        x1_xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
+    while (x1_MenuLoadSync() != 0) {
+        x1_MenuBgTaskMain();
+        x1_xglSleep();
     }
-    FileWork->text_index = menu_mode;
-    FileWork->command = FILE_STATE_SELECT_DEVICE;
-    FileWork->input_flags = FILE_INPUT_SKIP;
-    FileWork->result = 0;
+    x1_FileWork->text_index = menu_mode;
+    x1_FileWork->command = FILE_STATE_SELECT_DEVICE;
+    x1_FileWork->input_flags = FILE_INPUT_SKIP;
+    x1_FileWork->result = 0;
     /* Runs the state machine each frame until FILE_STATE_DONE. */
-    for (;; endPrintExtFunc(0, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_FLUSH, 0), MenuBgTaskMain(),
-            xglTaskExecute(FileTask), xglSleep()) {
-        GameSnapShotCheck();
-        if (FileWork->state != FILE_STATE_DONE) {
-            MenuFile();
+    for (;; x1_endPrintExtFunc(0, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_FLUSH, 0), x1_MenuBgTaskMain(),
+            x1_xglTaskExecute(x1_FileTask), x1_xglSleep()) {
+        x1_GameSnapShotCheck();
+        if (x1_FileWork->state != FILE_STATE_DONE) {
+            x1_MenuFile();
         } else {
             break;
         }
     }
-    MenuBgTaskBreak();
-    xglTaskExecute(FileTask);
-    MenuCfTaikiPop();
-    MenuFontLoad(0, 0);
-    WindowTexLoad(0, 0);
+    x1_MenuBgTaskBreak();
+    x1_xglTaskExecute(x1_FileTask);
+    x1_MenuCfTaikiPop();
+    x1_MenuFontLoad(0, 0);
+    x1_WindowTexLoad(0, 0);
     if (menu_mode == 0)
-        GameCfPlayerLoadResource(0);
-    MapChangeFadeSet();
-    GameLoopState.runtime_flags &= ~FILE_RUNTIME_FLAG_MENU_OPEN;
-    return FileWork->result == 0;
+        x1_GameCfPlayerLoadResource(0);
+    x1_MapChangeFadeSet();
+    x1_GameLoopState.runtime_flags &= ~FILE_RUNTIME_FLAG_MENU_OPEN;
+    return x1_FileWork->result == 0;
 }
 
 /* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
  * same section. */
-const char cardRemoveWarningText[72] = ".\nDo not remove Memory Card (PS2), reset, or switch off the console.";
+const char x1_cardRemoveWarningText[72] = ".\nDo not remove Memory Card (PS2), reset, or switch off the console.";
 
-const char powerOffWarningText[32] = ".\nDo not turn power off.";
+const char x1_powerOffWarningText[32] = ".\nDo not turn power off.";
 
-const char checkingCardText[48] = "Checking Memory Card (PS2) in MEMORY CARD ";
+const char x1_checkingCardText[48] = "Checking Memory Card (PS2) in MEMORY CARD ";
 
-const char selectSlotToSaveText[40] = "Select MEMORY CARD slot to save.";
+const char x1_selectSlotToSaveText[40] = "Select MEMORY CARD slot to save.";
 
-const char selectSlotToLoadText[40] = "Select MEMORY CARD slot to load.";
+const char x1_selectSlotToLoadText[40] = "Select MEMORY CARD slot to load.";
 
-const char noCardInSlotText[40] = "No Memory Card (PS2) in MEMORY CARD ";
+const char x1_noCardInSlotText[40] = "No Memory Card (PS2) in MEMORY CARD ";
 
-const char hddNotConnectedText[40] = "Hard Disk Drive is not connected.";
+const char x1_hddNotConnectedText[40] = "Hard Disk Drive is not connected.";
 
-const char newDataSaveText[64] = "New data will be saved to the Memory Card (PS2) in\nMEMORY CARD ";
+const char x1_newDataSaveText[64] = "New data will be saved to the Memory Card (PS2) in\nMEMORY CARD ";
 
-const char overwriteSaveDataText[32] = "Overwrite selected save data\?";
+const char x1_overwriteSaveDataText[32] = "Overwrite selected save data\?";
 
-const char formattingCardText[48] = "Formatting Memory Card (PS2) in MEMORY CARD ";
+const char x1_formattingCardText[48] = "Formatting Memory Card (PS2) in MEMORY CARD ";
 
 /* Text: Save complete! \x1F */
-const char saveCompleteText[24] = "Save complete! \037";
+const char x1_saveCompleteText[24] = "Save complete! \037";
 
-const char savingToCardText[48] = "Saving to Memory Card (PS2) in MEMORY CARD ";
+const char x1_savingToCardText[48] = "Saving to Memory Card (PS2) in MEMORY CARD ";
 
-const char loadingFromCardText[48] = "Loading from Memory Card (PS2) in MEMORY CARD ";
+const char x1_loadingFromCardText[48] = "Loading from Memory Card (PS2) in MEMORY CARD ";
 
-const char savingNewDataText[24] = "Saving new game data.";
+const char x1_savingNewDataText[24] = "Saving new game data.";
 
-const struct FileConfirmationTexts fileConfirmationTexts = {
-    {newDataSaveText, overwriteSaveDataText, formattingCardText, saveCompleteText, savingToCardText,
-     loadingFromCardText, powerOffWarningText, savingToCardText, loadingFromCardText, cardRemoveWarningText,
-     savingNewDataText, cardRemoveWarningText}};
+const struct FileConfirmationTexts x1_fileConfirmationTexts = {
+    {x1_newDataSaveText, x1_overwriteSaveDataText, x1_formattingCardText, x1_saveCompleteText, x1_savingToCardText,
+     x1_loadingFromCardText, x1_powerOffWarningText, x1_savingToCardText, x1_loadingFromCardText, x1_cardRemoveWarningText,
+     x1_savingNewDataText, x1_cardRemoveWarningText}};
 
-const char loadSlotPromptText[64] = "Load selected data from Memory Card (PS2) in \nMEMORY CARD ";
+const char x1_loadSlotPromptText[64] = "Load selected data from Memory Card (PS2) in \nMEMORY CARD ";
 
 /* Text: Load complete! \x1F */
-const char loadCompleteText[24] = "Load complete! \037";
+const char x1_loadCompleteText[24] = "Load complete! \037";
 
-const char loadSlotPromptBreakText[64] = "Load selected data from Memory Card (PS2) in\nMEMORY CARD ";
+const char x1_loadSlotPromptBreakText[64] = "Load selected data from Memory Card (PS2) in\nMEMORY CARD ";
 
 /* Text: Save failed. \x1F */
-const char saveFailedText[16] = "Save failed. \037";
+const char x1_saveFailedText[16] = "Save failed. \037";
 
 /* Text: Selected save data is corrupted and cannot be overwritten. \x1F */
-const char saveDataCorruptedText[64] = "Selected save data is corrupted and cannot be overwritten. \037";
+const char x1_saveDataCorruptedText[64] = "Selected save data is corrupted and cannot be overwritten. \037";
 
 /* Text: Load failed. \x1F */
-const char loadFailedText[16] = "Load failed. \037";
+const char x1_loadFailedText[16] = "Load failed. \037";
 
 /* Text: Load failed. Selected save data is corrupted. \x1F */
-const char loadFailedCorruptedText[48] = "Load failed. Selected save data is corrupted. \037";
+const char x1_loadFailedCorruptedText[48] = "Load failed. Selected save data is corrupted. \037";
 
 /* Text: Load failed. Save data does not exist. \x1F */
-const char loadFailedNotFoundText[48] = "Load failed. Save data does not exist. \037";
+const char x1_loadFailedNotFoundText[48] = "Load failed. Save data does not exist. \037";
 
-const struct FileSlotStateTexts fileSlotStateTexts = {
-    {{saveFailedText, saveDataCorruptedText, saveStateBlankText},
-     {loadFailedText, loadFailedCorruptedText, loadFailedNotFoundText}}};
+const struct FileSlotStateTexts x1_fileSlotStateTexts = {
+    {{x1_saveFailedText, x1_saveDataCorruptedText, x1_saveStateBlankText},
+     {x1_loadFailedText, x1_loadFailedCorruptedText, x1_loadFailedNotFoundText}}};
 
-const char cardInSlotText[40] = "Memory Card (PS2) in MEMORY CARD ";
+const char x1_cardInSlotText[40] = "Memory Card (PS2) in MEMORY CARD ";
 
-const char formatCardText[48] = "Format Memory Card (PS2) in MEMORY CARD ";
+const char x1_formatCardText[48] = "Format Memory Card (PS2) in MEMORY CARD ";
 
 /* Text: Formatting complete! \x1F */
-const char formatCompleteText[24] = "Formatting complete! \037";
+const char x1_formatCompleteText[24] = "Formatting complete! \037";
 
 /* Text: Formatting failed. \x1F */
-const char formatFailedText[24] = "Formatting failed. \037";
+const char x1_formatFailedText[24] = "Formatting failed. \037";
 
-const char unformattedCardPrefixText[40] = "The Memory Card (PS2) in MEMORY CARD\n";
+const char x1_unformattedCardPrefixText[40] = "The Memory Card (PS2) in MEMORY CARD\n";
 
 /* Text:  is unformatted. \x1F */
-const char unformattedSuffixText[24] = " is unformatted. \037";
+const char x1_unformattedSuffixText[24] = " is unformatted. \037";
 
-const char cancelSaveText[16] = "Cancel Save.";
+const char x1_cancelSaveText[16] = "Cancel Save.";
 
-const char cancelLoadText[16] = "Cancel load.";
+const char x1_cancelLoadText[16] = "Cancel load.";
 
 /* Text: \ncannot be accessed. \x1F */
-const char cannotBeAccessedText[24] = "\ncannot be accessed. \037";
+const char x1_cannotBeAccessedText[24] = "\ncannot be accessed. \037";
 
 /* Text: Insert a Memory Card (PS2)\nin MEMORY CARD slot 1 or slot 2. Press \x1E\x01 to continue. \x1F */
-const char insertCardPromptText[88] =
+const char x1_insertCardPromptText[88] =
     "Insert a Memory Card (PS2)\nin MEMORY CARD slot 1 or slot 2. Press \036\001 to continue. \037";
 
-const char insufficientCardSpaceText[64] = "Insufficient space on the Memory Card (PS2) in \nMEMORY CARD ";
+const char x1_insufficientCardSpaceText[64] = "Insufficient space on the Memory Card (PS2) in \nMEMORY CARD ";
 
 /* Text: Insufficient free space to\ncreate save data. \x1F */
-const char insufficientFreeSpaceText[48] = "Insufficient free space to\ncreate save data. \037";
+const char x1_insufficientFreeSpaceText[48] = "Insufficient free space to\ncreate save data. \037";
 
 /* Text: . Xenosaga requires 165KB of free \nspace to save data. \x1F */
-const char saveSpaceRequirementText[64] = ". Xenosaga requires 165KB of free \nspace to save data. \037";
+const char x1_saveSpaceRequirementText[64] = ". Xenosaga requires 165KB of free \nspace to save data. \037";
 
 /* Text: Exceeds the maximum number of save files\non Hard Disk Drive.Additional save files cannot be\ncreated. \x1F */
-const char maxSaveFilesExceededText[104] =
+const char x1_maxSaveFilesExceededText[104] =
     "Exceeds the maximum number of save files\non Hard Disk Drive.Additional save files cannot be\ncreated. \037";
 
 /* Text: Exceeds the maximum number of folders that\nmay be created.\nAdditional folders may not be created. \x1F */
-const char maxFoldersExceededText[104] =
+const char x1_maxFoldersExceededText[104] =
     "Exceeds the maximum number of folders that\nmay be created.\nAdditional folders may not be created. \037";
 
 /* Text: Not enough free space exists to\ncreate save files. \x1F */
-const char notEnoughSpaceText[56] = "Not enough free space exists to\ncreate save files. \037";
+const char x1_notEnoughSpaceText[56] = "Not enough free space exists to\ncreate save files. \037";
 
-const char maxSaveFilesHddText[64] = "Exceeds the maximum number of save\nfiles on Hard Disk Drive.";
+const char x1_maxSaveFilesHddText[64] = "Exceeds the maximum number of save\nfiles on Hard Disk Drive.";
 
-const struct FileProgressTexts fileProgressTexts = {
-    {maxSaveFilesExceededText, maxFoldersExceededText, notEnoughSpaceText, maxSaveFilesHddText}};
+const struct FileProgressTexts x1_fileProgressTexts = {
+    {x1_maxSaveFilesExceededText, x1_maxFoldersExceededText, x1_notEnoughSpaceText, x1_maxSaveFilesHddText}};
 
-const char isThisOkayText[16] = "Is this okay\?";
+const char x1_isThisOkayText[16] = "Is this okay\?";
 
-const char memoryCardSlot1Text[24] = "MEMORY CARD slot 1";
+const char x1_memoryCardSlot1Text[24] = "MEMORY CARD slot 1";
 
-const char memoryCardSlot2Text[24] = "MEMORY CARD slot 2";
+const char x1_memoryCardSlot2Text[24] = "MEMORY CARD slot 2";
 
-const char formattingText[16] = "Formatting...";
+const char x1_formattingText[16] = "Formatting...";
 
-const char loadingText[16] = "Loading...";
+const char x1_loadingText[16] = "Loading...";
 
-const char savingText[16] = "Saving...";
+const char x1_savingText[16] = "Saving...";
 
-const char shionLevelText[16] = "Shion:Lv";
+const char x1_shionLevelText[16] = "Shion:Lv";
 
-const char newFileText[16] = "New file";
+const char x1_newFileText[16] = "New file";
 
-const char corruptDataText[16] = "Corrupt data";
+const char x1_corruptDataText[16] = "Corrupt data";
 
-const char cannotSaveText[16] = "Cannot save";
+const char x1_cannotSaveText[16] = "Cannot save";
 
-const char cannotLoadText[24] = "Cannot load";
+const char x1_cannotLoadText[24] = "Cannot load";
 
-const unsigned char cardDataNewPath[24] = "data\\carddata.new";
+const unsigned char x1_cardDataNewPath[24] = "data\\carddata.new";
 
-const unsigned char newDataThumbnailPath[24] = "data\\endou\\new_d.jpg";
+const unsigned char x1_newDataThumbnailPath[24] = "data\\endou\\new_d.jpg";
 
-const unsigned char unusedDataThumbnailPath[24] = "data\\endou\\n_use.jpg";
+const unsigned char x1_unusedDataThumbnailPath[24] = "data\\endou\\n_use.jpg";
 
-const unsigned char brokenDataThumbnailPath[24] = "data\\endou\\brk_d.jpg";
+const unsigned char x1_brokenDataThumbnailPath[24] = "data\\endou\\brk_d.jpg";
 
-const char segmentFileText[16] = "Segment File";
+const char x1_segmentFileText[16] = "Segment File";
 
-const char agwsAmmoText[16] = "A.G.W.S. Ammo";
+const char x1_agwsAmmoText[16] = "A.G.W.S. Ammo";
 
-const char agwsAccessoriesText[24] = "A.G.W.S. Accessories";
+const char x1_agwsAccessoriesText[24] = "A.G.W.S. Accessories";
 
-const char agwsWeaponsText[24] = "A.G.W.S. Weapons";
+const char x1_agwsWeaponsText[24] = "A.G.W.S. Weapons";
 
-const char characterAmmoText[16] = "Character Ammo";
+const char x1_characterAmmoText[16] = "Character Ammo";
 
-const char characterAccessoriesText[24] = "Character Accessories";
+const char x1_characterAccessoriesText[24] = "Character Accessories";
 
-const char characterWeaponsText[24] = "Character Weapons";
+const char x1_characterWeaponsText[24] = "Character Weapons";
 
 /* Text: Special Items | Categorical Order | Numerical Order | Alphabetical Order | Sort by */
-const char MenuItemInfoLabelsText[96] =
+const char x1_MenuItemInfoLabelsText[96] =
     "Special Items\000\000\000Categorical Order\000\000\000\000\000\000\000Numerical Order\000Alphabetical "
     "Order\000\000\000\000\000\000Sort by ";
 
-static struct FileSelectSource msg01_2_0036D650[] = {{.message = isThisOkayText, .title = yesNoText}};
+static struct FileSelectSource msg01_2_0036D650[] = {{.message = x1_isThisOkayText, .title = x1_yesNoText}};
 
-const struct FileDeviceTexts fileDeviceTexts = {{MenuFileCancelText, MenuFileSaveText, MenuFileLoadText}};
+const struct FileDeviceTexts x1_fileDeviceTexts = {{x1_MenuFileCancelText, x1_MenuFileSaveText, x1_MenuFileLoadText}};
 
-const struct FileOperationTexts fileOperationTexts = {{cardRemoveWarningText, powerOffWarningText, checkingCardText}};
+const struct FileOperationTexts x1_fileOperationTexts = {{x1_cardRemoveWarningText, x1_powerOffWarningText, x1_checkingCardText}};
 
-const struct FileSelectionTexts fileSelectionTexts = {
-    {selectSlotToSaveText, selectSlotToLoadText, noCardInSlotText, hddNotConnectedText}};
+const struct FileSelectionTexts x1_fileSelectionTexts = {
+    {x1_selectSlotToSaveText, x1_selectSlotToLoadText, x1_noCardInSlotText, x1_hddNotConnectedText}};
 
-const char selectSaveLocationText[32] = "Select location for save data.";
+const char x1_selectSaveLocationText[32] = "Select location for save data.";
 
-const char selectLoadDataText[40] = "Select the data you wish to load.";
+const char x1_selectLoadDataText[40] = "Select the data you wish to load.";
 
-const struct FileSlotTexts fileSlotTexts = {{loadSlotPromptText, loadCompleteText, loadSlotPromptBreakText}};
+const struct FileSlotTexts x1_fileSlotTexts = {{x1_loadSlotPromptText, x1_loadCompleteText, x1_loadSlotPromptBreakText}};
 
-const struct FileCardTexts fileCardTexts = {{cardInSlotText, formatCardText, formatCompleteText, formatFailedText,
-                                             unformattedCardPrefixText, unformattedSuffixText, unformattedSuffixText}};
+const struct FileCardTexts x1_fileCardTexts = {{x1_cardInSlotText, x1_formatCardText, x1_formatCompleteText, x1_formatFailedText,
+                                             x1_unformattedCardPrefixText, x1_unformattedSuffixText, x1_unformattedSuffixText}};
 
-const struct FileRequestTexts fileRequestTexts = {{saveFailedText, loadFailedText, cancelSaveText, cancelLoadText,
-                                                   noCardInSlotText, cardInSlotText, cardInSlotText,
-                                                   cannotBeAccessedText, cannotBeAccessedText}};
+const struct FileRequestTexts x1_fileRequestTexts = {{x1_saveFailedText, x1_loadFailedText, x1_cancelSaveText, x1_cancelLoadText,
+                                                   x1_noCardInSlotText, x1_cardInSlotText, x1_cardInSlotText,
+                                                   x1_cannotBeAccessedText, x1_cannotBeAccessedText}};
 
-const struct FileFormatTexts fileFormatTexts = {
-    {insufficientCardSpaceText, insufficientFreeSpaceText, saveSpaceRequirementText}};
+const struct FileFormatTexts x1_fileFormatTexts = {
+    {x1_insufficientCardSpaceText, x1_insufficientFreeSpaceText, x1_saveSpaceRequirementText}};
 
 /* Text: Xenosaga save data does not exist. \x1F */
-const char saveDataNotExistText[40] = "Xenosaga save data does not exist. \037";
+const char x1_saveDataNotExistText[40] = "Xenosaga save data does not exist. \037";
 
-const char saveDataNotExistCardText[72] = "Xenosaga save data does not exist\non Memory Card (PS2) in MEMORY CARD ";
+const char x1_saveDataNotExistCardText[72] = "Xenosaga save data does not exist\non Memory Card (PS2) in MEMORY CARD ";
 
-struct FileListTexts fileListTexts[1] = {{{selectSaveLocationText, selectLoadDataText}}};
+struct FileListTexts x1_fileListTexts[1] = {{{x1_selectSaveLocationText, x1_selectLoadDataText}}};
 
-struct FileFinishTexts fileFinishTexts[1] = {{{saveDataNotExistText, saveDataNotExistCardText}}};
+struct FileFinishTexts x1_fileFinishTexts[1] = {{{x1_saveDataNotExistText, x1_saveDataNotExistCardText}}};
 
 /* Text: . \x1F */
-char periodEndText[8] = ". \037";
+char x1_periodEndText[8] = ". \037";
 
-int FileWorkEndTop = 0;
+int x1_FileWorkEndTop = 0;

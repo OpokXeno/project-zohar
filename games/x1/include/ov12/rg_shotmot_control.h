@@ -21,13 +21,13 @@ typedef struct RgShotMotCont {
 } RgShotMotCont;
 
 /* Functions and data used by other translation units. */
-RgShotMotCont *CreateRgShotMotCont(struct XrgActor *pParentActor, struct XrgActor *attachActor, unsigned int eArmType);
-void DisposeRgShotMotCont(RgShotMotCont *pCont);
-void RgShotMotContPlay(RgShotMotCont *pCont, int motion);
-void RgShotMotContSetFrame(RgShotMotCont *pCont, float frame);
-void RgShotMotContStop(RgShotMotCont *pCont);
-int RgShotMotContIsActive(RgShotMotCont *pCont);
-int RgShotMotContIsEndOfShadowMotion(RgShotMotCont *pCont);
-void RgShotMotContPassTime(RgShotMotCont *pCont, float deltaTime);
+RgShotMotCont *x1_CreateRgShotMotCont(struct XrgActor *pParentActor, struct XrgActor *attachActor, unsigned int eArmType);
+void x1_DisposeRgShotMotCont(RgShotMotCont *pCont);
+void x1_RgShotMotContPlay(RgShotMotCont *pCont, int motion);
+void x1_RgShotMotContSetFrame(RgShotMotCont *pCont, float frame);
+void x1_RgShotMotContStop(RgShotMotCont *pCont);
+int x1_RgShotMotContIsActive(RgShotMotCont *pCont);
+int x1_RgShotMotContIsEndOfShadowMotion(RgShotMotCont *pCont);
+void x1_RgShotMotContPassTime(RgShotMotCont *pCont, float deltaTime);
 
 #endif /* INCLUDE_OV12_RG_SHOTMOT_CONTROL_H */

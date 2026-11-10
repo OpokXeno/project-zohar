@@ -14,9 +14,9 @@ typedef struct UmnInterface2State {
 } UmnInterface2State;
 
 /* Functions and data used by other translation units. */
-extern UmnInterface2State *UmnInterface2;
-void *UmnBgCubeInit(void *memory);
-void UmnInterface2Main(void);
-void *UmnInterface2Init(void *memory);
+extern UmnInterface2State *x1_UmnInterface2;
+void *x1_UmnBgCubeInit(void *memory);
+void x1_UmnInterface2Main(void);
+void *x1_UmnInterface2Init(void *memory);
 
 #endif /* INCLUDE_OV02_UMN_INTERFACE2_H */

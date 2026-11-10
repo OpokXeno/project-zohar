@@ -8,6 +8,6 @@
 #include "shared.h"
 #include "main/data.h"
 
-extern u16 *dataBoxPtrGet(int category);
+extern u16 *x1_dataBoxPtrGet(int category);
 
 #endif /* SRC_MAIN_DATA_H */

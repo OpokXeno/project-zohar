@@ -5,10 +5,10 @@
 typedef struct RgHelp RgHelp;
 
 /* Functions and data used by other translation units. */
-RgHelp *CreateRgHelp(void);
-void DisposeRgHelp(RgHelp *pHelp);
-int RgHelpIsEnd(RgHelp *pHelp);
-void RgHelpPassTime(RgHelp *pHelp, float deltaTime);
-void RgHelpDisp(RgHelp *pHelp);
+RgHelp *x1_CreateRgHelp(void);
+void x1_DisposeRgHelp(RgHelp *pHelp);
+int x1_RgHelpIsEnd(RgHelp *pHelp);
+void x1_RgHelpPassTime(RgHelp *pHelp, float deltaTime);
+void x1_RgHelpDisp(RgHelp *pHelp);
 
 #endif /* INCLUDE_OV12_RG_HELP_H */

@@ -20,7 +20,7 @@ typedef struct Ov02GameLoopState {
 } Ov02GameLoopState;
 
 /* Functions and data used by other translation units. */
-extern Ov02GameLoopState GameLoopState;
-void TitleGameInit(void);
+extern Ov02GameLoopState x1_GameLoopState;
+void x1_TitleGameInit(void);
 
 #endif /* INCLUDE_OV02_TITLE_GAME_INIT_H */

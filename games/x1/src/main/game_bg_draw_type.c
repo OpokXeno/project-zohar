@@ -29,114 +29,114 @@ typedef struct GameBgSetupEnvironment {
         unsigned int interrupt : 1;
     } directhl;
     struct {
-        unsigned long loop_count : 15;
-        unsigned long end_of_packet : 1;
-        unsigned long reserved_10 : 30;
-        unsigned long primitive_enable : 1;
-        unsigned long primitive : 11;
-        unsigned long format : 2;
-        unsigned long register_count : 4;
+        x1_u64 loop_count : 15;
+        x1_u64 end_of_packet : 1;
+        x1_u64 reserved_10 : 30;
+        x1_u64 primitive_enable : 1;
+        x1_u64 x1_primitive : 11;
+        x1_u64 format : 2;
+        x1_u64 register_count : 4;
     } gif_tag;
-    unsigned long gif_registers;
+    x1_u64 gif_registers;
     struct {
-        unsigned long source_color : 2;
-        unsigned long subtract_color : 2;
-        unsigned long alpha_source : 2;
-        unsigned long add_color : 2;
-        unsigned long reserved_08 : 24;
-        unsigned long fixed_alpha : 8;
-        unsigned long reserved_28 : 24;
-        unsigned long address;
+        x1_u64 source_color : 2;
+        x1_u64 subtract_color : 2;
+        x1_u64 alpha_source : 2;
+        x1_u64 add_color : 2;
+        x1_u64 reserved_08 : 24;
+        x1_u64 fixed_alpha : 8;
+        x1_u64 reserved_28 : 24;
+        x1_u64 address;
     } alpha;
     struct {
-        unsigned long alpha_test_enable : 1;
-        unsigned long alpha_test_method : 3;
-        unsigned long alpha_reference : 8;
-        unsigned long alpha_fail : 2;
-        unsigned long destination_alpha_test_enable : 1;
-        unsigned long destination_alpha_test_method : 1;
-        unsigned long depth_test_enable : 1;
-        unsigned long depth_test_method : 2;
-        unsigned long reserved_13 : 45;
-        unsigned long address;
+        x1_u64 alpha_test_enable : 1;
+        x1_u64 alpha_test_method : 3;
+        x1_u64 alpha_reference : 8;
+        x1_u64 alpha_fail : 2;
+        x1_u64 destination_alpha_test_enable : 1;
+        x1_u64 destination_alpha_test_method : 1;
+        x1_u64 depth_test_enable : 1;
+        x1_u64 depth_test_method : 2;
+        x1_u64 reserved_13 : 45;
+        x1_u64 address;
     } test;
     struct {
-        unsigned long texture_base : 14;
-        unsigned long buffer_width : 6;
-        unsigned long pixel_format : 6;
-        unsigned long width_log2 : 4;
-        unsigned long height_log2 : 4;
-        unsigned long color_components : 1;
-        unsigned long texture_function : 2;
-        unsigned long clut_base : 14;
-        unsigned long clut_pixel_format : 4;
-        unsigned long clut_storage : 1;
-        unsigned long clut_offset : 5;
-        unsigned long clut_load : 3;
-        unsigned long address;
+        x1_u64 texture_base : 14;
+        x1_u64 buffer_width : 6;
+        x1_u64 pixel_format : 6;
+        x1_u64 width_log2 : 4;
+        x1_u64 height_log2 : 4;
+        x1_u64 color_components : 1;
+        x1_u64 texture_function : 2;
+        x1_u64 clut_base : 14;
+        x1_u64 clut_pixel_format : 4;
+        x1_u64 clut_storage : 1;
+        x1_u64 clut_offset : 5;
+        x1_u64 clut_load : 3;
+        x1_u64 address;
     } tex0;
     struct {
-        unsigned long lod_method : 1;
-        unsigned long reserved_01 : 1;
-        unsigned long maximum_mipmap_level : 3;
-        unsigned long magnification_filter : 1;
-        unsigned long minification_filter : 3;
-        unsigned long automatic_mipmap_base : 1;
-        unsigned long reserved_0a : 9;
-        unsigned long lod_scale : 2;
-        unsigned long reserved_15 : 11;
-        unsigned long lod_bias : 12;
-        unsigned long reserved_2c : 20;
-        unsigned long address;
+        x1_u64 lod_method : 1;
+        x1_u64 reserved_01 : 1;
+        x1_u64 maximum_mipmap_level : 3;
+        x1_u64 magnification_filter : 1;
+        x1_u64 minification_filter : 3;
+        x1_u64 automatic_mipmap_base : 1;
+        x1_u64 reserved_0a : 9;
+        x1_u64 lod_scale : 2;
+        x1_u64 reserved_15 : 11;
+        x1_u64 lod_bias : 12;
+        x1_u64 reserved_2c : 20;
+        x1_u64 address;
     } tex1;
     struct {
-        unsigned long wrap_s : 2;
-        unsigned long wrap_t : 2;
-        unsigned long minimum_u : 10;
-        unsigned long maximum_u : 10;
-        unsigned long minimum_v : 10;
-        unsigned long maximum_v : 10;
-        unsigned long reserved_2c : 20;
-        unsigned long address;
+        x1_u64 wrap_s : 2;
+        x1_u64 wrap_t : 2;
+        x1_u64 minimum_u : 10;
+        x1_u64 maximum_u : 10;
+        x1_u64 minimum_v : 10;
+        x1_u64 maximum_v : 10;
+        x1_u64 reserved_2c : 20;
+        x1_u64 address;
     } clamp;
     struct {
-        unsigned long source_base : 14;
-        unsigned long reserved_0e : 2;
-        unsigned long source_width : 6;
-        unsigned long reserved_16 : 2;
-        unsigned long source_format : 6;
-        unsigned long reserved_1e : 2;
-        unsigned long destination_base : 14;
-        unsigned long reserved_2e : 2;
-        unsigned long destination_width : 6;
-        unsigned long reserved_36 : 2;
-        unsigned long destination_format : 6;
-        unsigned long reserved_3e : 2;
-        unsigned long address;
+        x1_u64 source_base : 14;
+        x1_u64 reserved_0e : 2;
+        x1_u64 source_width : 6;
+        x1_u64 reserved_16 : 2;
+        x1_u64 source_format : 6;
+        x1_u64 reserved_1e : 2;
+        x1_u64 destination_base : 14;
+        x1_u64 reserved_2e : 2;
+        x1_u64 destination_width : 6;
+        x1_u64 reserved_36 : 2;
+        x1_u64 destination_format : 6;
+        x1_u64 reserved_3e : 2;
+        x1_u64 address;
     } bitbltbuf;
     struct {
-        unsigned long source_x : 11;
-        unsigned long reserved_0b : 5;
-        unsigned long source_y : 11;
-        unsigned long reserved_1b : 5;
-        unsigned long destination_x : 11;
-        unsigned long reserved_2b : 5;
-        unsigned long destination_y : 11;
-        unsigned long pixel_order : 2;
-        unsigned long reserved_3d : 3;
-        unsigned long address;
+        x1_u64 source_x : 11;
+        x1_u64 reserved_0b : 5;
+        x1_u64 source_y : 11;
+        x1_u64 reserved_1b : 5;
+        x1_u64 destination_x : 11;
+        x1_u64 reserved_2b : 5;
+        x1_u64 destination_y : 11;
+        x1_u64 pixel_order : 2;
+        x1_u64 reserved_3d : 3;
+        x1_u64 address;
     } trxpos;
     struct {
-        unsigned long width : 12;
-        unsigned long reserved_0c : 20;
-        unsigned long height : 12;
-        unsigned long reserved_2c : 20;
-        unsigned long address;
+        x1_u64 width : 12;
+        x1_u64 reserved_0c : 20;
+        x1_u64 height : 12;
+        x1_u64 reserved_2c : 20;
+        x1_u64 address;
     } trxreg;
     struct {
-        unsigned long direction : 2;
-        unsigned long reserved_02 : 62;
-        unsigned long address;
+        x1_u64 direction : 2;
+        x1_u64 reserved_02 : 62;
+        x1_u64 address;
     } trxdir;
 } GameBgSetupEnvironment;
 
@@ -240,30 +240,30 @@ typedef struct GameBgBandVertex {
 } GameBgBandVertex;
 
 typedef struct GameBgGifTagWord {
-    unsigned long loop_count : 15;
-    unsigned long end_of_packet : 1;
-    unsigned long reserved_10 : 16;
-    unsigned long reserved_20 : 14;
-    unsigned long primitive_enable : 1;
-    unsigned long primitive : 11;
-    unsigned long format : 2;
-    unsigned long register_count : 4;
+    x1_u64 loop_count : 15;
+    x1_u64 end_of_packet : 1;
+    x1_u64 reserved_10 : 16;
+    x1_u64 reserved_20 : 14;
+    x1_u64 primitive_enable : 1;
+    x1_u64 x1_primitive : 11;
+    x1_u64 format : 2;
+    x1_u64 register_count : 4;
 } GameBgGifTagWord;
 
 typedef struct GameBgGifRegisterList {
-    unsigned long front_start_texture : 4;
-    unsigned long front_start_color : 4;
-    unsigned long front_start_position : 4;
-    unsigned long back_start_texture : 4;
-    unsigned long back_start_color : 4;
-    unsigned long back_start_position : 4;
-    unsigned long front_end_texture : 4;
-    unsigned long front_end_color : 4;
-    unsigned long front_end_position : 4;
-    unsigned long back_end_texture : 4;
-    unsigned long back_end_color : 4;
-    unsigned long back_end_position : 4;
-    unsigned long unused_registers : 16;
+    x1_u64 front_start_texture : 4;
+    x1_u64 front_start_color : 4;
+    x1_u64 front_start_position : 4;
+    x1_u64 back_start_texture : 4;
+    x1_u64 back_start_color : 4;
+    x1_u64 back_start_position : 4;
+    x1_u64 front_end_texture : 4;
+    x1_u64 front_end_color : 4;
+    x1_u64 front_end_position : 4;
+    x1_u64 back_end_texture : 4;
+    x1_u64 back_end_color : 4;
+    x1_u64 back_end_position : 4;
+    x1_u64 unused_registers : 16;
 } GameBgGifRegisterList;
 
 typedef struct GameBgGifTag {
@@ -273,7 +273,7 @@ typedef struct GameBgGifTag {
 
 typedef struct GameBgBandPacketHeader {
     unsigned long long vif_nops;
-    unsigned long vif_command;
+    x1_u64 vif_command;
     GameBgGifTag gif;
 } GameBgBandPacketHeader;
 
@@ -327,13 +327,13 @@ struct GameBgBandTexture {
 
 struct StageBackground;
 
-extern GameLoopBackgroundCallbacks GameLoopState;
+extern GameLoopBackgroundCallbacks x1_GameLoopState;
 
-void GameBgDrawType1(void);
+void x1_GameBgDrawType1(void);
 extern void sceVif1PkCnt(XglPacket *packet, int count);
 extern void sceVif1PkAddDataN(XglPacket *packet, const void *data, int count);
 
-extern void xglRotTransPersN(GameBgProjectedPoint *destination, Matrix4 *matrix, const Vector4 *source, int count,
+extern void x1_xglRotTransPersN(GameBgProjectedPoint *destination, Matrix4 *matrix, const Vector4 *source, int count,
                              int mode);
 
 static unsigned char TestEnv_0_00367AA0[0x60] = {
@@ -368,18 +368,18 @@ static GameBgSetupEnvironment TestEnv_1_00367B00[1] = {
      .trxreg = {.width = 32, .height = 64, .address = 0x52},
      .trxdir = {.direction = 0, .address = 0x53}}};
 
-GameBgDrawType1Parameters GameBgDrawType1Param = {0};
+GameBgDrawType1Parameters x1_GameBgDrawType1Param = {0};
 
-GameBgBandParameters GameBgDrawType2Param = {0};
+GameBgBandParameters x1_GameBgDrawType2Param = {0};
 
-IdLightSet GameIdLight[16] = {0};
+IdLightSet x1_GameIdLight[16] = {0};
 
 static void clear(void) {
-    sceVif1PkRef(xglPacketGetCurrent(), TestEnv_0_00367AA0, 6, 0, 0, 0);
+    sceVif1PkRef(x1_xglPacketGetCurrent(), TestEnv_0_00367AA0, 6, 0, 0, 0);
 }
 
 /* Background draw type 0 draws nothing; Game calls it directly. */
-void GameBgDrawType0(void) {}
+void x1_GameBgDrawType0(void) {}
 
 /* Empty background sync hook, installed at GameLoopState+0x30 by both entries. */
 static void nullfunc(void) {}
@@ -388,14 +388,14 @@ static void nullfunc(void) {}
  * Draws the type 1 particle background: moves each particle, respawns those
  * that leave the visible area, and sends a start and end vertex per particle.
  */
-void GameBgDrawType1(void) {
+void x1_GameBgDrawType1(void) {
     GameBgDrawType1Packet *scratch;
     XglPacket *packet;
     int i;
     int j;
     int k;
     GameBgDrawType1Vertex *vertex;
-    GameBgDrawType1Parameters *param = &GameBgDrawType1Param;
+    GameBgDrawType1Parameters *param = &x1_GameBgDrawType1Param;
 
     switch (param->initialized) {
     case 0:
@@ -415,13 +415,13 @@ void GameBgDrawType1(void) {
                 do {
                     param->particles[j].x = param->spawn_x;
                     param->particles[j].y = param->spawn_y;
-                    param->particles[j].velocity_x = (xglSRand() & 0xFF) - 128;
-                    param->particles[j].velocity_y = (xglSRand() & 0xFF) - 128;
+                    param->particles[j].velocity_x = (x1_xglSRand() & 0xFF) - 128;
+                    param->particles[j].velocity_y = (x1_xglSRand() & 0xFF) - 128;
                 } while (param->particles[j].velocity_x == 0 && param->particles[j].velocity_y == 0);
             }
         }
         clear();
-        packet = xglPacketGetCurrent();
+        packet = x1_xglPacketGetCurrent();
         /* Fill the packet header, then one vertex pair per particle. */
         scratch = GAME_BG_DRAW_TYPE1_SCRATCH;
         scratch->header.header_pad_00[0] = 0;
@@ -468,15 +468,15 @@ void GameBgDrawType1(void) {
 }
 
 /* Resets the type 1 particle state and installs its draw and sync hooks. */
-void GameBgDrawType1Entry(void) {
-    GameBgDrawType1Param.particle_count = -16;
-    GameBgDrawType1Param.entry_clear[1] = 0;
-    GameBgDrawType1Param.spawn_x = -32768;
-    GameBgDrawType1Param.entry_clear[0] = 0;
-    GameLoopState.background_draw = GameBgDrawType1;
-    GameLoopState.background_sync = nullfunc;
-    GameBgDrawType1Param.spawn_y = -32768;
-    GameBgDrawType1Param.initialized = 0;
+void x1_GameBgDrawType1Entry(void) {
+    x1_GameBgDrawType1Param.particle_count = -16;
+    x1_GameBgDrawType1Param.entry_clear[1] = 0;
+    x1_GameBgDrawType1Param.spawn_x = -32768;
+    x1_GameBgDrawType1Param.entry_clear[0] = 0;
+    x1_GameLoopState.background_draw = x1_GameBgDrawType1;
+    x1_GameLoopState.background_sync = nullfunc;
+    x1_GameBgDrawType1Param.spawn_y = -32768;
+    x1_GameBgDrawType1Param.initialized = 0;
 }
 
 /*
@@ -484,11 +484,11 @@ void GameBgDrawType1Entry(void) {
  * call scrolls it, updates the band phases and point rings, and emits the
  * band quad strips.
  */
-void GameBgDrawType2(void) {
+void x1_GameBgDrawType2(void) {
     float point_component;
-    unsigned long vif_command;
-    XglPacket *packet = xglPacketGetCurrent();
-    GameBgBandParameters *param = &GameBgDrawType2Param;
+    x1_u64 vif_command;
+    XglPacket *packet = x1_xglPacketGetCurrent();
+    GameBgBandParameters *param = &x1_GameBgDrawType2Param;
     GameBgBandTexture *texture;
     GameBgBandScratch *scratch;
     unsigned int *row;
@@ -524,9 +524,9 @@ void GameBgDrawType2(void) {
 
     switch (param->initialized) {
     case 0:
-        xglRenderClearColor(GAME_BG_CLEAR_COLOR);
-        param->texture_packet = (GameBgBandTexture *)(((unsigned int)WorkEnd + 15) & ~15);
-        WorkEnd = (unsigned char *)(param->texture_packet + 1);
+        x1_xglRenderClearColor(GAME_BG_CLEAR_COLOR);
+        param->texture_packet = (GameBgBandTexture *)(((unsigned int)x1_WorkEnd + 15) & ~15);
+        x1_WorkEnd = (unsigned char *)(param->texture_packet + 1);
         param->texture_packet->header[3] = 0x51000201;
         param->texture_packet->header[4] = 0x8200;
         param->texture_packet->header[5] = 0x08000000;
@@ -540,8 +540,8 @@ void GameBgDrawType2(void) {
             for (j = 31; j >= 0; j--) {
                 row[j] = 0;
             }
-            initial_star = xglSRand();
-            color = xglLRand();
+            initial_star = x1_xglSRand();
+            color = x1_xglLRand();
             initial_star &= 31;
             row[initial_star] = (color & GAME_BG_STAR_COLOR_MASK) + GAME_BG_STAR_COLOR_BASE;
             row += 32;
@@ -567,15 +567,15 @@ void GameBgDrawType2(void) {
                 half_turn = 3.1415927f;
                 negative_full_turn = -6.2831855f;
                 do {
-                    angle = band_angle + (I2F(animation_point_index) * 2.0f * half_turn) / I2F(param->point_count);
+                    angle = band_angle + (x1_I2F(animation_point_index) * 2.0f * half_turn) / x1_I2F(param->point_count);
                     while (angle <= negative_full_turn) {
                         angle += full_turn;
                     }
                     while (full_turn <= angle) {
                         angle -= full_turn;
                     }
-                    param->bands[band_index].coordinates[animation_point_index * 2] = xglCos(angle) * param->radius;
-                    param->bands[band_index].coordinates[animation_point_index * 2 + 1] = xglSin(angle) * param->radius;
+                    param->bands[band_index].coordinates[animation_point_index * 2] = x1_xglCos(angle) * param->radius;
+                    param->bands[band_index].coordinates[animation_point_index * 2 + 1] = x1_xglSin(angle) * param->radius;
                     animation_point_index++;
                 } while (animation_point_index < param->point_count);
             }
@@ -594,8 +594,8 @@ void GameBgDrawType2(void) {
         for (texture_pixel_index = 31; texture_pixel_index >= 0; texture_pixel_index--) {
             destination_pixel[texture_pixel_index] = clear_color;
         }
-        star = xglSRand();
-        color = xglLRand();
+        star = x1_xglSRand();
+        color = x1_xglLRand();
         star &= 31;
         destination_pixel[star] = (color & GAME_BG_STAR_COLOR_MASK) + GAME_BG_STAR_COLOR_BASE;
         sceVif1PkRef(packet, TestEnv_1_00367B00, 11, 0, 0, 0);
@@ -620,8 +620,8 @@ void GameBgDrawType2(void) {
                 t_back =
                     param->depths[depth_index + 1].z * 0.00025f + 0.5f + param->bands[draw_band_index].texture_phase;
                 for (point_index = 0; point_index < param->point_count; point_index++) {
-                    s_start = I2F(point_index) * 7.0f / I2F(param->point_count);
-                    s_end = I2F(point_index + 1) * 7.0f / I2F(param->point_count);
+                    s_start = x1_I2F(point_index) * 7.0f / x1_I2F(param->point_count);
+                    s_end = x1_I2F(point_index + 1) * 7.0f / x1_I2F(param->point_count);
                     if (point_index == 0) {
                         point_x = param->bands[draw_band_index].coordinates[(param->point_count - 1) * 2];
                         scratch->points[1].x = point_x;
@@ -651,7 +651,7 @@ void GameBgDrawType2(void) {
                     scratch->points[3].z = point_component;
                     scratch->points[1].z = point_component;
                     scratch->points[0].w = scratch->points[1].w = scratch->points[2].w = scratch->points[3].w = 1.0f;
-                    xglRotTransPersN(scratch->projected, 0, scratch->points, 4, 0);
+                    x1_xglRotTransPersN(scratch->projected, 0, scratch->points, 4, 0);
                     clipped = 0;
                     clip_index = 0;
                     /* Skip the quad if a projected point leaves the 16-bit screen range or has negative z. */
@@ -749,8 +749,8 @@ void GameBgDrawType2(void) {
 }
 
 /* Sets up the band background parameters and installs its draw hook; both arguments are unused. */
-void GameBgDrawType2Entry(int parameter, struct StageBackground *background) {
-    GameBgBandParameters *param = &GameBgDrawType2Param;
+void x1_GameBgDrawType2Entry(int parameter, struct StageBackground *background) {
+    GameBgBandParameters *param = &x1_GameBgDrawType2Param;
     float radius;
     const float texture_velocity = 0.01f;
 
@@ -761,18 +761,18 @@ void GameBgDrawType2Entry(int parameter, struct StageBackground *background) {
     param->bands[0].angular_velocity = 0.01f;
     param->scale = 1.0f;
     param->initialized = 0;
-    param->bands[0].angle = xglFRand();
+    param->bands[0].angle = x1_xglFRand();
     param->bands[1].angular_velocity = 0.017f;
-    param->bands[1].angle = xglFRand();
+    param->bands[1].angle = x1_xglFRand();
     param->bands[2].angular_velocity = -0.011f;
-    param->bands[2].angle = xglFRand();
+    param->bands[2].angle = x1_xglFRand();
     param->bands[3].angular_velocity = -0.018f;
-    param->bands[3].angle = xglFRand();
+    param->bands[3].angle = x1_xglFRand();
     param->bands[3].texture_velocity = texture_velocity;
     param->bands[1].texture_velocity = 0.001f;
     param->bands[0].texture_velocity = 0.0f;
     param->bands[2].texture_velocity = -0.01f;
-    GameLoopState.background_draw = GameBgDrawType2;
+    x1_GameLoopState.background_draw = x1_GameBgDrawType2;
     param->depths[0].z = -2000.0f;
     param->depths[1].z = -500.0f;
     param->depths[2].z = -100.0f;
@@ -780,5 +780,5 @@ void GameBgDrawType2Entry(int parameter, struct StageBackground *background) {
     param->depths[4].z = radius;
     param->depths[5].z = 500.0f;
     param->depths[6].z = 2000.0f;
-    GameLoopState.background_sync = nullfunc;
+    x1_GameLoopState.background_sync = nullfunc;
 }

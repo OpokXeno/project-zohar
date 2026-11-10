@@ -93,26 +93,26 @@ typedef struct UmnSimulationListWork {
     UmnListBody body;
 } UmnSimulationListWork;
 
-extern const UmnInfoName simulateInfoName;
-extern const char simulationEmptyText[];
-extern const char simulationPeriodText[];
-extern const char simulationInfoTitleText[];
+extern const UmnInfoName x1_simulateInfoName;
+extern const char x1_simulationEmptyText[];
+extern const char x1_simulationPeriodText[];
+extern const char x1_simulationInfoTitleText[];
 static const char *ListText[7];
-extern int MenuScenarioNoGet(void);
-extern int xglFontDebugHex(int x, int y, int value, int digits);
+extern int x1_MenuScenarioNoGet(void);
+extern int x1_xglFontDebugHex(int x, int y, int value, int x1_digits);
 
 static int UmnSimulationScriptNoTbl[] = {0x000300EF, 0x00040149, 0x00010333, 0x00010419,
                                          0x0001058B, 0x0001097D, 0x00010B35};
 static const char *msg00_0_00A10888 = "Environmental Simulator";
 /* JP: シミュレーション
  * EN: Simulation */
-const char simulationDebugLabel[] = "\245\267\245\337\245\345\245\354\241\274\245\267\245\347\245\363";
+const char x1_simulationDebugLabel[] = "\245\267\245\337\245\345\245\354\241\274\245\267\245\347\245\363";
 
 /* Object task for the simulation window and its message. It opens them in UMN_TASK_INIT and slides them in and out with
  * the tab state. */
-void tskUmnSimulationPas(UmnObjectTask *task, void *data) {
+void x1_tskUmnSimulationPas(UmnObjectTask *task, void *data) {
     UmnSimulationPasWork *work = data;
-    unsigned char simulation_state = UmnWork.mode;
+    unsigned char simulation_state = x1_UmnWork.mode;
 
     if (simulation_state != UMN_MODE_SIMULATION) {
         task->state = UMN_TASK_END;
@@ -126,16 +126,16 @@ void tskUmnSimulationPas(UmnObjectTask *task, void *data) {
             int message_y = 0x0b;
 
             work->kind = 0x00fffff0;
-            WindowDXSet(&work->window);
+            x1_WindowDXSet(&work->window);
             work->window.x = -0x110;
             work->window.y = 8;
             work->window.style = work->kind;
             work->window.width = 312;
             work->window.height = window_height;
             work->window.state = opening_state;
-            WindowDXMain(&work->window);
+            x1_WindowDXMain(&work->window);
             work->window.state = simulation_state;
-            eMessageSet(&work->message, msg00_0_00A10888);
+            x1_eMessageSet(&work->message, msg00_0_00A10888);
             view = (UmnWindowMessageView *)((unsigned char *)work + 0x190);
             view->message.mode = E_MODE_SHOW_START;
             view->message.x = message_x;
@@ -148,7 +148,7 @@ void tskUmnSimulationPas(UmnObjectTask *task, void *data) {
         case UMN_TASK_RUN: {
             UmnSlideTargets targets;
             short *message_target;
-            int tab_state = UmnWork.tab_state;
+            int tab_state = x1_UmnWork.tab_state;
 
             targets.window = -0x10;
             message_target = &targets.message;
@@ -166,20 +166,20 @@ void tskUmnSimulationPas(UmnObjectTask *task, void *data) {
             /* Slides the window and message toward their targets, then draws the message inside the window's scissor
              * area. */
             if (work->state != 0) {
-                MoveSlide(&work->window.x, &targets.window, 3.0f);
-                WindowDXMain(&work->window);
+                x1_MoveSlide(&work->window.x, &targets.window, 3.0f);
+                x1_WindowDXMain(&work->window);
                 work->box.x = work->window.x + 3;
                 work->box.y = work->window.y + 3;
                 work->box.style = work->kind;
                 work->box.width = work->window.width - 6;
                 work->box.height = work->window.height - 6;
-                endPrintExtFunc(work->kind, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_SET, &work->box);
+                x1_endPrintExtFunc(work->kind, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_SET, &work->box);
 
-                MoveSlide(&work->message.x, message_target, 3.0f);
+                x1_MoveSlide(&work->message.x, message_target, 3.0f);
                 if (work->message.x < 256) {
-                    eMessageMain(&work->message);
+                    x1_eMessageMain(&work->message);
                 }
-                endPrintExtFunc(work->kind, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_RESET, 0);
+                x1_endPrintExtFunc(work->kind, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_RESET, 0);
             }
             break;
         }
@@ -189,9 +189,9 @@ void tskUmnSimulationPas(UmnObjectTask *task, void *data) {
 
 /* Object task for the information bar. While a list entry is selected it shows that simulation's name and period text,
  * and it slides in and out with the tab state. */
-void tskUmnSimulationInfo(UmnObjectTask *task, void *data) {
+void x1_tskUmnSimulationInfo(UmnObjectTask *task, void *data) {
     UmnInfoWork *work = data;
-    unsigned char simulation_state = UmnWork.mode;
+    unsigned char simulation_state = x1_UmnWork.mode;
 
     if (simulation_state != UMN_MODE_SIMULATION) {
         task->state = UMN_TASK_END;
@@ -203,10 +203,10 @@ void tskUmnSimulationInfo(UmnObjectTask *task, void *data) {
             UmnInfoPos *pos;
 
             work->color = 0x00ff0000;
-            __builtin_memcpy(work->text_buf.text, simulationEmptyText, 1);
+            __builtin_memcpy(work->text_buf.text, x1_simulationEmptyText, 1);
             work->opened = 0;
             work->mode = 0;
-            WindowDXSet(&work->window);
+            x1_WindowDXSet(&work->window);
             work->window.x = -16;
             work->window.state = 0;
             work->window.y = 480;
@@ -214,13 +214,13 @@ void tskUmnSimulationInfo(UmnObjectTask *task, void *data) {
             work->window.height = 54;
             work->window.style = work->color;
             pos = &work->pos;
-            work->window.close_callback = MenuInfoWindow;
+            work->window.close_callback = x1_MenuInfoWindow;
             work->window.close_callback_arg = pos;
             pos->x = 0;
             work->window.state = WINDOWDX_STATE_OPEN;
             work->pos.y = 0;
             work->text = 0;
-            WindowDXMain(&work->window);
+            x1_WindowDXMain(&work->window);
             work->window.state = simulation_state;
             break;
         }
@@ -238,13 +238,13 @@ void tskUmnSimulationInfo(UmnObjectTask *task, void *data) {
                     work->mode = command;
                     work->opened = 1;
                 }
-                tab_state = UmnWork.tab_state;
+                tab_state = x1_UmnWork.tab_state;
                 if (tab_state < UMN_STEP_ACTIVE + 1) {
                     if (tab_state >= UMN_STEP_OPEN) {
-                        if (UmnWork.simulation.list_index >= 0) {
-                            __builtin_memcpy(work->text_buf.text, simulateInfoName.text, 10);
-                            strcat(work->text_buf.text, ListText[UmnWork.simulation.list_index]);
-                            strcat(work->text_buf.text, simulationPeriodText);
+                        if (x1_UmnWork.simulation.list_index >= 0) {
+                            __builtin_memcpy(work->text_buf.text, x1_simulateInfoName.text, 10);
+                            strcat(work->text_buf.text, ListText[x1_UmnWork.simulation.list_index]);
+                            strcat(work->text_buf.text, x1_simulationPeriodText);
                         }
                     } else {
                         slide_target = 512;
@@ -254,8 +254,8 @@ void tskUmnSimulationInfo(UmnObjectTask *task, void *data) {
                 }
             }
             work->text = work->text_buf.text;
-            MoveSlide(&work->window.y, &slide_target, 3.0f);
-            WindowDXMain(&work->window);
+            x1_MoveSlide(&work->window.y, &slide_target, 3.0f);
+            x1_WindowDXMain(&work->window);
             break;
         }
         }
@@ -263,9 +263,9 @@ void tskUmnSimulationInfo(UmnObjectTask *task, void *data) {
 }
 /* Object task for the simulation list window. It fills the items from the unlocked simulations and runs the open,
  * slide, select and close states. */
-void tskUmnSimulationList(UmnObjectTask *task, void *data) {
+void x1_tskUmnSimulationList(UmnObjectTask *task, void *data) {
     UmnSimulationListWork *list = data;
-    unsigned char simulation_state = UmnWork.mode;
+    unsigned char simulation_state = x1_UmnWork.mode;
 
     if (simulation_state != UMN_MODE_SIMULATION) {
         task->state = UMN_TASK_END;
@@ -284,16 +284,16 @@ void tskUmnSimulationList(UmnObjectTask *task, void *data) {
             list->body.color = 0x00FFFF00;
 
             /* One row per listed simulation, followed by an empty end row. */
-            for (i = 0; i < UmnWork.simulation.list_count; i++) {
+            for (i = 0; i < x1_UmnWork.simulation.list_count; i++) {
                 list->body.items[i].name = ListText[i];
-                if ((GameLoopState.flags & GAME_FLAG_ON_EVENT_SYMBOL) != 0) {
+                if ((x1_GameLoopState.flags & GAME_FLAG_ON_EVENT_SYMBOL) != 0) {
                     list->body.items[i].flag = 0;
                 } else {
                     list->body.items[i].flag = 1;
                 }
                 list->body.items[i].amount = 0;
             }
-            list->body.items[i].name = simulationEmptyText;
+            list->body.items[i].name = x1_simulationEmptyText;
             list->body.items[i].amount = 0;
             list->body.items[i].flag = 0;
             offset = (i + 1) * sizeof(MenuListEntry);
@@ -305,13 +305,13 @@ void tskUmnSimulationList(UmnObjectTask *task, void *data) {
             list->body.window.style = list->body.color;
             terminator->name = 0;
             list->body.window.draw_flags = WINDOWSP_DRAW_CURSORS | WINDOWSP_DRAW_MESSAGES;
-            list->body.window.title = simulationInfoTitleText;
+            list->body.window.title = x1_simulationInfoTitleText;
             list->body.window.columns = 1;
             list->body.window.rows = UMN_SIM_LIST_MAX;
             list->body.window.width = 422;
             list->body.window.height = 174;
             list->body.window.items = list->body.items;
-            WindowSPSet(&list->body.window);
+            x1_WindowSPSet(&list->body.window);
             list->body.window.state = WINDOWSP_STATE_OPEN | (WINDOWSP_OPEN_NO_ANIMATION << 4);
             list->opened = 0;
             list->state = UMN_SIM_LIST_IDLE;
@@ -325,7 +325,7 @@ void tskUmnSimulationList(UmnObjectTask *task, void *data) {
                 list->state = UMN_SIM_LIST_WAIT_OPEN;
                 /* fallthrough */
             case UMN_SIM_LIST_WAIT_OPEN:
-                if (UmnWork.tab_state == UMN_STEP_ACTIVE) {
+                if (x1_UmnWork.tab_state == UMN_STEP_ACTIVE) {
                     list->opened = 1;
                     list->state = UMN_SIM_LIST_SLIDE_IN;
                 }
@@ -339,7 +339,7 @@ void tskUmnSimulationList(UmnObjectTask *task, void *data) {
                 } else {
                     slide_target = 32;
                 }
-                MoveSlide(&list->body.slide[0], &slide_target, 3.0f);
+                x1_MoveSlide(&list->body.slide[0], &slide_target, 3.0f);
                 if (list->body.slide[0] == slide_target) {
                     if (list->state == UMN_SIM_LIST_SLIDE_IN) {
                         list->state = UMN_SIM_LIST_SELECT;
@@ -350,8 +350,8 @@ void tskUmnSimulationList(UmnObjectTask *task, void *data) {
                 break;
             }
             case UMN_SIM_LIST_SELECT:
-                UmnWork.simulation.list_index = WindowSPSelect(&list->body.window, PadData.mappedRepeat);
-                if (UmnWork.tab_state != UMN_STEP_ACTIVE) {
+                x1_UmnWork.simulation.list_index = x1_WindowSPSelect(&list->body.window, x1_PadData.mappedRepeat);
+                if (x1_UmnWork.tab_state != UMN_STEP_ACTIVE) {
                     list->state = UMN_SIM_LIST_SLIDE_OUT;
                 }
                 break;
@@ -363,125 +363,125 @@ void tskUmnSimulationList(UmnObjectTask *task, void *data) {
         if (list->opened != 0) {
             list->body.window.x = list->body.slide[0];
             list->body.window.y = list->body.slide[1];
-            WindowSPMain(&list->body.window);
+            x1_WindowSPMain(&list->body.window);
         }
     }
 }
 /* Runs one frame of the simulation menu. On open it creates the three object tasks and counts the unlocked simulations;
  * while active it handles selection and cancel; on leave it sets the chosen script and returns to the top level. */
-int UmnSimulation(void) {
-    unsigned char state = UmnWork.tab_state;
+int x1_UmnSimulation(void) {
+    unsigned char state = x1_UmnWork.tab_state;
 
     switch (state) {
     case UMN_STEP_INIT: {
-        int task_offset = UmnWorkEnd;
+        int task_offset = x1_UmnWorkEnd;
         int scenario;
         int list_offset;
 
         task_offset = (task_offset + 15) & ~15;
 
-        UmnObjectTaskCreate(tskUmnSimulationPas, (void *)task_offset);
+        x1_UmnObjectTaskCreate(x1_tskUmnSimulationPas, (void *)task_offset);
         task_offset = (task_offset + 507) & ~15;
-        UmnObjectTaskCreate(tskUmnSimulationInfo, (void *)task_offset);
+        x1_UmnObjectTaskCreate(x1_tskUmnSimulationInfo, (void *)task_offset);
         list_offset = (task_offset + 927) & ~15;
-        UmnObjectTaskCreate(tskUmnSimulationList, (void *)list_offset);
+        x1_UmnObjectTaskCreate(x1_tskUmnSimulationList, (void *)list_offset);
 
-        scenario = MenuScenarioNoGet();
-        UmnWork.simulation.list_count = 0;
+        scenario = x1_MenuScenarioNoGet();
+        x1_UmnWork.simulation.list_count = 0;
         if (scenario >= UMN_SIM_UNLOCK_SCENARIO_5) {
-            UmnWork.simulation.list_count = 1;
+            x1_UmnWork.simulation.list_count = 1;
         }
         if (scenario >= UMN_SIM_UNLOCK_SCENARIO_4) {
-            UmnWork.simulation.list_count++;
+            x1_UmnWork.simulation.list_count++;
         }
         if (scenario >= UMN_SIM_UNLOCK_SCENARIO_3) {
-            UmnWork.simulation.list_count++;
+            x1_UmnWork.simulation.list_count++;
         }
         if (scenario >= UMN_SIM_UNLOCK_SCENARIO_2) {
-            UmnWork.simulation.list_count++;
+            x1_UmnWork.simulation.list_count++;
         }
         if (scenario >= UMN_SIM_UNLOCK_SCENARIO_1) {
-            UmnWork.simulation.list_count += 3;
+            x1_UmnWork.simulation.list_count += 3;
         }
-        UmnWork.simulation.list_index = -1;
-        if (UmnWork.simulation.list_count == 0) {
-            UmnWork.tab_state = UMN_STEP_LEAVE;
+        x1_UmnWork.simulation.list_index = -1;
+        if (x1_UmnWork.simulation.list_count == 0) {
+            x1_UmnWork.tab_state = UMN_STEP_LEAVE;
         } else {
-            UmnWork.tab_state = UMN_STEP_OPEN;
+            x1_UmnWork.tab_state = UMN_STEP_OPEN;
         }
         break;
     }
 
     case UMN_STEP_OPEN:
-        UmnWork.tab_state = UMN_STEP_ACTIVE;
-        UmnWork.wait = UMN_WAIT_OPEN;
+        x1_UmnWork.tab_state = UMN_STEP_ACTIVE;
+        x1_UmnWork.wait = UMN_WAIT_OPEN;
         /* The newly armed countdown is handled by the active state. */
 
     /* Circle picks the selected simulation (a buzzer when it cannot start); Cross cancels. */
     case UMN_STEP_ACTIVE:
-        if (UmnWork.wait == 0) {
-            if (UmnWork.simulation.list_index >= 0 && (PadData.half_2a & PAD_CIRCLE) != 0) {
-                if ((GameLoopState.flags & GAME_FLAG_ON_EVENT_SYMBOL) != 0) {
-                    UmnWork.tab_state = UMN_STEP_LEAVE;
-                    UmnWork.simulation.pending_script = UmnSimulationScriptNoTbl[UmnWork.simulation.list_index];
-                    xglSoundEffectNormalID(SE_DECIDE, 0);
+        if (x1_UmnWork.wait == 0) {
+            if (x1_UmnWork.simulation.list_index >= 0 && (x1_PadData.half_2a & PAD_CIRCLE) != 0) {
+                if ((x1_GameLoopState.flags & GAME_FLAG_ON_EVENT_SYMBOL) != 0) {
+                    x1_UmnWork.tab_state = UMN_STEP_LEAVE;
+                    x1_UmnWork.simulation.pending_script = UmnSimulationScriptNoTbl[x1_UmnWork.simulation.list_index];
+                    x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                 } else {
-                    xglSoundEffectNormalID(SE_BUZZER, 0);
+                    x1_xglSoundEffectNormalID(SE_BUZZER, 0);
                 }
             }
-            if ((PadData.half_2a & PAD_CROSS) != 0) {
-                xglSoundEffectNormalID(SE_CANCEL, 0);
-                UmnWork.tab_state = UMN_STEP_LEAVE;
+            if ((x1_PadData.half_2a & PAD_CROSS) != 0) {
+                x1_xglSoundEffectNormalID(SE_CANCEL, 0);
+                x1_UmnWork.tab_state = UMN_STEP_LEAVE;
             }
         }
         break;
 
-    case UMN_STEP_LEAVE: UmnWork.tab_state = UMN_STEP_LEAVE_WAIT; UmnWork.wait = UMN_WAIT_LEAVE;
+    case UMN_STEP_LEAVE: x1_UmnWork.tab_state = UMN_STEP_LEAVE_WAIT; x1_UmnWork.wait = UMN_WAIT_LEAVE;
 
     case UMN_STEP_LEAVE_WAIT:
-        if (UmnWork.wait == 0) {
-            UmnSimulationNo = UmnWork.simulation.pending_script;
-            UmnChangeTopLevel(0);
+        if (x1_UmnWork.wait == 0) {
+            x1_UmnSimulationNo = x1_UmnWork.simulation.pending_script;
+            x1_UmnChangeTopLevel(0);
         }
         break;
     }
 
-    if (UmnWork.wait != 0) {
-        UmnWork.wait--;
+    if (x1_UmnWork.wait != 0) {
+        x1_UmnWork.wait--;
     }
-    xglFontDebugPrintf(32, 208, simulationDebugLabel);
-    return xglFontDebugHex(0, 64, UmnWork.tab_state, 2);
+    x1_xglFontDebugPrintf(32, 208, x1_simulationDebugLabel);
+    return x1_xglFontDebugHex(0, 64, x1_UmnWork.tab_state, 2);
 }
 
-extern const char simWoglindeName[16];
-extern const char simKosmosName[24];
-extern const char simBattleshipName[24];
-extern const char simSongOfNephilimName[24];
-extern const char simCathedralShipName[16];
-extern const char simPleromaName[8];
-extern const char simEncephalonName[16];
+extern const char x1_simWoglindeName[16];
+extern const char x1_simKosmosName[24];
+extern const char x1_simBattleshipName[24];
+extern const char x1_simSongOfNephilimName[24];
+extern const char x1_simCathedralShipName[16];
+extern const char x1_simPleromaName[8];
+extern const char x1_simEncephalonName[16];
 
-static const char *ListText[7] = {simKosmosName,        simWoglindeName,   simPleromaName,       simBattleshipName,
-                                  simCathedralShipName, simEncephalonName, simSongOfNephilimName};
+static const char *ListText[7] = {x1_simKosmosName,        x1_simWoglindeName,   x1_simPleromaName,       x1_simBattleshipName,
+                                  x1_simCathedralShipName, x1_simEncephalonName, x1_simSongOfNephilimName};
 
-const char simSongOfNephilimName[24] = "Song of Nephilim";
+const char x1_simSongOfNephilimName[24] = "Song of Nephilim";
 
-const char simEncephalonName[16] = "Encephalon";
+const char x1_simEncephalonName[16] = "Encephalon";
 
-const char simCathedralShipName[16] = "Cathedral Ship";
+const char x1_simCathedralShipName[16] = "Cathedral Ship";
 
-const char simBattleshipName[24] = "U-TIC Battleship";
+const char x1_simBattleshipName[24] = "U-TIC Battleship";
 
-const char simPleromaName[8] = "Pleroma";
+const char x1_simPleromaName[8] = "Pleroma";
 
-const char simWoglindeName[16] = "Woglinde";
+const char x1_simWoglindeName[16] = "Woglinde";
 
-const char simKosmosName[24] = "KOS-MOS Simulator";
+const char x1_simKosmosName[24] = "KOS-MOS Simulator";
 
-const char simulationEmptyText[8] = "";
+const char x1_simulationEmptyText[8] = "";
 
-const UmnInfoName simulateInfoName = {.text = "Simulate "};
+const UmnInfoName x1_simulateInfoName = {.text = "Simulate "};
 
-const char simulationPeriodText[8] = ".";
+const char x1_simulationPeriodText[8] = ".";
 
-const char simulationInfoTitleText[24] = "Information";
+const char x1_simulationInfoTitleText[24] = "Information";

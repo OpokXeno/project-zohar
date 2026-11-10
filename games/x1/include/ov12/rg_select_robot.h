@@ -38,7 +38,7 @@ struct RgSelectRobotChoice {
  * it loads and the display model of its weapon. */
 struct RgSelectRobot {
     int state;
-    struct Actor *actor;
+    struct Actor *x1_actor;
     int disposeCounter;
     char names[RG_SELECT_ROBOT_FILE_MAX][RG_SELECT_ROBOT_NAME_SIZE];
     unsigned int nameCount;
@@ -62,12 +62,12 @@ struct RgSelectRobot {
 typedef struct RgSelectRobot RgSelectRobot;
 
 /* Functions and data used by other translation units. */
-extern RgSelectRobot *CreateRgSelectRobot(struct RgDrawStudio *pStudio);
-extern void DisposeRgSelectRobot(RgSelectRobot *pCont);
-extern void RgSelectRobotScreenPos(RgSelectRobot *pCont, float screenPos);
-extern void RgSelectRobotSetMode(RgSelectRobot *pCont, int mode);
-extern void RgSelectRobotSet(RgSelectRobot *pCont, struct RgSelectRobotChoice *selection);
-extern void RgSelectRobotPassTime(RgSelectRobot *pCont, float deltaTime);
-extern void RgSelectRobotDisp(RgSelectRobot *pCont);
+extern RgSelectRobot *x1_CreateRgSelectRobot(struct RgDrawStudio *pStudio);
+extern void x1_DisposeRgSelectRobot(RgSelectRobot *pCont);
+extern void x1_RgSelectRobotScreenPos(RgSelectRobot *pCont, float screenPos);
+extern void x1_RgSelectRobotSetMode(RgSelectRobot *pCont, int mode);
+extern void x1_RgSelectRobotSet(RgSelectRobot *pCont, struct RgSelectRobotChoice *selection);
+extern void x1_RgSelectRobotPassTime(RgSelectRobot *pCont, float deltaTime);
+extern void x1_RgSelectRobotDisp(RgSelectRobot *pCont);
 
 #endif /* INCLUDE_OV12_RG_SELECT_ROBOT_H */

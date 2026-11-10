@@ -52,7 +52,7 @@
 
 /* Declared here: ov10/cgp.c defines CGPCursorMove as void; CardPlayCommandPlay's call sites compile
  * with an int result (measured: the register allocation of the loops after each call changes). */
-extern s32 CGPCursorMove(s32 flag, CardGameWork *work);
+extern s32 x1_CGPCursorMove(s32 flag, CardGameWork *work);
 
 /* Takes the work area untyped and converts it here: reading the member through
  * the caller's own pointer changes loop strength reduction in two of
@@ -63,15 +63,15 @@ static inline CardDefinition *CardDefinitionsFor(void *gameWork) {
 }
 
 static inline CardCursorControl *CardCursorFor(CardGameWork *work) {
-    return &work->cursor;
+    return &work->x1_cursor;
 }
 
 static inline void CardCursorSetSelectionMode(CardGameWork *work, int mode) {
-    work->cursor.selectionMode = mode;
+    work->x1_cursor.selectionMode = mode;
 }
 
 static inline void CardCursorSetSide(CardGameWork *work, int side) {
-    work->cursor.controllingSide = side;
+    work->x1_cursor.controllingSide = side;
 }
 
 static inline int CardCommandStep(CardGameWork *work) {

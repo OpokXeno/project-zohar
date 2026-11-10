@@ -33,111 +33,111 @@ typedef struct RgAnnounceUvRectHalves {
 
 /* Strings used by _InitAnn: texture names, assert expressions and the
  * asset file name. They are defined in the original .rodata. */
-extern const char announceIdHeaderPath[];
+extern const char x1_announceIdHeaderPath[];
 
-extern const char announceRound1PicName[];
-extern const char announceAssertRound1PicNotNil[];
-extern const char announceRound2PicName[];
-extern const char announceAssertRound2PicNotNil[];
-extern const char announceRound3PicName[];
-extern const char announceAssertRound3PicNotNil[];
-extern const char announceReadyPicName[];
-extern const char announceAssertReadyPicNotNil[];
-extern const char announceFightPicName[];
-extern const char announceAssertFightPicNotNil[];
-extern const char announceYouWinPicName[];
-extern const char announceAssertYouWinPicNotNil[];
-extern const char announceYouLosePicName[];
-extern const char announceAssertYouLosePicNotNil[];
-extern const char announceDrawPicName[];
-extern const char announceAssertDrawPicNotNil[];
-extern const char announceTimeOverPicName[];
-extern const char announceAssertTimeOverPicNotNil[];
-extern const char announceGameOverPicName[];
-extern const char announceAssertGameOverPicNotNil[];
-extern const char announceStageClearPicName[];
-extern const char announceAssertStageClearPicNotNil[];
-extern const char announceGameClearPicName[];
-extern const char announceAssertGameClearPicNotNil[];
-extern const char announceContinuePicName[];
-extern const char announceAssertContinuePicNotNil[];
-extern const char announceCount0PicName[];
-extern const char announceAssertCount0PicNotNil[];
-extern const char announceCount1PicName[];
-extern const char announceAssertCount1PicNotNil[];
-extern const char announceCount2PicName[];
-extern const char announceAssertCount2PicNotNil[];
-extern const char announceCount3PicName[];
-extern const char announceAssertCount3PicNotNil[];
-extern const char announceCount4PicName[];
-extern const char announceAssertCount4PicNotNil[];
-extern const char announceCount5PicName[];
-extern const char announceAssertCount5PicNotNil[];
-extern const char announceCount6PicName[];
-extern const char announceAssertCount6PicNotNil[];
-extern const char announceCount7PicName[];
-extern const char announceAssertCount7PicNotNil[];
-extern const char announceCount8PicName[];
-extern const char announceAssertCount8PicNotNil[];
-extern const char announceCount9PicName[];
-extern const char announceAssertCount9PicNotNil[];
-extern const char announceTotalLabelPicName[];
-extern const char announceAssertTotalLabelPicNotNil[];
-extern const char announceTotalValueAPicName[];
-extern const char announceAssertTotalValueAPicNotNil[];
-extern const char announceTotalValueBPicName[];
-extern const char announceAssertTotalValueBPicNotNil[];
-extern const char announceTimePointPicName[];
-extern const char announceAssertTimePointPicNotNil[];
-extern const char announceYouWinSubPicName[];
-extern const char announceAssertYouWinSubPicNotNil[];
-extern const char announceCount0SubPicName[];
-extern const char announceAssertCount0SubPicNotNil[];
-extern const char announceCount1SubPicName[];
-extern const char announceAssertCount1SubPicNotNil[];
-extern const char announceCount2SubPicName[];
-extern const char announceAssertCount2SubPicNotNil[];
-extern const char announceCount3SubPicName[];
-extern const char announceAssertCount3SubPicNotNil[];
-extern const char announceCount4SubPicName[];
-extern const char announceAssertCount4SubPicNotNil[];
-extern const char announceCount5SubPicName[];
-extern const char announceAssertCount5SubPicNotNil[];
-extern const char announceCount6SubPicName[];
-extern const char announceAssertCount6SubPicNotNil[];
-extern const char announceCount7SubPicName[];
-extern const char announceAssertCount7SubPicNotNil[];
-extern const char announcePicNameCount82[];
-extern const char announceAssertPicCount82NotNil[];
-extern const char announcePicNameCount92[];
-extern const char announceAssertPicCount92NotNil[];
-extern const char announcePicNameDraw2[];
-extern const char announceAssertPicDraw2NotNil[];
-extern const char announcePicNameFight2[];
-extern const char announceAssertPicFight2NotNil[];
-extern const char announcePicNameGmcler2[];
-extern const char announceAssertPicGmcler2NotNil[];
-extern const char announcePicNameGmover2[];
-extern const char announceAssertPicGmover2NotNil[];
-extern const char announcePicNameReady2[];
-extern const char announceAssertPicReady2NotNil[];
-extern const char announcePicNameRound12[];
-extern const char announceAssertPicRound12NotNil[];
-extern const char announcePicNameRound22[];
-extern const char announceAssertPicRound22NotNil[];
-extern const char announcePicNameRound32[];
-extern const char announceAssertPicRound32NotNil[];
-extern const char announcePicNameStcler2[];
-extern const char announceAssertPicStcler2NotNil[];
-extern const char announcePicNameTmover2[];
-extern const char announceAssertPicTmover2NotNil[];
-extern const char announcePicNameYoulos2[];
-extern const char announceAssertPicYoulos2NotNil[];
-extern const char announcePicNameCntinu2[];
-extern const char announceAssertPicCntinu2NotNil[];
+extern const char x1_announceRound1PicName[];
+extern const char x1_announceAssertRound1PicNotNil[];
+extern const char x1_announceRound2PicName[];
+extern const char x1_announceAssertRound2PicNotNil[];
+extern const char x1_announceRound3PicName[];
+extern const char x1_announceAssertRound3PicNotNil[];
+extern const char x1_announceReadyPicName[];
+extern const char x1_announceAssertReadyPicNotNil[];
+extern const char x1_announceFightPicName[];
+extern const char x1_announceAssertFightPicNotNil[];
+extern const char x1_announceYouWinPicName[];
+extern const char x1_announceAssertYouWinPicNotNil[];
+extern const char x1_announceYouLosePicName[];
+extern const char x1_announceAssertYouLosePicNotNil[];
+extern const char x1_announceDrawPicName[];
+extern const char x1_announceAssertDrawPicNotNil[];
+extern const char x1_announceTimeOverPicName[];
+extern const char x1_announceAssertTimeOverPicNotNil[];
+extern const char x1_announceGameOverPicName[];
+extern const char x1_announceAssertGameOverPicNotNil[];
+extern const char x1_announceStageClearPicName[];
+extern const char x1_announceAssertStageClearPicNotNil[];
+extern const char x1_announceGameClearPicName[];
+extern const char x1_announceAssertGameClearPicNotNil[];
+extern const char x1_announceContinuePicName[];
+extern const char x1_announceAssertContinuePicNotNil[];
+extern const char x1_announceCount0PicName[];
+extern const char x1_announceAssertCount0PicNotNil[];
+extern const char x1_announceCount1PicName[];
+extern const char x1_announceAssertCount1PicNotNil[];
+extern const char x1_announceCount2PicName[];
+extern const char x1_announceAssertCount2PicNotNil[];
+extern const char x1_announceCount3PicName[];
+extern const char x1_announceAssertCount3PicNotNil[];
+extern const char x1_announceCount4PicName[];
+extern const char x1_announceAssertCount4PicNotNil[];
+extern const char x1_announceCount5PicName[];
+extern const char x1_announceAssertCount5PicNotNil[];
+extern const char x1_announceCount6PicName[];
+extern const char x1_announceAssertCount6PicNotNil[];
+extern const char x1_announceCount7PicName[];
+extern const char x1_announceAssertCount7PicNotNil[];
+extern const char x1_announceCount8PicName[];
+extern const char x1_announceAssertCount8PicNotNil[];
+extern const char x1_announceCount9PicName[];
+extern const char x1_announceAssertCount9PicNotNil[];
+extern const char x1_announceTotalLabelPicName[];
+extern const char x1_announceAssertTotalLabelPicNotNil[];
+extern const char x1_announceTotalValueAPicName[];
+extern const char x1_announceAssertTotalValueAPicNotNil[];
+extern const char x1_announceTotalValueBPicName[];
+extern const char x1_announceAssertTotalValueBPicNotNil[];
+extern const char x1_announceTimePointPicName[];
+extern const char x1_announceAssertTimePointPicNotNil[];
+extern const char x1_announceYouWinSubPicName[];
+extern const char x1_announceAssertYouWinSubPicNotNil[];
+extern const char x1_announceCount0SubPicName[];
+extern const char x1_announceAssertCount0SubPicNotNil[];
+extern const char x1_announceCount1SubPicName[];
+extern const char x1_announceAssertCount1SubPicNotNil[];
+extern const char x1_announceCount2SubPicName[];
+extern const char x1_announceAssertCount2SubPicNotNil[];
+extern const char x1_announceCount3SubPicName[];
+extern const char x1_announceAssertCount3SubPicNotNil[];
+extern const char x1_announceCount4SubPicName[];
+extern const char x1_announceAssertCount4SubPicNotNil[];
+extern const char x1_announceCount5SubPicName[];
+extern const char x1_announceAssertCount5SubPicNotNil[];
+extern const char x1_announceCount6SubPicName[];
+extern const char x1_announceAssertCount6SubPicNotNil[];
+extern const char x1_announceCount7SubPicName[];
+extern const char x1_announceAssertCount7SubPicNotNil[];
+extern const char x1_announcePicNameCount82[];
+extern const char x1_announceAssertPicCount82NotNil[];
+extern const char x1_announcePicNameCount92[];
+extern const char x1_announceAssertPicCount92NotNil[];
+extern const char x1_announcePicNameDraw2[];
+extern const char x1_announceAssertPicDraw2NotNil[];
+extern const char x1_announcePicNameFight2[];
+extern const char x1_announceAssertPicFight2NotNil[];
+extern const char x1_announcePicNameGmcler2[];
+extern const char x1_announceAssertPicGmcler2NotNil[];
+extern const char x1_announcePicNameGmover2[];
+extern const char x1_announceAssertPicGmover2NotNil[];
+extern const char x1_announcePicNameReady2[];
+extern const char x1_announceAssertPicReady2NotNil[];
+extern const char x1_announcePicNameRound12[];
+extern const char x1_announceAssertPicRound12NotNil[];
+extern const char x1_announcePicNameRound22[];
+extern const char x1_announceAssertPicRound22NotNil[];
+extern const char x1_announcePicNameRound32[];
+extern const char x1_announceAssertPicRound32NotNil[];
+extern const char x1_announcePicNameStcler2[];
+extern const char x1_announceAssertPicStcler2NotNil[];
+extern const char x1_announcePicNameTmover2[];
+extern const char x1_announceAssertPicTmover2NotNil[];
+extern const char x1_announcePicNameYoulos2[];
+extern const char x1_announceAssertPicYoulos2NotNil[];
+extern const char x1_announcePicNameCntinu2[];
+extern const char x1_announceAssertPicCntinu2NotNil[];
 
 /* The fixed colour the total line copies before drawing. */
-extern const RgAnnounceColorHalves announceClearPanelColor;
+extern const RgAnnounceColorHalves x1_announceClearPanelColor;
 
 static void _InitAnn(RgAnnounce *pAnn);
 static void _time_disp_title(RgAnnounce *pAnn, int x, int y);
@@ -149,9 +149,9 @@ static void _paint_uvwh(RgAnnounce *pAnn, int index, int x, int y, const RgAnnou
 static void _paint_add(RgAnnounce *pAnn, int index, int x, int y);
 static void _paint_sub(RgAnnounce *pAnn, int index, int x, int y);
 
-const char announceAssertAnnNotNil[] = "pAnn != NIL";
+const char x1_announceAssertAnnNotNil[] = "pAnn != NIL";
 
-const char announceSourcePath[] = "../rg_announce.euc.c";
+const char x1_announceSourcePath[] = "../rg_announce.euc.c";
 
 /*
  * Loads the announcement textures from the add and sub common data, creates
@@ -163,218 +163,218 @@ static void _InitAnn(RgAnnounce *pAnn) {
     RgBxx *subCommon;
 
     if (pAnn == 0) {
-        assert_prog(announceAssertAnnNotNil, announceSourcePath, 76);
+        x1_assert_prog(x1_announceAssertAnnNotNil, x1_announceSourcePath, 76);
     }
-    common = InstanceOfRgBattleCommonData();
-    addedCommon = RgBattleCommonDataAnnounceAdd(common);
-    subCommon = RgBattleCommonDataAnnounceSub(common);
+    common = x1_InstanceOfRgBattleCommonData();
+    addedCommon = x1_RgBattleCommonDataAnnounceAdd(common);
+    subCommon = x1_RgBattleCommonDataAnnounceSub(common);
 
-    pAnn->textures[0] = RgBxxGetPic(addedCommon, announceRound1PicName);
+    pAnn->textures[0] = x1_RgBxxGetPic(addedCommon, x1_announceRound1PicName);
     if (pAnn->textures[0] == 0) {
-        assert_prog(announceAssertRound1PicNotNil, announceIdHeaderPath, 1);
+        x1_assert_prog(x1_announceAssertRound1PicNotNil, x1_announceIdHeaderPath, 1);
     }
-    pAnn->textures[1] = RgBxxGetPic(addedCommon, announceRound2PicName);
+    pAnn->textures[1] = x1_RgBxxGetPic(addedCommon, x1_announceRound2PicName);
     if (pAnn->textures[1] == 0) {
-        assert_prog(announceAssertRound2PicNotNil, announceIdHeaderPath, 2);
+        x1_assert_prog(x1_announceAssertRound2PicNotNil, x1_announceIdHeaderPath, 2);
     }
-    pAnn->textures[2] = RgBxxGetPic(addedCommon, announceRound3PicName);
+    pAnn->textures[2] = x1_RgBxxGetPic(addedCommon, x1_announceRound3PicName);
     if (pAnn->textures[2] == 0) {
-        assert_prog(announceAssertRound3PicNotNil, announceIdHeaderPath, 3);
+        x1_assert_prog(x1_announceAssertRound3PicNotNil, x1_announceIdHeaderPath, 3);
     }
-    pAnn->textures[3] = RgBxxGetPic(addedCommon, announceReadyPicName);
+    pAnn->textures[3] = x1_RgBxxGetPic(addedCommon, x1_announceReadyPicName);
     if (pAnn->textures[3] == 0) {
-        assert_prog(announceAssertReadyPicNotNil, announceIdHeaderPath, 4);
+        x1_assert_prog(x1_announceAssertReadyPicNotNil, x1_announceIdHeaderPath, 4);
     }
-    pAnn->textures[4] = RgBxxGetPic(addedCommon, announceFightPicName);
+    pAnn->textures[4] = x1_RgBxxGetPic(addedCommon, x1_announceFightPicName);
     if (pAnn->textures[4] == 0) {
-        assert_prog(announceAssertFightPicNotNil, announceIdHeaderPath, 5);
+        x1_assert_prog(x1_announceAssertFightPicNotNil, x1_announceIdHeaderPath, 5);
     }
-    pAnn->textures[5] = RgBxxGetPic(addedCommon, announceYouWinPicName);
+    pAnn->textures[5] = x1_RgBxxGetPic(addedCommon, x1_announceYouWinPicName);
     if (pAnn->textures[5] == 0) {
-        assert_prog(announceAssertYouWinPicNotNil, announceIdHeaderPath, 6);
+        x1_assert_prog(x1_announceAssertYouWinPicNotNil, x1_announceIdHeaderPath, 6);
     }
-    pAnn->textures[6] = RgBxxGetPic(addedCommon, announceYouLosePicName);
+    pAnn->textures[6] = x1_RgBxxGetPic(addedCommon, x1_announceYouLosePicName);
     if (pAnn->textures[6] == 0) {
-        assert_prog(announceAssertYouLosePicNotNil, announceIdHeaderPath, 7);
+        x1_assert_prog(x1_announceAssertYouLosePicNotNil, x1_announceIdHeaderPath, 7);
     }
-    pAnn->textures[7] = RgBxxGetPic(addedCommon, announceDrawPicName);
+    pAnn->textures[7] = x1_RgBxxGetPic(addedCommon, x1_announceDrawPicName);
     if (pAnn->textures[7] == 0) {
-        assert_prog(announceAssertDrawPicNotNil, announceIdHeaderPath, 8);
+        x1_assert_prog(x1_announceAssertDrawPicNotNil, x1_announceIdHeaderPath, 8);
     }
-    pAnn->textures[8] = RgBxxGetPic(addedCommon, announceTimeOverPicName);
+    pAnn->textures[8] = x1_RgBxxGetPic(addedCommon, x1_announceTimeOverPicName);
     if (pAnn->textures[8] == 0) {
-        assert_prog(announceAssertTimeOverPicNotNil, announceIdHeaderPath, 9);
+        x1_assert_prog(x1_announceAssertTimeOverPicNotNil, x1_announceIdHeaderPath, 9);
     }
-    pAnn->textures[9] = RgBxxGetPic(addedCommon, announceGameOverPicName);
+    pAnn->textures[9] = x1_RgBxxGetPic(addedCommon, x1_announceGameOverPicName);
     if (pAnn->textures[9] == 0) {
-        assert_prog(announceAssertGameOverPicNotNil, announceIdHeaderPath, 10);
+        x1_assert_prog(x1_announceAssertGameOverPicNotNil, x1_announceIdHeaderPath, 10);
     }
-    pAnn->textures[10] = RgBxxGetPic(addedCommon, announceStageClearPicName);
+    pAnn->textures[10] = x1_RgBxxGetPic(addedCommon, x1_announceStageClearPicName);
     if (pAnn->textures[10] == 0) {
-        assert_prog(announceAssertStageClearPicNotNil, announceIdHeaderPath, 11);
+        x1_assert_prog(x1_announceAssertStageClearPicNotNil, x1_announceIdHeaderPath, 11);
     }
-    pAnn->textures[11] = RgBxxGetPic(addedCommon, announceGameClearPicName);
+    pAnn->textures[11] = x1_RgBxxGetPic(addedCommon, x1_announceGameClearPicName);
     if (pAnn->textures[11] == 0) {
-        assert_prog(announceAssertGameClearPicNotNil, announceIdHeaderPath, 12);
+        x1_assert_prog(x1_announceAssertGameClearPicNotNil, x1_announceIdHeaderPath, 12);
     }
-    pAnn->textures[12] = RgBxxGetPic(addedCommon, announceContinuePicName);
+    pAnn->textures[12] = x1_RgBxxGetPic(addedCommon, x1_announceContinuePicName);
     if (pAnn->textures[12] == 0) {
-        assert_prog(announceAssertContinuePicNotNil, announceIdHeaderPath, 13);
+        x1_assert_prog(x1_announceAssertContinuePicNotNil, x1_announceIdHeaderPath, 13);
     }
-    pAnn->textures[13] = RgBxxGetPic(addedCommon, announceCount0PicName);
+    pAnn->textures[13] = x1_RgBxxGetPic(addedCommon, x1_announceCount0PicName);
     if (pAnn->textures[13] == 0) {
-        assert_prog(announceAssertCount0PicNotNil, announceIdHeaderPath, 14);
+        x1_assert_prog(x1_announceAssertCount0PicNotNil, x1_announceIdHeaderPath, 14);
     }
-    pAnn->textures[14] = RgBxxGetPic(addedCommon, announceCount1PicName);
+    pAnn->textures[14] = x1_RgBxxGetPic(addedCommon, x1_announceCount1PicName);
     if (pAnn->textures[14] == 0) {
-        assert_prog(announceAssertCount1PicNotNil, announceIdHeaderPath, 15);
+        x1_assert_prog(x1_announceAssertCount1PicNotNil, x1_announceIdHeaderPath, 15);
     }
-    pAnn->textures[15] = RgBxxGetPic(addedCommon, announceCount2PicName);
+    pAnn->textures[15] = x1_RgBxxGetPic(addedCommon, x1_announceCount2PicName);
     if (pAnn->textures[15] == 0) {
-        assert_prog(announceAssertCount2PicNotNil, announceIdHeaderPath, 16);
+        x1_assert_prog(x1_announceAssertCount2PicNotNil, x1_announceIdHeaderPath, 16);
     }
-    pAnn->textures[16] = RgBxxGetPic(addedCommon, announceCount3PicName);
+    pAnn->textures[16] = x1_RgBxxGetPic(addedCommon, x1_announceCount3PicName);
     if (pAnn->textures[16] == 0) {
-        assert_prog(announceAssertCount3PicNotNil, announceIdHeaderPath, 17);
+        x1_assert_prog(x1_announceAssertCount3PicNotNil, x1_announceIdHeaderPath, 17);
     }
-    pAnn->textures[17] = RgBxxGetPic(addedCommon, announceCount4PicName);
+    pAnn->textures[17] = x1_RgBxxGetPic(addedCommon, x1_announceCount4PicName);
     if (pAnn->textures[17] == 0) {
-        assert_prog(announceAssertCount4PicNotNil, announceIdHeaderPath, 18);
+        x1_assert_prog(x1_announceAssertCount4PicNotNil, x1_announceIdHeaderPath, 18);
     }
-    pAnn->textures[18] = RgBxxGetPic(addedCommon, announceCount5PicName);
+    pAnn->textures[18] = x1_RgBxxGetPic(addedCommon, x1_announceCount5PicName);
     if (pAnn->textures[18] == 0) {
-        assert_prog(announceAssertCount5PicNotNil, announceIdHeaderPath, 19);
+        x1_assert_prog(x1_announceAssertCount5PicNotNil, x1_announceIdHeaderPath, 19);
     }
-    pAnn->textures[19] = RgBxxGetPic(addedCommon, announceCount6PicName);
+    pAnn->textures[19] = x1_RgBxxGetPic(addedCommon, x1_announceCount6PicName);
     if (pAnn->textures[19] == 0) {
-        assert_prog(announceAssertCount6PicNotNil, announceIdHeaderPath, 20);
+        x1_assert_prog(x1_announceAssertCount6PicNotNil, x1_announceIdHeaderPath, 20);
     }
-    pAnn->textures[20] = RgBxxGetPic(addedCommon, announceCount7PicName);
+    pAnn->textures[20] = x1_RgBxxGetPic(addedCommon, x1_announceCount7PicName);
     if (pAnn->textures[20] == 0) {
-        assert_prog(announceAssertCount7PicNotNil, announceIdHeaderPath, 21);
+        x1_assert_prog(x1_announceAssertCount7PicNotNil, x1_announceIdHeaderPath, 21);
     }
-    pAnn->textures[21] = RgBxxGetPic(addedCommon, announceCount8PicName);
+    pAnn->textures[21] = x1_RgBxxGetPic(addedCommon, x1_announceCount8PicName);
     if (pAnn->textures[21] == 0) {
-        assert_prog(announceAssertCount8PicNotNil, announceIdHeaderPath, 22);
+        x1_assert_prog(x1_announceAssertCount8PicNotNil, x1_announceIdHeaderPath, 22);
     }
-    pAnn->textures[22] = RgBxxGetPic(addedCommon, announceCount9PicName);
+    pAnn->textures[22] = x1_RgBxxGetPic(addedCommon, x1_announceCount9PicName);
     if (pAnn->textures[22] == 0) {
-        assert_prog(announceAssertCount9PicNotNil, announceIdHeaderPath, 23);
+        x1_assert_prog(x1_announceAssertCount9PicNotNil, x1_announceIdHeaderPath, 23);
     }
-    pAnn->textures[23] = RgBxxGetPic(addedCommon, announceTotalLabelPicName);
+    pAnn->textures[23] = x1_RgBxxGetPic(addedCommon, x1_announceTotalLabelPicName);
     if (pAnn->textures[23] == 0) {
-        assert_prog(announceAssertTotalLabelPicNotNil, announceIdHeaderPath, 24);
+        x1_assert_prog(x1_announceAssertTotalLabelPicNotNil, x1_announceIdHeaderPath, 24);
     }
-    pAnn->textures[24] = RgBxxGetPic(addedCommon, announceTotalValueAPicName);
+    pAnn->textures[24] = x1_RgBxxGetPic(addedCommon, x1_announceTotalValueAPicName);
     if (pAnn->textures[24] == 0) {
-        assert_prog(announceAssertTotalValueAPicNotNil, announceIdHeaderPath, 25);
+        x1_assert_prog(x1_announceAssertTotalValueAPicNotNil, x1_announceIdHeaderPath, 25);
     }
-    pAnn->textures[25] = RgBxxGetPic(addedCommon, announceTotalValueBPicName);
+    pAnn->textures[25] = x1_RgBxxGetPic(addedCommon, x1_announceTotalValueBPicName);
     if (pAnn->textures[25] == 0) {
-        assert_prog(announceAssertTotalValueBPicNotNil, announceIdHeaderPath, 26);
+        x1_assert_prog(x1_announceAssertTotalValueBPicNotNil, x1_announceIdHeaderPath, 26);
     }
-    pAnn->textures[26] = RgBxxGetPic(addedCommon, announceTimePointPicName);
+    pAnn->textures[26] = x1_RgBxxGetPic(addedCommon, x1_announceTimePointPicName);
     if (pAnn->textures[26] == 0) {
-        assert_prog(announceAssertTimePointPicNotNil, announceIdHeaderPath, 27);
+        x1_assert_prog(x1_announceAssertTimePointPicNotNil, x1_announceIdHeaderPath, 27);
     }
 
     /* Textures 27 to 49 come from the sub common data. */
-    pAnn->textures[27] = RgBxxGetPic(subCommon, announceYouWinSubPicName);
+    pAnn->textures[27] = x1_RgBxxGetPic(subCommon, x1_announceYouWinSubPicName);
     if (pAnn->textures[27] == 0) {
-        assert_prog(announceAssertYouWinSubPicNotNil, announceIdHeaderPath, 29);
+        x1_assert_prog(x1_announceAssertYouWinSubPicNotNil, x1_announceIdHeaderPath, 29);
     }
-    pAnn->textures[28] = RgBxxGetPic(subCommon, announceCount0SubPicName);
+    pAnn->textures[28] = x1_RgBxxGetPic(subCommon, x1_announceCount0SubPicName);
     if (pAnn->textures[28] == 0) {
-        assert_prog(announceAssertCount0SubPicNotNil, announceIdHeaderPath, 30);
+        x1_assert_prog(x1_announceAssertCount0SubPicNotNil, x1_announceIdHeaderPath, 30);
     }
-    pAnn->textures[29] = RgBxxGetPic(subCommon, announceCount1SubPicName);
+    pAnn->textures[29] = x1_RgBxxGetPic(subCommon, x1_announceCount1SubPicName);
     if (pAnn->textures[29] == 0) {
-        assert_prog(announceAssertCount1SubPicNotNil, announceIdHeaderPath, 31);
+        x1_assert_prog(x1_announceAssertCount1SubPicNotNil, x1_announceIdHeaderPath, 31);
     }
-    pAnn->textures[30] = RgBxxGetPic(subCommon, announceCount2SubPicName);
+    pAnn->textures[30] = x1_RgBxxGetPic(subCommon, x1_announceCount2SubPicName);
     if (pAnn->textures[30] == 0) {
-        assert_prog(announceAssertCount2SubPicNotNil, announceIdHeaderPath, 32);
+        x1_assert_prog(x1_announceAssertCount2SubPicNotNil, x1_announceIdHeaderPath, 32);
     }
-    pAnn->textures[31] = RgBxxGetPic(subCommon, announceCount3SubPicName);
+    pAnn->textures[31] = x1_RgBxxGetPic(subCommon, x1_announceCount3SubPicName);
     if (pAnn->textures[31] == 0) {
-        assert_prog(announceAssertCount3SubPicNotNil, announceIdHeaderPath, 33);
+        x1_assert_prog(x1_announceAssertCount3SubPicNotNil, x1_announceIdHeaderPath, 33);
     }
-    pAnn->textures[32] = RgBxxGetPic(subCommon, announceCount4SubPicName);
+    pAnn->textures[32] = x1_RgBxxGetPic(subCommon, x1_announceCount4SubPicName);
     if (pAnn->textures[32] == 0) {
-        assert_prog(announceAssertCount4SubPicNotNil, announceIdHeaderPath, 34);
+        x1_assert_prog(x1_announceAssertCount4SubPicNotNil, x1_announceIdHeaderPath, 34);
     }
-    pAnn->textures[33] = RgBxxGetPic(subCommon, announceCount5SubPicName);
+    pAnn->textures[33] = x1_RgBxxGetPic(subCommon, x1_announceCount5SubPicName);
     if (pAnn->textures[33] == 0) {
-        assert_prog(announceAssertCount5SubPicNotNil, announceIdHeaderPath, 35);
+        x1_assert_prog(x1_announceAssertCount5SubPicNotNil, x1_announceIdHeaderPath, 35);
     }
-    pAnn->textures[34] = RgBxxGetPic(subCommon, announceCount6SubPicName);
+    pAnn->textures[34] = x1_RgBxxGetPic(subCommon, x1_announceCount6SubPicName);
     if (pAnn->textures[34] == 0) {
-        assert_prog(announceAssertCount6SubPicNotNil, announceIdHeaderPath, 36);
+        x1_assert_prog(x1_announceAssertCount6SubPicNotNil, x1_announceIdHeaderPath, 36);
     }
-    pAnn->textures[35] = RgBxxGetPic(subCommon, announceCount7SubPicName);
+    pAnn->textures[35] = x1_RgBxxGetPic(subCommon, x1_announceCount7SubPicName);
     if (pAnn->textures[35] == 0) {
-        assert_prog(announceAssertCount7SubPicNotNil, announceIdHeaderPath, 37);
+        x1_assert_prog(x1_announceAssertCount7SubPicNotNil, x1_announceIdHeaderPath, 37);
     }
-    pAnn->textures[36] = RgBxxGetPic(subCommon, announcePicNameCount82);
+    pAnn->textures[36] = x1_RgBxxGetPic(subCommon, x1_announcePicNameCount82);
     if (pAnn->textures[36] == 0) {
-        assert_prog(announceAssertPicCount82NotNil, announceIdHeaderPath, 38);
+        x1_assert_prog(x1_announceAssertPicCount82NotNil, x1_announceIdHeaderPath, 38);
     }
-    pAnn->textures[37] = RgBxxGetPic(subCommon, announcePicNameCount92);
+    pAnn->textures[37] = x1_RgBxxGetPic(subCommon, x1_announcePicNameCount92);
     if (pAnn->textures[37] == 0) {
-        assert_prog(announceAssertPicCount92NotNil, announceIdHeaderPath, 39);
+        x1_assert_prog(x1_announceAssertPicCount92NotNil, x1_announceIdHeaderPath, 39);
     }
-    pAnn->textures[38] = RgBxxGetPic(subCommon, announcePicNameDraw2);
+    pAnn->textures[38] = x1_RgBxxGetPic(subCommon, x1_announcePicNameDraw2);
     if (pAnn->textures[38] == 0) {
-        assert_prog(announceAssertPicDraw2NotNil, announceIdHeaderPath, 40);
+        x1_assert_prog(x1_announceAssertPicDraw2NotNil, x1_announceIdHeaderPath, 40);
     }
-    pAnn->textures[39] = RgBxxGetPic(subCommon, announcePicNameFight2);
+    pAnn->textures[39] = x1_RgBxxGetPic(subCommon, x1_announcePicNameFight2);
     if (pAnn->textures[39] == 0) {
-        assert_prog(announceAssertPicFight2NotNil, announceIdHeaderPath, 41);
+        x1_assert_prog(x1_announceAssertPicFight2NotNil, x1_announceIdHeaderPath, 41);
     }
-    pAnn->textures[40] = RgBxxGetPic(subCommon, announcePicNameGmcler2);
+    pAnn->textures[40] = x1_RgBxxGetPic(subCommon, x1_announcePicNameGmcler2);
     if (pAnn->textures[40] == 0) {
-        assert_prog(announceAssertPicGmcler2NotNil, announceIdHeaderPath, 42);
+        x1_assert_prog(x1_announceAssertPicGmcler2NotNil, x1_announceIdHeaderPath, 42);
     }
-    pAnn->textures[41] = RgBxxGetPic(subCommon, announcePicNameGmover2);
+    pAnn->textures[41] = x1_RgBxxGetPic(subCommon, x1_announcePicNameGmover2);
     if (pAnn->textures[41] == 0) {
-        assert_prog(announceAssertPicGmover2NotNil, announceIdHeaderPath, 43);
+        x1_assert_prog(x1_announceAssertPicGmover2NotNil, x1_announceIdHeaderPath, 43);
     }
-    pAnn->textures[42] = RgBxxGetPic(subCommon, announcePicNameReady2);
+    pAnn->textures[42] = x1_RgBxxGetPic(subCommon, x1_announcePicNameReady2);
     if (pAnn->textures[42] == 0) {
-        assert_prog(announceAssertPicReady2NotNil, announceIdHeaderPath, 44);
+        x1_assert_prog(x1_announceAssertPicReady2NotNil, x1_announceIdHeaderPath, 44);
     }
-    pAnn->textures[43] = RgBxxGetPic(subCommon, announcePicNameRound12);
+    pAnn->textures[43] = x1_RgBxxGetPic(subCommon, x1_announcePicNameRound12);
     if (pAnn->textures[43] == 0) {
-        assert_prog(announceAssertPicRound12NotNil, announceIdHeaderPath, 45);
+        x1_assert_prog(x1_announceAssertPicRound12NotNil, x1_announceIdHeaderPath, 45);
     }
-    pAnn->textures[44] = RgBxxGetPic(subCommon, announcePicNameRound22);
+    pAnn->textures[44] = x1_RgBxxGetPic(subCommon, x1_announcePicNameRound22);
     if (pAnn->textures[44] == 0) {
-        assert_prog(announceAssertPicRound22NotNil, announceIdHeaderPath, 46);
+        x1_assert_prog(x1_announceAssertPicRound22NotNil, x1_announceIdHeaderPath, 46);
     }
-    pAnn->textures[45] = RgBxxGetPic(subCommon, announcePicNameRound32);
+    pAnn->textures[45] = x1_RgBxxGetPic(subCommon, x1_announcePicNameRound32);
     if (pAnn->textures[45] == 0) {
-        assert_prog(announceAssertPicRound32NotNil, announceIdHeaderPath, 47);
+        x1_assert_prog(x1_announceAssertPicRound32NotNil, x1_announceIdHeaderPath, 47);
     }
-    pAnn->textures[46] = RgBxxGetPic(subCommon, announcePicNameStcler2);
+    pAnn->textures[46] = x1_RgBxxGetPic(subCommon, x1_announcePicNameStcler2);
     if (pAnn->textures[46] == 0) {
-        assert_prog(announceAssertPicStcler2NotNil, announceIdHeaderPath, 48);
+        x1_assert_prog(x1_announceAssertPicStcler2NotNil, x1_announceIdHeaderPath, 48);
     }
-    pAnn->textures[47] = RgBxxGetPic(subCommon, announcePicNameTmover2);
+    pAnn->textures[47] = x1_RgBxxGetPic(subCommon, x1_announcePicNameTmover2);
     if (pAnn->textures[47] == 0) {
-        assert_prog(announceAssertPicTmover2NotNil, announceIdHeaderPath, 49);
+        x1_assert_prog(x1_announceAssertPicTmover2NotNil, x1_announceIdHeaderPath, 49);
     }
-    pAnn->textures[48] = RgBxxGetPic(subCommon, announcePicNameYoulos2);
+    pAnn->textures[48] = x1_RgBxxGetPic(subCommon, x1_announcePicNameYoulos2);
     if (pAnn->textures[48] == 0) {
-        assert_prog(announceAssertPicYoulos2NotNil, announceIdHeaderPath, 50);
+        x1_assert_prog(x1_announceAssertPicYoulos2NotNil, x1_announceIdHeaderPath, 50);
     }
-    pAnn->textures[49] = RgBxxGetPic(subCommon, announcePicNameCntinu2);
+    pAnn->textures[49] = x1_RgBxxGetPic(subCommon, x1_announcePicNameCntinu2);
     if (pAnn->textures[49] == 0) {
-        assert_prog(announceAssertPicCntinu2NotNil, announceIdHeaderPath, 51);
+        x1_assert_prog(x1_announceAssertPicCntinu2NotNil, x1_announceIdHeaderPath, 51);
     }
 
     pAnn->timer = RG_ANNOUNCE_TIMER_INFINITE;
-    pAnn->paint = CreateXrgPaint2D_sub(announceSourcePath, 91);
-    XrgPaint2DSetDrawPrio(pAnn->paint, 5);
+    pAnn->paint = x1_CreateXrgPaint2D_sub(x1_announceSourcePath, 91);
+    x1_XrgPaint2DSetDrawPrio(pAnn->paint, 5);
     pAnn->drawFunc = 0;
     pAnn->pendingDispY = RG_ANNOUNCE_DISP_Y_DEFAULT;
     pAnn->dispY = RG_ANNOUNCE_DISP_Y_DEFAULT;
@@ -384,34 +384,34 @@ static void _InitAnn(RgAnnounce *pAnn) {
 
 static void _DestructAnn(RgAnnounce *pAnn) {
     if (pAnn == 0) {
-        assert_prog(announceAssertAnnNotNil, announceSourcePath, 102);
+        x1_assert_prog(x1_announceAssertAnnNotNil, x1_announceSourcePath, 102);
     }
-    DisposeXrgPaint2D_sub(pAnn->paint, announceSourcePath, 103);
+    x1_DisposeXrgPaint2D_sub(pAnn->paint, x1_announceSourcePath, 103);
 }
 
-RgAnnounce *CreateRgAnnounce(void) {
+RgAnnounce *x1_CreateRgAnnounce(void) {
     RgAnnounce *pAnn;
 
-    pAnn = RgHeapAlloc(InstanceOfRgHeap(), RG_ANNOUNCE_SIZE, announceSourcePath, 110);
+    pAnn = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), RG_ANNOUNCE_SIZE, x1_announceSourcePath, 110);
     _InitAnn(pAnn);
     return pAnn;
 }
 
-void DisposeRgAnnounce(RgAnnounce *pAnn) {
+void x1_DisposeRgAnnounce(RgAnnounce *pAnn) {
     if (pAnn == 0) {
-        assert_prog(announceAssertAnnNotNil, announceSourcePath, 118);
+        x1_assert_prog(x1_announceAssertAnnNotNil, x1_announceSourcePath, 118);
     }
     _DestructAnn(pAnn);
-    RgHeapFree(InstanceOfRgHeap(), pAnn, announceSourcePath, 120);
+    x1_RgHeapFree(x1_InstanceOfRgHeap(), pAnn, x1_announceSourcePath, 120);
 }
 
 /*
  * Counts the timer down by deltaTime and clears the draw function when it runs
  * out. An infinite timer does not count.
  */
-void RgAnnouncePassTime(RgAnnounce *pAnn, float deltaTime) {
+void x1_RgAnnouncePassTime(RgAnnounce *pAnn, float deltaTime) {
     if (pAnn == 0) {
-        assert_prog(announceAssertAnnNotNil, announceSourcePath, 129);
+        x1_assert_prog(x1_announceAssertAnnNotNil, x1_announceSourcePath, 129);
     }
     if (pAnn->timer != RG_ANNOUNCE_TIMER_INFINITE) {
         pAnn->timer -= deltaTime;
@@ -426,14 +426,14 @@ void RgAnnouncePassTime(RgAnnounce *pAnn, float deltaTime) {
  * Draws the announcement: its draw function, then the stage-clear or game-clear
  * panel when one is active, and flushes the paint object.
  */
-void RgAnnounceDisp(RgAnnounce *pAnn) {
+void x1_RgAnnounceDisp(RgAnnounce *pAnn) {
     unsigned int totalTime;
     float totalDamage;
     unsigned int i;
     int y;
 
     if (pAnn == 0) {
-        assert_prog(announceAssertAnnNotNil, announceSourcePath, 154);
+        x1_assert_prog(x1_announceAssertAnnNotNil, x1_announceSourcePath, 154);
     }
     if (pAnn->drawFunc != 0) {
         pAnn->drawFunc(pAnn);
@@ -461,9 +461,9 @@ void RgAnnounceDisp(RgAnnounce *pAnn) {
             }
         }
         color.a = alpha;
-        XrgPaint2DColor(paint, &color);
-        XrgPaint2DAlpha(paint, XRG_PAINT2D_BLEND_LINEAR);
-        XrgPaint2DDrawXYWH(paint, 0, 0, 218, RG_ANNOUNCE_SCREEN_WIDTH, 128);
+        x1_XrgPaint2DColor(paint, &color);
+        x1_XrgPaint2DAlpha(paint, XRG_PAINT2D_BLEND_LINEAR);
+        x1_XrgPaint2DDrawXYWH(paint, 0, 0, 218, RG_ANNOUNCE_SCREEN_WIDTH, 128);
         if (color.a >= RG_ANNOUNCE_CLEAR_PANEL_ALPHA) {
             _time_disp_title(pAnn, 0, 232);
             _time_disp(pAnn, 0, 263, pAnn->stageClearTime);
@@ -497,11 +497,11 @@ void RgAnnounceDisp(RgAnnounce *pAnn) {
             }
         }
         color.a = alpha;
-        XrgPaint2DColor(paint, &color);
-        XrgPaint2DAlpha(paint, XRG_PAINT2D_BLEND_LINEAR);
-        XrgPaint2DDrawXYWH(paint, 0, 0, 200, RG_ANNOUNCE_SCREEN_WIDTH, 150);
+        x1_XrgPaint2DColor(paint, &color);
+        x1_XrgPaint2DAlpha(paint, XRG_PAINT2D_BLEND_LINEAR);
+        x1_XrgPaint2DDrawXYWH(paint, 0, 0, 200, RG_ANNOUNCE_SCREEN_WIDTH, 150);
         if (color.a >= RG_ANNOUNCE_CLEAR_PANEL_ALPHA) {
-            fixedColor = announceClearPanelColor;
+            fixedColor = x1_announceClearPanelColor;
             i = 0;
             _time_disp_title(pAnn, -128, 202);
             _damage_disp_title(pAnn, 128, 206);
@@ -515,9 +515,9 @@ void RgAnnounceDisp(RgAnnounce *pAnn) {
                     i++;
                 } while (i < pAnn->m_uStage);
             }
-            XrgPaint2DAlpha(paint, XRG_PAINT2D_BLEND_LINEAR);
-            XrgPaint2DColor(paint, &fixedColor.rgba);
-            XrgPaint2DDrawXYWH(paint, 0, 0, 316, RG_ANNOUNCE_SCREEN_WIDTH, 1);
+            x1_XrgPaint2DAlpha(paint, XRG_PAINT2D_BLEND_LINEAR);
+            x1_XrgPaint2DColor(paint, &fixedColor.rgba);
+            x1_XrgPaint2DDrawXYWH(paint, 0, 0, 316, RG_ANNOUNCE_SCREEN_WIDTH, 1);
             _time_disp(pAnn, -128, 322, totalTime);
             _damage_disp(pAnn, 128, 322, totalDamage);
         }
@@ -526,16 +526,16 @@ void RgAnnounceDisp(RgAnnounce *pAnn) {
 }
 
 /* UV rectangles of the time title and the damage title, read by their draw functions. */
-const RgAnnounceUvRectHalves announceTimeTitleUvRect = {0, 0x0000001800000200LL};
+const RgAnnounceUvRectHalves x1_announceTimeTitleUvRect = {0, 0x0000001800000200LL};
 
-const RgAnnounceUvRectHalves announceDamageTitleUvRect = {0x0000003800000000LL, 0x0000001200000200LL};
+const RgAnnounceUvRectHalves x1_announceDamageTitleUvRect = {0x0000003800000000LL, 0x0000001200000200LL};
 
 static void _time_disp_title(RgAnnounce *pAnn, int x, int y) {
     RgAnnounceUvRectHalves rect;
 
-    rect.uvSize = announceTimeTitleUvRect.uvSize;
-    rect.uvOffset = announceTimeTitleUvRect.uvOffset;
-    XrgPaint2DAlpha(pAnn->paint, XRG_PAINT2D_BLEND_ADD);
+    rect.uvSize = x1_announceTimeTitleUvRect.uvSize;
+    rect.uvOffset = x1_announceTimeTitleUvRect.uvOffset;
+    x1_XrgPaint2DAlpha(pAnn->paint, XRG_PAINT2D_BLEND_ADD);
     _paint_uvwh(pAnn, RG_ANNOUNCE_TEX_TITLE_BAR, x, y, (const RgAnnounceUvRect *)&rect);
 }
 
@@ -549,34 +549,34 @@ static void _time_disp(RgAnnounce *pAnn, int x, int y, unsigned int time) {
     char text[16];
 
     paint = pAnn->paint;
-    font = RgBattleCommonDataAnnounceFont(InstanceOfRgBattleCommonData());
+    font = x1_RgBattleCommonDataAnnounceFont(x1_InstanceOfRgBattleCommonData());
     minutes = (time / 60000) % 10;
     text[0] = '0' + minutes;
     text[1] = '0' + (time / 6000) % 10;
     text[2] = '\0';
-    RgFontStr(paint, font, text, x + 227, y, 0);
+    x1_RgFontStr(paint, font, text, x + 227, y, 0);
     rest = time % 6000;
     text[0] = '0' + (rest / 1000u) % 10u;
     text[1] = '0' + (rest / 100u) % 10u;
-    RgFontStr(paint, font, text, x + 256, y, 0);
+    x1_RgFontStr(paint, font, text, x + 256, y, 0);
     centiseconds = rest % 100;
     text[0] = '0' + (centiseconds / 10) % 10;
     text[1] = '0' + centiseconds % 10;
-    RgFontStr(paint, font, text, x + 290, y, 0);
+    x1_RgFontStr(paint, font, text, x + 290, y, 0);
     _paint_add(pAnn, RG_ANNOUNCE_TEX_TIME_LABEL, x, y - 8);
 }
 
 static void _damage_disp_title(RgAnnounce *pAnn, int x, int y) {
     RgAnnounceUvRectHalves rect;
 
-    rect.uvSize = announceDamageTitleUvRect.uvSize;
-    rect.uvOffset = announceDamageTitleUvRect.uvOffset;
-    XrgPaint2DAlpha(pAnn->paint, XRG_PAINT2D_BLEND_ADD);
+    rect.uvSize = x1_announceDamageTitleUvRect.uvSize;
+    rect.uvOffset = x1_announceDamageTitleUvRect.uvOffset;
+    x1_XrgPaint2DAlpha(pAnn->paint, XRG_PAINT2D_BLEND_ADD);
     _paint_uvwh(pAnn, RG_ANNOUNCE_TEX_TITLE_BAR, x, y, (const RgAnnounceUvRect *)&rect);
 }
 
 /* Format of the damage value. */
-const char announceDamageFormat[] = "%d";
+const char x1_announceDamageFormat[] = "%d";
 
 /* Draws the damage, rounded down, at x, y, with its label. */
 static void _damage_disp(RgAnnounce *pAnn, int x, int y, float damage) {
@@ -586,10 +586,10 @@ static void _damage_disp(RgAnnounce *pAnn, int x, int y, float damage) {
     char damageText[32];
 
     paint = pAnn->paint;
-    font = RgBattleCommonDataAnnounceFont(InstanceOfRgBattleCommonData());
+    font = x1_RgBattleCommonDataAnnounceFont(x1_InstanceOfRgBattleCommonData());
     damageValue = (unsigned int)floorf(damage);
-    sprintf(damageText, announceDamageFormat, damageValue);
-    RgFontStr(paint, font, damageText, x + 0x11F, y, 1);
+    sprintf(damageText, x1_announceDamageFormat, damageValue);
+    x1_RgFontStr(paint, font, damageText, x + 0x11F, y, 1);
     _paint_add(pAnn, RG_ANNOUNCE_TEX_DAMAGE_LABEL, x, y - 0x10);
 }
 
@@ -670,9 +670,9 @@ static void _you_lose_you_win(RgAnnounce *pAnn) {
 /* Draws texture at x, y with the given blend mode, if it is not null. */
 static void _paint(XrgPaint2D *paint, struct RgBxxPic *texture, int blend, int x, int y) {
     if (texture != 0) {
-        XrgPaint2DUseTexture(paint, texture);
-        XrgPaint2DAlpha(paint, blend);
-        XrgPaint2DDrawXYWH(paint, XRG_PAINT2D_MODE_USE_PIC_SIZE, x, y, 0, 0);
+        x1_XrgPaint2DUseTexture(paint, texture);
+        x1_XrgPaint2DAlpha(paint, blend);
+        x1_XrgPaint2DDrawXYWH(paint, XRG_PAINT2D_MODE_USE_PIC_SIZE, x, y, 0, 0);
     }
 }
 
@@ -680,10 +680,10 @@ static void _paint(XrgPaint2D *paint, struct RgBxxPic *texture, int blend, int x
 static void _paint_uvwh(RgAnnounce *pAnn, int index, int x, int y, const RgAnnounceUvRect *rect) {
     XrgPaint2D *paint = pAnn->paint;
 
-    XrgPaint2DUseTexture(paint, pAnn->textures[index]);
-    XrgPaint2DSetUVOffset(paint, rect->u, rect->v);
-    XrgPaint2DSetUVSize(paint, rect->w, rect->h);
-    XrgPaint2DDrawXYWH(paint, 0, x, y, rect->w, rect->h);
+    x1_XrgPaint2DUseTexture(paint, pAnn->textures[index]);
+    x1_XrgPaint2DSetUVOffset(paint, rect->u, rect->v);
+    x1_XrgPaint2DSetUVSize(paint, rect->w, rect->h);
+    x1_XrgPaint2DDrawXYWH(paint, 0, x, y, rect->w, rect->h);
 }
 
 static void _paint_lin(RgAnnounce *pAnn, int index, int x, int y) {
@@ -699,19 +699,19 @@ static void _paint_sub(RgAnnounce *pAnn, int index, int x, int y) {
 }
 
 static void _paint_flush(RgAnnounce *pAnn) {
-    XrgPaint2DFlush(pAnn->paint);
+    x1_XrgPaint2DFlush(pAnn->paint);
 }
 
 /*
  * Selects the announcement drawn for kind; an out-of-range kind draws nothing.
  * The pending vertical position becomes the current one.
  */
-void RgAnnounceDispInit(RgAnnounce *pAnn, int kind) {
+void x1_RgAnnounceDispInit(RgAnnounce *pAnn, int kind) {
     static RgAnnounceDrawFunc s_apFuncs[RG_ANNOUNCE_DRAW_KIND_COUNT] = {
         _round1, _round2,   _round3,   _ready,      _fight,     _youwin,           _youlose,
         _draw,   _gameover, _timeover, _stageclear, _gameclear, _you_win_you_lose, _you_lose_you_win};
     if (pAnn == 0) {
-        assert_prog(announceAssertAnnNotNil, announceSourcePath, 466);
+        x1_assert_prog(x1_announceAssertAnnNotNil, x1_announceSourcePath, 466);
     }
     if ((unsigned int)kind < RG_ANNOUNCE_DRAW_KIND_COUNT) {
         pAnn->timer = RG_ANNOUNCE_TIMER_INFINITE;
@@ -724,25 +724,25 @@ void RgAnnounceDispInit(RgAnnounce *pAnn, int kind) {
 }
 
 /* Selects the announcement as RgAnnounceDispInit does, and sets its timer to duration when one was chosen. */
-void RgAnnounceDispInitTime(RgAnnounce *pAnn, int kind, float duration) {
-    RgAnnounceDispInit(pAnn, kind);
+void x1_RgAnnounceDispInitTime(RgAnnounce *pAnn, int kind, float duration) {
+    x1_RgAnnounceDispInit(pAnn, kind);
     if (pAnn->drawFunc != 0) {
         pAnn->timer = duration;
     }
 }
 
-void RgAnnounceDispOff(RgAnnounce *pAnn) {
+void x1_RgAnnounceDispOff(RgAnnounce *pAnn) {
     if (pAnn == 0) {
-        assert_prog(announceAssertAnnNotNil, announceSourcePath, 493);
+        x1_assert_prog(x1_announceAssertAnnNotNil, x1_announceSourcePath, 493);
     }
     pAnn->drawFunc = 0;
     pAnn->stageClearActive = 0;
 }
 
 /* Starts the stage-clear panel with the stage time and damage, and clears the game-clear panel. */
-void RgAnnounceSetStageClear(RgAnnounce *pAnn, int time, float damage) {
+void x1_RgAnnounceSetStageClear(RgAnnounce *pAnn, int time, float damage) {
     if (pAnn == 0) {
-        assert_prog(announceAssertAnnNotNil, announceSourcePath, 505);
+        x1_assert_prog(x1_announceAssertAnnNotNil, x1_announceSourcePath, 505);
     }
     pAnn->stageClearTime = time;
     pAnn->stageClearDamage = damage;
@@ -751,21 +751,21 @@ void RgAnnounceSetStageClear(RgAnnounce *pAnn, int time, float damage) {
     pAnn->stageClearTick = 0;
 }
 
-const char announceAssertStageInTotalTimeRange[72] =
+const char x1_announceAssertStageInTotalTimeRange[72] =
     "uStage < sizeof(pAnn->m_auTotalTime) / sizeof(pAnn->m_auTotalTime[0])";
 
 /*
  * Copies the times and damages of the first uStage stages and starts the
  * game-clear panel.
  */
-void RgAnnounceSetGameClear(RgAnnounce *pAnn, const unsigned int *auTime, const float *afDamage, unsigned int uStage) {
+void x1_RgAnnounceSetGameClear(RgAnnounce *pAnn, const unsigned int *auTime, const float *afDamage, unsigned int uStage) {
     unsigned int i;
 
     if (pAnn == 0) {
-        assert_prog(announceAssertAnnNotNil, announceSourcePath, 521);
+        x1_assert_prog(x1_announceAssertAnnNotNil, x1_announceSourcePath, 521);
     }
     if (uStage >= RG_ANNOUNCE_GAMECLEAR_MAX) {
-        assert_prog(announceAssertStageInTotalTimeRange, announceSourcePath, 522);
+        x1_assert_prog(x1_announceAssertStageInTotalTimeRange, x1_announceSourcePath, 522);
     }
     for (i = 0; i < uStage; i++) {
         pAnn->m_auTotalTime[i] = auTime[i];
@@ -777,206 +777,206 @@ void RgAnnounceSetGameClear(RgAnnounce *pAnn, const unsigned int *auTime, const 
     pAnn->stageClearTick = 0;
 }
 
-const char announceRound1PicName[16] = "round1_1";
+const char x1_announceRound1PicName[16] = "round1_1";
 
-const char announceAssertRound1PicNotNil[40] = "pAnn->m_apPics[ID_round1_1] != NIL";
+const char x1_announceAssertRound1PicNotNil[40] = "pAnn->m_apPics[ID_round1_1] != NIL";
 
-const char announceIdHeaderPath[24] = "../rg_announce_id.h";
+const char x1_announceIdHeaderPath[24] = "../rg_announce_id.h";
 
-const char announceRound2PicName[16] = "round2_1";
+const char x1_announceRound2PicName[16] = "round2_1";
 
-const char announceAssertRound2PicNotNil[40] = "pAnn->m_apPics[ID_round2_1] != NIL";
+const char x1_announceAssertRound2PicNotNil[40] = "pAnn->m_apPics[ID_round2_1] != NIL";
 
-const char announceRound3PicName[16] = "round3_1";
+const char x1_announceRound3PicName[16] = "round3_1";
 
-const char announceAssertRound3PicNotNil[40] = "pAnn->m_apPics[ID_round3_1] != NIL";
+const char x1_announceAssertRound3PicNotNil[40] = "pAnn->m_apPics[ID_round3_1] != NIL";
 
-const char announceReadyPicName[8] = "ready_1";
+const char x1_announceReadyPicName[8] = "ready_1";
 
-const char announceAssertReadyPicNotNil[40] = "pAnn->m_apPics[ID_ready_1] != NIL";
+const char x1_announceAssertReadyPicNotNil[40] = "pAnn->m_apPics[ID_ready_1] != NIL";
 
-const char announceFightPicName[8] = "fight_1";
+const char x1_announceFightPicName[8] = "fight_1";
 
-const char announceAssertFightPicNotNil[40] = "pAnn->m_apPics[ID_fight_1] != NIL";
+const char x1_announceAssertFightPicNotNil[40] = "pAnn->m_apPics[ID_fight_1] != NIL";
 
-const char announceYouWinPicName[16] = "youwin_1";
+const char x1_announceYouWinPicName[16] = "youwin_1";
 
-const char announceAssertYouWinPicNotNil[40] = "pAnn->m_apPics[ID_youwin_1] != NIL";
+const char x1_announceAssertYouWinPicNotNil[40] = "pAnn->m_apPics[ID_youwin_1] != NIL";
 
-const char announceYouLosePicName[16] = "youlos_1";
+const char x1_announceYouLosePicName[16] = "youlos_1";
 
-const char announceAssertYouLosePicNotNil[40] = "pAnn->m_apPics[ID_youlos_1] != NIL";
+const char x1_announceAssertYouLosePicNotNil[40] = "pAnn->m_apPics[ID_youlos_1] != NIL";
 
-const char announceDrawPicName[8] = "draw_1";
+const char x1_announceDrawPicName[8] = "draw_1";
 
-const char announceAssertDrawPicNotNil[40] = "pAnn->m_apPics[ID_draw_1] != NIL";
+const char x1_announceAssertDrawPicNotNil[40] = "pAnn->m_apPics[ID_draw_1] != NIL";
 
-const char announceTimeOverPicName[16] = "tmover_1";
+const char x1_announceTimeOverPicName[16] = "tmover_1";
 
-const char announceAssertTimeOverPicNotNil[40] = "pAnn->m_apPics[ID_tmover_1] != NIL";
+const char x1_announceAssertTimeOverPicNotNil[40] = "pAnn->m_apPics[ID_tmover_1] != NIL";
 
-const char announceGameOverPicName[16] = "gmover_1";
+const char x1_announceGameOverPicName[16] = "gmover_1";
 
-const char announceAssertGameOverPicNotNil[40] = "pAnn->m_apPics[ID_gmover_1] != NIL";
+const char x1_announceAssertGameOverPicNotNil[40] = "pAnn->m_apPics[ID_gmover_1] != NIL";
 
-const char announceStageClearPicName[16] = "stcler_1";
+const char x1_announceStageClearPicName[16] = "stcler_1";
 
-const char announceAssertStageClearPicNotNil[40] = "pAnn->m_apPics[ID_stcler_1] != NIL";
+const char x1_announceAssertStageClearPicNotNil[40] = "pAnn->m_apPics[ID_stcler_1] != NIL";
 
-const char announceGameClearPicName[16] = "gmcler_1";
+const char x1_announceGameClearPicName[16] = "gmcler_1";
 
-const char announceAssertGameClearPicNotNil[40] = "pAnn->m_apPics[ID_gmcler_1] != NIL";
+const char x1_announceAssertGameClearPicNotNil[40] = "pAnn->m_apPics[ID_gmcler_1] != NIL";
 
-const char announceContinuePicName[16] = "cntinu_1";
+const char x1_announceContinuePicName[16] = "cntinu_1";
 
-const char announceAssertContinuePicNotNil[40] = "pAnn->m_apPics[ID_cntinu_1] != NIL";
+const char x1_announceAssertContinuePicNotNil[40] = "pAnn->m_apPics[ID_cntinu_1] != NIL";
 
-const char announceCount0PicName[16] = "count0_1";
+const char x1_announceCount0PicName[16] = "count0_1";
 
-const char announceAssertCount0PicNotNil[40] = "pAnn->m_apPics[ID_count0_1] != NIL";
+const char x1_announceAssertCount0PicNotNil[40] = "pAnn->m_apPics[ID_count0_1] != NIL";
 
-const char announceCount1PicName[16] = "count1_1";
+const char x1_announceCount1PicName[16] = "count1_1";
 
-const char announceAssertCount1PicNotNil[40] = "pAnn->m_apPics[ID_count1_1] != NIL";
+const char x1_announceAssertCount1PicNotNil[40] = "pAnn->m_apPics[ID_count1_1] != NIL";
 
-const char announceCount2PicName[16] = "count2_1";
+const char x1_announceCount2PicName[16] = "count2_1";
 
-const char announceAssertCount2PicNotNil[40] = "pAnn->m_apPics[ID_count2_1] != NIL";
+const char x1_announceAssertCount2PicNotNil[40] = "pAnn->m_apPics[ID_count2_1] != NIL";
 
-const char announceCount3PicName[16] = "count3_1";
+const char x1_announceCount3PicName[16] = "count3_1";
 
-const char announceAssertCount3PicNotNil[40] = "pAnn->m_apPics[ID_count3_1] != NIL";
+const char x1_announceAssertCount3PicNotNil[40] = "pAnn->m_apPics[ID_count3_1] != NIL";
 
-const char announceCount4PicName[16] = "count4_1";
+const char x1_announceCount4PicName[16] = "count4_1";
 
-const char announceAssertCount4PicNotNil[40] = "pAnn->m_apPics[ID_count4_1] != NIL";
+const char x1_announceAssertCount4PicNotNil[40] = "pAnn->m_apPics[ID_count4_1] != NIL";
 
-const char announceCount5PicName[16] = "count5_1";
+const char x1_announceCount5PicName[16] = "count5_1";
 
-const char announceAssertCount5PicNotNil[40] = "pAnn->m_apPics[ID_count5_1] != NIL";
+const char x1_announceAssertCount5PicNotNil[40] = "pAnn->m_apPics[ID_count5_1] != NIL";
 
-const char announceCount6PicName[16] = "count6_1";
+const char x1_announceCount6PicName[16] = "count6_1";
 
-const char announceAssertCount6PicNotNil[40] = "pAnn->m_apPics[ID_count6_1] != NIL";
+const char x1_announceAssertCount6PicNotNil[40] = "pAnn->m_apPics[ID_count6_1] != NIL";
 
-const char announceCount7PicName[16] = "count7_1";
+const char x1_announceCount7PicName[16] = "count7_1";
 
-const char announceAssertCount7PicNotNil[40] = "pAnn->m_apPics[ID_count7_1] != NIL";
+const char x1_announceAssertCount7PicNotNil[40] = "pAnn->m_apPics[ID_count7_1] != NIL";
 
-const char announceCount8PicName[16] = "count8_1";
+const char x1_announceCount8PicName[16] = "count8_1";
 
-const char announceAssertCount8PicNotNil[40] = "pAnn->m_apPics[ID_count8_1] != NIL";
+const char x1_announceAssertCount8PicNotNil[40] = "pAnn->m_apPics[ID_count8_1] != NIL";
 
-const char announceCount9PicName[16] = "count9_1";
+const char x1_announceCount9PicName[16] = "count9_1";
 
-const char announceAssertCount9PicNotNil[40] = "pAnn->m_apPics[ID_count9_1] != NIL";
+const char x1_announceAssertCount9PicNotNil[40] = "pAnn->m_apPics[ID_count9_1] != NIL";
 
-const char announceTotalLabelPicName[8] = "total_1";
+const char x1_announceTotalLabelPicName[8] = "total_1";
 
-const char announceAssertTotalLabelPicNotNil[40] = "pAnn->m_apPics[ID_total_1] != NIL";
+const char x1_announceAssertTotalLabelPicNotNil[40] = "pAnn->m_apPics[ID_total_1] != NIL";
 
-const char announceTotalValueAPicName[16] = "total_2a";
+const char x1_announceTotalValueAPicName[16] = "total_2a";
 
-const char announceAssertTotalValueAPicNotNil[40] = "pAnn->m_apPics[ID_total_2a] != NIL";
+const char x1_announceAssertTotalValueAPicNotNil[40] = "pAnn->m_apPics[ID_total_2a] != NIL";
 
-const char announceTotalValueBPicName[16] = "total_2b";
+const char x1_announceTotalValueBPicName[16] = "total_2b";
 
-const char announceAssertTotalValueBPicNotNil[40] = "pAnn->m_apPics[ID_total_2b] != NIL";
+const char x1_announceAssertTotalValueBPicNotNil[40] = "pAnn->m_apPics[ID_total_2b] != NIL";
 
-const char announceTimePointPicName[8] = "time_pt";
+const char x1_announceTimePointPicName[8] = "time_pt";
 
-const char announceAssertTimePointPicNotNil[40] = "pAnn->m_apPics[ID_time_pt] != NIL";
+const char x1_announceAssertTimePointPicNotNil[40] = "pAnn->m_apPics[ID_time_pt] != NIL";
 
-const char announceYouWinSubPicName[16] = "youwin_2";
+const char x1_announceYouWinSubPicName[16] = "youwin_2";
 
-const char announceAssertYouWinSubPicNotNil[40] = "pAnn->m_apPics[ID_youwin_2] != NIL";
+const char x1_announceAssertYouWinSubPicNotNil[40] = "pAnn->m_apPics[ID_youwin_2] != NIL";
 
-const char announceCount0SubPicName[16] = "count0_2";
+const char x1_announceCount0SubPicName[16] = "count0_2";
 
-const char announceAssertCount0SubPicNotNil[40] = "pAnn->m_apPics[ID_count0_2] != NIL";
+const char x1_announceAssertCount0SubPicNotNil[40] = "pAnn->m_apPics[ID_count0_2] != NIL";
 
-const char announceCount1SubPicName[16] = "count1_2";
+const char x1_announceCount1SubPicName[16] = "count1_2";
 
-const char announceAssertCount1SubPicNotNil[40] = "pAnn->m_apPics[ID_count1_2] != NIL";
+const char x1_announceAssertCount1SubPicNotNil[40] = "pAnn->m_apPics[ID_count1_2] != NIL";
 
-const char announceCount2SubPicName[16] = "count2_2";
+const char x1_announceCount2SubPicName[16] = "count2_2";
 
-const char announceAssertCount2SubPicNotNil[40] = "pAnn->m_apPics[ID_count2_2] != NIL";
+const char x1_announceAssertCount2SubPicNotNil[40] = "pAnn->m_apPics[ID_count2_2] != NIL";
 
-const char announceCount3SubPicName[16] = "count3_2";
+const char x1_announceCount3SubPicName[16] = "count3_2";
 
-const char announceAssertCount3SubPicNotNil[40] = "pAnn->m_apPics[ID_count3_2] != NIL";
+const char x1_announceAssertCount3SubPicNotNil[40] = "pAnn->m_apPics[ID_count3_2] != NIL";
 
-const char announceCount4SubPicName[16] = "count4_2";
+const char x1_announceCount4SubPicName[16] = "count4_2";
 
-const char announceAssertCount4SubPicNotNil[40] = "pAnn->m_apPics[ID_count4_2] != NIL";
+const char x1_announceAssertCount4SubPicNotNil[40] = "pAnn->m_apPics[ID_count4_2] != NIL";
 
-const char announceCount5SubPicName[16] = "count5_2";
+const char x1_announceCount5SubPicName[16] = "count5_2";
 
-const char announceAssertCount5SubPicNotNil[40] = "pAnn->m_apPics[ID_count5_2] != NIL";
+const char x1_announceAssertCount5SubPicNotNil[40] = "pAnn->m_apPics[ID_count5_2] != NIL";
 
-const char announceCount6SubPicName[16] = "count6_2";
+const char x1_announceCount6SubPicName[16] = "count6_2";
 
-const char announceAssertCount6SubPicNotNil[40] = "pAnn->m_apPics[ID_count6_2] != NIL";
+const char x1_announceAssertCount6SubPicNotNil[40] = "pAnn->m_apPics[ID_count6_2] != NIL";
 
-const char announceCount7SubPicName[16] = "count7_2";
+const char x1_announceCount7SubPicName[16] = "count7_2";
 
-const char announceAssertCount7SubPicNotNil[40] = "pAnn->m_apPics[ID_count7_2] != NIL";
+const char x1_announceAssertCount7SubPicNotNil[40] = "pAnn->m_apPics[ID_count7_2] != NIL";
 
-const char announcePicNameCount82[16] = "count8_2";
+const char x1_announcePicNameCount82[16] = "count8_2";
 
-const char announceAssertPicCount82NotNil[40] = "pAnn->m_apPics[ID_count8_2] != NIL";
+const char x1_announceAssertPicCount82NotNil[40] = "pAnn->m_apPics[ID_count8_2] != NIL";
 
-const char announcePicNameCount92[16] = "count9_2";
+const char x1_announcePicNameCount92[16] = "count9_2";
 
-const char announceAssertPicCount92NotNil[40] = "pAnn->m_apPics[ID_count9_2] != NIL";
+const char x1_announceAssertPicCount92NotNil[40] = "pAnn->m_apPics[ID_count9_2] != NIL";
 
-const char announcePicNameDraw2[8] = "draw_2";
+const char x1_announcePicNameDraw2[8] = "draw_2";
 
-const char announceAssertPicDraw2NotNil[40] = "pAnn->m_apPics[ID_draw_2] != NIL";
+const char x1_announceAssertPicDraw2NotNil[40] = "pAnn->m_apPics[ID_draw_2] != NIL";
 
-const char announcePicNameFight2[8] = "fight_2";
+const char x1_announcePicNameFight2[8] = "fight_2";
 
-const char announceAssertPicFight2NotNil[40] = "pAnn->m_apPics[ID_fight_2] != NIL";
+const char x1_announceAssertPicFight2NotNil[40] = "pAnn->m_apPics[ID_fight_2] != NIL";
 
-const char announcePicNameGmcler2[16] = "gmcler_2";
+const char x1_announcePicNameGmcler2[16] = "gmcler_2";
 
-const char announceAssertPicGmcler2NotNil[40] = "pAnn->m_apPics[ID_gmcler_2] != NIL";
+const char x1_announceAssertPicGmcler2NotNil[40] = "pAnn->m_apPics[ID_gmcler_2] != NIL";
 
-const char announcePicNameGmover2[16] = "gmover_2";
+const char x1_announcePicNameGmover2[16] = "gmover_2";
 
-const char announceAssertPicGmover2NotNil[40] = "pAnn->m_apPics[ID_gmover_2] != NIL";
+const char x1_announceAssertPicGmover2NotNil[40] = "pAnn->m_apPics[ID_gmover_2] != NIL";
 
-const char announcePicNameReady2[8] = "ready_2";
+const char x1_announcePicNameReady2[8] = "ready_2";
 
-const char announceAssertPicReady2NotNil[40] = "pAnn->m_apPics[ID_ready_2] != NIL";
+const char x1_announceAssertPicReady2NotNil[40] = "pAnn->m_apPics[ID_ready_2] != NIL";
 
-const char announcePicNameRound12[16] = "round1_2";
+const char x1_announcePicNameRound12[16] = "round1_2";
 
-const char announceAssertPicRound12NotNil[40] = "pAnn->m_apPics[ID_round1_2] != NIL";
+const char x1_announceAssertPicRound12NotNil[40] = "pAnn->m_apPics[ID_round1_2] != NIL";
 
-const char announcePicNameRound22[16] = "round2_2";
+const char x1_announcePicNameRound22[16] = "round2_2";
 
-const char announceAssertPicRound22NotNil[40] = "pAnn->m_apPics[ID_round2_2] != NIL";
+const char x1_announceAssertPicRound22NotNil[40] = "pAnn->m_apPics[ID_round2_2] != NIL";
 
-const char announcePicNameRound32[16] = "round3_2";
+const char x1_announcePicNameRound32[16] = "round3_2";
 
-const char announceAssertPicRound32NotNil[40] = "pAnn->m_apPics[ID_round3_2] != NIL";
+const char x1_announceAssertPicRound32NotNil[40] = "pAnn->m_apPics[ID_round3_2] != NIL";
 
-const char announcePicNameStcler2[16] = "stcler_2";
+const char x1_announcePicNameStcler2[16] = "stcler_2";
 
-const char announceAssertPicStcler2NotNil[40] = "pAnn->m_apPics[ID_stcler_2] != NIL";
+const char x1_announceAssertPicStcler2NotNil[40] = "pAnn->m_apPics[ID_stcler_2] != NIL";
 
-const char announcePicNameTmover2[16] = "tmover_2";
+const char x1_announcePicNameTmover2[16] = "tmover_2";
 
-const char announceAssertPicTmover2NotNil[40] = "pAnn->m_apPics[ID_tmover_2] != NIL";
+const char x1_announceAssertPicTmover2NotNil[40] = "pAnn->m_apPics[ID_tmover_2] != NIL";
 
-const char announcePicNameYoulos2[16] = "youlos_2";
+const char x1_announcePicNameYoulos2[16] = "youlos_2";
 
-const char announceAssertPicYoulos2NotNil[40] = "pAnn->m_apPics[ID_youlos_2] != NIL";
+const char x1_announceAssertPicYoulos2NotNil[40] = "pAnn->m_apPics[ID_youlos_2] != NIL";
 
-const char announcePicNameCntinu2[16] = "cntinu_2";
+const char x1_announcePicNameCntinu2[16] = "cntinu_2";
 
-const char announceAssertPicCntinu2NotNil[40] = "pAnn->m_apPics[ID_cntinu_2] != NIL";
+const char x1_announceAssertPicCntinu2NotNil[40] = "pAnn->m_apPics[ID_cntinu_2] != NIL";
 
-const RgAnnounceColorHalves announceClearPanelColor = {.halves = {549755814016LL, 545460846720LL}};
+const RgAnnounceColorHalves x1_announceClearPanelColor = {.halves = {549755814016LL, 545460846720LL}};

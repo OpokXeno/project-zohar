@@ -100,7 +100,7 @@ typedef struct TMenu {
 
 typedef union EwLabelBody {
     EwLabelWidget label;
-    EwContainerWidget container;
+    EwContainerWidget x1_container;
 } EwLabelBody;
 
 typedef struct WindowOwnerPrefix {
@@ -116,40 +116,40 @@ typedef union EwLabelSlot {
     const char **readOnlyTextLines;
 } EwLabelSlot;
 
-extern const char twsysResetControl[];
-extern unsigned char radixTenUnits[100];
-extern unsigned char radixTenTenths[100];
-extern unsigned char digits[16];
-extern const char twinFontParamControl[];
-extern const char twinStyleControl[];
-extern const unsigned char twinLabelStyleControl[];
+extern const char x1_twsysResetControl[];
+extern unsigned char x1_radixTenUnits[100];
+extern unsigned char x1_radixTenTenths[100];
+extern unsigned char x1_digits[16];
+extern const char x1_twinFontParamControl[];
+extern const char x1_twinStyleControl[];
+extern const unsigned char x1_twinLabelStyleControl[];
 
-void TW_setPos(TComponent *component);
-void EW_init(unsigned char *freeSpace);
-void MBUF_init(void);
-void TMENU_updateDefault(TComponent *component);
-void TSLIDER_updateDefault(TComponent *component);
-void TWIN_update2(TComponent *component);
-void EW_draw(void);
-void TMENU_drawDefault(TComponent *component);
-void TSLIDER_drawDefault(TComponent *component);
-void TWIN_draw2(TComponent *component);
-void TWIN_drawScene2(TComponent *component);
+void x1_TW_setPos(TComponent *component);
+void x1_EW_init(unsigned char *freeSpace);
+void x1_MBUF_init(void);
+void x1_TMENU_updateDefault(TComponent *component);
+void x1_TSLIDER_updateDefault(TComponent *component);
+void x1_TWIN_update2(TComponent *component);
+void x1_EW_draw(void);
+void x1_TMENU_drawDefault(TComponent *component);
+void x1_TSLIDER_drawDefault(TComponent *component);
+void x1_TWIN_draw2(TComponent *component);
+void x1_TWIN_drawScene2(TComponent *component);
 
 /* Defined by xgl_font.c; `text` is a font control-code string. */
-extern void xglFontPrintDirectOT(int ot, const char *text);
+extern void x1_xglFontPrintDirectOT(int ot, const char *text);
 
-void EW_dispose(int handle);
+void x1_EW_dispose(int handle);
 
-void MBUF_dispose(int *mbuf);
-void TMENU_init(TComponent *component);
-int MSG_queuePush(int queue, int *message, int messageSize, int encoding);
+void x1_MBUF_dispose(int *mbuf);
+void x1_TMENU_init(TComponent *component);
+int x1_MSG_queuePush(int queue, int *message, int messageSize, int encoding);
 extern void *memcpy(void *destination, const void *source, unsigned int size);
-extern int MSG_copyln(char **destination, const char **source, int flags);
+extern int x1_MSG_copyln(char **destination, const char **source, int flags);
 
-void xglStudioGetCamera(StudioCamera **camera, int index);
-void *XTK_getWindowOwner(void);
-void EW_sprtSetCursorUV(EwSpriteWidget *widget, int mode, int cell);
+void x1_xglStudioGetCamera(StudioCamera **camera, int index);
+void *x1_XTK_getWindowOwner(void);
+void x1_EW_sprtSetCursorUV(EwSpriteWidget *widget, int mode, int cell);
 unsigned int strlen(const char *string);
 
 /* EUC-JP: lead byte of the full-width digits and letters (row 3), and the first
@@ -162,12 +162,12 @@ unsigned int strlen(const char *string);
 #define TWIN_CREATE_Y 305.0f
 
 /* Text: {reset} */
-const char twsysResetControl[8] = "\x0b";
+const char x1_twsysResetControl[8] = "\x0b";
 
 static Vector4 vSample = {.x = 0.0f, .y = 0.0f, .z = 0.0f, .w = 1.0f};
 
 /* Text: {style 0} */
-const char twinStyleControl[3] = "\031\000";
+const char x1_twinStyleControl[3] = "\031\000";
 
 static TComponent tcomponent[TWSYS_SLOT_COUNT];
 
@@ -179,7 +179,7 @@ static unsigned char groupByteState;
  * Clears every component slot and the group byte state, then initializes the
  * event widget and message buffer subsystems.
  */
-void TWSYS_init(void) {
+void x1_TWSYS_init(void) {
     TComponent *component;
     TComponent *end;
     unsigned char *groupByte;
@@ -199,15 +199,15 @@ void TWSYS_init(void) {
         *groupByte = 0;
         groupByte -= 1;
     } while (count >= 0);
-    EW_init((unsigned char *)end);
-    MBUF_init();
+    x1_EW_init((unsigned char *)end);
+    x1_MBUF_init();
 }
 
-void TWSYS_setGRPStatus(int group, int status) {
+void x1_TWSYS_setGRPStatus(int group, int status) {
     groupStatus[group] = (unsigned char)status;
 }
 
-unsigned char TWSYS_getGRPStatus(int group) {
+unsigned char x1_TWSYS_getGRPStatus(int group) {
     return groupStatus[group];
 }
 
@@ -216,7 +216,7 @@ unsigned char TWSYS_getGRPStatus(int group) {
  * slotIndex is negative (NULL when none is free). The slot index is stored in
  * the high byte of kindAndGroup.
  */
-TComponent *TWSYS_createComponent(int slotIndex, int kindAndGroup) {
+TComponent *x1_TWSYS_createComponent(int slotIndex, int kindAndGroup) {
     int candidateIndex;
     TComponent *component;
 
@@ -238,7 +238,7 @@ TComponent *TWSYS_createComponent(int slotIndex, int kindAndGroup) {
 }
 
 /* Runs the per-frame update of every active component whose group allows it. */
-void TWSYS_update(void) {
+void x1_TWSYS_update(void) {
     TComponent *component;
     int slotIndex;
     unsigned int group;
@@ -252,11 +252,11 @@ void TWSYS_update(void) {
             kind = component->kindAndGroup & TCOMP_KIND_MASK;
             if (component->flags & TCOMP_FLAG_ACTIVE) {
                 switch (kind) {
-                case TCOMP_KIND_MENU: TMENU_updateDefault(component); break;
-                case TCOMP_KIND_SLIDER: TSLIDER_updateDefault(component); break;
+                case TCOMP_KIND_MENU: x1_TMENU_updateDefault(component); break;
+                case TCOMP_KIND_SLIDER: x1_TSLIDER_updateDefault(component); break;
                 case TCOMP_KIND_TEXT:
-                case TCOMP_KIND_TEXT_FIELD: TWIN_update2(component); break;
-                case TCOMP_KIND_TEXT_SCENE: TWIN_update2(component); break;
+                case TCOMP_KIND_TEXT_FIELD: x1_TWIN_update2(component); break;
+                case TCOMP_KIND_TEXT_SCENE: x1_TWIN_update2(component); break;
                 }
             }
         }
@@ -269,7 +269,7 @@ void TWSYS_update(void) {
  * Draws every active component whose group allows it, each after a font reset
  * and the font setup for its kind, then draws the event widgets.
  */
-void TWSYS_draw(void) {
+void x1_TWSYS_draw(void) {
     TComponent *component;
     int slotIndex;
     unsigned int group;
@@ -281,25 +281,25 @@ void TWSYS_draw(void) {
         group = (component->kindAndGroup >> 4) & 3;
         if (!(groupStatus[group] & TWSYS_GROUP_DRAW_OFF)) {
             if (component->flags & TCOMP_FLAG_ACTIVE) {
-                xglFontPrintDirectOT(EW_ORDER_TEXT, twsysResetControl);
+                x1_xglFontPrintDirectOT(EW_ORDER_TEXT, x1_twsysResetControl);
                 kind = component->kindAndGroup & TCOMP_KIND_MASK;
                 switch (kind) {
                 case TCOMP_KIND_MENU:
-                    xglFontPrintDirectOT(EW_ORDER_TEXT, TWSYS_DRAW_WINDOW_FONT);
-                    TMENU_drawDefault(component);
+                    x1_xglFontPrintDirectOT(EW_ORDER_TEXT, TWSYS_DRAW_WINDOW_FONT);
+                    x1_TMENU_drawDefault(component);
                     break;
                 case TCOMP_KIND_SLIDER:
-                    xglFontPrintDirectOT(EW_ORDER_TEXT, TWSYS_DRAW_WINDOW_FONT);
-                    TSLIDER_drawDefault(component);
+                    x1_xglFontPrintDirectOT(EW_ORDER_TEXT, TWSYS_DRAW_WINDOW_FONT);
+                    x1_TSLIDER_drawDefault(component);
                     break;
                 case TCOMP_KIND_TEXT:
                 case TCOMP_KIND_TEXT_FIELD:
-                    xglFontPrintDirectOT(EW_ORDER_TEXT, TWSYS_DRAW_WINDOW_FONT);
-                    TWIN_draw2(component);
+                    x1_xglFontPrintDirectOT(EW_ORDER_TEXT, TWSYS_DRAW_WINDOW_FONT);
+                    x1_TWIN_draw2(component);
                     break;
                 case TCOMP_KIND_TEXT_SCENE:
-                    xglFontPrintDirectOT(EW_ORDER_TEXT, TWSYS_DRAW_SCENE_FONT);
-                    TWIN_drawScene2(component);
+                    x1_xglFontPrintDirectOT(EW_ORDER_TEXT, TWSYS_DRAW_SCENE_FONT);
+                    x1_TWIN_drawScene2(component);
                     break;
                 }
             }
@@ -307,14 +307,14 @@ void TWSYS_draw(void) {
         slotIndex += 1;
         component++;
     } while (slotIndex < TWSYS_SLOT_COUNT);
-    EW_draw();
+    x1_EW_draw();
 }
 
 /*
  * Parses a signed integer in the given radix. A negative length means the
  * string is NUL-terminated. Returns 0 when the value overflows.
  */
-int PARSE_int(const char *text, int length, int radix) {
+int x1_PARSE_int(const char *text, int length, int radix) {
     int value = 0;
     int index = 0;
     int negative = 0;
@@ -376,15 +376,15 @@ int PARSE_int(const char *text, int length, int radix) {
  * Writes value as decimal text (with a leading '-' when negative) into
  * destination, and returns a pointer past the last character written.
  */
-unsigned char *STRING_int(unsigned char *destination, int value) {
+unsigned char *x1_STRING_int(unsigned char *destination, int value) {
     unsigned char buffer[16];
-    unsigned char *cursor;
+    unsigned char *x1_cursor;
     unsigned int valueBits;
     int magnitude;
     int pair;
     int radix;
     int negative;
-    int start;
+    int x1_start;
 
     magnitude = value;
     valueBits = (unsigned int)magnitude;
@@ -393,35 +393,35 @@ unsigned char *STRING_int(unsigned char *destination, int value) {
         magnitude = -magnitude;
     }
     radix = 100;
-    cursor = &buffer[12];
-    start = 12;
+    x1_cursor = &buffer[12];
+    x1_start = 12;
     do {
         pair = magnitude % radix;
-        cursor--;
-        start--;
-        *cursor = radixTenUnits[pair];
-        cursor--;
-        start--;
-        *cursor = radixTenTenths[pair];
+        x1_cursor--;
+        x1_start--;
+        *x1_cursor = x1_radixTenUnits[pair];
+        x1_cursor--;
+        x1_start--;
+        *x1_cursor = x1_radixTenTenths[pair];
         magnitude /= radix;
     } while (magnitude != 0);
 
-    if (*cursor == '0') {
-        start++;
+    if (*x1_cursor == '0') {
+        x1_start++;
     }
     if (negative) {
-        start--;
-        buffer[start] = '-';
+        x1_start--;
+        buffer[x1_start] = '-';
     }
-    memcpy(destination, &buffer[start], 12 - start);
-    return destination - start + 12;
+    memcpy(destination, &buffer[x1_start], 12 - x1_start);
+    return destination - x1_start + 12;
 }
 
 /*
  * Converts an ASCII string to EUC-JP full-width letters and digits. Bytes below
  * the first multi-byte lead are dropped; two-byte characters are copied.
  */
-void STRING_h2zEUC(char *destination, const char *source) {
+void x1_STRING_h2zEUC(char *destination, const char *source) {
     int character;
 
     character = *source++;
@@ -446,7 +446,7 @@ void STRING_h2zEUC(char *destination, const char *source) {
 }
 
 /* Formats value into a local digit buffer in base 2^bitsPerDigit. The buffer is never read back. */
-void STRING_toUInt(void *unused, int value, int bitsPerDigit) {
+void x1_STRING_toUInt(void *unused, int value, int bitsPerDigit) {
     char buffer[32];
     unsigned int digitMask;
     int position;
@@ -454,7 +454,7 @@ void STRING_toUInt(void *unused, int value, int bitsPerDigit) {
     digitMask = (1u << bitsPerDigit) - 1;
     position = 32;
     do {
-        buffer[--position] = digits[value & digitMask];
+        buffer[--position] = x1_digits[value & digitMask];
         value >>= bitsPerDigit;
     } while (value != 0);
 }
@@ -463,7 +463,7 @@ void STRING_toUInt(void *unused, int value, int bitsPerDigit) {
  * Places a follow-owner component above its owner's position: projects the
  * owner's anchor through the camera, then clamps the box to the screen.
  */
-void TW_setPos(TComponent *component) {
+void x1_TW_setPos(TComponent *component) {
     Vector4 anchorPosition;
     Vector4 direction;
     Vector4 cameraDelta;
@@ -483,7 +483,7 @@ void TW_setPos(TComponent *component) {
     float distanceOffset;
     float rightEdge;
 
-    owner = XTK_getWindowOwner();
+    owner = x1_XTK_getWindowOwner();
     if (owner == 0 || !(component->flags & TCOMP_FLAG_FOLLOW_OWNER))
         return;
 
@@ -495,16 +495,16 @@ void TW_setPos(TComponent *component) {
     component->ownerPosition = ownerPosition;
     anchorPosition.w = 1.0f;
     /* Project the anchor through the camera into screen space. */
-    xglMatrixStackUnit();
-    xglMatrixStackTrans(&anchorPosition.x);
-    xglMatrixStackSave(savedMatrix);
-    xglStudioGetCamera(&cameras[0], 0);
+    x1_xglMatrixStackUnit();
+    x1_xglMatrixStackTrans(&anchorPosition.x);
+    x1_xglMatrixStackSave(savedMatrix);
+    x1_xglStudioGetCamera(&cameras[0], 0);
     sourceCamera = cameras[0];
     params->local = &savedMatrix;
     *(Matrix4Block *)params->world = *(Matrix4Block *)sourceCamera->viewMatrix;
     params->screenOffset = sourceCamera->screenOffset;
     params->screenScale = sourceCamera->screenScale;
-    transformVector(projected, &vSample, 1, params);
+    x1_transformVector(projected, &vSample, 1, params);
     cameraPosition = &cameras[0]->position.vector;
     projected->x -= 2048.0f;
     projected->y = projected->y - 2048.0f;
@@ -512,7 +512,7 @@ void TW_setPos(TComponent *component) {
     /* Original VU0 operation: distance from the anchor to the camera.
      * vf2/vf3 are local VU scratch state; the stored vector feeds length. */
     Vu0SubVectorXYZ(&cameraDelta, &anchorPosition, cameraPosition);
-    xglVectorLength(&projected->z, &cameraDelta);
+    x1_xglVectorLength(&projected->z, &cameraDelta);
     if (projected->z > 2.5f)
         projected->z = 2.5f;
     projected->z = 2.5f - projected->z;
@@ -559,7 +559,7 @@ void TW_setPos(TComponent *component) {
 
 /* Configures a field-conversation text window's line pitch, layout offset,
  * line count and on-screen size. */
-void WIN_initCF(TComponent *window) {
+void x1_WIN_initCF(TComponent *window) {
     window->line_pitch = TWIN_CF_LINE_PITCH;
     window->layout_offset = TWIN_CF_LAYOUT_OFFSET;
     window->line_count = TWIN_LINE_COUNT;
@@ -569,7 +569,7 @@ void WIN_initCF(TComponent *window) {
 
 /* Configures a scene-message text window's line pitch, layout offset, line
  * count and on-screen size. */
-void WIN_initScene(TComponent *window) {
+void x1_WIN_initScene(TComponent *window) {
     window->line_pitch = TWIN_SCENE_LINE_PITCH;
     window->layout_offset = TWIN_SCENE_LAYOUT_OFFSET;
     window->line_count = TWIN_LINE_COUNT;
@@ -581,7 +581,7 @@ void WIN_initScene(TComponent *window) {
  * Resets a text window's line state, lays out its line and caption buffers,
  * and marks it active, running, following its owner and opening.
  */
-void TWIN_init2(TComponent *window) {
+void x1_TWIN_init2(TComponent *window) {
     unsigned int kind;
     unsigned int flagsValue;
     unsigned int stateValue;
@@ -595,8 +595,8 @@ void TWIN_init2(TComponent *window) {
     window->currentPage = 0;
     switch (kind) {
     case TCOMP_KIND_TEXT_FIELD:
-    default: WIN_initCF(window); break;
-    case TCOMP_KIND_TEXT_SCENE: WIN_initScene(window); break;
+    default: x1_WIN_initCF(window); break;
+    case TCOMP_KIND_TEXT_SCENE: x1_WIN_initScene(window); break;
     }
 
     lineBuffer = window->lineData;
@@ -620,7 +620,7 @@ void TWIN_init2(TComponent *window) {
 }
 
 /* Returns 1 when an active component is in a group that is not update-disabled, else 0. */
-int WIN_checkActiveWindow(void) {
+int x1_WIN_checkActiveWindow(void) {
     TComponent *component;
     int slotIndex;
     unsigned int group;
@@ -643,7 +643,7 @@ int WIN_checkActiveWindow(void) {
  * when no component slot or message buffer is free. The label widget's
  * textLines points at the window's line buffer pointers.
  */
-TComponent *TWIN_create2(int index) {
+TComponent *x1_TWIN_create2(int index) {
     TComponent *window;
     MsgBuffer *messageBuffer;
     EwContainerWidget *root;
@@ -652,11 +652,11 @@ TComponent *TWIN_create2(int index) {
     EwWidget *widget;
     int childIndex;
 
-    window = TWSYS_createComponent(index, 0);
+    window = x1_TWSYS_createComponent(index, 0);
     if (window == 0) {
         return 0;
     }
-    messageBuffer = MBUF_create2();
+    messageBuffer = x1_MBUF_create2();
     if (messageBuffer == 0) {
         return 0;
     }
@@ -665,57 +665,57 @@ TComponent *TWIN_create2(int index) {
     window->x = TWIN_CREATE_X;
     window->y = TWIN_CREATE_Y;
     window->textVerticalOffset = 0;
-    TWIN_init2(window);
+    x1_TWIN_init2(window);
     for (childIndex = TWIN_WIDGET_COUNT - 1; childIndex >= 0; childIndex--) {
         window->widgets[childIndex] = 0;
     }
 
     /* Root container, then mask, clip, label, screen clip, frame and cursor. */
-    root = (EwContainerWidget *)EW_create(-1, EW_TYPE_CONTAINER);
-    root->container.children = window->widgets;
-    root->container.childCapacity = TWIN_WIDGET_COUNT;
+    root = (EwContainerWidget *)x1_EW_create(-1, EW_TYPE_CONTAINER);
+    root->x1_container.children = window->widgets;
+    root->x1_container.childCapacity = TWIN_WIDGET_COUNT;
     root->flags |= EW_FLAG_VISIBLE;
     window->rootWidget = root;
 
-    widget = EW_create(-1, EW_TYPE_MASK_TEXT_PASS);
+    widget = x1_EW_create(-1, EW_TYPE_MASK_TEXT_PASS);
     widget->width = 16;
     widget->height = 16;
-    EW_addComponent(root, TWIN_WIDGET_MASK, widget);
+    x1_EW_addComponent(root, TWIN_WIDGET_MASK, widget);
     mask = (EwMaskWidget *)window->widgets[TWIN_WIDGET_MASK];
     mask->mask.fix = EW_MASK_FIX_FULL;
     mask->mask.blend |= EW_MASK_GRADIENT_HORIZONTAL;
 
-    widget = EW_create(-1, EW_TYPE_CLIP_TEXT_PASS);
+    widget = x1_EW_create(-1, EW_TYPE_CLIP_TEXT_PASS);
     widget->width = 16;
     widget->height = 16;
-    EW_addComponent(root, TWIN_WIDGET_CLIP, widget);
+    x1_EW_addComponent(root, TWIN_WIDGET_CLIP, widget);
 
-    widget = EW_create(-1, EW_TYPE_LABEL);
+    widget = x1_EW_create(-1, EW_TYPE_LABEL);
     label = (EwLabelWidget *)widget;
     label->textLines = window->lineBufferPointers;
     label->lineCount = -1;
-    EW_addComponent(root, TWIN_WIDGET_LABEL, widget);
+    x1_EW_addComponent(root, TWIN_WIDGET_LABEL, widget);
 
-    widget = EW_create(-1, EW_TYPE_CLIP_TEXT_PASS);
+    widget = x1_EW_create(-1, EW_TYPE_CLIP_TEXT_PASS);
     widget->width = EW_SCREEN_WIDTH;
     widget->height = EW_SCREEN_HEIGHT;
     widget->x = 0;
     widget->y = 0;
     widget->drawValue = 0;
-    EW_addComponent(root, TWIN_WIDGET_SCREEN_CLIP, widget);
+    x1_EW_addComponent(root, TWIN_WIDGET_SCREEN_CLIP, widget);
     widget->flags |= EW_FLAG_VISIBLE;
 
-    widget = EW_create(-1, EW_TYPE_FRAME);
-    EW_addComponent(root, TWIN_WIDGET_FRAME, widget);
+    widget = x1_EW_create(-1, EW_TYPE_FRAME);
+    x1_EW_addComponent(root, TWIN_WIDGET_FRAME, widget);
 
-    widget = EW_create(-1, EW_TYPE_SPRITE);
+    widget = x1_EW_create(-1, EW_TYPE_SPRITE);
     widget->width = 16;
     widget->height = 16;
-    EW_addComponent(root, TWIN_WIDGET_CURSOR, widget);
+    x1_EW_addComponent(root, TWIN_WIDGET_CURSOR, widget);
 
     /* Attach the message buffer and reset the text queue. */
     window->messageBuffer[0] = messageBuffer;
-    window->queue.buffer = messageBuffer->cursor;
+    window->queue.buffer = messageBuffer->x1_cursor;
     window->queue.size = messageBuffer->capacity;
     window->messageBuffer[1] = 0;
     window->queue.head = 0;
@@ -724,20 +724,20 @@ TComponent *TWIN_create2(int index) {
     window->queue.width = 0;
     switch (window->kindAndGroup & TCOMP_KIND_MASK) {
     case TCOMP_KIND_TEXT_FIELD:
-    default: WIN_initCF(window); break;
-    case TCOMP_KIND_TEXT_SCENE: WIN_initScene(window); break;
+    default: x1_WIN_initCF(window); break;
+    case TCOMP_KIND_TEXT_SCENE: x1_WIN_initScene(window); break;
     }
     return window;
 }
 
-void TWIN_dispose(TComponent *window) {
+void x1_TWIN_dispose(TComponent *window) {
     window->flags &= ~(TCOMP_FLAG_ACTIVE | TCOMP_FLAG_OPEN);
-    EW_dispose(window->ewHandle);
+    x1_EW_dispose(window->ewHandle);
     if (window->msgBuffer[0] != 0) {
-        MBUF_dispose(window->msgBuffer[0]);
+        x1_MBUF_dispose(window->msgBuffer[0]);
     }
     if (window->msgBuffer[1] != 0) {
-        MBUF_dispose(window->msgBuffer[1]);
+        x1_MBUF_dispose(window->msgBuffer[1]);
     }
 }
 
@@ -745,7 +745,7 @@ void TWIN_dispose(TComponent *window) {
  * Pops the next queued unit into the current line of an open, not-waiting
  * field-conversation window, handling control codes and line wrap.
  */
-void TWIN_popCF(TComponent *window) {
+void x1_TWIN_popCF(TComponent *window) {
     MsgQueue *queue;
     int code;
 
@@ -757,7 +757,7 @@ void TWIN_popCF(TComponent *window) {
     }
     queue = &window->queue;
     window->queue.limit = (short)window->pixelWidth - 24;
-    window->lineCharacterOffset += MSG_queuePop(
+    window->lineCharacterOffset += x1_MSG_queuePop(
         queue, (unsigned char *)window->lineBufferPointers[window->currentLineIndex] + window->lineCharacterOffset, 2);
     window->lineWidths[window->currentLineIndex] = window->queue.width;
     code = window->queue.last;
@@ -780,7 +780,7 @@ void TWIN_popCF(TComponent *window) {
         case MSG_CTRL_CAPTION: strcpy(window->textOutput, (const char *)window->queue.label.text); break;
         }
     } else if (window->queue.width >= window->queue.limit || code == '\n') {
-        MSG_queueReset(queue, 10);
+        x1_MSG_queueReset(queue, 10);
         if (window->currentLineIndex >= window->line_count - 1 && window->currentPage >= window->line_count - 1) {
             window->state = TCOMP_STATE_WAIT_SCROLL;
         } else {
@@ -790,14 +790,14 @@ void TWIN_popCF(TComponent *window) {
     if (window->queue.head < window->queue.tail) {
         return;
     }
-    MSG_queueReset(queue, 0);
+    x1_MSG_queueReset(queue, 0);
 }
 
 /*
  * Pops queued units into the lines of an open, not-waiting scene window,
  * handling control codes and line wrap.
  */
-void TWIN_popScene(TComponent *window) {
+void x1_TWIN_popScene(TComponent *window) {
     TComponent *component = window;
     int code;
     MsgQueue *queue;
@@ -811,7 +811,7 @@ void TWIN_popScene(TComponent *window) {
     queue = &window->queue;
     do {
         window->queue.limit = component->pixelWidth;
-        window->lineCharacterOffset += MSG_queuePop(
+        window->lineCharacterOffset += x1_MSG_queuePop(
             queue, (unsigned char *)window->lineBufferPointers[window->currentLineIndex] + window->lineCharacterOffset,
             24);
         window->lineWidths[window->currentLineIndex] = window->queue.width;
@@ -836,7 +836,7 @@ void TWIN_popScene(TComponent *window) {
             return;
         }
         if (window->queue.width >= (short)component->pixelWidth || code == '\n') {
-            MSG_queueReset(queue, 266);
+            x1_MSG_queueReset(queue, 266);
             window->currentLineIndex++;
             window->lineCharacterOffset = 0;
             if ((unsigned int)window->currentLineIndex >= window->line_count) {
@@ -854,7 +854,7 @@ void TWIN_popScene(TComponent *window) {
  * Advances one text window for a frame: fades its mask in, pops queued text
  * for its kind, and steps its wait and scroll state machine.
  */
-void TWIN_update2(TComponent *component) {
+void x1_TWIN_update2(TComponent *component) {
     TComponent *window = component;
     unsigned int flags;
     EwMaskWidget *mask;
@@ -883,8 +883,8 @@ void TWIN_update2(TComponent *component) {
     /* Pop queued text for this window's kind. */
     switch (window->kindAndGroup & TCOMP_KIND_MASK) {
     case TCOMP_KIND_TEXT_FIELD:
-    default: TWIN_popCF(window); break;
-    case TCOMP_KIND_TEXT_SCENE: TWIN_popScene(window); break;
+    default: x1_TWIN_popCF(window); break;
+    case TCOMP_KIND_TEXT_SCENE: x1_TWIN_popScene(window); break;
     }
     /* Not waiting: pick the wait state that the current state implies. */
     if (!(flags & TCOMP_FLAG_WAIT)) {
@@ -918,7 +918,7 @@ void TWIN_update2(TComponent *component) {
     switch (window->state) {
     case TCOMP_STATE_WAIT_RESULT:
         window->waitFrames = (window->waitFrames + 1) & 31;
-        if (PadData[0].pressed & PAD_CIRCLE) {
+        if (x1_PadData[0].pressed & PAD_CIRCLE) {
             window->flags &= ~TCOMP_FLAG_WAIT;
             window->state = TCOMP_STATE_IDLE;
             window->closeState = window->pendingMessage;
@@ -926,7 +926,7 @@ void TWIN_update2(TComponent *component) {
         break;
     case TCOMP_STATE_WAIT_SCENE:
         window->waitFrames = (window->waitFrames + 1) & 31;
-        if (PadData[0].pressed & PAD_CIRCLE) {
+        if (x1_PadData[0].pressed & PAD_CIRCLE) {
             window->flags &= ~TCOMP_FLAG_WAIT;
             window->state = TCOMP_STATE_IDLE;
             window->lineCharacterOffset = 0;
@@ -957,11 +957,11 @@ void TWIN_update2(TComponent *component) {
         window->waitFrames--;
         if (window->waitFrames < 0) {
             window->closeState = 255;
-            TWIN_dispose(component);
+            x1_TWIN_dispose(component);
         }
         break;
     case TCOMP_STATE_WAIT_CLEAR:
-        if (PadData[0].pressed & PAD_CIRCLE) {
+        if (x1_PadData[0].pressed & PAD_CIRCLE) {
             window->flags &= ~TCOMP_FLAG_WAIT;
             window->state = TCOMP_STATE_IDLE;
             window->currentLineIndex = 0;
@@ -974,7 +974,7 @@ void TWIN_update2(TComponent *component) {
         break;
     case TCOMP_STATE_WAIT_SCROLL:
         window->waitFrames++;
-        if (PadData[0].pressed & PAD_CIRCLE) {
+        if (x1_PadData[0].pressed & PAD_CIRCLE) {
             window->waitFrames = 0;
             window->state = TCOMP_STATE_SCROLL_LINE;
         }
@@ -1027,17 +1027,17 @@ void TWIN_update2(TComponent *component) {
 /* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
  * same section. */
 /* Font parameters installed before ordinary text and scene-window labels. */
-const char twinFontParamControl[19] = "\r\002\016\002\003\030\030\030\017\000\000\200\014\200\200\200\031\003";
+const char x1_twinFontParamControl[19] = "\r\002\016\002\003\030\030\030\017\000\000\200\014\200\200\200\031\003";
 
 /* Text: {effect 3}{effect params}{blend}{color #808080}{char width 4}{spacing 0,0} */
-const unsigned char twinLabelStyleControl[26] =
+const unsigned char x1_twinLabelStyleControl[26] =
     "\r\003\016\002\002\030\030\030\017\000\000\200\014\200\200\200\025\002\002\004\025\003\003\000\000";
 
 /*
  * Draws a field-conversation text window: positions its mask, frame, clip and
  * label, shows the cursor in the wait states, then prints the text.
  */
-void TWIN_draw2(TComponent *window) {
+void x1_TWIN_draw2(TComponent *window) {
     EwWidget *mask;
     EwWidget *widget;
     EwLabelBody *body;
@@ -1106,23 +1106,23 @@ void TWIN_draw2(TComponent *window) {
         y = (int)((float)y + (window->y + 12.0f + 16.0f + 32.0f));
         widget->x = x;
         widget->y = y;
-        EW_sprtSetCursorUV((EwSpriteWidget *)widget, 3, window->frameCounter);
+        x1_EW_sprtSetCursorUV((EwSpriteWidget *)widget, 3, window->frameCounter);
         widget->flags |= EW_FLAG_VISIBLE;
     } else {
         widget->flags &= ~EW_FLAG_VISIBLE;
     }
     x = (int)(window->x + 16.0f);
     y = (int)(window->y + 16.0f);
-    xglFontPrintDirectOT(EW_ORDER_FRAME, twinFontParamControl);
-    xglFontPrint(x, y, EW_ORDER_FRAME, window->textOutput);
-    xglFontPrintDirectOT(EW_ORDER_FRAME, twinStyleControl);
+    x1_xglFontPrintDirectOT(EW_ORDER_FRAME, x1_twinFontParamControl);
+    x1_xglFontPrint(x, y, EW_ORDER_FRAME, window->textOutput);
+    x1_xglFontPrintDirectOT(EW_ORDER_FRAME, x1_twinStyleControl);
 }
 
 /*
  * Draws a scene message window: positions its mask, clip and label, and shows
  * the cursor in the wait states. Draws nothing while opening or closing.
  */
-void TWIN_drawScene2(TComponent *window) {
+void x1_TWIN_drawScene2(TComponent *window) {
     EwWidget *mask;
     EwWidget *widget;
     int x;
@@ -1161,7 +1161,7 @@ void TWIN_drawScene2(TComponent *window) {
             body->label.lineCount = window->line_count;
             body->label.lineWidths = window->lineWidths;
             body->label.linePitch = 26;
-            body->label.textStyle = twinLabelStyleControl;
+            body->label.textStyle = x1_twinLabelStyleControl;
             widget->flags |= EW_FLAG_VISIBLE;
         }
 
@@ -1177,7 +1177,7 @@ void TWIN_drawScene2(TComponent *window) {
             widget->y = y;
             widget->x = x;
             widget->drawValue = EW_ORDER_TEXT;
-            EW_sprtSetCursorUV((EwSpriteWidget *)widget, 3, window->frameCounter);
+            x1_EW_sprtSetCursorUV((EwSpriteWidget *)widget, 3, window->frameCounter);
             widget->flags |= EW_FLAG_VISIBLE;
         } else {
             widget->flags = widget->flags & ~EW_FLAG_VISIBLE;
@@ -1189,10 +1189,10 @@ void TWIN_drawScene2(TComponent *window) {
  * Initializes a menu component: points its item and query line arrays at its
  * own storage, sets the default geometry and state, and builds its widget tree.
  */
-void TMENU_init(TComponent *component) {
-    MsgBuffer *MBUF_create(int byteSize, int messageCount);
+void x1_TMENU_init(TComponent *component) {
+    MsgBuffer *x1_MBUF_create(int byteSize, int messageCount);
     TMenu *menu;
-    const char **cursor;
+    const char **x1_cursor;
     unsigned char **sourceWords;
     char **destinationWords;
     void *slots;
@@ -1212,10 +1212,10 @@ void TMENU_init(TComponent *component) {
     menu->itemTexts = slots;
     slots = menu->queryLineStorage;
     menu->closePolicy = 1;
-    messageBuffer = MBUF_create(0x80, TMENU_QUERY_LINES);
-    menu->queryQueue.buffer = messageBuffer->cursor;
+    messageBuffer = x1_MBUF_create(0x80, TMENU_QUERY_LINES);
+    menu->queryQueue.buffer = messageBuffer->x1_cursor;
     menu->queryQueue.size = 256;
-    cursor = menu->itemTexts;
+    x1_cursor = menu->itemTexts;
     menu->msgBuffer[0] = messageBuffer;
     menu->itemCapacity = capacity;
     menu->queryQueue.head = 0;
@@ -1225,7 +1225,7 @@ void TMENU_init(TComponent *component) {
     menu->msgBuffer[1] = 0;
     count = TMENU_ITEM_CAPACITY - 1;
     do {
-        cursor[count] = 0;
+        x1_cursor[count] = 0;
         count -= 1;
     } while (count >= 0);
     /* Query lines use queryLineStorage, filled from the message buffer's entries below. */
@@ -1260,102 +1260,102 @@ void TMENU_init(TComponent *component) {
     }
     count = TMENU_WIDGET_COUNT;
     /* Build the widget tree, starting with the root container. */
-    root = (EwContainerWidget *)EW_create(-1, EW_TYPE_CONTAINER);
-    root->container.children = menu->widgets;
-    root->container.childCapacity = TMENU_WIDGET_COUNT;
+    root = (EwContainerWidget *)x1_EW_create(-1, EW_TYPE_CONTAINER);
+    root->x1_container.children = menu->widgets;
+    root->x1_container.childCapacity = TMENU_WIDGET_COUNT;
     root->flags |= EW_FLAG_VISIBLE;
     menu->rootWidget = root;
 
-    widget = EW_create(-1, EW_TYPE_CLIP_TEXT_PASS);
+    widget = x1_EW_create(-1, EW_TYPE_CLIP_TEXT_PASS);
     widget->width = 16;
     widget->height = 16;
-    EW_addComponent(root, TMENU_WIDGET_CLIP, widget);
+    x1_EW_addComponent(root, TMENU_WIDGET_CLIP, widget);
 
-    widget = EW_create(-1, EW_TYPE_MASK_TEXT_PASS);
+    widget = x1_EW_create(-1, EW_TYPE_MASK_TEXT_PASS);
     widget->width = 16;
     widget->height = 16;
-    EW_addComponent(root, TMENU_WIDGET_MASK, widget);
+    x1_EW_addComponent(root, TMENU_WIDGET_MASK, widget);
     mask = (EwMaskWidget *)menu->widgets[TMENU_WIDGET_MASK];
     mask->mask.fix = EW_MASK_FIX_FULL;
     mask->mask.blend |= EW_MASK_GRADIENT_HORIZONTAL;
 
-    widget = EW_create(-1, EW_TYPE_LABEL);
+    widget = x1_EW_create(-1, EW_TYPE_LABEL);
     label = (EwLabelWidget *)widget;
     itemTexts = menu->itemTexts;
     label->colorScale = 0;
     ((EwLabelBody *)label)->label.lineCount = -1;
     ((EwLabelSlot *)&label->textLines)->readOnlyTextLines = itemTexts;
-    EW_addComponent(root, TMENU_WIDGET_ITEMS, widget);
+    x1_EW_addComponent(root, TMENU_WIDGET_ITEMS, widget);
 
-    widget = EW_create(-1, EW_TYPE_LABEL);
+    widget = x1_EW_create(-1, EW_TYPE_LABEL);
     label = (EwLabelWidget *)widget;
     textLines = menu->queryLines;
     label->colorScale = 0;
     ((EwLabelBody *)label)->label.lineCount = -1;
     label->textLines = textLines;
-    EW_addComponent(root, TMENU_WIDGET_QUERY, widget);
+    x1_EW_addComponent(root, TMENU_WIDGET_QUERY, widget);
 
-    widget = EW_create(-1, EW_TYPE_CLIP_TEXT_PASS);
+    widget = x1_EW_create(-1, EW_TYPE_CLIP_TEXT_PASS);
     widget->width = EW_SCREEN_WIDTH;
     widget->height = EW_SCREEN_HEIGHT;
     widget->x = 0;
     widget->y = 0;
     widget->drawValue = 0;
-    EW_addComponent(root, TMENU_WIDGET_SCREEN_CLIP, widget);
+    x1_EW_addComponent(root, TMENU_WIDGET_SCREEN_CLIP, widget);
     widget->flags |= EW_FLAG_VISIBLE;
 
-    widget = EW_create(-1, EW_TYPE_FRAME);
-    EW_addComponent(root, TMENU_WIDGET_FRAME, widget);
+    widget = x1_EW_create(-1, EW_TYPE_FRAME);
+    x1_EW_addComponent(root, TMENU_WIDGET_FRAME, widget);
 
-    widget = EW_create(-1, EW_TYPE_SPRITE);
+    widget = x1_EW_create(-1, EW_TYPE_SPRITE);
     widget->width = 16;
     widget->height = 16;
-    EW_addComponent(root, TMENU_WIDGET_ARROW_UP, widget);
+    x1_EW_addComponent(root, TMENU_WIDGET_ARROW_UP, widget);
 
-    widget = EW_create(-1, EW_TYPE_SPRITE);
+    widget = x1_EW_create(-1, EW_TYPE_SPRITE);
     widget->width = 16;
     widget->height = 16;
-    EW_addComponent(root, TMENU_WIDGET_ARROW_DOWN, widget);
+    x1_EW_addComponent(root, TMENU_WIDGET_ARROW_DOWN, widget);
 
-    widget = EW_create(-1, EW_TYPE_SPRITE);
+    widget = x1_EW_create(-1, EW_TYPE_SPRITE);
     widget->width = 16;
     widget->height = 16;
-    EW_addComponent(root, TMENU_WIDGET_CURSOR, widget);
+    x1_EW_addComponent(root, TMENU_WIDGET_CURSOR, widget);
     menu->flags = TCOMP_FLAG_FOLLOW_OWNER | TCOMP_FLAG_ACTIVE | TCOMP_FLAG_RUN | TCOMP_FLAG_OPEN;
     menu->state = TCOMP_STATE_OPENING;
 }
 
 /* Creates a menu in slotIndex (the first free slot when negative) at its default position. */
-TComponent *TMENU_create(int slotIndex) {
+TComponent *x1_TMENU_create(int slotIndex) {
     TComponent *component;
 
-    component = TWSYS_createComponent(slotIndex, TCOMP_KIND_MENU);
+    component = x1_TWSYS_createComponent(slotIndex, TCOMP_KIND_MENU);
     if (component == 0) {
         return 0;
     }
 
-    TMENU_init(component);
+    x1_TMENU_init(component);
     component->x = 48.0f;
     component->y = 64.0f;
     return component;
 }
 
-void TMENU_dispose(TMenu *menu) {
+void x1_TMENU_dispose(TMenu *menu) {
     menu->flags &= ~(TCOMP_FLAG_ACTIVE | TCOMP_FLAG_OPEN);
-    EW_dispose(menu->ewHandle);
+    x1_EW_dispose(menu->ewHandle);
     if (menu->msgBuffer[0] != 0) {
-        MBUF_dispose(&menu->msgBuffer[0]->active);
+        x1_MBUF_dispose(&menu->msgBuffer[0]->active);
     }
     if (menu->msgBuffer[1] != 0) {
-        MBUF_dispose(&menu->msgBuffer[1]->active);
+        x1_MBUF_dispose(&menu->msgBuffer[1]->active);
     }
 }
 
-void TMENU_addQuery(TMenu *menu, const char *text) {
+void x1_TMENU_addQuery(TMenu *menu, const char *text) {
     int message[0x100];
 
-    MSG_convert((unsigned char *)message, 0x400, text, -1);
-    MSG_queuePush((int)&menu->queryQueue, message, 0x400, -1);
+    x1_MSG_convert((unsigned char *)message, 0x400, text, -1);
+    x1_MSG_queuePush((int)&menu->queryQueue, message, 0x400, -1);
     if (menu->activeQueryId == 0) {
         menu->activeQueryId = menu->nextQueryId;
     }
@@ -1365,7 +1365,7 @@ void TMENU_addQuery(TMenu *menu, const char *text) {
  * Stores text as item itemIndex (the first empty slot when negative), then
  * grows the menu's height and width to fit the item.
  */
-void TMENU_setItem(TMenu *menu, int itemIndex, const char *text) {
+void x1_TMENU_setItem(TMenu *menu, int itemIndex, const char *text) {
     char output[0x400];
     char *outputCursor;
     const char *inputCursor;
@@ -1389,7 +1389,7 @@ void TMENU_setItem(TMenu *menu, int itemIndex, const char *text) {
     menu->itemTexts[itemIndex] = text;
     outputCursor = output;
     inputCursor = text;
-    lineWidth = MSG_copyln(&outputCursor, &inputCursor, 0);
+    lineWidth = x1_MSG_copyln(&outputCursor, &inputCursor, 0);
     menu->height = menu->visibleLineCount * TMENU_LINE_HEIGHT + 4;
     if (menu->width < lineWidth + 56) {
         menu->width = lineWidth + 56;
@@ -1400,7 +1400,7 @@ void TMENU_setItem(TMenu *menu, int itemIndex, const char *text) {
  * Converts text and adds each of its lines as a menu item, stored in the
  * menu's inline text area. Then recounts the items and resizes the menu.
  */
-void TMENU_addItem(int menuHandle, const char *text) {
+void x1_TMENU_addItem(int menuHandle, const char *text) {
     TMenu *menu = (TMenu *)menuHandle;
     unsigned char output[0x400];
     char *outputCursor;
@@ -1413,7 +1413,7 @@ void TMENU_addItem(int menuHandle, const char *text) {
     int slot;
     int moreLines;
 
-    MSG_convert(output, 0x400, text, -1);
+    x1_MSG_convert(output, 0x400, text, -1);
     lineStart = menu->nextQueryId;
     itemCount = menu->itemCount;
     maximumWidth = menu->width;
@@ -1421,7 +1421,7 @@ void TMENU_addItem(int menuHandle, const char *text) {
     inputCursor = (const char *)output;
     do {
         menu->itemTexts[itemCount++] = lineStart;
-        lineWidth = MSG_copyln(&outputCursor, &inputCursor, 0);
+        lineWidth = x1_MSG_copyln(&outputCursor, &inputCursor, 0);
         moreLines = inputCursor != 0;
         lineStart = outputCursor + 1;
         if (lineWidth + 56 > maximumWidth) {
@@ -1454,7 +1454,7 @@ void TMENU_addItem(int menuHandle, const char *text) {
  * Advances a menu by one frame: runs its opening, reveal, wait and closing
  * states, and moves the item selection from pad input while it is in input.
  */
-void TMENU_updateDefault(TComponent *component) {
+void x1_TMENU_updateDefault(TComponent *component) {
     TMenu *menu = (TMenu *)component;
     unsigned int flags;
     MsgQueueInfo info;
@@ -1489,7 +1489,7 @@ void TMENU_updateDefault(TComponent *component) {
             menu->flags = flags | TCOMP_FLAG_WAIT;
             menu->waitFrames = 0;
             menu->height = menu->visibleLineCount * TMENU_LINE_HEIGHT + 4;
-            MSG_queueGetInfo(&menu->queryQueue, &info, 0);
+            x1_MSG_queueGetInfo(&menu->queryQueue, &info, 0);
             if (info.lines > 0) {
                 menu->height += info.lines * TMENU_LINE_HEIGHT + 12;
             }
@@ -1528,28 +1528,28 @@ void TMENU_updateDefault(TComponent *component) {
         break;
     /* Input: cross cancels, circle decides, and up/down move the selection. */
     case TCOMP_STATE_INPUT:
-        if (PadData[0].direction_pressed & PAD_CROSS) {
-            xglSoundEffectNormalID(SE_CANCEL, 0);
+        if (x1_PadData[0].direction_pressed & PAD_CROSS) {
+            x1_xglSoundEffectNormalID(SE_CANCEL, 0);
             menu->flags &= ~TCOMP_FLAG_WAIT;
             menu->state = TCOMP_STATE_DONE;
             menu->selectionResult = -1;
             break;
         }
         oldSelection = menu->selectedItem;
-        if (PadData[0].direction_pressed & PAD_CIRCLE) {
-            xglSoundEffectNormalID(SE_DECIDE, 0);
+        if (x1_PadData[0].direction_pressed & PAD_CIRCLE) {
+            x1_xglSoundEffectNormalID(SE_DECIDE, 0);
             menu->flags &= ~TCOMP_FLAG_WAIT;
             menu->state = TCOMP_STATE_DONE;
             break;
         }
         menu->waitFrames = (menu->waitFrames + 1) & 0xFF;
-        if ((PadData[0].direction_repeated & PAD_UP) && oldSelection > 0 && menu->selectionResult == 0) {
-            xglSoundEffectNormalID(SE_CURSOR, 0);
+        if ((x1_PadData[0].direction_repeated & PAD_UP) && oldSelection > 0 && menu->selectionResult == 0) {
+            x1_xglSoundEffectNormalID(SE_CURSOR, 0);
             menu->selectedItem--;
             menu->waitFrames = 0;
         }
-        if ((PadData[0].direction_repeated & PAD_DOWN) && menu->selectedItem < menu->itemCount - 1) {
-            xglSoundEffectNormalID(SE_CURSOR, 0);
+        if ((x1_PadData[0].direction_repeated & PAD_DOWN) && menu->selectedItem < menu->itemCount - 1) {
+            x1_xglSoundEffectNormalID(SE_CURSOR, 0);
             menu->selectedItem++;
             menu->waitFrames = 0;
         }
@@ -1584,12 +1584,12 @@ void TMENU_updateDefault(TComponent *component) {
     case TCOMP_STATE_CLOSING:
         menu->waitFrames--;
         if (menu->waitFrames < 0) {
-            TMENU_dispose(menu);
+            x1_TMENU_dispose(menu);
         }
         break;
     case TCOMP_STATE_OPENING:
         menu->waitFrames++;
-        TW_setPos(component);
+        x1_TW_setPos(component);
         if (menu->waitFrames >= TCOMP_OPEN_FRAMES) {
             menu->flags |= TCOMP_FLAG_OPEN;
             /* With or without a query, the menu goes on to the reveal state. */
@@ -1635,7 +1635,7 @@ void TMENU_updateDefault(TComponent *component) {
         widget->height = menu->height;
         if (menu->queryQueue.tail > 0) {
             menu->queryCharacterOffset +=
-                MSG_queuePop(&menu->queryQueue,
+                x1_MSG_queuePop(&menu->queryQueue,
                              (unsigned char *)menu->queryLines[menu->currentQueryLine] + menu->queryCharacterOffset, 1);
             code = menu->queryQueue.last;
             if (code >= MSG_CTRL_WAITKEY) {
@@ -1654,11 +1654,11 @@ void TMENU_updateDefault(TComponent *component) {
             } else if (menu->queryQueue.width >= menu->width || code == '\n') {
                 menu->queryCharacterOffset = 0;
                 menu->currentQueryLine++;
-                MSG_queueReset(&menu->queryQueue, 10);
+                x1_MSG_queueReset(&menu->queryQueue, 10);
             }
         }
         if (menu->queryQueue.head >= menu->queryQueue.tail && menu->waitFrames >= 9) {
-            MSG_queueReset(&menu->queryQueue, 0);
+            x1_MSG_queueReset(&menu->queryQueue, 0);
             menu->flags &= ~TCOMP_FLAG_WAIT;
             menu->state = TCOMP_STATE_INPUT;
             mask = (EwMaskWidget *)menu->widgets[TMENU_WIDGET_MASK];
@@ -1673,7 +1673,7 @@ void TMENU_updateDefault(TComponent *component) {
  * Draws a menu: its mask, frame, clip, query and item labels, scroll arrows and
  * selection cursor. Draws nothing while opening or closing.
  */
-void TMENU_drawDefault(TComponent *component) {
+void x1_TMENU_drawDefault(TComponent *component) {
     TMenu *menu = (TMenu *)component;
     EwWidget *widget;
     EwLabelBody *body;
@@ -1739,7 +1739,7 @@ void TMENU_drawDefault(TComponent *component) {
     widget->x = x + menu->width - 16;
     widget->y = y;
     widget->drawValue = EW_ORDER_TEXT;
-    EW_sprtSetCursorUV((EwSpriteWidget *)widget, 1, menu->frameCounter);
+    x1_EW_sprtSetCursorUV((EwSpriteWidget *)widget, 1, menu->frameCounter);
     if (menu->firstVisibleItem > 0) {
         widget->flags = widget->flags | EW_FLAG_VISIBLE;
     } else {
@@ -1749,7 +1749,7 @@ void TMENU_drawDefault(TComponent *component) {
     widget->drawValue = EW_ORDER_TEXT;
     widget->x = menu->width + x - 16;
     widget->y = menu->height + y - 16;
-    EW_sprtSetCursorUV((EwSpriteWidget *)widget, 2, menu->frameCounter);
+    x1_EW_sprtSetCursorUV((EwSpriteWidget *)widget, 2, menu->frameCounter);
     if (menu->firstVisibleItem + menu->visibleLineCount < menu->itemCount) {
         widget->flags |= EW_FLAG_VISIBLE;
     } else {
@@ -1772,6 +1772,6 @@ void TMENU_drawDefault(TComponent *component) {
     y = (int)((float)y + (menu->y + 16.0f - 6.0f + (float)queryHeight));
     widget->x = x;
     widget->y = y;
-    EW_sprtSetCursorUV((EwSpriteWidget *)widget, 0, menu->frameCounter);
+    x1_EW_sprtSetCursorUV((EwSpriteWidget *)widget, 0, menu->frameCounter);
     widget->flags |= EW_FLAG_VISIBLE;
 }

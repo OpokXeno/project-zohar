@@ -59,13 +59,13 @@ static int copyframe(void) {
     XglPacket *packet;
     u64 *scratch;
 
-    packet = xglPacketGetCurrent();
+    packet = x1_xglPacketGetCurrent();
     scratch = (u64 *)SCRATCHPAD_BASE;
     scratch[0] = 0;
     scratch[1] = 0x51000009;
     scratch[2] = ((u64)0x10000000 << 32) | 0x8008;
     scratch[3] = GIF_REG_AD;
-    scratch[4] = (0x80000 | (sRender.width << 5)) | ((u64)sRender.height << 37) | ((u64)0x8000 << 36);
+    scratch[4] = (0x80000 | (x1_sRender.width << 5)) | ((u64)x1_sRender.height << 37) | ((u64)0x8000 << 36);
     scratch[5] = SCE_GS_BITBLTBUF;
     scratch[6] = 0;
     scratch[7] = SCE_GS_TRXPOS;
@@ -75,7 +75,7 @@ static int copyframe(void) {
     scratch[11] = SCE_GS_TRXDIR;
     scratch[12] = 0;
     scratch[13] = SCE_GS_TEXFLUSH;
-    scratch[14] = (0x80000 | (sRender.width << 5)) | ((u64)sRender.flip_base << 37) | ((u64)0x8000 << 36);
+    scratch[14] = (0x80000 | (x1_sRender.width << 5)) | ((u64)x1_sRender.flip_base << 37) | ((u64)0x8000 << 36);
     scratch[15] = SCE_GS_BITBLTBUF;
     scratch[16] = 2;
     scratch[17] = SCE_GS_TRXDIR;
@@ -97,9 +97,9 @@ static void build_mipmap(XglPacket *packet) {
     gif->vif_direct.hi = 0x51000023;
     gif->frame_tag.lo = 0x1000000000000004ULL;
     gif->frame_tag.hi = GIF_REG_AD;
-    gif->frame_1.data = (u64)sRender.texture_buffer_base | ((u64)8 << 16);
+    gif->frame_1.data = (u64)x1_sRender.texture_buffer_base | ((u64)8 << 16);
     gif->frame_1.reg = SCE_GS_FRAME_1;
-    gif->tex0_1.data = 0x24020000 | (sRender.display_buffer_base << 5) | (0xC800ULL << 19);
+    gif->tex0_1.data = 0x24020000 | (x1_sRender.display_buffer_base << 5) | (0xC800ULL << 19);
     gif->tex0_1.reg = SCE_GS_TEX0_1;
     gif->tex1_1.data = 0x60;
     gif->tex1_1.reg = SCE_GS_TEX1_1;
@@ -125,7 +125,7 @@ static void build_mipmap(XglPacket *packet) {
     gif->xyz_1.adc = 0;
     gif->texture_tag.lo = 0x008B400000000001ULL;
     gif->texture_tag.hi = 0x535315353153531EULL;
-    gif->tex0_texture.data = 0x24020000 | (sRender.texture_buffer_base << 5) | (0xC800ULL << 19);
+    gif->tex0_texture.data = 0x24020000 | (x1_sRender.texture_buffer_base << 5) | (0xC800ULL << 19);
     gif->tex0_texture.reg = SCE_GS_TEX0_1;
     gif->rgbaq_1.r = 0x80;
     gif->rgbaq_1.g = 0x80;
@@ -177,17 +177,17 @@ static void build_mipmap(XglPacket *packet) {
     gif->xyz_7.adc = 0;
     gif->mip_tag.lo = 0x1000000000008006ULL;
     gif->mip_tag.hi = GIF_REG_AD;
-    gif->frame_2.data = (u64)sRender.display_buffer_base | ((u64)8 << 16);
+    gif->frame_2.data = (u64)x1_sRender.display_buffer_base | ((u64)8 << 16);
     gif->frame_2.reg = SCE_GS_FRAME_1;
-    gif->miptbp1.data = (u64)(sRender.texture_buffer_base << 5) | ((u64)8 << 14) |
-                        ((u64)((sRender.texture_buffer_base << 5) + 128) << 20) | ((u64)8 << 34) |
-                        ((u64)((sRender.texture_buffer_base << 5) + 192) << 40) | ((u64)8 << 54);
+    gif->miptbp1.data = (u64)(x1_sRender.texture_buffer_base << 5) | ((u64)8 << 14) |
+                        ((u64)((x1_sRender.texture_buffer_base << 5) + 128) << 20) | ((u64)8 << 34) |
+                        ((u64)((x1_sRender.texture_buffer_base << 5) + 192) << 40) | ((u64)8 << 54);
     gif->miptbp1.reg = SCE_GS_MIPTBP1_1;
-    gif->miptbp2.data = (u64)((sRender.texture_buffer_base << 5) + 224) | ((u64)8 << 14);
+    gif->miptbp2.data = (u64)((x1_sRender.texture_buffer_base << 5) + 224) | ((u64)8 << 14);
     gif->miptbp2.reg = SCE_GS_MIPTBP2_1;
     gif->tex1_2.data = 0x170;
     gif->tex1_2.reg = SCE_GS_TEX1_1;
-    gif->tex0_2.data = 0x24020000 | (sRender.display_buffer_base << 5) | (0xC800ULL << 19);
+    gif->tex0_2.data = 0x24020000 | (x1_sRender.display_buffer_base << 5) | (0xC800ULL << 19);
     gif->tex0_2.reg = SCE_GS_TEX0_1;
     gif->texture_flush.data = 0;
     gif->texture_flush.reg = SCE_GS_TEXFLUSH;
@@ -203,15 +203,15 @@ static void particle_reset(TitleParticleView *particles, int index) {
     int y;
 
     if (index & 1) {
-        TITLE_PARTICLE_AT(particles, index)->x = (s16)((xglSRand() & 0x7ff) + 6656);
-        TITLE_PARTICLE_AT(particles, index)->y = (s16)((xglSRand() & 0x7f) + 8);
+        TITLE_PARTICLE_AT(particles, index)->x = (s16)((x1_xglSRand() & 0x7ff) + 6656);
+        TITLE_PARTICLE_AT(particles, index)->y = (s16)((x1_xglSRand() & 0x7f) + 8);
     } else {
-        u16 random_x = (u16)(xglSRand() & 0x7ff);
+        u16 random_x = (u16)(x1_xglSRand() & 0x7ff);
         TITLE_PARTICLE_AT(particles, index)->x = (u16)(random_x + (u16)0xfe00);
-        TITLE_PARTICLE_AT(particles, index)->y = (s16) - ((xglSRand() & 0x7f) + 8);
+        TITLE_PARTICLE_AT(particles, index)->y = (s16) - ((x1_xglSRand() & 0x7f) + 8);
     }
 
-    TITLE_PARTICLE_AT(particles, index)->z = (s16)(xglSRand() & 0x1fff);
+    TITLE_PARTICLE_AT(particles, index)->z = (s16)(x1_xglSRand() & 0x1fff);
     y = TITLE_PARTICLE_AT(particles, index)->y;
     random_value = TITLE_PARTICLE_AT(particles, index)->z - 3584;
     if (random_value < 0)
@@ -223,7 +223,7 @@ static void particle_reset(TitleParticleView *particles, int index) {
     if (random_value < 0)
         random_value += 15;
     TITLE_PARTICLE_AT(particles, index)->depth = (s16)(random_value >> 4);
-    TITLE_PARTICLE_AT(particles, index)->speed = (s16)((xglSRand() & 0x3f) + 16);
+    TITLE_PARTICLE_AT(particles, index)->speed = (s16)((x1_xglSRand() & 0x3f) + 16);
 }
 
 /*
@@ -231,7 +231,7 @@ static void particle_reset(TitleParticleView *particles, int index) {
  * title data, then loops over the menu until an entry is chosen or the timeout ends.
  * Returns the selection value for the caller, or 0 when nothing starts.
  */
-int Title(void) {
+int x1_Title(void) {
     XglPacket *packet;
     int *scratch;
     int mcResult[3];
@@ -244,7 +244,7 @@ int Title(void) {
     int preroll;
     int flag;
     int fade;
-    int cursor;
+    int x1_cursor;
     u8 *jpegDst;
     int bytesRead;
     int i;
@@ -253,42 +253,42 @@ int Title(void) {
     u64 recordWord;
 
     copyframe();
-    mc.buffer = WorkEnd;
+    mc.buffer = x1_WorkEnd;
     mc.slot = -1;
     frameTimer = TITLE_TIMEOUT_FRAMES;
-    xglMcRequest(0, MC_REQUEST_DIRECTORY, &mc, &mcResult[0]);
-    xglMcRequest(1, MC_REQUEST_DIRECTORY, &mc, &mcResult[1]);
-    hddRequest.found = WorkEnd;
+    x1_xglMcRequest(0, MC_REQUEST_DIRECTORY, &mc, &mcResult[0]);
+    x1_xglMcRequest(1, MC_REQUEST_DIRECTORY, &mc, &mcResult[1]);
+    hddRequest.found = x1_WorkEnd;
     hddRequest.card = -1;
-    mcResult[2] = xglHddMcExist(&hddRequest);
-    xglFontLoad(1, 1);
+    mcResult[2] = x1_xglHddMcExist(&hddRequest);
+    x1_xglFontLoad(1, 1);
     do {
         /* xglMcMain returns both ports' status halfwords as one word. */
-        *(unsigned int *)portStatus = xglMcMain();
-        xglSleep();
-    } while (0 != xglCdSync() || MC_STATUS_BUSY == portStatus[0] || MC_STATUS_ERROR == portStatus[0] ||
+        *(unsigned int *)portStatus = x1_xglMcMain();
+        x1_xglSleep();
+    } while (0 != x1_xglCdSync() || MC_STATUS_BUSY == portStatus[0] || MC_STATUS_ERROR == portStatus[0] ||
              MC_STATUS_BUSY == portStatus[1] || MC_STATUS_ERROR == portStatus[1]);
     if (mcResult[0] > 0 || mcResult[1] > 0 || mcResult[2] > 0)
         flag = TITLE_CHOICE_CONTINUE;
     else
         flag = TITLE_CHOICE_NEW_GAME;
-    switch (xglHddMount()) {
-    case 0: cursor = 0; break;
-    case -2: cursor = 2; break;
-    case -3: cursor = 3; break;
-    case -4: cursor = 4; break;
+    switch (x1_xglHddMount()) {
+    case 0: x1_cursor = 0; break;
+    case -2: x1_cursor = 2; break;
+    case -3: x1_cursor = 3; break;
+    case -4: x1_cursor = 4; break;
     case -5:
-    case 1: cursor = 1; break;
-    default: cursor = TITLE_HDD_UNAVAILABLE; break;
+    case 1: x1_cursor = 1; break;
+    default: x1_cursor = TITLE_HDD_UNAVAILABLE; break;
     }
-    bytesRead = xglCdReadFile("data\\yajima\\title_obj.xtx", (void *)TITLE_OBJECT_BASE, 0, 1);
+    bytesRead = x1_xglCdReadFile("data\\yajima\\title_obj.xtx", (void *)TITLE_OBJECT_BASE, 0, 1);
     jpegDst = (u8 *)TITLE_JPEG_BASE + bytesRead;
     objectEnd = (u8 *)TITLE_OBJECT_BASE + bytesRead;
-    xglCdReadFile("data\\title.jpg", jpegDst, 0, 1);
+    x1_xglCdReadFile("data\\title.jpg", jpegDst, 0, 1);
     memset(&jpeg, 0, 32);
     jpeg.source = jpegDst;
     jpeg.output_end = objectEnd;
-    xglJpegDecode(&jpeg);
+    x1_xglJpegDecode(&jpeg);
     for (i = 0; TITLE_PARTICLE_COUNT > i; i++)
         particle_reset((TitleParticleView *)TITLE_PARTICLE_BASE, i);
     copyframe();
@@ -308,25 +308,25 @@ int Title(void) {
         int maxFlag;
         u16 repeat;
 
-        packet = xglPacketGetCurrent();
+        packet = x1_xglPacketGetCurrent();
         frameTimer--;
         if (0 >= frameTimer)
             return (int)logoEntrySelection;
         if (0 < preroll) {
             preroll--;
-        } else if (fade == 0 && (PadData.half_2a & (PAD_START | PAD_CIRCLE))) {
-            if (flag == TITLE_CHOICE_HDD_INSTALL && cursor < 0) {
-                xglSoundEffectNormalID(SE_BUZZER, 0);
+        } else if (fade == 0 && (x1_PadData.half_2a & (PAD_START | PAD_CIRCLE))) {
+            if (flag == TITLE_CHOICE_HDD_INSTALL && x1_cursor < 0) {
+                x1_xglSoundEffectNormalID(SE_BUZZER, 0);
             } else {
-                xglSoundEffectNormalID(SE_DECIDE, 0);
+                x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                 copyframe();
-                xglSleep();
+                x1_xglSleep();
                 break;
             }
         }
 
-        repeat = PadData.mappedRepeat;
-        maxFlag = cursor < 0 ? 1 : 2;
+        repeat = x1_PadData.mappedRepeat;
+        maxFlag = x1_cursor < 0 ? 1 : 2;
         step = 0;
         if (repeat & PAD_UP)
             step = 0 < flag ? -1 : 0;
@@ -335,10 +335,10 @@ int Title(void) {
         if (0 != step) {
             while (0 != step) {
                 flag += step;
-                if (flag != TITLE_CHOICE_HDD_INSTALL || cursor != TITLE_HDD_UNAVAILABLE)
+                if (flag != TITLE_CHOICE_HDD_INSTALL || x1_cursor != TITLE_HDD_UNAVAILABLE)
                     break;
             }
-            xglSoundEffectNormalID(SE_CURSOR, 0);
+            x1_xglSoundEffectNormalID(SE_CURSOR, 0);
             if (preroll < TITLE_PREROLL_FRAMES)
                 preroll = TITLE_PREROLL_FRAMES;
             frameTimer = TITLE_TIMEOUT_FRAMES;
@@ -348,8 +348,8 @@ int Title(void) {
             fade = 0 > fade ? 0 : fade;
         }
 
-        render = &sRender;
-        TestEnv_0_00A0F780[4] = ((u64)sRender.display_buffer_base << 37) | (0x8000ULL << 36);
+        render = &x1_sRender;
+        TestEnv_0_00A0F780[4] = ((u64)x1_sRender.display_buffer_base << 37) | (0x8000ULL << 36);
         sceVif1PkCnt(packet, 0);
         sceVif1PkAddDataN(packet, TestEnv_0_00A0F780, 24);
         sceVif1PkRef(packet, TransEnv_1_00A0F7E0, 2, 0, 0, 0);
@@ -368,7 +368,7 @@ int Title(void) {
             TitleParticleView *particle =
                 (TitleParticleView *)(TITLE_PARTICLE_BASE + particleIndex * TITLE_PARTICLE_STRIDE);
 
-            scratch[11] = 1 + (xglSRand() & 0xf);
+            scratch[11] = 1 + (x1_xglSRand() & 0xf);
             scratch[16] = OV02_GS_VERTEX_X + (s16)particle->x;
             scratch[17] = OV02_GS_VERTEX_Y + (s16)particle->z;
             scratch[24] = scratch[16] + (u16)particle->speed;
@@ -408,9 +408,9 @@ int Title(void) {
             w6 = 18;
             sel = m;
             if (m == TITLE_CHOICE_HDD_INSTALL) {
-                if (cursor == TITLE_HDD_UNAVAILABLE)
+                if (x1_cursor == TITLE_HDD_UNAVAILABLE)
                     continue;
-                if (cursor == 1)
+                if (x1_cursor == 1)
                     sel = 3;
             }
             if (flag != m) {
@@ -435,37 +435,37 @@ int Title(void) {
             }
         }
 
-        recordWord = (sRender.flip_base << 5) | 0x24120000ULL;
+        recordWord = (x1_sRender.flip_base << 5) | 0x24120000ULL;
         recordWord |= 0xC800ULL << 19;
         TestEnv_12[8] = 100 | ((u64)fade << 32);
         TestEnv_12[6] = recordWord;
         FlushCache(0);
         sceVif1PkRef(packet, TestEnv_12, 10, 0, 0, 0);
-        xglSleep();
+        x1_xglSleep();
     }
     /* Starts the chosen option. */
     switch (flag) {
     case TITLE_CHOICE_NEW_GAME:
-        TitleGameInit();
-        GameLoopState.word_18 = 0x100003E8;
-        GameLoopState.half_0e = 0;
+        x1_TitleGameInit();
+        x1_GameLoopState.word_18 = 0x100003E8;
+        x1_GameLoopState.half_0e = 0;
         return (int)gameEntrySelection;
     case TITLE_CHOICE_CONTINUE:
-        TitleGameInit();
-        r = MenuFileMain(1);
+        x1_TitleGameInit();
+        r = x1_MenuFileMain(1);
         if (r == flag) {
-            GameLoopState.half_0e = r;
+            x1_GameLoopState.half_0e = r;
             return (int)gameEntrySelection;
         }
         return 0;
     case TITLE_CHOICE_HDD_INSTALL:
-        if (0 <= cursor)
-            TitleHddInstall(cursor);
+        if (0 <= x1_cursor)
+            x1_TitleHddInstall(x1_cursor);
         return 0;
     case 3:
-        TitleGameInit();
-        GameLoopState.word_18 = 0;
-        GameLoopState.half_0e = 0;
+        x1_TitleGameInit();
+        x1_GameLoopState.word_18 = 0;
+        x1_GameLoopState.half_0e = 0;
         return (int)gameEntrySelection;
     default: return 0;
     }
@@ -473,7 +473,7 @@ int Title(void) {
 
 static u8 TitleMenuSelect = 1;
 
-u32 title_dummy_table[21] = {
+u32 x1_title_dummy_table[21] = {
     0x00000000, 0x63257EC0, 0x0AA003F8, 0x6325A1C0, 0x0BA00070, 0x01A00000, 0x0226F4D8,
     0x012BCE98, 0x012CB1A8, 0x012D9100, 0x012DC3F0, 0x012DD8F8, 0x01A31340, 0x0CA00000,
     0x50A00000, 0x00000000, 0x63A02090, 0x63A0E228, 0x63A0ABE8, 0x63A039A8, 0x00000000,

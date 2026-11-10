@@ -127,7 +127,7 @@ enum {
 #define CARD_TEXTURE_TYPE1_S ((const char *)0x01928200)
 #define CARD_TEXTURE_TYPE2_0 ((const char *)0x01938300)
 
-char ZenkakuListA[20] = "\xA1\xA1"
+char x1_ZenkakuListA[20] = "\xA1\xA1"
                         "1 2 3 4 5 6 7 8 9 ";
 
 static int ActiveCursol_0;
@@ -143,7 +143,7 @@ static u8 TypeMaskLst[4];
 static u8 AttriMaskLst[7];
 
 /* Returns 1 when no card appears more than CARD_MAX_COPIES times and no entry after the first is negative. */
-int CardDeckChk(s16 *cards) {
+int x1_CardDeckChk(s16 *cards) {
     int first_index;
     int second_index;
     int matching_copies;
@@ -174,7 +174,7 @@ int CardDeckChk(s16 *cards) {
  * `exiting` is nonzero while the exit prompt shows (draw only). Returns a CARD_DECK_MSG_*
  * code when an edit is refused.
  */
-int CardMakeDeckProc(int exiting, CardListWindow *list, CardListWindow *deck, CardGameWork *work) {
+int x1_CardMakeDeckProc(int exiting, CardListWindow *list, CardListWindow *deck, CardGameWork *work) {
     float matrix[4][4];
     float offset[4];
     float scale[4];
@@ -198,12 +198,12 @@ int CardMakeDeckProc(int exiting, CardListWindow *list, CardListWindow *deck, Ca
 
     if (ActiveCursol_0 != 0) {
         pCnow_1 = deck;
-        list->cursor |= CARD_PANE_INACTIVE;
-        deck->cursor &= CARD_CURSOR_INDEX_MASK;
+        list->x1_cursor |= CARD_PANE_INACTIVE;
+        deck->x1_cursor &= CARD_CURSOR_INDEX_MASK;
     } else {
         pCnow_1 = list;
-        list->cursor &= CARD_CURSOR_INDEX_MASK;
-        deck->cursor |= CARD_PANE_INACTIVE;
+        list->x1_cursor &= CARD_CURSOR_INDEX_MASK;
+        deck->x1_cursor |= CARD_PANE_INACTIVE;
     }
 
     result = 0;
@@ -215,61 +215,61 @@ int CardMakeDeckProc(int exiting, CardListWindow *list, CardListWindow *deck, Ca
     scale[0] = CARD_SELECTED_SCALE;
     scale[3] = 1.0f;
     scale[2] = 1.0f;
-    xglMatrixUnit(matrix);
-    xglMatrixTrans(matrix, matrix, offset);
-    xglMatrixScale(matrix, matrix, scale);
+    x1_xglMatrixUnit(matrix);
+    x1_xglMatrixTrans(matrix, matrix, offset);
+    x1_xglMatrixScale(matrix, matrix, scale);
 
     /* Pad input: edit the filters, move the cursor, switch focus, add or remove cards. */
     if (exiting == 0) {
-        if (PadData[0].half_2a & CARD_PAD_TYPE_NEXT) {
-            xglSoundEffectNormalID(SE_CURSOR, 0);
+        if (x1_PadData[0].half_2a & CARD_PAD_TYPE_NEXT) {
+            x1_xglSoundEffectNormalID(SE_CURSOR, 0);
             list->typeFilter++;
             list->mode = CARD_ACTION_REFRESH;
         }
-        if (PadData[0].half_2a & CARD_PAD_TYPE_PREV) {
-            xglSoundEffectNormalID(SE_CURSOR, 0);
+        if (x1_PadData[0].half_2a & CARD_PAD_TYPE_PREV) {
+            x1_xglSoundEffectNormalID(SE_CURSOR, 0);
             list->typeFilter--;
             list->mode = CARD_ACTION_REFRESH;
         }
-        if (PadData[0].half_2a & CARD_PAD_ATTR_NEXT) {
-            xglSoundEffectNormalID(SE_CURSOR, 0);
+        if (x1_PadData[0].half_2a & CARD_PAD_ATTR_NEXT) {
+            x1_xglSoundEffectNormalID(SE_CURSOR, 0);
             list->attrFilter++;
             list->mode = CARD_ACTION_REFRESH;
         }
-        if (PadData[0].half_2a & CARD_PAD_ATTR_PREV) {
-            xglSoundEffectNormalID(SE_CURSOR, 0);
+        if (x1_PadData[0].half_2a & CARD_PAD_ATTR_PREV) {
+            x1_xglSoundEffectNormalID(SE_CURSOR, 0);
             list->attrFilter--;
             list->mode = CARD_ACTION_REFRESH;
         }
-        if (PadData[0].half_2a & PAD_CIRCLE) {
-            xglSoundEffectNormalID(SE_DECIDE, 0);
+        if (x1_PadData[0].half_2a & PAD_CIRCLE) {
+            x1_xglSoundEffectNormalID(SE_DECIDE, 0);
             pCnow_1->mode = CARD_ACTION_ADD;
         }
-        if (PadData[0].half_2a & PAD_CROSS) {
-            xglSoundEffectNormalID(SE_CANCEL, 0);
+        if (x1_PadData[0].half_2a & PAD_CROSS) {
+            x1_xglSoundEffectNormalID(SE_CANCEL, 0);
             pCnow_1->mode = CARD_ACTION_REMOVE;
         }
-        if (PadData[0].directions & PAD_UP) {
-            xglSoundEffectNormalID(SE_CURSOR, 0);
+        if (x1_PadData[0].directions & PAD_UP) {
+            x1_xglSoundEffectNormalID(SE_CURSOR, 0);
             pCnow_1->mode = CARD_ACTION_SCROLL_UP;
         }
-        if (PadData[0].directions & PAD_DOWN) {
-            xglSoundEffectNormalID(SE_CURSOR, 0);
+        if (x1_PadData[0].directions & PAD_DOWN) {
+            x1_xglSoundEffectNormalID(SE_CURSOR, 0);
             pCnow_1->mode = CARD_ACTION_SCROLL_DOWN;
         }
-        if (PadData[0].directions & PAD_RIGHT) {
-            xglSoundEffectNormalID(SE_CURSOR, 0);
-            if (CardGetDeckAllCnt(deck) != 0) {
+        if (x1_PadData[0].directions & PAD_RIGHT) {
+            x1_xglSoundEffectNormalID(SE_CURSOR, 0);
+            if (x1_CardGetDeckAllCnt(deck) != 0) {
                 ActiveCursol_0 = 1;
-                list->cursor |= CARD_PANE_INACTIVE;
-                deck->cursor &= CARD_CURSOR_INDEX_MASK;
+                list->x1_cursor |= CARD_PANE_INACTIVE;
+                deck->x1_cursor &= CARD_CURSOR_INDEX_MASK;
             }
         }
-        if (PadData[0].directions & PAD_LEFT) {
-            xglSoundEffectNormalID(SE_CURSOR, 0);
+        if (x1_PadData[0].directions & PAD_LEFT) {
+            x1_xglSoundEffectNormalID(SE_CURSOR, 0);
             ActiveCursol_0 = 0;
-            list->cursor &= CARD_CURSOR_INDEX_MASK;
-            deck->cursor |= CARD_PANE_INACTIVE;
+            list->x1_cursor &= CARD_CURSOR_INDEX_MASK;
+            deck->x1_cursor |= CARD_PANE_INACTIVE;
         }
     }
 
@@ -293,36 +293,36 @@ int CardMakeDeckProc(int exiting, CardListWindow *list, CardListWindow *deck, Ca
         case CARD_ACTION_SCROLL_UP:
             if (deck->mode < 0) {
                 if (deck->top > 0) {
-                    if (deck->cursor < CARD_SCROLL_MARGIN) {
+                    if (deck->x1_cursor < CARD_SCROLL_MARGIN) {
                         deck->top = deck->top - 1;
                     } else {
-                        deck->cursor = deck->cursor - 1;
-                        if (deck->cursor < 0) {
-                            deck->cursor = 0;
+                        deck->x1_cursor = deck->x1_cursor - 1;
+                        if (deck->x1_cursor < 0) {
+                            deck->x1_cursor = 0;
                         }
                     }
-                } else if (deck->cursor > 0) {
-                    deck->cursor = deck->cursor - 1;
+                } else if (deck->x1_cursor > 0) {
+                    deck->x1_cursor = deck->x1_cursor - 1;
                 }
             } else if (deck->count > deck->top + deck->rows) {
-                if (deck->cursor >= deck->rows - CARD_SCROLL_MARGIN) {
+                if (deck->x1_cursor >= deck->rows - CARD_SCROLL_MARGIN) {
                     deck->top = deck->top + 1;
                 } else {
-                    deck->cursor = deck->cursor + 1;
+                    deck->x1_cursor = deck->x1_cursor + 1;
                 }
             } else {
-                if (deck->cursor < deck->rows - 1 && deck->cursor < deck->count - 1 &&
-                    deck->cursor < deck->shownCount) {
-                    deck->cursor = deck->cursor + 1;
+                if (deck->x1_cursor < deck->rows - 1 && deck->x1_cursor < deck->count - 1 &&
+                    deck->x1_cursor < deck->shownCount) {
+                    deck->x1_cursor = deck->x1_cursor + 1;
                 }
             }
             break;
         case CARD_ACTION_ADD:
-            if (CardGetDeckAllCnt(deck) < CARD_DECK_SIZE) {
-                s16 id = deck->entries[deck->top + deck->cursor].cardId;
+            if (x1_CardGetDeckAllCnt(deck) < CARD_DECK_SIZE) {
+                s16 id = deck->entries[deck->top + deck->x1_cursor].cardId;
 
-                if (CardGetDeckCardCnt(id, deck) < ownedCount[id]) {
-                    CardAddDeck(deck, id);
+                if (x1_CardGetDeckCardCnt(id, deck) < ownedCount[id]) {
+                    x1_CardAddDeck(deck, id);
                 } else {
                     result = (ownedCount[id] == 0) ? CARD_DECK_MSG_NOT_OWNED : CARD_DECK_MSG_COPIES_USED;
                 }
@@ -331,18 +331,18 @@ int CardMakeDeckProc(int exiting, CardListWindow *list, CardListWindow *deck, Ca
             }
             break;
         case CARD_ACTION_REMOVE:
-            CardDelDeck(deck, deck->entries[deck->top + deck->cursor].cardId);
-            if (CardGetDeckAllCnt(deck) == 0) {
+            x1_CardDelDeck(deck, deck->entries[deck->top + deck->x1_cursor].cardId);
+            if (x1_CardGetDeckAllCnt(deck) == 0) {
                 ActiveCursol_0 = 0;
-                list->cursor &= CARD_CURSOR_INDEX_MASK;
-                deck->cursor |= CARD_PANE_INACTIVE;
+                list->x1_cursor &= CARD_CURSOR_INDEX_MASK;
+                deck->x1_cursor |= CARD_PANE_INACTIVE;
             }
             break;
         }
         deck->mode = CARD_ACTION_NONE;
     } else if (list->mode != CARD_ACTION_NONE) {
         list->count =
-            CardMakeDispList(list->entries, AttriMaskLst[list->attrFilter] | (TypeMaskLst[list->typeFilter] << 8),
+            x1_CardMakeDispList(list->entries, AttriMaskLst[list->attrFilter] | (TypeMaskLst[list->typeFilter] << 8),
                              work->definitions, work->cardCount);
         switch (list->mode) {
         case CARD_ACTION_NONE: break;
@@ -350,40 +350,40 @@ int CardMakeDeckProc(int exiting, CardListWindow *list, CardListWindow *deck, Ca
         case CARD_ACTION_SCROLL_UP:
             if (list->mode < 0) {
                 if (list->top > 0) {
-                    if (list->cursor < CARD_SCROLL_MARGIN) {
+                    if (list->x1_cursor < CARD_SCROLL_MARGIN) {
                         list->top = list->top - 1;
                     } else {
-                        list->cursor = list->cursor - 1;
-                        if (list->cursor < 0) {
-                            list->cursor = 0;
+                        list->x1_cursor = list->x1_cursor - 1;
+                        if (list->x1_cursor < 0) {
+                            list->x1_cursor = 0;
                         }
                     }
-                } else if (list->cursor > 0) {
-                    list->cursor = list->cursor - 1;
+                } else if (list->x1_cursor > 0) {
+                    list->x1_cursor = list->x1_cursor - 1;
                 }
             } else if (list->top + list->rows < list->count) {
-                if (list->cursor >= list->rows - CARD_SCROLL_MARGIN) {
+                if (list->x1_cursor >= list->rows - CARD_SCROLL_MARGIN) {
                     list->top = list->top + 1;
                 } else {
-                    list->cursor = list->cursor + 1;
+                    list->x1_cursor = list->x1_cursor + 1;
                 }
-            } else if (list->cursor < list->rows - 1 && list->cursor < list->count - 1) {
-                list->cursor = list->cursor + 1;
+            } else if (list->x1_cursor < list->rows - 1 && list->x1_cursor < list->count - 1) {
+                list->x1_cursor = list->x1_cursor + 1;
             }
             break;
         case CARD_ACTION_REFRESH:
-            list->cursor = 0;
+            list->x1_cursor = 0;
             list->top = 0;
             break;
         case CARD_ACTION_ADD:
             result = CARD_DECK_MSG_DECK_FULL;
-            if (CardGetDeckAllCnt(deck) < CARD_DECK_SIZE) {
-                s16 id = list->entries[list->top + list->cursor].cardId;
-                total = CardGetDeckCardCnt(id, deck);
+            if (x1_CardGetDeckAllCnt(deck) < CARD_DECK_SIZE) {
+                s16 id = list->entries[list->top + list->x1_cursor].cardId;
+                total = x1_CardGetDeckCardCnt(id, deck);
 
                 if (total < CARD_MAX_COPIES) {
                     if (total < ownedCount[id]) {
-                        int newIdx = CardAddDeck(deck, id);
+                        int newIdx = x1_CardAddDeck(deck, id);
                         if (newIdx - deck->rows + 1 < 0) {
                             deck->top = 0;
                         } else {
@@ -391,7 +391,7 @@ int CardMakeDeckProc(int exiting, CardListWindow *list, CardListWindow *deck, Ca
                         }
                         /* Row within the window; the subtraction sets CARD_PANE_INACTIVE on the deck cursor because the
                          * list has focus. */
-                        deck->cursor = (newIdx % deck->rows) - CARD_PANE_INACTIVE;
+                        deck->x1_cursor = (newIdx % deck->rows) - CARD_PANE_INACTIVE;
                         result = 0;
                     } else {
                         result = (ownedCount[id] == 0) ? CARD_DECK_MSG_NOT_OWNED : CARD_DECK_MSG_COPIES_USED;
@@ -399,21 +399,21 @@ int CardMakeDeckProc(int exiting, CardListWindow *list, CardListWindow *deck, Ca
                 }
             }
             break;
-        case CARD_ACTION_REMOVE: CardDelDeck(deck, list->entries[list->top + list->cursor].cardId); break;
+        case CARD_ACTION_REMOVE: x1_CardDelDeck(deck, list->entries[list->top + list->x1_cursor].cardId); break;
         }
         list->mode = CARD_ACTION_NONE;
     }
 
-    if (deck->count - 1 < deck->cursor) {
-        deck->cursor = deck->count - 1;
+    if (deck->count - 1 < deck->x1_cursor) {
+        deck->x1_cursor = deck->count - 1;
     }
-    if (deck->shownCount - 1 < deck->cursor) {
-        deck->cursor = deck->shownCount - 1;
+    if (deck->shownCount - 1 < deck->x1_cursor) {
+        deck->x1_cursor = deck->shownCount - 1;
     }
 
     /* Preview card while CARD_PAD_PREVIEW is held, then the list and deck windows. */
     hovered = 0;
-    if ((PadData[0].half_28 & CARD_PAD_PREVIEW) && exiting == 0) {
+    if ((x1_PadData[0].half_28 & CARD_PAD_PREVIEW) && exiting == 0) {
         hovered = 1;
         if (ActiveCursol_0 != 0) {
             offset[0] = -CARD_PREVIEW_OFFSET_X;
@@ -425,28 +425,28 @@ int CardMakeDeckProc(int exiting, CardListWindow *list, CardListWindow *deck, Ca
         offset[1] = CARD_PREVIEW_OFFSET_Y;
         offset[2] = CARD_PREVIEW_OFFSET_Z;
         offset[3] = 1.0f;
-        xglMatrixUnit(pinMatrix);
-        xglMatrixTrans(pinMatrix, pinMatrix, offset);
+        x1_xglMatrixUnit(pinMatrix);
+        x1_xglMatrixTrans(pinMatrix, pinMatrix, offset);
         {
             CardListWindow *sel = pCnow_1;
-            s16 id = sel->entries[sel->top + sel->cursor].cardId;
-            CardDisp(&pinMatrix, id, work->ownedCount[id] != 0, exiting == 0);
+            s16 id = sel->entries[sel->top + sel->x1_cursor].cardId;
+            x1_CardDisp(&pinMatrix, id, work->ownedCount[id] != 0, exiting == 0);
         }
     }
     if (hovered == 0 || ActiveCursol_0 == 0) {
-        CardListDisp(list, work);
+        x1_CardListDisp(list, work);
     }
     if (hovered == 0 || ActiveCursol_0 != 0) {
-        CardDeckDisp(deck, work->definitions);
+        x1_CardDeckDisp(deck, work->definitions);
     }
 
     /* Type and attribute filter icons. */
     offset[0] = offset[2] = 0.0f;
     offset[1] = 1.292f;
     offset[3] = 1.0f;
-    xglMatrixUnit(filterMatrix);
-    xglMatrixTrans(filterMatrix, filterMatrix, offset);
-    nmlModelSetPlace(&filterMatrix);
+    x1_xglMatrixUnit(filterMatrix);
+    x1_xglMatrixTrans(filterMatrix, filterMatrix, offset);
+    x1_nmlModelSetPlace(&filterMatrix);
     typeMask = TypeMaskLst[list->typeFilter];
     if (typeMask == CARD_KIND_BATTLE) {
         texture = CARD_TEXTURE_TYPE1_B;
@@ -461,15 +461,15 @@ int CardMakeDeckProc(int exiting, CardListWindow *list, CardListWindow *deck, Ca
         texture = CARD_TEXTURE_TYPE2_0;
         entry = CARD_MODEL_TYPE2_0;
     }
-    nmlModelSetTexture(texture);
-    nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-    nmlModelEntryCard(entry);
+    x1_nmlModelSetTexture(texture);
+    x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
+    x1_nmlModelEntryCard(entry);
 
     offset[1] = 1.047f;
     entry = CARD_MODEL_TYPE2_1;
-    xglMatrixUnit(filterMatrix);
-    xglMatrixTrans(filterMatrix, filterMatrix, offset);
-    nmlModelSetPlace(&filterMatrix);
+    x1_xglMatrixUnit(filterMatrix);
+    x1_xglMatrixTrans(filterMatrix, filterMatrix, offset);
+    x1_nmlModelSetPlace(&filterMatrix);
     /*
      * Attribute masks CARD_ATTR_HUMAN, REALIAN, MECH, GNOSIS, CARD_ATTR_UNKNOWN and
      * CARD_ATTR_WEAPON select type2_1..type2_6; any other value shows type2_0. The texture
@@ -499,9 +499,9 @@ int CardMakeDeckProc(int exiting, CardListWindow *list, CardListWindow *deck, Ca
             }
         }
     }
-    nmlModelSetTexture(CARD_TEXTURE_TYPE2_0);
-    nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-    nmlModelEntryCard(entry);
+    x1_nmlModelSetTexture(CARD_TEXTURE_TYPE2_0);
+    x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
+    x1_nmlModelEntryCard(entry);
 
     if (ActiveCursol_0 != 0) {
         pCnow_1 = deck;
@@ -510,7 +510,7 @@ int CardMakeDeckProc(int exiting, CardListWindow *list, CardListWindow *deck, Ca
     }
     {
         CardListWindow *sel = pCnow_1;
-        s16 id = sel->entries[sel->top + sel->cursor].cardId;
+        s16 id = sel->entries[sel->top + sel->x1_cursor].cardId;
         int flag;
 
         /* The flag is materialised with a branch; `exiting == 0` inline changes the code. */
@@ -519,11 +519,11 @@ int CardMakeDeckProc(int exiting, CardListWindow *list, CardListWindow *deck, Ca
         } else {
             flag = 1;
         }
-        CardDisp(&matrix, id, work->ownedCount[id] != 0, flag);
+        x1_CardDisp(&matrix, id, work->ownedCount[id] != 0, flag);
     }
 
     /* Card number digits of the selected card (its id + 1). */
-    total = list->entries[list->top + (list->cursor & CARD_CURSOR_INDEX_MASK)].cardId + 1;
+    total = list->entries[list->top + (list->x1_cursor & CARD_CURSOR_INDEX_MASK)].cardId + 1;
     digit = total / 100;
     offset[1] = 1.764f;
     offset[2] = 0.01f;
@@ -532,38 +532,38 @@ int CardMakeDeckProc(int exiting, CardListWindow *list, CardListWindow *deck, Ca
     scale[3] = 1.0f;
     scale[2] = 1.0f;
     scale[1] = 1.0f;
-    xglMatrixUnit(digitMatrix);
-    xglMatrixScale(digitMatrix, digitMatrix, scale);
+    x1_xglMatrixUnit(digitMatrix);
+    x1_xglMatrixScale(digitMatrix, digitMatrix, scale);
     if (digit != 0) {
         model = (digit << CARD_DIGIT_MODEL_SHIFT) + CARD_DIGIT_MODEL_BASE;
         offset[0] = -0.895f;
-        xglMatrixTrans(matrix, digitMatrix, offset);
-        nmlModelSetPlace(&matrix);
-        nmlModelSetTexture(CARD_DIGIT_TEXTURE);
-        nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-        nmlModelEntryCard(model);
+        x1_xglMatrixTrans(matrix, digitMatrix, offset);
+        x1_nmlModelSetPlace(&matrix);
+        x1_nmlModelSetTexture(CARD_DIGIT_TEXTURE);
+        x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
+        x1_nmlModelEntryCard(model);
     }
     digit = total % 100 / 10;
     if (total / 100 != 0 || digit != 0) {
         model = (digit << CARD_DIGIT_MODEL_SHIFT) + CARD_DIGIT_MODEL_BASE;
         offset[0] = -0.748f;
-        xglMatrixTrans(matrix, digitMatrix, offset);
-        nmlModelSetPlace(&matrix);
-        nmlModelSetTexture(CARD_DIGIT_TEXTURE);
-        nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-        nmlModelEntryCard(model);
+        x1_xglMatrixTrans(matrix, digitMatrix, offset);
+        x1_nmlModelSetPlace(&matrix);
+        x1_nmlModelSetTexture(CARD_DIGIT_TEXTURE);
+        x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
+        x1_nmlModelEntryCard(model);
     }
     digit = total % 100 % 10;
     model = (digit << CARD_DIGIT_MODEL_SHIFT) + CARD_DIGIT_MODEL_BASE;
     offset[0] = -0.588f;
-    xglMatrixTrans(matrix, digitMatrix, offset);
-    nmlModelSetPlace(&matrix);
-    nmlModelSetTexture(CARD_DIGIT_TEXTURE);
-    nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-    nmlModelEntryCard(model);
+    x1_xglMatrixTrans(matrix, digitMatrix, offset);
+    x1_nmlModelSetPlace(&matrix);
+    x1_nmlModelSetTexture(CARD_DIGIT_TEXTURE);
+    x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
+    x1_nmlModelEntryCard(model);
 
     /* Deck count digits. */
-    total = CardGetDeckAllCnt(deck);
+    total = x1_CardGetDeckAllCnt(deck);
     digit = total / 100;
     offset[1] = 1.764f;
     offset[2] = 0.01f;
@@ -572,35 +572,35 @@ int CardMakeDeckProc(int exiting, CardListWindow *list, CardListWindow *deck, Ca
     scale[3] = 1.0f;
     scale[2] = 1.0f;
     scale[1] = 1.0f;
-    xglMatrixUnit(countMatrix);
-    xglMatrixScale(countMatrix, countMatrix, scale);
+    x1_xglMatrixUnit(countMatrix);
+    x1_xglMatrixScale(countMatrix, countMatrix, scale);
     if (digit != 0) {
         entry = (digit << CARD_DIGIT_MODEL_SHIFT) + CARD_DIGIT_MODEL_BASE;
         offset[0] = 1.948f;
-        xglMatrixTrans(matrix, countMatrix, offset);
-        nmlModelSetPlace(&matrix);
-        nmlModelSetTexture(CARD_DIGIT_TEXTURE);
-        nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-        nmlModelEntryCard(entry);
+        x1_xglMatrixTrans(matrix, countMatrix, offset);
+        x1_nmlModelSetPlace(&matrix);
+        x1_nmlModelSetTexture(CARD_DIGIT_TEXTURE);
+        x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
+        x1_nmlModelEntryCard(entry);
     }
     digit = total % 100 / 10;
     if (total / 100 != 0 || digit != 0) {
         entry = (digit << CARD_DIGIT_MODEL_SHIFT) + CARD_DIGIT_MODEL_BASE;
         offset[0] = 2.095f;
-        xglMatrixTrans(matrix, countMatrix, offset);
-        nmlModelSetPlace(&matrix);
-        nmlModelSetTexture(CARD_DIGIT_TEXTURE);
-        nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-        nmlModelEntryCard(entry);
+        x1_xglMatrixTrans(matrix, countMatrix, offset);
+        x1_nmlModelSetPlace(&matrix);
+        x1_nmlModelSetTexture(CARD_DIGIT_TEXTURE);
+        x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
+        x1_nmlModelEntryCard(entry);
     }
     digit = total % 100 % 10;
     entry = (digit << CARD_DIGIT_MODEL_SHIFT) + CARD_DIGIT_MODEL_BASE;
     offset[0] = 2.255f;
-    xglMatrixTrans(matrix, countMatrix, offset);
-    nmlModelSetPlace(&matrix);
-    nmlModelSetTexture(CARD_DIGIT_TEXTURE);
-    nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-    nmlModelEntryCard(entry);
+    x1_xglMatrixTrans(matrix, countMatrix, offset);
+    x1_nmlModelSetPlace(&matrix);
+    x1_nmlModelSetTexture(CARD_DIGIT_TEXTURE);
+    x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
+    x1_nmlModelEntryCard(entry);
 
     return result;
 }
@@ -610,11 +610,11 @@ int CardMakeDeckProc(int exiting, CardListWindow *list, CardListWindow *deck, Ca
  * selected deck in the deck window (deck); step 1 asks for confirmation. `exiting` draws
  * only. Returns the chosen slot + 1, -1 when cancelled, 0 otherwise.
  */
-int CardLoadDeckProc(int exiting, CardListWindow *list, CardListWindow *deck, CardGameWork *work, const char *title) {
+int x1_CardLoadDeckProc(int exiting, CardListWindow *list, CardListWindow *deck, CardGameWork *work, const char *title) {
     int drawCards;
     int result;
     float initVec[4];
-    float cursor[4][4];
+    float x1_cursor[4][4];
     float vecA[4];
     float vecB[4];
     s16 cardId;
@@ -628,53 +628,53 @@ int CardLoadDeckProc(int exiting, CardListWindow *list, CardListWindow *deck, Ca
     work->helpTopic = CARD_HELP_PAGE_SELECTING_DECKS;
     if (ActiveCursol_2 != 0) {
         pCnow_3 = deck;
-        list->cursor |= CARD_PANE_INACTIVE;
-        deck->cursor &= CARD_CURSOR_INDEX_MASK;
+        list->x1_cursor |= CARD_PANE_INACTIVE;
+        deck->x1_cursor &= CARD_CURSOR_INDEX_MASK;
     } else {
         pCnow_3 = list;
-        list->cursor &= CARD_CURSOR_INDEX_MASK;
-        deck->cursor |= CARD_PANE_INACTIVE;
+        list->x1_cursor &= CARD_CURSOR_INDEX_MASK;
+        deck->x1_cursor |= CARD_PANE_INACTIVE;
     }
 
     result = 0;
     switch (work->command.step) {
     case CARD_DECK_STEP_SELECT:
         drawCards = 0;
-        if ((PadData[0].half_28 & CARD_PAD_PREVIEW) != 0 && exiting == 0 && ActiveCursol_2 != 0) {
+        if ((x1_PadData[0].half_28 & CARD_PAD_PREVIEW) != 0 && exiting == 0 && ActiveCursol_2 != 0) {
             drawCards = 1;
             pCnow_3 = deck;
             initVec[0] = -CARD_PREVIEW_OFFSET_X;
             initVec[1] = CARD_PREVIEW_OFFSET_Y;
             initVec[2] = CARD_PREVIEW_OFFSET_Z;
             initVec[3] = 1.0f;
-            xglMatrixUnit(cursor);
-            xglMatrixTrans(cursor, cursor, initVec);
-            cardId = pCnow_3->entries[pCnow_3->top + pCnow_3->cursor].cardId;
-            CardDisp(&cursor, cardId, work->ownedCount[cardId] != 0, 1);
+            x1_xglMatrixUnit(x1_cursor);
+            x1_xglMatrixTrans(x1_cursor, x1_cursor, initVec);
+            cardId = pCnow_3->entries[pCnow_3->top + pCnow_3->x1_cursor].cardId;
+            x1_CardDisp(&x1_cursor, cardId, work->ownedCount[cardId] != 0, 1);
         }
 
         if (drawCards == 0 || ActiveCursol_2 == 0) {
-            CardDeckListDisp(list);
+            x1_CardDeckListDisp(list);
         }
-        CardDeckDisp(deck, work->definitions);
+        x1_CardDeckDisp(deck, work->definitions);
 
         if (ActiveCursol_2 == 0) {
             if (exiting == 0 && drawCards == 0) {
                 if (title != 0) {
-                    xglFontPrint(CARD_PROMPT_X, CARD_PROMPT_TITLE_Y, CARD_TEXT_COLOR, title);
+                    x1_xglFontPrint(CARD_PROMPT_X, CARD_PROMPT_TITLE_Y, CARD_TEXT_COLOR, title);
                 }
-                xglFontPrint(0, 0, 0, "\x19\x03");
-                xglFontPrint(CARD_PROMPT_STATE_X, CARD_PROMPT_STATE_Y, CARD_TEXT_COLOR, "");
-                xglFontPrint(CARD_PROMPT_X, CARD_PROMPT_MESSAGE_Y, CARD_TEXT_COLOR,
+                x1_xglFontPrint(0, 0, 0, "\x19\x03");
+                x1_xglFontPrint(CARD_PROMPT_STATE_X, CARD_PROMPT_STATE_Y, CARD_TEXT_COLOR, "");
+                x1_xglFontPrint(CARD_PROMPT_X, CARD_PROMPT_MESSAGE_Y, CARD_TEXT_COLOR,
                              "\x0b\x19\x03\r\0Please select a deck to load.");
-                xglFontPrint(CARD_PROMPT_X, CARD_PROMPT_BUTTONS_Y, CARD_TEXT_COLOR, CARD_PROMPT_ACCEPT_CANCEL);
-                xglFontPrint(CARD_PROMPT_STATE_X, CARD_PROMPT_STATE_Y, CARD_TEXT_COLOR, "\x0b");
+                x1_xglFontPrint(CARD_PROMPT_X, CARD_PROMPT_BUTTONS_Y, CARD_TEXT_COLOR, CARD_PROMPT_ACCEPT_CANCEL);
+                x1_xglFontPrint(CARD_PROMPT_STATE_X, CARD_PROMPT_STATE_Y, CARD_TEXT_COLOR, "\x0b");
                 pressed = work->command.input[0].pressed;
                 if ((pressed & PAD_CIRCLE) != 0) {
-                    xglSoundEffectNormalID(SE_DECIDE, 0);
+                    x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                     work->command.step++;
                 } else if ((pressed & PAD_CROSS) != 0) {
-                    xglSoundEffectNormalID(SE_CANCEL, 0);
+                    x1_xglSoundEffectNormalID(SE_CANCEL, 0);
                     result = -1;
                 }
             }
@@ -685,33 +685,33 @@ int CardLoadDeckProc(int exiting, CardListWindow *list, CardListWindow *deck, Ca
             vecA[3] = 1.0f;
             vecB[0] = vecB[1] = CARD_SELECTED_SCALE;
             vecB[2] = vecB[3] = 1.0f;
-            xglMatrixUnit(cursor);
-            xglMatrixTrans(cursor, cursor, vecA);
-            xglMatrixScale(cursor, cursor, vecB);
-            cardId = pCnow_3->entries[pCnow_3->top + pCnow_3->cursor].cardId;
-            CardDisp(&cursor, cardId, work->ownedCount[cardId] != 0, exiting == 0);
+            x1_xglMatrixUnit(x1_cursor);
+            x1_xglMatrixTrans(x1_cursor, x1_cursor, vecA);
+            x1_xglMatrixScale(x1_cursor, x1_cursor, vecB);
+            cardId = pCnow_3->entries[pCnow_3->top + pCnow_3->x1_cursor].cardId;
+            x1_CardDisp(&x1_cursor, cardId, work->ownedCount[cardId] != 0, exiting == 0);
         }
 
         if (exiting == 0) {
-            if ((PadData[0].directions & PAD_UP) != 0) {
-                xglSoundEffectNormalID(SE_CURSOR, 0);
+            if ((x1_PadData[0].directions & PAD_UP) != 0) {
+                x1_xglSoundEffectNormalID(SE_CURSOR, 0);
                 pCnow_3->mode = CARD_ACTION_SCROLL_UP;
-            } else if ((PadData[0].directions & PAD_DOWN) != 0) {
-                xglSoundEffectNormalID(SE_CURSOR, 0);
+            } else if ((x1_PadData[0].directions & PAD_DOWN) != 0) {
+                x1_xglSoundEffectNormalID(SE_CURSOR, 0);
                 pCnow_3->mode = CARD_ACTION_SCROLL_DOWN;
             }
-            if ((PadData[0].directions & PAD_RIGHT) != 0) {
-                xglSoundEffectNormalID(SE_CURSOR, 0);
-                if (CardGetDeckAllCnt(deck) != 0) {
+            if ((x1_PadData[0].directions & PAD_RIGHT) != 0) {
+                x1_xglSoundEffectNormalID(SE_CURSOR, 0);
+                if (x1_CardGetDeckAllCnt(deck) != 0) {
                     ActiveCursol_2 = 1;
-                    list->cursor |= CARD_PANE_INACTIVE;
-                    deck->cursor &= CARD_CURSOR_INDEX_MASK;
+                    list->x1_cursor |= CARD_PANE_INACTIVE;
+                    deck->x1_cursor &= CARD_CURSOR_INDEX_MASK;
                 }
-            } else if ((PadData[0].directions & PAD_LEFT) != 0) {
-                xglSoundEffectNormalID(SE_CURSOR, 0);
+            } else if ((x1_PadData[0].directions & PAD_LEFT) != 0) {
+                x1_xglSoundEffectNormalID(SE_CURSOR, 0);
                 ActiveCursol_2 = 0;
-                list->cursor &= CARD_CURSOR_INDEX_MASK;
-                deck->cursor |= CARD_PANE_INACTIVE;
+                list->x1_cursor &= CARD_CURSOR_INDEX_MASK;
+                deck->x1_cursor |= CARD_PANE_INACTIVE;
             }
         }
 
@@ -719,27 +719,27 @@ int CardLoadDeckProc(int exiting, CardListWindow *list, CardListWindow *deck, Ca
             if (deck->mode == CARD_ACTION_SCROLL_UP || deck->mode == CARD_ACTION_SCROLL_DOWN) {
                 if (deck->mode < 0) {
                     if (deck->top > 0) {
-                        if (deck->cursor < CARD_SCROLL_MARGIN) {
+                        if (deck->x1_cursor < CARD_SCROLL_MARGIN) {
                             deck->top = deck->top - 1;
                         } else {
-                            deck->cursor = deck->cursor - 1;
-                            if (deck->cursor < 0) {
-                                deck->cursor = 0;
+                            deck->x1_cursor = deck->x1_cursor - 1;
+                            if (deck->x1_cursor < 0) {
+                                deck->x1_cursor = 0;
                             }
                         }
-                    } else if (deck->cursor > 0) {
-                        deck->cursor = deck->cursor - 1;
+                    } else if (deck->x1_cursor > 0) {
+                        deck->x1_cursor = deck->x1_cursor - 1;
                     }
                 } else {
                     if (deck->top + deck->rows < deck->count) {
-                        if (deck->cursor >= deck->rows - CARD_SCROLL_MARGIN) {
+                        if (deck->x1_cursor >= deck->rows - CARD_SCROLL_MARGIN) {
                             deck->top = deck->top + 1;
                         } else {
-                            deck->cursor = deck->cursor + 1;
+                            deck->x1_cursor = deck->x1_cursor + 1;
                         }
-                    } else if (deck->cursor < deck->rows - 1 && deck->cursor < deck->count - 1 &&
-                               deck->cursor < deck->shownCount) {
-                        deck->cursor = deck->cursor + 1;
+                    } else if (deck->x1_cursor < deck->rows - 1 && deck->x1_cursor < deck->count - 1 &&
+                               deck->x1_cursor < deck->shownCount) {
+                        deck->x1_cursor = deck->x1_cursor + 1;
                     }
                 }
             }
@@ -752,29 +752,29 @@ int CardLoadDeckProc(int exiting, CardListWindow *list, CardListWindow *deck, Ca
             if (list->mode == CARD_ACTION_SCROLL_UP || list->mode == CARD_ACTION_SCROLL_DOWN) {
                 if (list->mode < 0) {
                     if (list->top > 0) {
-                        if (list->cursor < CARD_SCROLL_MARGIN) {
+                        if (list->x1_cursor < CARD_SCROLL_MARGIN) {
                             list->top = list->top - 1;
                         } else {
-                            list->cursor = list->cursor - 1;
-                            if (list->cursor < 0) {
-                                list->cursor = 0;
+                            list->x1_cursor = list->x1_cursor - 1;
+                            if (list->x1_cursor < 0) {
+                                list->x1_cursor = 0;
                             }
                         }
-                    } else if (list->cursor > 0) {
-                        list->cursor = list->cursor - 1;
+                    } else if (list->x1_cursor > 0) {
+                        list->x1_cursor = list->x1_cursor - 1;
                     }
                 } else {
                     if (list->top + list->rows < list->count) {
-                        if (list->cursor >= list->rows - CARD_SCROLL_MARGIN) {
+                        if (list->x1_cursor >= list->rows - CARD_SCROLL_MARGIN) {
                             list->top = list->top + 1;
                         } else {
-                            list->cursor = list->cursor + 1;
+                            list->x1_cursor = list->x1_cursor + 1;
                         }
-                    } else if (list->cursor < list->rows - 1 && list->cursor < CARD_DECK_SLOT_COUNT - 1) {
-                        list->cursor = list->cursor + 1;
+                    } else if (list->x1_cursor < list->rows - 1 && list->x1_cursor < CARD_DECK_SLOT_COUNT - 1) {
+                        list->x1_cursor = list->x1_cursor + 1;
                     }
                 }
-                slot = list->top + (list->cursor & CARD_CURSOR_INDEX_MASK);
+                slot = list->top + (list->x1_cursor & CARD_CURSOR_INDEX_MASK);
                 /* Address of the stored deck slot: records are 42 bytes apart (slot * 32 + slot * 10);
                  * work->save->decks[slot] computes it with a different instruction order. */
                 stored = (CardSaveData *)((slot << 5) + (unsigned int)work->save + slot * 10);
@@ -790,35 +790,35 @@ int CardLoadDeckProc(int exiting, CardListWindow *list, CardListWindow *deck, Ca
                     }
                     prev = stored->decks[0].cards[pos];
                 }
-                deck->cursor = CARD_PANE_INACTIVE;
+                deck->x1_cursor = CARD_PANE_INACTIVE;
                 deck->count = entry + 1;
                 deck->top = 0;
             }
             list->mode = CARD_ACTION_NONE;
         }
 
-        if (deck->count - 1 < deck->cursor) {
-            deck->cursor = deck->count - 1;
+        if (deck->count - 1 < deck->x1_cursor) {
+            deck->x1_cursor = deck->count - 1;
         }
         break;
     /* Step 1: confirm the highlighted slot. */
     case CARD_DECK_STEP_CONFIRM:
-        CardDeckListDisp(list);
-        CardDeckDisp(deck, work->definitions);
+        x1_CardDeckListDisp(list);
+        x1_CardDeckDisp(deck, work->definitions);
         if (exiting != 0) {
             break;
         }
-        xglFontPrint(0, 0, 0, "\x19\x03");
-        xglFontPrint(CARD_PROMPT_STATE_X, CARD_PROMPT_STATE_Y, CARD_TEXT_COLOR, "");
-        xglFontPrint(CARD_PROMPT_X, CARD_PROMPT_MESSAGE_Y, CARD_TEXT_COLOR, "\x0b\x19\x03\r\0Is this deck okay?");
-        xglFontPrint(CARD_PROMPT_X, CARD_PROMPT_BUTTONS_Y, CARD_TEXT_COLOR, CARD_PROMPT_ACCEPT_CANCEL);
-        xglFontPrint(CARD_PROMPT_STATE_X, CARD_PROMPT_STATE_Y, CARD_TEXT_COLOR, "\x0b");
+        x1_xglFontPrint(0, 0, 0, "\x19\x03");
+        x1_xglFontPrint(CARD_PROMPT_STATE_X, CARD_PROMPT_STATE_Y, CARD_TEXT_COLOR, "");
+        x1_xglFontPrint(CARD_PROMPT_X, CARD_PROMPT_MESSAGE_Y, CARD_TEXT_COLOR, "\x0b\x19\x03\r\0Is this deck okay?");
+        x1_xglFontPrint(CARD_PROMPT_X, CARD_PROMPT_BUTTONS_Y, CARD_TEXT_COLOR, CARD_PROMPT_ACCEPT_CANCEL);
+        x1_xglFontPrint(CARD_PROMPT_STATE_X, CARD_PROMPT_STATE_Y, CARD_TEXT_COLOR, "\x0b");
         pressed = work->command.input[0].pressed;
         if ((pressed & PAD_CIRCLE) != 0) {
-            xglSoundEffectNormalID(SE_DECIDE, 0);
-            result = (list->cursor & CARD_CURSOR_INDEX_MASK) + 1;
+            x1_xglSoundEffectNormalID(SE_DECIDE, 0);
+            result = (list->x1_cursor & CARD_CURSOR_INDEX_MASK) + 1;
         } else if ((pressed & PAD_CROSS) != 0) {
-            xglSoundEffectNormalID(SE_CANCEL, 0);
+            x1_xglSoundEffectNormalID(SE_CANCEL, 0);
             work->command.step--;
         }
         break;
@@ -831,11 +831,11 @@ int CardLoadDeckProc(int exiting, CardListWindow *list, CardListWindow *deck, Ca
  * selected deck in the deck window (deck); step 1 asks for confirmation. `exiting` draws
  * only. Returns the chosen slot + 1 to save into, -1 when cancelled, 0 otherwise.
  */
-int CardSaveDeckProc(int exiting, CardListWindow *list, CardListWindow *deck, CardGameWork *work, const char *title) {
+int x1_CardSaveDeckProc(int exiting, CardListWindow *list, CardListWindow *deck, CardGameWork *work, const char *title) {
     int drawCards;
     int result;
     float initVec[4];
-    float cursor[4][4];
+    float x1_cursor[4][4];
     s16 cardId;
     int pos;
     int entry;
@@ -847,39 +847,39 @@ int CardSaveDeckProc(int exiting, CardListWindow *list, CardListWindow *deck, Ca
     work->helpTopic = CARD_HELP_PAGE_SAVING_DECKS;
     if (ActiveCursol_4 != 0) {
         pCnow_5 = deck;
-        list->cursor |= CARD_PANE_INACTIVE;
-        deck->cursor &= CARD_CURSOR_INDEX_MASK;
+        list->x1_cursor |= CARD_PANE_INACTIVE;
+        deck->x1_cursor &= CARD_CURSOR_INDEX_MASK;
     } else {
         pCnow_5 = list;
-        list->cursor &= CARD_CURSOR_INDEX_MASK;
-        deck->cursor |= CARD_PANE_INACTIVE;
+        list->x1_cursor &= CARD_CURSOR_INDEX_MASK;
+        deck->x1_cursor |= CARD_PANE_INACTIVE;
     }
 
     result = 0;
     switch (work->command.step) {
     case CARD_DECK_STEP_SELECT:
         if (exiting == 0) {
-            if ((PadData[0].directions & PAD_UP) != 0) {
-                xglSoundEffectNormalID(SE_CURSOR, 0);
+            if ((x1_PadData[0].directions & PAD_UP) != 0) {
+                x1_xglSoundEffectNormalID(SE_CURSOR, 0);
                 pCnow_5->mode = CARD_ACTION_SCROLL_UP;
             }
-            if ((PadData[0].directions & PAD_DOWN) != 0) {
-                xglSoundEffectNormalID(SE_CURSOR, 0);
+            if ((x1_PadData[0].directions & PAD_DOWN) != 0) {
+                x1_xglSoundEffectNormalID(SE_CURSOR, 0);
                 pCnow_5->mode = CARD_ACTION_SCROLL_DOWN;
             }
-            if ((PadData[0].directions & PAD_RIGHT) != 0) {
-                xglSoundEffectNormalID(SE_CURSOR, 0);
-                if (CardGetDeckAllCnt(deck) != 0) {
+            if ((x1_PadData[0].directions & PAD_RIGHT) != 0) {
+                x1_xglSoundEffectNormalID(SE_CURSOR, 0);
+                if (x1_CardGetDeckAllCnt(deck) != 0) {
                     ActiveCursol_4 = 1;
-                    list->cursor |= CARD_PANE_INACTIVE;
-                    deck->cursor &= CARD_CURSOR_INDEX_MASK;
+                    list->x1_cursor |= CARD_PANE_INACTIVE;
+                    deck->x1_cursor &= CARD_CURSOR_INDEX_MASK;
                 }
             }
-            if ((PadData[0].directions & PAD_LEFT) != 0) {
-                xglSoundEffectNormalID(SE_CURSOR, 0);
+            if ((x1_PadData[0].directions & PAD_LEFT) != 0) {
+                x1_xglSoundEffectNormalID(SE_CURSOR, 0);
                 ActiveCursol_4 = 0;
-                list->cursor &= CARD_CURSOR_INDEX_MASK;
-                deck->cursor |= CARD_PANE_INACTIVE;
+                list->x1_cursor &= CARD_CURSOR_INDEX_MASK;
+                deck->x1_cursor |= CARD_PANE_INACTIVE;
             }
         }
 
@@ -887,27 +887,27 @@ int CardSaveDeckProc(int exiting, CardListWindow *list, CardListWindow *deck, Ca
             if (deck->mode == CARD_ACTION_SCROLL_UP || deck->mode == CARD_ACTION_SCROLL_DOWN) {
                 if (deck->mode < 0) {
                     if (deck->top > 0) {
-                        if (deck->cursor < CARD_SCROLL_MARGIN) {
+                        if (deck->x1_cursor < CARD_SCROLL_MARGIN) {
                             deck->top = deck->top - 1;
                         } else {
-                            deck->cursor = deck->cursor - 1;
-                            if (deck->cursor < 0) {
-                                deck->cursor = 0;
+                            deck->x1_cursor = deck->x1_cursor - 1;
+                            if (deck->x1_cursor < 0) {
+                                deck->x1_cursor = 0;
                             }
                         }
-                    } else if (deck->cursor > 0) {
-                        deck->cursor = deck->cursor - 1;
+                    } else if (deck->x1_cursor > 0) {
+                        deck->x1_cursor = deck->x1_cursor - 1;
                     }
                 } else {
                     if (deck->top + deck->rows < deck->count) {
-                        if (deck->cursor >= deck->rows - CARD_SCROLL_MARGIN) {
+                        if (deck->x1_cursor >= deck->rows - CARD_SCROLL_MARGIN) {
                             deck->top = deck->top + 1;
                         } else {
-                            deck->cursor = deck->cursor + 1;
+                            deck->x1_cursor = deck->x1_cursor + 1;
                         }
-                    } else if (deck->cursor < deck->rows - 1 && deck->cursor < deck->count - 1 &&
-                               deck->cursor < deck->shownCount) {
-                        deck->cursor = deck->cursor + 1;
+                    } else if (deck->x1_cursor < deck->rows - 1 && deck->x1_cursor < deck->count - 1 &&
+                               deck->x1_cursor < deck->shownCount) {
+                        deck->x1_cursor = deck->x1_cursor + 1;
                     }
                 }
             }
@@ -920,29 +920,29 @@ int CardSaveDeckProc(int exiting, CardListWindow *list, CardListWindow *deck, Ca
             if (list->mode == CARD_ACTION_SCROLL_UP || list->mode == CARD_ACTION_SCROLL_DOWN) {
                 if (list->mode < 0) {
                     if (list->top > 0) {
-                        if (list->cursor < CARD_SCROLL_MARGIN) {
+                        if (list->x1_cursor < CARD_SCROLL_MARGIN) {
                             list->top = list->top - 1;
                         } else {
-                            list->cursor = list->cursor - 1;
-                            if (list->cursor < 0) {
-                                list->cursor = 0;
+                            list->x1_cursor = list->x1_cursor - 1;
+                            if (list->x1_cursor < 0) {
+                                list->x1_cursor = 0;
                             }
                         }
-                    } else if (list->cursor > 0) {
-                        list->cursor = list->cursor - 1;
+                    } else if (list->x1_cursor > 0) {
+                        list->x1_cursor = list->x1_cursor - 1;
                     }
                 } else {
                     if (list->top + list->rows < list->count) {
-                        if (list->cursor >= list->rows - CARD_SCROLL_MARGIN) {
+                        if (list->x1_cursor >= list->rows - CARD_SCROLL_MARGIN) {
                             list->top = list->top + 1;
                         } else {
-                            list->cursor = list->cursor + 1;
+                            list->x1_cursor = list->x1_cursor + 1;
                         }
-                    } else if (list->cursor < list->rows - 1 && list->cursor < CARD_DECK_SLOT_COUNT - 1) {
-                        list->cursor = list->cursor + 1;
+                    } else if (list->x1_cursor < list->rows - 1 && list->x1_cursor < CARD_DECK_SLOT_COUNT - 1) {
+                        list->x1_cursor = list->x1_cursor + 1;
                     }
                 }
-                slot = list->top + (list->cursor & CARD_CURSOR_INDEX_MASK);
+                slot = list->top + (list->x1_cursor & CARD_CURSOR_INDEX_MASK);
                 /* Address of the stored deck slot: records are 42 bytes apart (slot * 32 + slot * 10);
                  * work->save->decks[slot] computes it with a different instruction order. */
                 stored = (CardSaveData *)((slot << 5) + (unsigned int)work->save + slot * 10);
@@ -958,19 +958,19 @@ int CardSaveDeckProc(int exiting, CardListWindow *list, CardListWindow *deck, Ca
                     }
                     prev = stored->decks[0].cards[pos];
                 }
-                deck->cursor = CARD_PANE_INACTIVE;
+                deck->x1_cursor = CARD_PANE_INACTIVE;
                 deck->count = entry + 1;
                 deck->top = 0;
             }
             list->mode = CARD_ACTION_NONE;
         }
 
-        if (deck->count - 1 < deck->cursor) {
-            deck->cursor = deck->count - 1;
+        if (deck->count - 1 < deck->x1_cursor) {
+            deck->x1_cursor = deck->count - 1;
         }
 
         drawCards = 0;
-        if ((PadData[0].half_28 & CARD_PAD_PREVIEW) != 0 && exiting == 0) {
+        if ((x1_PadData[0].half_28 & CARD_PAD_PREVIEW) != 0 && exiting == 0) {
             drawCards = 1;
             if (ActiveCursol_4 != 0) {
                 pCnow_5 = deck;
@@ -978,56 +978,56 @@ int CardSaveDeckProc(int exiting, CardListWindow *list, CardListWindow *deck, Ca
                 initVec[1] = CARD_PREVIEW_OFFSET_Y;
                 initVec[2] = CARD_PREVIEW_OFFSET_Z;
                 initVec[3] = 1.0f;
-                xglMatrixUnit(cursor);
-                xglMatrixTrans(cursor, cursor, initVec);
-                cardId = pCnow_5->entries[pCnow_5->top + pCnow_5->cursor].cardId;
-                CardDisp(&cursor, cardId, work->ownedCount[cardId] != 0, 1);
+                x1_xglMatrixUnit(x1_cursor);
+                x1_xglMatrixTrans(x1_cursor, x1_cursor, initVec);
+                cardId = pCnow_5->entries[pCnow_5->top + pCnow_5->x1_cursor].cardId;
+                x1_CardDisp(&x1_cursor, cardId, work->ownedCount[cardId] != 0, 1);
             }
         }
 
         if (drawCards == 0 || ActiveCursol_4 == 0) {
-            CardDeckListDisp(list);
+            x1_CardDeckListDisp(list);
         }
-        CardDeckDisp(deck, work->definitions);
+        x1_CardDeckDisp(deck, work->definitions);
 
         if (ActiveCursol_4 == 0 && exiting == 0) {
-            xglFontPrint(0, 0, 0, "\x19\x03");
-            xglFontPrint(CARD_PROMPT_STATE_X, CARD_PROMPT_STATE_Y, CARD_TEXT_COLOR, "");
+            x1_xglFontPrint(0, 0, 0, "\x19\x03");
+            x1_xglFontPrint(CARD_PROMPT_STATE_X, CARD_PROMPT_STATE_Y, CARD_TEXT_COLOR, "");
             if (title != 0) {
-                xglFontPrint(CARD_PROMPT_X, CARD_PROMPT_TITLE_Y, CARD_TEXT_COLOR, title);
+                x1_xglFontPrint(CARD_PROMPT_X, CARD_PROMPT_TITLE_Y, CARD_TEXT_COLOR, title);
             }
-            xglFontPrint(CARD_PROMPT_X, CARD_PROMPT_MESSAGE_Y, CARD_TEXT_COLOR,
+            x1_xglFontPrint(CARD_PROMPT_X, CARD_PROMPT_MESSAGE_Y, CARD_TEXT_COLOR,
                          "\x0b\x19\x03\r\0Select deck to save in.");
-            xglFontPrint(CARD_PROMPT_X, CARD_PROMPT_BUTTONS_Y, CARD_TEXT_COLOR, CARD_PROMPT_ACCEPT_CANCEL);
-            xglFontPrint(CARD_PROMPT_STATE_X, CARD_PROMPT_STATE_Y, CARD_TEXT_COLOR, "\x0b");
+            x1_xglFontPrint(CARD_PROMPT_X, CARD_PROMPT_BUTTONS_Y, CARD_TEXT_COLOR, CARD_PROMPT_ACCEPT_CANCEL);
+            x1_xglFontPrint(CARD_PROMPT_STATE_X, CARD_PROMPT_STATE_Y, CARD_TEXT_COLOR, "\x0b");
             pressed = work->command.input[0].pressed;
             if ((pressed & PAD_CIRCLE) != 0) {
-                xglSoundEffectNormalID(SE_DECIDE, 0);
+                x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                 work->command.step++;
             } else if ((pressed & PAD_CROSS) != 0) {
-                xglSoundEffectNormalID(SE_CANCEL, 0);
+                x1_xglSoundEffectNormalID(SE_CANCEL, 0);
                 result = -1;
             }
         }
         break;
     /* Step 1: confirm the highlighted slot to save into. */
     case CARD_DECK_STEP_CONFIRM:
-        CardDeckListDisp(list);
-        CardDeckDisp(deck, work->definitions);
+        x1_CardDeckListDisp(list);
+        x1_CardDeckDisp(deck, work->definitions);
         if (exiting != 0) {
             break;
         }
-        xglFontPrint(0, 0, 0, "\x19\x03");
-        xglFontPrint(CARD_PROMPT_STATE_X, CARD_PROMPT_STATE_Y, CARD_TEXT_COLOR, "");
-        xglFontPrint(CARD_PROMPT_X, CARD_PROMPT_MESSAGE_Y, CARD_TEXT_COLOR, "\x0b\x19\x03\r\0Is this deck okay?");
-        xglFontPrint(CARD_PROMPT_X, CARD_PROMPT_BUTTONS_Y, CARD_TEXT_COLOR, CARD_PROMPT_ACCEPT_CANCEL);
-        xglFontPrint(CARD_PROMPT_STATE_X, CARD_PROMPT_STATE_Y, CARD_TEXT_COLOR, "\x0b");
+        x1_xglFontPrint(0, 0, 0, "\x19\x03");
+        x1_xglFontPrint(CARD_PROMPT_STATE_X, CARD_PROMPT_STATE_Y, CARD_TEXT_COLOR, "");
+        x1_xglFontPrint(CARD_PROMPT_X, CARD_PROMPT_MESSAGE_Y, CARD_TEXT_COLOR, "\x0b\x19\x03\r\0Is this deck okay?");
+        x1_xglFontPrint(CARD_PROMPT_X, CARD_PROMPT_BUTTONS_Y, CARD_TEXT_COLOR, CARD_PROMPT_ACCEPT_CANCEL);
+        x1_xglFontPrint(CARD_PROMPT_STATE_X, CARD_PROMPT_STATE_Y, CARD_TEXT_COLOR, "\x0b");
         pressed = work->command.input[0].pressed;
         if ((pressed & PAD_CIRCLE) != 0) {
-            xglSoundEffectNormalID(SE_DECIDE, 0);
-            result = (list->cursor & CARD_CURSOR_INDEX_MASK) + 1;
+            x1_xglSoundEffectNormalID(SE_DECIDE, 0);
+            result = (list->x1_cursor & CARD_CURSOR_INDEX_MASK) + 1;
         } else if ((pressed & PAD_CROSS) != 0) {
-            xglSoundEffectNormalID(SE_CANCEL, 0);
+            x1_xglSoundEffectNormalID(SE_CANCEL, 0);
             work->command.step--;
         }
         break;
@@ -1041,11 +1041,11 @@ int CardSaveDeckProc(int exiting, CardListWindow *list, CardListWindow *deck, Ca
  * the selected deck in the deck window (deck); step 1 asks for confirmation.
  * Returns the chosen slot + 1, or -1 when cancelled (0 otherwise).
  */
-int CardLoadDeckProc2(int exiting, CardListWindow *list, CardListWindow *deck, CardGameWork *work, const char *title) {
+int x1_CardLoadDeckProc2(int exiting, CardListWindow *list, CardListWindow *deck, CardGameWork *work, const char *title) {
     int drawCards;
     int result;
     float initVec[4];
-    float cursor[4][4];
+    float x1_cursor[4][4];
     float vecA[4];
     float vecB[4];
     s16 cardId;
@@ -1058,53 +1058,53 @@ int CardLoadDeckProc2(int exiting, CardListWindow *list, CardListWindow *deck, C
     work->helpTopic = CARD_HELP_PAGE_SELECTING_DECKS;
     if (ActiveCursol_6 != 0) {
         pCnow_7 = deck;
-        list->cursor |= CARD_PANE_INACTIVE;
-        deck->cursor &= CARD_CURSOR_INDEX_MASK;
+        list->x1_cursor |= CARD_PANE_INACTIVE;
+        deck->x1_cursor &= CARD_CURSOR_INDEX_MASK;
     } else {
         pCnow_7 = list;
-        list->cursor &= CARD_CURSOR_INDEX_MASK;
-        deck->cursor |= CARD_PANE_INACTIVE;
+        list->x1_cursor &= CARD_CURSOR_INDEX_MASK;
+        deck->x1_cursor |= CARD_PANE_INACTIVE;
     }
 
     result = 0;
     switch (work->command.step) {
     case CARD_DECK_STEP_SELECT:
         drawCards = 0;
-        if ((PadData[0].half_28 & CARD_PAD_PREVIEW) != 0 && exiting == 0 && ActiveCursol_6 != 0) {
+        if ((x1_PadData[0].half_28 & CARD_PAD_PREVIEW) != 0 && exiting == 0 && ActiveCursol_6 != 0) {
             drawCards = 1;
             pCnow_7 = deck;
             initVec[0] = -CARD_PREVIEW_OFFSET_X;
             initVec[1] = CARD_PREVIEW_OFFSET_Y;
             initVec[2] = CARD_PREVIEW_OFFSET_Z;
             initVec[3] = 1.0f;
-            xglMatrixUnit(cursor);
-            xglMatrixTrans(cursor, cursor, initVec);
-            cardId = pCnow_7->entries[pCnow_7->top + pCnow_7->cursor].cardId;
-            CardDisp(&cursor, cardId, work->ownedCount[cardId] != 0, 1);
+            x1_xglMatrixUnit(x1_cursor);
+            x1_xglMatrixTrans(x1_cursor, x1_cursor, initVec);
+            cardId = pCnow_7->entries[pCnow_7->top + pCnow_7->x1_cursor].cardId;
+            x1_CardDisp(&x1_cursor, cardId, work->ownedCount[cardId] != 0, 1);
         }
 
         if (drawCards == 0 || ActiveCursol_6 == 0) {
-            CardDeckListDisp(list);
+            x1_CardDeckListDisp(list);
         }
-        CardDeckDisp(deck, work->definitions);
+        x1_CardDeckDisp(deck, work->definitions);
 
         if (ActiveCursol_6 == 0) {
             if (exiting == 0 && drawCards == 0) {
                 if (title != 0) {
-                    xglFontPrint(0, 0, 0, "\x19\x03");
-                    xglFontPrint(CARD_PROMPT_X, CARD_PROMPT_TITLE_Y, CARD_TEXT_COLOR, title);
+                    x1_xglFontPrint(0, 0, 0, "\x19\x03");
+                    x1_xglFontPrint(CARD_PROMPT_X, CARD_PROMPT_TITLE_Y, CARD_TEXT_COLOR, title);
                 }
-                xglFontPrint(CARD_PROMPT_STATE_X, CARD_PROMPT_STATE_Y, CARD_TEXT_COLOR, "");
-                xglFontPrint(CARD_PROMPT_X, CARD_PROMPT_MESSAGE_Y, CARD_TEXT_COLOR,
+                x1_xglFontPrint(CARD_PROMPT_STATE_X, CARD_PROMPT_STATE_Y, CARD_TEXT_COLOR, "");
+                x1_xglFontPrint(CARD_PROMPT_X, CARD_PROMPT_MESSAGE_Y, CARD_TEXT_COLOR,
                              "\x0b\x19\x03\r\0Select deck to load.");
-                xglFontPrint(CARD_PROMPT_X, CARD_PROMPT_BUTTONS_Y, CARD_TEXT_COLOR, CARD_PROMPT_ACCEPT_CANCEL);
-                xglFontPrint(CARD_PROMPT_STATE_X, CARD_PROMPT_STATE_Y, CARD_TEXT_COLOR, "\x0b");
+                x1_xglFontPrint(CARD_PROMPT_X, CARD_PROMPT_BUTTONS_Y, CARD_TEXT_COLOR, CARD_PROMPT_ACCEPT_CANCEL);
+                x1_xglFontPrint(CARD_PROMPT_STATE_X, CARD_PROMPT_STATE_Y, CARD_TEXT_COLOR, "\x0b");
                 pressed = work->command.input[0].pressed;
                 if ((pressed & PAD_CIRCLE) != 0) {
-                    xglSoundEffectNormalID(SE_DECIDE, 0);
+                    x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                     work->command.step++;
                 } else if ((pressed & PAD_CROSS) != 0) {
-                    xglSoundEffectNormalID(SE_CANCEL, 0);
+                    x1_xglSoundEffectNormalID(SE_CANCEL, 0);
                     result = -1;
                 }
             }
@@ -1115,33 +1115,33 @@ int CardLoadDeckProc2(int exiting, CardListWindow *list, CardListWindow *deck, C
             vecA[3] = 1.0f;
             vecB[0] = vecB[1] = CARD_SELECTED_SCALE;
             vecB[2] = vecB[3] = 1.0f;
-            xglMatrixUnit(cursor);
-            xglMatrixTrans(cursor, cursor, vecA);
-            xglMatrixScale(cursor, cursor, vecB);
-            cardId = pCnow_7->entries[pCnow_7->top + pCnow_7->cursor].cardId;
-            CardDisp(&cursor, cardId, work->ownedCount[cardId] != 0, exiting == 0);
+            x1_xglMatrixUnit(x1_cursor);
+            x1_xglMatrixTrans(x1_cursor, x1_cursor, vecA);
+            x1_xglMatrixScale(x1_cursor, x1_cursor, vecB);
+            cardId = pCnow_7->entries[pCnow_7->top + pCnow_7->x1_cursor].cardId;
+            x1_CardDisp(&x1_cursor, cardId, work->ownedCount[cardId] != 0, exiting == 0);
         }
 
         if (exiting == 0) {
-            if ((PadData[0].directions & PAD_UP) != 0) {
-                xglSoundEffectNormalID(SE_CURSOR, 0);
+            if ((x1_PadData[0].directions & PAD_UP) != 0) {
+                x1_xglSoundEffectNormalID(SE_CURSOR, 0);
                 pCnow_7->mode = CARD_ACTION_SCROLL_UP;
-            } else if ((PadData[0].directions & PAD_DOWN) != 0) {
-                xglSoundEffectNormalID(SE_CURSOR, 0);
+            } else if ((x1_PadData[0].directions & PAD_DOWN) != 0) {
+                x1_xglSoundEffectNormalID(SE_CURSOR, 0);
                 pCnow_7->mode = CARD_ACTION_SCROLL_DOWN;
             }
-            if ((PadData[0].directions & PAD_RIGHT) != 0) {
-                xglSoundEffectNormalID(SE_CURSOR, 0);
-                if (CardGetDeckAllCnt(deck) != 0) {
+            if ((x1_PadData[0].directions & PAD_RIGHT) != 0) {
+                x1_xglSoundEffectNormalID(SE_CURSOR, 0);
+                if (x1_CardGetDeckAllCnt(deck) != 0) {
                     ActiveCursol_6 = 1;
-                    list->cursor |= CARD_PANE_INACTIVE;
-                    deck->cursor &= CARD_CURSOR_INDEX_MASK;
+                    list->x1_cursor |= CARD_PANE_INACTIVE;
+                    deck->x1_cursor &= CARD_CURSOR_INDEX_MASK;
                 }
-            } else if ((PadData[0].directions & PAD_LEFT) != 0) {
-                xglSoundEffectNormalID(SE_CURSOR, 0);
+            } else if ((x1_PadData[0].directions & PAD_LEFT) != 0) {
+                x1_xglSoundEffectNormalID(SE_CURSOR, 0);
                 ActiveCursol_6 = 0;
-                list->cursor &= CARD_CURSOR_INDEX_MASK;
-                deck->cursor |= CARD_PANE_INACTIVE;
+                list->x1_cursor &= CARD_CURSOR_INDEX_MASK;
+                deck->x1_cursor |= CARD_PANE_INACTIVE;
             }
         }
 
@@ -1149,27 +1149,27 @@ int CardLoadDeckProc2(int exiting, CardListWindow *list, CardListWindow *deck, C
             if (deck->mode == CARD_ACTION_SCROLL_UP || deck->mode == CARD_ACTION_SCROLL_DOWN) {
                 if (deck->mode < 0) {
                     if (deck->top > 0) {
-                        if (deck->cursor < CARD_SCROLL_MARGIN) {
+                        if (deck->x1_cursor < CARD_SCROLL_MARGIN) {
                             deck->top = deck->top - 1;
                         } else {
-                            deck->cursor = deck->cursor - 1;
-                            if (deck->cursor < 0) {
-                                deck->cursor = 0;
+                            deck->x1_cursor = deck->x1_cursor - 1;
+                            if (deck->x1_cursor < 0) {
+                                deck->x1_cursor = 0;
                             }
                         }
-                    } else if (deck->cursor > 0) {
-                        deck->cursor = deck->cursor - 1;
+                    } else if (deck->x1_cursor > 0) {
+                        deck->x1_cursor = deck->x1_cursor - 1;
                     }
                 } else {
                     if (deck->top + deck->rows < deck->count) {
-                        if (deck->cursor >= deck->rows - CARD_SCROLL_MARGIN) {
+                        if (deck->x1_cursor >= deck->rows - CARD_SCROLL_MARGIN) {
                             deck->top = deck->top + 1;
                         } else {
-                            deck->cursor = deck->cursor + 1;
+                            deck->x1_cursor = deck->x1_cursor + 1;
                         }
-                    } else if (deck->cursor < deck->rows - 1 && deck->cursor < deck->count - 1 &&
-                               deck->cursor < deck->shownCount) {
-                        deck->cursor = deck->cursor + 1;
+                    } else if (deck->x1_cursor < deck->rows - 1 && deck->x1_cursor < deck->count - 1 &&
+                               deck->x1_cursor < deck->shownCount) {
+                        deck->x1_cursor = deck->x1_cursor + 1;
                     }
                 }
             }
@@ -1182,70 +1182,70 @@ int CardLoadDeckProc2(int exiting, CardListWindow *list, CardListWindow *deck, C
             if (list->mode == CARD_ACTION_SCROLL_UP || list->mode == CARD_ACTION_SCROLL_DOWN) {
                 if (list->mode < 0) {
                     if (list->top > 0) {
-                        if (list->cursor < CARD_SCROLL_MARGIN) {
+                        if (list->x1_cursor < CARD_SCROLL_MARGIN) {
                             list->top = list->top - 1;
                         } else {
-                            list->cursor = list->cursor - 1;
-                            if (list->cursor < 0) {
-                                list->cursor = 0;
+                            list->x1_cursor = list->x1_cursor - 1;
+                            if (list->x1_cursor < 0) {
+                                list->x1_cursor = 0;
                             }
                         }
-                    } else if (list->cursor > 0) {
-                        list->cursor = list->cursor - 1;
+                    } else if (list->x1_cursor > 0) {
+                        list->x1_cursor = list->x1_cursor - 1;
                     }
                 } else {
                     if (list->top + list->rows < list->count) {
-                        if (list->cursor >= list->rows - CARD_SCROLL_MARGIN) {
+                        if (list->x1_cursor >= list->rows - CARD_SCROLL_MARGIN) {
                             list->top = list->top + 1;
                         } else {
-                            list->cursor = list->cursor + 1;
+                            list->x1_cursor = list->x1_cursor + 1;
                         }
-                    } else if (list->cursor < list->rows - 1 && list->cursor < CARD_DECK_SLOT_COUNT - 1) {
-                        list->cursor = list->cursor + 1;
+                    } else if (list->x1_cursor < list->rows - 1 && list->x1_cursor < CARD_DECK_SLOT_COUNT - 1) {
+                        list->x1_cursor = list->x1_cursor + 1;
                     }
                 }
-                slot = list->top + (list->cursor & CARD_CURSOR_INDEX_MASK);
+                slot = list->top + (list->x1_cursor & CARD_CURSOR_INDEX_MASK);
                 prev = -1;
                 entry = -1;
                 for (pos = 0; pos < CARD_DECK_SIZE; pos++) {
-                    if (prev != EnemyDeckLst[slot][pos]) {
+                    if (prev != x1_EnemyDeckLst[slot][pos]) {
                         entry++;
-                        deck->entries[entry].cardId = EnemyDeckLst[slot][pos];
+                        deck->entries[entry].cardId = x1_EnemyDeckLst[slot][pos];
                         deck->entries[entry].count = 1;
                     } else {
                         deck->entries[entry].count++;
                     }
-                    prev = EnemyDeckLst[slot][pos];
+                    prev = x1_EnemyDeckLst[slot][pos];
                 }
-                deck->cursor = CARD_PANE_INACTIVE;
+                deck->x1_cursor = CARD_PANE_INACTIVE;
                 deck->count = entry + 1;
                 deck->top = 0;
             }
             list->mode = CARD_ACTION_NONE;
         }
 
-        if (deck->count - 1 < deck->cursor) {
-            deck->cursor = deck->count - 1;
+        if (deck->count - 1 < deck->x1_cursor) {
+            deck->x1_cursor = deck->count - 1;
         }
         break;
     /* Step 1: confirm the highlighted slot. */
     case CARD_DECK_STEP_CONFIRM:
-        CardDeckListDisp(list);
-        CardDeckDisp(deck, work->definitions);
+        x1_CardDeckListDisp(list);
+        x1_CardDeckDisp(deck, work->definitions);
         if (exiting != 0) {
             break;
         }
-        xglFontPrint(0, 0, 0, "\x19\x03");
-        xglFontPrint(CARD_PROMPT_STATE_X, CARD_PROMPT_STATE_Y, CARD_TEXT_COLOR, "");
-        xglFontPrint(CARD_PROMPT_X, CARD_PROMPT_MESSAGE_Y, CARD_TEXT_COLOR, "\x0b\x19\x03\r\0Is this deck okay?");
-        xglFontPrint(CARD_PROMPT_X, CARD_PROMPT_BUTTONS_Y, CARD_TEXT_COLOR, CARD_PROMPT_ACCEPT_CANCEL);
-        xglFontPrint(CARD_PROMPT_STATE_X, CARD_PROMPT_STATE_Y, CARD_TEXT_COLOR, "\x0b");
+        x1_xglFontPrint(0, 0, 0, "\x19\x03");
+        x1_xglFontPrint(CARD_PROMPT_STATE_X, CARD_PROMPT_STATE_Y, CARD_TEXT_COLOR, "");
+        x1_xglFontPrint(CARD_PROMPT_X, CARD_PROMPT_MESSAGE_Y, CARD_TEXT_COLOR, "\x0b\x19\x03\r\0Is this deck okay?");
+        x1_xglFontPrint(CARD_PROMPT_X, CARD_PROMPT_BUTTONS_Y, CARD_TEXT_COLOR, CARD_PROMPT_ACCEPT_CANCEL);
+        x1_xglFontPrint(CARD_PROMPT_STATE_X, CARD_PROMPT_STATE_Y, CARD_TEXT_COLOR, "\x0b");
         pressed = work->command.input[0].pressed;
         if ((pressed & PAD_CIRCLE) != 0) {
-            xglSoundEffectNormalID(SE_DECIDE, 0);
-            result = (list->cursor & CARD_CURSOR_INDEX_MASK) + 1;
+            x1_xglSoundEffectNormalID(SE_DECIDE, 0);
+            result = (list->x1_cursor & CARD_CURSOR_INDEX_MASK) + 1;
         } else if ((pressed & PAD_CROSS) != 0) {
-            xglSoundEffectNormalID(SE_CANCEL, 0);
+            x1_xglSoundEffectNormalID(SE_CANCEL, 0);
             work->command.step--;
         }
         break;
@@ -1265,34 +1265,34 @@ static int ActiveCursol_4 = 0;
 
 static int ActiveCursol_6 = 0;
 
-char ZenkakuListB[20] = "0 1 2 3 4 5 6 7 8 9 ";
+char x1_ZenkakuListB[20] = "0 1 2 3 4 5 6 7 8 9 ";
 
-char CardConvertNameLst[20][24] = {
+char x1_CardConvertNameLst[20][24] = {
     "\031\003PM Card A", "\031\003PM Card B",   "\031\003PM Card C",      "\031\003PM Card D",
     "\031\003PM Card E", "\031\003PM Card F",   "\031\003PM Card G",      "\031\003PM Card H",
     "\031\003PM Card I", "\031\003PM Card J",   "\031\003PM Card K",      "\031\003PM Card L",
     "\031\003PM Card M", "\031\003PM Card N",   "\031\003PM Card O",      "\031\003PM Card P",
     "\031\003PM Card Q", "\031\003Starter Set", "\031\003Card Pack #821", "\031\003Card Pack #822"};
 
-unsigned char ST1RariLst[6] = {0, 2, 3, 4, 5, 6};
+unsigned char x1_ST1RariLst[6] = {0, 2, 3, 4, 5, 6};
 
-unsigned char ST1CardLst[39] = {16, 16, 17, 17, 18, 18, 19, 19, 22, 23, 23, 24, 25, 25, 36, 36, 36, 33,  33, 33,
+unsigned char x1_ST1CardLst[39] = {16, 16, 17, 17, 18, 18, 19, 19, 22, 23, 23, 24, 25, 25, 36, 36, 36, 33,  33, 33,
                                 43, 48, 49, 49, 49, 50, 50, 50, 83, 83, 83, 84, 84, 84, 91, 91, 91, 111, 111};
 
-unsigned char BS1RariLst[16] = {0, 2, 3, 4, 5, 6, 7, 44, 59, 65, 74, 87, 101, 107, 115, 132};
+unsigned char x1_BS1RariLst[16] = {0, 2, 3, 4, 5, 6, 7, 44, 59, 65, 74, 87, 101, 107, 115, 132};
 
-unsigned char BS1UncoLst[23] = {15, 22, 26, 27, 28, 31, 33, 39,  46,  54,  55, 56,
+unsigned char x1_BS1UncoLst[23] = {15, 22, 26, 27, 28, 31, 33, 39,  46,  54,  55, 56,
                                 60, 75, 86, 89, 92, 97, 98, 100, 109, 117, 129};
 
-unsigned char BS1ComoLst[44] = {16,  17,  18,  19,  20,  21,  23,  24,  25,  36,  42,  43,  47,  48,  49,
+unsigned char x1_BS1ComoLst[44] = {16,  17,  18,  19,  20,  21,  23,  24,  25,  36,  42,  43,  47,  48,  49,
                                 50,  53,  61,  62,  67,  69,  83,  84,  85,  88,  91,  96,  103, 105, 106,
                                 108, 111, 116, 120, 121, 124, 126, 130, 136, 138, 140, 145, 146, 147};
 
-unsigned char BS2RariLst[20] = {9, 10, 12, 14, 32, 40, 45, 64, 76, 77, 78, 79, 80, 81, 82, 93, 94, 99, 110, 127};
+unsigned char x1_BS2RariLst[20] = {9, 10, 12, 14, 32, 40, 45, 64, 76, 77, 78, 79, 80, 81, 82, 93, 94, 99, 110, 127};
 
-unsigned char BS2UncoLst[9] = {37, 38, 41, 57, 66, 125, 131, 134, 119};
+unsigned char x1_BS2UncoLst[9] = {37, 38, 41, 57, 66, 125, 131, 134, 119};
 
-unsigned char BS2ComoLst[17] = {51, 63, 68, 70, 71, 72, 73, 95, 104, 122, 123, 133, 135, 137, 90, 112, 114};
+unsigned char x1_BS2ComoLst[17] = {51, 63, 68, 70, 71, 72, 73, 95, 104, 122, 123, 133, 135, 137, 90, 112, 114};
 
 static CardListWindow *pCnow_1;
 

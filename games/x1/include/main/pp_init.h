@@ -15,9 +15,9 @@ typedef struct PpParticle {
 } PpParticle;
 
 /* Functions and data used by other translation units. */
-void ppSetPos(PpParticle *particle, float x, float y, float z);
-void ppNextStart(PpParticle *particle);
-void ppNextEnd(PpParticle *particle);
-void ppInit(PpParticle *particle);
+void x1_ppSetPos(PpParticle *particle, float x, float y, float z);
+void x1_ppNextStart(PpParticle *particle);
+void x1_ppNextEnd(PpParticle *particle);
+void x1_ppInit(PpParticle *particle);
 
 #endif /* INCLUDE_MAIN_PP_INIT_H */

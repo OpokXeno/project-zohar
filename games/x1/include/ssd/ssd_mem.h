@@ -67,21 +67,21 @@ typedef struct SsdSegmentAllocMode {
 } SsdSegmentAllocMode;
 
 /* Functions and data used by other translation units. */
-void SsdInitMainMemoryManager(unsigned int address, int size);
-void *SsdNewPtr(int size);
-void *SsdNewPtr2(int size);
-SsdMainMemoryBlock *SsdDisposePtr(void *memory);
-int SsdGetMemoryFreeSize(void);
-int SsdGetMemoryBlockCount(void);
-void SsdSetSegmentAllocMode(unsigned int address, int size);
-void SsdResetSegmentAllocMode(unsigned int address);
-void SsdMemoryCopy(void *destination_memory, const void *source_memory, int size);
-void SsdInitSpuMemoryManager(void);
-int SsdSpuMalloc(int size, int type);
-int SsdSpuMallocAdrs(int size, int address, unsigned short type);
-int SsdSpuMallocAdrsDynamic(int size, int minimum_address, int type);
-int SsdSpuMallocAdrsSegment(int size, int minimum_address, int segment_size, int type);
-unsigned int SsdSpuMFree(unsigned int address);
-int SsdGetSpuMemoryFree(void);
+void x1_SsdInitMainMemoryManager(unsigned int address, int size);
+void *x1_SsdNewPtr(int size);
+void *x1_SsdNewPtr2(int size);
+SsdMainMemoryBlock *x1_SsdDisposePtr(void *memory);
+int x1_ssd_SsdGetMemoryFreeSize(void);
+int x1_SsdGetMemoryBlockCount(void);
+void x1_ssd_SsdSetSegmentAllocMode(unsigned int address, int size);
+void x1_ssd_SsdResetSegmentAllocMode(unsigned int address);
+void x1_SsdMemoryCopy(void *destination_memory, const void *source_memory, int size);
+void x1_SsdInitSpuMemoryManager(void);
+int x1_SsdSpuMalloc(int size, int type);
+int x1_SsdSpuMallocAdrs(int size, int address, unsigned short type);
+int x1_SsdSpuMallocAdrsDynamic(int size, int minimum_address, int type);
+int x1_SsdSpuMallocAdrsSegment(int size, int minimum_address, int segment_size, int type);
+unsigned int x1_SsdSpuMFree(unsigned int address);
+int x1_SsdGetSpuMemoryFree(void);
 
 #endif

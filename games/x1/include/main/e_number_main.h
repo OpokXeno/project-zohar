@@ -120,7 +120,7 @@ typedef struct ENumberMainData {
     unsigned char mode;
     unsigned char unmodeled_00d;
     unsigned char format;
-    unsigned char digits;
+    unsigned char x1_digits;
     unsigned char colorModeFirst;
     unsigned char colorModeSecond;
     unsigned char alignment;
@@ -133,18 +133,18 @@ typedef struct ENumberMainData {
     ENumberSpriteDescriptor separators[2];
 } ENumberMainData;
 
-void eNumberMain(ENumberMainData *number);
+void x1_eNumberMain(ENumberMainData *number);
 
 /* Callers pass a second argument, which this initializer does not read. */
 /* eNumberSet, eTagFontSet and eRibbonSet take a second argument every call
  * site of this menu passes and the initialisers themselves leave unused
  * (move a1,zero at 0x002931e8, daddu $5,$0,$0 at 0x00295aa8); eTagFontSet
  * takes a pointer to the label text it draws. */
-void eNumberSet(ENumberMainData *number, int unused);
+void x1_eNumberSet(ENumberMainData *number, int unused);
 
-void eRibbonMain(ERibbonMainData *ribbon);
-void eRibbonSet(ERibbonMainData *ribbon, int style);
-void eTagFontMain(ETagFontMainData *tag);
-void eTagFontSet(ETagFontMainData *tag, const char *text);
+void x1_eRibbonMain(ERibbonMainData *ribbon);
+void x1_eRibbonSet(ERibbonMainData *ribbon, int style);
+void x1_eTagFontMain(ETagFontMainData *tag);
+void x1_eTagFontSet(ETagFontMainData *tag, const char *text);
 
 #endif /* INCLUDE_MAIN_E_NUMBER_MAIN_H */

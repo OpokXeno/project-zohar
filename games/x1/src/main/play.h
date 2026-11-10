@@ -46,21 +46,21 @@ extern const float playRuntimeFloat;
 extern const float playSetupDefaultRate;
 
 extern const float playSetupDefaultFrameTime;
-extern PlayPadData PadData;
+extern PlayPadData x1_PadData;
 
 /* PLAY_ctrl loads each frame divisor once on its guarded path. */
 extern volatile const float playFrameDivisorPrimary;
 
 extern volatile const float playFrameDivisorSecondary;
-extern const char playFrameFormat[];
-extern Play playControl;
+extern const char x1_playFrameFormat[];
+extern Play x1_playControl;
 
-extern void xglStudioGetCamera(StudioCamera **camera_out, int camera_index);
-extern TCamera *TCAMERA_get(int camera_id);
-extern float FCV2_getValueAndKey(int *key, FCV2Value *curve, float frame);
-extern PlayTCHCurveSet *TCH_getInfo(void *time_chart, unsigned short key_index);
-extern void TCAMERA_transMPack(StudioCamera *camera, PlaySource *source, float frame);
-extern void TCAMERA_transMPack2(StudioCamera *camera, PlaySource *source, float frame);
-extern void SCRIPT_test(SceneObject argument, JavaMethod *method);
+extern void x1_xglStudioGetCamera(StudioCamera **camera_out, int camera_index);
+extern TCamera *x1_TCAMERA_get(int camera_id);
+extern float x1_FCV2_getValueAndKey(int *key, FCV2Value *curve, float frame);
+extern PlayTCHCurveSet *x1_TCH_getInfo(void *time_chart, unsigned short key_index);
+extern void x1_TCAMERA_transMPack(StudioCamera *camera, PlaySource *source, float frame);
+extern void x1_TCAMERA_transMPack2(StudioCamera *camera, PlaySource *source, float frame);
+extern void x1_SCRIPT_test(SceneObject argument, JavaMethod *method);
 
 #endif

@@ -19,10 +19,10 @@ typedef struct SGsPacket {
     union SGsGifRecord *base; /* +0x0c, starts at the scratchpad (0x70000000) */
 } SGsPacket;
 
-void *svGetImageListItem(int type, unsigned int flags);
+void *x1_svGetImageListItem(int type, unsigned int flags);
 
 /* Functions and data used by other translation units. */
-extern SGsPacket _packet;
-void SGsInitEnv(void);
+extern SGsPacket x1__packet;
+void x1_SGsInitEnv(void);
 
 #endif /* INCLUDE_MAIN_SV_GET_IMAGE_ITEM_H */

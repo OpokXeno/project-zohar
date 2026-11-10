@@ -54,9 +54,9 @@ typedef struct PauseGameLoopState {
     unsigned short scanline_value;
 } PauseGameLoopState;
 
-extern PauseGameLoopState GameLoopState;
+extern PauseGameLoopState x1_GameLoopState;
 extern void sceVif1PkAddDirectDataN(void *packet, const void *data, int count);
-extern void GamePauseDispCf(void);
-extern int GameSnapShotSave(signed char slot, unsigned char *work);
+extern void x1_GamePauseDispCf(void);
+extern int x1_GameSnapShotSave(signed char slot, unsigned char *work);
 
 #endif /* SRC_MAIN_GAME_PAUSE_DISP_H */

@@ -28,11 +28,11 @@ struct RgEffectEnv {
 };
 
 /* Functions and data used by other translation units. */
-RgEffectEnv *InstanceOfRgEffectEnv(void);
-void RgEffectEnvLoadData(RgEffectEnv *pEnv);
-void RgEffectEnvDisposeData(RgEffectEnv *pEnv);
-RgBxx *RgEffectEnvGetBxx(RgEffectEnv *pEnv);
-RgFileSysData *RgEffectEnvGetShotMdl(RgEffectEnv *pEnv);
-int RgEffectEnvGetParticleData(RgEffectEnv *pEnv, const char *pszName, void *aResult);
+RgEffectEnv *x1_InstanceOfRgEffectEnv(void);
+void x1_RgEffectEnvLoadData(RgEffectEnv *pEnv);
+void x1_RgEffectEnvDisposeData(RgEffectEnv *pEnv);
+RgBxx *x1_RgEffectEnvGetBxx(RgEffectEnv *pEnv);
+RgFileSysData *x1_RgEffectEnvGetShotMdl(RgEffectEnv *pEnv);
+int x1_RgEffectEnvGetParticleData(RgEffectEnv *pEnv, const char *pszName, void *aResult);
 
 #endif /* INCLUDE_OV12_RG_EFFECT_ENV_H */

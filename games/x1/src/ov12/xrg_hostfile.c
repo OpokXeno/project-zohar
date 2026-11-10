@@ -6,39 +6,39 @@
 #include "shared.h"
 #include "xrg_hostfile.h"
 
-int XrgHostCreateOpen(const char *filename) {
-    RgError(xrg_host_unsupported_message, xrg_host_source_file, 46);
+int x1_XrgHostCreateOpen(const char *filename) {
+    x1_RgError(x1_xrg_host_unsupported_message, x1_xrg_host_source_file, 46);
     return 0;
 }
 
-int XrgHostReadOpen(const char *filename) {
-    RgError(xrg_host_unsupported_message, xrg_host_source_file, 52);
+int x1_XrgHostReadOpen(const char *filename) {
+    x1_RgError(x1_xrg_host_unsupported_message, x1_xrg_host_source_file, 52);
     return 0;
 }
 
-int XrgHostSeekTop(int handle) {
-    RgError(xrg_host_unsupported_message, xrg_host_source_file, 58);
+int x1_XrgHostSeekTop(int handle) {
+    x1_RgError(x1_xrg_host_unsupported_message, x1_xrg_host_source_file, 58);
     return 0;
 }
 
-int XrgHostSeekLast(int handle) {
-    RgError(xrg_host_unsupported_message, xrg_host_source_file, 64);
+int x1_XrgHostSeekLast(int handle) {
+    x1_RgError(x1_xrg_host_unsupported_message, x1_xrg_host_source_file, 64);
     return 0;
 }
 
-void XrgHostClose(int handle) {
-    RgError(xrg_host_unsupported_message, xrg_host_source_file, 70);
+void x1_XrgHostClose(int handle) {
+    x1_RgError(x1_xrg_host_unsupported_message, x1_xrg_host_source_file, 70);
 }
 
-int XrgHostRead(int handle, void *buffer, int size) {
-    RgError(xrg_host_unsupported_message, xrg_host_source_file, 75);
+int x1_XrgHostRead(int handle, void *buffer, int size) {
+    x1_RgError(x1_xrg_host_unsupported_message, x1_xrg_host_source_file, 75);
     return 0;
 }
 
-int XrgHostWrite(int handle, const void *buffer, int size) {
-    RgError(xrg_host_unsupported_message, xrg_host_source_file, 81);
+int x1_XrgHostWrite(int handle, const void *buffer, int size) {
+    x1_RgError(x1_xrg_host_unsupported_message, x1_xrg_host_source_file, 81);
     return 0;
 }
 
-const char xrg_host_unsupported_message[24] = "use host function";
-const char xrg_host_source_file[24] = "../xrg_hostfile.euc.c";
+const char x1_xrg_host_unsupported_message[24] = "use host function";
+const char x1_xrg_host_source_file[24] = "../xrg_hostfile.euc.c";

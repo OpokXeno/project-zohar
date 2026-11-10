@@ -32,29 +32,29 @@ typedef struct CardFontCodeRecord {
     char trailing[3];
 } CardFontCodeRecord;
 
-extern const CardFontCodeRecord cardHelpFontCodes;
-extern const CardFontCode8 cardPlayerLabelFontCodes;
-extern const CardFontCodeRecord cardPlayerAutoLabel;
-extern char cardHelpLabel[];
-extern char cardMenuFooterFontCode[];
-extern char cardMenuFooterEndCode[];
-extern char cardBattleWin1LexName[];
-extern char cardBattleWin2LexName[];
-extern char cardBattleWin3LexName[];
-extern char cardBattleWin4LexName[];
-extern char cardBattleWin5LexName[];
-extern char cardBattleWinBinName[];
+extern const CardFontCodeRecord x1_cardHelpFontCodes;
+extern const CardFontCode8 x1_cardPlayerLabelFontCodes;
+extern const CardFontCodeRecord x1_cardPlayerAutoLabel;
+extern char x1_cardHelpLabel[];
+extern char x1_cardMenuFooterFontCode[];
+extern char x1_cardMenuFooterEndCode[];
+extern char x1_cardBattleWin1LexName[];
+extern char x1_cardBattleWin2LexName[];
+extern char x1_cardBattleWin3LexName[];
+extern char x1_cardBattleWin4LexName[];
+extern char x1_cardBattleWin5LexName[];
+extern char x1_cardBattleWinBinName[];
 
-extern void CardPlaySound1(void);
-extern void CardPlaySound2(void);
-extern void CardMainItemGetSub(int *prizes, int round);
-extern void CardMainAddItemSub(CardGameWork *work, int *prizes);
-extern int CardGameProc(int exiting, CardListWindow *list, CardGameWork *work, int round);
-extern void CardGameInit(CardGameWork *work);
-extern void xglLightIntensityAmbient(void *light, void *ambient);
-extern int xglFlagsGet(int flag, int count);
-extern void xglSoundLoadRequestSmd(const char *name, void *buffer);
-extern void xglRenderGlobalFadeSet(float red, float green, float blue, float alpha);
-extern void CGPRefreshFieldHP(CardGameWork *work);
+extern void x1_CardPlaySound1(void);
+extern void x1_CardPlaySound2(void);
+extern void x1_CardMainItemGetSub(int *prizes, int round);
+extern void x1_CardMainAddItemSub(CardGameWork *work, int *prizes);
+extern int x1_CardGameProc(int exiting, CardListWindow *list, CardGameWork *work, int round);
+extern void x1_CardGameInit(CardGameWork *work);
+extern void x1_xglLightIntensityAmbient(void *light, void *ambient);
+extern int x1_xglFlagsGet(int flag, int count);
+extern void x1_xglSoundLoadRequestSmd(const char *name, void *buffer);
+extern void x1_xglRenderGlobalFadeSet(float red, float green, float blue, float alpha);
+extern void x1_CGPRefreshFieldHP(CardGameWork *work);
 
 #endif

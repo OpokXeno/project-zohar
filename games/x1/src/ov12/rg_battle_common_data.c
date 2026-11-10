@@ -18,58 +18,58 @@
 #define DISP_WPN_FONT_GLYPH_COUNT 39
 #define ANNOUNCE_FONT_GLYPH_COUNT 11
 
-extern const char battleCommonDataAssertEnvNotNil[];
-extern const char battleCommonDataSourcePath[];
-extern const char battleCommonDataNotLoadedDataError[];
+extern const char x1_battleCommonDataAssertEnvNotNil[];
+extern const char x1_battleCommonDataSourcePath[];
+extern const char x1_battleCommonDataNotLoadedDataError[];
 
 /* Strings defined below. */
-extern const char battleCommonDataAlreadyLoadedDataError[];
-extern const char battleCommonDataAlreadyLoadedDispTexError[];
-extern const char battleCommonDataAlreadyLoadedAnnounceAddTexError[];
-extern const char battleCommonDataAlreadyLoadedAnnounceSubTexError[];
-extern const char battleCommonDataWeaponArchiveFileName[];
-extern const char battleCommonDataDirectory[];
-extern const char battleCommonDataDispTexBxxFileName[];
-extern const char battleCommonDataBulletFontFileName[];
-extern const char battleCommonDataTimeFontFileName[];
-extern const char battleCommonDataWeaponFontFileName[];
-extern const char battleCommonDataAnnouncePlusBxxFileName[];
-extern const char battleCommonDataAnnounceMinusBxxFileName[];
-extern const char battleCommonDataTimePointFontFileName[];
+extern const char x1_battleCommonDataAlreadyLoadedDataError[];
+extern const char x1_battleCommonDataAlreadyLoadedDispTexError[];
+extern const char x1_battleCommonDataAlreadyLoadedAnnounceAddTexError[];
+extern const char x1_battleCommonDataAlreadyLoadedAnnounceSubTexError[];
+extern const char x1_battleCommonDataWeaponArchiveFileName[];
+extern const char x1_battleCommonDataDirectory[];
+extern const char x1_battleCommonDataDispTexBxxFileName[];
+extern const char x1_battleCommonDataBulletFontFileName[];
+extern const char x1_battleCommonDataTimeFontFileName[];
+extern const char x1_battleCommonDataWeaponFontFileName[];
+extern const char x1_battleCommonDataAnnouncePlusBxxFileName[];
+extern const char x1_battleCommonDataAnnounceMinusBxxFileName[];
+extern const char x1_battleCommonDataTimePointFontFileName[];
 
 static void _DestructEnv(RgBattleCommonDataEnv *pEnv);
 
-const char battleCommonDataAssertEnvNotNil[16] = "pEnv != NIL";
+const char x1_battleCommonDataAssertEnvNotNil[16] = "pEnv != NIL";
 
-const char battleCommonDataSourcePath[32] = "../rg_battle_common_data.euc.c";
+const char x1_battleCommonDataSourcePath[32] = "../rg_battle_common_data.euc.c";
 
-const char battleCommonDataAlreadyLoadedDataError[40] = "already loaded battle common data";
+const char x1_battleCommonDataAlreadyLoadedDataError[40] = "already loaded battle common data";
 
-const char battleCommonDataAlreadyLoadedDispTexError[40] = "already loaded battle common disp tex";
+const char x1_battleCommonDataAlreadyLoadedDispTexError[40] = "already loaded battle common disp tex";
 
-const char battleCommonDataAlreadyLoadedAnnounceAddTexError[32] = "already loaded announce add tex";
+const char x1_battleCommonDataAlreadyLoadedAnnounceAddTexError[32] = "already loaded announce add tex";
 
-const char battleCommonDataAlreadyLoadedAnnounceSubTexError[32] = "already loaded announce sub tex";
+const char x1_battleCommonDataAlreadyLoadedAnnounceSubTexError[32] = "already loaded announce sub tex";
 
-const char battleCommonDataWeaponArchiveFileName[16] = "weponall.fpk";
+const char x1_battleCommonDataWeaponArchiveFileName[16] = "weponall.fpk";
 
-const char battleCommonDataDirectory[16] = "data\\nisimori\\";
+const char x1_battleCommonDataDirectory[16] = "data\\nisimori\\";
 
-const char battleCommonDataDispTexBxxFileName[16] = "btl_all.bxx";
+const char x1_battleCommonDataDispTexBxxFileName[16] = "btl_all.bxx";
 
-const char battleCommonDataBulletFontFileName[16] = "bullet.bmp";
+const char x1_battleCommonDataBulletFontFileName[16] = "bullet.bmp";
 
-const char battleCommonDataTimeFontFileName[16] = "time.bmp";
+const char x1_battleCommonDataTimeFontFileName[16] = "time.bmp";
 
-const char battleCommonDataWeaponFontFileName[16] = "wpn_font.bmp";
+const char x1_battleCommonDataWeaponFontFileName[16] = "wpn_font.bmp";
 
-const char battleCommonDataAnnouncePlusBxxFileName[16] = "announce_p.bxx";
+const char x1_battleCommonDataAnnouncePlusBxxFileName[16] = "announce_p.bxx";
 
-const char battleCommonDataAnnounceMinusBxxFileName[16] = "announce_n.bxx";
+const char x1_battleCommonDataAnnounceMinusBxxFileName[16] = "announce_n.bxx";
 
-const char battleCommonDataTimePointFontFileName[16] = "time_pt.bmp";
+const char x1_battleCommonDataTimePointFontFileName[16] = "time_pt.bmp";
 
-const char battleCommonDataNotLoadedDataError[32] = "not loaded battle common data";
+const char x1_battleCommonDataNotLoadedDataError[32] = "not loaded battle common data";
 
 static RgFontGlyph s_aBulletFontTbl_0[BULLET_FONT_GLYPH_COUNT] = {
     {32, 0, 0, 0, {0, 0}, 0, 4},     {48, 0, 0, 0, {11, 16}, 0, 8},  {49, 0, 11, 0, {8, 16}, 0, 8},
@@ -107,28 +107,28 @@ static RgFontGlyph s_aBulletFontTbl_3[ANNOUNCE_FONT_GLYPH_COUNT] = {
     {56, 0, 112, 0, {13, 15}, 0, 12}, {57, 0, 126, 0, {13, 15}, 0, 12}};
 
 static RgFont *_CreateBulletFont(RgBxx *archive, const char *pictureName) {
-    struct RgBxxPic *pic = RgBxxGetPic(archive, pictureName);
-    return CreateRgFont(s_aBulletFontTbl_0, BULLET_FONT_GLYPH_COUNT, pic);
+    struct RgBxxPic *pic = x1_RgBxxGetPic(archive, pictureName);
+    return x1_CreateRgFont(s_aBulletFontTbl_0, BULLET_FONT_GLYPH_COUNT, pic);
 }
 
 static RgFont *_CreateTimeFont(RgBxx *archive, const char *pictureName) {
-    struct RgBxxPic *pic = RgBxxGetPic(archive, pictureName);
-    return CreateRgFont(s_aFontTbl_1, TIME_FONT_GLYPH_COUNT, pic);
+    struct RgBxxPic *pic = x1_RgBxxGetPic(archive, pictureName);
+    return x1_CreateRgFont(s_aFontTbl_1, TIME_FONT_GLYPH_COUNT, pic);
 }
 
 static RgFont *_CreateDispWpnFont(RgBxx *archive, const char *pictureName) {
-    struct RgBxxPic *pic = RgBxxGetPic(archive, pictureName);
-    return CreateRgFont(s_aFontTbl_2, DISP_WPN_FONT_GLYPH_COUNT, pic);
+    struct RgBxxPic *pic = x1_RgBxxGetPic(archive, pictureName);
+    return x1_CreateRgFont(s_aFontTbl_2, DISP_WPN_FONT_GLYPH_COUNT, pic);
 }
 
 static RgFont *_CreateAnnounceNumFont(RgBxx *archive, const char *pictureName) {
-    struct RgBxxPic *pic = RgBxxGetPic(archive, pictureName);
-    return CreateRgFont(s_aBulletFontTbl_3, ANNOUNCE_FONT_GLYPH_COUNT, pic);
+    struct RgBxxPic *pic = x1_RgBxxGetPic(archive, pictureName);
+    return x1_CreateRgFont(s_aBulletFontTbl_3, ANNOUNCE_FONT_GLYPH_COUNT, pic);
 }
 
 static void _InitEnv(RgBattleCommonDataEnv *pEnv) {
     if (pEnv == 0) {
-        assert_prog(battleCommonDataAssertEnvNotNil, battleCommonDataSourcePath, 0xB6);
+        x1_assert_prog(x1_battleCommonDataAssertEnvNotNil, x1_battleCommonDataSourcePath, 0xB6);
     }
     pEnv->weaponMotList = 0;
     pEnv->dispTexArchive = 0;
@@ -143,38 +143,38 @@ static void _InitEnv(RgBattleCommonDataEnv *pEnv) {
 /* Disposes the resources held by the environment and clears their pointers. */
 static void _DestructEnv(RgBattleCommonDataEnv *pEnv) {
     if (pEnv == 0) {
-        assert_prog(battleCommonDataAssertEnvNotNil, battleCommonDataSourcePath, 195);
+        x1_assert_prog(x1_battleCommonDataAssertEnvNotNil, x1_battleCommonDataSourcePath, 195);
     }
     if (pEnv->weaponMotList != 0) {
-        DisposeRgFileSysData_sub(pEnv->weaponMotList, battleCommonDataSourcePath, 197);
+        x1_DisposeRgFileSysData_sub(pEnv->weaponMotList, x1_battleCommonDataSourcePath, 197);
         pEnv->weaponMotList = 0;
     }
     if (pEnv->dispTexArchive != 0) {
-        DisposeRgBxx_sub(pEnv->dispTexArchive, battleCommonDataSourcePath, 201);
+        x1_DisposeRgBxx_sub(pEnv->dispTexArchive, x1_battleCommonDataSourcePath, 201);
         pEnv->dispTexArchive = 0;
     }
     if (pEnv->bulletFont != 0) {
-        DisposeRgFont(pEnv->bulletFont);
+        x1_DisposeRgFont(pEnv->bulletFont);
         pEnv->bulletFont = 0;
     }
     if (pEnv->timeFont != 0) {
-        DisposeRgFont(pEnv->timeFont);
+        x1_DisposeRgFont(pEnv->timeFont);
         pEnv->timeFont = 0;
     }
     if (pEnv->dispWeaponFont != 0) {
-        DisposeRgFont(pEnv->dispWeaponFont);
+        x1_DisposeRgFont(pEnv->dispWeaponFont);
         pEnv->dispWeaponFont = 0;
     }
     if (pEnv->announceAddTex != 0) {
-        DisposeRgBxx_sub(pEnv->announceAddTex, battleCommonDataSourcePath, 217);
+        x1_DisposeRgBxx_sub(pEnv->announceAddTex, x1_battleCommonDataSourcePath, 217);
         pEnv->announceAddTex = 0;
     }
     if (pEnv->announceSubTex != 0) {
-        DisposeRgBxx_sub(pEnv->announceSubTex, battleCommonDataSourcePath, 221);
+        x1_DisposeRgBxx_sub(pEnv->announceSubTex, x1_battleCommonDataSourcePath, 221);
         pEnv->announceSubTex = 0;
     }
     if (pEnv->announceFont != 0) {
-        DisposeRgFont(pEnv->announceFont);
+        x1_DisposeRgFont(pEnv->announceFont);
         pEnv->announceFont = 0;
     }
 }
@@ -182,18 +182,18 @@ static void _DestructEnv(RgBattleCommonDataEnv *pEnv) {
 /* Singleton destructor: disposes the environment and frees its memory. */
 static void _WrapperDestruct(void *pEnv) {
     _DestructEnv(pEnv);
-    RgHeapFree(InstanceOfRgHeap(), pEnv, battleCommonDataSourcePath, 0xE6);
+    x1_RgHeapFree(x1_InstanceOfRgHeap(), pEnv, x1_battleCommonDataSourcePath, 0xE6);
 }
 
 /* Returns the battle common data singleton, creating it on first use. */
-RgBattleCommonDataEnv *InstanceOfRgBattleCommonData(void) {
+RgBattleCommonDataEnv *x1_InstanceOfRgBattleCommonData(void) {
     RgBattleCommonDataEnv *pEnv;
 
-    pEnv = RgSingletonIDGet(RG_SINGLETON_BATTLE_COMMON_DATA);
+    pEnv = x1_RgSingletonIDGet(RG_SINGLETON_BATTLE_COMMON_DATA);
     if (pEnv == 0) {
-        pEnv = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgBattleCommonDataEnv), battleCommonDataSourcePath, 240);
+        pEnv = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), sizeof(RgBattleCommonDataEnv), x1_battleCommonDataSourcePath, 240);
         _InitEnv(pEnv);
-        RgSingletonIDEntry(RG_SINGLETON_BATTLE_COMMON_DATA, pEnv, _WrapperDestruct);
+        x1_RgSingletonIDEntry(RG_SINGLETON_BATTLE_COMMON_DATA, pEnv, _WrapperDestruct);
     }
     return pEnv;
 }
@@ -202,50 +202,50 @@ RgBattleCommonDataEnv *InstanceOfRgBattleCommonData(void) {
  * Loads the weapon motion list, the display texture archive, the announce archives
  * and the fonts built from them. Reports an error when a part is already loaded.
  */
-void RgBattleCommonDataLoad(RgBattleCommonDataEnv *pEnv) {
+void x1_RgBattleCommonDataLoad(RgBattleCommonDataEnv *pEnv) {
     if (pEnv == 0) {
-        assert_prog(battleCommonDataAssertEnvNotNil, battleCommonDataSourcePath, 253);
+        x1_assert_prog(x1_battleCommonDataAssertEnvNotNil, x1_battleCommonDataSourcePath, 253);
     }
     if (pEnv->weaponMotList != 0) {
-        RgError(battleCommonDataAlreadyLoadedDataError, battleCommonDataSourcePath, 255);
+        x1_RgError(x1_battleCommonDataAlreadyLoadedDataError, x1_battleCommonDataSourcePath, 255);
     }
     if (pEnv->dispTexArchive != 0) {
-        RgError(battleCommonDataAlreadyLoadedDispTexError, battleCommonDataSourcePath, 258);
+        x1_RgError(x1_battleCommonDataAlreadyLoadedDispTexError, x1_battleCommonDataSourcePath, 258);
     }
     if (pEnv->announceAddTex != 0) {
-        RgError(battleCommonDataAlreadyLoadedAnnounceAddTexError, battleCommonDataSourcePath, 261);
+        x1_RgError(x1_battleCommonDataAlreadyLoadedAnnounceAddTexError, x1_battleCommonDataSourcePath, 261);
     }
     if (pEnv->announceSubTex != 0) {
-        RgError(battleCommonDataAlreadyLoadedAnnounceSubTexError, battleCommonDataSourcePath, 264);
+        x1_RgError(x1_battleCommonDataAlreadyLoadedAnnounceSubTexError, x1_battleCommonDataSourcePath, 264);
     }
     pEnv->weaponMotList =
-        RgFileSysRead(InstanceOfRgFileSys(), battleCommonDataWeaponArchiveFileName, battleCommonDataDirectory);
-    pEnv->dispTexArchive = LoadRgBxx_sub(battleCommonDataDispTexBxxFileName, battleCommonDataSourcePath, 268);
+        x1_RgFileSysRead(x1_InstanceOfRgFileSys(), x1_battleCommonDataWeaponArchiveFileName, x1_battleCommonDataDirectory);
+    pEnv->dispTexArchive = x1_LoadRgBxx_sub(x1_battleCommonDataDispTexBxxFileName, x1_battleCommonDataSourcePath, 268);
     if (pEnv->dispTexArchive != 0) {
-        pEnv->bulletFont = _CreateBulletFont(pEnv->dispTexArchive, battleCommonDataBulletFontFileName);
-        pEnv->timeFont = _CreateTimeFont(pEnv->dispTexArchive, battleCommonDataTimeFontFileName);
-        pEnv->dispWeaponFont = _CreateDispWpnFont(pEnv->dispTexArchive, battleCommonDataWeaponFontFileName);
+        pEnv->bulletFont = _CreateBulletFont(pEnv->dispTexArchive, x1_battleCommonDataBulletFontFileName);
+        pEnv->timeFont = _CreateTimeFont(pEnv->dispTexArchive, x1_battleCommonDataTimeFontFileName);
+        pEnv->dispWeaponFont = _CreateDispWpnFont(pEnv->dispTexArchive, x1_battleCommonDataWeaponFontFileName);
     }
-    pEnv->announceAddTex = LoadRgBxx_sub(battleCommonDataAnnouncePlusBxxFileName, battleCommonDataSourcePath, 274);
-    pEnv->announceSubTex = LoadRgBxx_sub(battleCommonDataAnnounceMinusBxxFileName, battleCommonDataSourcePath, 275);
-    pEnv->announceFont = _CreateAnnounceNumFont(pEnv->announceAddTex, battleCommonDataTimePointFontFileName);
+    pEnv->announceAddTex = x1_LoadRgBxx_sub(x1_battleCommonDataAnnouncePlusBxxFileName, x1_battleCommonDataSourcePath, 274);
+    pEnv->announceSubTex = x1_LoadRgBxx_sub(x1_battleCommonDataAnnounceMinusBxxFileName, x1_battleCommonDataSourcePath, 275);
+    pEnv->announceFont = _CreateAnnounceNumFont(pEnv->announceAddTex, x1_battleCommonDataTimePointFontFileName);
 }
 
 /* Releases the battle common data loaded by RgBattleCommonDataLoad. */
-void RgBattleCommonDataDispose(RgBattleCommonDataEnv *pEnv) {
+void x1_RgBattleCommonDataDispose(RgBattleCommonDataEnv *pEnv) {
     if (pEnv == 0) {
-        assert_prog(battleCommonDataAssertEnvNotNil, battleCommonDataSourcePath, 0x11D);
-        RgError(battleCommonDataNotLoadedDataError, battleCommonDataSourcePath, 0x11F);
+        x1_assert_prog(x1_battleCommonDataAssertEnvNotNil, x1_battleCommonDataSourcePath, 0x11D);
+        x1_RgError(x1_battleCommonDataNotLoadedDataError, x1_battleCommonDataSourcePath, 0x11F);
     }
     _DestructEnv(pEnv);
 }
 
-void *RgBattleCommonDataGetWeaponMot(RgBattleCommonDataEnv *pEnv) {
+void *x1_RgBattleCommonDataGetWeaponMot(RgBattleCommonDataEnv *pEnv) {
     RgFileSysData *weaponMotList;
     void *weaponMot;
 
     if (pEnv == 0) {
-        assert_prog(battleCommonDataAssertEnvNotNil, battleCommonDataSourcePath, 0x12B);
+        x1_assert_prog(x1_battleCommonDataAssertEnvNotNil, x1_battleCommonDataSourcePath, 0x12B);
     }
     weaponMotList = pEnv->weaponMotList;
     weaponMot = 0;
@@ -255,51 +255,51 @@ void *RgBattleCommonDataGetWeaponMot(RgBattleCommonDataEnv *pEnv) {
     return weaponMot;
 }
 
-RgBxx *RgBattleCommonDataGetDispTex(RgBattleCommonDataEnv *pEnv) {
+RgBxx *x1_RgBattleCommonDataGetDispTex(RgBattleCommonDataEnv *pEnv) {
     if (pEnv == 0) {
-        assert_prog(battleCommonDataAssertEnvNotNil, battleCommonDataSourcePath, 0x138);
+        x1_assert_prog(x1_battleCommonDataAssertEnvNotNil, x1_battleCommonDataSourcePath, 0x138);
     }
     return pEnv->dispTexArchive;
 }
 
-RgFont *RgBattleCommonDataBulletFont(RgBattleCommonDataEnv *pEnv) {
+RgFont *x1_RgBattleCommonDataBulletFont(RgBattleCommonDataEnv *pEnv) {
     if (pEnv == 0) {
-        assert_prog(battleCommonDataAssertEnvNotNil, battleCommonDataSourcePath, 0x145);
+        x1_assert_prog(x1_battleCommonDataAssertEnvNotNil, x1_battleCommonDataSourcePath, 0x145);
     }
     return pEnv->bulletFont;
 }
 
-RgFont *RgBattleCommonDataTimeFont(RgBattleCommonDataEnv *pEnv) {
+RgFont *x1_RgBattleCommonDataTimeFont(RgBattleCommonDataEnv *pEnv) {
     if (pEnv == 0) {
-        assert_prog(battleCommonDataAssertEnvNotNil, battleCommonDataSourcePath, 0x14E);
+        x1_assert_prog(x1_battleCommonDataAssertEnvNotNil, x1_battleCommonDataSourcePath, 0x14E);
     }
     return pEnv->timeFont;
 }
 
-RgFont *RgBattleCommonDataDispWeaponFont(RgBattleCommonDataEnv *pEnv) {
+RgFont *x1_RgBattleCommonDataDispWeaponFont(RgBattleCommonDataEnv *pEnv) {
     if (pEnv == 0) {
-        assert_prog(battleCommonDataAssertEnvNotNil, battleCommonDataSourcePath, 0x157);
+        x1_assert_prog(x1_battleCommonDataAssertEnvNotNil, x1_battleCommonDataSourcePath, 0x157);
     }
     return pEnv->dispWeaponFont;
 }
 
-RgBxx *RgBattleCommonDataAnnounceAdd(RgBattleCommonDataEnv *pEnv) {
+RgBxx *x1_RgBattleCommonDataAnnounceAdd(RgBattleCommonDataEnv *pEnv) {
     if (pEnv == 0) {
-        assert_prog(battleCommonDataAssertEnvNotNil, battleCommonDataSourcePath, 0x160);
+        x1_assert_prog(x1_battleCommonDataAssertEnvNotNil, x1_battleCommonDataSourcePath, 0x160);
     }
     return pEnv->announceAddTex;
 }
 
-RgBxx *RgBattleCommonDataAnnounceSub(RgBattleCommonDataEnv *pEnv) {
+RgBxx *x1_RgBattleCommonDataAnnounceSub(RgBattleCommonDataEnv *pEnv) {
     if (pEnv == 0) {
-        assert_prog(battleCommonDataAssertEnvNotNil, battleCommonDataSourcePath, 0x169);
+        x1_assert_prog(x1_battleCommonDataAssertEnvNotNil, x1_battleCommonDataSourcePath, 0x169);
     }
     return pEnv->announceSubTex;
 }
 
-RgFont *RgBattleCommonDataAnnounceFont(RgBattleCommonDataEnv *pEnv) {
+RgFont *x1_RgBattleCommonDataAnnounceFont(RgBattleCommonDataEnv *pEnv) {
     if (pEnv == 0) {
-        assert_prog(battleCommonDataAssertEnvNotNil, battleCommonDataSourcePath, 0x172);
+        x1_assert_prog(x1_battleCommonDataAssertEnvNotNil, x1_battleCommonDataSourcePath, 0x172);
     }
     return pEnv->announceFont;
 }

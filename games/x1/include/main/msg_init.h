@@ -10,7 +10,7 @@ typedef struct MsgBuffer {
     int active;
     unsigned int capacity;
     unsigned char **entry_table;
-    unsigned char *cursor;
+    unsigned char *x1_cursor;
     unsigned char workspace[MSG_BUFFER_WORKSPACE_SIZE];
 } MsgBuffer;
 
@@ -41,11 +41,11 @@ typedef struct MsgQueueInfo {
     short width;
 } MsgQueueInfo;
 
-void MSG_queueGetInfo(MsgQueue *queue, MsgQueueInfo *info, unsigned char *cursor);
-MsgBuffer *MBUF_create(int entry_size, int entry_count);
+void x1_MSG_queueGetInfo(MsgQueue *queue, MsgQueueInfo *info, unsigned char *x1_cursor);
+MsgBuffer *x1_MBUF_create(int entry_size, int entry_count);
 
 /* Functions and data used by other translation units. */
-void MSG_init(void);
-unsigned int MSG_convert(unsigned char *destination, int capacity, const char *text, int length);
+void x1_MSG_init(void);
+unsigned int x1_MSG_convert(unsigned char *destination, int capacity, const char *text, int length);
 
 #endif /* INCLUDE_MAIN_MSG_INIT_H */

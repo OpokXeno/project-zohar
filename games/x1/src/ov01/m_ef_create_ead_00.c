@@ -12,28 +12,28 @@
 
 typedef struct EAD00ProcessWork {
     unsigned char unmodeled_00[8];
-    Actor *actor;
+    Actor *x1_actor;
     int part_id;
     unsigned char unmodeled_10[0x60];
     int frame;
     unsigned char unmodeled_74[0x0c];
-    Vector4 start[3];
+    Vector4 x1_start[3];
     Vector4 end[3];
     Vector4 displacement[3];
     Vector4 angle[3];
     MEfGsPacket packet;
 } EAD00ProcessWork;
 
-extern Vector4 *MMathSubVectorDivS(Vector4 *destination, const Vector4 *first, const Vector4 *second, float divisor);
-extern Vector4 *MEfCalcAngle(Vector4 *destination, const Vector4 *from, const Vector4 *to);
+extern Vector4 *x1_MMathSubVectorDivS(Vector4 *destination, const Vector4 *first, const Vector4 *second, float divisor);
+extern Vector4 *x1_MEfCalcAngle(Vector4 *destination, const Vector4 *from, const Vector4 *to);
 
 /*
  * MGsGPInit (src/ov01/m_gs.c). MEfCreate_EAD00 and fnEAD00_DP000 call it with a
  * null address and zero size, which selects its default scratchpad buffer and
  * capacity.
  */
-extern void MGsGPInit(void *packet, void *address, int size);
-extern MEfObjCamParams mefCamParams;
+extern void x1_MGsGPInit(void *packet, void *address, int size);
+extern MEfObjCamParams x1_mefCamParams;
 
 /*
  * self is the effect object MEfObjExec1st/MEfObjExec2nd (src/main/m_ef_obj.c)
@@ -65,11 +65,11 @@ static void fnEAD00_PO000(void *self, EAD00ProcessWork *work);
  * Initializes an EAD00 effect object: resets its frame, sets up its GS packet
  * and installs the process, draw and lifetime callbacks.
  */
-int MEfCreate_EAD00(MEfObjRecord *self) {
+int x1_MEfCreate_EAD00(MEfObjRecord *self) {
     EAD00Object *object = (EAD00Object *)self;
 
     object->work.frame = 0;
-    MGsGPInit(&object->work.packet, 0, 0);
+    x1_MGsGPInit(&object->work.packet, 0, 0);
     object->process = fnEAD00_PR000;
     object->draw = fnEAD00_DP000;
     object->lifetime = fnEAD00_PO000;
@@ -93,7 +93,7 @@ static void fnEAD00_PR000(void *self, EAD00ProcessWork *work) {
     Vector4 *matrix_input;
     int remaining;
     unsigned int point_index;
-    Actor *actor;
+    Actor *x1_actor;
     int part_id;
 
     /* VU0's constant vf0 supplies zero xyz and unit w for both local points. */
@@ -101,12 +101,12 @@ static void fnEAD00_PR000(void *self, EAD00ProcessWork *work) {
     first_point.x = -0.1f;
     first_point.z = -0.2f;
     __asm__ __volatile__("sqc2 $vf0, 0(%0)" : : "r"(&second_point) : "memory");
-    actor = state->actor;
+    x1_actor = state->x1_actor;
     second_point.x = -9.0f;
     part_id = state->part_id;
     second_point.z = 28.0f;
 
-    MEfGetActorMatrix(&actor_matrix, actor, part_id);
+    x1_MEfGetActorMatrix(&actor_matrix, x1_actor, part_id);
     frame_scale = 1.0f;
     if (state->frame < 8) {
         frame_scale = (float)state->frame * 0.125f;
@@ -120,26 +120,26 @@ static void fnEAD00_PR000(void *self, EAD00ProcessWork *work) {
         /* Copy the complete aligned vector through the original scratch GPR. */
         __asm__ __volatile__("lq $8, 0(%1)\n\tsq $8, 0(%0)" : : "r"(matrix_input), "r"(&first_point) : "$8", "memory");
         transformed_point.x *= frame_scale;
-        MMathApplyMatrix(&state->start[point_index], &actor_matrix, matrix_input);
+        x1_MMathApplyMatrix(&state->x1_start[point_index], &actor_matrix, matrix_input);
         first_point.x += 0.1f;
 
         __asm__ __volatile__("lq $8, 0(%1)\n\tsq $8, 0(%0)" : : "r"(matrix_input), "r"(&second_point) : "$8", "memory");
         remaining--;
         transformed_point.x *= frame_scale;
-        MMathApplyMatrix(&state->end[point_index], &actor_matrix, matrix_input);
+        x1_MMathApplyMatrix(&state->end[point_index], &actor_matrix, matrix_input);
         second_point.x += 9.0f;
 
-        MMathSubVectorDivS(&state->displacement[point_index], &state->end[point_index], &state->start[point_index],
+        x1_MMathSubVectorDivS(&state->displacement[point_index], &state->end[point_index], &state->x1_start[point_index],
                            50.0f);
-        MEfCalcAngle(&state->angle[point_index], &state->start[point_index], &state->end[point_index]);
+        x1_MEfCalcAngle(&state->angle[point_index], &state->x1_start[point_index], &state->end[point_index]);
         point_index++;
     }
 }
 
-extern void MGsGPTerm(MEfGsPacket *packet);
-extern int MMathRotTransPersClip(Vector4 *destination, const StudioCamera *camera, Matrix4 *matrix,
+extern void x1_MGsGPTerm(MEfGsPacket *packet);
+extern int x1_MMathRotTransPersClip(Vector4 *destination, const StudioCamera *camera, Matrix4 *matrix,
                                  const Vector4 *point);
-extern Matrix4 *MMathRotateMatrixYXZ(Matrix4 *destination, Matrix4 *matrix, const Vector4 *angles);
+extern Matrix4 *x1_MMathRotateMatrixYXZ(Matrix4 *destination, Matrix4 *matrix, const Vector4 *angles);
 static MEfGsQword coltbl_0_00A437B0[3];
 
 #define EAD00_RAYS 4
@@ -198,11 +198,11 @@ static void fnEAD00_DP000(void *self, EAD00ProcessWork *work) {
     int segment;
     int drawn;
 
-    screen = mefCamParams.screen;
-    view = mefCamParams.matrix;
+    screen = x1_mefCamParams.screen;
+    view = x1_mefCamParams.matrix;
     /* Setup packet: alpha test, z-buffer and additive blend registers. */
     first = &state->packet;
-    MGsGPInit(first, 0, 0);
+    x1_MGsGPInit(first, 0, 0);
     setting = first->current;
     setting[0].gif.tag = MEF_GS_SETUP_TAG;
     setting[0].gif.registers = MEF_GS_SETUP_REGS;
@@ -211,7 +211,7 @@ static void fnEAD00_DP000(void *self, EAD00ProcessWork *work) {
     ead00SetRegister(&setting[2], SCE_GS_ZBUF_1, MEF_GS_ZBUF_1_PSMZ24_NO_DEPTH_WRITE);
     ead00SetRegister(&setting[3], SCE_GS_ALPHA_1, MEF_GS_ALPHA_1_ADDITIVE);
     ead00CloseTag(first, 3);
-    MGsGPTerm(first);
+    x1_MGsGPTerm(first);
     packet = first;
     first = 0;
 
@@ -219,18 +219,18 @@ static void fnEAD00_DP000(void *self, EAD00ProcessWork *work) {
     colour[0].whole = coltbl_0_00A437B0[0].whole;
     colour[1].whole = coltbl_0_00A437B0[1].whole;
     for (fan = 0; fan < 3; fan++) {
-        Vector4 *start;
+        Vector4 *x1_start;
         Vector4 *displacement;
         Vector4 *angle;
 
-        MGsGPInit(packet, 0, 0);
+        x1_MGsGPInit(packet, 0, 0);
         for (ray = 0; ray < EAD00_RAYS; ray++) {
-            start = &state->start[fan];
+            x1_start = &state->x1_start[fan];
             displacement = &state->displacement[fan];
             angle = &state->angle[fan];
             clip = 0;
             ray_angle = (float)ray * 1.5707963f + phase;
-            QuadwordCopyT0(&position, start);
+            QuadwordCopyT0(&position, x1_start);
             qword = ead00OpenTag(&state->packet, 1, MEF_GS_STRIP_PRIM, 4, MEF_GS_STRIP_REGS);
             drawn = 0;
             for (segment = 0; segment < EAD00_SEGMENTS; segment++) {
@@ -254,7 +254,7 @@ static void fnEAD00_DP000(void *self, EAD00ProcessWork *work) {
                 }
                 QuadwordCopyT0(&angles, angle);
                 angles.z = ray_angle + (float)segment * 0.5235988f;
-                MMathRotateMatrixYXZ(&rotation, 0, &angles);
+                x1_MMathRotateMatrixYXZ(&rotation, 0, &angles);
                 /*
                  * Store the position as the rotation's translation row, step the
                  * position by the displacement, then copy the translation to point.
@@ -270,7 +270,7 @@ static void fnEAD00_DP000(void *self, EAD00ProcessWork *work) {
                 __asm__ __volatile__("vmove.w vf1, vf0" : : : "memory");
                 __asm__ __volatile__("sqc2 vf1, 0(%0)" : : "r"(&point) : "memory");
 
-                if (MMathRotTransPersClip(&vertex[0].vector, screen, view, &point)) {
+                if (x1_MMathRotTransPersClip(&vertex[0].vector, screen, view, &point)) {
                     clip = 2;
                 } else if (clip != 0) {
                     clip--;
@@ -278,8 +278,8 @@ static void fnEAD00_DP000(void *self, EAD00ProcessWork *work) {
                 }
                 Vu0SetOrigin(&point);
                 point.x = width;
-                MMathApplyMatrix(&point, &rotation, &point);
-                if (MMathRotTransPersClip(&vertex[1].vector, screen, view, &point)) {
+                x1_MMathApplyMatrix(&point, &rotation, &point);
+                if (x1_MMathRotTransPersClip(&vertex[1].vector, screen, view, &point)) {
                     clip = 2;
                 } else if (clip != 0) {
                     clip--;
@@ -294,13 +294,13 @@ static void fnEAD00_DP000(void *self, EAD00ProcessWork *work) {
             }
             ead00CloseTag(packet, drawn);
         }
-        MGsGPTerm(packet);
+        x1_MGsGPTerm(packet);
     }
 }
 
 /* MEfObjDestroy is defined by src/main/m_ef_obj.c; sefHitEffect
  * is defined by src/main/sef.c. */
-extern void sefHitEffect(void);
+extern void x1_sefHitEffect(void);
 
 /* Frame at which the effect calls sefHitEffect and is destroyed, from then on. */
 #define EAD00_LIFETIME 0x46
@@ -311,10 +311,10 @@ static void fnEAD00_PO000(void *self, EAD00ProcessWork *work) {
 
     state->frame++;
     if (state->frame == EAD00_LIFETIME) {
-        sefHitEffect();
+        x1_sefHitEffect();
     }
     if (state->frame >= EAD00_LIFETIME) {
-        MEfObjDestroy(self);
+        x1_MEfObjDestroy(self);
     }
 }
 

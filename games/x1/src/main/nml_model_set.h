@@ -149,7 +149,7 @@ extern float s_fSortOffset;
  */
 /* canon: config/header-canon.json chose src/math/main/spark-cont01-00231d50/nmlModelCalcDropShadow.c over 0 other
  * accepted spellings */
-extern LayoutStore s_inLayout;
+extern LayoutStore x1_s_inLayout;
 extern Vector4 s_inShadowVec;
 extern Vector4 s_inScale;
 extern Vector4 s_inGblPointC[];
@@ -216,11 +216,11 @@ extern NmlParentBuffer s_aParentBuf[];
  * four-byte slots.  LayoutSlot is four bytes wide, so slots[0x23c / 4] is byte
  * offset 0x23c exactly: the pointer-width slot this function writes.
  */
-void nmlModelSetMatrix(void *matrix);
+void x1_nmlModelSetMatrix(void *matrix);
 
-void nmlPacketAddGsScissor1(u64 scissor);
-void nmlPacketAddScreenClear(void);
-void nmlPacketClrTextureCache(void);
-int nmlPacketDirectData(const void *data, int size);
+void x1_nmlPacketAddGsScissor1(u64 scissor);
+void x1_nmlPacketAddScreenClear(void);
+void x1_nmlPacketClrTextureCache(void);
+int x1_nmlPacketDirectData(const void *data, int size);
 
 #endif /* SRC_MAIN_NML_MODEL_SET_H */

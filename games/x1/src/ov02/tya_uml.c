@@ -121,28 +121,28 @@ typedef struct TyaUmlTextRecord {
     u8 text[1]; /* 0x68 */
 } TyaUmlTextRecord;
 
-extern unsigned char SaveData[];
+extern unsigned char x1_SaveData[];
 static char name_0[18];
-extern const unsigned char tyaUmlEffectCodeTable[4];
+extern const unsigned char x1_tyaUmlEffectCodeTable[4];
 static u64 TestEnv_2[14];
 static u64 InitEnv_3[4];
 static int TestEnv_4[24];
 static int TestEnv_5[16];
 static int TestEnv_6[28];
 /* Defined in src/main/xgl_flags.c. */
-extern int xglFlagsGet(int bit_offset, int bit_count);
-extern const char tyaUmlDbHeaderPath[24];
+extern int x1_xglFlagsGet(int bit_offset, int bit_count);
+extern const char x1_tyaUmlDbHeaderPath[24];
 /* Font control streams: the index-bar header, the highlighted and the normal
  * entry colour, the two-byte entry labels (through idx_7) and the suffix
  * template msg_8, whose bytes 2 and 3 take the high and low suffix byte. */
-extern const char tyaUmlIndexBarHeaderText[16];
-extern const char tyaUmlIndexHighlightText[8];
-extern const char tyaUmlIndexNormalText[8];
+extern const char x1_tyaUmlIndexBarHeaderText[16];
+extern const char x1_tyaUmlIndexHighlightText[8];
+extern const char x1_tyaUmlIndexNormalText[8];
 static const char *idx_7;
 static char msg_8[5];
 
 static void tyaUmlDispType3(TyaUmlDispParam *parameter);
-static void tyaUmlDispType3Sub0(FontDrawCursor *cursor, void *argument);
+static void tyaUmlDispType3Sub0(FontDrawCursor *x1_cursor, void *argument);
 
 static u8 *buffer;
 static s16 base_tbl[0x140];
@@ -174,7 +174,7 @@ static int tyaUmlDispLoad(TyaUmlDispParam *parameter) {
     u32 owner;
     u8 *file;
     u8 *out;
-    const u8 *cursor;
+    const u8 *x1_cursor;
     u8 c;
     u8 code;
     u32 bold;
@@ -190,7 +190,7 @@ static int tyaUmlDispLoad(TyaUmlDispParam *parameter) {
         int slot;
 
         for (slot = TYA_UML_IMAGE_COUNT - 1; slot >= 0; slot--)
-            image[slot].environment = 0;
+            x1_image[slot].environment = 0;
     }
 
     resource_id = parameter->resource_id;
@@ -207,42 +207,42 @@ static int tyaUmlDispLoad(TyaUmlDispParam *parameter) {
     name_0[9] = '0' + number % 10;
 
     out = buffer;
-    size = xglCdGetFileSize(name_0);
+    size = x1_xglCdGetFileSize(name_0);
     blockSize = (size + TYA_UML_SECTOR_SIZE - 1) & -TYA_UML_SECTOR_SIZE;
     file = buffer - blockSize + TYA_UML_FILE_AREA_SIZE;
-    xglCdReadFile(name_0, file, 0, 1);
+    x1_xglCdReadFile(name_0, file, 0, 1);
 
     *(TyaUmlHeader *)out = *(TyaUmlHeader *)file;
     out += TYA_UML_HEADER_SIZE;
-    cursor = file + TYA_UML_HEADER_SIZE;
+    x1_cursor = file + TYA_UML_HEADER_SIZE;
     owner = (u32)parameter;
     bold = 0;
     shake = 0;
 
     /* Copy the text, turning @-codes into font callbacks and effect packets. */
     for (;;) {
-        if (*cursor == 0) {
+        if (*x1_cursor == 0) {
             break;
         }
-        if (*cursor < 32) {
-            count = xglFontGetSPcodeSize(*cursor, cursor);
+        if (*x1_cursor < 32) {
+            count = x1_xglFontGetSPcodeSize(*x1_cursor, x1_cursor);
 
             while (count >= 0) {
-                *out++ = *cursor;
-                cursor++;
+                *out++ = *x1_cursor;
+                x1_cursor++;
                 count--;
             }
-        } else if (*cursor == '@') {
-            cursor++;
-            code = *cursor++;
+        } else if (*x1_cursor == '@') {
+            x1_cursor++;
+            code = *x1_cursor++;
             switch (code) {
             case '(':
-                if ((*(unsigned short *)(SaveData + 0x102e2) & 0x10) == 0)
+                if ((*(unsigned short *)(x1_SaveData + 0x102e2) & 0x10) == 0)
                     shake = 1;
                 break;
             case ')': shake = 0; break;
             case '<':
-                if ((*(unsigned short *)(SaveData + 0x102e2) & 0x30) != 0x30)
+                if ((*(unsigned short *)(x1_SaveData + 0x102e2) & 0x30) != 0x30)
                     bold = 1;
                 break;
             case '>': bold = 0; break;
@@ -272,16 +272,16 @@ static int tyaUmlDispLoad(TyaUmlDispParam *parameter) {
             out[5] = -120;
             out[6] = -1;
             out[7] = -11;
-            cursor++;
-            index = xglSRand() & 3;
-            out[8] = tyaUmlEffectCodeTable[index];
+            x1_cursor++;
+            index = x1_xglSRand() & 3;
+            out[8] = x1_tyaUmlEffectCodeTable[index];
             out[9] = 19;
             out[10] = 0;
             out[11] = 0;
             out += 12;
         } else {
-            *out++ = *cursor;
-            cursor++;
+            *out++ = *x1_cursor;
+            x1_cursor++;
         }
     }
 
@@ -305,10 +305,10 @@ static int tyaUmlDispLoad(TyaUmlDispParam *parameter) {
             request.source = file + table[i].dataOffset;
             request.destination = out + 16;
             request.scanFlag = 1;
-            xglJpegDecode(&request);
+            x1_xglJpegDecode(&request);
 
-            image[i].x = table[i].originX;
-            image[i].y = table[i].originY;
+            x1_image[i].x = table[i].originX;
+            x1_image[i].y = table[i].originY;
             bytes = request.width * request.height * 2;
             qwc = bytes / 16;
 
@@ -317,12 +317,12 @@ static int tyaUmlDispLoad(TyaUmlDispParam *parameter) {
             packet->vifWord = 0x08000000;
             packet->reserved08 = 0;
             packet->reserved0c = 0;
-            image[i].environment = out;
+            x1_image[i].environment = out;
             out += bytes;
             out = (u8 *)(((u32)out + 15) & -16);
-            image[i].width = request.width;
-            image[i].height = request.height;
-            image[i].count = qwc + 1;
+            x1_image[i].width = request.width;
+            x1_image[i].height = request.height;
+            x1_image[i].count = qwc + 1;
         }
     }
 
@@ -337,7 +337,7 @@ static const char tyaUmlType3FontText[24] = {
     0x02, 0x04, 0x19, 0x03, 0x15, 0x03, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00,
 };
 /* Path of db_fileno.txt, which dbfileno_load parses into base_tbl. */
-const char db_fileno_path[24] = "data\\umn\\db_fileno.txt";
+const char x1_db_fileno_path[24] = "data\\umn\\db_fileno.txt";
 
 /*
  * Scratch packet of texture_trans's VIF direct data. Only element 8, the
@@ -373,10 +373,10 @@ static void texture_trans(XglPacket **packet, TyaUmlImage *texture) {
  * tiled over it, or only the rectangle and colour when there is no first image,
  * then the other image tiles that overlap it.
  */
-static void tyaUmlDispType3Sub0(FontDrawCursor *cursor, void *argument) {
-    XglPacket **packet = &cursor->packet;
+static void tyaUmlDispType3Sub0(FontDrawCursor *x1_cursor, void *argument) {
+    XglPacket **packet = &x1_cursor->packet;
     TyaUmlDispParam *parameter = argument;
-    TyaUmlImage *first = &image[0];
+    TyaUmlImage *first = &x1_image[0];
     u8 *work = buffer;
     int rect_left = parameter->render_x - OV02_GS_ORIGIN_X;
     int rect_top = parameter->render_y - OV02_GS_ORIGIN_Y;
@@ -440,7 +440,7 @@ static void tyaUmlDispType3Sub0(FontDrawCursor *cursor, void *argument) {
 
     /* Remaining image tiles that overlap the render rectangle. */
     for (i = 1; i < TYA_UML_IMAGE_COUNT; i++) {
-        TyaUmlImage *tile = &image[i];
+        TyaUmlImage *tile = &x1_image[i];
         int dx;
         int dy;
         int end_x;
@@ -467,23 +467,23 @@ static void tyaUmlDispType3Sub0(FontDrawCursor *cursor, void *argument) {
         sceVif1PkAddDirectDataN(*packet, TestEnv_6, 7);
     }
 
-    xglFontReloadTexture(cursor, 1);
+    x1_xglFontReloadTexture(x1_cursor, 1);
 }
 
 /* Font callback that sends the frame size, minus one in each axis, as direct data. */
-static void tyaUmlDispType3Sub1(FontDrawCursor *cursor, void *argument) {
+static void tyaUmlDispType3Sub1(FontDrawCursor *x1_cursor, void *argument) {
     u64 packed_dimensions;
     u64 *command_words;
-    s16 width = sRender.reso.frame_width;
-    s16 height = sRender.reso.frame_height;
+    s16 width = x1_sRender.reso.frame_width;
+    s16 height = x1_sRender.reso.frame_height;
 
     packed_dimensions = ((u64)(width - 1) << 16) | ((u64)(height - 1) << 48);
-    command_words = cursor->work.qwords;
+    command_words = x1_cursor->work.qwords;
     command_words[0] = 0x1000000000008001ULL;
     command_words[1] = 14;
     command_words[2] = packed_dimensions;
     command_words[3] = 64;
-    sceVif1PkAddDirectDataN(cursor->packet, command_words, 2);
+    sceVif1PkAddDirectDataN(x1_cursor->packet, command_words, 2);
 }
 
 /*
@@ -497,13 +497,13 @@ static void tyaUmlDispType3(TyaUmlDispParam *parameter) {
     int y;
 
     parameter->render_pending = 0;
-    xglFontPrintExtFunc((unsigned int)(parameter->color + 1), tyaUmlDispType3Sub0, parameter);
-    xglFontPrint(0, 0, (int)(parameter->color + 15), tyaUmlType3FontText);
+    x1_xglFontPrintExtFunc((unsigned int)(parameter->color + 1), tyaUmlDispType3Sub0, parameter);
+    x1_xglFontPrint(0, 0, (int)(parameter->color + 15), tyaUmlType3FontText);
 
     x = render_x - parameter->clip_x;
     y = render_y - parameter->clip_y;
-    xglFontPrint(x, y, (int)(parameter->color + 15), buffer + TYA_UML_HEADER_SIZE);
-    xglFontPrintExtFunc((unsigned int)(parameter->color + 1), tyaUmlDispType3Sub1, parameter);
+    x1_xglFontPrint(x, y, (int)(parameter->color + 15), buffer + TYA_UML_HEADER_SIZE);
+    x1_xglFontPrintExtFunc((unsigned int)(parameter->color + 1), tyaUmlDispType3Sub1, parameter);
 }
 
 /*
@@ -511,13 +511,13 @@ static void tyaUmlDispType3(TyaUmlDispParam *parameter) {
  * the type 3 text; another resource is loaded first. Returns -1 for a null
  * parameter and 0 otherwise.
  */
-int tyaUmlDispMain(TyaUmlDispParam *parameter) {
+int x1_tyaUmlDispMain(TyaUmlDispParam *parameter) {
     if (parameter == 0)
         return -1;
 
     if (parameter->resource_id < 0) {
         memset(buffer, 0, 100);
-        memset(image, 0, sizeof(image));
+        memset(x1_image, 0, sizeof(x1_image));
         tyaUmlDispType3(parameter);
         return 0;
     }
@@ -538,7 +538,7 @@ static u8 *find_text(TyaUmlTextRecord *record, int id) {
         if (id == record->id) {
             u8 *text = record->text;
 
-            if (xglFlagsGet(record->flag, 1) == 0)
+            if (x1_xglFlagsGet(record->flag, 1) == 0)
                 text = 0;
             return text;
         }
@@ -623,8 +623,8 @@ static void dbfileno_load(void) {
     s16 *destination = base_tbl;
     int length;
 
-    length = xglCdGetFileSize(db_fileno_path);
-    xglCdReadFile(db_fileno_path, source, 0, 1);
+    length = x1_xglCdGetFileSize(x1_db_fileno_path);
+    x1_xglCdReadFile(x1_db_fileno_path, source, 0, 1);
     source[length] = 0;
 
     while (*source != 0) {
@@ -671,16 +671,16 @@ static void dbheader_load(TyaUmlDatabase *database) {
     source = base_tbl;
     out = buffer;
     dbfileno_load();
-    size = xglCdGetFileSize(tyaUmlDbHeaderPath);
+    size = x1_xglCdGetFileSize(x1_tyaUmlDbHeaderPath);
     blockSize = (size + TYA_UML_SECTOR_SIZE - 1) & -TYA_UML_SECTOR_SIZE;
     file = buffer - blockSize + TYA_UML_FILE_AREA_SIZE;
-    xglCdReadFile(tyaUmlDbHeaderPath, file, 0, 1);
+    x1_xglCdReadFile(x1_tyaUmlDbHeaderPath, file, 0, 1);
     tbl = (s16 *)(file - TYA_UML_FILTERED_TABLE_SIZE);
     dest = tbl;
 
     memset(out, 0, 100);
     out += TYA_UML_HEADER_SIZE;
-    memset(image, 0, sizeof(image));
+    memset(x1_image, 0, sizeof(x1_image));
 
     out[0] = 8;
     out[1] = 8;
@@ -711,7 +711,7 @@ static void dbheader_load(TyaUmlDatabase *database) {
                     u8 ch = *text;
 
                     if (ch < 32) {
-                        int count = xglFontGetSPcodeSize(ch, text);
+                        int count = x1_xglFontGetSPcodeSize(ch, text);
 
                         for (; count >= 0; count--) {
                             *out++ = *text++;
@@ -737,18 +737,18 @@ static void disp_index(TyaUmlDatabase *database, int suffix) {
     int ot = (int)(display->color + 4);
     int i;
 
-    xglFontPrint(display->render_x + display->render_width - 0x824, display->render_y + display->render_height - 0x71C,
-                 ot, tyaUmlIndexBarHeaderText);
+    x1_xglFontPrint(display->render_x + display->render_width - 0x824, display->render_y + display->render_height - 0x71C,
+                 ot, x1_tyaUmlIndexBarHeaderText);
     for (i = 0; i < TYA_UML_INDEX_COUNT; i++) {
         if (i == database->indexCursor)
-            xglFontPrintDirectOT(ot, tyaUmlIndexHighlightText);
+            x1_xglFontPrintDirectOT(ot, x1_tyaUmlIndexHighlightText);
         else
-            xglFontPrintDirectOT(ot, tyaUmlIndexNormalText);
-        xglFontPrintDirectOT(ot, idx_7 + i * 2);
+            x1_xglFontPrintDirectOT(ot, x1_tyaUmlIndexNormalText);
+        x1_xglFontPrintDirectOT(ot, idx_7 + i * 2);
         if (suffix != 0) {
             msg_8[2] = suffix >> 8;
             msg_8[3] = suffix;
-            xglFontPrintDirectOT(ot, msg_8);
+            x1_xglFontPrintDirectOT(ot, msg_8);
         }
     }
 }
@@ -757,7 +757,7 @@ static void disp_index(TyaUmlDatabase *database, int suffix) {
  * Runs one frame of the database screen: open, header load, list, text view and
  * close. Returns -1 for a null database, 1 for an unknown state and 0 otherwise.
  */
-int tyaUmlDatabaseMain(TyaUmlDatabase *database) {
+int x1_tyaUmlDatabaseMain(TyaUmlDatabase *database) {
     ECursolMainData *cursorB;
     ECursolMainData *cursorA;
     MenuTopMenuPanel *menu;
@@ -776,24 +776,24 @@ int tyaUmlDatabaseMain(TyaUmlDatabase *database) {
     case TYA_UML_DB_INIT:
         database->listCursor = 0;
         database->indexCursor = 0;
-        WindowDXSet(window);
+        x1_WindowDXSet(window);
         window->x = database->display.render_x - OV02_GS_ORIGIN_X;
         window->style = (int)(database->display.color + 1);
         window->y = database->display.render_y - OV02_GS_ORIGIN_Y;
         window->width = database->display.render_width;
         window->height = database->display.render_height;
         window->state = WINDOWDX_STATE_OPEN;
-        MenuSelectWindow(window, menu);
-        WindowDXMain(window);
+        x1_MenuSelectWindow(window, menu);
+        x1_WindowDXMain(window);
         menu->marker.active = 1;
         menu->rows = 0;
         menu->text = 0;
-        eCursolSet(cursorA, 1);
+        x1_eCursolSet(cursorA, 1);
         cursorA->state = E_MODE_SHOW_START;
         cursorA->x = window->x + window->width - 17;
         cursorA->y = window->y + 4;
         cursorA->work = (int)(database->display.color + 2);
-        eCursolSet(cursorB, 2);
+        x1_eCursolSet(cursorB, 2);
         cursorB->state = E_MODE_SHOW_START;
         cursorB->work = (int)(database->display.color + 2);
         cursorB->x = window->x + window->width - 17;
@@ -818,9 +818,9 @@ int tyaUmlDatabaseMain(TyaUmlDatabase *database) {
         u16 repeat;
 
         origCursor = database->listCursor;
-        if (PadData.mappedRepeat & PAD_UP)
+        if (x1_PadData.mappedRepeat & PAD_UP)
             database->listCursor--;
-        if (PadData.mappedRepeat & PAD_DOWN)
+        if (x1_PadData.mappedRepeat & PAD_DOWN)
             database->listCursor++;
 
         while (0 < database->topRow && database->listCursor < database->topRow + 1)
@@ -835,38 +835,38 @@ int tyaUmlDatabaseMain(TyaUmlDatabase *database) {
         if (database->listCursor > database->lastEntry)
             database->listCursor = database->lastEntry;
         if (database->listCursor != origCursor)
-            xglSoundEffectNormalDirect(SE_CURSOR);
+            x1_xglSoundEffectNormalDirect(SE_CURSOR);
 
-        menu->cursor = database->listCursor - database->topRow;
+        menu->x1_cursor = database->listCursor - database->topRow;
         database->display.clip_y = database->topRow * TYA_UML_ROW_HEIGHT;
         database->indexCursor = get_indexno(database->listCursor);
         fileNo = get_fileno(database->listCursor, &suffix);
         database->fileIndex = suffix;
 
-        if (PadData.half_2a & PAD_CIRCLE) {
+        if (x1_PadData.half_2a & PAD_CIRCLE) {
             if (fileNo >= 0) {
                 window->state = WINDOWDX_STATE_READY;
-                xglSoundEffectNormalDirect(SE_DECIDE);
+                x1_xglSoundEffectNormalDirect(SE_DECIDE);
                 database->display.resource_id = fileNo;
                 database->display.clip_y = 0;
                 tyaUmlDispLoad(&database->display);
                 database->state = TYA_UML_DB_VIEW_TEXT;
                 return 0;
             }
-            xglSoundEffectNormalDirect(SE_BUZZER);
+            x1_xglSoundEffectNormalDirect(SE_BUZZER);
         }
-        if (PadData.half_2a & PAD_CROSS) {
+        if (x1_PadData.half_2a & PAD_CROSS) {
             database->indexCursor = TYA_UML_INDEX_COUNT;
             database->state = TYA_UML_DB_CLOSE;
             window->state = WINDOWDX_STATE_CLOSE;
         }
 
-        pressed = PadData.mappedPressed;
-        repeat = PadData.mappedRepeat;
+        pressed = x1_PadData.mappedPressed;
+        repeat = x1_PadData.mappedRepeat;
         indexCursor = database->indexCursor;
         limit = ((pressed & (PAD_LEFT | PAD_RIGHT | PAD_SQUARE)) == 0) ? indexCursor : -1;
         direction = 0;
-        if (PadData.half_2a & PAD_SQUARE)
+        if (x1_PadData.half_2a & PAD_SQUARE)
             direction = 1;
         if (pressed & PAD_RIGHT)
             direction = 1;
@@ -895,16 +895,16 @@ int tyaUmlDatabaseMain(TyaUmlDatabase *database) {
             database->listCursor = get_selectno(indexCursor);
         }
         if (indexCursor != database->indexCursor)
-            xglSoundEffectNormalDirect(SE_CURSOR);
+            x1_xglSoundEffectNormalDirect(SE_CURSOR);
         database->indexCursor = indexCursor;
 
-        WindowDXMain(window);
-        MenuSelectWindow(window, menu);
+        x1_WindowDXMain(window);
+        x1_MenuSelectWindow(window, menu);
         if (window->state == WINDOWDX_STATE_READY) {
             if (database->topRow != 0)
-                eCursolMain(cursorA);
+                x1_eCursolMain(cursorA);
             if (database->topRow + database->rowsPerPage - 1 != database->lastEntry)
-                eCursolMain(cursorB);
+                x1_eCursolMain(cursorB);
             tyaUmlDispType3(&database->display);
         }
         disp_index(database, 0);
@@ -917,32 +917,32 @@ int tyaUmlDatabaseMain(TyaUmlDatabase *database) {
         max = (s16)(database->display.clip_height - database->display.render_height);
         if (max < 0)
             max = 0;
-        if (PadData.mappedRepeat & PAD_UP)
+        if (x1_PadData.mappedRepeat & PAD_UP)
             database->display.clip_y -= TYA_UML_SCROLL_STEP;
-        if (PadData.mappedRepeat & PAD_DOWN)
+        if (x1_PadData.mappedRepeat & PAD_DOWN)
             database->display.clip_y += TYA_UML_SCROLL_STEP;
         if (database->display.clip_y < 0)
             database->display.clip_y = 0;
         if (database->display.clip_y > max)
             database->display.clip_y = max;
-        if (PadData.half_2a & PAD_CROSS) {
-            xglSoundEffectNormalDirect(SE_CANCEL);
+        if (x1_PadData.half_2a & PAD_CROSS) {
+            x1_xglSoundEffectNormalDirect(SE_CANCEL);
             database->display.resource_id = -1;
             database->state = TYA_UML_DB_LOAD_HEADER;
         }
-        tyaUmlDispMain(&database->display);
+        x1_tyaUmlDispMain(&database->display);
         if (database->display.clip_y != 0)
-            eCursolMain(cursorA);
+            x1_eCursolMain(cursorA);
         if (database->display.clip_y != max)
-            eCursolMain(cursorB);
+            x1_eCursolMain(cursorB);
         return 0;
     }
     /* Close: redraw the window and index bar, one close state per frame. */
     case TYA_UML_DB_CLOSE:
     case TYA_UML_DB_CLOSE_2:
     case TYA_UML_DB_CLOSE_3:
-        WindowDXMain(window);
-        MenuSelectWindow(window, menu);
+        x1_WindowDXMain(window);
+        x1_MenuSelectWindow(window, menu);
         disp_index(database, database->state - 3);
         database->state = database->state + 1;
         return 0;
@@ -952,7 +952,7 @@ int tyaUmlDatabaseMain(TyaUmlDatabase *database) {
 }
 
 /* Sets a display parameter to no resource, full-screen render and clip rectangles, and the default colour. */
-int tyaUmlDispParamReset(TyaUmlDispParam *parameter, int mode) {
+int x1_tyaUmlDispParamReset(TyaUmlDispParam *parameter, int mode) {
     parameter->resource_id = -1;
     parameter->render_x = 0;
     parameter->render_y = 0;
@@ -967,22 +967,22 @@ int tyaUmlDispParamReset(TyaUmlDispParam *parameter, int mode) {
     return 0;
 }
 
-TyaUmlImage image[8] = {{0}};
+TyaUmlImage x1_image[8] = {{0}};
 
 /* Uses work_buffer for the loads and clears the image slots. */
-void tyaUmlDispInit2(u8 *work_buffer) {
+void x1_tyaUmlDispInit2(u8 *work_buffer) {
     int i;
 
     buffer = work_buffer;
     for (i = TYA_UML_IMAGE_COUNT - 1; i >= 0; i--)
-        image[i].environment = 0;
+        x1_image[i].environment = 0;
 }
 
-void tyaUmlDispInit(void) {
-    tyaUmlDispInit2((u8 *)TYA_UML_WORK_BUFFER);
+void x1_tyaUmlDispInit(void) {
+    x1_tyaUmlDispInit2((u8 *)TYA_UML_WORK_BUFFER);
 }
 
-extern const char umlIndexLetters[];
+extern const char x1_umlIndexLetters[];
 
 static char name_0[18] = "data\\umn\\0000.uml";
 
@@ -1013,20 +1013,20 @@ static int TestEnv_6[28] = {32769, 1619738624, 5460766, 0, 0,     0,     63,    
                             128,   128,        0,       0, 0,     0,     31744,     31736, 268435456, 0,
                             2048,  2048,       0,       0, 33792, 33784, 268435456, 0};
 
-static const char *idx_7 = umlIndexLetters;
+static const char *idx_7 = x1_umlIndexLetters;
 
 static char msg_8[5] = "\010\210";
 
-unsigned char UmnMailData[256] = {0};
+unsigned char x1_UmnMailData[256] = {0};
 
-const unsigned char tyaUmlEffectCodeTable[4] = {'O', 'Q', 'V', 'Y'};
+const unsigned char x1_tyaUmlEffectCodeTable[4] = {'O', 'Q', 'V', 'Y'};
 
-const char tyaUmlDbHeaderPath[24] = "data\\umn\\dbheader.lst";
+const char x1_tyaUmlDbHeaderPath[24] = "data\\umn\\dbheader.lst";
 
-const char umlIndexLetters[] = "A\0B\0C\0D\0E\0F\0G\0H\0I\0J\0K\0L\0M\0N\0O\0P\0R\0S\0T\0U\0V\0W\0Y\0Z\0##";
+const char x1_umlIndexLetters[] = "A\0B\0C\0D\0E\0F\0G\0H\0I\0J\0K\0L\0M\0N\0O\0P\0R\0S\0T\0U\0V\0W\0Y\0Z\0##";
 
-const char tyaUmlIndexBarHeaderText[16] = "\016\001\002\000\000\000\r\002";
+const char x1_tyaUmlIndexBarHeaderText[16] = "\016\001\002\000\000\000\r\002";
 
-const char tyaUmlIndexHighlightText[8] = "\014\200  ";
+const char x1_tyaUmlIndexHighlightText[8] = "\014\200  ";
 
-const char tyaUmlIndexNormalText[8] = "\014\200\200\200";
+const char x1_tyaUmlIndexNormalText[8] = "\014\200\200\200";

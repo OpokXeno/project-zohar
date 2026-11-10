@@ -12,44 +12,44 @@ typedef unsigned int XglQuadword __attribute__((mode(TI)));
 
 extern unsigned long long iRandSeed;
 
-void xglMatrix2Quaternion(float quaternion[4], const Matrix *matrix);
+void x1_xglMatrix2Quaternion(float quaternion[4], const Matrix *matrix);
 
-void xglVectorClamp(Vector4 *destination, const Vector4 *source, float minimum, float maximum);
+void x1_xglVectorClamp(Vector4 *destination, const Vector4 *source, float minimum, float maximum);
 
-void xglVectorClampXYZ(Vector4 *destination, const Vector4 *source, float minimum, float maximum);
+void x1_xglVectorClampXYZ(Vector4 *destination, const Vector4 *source, float minimum, float maximum);
 
-void xglMatrixTrans(Matrix4 destination, const Matrix4 source, const float translation[4]);
+void x1_xglMatrixTrans(Matrix4 destination, const Matrix4 source, const float translation[4]);
 
-void xglRandSeedInit(void);
-void xglVectorDiv(Vector4 *destination, const Vector4 *numerator, const Vector4 *divisor);
+void x1_xglRandSeedInit(void);
+void x1_xglVectorDiv(Vector4 *destination, const Vector4 *numerator, const Vector4 *divisor);
 
-void xglVectorDivXYZ(Vector4 *destination, const Vector4 *numerator, const Vector4 *divisor);
+void x1_xglVectorDivXYZ(Vector4 *destination, const Vector4 *numerator, const Vector4 *divisor);
 
-void xglVectorMulAddXYZ(Vector4 *destination, const Vector4 *left, const Vector4 *right, const Vector4 *addend);
+void x1_xglVectorMulAddXYZ(Vector4 *destination, const Vector4 *left, const Vector4 *right, const Vector4 *addend);
 
-void xglVectorMulSub(Vector4 *destination, const Vector4 *left, const Vector4 *right, const Vector4 *subtrahend);
+void x1_xglVectorMulSub(Vector4 *destination, const Vector4 *left, const Vector4 *right, const Vector4 *subtrahend);
 
-void xglVectorMulSubXYZ(Vector4 *destination, const Vector4 *left, const Vector4 *right, const Vector4 *subtrahend);
+void x1_xglVectorMulSubXYZ(Vector4 *destination, const Vector4 *left, const Vector4 *right, const Vector4 *subtrahend);
 
-void xglVectorDivAdd(Vector4 *destination, const Vector4 *numerator, const Vector4 *divisor, const Vector4 *addend);
+void x1_xglVectorDivAdd(Vector4 *destination, const Vector4 *numerator, const Vector4 *divisor, const Vector4 *addend);
 
-void xglVectorDivAddXYZ(Vector4 *destination, const Vector4 *numerator, const Vector4 *divisor, const Vector4 *addend);
+void x1_xglVectorDivAddXYZ(Vector4 *destination, const Vector4 *numerator, const Vector4 *divisor, const Vector4 *addend);
 
-void xglVectorDivSub(Vector4 *destination, const Vector4 *numerator, const Vector4 *divisor, const Vector4 *subtrahend);
+void x1_xglVectorDivSub(Vector4 *destination, const Vector4 *numerator, const Vector4 *divisor, const Vector4 *subtrahend);
 
-void xglVectorDivSubXYZ(Vector4 *destination, const Vector4 *numerator, const Vector4 *divisor,
+void x1_xglVectorDivSubXYZ(Vector4 *destination, const Vector4 *numerator, const Vector4 *divisor,
                         const Vector4 *subtrahend);
 
-extern void xglMatrixMul(Matrix *destination, Matrix *left, Matrix *right);
-void xglVectorScaleAdd(float scale, Vector4 *destination, const Vector4 *source, const Vector4 *other);
+extern void x1_xglMatrixMul(Matrix *destination, Matrix *left, Matrix *right);
+void x1_xglVectorScaleAdd(float scale, Vector4 *destination, const Vector4 *source, const Vector4 *other);
 
-void xglVectorScaleSub(float scale, Vector4 *destination, const Vector4 *source, const Vector4 *other);
+void x1_xglVectorScaleSub(float scale, Vector4 *destination, const Vector4 *source, const Vector4 *other);
 
-void xglVectorScaleSubXYZ(float scale, Vector4 *destination, const Vector4 *source, const Vector4 *other);
+void x1_xglVectorScaleSubXYZ(float scale, Vector4 *destination, const Vector4 *source, const Vector4 *other);
 
-void xglVectorInterXYZ(float fraction, Vector4 *destination, const Vector4 *start, const Vector4 *end);
+void x1_xglVectorInterXYZ(float fraction, Vector4 *destination, const Vector4 *x1_start, const Vector4 *end);
 
-float xglVectorInner4(const Vector4 *left, const Vector4 *right);
+float x1_xglVectorInner4(const Vector4 *left, const Vector4 *right);
 
 /*
  * xglMatrixStack* (main/tu100, from the accepted src/main/xgl_2/stack.s):
@@ -80,8 +80,8 @@ extern void Vu0CallMatrixStackPush(void);
 extern void Vu0CallMatrixStackPop(void);
 extern void Vu0CallMatrixStackMulVector(void);
 extern void Vu0CallMatrixStackRTPS(void);
-void xglMatrixStackRotV(const float axis[4], float angle);
-void xglMatrixStackPushUnit(void);
-void xglMatrixStackRTPS(Vector4 *out, const Vector4 *point, const Vector4 *scale, const Vector4 *offset);
+void x1_xglMatrixStackRotV(const float axis[4], float angle);
+void x1_xglMatrixStackPushUnit(void);
+void x1_xglMatrixStackRTPS(Vector4 *out, const Vector4 *point, const Vector4 *scale, const Vector4 *offset);
 
 #endif /* SRC_MAIN_XGL_2_H */

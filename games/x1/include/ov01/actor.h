@@ -23,8 +23,8 @@ typedef union UnitVector {
  */
 typedef struct Actor {
     u32 flags;                           /* +0x00: ACTOR_FLAG_* */
-    void (*update)(struct Actor *actor); /* +0x04 */
-    void (*draw)(struct Actor *actor);   /* +0x08 */
+    void (*update)(struct Actor *x1_actor); /* +0x04 */
+    void (*draw)(struct Actor *x1_actor);   /* +0x08 */
     u32 quadword_alignment_gap;          /* +0x0C */
     Vector4 position;                    /* +0x10 */
     Vector4 previous_position;           /* +0x20 */

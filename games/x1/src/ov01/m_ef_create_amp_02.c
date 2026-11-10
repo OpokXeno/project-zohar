@@ -66,15 +66,15 @@ struct Amp02Object {
     Amp02InitState work;
 };
 
-extern Vector4 *MEfCalcCircumXZ(void *destination, const void *center, float radius);
-extern Vector4 *MMathSubVectorDivS(void *destination, const void *first, const void *second, float divisor);
-extern Vector4 *MEfCalcAngleMatrix(Vector4 *destination, Matrix4 *matrix);
-extern float MMathCalcDir(const void *first, const void *second);
-extern void MGsGPInit(void *packet, void *address, int size);
-extern Amp02GsParameter *svGetPrmFromName(const char *name, Amp02GsParameter *output);
+extern Vector4 *x1_MEfCalcCircumXZ(void *destination, const void *center, float radius);
+extern Vector4 *x1_MMathSubVectorDivS(void *destination, const void *first, const void *second, float divisor);
+extern Vector4 *x1_MEfCalcAngleMatrix(Vector4 *destination, Matrix4 *matrix);
+extern float x1_MMathCalcDir(const void *first, const void *second);
+extern void x1_MGsGPInit(void *packet, void *address, int size);
+extern Amp02GsParameter *x1_svGetPrmFromName(const char *name, Amp02GsParameter *output);
 extern void *memset(void *destination, int value, unsigned int size);
-const char efAmp02DeCld01Text[16] = "de_cld01";
-const char efAmp02DeCld02Text[16] = "de_cld02";
+const char x1_efAmp02DeCld01Text[16] = "de_cld01";
+const char x1_efAmp02DeCld02Text[16] = "de_cld02";
 
 static void fnAMP02_PR000(void *self, Amp02InitState *work);
 static void fnAMP02_DP000(void *self, Amp02InitState *work);
@@ -83,7 +83,7 @@ static void fnAMP02_PO000(void *self, Amp02InitState *work);
 
 /* Starts the flight from the source actor's matrix, sets the facing and the trail packet, and installs the callbacks.
  */
-int MEfCreate_AMP02(MEfObjRecord *self) {
+int x1_MEfCreate_AMP02(MEfObjRecord *self) {
     /* The pooled record is viewed as this effect's own object type. */
     Amp02Object *object = (Amp02Object *)self;
     Amp02InitState *work = &object->work;
@@ -92,10 +92,10 @@ int MEfCreate_AMP02(MEfObjRecord *self) {
     Matrix4 actor_matrix;
 
     work->frame = 0;
-    MEfGetActorMatrix(&actor_matrix, work->source_actor, work->source_part);
-    MMathApplyMatrix(&work->spawn_position, &actor_matrix, &work->source_offset);
-    MEfGetActorCoord(actor_coordinate, work->coordinate_actor, work->coordinate_part);
-    MEfCalcCircumXZ(&work->circumference_position, actor_coordinate, 1.0f);
+    x1_MEfGetActorMatrix(&actor_matrix, work->source_actor, work->source_part);
+    x1_MMathApplyMatrix(&work->spawn_position, &actor_matrix, &work->source_offset);
+    x1_MEfGetActorCoord(actor_coordinate, work->coordinate_actor, work->coordinate_part);
+    x1_MEfCalcCircumXZ(&work->circumference_position, actor_coordinate, 1.0f);
     __asm__ __volatile__("lq $8,0(%1)\n\tsq $8,0(%0)"
                          :
                          : "r"(&work->position), "r"(&work->spawn_position)
@@ -104,18 +104,18 @@ int MEfCreate_AMP02(MEfObjRecord *self) {
                          :
                          : "r"(&work->previous_position), "r"(&work->spawn_position)
                          : "$8", "memory");
-    MMathSubVectorDivS(&work->velocity, &work->circumference_position, &work->spawn_position, 30.0f);
+    x1_MMathSubVectorDivS(&work->velocity, &work->circumference_position, &work->spawn_position, 30.0f);
 
-    MEfGetActorMatrix(&actor_matrix, work->source_actor, work->source_part);
-    MEfCalcAngleMatrix(&work->facing, &actor_matrix);
+    x1_MEfGetActorMatrix(&actor_matrix, work->source_actor, work->source_part);
+    x1_MEfCalcAngleMatrix(&work->facing, &actor_matrix);
     work->facing.x = 0.7853982f;
-    work->facing.y = MMathCalcDir(&work->spawn_position, &work->circumference_position);
+    work->facing.y = x1_MMathCalcDir(&work->spawn_position, &work->circumference_position);
     work->target_packet.target_x = -work->facing.x * 0.06666667f;
 
-    MGsGPInit(&work->target_packet.packet, 0, 0);
-    svGetPrmFromName(efAmp02DeCld01Text, &parameter);
+    x1_MGsGPInit(&work->target_packet.packet, 0, 0);
+    x1_svGetPrmFromName(x1_efAmp02DeCld01Text, &parameter);
     work->target_packet.parameter_first = parameter.primitive_tag;
-    svGetPrmFromName(efAmp02DeCld02Text, &parameter);
+    x1_svGetPrmFromName(x1_efAmp02DeCld02Text, &parameter);
     work->target_packet.parameter_second = parameter.primitive_tag;
     memset(work->target_packet.active, 0, sizeof(work->target_packet.active));
     memset(work->target_packet.points, 0, sizeof(work->target_packet.points));
@@ -128,10 +128,10 @@ int MEfCreate_AMP02(MEfObjRecord *self) {
     return 1;
 }
 
-extern Vector4 *MEfCalcAngle(Vector4 *destination, const Vector4 *from, const Vector4 *to);
-extern void MMathRotateMatrixYX(Vector4 *destination, const Vector4 *source, const Vector4 *angles);
-extern void MMathScaleMatrix(Vector4 *out, const Vector4 *matrix, const Vector4 *scale);
-extern void MEfDrawModel(const Vector4 *place, int entry, const char *texture);
+extern Vector4 *x1_MEfCalcAngle(Vector4 *destination, const Vector4 *from, const Vector4 *to);
+extern void x1_MMathRotateMatrixYX(Vector4 *destination, const Vector4 *source, const Vector4 *angles);
+extern void x1_MMathScaleMatrix(Vector4 *out, const Vector4 *matrix, const Vector4 *scale);
+extern void x1_MEfDrawModel(const Vector4 *place, int entry, const char *texture);
 
 #define AMP02_FLIGHT_FRAMES 30
 #define AMP02_TRAIL_SLOTS 10
@@ -139,11 +139,11 @@ extern void MEfDrawModel(const Vector4 *place, int entry, const char *texture);
 #define AMP02_POINT_BYTES 16
 #define AMP02_POINTS_OFFSET 0x120
 
-extern float MMathCalcLengthXZ(const Vector4 *vector);
+extern float x1_MMathCalcLengthXZ(const Vector4 *vector);
 extern float tanf(float angle);
-extern float MMathMakeRandom(void);
-extern float MMathMakeRandom2PI(void);
-extern void MMathVectorInterpolation(Vector4 *destination, const Vector4 *first, const Vector4 *second,
+extern float x1_MMathMakeRandom(void);
+extern float x1_MMathMakeRandom2PI(void);
+extern void x1_MMathVectorInterpolation(Vector4 *destination, const Vector4 *first, const Vector4 *second,
                                      float parameter);
 
 /*
@@ -160,7 +160,7 @@ static void fnAMP02_PR000(void *self, Amp02InitState *work) {
     if (work->frame < AMP02_FLIGHT_FRAMES) {
         QuadwordCopyT0(&work->previous_position, &work->position);
         Vu0SefAddVectorXYZ(&work->position, &work->position, &work->velocity);
-        work->position.y += MMathCalcLengthXZ(&work->velocity) * tanf(work->facing.x);
+        work->position.y += x1_MMathCalcLengthXZ(&work->velocity) * tanf(work->facing.x);
         work->facing.x += work->target_packet.target_x;
     }
 
@@ -180,11 +180,11 @@ static void fnAMP02_PR000(void *self, Amp02InitState *work) {
         __asm__ __volatile__("sqc2 $vf0, 0(%0)" : : "r"(&work->target_packet.points[0][point]) : "memory");
 
     if (work->frame < AMP02_FLIGHT_FRAMES) {
-        MEfCalcAngle(&angles, &work->previous_position, &work->position);
+        x1_MEfCalcAngle(&angles, &work->previous_position, &work->position);
         work->target_packet.active[0] = 1;
         for (point = 0; point < AMP02_TRAIL_POINTS; point++) {
-            MMathVectorInterpolation(&spray, &work->position, &work->previous_position, (float)point);
-            MMathRotateMatrixYX((Vector4 *)matrix, 0, &work->facing);
+            x1_MMathVectorInterpolation(&spray, &work->position, &work->previous_position, (float)point);
+            x1_MMathRotateMatrixYX((Vector4 *)matrix, 0, &work->facing);
             __asm__ __volatile__("lqc2 $vf1, 0(%1)\n"
                                  "vmove.w $vf1, $vf0\n"
                                  "sqc2 $vf1, 48(%0)\n"
@@ -192,10 +192,10 @@ static void fnAMP02_PR000(void *self, Amp02InitState *work) {
                                  : "r"(matrix), "r"(&spray)
                                  : "memory");
             __asm__ __volatile__("sqc2 $vf0, 0(%0)" : : "r"(&spray) : "memory");
-            spray.x = MMathMakeRandom() * 0.06f - 0.03f;
-            spray.y = MMathMakeRandom() * 0.06f - 0.03f;
-            MMathApplyMatrix(&work->target_packet.points[0][point], matrix, &spray);
-            work->target_packet.twist[0][point] = MMathMakeRandom2PI();
+            spray.x = x1_MMathMakeRandom() * 0.06f - 0.03f;
+            spray.y = x1_MMathMakeRandom() * 0.06f - 0.03f;
+            x1_MMathApplyMatrix(&work->target_packet.points[0][point], matrix, &spray);
+            work->target_packet.twist[0][point] = x1_MMathMakeRandom2PI();
         }
     }
 }
@@ -236,19 +236,19 @@ static void fnAMP02_DM000(void *self, Amp02DrawView *work) {
     Vector4 matrix[4];
 
     if (work->frame < AMP02_DRAW_FRAME) {
-        MEfCalcAngle(&angles, &work->position, &work->target);
-        MMathRotateMatrixYX(matrix, (const Vector4 *)0, &angles);
-        MMathScaleMatrix(matrix, matrix, &scale);
+        x1_MEfCalcAngle(&angles, &work->position, &work->target);
+        x1_MMathRotateMatrixYX(matrix, (const Vector4 *)0, &angles);
+        x1_MMathScaleMatrix(matrix, matrix, &scale);
         __asm__ __volatile__("lqc2 vf1, 0(%0)" : : "r"(&work->position) : "memory");
         __asm__ __volatile__("vmove.w vf1, vf0" : : : "memory");
         __asm__ __volatile__("sqc2 vf1, 48(%0)" : : "r"(matrix) : "memory");
-        MEfDrawModel(matrix, work->entry, work->texture);
+        x1_MEfDrawModel(matrix, work->entry, work->texture);
     }
 }
 
-extern int MEfMake4Vertex2(Vector4 *dst, const Vector4 *source, float size, float angleBase);
-extern void MGsGPTerm(void *packet);
-extern Quadword McEfSTQtbl[];
+extern int x1_MEfMake4Vertex2(Vector4 *dst, const Vector4 *source, float size, float angleBase);
+extern void x1_MGsGPTerm(void *packet);
+extern Quadword x1_McEfSTQtbl[];
 static const Quadword coltbl_1_00A515B0[10];
 static const float sztbl_2_00A51650[10];
 
@@ -258,7 +258,7 @@ static const float sztbl_2_00A51650[10];
  */
 static void fnAMP02_DP000(void *self, Amp02InitState *work) {
     int i;
-    long regs;
+    x1_s64 regs;
     int nreg;
     const float *szp;
     Vector4 verts[4];
@@ -271,7 +271,7 @@ static void fnAMP02_DP000(void *self, Amp02InitState *work) {
     volatile MEfGsQword *a4;
     volatile MEfGsQword *a5;
     Quadword color;
-    unsigned long *tex;
+    x1_u64 *tex;
     int j;
     int n;
     int off;
@@ -283,7 +283,7 @@ static void fnAMP02_DP000(void *self, Amp02InitState *work) {
     i = 0;
     p = (char *)work + 8;
     pk = &work->target_packet.packet;
-    MGsGPInit(pk, 0, 0);
+    x1_MGsGPInit(pk, 0, 0);
     q = pk->current;
     q[0].gif.tag = MEF_GS_SETUP_TAG;
     q[0].gif.registers = MEF_GS_SETUP_REGS;
@@ -319,13 +319,13 @@ static void fnAMP02_DP000(void *self, Amp02InitState *work) {
             if (lo) {
                 off = 0xf0;
             }
-            tex = (unsigned long *)(p + off);
+            tex = (x1_u64 *)(p + off);
             for (j = 0; j < 1; j++) {
-                if (MEfMake4Vertex2(verts, &work->target_packet.points[i][j], *szp, work->target_packet.twist[i][j]) ==
+                if (x1_MEfMake4Vertex2(verts, &work->target_packet.points[i][j], *szp, work->target_packet.twist[i][j]) ==
                     0) {
                     MEfGsQword *t;
                     MEfGsQword *g;
-                    unsigned long texVal;
+                    x1_u64 texVal;
                     int n1;
                     int n2;
 
@@ -350,16 +350,16 @@ static void fnAMP02_DP000(void *self, Amp02InitState *work) {
                     g[0].gif.tag = MEF_GS_TEXTURED_STRIP_TAG;
                     g[0].gif.registers = regs;
                     gp->reg_count = nloop;
-                    g[1].whole = McEfSTQtbl[0];
+                    g[1].whole = x1_McEfSTQtbl[0];
                     g[2].whole = color;
                     g[3].whole = *(Quadword *)&verts[0];
-                    g[4].whole = McEfSTQtbl[1];
+                    g[4].whole = x1_McEfSTQtbl[1];
                     g[5].whole = color;
                     g[6].whole = *(Quadword *)&verts[1];
-                    g[7].whole = McEfSTQtbl[2];
+                    g[7].whole = x1_McEfSTQtbl[2];
                     g[8].whole = color;
                     g[9].whole = *(Quadword *)&verts[2];
-                    g[10].whole = McEfSTQtbl[3];
+                    g[10].whole = x1_McEfSTQtbl[3];
                     g[11].whole = color;
                     g[12].whole = *(Quadword *)&verts[3];
                     n2 = gp->reg_count * 4 + 1;
@@ -370,10 +370,10 @@ static void fnAMP02_DP000(void *self, Amp02InitState *work) {
             }
         }
     }
-    MGsGPTerm(pk);
+    x1_MGsGPTerm(pk);
 }
 
-extern void sefHitEffect(void);
+extern void x1_sefHitEffect(void);
 
 /*
  * Advances the frame counter (the work's frame at +0x70) once per call. It fires
@@ -382,10 +382,10 @@ extern void sefHitEffect(void);
 static void fnAMP02_PO000(void *self, Amp02InitState *work) {
     work->frame++;
     if (work->frame == 30) {
-        sefHitEffect();
+        x1_sefHitEffect();
     }
     if (work->frame >= 40) {
-        MEfObjDestroy(self);
+        x1_MEfObjDestroy(self);
     }
 }
 

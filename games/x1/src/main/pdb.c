@@ -14,7 +14,7 @@ int strncmp(const char *left, const char *right, unsigned int count);
  * groups when the magic does not match. The first call rebases the name and data offsets into
  * pointers and marks the header relocated.
  */
-void PDB_getEntry(int class_id, void **groups, int *group_count) {
+void x1_PDB_getEntry(int class_id, void **groups, int *group_count) {
     PDBHeader *header;
     PDBGroup *group;
 
@@ -57,7 +57,7 @@ void PDB_getEntry(int class_id, void **groups, int *group_count) {
  * Finds the file at path in the PDB at class_id. A path without a slash is looked up in the "."
  * directory. Returns the file's entry, or 0 when it is not found.
  */
-PDBEntryRecord *PDB_findFile(int class_id, char *path) {
+PDBEntryRecord *x1_PDB_findFile(int class_id, char *path) {
     char directory[256];
     char filename[256];
     char *filename_buffer;
@@ -93,7 +93,7 @@ PDBEntryRecord *PDB_findFile(int class_id, char *path) {
     filename_buffer[filename_length] = '\0';
 
     /* Match the directory against each group's name, then the filename against that group's entries. */
-    PDB_getEntry(class_id, (void **)&group, &group_count);
+    x1_PDB_getEntry(class_id, (void **)&group, &group_count);
     if (group_index < group_count) {
         do {
             PDBEntryRecord *entry;
@@ -123,7 +123,7 @@ PDBEntryRecord *PDB_findFile(int class_id, char *path) {
 /* Returns a pointer to the last occurrence of character in the first length bytes of string, or 0. */
 static char *getStrIndex(const char *string, int length, int character) {
     while (--length >= 0) {
-        long current = string[length];
+        x1_s64 current = string[length];
 
         if (current == character) {
             return (char *)&string[length];

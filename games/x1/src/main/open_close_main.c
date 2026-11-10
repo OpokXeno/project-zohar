@@ -48,7 +48,7 @@ typedef struct OpenCloseController {
     unsigned char subtype;
     unsigned char frame;
     unsigned char unmodeled_13;
-    OpenCloseDrawPrimitive primitive[3];
+    OpenCloseDrawPrimitive x1_primitive[3];
 } OpenCloseController;
 
 typedef struct OpenCloseCallbacks {
@@ -102,23 +102,23 @@ typedef struct EWindowMainData {
     unsigned char mode;
     unsigned char flag;
     unsigned char visible;
-    EWindowRenderPacket primitive;
+    EWindowRenderPacket x1_primitive;
     OpenCloseController controller;
 } EWindowMainData;
 
 static void OpenSubType00(OpenCloseController *);
 static void OpenSubType01(OpenCloseController *);
 static void CloseSubType00(OpenCloseController *);
-extern void endSpriteSet(void *, int);
+extern void x1_endSpriteSet(void *, int);
 
 /* Four original function pointers: open subtype 00/01, close 00/00. */
-const OpenCloseCallbacks openCloseHandlers = {{OpenSubType00, OpenSubType01, CloseSubType00, CloseSubType00}};
+const OpenCloseCallbacks x1_openCloseHandlers = {{OpenSubType00, OpenSubType01, CloseSubType00, CloseSubType00}};
 
-const char OpenCloseMenu02Path[24] = "data\\endou\\menu02.xtx";
+const char x1_OpenCloseMenu02Path[24] = "data\\endou\\menu02.xtx";
 
-const char OpenCloseMenu01Path[24] = "data\\endou\\menu01.xtx";
+const char x1_OpenCloseMenu01Path[24] = "data\\endou\\menu01.xtx";
 
-const char OpenCloseCfwinPath[32] = "data\\endou\\cfwin.xtx";
+const char x1_OpenCloseCfwinPath[32] = "data\\endou\\cfwin.xtx";
 
 /*
  * Draws one frame of the open transition (subtype 00): OPEN_CLOSE_SEGMENTS
@@ -142,63 +142,63 @@ static void OpenSubType00(OpenCloseController *controller) {
         int right_x;
         int top_y;
         int bottom_y;
-        OpenCloseDrawPrimitive *primitive = &controller->primitive[segment];
+        OpenCloseDrawPrimitive *x1_primitive = &controller->x1_primitive[segment];
 
         /* Horizontal edges: the outer position moves with cos. */
-        cosine = xglCos(angle);
+        cosine = x1_xglCos(angle);
         origin_x = controller->x;
         half_width = (short)controller->width / 2;
         left_x = (int)((float)(origin_x + half_width) - (float)half_width * cosine);
 
-        cosine = xglCos(angle);
+        cosine = x1_xglCos(angle);
         half_width = (short)controller->width / 2;
         right_x = (int)((float)(controller->x + half_width) + (float)half_width * cosine);
 
         /* The edges are then offset by a sine wave that depends on the segment. */
         angle = (float)frames_remaining * 0.2617994f;
-        sine = xglSin(angle);
+        sine = x1_xglSin(angle);
         wave = (float)segment * 0.4f;
         half_width = (short)controller->width / 2;
         left_x = (int)((float)left_x - (float)half_width * wave * sine);
 
-        sine = xglSin(angle);
+        sine = x1_xglSin(angle);
         half_width = (short)controller->width / 2;
         right_x = (int)((float)right_x + (float)half_width * wave * sine);
 
         angle = (float)frames_remaining * 0.1308997f;
-        cosine = xglCos(angle);
+        cosine = x1_xglCos(angle);
         half_height = (short)controller->height / 2;
         top_y = (int)((float)(controller->y + half_height) - (float)half_height * cosine);
 
-        cosine = xglCos(angle);
+        cosine = x1_xglCos(angle);
         half_height = (short)controller->height / 2;
         bottom_y = (int)((float)(controller->y + half_height) + (float)half_height * cosine);
 
         angle = (float)frames_remaining * 0.2617994f;
-        sine = xglSin(angle);
+        sine = x1_xglSin(angle);
         half_height = (short)controller->height / 2;
         top_y = (int)((float)top_y - (float)half_height * wave * sine);
 
-        sine = xglSin(angle);
+        sine = x1_xglSin(angle);
         half_height = (short)controller->height / 2;
         bottom_y = (int)((float)bottom_y + (float)half_height * wave * sine);
 
         angle = (float)frames_remaining * 0.1308997f;
         /* Store the segment rectangle and its grey colour, then draw it. */
-        primitive->width = right_x - left_x;
-        primitive->work = controller->work;
-        primitive->x = left_x;
-        primitive->y = top_y;
-        primitive->color[0] = -128;
-        primitive->color[2] = -128;
-        primitive->color[1] = -128;
-        primitive->height = bottom_y - top_y;
+        x1_primitive->width = right_x - left_x;
+        x1_primitive->work = controller->work;
+        x1_primitive->x = left_x;
+        x1_primitive->y = top_y;
+        x1_primitive->color[0] = -128;
+        x1_primitive->color[2] = -128;
+        x1_primitive->color[1] = -128;
+        x1_primitive->height = bottom_y - top_y;
         if (segment == 0)
-            primitive->color[3] = OPEN_CLOSE_ALPHA;
+            x1_primitive->color[3] = OPEN_CLOSE_ALPHA;
         else
-            primitive->color[3] = segment_parameter;
+            x1_primitive->color[3] = segment_parameter;
 
-        endPrintExtFunc(primitive->work, END_PRINT_CMD_FRAME, primitive);
+        x1_endPrintExtFunc(x1_primitive->work, END_PRINT_CMD_FRAME, x1_primitive);
     }
 
     if (frames_remaining == 0)
@@ -229,60 +229,60 @@ static void CloseSubType00(OpenCloseController *controller) {
         int right_x;
         int top_y;
         int bottom_y;
-        OpenCloseDrawPrimitive *primitive = &controller->primitive[segment];
+        OpenCloseDrawPrimitive *x1_primitive = &controller->x1_primitive[segment];
 
-        sine = xglSin(angle);
+        sine = x1_xglSin(angle);
         origin_x = controller->x;
         half_width = (short)controller->width / 2;
         left_x = (int)((float)(origin_x + half_width) - (float)half_width * sine);
 
-        sine = xglSin(angle);
+        sine = x1_xglSin(angle);
         half_width = (short)controller->width / 2;
         right_x = (int)((float)(controller->x + half_width) + (float)half_width * sine);
 
         angle = (float)frames_remaining * 0.2617994f;
-        cosine = xglCos(angle);
+        cosine = x1_xglCos(angle);
         wave = (float)segment * 0.4f;
         half_width = (short)controller->width / 2;
         left_x = (int)((float)left_x - (float)half_width * wave * cosine);
 
-        cosine = xglCos(angle);
+        cosine = x1_xglCos(angle);
         half_width = (short)controller->width / 2;
         right_x = (int)((float)right_x + (float)half_width * wave * cosine);
 
         angle = (float)frames_remaining * 0.1308997f;
-        sine = xglSin(angle);
+        sine = x1_xglSin(angle);
         half_height = (short)controller->height / 2;
         top_y = (int)((float)(controller->y + half_height) - (float)half_height * sine);
 
-        sine = xglSin(angle);
+        sine = x1_xglSin(angle);
         half_height = (short)controller->height / 2;
         bottom_y = (int)((float)(controller->y + half_height) + (float)half_height * sine);
 
         angle = (float)frames_remaining * 0.2617994f;
-        cosine = xglCos(angle);
+        cosine = x1_xglCos(angle);
         half_height = (short)controller->height / 2;
         top_y = (int)((float)top_y - (float)half_height * wave * cosine);
 
-        cosine = xglCos(angle);
+        cosine = x1_xglCos(angle);
         half_height = (short)controller->height / 2;
         bottom_y = (int)((float)bottom_y + (float)half_height * wave * cosine);
 
         angle = (float)frames_remaining * 0.1308997f;
-        primitive->width = right_x - left_x;
-        primitive->work = controller->work;
-        primitive->x = left_x;
-        primitive->y = top_y;
-        primitive->color[0] = -128;
-        primitive->color[2] = -128;
-        primitive->color[1] = -128;
-        primitive->height = bottom_y - top_y;
+        x1_primitive->width = right_x - left_x;
+        x1_primitive->work = controller->work;
+        x1_primitive->x = left_x;
+        x1_primitive->y = top_y;
+        x1_primitive->color[0] = -128;
+        x1_primitive->color[2] = -128;
+        x1_primitive->color[1] = -128;
+        x1_primitive->height = bottom_y - top_y;
         if (segment == 0)
-            primitive->color[3] = OPEN_CLOSE_ALPHA;
+            x1_primitive->color[3] = OPEN_CLOSE_ALPHA;
         else
-            primitive->color[3] = segment_parameter;
+            x1_primitive->color[3] = segment_parameter;
 
-        endPrintExtFunc(primitive->work, END_PRINT_CMD_FRAME, primitive);
+        x1_endPrintExtFunc(x1_primitive->work, END_PRINT_CMD_FRAME, x1_primitive);
     }
 
     if (frames_remaining == 0)
@@ -299,7 +299,7 @@ static void CloseSubType00(OpenCloseController *controller) {
 static void OpenSubType01(OpenCloseController *controller) {
     int draw_count;
     int dark_channel = -128;
-    OpenCloseDrawPrimitive *primitive = controller->primitive;
+    OpenCloseDrawPrimitive *x1_primitive = controller->x1_primitive;
     double total_frames = OPEN_CLOSE_FADE_FRAMES;
     double final_duration;
 
@@ -313,8 +313,8 @@ static void OpenSubType01(OpenCloseController *controller) {
         int draw_height;
 
         --draw_count;
-        primitive->x = controller->x;
-        primitive->width = controller->width;
+        x1_primitive->x = controller->x;
+        x1_primitive->width = controller->width;
         half_height = (short)controller->height / 2;
         final_duration = total_frames;
         center_y = controller->y + half_height;
@@ -322,15 +322,15 @@ static void OpenSubType01(OpenCloseController *controller) {
         top = (int)(center_y - displacement);
         bottom = (int)(center_y + displacement);
         draw_height = bottom - top;
-        primitive->y = top;
-        primitive->work = controller->work;
-        primitive->height = draw_height;
-        primitive->color[3] = OPEN_CLOSE_ALPHA;
-        primitive->color[0] = dark_channel;
-        primitive->color[2] = dark_channel;
-        primitive->color[1] = dark_channel;
-        endPrintExtFunc(primitive->work, END_PRINT_CMD_FRAME, primitive);
-        ++primitive;
+        x1_primitive->y = top;
+        x1_primitive->work = controller->work;
+        x1_primitive->height = draw_height;
+        x1_primitive->color[3] = OPEN_CLOSE_ALPHA;
+        x1_primitive->color[0] = dark_channel;
+        x1_primitive->color[2] = dark_channel;
+        x1_primitive->color[1] = dark_channel;
+        x1_endPrintExtFunc(x1_primitive->work, END_PRINT_CMD_FRAME, x1_primitive);
+        ++x1_primitive;
     } while (draw_count >= 0);
 
     if (controller->frame == (int)final_duration)
@@ -340,7 +340,7 @@ static void OpenSubType01(OpenCloseController *controller) {
 }
 
 /* Starts the transition on its first call, then runs the handler for the subtype. */
-void OpenCloseMain(OpenCloseController *controller) {
+void x1_OpenCloseMain(OpenCloseController *controller) {
     OpenCloseCallbacks callbacks;
 
     if (controller->phase != OPEN_CLOSE_PHASE_START) {
@@ -353,12 +353,12 @@ void OpenCloseMain(OpenCloseController *controller) {
         controller->phase = OPEN_CLOSE_PHASE_RUNNING;
     }
 
-    callbacks = openCloseHandlers;
+    callbacks = x1_openCloseHandlers;
     callbacks.entry[(controller->subtype >> 4) * 2 + (controller->subtype & 15)](controller);
 }
 
 /* Runs one step of the window state machine and draws the window while it is visible. */
-void eWindowMain(EWindowMainData *window) {
+void x1_eWindowMain(EWindowMainData *window) {
     unsigned char mode = window->mode;
 
     switch (mode) {
@@ -368,15 +368,15 @@ void eWindowMain(EWindowMainData *window) {
         break;
     case E_MODE_IDLE: break;
     case E_MODE_SHOW_START:
-        window->primitive.x = (unsigned short)window->x;
-        window->primitive.y = (unsigned short)window->y;
-        window->primitive.work = window->work;
-        window->primitive.width = (unsigned short)window->width;
-        window->primitive.height = (unsigned short)window->height;
-        window->primitive.color.red = -128;
-        window->primitive.color.blue = -128;
-        window->primitive.color.green = -128;
-        window->primitive.color.alpha = OPEN_CLOSE_ALPHA;
+        window->x1_primitive.x = (unsigned short)window->x;
+        window->x1_primitive.y = (unsigned short)window->y;
+        window->x1_primitive.work = window->work;
+        window->x1_primitive.width = (unsigned short)window->width;
+        window->x1_primitive.height = (unsigned short)window->height;
+        window->x1_primitive.color.red = -128;
+        window->x1_primitive.color.blue = -128;
+        window->x1_primitive.color.green = -128;
+        window->x1_primitive.color.alpha = OPEN_CLOSE_ALPHA;
         window->visible = 1;
         window->mode = mode;
         /* fall through */
@@ -393,7 +393,7 @@ void eWindowMain(EWindowMainData *window) {
         window->controller.subtype = 0;
         /* fall through */
     case E_MODE_OPEN_STEP:
-        OpenCloseMain(&window->controller);
+        x1_OpenCloseMain(&window->controller);
         if (window->controller.phase < 0)
             window->mode = E_MODE_SHOW_START;
         break;
@@ -403,25 +403,25 @@ void eWindowMain(EWindowMainData *window) {
         window->visible = 1;
         /* fall through */
     case E_MODE_RUN_STEP:
-        window->primitive.x = (unsigned short)window->x;
-        window->primitive.y = (unsigned short)window->y;
-        window->primitive.work = window->work;
-        window->primitive.width = (unsigned short)window->width;
-        window->primitive.height = (unsigned short)window->height;
-        window->primitive.color.red = -128;
-        window->primitive.color.blue = -128;
-        window->primitive.color.green = -128;
-        window->primitive.color.alpha = OPEN_CLOSE_ALPHA;
+        window->x1_primitive.x = (unsigned short)window->x;
+        window->x1_primitive.y = (unsigned short)window->y;
+        window->x1_primitive.work = window->work;
+        window->x1_primitive.width = (unsigned short)window->width;
+        window->x1_primitive.height = (unsigned short)window->height;
+        window->x1_primitive.color.red = -128;
+        window->x1_primitive.color.blue = -128;
+        window->x1_primitive.color.green = -128;
+        window->x1_primitive.color.alpha = OPEN_CLOSE_ALPHA;
         break;
     case 0xa0: window->mode = -95; break;
     case 0xa1: break;
     }
     if (window->visible)
-        endPrintExtFunc(window->primitive.work, END_PRINT_CMD_WINDOW, &window->primitive);
+        x1_endPrintExtFunc(window->x1_primitive.work, END_PRINT_CMD_WINDOW, &window->x1_primitive);
 }
 
 /* Resets the window to hidden, at the origin, 16x16, with the default grey colour. */
-void eWindowSet(EWindow *window) {
+void x1_eWindowSet(EWindow *window) {
     window->color.alpha = -128;
     window->height = 0x10;
     window->flag = 0;
@@ -435,7 +435,7 @@ void eWindowSet(EWindow *window) {
 }
 
 /* Advances the cursor state machine one frame and draws its sprite while active. */
-void eCursolMain(ECursolMainData *cursol) {
+void x1_eCursolMain(ECursolMainData *cursol) {
     switch (cursol->state) {
     case E_MODE_INIT:
         cursol->active = 0;
@@ -508,8 +508,8 @@ void eCursolMain(ECursolMainData *cursol) {
             cursol->sprite.frame = phase % 4;
         }
         cursol->sprite.work = cursol->work;
-        endSpriteSet(&cursol->sprite, 1);
-        endPrintExtFunc(cursol->sprite.work, END_PRINT_CMD_SPRITE, &cursol->sprite);
+        x1_endSpriteSet(&cursol->sprite, 1);
+        x1_endPrintExtFunc(cursol->sprite.work, END_PRINT_CMD_SPRITE, &cursol->sprite);
     }
 }
 
@@ -517,7 +517,7 @@ void eCursolMain(ECursolMainData *cursol) {
  * Sets the cursor state to mode. A show or run mode is refused while the
  * cursor is already showing or running; modes below 32 are always accepted.
  */
-void eCursolModeChange(ECursolMainData *cursol, unsigned int mode) {
+void x1_eCursolModeChange(ECursolMainData *cursol, unsigned int mode) {
     switch (mode) {
     case 0 ... 31:
         /* Modes below 32 are always accepted. */
@@ -545,7 +545,7 @@ void eCursolModeChange(ECursolMainData *cursol, unsigned int mode) {
 }
 
 /* Resets the cursor to the origin, the default grey colour and state 0, inactive. */
-void eCursolSet(ECursolMainData *cursol, int width) {
+void x1_eCursolSet(ECursolMainData *cursol, int width) {
     cursol->x = 0;
     cursol->y = 0;
     cursol->work = 0;

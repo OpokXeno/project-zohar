@@ -5,6 +5,6 @@
 #define RG_FRAME_TIME 0.033333335f
 
 /* Functions and data used by other translation units. */
-float RgGetFrameTime(void);
+float x1_RgGetFrameTime(void);
 
 #endif /* INCLUDE_OV12_RG_GET_FRAME_TIME_H */

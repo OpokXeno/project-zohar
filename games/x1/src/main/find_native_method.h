@@ -17,10 +17,10 @@ typedef struct ArrayHeader {
     void *data;
 } ArrayHeader;
 
-extern void *xmalloc(int size, int type);
-extern JavaClass *lookupArray(JavaClass *elementType);
-void *newArray(JavaClass *elementType, int length);
-JavaClass *loadClass(SceneString *name, void *classLoader);
-JavaClass *getClassFromSignature(const char *signature, void *classLoader);
+extern void *x1_xmalloc(int size, int type);
+extern JavaClass *x1_lookupArray(JavaClass *elementType);
+void *x1_newArray(JavaClass *elementType, int length);
+JavaClass *x1_loadClass(SceneString *name, void *classLoader);
+JavaClass *x1_getClassFromSignature(const char *signature, void *classLoader);
 
 #endif /* SRC_MAIN_FIND_NATIVE_METHOD_H */

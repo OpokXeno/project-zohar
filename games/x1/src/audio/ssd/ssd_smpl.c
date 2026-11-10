@@ -34,86 +34,86 @@ typedef struct SsdSamplingWork {
     SsdProc process;
 } SsdSamplingWork;
 
-SsdSamplingWork SsdSampleWork;
+SsdSamplingWork x1_SsdSampleWork;
 
-void SsdSampleKeyoffInterProc(SsdGlobalWork *work, void *argument);
-void SsdAllocSamplingVoice(int count);
-void SsdInitSamplingVoice(void);
+void x1_SsdSampleKeyoffInterProc(SsdGlobalWork *work, void *argument);
+void x1_SsdAllocSamplingVoice(int count);
+void x1_SsdInitSamplingVoice(void);
 
 /* Sets up sampling on up to four voices, with a system-memory buffer of buffer_size bytes. */
-void SsdInitSampling(int voice_count, unsigned int spu_address, unsigned int buffer_size) {
+void x1_ssd_SsdInitSampling(int voice_count, unsigned int spu_address, unsigned int buffer_size) {
     if (voice_count <= SSD_SAMPLING_MAX_CHANNELS) {
-        SsdSampleWork.pitch = SSD_VOICE_PITCH_NORMAL;
-        SsdSampleWork.volume = SSD_MIDI_VALUE_MAX;
-        SsdSampleWork.pan = SSD_MIDI_PAN_CENTER;
-        SsdSampleWork.effect = SSD_VOICE_EFFECT_REVERB | SSD_VOICE_EFFECT_DRY;
-        SsdSampleWork.attributes = 0;
-        SsdSampleWork.spu_address = spu_address;
-        SsdSampleWork.buffer_size = buffer_size;
-        SsdSampleWork.dma_callback = 0;
-        SsdSampleWork.keyoff_callback = 0;
+        x1_SsdSampleWork.pitch = SSD_VOICE_PITCH_NORMAL;
+        x1_SsdSampleWork.volume = SSD_MIDI_VALUE_MAX;
+        x1_SsdSampleWork.pan = SSD_MIDI_PAN_CENTER;
+        x1_SsdSampleWork.effect = SSD_VOICE_EFFECT_REVERB | SSD_VOICE_EFFECT_DRY;
+        x1_SsdSampleWork.attributes = 0;
+        x1_SsdSampleWork.spu_address = spu_address;
+        x1_SsdSampleWork.buffer_size = buffer_size;
+        x1_SsdSampleWork.dma_callback = 0;
+        x1_SsdSampleWork.keyoff_callback = 0;
         CpuDisableIntr();
-        SsdSampleWork.buffer = AllocSysMemory(0, buffer_size, 0);
+        x1_SsdSampleWork.buffer = AllocSysMemory(0, buffer_size, 0);
         CpuEnableIntr();
-        if (SsdSampleWork.buffer == 0) {
+        if (x1_SsdSampleWork.buffer == 0) {
             printf("Ssd lock of sampling memory\n");
             return;
         }
-        SsdAllocSamplingVoice(voice_count);
-        SsdInitSamplingVoice();
+        x1_SsdAllocSamplingVoice(voice_count);
+        x1_SsdInitSamplingVoice();
     }
 }
 
 /* Unlinks the sampling voices, frees their SPU sample areas and the buffer. */
-void SsdDisposeSampling(void) {
+void x1_ssd_SsdDisposeSampling(void) {
     int channel;
     SsdSamplingChannel *sample;
     SsdVoice *voice;
-    for (channel = 0; channel < SsdSampleWork.voice_count; channel++) {
-        sample = &SsdSampleWork.channels[channel];
+    for (channel = 0; channel < x1_SsdSampleWork.voice_count; channel++) {
+        sample = &x1_SsdSampleWork.channels[channel];
         voice = sample->voice;
-        SsdCutoffUnlinkVoice(voice);
-        SsdSpuMFree(voice->sample_start);
+        x1_SsdCutoffUnlinkVoice(voice);
+        x1_SsdSpuMFree(voice->sample_start);
     }
     CpuDisableIntr();
-    FreeSysMemory(SsdSampleWork.buffer);
+    FreeSysMemory(x1_SsdSampleWork.buffer);
     CpuEnableIntr();
 }
 
-void SsdSetSampleDmaCallback(SsdDmaCallback callback) {
-    SsdSampleWork.dma_callback = callback;
+void x1_ssd_SsdSetSampleDmaCallback(SsdDmaCallback callback) {
+    x1_SsdSampleWork.dma_callback = callback;
 }
 
-void SsdSetSampleKeyoffCallback(SsdSampleKeyoffCallback callback) {
-    SsdSampleWork.keyoff_callback = callback;
+void x1_ssd_SsdSetSampleKeyoffCallback(SsdSampleKeyoffCallback callback) {
+    x1_SsdSampleWork.keyoff_callback = callback;
 }
 
 /* Copies data into the buffer and starts an SPU DMA write of size bytes to the channel's sample area. */
-void SsdTransferSampling(int channel, const void *data, unsigned int size) {
+void x1_ssd_SsdTransferSampling(int channel, const void *data, unsigned int size) {
     unsigned int address;
     SsdSamplingChannel *sample;
-    SsdMemoryCopy(SsdSampleWork.buffer, data, size);
-    sample = &SsdSampleWork.channels[channel];
+    x1_SsdMemoryCopy(x1_SsdSampleWork.buffer, data, size);
+    sample = &x1_SsdSampleWork.channels[channel];
     address = sample->voice->sample_start;
-    SsdSpuDmaWrite(address, SsdSampleWork.buffer, size, SsdSampleWork.dma_callback, &SsdSampleWork);
-    SsdSampleWork.next_address = address + size;
+    x1_SsdSpuDmaWrite(address, x1_SsdSampleWork.buffer, size, x1_SsdSampleWork.dma_callback, &x1_SsdSampleWork);
+    x1_SsdSampleWork.next_address = address + size;
 }
 
 /* Writes size bytes of data to the SPU address that follows the previous transfer. */
-void SsdTransferSamplingNext(void *data, unsigned int size) {
-    unsigned int address = SsdSampleWork.next_address;
-    SsdSpuDmaWrite(address, data, size, SsdSampleWork.dma_callback, &SsdSampleWork);
-    SsdSampleWork.next_address = address + size;
+void x1_ssd_SsdTransferSamplingNext(void *data, unsigned int size) {
+    unsigned int address = x1_SsdSampleWork.next_address;
+    x1_SsdSpuDmaWrite(address, data, size, x1_SsdSampleWork.dma_callback, &x1_SsdSampleWork);
+    x1_SsdSampleWork.next_address = address + size;
 }
 
 /* Links the keyoff process and starts the channel's voice at pitch, volume and pan. */
-void SsdPlaySampling(int channel, int pitch, int volume, int pan) {
+void x1_ssd_SsdPlaySampling(int channel, int pitch, int volume, int pan) {
     SsdSamplingChannel *sample;
     SsdVoice *voice;
     CpuDisableIntr();
-    SsdLinkProc(&SsdSampleWork.process, SsdSampleKeyoffInterProc, &SsdSampleWork);
+    x1_SsdLinkProc(&x1_SsdSampleWork.process, x1_SsdSampleKeyoffInterProc, &x1_SsdSampleWork);
     CpuEnableIntr();
-    sample = &SsdSampleWork.channels[channel];
+    sample = &x1_SsdSampleWork.channels[channel];
     voice = sample->voice;
     sample->state = 0;
     sample->status = 0;
@@ -121,39 +121,39 @@ void SsdPlaySampling(int channel, int pitch, int volume, int pan) {
     sample->pan[0] = pan;
     sample->status = 0;
     voice->pitch = pitch;
-    SsdCalcDirectVoiceVolume(&voice->left_volume, volume, pan);
+    x1_SsdCalcDirectVoiceVolume(&voice->left_volume, volume, pan);
     CpuDisableIntr();
     voice->flags = SSD_VOICE_FLAG_ALL;
-    SsdKeyonVoice(voice);
+    x1_SsdKeyonVoice(voice);
     CpuEnableIntr();
 }
 
 /* Unlinks the keyoff process when it is linked and stops the channel's voice. */
-void SsdStopSampling(int channel) {
+void x1_ssd_SsdStopSampling(int channel) {
     SsdSamplingChannel *sample;
     CpuDisableIntr();
-    if (SsdSampleWork.process.kind & 1)
-        SsdUnlinkProc(&SsdSampleWork.process);
+    if (x1_SsdSampleWork.process.kind & 1)
+        x1_SsdUnlinkProc(&x1_SsdSampleWork.process);
     CpuEnableIntr();
-    sample = &SsdSampleWork.channels[channel];
+    sample = &x1_SsdSampleWork.channels[channel];
     sample->state = 0;
     sample->status = 0;
-    SsdCutoffUnlinkVoice(sample->voice);
+    x1_SsdCutoffUnlinkVoice(sample->voice);
 }
 
 /* Updates the pitch, volume and pan of a sampling channel. */
-void SsdSetSamplingParam(int channel, int pitch, int volume, int pan) {
-    SsdSamplingChannel *sample = &SsdSampleWork.channels[channel];
+void x1_ssd_SsdSetSamplingParam(int channel, int pitch, int volume, int pan) {
+    SsdSamplingChannel *sample = &x1_SsdSampleWork.channels[channel];
     SsdVoice *voice = sample->voice;
     sample->volume[0] = volume;
     sample->pan[0] = pan;
     voice->pitch = pitch;
-    SsdCalcDirectVoiceVolume(&voice->left_volume, volume, pan);
+    x1_SsdCalcDirectVoiceVolume(&voice->left_volume, volume, pan);
     voice->flags |= SSD_VOICE_FLAG_PITCH | SSD_VOICE_FLAG_VOLUME;
 }
 
 /* Sets the dry and reverb routing of a sampling channel. */
-void SsdSetSamplingEffect(int channel, int dry, int reverb) {
+void x1_ssd_SsdSetSamplingEffect(int channel, int dry, int reverb) {
     unsigned char effect = 0;
     unsigned short updates = 0;
     SsdSamplingChannel *sample;
@@ -166,7 +166,7 @@ void SsdSetSamplingEffect(int channel, int dry, int reverb) {
         effect |= SSD_VOICE_EFFECT_REVERB;
         updates = SSD_VOICE_FLAG_REVERB;
     }
-    sample = &SsdSampleWork.channels[channel];
+    sample = &x1_SsdSampleWork.channels[channel];
     voice = sample->voice;
     sample->effect = effect;
     voice->effects = effect;
@@ -174,23 +174,23 @@ void SsdSetSamplingEffect(int channel, int dry, int reverb) {
 }
 
 /* Takes count voices from the voice table for sampling and gives them the sampling priority. */
-void SsdAllocSamplingVoice(int count) {
+void x1_SsdAllocSamplingVoice(int count) {
     int channel;
     int first_voice = SSD_SAMPLING_FIRST_VOICE;
-    SsdSampleWork.voice_count = count;
+    x1_SsdSampleWork.voice_count = count;
     for (channel = 0; channel < count; channel++) {
-        SsdVoice *voices = SsdWork.voices;
+        SsdVoice *voices = x1_SsdWork.voices;
         SsdVoice *voice = &voices[first_voice + channel];
-        SsdSamplingChannel *sample = &SsdSampleWork.channels[channel];
-        SsdUnlinkChannelVoice(voice);
+        SsdSamplingChannel *sample = &x1_SsdSampleWork.channels[channel];
+        x1_SsdUnlinkChannelVoice(voice);
         voice->allocation.priority = (unsigned short)voice->allocation.priority | SSD_SAMPLING_VOICE_PRIORITY;
         sample->voice = voice;
     }
 }
 
 /* Initializes each sampling channel and allocates its SPU sample area. */
-void SsdInitSamplingVoice(void) {
-    if (SsdSampleWork.voice_count) {
+void x1_SsdInitSamplingVoice(void) {
+    if (x1_SsdSampleWork.voice_count) {
         int channel = 0;
         short pitch = SSD_VOICE_PITCH_NORMAL;
         int volume = SSD_MIDI_VALUE_MAX;
@@ -198,7 +198,7 @@ void SsdInitSamplingVoice(void) {
         unsigned char effect = SSD_VOICE_EFFECT_REVERB | SSD_VOICE_EFFECT_DRY;
         int adsr1 = SSD_VOICE_ADSR1_RAW;
         do {
-            SsdSamplingChannel *sample = &SsdSampleWork.channels[channel];
+            SsdSamplingChannel *sample = &x1_SsdSampleWork.channels[channel];
             SsdVoice *voice = sample->voice;
             sample->pitch = pitch;
             sample->state = 0;
@@ -208,7 +208,7 @@ void SsdInitSamplingVoice(void) {
             sample->effect = effect;
             sample->attributes = 0;
             voice->pitch = sample->pitch;
-            SsdCalcDirectVoiceVolume(&voice->left_volume, sample->volume[0], sample->pan[0]);
+            x1_SsdCalcDirectVoiceVolume(&voice->left_volume, sample->volume[0], sample->pan[0]);
             voice->flags = 0;
             voice->effects = sample->effect;
             voice->attributes = sample->attributes;
@@ -216,11 +216,11 @@ void SsdInitSamplingVoice(void) {
             voice->reserved_volume[1] = 0;
             voice->modulation = 0;
             voice->sample_start =
-                SsdSpuMallocAdrsDynamic(SsdSampleWork.buffer_size, SsdSampleWork.spu_address, SSD_SPU_BLOCK_SAMPLING);
+                x1_SsdSpuMallocAdrsDynamic(x1_SsdSampleWork.buffer_size, x1_SsdSampleWork.spu_address, SSD_SPU_BLOCK_SAMPLING);
             voice->adsr1 = adsr1;
             voice->adsr2 = SSD_VOICE_ADSR2_RAW;
             channel++;
-        } while (channel < SsdSampleWork.voice_count);
+        } while (channel < x1_SsdSampleWork.voice_count);
     }
 }
 
@@ -228,17 +228,17 @@ void SsdInitSamplingVoice(void) {
  * Process callback: marks a channel once its envelope is active, then reports it
  * through the keyoff callback when the envelope drops back to zero.
  */
-void SsdSampleKeyoffInterProc(SsdGlobalWork *work, void *argument) {
+void x1_SsdSampleKeyoffInterProc(SsdGlobalWork *work, void *argument) {
     int channel;
-    for (channel = 0; channel < SsdSampleWork.voice_count; channel++) {
-        SsdSamplingChannel *sample = &SsdSampleWork.channels[channel];
+    for (channel = 0; channel < x1_SsdSampleWork.voice_count; channel++) {
+        SsdSamplingChannel *sample = &x1_SsdSampleWork.channels[channel];
         unsigned char state = sample->state;
         int active = sample->voice->allocation.envx;
         if (state & 2) {
             if (active == 0) {
-                SsdSampleWork.keyoff_callback(1, channel, 0);
-                if (SsdSampleWork.process.kind & 1)
-                    SsdUnlinkProc(&SsdSampleWork.process);
+                x1_SsdSampleWork.keyoff_callback(1, channel, 0);
+                if (x1_SsdSampleWork.process.kind & 1)
+                    x1_SsdUnlinkProc(&x1_SsdSampleWork.process);
                 sample->state = 0;
             }
         } else if (active) {

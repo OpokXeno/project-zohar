@@ -16,8 +16,8 @@ typedef struct RgLight {
 } RgLight;
 
 /* Functions and data used by other translation units. */
-void InitRgLight(RgLight *light);
-void RgLightCopy(RgLight *pLight, RgLight *pSrc);
-RgLight *InstanceOfGlobalLight(void);
+void x1_InitRgLight(RgLight *light);
+void x1_RgLightCopy(RgLight *pLight, RgLight *pSrc);
+RgLight *x1_InstanceOfGlobalLight(void);
 
 #endif /* INCLUDE_OV12_RG_LIGHT_H */

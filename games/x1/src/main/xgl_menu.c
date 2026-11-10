@@ -30,36 +30,36 @@ typedef struct MenuPadRecord {
     unsigned char unmodeled_36[0x32];
 } MenuPadRecord;
 
-extern XglMenuEntry menutbl[MENU_TABLE_COUNT];
-extern MenuPadRecord PadData[2];
+extern XglMenuEntry x1_menutbl[MENU_TABLE_COUNT];
+extern MenuPadRecord x1_PadData[2];
 
 static void xglMenuDrawType1(XglMenuEntry *entry, XglMenuDrawContext *context);
 
-XglMenuEntry menutbl[MENU_TABLE_COUNT] = {0};
+XglMenuEntry x1_menutbl[MENU_TABLE_COUNT] = {0};
 
 /* Text: {color #800000}%s */
-const char darkRedTextFormat[8] = "\f\x80\0\0%s";
+const char x1_darkRedTextFormat[8] = "\f\x80\0\0%s";
 
 /* Text: {color #303030}%s */
-const char dimTextFormat[8] = "\f000%s";
+const char x1_dimTextFormat[8] = "\f000%s";
 
 /* Text: {reset}%s */
-const char plainTextFormat[4] = "\v%s";
+const char x1_plainTextFormat[4] = "\v%s";
 
-const char xglMenuPfs0Path[8] = "pfs0:";
+const char x1_xglMenuPfs0Path[8] = "pfs0:";
 
-const char xglMenuPfs1Path[8] = "pfs1:";
+const char x1_xglMenuPfs1Path[8] = "pfs1:";
 
-const char xglMenuHddPath[8] = "hdd:";
+const char x1_xglMenuHddPath[8] = "hdd:";
 
 /* Original four-byte object; its element type is unresolved. */
-unsigned char ActiveMenuNo[4] = {0};
+unsigned char x1_ActiveMenuNo[4] = {0};
 
 /*
  * Opens a menu from `params` in `slot`, or in the first inactive slot when
  * `slot` is -1. Returns the slot used, or -1 when no slot is free.
  */
-int xglMenuOpen(int slot, XglMenuParams *params) {
+int x1_xglMenuOpen(int slot, XglMenuParams *params) {
     XglMenuListData *list;
     XglMenuEntry *entry;
     XglMenuSpriteData *sprite;
@@ -67,7 +67,7 @@ int xglMenuOpen(int slot, XglMenuParams *params) {
 
     if (slot == -1) {
         slot = 0;
-        while (slot < MENU_TABLE_COUNT && menutbl[slot].active) {
+        while (slot < MENU_TABLE_COUNT && x1_menutbl[slot].active) {
             slot++;
         }
         if (slot == MENU_TABLE_COUNT) {
@@ -75,7 +75,7 @@ int xglMenuOpen(int slot, XglMenuParams *params) {
         }
     }
 
-    entry = &menutbl[slot];
+    entry = &x1_menutbl[slot];
     entry->type = params->type;
     entry->select_flags = params->select_flags;
     entry->active = XGL_MENU_ACTIVE_OPEN;
@@ -88,9 +88,9 @@ int xglMenuOpen(int slot, XglMenuParams *params) {
         sprite = &entry->payload.sprite;
         sprite->alpha = 100;
         sprite->flags = 0;
-        sprite->x = I2F(params->x);
-        sprite->y = I2F(params->y);
-        sprite->z = I2F(params->z);
+        sprite->x = x1_I2F(params->x);
+        sprite->y = x1_I2F(params->y);
+        sprite->z = x1_I2F(params->z);
         sprite->unit_params[0] = 1.0f;
         sprite->unit_params[1] = 1.0f;
         sprite->unit_params[2] = 1.0f;
@@ -137,11 +137,11 @@ static void xglMenuDrawType1Sub(XglMenuEntry *entry, XglMenuDrawContext *context
     while (row_index < node->item_count) {
         row = &node->rows[row_index];
         if (row_index == node->selected_item) {
-            xglFontDebugPrintf(context->x, context->y, darkRedTextFormat, row->text);
+            x1_xglFontDebugPrintf(context->x, context->y, x1_darkRedTextFormat, row->text);
         } else if (row->next.node == (XglMenuNode *)-1) {
-            xglFontDebugPrintf(context->x, context->y, dimTextFormat, row->text);
+            x1_xglFontDebugPrintf(context->x, context->y, x1_dimTextFormat, row->text);
         } else {
-            xglFontDebugPrintf(context->x, context->y, plainTextFormat, row->text);
+            x1_xglFontDebugPrintf(context->x, context->y, x1_plainTextFormat, row->text);
         }
 
         context->y += list->row_offsets[level];
@@ -184,7 +184,7 @@ static void xglMenuDrawType1(XglMenuEntry *entry, XglMenuDrawContext *context) {
         break;
     case XGL_MENU_ACTIVE_RUNNING:
         /* Cursor moves skip rows whose next value is -1. */
-        if ((PadData[0].direction_repeated & PAD_UP) != 0) {
+        if ((x1_PadData[0].direction_repeated & PAD_UP) != 0) {
             selected_item = node->selected_item;
             do {
                 selected_item--;
@@ -199,7 +199,7 @@ static void xglMenuDrawType1(XglMenuEntry *entry, XglMenuDrawContext *context) {
             } while (node->rows[selected_item].next.result == -1);
             node->selected_item = selected_item;
         }
-        if ((PadData[0].direction_repeated & PAD_DOWN) != 0) {
+        if ((x1_PadData[0].direction_repeated & PAD_DOWN) != 0) {
             selected_item = node->selected_item;
             do {
                 selected_item++;
@@ -214,7 +214,7 @@ static void xglMenuDrawType1(XglMenuEntry *entry, XglMenuDrawContext *context) {
             node->selected_item = selected_item;
         }
         /* Confirm: a small value is a result, anything larger is a sub-list node to open. */
-        if ((PadData[0].direction_pressed & PAD_CIRCLE) != 0) {
+        if ((x1_PadData[0].direction_pressed & PAD_CIRCLE) != 0) {
             if (node->rows[node->selected_item].next.result < XGL_MENU_RESULT_LIMIT) {
                 entry->result_value = node->rows[node->selected_item].next.result;
                 if ((entry->select_flags & XGL_MENU_SELECT_WRITE_BACK) != 0) {
@@ -238,7 +238,7 @@ static void xglMenuDrawType1(XglMenuEntry *entry, XglMenuDrawContext *context) {
                 entry->active = XGL_MENU_ACTIVE_OPEN;
             }
         }
-        if ((PadData[0].direction_pressed & PAD_CROSS) != 0) {
+        if ((x1_PadData[0].direction_pressed & PAD_CROSS) != 0) {
             if (entry->result_out != 0) {
                 value = node->cancel_result;
                 *entry->result_out = value;
@@ -286,8 +286,8 @@ static void xglMenuDrawType1(XglMenuEntry *entry, XglMenuDrawContext *context) {
 }
 
 /* Draws the active entries, last table entry first. */
-void xglMenuDraw(void) {
-    XglMenuEntry *entry = menutbl;
+void x1_xglMenuDraw(void) {
+    XglMenuEntry *entry = x1_menutbl;
     XglMenuDrawContext *context = EE_SCRATCHPAD_BASE;
     int i;
 
@@ -301,10 +301,10 @@ void xglMenuDraw(void) {
     }
 }
 
-void xglMenuInitial(void) {
+void x1_xglMenuInitial(void) {
     int i;
 
     for (i = MENU_TABLE_COUNT - 1; i >= 0; i--) {
-        menutbl[i].active = 0;
+        x1_menutbl[i].active = 0;
     }
 }

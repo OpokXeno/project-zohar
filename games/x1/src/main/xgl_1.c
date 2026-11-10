@@ -108,7 +108,7 @@ typedef struct XglMpegState {
     int height;     /* +0x04 */
     int frameCount; /* +0x08 */
     unsigned char unmodeled_0c[0x14];
-    unsigned long pictureType; /* +0x20 */
+    x1_u64 pictureType; /* +0x20 */
 } XglMpegState;
 
 typedef struct XglMovieInfo {
@@ -177,20 +177,20 @@ typedef struct XglXtxEntry {
 } XglXtxEntry;
 
 typedef struct XglXtxHeader {
-    unsigned long identity;
-    unsigned long imageCount;
-    XglXtxEntry image;
-    unsigned long dataOffset;
-    unsigned long zero28;
-    unsigned long zero30;
+    x1_u64 identity;
+    x1_u64 imageCount;
+    XglXtxEntry x1_image;
+    x1_u64 dataOffset;
+    x1_u64 zero28;
+    x1_u64 zero30;
     XglXtxEntry texture;
-    unsigned long zero48;
+    x1_u64 zero48;
 } XglXtxHeader;
 
 typedef struct XglDmaRefTag {
     unsigned int tag;
     unsigned int address;
-    unsigned long upperQword;
+    x1_u64 upperQword;
 } XglDmaRefTag;
 
 typedef struct XglMovieSourceHeader XglMovieSourceHeader;
@@ -277,25 +277,25 @@ typedef struct XglMovieRenderState {
     unsigned char unmodeled_1c[0x40];
 } XglMovieRenderState;
 
-const char errorMessageFormat[];
-extern const char frameDropMessage[];
-extern XglMovieRenderState sRender;
+const char x1_errorMessageFormat[];
+extern const char x1_frameDropMessage[];
+extern XglMovieRenderState x1_sRender;
 
-const char mpegGetPictureFailedMessage[];
+const char x1_mpegGetPictureFailedMessage[];
 
 /* xglMpeg2InfoInit2 returns a pointer, which xglMpeg2InfoInit discards. */
-extern void *xglMpeg2InfoInit2(void *info, void *arena, int ring_size);
+extern void *x1_xglMpeg2InfoInit2(void *info, void *arena, int ring_size);
 
 extern int DIntr(void);
 extern int EIntr(void);
 extern void *memcpy(void *destination, const void *source, unsigned int count);
 extern void FlushCache(int mode);
 extern int sceIpuSync(int mode, int timeout);
-extern int xglCdStreamClose(CdStreamParam *stream);
-extern void xglCdStreamParamInit(struct CdStreamParam *param);
-extern void xglCdStreamReadRingCore(struct CdStreamParam *stream);
-extern void xglCdStreamReadRing(struct CdStreamParam *stream, int byte_count);
-extern int xglCdStreamOpen();
+extern int x1_xglCdStreamClose(CdStreamParam *stream);
+extern void x1_xglCdStreamParamInit(struct CdStreamParam *param);
+extern void x1_xglCdStreamReadRingCore(struct CdStreamParam *stream);
+extern void x1_xglCdStreamReadRing(struct CdStreamParam *stream, int byte_count);
+extern int x1_xglCdStreamOpen();
 extern void sceMpegInit(void);
 extern void sceMpegCreate(void *mpeg, void *work, int work_size);
 extern void sceMpegDelete(void *mpegHandle);
@@ -312,15 +312,15 @@ extern void sceMpegReset(void *mpegHandle);
 
 extern int sceIpuInit(void);
 
-extern void SyncDCache(void *start, void *end);
-int xglMovieClose(XglMovieInfo *info);
+extern void SyncDCache(void *x1_start, void *end);
+int x1_xglMovieClose(XglMovieInfo *info);
 extern int sceMpegIsEnd(void *mpeg);
 extern int sceMpegGetPicture(void *mpeg, unsigned char *destination, int size);
 extern int sceGsSyncPath(int mode, int timeout);
-extern int xglCdStreamRewind(struct CdStreamParam *stream);
+extern int x1_xglCdStreamRewind(struct CdStreamParam *stream);
 static int checkdma(XglMovieWork *info);
 
-const char errorMessageFormat[] = "%s\n";
+const char x1_errorMessageFormat[] = "%s\n";
 
 /* Starts a DMA transfer from the IPU (channel D3) of `count` quadwords to `address`. */
 static int myDmaDirectFromIPU(u32 address, u32 count) {
@@ -350,10 +350,10 @@ static void setD4_CHCR(u32 value) {
  * Builds the GIF packet that uploads one row of macroblocks at row `y` into the
  * current transfer buffer, and returns the packet end.
  */
-static unsigned long *make_gstrans(XglMovieWork *info, int y) {
+static x1_u64 *make_gstrans(XglMovieWork *info, int y) {
     int width = info->width;
-    unsigned long *packet = (unsigned long *)info->packetAddress[info->bufferIndex];
-    unsigned int image = info->imageAddress[info->bufferIndex];
+    x1_u64 *packet = (x1_u64 *)info->packetAddress[info->bufferIndex];
+    unsigned int x1_image = info->imageAddress[info->bufferIndex];
     int x;
 
     packet[0] = DMA_TAG_ID_CNT | 3;
@@ -362,8 +362,8 @@ static unsigned long *make_gstrans(XglMovieWork *info, int y) {
     packet[1] = 0;
     switch (info->transMode) {
     case MOVIE_TRANS_BUFFER_0:
-    default: packet[4] = ((unsigned long)sRender.bufferBase0 << 37) | MOVIE_BITBLTBUF_DBW_512; break;
-    case MOVIE_TRANS_BUFFER_1: packet[4] = ((unsigned long)sRender.bufferBase1 << 37) | MOVIE_BITBLTBUF_DBW_512; break;
+    default: packet[4] = ((x1_u64)x1_sRender.bufferBase0 << 37) | MOVIE_BITBLTBUF_DBW_512; break;
+    case MOVIE_TRANS_BUFFER_1: packet[4] = ((x1_u64)x1_sRender.bufferBase1 << 37) | MOVIE_BITBLTBUF_DBW_512; break;
     case MOVIE_TRANS_BITBLTBUF: packet[4] = info->bitbltbuf; break;
     }
     packet[5] = SCE_GS_BITBLTBUF;
@@ -372,7 +372,7 @@ static unsigned long *make_gstrans(XglMovieWork *info, int y) {
     packet += 8;
     for (x = 0; x < width; x += MOVIE_MACROBLOCK) {
         packet[1] = 0;
-        packet[4] = ((unsigned long)x << 32) | ((unsigned long)y << 48);
+        packet[4] = ((x1_u64)x << 32) | ((x1_u64)y << 48);
         packet[0] = DMA_TAG_ID_CNT | 4;
         packet[2] = MOVIE_GIF_TAG_AD_2;
         packet[3] = GIF_REG_AD;
@@ -382,8 +382,8 @@ static unsigned long *make_gstrans(XglMovieWork *info, int y) {
         packet[8] = MOVIE_GIF_TAG_IMAGE_BLOCK;
         packet[9] = 0;
         packet += 10;
-        ((XglDmaRefTag *)packet)->address = image;
-        image += MOVIE_MACROBLOCK_BYTES;
+        ((XglDmaRefTag *)packet)->address = x1_image;
+        x1_image += MOVIE_MACROBLOCK_BYTES;
         ((XglDmaRefTag *)packet)->tag = DMA_TAG_ID_REF | MOVIE_MACROBLOCK_QWORDS;
         ((XglDmaRefTag *)packet)->upperQword = 0;
         packet += 2;
@@ -464,7 +464,7 @@ static int checkdma(XglMovieWork *info) {
  * Prepares a movie for playback: a CD stream when `stream` is set, otherwise the
  * source already in memory. Returns 1 when the source header signature is wrong.
  */
-int xglMovieOpen(XglMovieWork *info, int stream) {
+int x1_xglMovieOpen(XglMovieWork *info, int stream) {
     XglMovieSourceHeader *source;
     XglDmaRefTag *chain;
 
@@ -472,7 +472,7 @@ int xglMovieOpen(XglMovieWork *info, int stream) {
         info->ringCapacity = info->sourceSize * 2;
         info->ringBuffer = (unsigned char *)info->source;
         info->streamOpen = 1;
-        xglCdStreamOpen((struct CdStreamParam *)info, stream);
+        x1_xglCdStreamOpen((struct CdStreamParam *)info, stream);
         chain = info->chain;
         chain[0].tag = info->sourceSize / MOVIE_DMA_QWORD - 1;
         chain[0].address = (unsigned int)(info->source + 1);
@@ -486,7 +486,7 @@ int xglMovieOpen(XglMovieWork *info, int stream) {
         chain[3].tag = (info->sourceLength % info->sourceSize + 15) / MOVIE_DMA_QWORD;
         chain[3].address = (unsigned int)info->source + info->sourceSize * (info->sourceLength / info->sourceSize & 1);
         chain[3].upperQword = 0;
-        xglCdStreamReadRing((struct CdStreamParam *)info, info->sourceSize);
+        x1_xglCdStreamReadRing((struct CdStreamParam *)info, info->sourceSize);
         info->ringRead = 0;
         info->dmaControl = MOVIE_D4_CHCR_CHAIN_START;
         info->dmaTag = chain;
@@ -504,7 +504,7 @@ int xglMovieOpen(XglMovieWork *info, int stream) {
     }
     source = info->source;
     if (source->signature != MOVIE_SIGNATURE_IPUM) {
-        xglMovieClose((XglMovieInfo *)info);
+        x1_xglMovieClose((XglMovieInfo *)info);
         return 1;
     }
     info->width = source->width;
@@ -523,7 +523,7 @@ int xglMovieOpen(XglMovieWork *info, int stream) {
  * transfer buffers or to memory. Returns 1 when the last frame is reached,
  * -1 on an IPU sync failure or a dropped frame, and 0 otherwise.
  */
-int xglMoviePlay(XglMovieWork *info) {
+int x1_xglMoviePlay(XglMovieWork *info) {
     int strip;
     int retry;
     unsigned int header;
@@ -558,7 +558,7 @@ int xglMoviePlay(XglMovieWork *info) {
     }
     if (info->streamOpen) {
         if (checkdma(info) != 0) {
-            printf(frameDropMessage);
+            printf(x1_frameDropMessage);
             return -1;
         }
     }
@@ -586,7 +586,7 @@ int xglMoviePlay(XglMovieWork *info) {
                     break;
                 }
             }
-            xglDmaDirectSrcChain(XGL_DMA_CHANNEL_GIF, info->packetAddress[info->bufferIndex]);
+            x1_xglDmaDirectSrcChain(XGL_DMA_CHANNEL_GIF, info->packetAddress[info->bufferIndex]);
             info->bufferIndex ^= 1;
         }
         sceGsSyncPath(0, 0);
@@ -649,10 +649,10 @@ int xglMoviePlay(XglMovieWork *info) {
             *D_ENABLEW = *D_ENABLEW & ~D_ENABLE_HOLD;
             EIntr();
             if (info->streamOpen) {
-                xglCdStreamRewind((struct CdStreamParam *)info);
+                x1_xglCdStreamRewind((struct CdStreamParam *)info);
                 info->ringWrite = 0;
                 info->ringRead = 0;
-                xglCdStreamReadRing((struct CdStreamParam *)info, info->sourceSize);
+                x1_xglCdStreamReadRing((struct CdStreamParam *)info, info->sourceSize);
                 info->ringRead = 0;
                 info->dmaControl = MOVIE_D4_CHCR_CHAIN_START;
                 info->dmaTag = info->chain;
@@ -699,9 +699,9 @@ int xglMoviePlay(XglMovieWork *info) {
 }
 
 /* Closes the movie stream if one is open and resets the IPU. Returns -1 if an IPU sync fails. */
-int xglMovieClose(XglMovieInfo *info) {
+int x1_xglMovieClose(XglMovieInfo *info) {
     if (info->streamOpen) {
-        xglCdStreamClose((struct CdStreamParam *)info);
+        x1_xglCdStreamClose((struct CdStreamParam *)info);
     }
     setD4_CHCR(0);
     *IPU_CTRL = IPU_CTRL_RESET;
@@ -713,8 +713,8 @@ int xglMovieClose(XglMovieInfo *info) {
 }
 
 /* Sets the default packet addresses and transfer thresholds of a movie init record. */
-void xglMovieInfoInit(XglMovieInitInfo *info) {
-    xglCdStreamParamInit((struct CdStreamParam *)info);
+void x1_xglMovieInfoInit(XglMovieInitInfo *info) {
+    x1_xglCdStreamParamInit((struct CdStreamParam *)info);
     info->packetAddress[0] = MOVIE_PACKET_ADDRESS_0;
     info->packetAddress[1] = MOVIE_PACKET_ADDRESS_1;
     info->transMode = info->currentFrame = -1;
@@ -724,9 +724,9 @@ void xglMovieInfoInit(XglMovieInitInfo *info) {
 }
 
 /* Fills an XTX texture header for the movie frame and returns the address just past it. */
-XglXtxHeader *xglMovieMakeXtxHeader(XglMovieWork *info, XglXtxHeader *header) {
+XglXtxHeader *x1_xglMovieMakeXtxHeader(XglMovieWork *info, XglXtxHeader *header) {
     unsigned int base = info->imageQwords;
-    XglXtxEntry *entry = &header->image;
+    XglXtxEntry *entry = &header->x1_image;
 
     header->identity = XTX_HEADER_IDENTITY;
     header->imageCount = 0x1000000001;
@@ -759,7 +759,7 @@ static int fileRead(XglMovieInfo *info) {
     length = MPEG_READ_BUFFER_SIZE;
     destination = info->readBuffer;
     for (retry = 0; retry <= MOVIE_POLL_LIMIT; retry++) {
-        xglCdStreamReadRingCore((struct CdStreamParam *)info);
+        x1_xglCdStreamReadRingCore((struct CdStreamParam *)info);
         available = (info->ringWrite - info->ringRead + info->ringCapacity) % info->ringCapacity;
         if (available == 0) {
             available = info->ringCapacity;
@@ -953,7 +953,7 @@ static int nodataCallback(int event, void *data, XglMovieInfo *info) {
  * errorCount (+0x98) and clears errorFlag (+0x99) in the callback state.
  */
 static int errorCallback(int event, MpegErrorInfo *error, MpegCallbackState *state) {
-    printf(errorMessageFormat, error->message);
+    printf(x1_errorMessageFormat, error->message);
     state->errorCount++;
     state->errorFlag = 0;
     return 1;
@@ -961,14 +961,14 @@ static int errorCallback(int event, MpegErrorInfo *error, MpegCallbackState *sta
 
 /* Opens the MPEG2 movie: starts the CD stream, creates the decoder with its callbacks and primes the buffers. Returns
  * -1 if the stream cannot be opened. */
-int xglMpeg2Open(XglMovieInfo *info) {
+int x1_xglMpeg2Open(XglMovieInfo *info) {
     int result;
     int retry;
 
-    if (xglCdStreamOpen(info) < 0) {
+    if (x1_xglCdStreamOpen(info) < 0) {
         return -1;
     }
-    xglCdStreamReadRing((struct CdStreamParam *)info, info->ringCapacity / 2);
+    x1_xglCdStreamReadRing((struct CdStreamParam *)info, info->ringCapacity / 2);
     info->ringRead = 0;
     sceMpegInit();
     sceMpegCreate(&info->mpeg, info->arena, info->reservedSize);
@@ -988,15 +988,15 @@ int xglMpeg2Open(XglMovieInfo *info) {
             break;
         }
     }
-    SsdInitVagStreamStereo(MPEG_AUDIO_CHUNK_BYTES, 4);
+    x1_SsdInitVagStreamStereo(MPEG_AUDIO_CHUNK_BYTES, 4);
     do {
-    } while (SsdGetResultValue(&result) < 0);
+    } while (x1_SsdGetResultValue(&result) < 0);
     return 0;
 }
 
 /* Builds the GIF packet list that loads the decoded picture's macroblocks into the GS buffer. */
-static void setLoadImageTags(unsigned int destination, unsigned int image, int width, int height) {
-    unsigned long *packet = UNCACHED(destination);
+static void setLoadImageTags(unsigned int destination, unsigned int x1_image, int width, int height) {
+    x1_u64 *packet = UNCACHED(destination);
     int x;
     int y;
 
@@ -1015,15 +1015,15 @@ static void setLoadImageTags(unsigned int destination, unsigned int image, int w
             packet[0] = DMA_TAG_ID_CNT | 4;
             packet[2] = MOVIE_GIF_TAG_AD_2;
             packet[3] = GIF_REG_AD;
-            packet[4] = ((long)x << 32) | ((long)y << 48);
+            packet[4] = ((x1_s64)x << 32) | ((x1_s64)y << 48);
             packet[5] = SCE_GS_TRXPOS;
             packet[6] = 0;
             packet[7] = SCE_GS_TRXDIR;
             packet[8] = MOVIE_GIF_TAG_IMAGE_BLOCK;
             packet[9] = 0;
             packet += 10;
-            ((XglDmaRefTag *)packet)->address = image;
-            image += MOVIE_MACROBLOCK_BYTES;
+            ((XglDmaRefTag *)packet)->address = x1_image;
+            x1_image += MOVIE_MACROBLOCK_BYTES;
             ((XglDmaRefTag *)packet)->tag = DMA_TAG_ID_REF | MOVIE_MACROBLOCK_QWORDS;
             ((XglDmaRefTag *)packet)->upperQword = 0;
             packet += 2;
@@ -1036,8 +1036,8 @@ static void setLoadImageTags(unsigned int destination, unsigned int image, int w
  * Decodes the next MPEG2 picture into the video buffer, feeds the sound stream
  * and uploads the frame. Returns 1 at the end of the stream and -1 on a decode error.
  */
-int xglMpeg2Play(XglMovieInfo *info) {
-    static unsigned long TestEnv[24] = {
+int x1_xglMpeg2Play(XglMovieInfo *info) {
+    static x1_u64 TestEnv[24] = {
         0x0000000000000000ULL, 0x5100000b00000000ULL, 0xa08b400000008001ULL, 0x00000053531eeeeeULL,
         0x0000000000000000ULL, 0x000000000000003fULL, 0x0000000000000060ULL, 0x0000000000000014ULL,
         0x0000000000000000ULL, 0x0000000000000006ULL, 0x0000000000000000ULL, 0x0000000000000008ULL,
@@ -1049,8 +1049,8 @@ int xglMpeg2Play(XglMovieInfo *info) {
     int status;
     int free;
     int i;
-    unsigned long *packet;
-    unsigned long *env;
+    x1_u64 *packet;
+    x1_u64 *env;
 
     if (info->decodeState >= 5 && info->errorState != 0) {
         return -1;
@@ -1059,7 +1059,7 @@ int xglMpeg2Play(XglMovieInfo *info) {
         return info->missCount ? -1 : 1;
     }
     if (sceMpegGetPicture(&info->mpeg, info->videoBuffer, 896) < 0) {
-        printf(mpegGetPictureFailedMessage);
+        printf(x1_mpegGetPictureFailedMessage);
         return -1;
     }
     info->missCount = 0;
@@ -1079,20 +1079,20 @@ int xglMpeg2Play(XglMovieInfo *info) {
                          info->mpeg.height);
     }
     if (info->mpeg.frameCount == 0) {
-        SsdPlayVagStream(MPEG_AUDIO_VOLUME_MAX, 0, (info->audioSampleRate << 12) / MPEG_AUDIO_BASE_RATE);
+        x1_SsdPlayVagStream(MPEG_AUDIO_VOLUME_MAX, 0, (info->audioSampleRate << 12) / MPEG_AUDIO_BASE_RATE);
         do {
-        } while (SsdGetResultValue(&result) < 0);
+        } while (x1_SsdGetResultValue(&result) < 0);
     }
     free = info->soundWrite - info->soundRead;
     if (free <= 0) {
         free += info->soundBufferSize;
     }
     if (free > MPEG_AUDIO_CHUNK_BYTES) {
-        SsdGetVagStreamStatusStereo();
+        x1_SsdGetVagStreamStatusStereo();
         do {
-        } while (SsdGetResultValue(&status) < 0);
+        } while (x1_SsdGetResultValue(&status) < 0);
         if (status >> 8 != 0) {
-            SsdSetVagStreamDataStereo(0, (int)(info->soundBuffer + info->soundRead), MPEG_AUDIO_CHUNK_BYTES);
+            x1_SsdSetVagStreamDataStereo(0, (int)(info->soundBuffer + info->soundRead), MPEG_AUDIO_CHUNK_BYTES);
             info->soundRead = (info->soundRead + MPEG_AUDIO_CHUNK_BYTES) % info->soundBufferSize;
         }
     }
@@ -1101,30 +1101,30 @@ int xglMpeg2Play(XglMovieInfo *info) {
     }
     sceGsSyncPath(0, 0);
     packet = UNCACHED(info->mpegBuffer);
-    packet[4] = ((unsigned long)sRender.bufferBase0 << 37) | MOVIE_BITBLTBUF_DBW_512;
-    xglDmaDirectSrcChain(XGL_DMA_CHANNEL_GIF, (unsigned int)info->mpegBuffer);
+    packet[4] = ((x1_u64)x1_sRender.bufferBase0 << 37) | MOVIE_BITBLTBUF_DBW_512;
+    x1_xglDmaDirectSrcChain(XGL_DMA_CHANNEL_GIF, (unsigned int)info->mpegBuffer);
     sceGsSyncPath(0, 0);
     env = TestEnv;
-    env[8] = (0x24020000 | sRender.bufferBase0 << 5) | 0x2000000640000000;
-    nmlModelDirectSend(5, env, 12);
+    env[8] = (0x24020000 | x1_sRender.bufferBase0 << 5) | 0x2000000640000000;
+    x1_nmlModelDirectSend(5, env, 12);
     return 0;
 }
 
 /* Tears down the MPEG decoder, the sound stream and the CD stream. */
-int xglMpeg2Close(XglMovieInfo *info) {
+int x1_xglMpeg2Close(XglMovieInfo *info) {
     XglMpegState *mpegHandle;
     int value;
 
     mpegHandle = &info->mpeg;
     sceMpegReset(mpegHandle);
     sceMpegDelete(mpegHandle);
-    SsdStopVagStream(0);
+    x1_SsdStopVagStream(0);
     do {
-    } while (SsdGetResultValue(&value) < 0);
-    SsdDisposeVagStream();
+    } while (x1_SsdGetResultValue(&value) < 0);
+    x1_SsdDisposeVagStream();
     do {
-    } while (SsdGetResultValue(&value) < 0);
-    xglCdStreamClose((CdStreamParam *)info);
+    } while (x1_SsdGetResultValue(&value) < 0);
+    x1_xglCdStreamClose((CdStreamParam *)info);
     return 0;
 }
 
@@ -1132,7 +1132,7 @@ int xglMpeg2Close(XglMovieInfo *info) {
  * Lays out the movie buffers in arena, each 64-byte aligned, with the CD
  * stream ring of ring_size bytes last. Returns the aligned end of that ring.
  */
-void *xglMpeg2InfoInit2(void *info, void *arena, int ring_size) {
+void *x1_xglMpeg2InfoInit2(void *info, void *arena, int ring_size) {
     XglMovieInfo *movie;
     unsigned char *next;
 
@@ -1157,23 +1157,23 @@ void *xglMpeg2InfoInit2(void *info, void *arena, int ring_size) {
     movie->dmaRead = 0;
     movie->soundWrite = 0;
     movie->soundRead = 0;
-    xglCdStreamParamInit((struct CdStreamParam *)movie);
+    x1_xglCdStreamParamInit((struct CdStreamParam *)movie);
     movie->ringBuffer = next;
     movie->ringCapacity = ring_size;
     return (void *)(((unsigned int)next + ring_size + 0x3F) & ~0x3F);
 }
 
-void xglMpeg2InfoInit(void *info, void *arena) {
-    xglMpeg2InfoInit2(info, arena, MPEG_RING_BUFFER_SIZE);
+void x1_xglMpeg2InfoInit(void *info, void *arena) {
+    x1_xglMpeg2InfoInit2(info, arena, MPEG_RING_BUFFER_SIZE);
 }
 
-int xglMovieInit(void) {
+int x1_xglMovieInit(void) {
     return sceIpuInit();
 }
 
 /* Defined here, not with the data above: moving it before the functions that use it changes the original code or data
  * order. */
-const char frameDropMessage[16] = "frame drop\n";
+const char x1_frameDropMessage[16] = "frame drop\n";
 
-const char mpegGetPictureFailedMessage[] = {'s', 'c', 'e', 'M', 'p', 'e', 'g', 'G', 'e', 't', 'P', 'i', 'c',
+const char x1_mpegGetPictureFailedMessage[] = {'s', 'c', 'e', 'M', 'p', 'e', 'g', 'G', 'e', 't', 'P', 'i', 'c',
                                             't', 'u', 'r', 'e', ' ', 'f', 'a', 'i', 'l', 'e', 'd', 10,  0};

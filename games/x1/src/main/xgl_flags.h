@@ -17,12 +17,12 @@ union XglPackedFlagWindow {
     unsigned char bytes[8];
 };
 
-int xglFlagsGet(int bit_offset, int bit_count);
-int xglFlagsGet2(int bit_offset);
-int xglFlagsGet4(int bit_offset);
-int xglFlagsGet8(int bit_offset);
-int xglFlagsGet16(int bit_offset);
-int xglFlagsGet32(int bit_offset);
-unsigned long long xglFlagsGet64(int bit_offset);
+int x1_xglFlagsGet(int bit_offset, int bit_count);
+int x1_xglFlagsGet2(int bit_offset);
+int x1_xglFlagsGet4(int bit_offset);
+int x1_xglFlagsGet8(int bit_offset);
+int x1_xglFlagsGet16(int bit_offset);
+int x1_xglFlagsGet32(int bit_offset);
+unsigned long long x1_xglFlagsGet64(int bit_offset);
 
 #endif /* SRC_MAIN_XGL_FLAGS_H */

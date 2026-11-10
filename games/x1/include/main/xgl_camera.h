@@ -4,7 +4,7 @@
 #include "shared.h"
 
 /* Functions and data used by other translation units. */
-void xglCameraInit(StudioCamera *camera);
-void xglCameraMove(StudioCamera *camera);
+void x1_xglCameraInit(StudioCamera *camera);
+void x1_xglCameraMove(StudioCamera *camera);
 
 #endif /* INCLUDE_MAIN_XGL_CAMERA_H */

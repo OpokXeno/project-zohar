@@ -3,7 +3,7 @@
 
 #include "shared.h"
 
-XglTaskPrefix *xglTaskEntryNext(XglTaskScheduler *scheduler, int (*callback)(XglTaskPrefix *task),
+XglTaskPrefix *x1_xglTaskEntryNext(XglTaskScheduler *scheduler, int (*callback)(XglTaskPrefix *task),
                                 XglTaskPrefix *entry);
 
 /*
@@ -12,18 +12,18 @@ XglTaskPrefix *xglTaskEntryNext(XglTaskScheduler *scheduler, int (*callback)(Xgl
  * task is visited on the next execution pass.  A different task that has not
  * yet been visited can be removed later in the same pass.
  */
-int xglTaskWaitRemove(XglTaskPrefix *task);
+int x1_xglTaskWaitRemove(XglTaskPrefix *task);
 
 /* Returns the address just past the caller-allocated task pool. */
-void *xglTaskInitial(void *manager, int capacity, int flags);
+void *x1_xglTaskInitial(void *manager, int capacity, int flags);
 
 /*
  * next_to_visit is the cursor the scheduler advances during callbacks, rather
  * than the task whose callback is currently running.
  */
-void xglTaskExecute(XglTaskScheduler *scheduler);
+void x1_xglTaskExecute(XglTaskScheduler *scheduler);
 
 /* Functions and data used by other translation units. */
-int xglTaskRemove(XglTaskPrefix *task);
+int x1_xglTaskRemove(XglTaskPrefix *task);
 
 #endif /* INCLUDE_MAIN_XGL_TASK_H */

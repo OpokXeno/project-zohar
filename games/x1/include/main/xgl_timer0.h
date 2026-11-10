@@ -3,6 +3,6 @@
 
 #include "shared.h"
 
-int xglArxExtract(u32 *dest, u32 *src);
+int x1_xglArxExtract(u32 *dest, u32 *src);
 
 #endif /* INCLUDE_MAIN_XGL_TIMER0_H */

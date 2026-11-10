@@ -143,143 +143,143 @@ typedef struct SrsBattlePrm {
     unsigned char unmodeled_30[4];
 } SrsBattlePrm;
 
-extern char sefBoss033Name[];
-extern char sefBoss032Name[];
-extern char sefBoss031Name[];
-extern char sefBoss030Name[];
-extern char sefBoss029Name[];
-extern char sefBoss028Name[];
-extern char sefBoss027Name[];
-extern char sefBoss026Name[];
-extern char sefBoss025Name[];
-extern char sefBoss024Name[];
-extern char sefBoss023Name[];
-extern char sefBoss022Name[];
-extern char sefBoss021Name[];
-extern char sefBoss020Name[];
-extern char sefBoss019Name[];
-extern char sefBoss018Name[];
-extern char sefBoss017Name[];
-extern char sefBoss016Name[];
-extern char sefBoss015Name[];
-extern char sefBoss014Name[];
-extern char sefBoss013Name[];
-extern char sefBoss012Name[];
-extern char sefBoss011Name[];
-extern char sefBoss010Name[];
-extern char sefBoss009Name[];
-extern char sefBoss008Name[];
-extern char sefBoss007Name[];
-extern char sefBoss006Name[];
-extern char sefBoss005Name[];
-extern char sefBoss004Name[];
-extern char sefBoss003Name[];
-extern char sefBoss002Name[];
-extern char sefBoss001Name[];
-extern char sefUtso007Name[];
-extern char sefUtso006Name[];
-extern char sefUtso005Name[];
-extern char sefUtso004Name[];
-extern char sefUtso003Name[];
-extern char sefUtso002Name[];
-extern char sefUtso001Name[];
-extern char sefUtro007Name[];
-extern char sefUtro006Name[];
-extern char sefUtro005Name[];
-extern char sefUtro004Name[];
-extern char sefUtro003Name[];
-extern char sefUtro002Name[];
-extern char sefUtro001Name[];
-extern char sefUtre006Name[];
-extern char sefUtre005Name[];
-extern char sefUtre004Name[];
-extern char sefUtre003Name[];
-extern char sefUtre002Name[];
-extern char sefUtre001Name[];
-extern char sefUtma014Name[];
-extern char sefUtma013Name[];
-extern char sefUtma012Name[];
-extern char sefUtma011Name[];
-extern char sefUtma010Name[];
-extern char sefUtma009Name[];
-extern char sefUtma008Name[];
-extern char sefUtma007Name[];
-extern char sefUtma006Name[];
-extern char sefUtma005Name[];
-extern char sefUtma004Name[];
-extern char sefUtma003Name[];
-extern char sefUtma002Name[];
-extern char sefUtma001Name[];
-extern char sefFeso004Name[];
-extern char sefFeso003Name[];
-extern char sefFeso002Name[];
-extern char sefFeso001Name[];
-extern char sefFero001Name[];
-extern char sefFere003Name[];
-extern char sefFere002Name[];
-extern char sefFere001Name[];
-extern char sefFema006Name[];
-extern char sefFema005Name[];
-extern char sefFema004Name[];
-extern char sefFema003Name[];
-extern char sefFema002Name[];
-extern char sefFema001Name[];
-extern char sefGuno114Name[];
-extern char sefGuno025Name[];
-extern char sefGuno024Name[];
-extern char sefGuno023Name[];
-extern char sefGuno022Name[];
-extern char sefGuno021Name[];
-extern char sefGuno020Name[];
-extern char sefGuno019Name[];
-extern char sefGuno018Name[];
-extern char sefGuno017Name[];
-extern char sefGuno016Name[];
-extern char sefGuno015Name[];
-extern char sefGuno014Name[];
-extern char sefGuno013Name[];
-extern char sefGuno012Name[];
-extern char sefGuno011Name[];
-extern char sefGuno010Name[];
-extern char sefGuno009Name[];
-extern char sefGuno008Name[];
-extern char sefGuno007Name[];
-extern char sefGuno006Name[];
-extern char sefGuno005Name[];
-extern char sefGuno004Name[];
-extern char sefGuno003Name[];
-extern char sefGuno002Name[];
-extern char sefGuno001Name[];
-extern char sefCatherinName[];
-extern char cfDefaultEffectName[];
-extern char defaultEffectName[];
-extern char chaosEffectName[];
-extern char kosmosEffectName[];
-extern char shionEffectName[];
-extern char shitanEffectName[];
-extern char ziggyEffectName[];
-extern char momoEffectName[];
-extern char jrEffectName[];
-extern char ceciliaEffectName[];
-extern char virgilEffectName[];
-extern char maryEffectName[];
-extern char shelleyEffectName[];
-extern char emptyEffectName[];
-extern char _loadEsdData[SRS_ESD_TABLE_SIZE];
-extern char *_loadComboData[SRS_COMBO_DATA_COUNT];
-extern char *_loadCfCommonData;
+extern char x1_sefBoss033Name[];
+extern char x1_sefBoss032Name[];
+extern char x1_sefBoss031Name[];
+extern char x1_sefBoss030Name[];
+extern char x1_sefBoss029Name[];
+extern char x1_sefBoss028Name[];
+extern char x1_sefBoss027Name[];
+extern char x1_sefBoss026Name[];
+extern char x1_sefBoss025Name[];
+extern char x1_sefBoss024Name[];
+extern char x1_sefBoss023Name[];
+extern char x1_sefBoss022Name[];
+extern char x1_sefBoss021Name[];
+extern char x1_sefBoss020Name[];
+extern char x1_sefBoss019Name[];
+extern char x1_sefBoss018Name[];
+extern char x1_sefBoss017Name[];
+extern char x1_sefBoss016Name[];
+extern char x1_sefBoss015Name[];
+extern char x1_sefBoss014Name[];
+extern char x1_sefBoss013Name[];
+extern char x1_sefBoss012Name[];
+extern char x1_sefBoss011Name[];
+extern char x1_sefBoss010Name[];
+extern char x1_sefBoss009Name[];
+extern char x1_sefBoss008Name[];
+extern char x1_sefBoss007Name[];
+extern char x1_sefBoss006Name[];
+extern char x1_sefBoss005Name[];
+extern char x1_sefBoss004Name[];
+extern char x1_sefBoss003Name[];
+extern char x1_sefBoss002Name[];
+extern char x1_sefBoss001Name[];
+extern char x1_sefUtso007Name[];
+extern char x1_sefUtso006Name[];
+extern char x1_sefUtso005Name[];
+extern char x1_sefUtso004Name[];
+extern char x1_sefUtso003Name[];
+extern char x1_sefUtso002Name[];
+extern char x1_sefUtso001Name[];
+extern char x1_sefUtro007Name[];
+extern char x1_sefUtro006Name[];
+extern char x1_sefUtro005Name[];
+extern char x1_sefUtro004Name[];
+extern char x1_sefUtro003Name[];
+extern char x1_sefUtro002Name[];
+extern char x1_sefUtro001Name[];
+extern char x1_sefUtre006Name[];
+extern char x1_sefUtre005Name[];
+extern char x1_sefUtre004Name[];
+extern char x1_sefUtre003Name[];
+extern char x1_sefUtre002Name[];
+extern char x1_sefUtre001Name[];
+extern char x1_sefUtma014Name[];
+extern char x1_sefUtma013Name[];
+extern char x1_sefUtma012Name[];
+extern char x1_sefUtma011Name[];
+extern char x1_sefUtma010Name[];
+extern char x1_sefUtma009Name[];
+extern char x1_sefUtma008Name[];
+extern char x1_sefUtma007Name[];
+extern char x1_sefUtma006Name[];
+extern char x1_sefUtma005Name[];
+extern char x1_sefUtma004Name[];
+extern char x1_sefUtma003Name[];
+extern char x1_sefUtma002Name[];
+extern char x1_sefUtma001Name[];
+extern char x1_sefFeso004Name[];
+extern char x1_sefFeso003Name[];
+extern char x1_sefFeso002Name[];
+extern char x1_sefFeso001Name[];
+extern char x1_sefFero001Name[];
+extern char x1_sefFere003Name[];
+extern char x1_sefFere002Name[];
+extern char x1_sefFere001Name[];
+extern char x1_sefFema006Name[];
+extern char x1_sefFema005Name[];
+extern char x1_sefFema004Name[];
+extern char x1_sefFema003Name[];
+extern char x1_sefFema002Name[];
+extern char x1_sefFema001Name[];
+extern char x1_sefGuno114Name[];
+extern char x1_sefGuno025Name[];
+extern char x1_sefGuno024Name[];
+extern char x1_sefGuno023Name[];
+extern char x1_sefGuno022Name[];
+extern char x1_sefGuno021Name[];
+extern char x1_sefGuno020Name[];
+extern char x1_sefGuno019Name[];
+extern char x1_sefGuno018Name[];
+extern char x1_sefGuno017Name[];
+extern char x1_sefGuno016Name[];
+extern char x1_sefGuno015Name[];
+extern char x1_sefGuno014Name[];
+extern char x1_sefGuno013Name[];
+extern char x1_sefGuno012Name[];
+extern char x1_sefGuno011Name[];
+extern char x1_sefGuno010Name[];
+extern char x1_sefGuno009Name[];
+extern char x1_sefGuno008Name[];
+extern char x1_sefGuno007Name[];
+extern char x1_sefGuno006Name[];
+extern char x1_sefGuno005Name[];
+extern char x1_sefGuno004Name[];
+extern char x1_sefGuno003Name[];
+extern char x1_sefGuno002Name[];
+extern char x1_sefGuno001Name[];
+extern char x1_sefCatherinName[];
+extern char x1_cfDefaultEffectName[];
+extern char x1_defaultEffectName[];
+extern char x1_chaosEffectName[];
+extern char x1_kosmosEffectName[];
+extern char x1_shionEffectName[];
+extern char x1_shitanEffectName[];
+extern char x1_ziggyEffectName[];
+extern char x1_momoEffectName[];
+extern char x1_jrEffectName[];
+extern char x1_ceciliaEffectName[];
+extern char x1_virgilEffectName[];
+extern char x1_maryEffectName[];
+extern char x1_shelleyEffectName[];
+extern char x1_emptyEffectName[];
+extern char x1__loadEsdData[SRS_ESD_TABLE_SIZE];
+extern char *x1__loadComboData[SRS_COMBO_DATA_COUNT];
+extern char *x1__loadCfCommonData;
 
 extern char *strcpy(char *destination, const char *source);
-extern int srsGetWeaponEffectIdx(int effectNo);
-extern void sresDataMapping(void);
+extern int x1_srsGetWeaponEffectIdx(int effectNo);
+extern void x1_sresDataMapping(void);
 /*
  * svAddImageMapper takes the address of a chunk list; svAnalyzeChunk walks it
  * from its first entry, which is the only one these two loaders fill.
  */
-extern void svAddImageMapper(int type, int width, void *chunk, int height);
+extern void x1_svAddImageMapper(int type, int width, void *chunk, int height);
 
-extern void smFree(void *block);
-extern void svDeleteImageMapper(int type);
+extern void x1_smFree(void *block);
+extern void x1_svDeleteImageMapper(int type);
 extern int strcmp(const char *s1, const char *s2);
 extern char *strcat(char *destination, const char *source);
 extern int sceOpen(const char *path, int flags, ...);
@@ -287,7 +287,7 @@ extern int sceLseek(int descriptor, int offset, int whence);
 extern int sceRead(int descriptor, void *buffer, int bytes);
 extern int sceClose(int descriptor);
 extern int func_00A103C8(const char *path, void *buffer);
-extern void srsCdReadCallback(int code);
+extern void x1_srsCdReadCallback(int code);
 extern void *memcpy(void *destination, const void *source, unsigned int count);
 
 /* JP: #### ＣＦエフェクトメモリが足りません!!
@@ -312,56 +312,56 @@ static SrsChrEfTblEntry _srsChrEfTbl[SRS_CHR_EF_ROWS];
 
 static SrsChrEfTbl2Entry _srsChrEfTbl2[SRS_CHR_EF2_ROWS];
 
-const void *_loadCommonData[1] = {defaultEffectName};
+const void *x1__loadCommonData[1] = {x1_defaultEffectName};
 
-char defaultEffectName[8] = "default";
+char x1_defaultEffectName[8] = "default";
 
-char *_loadCfCommonData = cfDefaultEffectName;
+char *x1__loadCfCommonData = x1_cfDefaultEffectName;
 
-char cfDefaultEffectName[8] = "cf_def";
+char x1_cfDefaultEffectName[8] = "cf_def";
 
-char emptyEffectName[8] = "";
+char x1_emptyEffectName[8] = "";
 
-char shelleyEffectName[8] = "shelley";
+char x1_shelleyEffectName[8] = "shelley";
 
-char maryEffectName[8] = "mary";
+char x1_maryEffectName[8] = "mary";
 
-char virgilEffectName[8] = "virgil";
+char x1_virgilEffectName[8] = "virgil";
 
-char ceciliaEffectName[8] = "cecilia";
+char x1_ceciliaEffectName[8] = "cecilia";
 
-char jrEffectName[8] = "jr";
+char x1_jrEffectName[8] = "jr";
 
-char momoEffectName[8] = "momo";
+char x1_momoEffectName[8] = "momo";
 
-char ziggyEffectName[8] = "ziggy";
+char x1_ziggyEffectName[8] = "ziggy";
 
-char shitanEffectName[8] = "shitan";
+char x1_shitanEffectName[8] = "shitan";
 
-char shionEffectName[8] = "shion";
+char x1_shionEffectName[8] = "shion";
 
-char kosmosEffectName[8] = "kosmos";
+char x1_kosmosEffectName[8] = "kosmos";
 
-char chaosEffectName[8] = "chaos";
+char x1_chaosEffectName[8] = "chaos";
 
 /* Directory prefix that srsMakeFileName appends after the host and USB roots. */
 static char srsViewPath[SRS_PATH_LENGTH] = {0};
 
 /* 0x30C-byte table of 195 pointer-sized slots. */
-char *_loadComboData[SRS_COMBO_DATA_COUNT] = {
-    defaultEffectName,
-    chaosEffectName,
-    kosmosEffectName,
-    shionEffectName,
-    shitanEffectName,
-    ziggyEffectName,
-    momoEffectName,
-    jrEffectName,
-    ceciliaEffectName,
-    sefCatherinName,
-    virgilEffectName,
-    maryEffectName,
-    shelleyEffectName,
+char *x1__loadComboData[SRS_COMBO_DATA_COUNT] = {
+    x1_defaultEffectName,
+    x1_chaosEffectName,
+    x1_kosmosEffectName,
+    x1_shionEffectName,
+    x1_shitanEffectName,
+    x1_ziggyEffectName,
+    x1_momoEffectName,
+    x1_jrEffectName,
+    x1_ceciliaEffectName,
+    x1_sefCatherinName,
+    x1_virgilEffectName,
+    x1_maryEffectName,
+    x1_shelleyEffectName,
     0,
     0,
     0,
@@ -382,91 +382,91 @@ char *_loadComboData[SRS_COMBO_DATA_COUNT] = {
     0,
     0,
     0,
-    sefGuno001Name,
-    sefGuno001Name,
-    sefGuno002Name,
-    sefGuno003Name,
-    sefGuno004Name,
-    sefGuno005Name,
-    sefGuno006Name,
-    sefGuno007Name,
-    sefGuno008Name,
-    sefGuno009Name,
-    sefGuno010Name,
-    sefGuno011Name,
-    sefGuno012Name,
-    sefGuno013Name,
-    sefGuno014Name,
-    sefGuno015Name,
-    sefGuno016Name,
-    sefGuno017Name,
-    sefGuno018Name,
-    sefGuno019Name,
-    sefGuno020Name,
-    sefGuno021Name,
-    sefGuno022Name,
-    sefGuno023Name,
-    sefGuno024Name,
-    sefGuno025Name,
-    sefGuno001Name,
-    sefGuno002Name,
-    sefGuno003Name,
-    sefGuno114Name,
-    sefFema001Name,
-    sefFema002Name,
-    sefFema003Name,
-    sefFema004Name,
-    sefFema005Name,
-    sefFema006Name,
-    sefFere001Name,
-    sefFere002Name,
-    sefFere003Name,
-    sefFero001Name,
-    sefFeso001Name,
-    sefFeso002Name,
-    sefFeso003Name,
-    sefFeso004Name,
-    sefUtma001Name,
-    sefUtma002Name,
-    sefUtma003Name,
-    sefUtma004Name,
-    sefUtma005Name,
-    sefUtma006Name,
-    sefUtma007Name,
-    sefUtma008Name,
-    sefUtma009Name,
-    sefUtma010Name,
-    sefUtma011Name,
-    sefUtma012Name,
-    sefUtma013Name,
-    sefUtma014Name,
-    sefUtre001Name,
-    sefUtre002Name,
-    sefUtre003Name,
-    sefUtre004Name,
-    sefUtre005Name,
-    sefUtre006Name,
-    sefUtro001Name,
-    sefUtro002Name,
-    sefUtro003Name,
-    sefUtro004Name,
-    sefUtro005Name,
-    sefUtro006Name,
-    sefUtro007Name,
-    sefUtso001Name,
-    sefUtso002Name,
-    sefUtso003Name,
-    sefUtso004Name,
-    sefUtso005Name,
-    sefUtso006Name,
-    sefUtso007Name,
-    sefUtma002Name,
-    sefUtma002Name,
-    sefUtma006Name,
-    sefGuno006Name,
-    sefFema001Name,
-    sefFeso001Name,
-    sefFeso002Name,
+    x1_sefGuno001Name,
+    x1_sefGuno001Name,
+    x1_sefGuno002Name,
+    x1_sefGuno003Name,
+    x1_sefGuno004Name,
+    x1_sefGuno005Name,
+    x1_sefGuno006Name,
+    x1_sefGuno007Name,
+    x1_sefGuno008Name,
+    x1_sefGuno009Name,
+    x1_sefGuno010Name,
+    x1_sefGuno011Name,
+    x1_sefGuno012Name,
+    x1_sefGuno013Name,
+    x1_sefGuno014Name,
+    x1_sefGuno015Name,
+    x1_sefGuno016Name,
+    x1_sefGuno017Name,
+    x1_sefGuno018Name,
+    x1_sefGuno019Name,
+    x1_sefGuno020Name,
+    x1_sefGuno021Name,
+    x1_sefGuno022Name,
+    x1_sefGuno023Name,
+    x1_sefGuno024Name,
+    x1_sefGuno025Name,
+    x1_sefGuno001Name,
+    x1_sefGuno002Name,
+    x1_sefGuno003Name,
+    x1_sefGuno114Name,
+    x1_sefFema001Name,
+    x1_sefFema002Name,
+    x1_sefFema003Name,
+    x1_sefFema004Name,
+    x1_sefFema005Name,
+    x1_sefFema006Name,
+    x1_sefFere001Name,
+    x1_sefFere002Name,
+    x1_sefFere003Name,
+    x1_sefFero001Name,
+    x1_sefFeso001Name,
+    x1_sefFeso002Name,
+    x1_sefFeso003Name,
+    x1_sefFeso004Name,
+    x1_sefUtma001Name,
+    x1_sefUtma002Name,
+    x1_sefUtma003Name,
+    x1_sefUtma004Name,
+    x1_sefUtma005Name,
+    x1_sefUtma006Name,
+    x1_sefUtma007Name,
+    x1_sefUtma008Name,
+    x1_sefUtma009Name,
+    x1_sefUtma010Name,
+    x1_sefUtma011Name,
+    x1_sefUtma012Name,
+    x1_sefUtma013Name,
+    x1_sefUtma014Name,
+    x1_sefUtre001Name,
+    x1_sefUtre002Name,
+    x1_sefUtre003Name,
+    x1_sefUtre004Name,
+    x1_sefUtre005Name,
+    x1_sefUtre006Name,
+    x1_sefUtro001Name,
+    x1_sefUtro002Name,
+    x1_sefUtro003Name,
+    x1_sefUtro004Name,
+    x1_sefUtro005Name,
+    x1_sefUtro006Name,
+    x1_sefUtro007Name,
+    x1_sefUtso001Name,
+    x1_sefUtso002Name,
+    x1_sefUtso003Name,
+    x1_sefUtso004Name,
+    x1_sefUtso005Name,
+    x1_sefUtso006Name,
+    x1_sefUtso007Name,
+    x1_sefUtma002Name,
+    x1_sefUtma002Name,
+    x1_sefUtma006Name,
+    x1_sefGuno006Name,
+    x1_sefFema001Name,
+    x1_sefFeso001Name,
+    x1_sefFeso002Name,
     0,
     0,
     0,
@@ -495,55 +495,55 @@ char *_loadComboData[SRS_COMBO_DATA_COUNT] = {
     0,
     0,
     0,
-    sefFeso001Name,
-    sefFeso001Name,
-    sefFeso001Name,
-    sefFeso001Name,
-    sefFeso001Name,
-    sefBoss001Name,
-    sefBoss002Name,
-    sefBoss003Name,
-    sefBoss004Name,
-    sefBoss005Name,
-    sefBoss006Name,
-    sefBoss007Name,
-    sefBoss008Name,
-    sefBoss009Name,
-    sefBoss010Name,
-    sefBoss011Name,
-    sefBoss012Name,
-    sefBoss013Name,
-    sefBoss014Name,
-    sefBoss015Name,
-    sefBoss016Name,
-    sefBoss017Name,
-    sefBoss018Name,
-    sefBoss019Name,
-    sefBoss020Name,
-    sefBoss021Name,
-    sefBoss022Name,
-    sefBoss023Name,
-    sefBoss024Name,
-    sefBoss025Name,
-    sefBoss026Name,
-    sefBoss027Name,
-    sefBoss028Name,
-    sefBoss029Name,
-    sefBoss030Name,
-    sefBoss031Name,
-    sefBoss032Name,
-    sefBoss033Name,
-    sefBoss003Name,
-    sefBoss004Name,
-    sefBoss020Name,
-    emptyEffectName,
-    emptyEffectName,
-    emptyEffectName,
-    emptyEffectName,
-    emptyEffectName,
-    emptyEffectName,
-    emptyEffectName,
-    emptyEffectName,
+    x1_sefFeso001Name,
+    x1_sefFeso001Name,
+    x1_sefFeso001Name,
+    x1_sefFeso001Name,
+    x1_sefFeso001Name,
+    x1_sefBoss001Name,
+    x1_sefBoss002Name,
+    x1_sefBoss003Name,
+    x1_sefBoss004Name,
+    x1_sefBoss005Name,
+    x1_sefBoss006Name,
+    x1_sefBoss007Name,
+    x1_sefBoss008Name,
+    x1_sefBoss009Name,
+    x1_sefBoss010Name,
+    x1_sefBoss011Name,
+    x1_sefBoss012Name,
+    x1_sefBoss013Name,
+    x1_sefBoss014Name,
+    x1_sefBoss015Name,
+    x1_sefBoss016Name,
+    x1_sefBoss017Name,
+    x1_sefBoss018Name,
+    x1_sefBoss019Name,
+    x1_sefBoss020Name,
+    x1_sefBoss021Name,
+    x1_sefBoss022Name,
+    x1_sefBoss023Name,
+    x1_sefBoss024Name,
+    x1_sefBoss025Name,
+    x1_sefBoss026Name,
+    x1_sefBoss027Name,
+    x1_sefBoss028Name,
+    x1_sefBoss029Name,
+    x1_sefBoss030Name,
+    x1_sefBoss031Name,
+    x1_sefBoss032Name,
+    x1_sefBoss033Name,
+    x1_sefBoss003Name,
+    x1_sefBoss004Name,
+    x1_sefBoss020Name,
+    x1_emptyEffectName,
+    x1_emptyEffectName,
+    x1_emptyEffectName,
+    x1_emptyEffectName,
+    x1_emptyEffectName,
+    x1_emptyEffectName,
+    x1_emptyEffectName,
+    x1_emptyEffectName,
 };
 
 static signed char _srsEffect2IndexTbl[SRS_EFFECT2_INDEX_ROWS] = {
@@ -624,16 +624,16 @@ static WeaponTblEntry _weaponTbl[SRS_WEAPON_ROWS] = {
     {109, 2859, 2859, 2860},
 };
 
-SrsMemRes _srsMemRes = {0};
+SrsMemRes x1__srsMemRes = {0};
 
 /* 0xC800-byte effect-name table. */
-char _loadEsdData[SRS_ESD_TABLE_SIZE] = {0};
+char x1__loadEsdData[SRS_ESD_TABLE_SIZE] = {0};
 
 /*
  * Returns the offset, in effect numbers, between an effect number and the
  * number whose .esd entry it shares (0 when it has no shared entry).
  */
-int srsGetEffect2Idx(int effectNo) {
+int x1_srsGetEffect2Idx(int effectNo) {
     int idx;
 
     if ((unsigned int)(effectNo - SRS_EFFECT2_INDEX_FIRST) < SRS_EFFECT2_INDEX_ROWS) {
@@ -657,28 +657,28 @@ int srsGetEffect2Idx(int effectNo) {
 }
 
 /* Returns the .esd name entry for an effect number, or 0 when it is out of range. */
-char *srsGetEsdData(int index) {
+char *x1_srsGetEsdData(int index) {
     int idx;
 
     if ((unsigned int)index >= SRS_EFFECT_NO_COUNT) {
         return 0;
     }
-    idx = srsGetEffect2Idx(index);
-    return _loadEsdData + (index - idx) * SRS_ESD_ENTRY_SIZE;
+    idx = x1_srsGetEffect2Idx(index);
+    return x1__loadEsdData + (index - idx) * SRS_ESD_ENTRY_SIZE;
 }
 
-char *srsGetEsdData2(int effectNo) {
+char *x1_srsGetEsdData2(int effectNo) {
     if ((unsigned int)effectNo >= SRS_EFFECT_NO_COUNT) {
         return 0;
     }
-    return _loadEsdData + effectNo * SRS_ESD_ENTRY_SIZE;
+    return x1__loadEsdData + effectNo * SRS_ESD_ENTRY_SIZE;
 }
 
-char *sefGetEffectName(int effectNo) {
+char *x1_sefGetEffectName(int effectNo) {
     if ((unsigned int)effectNo >= SRS_EFFECT_NO_COUNT) {
         return 0;
     }
-    return _loadEsdData + effectNo * SRS_ESD_ENTRY_SIZE;
+    return x1__loadEsdData + effectNo * SRS_ESD_ENTRY_SIZE;
 }
 
 /*
@@ -686,7 +686,7 @@ char *sefGetEffectName(int effectNo) {
  * in *charNo and *effectType. Returns the name data to load for the effect,
  * or 0 when there is none.
  */
-char *srsAnalyzeEftNo(int effectNo, int *charNo, int *effectType) {
+char *x1_srsAnalyzeEftNo(int effectNo, int *charNo, int *effectType) {
     int i;
     char *result;
     SrsChrEfTbl2Entry *entry;
@@ -712,7 +712,7 @@ char *srsAnalyzeEftNo(int effectNo, int *charNo, int *effectType) {
         return 0;
     }
     if ((unsigned int)(effectNo - SRS_EFFECT_CF_COMMON_FIRST) < SRS_EFFECT_CF_COMMON_COUNT) {
-        result = _loadCfCommonData;
+        result = x1__loadCfCommonData;
         *effectType = SRS_RES_CF_IMAGE;
         return result;
     }
@@ -742,7 +742,7 @@ char *srsAnalyzeEftNo(int effectNo, int *charNo, int *effectType) {
         if (effectNo >= _srsChrEfTbl[i].comboMin && effectNo <= _srsChrEfTbl[i].comboMax) {
             *charNo = _srsChrEfTbl[i].charNo;
             *effectType = SRS_RES_WEAPON;
-            return _loadComboData[*charNo];
+            return x1__loadComboData[*charNo];
         }
         if (effectNo >= _srsChrEfTbl[i].firstMin && effectNo <= _srsChrEfTbl[i].firstMax) {
             *charNo = _srsChrEfTbl[i].charNo;
@@ -757,7 +757,7 @@ char *srsAnalyzeEftNo(int effectNo, int *charNo, int *effectType) {
         if (effectNo >= _srsChrEfTbl[i].alternateMin && effectNo <= _srsChrEfTbl[i].alternateMax) {
             *charNo = _srsChrEfTbl[i].charNo;
             *effectType = SRS_RES_WEAPON;
-            return _loadComboData[*charNo];
+            return x1__loadComboData[*charNo];
         }
     }
     entry = _srsChrEfTbl2;
@@ -768,11 +768,11 @@ char *srsAnalyzeEftNo(int effectNo, int *charNo, int *effectType) {
             *charNo = rangeMax[-2];
             if (*charNo < SRS_CHAR_BOSS_FIRST) {
                 *effectType = SRS_RES_COMBO;
-                return _loadComboData[*charNo];
+                return x1__loadComboData[*charNo];
             }
             if (effectNo >= 2680) {
                 *effectType = SRS_RES_COMBO;
-                return _loadComboData[*charNo];
+                return x1__loadComboData[*charNo];
             }
             *effectType = SRS_RES_BATTLE_IMAGE;
             return 0;
@@ -782,7 +782,7 @@ char *srsAnalyzeEftNo(int effectNo, int *charNo, int *effectType) {
 }
 
 /* Returns the boss wait effect number for a boss effect number, or 0 when it has no row. */
-short srsGetBossWaitEftNo(int effectNo) {
+short x1_srsGetBossWaitEftNo(int effectNo) {
     int i;
 
     if ((unsigned int)(effectNo - SRS_CHAR_BOSS_FIRST) < SRS_BOSS_WAIT_ROWS) {
@@ -795,15 +795,15 @@ short srsGetBossWaitEftNo(int effectNo) {
     return 0;
 }
 
-void srsSetLoadMode(int load_mode) {
+void x1_srsSetLoadMode(int load_mode) {
     srsLoadMode = load_mode;
 }
 
-int srsGetLoadMode(void) {
+int x1_srsGetLoadMode(void) {
     return srsLoadMode;
 }
 
-void srsSetViewPath(char *path) {
+void x1_srsSetViewPath(char *path) {
     strcpy(srsViewPath, path);
 }
 
@@ -831,7 +831,7 @@ static int srsMakeFileName(char *buffer, const char *fileName) {
     return 1;
 }
 
-void srsChangeSeparator(char *path) {
+void x1_srsChangeSeparator(char *path) {
     int index;
 
     if (path != 0) {
@@ -852,8 +852,8 @@ static int srsGetFileLen(const char *name) {
         return -1;
     }
     if (srsLoadMode == SRS_LOAD_MODE_CD) {
-        srsChangeSeparator(path);
-        size = xglCdGetFileSize(path);
+        x1_srsChangeSeparator(path);
+        size = x1_xglCdGetFileSize(path);
         if (size <= 0) {
             return -1;
         }
@@ -886,13 +886,13 @@ static int fileLoad(void *buffer, const char *name, int mode) {
         return -1;
     }
     if (srsLoadMode == SRS_LOAD_MODE_CD) {
-        srsChangeSeparator(path);
-        size = xglCdGetFileSize(path);
+        x1_srsChangeSeparator(path);
+        size = x1_xglCdGetFileSize(path);
         if (size <= 0) {
             return -1;
         }
         _nRead++;
-        result = xglCdReadFile(path, buffer, mode, (int)srsCdReadCallback);
+        result = x1_xglCdReadFile(path, buffer, mode, (int)x1_srsCdReadCallback);
         if (result > 0 && mode == 0) {
             size = result;
             _nRead--;
@@ -909,34 +909,34 @@ static int fileLoad(void *buffer, const char *name, int mode) {
         sceLseek(descriptor, 0, SRS_SEEK_SET);
         size = sceRead(descriptor, buffer, size);
         sceClose(descriptor);
-        sresDataMapping();
+        x1_sresDataMapping();
     } else if (srsLoadMode == SRS_LOAD_MODE_USB) {
         size = func_00A103C8(path + SRS_USB_PREFIX_LENGTH, buffer);
         if (size > 0) {
-            sresDataMapping();
+            x1_sresDataMapping();
         }
     }
     return size;
 }
 
-char *srsGetEffectData(int index) {
-    return srsGetEsdData(index);
+char *x1_srsGetEffectData(int index) {
+    return x1_srsGetEsdData(index);
 }
 
-char **srsGetComboData(int index) {
+char **x1_srsGetComboData(int index) {
     if (index >= SRS_COMBO_DATA_COUNT) {
         return 0;
     }
-    return (_loadComboData[index] != 0) ? &_loadComboData[index] : 0;
+    return (x1__loadComboData[index] != 0) ? &x1__loadComboData[index] : 0;
 }
 
 /* Returns the "esd/NAME.esd" path for an effect number, or 0 when it has no name. */
-char *srsGetEffectName(int effectNo) {
+char *x1_srsGetEffectName(int effectNo) {
     static char msg[SRS_NAME_LENGTH];
 
     char *name;
 
-    name = srsGetEffectData(effectNo);
+    name = x1_srsGetEffectData(effectNo);
     if (name == 0) {
         return name;
     }
@@ -951,7 +951,7 @@ char *srsGetEffectName(int effectNo) {
  * Returns the _weaponTbl row whose weapon effect IDs include effectNo (effects
  * 2900..2998 are looked up 100 lower), or -1 when no row matches.
  */
-int srsGetWeaponEffectIdx(int effectNo) {
+int x1_srsGetWeaponEffectIdx(int effectNo) {
     int i;
     int no;
 
@@ -970,11 +970,11 @@ int srsGetWeaponEffectIdx(int effectNo) {
     return -1;
 }
 
-short srsEftNoWeaponEffectID(int effectNo) {
+short x1_srsEftNoWeaponEffectID(int effectNo) {
     int index;
     short weaponEffectID;
 
-    index = srsGetWeaponEffectIdx(effectNo);
+    index = x1_srsGetWeaponEffectIdx(effectNo);
     weaponEffectID = 0;
     if (index >= 0) {
         weaponEffectID = _weaponTbl[index].weaponEffectID;
@@ -982,7 +982,7 @@ short srsEftNoWeaponEffectID(int effectNo) {
     return weaponEffectID;
 }
 
-short srsWeapon2EffectID(int weaponID) {
+short x1_srsWeapon2EffectID(int weaponID) {
     int i;
 
     if (weaponID > 0) {
@@ -995,11 +995,11 @@ short srsWeapon2EffectID(int weaponID) {
     return -1;
 }
 
-short srsEftNo2WeaponID(int effectNo) {
+short x1_srsEftNo2WeaponID(int effectNo) {
     int index;
     short weaponID;
 
-    index = srsGetWeaponEffectIdx(effectNo);
+    index = x1_srsGetWeaponEffectIdx(effectNo);
     weaponID = 0;
     if (index >= 0) {
         weaponID = _weaponTbl[index].weaponID;
@@ -1007,12 +1007,12 @@ short srsEftNo2WeaponID(int effectNo) {
     return weaponID;
 }
 
-char *srsGetEffectName2(int effectNo) {
+char *x1_srsGetEffectName2(int effectNo) {
     static char msg[SRS_NAME_LENGTH];
 
     char *name;
 
-    name = srsGetEffectData(effectNo);
+    name = x1_srsGetEffectData(effectNo);
     if (name == 0) {
         return name;
     }
@@ -1026,7 +1026,7 @@ static char *srsGetComboName(int index) {
     char **entry;
     char *value;
 
-    entry = srsGetComboData(index);
+    entry = x1_srsGetComboData(index);
     if (entry == 0) {
         return 0;
     }
@@ -1039,7 +1039,7 @@ static char *srsGetComboName(int index) {
 }
 
 /* Returns the SrsResourceType category for an effect number. */
-int srsGetEffectType(int effectNo) {
+int x1_srsGetEffectType(int effectNo) {
     int effectType;
 
     effectType = SRS_RES_IMAGE;
@@ -1066,16 +1066,16 @@ int srsGetEffectType(int effectNo) {
     return effectType;
 }
 
-void srsInitCdRead(void) {
+void x1_srsInitCdRead(void) {
     _nRead = 0;
 }
 
-int srsLeaveCdRead(void) {
+int x1_srsLeaveCdRead(void) {
     return _nRead;
 }
 
 /* xglCdReadFile completion callback: tracks pending reads and maps the data when none remain. */
-void srsCdReadCallback(int code) {
+void x1_srsCdReadCallback(int code) {
     switch (code) {
     case SRS_CD_READ_COMPLETE:
         _nRead--;
@@ -1083,7 +1083,7 @@ void srsCdReadCallback(int code) {
             _nRead = 0;
         }
         if (_nRead == 0) {
-            sresDataMapping();
+            x1_sresDataMapping();
         }
         break;
     case -1:
@@ -1110,212 +1110,212 @@ void srsCdReadCallback(int code) {
     }
 }
 
-int srsLoadEffectData(void *buffer, int effectNo) {
+int x1_srsLoadEffectData(void *buffer, int effectNo) {
     char *name;
 
-    name = srsGetEffectName(effectNo);
+    name = x1_srsGetEffectName(effectNo);
     if (name == 0) {
         return -1;
     }
     return fileLoad(buffer, name, 1);
 }
 
-void sresInitMemoryRes(void) {
-    memset(&_srsMemRes, 0, sizeof(_srsMemRes));
+void x1_sresInitMemoryRes(void) {
+    memset(&x1__srsMemRes, 0, sizeof(x1__srsMemRes));
 }
 
 /* Loads the common effect image (esp/default.esp) and the effect-name table (seffect.esp) once. */
-void sresLoadCommonMemory(void) {
+void x1_sresLoadCommonMemory(void) {
     SrsMemRes *memRes;
     int size;
     void *chunk[8];
 
-    memRes = &_srsMemRes;
-    if (memRes->image == 0) {
-        memRes->image = smAlloc(SRS_COMMON_IMAGE_SIZE);
-        if (memRes->image != 0) {
-            size = fileLoad(memRes->image, "esp/default.esp", 0);
+    memRes = &x1__srsMemRes;
+    if (memRes->x1_image == 0) {
+        memRes->x1_image = x1_smAlloc(SRS_COMMON_IMAGE_SIZE);
+        if (memRes->x1_image != 0) {
+            size = fileLoad(memRes->x1_image, "esp/default.esp", 0);
             if (size >= 0) {
                 if (size <= SRS_COMMON_IMAGE_SIZE) {
-                    chunk[0] = memRes->image;
-                    svAddImageMapper(SRS_RES_IMAGE, 0, chunk, SRS_MAPPER_HEIGHT_IMAGE);
+                    chunk[0] = memRes->x1_image;
+                    x1_svAddImageMapper(SRS_RES_IMAGE, 0, chunk, SRS_MAPPER_HEIGHT_IMAGE);
                 }
             }
         }
-        memset(_loadEsdData, 0, SRS_ESD_TABLE_SIZE);
-        fileLoad(_loadEsdData, "seffect.esp", 0);
+        memset(x1__loadEsdData, 0, SRS_ESD_TABLE_SIZE);
+        fileLoad(x1__loadEsdData, "seffect.esp", 0);
     }
 }
 
 /* Loads the CF common image (esp/cf_def.esp) once and registers it with the image mapper. */
-void sresLoadCfMemory(void) {
+void x1_sresLoadCfMemory(void) {
     SrsMemRes *memRes;
     int size;
     void *chunk[8];
 
-    memRes = &_srsMemRes;
+    memRes = &x1__srsMemRes;
     if (memRes->cfImage == 0) {
-        memRes->cfImage = smAlloc(SRS_CF_IMAGE_SIZE);
+        memRes->cfImage = x1_smAlloc(SRS_CF_IMAGE_SIZE);
         if (memRes->cfImage != 0) {
             size = fileLoad(memRes->cfImage, "esp/cf_def.esp", 0);
             if (size >= 0) {
                 chunk[0] = memRes->cfImage;
-                svAddImageMapper(SRS_RES_CF_IMAGE, 0, chunk, SRS_MAPPER_HEIGHT_CF_IMAGE);
+                x1_svAddImageMapper(SRS_RES_CF_IMAGE, 0, chunk, SRS_MAPPER_HEIGHT_CF_IMAGE);
             }
         }
     }
 }
 
 /* Frees the weapon or combo image of one reloader slot and removes its image mapper. */
-void sresFreeReloaderMemoryNo(int no) {
+void x1_sresFreeReloaderMemoryNo(int no) {
     if (no < SRS_CHARACTER_SLOTS) {
-        if (_srsMemRes.weaponData[no][0] != 0) {
-            svDeleteImageMapper(no * SRS_WEAPONS_PER_CHARACTER + SRS_RES_WEAPON);
-            smFree(_srsMemRes.weaponData[no][0]);
-            _srsMemRes.weaponData[no][0] = 0;
-            _srsMemRes.weaponData[no][1] = 0;
-            _srsMemRes.weaponData[no][2] = 0;
+        if (x1__srsMemRes.weaponData[no][0] != 0) {
+            x1_svDeleteImageMapper(no * SRS_WEAPONS_PER_CHARACTER + SRS_RES_WEAPON);
+            x1_smFree(x1__srsMemRes.weaponData[no][0]);
+            x1__srsMemRes.weaponData[no][0] = 0;
+            x1__srsMemRes.weaponData[no][1] = 0;
+            x1__srsMemRes.weaponData[no][2] = 0;
         }
     } else {
-        if (_srsMemRes.comboData[no - SRS_CHARACTER_SLOTS] != 0) {
-            svDeleteImageMapper(no + (SRS_RES_COMBO - SRS_CHARACTER_SLOTS));
-            smFree(_srsMemRes.comboData[no - SRS_CHARACTER_SLOTS]);
-            _srsMemRes.comboData[no - SRS_CHARACTER_SLOTS] = 0;
+        if (x1__srsMemRes.comboData[no - SRS_CHARACTER_SLOTS] != 0) {
+            x1_svDeleteImageMapper(no + (SRS_RES_COMBO - SRS_CHARACTER_SLOTS));
+            x1_smFree(x1__srsMemRes.comboData[no - SRS_CHARACTER_SLOTS]);
+            x1__srsMemRes.comboData[no - SRS_CHARACTER_SLOTS] = 0;
         }
     }
 }
 
 /* Frees the reloadable battle, combo, weapon and effect images; the CF image only when freeCf is set. */
-void sresFreeReloaderMemory(int freeCf) {
+void x1_sresFreeReloaderMemory(int freeCf) {
     int i;
     int type;
 
-    if (_srsMemRes.battleImage != 0) {
-        svDeleteImageMapper(SRS_RES_BATTLE_IMAGE);
-        smFree(_srsMemRes.battleImage);
-        _srsMemRes.battleImage = 0;
+    if (x1__srsMemRes.battleImage != 0) {
+        x1_svDeleteImageMapper(SRS_RES_BATTLE_IMAGE);
+        x1_smFree(x1__srsMemRes.battleImage);
+        x1__srsMemRes.battleImage = 0;
     }
     for (i = 0; i < SRS_COMBO_SLOTS; i++) {
-        if (_srsMemRes.comboData[i] != 0) {
-            svDeleteImageMapper(i + SRS_RES_COMBO);
-            smFree(_srsMemRes.comboData[i]);
-            _srsMemRes.comboData[i] = 0;
+        if (x1__srsMemRes.comboData[i] != 0) {
+            x1_svDeleteImageMapper(i + SRS_RES_COMBO);
+            x1_smFree(x1__srsMemRes.comboData[i]);
+            x1__srsMemRes.comboData[i] = 0;
         }
     }
     for (i = 0; i < SRS_CHARACTER_SLOTS; i++) {
-        if (_srsMemRes.weaponData[i][0] != 0) {
-            svDeleteImageMapper(i * SRS_WEAPONS_PER_CHARACTER + SRS_RES_WEAPON);
-            svDeleteImageMapper(i * SRS_WEAPONS_PER_CHARACTER + SRS_RES_WEAPON + 1);
-            svDeleteImageMapper(i * SRS_WEAPONS_PER_CHARACTER + SRS_RES_WEAPON + 2);
-            smFree(_srsMemRes.weaponData[i][0]);
-            _srsMemRes.weaponData[i][0] = 0;
-            _srsMemRes.weaponData[i][1] = 0;
-            _srsMemRes.weaponData[i][2] = 0;
-            _srsMemRes.no[SRS_RES_WEAPON + i * SRS_WEAPONS_PER_CHARACTER] = -1;
-            _srsMemRes.no[SRS_RES_WEAPON + i * SRS_WEAPONS_PER_CHARACTER + 1] = -1;
-            _srsMemRes.no[SRS_RES_WEAPON + i * SRS_WEAPONS_PER_CHARACTER + 2] = -1;
+        if (x1__srsMemRes.weaponData[i][0] != 0) {
+            x1_svDeleteImageMapper(i * SRS_WEAPONS_PER_CHARACTER + SRS_RES_WEAPON);
+            x1_svDeleteImageMapper(i * SRS_WEAPONS_PER_CHARACTER + SRS_RES_WEAPON + 1);
+            x1_svDeleteImageMapper(i * SRS_WEAPONS_PER_CHARACTER + SRS_RES_WEAPON + 2);
+            x1_smFree(x1__srsMemRes.weaponData[i][0]);
+            x1__srsMemRes.weaponData[i][0] = 0;
+            x1__srsMemRes.weaponData[i][1] = 0;
+            x1__srsMemRes.weaponData[i][2] = 0;
+            x1__srsMemRes.no[SRS_RES_WEAPON + i * SRS_WEAPONS_PER_CHARACTER] = -1;
+            x1__srsMemRes.no[SRS_RES_WEAPON + i * SRS_WEAPONS_PER_CHARACTER + 1] = -1;
+            x1__srsMemRes.no[SRS_RES_WEAPON + i * SRS_WEAPONS_PER_CHARACTER + 2] = -1;
         }
     }
     for (i = 0; i < SRS_EFFECT_SLOTS; i++) {
         type = i + SRS_RES_EFFECT;
-        if (_srsMemRes.effectData[i] != 0) {
-            svDeleteImageMapper(type);
-            smFree(_srsMemRes.effectData[i]);
-            _srsMemRes.effectData[i] = 0;
-            _srsMemRes.effectExtra[i] = 0;
-            _srsMemRes.no[SRS_RES_EFFECT + i] = -1;
+        if (x1__srsMemRes.effectData[i] != 0) {
+            x1_svDeleteImageMapper(type);
+            x1_smFree(x1__srsMemRes.effectData[i]);
+            x1__srsMemRes.effectData[i] = 0;
+            x1__srsMemRes.effectExtra[i] = 0;
+            x1__srsMemRes.no[SRS_RES_EFFECT + i] = -1;
         }
     }
     if (freeCf != 0) {
-        if (_srsMemRes.cfImage != 0) {
-            svDeleteImageMapper(SRS_RES_CF_IMAGE);
-            smFree(_srsMemRes.cfImage);
-            _srsMemRes.cfImage = 0;
+        if (x1__srsMemRes.cfImage != 0) {
+            x1_svDeleteImageMapper(SRS_RES_CF_IMAGE);
+            x1_smFree(x1__srsMemRes.cfImage);
+            x1__srsMemRes.cfImage = 0;
         }
     }
 }
 
 /* Frees all reloadable images and then the common image. */
-void sresFreeMemoryRes(void) {
+void x1_sresFreeMemoryRes(void) {
     SrsMemRes *memRes;
 
-    sresFreeReloaderMemory(1);
-    memRes = &_srsMemRes;
-    if (memRes->image != 0) {
-        svDeleteImageMapper(SRS_RES_IMAGE);
-        smFree(memRes->image);
-        memRes->image = 0;
+    x1_sresFreeReloaderMemory(1);
+    memRes = &x1__srsMemRes;
+    if (memRes->x1_image != 0) {
+        x1_svDeleteImageMapper(SRS_RES_IMAGE);
+        x1_smFree(memRes->x1_image);
+        memRes->x1_image = 0;
     }
 }
 
 /* Registers every loaded image whose mapping is still pending with the image mapper. */
-void sresDataMapping(void) {
+void x1_sresDataMapping(void) {
     void *chunk[8];
     int i;
     int j;
     int pending;
     int type;
 
-    if (_srsMemRes.image != 0) {
-        if (_srsMemRes.pending[SRS_RES_IMAGE] != 0) {
-            chunk[0] = _srsMemRes.image;
-            svAddImageMapper(SRS_RES_IMAGE, 0, chunk, SRS_MAPPER_HEIGHT_IMAGE);
-            _srsMemRes.pending[SRS_RES_IMAGE] = 0;
+    if (x1__srsMemRes.x1_image != 0) {
+        if (x1__srsMemRes.pending[SRS_RES_IMAGE] != 0) {
+            chunk[0] = x1__srsMemRes.x1_image;
+            x1_svAddImageMapper(SRS_RES_IMAGE, 0, chunk, SRS_MAPPER_HEIGHT_IMAGE);
+            x1__srsMemRes.pending[SRS_RES_IMAGE] = 0;
         }
     }
-    if (_srsMemRes.effectImage != 0) {
-        if (_srsMemRes.pending[SRS_RES_EFFECT_IMAGE] != 0) {
-            chunk[0] = _srsMemRes.effectImage;
-            svAddImageMapper(SRS_RES_EFFECT_IMAGE, 0, chunk, SRS_MAPPER_HEIGHT_EFFECT_IMAGE);
-            _srsMemRes.pending[SRS_RES_EFFECT_IMAGE] = 0;
+    if (x1__srsMemRes.effectImage != 0) {
+        if (x1__srsMemRes.pending[SRS_RES_EFFECT_IMAGE] != 0) {
+            chunk[0] = x1__srsMemRes.effectImage;
+            x1_svAddImageMapper(SRS_RES_EFFECT_IMAGE, 0, chunk, SRS_MAPPER_HEIGHT_EFFECT_IMAGE);
+            x1__srsMemRes.pending[SRS_RES_EFFECT_IMAGE] = 0;
         }
     }
     for (i = 0; i < SRS_CHARACTER_SLOTS; i++) {
         for (j = 0; j < SRS_WEAPONS_PER_CHARACTER; j++) {
-            if (_srsMemRes.weaponData[i][j] != 0) {
-                pending = _srsMemRes.pending[SRS_RES_WEAPON + i * SRS_WEAPONS_PER_CHARACTER + j];
+            if (x1__srsMemRes.weaponData[i][j] != 0) {
+                pending = x1__srsMemRes.pending[SRS_RES_WEAPON + i * SRS_WEAPONS_PER_CHARACTER + j];
                 if (pending != 0) {
-                    chunk[0] = _srsMemRes.weaponData[i][j];
-                    svAddImageMapper(i * SRS_WEAPONS_PER_CHARACTER + j + SRS_RES_WEAPON, pending, chunk,
+                    chunk[0] = x1__srsMemRes.weaponData[i][j];
+                    x1_svAddImageMapper(i * SRS_WEAPONS_PER_CHARACTER + j + SRS_RES_WEAPON, pending, chunk,
                                      SRS_MAPPER_HEIGHT_WEAPON);
-                    _srsMemRes.pending[SRS_RES_WEAPON + i * SRS_WEAPONS_PER_CHARACTER + j] = 0;
+                    x1__srsMemRes.pending[SRS_RES_WEAPON + i * SRS_WEAPONS_PER_CHARACTER + j] = 0;
                 }
             }
         }
     }
     for (i = 0; i < SRS_COMBO_SLOTS; i++) {
         type = i + SRS_RES_COMBO;
-        if (_srsMemRes.comboData[i] != 0) {
-            pending = _srsMemRes.pending[SRS_RES_COMBO + i];
+        if (x1__srsMemRes.comboData[i] != 0) {
+            pending = x1__srsMemRes.pending[SRS_RES_COMBO + i];
             if (pending != 0) {
-                chunk[0] = _srsMemRes.comboData[i];
-                svAddImageMapper(type, pending, chunk, SRS_MAPPER_HEIGHT_COMBO);
-                _srsMemRes.pending[SRS_RES_COMBO + i] = 0;
+                chunk[0] = x1__srsMemRes.comboData[i];
+                x1_svAddImageMapper(type, pending, chunk, SRS_MAPPER_HEIGHT_COMBO);
+                x1__srsMemRes.pending[SRS_RES_COMBO + i] = 0;
             }
         }
     }
-    if (_srsMemRes.battleImage != 0) {
-        if (_srsMemRes.pending[SRS_RES_BATTLE_IMAGE] != 0) {
-            chunk[0] = _srsMemRes.battleImage;
-            svAddImageMapper(SRS_RES_BATTLE_IMAGE, 0, chunk, SRS_MAPPER_HEIGHT_BATTLE_IMAGE);
-            _srsMemRes.pending[SRS_RES_BATTLE_IMAGE] = 0;
+    if (x1__srsMemRes.battleImage != 0) {
+        if (x1__srsMemRes.pending[SRS_RES_BATTLE_IMAGE] != 0) {
+            chunk[0] = x1__srsMemRes.battleImage;
+            x1_svAddImageMapper(SRS_RES_BATTLE_IMAGE, 0, chunk, SRS_MAPPER_HEIGHT_BATTLE_IMAGE);
+            x1__srsMemRes.pending[SRS_RES_BATTLE_IMAGE] = 0;
         }
     }
-    if (_srsMemRes.cfImage != 0) {
-        if (_srsMemRes.pending[SRS_RES_CF_IMAGE] != 0) {
-            chunk[0] = _srsMemRes.cfImage;
-            svAddImageMapper(SRS_RES_CF_IMAGE, 0, chunk, SRS_MAPPER_HEIGHT_CF_IMAGE);
-            _srsMemRes.pending[SRS_RES_CF_IMAGE] = 0;
+    if (x1__srsMemRes.cfImage != 0) {
+        if (x1__srsMemRes.pending[SRS_RES_CF_IMAGE] != 0) {
+            chunk[0] = x1__srsMemRes.cfImage;
+            x1_svAddImageMapper(SRS_RES_CF_IMAGE, 0, chunk, SRS_MAPPER_HEIGHT_CF_IMAGE);
+            x1__srsMemRes.pending[SRS_RES_CF_IMAGE] = 0;
         }
     }
     for (i = 0; i < SRS_EFFECT_SLOTS; i++) {
         type = i + SRS_RES_EFFECT;
-        if (_srsMemRes.effectData[i] != 0) {
-            pending = _srsMemRes.pending[SRS_RES_EFFECT + i];
+        if (x1__srsMemRes.effectData[i] != 0) {
+            pending = x1__srsMemRes.pending[SRS_RES_EFFECT + i];
             if (pending != 0) {
-                chunk[0] = _srsMemRes.effectData[i];
-                svAddImageMapper(type, pending, chunk, SRS_MAPPER_HEIGHT_EFFECT);
-                _srsMemRes.pending[SRS_RES_EFFECT + i] = 0;
+                chunk[0] = x1__srsMemRes.effectData[i];
+                x1_svAddImageMapper(type, pending, chunk, SRS_MAPPER_HEIGHT_EFFECT);
+                x1__srsMemRes.pending[SRS_RES_EFFECT + i] = 0;
             }
         }
     }
@@ -1325,7 +1325,7 @@ void sresDataMapping(void) {
  * Reloads the battle images for the characters and enemies in battlePrm. Each
  * requested slot clears its reload flag and loads its image into the slot's buffer.
  */
-void sresLoadBattleData(SrsBattlePrm *battlePrm) {
+void x1_sresLoadBattleData(SrsBattlePrm *battlePrm) {
     int i;
     int j;
     char *name;
@@ -1333,15 +1333,15 @@ void sresLoadBattleData(SrsBattlePrm *battlePrm) {
 
     /* Free the previous battle's effect and CF images. */
     for (i = 0; i < SRS_EFFECT_SLOTS; i++) {
-        if (_srsMemRes.effectData[i] != 0) {
-            smFree(_srsMemRes.effectData[i]);
-            _srsMemRes.effectData[i] = 0;
-            _srsMemRes.effectExtra[i] = 0;
+        if (x1__srsMemRes.effectData[i] != 0) {
+            x1_smFree(x1__srsMemRes.effectData[i]);
+            x1__srsMemRes.effectData[i] = 0;
+            x1__srsMemRes.effectExtra[i] = 0;
         }
     }
-    if (_srsMemRes.cfImage != 0) {
-        smFree(_srsMemRes.cfImage);
-        _srsMemRes.cfImage = 0;
+    if (x1__srsMemRes.cfImage != 0) {
+        x1_smFree(x1__srsMemRes.cfImage);
+        x1__srsMemRes.cfImage = 0;
     }
     /* Character slots: weapon effects for numbers 17..32, combo data below the boss range. */
     for (i = 0; i < SRS_CHARACTER_SLOTS; i++) {
@@ -1349,40 +1349,40 @@ void sresLoadBattleData(SrsBattlePrm *battlePrm) {
             battlePrm->charReload[i] = 0;
             if (battlePrm->charNo[i] < SRS_CHAR_BOSS_FIRST) {
                 if (battlePrm->charNo[i] >= SRS_CHAR_WEAPON_FIRST && battlePrm->charNo[i] < SRS_CHAR_WEAPON_END) {
-                    if (_srsMemRes.weaponData[i][0] == 0) {
-                        _srsMemRes.weaponData[i][0] = smAlloc(SRS_WEAPON_IMAGE_SIZE);
+                    if (x1__srsMemRes.weaponData[i][0] == 0) {
+                        x1__srsMemRes.weaponData[i][0] = x1_smAlloc(SRS_WEAPON_IMAGE_SIZE);
                     }
-                    if (_srsMemRes.weaponData[i][0] != 0) {
-                        _srsMemRes.weaponData[i][1] = (char *)_srsMemRes.weaponData[i][0] + SRS_WEAPON_SLOT_STRIDE;
-                        _srsMemRes.weaponData[i][2] = (char *)_srsMemRes.weaponData[i][0] + SRS_WEAPON_SLOT_STRIDE * 2;
+                    if (x1__srsMemRes.weaponData[i][0] != 0) {
+                        x1__srsMemRes.weaponData[i][1] = (char *)x1__srsMemRes.weaponData[i][0] + SRS_WEAPON_SLOT_STRIDE;
+                        x1__srsMemRes.weaponData[i][2] = (char *)x1__srsMemRes.weaponData[i][0] + SRS_WEAPON_SLOT_STRIDE * 2;
                     }
-                    _srsMemRes.no[SRS_RES_WEAPON + i * SRS_WEAPONS_PER_CHARACTER] = -1;
-                    _srsMemRes.no[SRS_RES_WEAPON + i * SRS_WEAPONS_PER_CHARACTER + 1] = -1;
-                    _srsMemRes.no[SRS_RES_WEAPON + i * SRS_WEAPONS_PER_CHARACTER + 2] = -1;
+                    x1__srsMemRes.no[SRS_RES_WEAPON + i * SRS_WEAPONS_PER_CHARACTER] = -1;
+                    x1__srsMemRes.no[SRS_RES_WEAPON + i * SRS_WEAPONS_PER_CHARACTER + 1] = -1;
+                    x1__srsMemRes.no[SRS_RES_WEAPON + i * SRS_WEAPONS_PER_CHARACTER + 2] = -1;
                     for (j = 0; j < SRS_WEAPONS_PER_CHARACTER; j++) {
                         if (battlePrm->weaponEffect[i][j] > 0) {
-                            effectNo = srsWeapon2EffectID(battlePrm->weaponEffect[i][j]);
-                            name = srsGetEffectName2(effectNo);
+                            effectNo = x1_srsWeapon2EffectID(battlePrm->weaponEffect[i][j]);
+                            name = x1_srsGetEffectName2(effectNo);
                             if (name != 0) {
-                                _srsMemRes.pending[SRS_RES_WEAPON + i * SRS_WEAPONS_PER_CHARACTER + j] =
+                                x1__srsMemRes.pending[SRS_RES_WEAPON + i * SRS_WEAPONS_PER_CHARACTER + j] =
                                     battlePrm->charNo[i];
-                                _srsMemRes.no[SRS_RES_WEAPON + i * SRS_WEAPONS_PER_CHARACTER + j] = effectNo;
-                                if (fileLoad(_srsMemRes.weaponData[i][j], name, 1) < 0) {
-                                    _srsMemRes.pending[SRS_RES_WEAPON + i * SRS_WEAPONS_PER_CHARACTER + j] = 0;
+                                x1__srsMemRes.no[SRS_RES_WEAPON + i * SRS_WEAPONS_PER_CHARACTER + j] = effectNo;
+                                if (fileLoad(x1__srsMemRes.weaponData[i][j], name, 1) < 0) {
+                                    x1__srsMemRes.pending[SRS_RES_WEAPON + i * SRS_WEAPONS_PER_CHARACTER + j] = 0;
                                 }
                             }
                         }
                     }
                 } else {
                     name = srsGetComboName(battlePrm->charNo[i]);
-                    if (_srsMemRes.weaponData[i][0] == 0) {
-                        _srsMemRes.weaponData[i][0] = smAlloc(SRS_WEAPON_IMAGE_SIZE);
+                    if (x1__srsMemRes.weaponData[i][0] == 0) {
+                        x1__srsMemRes.weaponData[i][0] = x1_smAlloc(SRS_WEAPON_IMAGE_SIZE);
                     }
-                    _srsMemRes.weaponData[i][1] = 0;
-                    _srsMemRes.weaponData[i][2] = 0;
-                    _srsMemRes.pending[SRS_RES_WEAPON + i * SRS_WEAPONS_PER_CHARACTER] = battlePrm->charNo[i];
-                    if (fileLoad(_srsMemRes.weaponData[i][0], name, 1) < 0) {
-                        _srsMemRes.pending[SRS_RES_WEAPON + i * SRS_WEAPONS_PER_CHARACTER] = 0;
+                    x1__srsMemRes.weaponData[i][1] = 0;
+                    x1__srsMemRes.weaponData[i][2] = 0;
+                    x1__srsMemRes.pending[SRS_RES_WEAPON + i * SRS_WEAPONS_PER_CHARACTER] = battlePrm->charNo[i];
+                    if (fileLoad(x1__srsMemRes.weaponData[i][0], name, 1) < 0) {
+                        x1__srsMemRes.pending[SRS_RES_WEAPON + i * SRS_WEAPONS_PER_CHARACTER] = 0;
                     }
                 }
             }
@@ -1394,19 +1394,19 @@ void sresLoadBattleData(SrsBattlePrm *battlePrm) {
             battlePrm->enemyReload[i] = 0;
             if (battlePrm->enemyNo[i] < SRS_CHAR_WEAPON_FIRST || battlePrm->enemyNo[i] >= SRS_CHAR_WEAPON_END) {
                 name = srsGetComboName(battlePrm->enemyNo[i]);
-                if (_srsMemRes.comboData[i] == 0) {
-                    _srsMemRes.comboData[i] = smAlloc(SRS_COMBO_IMAGE_SIZE);
+                if (x1__srsMemRes.comboData[i] == 0) {
+                    x1__srsMemRes.comboData[i] = x1_smAlloc(SRS_COMBO_IMAGE_SIZE);
                 }
-                _srsMemRes.pending[SRS_RES_COMBO + i] = battlePrm->enemyNo[i];
-                if (fileLoad(_srsMemRes.comboData[i], name, 1) <= 0) {
-                    _srsMemRes.pending[SRS_RES_COMBO + i] = 0;
+                x1__srsMemRes.pending[SRS_RES_COMBO + i] = battlePrm->enemyNo[i];
+                if (fileLoad(x1__srsMemRes.comboData[i], name, 1) <= 0) {
+                    x1__srsMemRes.pending[SRS_RES_COMBO + i] = 0;
                 }
             }
         }
     }
 }
 
-int srsFileLoad(void *buffer, const char *name, int mode) {
+int x1_srsFileLoad(void *buffer, const char *name, int mode) {
     return fileLoad(buffer, name, mode);
 }
 
@@ -1415,7 +1415,7 @@ int srsFileLoad(void *buffer, const char *name, int mode) {
  * the file size, SRS_RES_CF_IMAGE for CF-image effects, 0 when the effect is
  * already loaded, or -1 on failure.
  */
-int srsFileLoadCf(int cfId, int effectNo) {
+int x1_srsFileLoadCf(int cfId, int effectNo) {
     int charNo;
     int effectType;
     char *name;
@@ -1423,46 +1423,46 @@ int srsFileLoadCf(int cfId, int effectNo) {
     int i;
     int size;
 
-    srsAnalyzeEftNo(effectNo, &charNo, &effectType);
+    x1_srsAnalyzeEftNo(effectNo, &charNo, &effectType);
     if (effectType == SRS_RES_CF_IMAGE) {
         return SRS_RES_CF_IMAGE;
     }
     if ((unsigned int)(effectType - SRS_RES_EFFECT) < SRS_EFFECT_SLOTS) {
-        name = srsGetEffectName(effectNo);
+        name = x1_srsGetEffectName(effectNo);
         if (name == 0) {
             return 0;
         }
         for (i = 0; i < SRS_EFFECT_SLOTS; i++) {
-            if (_srsMemRes.effectData[i] != 0 && _srsMemRes.no[SRS_RES_EFFECT + i] == effectNo) {
+            if (x1__srsMemRes.effectData[i] != 0 && x1__srsMemRes.no[SRS_RES_EFFECT + i] == effectNo) {
                 return 0;
             }
         }
         for (i = 0; i < SRS_EFFECT_SLOTS; i++) {
-            if (_srsMemRes.effectData[i] == 0) {
+            if (x1__srsMemRes.effectData[i] == 0) {
                 size = srsGetFileLen(name);
                 if (size <= 0) {
                     return -1;
                 }
-                buffer = smAlloc(size);
-                _srsMemRes.effectData[i] = buffer;
+                buffer = x1_smAlloc(size);
+                x1__srsMemRes.effectData[i] = buffer;
                 if (buffer == 0) {
-                    tracePrint(srsCfMemoryFullText);
+                    x1_tracePrint(srsCfMemoryFullText);
                     return -1;
                 }
-                size = srsFileLoad(buffer, name, 0);
+                size = x1_srsFileLoad(buffer, name, 0);
                 if (size > 0) {
-                    _srsMemRes.pending[SRS_RES_EFFECT + i] = 1;
-                    _srsMemRes.no[SRS_RES_EFFECT + i] = effectNo;
-                    sresDataMapping();
+                    x1__srsMemRes.pending[SRS_RES_EFFECT + i] = 1;
+                    x1__srsMemRes.no[SRS_RES_EFFECT + i] = effectNo;
+                    x1_sresDataMapping();
                     return size;
                 }
                 return -1;
             }
         }
     } else {
-        tracePrint(srsErrorCategoryFormat, effectType, effectNo);
+        x1_tracePrint(srsErrorCategoryFormat, effectType, effectNo);
     }
-    tracePrint(srsEffectNotLoadedText);
+    x1_tracePrint(srsEffectNotLoadedText);
     return -1;
 }
 
@@ -1470,48 +1470,48 @@ int srsFileLoadCf(int cfId, int effectNo) {
  * Copies size bytes of data into a free effect slot for effectNo and maps it.
  * Return values follow srsFileLoadCf.
  */
-int srsMemoryLoadCf(void *data, int effectNo, int size) {
+int x1_srsMemoryLoadCf(void *data, int effectNo, int size) {
     int charNo;
     int effectType;
     void *buffer;
     int i;
 
-    srsAnalyzeEftNo(effectNo, &charNo, &effectType);
+    x1_srsAnalyzeEftNo(effectNo, &charNo, &effectType);
     if (effectType == SRS_RES_CF_IMAGE) {
         return SRS_RES_CF_IMAGE;
     }
     if ((unsigned int)(effectType - SRS_RES_EFFECT) < SRS_EFFECT_SLOTS) {
         for (i = 0; i < SRS_EFFECT_SLOTS; i++) {
-            if (_srsMemRes.effectData[i] != 0 && _srsMemRes.no[SRS_RES_EFFECT + i] == effectNo) {
+            if (x1__srsMemRes.effectData[i] != 0 && x1__srsMemRes.no[SRS_RES_EFFECT + i] == effectNo) {
                 return 0;
             }
         }
         for (i = 0; i < SRS_EFFECT_SLOTS; i++) {
-            if (_srsMemRes.effectData[i] == 0) {
+            if (x1__srsMemRes.effectData[i] == 0) {
                 if (size <= 0) {
                     return -1;
                 }
-                buffer = smAlloc(size);
-                _srsMemRes.effectData[i] = buffer;
+                buffer = x1_smAlloc(size);
+                x1__srsMemRes.effectData[i] = buffer;
                 if (buffer == 0) {
-                    tracePrint(srsCfMemoryFullText);
+                    x1_tracePrint(srsCfMemoryFullText);
                     return -1;
                 }
                 memcpy(buffer, data, size);
-                _srsMemRes.pending[SRS_RES_EFFECT + i] = 1;
-                _srsMemRes.no[SRS_RES_EFFECT + i] = effectNo;
-                sresDataMapping();
+                x1__srsMemRes.pending[SRS_RES_EFFECT + i] = 1;
+                x1__srsMemRes.no[SRS_RES_EFFECT + i] = effectNo;
+                x1_sresDataMapping();
                 return size;
             }
         }
     } else {
-        tracePrint(srsErrorCategoryFormat, effectType, effectNo);
+        x1_tracePrint(srsErrorCategoryFormat, effectType, effectNo);
     }
-    tracePrint(srsEffectNotLoadedText);
+    x1_tracePrint(srsEffectNotLoadedText);
     return -1;
 }
 
-int srsEffectNameToID(char *effectName) {
+int x1_srsEffectNameToID(char *effectName) {
     int index;
     char *name;
 
@@ -1519,7 +1519,7 @@ int srsEffectNameToID(char *effectName) {
         return 0;
     }
     for (index = 1; index < SRS_EFFECT_NO_COUNT; index++) {
-        name = srsGetEffectData(index);
+        name = x1_srsGetEffectData(index);
         if (name != 0 && strcmp(effectName, name) == 0) {
             return index;
         }

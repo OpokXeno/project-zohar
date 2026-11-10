@@ -15,11 +15,11 @@ typedef struct JntStaticChannel JntStaticChannel;
 
 typedef void *(*JntProductionConsumer)(JntWork *work, JntStaticChannel *channels, int argument);
 
-int JNT_getFlags(void);
-void JNT_setMatrix(JntMatrixBuffer matrix_buffer);
-void JNT_setMatrix2(JntMatrixBuffer matrix_buffer, JntMatrixSelect matrix_select);
-void JNT_setInterpMatrix(JntMatrixBuffer matrix_buffer, float interpolation);
-void JNT_onSmoothHair(void);
-void JNT_offSmoothHair(void);
+int x1_JNT_getFlags(void);
+void x1_JNT_setMatrix(JntMatrixBuffer matrix_buffer);
+void x1_JNT_setMatrix2(JntMatrixBuffer matrix_buffer, JntMatrixSelect matrix_select);
+void x1_JNT_setInterpMatrix(JntMatrixBuffer matrix_buffer, float interpolation);
+void x1_JNT_onSmoothHair(void);
+void x1_JNT_offSmoothHair(void);
 
 #endif /* SRC_MAIN_JNT_H */

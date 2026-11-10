@@ -32,7 +32,7 @@
 typedef struct XrgPaint2DLine3D {
     int mode;
     unsigned char quadword_alignment_gap[12];
-    RgVector start;
+    RgVector x1_start;
     RgVector end;
     float width;
 } XrgPaint2DLine3D;
@@ -231,7 +231,7 @@ typedef struct XrgPaint2DOffsetOverride {
 
 typedef struct XrgPaint2DDrawReq {
     int (*geom)(XrgPaint2DDrawReq *req, XrgPaint2DVertex *corners);
-    void (*draw)(XrgPaint2DDrawReq *req, XglPacket *packet, XrgPaint2DVertex *corners, int primitive);
+    void (*draw)(XrgPaint2DDrawReq *req, XglPacket *packet, XrgPaint2DVertex *corners, int x1_primitive);
     int mode;
     unsigned char unmodeled_0c[4];
     Quadword rectQuad;
@@ -349,31 +349,31 @@ typedef struct XrgIntRect {
 } XrgIntRect;
 
 /* Functions and data used by other translation units. */
-extern const char paint2dAssertPaintNotNil[];
-extern const char paint2dSourcePath[];
+extern const char x1_paint2dAssertPaintNotNil[];
+extern const char x1_paint2dSourcePath[];
 
-XrgPaint2D *CreateXrgPaint2D_sub(const char *sourceFile, int line);
-void DisposeXrgPaint2D_sub(XrgPaint2D *paint, const char *sourceFile, int line);
-XrgPaint2D *InstanceOfXrgPaint2D(void);
-void XrgPaint2DSetDrawID(XrgPaint2D *paint, int drawID);
-void XrgPaint2DSetDrawPrio(XrgPaint2D *paint, int prio);
-void XrgPaint2DOffset2D(XrgPaint2D *paint, int x, int y);
-void XrgPaint2DOffset2DDot(XrgPaint2D *paint, int x, int y);
-void XrgPaint2DOffsetCenter(XrgPaint2D *paint);
-void XrgPaint2DOffset3D(XrgPaint2D *paint, const RgVector anchor);
-void XrgPaint2DOffset3DForce(XrgPaint2D *paint, const RgVector anchor, float force);
-void XrgPaint2DOffsetResult(XrgPaint2D *paint, XrgPaint2DOffsetOverride *value);
-void XrgPaint2DOffsetLinear(XrgPaint2D *paint, int x, int y);
-void XrgPaint2DColor(XrgPaint2D *paint, const XrgPaint2DRGBA *color);
-void XrgPaint2DAlpha(XrgPaint2D *paint, unsigned int mode);
-void XrgPaint2DUseTexture(XrgPaint2D *paint, RgBxxPic *texture);
-void XrgPaint2DSetUVOffset(XrgPaint2D *paint, int uOffset, int vOffset);
-void XrgPaint2DSetUVSize(XrgPaint2D *paint, int width, int height);
-void InitXrgPaint2DRect(XrgPaint2DRect *rectangle, int mode);
-void XrgPaint2DDrawRect(XrgPaint2D *paint, XrgPaint2DRect *rect);
-void XrgPaint2DDrawXYWH(XrgPaint2D *paint, int mode, int x, int y, int width, int height);
-void InitXrgPaint2DLine3D(XrgPaint2DLine3D *line, int flags, float width);
-void XrgPaint2DDrawLine(XrgPaint2D *paint, XrgPaint2DLine3D *line);
-void XrgPaint2DFlush(XrgPaint2D *paint);
+XrgPaint2D *x1_CreateXrgPaint2D_sub(const char *sourceFile, int line);
+void x1_DisposeXrgPaint2D_sub(XrgPaint2D *paint, const char *sourceFile, int line);
+XrgPaint2D *x1_InstanceOfXrgPaint2D(void);
+void x1_XrgPaint2DSetDrawID(XrgPaint2D *paint, int drawID);
+void x1_XrgPaint2DSetDrawPrio(XrgPaint2D *paint, int prio);
+void x1_XrgPaint2DOffset2D(XrgPaint2D *paint, int x, int y);
+void x1_XrgPaint2DOffset2DDot(XrgPaint2D *paint, int x, int y);
+void x1_XrgPaint2DOffsetCenter(XrgPaint2D *paint);
+void x1_XrgPaint2DOffset3D(XrgPaint2D *paint, const RgVector anchor);
+void x1_XrgPaint2DOffset3DForce(XrgPaint2D *paint, const RgVector anchor, float force);
+void x1_XrgPaint2DOffsetResult(XrgPaint2D *paint, XrgPaint2DOffsetOverride *value);
+void x1_XrgPaint2DOffsetLinear(XrgPaint2D *paint, int x, int y);
+void x1_XrgPaint2DColor(XrgPaint2D *paint, const XrgPaint2DRGBA *color);
+void x1_XrgPaint2DAlpha(XrgPaint2D *paint, unsigned int mode);
+void x1_XrgPaint2DUseTexture(XrgPaint2D *paint, RgBxxPic *texture);
+void x1_XrgPaint2DSetUVOffset(XrgPaint2D *paint, int uOffset, int vOffset);
+void x1_XrgPaint2DSetUVSize(XrgPaint2D *paint, int width, int height);
+void x1_InitXrgPaint2DRect(XrgPaint2DRect *rectangle, int mode);
+void x1_XrgPaint2DDrawRect(XrgPaint2D *paint, XrgPaint2DRect *rect);
+void x1_XrgPaint2DDrawXYWH(XrgPaint2D *paint, int mode, int x, int y, int width, int height);
+void x1_InitXrgPaint2DLine3D(XrgPaint2DLine3D *line, int flags, float width);
+void x1_XrgPaint2DDrawLine(XrgPaint2D *paint, XrgPaint2DLine3D *line);
+void x1_XrgPaint2DFlush(XrgPaint2D *paint);
 
 #endif /* INCLUDE_OV12_XRG_PAINT2D_H */

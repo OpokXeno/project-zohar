@@ -28,12 +28,12 @@ typedef struct RgGameColiArg {
 } RgGameColiArg;
 
 /* Functions and data used by other translation units. */
-RgGameCollision *CreateRgGameCollision(void);
-void DisposeRgGameCollision(RgGameCollision *pGameColi);
-void RgGameCollisionAdd(RgGameCollision *pGameColi, RgGameColiArg *pArg);
-void RgGameCollisionClear(RgGameCollision *pGameColi);
-void RgGameCollisionJob(RgGameCollision *pGameColi);
-void InitRgGeomGroupColiArg(RgGameColiArg *pArg);
-void RgGeomGroupCollision(RgGameColiArg *pArg);
+RgGameCollision *x1_CreateRgGameCollision(void);
+void x1_DisposeRgGameCollision(RgGameCollision *pGameColi);
+void x1_RgGameCollisionAdd(RgGameCollision *pGameColi, RgGameColiArg *pArg);
+void x1_RgGameCollisionClear(RgGameCollision *pGameColi);
+void x1_RgGameCollisionJob(RgGameCollision *pGameColi);
+void x1_InitRgGeomGroupColiArg(RgGameColiArg *pArg);
+void x1_RgGeomGroupCollision(RgGameColiArg *pArg);
 
 #endif /* INCLUDE_OV12_RG_GAME_COLLISION_H */

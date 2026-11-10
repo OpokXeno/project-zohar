@@ -35,7 +35,7 @@ typedef struct SsdThreadCreateInfo {
     unsigned int option;               /* +0x20 */
 } SsdThreadCreateInfo;
 
-void RssdBackgroundNextWave(const int *request);
+void x1_RssdBackgroundNextWave(const int *request);
 
 /*
  * SIF RPC end callback for the RSSD work area: clears flag bit 3, copies the
@@ -48,6 +48,6 @@ void RssdBackgroundNextWave(const int *request);
  * orders every earlier load/store, including the iSignalSema effects, before
  * `ei` re-enables interrupts on the way out.
  */
-void RssdSifRpcCallback(void);
+void x1_RssdSifRpcCallback(void);
 
 #endif /* SRC_MAIN_SSD_INIT_H */

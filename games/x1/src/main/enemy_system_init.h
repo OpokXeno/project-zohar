@@ -140,7 +140,7 @@ typedef struct EnemyInitWork {
  * undulation array at +0x4c8 are TU-local sub-records the canonical record does not carry. */
 typedef struct ActorEnemyInitView {
     unsigned int flags;
-    void (*update)(struct ActorEnemyInitView *actor);
+    void (*update)(struct ActorEnemyInitView *x1_actor);
     unsigned char unmodeled_08[0x78];
     unsigned char number;
     unsigned char unmodeled_81[0x5];
@@ -163,13 +163,13 @@ typedef struct ActorEnemyInitView {
  * number through (lw at 0x002d4280, lbu 0x80 at 0x002d4284), and the word at
  * +0x1c is zeroed by Enemy_SystemInit (sw zero at 0x002d3e44, absolute-addressed
  * through a lui/sw pair rather than gp-relative). */
-extern ActorEnemyInitView *GameLoopState[];
+extern ActorEnemyInitView *x1_GameLoopState[];
 
-extern void *AdrsEnemySpline;
-extern ActorEnemyInitView actor[64];
+extern void *x1_AdrsEnemySpline;
+extern ActorEnemyInitView x1_actor[64];
 
-extern EnemyInitWork enepc[16];
+extern EnemyInitWork x1_enepc[16];
 
-ActorEnemyInitView *ACT_createEnemy(int number, int id);
+ActorEnemyInitView *x1_ACT_createEnemy(int number, int id);
 
 #endif

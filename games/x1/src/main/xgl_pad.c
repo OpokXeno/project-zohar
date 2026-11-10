@@ -42,7 +42,7 @@ static unsigned char act_align_0[6] = {0, 1, 255, 255, 255, 255};
 static unsigned char PadDmaBuffer[2 * PAD_DMA_BUFFER_SIZE];
 
 /* Opens both controller ports and clears the pad records, then sets the default repeat, button map and dead zones. */
-void xglPadInitial(void) {
+void x1_xglPadInitial(void) {
     unsigned int byte_index;
     int map_remaining;
     int dead_zone_remaining;
@@ -55,8 +55,8 @@ void xglPadInitial(void) {
     scePadPortOpen(0, 0, PadDmaBuffer);
     scePadPortOpen(1, 0, &PadDmaBuffer[PAD_DMA_BUFFER_SIZE]);
 
-    first_record_bytes = (unsigned char *)&PadData[0];
-    second_record_bytes = (unsigned char *)&PadData[1];
+    first_record_bytes = (unsigned char *)&x1_PadData[0];
+    second_record_bytes = (unsigned char *)&x1_PadData[1];
     /* Keep the original paired byte walk across the two 0x68-byte records. */
     byte_index = 0;
     do {
@@ -67,43 +67,43 @@ void xglPadInitial(void) {
         ++byte_index;
     } while (byte_index < sizeof(XglPadRecord));
 
-    xglPadSetRepeat(0, PAD_REPEAT_MASK, PAD_REPEAT_DELAY, PAD_REPEAT_INTERVAL);
-    xglPadSetRepeat(1, PAD_REPEAT_MASK, PAD_REPEAT_DELAY, PAD_REPEAT_INTERVAL);
+    x1_xglPadSetRepeat(0, PAD_REPEAT_MASK, PAD_REPEAT_DELAY, PAD_REPEAT_INTERVAL);
+    x1_xglPadSetRepeat(1, PAD_REPEAT_MASK, PAD_REPEAT_DELAY, PAD_REPEAT_INTERVAL);
 
     button = 1;
-    map_remaining = sizeof(PadData[0].button_map) - 1;
+    map_remaining = sizeof(x1_PadData[0].button_map) - 1;
     do {
-        PadData[0].button_map[sizeof(PadData[0].button_map) - 1 - map_remaining] = button;
-        PadData[1].button_map[sizeof(PadData[1].button_map) - 1 - map_remaining] = button;
+        x1_PadData[0].button_map[sizeof(x1_PadData[0].button_map) - 1 - map_remaining] = button;
+        x1_PadData[1].button_map[sizeof(x1_PadData[1].button_map) - 1 - map_remaining] = button;
         button <<= 1;
         --map_remaining;
     } while (map_remaining >= 0);
 
-    PadData[0].horizontal_dead_zone = PAD_DEFAULT_DEAD_ZONE;
-    PadData[0].vertical_dead_zone = PAD_DEFAULT_DEAD_ZONE;
-    PadData[1].horizontal_dead_zone = PAD_DEFAULT_DEAD_ZONE;
-    PadData[1].vertical_dead_zone = PAD_DEFAULT_DEAD_ZONE;
+    x1_PadData[0].horizontal_dead_zone = PAD_DEFAULT_DEAD_ZONE;
+    x1_PadData[0].vertical_dead_zone = PAD_DEFAULT_DEAD_ZONE;
+    x1_PadData[1].horizontal_dead_zone = PAD_DEFAULT_DEAD_ZONE;
+    x1_PadData[1].vertical_dead_zone = PAD_DEFAULT_DEAD_ZONE;
     axis_threshold = PAD_AXIS_THRESHOLD;
-    dead_zone_remaining = sizeof(PadData[0].axis_dead_zone) - 1;
+    dead_zone_remaining = sizeof(x1_PadData[0].axis_dead_zone) - 1;
     do {
-        PadData[0].axis_dead_zone[sizeof(PadData[0].axis_dead_zone) - 1 - dead_zone_remaining] = axis_threshold;
-        PadData[1].axis_dead_zone[sizeof(PadData[1].axis_dead_zone) - 1 - dead_zone_remaining] = axis_threshold;
+        x1_PadData[0].axis_dead_zone[sizeof(x1_PadData[0].axis_dead_zone) - 1 - dead_zone_remaining] = axis_threshold;
+        x1_PadData[1].axis_dead_zone[sizeof(x1_PadData[1].axis_dead_zone) - 1 - dead_zone_remaining] = axis_threshold;
         --dead_zone_remaining;
     } while (dead_zone_remaining >= 0);
 }
 
 /* Sets the repeat mask, delay and interval of port (-1 sets both ports) and restarts the repeat counters. */
-void xglPadSetRepeat(int port, unsigned short mask, int delay, int interval) {
+void x1_xglPadSetRepeat(int port, unsigned short mask, int delay, int interval) {
     unsigned short button_mask = mask;
     XglPadRecord *pad;
 
     if (port == -1) {
-        xglPadSetRepeat(0, button_mask, delay, interval);
-        xglPadSetRepeat(1, button_mask, delay, interval);
+        x1_xglPadSetRepeat(0, button_mask, delay, interval);
+        x1_xglPadSetRepeat(1, button_mask, delay, interval);
         return;
     }
 
-    pad = &PadData[port];
+    pad = &x1_PadData[port];
     pad->repeat_delay = delay;
     pad->repeat_interval = interval;
     pad->repeat_mask = button_mask;
@@ -113,7 +113,7 @@ void xglPadSetRepeat(int port, unsigned short mask, int delay, int interval) {
 
 /* Polls both pads once per frame: advances each controller's setup state, decodes its packet and updates the pressed,
  * released and repeated bits. */
-void xglPadRead(void) {
+void x1_xglPadRead(void) {
     int port;
     unsigned char button_bits;
     unsigned char button_down;
@@ -135,7 +135,7 @@ void xglPadRead(void) {
            repeated-button word, keeping the original register reuse. */
         int result;
 
-        pad = &PadData[port];
+        pad = &x1_PadData[port];
         buttons = 0;
         pad->connection_state = scePadGetState(port, 0);
         if (!pad->connection_state)

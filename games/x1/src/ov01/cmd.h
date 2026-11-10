@@ -129,7 +129,7 @@ typedef struct MonsTblEntry {
 static MonsTblEntry *pMonsSetTop;
 
 /* Spawn table of monster set monsSetNo (entry_first_init.c reads it). */
-extern ThinkMonsEntry *thinkMonsTblGet(int monsSetNo);
+extern ThinkMonsEntry *x1_thinkMonsTblGet(int monsSetNo);
 
 /*
  * The current map's camera-control table entry. camInitExec (0x00a1d820)
@@ -168,21 +168,21 @@ struct MessageTask {
     int remaining_frames; /* +0x28 */
 };
 
-void msgObj(MessageTask *task);
+void x1_msgObj(MessageTask *task);
 
-extern void eBattleWinClose2(void);
+extern void x1_eBattleWinClose2(void);
 
-extern void eBattleWinMain2(void);
+extern void x1_eBattleWinMain2(void);
 
-extern MessageTask *pMsgObj;
+extern MessageTask *x1_pMsgObj;
 
-void msgObj2(MessageTask *task);
+void x1_msgObj2(MessageTask *task);
 
-extern int eBattleWinPageCheck4(void);
+extern int x1_eBattleWinPageCheck4(void);
 
-extern void eBattleWinClose4(void);
+extern void x1_eBattleWinClose4(void);
 
-extern void eBattleWinMain4(void);
+extern void x1_eBattleWinMain4(void);
 
 /*
  * Copies a camera parameter block into the camera state for one of four modes
@@ -193,13 +193,13 @@ extern void eBattleWinMain4(void);
  * cmdCamSetPos passes the camMode mode and a parameter block. The block's
  * layout is not modeled yet, hence void *.
  */
-void MCamSet(int mode, void *params);
+void x1_MCamSet(int mode, void *params);
 
 /* "** unit No err -> %d\n" at 0x00a46578 (ov01 .rodata), the format string
  * unitNoChk hands to printf when its argument is out of the zero-to-seven
  * unit range. */
 extern int printf(const char *format, ...);
-extern const char cmdUnitNoErrText[];
+extern const char x1_cmdUnitNoErrText[];
 
 /*
  * Camera reference/view mode selector. cmdCamRefMode/cmdCamCamMode/
@@ -235,14 +235,14 @@ static BattleUnit *pThinkUnit;
  * unitPtrGet returns the unit stored at a slot (0 and its own printed message
  * if the slot is out of range).
  */
-extern int unitNoGet(BattleUnit *unit);
-extern BattleUnit *unitPtrGet(int unitNo);
+extern int x1_unitNoGet(BattleUnit *unit);
+extern BattleUnit *x1_unitPtrGet(int unitNo);
 
 /*
  * calcLineChk (src/ov01/calc.c) reports whether a battle unit has reached its
  * line (nonzero) or not (0); cmdLineChk is the only claimed caller here.
  */
-extern int calcLineChk(BattleUnit *unit);
+extern int x1_calcLineChk(BattleUnit *unit);
 
 /* calcUPGet, calcStatGet, calcStatSet and calcStatReset: include/ov01/calc.h. */
 #include "ov01/calc.h"
@@ -253,7 +253,7 @@ extern int calcLineChk(BattleUnit *unit);
  * caller here, redeclared the same way src/ov01/m_cam.c and src/main/sdv.c
  * already do.
  */
-extern void sefGetNullPosition(Vector4 *position, void *actor, int part, int flag);
+extern void x1_sefGetNullPosition(Vector4 *position, void *x1_actor, int part, int flag);
 
 /*
  * CalcUnitParam is owned by a different TU (ov01/tu004 calc.c) and is not
@@ -309,7 +309,7 @@ typedef struct UnitDmgInfo {
  * monsSetNoGet (src/ov01/battle_init.c) returns the active
  * monster-set number; it takes no arguments.
  */
-extern int monsSetNoGet(void);
+extern int x1_monsSetNoGet(void);
 
 /*
  * The AI script command argument the interpreter (thinkExec and friends)
@@ -350,7 +350,7 @@ extern int monsSetNoGet(void);
  * that call them. cmdAtktblSortSub returns int: `daddu $2,$0,$0` at 0x00a202dc
  * sets its result on the way out.
  */
-extern short thinkRegNo(short pc);
+extern short x1_thinkRegNo(short pc);
 /*
  * thinkRegGet, cmdReg and cmdNum return the 16-bit script value as short:
  * cmdAtktbl passes a stored cmdNum result straight to thinkAdrGet(short)
@@ -358,13 +358,13 @@ extern short thinkRegNo(short pc);
  * the same from a register (daddu $4,$16,$0 at 0x00a203c4), which gcc only
  * omits for a value it already holds sign-extended.
  */
-extern short thinkRegGet(int regIndex);
-extern void thinkRegSet(int regIndex, int value);
+extern short x1_thinkRegGet(int regIndex);
+extern void x1_thinkRegSet(int regIndex, int value);
 
-extern short cmdNum(short pc);
-extern int cmdThinksetSub(ThinkProcess *proc);
-extern int cmdAtktblSortSub(ThinkProcess *proc);
-extern int thinkProcessChk(int slot);
+extern short x1_cmdNum(short pc);
+extern int x1_cmdThinksetSub(ThinkProcess *proc);
+extern int x1_cmdAtktblSortSub(ThinkProcess *proc);
+extern int x1_thinkProcessChk(int slot);
 
 /*
  * thinkProcessKindChk (0x00a1d4b8, this TU) walks the AI process
@@ -373,25 +373,25 @@ extern int thinkProcessChk(int slot);
  * field (offset 0x10) equals its argument. thinkExecChk (0x00a1ded0) passes
  * kind 0 and reports whether that count is zero.
  */
-extern int thinkProcessKindChk(int kind);
+extern int x1_thinkProcessKindChk(int kind);
 
 /* "** reg err %d\n" at 0x00a461e8 (ov01 .rodata), the format string regChk
  * (0x00a1dfc8) hands to printf when the operand's high bit (0x8000) is not
  * set. */
-extern const char cmdRegErrText[];
+extern const char x1_cmdRegErrText[];
 
 /*
  * dataVPadSet (src/ov01/data_unit_org_get.c) installs the
  * decoded virtual-pad mask; cmdVPadSet (0x00a21ef8) is the only claimed
  * caller here.
  */
-extern void dataVPadSet(int padMask);
+extern void x1_dataVPadSet(int padMask);
 
 /*
  * menuTimeGet (src/ov01/menu.c) returns the current battle event-timer
  * slot; cmdEventSlotGet (0x00a220e8) is the only claimed caller here.
  */
-extern int menuTimeGet(void);
+extern int x1_menuTimeGet(void);
 
 /*
  * Camera-event request record cmdThinkCamEvent (0x00a22140) fills on its
@@ -421,27 +421,27 @@ typedef struct ThinkCamEvent {
  * of the four stores are identical in both forms); the int declaration
  * keeps the original order type, unit, param, target.
  */
-extern int camEventExec(ThinkCamEvent *event);
+extern int x1_camEventExec(ThinkCamEvent *event);
 
 /*
  * cfEncountGet (src/ov01/battle_init.c) returns the active
  * encounter-configuration flags; cmdCfEncountGet (0x00a22250) is the only
  * claimed caller here.
  */
-extern int cfEncountGet(void);
+extern int x1_cfEncountGet(void);
 
 /*
  * cfEventGet (src/ov01/battle_init.c) returns the active
  * event-configuration flags; cmdCfEventGet (0x00a222a8) is the only claimed
  * caller here.
  */
-extern int cfEventGet(void);
+extern int x1_cfEventGet(void);
 
 /*
  * thinkNoGet (src/ov01/battle_init.c) returns the current AI script
  * number; cmdThinkNoGet (0x00a22300) is the only claimed caller here.
  */
-extern int thinkNoGet(void);
+extern int x1_thinkNoGet(void);
 
 /*
  * Camera table index. cmdCamTblSet (0x00a21c48, this TU) sets it to the
@@ -455,33 +455,33 @@ static short camTblIdx;
  * thinkCamTblNumGet (this TU) returns the camera-table entry
  * count that cmdCamTblSet (0x00a21c48) compares the decoded index against.
  */
-extern int thinkCamTblNumGet(void);
+extern int x1_thinkCamTblNumGet(void);
 
 /*
  * MCamStopMove (src/ov01/m_cam.c) stops camera movement;
  * cmdCamMoveStop (0x00a21ca0) is the only claimed caller here.
  */
-extern void MCamStopMove(int stop);
+extern void x1_MCamStopMove(int stop);
 
 /*
  * dataVPadModeSet (src/ov01/data_unit_org_get.c) enables or
  * disables virtual-pad input; cmdVPadEneble/cmdVPadDisable (0x00a21eb8,
  * 0x00a21ed8) are its only claimed callers here.
  */
-extern void dataVPadModeSet(int enable);
+extern void x1_dataVPadModeSet(int enable);
 
 /*
  * "@" at 0x00a46300 (ov01 .rodata), the message cmdRput (0x00a1ead8) prints
  * when the decoded register index requests indirect addressing (bit 0x4000
  * set).
  */
-extern const char cmdJpText[];
+extern const char x1_cmdJpText[];
 
 /*
  * "R%02d = %d\n" at 0x00a46308 (ov01 .rodata), the format string cmdRput
  * (0x00a1ead8) hands to printf with the register index and its value.
  */
-extern const char cmdRText[];
+extern const char x1_cmdRText[];
 
 /*
  * Script command-trace flag. cmdCmdputon/cmdCmdputoff (0x00a1ed10,
@@ -498,35 +498,35 @@ static int cmdPutFlag;
  * returns the live unit count for a side (0 or 1); the same three
  * functions pass it to thinkRegSet for AI script registers 0x8019/0x801A.
  */
-extern int thinkExec(short scriptOffset);
-extern int unitLiveNumGet(int side);
+extern int x1_thinkExec(short scriptOffset);
+extern int x1_unitLiveNumGet(int side);
 
 /* "** thinkTurnStart ** %X\n" at 0x00a46160 (ov01 .rodata), the format
  * string thinkTurnStartExec (0x00a1dab0) hands to printf with the script
  * offset it is about to run. */
-extern const char cmdThinkTurnStartText[];
+extern const char x1_cmdThinkTurnStartText[];
 
 /* "** thinkTurnEnd ** %X\n" at 0x00a46180 (ov01 .rodata), the format string
  * thinkTurnEndExec (0x00a1db78) hands to printf with the script offset it is
  * about to run. */
-extern const char cmdThinkTurnEndText[];
+extern const char x1_cmdThinkTurnEndText[];
 
 /* "** think Atk (%d) ** %X\n" at 0x00a46198 (ov01 .rodata), the format
  * string thinkUnitAtkExec (0x00a1dc40) hands to printf with the acting
  * unit's number and the script offset it is about to run. */
-extern const char cmdThinkAtkText[];
+extern const char x1_cmdThinkAtkText[];
 
 /* "** think Dmg (%d) ** %X\n" at 0x00a461b8 (ov01 .rodata), the format
  * string thinkUnitDmgExec (0x00a1dd28) hands to printf with the damaged
  * unit's number and the script offset it is about to run. */
-extern const char cmdThinkDmgText[];
+extern const char x1_cmdThinkDmgText[];
 
 /*
  * cmdUnitpara (this TU) reads (mode 0) or writes (mode 1) one of
  * a unit's AI-visible parameters selected by category; cmdUnitparaGet
  * (0x00a1f508) and cmdUnitparaSet (0x00a1f5b0) are its only claimed callers.
  */
-extern int cmdUnitpara(BattleUnit *unit, int category, int value, int mode);
+extern int x1_cmdUnitpara(BattleUnit *unit, int category, int value, int mode);
 
 /*
  * cmdTecpara/dataTecGet (this TU and src/ov01/data_unit_org_get.c) look up a
@@ -544,14 +544,14 @@ typedef struct CmdTecRecord {
     unsigned char attr; /* +0x00 */
 } CmdTecRecord;
 
-extern int cmdTecpara(CmdTecRecord *tecRecord, int category);
-extern CmdTecRecord *dataTecGet(int tecId);
+extern int x1_cmdTecpara(CmdTecRecord *tecRecord, int category);
+extern CmdTecRecord *x1_dataTecGet(int tecId);
 
 /*
  * calcTrg2PE and calcAtkChk (src/ov01/calc.c, C there) are declared the way
  * that TU declares them; cmdAtktbl is this TU's only caller of either.
  */
-extern int calcTrg2PE(BattleUnit *unit, int trgFlags);
+extern int x1_calcTrg2PE(BattleUnit *unit, int trgFlags);
 
 /*
  * mapMulSet's own parameter block is a different TU's union
@@ -560,7 +560,7 @@ extern int calcTrg2PE(BattleUnit *unit, int trgFlags);
  * consecutive scaled floats into it, the same layout as Vector4, so it is
  * declared with that shared, layout-compatible type instead.
  */
-extern void mapMulSet(Vector4 *value);
+extern void x1_mapMulSet(Vector4 *value);
 
 /*
  * cmdCamOffsAng (0x00a21548) writes its own three-float block right after
@@ -631,18 +631,18 @@ typedef struct McamParams {
     unsigned char unmodeled_9C[0xB0 - 0x9C];
 } McamParams;
 
-extern McamParams *mcamPtrGet(void);
+extern McamParams *x1_mcamPtrGet(void);
 
 /*
  * MCamGetCurrentCoord (src/ov01/m_cam.c) fills a coordinate with the given
  * camera point (0 or 1); cmdCamCopy (0x00a20d98) passes the point opposite
  * the current camMode.
  */
-extern Vector4 *MCamGetCurrentCoord(Vector4 *coord, int point);
+extern Vector4 *x1_MCamGetCurrentCoord(Vector4 *coord, int point);
 
 /* "** CamCopy err **\n" at 0x00a465a8 (ov01 .rodata): cmdCamCopy's message
  * when camMode is neither 0 nor 1. */
-extern const char cmdCamCopyErrText[];
+extern const char x1_cmdCamCopyErrText[];
 
 /*
  * StudioLight's ambient_color (include/main/xgl_studio.h, main/tu101) is the
@@ -651,7 +651,7 @@ extern const char cmdCamCopyErrText[];
  * here.
  */
 #include "main/xgl_studio.h"
-extern void xglLightIntensityAmbient(StudioLight *light, Vector4 *ambient);
+extern void x1_xglLightIntensityAmbient(StudioLight *light, Vector4 *ambient);
 
 /*
  * xglLightIntensityParallel/xglLightDirection (src/main/xgl_light.c,
@@ -666,7 +666,7 @@ extern void xglLightIntensityAmbient(StudioLight *light, Vector4 *ambient);
  * substitution mapMulSet's parameter block above uses for a different TU's
  * type).
  */
-extern void xglLightIntensityParallel(StudioLight *light, unsigned int index, const Vector4 *color);
-extern void xglLightDirection(StudioLight *light, unsigned int index, const Vector4 *direction);
+extern void x1_xglLightIntensityParallel(StudioLight *light, unsigned int index, const Vector4 *color);
+extern void x1_xglLightDirection(StudioLight *light, unsigned int index, const Vector4 *direction);
 
 #endif /* SRC_OV01_CMD_H */

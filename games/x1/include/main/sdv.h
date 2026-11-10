@@ -153,15 +153,15 @@ typedef char BattleLevelDataSizeCheck[sizeof(BattleExperienceAndParameters) == 0
 typedef char BattleDataStorageSizeCheck[sizeof(BattleDataStorage) == 0x10000 ? 1 : -1];
 
 /* Functions and data used by other translation units. */
-extern BattleDataStorage batDatBuf;
+extern BattleDataStorage x1_batDatBuf;
 /* moneyBox: 8-byte .sdata counter at 0x004dbb68 (sd -16392(gp)). */
-extern unsigned long long moneyBox;
-extern const Vector4 McMathUnitVector;
-void sdvSetAmbState(int state, int effect_no);
-void sdvSetAmbState2(int state, int effect_no);
-void sdvClearSpecialWork(void);
-void sdvInitAlters(void);
-void sdvDestroyAlters(void);
-void sdvExecAlters(void);
+extern unsigned long long x1_moneyBox;
+extern const Vector4 x1_McMathUnitVector;
+void x1_sdvSetAmbState(int state, int effect_no);
+void x1_sdvSetAmbState2(int state, int effect_no);
+void x1_sdvClearSpecialWork(void);
+void x1_sdvInitAlters(void);
+void x1_sdvDestroyAlters(void);
+void x1_sdvExecAlters(void);
 
 #endif /* INCLUDE_MAIN_SDV_H */

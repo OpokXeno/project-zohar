@@ -54,25 +54,25 @@ typedef struct RgWeaponCreateInfoPlayerView {
  * the result register still holds the geometry it created and this caller
  * passes it on, so only this caller declares the pointer return.
  */
-extern RgGeomPoint *RgGeomGroupCreateRobot(RgGeomGroup *pGroup, void *parent);
+extern RgGeomPoint *x1_RgGeomGroupCreateRobot(RgGeomGroup *pGroup, void *parent);
 
 static void _InitRgPlayer(RgPlayer *pPlayer, RgPlayerEssence *pDat);
 static void _PlayerSetFromEssence(RgPlayer *pPlayer, RgPlayerEssence *pDat);
 
-const char playerAssertDatNotNil[16] = "pDat != NIL";
-const char playerSourcePath[24] = "../rg_player.euc.c";
-const char playerAssertPlayerAndDatNotNil[32] = "pPlayer != NIL && pDat != NIL";
-const char playerAssertPlayerNotNil[16] = "pPlayer != NIL";
+const char x1_playerAssertDatNotNil[16] = "pDat != NIL";
+const char x1_playerSourcePath[24] = "../rg_player.euc.c";
+const char x1_playerAssertPlayerAndDatNotNil[32] = "pPlayer != NIL && pDat != NIL";
+const char x1_playerAssertPlayerNotNil[16] = "pPlayer != NIL";
 
 /* Resets a player essence: zero position, direction -Z, no spec, actor id -1 and no weapons. */
-void InitRgPlayerEssence(RgPlayerEssence *pDat) {
+void x1_InitRgPlayerEssence(RgPlayerEssence *pDat) {
     int i;
 
     if (pDat == 0) {
-        assert_prog(playerAssertDatNotNil, playerSourcePath, 41);
+        x1_assert_prog(x1_playerAssertDatNotNil, x1_playerSourcePath, 41);
     }
-    XrgClearVector(pDat->position);
-    XrgClearVector(pDat->direction);
+    x1_XrgClearVector(pDat->position);
+    x1_XrgClearVector(pDat->direction);
     pDat->direction[2] = -1.0f;
     pDat->spec = 0;
     pDat->actorID = -1;
@@ -93,32 +93,32 @@ static void _PlayerSetFromEssence(RgPlayer *pPlayer, RgPlayerEssence *pDat) {
     int side;
 
     if (pPlayer == 0 || pDat == 0) {
-        assert_prog(playerAssertPlayerAndDatNotNil, playerSourcePath, 64);
+        x1_assert_prog(x1_playerAssertPlayerAndDatNotNil, x1_playerSourcePath, 64);
     }
-    geometry = RgRobotGetGeom(pPlayer->robot);
-    RgGeomPointSetPos(geometry, pDat->position);
-    RgGeomRobotSetDir(geometry, pDat->direction);
+    geometry = x1_RgRobotGetGeom(pPlayer->robot);
+    x1_RgGeomPointSetPos(geometry, pDat->position);
+    x1_RgGeomRobotSetDir(geometry, pDat->direction);
     if (pPlayer->control != 0) {
-        DisposeRgRobotControl(pPlayer->control);
+        x1_DisposeRgRobotControl(pPlayer->control);
         pPlayer->control = 0;
     }
     pPlayer->traceCamera = 0;
     side = 0;
-    pPlayer->control = CreateRgRobotControlNul(pPlayer->robot);
+    pPlayer->control = x1_CreateRgRobotControlNul(pPlayer->robot);
     do {
         weaponInfo.robot = pPlayer->robot;
         weaponInfo.shotGeoms = pPlayer->shotGeoms;
         weaponInfo.atkGeoms = pPlayer->atkGeoms;
         weaponEssence = pDat->weaponEssence[side];
         weaponInfo.side = side;
-        if (weaponEssence != 0 && (side != RG_EQUIP_TYPE_BACK || RgWeaponEssCastToUnArmed(weaponEssence) == 0)) {
-            RgRobotSetWeapon(pPlayer->robot, side,
-                             CreateRgWeaponFromEssence(weaponEssence, (RgWeaponCreateInfo *)&weaponInfo));
+        if (weaponEssence != 0 && (side != RG_EQUIP_TYPE_BACK || x1_RgWeaponEssCastToUnArmed(weaponEssence) == 0)) {
+            x1_RgRobotSetWeapon(pPlayer->robot, side,
+                             x1_CreateRgWeaponFromEssence(weaponEssence, (RgWeaponCreateInfo *)&weaponInfo));
         }
         weaponEssence = pDat->spareWeaponEssence[side];
-        if (weaponEssence != 0 && (side != RG_EQUIP_TYPE_BACK || RgWeaponEssCastToUnArmed(weaponEssence) == 0)) {
-            RgRobotSetSpareWeapon(pPlayer->robot, side,
-                                  CreateRgWeaponFromEssence(weaponEssence, (RgWeaponCreateInfo *)&weaponInfo));
+        if (weaponEssence != 0 && (side != RG_EQUIP_TYPE_BACK || x1_RgWeaponEssCastToUnArmed(weaponEssence) == 0)) {
+            x1_RgRobotSetSpareWeapon(pPlayer->robot, side,
+                                  x1_CreateRgWeaponFromEssence(weaponEssence, (RgWeaponCreateInfo *)&weaponInfo));
         }
         side++;
     } while (side < RG_EQUIP_TYPE_NUM);
@@ -141,151 +141,151 @@ static void _InitRgPlayer(RgPlayer *pPlayer, RgPlayerEssence *pDat) {
     void *sound;
 
     if (pPlayer == 0) {
-        assert_prog(playerAssertPlayerNotNil, playerSourcePath, 123);
+        x1_assert_prog(x1_playerAssertPlayerNotNil, x1_playerSourcePath, 123);
     }
     if (pDat == 0) {
-        assert_prog(playerAssertDatNotNil, playerSourcePath, 124);
+        x1_assert_prog(x1_playerAssertDatNotNil, x1_playerSourcePath, 124);
     }
-    pRobot = CreateRgRobot();
+    pRobot = x1_CreateRgRobot();
     pPlayer->control = 0;
     pPlayer->robot = pRobot;
-    bodyGeoms = CreateRgGeomGroup();
+    bodyGeoms = x1_CreateRgGeomGroup();
     pPlayer->bodyGeoms = bodyGeoms;
-    shotGeoms = CreateRgGeomGroup();
+    shotGeoms = x1_CreateRgGeomGroup();
     pPlayer->shotGeoms = shotGeoms;
-    atkGeoms = CreateRgGeomGroup();
+    atkGeoms = x1_CreateRgGeomGroup();
     pPlayer->atkGeoms = atkGeoms;
-    eyeGeoms = CreateRgGeomGroup();
+    eyeGeoms = x1_CreateRgGeomGroup();
     pPlayer->eyeGeoms = eyeGeoms;
-    advGeoms = CreateRgGeomGroup();
+    advGeoms = x1_CreateRgGeomGroup();
     spec = pDat->spec;
     pPlayer->advGeoms = advGeoms;
     if (spec != 0) {
-        RgRobotSetSpec(pPlayer->robot, spec);
+        x1_RgRobotSetSpec(pPlayer->robot, spec);
     }
-    RgRobotSetGeom(pPlayer->robot, RgGeomGroupCreateRobot(pPlayer->bodyGeoms, pPlayer->robot));
-    RgRobotSetEyeGeom(pPlayer->robot, &RgGeomGroupCreateBall(pPlayer->eyeGeoms, pPlayer->robot)->point);
-    advanceGeom = RgGeomGroupCreateBall(pPlayer->advGeoms, pPlayer->robot);
-    RgGeomBallSetRadius(advanceGeom, RG_PLAYER_ADVANCE_RADIUS);
-    RgRobotSetAdvanceGeom(pPlayer->robot, advanceGeom);
-    InitXrgActorEssence(&actorEssence, pDat->actorID);
-    RgRobotSetActor(pPlayer->robot, &actorEssence);
-    sound = CreateXrgSound(RG_PLAYER_SOUND_TYPE, RgRobotGetCharID(pPlayer->robot));
-    XrgSoundSetVolume(sound, RG_PLAYER_SOUND_VOLUME);
-    RgRobotSetSoundDriver(pPlayer->robot, sound);
+    x1_RgRobotSetGeom(pPlayer->robot, x1_RgGeomGroupCreateRobot(pPlayer->bodyGeoms, pPlayer->robot));
+    x1_RgRobotSetEyeGeom(pPlayer->robot, &x1_RgGeomGroupCreateBall(pPlayer->eyeGeoms, pPlayer->robot)->point);
+    advanceGeom = x1_RgGeomGroupCreateBall(pPlayer->advGeoms, pPlayer->robot);
+    x1_RgGeomBallSetRadius(advanceGeom, RG_PLAYER_ADVANCE_RADIUS);
+    x1_RgRobotSetAdvanceGeom(pPlayer->robot, advanceGeom);
+    x1_InitXrgActorEssence(&actorEssence, pDat->actorID);
+    x1_RgRobotSetActor(pPlayer->robot, &actorEssence);
+    sound = x1_CreateXrgSound(RG_PLAYER_SOUND_TYPE, x1_RgRobotGetCharID(pPlayer->robot));
+    x1_XrgSoundSetVolume(sound, RG_PLAYER_SOUND_VOLUME);
+    x1_RgRobotSetSoundDriver(pPlayer->robot, sound);
     _PlayerSetFromEssence(pPlayer, pDat);
 }
 
-RgPlayer *CreateRgPlayer(RgPlayerEssence *pDat) {
+RgPlayer *x1_CreateRgPlayer(RgPlayerEssence *pDat) {
     RgPlayer *pPlayer;
 
-    pPlayer = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgPlayer), playerSourcePath, 173);
+    pPlayer = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), sizeof(RgPlayer), x1_playerSourcePath, 173);
     if (pPlayer == 0) {
-        assert_prog(playerAssertPlayerNotNil, playerSourcePath, 174);
+        x1_assert_prog(x1_playerAssertPlayerNotNil, x1_playerSourcePath, 174);
     }
     _InitRgPlayer(pPlayer, pDat);
     return pPlayer;
 }
 
-void DisposeRgPlayer(RgPlayer *pPlayer) {
+void x1_DisposeRgPlayer(RgPlayer *pPlayer) {
     RgRobotControl *pControl;
 
     if (pPlayer == 0) {
-        assert_prog(playerAssertPlayerNotNil, playerSourcePath, 184);
+        x1_assert_prog(x1_playerAssertPlayerNotNil, x1_playerSourcePath, 184);
     }
     if (pPlayer->robot != 0) {
-        DisposeRgRobot(pPlayer->robot);
+        x1_DisposeRgRobot(pPlayer->robot);
     }
     pControl = pPlayer->control;
     pPlayer->robot = 0;
     if (pControl != 0) {
-        DisposeRgRobotControl(pControl);
+        x1_DisposeRgRobotControl(pControl);
     }
     pPlayer->control = 0;
-    DisposeRgGeomGroup(pPlayer->bodyGeoms);
-    DisposeRgGeomGroup(pPlayer->shotGeoms);
-    DisposeRgGeomGroup(pPlayer->atkGeoms);
-    DisposeRgGeomGroup(pPlayer->eyeGeoms);
-    DisposeRgGeomGroup(pPlayer->advGeoms);
-    RgHeapFree(InstanceOfRgHeap(), pPlayer, playerSourcePath, 200);
+    x1_DisposeRgGeomGroup(pPlayer->bodyGeoms);
+    x1_DisposeRgGeomGroup(pPlayer->shotGeoms);
+    x1_DisposeRgGeomGroup(pPlayer->atkGeoms);
+    x1_DisposeRgGeomGroup(pPlayer->eyeGeoms);
+    x1_DisposeRgGeomGroup(pPlayer->advGeoms);
+    x1_RgHeapFree(x1_InstanceOfRgHeap(), pPlayer, x1_playerSourcePath, 200);
 }
 
-void RgPlayerSetControl(RgPlayer *pPlayer, RgRobotControl *pControl) {
+void x1_RgPlayerSetControl(RgPlayer *pPlayer, RgRobotControl *pControl) {
     if (pPlayer == 0) {
-        assert_prog(playerAssertPlayerNotNil, playerSourcePath, 211);
+        x1_assert_prog(x1_playerAssertPlayerNotNil, x1_playerSourcePath, 211);
     }
     if (pPlayer->control != 0) {
-        DisposeRgRobotControl(pPlayer->control);
+        x1_DisposeRgRobotControl(pPlayer->control);
     }
     pPlayer->control = pControl;
 }
 
-void RgPlayerSetTraceCamera(RgPlayer *pPlayer, RgCamera *pCamera) {
+void x1_RgPlayerSetTraceCamera(RgPlayer *pPlayer, RgCamera *pCamera) {
     void *sound;
 
     if (pPlayer == 0) {
-        assert_prog(playerAssertPlayerNotNil, playerSourcePath, 222);
+        x1_assert_prog(x1_playerAssertPlayerNotNil, x1_playerSourcePath, 222);
     }
     pPlayer->traceCamera = pCamera;
-    sound = CreateXrgSound(RG_PLAYER_SOUND_TYPE, RgRobotGetCharID(pPlayer->robot));
-    XrgSoundSetVolume(sound, RG_PLAYER_SOUND_VOLUME);
-    RgRobotSetSoundDriver(pPlayer->robot, sound);
+    sound = x1_CreateXrgSound(RG_PLAYER_SOUND_TYPE, x1_RgRobotGetCharID(pPlayer->robot));
+    x1_XrgSoundSetVolume(sound, RG_PLAYER_SOUND_VOLUME);
+    x1_RgRobotSetSoundDriver(pPlayer->robot, sound);
 }
 
-void RgPlayerSetLightCost(RgPlayer *pPlayer) {
+void x1_RgPlayerSetLightCost(RgPlayer *pPlayer) {
     RgStatus *pRobot;
     XrgActor *pActor;
 
     if (pPlayer == 0) {
-        assert_prog(playerAssertPlayerNotNil, playerSourcePath, 234);
+        x1_assert_prog(x1_playerAssertPlayerNotNil, x1_playerSourcePath, 234);
     }
     pRobot = pPlayer->robot;
     if (pRobot != 0) {
-        pActor = RgRobotGetActor(pRobot);
+        pActor = x1_RgRobotGetActor(pRobot);
         if (pActor != 0) {
-            XrgActorSetLightCost(pActor);
+            x1_XrgActorSetLightCost(pActor);
         }
     }
 }
 
-RgStatus *RgPlayerGetRobot(RgPlayer *pPlayer) {
+RgStatus *x1_RgPlayerGetRobot(RgPlayer *pPlayer) {
     if (pPlayer == 0) {
-        assert_prog(playerAssertPlayerNotNil, playerSourcePath, 249);
+        x1_assert_prog(x1_playerAssertPlayerNotNil, x1_playerSourcePath, 249);
     }
     return pPlayer->robot;
 }
 
-RgGeomGroup *RgPlayerGetBodyGeoms(RgPlayer *pPlayer) {
+RgGeomGroup *x1_RgPlayerGetBodyGeoms(RgPlayer *pPlayer) {
     if (pPlayer == 0) {
-        assert_prog(playerAssertPlayerNotNil, playerSourcePath, 256);
+        x1_assert_prog(x1_playerAssertPlayerNotNil, x1_playerSourcePath, 256);
     }
     return pPlayer->bodyGeoms;
 }
 
-RgGeomGroup *RgPlayerGetShotGeoms(RgPlayer *pPlayer) {
+RgGeomGroup *x1_RgPlayerGetShotGeoms(RgPlayer *pPlayer) {
     if (pPlayer == 0) {
-        assert_prog(playerAssertPlayerNotNil, playerSourcePath, 263);
+        x1_assert_prog(x1_playerAssertPlayerNotNil, x1_playerSourcePath, 263);
     }
     return pPlayer->shotGeoms;
 }
 
-RgGeomGroup *RgPlayerGetAtkGeoms(RgPlayer *pPlayer) {
+RgGeomGroup *x1_RgPlayerGetAtkGeoms(RgPlayer *pPlayer) {
     if (pPlayer == 0) {
-        assert_prog(playerAssertPlayerNotNil, playerSourcePath, 270);
+        x1_assert_prog(x1_playerAssertPlayerNotNil, x1_playerSourcePath, 270);
     }
     return pPlayer->atkGeoms;
 }
 
-RgGeomGroup *RgPlayerGetEyeGeoms(RgPlayer *pPlayer) {
+RgGeomGroup *x1_RgPlayerGetEyeGeoms(RgPlayer *pPlayer) {
     if (pPlayer == 0) {
-        assert_prog(playerAssertPlayerNotNil, playerSourcePath, 277);
+        x1_assert_prog(x1_playerAssertPlayerNotNil, x1_playerSourcePath, 277);
     }
     return pPlayer->eyeGeoms;
 }
 
-RgGeomGroup *RgPlayerGetAdvGeoms(RgPlayer *pPlayer) {
+RgGeomGroup *x1_RgPlayerGetAdvGeoms(RgPlayer *pPlayer) {
     if (pPlayer == 0) {
-        assert_prog(playerAssertPlayerNotNil, playerSourcePath, 284);
+        x1_assert_prog(x1_playerAssertPlayerNotNil, x1_playerSourcePath, 284);
     }
     return pPlayer->advGeoms;
 }
@@ -294,48 +294,48 @@ RgGeomGroup *RgPlayerGetAdvGeoms(RgPlayer *pPlayer) {
  * Runs the robot's control job, then, while a trace camera is attached, forwards the
  * robot's accepted commands and status flags to the camera as its actions.
  */
-void RgPlayerControl(RgPlayer *pPlayer) {
+void x1_RgPlayerControl(RgPlayer *pPlayer) {
     RgStatus *pRobot;
     RgCamera *pCamera;
     unsigned int statusFlags;
 
     if (pPlayer->control != 0) {
-        RgRobotControlJob(pPlayer->control);
+        x1_RgRobotControlJob(pPlayer->control);
     }
     pCamera = pPlayer->traceCamera;
     if (pCamera != 0) {
         pRobot = pPlayer->robot;
-        statusFlags = RgRobotGetStatusFlags(pRobot);
-        RgRobotSetRgDrawView(pRobot, RgDrawStudioGetView(RgCameraGetStudio(pCamera)));
-        if (RgRobotIsAcceptedCommand(pRobot, RG_PLAYER_CMD_ADVANCE) != 0) {
-            RgCameraSetActionAdvance(pCamera, 1);
+        statusFlags = x1_RgRobotGetStatusFlags(pRobot);
+        x1_RgRobotSetRgDrawView(pRobot, x1_RgDrawStudioGetView(x1_RgCameraGetStudio(pCamera)));
+        if (x1_RgRobotIsAcceptedCommand(pRobot, RG_PLAYER_CMD_ADVANCE) != 0) {
+            x1_RgCameraSetActionAdvance(pCamera, 1);
         }
-        if (RgRobotIsAcceptedCommand(pRobot, RG_PLAYER_CMD_ROLL) != 0) {
-            RgCameraSetActionRoll(pCamera, 1);
+        if (x1_RgRobotIsAcceptedCommand(pRobot, RG_PLAYER_CMD_ROLL) != 0) {
+            x1_RgCameraSetActionRoll(pCamera, 1);
         }
-        if (RgRobotIsAcceptedCommand(pRobot, RG_PLAYER_CMD_ATTACK) != 0) {
-            RgCameraSetActionAttack(pCamera, 1);
+        if (x1_RgRobotIsAcceptedCommand(pRobot, RG_PLAYER_CMD_ATTACK) != 0) {
+            x1_RgCameraSetActionAttack(pCamera, 1);
         }
         if (statusFlags & RG_PLAYER_STATUS_SEE_TARGET) {
-            RgCameraSetActionSeeTarget(pCamera, 1);
+            x1_RgCameraSetActionSeeTarget(pCamera, 1);
         }
         if (statusFlags & RG_PLAYER_STATUS_LOCKED_ON) {
-            RgCameraSetActionLockedOn(pCamera, 1);
+            x1_RgCameraSetActionLockedOn(pCamera, 1);
         }
         if (statusFlags & RG_PLAYER_STATUS_DASH) {
-            RgCameraSetActionDash(pCamera, 1);
+            x1_RgCameraSetActionDash(pCamera, 1);
         }
     }
 }
 
-void RgPlayerDisp(RgPlayer *pPlayer) {
+void x1_RgPlayerDisp(RgPlayer *pPlayer) {
     if (pPlayer->robot != 0) {
-        RgRobotDisp(pPlayer->robot);
+        x1_RgRobotDisp(pPlayer->robot);
     }
 }
 
-void RgPlayerPassTime(RgPlayer *pPlayer, float deltaTime) {
+void x1_RgPlayerPassTime(RgPlayer *pPlayer, float deltaTime) {
     if (pPlayer->robot != 0) {
-        RgRobotPassTime(pPlayer->robot, deltaTime);
+        x1_RgRobotPassTime(pPlayer->robot, deltaTime);
     }
 }

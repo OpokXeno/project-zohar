@@ -40,26 +40,26 @@ static int _GetPadRelease(void) {
 
 static int csr_0;
 static int i_1;
-extern const char enemyDebugSwitchOnText[];
-extern const char enemyDebugSwitchOffText[];
-extern const char enemyDebugLevelMonkeyText[];
-extern const char enemyDebugLevelAverageText[];
-extern const char enemyDebugLevelMechanicalText[];
-extern const char enemyDebugLevelGodText[];
-extern const char enemyDebugThinkLevelLabelText[];
-extern const char enemyDebugTurnWhileMovingText[];
-extern const char enemyDebugDashHeavyUseText[];
-extern const char enemyDebugHomingHeavyUseText[];
-extern const char enemyDebugSatelliteHeavyUseText[];
-extern const char enemyDebugBackAttackText[];
-extern const char enemyDebugDodgeLockOnText[];
-extern const char enemyDebugAvoidObstacleText[];
-extern const char enemyDebugBreakObstacleText[];
-extern const char enemyDebugPreciseShotText[];
-extern const char enemyDebugDualGunText[];
-extern const char enemyDebugMeleeLoverAutoOnText[];
-extern const char enemyDebugAllOnOffText[];
-extern const char enemyDebugCursorText[];
+extern const char x1_enemyDebugSwitchOnText[];
+extern const char x1_enemyDebugSwitchOffText[];
+extern const char x1_enemyDebugLevelMonkeyText[];
+extern const char x1_enemyDebugLevelAverageText[];
+extern const char x1_enemyDebugLevelMechanicalText[];
+extern const char x1_enemyDebugLevelGodText[];
+extern const char x1_enemyDebugThinkLevelLabelText[];
+extern const char x1_enemyDebugTurnWhileMovingText[];
+extern const char x1_enemyDebugDashHeavyUseText[];
+extern const char x1_enemyDebugHomingHeavyUseText[];
+extern const char x1_enemyDebugSatelliteHeavyUseText[];
+extern const char x1_enemyDebugBackAttackText[];
+extern const char x1_enemyDebugDodgeLockOnText[];
+extern const char x1_enemyDebugAvoidObstacleText[];
+extern const char x1_enemyDebugBreakObstacleText[];
+extern const char x1_enemyDebugPreciseShotText[];
+extern const char x1_enemyDebugDualGunText[];
+extern const char x1_enemyDebugMeleeLoverAutoOnText[];
+extern const char x1_enemyDebugAllOnOffText[];
+extern const char x1_enemyDebugCursorText[];
 
 /*
  * Debug menu that edits the enemy type flags. Row 0 picks the level, rows 1-11 toggle
@@ -134,34 +134,34 @@ static void _dbgThinkTool(unsigned int *pEnemyType) {
 
         for (i_1 = 1; i_1 < 12; i_1++) {
             if (((int)*pEnemyType >> (i_1 + 1)) & 1) {
-                xglFontDebugPrintf(40, i_1 * 12 + 12, enemyDebugSwitchOnText);
+                x1_xglFontDebugPrintf(40, i_1 * 12 + 12, x1_enemyDebugSwitchOnText);
             } else {
-                xglFontDebugPrintf(40, i_1 * 12 + 12, enemyDebugSwitchOffText);
+                x1_xglFontDebugPrintf(40, i_1 * 12 + 12, x1_enemyDebugSwitchOffText);
             }
         }
 
         switch ((int)(*pEnemyType & 3)) {
-        case 0: xglFontDebugPrintf(96, 12, enemyDebugLevelMonkeyText); break;
-        case 1: xglFontDebugPrintf(96, 12, enemyDebugLevelAverageText); break;
-        case 2: xglFontDebugPrintf(96, 12, enemyDebugLevelMechanicalText); break;
-        case 3: xglFontDebugPrintf(96, 12, enemyDebugLevelGodText); break;
+        case 0: x1_xglFontDebugPrintf(96, 12, x1_enemyDebugLevelMonkeyText); break;
+        case 1: x1_xglFontDebugPrintf(96, 12, x1_enemyDebugLevelAverageText); break;
+        case 2: x1_xglFontDebugPrintf(96, 12, x1_enemyDebugLevelMechanicalText); break;
+        case 3: x1_xglFontDebugPrintf(96, 12, x1_enemyDebugLevelGodText); break;
         default: break;
         }
-        xglFontDebugPrintf(40, 12, enemyDebugThinkLevelLabelText);
-        xglFontDebugPrintf(80, 24, enemyDebugTurnWhileMovingText);
-        xglFontDebugPrintf(80, 36, enemyDebugDashHeavyUseText);
-        xglFontDebugPrintf(80, 48, enemyDebugHomingHeavyUseText);
-        xglFontDebugPrintf(80, 60, enemyDebugSatelliteHeavyUseText);
-        xglFontDebugPrintf(80, 72, enemyDebugBackAttackText);
-        xglFontDebugPrintf(80, 84, enemyDebugDodgeLockOnText);
-        xglFontDebugPrintf(80, 96, enemyDebugAvoidObstacleText);
-        xglFontDebugPrintf(80, 108, enemyDebugBreakObstacleText);
-        xglFontDebugPrintf(80, 120, enemyDebugPreciseShotText);
-        xglFontDebugPrintf(80, 132, enemyDebugDualGunText);
-        xglFontDebugPrintf(80, 144, enemyDebugMeleeLoverAutoOnText);
-        xglFontDebugPrintf(80, 156, enemyDebugAllOnOffText);
-        xglFontDebugPrintf(20, csr_0 * 12 + 12, enemyDebugCursorText);
-        xglSleep();
+        x1_xglFontDebugPrintf(40, 12, x1_enemyDebugThinkLevelLabelText);
+        x1_xglFontDebugPrintf(80, 24, x1_enemyDebugTurnWhileMovingText);
+        x1_xglFontDebugPrintf(80, 36, x1_enemyDebugDashHeavyUseText);
+        x1_xglFontDebugPrintf(80, 48, x1_enemyDebugHomingHeavyUseText);
+        x1_xglFontDebugPrintf(80, 60, x1_enemyDebugSatelliteHeavyUseText);
+        x1_xglFontDebugPrintf(80, 72, x1_enemyDebugBackAttackText);
+        x1_xglFontDebugPrintf(80, 84, x1_enemyDebugDodgeLockOnText);
+        x1_xglFontDebugPrintf(80, 96, x1_enemyDebugAvoidObstacleText);
+        x1_xglFontDebugPrintf(80, 108, x1_enemyDebugBreakObstacleText);
+        x1_xglFontDebugPrintf(80, 120, x1_enemyDebugPreciseShotText);
+        x1_xglFontDebugPrintf(80, 132, x1_enemyDebugDualGunText);
+        x1_xglFontDebugPrintf(80, 144, x1_enemyDebugMeleeLoverAutoOnText);
+        x1_xglFontDebugPrintf(80, 156, x1_enemyDebugAllOnOffText);
+        x1_xglFontDebugPrintf(20, csr_0 * 12 + 12, x1_enemyDebugCursorText);
+        x1_xglSleep();
     }
 }
 
@@ -180,7 +180,7 @@ static unsigned int _GetWeaponTypeFlag(RgWeapon *weapon, int side, int wait) {
         return side == 2 ? RG_ENEMY_WEAPON_EMPTY : RG_ENEMY_WEAPON_ATTACK;
     }
 
-    essence = RgWeaponGetEss(weapon);
+    essence = x1_RgWeaponGetEss(weapon);
     if (essence == 0) {
         return RG_ENEMY_WEAPON_EMPTY;
     }
@@ -191,14 +191,14 @@ static unsigned int _GetWeaponTypeFlag(RgWeapon *weapon, int side, int wait) {
         typeFlags = 0;
     }
 
-    if (RgWeaponEssCastToAttack(essence) != 0) {
+    if (x1_RgWeaponEssCastToAttack(essence) != 0) {
         return typeFlags | RG_ENEMY_WEAPON_ATTACK;
     }
-    if (RgWeaponEssCastToShield(essence) != 0) {
+    if (x1_RgWeaponEssCastToShield(essence) != 0) {
         return typeFlags | RG_ENEMY_WEAPON_SHIELD;
     }
 
-    if ((shotEssence = RgWeaponEssCastToShot(essence)) != 0) {
+    if ((shotEssence = x1_RgWeaponEssCastToShot(essence)) != 0) {
         if (!(shotEssence->busyTime + shotEssence->busyTime < wait * RG_FRAME_TIME)) {
             return typeFlags;
         }
@@ -213,7 +213,7 @@ static unsigned int _GetWeaponTypeFlag(RgWeapon *weapon, int side, int wait) {
  * no weapon.
  */
 static int _CheckShootWeapon(RgWeapon *weapon, unsigned int param, float angle) {
-    if (weapon != 0 && RgWeaponIsTargetting(weapon) != 0 && RgWeaponIsLockedOn(weapon) != 0) {
+    if (weapon != 0 && x1_RgWeaponIsTargetting(weapon) != 0 && x1_RgWeaponIsLockedOn(weapon) != 0) {
         return 1;
     }
 
@@ -274,7 +274,7 @@ static inline float _RoundAngle(float angle) {
  */
 static inline int _EnemyTime(RgEnemyControl *pCtrl, int range, int base) {
     int level = pCtrl->enemyType & RG_ENEMY_TYPE_LEVEL_MASK;
-    int time = (XrgRandInt() & range) + base;
+    int time = (x1_XrgRandInt() & range) + base;
 
     time = (time >> level) - level;
     if (time < 0) {
@@ -285,9 +285,9 @@ static inline int _EnemyTime(RgEnemyControl *pCtrl, int range, int base) {
 
 /* The cosine of the angle between two vectors, 0 for a null vector. */
 static inline float _GetCosine(RgVector first, RgVector second) {
-    float length = XrgLengthVector(first);
+    float length = x1_XrgLengthVector(first);
 
-    length *= XrgLengthVector(second);
+    length *= x1_XrgLengthVector(second);
     if (length > 0.0f) {
         return (first[0] * second[0] + first[1] * second[1] + first[2] * second[2]) / length;
     }
@@ -333,34 +333,34 @@ static void _JobEnemy(RgEnemyControl *pCtrl) {
     targetting = 0;
     pRobot = pCtrl->base.robot;
     pEnemy = pCtrl->pEnemyRobot;
-    pGeom = RgRobotGetGeom(pRobot);
-    pEnemyGeom = RgRobotGetGeom(pEnemy);
-    __RgGeomPointGetPos(pGeom, position, "../rg_enemy.euc.c", 427);
-    __RgGeomPointGetPos(pEnemyGeom, enemyPosition, "../rg_enemy.euc.c", 428);
-    XrgSubVector(direction, enemyPosition, position);
+    pGeom = x1_RgRobotGetGeom(pRobot);
+    pEnemyGeom = x1_RgRobotGetGeom(pEnemy);
+    x1___RgGeomPointGetPos(pGeom, position, "../rg_enemy.euc.c", 427);
+    x1___RgGeomPointGetPos(pEnemyGeom, enemyPosition, "../rg_enemy.euc.c", 428);
+    x1_XrgSubVector(direction, enemyPosition, position);
     direction[1] = 0.0f;
     direction[3] = 0.0f;
-    rotate = RgGeomRobotGetRotate(&pGeom->geom);
+    rotate = x1_RgGeomRobotGetRotate(&pGeom->geom);
     enemyAngle = atan2(direction[0], direction[2]);
-    distance = XrgNormalizeVector(direction, direction);
+    distance = x1_XrgNormalizeVector(direction, direction);
     relAngle = _RoundAngle(enemyAngle - rotate);
     absAngle = _Abs(relAngle);
 
-    weapons[0] = RgRobotGetWeapon(pRobot, 0);
-    weapons[1] = RgRobotGetWeapon(pRobot, 1);
-    weapons[2] = RgRobotGetWeapon(pRobot, 2);
-    RgGeomPointGetVel(pGeom, velocity);
-    speed = RgGeomPointGetSpeed(pGeom);
-    RgGeomPointGetVel(pEnemyGeom, enemyVelocity);
-    enemySpeed = RgGeomPointGetSpeed(pEnemyGeom);
-    status = RgRobotGetStatusFlags(pRobot);
-    enemyStatus = RgRobotGetStatusFlags(pEnemy);
+    weapons[0] = x1_RgRobotGetWeapon(pRobot, 0);
+    weapons[1] = x1_RgRobotGetWeapon(pRobot, 1);
+    weapons[2] = x1_RgRobotGetWeapon(pRobot, 2);
+    x1_RgGeomPointGetVel(pGeom, velocity);
+    speed = x1_RgGeomPointGetSpeed(pGeom);
+    x1_RgGeomPointGetVel(pEnemyGeom, enemyVelocity);
+    enemySpeed = x1_RgGeomPointGetSpeed(pEnemyGeom);
+    status = x1_RgRobotGetStatusFlags(pRobot);
+    enemyStatus = x1_RgRobotGetStatusFlags(pEnemy);
 
     if (pCtrl->enemyState == 1) {
         pCtrl->enemyState = 0;
     }
-    if (RgRobotGetLife(pRobot) > RgRobotGetLife(pEnemy)) {
-        range = (RgRobotGetLife(pRobot) - RgRobotGetLife(pEnemy)) * 3.0f + 10.0f;
+    if (x1_RgRobotGetLife(pRobot) > x1_RgRobotGetLife(pEnemy)) {
+        range = (x1_RgRobotGetLife(pRobot) - x1_RgRobotGetLife(pEnemy)) * 3.0f + 10.0f;
     } else {
         range = 10.0f;
     }
@@ -402,7 +402,7 @@ static void _JobEnemy(RgEnemyControl *pCtrl) {
         pCtrl->boostTime >>= 1;
     }
 
-    if (RgRobotIsDead(pEnemy)) {
+    if (x1_RgRobotIsDead(pEnemy)) {
         pCtrl->enemyState = 2;
         pCtrl->turn.state = 4;
         pCtrl->move.state = RG_ENEMY_MOVE_STOP;
@@ -417,7 +417,7 @@ static void _JobEnemy(RgEnemyControl *pCtrl) {
         if (pCtrl->idleTime < 500 - _EnemyTime(pCtrl, 0x190, 0xC8) || landing || distance < 50.0f) {
             if (absAngle > RG_PI / 8) {
                 /* The enemy's facing relative to ours. */
-                diff = RgGeomRobotGetRotate(&pEnemyGeom->geom);
+                diff = x1_RgGeomRobotGetRotate(&pEnemyGeom->geom);
                 diff = _RoundAngle(_RoundAngle(diff) - _RoundAngle(rotate));
                 if (position[1] <= 1.51f &&
                     ((!(status & 0x100) && absAngle > RG_PI * 3 / 4 && _EnemyTime(pCtrl, 0x50, 0x28) < pJob->count) ||
@@ -456,7 +456,7 @@ static void _JobEnemy(RgEnemyControl *pCtrl) {
     }
     switch (state) {
     case 1:
-        RgRobotAccelarateRotate(pRobot, pJob->angle);
+        x1_RgRobotAccelarateRotate(pRobot, pJob->angle);
         if (pJob->param == 0) {
             if (absAngle < RG_PI / 16) {
                 pJob->param = _EnemyTime(pCtrl, 0xF, 7);
@@ -472,7 +472,7 @@ static void _JobEnemy(RgEnemyControl *pCtrl) {
         }
         break;
     case 2:
-        RgRobotAccelarateRotate(pRobot, pJob->angle);
+        x1_RgRobotAccelarateRotate(pRobot, pJob->angle);
         if (pJob->param == 0) {
             if (landing && (absAngle < RG_PI / 2 || (int)(pCtrl->enemyType & RG_ENEMY_TYPE_LEVEL_MASK) >= 2)) {
                 pJob->param = _EnemyTime(pCtrl, 0xF, 7);
@@ -543,12 +543,12 @@ static void _JobEnemy(RgEnemyControl *pCtrl) {
                         pJob->flags |= 1;
                     } else if (distance < 5.0f && !(pCtrl->enemyType & RG_ENEMY_TYPE_CLOSE_COMBAT)) {
                         /* A random number is drawn and discarded. */
-                        XrgRandInt();
+                        x1_XrgRandInt();
                         if (pCtrl->enemyType & RG_ENEMY_TYPE_DASH_OFTEN) {
                             pJob->flags |= 1;
                         }
                     } else if ((pCtrl->enemyType & RG_ENEMY_TYPE_BEHIND) || !(pJob->flags & 4)) {
-                        diff = RgGeomRobotGetRotate(&pEnemyGeom->geom);
+                        diff = x1_RgGeomRobotGetRotate(&pEnemyGeom->geom);
                         diff = _RoundAngle(_RoundAngle(diff) - _RoundAngle(rotate));
                         if (_Abs(diff) < RG_PI * 3 / 8) {
                             if ((pCtrl->enemyType & RG_ENEMY_TYPE_DASH_OFTEN) || !(absAngle < RG_PI / 8)) {
@@ -640,15 +640,15 @@ static void _JobEnemy(RgEnemyControl *pCtrl) {
         }
         break;
     case RG_ENEMY_MOVE_FORWARD:
-        move[0] = xglSin(rotate);
-        move[2] = xglCos(rotate);
+        move[0] = x1_xglSin(rotate);
+        move[2] = x1_xglCos(rotate);
         if (wait <= 0) {
             state = 0;
         }
         break;
     case RG_ENEMY_MOVE_BACKWARD:
-        move[0] = -xglSin(rotate);
-        move[2] = -xglCos(rotate);
+        move[0] = -x1_xglSin(rotate);
+        move[2] = -x1_xglCos(rotate);
         if (wait <= 0) {
             state = 0;
         }
@@ -657,19 +657,19 @@ static void _JobEnemy(RgEnemyControl *pCtrl) {
         if (pJob->flags & 1) {
             enemyAngle = _RoundAngle(enemyAngle);
             if (pJob->param & 1) {
-                move[0] = xglSin(enemyAngle + RG_PI / 4);
-                move[2] = xglCos(enemyAngle + RG_PI / 4);
+                move[0] = x1_xglSin(enemyAngle + RG_PI / 4);
+                move[2] = x1_xglCos(enemyAngle + RG_PI / 4);
             } else {
-                move[0] = xglSin(enemyAngle - RG_PI / 4);
-                move[2] = xglCos(enemyAngle - RG_PI / 4);
+                move[0] = x1_xglSin(enemyAngle - RG_PI / 4);
+                move[2] = x1_xglCos(enemyAngle - RG_PI / 4);
             }
         } else {
             if (pJob->param & 1) {
-                move[0] = xglSin(rotate + RG_PI / 4);
-                move[2] = xglCos(rotate + RG_PI / 4);
+                move[0] = x1_xglSin(rotate + RG_PI / 4);
+                move[2] = x1_xglCos(rotate + RG_PI / 4);
             } else {
-                move[0] = xglSin(rotate - RG_PI / 4);
-                move[2] = xglCos(rotate - RG_PI / 4);
+                move[0] = x1_xglSin(rotate - RG_PI / 4);
+                move[2] = x1_xglCos(rotate - RG_PI / 4);
             }
             if (distance < range + 20.0f) {
                 move[0] -= direction[0];
@@ -687,8 +687,8 @@ static void _JobEnemy(RgEnemyControl *pCtrl) {
         }
         break;
     case RG_ENEMY_MOVE_UNSTICK:
-        move[0] = xglSin(pJob->angle);
-        move[2] = xglCos(pJob->angle);
+        move[0] = x1_xglSin(pJob->angle);
+        move[2] = x1_xglCos(pJob->angle);
         if (wait <= 0) {
             if (_Abs(_GetCosine(pCtrl->lastVelocity, velocity)) > 0.5f && _Abs(pJob->angle - RG_PI / 2) < RG_PI * 2) {
                 if (pJob->param) {
@@ -711,37 +711,37 @@ static void _JobEnemy(RgEnemyControl *pCtrl) {
     if (pCtrl->boostTime > _EnemyTime(pCtrl, 0x3C, 0x1E) && !(pJob->flags & 0x10)) {
         pJob->flags |= 8;
         if (pCtrl->boostTime & 1) {
-            move[0] = xglSin(enemyAngle + RG_PI / 4);
-            move[2] = xglCos(enemyAngle + RG_PI / 4);
+            move[0] = x1_xglSin(enemyAngle + RG_PI / 4);
+            move[2] = x1_xglCos(enemyAngle + RG_PI / 4);
         } else {
-            move[0] = xglSin(enemyAngle - RG_PI / 4);
-            move[2] = xglCos(enemyAngle - RG_PI / 4);
+            move[0] = x1_xglSin(enemyAngle - RG_PI / 4);
+            move[2] = x1_xglCos(enemyAngle - RG_PI / 4);
         }
     }
     /* Dash, brake or accelerate with the move chosen above. */
     if (pJob->flags & 8) {
-        RgRobotDash(pRobot, move);
+        x1_RgRobotDash(pRobot, move);
         pJob->flags = (pJob->flags & ~9) | 0x10;
     } else if (pJob->flags & 2) {
-        RgRobotBreak(pRobot);
+        x1_RgRobotBreak(pRobot);
         pJob->flags &= ~3;
     } else {
         move[1] = move[3] = 0.0f;
         if ((status & 0x104) == 4 && state != RG_ENEMY_MOVE_UNSTICK &&
             (((enemyStatus & 2) && !(status & 2) && wait <= 0 && !(pJob->flags & 0x10)) ||
              ((pJob->flags & 0x10) && _EnemyTime(pCtrl, 0x50, 0x28) < pCtrl->boostTime))) {
-            RgRobotDashContinue(pRobot);
+            x1_RgRobotDashContinue(pRobot);
         }
         if ((pJob->flags & 1) && (wait <= 0 || (pCtrl->enemyType & RG_ENEMY_TYPE_DASH_OFTEN))) {
-            RgRobotDash(pRobot, move);
+            x1_RgRobotDash(pRobot, move);
             pJob->flags &= ~1;
         } else if ((status & 0x100) &&
                    ((absAngle < RG_PI / 4 && !(enemyStatus & 2)) || !(enemyStatus & 1) || distance > 150.0f) &&
                    state != RG_ENEMY_MOVE_UNSTICK) {
-            RgRobotBreak(pRobot);
+            x1_RgRobotBreak(pRobot);
             pJob->flags &= ~3;
         } else {
-            RgRobotAccelarate(pRobot, move);
+            x1_RgRobotAccelarate(pRobot, move);
         }
     }
     __asm__ __volatile__("lqc2 $vf31, 0(%1)\n"
@@ -755,7 +755,7 @@ static void _JobEnemy(RgEnemyControl *pCtrl) {
     pCtrl->move.state = state;
     pCtrl->move.wait = wait;
     if (targetting) {
-        RgRobotTargetting(pRobot);
+        x1_RgRobotTargetting(pRobot);
     }
 
     /* Shooting. */
@@ -765,11 +765,11 @@ static void _JobEnemy(RgEnemyControl *pCtrl) {
     switch (state) {
     case 1:
         if ((pJob->param & 1) && _CheckShootWeapon(weapons[pJob->flags], pJob->param, absAngle)) {
-            RgRobotShot(pRobot, pJob->flags);
+            x1_RgRobotShot(pRobot, pJob->flags);
         }
         if (wait <= 0) {
             if (_CheckShootWeapon(weapons[pJob->flags], pJob->param, absAngle)) {
-                RgRobotShot(pRobot, pJob->flags);
+                x1_RgRobotShot(pRobot, pJob->flags);
             }
             if ((pJob->param & 2) && !(pJob->param & 1)) {
                 pJob->param |= 1;
@@ -781,7 +781,7 @@ static void _JobEnemy(RgEnemyControl *pCtrl) {
         break;
     case 2:
         if (!(pJob->param & 1) && _CheckShootWeapon(weapons[pJob->flags], pJob->param, absAngle)) {
-            RgRobotShot(pRobot, pJob->flags);
+            x1_RgRobotShot(pRobot, pJob->flags);
             if (!(pJob->param & 2)) {
                 pJob->param |= 1;
             }
@@ -792,7 +792,7 @@ static void _JobEnemy(RgEnemyControl *pCtrl) {
         break;
     case 3:
         if (_CheckShootWeapon(weapons[pJob->flags], pJob->param, absAngle)) {
-            RgRobotShot(pRobot, pJob->flags);
+            x1_RgRobotShot(pRobot, pJob->flags);
         }
         if (wait <= 0) {
             state = 0;
@@ -800,7 +800,7 @@ static void _JobEnemy(RgEnemyControl *pCtrl) {
         break;
     case 4:
         if (_CheckShootWeapon(weapons[pJob->flags], pJob->param, absAngle)) {
-            RgRobotShot(pRobot, pJob->flags);
+            x1_RgRobotShot(pRobot, pJob->flags);
         }
         if ((enemyStatus & 0xC2) != 0x42 || !landing || distance < 14.0f || absAngle > RG_PI / 4 ||
             weapons[pJob->flags] == 0 || wait <= 0) {
@@ -852,7 +852,7 @@ static void _JobEnemy(RgEnemyControl *pCtrl) {
                 pCtrl->enemyType |= RG_ENEMY_TYPE_CLOSE_COMBAT;
             }
             if ((allFlags & RG_ENEMY_WEAPON_SHIELD) && (enemyStatus & 0x42) && landing && distance > 16.0f &&
-                distance < 70.0f && !(enemyStatus & 0x80) && RgRobotGetLife(pRobot) > RgRobotGetLife(pEnemy) + 10.0f &&
+                distance < 70.0f && !(enemyStatus & 0x80) && x1_RgRobotGetLife(pRobot) > x1_RgRobotGetLife(pEnemy) + 10.0f &&
                 absAngle < RG_PI / 8) {
                 if ((weaponFlags[0] & RG_ENEMY_WEAPON_SHIELD) && relAngle > 0.0f) {
                     pJob->flags = 0;
@@ -898,17 +898,17 @@ static void _JobEnemy(RgEnemyControl *pCtrl) {
                     float lastBusyTime = 0.0f;
                     float time;
 
-                    if (weapons[lastWeapon] != 0 && (essence = RgWeaponGetEss(weapons[lastWeapon])) != 0 &&
-                        (shotEssence = RgWeaponEssCastToShot(essence)) != 0) {
+                    if (weapons[lastWeapon] != 0 && (essence = x1_RgWeaponGetEss(weapons[lastWeapon])) != 0 &&
+                        (shotEssence = x1_RgWeaponEssCastToShot(essence)) != 0) {
                         lastBusyTime = shotEssence->busyTime;
                     }
                     pJob->flags = lastWeapon + 1;
                     if (pJob->flags >= 2) {
                         pJob->flags = 0;
                     }
-                    if (weapons[pJob->flags] != 0 && (essence = RgWeaponGetEss(weapons[pJob->flags])) != 0 &&
-                        (shotEssence = RgWeaponEssCastToShot(essence)) != 0) {
-                        time = RgGetFrameTime();
+                    if (weapons[pJob->flags] != 0 && (essence = x1_RgWeaponGetEss(weapons[pJob->flags])) != 0 &&
+                        (shotEssence = x1_RgWeaponEssCastToShot(essence)) != 0) {
+                        time = x1_RgGetFrameTime();
                         if (!(lastBusyTime + lastBusyTime < shotEssence->busyTime) &&
                             !(shotEssence->busyTime + shotEssence->busyTime < lastBusyTime)) {
                             /* From the frame time to the busy time in frames. */
@@ -960,7 +960,7 @@ static void _JobEnemy(RgEnemyControl *pCtrl) {
             } else {
                 if ((int)weaponFlags[pJob->flags] < RG_ENEMY_WEAPON_ATTACK && (pJob->param & 4) &&
                     weapons[pJob->flags] != 0) {
-                    RgWeaponEssence *essence = RgWeaponGetEss(weapons[pJob->flags]);
+                    RgWeaponEssence *essence = x1_RgWeaponGetEss(weapons[pJob->flags]);
 
                     if ((pCtrl->enemyType & RG_ENEMY_TYPE_ACCURATE_SHOT) && distance > 25.0f) {
                         float chance;
@@ -968,7 +968,7 @@ static void _JobEnemy(RgEnemyControl *pCtrl) {
                         chance = _Abs(_GetCosine(direction, enemyVelocity));
 
                         if (essence != 0 && essence->capacity > 0.0f) {
-                            chance += RgWeaponGetShotNum(weapons[pJob->flags]) / essence->capacity;
+                            chance += x1_RgWeaponGetShotNum(weapons[pJob->flags]) / essence->capacity;
                         } else {
                             chance += 1.0f;
                         }
@@ -1009,7 +1009,7 @@ static void _JobEnemy(RgEnemyControl *pCtrl) {
 
 static void _DestructEnemy(RgEnemyControl *pBaka) {
     if (pBaka == 0) {
-        assert_prog("pBaka != NIL", "../rg_enemy.euc.c", 1562);
+        x1_assert_prog("pBaka != NIL", "../rg_enemy.euc.c", 1562);
     }
 }
 
@@ -1021,10 +1021,10 @@ static void _InitEnemy(RgEnemyControl *pControl, RgStatus *pRobot, RgStatus *pEn
     float zeroVelocity;
 
     if (pControl == 0) {
-        assert_prog("pBaka != NIL", "../rg_enemy.euc.c", 1570);
+        x1_assert_prog("pBaka != NIL", "../rg_enemy.euc.c", 1570);
     }
 
-    InitRgRobotControlCommon(&pControl->base, pRobot);
+    x1_InitRgRobotControlCommon(&pControl->base, pRobot);
     pControl->base.jobMethod = (RgRobotControlJobFunc)_JobEnemy;
     pControl->base.destructMethod = (RgRobotControlDestructFunc)_DestructEnemy;
     pControl->pEnemyRobot = pEnemyRobot;
@@ -1061,62 +1061,62 @@ static void _InitEnemy(RgEnemyControl *pControl, RgStatus *pRobot, RgStatus *pEn
  * Allocates an enemy control from the heap and initializes it for pRobot against
  * pEnemyRobot. Returns the new control.
  */
-RgEnemyControl *CreateRgEnemyControl(RgStatus *pRobot, RgStatus *pEnemyRobot, int enemyType) {
+RgEnemyControl *x1_CreateRgEnemyControl(RgStatus *pRobot, RgStatus *pEnemyRobot, int enemyType) {
     RgEnemyControl *pControl;
 
     if (pRobot == 0) {
-        assert_prog("pRobot != NIL", "../rg_enemy.euc.c", 1612);
+        x1_assert_prog("pRobot != NIL", "../rg_enemy.euc.c", 1612);
     }
     if (pEnemyRobot == 0) {
-        assert_prog("pEnemyRobot != NIL", "../rg_enemy.euc.c", 1613);
+        x1_assert_prog("pEnemyRobot != NIL", "../rg_enemy.euc.c", 1613);
     }
-    pControl = RgHeapAlloc(InstanceOfRgHeap(), RG_ENEMY_CONTROL_SIZE, "../rg_enemy.euc.c", 1615);
+    pControl = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), RG_ENEMY_CONTROL_SIZE, "../rg_enemy.euc.c", 1615);
     _InitEnemy(pControl, pRobot, pEnemyRobot, enemyType);
     return pControl;
 }
 
 static int csr_0 = 0;
 
-const char enemyDebugSwitchOnText[8] = "\013\243\317\243\316";
+const char x1_enemyDebugSwitchOnText[8] = "\013\243\317\243\316";
 
-const char enemyDebugSwitchOffText[8] = "\013\243\317\243\306\243\306";
+const char x1_enemyDebugSwitchOffText[8] = "\013\243\317\243\306\243\306";
 
-const char enemyDebugLevelMonkeyText[8] = "\013\261\356\260\312\262\274";
+const char x1_enemyDebugLevelMonkeyText[8] = "\013\261\356\260\312\262\274";
 
-const char enemyDebugLevelAverageText[8] = "\013\277\315\312\302\244\337";
+const char x1_enemyDebugLevelAverageText[8] = "\013\277\315\312\302\244\337";
 
-const char enemyDebugLevelMechanicalText[8] = "\013\265\241\263\243\305\252";
+const char x1_enemyDebugLevelMechanicalText[8] = "\013\265\241\263\243\305\252";
 
-const char enemyDebugLevelGodText[8] = "\013\277\300\241\252";
+const char x1_enemyDebugLevelGodText[8] = "\013\277\300\241\252";
 
-const char enemyDebugThinkLevelLabelText[16] = "\013\273\327\271\315\245\354\245\331\245\353\241\247";
+const char x1_enemyDebugThinkLevelLabelText[16] = "\013\273\327\271\315\245\354\245\331\245\353\241\247";
 
-const char enemyDebugTurnWhileMovingText[16] = "\013\260\334\306\260\303\346\300\373\262\363\262\304\307\275";
+const char x1_enemyDebugTurnWhileMovingText[16] = "\013\260\334\306\260\303\346\300\373\262\363\262\304\307\275";
 
-const char enemyDebugDashHeavyUseText[16] = "\013\245\300\245\303\245\267\245\345\302\277\315\321";
+const char x1_enemyDebugDashHeavyUseText[16] = "\013\245\300\245\303\245\267\245\345\302\277\315\321";
 
-const char enemyDebugHomingHeavyUseText[16] = "\013\245\333\241\274\245\337\245\363\245\260\302\277\315\321";
+const char x1_enemyDebugHomingHeavyUseText[16] = "\013\245\333\241\274\245\337\245\363\245\260\302\277\315\321";
 
-const char enemyDebugSatelliteHeavyUseText[16] = "\013\245\265\245\306\245\351\245\244\245\310\302\277\315\321";
+const char x1_enemyDebugSatelliteHeavyUseText[16] = "\013\245\265\245\306\245\351\245\244\245\310\302\277\315\321";
 
-const char enemyDebugBackAttackText[16] = "\013\307\330\314\314\274\350\244\352";
+const char x1_enemyDebugBackAttackText[16] = "\013\307\330\314\314\274\350\244\352";
 
-const char enemyDebugDodgeLockOnText[24] = "\013\310\357\245\355\245\303\245\257\245\252\245\363\262\363\310\362";
+const char x1_enemyDebugDodgeLockOnText[24] = "\013\310\357\245\355\245\303\245\257\245\252\245\363\262\363\310\362";
 
-const char enemyDebugAvoidObstacleText[16] = "\013\276\343\263\262\312\252\262\363\310\362";
+const char x1_enemyDebugAvoidObstacleText[16] = "\013\276\343\263\262\312\252\262\363\310\362";
 
-const char enemyDebugBreakObstacleText[16] = "\013\276\343\263\262\312\252\307\313\262\365";
+const char x1_enemyDebugBreakObstacleText[16] = "\013\276\343\263\262\312\252\307\313\262\365";
 
-const char enemyDebugPreciseShotText[16] = "\013\300\265\263\316\274\315\267\342";
+const char x1_enemyDebugPreciseShotText[16] = "\013\300\265\263\316\274\315\267\342";
 
-const char enemyDebugDualGunText[16] = "\013\306\363\304\362\267\375\275\306";
+const char x1_enemyDebugDualGunText[16] = "\013\306\363\304\362\267\375\275\306";
 
-const char enemyDebugMeleeLoverAutoOnText[40] =
+const char x1_enemyDebugMeleeLoverAutoOnText[40] =
     "\013\300\334\266\341\300\357\271\245\244\255\241\312\301\264\311\360\264\357\303\306\300\332\244\354\274\253\306"
     "\260\243\317\243\316\241\313";
 
-const char enemyDebugAllOnOffText[24] = "\013\260\354\263\347\243\317\243\316\241\277\243\317\243\306\243\306";
+const char x1_enemyDebugAllOnOffText[24] = "\013\260\354\263\347\243\317\243\316\241\277\243\317\243\306\243\306";
 
-const char enemyDebugCursorText[8] = "\013\241\344";
+const char x1_enemyDebugCursorText[8] = "\013\241\344";
 
 static int i_1;

@@ -56,11 +56,11 @@ typedef struct LayoutSetArgs {
 /* Java_xeno_util_Layout_getManager__I's own manager singleton (main VA
  * 0x004DC6B0). The word right after it (0x004DC6B4) has no entry in
  * config/symbols/main.txt and keeps its splat name. */
-extern int layoutManagerId;
+extern int x1_layoutManagerId;
 
 /* canon: config/header-canon.json, as src/main/toolkit.h and src/main/chr.h
  * spell it. The former `void *` return here forced every use site to respell
  * the +16 read as a cast. */
-extern JavaField *lookupClassField(void *class_object, void *name, int flags);
+extern JavaField *x1_lookupClassField(void *class_object, void *name, int flags);
 
 #endif

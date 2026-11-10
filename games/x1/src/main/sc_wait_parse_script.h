@@ -143,6 +143,6 @@ typedef struct ScriptTaskWaitView ScriptTaskWaitView;
  * this TU does not own, so the call keeps the scaffold's address-derived
  * name (docs/naming.md, "Scaffold-owned data keeps its splat name").
  */
-extern int func_A33248(void);
+extern int x1_MMvIsPlaying(void);
 
 #endif /* SRC_MAIN_SC_WAIT_PARSE_SCRIPT_H */

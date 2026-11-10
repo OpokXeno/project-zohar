@@ -12,15 +12,15 @@
 #define SSD_STREAM_FLAG_SUSPENDED 0x2
 
 /* Functions and data used by other translation units. */
-void SsdInitPcmStream(int buffer_bytes, void (*callback)(void *), void *context);
-void SsdDisposePcmStream(void);
-void SsdPlayPcmStream(int volume, int duration);
-void SsdStopPcmStream(int duration);
-int SsdGetPcmStreamStatus(void);
-void SsdSetPcmStreamData(const void *source);
-void SsdSetPcmStreamVolume(int volume, int duration);
-void SsdResumePcmStream(void);
-void SsdSuspendPcmStream(void);
-void SsdStreamCopyMemory(void *destination_buffer, const void *source_buffer, int bytes);
+void x1_ssd_SsdInitPcmStream(int buffer_bytes, void (*callback)(void *), void *context);
+void x1_ssd_SsdDisposePcmStream(void);
+void x1_ssd_SsdPlayPcmStream(int volume, int duration);
+void x1_ssd_SsdStopPcmStream(int duration);
+int x1_ssd_SsdGetPcmStreamStatus(void);
+void x1_ssd_SsdSetPcmStreamData(const void *source);
+void x1_ssd_SsdSetPcmStreamVolume(int volume, int duration);
+void x1_SsdResumePcmStream(void);
+void x1_SsdSuspendPcmStream(void);
+void x1_SsdStreamCopyMemory(void *destination_buffer, const void *source_buffer, int bytes);
 
 #endif

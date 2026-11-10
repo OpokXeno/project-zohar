@@ -94,7 +94,7 @@ typedef struct SvModelDrawItem {
     unsigned char unmodeled_158[10];
     unsigned char blendMode;
     unsigned char unmodeled_163[13];
-    SvDrawItemImage image;
+    SvDrawItemImage x1_image;
     short renderType;
     unsigned char unmodeled_18a[2];
     unsigned int renderFlags;
@@ -290,17 +290,17 @@ typedef struct SvResourceChunkFile {
     struct SvResourceChunk *firstChunk;
 } SvResourceChunkFile;
 
-extern Matrix4 _defMatLc;
-extern Matrix4 _invView;
-extern int _scMslCate;
-extern const char imageBmpNameFormat[];
-extern const char imageClutNameFormat[];
+extern Matrix4 x1__defMatLc;
+extern Matrix4 x1__invView;
+extern int x1__scMslCate;
+extern const char x1_imageBmpNameFormat[];
+extern const char x1_imageClutNameFormat[];
 /* No code in this file reads or writes this matrix. */
-extern Matrix4 _svViewMtx;
+extern Matrix4 x1__svViewMtx;
 
-extern Matrix4 _svScreenMtx;
-extern Matrix4 _svViewScreenMtx;
-extern float sefAtanTbl[1025];
+extern Matrix4 x1__svScreenMtx;
+extern Matrix4 x1__svViewScreenMtx;
+extern float x1_sefAtanTbl[1025];
 
 int strcmp(const char *, const char *);
 
@@ -310,14 +310,14 @@ int strcmp(const char *, const char *);
  * RRW/RRH from width/height, then `qwc` quadwords of `image` sent by reference.
  */
 extern void sceVif1PkRefLoadImage(XglPacket *packet, unsigned short basePointer, unsigned char pixelFormat,
-                                  unsigned short bufferWidth, const void *image, unsigned int qwc, unsigned int x,
+                                  unsigned short bufferWidth, const void *x1_image, unsigned int qwc, unsigned int x,
                                   unsigned int y, unsigned int width, unsigned int height);
 
-int svLoadImageList(SvTypeList *typeList);
+int x1_svLoadImageList(SvTypeList *typeList);
 static int svImageListAlloc(int typeListAddr);
 static void svAnalyzeChunk(SvTypeList *typeList, void *chunkFile);
 static SvTypeList *svGetTypeList(int type);
-void svImageListDestroy(SvTypeList *typeList);
+void x1_svImageListDestroy(SvTypeList *typeList);
 extern void sceVif1PkCnt(XglPacket *packet, int count);
 extern void sceVif1PkAddCode(XglPacket *packet, unsigned int code);
 extern void sceVif1PkOpenDirectHLCode(XglPacket *packet, int mode);
@@ -333,31 +333,31 @@ extern void sceVif1PkTerminate(XglPacket *packet);
  * so its result is whatever sefClipViewVolumeA returns): both are declared
  * non-void here.
  */
-static int sefClipViewVolumeA(void *scheduler);
+static int x1_sefClipViewVolumeA(void *scheduler);
 
 static void sefInitClipViewVolume(void *view);
-static void sefDrawSchedulerEffect(int schedulerIndex);
-void SGsSetZTestEnv(int enable);
+static void x1_sefDrawSchedulerEffect(int schedulerIndex);
+void x1_SGsSetZTestEnv(int enable);
 
 /* Draws the alters whose group (+0x0E) equals layer. */
-void sdvDrawAlters(int layer);
+void x1_sdvDrawAlters(int layer);
 
-void MEfObjExec2nd(void);
+void x1_MEfObjExec2nd(void);
 static void svDrawSchedulerParticle(void);
 unsigned int strlen(const char *string);
 int strncmp(const char *left, const char *right, unsigned int length);
-extern StudioLight *xglStudioGetLight2(void);
-extern Vector4 *MMathApplyMatrix(Vector4 *out, Matrix4 *matrix, const Vector4 *vector);
-extern void *sefGetLineAdr(int lineIndex);
-extern float sefGetMatrixScale(float *matrix);
-extern StudioCamera *xglStudioGetActiveCamera(void);
+extern StudioLight *x1_xglStudioGetLight2(void);
+extern Vector4 *x1_MMathApplyMatrix(Vector4 *out, Matrix4 *matrix, const Vector4 *vector);
+extern void *x1_sefGetLineAdr(int lineIndex);
+extern float x1_sefGetMatrixScale(float *matrix);
+extern StudioCamera *x1_xglStudioGetActiveCamera(void);
 static int svAddImage(SvTypeList *typeList, void *chunk);
 static int svAddClut(SvTypeList *typeList, void *chunk);
 static int svAddModel(SvTypeList *typeList, SvResourceChunk *chunk);
 static int svAddScript(SvTypeList *typeList, SvResourceChunk *chunk);
-extern void nmlModelEntryEffect(void *model);
-void SGsRestoreEnv(void);
-extern void MEfObjExec1st(void);
+extern void x1_nmlModelEntryEffect(void *model);
+void x1_SGsRestoreEnv(void);
+extern void x1_MEfObjExec1st(void);
 
 static int _draw3D = 0;
 
@@ -365,22 +365,22 @@ static int _nEffect2D = 0;
 
 static int eft_5 = -1;
 
-SvImageList _imageList = {0};
+SvImageList x1__imageList = {0};
 
 /* Forty 0x241C-byte mapper records followed by forty reference-image slots. */
-SvImageMapperStorage _imageMapper = {0};
+SvImageMapperStorage x1__imageMapper = {0};
 
-Matrix4 _defMatLcMod = {{0.0f}};
+Matrix4 x1__defMatLcMod = {{0.0f}};
 
-Matrix4 _defMatLn = {{0.0f}};
+Matrix4 x1__defMatLn = {{0.0f}};
 
 static int siz_0[SV_TYPE_LIST_COUNT];
 
 static int top_1[SV_TYPE_LIST_COUNT];
 
-const char imageBmpNameFormat[8] = {'%', 's', '.', 'b', 'm', 'p', '\0', '\0'};
+const char x1_imageBmpNameFormat[8] = {'%', 's', '.', 'b', 'm', 'p', '\0', '\0'};
 
-const char imageClutNameFormat[8] = {'%', 's', '.', 'c', 'l', 't', '\0', '\0'};
+const char x1_imageClutNameFormat[8] = {'%', 's', '.', 'c', 'l', 't', '\0', '\0'};
 
 static int siz_0[SV_TYPE_LIST_COUNT] = {24576,  8192,   16384,  16384,  16384,  16384,  16384,  16384,  16384,  16384,
                                         16384,  16384,  16384,  16384,  65536,  131072, 131072, 131072, 131072, 131072,
@@ -392,9 +392,9 @@ static int top_1[SV_TYPE_LIST_COUNT] = {
     950272, 950272, 950272, 950272, 950272, 950272, 950272, 950272,  950272, 950272,  950272,  950272, 950272,  950272,
     950272, 950272, 950272, 950272, 950272, 950272, 950272, 950272,  950272, 950272,  950272,  950272};
 
-Matrix4 _defMatLc = {{0.0f}};
+Matrix4 x1__defMatLc = {{0.0f}};
 
-float sefAtanTbl[1025] = {0.0f,
+float x1_sefAtanTbl[1025] = {0.0f,
                           0.00097699998877942562f,
                           0.0019529999699443579f,
                           0.0029299999587237835f,
@@ -1420,13 +1420,13 @@ float sefAtanTbl[1025] = {0.0f,
                           0.78491002321243286f,
                           0.78539800643920898f};
 
-SGsPacket _packet = {.count = 0, .tagIndex = 0, .loopCount = 0, .base = 0};
+SGsPacket x1__packet = {.count = 0, .tagIndex = 0, .loopCount = 0, .base = 0};
 
-Matrix4 _svViewMtx = {{0.0f}};
+Matrix4 x1__svViewMtx = {{0.0f}};
 
-Matrix4 _svScreenMtx = {{0.0f}};
+Matrix4 x1__svScreenMtx = {{0.0f}};
 
-Matrix4 _svViewScreenMtx = {{0.0f}};
+Matrix4 x1__svViewScreenMtx = {{0.0f}};
 
 static int charID_3;
 
@@ -1451,17 +1451,17 @@ static const unsigned long long alphaTbl_004CBE78[4];
 static inline const SvDrawItemImage *svPrepareParticleImage(SGsGifRecord *header, SvModelDrawItem *particle,
                                                             Quadword gifRegisters, unsigned int textureRegister,
                                                             unsigned int alphaRegister) {
-    const SvDrawItemImage *image = &particle->image;
+    const SvDrawItemImage *x1_image = &particle->x1_image;
     unsigned long long textureValue;
 
     header->quad = gifRegisters;
-    textureValue = image->gsTexture;
+    textureValue = x1_image->gsTexture;
     header[1].dword[1] = textureRegister;
     header[1].dword[0] = textureValue;
     header[2].dword[0] = *(alphaTbl_004CBE78 + particle->blendMode);
     header[2].dword[1] = alphaRegister;
     header[3].quad = particle->packedColor.quad;
-    return image;
+    return x1_image;
 }
 
 static inline float svSpriteExtentPixels(float extent, float scale) {
@@ -1489,16 +1489,16 @@ static inline void svAppendSpriteVertex(SGsPacket *packet, const Quadword *textu
     packet->count++;
 }
 
-void *svGetImageItem(int index) {
-    return &_imageList.items[index];
+void *x1_svGetImageItem(int index) {
+    return &x1__imageList.items[index];
 }
 
-void svImageListCreate(void) {
-    memset(&_imageList, 0, sizeof(SvImageList));
+void x1_svImageListCreate(void) {
+    memset(&x1__imageList, 0, sizeof(SvImageList));
 }
 
 /* Clears the used flag of every entry, saves the list size as savedSize and resets its counters. */
-void svImageListDestroy(SvTypeList *typeList) {
+void x1_svImageListDestroy(SvTypeList *typeList) {
     SvTypeList *header = typeList;
     int *used = &typeList->entries[0].used;
     int count = SV_ENTRY_COUNT - 1;
@@ -1533,7 +1533,7 @@ static int svImageListAlloc(int typeListAddr) {
 }
 
 static SvTypeList *svGetTypeList(int type) {
-    return &_imageMapper.typeLists[type];
+    return &x1__imageMapper.typeLists[type];
 }
 
 /* Returns the first used entry of the type list whose type byte equals the low byte of flags, or 0. */
@@ -1562,7 +1562,7 @@ static void *svGetImageListItemSub(int type, unsigned int flags) {
  * uses list 0, 0x800 uses list 15, 0x200, 0x400 and 0x1000 use `type`, and any
  * other value uses list 14.
  */
-void *svGetImageListItem(int type, unsigned int flags) {
+void *x1_svGetImageListItem(int type, unsigned int flags) {
     int typeIndex;
 
     if ((flags & 0x100) != 0) {
@@ -1606,14 +1606,14 @@ static SvTypeListEntry *svGetResFromName(const char *name) {
  * Builds the texture parameter from the bitmap and CLUT resources named by
  * `baseName`. Returns `parameter`, or 0 with it zeroed when either is missing.
  */
-SvImageParameter *svGetPrmFromName(const char *baseName, SvImageParameter *parameter) {
+SvImageParameter *x1_svGetPrmFromName(const char *baseName, SvImageParameter *parameter) {
     char resourceName[128];
     SvTypeListEntry *bitmap;
     SvTypeListEntry *clut;
 
-    sprintf(resourceName, imageBmpNameFormat, baseName);
+    sprintf(resourceName, x1_imageBmpNameFormat, baseName);
     bitmap = svGetResFromName(resourceName);
-    sprintf(resourceName, imageClutNameFormat, baseName);
+    sprintf(resourceName, x1_imageClutNameFormat, baseName);
     clut = svGetResFromName(resourceName);
 
     if (bitmap != 0) {
@@ -1652,47 +1652,47 @@ SvImageParameter *svGetPrmFromName(const char *baseName, SvImageParameter *param
 }
 
 /* Uploads an image entry to the VIF as a reference load, with 8 or 4 bits per pixel. */
-void svLoadTexture(SvTypeListEntry *image) {
+void x1_svLoadTexture(SvTypeListEntry *x1_image) {
     XglPacket *packet;
     unsigned short basePointer;
     unsigned short height;
     unsigned short width;
     unsigned short bitsPerPixel;
 
-    basePointer = image->basePointer;
-    height = image->height;
-    width = image->width;
-    packet = xglPacketGetCurrent();
-    bitsPerPixel = image->bitsPerPixel;
+    basePointer = x1_image->basePointer;
+    height = x1_image->height;
+    width = x1_image->width;
+    packet = x1_xglPacketGetCurrent();
+    bitsPerPixel = x1_image->bitsPerPixel;
 
     if (bitsPerPixel == 8) {
         unsigned short bufferWidth;
         int qwc;
 
-        bufferWidth = image->bufferWidthPixels;
+        bufferWidth = x1_image->bufferWidthPixels;
         qwc = bufferWidth * height;
         if (qwc < 0) {
             qwc += 15;
         }
-        sceVif1PkRefLoadImage(packet, basePointer, SV_PSM_T8, bufferWidth >> 6, image->data, (unsigned int)(qwc >> 4),
+        sceVif1PkRefLoadImage(packet, basePointer, SV_PSM_T8, bufferWidth >> 6, x1_image->data, (unsigned int)(qwc >> 4),
                               0, 0, width, height);
     } else {
         unsigned short bufferWidth;
         int qwc;
 
-        bufferWidth = image->bufferWidthPixels;
+        bufferWidth = x1_image->bufferWidthPixels;
         qwc = bufferWidth * height;
         if (qwc < 0) {
             qwc += 15;
         }
-        sceVif1PkRefLoadImage(packet, basePointer, SV_PSM_T4, bufferWidth >> 6, image->data, (unsigned int)(qwc >> 4),
+        sceVif1PkRefLoadImage(packet, basePointer, SV_PSM_T4, bufferWidth >> 6, x1_image->data, (unsigned int)(qwc >> 4),
                               0, 0, width, height);
     }
 }
 
 /* Uploads a CLUT entry: a 16x16 block for 8-bit palettes, 8x2 for 4-bit. */
-void svLoadClut(SvTypeListEntry *clut) {
-    XglPacket *packet = xglPacketGetCurrent();
+void x1_svLoadClut(SvTypeListEntry *clut) {
+    XglPacket *packet = x1_xglPacketGetCurrent();
     unsigned short dest = clut->basePointer;
 
     if (clut->bitsPerPixel == 8) {
@@ -1703,7 +1703,7 @@ void svLoadClut(SvTypeListEntry *clut) {
 }
 
 /* Uploads every image and CLUT entry of the list; returns the number of images. */
-int svLoadImageList(SvTypeList *typeList) {
+int x1_svLoadImageList(SvTypeList *typeList) {
     int textureCount = 0;
     int index = 0;
 
@@ -1716,28 +1716,28 @@ int svLoadImageList(SvTypeList *typeList) {
         kind = typeList->entries[index].resourceKind;
         if (kind == SV_RES_IMAGE) {
             textureCount++;
-            svLoadTexture(&typeList->entries[index]);
+            x1_svLoadTexture(&typeList->entries[index]);
             continue;
         }
         if (kind == SV_RES_CLUT) {
-            svLoadClut(&typeList->entries[index]);
+            x1_svLoadClut(&typeList->entries[index]);
         }
     }
     return textureCount;
 }
 
 /* Uploads the image and CLUT entries of each type list that has entries. */
-int svLoadMapperList(void) {
+int x1_svLoadMapperList(void) {
     int result;
     int type;
-    SvTypeList *typeLists = _imageMapper.typeLists;
+    SvTypeList *typeLists = x1__imageMapper.typeLists;
 
     for (type = 0; type < SV_TYPE_LIST_COUNT; type++) {
         /* Reads entryCount through its own pointer, the way the original loop does. */
         const s16 *entryCount = &typeLists[type].entryCount;
         result = *entryCount;
         if (result > 0) {
-            result = svLoadImageList(&_imageMapper.typeLists[type]);
+            result = x1_svLoadImageList(&x1__imageMapper.typeLists[type]);
         }
     }
     return result;
@@ -1769,7 +1769,7 @@ static int svAddImage(SvTypeList *typeList, void *chunk) {
     int storageSize;
     unsigned short typeFlags;
     SvTypeListEntry *entry;
-    SvImageChunk *image;
+    SvImageChunk *x1_image;
 
     index = svImageListAlloc((int)typeList);
     if (index < 0) {
@@ -1780,26 +1780,26 @@ static int svAddImage(SvTypeList *typeList, void *chunk) {
     entry->data = (unsigned char *)chunk + 0x40;
     entry->used = 1;
     entry->resourceKind = SV_RES_IMAGE;
-    image = chunk;
-    typeFlags = image->typeFlags;
+    x1_image = chunk;
+    typeFlags = x1_image->typeFlags;
     entry->typeFlags = typeFlags;
-    entry->width = image->width;
-    entry->height = image->height;
-    entry->bitsPerPixel = image->bitsPerPixel;
+    entry->width = x1_image->width;
+    entry->height = x1_image->height;
+    entry->bitsPerPixel = x1_image->bitsPerPixel;
     entry->textureWidthExponent = svGetSizeBit(entry->width);
     entry->textureHeightExponent = svGetSizeBit(entry->height);
-    entry->name = image->name;
+    entry->name = x1_image->name;
 
-    storageSize = image->storageSize;
-    if (image->bitsPerPixel == 4) {
-        entry->bufferWidthPixels = image->width >> 1;
+    storageSize = x1_image->storageSize;
+    if (x1_image->bitsPerPixel == 4) {
+        entry->bufferWidthPixels = x1_image->width >> 1;
         if (entry->height * 2 < entry->width) {
             storageSize *= entry->width / (entry->height * 2);
         }
     } else if ((unsigned int)entry->width < (unsigned int)entry->height) {
-        entry->bufferWidthPixels = image->width * entry->height / entry->width;
+        entry->bufferWidthPixels = x1_image->width * entry->height / entry->width;
     } else {
-        entry->bufferWidthPixels = (unsigned short)image->width;
+        entry->bufferWidthPixels = (unsigned short)x1_image->width;
     }
 
     entry->basePointer = typeList->savedSize >> 6;
@@ -1959,21 +1959,21 @@ static void svAnalyzeChunk(SvTypeList *typeList, void *chunkFile) {
 }
 
 /* Clears the image mapper and sets each type list's initial size, capacity and saved size. */
-void svInitImageMapper(void) {
+void x1_svInitImageMapper(void) {
     int index;
 
-    memset(&_imageMapper, 0, sizeof(_imageMapper));
+    memset(&x1__imageMapper, 0, sizeof(x1__imageMapper));
     for (index = 0; index < SV_TYPE_LIST_COUNT; index++) {
         int initialTop = top_1[index];
         int initialCapacity;
 
         initialCapacity = siz_0[index];
-        _imageMapper.typeLists[index].size = initialTop;
-        _imageMapper.typeLists[index].capacity = initialCapacity;
-        _imageMapper.typeLists[index].savedSize = initialTop;
-        _imageMapper.typeLists[index].entryCount = 0;
-        _imageMapper.typeLists[index].width = 0;
-        _imageMapper.typeLists[index].height = 0;
+        x1__imageMapper.typeLists[index].size = initialTop;
+        x1__imageMapper.typeLists[index].capacity = initialCapacity;
+        x1__imageMapper.typeLists[index].savedSize = initialTop;
+        x1__imageMapper.typeLists[index].entryCount = 0;
+        x1__imageMapper.typeLists[index].width = 0;
+        x1__imageMapper.typeLists[index].height = 0;
     }
 }
 
@@ -1981,7 +1981,7 @@ static void svInitRefImage(void) {
     SvImageMapperStorage *storage;
     int index;
 
-    storage = &_imageMapper;
+    storage = &x1__imageMapper;
     for (index = 0; index < SV_TYPE_LIST_COUNT; index++) {
         storage->referenceImages[index].words[0] = 0;
         storage->referenceImages[index].words[1] = 0;
@@ -1992,14 +1992,14 @@ static void svInitRefImage(void) {
  * Adds a chunk to type list `type`. A list that already has entries is cleared
  * first, and `width` and `height` are stored in the list header.
  */
-void svAddImageMapper(int type, int width, void *chunk, int height) {
+void x1_svAddImageMapper(int type, int width, void *chunk, int height) {
     SvTypeList *typeList;
     SvTypeList *header;
 
     typeList = svGetTypeList(type);
     header = typeList;
     if (header->entryCount != 0) {
-        svImageListDestroy(typeList);
+        x1_svImageListDestroy(typeList);
     }
     header->height = (short)height;
     header->width = (short)width;
@@ -2007,33 +2007,33 @@ void svAddImageMapper(int type, int width, void *chunk, int height) {
     svAnalyzeChunk(typeList, chunk);
 }
 
-void svDeleteImageMapper(int type) {
+void x1_svDeleteImageMapper(int type) {
     SvTypeList *typeList = svGetTypeList(type);
 
     if (typeList->entryCount != 0) {
-        svImageListDestroy(typeList);
+        x1_svImageListDestroy(typeList);
     }
 }
 
 /* Clears the first list among 2 to 13 whose width equals `id`. */
-void svDeleteImageMapperID(int id) {
+void x1_svDeleteImageMapperID(int id) {
     int index;
 
     for (index = 2; index < 14; index++) {
-        if (_imageMapper.typeLists[index].width == id) {
-            svImageListDestroy(&_imageMapper.typeLists[index]);
+        if (x1__imageMapper.typeLists[index].width == id) {
+            x1_svImageListDestroy(&x1__imageMapper.typeLists[index]);
             return;
         }
     }
 }
 
 /* Clears the first list among 2 to 13 whose height equals `data`. */
-void svDeleteImageMapperData(int data) {
+void x1_svDeleteImageMapperData(int data) {
     int index;
 
     for (index = 2; index < 14; index++) {
-        if (_imageMapper.typeLists[index].height == data) {
-            svImageListDestroy(&_imageMapper.typeLists[index]);
+        if (x1__imageMapper.typeLists[index].height == data) {
+            x1_svImageListDestroy(&x1__imageMapper.typeLists[index]);
             return;
         }
     }
@@ -2044,42 +2044,42 @@ void svDeleteImageMapperData(int data) {
  * into the battle image buffer. Returns the resource kind, or -1 when the load
  * is queued or fails.
  */
-int svFileLoadScript(int cfId, int effectNo) {
+int x1_svFileLoadScript(int cfId, int effectNo) {
     int charNo;
     int effectType;
     SrsMemRes *resource;
     int result;
     int loadedSize;
 
-    srsAnalyzeEftNo(effectNo, &charNo, &effectType);
+    x1_srsAnalyzeEftNo(effectNo, &charNo, &effectType);
     if (effectType == SRS_RES_EFFECT) {
-        return srsFileLoadCf(cfId, effectNo);
+        return x1_srsFileLoadCf(cfId, effectNo);
     }
     result = -1;
     if (effectType == SRS_RES_BATTLE_IMAGE) {
-        if (_srsMemRes.battleImage != 0) {
-            int previousEffect = _srsMemRes.no[SRS_RES_BATTLE_IMAGE];
+        if (x1__srsMemRes.battleImage != 0) {
+            int previousEffect = x1__srsMemRes.no[SRS_RES_BATTLE_IMAGE];
             if (effectNo == previousEffect) {
                 return SRS_RES_BATTLE_IMAGE;
             }
-            if (!sefIsFinishEffect2(previousEffect)) {
-                sefGetLoadQue();
-                sefSetLoadQue(effectNo);
+            if (!x1_sefIsFinishEffect2(previousEffect)) {
+                x1_sefGetLoadQue();
+                x1_sefSetLoadQue(effectNo);
                 return -1;
             }
-            svDeleteImageMapper(SRS_RES_BATTLE_IMAGE);
+            x1_svDeleteImageMapper(SRS_RES_BATTLE_IMAGE);
         }
-        resource = &_srsMemRes;
-        sefSetLoadQue(0);
+        resource = &x1__srsMemRes;
+        x1_sefSetLoadQue(0);
         if (resource->battleImage == 0) {
-            resource->battleImage = smAlloc(SV_BATTLE_IMAGE_SIZE);
+            resource->battleImage = x1_smAlloc(SV_BATTLE_IMAGE_SIZE);
             if (resource->battleImage == 0) {
                 return -1;
             }
         }
         resource->no[SRS_RES_BATTLE_IMAGE] = effectNo;
         resource->pending[SRS_RES_BATTLE_IMAGE] = 1;
-        loadedSize = srsLoadEffectData(resource->battleImage, effectNo);
+        loadedSize = x1_srsLoadEffectData(resource->battleImage, effectNo);
         if (loadedSize < 0) {
             resource->pending[SRS_RES_BATTLE_IMAGE] = 0;
             resource->no[SRS_RES_BATTLE_IMAGE] = 0;
@@ -2095,8 +2095,8 @@ int svFileLoadScript(int cfId, int effectNo) {
  * use, otherwise the first script entry whose name starts with the effect's
  * resource name, or 0.
  */
-SvTypeListEntry *svGetScript(int effectId) {
-    const char *resourceName = srsGetEsdData(effectId);
+SvTypeListEntry *x1_svGetScript(int effectId) {
+    const char *resourceName = x1_srsGetEsdData(effectId);
     int mapperIndex;
     SvTypeList *typeList;
     int index;
@@ -2104,8 +2104,8 @@ SvTypeListEntry *svGetScript(int effectId) {
     if (resourceName == 0) {
         return 0;
     }
-    mapperIndex = sefSearchMapperIndex(effectId);
-    typeList = &_imageMapper.typeLists[mapperIndex];
+    mapperIndex = x1_sefSearchMapperIndex(effectId);
+    typeList = &x1__imageMapper.typeLists[mapperIndex];
     if (mapperIndex == 14) {
         if (typeList->entries[0].used != 0 && typeList->entries[0].resourceKind != 0) {
             return typeList->entries;
@@ -2123,11 +2123,11 @@ SvTypeListEntry *svGetScript(int effectId) {
 }
 
 /* Sends the packet's GIF data as a VIF direct transfer, then resets the packet to the scratchpad. */
-void SGsSendPacket(SGsPacket *packet) {
+void x1_SGsSendPacket(SGsPacket *packet) {
     XglPacket *vifPacket;
 
     if (packet->count != 0) {
-        vifPacket = xglPacketGetCurrent();
+        vifPacket = x1_xglPacketGetCurrent();
         sceVif1PkCnt(vifPacket, 0);
         sceVif1PkAddCode(vifPacket, 0x11000000);
         sceVif1PkOpenDirectHLCode(vifPacket, 0);
@@ -2202,8 +2202,8 @@ static inline unsigned long long svPackModelAlpha(unsigned char blendMode, int a
 }
 
 /* Sends a GIF packet that writes 1 to GS register 63 (TEXFLUSH). */
-void SGsTexFlush(void) {
-    SGsPacket *packet = &_packet;
+void x1_SGsTexFlush(void) {
+    SGsPacket *packet = &x1__packet;
     unsigned long long gifRegisters;
     unsigned long long gifTag;
 
@@ -2212,7 +2212,7 @@ void SGsTexFlush(void) {
     gifTag = 0x1000000000008001ULL;
     svAppendGsPacketHeader(packet, gifTag, gifRegisters);
     svAppendGsAddressData(packet, 63, 1);
-    SGsSendPacket(packet);
+    x1_SGsSendPacket(packet);
 }
 
 /*
@@ -2220,9 +2220,9 @@ void SGsTexFlush(void) {
  * normal matrices into the default light matrices, and zeroes the upper-left
  * 3x3 of _defMatLc.
  */
-void SGsInitEnv(void) {
+void x1_SGsInitEnv(void) {
     SGsGifRecord *scratchpad = (SGsGifRecord *)SCRATCHPAD_BASE;
-    SGsPacket *packet = &_packet;
+    SGsPacket *packet = &x1__packet;
     StudioLight *light;
     unsigned long long gifRegisters;
     unsigned long long gifTag;
@@ -2244,17 +2244,17 @@ void SGsInitEnv(void) {
     svAppendGsRegister(packet, 96, 20);
     svAppendGsRegister(packet, 5, 8);
     svAppendGsRegister(packet, 0x131000000ULL, 78);
-    SGsSendPacket(packet);
+    x1_SGsSendPacket(packet);
 
-    light = xglStudioGetLight2();
-    *(StudioLightMatrixView *)&_defLight = *(StudioLightMatrixView *)light;
+    light = x1_xglStudioGetLight2();
+    *(StudioLightMatrixView *)&x1__defLight = *(StudioLightMatrixView *)light;
 
-    xglLightCalcMatrix(light);
-    QuadwordCopyMatrixT0(&_defMatLcMod, &light->color_modifier_matrix);
-    QuadwordCopyMatrixT0(&_defMatLc, &light->color_modifier_matrix);
-    QuadwordCopyMatrixT0(&_defMatLn, &light->normal_matrix);
+    x1_xglLightCalcMatrix(light);
+    QuadwordCopyMatrixT0(&x1__defMatLcMod, &light->color_modifier_matrix);
+    QuadwordCopyMatrixT0(&x1__defMatLc, &light->color_modifier_matrix);
+    QuadwordCopyMatrixT0(&x1__defMatLn, &light->normal_matrix);
 
-    rowStart = _defMatLc[0];
+    rowStart = x1__defMatLc[0];
     for (row = 0; row < 3; row++) {
         for (column = 2; column >= 0; column--) {
             rowStart[column] = 0.0f;
@@ -2264,8 +2264,8 @@ void SGsInitEnv(void) {
 }
 
 /* Sends a GIF packet that writes GS register 71 (TEST_1) with the Z test enabled (0x5000d) or disabled (0x2000d). */
-void SGsSetZTestEnv(int enable) {
-    SGsPacket *packet = &_packet;
+void x1_SGsSetZTestEnv(int enable) {
+    SGsPacket *packet = &x1__packet;
     unsigned long long gifRegisters;
     unsigned long long gifTag;
 
@@ -2278,19 +2278,19 @@ void SGsSetZTestEnv(int enable) {
     } else {
         svAppendGsAddressData(packet, 71, 0x2000d);
     }
-    SGsSendPacket(&_packet);
+    x1_SGsSendPacket(&x1__packet);
 }
 
 /* Sends the register restore packet, then sets the NML model light matrices from the default ones. */
-void SGsRestoreEnv(void) {
+void x1_SGsRestoreEnv(void) {
     SGsGifRecord *scratchpad = (SGsGifRecord *)SCRATCHPAD_BASE;
-    SGsPacket *packet = &_packet;
+    SGsPacket *packet = &x1__packet;
 
     svBeginGsRegisterPacket(packet, scratchpad, 2);
     svAppendFirstGsRegister(packet, 78, 0x31000000);
     svAppendGsRegister(packet, 0, 20);
-    SGsSendPacket(packet);
-    nmlModelSetLight(&_defMatLcMod, &_defMatLn);
+    x1_SGsSendPacket(packet);
+    x1_nmlModelSetLight(&x1__defMatLcMod, &x1__defMatLn);
 }
 
 static void sefInitClipViewVolume(void *view) {
@@ -2301,7 +2301,7 @@ static void sefInitClipViewVolume(void *view) {
  * VU0 clip test on the vector at `scheduler`. Returns 1 when a lane comparison
  * fails, 0 when all of them pass.
  */
-int sefClipViewVolumeA(void *scheduler) {
+int x1_sefClipViewVolumeA(void *scheduler) {
     int outside;
 
     __asm__ __volatile__("lqc2 vf20, 0(%1)\n\t"
@@ -2368,16 +2368,16 @@ int sefClipViewVolumeA(void *scheduler) {
  * Installs the clip matrices from the effect's view block at +0x4F0, then
  * returns sefClipViewVolumeA's result for `scheduler`.
  */
-int sefClipViewVolume(void *scheduler, void *effect) {
+int x1_sefClipViewVolume(void *scheduler, void *effect) {
     sefInitClipViewVolume((unsigned char *)effect + SEF_CLIP_VIEW_VOLUME_OFFSET);
-    return sefClipViewVolumeA(scheduler);
+    return x1_sefClipViewVolumeA(scheduler);
 }
 
 /*
  * Appends a 2D sprite for the particle: its GIF header records, then four corner
  * vertices rotated by its angle and offset from its origin.
  */
-void sefDrawParticle2D(SvModelDrawItem *particle, SGsPacket *packet, const SGsGifRecord textureCoordinates[4]) {
+void x1_sefDrawParticle2D(SvModelDrawItem *particle, SGsPacket *packet, const SGsGifRecord textureCoordinates[4]) {
     float scaleX;
     float scaleY;
     float halfWidth;
@@ -2402,7 +2402,7 @@ void sefDrawParticle2D(SvModelDrawItem *particle, SGsPacket *packet, const SGsGi
     gifTag = 0xB02A400000008000ULL;
     packet->base[packet->count].dword[0] = gifTag;
     packet->count++;
-    packet->base[packet->count].dword[0] = particle->image.gsTexture;
+    packet->base[packet->count].dword[0] = particle->x1_image.gsTexture;
     packet->base[packet->count].dword[1] = 6;
     packet->count++;
     packet->base[packet->count].dword[0] = *(alphaTbl_004CBE78 + particle->blendMode);
@@ -2413,8 +2413,8 @@ void sefDrawParticle2D(SvModelDrawItem *particle, SGsPacket *packet, const SGsGi
 
     scaleX = particle->scale.x;
     scaleY = particle->scale.y;
-    halfWidth = particle->image.halfWidth * scaleX;
-    halfHeight = svSpriteExtentPixels(particle->image.halfHeight, scaleY);
+    halfWidth = particle->x1_image.halfWidth * scaleX;
+    halfHeight = svSpriteExtentPixels(particle->x1_image.halfHeight, scaleY);
     centerX = particle->origin.x * 10.0f;
     centerY = particle->origin.y * 10.0f;
     offsetX = particle->planeOffset.x;
@@ -2501,7 +2501,7 @@ static void svRotMatrixScale(void *dst, const void *src) {
  * position into the last row, and sets alpha, texture and place before entering
  * the model.
  */
-void svDrawModel(SvModelDrawItem *item, void *place) {
+void x1_svDrawModel(SvModelDrawItem *item, void *place) {
     Matrix4 lightMatrix;
     Matrix4 *sourceLight;
     unsigned long long alpha;
@@ -2510,10 +2510,10 @@ void svDrawModel(SvModelDrawItem *item, void *place) {
         alpha = 0;
     } else {
         alpha = svPackModelAlpha(item->blendMode, item->position.alpha);
-        nmlModelSetSortOffset(-5.0f);
+        x1_nmlModelSetSortOffset(-5.0f);
     }
-    nmlModelSetFogCancel();
-    sourceLight = item->blendMode == 0 ? &_defMatLcMod : &_defMatLc;
+    x1_nmlModelSetFogCancel();
+    sourceLight = item->blendMode == 0 ? &x1__defMatLcMod : &x1__defMatLc;
     /* SDK-shaped four-quadword copy; both global source matrices and
      * the ABI-aligned stack matrix have 16-byte-aligned bases. */
     __asm__ __volatile__("lq $8, 0(%2)\n\t"
@@ -2539,21 +2539,21 @@ void svDrawModel(SvModelDrawItem *item, void *place) {
                          :
                          : "r"(lightMatrix[3]), "r"(&item->position)
                          : "$8", "$f0", "memory");
-    nmlModelSetLight(&lightMatrix, &_defMatLn);
-    nmlModelSetSpecularOff(1);
+    x1_nmlModelSetLight(&lightMatrix, &x1__defMatLn);
+    x1_nmlModelSetSpecularOff(1);
     if (item->renderFlags & 1) {
-        nmlModelSetRenderStatus(256);
+        x1_nmlModelSetRenderStatus(256);
     }
     if (alpha != 0) {
-        nmlModelSetToumei(1);
-        nmlModelSetAlpha(alpha);
+        x1_nmlModelSetToumei(1);
+        x1_nmlModelSetAlpha(alpha);
     }
-    if (item->image.texture != 0) {
-        nmlModelSetTexture(item->image.texture);
+    if (item->x1_image.texture != 0) {
+        x1_nmlModelSetTexture(item->x1_image.texture);
     }
-    nmlModelSetClip(1);
-    nmlModelSetPlace(place);
-    nmlModelEntryEffect(item->image.model);
+    x1_nmlModelSetClip(1);
+    x1_nmlModelSetPlace(place);
+    x1_nmlModelEntryEffect(item->x1_image.model);
 }
 
 /*
@@ -2561,11 +2561,11 @@ void svDrawModel(SvModelDrawItem *item, void *place) {
  * orientation and `position`. The packet tag is set only when VU0 reports no
  * clipped corner.
  */
-void sefDrawParticle2(SvModelDrawItem *particle, const Vector4 *position, SGsPacket *packet,
+void x1_sefDrawParticle2(SvModelDrawItem *particle, const Vector4 *position, SGsPacket *packet,
                       SvParticleDrawContext *context) {
     SGsGifRecord *header;
     SGsGifRecord *vertices;
-    const SvDrawItemImage *image;
+    const SvDrawItemImage *x1_image;
     const Vector4 *scale;
     const SGsGifRecord *textureCoordinates;
     unsigned long long registerWord;
@@ -2631,8 +2631,8 @@ void sefDrawParticle2(SvModelDrawItem *particle, const Vector4 *position, SGsPac
         header[0].dword[1] = gifRegisters;
         dataWord = 0xe02a400000008000ULL;
         header[0].dword[0] = dataWord;
-        image = &particle->image;
-        dataWord = image->gsTexture;
+        x1_image = &particle->x1_image;
+        dataWord = x1_image->gsTexture;
         header[1].dword[0] = dataWord;
         header[1].dword[1] = 6;
         dataWord = *(alphaTbl_004CBE78 + particle->blendMode);
@@ -2642,20 +2642,20 @@ void sefDrawParticle2(SvModelDrawItem *particle, const Vector4 *position, SGsPac
     }
     drawVariant = context->drawVariant;
     if (drawVariant & 1) {
-        float halfWidth = image->halfWidth;
-        float halfHeight = image->halfHeight;
+        float halfWidth = x1_image->halfWidth;
+        float halfHeight = x1_image->halfHeight;
         const Vector4 *plane = &particle->planeOffset;
 
         Vu0SefQuadCornersXY(halfWidth, halfHeight, plane);
     } else if (drawVariant & 2) {
-        float halfWidth = image->halfWidth;
-        float halfHeight = image->halfHeight;
+        float halfWidth = x1_image->halfWidth;
+        float halfHeight = x1_image->halfHeight;
         const Vector4 *plane = &particle->planeOffset;
 
         Vu0SefQuadCornersXZ(halfWidth, halfHeight, plane);
     } else if (drawVariant & 4) {
-        float halfWidth = image->halfWidth;
-        float halfHeight = image->halfHeight;
+        float halfWidth = x1_image->halfWidth;
+        float halfHeight = x1_image->halfHeight;
         const Vector4 *plane = &particle->planeOffset;
 
         Vu0SefQuadCornersYZ(halfWidth, halfHeight, plane);
@@ -2739,12 +2739,12 @@ void sefDrawParticle2(SvModelDrawItem *particle, const Vector4 *position, SGsPac
  * Appends a projected particle as XYZ vertices with texture coordinates and packed
  * colors. The packet tag is set only when VU0 reports no clipped corner.
  */
-void sefDrawParticle(SvModelDrawItem *particle, const Vector4 *position, SGsPacket *packet,
+void x1_sefDrawParticle(SvModelDrawItem *particle, const Vector4 *position, SGsPacket *packet,
                      SvParticleDrawContext *context) {
     SGsGifRecord *header;
     SGsGifRecord *vertices;
     SGsGifRecord *xyzVertices;
-    const SvDrawItemImage *image;
+    const SvDrawItemImage *x1_image;
     const SGsGifRecord *textureCoordinates;
     const Vector4 *scale;
     float angle;
@@ -2807,9 +2807,9 @@ void sefDrawParticle(SvModelDrawItem *particle, const Vector4 *position, SGsPack
                          :
                          :);
 
-    image = svPrepareParticleImage(header, particle, context->gifRegisters->quad, 6, 66);
-    halfWidth = image->halfWidth;
-    halfHeight = image->halfHeight;
+    x1_image = svPrepareParticleImage(header, particle, context->gifRegisters->quad, 6, 66);
+    halfWidth = x1_image->halfWidth;
+    halfHeight = x1_image->halfHeight;
     Vu0SefQuadCornersXY(halfWidth, halfHeight, &particle->planeOffset);
 
     textureCoordinates = context->textureCoordinates;
@@ -2875,7 +2875,7 @@ void sefDrawParticle(SvModelDrawItem *particle, const Vector4 *position, SGsPack
  * domain 3) as sprites. Other modes draw 3D quads (mode 0) or models (mode 2),
  * and count 2D effects instead of drawing them.
  */
-void sefDrawParticleList(SvParticleEffect *effect) {
+void x1_sefDrawParticleList(SvParticleEffect *effect) {
     Matrix4 modelPlace;
     SvParticleDrawContext context;
     SGsPacket *packet;
@@ -2896,20 +2896,20 @@ void sefDrawParticleList(SvParticleEffect *effect) {
     if (effect->scriptWords != 0) {
         drawVariant = effect->scriptWords[-1];
     }
-    packet = &_packet;
-    particles = sevGetPtAllocator2(0);
+    packet = &x1__packet;
+    particles = x1_sevGetPtAllocator2(0);
     if (drawMode != 1 || is2D != 0) {
         if (drawMode != 1 && is2D == 1) {
             _nEffect2D++;
-            _imageMapper.referenceImages[_nowImage].words[1]++;
+            x1__imageMapper.referenceImages[_nowImage].words[1]++;
         } else {
             if (drawMode == 0) {
-                _imageMapper.referenceImages[_nowImage].words[0]++;
+                x1__imageMapper.referenceImages[_nowImage].words[0]++;
             }
             context.textureCoordinates = stqTbl_004CBEA0;
             context.gifRegisters = &_svRegData;
             context.drawVariant = drawVariant;
-            Vu0SefSetInverseView(&_invView);
+            Vu0SefSetInverseView(&x1__invView);
             Vu0SefSetRotation(&_svUnitMatrix);
             packet->loopCount = 1;
             packet->base = (SGsGifRecord *)SCRATCHPAD_BASE;
@@ -2932,16 +2932,16 @@ void sefDrawParticleList(SvParticleEffect *effect) {
                             case 2:
                                 if (item->renderType == 6) {
                                     svRotMatrixScale(&modelPlace, item);
-                                    svDrawModel(item, &modelPlace);
+                                    x1_svDrawModel(item, &modelPlace);
                                 }
                                 break;
                             case 1:
                                 if (item->renderType == quadRenderType) {
                                     available--;
-                                    sefDrawParticle2D(item, packet, context.textureCoordinates);
+                                    x1_sefDrawParticle2D(item, packet, context.textureCoordinates);
                                     if (available == 0) {
                                         available = 64;
-                                        SGsSendPacket(packet);
+                                        x1_SGsSendPacket(packet);
                                     }
                                 }
                                 break;
@@ -2949,14 +2949,14 @@ void sefDrawParticleList(SvParticleEffect *effect) {
                                 if (item->renderType == quadRenderType) {
                                     context.scale = &item->scale;
                                     if (context.drawVariant == 0) {
-                                        sefDrawParticle(item, &item->origin, packet, &context);
+                                        x1_sefDrawParticle(item, &item->origin, packet, &context);
                                     } else {
-                                        sefDrawParticle2(item, &item->origin, packet, &context);
+                                        x1_sefDrawParticle2(item, &item->origin, packet, &context);
                                     }
                                     available--;
                                     if (available == 0) {
                                         available = 64;
-                                        SGsSendPacket(packet);
+                                        x1_SGsSendPacket(packet);
                                     }
                                 }
                                 break;
@@ -2967,7 +2967,7 @@ void sefDrawParticleList(SvParticleEffect *effect) {
                     particleIndex++;
                 }
             }
-            SGsSendPacket(packet);
+            x1_SGsSendPacket(packet);
         }
     }
 }
@@ -2978,9 +2978,9 @@ void sefDrawParticleList(SvParticleEffect *effect) {
  * other modes. Each particle is placed with the scheduler matrix when the effect
  * or the scheduler flags ask for it.
  */
-void sefDrawParticleListCf(SvParticleEffect *effect, SvParticleListCfContext *context, SchedulerState *scheduler) {
-    extern Matrix4 *MMathTranslateMatrix(Matrix4 *, Matrix4 *, const Vector4 *);
-    extern void sefDrawParticle2(SvModelDrawItem *, const Vector4 *, SGsPacket *, SvParticleDrawContext *);
+void x1_sefDrawParticleListCf(SvParticleEffect *effect, SvParticleListCfContext *context, SchedulerState *scheduler) {
+    extern Matrix4 *x1_MMathTranslateMatrix(Matrix4 *, Matrix4 *, const Vector4 *);
+    extern void x1_sefDrawParticle2(SvModelDrawItem *, const Vector4 *, SGsPacket *, SvParticleDrawContext *);
     Vector4 position;
     Vector4 scaledScale;
     Matrix4 modelPlace;
@@ -2999,25 +2999,25 @@ void sefDrawParticleListCf(SvParticleEffect *effect, SvParticleListCfContext *co
     int remaining;
 
     drawMode = _draw3D;
-    drawPacket = &_packet;
-    particles = sevGetPtAllocator2(0);
+    drawPacket = &x1__packet;
+    particles = x1_sevGetPtAllocator2(0);
     composePlace = (effect->flags & 0x400) != 0 || (scheduler->flags & 0x1000) != 0;
     drawVariant = 0;
     if (effect->scriptWords != 0) {
         drawVariant = effect->scriptWords[-1];
     }
     /* The draw helpers consume the persistent camera and unit-matrix VF banks. */
-    Vu0SefSetInverseView(&_invView);
+    Vu0SefSetInverseView(&x1__invView);
     Vu0SefSetRotation(&_svUnitMatrix);
-    _packet.loopCount = 1;
+    x1__packet.loopCount = 1;
     scaleOutput = &scaledScale;
     particleIndex = effect->particleIndices;
-    _packet.count = 0;
+    x1__packet.count = 0;
     available = 64;
-    _packet.tagIndex = 0;
+    x1__packet.tagIndex = 0;
     particlePlaceOutput = &particlePlace;
     scratchpad = (SGsGifRecord *)SCRATCHPAD_BASE;
-    _packet.base = scratchpad;
+    x1__packet.base = scratchpad;
     modelPlaceOutput = &modelPlace;
     position.w = 1.0f;
     context->draw.drawVariant = drawVariant;
@@ -3030,27 +3030,27 @@ void sefDrawParticleListCf(SvParticleEffect *effect, SvParticleListCfContext *co
             SvModelDrawItem *item = &particles[index];
 
             if (composePlace != 0) {
-                MMathMulMatrix(particlePlaceOutput, &item->cfMatrix, &scheduler->localMatrix);
+                x1_MMathMulMatrix(particlePlaceOutput, &item->cfMatrix, &scheduler->localMatrix);
                 context->draw.place = particlePlaceOutput;
                 context->draw.scaleMultiplier = item->scaleMultiplier * scheduler->scale.x;
             }
             switch (drawMode) {
             case 2:
                 if (item->renderType == 6) {
-                    MMathTranslateMatrix(modelPlaceOutput, context->draw.place, &item->origin);
-                    MMathMulMatrix(modelPlaceOutput, modelPlaceOutput, &item->orientation);
-                    MMathScaleMatrix(modelPlaceOutput, modelPlaceOutput, &item->scale);
-                    svDrawModel(item, modelPlaceOutput);
+                    x1_MMathTranslateMatrix(modelPlaceOutput, context->draw.place, &item->origin);
+                    x1_MMathMulMatrix(modelPlaceOutput, modelPlaceOutput, &item->orientation);
+                    x1_MMathScaleMatrix(modelPlaceOutput, modelPlaceOutput, &item->scale);
+                    x1_svDrawModel(item, modelPlaceOutput);
                 }
                 break;
             default:
                 if (item->position.alpha != 0 && item->renderType == 4) {
-                    MMathApplyMatrix(&position, context->draw.place, &item->origin);
+                    x1_MMathApplyMatrix(&position, context->draw.place, &item->origin);
                     Vu0SefScaleVectorXYZNI(scaleOutput, &item->scale, context->draw.scaleMultiplier);
                     if (context->draw.drawVariant == 0) {
-                        sefDrawParticle(item, &position, drawPacket, &context->draw);
+                        x1_sefDrawParticle(item, &position, drawPacket, &context->draw);
                     } else {
-                        sefDrawParticle2(item, &position, drawPacket, &context->draw);
+                        x1_sefDrawParticle2(item, &position, drawPacket, &context->draw);
                     }
                     available--;
                 }
@@ -3058,11 +3058,11 @@ void sefDrawParticleListCf(SvParticleEffect *effect, SvParticleListCfContext *co
             }
             if (available == 0) {
                 available = 64;
-                SGsSendPacket(&_packet);
+                x1_SGsSendPacket(&x1__packet);
             }
         }
     }
-    SGsSendPacket(&_packet);
+    x1_SGsSendPacket(&x1__packet);
 }
 
 /*
@@ -3070,9 +3070,9 @@ void sefDrawParticleListCf(SvParticleEffect *effect, SvParticleListCfContext *co
  * Slots with flag 0x2 set take the transformed path outside the 2D pass, which
  * can cull effects against the view volume.
  */
-void sefDrawSchedulerEffect(int schedulerIndex) {
-    SchedulerState *scheduler = &sefGetScheduler()[schedulerIndex];
-    SvBattleEffectData *battleData = (SvBattleEffectData *)sefGetBattleData();
+void x1_sefDrawSchedulerEffect(int schedulerIndex) {
+    SchedulerState *scheduler = &x1_sefGetScheduler()[schedulerIndex];
+    SvBattleEffectData *battleData = (SvBattleEffectData *)x1_sefGetBattleData();
     StudioCamera *camera;
     int drawMode;
     int groupIndex;
@@ -3082,7 +3082,7 @@ void sefDrawSchedulerEffect(int schedulerIndex) {
         return;
     }
 
-    camera = xglStudioGetActiveCamera();
+    camera = x1_xglStudioGetActiveCamera();
     __asm__ __volatile__("lqc2 vf21, 0(%0)\n\t"
                          "lqc2 vf22, 16(%0)\n\t"
                          "lqc2 vf23, 32(%0)\n\t"
@@ -3107,7 +3107,7 @@ void sefDrawSchedulerEffect(int schedulerIndex) {
                 int lineIndex = group->lineHandles[effectIndex];
 
                 if (lineIndex >= 0) {
-                    sefDrawParticleList(sefGetLineAdr(lineIndex));
+                    x1_sefDrawParticleList(x1_sefGetLineAdr(lineIndex));
                 }
             }
         }
@@ -3125,8 +3125,8 @@ void sefDrawSchedulerEffect(int schedulerIndex) {
         context.draw.gifRegisters = gifRegisters;
         context.draw.place = (Matrix4 *)localTransform;
         if (scheduler->caster != 0 || scheduler->casterUnit != 0) {
-            MMathMulMatrix((Matrix4 *)localTransform, &scheduler->worldMatrix, &scheduler->localMatrix);
-            matrixScale = sefGetMatrixScale((float *)localTransform);
+            x1_MMathMulMatrix((Matrix4 *)localTransform, &scheduler->worldMatrix, &scheduler->localMatrix);
+            matrixScale = x1_sefGetMatrixScale((float *)localTransform);
         } else {
             QuadwordCopyMatrixT0(localTransform, scheduler->localMatrix);
             matrixScale = scheduler->scale.x;
@@ -3143,28 +3143,28 @@ void sefDrawSchedulerEffect(int schedulerIndex) {
                 int lineIndex = group->lineHandles[effectIndex];
 
                 if (lineIndex >= 0) {
-                    SvParticleEffect *effect = sefGetLineAdr(lineIndex);
+                    SvParticleEffect *effect = x1_sefGetLineAdr(lineIndex);
                     Vector4 *effectPosition = &effect->position;
 
                     context.draw.place = (Matrix4 *)localTransform;
                     context.draw.scaleMultiplier = matrixScale;
                     if (*effect->renderDomainA == 3 || *effect->renderDomainB == 3) {
-                        char *base = (char *)&_imageMapper.typeLists[0].size;
+                        char *base = (char *)&x1__imageMapper.typeLists[0].size;
                         int offset = _nowImage * 8 + 369760;
                         SvReferenceImageSlot *slot = (SvReferenceImageSlot *)(base + offset);
 
                         _nEffect2D++;
                         slot->words[0]++;
                     } else if ((effect->flags & 0x400) != 0) {
-                        sefDrawParticleListCf(effect, &context, scheduler);
+                        x1_sefDrawParticleListCf(effect, &context, scheduler);
                     } else {
-                        MMathApplyMatrix(&position, (Matrix4 *)localTransform, effectPosition);
+                        x1_MMathApplyMatrix(&position, (Matrix4 *)localTransform, effectPosition);
                         position.w = battleData->scaleMultiplier;
                         if (context.schedulerVariant != 0 && drawMode == 0 &&
-                            sefClipViewVolume(&position, camera) != 0) {
+                            x1_sefClipViewVolume(&position, camera) != 0) {
                             continue;
                         }
-                        sefDrawParticleListCf(effect, &context, scheduler);
+                        x1_sefDrawParticleListCf(effect, &context, scheduler);
                     }
                 }
             }
@@ -3182,7 +3182,7 @@ static void svDrawSchedulerBlk(int eftCate, int eftNo) {
     SchedulerState *record;
     SchedulerState *scheduler;
 
-    scheduler = sefGetScheduler();
+    scheduler = x1_sefGetScheduler();
     schedulerIndex = 0;
     record = scheduler;
     do {
@@ -3190,11 +3190,11 @@ static void svDrawSchedulerBlk(int eftCate, int eftNo) {
             effectId = record->effectNo;
             if (eft_5 != effectId) {
                 eft_5 = effectId;
-                srsAnalyzeEftNo(effectId, &charID_3, &eftCate_4);
+                x1_srsAnalyzeEftNo(effectId, &charID_3, &eftCate_4);
             }
             if (eftCate_4 == eftCate && (eftNo == 0 || (eftNo > 0 && eftNo == eft_5))) {
-                SGsSetZTestEnv(((record->flags >> 2) ^ 1) & 1);
-                sefDrawSchedulerEffect(schedulerIndex);
+                x1_SGsSetZTestEnv(((record->flags >> 2) ^ 1) & 1);
+                x1_sefDrawSchedulerEffect(schedulerIndex);
             }
         }
         schedulerIndex++;
@@ -3204,14 +3204,14 @@ static void svDrawSchedulerBlk(int eftCate, int eftNo) {
 
 static void svDrawAlters(int layer) {
     if (_draw3D == 0) {
-        sdvDrawAlters(layer);
+        x1_sdvDrawAlters(layer);
     }
 }
 
 static void svDrawMissile(int category) {
     if (_draw3D == 0) {
-        if (_scMslCate == category) {
-            MEfObjExec2nd();
+        if (x1__scMslCate == category) {
+            x1_MEfObjExec2nd();
         }
     }
 }
@@ -3227,82 +3227,82 @@ static void svDrawSchedulerParticle(void) {
     int loadedTextureCount;
     int effectCount;
 
-    SGsInitEnv();
-    if (_imageMapper.typeLists[SRS_RES_IMAGE].entryCount > 0) {
-        if (svLoadImageList(&_imageMapper.typeLists[SRS_RES_IMAGE]) > 0) {
-            SGsTexFlush();
+    x1_SGsInitEnv();
+    if (x1__imageMapper.typeLists[SRS_RES_IMAGE].entryCount > 0) {
+        if (x1_svLoadImageList(&x1__imageMapper.typeLists[SRS_RES_IMAGE]) > 0) {
+            x1_SGsTexFlush();
         }
         svDrawSchedulerBlk(SRS_RES_IMAGE, 0);
     }
     svDrawMissile(SRS_RES_IMAGE);
 
-    if (drawMode != 1 || (int)_imageMapper.referenceImages[SRS_RES_BATTLE_IMAGE].words[1] > 0 ||
-        (int)_imageMapper.referenceImages[SRS_RES_WEAPON].words[1] > 0) {
+    if (drawMode != 1 || (int)x1__imageMapper.referenceImages[SRS_RES_BATTLE_IMAGE].words[1] > 0 ||
+        (int)x1__imageMapper.referenceImages[SRS_RES_WEAPON].words[1] > 0) {
         loadedTextureCount = 0;
         for (resourceType = SRS_RES_WEAPON; resourceType <= SRS_RES_WEAPON + 8; resourceType++) {
-            if (_imageMapper.typeLists[resourceType].entryCount > 0) {
-                loadedTextureCount += svLoadImageList(&_imageMapper.typeLists[resourceType]);
+            if (x1__imageMapper.typeLists[resourceType].entryCount > 0) {
+                loadedTextureCount += x1_svLoadImageList(&x1__imageMapper.typeLists[resourceType]);
             }
         }
         if (loadedTextureCount > 0) {
-            SGsTexFlush();
+            x1_SGsTexFlush();
         }
         svDrawSchedulerBlk(SRS_RES_WEAPON, 0);
         svDrawAlters(SRS_RES_WEAPON);
     }
     svDrawMissile(SRS_RES_WEAPON);
 
-    if (drawMode != 1 || (int)_imageMapper.referenceImages[SRS_RES_BATTLE_IMAGE].words[1] > 0 ||
-        (int)_imageMapper.referenceImages[SRS_RES_COMBO].words[1] > 0) {
+    if (drawMode != 1 || (int)x1__imageMapper.referenceImages[SRS_RES_BATTLE_IMAGE].words[1] > 0 ||
+        (int)x1__imageMapper.referenceImages[SRS_RES_COMBO].words[1] > 0) {
         loadedTextureCount = 0;
         for (resourceType = SRS_RES_COMBO; resourceType <= SRS_RES_COMBO + 2; resourceType++) {
-            if (_imageMapper.typeLists[resourceType].entryCount > 0) {
-                loadedTextureCount += svLoadImageList(&_imageMapper.typeLists[resourceType]);
+            if (x1__imageMapper.typeLists[resourceType].entryCount > 0) {
+                loadedTextureCount += x1_svLoadImageList(&x1__imageMapper.typeLists[resourceType]);
             }
         }
         if (loadedTextureCount > 0) {
-            SGsTexFlush();
+            x1_SGsTexFlush();
         }
         svDrawSchedulerBlk(SRS_RES_COMBO, 0);
         svDrawAlters(SRS_RES_COMBO);
     }
     svDrawMissile(SRS_RES_COMBO);
 
-    if ((drawMode != 1 || (int)_imageMapper.referenceImages[SRS_RES_BATTLE_IMAGE].words[1] > 0) &&
-        _imageMapper.typeLists[SRS_RES_BATTLE_IMAGE].entryCount > 0) {
-        if (svLoadImageList(&_imageMapper.typeLists[SRS_RES_BATTLE_IMAGE]) > 0) {
-            SGsTexFlush();
+    if ((drawMode != 1 || (int)x1__imageMapper.referenceImages[SRS_RES_BATTLE_IMAGE].words[1] > 0) &&
+        x1__imageMapper.typeLists[SRS_RES_BATTLE_IMAGE].entryCount > 0) {
+        if (x1_svLoadImageList(&x1__imageMapper.typeLists[SRS_RES_BATTLE_IMAGE]) > 0) {
+            x1_SGsTexFlush();
         }
         svDrawSchedulerBlk(SRS_RES_BATTLE_IMAGE, 0);
     }
     svDrawAlters(SRS_RES_BATTLE_IMAGE);
     svDrawMissile(SRS_RES_BATTLE_IMAGE);
 
-    if (_imageMapper.typeLists[SRS_RES_CF_IMAGE].entryCount > 0) {
-        if (svLoadImageList(&_imageMapper.typeLists[SRS_RES_CF_IMAGE]) > 0) {
-            SGsTexFlush();
+    if (x1__imageMapper.typeLists[SRS_RES_CF_IMAGE].entryCount > 0) {
+        if (x1_svLoadImageList(&x1__imageMapper.typeLists[SRS_RES_CF_IMAGE]) > 0) {
+            x1_SGsTexFlush();
         }
         svDrawSchedulerBlk(SRS_RES_CF_IMAGE, 0);
     }
 
     /* Effect types: each one is drawn with the effect number loaded for it. */
     for (resourceType = SRS_RES_EFFECT; resourceType < SRS_RES_COUNT; resourceType++) {
-        if (_imageMapper.typeLists[resourceType].entryCount > 0 &&
-            (drawMode != 1 || (int)_imageMapper.referenceImages[resourceType].words[1] > 0)) {
-            if (svLoadImageList(&_imageMapper.typeLists[resourceType]) > 0) {
-                SGsTexFlush();
+        if (x1__imageMapper.typeLists[resourceType].entryCount > 0 &&
+            (drawMode != 1 || (int)x1__imageMapper.referenceImages[resourceType].words[1] > 0)) {
+            if (x1_svLoadImageList(&x1__imageMapper.typeLists[resourceType]) > 0) {
+                x1_SGsTexFlush();
             }
-            effectCount = _srsMemRes.no[resourceType];
+            effectCount = x1__srsMemRes.no[resourceType];
             if (effectCount > 0) {
                 svDrawSchedulerBlk(SRS_RES_EFFECT, effectCount);
             }
         }
     }
-    SGsRestoreEnv();
+    x1_SGsRestoreEnv();
 }
 
 /* Runs the 2D particle pass when 2D effects were counted. */
-void svDrawScheduler2D(void) {
+void x1_svDrawScheduler2D(void) {
     if (_nEffect2D != 0) {
         _nowImage = 0;
         _draw3D = 1;
@@ -3310,7 +3310,7 @@ void svDrawScheduler2D(void) {
     }
 }
 
-void svDrawScheduler(void) {
+void x1_svDrawScheduler(void) {
     _draw3D = 0;
     _nEffect2D = 0;
     _nowImage = 0;
@@ -3321,13 +3321,13 @@ void svDrawScheduler(void) {
  * Runs the 3D particle pass: clears the reference-image slots, draws each
  * resource group with its reference image index (_nowImage), then runs MEfObjExec1st.
  */
-void svDrawScheduler3D(void) {
+void x1_svDrawScheduler3D(void) {
     int type;
 
     _draw3D = 2;
     svInitRefImage();
-    SGsInitEnv();
-    if (_imageMapper.typeLists[SRS_RES_IMAGE].entryCount > 0) {
+    x1_SGsInitEnv();
+    if (x1__imageMapper.typeLists[SRS_RES_IMAGE].entryCount > 0) {
         _nowImage = SRS_RES_IMAGE;
         svDrawSchedulerBlk(SRS_RES_IMAGE, 0);
     }
@@ -3340,19 +3340,19 @@ void svDrawScheduler3D(void) {
     _nowImage = SRS_RES_CF_IMAGE;
     svDrawSchedulerBlk(SRS_RES_CF_IMAGE, 0);
     for (type = SRS_RES_EFFECT; type < SRS_RES_COUNT; type++) {
-        if (_imageMapper.typeLists[type].entryCount > 0) {
-            short effectNumber = _srsMemRes.no[type];
+        if (x1__imageMapper.typeLists[type].entryCount > 0) {
+            short effectNumber = x1__srsMemRes.no[type];
             if (effectNumber > 0) {
                 _nowImage = type;
                 svDrawSchedulerBlk(SRS_RES_EFFECT, effectNumber);
             }
         }
     }
-    MEfObjExec1st();
-    SGsRestoreEnv();
+    x1_MEfObjExec1st();
+    x1_SGsRestoreEnv();
 }
 
-void SGsInitGifPacket(SGsPacket *packet) {
+void x1_SGsInitGifPacket(SGsPacket *packet) {
     packet->loopCount = 1;
     packet->base = (SGsGifRecord *)SCRATCHPAD_BASE;
     packet->tagIndex = 0;
@@ -3363,7 +3363,7 @@ void SGsInitGifPacket(SGsPacket *packet) {
  * Opens a GIF tag for `nreg` registers with the PRIM value `prim` and the register
  * list `registers`. SGsCloseGifPacket sets the loop count afterwards.
  */
-void SGsOpenGifPacket(SGsPacket *packet, int prim, unsigned long long registers, unsigned int nreg) {
+void x1_SGsOpenGifPacket(SGsPacket *packet, int prim, unsigned long long registers, unsigned int nreg) {
     unsigned long long tag;
 
     packet->loopCount = 1;
@@ -3374,17 +3374,17 @@ void SGsOpenGifPacket(SGsPacket *packet, int prim, unsigned long long registers,
     packet->count++;
 }
 
-void SGsCloseGifPacket(SGsPacket *packet) {
+void x1_SGsCloseGifPacket(SGsPacket *packet) {
     packet->base[packet->tagIndex].dword[0] |= packet->loopCount;
 }
 
-void SGsAddReg(SGsPacket *packet, unsigned long long address, unsigned long long value) {
+void x1_SGsAddReg(SGsPacket *packet, unsigned long long address, unsigned long long value) {
     packet->base[packet->count].dword[0] = value;
     packet->base[packet->count].dword[1] = address;
     packet->count++;
 }
 
-void SGsAddGifRGBA(SGsPacket *packet, Quadword rgba) {
+void x1_SGsAddGifRGBA(SGsPacket *packet, Quadword rgba) {
     packet->base[packet->count].quad = rgba;
     packet->count++;
 }
@@ -3393,7 +3393,7 @@ void SGsAddGifRGBA(SGsPacket *packet, Quadword rgba) {
  * Adds an XYZF2 vertex: x and y are scaled by 16 and offset by 0x7000 and
  * 0x7200; z and fog are stored unchanged.
  */
-void SGsAddGifXYZ2(SGsPacket *packet, int x, int y, int z, int fog) {
+void x1_SGsAddGifXYZ2(SGsPacket *packet, int x, int y, int z, int fog) {
     packet->base[packet->count].word[0] = x * 0x10 + 0x7000;
     packet->base[packet->count].word[1] = y * 0x10 + 0x7200;
     packet->base[packet->count].word[2] = z;
@@ -3401,12 +3401,12 @@ void SGsAddGifXYZ2(SGsPacket *packet, int x, int y, int z, int fog) {
     packet->count++;
 }
 
-void SGsAddGifData(SGsPacket *packet, Quadword data) {
+void x1_SGsAddGifData(SGsPacket *packet, Quadword data) {
     packet->base[packet->count].quad = data;
     packet->count++;
 }
 
-void SGsAddGifSTQ(SGsPacket *packet, float texture_s, float texture_t, float texture_q) {
+void x1_SGsAddGifSTQ(SGsPacket *packet, float texture_s, float texture_t, float texture_q) {
     packet->base[packet->count].floatValue[0] = texture_s;
     packet->base[packet->count].floatValue[1] = texture_t;
     packet->base[packet->count].floatValue[2] = texture_q;
@@ -3414,7 +3414,7 @@ void SGsAddGifSTQ(SGsPacket *packet, float texture_s, float texture_t, float tex
     packet->count++;
 }
 
-void SGsAddGifUV(SGsPacket *packet, int u_coordinate, int v_coordinate) {
+void x1_SGsAddGifUV(SGsPacket *packet, int u_coordinate, int v_coordinate) {
     packet->base[packet->count].halfword[0] = (unsigned short)((unsigned int)u_coordinate << 4);
     packet->base[packet->count].halfword[1] = (unsigned short)((unsigned int)v_coordinate << 4);
     packet->count++;

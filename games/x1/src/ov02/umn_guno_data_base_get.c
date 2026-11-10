@@ -146,7 +146,7 @@ typedef struct UmnDataBaseNameWork {
     unsigned char count;                       /* +0x03 */
     unsigned int color;                        /* +0x04 */
     UmnDataBaseNameRow rows[UMN_DB_NAME_ROWS]; /* +0x08, 620 bytes each */
-    ECursolMainData cursor;                    /* +0x21F0 */
+    ECursolMainData x1_cursor;                    /* +0x21F0 */
 } UmnDataBaseNameWork;
 /* Partial view of PadPrefix: tskUmnDataBaseAnalisis also reads a doubleword at
  * PadData + 0x28, which PadPrefix does not describe. */
@@ -160,7 +160,7 @@ typedef union UmnPadInputPrefix {
                 unsigned short half_2a;
                 unsigned int unmodeled_2c;
             } halves;
-            unsigned long buttonRegister;
+            x1_u64 buttonRegister;
         } buttons;
     } wide;
 } UmnPadInputPrefix;
@@ -175,7 +175,7 @@ struct UmnGunoDataBase {
     int ether_points;                 /* +0x2C */
     int skill_points;                 /* +0x30 */
     int experience;                   /* +0x34 */
-    long money;                       /* +0x38 */
+    x1_s64 money;                       /* +0x38 */
     char item_name[0x52 - 0x40];      /* +0x40 */
     char rare_item_name[0x68 - 0x52]; /* +0x52 */
 };
@@ -193,7 +193,7 @@ typedef struct UmnDataBaseWinParam {
     int ether_points; /* +0x1C */
     int skill_points; /* +0x20 */
     int experience;   /* +0x24 */
-    long money;       /* +0x28 */
+    x1_s64 money;       /* +0x28 */
     unsigned char unmodeled_30[0x34 - 0x30];
     char *item_name;      /* +0x34 */
     char *rare_item_name; /* +0x38 */
@@ -278,48 +278,48 @@ typedef struct UmnDataBaseModelData {
     UmnDataBaseModelXform xform; /* +0xC0 */
 } UmnDataBaseModelData;
 
-extern void *UmnGunoDataBaseTop;
+extern void *x1_UmnGunoDataBaseTop;
 /* The help line text of the database screen (msg00.0). */
 static const char *msg00_0_00A106F8;
-extern const char dataBaseRowTagText[];
-extern unsigned short monster_folder[];
-extern int BW3BattleOrDataBase;
-extern const char dataBaseMenuTagText[];
+extern const char x1_dataBaseRowTagText[];
+extern unsigned short x1_monster_folder[];
+extern int x1_BW3BattleOrDataBase;
+extern const char x1_dataBaseMenuTagText[];
 static const char *text2_2[3];
-extern void MenuModelControl(MenuModelUnit *unit);
-extern void MenuModelUnitBreak(MenuModelUnit *unit);
-extern unsigned short monster_folder[0x80];
-extern const char dataBaseEntryDebugFormat[];
-extern const char dataBaseListCursorDebugFormat[];
-extern const char dataBaseColumnRowDebugFormat[];
-extern const char dataBaseMovingDebugFormat[];
-extern const char dataBaseGnosisHelpText[];
-extern const char dataBaseKeywordHelpText[];
-extern const char dataBaseCancelHelpText[];
-extern const char dataBaseZoomOutHintText[];
-extern const char dataBaseZoomInHintText[];
-extern const char dataBaseRotateHintText[];
-extern const char dataBaseTurnMenuOffHintText[];
-extern const char dataBaseAnalysisInfoHintText[];
+extern void x1_MenuModelControl(MenuModelUnit *unit);
+extern void x1_MenuModelUnitBreak(MenuModelUnit *unit);
+extern unsigned short x1_monster_folder[0x80];
+extern const char x1_dataBaseEntryDebugFormat[];
+extern const char x1_dataBaseListCursorDebugFormat[];
+extern const char x1_dataBaseColumnRowDebugFormat[];
+extern const char x1_dataBaseMovingDebugFormat[];
+extern const char x1_dataBaseGnosisHelpText[];
+extern const char x1_dataBaseKeywordHelpText[];
+extern const char x1_dataBaseCancelHelpText[];
+extern const char x1_dataBaseZoomOutHintText[];
+extern const char x1_dataBaseZoomInHintText[];
+extern const char x1_dataBaseRotateHintText[];
+extern const char x1_dataBaseTurnMenuOffHintText[];
+extern const char x1_dataBaseAnalysisInfoHintText[];
 
-void xglFontDebugPrintf(int x, int y, const char *format, ...);
-void eBattleWinOpen3(UmnDataBaseWinParam *param);
-void eBattleWinMain3(void);
-void eBattleWinClose3(void);
-void xglSoundEffectNormalID(int sound_id, int variant);
-void eSpriteSet(UmnDataBaseExWinSprite *sprite, short spriteId);
-void eSpriteMain(UmnDataBaseExWinSprite *sprite);
-int UmnDataBaseMonsterCheck(int id);
-int UmnDataBaseAnalisisCheck(int id);
-signed char MenuSelectMove(int cursor, int entries, int mode);
-void xglFontDebugHex(int x, int y, int value, int digits);
+void x1_xglFontDebugPrintf(int x, int y, const char *format, ...);
+void x1_eBattleWinOpen3(UmnDataBaseWinParam *param);
+void x1_eBattleWinMain3(void);
+void x1_eBattleWinClose3(void);
+void x1_xglSoundEffectNormalID(int sound_id, int variant);
+void x1_eSpriteSet(UmnDataBaseExWinSprite *sprite, short spriteId);
+void x1_eSpriteMain(UmnDataBaseExWinSprite *sprite);
+int x1_UmnDataBaseMonsterCheck(int id);
+int x1_UmnDataBaseAnalisisCheck(int id);
+signed char x1_MenuSelectMove(int x1_cursor, int entries, int mode);
+void x1_xglFontDebugHex(int x, int y, int value, int x1_digits);
 
 /*
  * Returns the database record for id, or the table base when id is outside
  * the record range.
  */
-UmnGunoDataBase *UmnGunoDataBaseGet(int id) {
-    UmnGunoDataBase *base = UmnGunoDataBaseTop;
+UmnGunoDataBase *x1_UmnGunoDataBaseGet(int id) {
+    UmnGunoDataBase *base = x1_UmnGunoDataBaseTop;
 
     if ((u32)(id - UMN_DB_FIRST_ID) < UMN_DB_ENTRY_COUNT) {
         return base + id - UMN_DB_FIRST_ID;
@@ -333,13 +333,13 @@ static const char *msg00_1_00A10700[3];
  * The title window of the database screen with its message. The window and
  * the message slide in or out according to the terminal's current step.
  */
-void tskUmnDataBasePas(UmnObjectTask *task, void *data) {
+void x1_tskUmnDataBasePas(UmnObjectTask *task, void *data) {
     UmnDataBasePasWork *work = data;
     short slideTargets[4];
     short windowTarget;
     int i;
 
-    if (UmnWork.mode != UMN_MODE_DATA_BASE) {
+    if (x1_UmnWork.mode != UMN_MODE_DATA_BASE) {
         task->state = UMN_TASK_END;
         return;
     }
@@ -351,16 +351,16 @@ void tskUmnDataBasePas(UmnObjectTask *task, void *data) {
         UmnDataBasePasMessageView *view;
 
         work->kind = 0x00FFFFF0;
-        WindowDXSet(&work->window);
+        x1_WindowDXSet(&work->window);
         work->window.x = -272;
         work->window.y = 8;
         work->window.style = work->kind;
         work->window.width = 272;
         work->window.state = WINDOWDX_STATE_OPEN;
         work->window.height = 32;
-        WindowDXMain(&work->window);
+        x1_WindowDXMain(&work->window);
         work->window.state = WINDOWDX_STATE_READY;
-        eMessageSet(&work->message, msg00_0_00A106F8);
+        x1_eMessageSet(&work->message, msg00_0_00A106F8);
         view = (UmnDataBasePasMessageView *)((unsigned char *)work + 0x190);
         view->message.mode = messageMode;
         view->message.x = messageX;
@@ -378,7 +378,7 @@ void tskUmnDataBasePas(UmnObjectTask *task, void *data) {
             slideTargets[i] = slideValue;
         }
         /* The open, list, detail and keyword steps bring the message on screen; the others move it off. */
-        switch (UmnWork.tab_state) {
+        switch (x1_UmnWork.tab_state) {
         case UMN_STEP_OPEN:
         case UMN_STEP_ACTIVE:
         case UMN_DB_STEP_LIST_OPEN:
@@ -448,19 +448,19 @@ void tskUmnDataBasePas(UmnObjectTask *task, void *data) {
         default: windowTarget = -272; break;
         }
         if (work->state != 0) {
-            MoveSlide(&work->window.x, &windowTarget, 3.0f);
-            WindowDXMain(&work->window);
+            x1_MoveSlide(&work->window.x, &windowTarget, 3.0f);
+            x1_WindowDXMain(&work->window);
             work->box.x = work->window.x + 3;
             work->box.y = work->window.y + 3;
             work->box.kind = work->kind;
             work->box.width = work->window.width - 6;
             work->box.height = work->window.height - 6;
-            endPrintExtFunc(work->kind, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_SET, &work->box);
-            MoveSlide(&work->message.x, &slideTargets[0], 3.0f);
+            x1_endPrintExtFunc(work->kind, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_SET, &work->box);
+            x1_MoveSlide(&work->message.x, &slideTargets[0], 3.0f);
             if (work->message.x < 256) {
-                eMessageMain(&work->message);
+                x1_eMessageMain(&work->message);
             }
-            endPrintExtFunc(work->kind, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_RESET, 0);
+            x1_endPrintExtFunc(work->kind, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_RESET, 0);
         }
         break;
     }
@@ -473,12 +473,12 @@ void tskUmnDataBasePas(UmnObjectTask *task, void *data) {
  * line at the help text of the entry the cursor is on and slides the window
  * to the height the terminal's current step asks for.
  */
-void tskUmnDataBaseInfo(UmnObjectTask *task, void *data) {
+void x1_tskUmnDataBaseInfo(UmnObjectTask *task, void *data) {
     UmnDataBaseInfoWork *work = data;
     int state;
     short slideTarget;
 
-    if (UmnWork.mode != UMN_MODE_DATA_BASE) {
+    if (x1_UmnWork.mode != UMN_MODE_DATA_BASE) {
         task->state = UMN_TASK_END;
         return;
     }
@@ -488,24 +488,24 @@ void tskUmnDataBaseInfo(UmnObjectTask *task, void *data) {
         work->color = 0x00FF0000;
         work->opened = 0;
         work->state = 0;
-        WindowDXSet(&work->window);
+        x1_WindowDXSet(&work->window);
         work->window.x = -16;
         work->window.state = 0;
         work->window.y = 480;
         work->window.width = 544;
         work->window.height = 54;
-        work->window.close_callback = MenuInfoWindow;
+        work->window.close_callback = x1_MenuInfoWindow;
         work->window.close_callback_arg = &work->info;
         work->info.x = 0;
         work->window.style = work->color;
         work->window.state = WINDOWDX_STATE_OPEN;
         work->info.y = 0;
         work->info.text = 0;
-        WindowDXMain(&work->window);
+        x1_WindowDXMain(&work->window);
         work->window.state = WINDOWDX_STATE_READY;
         break;
     case UMN_TASK_RUN:
-        state = UmnWork.tab_state;
+        state = x1_UmnWork.tab_state;
         slideTarget = 386;
         /* Only UMN_STEP_OPEN and UMN_STEP_ACTIVE raise the line to 386; other steps lower it. */
         if (state >= UMN_STEP_ACTIVE + 1) {
@@ -513,9 +513,9 @@ void tskUmnDataBaseInfo(UmnObjectTask *task, void *data) {
         } else if (state < UMN_STEP_OPEN) {
             slideTarget = 480;
         }
-        work->info.text = msg00_1_00A10700[UmnWork.cursor];
-        MoveSlide(&work->window.y, &slideTarget, 3.0f);
-        WindowDXMain(&work->window);
+        work->info.text = msg00_1_00A10700[x1_UmnWork.x1_cursor];
+        x1_MoveSlide(&work->window.y, &slideTarget, 3.0f);
+        x1_WindowDXMain(&work->window);
         break;
     }
 }
@@ -526,7 +526,7 @@ void tskUmnDataBaseInfo(UmnObjectTask *task, void *data) {
  * list is open it also draws each visible row with its text and its list
  * number, and the cursor.
  */
-void tskUmnDataBaseName(UmnObjectTask *task, void *data) {
+void x1_tskUmnDataBaseName(UmnObjectTask *task, void *data) {
     UmnDataBaseNameWork *work = data;
     short xTarget;
     short yTarget;
@@ -537,7 +537,7 @@ void tskUmnDataBaseName(UmnObjectTask *task, void *data) {
     int i;
     int r;
 
-    if (UmnWork.mode != UMN_MODE_DATA_BASE) {
+    if (x1_UmnWork.mode != UMN_MODE_DATA_BASE) {
         task->state = UMN_TASK_END;
         return;
     }
@@ -549,23 +549,23 @@ void tskUmnDataBaseName(UmnObjectTask *task, void *data) {
         for (i = 0; i < UMN_DB_NAME_ROWS; i++) {
             int width;
 
-            WindowDXSet(&work->rows[i].window);
+            x1_WindowDXSet(&work->rows[i].window);
             width = 222;
             work->rows[i].window.width = width;
             work->rows[i].window.style = work->color;
             work->rows[i].window.y = 80 + (i / 2) * 48;
-            work->rows[i].window.tag_id = dataBaseRowTagText;
+            work->rows[i].window.tag_id = x1_dataBaseRowTagText;
             work->rows[i].window.height = 30;
             work->rows[i].window.x = (i % 2) * (width + 544) - width - 16;
             work->rows[i].window.state = WINDOWDX_STATE_OPEN;
-            WindowDXMain(&work->rows[i].window);
+            x1_WindowDXMain(&work->rows[i].window);
             work->rows[i].window.state = WINDOWDX_STATE_READY;
-            eNumberSet(&work->rows[i].number, 0);
-            work->rows[i].number.digits = 3;
+            x1_eNumberSet(&work->rows[i].number, 0);
+            work->rows[i].number.x1_digits = 3;
             work->rows[i].number.format = 1;
         }
-        eCursolSet(&work->cursor, 0);
-        work->count = UmnWork.count;
+        x1_eCursolSet(&work->x1_cursor, 0);
+        work->count = x1_UmnWork.count;
         if (work->count >= UMN_DB_NAME_SHOWN + 1) {
             work->count = UMN_DB_NAME_SHOWN;
         }
@@ -578,16 +578,16 @@ void tskUmnDataBaseName(UmnObjectTask *task, void *data) {
         switch (work->step) {
         case UMN_DB_NAME_WAIT:
         case 1:
-            if (UmnWork.tab_state == UMN_DB_STEP_LIST) {
+            if (x1_UmnWork.tab_state == UMN_DB_STEP_LIST) {
                 work->step = UMN_DB_NAME_PLACE;
                 work->opened = 1;
-                eCursolModeChange(&work->cursor, E_MODE_SHOW_START);
+                x1_eCursolModeChange(&work->x1_cursor, E_MODE_SHOW_START);
             }
             break;
         case UMN_DB_NAME_PLACE: {
             int selected;
 
-            selected = UmnWork.column + 2 * UmnWork.row;
+            selected = x1_UmnWork.column + 2 * x1_UmnWork.row;
             for (i = 0; i < work->count; i++) {
                 if (selected != i) {
                     work->rows[i].window.y = 80 + (i / 2) * 48;
@@ -602,32 +602,32 @@ void tskUmnDataBaseName(UmnObjectTask *task, void *data) {
             int selected;
             int done;
 
-            selected = UmnWork.column + 2 * UmnWork.row;
+            selected = x1_UmnWork.column + 2 * x1_UmnWork.row;
             done = 0;
             for (i = 0; i < work->count; i++) {
                 if (selected == i) {
                     yTarget = 80 + (i / 2) * 48;
-                    MoveSlide(&work->rows[i].window.y, &yTarget, 3.0f);
+                    x1_MoveSlide(&work->rows[i].window.y, &yTarget, 3.0f);
                     if (work->rows[i].window.y != yTarget) {
                         continue;
                     }
                     selected = -1;
                 }
                 xTarget = (work->rows[0].window.width + 16) * (i % 2) + 32;
-                MoveSlide(&work->rows[i].window.x, &xTarget, 3.0f);
+                x1_MoveSlide(&work->rows[i].window.x, &xTarget, 3.0f);
                 if (work->rows[i].window.x == xTarget) {
                     done++;
                 }
             }
             if (done == work->count) {
                 work->step = UMN_DB_NAME_LIST_SHOWN;
-                UmnWork.moving = 0;
+                x1_UmnWork.moving = 0;
             }
             break;
         }
         case UMN_DB_NAME_LIST_SHOWN:
-            if (UmnWork.tab_state != UMN_STEP_ACTIVE) {
-                if (UmnWork.tab_state == UMN_DB_STEP_DETAIL) {
+            if (x1_UmnWork.tab_state != UMN_STEP_ACTIVE) {
+                if (x1_UmnWork.tab_state == UMN_DB_STEP_DETAIL) {
                     work->step = UMN_DB_NAME_SLIDE_DETAIL;
                 }
             } else {
@@ -641,18 +641,18 @@ void tskUmnDataBaseName(UmnObjectTask *task, void *data) {
             short xTarget;
             short yTarget;
 
-            selected = UmnWork.column + 2 * UmnWork.row;
+            selected = x1_UmnWork.column + 2 * x1_UmnWork.row;
             matched = 0;
             for (i = 0; i < work->count; i++) {
                 xTarget = (work->rows[i].window.width + 544) * (i % 2) - work->rows[i].window.width - 16;
                 if (work->step == UMN_DB_NAME_SLIDE_DETAIL && selected == i) {
                     xTarget = 272;
                 }
-                MoveSlide(&work->rows[i].window.x, &xTarget, 3.0f);
+                x1_MoveSlide(&work->rows[i].window.x, &xTarget, 3.0f);
                 if (work->rows[i].window.x == xTarget) {
                     if (work->step == UMN_DB_NAME_SLIDE_DETAIL && selected == i) {
                         yTarget = 32;
-                        MoveSlide(&work->rows[i].window.y, &yTarget, 3.0f);
+                        x1_MoveSlide(&work->rows[i].window.y, &yTarget, 3.0f);
                         if (work->rows[i].window.y == yTarget) {
                             matched++;
                         }
@@ -667,17 +667,17 @@ void tskUmnDataBaseName(UmnObjectTask *task, void *data) {
                 } else {
                     work->step = UMN_DB_NAME_WAIT;
                 }
-                UmnWork.moving = 0;
+                x1_UmnWork.moving = 0;
             }
             break;
         }
         case UMN_DB_NAME_DETAIL_SHOWN: {
             int selected;
 
-            if (UmnWork.tab_state == UMN_DB_STEP_LIST) {
+            if (x1_UmnWork.tab_state == UMN_DB_STEP_LIST) {
                 work->step = UMN_DB_NAME_PLACE;
             } else {
-                selected = UmnWork.column + 2 * UmnWork.row;
+                selected = x1_UmnWork.column + 2 * x1_UmnWork.row;
                 for (i = 0; i < work->count; i++) {
                     if (selected == i) {
                         work->rows[i].window.x = 272;
@@ -699,10 +699,10 @@ void tskUmnDataBaseName(UmnObjectTask *task, void *data) {
         int *fill;
         int order[12];
 
-        selected = UmnWork.column + 2 * UmnWork.row;
+        selected = x1_UmnWork.column + 2 * x1_UmnWork.row;
         for (i = 0; i < work->count; i++) {
-            r = UmnWork.list_cursor - 2 * UmnWork.row - UmnWork.column + i;
-            work->rows[i].id = monster_folder[r];
+            r = x1_UmnWork.list_cursor - 2 * x1_UmnWork.row - x1_UmnWork.column + i;
+            work->rows[i].id = x1_monster_folder[r];
         }
         fill = order;
         for (i = 0; i < work->count; i++) {
@@ -718,27 +718,27 @@ void tskUmnDataBaseName(UmnObjectTask *task, void *data) {
                 if (selected == r) {
                     work->rows[r].window.style += 16;
                 }
-                WindowDXMain(&work->rows[r].window);
-                eMessageSet(&work->rows[r].message, (const char *)UmnGunoDataBaseGet(work->rows[r].id));
+                x1_WindowDXMain(&work->rows[r].window);
+                x1_eMessageSet(&work->rows[r].message, (const char *)x1_UmnGunoDataBaseGet(work->rows[r].id));
                 work->rows[r].message.mode = E_MODE_SHOW_START;
                 work->rows[r].message.draw_parameter = work->rows[r].window.style + 2;
                 work->rows[r].message.x = work->rows[r].window.x + 19;
                 work->rows[r].message.y = work->rows[r].window.y + 3;
-                eMessageMain(&work->rows[r].message);
+                x1_eMessageMain(&work->rows[r].message);
                 work->rows[r].number.x = work->rows[r].window.x + 32;
                 work->rows[r].number.work = work->rows[r].window.style + 2;
                 work->rows[r].number.y = work->rows[r].window.y - 12;
-                work->rows[r].number.value = UmnWork.list_cursor - 2 * UmnWork.row - UmnWork.column + order[i] + 1;
-                eNumberMain(&work->rows[r].number);
+                work->rows[r].number.value = x1_UmnWork.list_cursor - 2 * x1_UmnWork.row - x1_UmnWork.column + order[i] + 1;
+                x1_eNumberMain(&work->rows[r].number);
             }
         }
-        work->cursor.x = work->rows[selected].window.x + 3;
-        work->cursor.work = work->rows[selected].window.style + 2;
-        work->cursor.y = work->rows[selected].window.y + 7;
-        eCursolMain(&work->cursor);
+        work->x1_cursor.x = work->rows[selected].window.x + 3;
+        work->x1_cursor.work = work->rows[selected].window.style + 2;
+        work->x1_cursor.y = work->rows[selected].window.y + 7;
+        x1_eCursolMain(&work->x1_cursor);
     }
 
-    xglFontDebugPrintf(16, 96, "name_w %2d", work->step);
+    x1_xglFontDebugPrintf(16, 96, "name_w %2d", work->step);
 }
 
 /*
@@ -746,12 +746,12 @@ void tskUmnDataBaseName(UmnObjectTask *task, void *data) {
  * circle button on an analysed record and closes it again, and the window is
  * driven every frame for as long as it is open.
  */
-void tskUmnDataBaseAnalisis(UmnObjectTask *task, void *data) {
+void x1_tskUmnDataBaseAnalisis(UmnObjectTask *task, void *data) {
     UmnDataBaseAnalisisWork *work = (UmnDataBaseAnalisisWork *)task->zeroedOnCreate;
     UmnDataBaseWinParam param;
     UmnGunoDataBase *entry;
 
-    if (UmnWork.mode != UMN_MODE_DATA_BASE) {
+    if (x1_UmnWork.mode != UMN_MODE_DATA_BASE) {
         task->state = UMN_TASK_END;
         return;
     }
@@ -762,19 +762,19 @@ void tskUmnDataBaseAnalisis(UmnObjectTask *task, void *data) {
         work->step = UMN_DB_ANALYSIS_WAIT;
         /* fallthrough */
     case UMN_DB_ANALYSIS_WAIT:
-        if (PadData.half_2a & PAD_CIRCLE) {
-            if (UmnWork.tab_state == UMN_DB_STEP_DETAIL) {
-                if (UmnWork.database.analysed != 0) {
+        if (x1_PadData.half_2a & PAD_CIRCLE) {
+            if (x1_UmnWork.tab_state == UMN_DB_STEP_DETAIL) {
+                if (x1_UmnWork.database.analysed != 0) {
                     work->step = UMN_DB_ANALYSIS_OPEN;
-                    xglSoundEffectNormalID(SE_DECIDE, 0);
+                    x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                 } else {
-                    xglSoundEffectNormalID(SE_BUZZER, 0);
+                    x1_xglSoundEffectNormalID(SE_BUZZER, 0);
                 }
             }
         }
         break;
     case UMN_DB_ANALYSIS_OPEN:
-        entry = UmnGunoDataBaseGet(UmnWork.entry);
+        entry = x1_UmnGunoDataBaseGet(x1_UmnWork.entry);
         param.x = 0x70;
         param.y = 0x90;
         param.style = 0xFFFFF0;
@@ -789,29 +789,29 @@ void tskUmnDataBaseAnalisis(UmnObjectTask *task, void *data) {
         param.money = entry->money;
         param.item_name = entry->item_name;
         param.rare_item_name = entry->rare_item_name;
-        BW3BattleOrDataBase = 1;
-        eBattleWinOpen3(&param);
+        x1_BW3BattleOrDataBase = 1;
+        x1_eBattleWinOpen3(&param);
         work->opened = 1;
         work->step = UMN_DB_ANALYSIS_SHOWN;
         /* fallthrough */
     case UMN_DB_ANALYSIS_SHOWN:
-        if (UmnWork.tab_state == UMN_DB_STEP_DETAIL && UmnWork.database.model_flag == 0 &&
-            !(((UmnPadInputPrefix *)&PadData)->wide.buttons.buttonRegister & PAD_MOVE)) {
+        if (x1_UmnWork.tab_state == UMN_DB_STEP_DETAIL && x1_UmnWork.database.model_flag == 0 &&
+            !(((UmnPadInputPrefix *)&x1_PadData)->wide.buttons.buttonRegister & PAD_MOVE)) {
             break;
         }
         work->step = UMN_DB_ANALYSIS_CLOSE;
-        if (PadData.half_2a & PAD_CIRCLE) {
-            xglSoundEffectNormalID(SE_CANCEL, 0);
+        if (x1_PadData.half_2a & PAD_CIRCLE) {
+            x1_xglSoundEffectNormalID(SE_CANCEL, 0);
         }
         break;
     case UMN_DB_ANALYSIS_CLOSE:
-        eBattleWinClose3();
+        x1_eBattleWinClose3();
         work->step = UMN_DB_ANALYSIS_WAIT;
         break;
     }
 
     if (work->opened != 0) {
-        eBattleWinMain3();
+        x1_eBattleWinMain3();
     }
 }
 
@@ -820,14 +820,14 @@ void tskUmnDataBaseAnalisis(UmnObjectTask *task, void *data) {
  * the three entries, then the window slides in, the cursor follows the
  * terminal and the window slides out again when the menu closes.
  */
-void tskUmnDataBaseMenu(UmnObjectTask *task, void *data) {
+void x1_tskUmnDataBaseMenu(UmnObjectTask *task, void *data) {
     UmnDataBaseMenuWork *work = data;
     short slideTarget;
     short closeTarget;
     int i;
     int mode;
 
-    mode = UmnWork.mode;
+    mode = x1_UmnWork.mode;
     if (mode != UMN_MODE_DATA_BASE) {
         task->state = UMN_TASK_END;
         return;
@@ -838,13 +838,13 @@ void tskUmnDataBaseMenu(UmnObjectTask *task, void *data) {
         work->y = 48;
         work->color = 0x00FFFFF0;
         work->pending = 0;
-        WindowDXSet(&work->window);
+        x1_WindowDXSet(&work->window);
         work->window.style = work->color;
         work->window.width = 125;
         work->window.height = 78;
         work->info.y = mode;
-        work->window.tag_id = dataBaseMenuTagText;
-        work->window.close_callback = MenuSelectWindow;
+        work->window.tag_id = x1_dataBaseMenuTagText;
+        work->window.close_callback = x1_MenuSelectWindow;
         work->window.close_callback_arg = &work->info;
         work->info.entries = 0;
         work->state = UMN_DB_MENU_IDLE;
@@ -857,14 +857,14 @@ void tskUmnDataBaseMenu(UmnObjectTask *task, void *data) {
             work->state = UMN_DB_MENU_WAIT_OPEN;
             /* fallthrough */
         case UMN_DB_MENU_WAIT_OPEN:
-            if (UmnWork.tab_state == UMN_STEP_ACTIVE) {
+            if (x1_UmnWork.tab_state == UMN_STEP_ACTIVE) {
                 work->state = UMN_DB_MENU_BUILD;
             }
             break;
         case UMN_DB_MENU_BUILD:
             for (i = 0; i < UMN_DB_MENU_ENTRIES; i++) {
                 work->entries[i].text = text2_2[i];
-                if (i == 0 && UmnWork.count == 0) {
+                if (i == 0 && x1_UmnWork.count == 0) {
                     work->entries[i].enabled = 1;
                 } else {
                     work->entries[i].enabled = 0;
@@ -874,36 +874,36 @@ void tskUmnDataBaseMenu(UmnObjectTask *task, void *data) {
             work->pending = 1;
             work->window.x = 528;
             work->window.y = 176;
-            work->info.value = UmnWork.cursor;
+            work->info.value = x1_UmnWork.x1_cursor;
             work->info.entries = &work->entries[0];
             work->window.state = WINDOWDX_STATE_OPEN;
-            WindowDXMain(&work->window);
+            x1_WindowDXMain(&work->window);
             work->window.state = WINDOWDX_STATE_READY;
             work->opened = 1;
             work->state = UMN_DB_MENU_SLIDE_IN;
             /* fallthrough */
         case UMN_DB_MENU_SLIDE_IN:
             slideTarget = 192;
-            MoveSlide(&work->window.x, &slideTarget, 3.0f);
+            x1_MoveSlide(&work->window.x, &slideTarget, 3.0f);
             if (work->window.x == slideTarget) {
                 work->state = UMN_DB_MENU_SHOWN;
             }
             break;
         case UMN_DB_MENU_SHOWN:
-            work->info.value = UmnWork.cursor;
-            if (UmnWork.tab_state != UMN_STEP_ACTIVE) {
+            work->info.value = x1_UmnWork.x1_cursor;
+            if (x1_UmnWork.tab_state != UMN_STEP_ACTIVE) {
                 work->state = UMN_DB_MENU_SLIDE_OUT;
             } else {
-                UmnWork.moving = 0;
+                x1_UmnWork.moving = 0;
             }
             break;
         case UMN_DB_MENU_SLIDE_OUT:
             closeTarget = -125;
-            if ((UmnWork.tab_state >> 4) == (UMN_DB_STEP_KEYWORD_OPEN >> 4)) {
+            if ((x1_UmnWork.tab_state >> 4) == (UMN_DB_STEP_KEYWORD_OPEN >> 4)) {
                 work->opened = 0;
                 work->window.x = -125;
             } else {
-                MoveSlide(&work->window.x, &closeTarget, 3.0f);
+                x1_MoveSlide(&work->window.x, &closeTarget, 3.0f);
                 if (work->window.x == closeTarget) {
                     work->state = UMN_DB_MENU_IDLE;
                     work->pending = 0;
@@ -915,7 +915,7 @@ void tskUmnDataBaseMenu(UmnObjectTask *task, void *data) {
     }
     if (work->opened != 0) {
         if (work->pending != 0) {
-            WindowDXMain(&work->window);
+            x1_WindowDXMain(&work->window);
         }
     }
 }
@@ -930,7 +930,7 @@ static const char *text_3_00A10720[5];
  * record, the square button hides and shows the text and each arrow runs off
  * its own side once the player pages that way.
  */
-void tskUmnDataBaseExWin(UmnObjectTask *task, void *data) {
+void x1_tskUmnDataBaseExWin(UmnObjectTask *task, void *data) {
     UmnDataBaseExWinWork *work = data;
     UmnDataBaseArrowSprites arrowSprite;
     short lineTarget[UMN_DB_EXWIN_LINES];
@@ -940,7 +940,7 @@ void tskUmnDataBaseExWin(UmnObjectTask *task, void *data) {
     int pressed;
     int i;
 
-    if (UmnWork.mode != UMN_MODE_DATA_BASE) {
+    if (x1_UmnWork.mode != UMN_MODE_DATA_BASE) {
         task->state = UMN_TASK_END;
         return;
     }
@@ -951,12 +951,12 @@ void tskUmnDataBaseExWin(UmnObjectTask *task, void *data) {
         for (i = 0; i < UMN_DB_EXWIN_LINES; i++) {
             work->lines[i].y = i * 0x18 + 0x120;
             work->lines[i].x = -0xC4;
-            eMessageSet(&work->lines[i].message, text_3_00A10720[i]);
-            eMessageModeChange(&work->lines[i].message, E_MODE_SHOW_START);
+            x1_eMessageSet(&work->lines[i].message, text_3_00A10720[i]);
+            x1_eMessageModeChange(&work->lines[i].message, E_MODE_SHOW_START);
         }
         arrowSprite = dataBaseArrowSpriteTable;
         for (i = 0; i < UMN_DB_EXWIN_ARROWS; i++) {
-            eSpriteSet(&work->sprites[i], arrowSprite.id[i]);
+            x1_eSpriteSet(&work->sprites[i], arrowSprite.id[i]);
             work->sprites[i].x = i * 0x23D - 0x2D;
             work->sprites[i].color = work->color;
             work->drift[i] = 0;
@@ -972,14 +972,14 @@ void tskUmnDataBaseExWin(UmnObjectTask *task, void *data) {
         }
         arrowTarget[0] = -0x2D;
         arrowTarget[1] = 0x210;
-        if (UmnWork.tab_state == UMN_DB_STEP_DETAIL) {
+        if (x1_UmnWork.tab_state == UMN_DB_STEP_DETAIL) {
             for (i = 0; i < UMN_DB_EXWIN_LINES; i++) {
                 lineTarget[i] = 0x10;
             }
-            buttons = PadData.half_2a;
+            buttons = x1_PadData.half_2a;
             if (buttons & PAD_SQUARE) {
                 work->textShown ^= 1;
-                buttons = PadData.half_2a;
+                buttons = x1_PadData.half_2a;
             }
             pressed = buttons & 0xFFFF;
             arrowTarget[0] = 8;
@@ -994,12 +994,12 @@ void tskUmnDataBaseExWin(UmnObjectTask *task, void *data) {
             work->textShown = 1;
         }
         for (i = 0; i < UMN_DB_EXWIN_LINES; i++) {
-            MoveSlide(&work->lines[i].x, &lineTarget[i], 3.0f);
+            x1_MoveSlide(&work->lines[i].x, &lineTarget[i], 3.0f);
             work->lines[i].message.x = work->lines[i].x;
             work->lines[i].message.y = work->lines[i].y;
             work->lines[i].message.draw_parameter = work->color;
             if (i == UMN_DB_EXWIN_LINES - 1) {
-                if (UmnWork.database.analysed != 0) {
+                if (x1_UmnWork.database.analysed != 0) {
                     work->lines[i].message.color_b = 0x80;
                     work->lines[i].message.color_g = 0x80;
                     work->lines[i].message.color_r = 0x80;
@@ -1010,7 +1010,7 @@ void tskUmnDataBaseExWin(UmnObjectTask *task, void *data) {
                 }
             }
             if (work->textShown != 0) {
-                eMessageMain(&work->lines[i].message);
+                x1_eMessageMain(&work->lines[i].message);
             }
         }
         for (i = 0; i < UMN_DB_EXWIN_ARROWS; i++) {
@@ -1018,9 +1018,9 @@ void tskUmnDataBaseExWin(UmnObjectTask *task, void *data) {
                 arrowStep = dataBaseArrowStepTable;
                 work->drift[i] += arrowStep.step[i];
             }
-            MoveSlide(&work->sprites[i].x, &arrowTarget[i], 3.0f);
+            x1_MoveSlide(&work->sprites[i].x, &arrowTarget[i], 3.0f);
             work->sprites[i].x += work->drift[i];
-            eSpriteMain(&work->sprites[i]);
+            x1_eSpriteMain(&work->sprites[i]);
         }
     } break;
     }
@@ -1035,11 +1035,11 @@ static char msg00_4[16];
  * waits for the terminal to reach the keyword step, drives the page while it
  * is there and slides the counter row in and out again.
  */
-void tskUmnDataBaseKeyWord(UmnObjectTask *task, void *data) {
+void x1_tskUmnDataBaseKeyWord(UmnObjectTask *task, void *data) {
     UmnDataBaseKeyWordWork *work = data;
     short slideTarget;
 
-    if (UmnWork.mode != UMN_MODE_DATA_BASE) {
+    if (x1_UmnWork.mode != UMN_MODE_DATA_BASE) {
         task->state = UMN_TASK_END;
         return;
     }
@@ -1047,7 +1047,7 @@ void tskUmnDataBaseKeyWord(UmnObjectTask *task, void *data) {
     switch (task->state) {
     case UMN_TASK_INIT:
         work->color = 0x00F00000;
-        tyaUmlDispParamReset(&work->disp.display, 0);
+        x1_tyaUmlDispParamReset(&work->disp.display, 0);
         work->disp.window = &work->window;
         work->disp.menu = &work->list;
         work->disp.cursorA = &work->selectCursor;
@@ -1059,12 +1059,12 @@ void tskUmnDataBaseKeyWord(UmnObjectTask *task, void *data) {
         work->disp.display.render_height = 314;
         work->x = UMN_KEYWORD_HIDDEN_X;
         work->y = 48;
-        eRibbonSet(&work->ribbon, 3);
+        x1_eRibbonSet(&work->ribbon, 3);
         work->ribbon.width = 256;
         work->ribbon.height = 24;
-        eTagFontSet(&work->tag, dataBaseNumberTagText);
-        eNumberSet(&work->number, 0);
-        eMessageSet(&work->message, msg00_4);
+        x1_eTagFontSet(&work->tag, dataBaseNumberTagText);
+        x1_eNumberSet(&work->number, 0);
+        x1_eMessageSet(&work->message, msg00_4);
         work->message.mode = E_MODE_SHOW_START;
         work->step = UMN_DB_KEYWORD_IDLE;
         work->active = 0;
@@ -1076,7 +1076,7 @@ void tskUmnDataBaseKeyWord(UmnObjectTask *task, void *data) {
             work->disp.state = 0;
             /* fallthrough */
         case UMN_DB_KEYWORD_WAIT:
-            if (UmnWork.tab_state == UMN_DB_STEP_KEYWORD) {
+            if (x1_UmnWork.tab_state == UMN_DB_STEP_KEYWORD) {
                 work->step = UMN_DB_KEYWORD_OPEN;
             }
             break;
@@ -1087,7 +1087,7 @@ void tskUmnDataBaseKeyWord(UmnObjectTask *task, void *data) {
             work->messageShown = 1;
             /* fallthrough */
         case UMN_DB_KEYWORD_SHOWN:
-            if (UmnWork.tab_state == UMN_STEP_ACTIVE && UmnWork.database.data_base_result == 1) {
+            if (x1_UmnWork.tab_state == UMN_STEP_ACTIVE && x1_UmnWork.database.data_base_result == 1) {
                 work->step = UMN_DB_KEYWORD_IDLE;
             }
             break;
@@ -1095,31 +1095,31 @@ void tskUmnDataBaseKeyWord(UmnObjectTask *task, void *data) {
 
         if (work->active != 0) {
             if (work->disp.fileIndex >= 0) {
-                if (PadData.half_2a & PAD_CIRCLE) {
+                if (x1_PadData.half_2a & PAD_CIRCLE) {
                     work->messageShown = 0;
                 }
-                if (PadData.half_2a & PAD_CROSS) {
+                if (x1_PadData.half_2a & PAD_CROSS) {
                     work->messageShown = 1;
                 }
             }
-            UmnWork.database.data_base_result = tyaUmlDatabaseMain(&work->disp);
+            x1_UmnWork.database.data_base_result = x1_tyaUmlDatabaseMain(&work->disp);
             work->indexNo = work->disp.fileIndex;
             work->selectNo = work->disp.foundCount;
             if (work->messageShown != 0) {
                 work->message.x = 48;
                 work->message.y = 416;
                 work->message.draw_parameter = work->color + 15;
-                eMessageMain(&work->message);
+                x1_eMessageMain(&work->message);
             }
         }
 
         if (work->visible != 0) {
             slideTarget = UMN_KEYWORD_HIDDEN_X;
             /* Only the terminal's keyword steps keep the row on screen. */
-            if (UmnWork.tab_state >> 4 == UMN_DB_STEP_KEYWORD_OPEN >> 4) {
+            if (x1_UmnWork.tab_state >> 4 == UMN_DB_STEP_KEYWORD_OPEN >> 4) {
                 slideTarget = 0;
             }
-            MoveSlide(&work->x, &slideTarget, 3.0f);
+            x1_MoveSlide(&work->x, &slideTarget, 3.0f);
             if (work->x == UMN_KEYWORD_HIDDEN_X) {
                 work->visible = 0;
             }
@@ -1127,18 +1127,18 @@ void tskUmnDataBaseKeyWord(UmnObjectTask *task, void *data) {
             work->ribbon.x = work->x;
             work->ribbon.y = work->y;
             work->ribbon.work = work->color;
-            eRibbonMain(&work->ribbon);
+            x1_eRibbonMain(&work->ribbon);
             work->tag.x = work->x + 166;
             work->tag.y = work->y + 4;
             work->tag.work = work->ribbon.work + 1;
-            eTagFontMain(&work->tag);
+            x1_eTagFontMain(&work->tag);
             work->number.x = work->tag.x + 41;
             work->number.y = work->tag.y;
             work->number.work = work->tag.work;
             work->number.value = (work->selectNo << 16) + (unsigned short)work->indexNo;
             work->number.format = 3;
-            work->number.digits = 3;
-            eNumberMain(&work->number);
+            work->number.x1_digits = 3;
+            x1_eNumberMain(&work->number);
         }
         break;
     }
@@ -1149,29 +1149,29 @@ void tskUmnDataBaseKeyWord(UmnObjectTask *task, void *data) {
  * it while the detail step is shown and closes it when that step ends. Once it
  * is hidden, taskPhase is set to -1.
  */
-void UmnDataBaseModel(MenuModelUnit *work, void *context) {
-    UmnDataBaseModelData *model = (UmnDataBaseModelData *)work->actor;
+void x1_UmnDataBaseModel(MenuModelUnit *work, void *context) {
+    UmnDataBaseModelData *model = (UmnDataBaseModelData *)work->x1_actor;
 
     if (model == 0) {
-        if (UmnWork.database.model_flag != 0) {
-            MenuModelUnitBreak(work);
-            UmnWork.database.model_flag = 0;
+        if (x1_UmnWork.database.model_flag != 0) {
+            x1_MenuModelUnitBreak(work);
+            x1_UmnWork.database.model_flag = 0;
         }
     }
 
     if (work->active != 0) {
         UmnDataBaseModelXform *xform = &model->xform;
 
-        if (UmnWork.tab_state != UMN_DB_STEP_DETAIL) {
+        if (x1_UmnWork.tab_state != UMN_DB_STEP_DETAIL) {
             if (work->extFuncFlag != UMN_DB_MODEL_DONE) {
                 work->extFuncFlag = UMN_DB_MODEL_CLOSE;
             }
         }
-        if (UmnWork.database.model_flag != 0) {
+        if (x1_UmnWork.database.model_flag != 0) {
             work->extFuncFlag = UMN_DB_MODEL_CLOSE;
-            UmnWork.database.model_flag = 0;
+            x1_UmnWork.database.model_flag = 0;
         }
-        MenuModelControl(work);
+        x1_MenuModelControl(work);
         switch (work->extFuncFlag) {
         case UMN_DB_MODEL_INIT: {
             float *scale = xform->scale;
@@ -1186,12 +1186,12 @@ void UmnDataBaseModel(MenuModelUnit *work, void *context) {
         }
             /* fallthrough */
         case UMN_DB_MODEL_OPEN:
-            MenuModelUnitOpen(work, 2);
+            x1_MenuModelUnitOpen(work, 2);
             work->extFuncFlag = UMN_DB_MODEL_SHOWN;
             break;
         case UMN_DB_MODEL_SHOWN: break;
         case UMN_DB_MODEL_CLOSE:
-            MenuModelUnitOpen(work, 1);
+            x1_MenuModelUnitOpen(work, 1);
             work->extFuncFlag = UMN_DB_MODEL_CLOSING;
             /* fallthrough */
         case UMN_DB_MODEL_CLOSING:
@@ -1209,7 +1209,7 @@ void UmnDataBaseModel(MenuModelUnit *work, void *context) {
  * the first frame, keeps the folder of records the player may look up, and
  * drives the top menu, the name list and the record display from the pad.
  */
-void UmnDataBase(void) {
+void x1_UmnDataBase(void) {
     int found;
     int id;
     int work;
@@ -1219,90 +1219,90 @@ void UmnDataBase(void) {
     int steps;
     int column;
 
-    switch (UmnWork.tab_state) {
+    switch (x1_UmnWork.tab_state) {
     case UMN_STEP_INIT:
         found = 0;
-        work = UmnWorkEnd;
+        work = x1_UmnWorkEnd;
         work = (work + 0xF) & ~0xF;
-        UmnObjectTaskCreate(tskUmnDataBasePas, (void *)work);
+        x1_UmnObjectTaskCreate(x1_tskUmnDataBasePas, (void *)work);
         work = (work + 0x3D7) & ~0xF;
-        UmnObjectTaskCreate(tskUmnDataBaseInfo, (void *)work);
+        x1_UmnObjectTaskCreate(x1_tskUmnDataBaseInfo, (void *)work);
         work = (work + 0x35F) & ~0xF;
-        UmnObjectTaskCreate(tskUmnDataBaseName, (void *)work);
+        x1_UmnObjectTaskCreate(x1_tskUmnDataBaseName, (void *)work);
         work = (work + 0x222F) & ~0xF;
-        UmnObjectTaskCreate(tskUmnDataBaseMenu, (void *)work);
+        x1_UmnObjectTaskCreate(x1_tskUmnDataBaseMenu, (void *)work);
         work = (work + 0x7DB) & ~0xF;
-        UmnObjectTaskCreate(tskUmnDataBaseExWin, (void *)work);
+        x1_UmnObjectTaskCreate(x1_tskUmnDataBaseExWin, (void *)work);
         work = (work + 0x1D7) & ~0xF;
-        UmnObjectTaskCreate(tskUmnDataBaseKeyWord, (void *)work);
-        UmnObjectTaskCreate(tskUmnDataBaseAnalisis, 0);
-        memset(monster_folder, 0, 0x80);
+        x1_UmnObjectTaskCreate(x1_tskUmnDataBaseKeyWord, (void *)work);
+        x1_UmnObjectTaskCreate(x1_tskUmnDataBaseAnalisis, 0);
+        memset(x1_monster_folder, 0, 0x80);
         for (id = UMN_DB_FIRST_ID; id < UMN_DB_FIRST_ID + UMN_DB_ENTRY_COUNT; id++) {
-            if (UmnDataBaseMonsterCheck(id) != 0) {
-                monster_folder[found] = id;
+            if (x1_UmnDataBaseMonsterCheck(id) != 0) {
+                x1_monster_folder[found] = id;
                 found++;
             }
         }
-        UmnWork.count = found;
-        UmnWork.rows = (UmnWork.count - 1) / 2 + 1;
-        if (UmnWork.rows >= UMN_DB_LIST_ROWS_MAX + 1) {
-            UmnWork.rows = UMN_DB_LIST_ROWS_MAX;
+        x1_UmnWork.count = found;
+        x1_UmnWork.rows = (x1_UmnWork.count - 1) / 2 + 1;
+        if (x1_UmnWork.rows >= UMN_DB_LIST_ROWS_MAX + 1) {
+            x1_UmnWork.rows = UMN_DB_LIST_ROWS_MAX;
         }
-        UmnWork.tab_state = UMN_STEP_OPEN;
+        x1_UmnWork.tab_state = UMN_STEP_OPEN;
         break;
     case UMN_STEP_OPEN:
-        UmnWork.tab_state = UMN_STEP_ACTIVE;
-        UmnWork.wait = UMN_WAIT_OPEN;
-        UmnWork.cursor = 0;
+        x1_UmnWork.tab_state = UMN_STEP_ACTIVE;
+        x1_UmnWork.wait = UMN_WAIT_OPEN;
+        x1_UmnWork.x1_cursor = 0;
         /* fallthrough */
     case UMN_STEP_ACTIVE:
-        if (UmnWork.wait == 0) {
-            UmnWork.cursor = MenuSelectMove(UmnWork.cursor, UMN_DB_MENU_ENTRIES, 0);
-            if (PadData.half_2a & PAD_CIRCLE) {
-                switch (UmnWork.cursor) {
+        if (x1_UmnWork.wait == 0) {
+            x1_UmnWork.x1_cursor = x1_MenuSelectMove(x1_UmnWork.x1_cursor, UMN_DB_MENU_ENTRIES, 0);
+            if (x1_PadData.half_2a & PAD_CIRCLE) {
+                switch (x1_UmnWork.x1_cursor) {
                 case UMN_DB_MENU_LIST:
-                    if (UmnWork.count == 0) {
-                        xglSoundEffectNormalID(SE_BUZZER, 0);
+                    if (x1_UmnWork.count == 0) {
+                        x1_xglSoundEffectNormalID(SE_BUZZER, 0);
                     } else {
-                        UmnWork.tab_state = UMN_DB_STEP_LIST_OPEN;
-                        xglSoundEffectNormalID(SE_DECIDE, 0);
+                        x1_UmnWork.tab_state = UMN_DB_STEP_LIST_OPEN;
+                        x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                     }
                     break;
                 case UMN_DB_MENU_KEYWORD:
-                    UmnWork.tab_state = UMN_DB_STEP_KEYWORD_OPEN;
-                    xglSoundEffectNormalID(SE_DECIDE, 0);
+                    x1_UmnWork.tab_state = UMN_DB_STEP_KEYWORD_OPEN;
+                    x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                     break;
                 case UMN_DB_MENU_EXIT:
-                    UmnWork.tab_state = UMN_STEP_LEAVE;
-                    UmnWork.wait = UMN_WAIT_LEAVE;
-                    xglSoundEffectNormalID(SE_CANCEL, 0);
+                    x1_UmnWork.tab_state = UMN_STEP_LEAVE;
+                    x1_UmnWork.wait = UMN_WAIT_LEAVE;
+                    x1_xglSoundEffectNormalID(SE_CANCEL, 0);
                     break;
                 }
             }
-            if (PadData.half_2a & PAD_CROSS) {
-                UmnWork.tab_state = UMN_STEP_LEAVE;
-                UmnWork.wait = UMN_WAIT_LEAVE;
-                xglSoundEffectNormalID(SE_CANCEL, 0);
+            if (x1_PadData.half_2a & PAD_CROSS) {
+                x1_UmnWork.tab_state = UMN_STEP_LEAVE;
+                x1_UmnWork.wait = UMN_WAIT_LEAVE;
+                x1_xglSoundEffectNormalID(SE_CANCEL, 0);
             }
         }
         break;
     case UMN_DB_STEP_LIST_OPEN:
-        UmnWork.column = 0;
-        UmnWork.row = 0;
-        UmnWork.entry = monster_folder[0];
-        UmnWork.scroll = 0;
-        UmnWork.list_cursor = 0;
-        UmnWork.database.analysed = UmnDataBaseAnalisisCheck(UmnWork.entry);
-        UmnWork.tab_state = UMN_DB_STEP_LIST;
-        UmnWork.wait = UMN_WAIT_OPEN;
-        UmnWork.moving = 1;
+        x1_UmnWork.column = 0;
+        x1_UmnWork.row = 0;
+        x1_UmnWork.entry = x1_monster_folder[0];
+        x1_UmnWork.scroll = 0;
+        x1_UmnWork.list_cursor = 0;
+        x1_UmnWork.database.analysed = x1_UmnDataBaseAnalisisCheck(x1_UmnWork.entry);
+        x1_UmnWork.tab_state = UMN_DB_STEP_LIST;
+        x1_UmnWork.wait = UMN_WAIT_OPEN;
+        x1_UmnWork.moving = 1;
         /* fallthrough */
     /* List step: the pad moves the cursor over the records; circle opens the detail view. */
     case UMN_DB_STEP_LIST:
-        if (UmnWork.wait_or_moving == 0) {
+        if (x1_UmnWork.wait_or_moving == 0) {
             repeats = 1;
             moved = 0;
-            switch (PadData.mappedRepeat) {
+            switch (x1_PadData.mappedRepeat) {
             case PAD_UP:
                 repeats = 2;
                 moved = -1;
@@ -1316,223 +1316,223 @@ void UmnDataBase(void) {
             if (moved != 0) {
                 first = 1;
                 for (steps = 0; steps < repeats; steps++) {
-                    UmnWork.list_cursor += moved;
-                    if (UmnWork.list_cursor < 0) {
-                        UmnWork.list_cursor = 0;
+                    x1_UmnWork.list_cursor += moved;
+                    if (x1_UmnWork.list_cursor < 0) {
+                        x1_UmnWork.list_cursor = 0;
                         moved = 0;
-                    } else if (UmnWork.list_cursor > UmnWork.count - 1) {
-                        UmnWork.list_cursor = UmnWork.count - 1;
+                    } else if (x1_UmnWork.list_cursor > x1_UmnWork.count - 1) {
+                        x1_UmnWork.list_cursor = x1_UmnWork.count - 1;
                         moved = 0;
                     }
-                    column = UmnWork.list_cursor & 1;
-                    UmnWork.column = column;
+                    column = x1_UmnWork.list_cursor & 1;
+                    x1_UmnWork.column = column;
                     if (moved < 0) {
-                        if (UmnWork.column != 0) {
-                            if (UmnWork.row == 0) {
-                                UmnWork.scroll--;
+                        if (x1_UmnWork.column != 0) {
+                            if (x1_UmnWork.row == 0) {
+                                x1_UmnWork.scroll--;
                             } else {
-                                UmnWork.row--;
+                                x1_UmnWork.row--;
                             }
                         }
                     } else if (moved > 0) {
-                        if (UmnWork.column == 0) {
-                            if (UmnWork.row == 5) {
-                                UmnWork.scroll++;
+                        if (x1_UmnWork.column == 0) {
+                            if (x1_UmnWork.row == 5) {
+                                x1_UmnWork.scroll++;
                             } else {
-                                UmnWork.row++;
+                                x1_UmnWork.row++;
                             }
                         }
                     } else {
                         continue;
                     }
                     if (first != 0) {
-                        xglSoundEffectNormalID(SE_CURSOR, 0);
+                        x1_xglSoundEffectNormalID(SE_CURSOR, 0);
                     }
                     first = 0;
                 }
-                UmnWork.entry = monster_folder[UmnWork.list_cursor];
-                UmnWork.database.analysed = UmnDataBaseAnalisisCheck(UmnWork.entry);
+                x1_UmnWork.entry = x1_monster_folder[x1_UmnWork.list_cursor];
+                x1_UmnWork.database.analysed = x1_UmnDataBaseAnalisisCheck(x1_UmnWork.entry);
             }
-            if (PadData.half_2a & PAD_CIRCLE) {
-                UmnWork.tab_state = UMN_DB_STEP_DETAIL_OPEN;
-                xglSoundEffectNormalID(SE_DECIDE, 0);
+            if (x1_PadData.half_2a & PAD_CIRCLE) {
+                x1_UmnWork.tab_state = UMN_DB_STEP_DETAIL_OPEN;
+                x1_xglSoundEffectNormalID(SE_DECIDE, 0);
             }
-            if (PadData.half_2a & PAD_CROSS) {
-                UmnWork.tab_state = UMN_STEP_ACTIVE;
-                UmnWork.wait = UMN_WAIT_OPEN;
-                xglSoundEffectNormalID(SE_CANCEL, 0);
+            if (x1_PadData.half_2a & PAD_CROSS) {
+                x1_UmnWork.tab_state = UMN_STEP_ACTIVE;
+                x1_UmnWork.wait = UMN_WAIT_OPEN;
+                x1_xglSoundEffectNormalID(SE_CANCEL, 0);
             }
         }
         break;
     /* Detail step: L1 and R1 page through the records; cross returns to the list. */
     case UMN_DB_STEP_DETAIL_OPEN:
-        if (UmnModelUkn != 0) {
+        if (x1_UmnModelUkn != 0) {
             break;
         }
-        MenuModelMemorySet(1);
-        UmnWork.database.model_flag = 0;
-        UmnWork.tab_state = UMN_DB_STEP_DETAIL;
-        UmnWork.wait = UMN_WAIT_OPEN;
-        UmnWork.moving = 1;
+        x1_MenuModelMemorySet(1);
+        x1_UmnWork.database.model_flag = 0;
+        x1_UmnWork.tab_state = UMN_DB_STEP_DETAIL;
+        x1_UmnWork.wait = UMN_WAIT_OPEN;
+        x1_UmnWork.moving = 1;
         /* fallthrough */
     case UMN_DB_STEP_DETAIL:
-        if (UmnWork.wait_or_moving == 0) {
-            if (UmnWork.count >= 2) {
-                if (PadData.half_2a == PAD_L1) {
-                    if (UmnWork.list_cursor == 0) {
-                        UmnWork.list_cursor = UmnWork.count - 1;
-                        UmnWork.column = UmnWork.list_cursor & 1;
-                        UmnWork.row = UmnWork.rows - 1;
+        if (x1_UmnWork.wait_or_moving == 0) {
+            if (x1_UmnWork.count >= 2) {
+                if (x1_PadData.half_2a == PAD_L1) {
+                    if (x1_UmnWork.list_cursor == 0) {
+                        x1_UmnWork.list_cursor = x1_UmnWork.count - 1;
+                        x1_UmnWork.column = x1_UmnWork.list_cursor & 1;
+                        x1_UmnWork.row = x1_UmnWork.rows - 1;
                     } else {
-                        UmnWork.list_cursor--;
-                        if (UmnWork.column == 1) {
-                            UmnWork.column--;
+                        x1_UmnWork.list_cursor--;
+                        if (x1_UmnWork.column == 1) {
+                            x1_UmnWork.column--;
                         } else {
-                            UmnWork.column = 1;
-                            if (UmnWork.row > 0) {
-                                UmnWork.row--;
+                            x1_UmnWork.column = 1;
+                            if (x1_UmnWork.row > 0) {
+                                x1_UmnWork.row--;
                             } else {
-                                UmnWork.scroll--;
+                                x1_UmnWork.scroll--;
                             }
                         }
                     }
-                    UmnWork.entry = monster_folder[UmnWork.list_cursor];
-                    UmnWork.database.analysed = UmnDataBaseAnalisisCheck(UmnWork.entry);
-                    UmnWork.database.model_flag = 1;
-                    xglSoundEffectNormalID(SE_CURSOR, 0);
+                    x1_UmnWork.entry = x1_monster_folder[x1_UmnWork.list_cursor];
+                    x1_UmnWork.database.analysed = x1_UmnDataBaseAnalisisCheck(x1_UmnWork.entry);
+                    x1_UmnWork.database.model_flag = 1;
+                    x1_xglSoundEffectNormalID(SE_CURSOR, 0);
                 }
-                if (PadData.half_2a == PAD_R1) {
-                    if (UmnWork.list_cursor == UmnWork.count - 1) {
-                        UmnWork.list_cursor = 0;
-                        UmnWork.column = 0;
-                        UmnWork.row = 0;
+                if (x1_PadData.half_2a == PAD_R1) {
+                    if (x1_UmnWork.list_cursor == x1_UmnWork.count - 1) {
+                        x1_UmnWork.list_cursor = 0;
+                        x1_UmnWork.column = 0;
+                        x1_UmnWork.row = 0;
                     } else {
-                        UmnWork.list_cursor++;
-                        if (UmnWork.column == 0) {
-                            UmnWork.column++;
+                        x1_UmnWork.list_cursor++;
+                        if (x1_UmnWork.column == 0) {
+                            x1_UmnWork.column++;
                         } else {
-                            UmnWork.column = 0;
-                            if (UmnWork.row < UmnWork.rows - 1) {
-                                UmnWork.row++;
+                            x1_UmnWork.column = 0;
+                            if (x1_UmnWork.row < x1_UmnWork.rows - 1) {
+                                x1_UmnWork.row++;
                             } else {
-                                UmnWork.scroll++;
+                                x1_UmnWork.scroll++;
                             }
                         }
                     }
-                    UmnWork.entry = monster_folder[UmnWork.list_cursor];
-                    UmnWork.database.analysed = UmnDataBaseAnalisisCheck(UmnWork.entry);
-                    UmnWork.database.model_flag = 1;
-                    xglSoundEffectNormalID(SE_CURSOR, 0);
+                    x1_UmnWork.entry = x1_monster_folder[x1_UmnWork.list_cursor];
+                    x1_UmnWork.database.analysed = x1_UmnDataBaseAnalisisCheck(x1_UmnWork.entry);
+                    x1_UmnWork.database.model_flag = 1;
+                    x1_xglSoundEffectNormalID(SE_CURSOR, 0);
                 }
             }
-            if (PadData.half_2a == PAD_CROSS) {
-                UmnWork.tab_state = UMN_DB_STEP_LIST;
-                UmnWork.moving = 1;
-                xglSoundEffectNormalID(SE_CANCEL, 0);
+            if (x1_PadData.half_2a == PAD_CROSS) {
+                x1_UmnWork.tab_state = UMN_DB_STEP_LIST;
+                x1_UmnWork.moving = 1;
+                x1_xglSoundEffectNormalID(SE_CANCEL, 0);
             }
         }
-        if (UmnModelSon == 0) {
-            MenuModelCreate(&UmnModelSon, UmnWork.entry);
-            MenuModelExtFuncSet(UmnModelSon, UmnDataBaseModel, 0);
+        if (x1_UmnModelSon == 0) {
+            x1_MenuModelCreate(&x1_UmnModelSon, x1_UmnWork.entry);
+            x1_MenuModelExtFuncSet(x1_UmnModelSon, x1_UmnDataBaseModel, 0);
         }
         break;
     case UMN_DB_STEP_KEYWORD_OPEN:
-        UmnWork.tab_state = UMN_DB_STEP_KEYWORD;
-        UmnWork.database.data_base_result = 0;
+        x1_UmnWork.tab_state = UMN_DB_STEP_KEYWORD;
+        x1_UmnWork.database.data_base_result = 0;
         /* fallthrough */
     case UMN_DB_STEP_KEYWORD:
-        if (UmnWork.database.data_base_result == 1) {
-            UmnWork.tab_state = UMN_STEP_ACTIVE;
-            UmnWork.wait = UMN_WAIT_OPEN;
-            xglSoundEffectNormalID(SE_CANCEL, 0);
+        if (x1_UmnWork.database.data_base_result == 1) {
+            x1_UmnWork.tab_state = UMN_STEP_ACTIVE;
+            x1_UmnWork.wait = UMN_WAIT_OPEN;
+            x1_xglSoundEffectNormalID(SE_CANCEL, 0);
         }
         break;
     /* Leaving waits for the record model to finish before returning to the top level. */
     case UMN_STEP_LEAVE:
-        if (UmnModelSon != 0) {
-            if (UmnModelSon->taskPhase == 0xFF) {
-                UmnModelSon = 0;
+        if (x1_UmnModelSon != 0) {
+            if (x1_UmnModelSon->taskPhase == 0xFF) {
+                x1_UmnModelSon = 0;
             }
             break;
         }
-        UmnWork.tab_state = UMN_STEP_LEAVE_WAIT;
+        x1_UmnWork.tab_state = UMN_STEP_LEAVE_WAIT;
         /* fallthrough */
     case UMN_STEP_LEAVE_WAIT:
-        if (UmnWork.wait == 0) {
-            MenuModelMemorySet(0);
-            UmnChangeTopLevel(0);
+        if (x1_UmnWork.wait == 0) {
+            x1_MenuModelMemorySet(0);
+            x1_UmnChangeTopLevel(0);
         }
         break;
     }
 
-    if (UmnWork.wait != 0) {
-        UmnWork.wait--;
+    if (x1_UmnWork.wait != 0) {
+        x1_UmnWork.wait--;
     }
-    xglFontDebugHex(0, 0x40, UmnWork.tab_state, 2);
-    xglFontDebugPrintf(0x10, 0x18, dataBaseEntryDebugFormat, UmnWork.entry);
-    xglFontDebugPrintf(0x10, 0x20, dataBaseListCursorDebugFormat, UmnWork.list_cursor, UmnWork.count);
-    xglFontDebugPrintf(0x10, 0x28, dataBaseColumnRowDebugFormat, UmnWork.column, UmnWork.row, UmnWork.rows);
-    xglFontDebugPrintf(0x10, 0x30, dataBaseMovingDebugFormat, UmnWork.moving);
+    x1_xglFontDebugHex(0, 0x40, x1_UmnWork.tab_state, 2);
+    x1_xglFontDebugPrintf(0x10, 0x18, x1_dataBaseEntryDebugFormat, x1_UmnWork.entry);
+    x1_xglFontDebugPrintf(0x10, 0x20, x1_dataBaseListCursorDebugFormat, x1_UmnWork.list_cursor, x1_UmnWork.count);
+    x1_xglFontDebugPrintf(0x10, 0x28, x1_dataBaseColumnRowDebugFormat, x1_UmnWork.column, x1_UmnWork.row, x1_UmnWork.rows);
+    x1_xglFontDebugPrintf(0x10, 0x30, x1_dataBaseMovingDebugFormat, x1_UmnWork.moving);
 }
 
 static const char *msg00_1_00A10700[3] = {
-    dataBaseGnosisHelpText,
-    dataBaseKeywordHelpText,
-    dataBaseCancelHelpText,
+    x1_dataBaseGnosisHelpText,
+    x1_dataBaseKeywordHelpText,
+    x1_dataBaseCancelHelpText,
 };
 static const char *text_3_00A10720[5] = {
-    dataBaseZoomOutHintText,     dataBaseZoomInHintText,       dataBaseRotateHintText,
-    dataBaseTurnMenuOffHintText, dataBaseAnalysisInfoHintText,
+    x1_dataBaseZoomOutHintText,     x1_dataBaseZoomInHintText,       x1_dataBaseRotateHintText,
+    x1_dataBaseTurnMenuOffHintText, x1_dataBaseAnalysisInfoHintText,
 };
 static char msg00_4[16] = "\x1E\0Index Search:";
 
-const char dataBaseCancelHelpText[8] = "Cancel.";
+const char x1_dataBaseCancelHelpText[8] = "Cancel.";
 
-const char dataBaseKeywordHelpText[48] = "View keywords that you have come across.";
+const char x1_dataBaseKeywordHelpText[48] = "View keywords that you have come across.";
 
-const char dataBaseGnosisHelpText[56] = "View data of all the Gnosis you have encountered.";
+const char x1_dataBaseGnosisHelpText[56] = "View data of all the Gnosis you have encountered.";
 
-const char dataBaseAnalysisInfoHintText[24] = "\036\001\241\247Analysis info";
+const char x1_dataBaseAnalysisInfoHintText[24] = "\036\001\241\247Analysis info";
 
-const char dataBaseTurnMenuOffHintText[24] = "\036\000\241\247Turn menu off";
+const char x1_dataBaseTurnMenuOffHintText[24] = "\036\000\241\247Turn menu off";
 
-const char dataBaseRotateHintText[16] = "\0364\241\247Rotate";
+const char x1_dataBaseRotateHintText[16] = "\0364\241\247Rotate";
 
-const char dataBaseZoomInHintText[16] = "\0365\241\247Zoom in";
+const char x1_dataBaseZoomInHintText[16] = "\0365\241\247Zoom in";
 
-const char dataBaseZoomOutHintText[16] = "\0366\241\247Zoom out";
+const char x1_dataBaseZoomOutHintText[16] = "\0366\241\247Zoom out";
 
-extern const char databaseTitleText[16];
-extern const char databaseCancelLabel[8];
-extern const char databaseKeywordsLabel[16];
-extern const char databaseGnosisLabel[8];
+extern const char x1_databaseTitleText[16];
+extern const char x1_databaseCancelLabel[8];
+extern const char x1_databaseKeywordsLabel[16];
+extern const char x1_databaseGnosisLabel[8];
 
-static const char *msg00_0_00A106F8 = databaseTitleText;
+static const char *msg00_0_00A106F8 = x1_databaseTitleText;
 
-static const char *text2_2[3] = {databaseGnosisLabel, databaseKeywordsLabel, databaseCancelLabel};
+static const char *text2_2[3] = {x1_databaseGnosisLabel, x1_databaseKeywordsLabel, x1_databaseCancelLabel};
 
-unsigned short monster_folder[128] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+unsigned short x1_monster_folder[128] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
                                       0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
                                       0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
                                       0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
                                       0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 
-const char databaseTitleText[16] = "Database";
+const char x1_databaseTitleText[16] = "Database";
 
-const char dataBaseRowTagText[8] = "No.";
+const char x1_dataBaseRowTagText[8] = "No.";
 
-const char databaseCancelLabel[8] = "Cancel";
+const char x1_databaseCancelLabel[8] = "Cancel";
 
-const char databaseKeywordsLabel[16] = "Keywords";
+const char x1_databaseKeywordsLabel[16] = "Keywords";
 
-const char databaseGnosisLabel[8] = "Gnosis";
+const char x1_databaseGnosisLabel[8] = "Gnosis";
 
-const char dataBaseMenuTagText[8] = "Menu";
+const char x1_dataBaseMenuTagText[8] = "Menu";
 
-const char dataBaseEntryDebugFormat[8] = "id %2d";
+const char x1_dataBaseEntryDebugFormat[8] = "id %2d";
 
-const char dataBaseListCursorDebugFormat[8] = "%2d/%2d";
+const char x1_dataBaseListCursorDebugFormat[8] = "%2d/%2d";
 
-const char dataBaseColumnRowDebugFormat[16] = "%2d/%2d/";
+const char x1_dataBaseColumnRowDebugFormat[16] = "%2d/%2d/";
 
-const char dataBaseMovingDebugFormat[16] = "st=%2d";
+const char x1_dataBaseMovingDebugFormat[16] = "st=%2d";

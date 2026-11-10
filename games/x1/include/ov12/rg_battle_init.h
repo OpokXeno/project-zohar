@@ -36,10 +36,10 @@ typedef struct RgBattleInit {
 } RgBattleInit;
 
 /* Functions and data used by other translation units. */
-void InitRgBattleInit(RgBattleInit *pInfo);
-void RgBattleInitCopy(RgBattleInit *pDst, RgBattleInit *pSrc);
-int RgBattleInitCreatePlayers(RgBattleInit *pInfo, struct RgPlayer **ppPlayers, int maxPlayers);
-RgFileSysData *RgBattleInitCreateBg(RgBattleInit *pInfo, struct RgGeomGroup *pGroup);
-void RgBattleInitDump(RgBattleInit *pDst);
+void x1_InitRgBattleInit(RgBattleInit *pInfo);
+void x1_RgBattleInitCopy(RgBattleInit *pDst, RgBattleInit *pSrc);
+int x1_RgBattleInitCreatePlayers(RgBattleInit *pInfo, struct RgPlayer **ppPlayers, int maxPlayers);
+RgFileSysData *x1_RgBattleInitCreateBg(RgBattleInit *pInfo, struct RgGeomGroup *pGroup);
+void x1_RgBattleInitDump(RgBattleInit *pDst);
 
 #endif /* INCLUDE_OV12_RG_BATTLE_INIT_H */

@@ -8,7 +8,7 @@
 #define VIEWER_TITLE_COLOR "\x0c\xbb\xff\xe5"
 #define VIEWER_INFO_COLOR "\x0c\xde\xb6\xff"
 
-struct ViewerText ViewerText[30] = {
+struct x1_ViewerText x1_ViewerText[30] = {
     {{
         VIEWER_TITLE_COLOR "Shion 1",
         VIEWER_INFO_COLOR "Image illustration by Kunihiko Tanaka. Drawn with\n"
@@ -208,10 +208,10 @@ struct ViewerText ViewerText[30] = {
     }},
 };
 
-const char *Cajino_GetTitle(int index) {
-    return ViewerText[index].text[0];
+const char *x1_Cajino_GetTitle(int index) {
+    return x1_ViewerText[index].text[0];
 }
 
-const char *Cajino_GetInfo(int index) {
-    return ViewerText[index].text[1];
+const char *x1_Cajino_GetInfo(int index) {
+    return x1_ViewerText[index].text[1];
 }

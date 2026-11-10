@@ -13,23 +13,23 @@
 #define WAR_CASUALTY_DECK_LIMIT 20
 
 /* Phase handlers CardEnemy* (ov10/card_enemy.c) runs for the computer side. */
-s32 CC_Kara_SetFase(s32 side, CardGameWork *work);
-s32 CC_Kara_CommFase(s32 side, CardGameWork *work);
-s32 CC_Kara_CommRequest(s32 side, CardGameWork *work);
-s32 CC_Kara_CommPlay(s32 side, CardGameWork *work);
-s32 CC_Kara_MoveFase(s32 side, CardGameWork *work);
-s32 CC_Kara_1stAnswer(s32 side, CardGameWork *work);
-s32 CC_Kara_EndFase(s32 side, CardGameWork *work);
+s32 x1_CC_Kara_SetFase(s32 side, CardGameWork *work);
+s32 x1_CC_Kara_CommFase(s32 side, CardGameWork *work);
+s32 x1_CC_Kara_CommRequest(s32 side, CardGameWork *work);
+s32 x1_CC_Kara_CommPlay(s32 side, CardGameWork *work);
+s32 x1_CC_Kara_MoveFase(s32 side, CardGameWork *work);
+s32 x1_CC_Kara_1stAnswer(s32 side, CardGameWork *work);
+s32 x1_CC_Kara_EndFase(s32 side, CardGameWork *work);
 
 /* Answers the command evaluators give CardEnemyAnswerCardxx. */
-s32 CheckDamageCommand(s32 side, CardGameWork *work, s32 threshold);
-s32 CheckTaikyakuCommand(s32 side, CardGameWork *work);
-s32 CheckXDamageCommand(s32 side, CardGameWork *work, s32 damage);
+s32 x1_CheckDamageCommand(s32 side, CardGameWork *work, s32 threshold);
+s32 x1_CheckTaikyakuCommand(s32 side, CardGameWork *work);
+s32 x1_CheckXDamageCommand(s32 side, CardGameWork *work, s32 damage);
 
 /* Price of a board slot's stack (CardDat of its base and stacked card). */
-s32 GetPrice(CardLayerStack *stack);
+s32 x1_GetPrice(CardLayerStack *stack);
 
 /* DeckDataLst byte of cardId in the side's ROM deck, 0 when absent. */
-u32 GetDeckData(int side, CardGameWork *work, int cardId);
+u32 x1_GetDeckData(int side, CardGameWork *work, int cardId);
 
 #endif /* INCLUDE_OV10_BATTLE_AREA_CHECK_ENEMY_H */

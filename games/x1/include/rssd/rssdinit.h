@@ -187,9 +187,9 @@ typedef struct RssdGlobalWork {
 } RssdGlobalWork;
 
 /* Functions and data used by other translation units. */
-extern RssdGlobalWork RssdWork;
-extern void RssdCallFunc(int command, const void *requestData, const void *data, int size);
-extern void iRssdCallFunc(int command, const void *requestData, const void *data, int size);
-extern void RssdSetFuncCallback(RssdFunctionCallback callback, void *argument);
+extern RssdGlobalWork x1_rssd_RssdWork;
+extern void x1_rssd_RssdCallFunc(int command, const void *requestData, const void *data, int size);
+extern void x1_iRssdCallFunc(int command, const void *requestData, const void *data, int size);
+extern void x1_RssdSetFuncCallback(RssdFunctionCallback callback, void *argument);
 
 #endif

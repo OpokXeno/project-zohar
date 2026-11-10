@@ -29,10 +29,10 @@ typedef struct XglPadRecordView {
 
 #define XGL_PAD_RECORD_STICKS_OFFSET 0x30
 
-extern XglPadRecordView PadData[2];
+extern XglPadRecordView x1_PadData[2];
 
 /* Resets the input state for the pad padId. */
-void InitXrgInput(XrgInput *pInput, int padId) {
+void x1_InitXrgInput(XrgInput *pInput, int padId) {
     int i;
 
     pInput->padId = padId;
@@ -57,7 +57,7 @@ void InitXrgInput(XrgInput *pInput, int padId) {
  * shoulder, stick-click and pair flags from the buttons and button timers.
  * frameTime is added to every button timer.
  */
-void XrgInputDeviceCheck(XrgInput *pInput, float frameTime) {
+void x1_XrgInputDeviceCheck(XrgInput *pInput, float frameTime) {
     float stickX[2];
     float stickY[2];
     float magnitude[2];
@@ -75,8 +75,8 @@ void XrgInputDeviceCheck(XrgInput *pInput, float frameTime) {
     int stickOffset;
 
     padIdx = pInput->padId;
-    buttons = PadData[padIdx].buttons;
-    pressed = PadData[padIdx].pressed;
+    buttons = x1_PadData[padIdx].buttons;
+    pressed = x1_PadData[padIdx].pressed;
     memset(stickX, 0, 8);
     memset(stickY, 0, 8);
     memset(magnitude, 0, 8);
@@ -97,7 +97,7 @@ void XrgInputDeviceCheck(XrgInput *pInput, float frameTime) {
 
     /* Reads both sticks from the pad record, scaled by 1/128. */
     stickOffset = padIdx * sizeof(XglPadRecordView) + XGL_PAD_RECORD_STICKS_OFFSET;
-    sticks = (XglPadRecordSticks *)((char *)PadData + stickOffset);
+    sticks = (XglPadRecordSticks *)((char *)x1_PadData + stickOffset);
     stickX[0] = (float)sticks->position[3] * 0.0078125f;
     stickY[0] = (float)sticks->position[2] * 0.0078125f;
     stickX[1] = (float)sticks->position[1] * 0.0078125f;
@@ -120,7 +120,7 @@ void XrgInputDeviceCheck(XrgInput *pInput, float frameTime) {
         vec[0] = stickX[i];
         vec[1] = stickY[i];
         vec[2] = vec[3] = 0.0f;
-        len = XrgNormalizeVector(vec, vec);
+        len = x1_XrgNormalizeVector(vec, vec);
         clamped = (1.0f < len) ? 1.0f : len;
         magnitude[i] = clamped;
         if (clamped < XRG_INPUT_STICK_DEAD_ZONE) {

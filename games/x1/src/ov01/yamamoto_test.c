@@ -16,56 +16,56 @@ typedef struct ClearEnvColor {
     unsigned char unmodeled_30[0x30];
 } ClearEnvColor;
 
-extern ClearEnvColor ClearEnv;
-extern void xglRenderClearFrame(void);
-extern void entryFirstInit(void);
-extern void PartyDataInit2(void);
-extern void xglFontLoad(int mode, int variant);
-extern void WindowTexLoad(int window_id, int texture_set);
-extern void debugBattleConfig(void);
-extern void testScreen(void);
-extern void battleProc(void);
+extern ClearEnvColor x1_ClearEnv;
+extern void x1_xglRenderClearFrame(void);
+extern void x1_entryFirstInit(void);
+extern void x1_PartyDataInit2(void);
+extern void x1_xglFontLoad(int mode, int variant);
+extern void x1_WindowTexLoad(int window_id, int texture_set);
+extern void x1_debugBattleConfig(void);
+extern void x1_testScreen(void);
+extern void x1_battleProc(void);
 
 /* Test entry point: sets the clear colour, initializes the party data and then runs the battle test loop. */
-void YamamotoTest(void) {
+void x1_YamamotoTest(void) {
     unsigned int clearGreen = 0x40;
     unsigned int clearAlpha = 0x80;
 
-    ClearEnv.color_a = clearAlpha;
-    ClearEnv.color_g = clearGreen;
-    ClearEnv.color_b = 0;
-    ClearEnv.color_r = 0;
-    xglRenderClearFrame();
+    x1_ClearEnv.color_a = clearAlpha;
+    x1_ClearEnv.color_g = clearGreen;
+    x1_ClearEnv.color_b = 0;
+    x1_ClearEnv.color_r = 0;
+    x1_xglRenderClearFrame();
 
-    entryFirstInit();
-    PartyDataInit2();
+    x1_entryFirstInit();
+    x1_PartyDataInit2();
 
     for (;;) {
-        xglFontLoad(1, 0);
-        WindowTexLoad(0, 0);
-        debugBattleConfig();
-        testScreen();
-        xglSleep();
-        testScreen();
-        battleProc();
+        x1_xglFontLoad(1, 0);
+        x1_WindowTexLoad(0, 0);
+        x1_debugBattleConfig();
+        x1_testScreen();
+        x1_xglSleep();
+        x1_testScreen();
+        x1_battleProc();
     }
 }
 
 /* Draws a debug grid of horizontal and vertical lines, tinting the outer lines, and sends it as one packet. */
-void testScreen(void) {
+void x1_testScreen(void) {
     GrPacket packet;
     GrF2Vertices line;
     int y;
     int x;
 
-    grGpInit(&packet);
+    x1_grGpInit(&packet);
 
     line.points[0].w = 1.0f;
     line.points[1].w = 1.0f;
     line.color[3] = 0x80;
     line.points[0].z = 16777213.0f;
     line.points[1].z = 16777213.0f;
-    grOpenF2(&packet);
+    x1_grOpenF2(&packet);
 
     line.points[1].x = 512.0f;
     line.points[0].x = 0.0f;
@@ -84,7 +84,7 @@ void testScreen(void) {
         yf = (float)y;
         line.points[1].y = yf;
         line.points[0].y = yf;
-        grPutF2(&packet, &line, 0);
+        x1_grPutF2(&packet, &line, 0);
     }
 
     line.points[0].y = 0.0f;
@@ -104,9 +104,9 @@ void testScreen(void) {
         xf = (float)x;
         line.points[1].x = xf;
         line.points[0].x = xf;
-        grPutF2(&packet, &line, 0);
+        x1_grPutF2(&packet, &line, 0);
     }
 
-    grCloseF2();
-    grPacketSend(&packet);
+    x1_grCloseF2();
+    x1_grPacketSend(&packet);
 }

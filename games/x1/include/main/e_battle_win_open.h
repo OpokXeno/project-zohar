@@ -170,23 +170,23 @@ typedef struct WindowSPCursor {
 
 typedef unsigned char WindowSPKeepBuffer[5];
 
-extern void eBattleWinClose2(void);
-extern int eBattleWinPageCheck4(void);
-extern void eBattleWinClose4(void);
-void WindowDXSet(WindowDX *window);
-void WindowDXMain(WindowDX *window);
-int WindowSPSelect(WindowSPCursor *cursor, int button_flags);
-void WindowSPItemChange(WindowSPCursor *list);
-void WindowSPSet(WindowSPCursor *list);
-void WindowSPMain(WindowSPCursor *list);
-void WindowSPSetSelect(WindowSPCursor *list, unsigned char *keep);
-void eBattleWinClose(void *window);
-void eBattleWinClose3(void);
-void eBattleWinInit(void);
-void WindowSPKeepSelect(WindowSPCursor *cursor, WindowSPKeepBuffer keep);
-void WindowSPKeepSelectCheck(WindowSPKeepBuffer keep);
+extern void x1_eBattleWinClose2(void);
+extern int x1_eBattleWinPageCheck4(void);
+extern void x1_eBattleWinClose4(void);
+void x1_WindowDXSet(WindowDX *window);
+void x1_WindowDXMain(WindowDX *window);
+int x1_WindowSPSelect(WindowSPCursor *x1_cursor, int button_flags);
+void x1_WindowSPItemChange(WindowSPCursor *list);
+void x1_WindowSPSet(WindowSPCursor *list);
+void x1_WindowSPMain(WindowSPCursor *list);
+void x1_WindowSPSetSelect(WindowSPCursor *list, unsigned char *keep);
+void x1_eBattleWinClose(void *window);
+void x1_eBattleWinClose3(void);
+void x1_eBattleWinInit(void);
+void x1_WindowSPKeepSelect(WindowSPCursor *x1_cursor, WindowSPKeepBuffer keep);
+void x1_WindowSPKeepSelectCheck(WindowSPKeepBuffer keep);
 
 /* Functions and data used by other translation units. */
-void *eBattleWinInit2(void *arg);
+void *x1_eBattleWinInit2(void *arg);
 
 #endif /* INCLUDE_MAIN_E_BATTLE_WIN_OPEN_H */

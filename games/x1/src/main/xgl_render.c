@@ -458,7 +458,7 @@ typedef struct TestEnvironmentPacket {
     u32 vif_nop;
     u32 vif_direct;
     GifTag gif_tag;
-    GifAdCommand primitive;
+    GifAdCommand x1_primitive;
     GifRgbaq color;
     GifXyz2 top_left;
     GifXyz2 bottom_right;
@@ -469,35 +469,35 @@ typedef union RenderTestPacket {
     XglQuadword quadwords[6];
 } RenderTestPacket;
 
-extern GsDrawPacket DrawEnv;
-extern GsClearPacket ClearEnv;
-extern GsDispEnv DispEnv;
-extern XglRenderState sRender;
+extern GsDrawPacket x1_DrawEnv;
+extern GsClearPacket x1_ClearEnv;
+extern GsDispEnv x1_DispEnv;
+extern XglRenderState x1_sRender;
 extern int sceGsSyncV(int mode);
 extern int sceGsResetGraph(int mode, int interlace, int output, int ffmode);
 extern void sceGsResetPath(void);
-extern void xglRenderSetReso(int index);
-extern void xglRenderGlobalFadeInit(void);
-extern void xglRenderClearOff(void);
-extern int nmlModelIsBackBufferRequest(void);
+extern void x1_xglRenderSetReso(int index);
+extern void x1_xglRenderGlobalFadeInit(void);
+extern void x1_xglRenderClearOff(void);
+extern int x1_nmlModelIsBackBufferRequest(void);
 extern void sceVif1PkCnt(XglPacket *packet, int count);
 extern void sceVif1PkOpenDirectHLCode(XglPacket *packet, int mode);
 extern void sceVif1PkAddDirectDataN(XglPacket *packet, const void *data, int count);
 extern void sceVif1PkCloseDirectHLCode(XglPacket *packet);
 extern void FlushCache(int mode);
-extern void xglRenderInit(void);
+extern void x1_xglRenderInit(void);
 static void xglRenderMove(void);
-extern void xglSendSePacket(void);
-extern void SyncDCache(void *start, void *end);
-extern int xglRenderVSyncCallback(void);
+extern void x1_xglSendSePacket(void);
+extern void SyncDCache(void *x1_start, void *end);
+extern int x1_xglRenderVSyncCallback(void);
 extern void *sceGsSyncVCallback(int (*func)(void));
 extern int sceGsSyncPath(int mode, int timeout);
-extern int nmlModelSendPacketChangeSignal(void);
-extern void sefDrawEffect3D(void);
-extern void xglFontFlush(void);
-extern void xglPacketInterpolate(void);
-extern void xglPacketMove(void);
-extern void xglPacketSend(void);
+extern int x1_nmlModelSendPacketChangeSignal(void);
+extern void x1_sefDrawEffect3D(void);
+extern void x1_xglFontFlush(void);
+extern void x1_xglPacketInterpolate(void);
+extern void x1_xglPacketMove(void);
+extern void x1_xglPacketSend(void);
 extern void sceGsSetDefDispEnv(GsDispEnv *env, int psm, int width, int height, int dx, int dy);
 extern void sceGsPutDrawEnv(GsDrawEnv *env);
 extern void sceGsPutDispEnv(GsDispEnv *env);
@@ -512,15 +512,15 @@ static int s_nGblFade = 0;
 
 static int s_nClearFrame = 0;
 
-int FrameCount = 0;
+int x1_FrameCount = 0;
 
-int LoopCount = 0;
+int x1_LoopCount = 0;
 
 /* The GS VSync interrupt callback increments this counter while
  * xglRenderSyncMove polls it on the render thread. */
-volatile u32 VSyncCount = 0;
+volatile u32 x1_VSyncCount = 0;
 
-int ScanLineInterpolate = 0;
+int x1_ScanLineInterpolate = 0;
 
 static RenderTestPacket TestEnv_0_004A8E80;
 
@@ -551,48 +551,48 @@ static RenderTestPacket TestEnv_0_004A8E80 = {
         .vif_direct = VIF_CODE_DIRECTHL | 5,
         .gif_tag = {1 | GIF_TAG_EOP, (4 << GIF_TAG_NREG_SHIFT) | (GS_PRIM_SPRITE << GIF_TAG_PRIM_SHIFT) | GIF_TAG_PRE,
                     RENDER_CLEAR_GIF_REGS, 0},
-        .primitive = {{.value = 0x0000000000071001ULL}, SCE_GS_TEST_1, 0},
+        .x1_primitive = {{.value = 0x0000000000071001ULL}, SCE_GS_TEST_1, 0},
         .color = {{.value = 0}, 0, 0},
         .top_left = {0x6FF8, 0, 0x71F7, 0, 0x40000000, 0},
         .bottom_right = {0x8FF8, 0, 0x8DF7, 0, 0x40000000, 0},
     }};
 
-GsDrawPacket DrawEnv = {.value = {0}};
+GsDrawPacket x1_DrawEnv = {.value = {0}};
 
-GsDispEnv DispEnv = {0};
+GsDispEnv x1_DispEnv = {0};
 
-GsClearPacket ClearEnv = {.value = {0}};
+GsClearPacket x1_ClearEnv = {.value = {0}};
 
-XglRenderState sRender = {0};
+XglRenderState x1_sRender = {0};
 
 /*
  * Swaps the display and flip buffer bases, then sends FRAME_1 and FRAME_2 writes for
  * the new display base through the GIF DMA channel.
  */
-void xglRenderDrawFlip(void) {
+void x1_xglRenderDrawFlip(void) {
     u64 *scratch;
     u16 previous_base;
     u64 frame;
 
     scratch = (u64 *)SCRATCHPAD_BASE;
-    previous_base = sRender.display_buffer_base;
-    sRender.display_buffer_base = sRender.vram.row.flip_base;
-    frame = sRender.display_buffer_base | ((u64)(sRender.reso.row.frame_width / 64) << GS_FRAME_FBW_SHIFT) |
-            ((u64)sRender.reso.row.frame_psm << GS_FRAME_PSM_SHIFT);
+    previous_base = x1_sRender.display_buffer_base;
+    x1_sRender.display_buffer_base = x1_sRender.vram.row.flip_base;
+    frame = x1_sRender.display_buffer_base | ((u64)(x1_sRender.reso.row.frame_width / 64) << GS_FRAME_FBW_SHIFT) |
+            ((u64)x1_sRender.reso.row.frame_psm << GS_FRAME_PSM_SHIFT);
     scratch[0] = ((u64)GIF_TAG_HIGH_NREG_1 << 32) | (GIF_TAG_EOP | 2);
     scratch[1] = GIF_REG_AD;
     scratch[3] = SCE_GS_FRAME_1;
     scratch[2] = frame;
     scratch[4] = frame;
     scratch[5] = SCE_GS_FRAME_2;
-    sRender.vram.row.flip_base = previous_base;
+    x1_sRender.vram.row.flip_base = previous_base;
     __asm__ __volatile__("sync" : : : "memory");
     FlushCache(0);
-    xglDmaDirectNormal(XGL_DMA_CHANNEL_GIF, SCRATCHPAD_BASE, RENDER_FLIP_QWORDS);
+    x1_xglDmaDirectNormal(XGL_DMA_CHANNEL_GIF, SCRATCHPAD_BASE, RENDER_FLIP_QWORDS);
 }
 
 /* Copies the display buffer into the draw buffer with a local-to-local GIF transfer through DMA. */
-void xglRenderCopyDisp2Draw(void) {
+void x1_xglRenderCopyDisp2Draw(void) {
     ScratchpadQuad *header;
     ScratchpadQuad *texflush;
     ScratchpadQuad *bitbltbuf;
@@ -609,12 +609,12 @@ void xglRenderCopyDisp2Draw(void) {
     header->dword[1] = GIF_REG_AD;
     texflush->dword[0] = 0;
     texflush->dword[1] = SCE_GS_TEXFLUSH;
-    bitbltbuf->dword[0] = (u64)(sRender.display_buffer_base << 5) |
+    bitbltbuf->dword[0] = (u64)(x1_sRender.display_buffer_base << 5) |
                           ((u64)RENDER_COPY_BUFFER_WIDTH << GS_BITBLTBUF_SBW_SHIFT) |
-                          ((u64)sRender.reso.row.frame_psm << GS_BITBLTBUF_SPSM_SHIFT) |
-                          ((u64)(sRender.draw_buffer_base << 5) << GS_BITBLTBUF_DBP_SHIFT) |
+                          ((u64)x1_sRender.reso.row.frame_psm << GS_BITBLTBUF_SPSM_SHIFT) |
+                          ((u64)(x1_sRender.draw_buffer_base << 5) << GS_BITBLTBUF_DBP_SHIFT) |
                           ((u64)RENDER_COPY_BUFFER_WIDTH << GS_BITBLTBUF_DBW_SHIFT) |
-                          ((u64)sRender.reso.row.frame_psm << GS_BITBLTBUF_DPSM_SHIFT);
+                          ((u64)x1_sRender.reso.row.frame_psm << GS_BITBLTBUF_DPSM_SHIFT);
     bitbltbuf->dword[1] = SCE_GS_BITBLTBUF;
     trxpos->dword[0] = 0;
     trxpos->dword[1] = SCE_GS_TRXPOS;
@@ -625,11 +625,11 @@ void xglRenderCopyDisp2Draw(void) {
     header->dword[0] = ((u64)GIF_TAG_HIGH_NREG_1 << 32) | (GIF_TAG_EOP | 5);
     __asm__ __volatile__("sync" : : : "memory");
     FlushCache(0);
-    xglDmaDirectNormal(XGL_DMA_CHANNEL_GIF, SCRATCHPAD_BASE, RENDER_COPY_QWORDS);
+    x1_xglDmaDirectNormal(XGL_DMA_CHANNEL_GIF, SCRATCHPAD_BASE, RENDER_COPY_QWORDS);
 }
 
 /* Copies the draw buffer into the flip buffer and adds the transfer to packet as a VIF1 direct block. */
-void xglRenderDrawFlipPk(XglPacket *packet) {
+void x1_xglRenderDrawFlipPk(XglPacket *packet) {
     ScratchpadQuad *header;
     ScratchpadQuad *texflush;
     ScratchpadQuad *bitbltbuf;
@@ -646,12 +646,12 @@ void xglRenderDrawFlipPk(XglPacket *packet) {
     header->dword[1] = GIF_REG_AD;
     texflush->dword[0] = 0;
     texflush->dword[1] = SCE_GS_TEXFLUSH;
-    bitbltbuf->dword[0] = (u64)(sRender.draw_buffer_base << 5) |
+    bitbltbuf->dword[0] = (u64)(x1_sRender.draw_buffer_base << 5) |
                           ((u64)RENDER_COPY_BUFFER_WIDTH << GS_BITBLTBUF_SBW_SHIFT) |
-                          ((u64)sRender.reso.row.frame_psm << GS_BITBLTBUF_SPSM_SHIFT) |
-                          ((u64)(sRender.vram.row.flip_base << 5) << GS_BITBLTBUF_DBP_SHIFT) |
+                          ((u64)x1_sRender.reso.row.frame_psm << GS_BITBLTBUF_SPSM_SHIFT) |
+                          ((u64)(x1_sRender.vram.row.flip_base << 5) << GS_BITBLTBUF_DBP_SHIFT) |
                           ((u64)RENDER_COPY_BUFFER_WIDTH << GS_BITBLTBUF_DBW_SHIFT) |
-                          ((u64)sRender.reso.row.frame_psm << GS_BITBLTBUF_DPSM_SHIFT);
+                          ((u64)x1_sRender.reso.row.frame_psm << GS_BITBLTBUF_DPSM_SHIFT);
     bitbltbuf->dword[1] = SCE_GS_BITBLTBUF;
     trxpos->dword[0] = 0;
     trxpos->dword[1] = SCE_GS_TRXPOS;
@@ -671,23 +671,23 @@ void xglRenderDrawFlipPk(XglPacket *packet) {
  * VSync callback: counts the vertical sync, and sets frame_status when the GIF or VIF1
  * path is still busy at the second sync of a frame.
  */
-int xglRenderVSyncCallback(void) {
+int x1_xglRenderVSyncCallback(void) {
     /* GIF and VIF1 hardware status gate the frame callback update. */
     volatile u32 *const gif_status = (volatile u32 *)GIF_STAT_ADDRESS;
     volatile u32 *const vif1_status = (volatile u32 *)VIF1_STAT_ADDRESS;
 
-    VSyncCount++;
-    if (VSyncCount == RENDER_VSYNC_PER_FRAME) {
+    x1_VSyncCount++;
+    if (x1_VSyncCount == RENDER_VSYNC_PER_FRAME) {
         if ((*gif_status & GIF_STAT_APATH_MASK) != 0 || (*vif1_status & VIF1_STAT_VPS_MASK) != 0) {
-            sRender.frame_status = 1;
+            x1_sRender.frame_status = 1;
         }
     }
     return 0;
 }
 
 static void xglRenderSyncInit(void) {
-    sceGsSyncVCallback(xglRenderVSyncCallback);
-    VSyncCount = 0;
+    sceGsSyncVCallback(x1_xglRenderVSyncCallback);
+    x1_VSyncCount = 0;
 }
 
 /*
@@ -695,180 +695,180 @@ static void xglRenderSyncInit(void) {
  * when three or more syncs were counted.
  */
 static void xglRenderSyncMove(void) {
-    if (FLAG_FRAME_60 == 1) {
+    if (x1_FLAG_FRAME_60 == 1) {
         sceGsSyncV(0);
         return;
     }
 
     while (sceGsSyncV(0) != 0) {
     }
-    while (VSyncCount < RENDER_VSYNC_PER_FRAME) {
+    while (x1_VSyncCount < RENDER_VSYNC_PER_FRAME) {
     }
 
-    if (VSyncCount >= RENDER_VSYNC_LATE) {
-        sRender.frame_delta = 1;
+    if (x1_VSyncCount >= RENDER_VSYNC_LATE) {
+        x1_sRender.frame_delta = 1;
     }
-    VSyncCount = 0;
+    x1_VSyncCount = 0;
 }
 
 /* Fills DrawEnv with the frame, z-buffer, offset, scissor and test state for the current resolution. */
 static void xglRenderDrawEnvInit(void) {
     /* GIF tag: fifteen A+D writes, one register each. */
-    DrawEnv.value.gif_tag.nloop = 15;
-    DrawEnv.value.gif_tag.eop = 1;
-    DrawEnv.value.gif_tag.pre = 0;
-    DrawEnv.value.gif_tag.prim = 0;
-    DrawEnv.value.gif_tag.flg = 0;
-    DrawEnv.value.gif_tag.nreg = 1;
-    DrawEnv.value.gif_registers.regs0 = GIF_REG_AD;
-    DrawEnv.value.frame1.fbp = sRender.vram.row.height;
-    DrawEnv.value.frame1.fbw = sRender.reso.row.frame_width / 64;
-    DrawEnv.value.frame1.psm = sRender.reso.row.frame_psm;
-    DrawEnv.value.frame1.fbmsk = 0;
-    DrawEnv.value.frame1_address = SCE_GS_FRAME_1;
-    DrawEnv.value.zbuf1.zbp = sRender.vram.row.depth_base;
-    DrawEnv.value.zbuf1.psm = sRender.reso.row.depth_psm;
-    DrawEnv.value.zbuf1.zmsk = 0;
-    DrawEnv.value.zbuf1_address = SCE_GS_ZBUF_1;
-    DrawEnv.value.xyoffset1.ofx = (GS_COORD_CENTER - (sRender.reso.row.frame_width >> 1)) << 4;
-    DrawEnv.value.xyoffset1.ofy = (GS_COORD_CENTER - (sRender.reso.row.frame_height >> 1)) << 4;
-    DrawEnv.value.xyoffset1_address = SCE_GS_XYOFFSET_1;
-    DrawEnv.value.scissor1.scax0 = 0;
-    DrawEnv.value.scissor1.scax1 = sRender.reso.row.frame_width - 1;
-    DrawEnv.value.scissor1.scay0 = 0;
-    DrawEnv.value.scissor1.scay1 = sRender.reso.row.frame_height - 1;
-    DrawEnv.value.scissor1_address = SCE_GS_SCISSOR_1;
-    DrawEnv.value.test1.ate = 0;
-    DrawEnv.value.test1.atst = 0;
-    DrawEnv.value.test1.aref = 0;
-    DrawEnv.value.test1.afail = 0;
-    DrawEnv.value.test1.date = 0;
-    DrawEnv.value.test1.datm = 0;
-    DrawEnv.value.test1.zte = 1;
-    DrawEnv.value.test1.ztst = GS_ZTST_GEQUAL;
-    DrawEnv.value.test1_address = SCE_GS_TEST_1;
+    x1_DrawEnv.value.gif_tag.nloop = 15;
+    x1_DrawEnv.value.gif_tag.eop = 1;
+    x1_DrawEnv.value.gif_tag.pre = 0;
+    x1_DrawEnv.value.gif_tag.prim = 0;
+    x1_DrawEnv.value.gif_tag.flg = 0;
+    x1_DrawEnv.value.gif_tag.nreg = 1;
+    x1_DrawEnv.value.gif_registers.regs0 = GIF_REG_AD;
+    x1_DrawEnv.value.frame1.fbp = x1_sRender.vram.row.height;
+    x1_DrawEnv.value.frame1.fbw = x1_sRender.reso.row.frame_width / 64;
+    x1_DrawEnv.value.frame1.psm = x1_sRender.reso.row.frame_psm;
+    x1_DrawEnv.value.frame1.fbmsk = 0;
+    x1_DrawEnv.value.frame1_address = SCE_GS_FRAME_1;
+    x1_DrawEnv.value.zbuf1.zbp = x1_sRender.vram.row.depth_base;
+    x1_DrawEnv.value.zbuf1.psm = x1_sRender.reso.row.depth_psm;
+    x1_DrawEnv.value.zbuf1.zmsk = 0;
+    x1_DrawEnv.value.zbuf1_address = SCE_GS_ZBUF_1;
+    x1_DrawEnv.value.xyoffset1.ofx = (GS_COORD_CENTER - (x1_sRender.reso.row.frame_width >> 1)) << 4;
+    x1_DrawEnv.value.xyoffset1.ofy = (GS_COORD_CENTER - (x1_sRender.reso.row.frame_height >> 1)) << 4;
+    x1_DrawEnv.value.xyoffset1_address = SCE_GS_XYOFFSET_1;
+    x1_DrawEnv.value.scissor1.scax0 = 0;
+    x1_DrawEnv.value.scissor1.scax1 = x1_sRender.reso.row.frame_width - 1;
+    x1_DrawEnv.value.scissor1.scay0 = 0;
+    x1_DrawEnv.value.scissor1.scay1 = x1_sRender.reso.row.frame_height - 1;
+    x1_DrawEnv.value.scissor1_address = SCE_GS_SCISSOR_1;
+    x1_DrawEnv.value.test1.ate = 0;
+    x1_DrawEnv.value.test1.atst = 0;
+    x1_DrawEnv.value.test1.aref = 0;
+    x1_DrawEnv.value.test1.afail = 0;
+    x1_DrawEnv.value.test1.date = 0;
+    x1_DrawEnv.value.test1.datm = 0;
+    x1_DrawEnv.value.test1.zte = 1;
+    x1_DrawEnv.value.test1.ztst = GS_ZTST_GEQUAL;
+    x1_DrawEnv.value.test1_address = SCE_GS_TEST_1;
     /* Second draw context: the same frame, z-buffer, offset, scissor and test values. */
-    DrawEnv.value.frame2.fbp = sRender.vram.row.height;
-    DrawEnv.value.frame2.fbw = sRender.reso.row.frame_width / 64;
-    DrawEnv.value.frame2.psm = sRender.reso.row.frame_psm;
-    DrawEnv.value.frame2.fbmsk = 0;
-    DrawEnv.value.frame2_address = SCE_GS_FRAME_2;
-    DrawEnv.value.zbuf2.zbp = sRender.vram.row.depth_base;
-    DrawEnv.value.zbuf2.psm = sRender.reso.row.depth_psm;
-    DrawEnv.value.zbuf2.zmsk = 0;
-    DrawEnv.value.zbuf2_address = SCE_GS_ZBUF_2;
-    DrawEnv.value.xyoffset2.ofx = (GS_COORD_CENTER - (sRender.reso.row.frame_width >> 1)) << 4;
-    DrawEnv.value.xyoffset2.ofy = (GS_COORD_CENTER - (sRender.reso.row.frame_height >> 1)) << 4;
-    DrawEnv.value.xyoffset2_address = SCE_GS_XYOFFSET_2;
-    DrawEnv.value.scissor2.scax0 = 0;
-    DrawEnv.value.scissor2.scax1 = sRender.reso.row.frame_width - 1;
-    DrawEnv.value.scissor2.scay0 = 0;
-    DrawEnv.value.scissor2.scay1 = sRender.reso.row.frame_height - 1;
-    DrawEnv.value.scissor2_address = SCE_GS_SCISSOR_2;
-    DrawEnv.value.test2.ate = 0;
-    DrawEnv.value.test2.atst = 0;
-    DrawEnv.value.test2.aref = 0;
-    DrawEnv.value.test2.afail = 0;
-    DrawEnv.value.test2.date = 0;
-    DrawEnv.value.test2.datm = 0;
-    DrawEnv.value.test2.zte = 1;
-    DrawEnv.value.test2.ztst = GS_ZTST_GEQUAL;
-    DrawEnv.value.test2_address = SCE_GS_TEST_2;
+    x1_DrawEnv.value.frame2.fbp = x1_sRender.vram.row.height;
+    x1_DrawEnv.value.frame2.fbw = x1_sRender.reso.row.frame_width / 64;
+    x1_DrawEnv.value.frame2.psm = x1_sRender.reso.row.frame_psm;
+    x1_DrawEnv.value.frame2.fbmsk = 0;
+    x1_DrawEnv.value.frame2_address = SCE_GS_FRAME_2;
+    x1_DrawEnv.value.zbuf2.zbp = x1_sRender.vram.row.depth_base;
+    x1_DrawEnv.value.zbuf2.psm = x1_sRender.reso.row.depth_psm;
+    x1_DrawEnv.value.zbuf2.zmsk = 0;
+    x1_DrawEnv.value.zbuf2_address = SCE_GS_ZBUF_2;
+    x1_DrawEnv.value.xyoffset2.ofx = (GS_COORD_CENTER - (x1_sRender.reso.row.frame_width >> 1)) << 4;
+    x1_DrawEnv.value.xyoffset2.ofy = (GS_COORD_CENTER - (x1_sRender.reso.row.frame_height >> 1)) << 4;
+    x1_DrawEnv.value.xyoffset2_address = SCE_GS_XYOFFSET_2;
+    x1_DrawEnv.value.scissor2.scax0 = 0;
+    x1_DrawEnv.value.scissor2.scax1 = x1_sRender.reso.row.frame_width - 1;
+    x1_DrawEnv.value.scissor2.scay0 = 0;
+    x1_DrawEnv.value.scissor2.scay1 = x1_sRender.reso.row.frame_height - 1;
+    x1_DrawEnv.value.scissor2_address = SCE_GS_SCISSOR_2;
+    x1_DrawEnv.value.test2.ate = 0;
+    x1_DrawEnv.value.test2.atst = 0;
+    x1_DrawEnv.value.test2.aref = 0;
+    x1_DrawEnv.value.test2.afail = 0;
+    x1_DrawEnv.value.test2.date = 0;
+    x1_DrawEnv.value.test2.datm = 0;
+    x1_DrawEnv.value.test2.zte = 1;
+    x1_DrawEnv.value.test2.ztst = GS_ZTST_GEQUAL;
+    x1_DrawEnv.value.test2_address = SCE_GS_TEST_2;
     /* Remaining state: primitive mode, texture alpha, colour clamp, dither and dimming matrix. */
-    DrawEnv.value.prmodecont.ac = 1;
-    DrawEnv.value.prmodecont_address = SCE_GS_PRMODECONT;
-    DrawEnv.value.texa.ta0 = GS_ALPHA_OPAQUE;
-    DrawEnv.value.texa.aem = 0;
-    DrawEnv.value.texa.ta1 = GS_ALPHA_OPAQUE;
-    DrawEnv.value.texa_address = SCE_GS_TEXA;
-    DrawEnv.value.colclamp.clamp = 1;
-    DrawEnv.value.colclamp_address = SCE_GS_COLCLAMP;
-    DrawEnv.value.dthe.dthe = 0;
-    DrawEnv.value.dthe_address = SCE_GS_DTHE;
-    DrawEnv.value.dimx.dm00 = 4;
-    DrawEnv.value.dimx.dm01 = 2;
-    DrawEnv.value.dimx.dm02 = 5;
-    DrawEnv.value.dimx.dm03 = 3;
-    DrawEnv.value.dimx.dm10 = 0;
-    DrawEnv.value.dimx.dm11 = 6;
-    DrawEnv.value.dimx.dm12 = 1;
-    DrawEnv.value.dimx.dm13 = 7;
-    DrawEnv.value.dimx.dm20 = 5;
-    DrawEnv.value.dimx.dm21 = 3;
-    DrawEnv.value.dimx.dm22 = 4;
-    DrawEnv.value.dimx.dm23 = 2;
-    DrawEnv.value.dimx.dm30 = 1;
-    DrawEnv.value.dimx.dm31 = 7;
-    DrawEnv.value.dimx.dm32 = 0;
-    DrawEnv.value.dimx.dm33 = 6;
-    DrawEnv.value.dimx_address = SCE_GS_DIMX;
+    x1_DrawEnv.value.prmodecont.ac = 1;
+    x1_DrawEnv.value.prmodecont_address = SCE_GS_PRMODECONT;
+    x1_DrawEnv.value.texa.ta0 = GS_ALPHA_OPAQUE;
+    x1_DrawEnv.value.texa.aem = 0;
+    x1_DrawEnv.value.texa.ta1 = GS_ALPHA_OPAQUE;
+    x1_DrawEnv.value.texa_address = SCE_GS_TEXA;
+    x1_DrawEnv.value.colclamp.clamp = 1;
+    x1_DrawEnv.value.colclamp_address = SCE_GS_COLCLAMP;
+    x1_DrawEnv.value.dthe.dthe = 0;
+    x1_DrawEnv.value.dthe_address = SCE_GS_DTHE;
+    x1_DrawEnv.value.dimx.dm00 = 4;
+    x1_DrawEnv.value.dimx.dm01 = 2;
+    x1_DrawEnv.value.dimx.dm02 = 5;
+    x1_DrawEnv.value.dimx.dm03 = 3;
+    x1_DrawEnv.value.dimx.dm10 = 0;
+    x1_DrawEnv.value.dimx.dm11 = 6;
+    x1_DrawEnv.value.dimx.dm12 = 1;
+    x1_DrawEnv.value.dimx.dm13 = 7;
+    x1_DrawEnv.value.dimx.dm20 = 5;
+    x1_DrawEnv.value.dimx.dm21 = 3;
+    x1_DrawEnv.value.dimx.dm22 = 4;
+    x1_DrawEnv.value.dimx.dm23 = 2;
+    x1_DrawEnv.value.dimx.dm30 = 1;
+    x1_DrawEnv.value.dimx.dm31 = 7;
+    x1_DrawEnv.value.dimx.dm32 = 0;
+    x1_DrawEnv.value.dimx.dm33 = 6;
+    x1_DrawEnv.value.dimx_address = SCE_GS_DIMX;
 }
 
 /* Updates the frame and z-buffer bases in DrawEnv from the current VRAM row and sends it. */
-void xglRenderDrawEnvMove(void) {
-    DrawEnv.value.frame1.fbp = sRender.vram.row.height;
-    DrawEnv.value.frame2.fbp = sRender.vram.row.height;
-    DrawEnv.value.zbuf1.zbp = sRender.vram.row.depth_base;
-    DrawEnv.value.zbuf2.zbp = sRender.vram.row.depth_base;
-    SyncDCache(&DrawEnv.value, &DrawEnv.value + 1);
-    sceGsPutDrawEnv(&DrawEnv.value);
+void x1_xglRenderDrawEnvMove(void) {
+    x1_DrawEnv.value.frame1.fbp = x1_sRender.vram.row.height;
+    x1_DrawEnv.value.frame2.fbp = x1_sRender.vram.row.height;
+    x1_DrawEnv.value.zbuf1.zbp = x1_sRender.vram.row.depth_base;
+    x1_DrawEnv.value.zbuf2.zbp = x1_sRender.vram.row.depth_base;
+    SyncDCache(&x1_DrawEnv.value, &x1_DrawEnv.value + 1);
+    sceGsPutDrawEnv(&x1_DrawEnv.value);
 }
 
 /* Sets the default display environment for the current resolution, with the second display copied from the first. */
 static void xglRenderDispEnvInit(void) {
-    sceGsSetDefDispEnv(&DispEnv, sRender.reso.row.frame_psm, sRender.reso.row.frame_width,
-                       sRender.reso.row.frame_height, 0, 0);
-    DispEnv.pmode.en2 = 0;
-    DispEnv.pmode.amod = 0;
-    DispEnv.dispfb2 = DispEnv.dispfb1;
-    DispEnv.display2 = DispEnv.display1;
-    DispEnv.extbuf = 0;
-    DispEnv.extdata = 0;
-    DispEnv.extwrite = 0;
+    sceGsSetDefDispEnv(&x1_DispEnv, x1_sRender.reso.row.frame_psm, x1_sRender.reso.row.frame_width,
+                       x1_sRender.reso.row.frame_height, 0, 0);
+    x1_DispEnv.pmode.en2 = 0;
+    x1_DispEnv.pmode.amod = 0;
+    x1_DispEnv.dispfb2 = x1_DispEnv.dispfb1;
+    x1_DispEnv.display2 = x1_DispEnv.display1;
+    x1_DispEnv.extbuf = 0;
+    x1_DispEnv.extdata = 0;
+    x1_DispEnv.extwrite = 0;
 }
 
 /*
  * Updates the display environment for the scan-line interpolation mode, sends it, and
  * writes the second display and extended registers directly.
  */
-void xglRenderDispEnvMove(void) {
-    DispEnv.dispfb1.field.fbp = sRender.vram.row.width;
-    switch (ScanLineInterpolate) {
-    case SCANLINE_INTERP_OFF: DispEnv.pmode.en1 = 0; break;
+void x1_xglRenderDispEnvMove(void) {
+    x1_DispEnv.dispfb1.field.fbp = x1_sRender.vram.row.width;
+    switch (x1_ScanLineInterpolate) {
+    case SCANLINE_INTERP_OFF: x1_DispEnv.pmode.en1 = 0; break;
     case SCANLINE_INTERP_CIRCUIT_BLEND:
-        DispEnv.dispfb2.field.fbp = sRender.vram.row.width;
-        DispEnv.pmode.en1 = DispEnv.pmode.en2;
-        DispEnv.pmode.alp = RENDER_CIRCUIT_BLEND_ALPHA;
-        DispEnv.display2.field.dx = DispEnv.display1.field.dx;
-        DispEnv.display2.field.dy = DispEnv.display1.field.dy - 1;
+        x1_DispEnv.dispfb2.field.fbp = x1_sRender.vram.row.width;
+        x1_DispEnv.pmode.en1 = x1_DispEnv.pmode.en2;
+        x1_DispEnv.pmode.alp = RENDER_CIRCUIT_BLEND_ALPHA;
+        x1_DispEnv.display2.field.dx = x1_DispEnv.display1.field.dx;
+        x1_DispEnv.display2.field.dy = x1_DispEnv.display1.field.dy - 1;
         break;
     case SCANLINE_INTERP_PACKET:
         /* the field interpolation of mode 2 runs in xglRenderMove */
         break;
     }
-    SyncDCache(&DispEnv, &DispEnv + 1);
-    sceGsPutDispEnv(&DispEnv);
-    *GS_DISPFB2 = DispEnv.dispfb2.value;
-    *GS_DISPLAY2 = DispEnv.display2.value;
-    *GS_EXTBUF = DispEnv.extbuf;
-    *GS_EXTDATA = DispEnv.extdata;
-    *GS_EXTWRITE = DispEnv.extwrite;
+    SyncDCache(&x1_DispEnv, &x1_DispEnv + 1);
+    sceGsPutDispEnv(&x1_DispEnv);
+    *GS_DISPFB2 = x1_DispEnv.dispfb2.value;
+    *GS_DISPLAY2 = x1_DispEnv.display2.value;
+    *GS_EXTBUF = x1_DispEnv.extbuf;
+    *GS_EXTDATA = x1_DispEnv.extdata;
+    *GS_EXTWRITE = x1_DispEnv.extwrite;
     *GS_CSR = GS_CSR_EDWINT;
 }
 
-void xglRenderClearDepth(void) {
-    ClearEnv.value.target = GS_TEST_CLEAR_DEPTH;
+void x1_xglRenderClearDepth(void) {
+    x1_ClearEnv.value.target = GS_TEST_CLEAR_DEPTH;
 }
 
-void xglRenderClearFrame(void) {
-    ClearEnv.value.target = GS_TEST_CLEAR_FRAME;
+void x1_xglRenderClearFrame(void) {
+    x1_ClearEnv.value.target = GS_TEST_CLEAR_FRAME;
 }
 
-void xglRenderClearColor(u32 color) {
-    ClearEnv.value.color_r = color & 0xff;
-    ClearEnv.value.color_g = (color >> 8) & 0xff;
-    ClearEnv.value.color_b = (color >> 16) & 0xff;
-    ClearEnv.value.color_a = (color >> 24) & 0xff;
+void x1_xglRenderClearColor(u32 color) {
+    x1_ClearEnv.value.color_r = color & 0xff;
+    x1_ClearEnv.value.color_g = (color >> 8) & 0xff;
+    x1_ClearEnv.value.color_b = (color >> 16) & 0xff;
+    x1_ClearEnv.value.color_a = (color >> 24) & 0xff;
 }
 
 /*
@@ -879,73 +879,73 @@ static void xglRenderClearEnvInit(void) {
     int half_width;
     int half_height;
 
-    ClearEnv.value.gif_tag_high = (5 << GIF_TAG_NREG_SHIFT) | (GS_PRIM_SPRITE << GIF_TAG_PRIM_SHIFT) | GIF_TAG_PRE;
-    ClearEnv.value.gif_registers_low = RENDER_CLEAR_GIF_REGS | (GIF_REG_AD << 16);
-    ClearEnv.value.gif_tag_low = GIF_TAG_EOP | 1;
-    ClearEnv.value.gif_registers_high = 0;
-    xglRenderClearFrame();
-    ClearEnv.value.target_address = SCE_GS_TEST_1;
-    xglRenderClearColor(RENDER_CLEAR_COLOR_DEFAULT);
-    half_width = sRender.reso.row.frame_width >> 1;
-    half_height = sRender.reso.row.frame_height >> 1;
-    ClearEnv.value.left = (GS_COORD_CENTER - half_width) << 4;
-    ClearEnv.value.top = (GS_COORD_CENTER - half_height) << 4;
-    ClearEnv.value.right = (GS_COORD_CENTER + half_width) << 4;
-    ClearEnv.value.bottom = (GS_COORD_CENTER + half_height) << 4;
-    ClearEnv.value.restore_target = GS_TEST_ZTE_GEQUAL;
-    ClearEnv.value.restore_target_address = SCE_GS_TEST_1;
+    x1_ClearEnv.value.gif_tag_high = (5 << GIF_TAG_NREG_SHIFT) | (GS_PRIM_SPRITE << GIF_TAG_PRIM_SHIFT) | GIF_TAG_PRE;
+    x1_ClearEnv.value.gif_registers_low = RENDER_CLEAR_GIF_REGS | (GIF_REG_AD << 16);
+    x1_ClearEnv.value.gif_tag_low = GIF_TAG_EOP | 1;
+    x1_ClearEnv.value.gif_registers_high = 0;
+    x1_xglRenderClearFrame();
+    x1_ClearEnv.value.target_address = SCE_GS_TEST_1;
+    x1_xglRenderClearColor(RENDER_CLEAR_COLOR_DEFAULT);
+    half_width = x1_sRender.reso.row.frame_width >> 1;
+    half_height = x1_sRender.reso.row.frame_height >> 1;
+    x1_ClearEnv.value.left = (GS_COORD_CENTER - half_width) << 4;
+    x1_ClearEnv.value.top = (GS_COORD_CENTER - half_height) << 4;
+    x1_ClearEnv.value.right = (GS_COORD_CENTER + half_width) << 4;
+    x1_ClearEnv.value.bottom = (GS_COORD_CENTER + half_height) << 4;
+    x1_ClearEnv.value.restore_target = GS_TEST_ZTE_GEQUAL;
+    x1_ClearEnv.value.restore_target_address = SCE_GS_TEST_1;
 }
 
-void xglRenderClearEnvMove(void) {
-    SyncDCache(&ClearEnv.value, &ClearEnv.value + 1);
-    xglDmaDirectNormal(XGL_DMA_CHANNEL_GIF, (u32)&ClearEnv.value, RENDER_CLEAR_QWORDS);
+void x1_xglRenderClearEnvMove(void) {
+    SyncDCache(&x1_ClearEnv.value, &x1_ClearEnv.value + 1);
+    x1_xglDmaDirectNormal(XGL_DMA_CHANNEL_GIF, (u32)&x1_ClearEnv.value, RENDER_CLEAR_QWORDS);
 }
 
 /* Selects a resolution row, rebuilds the draw, display and clear environments and reinitializes the studio cameras. */
-void xglRenderSetReso(int resolution) {
-    sRender.reso.row = asDispReso[resolution];
-    sRender.vram.row = asVramBase[resolution];
-    sRender.display_buffer_base = sRender.vram.row.width;
-    sRender.draw_buffer_base = sRender.vram.row.height;
+void x1_xglRenderSetReso(int resolution) {
+    x1_sRender.reso.row = asDispReso[resolution];
+    x1_sRender.vram.row = asVramBase[resolution];
+    x1_sRender.display_buffer_base = x1_sRender.vram.row.width;
+    x1_sRender.draw_buffer_base = x1_sRender.vram.row.height;
     xglRenderDrawEnvInit();
     xglRenderDispEnvInit();
     xglRenderClearEnvInit();
-    xglStudioInit();
-    xglStudioMainCameraInit();
+    x1_xglStudioInit();
+    x1_xglStudioMainCameraInit();
 }
 
 /* Swaps the display and draw buffer bases and resets the per-frame render state. */
-void xglRenderSwapBase(void) {
+void x1_xglRenderSwapBase(void) {
     u32 accumulated_frames;
     u16 next_display_base;
     u16 next_draw_base;
     u16 previous_width;
 
-    accumulated_frames = sRender.frame_count + sRender.frame_delta;
-    next_draw_base = sRender.draw_buffer_base;
-    next_display_base = sRender.display_buffer_base;
-    previous_width = sRender.vram.row.width;
+    accumulated_frames = x1_sRender.frame_count + x1_sRender.frame_delta;
+    next_draw_base = x1_sRender.draw_buffer_base;
+    next_display_base = x1_sRender.display_buffer_base;
+    previous_width = x1_sRender.vram.row.width;
 
-    sRender.vram.row.width = next_draw_base;
-    sRender.vram.row.height = previous_width;
-    sRender.display_buffer_base = next_draw_base;
-    sRender.draw_buffer_base = next_display_base;
-    sRender.render_status = 0;
-    sRender.frame_delta = 0;
-    sRender.frame_count = accumulated_frames;
-    sRender.frame_status = 0;
+    x1_sRender.vram.row.width = next_draw_base;
+    x1_sRender.vram.row.height = previous_width;
+    x1_sRender.display_buffer_base = next_draw_base;
+    x1_sRender.draw_buffer_base = next_display_base;
+    x1_sRender.render_status = 0;
+    x1_sRender.frame_delta = 0;
+    x1_sRender.frame_count = accumulated_frames;
+    x1_sRender.frame_status = 0;
 }
 
-void xglRenderDispOff(void) {
-    DispEnv.flags &= ~(u64)GS_PMODE_EN2;
+void x1_xglRenderDispOff(void) {
+    x1_DispEnv.flags &= ~(u64)GS_PMODE_EN2;
 }
 
-void xglRenderDispOn(void) {
-    DispEnv.flags |= GS_PMODE_EN2;
+void x1_xglRenderDispOn(void) {
+    x1_DispEnv.flags |= GS_PMODE_EN2;
 }
 
 /* Resets the GS and VIF, sets the 512-wide resolution with circuit-blend interpolation and clears the render state. */
-void xglRenderInit(void) {
+void x1_xglRenderInit(void) {
     int i;
     /* Each channel has its own observable VIF ERR register. */
     volatile u32 *vif0_error;
@@ -960,21 +960,21 @@ void xglRenderInit(void) {
     *vif1_error |= VIF_ERR_MASK_ERROR_INTERRUPT;
     sceGsResetGraph(0, 1, 2, 0);
     xglRenderSyncInit();
-    xglRenderSetReso(RENDER_RESO_512);
-    FrameCount = 0;
-    ScanLineInterpolate = SCANLINE_INTERP_CIRCUIT_BLEND;
-    LoopCount = 0;
-    sRender.render_status = 0;
-    sRender.frame_count = 0;
-    sRender.frame_delta = 0;
-    sRender.frame_status = 0;
-    sRender.scene_disabled = 0;
+    x1_xglRenderSetReso(RENDER_RESO_512);
+    x1_FrameCount = 0;
+    x1_ScanLineInterpolate = SCANLINE_INTERP_CIRCUIT_BLEND;
+    x1_LoopCount = 0;
+    x1_sRender.render_status = 0;
+    x1_sRender.frame_count = 0;
+    x1_sRender.frame_delta = 0;
+    x1_sRender.frame_status = 0;
+    x1_sRender.scene_disabled = 0;
     for (i = RENDER_FINAL_CALLBACK_COUNT - 1; i >= 0; i--) {
-        sRender.final_packet_callback[i] = 0;
+        x1_sRender.final_packet_callback[i] = 0;
     }
-    xglRenderGlobalFadeInit();
-    xglRenderClearOff();
-    nmlModelConstruct();
+    x1_xglRenderGlobalFadeInit();
+    x1_xglRenderClearOff();
+    x1_nmlModelConstruct();
 }
 
 /* Runs the final-packet callbacks on the current packet unless the back buffer is requested. */
@@ -983,10 +983,10 @@ static void xglRenderFinalPacket(void) {
     XglRenderFadeCallback function;
     int i;
 
-    packet = xglPacketGetCurrent();
-    if (nmlModelIsBackBufferRequest() == 0) {
+    packet = x1_xglPacketGetCurrent();
+    if (x1_nmlModelIsBackBufferRequest() == 0) {
         for (i = 0; i < RENDER_FINAL_CALLBACK_COUNT; i++) {
-            function = sRender.final_packet_callback[i];
+            function = x1_sRender.final_packet_callback[i];
             if (function != 0) {
                 function(packet);
             }
@@ -995,14 +995,14 @@ static void xglRenderFinalPacket(void) {
 }
 
 /* Enables the global fade and clears its colour and fade callback. */
-void xglRenderGlobalFadeInit(void) {
+void x1_xglRenderGlobalFadeInit(void) {
     s_nGblFadeInit = 1;
-    sRender.fade_callback = 0;
+    x1_sRender.fade_callback = 0;
     s_nGblFade = 0;
 }
 
 /* Sets the global fade colour from red, green, blue and alpha values, clamped to 0..1 and packed as GS bytes. */
-void xglRenderGlobalFadeSet(float red, float green, float blue, float alpha) {
+void x1_xglRenderGlobalFadeSet(float red, float green, float blue, float alpha) {
     if (red < 0.0f) {
         red = 0.0f;
     }
@@ -1049,9 +1049,9 @@ static void xglRenderGlobalFade(void) {
     u64 *restore_entry;
 
     alpha = (unsigned int)s_nGblFade >> 24;
-    packet = xglPacketGetCurrent();
-    if (sRender.fade_callback != 0) {
-        sRender.fade_callback(packet);
+    packet = x1_xglPacketGetCurrent();
+    if (x1_sRender.fade_callback != 0) {
+        x1_sRender.fade_callback(packet);
     }
     if (alpha != 0 && s_nGblFadeInit != 0) {
         header = (u64 *)SCRATCHPAD_BASE;
@@ -1086,21 +1086,21 @@ static void xglRenderGlobalFade(void) {
     }
 }
 
-void xglRenderClearOn(void) {
+void x1_xglRenderClearOn(void) {
     s_nClearFrame = RENDER_CLEAR_ON;
 }
 
-void xglRenderClearOff(void) {
+void x1_xglRenderClearOff(void) {
     s_nClearFrame = RENDER_CLEAR_OFF;
 }
 
 /* Copies the ClearEnv colour into the clear test packet and sends it through VIF1. */
 static void xglRenderClear(void) {
-    TestEnv_0_004A8E80.value.color.red_green.words.low = ClearEnv.value.color_r;
-    TestEnv_0_004A8E80.value.color.red_green.words.high = ClearEnv.value.color_g;
-    TestEnv_0_004A8E80.value.color.blue = ClearEnv.value.color_b;
+    TestEnv_0_004A8E80.value.color.red_green.words.low = x1_ClearEnv.value.color_r;
+    TestEnv_0_004A8E80.value.color.red_green.words.high = x1_ClearEnv.value.color_g;
+    TestEnv_0_004A8E80.value.color.blue = x1_ClearEnv.value.color_b;
     TestEnv_0_004A8E80.value.color.alpha = GS_ALPHA_OPAQUE;
-    sceVif1PkRef(xglPacketGetCurrent(), &TestEnv_0_004A8E80.value, 6, 0, 0, 0);
+    sceVif1PkRef(x1_xglPacketGetCurrent(), &TestEnv_0_004A8E80.value, 6, 0, 0, 0);
 }
 
 /*
@@ -1109,51 +1109,51 @@ static void xglRenderClear(void) {
  * are skipped while scene_disabled is set.
  */
 static void xglRenderMove(void) {
-    if (s_nClearFrame == RENDER_CLEAR_DRAW && sRender.scene_disabled == 0) {
+    if (s_nClearFrame == RENDER_CLEAR_DRAW && x1_sRender.scene_disabled == 0) {
         xglRenderClear();
     } else if (s_nClearFrame >= RENDER_CLEAR_ON) {
         s_nClearFrame--;
     }
-    if (sRender.scene_disabled == 0) {
-        sefDrawEffect3D();
+    if (x1_sRender.scene_disabled == 0) {
+        x1_sefDrawEffect3D();
     }
-    if (sRender.scene_disabled == 0) {
-        nmlModelFlush();
+    if (x1_sRender.scene_disabled == 0) {
+        x1_nmlModelFlush();
     } else {
-        nmlModelFlushClear();
+        x1_nmlModelFlushClear();
     }
-    if (sRender.scene_disabled == 0) {
+    if (x1_sRender.scene_disabled == 0) {
         xglRenderFinalPacket();
     }
-    xglFontFlush();
-    if (sRender.scene_disabled == 0) {
+    x1_xglFontFlush();
+    if (x1_sRender.scene_disabled == 0) {
         xglRenderGlobalFade();
     }
-    if (ScanLineInterpolate == SCANLINE_INTERP_PACKET && sRender.scene_disabled == 0) {
-        xglPacketInterpolate();
+    if (x1_ScanLineInterpolate == SCANLINE_INTERP_PACKET && x1_sRender.scene_disabled == 0) {
+        x1_xglPacketInterpolate();
     }
-    xglPacketMove();
+    x1_xglPacketMove();
     xglRenderSyncMove();
-    FrameCount++;
-    LoopCount++;
+    x1_FrameCount++;
+    x1_LoopCount++;
     sceGsSyncPath(0, 0);
     sceGsResetGraph(1, 0, 0, 0);
-    xglRenderSwapBase();
-    xglRenderDrawEnvMove();
-    xglRenderDispEnvMove();
-    xglRenderClearEnvMove();
-    xglPacketSend();
-    nmlModelSendPacketChangeSignal();
+    x1_xglRenderSwapBase();
+    x1_xglRenderDrawEnvMove();
+    x1_xglRenderDispEnvMove();
+    x1_xglRenderClearEnvMove();
+    x1_xglPacketSend();
+    x1_nmlModelSendPacketChangeSignal();
 }
 
 /* Render thread entry: initializes the renderer, then runs the frame loop forever. */
-void xglRenderEntry(void) {
-    xglSleep();
-    xglRenderInit();
+void x1_xglRenderEntry(void) {
+    x1_xglSleep();
+    x1_xglRenderInit();
     for (;;) {
         xglRenderMove();
-        xglSendSePacket();
-        xglPadRead();
-        xglSleep();
+        x1_xglSendSePacket();
+        x1_xglPadRead();
+        x1_xglSleep();
     }
 }

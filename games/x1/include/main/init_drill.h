@@ -23,10 +23,10 @@ typedef struct DrillContainerDef {
     DrillContainerModel model;
 } DrillContainerDef;
 
-extern DrillContainerDef container[31];
-extern short Times;
+extern DrillContainerDef x1_container[31];
+extern short x1_Times;
 
 /* Functions and data used by other translation units. */
-extern short NowTester;
+extern short x1_NowTester;
 
 #endif /* INCLUDE_MAIN_INIT_DRILL_H */

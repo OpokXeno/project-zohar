@@ -80,15 +80,15 @@ typedef struct {
  */
 typedef void *GameLoopStateAddressView[];
 
-extern GameLoopStateAddressView GameLoopState;
+extern GameLoopStateAddressView x1_GameLoopState;
 
 static int fxAdapter(XglTaskPrefix *entry);
 
 /* canon: config/header-canon.json chose src/core/main-0021c5c0/xglTaskEntryPrev.c over 0 other accepted spellings */
-XglTaskPrefix *xglTaskEntryNext(XglTaskScheduler *scheduler, int (*callback)(XglTaskPrefix *task),
+XglTaskPrefix *x1_xglTaskEntryNext(XglTaskScheduler *scheduler, int (*callback)(XglTaskPrefix *task),
                                 XglTaskPrefix *entry);
 
-extern void nmlModelSetActiveFadeIn(int argument0, int argument1, int command);
-extern void nmlModelSetActiveFadeOut(int argument0, int argument1, int command);
+extern void x1_nmlModelSetActiveFadeIn(int argument0, int argument1, int command);
+extern void x1_nmlModelSetActiveFadeOut(int argument0, int argument1, int command);
 
 #endif /* SRC_MAIN_FX_SCREEN_MASK_H */

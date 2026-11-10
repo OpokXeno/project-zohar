@@ -20,14 +20,14 @@ typedef struct RgGauge {
 } RgGauge;
 
 /* Functions and data used by other translation units. */
-RgGauge *CreateRgGauge(void);
-void DisposeRgGauge(RgGauge *pGauge);
-void RgGaugeSetValue(RgGauge *pGauge, float value);
-void RgGaugeSetActivity(RgGauge *pGauge, int active);
-float RgGaugeGetValue(RgGauge *pGauge);
-float RgGaugeGetMax(RgGauge *pGauge);
-RgGaugeDisp *RgGaugeGetDisp(RgGauge *pGauge);
-void RgGaugePassTime(RgGauge *pGauge, float deltaTime);
-void RgGaugeDraw(RgGauge *pGauge, XrgPaint2D *pPaint);
+RgGauge *x1_CreateRgGauge(void);
+void x1_DisposeRgGauge(RgGauge *pGauge);
+void x1_RgGaugeSetValue(RgGauge *pGauge, float value);
+void x1_RgGaugeSetActivity(RgGauge *pGauge, int active);
+float x1_RgGaugeGetValue(RgGauge *pGauge);
+float x1_RgGaugeGetMax(RgGauge *pGauge);
+RgGaugeDisp *x1_RgGaugeGetDisp(RgGauge *pGauge);
+void x1_RgGaugePassTime(RgGauge *pGauge, float deltaTime);
+void x1_RgGaugeDraw(RgGauge *pGauge, XrgPaint2D *pPaint);
 
 #endif /* INCLUDE_OV12_RG_GAUGE_H */

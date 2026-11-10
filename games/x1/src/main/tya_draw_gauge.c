@@ -41,7 +41,7 @@ static TyaGaugePacket TestEnv_0_0036AC70[] = {{
  * gauge width (clamped to 0..width), and the unfilled rest. Coordinates are scaled by 0x10 and offset
  * by the gauge origin, and the packet goes out through nmlModelDirectSend.
  */
-void tyaDrawGauge(TyaGaugeArgs *gauge) {
+void x1_tyaDrawGauge(TyaGaugeArgs *gauge) {
     int left_x;
     int top_y;
     int right_x;
@@ -84,5 +84,5 @@ void tyaDrawGauge(TyaGaugeArgs *gauge) {
     TestEnv_0_0036AC70[0].unfilled_vertices[1][TYA_GAUGE_VERTEX_Y] = bottom_y;
     TestEnv_0_0036AC70[0].unfilled_vertices[1][TYA_GAUGE_VERTEX_ATTRIBUTE] = gauge->vertex_attribute;
 
-    nmlModelDirectSend(1, TestEnv_0_0036AC70, 9);
+    x1_nmlModelDirectSend(1, TestEnv_0_0036AC70, 9);
 }

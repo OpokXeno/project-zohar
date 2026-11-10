@@ -17,7 +17,7 @@ typedef union ECM01QuadVector {
 
 typedef struct ECM01Work {
     unsigned char unmodeled_00[8];
-    Actor *actor;
+    Actor *x1_actor;
     unsigned int actor_part;
     Vector4 creation_offset;
     unsigned char unmodeled_20[4];
@@ -53,9 +53,9 @@ typedef struct ECM01Object {
     ECM01Work work;
 } ECM01Object;
 
-extern Vector4 *MMathSubVectorDivS(Vector4 *destination, const Vector4 *first, const Vector4 *second, float scale);
-extern float MMathMakeRandom2PI(void);
-extern void MGsGPInit(void *packet, int address, int size);
+extern Vector4 *x1_MMathSubVectorDivS(Vector4 *destination, const Vector4 *first, const Vector4 *second, float scale);
+extern float x1_MMathMakeRandom2PI(void);
+extern void x1_MGsGPInit(void *packet, int address, int size);
 
 static void fnECM01_PR000(void *self, ECM01Work *work);
 static void fnECM01_DP000(void *self, ECM01Work *work);
@@ -65,7 +65,7 @@ static void fnECM01_PO000(void *self, ECM01Work *work);
  * Initializes an ECM01 effect: places it at the creation offset on the actor, sets its
  * per-step motion toward the coordinate actor, and randomizes its angle and dimensions.
  */
-int MEfCreate_ECM01(MEfObjRecord *self) {
+int x1_MEfCreate_ECM01(MEfObjRecord *self) {
     /* Uses ECM01Object, this effect's layout of the pooled object. */
     ECM01Object *object = (ECM01Object *)self;
     ECM01Work *work = &object->work;
@@ -74,27 +74,27 @@ int MEfCreate_ECM01(MEfObjRecord *self) {
     Quadword initial_dimensions;
 
     work->frame = 0;
-    MEfGetActorMatrix(&actor_matrix, work->actor, work->actor_part);
-    MMathApplyMatrix(&work->position, &actor_matrix, &work->creation_offset);
-    MEfGetActorCoord(&work->actor_coordinates, work->coordinate_actor, work->coordinate_part);
-    MMathSubVectorDivS(&work->position_delta, &work->actor_coordinates, &work->position, 30.0f);
-    MEfCalcAngle(&work->angles, &work->position, &work->actor_coordinates);
+    x1_MEfGetActorMatrix(&actor_matrix, work->x1_actor, work->actor_part);
+    x1_MMathApplyMatrix(&work->position, &actor_matrix, &work->creation_offset);
+    x1_MEfGetActorCoord(&work->actor_coordinates, work->coordinate_actor, work->coordinate_part);
+    x1_MMathSubVectorDivS(&work->position_delta, &work->actor_coordinates, &work->position, 30.0f);
+    x1_MEfCalcAngle(&work->angles, &work->position, &work->actor_coordinates);
 
     work->size = 0.1f;
     work->size_step = 0.06f;
-    work->initial_angle = (float)(xglSRand() & 1) * 3.1415927f;
-    angle_range = MMathMakeRandom2PI() + 6.283185f;
+    work->initial_angle = (float)(x1_xglSRand() & 1) * 3.1415927f;
+    angle_range = x1_MMathMakeRandom2PI() + 6.283185f;
     /* The packed dimension words, from low to high: 24, 48, 24, 255. */
     initial_dimensions = (Quadword)0xFF000000180000003000000018;
     work->vector_origin.quad = 0;
     work->dimensions.quad = initial_dimensions;
     work->angle_step = angle_range / 30.0f;
-    work->dimensions.words[0] = (xglSRand() & 0xF) + 16;
-    work->dimensions.words[2] = (xglSRand() & 0xF) + 16;
+    work->dimensions.words[0] = (x1_xglSRand() & 0xF) + 16;
+    work->dimensions.words[2] = (x1_xglSRand() & 0xF) + 16;
 
     memset(work->visibility, 0, sizeof(work->visibility));
     memset(work->frame_age, 0, sizeof(work->frame_age));
-    MGsGPInit(&work->packet, 0, 0);
+    x1_MGsGPInit(&work->packet, 0, 0);
 
     object->process_callback = fnECM01_PR000;
     object->draw_callback = fnECM01_DP000;
@@ -131,10 +131,10 @@ static void fnECM01_PR000(void *self, ECM01Work *work) {
     }
 }
 
-extern void MGsGPTerm(MEfGsPacket *packet);
-extern int MMathRotTransPersClip(Vector4 *destination, const StudioCamera *camera, Matrix4 *matrix,
+extern void x1_MGsGPTerm(MEfGsPacket *packet);
+extern int x1_MMathRotTransPersClip(Vector4 *destination, const StudioCamera *camera, Matrix4 *matrix,
                                  const Vector4 *point);
-extern MEfObjCamParams mefCamParams;
+extern MEfObjCamParams x1_mefCamParams;
 
 /* Writes the GIF tag that opens the packet's next primitive and returns
  * the first data quadword after it. */
@@ -189,10 +189,10 @@ static void fnECM01_DP000(void *self, ECM01Work *work) {
     int side;
     int segment;
 
-    screen = mefCamParams.screen;
-    view = mefCamParams.matrix;
+    screen = x1_mefCamParams.screen;
+    view = x1_mefCamParams.matrix;
     target = &work->packet;
-    MGsGPInit(target, 0, 0);
+    x1_MGsGPInit(target, 0, 0);
     setting = ((MEfGsPacket *)target)->current;
     setting[0].gif.tag = MEF_GS_SETUP_TAG;
     setting[0].gif.registers = MEF_GS_SETUP_REGS;
@@ -225,7 +225,7 @@ static void fnECM01_DP000(void *self, ECM01Work *work) {
                     colour[0].channel[3] = colour[0].channel[3] * (60 - work->frame_age[segment]) / 20;
                 }
                 /* Build the segment's rotation, then place its two vertices on the arc. */
-                MMathRotateMatrixYX(&matrix, 0, &work->angles);
+                x1_MMathRotateMatrixYX(&matrix, 0, &work->angles);
                 __asm__ __volatile__("lqc2 vf1, 0(%0)\n\tvmove.w vf1, vf0\n\tsqc2 vf1, 48(%1)"
                                      :
                                      : "r"(&currentPosition), "r"(&matrix)
@@ -242,7 +242,7 @@ static void fnECM01_DP000(void *self, ECM01Work *work) {
                                      : "f"(angle)
                                      : "$8", "memory");
                 point.y = radius * angle;
-                MMathApplyMatrix(target, &matrix, target);
+                x1_MMathApplyMatrix(target, &matrix, target);
                 __asm__ __volatile__("lqc2 vf1, 0(%0)\n\tvmove.w vf1, vf0\n\tsqc2 vf1, 48(%1)"
                                      :
                                      : "r"(target), "r"(&matrix)
@@ -251,7 +251,7 @@ static void fnECM01_DP000(void *self, ECM01Work *work) {
                                      :
                                      : "r"(target), "r"(&matrix)
                                      : "memory");
-                if (MMathRotTransPersClip(&vertex[0].vector, screen, view, target)) {
+                if (x1_MMathRotTransPersClip(&vertex[0].vector, screen, view, target)) {
                     clip = 2;
                 } else if (clip != 0) {
                     clip--;
@@ -259,8 +259,8 @@ static void fnECM01_DP000(void *self, ECM01Work *work) {
                 }
                 Vu0SetOrigin(target);
                 point.y = width;
-                MMathApplyMatrix(target, &matrix, target);
-                if (MMathRotTransPersClip(&vertex[1].vector, screen, view, target)) {
+                x1_MMathApplyMatrix(target, &matrix, target);
+                if (x1_MMathRotTransPersClip(&vertex[1].vector, screen, view, target)) {
                     clip = 2;
                 } else if (clip != 0) {
                     clip--;
@@ -281,12 +281,12 @@ static void fnECM01_DP000(void *self, ECM01Work *work) {
             ecm01CloseTag(packet, drawn);
         }
     }
-    MGsGPTerm(packet);
+    x1_MGsGPTerm(packet);
 }
 
 /* MEfObjDestroy is defined by src/main/m_ef_obj.c; sefHitEffect
  * is defined by src/main/sef.c. */
-extern void sefHitEffect(void);
+extern void x1_sefHitEffect(void);
 
 /* The post callback advances the per-frame lifetime counter (work's frame),
  * firing sefHitEffect at frame 0x3C and expiring through MEfObjDestroy once
@@ -296,9 +296,9 @@ static void fnECM01_PO000(void *self, ECM01Work *work) {
 
     state->frame++;
     if (state->frame == 0x3C) {
-        sefHitEffect();
+        x1_sefHitEffect();
     }
     if (state->frame >= 0x5A) {
-        MEfObjDestroy(self);
+        x1_MEfObjDestroy(self);
     }
 }

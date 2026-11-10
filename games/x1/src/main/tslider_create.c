@@ -31,14 +31,14 @@ typedef struct TsliderLiteralPool {
     char trailing_empty_string[4];
 } TsliderLiteralPool;
 
-const TsliderLiteralPool tsliderLiteralTable = {"/[waitkey(0);close()]", "host0:/home/xeno/script/", ""};
+const TsliderLiteralPool x1_tsliderLiteralTable = {"/[waitkey(0);close()]", "host0:/home/xeno/script/", ""};
 
 /* Creates a slider component in the requested slot and sets its default geometry,
  * value range and state. Returns 0 when no component could be created. */
-TComponent *TSLIDER_create(int requestedSlot) {
+TComponent *x1_TSLIDER_create(int requestedSlot) {
     TComponent *window;
 
-    window = TWSYS_createComponent(requestedSlot, TCOMP_KIND_SLIDER);
+    window = x1_TWSYS_createComponent(requestedSlot, TCOMP_KIND_SLIDER);
     if (window != 0) {
         window->valueOffset = TSLIDER_VALUE_OFFSET;
         window->max_digits = TSLIDER_DEFAULT_DIGITS;
@@ -58,7 +58,7 @@ TComponent *TSLIDER_create(int requestedSlot) {
 }
 
 /* Clamps the value to the slider's range and sets the pixel width from the digit count. */
-void TSLIDER_init(TComponent *slider) {
+void x1_TSLIDER_init(TComponent *slider) {
     int value = slider->value;
     int digitWidth;
 
@@ -75,7 +75,7 @@ void TSLIDER_init(TComponent *slider) {
 
 /* Advances the slider state machine once per frame: the open and close transitions
  * and the pad handling in the input state. */
-void TSLIDER_updateDefault(TComponent *slider) {
+void x1_TSLIDER_updateDefault(TComponent *slider) {
     /* Entering a state arms its wait; the state logic runs on a later frame. */
     if ((slider->flags & TCOMP_FLAG_WAIT) == 0) {
         switch (slider->state) {
@@ -101,36 +101,36 @@ void TSLIDER_updateDefault(TComponent *slider) {
         slider->flags &= ~TCOMP_FLAG_WAIT;
         break;
     case TCOMP_STATE_INPUT:
-        if (PadData.pressed & PAD_CIRCLE) {
+        if (x1_PadData.pressed & PAD_CIRCLE) {
             slider->state = TCOMP_STATE_DONE;
             slider->flags &= ~TCOMP_FLAG_WAIT;
         }
-        if (PadData.pressed & PAD_CROSS) {
+        if (x1_PadData.pressed & PAD_CROSS) {
             slider->state = TCOMP_STATE_DONE;
             slider->flags &= ~TCOMP_FLAG_WAIT;
             slider->value = TSLIDER_CANCELLED;
         }
         slider->waitFrames = (slider->waitFrames + 1) & 0xFF;
-        if (PadData.repeat & PAD_LEFT) {
+        if (x1_PadData.repeat & PAD_LEFT) {
             slider->waitFrames = 0;
             slider->value -= TSLIDER_STEP_COARSE;
             if (slider->value < slider->min_value) {
                 slider->value = slider->min_value;
             }
-        } else if (PadData.repeat & PAD_DOWN) {
+        } else if (x1_PadData.repeat & PAD_DOWN) {
             slider->waitFrames = 0;
             slider->value -= TSLIDER_STEP_FINE;
             if (slider->value < slider->min_value) {
                 slider->value = slider->min_value;
             }
         }
-        if (PadData.repeat & PAD_RIGHT) {
+        if (x1_PadData.repeat & PAD_RIGHT) {
             slider->waitFrames = 0;
             slider->value += TSLIDER_STEP_COARSE;
             if (slider->max_value < slider->value) {
                 slider->value = slider->max_value;
             }
-        } else if (PadData.repeat & PAD_UP) {
+        } else if (x1_PadData.repeat & PAD_UP) {
             slider->waitFrames = 0;
             slider->value += TSLIDER_STEP_FINE;
             if (slider->max_value < slider->value) {
@@ -155,8 +155,8 @@ void TSLIDER_updateDefault(TComponent *slider) {
 }
 
 /* Draws the current value as full-width digits, indented by the digit cells it does not use. */
-void TSLIDER_drawDefault(TComponent *window) {
-    unsigned char digits[0x10];
+void x1_TSLIDER_drawDefault(TComponent *window) {
+    unsigned char x1_digits[0x10];
     unsigned int fullWidthDigits[8];
     long long textArg;
     unsigned char *digitsEnd;
@@ -169,15 +169,15 @@ void TSLIDER_drawDefault(TComponent *window) {
         x = (int)window->x;
         y = (int)window->y;
         brightness = (int)window->brightness;
-        digitsEnd = STRING_int(digits, window->value);
+        digitsEnd = x1_STRING_int(x1_digits, window->value);
         *digitsEnd = 0;
-        padding = (window->max_digits - (digitsEnd - digits)) * FULLWIDTH_CHAR_WIDTH;
+        padding = (window->max_digits - (digitsEnd - x1_digits)) * FULLWIDTH_CHAR_WIDTH;
         if (padding < 0) {
             padding = 0;
         }
-        STRING_h2zEUC(fullWidthDigits, digits);
+        x1_STRING_h2zEUC(fullWidthDigits, x1_digits);
         textArg = (int)fullWidthDigits;
-        xglFontPrintf(x + padding + 0xA, y + 8, 0x01FFFFF0 - brightness, &textArg);
+        x1_xglFontPrintf(x + padding + 0xA, y + 8, 0x01FFFFF0 - brightness, &textArg);
     }
 }
 
@@ -185,7 +185,7 @@ void TSLIDER_drawDefault(TComponent *window) {
  * Appends the query texts to the menu's text block, one row per line, and records the
  * widest row. Items after an all-zero entry are added as menu items.
  */
-void TMENU_addQuery2(MenuNativeQueryView *menu, char **texts, int count) {
+void x1_TMENU_addQuery2(MenuNativeQueryView *menu, char **texts, int count) {
     unsigned char *out = menu->textEnd;
     int i;
     int row;
@@ -294,39 +294,39 @@ void TMENU_addQuery2(MenuNativeQueryView *menu, char **texts, int count) {
     menu->height += lines * TMENU_LINE_HEIGHT + TMENU_LINE_HEIGHT;
     if (firstItem > 0) {
         for (i = firstItem; i < count; i++) {
-            TMENU_addItem(menu, texts[i]);
+            x1_TMENU_addItem(menu, texts[i]);
         }
     }
 }
 
-void TWIN_initCF(void *window) {
+void x1_TWIN_initCF(void *window) {
     TComponent *textWindow = window;
 
     textWindow->kindAndGroup = (textWindow->kindAndGroup & TCOMP_SLOT_MASK) | TCOMP_KIND_TEXT_FIELD;
-    TWIN_init2(window);
+    x1_TWIN_init2(window);
 }
 
-void TWIN_initScene(TComponent *window) {
+void x1_TWIN_initScene(TComponent *window) {
     window->param = TWIN_SCENE_LAYOUT_OFFSET;
     window->kind = TWIN_LINE_COUNT;
     window->kindAndGroup = (window->kindAndGroup & TCOMP_SLOT_MASK) | TCOMP_KIND_TEXT_SCENE;
-    TWIN_init2(window);
+    x1_TWIN_init2(window);
     window->x = 0.0f;
     window->y = TWIN_SCENE_Y;
 }
 
 /* Creates a text window holding the text followed by the close command, and returns
  * its state field. */
-void *createItemGetWin(const char *text) {
+void *x1_createItemGetWin(const char *text) {
     TComponent *window;
     int length;
 
-    window = TWIN_create2(-1);
+    window = x1_TWIN_create2(-1);
     length = strlen(text);
     window->kind = 2;
     window->param = length + 2;
-    TWIN_initCF(window);
-    MSG_print2(window, text, length);
-    MSG_print2(window, tsliderLiteralTable.close_command, -1);
+    x1_TWIN_initCF(window);
+    x1_MSG_print2(window, text, length);
+    x1_MSG_print2(window, x1_tsliderLiteralTable.close_command, -1);
     return &window->state;
 }

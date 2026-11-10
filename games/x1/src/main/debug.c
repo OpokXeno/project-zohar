@@ -115,7 +115,7 @@ static ShadowDefinitionToken debug7[SHADOW_DEBUG_STREAM_CAPACITY] = {
     {255, 0, 0}, {255, 0, 0}, {255, 0, 0}, {255, 0, 0}, {255, 0, 0}, {255, 0, 0}, {255, 0, 0}, {255, 0, 0}, {255, 0, 0},
     {255, 0, 0}, {255, 0, 0}, {255, 0, 0}, {255, 0, 0}, {255, 0, 0}, {255, 0, 0}, {255, 0, 0}, {255, 0, 0}};
 
-DropShadowDefinition DropShadowDefineTable[10] = {
+DropShadowDefinition x1_DropShadowDefineTable[10] = {
     {0, 65535, debug0}, {0, 65535, debug1}, {0, 65535, debug2}, {0, 65535, debug3},        {0, 65535, debug4},
     {0, 65535, debug5}, {0, 65535, debug6}, {0, 65535, debug7}, {61440, 0, human_default}, {0, 0, 0},
 };

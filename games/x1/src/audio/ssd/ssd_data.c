@@ -3,18 +3,18 @@
 /* Driver tables with no functions, shared by the initializer, effect volume, note and pitch code. */
 
 /* SPU reverb work area size for each reverb mode. */
-unsigned int SpuReverbWorkSize[10] = {
+unsigned int x1_SpuReverbWorkSize[10] = {
     0x80, 0x26c0, 0x1f40, 0x4840, 0x6fe0, 0xade0, 0xf6c0, 0x18040, 0x18040, 0x1ba0,
 };
 
 /* Fallback "seds" sequence data block (signature, checksum word, size, ...). */
-unsigned int drverr_s[12] = {
+unsigned int x1_drverr_s[12] = {
     0x73646573, 0x9b00197f, 0x00000030, 0x00000101, 0x00020000, 0x00fb7f04,
     0x00000028, 0x00000000, 0x00000000, 0x0000002a, 0x60918080, 0x900c8007,
 };
 
 /* Fallback "wds " wave data block (signature, checksum word, size, ...). */
-unsigned int drverr_w[28] = {
+unsigned int x1_drverr_w[28] = {
     0x20736477, 0xed9e9668, 0x00000040, 0x00000101, 0x00000040, 0x00000030, 0x00000040,
     0x00000000, 0x000000fb, 0x00000000, 0x00010000, 0x00000000, 0x00000000, 0xecee0004,
     0x047fff00, 0x007f0331, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x0000020c,
@@ -22,7 +22,7 @@ unsigned int drverr_w[28] = {
 };
 
 /* Effect volume 0-127 mapped through the driver volume curve. */
-signed char SsdVolumeTable[128] = {
+signed char x1_SsdVolumeTable[128] = {
     0,   2,   4,   6,   7,   9,   11,  12,  13,  15,  16,  17,  19,  20,  21,  22,  24,  25,  26,  27,  28,  30,
     31,  32,  33,  34,  35,  36,  37,  38,  40,  41,  42,  43,  44,  45,  46,  47,  48,  49,  50,  51,  52,  53,
     54,  55,  56,  57,  58,  59,  60,  61,  62,  63,  64,  65,  65,  66,  67,  68,  69,  70,  71,  72,  73,  74,
@@ -32,7 +32,7 @@ signed char SsdVolumeTable[128] = {
 };
 
 /* Registered note lengths in ticks (low byte) for each octave (high byte). */
-unsigned short SsdRegistedNoteTable[12][20] = {
+unsigned short x1_SsdRegistedNoteTable[12][20] = {
     {0x0000, 0x00c0, 0x0090, 0x0060, 0x0048, 0x0040, 0x0030, 0x0024, 0x0020, 0x0018,
      0x0012, 0x0010, 0x000c, 0x0009, 0x0008, 0x0006, 0x0004, 0x0003, 0x0002, 0x0001},
     {0x0100, 0x01c0, 0x0190, 0x0160, 0x0148, 0x0140, 0x0130, 0x0124, 0x0120, 0x0118,
@@ -60,7 +60,7 @@ unsigned short SsdRegistedNoteTable[12][20] = {
 };
 
 /* Key number to (octave << 4 | note) for keys 0-116. */
-unsigned char SsdAllKeyTable[117] = {
+unsigned char x1_SsdAllKeyTable[117] = {
     0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x10, 0x11, 0x12, 0x13, 0x14,
     0x15, 0x16, 0x17, 0x18, 0x19, 0x1a, 0x1b, 0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x29,
     0x2a, 0x2b, 0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x3a, 0x3b, 0x40, 0x41, 0x42,
@@ -71,7 +71,7 @@ unsigned char SsdAllKeyTable[117] = {
 };
 
 /* Operand bytes that follow each sequence opcode 0x80-0xff. */
-unsigned char SsdSeqFuncLength[128] = {
+unsigned char x1_SsdSeqFuncLength[128] = {
     /* 0x80 */ 1, 1, 2, 2, 2, 3, 4, 5, 2, 2, 3, 1, 4, 3, 4, 1,
     /* 0x90 */ 1, 1, 0, 0, 2, 2, 1, 1, 2, 1, 1, 2, 2, 2, 3, 3,
     /* 0xa0 */ 3, 4, 2, 2, 2, 2, 4, 0, 2, 2, 2, 4, 2, 2, 4, 1,
@@ -83,7 +83,7 @@ unsigned char SsdSeqFuncLength[128] = {
 };
 
 /* SPU pitch register value for every fine note index. */
-short SsdAllPitchTable[3072] = {
+short x1_SsdAllPitchTable[3072] = {
     0x2000, 0x2002, 0x2004, 0x2006, 0x2007, 0x2009, 0x200b, 0x200d, 0x200f, 0x2011, 0x2013, 0x2014, 0x2016, 0x2018,
     0x201a, 0x201c, 0x201e, 0x201f, 0x2021, 0x2023, 0x2025, 0x2027, 0x2029, 0x202b, 0x202c, 0x202e, 0x2030, 0x2032,
     0x2034, 0x2036, 0x2038, 0x203a, 0x203b, 0x203d, 0x203f, 0x2041, 0x2043, 0x2045, 0x2047, 0x2048, 0x204a, 0x204c,
@@ -306,5 +306,5 @@ short SsdAllPitchTable[3072] = {
     0x3fea, 0x3fee, 0x3ff1, 0x3ff5, 0x3ff9, 0x3ffc,
 };
 
-char SsdCopyright[] = "Digital Sound Element for PS2 Edition  SSD\n"
+char x1_SsdCopyright[] = "Digital Sound Element for PS2 Edition  SSD\n"
                       "Copyright 1996-1999  Programmed by Hidenori Suzuki";

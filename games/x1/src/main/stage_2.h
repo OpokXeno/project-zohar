@@ -162,19 +162,19 @@ typedef struct StageGameLoopState {
  * The "peer" field name lookupClassField(classJava_xeno_Stage, ...) looks
  * up (main 0x004dc208, the string this data reference names).
  */
-extern const char stagePeerFieldName[];
+extern const char x1_stagePeerFieldName[];
 
-extern StageGameLoopState GameLoopState;
-extern JavaField *lookupClassField(void *class_object, void *name, int flags);
-extern JavaMethod *findMethod(JavaClass *clazz, SceneString *name, void *signature_or_type);
+extern StageGameLoopState x1_GameLoopState;
+extern JavaField *x1_lookupClassField(void *class_object, void *name, int flags);
+extern JavaMethod *x1_findMethod(JavaClass *clazz, SceneString *name, void *signature_or_type);
 
-extern void EnemySound_StopAll(int clear);
-extern void nmlModelSetFadeInInterrupt(int frames, float red, float green, float blue);
-extern void SCRIPT_fade(int frames);
-extern void SCRIPT_load_DBG(const char *text);
-extern void SCRIPT_exec(void);
-extern void GameBgDrawType1Entry(int parameter, StageBackground *background);
-extern void GameBgDrawType2Entry(int parameter, StageBackground *background);
+extern void x1_EnemySound_StopAll(int clear);
+extern void x1_nmlModelSetFadeInInterrupt(int frames, float red, float green, float blue);
+extern void x1_SCRIPT_fade(int frames);
+extern void x1_SCRIPT_load_DBG(const char *text);
+extern void x1_SCRIPT_exec(void);
+extern void x1_GameBgDrawType1Entry(int parameter, StageBackground *background);
+extern void x1_GameBgDrawType2Entry(int parameter, StageBackground *background);
 /* Partial view of NmlModel (include/main/nml_model_set.h): the parts helpers
  * below read only part_count. */
 typedef struct NmlModelPartListView {
@@ -182,7 +182,7 @@ typedef struct NmlModelPartListView {
     int part_count; /* +0x40 */
 } NmlModelPartListView;
 
-extern void nmlModelSetPartsVisible(NmlModelPartListView *parts, int part_index, int visible);
-extern void nmlModelInitPartsVisible(NmlModelPartListView *parts, int visible);
+extern void x1_nmlModelSetPartsVisible(NmlModelPartListView *parts, int part_index, int visible);
+extern void x1_nmlModelInitPartsVisible(NmlModelPartListView *parts, int visible);
 
 #endif /* SRC_MAIN_STAGE_2_H */

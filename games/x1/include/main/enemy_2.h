@@ -8,13 +8,13 @@
  * command's target selector into the enepc/Actor index Enemy_Command_Target
  * below stores, the same numbering ACT_create hands out into Actor.number
  * (+0x80). */
-extern int Get_ActorNumber(int target);
+extern int x1_Get_ActorNumber(int target);
 
 /* Enemy_Command_Scale's per-entry blend, stored in each enemy-work entry at
  * +0x37d0 (ENEMY_SCALE_OFFSET in src/main/enemy_2.h). */
 typedef struct EnemyScale {
     float current;
-    float start;
+    float x1_start;
     float target;
     short frame;
     short duration;

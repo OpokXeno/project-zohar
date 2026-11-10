@@ -192,9 +192,9 @@ typedef struct UnitFilterParamCall {
     UnitFloatArray *values;
 } UnitFilterParamCall;
 
-extern UnitSequenceEntry unitSequence[64];
+extern UnitSequenceEntry x1_unitSequence[64];
 extern UnitScaleVector scale_0_007C0A58;
 
-extern JavaField *lookupClassField(void *class_object, void *name, int flags);
+extern JavaField *x1_lookupClassField(void *class_object, void *name, int flags);
 
 #endif

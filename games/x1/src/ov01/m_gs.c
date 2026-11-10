@@ -49,7 +49,7 @@ extern void sceVif1PkCloseDirectHLCode(XglPacket *packet);
 extern void *sceVif1PkTerminate(XglPacket *packet);
 
 /* Sets up the packet on the caller's buffer, or on the scratchpad when address is 0. */
-void MGsGPInit(MGsPacket *packet, void *address, int size) {
+void x1_MGsGPInit(MGsPacket *packet, void *address, int size) {
     void *base = (address != 0) ? address : (void *)SCRATCHPAD_BASE;
 
     packet->data = base;
@@ -60,9 +60,9 @@ void MGsGPInit(MGsPacket *packet, void *address, int size) {
 }
 
 /* Sends the queued direct data to VIF1 as a flush and resets the packet if anything is queued. */
-void MGsGPTerm(MGsPacket *packet) {
+void x1_MGsGPTerm(MGsPacket *packet) {
     if (packet->count != 0) {
-        XglPacket *vif1Packet = xglPacketGetCurrent();
+        XglPacket *vif1Packet = x1_xglPacketGetCurrent();
 
         sceVif1PkCnt(vif1Packet, 0);
         sceVif1PkAddCode(vif1Packet, VIF_CODE_FLUSH);

@@ -39,11 +39,11 @@ typedef struct SsdErrorState {
 } SsdErrorState;
 
 /* Functions and data used by other translation units. */
-void SsdResetFuncErrorCode(void);
-int SsdCheckSumMusicData(const void *data);
-int SsdCheckData(const void *data, int signature);
-void SsdErrorProc(int code, int detail);
-void SsdWarringProc(int code, int detail);
-void SsdSeqErrorProc(int code, int detail);
+void x1_SsdResetFuncErrorCode(void);
+int x1_SsdCheckSumMusicData(const void *data);
+int x1_SsdCheckData(const void *data, int signature);
+void x1_SsdErrorProc(int code, int detail);
+void x1_SsdWarringProc(int code, int detail);
+void x1_SsdSeqErrorProc(int code, int detail);
 
 #endif

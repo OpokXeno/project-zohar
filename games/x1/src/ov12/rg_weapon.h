@@ -49,7 +49,7 @@ struct RgWeapon {
     unsigned char unmodeled_3c[4];
     RgWeaponAttach shotAttach; /* +0x40 */
     int aimJointCursor;        /* +0x64: next shot point of the essence's shotPnt */
-    XrgActor *actor;           /* +0x68 */
+    XrgActor *x1_actor;           /* +0x68 */
     unsigned char unmodeled_6c[4];
     RgEquip equip;                                                     /* +0x70 */
     int useMask;                                                       /* +0xa8 */

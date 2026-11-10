@@ -39,24 +39,24 @@ typedef struct SsdDebugState {
     char text[1024];
 } SsdDebugState;
 
-SsdDebugState SsdDebWork;
+SsdDebugState x1_SsdDebWork;
 
-extern const char *SsdSpuMemTypeTextTable[SSD_SPU_BLOCK_TYPE_COUNT];
+extern const char *x1_SsdSpuMemTypeTextTable[SSD_SPU_BLOCK_TYPE_COUNT];
 
-void SsdDebSetWaveToVoiceControl(SsdChannel *channel, SsdVoice *voice, SsdWavePatch *patch, SsdWaveBank *bank);
-void SsdMidiDevSetMidiEvent(void);
-void SsdMidiDevSetHWEffect(int device_id, int hardware_effect);
-void SsdDebAddEffect(const void *data, int size, int effect_id, short parameter);
-char *NextTextPtr(char *text);
+void x1_SsdDebSetWaveToVoiceControl(SsdChannel *channel, SsdVoice *voice, SsdWavePatch *patch, SsdWaveBank *bank);
+void x1_SsdMidiDevSetMidiEvent(void);
+void x1_SsdMidiDevSetHWEffect(int device_id, int hardware_effect);
+void x1_SsdDebAddEffect(const void *data, int size, int effect_id, short parameter);
+char *x1_NextTextPtr(char *text);
 
 /*
  * Returns the free SPU memory. When verbose, also prints a report of every SPU
  * memory block and the free sizes.
  */
-int SsdCheckSpuMemory(int verbose) {
+int x1_ssd_SsdCheckSpuMemory(int verbose) {
     int spu_free;
     if (verbose) {
-        char *text = SsdDebWork.text;
+        char *text = x1_SsdDebWork.text;
         int next_index;
         SsdSpuMemoryBlock *block;
         unsigned int ordinal;
@@ -65,8 +65,8 @@ int SsdCheckSpuMemory(int verbose) {
         int main_free;
         int system_free;
         sprintf(text, "Ssd spu memory check  Ver 1.0.1\n");
-        text = NextTextPtr(text);
-        block = SsdWork.spu_memory.blocks;
+        text = x1_NextTextPtr(text);
+        block = x1_SsdWork.spu_memory.blocks;
         ordinal = 0;
         CpuDisableIntr();
         wave_type = SSD_SPU_BLOCK_WAVE;
@@ -74,63 +74,63 @@ int SsdCheckSpuMemory(int verbose) {
         /* One line per SPU block, following the block links from the first block. */
         do {
             sprintf(text, "  Block %02d : Adrs=0x%06x-0x%06x   Size=0x%06x  %s", ordinal, block->address,
-                    block->address + block->size, block->size, SsdSpuMemTypeTextTable[block->type]);
-            text = NextTextPtr(text);
+                    block->address + block->size, block->size, x1_SsdSpuMemTypeTextTable[block->type]);
+            text = x1_NextTextPtr(text);
             if (block->type == wave_type) {
-                SsdWaveBank *bank = SsdGetWSPtrSpuAdrs(block->address);
+                SsdWaveBank *bank = x1_SsdGetWSPtrSpuAdrs(block->address);
                 sprintf(text, "  Bank=0x%04x", bank->bank_id);
-                text = NextTextPtr(text);
+                text = x1_NextTextPtr(text);
             }
             *text++ = line_end;
             next_index = block->next_index;
             if (next_index) {
-                SsdSpuMemoryBlock *blocks = SsdWork.spu_memory.blocks;
+                SsdSpuMemoryBlock *blocks = x1_SsdWork.spu_memory.blocks;
                 block = &blocks[next_index];
                 ++ordinal;
             }
         } while (next_index);
-        spu_free = SsdGetSpuMemoryFree();
-        main_free = SsdGetMemoryFreeSize();
+        spu_free = x1_SsdGetSpuMemoryFree();
+        main_free = x1_ssd_SsdGetMemoryFreeSize();
         system_free = QueryMaxFreeMemSize();
         CpuEnableIntr();
         sprintf(text, "  Spu free size=0x%06x  Ssd free size=0x%06x  Iop free size=0x%06x\n", spu_free, main_free,
                 system_free);
-        printf(SsdDebWork.text);
+        printf(x1_SsdDebWork.text);
     } else {
-        spu_free = SsdGetSpuMemoryFree();
+        spu_free = x1_SsdGetSpuMemoryFree();
     }
     return spu_free;
 }
 
 /* Creates the debug MIDI device and resets its parameters and channels. */
-void SsdDebOpenDevice(void) {
-    SsdMidiDevice *device = SsdNewMidiDevice(1, 0, 0);
-    SsdDebWork.device = device;
-    SsdDebWork.channel = device->channels;
-    SsdResetMidiDeviceParam(device, 0);
-    SsdResetChannelAll(device, 0);
+void x1_SsdDebOpenDevice(void) {
+    SsdMidiDevice *device = x1_SsdNewMidiDevice(1, 0, 0);
+    x1_SsdDebWork.device = device;
+    x1_SsdDebWork.channel = device->channels;
+    x1_SsdResetMidiDeviceParam(device, 0);
+    x1_SsdResetChannelAll(device, 0);
 }
 
 /* Disposes the debug MIDI device. */
-void SsdDebCloseDevice(void) {
-    SsdDisposeMidiDevice(SsdDebWork.device);
-    SsdDebWork.device = 0;
-    SsdDebWork.channel = 0;
+void x1_SsdDebCloseDevice(void) {
+    x1_SsdDisposeMidiDevice(x1_SsdDebWork.device);
+    x1_SsdDebWork.device = 0;
+    x1_SsdDebWork.channel = 0;
 }
 
 /* Keys on count voices, one per patch entry, all tagged with user_id. */
-void SsdDebWaveKeyon(SsdWavePatch *patch, unsigned int count, int user_id) {
-    SsdWaveBank *bank = SsdGetWSPtrBank(patch->bank_id);
+void x1_SsdDebWaveKeyon(SsdWavePatch *patch, unsigned int count, int user_id) {
+    SsdWaveBank *bank = x1_SsdGetWSPtrBank(patch->bank_id);
     if (bank) {
-        SsdChannel *channel = SsdDebWork.channel;
+        SsdChannel *channel = x1_SsdDebWork.channel;
         CpuDisableIntr();
         while (count) {
-            SsdVoice *voice = SsdGetKeyonVoice(channel, &patch->voice_range);
-            SsdDebSetWaveToVoiceControl(channel, voice, patch, bank);
-            SsdInitLfoParam(&channel->lfo, patch->lfo);
-            SsdResetLfoProc(&voice->lfo, &channel->lfo);
+            SsdVoice *voice = x1_SsdGetKeyonVoice(channel, &patch->voice_range);
+            x1_SsdDebSetWaveToVoiceControl(channel, voice, patch, bank);
+            x1_SsdInitLfoParam(&channel->lfo, patch->lfo);
+            x1_SsdResetLfoProc(&voice->lfo, &channel->lfo);
             voice->user_id = user_id;
-            SsdKeyonChannelVoice(channel, voice);
+            x1_SsdKeyonChannelVoice(channel, voice);
             --count;
             ++patch;
         }
@@ -139,7 +139,7 @@ void SsdDebWaveKeyon(SsdWavePatch *patch, unsigned int count, int user_id) {
 }
 
 /* Copies a wave patch's sample addresses, pitch, envelope and velocity into voice. */
-void SsdDebSetWaveToVoiceControl(SsdChannel *channel, SsdVoice *voice, SsdWavePatch *patch, SsdWaveBank *bank) {
+void x1_SsdDebSetWaveToVoiceControl(SsdChannel *channel, SsdVoice *voice, SsdWavePatch *patch, SsdWaveBank *bank) {
     SsdWaveSample *wave = &bank->samples[patch->wave_index];
     voice->sample_start = wave->body_offset + bank->spu_address;
     voice->loop_start = voice->sample_start + wave->loop_offset;
@@ -159,13 +159,13 @@ void SsdDebSetWaveToVoiceControl(SsdChannel *channel, SsdVoice *voice, SsdWavePa
 }
 
 /* Keys off the debug channel's voices tagged with user_id. */
-void SsdDebWaveKeyoff(int user_id) {
-    SsdChannel *channel = SsdDebWork.channel;
+void x1_SsdDebWaveKeyoff(int user_id) {
+    SsdChannel *channel = x1_SsdDebWork.channel;
     SsdVoice *voice = channel->voices;
     CpuDisableIntr();
     while (voice) {
         if (voice->user_id == user_id) {
-            SsdKeyoffChannelVoice(channel, voice);
+            x1_SsdKeyoffChannelVoice(channel, voice);
             voice->user_id = 0;
         }
         voice = voice->next;
@@ -173,11 +173,11 @@ void SsdDebWaveKeyoff(int user_id) {
     CpuEnableIntr();
 }
 
-void SsdMidiDevSetMidiEvent(void) {}
+void x1_SsdMidiDevSetMidiEvent(void) {}
 
 /* Sets the hardware effect mask on the debug channel and on each of its voices. */
-void SsdMidiDevSetHWEffect(int device_id, int hardware_effect) {
-    SsdChannel *channel = SsdDebWork.channel;
+void x1_SsdMidiDevSetHWEffect(int device_id, int hardware_effect) {
+    SsdChannel *channel = x1_SsdDebWork.channel;
     SsdVoice *voice = channel->voices;
     channel->effects = hardware_effect;
     while (voice) {
@@ -188,30 +188,30 @@ void SsdMidiDevSetHWEffect(int device_id, int hardware_effect) {
 }
 
 /* Replaces the stored effect with a copy of data and plays it. */
-void SsdDebAddEffect(const void *data, int size, int effect_id, short parameter) {
-    if (SsdDebWork.effect_data) {
-        SsdStopEffect(SsdDebWork.effect_id, 0);
-        SsdDisposePtr(SsdDebWork.effect_data);
+void x1_SsdDebAddEffect(const void *data, int size, int effect_id, short parameter) {
+    if (x1_SsdDebWork.effect_data) {
+        x1_ssd_SsdStopEffect(x1_SsdDebWork.effect_id, 0);
+        x1_SsdDisposePtr(x1_SsdDebWork.effect_data);
     }
-    SsdDebWork.effect_data = SsdNewPtr(size);
-    SsdMemoryCopy(SsdDebWork.effect_data, data, size);
-    SsdDebWork.effect_id = effect_id;
-    SsdDebWork.selection.parameter = parameter;
-    SsdDebWork.data_size = size;
-    SsdDebPlayEffect();
+    x1_SsdDebWork.effect_data = x1_SsdNewPtr(size);
+    x1_SsdMemoryCopy(x1_SsdDebWork.effect_data, data, size);
+    x1_SsdDebWork.effect_id = effect_id;
+    x1_SsdDebWork.selection.parameter = parameter;
+    x1_SsdDebWork.data_size = size;
+    x1_SsdDebPlayEffect();
 }
 
 /* Plays the stored effect as a normal sequence effect in the selected bank. */
-void SsdDebPlayEffect(void) {
+void x1_SsdDebPlayEffect(void) {
     SsdEffectPlayParam parameters[1];
-    SsdEffectEntry *data = SsdDebWork.effect_data;
+    SsdEffectEntry *data = x1_SsdDebWork.effect_data;
     if (data) {
-        SsdSequence *sequence = SsdWork.effect_sequence;
+        SsdSequence *sequence = x1_SsdWork.effect_sequence;
         unsigned char track_count;
         parameters->mode = 0;
         parameters->start_track = 0;
-        parameters->effect_id = SsdDebWork.effect_id;
-        parameters->bank_id = SsdDebWork.selection.bank_id;
+        parameters->effect_id = x1_SsdDebWork.effect_id;
+        parameters->bank_id = x1_SsdDebWork.selection.bank_id;
         do {
             parameters->first_track = sequence->track_count - data->track_count;
         } while (0);
@@ -222,43 +222,43 @@ void SsdDebPlayEffect(void) {
         parameters->track_count = track_count;
         parameters->flags = data->flags;
         parameters->effect_data = data;
-        SsdSaechSeqFreeTrack(parameters);
-        SsdPlaySeqEffectNormal(parameters);
+        x1_SsdSaechSeqFreeTrack(parameters);
+        x1_SsdPlaySeqEffectNormal(parameters);
     }
 }
 
 /* Returns a pointer to the terminating NUL of text. */
-char *NextTextPtr(char *text) {
+char *x1_NextTextPtr(char *text) {
     while (*text++) {
     }
     return text - 1;
 }
 
 /* Names of the SPU memory block types printed by the memory report. */
-char SsdSpuMemUnuseText[] = "Unuse";
-char SsdSpuMemSystemText[] = "System";
-char SsdSpuMemDriverText[] = "Driver";
-char SsdSpuMemStreamText[] = "Stream";
-char SsdSpuMemRevCore0Text[] = "RevCore0";
-char SsdSpuMemRevCore1Text[] = "RevCore1";
-char SsdSpuMemRevCore2Text[] = "RevCore2";
-char SsdSpuMemRevCore3Text[] = "RevCore3";
-char SsdSpuMemOWBlockText[] = "OWBlock";
-char SsdSpuMemWaveText[] = "Wave";
-char SsdSpuMemSampleText[] = "Sampling";
+char x1_SsdSpuMemUnuseText[] = "Unuse";
+char x1_SsdSpuMemSystemText[] = "System";
+char x1_SsdSpuMemDriverText[] = "Driver";
+char x1_SsdSpuMemStreamText[] = "Stream";
+char x1_SsdSpuMemRevCore0Text[] = "RevCore0";
+char x1_SsdSpuMemRevCore1Text[] = "RevCore1";
+char x1_SsdSpuMemRevCore2Text[] = "RevCore2";
+char x1_SsdSpuMemRevCore3Text[] = "RevCore3";
+char x1_SsdSpuMemOWBlockText[] = "OWBlock";
+char x1_SsdSpuMemWaveText[] = "Wave";
+char x1_SsdSpuMemSampleText[] = "Sampling";
 
-const char *SsdSpuMemTypeTextTable[SSD_SPU_BLOCK_TYPE_COUNT] = {
-    SsdSpuMemUnuseText,
-    SsdSpuMemSystemText,
-    SsdSpuMemDriverText,
-    SsdSpuMemStreamText,
-    SsdSpuMemRevCore0Text,
-    SsdSpuMemRevCore1Text,
-    SsdSpuMemRevCore2Text,
-    SsdSpuMemRevCore3Text,
-    SsdSpuMemOWBlockText,
-    SsdSpuMemWaveText,
-    SsdSpuMemSampleText,
+const char *x1_SsdSpuMemTypeTextTable[SSD_SPU_BLOCK_TYPE_COUNT] = {
+    x1_SsdSpuMemUnuseText,
+    x1_SsdSpuMemSystemText,
+    x1_SsdSpuMemDriverText,
+    x1_SsdSpuMemStreamText,
+    x1_SsdSpuMemRevCore0Text,
+    x1_SsdSpuMemRevCore1Text,
+    x1_SsdSpuMemRevCore2Text,
+    x1_SsdSpuMemRevCore3Text,
+    x1_SsdSpuMemOWBlockText,
+    x1_SsdSpuMemWaveText,
+    x1_SsdSpuMemSampleText,
     0,
     0,
 };

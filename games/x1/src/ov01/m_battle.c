@@ -10,62 +10,62 @@
 static int batFlags = 0;
 static const char battleMBattleInitCalledToDoubleText[32] = "MBattleInit: Called to double";
 
-extern void MOutputDebugStringWarn(const char *format, ...);
-extern void MEfObjInit(void);
-extern void MEfObjEnabled(short enabled);
-extern void MCamInit(void);
-extern void MCamExec(void);
-extern void MMvInit(void);
-extern void MMvExec(void);
-extern int MMvIsPlaying(void);
-extern void MMvStop(void);
-extern void MMv2Init(void);
-extern void MMv2Exec(void);
-extern void MMv2Stop(void);
+extern void x1_MOutputDebugStringWarn(const char *format, ...);
+extern void x1_MEfObjInit(void);
+extern void x1_MEfObjEnabled(short enabled);
+extern void x1_MCamInit(void);
+extern void x1_MCamExec(void);
+extern void x1_MMvInit(void);
+extern void x1_MMvExec(void);
+extern int x1_MMvIsPlaying(void);
+extern void x1_MMvStop(void);
+extern void x1_MMv2Init(void);
+extern void x1_MMv2Exec(void);
+extern void x1_MMv2Stop(void);
 
-void MBattlePause(short pause);
+void x1_MBattlePause(short pause);
 
 /* Initializes the effect objects, camera and movie players once; returns 0 when already initialized. */
-int MBattleInit(void) {
+int x1_MBattleInit(void) {
     if (batFlags & MBATTLE_FLAG_INITIALIZED) {
-        MOutputDebugStringWarn(battleMBattleInitCalledToDoubleText);
+        x1_MOutputDebugStringWarn(battleMBattleInitCalledToDoubleText);
         return 0;
     }
 
-    MEfObjInit();
-    MCamInit();
-    MMvInit();
-    MMv2Init();
+    x1_MEfObjInit();
+    x1_MCamInit();
+    x1_MMvInit();
+    x1_MMv2Init();
     batFlags = MBATTLE_FLAG_INITIALIZED;
     return 1;
 }
 
 /* Initializes the battle if needed, then enables the effect objects. */
-void MBattleCreate(void) {
+void x1_MBattleCreate(void) {
     if (!(batFlags & MBATTLE_FLAG_INITIALIZED)) {
-        MBattleInit();
+        x1_MBattleInit();
     }
-    MEfObjInit();
-    MEfObjEnabled(1);
+    x1_MEfObjInit();
+    x1_MEfObjEnabled(1);
 }
 
 /* Disables the effect objects, stops both movie players and clears the pause state. */
-void MBattleDestroy(void) {
-    MEfObjEnabled(0);
-    if (MMvIsPlaying() != 0) {
-        MMvStop();
+void x1_MBattleDestroy(void) {
+    x1_MEfObjEnabled(0);
+    if (x1_MMvIsPlaying() != 0) {
+        x1_MMvStop();
     }
-    MMv2Stop();
-    MBattlePause(0);
+    x1_MMv2Stop();
+    x1_MBattlePause(0);
 }
 
-void MBattleExec(void) {
-    MCamExec();
-    MMvExec();
-    MMv2Exec();
+void x1_MBattleExec(void) {
+    x1_MCamExec();
+    x1_MMvExec();
+    x1_MMv2Exec();
 }
 
-void MBattlePause(short pause) {
+void x1_MBattlePause(short pause) {
     if (pause != 0) {
         batFlags |= MBATTLE_FLAG_PAUSED;
         return;
@@ -74,6 +74,6 @@ void MBattlePause(short pause) {
     batFlags &= ~6;
 }
 
-int MBattleIsInPause(void) {
+int x1_MBattleIsInPause(void) {
     return (batFlags & MBATTLE_FLAG_PAUSED) != 0;
 }

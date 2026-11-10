@@ -25,6 +25,6 @@ typedef struct RssdStreamWork {
     unsigned char _unmodeled_18[8];    /* +0x18..0x1f */
 } RssdStreamWork;
 
-extern RssdStreamWork RssdStrWork;
+extern RssdStreamWork x1_RssdStrWork;
 
 #endif /* SRC_MAIN_SSD_3_H */

@@ -13,14 +13,14 @@
  * `frame` is its own parameter, forwarded unchanged.
  */
 typedef struct FCV2Value {
-    u16 cursor;
+    u16 x1_cursor;
     u16 type;
     f32 value;
 } FCV2Value;
 
 /* FCV2 pack state consumed by the packed-curve readers and initializer. */
 typedef struct FCV2Pack {
-    void *cursor;
+    void *x1_cursor;
     float frame_scale;
     float frame_offset;
     unsigned int attribute_hash;
@@ -35,8 +35,8 @@ typedef struct FCV2Pack {
 typedef struct FCVPack FCVPack;
 
 /* Functions and data used by other translation units. */
-void FCV2_setStep(f32 step);
-float FCV_getPackValue(FCVPack *pack, float frame);
-float FCV2_getPackValue(FCV2Pack *pack, float frame);
+void x1_FCV2_setStep(f32 step);
+float x1_FCV_getPackValue(FCVPack *pack, float frame);
+float x1_FCV2_getPackValue(FCV2Pack *pack, float frame);
 
 #endif /* INCLUDE_MAIN_FCV2_H */

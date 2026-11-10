@@ -63,15 +63,15 @@ struct RgBxxPic {
 };
 
 /* Functions and data used by other translation units. */
-RgBxxHeader *RgBxxGetHeader(RgBxx *pBxx);
-void *RgBxxGetXtx(RgBxx *pBxx);
-RgBxx *CreateRgBxx_sub(const char *pszName, int nMode);
-RgBxx *LoadRgBxx_sub(const char *pszName, const char *pszArchiveName, int nMode);
-void DisposeRgBxx_sub(RgBxx *pBxx, const char *pszFile, int nLine);
-void RgBxxSetData(RgBxx *pBxx, void *pData);
-int RgBxxGetTexNum(RgBxx *pBxx);
-RgBxxPic *RgBxxGetPic(RgBxx *pBxx, const char *pszName);
-RgBxxPic *RgBxxGetPicID(RgBxx *pBxx, unsigned int id);
-int RgBxxGetFindPic(RgBxx *pBxx, const char *pszName);
+RgBxxHeader *x1_RgBxxGetHeader(RgBxx *pBxx);
+void *x1_RgBxxGetXtx(RgBxx *pBxx);
+RgBxx *x1_CreateRgBxx_sub(const char *pszName, int nMode);
+RgBxx *x1_LoadRgBxx_sub(const char *pszName, const char *pszArchiveName, int nMode);
+void x1_DisposeRgBxx_sub(RgBxx *pBxx, const char *pszFile, int nLine);
+void x1_RgBxxSetData(RgBxx *pBxx, void *pData);
+int x1_RgBxxGetTexNum(RgBxx *pBxx);
+RgBxxPic *x1_RgBxxGetPic(RgBxx *pBxx, const char *pszName);
+RgBxxPic *x1_RgBxxGetPicID(RgBxx *pBxx, unsigned int id);
+int x1_RgBxxGetFindPic(RgBxx *pBxx, const char *pszName);
 
 #endif /* INCLUDE_OV12_RG_BXX_H */

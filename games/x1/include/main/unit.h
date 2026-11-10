@@ -36,8 +36,8 @@ typedef struct UnitActorAnimSlot {
  * src/main/act_2.h; unnamed spans remain byte storage. */
 typedef struct UnitActorStorage {
     u32 flags;
-    void (*update)(struct UnitActorStorage *actor);
-    void (*draw)(struct UnitActorStorage *actor);
+    void (*update)(struct UnitActorStorage *x1_actor);
+    void (*draw)(struct UnitActorStorage *x1_actor);
     u32 quadword_alignment_gap;
     Vector4 position;
     Vector4 previous_position;

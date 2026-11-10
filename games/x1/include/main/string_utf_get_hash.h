@@ -25,10 +25,10 @@ enum {
 /* A ConstString is a 12-byte header; loadConstString2 appends the bytes and a NUL. */
 #define VM_CONST_STRING_HEADER_SIZE 12
 
-void reloadConstString(void *heap_boundary);
+void x1_reloadConstString(void *heap_boundary);
 
 /* Functions and data used by other translation units. */
-SceneString *loadConstString(const char *bytes, int length);
-SceneString *loadConstString2(const char *bytes, int length);
+SceneString *x1_loadConstString(const char *bytes, int length);
+SceneString *x1_loadConstString2(const char *bytes, int length);
 
 #endif /* INCLUDE_MAIN_STRING_UTF_GET_HASH_H */

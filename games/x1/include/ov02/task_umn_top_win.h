@@ -53,9 +53,9 @@ typedef struct UmnManzaiWinTask {
 #define UMN_MANZAI_SLIDING (UMN_MANZAI_UKN_MOVING | UMN_MANZAI_SON_MOVING | UMN_MANZAI_TEXT_TAKEN)
 
 /* Functions and data used by other translation units. */
-extern unsigned int UmnManzaiFlag;
-extern UmnEventTextRecord *UmnManzaiText;
-extern UmnManzaiWinTask UmnManzaiWin[UMN_MANZAI_WINDOW_COUNT];
-void UmnTopMenu(void);
+extern unsigned int x1_UmnManzaiFlag;
+extern UmnEventTextRecord *x1_UmnManzaiText;
+extern UmnManzaiWinTask x1_UmnManzaiWin[UMN_MANZAI_WINDOW_COUNT];
+void x1_UmnTopMenu(void);
 
 #endif /* INCLUDE_OV02_TASK_UMN_TOP_WIN_H */

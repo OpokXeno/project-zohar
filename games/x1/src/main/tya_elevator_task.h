@@ -60,7 +60,7 @@ typedef struct ElevatorGameState {
     float elevator_heights[ELEVATOR_SLOT_COUNT]; /* +0x60 */
 } ElevatorGameState;
 
-extern ElevatorPeer MapUnit[ELEVATOR_UNIT_COUNT];
-extern ElevatorGameState GameLoopState;
+extern ElevatorPeer x1_MapUnit[ELEVATOR_UNIT_COUNT];
+extern ElevatorGameState x1_GameLoopState;
 
 #endif

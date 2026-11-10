@@ -4,33 +4,33 @@
 #include "main/data.h"
 #include "main/sdv.h"
 
-extern u16 accBox[DATA_BOX_SLOTS];
-extern u16 bltBox[DATA_BOX_SLOTS];
-extern u16 evtBox[DATA_BOX_SLOTS];
-extern u16 itmBox[DATA_BOX_SLOTS];
-extern u16 wpnBox[DATA_BOX_SLOTS];
+extern u16 x1_accBox[DATA_BOX_SLOTS];
+extern u16 x1_bltBox[DATA_BOX_SLOTS];
+extern u16 x1_evtBox[DATA_BOX_SLOTS];
+extern u16 x1_itmBox[DATA_BOX_SLOTS];
+extern u16 x1_wpnBox[DATA_BOX_SLOTS];
 /* Returns the quantity table of an item category, or 0 for an unknown category. */
-u16 *dataBoxPtrGet(int category) {
+u16 *x1_dataBoxPtrGet(int category) {
     switch (category) {
-    case ITEM_CATEGORY_ITEM: return itmBox;
-    case ITEM_CATEGORY_WEAPON: return wpnBox;
-    case ITEM_CATEGORY_BULLET: return bltBox;
-    case ITEM_CATEGORY_ACCESSORY: return accBox;
-    case ITEM_CATEGORY_EVENT: return evtBox;
+    case ITEM_CATEGORY_ITEM: return x1_itmBox;
+    case ITEM_CATEGORY_WEAPON: return x1_wpnBox;
+    case ITEM_CATEGORY_BULLET: return x1_bltBox;
+    case ITEM_CATEGORY_ACCESSORY: return x1_accBox;
+    case ITEM_CATEGORY_EVENT: return x1_evtBox;
     default: return 0;
     }
 }
 
 /* Returns the quantity of item `id` (1-based) in the category's table. */
-int dataBoxChk(int category, int id) {
-    return dataBoxPtrGet(category)[id - 1];
+int x1_dataBoxChk(int category, int id) {
+    return x1_dataBoxPtrGet(category)[id - 1];
 }
 
 /* Adds one to the quantity of item `id` unless it is at DATA_BOX_QUANTITY_MAX; returns 1 when added. */
-int dataBoxInc(int category, int id) {
+int x1_dataBoxInc(int category, int id) {
     unsigned short *quantity;
 
-    quantity = dataBoxPtrGet(category) + id - 1;
+    quantity = x1_dataBoxPtrGet(category) + id - 1;
     if (*quantity < DATA_BOX_QUANTITY_MAX) {
         *quantity += 1;
         return 1;
@@ -39,10 +39,10 @@ int dataBoxInc(int category, int id) {
 }
 
 /* Removes one from the quantity of item `id` when it is nonzero; returns 1 when removed. */
-int dataBoxDec(int category, int id) {
+int x1_dataBoxDec(int category, int id) {
     unsigned short *quantity;
 
-    quantity = dataBoxPtrGet(category) + id - 1;
+    quantity = x1_dataBoxPtrGet(category) + id - 1;
     if (*quantity != 0) {
         *quantity -= 1;
         return 1;
@@ -50,75 +50,75 @@ int dataBoxDec(int category, int id) {
     return 0;
 }
 
-int dataItmBoxChk(int id) {
-    return dataBoxChk(ITEM_CATEGORY_ITEM, id);
+int x1_dataItmBoxChk(int id) {
+    return x1_dataBoxChk(ITEM_CATEGORY_ITEM, id);
 }
 
-int dataItmBoxInc(int id) {
-    return dataBoxInc(ITEM_CATEGORY_ITEM, id);
+int x1_dataItmBoxInc(int id) {
+    return x1_dataBoxInc(ITEM_CATEGORY_ITEM, id);
 }
 
-void dataItmBoxDec(int id) {
-    dataBoxDec(ITEM_CATEGORY_ITEM, id);
+void x1_dataItmBoxDec(int id) {
+    x1_dataBoxDec(ITEM_CATEGORY_ITEM, id);
 }
 
-int dataWpnBoxChk(int weapon_id) {
-    return dataBoxChk(ITEM_CATEGORY_WEAPON, weapon_id);
+int x1_dataWpnBoxChk(int weapon_id) {
+    return x1_dataBoxChk(ITEM_CATEGORY_WEAPON, weapon_id);
 }
 
-void dataWpnBoxInc(int weapon_id) {
-    dataBoxInc(ITEM_CATEGORY_WEAPON, weapon_id);
+void x1_dataWpnBoxInc(int weapon_id) {
+    x1_dataBoxInc(ITEM_CATEGORY_WEAPON, weapon_id);
 }
 
-void dataWpnBoxDec(int weapon_id) {
-    dataBoxDec(ITEM_CATEGORY_WEAPON, weapon_id);
+void x1_dataWpnBoxDec(int weapon_id) {
+    x1_dataBoxDec(ITEM_CATEGORY_WEAPON, weapon_id);
 }
 
-int dataBltBoxChk(int bullet_id) {
-    return dataBoxChk(ITEM_CATEGORY_BULLET, bullet_id);
+int x1_dataBltBoxChk(int bullet_id) {
+    return x1_dataBoxChk(ITEM_CATEGORY_BULLET, bullet_id);
 }
 
-void dataBltBoxInc(int bullet_id) {
-    dataBoxInc(ITEM_CATEGORY_BULLET, bullet_id);
+void x1_dataBltBoxInc(int bullet_id) {
+    x1_dataBoxInc(ITEM_CATEGORY_BULLET, bullet_id);
 }
 
-void dataBltBoxDec(int bullet_id) {
-    dataBoxDec(ITEM_CATEGORY_BULLET, bullet_id);
+void x1_dataBltBoxDec(int bullet_id) {
+    x1_dataBoxDec(ITEM_CATEGORY_BULLET, bullet_id);
 }
 
-int dataAccBoxChk(int accessory_id) {
-    return dataBoxChk(ITEM_CATEGORY_ACCESSORY, accessory_id);
+int x1_dataAccBoxChk(int accessory_id) {
+    return x1_dataBoxChk(ITEM_CATEGORY_ACCESSORY, accessory_id);
 }
 
-void dataAccBoxInc(int accessory_id) {
-    dataBoxInc(ITEM_CATEGORY_ACCESSORY, accessory_id);
+void x1_dataAccBoxInc(int accessory_id) {
+    x1_dataBoxInc(ITEM_CATEGORY_ACCESSORY, accessory_id);
 }
 
-void dataAccBoxDec(int accessory_id) {
-    dataBoxDec(ITEM_CATEGORY_ACCESSORY, accessory_id);
+void x1_dataAccBoxDec(int accessory_id) {
+    x1_dataBoxDec(ITEM_CATEGORY_ACCESSORY, accessory_id);
 }
 
-int dataEvtBoxChk(int event_id) {
-    return dataBoxChk(ITEM_CATEGORY_EVENT, event_id);
+int x1_dataEvtBoxChk(int event_id) {
+    return x1_dataBoxChk(ITEM_CATEGORY_EVENT, event_id);
 }
 
-void dataEvtBoxInc(int event_id) {
-    dataBoxInc(ITEM_CATEGORY_EVENT, event_id);
+void x1_dataEvtBoxInc(int event_id) {
+    x1_dataBoxInc(ITEM_CATEGORY_EVENT, event_id);
 }
 
-void dataEvtBoxDec(int event_id) {
-    dataBoxDec(ITEM_CATEGORY_EVENT, event_id);
+void x1_dataEvtBoxDec(int event_id) {
+    x1_dataBoxDec(ITEM_CATEGORY_EVENT, event_id);
 }
 
-int dataMoneyBoxChk(void) {
-    return moneyBox;
+int x1_dataMoneyBoxChk(void) {
+    return x1_moneyBox;
 }
 
 /* Adds `amount` to the money box, clamping it to MONEY_BOX_MAX at the limit; returns 0 when the limit is reached. */
-int dataMoneyBoxInc(int amount) {
-    moneyBox += amount;
-    if (moneyBox >= MONEY_BOX_LIMIT) {
-        moneyBox = MONEY_BOX_MAX;
+int x1_dataMoneyBoxInc(int amount) {
+    x1_moneyBox += amount;
+    if (x1_moneyBox >= MONEY_BOX_LIMIT) {
+        x1_moneyBox = MONEY_BOX_MAX;
         return 0;
     }
 
@@ -126,11 +126,11 @@ int dataMoneyBoxInc(int amount) {
 }
 
 /* Subtracts `amount` from the money box when it holds enough; returns 1 when done, 0 otherwise. */
-int dataMoneyBoxDec(int amount) {
-    if (moneyBox < amount) {
+int x1_dataMoneyBoxDec(int amount) {
+    if (x1_moneyBox < amount) {
         return 0;
     }
 
-    moneyBox -= amount;
+    x1_moneyBox -= amount;
     return 1;
 }

@@ -70,7 +70,7 @@ struct HddCheckState {
     union {
         unsigned char *bytes;         /* file.c: the card data buffer it hands in */
         struct HddTransferInfo *info; /* xgl_hdd: the begin/end transfer header */
-        struct HddSaveImage *image;   /* xgl_hdd: the whole saved image, header first */
+        struct HddSaveImage *x1_image;   /* xgl_hdd: the whole saved image, header first */
     } transfer;
     int dataSize;
 };
@@ -92,15 +92,15 @@ struct HddSaveRequest {
     int size;
 };
 
-int xglHddMount(void);
-extern int xglHddActivate(int state);
-extern int xglHddMcUmount(void);
-extern int xglHddMcLoadMount(void);
-extern int xglHddMcLoadCore(void *save);
+int x1_xglHddMount(void);
+extern int x1_xglHddActivate(int state);
+extern int x1_xglHddMcUmount(void);
+extern int x1_xglHddMcLoadMount(void);
+extern int x1_xglHddMcLoadCore(void *save);
 
 /* Functions and data used by other translation units. */
-extern const char hddLoadErrorText[];
-extern const char cd_filename[16];
+extern const char x1_hddLoadErrorText[];
+extern const char x1_cd_filename[16];
 /*
  * The xglHdd layer keeps its own copy of the "hdd0:" device name at
  * main:0x004DC368; the HddTest debug tool has an identical string of its own
@@ -108,14 +108,14 @@ extern const char cd_filename[16];
  * carries an original symbol, so this one is named for the layer that owns
  * it.
  */
-extern char xgl_hdd_device[];
-extern char hdd_mc_path[];
-extern char mount_device[];
-extern int xglHddCheck(void);
-extern int xglHddMcGetFree(void);
-int xglHddMcExist(struct HddExistRequest *request);
-int xglHddMcCreate(struct HddCheckState *state);
-int xglHddMcSave(const struct HddSaveRequest *save);
-extern void xglHddErrorScreen(void);
+extern char x1_xgl_hdd_device[];
+extern char x1_hdd_mc_path[];
+extern char x1_mount_device[];
+extern int x1_xglHddCheck(void);
+extern int x1_xglHddMcGetFree(void);
+int x1_xglHddMcExist(struct HddExistRequest *request);
+int x1_xglHddMcCreate(struct HddCheckState *state);
+int x1_xglHddMcSave(const struct HddSaveRequest *save);
+extern void x1_xglHddErrorScreen(void);
 
 #endif /* INCLUDE_MAIN_XGL_HDD_H */

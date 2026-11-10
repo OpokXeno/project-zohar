@@ -106,14 +106,14 @@ typedef struct FontDrawCursor {
 
 /* A queued draw callback: called with the draw cursor and the argument
  * registered with it. */
-typedef void (*FontExtFunc)(FontDrawCursor *cursor, void *argument);
+typedef void (*FontExtFunc)(FontDrawCursor *x1_cursor, void *argument);
 
-void xglFontPrintExtFunc(int ot, FontExtFunc function, void *argument);
-void xglFontReloadTexture(FontDrawCursor *cursor, int flags);
+void x1_xglFontPrintExtFunc(int ot, FontExtFunc function, void *argument);
+void x1_xglFontReloadTexture(FontDrawCursor *x1_cursor, int flags);
 
-extern void xglFontPrint(int x, int y, int color, const char *text);
-extern void xglFontPrintDirectOT(int ot, const char *text);
-extern void xglFontPrintf(int x, int y, unsigned int color, void *arg);
+extern void x1_xglFontPrint(int x, int y, int color, const char *text);
+extern void x1_xglFontPrintDirectOT(int ot, const char *text);
+extern void x1_xglFontPrintf(int x, int y, unsigned int color, void *arg);
 
 /* The accepted io-domain prototype (include/xeno/io/functions.h, the same
  * spelling as src/io/main-00256190/HddTest.c). The io headers cannot be
@@ -122,17 +122,17 @@ extern void xglFontPrintf(int x, int y, unsigned int color, void *arg);
  * declaration makes the call set $v0, and local-alloc's false-dependency
  * avoidance then keeps the owner pointer out of $v0 (funcObserver:
  * attempt-4d6f277fff4a form 17, implicit, vs attempt-5684d45333e0 form 01). */
-extern void xglFontDebugPrintf(int x, int y, const char *format, ...);
+extern void x1_xglFontDebugPrintf(int x, int y, const char *format, ...);
 
-unsigned int xglFontAscii2Euc(signed char character, signed char **text);
+unsigned int x1_xglFontAscii2Euc(signed char character, signed char **text);
 
 /* Functions and data used by other translation units. */
-int xglFontGetStringWidth(const char *text);
-int xglFontGetSPcodeSize(int code, const unsigned char *text);
-unsigned short xglFontGetFlags(void);
-void xglFontPrintDirect(const char *text);
-void xglFontSetFlags(int flags);
-unsigned int xglFontGetProportionalSize(int code);
-extern int xglFontGetStringWidth2(const char *text, int);
+int x1_xglFontGetStringWidth(const char *text);
+int x1_xglFontGetSPcodeSize(int code, const unsigned char *text);
+unsigned short x1_xglFontGetFlags(void);
+void x1_xglFontPrintDirect(const char *text);
+void x1_xglFontSetFlags(int flags);
+unsigned int x1_xglFontGetProportionalSize(int code);
+extern int x1_xglFontGetStringWidth2(const char *text, int);
 
 #endif /* INCLUDE_MAIN_XGL_FONT_H */

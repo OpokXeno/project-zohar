@@ -5,14 +5,14 @@
 #include "ov02/tsk_umn_object_task_main.h"
 
 /* Functions and data used by other translation units. */
-int UmnManzaiControl(void);
-int UmnManzaiInit(int event_no);
-void tskUmnManzaiWin(UmnObjectTask *task, void *window);
-void UmnProcuratorManzai2(MenuModelUnit *task, void *argument);
-void UmnProcuratorManzai(MenuModelUnit *task, void *argument);
-void UmnProcuratorMail(MenuModelUnit *task, void *argument);
-void UmnProcuratorTop(MenuModelUnit *task, void *argument);
-void UmnProcuratorGoodBy(MenuModelUnit *task, void *argument);
-void UmnProcuratorSet(void);
+int x1_UmnManzaiControl(void);
+int x1_UmnManzaiInit(int event_no);
+void x1_tskUmnManzaiWin(UmnObjectTask *task, void *window);
+void x1_UmnProcuratorManzai2(MenuModelUnit *task, void *argument);
+void x1_UmnProcuratorManzai(MenuModelUnit *task, void *argument);
+void x1_UmnProcuratorMail(MenuModelUnit *task, void *argument);
+void x1_UmnProcuratorTop(MenuModelUnit *task, void *argument);
+void x1_UmnProcuratorGoodBy(MenuModelUnit *task, void *argument);
+void x1_UmnProcuratorSet(void);
 
 #endif /* INCLUDE_OV02_UMN_PROCURATOR_H */

@@ -24,14 +24,14 @@ typedef struct RgAnnounce RgAnnounce;
 #define RG_ANNOUNCE_YOU_LOSE_YOU_WIN 13
 
 /* Functions and data used by other translation units. */
-RgAnnounce *CreateRgAnnounce(void);
-void DisposeRgAnnounce(RgAnnounce *pAnn);
-void RgAnnouncePassTime(RgAnnounce *pAnn, float deltaTime);
-void RgAnnounceDisp(RgAnnounce *pAnn);
-void RgAnnounceDispInit(RgAnnounce *pAnn, int kind);
-void RgAnnounceDispInitTime(RgAnnounce *pAnn, int kind, float duration);
-void RgAnnounceDispOff(RgAnnounce *pAnn);
-void RgAnnounceSetStageClear(RgAnnounce *pAnn, int time, float damage);
-void RgAnnounceSetGameClear(RgAnnounce *pAnn, const unsigned int *auTime, const float *afDamage, unsigned int uStage);
+RgAnnounce *x1_CreateRgAnnounce(void);
+void x1_DisposeRgAnnounce(RgAnnounce *pAnn);
+void x1_RgAnnouncePassTime(RgAnnounce *pAnn, float deltaTime);
+void x1_RgAnnounceDisp(RgAnnounce *pAnn);
+void x1_RgAnnounceDispInit(RgAnnounce *pAnn, int kind);
+void x1_RgAnnounceDispInitTime(RgAnnounce *pAnn, int kind, float duration);
+void x1_RgAnnounceDispOff(RgAnnounce *pAnn);
+void x1_RgAnnounceSetStageClear(RgAnnounce *pAnn, int time, float damage);
+void x1_RgAnnounceSetGameClear(RgAnnounce *pAnn, const unsigned int *auTime, const float *afDamage, unsigned int uStage);
 
 #endif /* INCLUDE_OV12_RG_ANNOUNCE_H */

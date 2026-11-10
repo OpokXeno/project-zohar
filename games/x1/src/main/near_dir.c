@@ -74,52 +74,52 @@ typedef struct PlayerPad {
 } PlayerPad;
 
 /* Raw bytes of the actor table: ACTOR_COUNT records of ACTOR_RECORD_STRIDE bytes. */
-extern u8 actor[ACTOR_COUNT * 0xa70];
+extern u8 x1_actor[ACTOR_COUNT * 0xa70];
 
 /* Tables and entry points defined in other translation units. */
-extern Actor *GameLoopState[64];
+extern Actor *x1_GameLoopState[64];
 
-extern float newsToDirection[16];
+extern float x1_newsToDirection[16];
 
-extern PlayerPad PadData;
-extern float invPi;
-extern float nearDirPi;
-extern float nearDirTwoPi;
-extern float piForDoubledWhole;
+extern PlayerPad x1_PadData;
+extern float x1_invPi;
+extern float x1_nearDirPi;
+extern float x1_nearDirTwoPi;
+extern float x1_piForDoubledWhole;
 
-extern void xglStudioGetCamera(StudioCamera **camera_out, int camera_index);
+extern void x1_xglStudioGetCamera(StudioCamera **camera_out, int camera_index);
 
 /* Defined in play.c. */
-extern void *PLAY_getCurrent(void);
+extern void *x1_PLAY_getCurrent(void);
 
 /* Defined below in this file. */
-extern void SEQ_motion(Actor *actor);
+extern void x1_SEQ_motion(Actor *x1_actor);
 
 /* Defined in Undulate.c. Its query type is local to that file, so the
  * parameter stays opaque here, as it does for UnduGet2. */
-extern void UnduParamInit(void *undulation);
+extern void x1_UnduParamInit(void *undulation);
 
-extern void ACT_updateSequence(Actor *actor);
-extern void ACT_updateNPC(Actor *actor);
-extern void SEQ_setMotion(Actor *actor);
+extern void x1_ACT_updateSequence(Actor *x1_actor);
+extern void x1_ACT_updateNPC(Actor *x1_actor);
+extern void x1_SEQ_setMotion(Actor *x1_actor);
 
-extern void SEQ_setPositionRAND(Actor *actor);
-extern void SEQ_moveNPC_XZ(Actor *actor);
+extern void x1_SEQ_setPositionRAND(Actor *x1_actor);
+extern void x1_SEQ_moveNPC_XZ(Actor *x1_actor);
 /* Defined in Undulate.c. */
-extern float UnduCheck(const Vector4 *position, void *exclude, void *param);
+extern float x1_UnduCheck(const Vector4 *position, void *exclude, void *param);
 
 /* Defined below in this file; forward-declared for the two callers here. */
 static StudioCamera *getCurrentCamera(void);
 
-extern void ACT_updateDefault(Actor *actor);
-extern void xglVectorMulMat(Vector4 *destination, Matrix4 matrix, const Vector4 *vector);
+extern void x1_ACT_updateDefault(Actor *x1_actor);
+extern void x1_xglVectorMulMat(Vector4 *destination, Matrix4 matrix, const Vector4 *vector);
 
-ActSequenceEntry actSequence[64] = {0};
+ActSequenceEntry x1_actSequence[64] = {0};
 
 /* Returns the signed shortest turn from `from` to `to`, in radians. */
-float nearDir(float from, float to) {
+float x1_nearDir(float from, float to) {
     float difference = to - from;
-    float scaled = difference * invPi;
+    float scaled = difference * x1_invPi;
     float magnitude = __builtin_fabsf(scaled);
     int doubled_whole = (int)scaled * 2;
 
@@ -127,21 +127,21 @@ float nearDir(float from, float to) {
         int direction = scaled < 0.0f ? -1 : 1;
         int whole = (int)scaled;
 
-        difference -= (float)whole * nearDirPi;
+        difference -= (float)whole * x1_nearDirPi;
         if (whole & 1)
-            difference += (float)direction * nearDirTwoPi;
+            difference += (float)direction * x1_nearDirTwoPi;
     } else {
-        difference -= (float)doubled_whole * piForDoubledWhole;
+        difference -= (float)doubled_whole * x1_piForDoubledWhole;
     }
 
     return difference;
 }
 
 /* Sets the actor's scale from its scale spline, one frame per call. */
-void SEQ_scaleSPL(Actor *actor) {
+void x1_SEQ_scaleSPL(Actor *x1_actor) {
     /* Same walk as SEQ_rotateSPL below, over the scale track at +0x1b8. */
-    u8 *actor_bytes = (u8 *)actor;
-    ActSequenceEntry *entry = &actSequence[actor_bytes[ACTOR_SLOT_NUMBER_OFFSET]];
+    u8 *actor_bytes = (u8 *)x1_actor;
+    ActSequenceEntry *entry = &x1_actSequence[actor_bytes[ACTOR_SLOT_NUMBER_OFFSET]];
     SequenceState *sequence = &entry->state;
     SplineTrack *track = &entry->scale_channel.spline;
     void *spline = track->spline;
@@ -152,11 +152,11 @@ void SEQ_scaleSPL(Actor *actor) {
         track->frame = 0;
     }
 
-    SPL_getValueXYZ(sample, spline, (float)track->frame);
+    x1_SPL_getValueXYZ(sample, spline, (float)track->frame);
 
-    actor->scale.x = sample[0];
-    actor->scale.y = sample[1];
-    actor->scale.z = sample[2];
+    x1_actor->scale.x = sample[0];
+    x1_actor->scale.y = sample[1];
+    x1_actor->scale.z = sample[2];
 
     track->frame++;
     if (track->last_frame < track->frame)
@@ -164,20 +164,20 @@ void SEQ_scaleSPL(Actor *actor) {
 }
 
 /* Moves the actor's scale toward its goal on each axis, one step per call. */
-void SEQ_scale(Actor *actor) {
-    ActSequenceEntry *sequence = &actSequence[actor->number];
+void x1_SEQ_scale(Actor *x1_actor) {
+    ActSequenceEntry *sequence = &x1_actSequence[x1_actor->number];
     ScaleTrack *track = &sequence->scale_channel.scale;
-    float *start = track->start;
+    float *x1_start = track->x1_start;
     float *goal = track->goal;
     float *step = track->step;
-    Vector4 *scale = &actor->scale;
+    Vector4 *scale = &x1_actor->scale;
     float distance[3];
 
     if ((sequence->state.flags & SEQ_CHANNEL_SCALE_X) == 0) {
         if (sequence->state.state_flags & SEQ_CHANNEL_SCALE_X) {
-            start[0] = scale->x;
+            x1_start[0] = scale->x;
             if (track->duration[0] > 0)
-                step[0] = (goal[0] - start[0]) * (1.0f / track->duration[0]);
+                step[0] = (goal[0] - x1_start[0]) * (1.0f / track->duration[0]);
             sequence->state.flags |= SEQ_CHANNEL_SCALE_X;
             sequence->frame_counter = 0;
         } else {
@@ -187,9 +187,9 @@ void SEQ_scale(Actor *actor) {
     }
     if ((sequence->state.flags & SEQ_CHANNEL_SCALE_Y) == 0) {
         if (sequence->state.state_flags & SEQ_CHANNEL_SCALE_Y) {
-            start[1] = scale->y;
+            x1_start[1] = scale->y;
             if (track->duration[1] > 0)
-                step[1] = (goal[1] - start[1]) * (1.0f / track->duration[1]);
+                step[1] = (goal[1] - x1_start[1]) * (1.0f / track->duration[1]);
             sequence->state.flags |= SEQ_CHANNEL_SCALE_Y;
             sequence->frame_counter = 0;
         } else {
@@ -199,9 +199,9 @@ void SEQ_scale(Actor *actor) {
     }
     if ((sequence->state.flags & SEQ_CHANNEL_SCALE_Z) == 0) {
         if (sequence->state.state_flags & SEQ_CHANNEL_SCALE_Z) {
-            start[2] = scale->z;
+            x1_start[2] = scale->z;
             if (track->duration[2] > 0)
-                step[2] = (goal[2] - start[2]) * (1.0f / track->duration[2]);
+                step[2] = (goal[2] - x1_start[2]) * (1.0f / track->duration[2]);
             sequence->state.flags |= SEQ_CHANNEL_SCALE_Z;
             sequence->frame_counter = 0;
         } else {
@@ -243,12 +243,12 @@ void SEQ_scale(Actor *actor) {
  * Turns the actor's rotation toward its goals, one step per axis per call.
  * Axes flagged in face_flags aim at the target actor instead of the stored goal.
  */
-void SEQ_rotate(Actor *actor) {
-    Vector4 *rotation = &actor->rotation;
-    Vector4 *position = &actor->position;
-    ActSequenceEntry *sequence = &actSequence[actor->number];
+void x1_SEQ_rotate(Actor *x1_actor) {
+    Vector4 *rotation = &x1_actor->rotation;
+    Vector4 *position = &x1_actor->position;
+    ActSequenceEntry *sequence = &x1_actSequence[x1_actor->number];
     RotationTrack *track = &sequence->rotation_channel.rotation;
-    float *start = track->start;
+    float *x1_start = track->x1_start;
     float *goal = track->goal;
     float *step = track->step;
     Actor *target = track->target;
@@ -257,13 +257,13 @@ void SEQ_rotate(Actor *actor) {
     /* Set up each axis on its first frame of motion. */
     if ((sequence->state.flags & SEQ_CHANNEL_ROTATE_X) == 0) {
         if (sequence->state.state_flags & SEQ_CHANNEL_ROTATE_X) {
-            start[0] = rotation->x;
+            x1_start[0] = rotation->x;
             if (track->face_flags & ROTATION_FACE_X)
-                goal[1] = xglAtan2(target->position.y - position->y, target->position.z - position->z);
+                goal[1] = x1_xglAtan2(target->position.y - position->y, target->position.z - position->z);
             if (track->duration[0] > 0) {
                 float inverse = 1.0f / track->duration[0];
 
-                step[0] = nearDir(start[0], goal[0]) * inverse;
+                step[0] = x1_nearDir(x1_start[0], goal[0]) * inverse;
             }
             sequence->state.flags |= SEQ_CHANNEL_ROTATE_X;
             sequence->frame_counter = 0;
@@ -274,13 +274,13 @@ void SEQ_rotate(Actor *actor) {
     }
     if ((sequence->state.flags & SEQ_CHANNEL_ROTATE_Y) == 0) {
         if (sequence->state.state_flags & SEQ_CHANNEL_ROTATE_Y) {
-            start[1] = rotation->y;
+            x1_start[1] = rotation->y;
             if (track->face_flags & ROTATION_FACE_Y)
-                goal[1] = xglAtan2(target->position.x - position->x, target->position.z - position->z);
+                goal[1] = x1_xglAtan2(target->position.x - position->x, target->position.z - position->z);
             if (track->duration[1] > 0) {
                 float inverse = 1.0f / track->duration[1];
 
-                step[1] = nearDir(start[1], goal[1]) * inverse;
+                step[1] = x1_nearDir(x1_start[1], goal[1]) * inverse;
             }
             sequence->state.flags |= SEQ_CHANNEL_ROTATE_Y;
             sequence->frame_counter = 0;
@@ -291,13 +291,13 @@ void SEQ_rotate(Actor *actor) {
     }
     if ((sequence->state.flags & SEQ_CHANNEL_ROTATE_Z) == 0) {
         if (sequence->state.state_flags & SEQ_CHANNEL_ROTATE_Z) {
-            start[2] = rotation->z;
+            x1_start[2] = rotation->z;
             if (track->face_flags & ROTATION_FACE_Z)
-                goal[1] = xglAtan2(target->position.x - position->x, target->position.y - position->y);
+                goal[1] = x1_xglAtan2(target->position.x - position->x, target->position.y - position->y);
             if (track->duration[2] > 0) {
                 float inverse = 1.0f / track->duration[2];
 
-                step[2] = nearDir(start[2], goal[2]) * inverse;
+                step[2] = x1_nearDir(x1_start[2], goal[2]) * inverse;
             }
             sequence->state.flags |= SEQ_CHANNEL_ROTATE_Z;
             sequence->frame_counter = 0;
@@ -310,8 +310,8 @@ void SEQ_rotate(Actor *actor) {
     /* Step each axis that is still moving toward its goal. */
     if (sequence->state.state_flags & SEQ_CHANNEL_ROTATE_X) {
         if (track->face_flags & ROTATION_FACE_X)
-            goal[1] = xglAtan2(target->position.y - position->y, target->position.z - position->z);
-        distance[0] = __builtin_fabsf(nearDir(goal[0], rotation->x));
+            goal[1] = x1_xglAtan2(target->position.y - position->y, target->position.z - position->z);
+        distance[0] = __builtin_fabsf(x1_nearDir(goal[0], rotation->x));
         if (distance[0] <= __builtin_fabsf(step[0])) {
             sequence->state.state_flags &= ~SEQ_CHANNEL_ROTATE_X;
             rotation->x = goal[0];
@@ -323,8 +323,8 @@ void SEQ_rotate(Actor *actor) {
     }
     if (sequence->state.state_flags & SEQ_CHANNEL_ROTATE_Y) {
         if (track->face_flags & ROTATION_FACE_Y)
-            goal[1] = xglAtan2(target->position.x - position->x, target->position.z - position->z);
-        distance[1] = __builtin_fabsf(nearDir(goal[1], rotation->y));
+            goal[1] = x1_xglAtan2(target->position.x - position->x, target->position.z - position->z);
+        distance[1] = __builtin_fabsf(x1_nearDir(goal[1], rotation->y));
         if (distance[1] <= __builtin_fabsf(step[1])) {
             sequence->state.state_flags &= ~SEQ_CHANNEL_ROTATE_Y;
             rotation->y = goal[1];
@@ -336,8 +336,8 @@ void SEQ_rotate(Actor *actor) {
     }
     if (sequence->state.state_flags & SEQ_CHANNEL_ROTATE_Z) {
         if (track->face_flags & ROTATION_FACE_Z)
-            goal[1] = xglAtan2(target->position.x - position->x, target->position.y - position->y);
-        distance[2] = __builtin_fabsf(nearDir(goal[2], rotation->z));
+            goal[1] = x1_xglAtan2(target->position.x - position->x, target->position.y - position->y);
+        distance[2] = __builtin_fabsf(x1_nearDir(goal[2], rotation->z));
         if (distance[2] <= __builtin_fabsf(step[2])) {
             sequence->state.state_flags &= ~SEQ_CHANNEL_ROTATE_Z;
             rotation->z = goal[2];
@@ -350,12 +350,12 @@ void SEQ_rotate(Actor *actor) {
 }
 
 /* Sets the actor's rotation from its rotation spline, converting degrees to radians. */
-void SEQ_rotateSPL(Actor *actor) {
+void x1_SEQ_rotateSPL(Actor *x1_actor) {
     /* Byte +0x80 is the actor's slot number; it selects this actor's 0x260-byte
      * actSequence entry. It is past the recovered head of Actor, so it keeps the
      * byte view. */
-    u8 *actor_bytes = (u8 *)actor;
-    ActSequenceEntry *entry = &actSequence[actor_bytes[ACTOR_SLOT_NUMBER_OFFSET]];
+    u8 *actor_bytes = (u8 *)x1_actor;
+    ActSequenceEntry *entry = &x1_actSequence[actor_bytes[ACTOR_SLOT_NUMBER_OFFSET]];
     SequenceState *sequence = &entry->state;
     /* The sequence entry carries several spline tracks; +0xb8 is the rotation
      * track, as +0x38 is the movement track SEQ_moveSPL below walks and
@@ -369,11 +369,11 @@ void SEQ_rotateSPL(Actor *actor) {
         track->frame = 0;
     }
 
-    SPL_getValueXYZ(sample, spline, (float)track->frame);
+    x1_SPL_getValueXYZ(sample, spline, (float)track->frame);
 
-    actor->rotation.x = sample[0] / 180.0f * 3.1415927f;
-    actor->rotation.y = sample[1] / 180.0f * 3.1415927f;
-    actor->rotation.z = sample[2] / 180.0f * 3.1415927f;
+    x1_actor->rotation.x = sample[0] / 180.0f * 3.1415927f;
+    x1_actor->rotation.y = sample[1] / 180.0f * 3.1415927f;
+    x1_actor->rotation.z = sample[2] / 180.0f * 3.1415927f;
 
     track->frame++;
     if (track->last_frame < track->frame)
@@ -381,12 +381,12 @@ void SEQ_rotateSPL(Actor *actor) {
 }
 
 /* Sets the actor's position from its movement spline, one frame per call. */
-void SEQ_moveSPL(Actor *actor) {
+void x1_SEQ_moveSPL(Actor *x1_actor) {
     /* Byte +0x80 is the actor's slot number; the movement track at +0x38 of the
      * entry is the one Java_xeno_Chr_move fills in before it installs this
      * routine. */
-    u8 *actor_bytes = (u8 *)actor;
-    ActSequenceEntry *entry = &actSequence[actor_bytes[ACTOR_SLOT_NUMBER_OFFSET]];
+    u8 *actor_bytes = (u8 *)x1_actor;
+    ActSequenceEntry *entry = &x1_actSequence[actor_bytes[ACTOR_SLOT_NUMBER_OFFSET]];
     SequenceState *sequence = &entry->state;
     SplineTrack *track = &entry->move_channel.spline;
     void *spline = track->spline;
@@ -397,13 +397,13 @@ void SEQ_moveSPL(Actor *actor) {
         track->frame = 0;
     }
 
-    SPL_getValueXYZ(&sample.x, spline, (float)track->frame);
+    x1_SPL_getValueXYZ(&sample.x, spline, (float)track->frame);
 
     if ((sequence->state_flags & SEQ_CHANNEL_ROTATE_Y) == 0) {
         if (track->flags & 0x10u) {
-            float dx = sample.x - actor->position.x;
-            float dz = sample.z - actor->position.z;
-            actor->rotation.y = xglAtan2(dx, dz);
+            float dx = sample.x - x1_actor->position.x;
+            float dz = sample.z - x1_actor->position.z;
+            x1_actor->rotation.y = x1_xglAtan2(dx, dz);
         }
     }
 
@@ -414,12 +414,12 @@ void SEQ_moveSPL(Actor *actor) {
         Vector4 delta;
         float length;
 
-        Vu0SubVectorXYZ(&delta, &sample, &actor->position);
+        Vu0SubVectorXYZ(&delta, &sample, &x1_actor->position);
 
         /* The original computes the distance and never reads it: `length` is
          * written by the call and dead afterwards. The call is the observable
          * effect, not its result. */
-        xglVectorLength(&length, &delta);
+        x1_xglVectorLength(&length, &delta);
 
         /* The original really does test the flag before setting it - the branch
          * is in its bytes - so this is not a redundant read-modify-write. */
@@ -427,9 +427,9 @@ void SEQ_moveSPL(Actor *actor) {
             *move_flags |= 0x8u;
     }
 
-    actor->position.x = sample.x;
-    actor->position.y = sample.y;
-    actor->position.z = sample.z;
+    x1_actor->position.x = sample.x;
+    x1_actor->position.y = sample.y;
+    x1_actor->position.z = sample.z;
 
     track->frame++;
     if (track->last_frame < track->frame)
@@ -437,12 +437,12 @@ void SEQ_moveSPL(Actor *actor) {
 }
 
 /* Walks the actor toward its move target, turning to face it, until it is within one step. */
-void SEQ_moveChr(Actor *actor) {
-    Vector4 *rotation = &actor->rotation;
-    Vector4 *position = &actor->position;
-    ActSequenceEntry *sequence = &actSequence[actor->number];
+void x1_SEQ_moveChr(Actor *x1_actor) {
+    Vector4 *rotation = &x1_actor->rotation;
+    Vector4 *position = &x1_actor->position;
+    ActSequenceEntry *sequence = &x1_actSequence[x1_actor->number];
     MoveTrack *track = &sequence->move_channel.move;
-    Vector4 *start = &track->start;
+    Vector4 *x1_start = &track->x1_start;
     float *step = &track->target.w;
     Vector4 *target = &track->target_actor->position;
     float yaw;
@@ -451,22 +451,22 @@ void SEQ_moveChr(Actor *actor) {
 
     if ((sequence->state.flags & SEQ_CHANNEL_MOVE) == 0) {
         sequence->state.flags |= SEQ_CHANNEL_MOVE;
-        start->x = position->x;
-        start->y = position->y;
-        start->z = position->z;
+        x1_start->x = position->x;
+        x1_start->y = position->y;
+        x1_start->z = position->z;
         if (track->frames > 0) {
             float inverse = 1.0f / track->frames;
 
-            velocity.x = (target->x - start->x) * inverse;
-            velocity.z = (target->z - start->z) * inverse;
+            velocity.x = (target->x - x1_start->x) * inverse;
+            velocity.z = (target->z - x1_start->z) * inverse;
             velocity.y = 0.0f;
-            xglVectorLength(step, &velocity);
+            x1_xglVectorLength(step, &velocity);
         }
-        xglAtan2(target->x - position->x, target->z - position->z);
+        x1_xglAtan2(target->x - position->x, target->z - position->z);
         sequence->frame_counter = 0;
     }
 
-    yaw = xglAtan2(target->x - position->x, target->z - position->z);
+    yaw = x1_xglAtan2(target->x - position->x, target->z - position->z);
     if ((sequence->state.state_flags & SEQ_CHANNEL_ROTATE_Y) == 0)
         rotation->y = yaw;
 
@@ -479,25 +479,25 @@ void SEQ_moveChr(Actor *actor) {
         if ((sequence->state.state_flags & ~SEQ_CHANNEL_MOTION) == 0)
             sequence->state.state_flags = 0;
     } else {
-        position->x += xglSin(yaw) * *step;
-        position->z += xglCos(yaw) * *step;
+        position->x += x1_xglSin(yaw) * *step;
+        position->z += x1_xglCos(yaw) * *step;
         if ((sequence->state.state_flags & SEQ_CHANNEL_MOTION) == 0) {
-            u32 *move_flags = &actor->animation.slot.flags;
+            u32 *move_flags = &x1_actor->animation.slot.flags;
 
             if ((*move_flags & 0x8) == 0)
                 *move_flags |= 0x8;
             if (*step <= ACTOR_RUN_MOTION_SPEED)
-                ACT_setMotion(actor, 1);
+                x1_ACT_setMotion(x1_actor, 1);
             else
-                ACT_setMotion(actor, 3);
+                x1_ACT_setMotion(x1_actor, 3);
         }
         sequence->frame_counter++;
     }
 }
 
 /* Starts one of four idle motions, chosen at random, on the actor. */
-void SEQ_setMotion(Actor *actor) {
-    ActSequenceEntry *entry = &actSequence[actor->number];
+void x1_SEQ_setMotion(Actor *x1_actor) {
+    ActSequenceEntry *entry = &x1_actSequence[x1_actor->number];
     SequenceState *sequence = &entry->state;
     MotionTrack *track = &entry->motion;
     /* The four idle motion ids SEQ_setMotion picks from. */
@@ -505,7 +505,7 @@ void SEQ_setMotion(Actor *actor) {
     unsigned int variant;
 
     sequence->state_flags |= SEQ_CHANNEL_MOTION;
-    variant = xglSRand() & 3;
+    variant = x1_xglSRand() & 3;
     track->flags = 1;
     track->loop_start = -1;
     track->motion = mtnIDLE[variant];
@@ -515,45 +515,45 @@ void SEQ_setMotion(Actor *actor) {
 }
 
 /* Sets a short random move target that keeps one axis at the actor's current position. */
-void SEQ_setPositionRAND(Actor *actor) {
-    ActSequenceEntry *sequence = &actSequence[actor->number];
+void x1_SEQ_setPositionRAND(Actor *x1_actor) {
+    ActSequenceEntry *sequence = &x1_actSequence[x1_actor->number];
     MoveTrack *track = &sequence->move_channel.move;
     Vector4 *target = &track->target;
 
     track->target.w = 1.0f / 24.0f;
     sequence->state.state_flags |= SEQ_CHANNEL_MOVE;
     track->frames = -1;
-    target->x = (float)(xglSRand() & 7) - 4.0f;
-    target->z = (float)(xglSRand() & 7) - 4.0f;
+    target->x = (float)(x1_xglSRand() & 7) - 4.0f;
+    target->z = (float)(x1_xglSRand() & 7) - 4.0f;
     if (__builtin_fabsf(target->x) < __builtin_fabsf(target->z)) {
         target->x += sequence->anchor.x;
-        target->z = actor->position.z;
+        target->z = x1_actor->position.z;
     } else {
-        target->x = actor->position.x;
+        target->x = x1_actor->position.x;
         target->z += sequence->anchor.z;
     }
 }
 
-void SEQ_setRotY2Player(Actor *actor) {
-    ActSequenceEntry *entry = &actSequence[actor->number];
+void x1_SEQ_setRotY2Player(Actor *x1_actor) {
+    ActSequenceEntry *entry = &x1_actSequence[x1_actor->number];
     SequenceState *sequence = &entry->state;
     RotationTrack *track = &entry->rotation_channel.rotation;
 
-    sequence->handler[1] = (void *)SEQ_rotate;
+    sequence->handler[1] = (void *)x1_SEQ_rotate;
     sequence->state_flags |= SEQ_CHANNEL_ROTATE_Y;
-    track->target = GameLoopState[1];
+    track->target = x1_GameLoopState[1];
     track->duration[1] = 10;
     track->face_flags |= ROTATION_FACE_Y;
-    ACT_setMotion(actor, 7);
+    x1_ACT_setMotion(x1_actor, 7);
 }
 
 /* Walks the NPC toward its target on the XZ plane, turning toward it, one step per call. */
-void SEQ_moveNPC_XZ(Actor *actor) {
-    Vector4 *rotation = &actor->rotation;
-    Vector4 *position = &actor->position;
-    ActSequenceEntry *sequence = &actSequence[actor->number];
+void x1_SEQ_moveNPC_XZ(Actor *x1_actor) {
+    Vector4 *rotation = &x1_actor->rotation;
+    Vector4 *position = &x1_actor->position;
+    ActSequenceEntry *sequence = &x1_actSequence[x1_actor->number];
     MoveTrack *track = &sequence->move_channel.move;
-    Vector4 *start = &track->start;
+    Vector4 *x1_start = &track->x1_start;
     Vector4 *target = &track->target;
     float *step = &track->target.w;
     float yaw;
@@ -562,33 +562,33 @@ void SEQ_moveNPC_XZ(Actor *actor) {
 
     if ((sequence->state.flags & SEQ_CHANNEL_MOVE) == 0) {
         sequence->state.flags |= SEQ_CHANNEL_MOVE;
-        start->x = position->x;
-        start->y = position->y;
-        start->z = position->z;
+        x1_start->x = position->x;
+        x1_start->y = position->y;
+        x1_start->z = position->z;
         if (track->frames > 0) {
             float inverse = 1.0f / track->frames;
 
-            velocity.x = (target->x - start->x) * inverse;
+            velocity.x = (target->x - x1_start->x) * inverse;
             velocity.y = 0.0f;
-            velocity.z = (target->z - start->z) * inverse;
-            xglVectorLength(step, &velocity);
-            xglAtan2(target->x - position->x, target->z - position->z);
+            velocity.z = (target->z - x1_start->z) * inverse;
+            x1_xglVectorLength(step, &velocity);
+            x1_xglAtan2(target->x - position->x, target->z - position->z);
         }
         sequence->frame_counter = 0;
     }
 
-    yaw = xglAtan2(target->x - position->x, target->z - position->z);
+    yaw = x1_xglAtan2(target->x - position->x, target->z - position->z);
     if ((sequence->state.state_flags & SEQ_CHANNEL_ROTATE_Y) == 0)
-        rotation->y += nearDir(rotation->y, yaw) * 0.1f;
+        rotation->y += x1_nearDir(rotation->y, yaw) * 0.1f;
     if ((sequence->state.state_flags & SEQ_CHANNEL_MOTION) == 0) {
-        u32 *move_flags = &actor->animation.slot.flags;
+        u32 *move_flags = &x1_actor->animation.slot.flags;
 
         if ((*move_flags & 0x8) == 0)
             *move_flags |= 0x8;
         if (*step <= ACTOR_RUN_MOTION_SPEED)
-            ACT_setMotion(actor, 2);
+            x1_ACT_setMotion(x1_actor, 2);
         else
-            ACT_setMotion(actor, 4);
+            x1_ACT_setMotion(x1_actor, 4);
     }
 
     delta.x = target->x - position->x;
@@ -600,18 +600,18 @@ void SEQ_moveNPC_XZ(Actor *actor) {
         if ((sequence->state.state_flags & ~SEQ_CHANNEL_MOTION) == 0)
             sequence->state.state_flags = 0;
     }
-    position->x += xglSin(yaw) * *step;
-    position->z += xglCos(yaw) * *step;
+    position->x += x1_xglSin(yaw) * *step;
+    position->z += x1_xglCos(yaw) * *step;
     sequence->frame_counter++;
 }
 
 /* Walks the actor toward its target on the XZ plane, one step per call. */
-void SEQ_moveXZ(Actor *actor) {
-    Vector4 *rotation = &actor->rotation;
-    Vector4 *position = &actor->position;
-    ActSequenceEntry *sequence = &actSequence[actor->number];
+void x1_SEQ_moveXZ(Actor *x1_actor) {
+    Vector4 *rotation = &x1_actor->rotation;
+    Vector4 *position = &x1_actor->position;
+    ActSequenceEntry *sequence = &x1_actSequence[x1_actor->number];
     MoveTrack *track = &sequence->move_channel.move;
-    Vector4 *start = &track->start;
+    Vector4 *x1_start = &track->x1_start;
     Vector4 *target = &track->target;
     float *step = &track->target.w;
     float yaw;
@@ -620,26 +620,26 @@ void SEQ_moveXZ(Actor *actor) {
 
     if ((sequence->state.flags & SEQ_CHANNEL_MOVE) == 0) {
         sequence->state.flags |= SEQ_CHANNEL_MOVE;
-        start->x = position->x;
-        start->y = position->y;
-        start->z = position->z;
+        x1_start->x = position->x;
+        x1_start->y = position->y;
+        x1_start->z = position->z;
         if (track->frames > 0) {
             float inverse = 1.0f / track->frames;
 
-            velocity.x = (target->x - start->x) * inverse;
+            velocity.x = (target->x - x1_start->x) * inverse;
             velocity.y = 0.0f;
-            velocity.z = (target->z - start->z) * inverse;
-            xglVectorLength(step, &velocity);
-            xglAtan2(target->x - position->x, target->z - position->z);
+            velocity.z = (target->z - x1_start->z) * inverse;
+            x1_xglVectorLength(step, &velocity);
+            x1_xglAtan2(target->x - position->x, target->z - position->z);
         }
         sequence->frame_counter = 0;
     }
 
-    yaw = xglAtan2(target->x - position->x, target->z - position->z);
+    yaw = x1_xglAtan2(target->x - position->x, target->z - position->z);
     if ((sequence->state.state_flags & SEQ_CHANNEL_ROTATE_Y) == 0)
-        rotation->y += nearDir(rotation->y, yaw) * 0.1f;
+        rotation->y += x1_nearDir(rotation->y, yaw) * 0.1f;
     if ((sequence->state.state_flags & SEQ_CHANNEL_MOTION) == 0) {
-        u32 *move_flags = &actor->animation.slot.flags;
+        u32 *move_flags = &x1_actor->animation.slot.flags;
 
         if ((*move_flags & 0x8) == 0)
             *move_flags |= 0x8;
@@ -654,16 +654,16 @@ void SEQ_moveXZ(Actor *actor) {
         if ((sequence->state.state_flags & ~SEQ_CHANNEL_MOTION) == 0)
             sequence->state.state_flags = 0;
     }
-    position->x += xglSin(yaw) * *step;
-    position->z += xglCos(yaw) * *step;
+    position->x += x1_xglSin(yaw) * *step;
+    position->z += x1_xglCos(yaw) * *step;
     sequence->frame_counter++;
 }
 
 /* Starts the actor's motion channel on first use, then advances its playback time. */
-void SEQ_motion(Actor *actor) {
-    ActSequenceEntry *sequence = &actSequence[actor->number];
+void x1_SEQ_motion(Actor *x1_actor) {
+    ActSequenceEntry *sequence = &x1_actSequence[x1_actor->number];
     MotionTrack *track = &sequence->motion;
-    ActorAnimationState *animation = &actor->animation;
+    ActorAnimationState *animation = &x1_actor->animation;
     float seconds_per_frame;
     float blend;
     float speed;
@@ -677,7 +677,7 @@ void SEQ_motion(Actor *actor) {
         track->flags |= 0x20000000;
         animation->blendDuration = blend;
         animation->slot.speed = track->speed * seconds_per_frame;
-        ACT_setMotion2(actor, track->motion, track->flags);
+        x1_ACT_setMotion2(x1_actor, track->motion, track->flags);
         if (track->loop_start >= 0) {
             float loop_end = track->loop_end * seconds_per_frame;
             float loop_start = track->loop_start * seconds_per_frame;
@@ -703,8 +703,8 @@ void SEQ_motion(Actor *actor) {
  * Runs the actor's sequence handlers, clears the handlers of finished channels,
  * and follows the ground while ACTOR_FLAG_FOLLOW_GROUND is set.
  */
-void ACT_updateSequence(Actor *actor) {
-    ActSequenceEntry *sequence = &actSequence[actor->number];
+void x1_ACT_updateSequence(Actor *x1_actor) {
+    ActSequenceEntry *sequence = &x1_actSequence[x1_actor->number];
     void **handler = sequence->state.handler;
     int remaining = SEQ_HANDLER_COUNT - 1;
 
@@ -712,7 +712,7 @@ void ACT_updateSequence(Actor *actor) {
         unsigned int address = (unsigned int)*handler++;
 
         if (address >= EE_CODE_ADDRESS_MIN && address < EE_RAM_END && (address & 0x3) == 0)
-            ((void (*)(Actor *))address)(actor);
+            ((void (*)(Actor *))address)(x1_actor);
     } while (--remaining >= 0);
 
     if (sequence->state.flags & SEQ_USE_CHANNEL_MASK) {
@@ -725,31 +725,31 @@ void ACT_updateSequence(Actor *actor) {
         if ((state & SEQ_CHANNEL_MOTION) == 0)
             sequence->state.handler[2] = 0;
         if ((state & sequence->state.channel_mask) == 0)
-            actor->flags &= ~ACTOR_FLAG_SEQUENCE_ACTIVE;
+            x1_actor->flags &= ~ACTOR_FLAG_SEQUENCE_ACTIVE;
     } else if (sequence->state.state_flags == 0) {
         sequence->state.handler[3] = 0;
-        actor->flags &= ~ACTOR_FLAG_SEQUENCE_ACTIVE;
+        x1_actor->flags &= ~ACTOR_FLAG_SEQUENCE_ACTIVE;
         sequence->state.handler[0] = 0;
         sequence->state.handler[1] = 0;
         sequence->state.handler[2] = 0;
         sequence->state.flags = 0;
     }
 
-    if (actor->flags & ACTOR_FLAG_FOLLOW_GROUND) {
-        float height = UnduGet(actor->position.x, actor->position.z);
+    if (x1_actor->flags & ACTOR_FLAG_FOLLOW_GROUND) {
+        float height = x1_UnduGet(x1_actor->position.x, x1_actor->position.z);
 
         if (height != GROUND_HEIGHT_NONE)
-            actor->position.y = height;
+            x1_actor->position.y = height;
     }
-    ACT_updateMotion(actor);
+    x1_ACT_updateMotion(x1_actor);
 }
 
 /*
  * Runs the NPC's sequence handlers, picks its next idle behavior once no channel
  * is active, and derives its velocity from the position change.
  */
-void ACT_updateNPC(Actor *actor) {
-    ActSequenceEntry *sequence = &actSequence[actor->number];
+void x1_ACT_updateNPC(Actor *x1_actor) {
+    ActSequenceEntry *sequence = &x1_actSequence[x1_actor->number];
     int remaining;
     Vector4 moved;
     float value;
@@ -757,80 +757,80 @@ void ACT_updateNPC(Actor *actor) {
     float x;
     float z;
 
-    moved.x = actor->position.x;
-    moved.y = actor->position.y;
-    moved.z = actor->position.z;
+    moved.x = x1_actor->position.x;
+    moved.y = x1_actor->position.y;
+    moved.z = x1_actor->position.z;
 
     for (remaining = 0; remaining < SEQ_HANDLER_COUNT; remaining++) {
         unsigned int address = (unsigned int)sequence->state.handler[remaining];
 
         if (address >= EE_CODE_ADDRESS_MIN && address < EE_RAM_END && (address & 0x3) == 0)
-            ((void (*)(Actor *))address)(actor);
+            ((void (*)(Actor *))address)(x1_actor);
     }
 
     if (sequence->state.state_flags == 0) {
         sequence->state.handler[0] = 0;
         sequence->state.handler[1] = 0;
-        actor->flags &= ~ACTOR_FLAG_SEQUENCE_ACTIVE;
+        x1_actor->flags &= ~ACTOR_FLAG_SEQUENCE_ACTIVE;
         sequence->state.handler[2] = 0;
         sequence->state.flags = 0;
         sequence->state.handler[3] = 0;
         if (sequence->idle_roll == 0) {
-            sequence->state.handler[2] = (void *)SEQ_motion;
-            SEQ_setMotion(actor);
+            sequence->state.handler[2] = (void *)x1_SEQ_motion;
+            x1_SEQ_setMotion(x1_actor);
         } else {
-            SEQ_setPositionRAND(actor);
-            sequence->state.handler[0] = (void *)SEQ_moveNPC_XZ;
+            x1_SEQ_setPositionRAND(x1_actor);
+            sequence->state.handler[0] = (void *)x1_SEQ_moveNPC_XZ;
         }
-        sequence->idle_roll = xglSRand() & 0x3;
+        sequence->idle_roll = x1_xglSRand() & 0x3;
     }
 
-    actor->velocity.x = actor->position.x - moved.x;
-    actor->velocity.y = 0.0f;
-    actor->velocity.z = actor->position.z - moved.z;
-    x = actor->position.x;
-    z = actor->position.z;
-    actor->position.x = moved.x;
-    actor->position.z = moved.z;
+    x1_actor->velocity.x = x1_actor->position.x - moved.x;
+    x1_actor->velocity.y = 0.0f;
+    x1_actor->velocity.z = x1_actor->position.z - moved.z;
+    x = x1_actor->position.x;
+    z = x1_actor->position.z;
+    x1_actor->position.x = moved.x;
+    x1_actor->position.z = moved.z;
     moved.x = x;
     moved.z = z;
     {
-        NearActorSequenceFields *sequence_fields = (void *)actor;
+        NearActorSequenceFields *sequence_fields = (void *)x1_actor;
 
         sequence_fields->undulation_attr_mask = (sequence_fields->undulation_attr_mask & ~0x7) | 0x2;
     }
-    value = UnduCheck(&actor->position, &actor->velocity, &actor->undulation);
+    value = x1_UnduCheck(&x1_actor->position, &x1_actor->velocity, &x1_actor->undulation);
     if (value != GROUND_HEIGHT_NONE)
-        actor->position.y = value;
-    xglVectorLength(&value, &actor->velocity);
+        x1_actor->position.y = value;
+    x1_xglVectorLength(&value, &x1_actor->velocity);
     if (value > 0.0f) {
-        xglVectorLength(&expected, &moved);
-        xglVectorLength(&value, &actor->position);
+        x1_xglVectorLength(&expected, &moved);
+        x1_xglVectorLength(&value, &x1_actor->position);
         if (expected - value != 0.0f) {
             if (sequence->state.state_flags & SEQ_CHANNEL_MOVE)
                 sequence->state.state_flags &= ~SEQ_CHANNEL_MOVE;
         }
     }
-    ACT_updateMotion(actor);
+    x1_ACT_updateMotion(x1_actor);
 }
 
-void ACT_updateDefault(Actor *actor) {
-    if (actor->flags & ACTOR_FLAG_FOLLOW_GROUND)
-        actor->position.y = UnduGet(actor->position.x, actor->position.z);
-    ACT_updateMotion(actor);
+void x1_ACT_updateDefault(Actor *x1_actor) {
+    if (x1_actor->flags & ACTOR_FLAG_FOLLOW_GROUND)
+        x1_actor->position.y = x1_UnduGet(x1_actor->position.x, x1_actor->position.z);
+    x1_ACT_updateMotion(x1_actor);
 }
 
-void ACT_updateRECTRand(Actor *actor) {
-    ACT_updateMotion(actor);
+void x1_ACT_updateRECTRand(Actor *x1_actor) {
+    x1_ACT_updateMotion(x1_actor);
 }
 
 /*
  * Moves the player actor from the pad stick or the d-pad, turns it toward the
  * movement direction, and places it on the undulated ground.
  */
-void ACT_updatePlayer(Actor *actor) {
-    PlayerPad *pad = &PadData;
-    Vector4 *position = &actor->position;
+void x1_ACT_updatePlayer(Actor *x1_actor) {
+    PlayerPad *pad = &x1_PadData;
+    Vector4 *position = &x1_actor->position;
     int moved = 0;
     StudioCamera *camera = getCurrentCamera();
     Vector4 stick;
@@ -845,7 +845,7 @@ void ACT_updatePlayer(Actor *actor) {
             position->z = 0.0f;
         }
         if (pad->pressed & PAD_L1)
-            actor->state84 = (actor->state84 + 1) & 0x1;
+            x1_actor->state84 = (x1_actor->state84 + 1) & 0x1;
     }
     if (pad->pressed & PAD_R1)
         position->y += 0.5f;
@@ -859,7 +859,7 @@ void ACT_updatePlayer(Actor *actor) {
         stick.z = pad->stick_y;
         stick.w = 1.0f;
         moved = 1;
-        xglVectorLength(&speed, &stick);
+        x1_xglVectorLength(&speed, &stick);
         if (!(speed < STICK_RUN_THRESHOLD))
             speed = ACTOR_RUN_SPEED;
         else
@@ -881,10 +881,10 @@ void ACT_updatePlayer(Actor *actor) {
             speed = ACTOR_RUN_SPEED;
         else
             speed = ACTOR_WALK_SPEED;
-        heading = newsToDirection[direction_bits];
-        stick.x = xglSin(heading) * STICK_MAX;
+        heading = x1_newsToDirection[direction_bits];
+        stick.x = x1_xglSin(heading) * STICK_MAX;
         stick.y = 0.0f;
-        stick.z = xglCos(heading) * STICK_MAX;
+        stick.z = x1_xglCos(heading) * STICK_MAX;
         stick.w = 1.0f;
     }
 
@@ -900,39 +900,39 @@ void ACT_updatePlayer(Actor *actor) {
         matrix[3][0] = 0.0f;
         matrix[3][1] = 0.0f;
         matrix[3][2] = 0.0f;
-        xglVectorMulMat(&direction, matrix, &stick);
-        yaw = xglAtan2(direction.x, direction.z);
-        difference = nearDir(actor->rotation.y, yaw);
+        x1_xglVectorMulMat(&direction, matrix, &stick);
+        yaw = x1_xglAtan2(direction.x, direction.z);
+        difference = x1_nearDir(x1_actor->rotation.y, yaw);
         if (0.87266469f < __builtin_fabsf(difference))
             turn = difference * 0.25f;
         else
             turn = difference * 0.125f;
-        actor->rotation.y += turn;
+        x1_actor->rotation.y += turn;
         if (__builtin_fabsf(difference) < 0.174532935f) {
-            position->x += xglSin(actor->rotation.y) * speed;
-            position->z += xglCos(actor->rotation.y) * speed;
+            position->x += x1_xglSin(x1_actor->rotation.y) * speed;
+            position->z += x1_xglCos(x1_actor->rotation.y) * speed;
         } else {
-            position->x += xglSin(yaw) * speed;
-            position->z += xglCos(yaw) * speed;
+            position->x += x1_xglSin(yaw) * speed;
+            position->z += x1_xglCos(yaw) * speed;
         }
         if (!(ACTOR_RUN_MOTION_SPEED < speed))
-            ACT_setMotion(actor, 1);
+            x1_ACT_setMotion(x1_actor, 1);
         else
-            ACT_setMotion(actor, 3);
+            x1_ACT_setMotion(x1_actor, 3);
     } else {
-        ACT_setMotion(actor, 0);
+        x1_ACT_setMotion(x1_actor, 0);
     }
 
-    if (__builtin_fabsf(actor->rotation.y * 0.31830987f) >= 2.0f)
-        actor->rotation.y -= (int)(actor->rotation.y * 0.31830987f) * 3.1415927f;
-    if (actor->state84 == 0)
-        actor->position.y = UnduGet2(&actor->undulation, actor->position.x, actor->position.z);
-    ACT_updateMotion(actor);
+    if (__builtin_fabsf(x1_actor->rotation.y * 0.31830987f) >= 2.0f)
+        x1_actor->rotation.y -= (int)(x1_actor->rotation.y * 0.31830987f) * 3.1415927f;
+    if (x1_actor->state84 == 0)
+        x1_actor->position.y = x1_UnduGet2(&x1_actor->undulation, x1_actor->position.x, x1_actor->position.z);
+    x1_ACT_updateMotion(x1_actor);
 }
 
 /* Clears the flags, the handlers and the cleared-on-init fields of one actor's sequence entry. */
-void ACT_initSequenceAt(Actor *actor) {
-    SequenceState *sequence = &actSequence[actor->number].state;
+void x1_ACT_initSequenceAt(Actor *x1_actor) {
+    SequenceState *sequence = &x1_actSequence[x1_actor->number].state;
 
     sequence->flags = 0;
     sequence->state_flags = 0;
@@ -948,13 +948,13 @@ void ACT_initSequenceAt(Actor *actor) {
 }
 
 /* Resets every sequence entry, then every actor record, to its initial state. */
-void ACT_initSequence(void) {
+void x1_ACT_initSequence(void) {
     ActSequenceEntry *sequence;
     Actor *entry;
     int i;
 
-    entry = (Actor *)actor;
-    sequence = actSequence;
+    entry = (Actor *)x1_actor;
+    sequence = x1_actSequence;
     for (i = 0; i < ACTOR_COUNT; i++) {
         sequence->state.flags = 0;
         sequence->state.state_flags = 0;
@@ -977,11 +977,11 @@ void ACT_initSequence(void) {
         entry->flags = ACTOR_FLAGS_INITIAL;
         entry->signal = 0;
         entry->frame_counter = 0;
-        entry->update = ACT_updateDefault;
+        entry->update = x1_ACT_updateDefault;
         entry->draw = 0;
         sequence_fields->cleared_on_init_words[1] = 0;
         sequence_fields->cleared_on_init_words[0] = 0;
-        UnduParamInit(&entry->undulation);
+        x1_UnduParamInit(&entry->undulation);
         entry->shadow_kind = 1;
         entry->shadowSize = ACTOR_SHADOW_SIZE_DEFAULT;
         /* Records are ACTOR_RECORD_STRIDE bytes apart. Actor is only a partial
@@ -991,11 +991,11 @@ void ACT_initSequence(void) {
 }
 
 /* Clears the java object of `entry`; when it is null, resets the default flags and shadow size of every actor. */
-void ACT_initVMObject(Actor *entry) {
+void x1_ACT_initVMObject(Actor *entry) {
     int i;
 
     if (entry == 0) {
-        entry = (Actor *)actor;
+        entry = (Actor *)x1_actor;
         for (i = 0; i < ACTOR_COUNT; i++) {
             entry->flags = ACTOR_FLAGS_INITIAL;
             entry->shadow_kind = 1;
@@ -1008,23 +1008,23 @@ void ACT_initVMObject(Actor *entry) {
 }
 
 /* Creates an actor and initializes it as a sequence-driven character. */
-Actor *ACT_createChr(int type, int id) {
-    Actor *actor = ACT_create(type, id);
+Actor *x1_ACT_createChr(int type, int id) {
+    Actor *x1_actor = x1_ACT_create(type, id);
 
-    if (actor != 0) {
-        SequenceState *sequence = &actSequence[actor->number].state;
+    if (x1_actor != 0) {
+        SequenceState *sequence = &x1_actSequence[x1_actor->number].state;
 
-        actor->shadow_kind = 1;
-        actor->signal = 0;
-        actor->java_object = 0;
-        actor->flags = ACTOR_FLAGS_INITIAL;
-        actor->update = ACT_updateSequence;
-        actor->frame_counter = 0;
-        actor->scale.x = 1.0f;
-        actor->scale.y = 1.0f;
-        actor->scale.z = 1.0f;
-        actor->scale.w = 1.0f;
-        actor->shadowSize = ACTOR_SHADOW_SIZE_DEFAULT;
+        x1_actor->shadow_kind = 1;
+        x1_actor->signal = 0;
+        x1_actor->java_object = 0;
+        x1_actor->flags = ACTOR_FLAGS_INITIAL;
+        x1_actor->update = x1_ACT_updateSequence;
+        x1_actor->frame_counter = 0;
+        x1_actor->scale.x = 1.0f;
+        x1_actor->scale.y = 1.0f;
+        x1_actor->scale.z = 1.0f;
+        x1_actor->scale.w = 1.0f;
+        x1_actor->shadowSize = ACTOR_SHADOW_SIZE_DEFAULT;
         sequence->flags = 0;
         sequence->state_flags = 0;
         sequence->cleared_on_init = 0;
@@ -1037,22 +1037,22 @@ Actor *ACT_createChr(int type, int id) {
         sequence->handler[2] = 0;
         sequence->handler[3] = 0;
     }
-    return actor;
+    return x1_actor;
 }
 
 /* Creates an actor and initializes it as an NPC that uses ACT_updateNPC. */
-Actor *ACT_createNPC(int type, int id) {
-    Actor *actor = ACT_create(type, id);
+Actor *x1_ACT_createNPC(int type, int id) {
+    Actor *x1_actor = x1_ACT_create(type, id);
 
-    if (actor != 0) {
+    if (x1_actor != 0) {
         SequenceState *sequence;
 
-        UnduParamInit(&actor->undulation);
-        actor->update = ACT_updateNPC;
-        actor->signal = 0;
-        actor->frame_counter = 0;
-        actor->java_object = 0;
-        sequence = &actSequence[actor->number].state;
+        x1_UnduParamInit(&x1_actor->undulation);
+        x1_actor->update = x1_ACT_updateNPC;
+        x1_actor->signal = 0;
+        x1_actor->frame_counter = 0;
+        x1_actor->java_object = 0;
+        sequence = &x1_actSequence[x1_actor->number].state;
         sequence->flags = 0;
         sequence->state_flags = 0;
         sequence->cleared_on_init = 0;
@@ -1065,10 +1065,10 @@ Actor *ACT_createNPC(int type, int id) {
         sequence->handler[2] = 0;
         sequence->handler[3] = 0;
     }
-    return actor;
+    return x1_actor;
 }
 
-void ACT_info(void) {
+void x1_ACT_info(void) {
     int i;
 
     for (i = 0; i < ACTOR_COUNT; i++) {
@@ -1081,7 +1081,7 @@ static StudioCamera *getCurrentCamera(void) {
     int camera_index;
 
     for (camera_index = 0; camera_index < STUDIO_CAMERA_COUNT; camera_index++) {
-        xglStudioGetCamera(&camera, camera_index);
+        x1_xglStudioGetCamera(&camera, camera_index);
         if (camera->active)
             return camera;
     }
@@ -1093,29 +1093,29 @@ static StudioCamera *getCurrentCamera(void) {
  * Updates a motion-pack actor: its frame follows the play time, and its
  * undulation is re-sampled from the linked actor's velocity.
  */
-void ACT_updateMPack(Actor *actor) {
-    Play *play = PLAY_getCurrent();
+void x1_ACT_updateMPack(Actor *x1_actor) {
+    Play *play = x1_PLAY_getCurrent();
     Actor *linked_actor;
 
-    xglMatrixStackUnit();
-    SEQ_motion(actor);
-    ACT_updateMotion(actor);
+    x1_xglMatrixStackUnit();
+    x1_SEQ_motion(x1_actor);
+    x1_ACT_updateMotion(x1_actor);
 
     /* PLAY_setupDefault and PLAY_ctrl establish currentTime at +0x44. */
-    actor->animation.slot.frame = play->currentTime;
+    x1_actor->animation.slot.frame = play->currentTime;
     /* A plain u32 store: the union member form reorders it. */
-    *(u32 *)&actor->undulation = 0;
+    *(u32 *)&x1_actor->undulation = 0;
 
-    linked_actor = actor->jointMatrices;
-    UnduGet2(&actor->undulation, linked_actor->velocity.x, linked_actor->velocity.z);
+    linked_actor = x1_actor->jointMatrices;
+    x1_UnduGet2(&x1_actor->undulation, linked_actor->velocity.x, linked_actor->velocity.z);
 }
 
 /* Resets the state of every actor record for a new scene. */
-void ACT_initScene(void) {
+void x1_ACT_initScene(void) {
     Actor *entry;
     int remaining;
 
-    entry = (Actor *)actor;
+    entry = (Actor *)x1_actor;
     remaining = ACTOR_COUNT - 1;
     do {
         remaining--;
@@ -1129,7 +1129,7 @@ void ACT_initScene(void) {
         entry->position.w = 1.0f;
         entry->velocity.w = 0.0f;
         entry->acceleration.w = 0.0f;
-        UnduParamInit(&entry->undulation);
+        x1_UnduParamInit(&entry->undulation);
         entry = (Actor *)((u8 *)entry + ACTOR_RECORD_STRIDE);
     } while (remaining >= 0);
 }
@@ -1138,11 +1138,11 @@ void ACT_initScene(void) {
  * Converts the hand code into the form ACT_setHumanHand takes. Does nothing when
  * any bit of 0xf000 is set in the actor's inUseId.
  */
-void ACT_setHand(Actor *actor, int hand) {
+void x1_ACT_setHand(Actor *x1_actor, int hand) {
     int category;
     int code;
 
-    if (actor->inUseId & 0xf000) {
+    if (x1_actor->inUseId & 0xf000) {
         return;
     }
 
@@ -1153,33 +1153,33 @@ void ACT_setHand(Actor *actor, int hand) {
     case 0x10: code |= 0x8000; break;
     case 0x20: code = (code << 8) | 0x80; break;
     }
-    ACT_setHumanHand(actor, code);
+    x1_ACT_setHumanHand(x1_actor, code);
 }
 
-void ACT_filterGuno(Actor *actor) {
-    nmlModelSetToumei(1);
-    nmlModelSetZwrite(1);
-    nmlModelSetStencil(1);
-    nmlModelSetFilter(NML_FILTER_GUNO, actor->drawEnv.filter_param[2], actor->drawEnv.filter_param[1]);
-    nmlModelSetTransparency(actor->drawEnv.transparency);
-    nmlModelSetReflTransparency(actor->drawEnv.filter_param[0]);
+void x1_ACT_filterGuno(Actor *x1_actor) {
+    x1_nmlModelSetToumei(1);
+    x1_nmlModelSetZwrite(1);
+    x1_nmlModelSetStencil(1);
+    x1_nmlModelSetFilter(NML_FILTER_GUNO, x1_actor->drawEnv.filter_param[2], x1_actor->drawEnv.filter_param[1]);
+    x1_nmlModelSetTransparency(x1_actor->drawEnv.transparency);
+    x1_nmlModelSetReflTransparency(x1_actor->drawEnv.filter_param[0]);
 }
 
-void ACT_filterStealth(Actor *actor) {
-    nmlModelSetToumei(1);
-    nmlModelSetZwrite(1);
-    nmlModelSetStencil(1);
-    nmlModelSetFilter(NML_FILTER_STEALTH, actor->drawEnv.filter_param[2], actor->drawEnv.filter_param[1]);
-    nmlModelSetTransparency(actor->drawEnv.transparency);
-    nmlModelSetReflTransparency(actor->drawEnv.filter_param[0]);
+void x1_ACT_filterStealth(Actor *x1_actor) {
+    x1_nmlModelSetToumei(1);
+    x1_nmlModelSetZwrite(1);
+    x1_nmlModelSetStencil(1);
+    x1_nmlModelSetFilter(NML_FILTER_STEALTH, x1_actor->drawEnv.filter_param[2], x1_actor->drawEnv.filter_param[1]);
+    x1_nmlModelSetTransparency(x1_actor->drawEnv.transparency);
+    x1_nmlModelSetReflTransparency(x1_actor->drawEnv.filter_param[0]);
 }
 
 /* Defined here, not with the data above: moving it before the functions that use it changes the original code or data
  * order. */
-float invPi = 0.31830987334251404f;
+float x1_invPi = 0.31830987334251404f;
 
-float nearDirPi = 3.1415927410125732f;
+float x1_nearDirPi = 3.1415927410125732f;
 
-float nearDirTwoPi = 6.2831854820251465f;
+float x1_nearDirTwoPi = 6.2831854820251465f;
 
-float piForDoubledWhole = 3.1415927410125732f;
+float x1_piForDoubledWhole = 3.1415927410125732f;

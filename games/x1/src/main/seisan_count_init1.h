@@ -77,7 +77,7 @@ typedef struct SeisanCountData {
     unsigned int state;           /* +0x00: selected by subSeisanMain */
     SeisanCountTarget targets[3]; /* +0x04: three 32-byte snapshots */
     unsigned char unmodeled_64[4];
-    long countedMoney; /* +0x68: ld/sd in SeisanCountMain */
+    x1_s64 countedMoney; /* +0x68: ld/sd in SeisanCountMain */
     int nextExp[12];   /* +0x70: character 1..12's next_exp, set by SeisanCountInit1 */
     unsigned char unmodeled_A0[0x10];
 } SeisanCountData;
@@ -305,63 +305,63 @@ typedef union SeisanGlyphText {
  *   partySize (+6): incremented by SeisanInit for each party slot with a
  *       character.
  */
-extern SeisanControlState *SeisanWork;
+extern SeisanControlState *x1_SeisanWork;
 
 extern SeisanCountData SeisanCN;
-extern SeisanResultData *SeisanResult;
-extern const SeisanRibbonData seisanRibbonTable;
-extern XglTaskScheduler *SeisanBgTask;
-extern XglTaskScheduler *SeisanTask;
+extern SeisanResultData *x1_SeisanResult;
+extern const SeisanRibbonData x1_seisanRibbonTable;
+extern XglTaskScheduler *x1_SeisanBgTask;
+extern XglTaskScheduler *x1_SeisanTask;
 
-extern SeisanFadeData *SeisanFade;
-extern SeisanItemEntry *SeisanItemBox;
+extern SeisanFadeData *x1_SeisanFade;
+extern SeisanItemEntry *x1_SeisanItemBox;
 extern const char *msg00_2_0036DAD0[];
 extern const unsigned short *msg_number[10];
-extern const SeisanLabelBytes seisanOrdinalPrefixText[];
-extern const SeisanLabelBytes seisanQuantityMarkText[];
-extern SeisanMoneyData *SeisanMg;
+extern const SeisanLabelBytes x1_seisanOrdinalPrefixText[];
+extern const SeisanLabelBytes x1_seisanQuantityMarkText[];
+extern SeisanMoneyData *x1_SeisanMg;
 extern const char *msg00_0_0036DAB8[3];
-extern const char combatantTitleText[];
+extern const char x1_combatantTitleText[];
 extern const char *msg00_3_0036DAD8[];
 extern const char *msg01_4_0036DAE8[];
-extern SeisanRenderPrefix sRender;
-extern unsigned int GameLoopState[];
-extern const SeisanItemCategoryTable seisanItemCategoryTable[];
+extern SeisanRenderPrefix x1_sRender;
+extern unsigned int x1_GameLoopState[];
+extern const SeisanItemCategoryTable x1_seisanItemCategoryTable[];
 
-void tskTskMain2(TskObject *task);
-int subSeisanHissatuCheck00(SeisanControlState *seisanWork);
-int subSeisanHissatuCheck01(void);
-void subSeisanMain(void);
-extern SeisanCharRecord *func_A19210(int chrNo);
-extern SeisanUnitRecord *func_A191C0(int chrNo);
-extern void endPrintDirectRibbon(SeisanRibbonData *ribbon);
+void x1_tskTskMain2(TskObject *task);
+int x1_subSeisanHissatuCheck00(SeisanControlState *seisanWork);
+int x1_subSeisanHissatuCheck01(void);
+void x1_subSeisanMain(void);
+extern SeisanCharRecord *x1_dataPlChaGet(int chrNo);
+extern SeisanUnitRecord *x1_dataUnitOrgGet(int chrNo);
+extern void x1_endPrintDirectRibbon(SeisanRibbonData *ribbon);
 
-extern int MenuLoadSync(void);
-extern void MenuBgTaskMain(void);
-void SeisanFadeMain(void);
-extern void MoveSlide(short *current, short *target, float rate);
-extern void eSpriteSet(void *sprite, short spriteId);
-extern void eSpriteMain(void *sprite);
-extern void MenuBgTaskBreak(void);
-void SeisanCountMain(int mode);
-extern unsigned int func_A22908(void);
-extern void PartyTimeDispChange(XglClock *clock);
+extern int x1_MenuLoadSync(void);
+extern void x1_MenuBgTaskMain(void);
+void x1_SeisanFadeMain(void);
+extern void x1_MoveSlide(short *current, short *target, float rate);
+extern void x1_eSpriteSet(void *sprite, short spriteId);
+extern void x1_eSpriteMain(void *sprite);
+extern void x1_MenuBgTaskBreak(void);
+void x1_SeisanCountMain(int mode);
+extern unsigned int x1_battleTimeGet(void);
+extern void x1_PartyTimeDispChange(XglClock *clock);
 /* SeisanInit allocates these objects consecutively after xglTaskInitial. */
 /* SQ masks the low four address bits. The containing storage block is aligned
  * explicitly before typed access; SeisanWork retains the control-byte address. */
-const struct BattleExperienceAndParameters *func_A19338(int tableId);
+const struct BattleExperienceAndParameters *x1_dataExpTblGet(int tableId);
 
-extern void endSpriteSet(void *sprite, int flags);
-extern MenuTextEntry *func_A2C7D8(int abilityId);
-extern void *MenuWorkEndGet(void);
-extern unsigned char *MenuBgTaskInit(void *work, int cameraId);
-extern void *xglTaskInitial(void *pool, int capacity, int flags);
-extern void func_A17C08(SeisanResultData *result);
-extern SeisanMoneyData *func_00A0F110(void);
-extern void MenuLoadInit(void);
-extern void MenuFontLoad(int font, int option);
-extern int WindowTexLoad(unsigned char *buffer, unsigned int request);
-extern void GameResourcePreLoad(int state);
-extern void MenuWorkEndCheck(void *workEnd);
+extern void x1_endSpriteSet(void *sprite, int flags);
+extern MenuTextEntry *x1_dataSpcNameGet(int abilityId);
+extern void *x1_MenuWorkEndGet(void);
+extern unsigned char *x1_MenuBgTaskInit(void *work, int cameraId);
+extern void *x1_xglTaskInitial(void *pool, int capacity, int flags);
+extern void x1_calcResult(SeisanResultData *result);
+extern SeisanMoneyData *x1_monsGainPtrGet(void);
+extern void x1_MenuLoadInit(void);
+extern void x1_MenuFontLoad(int font, int option);
+extern int x1_WindowTexLoad(unsigned char *buffer, unsigned int request);
+extern void x1_GameResourcePreLoad(int state);
+extern void x1_MenuWorkEndCheck(void *workEnd);
 
 #endif /* SRC_MAIN_SEISAN_COUNT_INIT1_H */

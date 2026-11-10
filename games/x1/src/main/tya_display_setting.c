@@ -6,7 +6,7 @@
 
 #define PLAY_RESET_SOUND_EFFECT()                                                                                      \
     do {                                                                                                               \
-        xglSoundEffectNormalDirect(1);                                                                                 \
+        x1_xglSoundEffectNormalDirect(1);                                                                                 \
     } while (0)
 
 /* Display adjustment screen: each step moves the picture by one scanline
@@ -67,14 +67,14 @@ typedef struct {
     GifAdCommand finish;
 } FlushEnvironmentPacket;
 
-extern DrawImageRenderState sRender;
+extern DrawImageRenderState x1_sRender;
 
 extern void sceVif1PkCnt(XglPacket *packet, int count);
 extern void sceVif1PkAddDataN(XglPacket *packet, const void *data, int count);
 
-const char displaySettingImagePath[24] = "data\\yajima\\mnt_set.jpg";
+const char x1_displaySettingImagePath[24] = "data\\yajima\\mnt_set.jpg";
 
-const char displayHalfwordFormat[20] = "%04x %04x\n%04x %04x";
+const char x1_displayHalfwordFormat[20] = "%04x %04x\n%04x %04x";
 
 static TestEnvironmentPacket TestEnv_0_0036ABC0 = {
     .dma_tag = 0,
@@ -107,8 +107,8 @@ static FlushEnvironmentPacket FlushEnv_2_0036AC40 = {
 static void DrawImage(u8 *framebuffer) {
     XglPacket *packet;
 
-    packet = xglPacketGetCurrent();
-    TestEnv_0_0036ABC0.set_pmode.data.value = ((u64)sRender.buffer_select << 0x25) | ((u64)0x8000 << 0x24);
+    packet = x1_xglPacketGetCurrent();
+    TestEnv_0_0036ABC0.set_pmode.data.value = ((u64)x1_sRender.buffer_select << 0x25) | ((u64)0x8000 << 0x24);
     sceVif1PkCnt(packet, 0);
     sceVif1PkAddDataN(packet, &TestEnv_0_0036ABC0, 0x18);
     sceVif1PkRef(packet, &TransEnv_1_0036AC20, 2, 0, 0, 0);
@@ -123,25 +123,25 @@ static void DrawImage(u8 *framebuffer) {
  * any other value is a framebuffer: the test image is decoded into it and the pad
  * moves the offsets until CIRCLE or CROSS is pressed.
  */
-void tyaDisplaySetting(u8 *framebuffer_or_mode) {
+void x1_tyaDisplaySetting(u8 *framebuffer_or_mode) {
     short saved_x;
     short saved_y;
     GsDispEnvDisplayView environment;
 
     sceGsSetDefDispEnv(&environment, 0, TYA_DISPLAY_WIDTH, TYA_DISPLAY_HEIGHT, 0, 0);
-    saved_x = ((TyaSaveDataRecord *)SaveData)->horizontal_display_offset;
-    saved_y = ((TyaSaveDataRecord *)SaveData)->vertical_display_offset;
+    saved_x = ((TyaSaveDataRecord *)x1_SaveData)->horizontal_display_offset;
+    saved_y = ((TyaSaveDataRecord *)x1_SaveData)->vertical_display_offset;
 
     if (framebuffer_or_mode == (u8 *)0) {
-        DispEnv.display.dx = environment.display.dx + saved_x * TYA_DISPLAY_HORIZONTAL_STEP;
-        DispEnv.display.dy = environment.display.dy + saved_y;
+        x1_DispEnv.display.dx = environment.display.dx + saved_x * TYA_DISPLAY_HORIZONTAL_STEP;
+        x1_DispEnv.display.dy = environment.display.dy + saved_y;
         return;
     }
     if (framebuffer_or_mode == (u8 *)1) {
-        ((TyaSaveDataRecord *)SaveData)->horizontal_display_offset = 0;
-        DispEnv.display.dx = environment.display.dx;
-        DispEnv.display.dy = environment.display.dy;
-        ((TyaSaveDataRecord *)SaveData)->vertical_display_offset = 0;
+        ((TyaSaveDataRecord *)x1_SaveData)->horizontal_display_offset = 0;
+        x1_DispEnv.display.dx = environment.display.dx;
+        x1_DispEnv.display.dy = environment.display.dy;
+        ((TyaSaveDataRecord *)x1_SaveData)->vertical_display_offset = 0;
         return;
     }
 
@@ -151,14 +151,14 @@ void tyaDisplaySetting(u8 *framebuffer_or_mode) {
 
         /* The JPEG is read into a scratch area 1 MiB past the framebuffer, then decoded into it. */
         image_source = framebuffer_or_mode + 0x100000;
-        xglCdReadFile(displaySettingImagePath, image_source, 0, 1);
+        x1_xglCdReadFile(x1_displaySettingImagePath, image_source, 0, 1);
         {
             TyaJpegRequest jpeg_request;
 
             memset(&jpeg_request, 0, sizeof(jpeg_request));
             jpeg_request.source = image_source;
             jpeg_request.destination = framebuffer;
-            xglJpegDecode(&jpeg_request);
+            x1_xglJpegDecode(&jpeg_request);
         }
         {
             short horizontal;
@@ -167,13 +167,13 @@ void tyaDisplaySetting(u8 *framebuffer_or_mode) {
 
             /* Adjust loop: redraw each frame until CIRCLE (confirm) or CROSS (cancel) is pressed. */
             for (;;) {
-                horizontal = ((TyaSaveDataRecord *)SaveData)->horizontal_display_offset;
-                vertical = ((TyaSaveDataRecord *)SaveData)->vertical_display_offset;
-                directions = PadData.mappedRepeat;
+                horizontal = ((TyaSaveDataRecord *)x1_SaveData)->horizontal_display_offset;
+                vertical = ((TyaSaveDataRecord *)x1_SaveData)->vertical_display_offset;
+                directions = x1_PadData.mappedRepeat;
 
                 if (directions & TYA_PAD_ANY_DIRECTION) {
-                    xglSoundEffectNormalDirect(SE_CURSOR);
-                    directions = PadData.mappedRepeat;
+                    x1_xglSoundEffectNormalDirect(SE_CURSOR);
+                    directions = x1_PadData.mappedRepeat;
                 }
                 if (directions & PAD_RIGHT) {
                     horizontal++;
@@ -190,10 +190,10 @@ void tyaDisplaySetting(u8 *framebuffer_or_mode) {
 
                 {
                     /* The halfword event snapshot is refreshed after the sound call. */
-                    int input_event = PadData.half_2a;
+                    int input_event = x1_PadData.half_2a;
                     if (input_event & PAD_SQUARE) {
                         PLAY_RESET_SOUND_EFFECT();
-                        input_event = PadData.half_2a;
+                        input_event = x1_PadData.half_2a;
                         horizontal = 0;
                         vertical = 0;
                     }
@@ -215,22 +215,22 @@ void tyaDisplaySetting(u8 *framebuffer_or_mode) {
                             vertical = TYA_DISPLAY_OFFSET_LIMIT;
                         }
 
-                        ((TyaSaveDataRecord *)SaveData)->horizontal_display_offset = horizontal;
-                        DispEnv.display.dx = environment.display.dx + horizontal * TYA_DISPLAY_HORIZONTAL_STEP;
-                        DispEnv.display.dy = environment.display.dy + vertical;
-                        ((TyaSaveDataRecord *)SaveData)->vertical_display_offset = vertical;
+                        ((TyaSaveDataRecord *)x1_SaveData)->horizontal_display_offset = horizontal;
+                        x1_DispEnv.display.dx = environment.display.dx + horizontal * TYA_DISPLAY_HORIZONTAL_STEP;
+                        x1_DispEnv.display.dy = environment.display.dy + vertical;
+                        ((TyaSaveDataRecord *)x1_SaveData)->vertical_display_offset = vertical;
 
                         /* CIRCLE plays the decide sound and CROSS the cancel sound; both leave the loop. */
                         if (input_event & PAD_CIRCLE) {
-                            xglSoundEffectNormalDirect(SE_DECIDE);
+                            x1_xglSoundEffectNormalDirect(SE_DECIDE);
                         } else if (input_event & PAD_CROSS) {
-                            xglSoundEffectNormalDirect(SE_CANCEL);
+                            x1_xglSoundEffectNormalDirect(SE_CANCEL);
                         } else {
-                            xglFontDebugPrintf(8, 8, displayHalfwordFormat, DispEnv.display.dx, DispEnv.display.dy,
-                                               ((TyaSaveDataRecord *)SaveData)->horizontal_display_offset,
-                                               ((TyaSaveDataRecord *)SaveData)->vertical_display_offset);
+                            x1_xglFontDebugPrintf(8, 8, x1_displayHalfwordFormat, x1_DispEnv.display.dx, x1_DispEnv.display.dy,
+                                               ((TyaSaveDataRecord *)x1_SaveData)->horizontal_display_offset,
+                                               ((TyaSaveDataRecord *)x1_SaveData)->vertical_display_offset);
                             DrawImage(framebuffer);
-                            xglSleep();
+                            x1_xglSleep();
                             continue;
                         }
                         break;
@@ -239,5 +239,5 @@ void tyaDisplaySetting(u8 *framebuffer_or_mode) {
             }
         }
     }
-    xglSleep();
+    x1_xglSleep();
 }

@@ -436,13 +436,13 @@ typedef struct EXM_WindState {
 } EXM_WindState;
 
 /* Functions and data used by other translation units. */
-void EXM_StepShakeWind(void);
-void EXM_InitWind(void);
-void EXM_ResetWind(void);
-void EXM_ClearWindStruct(void);
-void EXM_SetShakePower(float power);
-void EXM_SetShakeTime(float time);
-void EXM_SetDirectionalWind(Vector4 *direction);
-void EXM_SetPointWind(Vector4 *point);
+void x1_EXM_StepShakeWind(void);
+void x1_EXM_InitWind(void);
+void x1_EXM_ResetWind(void);
+void x1_EXM_ClearWindStruct(void);
+void x1_EXM_SetShakePower(float power);
+void x1_EXM_SetShakeTime(float time);
+void x1_EXM_SetDirectionalWind(Vector4 *direction);
+void x1_EXM_SetPointWind(Vector4 *point);
 
 #endif /* INCLUDE_MAIN_EXM_2_H */

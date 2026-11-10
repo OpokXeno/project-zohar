@@ -19,18 +19,18 @@ typedef struct SceneType SceneType;
 
 typedef struct SceneStringStorage SceneStringStorage;
 
-extern const char scene_constructor_format[];
-extern const char scene_message_field_name[];
-extern const char scene_init_name[];
-extern const char scene_window_class_name[];
-extern const char scene_cleanup_name[];
-extern const char scene_void_signature[];
+extern const char x1_scene_constructor_format[];
+extern const char x1_scene_message_field_name[];
+extern const char x1_scene_init_name[];
+extern const char x1_scene_window_class_name[];
+extern const char x1_scene_cleanup_name[];
+extern const char x1_scene_void_signature[];
 
-extern JavaField *lookupClassField(void *class_object, void *name, int flags);
-extern JavaClass *getClassFromSignature(const char *signature, void *class_loader);
+extern JavaField *x1_lookupClassField(void *class_object, void *name, int flags);
+extern JavaClass *x1_getClassFromSignature(const char *signature, void *class_loader);
 
-extern JavaClass *loadClass(SceneString *name, int initialize);
-extern void TWIN_initScene(TComponent *window);
+extern JavaClass *x1_loadClass(SceneString *name, int initialize);
+extern void x1_TWIN_initScene(TComponent *window);
 
 /*
  * Return-type caveat (independent review 2026-09-10): `long` is a proven
@@ -44,12 +44,12 @@ extern void TWIN_initScene(TComponent *window);
  * int/long are indistinguishable (upper already zero). No cleaner pure-C
  * hypothesis exists in evidence.
  */
-long SCENE_dispose(SceneObject scene_object);
+x1_s64 x1_SCENE_dispose(SceneObject scene_object);
 
 /* The observed third argument is either a loaded signature string or a cached type. */
-extern JavaMethod *findMethod(JavaClass *clazz, SceneString *name, void *signature_or_type);
+extern JavaMethod *x1_findMethod(JavaClass *clazz, SceneString *name, void *signature_or_type);
 
 /* canon: config/header-canon.json chose src/core/main-0025a6d8/private.h over 1 other accepted spelling */
-extern void JNI_initThread(SceneVm *vm);
+extern void x1_JNI_initThread(SceneVm *vm);
 
 #endif /* SRC_MAIN_SCENE_1_H */

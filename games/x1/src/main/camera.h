@@ -274,7 +274,7 @@ typedef struct CameraVector3 {
     float z;
 } CameraVector3;
 
-extern void SPL_init(CameraSpline *spline, unsigned int weight_mode, const float *samples, unsigned int sample_count,
+extern void x1_SPL_init(CameraSpline *spline, unsigned int weight_mode, const float *samples, unsigned int sample_count,
                      unsigned int component_count);
 
 /*

@@ -16,7 +16,7 @@ typedef struct ActInfoPad {
     u16 half_2c;
 } ActInfoPad;
 
-extern ActInfoPad PadData;
+extern ActInfoPad x1_PadData;
 
 extern void *memset(void *destination, int value, unsigned int count);
 
@@ -25,13 +25,13 @@ extern void *memset(void *destination, int value, unsigned int count);
  * address; a direct call changes the linked image's symbol table.
  */
 extern void ACT_info_00306090(void);
-extern void LOOK_target_doit(void);
+extern void x1_LOOK_target_doit(void);
 
-extern void ACT_updateMotionPause(Actor *actor);
+extern void x1_ACT_updateMotionPause(Actor *x1_actor);
 
-extern void UnduParamInit(void *param);
-extern void EXM_InitMovedHair(Actor *actor);
-extern void DB_params(const char *params);
+extern void x1_UnduParamInit(void *param);
+extern void x1_EXM_InitMovedHair(Actor *x1_actor);
+extern void x1_DB_params(const char *params);
 static RsrcManager *actMatrixHeap = 0;
 
 static RsrcManager matrixHeap;
@@ -60,33 +60,33 @@ static ActInfoState actInfo;
  * stay string literals in the code because they live in .sdata).
  */
 /* Text: {effect 2}{effect params} */
-const char actorEffectControl[16] = "\r\002\016\002\002";
+const char x1_actorEffectControl[16] = "\r\002\016\002\002";
 
-const char actorIndexFormat[] = "ACT[%02x] %04x";
+const char x1_actorIndexFormat[] = "ACT[%02x] %04x";
 
-const char actorFlagsFormat[] = "FLAGS %08x";
+const char x1_actorFlagsFormat[] = "FLAGS %08x";
 
-const char actorPosRotLabel[] = "     POS      ROT";
+const char x1_actorPosRotLabel[] = "     POS      ROT";
 
-const char actorPositionValueFormat[] = "%8.3f %8.3f";
+const char x1_actorPositionValueFormat[] = "%8.3f %8.3f";
 
-const char actorSclLabel[] = "     SCL";
+const char x1_actorSclLabel[] = "     SCL";
 
-const char actorMotionNumberFormat[] = "NO    %4d";
+const char x1_actorMotionNumberFormat[] = "NO    %4d";
 
-const char actorSpeedFormat[] = "SPEED %8.3f";
+const char x1_actorSpeedFormat[] = "SPEED %8.3f";
 
-const char actorResourceFormat[] = "RSRC[%d] %p";
+const char x1_actorResourceFormat[] = "RSRC[%d] %p";
 
-const char modelPartCountFormat[] = "numParts %d";
+const char x1_modelPartCountFormat[] = "numParts %d";
 
-const char actorMinMaxLabel[] = "     MIN      MAX";
+const char x1_actorMinMaxLabel[] = "     MIN      MAX";
 
-const char actorCenterLabel[] = "  CENTER";
+const char x1_actorCenterLabel[] = "  CENTER";
 
-const char actorParentFormat[] = "PARENT %d";
+const char x1_actorParentFormat[] = "PARENT %d";
 
-const char actorChildFormat[] = "CHILD[%d] %d";
+const char x1_actorChildFormat[] = "CHILD[%d] %d";
 
 /*
  * Allocates the joint matrices, the previous joint matrices and, for kind 1
@@ -94,7 +94,7 @@ const char actorChildFormat[] = "CHILD[%d] %d";
  * matrixCount (1 without a move). Returns the count, or -1 when the matrix
  * heap is not set up.
  */
-int ACT_allocMatrix(Actor *self, int count) {
+int x1_ACT_allocMatrix(Actor *self, int count) {
     unsigned char *block;
     int extra;
     ActMove *move;
@@ -114,7 +114,7 @@ int ACT_allocMatrix(Actor *self, int count) {
         if (self->kind == 1) {
             extra = count * ACT_MATRIX_SIZE;
         }
-        block = RSRC_alloc(actMatrixHeap, count * (2 * ACT_MATRIX_SIZE) + extra, (int)self);
+        block = x1_RSRC_alloc(actMatrixHeap, count * (2 * ACT_MATRIX_SIZE) + extra, (int)self);
         if (block != 0) {
             self->jointMatrices = block;
             self->previousJointMatrices = block + count * ACT_MATRIX_SIZE;
@@ -124,15 +124,15 @@ int ACT_allocMatrix(Actor *self, int count) {
                 self->valueRecords = block + count * 32;
                 memset(block, 0, count * ACT_MATRIX_SIZE);
             }
-            ACT_resetMatrix(self);
+            x1_ACT_resetMatrix(self);
         }
     }
     return count;
 }
 
 /* Allocates blockCount 64-byte blocks from the actor matrix heap under tag. */
-void *ACT_allocBlock(int tag, int blockCount) {
-    return RSRC_alloc(actMatrixHeap, blockCount << 6, tag);
+void *x1_ACT_allocBlock(int tag, int blockCount) {
+    return x1_RSRC_alloc(actMatrixHeap, blockCount << 6, tag);
 }
 
 /*
@@ -140,7 +140,7 @@ void *ACT_allocBlock(int tag, int blockCount) {
  * use through actMatrixHeap: a resource arena over actMatrix with its own
  * table of ACT_MATRIX_HEAP_MAX items, which it clears.
  */
-void ACT_matrixInit(void) {
+void x1_ACT_matrixInit(void) {
     matrixHeap.heap_bound = ACT_MATRIX_HEAP_BOUND;
     matrixHeap.item_capacity = ACT_MATRIX_HEAP_MAX;
     matrixHeap.item_count = 0;
@@ -155,7 +155,7 @@ void ACT_matrixInit(void) {
  * Sets up the matrix heap, then resets every actor entry to its initial state
  * and initializes the wind.
  */
-void ACT_init(void) {
+void x1_ACT_init(void) {
     Actor *self;
     int index;
     int count;
@@ -164,9 +164,9 @@ void ACT_init(void) {
     Actor **child;
     float (*quad)[4];
 
-    ACT_matrixInit();
+    x1_ACT_matrixInit();
     for (index = 0; index < ACTOR_COUNT; index++) {
-        self = &actor[index];
+        self = &x1_actor[index];
         self->flags = ACTOR_FLAGS_INITIAL;
         self->drawEnv.pixelAlpha = ACTOR_PIXEL_ALPHA_DEFAULT;
         self->state84 = 0;
@@ -224,7 +224,7 @@ void ACT_init(void) {
             child -= 1;
         } while (count >= 0);
         /* Reset the undulation and look-at state. */
-        UnduParamInit(&self->undulation);
+        x1_UnduParamInit(&self->undulation);
         self->windowId = 0;
         self->look_eye_control = 0;
         self->look_mode = 1;
@@ -236,10 +236,10 @@ void ACT_init(void) {
         self->look_eye_speed = 1.0f;
         self->shadowClipScale = 1.0f;
         self->mapShadowPartCount = 0;
-        EXM_InitMovedHair(self);
+        x1_EXM_InitMovedHair(self);
         self->statea60 = 0;
     }
-    EXM_InitWind();
+    x1_EXM_InitWind();
 }
 
 /*
@@ -247,21 +247,21 @@ void ACT_init(void) {
  * first free entry and -2 the last free one. Returns the entry, or 0 when no
  * entry is available.
  */
-Actor *ACT_create(int slot, int id) {
+Actor *x1_ACT_create(int slot, int id) {
     Actor *self;
     int index;
 
     if (slot < 0) {
         if (slot == -1) {
             for (index = 0; index < ACTOR_COUNT; index++) {
-                if (actor[index].inUseId == 0) {
+                if (x1_actor[index].inUseId == 0) {
                     slot = index;
                     break;
                 }
             }
         } else if (slot == -2) {
             for (index = ACTOR_COUNT - 1; index >= 0; index--) {
-                if (actor[index].inUseId == 0) {
+                if (x1_actor[index].inUseId == 0) {
                     slot = index;
                     break;
                 }
@@ -274,7 +274,7 @@ Actor *ACT_create(int slot, int id) {
     if ((unsigned int)slot >= ACTOR_COUNT) {
         return 0;
     }
-    self = &actor[slot];
+    self = &x1_actor[slot];
     self->kind = id >> 16;
     self->flags = ACTOR_FLAGS_INITIAL;
     self->number = slot;
@@ -296,7 +296,7 @@ Actor *ACT_create(int slot, int id) {
     self->talk_message = 0;
     self->body_radius = ACTOR_BODY_RADIUS_DEFAULT;
     self->touch_message = 0;
-    EXM_InitMovedHair(self);
+    x1_EXM_InitMovedHair(self);
     self->statea60 = 0;
     return self;
 }
@@ -305,8 +305,8 @@ Actor *ACT_create(int slot, int id) {
  * Full teardown of one actor entry (ACT_dispose2 with quick set to 0).
  * ActorAndResourceDispose tail-calls this.
  */
-void ACT_dispose(Actor *self) {
-    ACT_dispose2(self, 0);
+void x1_ACT_dispose(Actor *self) {
+    x1_ACT_dispose2(self, 0);
 }
 
 /*
@@ -314,15 +314,15 @@ void ACT_dispose(Actor *self) {
  * parent link and clears the in-use id, hooks and flags. A nonzero quick
  * leaves the ten resource slots at +0x8d4..+0x8f8 as they are.
  */
-void ACT_dispose2(Actor *self, int quick) {
+void x1_ACT_dispose2(Actor *self, int quick) {
     Actor *parent;
     void **resource;
     int count;
 
-    RSRC_inactiveSource(actMatrixHeap, (int)self);
+    x1_RSRC_inactiveSource(actMatrixHeap, (int)self);
     parent = self->parent;
     if (parent != 0) {
-        ACT_resetParent(self, parent);
+        x1_ACT_resetParent(self, parent);
     }
     self->inUseId = 0;
     self->update = 0;
@@ -343,20 +343,20 @@ void ACT_dispose2(Actor *self, int quick) {
  * Steps the shake/wind simulation, runs the debug actor printer, then draws
  * every in-use actor.
  */
-void ACT_draw(void) {
-    Actor *cursor;
+void x1_ACT_draw(void) {
+    Actor *x1_cursor;
     int remaining;
 
     remaining = ACTOR_COUNT - 1;
-    EXM_StepShakeWind();
+    x1_EXM_StepShakeWind();
     ACT_info_00306090();
-    cursor = actor;
+    x1_cursor = x1_actor;
     do {
-        if (cursor->inUseId != 0) {
-            ACT_modelDraw(cursor);
+        if (x1_cursor->inUseId != 0) {
+            x1_ACT_modelDraw(x1_cursor);
         }
         remaining -= 1;
-        cursor += 1;
+        x1_cursor += 1;
     } while (remaining >= 0);
 }
 
@@ -365,44 +365,44 @@ void ACT_draw(void) {
  * runs each in-use actor's update hook when it is set, then drives the look-at
  * target.
  */
-void ACT_update(void) {
-    Actor *cursor;
+void x1_ACT_update(void) {
+    Actor *x1_cursor;
     int remaining;
 
     remaining = ACTOR_COUNT - 1;
-    xglStudioFlushActiveCamera();
-    DB_reset(8, 8);
-    cursor = actor;
+    x1_xglStudioFlushActiveCamera();
+    x1_DB_reset(8, 8);
+    x1_cursor = x1_actor;
     do {
-        if (cursor->inUseId != 0) {
-            if (cursor->update != 0) {
-                cursor->update(cursor);
+        if (x1_cursor->inUseId != 0) {
+            if (x1_cursor->update != 0) {
+                x1_cursor->update(x1_cursor);
             }
         }
         remaining -= 1;
-        cursor += 1;
+        x1_cursor += 1;
     } while (remaining >= 0);
-    LOOK_target_doit();
+    x1_LOOK_target_doit();
 }
 
 /*
  * Runs the motion-pause update for each in-use, visible actor while every
  * animation slot carries the paused flag.
  */
-void ACT_pauseUpdate(void) {
+void x1_ACT_pauseUpdate(void) {
     int index;
 
-    xglStudioFlushActiveCamera();
+    x1_xglStudioFlushActiveCamera();
     for (index = 0; index < ACTOR_COUNT; index++) {
-        actor[index].animation.slot.flags |= ANIM_SLOT_FLAG_PAUSED;
+        x1_actor[index].animation.slot.flags |= ANIM_SLOT_FLAG_PAUSED;
     }
     for (index = 0; index < ACTOR_COUNT; index++) {
-        if (actor[index].inUseId != 0 && (actor[index].flags & ACTOR_FLAG_HIDDEN) == 0) {
-            ACT_updateMotionPause(&actor[index]);
+        if (x1_actor[index].inUseId != 0 && (x1_actor[index].flags & ACTOR_FLAG_HIDDEN) == 0) {
+            x1_ACT_updateMotionPause(&x1_actor[index]);
         }
     }
     for (index = 0; index < ACTOR_COUNT; index++) {
-        actor[index].animation.slot.flags &= ~ANIM_SLOT_FLAG_PAUSED;
+        x1_actor[index].animation.slot.flags &= ~ANIM_SLOT_FLAG_PAUSED;
     }
 }
 
@@ -412,8 +412,8 @@ void ACT_pauseUpdate(void) {
  * page 0 shows position, rotation, scale and animation, page 1 the non-null
  * resource pointers and model bounds, page 2 the parent and children.
  */
-static void ACT_info(void) {
-    ActInfoPad *pad = &PadData;
+static void x1_ACT_info(void) {
+    ActInfoPad *pad = &x1_PadData;
     ActInfoState *info = &actInfo;
     Actor *self;
     ActModel *model;
@@ -453,59 +453,59 @@ static void ACT_info(void) {
     if (info->page >= ACT_INFO_PAGE_COUNT) {
         info->page = 0;
     }
-    self = &actor[info->actorIndex];
+    self = &x1_actor[info->actorIndex];
     /* Print the selected actor's header, then the lines of the current page. */
-    DB_reset(112, 32);
-    DB_params(actorEffectControl);
-    DB_println(actorIndexFormat, info->actorIndex, self->inUseId);
+    x1_DB_reset(112, 32);
+    x1_DB_params(x1_actorEffectControl);
+    x1_DB_println(x1_actorIndexFormat, info->actorIndex, self->inUseId);
     switch (info->page) {
     case 0:
-        DB_println(actorFlagsFormat, self->flags);
-        DB_println(actorPosRotLabel);
-        DB_println(actorPositionValueFormat, (double)self->position.x,
+        x1_DB_println(x1_actorFlagsFormat, self->flags);
+        x1_DB_println(x1_actorPosRotLabel);
+        x1_DB_println(x1_actorPositionValueFormat, (double)self->position.x,
                    (double)(self->rotation.x / 3.1415927f * 180.0f));
-        DB_println(actorPositionValueFormat, (double)self->position.y,
+        x1_DB_println(x1_actorPositionValueFormat, (double)self->position.y,
                    (double)(self->rotation.y / 3.1415927f * 180.0f));
-        DB_println(actorPositionValueFormat, (double)self->position.z,
+        x1_DB_println(x1_actorPositionValueFormat, (double)self->position.z,
                    (double)(self->rotation.z / 3.1415927f * 180.0f));
-        DB_println(actorSclLabel);
-        DB_println("%8.3f", (double)self->scale.x);
-        DB_println("%8.3f", (double)self->scale.y);
-        DB_println("%8.3f", (double)self->scale.z);
-        DB_println("ANIM");
-        DB_println(actorMotionNumberFormat, self->animation.slot.currentDataId);
-        DB_println(actorFlagsFormat, self->animation.slot.flags);
-        DB_println(actorSpeedFormat, (double)(self->animation.slot.speed / (1.0f / 30.0f)));
+        x1_DB_println(x1_actorSclLabel);
+        x1_DB_println("%8.3f", (double)self->scale.x);
+        x1_DB_println("%8.3f", (double)self->scale.y);
+        x1_DB_println("%8.3f", (double)self->scale.z);
+        x1_DB_println("ANIM");
+        x1_DB_println(x1_actorMotionNumberFormat, self->animation.slot.currentDataId);
+        x1_DB_println(x1_actorFlagsFormat, self->animation.slot.flags);
+        x1_DB_println(x1_actorSpeedFormat, (double)(self->animation.slot.speed / (1.0f / 30.0f)));
         break;
     case 1:
         for (index = 0; index < ACTOR_RESOURCE_COUNT; index++) {
             if (ACTOR_RESOURCES(self)[index] != 0) {
-                DB_println(actorResourceFormat, index, ACTOR_RESOURCES(self)[index]);
+                x1_DB_println(x1_actorResourceFormat, index, ACTOR_RESOURCES(self)[index]);
             }
         }
         model = self->modelResource;
         if (model != 0) {
-            DB_println("MDL");
-            DB_println(modelPartCountFormat, model->numParts);
-            DB_println(actorMinMaxLabel);
-            DB_println(actorPositionValueFormat, (double)model->boxMin[0], (double)model->boxMax[0]);
-            DB_println(actorPositionValueFormat, (double)model->boxMin[1], (double)model->boxMax[1]);
-            DB_println(actorPositionValueFormat, (double)model->boxMin[2], (double)model->boxMax[2]);
-            DB_println(actorCenterLabel);
-            DB_println("%8.3f", (double)model->center[0]);
-            DB_println("%8.3f", (double)model->center[1]);
-            DB_println("%8.3f", (double)model->center[2]);
-            DB_println("%8.3f", (double)model->center[3]);
+            x1_DB_println("MDL");
+            x1_DB_println(x1_modelPartCountFormat, model->numParts);
+            x1_DB_println(x1_actorMinMaxLabel);
+            x1_DB_println(x1_actorPositionValueFormat, (double)model->boxMin[0], (double)model->boxMax[0]);
+            x1_DB_println(x1_actorPositionValueFormat, (double)model->boxMin[1], (double)model->boxMax[1]);
+            x1_DB_println(x1_actorPositionValueFormat, (double)model->boxMin[2], (double)model->boxMax[2]);
+            x1_DB_println(x1_actorCenterLabel);
+            x1_DB_println("%8.3f", (double)model->center[0]);
+            x1_DB_println("%8.3f", (double)model->center[1]);
+            x1_DB_println("%8.3f", (double)model->center[2]);
+            x1_DB_println("%8.3f", (double)model->center[3]);
         }
         break;
     case 2:
         parent = self->parent;
         if (parent != 0) {
-            DB_println(actorParentFormat, parent->number);
+            x1_DB_println(x1_actorParentFormat, parent->number);
         }
         if (self->childCount > 0) {
             for (index = 0; index < self->childCount; index++) {
-                DB_println(actorChildFormat, index, self->children[index]->number);
+                x1_DB_println(x1_actorChildFormat, index, self->children[index]->number);
             }
         }
         break;

@@ -178,7 +178,7 @@ typedef struct PrintNumberInfo {
     int depth;              /* +0x04 */
     unsigned char color[4]; /* +0x08..+0x0b */
     int value;              /* +0x0c */
-    unsigned short digits;  /* +0x10 */
+    unsigned short x1_digits;  /* +0x10 */
     unsigned short flags;   /* +0x12 */
 } PrintNumberInfo;
 
@@ -221,7 +221,7 @@ typedef struct PrintThumbnailInfo {
     short y;                       /* +0x02 */
     int depth;                     /* +0x04 */
     unsigned char unmodeled_08[4]; /* +0x08..+0x0b */
-    const void *image;             /* +0x0c */
+    const void *x1_image;             /* +0x0c */
 } PrintThumbnailInfo;
 
 typedef struct PrintBackQuadVertex {
@@ -256,7 +256,7 @@ typedef struct PrintJpegInfo {
     short offsetX;                    /* +0x0c */
     short offsetY;                    /* +0x0e */
     unsigned char unmodeled_10[0x24]; /* +0x10..+0x33 */
-    const unsigned char *image;       /* +0x34 */
+    const unsigned char *x1_image;       /* +0x34 */
 } PrintJpegInfo;
 
 enum { QUAD_X, QUAD_Y, QUAD_DEPTH };
@@ -309,12 +309,12 @@ typedef struct EtherLineEndpoint {
     unsigned char unmodeled_14[12];
 } EtherLineEndpoint;
 
-extern EndPrintRenderState sRender;
+extern EndPrintRenderState x1_sRender;
 extern void (*func_tbl_4[])(FontDrawCursor *context, int param);
 extern FontExtFunc func_tbl2_5[];
 
 extern void sceVif1PkAddDirectDataN(XglPacket *packet, const void *data, int count);
-extern void eMessageSpriteReset(void);
+extern void x1_eMessageSpriteReset(void);
 static void endPrintInfoSet(FontDrawCursor *context, int clut, int flag);
 static void subPrintSprite(FontDrawCursor *context, PrintSpriteInfo *sprite);
 static void subPrintLine(FontDrawCursor *context, PrintPointInfo *line);
@@ -325,8 +325,8 @@ extern void sceVif1PkCloseDirectHLCode(XglPacket *packet);
 
 static void PrintCircleCore(XglPacket *packet, void *buffer, PrintCircleInfo *circle);
 
-extern void endSpriteSet(PrintSpriteInfo *sprite, int flags);
-extern WindowTexDirectory *WindowTexAddrGet(int index);
+extern void x1_endSpriteSet(PrintSpriteInfo *sprite, int flags);
+extern WindowTexDirectory *x1_WindowTexAddrGet(int index);
 extern void sceVif1PkAddDataN(XglPacket *packet, const void *data, int count);
 
 static const SpriteUv cur_uv[4] = {SPRITE_UV(0, 192, 16, 16), SPRITE_UV(64, 160, 16, 16), SPRITE_UV(0, 176, 16, 16),
@@ -497,31 +497,31 @@ static u64 JpegEnv11_10[20];
 
 #endif
 
-int ePrintWHGet(void) {
+int x1_ePrintWHGet(void) {
     return 0;
 }
 
-void endPrintInit(void) {
+void x1_endPrintInit(void) {
     pPrintFuncTop = PrintFunc;
     PrintFunc[0].func = NULL;
-    eMessageSpriteReset();
+    x1_eMessageSpriteReset();
 }
 
 /* Sends each window texture of the directory at WindowTexAddrGet(0) to packet: a GS state block, then the data. */
-void endPrintWinTexLoad(XglPacket *packet) {
+void x1_endPrintWinTexLoad(XglPacket *packet) {
     int i;
     WindowTexDirectory *directory;
     WindowTexEntry *entry;
-    unsigned int image;
+    unsigned int x1_image;
     unsigned int width;
 
     i = 0;
-    directory = WindowTexAddrGet(0);
+    directory = x1_WindowTexAddrGet(0);
     entry = (WindowTexEntry *)((unsigned char *)directory + directory->entryOffset);
     for (; i < directory->entryCount; i++, entry++) {
-        image = entry->widthAndBufferFormat;
-        width = image & 0xFFFF;
-        ePrintEnv_0[4] = ((u64)((entry->vramAddress + WINDOW_TEX_VRAM_BASE) >> 6) << 32) | ((u64)(image >> 16) << 48);
+        x1_image = entry->widthAndBufferFormat;
+        width = x1_image & 0xFFFF;
+        ePrintEnv_0[4] = ((u64)((entry->vramAddress + WINDOW_TEX_VRAM_BASE) >> 6) << 32) | ((u64)(x1_image >> 16) << 48);
         ePrintEnv_0[8] = width | ((u64)entry->height << 32);
         sceVif1PkCnt(packet, 0);
         sceVif1PkAddDataN(packet, ePrintEnv_0, 24);
@@ -531,27 +531,27 @@ void endPrintWinTexLoad(XglPacket *packet) {
 
 /* Runs every queued print callback, then resets the queue and the message sprites. */
 static void PrintFlush(FontDrawCursor *context) {
-    PrintFuncEntry *cursor;
+    PrintFuncEntry *x1_cursor;
     void (*func)(FontDrawCursor *context, int param);
     int param;
 
-    xglFontReloadTexture(context, 2);
-    cursor = PrintFunc;
+    x1_xglFontReloadTexture(context, 2);
+    x1_cursor = PrintFunc;
     do {
-        func = cursor->func;
+        func = x1_cursor->func;
         if (func == NULL)
             break;
-        param = cursor->param;
-        cursor++;
+        param = x1_cursor->param;
+        x1_cursor++;
         func(context, param);
     } while (1);
-    endPrintInit();
-    xglFontReloadTexture(context, 1);
-    eMessageSpriteReset();
+    x1_endPrintInit();
+    x1_xglFontReloadTexture(context, 1);
+    x1_eMessageSpriteReset();
 }
 
 /* Appends a deferred print callback and its parameter to the queue; resets the queue when it overflows. */
-void endPrintExtFuncPack(void (*func)(FontDrawCursor *context, int param), int param) {
+void x1_endPrintExtFuncPack(void (*func)(FontDrawCursor *context, int param), int param) {
     PrintFuncEntry *entry;
 
     entry = pPrintFuncTop;
@@ -560,7 +560,7 @@ void endPrintExtFuncPack(void (*func)(FontDrawCursor *context, int param), int p
     entry++;
     pPrintFuncTop = entry;
     if ((PrintFunc + PRINT_FUNC_MAX) < entry) {
-        endPrintInit();
+        x1_endPrintInit();
         entry = pPrintFuncTop;
     }
     entry->func = NULL;
@@ -600,11 +600,11 @@ static void endPrintInfoSet(FontDrawCursor *context, int clut, int flag) {
     command = context->work.qwords;
     command[0] = count + ((u64)GIF_NREG_1 << 32);
     command[1] = GIF_REG_AD;
-    xglPrimAddGifTagDirect(context->packet, command, count + 1);
+    x1_xglPrimAddGifTagDirect(context->packet, command, count + 1);
 }
 
 /* Fills the size, color and/or cell fields of a sprite, as selected by flags. */
-void endSpriteSet(PrintSpriteInfo *sprite, int flags) {
+void x1_endSpriteSet(PrintSpriteInfo *sprite, int flags) {
     unsigned int entry;
     const SpriteUv *table;
 
@@ -667,7 +667,7 @@ static void subPrintSprite(FontDrawCursor *context, PrintSpriteInfo *sprite) {
     words[13] = top + sprite->height * 16;
     words[14] = words[6];
     words[15] = 0;
-    xglPrimAddGifTagDirect(context->packet, context->work.qwords, 6);
+    x1_xglPrimAddGifTagDirect(context->packet, context->work.qwords, 6);
 }
 
 /* The high byte of the packed UV word selects the CLUT on little-endian EE. */
@@ -753,7 +753,7 @@ static void PrintSprite01(FontDrawCursor *context, PrintSpriteQuad *sprite) {
         words[3] = 0;
         words += 4;
     }
-    xglPrimAddGifTagDirect(context->packet, context->work.qwords, 13);
+    x1_xglPrimAddGifTagDirect(context->packet, context->work.qwords, 13);
 }
 
 /* Draws one point primitive at the point's position, with its color and depth. */
@@ -873,7 +873,7 @@ static void PrintLine2(FontDrawCursor *context, PrintLinePoint *line) {
 }
 
 /* Sends a tristrip ribbon through the scratchpad packet; the points run until the first with depth 0. */
-void endPrintDirectRibbon(PrintPointInfo *ribbon) {
+void x1_endPrintDirectRibbon(PrintPointInfo *ribbon) {
     XglPacket *packet;
     u64 *header;
     int *words;
@@ -881,7 +881,7 @@ void endPrintDirectRibbon(PrintPointInfo *ribbon) {
     int count;
     int qwords;
 
-    packet = xglPacketGetCurrent();
+    packet = x1_xglPacketGetCurrent();
     sceVif1PkCnt(packet, 0);
     sceVif1PkOpenDirectHLCode(packet, 0);
     header = END_PRINT_SCRATCHPAD;
@@ -980,7 +980,7 @@ static void PrintRibbon(FontDrawCursor *context, int ribbonAddress) {
 static void PrintTagFont(FontDrawCursor *context, PrintTagFontInfo *tag) {
     PrintSpriteInfo sprite;
     unsigned char *text;
-    unsigned char *start;
+    unsigned char *x1_start;
     unsigned char *measure;
     int x;
     int shift;
@@ -994,8 +994,8 @@ static void PrintTagFont(FontDrawCursor *context, PrintTagFontInfo *tag) {
     endPrintInfoSet(context, CLUT_TAG_NUM, 1);
     /* Measure a right-aligned tag first; the draw pass starts shift pixels to the left. */
     if (*text == TAG_TEXT_RIGHT_ALIGN) {
-        start = text + 1;
-        measure = start;
+        x1_start = text + 1;
+        measure = x1_start;
         while ((character = *measure) != 0) {
             if ((unsigned char)(character - 'A') < 26) {
                 sprite.uv = *measure - 'A' + TAG_UV_UPPER_A;
@@ -1024,14 +1024,14 @@ static void PrintTagFont(FontDrawCursor *context, PrintTagFontInfo *tag) {
                     continue;
                 }
             }
-            endSpriteSet(&sprite, 1);
+            x1_endSpriteSet(&sprite, 1);
             measure++;
             shift += sprite.width;
         }
-        text = start;
+        text = x1_start;
     }
     sprite.uv = TAG_UV_UPPER_A;
-    endSpriteSet(&sprite, END_SPRITE_SET_ALL);
+    x1_endSpriteSet(&sprite, END_SPRITE_SET_ALL);
     sprite.color[0] = tag->color[0];
     sprite.color[1] = tag->color[1];
     sprite.color[2] = tag->color[2];
@@ -1047,7 +1047,7 @@ static void PrintTagFont(FontDrawCursor *context, PrintTagFontInfo *tag) {
             symbol = (unsigned char)character;
             if ((unsigned char)(character - '0') < 10) {
                 sprite.uv = NUM_UV_DIGIT_0;
-                endSpriteSet(&sprite, 1);
+                x1_endSpriteSet(&sprite, 1);
                 sprite.column = *text - '0';
                 sprite.x = x - shift;
                 sprite.y = tag->y + (baseHeight - sprite.height);
@@ -1073,7 +1073,7 @@ static void PrintTagFont(FontDrawCursor *context, PrintTagFontInfo *tag) {
                 continue;
             }
         }
-        endSpriteSet(&sprite, 1);
+        x1_endSpriteSet(&sprite, 1);
         sprite.x = x - shift;
         sprite.y = tag->y + (baseHeight - sprite.height);
         sprite.depth = tag->depth - 1;
@@ -1135,7 +1135,7 @@ static void ScissorReset(FontDrawCursor *context) {
     scratch = context->work.qwords;
     scratch[0] = ((u64)GIF_NREG_1 << 32) | GIF_TAG_EOP | 1;
     scratch[1] = GIF_REG_AD;
-    scratch[2] = ((u64)(sRender.scissor_width - 1) << 16) | ((u64)(sRender.scissor_height - 1) << 48);
+    scratch[2] = ((u64)(x1_sRender.scissor_width - 1) << 16) | ((u64)(x1_sRender.scissor_height - 1) << 48);
     scratch[3] = SCE_GS_SCISSOR_1;
     sceVif1PkAddDirectDataN(context->packet, scratch, 2);
 }
@@ -1156,7 +1156,7 @@ static void PrintNumber(FontDrawCursor *context, PrintNumberInfo *number) {
     endPrintInfoSet(context, CLUT_TAG_NUM, 1);
     if (number->value < 0) {
         sprite.uv = NUM_UV_MINUS;
-        endSpriteSet(&sprite, END_SPRITE_SET_ALL);
+        x1_endSpriteSet(&sprite, END_SPRITE_SET_ALL);
         sprite.color[0] = number->color[0];
         sprite.color[1] = number->color[1];
         sprite.color[2] = number->color[2];
@@ -1165,32 +1165,32 @@ static void PrintNumber(FontDrawCursor *context, PrintNumberInfo *number) {
         sprite.depth = number->depth;
         x = number->x;
         if (number->flags & PRINT_NUMBER_RIGHT_ALIGN) {
-            offset = -(sprite.width * number->digits);
+            offset = -(sprite.width * number->x1_digits);
         }
-        for (i = 0; i < number->digits; i++) {
+        for (i = 0; i < number->x1_digits; i++) {
             sprite.x = x + offset;
             subPrintSprite(context, &sprite);
             x += sprite.width;
         }
     } else {
         sprite.uv = (number->flags & PRINT_NUMBER_STYLE_MASK) + NUM_UV_DIGIT_0;
-        endSpriteSet(&sprite, END_SPRITE_SET_ALL);
+        x1_endSpriteSet(&sprite, END_SPRITE_SET_ALL);
         value = number->value;
         if (value < 0) {
             value = 0;
         }
         sprite.y = number->y;
         sprite.depth = number->depth;
-        x = number->x + sprite.width * (number->digits - 1);
+        x = number->x + sprite.width * (number->x1_digits - 1);
         if (number->flags & PRINT_NUMBER_RIGHT_ALIGN) {
-            offset = -(sprite.width * number->digits);
+            offset = -(sprite.width * number->x1_digits);
         }
         /* The original routine reduces a copy to its leading decimal digit. */
         leadingDigit = value;
         while (leadingDigit / 10 != 0) {
             leadingDigit = leadingDigit / 10;
         }
-        for (i = 0; i < number->digits; i++) {
+        for (i = 0; i < number->x1_digits; i++) {
             sprite.x = x + offset;
             x -= sprite.width;
             sprite.column = value % 10;
@@ -1347,7 +1347,7 @@ static void PrintWindow(FontDrawCursor *context, PrintFrameInfo *frame) {
         words[15] = 0;
         words += 16;
     }
-    xglPrimAddGifTagDirect(context->packet, command, count + i * 4 + 1);
+    x1_xglPrimAddGifTagDirect(context->packet, command, count + i * 4 + 1);
 }
 
 /* Draws the eight border pieces of a PrintUnsignedFrameInfo window frame. */
@@ -1437,7 +1437,7 @@ static void PrintFrame(FontDrawCursor *context, int param) {
         words[15] = 0;
         words += 16;
     }
-    xglPrimAddGifTagDirect(context->packet, command, i * 4 + 3);
+    x1_xglPrimAddGifTagDirect(context->packet, command, i * 4 + 3);
 }
 
 /* Sends the thumbnail image reference and draws its quad at the thumbnail's position and depth. */
@@ -1446,7 +1446,7 @@ static void PrintThumbnail(FontDrawCursor *context, PrintThumbnailInfo *thumbnai
 
     sceVif1PkCloseDirectHLCode(context->packet);
     sceVif1PkRef(context->packet, ThumImageEnv_1, 6, 0, 0, 0);
-    sceVif1PkRef(context->packet, thumbnail->image, 3586, 0, 0, 0);
+    sceVif1PkRef(context->packet, thumbnail->x1_image, 3586, 0, 0, 0);
     sceVif1PkCnt(context->packet, 0);
     sceVif1PkOpenDirectHLCode(context->packet, 0);
     words = (int *)ThumDrawEnv_2;
@@ -1498,10 +1498,10 @@ static void PrintCircleCore(XglPacket *packet, void *buffer, PrintCircleInfo *ci
         words[3] = circle->pointColor[3];
         words += 4;
         count++;
-        words[0] = (unsigned int)(((float)(circle->x + END_PRINT_GS_ORIGIN_X) + xglSin(angle) * (float)circle->radius) *
+        words[0] = (unsigned int)(((float)(circle->x + END_PRINT_GS_ORIGIN_X) + x1_xglSin(angle) * (float)circle->radius) *
                                       16.0f -
                                   8.0f);
-        words[1] = (unsigned int)(((float)(circle->y + END_PRINT_GS_ORIGIN_Y) + xglCos(angle) * (float)circle->radius) *
+        words[1] = (unsigned int)(((float)(circle->y + END_PRINT_GS_ORIGIN_Y) + x1_xglCos(angle) * (float)circle->radius) *
                                       16.0f -
                                   8.0f);
         words[2] = circle->depth;
@@ -1517,10 +1517,10 @@ static void PrintCircleCore(XglPacket *packet, void *buffer, PrintCircleInfo *ci
     sceVif1PkAddDirectDataN(packet, buffer, count + 1);
 }
 
-void endPrintDirectCircle(int circleAddress) {
+void x1_endPrintDirectCircle(int circleAddress) {
     XglPacket *vif1Packet;
 
-    vif1Packet = xglPacketGetCurrent();
+    vif1Packet = x1_xglPacketGetCurrent();
     sceVif1PkCnt(vif1Packet, 0);
     sceVif1PkOpenDirectHLCode(vif1Packet, 0);
     PrintCircleCore(vif1Packet, END_PRINT_SCRATCHPAD, (PrintCircleInfo *)circleAddress);
@@ -1540,7 +1540,7 @@ static void FontTexReload(FontDrawCursor *context) {
     scratch[3] = SCE_GS_TEXFLUSH;
     scratch[2] = 0;
     sceVif1PkAddDirectDataN(context->packet, scratch, 1);
-    xglFontReloadTexture(context, 2);
+    x1_xglFontReloadTexture(context, 2);
 }
 
 /* Flushes the texture cache, then sends each window texture of *window to the packet. */
@@ -1549,7 +1549,7 @@ static void FontTexChange(FontDrawCursor *context, WindowTexDirectory **window) 
     int i;
     WindowTexDirectory *directory;
     WindowTexEntry *entry;
-    unsigned int image;
+    unsigned int x1_image;
     unsigned int width;
 
     i = 0;
@@ -1563,9 +1563,9 @@ static void FontTexChange(FontDrawCursor *context, WindowTexDirectory **window) 
     directory = *window;
     entry = (WindowTexEntry *)((unsigned char *)directory + directory->entryOffset);
     for (; i < directory->entryCount; i++, entry++) {
-        image = entry->widthAndBufferFormat;
-        width = image & 0xFFFF;
-        Env_3[4] = ((u64)((entry->vramAddress + WINDOW_TEX_VRAM_BASE) >> 6) << 32) | ((u64)(image >> 16) << 48);
+        x1_image = entry->widthAndBufferFormat;
+        width = x1_image & 0xFFFF;
+        Env_3[4] = ((u64)((entry->vramAddress + WINDOW_TEX_VRAM_BASE) >> 6) << 32) | ((u64)(x1_image >> 16) << 48);
         Env_3[8] = width | ((u64)entry->height << 32);
         sceVif1PkCnt(context->packet, 0);
         sceVif1PkAddDataN(context->packet, Env_3, 24);
@@ -1581,7 +1581,7 @@ static void DrawBackSet(FontDrawCursor *context) {
     unsigned int draw_back_control;
 
     scratch = context->work.qwords;
-    draw_back_control = sRender.draw_back_value;
+    draw_back_control = x1_sRender.draw_back_value;
     draw_back_control |= GS_BUFFER_WIDTH_512;
     scratch[0] = ((u64)GIF_NREG_1 << 32) | GIF_TAG_EOP | 3;
     scratch[1] = GIF_REG_AD;
@@ -1600,7 +1600,7 @@ static void DrawBackReset(FontDrawCursor *context) {
     unsigned int draw_back_control;
 
     scratch = context->work.qwords;
-    draw_back_control = sRender.draw_back_reset_value;
+    draw_back_control = x1_sRender.draw_back_reset_value;
     draw_back_control |= GS_BUFFER_WIDTH_512;
     scratch[0] = ((u64)GIF_NREG_1 << 32) | GIF_TAG_EOP | 3;
     scratch[1] = GIF_REG_AD;
@@ -1672,7 +1672,7 @@ static void PrintBackSprite(FontDrawCursor *context, PrintBackQuad *quad) {
     scratch[5] = SCE_GS_CLAMP_1;
     scratch[6] = 96;
     scratch[7] = SCE_GS_TEX1_1;
-    scratch[8] = (0x24020000 | (sRender.draw_back_value << 5)) | (((u64)0x20000006 << 32) | 0x40000000);
+    scratch[8] = (0x24020000 | (x1_sRender.draw_back_value << 5)) | (((u64)0x20000006 << 32) | 0x40000000);
     scratch[9] = SCE_GS_TEX0_1;
     scratch[10] = GS_TEST_ZALWAYS;
     scratch[11] = SCE_GS_TEST_1;
@@ -1729,7 +1729,7 @@ static void PrintBackSprite2(FontDrawCursor *context, PrintBackSpriteInfo *sprit
     scratch[5] = SCE_GS_CLAMP_1;
     scratch[6] = 96;
     scratch[7] = SCE_GS_TEX1_1;
-    scratch[8] = (0x24020000 | (sRender.draw_back_value << 5)) | (((u64)0x20000006 << 32) | 0x40000000);
+    scratch[8] = (0x24020000 | (x1_sRender.draw_back_value << 5)) | (((u64)0x20000006 << 32) | 0x40000000);
     scratch[9] = SCE_GS_TEX0_1;
     scratch[10] = GS_TEST_ANEQ_ZALWAYS;
     scratch[11] = SCE_GS_TEST_1;
@@ -1866,24 +1866,24 @@ static void PrintEtherLine(FontDrawCursor *context, int param) {
  * Dispatches a print command: standard commands are queued through func_tbl_4,
  * extended commands run through xglFontPrintExtFunc.
  */
-void endPrintExtFunc(int order, int command, void *param) {
+void x1_endPrintExtFunc(int order, int command, void *param) {
     if (command < END_PRINT_CMD_EXT_BASE)
         goto standard_command;
     goto extended_command;
     do {
     standard_command:
         if (command < END_PRINT_CMD_STANDARD_COUNT)
-            endPrintExtFuncPack(func_tbl_4[command], (int)param);
+            x1_endPrintExtFuncPack(func_tbl_4[command], (int)param);
         break;
     extended_command:
         command -= END_PRINT_CMD_EXT_BASE;
         if (command < END_PRINT_EXT_CMD_LIMIT)
-            xglFontPrintExtFunc(order, func_tbl2_5[command], param);
+            x1_xglFontPrintExtFunc(order, func_tbl2_5[command], param);
     } while (0);
 }
 
 /* Sends the frame-copy template to packet, with element 4 set from tagLow and tagHigh. */
-void endPrintDirectFrameCopy(XglPacket *packet, int tagLow, int tagHigh) {
+void x1_endPrintDirectFrameCopy(XglPacket *packet, int tagLow, int tagHigh) {
     /* This 12-qword VIF/GIF template is retained across calls; element 4 is
      * patched with the per-copy tag below. */
     static u64 FrameCopyEnv[12] = {
@@ -1900,7 +1900,7 @@ void endPrintDirectFrameCopy(XglPacket *packet, int tagLow, int tagHigh) {
 }
 
 /* Sends a line strip through the scratchpad packet; the points run until the first with z 0. */
-void endPrintDirectLine(PrintLinePoint *line) {
+void x1_endPrintDirectLine(PrintLinePoint *line) {
     XglPacket *packet;
     u64 *header;
     int *words;
@@ -1908,7 +1908,7 @@ void endPrintDirectLine(PrintLinePoint *line) {
     int count;
     int qwords;
 
-    packet = xglPacketGetCurrent();
+    packet = x1_xglPacketGetCurrent();
     sceVif1PkCnt(packet, 0);
     sceVif1PkOpenDirectHLCode(packet, 0);
     header = END_PRINT_SCRATCHPAD;
@@ -1955,7 +1955,7 @@ void endPrintDirectLine(PrintLinePoint *line) {
 }
 
 /* Sets up the context for a full-screen (512x448) decode and runs xglJpegDecode. */
-void endDecodeJpeg(EndDecodeJpegContext *context) {
+void x1_endDecodeJpeg(EndDecodeJpegContext *context) {
     int source;
     int destination;
 
@@ -1969,21 +1969,21 @@ void endDecodeJpeg(EndDecodeJpegContext *context) {
     context->decodeParam[1] = 0;
     context->decodeParam[2] = 0;
     context->decodeParam[3] = 0;
-    xglJpegDecode(&context->decodeSource);
+    x1_xglJpegDecode(&context->decodeSource);
 }
 
 /* A decoded 512x448 image is sent in two halves of this many quadwords. */
 #define JPEG_HALF_QWORDS 28672
 
 /* Sends a JPEG image as two halves, each with its own GS position block. */
-void endPrintJpeg(PrintJpegInfo *jpeg) {
+void x1_endPrintJpeg(PrintJpegInfo *jpeg) {
     XglPacket *packet;
     int *topWords;
     int *bottomWords;
 
-    packet = xglPacketGetCurrent();
+    packet = x1_xglPacketGetCurrent();
     sceVif1PkRef(packet, sJpegEnv00_7, 8, 0, 0, 0);
-    sceVif1PkRef(packet, jpeg->image, JPEG_HALF_QWORDS, 0, 0, 0);
+    sceVif1PkRef(packet, jpeg->x1_image, JPEG_HALF_QWORDS, 0, 0, 0);
     sceVif1PkCnt(packet, 0);
     sceVif1PkOpenDirectHLCode(packet, 0);
     topWords = (int *)JpegEnv01_8;
@@ -1996,7 +1996,7 @@ void endPrintJpeg(PrintJpegInfo *jpeg) {
     sceVif1PkAddDirectDataN(packet, JpegEnv01_8, 10);
     sceVif1PkCloseDirectHLCode(packet);
     sceVif1PkRef(packet, JpegEnv10_9, 8, 0, 0, 0);
-    sceVif1PkRef(packet, jpeg->image + JPEG_HALF_QWORDS * 16, JPEG_HALF_QWORDS, 0, 0, 0);
+    sceVif1PkRef(packet, jpeg->x1_image + JPEG_HALF_QWORDS * 16, JPEG_HALF_QWORDS, 0, 0, 0);
     sceVif1PkCnt(packet, 0);
     sceVif1PkOpenDirectHLCode(packet, 0);
     bottomWords = (int *)JpegEnv11_10;

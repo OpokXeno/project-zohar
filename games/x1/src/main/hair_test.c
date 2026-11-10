@@ -70,42 +70,42 @@ typedef struct HairTestPad {
     signed char rightY;
 } HairTestPad;
 
-extern HairTestPad PadData[2];
+extern HairTestPad x1_PadData[2];
 
-extern void GameResourceInit(int resourceType, int resourceGroup);
-extern void xglStudioGetCamera(StudioCamera **camera, int cameraIndex);
-extern void ACT_init(void);
-extern JointChannel *__JNT_computeMatrix(ExMotionJointWork *joint, JointChannel *matrix, int consumerArgument);
+extern void x1_GameResourceInit(int resourceType, int resourceGroup);
+extern void x1_xglStudioGetCamera(StudioCamera **camera, int cameraIndex);
+extern void x1_ACT_init(void);
+extern JointChannel *x1___JNT_computeMatrix(ExMotionJointWork *joint, JointChannel *matrix, int consumerArgument);
 static int getNumFCV(FpkFcvHeader *header);
 extern double cos(double angle);
 extern double sin(double angle);
 extern float atan2f(float y, float x);
-extern JointChannel *JNT_getVal(ExMotionJointWork *, JointChannel *, float);
-extern JointChannel *JNT_getVal_staticChain(ExMotionJointWork *, JointChannel *, float);
-extern JointChannel *JNT_getStaticVal(ExMotionJointWork *, JointChannel *);
-extern JointChannel *JNT_getStaticVal2(ExMotionJointWork *, JointChannel *);
-extern JointChannel *JNT_getVal2(ExMotionJointWork *, JointChannel *, float);
-extern JointChannel *JNT_constructMatrix(ExMotionJointWork *, JointChannel *);
-extern JointChannel *JNT_interpolate(ExMotionJointWork *, JointChannel *);
-extern JointChannel *EXM_CalcExMotion(ExMotionJointWork *, JointChannel *);
-extern void JNT_setInterrupt(ExMotionJointWork *, void *);
-extern void xglMatrixUnit4s(Matrix4 destination);
-extern void xglMatrixMul(Matrix *, Matrix *, Matrix *);
+extern JointChannel *x1_JNT_getVal(ExMotionJointWork *, JointChannel *, float);
+extern JointChannel *x1_JNT_getVal_staticChain(ExMotionJointWork *, JointChannel *, float);
+extern JointChannel *x1_JNT_getStaticVal(ExMotionJointWork *, JointChannel *);
+extern JointChannel *x1_JNT_getStaticVal2(ExMotionJointWork *, JointChannel *);
+extern JointChannel *x1_JNT_getVal2(ExMotionJointWork *, JointChannel *, float);
+extern JointChannel *x1_JNT_constructMatrix(ExMotionJointWork *, JointChannel *);
+extern JointChannel *x1_JNT_interpolate(ExMotionJointWork *, JointChannel *);
+extern JointChannel *x1_EXM_CalcExMotion(ExMotionJointWork *, JointChannel *);
+extern void x1_JNT_setInterrupt(ExMotionJointWork *, void *);
+extern void x1_xglMatrixUnit4s(Matrix4 destination);
+extern void x1_xglMatrixMul(Matrix *, Matrix *, Matrix *);
 /* Only 8-aligned in .rodata (the section is 2**3), so the ld/sd copy type
  * is DoublewordAlignedVector4, not AlignedVector4. */
-const DoublewordAlignedVector4 hairTestScaleVector = {1.0f, 1.0f, 1.0f, 1.0f};
+const DoublewordAlignedVector4 x1_hairTestScaleVector = {1.0f, 1.0f, 1.0f, 1.0f};
 
 /* Text: {reset}HairTest */
-const char hairTestLabel[] = "\x0bHairTest";
+const char x1_hairTestLabel[] = "\x0bHairTest";
 
 /* Text: {reset}model:%3d/%s */
-const char hairTestModelFormat[] = "\x0bmodel:%3d/%s";
+const char x1_hairTestModelFormat[] = "\x0bmodel:%3d/%s";
 
 /* Text: {reset}motion:%3d/%3d */
-const char hairTestMotionFormat[] = "\x0bmotion:%3d/%3d";
+const char x1_hairTestMotionFormat[] = "\x0bmotion:%3d/%3d";
 
 /* Text: {reset}* PUASE * */
-const char hairTestPauseLabel[16] = "\x0b* PUASE *";
+const char x1_hairTestPauseLabel[16] = "\x0b* PUASE *";
 
 static HairResourceEntry list[] = {{1, "shion"},
                                    {9, "shion1"},
@@ -246,17 +246,17 @@ static void InitTest(void) {
     StudioCamera *camera;
     float zero = 0.0f;
 
-    GameResourceInit(GAME_RESOURCE_BASE_ADDRESS, GAME_RESOURCE_BUFFER_SIZE);
+    x1_GameResourceInit(GAME_RESOURCE_BASE_ADDRESS, GAME_RESOURCE_BUFFER_SIZE);
     cry_004DC654 = zero;
     lookY = 1.0f;
     crx_004DC650 = zero;
-    ppInit(&cpos_00585200);
-    ppSetPos(&cpos_00585200, 0.0f, 1.0f, 3.0f);
+    x1_ppInit(&cpos_00585200);
+    x1_ppSetPos(&cpos_00585200, 0.0f, 1.0f, 3.0f);
     cpos_00585200.gravity = zero;
-    xglStudioInit();
-    xglStudioChange(0);
-    xglStudioMainCameraInit();
-    xglStudioGetCamera(&pCamera_004DC634, 0);
+    x1_xglStudioInit();
+    x1_xglStudioChange(0);
+    x1_xglStudioMainCameraInit();
+    x1_xglStudioGetCamera(&pCamera_004DC634, 0);
     camera = pCamera_004DC634;
     cameraX = cpos_00585200.position.x;
     /* Through the vector's address: a store to the DoublewordVector4 union
@@ -272,35 +272,35 @@ static void InitTest(void) {
             listnum++;
         } while (HAIR_RESOURCE(listnum) != 0);
     }
-    ACT_init();
-    ACT_resourceInit();
-    pAct_004DC638 = ACT_create(0, HAIR_RESOURCE(listpos));
-    ACT_initMotion(pAct_004DC638);
-    ACT_loadMotion(pAct_004DC638, HAIR_RESOURCE(listpos), 1);
-    ACT_loadResource(pAct_004DC638, HAIR_RESOURCE(listpos));
-    ACT_allocMatrix(pAct_004DC638, -1);
-    ACT_setModelWrapper(pAct_004DC638, 0);
+    x1_ACT_init();
+    x1_ACT_resourceInit();
+    pAct_004DC638 = x1_ACT_create(0, HAIR_RESOURCE(listpos));
+    x1_ACT_initMotion(pAct_004DC638);
+    x1_ACT_loadMotion(pAct_004DC638, HAIR_RESOURCE(listpos), 1);
+    x1_ACT_loadResource(pAct_004DC638, HAIR_RESOURCE(listpos));
+    x1_ACT_allocMatrix(pAct_004DC638, -1);
+    x1_ACT_setModelWrapper(pAct_004DC638, 0);
     memset(&initialPosition, 0, sizeof(initialPosition));
     initialPosition.w = 1.0f;
     memset(&initialRotation, 0, sizeof(initialRotation));
     initialRotation.w = 1.0f;
-    initialScale = hairTestScaleVector;
+    initialScale = x1_hairTestScaleVector;
     pAct_004DC638->position = initialPosition;
     pAct_004DC638->rotation = initialRotation;
     /* The scale comes from the 8-aligned .rodata block and is copied as its
      * two doublewords. */
     *(DoublewordAlignedVector4 *)&pAct_004DC638->scale = initialScale;
-    JNT_addConsumer(&pAct_004DC638->jointProducer, 0, (JntProductionConsumer)__JNT_computeMatrix, 0);
+    x1_JNT_addConsumer(&pAct_004DC638->jointProducer, 0, (JntProductionConsumer)x1___JNT_computeMatrix, 0);
     mot = 0;
     pause = 0;
 }
 
 static void PrintDisp(void) {
-    xglFontDebugPrintf(0, 0, hairTestLabel);
-    xglFontDebugPrintf(0x64, 0xC, hairTestModelFormat, listpos, list[listpos].name);
-    xglFontDebugPrintf(0x5C, 0x14, hairTestMotionFormat, mot, getNumFCV(pAct_004DC638->animation.fcvHeader) - 1);
+    x1_xglFontDebugPrintf(0, 0, x1_hairTestLabel);
+    x1_xglFontDebugPrintf(0x64, 0xC, x1_hairTestModelFormat, listpos, list[listpos].name);
+    x1_xglFontDebugPrintf(0x5C, 0x14, x1_hairTestMotionFormat, mot, getNumFCV(pAct_004DC638->animation.fcvHeader) - 1);
     if (pause != 0) {
-        xglFontDebugPrintf(0x50, 0, hairTestPauseLabel);
+        x1_xglFontDebugPrintf(0x50, 0, x1_hairTestPauseLabel);
     }
 }
 
@@ -308,7 +308,7 @@ static void PrintDisp(void) {
  * Hair test main loop. Pad input moves the camera, selects the actor and motion,
  * and START toggles pause. SELECT held with START pressed exits.
  */
-void HairTest(void) {
+void x1_HairTest(void) {
     float moveX;
     float moveZ;
     float lookX;
@@ -320,29 +320,29 @@ void HairTest(void) {
     double rotatedMove;
     int motionCount;
 
-    xglRenderClearFrame();
-    xglSleep();
+    x1_xglRenderClearFrame();
+    x1_xglSleep();
     InitTest();
-    if ((PadData[0].held & PAD_SELECT) == PAD_SELECT && (PadData[0].pressed & PAD_START) == PAD_START) {
+    if ((x1_PadData[0].held & PAD_SELECT) == PAD_SELECT && (x1_PadData[0].pressed & PAD_START) == PAD_START) {
         return;
     }
     do {
-        ppNextStart(&cpos_00585200);
+        x1_ppNextStart(&cpos_00585200);
         /* R1 and R2 move the camera height; the right stick moves it across the ground, turned by the yaw. */
-        if (PadData[0].held & PAD_R1) {
+        if (x1_PadData[0].held & PAD_R1) {
             cpos_00585200.position.y += 0.01f;
         }
-        if (PadData[0].held & PAD_R2) {
+        if (x1_PadData[0].held & PAD_R2) {
             cpos_00585200.position.y -= 0.01f;
         }
-        if (PadData[0].held & PAD_L2) {
+        if (x1_PadData[0].held & PAD_L2) {
             lookY -= 0.02f;
         }
-        if (PadData[0].held & PAD_L1) {
+        if (x1_PadData[0].held & PAD_L1) {
             lookY += 0.02f;
         }
-        moveX = PadData[0].rightX * HAIR_TEST_PAD_SCALE;
-        moveZ = PadData[0].rightY * HAIR_TEST_PAD_SCALE;
+        moveX = x1_PadData[0].rightX * HAIR_TEST_PAD_SCALE;
+        moveZ = x1_PadData[0].rightY * HAIR_TEST_PAD_SCALE;
         position = cpos_00585200.position.x;
         horizontalMove = moveX;
         rotatedMove = horizontalMove * cos(-cry_004DC654);
@@ -351,7 +351,7 @@ void HairTest(void) {
         position = cpos_00585200.position.z;
         rotatedMove = verticalMove * cos(-cry_004DC654);
         cpos_00585200.position.z = position + (rotatedMove + horizontalMove * sin(-cry_004DC654));
-        ppNextEnd(&cpos_00585200);
+        x1_ppNextEnd(&cpos_00585200);
         /* Yaw and pitch that point the camera from its position toward the look target. */
         lookX = -cpos_00585200.position.x;
         lookZ = -cpos_00585200.position.z;
@@ -365,39 +365,39 @@ void HairTest(void) {
         /* The goto is kept because the original enters the update block from the
          * unpause branch; the structured alternatives compile to different code. */
         if (pause != 0) {
-            if (PadData[0].pressed & PAD_START) {
+            if (x1_PadData[0].pressed & PAD_START) {
                 pause = 0;
                 goto unpaused;
             }
-        } else if (PadData[0].pressed & PAD_START) {
+        } else if (x1_PadData[0].pressed & PAD_START) {
             pause = 1;
         } else {
         unpaused:
             /* Unpaused: up and down pick the list entry, which reloads the actor unless SQUARE is held; left and right
              * change the motion. */
-            if (PadData[0].repeat & PAD_DOWN) {
+            if (x1_PadData[0].repeat & PAD_DOWN) {
                 listpos++;
                 if (list[listpos].resourceId == 0) {
                     listpos = 0;
                 }
-            } else if (PadData[0].repeat & PAD_UP) {
+            } else if (x1_PadData[0].repeat & PAD_UP) {
                 listpos--;
                 if (listpos < 0) {
                     listpos = listnum - 1;
                 }
             }
-            if (!(PadData[0].held & PAD_SQUARE) && listnow != listpos) {
-                GameResourceInit(GAME_RESOURCE_BASE_ADDRESS, GAME_RESOURCE_BUFFER_SIZE);
-                ACT_init();
-                pAct_004DC638 = ACT_create(0, list[listpos].resourceId);
-                ACT_loadResource(pAct_004DC638, list[listpos].resourceId);
-                ACT_loadMotion(pAct_004DC638, list[listpos].resourceId, 1);
+            if (!(x1_PadData[0].held & PAD_SQUARE) && listnow != listpos) {
+                x1_GameResourceInit(GAME_RESOURCE_BASE_ADDRESS, GAME_RESOURCE_BUFFER_SIZE);
+                x1_ACT_init();
+                pAct_004DC638 = x1_ACT_create(0, list[listpos].resourceId);
+                x1_ACT_loadResource(pAct_004DC638, list[listpos].resourceId);
+                x1_ACT_loadMotion(pAct_004DC638, list[listpos].resourceId, 1);
                 listnow = listpos;
             }
-            if (PadData[0].repeat & PAD_RIGHT) {
+            if (x1_PadData[0].repeat & PAD_RIGHT) {
                 mot++;
             }
-            if (PadData[0].repeat & PAD_LEFT) {
+            if (x1_PadData[0].repeat & PAD_LEFT) {
                 mot--;
             }
             motionCount = getNumFCV(pAct_004DC638->animation.fcvHeader);
@@ -408,13 +408,13 @@ void HairTest(void) {
                 mot += motionCount;
             }
             pAct_004DC638->animation.slot.flags |= 8;
-            ACT_setMotion(pAct_004DC638, mot);
-            ACT_updateMotion(pAct_004DC638);
+            x1_ACT_setMotion(pAct_004DC638, mot);
+            x1_ACT_updateMotion(pAct_004DC638);
         }
-        ACT_modelDraw(pAct_004DC638);
+        x1_ACT_modelDraw(pAct_004DC638);
         PrintDisp();
-        xglSleep();
-    } while ((PadData[0].held & PAD_SELECT) != PAD_SELECT || (PadData[0].pressed & PAD_START) != PAD_START);
+        x1_xglSleep();
+    } while ((x1_PadData[0].held & PAD_SELECT) != PAD_SELECT || (x1_PadData[0].pressed & PAD_START) != PAD_START);
 }
 
 static u16 JNT_hairID(ExMotionJointWork *joint) {
@@ -426,7 +426,7 @@ static u16 JNT_hairID(ExMotionJointWork *joint) {
  * evaluation and the owner's sway update. Returns the advanced channel cursor,
  * or 0 when the joint is skipped or clipped away.
  */
-JointChannel *__JNT_computeMatrix(ExMotionJointWork *joint, JointChannel *first, int consumerArgument) {
+JointChannel *x1___JNT_computeMatrix(ExMotionJointWork *joint, JointChannel *first, int consumerArgument) {
     Matrix savedRoot;
     Matrix rootBasis;
     Matrix clipJoint;
@@ -441,7 +441,7 @@ JointChannel *__JNT_computeMatrix(ExMotionJointWork *joint, JointChannel *first,
     float movementLength;
     Matrix *rootMatrix;
     JntMatrix *rootDestination;
-    JointChannel *cursor;
+    JointChannel *x1_cursor;
     int limit;
     int index;
     int matrixIndex;
@@ -456,7 +456,7 @@ JointChannel *__JNT_computeMatrix(ExMotionJointWork *joint, JointChannel *first,
     if ((joint->flags & 0x20) != 0) {
         return 0;
     }
-    cursor = first;
+    x1_cursor = first;
     joint->flags |= 0x18;
     rootMatrix = &joint->root_matrix;
     frame = joint->current_frame;
@@ -468,7 +468,7 @@ JointChannel *__JNT_computeMatrix(ExMotionJointWork *joint, JointChannel *first,
         matrixBase = joint->matrix_buffer;
         QuadwordCopyMatrix(&savedRoot, matrixBase);
     }
-    xglMatrixUnit4s(joint->matrix_buffer->elements);
+    x1_xglMatrixUnit4s(joint->matrix_buffer->elements);
 
     /* Owner sway: sway.w follows how far the owner moved since the last frame, weighted by its facing. */
     if (joint->owner != 0 && joint->owner->moved_hair_mode != 0) {
@@ -477,8 +477,8 @@ JointChannel *__JNT_computeMatrix(ExMotionJointWork *joint, JointChannel *first,
         owner->moved_hair_sway.x -= owner->position.x;
         owner->moved_hair_sway.y -= owner->position.y;
         owner->moved_hair_sway.z -= owner->position.z;
-        xglVectorLength(&movementLength, &owner->moved_hair_sway);
-        movementFacing = -xglCos(owner->rotation.y - atan2f(owner->moved_hair_sway.x, owner->moved_hair_sway.z));
+        x1_xglVectorLength(&movementLength, &owner->moved_hair_sway);
+        movementFacing = -x1_xglCos(owner->rotation.y - atan2f(owner->moved_hair_sway.x, owner->moved_hair_sway.z));
         if (movementFacing < 0.0f) {
             movementFacing = 0.0f;
         }
@@ -492,7 +492,7 @@ JointChannel *__JNT_computeMatrix(ExMotionJointWork *joint, JointChannel *first,
     if (joint->attribute_difference == 0) {
         limit = JNT_hairID(joint);
         while (joint->current_index < limit) {
-            cursor = JNT_getVal(joint, cursor, frame);
+            x1_cursor = x1_JNT_getVal(joint, x1_cursor, frame);
             if ((joint->flags & 4) != 0) {
                 break;
             }
@@ -502,15 +502,15 @@ JointChannel *__JNT_computeMatrix(ExMotionJointWork *joint, JointChannel *first,
         }
         if ((joint->flags & 4) != 0) {
             while (joint->current_index < limit) {
-                cursor = JNT_getStaticVal(joint, cursor);
+                x1_cursor = x1_JNT_getStaticVal(joint, x1_cursor);
             }
         } else if (joint->channel_start_index >= 0) {
             JntMatrix *clipTarget;
             limit = joint->current_index;
             joint->current_index = 1;
-            cursor = first + 1;
+            x1_cursor = first + 1;
             while (joint->current_index < limit) {
-                cursor = JNT_constructMatrix(joint, cursor);
+                x1_cursor = x1_JNT_constructMatrix(joint, x1_cursor);
             }
             clipTarget = &joint->matrix_buffer[joint->channel_start_index];
             clipSphere.x = clipSphere.y = clipSphere.z = 0.0f;
@@ -519,12 +519,12 @@ JointChannel *__JNT_computeMatrix(ExMotionJointWork *joint, JointChannel *first,
             } else {
                 clipSphere.w = joint->clip_radius;
             }
-            MATRIX_convert4(rootBasis.rows, rootMatrix->rows);
+            x1_MATRIX_convert4(rootBasis.rows, rootMatrix->rows);
             rootBasis.elements[12] = 0.0f;
             rootBasis.elements[13] = 0.0f;
             rootBasis.elements[14] = 0.0f;
-            MATRIX_convert4(clipJoint.rows, clipTarget->elements);
-            xglMatrixMul(&clipMatrix, &rootBasis, &clipJoint);
+            x1_MATRIX_convert4(clipJoint.rows, clipTarget->elements);
+            x1_xglMatrixMul(&clipMatrix, &rootBasis, &clipJoint);
             joint->root_translation.x = clipMatrix.elements[12];
             joint->root_translation.y = clipMatrix.elements[13];
             joint->root_translation.z = clipMatrix.elements[14];
@@ -535,7 +535,7 @@ JointChannel *__JNT_computeMatrix(ExMotionJointWork *joint, JointChannel *first,
             clipSphere.y = clipMatrix.elements[13];
             clipSphere.z = clipMatrix.elements[14];
             {
-                int clipped = nmlModelCalcClip(&clipSphere);
+                int clipped = x1_nmlModelCalcClip(&clipSphere);
                 if (clipped || (joint->flags & 0x200)) {
                     if ((joint->flags & 0x100) == 0) {
                         joint->flags |= 0x40;
@@ -548,23 +548,23 @@ JointChannel *__JNT_computeMatrix(ExMotionJointWork *joint, JointChannel *first,
             }
             limit = JNT_hairID(joint);
             while (joint->current_index < limit) {
-                cursor = JNT_getVal(joint, cursor, frame);
+                x1_cursor = x1_JNT_getVal(joint, x1_cursor, frame);
                 if ((joint->flags & 4) != 0) {
                     break;
                 }
             }
             if ((joint->flags & 4) != 0) {
                 while (joint->current_index < limit) {
-                    cursor = JNT_getStaticVal(joint, cursor);
+                    x1_cursor = x1_JNT_getStaticVal(joint, x1_cursor);
                 }
             }
         }
-        JNT_setInterrupt(joint, joint->producer);
+        x1_JNT_setInterrupt(joint, joint->producer);
         limit = joint->current_index;
         joint->current_index = joint->channel_start_index + 1;
-        cursor = first + joint->channel_start_index + 1;
+        x1_cursor = first + joint->channel_start_index + 1;
         while (joint->current_index < limit) {
-            cursor = JNT_constructMatrix(joint, cursor);
+            x1_cursor = x1_JNT_constructMatrix(joint, x1_cursor);
         }
         {
             JntMatrix *rootRestore = joint->matrix_buffer;
@@ -576,39 +576,39 @@ JointChannel *__JNT_computeMatrix(ExMotionJointWork *joint, JointChannel *first,
         if (animationState < 0) {
             limit = joint->hair_id_source->primary_id + joint->hair_id_source->secondary_id;
             while (joint->current_index < limit) {
-                cursor = JNT_getVal2(joint, cursor, frame);
+                x1_cursor = x1_JNT_getVal2(joint, x1_cursor, frame);
                 if ((joint->flags & 4) != 0) {
                     break;
                 }
             }
             if ((joint->flags & 2) != 0) {
-                cursor = first;
-                cursor++;
+                x1_cursor = first;
+                x1_cursor++;
                 joint->current_index = 1;
                 while (joint->current_index < limit) {
-                    cursor = JNT_interpolate(joint, cursor);
+                    x1_cursor = x1_JNT_interpolate(joint, x1_cursor);
                 }
             }
         } else {
             if ((joint->flags & 2) != 0) {
-                cursor = first + 1;
+                x1_cursor = first + 1;
                 joint->current_index = 1;
                 while (joint->current_index < limit) {
-                    cursor = JNT_interpolate(joint, cursor);
+                    x1_cursor = x1_JNT_interpolate(joint, x1_cursor);
                 }
                 index = joint->current_index;
                 limit = joint->hair_id_source->primary_id + joint->hair_id_source->secondary_id;
-                first = cursor;
+                first = x1_cursor;
                 while (joint->current_index < limit) {
-                    cursor = JNT_interpolate(joint, cursor);
+                    x1_cursor = x1_JNT_interpolate(joint, x1_cursor);
                 }
                 joint->current_index = index;
-                cursor = first;
+                x1_cursor = first;
             }
-            EXM_PresetHair(joint);
+            x1_EXM_PresetHair(joint);
             limit = joint->hair_id_source->primary_id + joint->hair_id_source->secondary_id;
             while (joint->current_index < limit) {
-                cursor = EXM_CalcExMotion(joint, cursor);
+                x1_cursor = x1_EXM_CalcExMotion(joint, x1_cursor);
             }
         }
         limit = joint->hair_id_source->primary_id;
@@ -616,11 +616,11 @@ JointChannel *__JNT_computeMatrix(ExMotionJointWork *joint, JointChannel *first,
         limit += joint->hair_id_source->additional_primary_count;
         if ((joint->flags & 4) != 0) {
             while (joint->current_index < limit) {
-                cursor = JNT_getStaticVal2(joint, cursor);
+                x1_cursor = x1_JNT_getStaticVal2(joint, x1_cursor);
             }
         } else {
             while (joint->current_index < limit) {
-                cursor = JNT_getVal2(joint, cursor, frame);
+                x1_cursor = x1_JNT_getVal2(joint, x1_cursor, frame);
                 if ((joint->flags & 4) != 0) {
                     break;
                 }
@@ -628,7 +628,7 @@ JointChannel *__JNT_computeMatrix(ExMotionJointWork *joint, JointChannel *first,
             if ((joint->flags & 4) != 0) {
                 joint->flags &= ~4;
                 while (joint->current_index < limit) {
-                    cursor = JNT_getStaticVal2(joint, cursor);
+                    x1_cursor = x1_JNT_getStaticVal2(joint, x1_cursor);
                 }
             }
         }
@@ -636,18 +636,18 @@ JointChannel *__JNT_computeMatrix(ExMotionJointWork *joint, JointChannel *first,
         limit = joint->hair_id_source->channel_limit;
         transformTail = index < limit;
         while (joint->current_index < limit) {
-            cursor = JNT_getStaticVal2(joint, cursor);
+            x1_cursor = x1_JNT_getStaticVal2(joint, x1_cursor);
         }
         joint->current_index = index;
-        MATRIX_convert4(savedRoot.rows, savedRoot.rows);
+        x1_MATRIX_convert4(savedRoot.rows, savedRoot.rows);
         joint->current_index = index;
         /* Compose each transformed joint matrix with the saved root and store it in the buffer. */
         if (transformTail) {
             Matrix *convertedSource = &convertedJoint;
             Matrix *composedSource = &composedMatrix;
             do {
-                MATRIX_convert4(convertedSource->rows, joint->matrix_buffer[joint->current_index].elements);
-                xglMatrixMul(composedSource, &savedRoot, convertedSource);
+                x1_MATRIX_convert4(convertedSource->rows, joint->matrix_buffer[joint->current_index].elements);
+                x1_xglMatrixMul(composedSource, &savedRoot, convertedSource);
                 {
                     matrixIndex = joint->current_index;
                     matrixBase = joint->matrix_buffer;
@@ -660,7 +660,7 @@ JointChannel *__JNT_computeMatrix(ExMotionJointWork *joint, JointChannel *first,
     } else {
         limit = JNT_hairID(joint);
         while (joint->current_index < limit) {
-            cursor = JNT_getVal_staticChain(joint, cursor, frame);
+            x1_cursor = x1_JNT_getVal_staticChain(joint, x1_cursor, frame);
             if ((joint->flags & 4) != 0) {
                 break;
             }
@@ -670,15 +670,15 @@ JointChannel *__JNT_computeMatrix(ExMotionJointWork *joint, JointChannel *first,
         }
         if ((joint->flags & 4) != 0) {
             while (joint->current_index < limit) {
-                cursor = JNT_getStaticVal(joint, cursor);
+                x1_cursor = x1_JNT_getStaticVal(joint, x1_cursor);
             }
         } else if (joint->channel_start_index >= 0) {
             JntMatrix *clipTarget;
             limit = joint->current_index;
-            cursor = first;
+            x1_cursor = first;
             joint->current_index = 0;
             while (joint->current_index < limit) {
-                cursor = JNT_constructMatrix(joint, cursor);
+                x1_cursor = x1_JNT_constructMatrix(joint, x1_cursor);
             }
             clipTarget = &joint->matrix_buffer[joint->channel_start_index];
             chainClipSphere.x = chainClipSphere.y = chainClipSphere.z = 0.0f;
@@ -687,12 +687,12 @@ JointChannel *__JNT_computeMatrix(ExMotionJointWork *joint, JointChannel *first,
             } else {
                 chainClipSphere.w = joint->clip_radius;
             }
-            MATRIX_convert4(chainRootBasis.rows, rootMatrix->rows);
+            x1_MATRIX_convert4(chainRootBasis.rows, rootMatrix->rows);
             chainRootBasis.elements[12] = 0.0f;
             chainRootBasis.elements[13] = 0.0f;
             chainRootBasis.elements[14] = 0.0f;
-            MATRIX_convert4(chainClipJoint.rows, clipTarget->elements);
-            xglMatrixMul(&convertedJoint, &chainRootBasis, &chainClipJoint);
+            x1_MATRIX_convert4(chainClipJoint.rows, clipTarget->elements);
+            x1_xglMatrixMul(&convertedJoint, &chainRootBasis, &chainClipJoint);
             joint->root_translation.x = convertedJoint.elements[12];
             joint->root_translation.y = convertedJoint.elements[13];
             joint->root_translation.z = convertedJoint.elements[14];
@@ -702,7 +702,7 @@ JointChannel *__JNT_computeMatrix(ExMotionJointWork *joint, JointChannel *first,
             chainClipSphere.x = convertedJoint.elements[12];
             chainClipSphere.y = convertedJoint.elements[13];
             chainClipSphere.z = convertedJoint.elements[14];
-            if (nmlModelCalcClip(&chainClipSphere)) {
+            if (x1_nmlModelCalcClip(&chainClipSphere)) {
                 joint->flags |= 0x40;
                 if ((joint->animation_flags & 0x10000000) || (joint->flags & 0x200)) {
                     joint->flags |= 4;
@@ -711,54 +711,54 @@ JointChannel *__JNT_computeMatrix(ExMotionJointWork *joint, JointChannel *first,
             }
             limit = JNT_hairID(joint);
             while (joint->current_index < limit) {
-                cursor = JNT_getVal_staticChain(joint, cursor, frame);
+                x1_cursor = x1_JNT_getVal_staticChain(joint, x1_cursor, frame);
                 if ((joint->flags & 4) != 0) {
                     break;
                 }
             }
             if ((joint->flags & 4) != 0) {
                 while (joint->current_index < limit) {
-                    cursor = JNT_getStaticVal(joint, cursor);
+                    x1_cursor = x1_JNT_getStaticVal(joint, x1_cursor);
                 }
             }
         }
-        JNT_setInterrupt(joint, joint->producer);
+        x1_JNT_setInterrupt(joint, joint->producer);
         limit = joint->current_index;
         joint->current_index = joint->channel_start_index + 1;
-        cursor = first + joint->channel_start_index + 1;
+        x1_cursor = first + joint->channel_start_index + 1;
         while (joint->current_index < limit) {
-            cursor = JNT_constructMatrix(joint, cursor);
+            x1_cursor = x1_JNT_constructMatrix(joint, x1_cursor);
         }
         if ((joint->flags & 2) != 0) {
-            cursor = first + 1;
+            x1_cursor = first + 1;
             joint->current_index = 1;
             while (joint->current_index < limit) {
-                cursor = JNT_interpolate(joint, cursor);
+                x1_cursor = x1_JNT_interpolate(joint, x1_cursor);
             }
             index = joint->current_index;
             limit = joint->hair_id_source->primary_id + joint->hair_id_source->secondary_id;
-            first = cursor;
+            first = x1_cursor;
             while (joint->current_index < limit) {
-                cursor = JNT_interpolate(joint, cursor);
+                x1_cursor = x1_JNT_interpolate(joint, x1_cursor);
             }
             joint->current_index = index;
-            cursor = first;
+            x1_cursor = first;
         }
-        EXM_PresetHair(joint);
+        x1_EXM_PresetHair(joint);
         limit = joint->hair_id_source->primary_id + joint->hair_id_source->secondary_id;
         while (joint->current_index < limit) {
-            cursor = EXM_CalcExMotion(joint, cursor);
+            x1_cursor = x1_EXM_CalcExMotion(joint, x1_cursor);
         }
         limit += joint->hair_id_source->additional_primary_count;
         while (joint->current_index < limit) {
-            cursor = JNT_getStaticVal2(joint, cursor);
+            x1_cursor = x1_JNT_getStaticVal2(joint, x1_cursor);
         }
         index = joint->current_index;
         limit += joint->hair_id_source->additional_secondary_count;
         transformTail = index < limit;
         if (transformTail) {
             while (joint->current_index < limit) {
-                cursor = JNT_getStaticVal2(joint, cursor);
+                x1_cursor = x1_JNT_getStaticVal2(joint, x1_cursor);
             }
             rootDestination = joint->matrix_buffer;
         } else {
@@ -767,14 +767,14 @@ JointChannel *__JNT_computeMatrix(ExMotionJointWork *joint, JointChannel *first,
         {
             QuadwordCopyMatrix(rootDestination, &savedRoot);
         }
-        MATRIX_convert4(savedRoot.rows, savedRoot.rows);
+        x1_MATRIX_convert4(savedRoot.rows, savedRoot.rows);
         joint->current_index = index;
         if (transformTail) {
             Matrix *convertedSource = &chainConvertedJoint;
             Matrix *composedSource = &composedMatrix;
             do {
-                MATRIX_convert4(convertedSource->rows, joint->matrix_buffer[joint->current_index].elements);
-                xglMatrixMul(composedSource, &savedRoot, convertedSource);
+                x1_MATRIX_convert4(convertedSource->rows, joint->matrix_buffer[joint->current_index].elements);
+                x1_xglMatrixMul(composedSource, &savedRoot, convertedSource);
                 {
                     matrixIndex = joint->current_index;
                     matrixBase = joint->matrix_buffer;
@@ -790,7 +790,7 @@ JointChannel *__JNT_computeMatrix(ExMotionJointWork *joint, JointChannel *first,
         joint->owner->moved_hair_sway.y = joint->owner->position.y;
         joint->owner->moved_hair_sway.z = joint->owner->position.z;
     }
-    return cursor;
+    return x1_cursor;
 }
 
 /* Returns the FCV count of an FPK header, or 1 when the header is null or its magic does not match. */

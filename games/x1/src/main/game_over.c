@@ -67,37 +67,37 @@
         DrawImage((void *)IMAGE_FRAME_BUFFER);                                                                         \
         (env)[4] = GS_ALPHA(2, 0, 2, 1, (alpha));                                                                      \
         FlushCache(0);                                                                                                 \
-        sceVif1PkRef(xglPacketGetCurrent(), (env), 6, 0, 0, 0);                                                        \
-        xglSleep();                                                                                                    \
+        sceVif1PkRef(x1_xglPacketGetCurrent(), (env), 6, 0, 0, 0);                                                        \
+        x1_xglSleep();                                                                                                    \
     } while (0)
 
 #define INTERMISSION_LOAD_OFFSET 0x100000
 
-extern GameLoopStatePrefix GameLoopState;
-extern DrawImageRenderState sRender;
+extern GameLoopStatePrefix x1_GameLoopState;
+extern DrawImageRenderState x1_sRender;
 
 extern void sceVif1PkCnt(XglPacket *packet, int count);
 extern void sceVif1PkAddDataN(XglPacket *packet, const void *data, int count);
 extern void sceVif1PkOpenDirectHLCode(XglPacket *packet, int mode);
 extern void sceVif1PkAddDirectDataN(XglPacket *packet, const void *data, int count);
 extern void sceVif1PkCloseDirectHLCode(XglPacket *packet);
-extern u32 GameResourceGetFreeAddr(void);
-const char GameEndImagePath[24] = "data\\yajima\\end.jpg";
+extern u32 x1_GameResourceGetFreeAddr(void);
+const char x1_GameEndImagePath[24] = "data\\yajima\\end.jpg";
 
 /* JP: Save clear data? /  /  ○  Button: Yes /  /  ×  Button: No
  * EN: Save clear data? / (O) Button: Yes / (X) Button: No */
-const char GameEndSaveQuestion[0x48] = "\013\031\003\r\000Save clear data?\n\n\014\200  \241\373\013\031\003\r\000 "
+const char x1_GameEndSaveQuestion[0x48] = "\013\031\003\r\000Save clear data?\n\n\014\200  \241\373\013\031\003\r\000 "
                                        "Button: Yes\n\n\014  \200\241\337\013\031\003\r\000 Button: No\000";
 
 /* JP: Are you sure you want to exit without saving? /  /  ○  Button: Yes /  /  ×  Button: No
  * EN: Are you sure you want to exit without saving? / (O) Button: Yes / (X) Button: No */
-const char GameEndQuestion[0x68] =
+const char x1_GameEndQuestion[0x68] =
     "\013\031\003\r\000Are you sure you want to exit without saving?\n\n\014\200  \241\373\013\031\003\r\000 Button: "
     "Yes\n\n\014  \200\241\337\013\031\003\r\000 Button: No\000\000\000\000";
 
-const char GameOverImagePath[24] = "data\\yajima\\gameov.jpg";
+const char x1_GameOverImagePath[24] = "data\\yajima\\gameov.jpg";
 
-const char GameOverStreamPath[32] = "data\\yajima\\gameover.vds";
+const char x1_GameOverStreamPath[32] = "data\\yajima\\gameover.vds";
 
 static const char gameOverSavePromptText[0x58] = {
     0x0b, 0x0e, 0x01, 0x01, 0x00, 0x00, 0x00, 0x0d, 0x03, 0x19, 0x03, 0x57, 0x6f, 0x75, 0x6c, 0x64, 0x20, 0x79,
@@ -141,8 +141,8 @@ static char name_6[0x15] = "data\\yajima\\im00.jpg";
 static void DrawImage(void *framebuffer) {
     XglPacket *packet;
 
-    packet = xglPacketGetCurrent();
-    TestEnv_0_00369CC0[4] = ((u64)sRender.buffer_select << 0x25) | ((u64)0x8000 << 0x24);
+    packet = x1_xglPacketGetCurrent();
+    TestEnv_0_00369CC0[4] = ((u64)x1_sRender.buffer_select << 0x25) | ((u64)0x8000 << 0x24);
     sceVif1PkCnt(packet, 0);
     sceVif1PkAddDataN(packet, TestEnv_0_00369CC0, 0x18);
     sceVif1PkRef(packet, TransEnv_1_00369D20.words, 2, 0, 0, 0);
@@ -159,10 +159,10 @@ static void DrawBack(int alpha) {
 
     nonnegative_alpha = alpha < 0 ? 0 : alpha;
     gs_frame_address_bits = 0xc800;
-    TestEnv_3_00369D70.words[6] = (0x24120000 | (sRender.framebuffer_page << 5)) | (gs_frame_address_bits << 0x13);
+    TestEnv_3_00369D70.words[6] = (0x24120000 | (x1_sRender.framebuffer_page << 5)) | (gs_frame_address_bits << 0x13);
     TestEnv_3_00369D70.words[8] = (nonnegative_alpha << 32) | 100;
     FlushCache(0);
-    sceVif1PkRef(xglPacketGetCurrent(), TestEnv_3_00369D70.words, 10, 0, 0, 0);
+    sceVif1PkRef(x1_xglPacketGetCurrent(), TestEnv_3_00369D70.words, 10, 0, 0, 0);
 }
 
 /* Sends a direct packet that copies the screen-height source rectangle of the frame, sized from sRender. */
@@ -170,13 +170,13 @@ static int copyframe(void) {
     XglPacket *packet;
     u64 *scratch;
 
-    packet = xglPacketGetCurrent();
+    packet = x1_xglPacketGetCurrent();
     scratch = (u64 *)SCRATCHPAD_BASE;
     scratch[0] = 0;
     scratch[1] = 0x51000009;
     scratch[2] = ((u64)0x10000000 << 32) | 0x8008;
     scratch[3] = 14;
-    scratch[4] = (0x80000 | (sRender.width << 5)) | ((u64)sRender.height << 37) | ((u64)0x8000 << 36);
+    scratch[4] = (0x80000 | (x1_sRender.width << 5)) | ((u64)x1_sRender.height << 37) | ((u64)0x8000 << 36);
     scratch[5] = 80;
     scratch[6] = 0;
     scratch[7] = 81;
@@ -186,7 +186,7 @@ static int copyframe(void) {
     scratch[11] = 83;
     scratch[12] = 0;
     scratch[13] = 63;
-    scratch[14] = (0x80000 | (sRender.width << 5)) | ((u64)sRender.framebuffer_page << 37) | ((u64)0x8000 << 36);
+    scratch[14] = (0x80000 | (x1_sRender.width << 5)) | ((u64)x1_sRender.framebuffer_page << 37) | ((u64)0x8000 << 36);
     scratch[15] = 80;
     scratch[16] = 2;
     scratch[17] = 83;
@@ -199,11 +199,11 @@ static int copyframe(void) {
 }
 
 static void redraw_frame(void *framebuffer) {
-    xglSleep();
+    x1_xglSleep();
     DrawImage(framebuffer);
-    xglSleep();
+    x1_xglSleep();
     DrawImage(framebuffer);
-    xglSleep();
+    x1_xglSleep();
 }
 
 /* The ending screen: fade the ending image in, ask whether to save, and
@@ -219,15 +219,15 @@ static void GameEnd(void) {
     int count;
     int buttons;
 
-    GameLoopState.frame_status = 10;
+    x1_GameLoopState.frame_status = 10;
     copyframe();
-    xglCdReadFile(GameEndImagePath, (void *)jpeg_source, 0, 1);
+    x1_xglCdReadFile(x1_GameEndImagePath, (void *)jpeg_source, 0, 1);
     memset(&jpeg, 0, sizeof(jpeg));
     jpeg.source = jpeg_source;
     jpeg.destination = framebuffer;
-    xglJpegDecode(&jpeg);
-    xglRenderDrawFlipPk(xglPacketGetCurrent());
-    xglSleep();
+    x1_xglJpegDecode(&jpeg);
+    x1_xglRenderDrawFlipPk(x1_xglPacketGetCurrent());
+    x1_xglSleep();
 
     /* Fade the image in, then hold it for 121 more frames. */
     alpha = GAME_OVER_FADE_COVER;
@@ -243,37 +243,37 @@ static void GameEnd(void) {
         }
         DrawImage((void *)framebuffer);
         DrawBack(alpha);
-        xglSleep();
+        x1_xglSleep();
     }
 
     /* Save prompt: circle saves; cross asks to quit, and a second circle confirms it. */
     for (;;) {
         DrawImage((void *)framebuffer);
-        xglFontPrint(PROMPT_TEXT_X, PROMPT_TEXT_Y, -1, GameEndSaveQuestion);
-        buttons = PadData.half_2a;
+        x1_xglFontPrint(PROMPT_TEXT_X, PROMPT_TEXT_Y, -1, x1_GameEndSaveQuestion);
+        buttons = x1_PadData.half_2a;
         if (buttons & PAD_CIRCLE) {
             redraw_frame((void *)framebuffer);
-            xglStudioMainCameraInit();
-            MenuFileMain(0);
+            x1_xglStudioMainCameraInit();
+            x1_MenuFileMain(0);
             count = END_CHOICE_SAVE;
             break;
         }
         if (buttons & PAD_CROSS) {
-            xglSoundEffectNormalDirect(GAME_OVER_SE_BUZZER);
+            x1_xglSoundEffectNormalDirect(GAME_OVER_SE_BUZZER);
             do {
-                xglSleep();
+                x1_xglSleep();
                 DrawImage((void *)framebuffer);
-                xglFontPrint(PROMPT_TEXT_X, PROMPT_TEXT_Y, -1, GameEndQuestion);
-            } while (!(PadData.half_2a & (PAD_CIRCLE | PAD_CROSS)));
-            if (PadData.half_2a & PAD_CIRCLE) {
-                xglSoundEffectNormalDirect(GAME_OVER_SE_DECIDE);
+                x1_xglFontPrint(PROMPT_TEXT_X, PROMPT_TEXT_Y, -1, x1_GameEndQuestion);
+            } while (!(x1_PadData.half_2a & (PAD_CIRCLE | PAD_CROSS)));
+            if (x1_PadData.half_2a & PAD_CIRCLE) {
+                x1_xglSoundEffectNormalDirect(GAME_OVER_SE_DECIDE);
                 redraw_frame((void *)framebuffer);
                 count = END_CHOICE_QUIT;
                 break;
             }
-            xglSoundEffectNormalDirect(GAME_OVER_SE_BUZZER);
+            x1_xglSoundEffectNormalDirect(GAME_OVER_SE_BUZZER);
         }
-        xglSleep();
+        x1_xglSleep();
     }
 
     if (count == END_CHOICE_QUIT) {
@@ -296,18 +296,18 @@ static void GameEnd(void) {
         }
     }
     copyframe();
-    xglSleep();
+    x1_xglSleep();
 }
 
 /* The game-over screen: show the game-over image with its stream, then
  * fade picture and stream volume out together. */
-void GameOver(void) {
+void x1_GameOver(void) {
     JpegDecodeRequest jpeg;
     u32 framebuffer;
     int alpha;
     int frame_count;
 
-    if (GameLoopState.scene_id == GAME_END_SCENE_ID) {
+    if (x1_GameLoopState.scene_id == GAME_END_SCENE_ID) {
         GameEnd();
         return;
     }
@@ -315,20 +315,20 @@ void GameOver(void) {
     copyframe();
     framebuffer = IMAGE_FRAME_BUFFER;
     /* Read and decode the game-over image into the frame buffer. */
-    xglCdReadFile(GameOverImagePath, (void *)IMAGE_LOAD_BUFFER, 0, 1);
+    x1_xglCdReadFile(x1_GameOverImagePath, (void *)IMAGE_LOAD_BUFFER, 0, 1);
     memset(&jpeg, 0, sizeof(jpeg));
     jpeg.source = IMAGE_LOAD_BUFFER;
     jpeg.destination = framebuffer;
-    xglJpegDecode(&jpeg);
+    x1_xglJpegDecode(&jpeg);
 
-    if (GameLoopState.scene_id != GAME_END_SCENE_ID) {
-        xglSoundStreamOpenVagStereoParam(0, GameOverStreamPath, GAME_OVER_STREAM_PITCH, GAME_OVER_STREAM_VOLUME);
+    if (x1_GameLoopState.scene_id != GAME_END_SCENE_ID) {
+        x1_xglSoundStreamOpenVagStereoParam(0, x1_GameOverStreamPath, GAME_OVER_STREAM_PITCH, GAME_OVER_STREAM_VOLUME);
     }
 
     alpha = GAME_OVER_FADE_COVER;
-    xglRenderDrawFlipPk(xglPacketGetCurrent());
+    x1_xglRenderDrawFlipPk(x1_xglPacketGetCurrent());
     frame_count = 0;
-    xglSleep();
+    x1_xglSleep();
 
     /* Fade in, then hold the picture: a non-negative xglSoundStreamMain()
      * status restarts the 121-frame hold, and a circle/start press ends it. */
@@ -337,18 +337,18 @@ void GameOver(void) {
             alpha -= GAME_OVER_FADE_IN_STEP;
         } else {
             frame_count += 1;
-            if (frame_count >= GAME_END_HOLD_FRAMES || (PadData.half_2a & (PAD_CIRCLE | PAD_START))) {
+            if (frame_count >= GAME_END_HOLD_FRAMES || (x1_PadData.half_2a & (PAD_CIRCLE | PAD_START))) {
                 break;
             }
         }
         DrawImage((void *)framebuffer);
         DrawBack(alpha);
-        if (xglSoundStreamMain() >= 0) {
+        if (x1_xglSoundStreamMain() >= 0) {
             frame_count = 0;
         }
-        xglSleep();
+        x1_xglSleep();
     }
-    xglSleep();
+    x1_xglSleep();
 
     /* Fade the picture to black through the TestEnv.5 ALPHA_1 packet while
      * the stream volume falls with it. */
@@ -357,10 +357,10 @@ void GameOver(void) {
         DrawImage((void *)framebuffer);
         TestEnv5.words[4] = GS_ALPHA(2, 0, 2, 1, alpha);
         FlushCache(0);
-        sceVif1PkRef(xglPacketGetCurrent(), TestEnv5.words, 6, 0, 0, 0);
-        SsdSetVagStreamVolume(-1, (GAME_OVER_FADE_OUT_MAX - alpha) >> 1, 0);
-        xglSoundStreamMain();
-        xglSleep();
+        sceVif1PkRef(x1_xglPacketGetCurrent(), TestEnv5.words, 6, 0, 0, 0);
+        x1_SsdSetVagStreamVolume(-1, (GAME_OVER_FADE_OUT_MAX - alpha) >> 1, 0);
+        x1_xglSoundStreamMain();
+        x1_xglSleep();
         if (alpha < GAME_OVER_FADE_OUT_MAX) {
             alpha += GAME_OVER_FADE_OUT_STEP;
             if (alpha > GAME_OVER_FADE_OUT_MAX) {
@@ -370,17 +370,17 @@ void GameOver(void) {
             break;
         }
     }
-    xglSoundStreamStop(0);
+    x1_xglSoundStreamStop(0);
     copyframe();
-    xglSleep();
-    xglSleep();
+    x1_xglSleep();
+    x1_xglSleep();
 }
 
 /*
  * Shows the intermission image of chapter, fades it in and holds it, then
  * offers the save prompt: circle opens the save menu, cross continues.
  */
-void Intermission(int chapter) {
+void x1_Intermission(int chapter) {
     JpegDecodeRequest jpeg;
     u32 framebuffer;
     u32 jpeg_source;
@@ -388,24 +388,24 @@ void Intermission(int chapter) {
     int count;
     int buttons;
 
-    if (GameLoopState.play_mode == 1) {
+    if (x1_GameLoopState.play_mode == 1) {
         return;
     }
-    GameLoopState.frame_status = chapter + 1;
+    x1_GameLoopState.frame_status = chapter + 1;
     alpha = GAME_OVER_FADE_COVER;
     copyframe();
     count = 0;
-    framebuffer = GameResourceGetFreeAddr();
+    framebuffer = x1_GameResourceGetFreeAddr();
     jpeg_source = framebuffer + INTERMISSION_LOAD_OFFSET;
     name_6[INTERMISSION_NAME_ONES] = chapter % 10 + '0';
     name_6[INTERMISSION_NAME_TENS] = chapter / 10 % 10 + '0';
-    xglCdReadFile(name_6, (void *)jpeg_source, 0, 1);
+    x1_xglCdReadFile(name_6, (void *)jpeg_source, 0, 1);
     memset(&jpeg, 0, sizeof(jpeg));
     jpeg.source = jpeg_source;
     jpeg.destination = framebuffer;
-    xglJpegDecode(&jpeg);
-    xglRenderDrawFlipPk(xglPacketGetCurrent());
-    xglSleep();
+    x1_xglJpegDecode(&jpeg);
+    x1_xglRenderDrawFlipPk(x1_xglPacketGetCurrent());
+    x1_xglSleep();
 
     for (;;) {
         if (alpha > 0) {
@@ -418,28 +418,28 @@ void Intermission(int chapter) {
         }
         DrawImage((void *)framebuffer);
         DrawBack(alpha);
-        xglSleep();
+        x1_xglSleep();
     }
 
     /* Save prompt for the intermission: circle opens the save menu, cross continues. */
     for (;;) {
         DrawImage((void *)framebuffer);
-        xglFontPrint(PROMPT_TEXT_X, PROMPT_TEXT_Y, -1, gameOverSavePromptText);
-        buttons = PadData.half_2a;
+        x1_xglFontPrint(PROMPT_TEXT_X, PROMPT_TEXT_Y, -1, gameOverSavePromptText);
+        buttons = x1_PadData.half_2a;
         if (buttons & PAD_CIRCLE) {
             redraw_frame((void *)framebuffer);
-            xglStudioMainCameraInit();
-            MenuFileMain(0);
+            x1_xglStudioMainCameraInit();
+            x1_MenuFileMain(0);
             break;
         }
         if (buttons & PAD_CROSS) {
-            xglSoundEffectNormalDirect(GAME_OVER_SE_BUZZER);
+            x1_xglSoundEffectNormalDirect(GAME_OVER_SE_BUZZER);
             redraw_frame((void *)framebuffer);
             break;
         }
-        xglSleep();
+        x1_xglSleep();
     }
-    GameResourceReset(0);
+    x1_GameResourceReset(0);
     copyframe();
-    xglSleep();
+    x1_xglSleep();
 }

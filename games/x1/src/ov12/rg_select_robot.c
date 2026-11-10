@@ -59,30 +59,30 @@ typedef struct AlignedLightBlock {
 } AlignedLightBlock;
 
 /* Cancels the pending CD read (main/xgl_cd.c). */
-extern void xglCdReadCancel(void);
+extern void x1_xglCdReadCancel(void);
 
 /*
  * main/xgl_light.c takes the intensity as an XglLightQuadword; this TU's
  * 8-aligned AlignedLightVector blocks are passed as their Vector4 member, since
  * a 16-aligned union would change the data alignment.
  */
-extern void xglLightIntensityAmbient(StudioLight *light, const Vector4 *intensity);
-extern void xglLightIntensityParallel(StudioLight *light, unsigned int index, const Vector4 *intensity);
+extern void x1_xglLightIntensityAmbient(StudioLight *light, const Vector4 *intensity);
+extern void x1_xglLightIntensityParallel(StudioLight *light, unsigned int index, const Vector4 *intensity);
 /* Defined outside this file: file-name and assertion strings. */
-extern const char selectRobotAssertFileNumWithinDataMax[];
-extern const char selectRobotFloorModelFileName[];
-extern const char selectRobotDataDirectory[];
-extern const char selectRobotFloorModelName[];
-extern const char selectRobotAssertActStatOk[];
-extern const char selectRobotAssertActDataNumAtLeastThree[];
-extern const char selectRobotAssertActActorNil[];
-extern const char selectRobotAssertNewNotNil[];
-extern const char selectRobotAssertWepEssNotNil[];
-extern const char selectRobotUnknownActStatError[];
-extern const char selectRobotUnknownRobotKindFormat[];
-extern const char selectRobotAssertActBufferNotNil[];
-extern const char selectRobotDebugStateFormat[];
-extern const char selectRobotDebugWeaponFormat[];
+extern const char x1_selectRobotAssertFileNumWithinDataMax[];
+extern const char x1_selectRobotFloorModelFileName[];
+extern const char x1_selectRobotDataDirectory[];
+extern const char x1_selectRobotFloorModelName[];
+extern const char x1_selectRobotAssertActStatOk[];
+extern const char x1_selectRobotAssertActDataNumAtLeastThree[];
+extern const char x1_selectRobotAssertActActorNil[];
+extern const char x1_selectRobotAssertNewNotNil[];
+extern const char x1_selectRobotAssertWepEssNotNil[];
+extern const char x1_selectRobotUnknownActStatError[];
+extern const char x1_selectRobotUnknownRobotKindFormat[];
+extern const char x1_selectRobotAssertActBufferNotNil[];
+extern const char x1_selectRobotDebugStateFormat[];
+extern const char x1_selectRobotDebugWeaponFormat[];
 
 /* Declared here: the load state (defined below, in this order; the order
  * fixes the layout of the .bss). */
@@ -91,10 +91,10 @@ static unsigned int s_uReqNum;
 static unsigned int s_uOkNum;
 static void *s_pWhoAreYou;
 
-static void _InitSelRob(RgSelectRobot *pCont);
-static void _DestructSelRob(RgSelectRobot *pCont);
+static void x1__InitSelRob(RgSelectRobot *pCont);
+static void x1__DestructSelRob(RgSelectRobot *pCont);
 static void _JobAct(RgSelectRobot *pCont, float deltaTime);
-static void *_InitAct(RgSelectRobot *pCont, unsigned char *cursor, int regionBytes, int count);
+static void *_InitAct(RgSelectRobot *pCont, unsigned char *x1_cursor, int regionBytes, int count);
 static void _ActorPosUpdate(RgSelectRobot *pCont);
 static void _ActivateAct(RgSelectRobot *pCont);
 static void _ReqAct(RgSelectRobot *pCont, XrgActorEssence *essence, RgWeaponEssence **weapons, int *extra);
@@ -103,7 +103,7 @@ static void _DrawAct(RgSelectRobot *pCont);
 static int _ReqLoad(const char *const *names, void *const *buffers, unsigned int count, void *owner);
 /* The definition takes no parameter; the original calls pass one node
    pointer, which its empty body ignores. */
-static void _DumpHead();
+static void x1__DumpHead();
 
 static int s_bLoading = 0;
 
@@ -113,19 +113,19 @@ static char s_aszData[RG_SELECT_ROBOT_FILE_MAX][RG_SELECT_ROBOT_NAME_SIZE];
 static void *s_apBuf[RG_SELECT_ROBOT_FILE_MAX];
 static void *s_pWhoAreYou;
 
-const char selectRobotWhoAreYouWarning[] = "who are you ?";
+const char x1_selectRobotWhoAreYouWarning[] = "who are you ?";
 
-const char selectRobotSourcePath[] = "../rg_select_robot.euc.c";
+const char x1_selectRobotSourcePath[] = "../rg_select_robot.euc.c";
 
-const char selectRobotAssertActNotNil[] = "pAct != NIL";
+const char x1_selectRobotAssertActNotNil[] = "pAct != NIL";
 
-const AlignedLightBlock selectRobotLightIntensityBlock = {
+const AlignedLightBlock x1_selectRobotLightIntensityBlock = {
     .vectors = {{.components = {0x1.0p-2f, 0x1.0p-2f, 0x1.0p-2f, 0x1.0p+0f}},
                 {.components = {0x1.99999ap-1f, 0x1.99999ap-1f, 0x1.99999ap-1f, 0x1.0p+0f}},
                 {.components = {0x1.0p-1f, 0x1.0p-1f, 0x1.0p-1f, 0x1.0p+0f}},
                 {.components = {0x1.0p-1f, 0x1.0p-1f, 0x1.0p-1f, 0x1.0p+0f}}}};
 
-const char selectRobotAssertContNotNil[16] = "pCont != NIL";
+const char x1_selectRobotAssertContNotNil[16] = "pCont != NIL";
 
 /*
  * xglCdReadFile's completion callback: only completion code 4 does anything.
@@ -145,14 +145,14 @@ static void _ReadCallback(int completionCode) {
     if (s_pWhoAreYou != 0) {
         s_uOkNum++;
     } else {
-        RgWarn(selectRobotWhoAreYouWarning, selectRobotSourcePath, 55);
+        x1_RgWarn(x1_selectRobotWhoAreYouWarning, x1_selectRobotSourcePath, 55);
     }
     s_bLoading = 0;
 }
 
 static void _KillLoad(void) {
     if (s_bLoading != 0) {
-        xglCdReadCancel();
+        x1_xglCdReadCancel();
         s_bLoading = 0;
     }
     s_uReqNum = (s_uOkNum = 0);
@@ -176,7 +176,7 @@ static int _ReqLoad(const char *const *names, void *const *buffers, unsigned int
     unsigned int i;
 
     if (count > RG_SELECT_ROBOT_FILE_MAX) {
-        assert_prog(selectRobotAssertFileNumWithinDataMax, selectRobotSourcePath, 94);
+        x1_assert_prog(x1_selectRobotAssertFileNumWithinDataMax, x1_selectRobotSourcePath, 94);
     }
     if (s_pWhoAreYou == owner || s_pWhoAreYou == 0) {
         _KillLoad();
@@ -205,7 +205,7 @@ static int _IsEndOfLoad(void) {
 static void _JobLoad(void) {
     if (s_uReqNum != 0 && s_uOkNum < s_uReqNum) {
         if (s_bLoading == 0 &&
-            xglCdReadFile(s_aszData[s_uOkNum], s_apBuf[s_uOkNum], CD_READ_MODE_BUFFER, (int)_ReadCallback) >= 0) {
+            x1_xglCdReadFile(s_aszData[s_uOkNum], s_apBuf[s_uOkNum], CD_READ_MODE_BUFFER, (int)_ReadCallback) >= 0) {
             s_bLoading = 1;
         }
         return;
@@ -227,7 +227,7 @@ static void _InitLoad(void) {
     s_bLoading = 0;
     ResetLoadCounts(&s_uOkNum, &s_uReqNum);
     s_pWhoAreYou = 0;
-    xglCdReadCancel();
+    x1_xglCdReadCancel();
 }
 
 /*
@@ -235,17 +235,17 @@ static void _InitLoad(void) {
  * nonzero count it also allocates the weapon children and reads the floor
  * model. Returns the advanced cursor.
  */
-static void *_InitAct(RgSelectRobot *pCont, unsigned char *cursor, int regionBytes, int count) {
+static void *_InitAct(RgSelectRobot *pCont, unsigned char *x1_cursor, int regionBytes, int count) {
     RgSelectRobot *child;
     unsigned int i;
 
     if (pCont == 0) {
-        assert_prog(selectRobotAssertActNotNil, selectRobotSourcePath, 183);
+        x1_assert_prog(x1_selectRobotAssertActNotNil, x1_selectRobotSourcePath, 183);
     }
     pCont->screenPos = 0.0f;
     pCont->actorID = SELECT_ROBOT_NO_ACTOR;
     pCont->state = RG_SELECT_ROBOT_STATE_IDLE;
-    pCont->actor = 0;
+    pCont->x1_actor = 0;
     pCont->nameCount = 0;
     pCont->parent = 0;
     pCont->drawCount = 0;
@@ -254,24 +254,24 @@ static void *_InitAct(RgSelectRobot *pCont, unsigned char *cursor, int regionByt
 
     for (i = 0; i < RG_SELECT_ROBOT_FILE_MAX; i++) {
         pCont->names[i][0] = 0;
-        pCont->buffers[i] = cursor;
-        cursor += regionBytes;
+        pCont->buffers[i] = x1_cursor;
+        x1_cursor += regionBytes;
     }
     if (count != 0) {
         pCont->hasWeapons = 1;
         for (i = 0; i < RG_SELECT_ROBOT_WEAPON_NUM; i++) {
-            child = RgHeapAlloc(InstanceOfRgHeap(), SELECT_ROBOT_CHILD_SIZE, selectRobotSourcePath, 204);
+            child = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), SELECT_ROBOT_CHILD_SIZE, x1_selectRobotSourcePath, 204);
             pCont->weapons[i] = child;
-            cursor = _InitAct(child, cursor, regionBytes, 0);
+            x1_cursor = _InitAct(child, x1_cursor, regionBytes, 0);
             child->parent = pCont;
             child->weaponSlot = i;
             pCont->weaponActive[i] = 0;
             child->weapon = 0;
         }
 
-        pCont->fileData = RgFileSysRead(InstanceOfRgFileSys(), selectRobotFloorModelFileName, selectRobotDataDirectory);
+        pCont->fileData = x1_RgFileSysRead(x1_InstanceOfRgFileSys(), x1_selectRobotFloorModelFileName, x1_selectRobotDataDirectory);
         if (pCont->fileData != 0) {
-            pCont->displayModel = CreateXrgDispModelImpl(pCont->fileData->data, selectRobotFloorModelName);
+            pCont->displayModel = x1_CreateXrgDispModelImpl(pCont->fileData->data, x1_selectRobotFloorModelName);
         }
     } else {
         pCont->displayModel = 0;
@@ -280,11 +280,11 @@ static void *_InitAct(RgSelectRobot *pCont, unsigned char *cursor, int regionByt
             pCont->fileData = 0;
         } while (0);
     }
-    return cursor;
+    return x1_cursor;
 }
 
 /* Sets the ambient light and three parallel lights of a preview actor, with the intensities scaled by 0.8. */
-void _select_light(StudioLight *light) {
+void x1__select_light(StudioLight *light) {
     static AlignedLightBlock asDirection = {
         .vectors = {{.components = {0.0f, 0.0f, 0.0f, 0x1.0p+0f}},
                     {.components = {-0x1.0c3e5p-2f, 0x1.0ffa8ep-1f, -0x1.45216cp-6f, 0x1.0p+0f}},
@@ -293,10 +293,10 @@ void _select_light(StudioLight *light) {
     AlignedLightBlock intensity;
     int i;
 
-    intensity.vectors[0] = selectRobotLightIntensityBlock.vectors[0];
-    intensity.vectors[1] = selectRobotLightIntensityBlock.vectors[1];
-    intensity.vectors[2] = selectRobotLightIntensityBlock.vectors[2];
-    intensity.vectors[3] = selectRobotLightIntensityBlock.vectors[3];
+    intensity.vectors[0] = x1_selectRobotLightIntensityBlock.vectors[0];
+    intensity.vectors[1] = x1_selectRobotLightIntensityBlock.vectors[1];
+    intensity.vectors[2] = x1_selectRobotLightIntensityBlock.vectors[2];
+    intensity.vectors[3] = x1_selectRobotLightIntensityBlock.vectors[3];
 
     for (i = 0; i < 4; i++) {
         intensity.vectors[i].components[0] *= 0.8f;
@@ -306,10 +306,10 @@ void _select_light(StudioLight *light) {
 
     for (i = 0; i < 4; i++) {
         if (i == 0) {
-            xglLightIntensityAmbient(light, &intensity.vectors[0].value);
+            x1_xglLightIntensityAmbient(light, &intensity.vectors[0].value);
         } else {
-            xglLightIntensityParallel(light, i - 1, &intensity.vectors[i].value);
-            xglLightAngle(light, i - 1, &asDirection.vectors[i].value);
+            x1_xglLightIntensityParallel(light, i - 1, &intensity.vectors[i].value);
+            x1_xglLightAngle(light, i - 1, &asDirection.vectors[i].value);
         }
     }
 }
@@ -320,7 +320,7 @@ void _select_light(StudioLight *light) {
 static void _ActorPos(RgSelectRobot *pCont, RgVector position) {
     static RgVector s_aPos[2] = {{0x1.333334p+1f, -0x1.8p+0f, -0x1.a66666p+2f, 0.0f},
                                  {-0x1.333334p+1f, -0x1.8p+0f, -0x1.a66666p+2f, 0.0f}};
-    XrgLinearIntpVector(position, s_aPos[1], s_aPos[0], pCont->screenPos);
+    x1_XrgLinearIntpVector(position, s_aPos[1], s_aPos[0], pCont->screenPos);
 }
 
 /*
@@ -328,27 +328,27 @@ static void _ActorPos(RgSelectRobot *pCont, RgVector position) {
  * yaw toward displayPosition, keeping the yaw wrapped to +/-PI.
  */
 static void _ActorPosUpdate(RgSelectRobot *pCont) {
-    Actor *actor;
+    Actor *x1_actor;
     RgVector position;
     float yawDelta;
     float yaw;
     float wrappedYaw;
 
-    if (pCont->actor == 0) {
+    if (pCont->x1_actor == 0) {
         return;
     }
     if (pCont->parent != 0) {
         return;
     }
     _ActorPos(pCont, position);
-    actor = pCont->actor;
-    actor->position.x = position[0];
-    actor->position.y = position[1];
-    actor->position.z = position[2];
-    actor->rotation.x = 0.0f;
-    actor->rotation.y = pCont->displayYaw;
-    actor->rotation.z = 0.0f;
-    ACT_updateMotion(actor);
+    x1_actor = pCont->x1_actor;
+    x1_actor->position.x = position[0];
+    x1_actor->position.y = position[1];
+    x1_actor->position.z = position[2];
+    x1_actor->rotation.x = 0.0f;
+    x1_actor->rotation.y = pCont->displayYaw;
+    x1_actor->rotation.z = 0.0f;
+    x1_ACT_updateMotion(x1_actor);
     yawDelta = pCont->displayPosition - pCont->displayYaw;
     while (yawDelta > SELECT_ROBOT_PI) {
         yawDelta -= SELECT_ROBOT_TWO_PI;
@@ -373,7 +373,7 @@ static void _ActorPosUpdate(RgSelectRobot *pCont) {
  * attached to its parent robot's actor and takes the weapon's motion.
  */
 static void _ActivateAct(RgSelectRobot *pCont) {
-    Actor *actor;
+    Actor *x1_actor;
     RgSelectRobot *parent;
     void *modelResource;
     void *matrixResource;
@@ -386,23 +386,23 @@ static void _ActivateAct(RgSelectRobot *pCont) {
     void *weapon;
 
     if (pCont == 0) {
-        assert_prog(selectRobotAssertActNotNil, selectRobotSourcePath, 324);
+        x1_assert_prog(x1_selectRobotAssertActNotNil, x1_selectRobotSourcePath, 324);
     }
     if (pCont->state != RG_SELECT_ROBOT_STATE_ACTIVE) {
-        assert_prog(selectRobotAssertActStatOk, selectRobotSourcePath, 325);
+        x1_assert_prog(x1_selectRobotAssertActStatOk, x1_selectRobotSourcePath, 325);
     }
     if (pCont->nameCount < 3) {
-        assert_prog(selectRobotAssertActDataNumAtLeastThree, selectRobotSourcePath, 326);
+        x1_assert_prog(x1_selectRobotAssertActDataNumAtLeastThree, x1_selectRobotSourcePath, 326);
     }
-    if (pCont->actor != 0) {
-        assert_prog(selectRobotAssertActActorNil, selectRobotSourcePath, 327);
+    if (pCont->x1_actor != 0) {
+        x1_assert_prog(x1_selectRobotAssertActActorNil, x1_selectRobotSourcePath, 327);
     }
     parent = pCont->parent;
     if (parent != 0) {
         if (parent->state != RG_SELECT_ROBOT_STATE_ACTIVE) {
             return;
         }
-        if (parent->actor == 0) {
+        if (parent->x1_actor == 0) {
             return;
         }
     }
@@ -413,51 +413,51 @@ static void _ActivateAct(RgSelectRobot *pCont) {
     if (pCont->nameCount == RG_SELECT_ROBOT_FILE_MAX) {
         extraResource = pCont->buffers[3];
     }
-    _DumpHead(modelResource);
-    _DumpHead(matrixResource);
-    _DumpHead(moveResource);
-    actor = ACT_create(-1, 1);
-    pCont->actor = actor;
-    if (actor == 0) {
-        assert_prog(selectRobotAssertNewNotNil, selectRobotSourcePath, 346);
+    x1__DumpHead(modelResource);
+    x1__DumpHead(matrixResource);
+    x1__DumpHead(moveResource);
+    x1_actor = x1_ACT_create(-1, 1);
+    pCont->x1_actor = x1_actor;
+    if (x1_actor == 0) {
+        x1_assert_prog(x1_selectRobotAssertNewNotNil, x1_selectRobotSourcePath, 346);
     }
     for (i = 0; i < ACTOR_RESOURCE_COUNT; i++) {
-        ACTOR_RESOURCES(actor)[i] = 0;
+        ACTOR_RESOURCES(x1_actor)[i] = 0;
     }
-    actor->modelResource = modelResource;
-    actor->matrixResource = matrixResource;
-    actor->move = moveResource;
-    ACT_allocMatrix(actor, -1);
-    ACT_setModelWrapper(actor, 0);
-    _select_light(&actor->light);
-    actor->flags |= 0x8000 | ACTOR_FLAG_TRANSLUCENT;
-    actor->drawEnv.flags |= 3;
-    actor->drawEnv.alpha = SELECT_ROBOT_ALPHA;
-    actor->drawEnv.transparency = 0.0f;
-    ACT_initMotion(actor);
+    x1_actor->modelResource = modelResource;
+    x1_actor->matrixResource = matrixResource;
+    x1_actor->move = moveResource;
+    x1_ACT_allocMatrix(x1_actor, -1);
+    x1_ACT_setModelWrapper(x1_actor, 0);
+    x1__select_light(&x1_actor->light);
+    x1_actor->flags |= 0x8000 | ACTOR_FLAG_TRANSLUCENT;
+    x1_actor->drawEnv.flags |= 3;
+    x1_actor->drawEnv.alpha = SELECT_ROBOT_ALPHA;
+    x1_actor->drawEnv.transparency = 0.0f;
+    x1_ACT_initMotion(x1_actor);
     if ((exMotion = extraResource) != 0) {
-        ACT_initExMotion(actor, 0, exMotion);
-        ACT_setMotion2(actor, 0, SELECT_ROBOT_EX_MOTION_BLEND);
+        x1_ACT_initExMotion(x1_actor, 0, exMotion);
+        x1_ACT_setMotion2(x1_actor, 0, SELECT_ROBOT_EX_MOTION_BLEND);
     }
-    actor->shadow_kind = SELECT_ROBOT_SHADOW_KIND;
-    actor->shadowSize = SELECT_ROBOT_SHADOW_SIZE;
+    x1_actor->shadow_kind = SELECT_ROBOT_SHADOW_KIND;
+    x1_actor->shadowSize = SELECT_ROBOT_SHADOW_SIZE;
     /* A weapon child mounts on its parent robot's actor and takes the weapon motion. */
     if (pCont->parent != 0) {
         RgSelectRobot *up = pCont->parent;
         RgWeaponEssence *table = pCont->weapon;
         int slot = pCont->weaponSlot;
-        int mount = RgEquipMountPos(&table->equip, slot, up->actorID, table->databaseName);
-        int jnt = RgEquipPosToJntID(mount);
-        int acc = XrgActorJntIDtoAccID(jnt);
-        ACT_setArms(actor, up->actor, acc, 0);
+        int mount = x1_RgEquipMountPos(&table->equip, slot, up->actorID, table->databaseName);
+        int jnt = x1_RgEquipPosToJntID(mount);
+        int acc = x1_XrgActorJntIDtoAccID(jnt);
+        x1_ACT_setArms(x1_actor, up->x1_actor, acc, 0);
         code = up->actorID;
         if (code < RG_SELECT_CHAR_NUM) {
             value = table->shotEndMotionTable[code][slot];
             if (value != -1) {
                 if (value >= SELECT_ROBOT_WEAPON_MOTION_BASE) {
-                    if ((weapon = RgBattleCommonDataGetWeaponMot(InstanceOfRgBattleCommonData())) != 0) {
-                        ACT_initExMotion(actor, 0, weapon);
-                        ACT_setMotion2(actor, value - SELECT_ROBOT_WEAPON_MOTION_BASE, SELECT_ROBOT_EX_MOTION_BLEND);
+                    if ((weapon = x1_RgBattleCommonDataGetWeaponMot(x1_InstanceOfRgBattleCommonData())) != 0) {
+                        x1_ACT_initExMotion(x1_actor, 0, weapon);
+                        x1_ACT_setMotion2(x1_actor, value - SELECT_ROBOT_WEAPON_MOTION_BASE, SELECT_ROBOT_EX_MOTION_BLEND);
                     }
                 }
             }
@@ -485,7 +485,7 @@ static void _ReqAct(RgSelectRobot *pCont, XrgActorEssence *essence, RgWeaponEsse
     code = -1;
     failed = 0;
     if (pCont == 0) {
-        assert_prog(selectRobotAssertActNotNil, selectRobotSourcePath, 447);
+        x1_assert_prog(x1_selectRobotAssertActNotNil, x1_selectRobotSourcePath, 447);
     }
     if (extra != 0) {
         for (i = 0; i < RG_SELECT_ROBOT_WEAPON_NUM; i++) {
@@ -500,7 +500,7 @@ static void _ReqAct(RgSelectRobot *pCont, XrgActorEssence *essence, RgWeaponEsse
         }
     } else {
         code = essence->actorID;
-        count = XrgActorEssenceGetFileName(essence, nameBuf[0]);
+        count = x1_XrgActorEssenceGetFileName(essence, nameBuf[0]);
         for (i = 0; i < count; i++) {
             if (strcmp(pCont->names[i], nameBuf[i]) != 0) {
                 failed = 1;
@@ -514,7 +514,7 @@ static void _ReqAct(RgSelectRobot *pCont, XrgActorEssence *essence, RgWeaponEsse
             return;
         }
         if (weapons == 0) {
-            assert_prog(selectRobotAssertWepEssNotNil, selectRobotSourcePath, 479);
+            x1_assert_prog(x1_selectRobotAssertWepEssNotNil, x1_selectRobotSourcePath, 479);
         }
         for (i = 0; i < RG_SELECT_ROBOT_WEAPON_NUM; i++) {
             _ReqAct(pCont->weapons[i], &weapons[i]->actorSpec[i], 0, 0);
@@ -528,8 +528,8 @@ static void _ReqAct(RgSelectRobot *pCont, XrgActorEssence *essence, RgWeaponEsse
     pCont->actorID = code;
     switch (robotKind) {
     case RG_SELECT_ROBOT_STATE_ACTIVE:
-        if (pCont->actor != 0) {
-            Actor *actor = pCont->actor;
+        if (pCont->x1_actor != 0) {
+            Actor *x1_actor = pCont->x1_actor;
             RgSelectRobot *parent;
             unsigned int bits;
             int clearMask;
@@ -537,11 +537,11 @@ static void _ReqAct(RgSelectRobot *pCont, XrgActorEssence *essence, RgWeaponEsse
             pCont->disposeCounter = SELECT_ROBOT_DISPOSE_DELAY;
             clearMask = ~ACTOR_FLAGS_INITIAL;
             parent = pCont->parent;
-            bits = actor->flags;
+            bits = x1_actor->flags;
             pCont->state = RG_SELECT_ROBOT_STATE_DISPOSING;
-            actor->flags = (bits | ACTOR_FLAG_HIDDEN) & clearMask;
+            x1_actor->flags = (bits | ACTOR_FLAG_HIDDEN) & clearMask;
             if (parent != 0) {
-                ACT_resetParent(actor, parent->actor);
+                x1_ACT_resetParent(x1_actor, parent->x1_actor);
             }
         } else {
             pCont->state = RG_SELECT_ROBOT_STATE_IDLE;
@@ -559,7 +559,7 @@ static void _ReqAct(RgSelectRobot *pCont, XrgActorEssence *essence, RgWeaponEsse
         }
         _KillLoadIfMe(pCont);
         break;
-    default: RgError(selectRobotUnknownActStatError, selectRobotSourcePath, 521); break;
+    default: x1_RgError(x1_selectRobotUnknownActStatError, x1_selectRobotSourcePath, 521); break;
     }
 
     if (pCont->hasWeapons != 0) {
@@ -568,7 +568,7 @@ static void _ReqAct(RgSelectRobot *pCont, XrgActorEssence *essence, RgWeaponEsse
             _ReqAct(child, 0, 0, 0);
             robotKind = child->state;
             if ((unsigned int)(robotKind - RG_SELECT_ROBOT_STATE_LOADING) < 2) {
-                RgError(selectRobotUnknownRobotKindFormat, selectRobotSourcePath, 531, robotKind);
+                x1_RgError(x1_selectRobotUnknownRobotKindFormat, x1_selectRobotSourcePath, 531, robotKind);
             }
         }
     }
@@ -579,11 +579,11 @@ static void _DestructAct(RgSelectRobot *pCont) {
     unsigned int i;
 
     if (pCont == 0) {
-        assert_prog(selectRobotAssertActNotNil, selectRobotSourcePath, 540);
+        x1_assert_prog(x1_selectRobotAssertActNotNil, x1_selectRobotSourcePath, 540);
     }
 
-    if (pCont->actor != 0) {
-        pCont->actor->flags = (pCont->actor->flags | ACTOR_FLAG_HIDDEN) & ~ACTOR_FLAGS_INITIAL;
+    if (pCont->x1_actor != 0) {
+        pCont->x1_actor->flags = (pCont->x1_actor->flags | ACTOR_FLAG_HIDDEN) & ~ACTOR_FLAGS_INITIAL;
     }
 
     if (pCont->hasWeapons != 0) {
@@ -591,19 +591,19 @@ static void _DestructAct(RgSelectRobot *pCont) {
             if (pCont->weapons[i] == 0) {
                 continue;
             }
-            if (pCont->weapons[i]->actor != 0) {
-                pCont->weapons[i]->actor->flags =
-                    (pCont->weapons[i]->actor->flags | ACTOR_FLAG_HIDDEN) & ~ACTOR_FLAGS_INITIAL;
+            if (pCont->weapons[i]->x1_actor != 0) {
+                pCont->weapons[i]->x1_actor->flags =
+                    (pCont->weapons[i]->x1_actor->flags | ACTOR_FLAG_HIDDEN) & ~ACTOR_FLAGS_INITIAL;
             }
-            RgHeapFree(InstanceOfRgHeap(), pCont->weapons[i], selectRobotSourcePath, 553);
+            x1_RgHeapFree(x1_InstanceOfRgHeap(), pCont->weapons[i], x1_selectRobotSourcePath, 553);
         }
     }
 
     if (pCont->displayModel != 0) {
-        DisposeRgDispModel(pCont->displayModel);
+        x1_DisposeRgDispModel(pCont->displayModel);
     }
     if (pCont->fileData != 0) {
-        DisposeRgFileSysData_sub(pCont->fileData, selectRobotSourcePath, 561);
+        x1_DisposeRgFileSysData_sub(pCont->fileData, x1_selectRobotSourcePath, 561);
     }
 }
 
@@ -621,7 +621,7 @@ static void _JobAct(RgSelectRobot *pCont, float deltaTime) {
     unsigned int id;
 
     if (pCont == 0) {
-        assert_prog(selectRobotAssertActNotNil, selectRobotSourcePath, 568);
+        x1_assert_prog(x1_selectRobotAssertActNotNil, x1_selectRobotSourcePath, 568);
     }
     id = pCont->state;
     switch (id) {
@@ -629,7 +629,7 @@ static void _JobAct(RgSelectRobot *pCont, float deltaTime) {
         if (pCont->nameCount != 0) {
             for (i = 0; i < pCont->nameCount; i++) {
                 if (pCont->buffers[i] == 0) {
-                    assert_prog(selectRobotAssertActBufferNotNil, selectRobotSourcePath, 576);
+                    x1_assert_prog(x1_selectRobotAssertActBufferNotNil, x1_selectRobotSourcePath, 576);
                 }
                 names[i] = pCont->names[i];
                 buffers[i] = pCont->buffers[i];
@@ -647,28 +647,28 @@ static void _JobAct(RgSelectRobot *pCont, float deltaTime) {
         }
         break;
     case RG_SELECT_ROBOT_STATE_ACTIVE: {
-        Actor *actor = pCont->actor;
-        if (actor == 0) {
+        Actor *x1_actor = pCont->x1_actor;
+        if (x1_actor == 0) {
             if (pCont->nameCount != 0) {
                 _ActivateAct(pCont);
             }
         } else {
-            timer = actor->drawEnv.transparency + SELECT_ROBOT_FADE_STEP;
+            timer = x1_actor->drawEnv.transparency + SELECT_ROBOT_FADE_STEP;
             if (1.0f < timer) {
-                actor->drawEnv.flags &= ~1u;
+                x1_actor->drawEnv.flags &= ~1u;
                 timer = 1.0f;
             }
-            actor->drawEnv.transparency = timer;
+            x1_actor->drawEnv.transparency = timer;
             _ActorPosUpdate(pCont);
         }
         break;
     }
     case RG_SELECT_ROBOT_STATE_DISPOSING: {
-        Actor *actor = pCont->actor;
-        if (actor != 0) {
+        Actor *x1_actor = pCont->x1_actor;
+        if (x1_actor != 0) {
             if (pCont->disposeCounter-- <= 0) {
-                ACT_dispose(actor);
-                pCont->actor = 0;
+                x1_ACT_dispose(x1_actor);
+                pCont->x1_actor = 0;
                 pCont->state = RG_SELECT_ROBOT_STATE_IDLE;
             }
         }
@@ -696,17 +696,17 @@ static void _DrawAct(RgSelectRobot *pCont) {
     int ids[RG_SELECT_ROBOT_WEAPON_NUM];
 
     if (pCont == 0) {
-        assert_prog(selectRobotAssertActNotNil, selectRobotSourcePath, 653);
+        x1_assert_prog(x1_selectRobotAssertActNotNil, x1_selectRobotSourcePath, 653);
     }
     if (pCont->displayModel != 0) {
         _ActorPos(pCont, position);
-        XrgUnitMatrix(matrix);
-        XrgRotMatrixY(matrix, matrix, pCont->displayYaw);
+        x1_XrgUnitMatrix(matrix);
+        x1_XrgRotMatrixY(matrix, matrix, pCont->displayYaw);
         matrix[12] = position[0];
         matrix[13] = position[1];
         matrix[14] = position[2];
-        RgDispModelSetLocal(pCont->displayModel, matrix);
-        RgDispModelDisplay(pCont->displayModel);
+        x1_RgDispModelSetLocal(pCont->displayModel, matrix);
+        x1_RgDispModelDisplay(pCont->displayModel);
     }
     if (pCont->hasWeapons != 0) {
         count = 0;
@@ -715,14 +715,14 @@ static void _DrawAct(RgSelectRobot *pCont) {
                 ids[count] = i;
                 count++;
             } else {
-                Actor *actor;
+                Actor *x1_actor;
                 RgSelectRobot *weapon;
 
                 weapon = pCont->weapons[i];
-                actor = weapon->actor;
+                x1_actor = weapon->x1_actor;
                 if (weapon->state == RG_SELECT_ROBOT_STATE_ACTIVE) {
-                    if (actor != 0) {
-                        actor->flags &= ~ACTOR_FLAG_HIDDEN;
+                    if (x1_actor != 0) {
+                        x1_actor->flags &= ~ACTOR_FLAG_HIDDEN;
                     }
                 }
             }
@@ -731,16 +731,16 @@ static void _DrawAct(RgSelectRobot *pCont) {
         if (count != 0) {
             index = (pCont->drawCount / SELECT_ROBOT_WEAPON_BLINK_FRAMES) % (count + 1);
             for (i = 0; i < count; i++) {
-                Actor *actor;
+                Actor *x1_actor;
                 RgSelectRobot *weapon = pCont->weapons[ids[i]];
 
-                actor = weapon->actor;
+                x1_actor = weapon->x1_actor;
                 if (weapon->state == RG_SELECT_ROBOT_STATE_ACTIVE) {
-                    if (actor != 0) {
+                    if (x1_actor != 0) {
                         if (index == i) {
-                            actor->flags &= ~ACTOR_FLAG_HIDDEN;
+                            x1_actor->flags &= ~ACTOR_FLAG_HIDDEN;
                         } else {
-                            actor->flags |= ACTOR_FLAG_HIDDEN;
+                            x1_actor->flags |= ACTOR_FLAG_HIDDEN;
                         }
                     }
                 }
@@ -749,56 +749,56 @@ static void _DrawAct(RgSelectRobot *pCont) {
     }
 }
 
-void _InitSelRob(RgSelectRobot *pCont) {
+void x1__InitSelRob(RgSelectRobot *pCont) {
     void *heapBuffer;
 
     if (pCont == 0) {
-        assert_prog(selectRobotAssertContNotNil, selectRobotSourcePath, 720);
+        x1_assert_prog(x1_selectRobotAssertContNotNil, x1_selectRobotSourcePath, 720);
     }
     _InitLoad();
-    heapBuffer = RgHeapAlloc(InstanceOfRgHeapData(), SELECT_ROBOT_ARENA_SIZE, selectRobotSourcePath, 726);
+    heapBuffer = x1_RgHeapAlloc(x1_InstanceOfRgHeapData(), SELECT_ROBOT_ARENA_SIZE, x1_selectRobotSourcePath, 726);
     pCont->heapBuffer = heapBuffer;
     _InitAct(pCont, heapBuffer, SELECT_ROBOT_REGION_SIZE, 1);
 }
 
-void _DestructSelRob(RgSelectRobot *pCont) {
+void x1__DestructSelRob(RgSelectRobot *pCont) {
     if (pCont == 0) {
-        assert_prog(selectRobotAssertContNotNil, selectRobotSourcePath, 734);
+        x1_assert_prog(x1_selectRobotAssertContNotNil, x1_selectRobotSourcePath, 734);
     }
     _KillLoad();
     _DestructAct(pCont);
-    RgHeapFree(InstanceOfRgHeapData(), pCont->heapBuffer, selectRobotSourcePath, 737);
-    ACT_init();
+    x1_RgHeapFree(x1_InstanceOfRgHeapData(), pCont->heapBuffer, x1_selectRobotSourcePath, 737);
+    x1_ACT_init();
 }
 
 /* pStudio is accepted and ignored. */
-RgSelectRobot *CreateRgSelectRobot(struct RgDrawStudio *pStudio) {
+RgSelectRobot *x1_CreateRgSelectRobot(struct RgDrawStudio *pStudio) {
     RgSelectRobot *pCont;
 
-    pCont = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgSelectRobot), selectRobotSourcePath, 745);
-    _InitSelRob(pCont);
+    pCont = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), sizeof(RgSelectRobot), x1_selectRobotSourcePath, 745);
+    x1__InitSelRob(pCont);
     return pCont;
 }
 
-void DisposeRgSelectRobot(RgSelectRobot *pCont) {
+void x1_DisposeRgSelectRobot(RgSelectRobot *pCont) {
     if (pCont == 0) {
-        assert_prog(selectRobotAssertContNotNil, selectRobotSourcePath, 753);
+        x1_assert_prog(x1_selectRobotAssertContNotNil, x1_selectRobotSourcePath, 753);
     }
-    _DestructSelRob(pCont);
-    RgHeapFree(InstanceOfRgHeap(), pCont, selectRobotSourcePath, 755);
-    xglCdReadCancel();
+    x1__DestructSelRob(pCont);
+    x1_RgHeapFree(x1_InstanceOfRgHeap(), pCont, x1_selectRobotSourcePath, 755);
+    x1_xglCdReadCancel();
 }
 
-void RgSelectRobotScreenPos(RgSelectRobot *pCont, float screenPos) {
+void x1_RgSelectRobotScreenPos(RgSelectRobot *pCont, float screenPos) {
     if (pCont == 0) {
-        assert_prog(selectRobotAssertContNotNil, selectRobotSourcePath, 766);
+        x1_assert_prog(x1_selectRobotAssertContNotNil, x1_selectRobotSourcePath, 766);
     }
     pCont->screenPos = screenPos;
 }
 
-void RgSelectRobotSetMode(RgSelectRobot *pCont, int mode) {
+void x1_RgSelectRobotSetMode(RgSelectRobot *pCont, int mode) {
     if (pCont == 0) {
-        assert_prog(selectRobotAssertContNotNil, selectRobotSourcePath, 774);
+        x1_assert_prog(x1_selectRobotAssertContNotNil, x1_selectRobotSourcePath, 774);
     }
     switch (mode) {
     case -1: pCont->displayPosition = 0.0f; break;
@@ -809,67 +809,67 @@ void RgSelectRobotSetMode(RgSelectRobot *pCont, int mode) {
     }
 }
 
-void RgSelectRobotSet(RgSelectRobot *pCont, struct RgSelectRobotChoice *selection) {
+void x1_RgSelectRobotSet(RgSelectRobot *pCont, struct RgSelectRobotChoice *selection) {
     XrgActorEssence essence;
 
     if (pCont == 0) {
-        assert_prog(selectRobotAssertContNotNil, selectRobotSourcePath, 801);
+        x1_assert_prog(x1_selectRobotAssertContNotNil, x1_selectRobotSourcePath, 801);
     }
-    InitXrgActorEssence(&essence, selection->actorID);
+    x1_InitXrgActorEssence(&essence, selection->actorID);
     _ReqAct(pCont, &essence, selection->weapons, selection->weaponActive);
 }
 
-void RgSelectRobotPassTime(RgSelectRobot *pCont, float deltaTime) {
+void x1_RgSelectRobotPassTime(RgSelectRobot *pCont, float deltaTime) {
     if (pCont == 0) {
-        assert_prog(selectRobotAssertContNotNil, selectRobotSourcePath, 820);
+        x1_assert_prog(x1_selectRobotAssertContNotNil, x1_selectRobotSourcePath, 820);
     }
     _JobAct(pCont, deltaTime);
 }
 
-void RgSelectRobotDisp(RgSelectRobot *pCont) {
+void x1_RgSelectRobotDisp(RgSelectRobot *pCont) {
     unsigned int i;
     int weapon;
 
     if (pCont == 0) {
-        assert_prog(selectRobotAssertContNotNil, selectRobotSourcePath, 0x33D);
+        x1_assert_prog(x1_selectRobotAssertContNotNil, x1_selectRobotSourcePath, 0x33D);
     }
-    xglFontDebugPrintf(0, 8, selectRobotDebugStateFormat, pCont->state);
+    x1_xglFontDebugPrintf(0, 8, x1_selectRobotDebugStateFormat, pCont->state);
     /* y and the weapon pointer are left to gcc's induction variables. */
     for (i = 0; i < RG_SELECT_ROBOT_WEAPON_NUM; i++) {
         weapon = pCont->weapons[i]->state;
-        xglFontDebugPrintf(0, 16 + i * 8, selectRobotDebugWeaponFormat, i, weapon);
+        x1_xglFontDebugPrintf(0, 16 + i * 8, x1_selectRobotDebugWeaponFormat, i, weapon);
     }
-    ACT_draw();
+    x1_ACT_draw();
     _DrawAct(pCont);
     _JobLoad();
 }
 
-static void _DumpHead(void) {}
+static void x1__DumpHead(void) {}
 
-const char selectRobotAssertFileNumWithinDataMax[24] = "uFileNum <= DAT_MAX";
+const char x1_selectRobotAssertFileNumWithinDataMax[24] = "uFileNum <= DAT_MAX";
 
-const char selectRobotFloorModelFileName[16] = "sel_yuka.rbg";
+const char x1_selectRobotFloorModelFileName[16] = "sel_yuka.rbg";
 
-const char selectRobotDataDirectory[16] = "data\\nisimori\\";
+const char x1_selectRobotDataDirectory[16] = "data\\nisimori\\";
 
-const char selectRobotFloorModelName[8] = "SA_yuka";
+const char x1_selectRobotFloorModelName[8] = "SA_yuka";
 
-const char selectRobotAssertActStatOk[24] = "pAct->m_eStat == OK";
+const char x1_selectRobotAssertActStatOk[24] = "pAct->m_eStat == OK";
 
-const char selectRobotAssertActDataNumAtLeastThree[24] = "pAct->m_uDataNum >= 3";
+const char x1_selectRobotAssertActDataNumAtLeastThree[24] = "pAct->m_uDataNum >= 3";
 
-const char selectRobotAssertActActorNil[24] = "pAct->m_pActor == NIL";
+const char x1_selectRobotAssertActActorNil[24] = "pAct->m_pActor == NIL";
 
-const char selectRobotAssertNewNotNil[16] = "pNew != NIL";
+const char x1_selectRobotAssertNewNotNil[16] = "pNew != NIL";
 
-const char selectRobotAssertWepEssNotNil[16] = "apWepEss != NIL";
+const char x1_selectRobotAssertWepEssNotNil[16] = "apWepEss != NIL";
 
-const char selectRobotUnknownActStatError[24] = "unknow Act stat %d";
+const char x1_selectRobotUnknownActStatError[24] = "unknow Act stat %d";
 
-const char selectRobotUnknownRobotKindFormat[16] = "hoge \? %d";
+const char x1_selectRobotUnknownRobotKindFormat[16] = "hoge \? %d";
 
-const char selectRobotAssertActBufferNotNil[24] = "pAct->m_apBuf[i] != NIL";
+const char x1_selectRobotAssertActBufferNotNil[24] = "pAct->m_apBuf[i] != NIL";
 
-const char selectRobotDebugStateFormat[8] = "ROB %d";
+const char x1_selectRobotDebugStateFormat[8] = "ROB %d";
 
-const char selectRobotDebugWeaponFormat[16] = "WEP(%d) %d";
+const char x1_selectRobotDebugWeaponFormat[16] = "WEP(%d) %d";

@@ -97,7 +97,7 @@ typedef struct FpkAnimationAttributeSlot {
     u16 unmodeled_02;
 } FpkAnimationAttributeSlot;
 
-void FCV2_readAttribute(FcvAttributeState *attributes, void *data);
+void x1_FCV2_readAttribute(FcvAttributeState *attributes, void *data);
 
 /*
  * Returns the entry at clock->current_data_id's index in an FPK pack and stores
@@ -105,7 +105,7 @@ void FCV2_readAttribute(FcvAttributeState *attributes, void *data);
  * returned as the entry itself. The pack's offsets are relocated to pointers on
  * first access.
  */
-FpkAnimationEntry *ANM_getEntry(AnmClock *clock, FpkFcvPack *pack) {
+FpkAnimationEntry *x1_ANM_getEntry(AnmClock *clock, FpkFcvPack *pack) {
     u32 signature;
     int entry_count;
     int entry_index;
@@ -168,7 +168,7 @@ FpkAnimationEntry *ANM_getEntry(AnmClock *clock, FpkFcvPack *pack) {
  * access. An FCV pack is returned as is; a null pack, an unknown magic or an
  * out-of-range index gives 0.
  */
-void *PACK_getEntry(FpkFcvPack *pack, int index) {
+void *x1_PACK_getEntry(FpkFcvPack *pack, int index) {
     int signature;
     int entry_count;
     int entry_index;
@@ -224,7 +224,7 @@ void *PACK_getEntry(FpkFcvPack *pack, int index) {
  * Returns attribute 'index' of an FPK pack, from the table that follows its
  * entries; relocates the pack's offsets on first access. An FCV pack gives 0.
  */
-void *PACK_getAttr(FpkFcvPack *pack, int index) {
+void *x1_PACK_getAttr(FpkFcvPack *pack, int index) {
     int signature;
     int entry_count;
     int entry_index;
@@ -284,7 +284,7 @@ void *PACK_getAttr(FpkFcvPack *pack, int index) {
  * from base_address again (format 2 entries are left as they are) and the
  * relocated flag is cleared. Returns the pack for an FCV pack, otherwise 0.
  */
-void *PACK_unlink(FpkFcvPack *pack, int base_address) {
+void *x1_PACK_unlink(FpkFcvPack *pack, int base_address) {
     u32 signature;
     int entry_count;
     u32 *entries;
@@ -321,7 +321,7 @@ void *PACK_unlink(FpkFcvPack *pack, int base_address) {
  * access (format 2 and later use the data_offset form). An FCV pack counts as
  * 1; a null pack or an unknown magic gives 0.
  */
-u32 PACK_getSize(FpkFcvPack *pack) {
+u32 x1_PACK_getSize(FpkFcvPack *pack) {
     u32 signature;
     int entry_count;
     int entry_index;
@@ -377,12 +377,12 @@ u32 PACK_getSize(FpkFcvPack *pack) {
  * to the entry's first and last frames and the frame to its first frame.
  * Returns the entry, or 0 when the pack has none at that index.
  */
-FpkAnimationEntry *ANM_resetDefault(AnmDefaultState *state, FpkFcvPack *pack) {
+FpkAnimationEntry *x1_ANM_resetDefault(AnmDefaultState *state, FpkFcvPack *pack) {
     float frame;
     float frame_duration;
     FpkAnimationEntry *entry;
 
-    entry = PACK_getEntry(pack, state->entry_index);
+    entry = x1_PACK_getEntry(pack, state->entry_index);
     frame_duration = ANM_DEFAULT_FRAME_DURATION;
     state->flags &= ~ANM_FINISHED;
     if (entry != 0) {
@@ -403,7 +403,7 @@ FpkAnimationEntry *ANM_resetDefault(AnmDefaultState *state, FpkFcvPack *pack) {
  * and the reset bounds come from the reset range or the limits. The frame goes
  * to the start of the playback direction. Returns the entry, or 0.
  */
-FpkAnimationEntry *ANM_resetTime(AnmClock *clock) {
+FpkAnimationEntry *x1_ANM_resetTime(AnmClock *clock) {
     FcvAttributeState attributes;
     FpkAnimationEntry *entry;
     float frame_duration;
@@ -417,7 +417,7 @@ FpkAnimationEntry *ANM_resetTime(AnmClock *clock) {
         clock->forward_limit = entry->last_frame * frame_duration;
         if (entry->format >= 2) {
             attributes.attribute_index = clock->attribute_index;
-            FCV2_readAttribute(&attributes, entry->attributes);
+            x1_FCV2_readAttribute(&attributes, entry->attributes);
             if (attributes.playback_range != 0) {
                 clock->reverse_limit = attributes.playback_range->first_frame * frame_duration;
                 clock->forward_limit = attributes.playback_range->last_frame * frame_duration;
@@ -454,13 +454,13 @@ FpkAnimationEntry *ANM_resetTime(AnmClock *clock) {
  * clock also waits (ANM_WAITING) until its frame passes loop_limit, which is
  * wait_duration past the start frame. Returns the entry, or 0.
  */
-FpkAnimationEntry *ANM_resetPack(AnmClock *clock) {
+FpkAnimationEntry *x1_ANM_resetPack(AnmClock *clock) {
     FcvAttributeState attributes;
     FpkAnimationEntry *entry;
     float frame_duration;
     float speed;
 
-    entry = ANM_getEntry(clock, clock->pack);
+    entry = x1_ANM_getEntry(clock, clock->pack);
     clock->entry = entry;
     clock->flags &= ~ANM_FINISHED;
     if (entry != 0) {
@@ -469,7 +469,7 @@ FpkAnimationEntry *ANM_resetPack(AnmClock *clock) {
         clock->forward_limit = entry->last_frame * frame_duration;
         if (entry->format >= 2) {
             attributes.attribute_index = clock->attribute_index;
-            FCV2_readAttribute(&attributes, entry->attributes);
+            x1_FCV2_readAttribute(&attributes, entry->attributes);
             if (attributes.playback_range != 0) {
                 clock->reverse_limit = attributes.playback_range->first_frame * frame_duration;
                 clock->forward_limit = attributes.playback_range->last_frame * frame_duration;
@@ -514,7 +514,7 @@ FpkAnimationEntry *ANM_resetPack(AnmClock *clock) {
  * interpolated time frame duration, and clears ANM_RESTART. Returns the entry,
  * or 0.
  */
-FpkAnimationEntry *ANM_resetTimeInterp(AnmClock *clock) {
+FpkAnimationEntry *x1_ANM_resetTimeInterp(AnmClock *clock) {
     FcvAttributeState attributes;
     FpkAnimationEntry *entry;
     float frame_duration;
@@ -528,7 +528,7 @@ FpkAnimationEntry *ANM_resetTimeInterp(AnmClock *clock) {
         clock->forward_limit = entry->last_frame * frame_duration;
         if (entry->format >= 2) {
             attributes.attribute_index = clock->attribute_index;
-            FCV2_readAttribute(&attributes, entry->attributes);
+            x1_FCV2_readAttribute(&attributes, entry->attributes);
             if (attributes.playback_range != 0) {
                 clock->reverse_limit = attributes.playback_range->first_frame * frame_duration;
                 clock->forward_limit = attributes.playback_range->last_frame * frame_duration;
@@ -573,14 +573,14 @@ FpkAnimationEntry *ANM_resetTimeInterp(AnmClock *clock) {
  * duration. ANM_update calls it to move on to the next entry. Returns the entry,
  * or 0.
  */
-FpkAnimationEntry *ANM_reset(AnmClock *clock, FpkFcvPack *pack) {
+FpkAnimationEntry *x1_ANM_reset(AnmClock *clock, FpkFcvPack *pack) {
     FcvAttributeState attributes;
     FpkAnimationEntry *entry;
     float frame_duration;
     float speed;
 
     clock->pack = pack;
-    entry = ANM_getEntry(clock, pack);
+    entry = x1_ANM_getEntry(clock, pack);
     clock->entry = entry;
     clock->flags &= ~ANM_FINISHED;
     if (entry != 0) {
@@ -589,7 +589,7 @@ FpkAnimationEntry *ANM_reset(AnmClock *clock, FpkFcvPack *pack) {
         clock->forward_limit = entry->last_frame * frame_duration;
         if (entry->format >= 2) {
             attributes.attribute_index = clock->attribute_index;
-            FCV2_readAttribute(&attributes, entry->attributes);
+            x1_FCV2_readAttribute(&attributes, entry->attributes);
             if (attributes.playback_range != 0) {
                 clock->reverse_limit = attributes.playback_range->first_frame * frame_duration;
                 clock->forward_limit = attributes.playback_range->last_frame * frame_duration;
@@ -634,7 +634,7 @@ FpkAnimationEntry *ANM_reset(AnmClock *clock, FpkFcvPack *pack) {
  * the clock loops (ANM_LOOP) or finishes, and with ANM_ADVANCE_ENTRY it moves to
  * the next entry of the pack.
  */
-void ANM_update(AnmClock *clock) {
+void x1_ANM_update(AnmClock *clock) {
     u32 flags = clock->flags;
     float speed = clock->speed;
 
@@ -673,7 +673,7 @@ void ANM_update(AnmClock *clock) {
             }
             /* Move to the next entry of the pack, keeping the bank bits, and restart on it. */
             if (clock->flags & ANM_ADVANCE_ENTRY) {
-                int entry_count = PACK_getSize(clock->pack);
+                int entry_count = x1_PACK_getSize(clock->pack);
                 u16 current_data_id = clock->current_data_id;
                 int data_index = (current_data_id & ANM_DATA_INDEX_MASK) + 1;
                 int data_bank = current_data_id & ANM_DATA_BANK_MASK;
@@ -681,7 +681,7 @@ void ANM_update(AnmClock *clock) {
                     data_index = 0;
                 }
                 clock->current_data_id = data_index | data_bank;
-                ANM_reset(clock, clock->pack);
+                x1_ANM_reset(clock, clock->pack);
                 return;
             }
         }
@@ -699,7 +699,7 @@ void ANM_update(AnmClock *clock) {
             clock->flags = flags | ANM_FINISHED;
         }
         if (clock->flags & ANM_ADVANCE_ENTRY) {
-            int entry_count = PACK_getSize(clock->pack);
+            int entry_count = x1_PACK_getSize(clock->pack);
             u16 current_data_id = clock->current_data_id;
             int data_index = (current_data_id & ANM_DATA_INDEX_MASK) + 1;
             int data_bank = current_data_id & ANM_DATA_BANK_MASK;
@@ -707,7 +707,7 @@ void ANM_update(AnmClock *clock) {
                 data_index = 0;
             }
             clock->current_data_id = data_index | data_bank;
-            ANM_reset(clock, clock->pack);
+            x1_ANM_reset(clock, clock->pack);
             return;
         }
     }
@@ -718,7 +718,7 @@ void ANM_update(AnmClock *clock) {
  * applies the same wait, loop and finish limits as ANM_update. It does not move
  * to the next pack entry.
  */
-void ANM_updateTime(AnmClock *clock, float elapsed) {
+void x1_ANM_updateTime(AnmClock *clock, float elapsed) {
     float frame = clock->frame + elapsed;
     u32 flags = clock->flags;
 

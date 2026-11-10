@@ -3,4 +3,4 @@
  */
 #include "common.h"
 
-void MatuzawaTest(void) {}
+void x1_MatuzawaTest(void) {}

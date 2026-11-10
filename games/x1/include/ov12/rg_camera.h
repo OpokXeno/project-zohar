@@ -72,23 +72,23 @@ struct RgCamera {
 };
 
 /* Functions and data used by other translation units. */
-RgCamera *CreateRgCamera(int cameraVersion, RgDrawStudio *studio);
-void DisposeRgCamera(RgCamera *camera);
-void RgCameraSetting(RgCamera *camera, RgGeomPoint **points);
-void RgCameraLoadText(RgCamera *camera, struct RgReadText *reader);
-void RgCameraSetFarMode(RgCamera *camera, int enable);
-void RgCameraSelectableFar(RgCamera *camera, int level);
-void RgCameraLocal(RgCamera *camera, RgMatrix matrix);
-RgDrawStudio *RgCameraGetStudio(RgCamera *camera);
-void RgCameraGetTarget(RgCamera *camera, RgVector position);
-void RgCameraResetAction(RgCamera *camera);
-void RgCameraSetActionLockedOn(RgCamera *camera, int enable);
-void RgCameraSetActionAdvance(RgCamera *camera, int enable);
-void RgCameraSetActionRoll(RgCamera *camera, int enable);
-void RgCameraSetActionDash(RgCamera *camera, int enable);
-void RgCameraSetActionAttack(RgCamera *camera, int enable);
-void RgCameraSetActionSeeTarget(RgCamera *camera, int enable);
-void RgCameraControl(RgCamera *camera, float elapsed);
-void RgCameraDump(RgCamera *camera);
+RgCamera *x1_CreateRgCamera(int cameraVersion, RgDrawStudio *studio);
+void x1_DisposeRgCamera(RgCamera *camera);
+void x1_RgCameraSetting(RgCamera *camera, RgGeomPoint **points);
+void x1_RgCameraLoadText(RgCamera *camera, struct RgReadText *reader);
+void x1_RgCameraSetFarMode(RgCamera *camera, int enable);
+void x1_RgCameraSelectableFar(RgCamera *camera, int level);
+void x1_RgCameraLocal(RgCamera *camera, RgMatrix matrix);
+RgDrawStudio *x1_RgCameraGetStudio(RgCamera *camera);
+void x1_RgCameraGetTarget(RgCamera *camera, RgVector position);
+void x1_RgCameraResetAction(RgCamera *camera);
+void x1_RgCameraSetActionLockedOn(RgCamera *camera, int enable);
+void x1_RgCameraSetActionAdvance(RgCamera *camera, int enable);
+void x1_RgCameraSetActionRoll(RgCamera *camera, int enable);
+void x1_RgCameraSetActionDash(RgCamera *camera, int enable);
+void x1_RgCameraSetActionAttack(RgCamera *camera, int enable);
+void x1_RgCameraSetActionSeeTarget(RgCamera *camera, int enable);
+void x1_RgCameraControl(RgCamera *camera, float elapsed);
+void x1_RgCameraDump(RgCamera *camera);
 
 #endif /* INCLUDE_OV12_RG_CAMERA_H */

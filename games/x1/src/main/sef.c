@@ -164,7 +164,7 @@ typedef struct SefBattleActor {
     Vector4 light_accumulator; /* +0x50 */
     Vector4 light_position;    /* +0x60 */
     Vector4 actor_position;    /* +0x70 */
-    struct Actor *actor;
+    struct Actor *x1_actor;
     short excluded;
     short lightCount;
     short hitSignal;
@@ -214,7 +214,7 @@ typedef union SefIntFloatVector {
 } SefIntFloatVector;
 
 typedef struct SefProgressState {
-    SefProgressCursor cursor;
+    SefProgressCursor x1_cursor;
     int value;
     unsigned char unmodeled_0c[4];
     SefIntFloatVector vector;
@@ -222,12 +222,12 @@ typedef struct SefProgressState {
 
 /* The float-valued view of SefProgressState used by the line-data scale keys. */
 typedef struct SefFloatProgressState {
-    SefProgressCursor cursor;
+    SefProgressCursor x1_cursor;
     float value;
 } SefFloatProgressState;
 
 typedef struct SefIntegerProgressState {
-    SefProgressCursor cursor;
+    SefProgressCursor x1_cursor;
     int value;
 } SefIntegerProgressState;
 
@@ -315,7 +315,7 @@ typedef struct SefLocalData {
     unsigned char unmodeled_1e8[SEF_LOCAL_DATA_PT_TABLE - 0x1e8];
     short pointHandles[SEF_LINE_PARTICLE_COUNT]; /* +0x600 */
     unsigned char unmodeled_800[0x80e - 0x800];
-    short cursor; /* +0x80e */
+    short x1_cursor; /* +0x80e */
 } SefLocalData;
 
 /* Named fields are placed at their offsets; gaps are unmodeled byte runs. */
@@ -642,62 +642,62 @@ typedef struct SefScriptReference {
 } SefScriptReference;
 
 extern unsigned char _lineData[];
-extern GameLoopFlagsView GameLoopState;
-extern const char addEnemyFailedFormat[];
+extern GameLoopFlagsView x1_GameLoopState;
+extern const char x1_addEnemyFailedFormat[];
 
 /* _battleData + 0x200. */
 extern unsigned char localPointVector[];
 
-extern SefRenderState sRender;
+extern SefRenderState x1_sRender;
 extern int entryBossFlags[];
 
-extern const float sef_rand_unit_scale_literal;
+extern const float x1_sef_rand_unit_scale_literal;
 
 extern short mapperSearchCharacterId[];
-extern const float analyzeAnimScale;
+extern const float x1_analyzeAnimScale;
 extern unsigned int scanFlags[];
-extern float randomRotationDegToRad;
-extern const char characterIdMissingFormat[];
-extern float collisionProgressScale;
+extern float x1_randomRotationDegToRad;
+extern const char x1_characterIdMissingFormat[];
+extern float x1_collisionProgressScale;
 extern unsigned char pointSourceVector[];
 extern Matrix4 inverseParentMatrix;
 extern float parentMatrixState[41];
-extern float lightRangeScale;
-extern const char badRangeParamFormat[];
-extern const float offsetRadiusScale;
-extern const float spherePosScale;
-extern const float circlePosScale;
-extern const float rotateXDegToRad;
-extern const float rotateZDegToRad;
-extern const float invShortMax;
-extern const float offsetYScale;
-extern float particleSizeScale;
-extern const float gravityScale;
-extern const float heightScale;
-extern const float globalPositionScale;
-extern const float parentPositionScale;
-extern const float positionSourceScale;
-extern const char lineEmptyMessage[];
-extern const int _nowScript;
-extern const int _nowEvent;
-extern SefScriptReference _scriptWork[16];
+extern float x1_lightRangeScale;
+extern const char x1_badRangeParamFormat[];
+extern const float x1_offsetRadiusScale;
+extern const float x1_spherePosScale;
+extern const float x1_circlePosScale;
+extern const float x1_rotateXDegToRad;
+extern const float x1_rotateZDegToRad;
+extern const float x1_invShortMax;
+extern const float x1_offsetYScale;
+extern float x1_particleSizeScale;
+extern const float x1_gravityScale;
+extern const float x1_heightScale;
+extern const float x1_globalPositionScale;
+extern const float x1_parentPositionScale;
+extern const float x1_positionSourceScale;
+extern const char x1_lineEmptyMessage[];
+extern const int x1__nowScript;
+extern const int x1__nowEvent;
+extern SefScriptReference x1__scriptWork[16];
 extern unsigned char schedulerStates[];
 extern unsigned char soundParameterRecords[];
 extern unsigned char effectBlockRecords[];
 extern Matrix4 parentMatrixSlot;
 
 /* The freed-scheduler helper is defined later in this file. */
-extern void sefFreeScheduler(unsigned int scheduler_index);
+extern void x1_sefFreeScheduler(unsigned int scheduler_index);
 
-extern short *scAnalyzeScriptCf(int effect_no, int *count);
-extern void scCreateScript(SefEffectRequest *request);
-extern void sresFreeReloaderMemoryNo(int no);
-extern void MMathDivVectorS(Vector4 *dest, Vector4 *source, float divisor);
-float MMathCalcLength(float *vec);
-extern Matrix4 *MMathRotateMatrixXYZ(Matrix4 *out, Matrix4 *matrix, const Vector4 *angles);
-extern StudioCamera *xglStudioGetActiveCamera(void);
-int sefSearchMapperIndex2(int effect_id, int number, int category);
-extern void sefGetPoint(Vector4 *position, const unsigned char *source, int mode);
+extern short *x1_scAnalyzeScriptCf(int effect_no, int *count);
+extern void x1_scCreateScript(SefEffectRequest *request);
+extern void x1_sresFreeReloaderMemoryNo(int no);
+extern void x1_MMathDivVectorS(Vector4 *dest, Vector4 *source, float divisor);
+float x1_MMathCalcLength(float *vec);
+extern Matrix4 *x1_MMathRotateMatrixXYZ(Matrix4 *out, Matrix4 *matrix, const Vector4 *angles);
+extern StudioCamera *x1_xglStudioGetActiveCamera(void);
+int x1_sefSearchMapperIndex2(int effect_id, int number, int category);
+extern void x1_sefGetPoint(Vector4 *position, const unsigned char *source, int mode);
 
 /*
  * sefGetCubePosBtm is defined later in this file; it is declared here so
@@ -706,79 +706,79 @@ extern void sefGetPoint(Vector4 *position, const unsigned char *source, int mode
  * integer extent vector (four ints, loaded with lqc2 and converted with
  * vitof0); the Top variant forwards it untouched.
  */
-static void sefGetCubePosBtm(Vector4 *pos, const int *extent);
+static void x1_sefGetCubePosBtm(Vector4 *pos, const int *extent);
 
 static void sefGetOfsRange(Vector4 *position, const void *offset_table, int index);
-extern Matrix4 *MMathRotateMatrixX(Matrix4 *out, Matrix4 *matrix, float angle);
-extern Matrix4 *MMathRotateMatrixY(Matrix4 *out, Matrix4 *matrix, float angle);
-extern Matrix4 *MMathRotateMatrixZ(Matrix4 *out, Matrix4 *matrix, float angle);
+extern Matrix4 *x1_MMathRotateMatrixX(Matrix4 *out, Matrix4 *matrix, float angle);
+extern Matrix4 *x1_MMathRotateMatrixY(Matrix4 *out, Matrix4 *matrix, float angle);
+extern Matrix4 *x1_MMathRotateMatrixZ(Matrix4 *out, Matrix4 *matrix, float angle);
 static void sevFreePtAllocator(unsigned int handle);
 static void sefFreeLineData(int line_index);
 static void sefFreeEffectData(EffectData *effect, unsigned int index);
 static void sefDestroyEffectData(EffectData *effect);
-extern void smInitilize(void *pool, unsigned int poolSize);
-extern void sresInitMemoryRes(void);
-extern void srsInitCdRead(void);
-extern void svInitImageMapper(void);
-void sefInitScheduler(void);
-extern void scInitScript(void);
-extern void sdvInitSpecialWork(void);
-extern void sdvInitAmbient(void);
-extern void sresLoadCommonMemory(void);
-extern void sresLoadCfMemory(void);
-void sefDrawEffect2D(void);
-extern void sresLoadBattleData(void *battle_prm);
-extern void scDestroyScriptAll(void);
+extern void x1_smInitilize(void *pool, unsigned int poolSize);
+extern void x1_sresInitMemoryRes(void);
+extern void x1_srsInitCdRead(void);
+extern void x1_svInitImageMapper(void);
+void x1_sefInitScheduler(void);
+extern void x1_scInitScript(void);
+extern void x1_sdvInitSpecialWork(void);
+extern void x1_sdvInitAmbient(void);
+extern void x1_sresLoadCommonMemory(void);
+extern void x1_sresLoadCfMemory(void);
+void x1_sefDrawEffect2D(void);
+extern void x1_sresLoadBattleData(void *battle_prm);
+extern void x1_scDestroyScriptAll(void);
 static int sefCnvEtEffectNo(int effect_no, int character_id);
-extern void svFileLoadScript(int mode, int effect_no);
-extern int srsLeaveCdRead(void);
-extern void scExecEffect(void);
-extern void svDrawScheduler(void);
-extern void svDrawScheduler3D(int flags);
-extern void svDrawScheduler2D(int flags);
-void sefFreeSchedulerCf(SchedulerState *scheduler);
-extern int srsEffectNameToID(char *effect_name);
-extern int srsMemoryLoadCf(void *data, int effect_no, int size);
+extern void x1_svFileLoadScript(int mode, int effect_no);
+extern int x1_srsLeaveCdRead(void);
+extern void x1_scExecEffect(void);
+extern void x1_svDrawScheduler(void);
+extern void x1_svDrawScheduler3D(int flags);
+extern void x1_svDrawScheduler2D(int flags);
+void x1_sefFreeSchedulerCf(SchedulerState *scheduler);
+extern int x1_srsEffectNameToID(char *effect_name);
+extern int x1_srsMemoryLoadCf(void *data, int effect_no, int size);
 
 static SchedulerState *sefCreateEffectCf2(int effectNo, const Vector4 *position, const Vector4 *orientation,
                                           int schedulerIndex);
 
-void sefLerpIVectorA(const void *keys, void *vector);
-extern int func_A33248(void);
-extern Vector4 *MMathApplyMatrix(Vector4 *destination, const void *matrix, const Vector4 *point);
-extern Vector4 *MMathSpecialVectorSub(Vector4 *destination, const Vector4 *first, const Vector4 *second,
+void x1_sefLerpIVectorA(const void *keys, void *vector);
+extern int x1_MMvIsPlaying(void);
+extern Vector4 *x1_MMathApplyMatrix(Vector4 *destination, const void *matrix, const Vector4 *point);
+extern Vector4 *x1_MMathSpecialVectorSub(Vector4 *destination, const Vector4 *first, const Vector4 *second,
                                       float parameter);
 static int sefExecLineGlobalData(SefLineData *line_data, int frame);
-void sefGetParentMatrix(SchedulerState *scheduler, int index, Matrix4 *matrix);
+void x1_sefGetParentMatrix(SchedulerState *scheduler, int index, Matrix4 *matrix);
 static int sefExecLineLocalData(SefLineData *line_data, unsigned short frame);
 static void sefCnvWaitEffectNo(SefEffectRequest *request);
-void sefDeleteEffect2(SchedulerState *scheduler);
-extern short srsEftNoWeaponEffectID(int effectNo);
+void x1_sefDeleteEffect2(SchedulerState *scheduler);
+extern short x1_srsEftNoWeaponEffectID(int effectNo);
 static void sefGetSpherePos(Vector4 *position, float radius);
 static int sefAnimate(unsigned char *object, unsigned char *state, int advance);
-extern int srsGetBossWaitEftNo(int character_id);
+extern int x1_srsGetBossWaitEftNo(int character_id);
 static void sefAddLightActor(const Vector4 *position, const SefLightInput *light);
-extern void *MMathNormalizeVector2(void *destination, const Vector4 *source);
-extern float MMathVectorDotProduct(const Vector4 *first, const Vector4 *second);
+extern void *x1_MMathNormalizeVector2(void *destination, const Vector4 *source);
+extern float x1_MMathVectorDotProduct(const Vector4 *first, const Vector4 *second);
 static int sefFreeLocalData(unsigned char *line_data, unsigned int index);
 static void sefAnalyzeAnim(unsigned char *object);
-extern void func_A2C408(int value);
-extern void func_A2C430(int value);
+extern void x1_mapDispOn(int value);
+extern void x1_mapDispOff(int value);
 
 static void sefInitLineData(SefLineData *line, int start_time, int frame, SefLineScriptHeader *line_script,
                             int link_index, int count, int flags);
 
-static void sefSetHitSignal(Actor *actor);
-static void sefSetSeSignal(Actor *actor);
-extern int sdvSelectCamera(void *choice, int script_base, int value);
-extern int func_00A0CE30(void); /* nusumeGet (ov01) */
-extern void sdvExecAmbient(void);
-extern void sdvScheduleSound(void *sequence);
-extern void sdvScheduleCamera(void *camera);
-extern void sdvExecSpecial(void *special);
-extern void sdvDrawSpecial(void *special);
-extern void sdvScheduleAlter(void *alter, void *request);
-void sefExecLoadQue(void);
+static void sefSetHitSignal(Actor *x1_actor);
+static void sefSetSeSignal(Actor *x1_actor);
+extern int x1_sdvSelectCamera(void *choice, int script_base, int value);
+extern int x1_nusumeGet(void); /* nusumeGet (ov01) */
+extern void x1_sdvExecAmbient(void);
+extern void x1_sdvScheduleSound(void *sequence);
+extern void x1_sdvScheduleCamera(void *camera);
+extern void x1_sdvExecSpecial(void *special);
+extern void x1_sdvDrawSpecial(void *special);
+extern void x1_sdvScheduleAlter(void *alter, void *request);
+void x1_sefExecLoadQue(void);
 static int sefSetReverseDir(int effect_id, int category);
 static void sefInitBattlePrm(void);
 static void sefSetLightFlag(void);
@@ -806,14 +806,14 @@ static short _revDirZ = 0;
 static short _initialize = 0;
 
 /* Original global signal flags shared with the scheduler assembly in this TU. */
-short _hitFlag = 0;
+short x1__hitFlag = 0;
 
-short _hitSignal = 0;
+short x1__hitSignal = 0;
 
-short _seSignal = 0;
+short x1__seSignal = 0;
 
 /* Original global battle-mode flag; the current C callers set and clear it. */
-short _sefBattleMode = 0;
+short x1__sefBattleMode = 0;
 
 /* Arctangent table at 0x0040FAC0 (0x1004 bytes), addressed through the
  * 0x20000000 alias of that address. */
@@ -821,7 +821,7 @@ static float *atanTbl_0 = (float *)0x2040FAC0u;
 
 static int revEft_3[10] = {0x0b03, 0x0b04, 0x0afd, 0x0b07, 0x0b05, 0x0b32, 0x0b31, 0x0afb, 0x0afe, 0x0b06};
 
-Matrix4 _invView = {0};
+Matrix4 x1__invView = {0};
 
 static unsigned int sefRandSeed = 0x12345678;
 
@@ -851,7 +851,7 @@ static SefBossDeathEffect _sefBossDeathPrm_4[36] = {
 
 static unsigned short steftTbl[17] = {0, 2510, 2506, 2502, 2526, 2518, 2514, 2522, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 
-Vector4 _defLight[15] = {{.x = 0.0f, .y = 0.0f, .z = 0.0f, .w = 0.0f}, {.x = 0.0f, .y = 0.0f, .z = 0.0f, .w = 0.0f},
+Vector4 x1__defLight[15] = {{.x = 0.0f, .y = 0.0f, .z = 0.0f, .w = 0.0f}, {.x = 0.0f, .y = 0.0f, .z = 0.0f, .w = 0.0f},
                          {.x = 0.0f, .y = 0.0f, .z = 0.0f, .w = 0.0f}, {.x = 0.0f, .y = 0.0f, .z = 0.0f, .w = 0.0f},
                          {.x = 0.0f, .y = 0.0f, .z = 0.0f, .w = 0.0f}, {.x = 0.0f, .y = 0.0f, .z = 0.0f, .w = 0.0f},
                          {.x = 0.0f, .y = 0.0f, .z = 0.0f, .w = 0.0f}, {.x = 0.0f, .y = 0.0f, .z = 0.0f, .w = 0.0f},
@@ -860,9 +860,9 @@ Vector4 _defLight[15] = {{.x = 0.0f, .y = 0.0f, .z = 0.0f, .w = 0.0f}, {.x = 0.0
                          {.x = 0.0f, .y = 0.0f, .z = 0.0f, .w = 0.0f}, {.x = 0.0f, .y = 0.0f, .z = 0.0f, .w = 0.0f},
                          {.x = 0.0f, .y = 0.0f, .z = 0.0f, .w = 0.0f}};
 
-Matrix4 sefDummy = {{0.0f}};
+Matrix4 x1_sefDummy = {{0.0f}};
 
-Matrix4 sefDummy2 = {{0.0f}};
+Matrix4 x1_sefDummy2 = {{0.0f}};
 
 static SefBattleActorTbl _battleActor[1];
 
@@ -893,221 +893,221 @@ static const unsigned char _zeroPos_004CBF00[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0
 static const int offset_2[5] = {0, 0, 1, 2, 2};
 
 /* Fixed-size name strings (16 bytes each) of the effect groups below. */
-const char sefBoss033Name[16] = "boss_033";
+const char x1_sefBoss033Name[16] = "boss_033";
 
-const char sefBoss032Name[16] = "boss_032";
+const char x1_sefBoss032Name[16] = "boss_032";
 
-const char sefBoss031Name[16] = "boss_031";
+const char x1_sefBoss031Name[16] = "boss_031";
 
-const char sefBoss030Name[16] = "boss_030";
+const char x1_sefBoss030Name[16] = "boss_030";
 
-const char sefBoss029Name[16] = "boss_029";
+const char x1_sefBoss029Name[16] = "boss_029";
 
-const char sefBoss028Name[16] = "boss_028";
+const char x1_sefBoss028Name[16] = "boss_028";
 
-const char sefBoss027Name[16] = "boss_027";
+const char x1_sefBoss027Name[16] = "boss_027";
 
-const char sefBoss026Name[16] = "boss_026";
+const char x1_sefBoss026Name[16] = "boss_026";
 
-const char sefBoss025Name[16] = "boss_025";
+const char x1_sefBoss025Name[16] = "boss_025";
 
-const char sefBoss024Name[16] = "boss_024";
+const char x1_sefBoss024Name[16] = "boss_024";
 
-const char sefBoss023Name[16] = "boss_023";
+const char x1_sefBoss023Name[16] = "boss_023";
 
-const char sefBoss022Name[16] = "boss_022";
+const char x1_sefBoss022Name[16] = "boss_022";
 
-const char sefBoss021Name[16] = "boss_021";
+const char x1_sefBoss021Name[16] = "boss_021";
 
-const char sefBoss020Name[16] = "boss_020";
+const char x1_sefBoss020Name[16] = "boss_020";
 
-const char sefBoss019Name[16] = "boss_019";
+const char x1_sefBoss019Name[16] = "boss_019";
 
-const char sefBoss018Name[16] = "boss_018";
+const char x1_sefBoss018Name[16] = "boss_018";
 
-const char sefBoss017Name[16] = "boss_017";
+const char x1_sefBoss017Name[16] = "boss_017";
 
-const char sefBoss016Name[16] = "boss_016";
+const char x1_sefBoss016Name[16] = "boss_016";
 
-const char sefBoss015Name[16] = "boss_015";
+const char x1_sefBoss015Name[16] = "boss_015";
 
-const char sefBoss014Name[16] = "boss_014";
+const char x1_sefBoss014Name[16] = "boss_014";
 
-const char sefBoss013Name[16] = "boss_013";
+const char x1_sefBoss013Name[16] = "boss_013";
 
-const char sefBoss012Name[16] = "boss_012";
+const char x1_sefBoss012Name[16] = "boss_012";
 
-const char sefBoss011Name[16] = "boss_011";
+const char x1_sefBoss011Name[16] = "boss_011";
 
-const char sefBoss010Name[16] = "boss_010";
+const char x1_sefBoss010Name[16] = "boss_010";
 
-const char sefBoss009Name[16] = "boss_009";
+const char x1_sefBoss009Name[16] = "boss_009";
 
-const char sefBoss008Name[16] = "boss_008";
+const char x1_sefBoss008Name[16] = "boss_008";
 
-const char sefBoss007Name[16] = "boss_007";
+const char x1_sefBoss007Name[16] = "boss_007";
 
-const char sefBoss006Name[16] = "boss_006";
+const char x1_sefBoss006Name[16] = "boss_006";
 
-const char sefBoss005Name[16] = "boss_005";
+const char x1_sefBoss005Name[16] = "boss_005";
 
-const char sefBoss004Name[16] = "boss_004";
+const char x1_sefBoss004Name[16] = "boss_004";
 
-const char sefBoss003Name[16] = "boss_003";
+const char x1_sefBoss003Name[16] = "boss_003";
 
-const char sefBoss002Name[16] = "boss_002";
+const char x1_sefBoss002Name[16] = "boss_002";
 
-const char sefBoss001Name[16] = "boss_001";
+const char x1_sefBoss001Name[16] = "boss_001";
 
-const char sefUtso007Name[16] = "utso_007";
+const char x1_sefUtso007Name[16] = "utso_007";
 
-const char sefUtso006Name[16] = "utso_006";
+const char x1_sefUtso006Name[16] = "utso_006";
 
-const char sefUtso005Name[16] = "utso_005";
+const char x1_sefUtso005Name[16] = "utso_005";
 
-const char sefUtso004Name[16] = "utso_004";
+const char x1_sefUtso004Name[16] = "utso_004";
 
-const char sefUtso003Name[16] = "utso_003";
+const char x1_sefUtso003Name[16] = "utso_003";
 
-const char sefUtso002Name[16] = "utso_002";
+const char x1_sefUtso002Name[16] = "utso_002";
 
-const char sefUtso001Name[16] = "utso_001";
+const char x1_sefUtso001Name[16] = "utso_001";
 
-const char sefUtro007Name[16] = "utro_007";
+const char x1_sefUtro007Name[16] = "utro_007";
 
-const char sefUtro006Name[16] = "utro_006";
+const char x1_sefUtro006Name[16] = "utro_006";
 
-const char sefUtro005Name[16] = "utro_005";
+const char x1_sefUtro005Name[16] = "utro_005";
 
-const char sefUtro004Name[16] = "utro_004";
+const char x1_sefUtro004Name[16] = "utro_004";
 
-const char sefUtro003Name[16] = "utro_003";
+const char x1_sefUtro003Name[16] = "utro_003";
 
-const char sefUtro002Name[16] = "utro_002";
+const char x1_sefUtro002Name[16] = "utro_002";
 
-const char sefUtro001Name[16] = "utro_001";
+const char x1_sefUtro001Name[16] = "utro_001";
 
-const char sefUtre006Name[16] = "utre_006";
+const char x1_sefUtre006Name[16] = "utre_006";
 
-const char sefUtre005Name[16] = "utre_005";
+const char x1_sefUtre005Name[16] = "utre_005";
 
-const char sefUtre004Name[16] = "utre_004";
+const char x1_sefUtre004Name[16] = "utre_004";
 
-const char sefUtre003Name[16] = "utre_003";
+const char x1_sefUtre003Name[16] = "utre_003";
 
-const char sefUtre002Name[16] = "utre_002";
+const char x1_sefUtre002Name[16] = "utre_002";
 
-const char sefUtre001Name[16] = "utre_001";
+const char x1_sefUtre001Name[16] = "utre_001";
 
-const char sefUtma014Name[16] = "utma_014";
+const char x1_sefUtma014Name[16] = "utma_014";
 
-const char sefUtma013Name[16] = "utma_013";
+const char x1_sefUtma013Name[16] = "utma_013";
 
-const char sefUtma012Name[16] = "utma_012";
+const char x1_sefUtma012Name[16] = "utma_012";
 
-const char sefUtma011Name[16] = "utma_011";
+const char x1_sefUtma011Name[16] = "utma_011";
 
-const char sefUtma010Name[16] = "utma_010";
+const char x1_sefUtma010Name[16] = "utma_010";
 
-const char sefUtma009Name[16] = "utma_009";
+const char x1_sefUtma009Name[16] = "utma_009";
 
-const char sefUtma008Name[16] = "utma_008";
+const char x1_sefUtma008Name[16] = "utma_008";
 
-const char sefUtma007Name[16] = "utma_007";
+const char x1_sefUtma007Name[16] = "utma_007";
 
-const char sefUtma006Name[16] = "utma_006";
+const char x1_sefUtma006Name[16] = "utma_006";
 
-const char sefUtma005Name[16] = "utma_005";
+const char x1_sefUtma005Name[16] = "utma_005";
 
-const char sefUtma004Name[16] = "utma_004";
+const char x1_sefUtma004Name[16] = "utma_004";
 
-const char sefUtma003Name[16] = "utma_003";
+const char x1_sefUtma003Name[16] = "utma_003";
 
-const char sefUtma002Name[16] = "utma_002";
+const char x1_sefUtma002Name[16] = "utma_002";
 
-const char sefUtma001Name[16] = "utma_001";
+const char x1_sefUtma001Name[16] = "utma_001";
 
-const char sefFeso004Name[16] = "feso_004";
+const char x1_sefFeso004Name[16] = "feso_004";
 
-const char sefFeso003Name[16] = "feso_003";
+const char x1_sefFeso003Name[16] = "feso_003";
 
-const char sefFeso002Name[16] = "feso_002";
+const char x1_sefFeso002Name[16] = "feso_002";
 
-const char sefFeso001Name[16] = "feso_001";
+const char x1_sefFeso001Name[16] = "feso_001";
 
-const char sefFero001Name[16] = "fero_001";
+const char x1_sefFero001Name[16] = "fero_001";
 
-const char sefFere003Name[16] = "fere_003";
+const char x1_sefFere003Name[16] = "fere_003";
 
-const char sefFere002Name[16] = "fere_002";
+const char x1_sefFere002Name[16] = "fere_002";
 
-const char sefFere001Name[16] = "fere_001";
+const char x1_sefFere001Name[16] = "fere_001";
 
-const char sefFema006Name[16] = "fema_006";
+const char x1_sefFema006Name[16] = "fema_006";
 
-const char sefFema005Name[16] = "fema_005";
+const char x1_sefFema005Name[16] = "fema_005";
 
-const char sefFema004Name[16] = "fema_004";
+const char x1_sefFema004Name[16] = "fema_004";
 
-const char sefFema003Name[16] = "fema_003";
+const char x1_sefFema003Name[16] = "fema_003";
 
-const char sefFema002Name[16] = "fema_002";
+const char x1_sefFema002Name[16] = "fema_002";
 
-const char sefFema001Name[16] = "fema_001";
+const char x1_sefFema001Name[16] = "fema_001";
 
-const char sefGuno114Name[16] = "guno_114";
+const char x1_sefGuno114Name[16] = "guno_114";
 
-const char sefGuno025Name[16] = "guno_025";
+const char x1_sefGuno025Name[16] = "guno_025";
 
-const char sefGuno024Name[16] = "guno_024";
+const char x1_sefGuno024Name[16] = "guno_024";
 
-const char sefGuno023Name[16] = "guno_023";
+const char x1_sefGuno023Name[16] = "guno_023";
 
-const char sefGuno022Name[16] = "guno_022";
+const char x1_sefGuno022Name[16] = "guno_022";
 
-const char sefGuno021Name[16] = "guno_021";
+const char x1_sefGuno021Name[16] = "guno_021";
 
-const char sefGuno020Name[16] = "guno_020";
+const char x1_sefGuno020Name[16] = "guno_020";
 
-const char sefGuno019Name[16] = "guno_019";
+const char x1_sefGuno019Name[16] = "guno_019";
 
-const char sefGuno018Name[16] = "guno_018";
+const char x1_sefGuno018Name[16] = "guno_018";
 
-const char sefGuno017Name[16] = "guno_017";
+const char x1_sefGuno017Name[16] = "guno_017";
 
-const char sefGuno016Name[16] = "guno_016";
+const char x1_sefGuno016Name[16] = "guno_016";
 
-const char sefGuno015Name[16] = "guno_015";
+const char x1_sefGuno015Name[16] = "guno_015";
 
-const char sefGuno014Name[16] = "guno_014";
+const char x1_sefGuno014Name[16] = "guno_014";
 
-const char sefGuno013Name[16] = "guno_013";
+const char x1_sefGuno013Name[16] = "guno_013";
 
-const char sefGuno012Name[16] = "guno_012";
+const char x1_sefGuno012Name[16] = "guno_012";
 
-const char sefGuno011Name[16] = "guno_011";
+const char x1_sefGuno011Name[16] = "guno_011";
 
-const char sefGuno010Name[16] = "guno_010";
+const char x1_sefGuno010Name[16] = "guno_010";
 
-const char sefGuno009Name[16] = "guno_009";
+const char x1_sefGuno009Name[16] = "guno_009";
 
-const char sefGuno008Name[16] = "guno_008";
+const char x1_sefGuno008Name[16] = "guno_008";
 
-const char sefGuno007Name[16] = "guno_007";
+const char x1_sefGuno007Name[16] = "guno_007";
 
-const char sefGuno006Name[16] = "guno_006";
+const char x1_sefGuno006Name[16] = "guno_006";
 
-const char sefGuno005Name[16] = "guno_005";
+const char x1_sefGuno005Name[16] = "guno_005";
 
-const char sefGuno004Name[16] = "guno_004";
+const char x1_sefGuno004Name[16] = "guno_004";
 
-const char sefGuno003Name[16] = "guno_003";
+const char x1_sefGuno003Name[16] = "guno_003";
 
-const char sefGuno002Name[16] = "guno_002";
+const char x1_sefGuno002Name[16] = "guno_002";
 
-const char sefGuno001Name[16] = "guno_001";
+const char x1_sefGuno001Name[16] = "guno_001";
 
-const char sefCatherinName[16] = "catherin";
+const char x1_sefCatherinName[16] = "catherin";
 
 static const char addPlayerFailedMessage[24] = {(char)0xA5, (char)0xAD, (char)0xA5, (char)0xE3, (char)0xA5, (char)0xE9,
                                                 (char)0xA4, (char)0xAC, (char)0xC4, (char)0xC9, (char)0xB2, (char)0xC3,
@@ -1116,7 +1116,7 @@ static const char addPlayerFailedMessage[24] = {(char)0xA5, (char)0xAD, (char)0x
 
 /* Returns the angle in radians for the pair (x, y), using the atanTbl_0
  * lookup and the signs of x and y to pick the quadrant. */
-float srsAtan2(float x, float y) {
+float x1_srsAtan2(float x, float y) {
     int y_is_positive = y >= 0.0f;
     int x_is_positive = x >= 0.0f;
     float result = 0.0f;
@@ -1182,7 +1182,7 @@ static float sefRandf(void) {
     next_seed += SEF_RAND_INCREMENT;
     sefRandSeed = next_seed;
     sample = (next_seed >> 16) & SEF_RAND_MASK;
-    return (float)sample * sef_rand_unit_scale_literal;
+    return (float)sample * x1_sef_rand_unit_scale_literal;
 }
 
 /* True when character_id falls in the boss ID range [0x97, 0xba]. */
@@ -1191,7 +1191,7 @@ static int sefIsBossID(int character_id) {
 }
 
 /* Zeroes size bytes at dest: whole 16-byte blocks first, then the trailing words. */
-void sefMemZero(void *dest, int size) {
+void x1_sefMemZero(void *dest, int size) {
     SefQuadBlock *blocks = dest;
     int block_count = size >> 4;
     int word_count = (size & 0xf) >> 2;
@@ -1207,7 +1207,7 @@ void sefMemZero(void *dest, int size) {
 }
 
 /* Builds matrix from the translation, then applies the XYZ rotation of angles and the scale. */
-void sefCalcRotTransSMatrix(Vector4 *angles, Vector4 *translation, Vector4 *scale, Matrix4 *matrix) {
+void x1_sefCalcRotTransSMatrix(Vector4 *angles, Vector4 *translation, Vector4 *scale, Matrix4 *matrix) {
     __asm__ __volatile__("lqc2 vf1, 0(%0)" : : "r"(translation) : "memory");
     __asm__ __volatile__("vmove.w vf1, vf0" : : : "memory");
     __asm__ __volatile__("vmr32.xyzw vf2, vf0" : : : "memory");
@@ -1217,22 +1217,22 @@ void sefCalcRotTransSMatrix(Vector4 *angles, Vector4 *translation, Vector4 *scal
     __asm__ __volatile__("sqc2 vf2, 32(%0)" : : "r"(matrix) : "memory");
     __asm__ __volatile__("sqc2 vf3, 16(%0)" : : "r"(matrix) : "memory");
     __asm__ __volatile__("sqc2 vf4, 0(%0)" : : "r"(matrix) : "memory");
-    MMathRotateMatrixXYZ(matrix, matrix, angles);
-    MMathScaleMatrix(matrix, matrix, scale);
+    x1_MMathRotateMatrixXYZ(matrix, matrix, angles);
+    x1_MMathScaleMatrix(matrix, matrix, scale);
 }
 
 static void sefCalcInvView(Matrix4 *matrix) {
-    StudioCamera *camera = xglStudioGetActiveCamera();
+    StudioCamera *camera = x1_xglStudioGetActiveCamera();
 
     Vu0UnitMatrix(matrix);
-    MMathRotateMatrixYXZ(matrix, matrix, &camera->rotation.vector);
+    x1_MMathRotateMatrixYXZ(matrix, matrix, &camera->rotation.vector);
 }
 
 /*
  * Returns the _srsMemRes slot that holds effect_id, looked up by its category
  * (effect, weapon or character table), or 0 when no slot matches.
  */
-int sefSearchMapperIndex2(int effect_id, int number, int category) {
+int x1_sefSearchMapperIndex2(int effect_id, int number, int category) {
     int index;
     int column;
     int weapon_id;
@@ -1245,7 +1245,7 @@ int sefSearchMapperIndex2(int effect_id, int number, int category) {
     }
     if ((unsigned int)(category - SRS_RES_EFFECT) < SEF_EFFECT_SLOT_COUNT) {
         for (index = 0; index < SEF_EFFECT_SLOT_COUNT; index++) {
-            if (_srsMemRes.effectData[index] != 0 && _srsMemRes.no[SRS_RES_EFFECT + index] == effect_id) {
+            if (x1__srsMemRes.effectData[index] != 0 && x1__srsMemRes.no[SRS_RES_EFFECT + index] == effect_id) {
                 return index + SRS_RES_EFFECT;
             }
         }
@@ -1253,14 +1253,14 @@ int sefSearchMapperIndex2(int effect_id, int number, int category) {
     }
 
     if ((unsigned int)(effect_id - SEF_WEAPON_EFFECT_FIRST) < SEF_WEAPON_EFFECT_COUNT) {
-        weapon_id = srsEftNoWeaponEffectID(effect_id);
+        weapon_id = x1_srsEftNoWeaponEffectID(effect_id);
         if (weapon_id <= 0) {
             return 0;
         }
         for (index = 0; index < 3; index++) {
             for (column = 0; column < 3; column++) {
-                if (_srsMemRes.weaponData[index][column] != 0 &&
-                    _srsMemRes.no[index * 3 + column + SRS_RES_WEAPON] == weapon_id) {
+                if (x1__srsMemRes.weaponData[index][column] != 0 &&
+                    x1__srsMemRes.no[index * 3 + column + SRS_RES_WEAPON] == weapon_id) {
                     return index * 3 + column + SRS_RES_WEAPON;
                 }
             }
@@ -1290,12 +1290,12 @@ int sefSearchMapperIndex2(int effect_id, int number, int category) {
     return 0;
 }
 
-int sefSearchMapperIndex(int effect_id) {
+int x1_sefSearchMapperIndex(int effect_id) {
     int number;
     int category;
 
-    srsAnalyzeEftNo(effect_id, &number, &category);
-    return sefSearchMapperIndex2(effect_id, number, category);
+    x1_srsAnalyzeEftNo(effect_id, &number, &category);
+    return x1_sefSearchMapperIndex2(effect_id, number, category);
 }
 
 /*
@@ -1401,23 +1401,23 @@ static void sefLerpVectorA(void *keys, Vector4 *dest) {
 }
 
 /* Interpolates the float vector at the cursor of state_data. Returns 0 once the keys end. */
-int sefLerpVector(SefKey5 *keys, void *state_data) {
+int x1_sefLerpVector(SefKey5 *keys, void *state_data) {
     SefProgressState *state = state_data;
     SefKey5 *key;
     Vector4 *vector = &state->vector.floats;
     short start_frame;
     short end_frame;
 
-    key = keys + state->cursor.key_index;
+    key = keys + state->x1_cursor.key_index;
     if (key[1].end_frame == 1024) {
         return 0;
     }
 
-    key = sefProgressKey5(keys, &state->cursor);
+    key = sefProgressKey5(keys, &state->x1_cursor);
     start_frame = key->end_frame;
     end_frame = key[1].end_frame;
     if (start_frame != end_frame) {
-        float factor = (float)(state->cursor.frame - start_frame) / (float)(end_frame - start_frame);
+        float factor = (float)(state->x1_cursor.frame - start_frame) / (float)(end_frame - start_frame);
         SefKey5 *next_key = key + 1;
 
         __asm__ __volatile__("mfc1 $9, %3\n\t"
@@ -1452,7 +1452,7 @@ int sefLerpVector(SefKey5 *keys, void *state_data) {
 
 /* Runs sefLerpVector, then scales the vector stored after dest by 0.1. */
 static int sefLerpVectorSC(void *keys, Vector4 *vectors) {
-    int status = sefLerpVector(keys, vectors);
+    int status = x1_sefLerpVector(keys, vectors);
     float scale = effect_scale_literal_0_1;
 
     if (status != 0) {
@@ -1464,7 +1464,7 @@ static int sefLerpVectorSC(void *keys, Vector4 *vectors) {
     return status;
 }
 
-void sefLerpIVectorA(const void *keys, void *vector) {
+void x1_sefLerpIVectorA(const void *keys, void *vector) {
     /* Decode four signed halfwords from eight source bytes into sixteen
      * destination bytes. These are integer representations, not floats. */
     __asm__ __volatile__("ldl $9, 7(%0)\n\t"
@@ -1478,8 +1478,8 @@ void sefLerpIVectorA(const void *keys, void *vector) {
 }
 
 /* Interpolates the integer key vector at the cursor into state->vector. */
-void sefLerpIVector(SefKey5 *keys, SefProgressState *state) {
-    SefKey5 *key = keys + state->cursor.key_index;
+void x1_sefLerpIVector(SefKey5 *keys, SefProgressState *state) {
+    SefKey5 *key = keys + state->x1_cursor.key_index;
     Vector4 *vector = &state->vector.floats;
     short start_frame;
     short end_frame;
@@ -1490,11 +1490,11 @@ void sefLerpIVector(SefKey5 *keys, SefProgressState *state) {
         return;
     }
 
-    key = sefProgressKey5(keys, &state->cursor);
+    key = sefProgressKey5(keys, &state->x1_cursor);
     start_frame = key->end_frame;
     end_frame = key[1].end_frame;
     if (start_frame != end_frame) {
-        factor = (float)(state->cursor.frame - start_frame) / (float)(end_frame - start_frame);
+        factor = (float)(state->x1_cursor.frame - start_frame) / (float)(end_frame - start_frame);
         next_key = key + 1;
 
         __asm__ __volatile__("ldl $8, 7(%0)\n\t"
@@ -1521,23 +1521,23 @@ void sefLerpIVector(SefKey5 *keys, SefProgressState *state) {
                              : "$8", "$9", "$10", "$11", "memory");
         return;
     }
-    sefLerpIVectorA(key->vector, vector);
+    x1_sefLerpIVectorA(key->vector, vector);
 }
 
 /* Scalar form of sefLerpIVector: fills state->vector.ints, storing the negated jump index in ints[3]. */
-void sefLerpIVector2(SefKey5 *keys, SefProgressState *state) {
-    SefKey5 *key = keys + state->cursor.key_index;
+void x1_sefLerpIVector2(SefKey5 *keys, SefProgressState *state) {
+    SefKey5 *key = keys + state->x1_cursor.key_index;
     SefIntFloatVector *vector = &state->vector;
     int start_frame;
     int end_frame;
     int factor;
 
     if (key[1].end_frame != 1024) {
-        key = sefProgressKey5(keys, &state->cursor);
+        key = sefProgressKey5(keys, &state->x1_cursor);
         start_frame = key->end_frame;
         end_frame = key[1].end_frame;
         if (start_frame != end_frame) {
-            factor = ((state->cursor.frame - start_frame) << 16) / (end_frame - start_frame);
+            factor = ((state->x1_cursor.frame - start_frame) << 16) / (end_frame - start_frame);
             vector->ints[0] = (((key[1].vector[0] - key->vector[0]) * factor) >> 16) + key->vector[0];
             vector->ints[1] = (((key[1].vector[1] - key->vector[1]) * factor) >> 16) + key->vector[1];
             vector->ints[2] = (((key[1].vector[2] - key->vector[2]) * factor) >> 16) + key->vector[2];
@@ -1552,16 +1552,16 @@ void sefLerpIVector2(SefKey5 *keys, SefProgressState *state) {
 }
 
 /* Interpolates a float value from the SefKey3 keys into state->value; key values are in hundredths. */
-void sefLerpFloat(SefKey3 *keys, SefFloatProgressState *state) {
+void x1_sefLerpFloat(SefKey3 *keys, SefFloatProgressState *state) {
     SefKey3 *key;
     float fraction;
 
-    key = &keys[state->cursor.key_index];
+    key = &keys[state->x1_cursor.key_index];
     if (key[1].frame != 1024) {
-        sefProgressKey3(keys, &state->cursor);
-        key = &keys[state->cursor.key_index];
+        sefProgressKey3(keys, &state->x1_cursor);
+        key = &keys[state->x1_cursor.key_index];
         if (key->frame != key[1].frame) {
-            fraction = (float)(state->cursor.frame - key->frame) / (float)(key[1].frame - key->frame);
+            fraction = (float)(state->x1_cursor.frame - key->frame) / (float)(key[1].frame - key->frame);
             state->value = ((float)(key[1].value - key->value) * fraction + (float)key->value) * 0.01f;
             return;
         }
@@ -1570,25 +1570,25 @@ void sefLerpFloat(SefKey3 *keys, SefFloatProgressState *state) {
 }
 
 /* Interpolates an integer value from the SefKey3 keys into state->value. */
-void sefLerpInt(SefKey3 *keys, SefIntegerProgressState *state) {
+void x1_sefLerpInt(SefKey3 *keys, SefIntegerProgressState *state) {
     SefKey3 *key;
     int frame_delta;
     int frame_offset;
     int key_index;
     float fraction;
 
-    key = &keys[state->cursor.key_index];
+    key = &keys[state->x1_cursor.key_index];
     if (key->frame == 1024) {
         state->value = key->value;
     } else if (key[1].frame == 1024) {
         state->value = key->value;
     } else {
-        sefProgressKey3(keys, &state->cursor);
-        key_index = state->cursor.key_index;
+        sefProgressKey3(keys, &state->x1_cursor);
+        key_index = state->x1_cursor.key_index;
         key = &keys[key_index];
         if (key->frame != key[1].frame) {
             frame_delta = key[1].frame - key->frame;
-            frame_offset = state->cursor.frame - key->frame;
+            frame_offset = state->x1_cursor.frame - key->frame;
             fraction = (float)frame_offset / (float)frame_delta;
             state->value = (short)((float)(key[1].value - key->value) * fraction + (float)key->value);
         } else {
@@ -1598,12 +1598,12 @@ void sefLerpInt(SefKey3 *keys, SefIntegerProgressState *state) {
 }
 
 static void sefProgressInt(SefKey3 *keys, SefIntegerProgressState *state) {
-    sefProgressKey3(keys, &state->cursor);
-    state->value = keys[state->cursor.key_index].value;
+    sefProgressKey3(keys, &state->x1_cursor);
+    state->value = keys[state->x1_cursor.key_index].value;
 }
 
 static inline int sefIsNonZeroVector(Vector4 *vector) {
-    return (((int *)vector)[2] | *(unsigned long *)vector) != 0;
+    return (((int *)vector)[2] | *(x1_u64 *)vector) != 0;
 }
 
 /*
@@ -1611,18 +1611,18 @@ static inline int sefIsNonZeroVector(Vector4 *vector) {
  * that matrix is empty it falls back to the actor's transform, and to the
  * identity when there is no actor.
  */
-void sefGetMotionNullMatrix(Matrix4 *matrix, Actor *actor, int index) {
+void x1_sefGetMotionNullMatrix(Matrix4 *matrix, Actor *x1_actor, int index) {
     int joint;
 
-    if (actor != 0) {
-        joint = ACT_jointGetAccessories(actor, index + 8);
-        if (joint >= 0 && actor->jointMatrices != 0) {
-            QuadwordCopyMatrixT0(matrix, (joint << 6) + (int)actor->jointMatrices);
+    if (x1_actor != 0) {
+        joint = x1_ACT_jointGetAccessories(x1_actor, index + 8);
+        if (joint >= 0 && x1_actor->jointMatrices != 0) {
+            QuadwordCopyMatrixT0(matrix, (joint << 6) + (int)x1_actor->jointMatrices);
             if (sefIsNonZeroVector((Vector4 *)(*matrix)[3])) {
                 return;
             }
         }
-        sefCalcRotTransSMatrix(&actor->rotation, &actor->position, &actor->scale, matrix);
+        x1_sefCalcRotTransSMatrix(&x1_actor->rotation, &x1_actor->position, &x1_actor->scale, matrix);
         return;
     }
     Vu0UnitMatrix(matrix);
@@ -1630,13 +1630,13 @@ void sefGetMotionNullMatrix(Matrix4 *matrix, Actor *actor, int index) {
 
 /* Sets position to the translation of the actor's null joint index (accessory joint index + 8), or to y = 20 when the
  * joint is missing. */
-void sefGetNullPosition(Vector4 *position, Actor *actor, unsigned int index, int flag) {
+void x1_sefGetNullPosition(Vector4 *position, Actor *x1_actor, unsigned int index, int flag) {
     int joint;
     Matrix4 *matrices;
 
-    if (actor != 0 && index < 16) {
-        joint = ACT_jointGetAccessories(actor, index + 8);
-        matrices = actor->jointMatrices;
+    if (x1_actor != 0 && index < 16) {
+        joint = x1_ACT_jointGetAccessories(x1_actor, index + 8);
+        matrices = x1_actor->jointMatrices;
         if (joint < 0 || matrices == 0) {
             position->y = 20.0f;
         } else {
@@ -1646,13 +1646,13 @@ void sefGetNullPosition(Vector4 *position, Actor *actor, unsigned int index, int
 }
 
 /* Like sefGetNullPosition, but takes the accessory joint index directly, with y = 20 when the joint is missing. */
-void sefGetWeaponPosition(Vector4 *position, Actor *actor, unsigned int index) {
+void x1_sefGetWeaponPosition(Vector4 *position, Actor *x1_actor, unsigned int index) {
     int joint;
     Matrix4 *matrices;
 
-    if (actor != 0 && index < 8) {
-        joint = ACT_jointGetAccessories(actor, index);
-        matrices = actor->jointMatrices;
+    if (x1_actor != 0 && index < 8) {
+        joint = x1_ACT_jointGetAccessories(x1_actor, index);
+        matrices = x1_actor->jointMatrices;
         if (joint < 0 || matrices == 0) {
             position->y = 20.0f;
         } else {
@@ -1666,7 +1666,7 @@ void sefGetWeaponPosition(Vector4 *position, Actor *actor, unsigned int index) {
  * offset in source: through the matrix of the chosen block when there is one,
  * otherwise by plain addition.
  */
-void sefGetPoint(Vector4 *position, const unsigned char *source, int part) {
+void x1_sefGetPoint(Vector4 *position, const unsigned char *source, int part) {
     SefBattleStatus *battle;
     Matrix4 *point_block = 0;
     Matrix4 *copy_base;
@@ -1699,11 +1699,11 @@ void sefGetPoint(Vector4 *position, const unsigned char *source, int part) {
             point_block = &battle->targetMatrix;
         }
     } else if ((part & SEF_POINT_CASTER_BIT) != 0) {
-        sefGetNullPosition(position, battle->caster, part - SEF_POINT_CASTER_NULL, 1);
+        x1_sefGetNullPosition(position, battle->caster, part - SEF_POINT_CASTER_NULL, 1);
         copy_base = &battle->casterMatrix;
         goto copy_site;
     } else if ((part & SEF_POINT_TARGET_BIT) != 0) {
-        sefGetNullPosition(position, battle->target, part - SEF_POINT_TARGET_NULL, 0);
+        x1_sefGetNullPosition(position, battle->target, part - SEF_POINT_TARGET_NULL, 0);
         copy_base = &battle->targetMatrix;
         goto copy_site;
     } else if ((part & 0x1000) != 0) {
@@ -1719,7 +1719,7 @@ void sefGetPoint(Vector4 *position, const unsigned char *source, int part) {
             QuadwordCopyT0(position, parent + 192);
         }
     } else if ((part & SEF_POINT_WEAPON_BIT) != 0) {
-        sefGetWeaponPosition(position, battle->weaponActor, part - SEF_POINT_WEAPON);
+        x1_sefGetWeaponPosition(position, battle->weaponActor, part - SEF_POINT_WEAPON);
         copy_base = &battle->casterMatrix;
     copy_site:
         __asm__ __volatile__("lq $8, 0(%1)\n\t"
@@ -1737,14 +1737,14 @@ void sefGetPoint(Vector4 *position, const unsigned char *source, int part) {
     } else if (part == SEF_POINT_VECTOR) {
         QuadwordCopyT0(position, pointSourceVector);
     } else if ((part & SEF_POINT_ALT_BIT) != 0) {
-        sefGetNullPosition(position, battle->caster, part - SEF_POINT_CASTER_NULL_ALT, 1);
-        MMathApplyMatrix(position, battle->casterMatrix, position);
+        x1_sefGetNullPosition(position, battle->caster, part - SEF_POINT_CASTER_NULL_ALT, 1);
+        x1_MMathApplyMatrix(position, battle->casterMatrix, position);
     }
 
     /* Apply the offset through the chosen block, or add it to position. */
     if (point_block) {
         if (has_source) {
-            MMathApplyMatrix(position, point_block, (const Vector4 *)source);
+            x1_MMathApplyMatrix(position, point_block, (const Vector4 *)source);
         } else {
             QuadwordCopyT0(position, (*point_block)[3]);
         }
@@ -1753,13 +1753,13 @@ void sefGetPoint(Vector4 *position, const unsigned char *source, int part) {
     }
 }
 
-void sefGetPosition(Vector4 *position, void *source, int mode) {
+void x1_sefGetPosition(Vector4 *position, void *source, int mode) {
     const unsigned char *point = source;
 
     if (point == 0) {
         point = _zeroPos_004CBF00;
     }
-    sefGetPoint(position, point, mode);
+    x1_sefGetPoint(position, point, mode);
     position->w = 1.0f;
 }
 
@@ -1828,7 +1828,7 @@ static void sefGetSpherePos(Vector4 *position, float radius) {
 }
 
 /* Random point in the box spanned by extent, from the base upward, scaled by 0.1. */
-void sefGetCubePosBtm(Vector4 *pos, const int *extent) {
+void x1_sefGetCubePosBtm(Vector4 *pos, const int *extent) {
     Vector4 extent_vector;
     Vector4 random_vector;
     Vector4 *random_position;
@@ -1871,7 +1871,7 @@ void sefGetCubePosBtm(Vector4 *pos, const int *extent) {
 }
 
 static void sefGetCubePosTop(Vector4 *pos, const int *extent) {
-    sefGetCubePosBtm(pos, extent);
+    x1_sefGetCubePosBtm(pos, extent);
     pos->y = -pos->y;
 }
 
@@ -1932,7 +1932,7 @@ static void sefGetOfsRange(Vector4 *position, const void *offset_table, int inde
         if (!__builtin_expect(offsets[0], 0)) {
             return;
         }
-        radius = (float)offsets[0] * offsetRadiusScale;
+        radius = (float)offsets[0] * x1_offsetRadiusScale;
         sefGetSpherePos(position, radius * sefRandf());
         return;
     }
@@ -1940,7 +1940,7 @@ static void sefGetOfsRange(Vector4 *position, const void *offset_table, int inde
         if (!__builtin_expect(offsets[0], 0)) {
             return;
         }
-        sefGetSpherePos(position, (float)offsets[0] * spherePosScale);
+        sefGetSpherePos(position, (float)offsets[0] * x1_spherePosScale);
         return;
     }
     if (index == 2) {
@@ -1952,23 +1952,23 @@ static void sefGetOfsRange(Vector4 *position, const void *offset_table, int inde
         return;
     }
     if (index == 4) {
-        sefGetCubePosBtm(position, offsets);
+        x1_sefGetCubePosBtm(position, offsets);
         return;
     }
     if (index == 5) {
         Matrix4 rotation;
         Vector4 circle_position;
 
-        sefGetCirclePos(&circle_position, (float)offsets[0] * circlePosScale);
+        sefGetCirclePos(&circle_position, (float)offsets[0] * x1_circlePosScale);
         Vu0UnitMatrix(&rotation);
 
         if (offsets[1] != 0) {
-            MMathRotateMatrixX(&rotation, &rotation, (float)offsets[1] * rotateXDegToRad);
+            x1_MMathRotateMatrixX(&rotation, &rotation, (float)offsets[1] * x1_rotateXDegToRad);
         }
         if (offsets[2] != 0) {
-            MMathRotateMatrixZ(&rotation, &rotation, (float)offsets[2] * rotateZDegToRad);
+            x1_MMathRotateMatrixZ(&rotation, &rotation, (float)offsets[2] * x1_rotateZDegToRad);
         }
-        MMathApplyMatrix(position, &rotation, &circle_position);
+        x1_MMathApplyMatrix(position, &rotation, &circle_position);
         return;
     }
     if (index == 6) {
@@ -1979,11 +1979,11 @@ static void sefGetOfsRange(Vector4 *position, const void *offset_table, int inde
         seed += SEF_RAND_INCREMENT;
         sample = (seed >> 16) & SEF_RAND_MASK;
         sefRandSeed = seed;
-        sefGetCirclePos(position, (float)sample * invShortMax * range * offsetYScale);
-        position->y = sefRandf() * (float)offsets[1] * offsetYScale;
+        sefGetCirclePos(position, (float)sample * x1_invShortMax * range * x1_offsetYScale);
+        position->y = sefRandf() * (float)offsets[1] * x1_offsetYScale;
         return;
     }
-    tracePrint(badRangeParamFormat, index);
+    x1_tracePrint(x1_badRangeParamFormat, index);
 }
 
 /* Builds in dest the rotation that points along dir, from the yaw and pitch angles of dir. */
@@ -2004,7 +2004,7 @@ static void sefGetDirMatrix(Matrix4 *dest, Vector4 *dir) {
                          :
                          : "r"(dir), "r"(&angle), "r"(&flipped)
                          : "memory");
-    angle.y = srsAtan2(flipped.x, flipped.z);
+    angle.y = x1_srsAtan2(flipped.x, flipped.z);
     __asm__ __volatile__("vwaitq\n\t"
                          "vaddq.x vf1, vf0, Q\n\t"
                          "qmfc2 %0, vf1\n\t"
@@ -2012,7 +2012,7 @@ static void sefGetDirMatrix(Matrix4 *dest, Vector4 *dir) {
                          : "=r"(length_bits), "=f"(xz_length)
                          :
                          : "memory");
-    angle.x = srsAtan2(flipped.y, xz_length);
+    angle.x = x1_srsAtan2(flipped.y, xz_length);
     __asm__ __volatile__("lqc2 vf7, 0(%0)\n\t"
                          "vaddx.x vf4, vf0, vf7x\n\t"
                          "vcallms 0xe8\n\t"
@@ -2048,7 +2048,7 @@ static void sefGetDirMatrix(Matrix4 *dest, Vector4 *dir) {
 }
 
 /* Builds in dest the direction matrix for the vector source_a - source_b. */
-void sefGetVecMatrix(Matrix4 *dest, Vector4 *source_a, Vector4 *source_b) {
+void x1_sefGetVecMatrix(Matrix4 *dest, Vector4 *source_a, Vector4 *source_b) {
     Vector4 dir;
 
     Vu0SefSubVectorXYZ(&dir, source_a, source_b);
@@ -2092,13 +2092,13 @@ static void sefGetSpeed(Vector4 *position, void *particle, int mode, int option)
     }
 
     if (option != 0 && mode != 0) {
-        MMathSpecialVectorSub(&vector, source, source, (float)option);
+        x1_MMathSpecialVectorSub(&vector, source, source, (float)option);
     } else {
         QuadwordCopyT0(&vector, source);
     }
 
     if (mode >= 5) {
-        sefGetVecMatrix((Matrix4 *)particle, (Vector4 *)(record + 0xd0), (Vector4 *)(record + 0xc0));
+        x1_sefGetVecMatrix((Matrix4 *)particle, (Vector4 *)(record + 0xd0), (Vector4 *)(record + 0xc0));
         sefGetDirVector(&vector, &vector);
     } else {
         if (mode == 4) {
@@ -2116,7 +2116,7 @@ static void sefGetSpeed(Vector4 *position, void *particle, int mode, int option)
             QuadwordCopyT0(&vector, &vector);
         } else if (mode == 1) {
             if (_battleData.status.caster != 0) {
-                MMathApplyMatrix(&vector, _battleData.status.casterMatrix, &vector);
+                x1_MMathApplyMatrix(&vector, _battleData.status.casterMatrix, &vector);
             }
         }
     }
@@ -2138,7 +2138,7 @@ static void sefGetSpeed(Vector4 *position, void *particle, int mode, int option)
  * applies gravity and the offset, and bounces it off the _height plane when
  * _colision is set.
  */
-void sefMoveParticle(void *arg0, void *arg1, int arg2) {
+void x1_sefMoveParticle(void *arg0, void *arg1, int arg2) {
     unsigned char *particle = (unsigned char *)arg0;
     Vector4 speed;
     int target;
@@ -2228,15 +2228,15 @@ static void sefCalcLocalMatrix(SefParticle *record, int target, int previous_tar
         Vector4 direction;
 
         Vu0SefAddVectorXYZ(&direction, &record->start_position, &_nowScheduler->position);
-        sefGetVecMatrix(&record->local_matrix, &battle->matrixSource, &direction);
+        x1_sefGetVecMatrix(&record->local_matrix, &battle->matrixSource, &direction);
     } else if (target >= SEF_POINT_VECTOR) {
-        sefGetVecMatrix(&record->local_matrix, (Vector4 *)localPointVector, &record->start_position);
+        x1_sefGetVecMatrix(&record->local_matrix, (Vector4 *)localPointVector, &record->start_position);
     } else {
         Vu0UnitMatrix(&record->local_matrix);
     }
 
     if (local->offsetXYBits != 0 || local->offsetZ != 0.0f) {
-        MMathMulMatrix(&record->local_matrix, &record->local_matrix, &record->base_matrix);
+        x1_MMathMulMatrix(&record->local_matrix, &record->local_matrix, &record->base_matrix);
     }
 }
 
@@ -2270,29 +2270,29 @@ static void sefCalcRotChange(SefParticle *particle, int flags, int update) {
 
     if ((flags & 0xffff1fff) == 1) {
         if (flags & 0x4000) {
-            MMathRotateMatrixY(&particle->base_matrix, (Matrix4 *)0, particle->rotated_position.y);
-            MMathRotateMatrixZ(&particle->base_matrix, &particle->base_matrix, particle->rotated_position.z);
-            MMathRotateMatrixX(&particle->base_matrix, &particle->base_matrix, particle->rotated_position.x);
+            x1_MMathRotateMatrixY(&particle->base_matrix, (Matrix4 *)0, particle->rotated_position.y);
+            x1_MMathRotateMatrixZ(&particle->base_matrix, &particle->base_matrix, particle->rotated_position.z);
+            x1_MMathRotateMatrixX(&particle->base_matrix, &particle->base_matrix, particle->rotated_position.x);
         } else {
-            MMathRotateMatrixXYZ(&particle->base_matrix, &particle->transform, &particle->rotation);
+            x1_MMathRotateMatrixXYZ(&particle->base_matrix, &particle->transform, &particle->rotation);
         }
         return;
     }
 
     if ((flags & 0x6000) == 0) {
-        MMathRotateMatrixYXZ(&particle->base_matrix, (Matrix4 *)0, &particle->rotated_position);
+        x1_MMathRotateMatrixYXZ(&particle->base_matrix, (Matrix4 *)0, &particle->rotated_position);
         return;
     }
 
     if (flags & 0x4000) {
-        MMathRotateMatrixY(&particle->base_matrix, (Matrix4 *)0, particle->rotated_position.y);
-        MMathRotateMatrixZ(&particle->base_matrix, &particle->base_matrix, particle->rotated_position.z);
-        MMathRotateMatrixX(&particle->base_matrix, &particle->base_matrix, particle->rotated_position.x);
+        x1_MMathRotateMatrixY(&particle->base_matrix, (Matrix4 *)0, particle->rotated_position.y);
+        x1_MMathRotateMatrixZ(&particle->base_matrix, &particle->base_matrix, particle->rotated_position.z);
+        x1_MMathRotateMatrixX(&particle->base_matrix, &particle->base_matrix, particle->rotated_position.x);
         return;
     }
 
     if (flags & 0x2000) {
-        MMathRotateMatrixXYZ(&particle->base_matrix, (Matrix4 *)0, &particle->rotated_position);
+        x1_MMathRotateMatrixXYZ(&particle->base_matrix, (Matrix4 *)0, &particle->rotated_position);
         return;
     }
 }
@@ -2324,7 +2324,7 @@ static int sefExecLineLocalData(SefLineData *line_data, unsigned short frame) {
     reverse_direction = _revDirZ;
     point_part = loop_mode & ~SEF_POINT_FLAG_MASK;
     if (point_part >= SEF_POINT_VECTOR) {
-        sefGetPoint((Vector4 *)localPointVector, _zeroPos_004CBF00, point_part);
+        x1_sefGetPoint((Vector4 *)localPointVector, _zeroPos_004CBF00, point_part);
     }
 
     index = 0;
@@ -2344,31 +2344,31 @@ static int sefExecLineLocalData(SefLineData *line_data, unsigned short frame) {
                     component_result = 0;
                     update_rotation = particle->rotation_state != 4 || previous_mode != 0;
                     if (initial_vector_keys != 0) {
-                        sefLerpIVector(initial_vector_keys, (SefProgressState *)((unsigned char *)particle + 0x190));
+                        x1_sefLerpIVector(initial_vector_keys, (SefProgressState *)((unsigned char *)particle + 0x190));
                     }
                     if (rotation_vector_keys != 0 &&
-                        sefLerpVector(rotation_vector_keys, (unsigned char *)particle + 0x1b0)) {
+                        x1_sefLerpVector(rotation_vector_keys, (unsigned char *)particle + 0x1b0)) {
                         sefCalcRotChange(particle, loop_mode, update_rotation);
                     }
                     if (line_data->position_vector_keys != 0) {
-                        sefLerpIVector(line_data->position_vector_keys,
+                        x1_sefLerpIVector(line_data->position_vector_keys,
                                        (SefProgressState *)((unsigned char *)particle + 0x1d0));
                     }
                     if (first_integer_keys != 0) {
-                        sefLerpInt(first_integer_keys, &particle->first_integer_progress);
+                        x1_sefLerpInt(first_integer_keys, &particle->first_integer_progress);
                     }
                     if (line_data->size_vector_keys != 0 &&
-                        sefLerpVector(line_data->size_vector_keys, (unsigned char *)particle + 0x230) &&
+                        x1_sefLerpVector(line_data->size_vector_keys, (unsigned char *)particle + 0x230) &&
                         update_scaled_size) {
-                        Vu0SefScaleVectorXYZ(&particle->size, &particle->size, particleSizeScale);
+                        Vu0SefScaleVectorXYZ(&particle->size, &particle->size, x1_particleSizeScale);
                     }
-                    sefLerpFloat(float_keys, &particle->float_progress);
-                    if (sefLerpVector(color_keys, (unsigned char *)particle + 0x1f0) && reverse_direction != 0) {
+                    x1_sefLerpFloat(float_keys, &particle->float_progress);
+                    if (x1_sefLerpVector(color_keys, (unsigned char *)particle + 0x1f0) && reverse_direction != 0) {
                         particle->color_offset.z = -particle->color_offset.z;
                     }
                     if (line_data->light_keys != 0 && add_light == 0) {
                         unsigned long long light_xy;
-                        sefLerpIVector2(line_data->light_keys, &particle->light_progress);
+                        x1_sefLerpIVector2(line_data->light_keys, &particle->light_progress);
                         __builtin_memcpy(&light_xy, particle->light.coordinates, sizeof(light_xy));
                         if (light_xy != 0 || particle->light.coordinates[2] != 0) {
                             sefAddLightActor(&line_data->light_position, &particle->light);
@@ -2411,14 +2411,14 @@ static int sefExecLineLocalData(SefLineData *line_data, unsigned short frame) {
                                          : "r"(&particle->color_offset)
                                          : "memory");
                     if (line_data->second_integer_keys_local != 0) {
-                        sefLerpInt(line_data->second_integer_keys_local, &particle->second_integer_progress);
+                        x1_sefLerpInt(line_data->second_integer_keys_local, &particle->second_integer_progress);
                         component_result = particle->second_integer_progress.value;
                     }
                     if (update_parent) {
                         Vu0SefAddVectorXYZ(&particle->start_position, &particle->start_position,
                                            &line_data->position_delta);
                     }
-                    sefMoveParticle(particle, &line_data->global_position_keys, component_result);
+                    x1_sefMoveParticle(particle, &line_data->global_position_keys, component_result);
                     if (update_rotation) {
                         sefCalcLocalMatrix(particle, loop_mode, line_data->key_1E0->mode);
                     }
@@ -2455,7 +2455,7 @@ static int sefAllocLocalData(SefLocalData *data) {
     int end;
     int handle;
 
-    index = data->cursor;
+    index = data->x1_cursor;
     end = (index - 1) & (SEF_LINE_PARTICLE_COUNT - 1);
     for (; index != end; index = (index + 1) & (SEF_LINE_PARTICLE_COUNT - 1)) {
         if (data->pointHandles[index] < 0) {
@@ -2470,7 +2470,7 @@ static int sefAllocLocalData(SefLocalData *data) {
         return -1;
     }
     data->pointHandles[index] = handle;
-    data->cursor = (index + 1) & (SEF_LINE_PARTICLE_COUNT - 1);
+    data->x1_cursor = (index + 1) & (SEF_LINE_PARTICLE_COUNT - 1);
     return index;
 }
 
@@ -2517,13 +2517,13 @@ static void sefInitLineData(SefLineData *line_data, int start_time, int frame, S
     SchedulerState *const *current_scheduler = &_nowScheduler;
     float vector_scale;
 
-    key_table = (unsigned short *)scGetImmAdrImmIdx2(_nowScriptAdr, line_script->table_indices, 0);
-    line_table = (unsigned short *)scGetImmAdrImmIdx2(_nowScriptAdr, line_script->table_indices, 1);
+    key_table = (unsigned short *)x1_scGetImmAdrImmIdx2(_nowScriptAdr, line_script->table_indices, 0);
+    line_table = (unsigned short *)x1_scGetImmAdrImmIdx2(_nowScriptAdr, line_script->table_indices, 1);
     gravity_input = line_script->gravity;
     collision_input = line_script->collision;
     height_input = line_script->height;
 
-    sefMemZero(line_data, SEF_LINE_DATA_RECORD_SIZE);
+    x1_sefMemZero(line_data, SEF_LINE_DATA_RECORD_SIZE);
     memset(line_data->local_point_handles, -1, 0x200);
 
     if (start_time == SEF_START_TIME_FINAL) {
@@ -2540,9 +2540,9 @@ static void sefInitLineData(SefLineData *line_data, int start_time, int frame, S
     line_data->start_time = start_time;
     line_data->loop_mode = frame;
     line_data->global_data_count = global_data_count;
-    line_data->gravity = (float)gravity_input * gravityScale;
+    line_data->gravity = (float)gravity_input * x1_gravityScale;
     line_data->collision_progress = collision_input;
-    line_data->height = (float)height_input * heightScale;
+    line_data->height = (float)height_input * x1_heightScale;
     line_data->field_80E = 0;
     line_data->local_result = 0;
     line_data->frame = 0;
@@ -2551,16 +2551,16 @@ static void sefInitLineData(SefLineData *line_data, int start_time, int frame, S
         line_data->line_flags |= 0x400;
     }
 
-    line_data->global_position_keys = (short *)scGetImmAdrImmIdx2(_nowScriptAdr, key_table, 0);
-    line_data->first_vector_keys = (struct SefKey5Table *)scGetImmAdrImmIdx2(_nowScriptAdr, key_table, 1);
-    line_data->parent_position_keys = (short *)scGetImmAdrImmIdx2(_nowScriptAdr, key_table, 2);
-    line_data->second_vector_keys = (struct SefKey5Table *)scGetImmAdrImmIdx2(_nowScriptAdr, key_table, 3);
-    line_data->key_1E0 = (SefModeKeyTable *)scGetImmAdrImmIdx2(_nowScriptAdr, key_table, 4);
-    line_data->key_1E4 = (unsigned char *)scGetImmAdrImmIdx2(_nowScriptAdr, key_table, 5);
-    line_data->light_position_keys = (short *)scGetImmAdrImmIdx2(_nowScriptAdr, key_table, 6);
-    line_data->first_integer_keys = (struct SefKey3 *)scGetImmAdrImmIdx2(_nowScriptAdr, key_table, 7);
-    line_data->second_integer_keys = (struct SefKey3 *)scGetImmAdrImmIdx2(_nowScriptAdr, key_table, 8);
-    line_data->key_1F0 = (unsigned char *)scGetImmAdrImmIdx2(_nowScriptAdr, key_table, 9);
+    line_data->global_position_keys = (short *)x1_scGetImmAdrImmIdx2(_nowScriptAdr, key_table, 0);
+    line_data->first_vector_keys = (struct SefKey5Table *)x1_scGetImmAdrImmIdx2(_nowScriptAdr, key_table, 1);
+    line_data->parent_position_keys = (short *)x1_scGetImmAdrImmIdx2(_nowScriptAdr, key_table, 2);
+    line_data->second_vector_keys = (struct SefKey5Table *)x1_scGetImmAdrImmIdx2(_nowScriptAdr, key_table, 3);
+    line_data->key_1E0 = (SefModeKeyTable *)x1_scGetImmAdrImmIdx2(_nowScriptAdr, key_table, 4);
+    line_data->key_1E4 = (unsigned char *)x1_scGetImmAdrImmIdx2(_nowScriptAdr, key_table, 5);
+    line_data->light_position_keys = (short *)x1_scGetImmAdrImmIdx2(_nowScriptAdr, key_table, 6);
+    line_data->first_integer_keys = (struct SefKey3 *)x1_scGetImmAdrImmIdx2(_nowScriptAdr, key_table, 7);
+    line_data->second_integer_keys = (struct SefKey3 *)x1_scGetImmAdrImmIdx2(_nowScriptAdr, key_table, 8);
+    line_data->key_1F0 = (unsigned char *)x1_scGetImmAdrImmIdx2(_nowScriptAdr, key_table, 9);
 
     /* Random origin offset, from the range words of the global position keys. */
     global_words = line_data->global_position_keys;
@@ -2569,40 +2569,40 @@ static void sefInitLineData(SefLineData *line_data, int start_time, int frame, S
     line_data->origin_offset.z = sefLineRandomOffset(&global_words[3]);
 
     if (line_data->first_vector_keys != 0 && line_data->first_vector_keys->keys[1].end_frame == SEF_KEY_END_CONSTANT) {
-        sefLerpIVectorA(line_data->first_vector_keys->keys[0].vector, &line_data->first_vector_progress.vector.floats);
+        x1_sefLerpIVectorA(line_data->first_vector_keys->keys[0].vector, &line_data->first_vector_progress.vector.floats);
     }
     if (line_data->second_vector_keys != 0 &&
         line_data->second_vector_keys->keys[1].end_frame == SEF_KEY_END_CONSTANT) {
-        sefLerpIVectorA(line_data->second_vector_keys->keys[0].vector,
+        x1_sefLerpIVectorA(line_data->second_vector_keys->keys[0].vector,
                         &line_data->second_vector_progress.vector.floats);
     }
 
     if (line_data->global_position_keys != 0 && line_data->global_position_keys[9] == SEF_KEY_END_CONSTANT) {
         sefLerpVectorA(line_data->global_position_keys + 4, &line_data->global_position_source);
-        vector_scale = globalPositionScale;
+        vector_scale = x1_globalPositionScale;
         Vu0SefScaleVectorXYZNI(&line_data->global_position_source, &line_data->global_position_source, vector_scale);
     }
     if (line_data->parent_position_keys != 0 && line_data->parent_position_keys[9] == SEF_KEY_END_CONSTANT) {
         sefLerpVectorA(line_data->parent_position_keys + 4, &line_data->parent_position_source);
-        vector_scale = parentPositionScale;
+        vector_scale = x1_parentPositionScale;
         Vu0SefScaleVectorXYZNI(&line_data->parent_position_source, &line_data->parent_position_source, vector_scale);
     }
     if (line_data->light_position_keys != 0 && line_data->light_position_keys[9] == SEF_KEY_END_CONSTANT) {
         sefLerpVectorA(line_data->light_position_keys + 4, line_data->light_position_source);
-        vector_scale = positionSourceScale;
+        vector_scale = x1_positionSourceScale;
         Vu0SefScaleVectorXYZNI(line_data->light_position_source, line_data->light_position_source, vector_scale);
     }
 
     line_data->script_parameters[0] = line_table[0];
     line_data->script_parameters[1] = line_table[1];
-    line_data->initial_vector_keys = (SefKey5Prefix8 *)scGetImmAdrImmIdx2(_nowScriptAdr, line_table, 2);
-    line_data->rotation_vector_keys = (SefModeKeyTable *)scGetImmAdrImmIdx2(_nowScriptAdr, line_table, 3);
-    line_data->position_vector_keys = (SefKey5 *)scGetImmAdrImmIdx2(_nowScriptAdr, line_table, 4);
-    line_data->first_integer_keys_local = (SefKey3Table *)scGetImmAdrImmIdx2(_nowScriptAdr, line_table, 5);
-    line_data->size_vector_keys = (SefKey5 *)scGetImmAdrImmIdx2(_nowScriptAdr, line_table, 6);
-    line_data->second_integer_keys_local = (SefKey3 *)scGetImmAdrImmIdx2(_nowScriptAdr, line_table, 7);
-    line_data->light_keys = (SefKey5 *)scGetImmAdrImmIdx2(_nowScriptAdr, line_table, 8);
-    line_data->float_keys = (SefKey3Table *)scGetImmAdrImmIdx2(_nowScriptAdr, key_table, 5);
+    line_data->initial_vector_keys = (SefKey5Prefix8 *)x1_scGetImmAdrImmIdx2(_nowScriptAdr, line_table, 2);
+    line_data->rotation_vector_keys = (SefModeKeyTable *)x1_scGetImmAdrImmIdx2(_nowScriptAdr, line_table, 3);
+    line_data->position_vector_keys = (SefKey5 *)x1_scGetImmAdrImmIdx2(_nowScriptAdr, line_table, 4);
+    line_data->first_integer_keys_local = (SefKey3Table *)x1_scGetImmAdrImmIdx2(_nowScriptAdr, line_table, 5);
+    line_data->size_vector_keys = (SefKey5 *)x1_scGetImmAdrImmIdx2(_nowScriptAdr, line_table, 6);
+    line_data->second_integer_keys_local = (SefKey3 *)x1_scGetImmAdrImmIdx2(_nowScriptAdr, line_table, 7);
+    line_data->light_keys = (SefKey5 *)x1_scGetImmAdrImmIdx2(_nowScriptAdr, line_table, 8);
+    line_data->float_keys = (SefKey3Table *)x1_scGetImmAdrImmIdx2(_nowScriptAdr, key_table, 5);
 
     sefAnalyzeAnim((unsigned char *)line_data);
 
@@ -2610,7 +2610,7 @@ static void sefInitLineData(SefLineData *line_data, int start_time, int frame, S
     initial_position = &line_data->global_position;
     source_mode = line_data->global_position_keys[0];
     if (source_mode != 4) {
-        sefGetPosition(initial_position, &line_data->global_position_source, source_mode);
+        x1_sefGetPosition(initial_position, &line_data->global_position_source, source_mode);
     }
 }
 
@@ -2657,14 +2657,14 @@ static void sefAnalyzeAnim(unsigned char *object) {
     if (records->image_id <= 0) {
         return;
     }
-    scale = analyzeAnimScale;
+    scale = x1_analyzeAnimScale;
     do {
         SefImageItem *item_a;
         SefImageItem *item_b;
         int type = _nowScheduler->mapperIndex;
 
-        item_a = svGetImageListItem(type, records[index].image_id);
-        item_b = svGetImageListItem(type, records[index].alt_image_id);
+        item_a = x1_svGetImageListItem(type, records[index].image_id);
+        item_b = x1_svGetImageListItem(type, records[index].alt_image_id);
         if (item_a != 0 && item_b != 0) {
             int flag = records->flag;
 
@@ -2695,9 +2695,9 @@ static void sefAnalyzeAnim(unsigned char *object) {
 }
 
 static int sefAnimate(unsigned char *object, unsigned char *state, int advance) {
-    SefAnimCursor *cursor = (SefAnimCursor *)(state + 360);
+    SefAnimCursor *x1_cursor = (SefAnimCursor *)(state + 360);
     SefAnimRecord *records = *(SefAnimRecord **)(object + 496);
-    int key = cursor->key_index;
+    int key = x1_cursor->key_index;
     SefAnimRecord *current = records + key;
     int advanced = 0;
     int found = 0;
@@ -2708,8 +2708,8 @@ static int sefAnimate(unsigned char *object, unsigned char *state, int advance) 
     short first_frame;
 
     if (advance < 0 || (scan & 1) != 0) {
-        cursor->block = *(SefAnimBlock *)(object + 504);
-        cursor->key_index = 0;
+        x1_cursor->block = *(SefAnimBlock *)(object + 504);
+        x1_cursor->key_index = 0;
         *(short *)(state + 352) = 0;
         return 0;
     }
@@ -2731,22 +2731,22 @@ static int sefAnimate(unsigned char *object, unsigned char *state, int advance) 
                 }
                 return 0;
             }
-            cursor->key_index = scan;
+            x1_cursor->key_index = scan;
             found = 1;
             break;
         }
     }
     if (found) {
-        cursor->key_index++;
+        x1_cursor->key_index++;
         result = 1;
         advanced = 1;
     } else {
-        value = cursor->block.total_time;
+        value = x1_cursor->block.total_time;
         if (advance >= value) {
             int jump = current->jump;
 
             if (jump >= 0) {
-                cursor->key_index = jump;
+                x1_cursor->key_index = jump;
                 result = 4096;
                 if (jump == 0) {
                     *(short *)(state + 352) = 0;
@@ -2755,7 +2755,7 @@ static int sefAnimate(unsigned char *object, unsigned char *state, int advance) 
                 }
             } else if (jump == -1) {
                 if (current[1].frame != 1024) {
-                    cursor->key_index++;
+                    x1_cursor->key_index++;
                     result = 1;
                 }
             } else if (jump == -2) {
@@ -2769,7 +2769,7 @@ static int sefAnimate(unsigned char *object, unsigned char *state, int advance) 
         }
     }
     if (advanced) {
-        cursor->block = *(SefAnimBlock *)(object + 504 + 32 * cursor->key_index);
+        x1_cursor->block = *(SefAnimBlock *)(object + 504 + 32 * x1_cursor->key_index);
     }
     *(short *)(state + 352) = *(short *)(state + 352) + 1;
     return result;
@@ -2780,7 +2780,7 @@ static int sefAnimate(unsigned char *object, unsigned char *state, int advance) 
  * start and target positions, frame, rotation, translation, scale and colour
  * from the line keys. Returns the slot index, or -1 when no slot is free.
  */
-int sefCreateParticle(SefLocalData *data, int kind) {
+int x1_sefCreateParticle(SefLocalData *data, int kind) {
     SefBattleStatus *battle;
     unsigned char *params;
     SefParticle *particle;
@@ -2809,7 +2809,7 @@ int sefCreateParticle(SefLocalData *data, int kind) {
         handle = data->pointHandles[index];
         particle = (SefParticle *)(_ptAlloc + handle * SEF_PT_ALLOC_RECORD_SIZE);
         if (particle != 0) {
-            sefMemZero(particle, SEF_PT_ALLOC_RECORD_SIZE);
+            x1_sefMemZero(particle, SEF_PT_ALLOC_RECORD_SIZE);
             sefGetStartPos(&particle->start_position, (SefParticleOffset *)data);
             sefGetTargetPos(&particle->target_position, (SefParticleOffset *)data);
             particle->state = 0;
@@ -2839,14 +2839,14 @@ int sefCreateParticle(SefLocalData *data, int kind) {
                                      "vmulx.xyz vf2, vf2, vf1x\n\t"
                                      "sqc2 vf2, 0(%0)"
                                      :
-                                     : "r"(&particle->random_rotation), "m"(randomRotationDegToRad)
+                                     : "r"(&particle->random_rotation), "m"(x1_randomRotationDegToRad)
                                      : "$8", "$f8", "memory");
                 battle = &_battleData.status;
                 if (battle->running != 0) {
                     QuadwordCopyMatrixT0(&particle->transform, battle->particleTransform);
                     particle->battle_scale = battle->particleScale;
                 } else if (data->spread_rotation_keys[0] == 1) {
-                    MMathRotateMatrixYXZ(&particle->transform, 0, &particle->random_rotation);
+                    x1_MMathRotateMatrixYXZ(&particle->transform, 0, &particle->random_rotation);
                 }
             }
 
@@ -2859,11 +2859,11 @@ int sefCreateParticle(SefLocalData *data, int kind) {
                 particle->color[1] = 64;
                 particle->color[0] = 64;
             } else if (*(short *)(data->position_keys + 18) == 1024) {
-                sefLerpIVectorA(data->position_keys + 10, particle->color);
+                x1_sefLerpIVectorA(data->position_keys + 10, particle->color);
             }
 
             if (data->size_keys != 0 && *(short *)(data->size_keys + 10) == 1024) {
-                sefLerpIVectorA(data->size_keys + 2, &particle->color_scale);
+                x1_sefLerpIVectorA(data->size_keys + 2, &particle->color_scale);
             }
 
             if (data->color_keys != 0 && data->color_keys[9] == 1024) {
@@ -2990,16 +2990,16 @@ static int sefExecLineGlobalData(SefLineData *line_data, int frame) {
         _nowScheduler->flags = scheduler_flags | 0x80;
         if (keys[0][0] >= 0x1001 && (battle->caster != 0 || battle->casterUnit != 0)) {
             _nowScheduler->flags = scheduler_flags | 0x1080;
-            sefGetParentMatrix(_nowScheduler, (short)global_mode - 0x1000, &parent_matrix);
+            x1_sefGetParentMatrix(_nowScheduler, (short)global_mode - 0x1000, &parent_matrix);
         }
     }
     QuadwordCopyT0(&initial_position, &global->global_position);
     if (!global_per_particle) {
-        sefGetPosition(&global->global_position, &global->global_position_source, keys[0][0]);
+        x1_sefGetPosition(&global->global_position, &global->global_position_source, keys[0][0]);
         Vu0SefAddVectorXYZ(&global->global_position, &global->global_position, &line_data->origin_offset);
     }
     if (!parent_per_particle) {
-        sefGetPosition(&global->parent_position, &global->parent_position_source, keys[2][0]);
+        x1_sefGetPosition(&global->parent_position, &global->parent_position_source, keys[2][0]);
     }
     /* Emit on this frame: per live particle of the parent line, or emit_count particles without one. */
     if (frame % particle_count == 0) {
@@ -3016,19 +3016,19 @@ static int sefExecLineGlobalData(SefLineData *line_data, int frame) {
                 if (point_handle >= 0) {
                     _nowParentLocal = point_handle;
                     if (global_per_particle) {
-                        sefGetPosition(&global->global_position, &global->global_position_source, keys[0][0]);
+                        x1_sefGetPosition(&global->global_position, &global->global_position_source, keys[0][0]);
                         __asm__ __volatile__("lqc2 vf1, 0(%0)" : : "r"(&global->global_position) : "memory");
                         __asm__ __volatile__("lqc2 vf2, 0(%0)" : : "r"(&line_data->origin_offset) : "memory");
                         __asm__ __volatile__("vadd.xyz vf1, vf1, vf2");
                         __asm__ __volatile__("sqc2 vf1, 0(%0)" : : "r"(&global->global_position) : "memory");
                     }
                     if (parent_per_particle) {
-                        sefGetPosition(&global->parent_position, &global->parent_position_source, keys[2][0]);
+                        x1_sefGetPosition(&global->parent_position, &global->parent_position_source, keys[2][0]);
                     }
                     if (emit_count > 0) {
                         count = emit_count;
                         do {
-                            sefCreateParticle((SefLocalData *)line_data, point_handle);
+                            x1_sefCreateParticle((SefLocalData *)line_data, point_handle);
                         } while (--count != 0);
                     }
                 }
@@ -3037,7 +3037,7 @@ static int sefExecLineGlobalData(SefLineData *line_data, int frame) {
             if (emit_count > 0) {
                 parent_line = emit_count;
                 do {
-                    sefCreateParticle((SefLocalData *)line_data, -1);
+                    x1_sefCreateParticle((SefLocalData *)line_data, -1);
                 } while (--parent_line != 0);
             }
         }
@@ -3064,16 +3064,16 @@ static int sefExecLineData(SefLineData *line_data) {
 
     _gravity = line_data->gravity;
     _height = line_data->height;
-    _colision = (float)line_data->collision_progress * collisionProgressScale;
+    _colision = (float)line_data->collision_progress * x1_collisionProgressScale;
     sefLerpVectorSC(line_data->global_position_keys + 4, &line_data->global_position_vector);
     sefLerpVectorSC(line_data->parent_position_keys + 4, &line_data->parent_position_vector);
     if (line_data->light_position_keys != 0) {
         ((void (*)(void *, Vector4 *))sefLerpVectorSC)(line_data->light_position_keys + 4,
                                                        &line_data->light_position_vector);
-        sefGetPosition(&line_data->light_position, line_data->light_position_source, *line_data->light_position_keys);
+        x1_sefGetPosition(&line_data->light_position, line_data->light_position_source, *line_data->light_position_keys);
     }
-    sefLerpIVector(line_data->first_vector_keys->keys, &line_data->first_vector_progress);
-    sefLerpIVector(line_data->second_vector_keys->keys, &line_data->second_vector_progress);
+    x1_sefLerpIVector(line_data->first_vector_keys->keys, &line_data->first_vector_progress);
+    x1_sefLerpIVector(line_data->second_vector_keys->keys, &line_data->second_vector_progress);
     sefProgressInt(line_data->first_integer_keys, &line_data->first_integer_progress);
     sefProgressInt(line_data->second_integer_keys, &line_data->second_integer_progress);
 
@@ -3158,7 +3158,7 @@ static void sefCheckFinish(int effect_no, int condition) {
  * starts the script commands that are due as lines, and steps its lines.
  * Returns 0 once the effect has ended.
  */
-int sefExecEffectData(EffectData *effect, int frame, short *active_count) {
+int x1_sefExecEffectData(EffectData *effect, int frame, short *active_count) {
     SefEffectRequest *battle;
     SefLineData *line;
     SefLineData *linked;
@@ -3178,9 +3178,9 @@ int sefExecEffectData(EffectData *effect, int frame, short *active_count) {
 
     if (frame == (effect->category & SEF_CATEGORY_FRAME_MASK)) {
         if ((effect->active & 0x10) != 0) {
-            func_A2C408(0);
+            X1_OVERLAY_CALL(1, x1_mapDispOn)(0);
         } else if ((effect->active & 0x20) != 0) {
-            func_A2C430(0);
+            X1_OVERLAY_CALL(1, x1_mapDispOff)(0);
             _nowScheduler->flags |= 0x4000;
         }
     }
@@ -3206,11 +3206,11 @@ int sefExecEffectData(EffectData *effect, int frame, short *active_count) {
         battle_active = (unsigned char)battle->special;
         sefCheckFinish(frame, finish_condition);
         if ((effect->category & SEF_CATEGORY_HIT_SIGNAL) != 0) {
-            _hitSignal = 1;
+            x1__hitSignal = 1;
             sefSetHitSignal(battle->target);
         }
         if ((effect->category & SEF_CATEGORY_SE_SIGNAL) != 0) {
-            _seSignal = 1;
+            x1__seSignal = 1;
             sefSetSeSignal(battle->target);
         }
         if (battle_active == 0) {
@@ -3258,7 +3258,7 @@ int sefExecEffectData(EffectData *effect, int frame, short *active_count) {
             if (start_time < 1024) {
                 if (frame >= start_time) {
                     if (script_index < SEF_EFFECT_LINE_COUNT) {
-                        line_script = (SefLineScriptHeader *)scGetImmAdrImmIdx2(
+                        line_script = (SefLineScriptHeader *)x1_scGetImmAdrImmIdx2(
                             _nowScriptAdr, (unsigned short *)effect->owner, script_index * 6 + 2);
                         if (line_script != 0) {
                             line = sefAllocEffectData(effect);
@@ -3269,7 +3269,7 @@ int sefExecEffectData(EffectData *effect, int frame, short *active_count) {
                                     continue;
                                 }
                             } else {
-                                tracePrint(lineEmptyMessage);
+                                x1_tracePrint(x1_lineEmptyMessage);
                             }
                         }
                     }
@@ -3331,7 +3331,7 @@ int sefExecEffectData(EffectData *effect, int frame, short *active_count) {
 }
 
 /* Clears the scheduler table and resets each scheduler's script binding and effect slots. */
-void sefInitScheduler(void) {
+void x1_sefInitScheduler(void) {
     SchedulerState *scheduler = _scheduler;
     ScriptBinding *binding;
     EffectData *effects = scheduler->effects;
@@ -3340,7 +3340,7 @@ void sefInitScheduler(void) {
     int index;
     int count;
 
-    sefMemZero(scheduler, SEF_SCHEDULER_COUNT * SEF_SCHEDULER_RECORD_SIZE);
+    x1_sefMemZero(scheduler, SEF_SCHEDULER_COUNT * SEF_SCHEDULER_RECORD_SIZE);
     for (index = 0; index < SEF_SCHEDULER_COUNT; index++) {
         binding = &scheduler[index].scriptBinding;
         binding->script_id = invalid;
@@ -3359,9 +3359,9 @@ void sefInitScheduler(void) {
  * it to the current script and event. Returns the slot index, or -1.
  */
 static int sefAllocScheduler(void *table) {
-    int start = _schridx_1;
-    int end = (start + 127) % 128;
-    int index = start;
+    int x1_start = _schridx_1;
+    int end = (x1_start + 127) % 128;
+    int index = x1_start;
 
     while (index != end) {
         int record_offset;
@@ -3378,8 +3378,8 @@ static int sefAllocScheduler(void *table) {
             binding_offset = record_offset + offsetof(SchedulerState, scriptBinding);
             binding = (ScriptBinding *)(binding_offset + (int)_scheduler);
             binding->link_id = -1;
-            binding->script_id = _nowScript;
-            binding->task_id = _nowEvent;
+            binding->script_id = x1__nowScript;
+            binding->task_id = x1__nowEvent;
             *inUse = (int)table;
             _schridx_1 = (index + 1) % 128;
             binding->state = 0;
@@ -3391,14 +3391,14 @@ static int sefAllocScheduler(void *table) {
 }
 
 /* Releases a scheduler: stops its sound, destroys its effect data and clears its binding. */
-void sefFreeSchedulerCf(SchedulerState *scheduler) {
+void x1_sefFreeSchedulerCf(SchedulerState *scheduler) {
     int soundId;
     int i;
 
     if (scheduler != 0 && scheduler->inUse != 0) {
         soundId = scheduler->soundId;
         if (soundId > 0) {
-            xglSoundEffectStopID(soundId, 0);
+            x1_xglSoundEffectStopID(soundId, 0);
             scheduler->soundId = 0;
         }
         for (i = 0; i < SEF_EFFECT_COUNT; i++) {
@@ -3416,7 +3416,7 @@ void sefFreeSchedulerCf(SchedulerState *scheduler) {
  * its script task count and clears its binding. Schedulers with flags 0x202
  * are released by sefFreeSchedulerCf.
  */
-void sefFreeScheduler(unsigned int scheduler_index) {
+void x1_sefFreeScheduler(unsigned int scheduler_index) {
     enum { scheduler_stride = sizeof(SchedulerState), binding_offset = 0xa90 };
     int byte_offset;
     int script_id;
@@ -3435,7 +3435,7 @@ void sefFreeScheduler(unsigned int scheduler_index) {
     }
     scheduler = &_scheduler[scheduler_index];
     if ((scheduler->flags & 0x202) != 0) {
-        sefFreeSchedulerCf(scheduler);
+        x1_sefFreeSchedulerCf(scheduler);
         return;
     }
     effect = _scheduler[scheduler_index].effects;
@@ -3446,7 +3446,7 @@ void sefFreeScheduler(unsigned int scheduler_index) {
     binding = (ScriptBinding *)((unsigned int)_scheduler + (byte_offset + binding_offset));
     script_id = binding->script_id;
     if (script_id >= 0) {
-        status = &_scriptWork[script_id].status;
+        status = &x1__scriptWork[script_id].status;
         --status->active_tasks;
     }
     entry = (SchedulerState *)((unsigned int)_scheduler + byte_offset);
@@ -3457,27 +3457,27 @@ void sefFreeScheduler(unsigned int scheduler_index) {
 }
 
 /* Frees every scheduler bound to script_index. */
-void sefDestroyScriptScheduler(int script_index) {
+void x1_sefDestroyScriptScheduler(int script_index) {
     int index;
 
     index = 0;
     do {
         if (_scheduler[index].scriptBinding.script_id == script_index) {
-            sefFreeScheduler(index);
+            x1_sefFreeScheduler(index);
         }
         index++;
     } while (index < SEF_SCHEDULER_COUNT);
 }
 
 /* Frees every scheduler bound to script_index and task_index. */
-void sefDestroyScriptScheduler2(int script_index, int task_index) {
+void x1_sefDestroyScriptScheduler2(int script_index, int task_index) {
     int index;
 
     index = 0;
     do {
         if (_scheduler[index].scriptBinding.script_id == script_index &&
             _scheduler[index].scriptBinding.task_id == task_index) {
-            sefFreeScheduler(index);
+            x1_sefFreeScheduler(index);
         }
         index++;
     } while (index < SEF_SCHEDULER_COUNT);
@@ -3486,7 +3486,7 @@ void sefDestroyScriptScheduler2(int script_index, int task_index) {
 static inline void sefInitializeDescriptorEffect(EffectData *effect, SefEffectDescriptor *entry, int scheduler_index,
                                                  ScriptBinding *binding, SefEffectDescriptor *descriptors) {
     int owner;
-    owner = scGetImmAdrImmIdx2(_nowScriptAdr, (unsigned short *)entry, 1);
+    owner = x1_scGetImmAdrImmIdx2(_nowScriptAdr, (unsigned short *)entry, 1);
 
     if (owner == 0) {
         owner = 1;
@@ -3520,7 +3520,7 @@ static void sefInitEffectTbl(SefEffectDescriptor *entry, int scheduler_index, in
         SchedulerState *scheduler = &_scheduler[scheduler_index];
         EffectData *effect = effects;
         ScriptBinding *binding = &scheduler->scriptBinding;
-        EffectData *cursor = effects;
+        EffectData *x1_cursor = effects;
 
     process_descriptor: {
         int next_category;
@@ -3530,10 +3530,10 @@ static void sefInitEffectTbl(SefEffectDescriptor *entry, int scheduler_index, in
         }
         sefApplyDescriptorCommand(effect, entry->setting);
         entry++;
-        cursor++;
+        x1_cursor++;
         next_category = entry->category;
         has_capacity = ++index < SEF_EFFECT_COUNT;
-        effect = cursor;
+        effect = x1_cursor;
         if (next_category >= 0 && has_capacity) {
             goto process_descriptor;
         }
@@ -3553,7 +3553,7 @@ static void sefInitEffectTbl(SefEffectDescriptor *entry, int scheduler_index, in
  * when it is nonnegative, otherwise a free slot. Returns the scheduler index,
  * or -1 when no slot is free.
  */
-int sefCreateScheduler2(int effect_no, void *parameters, void *position, int table, int flags, int index) {
+int x1_sefCreateScheduler2(int effect_no, void *parameters, void *position, int table, int flags, int index) {
     int number;
     int category;
     int scheduler_index;
@@ -3570,18 +3570,18 @@ int sefCreateScheduler2(int effect_no, void *parameters, void *position, int tab
     int *tail_block;
     SefEffectRequest *request;
 
-    value0 = scGetImmAdrImmIdx2(table, (unsigned short *)effect_no, 0);
-    value1 = scGetImmAdrImmIdx2(table, (unsigned short *)effect_no, 1);
-    value2 = scGetImmAdrImmIdx2(table, (unsigned short *)effect_no, 2);
-    value3 = scGetImmAdrImmIdx2(table, (unsigned short *)effect_no, 3);
+    value0 = x1_scGetImmAdrImmIdx2(table, (unsigned short *)effect_no, 0);
+    value1 = x1_scGetImmAdrImmIdx2(table, (unsigned short *)effect_no, 1);
+    value2 = x1_scGetImmAdrImmIdx2(table, (unsigned short *)effect_no, 2);
+    value3 = x1_scGetImmAdrImmIdx2(table, (unsigned short *)effect_no, 3);
     effect_no += 8;
 
     if (index >= 0) {
         scheduler_index = index;
         _scheduler[scheduler_index].inUse = effect_no;
         _scheduler[scheduler_index].scriptBinding.link_id = -1;
-        _scheduler[scheduler_index].scriptBinding.script_id = _nowScript;
-        _scheduler[scheduler_index].scriptBinding.task_id = _nowEvent;
+        _scheduler[scheduler_index].scriptBinding.script_id = x1__nowScript;
+        _scheduler[scheduler_index].scriptBinding.task_id = x1__nowEvent;
         _scheduler[scheduler_index].scriptBinding.state = 0;
     } else {
         scheduler_index = sefAllocScheduler((void *)effect_no);
@@ -3628,7 +3628,7 @@ int sefCreateScheduler2(int effect_no, void *parameters, void *position, int tab
     tail_block[0] = value3;
     effect_block[1] = table;
     effect_block[0] = value2;
-    sdvSelectCamera(camera_block, table, value1);
+    x1_sdvSelectCamera(camera_block, table, value1);
     __asm__ __volatile__("vmaxw.xyzw vf1, vf0, vf0w\n\t"
                          "sqc2 vf1, 0(%0)"
                          :
@@ -3636,19 +3636,19 @@ int sefCreateScheduler2(int effect_no, void *parameters, void *position, int tab
                          : "memory");
     _scheduler[scheduler_index].display = 1;
     _scheduler[scheduler_index].effectSpeed = 3.0f;
-    work = &_scriptWork[_scheduler[scheduler_index].scriptBinding.script_id].status;
+    work = &x1__scriptWork[_scheduler[scheduler_index].scriptBinding.script_id].status;
     work->active_tasks += 1;
     sefInitEffectTbl((SefEffectDescriptor *)effect_no, scheduler_index, ((SefEffectRequest *)parameters)->initFlags);
     _nowScriptAdr = (int)saved_script_adr;
-    srsAnalyzeEftNo(((SefEffectRequest *)parameters)->effect_no, &number, &category);
+    x1_srsAnalyzeEftNo(((SefEffectRequest *)parameters)->effect_no, &number, &category);
     _scheduler[scheduler_index].effectNumber = (short)number;
     _scheduler[scheduler_index].category = (short)category;
-    _scheduler[scheduler_index].mapperIndex = sefSearchMapperIndex(((SefEffectRequest *)parameters)->effect_no);
+    _scheduler[scheduler_index].mapperIndex = x1_sefSearchMapperIndex(((SefEffectRequest *)parameters)->effect_no);
     return scheduler_index;
 }
 
-int sefCreateScheduler(int effect_no, void *parameters, void *position, int table, int index) {
-    return sefCreateScheduler2(effect_no, parameters, position, table, 0, index);
+int x1_sefCreateScheduler(int effect_no, void *parameters, void *position, int table, int index) {
+    return x1_sefCreateScheduler2(effect_no, parameters, position, table, 0, index);
 }
 
 static int sefGetSizeOffset(int index) {
@@ -3656,7 +3656,7 @@ static int sefGetSizeOffset(int index) {
 }
 
 /* Creates the reaction effects selected by the battle request's special value, mode bits and reaction mask. */
-void sefCreateReactionEffect(void) {
+void x1_sefCreateReactionEffect(void) {
     SefEffectRequestBlock block;
     unsigned long long *source_words;
     unsigned short special;
@@ -3694,11 +3694,11 @@ void sefCreateReactionEffect(void) {
     }
     if (mode & 0x22) {
         block.request.effect_no = 0xa34 + sefGetSizeOffset(block.request.size_copy);
-        scCreateScript(&block.request);
+        x1_scCreateScript(&block.request);
     }
     if (mode & 0x10) {
         block.request.effect_no = sefGetSizeOffset(block.request.size_copy) + 0xa37;
-        scCreateScript(&block.request);
+        x1_scCreateScript(&block.request);
     }
     if (reaction != 0) {
         bit = 1;
@@ -3706,14 +3706,14 @@ void sefCreateReactionEffect(void) {
             if (reaction & bit) {
                 created++;
                 block.request.effect_no = 0xa5b + index;
-                scCreateScript(&block.request);
+                x1_scCreateScript(&block.request);
             }
             bit <<= 1;
         }
     }
     if ((mode & 1) && !created) {
         block.request.effect_no = 0xa64;
-        scCreateScript(&block.request);
+        x1_scCreateScript(&block.request);
     }
     if (kind != 3) {
         if (kind != 1) {
@@ -3727,12 +3727,12 @@ void sefCreateReactionEffect(void) {
     character = block.request.character_id_copy;
     if ((unsigned int)character - 0x22u < 3u || (unsigned int)character - 0x99u < 2u) {
         block.request.effect_no = 0xa63;
-        scCreateScript(&block.request);
+        x1_scCreateScript(&block.request);
     }
 }
 
-float sefGetMatrixScale(float *matrix) {
-    return MMathCalcLength(matrix);
+float x1_sefGetMatrixScale(float *matrix) {
+    return x1_MMathCalcLength(matrix);
 }
 
 /*
@@ -3740,7 +3740,7 @@ float sefGetMatrixScale(float *matrix) {
  * its caster unit when there is no caster actor. When a matrix is built, its
  * inverse is stored in inverseParentMatrix.
  */
-void sefGetParentMatrix(SchedulerState *scheduler, int index, Matrix4 *matrix) {
+void x1_sefGetParentMatrix(SchedulerState *scheduler, int index, Matrix4 *matrix) {
     Actor *target;
     MapUnitRecord *parent;
     Actor *child;
@@ -3759,20 +3759,20 @@ void sefGetParentMatrix(SchedulerState *scheduler, int index, Matrix4 *matrix) {
     {
         if (target != 0) {
             if (scheduler->flags & 0x80) {
-                sefGetMotionNullMatrix(matrix, target, index);
+                x1_sefGetMotionNullMatrix(matrix, target, index);
             } else {
-                sefCalcRotTransSMatrix(&target->rotation, &target->position, &target->scale, matrix);
+                x1_sefCalcRotTransSMatrix(&target->rotation, &target->position, &target->scale, matrix);
             }
             if (scheduler->caster->parent != 0) {
-                MATRIX_convert4(accessoryMatrix, *(Matrix4 *)scheduler->caster->jointMatrices);
-                MMathMulMatrix(matrix, &accessoryMatrix, matrix);
+                x1_MATRIX_convert4(accessoryMatrix, *(Matrix4 *)scheduler->caster->jointMatrices);
+                x1_MMathMulMatrix(matrix, &accessoryMatrix, matrix);
             }
         } else {
             if (scheduler->casterUnit == 0) {
                 goto identity;
             }
             parent = scheduler->casterUnit;
-            sefCalcRotTransSMatrix(&parent->rotation, &parent->position, &parent->scale, matrix);
+            x1_sefCalcRotTransSMatrix(&parent->rotation, &parent->position, &parent->scale, matrix);
             child = scheduler->casterUnit->parent_peer;
             if (child != 0) {
                 Matrix4 *accessory;
@@ -3785,23 +3785,23 @@ void sefGetParentMatrix(SchedulerState *scheduler, int index, Matrix4 *matrix) {
                         selected_source = (Matrix4 *)(((matrixIndex & 0x7fff) << 6) + (int)accessory);
                         QuadwordCopyMatrixT0(selected, *selected_source);
                         selected[0][3] = selected[1][3] = selected[2][3] = 0.0f;
-                        xglMatrixStackLoad(selected);
+                        x1_xglMatrixStackLoad(selected);
                     } else {
                         QuadwordCopyMatrixT0(base, *accessory);
                         selected_source =
                             (Matrix4 *)(((scheduler->casterUnit->parentMatrixIndex & 0x7fff) << 6) + (int)accessory);
                         QuadwordCopyMatrixT0(selected, *selected_source);
                         base[0][3] = base[1][3] = base[2][3] = selected[0][3] = selected[1][3] = selected[2][3] = 0.0f;
-                        xglMatrixStackLoad(base);
-                        xglMatrixStackMul(selected);
+                        x1_xglMatrixStackLoad(base);
+                        x1_xglMatrixStackMul(selected);
                     }
-                    xglMatrixStackMul(*matrix);
-                    xglMatrixStackSave(*matrix);
+                    x1_xglMatrixStackMul(*matrix);
+                    x1_xglMatrixStackSave(*matrix);
                 }
             }
         }
         QuadwordCopyMatrixT0(parentMatrixState, *matrix);
-        parentMatrixState[40] = sefGetMatrixScale(parentMatrixState);
+        parentMatrixState[40] = x1_sefGetMatrixScale(parentMatrixState);
     }
     goto published;
 identity: {
@@ -3812,7 +3812,7 @@ identity: {
 }
 published:
     if (matrixReady) {
-        xglMatrixInverse(inverseParentMatrix, *matrix);
+        x1_xglMatrixInverse(inverseParentMatrix, *matrix);
     }
 }
 
@@ -3828,7 +3828,7 @@ published:
  * block, runs its effects, sounds and camera work, and releases the schedulers
  * that have finished. Returns the number of schedulers still active.
  */
-int sefExecScheduler(void) {
+int x1_sefExecScheduler(void) {
     SchedulerState *scheduler;
     SchedulerState *table;
     short hit_flag;
@@ -3839,10 +3839,10 @@ int sefExecScheduler(void) {
 
     table = _scheduler;
 
-    sdvExecAmbient();
+    x1_sdvExecAmbient();
     sefInitBattlePrm();
-    sdvClearSpecialWork();
-    sefExecLoadQue();
+    x1_sdvClearSpecialWork();
+    x1_sefExecLoadQue();
 
     scheduler = table;
     control_address = (unsigned int)table + 0xa80;
@@ -3858,11 +3858,11 @@ int sefExecScheduler(void) {
 
         binding_offset = index * sizeof(SchedulerState) + offsetof(SchedulerState, scriptBinding);
         running = (unsigned short)SLOT(flags) & 0x2;
-        hit_flag = _hitFlag;
+        hit_flag = x1__hitFlag;
 
         /* Slots that are in use and displayed are stepped; the others are skipped. */
         if (SLOT(inUse) != 0 && SLOT(display) != 0) {
-            if (func_A33248() != 0) {
+            if (X1_OVERLAY_CALL(1, x1_MMvIsPlaying)() != 0) {
                 active_count += 1;
                 continue;
             }
@@ -3873,11 +3873,11 @@ int sefExecScheduler(void) {
             }
             if (running != 0) {
                 if (SLOT(casterUnit) != 0 && SLOT(casterUnit)->serial < 0) {
-                    sefFreeScheduler(index);
+                    x1_sefFreeScheduler(index);
                     continue;
                 }
                 if (SLOT(caster) != 0 && SLOT(caster)->inUseId <= 0) {
-                    sefFreeScheduler(index);
+                    x1_sefFreeScheduler(index);
                     continue;
                 }
             }
@@ -3892,34 +3892,34 @@ int sefExecScheduler(void) {
             BATTLE->running = running;
 
             if (SLOT(effectNo) == 55 && hit_flag != 0) {
-                SLOT(nusumeResult) = BATTLE->nusumeResult = func_00A0CE30();
+                SLOT(nusumeResult) = BATTLE->nusumeResult = X1_OVERLAY_CALL(1, x1_nusumeGet)();
             }
 
-            *(int *)&_nowScript = SLOT(scriptBinding.script_id);
-            *(int *)&_nowEvent = SLOT(scriptBinding.task_id);
+            *(int *)&x1__nowScript = SLOT(scriptBinding.script_id);
+            *(int *)&x1__nowEvent = SLOT(scriptBinding.task_id);
             _nowScriptAdr = (int)SLOT(scriptAddress);
-            _nowEftNo = SLOT(effectNo);
+            x1__nowEftNo = SLOT(effectNo);
             /* Non-zero when rotation (x and y read as one doubleword, then z) is not zero. */
             BATTLE->vectorActive =
                 (((long long)*(int *)&SLOT(rotation.z) | *(unsigned long long *)&SLOT(rotation)) != 0);
             _nowScheduler = scheduler;
-            sefCalcRotTransSMatrix(&scheduler->rotation, &scheduler->position, &scheduler->scale,
+            x1_sefCalcRotTransSMatrix(&scheduler->rotation, &scheduler->position, &scheduler->scale,
                                    (Matrix4 *)&scheduler->localMatrix);
 
             Vu0UnitMatrix(&BATTLE->casterMatrix);
             Vu0UnitMatrix(&BATTLE->targetMatrix);
 
             if (running != 0) {
-                sefGetParentMatrix(scheduler, 0, &scheduler->worldMatrix);
+                x1_sefGetParentMatrix(scheduler, 0, &scheduler->worldMatrix);
             } else {
                 Vu0UnitMatrix(&scheduler->worldMatrix);
                 if (SLOT(caster) != 0) {
-                    sefCalcRotTransSMatrix(&SLOT(caster)->rotation, &SLOT(caster)->position, &SLOT(caster)->scale,
+                    x1_sefCalcRotTransSMatrix(&SLOT(caster)->rotation, &SLOT(caster)->position, &SLOT(caster)->scale,
                                            &BATTLE->casterMatrix);
                 }
             }
             if (SLOT(target) != 0) {
-                sefCalcRotTransSMatrix(&SLOT(target)->rotation, &SLOT(target)->position, &SLOT(target)->scale,
+                x1_sefCalcRotTransSMatrix(&SLOT(target)->rotation, &SLOT(target)->position, &SLOT(target)->scale,
                                        &BATTLE->targetMatrix);
             }
 
@@ -3928,7 +3928,7 @@ int sefExecScheduler(void) {
             /* Run this scheduler's effect slots. */
             for (k = 0; k < SEF_EFFECT_COUNT; k++) {
                 exec_binding = (ScriptBinding *)((unsigned int)_scheduler + binding_offset);
-                if (sefExecEffectData((EffectData *)(schedulerStates + index * sizeof(SchedulerState) +
+                if (x1_sefExecEffectData((EffectData *)(schedulerStates + index * sizeof(SchedulerState) +
                                                      k * sizeof(scheduler->effects[0])),
                                       exec_binding->state, &hit_flag) != 0) {
                     effect_alive += 1;
@@ -3937,30 +3937,30 @@ int sefExecScheduler(void) {
 
             /* soundParameterRecords is _scheduler[0].soundParameters (+0x6cc): +0x18 cameraChoice,
              * +0x64 the effect block (+0x730, effectBlockRecords), +0x384/+0x398 alter block and request. */
-            sdvScheduleSound(soundParameterRecords + record_offset);
-            sdvScheduleCamera(soundParameterRecords + 0x18 + record_offset);
-            sdvExecSpecial(soundParameterRecords + 0x64 + record_offset);
-            sdvScheduleAlter(soundParameterRecords + 0x384 + record_offset,
+            x1_sdvScheduleSound(soundParameterRecords + record_offset);
+            x1_sdvScheduleCamera(soundParameterRecords + 0x18 + record_offset);
+            x1_sdvExecSpecial(soundParameterRecords + 0x64 + record_offset);
+            x1_sdvScheduleAlter(soundParameterRecords + 0x384 + record_offset,
                              soundParameterRecords + 0x398 + record_offset);
 
             /* A hit flag creates the reaction effects on the binding's first hit; the count is kept on the binding. */
-            if (_hitFlag != 0 || _hitSignal != 0) {
+            if (x1__hitFlag != 0 || x1__hitSignal != 0) {
                 unsigned int reaction_offset = record_offset + offsetof(SchedulerState, scriptBinding);
                 signed char *binding = (signed char *)(reaction_offset + (unsigned int)table);
 
                 if (binding[11] == 0) {
-                    sefCreateReactionEffect();
+                    x1_sefCreateReactionEffect();
                 }
                 binding[11] = binding[11] + 1;
             }
-            if (!(GameLoopState.flags & SEF_DRAW_FLAG_PENDING)) {
-                sdvDrawSpecial(effectBlockRecords + record_offset);
+            if (!(x1_GameLoopState.flags & SEF_DRAW_FLAG_PENDING)) {
+                x1_sdvDrawSpecial(effectBlockRecords + record_offset);
             }
 
             if (effect_alive == 0) {
                 if (_nowScheduler->flags & 0x4000) {
                     _nowScheduler->flags &= ~0x4000;
-                    func_A2C408(0);
+                    X1_OVERLAY_CALL(1, x1_mapDispOn)(0);
                 }
                 expired = (SchedulerState *)(record_offset + (unsigned int)_scheduler);
                 if (expired->scriptBinding.link_id < 0) {
@@ -3969,7 +3969,7 @@ int sefExecScheduler(void) {
 
                     record = (SchedulerState *)(record_offset - back_base);
                     if ((record->flags & 0x20) == 0) {
-                        sefFreeScheduler(index);
+                        x1_sefFreeScheduler(index);
                         continue;
                     }
                 }
@@ -4017,7 +4017,7 @@ int sefExecScheduler(void) {
 #undef BATTLE
 
 /* Returns 1 when scheduler_index is out of range or its slot is not in use. */
-int sefIsDeadSchduler(unsigned int scheduler_index) {
+int x1_sefIsDeadSchduler(unsigned int scheduler_index) {
 
     if (scheduler_index >= SEF_SCHEDULER_COUNT) {
         return 1;
@@ -4052,7 +4052,7 @@ static int sefSetReverseDir(int effect_id, int category) {
  * Rebuilds the battle actor table from the active schedulers that run
  * effect_no, adding their caster and target actors.
  */
-void sefCreateBattleActorTbl(int effect_no) {
+void x1_sefCreateBattleActorTbl(int effect_no) {
     SchedulerState *scheduler;
     int scheduler_index;
     int actor_index;
@@ -4076,11 +4076,11 @@ void sefCreateBattleActorTbl(int effect_no) {
 
         if (scheduler->caster != 0) {
             for (actor_index = 0;
-                 actor_index < _battleActor->count && _battleActor->actors[actor_index].actor != scheduler->caster;
+                 actor_index < _battleActor->count && _battleActor->actors[actor_index].x1_actor != scheduler->caster;
                  actor_index++) {
             }
             if (actor_index == _battleActor->count && actor_index < SEF_BATTLE_ACTOR_MAX) {
-                _battleActor->actors[actor_index].actor = scheduler->caster;
+                _battleActor->actors[actor_index].x1_actor = scheduler->caster;
                 _battleActor->actors[actor_index].schedulerLightCount = scheduler->targetLightCount;
                 _battleActor->actors[actor_index].excluded = 1;
                 _battleActor->count = actor_index + 1;
@@ -4089,12 +4089,12 @@ void sefCreateBattleActorTbl(int effect_no) {
 
         if (scheduler->target != 0) {
             for (actor_index = 0;
-                 actor_index < _battleActor->count && _battleActor->actors[actor_index].actor != scheduler->target;
+                 actor_index < _battleActor->count && _battleActor->actors[actor_index].x1_actor != scheduler->target;
                  actor_index++) {
             }
             if (actor_index == _battleActor->count && actor_index < SEF_BATTLE_ACTOR_MAX) {
                 _battleActor->actors[actor_index].schedulerLightCount = scheduler->sourceLightCount;
-                _battleActor->actors[actor_index].actor = scheduler->target;
+                _battleActor->actors[actor_index].x1_actor = scheduler->target;
                 _battleActor->actors[actor_index].excluded = 0;
                 _battleActor->count = actor_index + 1;
             }
@@ -4105,7 +4105,7 @@ void sefCreateBattleActorTbl(int effect_no) {
 /* Clears the light and signal counts of each battle actor and sets the centre to the average actor position. */
 static void sefInitBattlePrm(void) {
     SefBattleActor *record;
-    Actor *actor;
+    Actor *x1_actor;
     Vector4 *position;
     int count = 0;
     int i;
@@ -4113,25 +4113,25 @@ static void sefInitBattlePrm(void) {
     Vu0SetOrigin(&_battleActor->center);
     for (i = 0; i < _battleActor->count; i++) {
         record = &_battleActor->actors[i];
-        actor = record->actor;
+        x1_actor = record->x1_actor;
         record->lightCount = 0;
         record->hitSignal = 0;
         record->seSignal = 0;
-        if (actor != 0 && record->excluded == 0) {
-            position = &actor->position;
+        if (x1_actor != 0 && record->excluded == 0) {
+            position = &x1_actor->position;
             Vu0SefAddVectorXYZ(&_battleActor->center, &_battleActor->center, position);
             count++;
         }
     }
     if (count != 0) {
-        MMathDivVectorS(&_battleActor->center, &_battleActor->center, (float)count);
+        x1_MMathDivVectorS(&_battleActor->center, &_battleActor->center, (float)count);
     }
 }
 
 /* Sets target to the average position of the battle actors that are not excluded. */
-void sefCaclAllTarget(Vector4 *target) {
+void x1_sefCaclAllTarget(Vector4 *target) {
     SefBattleActor *record;
-    Actor *actor;
+    Actor *x1_actor;
     Vector4 *position;
     int count = 0;
     int i;
@@ -4139,42 +4139,42 @@ void sefCaclAllTarget(Vector4 *target) {
     Vu0SetOrigin(target);
     for (i = 0; i < _battleActor->count; i++) {
         record = &_battleActor->actors[i];
-        actor = record->actor;
-        if (actor != 0 && record->excluded == 0) {
-            position = &actor->position;
+        x1_actor = record->x1_actor;
+        if (x1_actor != 0 && record->excluded == 0) {
+            position = &x1_actor->position;
             Vu0SefAddVectorXYZ(target, target, position);
             count++;
         }
     }
     if (count != 0) {
-        MMathDivVectorS(target, target, (float)count);
+        x1_MMathDivVectorS(target, target, (float)count);
     }
 }
 
 static void sefSetLightFlag(void) {
     SefBattleActor *record;
-    Actor *actor;
+    Actor *x1_actor;
     int i;
 
     for (i = 0; i < _battleActor->count; i++) {
         record = &_battleActor->actors[i];
-        actor = record->actor;
-        if (actor != 0 && record->lightCount > 0) {
-            actor->flags |= SEF_ACTOR_LIGHT_FLAG;
+        x1_actor = record->x1_actor;
+        if (x1_actor != 0 && record->lightCount > 0) {
+            x1_actor->flags |= SEF_ACTOR_LIGHT_FLAG;
         } else {
-            actor->flags &= ~SEF_ACTOR_LIGHT_FLAG;
+            x1_actor->flags &= ~SEF_ACTOR_LIGHT_FLAG;
         }
     }
 }
 
-static void sefSetHitSignal(Actor *actor) {
+static void sefSetHitSignal(Actor *x1_actor) {
     SefBattleActor *record;
     int i;
 
-    if (actor != 0) {
+    if (x1_actor != 0) {
         for (i = 0; i < _battleActor->count; i++) {
             record = &_battleActor->actors[i];
-            if (record->actor == actor) {
+            if (record->x1_actor == x1_actor) {
                 record->hitSignal++;
                 break;
             }
@@ -4182,14 +4182,14 @@ static void sefSetHitSignal(Actor *actor) {
     }
 }
 
-int sefIsHitActor(Actor *actor) {
+int x1_sefIsHitActor(Actor *x1_actor) {
     SefBattleActor *record;
     int i;
 
-    if (actor != 0) {
+    if (x1_actor != 0) {
         for (i = 0; i < _battleActor->count; i++) {
             record = &_battleActor->actors[i];
-            if (record->actor == actor) {
+            if (record->x1_actor == x1_actor) {
                 return record->hitSignal != 0;
             }
         }
@@ -4197,14 +4197,14 @@ int sefIsHitActor(Actor *actor) {
     return 0;
 }
 
-static void sefSetSeSignal(Actor *actor) {
+static void sefSetSeSignal(Actor *x1_actor) {
     SefBattleActor *record;
     int i;
 
-    if (actor != 0) {
+    if (x1_actor != 0) {
         for (i = 0; i < _battleActor->count; i++) {
             record = &_battleActor->actors[i];
-            if (record->actor == actor) {
+            if (record->x1_actor == x1_actor) {
                 record->seSignal++;
                 break;
             }
@@ -4212,14 +4212,14 @@ static void sefSetSeSignal(Actor *actor) {
     }
 }
 
-int sefIsSeSignal(Actor *actor) {
+int x1_sefIsSeSignal(Actor *x1_actor) {
     SefBattleActor *record;
     int i;
 
-    if (actor != 0) {
+    if (x1_actor != 0) {
         for (i = 0; i < _battleActor->count; i++) {
             record = &_battleActor->actors[i];
-            if (record->actor == actor) {
+            if (record->x1_actor == x1_actor) {
                 return record->seSignal != 0;
             }
         }
@@ -4232,7 +4232,7 @@ int sefIsSeSignal(Actor *actor) {
  * no light yet, weighted by the distance to that actor.
  */
 static void sefAddLightActor(const Vector4 *position, const SefLightInput *light) {
-    float range_squared = (float)light->range * lightRangeScale;
+    float range_squared = (float)light->range * x1_lightRangeScale;
     int actor_index;
     SefBattleActor *battle_actor;
     Vector4 *lights;
@@ -4245,25 +4245,25 @@ static void sefAddLightActor(const Vector4 *position, const SefLightInput *light
 
     for (actor_index = 0; actor_index < _battleActor->count; actor_index++) {
         battle_actor = &_battleActor->actors[actor_index];
-        if (battle_actor->actor == 0 || battle_actor->lightCount != 0) {
+        if (battle_actor->x1_actor == 0 || battle_actor->lightCount != 0) {
             continue;
         }
 
-        sefGetNullPosition(&actor_position, battle_actor->actor, 0, 1);
+        x1_sefGetNullPosition(&actor_position, battle_actor->x1_actor, 0, 1);
         Vu0SefSubVectorXYZ(&difference, position, &actor_position);
-        distance_squared = MMathVectorDotProduct(&difference, &difference);
+        distance_squared = x1_MMathVectorDotProduct(&difference, &difference);
         if (!(distance_squared < range_squared)) {
             continue;
         }
 
-        lights = battle_actor->actor->light.parameters;
+        lights = battle_actor->x1_actor->light.parameters;
         weight = (range_squared - distance_squared) / range_squared * 0.0078125f;
         if (battle_actor->lightCount == 0) {
-            *(SefLightSet *)lights = *(SefLightSet *)_defLight;
+            *(SefLightSet *)lights = *(SefLightSet *)x1__defLight;
             Vu0SetOrigin(&battle_actor->light_accumulator);
-            MMathNormalizeVector2(&battle_actor->light_direction, &difference);
+            x1_MMathNormalizeVector2(&battle_actor->light_direction, &difference);
             QuadwordCopyT0(&lights[6], &battle_actor->light_direction);
-            battle_actor->actor->flags |= SEF_ACTOR_LIGHT_FLAG;
+            battle_actor->x1_actor->flags |= SEF_ACTOR_LIGHT_FLAG;
             QuadwordCopyT0(&battle_actor->light_position, position);
             QuadwordCopyT0(&battle_actor->actor_position, &actor_position);
         }
@@ -4279,7 +4279,7 @@ static void sefAddLightActor(const Vector4 *position, const SefLightInput *light
                              :
                              : "r"(light), "r"(&battle_actor->light_accumulator), "f"(weight)
                              : "$2", "memory");
-        battle_actor->actor->flags |= SEF_ACTOR_LIGHT_FLAG;
+        battle_actor->x1_actor->flags |= SEF_ACTOR_LIGHT_FLAG;
         __asm__ __volatile__("lqc2 vf1, 0(%0)\n\t"
                              "lqc2 vf2, 0(%1)\n\t"
                              "vadd.xyz vf1, vf1, vf2\n\t"
@@ -4291,45 +4291,45 @@ static void sefAddLightActor(const Vector4 *position, const SefLightInput *light
 }
 
 /* Initializes the effect system: memory pools, the particle allocator, schedulers, script and special work. */
-void sefInitEffect(void) {
-    smInitilize(_eftBuffer, SEF_EFFECT_BUFFER_SIZE);
-    sresInitMemoryRes();
-    srsInitCdRead();
+void x1_sefInitEffect(void) {
+    x1_smInitilize(_eftBuffer, SEF_EFFECT_BUFFER_SIZE);
+    x1_sresInitMemoryRes();
+    x1_srsInitCdRead();
     sevInitPtAllocator();
-    svInitImageMapper();
-    sefInitScheduler();
-    scInitScript();
+    x1_svInitImageMapper();
+    x1_sefInitScheduler();
+    x1_scInitScript();
     memset(&_battlePrm, 0, SEF_BATTLE_PRM_SIZE);
     memset(_battleData.bytes, 0, SEF_BATTLE_DATA_SIZE);
-    sdvInitSpecialWork();
-    sdvInitAmbient();
-    sresLoadCommonMemory();
+    x1_sdvInitSpecialWork();
+    x1_sdvInitAmbient();
+    x1_sresLoadCommonMemory();
     _sefLoadEftQue = 0;
     _initialize = 1;
 }
 
 /* Switches the effect system to battle mode, drawing through the battle callback. */
-void sefInitEffectBattle(void) {
-    _sefBattleMode = 1;
-    sdvInitAlters();
-    sefDestroyEffect();
+void x1_sefInitEffectBattle(void) {
+    x1__sefBattleMode = 1;
+    x1_sdvInitAlters();
+    x1_sefDestroyEffect();
 
-    sRender.battleDrawCallback = sefDrawEffect2D;
-    sRender.cfDrawCallback = 0;
-    if (_srsMemRes.battleImage == 0) {
-        _srsMemRes.no[SRS_RES_BATTLE_IMAGE] = -1;
-        _srsMemRes.battleImage = smAlloc(SEF_BATTLE_IMAGE_SIZE);
+    x1_sRender.battleDrawCallback = x1_sefDrawEffect2D;
+    x1_sRender.cfDrawCallback = 0;
+    if (x1__srsMemRes.battleImage == 0) {
+        x1__srsMemRes.no[SRS_RES_BATTLE_IMAGE] = -1;
+        x1__srsMemRes.battleImage = x1_smAlloc(SEF_BATTLE_IMAGE_SIZE);
     }
 }
 
 /* Switches the effect system to CF mode: loads the CF memory and draws through the CF callback. */
-void sefInitEffectCf(void) {
-    _sefBattleMode = 0;
-    sefDestroyEffectCf();
-    sresLoadCfMemory();
+void x1_sefInitEffectCf(void) {
+    x1__sefBattleMode = 0;
+    x1_sefDestroyEffectCf();
+    x1_sresLoadCfMemory();
 
-    sRender.battleDrawCallback = 0;
-    sRender.cfDrawCallback = sefDrawEffect2D;
+    x1_sRender.battleDrawCallback = 0;
+    x1_sRender.cfDrawCallback = x1_sefDrawEffect2D;
 }
 
 /* _battlePrm is the 0x34-byte battle parameter block read as SefBattleParameters. */
@@ -4341,7 +4341,7 @@ static inline SefBattleParameters *sefBattleParameters(void) {
  * Puts character_id in a free player slot with its three setup values and
  * reloads the battle data. Reports through tracePrint when no slot is free.
  */
-void sefSetupPlayer(int character_id, int setup_value_1, int setup_value_2, int setup_value_3) {
+void x1_sefSetupPlayer(int character_id, int setup_value_1, int setup_value_2, int setup_value_3) {
     int index;
 
     if (character_id == 0xbd) {
@@ -4361,18 +4361,18 @@ void sefSetupPlayer(int character_id, int setup_value_1, int setup_value_2, int 
             parameters->player_setup_parameters[index][1] = setup_value_2;
             parameters->player_setup_parameters[index][2] = setup_value_3;
             parameters->player_active[index] = 1;
-            sefSetupEffect();
+            x1_sefSetupEffect();
             return;
         }
     }
-    tracePrint(addPlayerFailedMessage, character_id);
+    x1_tracePrint(addPlayerFailedMessage, character_id);
 }
 
 /*
  * Puts character_id in a free enemy slot and reloads the battle data; a boss
  * character also sets has_boss. Reports through tracePrint when no slot is free.
  */
-void sefSetupEnemy(int character_id) {
+void x1_sefSetupEnemy(int character_id) {
     int index;
 
     if (character_id <= 0) {
@@ -4388,7 +4388,7 @@ void sefSetupEnemy(int character_id) {
     for (index = 0; index < 3; index++) {
         if (sefBattleParameters()->enemy_character_ids[index] == 0) {
             if (sefBattleParameters()->enemy_effect_numbers[index] > 0) {
-                sresFreeReloaderMemoryNo(index + 3);
+                x1_sresFreeReloaderMemoryNo(index + 3);
             }
             if (sefIsBossID(character_id)) {
                 sefBattleParameters()->has_boss = 1;
@@ -4396,20 +4396,20 @@ void sefSetupEnemy(int character_id) {
             sefBattleParameters()->enemy_character_ids[index] = character_id;
             sefBattleParameters()->enemy_effect_numbers[index] = character_id;
             sefBattleParameters()->enemy_active[index] = 1;
-            sefSetupEffect();
+            x1_sefSetupEffect();
             return;
         }
     }
-    tracePrint(addEnemyFailedFormat, character_id);
+    x1_tracePrint(x1_addEnemyFailedFormat, character_id);
 }
 
 /* Clears effect_id from the player or enemy slot that holds it. */
-void sefReleaseID(int effect_id) {
+void x1_sefReleaseID(int effect_id) {
     int index;
 
     for (index = 0; index < 3; index++) {
         if (sefBattleParameters()->player_character_ids[index] == effect_id) {
-            sresFreeReloaderMemoryNo(index);
+            x1_sresFreeReloaderMemoryNo(index);
             sefBattleParameters()->player_character_ids[index] = 0;
             sefBattleParameters()->player_setup_parameters[index][0] = 0;
             sefBattleParameters()->player_setup_parameters[index][1] = 0;
@@ -4428,14 +4428,14 @@ void sefReleaseID(int effect_id) {
         }
     }
 
-    tracePrint(characterIdMissingFormat, effect_id);
+    x1_tracePrint(x1_characterIdMissingFormat, effect_id);
 }
 
-void sefSetupEffect(void) {
-    sresLoadBattleData(&_battlePrm);
+void x1_sefSetupEffect(void) {
+    x1_sresLoadBattleData(&_battlePrm);
 }
 
-int sefIsEntryBoss(void) {
+int x1_sefIsEntryBoss(void) {
     return entryBossFlags[0];
 }
 
@@ -4443,87 +4443,87 @@ int sefIsEntryBoss(void) {
  * Clears the battle state: kills the effects and scripts, frees the reloader
  * memory, and resets the battle parameter, data and actor blocks.
  */
-void sefDestroyEffect(void) {
+void x1_sefDestroyEffect(void) {
     _sefLoadEftQue = 0;
-    sefKillEffect(-1);
-    sdvInitAmbient();
-    scDestroyScriptAll();
-    sresFreeReloaderMemory(1);
+    x1_sefKillEffect(-1);
+    x1_sdvInitAmbient();
+    x1_scDestroyScriptAll();
+    x1_sresFreeReloaderMemory(1);
     memset(&_battlePrm, 0, SEF_BATTLE_PRM_SIZE);
     memset(_battleData.bytes, 0, SEF_BATTLE_DATA_SIZE);
     memset(_battleActor, 0, SEF_BATTLE_ACTOR_TBL_SIZE);
-    sdvDestroyAlters();
+    x1_sdvDestroyAlters();
 }
 
 /* Clears the effect state like sefDestroyEffect, but frees the CF reloader memory. */
-void sefDestroyEffectCf(void) {
+void x1_sefDestroyEffectCf(void) {
     _sefLoadEftQue = 0;
-    sefKillEffect(-1);
-    sdvInitAmbient();
-    scDestroyScriptAll();
-    sresFreeReloaderMemory(0);
+    x1_sefKillEffect(-1);
+    x1_sdvInitAmbient();
+    x1_scDestroyScriptAll();
+    x1_sresFreeReloaderMemory(0);
     memset(&_battlePrm, 0, SEF_BATTLE_PRM_SIZE);
     memset(_battleData.bytes, 0, SEF_BATTLE_DATA_SIZE);
     memset(_battleActor, 0, SEF_BATTLE_ACTOR_TBL_SIZE);
-    sdvDestroyAlters();
+    x1_sdvDestroyAlters();
 }
 
-void sefLoadEffect(int effect_no, int character_id) {
+void x1_sefLoadEffect(int effect_no, int character_id) {
     if (effect_no > 0) {
-        svFileLoadScript(0, sefCnvEtEffectNo(effect_no, character_id));
+        x1_svFileLoadScript(0, sefCnvEtEffectNo(effect_no, character_id));
     }
 }
 
-int sefCheckLoad(void) {
+int x1_sefCheckLoad(void) {
     if (_sefLoadEftQue != 0) {
         return 1;
     }
-    return srsLeaveCdRead() > 0;
+    return x1_srsLeaveCdRead() > 0;
 }
 
 /* Runs one frame of the scripts and effect alters, then clears the hit and sound signals. */
-void sefExecEffect(void) {
-    scExecEffect();
-    sdvExecAlters();
-    _hitFlag = 0;
-    _hitSignal = 0;
-    _seSignal = 0;
+void x1_sefExecEffect(void) {
+    x1_scExecEffect();
+    x1_sdvExecAlters();
+    x1__hitFlag = 0;
+    x1__hitSignal = 0;
+    x1__seSignal = 0;
 }
 
-void sefProgressEffect(int frame_count) {
+void x1_sefProgressEffect(int frame_count) {
     int remaining;
 
     if (frame_count > 0) {
         remaining = frame_count;
         do {
-            sefExecEffect();
+            x1_sefExecEffect();
             remaining--;
         } while (remaining != 0);
     }
 }
 
 /* Draws the scheduler effects, after updating the inverse view matrix; skipped while a draw is pending. */
-void sefDrawEffect(void) {
+void x1_sefDrawEffect(void) {
     if (_initialize != 0) {
-        if (!(GameLoopState.flags & SEF_DRAW_FLAG_PENDING)) {
-            sefCalcInvView(&_invView);
-            svDrawScheduler();
+        if (!(x1_GameLoopState.flags & SEF_DRAW_FLAG_PENDING)) {
+            sefCalcInvView(&x1__invView);
+            x1_svDrawScheduler();
         }
     }
 }
 
-void sefDrawEffect3D(void) {
+void x1_sefDrawEffect3D(void) {
     if (_initialize != 0) {
-        if (!(GameLoopState.flags & SEF_DRAW_FLAG_PENDING)) {
-            svDrawScheduler3D(SEF_DRAW_FLAG_PENDING);
+        if (!(x1_GameLoopState.flags & SEF_DRAW_FLAG_PENDING)) {
+            x1_svDrawScheduler3D(SEF_DRAW_FLAG_PENDING);
         }
     }
 }
 
-void sefDrawEffect2D(void) {
+void x1_sefDrawEffect2D(void) {
     if (_initialize != 0) {
-        if (!(GameLoopState.flags & SEF_DRAW_FLAG_PENDING)) {
-            svDrawScheduler2D(SEF_DRAW_FLAG_PENDING);
+        if (!(x1_GameLoopState.flags & SEF_DRAW_FLAG_PENDING)) {
+            x1_svDrawScheduler2D(SEF_DRAW_FLAG_PENDING);
         }
     }
 }
@@ -4574,7 +4574,7 @@ static void sefCnvWaitEffectNo(SefEffectRequest *request) {
             request->effect_no = steftTbl[character_id];
         } else if ((unsigned short)(character_id - SEF_BOSS_ID_FIRST) < SEF_BOSS_ID_COUNT) {
             character_id = (short)character_id;
-            request->effect_no = srsGetBossWaitEftNo(character_id);
+            request->effect_no = x1_srsGetBossWaitEftNo(character_id);
         } else {
             request->effect_no = 0;
         }
@@ -4582,7 +4582,7 @@ static void sefCnvWaitEffectNo(SefEffectRequest *request) {
 }
 
 /* Deletes every scheduler that runs the wait effect of character_id. */
-void sefDeleteEffectWait(int character_id) {
+void x1_sefDeleteEffectWait(int character_id) {
     SefEffectRequest request;
     int index;
 
@@ -4594,7 +4594,7 @@ void sefDeleteEffectWait(int character_id) {
         index = 0;
         for (;;) {
             if (_scheduler[index].inUse != 0 && _scheduler[index].effectNo == request.effect_no) {
-                sefDeleteEffect2(&_scheduler[index]);
+                x1_sefDeleteEffect2(&_scheduler[index]);
             }
             if (++index >= SEF_SCHEDULER_COUNT) {
                 break;
@@ -4624,7 +4624,7 @@ static int sefCnvEtEffectNo(int effect_no, int character_id) {
 }
 
 /* Creates a script effect from request, through the battle request block. Effect 55 also sets special. */
-void sefCreateEffect(SefEffectRequest *request) {
+void x1_sefCreateEffect(SefEffectRequest *request) {
     SefEffectRequest *script_request;
 
     if (request->effect_no > 0) {
@@ -4635,12 +4635,12 @@ void sefCreateEffect(SefEffectRequest *request) {
         *script_request = *request;
         Vu0SetOrigin(_battleData.bytes + 0x30);
         sefCnvDeathEffectNo(script_request);
-        scCreateScript(script_request);
+        x1_scCreateScript(script_request);
     }
 }
 
 /* Creates a detached scheduler for the request's effect and returns it, or 0 when the effect has no script. */
-SchedulerState *sefCreateEffect2(SefEffectRequest *request) {
+SchedulerState *x1_sefCreateEffect2(SefEffectRequest *request) {
     SefEffectRequest *script_request;
     short *script_data;
     int script_index;
@@ -4651,11 +4651,11 @@ SchedulerState *sefCreateEffect2(SefEffectRequest *request) {
                                     sefCnvWaitEffectNo(script_request), request->effect_no <= 0)) {
         return 0;
     }
-    script_data = scAnalyzeScriptCf(script_request->effect_no, &script_index);
+    script_data = x1_scAnalyzeScriptCf(script_request->effect_no, &script_index);
     if (script_data == 0) {
         return 0;
     }
-    scheduler_index = sefCreateScheduler((int)(script_data + script_index), script_request, 0, (int)script_data, -1);
+    scheduler_index = x1_sefCreateScheduler((int)(script_data + script_index), script_request, 0, (int)script_data, -1);
     if (scheduler_index >= 0) {
         result = (SchedulerState *)_scheduler + scheduler_index;
         result->flags |= 0x200 | SEF_SCHED_FINISHED;
@@ -4667,34 +4667,34 @@ SchedulerState *sefCreateEffect2(SefEffectRequest *request) {
     return result;
 }
 
-void sefDeleteEffect2(SchedulerState *scheduler) {
-    sefFreeSchedulerCf(scheduler);
+void x1_sefDeleteEffect2(SchedulerState *scheduler) {
+    x1_sefFreeSchedulerCf(scheduler);
 }
 
-int sefLoadEffectCf(int cf_id, int effect_no) {
-    srsFileLoadCf(cf_id, effect_no);
+int x1_sefLoadEffectCf(int cf_id, int effect_no) {
+    x1_srsFileLoadCf(cf_id, effect_no);
     return 0;
 }
 
-int sefLoadEffectCfName(int cf_id, char *effect_name) {
-    int effect_no = srsEffectNameToID(effect_name);
+int x1_sefLoadEffectCfName(int cf_id, char *effect_name) {
+    int effect_no = x1_srsEffectNameToID(effect_name);
 
     if (effect_no > 0) {
-        srsFileLoadCf(cf_id, effect_no);
+        x1_srsFileLoadCf(cf_id, effect_no);
     }
     return 0;
 }
 
-int sefLoadMemoryEffectCf(void *data, int effect_no, int size) {
-    srsMemoryLoadCf(data, effect_no, size);
+int x1_sefLoadMemoryEffectCf(void *data, int effect_no, int size) {
+    x1_srsMemoryLoadCf(data, effect_no, size);
     return 0;
 }
 
-int sefLoadMemoryEffectCfName(void *data, char *effect_name, int size) {
-    int effect_no = srsEffectNameToID(effect_name);
+int x1_sefLoadMemoryEffectCfName(void *data, char *effect_name, int size) {
+    int effect_no = x1_srsEffectNameToID(effect_name);
 
     if (effect_no > 0) {
-        srsMemoryLoadCf(data, effect_no, size);
+        x1_srsMemoryLoadCf(data, effect_no, size);
     }
     return 0;
 }
@@ -4715,13 +4715,13 @@ static SchedulerState *sefCreateEffectCf2(int effectNo, const Vector4 *position,
     if (effectNo <= 0) {
         return 0;
     }
-    script = scAnalyzeScriptCf(effectNo, &count);
+    script = x1_scAnalyzeScriptCf(effectNo, &count);
     if (script == 0) {
         return 0;
     }
     memset(&request, 0, sizeof(request));
     request.effect_no = effectNo;
-    index = sefCreateScheduler((int)(script + count), &request, (void *)position, (int)script, schedulerIndex);
+    index = x1_sefCreateScheduler((int)(script + count), &request, (void *)position, (int)script, schedulerIndex);
     if (index >= 0) {
         scheduler = &((SchedulerState *)_scheduler)[index];
         scheduler->flags |= 0x412;
@@ -4732,22 +4732,22 @@ static SchedulerState *sefCreateEffectCf2(int effectNo, const Vector4 *position,
     return scheduler;
 }
 
-SchedulerState *sefCreateEffectCf(int effectNo, const Vector4 *position, const Vector4 *orientation) {
+SchedulerState *x1_sefCreateEffectCf(int effectNo, const Vector4 *position, const Vector4 *orientation) {
     return sefCreateEffectCf2(effectNo, position, orientation, -1);
 }
 
-void sefDeleteEffectCf(SchedulerState *scheduler) {
-    sefFreeSchedulerCf(scheduler);
+void x1_sefDeleteEffectCf(SchedulerState *scheduler) {
+    x1_sefFreeSchedulerCf(scheduler);
 }
 
-void sefRewindEffectCf(SchedulerState *scheduler) {
+void x1_sefRewindEffectCf(SchedulerState *scheduler) {
     if (scheduler != 0) {
         scheduler->flags |= SEF_SCHEDULER_REWIND_FLAG;
     }
 }
 
 /* Destroys the line data handled by each owned effect of scheduler. */
-void sefClearEffectCf(SchedulerState *scheduler) {
+void x1_sefClearEffectCf(SchedulerState *scheduler) {
     EffectData *effect;
     unsigned char *lines;
     SefLocalData *line;
@@ -4776,13 +4776,13 @@ void sefClearEffectCf(SchedulerState *scheduler) {
 
 /* Returns 0 when func_A33248() is nonzero. Otherwise returns 1 when no in-use, unfinished scheduler matches effect_no;
  * effect_no 0 matches every scheduler. */
-int sefIsFinishEffect(int effect_no) {
+int x1_sefIsFinishEffect(int effect_no) {
     unsigned int scheduler_address;
     int *scheduler_cursor;
     int active_count = 0;
     int scheduler_index;
 
-    if (func_A33248() != 0) {
+    if (X1_OVERLAY_CALL(1, x1_MMvIsPlaying)() != 0) {
         return 0;
     }
 
@@ -4805,7 +4805,7 @@ int sefIsFinishEffect(int effect_no) {
 }
 
 /* Returns 1 when effect_no is not positive or no in-use scheduler maps to it. */
-int sefIsFinishEffect2(int effect_no) {
+int x1_sefIsFinishEffect2(int effect_no) {
     SchedulerState *scheduler;
     int index;
     int running;
@@ -4823,22 +4823,22 @@ int sefIsFinishEffect2(int effect_no) {
     return running == 0;
 }
 
-void sefSetLoadQue(int effect_no) {
+void x1_sefSetLoadQue(int effect_no) {
     _sefLoadEftQue = effect_no;
 }
 
-int *sefGetLoadQue(void) {
+int *x1_sefGetLoadQue(void) {
     return &_sefLoadEftQue;
 }
 
-void sefExecLoadQue(void) {
+void x1_sefExecLoadQue(void) {
     if (_sefLoadEftQue > 0) {
-        svFileLoadScript(0, _sefLoadEftQue);
+        x1_svFileLoadScript(0, _sefLoadEftQue);
     }
 }
 
 /* Frees the schedulers running effect_no, or every scheduler when effect_no is negative. */
-void sefKillEffect(int effect_no) {
+void x1_sefKillEffect(int effect_no) {
     int record_offset;
     SefEffectScheduler *schedulers = (void *)_scheduler;
     SefEffectScheduler *record;
@@ -4851,7 +4851,7 @@ void sefKillEffect(int effect_no) {
     do {
         record = (void *)((unsigned char *)control - record_offset);
         if (record->inUse != 0 && (effect_no < 0 || control->effect_no == effect_no)) {
-            sefFreeScheduler(index);
+            x1_sefFreeScheduler(index);
         }
         index++;
         if (index < SEF_SCHEDULER_COUNT) {
@@ -4860,16 +4860,16 @@ void sefKillEffect(int effect_no) {
     } while (index < SEF_SCHEDULER_COUNT);
 }
 
-void sefHitEffect(void) {
-    _hitFlag = 1;
+void x1_sefHitEffect(void) {
+    x1__hitFlag = 1;
 }
 
 /* Saves the state of every in-use scheduler into _savePrm. */
-void sefPushEffect(void) {
+void x1_sefPushEffect(void) {
     SefEffectRequest *request;
     int index;
 
-    sefMemZero(_savePrm, sizeof(_savePrm));
+    x1_sefMemZero(_savePrm, sizeof(_savePrm));
     for (index = 0; index < SEF_SAVE_PRM_COUNT; index++) {
         if (_scheduler[index].inUse != 0) {
             QuadwordCopyT0(&_savePrm[index].position, &_scheduler[index].position);
@@ -4895,11 +4895,11 @@ void sefPushEffect(void) {
  * Kills all effects, restores the schedulers saved by sefPushEffect, clears the
  * save area, and then calls sefProgressEffect(10).
  */
-void sefPopEffect(void) {
+void x1_sefPopEffect(void) {
     SefSavePrm *save;
     int index;
 
-    sefKillEffect(-1);
+    x1_sefKillEffect(-1);
     for (index = 0; index < SEF_SAVE_PRM_COUNT;) {
         if (_savePrm[index].savedActive != 0) {
             sefCreateEffectCf2(_savePrm[index].effectNo, &_savePrm[index].position, &_savePrm[index].rotation, index);
@@ -4915,42 +4915,42 @@ void sefPopEffect(void) {
         }
         index++;
     }
-    sefMemZero(_savePrm, 0x2800);
-    sefProgressEffect(10);
+    x1_sefMemZero(_savePrm, 0x2800);
+    x1_sefProgressEffect(10);
 }
 
-unsigned char *sefGetBattleData(void) {
+unsigned char *x1_sefGetBattleData(void) {
     return _battleData.bytes;
 }
 
-int sefGetDmgNull(void) {
+int x1_sefGetDmgNull(void) {
     return (sefDmgNullCount[0] >= 2) ? SEF_TARGET_DAMAGE_NULL_A : SEF_TARGET_DAMAGE_NULL_B;
 }
 
-unsigned char *sevGetPtAllocator(int allocator_index) {
+unsigned char *x1_sevGetPtAllocator(int allocator_index) {
     return &_ptAlloc[allocator_index * SEF_PT_ALLOC_RECORD_SIZE];
 }
 
-void *sevGetPtAllocator2(int allocator_index) {
+void *x1_sevGetPtAllocator2(int allocator_index) {
     return &_ptAlloc[allocator_index * SEF_PT_ALLOC_RECORD_SIZE];
 }
 
-void *sefGetLineAdr(int line_index) {
+void *x1_sefGetLineAdr(int line_index) {
     if (line_index < 0) {
         return 0;
     }
     return &_lineData[line_index * SEF_LINE_DATA_RECORD_SIZE];
 }
 
-SchedulerState *sefGetScheduler(void) {
+SchedulerState *x1_sefGetScheduler(void) {
     return _scheduler;
 }
 
-SchedulerState *sefGetNowScheduler(void) {
+SchedulerState *x1_sefGetNowScheduler(void) {
     return _nowScheduler;
 }
 
-unsigned char *sefGetParentLine(int line, int parent_local) {
+unsigned char *x1_sefGetParentLine(int line, int parent_local) {
     if (line >= 0 && parent_local >= 0) {
         return &_ptAlloc[parent_local * SEF_PT_ALLOC_RECORD_SIZE];
     }
@@ -4958,7 +4958,7 @@ unsigned char *sefGetParentLine(int line, int parent_local) {
 }
 
 /* dest = float(scale_source) * scale + addend, for integer key vectors. */
-void sefScaleIVectorAdd(void *dest, void *scale_source, void *addend, float scale) {
+void x1_sefScaleIVectorAdd(void *dest, void *scale_source, void *addend, float scale) {
     __asm__ __volatile__("lqc2 vf1, 0(%0)\n\tlqc2 vf3, 0(%1)\n\tvitof0.xyzw vf1, vf1\n\tqmtc2.ni %2, vf2\n\tvmulx.xyz "
                          "vf1, vf1, vf2x\n\tvadd.xyz vf3, vf1, vf3\n\tsqc2 vf3, 0(%3)"
                          :
@@ -4967,7 +4967,7 @@ void sefScaleIVectorAdd(void *dest, void *scale_source, void *addend, float scal
 }
 
 /* Converts the vector at src from degrees to radians and stores it at dst. */
-void sefDeg2RadVector(Vector4 *dst, Vector4 *src) {
+void x1_sefDeg2RadVector(Vector4 *dst, Vector4 *src) {
     __asm__ __volatile__("lqc2 $vf2, 0(%0)" : : "r"(src) : "memory");
 
     __asm__ __volatile__("li.s $f8, 0.017453292\n"
@@ -4980,12 +4980,12 @@ void sefDeg2RadVector(Vector4 *dst, Vector4 *src) {
                          : "$8", "$f8", "memory");
 }
 
-void sefMergeMatrixPos(Matrix4 *dest, Matrix4 *matrix, Vector4 *position) {
+void x1_sefMergeMatrixPos(Matrix4 *dest, Matrix4 *matrix, Vector4 *position) {
     QuadwordMergeMatrixPosition(dest, matrix, position);
 }
 
 /* dest = first + (next - first) * factor, where next is the key 10 bytes after first. */
-void sefLerpVectorB(void *first, Vector4 *dest, float factor) {
+void x1_sefLerpVectorB(void *first, Vector4 *dest, float factor) {
     void *second = (char *)first + 10;
 
     __asm__ __volatile__("mfc1 $9, %3\n\t"
@@ -5014,7 +5014,7 @@ void sefLerpVectorB(void *first, Vector4 *dest, float factor) {
 }
 
 /* Like sefLerpVectorB, but the interpolated values are stored as integers. */
-void sefLerpIVectorB(void *first, Vector4 *dest, float factor) {
+void x1_sefLerpIVectorB(void *first, Vector4 *dest, float factor) {
     void *second = (char *)first + 10;
 
     __asm__ __volatile__("ldl $8, 7(%0)\n\t"
@@ -5043,58 +5043,58 @@ void sefLerpIVectorB(void *first, Vector4 *dest, float factor) {
 
 /* Defined here, not with the data above: moving it before the functions that use it changes the original code or data
  * order. */
-const char badRangeParamFormat[24] = "bad range prm : %d";
+const char x1_badRangeParamFormat[24] = "bad range prm : %d";
 
-const char lineEmptyMessage[16] = "line empty!!";
+const char x1_lineEmptyMessage[16] = "line empty!!";
 
 /* JP: 敵キャラが追加できません : %d
  * EN: Cannot add enemy character : %d */
-const char addEnemyFailedFormat[32] =
+const char x1_addEnemyFailedFormat[32] =
     "\305\250\245\255\245\343\245\351\244\254\304\311\262\303\244\307\244\255\244\336\244\273\244\363 : %d";
 
 /* JP: 指定ＩＤのキャラ(%d)は存在しません!!
  * EN: Character with the given ID (%d) does not exist!! */
-const char characterIdMissingFormat[40] = "\273\330\304\352\243\311\243\304\244\316\245\255\245\343\245\351(%d)"
+const char x1_characterIdMissingFormat[40] = "\273\330\304\352\243\311\243\304\244\316\245\255\245\343\245\351(%d)"
                                           "\244\317\302\270\272\337\244\267\244\336\244\273\244\363!!";
 
-const float sef_rand_unit_scale_literal = 3.0518509447574615e-05f;
+const float x1_sef_rand_unit_scale_literal = 3.0518509447574615e-05f;
 
-const float offsetRadiusScale = 0.10000000149011612f;
+const float x1_offsetRadiusScale = 0.10000000149011612f;
 
-const float spherePosScale = 0.10000000149011612f;
+const float x1_spherePosScale = 0.10000000149011612f;
 
-const float circlePosScale = 0.10000000149011612f;
+const float x1_circlePosScale = 0.10000000149011612f;
 
-const float rotateXDegToRad = 0.01745329238474369f;
+const float x1_rotateXDegToRad = 0.01745329238474369f;
 
-const float rotateZDegToRad = 0.01745329238474369f;
+const float x1_rotateZDegToRad = 0.01745329238474369f;
 
-const float invShortMax = 3.0518509447574615e-05f;
+const float x1_invShortMax = 3.0518509447574615e-05f;
 
-const float offsetYScale = 0.10000000149011612f;
+const float x1_offsetYScale = 0.10000000149011612f;
 
-float particleSizeScale = 0.0099999997764825821f;
+float x1_particleSizeScale = 0.0099999997764825821f;
 
-const float gravityScale = 0.0010000000474974513f;
+const float x1_gravityScale = 0.0010000000474974513f;
 
-const float heightScale = 0.0099999997764825821f;
+const float x1_heightScale = 0.0099999997764825821f;
 
-const float globalPositionScale = 0.10000000149011612f;
+const float x1_globalPositionScale = 0.10000000149011612f;
 
-const float parentPositionScale = 0.10000000149011612f;
+const float x1_parentPositionScale = 0.10000000149011612f;
 
-const float positionSourceScale = 0.10000000149011612f;
+const float x1_positionSourceScale = 0.10000000149011612f;
 
-const float analyzeAnimScale = 0.004999999888241291f;
+const float x1_analyzeAnimScale = 0.004999999888241291f;
 
-float randomRotationDegToRad = 0.01745329238474369f;
+float x1_randomRotationDegToRad = 0.01745329238474369f;
 
-float collisionProgressScale = 0.0099999997764825821f;
+float x1_collisionProgressScale = 0.0099999997764825821f;
 
-float lightRangeScale = 0.0099999997764825821f;
+float x1_lightRangeScale = 0.0099999997764825821f;
 
 static int _schridx_1 = 0;
 
-int _nowEftNo = 0;
+int x1__nowEftNo = 0;
 
 static const Vector4 _zeroAng = {0.0f, 0.0f, 0.0f, 0.0f};

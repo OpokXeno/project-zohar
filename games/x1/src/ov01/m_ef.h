@@ -12,7 +12,7 @@
 /* Byte size of the fixed effect work buffer MEfCheckWorkSize validates a request against. */
 #define MEF_WORK_BUFFER_SIZE 0x400
 
-extern float MMathMakeRandom2PI(void);
+extern float x1_MMathMakeRandom2PI(void);
 
 /*
  * mefCamParams: main-owned camera/quad parameter block, still asm-owned
@@ -29,7 +29,7 @@ typedef struct MEfCamParams {
     Vector4 basis[4];
 } MEfCamParams;
 
-extern MEfCamParams mefCamParams;
+extern MEfCamParams x1_mefCamParams;
 
 /*
  * mefVertex2CornerTable: OV01 rodata still asm-owned by this TU (the packet's
@@ -41,31 +41,31 @@ typedef struct MEfCornerAngles {
     float angle[4];
 } MEfCornerAngles;
 
-extern const MEfCornerAngles mefVertex2CornerTable;
+extern const MEfCornerAngles x1_mefVertex2CornerTable;
 
-extern int MMathRotTransPersClip(Vector4 *destination, const void *screen, const void *matrix, const Vector4 *point);
+extern int x1_MMathRotTransPersClip(Vector4 *destination, const void *screen, const void *matrix, const Vector4 *point);
 
 /*
  * MMathApplyMatrix / MMathRotateMatrixYX / MMathMakeRandom: main math-library
  * helpers, still asm-owned in main (config/units/math-correction13-9.json
  * "references"). Declared TU-locally until main's own TU claims them.
  */
-extern Vector4 *MMathApplyMatrix(Vector4 *destination, Matrix4 *matrix, const Vector4 *point);
-extern Matrix4 *MMathRotateMatrixYX(Matrix4 *destination, const Matrix4 *source, const Vector4 *angles);
-extern float MMathMakeRandom(void);
+extern Vector4 *x1_MMathApplyMatrix(Vector4 *destination, Matrix4 *matrix, const Vector4 *point);
+extern Matrix4 *x1_MMathRotateMatrixYX(Matrix4 *destination, const Matrix4 *source, const Vector4 *angles);
+extern float x1_MMathMakeRandom(void);
 
 /*
  * MMathCalcLengthXZ: main math-library helper (main:0x002ef338), defined as C
  * in src/main/m_math.c. Declared TU-locally here the same way that TU's own
  * source declares srsAtan2 below.
  */
-extern float MMathCalcLengthXZ(const Vector4 *vector);
+extern float x1_MMathCalcLengthXZ(const Vector4 *vector);
 
 /*
  * srsAtan2 (main:0x002e1000): library routine with no C definition in this
  * codebase; src/main/m_math.c declares it the same way.
  */
-extern float srsAtan2(float deltaX, float deltaZ);
+extern float x1_srsAtan2(float deltaX, float deltaZ);
 
 /*
  * The weapon-coordinate record fields read by MEfCalcWeaponCoord: its actor
@@ -74,7 +74,7 @@ extern float srsAtan2(float deltaX, float deltaZ);
  */
 typedef struct MEfWeaponCoord {
     unsigned char unmodeled_00[8];
-    void *actor;
+    void *x1_actor;
     u32 coordinate;
     Vector4 local_position;
 } MEfWeaponCoord;
@@ -85,16 +85,16 @@ typedef struct MEfWeaponCoord {
  * TU's own rodata (data ownership window 0x00a51265..0x00a51380), the
  * "%s has overflowed" format string MEfCheckWorkSize passes.
  */
-extern void MOutputDebugStringWarn(const char *format, ...);
-extern const char efMEfCheckWorkSizeTheSizeOfHasOverflowedText[];
+extern void x1_MOutputDebugStringWarn(const char *format, ...);
+extern const char x1_efMEfCheckWorkSizeTheSizeOfHasOverflowedText[];
 
 /*
  * nmlModelSetTexture (main:0x0022fe60, src/main/nml_model_set.c),
  * nmlModelSetPlace (main:0x0022fed8) and nmlModelEntry (main:0x00232b00):
  * main-owned model system entry points, declared only to call them.
  */
-extern void nmlModelSetTexture(const char *texture);
-extern void nmlModelSetPlace(const Vector4 *place);
-extern void nmlModelEntry(int entry);
+extern void x1_nmlModelSetTexture(const char *texture);
+extern void x1_nmlModelSetPlace(const Vector4 *place);
+extern void x1_nmlModelEntry(int entry);
 
 #endif /* SRC_OV01_M_EF_H */

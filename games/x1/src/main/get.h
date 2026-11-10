@@ -73,11 +73,11 @@ extern volatile const float kPiLimit;
 /* MARK: high wrap clamp (pos pi) */
 extern volatile const float kTwoPiWrapHi;
 
-extern GameLoopStateWords GameLoopState;
+extern GameLoopStateWords x1_GameLoopState;
 
 /* Original symbol UnduTest, main VA 0x003b2610, size 0x40
    (config/symbols/main.txt); Undulate.c has no header of its own yet. */
-extern UnduParam UnduTest;
+extern UnduParam x1_UnduTest;
 
 extern const float getRandomFloat;
 
@@ -85,7 +85,7 @@ extern float cosf(float angle);
 
 extern float atan2f(float y, float x);
 
-void Get_MiddlePoint_Parabora(const ParabolaVec *first, const ParabolaVec *second, int current, int total, float height,
+void x1_Get_MiddlePoint_Parabora(const ParabolaVec *first, const ParabolaVec *second, int current, int total, float height,
                               ParabolaVec *destination);
 
 /*
@@ -94,8 +94,8 @@ void Get_MiddlePoint_Parabora(const ParabolaVec *first, const ParabolaVec *secon
  * its own header. Only the fields Get_HeightAttr/Get_Height touch are
  * modeled.
  */
-extern void UnduParamInit(UnduParam *param);
+extern void x1_UnduParamInit(UnduParam *param);
 
-float Get_HeightAttr(const Vector4 *position, int mapIndex, int attrMask, UnduParam *param);
+float x1_Get_HeightAttr(const Vector4 *position, int mapIndex, int attrMask, UnduParam *param);
 
 #endif /* SRC_MAIN_GET_H */

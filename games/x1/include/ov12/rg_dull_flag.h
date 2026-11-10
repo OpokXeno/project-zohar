@@ -11,11 +11,11 @@ typedef struct RgDullFlag {
 } RgDullFlag;
 
 /* Functions and data used by other translation units. */
-void InitRgDullFlag(RgDullFlag *pDull);
-void RgDullFlagSetDullTime(RgDullFlag *pDull, float fTime);
-void RgDullFlagSetFlag(RgDullFlag *pDull);
-void RgDullFlagResetFlag(RgDullFlag *pDull);
-int RgDullFlagGet(RgDullFlag *pDull);
-void RgDullFlagPassTime(RgDullFlag *pDull, float fTime);
+void x1_InitRgDullFlag(RgDullFlag *pDull);
+void x1_RgDullFlagSetDullTime(RgDullFlag *pDull, float fTime);
+void x1_RgDullFlagSetFlag(RgDullFlag *pDull);
+void x1_RgDullFlagResetFlag(RgDullFlag *pDull);
+int x1_RgDullFlagGet(RgDullFlag *pDull);
+void x1_RgDullFlagPassTime(RgDullFlag *pDull, float fTime);
 
 #endif /* INCLUDE_OV12_RG_DULL_FLAG_H */

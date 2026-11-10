@@ -12,14 +12,14 @@
 
 static void _InitGauge(RgGauge *pGauge);
 
-const char gaugeAssertGaugeNotNil[] = "pGauge != NIL";
-const char gaugeSourcePath[] = "../rg_gauge.euc.c";
-const char gaugeAssertPaintNotNil[] = "pPaint != NIL";
+const char x1_gaugeAssertGaugeNotNil[] = "pGauge != NIL";
+const char x1_gaugeSourcePath[] = "../rg_gauge.euc.c";
+const char x1_gaugeAssertPaintNotNil[] = "pPaint != NIL";
 
 /* Sets the default change speed and values of a gauge and creates its display. */
 static void _InitGauge(RgGauge *pGauge) {
     if (pGauge == 0) {
-        assert_prog(gaugeAssertGaugeNotNil, gaugeSourcePath, 29);
+        x1_assert_prog(x1_gaugeAssertGaugeNotNil, x1_gaugeSourcePath, 29);
     }
     pGauge->changeSpeed = RG_GAUGE_DEFAULT_CHANGE_SPEED;
     pGauge->currentValue = 1.0f;
@@ -27,36 +27,36 @@ static void _InitGauge(RgGauge *pGauge) {
     pGauge->targetValue = 1.0f;
     pGauge->initialized = 0;
     pGauge->active = 1;
-    pGauge->disp = CreateRgGaugeDisp();
+    pGauge->disp = x1_CreateRgGaugeDisp();
 }
 
 static void _DestructGauge(RgGauge *pGauge) {
     if (pGauge == 0) {
-        assert_prog(gaugeAssertGaugeNotNil, gaugeSourcePath, 41);
+        x1_assert_prog(x1_gaugeAssertGaugeNotNil, x1_gaugeSourcePath, 41);
     }
-    DisposeRgGaugeDisp(pGauge->disp);
+    x1_DisposeRgGaugeDisp(pGauge->disp);
 }
 
-RgGauge *CreateRgGauge(void) {
+RgGauge *x1_CreateRgGauge(void) {
     RgGauge *pGauge;
 
-    pGauge = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgGauge), gaugeSourcePath, 49);
+    pGauge = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), sizeof(RgGauge), x1_gaugeSourcePath, 49);
     _InitGauge(pGauge);
     return pGauge;
 }
 
-void DisposeRgGauge(RgGauge *pGauge) {
+void x1_DisposeRgGauge(RgGauge *pGauge) {
     if (pGauge == 0) {
-        assert_prog(gaugeAssertGaugeNotNil, gaugeSourcePath, 57);
+        x1_assert_prog(x1_gaugeAssertGaugeNotNil, x1_gaugeSourcePath, 57);
     }
     _DestructGauge(pGauge);
-    RgHeapFree(InstanceOfRgHeap(), pGauge, gaugeSourcePath, 59);
+    x1_RgHeapFree(x1_InstanceOfRgHeap(), pGauge, x1_gaugeSourcePath, 59);
 }
 
 /* Sets the target value; the first call also sets the current and maximum values. */
-void RgGaugeSetValue(RgGauge *pGauge, float value) {
+void x1_RgGaugeSetValue(RgGauge *pGauge, float value) {
     if (pGauge == 0) {
-        assert_prog(gaugeAssertGaugeNotNil, gaugeSourcePath, 69);
+        x1_assert_prog(x1_gaugeAssertGaugeNotNil, x1_gaugeSourcePath, 69);
     }
     pGauge->targetValue = value;
     if (pGauge->initialized == 0) {
@@ -65,43 +65,43 @@ void RgGaugeSetValue(RgGauge *pGauge, float value) {
     }
 }
 
-void RgGaugeSetActivity(RgGauge *pGauge, int active) {
+void x1_RgGaugeSetActivity(RgGauge *pGauge, int active) {
     if (pGauge == 0) {
-        assert_prog(gaugeAssertGaugeNotNil, gaugeSourcePath, 83);
+        x1_assert_prog(x1_gaugeAssertGaugeNotNil, x1_gaugeSourcePath, 83);
     }
     pGauge->active = active;
 }
 
-float RgGaugeGetValue(RgGauge *pGauge) {
+float x1_RgGaugeGetValue(RgGauge *pGauge) {
     if (pGauge == 0) {
-        assert_prog(gaugeAssertGaugeNotNil, gaugeSourcePath, 94);
+        x1_assert_prog(x1_gaugeAssertGaugeNotNil, x1_gaugeSourcePath, 94);
     }
     return pGauge->currentValue;
 }
 
-float RgGaugeGetMax(RgGauge *pGauge) {
+float x1_RgGaugeGetMax(RgGauge *pGauge) {
     if (pGauge == 0) {
-        assert_prog(gaugeAssertGaugeNotNil, gaugeSourcePath, 102);
+        x1_assert_prog(x1_gaugeAssertGaugeNotNil, x1_gaugeSourcePath, 102);
     }
     return pGauge->maxValue;
 }
 
-RgGaugeDisp *RgGaugeGetDisp(RgGauge *pGauge) {
+RgGaugeDisp *x1_RgGaugeGetDisp(RgGauge *pGauge) {
     if (pGauge == 0) {
-        assert_prog(gaugeAssertGaugeNotNil, gaugeSourcePath, 110);
+        x1_assert_prog(x1_gaugeAssertGaugeNotNil, x1_gaugeSourcePath, 110);
     }
     return pGauge->disp;
 }
 
 /* Moves the current value toward the target by changeSpeed times deltaTime, without passing the target. Does nothing
  * while inactive. */
-void RgGaugePassTime(RgGauge *pGauge, float deltaTime) {
+void x1_RgGaugePassTime(RgGauge *pGauge, float deltaTime) {
     float diff;
     float direction;
     int sign;
 
     if (pGauge == 0) {
-        assert_prog(gaugeAssertGaugeNotNil, gaugeSourcePath, 123);
+        x1_assert_prog(x1_gaugeAssertGaugeNotNil, x1_gaugeSourcePath, 123);
     }
     if (pGauge->active == 0) {
         return;
@@ -128,16 +128,16 @@ void RgGaugePassTime(RgGauge *pGauge, float deltaTime) {
 }
 
 /* Updates the gauge display with the current and maximum values and draws it, while active. */
-void RgGaugeDraw(RgGauge *pGauge, XrgPaint2D *pPaint) {
+void x1_RgGaugeDraw(RgGauge *pGauge, XrgPaint2D *pPaint) {
     if (pGauge == 0) {
-        assert_prog(gaugeAssertGaugeNotNil, gaugeSourcePath, 143);
+        x1_assert_prog(x1_gaugeAssertGaugeNotNil, x1_gaugeSourcePath, 143);
     }
     if (pPaint == 0) {
-        assert_prog(gaugeAssertPaintNotNil, gaugeSourcePath, 144);
+        x1_assert_prog(x1_gaugeAssertPaintNotNil, x1_gaugeSourcePath, 144);
     }
     if (pGauge->active == 0) {
         return;
     }
-    RgGaugeDispSetValue(pGauge->disp, pGauge->currentValue, pGauge->maxValue);
-    RgGaugeDispDraw(pGauge->disp, pPaint);
+    x1_RgGaugeDispSetValue(pGauge->disp, pGauge->currentValue, pGauge->maxValue);
+    x1_RgGaugeDispDraw(pGauge->disp, pPaint);
 }

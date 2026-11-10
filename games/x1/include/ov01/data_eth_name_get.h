@@ -7,7 +7,7 @@
  * dataEthNameGet prints an error and returns 0 for an id <= 0.
  * dataStatNameGet returns 0 unless statType < 9, although its table holds
  * only eight entries (statType 8 reads past it, as the original does). */
-const char **dataEthNameGet(int ethId);
-const char **dataStatNameGet(int statType, int index);
+const char **x1_dataEthNameGet(int ethId);
+const char **x1_dataStatNameGet(int statType, int index);
 
 #endif

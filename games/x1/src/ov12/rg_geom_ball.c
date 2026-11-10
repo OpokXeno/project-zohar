@@ -11,62 +11,62 @@
 #include "ov12/xrg_rand_int.h"
 
 /* Assert message and source path for the assert_prog calls in this file. */
-const char geomBallAssertBallNotNil[16] = "pBall != NIL";
+const char x1_geomBallAssertBallNotNil[16] = "pBall != NIL";
 
 /* A ball whose squared motion this frame is below this is treated as at rest
  * by RgGeomBallCheckBall. */
 #define RG_GEOM_BALL_MIN_MOTION_SQ 0.005f
 
-const char geomBallSourcePath[24] = "../rg_geom_ball.euc.c";
+const char x1_geomBallSourcePath[24] = "../rg_geom_ball.euc.c";
 
 /* Initializes the point part, sets the ball geom type and pass-time method,
  * and stores the radius. */
-void InitRgGeomBall(RgGeomBall *pBall, float radius, float weight) {
+void x1_InitRgGeomBall(RgGeomBall *pBall, float radius, float weight) {
     if (pBall == 0) {
-        assert_prog(geomBallAssertBallNotNil, geomBallSourcePath, 20);
+        x1_assert_prog(x1_geomBallAssertBallNotNil, x1_geomBallSourcePath, 20);
     }
-    InitRgGeomPoint(&pBall->point, weight);
-    RgGeomSetType(&pBall->point.geom, RG_GEOM_TYPE_BALL);
-    RgGeomSetPassTimeMeshod(&pBall->point.geom, (RgGeomPassTimeMethod)RgGeomBallPassTime);
+    x1_InitRgGeomPoint(&pBall->point, weight);
+    x1_RgGeomSetType(&pBall->point.geom, RG_GEOM_TYPE_BALL);
+    x1_RgGeomSetPassTimeMeshod(&pBall->point.geom, (RgGeomPassTimeMethod)x1_RgGeomBallPassTime);
     pBall->radius = radius;
 }
 
 /* Allocates a ball from the heap and initializes it. */
-RgGeomBall *CreateRgGeomBall(float radius, float weight) {
+RgGeomBall *x1_CreateRgGeomBall(float radius, float weight) {
     RgGeomBall *pBall;
 
-    pBall = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgGeomBall), geomBallSourcePath, 32);
+    pBall = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), sizeof(RgGeomBall), x1_geomBallSourcePath, 32);
     if (pBall == 0) {
-        assert_prog(geomBallAssertBallNotNil, geomBallSourcePath, 33);
+        x1_assert_prog(x1_geomBallAssertBallNotNil, x1_geomBallSourcePath, 33);
     }
-    InitRgGeomBall(pBall, radius, weight);
+    x1_InitRgGeomBall(pBall, radius, weight);
     return pBall;
 }
 
-void RgGeomBallSetRadius(RgGeomBall *pBall, float radius) {
+void x1_RgGeomBallSetRadius(RgGeomBall *pBall, float radius) {
     if (pBall == 0) {
-        assert_prog(geomBallAssertBallNotNil, geomBallSourcePath, 44);
+        x1_assert_prog(x1_geomBallAssertBallNotNil, x1_geomBallSourcePath, 44);
     }
     pBall->radius = radius;
 }
 
-float RgGeomBallGetRadius(RgGeomBall *pBall) {
+float x1_RgGeomBallGetRadius(RgGeomBall *pBall) {
     if (pBall == 0) {
-        assert_prog(geomBallAssertBallNotNil, geomBallSourcePath, 53);
+        x1_assert_prog(x1_geomBallAssertBallNotNil, x1_geomBallSourcePath, 53);
     }
     return pBall->radius;
 }
 
-void RgGeomBallPassTime(RgGeomBall *pBall, float deltaTime) {
+void x1_RgGeomBallPassTime(RgGeomBall *pBall, float deltaTime) {
     if (pBall == 0) {
-        assert_prog(geomBallAssertBallNotNil, geomBallSourcePath, 61);
+        x1_assert_prog(x1_geomBallAssertBallNotNil, x1_geomBallSourcePath, 61);
     }
-    RgGeomPointPassTime(&pBall->point, deltaTime);
+    x1_RgGeomPointPassTime(&pBall->point, deltaTime);
 }
 
 /* Swept test for two moving balls over this frame. Fills the contact points
  * and penetration vector and returns 1 when the balls overlap. */
-int RgGeomBallCheckBall(RgGeomBall *ball1, RgGeomBall *ball2, RgGeomBallContact *contact) {
+int x1_RgGeomBallCheckBall(RgGeomBall *ball1, RgGeomBall *ball2, RgGeomBallContact *contact) {
     RgVector motionNormal;
     RgVector motion1;
     RgVector motion2;
@@ -193,7 +193,7 @@ int RgGeomBallCheckBall(RgGeomBall *ball1, RgGeomBall *ball2, RgGeomBallContact 
                              :
                              : "r"(contact->penetration), "r"(motion1)
                              : "memory");
-        contact->distance = XrgLengthVector(motion1);
+        contact->distance = x1_XrgLengthVector(motion1);
     } else if (RG_GEOM_BALL_MIN_MOTION_SQ <= speedSq1) {
         /* Only ball 1 moves: project ball 2's position onto its path. */
         RgVector closest;
@@ -236,7 +236,7 @@ int RgGeomBallCheckBall(RgGeomBall *ball1, RgGeomBall *ball2, RgGeomBallContact 
                              :
                              : "r"(closest), "r"(ball2->point.position)
                              : "memory");
-        contact->distance = XrgLengthVector(closest);
+        contact->distance = x1_XrgLengthVector(closest);
         __asm__ __volatile__("lqc2 $vf31, 0(%1)\n\t"
                              "sqc2 $vf31, 0(%0)\n\t"
                              :
@@ -284,8 +284,8 @@ int RgGeomBallCheckBall(RgGeomBall *ball1, RgGeomBall *ball2, RgGeomBallContact 
                              :
                              : "r"(closest), "r"(ball1->point.position)
                              : "memory");
-        contact->distance = XrgLengthVector(closest);
-        XrgNegateVector(contact->penetration, closest);
+        contact->distance = x1_XrgLengthVector(closest);
+        x1_XrgNegateVector(contact->penetration, closest);
     } else {
         __asm__ __volatile__("lqc2 $vf31, 0(%1)\n\t"
                              "sqc2 $vf31, 0(%0)\n\t"
@@ -302,7 +302,7 @@ int RgGeomBallCheckBall(RgGeomBall *ball1, RgGeomBall *ball2, RgGeomBallContact 
                              :
                              : "r"(contact->penetration), "r"(startOffset)
                              : "memory");
-        contact->distance = XrgLengthVector(startOffset);
+        contact->distance = x1_XrgLengthVector(startOffset);
     }
 
     /* Overlap of the two radii at the contact distance; the penetration vector
@@ -310,7 +310,7 @@ int RgGeomBallCheckBall(RgGeomBall *ball1, RgGeomBall *ball2, RgGeomBallContact 
     overlap = ball1->radius + ball2->radius - contact->distance;
     if (0.0f < overlap) {
         float *penetration = contact->penetration;
-        XrgNormalizeVector(motion1, penetration);
+        x1_XrgNormalizeVector(motion1, penetration);
         penetration[0] = motion1[0] * overlap;
         penetration[1] = motion1[1] * overlap;
         penetration[2] = motion1[2] * overlap;
@@ -322,7 +322,7 @@ int RgGeomBallCheckBall(RgGeomBall *ball1, RgGeomBall *ball2, RgGeomBallContact 
 
 /* Static distance test between two balls. On overlap, stores the penetration
  * vector and the contact positions and returns 1. */
-int RgGeomBallCheckBallDist(RgGeomBall *ball1, RgGeomBall *ball2, RgGeomBallContact *contact) {
+int x1_RgGeomBallCheckBallDist(RgGeomBall *ball1, RgGeomBall *ball2, RgGeomBallContact *contact) {
     RgVector direction;
     float radius_sum;
     float penetration;
@@ -338,7 +338,7 @@ int RgGeomBallCheckBallDist(RgGeomBall *ball1, RgGeomBall *ball2, RgGeomBallCont
                          : "r"(ball1->point.position), "r"(ball2->point.position), "r"(direction)
                          : "memory");
     {
-        float distance = XrgNormalizeVector(direction, direction);
+        float distance = x1_XrgNormalizeVector(direction, direction);
 
         radius_sum = ball1->radius + ball2->radius;
         if (distance < radius_sum) {

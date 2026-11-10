@@ -6,6 +6,6 @@
 /* Functions and data used by other translation units. */
 /* Base of the loaded skill table used by this translation unit. */
 typedef struct MenuSkillData MenuSkillData;
-extern MenuSkillData *SkillDataBuf;
+extern MenuSkillData *x1_SkillDataBuf;
 
 #endif /* INCLUDE_MAIN_MENU_SKILL_H */

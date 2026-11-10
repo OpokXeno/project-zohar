@@ -15,7 +15,7 @@ extern int sceGsResetGraph(int interlace, int omode, int ffmode, int errorjump);
  * (include/shared.h). This links every element into the scheduler's free
  * list and returns the address right after the pool.
  */
-void *xglTaskInitial(void *manager, int capacity, int flags) {
+void *x1_xglTaskInitial(void *manager, int capacity, int flags) {
     XglTaskScheduler *scheduler;
     XglTaskPrefix *task;
     XglTaskPrefix *next;
@@ -51,7 +51,7 @@ void *xglTaskInitial(void *manager, int capacity, int flags) {
  * Takes a task from the free list and links it before `entry`, or makes it the only
  * active task when `entry` is 0.  Returns the task, or 0 when none is free.
  */
-XglTaskPrefix *xglTaskEntryPrev(XglTaskScheduler *scheduler, int (*callback)(XglTaskPrefix *task),
+XglTaskPrefix *x1_xglTaskEntryPrev(XglTaskScheduler *scheduler, int (*callback)(XglTaskPrefix *task),
                                 XglTaskPrefix *entry) {
     XglTaskPrefix *task;
     XglTaskPrefix *previous;
@@ -85,7 +85,7 @@ XglTaskPrefix *xglTaskEntryPrev(XglTaskScheduler *scheduler, int (*callback)(Xgl
  * Takes a task from the free list and links it after `entry`, or makes it the only
  * active task when `entry` is 0.  Returns the task, or 0 when none is free.
  */
-XglTaskPrefix *xglTaskEntryNext(XglTaskScheduler *scheduler, int (*callback)(XglTaskPrefix *task),
+XglTaskPrefix *x1_xglTaskEntryNext(XglTaskScheduler *scheduler, int (*callback)(XglTaskPrefix *task),
                                 XglTaskPrefix *entry) {
     XglTaskPrefix *task;
     XglTaskPrefix *next;
@@ -116,7 +116,7 @@ XglTaskPrefix *xglTaskEntryNext(XglTaskScheduler *scheduler, int (*callback)(Xgl
 }
 
 /* Unlinks `task` from its scheduler's active list and returns it to the free list. */
-int xglTaskRemove(XglTaskPrefix *task) {
+int x1_xglTaskRemove(XglTaskPrefix *task) {
     XglTaskScheduler *scheduler = task->scheduler;
     XglTaskPrefix *free_task;
 
@@ -146,8 +146,8 @@ int xglTaskRemove(XglTaskPrefix *task) {
  * task is visited on the next execution pass.  A different task that has not
  * yet been visited can be removed later in the same pass.
  */
-int xglTaskWaitRemove(XglTaskPrefix *task) {
-    task->callback = xglTaskRemove;
+int x1_xglTaskWaitRemove(XglTaskPrefix *task) {
+    task->callback = x1_xglTaskRemove;
     return 0;
 }
 
@@ -155,7 +155,7 @@ int xglTaskWaitRemove(XglTaskPrefix *task) {
  * next_to_visit is the cursor the scheduler advances during callbacks, rather
  * than the task whose callback is currently running.
  */
-void xglTaskExecute(XglTaskScheduler *scheduler) {
+void x1_xglTaskExecute(XglTaskScheduler *scheduler) {
     XglTaskPrefix *task;
 
     if (scheduler != 0) {

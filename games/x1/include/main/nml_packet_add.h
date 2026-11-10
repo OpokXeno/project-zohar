@@ -25,9 +25,9 @@ typedef union GsTag {
 } GsTag;
 
 /* RssdWork storage is defined by main/tu107; its layout is owned by main/tu110. */
-extern RssdWorkFlags RssdWork;
+extern RssdWorkFlags x1_RssdWork;
 
-extern const char nmlEmptyName[4];
+extern const char x1_nmlEmptyName[4];
 
 /* GIF tag words: EOP flag, one register per loop, register A+D. */
 #define NML_GIF_EOP 0x8000
@@ -142,15 +142,15 @@ enum NmlMicrocode {
     NML_UCODE_DROP = 7     /* NewVu1DropGsKick */
 };
 
-void nmlPacketAddGsScissor(u64 scissor);
+void x1_nmlPacketAddGsScissor(u64 scissor);
 
 /* Functions and data used by other translation units. */
-void nmlPacketGsInit(void);
-void nmlPacketAddGsFlush(void);
-void nmlPacketAddGsFrame(int frame_base, int frame_mask);
-void nmlPacketAddGsFlushWide(void);
-void nmlPacketAddGsFrame1(int frame_base, int frame_mask);
-void *nmlPacketSetAttributeData16N(const void *data, int count);
-void nmlPacketSetCurrent(void);
+void x1_nmlPacketGsInit(void);
+void x1_nmlPacketAddGsFlush(void);
+void x1_nmlPacketAddGsFrame(int frame_base, int frame_mask);
+void x1_nmlPacketAddGsFlushWide(void);
+void x1_nmlPacketAddGsFrame1(int frame_base, int frame_mask);
+void *x1_nmlPacketSetAttributeData16N(const void *data, int count);
+void x1_nmlPacketSetCurrent(void);
 
 #endif /* INCLUDE_MAIN_NML_PACKET_ADD_H */

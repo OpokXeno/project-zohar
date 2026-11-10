@@ -11,54 +11,54 @@
 struct RgWeapon;
 
 /* Functions and data used by other translation units. */
-RgStatus *CreateRgRobot(void);
-void DisposeRgRobot(RgStatus *pRobot);
-void RgRobotPassTime(RgStatus *pRobot, float deltaTime);
-void RgRobotDisp(RgStatus *pRobot);
-void RgRobotSetSpec(RgStatus *pRobot, RgRobotSpec *spec);
-void RgRobotSetGeom(RgStatus *pRobot, RgGeomPoint *geometry);
-void RgRobotSetEyeGeom(RgStatus *pRobot, RgGeomPoint *eyeGeometry);
-void RgRobotSetAdvanceGeom(RgStatus *pRobot, RgGeomPoint *advanceGeometry);
-void RgRobotSetSoundDriver(RgStatus *pRobot, XrgSound *sound);
-void RgRobotSetActor(RgStatus *pRobot, XrgActorEssence *actor);
-void RgRobotSetTarget(RgStatus *pRobot, RgGeomPoint *target);
-void RgRobotSetRgDrawView(RgStatus *pRobot, RgDrawView *view);
-void RgRobotSetMotSmooth(RgStatus *pRobot, int motSmooth);
-void RgRobotSetConfuse(RgStatus *pRobot, float confuse);
+RgStatus *x1_CreateRgRobot(void);
+void x1_DisposeRgRobot(RgStatus *pRobot);
+void x1_RgRobotPassTime(RgStatus *pRobot, float deltaTime);
+void x1_RgRobotDisp(RgStatus *pRobot);
+void x1_RgRobotSetSpec(RgStatus *pRobot, RgRobotSpec *spec);
+void x1_RgRobotSetGeom(RgStatus *pRobot, RgGeomPoint *geometry);
+void x1_RgRobotSetEyeGeom(RgStatus *pRobot, RgGeomPoint *eyeGeometry);
+void x1_RgRobotSetAdvanceGeom(RgStatus *pRobot, RgGeomPoint *advanceGeometry);
+void x1_RgRobotSetSoundDriver(RgStatus *pRobot, XrgSound *sound);
+void x1_RgRobotSetActor(RgStatus *pRobot, XrgActorEssence *x1_actor);
+void x1_RgRobotSetTarget(RgStatus *pRobot, RgGeomPoint *target);
+void x1_RgRobotSetRgDrawView(RgStatus *pRobot, RgDrawView *view);
+void x1_RgRobotSetMotSmooth(RgStatus *pRobot, int motSmooth);
+void x1_RgRobotSetConfuse(RgStatus *pRobot, float confuse);
 
-void RgRobotSetWeapon(RgStatus *pRobot, int eSide, struct RgWeapon *weapon);
+void x1_RgRobotSetWeapon(RgStatus *pRobot, int eSide, struct RgWeapon *weapon);
 
-void RgRobotSetSpareWeapon(RgStatus *pRobot, int eSide, struct RgWeapon *weapon);
+void x1_RgRobotSetSpareWeapon(RgStatus *pRobot, int eSide, struct RgWeapon *weapon);
 
-RgGeomPoint *RgRobotGetGeom(RgStatus *pRobot);
-struct RgWeapon *RgRobotGetWeapon(RgStatus *pRobot, unsigned int eSide);
-RgGeomPoint *RgRobotGetTarget(RgStatus *pRobot);
-int RgRobotIsDead(RgStatus *pRobot);
-float RgRobotGetLife(RgStatus *pRobot);
-float RgRobotGetLifeMax(RgStatus *pRobot);
-XrgActor *RgRobotGetActor(RgStatus *pRobot);
-int RgRobotGetCharID(RgStatus *pRobot);
-int RgRobotIsInvalidAttack(RgStatus *pRobot, RgVector direction);
-float RgRobotGetDashTime(RgStatus *pRobot);
-RgRobotSpec *RgRobotGetSpec(RgStatus *pRobot);
-int RgRobotIsConfused(RgStatus *pRobot);
-int RgRobotIsAcceptedCommand(RgStatus *pRobot, int command);
-unsigned int RgRobotGetStatusFlags(RgStatus *pRobot);
-void RgRobotAccelarate(RgStatus *pRobot, RgVector velocity);
-void RgRobotAccelarateRotate(RgStatus *pRobot, float rotate);
-void RgRobotShot(RgStatus *pRobot, unsigned int eType);
-void RgRobotTargetting(RgStatus *pRobot);
-void RgRobotBreak(RgStatus *pRobot);
-void RgRobotDash(RgStatus *pRobot, RgVector direction);
-void RgRobotDashContinue(RgStatus *pRobot);
-void RgRobotGiveDamage(RgStatus *pRobot, RgVector direction, int damageType, float damage);
-void RgRobotGiveWeakDamage(RgStatus *pRobot, RgVector direction, float damage, float threshold, float windowSeed,
+RgGeomPoint *x1_RgRobotGetGeom(RgStatus *pRobot);
+struct RgWeapon *x1_RgRobotGetWeapon(RgStatus *pRobot, unsigned int eSide);
+RgGeomPoint *x1_RgRobotGetTarget(RgStatus *pRobot);
+int x1_RgRobotIsDead(RgStatus *pRobot);
+float x1_RgRobotGetLife(RgStatus *pRobot);
+float x1_RgRobotGetLifeMax(RgStatus *pRobot);
+XrgActor *x1_RgRobotGetActor(RgStatus *pRobot);
+int x1_RgRobotGetCharID(RgStatus *pRobot);
+int x1_RgRobotIsInvalidAttack(RgStatus *pRobot, RgVector direction);
+float x1_RgRobotGetDashTime(RgStatus *pRobot);
+RgRobotSpec *x1_RgRobotGetSpec(RgStatus *pRobot);
+int x1_RgRobotIsConfused(RgStatus *pRobot);
+int x1_RgRobotIsAcceptedCommand(RgStatus *pRobot, int command);
+unsigned int x1_RgRobotGetStatusFlags(RgStatus *pRobot);
+void x1_RgRobotAccelarate(RgStatus *pRobot, RgVector velocity);
+void x1_RgRobotAccelarateRotate(RgStatus *pRobot, float rotate);
+void x1_RgRobotShot(RgStatus *pRobot, unsigned int eType);
+void x1_RgRobotTargetting(RgStatus *pRobot);
+void x1_RgRobotBreak(RgStatus *pRobot);
+void x1_RgRobotDash(RgStatus *pRobot, RgVector direction);
+void x1_RgRobotDashContinue(RgStatus *pRobot);
+void x1_RgRobotGiveDamage(RgStatus *pRobot, RgVector direction, int damageType, float damage);
+void x1_RgRobotGiveWeakDamage(RgStatus *pRobot, RgVector direction, float damage, float threshold, float windowSeed,
                            float weakHitMotion, float weakHitPower);
-void RgRobotHitByBody(RgStatus *pRobot, RgVector direction, RgVector position, float damage, float scale);
-void RgRobotDropWeapon(RgStatus *pRobot, unsigned int eType);
-void RgRobotHitWeaponAttack(RgStatus *pRobot, int param);
-void RgRobotInvalidAttack(RgStatus *pRobot, RgVector direction, float scale);
-void RgRobotHitBG(RgStatus *pRobot, RgVector direction);
-void RgRobotNearBG(RgStatus *pRobot, RgVector direction);
+void x1_RgRobotHitByBody(RgStatus *pRobot, RgVector direction, RgVector position, float damage, float scale);
+void x1_RgRobotDropWeapon(RgStatus *pRobot, unsigned int eType);
+void x1_RgRobotHitWeaponAttack(RgStatus *pRobot, int param);
+void x1_RgRobotInvalidAttack(RgStatus *pRobot, RgVector direction, float scale);
+void x1_RgRobotHitBG(RgStatus *pRobot, RgVector direction);
+void x1_RgRobotNearBG(RgStatus *pRobot, RgVector direction);
 
 #endif /* INCLUDE_OV12_RG_ROBOT_H */

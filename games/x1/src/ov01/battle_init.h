@@ -163,9 +163,9 @@ struct CursorCommand {
 };
 
 /* from src/math/ov01/w3-00a0f900-curcmdset/curCmdSet.c (unit math-ov01-w3-00a0f900, function curCmdSet @ 0x00a0f900) */
-void curCmdSet(CursorObject *cursor, const CursorCommand *command);
+void x1_curCmdSet(CursorObject *x1_cursor, const CursorCommand *command);
 
 /* from src/math/ov01/w3-00a0f900-curcmdset/private.h (unit math-ov01-w3-00a0f900, function curCmdSet @ 0x00a0f900) */
-extern CursorCommand *objCmdTailGet(CursorObject *cursor);
+extern CursorCommand *x1_objCmdTailGet(CursorObject *x1_cursor);
 
 #endif /* SRC_OV01_BATTLE_INIT_H */

@@ -18,8 +18,8 @@
 #include "main/xgl_thread.h"
 
 #define hdd_mkdir_status_format fileLineFormat
-#define PAD_U64_AT(byte_offset) PadData.doublewords[(byte_offset) / sizeof(u64)]
-#define PAD_U16_AT(byte_offset) PadData.halfwords[(byte_offset) / sizeof(u16)]
+#define PAD_U64_AT(byte_offset) x1_PadData.doublewords[(byte_offset) / sizeof(u64)]
+#define PAD_U16_AT(byte_offset) x1_PadData.halfwords[(byte_offset) / sizeof(u16)]
 #define SCE_CST_ATTR 0x0002
 #define SCE_STAT_ATTRIBUTE_WORD 1
 
@@ -191,7 +191,7 @@ enum YajimaMenuAction {
 /* Leaf rows encode the action ID in the menu next-node slot. */
 #define XGL_MENU_ACTION(id) ((XglMenuNode *)(id))
 
-#define SAVE_FLAGS (((SaveDataDebug *)SaveData)->flags)
+#define SAVE_FLAGS (((SaveDataDebug *)x1_SaveData)->flags)
 
 /* JP: エンセフェロン
  * EN: Encephalon */
@@ -403,7 +403,7 @@ typedef struct TyaUmlDispParamTestView {
     short y;
     short width;
     short height;
-    long depth;
+    x1_s64 depth;
     short scroll_x;
     short scroll_y;
     unsigned char unmodeled_1c[8];
@@ -418,7 +418,7 @@ typedef struct TyaUmlDispParamTestView {
 typedef struct UmlDatabaseParam {
     TyaUmlDispParamTestView disp;
     unsigned char *work[4];
-    short cursor;
+    short x1_cursor;
     unsigned char unmodeled_52[6];
     short total;
     short index;
@@ -452,7 +452,7 @@ typedef struct UmlDispRect {
     short y;
     short width;
     short height;
-    long depth;
+    x1_s64 depth;
 } UmlDispRect;
 
 /* Request records copied by the original memory-card and HDD queues. */
@@ -500,16 +500,16 @@ static const char hdd_zone_free_format[];
 static char hdd_1024_directory_name[];
 static const char hdd_chstat_failure_format[];
 static char hdd_dummy_folder_name[];
-extern char hddFormatLabel[8];
-extern const char shutdownLabel[16];
-extern const char hddFullLabel[16];
-extern const char save1024Label[16];
-extern const char dummyFolderLabel[16];
-extern const char commonFullLabel[16];
-extern const char makeYourSavesLabel[16];
-extern const char port1Label[16];
-extern const char port2Label[16];
-extern char hddText[8];
+extern char x1_hddFormatLabel[8];
+extern const char x1_shutdownLabel[16];
+extern const char x1_hddFullLabel[16];
+extern const char x1_save1024Label[16];
+extern const char x1_dummyFolderLabel[16];
+extern const char x1_commonFullLabel[16];
+extern const char x1_makeYourSavesLabel[16];
+extern const char x1_port1Label[16];
+extern const char x1_port2Label[16];
+extern char x1_hddText[8];
 static HddTestMenuEntry hdd_test_menu[];
 static const char hdd_status_format[];
 static const char hdd_status_error_format[];
@@ -532,13 +532,13 @@ static char fileLineFormat[];
  * +40 and halfwords at +42 and +44, which no field view of the shared header
  * covers.
  */
-extern PadDataRawView PadData;
+extern PadDataRawView x1_PadData;
 
-extern const char xtxListPathFormat[];
-extern const char xtxReadFormat[];
-extern const char xtxFilePathFormat[];
-extern const char xtxTbwFormat[];
-extern const char xtxEntryFormat[];
+extern const char x1_xtxListPathFormat[];
+extern const char x1_xtxReadFormat[];
+extern const char x1_xtxFilePathFormat[];
+extern const char x1_xtxTbwFormat[];
+extern const char x1_xtxEntryFormat[];
 static unsigned char TestEnv_0_0036A030[];
 static TestLineVertex TestEnv_34[];
 static const char zoneStatusFormat[];
@@ -553,138 +553,138 @@ static const char specifyFileNameText[];
 static const char xtxFinishedText[];
 static char selectText[];
 static const char clockDateTimeFormat[];
-extern const char databaseLabel[16];
-extern const char xtxDecodeLabel[16];
-const char movieLabel[];
-const char memcardLabel[];
-const char umlDispLabel[];
-const char fontLabel[];
-const char hddLabel[];
+extern const char x1_databaseLabel[16];
+extern const char x1_xtxDecodeLabel[16];
+const char x1_movieLabel[];
+const char x1_memcardLabel[];
+const char x1_umlDispLabel[];
+const char x1_fontLabel[];
+const char x1_hddLabel[];
 static XglMenuRow i1_52[];
-extern const char nisuiFontPath[];
-extern const char scenarioTextPath[];
-extern const char nisuiHostPath[];
-extern char fontTestWidthFormat[];
-extern char fontTestSpacingControl[];
-extern const char fontTestEffectControl[];
-extern const char characterSizeFormat[];
-extern const char smallCharacterTestText[];
-extern const char test000Text[];
-extern const char test001Text[];
-extern const char hesitationText[];
-extern const char umlDispFormat[];
-extern const char umnHeaderPath[];
-extern const char umnRecordFormat[];
-extern const char fileSelectFormat[];
-extern const char scrollPositionFormat[];
-extern char umlBitsFormat[];
-extern char umnModeSoundName[];
-extern char databaseIndexFormat[];
-extern const char moviePlaybackHelpText[];
-extern const char movieFilePathFormat[];
-extern const char movie3050C1_9Name[16];
-extern const char prologueMovieName[16];
-extern const char movie3058DName[8];
-extern const char movie3058BName[8];
-extern const char movie3058AName[8];
-extern const char movie3056CName[8];
-extern const char movie3056BName[8];
-extern const char movie3056AName[8];
-extern const char movie3055_1Name[8];
-extern const char movie3054B2Name[8];
-extern const char movie3052Name[8];
-extern const char movie3050C2Name[8];
-extern const char movie3048Name[8];
-extern const char movie3047DName[8];
-extern const char movie3047CName[8];
-extern const char movie3047BName[8];
-extern const char movie3046BName[8];
-extern const char movie3046AName[8];
-extern const char movie3045Name[8];
-extern const char movie3042Name[8];
-extern const char movie3040Name[8];
-extern const char movie3039CName[8];
-extern const char movie3039B_1Name[8];
-extern const char movie3039AName[8];
-extern const char movie3037Name[8];
-extern const char movie3036IName[8];
-extern const char movie3035Name[8];
-extern const char movie3028BName[8];
-extern const char movie3027_1Name[8];
-extern const char movie3026AName[8];
-extern const char movie3022Name[8];
-extern const char movie3021_1Name[8];
-extern const char movie3020Name[8];
-extern const char movie3017_1Name[8];
-extern const char movie3016_1Name[8];
-extern const char movie3015Name[8];
-extern const char movie3014_1Name[8];
-extern const char movie3011Name[8];
-extern const char movie3010Name[8];
-extern const char movie3009DName[8];
-extern const char movie3008BName[8];
-extern const char movie3008AName[8];
-extern const char movie3007Name[8];
-extern const char movie3003EName[8];
-extern const char movie3003AName[8];
-extern const char movie3000Name[8];
-extern const char movie2064_2Name[8];
-extern const char movie2064_1Name[8];
-extern const char movie2058AName[8];
-extern const char movie2057Name[8];
-extern const char movie2056AName[8];
-extern const char movie2055Name[8];
-extern const char movie2053Name[8];
-extern const char movie2051Name[8];
-extern const char movie2048Name[8];
-extern const char movie2046Name[8];
-extern const char movie2044AName[8];
-extern const char movie2034Name[8];
-extern const char movie2033BName[8];
-extern const char movie2033AName[8];
-extern const char movie2032Name[8];
-extern const char movie2031_2Name[8];
-extern const char movie2031_1Name[8];
-extern const char movie2018Name[8];
-extern const char movie2017Name[8];
-extern const char movie2015Name[8];
-extern const char movie2012BName[8];
-extern const char movie2010Name[8];
-extern const char movie2007C_2Name[8];
-extern const char movie2007C_1Name[8];
-extern const char movie2007BName[8];
-extern const char movie2007Name[8];
-extern const char movie2006_1Name[8];
-extern const char movie2004D_2Name[8];
-extern const char movie2004C_1Name[8];
-extern const char movie2002B_1Name[8];
-extern const char movie2001A_1Name[8];
-extern const char movie2000_1Name[8];
-extern const char movie1044BName[8];
-extern const char movie1043_1Name[8];
-extern const char movie1041_1Name[8];
-extern const char movie1040Name[8];
-extern const char movie1039BName[8];
-extern const char movie1039Name[8];
-extern const char resource1038BName[8];
-extern const char resource1035Name[8];
-extern const char resource1033Name[8];
-extern const char resource1032Name[8];
-extern const char resource1028Name[8];
-extern const char resource1022Name[8];
-extern const char resource1020AltName[8];
-extern const char resource1019AltName[8];
-extern const char resource1017Name[8];
-extern const char resource1011AltName[8];
-extern const char resource1010AltName[8];
-extern const char resource1008AltName[8];
-extern const char resource1006Name[8];
-extern const char resource1005Name[8];
-extern const char resource1004AltName[8];
-extern const char resource1003B2Name[8];
-extern const char resource10B01AltName[8];
-extern const char resource1001AltName[8];
-extern const char resource10OpName[8];
+extern const char x1_nisuiFontPath[];
+extern const char x1_scenarioTextPath[];
+extern const char x1_nisuiHostPath[];
+extern char x1_fontTestWidthFormat[];
+extern char x1_fontTestSpacingControl[];
+extern const char x1_fontTestEffectControl[];
+extern const char x1_characterSizeFormat[];
+extern const char x1_smallCharacterTestText[];
+extern const char x1_test000Text[];
+extern const char x1_test001Text[];
+extern const char x1_hesitationText[];
+extern const char x1_umlDispFormat[];
+extern const char x1_umnHeaderPath[];
+extern const char x1_umnRecordFormat[];
+extern const char x1_fileSelectFormat[];
+extern const char x1_scrollPositionFormat[];
+extern char x1_umlBitsFormat[];
+extern char x1_umnModeSoundName[];
+extern char x1_databaseIndexFormat[];
+extern const char x1_moviePlaybackHelpText[];
+extern const char x1_movieFilePathFormat[];
+extern const char x1_movie3050C1_9Name[16];
+extern const char x1_prologueMovieName[16];
+extern const char x1_movie3058DName[8];
+extern const char x1_movie3058BName[8];
+extern const char x1_movie3058AName[8];
+extern const char x1_movie3056CName[8];
+extern const char x1_movie3056BName[8];
+extern const char x1_movie3056AName[8];
+extern const char x1_movie3055_1Name[8];
+extern const char x1_movie3054B2Name[8];
+extern const char x1_movie3052Name[8];
+extern const char x1_movie3050C2Name[8];
+extern const char x1_movie3048Name[8];
+extern const char x1_movie3047DName[8];
+extern const char x1_movie3047CName[8];
+extern const char x1_movie3047BName[8];
+extern const char x1_movie3046BName[8];
+extern const char x1_movie3046AName[8];
+extern const char x1_movie3045Name[8];
+extern const char x1_movie3042Name[8];
+extern const char x1_movie3040Name[8];
+extern const char x1_movie3039CName[8];
+extern const char x1_movie3039B_1Name[8];
+extern const char x1_movie3039AName[8];
+extern const char x1_movie3037Name[8];
+extern const char x1_movie3036IName[8];
+extern const char x1_movie3035Name[8];
+extern const char x1_movie3028BName[8];
+extern const char x1_movie3027_1Name[8];
+extern const char x1_movie3026AName[8];
+extern const char x1_movie3022Name[8];
+extern const char x1_movie3021_1Name[8];
+extern const char x1_movie3020Name[8];
+extern const char x1_movie3017_1Name[8];
+extern const char x1_movie3016_1Name[8];
+extern const char x1_movie3015Name[8];
+extern const char x1_movie3014_1Name[8];
+extern const char x1_movie3011Name[8];
+extern const char x1_movie3010Name[8];
+extern const char x1_movie3009DName[8];
+extern const char x1_movie3008BName[8];
+extern const char x1_movie3008AName[8];
+extern const char x1_movie3007Name[8];
+extern const char x1_movie3003EName[8];
+extern const char x1_movie3003AName[8];
+extern const char x1_movie3000Name[8];
+extern const char x1_movie2064_2Name[8];
+extern const char x1_movie2064_1Name[8];
+extern const char x1_movie2058AName[8];
+extern const char x1_movie2057Name[8];
+extern const char x1_movie2056AName[8];
+extern const char x1_movie2055Name[8];
+extern const char x1_movie2053Name[8];
+extern const char x1_movie2051Name[8];
+extern const char x1_movie2048Name[8];
+extern const char x1_movie2046Name[8];
+extern const char x1_movie2044AName[8];
+extern const char x1_movie2034Name[8];
+extern const char x1_movie2033BName[8];
+extern const char x1_movie2033AName[8];
+extern const char x1_movie2032Name[8];
+extern const char x1_movie2031_2Name[8];
+extern const char x1_movie2031_1Name[8];
+extern const char x1_movie2018Name[8];
+extern const char x1_movie2017Name[8];
+extern const char x1_movie2015Name[8];
+extern const char x1_movie2012BName[8];
+extern const char x1_movie2010Name[8];
+extern const char x1_movie2007C_2Name[8];
+extern const char x1_movie2007C_1Name[8];
+extern const char x1_movie2007BName[8];
+extern const char x1_movie2007Name[8];
+extern const char x1_movie2006_1Name[8];
+extern const char x1_movie2004D_2Name[8];
+extern const char x1_movie2004C_1Name[8];
+extern const char x1_movie2002B_1Name[8];
+extern const char x1_movie2001A_1Name[8];
+extern const char x1_movie2000_1Name[8];
+extern const char x1_movie1044BName[8];
+extern const char x1_movie1043_1Name[8];
+extern const char x1_movie1041_1Name[8];
+extern const char x1_movie1040Name[8];
+extern const char x1_movie1039BName[8];
+extern const char x1_movie1039Name[8];
+extern const char x1_resource1038BName[8];
+extern const char x1_resource1035Name[8];
+extern const char x1_resource1033Name[8];
+extern const char x1_resource1032Name[8];
+extern const char x1_resource1028Name[8];
+extern const char x1_resource1022Name[8];
+extern const char x1_resource1020AltName[8];
+extern const char x1_resource1019AltName[8];
+extern const char x1_resource1017Name[8];
+extern const char x1_resource1011AltName[8];
+extern const char x1_resource1010AltName[8];
+extern const char x1_resource1008AltName[8];
+extern const char x1_resource1006Name[8];
+extern const char x1_resource1005Name[8];
+extern const char x1_resource1004AltName[8];
+extern const char x1_resource1003B2Name[8];
+extern const char x1_resource10B01AltName[8];
+extern const char x1_resource1001AltName[8];
+extern const char x1_resource10OpName[8];
 
 extern int printf(const char *format, ...);
 extern int sceFormat(char *device, const char *block_device, void *argument, int argument_size);
@@ -703,10 +703,10 @@ extern int sceMount(char *mount_point, const char *device, int flags, void *payl
 extern int sceUmount(const char *path);
 extern int sceMkdir(const char *path, int mode);
 extern int sceChstat(const char *path, void *status, unsigned int properties);
-extern void tyaMenuBgEntry(int, int);
-extern void tyaElevatorTask(int);
-extern void tyaDisplaySetting(int);
-extern void tyaDrawGauge(int);
+extern void x1_tyaMenuBgEntry(int, int);
+extern void x1_tyaElevatorTask(int);
+extern void x1_tyaDisplaySetting(int);
+extern void x1_tyaDrawGauge(int);
 static void HddTestFormat(void);
 static void HddTestShutdown(void);
 static void HddTestHddFull(void);
@@ -725,21 +725,21 @@ extern int sceRead(int descriptor, void *buffer, int bytes);
 extern void *memcpy(void *destination, const void *source, unsigned int size);
 extern int sceGsSyncPath(int mode, unsigned int timeout);
 
-extern void sceGsSetDefLoadImage(void *image, short address, short width, short psm, short x, short y, short w,
+extern void sceGsSetDefLoadImage(void *x1_image, short address, short width, short psm, short x, short y, short w,
                                  short h);
 
-extern int sceGsExecLoadImage(void *image, void *source);
+extern int sceGsExecLoadImage(void *x1_image, void *source);
 
-extern int sceGsSetDefStoreImage(void *image, short address, short width, short psm, short x, short y, short w,
+extern int sceGsSetDefStoreImage(void *x1_image, short address, short width, short psm, short x, short y, short w,
                                  short h);
 
-extern int sceGsExecStoreImage(void *image, void *destination);
+extern int sceGsExecStoreImage(void *x1_image, void *destination);
 extern void sceVif1PkAddDirectDataN(XglPacket *packet, const void *data, int count);
 
 extern int sceWrite(int descriptor, void *buffer, unsigned int size);
-extern void xglRenderClearDepth(void);
-extern void xglMenuOpen(int mode, YajimaMenuState *menu);
-extern void xglMenuDraw(void);
+extern void x1_xglRenderClearDepth(void);
+extern void x1_xglMenuOpen(int mode, YajimaMenuState *menu);
+extern void x1_xglMenuDraw(void);
 static void FontTest(void);
 static void UmlDispTest(void);
 static void MemcardTest(void);
@@ -748,79 +748,79 @@ static void XenoMovieCheck(void);
 static void HddTest(void);
 static void XtxDecode(void);
 static void FontTestSub(void);
-extern int xglFontLoad(int font, int mode);
-extern void xglFontDebugHex(int x, int y, int value, int digits);
+extern int x1_xglFontLoad(int font, int mode);
+extern void x1_xglFontDebugHex(int x, int y, int value, int x1_digits);
 extern void FlushCache(int mode);
 static void FontTestP0(void);
 static void FontTestP1(void);
 static void FontTestP2(void);
-extern void tyaUmlDispMain(TyaUmlDispParamTestView *param);
-extern void xglCdLoadOverlay(int overlay);
-extern void tyaUmlDispInit2(unsigned char *area);
-extern int WindowTexLoad(unsigned char *buffer, unsigned int request);
-extern void xglSoundLoadRequestSmd(const char *name, void *buffer);
-extern int tyaUmlDispParamReset(TyaUmlDispParamTestView *param, int mode);
-extern int tyaUmlDatabaseMain(UmlDatabaseParam *param);
-extern void GameResourceInit(int, int);
-extern int xglMcRequest(int port, int command, McRequestParam *param, int *result);
-extern int xglMcEasySave(const char *path, const void *buffer, int size);
+extern void x1_tyaUmlDispMain(TyaUmlDispParamTestView *param);
+extern void x1_xglCdLoadOverlay(int overlay);
+extern void x1_tyaUmlDispInit2(unsigned char *area);
+extern int x1_WindowTexLoad(unsigned char *buffer, unsigned int request);
+extern void x1_xglSoundLoadRequestSmd(const char *name, void *buffer);
+extern int x1_tyaUmlDispParamReset(TyaUmlDispParamTestView *param, int mode);
+extern int x1_tyaUmlDatabaseMain(UmlDatabaseParam *param);
+extern void x1_GameResourceInit(int, int);
+extern int x1_xglMcRequest(int port, int command, McRequestParam *param, int *result);
+extern int x1_xglMcEasySave(const char *path, const void *buffer, int size);
 
 extern int sceMcSync(int mode, int *command, int *result);
-extern int xglHddMcLoad(struct HddLoadRequest *request);
-const char nisuiFontPath[24] = "data\\yajima\\nisui.euc";
+extern int x1_xglHddMcLoad(struct HddLoadRequest *request);
+const char x1_nisuiFontPath[24] = "data\\yajima\\nisui.euc";
 
-const char scenarioTextPath[32] = "data\\yajima\\scenario.txt";
+const char x1_scenarioTextPath[32] = "data\\yajima\\scenario.txt";
 
-const char nisuiHostPath[16] = "host0:nisui.txt";
+const char x1_nisuiHostPath[16] = "host0:nisui.txt";
 
 /* JP: 縮小文字のテストっす拡大菩薩魔法嵐闘\n\n菩薩魔法嵐闘\n改行テスト
  * EN: Small character test; enlarge; bodhisattva, magic, storm, battle\n\nbodhisattva, magic, storm, battle\nLine break
  * test */
-const char smallCharacterTestText[80] =
+const char x1_smallCharacterTestText[80] =
     "\r\003\022\014\014\275\314\276\256\312\270\273\372\244\316\245\306\245\271\245\310\244\303\244\271\022  "
     "\263\310\302\347\022\014\014\312\356\273\247\313\342\313\241\315\362\306\256\022\n\n\312\356\273\247\313\342\313"
     "\241\315\362\306\256\n\262\376\271\324\245\306\245\271\245\310";
 
 /* JP: テスト（０）
  * EN: Test (0) */
-const char test000Text[24] = "\r\002\016\004\004\000\000\000\245\306\245\271\245\310\241\312\243\260\241\313";
+const char x1_test000Text[24] = "\r\002\016\004\004\000\000\000\245\306\245\271\245\310\241\312\243\260\241\313";
 
 /* JP: テスト（１）
  * EN: Test (1) */
-const char test001Text[16] = "\r\001\245\306\245\271\245\310\241\312\243\261\241\313";
+const char x1_test001Text[16] = "\r\001\245\306\245\271\245\310\241\312\243\261\241\313";
 
 /* JP: ええと──　ああ　マークⅡ㌢
  * EN: Um... ah... mark II, centi */
-const char hesitationText[32] =
+const char x1_hesitationText[32] =
     "\244\250\244\250\244\310\250\241\250\241\241\241\244\242\244\242\241\241\245\336\241\274\245\257\255\266\255\302";
 
 /* Text: {reset}{effect 2}{line height 12}{char width 8} */
-const char fontTestEffectControl[16] = "\013\r\002\025\002\001\014\025\002\002\010";
+const char x1_fontTestEffectControl[16] = "\013\r\002\025\002\001\014\025\002\002\010";
 
-const char characterSizeFormat[16] = "%3d:%04x\n";
+const char x1_characterSizeFormat[16] = "%3d:%04x\n";
 
-const char umlDispFormat[16] = "UMLDISP %4x";
+const char x1_umlDispFormat[16] = "UMLDISP %4x";
 
-const char umnHeaderPath[24] = "data\\umn\\header.lst";
+const char x1_umnHeaderPath[24] = "data\\umn\\header.lst";
 
-const char umnRecordFormat[16] = "%04d[%s][%s]\n";
+const char x1_umnRecordFormat[16] = "%04d[%s][%s]\n";
 
-const char fileSelectFormat[16] = "FILE SELECT\n%4d";
+const char x1_fileSelectFormat[16] = "FILE SELECT\n%4d";
 
-const char scrollPositionFormat[16] = "%4d,%4d,%3d,%6x";
+const char x1_scrollPositionFormat[16] = "%4d,%4d,%3d,%6x";
 
-const char databaseLabel[16] = "DATABASE";
+const char x1_databaseLabel[16] = "DATABASE";
 
-const char movie3050C1_9Name[16] = "3050C1_9";
+const char x1_movie3050C1_9Name[16] = "3050C1_9";
 
-const char prologueMovieName[16] = "prologue";
+const char x1_prologueMovieName[16] = "prologue";
 
 /* JP:
  * ムービープレーヤー\n\n\n%s\n\n上下で選択。\n\n○ボタンを押すと黒画面で待機します。\n\nその状態でさらに○ボタンで再生開始。\n\n再生中はゲーム中と同じ操作が可能。\n\n再生が終了するとまた黒画面で待機。\n\nそこで○ボタンを押すとこの画面に戻ります。
  * EN: Movie player\n\n\n%s\n\nUse up/down to select.\n\nPress the circle button to wait on a black screen.\n\nPress the
  * circle button again to start playback.\n\nThe usual in-game controls are available during playback.\n\nAfter playback
  * ends, wait on a black screen again.\n\nPress the circle button there to return to this screen. */
-const char moviePlaybackHelpText[240] =
+const char x1_moviePlaybackHelpText[240] =
     "\013\025\002\001\010\245\340\241\274\245\323\241\274\245\327\245\354\241\274\245\344\241\274\n\n\n%"
     "s\n\n\276\345\262\274\244\307\301\252\302\362\241\243\n\n\241\373\245\334\245\277\245\363\244\362\262\241\244\271"
     "\244\310\271\365\262\350\314\314\244\307\302\324\265\241\244\267\244\336\244\271\241\243\n\n\244\275\244\316\276"
@@ -831,7 +831,7 @@ const char moviePlaybackHelpText[240] =
     "\245\277\245\363\244\362\262\241\244\271\244\310\244\263\244\316\262\350\314\314\244\313\314\341\244\352\244\336"
     "\244\271\241\243";
 
-const char movieFilePathFormat[24] = "data\\movie\\mpeg2\\%s.pss";
+const char x1_movieFilePathFormat[24] = "data\\movie\\mpeg2\\%s.pss";
 
 static const char hdd_format_start_message[16] = "format HDD\n";
 
@@ -877,17 +877,17 @@ static const char dummySaveFilePath[16] = "pfs1:/999/dummy";
 
 static const char openHandleFormat[16] = "open:%d\n";
 
-const char makeYourSavesLabel[16] = "MAKE YOURSAVES";
+const char x1_makeYourSavesLabel[16] = "MAKE YOURSAVES";
 
-const char commonFullLabel[16] = "COMMON FULL";
+const char x1_commonFullLabel[16] = "COMMON FULL";
 
-const char dummyFolderLabel[16] = "DUMMY FOLDER";
+const char x1_dummyFolderLabel[16] = "DUMMY FOLDER";
 
-const char save1024Label[16] = "1024 SAVE";
+const char x1_save1024Label[16] = "1024 SAVE";
 
-const char hddFullLabel[16] = "HDD FULL";
+const char x1_hddFullLabel[16] = "HDD FULL";
 
-const char shutdownLabel[16] = "SHUTDOWN";
+const char x1_shutdownLabel[16] = "SHUTDOWN";
 
 static const char hdd_status_format[24] = "HDIOC_STATUS:%d\n";
 
@@ -906,11 +906,11 @@ static const char hdd_no_use_title[16] = "HDD NoUse";
 
 /* JP: ポート２
  * EN: Port 2 */
-const char port2Label[16] = "\245\335\241\274\245\310\243\262";
+const char x1_port2Label[16] = "\245\335\241\274\245\310\243\262";
 
 /* JP: ポート１
  * EN: Port 1 */
-const char port1Label[16] = "\245\335\241\274\245\310\243\261";
+const char x1_port1Label[16] = "\245\335\241\274\245\310\243\261";
 
 static YajimaMenuState m_54;
 
@@ -1144,57 +1144,57 @@ static UmlDispVertex TestEnv_42[6] __attribute__((aligned(16))) = {{.x = 32769, 
                                                                    {.x = 0, .y = 0, .z = 0, .w = 0}};
 
 static char *name_43[MOVIE_NAME_COUNT] = {
-    (char *)prologueMovieName,   (char *)resource10OpName,    (char *)resource1001AltName, (char *)resource10B01AltName,
-    (char *)resource1003B2Name,  (char *)resource1004AltName, (char *)resource1005Name,    (char *)resource1006Name,
-    (char *)resource1008AltName, (char *)resource1010AltName, (char *)resource1011AltName, (char *)resource1017Name,
-    (char *)resource1019AltName, (char *)resource1020AltName, (char *)resource1022Name,    (char *)resource1028Name,
-    (char *)resource1032Name,    (char *)resource1033Name,    (char *)resource1035Name,    (char *)resource1038BName,
-    (char *)movie1039Name,       (char *)movie1039BName,      (char *)movie1040Name,       (char *)movie1041_1Name,
-    (char *)movie1043_1Name,     (char *)movie1044BName,      (char *)movie2000_1Name,     (char *)movie2001A_1Name,
-    (char *)movie2002B_1Name,    (char *)movie2004C_1Name,    (char *)movie2004D_2Name,    (char *)movie2006_1Name,
-    (char *)movie2007Name,       (char *)movie2007BName,      (char *)movie2007C_1Name,    (char *)movie2007C_2Name,
-    (char *)movie2010Name,       (char *)movie2012BName,      (char *)movie2015Name,       (char *)movie2017Name,
-    (char *)movie2018Name,       (char *)movie2031_1Name,     (char *)movie2031_2Name,     (char *)movie2032Name,
-    (char *)movie2033AName,      (char *)movie2033BName,      (char *)movie2034Name,       (char *)movie2044AName,
-    (char *)movie2046Name,       (char *)movie2048Name,       (char *)movie2051Name,       (char *)movie2053Name,
-    (char *)movie2055Name,       (char *)movie2056AName,      (char *)movie2057Name,       (char *)movie2058AName,
-    (char *)movie2064_1Name,     (char *)movie2064_2Name,     (char *)movie3000Name,       (char *)movie3003AName,
-    (char *)movie3003EName,      (char *)movie3007Name,       (char *)movie3008AName,      (char *)movie3008BName,
-    (char *)movie3009DName,      (char *)movie3010Name,       (char *)movie3011Name,       (char *)movie3014_1Name,
-    (char *)movie3015Name,       (char *)movie3016_1Name,     (char *)movie3017_1Name,     (char *)movie3020Name,
-    (char *)movie3021_1Name,     (char *)movie3022Name,       (char *)movie3026AName,      (char *)movie3027_1Name,
-    (char *)movie3028BName,      (char *)movie3035Name,       (char *)movie3036IName,      (char *)movie3037Name,
-    (char *)movie3039AName,      (char *)movie3039B_1Name,    (char *)movie3039CName,      (char *)movie3040Name,
-    (char *)movie3042Name,       (char *)movie3045Name,       (char *)movie3046AName,      (char *)movie3046BName,
-    (char *)movie3047BName,      (char *)movie3047CName,      (char *)movie3047DName,      (char *)movie3048Name,
-    (char *)movie3050C1_9Name,   (char *)movie3050C2Name,     (char *)movie3052Name,       (char *)movie3054B2Name,
-    (char *)movie3055_1Name,     (char *)movie3056AName,      (char *)movie3056BName,      (char *)movie3056CName,
-    (char *)movie3058AName,      (char *)movie3058BName,      (char *)movie3058DName};
+    (char *)x1_prologueMovieName,   (char *)x1_resource10OpName,    (char *)x1_resource1001AltName, (char *)x1_resource10B01AltName,
+    (char *)x1_resource1003B2Name,  (char *)x1_resource1004AltName, (char *)x1_resource1005Name,    (char *)x1_resource1006Name,
+    (char *)x1_resource1008AltName, (char *)x1_resource1010AltName, (char *)x1_resource1011AltName, (char *)x1_resource1017Name,
+    (char *)x1_resource1019AltName, (char *)x1_resource1020AltName, (char *)x1_resource1022Name,    (char *)x1_resource1028Name,
+    (char *)x1_resource1032Name,    (char *)x1_resource1033Name,    (char *)x1_resource1035Name,    (char *)x1_resource1038BName,
+    (char *)x1_movie1039Name,       (char *)x1_movie1039BName,      (char *)x1_movie1040Name,       (char *)x1_movie1041_1Name,
+    (char *)x1_movie1043_1Name,     (char *)x1_movie1044BName,      (char *)x1_movie2000_1Name,     (char *)x1_movie2001A_1Name,
+    (char *)x1_movie2002B_1Name,    (char *)x1_movie2004C_1Name,    (char *)x1_movie2004D_2Name,    (char *)x1_movie2006_1Name,
+    (char *)x1_movie2007Name,       (char *)x1_movie2007BName,      (char *)x1_movie2007C_1Name,    (char *)x1_movie2007C_2Name,
+    (char *)x1_movie2010Name,       (char *)x1_movie2012BName,      (char *)x1_movie2015Name,       (char *)x1_movie2017Name,
+    (char *)x1_movie2018Name,       (char *)x1_movie2031_1Name,     (char *)x1_movie2031_2Name,     (char *)x1_movie2032Name,
+    (char *)x1_movie2033AName,      (char *)x1_movie2033BName,      (char *)x1_movie2034Name,       (char *)x1_movie2044AName,
+    (char *)x1_movie2046Name,       (char *)x1_movie2048Name,       (char *)x1_movie2051Name,       (char *)x1_movie2053Name,
+    (char *)x1_movie2055Name,       (char *)x1_movie2056AName,      (char *)x1_movie2057Name,       (char *)x1_movie2058AName,
+    (char *)x1_movie2064_1Name,     (char *)x1_movie2064_2Name,     (char *)x1_movie3000Name,       (char *)x1_movie3003AName,
+    (char *)x1_movie3003EName,      (char *)x1_movie3007Name,       (char *)x1_movie3008AName,      (char *)x1_movie3008BName,
+    (char *)x1_movie3009DName,      (char *)x1_movie3010Name,       (char *)x1_movie3011Name,       (char *)x1_movie3014_1Name,
+    (char *)x1_movie3015Name,       (char *)x1_movie3016_1Name,     (char *)x1_movie3017_1Name,     (char *)x1_movie3020Name,
+    (char *)x1_movie3021_1Name,     (char *)x1_movie3022Name,       (char *)x1_movie3026AName,      (char *)x1_movie3027_1Name,
+    (char *)x1_movie3028BName,      (char *)x1_movie3035Name,       (char *)x1_movie3036IName,      (char *)x1_movie3037Name,
+    (char *)x1_movie3039AName,      (char *)x1_movie3039B_1Name,    (char *)x1_movie3039CName,      (char *)x1_movie3040Name,
+    (char *)x1_movie3042Name,       (char *)x1_movie3045Name,       (char *)x1_movie3046AName,      (char *)x1_movie3046BName,
+    (char *)x1_movie3047BName,      (char *)x1_movie3047CName,      (char *)x1_movie3047DName,      (char *)x1_movie3048Name,
+    (char *)x1_movie3050C1_9Name,   (char *)x1_movie3050C2Name,     (char *)x1_movie3052Name,       (char *)x1_movie3054B2Name,
+    (char *)x1_movie3055_1Name,     (char *)x1_movie3056AName,      (char *)x1_movie3056BName,      (char *)x1_movie3056CName,
+    (char *)x1_movie3058AName,      (char *)x1_movie3058BName,      (char *)x1_movie3058DName};
 
 static char hdd_1024_directory_name[22] = "pfs1:/Your Saves/0000";
 
 static char hdd_dummy_folder_name[10] = "pfs1:/000";
 
 static HddTestMenuEntry hdd_test_menu[8] = {
-    {hddFormatLabel, HddTestFormat},        {shutdownLabel, HddTestShutdown},
-    {hddFullLabel, HddTestHddFull},         {save1024Label, HddTest1024Save},
-    {dummyFolderLabel, HddTestDummyFolder}, {commonFullLabel, HddTestDummySave},
-    {makeYourSavesLabel, HddTestMakeYS},    {0, 0},
+    {x1_hddFormatLabel, HddTestFormat},        {x1_shutdownLabel, HddTestShutdown},
+    {x1_hddFullLabel, HddTestHddFull},         {x1_save1024Label, HddTest1024Save},
+    {x1_dummyFolderLabel, HddTestDummyFolder}, {x1_commonFullLabel, HddTestDummySave},
+    {x1_makeYourSavesLabel, HddTestMakeYS},    {0, 0},
 };
 
-static const char *name_47[3] = {port1Label, port2Label, hddText};
+static const char *name_47[3] = {x1_port1Label, x1_port2Label, x1_hddText};
 
 static void (*func_51[YAJIMA_MENU_COUNT])(void) = {
     FontTest, UmlDispTest, HddTest, MemcardTest, DatabaseTest, XenoMovieCheck, XtxDecode,
 };
 
-static XglMenuRow i1_52[YAJIMA_MENU_COUNT] = {{fontLabel, XGL_MENU_ACTION(YAJIMA_MENU_FONT)},
-                                              {umlDispLabel, XGL_MENU_ACTION(YAJIMA_MENU_UMLDISP)},
-                                              {hddLabel, XGL_MENU_ACTION(YAJIMA_MENU_HDD)},
-                                              {memcardLabel, XGL_MENU_ACTION(YAJIMA_MENU_MEMCARD)},
-                                              {databaseLabel, XGL_MENU_ACTION(YAJIMA_MENU_DATABASE)},
-                                              {movieLabel, XGL_MENU_ACTION(YAJIMA_MENU_MOVIE)},
-                                              {xtxDecodeLabel, XGL_MENU_ACTION(YAJIMA_MENU_XTXDECODE)}};
+static XglMenuRow i1_52[YAJIMA_MENU_COUNT] = {{x1_fontLabel, XGL_MENU_ACTION(YAJIMA_MENU_FONT)},
+                                              {x1_umlDispLabel, XGL_MENU_ACTION(YAJIMA_MENU_UMLDISP)},
+                                              {x1_hddLabel, XGL_MENU_ACTION(YAJIMA_MENU_HDD)},
+                                              {x1_memcardLabel, XGL_MENU_ACTION(YAJIMA_MENU_MEMCARD)},
+                                              {x1_databaseLabel, XGL_MENU_ACTION(YAJIMA_MENU_DATABASE)},
+                                              {x1_movieLabel, XGL_MENU_ACTION(YAJIMA_MENU_MOVIE)},
+                                              {x1_xtxDecodeLabel, XGL_MENU_ACTION(YAJIMA_MENU_XTXDECODE)}};
 
 static XglMenuNode l1_53 = {YAJIMA_MENU_COUNT, {255, 1, 8}, 0, {0, 0, 0}, 0, 0, {0, 0, 0, 0, 0, 0, 0, 0}, i1_52};
 
@@ -1211,221 +1211,221 @@ static int dir_9 = -1;
 
 static int width_35 = 256;
 
-char fontTestWidthFormat[8] = "%3d";
+char x1_fontTestWidthFormat[8] = "%3d";
 
 /* Text: {spacing 1,0} */
 static char test_36[6] = "\025\003\003\001";
 
 /* Text: {spacing 0,0} */
-char fontTestSpacingControl[8] = "\025\003\003";
+char x1_fontTestSpacingControl[8] = "\025\003\003";
 
-char umlBitsFormat[8] = "%1x %1x";
+char x1_umlBitsFormat[8] = "%1x %1x";
 
-char umnModeSoundName[8] = "Umnmode";
+char x1_umnModeSoundName[8] = "Umnmode";
 
-char databaseIndexFormat[8] = "%3d/%3d";
+char x1_databaseIndexFormat[8] = "%3d/%3d";
 
-const char movie3058DName[8] = "3058D";
+const char x1_movie3058DName[8] = "3058D";
 
-const char movie3058BName[8] = "3058B";
+const char x1_movie3058BName[8] = "3058B";
 
-const char movie3058AName[8] = "3058A";
+const char x1_movie3058AName[8] = "3058A";
 
-const char movie3056CName[8] = "3056C";
+const char x1_movie3056CName[8] = "3056C";
 
-const char movie3056BName[8] = "3056B";
+const char x1_movie3056BName[8] = "3056B";
 
-const char movie3056AName[8] = "3056A";
+const char x1_movie3056AName[8] = "3056A";
 
-const char movie3055_1Name[8] = "3055_1";
+const char x1_movie3055_1Name[8] = "3055_1";
 
-const char movie3054B2Name[8] = "3054B2";
+const char x1_movie3054B2Name[8] = "3054B2";
 
-const char movie3052Name[8] = "3052";
+const char x1_movie3052Name[8] = "3052";
 
-const char movie3050C2Name[8] = "3050C2";
+const char x1_movie3050C2Name[8] = "3050C2";
 
-const char movie3048Name[8] = "3048";
+const char x1_movie3048Name[8] = "3048";
 
-const char movie3047DName[8] = "3047D";
+const char x1_movie3047DName[8] = "3047D";
 
-const char movie3047CName[8] = "3047C";
+const char x1_movie3047CName[8] = "3047C";
 
-const char movie3047BName[8] = "3047B";
+const char x1_movie3047BName[8] = "3047B";
 
-const char movie3046BName[8] = "3046B";
+const char x1_movie3046BName[8] = "3046B";
 
-const char movie3046AName[8] = "3046A";
+const char x1_movie3046AName[8] = "3046A";
 
-const char movie3045Name[8] = "3045";
+const char x1_movie3045Name[8] = "3045";
 
-const char movie3042Name[8] = "3042";
+const char x1_movie3042Name[8] = "3042";
 
-const char movie3040Name[8] = "3040";
+const char x1_movie3040Name[8] = "3040";
 
-const char movie3039CName[8] = "3039C";
+const char x1_movie3039CName[8] = "3039C";
 
-const char movie3039B_1Name[8] = "3039B_1";
+const char x1_movie3039B_1Name[8] = "3039B_1";
 
-const char movie3039AName[8] = "3039A";
+const char x1_movie3039AName[8] = "3039A";
 
-const char movie3037Name[8] = "3037";
+const char x1_movie3037Name[8] = "3037";
 
-const char movie3036IName[8] = "3036I";
+const char x1_movie3036IName[8] = "3036I";
 
-const char movie3035Name[8] = "3035";
+const char x1_movie3035Name[8] = "3035";
 
-const char movie3028BName[8] = "3028B";
+const char x1_movie3028BName[8] = "3028B";
 
-const char movie3027_1Name[8] = "3027_1";
+const char x1_movie3027_1Name[8] = "3027_1";
 
-const char movie3026AName[8] = "3026A";
+const char x1_movie3026AName[8] = "3026A";
 
-const char movie3022Name[8] = "3022";
+const char x1_movie3022Name[8] = "3022";
 
-const char movie3021_1Name[8] = "3021_1";
+const char x1_movie3021_1Name[8] = "3021_1";
 
-const char movie3020Name[8] = "3020";
+const char x1_movie3020Name[8] = "3020";
 
-const char movie3017_1Name[8] = "3017_1";
+const char x1_movie3017_1Name[8] = "3017_1";
 
-const char movie3016_1Name[8] = "3016_1";
+const char x1_movie3016_1Name[8] = "3016_1";
 
-const char movie3015Name[8] = "3015";
+const char x1_movie3015Name[8] = "3015";
 
-const char movie3014_1Name[8] = "3014_1";
+const char x1_movie3014_1Name[8] = "3014_1";
 
-const char movie3011Name[8] = "3011";
+const char x1_movie3011Name[8] = "3011";
 
-const char movie3010Name[8] = "3010";
+const char x1_movie3010Name[8] = "3010";
 
-const char movie3009DName[8] = "3009D";
+const char x1_movie3009DName[8] = "3009D";
 
-const char movie3008BName[8] = "3008B";
+const char x1_movie3008BName[8] = "3008B";
 
-const char movie3008AName[8] = "3008A";
+const char x1_movie3008AName[8] = "3008A";
 
-const char movie3007Name[8] = "3007";
+const char x1_movie3007Name[8] = "3007";
 
-const char movie3003EName[8] = "3003E";
+const char x1_movie3003EName[8] = "3003E";
 
-const char movie3003AName[8] = "3003A";
+const char x1_movie3003AName[8] = "3003A";
 
-const char movie3000Name[8] = "3000";
+const char x1_movie3000Name[8] = "3000";
 
-const char movie2064_2Name[8] = "2064_2";
+const char x1_movie2064_2Name[8] = "2064_2";
 
-const char movie2064_1Name[8] = "2064_1";
+const char x1_movie2064_1Name[8] = "2064_1";
 
-const char movie2058AName[8] = "2058A";
+const char x1_movie2058AName[8] = "2058A";
 
-const char movie2057Name[8] = "2057";
+const char x1_movie2057Name[8] = "2057";
 
-const char movie2056AName[8] = "2056A";
+const char x1_movie2056AName[8] = "2056A";
 
-const char movie2055Name[8] = "2055";
+const char x1_movie2055Name[8] = "2055";
 
-const char movie2053Name[8] = "2053";
+const char x1_movie2053Name[8] = "2053";
 
-const char movie2051Name[8] = "2051";
+const char x1_movie2051Name[8] = "2051";
 
-const char movie2048Name[8] = "2048";
+const char x1_movie2048Name[8] = "2048";
 
-const char movie2046Name[8] = "2046";
+const char x1_movie2046Name[8] = "2046";
 
-const char movie2044AName[8] = "2044A";
+const char x1_movie2044AName[8] = "2044A";
 
-const char movie2034Name[8] = "2034";
+const char x1_movie2034Name[8] = "2034";
 
-const char movie2033BName[8] = "2033B";
+const char x1_movie2033BName[8] = "2033B";
 
-const char movie2033AName[8] = "2033A";
+const char x1_movie2033AName[8] = "2033A";
 
-const char movie2032Name[8] = "2032";
+const char x1_movie2032Name[8] = "2032";
 
-const char movie2031_2Name[8] = "2031_2";
+const char x1_movie2031_2Name[8] = "2031_2";
 
-const char movie2031_1Name[8] = "2031_1";
+const char x1_movie2031_1Name[8] = "2031_1";
 
-const char movie2018Name[8] = "2018";
+const char x1_movie2018Name[8] = "2018";
 
-const char movie2017Name[8] = "2017";
+const char x1_movie2017Name[8] = "2017";
 
-const char movie2015Name[8] = "2015";
+const char x1_movie2015Name[8] = "2015";
 
-const char movie2012BName[8] = "2012B";
+const char x1_movie2012BName[8] = "2012B";
 
-const char movie2010Name[8] = "2010";
+const char x1_movie2010Name[8] = "2010";
 
-const char movie2007C_2Name[8] = "2007C_2";
+const char x1_movie2007C_2Name[8] = "2007C_2";
 
-const char movie2007C_1Name[8] = "2007C_1";
+const char x1_movie2007C_1Name[8] = "2007C_1";
 
-const char movie2007BName[8] = "2007B";
+const char x1_movie2007BName[8] = "2007B";
 
-const char movie2007Name[8] = "2007";
+const char x1_movie2007Name[8] = "2007";
 
-const char movie2006_1Name[8] = "2006_1";
+const char x1_movie2006_1Name[8] = "2006_1";
 
-const char movie2004D_2Name[8] = "2004D_2";
+const char x1_movie2004D_2Name[8] = "2004D_2";
 
-const char movie2004C_1Name[8] = "2004C_1";
+const char x1_movie2004C_1Name[8] = "2004C_1";
 
-const char movie2002B_1Name[8] = "2002B_1";
+const char x1_movie2002B_1Name[8] = "2002B_1";
 
-const char movie2001A_1Name[8] = "2001A_1";
+const char x1_movie2001A_1Name[8] = "2001A_1";
 
-const char movie2000_1Name[8] = "2000_1";
+const char x1_movie2000_1Name[8] = "2000_1";
 
-const char movie1044BName[8] = "1044B";
+const char x1_movie1044BName[8] = "1044B";
 
-const char movie1043_1Name[8] = "1043_1";
+const char x1_movie1043_1Name[8] = "1043_1";
 
-const char movie1041_1Name[8] = "1041_1";
+const char x1_movie1041_1Name[8] = "1041_1";
 
-const char movie1040Name[8] = "1040";
+const char x1_movie1040Name[8] = "1040";
 
-const char movie1039BName[8] = "1039B";
+const char x1_movie1039BName[8] = "1039B";
 
-const char movie1039Name[8] = "1039";
+const char x1_movie1039Name[8] = "1039";
 
-const char resource1038BName[8] = "1038B";
+const char x1_resource1038BName[8] = "1038B";
 
-const char resource1035Name[8] = "1035";
+const char x1_resource1035Name[8] = "1035";
 
-const char resource1033Name[8] = "1033";
+const char x1_resource1033Name[8] = "1033";
 
-const char resource1032Name[8] = "1032";
+const char x1_resource1032Name[8] = "1032";
 
-const char resource1028Name[8] = "1028";
+const char x1_resource1028Name[8] = "1028";
 
-const char resource1022Name[8] = "1022";
+const char x1_resource1022Name[8] = "1022";
 
-const char resource1020AltName[8] = "1020_1";
+const char x1_resource1020AltName[8] = "1020_1";
 
-const char resource1019AltName[8] = "1019_1";
+const char x1_resource1019AltName[8] = "1019_1";
 
-const char resource1017Name[8] = "1017";
+const char x1_resource1017Name[8] = "1017";
 
-const char resource1011AltName[8] = "1011_2";
+const char x1_resource1011AltName[8] = "1011_2";
 
-const char resource1010AltName[8] = "1010_1";
+const char x1_resource1010AltName[8] = "1010_1";
 
-const char resource1008AltName[8] = "1008_2";
+const char x1_resource1008AltName[8] = "1008_2";
 
-const char resource1006Name[8] = "1006";
+const char x1_resource1006Name[8] = "1006";
 
-const char resource1005Name[8] = "1005";
+const char x1_resource1005Name[8] = "1005";
 
-const char resource1004AltName[8] = "1004_1";
+const char x1_resource1004AltName[8] = "1004_1";
 
-const char resource1003B2Name[8] = "1003B2";
+const char x1_resource1003B2Name[8] = "1003B2";
 
-const char resource10B01AltName[8] = "10B01_1";
+const char x1_resource10B01AltName[8] = "10B01_1";
 
-const char resource1001AltName[8] = "1001_1";
+const char x1_resource1001AltName[8] = "1001_1";
 
-const char resource10OpName[8] = "10OP";
+const char x1_resource10OpName[8] = "10OP";
 
 static char hdd_device[8] = "hdd0:";
 
@@ -1441,7 +1441,7 @@ static char fileLineFormat[8] = "%s:%d\n";
 
 static char counterWroteFormat[8] = "%d:%d\n";
 
-char hddFormatLabel[8] = "FORMAT";
+char x1_hddFormatLabel[8] = "FORMAT";
 
 static char hdd_use_title[8] = "HDD Use";
 
@@ -1449,7 +1449,7 @@ static char menu_cursor[8] = ">";
 
 /* JP: ＨＤＤ
  * EN: HDD */
-char hddText[8] = "\243\310\243\304\243\304";
+char x1_hddText[8] = "\243\310\243\304\243\304";
 
 /* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
  * same section. */
@@ -1472,10 +1472,10 @@ static void FontTestSub(void) {
     int size;
     int handle;
 
-    if (xglCdReadFile(nisuiFontPath, table, 0, 0) > 0) {
+    if (x1_xglCdReadFile(x1_nisuiFontPath, table, 0, 0) > 0) {
         text = (unsigned char *)DEBUG_FONT_TEXT_BUFFER;
-        size = xglCdGetFileSize(scenarioTextPath);
-        xglCdReadFile(scenarioTextPath, text, 0, 0);
+        size = x1_xglCdGetFileSize(x1_scenarioTextPath);
+        x1_xglCdReadFile(x1_scenarioTextPath, text, 0, 0);
         text[size] = 0;
         text[size + 1] = 0;
         while (*text != 0) {
@@ -1499,7 +1499,7 @@ static void FontTestSub(void) {
         entry = table;
         while (*entry != 0)
             ++entry;
-        handle = sceOpen(nisuiHostPath, SCE_WRONLY | SCE_TRUNC | SCE_CREAT);
+        handle = sceOpen(x1_nisuiHostPath, SCE_WRONLY | SCE_TRUNC | SCE_CREAT);
         sceWrite(handle, table, entry - table);
         sceClose(handle);
     }
@@ -1512,17 +1512,17 @@ static void FontTestP0(void) {
     unsigned char *table;
 
     if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CIRCLE) {
-        xglFontLoad(0, 0);
+        x1_xglFontLoad(0, 0);
     }
     if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CROSS) {
-        xglFontLoad(1, 0);
+        x1_xglFontLoad(1, 0);
     }
     if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_TRIANGLE) {
         FontTestSub();
     }
-    xglFontDebugPrintf(16, 16, smallCharacterTestText);
-    xglFontDebugPrintf(16, 32, test000Text);
-    xglFontDebugPrintf(16, 48, test001Text);
+    x1_xglFontDebugPrintf(16, 16, x1_smallCharacterTestText);
+    x1_xglFontDebugPrintf(16, 32, x1_test000Text);
+    x1_xglFontDebugPrintf(16, 48, x1_test001Text);
     /* Bounce rate_2_004D9F60 between 0 and 128. */
     rate_2_004D9F60 += dir_3;
     if (rate_2_004D9F60 <= 0) {
@@ -1535,44 +1535,44 @@ static void FontTestP0(void) {
     test_1[1] = 68;
     test_1[2] = 0;
     FlushCache(0);
-    xglFontDebugPrintf(16, 64, (char *)test_1);
-    xglFontDebugHex(0, 64, rate_2_004D9F60, 2);
-    xglFontDebugPrintf(48, 80, test_4);
-    xglFontDebugPrintf(16, 80, test_5);
-    xglFontDebugPrintf(20, 96, test1_6);
-    xglFontDebugPrintf(16, 99, test2_7);
-    xglFontPrint(0, 0, FONT_COLOR_WHITE, test_10);
+    x1_xglFontDebugPrintf(16, 64, (char *)test_1);
+    x1_xglFontDebugHex(0, 64, rate_2_004D9F60, 2);
+    x1_xglFontDebugPrintf(48, 80, test_4);
+    x1_xglFontDebugPrintf(16, 80, test_5);
+    x1_xglFontDebugPrintf(20, 96, test1_6);
+    x1_xglFontDebugPrintf(16, 99, test2_7);
+    x1_xglFontPrint(0, 0, FONT_COLOR_WHITE, test_10);
     txt_11[1] = 32;
     txt_11[3] = 0;
-    xglFontPrint(0, 0, FONT_COLOR_WHITE, (char *)txt_11);
+    x1_xglFontPrint(0, 0, FONT_COLOR_WHITE, (char *)txt_11);
     /* Print each character of the four grid tables at its own offset. */
     table = xy3_12;
     for (i = 0, offset = 2; i < table[0]; i++, offset += 2) {
         txt_11[1] = table[offset] + 32;
         txt_11[3] = table[offset + 1] + 32;
         FlushCache(0);
-        xglFontPrint(0, 0, FONT_COLOR_WHITE, (char *)txt_11);
+        x1_xglFontPrint(0, 0, FONT_COLOR_WHITE, (char *)txt_11);
     }
     table = xy5_13;
     for (i = 0, offset = 2; i < table[0]; i++, offset += 2) {
         txt_11[1] = table[offset] + 32;
         txt_11[3] = table[offset + 1] + 64;
         FlushCache(0);
-        xglFontPrint(0, 0, FONT_COLOR_WHITE, (char *)txt_11);
+        x1_xglFontPrint(0, 0, FONT_COLOR_WHITE, (char *)txt_11);
     }
     table = xy7_14;
     for (i = 0, offset = 2; i < table[0]; i++, offset += 2) {
         txt_11[1] = table[offset] + 32;
         txt_11[3] = table[offset + 1] + 96;
         FlushCache(0);
-        xglFontPrint(0, 0, FONT_COLOR_WHITE, (char *)txt_11);
+        x1_xglFontPrint(0, 0, FONT_COLOR_WHITE, (char *)txt_11);
     }
     table = xy9_15;
     for (i = 0, offset = 2; i < table[0]; i++, offset += 2) {
         txt_11[1] = table[offset] + 32;
         txt_11[3] = table[offset + 1] + 128;
         FlushCache(0);
-        xglFontPrint(0, 0, FONT_COLOR_WHITE, (char *)txt_11);
+        x1_xglFontPrint(0, 0, FONT_COLOR_WHITE, (char *)txt_11);
     }
     /* Bounce rate_8 between 2 and 127. */
     rate_8 += dir_9;
@@ -1582,39 +1582,39 @@ static void FontTestP0(void) {
     if (rate_8 >= 127) {
         dir_9 = -1;
     }
-    xglFontDebugHex(0, 128, rate_8, 2);
-    xglFontDebugPrintf(96, 32, test_16);
-    xglFontDebugPrintf(96, 48, test_17);
-    xglFontDebugPrintf(96, 64, test_18);
-    xglFontDebugPrintf(96, 80, test_19);
-    xglFontPrint(0, 0, 0x10000, init_20);
-    xglFontPrint(192, 192, 0x10000, hesitationText);
-    xglFontDebugPrintf(96, 112, test_21);
-    xglFontDebugPrintf(96, 128, test_22);
-    xglFontDebugPrintf(96, 144, test_23);
-    xglFontDebugPrintf(96, 160, test_24);
-    xglFontDebugPrintf(96, 176, test_25);
+    x1_xglFontDebugHex(0, 128, rate_8, 2);
+    x1_xglFontDebugPrintf(96, 32, test_16);
+    x1_xglFontDebugPrintf(96, 48, test_17);
+    x1_xglFontDebugPrintf(96, 64, test_18);
+    x1_xglFontDebugPrintf(96, 80, test_19);
+    x1_xglFontPrint(0, 0, 0x10000, init_20);
+    x1_xglFontPrint(192, 192, 0x10000, x1_hesitationText);
+    x1_xglFontDebugPrintf(96, 112, test_21);
+    x1_xglFontDebugPrintf(96, 128, test_22);
+    x1_xglFontDebugPrintf(96, 144, test_23);
+    x1_xglFontDebugPrintf(96, 160, test_24);
+    x1_xglFontDebugPrintf(96, 176, test_25);
 }
 
 /* Second font test page: the test strings test00_26 to test07_33. */
 static void FontTestP1(void) {
     if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CIRCLE) {
-        xglFontLoad(0, 0);
+        x1_xglFontLoad(0, 0);
     }
     if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CROSS) {
-        xglFontLoad(1, 0);
+        x1_xglFontLoad(1, 0);
     }
     if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_TRIANGLE) {
         FontTestSub();
     }
-    xglFontDebugPrintf(16, 16, test00_26);
-    xglFontDebugPrintf(16, 28, test01_27);
-    xglFontDebugPrintf(16, 40, test02_28);
-    xglFontDebugPrintf(16, 52, test03_29);
-    xglFontDebugPrintf(16, 64, test04_30);
-    xglFontDebugPrintf(16, 76, test05_31);
-    xglFontDebugPrintf(16, 88, test06_32);
-    xglFontDebugPrintf(16, 100, test07_33);
+    x1_xglFontDebugPrintf(16, 16, test00_26);
+    x1_xglFontDebugPrintf(16, 28, test01_27);
+    x1_xglFontDebugPrintf(16, 40, test02_28);
+    x1_xglFontDebugPrintf(16, 52, test03_29);
+    x1_xglFontDebugPrintf(16, 64, test04_30);
+    x1_xglFontDebugPrintf(16, 76, test05_31);
+    x1_xglFontDebugPrintf(16, 88, test06_32);
+    x1_xglFontDebugPrintf(16, 100, test07_33);
 }
 
 /* Sends a horizontal line of TestEnv_34 from x0 to x0 + width * 16, on a row set by yIndex. */
@@ -1629,7 +1629,7 @@ static void FontTestLine(int xIndex, int yIndex, int width) {
     TestEnv_34[4].y = y;
     TestEnv_34[5].y = y;
     TestEnv_34[4].x = x0;
-    nmlModelDirectSend(1, TestEnv_34, 6);
+    x1_nmlModelDirectSend(1, TestEnv_34, 6);
 }
 
 /* Third font test page: left and right change width_35; test lines are drawn at that width and at each string's width.
@@ -1637,32 +1637,32 @@ static void FontTestLine(int xIndex, int yIndex, int width) {
 static void FontTestP2(void) {
     int character;
 
-    xglFontDebugPrintf(8, 8, fontTestWidthFormat, width_35);
+    x1_xglFontDebugPrintf(8, 8, x1_fontTestWidthFormat, width_35);
     if (PAD_U16_AT(PAD2_OFS_REPEATED) & PAD_RIGHT) {
         width_35++;
     }
     if (PAD_U16_AT(PAD2_OFS_REPEATED) & PAD_LEFT) {
         width_35--;
     }
-    xglFontPrint(64, 96, FONT_COLOR_WHITE, fontTestEffectControl);
+    x1_xglFontPrint(64, 96, FONT_COLOR_WHITE, x1_fontTestEffectControl);
     test_36[3] = width_35 >> 8;
     test_36[4] = width_35;
-    xglFontPrintDirect(test_36);
+    x1_xglFontPrintDirect(test_36);
     FontTestLine(64, 94, width_35);
-    xglFontPrint(64, 96, FONT_COLOR_WHITE, test0_37);
-    FontTestLine(64, 96, xglFontGetStringWidth(test0_37));
-    xglFontPrint(64, 256, FONT_COLOR_WHITE, test1_38);
-    FontTestLine(64, 256, xglFontGetStringWidth(test1_38));
-    xglFontPrint(64, 288, FONT_COLOR_WHITE, test2_39);
-    FontTestLine(64, 288, xglFontGetStringWidth(test2_39));
-    xglFontPrint(64, 320, FONT_COLOR_WHITE, test3_40);
-    FontTestLine(64, 320, xglFontGetStringWidth(test3_40));
-    xglFontPrint(64, 352, FONT_COLOR_WHITE, test4_41);
-    FontTestLine(64, 352, xglFontGetStringWidth(test4_41));
-    xglFontPrint(64, 96, FONT_COLOR_WHITE, fontTestSpacingControl);
+    x1_xglFontPrint(64, 96, FONT_COLOR_WHITE, test0_37);
+    FontTestLine(64, 96, x1_xglFontGetStringWidth(test0_37));
+    x1_xglFontPrint(64, 256, FONT_COLOR_WHITE, test1_38);
+    FontTestLine(64, 256, x1_xglFontGetStringWidth(test1_38));
+    x1_xglFontPrint(64, 288, FONT_COLOR_WHITE, test2_39);
+    FontTestLine(64, 288, x1_xglFontGetStringWidth(test2_39));
+    x1_xglFontPrint(64, 320, FONT_COLOR_WHITE, test3_40);
+    FontTestLine(64, 320, x1_xglFontGetStringWidth(test3_40));
+    x1_xglFontPrint(64, 352, FONT_COLOR_WHITE, test4_41);
+    FontTestLine(64, 352, x1_xglFontGetStringWidth(test4_41));
+    x1_xglFontPrint(64, 96, FONT_COLOR_WHITE, x1_fontTestSpacingControl);
     if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CIRCLE) {
         for (character = 0; character < 64; character++) {
-            printf(characterSizeFormat, character, xglFontGetProportionalSize(character));
+            printf(x1_characterSizeFormat, character, x1_xglFontGetProportionalSize(character));
         }
     }
 }
@@ -1671,7 +1671,7 @@ static void FontTestP2(void) {
 static void FontTest(void) {
     int page = 0;
 
-    GameSnapShotNumber(1);
+    x1_GameSnapShotNumber(1);
     while ((PAD_U64_AT(PAD_OFS_HELD) & PAD_EXIT_COMBO) != PAD_EXIT_COMBO) {
         if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_RIGHT) {
             ++page;
@@ -1686,8 +1686,8 @@ static void FontTest(void) {
         case -1: page = 2;
         case 2: FontTestP2(); break;
         }
-        GameSnapShotCheck();
-        xglSleep();
+        x1_GameSnapShotCheck();
+        x1_xglSleep();
     }
 }
 
@@ -1730,26 +1730,26 @@ static void UmlDispTest(void) {
     int delta;
     short step;
 
-    xglCdLoadOverlay(OVERLAY_OV02);
-    tyaUmlDispInit2((unsigned char *)DEBUG_BUFFER_BASE);
-    xglFontLoad(1, 0);
-    first = (SaveDataDebug *)SaveData;
+    x1_xglCdLoadOverlay(OVERLAY_OV02);
+    x1_tyaUmlDispInit2((unsigned char *)DEBUG_BUFFER_BASE);
+    x1_xglFontLoad(1, 0);
+    first = (SaveDataDebug *)x1_SaveData;
     first->umn_flags = 0;
-    tyaUmlDispParamReset(&param, 0);
+    x1_tyaUmlDispParamReset(&param, 0);
     param.file_number = 0;
     param.x = 1808;
     param.y = 1856;
     param.width = 480;
     param.height = 400;
-    xglSleep();
+    x1_xglSleep();
     while ((PAD_U64_AT(PAD_OFS_HELD) & PAD_EXIT_COMBO) != PAD_EXIT_COMBO) {
-        save = (SaveDataDebug *)SaveData;
-        xglFontDebugPrintf(0, 0, umlDispFormat, number);
+        save = (SaveDataDebug *)x1_SaveData;
+        x1_xglFontDebugPrintf(0, 0, x1_umlDispFormat, number);
         if (detail == 0) {
             /* File list: dump the header records on triangle, toggle flags on R1 and R2. */
             if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_TRIANGLE) {
                 record = (UmlHeaderRecord *)DEBUG_BUFFER_BASE;
-                xglCdReadFile(umnHeaderPath, record, 0, 0);
+                x1_xglCdReadFile(x1_umnHeaderPath, record, 0, 0);
                 size = record->size;
                 if (size != 0) {
                     do {
@@ -1757,11 +1757,11 @@ static void UmlDispTest(void) {
                         text = record->text;
                         while ((character = *text) != 0) {
                             if (character < 32) {
-                                text += xglFontGetSPcodeSize(character, text);
+                                text += x1_xglFontGetSPcodeSize(character, text);
                             }
                             text++;
                         }
-                        printf(umnRecordFormat, id, record->text, text + 1);
+                        printf(x1_umnRecordFormat, id, record->text, text + 1);
                         record = (UmlHeaderRecord *)((char *)record + size + 4);
                         size = record->size;
                     } while (size != 0);
@@ -1773,8 +1773,8 @@ static void UmlDispTest(void) {
             if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_R2) {
                 save->umn_flags ^= 0x20;
             }
-            xglFontDebugPrintf(16, 40, umlBitsFormat, (save->umn_flags >> 4) & 1, (save->umn_flags >> 5) & 1);
-            xglFontDebugPrintf(16, 16, fileSelectFormat, number);
+            x1_xglFontDebugPrintf(16, 40, x1_umlBitsFormat, (save->umn_flags >> 4) & 1, (save->umn_flags >> 5) & 1);
+            x1_xglFontDebugPrintf(16, 16, x1_fileSelectFormat, number);
             delta = 0;
             if (PAD_U16_AT(PAD_OFS_REPEATED) & PAD_UP) {
                 delta = -1;
@@ -1831,11 +1831,11 @@ static void UmlDispTest(void) {
                     }
                 }
             }
-            xglFontDebugPrintf(0, 8, scrollPositionFormat, param.scroll_x, param.scroll_y, param.file_number,
+            x1_xglFontDebugPrintf(0, 8, x1_scrollPositionFormat, param.scroll_x, param.scroll_y, param.file_number,
                                param.flags);
-            tyaUmlDispMain(&param);
+            x1_tyaUmlDispMain(&param);
         }
-        xglSleep();
+        x1_xglSleep();
     }
 }
 
@@ -1848,13 +1848,13 @@ static void DatabaseTest(void) {
     UmlDatabaseParam param;
     int flag;
 
-    xglCdLoadOverlay(OVERLAY_OV02);
-    tyaUmlDispInit2((unsigned char *)DEBUG_BUFFER_BASE);
-    WindowTexLoad((unsigned char *)DEBUG_UML_WINDOW_TEX_1, 1);
-    WindowTexLoad((unsigned char *)DEBUG_UML_WINDOW_TEX_2, 2);
-    xglFontLoad(1, 0);
-    xglFlagsInitial();
-    tyaUmlDispParamReset(&param.disp, 0);
+    x1_xglCdLoadOverlay(OVERLAY_OV02);
+    x1_tyaUmlDispInit2((unsigned char *)DEBUG_BUFFER_BASE);
+    x1_WindowTexLoad((unsigned char *)DEBUG_UML_WINDOW_TEX_1, 1);
+    x1_WindowTexLoad((unsigned char *)DEBUG_UML_WINDOW_TEX_2, 2);
+    x1_xglFontLoad(1, 0);
+    x1_xglFlagsInitial();
+    x1_tyaUmlDispParamReset(&param.disp, 0);
     param.work[1] = work1;
     param.work[2] = work2;
     param.work[3] = work3;
@@ -1863,28 +1863,28 @@ static void DatabaseTest(void) {
     param.disp.width = 496;
     param.disp.height = 360;
     param.work[0] = work0;
-    param.cursor = 0;
+    param.x1_cursor = 0;
     for (flag = 0; flag < 500; flag++) {
         if (PAD_U16_AT(PAD_OFS_HELD) & PAD_R1) {
-            if (xglSRand() & 1) {
-                xglFlagsSet(flag, 1, 1);
+            if (x1_xglSRand() & 1) {
+                x1_xglFlagsSet(flag, 1, 1);
             }
         } else {
-            xglFlagsSet(flag, 1, 1);
+            x1_xglFlagsSet(flag, 1, 1);
         }
     }
-    xglSoundLoadRequestSmd(umnModeSoundName, (void *)DEBUG_BUFFER_BASE);
-    xglSleep();
+    x1_xglSoundLoadRequestSmd(x1_umnModeSoundName, (void *)DEBUG_BUFFER_BASE);
+    x1_xglSleep();
     while ((PAD_U64_AT(PAD_OFS_HELD) & PAD_EXIT_COMBO) != PAD_EXIT_COMBO) {
-        xglFontDebugPrintf(0, 0, databaseLabel);
-        if (tyaUmlDatabaseMain(&param) != 0) {
+        x1_xglFontDebugPrintf(0, 0, x1_databaseLabel);
+        if (x1_tyaUmlDatabaseMain(&param) != 0) {
             break;
         }
-        xglFontDebugPrintf(80, 0, databaseIndexFormat, param.index, param.total);
-        endPrintExtFunc(0, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_FLUSH, 0);
-        xglSleep();
+        x1_xglFontDebugPrintf(80, 0, x1_databaseIndexFormat, param.index, param.total);
+        x1_endPrintExtFunc(0, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_FLUSH, 0);
+        x1_xglSleep();
     }
-    xglSoundLoadRequestSmd(0, 0);
+    x1_xglSoundLoadRequestSmd(0, 0);
 }
 
 /* Movie player test: up and down select a movie from name_43, and circle plays it. */
@@ -1892,10 +1892,10 @@ static void XenoMovieCheck(void) {
     char path[256];
     int index = 0;
 
-    GameResourceInit(DEBUG_BUFFER_BASE, DEBUG_BUFFER_SIZE);
-    xglFontLoad(0, 0);
+    x1_GameResourceInit(DEBUG_BUFFER_BASE, DEBUG_BUFFER_SIZE);
+    x1_xglFontLoad(0, 0);
     while ((PAD_U64_AT(PAD_OFS_HELD) & PAD_EXIT_COMBO) != PAD_EXIT_COMBO) {
-        xglFontDebugPrintf(0, 0, moviePlaybackHelpText, name_43[index]);
+        x1_xglFontDebugPrintf(0, 0, x1_moviePlaybackHelpText, name_43[index]);
         if (PAD_U16_AT(PAD_OFS_REPEATED) & PAD_UP) {
             --index;
         }
@@ -1909,21 +1909,21 @@ static void XenoMovieCheck(void) {
             index = 0;
         }
         if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CIRCLE) {
-            xglRenderClearColor(CLEAR_COLOR_BLACK);
+            x1_xglRenderClearColor(CLEAR_COLOR_BLACK);
             do {
-                xglSleep();
+                x1_xglSleep();
             } while (!(PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CIRCLE));
-            sprintf(path, movieFilePathFormat, name_43[index]);
-            GameMpeg2Play(path, 0);
-            xglRenderClearFrame();
+            sprintf(path, x1_movieFilePathFormat, name_43[index]);
+            x1_GameMpeg2Play(path, 0);
+            x1_xglRenderClearFrame();
             do {
-                xglSleep();
+                x1_xglSleep();
             } while (!(PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CIRCLE));
-            xglRenderClearColor(CLEAR_COLOR_MENU);
+            x1_xglRenderClearColor(CLEAR_COLOR_MENU);
         }
-        xglSleep();
+        x1_xglSleep();
     }
-    xglFontLoad(1, 0);
+    x1_xglFontLoad(1, 0);
 }
 
 /* Formats the hdd device, then the pfs common partition. */
@@ -2127,12 +2127,12 @@ static void HddTest(void) {
     for (menu_count = 0; hdd_test_menu[menu_count].label != 0; menu_count++) {
     }
     selection = 0;
-    printf(hdd_free_format, xglHddMcGetFree());
+    printf(hdd_free_format, x1_xglHddMcGetFree());
 
     while ((PAD_U64_AT(PAD_OFS_HELD) & PAD_EXIT_COMBO) != PAD_EXIT_COMBO) {
         int item;
 
-        xglFontDebugPrintf(0, 0, hdd_test_title);
+        x1_xglFontDebugPrintf(0, 0, hdd_test_title);
         if (PAD_U16_AT(PAD_OFS_REPEATED) & PAD_UP) {
             selection--;
         }
@@ -2149,22 +2149,22 @@ static void HddTest(void) {
             hdd_test_menu[selection].action();
         }
 
-        if (xglHddActivate(-1)) {
+        if (x1_xglHddActivate(-1)) {
             use_title = hdd_use_title;
         } else {
             use_title = hdd_no_use_title;
         }
-        xglFontDebugPrintf(16, 16, use_title);
+        x1_xglFontDebugPrintf(16, 16, use_title);
 
         row = 32;
         for (item = 0; item < menu_count; item++) {
             if (item == selection) {
-                xglFontDebugPrintf(8, row, menu_cursor);
+                x1_xglFontDebugPrintf(8, row, menu_cursor);
             }
-            xglFontDebugPrintf(16, row, hdd_test_menu[item].label);
+            x1_xglFontDebugPrintf(16, row, hdd_test_menu[item].label);
             row += 8;
         }
-        xglSleep();
+        x1_xglSleep();
     }
 }
 
@@ -2214,53 +2214,53 @@ static void MemcardTest(void) {
     hdd = -99;
     state = MCTEST_STATE_INIT;
     printf("carddata:%08x\n", carddata);
-    xglCdReadFile("data\\carddata.new", carddata, 0, 0);
-    xglMcSetMapName(MC_MAP_NAME_ENCEPHALON, MC_MAP_NAME_SIMULATOR);
+    x1_xglCdReadFile("data\\carddata.new", carddata, 0, 0);
+    x1_xglMcSetMapName(MC_MAP_NAME_ENCEPHALON, MC_MAP_NAME_SIMULATOR);
     printf("sizeof(sceMcIconSys):%d\n", SCE_MC_ICON_SYS_SIZE);
     printf("sizeof(sSaveData):%d\n", SAVE_DATA_SIZE);
     printf("sizeof(carddata):%d\n", carddata->end - carddata->begin);
 
     while ((PAD_U64_AT(PAD_OFS_HELD) & PAD_EXIT_COMBO) != PAD_EXIT_COMBO) {
-        xglFontDebugPrintf(0, 0, MC_TEXT_TITLE);
+        x1_xglFontDebugPrintf(0, 0, MC_TEXT_TITLE);
         /* xglMcMain returns both ports' status halfwords as one word. */
-        *(unsigned int *)port_status = xglMcMain();
-        xglFontDebugPrintf(64, 0, "%4x %4x", port_status[0], port_status[1]);
+        *(unsigned int *)port_status = x1_xglMcMain();
+        x1_xglFontDebugPrintf(64, 0, "%4x %4x", port_status[0], port_status[1]);
         /* A card port whose status is neither ready nor busy returns the test to INIT. */
         if (port >= 0 && port < MC_PORT_HDD) {
             if (port_status[port] != MC_PORT_READY && port_status[port] != MC_PORT_BUSY) {
                 state = MCTEST_STATE_INIT;
             }
         }
-        xglFontDebugPrintf(0, 16, "%2x", state);
+        x1_xglFontDebugPrintf(0, 16, "%2x", state);
 
         /* Each case draws one screen and handles its pad input. */
         switch (state) {
         case MCTEST_STATE_INIT:
             state = MCTEST_STATE_SELECT_PORT;
-            hdd = xglHddCheck();
+            hdd = x1_xglHddCheck();
             /* fall through */
         case MCTEST_STATE_SELECT_PORT:
-            xglFontDebugPrintf(0, 32, MC_TEXT_SELECT_PORT);
+            x1_xglFontDebugPrintf(0, 32, MC_TEXT_SELECT_PORT);
             name = mt_GetPortName(0);
             if (port_status[0] == MC_PORT_READY) {
-                xglFontDebugPrintf(16, 48, "%s", name);
+                x1_xglFontDebugPrintf(16, 48, "%s", name);
             } else {
                 /* Text: {color #202020}%s */
-                xglFontDebugPrintf(16, 48, "\x0C   %s", name);
+                x1_xglFontDebugPrintf(16, 48, "\x0C   %s", name);
             }
             name = mt_GetPortName(1);
             if (port_status[1] == MC_PORT_READY) {
-                xglFontDebugPrintf(16, 64, "%s", name);
+                x1_xglFontDebugPrintf(16, 64, "%s", name);
             } else {
                 /* Text: {color #202020}%s */
-                xglFontDebugPrintf(16, 64, "\x0C   %s", name);
+                x1_xglFontDebugPrintf(16, 64, "\x0C   %s", name);
             }
             name = mt_GetPortName(2);
             if (hdd == 0) {
-                xglFontDebugPrintf(16, 80, "%s", name);
+                x1_xglFontDebugPrintf(16, 80, "%s", name);
             } else {
                 /* Text: {color #202020}%s */
-                xglFontDebugPrintf(16, 80, "\x0C   %s", name);
+                x1_xglFontDebugPrintf(16, 80, "\x0C   %s", name);
             }
             if (port_status[0] == MC_PORT_READY || port_status[1] == MC_PORT_READY || hdd == 0) {
                 dir = 0;
@@ -2297,7 +2297,7 @@ static void MemcardTest(void) {
                     state = MCTEST_STATE_MENU_INIT;
                 }
             }
-            xglFontDebugPrintf(8, work.result * 16 + 48, menu_cursor);
+            x1_xglFontDebugPrintf(8, work.result * 16 + 48, menu_cursor);
             break;
 
         case MCTEST_STATE_MENU_INIT:
@@ -2305,11 +2305,11 @@ static void MemcardTest(void) {
             state = MCTEST_STATE_MENU;
             /* fall through */
         case MCTEST_STATE_MENU:
-            xglFontDebugPrintf(0, 32, "%s", mt_GetPortName(port));
-            xglFontDebugPrintf(16, 48, MC_TEXT_LOAD);
-            xglFontDebugPrintf(16, 64, MC_TEXT_SAVE);
-            xglFontDebugPrintf(16, 80, MC_TEXT_FORMAT);
-            xglFontDebugPrintf(16, 96, MC_TEXT_UNFORMAT);
+            x1_xglFontDebugPrintf(0, 32, "%s", mt_GetPortName(port));
+            x1_xglFontDebugPrintf(16, 48, MC_TEXT_LOAD);
+            x1_xglFontDebugPrintf(16, 64, MC_TEXT_SAVE);
+            x1_xglFontDebugPrintf(16, 80, MC_TEXT_FORMAT);
+            x1_xglFontDebugPrintf(16, 96, MC_TEXT_UNFORMAT);
             menu_step = (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_UP) ? -1 : 0;
             if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_DOWN) {
                 menu_step = 1;
@@ -2317,7 +2317,7 @@ static void MemcardTest(void) {
             if (menu_step != 0) {
                 work.result = (work.result + menu_step + MC_MENU_ITEM_COUNT) % MC_MENU_ITEM_COUNT;
             }
-            xglFontDebugPrintf(8, work.result * 16 + 48, menu_cursor);
+            x1_xglFontDebugPrintf(8, work.result * 16 + 48, menu_cursor);
             if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CIRCLE) {
                 static unsigned char tbl_48[4] = {MCTEST_STATE_LOAD_LIST, MCTEST_STATE_SAVE_QUERY_FREE,
                                                   MCTEST_STATE_FORMAT_INIT, MCTEST_STATE_UNFORMAT_INIT};
@@ -2326,7 +2326,7 @@ static void MemcardTest(void) {
                     state = MCTEST_STATE_INIT;
                     sceMcSync(0, &sync_command, &sync_result);
                     printf("%d %d\n", sync_command, sync_result);
-                    xglMcEasySave("/BISLPS-99999Dummy", (void *)DEBUG_BUFFER_BASE, MC_EASY_SAVE_DUMMY_SIZE);
+                    x1_xglMcEasySave("/BISLPS-99999Dummy", (void *)DEBUG_BUFFER_BASE, MC_EASY_SAVE_DUMMY_SIZE);
                 } else {
                     state = tbl_48[work.result];
                 }
@@ -2340,12 +2340,12 @@ static void MemcardTest(void) {
         case MCTEST_STATE_LOAD_LIST:
             list_request.file = -1;
             list_request.data = found;
-            xglMcRequest(port, MC_REQ_EXIST, &list_request, &work.result);
+            x1_xglMcRequest(port, MC_REQ_EXIST, &list_request, &work.result);
             state = MCTEST_STATE_LOAD_CHECKING;
             break;
 
         case MCTEST_STATE_LOAD_CHECKING:
-            xglFontDebugPrintf(0, 32, MC_TEXT_LOAD_CHECKING);
+            x1_xglFontDebugPrintf(0, 32, MC_TEXT_LOAD_CHECKING);
             if (port_status[port] != MC_PORT_BUSY) {
                 state = MCTEST_STATE_LOAD_NO_FILE;
                 if (work.result >= 0) {
@@ -2356,14 +2356,14 @@ static void MemcardTest(void) {
             break;
 
         case MCTEST_STATE_LOAD_NO_FILE:
-            xglFontDebugPrintf(0, 32, MC_TEXT_LOAD_NO_FILE, work.file);
+            x1_xglFontDebugPrintf(0, 32, MC_TEXT_LOAD_NO_FILE, work.file);
             if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CIRCLE) {
                 state = MCTEST_STATE_MENU_INIT;
             }
             break;
 
         case MCTEST_STATE_LOAD_SELECT:
-            xglFontDebugPrintf(0, 32, MC_TEXT_LOAD);
+            x1_xglFontDebugPrintf(0, 32, MC_TEXT_LOAD);
             dir = 0;
             if (PAD_U16_AT(PAD_OFS_REPEATED) & PAD_LEFT) {
                 dir = -1;
@@ -2374,18 +2374,18 @@ static void MemcardTest(void) {
             if (dir != 0) {
                 work.file = (work.file + dir + MC_SAVE_FILE_COUNT) % MC_SAVE_FILE_COUNT;
             }
-            xglFontDebugPrintf(16, 48, MC_TEXT_FILE_OF_99, work.file);
+            x1_xglFontDebugPrintf(16, 48, MC_TEXT_FILE_OF_99, work.file);
             if (found[work.file] == 0) {
-                xglFontDebugPrintf(16, 64, MC_TEXT_FILE_ABSENT);
+                x1_xglFontDebugPrintf(16, 64, MC_TEXT_FILE_ABSENT);
             } else {
-                xglFontDebugPrintf(16, 64, MC_TEXT_FILE_PRESENT);
+                x1_xglFontDebugPrintf(16, 64, MC_TEXT_FILE_PRESENT);
             }
             if ((PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CIRCLE) && found[work.file] != 0) {
                 load_request.file = work.file;
-                load_request.data = SaveData;
+                load_request.data = x1_SaveData;
                 load_request.size = SAVE_DATA_SIZE;
                 state = MCTEST_STATE_LOAD_READING;
-                xglMcRequest(port, MC_REQ_LOAD, &load_request, &work.result);
+                x1_xglMcRequest(port, MC_REQ_LOAD, &load_request, &work.result);
             }
             if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CROSS) {
                 state = MCTEST_STATE_MENU_INIT;
@@ -2393,7 +2393,7 @@ static void MemcardTest(void) {
             break;
 
         case MCTEST_STATE_LOAD_READING:
-            xglFontDebugPrintf(0, 32, MC_TEXT_LOAD_READING, work.file);
+            x1_xglFontDebugPrintf(0, 32, MC_TEXT_LOAD_READING, work.file);
             if (port_status[port] != MC_PORT_BUSY) {
                 state = MCTEST_STATE_MENU_INIT;
             }
@@ -2401,13 +2401,13 @@ static void MemcardTest(void) {
 
         /* Save flow: query free space, pick a file, check it, then create or overwrite it and write. */
         case MCTEST_STATE_SAVE_QUERY_FREE:
-            xglMcRequest(port, MC_REQ_FREE_SPACE, 0, &work.result);
+            x1_xglMcRequest(port, MC_REQ_FREE_SPACE, 0, &work.result);
             state = MCTEST_STATE_SAVE_CHECKING_FREE;
             work.check = 0;
             break;
 
         case MCTEST_STATE_SAVE_CHECKING_FREE:
-            xglFontDebugPrintf(0, 32, MC_TEXT_SAVE_CHECKING_FREE);
+            x1_xglFontDebugPrintf(0, 32, MC_TEXT_SAVE_CHECKING_FREE);
             if (port_status[port] != MC_PORT_BUSY) {
                 work.file = 0;
                 state = MCTEST_STATE_SAVE_SELECT_FILE;
@@ -2415,7 +2415,7 @@ static void MemcardTest(void) {
             break;
 
         case MCTEST_STATE_SAVE_SELECT_FILE:
-            xglFontDebugPrintf(0, 32, MC_TEXT_SAVE_FREE, work.result);
+            x1_xglFontDebugPrintf(0, 32, MC_TEXT_SAVE_FREE, work.result);
             save_file_step = (PAD_U16_AT(PAD_OFS_REPEATED) & PAD_LEFT) ? -1 : 0;
             if (PAD_U16_AT(PAD_OFS_REPEATED) & PAD_RIGHT) {
                 save_file_step = 1;
@@ -2423,10 +2423,10 @@ static void MemcardTest(void) {
             if (save_file_step != 0) {
                 work.file = (work.file + save_file_step + MC_SAVE_FILE_COUNT) % MC_SAVE_FILE_COUNT;
             }
-            xglFontDebugPrintf(16, 48, MC_TEXT_FILE_NUMBER, work.file);
+            x1_xglFontDebugPrintf(16, 48, MC_TEXT_FILE_NUMBER, work.file);
             if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CIRCLE) {
                 check_request.file = work.file;
-                xglMcRequest(port, MC_REQ_EXIST, &check_request, &work.check);
+                x1_xglMcRequest(port, MC_REQ_EXIST, &check_request, &work.check);
                 state = MCTEST_STATE_SAVE_CHECKING_FILE;
             }
             if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CROSS) {
@@ -2435,12 +2435,12 @@ static void MemcardTest(void) {
             break;
 
         case MCTEST_STATE_SAVE_CREATE_CONFIRM:
-            xglFontDebugPrintf(0, 32, MC_TEXT_SAVE_FREE, work.result);
-            xglFontDebugPrintf(16, 48, MC_TEXT_CREATE_CONFIRM);
+            x1_xglFontDebugPrintf(0, 32, MC_TEXT_SAVE_FREE, work.result);
+            x1_xglFontDebugPrintf(16, 48, MC_TEXT_CREATE_CONFIRM);
             if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CIRCLE) {
                 create_request.file = work.file;
                 create_request.data = carddata;
-                xglMcRequest(port, MC_REQ_CREATE, &create_request, &work.result);
+                x1_xglMcRequest(port, MC_REQ_CREATE, &create_request, &work.result);
                 state = MCTEST_STATE_SAVE_CREATING;
             }
             if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CROSS) {
@@ -2449,7 +2449,7 @@ static void MemcardTest(void) {
             break;
 
         case MCTEST_STATE_SAVE_CREATING:
-            xglFontDebugPrintf(0, 32, MC_TEXT_SAVE_CREATING);
+            x1_xglFontDebugPrintf(0, 32, MC_TEXT_SAVE_CREATING);
             bar = progress;
             for (done = 0; done < work.result; done++) {
                 *bar++ = '*';
@@ -2458,22 +2458,22 @@ static void MemcardTest(void) {
                 *bar++ = '.';
             }
             *bar = '\0';
-            xglFontDebugPrintf(16, 48, progress);
+            x1_xglFontDebugPrintf(16, 48, progress);
             if (port_status[port] != MC_PORT_BUSY) {
                 state = MCTEST_STATE_SAVE_START;
             }
             break;
 
         case MCTEST_STATE_SAVE_CHECKING_FILE:
-            xglFontDebugPrintf(0, 32, MC_TEXT_SAVE_CHECKING_FILE, work.file);
+            x1_xglFontDebugPrintf(0, 32, MC_TEXT_SAVE_CHECKING_FILE, work.file);
             if (port_status[port] != MC_PORT_BUSY) {
                 state = MCTEST_STATE_SAVE_CREATE_CONFIRM;
             }
             break;
 
         case MCTEST_STATE_SAVE_OVERWRITE_CONFIRM:
-            xglFontDebugPrintf(0, 32, MC_TEXT_SAVE_FILE, work.file);
-            xglFontDebugPrintf(16, 48, MC_TEXT_OVERWRITE_CONFIRM);
+            x1_xglFontDebugPrintf(0, 32, MC_TEXT_SAVE_FILE, work.file);
+            x1_xglFontDebugPrintf(16, 48, MC_TEXT_OVERWRITE_CONFIRM);
             if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CIRCLE) {
                 state = MCTEST_STATE_SAVE_START;
             }
@@ -2484,14 +2484,14 @@ static void MemcardTest(void) {
 
         case MCTEST_STATE_SAVE_START:
             save_request.file = work.file;
-            save_request.data = SaveData;
+            save_request.data = x1_SaveData;
             save_request.size = SAVE_DATA_SIZE;
             state = MCTEST_STATE_SAVE_WRITING;
-            xglMcRequest(port, MC_REQ_SAVE, &save_request, &work.result);
+            x1_xglMcRequest(port, MC_REQ_SAVE, &save_request, &work.result);
             break;
 
         case MCTEST_STATE_SAVE_WRITING:
-            xglFontDebugPrintf(0, 32, MC_TEXT_SAVE_WRITING, work.file);
+            x1_xglFontDebugPrintf(0, 32, MC_TEXT_SAVE_WRITING, work.file);
             if (port_status[port] != MC_PORT_BUSY) {
                 state = MCTEST_STATE_MENU_INIT;
             }
@@ -2502,9 +2502,9 @@ static void MemcardTest(void) {
             state = MCTEST_STATE_FORMAT_CONFIRM;
             /* fall through */
         case MCTEST_STATE_FORMAT_CONFIRM:
-            xglFontDebugPrintf(0, 32, MC_TEXT_FORMAT_CONFIRM);
+            x1_xglFontDebugPrintf(0, 32, MC_TEXT_FORMAT_CONFIRM);
             if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CIRCLE) {
-                xglMcRequest(port, MC_REQ_FORMAT, 0, &work.result);
+                x1_xglMcRequest(port, MC_REQ_FORMAT, 0, &work.result);
                 state = MCTEST_STATE_FORMATTING;
             }
             if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CROSS) {
@@ -2513,14 +2513,14 @@ static void MemcardTest(void) {
             break;
 
         case MCTEST_STATE_FORMATTING:
-            xglFontDebugPrintf(0, 32, MC_TEXT_FORMATTING);
+            x1_xglFontDebugPrintf(0, 32, MC_TEXT_FORMATTING);
             if (port_status[port] != MC_PORT_BUSY) {
                 state = MCTEST_STATE_FORMAT_DONE;
             }
             break;
 
         case MCTEST_STATE_FORMAT_DONE:
-            xglFontDebugPrintf(0, 32, MC_TEXT_FORMAT_DONE);
+            x1_xglFontDebugPrintf(0, 32, MC_TEXT_FORMAT_DONE);
             if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CIRCLE) {
                 state = MCTEST_STATE_MENU_INIT;
             }
@@ -2530,9 +2530,9 @@ static void MemcardTest(void) {
             state = MCTEST_STATE_UNFORMAT_CONFIRM;
             /* fall through */
         case MCTEST_STATE_UNFORMAT_CONFIRM:
-            xglFontDebugPrintf(0, 32, MC_TEXT_UNFORMAT_CONFIRM);
+            x1_xglFontDebugPrintf(0, 32, MC_TEXT_UNFORMAT_CONFIRM);
             if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CIRCLE) {
-                xglMcRequest(port, MC_REQ_UNFORMAT, 0, &work.result);
+                x1_xglMcRequest(port, MC_REQ_UNFORMAT, 0, &work.result);
                 state = MCTEST_STATE_UNFORMATTING;
             }
             if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CROSS) {
@@ -2541,14 +2541,14 @@ static void MemcardTest(void) {
             break;
 
         case MCTEST_STATE_UNFORMATTING:
-            xglFontDebugPrintf(0, 32, MC_TEXT_UNFORMATTING);
+            x1_xglFontDebugPrintf(0, 32, MC_TEXT_UNFORMATTING);
             if (port_status[port] != MC_PORT_BUSY) {
                 state = MCTEST_STATE_UNFORMAT_DONE;
             }
             break;
 
         case MCTEST_STATE_UNFORMAT_DONE:
-            xglFontDebugPrintf(0, 32, MC_TEXT_UNFORMAT_DONE);
+            x1_xglFontDebugPrintf(0, 32, MC_TEXT_UNFORMAT_DONE);
             if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CIRCLE) {
                 state = MCTEST_STATE_MENU_INIT;
             }
@@ -2559,9 +2559,9 @@ static void MemcardTest(void) {
             state = MCTEST_STATE_HDD_MENU;
             /* fall through */
         case MCTEST_STATE_HDD_MENU:
-            xglFontDebugPrintf(0, 32, "%s", mt_GetPortName(port));
-            xglFontDebugPrintf(16, 48, MC_TEXT_LOAD);
-            xglFontDebugPrintf(16, 64, MC_TEXT_SAVE);
+            x1_xglFontDebugPrintf(0, 32, "%s", mt_GetPortName(port));
+            x1_xglFontDebugPrintf(16, 48, MC_TEXT_LOAD);
+            x1_xglFontDebugPrintf(16, 64, MC_TEXT_SAVE);
             hdd_menu_step = (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_UP) ? -1 : 0;
             if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_DOWN) {
                 hdd_menu_step = 1;
@@ -2569,7 +2569,7 @@ static void MemcardTest(void) {
             if (hdd_menu_step != 0) {
                 work.result = (work.result + hdd_menu_step + MC_HDD_MENU_ITEM_COUNT) % MC_HDD_MENU_ITEM_COUNT;
             }
-            xglFontDebugPrintf(8, work.result * 16 + 48, menu_cursor);
+            x1_xglFontDebugPrintf(8, work.result * 16 + 48, menu_cursor);
             if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CIRCLE) {
                 state = tbl_49[work.result];
             }
@@ -2582,7 +2582,7 @@ static void MemcardTest(void) {
         case MCTEST_STATE_HDD_LOAD_LIST:
             hdd_list_request.card = -1;
             hdd_list_request.found = found;
-            if (xglHddMcExist(&hdd_list_request) < 0) {
+            if (x1_xglHddMcExist(&hdd_list_request) < 0) {
                 state = MCTEST_STATE_HDD_LOAD_NO_FILE;
             } else {
                 state = MCTEST_STATE_HDD_LOAD_SELECT;
@@ -2590,14 +2590,14 @@ static void MemcardTest(void) {
             break;
 
         case MCTEST_STATE_HDD_LOAD_NO_FILE:
-            xglFontDebugPrintf(0, 32, MC_TEXT_HDD_LOAD_NO_FILE, work.file);
+            x1_xglFontDebugPrintf(0, 32, MC_TEXT_HDD_LOAD_NO_FILE, work.file);
             if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CIRCLE) {
                 state = MCTEST_STATE_HDD_MENU_INIT;
             }
             break;
 
         case MCTEST_STATE_HDD_LOAD_SELECT:
-            xglFontDebugPrintf(0, 32, MC_TEXT_HDD_LOAD);
+            x1_xglFontDebugPrintf(0, 32, MC_TEXT_HDD_LOAD);
             dir = 0;
             if (PAD_U16_AT(PAD_OFS_REPEATED) & PAD_LEFT) {
                 dir = -1;
@@ -2608,18 +2608,18 @@ static void MemcardTest(void) {
             if (dir != 0) {
                 work.file = (work.file + dir + MC_SAVE_FILE_COUNT) % MC_SAVE_FILE_COUNT;
             }
-            xglFontDebugPrintf(16, 48, MC_TEXT_FILE_OF_99, work.file);
+            x1_xglFontDebugPrintf(16, 48, MC_TEXT_FILE_OF_99, work.file);
             if (found[work.file] == 0) {
-                xglFontDebugPrintf(16, 64, MC_TEXT_FILE_ABSENT);
+                x1_xglFontDebugPrintf(16, 64, MC_TEXT_FILE_ABSENT);
             } else {
-                xglFontDebugPrintf(16, 64, MC_TEXT_FILE_PRESENT);
+                x1_xglFontDebugPrintf(16, 64, MC_TEXT_FILE_PRESENT);
             }
             if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CIRCLE) {
                 if (found[work.file] != 0) {
                     hdd_load_request.card = work.file;
-                    hdd_load_request.data = SaveData;
+                    hdd_load_request.data = x1_SaveData;
                     hdd_load_request.size = SAVE_DATA_SIZE;
-                    printf("xglHddMcLoad():%d\n", xglHddMcLoad(&hdd_load_request));
+                    printf("xglHddMcLoad():%d\n", x1_xglHddMcLoad(&hdd_load_request));
                     state = MCTEST_STATE_HDD_MENU_INIT;
                 }
             }
@@ -2633,7 +2633,7 @@ static void MemcardTest(void) {
             state = MCTEST_STATE_HDD_SAVE_SELECT_FILE;
             /* fall through */
         case MCTEST_STATE_HDD_SAVE_SELECT_FILE:
-            xglFontDebugPrintf(0, 32, MC_TEXT_HDD_SAVE_FREE, work.result);
+            x1_xglFontDebugPrintf(0, 32, MC_TEXT_HDD_SAVE_FREE, work.result);
             hdd_file_step = (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_LEFT) ? -1 : 0;
             if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_RIGHT) {
                 hdd_file_step = 1;
@@ -2641,13 +2641,13 @@ static void MemcardTest(void) {
             if (hdd_file_step != 0) {
                 work.file = (work.file + hdd_file_step + MC_SAVE_FILE_COUNT) % MC_SAVE_FILE_COUNT;
             }
-            xglFontDebugPrintf(16, 48, MC_TEXT_FILE_NUMBER, work.file);
+            x1_xglFontDebugPrintf(16, 48, MC_TEXT_FILE_NUMBER, work.file);
             if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CIRCLE) {
                 int exist;
 
                 hdd_check_request.card = work.file;
                 state = MCTEST_STATE_HDD_SAVE_CREATE_CONFIRM;
-                exist = xglHddMcExist(&hdd_check_request);
+                exist = x1_xglHddMcExist(&hdd_check_request);
                 printf("xglHddMcExist():%d\n", exist);
                 if (exist < 0) {
                     state = MCTEST_STATE_HDD_MENU_INIT;
@@ -2659,13 +2659,13 @@ static void MemcardTest(void) {
             break;
 
         case MCTEST_STATE_HDD_SAVE_CREATE_CONFIRM:
-            xglFontDebugPrintf(0, 32, MC_TEXT_HDD_SAVE_FREE, work.result);
-            xglFontDebugPrintf(16, 48, MC_TEXT_CREATE_CONFIRM);
+            x1_xglFontDebugPrintf(0, 32, MC_TEXT_HDD_SAVE_FREE, work.result);
+            x1_xglFontDebugPrintf(16, 48, MC_TEXT_CREATE_CONFIRM);
             if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CIRCLE) {
                 hdd_create_request.status = work.file;
                 hdd_create_request.transfer.info = carddata;
                 hdd_create_request.dataSize = SAVE_DATA_SIZE;
-                printf("xglHddMcCreate():%d\n", xglHddMcCreate(&hdd_create_request));
+                printf("xglHddMcCreate():%d\n", x1_xglHddMcCreate(&hdd_create_request));
                 state = MCTEST_STATE_HDD_SAVE_WRITE;
             }
             if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CROSS) {
@@ -2674,8 +2674,8 @@ static void MemcardTest(void) {
             break;
 
         case MCTEST_STATE_HDD_SAVE_OVERWRITE_CONFIRM:
-            xglFontDebugPrintf(0, 32, MC_TEXT_HDD_SAVE_FREE, work.result);
-            xglFontDebugPrintf(16, 48, MC_TEXT_OVERWRITE_CONFIRM);
+            x1_xglFontDebugPrintf(0, 32, MC_TEXT_HDD_SAVE_FREE, work.result);
+            x1_xglFontDebugPrintf(16, 48, MC_TEXT_OVERWRITE_CONFIRM);
             if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CIRCLE) {
                 state = MCTEST_STATE_HDD_SAVE_WRITE;
             }
@@ -2686,9 +2686,9 @@ static void MemcardTest(void) {
 
         case MCTEST_STATE_HDD_SAVE_WRITE:
             hdd_save_request.card = work.file;
-            hdd_save_request.data = SaveData;
+            hdd_save_request.data = x1_SaveData;
             hdd_save_request.size = SAVE_DATA_SIZE;
-            printf("xglHddMcSave():%d\n", xglHddMcSave(&hdd_save_request));
+            printf("xglHddMcSave():%d\n", x1_xglHddMcSave(&hdd_save_request));
             state = MCTEST_STATE_HDD_MENU_INIT;
             break;
         }
@@ -2697,41 +2697,41 @@ static void MemcardTest(void) {
         if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_TRIANGLE) {
             flags = SAVE_FLAGS;
             for (i = 0; i < SAVE_FLAGS_COUNT; i++) {
-                *flags++ = xglSRand();
+                *flags++ = x1_xglSRand();
             }
         }
         shown_flags = SAVE_FLAGS;
-        xglFontDebugPrintf(16, 128, "%2x %2x %2x %2x %2x %2x %2x %2x", shown_flags[0], shown_flags[1], shown_flags[2],
+        x1_xglFontDebugPrintf(16, 128, "%2x %2x %2x %2x %2x %2x %2x %2x", shown_flags[0], shown_flags[1], shown_flags[2],
                            shown_flags[3], shown_flags[4], shown_flags[5], shown_flags[6], shown_flags[7]);
-        xglSleep();
+        x1_xglSleep();
     }
 }
 
 /* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
  * same section. */
-const char xtxListPathFormat[16] = "host0:%s.lst";
+const char x1_xtxListPathFormat[16] = "host0:%s.lst";
 
-const char xtxReadFormat[16] = "%d[%s]%d\n";
+const char x1_xtxReadFormat[16] = "%d[%s]%d\n";
 
-const char xtxFilePathFormat[16] = "host0:%s.xtx";
+const char x1_xtxFilePathFormat[16] = "host0:%s.xtx";
 
-const char xtxTbwFormat[16] = "tbw:%d:%08x\n";
+const char x1_xtxTbwFormat[16] = "tbw:%d:%08x\n";
 
-const char xtxEntryFormat[40] = "[%s],%d,(%d,%d)-(%d,%d),(%d,%d)\n";
+const char x1_xtxEntryFormat[40] = "[%s],%d,(%d,%d)-(%d,%d),(%d,%d)\n";
 
 static unsigned char tbl_49[4] = {MCTEST_STATE_HDD_LOAD_LIST, MCTEST_STATE_HDD_SAVE_INIT, 0, 0};
 
 static char h_50[7] = "host0:";
 
-const char movieLabel[8] = "MOVIE";
+const char x1_movieLabel[8] = "MOVIE";
 
-const char memcardLabel[8] = "MEMCARD";
+const char x1_memcardLabel[8] = "MEMCARD";
 
-const char hddLabel[8] = "HDD";
+const char x1_hddLabel[8] = "HDD";
 
-const char umlDispLabel[8] = "UMLDISP";
+const char x1_umlDispLabel[8] = "UMLDISP";
 
-const char fontLabel[8] = "FONT";
+const char x1_fontLabel[8] = "FONT";
 
 static char selectText[8] = "SELECT";
 
@@ -2813,11 +2813,11 @@ static int xtxdec_sub(char *filename) {
 
     tbw = 64;
     bmp = (unsigned char *)XTX_BMP_BUFFER;
-    sprintf(path, xtxListPathFormat, filename);
+    sprintf(path, x1_xtxListPathFormat, filename);
     memset((void *)XTX_LIST_BUFFER, 0, XTX_LIST_BUFFER_SIZE);
     fd = sceOpen(path, SCE_RDONLY);
     read_size = sceRead(fd, (void *)XTX_LIST_BUFFER, XTX_LIST_BUFFER_SIZE);
-    printf(xtxReadFormat, fd, path, read_size);
+    printf(x1_xtxReadFormat, fd, path, read_size);
     sceClose(fd);
     if (((XtxHeader *)XTX_LIST_BUFFER)->magic[0] != XTX_MAGIC_0 ||
         ((XtxHeader *)XTX_LIST_BUFFER)->magic[1] != XTX_MAGIC_1)
@@ -2828,14 +2828,14 @@ static int xtxdec_sub(char *filename) {
     line = xtxdec_nextline(line);
     if (line == 0)
         return -1;
-    sprintf(path, xtxFilePathFormat, filename);
+    sprintf(path, x1_xtxFilePathFormat, filename);
     memset((void *)XTX_IMAGE_BUFFER, 0, XTX_IMAGE_HEADER_CLEAR_SIZE);
     fd = sceOpen(path, SCE_RDONLY);
     count = 0;
     read_size = sceRead(fd, (void *)XTX_IMAGE_BUFFER, XTX_IMAGE_BUFFER_SIZE);
-    printf(xtxReadFormat, fd, path, read_size);
+    printf(x1_xtxReadFormat, fd, path, read_size);
     sceClose(fd);
-    xglSleep();
+    x1_xglSleep();
     sceGsSyncPath(0, 0);
     header = (XtxHeader *)XTX_IMAGE_BUFFER;
     entry = (XtxImageEntry *)((char *)header + header->table_offset);
@@ -2846,7 +2846,7 @@ static int xtxdec_sub(char *filename) {
             tbw = (pixel_width + 63) >> 6;
         else
             tbw = dimensions >> 16;
-        printf(xtxTbwFormat, tbw, entry->vram_address);
+        printf(x1_xtxTbwFormat, tbw, entry->vram_address);
         sceGsSetDefLoadImage(load_image, (entry->vram_address + XTX_GS_VRAM_OFFSET) >> 6, tbw, SCE_GS_PSMCT32, 0, 0,
                              pixel_width, entry->height);
         FlushCache(0);
@@ -2881,7 +2881,7 @@ static int xtxdec_sub(char *filename) {
         line = xtxdec_getdec(line, 0);
         line = xtxdec_getdec(line, &origin_x);
         line = xtxdec_getdec(line, &origin_y);
-        printf(xtxEntryFormat, path, bits_per_pixel, left, top, width, height, origin_x, origin_y);
+        printf(x1_xtxEntryFormat, path, bits_per_pixel, left, top, width, height, origin_x, origin_y);
         /* Read the palette from VRAM: 16 entries at 4 bpp, 256 at 8 bpp. */
         switch (bits_per_pixel) {
         default: palette_size = 0; break;
@@ -2969,15 +2969,15 @@ static int xtxdec_sleep(void) {
     if ((PAD_U64_AT(PAD_OFS_HELD) & PAD_EXIT_COMBO) == PAD_EXIT_COMBO) {
         return 1;
     }
-    xglFontDebugPrintf(0, 0, xtxDecodeText);
-    xglSleep();
+    x1_xglFontDebugPrintf(0, 0, xtxDecodeText);
+    x1_xglSleep();
     return 0;
 }
 
 /* Shows message at row y until circle is pressed or the exit combo is held. */
 static void xtxdec_error(int y, const char *message) {
     while (xtxdec_sleep() == 0) {
-        xglFontDebugPrintf(0, y, message);
+        x1_xglFontDebugPrintf(0, y, message);
         if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CIRCLE) {
             break;
         }
@@ -2991,7 +2991,7 @@ static void XtxDecode(void) {
     int y;
     int status;
 
-    if (main_param_argc < 2) {
+    if (x1_main_param_argc < 2) {
         xtxdec_error(16, specifyFileNameText);
         return;
     }
@@ -3002,16 +3002,16 @@ static void XtxDecode(void) {
         if (xtxdec_sleep()) {
             break;
         }
-        if (i >= main_param_argc) {
+        if (i >= x1_main_param_argc) {
             y = 16;
             break;
         }
         y = 16;
         for (index = 1; index <= i; index++) {
-            xglFontDebugPrintf(0, y, main_param_argv[index]);
+            x1_xglFontDebugPrintf(0, y, x1_main_param_argv[index]);
             y += 8;
         }
-        status = xtxdec_sub(main_param_argv[i]);
+        status = xtxdec_sub(x1_main_param_argv[i]);
         if (status < 0) {
             break;
         }
@@ -3022,45 +3022,45 @@ static void XtxDecode(void) {
 
 /* Calls a list of tya functions with zero arguments. */
 static void Dummy(void) {
-    tyaCaptureStart(0, 0);
-    tyaCaptureEnd();
-    tyaElevatorTask(0);
-    tyaMenuBgEntry(0, 0);
-    tyaDisplaySetting(0);
-    tyaDrawGauge(0);
+    x1_tyaCaptureStart(0, 0);
+    x1_tyaCaptureEnd();
+    x1_tyaElevatorTask(0);
+    x1_tyaMenuBgEntry(0, 0);
+    x1_tyaDisplaySetting(0);
+    x1_tyaDrawGauge(0);
 }
 
 /* Test menu entry point: shows the menu and runs the chosen test until the menu returns -1. */
-void YajimaTest(void) {
+void x1_YajimaTest(void) {
     int selection;
     XglClock clock;
 
-    PadData.bytes[PAD_OFS_HORIZONTAL_DEAD_ZONE] = YAJIMA_PAD_DEAD_ZONE;
-    PadData.bytes[PAD_OFS_VERTICAL_DEAD_ZONE] = YAJIMA_PAD_DEAD_ZONE;
-    xglRenderClearFrame();
-    xglRenderClearColor(CLEAR_COLOR_MENU);
+    x1_PadData.bytes[PAD_OFS_HORIZONTAL_DEAD_ZONE] = YAJIMA_PAD_DEAD_ZONE;
+    x1_PadData.bytes[PAD_OFS_VERTICAL_DEAD_ZONE] = YAJIMA_PAD_DEAD_ZONE;
+    x1_xglRenderClearFrame();
+    x1_xglRenderClearColor(CLEAR_COLOR_MENU);
 
     for (;;) {
-        xglMenuInitial();
+        x1_xglMenuInitial();
         m_54.selection = &selection;
         selection = 0;
-        xglMenuOpen(-1, &m_54);
+        x1_xglMenuOpen(-1, &m_54);
         while (selection == 0) {
-            xglFontDebugPrintf(0, 0, selectText);
-            xglMenuDraw();
-            xglClockRead(&clock);
-            xglFontDebugPrintf(0x80, 0x10, clockDateTimeFormat, clock.year, clock.month, clock.day, clock.hour,
+            x1_xglFontDebugPrintf(0, 0, selectText);
+            x1_xglMenuDraw();
+            x1_xglClockRead(&clock);
+            x1_xglFontDebugPrintf(0x80, 0x10, clockDateTimeFormat, clock.year, clock.month, clock.day, clock.hour,
                                clock.minute, clock.second);
-            xglFRand();
-            xglSleep();
+            x1_xglFRand();
+            x1_xglSleep();
         }
         if (selection == -1) {
             break;
         }
         func_51[selection - 1]();
-        xglSleep();
+        x1_xglSleep();
     }
-    xglRenderClearDepth();
+    x1_xglRenderClearDepth();
 }
 
 /* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
@@ -3079,6 +3079,6 @@ static const char specifyFileNameText[48] =
  * EN: Finished */
 static const char xtxFinishedText[16] = "\xBD\xAA\xCE\xBB\xA4\xB7\xA4\xDE\xA4\xB7\xA4\xBF";
 
-const char xtxDecodeLabel[16] = "XTX DECODE";
+const char x1_xtxDecodeLabel[16] = "XTX DECODE";
 
 static const char clockDateTimeFormat[24] = "%4d.%2d.%2d\n%2d.%2d.%2d";

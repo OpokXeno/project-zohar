@@ -89,7 +89,7 @@ typedef struct SndSeBankHeader {
     SndSeBankOffset offset; /* +0x08: the first bank's pair */
 } SndSeBankHeader;
 
-extern int dataNormIdxGet(BattleUnit *unit, int seType);
+extern int x1_dataNormIdxGet(BattleUnit *unit, int seType);
 
 /*
  * The deferred sound-effect object sndSeTransPlay allocates and
@@ -126,22 +126,22 @@ typedef struct {
     int swdSize;     /* +0x18 */
 } SndMuData;
 
-extern SndMuData sndMuDat;
+extern SndMuData x1_sndMuDat;
 
 /*
  * Despite its name, returns the SPU-DMA busy bit of RssdWork (bit 2): nonzero
  * while a transfer is still running.  A nonzero wait first spins on the SIF
  * request queue until the bit clears (main:0x002409b0).
  */
-extern int SsdSpuDmaCompleted(int wait);
+extern int x1_SsdSpuDmaCompleted(int wait);
 
-extern void xglSoundSendSmd(void *smd);
+extern void x1_xglSoundSendSmd(void *smd);
 /* Returns the bank id it also stores into the swd header (0xffff when none). */
-extern int xglSoundSendSwd(void *swd, int bank);
-extern void xglSoundSequenceNormal(int volume);
-extern void xglSoundSequenceFadeOut(int time);
-extern void xglSoundSequenceNormal3(int channel, int volume, int time);
+extern int x1_xglSoundSendSwd(void *swd, int bank);
+extern void x1_xglSoundSequenceNormal(int volume);
+extern void x1_xglSoundSequenceFadeOut(int time);
+extern void x1_xglSoundSequenceNormal3(int channel, int volume, int time);
 
-int sndMuPlay(void);
+int x1_sndMuPlay(void);
 
 #endif /* SRC_OV01_SND_H */

@@ -15,10 +15,10 @@ typedef struct ActorMoveHeader {
     unsigned short extraJointCount;
 } ActorMoveHeader;
 
-static void ACT_updateMotionSub(Actor *actor, int pause);
-int ACT_jointGetMoveElementID(Actor *actor);
-void *ACT_animGetUserData(Actor *actor);
-int ACT_animCheckData(Actor *actor);
-void ACT_animGetCurrent(Actor *actor);
+static void ACT_updateMotionSub(Actor *x1_actor, int pause);
+int x1_ACT_jointGetMoveElementID(Actor *x1_actor);
+void *x1_ACT_animGetUserData(Actor *x1_actor);
+int x1_ACT_animCheckData(Actor *x1_actor);
+void x1_ACT_animGetCurrent(Actor *x1_actor);
 
 #endif /* SRC_MAIN_ACT_2_H */

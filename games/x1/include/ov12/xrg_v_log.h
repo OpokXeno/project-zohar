@@ -8,11 +8,11 @@ typedef char *va_list;
 #define va_end(ap) ((void)0)
 
 /* Functions and data used by other translation units. */
-void XrgVLog(const char *format, const char *source_file, int line, va_list args);
-void XrgVLogSys(const char *format, const char *source_file, int line, va_list args);
-void XrgVOut(const char *format, va_list args);
-void XrgLog(const char *format, const char *source_file, int line, ...);
-void XrgLogSys(const char *format, const char *source_file, int line, ...);
-void XrgOut(const char *format, ...);
+void x1_XrgVLog(const char *format, const char *source_file, int line, va_list args);
+void x1_XrgVLogSys(const char *format, const char *source_file, int line, va_list args);
+void x1_XrgVOut(const char *format, va_list args);
+void x1_XrgLog(const char *format, const char *source_file, int line, ...);
+void x1_XrgLogSys(const char *format, const char *source_file, int line, ...);
+void x1_XrgOut(const char *format, ...);
 
 #endif /* INCLUDE_OV12_XRG_V_LOG_H */

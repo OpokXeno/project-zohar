@@ -10,27 +10,27 @@
 #define MENU_TEXT_CHARACTER 0x60000
 
 /* Functions and data used by other translation units. */
-extern const char MenuAgwsUnequipCommandLabel[];
-extern const char MenuAgwsNameLabel[];
-extern const char MenuAgwsRightShoulderCommandLabel[];
-extern const char MenuAgwsLeftShoulderCommandLabel[];
-extern const char MenuAgwsAccessoryCommandLabel[];
-extern const char MenuAgwsEngineUnitCommandLabel[];
+extern const char x1_MenuAgwsUnequipCommandLabel[];
+extern const char x1_MenuAgwsNameLabel[];
+extern const char x1_MenuAgwsRightShoulderCommandLabel[];
+extern const char x1_MenuAgwsLeftShoulderCommandLabel[];
+extern const char x1_MenuAgwsAccessoryCommandLabel[];
+extern const char x1_MenuAgwsEngineUnitCommandLabel[];
 /* Menu-local work storage and the original slot/point lookup tables. */
 /* Font-script caption pointers; the strings keep their established owners. */
 /* Tables consumed through the existing partial views. */
-extern const char MenuAgwsAssignPilotCommandLabel[];
-extern const char MenuAgwsEquipCommandLabel[];
-extern const char MenuAgwsPilotCommandLabel[];
-extern const char MenuAgwsListCommandLabel[];
-extern const char MenuAgwsRightArmCommandLabel[];
-extern const char MenuAgwsLeftArmCommandLabel[];
-extern const char MenuAgwsRightAltCommandLabel[];
-extern const char MenuAgwsLeftAltCommandLabel[];
-extern const char MenuAgwsAmmoCommandLabel[];
-extern const char MenuAgwsAssignCommandLabel[];
-extern const char MenuAgwsRemoveCommandLabel[];
+extern const char x1_MenuAgwsAssignPilotCommandLabel[];
+extern const char x1_MenuAgwsEquipCommandLabel[];
+extern const char x1_MenuAgwsPilotCommandLabel[];
+extern const char x1_MenuAgwsListCommandLabel[];
+extern const char x1_MenuAgwsRightArmCommandLabel[];
+extern const char x1_MenuAgwsLeftArmCommandLabel[];
+extern const char x1_MenuAgwsRightAltCommandLabel[];
+extern const char x1_MenuAgwsLeftAltCommandLabel[];
+extern const char x1_MenuAgwsAmmoCommandLabel[];
+extern const char x1_MenuAgwsAssignCommandLabel[];
+extern const char x1_MenuAgwsRemoveCommandLabel[];
 /* MenuPasLengthGet (this TU, still assembler): the caption's pixel width. */
-int MenuPasLengthGet(const char *text);
+int x1_MenuPasLengthGet(const char *text);
 
 #endif /* INCLUDE_MAIN_MENU_PARA_PT_RATE_GET_H */

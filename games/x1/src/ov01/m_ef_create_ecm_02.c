@@ -7,7 +7,7 @@
 #include "main/m_ef_obj.h"
 #include "main/xgl_packet.h"
 
-extern void MMathAddRotateVectorY(void *destination, float angle, const Vector4 *base, const Vector4 *offset);
+extern void x1_MMathAddRotateVectorY(void *destination, float angle, const Vector4 *base, const Vector4 *offset);
 
 typedef struct ECM02InitState {
     unsigned char unmodeled_00[0x30];
@@ -39,14 +39,14 @@ typedef struct ECM02Effect {
 static void fnECM02_PR000(void *self, ECM02InitState *work);
 static void fnECM02_DP000(void *self, ECM02InitState *work);
 static void fnECM02_PO000(void *self, ECM02InitState *work);
-extern void MGsGPInit(MEfGsPacket *packet, void *address, int size);
-extern float MMathMakeRandom2PI(void);
+extern void x1_MGsGPInit(MEfGsPacket *packet, void *address, int size);
+extern float x1_MMathMakeRandom2PI(void);
 
 /*
  * Initializes an ECM02 effect: sets a random colour (three channels summing to at most
  * 128, alpha 255), a random starting angle for the head, and installs the callbacks.
  */
-int MEfCreate_ECM02(MEfObjRecord *self) {
+int x1_MEfCreate_ECM02(MEfObjRecord *self) {
     ECM02Effect *effect = (ECM02Effect *)self;
     ECM02InitState *state = &effect->state;
     u32 *color_cursor;
@@ -68,7 +68,7 @@ int MEfCreate_ECM02(MEfObjRecord *self) {
     remaining_color = 128;
     color_cursor = state->color.channel;
     for (color_index = 2; color_index >= 0; color_index--) {
-        *color_cursor = xglSRand() & 0x3F;
+        *color_cursor = x1_xglSRand() & 0x3F;
         if (*color_cursor > remaining_color) {
             *color_cursor = remaining_color;
         }
@@ -79,8 +79,8 @@ int MEfCreate_ECM02(MEfObjRecord *self) {
     state->color.channel[3] = 255;
     state->visible[0] = 1;
     state->radius[0] = 0.0f;
-    state->angle[0] = MMathMakeRandom2PI();
-    MGsGPInit(&state->packet, 0, 0);
+    state->angle[0] = x1_MMathMakeRandom2PI();
+    x1_MGsGPInit(&state->packet, 0, 0);
 
     effect->process_callback = fnECM02_PR000;
     effect->draw_packet_callback = fnECM02_DP000;
@@ -105,7 +105,7 @@ static void makeCoord(void *destination, float radius, float angle, void *effect
     local.x = radius * 0.454545468f + 0.5f;
     local.y = -radius;
 
-    MMathAddRotateVectorY(destination, angle, (Vector4 *)(base + 0x80), &local);
+    x1_MMathAddRotateVectorY(destination, angle, (Vector4 *)(base + 0x80), &local);
 }
 
 /* Frame at which the trail stops extending; fnECM02_PO000 fires sefHitEffect here. */
@@ -136,10 +136,10 @@ static void fnECM02_PR000(void *self, ECM02InitState *work) {
     }
 }
 
-extern void MGsGPTerm(MEfGsPacket *packet);
-extern int MMathRotTransPersClip(Vector4 *destination, const StudioCamera *camera, Matrix4 *matrix,
+extern void x1_MGsGPTerm(MEfGsPacket *packet);
+extern int x1_MMathRotTransPersClip(Vector4 *destination, const StudioCamera *camera, Matrix4 *matrix,
                                  const Vector4 *point);
-extern MEfObjCamParams mefCamParams;
+extern MEfObjCamParams x1_mefCamParams;
 
 #define ECM02_TRAIL_DRAWN 20
 #define ECM02_FADE_START 10
@@ -191,10 +191,10 @@ static void fnECM02_DP000(void *self, ECM02InitState *work) {
     int side;
     int segment;
 
-    screen = mefCamParams.screen;
-    view = mefCamParams.matrix;
+    screen = x1_mefCamParams.screen;
+    view = x1_mefCamParams.matrix;
     packet = &state->packet;
-    MGsGPInit(packet, 0, 0);
+    x1_MGsGPInit(packet, 0, 0);
     setting = packet->current;
     setting[0].gif.tag = MEF_GS_SETUP_TAG;
     setting[0].gif.registers = MEF_GS_SETUP_REGS;
@@ -227,13 +227,13 @@ static void fnECM02_DP000(void *self, ECM02InitState *work) {
             makeCoord(&point[0], state->radius[segment], state->angle[segment], state);
             makeCoord(&point[1], state->radius[segment] + width, state->angle[segment], state);
 
-            if (MMathRotTransPersClip(&vertex[0].vector, screen, view, &point[0])) {
+            if (x1_MMathRotTransPersClip(&vertex[0].vector, screen, view, &point[0])) {
                 clip = 2;
             } else if (clip != 0) {
                 clip--;
                 vertex[0].xyz.adc = MEF_GS_XYZ_ADC;
             }
-            if (MMathRotTransPersClip(&vertex[1].vector, screen, view, &point[1])) {
+            if (x1_MMathRotTransPersClip(&vertex[1].vector, screen, view, &point[1])) {
                 clip = 2;
             } else if (clip != 0) {
                 clip--;
@@ -250,10 +250,10 @@ static void fnECM02_DP000(void *self, ECM02InitState *work) {
             ecm02CloseTag(packet, drawn);
         }
     }
-    MGsGPTerm(packet);
+    x1_MGsGPTerm(packet);
 }
 
-extern void sefHitEffect(void);
+extern void x1_sefHitEffect(void);
 
 /* Frame at which fnECM02_PO000 destroys the effect. */
 #define ECM02_LIFETIME 0x37
@@ -267,9 +267,9 @@ static void fnECM02_PO000(void *self, ECM02InitState *work) {
 
     state->frame++;
     if (state->frame == ECM02_HIT_FRAME) {
-        sefHitEffect();
+        x1_sefHitEffect();
     }
     if (state->frame >= ECM02_LIFETIME) {
-        MEfObjDestroy(self);
+        x1_MEfObjDestroy(self);
     }
 }

@@ -73,7 +73,7 @@ struct JntInterruptElement {
 
 struct JntWork {
     JntProducer *producer;  /* +0x000 */
-    unsigned short *cursor; /* +0x004: FCV2 packed-curve state */
+    unsigned short *x1_cursor; /* +0x004: FCV2 packed-curve state */
     unsigned char unmodeled_008[0x10 - 0x08];
     unsigned int requested_attribute_key; /* 0x10 */
     unsigned char unmodeled_014[0x28 - 0x14];
@@ -198,18 +198,18 @@ struct JntStaticChannel {
     unsigned char unmodeled_3c[4];
 };
 
-int JNT_addConsumer(JntProducer *producer, int consumer_id, JntProductionConsumer consumer, int argument);
+int x1_JNT_addConsumer(JntProducer *producer, int consumer_id, JntProductionConsumer consumer, int argument);
 
-JntStaticChannel *JNT_resetMatrix(JntWork *work, JntStaticChannel *channel);
+JntStaticChannel *x1_JNT_resetMatrix(JntWork *work, JntStaticChannel *channel);
 
 /* Functions and data used by other translation units. */
-void JNT_animSetFlags(int anim_flags);
-void JNT_initProducer(JntProducer *producer);
-void *JNT_getRootElement(void *joint);
-void JNT_setFlags(int flags);
-void JNT_setClipR(float clip_radius);
-void JNT_setCurve(void *static_value_records, void *value_records);
-void *JNT_getElement(void *elements, int index);
-void *JNT_nextElement(void *element);
+void x1_JNT_animSetFlags(int anim_flags);
+void x1_JNT_initProducer(JntProducer *producer);
+void *x1_JNT_getRootElement(void *joint);
+void x1_JNT_setFlags(int flags);
+void x1_JNT_setClipR(float clip_radius);
+void x1_JNT_setCurve(void *static_value_records, void *value_records);
+void *x1_JNT_getElement(void *elements, int index);
+void *x1_JNT_nextElement(void *element);
 
 #endif /* INCLUDE_MAIN_JNT_H */

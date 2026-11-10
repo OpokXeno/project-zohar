@@ -110,89 +110,89 @@ struct JntMoveResource;
 
 enum { HAND_NAME, HAND_SUFFIX, HAND_NAME_MASK, HAND_SUFFIX_MASK };
 
-extern Actor actor[64];
-extern unsigned int GameLoopState[];
-extern EnemyWorkEntry enepc[16];
+extern Actor x1_actor[64];
+extern unsigned int x1_GameLoopState[];
+extern EnemyWorkEntry x1_enepc[16];
 
 /* Returns the move element id of move; defined in jnt.c. */
-extern int JNT_getMoveElement(void *move);
+extern int x1_JNT_getMoveElement(void *move);
 
 /* Checks the FCV2 data block at data; defined in fcv2.c. */
-extern int FCV2_checkData(void *data);
-static void ACT_updateMotionCore(Actor *actor, int pause);
-static void ACT_modelDrawSub(Actor *actor);
-extern void *PACK_getEntry(void *table, int id);
-extern void ANM_getEntry(ActorAnimSlot *slot, void *entry);
-extern void MDL_setGroupVisible(void *model, int part, int visible);
-extern void MDL_setVisible(void *model, int part, int visible);
-extern void JC_setParent(void *work, void *parameter, int flags);
-extern void *JNT_getAccessories(struct JntMoveResource *move);
-extern void JC_face(void *work, void *parameter, int flags);
+extern int x1_FCV2_checkData(void *data);
+static void ACT_updateMotionCore(Actor *x1_actor, int pause);
+static void ACT_modelDrawSub(Actor *x1_actor);
+extern void *x1_PACK_getEntry(void *table, int id);
+extern void x1_ANM_getEntry(ActorAnimSlot *slot, void *entry);
+extern void x1_MDL_setGroupVisible(void *model, int part, int visible);
+extern void x1_MDL_setVisible(void *model, int part, int visible);
+extern void x1_JC_setParent(void *work, void *parameter, int flags);
+extern void *x1_JNT_getAccessories(struct JntMoveResource *move);
+extern void x1_JC_face(void *work, void *parameter, int flags);
 
-Actor *ACT_setParent2(Actor *actor, int type, Actor *parent, int joint, int flags,
+Actor *x1_ACT_setParent2(Actor *x1_actor, int type, Actor *parent, int joint, int flags,
                       void (*filter)(void *work, void *parameter, int flags));
-extern void nmlModelSetZwrite(int enabled);
-extern void nmlModelSetStencil(int enabled);
-extern void nmlModelSetToumei(int enabled);
-extern void nmlModelSetAlpha(unsigned long long alpha);
-extern void nmlModelSetTransparency(float transparency);
-extern void nmlModelSetFogCol(float *color);
-extern void nmlModelSetFogDist(float nearDistance, float farDistance, float nearIntensity, float farIntensity);
-extern void nmlModelSetPointLight(int index, float *position, float *color);
-extern int MDL_create(void *model, void *resource);
-extern void JNT_setModel(void *model, void *move);
-extern void JNT_setMatrix(void *matrices);
-extern void JNT_setModelMatrix(void);
-extern void *ANM_reset(ActorAnimSlot *slot, void *pack);
-extern int RES_loadFile(int command, int callback, int resource_id, int flags);
-extern int MDL_setNameVisible(void *model, const void *pattern, int visible);
-extern int JNT_startProduction(float frame, JntProducer *producer, void *actor);
-extern void JNT_setInterpMatrix(void *matrixBuffer, float interpolation);
-extern void JNT_setFCurve(void *fcurve, int slot);
-extern void JNT_getRootTrans(void *translation);
-extern void ANM_update(void *slot);
+extern void x1_nmlModelSetZwrite(int enabled);
+extern void x1_nmlModelSetStencil(int enabled);
+extern void x1_nmlModelSetToumei(int enabled);
+extern void x1_nmlModelSetAlpha(unsigned long long alpha);
+extern void x1_nmlModelSetTransparency(float transparency);
+extern void x1_nmlModelSetFogCol(float *color);
+extern void x1_nmlModelSetFogDist(float nearDistance, float farDistance, float nearIntensity, float farIntensity);
+extern void x1_nmlModelSetPointLight(int index, float *position, float *color);
+extern int x1_MDL_create(void *model, void *resource);
+extern void x1_JNT_setModel(void *model, void *move);
+extern void x1_JNT_setMatrix(void *matrices);
+extern void x1_JNT_setModelMatrix(void);
+extern void *x1_ANM_reset(ActorAnimSlot *slot, void *pack);
+extern int x1_RES_loadFile(int command, int callback, int resource_id, int flags);
+extern int x1_MDL_setNameVisible(void *model, const void *pattern, int visible);
+extern int x1_JNT_startProduction(float frame, JntProducer *producer, void *x1_actor);
+extern void x1_JNT_setInterpMatrix(void *matrixBuffer, float interpolation);
+extern void x1_JNT_setFCurve(void *fcurve, int slot);
+extern void x1_JNT_getRootTrans(void *translation);
+extern void x1_ANM_update(void *slot);
 extern char *strstr(const char *haystack, const char *needle);
-static void ACT_updateMotionSub(Actor *actor, int pause);
-extern void nmlModelSetLight(void *colorMatrix, void *normalMatrix);
-extern void nmlModelSetShapeId(int shapeId, float weight);
-void ACT_setDrawEnv(Actor *actor);
-extern void nmlModelSetScale(void *scale);
-extern void nmlModelClear(void);
-extern void nmlModelSetParent(void *parent);
-extern void nmlModelSetWindow(unsigned short window);
-extern void nmlModelSetRenderLevel(unsigned int level);
-extern void nmlModelSetAxisSymmetry(float symmetry);
-extern void nmlModelSetFaceModel(int enabled);
-extern void nmlModelSetHumanModel(unsigned char human);
-extern void nmlModelSetSortOffset(float offset);
-extern void nmlModelSetPixelAlpha(unsigned int alpha);
-extern void nmlModelSetPartsPixelAlpha(short part, short alpha);
-extern void nmlModelSetClip(int clip);
-extern void nmlModelSetShadowHeight(float height);
-extern void nmlModelSetTexture(const char *texture);
-extern void nmlModelSetPlace(void *matrix);
+static void ACT_updateMotionSub(Actor *x1_actor, int pause);
+extern void x1_nmlModelSetLight(void *colorMatrix, void *normalMatrix);
+extern void x1_nmlModelSetShapeId(int shapeId, float weight);
+void x1_ACT_setDrawEnv(Actor *x1_actor);
+extern void x1_nmlModelSetScale(void *scale);
+extern void x1_nmlModelClear(void);
+extern void x1_nmlModelSetParent(void *parent);
+extern void x1_nmlModelSetWindow(unsigned short window);
+extern void x1_nmlModelSetRenderLevel(unsigned int level);
+extern void x1_nmlModelSetAxisSymmetry(float symmetry);
+extern void x1_nmlModelSetFaceModel(int enabled);
+extern void x1_nmlModelSetHumanModel(unsigned char human);
+extern void x1_nmlModelSetSortOffset(float offset);
+extern void x1_nmlModelSetPixelAlpha(unsigned int alpha);
+extern void x1_nmlModelSetPartsPixelAlpha(short part, short alpha);
+extern void x1_nmlModelSetClip(int clip);
+extern void x1_nmlModelSetShadowHeight(float height);
+extern void x1_nmlModelSetTexture(const char *texture);
+extern void x1_nmlModelSetPlace(void *matrix);
 struct NmlModel;
-extern void nmlModelEntry(struct NmlModel *model);
-extern void nmlModelGetGblPosition(void *position);
-extern void MDL_partsSetVisible(void *model);
-extern void MDL_draw(void *model, void *matrix);
-extern float xglPointLengthXZ(const Vector4 *point1, const Vector4 *point2);
-extern int nmlModelAskNonLinearCamera(void);
-extern void nmlModelSetMapShadowParts(int partId);
-extern void nmlModelSetTexMap(int mode, int size, float weight);
-extern void *xglStudioGetLight2(void);
-void *JNT_computeMatrix(JntWork *work, JntStaticChannel *channels, int argument);
-void *LOOK_sebo_cont(JntWork *work, JntStaticChannel *channels, int argument);
-void *LOOK_head_cont(JntWork *work, JntStaticChannel *channels, int argument);
-void *LOOK_eyeL_cont(JntWork *work, JntStaticChannel *channels, int argument);
-void *LOOK_eyeR_cont(JntWork *work, JntStaticChannel *channels, int argument);
+extern void x1_nmlModelEntry(struct NmlModel *model);
+extern void x1_nmlModelGetGblPosition(void *position);
+extern void x1_MDL_partsSetVisible(void *model);
+extern void x1_MDL_draw(void *model, void *matrix);
+extern float x1_xglPointLengthXZ(const Vector4 *point1, const Vector4 *point2);
+extern int x1_nmlModelAskNonLinearCamera(void);
+extern void x1_nmlModelSetMapShadowParts(int partId);
+extern void x1_nmlModelSetTexMap(int mode, int size, float weight);
+extern void *x1_xglStudioGetLight2(void);
+void *x1_JNT_computeMatrix(JntWork *work, JntStaticChannel *channels, int argument);
+void *x1_LOOK_sebo_cont(JntWork *work, JntStaticChannel *channels, int argument);
+void *x1_LOOK_head_cont(JntWork *work, JntStaticChannel *channels, int argument);
+void *x1_LOOK_eyeL_cont(JntWork *work, JntStaticChannel *channels, int argument);
+void *x1_LOOK_eyeR_cont(JntWork *work, JntStaticChannel *channels, int argument);
 
-CameraRecord tcamera[8] = {0};
+CameraRecord x1_tcamera[8] = {0};
 
 static unsigned int tblHand[9] = {0x54453030, 0x54453031, 0x54453032, 0x54453033, 0x54453034,
                                   0x54453035, 0x54453036, 0x54453037, 0};
 
-float newsToDirection[16] = {0.0f,
+float x1_newsToDirection[16] = {0.0f,
                              3.1415927410125732f,
                              1.5707963705062866f,
                              2.3561944961547852f,
@@ -213,10 +213,10 @@ float newsToDirection[16] = {0.0f,
  * Rebuilds actor's joint matrices from its position, rotation and scale, then
  * resets the joint work for both the current and the previous matrices.
  */
-void ACT_resetMatrix(Actor *actor) {
-    ActorJointMatrix *matrices = actor->jointMatrices;
-    void *move = actor->move;
-    void *model = actor->modelResource;
+void x1_ACT_resetMatrix(Actor *x1_actor) {
+    ActorJointMatrix *matrices = x1_actor->jointMatrices;
+    void *move = x1_actor->move;
+    void *model = x1_actor->modelResource;
     ActorJointMatrix *previous;
     JntProducer *producer;
     JntWork *work = (JntWork *)0x70000000u;
@@ -225,56 +225,56 @@ void ACT_resetMatrix(Actor *actor) {
     if (!(move && matrices)) {
         return;
     }
-    CUR_MATRIX_Unit4s();
-    CUR_MATRIX_SetT(&(actor->position));
-    CUR_MATRIX_Rx4s((const int *)&(actor->rotation.x));
-    CUR_MATRIX_Ry4s((const int *)&(actor->rotation.y));
-    CUR_MATRIX_Rz4s((const int *)&(actor->rotation.z));
-    CUR_MATRIX_Sxyz4s(&actor->scale);
-    CUR_MATRIX_Get((void *)matrices);
-    previous = actor->previousJointMatrices;
+    x1_CUR_MATRIX_Unit4s();
+    x1_CUR_MATRIX_SetT(&(x1_actor->position));
+    x1_CUR_MATRIX_Rx4s((const int *)&(x1_actor->rotation.x));
+    x1_CUR_MATRIX_Ry4s((const int *)&(x1_actor->rotation.y));
+    x1_CUR_MATRIX_Rz4s((const int *)&(x1_actor->rotation.z));
+    x1_CUR_MATRIX_Sxyz4s(&x1_actor->scale);
+    x1_CUR_MATRIX_Get((void *)matrices);
+    previous = x1_actor->previousJointMatrices;
     QuadwordCopyMatrix(previous, matrices);
     {
         unsigned int flagsBits = 0x8000;
 
         do {
-            JNT_setFlags(flagsBits);
+            x1_JNT_setFlags(flagsBits);
         } while (0);
     }
     do {
-        JNT_setModel(model, move);
-        producer = &actor->jointProducer;
+        x1_JNT_setModel(model, move);
+        producer = &x1_actor->jointProducer;
     } while (0);
-    JNT_setMatrix((actor)->jointMatrices);
+    x1_JNT_setMatrix((x1_actor)->jointMatrices);
     work->channel_start_index = 0u;
     work->current_index = 0u;
     producer->deferred_count = 0u;
     work->producer = producer;
     work->current_frame = 0u;
-    JNT_resetMatrix(work, work->channels);
-    JNT_setMatrix((actor)->previousJointMatrices);
+    x1_JNT_resetMatrix(work, work->channels);
+    x1_JNT_setMatrix((x1_actor)->previousJointMatrices);
     work->channel_start_index = 0;
     work->current_index = 0;
     producer->deferred_count = 0;
     work->producer = producer;
     work->current_frame = 0;
-    JNT_resetMatrix(work, work->channels);
+    x1_JNT_resetMatrix(work, work->channels);
 }
 
 /* Detaches actor from its parent: frees its attachment slot and removes it from the child list. */
-void ACT_resetParent(Actor *actor, Actor *parent) {
+void x1_ACT_resetParent(Actor *x1_actor, Actor *parent) {
     int childIndex;
     int followingIndex;
-    JntProducer *producer = &actor->jointProducer;
+    JntProducer *producer = &x1_actor->jointProducer;
 
-    JNT_initProducer(producer);
+    x1_JNT_initProducer(producer);
     for (childIndex = 0; childIndex < parent->childCount; childIndex++) {
-        if (parent->children[childIndex] == actor) {
-            if (actor->attachmentIndex >= 0) {
-                parent->attachmentUsed[actor->attachmentIndex] = 0;
+        if (parent->children[childIndex] == x1_actor) {
+            if (x1_actor->attachmentIndex >= 0) {
+                parent->attachmentUsed[x1_actor->attachmentIndex] = 0;
                 parent->attachmentCount--;
             }
-            actor->attachmentIndex = -1;
+            x1_actor->attachmentIndex = -1;
             for (followingIndex = childIndex; followingIndex < parent->childCount - 1; followingIndex++) {
                 parent->children[followingIndex] = parent->children[followingIndex + 1];
             }
@@ -282,7 +282,7 @@ void ACT_resetParent(Actor *actor, Actor *parent) {
             break;
         }
     }
-    actor->parent = 0;
+    x1_actor->parent = 0;
 }
 
 /*
@@ -290,19 +290,19 @@ void ACT_resetParent(Actor *actor, Actor *parent) {
  * flags & 1 shares the parent's matrix resource; flags & 2 copies the joint
  * chain instead of using JC_setParent.
  */
-Actor *ACT_setParent(Actor *actor, int type, Actor *parent, int joint, int flags) {
+Actor *x1_ACT_setParent(Actor *x1_actor, int type, Actor *parent, int joint, int flags) {
     int slot;
     int slotIndex;
     JntProducer *producer;
     ActorAttachment *attachment;
 
-    actor->parent = parent;
-    parent->children[parent->childCount] = actor;
+    x1_actor->parent = parent;
+    parent->children[parent->childCount] = x1_actor;
     parent->childCount++;
     if ((flags & 1) != 0) {
-        actor->matrixResource = parent->matrixResource;
-        if ((actor->flags & 0x4000) != 0) {
-            actor->model[0].model.matrixResource = parent->matrixResource;
+        x1_actor->matrixResource = parent->matrixResource;
+        if ((x1_actor->flags & 0x4000) != 0) {
+            x1_actor->model[0].model.matrixResource = parent->matrixResource;
         }
     }
     if (parent->attachmentCount < 8) {
@@ -315,42 +315,42 @@ Actor *ACT_setParent(Actor *actor, int type, Actor *parent, int joint, int flags
         }
         if (slot >= 0) {
             parent->attachmentUsed[slot] = 1;
-            actor->attachmentIndex = slot;
+            x1_actor->attachmentIndex = slot;
             attachment = &parent->attachments[slot];
-            producer = &actor->jointProducer;
+            producer = &x1_actor->jointProducer;
             attachment->type = type;
             attachment->joint = joint;
             parent->attachmentCount++;
             attachment->matrix = &parent->jointMatrices;
-            JNT_initProducer(producer);
+            x1_JNT_initProducer(producer);
             if ((flags & 2) != 0) {
-                JNT_addConsumer(producer, 0, (JntProductionConsumer)JC_copyChain, (int)attachment);
+                x1_JNT_addConsumer(producer, 0, (JntProductionConsumer)x1_JC_copyChain, (int)attachment);
             } else {
-                JNT_addConsumer(producer, 0, (JntProductionConsumer)JC_setParent, (int)attachment);
+                x1_JNT_addConsumer(producer, 0, (JntProductionConsumer)x1_JC_setParent, (int)attachment);
             }
         }
     }
-    return actor;
+    return x1_actor;
 }
 
 /*
  * Like ACT_setParent, but the joint consumer is the given filter function
  * instead of JC_setParent or JC_copyChain.
  */
-Actor *ACT_setParent2(Actor *actor, int type, Actor *parent, int joint, int flags,
+Actor *x1_ACT_setParent2(Actor *x1_actor, int type, Actor *parent, int joint, int flags,
                       void (*filter)(void *work, void *parameter, int flags)) {
     int slot;
     int slotIndex;
     JntProducer *producer;
     ActorAttachment *attachment;
 
-    actor->parent = parent;
-    parent->children[parent->childCount] = actor;
+    x1_actor->parent = parent;
+    parent->children[parent->childCount] = x1_actor;
     parent->childCount++;
     if ((flags & 1) != 0) {
-        actor->matrixResource = parent->matrixResource;
-        if ((actor->flags & 0x4000) != 0) {
-            actor->model[0].model.matrixResource = parent->matrixResource;
+        x1_actor->matrixResource = parent->matrixResource;
+        if ((x1_actor->flags & 0x4000) != 0) {
+            x1_actor->model[0].model.matrixResource = parent->matrixResource;
         }
     }
     if (parent->attachmentCount < 8) {
@@ -363,41 +363,41 @@ Actor *ACT_setParent2(Actor *actor, int type, Actor *parent, int joint, int flag
         }
         if (slot >= 0) {
             parent->attachmentUsed[slot] = 1;
-            actor->attachmentIndex = slot;
+            x1_actor->attachmentIndex = slot;
             attachment = &parent->attachments[slot];
-            producer = &actor->jointProducer;
+            producer = &x1_actor->jointProducer;
             attachment->type = type;
             attachment->joint = joint;
             parent->attachmentCount++;
             attachment->matrix = &parent->jointMatrices;
-            JNT_addConsumer(producer, 0, (JntProductionConsumer)filter, (int)attachment);
+            x1_JNT_addConsumer(producer, 0, (JntProductionConsumer)filter, (int)attachment);
         }
     }
-    return actor;
+    return x1_actor;
 }
 
 /* Returns the move element id of actor's joint producer, looking it up on first use. */
-int ACT_jointGetMoveElementID(Actor *actor) {
-    if (actor->jointProducer.move_element_id < 0) {
-        if (actor->move != 0) {
-            actor->jointProducer.move_element_id = JNT_getMoveElement(actor->move);
+int x1_ACT_jointGetMoveElementID(Actor *x1_actor) {
+    if (x1_actor->jointProducer.move_element_id < 0) {
+        if (x1_actor->move != 0) {
+            x1_actor->jointProducer.move_element_id = x1_JNT_getMoveElement(x1_actor->move);
         } else {
-            actor->jointProducer.move_element_id = 0;
+            x1_actor->jointProducer.move_element_id = 0;
         }
     }
-    return actor->jointProducer.move_element_id;
+    return x1_actor->jointProducer.move_element_id;
 }
 
 /* Returns the joint id of accessoryId from actor's accessory table, or -1 when there is none. */
-int ACT_jointGetAccessories(Actor *actor, unsigned int accessoryId) {
+int x1_ACT_jointGetAccessories(Actor *x1_actor, unsigned int accessoryId) {
     ActorAccessoryJointTable *accessories;
     ActorAccessoryJointTable *emptyTable;
     int result = -1;
 
-    accessories = actor->jointProducer.accessory_joints;
+    accessories = x1_actor->jointProducer.accessory_joints;
     if (accessories == 0) {
-        actor->jointProducer.accessory_joints = JNT_getAccessories(actor->move);
-        accessories = actor->jointProducer.accessory_joints;
+        x1_actor->jointProducer.accessory_joints = x1_JNT_getAccessories(x1_actor->move);
+        accessories = x1_actor->jointProducer.accessory_joints;
     }
     emptyTable = 0;
     if (accessories != emptyTable && accessoryId < ACT_ACCESSORY_COUNT) {
@@ -407,10 +407,10 @@ int ACT_jointGetAccessories(Actor *actor, unsigned int accessoryId) {
 }
 
 /* For the arms accessory, detaches actor from other and clears other's hand models. */
-void ACT_resetArms(Actor *actor, Actor *other, int acc_id) {
+void x1_ACT_resetArms(Actor *x1_actor, Actor *other, int acc_id) {
     if (acc_id == ACT_ACCESSORY_ARMS) {
-        ACT_resetParent(actor, other);
-        ACT_setHumanHand(other, 0);
+        x1_ACT_resetParent(x1_actor, other);
+        x1_ACT_setHumanHand(other, 0);
     }
 }
 
@@ -419,21 +419,21 @@ void ACT_resetArms(Actor *actor, Actor *other, int acc_id) {
  * accessory joint table and return 0 when it has no joint. The arms id attaches
  * to the hand joint and sets the hand models.
  */
-Actor *ACT_setArms(Actor *actor, Actor *parent, unsigned int accessoryId, int flags) {
+Actor *x1_ACT_setArms(Actor *x1_actor, Actor *parent, unsigned int accessoryId, int flags) {
     int joint;
 
     if ((accessoryId & 0xff00) == 0) {
-        joint = ACT_jointGetAccessories(parent, accessoryId);
+        joint = x1_ACT_jointGetAccessories(parent, accessoryId);
         if (joint > 0) {
-            actor = ACT_setParent(actor, 0, parent, joint, flags);
+            x1_actor = x1_ACT_setParent(x1_actor, 0, parent, joint, flags);
         } else {
-            actor = 0;
+            x1_actor = 0;
         }
     } else if (accessoryId == ACT_ACCESSORY_ARMS) {
-        actor = ACT_setParent(actor, 2, parent, ACT_JOINT_HAND, flags | 2);
-        ACT_setHumanHand(parent, 0x8007);
+        x1_actor = x1_ACT_setParent(x1_actor, 2, parent, ACT_JOINT_HAND, flags | 2);
+        x1_ACT_setHumanHand(parent, 0x8007);
     }
-    return actor;
+    return x1_actor;
 }
 
 /*
@@ -441,7 +441,7 @@ Actor *ACT_setArms(Actor *actor, Actor *parent, unsigned int accessoryId, int fl
  * flag picks an accessory, arms or face attachment by its kind; any other
  * relation is a plain joint index.
  */
-Actor *ACT_setRelation(Actor *actor, Actor *parent, int relation, int flags) {
+Actor *x1_ACT_setRelation(Actor *x1_actor, Actor *parent, int relation, int flags) {
     int joint;
     int type;
     void (*filter)(void *work, void *parameter, int flags);
@@ -449,34 +449,34 @@ Actor *ACT_setRelation(Actor *actor, Actor *parent, int relation, int flags) {
     if ((relation & ACT_RELATION_JOINT_FLAG) != 0) {
         switch (relation & ACT_RELATION_KIND_MASK) {
         case 0:
-            joint = ACT_jointGetAccessories(parent, relation & ACT_RELATION_INDEX_MASK);
+            joint = x1_ACT_jointGetAccessories(parent, relation & ACT_RELATION_INDEX_MASK);
             type = 0;
-            filter = JC_setParent;
+            filter = x1_JC_setParent;
             break;
         case ACT_RELATION_KIND_ARMS:
-            filter = (void (*)(void *, void *, int))JC_copyChain;
+            filter = (void (*)(void *, void *, int))x1_JC_copyChain;
             joint = ACT_JOINT_HAND;
             type = 2;
-            ACT_setHumanHand(parent, 0x8007);
+            x1_ACT_setHumanHand(parent, 0x8007);
             break;
         case ACT_RELATION_KIND_FACE:
-            filter = JC_face;
+            filter = x1_JC_face;
             joint = ACT_JOINT_HEAD;
             type = 2;
-            ACT_setVisible(parent, ACT_PART_FACE, 0);
+            x1_ACT_setVisible(parent, ACT_PART_FACE, 0);
             break;
         default:
             joint = 0;
             type = 0;
-            filter = JC_setParent;
+            filter = x1_JC_setParent;
             break;
         }
     } else {
         joint = relation & ACT_RELATION_INDEX_MASK;
         type = 0;
-        filter = JC_setParent;
+        filter = x1_JC_setParent;
     }
-    return ACT_setParent2(actor, type, parent, joint, flags, filter);
+    return x1_ACT_setParent2(x1_actor, type, parent, joint, flags, filter);
 }
 
 /*
@@ -484,67 +484,67 @@ Actor *ACT_setRelation(Actor *actor, Actor *parent, int relation, int flags) {
  * hides the parent's own FACE part, ACT_PART_FACE ("FACE" read from the most-
  * to least-significant byte).
  */
-Actor *ACT_setFace(Actor *actor, Actor *parent, int faceId) {
+Actor *x1_ACT_setFace(Actor *x1_actor, Actor *parent, int faceId) {
     Actor *result;
 
-    result = ACT_setParent(actor, 2, parent, ACT_JOINT_HEAD, faceId);
+    result = x1_ACT_setParent(x1_actor, 2, parent, ACT_JOINT_HEAD, faceId);
     if (result != 0) {
-        ACT_setVisible(parent, ACT_PART_FACE, 0);
+        x1_ACT_setVisible(parent, ACT_PART_FACE, 0);
     }
     return result;
 }
 
-void *ACT_animGetUserData(Actor *actor) {
-    return actor->animation.animUserData;
+void *x1_ACT_animGetUserData(Actor *x1_actor) {
+    return x1_actor->animation.animUserData;
 }
 
-int ACT_animCheckData(Actor *actor) {
-    return FCV2_checkData(actor->animation.animData);
+int x1_ACT_animCheckData(Actor *x1_actor) {
+    return x1_FCV2_checkData(x1_actor->animation.animData);
 }
 
 /*
  * Updates the motion of a root actor and then its children. A child is only
  * flagged with 0x1000 when the root has that flag set.
  */
-static void ACT_updateMotionCore(Actor *actor, int pause) {
+static void ACT_updateMotionCore(Actor *x1_actor, int pause) {
     int childIndex;
     Actor **children;
 
-    if (actor->parent != 0) {
+    if (x1_actor->parent != 0) {
         return;
     }
-    ACT_updateMotionSub(actor, pause);
-    if (actor->childCount > 0) {
-        if ((actor->flags & 0x1000) == 0) {
-            children = actor->children;
-            for (childIndex = 0; childIndex < actor->childCount; childIndex++) {
+    ACT_updateMotionSub(x1_actor, pause);
+    if (x1_actor->childCount > 0) {
+        if ((x1_actor->flags & 0x1000) == 0) {
+            children = x1_actor->children;
+            for (childIndex = 0; childIndex < x1_actor->childCount; childIndex++) {
                 ACT_updateMotionSub(children[childIndex], pause);
             }
         } else {
-            children = actor->children;
-            for (childIndex = 0; childIndex < actor->childCount; childIndex++) {
+            children = x1_actor->children;
+            for (childIndex = 0; childIndex < x1_actor->childCount; childIndex++) {
                 children[childIndex]->flags |= 0x1000;
             }
         }
     }
 }
 
-void ACT_updateMotion(Actor *actor) {
-    ACT_updateMotionCore(actor, 0);
+void x1_ACT_updateMotion(Actor *x1_actor) {
+    ACT_updateMotionCore(x1_actor, 0);
 }
 
-void ACT_updateMotionPause(Actor *actor) {
-    ACT_updateMotionCore(actor, 1);
+void x1_ACT_updateMotionPause(Actor *x1_actor) {
+    ACT_updateMotionCore(x1_actor, 1);
 }
 
 /*
  * Starts the queued next motion when queue has flag 0x1000 set. GameLoopState[1]
  * is skipped while enepc[0] holds an encounter lock.
  */
-static inline void ACT_runQueuedMotion(Actor *actor, ActorAnimSlot *queue) {
+static inline void ACT_runQueuedMotion(Actor *x1_actor, ActorAnimSlot *queue) {
     if ((queue->flags & 0x1000) && queue->nextDataId != ANIM_DATA_ID_NONE) {
-        if ((unsigned int)actor != GameLoopState[1] || enepc[0].encount_lock == 0) {
-            ACT_setMotion2(actor, queue->nextDataId, queue->animQueuedFlags);
+        if ((unsigned int)x1_actor != x1_GameLoopState[1] || x1_enepc[0].encount_lock == 0) {
+            x1_ACT_setMotion2(x1_actor, queue->nextDataId, queue->animQueuedFlags);
         }
     }
 }
@@ -554,8 +554,8 @@ static inline void ACT_runQueuedMotion(Actor *actor, ActorAnimSlot *queue) {
  * and hold counters, applies the queued motion, rebuilds and swaps the joint
  * matrices, and runs the joint production.
  */
-static void ACT_updateMotionSub(Actor *actor, int pause) {
-    ActorAnimationState *animation = &actor->animation;
+static void ACT_updateMotionSub(Actor *x1_actor, int pause) {
+    ActorAnimationState *animation = &x1_actor->animation;
     ActorAnimSlot *slot = &animation->slot;
     ActorAnimSlot *pending = slot;
     unsigned int slotFlags = slot->flags;
@@ -567,75 +567,75 @@ static void ACT_updateMotionSub(Actor *actor, int pause) {
 
     /* Counts down the pause counter, unless the update is paused. */
     if (pause == 0) {
-        if (actor->pauseCounter > 0) {
-            actor->pauseCounter--;
+        if (x1_actor->pauseCounter > 0) {
+            x1_actor->pauseCounter--;
         } else {
-            actor->pauseCounter = 0;
+            x1_actor->pauseCounter = 0;
         }
     }
-    if (0x408 == (*(unsigned long long *)actor & 0x408)) {
+    if (0x408 == (*(unsigned long long *)x1_actor & 0x408)) {
         return;
     }
     /* Counts down the transition and hold frames. */
-    if (0 != actor->transitionFrames) {
-        actor->transitionFrames -= 1;
-        actor->animation.slot.flags &= 0xbfffffff;
+    if (0 != x1_actor->transitionFrames) {
+        x1_actor->transitionFrames -= 1;
+        x1_actor->animation.slot.flags &= 0xbfffffff;
         flags = pending->flags;
-    } else if (actor->holdFrames >= 0) {
-        actor->holdFrames = actor->holdFrames + -1;
-        actor->animation.slot.flags |= 0x40000000;
-        if (0 > actor->holdFrames) {
-            actor->animation.slot.flags &= 0xbfffffff;
+    } else if (x1_actor->holdFrames >= 0) {
+        x1_actor->holdFrames = x1_actor->holdFrames + -1;
+        x1_actor->animation.slot.flags |= 0x40000000;
+        if (0 > x1_actor->holdFrames) {
+            x1_actor->animation.slot.flags &= 0xbfffffff;
         }
         flags = pending->flags;
     }
-    ACT_runQueuedMotion(actor, pending);
+    ACT_runQueuedMotion(x1_actor, pending);
     slot = &animation->slot;
-    model = actor->modelResource;
-    move = actor->move;
-    matrices = actor->jointMatrices;
+    model = x1_actor->modelResource;
+    move = x1_actor->move;
+    matrices = x1_actor->jointMatrices;
     if (matrices == 0 || (model != 0 && (*(unsigned long long *)model & 0xffffff) != 0x78656c) ||
         (0 != move && (*(unsigned short *)move != 0x4e4a || ((char *)move)[2] != 'T'))) {
         return;
     }
     /* Rebuilds the joint matrix from the actor's transform. */
-    CUR_MATRIX_Unit4s();
-    CUR_MATRIX_SetT(&actor->position);
-    CUR_MATRIX_Rx4s((const int *)&actor->rotation.x);
-    CUR_MATRIX_Ry4s((const int *)&actor->rotation.y);
-    CUR_MATRIX_Rz4s((const int *)&actor->rotation.z);
-    CUR_MATRIX_Sxyz4s(&actor->scale);
-    CUR_MATRIX_Get(matrices);
-    actor->flags &= ~0x1000;
+    x1_CUR_MATRIX_Unit4s();
+    x1_CUR_MATRIX_SetT(&x1_actor->position);
+    x1_CUR_MATRIX_Rx4s((const int *)&x1_actor->rotation.x);
+    x1_CUR_MATRIX_Ry4s((const int *)&x1_actor->rotation.y);
+    x1_CUR_MATRIX_Rz4s((const int *)&x1_actor->rotation.z);
+    x1_CUR_MATRIX_Sxyz4s(&x1_actor->scale);
+    x1_CUR_MATRIX_Get(matrices);
+    x1_actor->flags &= ~0x1000;
     /* Swaps the current and previous matrix buffers when the slot asks for it. */
     if ((slotFlags & 0x10000) != 0) {
         void *swapTmp;
         void *valueTmp;
 
-        swapTmp = actor->jointMatrices;
-        valueTmp = actor->valueRecords;
-        actor->jointMatrices = actor->previousJointMatrices;
-        actor->previousJointMatrices = swapTmp;
-        actor->animation.slot.bufferIndex = (actor->animation.slot.bufferIndex + 1u) & 1u;
-        swapTmp = actor->staticValueRecords;
-        actor->staticValueRecords = valueTmp;
-        actor->valueRecords = swapTmp;
-        QuadwordCopyMatrix(actor->jointMatrices, *&actor->previousJointMatrices);
+        swapTmp = x1_actor->jointMatrices;
+        valueTmp = x1_actor->valueRecords;
+        x1_actor->jointMatrices = x1_actor->previousJointMatrices;
+        x1_actor->previousJointMatrices = swapTmp;
+        x1_actor->animation.slot.bufferIndex = (x1_actor->animation.slot.bufferIndex + 1u) & 1u;
+        swapTmp = x1_actor->staticValueRecords;
+        x1_actor->staticValueRecords = valueTmp;
+        x1_actor->valueRecords = swapTmp;
+        QuadwordCopyMatrix(x1_actor->jointMatrices, *&x1_actor->previousJointMatrices);
     }
-    FCV2_setStep(slot->speed);
-    JNT_animSetFlags(slot->flags);
+    x1_FCV2_setStep(slot->speed);
+    x1_JNT_animSetFlags(slot->flags);
     /* Blends from the previous pose while the slot has flag 2 and the actor is not paused; otherwise uses the plain
      * flags. */
-    if ((slotFlags & 2) != 0 && actor->pauseCounter == 0) {
+    if ((slotFlags & 2) != 0 && x1_actor->pauseCounter == 0) {
         unsigned int pausedFlags = 0x8002u;
 
-        if (1 == actor->kind) {
+        if (1 == x1_actor->kind) {
             pausedFlags = 0x8082u;
         }
-        if ((actor->flags & 0x200) != 0) {
+        if ((x1_actor->flags & 0x200) != 0) {
             pausedFlags |= 0x100;
         }
-        if ((actor->flags & 8) != 0 && (actor->drawEnv.flags & 0x100) == 0) {
+        if ((x1_actor->flags & 8) != 0 && (x1_actor->drawEnv.flags & 0x100) == 0) {
             pausedFlags |= 0x200;
         }
         if (model != 0) {
@@ -646,30 +646,30 @@ static void ACT_updateMotionSub(Actor *actor, int pause) {
                 pausedFlags |= 0x20000;
             }
         }
-        JNT_setFlags(pausedFlags);
+        x1_JNT_setFlags(pausedFlags);
         frame = 1.0f - (animation->blendEndFrame - slot->frame) * (1.0f / animation->blendDuration);
-        JNT_setInterpMatrix(actor->previousJointMatrices, frame);
-        JNT_setCurve(actor->staticValueRecords, actor->valueRecords);
+        x1_JNT_setInterpMatrix(x1_actor->previousJointMatrices, frame);
+        x1_JNT_setCurve(x1_actor->staticValueRecords, x1_actor->valueRecords);
     } else {
         unsigned int plainFlags = 0x8000u;
 
-        if ((actor->flags & 0x200) != 0) {
+        if ((x1_actor->flags & 0x200) != 0) {
             plainFlags = 0x8100;
         }
 
-        if ((actor->flags & 8) != 0 && (actor->drawEnv.flags & 0x100) == 0) {
+        if ((x1_actor->flags & 8) != 0 && (x1_actor->drawEnv.flags & 0x100) == 0) {
             plainFlags |= 0x200;
         }
-        JNT_setFlags(plainFlags);
+        x1_JNT_setFlags(plainFlags);
     }
-    JNT_setClipR(animation->blendWork[3]);
-    if (FCV2_checkData(animation->animData) != 0 && animation->animData != 0) {
+    x1_JNT_setClipR(animation->blendWork[3]);
+    if (x1_FCV2_checkData(animation->animData) != 0 && animation->animData != 0) {
         animation->animData = 0;
     }
-    JNT_setModel(model, move);
-    JNT_setFCurve(animation->animData, slot->channelMask);
-    JNT_setMatrix(actor->jointMatrices);
-    JNT_setCurve(actor->staticValueRecords, actor->valueRecords);
+    x1_JNT_setModel(model, move);
+    x1_JNT_setFCurve(animation->animData, slot->channelMask);
+    x1_JNT_setMatrix(x1_actor->jointMatrices);
+    x1_JNT_setCurve(x1_actor->staticValueRecords, x1_actor->valueRecords);
     /* Clamps the frame to the forward or reverse limit, by playback direction. */
     frame = slot->frame;
     if (0.0f <= slot->speed) {
@@ -681,61 +681,61 @@ static void ACT_updateMotionSub(Actor *actor, int pause) {
             frame = slot->reverseLimit;
         }
     }
-    JNT_startProduction(frame, &actor->jointProducer, actor);
-    JNT_getRootTrans(&actor->rootTranslation);
-    if ((actor->jointProducer.pending_output & 0x10) != 0) {
-        actor->flags |= 0x2000;
+    x1_JNT_startProduction(frame, &x1_actor->jointProducer, x1_actor);
+    x1_JNT_getRootTrans(&x1_actor->rootTranslation);
+    if ((x1_actor->jointProducer.pending_output & 0x10) != 0) {
+        x1_actor->flags |= 0x2000;
     }
     flags = slot->flags;
-    if ((flags & 0x10000000) != 0 && (actor->jointProducer.pending_output & 0x40) != 0) {
-        actor->flags = (actor->flags | 0x1000) & 0xffffdfff;
+    if ((flags & 0x10000000) != 0 && (x1_actor->jointProducer.pending_output & 0x40) != 0) {
+        x1_actor->flags = (x1_actor->flags | 0x1000) & 0xffffdfff;
     }
     if ((slotFlags & 0x10000) != 0) {
         slot->flags = slot->flags & 0xfffeffff;
     }
-    ANM_update(slot);
+    x1_ANM_update(slot);
 }
 
 /*
  * Applies the actor's draw environment to the model renderer: Z write, stencil,
  * transparency, fog and point lights, each when its flag bit is set.
  */
-void ACT_setDrawEnv(Actor *actor) {
-    ActorDrawEnv *environment = &actor->drawEnv;
+void x1_ACT_setDrawEnv(Actor *x1_actor) {
+    ActorDrawEnv *environment = &x1_actor->drawEnv;
     unsigned int flags = environment->flags;
     int lightIndex;
 
-    nmlModelSetZwrite(flags & 2);
-    nmlModelSetStencil(flags & 4);
+    x1_nmlModelSetZwrite(flags & 2);
+    x1_nmlModelSetStencil(flags & 4);
     if ((flags & 1) != 0) {
-        nmlModelSetToumei(flags & 1);
-        nmlModelSetAlpha(environment->alpha);
-        nmlModelSetTransparency(environment->transparency);
+        x1_nmlModelSetToumei(flags & 1);
+        x1_nmlModelSetAlpha(environment->alpha);
+        x1_nmlModelSetTransparency(environment->transparency);
     }
     if ((flags & 8) != 0) {
-        nmlModelSetFogCol(environment->fogColor);
-        nmlModelSetFogDist(environment->fogDistance[0], environment->fogDistance[1], environment->fogDistance[2],
+        x1_nmlModelSetFogCol(environment->fogColor);
+        x1_nmlModelSetFogDist(environment->fogDistance[0], environment->fogDistance[1], environment->fogDistance[2],
                            environment->fogDistance[3]);
     }
     if ((flags & 0x20) != 0) {
         for (lightIndex = 0; lightIndex < 3; lightIndex++) {
-            nmlModelSetPointLight(lightIndex, environment->lightPosition[lightIndex],
+            x1_nmlModelSetPointLight(lightIndex, environment->lightPosition[lightIndex],
                                   environment->lightColor[lightIndex]);
         }
     }
 }
 
 /* Draws a root actor, then its children unless the actor has flag 0x1008. */
-void ACT_modelDraw(Actor *actor) {
+void x1_ACT_modelDraw(Actor *x1_actor) {
     Actor **children;
     int childIndex;
 
-    if (actor->parent == 0) {
-        ACT_modelDrawSub(actor);
-        if ((actor->flags & 0x1008) == 0) {
-            if (actor->childCount > 0) {
-                children = actor->children;
-                for (childIndex = 0; childIndex < actor->childCount; childIndex++) {
+    if (x1_actor->parent == 0) {
+        ACT_modelDrawSub(x1_actor);
+        if ((x1_actor->flags & 0x1008) == 0) {
+            if (x1_actor->childCount > 0) {
+                children = x1_actor->children;
+                for (childIndex = 0; childIndex < x1_actor->childCount; childIndex++) {
                     ACT_modelDrawSub(children[childIndex]);
                 }
             }
@@ -747,7 +747,7 @@ void ACT_modelDraw(Actor *actor) {
  * Draws one actor's model. Pending deferred shape bindings are applied first,
  * then the light, scale and render state are set, and the model is submitted.
  */
-static void ACT_modelDrawSub(Actor *actor) {
+static void ACT_modelDrawSub(Actor *x1_actor) {
     void *model;
     void *matrixResource;
     void *move;
@@ -763,77 +763,77 @@ static void ACT_modelDrawSub(Actor *actor) {
     unsigned int texMode;
     unsigned int parentFlags;
 
-    if ((actor->flags & 0x1008) != 0) {
+    if ((x1_actor->flags & 0x1008) != 0) {
         return;
     }
-    model = actor->modelResource;
-    matrixResource = actor->matrixResource;
-    move = actor->move;
+    model = x1_actor->modelResource;
+    matrixResource = x1_actor->matrixResource;
+    move = x1_actor->move;
     if (model == 0) {
         return;
     }
-    if (move != 0 && (actor->flags & 0x2000) != 0) {
-        JNT_animSetFlags(actor->animation.slot.flags);
-        JNT_setFlags(0x8000);
-        JNT_setModel(model, move);
-        JNT_setMatrix(actor->jointMatrices);
-        JNT_setModelMatrix();
+    if (move != 0 && (x1_actor->flags & 0x2000) != 0) {
+        x1_JNT_animSetFlags(x1_actor->animation.slot.flags);
+        x1_JNT_setFlags(0x8000);
+        x1_JNT_setModel(model, move);
+        x1_JNT_setMatrix(x1_actor->jointMatrices);
+        x1_JNT_setModelMatrix();
         i = 0u;
-        if (1 <= actor->jointProducer.deferred_count) {
-            while (actor->jointProducer.deferred_count > i) {
-                ActorShapeBinding *shapeRecord = actor->jointProducer.deferred_limits[i];
-                Matrix4 *jointRow = (Matrix4 *)actor->jointMatrices + shapeRecord->jointIndex;
+        if (1 <= x1_actor->jointProducer.deferred_count) {
+            while (x1_actor->jointProducer.deferred_count > i) {
+                ActorShapeBinding *shapeRecord = x1_actor->jointProducer.deferred_limits[i];
+                Matrix4 *jointRow = (Matrix4 *)x1_actor->jointMatrices + shapeRecord->jointIndex;
 
-                if ((actor->drawEnv.flags & 0x400) == 0) {
-                    nmlModelSetShapeId(shapeRecord->shapeId, (*jointRow)[3][2]);
+                if ((x1_actor->drawEnv.flags & 0x400) == 0) {
+                    x1_nmlModelSetShapeId(shapeRecord->shapeId, (*jointRow)[3][2]);
                 }
                 i = i + 1;
             }
         }
-        actor->flags &= 0xffffdfffu;
-        matrices = actor->jointMatrices;
+        x1_actor->flags &= 0xffffdfffu;
+        matrices = x1_actor->jointMatrices;
     } else {
-        matrices = actor->jointMatrices;
+        matrices = x1_actor->jointMatrices;
     }
     lightFlag = 1;
-    MATRIX_convert4(matrixBuffer, matrices);
-    drawHook = actor->draw;
-    flagsNow = actor->flags;
-    parent = actor->parent;
+    x1_MATRIX_convert4(matrixBuffer, matrices);
+    drawHook = x1_actor->draw;
+    flagsNow = x1_actor->flags;
+    parent = x1_actor->parent;
     if ((flagsNow & ACTOR_FLAG_TRANSLUCENT) == 0) {
         if (((unsigned int)drawHook - 0x1f0000 < 0x1e10000) && (((unsigned int)drawHook & 3) == 0)) {
-            drawHook(actor);
-            flagsNow = actor->flags;
+            drawHook(x1_actor);
+            flagsNow = x1_actor->flags;
         } else if (parent != 0) {
             parentFlags = parent->flags;
             if ((parentFlags & 0x8000) != 0) {
-                nmlModelSetLight(&parent->light.color_modifier_matrix, &parent->light.normal_matrix);
+                x1_nmlModelSetLight(&parent->light.color_modifier_matrix, &parent->light.normal_matrix);
                 lightFlag = 0;
                 parentFlags = parent->flags;
             }
             drawHook = parent->draw;
             if ((parentFlags & ACTOR_FLAG_TRANSLUCENT) != 0) {
-                ACT_setDrawEnv(parent);
+                x1_ACT_setDrawEnv(parent);
             } else {
                 if (((unsigned int)drawHook - 0x1f0000 < 0x1e10000) && (((unsigned int)drawHook & 3) == 0)) {
                     drawHook(parent);
                 }
             }
-            flagsNow = actor->flags;
+            flagsNow = x1_actor->flags;
         }
     } else {
-        ACT_setDrawEnv(actor);
-        flagsNow = actor->flags;
+        x1_ACT_setDrawEnv(x1_actor);
+        flagsNow = x1_actor->flags;
     }
     if ((flagsNow & 0x8000) != 0) {
-        xglLightCalcMatrix(&actor->light);
-        nmlModelSetLight(&actor->light.color_modifier_matrix, &actor->light.normal_matrix);
+        x1_xglLightCalcMatrix(&x1_actor->light);
+        x1_nmlModelSetLight(&x1_actor->light.color_modifier_matrix, &x1_actor->light.normal_matrix);
     } else if (lightFlag) {
-        StudioLight *light = xglStudioGetLight2();
-        xglLightCalcMatrix(light);
-        nmlModelSetLight(&light->color_modifier_matrix, &light->normal_matrix);
+        StudioLight *light = x1_xglStudioGetLight2();
+        x1_xglLightCalcMatrix(light);
+        x1_nmlModelSetLight(&light->color_modifier_matrix, &light->normal_matrix);
     }
-    scaleVector = actor->scale;
+    scaleVector = x1_actor->scale;
     if (parent != 0) {
         __asm__ __volatile__("lqc2 vf3, 0(%0)\n\t"
                              "lqc2 vf2, 0(%1)\n\t"
@@ -843,86 +843,86 @@ static void ACT_modelDrawSub(Actor *actor) {
                              : "r"(&scaleVector), "r"(&parent->scale)
                              : "memory");
     }
-    nmlModelSetScale(&scaleVector);
+    x1_nmlModelSetScale(&scaleVector);
     /* Sets the cull bit when the actor is farther from the camera than its cull distance. */
-    if (((actor->drawEnv.renderLevel & 0x80) != 0) && nmlModelAskNonLinearCamera() != 0) {
-        StudioCamera *camera = xglStudioSelectGetActiveCamera(0);
-        actor->drawEnv.renderLevel = actor->drawEnv.renderLevel & 0xfffffeff;
-        if (actor->drawEnv.cameraCullDistance < xglPointLengthXZ(&actor->globalPosition, &camera->position.vector)) {
-            actor->drawEnv.renderLevel = actor->drawEnv.renderLevel | 0x100;
+    if (((x1_actor->drawEnv.renderLevel & 0x80) != 0) && x1_nmlModelAskNonLinearCamera() != 0) {
+        StudioCamera *camera = x1_xglStudioSelectGetActiveCamera(0);
+        x1_actor->drawEnv.renderLevel = x1_actor->drawEnv.renderLevel & 0xfffffeff;
+        if (x1_actor->drawEnv.cameraCullDistance < x1_xglPointLengthXZ(&x1_actor->globalPosition, &camera->position.vector)) {
+            x1_actor->drawEnv.renderLevel = x1_actor->drawEnv.renderLevel | 0x100;
         }
     }
     /* A child model takes the parent's window and render level; a root model sets its shadow texture. */
     if (parent != 0) {
-        if (actor->kind == 1 && (parent->drawEnv.flags & 0x80) != 0) {
-            nmlModelClear();
+        if (x1_actor->kind == 1 && (parent->drawEnv.flags & 0x80) != 0) {
+            x1_nmlModelClear();
             return;
         }
-        nmlModelSetParent(parent->modelResource);
-        nmlModelSetWindow(parent->windowId);
-        nmlModelSetRenderLevel(parent->drawEnv.renderLevel);
+        x1_nmlModelSetParent(parent->modelResource);
+        x1_nmlModelSetWindow(parent->windowId);
+        x1_nmlModelSetRenderLevel(parent->drawEnv.renderLevel);
         if ((parent->drawEnv.flags & 0x10) != 0) {
-            nmlModelSetAxisSymmetry(parent->position.y);
+            x1_nmlModelSetAxisSymmetry(parent->position.y);
         }
     } else {
-        for (i = 0; i < actor->mapShadowPartCount; i = i + 1) {
-            nmlModelSetMapShadowParts(actor->mapShadowPartIds[i]);
+        for (i = 0; i < x1_actor->mapShadowPartCount; i = i + 1) {
+            x1_nmlModelSetMapShadowParts(x1_actor->mapShadowPartIds[i]);
         }
         texMode = 0;
-        switch (actor->shadow_kind) {
-        case 5: nmlModelSetTexMap(1, actor->shadowSize, actor->shadowClipScale); break;
+        switch (x1_actor->shadow_kind) {
+        case 5: x1_nmlModelSetTexMap(1, x1_actor->shadowSize, x1_actor->shadowClipScale); break;
         case 10:
             texMode = 0x40000;
-            nmlModelSetTexMap(texMode | 1, actor->shadowSize, actor->shadowClipScale);
+            x1_nmlModelSetTexMap(texMode | 1, x1_actor->shadowSize, x1_actor->shadowClipScale);
             break;
-        case 6: nmlModelSetTexMap(3, actor->shadowSize, actor->shadowClipScale); break;
+        case 6: x1_nmlModelSetTexMap(3, x1_actor->shadowSize, x1_actor->shadowClipScale); break;
         case 7:
             texMode = 0x10000;
-            nmlModelSetTexMap(texMode | 1, actor->shadowSize, actor->shadowClipScale);
+            x1_nmlModelSetTexMap(texMode | 1, x1_actor->shadowSize, x1_actor->shadowClipScale);
             break;
         case 8:
             texMode = 0x20000;
-            nmlModelSetTexMap(texMode | 1, actor->shadowSize, actor->shadowClipScale);
+            x1_nmlModelSetTexMap(texMode | 1, x1_actor->shadowSize, x1_actor->shadowClipScale);
             break;
-        case 9: nmlModelSetTexMap(0x30000, actor->shadowSize, actor->shadowClipScale); break;
+        case 9: x1_nmlModelSetTexMap(0x30000, x1_actor->shadowSize, x1_actor->shadowClipScale); break;
         default: break;
         }
-        nmlModelSetWindow(actor->windowId);
-        nmlModelSetRenderLevel(actor->drawEnv.renderLevel);
-        if ((actor->drawEnv.flags & 0x10) != 0) {
-            nmlModelSetAxisSymmetry(actor->position.y);
+        x1_nmlModelSetWindow(x1_actor->windowId);
+        x1_nmlModelSetRenderLevel(x1_actor->drawEnv.renderLevel);
+        if ((x1_actor->drawEnv.flags & 0x10) != 0) {
+            x1_nmlModelSetAxisSymmetry(x1_actor->position.y);
         }
     }
     /* Per-model render state, then the draw call. */
-    nmlModelSetFaceModel(actor->kind == 1);
-    nmlModelSetHumanModel(actor->humanKind);
-    nmlModelSetSortOffset(actor->sortOffset);
-    nmlModelSetPixelAlpha(actor->drawEnv.pixelAlpha);
+    x1_nmlModelSetFaceModel(x1_actor->kind == 1);
+    x1_nmlModelSetHumanModel(x1_actor->humanKind);
+    x1_nmlModelSetSortOffset(x1_actor->sortOffset);
+    x1_nmlModelSetPixelAlpha(x1_actor->drawEnv.pixelAlpha);
     i = 0;
-    if (actor->drawEnv.partAlphaCount >= 1) {
-        partAlpha = actor->drawEnv.partAlpha;
+    if (x1_actor->drawEnv.partAlphaCount >= 1) {
+        partAlpha = x1_actor->drawEnv.partAlpha;
         do {
-            nmlModelSetPartsPixelAlpha((*partAlpha)[1], (*partAlpha)[0]);
+            x1_nmlModelSetPartsPixelAlpha((*partAlpha)[1], (*partAlpha)[0]);
             i = i + 1;
             partAlpha++;
-        } while (i < actor->drawEnv.partAlphaCount);
+        } while (i < x1_actor->drawEnv.partAlphaCount);
     }
-    if ((actor->drawEnv.flags & 0x200) != 0) {
-        nmlModelSetClip(1);
+    if ((x1_actor->drawEnv.flags & 0x200) != 0) {
+        x1_nmlModelSetClip(1);
     }
-    if ((actor->drawEnv.flags & 0x40) != 0) {
-        nmlModelSetShadowHeight(0.0f);
+    if ((x1_actor->drawEnv.flags & 0x40) != 0) {
+        x1_nmlModelSetShadowHeight(0.0f);
     }
     /* Draws through the actor's own model when flag 0x4000 is set, else through the shared model entry. */
-    if ((actor->flags & 0x4000) != 0) {
-        MDL_draw(&actor->model[0].model, matrixBuffer);
-        nmlModelGetGblPosition(&actor->globalPosition);
+    if ((x1_actor->flags & 0x4000) != 0) {
+        x1_MDL_draw(&x1_actor->model[0].model, matrixBuffer);
+        x1_nmlModelGetGblPosition(&x1_actor->globalPosition);
     } else {
-        nmlModelSetTexture(matrixResource);
-        nmlModelSetPlace(matrixBuffer);
-        MDL_partsSetVisible(&actor->model[0].model);
-        nmlModelEntry(model);
-        nmlModelGetGblPosition(&actor->globalPosition);
+        x1_nmlModelSetTexture(matrixResource);
+        x1_nmlModelSetPlace(matrixBuffer);
+        x1_MDL_partsSetVisible(&x1_actor->model[0].model);
+        x1_nmlModelEntry(model);
+        x1_nmlModelGetGblPosition(&x1_actor->globalPosition);
     }
     (void)move;
     (void)scaleVector;
@@ -932,23 +932,23 @@ static void ACT_modelDrawSub(Actor *actor) {
  * Creates the actor's model from its resource. With a move, the actor's joint
  * matrices start after the base and extra joints.
  */
-void ACT_setModelWrapper(Actor *actor, int unused) {
-    ActorModelState *modelState = actor->model;
-    void *resource = actor->modelResource;
-    ActorMoveHeader *move = actor->move;
-    void *matrixResource = actor->matrixResource;
+void x1_ACT_setModelWrapper(Actor *x1_actor, int unused) {
+    ActorModelState *modelState = x1_actor->model;
+    void *resource = x1_actor->modelResource;
+    ActorMoveHeader *move = x1_actor->move;
+    void *matrixResource = x1_actor->matrixResource;
     Matrix4 *rootMatrices;
 
     if (resource != 0) {
         if (move == 0) {
-            MDL_create(&modelState->model, resource);
+            x1_MDL_create(&modelState->model, resource);
             return;
         }
-        MDL_create(&modelState->model, resource);
-        rootMatrices = JNT_getRootElement(move);
+        x1_MDL_create(&modelState->model, resource);
+        rootMatrices = x1_JNT_getRootElement(move);
         rootMatrices = &rootMatrices[move->baseJointCount + move->extraJointCount];
         modelState->model.matrixResource = matrixResource;
-        actor->flags |= 0x4000;
+        x1_actor->flags |= 0x4000;
         modelState->jointMatrices = rootMatrices;
     }
 }
@@ -958,9 +958,9 @@ void ACT_setModelWrapper(Actor *actor, int unused) {
  * the low byte cleared. For an id without a sub-id, the actor's face actor is
  * also created.
  */
-void ACT_loadResource(Actor *actor, int resourceId) {
+void x1_ACT_loadResource(Actor *x1_actor, int resourceId) {
     int fileId = resourceId & 0x00ffffff;
-    ActorResource *resource = (ActorResource *)RES_loadFile(-1, 0, fileId, 0);
+    ActorResource *resource = (ActorResource *)x1_RES_loadFile(-1, 0, fileId, 0);
     void *model;
     void *matrices;
     void *move;
@@ -968,7 +968,7 @@ void ACT_loadResource(Actor *actor, int resourceId) {
 
     if (0 == resource) {
         if ((fileId & 0x00ff0000) == 0) {
-            resource = (ActorResource *)RES_loadFile(-1, 0, fileId & 0x00ffff00, 0);
+            resource = (ActorResource *)x1_RES_loadFile(-1, 0, fileId & 0x00ffff00, 0);
         }
     }
     if (0 != resource) {
@@ -980,53 +980,53 @@ void ACT_loadResource(Actor *actor, int resourceId) {
         matrices = 0;
         move = 0;
     }
-    actor->modelResource = model;
-    actor->matrixResource = matrices;
-    actor->move = move;
-    ACT_allocMatrix(actor, -1);
-    ACT_setModelWrapper(actor, 0);
+    x1_actor->modelResource = model;
+    x1_actor->matrixResource = matrices;
+    x1_actor->move = move;
+    x1_ACT_allocMatrix(x1_actor, -1);
+    x1_ACT_setModelWrapper(x1_actor, 0);
     if (0 == (resourceId & 0x00fff000u)) {
-        int kind = actor->inUseId;
+        int kind = x1_actor->inUseId;
 
         {
             if (0x600 >= (kind & 0x00ffff00)) {
-                face = ACT_create(-2, kind + 0x10000);
-                ACT_loadResource(face, kind + 0x10000);
+                face = x1_ACT_create(-2, kind + 0x10000);
+                x1_ACT_loadResource(face, kind + 0x10000);
                 if (face->modelResource != 0) {
                     face->shadow_kind = 0u;
                     face->flags &= ~0x20;
-                    ACT_initMotion(face);
-                    ACT_setRelation(face, actor, 0x8200u, 1);
+                    x1_ACT_initMotion(face);
+                    x1_ACT_setRelation(face, x1_actor, 0x8200u, 1);
                 } else {
-                    ACT_dispose2(face, 1u);
+                    x1_ACT_dispose2(face, 1u);
                 }
             }
         }
-        ACT_setHumanHand(actor, 0);
+        x1_ACT_setHumanHand(x1_actor, 0);
         if (0 == move) {
-            actor->shadow_kind = 0;
-            actor->flags &= ~0x20;
+            x1_actor->shadow_kind = 0;
+            x1_actor->flags &= ~0x20;
         }
     }
 }
 
 /* No-op: reads no argument and changes no state. */
-void ACT_initMTNResource(void) {}
+void x1_ACT_initMTNResource(void) {}
 
 /* No-op. */
-void ACT_resourceInit(void) {}
+void x1_ACT_resourceInit(void) {}
 
 /*
  * Resets actor's animation slot and blend state, sets up its joint producer
  * with the default consumers, and adds the eye and head look consumers.
  */
-void ACT_initMotion(Actor *actor) {
+void x1_ACT_initMotion(Actor *x1_actor) {
     static float min[3];
     static float max[3];
-    ActorAnimationState *animation = &actor->animation;
+    ActorAnimationState *animation = &x1_actor->animation;
     ActorAnimSlot *slot = &animation->slot;
     int enemyIndex;
-    Vector4 *cleared = actor->cleared600;
+    Vector4 *cleared = x1_actor->cleared600;
     unsigned short channelMask = 0x1ff;
     int flags = 8;
 
@@ -1043,32 +1043,32 @@ void ACT_initMotion(Actor *actor) {
     animation->animData = 0;
     QuadwordZero(&cleared[0]);
     QuadwordZero(&cleared[1]);
-    actor->attachmentCount = 0;
-    JNT_initProducer(&actor->jointProducer);
-    JNT_addConsumer(&actor->jointProducer, 0, JNT_computeMatrix, 0);
+    x1_actor->attachmentCount = 0;
+    x1_JNT_initProducer(&x1_actor->jointProducer);
+    x1_JNT_addConsumer(&x1_actor->jointProducer, 0, x1_JNT_computeMatrix, 0);
 
     do {
-        if (actor->modelResource != 0 && strstr((char *)actor->modelResource + 0x10, "_face") != 0) {
-            JNT_addConsumer(&actor->jointProducer, 5, LOOK_eyeL_cont, (int)actor);
-            JNT_addConsumer(&actor->jointProducer, 8, LOOK_eyeR_cont, (int)actor);
+        if (x1_actor->modelResource != 0 && strstr((char *)x1_actor->modelResource + 0x10, "_face") != 0) {
+            x1_JNT_addConsumer(&x1_actor->jointProducer, 5, x1_LOOK_eyeL_cont, (int)x1_actor);
+            x1_JNT_addConsumer(&x1_actor->jointProducer, 8, x1_LOOK_eyeR_cont, (int)x1_actor);
             break;
         }
 
-        enemyIndex = actor->number;
+        enemyIndex = x1_actor->number;
         if (enemyIndex < ENEMY_COUNT) {
-            enepc[enemyIndex].look_target.lookat_point = 0;
-            enepc[enemyIndex].look_target.control = 0;
-            enepc[enemyIndex].look_angles.x = enepc[enemyIndex].look_angles.y = enepc[enemyIndex].look_angles.z = 0.0f;
-            enepc[enemyIndex].look_limits.minimum = min;
-            enepc[enemyIndex].look_limits.maximum = max;
+            x1_enepc[enemyIndex].look_target.lookat_point = 0;
+            x1_enepc[enemyIndex].look_target.control = 0;
+            x1_enepc[enemyIndex].look_angles.x = x1_enepc[enemyIndex].look_angles.y = x1_enepc[enemyIndex].look_angles.z = 0.0f;
+            x1_enepc[enemyIndex].look_limits.minimum = min;
+            x1_enepc[enemyIndex].look_limits.maximum = max;
             min[0] = -0.52359879f;
             min[1] = -1.39626348f;
             min[2] = max[0] = 0.52359879f;
             max[1] = 1.39626348f;
             max[2] = 1.91986215f;
         }
-        JNT_addConsumer(&actor->jointProducer, ACT_JOINT_SEBO, LOOK_sebo_cont, (int)actor);
-        JNT_addConsumer(&actor->jointProducer, ACT_JOINT_HEAD, LOOK_head_cont, (int)actor);
+        x1_JNT_addConsumer(&x1_actor->jointProducer, ACT_JOINT_SEBO, x1_LOOK_sebo_cont, (int)x1_actor);
+        x1_JNT_addConsumer(&x1_actor->jointProducer, ACT_JOINT_HEAD, x1_LOOK_head_cont, (int)x1_actor);
     } while (0);
 }
 
@@ -1076,15 +1076,15 @@ void ACT_initMotion(Actor *actor) {
  * Sets the current motion of actor to motionId. ANIM_MOTION_CLEAR drops the
  * motion and resets the joint matrices instead.
  */
-void ACT_setMotion(Actor *actor, int motionId) {
-    ActorAnimationState *animation = &actor->animation;
+void x1_ACT_setMotion(Actor *x1_actor, int motionId) {
+    ActorAnimationState *animation = &x1_actor->animation;
     ActorAnimSlot *slot = &animation->slot;
 
     if (motionId == ANIM_MOTION_CLEAR) {
         void *move;
         void *model;
 
-        ACT_resetMatrix(actor);
+        x1_ACT_resetMatrix(x1_actor);
         animation->animPack = 0;
         animation->animData = 0;
         animation->animUserData = 0;
@@ -1094,12 +1094,12 @@ void ACT_setMotion(Actor *actor, int motionId) {
         animation->slot.frame = 0;
         animation->slot.reverseLimit = 0;
         animation->slot.forwardLimit = 0;
-        move = actor->move;
-        model = actor->modelResource;
-        JNT_setFlags(0x8000);
-        JNT_setModel(model, move);
-        JNT_setMatrix(actor->jointMatrices);
-        JNT_setModelMatrix();
+        move = x1_actor->move;
+        model = x1_actor->modelResource;
+        x1_JNT_setFlags(0x8000);
+        x1_JNT_setModel(model, move);
+        x1_JNT_setMatrix(x1_actor->jointMatrices);
+        x1_JNT_setModelMatrix();
         return;
     }
     if (slot->currentDataId == motionId && (slot->flags & 0x20000000) == 0) {
@@ -1108,7 +1108,7 @@ void ACT_setMotion(Actor *actor, int motionId) {
     slot->currentDataId = motionId & ANIM_DATA_ID_MASK;
     slot->nextDataId = ANIM_DATA_ID_NONE;
     slot->animQueuedFlags = 0;
-    ANM_reset(slot, actor->animPackTables[(motionId >> 8) & 7]);
+    x1_ANM_reset(slot, x1_actor->animPackTables[(motionId >> 8) & 7]);
     slot->flags = (slot->flags & 0xdffffff6) | 0x10000;
 }
 
@@ -1118,8 +1118,8 @@ void ACT_setMotion(Actor *actor, int motionId) {
  * queued as the next one while flag 2 is set in the slot, unless flag 0x20 is
  * set, which starts it at once.
  */
-void ACT_setMotion2(Actor *actor, int motionId, unsigned int flags) {
-    ActorAnimationState *animation = &actor->animation;
+void x1_ACT_setMotion2(Actor *x1_actor, int motionId, unsigned int flags) {
+    ActorAnimationState *animation = &x1_actor->animation;
     ActorAnimSlot *slot = &animation->slot;
     unsigned int slotFlags;
     unsigned int bank;
@@ -1128,7 +1128,7 @@ void ACT_setMotion2(Actor *actor, int motionId, unsigned int flags) {
         void *move;
         void *model;
 
-        ACT_resetMatrix(actor);
+        x1_ACT_resetMatrix(x1_actor);
         slot->currentDataId = 0u;
         animation->animPack = (void *)0;
         animation->animData = 0u;
@@ -1138,12 +1138,12 @@ void ACT_setMotion2(Actor *actor, int motionId, unsigned int flags) {
         slot->speed = ANIM_SPEED_DEFAULT;
         slot->reverseLimit = 0.0f;
         slot->forwardLimit = 0.0f;
-        move = actor->move;
-        model = actor->modelResource;
-        JNT_setFlags(0x8000u);
-        JNT_setModel(model, move);
-        JNT_setMatrix(actor->jointMatrices);
-        JNT_setModelMatrix();
+        move = x1_actor->move;
+        model = x1_actor->modelResource;
+        x1_JNT_setFlags(0x8000u);
+        x1_JNT_setModel(model, move);
+        x1_JNT_setMatrix(x1_actor->jointMatrices);
+        x1_JNT_setModelMatrix();
     } else {
         if (slot->currentDataId != motionId || (flags & 0x20000000) != 0) {
             if (slot->currentDataId == motionId) {
@@ -1162,15 +1162,15 @@ void ACT_setMotion2(Actor *actor, int motionId, unsigned int flags) {
                         slot->forwardLimit = animation->blendEndFrame;
                         return;
                     }
-                    swapTmp = actor->jointMatrices;
-                    valueTmp = actor->valueRecords;
-                    actor->jointMatrices = actor->previousJointMatrices;
-                    actor->previousJointMatrices = swapTmp;
-                    actor->animation.slot.bufferIndex = (actor->animation.slot.bufferIndex + 1) & 1;
-                    swapTmp = actor->staticValueRecords;
-                    actor->staticValueRecords = valueTmp;
-                    actor->valueRecords = swapTmp;
-                    QuadwordCopyMatrix(actor->jointMatrices, actor->previousJointMatrices);
+                    swapTmp = x1_actor->jointMatrices;
+                    valueTmp = x1_actor->valueRecords;
+                    x1_actor->jointMatrices = x1_actor->previousJointMatrices;
+                    x1_actor->previousJointMatrices = swapTmp;
+                    x1_actor->animation.slot.bufferIndex = (x1_actor->animation.slot.bufferIndex + 1) & 1;
+                    swapTmp = x1_actor->staticValueRecords;
+                    x1_actor->staticValueRecords = valueTmp;
+                    x1_actor->valueRecords = swapTmp;
+                    QuadwordCopyMatrix(x1_actor->jointMatrices, x1_actor->previousJointMatrices);
                     animation->previousDataId = slot->currentDataId;
                     slot->nextDataId = ANIM_DATA_ID_NONE;
                     slot->currentDataId = motionId & ANIM_DATA_ID_MASK;
@@ -1178,7 +1178,7 @@ void ACT_setMotion2(Actor *actor, int motionId, unsigned int flags) {
                     slot->flags = (slot->flags & 0xdffffff7) | flags;
                     slot->animQueuedFlags = 0;
                     bank = (motionId >> 8) & 7;
-                    ANM_reset(slot, actor->animPackTables[bank]);
+                    x1_ANM_reset(slot, x1_actor->animPackTables[bank]);
                     return;
                 }
             }
@@ -1189,7 +1189,7 @@ void ACT_setMotion2(Actor *actor, int motionId, unsigned int flags) {
             slot->flags = (slotFlags & 0xdffffff6) | flags;
             slot->animQueuedFlags = 0;
             bank = (motionId >> 8) & 7;
-            ANM_reset(slot, actor->animPackTables[bank]);
+            x1_ANM_reset(slot, x1_actor->animPackTables[bank]);
         } else {
             flags &= 0xdfffffff;
             slot->flags |= flags;
@@ -1197,19 +1197,19 @@ void ACT_setMotion2(Actor *actor, int motionId, unsigned int flags) {
     }
 }
 
-void *ACT_animGetData(Actor *actor, unsigned int dataId) {
+void *x1_ACT_animGetData(Actor *x1_actor, unsigned int dataId) {
     dataId &= ANIM_DATA_ID_MASK;
-    return PACK_getEntry(actor->animPackTables[dataId >> 8], dataId & 0xff);
+    return x1_PACK_getEntry(x1_actor->animPackTables[dataId >> 8], dataId & 0xff);
 }
 
-void ACT_animGetCurrent(Actor *actor) {
-    ActorAnimSlot *slot = &actor->animation.slot;
+void x1_ACT_animGetCurrent(Actor *x1_actor) {
+    ActorAnimSlot *slot = &x1_actor->animation.slot;
 
-    ANM_getEntry(slot, actor->animPackTables[(slot->currentDataId >> 8) & 7]);
+    x1_ANM_getEntry(slot, x1_actor->animPackTables[(slot->currentDataId >> 8) & 7]);
 }
 
 /* Loads the animation pack for id from bank into the actor's pack table 0, with a default pack as fallback. */
-void ACT_loadMotion(Actor *actor, int id, int bank) {
+void x1_ACT_loadMotion(Actor *x1_actor, int id, int bank) {
     unsigned short kind;
     int kindFlags;
     void *pack;
@@ -1218,37 +1218,37 @@ void ACT_loadMotion(Actor *actor, int id, int bank) {
         return;
     }
     id &= 0x00ffffff;
-    kindFlags = actor->inUseId & 0xf000;
-    kind = actor->inUseId;
+    kindFlags = x1_actor->inUseId & 0xf000;
+    kind = x1_actor->inUseId;
     if (kindFlags == 0x5000 || kindFlags == 0x6000) {
-        actor->animPackTables[0] = 0;
-        ACT_setMotion(actor, 0x8000);
+        x1_actor->animPackTables[0] = 0;
+        x1_ACT_setMotion(x1_actor, 0x8000);
         return;
     }
     bank = bank == 2 ? 1 : bank;
     pack = 0;
-    if ((int)GameLoopState[6] <= 0x0fffffff) {
-        pack = (void *)RES_loadFile(-1, 2, ((unsigned int)bank << 24) + id, 0);
+    if ((int)x1_GameLoopState[6] <= 0x0fffffff) {
+        pack = (void *)x1_RES_loadFile(-1, 2, ((unsigned int)bank << 24) + id, 0);
         if (pack == 0) {
-            pack = (void *)RES_loadFile(-1, 2, 0x01000001, 0);
-            kind = actor->inUseId;
+            pack = (void *)x1_RES_loadFile(-1, 2, 0x01000001, 0);
+            kind = x1_actor->inUseId;
         } else {
-            kind = actor->inUseId;
+            kind = x1_actor->inUseId;
         }
     }
-    actor->animPackTables[0] = pack;
+    x1_actor->animPackTables[0] = pack;
     if ((kind & 0xf000) != 0x5000 && (kind & 0xf000) != 0x6000) {
-        ACT_setMotion(actor, 0x8000);
+        x1_ACT_setMotion(x1_actor, 0x8000);
     }
 }
 
 /* Sets pack table slot to motion for target, or for every actor when target is 0. */
-void ACT_initExMotion(Actor *target, unsigned int slot, void *motion) {
+void x1_ACT_initExMotion(Actor *target, unsigned int slot, void *motion) {
     int i;
 
     if (target == 0) {
         for (i = 0; i < ACTOR_COUNT; i++) {
-            actor[i].animPackTables[slot] = motion;
+            x1_actor[i].animPackTables[slot] = motion;
         }
         return;
     }
@@ -1257,11 +1257,11 @@ void ACT_initExMotion(Actor *target, unsigned int slot, void *motion) {
 }
 
 /* Shows or hides model part; part numbers from 128 up are group parts. */
-void ACT_setVisible(Actor *actor, int part, int visible) {
+void x1_ACT_setVisible(Actor *x1_actor, int part, int visible) {
     if ((unsigned int)part >= 128) {
-        MDL_setGroupVisible(actor->model, part, visible);
+        x1_MDL_setGroupVisible(x1_actor->model, part, visible);
     } else {
-        MDL_setVisible(actor->model, part, visible);
+        x1_MDL_setVisible(x1_actor->model, part, visible);
     }
 }
 
@@ -1269,13 +1269,13 @@ void ACT_setVisible(Actor *actor, int part, int visible) {
  * Shows the hand models selected by hand: bits 0-7 pick the right hand and
  * bits 8-15 the left, with 0x80 meaning none. Other hand models are hidden first.
  */
-void ACT_setHumanHand(Actor *actor, int hand) {
+void x1_ACT_setHumanHand(Actor *x1_actor, int hand) {
     int left;
     int right;
     int handNameIndex;
     unsigned int pattern[4];
 
-    if ((actor->flags & 0x4000) != 0) {
+    if ((x1_actor->flags & 0x4000) != 0) {
         right = hand & HAND_SELECT_MASK;
         left = (hand >> 8) & HAND_SELECT_MASK;
         if (left != right) {
@@ -1285,13 +1285,13 @@ void ACT_setHumanHand(Actor *actor, int hand) {
                     pattern[HAND_NAME_MASK] = HAND_FULL_NAME_MASK;
                     pattern[HAND_SUFFIX_MASK] = HAND_SUFFIX_ONLY_MASK;
                     pattern[HAND_NAME] = tblHand[handNameIndex];
-                    MDL_setNameVisible(actor->model, &pattern, 0);
+                    x1_MDL_setNameVisible(x1_actor->model, &pattern, 0);
                 }
                 pattern[HAND_NAME] = tblHand[left];
                 pattern[HAND_SUFFIX] = HAND_SUFFIX_LEFT;
                 pattern[HAND_NAME_MASK] = HAND_FULL_NAME_MASK;
                 pattern[HAND_SUFFIX_MASK] = HAND_SUFFIX_ONLY_MASK;
-                MDL_setNameVisible(actor->model, &pattern, 1);
+                x1_MDL_setNameVisible(x1_actor->model, &pattern, 1);
             }
             if (right != HAND_SELECT_NONE) {
                 for (handNameIndex = 0; tblHand[handNameIndex] != 0; handNameIndex++) {
@@ -1299,13 +1299,13 @@ void ACT_setHumanHand(Actor *actor, int hand) {
                     pattern[HAND_NAME_MASK] = HAND_FULL_NAME_MASK;
                     pattern[HAND_SUFFIX_MASK] = HAND_SUFFIX_ONLY_MASK;
                     pattern[HAND_NAME] = tblHand[handNameIndex];
-                    MDL_setNameVisible(actor->model, &pattern, 0);
+                    x1_MDL_setNameVisible(x1_actor->model, &pattern, 0);
                 }
                 pattern[HAND_NAME] = tblHand[right];
                 pattern[HAND_SUFFIX] = HAND_SUFFIX_RIGHT;
                 pattern[HAND_NAME_MASK] = HAND_FULL_NAME_MASK;
                 pattern[HAND_SUFFIX_MASK] = HAND_SUFFIX_ONLY_MASK;
-                MDL_setNameVisible(actor->model, &pattern, 1);
+                x1_MDL_setNameVisible(x1_actor->model, &pattern, 1);
             }
         } else if (left != HAND_SELECT_NONE) {
             for (handNameIndex = 0; tblHand[handNameIndex] != 0; handNameIndex++) {
@@ -1313,13 +1313,13 @@ void ACT_setHumanHand(Actor *actor, int hand) {
                 pattern[HAND_NAME_MASK] = HAND_FULL_NAME_MASK;
                 pattern[HAND_SUFFIX_MASK] = 0;
                 pattern[HAND_NAME] = tblHand[handNameIndex];
-                MDL_setNameVisible(actor->model, &pattern, 0);
+                x1_MDL_setNameVisible(x1_actor->model, &pattern, 0);
             }
             pattern[HAND_NAME] = tblHand[left];
             pattern[HAND_SUFFIX] = 0;
             pattern[HAND_NAME_MASK] = HAND_FULL_NAME_MASK;
             pattern[HAND_SUFFIX_MASK] = 0;
-            MDL_setNameVisible(actor->model, &pattern, 1);
+            x1_MDL_setNameVisible(x1_actor->model, &pattern, 1);
         }
     }
 }

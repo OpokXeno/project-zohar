@@ -27,22 +27,22 @@ typedef struct RgShotEffect {
 } RgShotEffect;
 
 /* Functions and data used by other translation units. */
-RgShotEffect *CreateRgShotEffect(void);
-void DisposeRgShotEffect(RgShotEffect *pShotEff);
-void RgShotEffectStopAlive(RgShotEffect *pEff, float time);
-void RgShotEffectSetModel(RgShotEffect *pEff, const char *variant);
-void RgShotEffectSetParticle(RgShotEffect *pEff, char *name);
-void RgShotEffectSetParticleShootReverse(RgShotEffect *pEff);
-RgParticleEffect *RgShotEffectGetPtclEffect(RgShotEffect *pEff);
-void RgShotEffectSetTexLine(RgShotEffect *pEff, const char *name);
-void RgShotEffectSetTexLineModelSize(RgShotEffect *pEff, float width, float height);
-void RgShotEffectSetTexLineModelColor(RgShotEffect *pEff, const XrgPaint2DRGBA *color);
-void RgShotEffectSetPos(RgShotEffect *pEff, RgVector startPos, RgVector endPos);
-void RgShotEffectSetScale(RgShotEffect *pEff, float scale);
-void RgShotEffectSetYRot(RgShotEffect *pEff, float yRotation);
-void RgShotEffectSetTransparent(RgShotEffect *pEff, float transparent);
-void RgShotEffectSetAddAlpha(RgShotEffect *pEff);
-void RgShotEffectPassTime(RgShotEffect *pEff, float time);
-void RgShotEffectDisp(RgShotEffect *pEff);
+RgShotEffect *x1_CreateRgShotEffect(void);
+void x1_DisposeRgShotEffect(RgShotEffect *pShotEff);
+void x1_RgShotEffectStopAlive(RgShotEffect *pEff, float time);
+void x1_RgShotEffectSetModel(RgShotEffect *pEff, const char *variant);
+void x1_RgShotEffectSetParticle(RgShotEffect *pEff, char *name);
+void x1_RgShotEffectSetParticleShootReverse(RgShotEffect *pEff);
+RgParticleEffect *x1_RgShotEffectGetPtclEffect(RgShotEffect *pEff);
+void x1_RgShotEffectSetTexLine(RgShotEffect *pEff, const char *name);
+void x1_RgShotEffectSetTexLineModelSize(RgShotEffect *pEff, float width, float height);
+void x1_RgShotEffectSetTexLineModelColor(RgShotEffect *pEff, const XrgPaint2DRGBA *color);
+void x1_RgShotEffectSetPos(RgShotEffect *pEff, RgVector startPos, RgVector endPos);
+void x1_RgShotEffectSetScale(RgShotEffect *pEff, float scale);
+void x1_RgShotEffectSetYRot(RgShotEffect *pEff, float yRotation);
+void x1_RgShotEffectSetTransparent(RgShotEffect *pEff, float transparent);
+void x1_RgShotEffectSetAddAlpha(RgShotEffect *pEff);
+void x1_RgShotEffectPassTime(RgShotEffect *pEff, float time);
+void x1_RgShotEffectDisp(RgShotEffect *pEff);
 
 #endif /* INCLUDE_OV12_RG_SHOT_EFFECT_H */

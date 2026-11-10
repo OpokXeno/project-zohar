@@ -538,7 +538,7 @@ typedef struct CardGameWork {
      * generated for cgp.c, so they stay as separate members of the union.
      */
     union {
-        CardCursorControl cursor; /* +0x5B50 */
+        CardCursorControl x1_cursor; /* +0x5B50 */
         CardCursorBlock cursorBlock;
         struct {
             u8 unmodeled_5B50[8];  /* selection fields of cursor */
@@ -613,59 +613,59 @@ typedef struct CGPBoardArea {
  * the `battle` member of a CardBoardSlot; the swap also exchanges the 12 bytes
  * that follow the stack, which are the next slot's shunt position (ov10/cgp.c
  * models that span as its own CardMoveWork record). */
-void CGPMoveDSBATTLEwork(CardLayerStack *disposal, CardLayerStack *battle);
+void x1_CGPMoveDSBATTLEwork(CardLayerStack *disposal, CardLayerStack *battle);
 
 /* Whether the equipment card equipId can be attached to the weapon card weaponId. */
-s32 CGPWeaponEquipChk(CardGameWork *work, s32 weaponId, s32 equipId);
+s32 x1_CGPWeaponEquipChk(CardGameWork *work, s32 weaponId, s32 equipId);
 
-void CCO143ExecSub(s32 side, CardGameWork *work, CardPlaySide *ownSide, CardPlaySide *foeSide);
-void CGPShuntPosSub(CardPlaySide *side);
-void CGPRecalcPosSub(CardPlaySide *side);
-void CGPSetPermanentMess(CardGameWork *work, s32 index);
-void CGPNextTurnSub(CardGameWork *work);
-void CGPCommFinishSub(CardGameWork *work, CardPlaySide *side, s32 index);
-void CGPAnswerSub(CardGameWork *work, CardPlaySide *side, s32 cardIndex);
-s32 CGPCalcPowerEnv(s32 side, CardGameWork *work, s32 power, s32 cardId);
-void CGPCursor2Pos(CardCursorPosition *position, CardGameWork *work);
-s32 CGPChkCardPlayCost(CardGameWork *work, CardPlaySide *side, s32 command);
-s32 CGPChkOpePlayable(s32 side, CardGameWork *work, s16 command);
-s32 CGPDispoSub0(s32 side, CardGameWork *work, s32 index);
-void CGPDisposeWeaponSub(s32 side, CardGameWork *work, CardCursorPosition held, CardCursorPosition target);
-void CGPSetFaseProc(s32 side, CardGameWork *work, CardPlaySide *ownSide);
-void CGPHPCheckSub(CardDefinition *definitions, CardPlaySide *side, CardLayerStack *stack, CGPBoardArea *place);
-void CardSetEffect(s32 side, CardGameWork *work, u8 code, s8 value, s32 soundId, float *position,
+void x1_CCO143ExecSub(s32 side, CardGameWork *work, CardPlaySide *ownSide, CardPlaySide *foeSide);
+void x1_CGPShuntPosSub(CardPlaySide *side);
+void x1_CGPRecalcPosSub(CardPlaySide *side);
+void x1_CGPSetPermanentMess(CardGameWork *work, s32 index);
+void x1_CGPNextTurnSub(CardGameWork *work);
+void x1_CGPCommFinishSub(CardGameWork *work, CardPlaySide *side, s32 index);
+void x1_CGPAnswerSub(CardGameWork *work, CardPlaySide *side, s32 cardIndex);
+s32 x1_CGPCalcPowerEnv(s32 side, CardGameWork *work, s32 power, s32 cardId);
+void x1_CGPCursor2Pos(CardCursorPosition *position, CardGameWork *work);
+s32 x1_CGPChkCardPlayCost(CardGameWork *work, CardPlaySide *side, s32 command);
+s32 x1_CGPChkOpePlayable(s32 side, CardGameWork *work, s16 command);
+s32 x1_CGPDispoSub0(s32 side, CardGameWork *work, s32 index);
+void x1_CGPDisposeWeaponSub(s32 side, CardGameWork *work, CardCursorPosition held, CardCursorPosition target);
+void x1_CGPSetFaseProc(s32 side, CardGameWork *work, CardPlaySide *ownSide);
+void x1_CGPHPCheckSub(CardDefinition *definitions, CardPlaySide *side, CardLayerStack *stack, CGPBoardArea *place);
+void x1_CardSetEffect(s32 side, CardGameWork *work, u8 code, s8 value, s32 soundId, float *position,
                    CardLayerStack *stack);
-void CGPSetErrorMessPlus(s32 side, CardGameWork *work, u8 reason, s16 value);
-void CGPDispErrorMess(s32 side, s32 reason);
-void CGPDispErrorMessPlus(s32 side, u16 reason, s32 cardId);
-s32 CGPCalcPowerPlus(CardGameWork *work, CardLayerStack *card, s32 power);
-void CardPlayDisployment(u16 side, CardGameWork *work, CardPlaySide *ownSide, s32 index);
+void x1_CGPSetErrorMessPlus(s32 side, CardGameWork *work, u8 reason, s16 value);
+void x1_CGPDispErrorMess(s32 side, s32 reason);
+void x1_CGPDispErrorMessPlus(s32 side, u16 reason, s32 cardId);
+s32 x1_CGPCalcPowerPlus(CardGameWork *work, CardLayerStack *card, s32 power);
+void x1_CardPlayDisployment(u16 side, CardGameWork *work, CardPlaySide *ownSide, s32 index);
 
 /* Main-module functions that no include/main header declares (or declares differently). */
 extern int printf(const char *format, ...);
-extern void xglMatrixTrans(float destination[4][4], float source[4][4], const float position[4]);
-extern void xglMatrixRotX(float destination[4][4], float source[4][4], float angle);
-extern void xglMatrixRotZ(float destination[4][4], float source[4][4], float angle);
-extern void xglSoundEffectParamDirect(int sound, int volume, int pan);
-extern void nmlModelEntry(s32 model);
-extern void nmlModelSetPlace(Matrix4 *place);
-extern void nmlModelSetTexture(const char *texture);
+extern void x1_xglMatrixTrans(float destination[4][4], float source[4][4], const float position[4]);
+extern void x1_xglMatrixRotX(float destination[4][4], float source[4][4], float angle);
+extern void x1_xglMatrixRotZ(float destination[4][4], float source[4][4], float angle);
+extern void x1_xglSoundEffectParamDirect(int sound, int volume, int pan);
+extern void x1_nmlModelEntry(s32 model);
+extern void x1_nmlModelSetPlace(Matrix4 *place);
+extern void x1_nmlModelSetTexture(const char *texture);
 /* Unprototyped on purpose: OV10 passes pointers and integer addresses, some computed in float. */
-extern void nmlModelEntryCard();
+extern void x1_nmlModelEntryCard();
 
-extern float Player1Color[4][4];
-extern float Player2Color[4][4];
-extern char *ErrorMessTbl[39][5];
-extern unsigned char CardDat[0x100];
-extern unsigned char SampleDeck0[40];
-extern unsigned char SampleDeck1[40];
-extern unsigned char SampleDeck2[40];
-extern unsigned char SampleDeck3[40];
-extern unsigned char SampleDeck4[40];
-extern unsigned char SampleDeck5[40];
-extern unsigned char SampleDeck6[40];
-extern unsigned char SampleDeck7[40];
-extern unsigned char SampleDeck8[40];
-extern unsigned char SampleDeck9[40];
+extern float x1_Player1Color[4][4];
+extern float x1_Player2Color[4][4];
+extern char *x1_ErrorMessTbl[39][5];
+extern unsigned char x1_CardDat[0x100];
+extern unsigned char x1_SampleDeck0[40];
+extern unsigned char x1_SampleDeck1[40];
+extern unsigned char x1_SampleDeck2[40];
+extern unsigned char x1_SampleDeck3[40];
+extern unsigned char x1_SampleDeck4[40];
+extern unsigned char x1_SampleDeck5[40];
+extern unsigned char x1_SampleDeck6[40];
+extern unsigned char x1_SampleDeck7[40];
+extern unsigned char x1_SampleDeck8[40];
+extern unsigned char x1_SampleDeck9[40];
 
 #endif /* INCLUDE_OV10_CGP_H */

@@ -46,8 +46,8 @@ typedef struct ECursolMainData {
     ECursolSprite sprite;
 } ECursolMainData;
 
-void eCursolMain(ECursolMainData *cursol);
-void eCursolModeChange(ECursolMainData *cursol, unsigned int mode);
-void eCursolSet(ECursolMainData *cursol, int width);
+void x1_eCursolMain(ECursolMainData *cursol);
+void x1_eCursolModeChange(ECursolMainData *cursol, unsigned int mode);
+void x1_eCursolSet(ECursolMainData *cursol, int width);
 
 #endif /* INCLUDE_MAIN_OPEN_CLOSE_MAIN_H */

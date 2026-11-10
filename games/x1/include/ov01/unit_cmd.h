@@ -25,9 +25,9 @@ struct CmdEntry {
 };
 
 /* Functions and data used by other translation units. */
-void unitCmdSet(BattleUnit *unit, CmdEntry *cmd);
-void unitCmdClear(BattleUnit *unit);
-void unitMotSet(BattleUnit *unit, int motion);
-void unitWpnMotSet(BattleUnit *unit, int weaponIndex, int animGroup, int motion);
+void x1_unitCmdSet(BattleUnit *unit, CmdEntry *cmd);
+void x1_unitCmdClear(BattleUnit *unit);
+void x1_unitMotSet(BattleUnit *unit, int motion);
+void x1_unitWpnMotSet(BattleUnit *unit, int weaponIndex, int animGroup, int motion);
 
 #endif /* INCLUDE_OV01_UNIT_CMD_H */

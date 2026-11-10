@@ -86,7 +86,7 @@ typedef struct EwContainerWidget {
     unsigned short flags;
     unsigned short type;
     unsigned char unmodeled_04[0x0C];
-    EwContainerState container;
+    EwContainerState x1_container;
     unsigned char unmodeled_20[0x08];
 } EwContainerWidget;
 

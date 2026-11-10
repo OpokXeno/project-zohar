@@ -12,7 +12,7 @@
 #define XGL_PACKET_BUFFER_1 0x00e00000
 #define XGL_PACKET_BUFFER_END 0x01000000
 
-extern struct XglPacketRenderState sRender;
+extern struct XglPacketRenderState x1_sRender;
 
 extern void sceVif1PkInit(XglPacket *packet, u32 buffer_address);
 extern void sceVif1PkCnt(XglPacket *packet, int count);
@@ -21,7 +21,7 @@ extern void sceVif1PkOpenDirectCode(XglPacket *packet, int mode);
 extern void sceVif1PkOpenDirectHLCode(XglPacket *packet, int mode);
 extern void sceVif1PkAddDirectDataN(XglPacket *packet, const void *data, int count);
 extern void sceVif1PkCloseDirectCode(XglPacket *packet);
-extern void sceGsSetDefLoadImage(XglLoadImage *image, short address, short width, short psm, short x, short y, short w,
+extern void sceGsSetDefLoadImage(XglLoadImage *x1_image, short address, short width, short psm, short x, short y, short w,
                                  short h);
 extern void sceVif1PkEnd(XglPacket *packet, int mode);
 extern void sceVif1PkTerminate(XglPacket *packet);
@@ -44,8 +44,8 @@ static XglPacket *pCurrentPacket;
 static XglPacket *pSendPacket;
 
 /* For each texture transfer entry of `set`, appends a load-image packet and a reference to its data. */
-void xglPacketTextureTrans(XglTextureTransSet *set) {
-    XglLoadImage image;
+void x1_xglPacketTextureTrans(XglTextureTransSet *set) {
+    XglLoadImage x1_image;
     XglTextureTransEntry *entry;
     int i;
 
@@ -58,7 +58,7 @@ void xglPacketTextureTrans(XglTextureTransSet *set) {
 
         sceVif1PkCnt(pCurrentPacket, 0);
         sceVif1PkAddCode(pCurrentPacket, VIF_CODE_FLUSHE);
-        address = (sRender.textureBufferBase << 11) + entry->vramOffset;
+        address = (x1_sRender.textureBufferBase << 11) + entry->vramOffset;
         packed = entry->size;
         w = packed;
         if (packed == w) {
@@ -66,10 +66,10 @@ void xglPacketTextureTrans(XglTextureTransSet *set) {
         } else {
             width = packed >> 16;
         }
-        sceGsSetDefLoadImage(&image, address >> 6, width, SCE_GS_PSMCT32, 0, 0, (short)w, entry->height);
-        image.giftag |= GIF_TAG_EOP;
+        sceGsSetDefLoadImage(&x1_image, address >> 6, width, SCE_GS_PSMCT32, 0, 0, (short)w, entry->height);
+        x1_image.giftag |= GIF_TAG_EOP;
         sceVif1PkOpenDirectCode(pCurrentPacket, 0);
-        sceVif1PkAddDirectDataN(pCurrentPacket, &image, 5);
+        sceVif1PkAddDirectDataN(pCurrentPacket, &x1_image, 5);
         sceVif1PkCloseDirectCode(pCurrentPacket);
         sceVif1PkRef(pCurrentPacket, (u8 *)set + entry->dataOffset, entry->dataSize, 0, 0, 0);
         entry++;
@@ -77,7 +77,7 @@ void xglPacketTextureTrans(XglTextureTransSet *set) {
 }
 
 /* Appends a direct block to the current packet that sets TEX0_1 from the display buffer, then the setup block. */
-void xglPacketInterpolate(void) {
+void x1_xglPacketInterpolate(void) {
     XglPacket *packet = pCurrentPacket;
     u64 *scratch;
 
@@ -86,41 +86,41 @@ void xglPacketInterpolate(void) {
     sceVif1PkOpenDirectHLCode(packet, 0);
     sceVif1PkAddDirectDataN(packet, TestPrim_0_004A8D00, 4);
     scratch = XGL_SCRATCH;
-    scratch[0] = 0x24020000 | (sRender.displayBufferBase << 5) | ((u64)0xc800 << 19);
+    scratch[0] = 0x24020000 | (x1_sRender.displayBufferBase << 5) | ((u64)0xc800 << 19);
     scratch[1] = SCE_GS_TEX0_1;
     sceVif1PkAddDirectDataN(packet, XGL_SCRATCH, 1);
     sceVif1PkAddDirectDataN(packet, &TestPrim_0_004A8D00[10], 7);
     sceVif1PkCloseDirectCode(packet);
 }
 
-XglPacket *xglPacketGetCurrent(void) {
+XglPacket *x1_xglPacketGetCurrent(void) {
     return pCurrentPacket;
 }
 
 /* Initializes the two packet buffers and makes buffer 0 the current packet. */
-void xglPacketInit(void) {
+void x1_xglPacketInit(void) {
     sceVif1PkInit(&asPacketSource[0], XGL_PACKET_BUFFER_0);
     sceVif1PkInit(&asPacketSource[1], XGL_PACKET_BUFFER_1);
 
     asPacketSource[0].limit = XGL_PACKET_BUFFER_1;
     asPacketSource[1].limit = XGL_PACKET_BUFFER_END;
-    asPacketSource[0].cursor = (u8 *)XGL_PACKET_BUFFER_1;
-    asPacketSource[1].cursor = (u8 *)XGL_PACKET_BUFFER_END;
+    asPacketSource[0].x1_cursor = (u8 *)XGL_PACKET_BUFFER_1;
+    asPacketSource[1].x1_cursor = (u8 *)XGL_PACKET_BUFFER_END;
     pCurrentPacket = &asPacketSource[0];
     pSendPacket = 0;
 }
 
 /* Ends the current packet, makes it the pending send packet, and switches the current packet to the other buffer. */
-void xglPacketMove(void) {
-    u8 **cursor;
+void x1_xglPacketMove(void) {
+    u8 **x1_cursor;
 
     sceVif1PkEnd(pCurrentPacket, 0);
     sceVif1PkTerminate(pCurrentPacket);
     FlushCache(0);
     /* The store through a plain pointer may alias pCurrentPacket, which the
      * original reloads before publishing it as pSendPacket. */
-    cursor = &pCurrentPacket->cursor;
-    *cursor = (u8 *)pCurrentPacket->limit;
+    x1_cursor = &pCurrentPacket->x1_cursor;
+    *x1_cursor = (u8 *)pCurrentPacket->limit;
     pSendPacket = pCurrentPacket;
     if (pCurrentPacket == &asPacketSource[1]) {
         pCurrentPacket = &asPacketSource[0];
@@ -131,8 +131,8 @@ void xglPacketMove(void) {
 }
 
 /* Starts a VIF1 DMA chain for the pending send packet, if there is one. */
-void xglPacketSend(void) {
+void x1_xglPacketSend(void) {
     if (pSendPacket != 0) {
-        xglDmaDirectSrcChain(XGL_DMA_CHANNEL_VIF1, pSendPacket->start);
+        x1_xglDmaDirectSrcChain(XGL_DMA_CHANNEL_VIF1, pSendPacket->x1_start);
     }
 }

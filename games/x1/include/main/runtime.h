@@ -30,7 +30,7 @@ struct InternedString {
 };
 
 /* Functions and data used by other translation units. */
-extern void Java_xeno_util_Runtime_jump_sub(int destination, int argument);
-extern void Java_xeno_util_Runtime_jumpCF__II();
+extern void x1_Java_xeno_util_Runtime_jump_sub(int destination, int argument);
+extern void x1_Java_xeno_util_Runtime_jumpCF__II();
 
 #endif /* INCLUDE_MAIN_RUNTIME_H */

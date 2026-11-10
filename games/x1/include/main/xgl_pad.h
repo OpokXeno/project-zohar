@@ -51,6 +51,6 @@ typedef struct XglPadRecord {
 } XglPadRecord;
 
 /* Functions and data used by other translation units. */
-void xglPadRead(void);
+void x1_xglPadRead(void);
 
 #endif /* INCLUDE_MAIN_XGL_PAD_H */

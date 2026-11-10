@@ -258,7 +258,7 @@ typedef struct ScriptMenuTask {
  * address is taken in this unit. */
 
 static void DB_light(ScriptMenuTask *task);
-static void DB_memory(ScriptMenuTask *task);
-void XTK_setResourceID(int id);
+static void x1_DB_memory(ScriptMenuTask *task);
+void x1_XTK_setResourceID(int id);
 
 #endif /* SRC_MAIN_SCRIPT_H */

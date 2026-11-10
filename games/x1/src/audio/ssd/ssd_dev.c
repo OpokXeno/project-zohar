@@ -1,7 +1,7 @@
 #include "ssd/ssd_dev.h"
 #include "ssd/ssd_voic.h"
 
-void SsdSetVoiceVolume(int voice, int left, int right) {
+void x1_SsdSetVoiceVolume(int voice, int left, int right) {
     int entry;
     if (voice >= SSD_CORE_VOICE_COUNT) {
         entry = SD_CORE_1;
@@ -16,7 +16,7 @@ void SsdSetVoiceVolume(int voice, int left, int right) {
     sceSdSetParam(entry, right);
 }
 
-void SsdSetVoicePitch(int voice, int pitch) {
+void x1_SsdSetVoicePitch(int voice, int pitch) {
     int core;
     if (voice >= SSD_CORE_VOICE_COUNT) {
         core = SD_CORE_1;
@@ -27,7 +27,7 @@ void SsdSetVoicePitch(int voice, int pitch) {
     sceSdSetParam(core | (voice * 2) | SD_VP_PITCH, pitch);
 }
 
-void SsdSetVoiceAdsr1(int voice, int adsr) {
+void x1_SsdSetVoiceAdsr1(int voice, int adsr) {
     int core;
     if (voice >= SSD_CORE_VOICE_COUNT) {
         core = SD_CORE_1;
@@ -38,7 +38,7 @@ void SsdSetVoiceAdsr1(int voice, int adsr) {
     sceSdSetParam(core | (voice * 2) | SD_VP_ADSR1, adsr);
 }
 
-void SsdSetVoiceAdsr2(int voice, int adsr) {
+void x1_SsdSetVoiceAdsr2(int voice, int adsr) {
     int core;
     if (voice >= SSD_CORE_VOICE_COUNT) {
         core = SD_CORE_1;
@@ -50,7 +50,7 @@ void SsdSetVoiceAdsr2(int voice, int adsr) {
 }
 
 /* Sets the attack rate and mode in the voice's ADSR1 word, keeping its low byte. */
-void SsdSetVoiceARAttr(int voice, int rate, int mode) {
+void x1_SsdSetVoiceARAttr(int voice, int rate, int mode) {
     int entry;
     unsigned short adsr;
     if (voice >= SSD_CORE_VOICE_COUNT) {
@@ -68,7 +68,7 @@ void SsdSetVoiceARAttr(int voice, int rate, int mode) {
 }
 
 /* Sets the decay rate in the voice's ADSR1 word, keeping its other bits. */
-void SsdSetVoiceDR(int voice, int rate) {
+void x1_SsdSetVoiceDR(int voice, int rate) {
     int entry;
     unsigned short adsr;
     if (voice >= SSD_CORE_VOICE_COUNT) {
@@ -86,7 +86,7 @@ void SsdSetVoiceDR(int voice, int rate) {
 }
 
 /* Sets the sustain level in the voice's ADSR1 word. */
-void SsdSetVoiceSL(int voice, int level) {
+void x1_SsdSetVoiceSL(int voice, int level) {
     int entry;
     unsigned short adsr;
     if (voice >= SSD_CORE_VOICE_COUNT) {
@@ -104,7 +104,7 @@ void SsdSetVoiceSL(int voice, int level) {
 }
 
 /* Sets the sustain rate and mode in the voice's ADSR2 word. */
-void SsdSetVoiceSRAttr(int voice, int rate, int mode) {
+void x1_SsdSetVoiceSRAttr(int voice, int rate, int mode) {
     int entry;
     unsigned short adsr;
     if (voice >= SSD_CORE_VOICE_COUNT) {
@@ -122,7 +122,7 @@ void SsdSetVoiceSRAttr(int voice, int rate, int mode) {
 }
 
 /* Sets the release rate and mode in the voice's ADSR2 word. */
-void SsdSetVoiceRRAttr(int voice, int rate, int mode) {
+void x1_SsdSetVoiceRRAttr(int voice, int rate, int mode) {
     int entry;
     unsigned short adsr;
     if (voice >= SSD_CORE_VOICE_COUNT) {
@@ -139,7 +139,7 @@ void SsdSetVoiceRRAttr(int voice, int rate, int mode) {
     sceSdSetParam(entry, adsr);
 }
 
-void SsdSetVoiceStartAddress(int voice, unsigned int address) {
+void x1_SsdSetVoiceStartAddress(int voice, unsigned int address) {
     int core;
     if (voice >= SSD_CORE_VOICE_COUNT) {
         core = SD_CORE_1;
@@ -150,7 +150,7 @@ void SsdSetVoiceStartAddress(int voice, unsigned int address) {
     sceSdSetAddr(core | (voice * 2) | SD_VA_SSA, address);
 }
 
-void SsdSetVoiceLoopStartAddress(int voice, unsigned int address) {
+void x1_SsdSetVoiceLoopStartAddress(int voice, unsigned int address) {
     int core;
     if (voice >= SSD_CORE_VOICE_COUNT) {
         core = SD_CORE_1;
@@ -161,7 +161,7 @@ void SsdSetVoiceLoopStartAddress(int voice, unsigned int address) {
     sceSdSetAddr(core | (voice * 2) | SD_VA_LSAX, address);
 }
 
-void SsdGetVoiceEnvelope(int voice, unsigned short *envelope) {
+void x1_SsdGetVoiceEnvelope(int voice, unsigned short *envelope) {
     int core;
     if (voice >= SSD_CORE_VOICE_COUNT) {
         core = SD_CORE_1;
@@ -173,7 +173,7 @@ void SsdGetVoiceEnvelope(int voice, unsigned short *envelope) {
 }
 
 /* Sets the left and right master volume on both cores; core is not used. */
-void SsdSetMasterVolume(int core, int left, int right) {
+void x1_SsdSetMasterVolume(int core, int left, int right) {
     sceSdSetParam(SD_P_MVOLL | SD_CORE_0, left);
     sceSdSetParam(SD_P_MVOLR | SD_CORE_0, right);
     sceSdSetParam(SD_P_MVOLL | SD_CORE_1, left);
@@ -181,16 +181,16 @@ void SsdSetMasterVolume(int core, int left, int right) {
 }
 
 /* Does nothing. */
-void SsdSetStreamVolume(int core, int left, int right) {}
+void x1_SsdSetStreamVolume(int core, int left, int right) {}
 
-void SsdSetReverb(int core, int enabled) {
+void x1_SsdSetReverb(int core, int enabled) {
     sceSdSetCoreAttr(core | SD_C_EFFECT_ENABLE, enabled);
 }
 
 /* Does nothing. */
-void SsdSetReverbModeType(int core, int type) {}
+void x1_SsdSetReverbModeType(int core, int type) {}
 
-void SsdSetReverbModeDepth(int core, int left, int right) {
+void x1_SsdSetReverbModeDepth(int core, int left, int right) {
     SceSdEffectAttr attr;
     sceSdGetEffectAttr(core, &attr);
     attr.core = 0;
@@ -200,7 +200,7 @@ void SsdSetReverbModeDepth(int core, int left, int right) {
 }
 
 /* Does nothing. */
-void SsdSetReverbModeDelayTime(int core, int delay) {}
+void x1_SsdSetReverbModeDelayTime(int core, int delay) {}
 
 /* Does nothing. */
-void SsdSetReverbModeFeedback(int core, int feedback) {}
+void x1_SsdSetReverbModeFeedback(int core, int feedback) {}

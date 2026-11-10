@@ -42,19 +42,19 @@ typedef struct ModelRecord {
     Matrix4 matrix;
 } ModelRecord;
 
-extern CardClearEnv ClearEnv;
-extern void xglSoundLoadEffect(const char *bank_name, void *buffer, int bank);
+extern CardClearEnv x1_ClearEnv;
+extern void x1_xglSoundLoadEffect(const char *bank_name, void *buffer, int bank);
 
-void CalcVertOutVecEdge(EdgeVertex *vertices, int vertexCount, const unsigned short *edgeList);
-void yNewRenderInit(void);
-void CardGameRoot(void);
-void YmineTest(void);
+void x1_CalcVertOutVecEdge(EdgeVertex *vertices, int vertexCount, const unsigned short *edgeList);
+void x1_yNewRenderInit(void);
+void x1_CardGameRoot(void);
+void x1_YmineTest(void);
 
 static int s_nDebMode = 0;
 static int s_nMode = 0;
 static CardGameWork proc_0;
-const char cardMinicardEffectGroup[] = "Minicard";
-const char cardInitErrorFormat[32] = "Card Inisialize ERROR!!!\n";
+const char x1_cardMinicardEffectGroup[] = "Minicard";
+const char x1_cardInitErrorFormat[32] = "Card Inisialize ERROR!!!\n";
 /* Declared here: the zero-initialized state of the render setup, defined after YmineTest. */
 static int s_nPause_00A42038;
 static float s_inMulCol[4];
@@ -68,7 +68,7 @@ static ModelRecord s_aModel[CARD_MODEL_RECORD_COUNT];
  * vertex indices. The outward vector of a vertex is the sum of the unit
  * vectors from each neighbour towards it, normalised at the end.
  */
-void CalcVertOutVecEdge(EdgeVertex *vertices, int vertexCount, const unsigned short *edgeList) {
+void x1_CalcVertOutVecEdge(EdgeVertex *vertices, int vertexCount, const unsigned short *edgeList) {
     int i;
     int j;
     int edgeCount;
@@ -102,18 +102,18 @@ void CalcVertOutVecEdge(EdgeVertex *vertices, int vertexCount, const unsigned sh
 }
 
 /* Resets the clear colour, the render state, the lighting, the camera and the model table. */
-void yNewRenderInit(void) {
+void x1_yNewRenderInit(void) {
     StudioLight *light;
     int i;
 
-    ClearEnv.color_r = 0;
-    ClearEnv.color_g = 0;
-    ClearEnv.color_b = 0;
-    ClearEnv.color_a = CARD_CLEAR_COLOR_ALPHA;
-    xglStudioInit();
-    xglStudioChange(0);
-    xglStudioGetLight(&light);
-    xglLightSetDefault(light);
+    x1_ClearEnv.color_r = 0;
+    x1_ClearEnv.color_g = 0;
+    x1_ClearEnv.color_b = 0;
+    x1_ClearEnv.color_a = CARD_CLEAR_COLOR_ALPHA;
+    x1_xglStudioInit();
+    x1_xglStudioChange(0);
+    x1_xglStudioGetLight(&light);
+    x1_xglLightSetDefault(light);
     s_nPause_00A42038 = 0;
     s_nDebMode = 0;
     s_inMulCol[0] = 1.0f;
@@ -132,39 +132,39 @@ void yNewRenderInit(void) {
     s_fvInt[1] = 0.0f;
     s_fvInt[2] = 0.0f;
     s_fvInt[3] = 1.0f;
-    xglStudioMainCameraInit();
+    x1_xglStudioMainCameraInit();
     for (i = 0; i < CARD_MODEL_RECORD_COUNT; i++) {
         /* The pointer for the word stores and the index for the matrix call keep one induction register. */
         ModelRecord *model = &s_aModel[i];
 
         model->state = 0;
         model->mode = 0;
-        xglMatrixUnit(s_aModel[i].matrix);
+        x1_xglMatrixUnit(s_aModel[i].matrix);
     }
 }
 
 /* Runs the card game: loads its effect bank, runs the main loop until it returns, then unloads the banks. */
-void CardGameRoot(void) {
-    xglRenderClearFrame();
+void x1_CardGameRoot(void) {
+    x1_xglRenderClearFrame();
     s_nMode = 1;
-    yNewRenderInit();
+    x1_yNewRenderInit();
     s_nMode = 1;
     s_nDebMode = 0;
-    xglRenderGlobalFadeInit();
-    xglSoundLoadEffect(cardMinicardEffectGroup, (void *)CARD_SOUND_EFFECT_BUFFER, CARD_SOUND_EFFECT_BANK);
-    if (CardMainInit(&proc_0) < 0)
-        printf(cardInitErrorFormat);
+    x1_xglRenderGlobalFadeInit();
+    x1_xglSoundLoadEffect(x1_cardMinicardEffectGroup, (void *)CARD_SOUND_EFFECT_BUFFER, CARD_SOUND_EFFECT_BANK);
+    if (x1_CardMainInit(&proc_0) < 0)
+        printf(x1_cardInitErrorFormat);
 
-    while (CardMainProc(&proc_0))
-        xglSleep();
+    while (x1_CardMainProc(&proc_0))
+        x1_xglSleep();
 
-    xglSoundLoadEffect(0, 0, CARD_SOUND_EFFECT_BANK_COMMON);
-    xglSoundLoadEffect(0, 0, CARD_SOUND_EFFECT_BANK);
-    xglRenderGlobalFadeInit();
+    x1_xglSoundLoadEffect(0, 0, CARD_SOUND_EFFECT_BANK_COMMON);
+    x1_xglSoundLoadEffect(0, 0, CARD_SOUND_EFFECT_BANK);
+    x1_xglRenderGlobalFadeInit();
 }
 
-void YmineTest(void) {
-    CardGameRoot();
+void x1_YmineTest(void) {
+    x1_CardGameRoot();
 }
 
 /* Defined here: s_nPause_00A42038 (declared above). */

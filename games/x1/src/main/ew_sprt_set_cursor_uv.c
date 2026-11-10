@@ -97,21 +97,21 @@ typedef struct EwTextWidget {
  * (flags & 0xE000) == 0xC000 (allocated and visible); EW_drawContainer
  * tests only the visible bit.
  */
-void EW_drawComoponent(FontDrawCursor *cursor, EwWidget *widget);
+void x1_EW_drawComoponent(FontDrawCursor *x1_cursor, EwWidget *widget);
 
-static void EW_setDrawEnv(FontDrawCursor *cursor);
+static void EW_setDrawEnv(FontDrawCursor *x1_cursor);
 
-static void container_init(EwContainerState *container);
+static void container_init(EwContainerState *x1_container);
 
-static void frame_put(FontDrawCursor *cursor, EwWidget *widget);
+static void frame_put(FontDrawCursor *x1_cursor, EwWidget *widget);
 
 /* mask_put and set_clip are called back by the font queue in the text pass,
  * with the widget as argument. EW_draw queues EW_sendPacket with a null
  * argument. */
-static void label_put(FontDrawCursor *cursor, EwLabelWidget *widget);
-static void mask_put(FontDrawCursor *cursor, void *arg);
-static void set_clip(FontDrawCursor *cursor, void *arg);
-static void sprt_put(FontDrawCursor *cursor, EwSpriteWidget *widget);
+static void label_put(FontDrawCursor *x1_cursor, EwLabelWidget *widget);
+static void mask_put(FontDrawCursor *x1_cursor, void *arg);
+static void set_clip(FontDrawCursor *x1_cursor, void *arg);
+static void sprt_put(FontDrawCursor *x1_cursor, EwSpriteWidget *widget);
 static int ew_send_mode = 0;
 
 static u64 sprt_base_register[4] = {0x2007EF0669343C00ULL, 0x2007EF0669343C00ULL, 0x2007EF0669343C00ULL,
@@ -119,9 +119,9 @@ static u64 sprt_base_register[4] = {0x2007EF0669343C00ULL, 0x2007EF0669343C00ULL
 
 /* Mutable font colour command. Opcode 0x0f consumes three parameter bytes,
  * including the embedded zero, before the terminal zero. */
-char mutableFontColorCommand[5] = "\017D\000\200";
+char x1_mutableFontColorCommand[5] = "\017D\000\200";
 
-static char *tmp_0 = mutableFontColorCommand;
+static char *tmp_0 = x1_mutableFontColorCommand;
 
 static unsigned int frameUV[8][4] = {
     {0x000, 0x800, 0x800, 0x900}, {0x000, 0x900, 0x800, 0xA00}, {0x800, 0x000, 0x900, 0x800},
@@ -131,17 +131,17 @@ static unsigned int frameUV[8][4] = {
 
 /* The retail binary keeps ewComponent at 0x0099CA30 (0xA00 bytes: 64 slots of
  * 0x28 bytes). Only each slot's header (flags, type, position, size) is modeled here. */
-EwWidget ewComponent[EW_SLOT_COUNT];
+EwWidget x1_ewComponent[EW_SLOT_COUNT];
 
 /* Defined here, not with the data above: moving it before the functions that use it changes the original code or data
  * order. */
-const unsigned char labelFontStyleTable[0x20] = {0x0D, 0x02, 0x0E, 0x02, 0x03, 0x18, 0x18, 0x18, 0x0F, 0x00, 0x00,
+const unsigned char x1_labelFontStyleTable[0x20] = {0x0D, 0x02, 0x0E, 0x02, 0x03, 0x18, 0x18, 0x18, 0x0F, 0x00, 0x00,
                                                  0x80, 0x0C, 0x80, 0x80, 0x80, 0x15, 0x02, 0x02, 0x04, 0x19, 0x03,
                                                  0x15, 0x03, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
 
 /* Sets the sprite's texture origin (u, v) to a cell of an atlas grid. mode
  * selects the atlas region and the grid shift and mask used for the cell. */
-void EW_sprtSetCursorUV(EwSpriteWidget *widget, int mode, int cell) {
+void x1_EW_sprtSetCursorUV(EwSpriteWidget *widget, int mode, int cell) {
     EwSpriteState *sprite = &widget->sprite;
     int vCoord;
     int uBase;
@@ -189,12 +189,12 @@ static void mask_init(EwMaskState *mask) {
 }
 
 /* Writes a GIF packet that sets the draw environment (alpha, texture and test state). */
-static void EW_setDrawEnv(FontDrawCursor *cursor) {
+static void EW_setDrawEnv(FontDrawCursor *x1_cursor) {
     EwDrawEnvPacket *env;
     EwGifRegister *regs;
     EwGifRegister *entry;
 
-    env = (EwDrawEnvPacket *)(((unsigned int)&cursor->work + 15) & ~15);
+    env = (EwDrawEnvPacket *)(((unsigned int)&x1_cursor->work + 15) & ~15);
     env->tag[0] = GIF_TAG_EOP | 6;
     env->tag[1] = GIF_TAG_NREG_AD;
     env->tag[2] = GIF_TAG_REGS_AD;
@@ -218,7 +218,7 @@ static void EW_setDrawEnv(FontDrawCursor *cursor) {
     entry = regs + 5;
     entry->data = 0x31001;
     entry->reg = SCE_GS_TEST_1;
-    xglPrimAddGifTagDirect(cursor->packet, env, 7);
+    x1_xglPrimAddGifTagDirect(x1_cursor->packet, env, 7);
 }
 
 /*
@@ -227,27 +227,27 @@ static void EW_setDrawEnv(FontDrawCursor *cursor) {
  * header (flags at +0x00, widget type at +0x02) followed by 0x18 bytes of
  * type-specific storage, which the corresponding *_init function sets up.
  */
-EwWidget *EW_create(int index, int type) {
+EwWidget *x1_EW_create(int index, int type) {
     EwWidget *widget;
     int i;
 
     widget = 0;
     if (index < 0) {
         for (i = 0; i < EW_SLOT_COUNT; i++) {
-            if ((ewComponent[i].flags & EW_FLAG_ALLOCATED) == 0) {
+            if ((x1_ewComponent[i].flags & EW_FLAG_ALLOCATED) == 0) {
                 index = i;
                 break;
             }
         }
     }
     if ((unsigned int)index < EW_SLOT_COUNT) {
-        widget = &ewComponent[index];
+        widget = &x1_ewComponent[index];
         widget->type = type;
         widget->flags = EW_FLAG_ALLOCATED;
         switch (widget->type) {
         case EW_TYPE_FRAME: frame_init(&((EwFrameWidget *)widget)->frame); break;
         case EW_TYPE_SPRITE: sprt_init(&((EwSpriteWidget *)widget)->sprite); break;
-        case EW_TYPE_CONTAINER: container_init(&((EwContainerWidget *)widget)->container); break;
+        case EW_TYPE_CONTAINER: container_init(&((EwContainerWidget *)widget)->x1_container); break;
         case EW_TYPE_MASK:
         case EW_TYPE_MASK_TEXT_PASS: mask_init(&((EwMaskWidget *)widget)->mask); break;
         case EW_TYPE_LABEL: {
@@ -255,7 +255,7 @@ EwWidget *EW_create(int index, int type) {
 
             label->text.lineCount = -1;
             label->text.lineHeight = EW_LABEL_LINE_HEIGHT;
-            label->text.fontStyle = labelFontStyleTable;
+            label->text.fontStyle = x1_labelFontStyleTable;
             label->text.colorScale = EW_COLOR_SCALE_NEUTRAL;
             label->text.lines = 0;
             label->text.firstLine = 0;
@@ -268,7 +268,7 @@ EwWidget *EW_create(int index, int type) {
 }
 
 /* Clears the allocated flag of a container's children, then of the container. */
-void EW_dispose(EwContainerWidget *widget) {
+void x1_EW_dispose(EwContainerWidget *widget) {
     EwWidget **firstChild;
     EwWidget **children;
     EwWidget *child;
@@ -276,9 +276,9 @@ void EW_dispose(EwContainerWidget *widget) {
     int remaining;
 
     if (widget->type == EW_TYPE_CONTAINER) {
-        firstChild = widget->container.children;
+        firstChild = widget->x1_container.children;
         if (firstChild != 0) {
-            capacity = widget->container.childCapacity;
+            capacity = widget->x1_container.childCapacity;
             if (capacity > 0) {
                 children = firstChild;
                 remaining = capacity;
@@ -301,18 +301,18 @@ void EW_dispose(EwContainerWidget *widget) {
  * or -1 on failure. index -1 takes the first empty slot, other negative
  * values the last empty slot, and 0 or more that slot.
  */
-int EW_addComponent(EwContainerWidget *widget, int index, EwWidget *child) {
+int x1_EW_addComponent(EwContainerWidget *widget, int index, EwWidget *child) {
     EwWidget **children;
     int capacity;
     int i;
 
-    if (widget->type != EW_TYPE_CONTAINER || (children = widget->container.children) == 0) {
+    if (widget->type != EW_TYPE_CONTAINER || (children = widget->x1_container.children) == 0) {
         return -1;
     }
     if (child == 0) {
         return -1;
     }
-    capacity = widget->container.childCapacity;
+    capacity = widget->x1_container.childCapacity;
     if (index < 0) {
         if (index == -1) {
             for (i = 0; i < capacity; i++) {
@@ -340,16 +340,16 @@ int EW_addComponent(EwContainerWidget *widget, int index, EwWidget *child) {
 }
 
 /* Draws each visible child of a container. */
-void EW_drawContainer(FontDrawCursor *cursor, EwContainerState *container) {
+void x1_EW_drawContainer(FontDrawCursor *x1_cursor, EwContainerState *x1_container) {
     EwWidget **firstChild;
     EwWidget **children;
     EwWidget *child;
     short capacity;
     int count;
 
-    firstChild = container->children;
+    firstChild = x1_container->children;
     if (firstChild != 0) {
-        capacity = container->childCapacity;
+        capacity = x1_container->childCapacity;
         if (capacity > 0) {
             children = firstChild;
             count = capacity;
@@ -357,7 +357,7 @@ void EW_drawContainer(FontDrawCursor *cursor, EwContainerState *container) {
                 child = *children;
                 children++;
                 if (child != 0 && (child->flags & EW_FLAG_VISIBLE)) {
-                    EW_drawComoponent(cursor, child);
+                    x1_EW_drawComoponent(x1_cursor, child);
                 }
                 count--;
             } while (count != 0);
@@ -367,42 +367,42 @@ void EW_drawContainer(FontDrawCursor *cursor, EwContainerState *container) {
 
 /* Draws one widget according to its type. Each case runs only in the pass(es)
  * selected by ew_send_mode. */
-void EW_drawComoponent(FontDrawCursor *cursor, EwWidget *widget) {
+void x1_EW_drawComoponent(FontDrawCursor *x1_cursor, EwWidget *widget) {
     switch (widget->type) {
     case EW_TYPE_PANEL:
         if (ew_send_mode & EW_PASS_PACKET) {
-            label_put(cursor, (EwLabelWidget *)widget);
+            label_put(x1_cursor, (EwLabelWidget *)widget);
         }
         break;
     case EW_TYPE_FRAME:
         if (ew_send_mode & EW_PASS_PACKET) {
-            frame_put(cursor, widget);
+            frame_put(x1_cursor, widget);
         }
         break;
-    case EW_TYPE_CONTAINER: EW_drawContainer(cursor, &((EwContainerWidget *)widget)->container); break;
+    case EW_TYPE_CONTAINER: x1_EW_drawContainer(x1_cursor, &((EwContainerWidget *)widget)->x1_container); break;
     case EW_TYPE_SPRITE:
         if (ew_send_mode & EW_PASS_PACKET) {
-            sprt_put(cursor, (EwSpriteWidget *)widget);
+            sprt_put(x1_cursor, (EwSpriteWidget *)widget);
         }
         break;
     case EW_TYPE_CLIP:
         if (ew_send_mode & EW_PASS_PACKET) {
-            set_clip(cursor, widget);
+            set_clip(x1_cursor, widget);
         }
         break;
     case EW_TYPE_MASK:
         if (ew_send_mode & EW_PASS_PACKET) {
-            mask_put(cursor, widget);
+            mask_put(x1_cursor, widget);
         }
         break;
     case EW_TYPE_CLIP_TEXT_PASS:
         if (ew_send_mode & EW_PASS_TEXT) {
-            xglFontPrintExtFunc(widget->drawValue, set_clip, widget);
+            x1_xglFontPrintExtFunc(widget->drawValue, set_clip, widget);
         }
         break;
     case EW_TYPE_MASK_TEXT_PASS:
         if (ew_send_mode & EW_PASS_TEXT) {
-            xglFontPrintExtFunc(widget->drawValue, mask_put, widget);
+            x1_xglFontPrintExtFunc(widget->drawValue, mask_put, widget);
         }
         break;
     case EW_TYPE_LABEL: {
@@ -469,10 +469,10 @@ void EW_drawComoponent(FontDrawCursor *cursor, EwWidget *widget) {
         } else {
             endLine += firstLine;
         }
-        xglFontPrint(x, y, textWidget->header.drawValue, (const char *)fontStyle);
+        x1_xglFontPrint(x, y, textWidget->header.drawValue, (const char *)fontStyle);
         if (colorScale != EW_COLOR_SCALE_NEUTRAL) {
             tmp_0[1] = 0x11;
-            xglFontPrint(0, 0, textWidget->header.drawValue, tmp_0);
+            x1_xglFontPrint(0, 0, textWidget->header.drawValue, tmp_0);
         }
         for (i = firstLine; i < endLine; i++) {
             x = textWidget->header.x;
@@ -480,9 +480,9 @@ void EW_drawComoponent(FontDrawCursor *cursor, EwWidget *widget) {
                 if (lineWidths != 0) {
                     centeredX = x + (short)textWidget->header.width / 2;
                     centeredX -= (short)lineWidths[i] / 2;
-                    xglFontPrint(centeredX, y, textWidget->header.drawValue, lines[i]);
+                    x1_xglFontPrint(centeredX, y, textWidget->header.drawValue, lines[i]);
                 } else {
-                    xglFontPrint(x, y, textWidget->header.drawValue, lines[i]);
+                    x1_xglFontPrint(x, y, textWidget->header.drawValue, lines[i]);
                 }
             }
             y += lineHeight;
@@ -496,48 +496,48 @@ void EW_drawComoponent(FontDrawCursor *cursor, EwWidget *widget) {
 }
 
 /* Clears the flags of every widget slot. */
-void EW_init(void) {
+void x1_EW_init(void) {
     int i;
 
     for (i = EW_SLOT_COUNT - 1; i >= 0; i--) {
-        ewComponent[i].flags = 0;
+        x1_ewComponent[i].flags = 0;
     }
 }
 
 /* Font-queue callback for the packet pass: draws the visible top-level widgets. */
-void EW_sendPacket(FontDrawCursor *cursor, void *argument) {
+void x1_EW_sendPacket(FontDrawCursor *x1_cursor, void *argument) {
     int i;
 
-    xglFontReloadTexture(cursor, 2);
+    x1_xglFontReloadTexture(x1_cursor, 2);
     ew_send_mode = EW_PASS_PACKET;
-    EW_setDrawEnv(cursor);
+    EW_setDrawEnv(x1_cursor);
     for (i = 0; i < EW_SLOT_COUNT; i++) {
-        if ((ewComponent[i].flags & EW_FLAG_STATE_MASK) == EW_FLAG_TOP_LEVEL_VISIBLE) {
-            EW_drawComoponent(cursor, &ewComponent[i]);
+        if ((x1_ewComponent[i].flags & EW_FLAG_STATE_MASK) == EW_FLAG_TOP_LEVEL_VISIBLE) {
+            x1_EW_drawComoponent(x1_cursor, &x1_ewComponent[i]);
         }
     }
-    xglFontReloadTexture(cursor, 1);
+    x1_xglFontReloadTexture(x1_cursor, 1);
     ew_send_mode = 0;
 }
 
 /* Queues the packet pass, then runs the text pass over the visible top-level widgets. */
-void EW_draw(void) {
+void x1_EW_draw(void) {
     int i;
 
-    xglFontPrintExtFunc(EW_ORDER_FRAME, EW_sendPacket, 0);
+    x1_xglFontPrintExtFunc(EW_ORDER_FRAME, x1_EW_sendPacket, 0);
     ew_send_mode = EW_PASS_TEXT;
     for (i = 0; i < EW_SLOT_COUNT; i++) {
-        if ((ewComponent[i].flags & EW_FLAG_STATE_MASK) == EW_FLAG_TOP_LEVEL_VISIBLE) {
-            EW_drawComoponent(0, &ewComponent[i]);
+        if ((x1_ewComponent[i].flags & EW_FLAG_STATE_MASK) == EW_FLAG_TOP_LEVEL_VISIBLE) {
+            x1_EW_drawComoponent(0, &x1_ewComponent[i]);
         }
     }
 }
 
-static void container_init(EwContainerState *container) {
-    container->children = 0;
-    container->childCapacity = 0;
-    container->unusedByContainer[0] = 0;
-    container->unusedByContainer[1] = 0;
+static void container_init(EwContainerState *x1_container) {
+    x1_container->children = 0;
+    x1_container->childCapacity = 0;
+    x1_container->unusedByContainer[0] = 0;
+    x1_container->unusedByContainer[1] = 0;
 }
 
 /*
@@ -547,7 +547,7 @@ static void container_init(EwContainerState *container) {
  * take the first colour and the bottom two the second; when it is clear,
  * the left two take the first colour and the right two the second.
  */
-static void mask_put(FontDrawCursor *cursor, void *arg) {
+static void mask_put(FontDrawCursor *x1_cursor, void *arg) {
     EwMaskWidget *widget;
     EwMaskState *mask;
     unsigned int *gif;
@@ -561,7 +561,7 @@ static void mask_put(FontDrawCursor *cursor, void *arg) {
 
     widget = (EwMaskWidget *)arg;
     mask = &widget->mask;
-    gif = (unsigned int *)(((unsigned int)&cursor->work + 15) & ~15);
+    gif = (unsigned int *)(((unsigned int)&x1_cursor->work + 15) & ~15);
     qword = gif;
     qword[0] = 1;
     qword[1] = GIF_TAG_NREG_AD;
@@ -669,11 +669,11 @@ static void mask_put(FontDrawCursor *cursor, void *arg) {
         qword[3] = 0;
         qword += 4;
     }
-    xglPrimAddGifTagDirect(cursor->packet, gif, (qword - gif) / 4);
+    x1_xglPrimAddGifTagDirect(x1_cursor->packet, gif, (qword - gif) / 4);
 }
 
 /* Emits a GIF packet that draws a sprite widget as one textured quad. */
-static void sprt_put(FontDrawCursor *cursor, EwSpriteWidget *widget) {
+static void sprt_put(FontDrawCursor *x1_cursor, EwSpriteWidget *widget) {
     unsigned int *packet;
     unsigned int *quad;
     unsigned int *setup;
@@ -686,7 +686,7 @@ static void sprt_put(FontDrawCursor *cursor, EwSpriteWidget *widget) {
     int screenY;
     int z;
 
-    packet = (unsigned int *)(((unsigned int)&cursor->work + 15) & ~15);
+    packet = (unsigned int *)(((unsigned int)&x1_cursor->work + 15) & ~15);
     quad = packet;
     quad[0] = 1;
     quad[1] = 0x20000000;
@@ -732,14 +732,14 @@ static void sprt_put(FontDrawCursor *cursor, EwSpriteWidget *widget) {
     quad[1] = screenY + height;
     quad[2] = z;
     quad[3] = 0;
-    xglPrimAddGifTagDirect(cursor->packet, packet, 9);
+    x1_xglPrimAddGifTagDirect(x1_cursor->packet, packet, 9);
 }
 
 /*
  * Sets the scissor to the widget rectangle, clamped to the screen. The
  * bottom limit is written as bottom - 2.
  */
-static void set_clip(FontDrawCursor *cursor, void *arg) {
+static void set_clip(FontDrawCursor *x1_cursor, void *arg) {
     EwWidget *widget;
     EwDrawEnvPacket *env;
     EwGifRegister *entry;
@@ -749,7 +749,7 @@ static void set_clip(FontDrawCursor *cursor, void *arg) {
     int right;
 
     widget = (EwWidget *)arg;
-    env = (EwDrawEnvPacket *)(((unsigned int)&cursor->work + 15) & ~15);
+    env = (EwDrawEnvPacket *)(((unsigned int)&x1_cursor->work + 15) & ~15);
     left = widget->x;
     top = widget->y;
     right = left + widget->width - 1;
@@ -773,7 +773,7 @@ static void set_clip(FontDrawCursor *cursor, void *arg) {
     entry = &env->regs[0];
     entry->data = (u64)left | (u64)right << 16 | (u64)top << 32 | (u64)(bottom - 2) << 48;
     entry->reg = SCE_GS_SCISSOR_1;
-    xglPrimAddGifTagDirect(cursor->packet, env, 2);
+    x1_xglPrimAddGifTagDirect(x1_cursor->packet, env, 2);
 }
 
 /* Returns the bit index when value is a power of two, else 0 (also for 1). */
@@ -798,7 +798,7 @@ static int checkN2(int value) {
  * quad over the widget rectangle and eight border pieces, with texture
  * coordinates from frameUV.
  */
-static void frame_put(FontDrawCursor *cursor, EwWidget *widget) {
+static void frame_put(FontDrawCursor *x1_cursor, EwWidget *widget) {
     int xs[16];
     int ys[16];
     EwGifQuad *gif;
@@ -817,7 +817,7 @@ static void frame_put(FontDrawCursor *cursor, EwWidget *widget) {
     int z;
     int i;
 
-    gif = (EwGifQuad *)(((unsigned int)&cursor->work + 15) & ~15);
+    gif = (EwGifQuad *)(((unsigned int)&x1_cursor->work + 15) & ~15);
     qword = gif->words;
     qword[0] = 2;
     qword[1] = GIF_TAG_NREG_AD;
@@ -953,7 +953,7 @@ static void frame_put(FontDrawCursor *cursor, EwWidget *widget) {
         qword[3] = 0;
         qword += 4;
     }
-    xglPrimAddGifTagDirect(cursor->packet, gif, (qword - gif->words) / 4);
+    x1_xglPrimAddGifTagDirect(x1_cursor->packet, gif, (qword - gif->words) / 4);
 }
 
 /*
@@ -962,7 +962,7 @@ static void frame_put(FontDrawCursor *cursor, EwWidget *widget) {
  * in frame_put), then the frameUV border pieces selected by
  * EW_LABEL_PIECE_MASK.
  */
-static void label_put(FontDrawCursor *cursor, EwLabelWidget *widget) {
+static void label_put(FontDrawCursor *x1_cursor, EwLabelWidget *widget) {
     int xs[16];
     int ys[16];
     EwGifQuad *gif;
@@ -980,7 +980,7 @@ static void label_put(FontDrawCursor *cursor, EwLabelWidget *widget) {
     int pieces;
     int i;
 
-    gif = (EwGifQuad *)(((unsigned int)&cursor->work + 15) & ~15);
+    gif = (EwGifQuad *)(((unsigned int)&x1_cursor->work + 15) & ~15);
     qword = gif->words;
     qword[0] = 2;
     qword[1] = GIF_TAG_NREG_AD;
@@ -1142,10 +1142,10 @@ static void label_put(FontDrawCursor *cursor, EwLabelWidget *widget) {
         }
         pieces >>= 1;
     }
-    xglPrimAddGifTagDirect(cursor->packet, gif, (qword - gif->words) / 4);
+    x1_xglPrimAddGifTagDirect(x1_cursor->packet, gif, (qword - gif->words) / 4);
 }
 
 /* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
  * same section. */
 /* The original default resource path is stored in this TU's read-only data. */
-const char EWDefaultResourcePath[23] = "host0:/home/xeno/work/";
+const char x1_EWDefaultResourcePath[23] = "host0:/home/xeno/work/";

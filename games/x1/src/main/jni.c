@@ -6,145 +6,145 @@
 
 static const char *checkClass(void *buffer, const char *name, int target);
 static const char *getStrIndex(const char *name, int delimiter);
-extern int DataBuffer_getPos(DataBuffer *buffer);
-extern void DataBuffer_setPos(DataBuffer *buffer, int offset);
+extern int x1_DataBuffer_getPos(DataBuffer *buffer);
+extern void x1_DataBuffer_setPos(DataBuffer *buffer, int offset);
 extern int memcmp(const void *a, const void *b, unsigned int size);
 
-const char xenoVmSystemClassName[16] = "xeno/vm/System";
+const char x1_xenoVmSystemClassName[16] = "xeno/vm/System";
 
-const char xenoUtilFormatClassName[24] = "xeno/util/Format";
+const char x1_xenoUtilFormatClassName[24] = "xeno/util/Format";
 
-const char xenoUtilMenuClassName[16] = "xeno/util/Menu";
+const char x1_xenoUtilMenuClassName[16] = "xeno/util/Menu";
 
-const char xenoUtilWindowClassName[24] = "xeno/util/Window";
+const char x1_xenoUtilWindowClassName[24] = "xeno/util/Window";
 
-const char xenoUtilInputClassName[16] = "xeno/util/Input";
+const char x1_xenoUtilInputClassName[16] = "xeno/util/Input";
 
-const char xenoUtilLayoutClassName[24] = "xeno/util/Layout";
+const char x1_xenoUtilLayoutClassName[24] = "xeno/util/Layout";
 
-const char xenoUtilRuntimeClassName[24] = "xeno/util/Runtime";
+const char x1_xenoUtilRuntimeClassName[24] = "xeno/util/Runtime";
 
-const char xenoUtilToolkitClassName[24] = "xeno/util/Toolkit";
+const char x1_xenoUtilToolkitClassName[24] = "xeno/util/Toolkit";
 
-const char xenoUtilTchParamsClassName[24] = "xeno/util/TCHParams";
+const char x1_xenoUtilTchParamsClassName[24] = "xeno/util/TCHParams";
 
-const char xenoUtilSplineClassName[24] = "xeno/util/Spline";
+const char x1_xenoUtilSplineClassName[24] = "xeno/util/Spline";
 
-const char xenoUtilVector4fClassName[24] = "xeno/util/Vector4f";
+const char x1_xenoUtilVector4fClassName[24] = "xeno/util/Vector4f";
 
-const char xenoCameraClassName[16] = "xeno/Camera";
+const char x1_xenoCameraClassName[16] = "xeno/Camera";
 
-const char xenoEffectClassName[16] = "xeno/Effect";
+const char x1_xenoEffectClassName[16] = "xeno/Effect";
 
-const char xenoLightClassName[16] = "xeno/Light";
+const char x1_xenoLightClassName[16] = "xeno/Light";
 
-const char xenoChrClassName[16] = "xeno/Chr";
+const char x1_xenoChrClassName[16] = "xeno/Chr";
 
-const char xenoEnepcClassName[16] = "xeno/Enepc";
+const char x1_xenoEnepcClassName[16] = "xeno/Enepc";
 
-const char xenoUnitClassName[16] = "xeno/Unit";
+const char x1_xenoUnitClassName[16] = "xeno/Unit";
 
-const char xenoUwamonoClassName[16] = "xeno/Uwamono";
+const char x1_xenoUwamonoClassName[16] = "xeno/Uwamono";
 
-const char xenoStageClassName[16] = "xeno/Stage";
+const char x1_xenoStageClassName[16] = "xeno/Stage";
 
-const char xenoSceneClassName[16] = "xeno/Scene";
+const char x1_xenoSceneClassName[16] = "xeno/Scene";
 
-const char xenoPlayControlClassName[24] = "xeno/PlayControl";
+const char x1_xenoPlayControlClassName[24] = "xeno/PlayControl";
 
-const char xenoMovieClassName[24] = "xeno/Movie";
+const char x1_xenoMovieClassName[24] = "xeno/Movie";
 
 /* Cached native Java class handles populated by JNI_loadNativeClass. */
-JavaClass *classJava_xeno_Enepc;
+JavaClass *x1_classJava_xeno_Enepc;
 
-JavaClass *classJava_xeno_Scene;
+JavaClass *x1_classJava_xeno_Scene;
 
-JavaClass *classJava_xeno_util_Window;
+JavaClass *x1_classJava_xeno_util_Window;
 
-JavaClass *classJava_xeno_Uwamono;
+JavaClass *x1_classJava_xeno_Uwamono;
 
-JavaClass *classJava_xeno_Chr;
+JavaClass *x1_classJava_xeno_Chr;
 
-JavaClass *classJava_xeno_util_Format;
+JavaClass *x1_classJava_xeno_util_Format;
 
-JavaClass *classJava_xeno_Unit;
+JavaClass *x1_classJava_xeno_Unit;
 
-JavaClass *classJava_xeno_vm_System;
+JavaClass *x1_classJava_xeno_vm_System;
 
-JavaClass *classJava_xeno_util_Vector4f;
+JavaClass *x1_classJava_xeno_util_Vector4f;
 
-JavaClass *classJava_xeno_util_Runtime;
+JavaClass *x1_classJava_xeno_util_Runtime;
 
-JavaClass *classJava_xeno_util_Layout;
+JavaClass *x1_classJava_xeno_util_Layout;
 
-JavaClass *classJava_xeno_Effect;
+JavaClass *x1_classJava_xeno_Effect;
 
-JavaClass *classJava_xeno_Light;
+JavaClass *x1_classJava_xeno_Light;
 
-JavaClass *classJava_xeno_util_Menu;
+JavaClass *x1_classJava_xeno_util_Menu;
 
-JavaClass *classJava_xeno_util_Toolkit;
+JavaClass *x1_classJava_xeno_util_Toolkit;
 
-JavaClass *classJava_xeno_Stage;
+JavaClass *x1_classJava_xeno_Stage;
 
-JavaClass *classJava_xeno_PlayControl;
+JavaClass *x1_classJava_xeno_PlayControl;
 
-JavaClass *classJava_xeno_util_TCHParams;
+JavaClass *x1_classJava_xeno_util_TCHParams;
 
-JavaClass *classJava_xeno_util_Spline;
+JavaClass *x1_classJava_xeno_util_Spline;
 
-JavaClass *classJava_xeno_util_Input;
+JavaClass *x1_classJava_xeno_util_Input;
 
-JavaClass *classJava_xeno_Camera;
+JavaClass *x1_classJava_xeno_Camera;
 
-JavaClass *classJava_xeno_Movie;
+JavaClass *x1_classJava_xeno_Movie;
 
-void JNI_initSystem(xheap_block *heap, int size) {
-    initClassDB();
-    xheap_init(0, heap, size);
+void x1_JNI_initSystem(xheap_block *heap, int size) {
+    x1_initClassDB();
+    x1_xheap_init(0, heap, size);
 }
 
 /* Loads every native Java class into its classJava_* handle. */
-void JNI_loadNativeClass(void) {
-    loadStaticClass(&classJava_xeno_vm_System, xenoVmSystemClassName);
-    loadStaticClass(&classJava_xeno_util_Format, xenoUtilFormatClassName);
-    loadStaticClass(&classJava_xeno_util_Menu, xenoUtilMenuClassName);
-    loadStaticClass(&classJava_xeno_util_Window, xenoUtilWindowClassName);
-    loadStaticClass(&classJava_xeno_util_Input, xenoUtilInputClassName);
-    loadStaticClass(&classJava_xeno_util_Layout, xenoUtilLayoutClassName);
-    loadStaticClass(&classJava_xeno_util_Runtime, xenoUtilRuntimeClassName);
-    loadStaticClass(&classJava_xeno_util_Toolkit, xenoUtilToolkitClassName);
-    loadStaticClass(&classJava_xeno_util_TCHParams, xenoUtilTchParamsClassName);
-    loadStaticClass(&classJava_xeno_util_Spline, xenoUtilSplineClassName);
-    loadStaticClass(&classJava_xeno_util_Vector4f, xenoUtilVector4fClassName);
-    loadStaticClass(&classJava_xeno_Camera, xenoCameraClassName);
-    loadStaticClass(&classJava_xeno_Effect, xenoEffectClassName);
-    loadStaticClass(&classJava_xeno_Light, xenoLightClassName);
-    loadStaticClass(&classJava_xeno_Chr, xenoChrClassName);
-    loadStaticClass(&classJava_xeno_Enepc, xenoEnepcClassName);
-    loadStaticClass(&classJava_xeno_Unit, xenoUnitClassName);
-    loadStaticClass(&classJava_xeno_Uwamono, xenoUwamonoClassName);
-    loadStaticClass(&classJava_xeno_Stage, xenoStageClassName);
-    loadStaticClass(&classJava_xeno_Scene, xenoSceneClassName);
-    loadStaticClass(&classJava_xeno_PlayControl, xenoPlayControlClassName);
-    loadStaticClass(&classJava_xeno_Movie, xenoMovieClassName);
+void x1_JNI_loadNativeClass(void) {
+    x1_loadStaticClass(&x1_classJava_xeno_vm_System, x1_xenoVmSystemClassName);
+    x1_loadStaticClass(&x1_classJava_xeno_util_Format, x1_xenoUtilFormatClassName);
+    x1_loadStaticClass(&x1_classJava_xeno_util_Menu, x1_xenoUtilMenuClassName);
+    x1_loadStaticClass(&x1_classJava_xeno_util_Window, x1_xenoUtilWindowClassName);
+    x1_loadStaticClass(&x1_classJava_xeno_util_Input, x1_xenoUtilInputClassName);
+    x1_loadStaticClass(&x1_classJava_xeno_util_Layout, x1_xenoUtilLayoutClassName);
+    x1_loadStaticClass(&x1_classJava_xeno_util_Runtime, x1_xenoUtilRuntimeClassName);
+    x1_loadStaticClass(&x1_classJava_xeno_util_Toolkit, x1_xenoUtilToolkitClassName);
+    x1_loadStaticClass(&x1_classJava_xeno_util_TCHParams, x1_xenoUtilTchParamsClassName);
+    x1_loadStaticClass(&x1_classJava_xeno_util_Spline, x1_xenoUtilSplineClassName);
+    x1_loadStaticClass(&x1_classJava_xeno_util_Vector4f, x1_xenoUtilVector4fClassName);
+    x1_loadStaticClass(&x1_classJava_xeno_Camera, x1_xenoCameraClassName);
+    x1_loadStaticClass(&x1_classJava_xeno_Effect, x1_xenoEffectClassName);
+    x1_loadStaticClass(&x1_classJava_xeno_Light, x1_xenoLightClassName);
+    x1_loadStaticClass(&x1_classJava_xeno_Chr, x1_xenoChrClassName);
+    x1_loadStaticClass(&x1_classJava_xeno_Enepc, x1_xenoEnepcClassName);
+    x1_loadStaticClass(&x1_classJava_xeno_Unit, x1_xenoUnitClassName);
+    x1_loadStaticClass(&x1_classJava_xeno_Uwamono, x1_xenoUwamonoClassName);
+    x1_loadStaticClass(&x1_classJava_xeno_Stage, x1_xenoStageClassName);
+    x1_loadStaticClass(&x1_classJava_xeno_Scene, x1_xenoSceneClassName);
+    x1_loadStaticClass(&x1_classJava_xeno_PlayControl, x1_xenoPlayControlClassName);
+    x1_loadStaticClass(&x1_classJava_xeno_Movie, x1_xenoMovieClassName);
 }
 
-void JNI_pushFrame(void) {
-    xheap_push();
+void x1_JNI_pushFrame(void) {
+    x1_xheap_push();
 }
 
-void JNI_popFrame(void) {
-    xheap_pop();
-    xheap_current_clear();
+void x1_JNI_popFrame(void) {
+    x1_xheap_pop();
+    x1_xheap_current_clear();
 }
 
 /* Returns non-zero when object is an instance of target_class. */
-int JNI_isInstanceOf(SceneObject object, JavaClass *target_class) {
+int x1_JNI_isInstanceOf(SceneObject object, JavaClass *target_class) {
     int result = 0;
 
     if (object != 0) {
-        result = instanceOf(((ObjectHeader *)object)->classPointer->clazz, target_class);
+        result = x1_instanceOf(((ObjectHeader *)object)->classPointer->clazz, target_class);
     }
     return result;
 }
@@ -154,12 +154,12 @@ int JNI_isInstanceOf(SceneObject object, JavaClass *target_class) {
  * VM_CLASS_DB_READ reads the slot; a negative class_id claims the first
  * empty slot and returns 0 when none is free. Returns the slot value.
  */
-int JNI_loadClassDB(int class_id, int value) {
+int x1_JNI_loadClassDB(int class_id, int value) {
     int slot;
 
     if (class_id < 0) {
         for (slot = 0; slot < VM_CLASS_DB_SLOTS; slot++) {
-            if (classDB[slot] == 0) {
+            if (x1_classDB[slot] == 0) {
                 class_id = slot;
                 break;
             }
@@ -170,9 +170,9 @@ int JNI_loadClassDB(int class_id, int value) {
     }
 
     if (class_id >= VM_CLASS_DB_READ) {
-        value = classDB[class_id & VM_CLASS_DB_SLOT_MASK];
+        value = x1_classDB[class_id & VM_CLASS_DB_SLOT_MASK];
     } else {
-        classDB[class_id] = value;
+        x1_classDB[class_id] = value;
     }
 
     return value;
@@ -182,7 +182,7 @@ int JNI_loadClassDB(int class_id, int value) {
  * Runs method on the thread unless the thread is still busy. A stale call
  * is reset first, and a call already in progress is waited for.
  */
-void JNI_callMethod(SceneVm *vm, JavaMethod *method, SceneObject *arguments, int *output) {
+void x1_JNI_callMethod(SceneVm *vm, JavaMethod *method, SceneObject *arguments, int *output) {
     JThread *thread = vm;
     u32 flags = thread->flags;
 
@@ -193,31 +193,31 @@ void JNI_callMethod(SceneVm *vm, JavaMethod *method, SceneObject *arguments, int
         flags = thread->flags;
     }
     if (flags & JTHREAD_FLAG_CALL_RUNNING) {
-        JTHREAD_waitFor();
+        x1_JTHREAD_waitFor();
         flags = thread->flags;
         if (flags & JTHREAD_FLAG_CALL_RUNNING)
             return;
     }
     if (flags & JTHREAD_FLAGS_BUSY)
         return;
-    virtualMachine(vm, method, arguments, output);
+    x1_virtualMachine(vm, method, arguments, output);
 }
 
-void JNI_catchException(void) {
-    if (jthreadResetFunc != 0) {
-        jthreadResetFunc();
-        jthreadResetFunc = 0;
+void x1_JNI_catchException(void) {
+    if (x1_jthreadResetFunc != 0) {
+        x1_jthreadResetFunc();
+        x1_jthreadResetFunc = 0;
     }
 }
 
 /* Allocates a thread with its frame array and VM stack, and appends it to the thread list. */
-JThread *JNI_createThread(int kind, int stack_words, int frame_words) {
+JThread *x1_JNI_createThread(int kind, int stack_words, int frame_words) {
     JThread *thread;
     VMFrame *frames;
     VMFrame *stack_end;
     int frames_size = stack_words * sizeof(VMFrame);
 
-    thread = xmalloc(frame_words * 4 + frames_size + sizeof(JThread), 8);
+    thread = x1_xmalloc(frame_words * 4 + frames_size + sizeof(JThread), 8);
     thread->flags = 0;
     thread->frame_limit = stack_words;
     thread->stack_limit = frame_words;
@@ -228,22 +228,22 @@ JThread *JNI_createThread(int kind, int stack_words, int frame_words) {
     thread->stack_offset = 0;
     stack_end = frames + stack_words;
     thread->stack = (VMSlot *)stack_end + 6;
-    if (jthreadTop == 0) {
-        jthreadTop = thread;
-        jthreadCurrent = thread;
+    if (x1_jthreadTop == 0) {
+        x1_jthreadTop = thread;
+        x1_jthreadCurrent = thread;
         thread->previous = 0;
         return thread;
     }
-    jthreadCurrent->next = thread;
-    thread->previous = jthreadCurrent;
+    x1_jthreadCurrent->next = thread;
+    thread->previous = x1_jthreadCurrent;
     thread->next = 0;
-    jthreadCurrent = thread;
+    x1_jthreadCurrent = thread;
     return thread;
 }
 
-void JNI_threadException(void) {}
+void x1_JNI_threadException(void) {}
 
-void JNI_initThread(SceneVm *vm) {
+void x1_JNI_initThread(SceneVm *vm) {
     JThread *thread = vm;
 
     thread->resume_frames = 0;
@@ -261,31 +261,31 @@ static int skipConstantPool(DataBuffer *buffer, int bound) {
     unsigned short index;
     int tag;
 
-    pool_count = DataBuffer_getUShortAt(buffer);
+    pool_count = x1_DataBuffer_getUShortAt(buffer);
     if (bound > 0)
         pool_count = (bound < (int)pool_count) ? (unsigned short)bound : pool_count;
 
     index = 1;
     tag = 0;
     while (index < pool_count) {
-        tag = DataBuffer_getUByteAt(buffer);
+        tag = x1_DataBuffer_getUByteAt(buffer);
         switch (tag) {
-        case JVM_CONSTANT_UTF8: DataBuffer_seek(buffer, DataBuffer_getUShortAt(buffer)); break;
+        case JVM_CONSTANT_UTF8: x1_DataBuffer_seek(buffer, x1_DataBuffer_getUShortAt(buffer)); break;
         case JVM_CONSTANT_CLASS:
-        case JVM_CONSTANT_STRING: DataBuffer_getUShortAt(buffer); break;
+        case JVM_CONSTANT_STRING: x1_DataBuffer_getUShortAt(buffer); break;
         case JVM_CONSTANT_FIELDREF:
         case JVM_CONSTANT_METHODREF:
         case JVM_CONSTANT_INTERFACE_METHODREF:
         case JVM_CONSTANT_NAME_AND_TYPE:
-            DataBuffer_getUShortAt(buffer);
-            DataBuffer_getUShortAt(buffer);
+            x1_DataBuffer_getUShortAt(buffer);
+            x1_DataBuffer_getUShortAt(buffer);
             break;
         case JVM_CONSTANT_INTEGER:
-        case JVM_CONSTANT_FLOAT: DataBuffer_getUIntAt(buffer); break;
+        case JVM_CONSTANT_FLOAT: x1_DataBuffer_getUIntAt(buffer); break;
         case JVM_CONSTANT_LONG:
         case JVM_CONSTANT_DOUBLE:
-            DataBuffer_getUIntAt(buffer);
-            DataBuffer_getUIntAt(buffer);
+            x1_DataBuffer_getUIntAt(buffer);
+            x1_DataBuffer_getUIntAt(buffer);
             index++;
             break;
         }
@@ -307,30 +307,30 @@ static const char *checkClass(void *buffer, const char *name, int target) {
     const char *class_name;
     int name_length;
 
-    if (DataBuffer_getUIntAt(data) != JVM_CLASS_MAGIC)
+    if (x1_DataBuffer_getUIntAt(data) != JVM_CLASS_MAGIC)
         return 0;
     name_length = 0;
-    DataBuffer_getUShortAt(data);
-    DataBuffer_getUShortAt(data);
-    class_start = DataBuffer_getPos(data);
+    x1_DataBuffer_getUShortAt(data);
+    x1_DataBuffer_getUShortAt(data);
+    class_start = x1_DataBuffer_getPos(data);
     skipConstantPool(data, 0);
-    DataBuffer_getUShortAt(data);
-    index = DataBuffer_getUShortAt(data);
-    super_class = DataBuffer_getUShortAt(data);
+    x1_DataBuffer_getUShortAt(data);
+    index = x1_DataBuffer_getUShortAt(data);
+    super_class = x1_DataBuffer_getUShortAt(data);
 
     class_name = 0;
     if (index != 0) {
-        DataBuffer_setPos(data, class_start);
+        x1_DataBuffer_setPos(data, class_start);
         skipConstantPool(data, index);
-        if (DataBuffer_getUByteAt(data) == JVM_CONSTANT_CLASS)
-            index = DataBuffer_getUShortAt(data);
+        if (x1_DataBuffer_getUByteAt(data) == JVM_CONSTANT_CLASS)
+            index = x1_DataBuffer_getUShortAt(data);
         else
             index = 0xFFFF;
-        DataBuffer_setPos(data, class_start);
+        x1_DataBuffer_setPos(data, class_start);
         if (index != 0) {
             skipConstantPool(data, index);
-            if (DataBuffer_getUByteAt(data) == JVM_CONSTANT_UTF8) {
-                name_length = DataBuffer_getUShortAt(data);
+            if (x1_DataBuffer_getUByteAt(data) == JVM_CONSTANT_UTF8) {
+                name_length = x1_DataBuffer_getUShortAt(data);
                 class_name = (const char *)data->position;
             }
         }
@@ -347,17 +347,17 @@ static const char *checkClass(void *buffer, const char *name, int target) {
 
     /* Superclass name lookup (target 2). */
     if (super_class != 0) {
-        DataBuffer_setPos(data, class_start);
+        x1_DataBuffer_setPos(data, class_start);
         skipConstantPool(data, super_class);
-        if (DataBuffer_getUByteAt(data) == JVM_CONSTANT_CLASS)
-            index = DataBuffer_getUShortAt(data);
+        if (x1_DataBuffer_getUByteAt(data) == JVM_CONSTANT_CLASS)
+            index = x1_DataBuffer_getUShortAt(data);
         else
             index = 0xFFFF;
-        DataBuffer_setPos(data, class_start);
+        x1_DataBuffer_setPos(data, class_start);
         if (index != 0) {
             skipConstantPool(data, index);
-            if (DataBuffer_getUByteAt(data) == JVM_CONSTANT_UTF8) {
-                if (memcmp(data->position, name, DataBuffer_getUShortAt(data) - 1) == 0)
+            if (x1_DataBuffer_getUByteAt(data) == JVM_CONSTANT_UTF8) {
+                if (memcmp(data->position, name, x1_DataBuffer_getUShortAt(data) - 1) == 0)
                     return class_name;
             }
         }
@@ -381,7 +381,7 @@ static const char *getStrIndex(const char *name, int delimiter) {
  * list names that checkClass accepts for target. *skip_count receives the
  * number of names passed over before the match.
  */
-const char *JNI_searchClasses(int class_id, const char *names, int target, int *skip_count) {
+const char *x1_JNI_searchClasses(int class_id, const char *names, int target, int *skip_count) {
     PdbClassGroup *group;
     PdbClassEntry *entry;
     void *groups;
@@ -395,7 +395,7 @@ const char *JNI_searchClasses(int class_id, const char *names, int target, int *
     const char *current_name;
 
     current_name = names;
-    PDB_getEntry(class_id, &groups, &group_count);
+    x1_PDB_getEntry(class_id, &groups, &group_count);
     *skip_count = 0;
 
     for (;;) {
@@ -410,7 +410,7 @@ const char *JNI_searchClasses(int class_id, const char *names, int target, int *
                         data = entry->data;
                         length = entry->length;
                         entry++;
-                        DataBuffer_init(&buffer, data, length, 1);
+                        x1_DataBuffer_init(&buffer, data, length, 1);
                         result = checkClass(&buffer, current_name, target);
                         if (result != 0) {
                             return result;
@@ -435,7 +435,7 @@ const char *JNI_searchClasses(int class_id, const char *names, int target, int *
 }
 
 /* Loads every class found in the entries of class_id as a static class. */
-void JNI_loadClassLibrary(int class_id) {
+void x1_JNI_loadClassLibrary(int class_id) {
     DataBuffer buffer;
     void *groups;
     int group_count;
@@ -446,7 +446,7 @@ void JNI_loadClassLibrary(int class_id) {
     const char *class_name;
     void *class_slot;
 
-    PDB_getEntry(class_id, &groups, &group_count);
+    x1_PDB_getEntry(class_id, &groups, &group_count);
     group_index = 0;
     if (group_count > 0) {
         do {
@@ -455,10 +455,10 @@ void JNI_loadClassLibrary(int class_id) {
             entry = group->entries;
             if (entry_count > 0) {
                 do {
-                    DataBuffer_init(&buffer, entry->data, entry->length, 1);
+                    x1_DataBuffer_init(&buffer, entry->data, entry->length, 1);
                     class_name = checkClass(&buffer, 0, 0);
                     if (class_name != 0)
-                        loadStaticClass(&class_slot, class_name);
+                        x1_loadStaticClass(&class_slot, class_name);
                     entry_count--;
                 } while (entry_count > 0);
             }
@@ -467,144 +467,144 @@ void JNI_loadClassLibrary(int class_id) {
     }
 }
 
-int JNI_getRegister(int register_index) {
-    return VMRegister[register_index & VM_REGISTER_MASK];
+int x1_JNI_getRegister(int register_index) {
+    return x1_VMRegister[register_index & VM_REGISTER_MASK];
 }
 
 /* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
  * same section. */
-const char SdvOpcodeNameInstanceofFast[16] = "instanceof_fast";
+const char x1_SdvOpcodeNameInstanceofFast[16] = "instanceof_fast";
 
-const char SdvOpcodeNameCheckcastFast[16] = "checkcast_fast";
+const char x1_SdvOpcodeNameCheckcastFast[16] = "checkcast_fast";
 
-const char SdvOpcodeNameBreakpoint[16] = "breakpoint";
+const char x1_SdvOpcodeNameBreakpoint[16] = "breakpoint";
 
-const char SdvOpcodeNameIfnonnull[16] = "ifnonnull";
+const char x1_SdvOpcodeNameIfnonnull[16] = "ifnonnull";
 
-const char SdvOpcodeNameMultianewarray[16] = "multianewarray";
+const char x1_SdvOpcodeNameMultianewarray[16] = "multianewarray";
 
-const char SdvOpcodeNameMonitorexit[16] = "monitorexit";
+const char x1_SdvOpcodeNameMonitorexit[16] = "monitorexit";
 
-const char SdvOpcodeNameMonitorenter[16] = "monitorenter";
+const char x1_SdvOpcodeNameMonitorenter[16] = "monitorenter";
 
-const char SdvOpcodeNameInstanceof[16] = "instanceof";
+const char x1_SdvOpcodeNameInstanceof[16] = "instanceof";
 
-const char SdvOpcodeNameCheckcast[16] = "checkcast";
+const char x1_SdvOpcodeNameCheckcast[16] = "checkcast";
 
-const char SdvOpcodeNameArraylength[16] = "arraylength";
+const char x1_SdvOpcodeNameArraylength[16] = "arraylength";
 
-const char SdvOpcodeNameAnewarray[16] = "anewarray";
+const char x1_SdvOpcodeNameAnewarray[16] = "anewarray";
 
-const char SdvOpcodeNameNewarray[16] = "newarray";
+const char x1_SdvOpcodeNameNewarray[16] = "newarray";
 
-const char SdvOpcodeNameInvokeinterface[16] = "invokeinterface";
+const char x1_SdvOpcodeNameInvokeinterface[16] = "invokeinterface";
 
-const char SdvOpcodeNameInvokestatic[16] = "invokestatic";
+const char x1_SdvOpcodeNameInvokestatic[16] = "invokestatic";
 
-const char SdvOpcodeNameInvokespecial[16] = "invokespecial";
+const char x1_SdvOpcodeNameInvokespecial[16] = "invokespecial";
 
-const char SdvOpcodeNameInvokevirtual[16] = "invokevirtual";
+const char x1_SdvOpcodeNameInvokevirtual[16] = "invokevirtual";
 
-const char SdvOpcodeNamePutfield[16] = "putfield";
+const char x1_SdvOpcodeNamePutfield[16] = "putfield";
 
-const char SdvOpcodeNameGetfield[16] = "getfield";
+const char x1_SdvOpcodeNameGetfield[16] = "getfield";
 
-const char SdvOpcodeNamePutstatic[16] = "putstatic";
+const char x1_SdvOpcodeNamePutstatic[16] = "putstatic";
 
-const char SdvOpcodeNameGetstatic[16] = "getstatic";
+const char x1_SdvOpcodeNameGetstatic[16] = "getstatic";
 
-const char SdvOpcodeNameLookupswitch[16] = "lookupswitch";
+const char x1_SdvOpcodeNameLookupswitch[16] = "lookupswitch";
 
-const char SdvOpcodeNameTableswitch[16] = "tableswitch";
+const char x1_SdvOpcodeNameTableswitch[16] = "tableswitch";
 
-const char SdvOpcodeNameIfAcmpne[16] = "if_acmpne";
+const char x1_SdvOpcodeNameIfAcmpne[16] = "if_acmpne";
 
-const char SdvOpcodeNameIfAcmpeq[16] = "if_acmpeq";
+const char x1_SdvOpcodeNameIfAcmpeq[16] = "if_acmpeq";
 
-const char SdvOpcodeNameIfIcmple[16] = "if_icmple";
+const char x1_SdvOpcodeNameIfIcmple[16] = "if_icmple";
 
-const char SdvOpcodeNameIfIcmpgt[16] = "if_icmpgt";
+const char x1_SdvOpcodeNameIfIcmpgt[16] = "if_icmpgt";
 
-const char SdvOpcodeNameIfIcmpge[16] = "if_icmpge";
+const char x1_SdvOpcodeNameIfIcmpge[16] = "if_icmpge";
 
-const char SdvOpcodeNameIfIcmplt[16] = "if_icmplt";
+const char x1_SdvOpcodeNameIfIcmplt[16] = "if_icmplt";
 
-const char SdvOpcodeNameIfIcmpne[16] = "if_icmpne";
+const char x1_SdvOpcodeNameIfIcmpne[16] = "if_icmpne";
 
-const char SdvOpcodeNameIfIcmpeq[16] = "if_icmpeq";
+const char x1_SdvOpcodeNameIfIcmpeq[16] = "if_icmpeq";
 
-const char SdvOpcodeNameInt2short[16] = "int2short";
+const char x1_SdvOpcodeNameInt2short[16] = "int2short";
 
-const char SdvOpcodeNameInt2char[16] = "int2char";
+const char x1_SdvOpcodeNameInt2char[16] = "int2char";
 
-const char SdvOpcodeNameInt2byte[16] = "int2byte";
+const char x1_SdvOpcodeNameInt2byte[16] = "int2byte";
 
-const char SdvOpcodeNameAstore3[16] = "astore_3";
+const char x1_SdvOpcodeNameAstore3[16] = "astore_3";
 
-const char SdvOpcodeNameAstore2[16] = "astore_2";
+const char x1_SdvOpcodeNameAstore2[16] = "astore_2";
 
-const char SdvOpcodeNameAstore1[16] = "astore_1";
+const char x1_SdvOpcodeNameAstore1[16] = "astore_1";
 
-const char SdvOpcodeNameAstore0[16] = "astore_0";
+const char x1_SdvOpcodeNameAstore0[16] = "astore_0";
 
-const char SdvOpcodeNameDstore3[16] = "dstore_3";
+const char x1_SdvOpcodeNameDstore3[16] = "dstore_3";
 
-const char SdvOpcodeNameDstore2[16] = "dstore_2";
+const char x1_SdvOpcodeNameDstore2[16] = "dstore_2";
 
-const char SdvOpcodeNameDstore1[16] = "dstore_1";
+const char x1_SdvOpcodeNameDstore1[16] = "dstore_1";
 
-const char SdvOpcodeNameDstore0[16] = "dstore_0";
+const char x1_SdvOpcodeNameDstore0[16] = "dstore_0";
 
-const char SdvOpcodeNameFstore3[16] = "fstore_3";
+const char x1_SdvOpcodeNameFstore3[16] = "fstore_3";
 
-const char SdvOpcodeNameFstore2[16] = "fstore_2";
+const char x1_SdvOpcodeNameFstore2[16] = "fstore_2";
 
-const char SdvOpcodeNameFstore1[16] = "fstore_1";
+const char x1_SdvOpcodeNameFstore1[16] = "fstore_1";
 
-const char SdvOpcodeNameFstore0[16] = "fstore_0";
+const char x1_SdvOpcodeNameFstore0[16] = "fstore_0";
 
-const char SdvOpcodeNameLstore3[16] = "lstore_3";
+const char x1_SdvOpcodeNameLstore3[16] = "lstore_3";
 
-const char SdvOpcodeNameLstore2[16] = "lstore_2";
+const char x1_SdvOpcodeNameLstore2[16] = "lstore_2";
 
-const char SdvOpcodeNameLstore1[16] = "lstore_1";
+const char x1_SdvOpcodeNameLstore1[16] = "lstore_1";
 
-const char SdvOpcodeNameLstore0[16] = "lstore_0";
+const char x1_SdvOpcodeNameLstore0[16] = "lstore_0";
 
-const char SdvOpcodeNameIstore3[16] = "istore_3";
+const char x1_SdvOpcodeNameIstore3[16] = "istore_3";
 
-const char SdvOpcodeNameIstore2[16] = "istore_2";
+const char x1_SdvOpcodeNameIstore2[16] = "istore_2";
 
-const char SdvOpcodeNameIstore1[16] = "istore_1";
+const char x1_SdvOpcodeNameIstore1[16] = "istore_1";
 
-const char SdvOpcodeNameIstore0[16] = "istore_0";
+const char x1_SdvOpcodeNameIstore0[16] = "istore_0";
 
-const char SdvOpcodeNameDconst1[16] = "dconst_1";
+const char x1_SdvOpcodeNameDconst1[16] = "dconst_1";
 
-const char SdvOpcodeNameDconst0[16] = "dconst_0";
+const char x1_SdvOpcodeNameDconst0[16] = "dconst_0";
 
-const char SdvOpcodeNameFconst2[16] = "fconst_2";
+const char x1_SdvOpcodeNameFconst2[16] = "fconst_2";
 
-const char SdvOpcodeNameFconst1[16] = "fconst_1";
+const char x1_SdvOpcodeNameFconst1[16] = "fconst_1";
 
-const char SdvOpcodeNameFconst0[16] = "fconst_0";
+const char x1_SdvOpcodeNameFconst0[16] = "fconst_0";
 
-const char SdvOpcodeNameLconst1[16] = "lconst_1";
+const char x1_SdvOpcodeNameLconst1[16] = "lconst_1";
 
-const char SdvOpcodeNameLconst0[16] = "lconst_0";
+const char x1_SdvOpcodeNameLconst0[16] = "lconst_0";
 
-const char SdvOpcodeNameIconst5[16] = "iconst_5";
+const char x1_SdvOpcodeNameIconst5[16] = "iconst_5";
 
-const char SdvOpcodeNameIconst4[16] = "iconst_4";
+const char x1_SdvOpcodeNameIconst4[16] = "iconst_4";
 
-const char SdvOpcodeNameIconst3[16] = "iconst_3";
+const char x1_SdvOpcodeNameIconst3[16] = "iconst_3";
 
-const char SdvOpcodeNameIconst2[16] = "iconst_2";
+const char x1_SdvOpcodeNameIconst2[16] = "iconst_2";
 
-const char SdvOpcodeNameIconst1[16] = "iconst_1";
+const char x1_SdvOpcodeNameIconst1[16] = "iconst_1";
 
-const char SdvOpcodeNameIconst0[16] = "iconst_0";
+const char x1_SdvOpcodeNameIconst0[16] = "iconst_0";
 
-const char SdvOpcodeNameIconstM1[16] = "iconst_m1";
+const char x1_SdvOpcodeNameIconstM1[16] = "iconst_m1";
 
-const char SdvOpcodeNameAconstNull[16] = "aconst_null";
+const char x1_SdvOpcodeNameAconstNull[16] = "aconst_null";

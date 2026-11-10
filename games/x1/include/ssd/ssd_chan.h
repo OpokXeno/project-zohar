@@ -143,32 +143,32 @@ struct SsdMidiDevice {
  * Functions and data used by other translation units. SsdSetMidiDevicePriority
  * is declared by its callers: ssd_seq.c passes it two more arguments than it takes.
  */
-SsdMidiDevice *SsdNewMidiDevice(int channel_count, int allocation_mode, const SsdVoiceRange *voice_range);
-void SsdDisposeMidiDevice(SsdMidiDevice *device);
-void SsdResumeDeviceAll(void);
-void SsdSuspendDeviceAll(void);
-void SsdResetMidiDeviceParam(SsdMidiDevice *device, int flags);
-void SsdResetChannelAll(SsdMidiDevice *device, int flags);
-void SsdResetChannel(SsdChannel *channel, int bank);
-void SsdResetChannelFader(SsdMidiDevice *device, int propagate);
-void SsdSetMidiDeviceNote(SsdMidiDevice *device, unsigned int note);
-void SsdSetMidiDeviceVolume(SsdMidiDevice *device, int volume);
-void SsdSetMidiDevicePanpot(SsdMidiDevice *device, int panpot);
-void SsdSetMidiDeviceOutputVolume(SsdMidiDevice *device, int volume);
-void SsdCutoffDevive(SsdMidiDevice *device);
-void SsdCutoffChannel(SsdChannel *channel);
-void SsdUnlinkChannelVoice(SsdVoice *voice);
-void SsdSetChannelAllVoiceEvent(SsdMidiDevice *device, unsigned short events);
-void SsdSetChannelVoiceEvent(SsdChannel *channel, unsigned short events);
-void SsdSetChannelVoiceVelocity(SsdChannel *channel, int velocity);
-void SsdSetChannelHWEffectOn(SsdChannel *channel, unsigned char effects, unsigned short flags);
-void SsdSetChannelHWEffectOff(SsdChannel *channel, unsigned char effects, unsigned short flags);
-void SsdKeyonChannel(SsdChannel *channel, SsdMidiEvent *event);
-void SsdKeyonChannelVoice(SsdChannel *channel, SsdVoice *voice);
-void SsdSendChannelKeyoffEvent(SsdChannel *channel);
-void SsdKeyoffChannel(SsdChannel *channel, const SsdMidiEvent *event);
-void SsdKeyoffChannelVoice(SsdChannel *channel, SsdVoice *voice);
-void SsdSetChannelWave(SsdChannel *channel, unsigned char wave_index);
-SsdProgram *SsdSetChannelProgram(SsdChannel *channel, unsigned char program_index);
+SsdMidiDevice *x1_SsdNewMidiDevice(int channel_count, int allocation_mode, const SsdVoiceRange *voice_range);
+void x1_SsdDisposeMidiDevice(SsdMidiDevice *device);
+void x1_SsdResumeDeviceAll(void);
+void x1_SsdSuspendDeviceAll(void);
+void x1_SsdResetMidiDeviceParam(SsdMidiDevice *device, int flags);
+void x1_SsdResetChannelAll(SsdMidiDevice *device, int flags);
+void x1_SsdResetChannel(SsdChannel *channel, int bank);
+void x1_SsdResetChannelFader(SsdMidiDevice *device, int propagate);
+void x1_SsdSetMidiDeviceNote(SsdMidiDevice *device, unsigned int note);
+void x1_SsdSetMidiDeviceVolume(SsdMidiDevice *device, int volume);
+void x1_SsdSetMidiDevicePanpot(SsdMidiDevice *device, int panpot);
+void x1_SsdSetMidiDeviceOutputVolume(SsdMidiDevice *device, int volume);
+void x1_SsdCutoffDevive(SsdMidiDevice *device);
+void x1_SsdCutoffChannel(SsdChannel *channel);
+void x1_SsdUnlinkChannelVoice(SsdVoice *voice);
+void x1_SsdSetChannelAllVoiceEvent(SsdMidiDevice *device, unsigned short events);
+void x1_SsdSetChannelVoiceEvent(SsdChannel *channel, unsigned short events);
+void x1_SsdSetChannelVoiceVelocity(SsdChannel *channel, int velocity);
+void x1_SsdSetChannelHWEffectOn(SsdChannel *channel, unsigned char effects, unsigned short flags);
+void x1_SsdSetChannelHWEffectOff(SsdChannel *channel, unsigned char effects, unsigned short flags);
+void x1_SsdKeyonChannel(SsdChannel *channel, SsdMidiEvent *event);
+void x1_SsdKeyonChannelVoice(SsdChannel *channel, SsdVoice *voice);
+void x1_SsdSendChannelKeyoffEvent(SsdChannel *channel);
+void x1_SsdKeyoffChannel(SsdChannel *channel, const SsdMidiEvent *event);
+void x1_SsdKeyoffChannelVoice(SsdChannel *channel, SsdVoice *voice);
+void x1_SsdSetChannelWave(SsdChannel *channel, unsigned char wave_index);
+SsdProgram *x1_SsdSetChannelProgram(SsdChannel *channel, unsigned char program_index);
 
 #endif

@@ -97,7 +97,7 @@ typedef struct MenuStatusLine {
 typedef struct MenuTopMenuPanel {
     unsigned char unmodeled_00[2];
     unsigned short rows;
-    int cursor;
+    int x1_cursor;
     const char *text;
     const char *heading;
     struct MenuTopCommandEntry *commands;
@@ -155,10 +155,10 @@ typedef struct MenuStatusPanel {
  * MenuInfoWindow are int functions that fall off their end (the original
  * does not tail-call endPrintExtFunc); the window stores them through a cast
  * to the void callback type. */
-int MenuSelectWindow(WindowDX *window, void *arg);
-int MenuInfoWindow(WindowDX *window, void *arg);
+int x1_MenuSelectWindow(WindowDX *window, void *arg);
+int x1_MenuInfoWindow(WindowDX *window, void *arg);
 /* MenuPasWindow (main/menu_top_command_check.c): an empty callback stub. */
-void MenuPasWindow(WindowDX *window, void *arg);
-void MenuStatusDisp(WindowDX *window, void *arg);
+void x1_MenuPasWindow(WindowDX *window, void *arg);
+void x1_MenuStatusDisp(WindowDX *window, void *arg);
 
 #endif /* INCLUDE_MAIN_MENU_TOP_COMMAND_CHECK_H */

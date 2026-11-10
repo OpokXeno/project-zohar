@@ -23,8 +23,8 @@
 #define RG_ROBOT_EFFECT_DEFAULT_PARTICLES 32
 
 /* Helpers defined later in this file. */
-static void _InitRobEff(RgRobotEffect *effect);
-static void _ClearEffect(RgRobotEffectItem *item);
+static void x1__InitRobEff(RgRobotEffect *effect);
+static void x1__ClearEffect(RgRobotEffectItem *item);
 static int _GetJetShootLocal(RgRobotEffect *generator, int index, void *local, RgVector inertia);
 static int _InitJetDefault(void *buffer);
 static int _GetDashShootLocal(RgRobotEffect *generator, int index, void *local, RgVector inertia);
@@ -59,7 +59,7 @@ static int _InitJetDefault(void *buffer) {
     RgParticleEffectEssenceDefaultsView *essence;
 
     essence = buffer;
-    InitRgParticleEffectEssence(buffer);
+    x1_InitRgParticleEffectEssence(buffer);
     __builtin_strcpy(essence->textureName, "cld01.bmp");
     essence->particleCount = RG_ROBOT_EFFECT_DEFAULT_PARTICLES;
     essence->interval = 5.0f;
@@ -80,7 +80,7 @@ static int _InitDashDefault(void *buffer) {
     RgParticleEffectEssenceDefaultsView *essence;
 
     essence = buffer;
-    InitRgParticleEffectEssence(buffer);
+    x1_InitRgParticleEffectEssence(buffer);
     __builtin_strcpy(essence->textureName, "tama03.bmp");
     essence->particleCount = RG_ROBOT_EFFECT_DEFAULT_PARTICLES;
     essence->interval = 2.4f;
@@ -106,14 +106,14 @@ static void _InitEffect(RgRobotEffectItem *item) {
 }
 
 /* Disposes the item's particles and resets its clear and stop times. */
-void _ClearEffect(RgRobotEffectItem *item) {
+void x1__ClearEffect(RgRobotEffectItem *item) {
     RgParticleEffect *particle;
     u32 i;
 
     for (i = 0; i < (u32)item->particle_count; i++) {
         particle = item->particles[i];
         if (particle != 0) {
-            DisposeRgParticleEffect(particle);
+            x1_DisposeRgParticleEffect(particle);
         }
         item->particles[i] = 0;
     }
@@ -125,7 +125,7 @@ void _ClearEffect(RgRobotEffectItem *item) {
 static void _SetShootLocalGenEffect(RgRobotEffectItem *item, RgRobotEffect *generator,
                                     RgRobotEffectShootLocalFunc func) {
     if (generator == 0 || func == 0) {
-        assert_prog("pGenerator != NIL && pFunc != NIL", "../rg_robot_effect.euc.c", 113);
+        x1_assert_prog("pGenerator != NIL && pFunc != NIL", "../rg_robot_effect.euc.c", 113);
     }
     item->shoot_generator = generator;
     item->shoot_func = func;
@@ -137,9 +137,9 @@ static void _AddEffect(RgRobotEffectItem *item, RgParticleEffectEssence *essence
     int index;
 
     if ((u32)item->particle_count >= RG_ROBOT_EFFECT_MAX) {
-        assert_prog("pEff->m_uPtclNum < EFF_MAX", "../rg_robot_effect.euc.c", 122);
+        x1_assert_prog("pEff->m_uPtclNum < EFF_MAX", "../rg_robot_effect.euc.c", 122);
     }
-    particle = CreateRgParticleEffect(essence, count);
+    particle = x1_CreateRgParticleEffect(essence, count);
     index = item->particle_count;
     item->particle_count = index + 1;
     item->particles[index] = particle;
@@ -150,7 +150,7 @@ static void _StopEffect(RgRobotEffectItem *item) {
     u32 i;
 
     for (i = 0; i < (u32)item->particle_count; i++) {
-        RgParticleEffectStopAlive(item->particles[i], 0.5f);
+        x1_RgParticleEffectStopAlive(item->particles[i], 0.5f);
     }
     item->clear_time = 0.5f;
 }
@@ -173,23 +173,23 @@ static void _PassTimeEffect(RgRobotEffectItem *item, float time) {
         i = 0;
         do {
             if (item->shoot_func(item->shoot_generator, i, local, inertia)) {
-                RgParticleEffectSetShootLocal(item->particles[i], local);
+                x1_RgParticleEffectSetShootLocal(item->particles[i], local);
                 if (item->inertia != 0) {
-                    RgParticleEffectSetShootInertia(item->particles[i], inertia);
+                    x1_RgParticleEffectSetShootInertia(item->particles[i], inertia);
                 }
             }
             i++;
         } while (i < (u32)item->particle_count);
     }
     for (i = 0; i < (u32)item->particle_count; i++) {
-        RgParticleEffectPassTime(item->particles[i], time);
+        x1_RgParticleEffectPassTime(item->particles[i], time);
     }
     if (item->particle_count == 0) {
         return;
     }
     item->clear_time -= time;
     if (item->clear_time <= 0.0f) {
-        _ClearEffect(item);
+        x1__ClearEffect(item);
     }
     item->stop_time -= time;
     if (item->stop_time <= 0.0f) {
@@ -202,7 +202,7 @@ static void _DispEffect(RgRobotEffectItem *item) {
 
     if (item->clear_time > 0.0f) {
         for (i = 0; i < (u32)item->particle_count; i++) {
-            RgParticleEffectDisp(item->particles[i]);
+            x1_RgParticleEffectDisp(item->particles[i]);
         }
     }
 }
@@ -212,14 +212,14 @@ static void _SetInertiaEffect(RgRobotEffectItem *item, int inertia) {
 }
 
 /* Clears the actor and geometry links and resets both items; the jet item starts with inertia set. */
-void _InitRobEff(RgRobotEffect *effect) {
+void x1__InitRobEff(RgRobotEffect *effect) {
     RgRobotEffectItem *jet;
 
     jet = &effect->jet;
     if (effect == 0) {
-        assert_prog("pRobEff != NIL", "../rg_robot_effect.euc.c", 218);
+        x1_assert_prog("pRobEff != NIL", "../rg_robot_effect.euc.c", 218);
     }
-    effect->actor = 0;
+    effect->x1_actor = 0;
     effect->geom = 0;
     _InitEffect(jet);
     _SetInertiaEffect(jet, 1);
@@ -230,10 +230,10 @@ void _InitRobEff(RgRobotEffect *effect) {
 
 static void _DestructRobEff(RgRobotEffect *effect) {
     if (effect == 0) {
-        assert_prog("pRobEff != NIL", "../rg_robot_effect.euc.c", 230);
+        x1_assert_prog("pRobEff != NIL", "../rg_robot_effect.euc.c", 230);
     }
-    _ClearEffect(&effect->jet);
-    _ClearEffect(&effect->dash);
+    x1__ClearEffect(&effect->jet);
+    x1__ClearEffect(&effect->dash);
 }
 
 /* Gets the geometry point's velocity, or zero when no geometry is set. */
@@ -242,10 +242,10 @@ static void _GetGeomVel(RgRobotEffect *effect, RgVector velocity) {
 
     geom = effect->geom;
     if (geom != 0) {
-        RgGeomPointGetVel(geom, velocity);
+        x1_RgGeomPointGetVel(geom, velocity);
         return;
     }
-    XrgClearVector(velocity);
+    x1_XrgClearVector(velocity);
 }
 
 /* Shoot-local callback for the jet emitters: writes the joint's local matrix, negates the vector at element 8 and takes
@@ -254,13 +254,13 @@ static int _GetJetShootLocal(RgRobotEffect *generator, int index, void *local, R
     float *matrix_values;
     int result;
 
-    if (generator->actor == 0) {
+    if (generator->x1_actor == 0) {
         return 0;
     }
-    result = XrgActorGetJointLocal(generator->actor, index == 0 ? RG_ROBOT_JET_JOINT_FIRST : RG_ROBOT_JET_JOINT_SECOND,
+    result = x1_XrgActorGetJointLocal(generator->x1_actor, index == 0 ? RG_ROBOT_JET_JOINT_FIRST : RG_ROBOT_JET_JOINT_SECOND,
                                    local);
     matrix_values = local;
-    XrgNegateVector(&matrix_values[8], &matrix_values[8]);
+    x1_XrgNegateVector(&matrix_values[8], &matrix_values[8]);
     _GetGeomVel(generator, inertia);
     return result;
 }
@@ -270,10 +270,10 @@ static int _GetJetShootLocal(RgRobotEffect *generator, int index, void *local, R
 static int _GetDashShootLocal(RgRobotEffect *generator, int index, void *local, RgVector inertia) {
     float *matrix_values;
 
-    if (generator->actor == 0) {
+    if (generator->x1_actor == 0) {
         return 0;
     }
-    XrgActorGetLocal(generator->actor, local);
+    x1_XrgActorGetLocal(generator->x1_actor, local);
     matrix_values = local;
     matrix_values[13] = 0.2f;
     _GetGeomVel(generator, inertia);
@@ -281,64 +281,64 @@ static int _GetDashShootLocal(RgRobotEffect *generator, int index, void *local, 
 }
 
 /* Allocates a robot effect from the RG heap and initializes it. */
-RgRobotEffect *CreateRgRobotEffect(void) {
+RgRobotEffect *x1_CreateRgRobotEffect(void) {
     RgRobotEffect *effect;
 
-    effect = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgRobotEffect), "../rg_robot_effect.euc.c", 284);
-    _InitRobEff(effect);
+    effect = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), sizeof(RgRobotEffect), "../rg_robot_effect.euc.c", 284);
+    x1__InitRobEff(effect);
     return effect;
 }
 
 /* Destructs both items and frees the robot effect. */
-void DisposeRgRobotEffect(RgRobotEffect *effect) {
+void x1_DisposeRgRobotEffect(RgRobotEffect *effect) {
     if (effect == 0) {
-        assert_prog("pRobEff != NIL", "../rg_robot_effect.euc.c", 292);
+        x1_assert_prog("pRobEff != NIL", "../rg_robot_effect.euc.c", 292);
     }
     _DestructRobEff(effect);
-    RgHeapFree(InstanceOfRgHeap(), effect, "../rg_robot_effect.euc.c", 294);
+    x1_RgHeapFree(x1_InstanceOfRgHeap(), effect, "../rg_robot_effect.euc.c", 294);
 }
 
-void RgRobotEffectSetActor(RgRobotEffect *effect, void *actor) {
+void x1_RgRobotEffectSetActor(RgRobotEffect *effect, void *x1_actor) {
     if (effect == 0) {
-        assert_prog("pRobEff != NIL", "../rg_robot_effect.euc.c", 304);
+        x1_assert_prog("pRobEff != NIL", "../rg_robot_effect.euc.c", 304);
     }
-    effect->actor = actor;
+    effect->x1_actor = x1_actor;
 }
 
-void RgRobotEffectSetGeom(RgRobotEffect *effect, RgGeomPoint *geom) {
+void x1_RgRobotEffectSetGeom(RgRobotEffect *effect, RgGeomPoint *geom) {
     if (effect == 0) {
-        assert_prog("pRobEff != NIL", "../rg_robot_effect.euc.c", 311);
+        x1_assert_prog("pRobEff != NIL", "../rg_robot_effect.euc.c", 311);
     }
     effect->geom = geom;
 }
 
-void RgRobotEffectSetJetPtclName(RgRobotEffect *effect, const char *name) {
+void x1_RgRobotEffectSetJetPtclName(RgRobotEffect *effect, const char *name) {
     if (effect == 0) {
-        assert_prog("pRobEff != NIL", "../rg_robot_effect.euc.c", 319);
+        x1_assert_prog("pRobEff != NIL", "../rg_robot_effect.euc.c", 319);
     }
     strcpy(effect->jet.ptcl_name, name);
 }
 
-void RgRobotEffectSetDashPtclName(RgRobotEffect *effect, const char *name) {
+void x1_RgRobotEffectSetDashPtclName(RgRobotEffect *effect, const char *name) {
     if (effect == 0) {
-        assert_prog("pRobEff != NIL", "../rg_robot_effect.euc.c", 327);
+        x1_assert_prog("pRobEff != NIL", "../rg_robot_effect.euc.c", 327);
     }
     strcpy(effect->dash.ptcl_name, name);
 }
 
-void RgRobotEffectSetJetInertia(RgRobotEffect *effect, int inertia) {
+void x1_RgRobotEffectSetJetInertia(RgRobotEffect *effect, int inertia) {
     if (effect == 0) {
-        assert_prog("pRobEff != NIL", "../rg_robot_effect.euc.c", 335);
+        x1_assert_prog("pRobEff != NIL", "../rg_robot_effect.euc.c", 335);
     }
     _SetInertiaEffect(&effect->jet, inertia);
 }
 
-void RgRobotEffectTermAll(RgRobotEffect *effect) {
-    RgRobotEffectTermJet(effect);
+void x1_RgRobotEffectTermAll(RgRobotEffect *effect) {
+    x1_RgRobotEffectTermJet(effect);
 }
 
 /* Restarts the jet effect with its particle data and stops it after stopTime. */
-void RgRobotEffectStartJet(RgRobotEffect *effect, float stopTime) {
+void x1_RgRobotEffectStartJet(RgRobotEffect *effect, float stopTime) {
     /* Raw particle-essence lookup buffer: opaque to this TU, forwarded to
      * _AddEffect / CreateRgParticleEffect (ov12/rg_particle_effect.c). */
     int shotData[0x28];
@@ -352,12 +352,12 @@ void RgRobotEffectStartJet(RgRobotEffect *effect, float stopTime) {
     u32 i;
 
     if (effect == 0) {
-        assert_prog("pRobEff != NIL", "../rg_robot_effect.euc.c", 356);
+        x1_assert_prog("pRobEff != NIL", "../rg_robot_effect.euc.c", 356);
     }
     jet = &effect->jet;
-    if (effect->actor != 0) {
-        _ClearEffect(jet);
-        shotCount = RgEffectEnvGetParticleData(InstanceOfRgEffectEnv(), effect->jet.ptcl_name, shotData);
+    if (effect->x1_actor != 0) {
+        x1__ClearEffect(jet);
+        shotCount = x1_RgEffectEnvGetParticleData(x1_InstanceOfRgEffectEnv(), effect->jet.ptcl_name, shotData);
         if (shotCount == 0) {
             shotCount = _InitJetDefault(shotData);
         }
@@ -379,17 +379,17 @@ void RgRobotEffectStartJet(RgRobotEffect *effect, float stopTime) {
 }
 
 /* Stops the jet particles when the actor is set. */
-void RgRobotEffectTermJet(RgRobotEffect *effect) {
+void x1_RgRobotEffectTermJet(RgRobotEffect *effect) {
     if (effect == 0) {
-        assert_prog("pRobEff != NIL", "../rg_robot_effect.euc.c", 387);
+        x1_assert_prog("pRobEff != NIL", "../rg_robot_effect.euc.c", 387);
     }
-    if (effect->actor != 0) {
+    if (effect->x1_actor != 0) {
         _StopEffect(&effect->jet);
     }
 }
 
 /* Restarts the dash effect with its particle data and stops it after stopTime. */
-void RgRobotEffectStartDash(RgRobotEffect *effect, float stopTime) {
+void x1_RgRobotEffectStartDash(RgRobotEffect *effect, float stopTime) {
     /* Raw particle-essence lookup buffer, opaque to this TU; see
      * RgRobotEffectStartJet. */
     int shotData[0xB0];
@@ -398,11 +398,11 @@ void RgRobotEffectStartDash(RgRobotEffect *effect, float stopTime) {
 
     dash = &effect->dash;
     if (effect == 0) {
-        assert_prog("pRobEff != NIL", "../rg_robot_effect.euc.c", 402);
+        x1_assert_prog("pRobEff != NIL", "../rg_robot_effect.euc.c", 402);
     }
-    if (effect->actor != 0) {
-        _ClearEffect(dash);
-        shotCount = RgEffectEnvGetParticleData(InstanceOfRgEffectEnv(), effect->dash.ptcl_name, shotData);
+    if (effect->x1_actor != 0) {
+        x1__ClearEffect(dash);
+        shotCount = x1_RgEffectEnvGetParticleData(x1_InstanceOfRgEffectEnv(), effect->dash.ptcl_name, shotData);
         if (shotCount == 0) {
             shotCount = _InitDashDefault(shotData);
         }
@@ -412,32 +412,32 @@ void RgRobotEffectStartDash(RgRobotEffect *effect, float stopTime) {
     }
 }
 
-void RgRobotEffectTermDash(RgRobotEffect *effect) {
+void x1_RgRobotEffectTermDash(RgRobotEffect *effect) {
     if (effect == 0) {
-        assert_prog("pRobEff != NIL", "../rg_robot_effect.euc.c", 427);
+        x1_assert_prog("pRobEff != NIL", "../rg_robot_effect.euc.c", 427);
     }
-    if (effect->actor != 0) {
+    if (effect->x1_actor != 0) {
         _StopEffect(&effect->dash);
     }
 }
 
 /* Advances the jet and dash effects by time when the actor is set. */
-void RgRobotEffectPassTime(RgRobotEffect *effect, float time) {
+void x1_RgRobotEffectPassTime(RgRobotEffect *effect, float time) {
     if (effect == 0) {
-        assert_prog("pRobEff != NIL", "../rg_robot_effect.euc.c", 441);
+        x1_assert_prog("pRobEff != NIL", "../rg_robot_effect.euc.c", 441);
     }
-    if (effect->actor != 0) {
+    if (effect->x1_actor != 0) {
         _PassTimeEffect(&effect->jet, time);
         _PassTimeEffect(&effect->dash, time);
     }
 }
 
 /* Draws the jet and dash effects when the actor is set. */
-void RgRobotEffectDisp(RgRobotEffect *effect) {
+void x1_RgRobotEffectDisp(RgRobotEffect *effect) {
     if (effect == 0) {
-        assert_prog("pRobEff != NIL", "../rg_robot_effect.euc.c", 453);
+        x1_assert_prog("pRobEff != NIL", "../rg_robot_effect.euc.c", 453);
     }
-    if (effect->actor == 0) {
+    if (effect->x1_actor == 0) {
         return;
     }
     _DispEffect(&effect->jet);

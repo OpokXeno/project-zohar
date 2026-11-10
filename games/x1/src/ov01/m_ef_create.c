@@ -16,40 +16,40 @@
 
 /* Constructor callbacks and instance counts for each effect type. */
 static MEfObjCtor func_0[MEF_TYPE_COUNT] = {
-    MEfCreate_MSP00, MEfCreate_BP00, MEfCreate_SMP01, MEfCreate_EAC00,   MEfCreate_AMP02,
-    MEfCreate_MSP02, MEfCreate_SOLB, MEfCreate_ECM01, MEfCreate_ECM02,   MEfCreate_GAMERA,
-    MEfCreate_EAD00, MEfCreate_SO14, MEfCreate_DORA,  MEfCreate_KOSBW02,
+    x1_MEfCreate_MSP00, x1_MEfCreate_BP00, x1_MEfCreate_SMP01, x1_MEfCreate_EAC00,   x1_MEfCreate_AMP02,
+    x1_MEfCreate_MSP02, x1_MEfCreate_SOLB, x1_MEfCreate_ECM01, x1_MEfCreate_ECM02,   x1_MEfCreate_GAMERA,
+    x1_MEfCreate_EAD00, x1_MEfCreate_SO14, x1_MEfCreate_DORA,  x1_MEfCreate_KOSBW02,
 };
 
 static short ntbl_1[MEF_TYPE_COUNT] = {1, 2, 1, 1, 1, 1, 1, 1, 4, 6, 1, 1, 6, 1};
 
 /* Creates the objects of an effect type, destroying any whose constructor fails. Returns 0 for an invalid type or when
  * allocation fails. */
-int MEfCreate(MEfCreateParam *param) {
+int x1_MEfCreate(MEfCreateParam *param) {
     int i;
     MEfObjRecord *object;
 
     if ((u32)param->fields.type >= MEF_TYPE_COUNT) {
-        MOutputDebugStringWarn("MEfCreate: Invalid type (%d)", param->fields.type);
+        x1_MOutputDebugStringWarn("MEfCreate: Invalid type (%d)", param->fields.type);
         return 0;
     }
 
     for (i = 0; i < ntbl_1[param->fields.type]; i++) {
-        object = MEfObjCreate();
+        object = x1_MEfObjCreate();
         if (object == 0) {
-            MOutputDebugStringWarn("MEfCreate: Couldn't create an Object");
+            x1_MOutputDebugStringWarn("MEfCreate: Couldn't create an Object");
             return 0;
         }
 
         object->work = *param;
 
         if (!func_0[param->fields.type](object)) {
-            MEfObjDestroy(object);
+            x1_MEfObjDestroy(object);
         }
     }
 
     return 1;
 }
 
-const float McEfSTQtbl[4][4] = {
+const float x1_McEfSTQtbl[4][4] = {
     {0.0f, 0.0f, 1.0f, 0.0f}, {0.0f, 1.0f, 1.0f, 0.0f}, {1.0f, 0.0f, 1.0f, 0.0f}, {1.0f, 1.0f, 1.0f, 0.0f}};

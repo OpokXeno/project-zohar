@@ -17,17 +17,17 @@ struct RgCharMgr {
 };
 
 /* Functions and data used by other translation units. */
-RgChar *RgCharMgrEntry(RgCharMgr *manager, RgChar *pChar);
-void RgCharMgrFree(RgCharMgr *manager, RgChar *pChar);
-RgChar *RgCharMgrSearch(RgCharMgr *manager, int type);
-int RgCharMgrIsFullOfBuffer(RgCharMgr *manager, int count);
-void RgCharMgrGC(RgCharMgr *manager);
-void RgCharMgrControl(RgCharMgr *manager);
-void RgCharMgrPassTime(RgCharMgr *manager, float deltaTime);
-void RgCharMgrDisp(RgCharMgr *manager);
-void InitRgCharMgr(RgCharMgr *manager);
-RgCharMgr *InstanceOfRgCharMgr(void);
-RgCharMgr *InstanceOfRgCharMgrClear(void);
-void RgCharMgrDump(RgCharMgr *manager);
+RgChar *x1_RgCharMgrEntry(RgCharMgr *manager, RgChar *pChar);
+void x1_RgCharMgrFree(RgCharMgr *manager, RgChar *pChar);
+RgChar *x1_RgCharMgrSearch(RgCharMgr *manager, int type);
+int x1_RgCharMgrIsFullOfBuffer(RgCharMgr *manager, int count);
+void x1_RgCharMgrGC(RgCharMgr *manager);
+void x1_RgCharMgrControl(RgCharMgr *manager);
+void x1_RgCharMgrPassTime(RgCharMgr *manager, float deltaTime);
+void x1_RgCharMgrDisp(RgCharMgr *manager);
+void x1_InitRgCharMgr(RgCharMgr *manager);
+RgCharMgr *x1_InstanceOfRgCharMgr(void);
+RgCharMgr *x1_InstanceOfRgCharMgrClear(void);
+void x1_RgCharMgrDump(RgCharMgr *manager);
 
 #endif /* INCLUDE_OV12_RG_CHARMGR_H */

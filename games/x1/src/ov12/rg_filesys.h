@@ -8,8 +8,8 @@
 #include "shared.h"
 
 /* Defined in rg_filesys.c below the helpers that use them. */
-extern const char pSys_not_nil[];
-extern const char rg_filesys_source_file[];
-extern const char prepare_count_check[];
+extern const char x1_pSys_not_nil[];
+extern const char x1_rg_filesys_source_file[];
+extern const char x1_prepare_count_check[];
 
 #endif /* SRC_OV12_RG_FILESYS_H */

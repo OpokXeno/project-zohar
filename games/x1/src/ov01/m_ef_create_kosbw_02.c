@@ -30,10 +30,10 @@ typedef struct Kosbw02GsParameter {
  * MEfGsPacket/MEfGsQword fields do not reproduce. */
 typedef union Kosbw02QuadwordView {
     Quadword q;
-    unsigned long ul[2];
+    x1_u64 ul[2];
     unsigned short us[8];
     unsigned char uc[16];
-    volatile unsigned long vul[2];
+    volatile x1_u64 vul[2];
     volatile unsigned char vuc[16];
 } Kosbw02QuadwordView;
 
@@ -98,22 +98,22 @@ static void fnKOSBW02_DM000(void *task, Kosbw02DrawWork *state);
 static void fnKOSBW02_DP000(void *task, Kosbw02CreateState *state);
 static void fnKOSBW02_PO000(void *task, struct Kosbw02Effect *state);
 
-extern Vector4 *MMathVectorInterpolation(Vector4 *destination, const Vector4 *first, const Vector4 *second,
+extern Vector4 *x1_MMathVectorInterpolation(Vector4 *destination, const Vector4 *first, const Vector4 *second,
                                          float parameter);
-extern Vector4 *MMathRotateMatrixYX(Vector4 *destination, const Vector4 *source, const Vector4 *angles);
-extern float MMathCalcDist(const Vector4 *first, const Vector4 *second);
-extern float MMathMakeRandom(void);
-extern void MGsGPInit(void *packet, void *address, int size);
-extern Kosbw02GsParameter *svGetPrmFromName(const char *name, Kosbw02GsParameter *output);
-extern float MMathMakeRandom2PI(void);
-const char efKosbw02DeCld01Text[16] = "de_cld01";
-const char efKosbw02DeCld02Text[16] = "de_cld02";
-extern Vector4 *MMathRotateMatrixYXZ(Vector4 *destination, const Vector4 *source, const Vector4 *angles);
-extern void MEfDrawModel(const Vector4 *place, int entry, const char *texture);
+extern Vector4 *x1_MMathRotateMatrixYX(Vector4 *destination, const Vector4 *source, const Vector4 *angles);
+extern float x1_MMathCalcDist(const Vector4 *first, const Vector4 *second);
+extern float x1_MMathMakeRandom(void);
+extern void x1_MGsGPInit(void *packet, void *address, int size);
+extern Kosbw02GsParameter *x1_svGetPrmFromName(const char *name, Kosbw02GsParameter *output);
+extern float x1_MMathMakeRandom2PI(void);
+const char x1_efKosbw02DeCld01Text[16] = "de_cld01";
+const char x1_efKosbw02DeCld02Text[16] = "de_cld02";
+extern Vector4 *x1_MMathRotateMatrixYXZ(Vector4 *destination, const Vector4 *source, const Vector4 *angles);
+extern void x1_MEfDrawModel(const Vector4 *place, int entry, const char *texture);
 
 /* Sets up the effect in storage: the start, midpoint and rotation from the source and target actors, a cleared trail,
  * and the four callbacks. */
-int MEfCreate_KOSBW02(MEfObjRecord *storage) {
+int x1_MEfCreate_KOSBW02(MEfObjRecord *storage) {
     Kosbw02Allocation *allocation = (Kosbw02Allocation *)storage;
     Kosbw02CreateState *state = &allocation->state;
     Kosbw02GsParameter parameter;
@@ -121,14 +121,14 @@ int MEfCreate_KOSBW02(MEfObjRecord *storage) {
     Matrix4 actor_matrix;
 
     state->frame = 0;
-    MEfGetActorMatrix(&actor_matrix, state->source_actor, state->source_part);
-    MMathApplyMatrix(&state->start_point, &actor_matrix, &state->source_offset);
-    MEfGetActorCoord(&state->target_point, state->target_actor, state->target_part);
-    MMathVectorInterpolation(&state->midpoint, &state->start_point, &state->target_point, 0.5f);
-    state->half_length = MMathCalcDist(&state->start_point, &state->target_point) * 0.5f;
-    MEfCalcAngle(&angle_vector, &state->target_point, &state->start_point);
+    x1_MEfGetActorMatrix(&actor_matrix, state->source_actor, state->source_part);
+    x1_MMathApplyMatrix(&state->start_point, &actor_matrix, &state->source_offset);
+    x1_MEfGetActorCoord(&state->target_point, state->target_actor, state->target_part);
+    x1_MMathVectorInterpolation(&state->midpoint, &state->start_point, &state->target_point, 0.5f);
+    state->half_length = x1_MMathCalcDist(&state->start_point, &state->target_point) * 0.5f;
+    x1_MEfCalcAngle(&angle_vector, &state->target_point, &state->start_point);
     angle_vector.z = (float)state->rotation_degrees * 0.017453292f;
-    MMathRotateMatrixYXZ(state->matrix, 0, &angle_vector);
+    x1_MMathRotateMatrixYXZ(state->matrix, 0, &angle_vector);
     __asm__ __volatile__("lqc2 $vf1, 0(%1)\n"
                          "vmove.w $vf1, $vf0\n"
                          "sqc2 $vf1, 48(%0)\n"
@@ -147,16 +147,16 @@ int MEfCreate_KOSBW02(MEfObjRecord *storage) {
                          :
                          : "r"(&state->previous_position), "r"(&state->start_point)
                          : "$8", "memory");
-    MEfCalcAngle(&state->rotation, &state->target_point, &state->start_point);
-    MGsGPInit(&state->draw_packet, 0, 0);
-    svGetPrmFromName(efKosbw02DeCld01Text, &parameter);
+    x1_MEfCalcAngle(&state->rotation, &state->target_point, &state->start_point);
+    x1_MGsGPInit(&state->draw_packet, 0, 0);
+    x1_svGetPrmFromName(x1_efKosbw02DeCld01Text, &parameter);
     state->draw_parameter = parameter.primitive_tag;
-    svGetPrmFromName(efKosbw02DeCld02Text, &parameter);
+    x1_svGetPrmFromName(x1_efKosbw02DeCld02Text, &parameter);
     state->texture_parameter = parameter.primitive_tag;
     memset(state->active, 0, sizeof(state->active));
     memset(state->points, 0, sizeof(state->points));
     memset(state->twist, 0, sizeof(state->twist));
-    state->random_angle = MMathMakeRandom2PI();
+    state->random_angle = x1_MMathMakeRandom2PI();
     allocation->process_callback = fnKOSBW02_PR000;
     allocation->model_callback = fnKOSBW02_DM000;
     allocation->packet_callback = fnKOSBW02_DP000;
@@ -203,9 +203,9 @@ static void fnKOSBW02_PR000(void *task, Kosbw02CreateState *work) {
                              : "f"(work->angle)
                              : "$8", "memory");
         work_vector.z = work->half_length * cosine;
-        MMathApplyMatrix(&work->position, work->matrix, &work_vector);
+        x1_MMathApplyMatrix(&work->position, work->matrix, &work_vector);
         work->angle = work->angle + work->angle_step;
-        MEfCalcAngle(&work->rotation, &work->position, &work->previous_position);
+        x1_MEfCalcAngle(&work->rotation, &work->position, &work->previous_position);
     }
 
     for (trail = 8; trail >= 0; trail--) {
@@ -232,8 +232,8 @@ static void fnKOSBW02_PR000(void *task, Kosbw02CreateState *work) {
     if (work->frame < 25) {
         work->active[0] = 1;
         for (point = 0; point < 3; point++) {
-            MMathVectorInterpolation(&work_vector, &work->position, &work->previous_position, (float)point / 3.0f);
-            MMathRotateMatrixYX(matrix, 0, &work->rotation);
+            x1_MMathVectorInterpolation(&work_vector, &work->position, &work->previous_position, (float)point / 3.0f);
+            x1_MMathRotateMatrixYX(matrix, 0, &work->rotation);
             __asm__ __volatile__("lqc2 $vf1, 0(%1)\n"
                                  "vmove.w $vf1, $vf0\n"
                                  "sqc2 $vf1, 48(%0)\n"
@@ -241,10 +241,10 @@ static void fnKOSBW02_PR000(void *task, Kosbw02CreateState *work) {
                                  : "r"(matrix), "r"(&work_vector)
                                  : "memory");
             __asm__ __volatile__("sqc2 $vf0, 0(%0)" : : "r"(&work_vector) : "memory");
-            work_vector.x = MMathMakeRandom() * 0.06f - 0.03f;
-            work_vector.y = MMathMakeRandom() * 0.06f - 0.03f;
-            MMathApplyMatrix(&work->points[point], matrix, &work_vector);
-            work->twist[point] = MMathMakeRandom2PI();
+            work_vector.x = x1_MMathMakeRandom() * 0.06f - 0.03f;
+            work_vector.y = x1_MMathMakeRandom() * 0.06f - 0.03f;
+            x1_MMathApplyMatrix(&work->points[point], matrix, &work_vector);
+            work->twist[point] = x1_MMathMakeRandom2PI();
         }
     }
 }
@@ -254,21 +254,21 @@ static void fnKOSBW02_DM000(void *task, Kosbw02DrawWork *work) {
     Vector4 matrix[4];
 
     if (work->frame < 25) {
-        MMathRotateMatrixYXZ(matrix, 0, &work->rotation);
+        x1_MMathRotateMatrixYXZ(matrix, 0, &work->rotation);
         __asm__ __volatile__("lqc2 $vf1, 0(%1)\n"
                              "vmove.w $vf1, $vf0\n"
                              "sqc2 $vf1, 48(%0)\n"
                              :
                              : "r"(matrix), "r"(&work->position)
                              : "memory");
-        MEfDrawModel(matrix, work->model_entry, work->texture);
+        x1_MEfDrawModel(matrix, work->model_entry, work->texture);
     }
 }
 
-extern int MEfMake4Vertex(Vector4 *destination, const Vector4 *source, float size);
-extern int MEfMake4Vertex2(Vector4 *destination, const Vector4 *source, float size, float angleBase);
-extern void MGsGPTerm(void *packet);
-extern Quadword McEfSTQtbl[];
+extern int x1_MEfMake4Vertex(Vector4 *destination, const Vector4 *source, float size);
+extern int x1_MEfMake4Vertex2(Vector4 *destination, const Vector4 *source, float size, float angleBase);
+extern void x1_MGsGPTerm(void *packet);
+extern Quadword x1_McEfSTQtbl[];
 static const Quadword coltbl_0_00A518A0[10];
 static const float sztbl_1[10];
 
@@ -276,7 +276,7 @@ static const float sztbl_1[10];
  * point (three per entry), the head strip while frame is below 26, then terminates the packet. */
 static void fnKOSBW02_DP000(void *task, Kosbw02CreateState *state) {
     int i;
-    long regs;
+    x1_s64 regs;
     int nreg;
     Vector4 verts[4];
     Kosbw02PacketView *pk;
@@ -288,7 +288,7 @@ static void fnKOSBW02_DP000(void *task, Kosbw02CreateState *state) {
     Kosbw02QuadwordView *a4;
     Kosbw02QuadwordView *a5;
     Quadword color;
-    unsigned long *tex;
+    x1_u64 *tex;
     int j;
     int n;
     int lo;
@@ -300,7 +300,7 @@ static void fnKOSBW02_DP000(void *task, Kosbw02CreateState *state) {
     float *tw;
 
     pk = &state->draw_packet;
-    MGsGPInit(pk, 0, 0);
+    x1_MGsGPInit(pk, 0, 0);
     q = pk->current;
     q[0].ul[0] = MEF_GS_SETUP_TAG;
     q[0].ul[1] = MEF_GS_SETUP_REGS;
@@ -336,13 +336,13 @@ static void fnKOSBW02_DP000(void *task, Kosbw02CreateState *state) {
             if (lo) {
                 off = 320;
             }
-            tex = (unsigned long *)(rec + off);
+            tex = (x1_u64 *)(rec + off);
             for (j = 0; j < 3; j++) {
-                if (MEfMake4Vertex2(verts, &((Vector4(*)[3])state->points)[i][j], sztbl_1[i],
+                if (x1_MEfMake4Vertex2(verts, &((Vector4(*)[3])state->points)[i][j], sztbl_1[i],
                                     ((float (*)[3])state->twist)[i][j]) == 0) {
                     Kosbw02QuadwordView *t;
                     Kosbw02QuadwordView *g;
-                    unsigned long texVal;
+                    x1_u64 texVal;
                     int n1;
                     int n2;
 
@@ -366,16 +366,16 @@ static void fnKOSBW02_DP000(void *task, Kosbw02CreateState *state) {
                     g[0].ul[0] = MEF_GS_TEXTURED_STRIP_TAG;
                     g[0].ul[1] = regs;
                     gp->auxCount = nloop;
-                    g[1].q = McEfSTQtbl[0];
+                    g[1].q = x1_McEfSTQtbl[0];
                     g[2].q = color;
                     g[3].q = *(Quadword *)&verts[0];
-                    g[4].q = McEfSTQtbl[1];
+                    g[4].q = x1_McEfSTQtbl[1];
                     g[5].q = color;
                     g[6].q = *(Quadword *)&verts[1];
-                    g[7].q = McEfSTQtbl[2];
+                    g[7].q = x1_McEfSTQtbl[2];
                     g[8].q = color;
                     g[9].q = *(Quadword *)&verts[2];
-                    g[10].q = McEfSTQtbl[3];
+                    g[10].q = x1_McEfSTQtbl[3];
                     g[11].q = color;
                     g[12].q = *(Quadword *)&verts[3];
                     n2 = gp->auxCount * 4 + 1;
@@ -401,11 +401,11 @@ static void fnKOSBW02_DP000(void *task, Kosbw02CreateState *state) {
     }
     /* Head strip, drawn while frame is below 26. */
     if (state->frame < 26) {
-        if (MEfMake4Vertex(verts, &state->position, 0.5f) == 0) {
+        if (x1_MEfMake4Vertex(verts, &state->position, 0.5f) == 0) {
             Kosbw02QuadwordView *t;
             Kosbw02QuadwordView *g;
-            unsigned long texture;
-            long modelRegs;
+            x1_u64 texture;
+            x1_s64 modelRegs;
             int modelReg;
             int n1;
             int n2;
@@ -429,16 +429,16 @@ static void fnKOSBW02_DP000(void *task, Kosbw02CreateState *state) {
             g[0].ul[0] = MEF_GS_TEXTURED_STRIP_TAG;
             g[0].ul[1] = modelRegs;
             pk->auxCount = 3;
-            g[1].q = McEfSTQtbl[0];
+            g[1].q = x1_McEfSTQtbl[0];
             g[2].q = color;
             g[3].q = *(Quadword *)&verts[0];
-            g[4].q = McEfSTQtbl[1];
+            g[4].q = x1_McEfSTQtbl[1];
             g[5].q = color;
             g[6].q = *(Quadword *)&verts[1];
-            g[7].q = McEfSTQtbl[2];
+            g[7].q = x1_McEfSTQtbl[2];
             g[8].q = color;
             g[9].q = *(Quadword *)&verts[2];
-            g[10].q = McEfSTQtbl[3];
+            g[10].q = x1_McEfSTQtbl[3];
             g[11].q = color;
             g[12].q = *(Quadword *)&verts[3];
             n2 = pk->auxCount * 4 + 1;
@@ -447,10 +447,10 @@ static void fnKOSBW02_DP000(void *task, Kosbw02CreateState *state) {
             pk->count += n2;
         }
     }
-    MGsGPTerm(pk);
+    x1_MGsGPTerm(pk);
 }
 
-extern void sefHitEffect(void);
+extern void x1_sefHitEffect(void);
 
 /*
  * The KOSBW02 effect record passed to fnKOSBW02_PO000. frame is incremented
@@ -467,10 +467,10 @@ typedef struct Kosbw02Effect {
 static void fnKOSBW02_PO000(void *self, Kosbw02Effect *work) {
     work->frame++;
     if (work->frame == 25) {
-        sefHitEffect();
+        x1_sefHitEffect();
     }
     if (work->frame >= 35) {
-        MEfObjDestroy(self);
+        x1_MEfObjDestroy(self);
     }
 }
 

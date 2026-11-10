@@ -4,8 +4,8 @@
 #include "shared.h"
 
 /* Functions and data used by other translation units. */
-extern void PauseMenu(void);
-extern void GamePauseDispBG(void);
-void GamePauseDispEvent(void);
+extern void x1_PauseMenu(void);
+extern void x1_GamePauseDispBG(void);
+void x1_GamePauseDispEvent(void);
 
 #endif /* INCLUDE_MAIN_GAME_PAUSE_DISP_H */

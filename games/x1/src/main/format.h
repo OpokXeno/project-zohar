@@ -23,11 +23,11 @@ typedef struct FormatString {
  * newArray, so keep the VM class object opaque here. */
 typedef struct JavaClass JavaClass;
 
-extern const char floatFormat[];
+extern const char x1_floatFormat[];
 
-extern JavaClass *classByte;
-extern const char integerFormat[];
-extern FormatString *JAVA_tmpString;
+extern JavaClass *x1_classByte;
+extern const char x1_integerFormat[];
+extern FormatString *x1_JAVA_tmpString;
 
-extern FormatByteArray *newArray(void *element_class, int length);
+extern FormatByteArray *x1_newArray(void *element_class, int length);
 #endif /* SRC_MAIN_FORMAT_H */

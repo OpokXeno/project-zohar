@@ -1,11 +1,11 @@
 #ifndef INCLUDE_MAIN_GAME_MOVIE_H
 #define INCLUDE_MAIN_GAME_MOVIE_H
 
-void GameMovieMain(void);
+void x1_GameMovieMain(void);
 
 /* Functions and data used by other translation units. */
-void GameMovieStop(void);
-int GameMoviePlay(char *name);
-void GameMpeg2Play(char *name, int mode);
+void x1_GameMovieStop(void);
+int x1_GameMoviePlay(char *name);
+void x1_GameMpeg2Play(char *name, int mode);
 
 #endif /* INCLUDE_MAIN_GAME_MOVIE_H */

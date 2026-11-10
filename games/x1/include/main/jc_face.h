@@ -12,6 +12,6 @@ typedef struct JcChain {
     void **source;
 } JcChain;
 
-void *JC_copyChain(JntWork *work, void *element, JcChain *chain);
+void *x1_JC_copyChain(JntWork *work, void *element, JcChain *chain);
 
 #endif /* INCLUDE_MAIN_JC_FACE_H */

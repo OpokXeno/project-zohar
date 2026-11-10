@@ -73,7 +73,7 @@ typedef struct MoveTrack {
     struct Actor *target_actor;
     int frames;
     u8 unmodeled_08[0x10 - 0x08];
-    Vector4 start;
+    Vector4 x1_start;
     Vector4 target;
 } MoveTrack;
 
@@ -95,7 +95,7 @@ typedef struct RotationTrack {
     u8 unmodeled_04[0x10 - 0x04];
     int duration[3];
     u32 face_flags;
-    float start[3];
+    float x1_start[3];
     u8 unmodeled_2c[0x30 - 0x2c];
     float goal[3];
     u8 unmodeled_3c[0x40 - 0x3c];
@@ -109,7 +109,7 @@ typedef struct ScaleTrack {
     u8 unmodeled_00[0x10];
     int duration[3];
     u8 unmodeled_1c[0x20 - 0x1c];
-    float start[3];
+    float x1_start[3];
     u8 unmodeled_2c[0x30 - 0x2c];
     float goal[3];
     u8 unmodeled_3c[0x40 - 0x3c];
@@ -146,10 +146,10 @@ typedef struct ActSequenceEntry {
 } ActSequenceEntry;
 
 /* The original array at 0x0046f460 has 64 records, totaling 0x9800 bytes. */
-extern ActSequenceEntry actSequence[ACTOR_COUNT];
+extern ActSequenceEntry x1_actSequence[ACTOR_COUNT];
 
 /* Functions and data used by other translation units. */
-extern float nearDir(float from, float to);
-void ACT_initScene(void);
+extern float x1_nearDir(float from, float to);
+void x1_ACT_initScene(void);
 
 #endif /* INCLUDE_MAIN_NEAR_DIR_H */

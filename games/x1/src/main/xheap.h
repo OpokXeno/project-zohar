@@ -26,8 +26,8 @@ extern xheap_block *heap_top;
 extern int heap_size;
 extern xheap_frame *frame_stack;
 extern xheap_block *freeBlock;
-extern struct JThread *jthreadCurrent;
+extern struct JThread *x1_jthreadCurrent;
 
-void *xheap_push(void);
+void *x1_xheap_push(void);
 
 #endif /* SRC_MAIN_XHEAP_H */

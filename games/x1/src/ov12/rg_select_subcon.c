@@ -29,7 +29,7 @@ static const char s_assertWeaponZero[] = "uNum > 0";
 
 static unsigned int _get_all_weapons(RgWeaponEssence **list, int characterID, int weaponType, int mode);
 
-void RgSelectIgnoreEventFlag(void) {
+void x1_RgSelectIgnoreEventFlag(void) {
     s_bIgnoreEventFlag = 1;
 }
 
@@ -37,13 +37,13 @@ void RgSelectIgnoreEventFlag(void) {
  * Returns a bit mask of the player characters the event allows, bit i for
  * character i. Bit 0 is always set.
  */
-int RgSelectGetPlayerChars(void) {
+int x1_RgSelectGetPlayerChars(void) {
     unsigned int i;
     int mask;
 
     mask = 1;
     for (i = 0; i < 6; i++) {
-        if (s_bIgnoreEventFlag || XrgEventIsUsablePlayer(i)) {
+        if (s_bIgnoreEventFlag || x1_XrgEventIsUsablePlayer(i)) {
             mask |= 1 << i;
         }
     }
@@ -54,13 +54,13 @@ int RgSelectGetPlayerChars(void) {
  * Returns a bit mask of the enemy characters the event allows, bit i for
  * character i. Bit 0 is always set.
  */
-int RgSelectGetEnemyChars(void) {
+int x1_RgSelectGetEnemyChars(void) {
     unsigned int i;
     int mask;
 
     mask = 1;
     for (i = 0; i < 6; i++) {
-        if (s_bIgnoreEventFlag || XrgEventIsUsableEnemy(i)) {
+        if (s_bIgnoreEventFlag || x1_XrgEventIsUsableEnemy(i)) {
             mask |= 1 << i;
         }
     }
@@ -88,21 +88,21 @@ static unsigned int _get_all_weapons(RgWeaponEssence **list, int characterID, in
 
     index = 0;
     count = 0;
-    database = InstanceOfRgWeaponDB();
-    level = XrgEventGetLevel();
-    size = RgWeaponDBGetSize(database);
+    database = x1_InstanceOfRgWeaponDB();
+    level = x1_XrgEventGetLevel();
+    size = x1_RgWeaponDBGetSize(database);
     if (index < size) {
         characterMask = 1 << characterID;
         out = list;
         do {
-            weapon = RgWeaponDBGetIndex(database, index);
-            if ((weapon->useMask & characterMask) != 0 && RgEquipIsEquipable(&weapon->equip, weaponType)) {
+            weapon = x1_RgWeaponDBGetIndex(database, index);
+            if ((weapon->useMask & characterMask) != 0 && x1_RgEquipIsEquipable(&weapon->equip, weaponType)) {
                 matches = 1;
                 if (mode != WEAPON_FILTER_ALL) {
                     if (mode == WEAPON_FILTER_EVENT_LEVEL) {
                         matches = weapon->eventLevel >= level;
                     } else if (mode == WEAPON_FILTER_EVENT_USABLE) {
-                        matches = XrgEventIsUsableWeapon(weapon) || weapon->isDefault != 0;
+                        matches = x1_XrgEventIsUsableWeapon(weapon) || weapon->isDefault != 0;
                     }
                 }
                 if (matches) {
@@ -124,7 +124,7 @@ static unsigned int _get_all_weapons(RgWeaponEssence **list, int characterID, in
  * their count; the filter mode forwarded to _get_all_weapons switches with
  * s_bIgnoreEventFlag (0 while events are ignored, 2 otherwise).
  */
-unsigned int RgSelectWeapons(RgWeaponEssence **list, int characterID, int weaponType) {
+unsigned int x1_RgSelectWeapons(RgWeaponEssence **list, int characterID, int weaponType) {
     if (s_bIgnoreEventFlag != 0) {
         return _get_all_weapons(list, characterID, weaponType, WEAPON_FILTER_ALL);
     }
@@ -135,7 +135,7 @@ unsigned int RgSelectWeapons(RgWeaponEssence **list, int characterID, int weapon
  * Returns a random enemy character index among those the event allows, or 0
  * when none is allowed. The result is clamped to the character range.
  */
-int RgSelectGetEnemyChar(void) {
+int x1_RgSelectGetEnemyChar(void) {
     int usableEnemies[RG_SELECT_CHAR_NUM];
     int enemy;
     int usableCount;
@@ -144,7 +144,7 @@ int RgSelectGetEnemyChar(void) {
 
     usableCount = 0;
     for (enemy = 0; enemy < RG_SELECT_CHAR_NUM; enemy++) {
-        if (s_bIgnoreEventFlag || XrgEventIsUsableEnemy(enemy)) {
+        if (s_bIgnoreEventFlag || x1_XrgEventIsUsableEnemy(enemy)) {
             usableEnemies[usableCount] = enemy;
             usableCount++;
         }
@@ -155,7 +155,7 @@ int RgSelectGetEnemyChar(void) {
         usableCount = 1;
     }
 
-    enemy = usableEnemies[XrgRandIntRange(0, usableCount)];
+    enemy = usableEnemies[x1_XrgRandIntRange(0, usableCount)];
     maximumEnemy = SELECT_CHAR_LAST;
     if (enemy < 0) {
         result = 0;
@@ -173,7 +173,7 @@ int RgSelectGetEnemyChar(void) {
  * and returns 1; returns 0 when a slot has no candidates or no conflict-free
  * combination exists.
  */
-int RgSelectGetEnemyWeapons(RgWeaponEssence **weapons, int characterID) {
+int x1_RgSelectGetEnemyWeapons(RgWeaponEssence **weapons, int characterID) {
     RgWeaponEssence *weaponLists[RG_SELECT_WEAPON_SLOTS][RG_SELECT_WEAPON_MAX];
     unsigned int counts[RG_SELECT_WEAPON_SLOTS];
     unsigned int indices[RG_SELECT_WEAPON_SLOTS];
@@ -188,16 +188,16 @@ int RgSelectGetEnemyWeapons(RgWeaponEssence **weapons, int characterID) {
     int mode;
 
     if (weapons == 0) {
-        assert_prog(s_assertEssenceNil, s_assertSourceFile, 133);
+        x1_assert_prog(s_assertEssenceNil, s_assertSourceFile, 133);
     }
     for (i = 0; i < RG_SELECT_WEAPON_SLOTS; i++) {
         mode = s_bIgnoreEventFlag == 0;
         count = _get_all_weapons(0, characterID, i, mode);
         if (count > RG_SELECT_WEAPON_MAX) {
-            assert_prog(s_assertWeaponMax, s_assertSourceFile, 144);
+            x1_assert_prog(s_assertWeaponMax, s_assertSourceFile, 144);
         }
         if (count == 0) {
-            assert_prog(s_assertWeaponZero, s_assertSourceFile, 145);
+            x1_assert_prog(s_assertWeaponZero, s_assertSourceFile, 145);
         }
         counts[i] = _get_all_weapons(weaponLists[i], characterID, i, mode);
     }
@@ -221,7 +221,7 @@ int RgSelectGetEnemyWeapons(RgWeaponEssence **weapons, int characterID) {
                 }
                 flag = 0;
                 for (j = 0; j < RG_SELECT_WEAPON_SLOTS; j++) {
-                    flag |= RgEquipCheckConfrict(slots, j);
+                    flag |= x1_RgEquipCheckConfrict(slots, j);
                 }
                 if (flag == 0) {
                     for (j = 0; j < RG_SELECT_WEAPON_SLOTS; j++) {

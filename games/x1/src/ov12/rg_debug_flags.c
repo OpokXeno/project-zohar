@@ -9,13 +9,13 @@
 #include "ov12/rg_singleton_id.h"
 
 /* Assertion expression and source location used by the guards below. */
-const char debugFlagsAssertFlagsNotNil[16] = "pFlags != NIL";
-const char debugFlagsSourcePath[24] = "../rg_debug_flags.euc.c";
+const char x1_debugFlagsAssertFlagsNotNil[16] = "pFlags != NIL";
+const char x1_debugFlagsSourcePath[24] = "../rg_debug_flags.euc.c";
 
 /* Disables the mode and sets the five flags to 1. */
 static void _InitRgDebugFlags(RgDebugFlags *flags) {
     if (flags == 0) {
-        assert_prog(debugFlagsAssertFlagsNotNil, debugFlagsSourcePath, 16);
+        x1_assert_prog(x1_debugFlagsAssertFlagsNotNil, x1_debugFlagsSourcePath, 16);
     }
     flags->modeEnabled = 0;
     flags->flags[0] = 1;
@@ -27,24 +27,24 @@ static void _InitRgDebugFlags(RgDebugFlags *flags) {
 
 static void _DestructRgDebugFlags(RgDebugFlags *flags) {
     if (flags == 0) {
-        assert_prog(debugFlagsAssertFlagsNotNil, debugFlagsSourcePath, 27);
+        x1_assert_prog(x1_debugFlagsAssertFlagsNotNil, x1_debugFlagsSourcePath, 27);
     }
 }
 
 static void _WrapperDestruct(void *pFlags) {
     _DestructRgDebugFlags(pFlags);
-    RgHeapFree(InstanceOfRgHeap(), pFlags, debugFlagsSourcePath, 29);
+    x1_RgHeapFree(x1_InstanceOfRgHeap(), pFlags, x1_debugFlagsSourcePath, 29);
 }
 
 /* Returns the debug flags singleton, creating it on first use. */
-RgDebugFlags *InstanceOfRgDebugFlags(void) {
+RgDebugFlags *x1_InstanceOfRgDebugFlags(void) {
     RgDebugFlags *pFlags;
 
-    pFlags = RgSingletonIDGet(RG_SINGLETON_DEBUG_FLAGS);
+    pFlags = x1_RgSingletonIDGet(RG_SINGLETON_DEBUG_FLAGS);
     if (pFlags == 0) {
-        pFlags = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgDebugFlags), debugFlagsSourcePath, 39);
+        pFlags = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), sizeof(RgDebugFlags), x1_debugFlagsSourcePath, 39);
         _InitRgDebugFlags(pFlags);
-        RgSingletonIDEntry(RG_SINGLETON_DEBUG_FLAGS, pFlags, _WrapperDestruct);
+        x1_RgSingletonIDEntry(RG_SINGLETON_DEBUG_FLAGS, pFlags, _WrapperDestruct);
     }
     return pFlags;
 }

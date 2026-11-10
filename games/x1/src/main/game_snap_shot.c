@@ -76,17 +76,17 @@ typedef struct {
     unsigned short draw_buffer_base;
 } GameSnapShotRenderState;
 
-extern GameSnapShotDrawEnv DrawEnv;
-extern GameSnapShotGameState GameLoopState;
-extern GameSnapShotRenderState sRender;
+extern GameSnapShotDrawEnv x1_DrawEnv;
+extern GameSnapShotGameState x1_GameLoopState;
+extern GameSnapShotRenderState x1_sRender;
 
 extern int sceOpen(const char *path, int flags, ...);
 extern int sceClose(int descriptor);
 extern int sceWrite(int descriptor, const void *buffer, unsigned int size);
-extern int xglJpegEncode(GameSnapShotJpegParams *params);
+extern int x1_xglJpegEncode(GameSnapShotJpegParams *params);
 extern void *memset(void *destination, int value, unsigned int size);
 extern int printf(const char *format, ...);
-extern void SyncDCache(void *start, void *end);
+extern void SyncDCache(void *x1_start, void *end);
 extern int sceGsSyncPath(int mode, int timeout);
 static char snapname[40];
 
@@ -105,11 +105,11 @@ static GameSnapShotQuality quality_table[5] = {{{{100, {0}}, {100, {0}}, {0, {0}
 /* Points at the file name extension (snapname + 36). */
 static char *snapnamext = snapname + 36;
 
-char GameMovieTransparent = 0;
+char x1_GameMovieTransparent = 0;
 
-char GameMovieAlpha = 0;
+char x1_GameMovieAlpha = 0;
 
-short GameMovieFrame = 0;
+short x1_GameMovieFrame = 0;
 
 static SnapshotDmaPacket TestPrim_0_00366EA0;
 
@@ -124,37 +124,37 @@ static SnapshotDmaPacket TestPrim_0_00366EA0 = {
 
 /* Defined here, not with the data above: moving it before the functions that use it changes the original code or data
  * order. */
-const char snapShotLogFormat[] = "*** SnapShot:%s,%08x ***\n";
+const char x1_snapShotLogFormat[] = "*** SnapShot:%s,%08x ***\n";
 
-const char snapShotQualityFormat[24] = "%d,%d,%d\n";
+const char x1_snapShotQualityFormat[24] = "%d,%d,%d\n";
 
 /* Sets the first digit of the file name number when number is not negative, and returns that digit. */
-int GameSnapShotNumber(int number) {
+int x1_GameSnapShotNumber(int number) {
     if (number >= 0) {
         *snapnameno = number + '0';
     }
     return *snapnameno - '0';
 }
 
-void GameSnapShotCheck(void) {}
+void x1_GameSnapShotCheck(void) {}
 
 /*
  * Encodes the displayed frame as a JPEG and writes it to snapname. A negative quality selects a
  * preset through ~quality, otherwise it is the luma quality. Flags bit 0 also writes a .bin
  * metadata file. Then the file number advances.
  */
-void GameSnapShotExecute(int quality, int flags) {
+void x1_GameSnapShotExecute(int quality, int flags) {
     GameSnapShotJpegParams params;
     unsigned int buffer_address;
     unsigned long long display_origin;
     unsigned int source_x;
 
     memset(&params, 0, sizeof(params));
-    buffer_address = ((unsigned int)WorkEnd + SNAPSHOT_CACHE_LINE_SIZE - 1) & ~(SNAPSHOT_CACHE_LINE_SIZE - 1);
+    buffer_address = ((unsigned int)x1_WorkEnd + SNAPSHOT_CACHE_LINE_SIZE - 1) & ~(SNAPSHOT_CACHE_LINE_SIZE - 1);
     params.output_buffer = buffer_address;
-    printf(snapShotLogFormat, snapname, buffer_address);
+    printf(x1_snapShotLogFormat, snapname, buffer_address);
 
-    display_origin = DrawEnv.display_origin;
+    display_origin = x1_DrawEnv.display_origin;
     source_x = display_origin & 0x1ff;
     params.source_x = source_x << 5;
     params.source_y = (display_origin >> 16) & 0x3f;
@@ -173,8 +173,8 @@ void GameSnapShotExecute(int quality, int flags) {
         params.quality.cr_quality = 0;
     }
 
-    printf(snapShotQualityFormat, params.quality.luma_quality, params.quality.cb_quality, params.quality.cr_quality);
-    xglJpegEncode(&params);
+    printf(x1_snapShotQualityFormat, params.quality.luma_quality, params.quality.cb_quality, params.quality.cr_quality);
+    x1_xglJpegEncode(&params);
 
     {
         int image_descriptor = sceOpen(snapname, SNAPSHOT_OPEN_FLAGS);
@@ -191,9 +191,9 @@ void GameSnapShotExecute(int quality, int flags) {
         snapnamext[1] = 'i';
         snapnamext[2] = 'n';
         memset(&metadata, 0, SNAPSHOT_METADATA_SIZE);
-        xglClockRead(&metadata.clock_reading);
-        xglClockUInt2DayTime(&metadata.game_time, 0);
-        metadata.game_state_value = GameLoopState.game_state_value;
+        x1_xglClockRead(&metadata.clock_reading);
+        x1_xglClockUInt2DayTime(&metadata.game_time, 0);
+        metadata.game_state_value = x1_GameLoopState.game_state_value;
 
         metadata_descriptor = sceOpen(snapname, SNAPSHOT_OPEN_FLAGS);
         sceWrite(metadata_descriptor, &metadata, SNAPSHOT_METADATA_SIZE);
@@ -219,17 +219,17 @@ void GameSnapShotExecute(int quality, int flags) {
 }
 
 /* Encodes the draw buffer as a 128 by 112 JPEG thumbnail into output_buffer and returns its size. */
-unsigned int GameSnapShotSaveThumbnail(int quality, unsigned int output_buffer) {
+unsigned int x1_GameSnapShotSaveThumbnail(int quality, unsigned int output_buffer) {
     GameSnapShotJpegParams params;
     unsigned long long bitbltbuf;
 
     /* Point the transfer packet at the draw buffer, send it, and wait for the GS path to drain. */
-    bitbltbuf = 0x24020000 | (sRender.draw_buffer_base << 5);
+    bitbltbuf = 0x24020000 | (x1_sRender.draw_buffer_base << 5);
     TestPrim_0_00366EA0.words[10] = bitbltbuf | (0xC800ULL << 19);
     TestPrim_0_00366EA0.words[8] = 0x801C0;
     SyncDCache(TestPrim_0_00366EA0.words, TestPrim_0_00366EA0.words + 24);
     sceGsSyncPath(0, 0);
-    xglDmaDirectNormal(2, (u32)TestPrim_0_00366EA0.words, 12);
+    x1_xglDmaDirectNormal(2, (u32)TestPrim_0_00366EA0.words, 12);
     sceGsSyncPath(0, 0);
 
     memset(&params, 0, sizeof(params));
@@ -249,7 +249,7 @@ unsigned int GameSnapShotSaveThumbnail(int quality, unsigned int output_buffer) 
         params.quality.cb_quality = quality;
         params.quality.cr_quality = 0;
     }
-    xglJpegEncode(&params);
+    x1_xglJpegEncode(&params);
     return params.output_size;
 }
 
@@ -257,7 +257,7 @@ unsigned int GameSnapShotSaveThumbnail(int quality, unsigned int output_buffer) 
  * Writes a snapshot into image: the SOI marker and APP14 segment header, the metadata block, the thumbnail,
  * then the full frame encoded after them. Returns the total size.
  */
-int GameSnapShotSave(int quality, unsigned char *image) {
+int x1_GameSnapShotSave(int quality, unsigned char *x1_image) {
     GameSnapShotJpegParams params;
     GameSnapShotMetadata metadata;
     unsigned char *header;
@@ -266,30 +266,30 @@ int GameSnapShotSave(int quality, unsigned char *image) {
     unsigned long long display_origin;
     unsigned int source_x;
 
-    header = image;
+    header = x1_image;
     header[0] = SNAPSHOT_MARKER_PREFIX;
     header[1] = SNAPSHOT_MARKER_SOI;
     header[2] = SNAPSHOT_MARKER_PREFIX;
     header[3] = SNAPSHOT_MARKER_APP14;
-    image += 6;
+    x1_image += 6;
     memset(&metadata, 0, SNAPSHOT_METADATA_SIZE);
-    xglClockRead(&metadata.clock_reading);
-    xglClockUInt2DayTime(&metadata.game_time, 0);
-    metadata.game_state_value = GameLoopState.game_state_value;
-    *(GameSnapShotMetadata *)image = metadata;
-    image += SNAPSHOT_METADATA_SIZE;
+    x1_xglClockRead(&metadata.clock_reading);
+    x1_xglClockUInt2DayTime(&metadata.game_time, 0);
+    metadata.game_state_value = x1_GameLoopState.game_state_value;
+    *(GameSnapShotMetadata *)x1_image = metadata;
+    x1_image += SNAPSHOT_METADATA_SIZE;
 
-    thumbnail_size = GameSnapShotSaveThumbnail(SNAPSHOT_THUMBNAIL_QUALITY, (unsigned int)image);
+    thumbnail_size = x1_GameSnapShotSaveThumbnail(SNAPSHOT_THUMBNAIL_QUALITY, (unsigned int)x1_image);
     segment_length = thumbnail_size + SNAPSHOT_METADATA_SIZE + SNAPSHOT_SEGMENT_OVERHEAD;
     header[4] = segment_length >> 8;
     header[5] = segment_length;
-    image += thumbnail_size;
+    x1_image += thumbnail_size;
     thumbnail_size += SNAPSHOT_METADATA_SIZE + 6;
 
     /* The full frame starts right after the thumbnail, with the same quality rules as GameSnapShotExecute. */
     memset(&params, 0, sizeof(params));
-    params.output_buffer = (unsigned int)image;
-    display_origin = DrawEnv.display_origin;
+    params.output_buffer = (unsigned int)x1_image;
+    display_origin = x1_DrawEnv.display_origin;
     source_x = display_origin & 0x1ff;
     params.source_x = source_x << 5;
     params.source_y = (display_origin >> 16) & 0x3f;
@@ -306,9 +306,9 @@ int GameSnapShotSave(int quality, unsigned char *image) {
         params.quality.cb_quality = quality;
         params.quality.cr_quality = 0;
     }
-    printf(snapShotLogFormat, snapname, params.output_buffer);
-    printf(snapShotQualityFormat, params.quality.luma_quality, params.quality.cb_quality, params.quality.cr_quality);
-    xglJpegEncode(&params);
+    printf(x1_snapShotLogFormat, snapname, params.output_buffer);
+    printf(x1_snapShotQualityFormat, params.quality.luma_quality, params.quality.cb_quality, params.quality.cr_quality);
+    x1_xglJpegEncode(&params);
     return thumbnail_size + params.output_size;
 }
 
@@ -316,7 +316,7 @@ int GameSnapShotSave(int quality, unsigned char *image) {
  * Writes size bytes of data to the snapshot file. A non-negative number first sets the
  * four-digit name. Returns the number used, then advances the file number.
  */
-int GameSnapShotSaveFile(int number, const void *data, int size) {
+int x1_GameSnapShotSaveFile(int number, const void *data, int size) {
     int image_descriptor;
 
     if (number >= 0) {

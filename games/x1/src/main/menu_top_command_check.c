@@ -84,48 +84,48 @@ typedef struct MenuPointaTask {
     struct MenuModelTransform *pointer;
 } MenuPointaTask;
 
-extern const MenuFormationPositions menuFormationPositionTable;
-extern const MenuLightingSources pointerLightingSources;
-extern unsigned char *MenuTairetuModelPointerXtxAddr;
-extern unsigned char *MenuTairetuModelPointerLexAddr;
-extern const float pointerScaleRate;
-extern MenuModelTransform *MenuVecMat;
-extern const float menuBackModelFov;
-extern XglTaskScheduler *MenuTask_XMX;
-extern const char *MenuTairetuModelXtxAddr;
-extern int MenuTairetuModelLexAddr;
-extern const char TopMenuFormationDescriptionText[48];
-extern const char TopMenuItemsDescriptionText[80];
-extern const char TopMenuUmnDescriptionText[48];
-extern const char TopMenuGameOptionsDescriptionText[32];
-extern const char TopMenuCommandListText[88];
-extern const char TopMenuEtherDescriptionText[64];
-extern const char TopMenuSkillsDescriptionText[56];
-extern const char TopMenuCharactersDescriptionText[72];
-extern const char TopMenuTechDescriptionText[32];
-extern const char TopMenuAgwsDescriptionText[56];
-extern const char TopMenuSaveLoadDescriptionText[16];
+extern const MenuFormationPositions x1_menuFormationPositionTable;
+extern const MenuLightingSources x1_pointerLightingSources;
+extern unsigned char *x1_MenuTairetuModelPointerXtxAddr;
+extern unsigned char *x1_MenuTairetuModelPointerLexAddr;
+extern const float x1_pointerScaleRate;
+extern MenuModelTransform *x1_MenuVecMat;
+extern const float x1_menuBackModelFov;
+extern XglTaskScheduler *x1_MenuTask_XMX;
+extern const char *x1_MenuTairetuModelXtxAddr;
+extern int x1_MenuTairetuModelLexAddr;
+extern const char x1_TopMenuFormationDescriptionText[48];
+extern const char x1_TopMenuItemsDescriptionText[80];
+extern const char x1_TopMenuUmnDescriptionText[48];
+extern const char x1_TopMenuGameOptionsDescriptionText[32];
+extern const char x1_TopMenuCommandListText[88];
+extern const char x1_TopMenuEtherDescriptionText[64];
+extern const char x1_TopMenuSkillsDescriptionText[56];
+extern const char x1_TopMenuCharactersDescriptionText[72];
+extern const char x1_TopMenuTechDescriptionText[32];
+extern const char x1_TopMenuAgwsDescriptionText[56];
+extern const char x1_TopMenuSaveLoadDescriptionText[16];
 
 /* Original objects of other TUs referenced by this TU's initialized DATA. */
-extern const char TopMenuTechAttacksText[16];
+extern const char x1_TopMenuTechAttacksText[16];
 
-extern const char TopMenuCharactersText[16];
-extern const char TopMenuAgwsText[16];
-extern const char TopMenuBattleFormationText[24];
-extern const char TopMenuGameOptionsText[16];
-extern const char TopMenuReserveText[24];
+extern const char x1_TopMenuCharactersText[16];
+extern const char x1_TopMenuAgwsText[16];
+extern const char x1_TopMenuBattleFormationText[24];
+extern const char x1_TopMenuGameOptionsText[16];
+extern const char x1_TopMenuReserveText[24];
 
-char *MenuTagTextGet(int index);
-int MenuMaryIdChange(int id);
+char *x1_MenuTagTextGet(int index);
+int x1_MenuMaryIdChange(int id);
 static void tskMenuTaiPointa(MenuPointaTask *task);
-void xglLightIntensityAmbient(void *light, void *intensity);
-void xglLightIntensityParallel(void *light, int index, void *intensity);
-void xglLightDirection(void *light, int index, void *direction);
-void nmlModelEntry(int model);
-void xglRotTransPersN(void *destination, Matrix4 *matrix, const Vector4 *points, int count, int cameraId);
+void x1_xglLightIntensityAmbient(void *light, void *intensity);
+void x1_xglLightIntensityParallel(void *light, int index, void *intensity);
+void x1_xglLightDirection(void *light, int index, void *direction);
+void x1_nmlModelEntry(int model);
+void x1_xglRotTransPersN(void *destination, Matrix4 *matrix, const Vector4 *points, int count, int cameraId);
 
-void endPrintDirectLine(MenuModelLinePoint *line);
-int WindowTexAddrGet(int index);
+void x1_endPrintDirectLine(MenuModelLinePoint *line);
+int x1_WindowTexAddrGet(int index);
 static const float pointerTargetRotationVector[4] = {1.57079637f, 0.0f, 0.0f, 1.0f};
 
 static const MenuLightingSources menuLightingDefaults = {
@@ -134,10 +134,10 @@ static const MenuLightingSources menuLightingDefaults = {
               .direction = {{1.0f, 1.0f, 0.5f, 1.0f}, {-1.0f, 1.0f, 0.0f, 1.0f}, {0.0f, 1.0f, -1.0f, 1.0f}}}};
 
 static const char *text[12] = {
-    TopMenuItemsDescriptionText,     TopMenuEtherDescriptionText,      TopMenuTechDescriptionText,
-    TopMenuSkillsDescriptionText,    TopMenuCharactersDescriptionText, TopMenuAgwsDescriptionText,
-    TopMenuFormationDescriptionText, TopMenuUmnDescriptionText,        TopMenuGameOptionsDescriptionText,
-    TopMenuSaveLoadDescriptionText,  TopMenuCommandListText,           TopMenuCommandListText};
+    x1_TopMenuItemsDescriptionText,     x1_TopMenuEtherDescriptionText,      x1_TopMenuTechDescriptionText,
+    x1_TopMenuSkillsDescriptionText,    x1_TopMenuCharactersDescriptionText, x1_TopMenuAgwsDescriptionText,
+    x1_TopMenuFormationDescriptionText, x1_TopMenuUmnDescriptionText,        x1_TopMenuGameOptionsDescriptionText,
+    x1_TopMenuSaveLoadDescriptionText,  x1_TopMenuCommandListText,           x1_TopMenuCommandListText};
 
 static unsigned short MenuTopCommandLock;
 
@@ -146,7 +146,7 @@ static inline int MenuSelectLayoutShift(const MenuTopMenuPanel *panel) {
 }
 
 static inline int MenuTopStateGet(void) {
-    return MenuWork.state;
+    return x1_MenuWork.state;
 }
 
 /* Packs a current and a maximum value into one status word. */
@@ -161,12 +161,12 @@ static inline MenuStatusValuePair MenuStatusEncodeValue(short current, short max
 /* Index 3 reads past the three attack slots: the halfword at +0x3c, the first
  * halfword of the first technique record. */
 static inline unsigned short MenuPointaGuardWord(MenuPointaTask *task) {
-    PartyDataPrefix *party = PartyDataGet();
+    PartyDataPrefix *party = x1_PartyDataGet();
     return party->attack_slots[task->index].party_id;
 }
 
 /* Returns nonzero when the top-level command is not locked. */
-int MenuTopCommandCheck(int commandId) {
+int x1_MenuTopCommandCheck(int commandId) {
     unsigned int commandBit = 1 << (commandId - 1);
     return (commandBit & ~MenuTopCommandLock) != 0;
 }
@@ -175,8 +175,8 @@ int MenuTopCommandCheck(int commandId) {
  * Creates one status window per party member on the first call, then slides
  * the windows in or out for the current top-menu state.
  */
-void TopStatusWinMain(void) {
-    MenuTopStatusWin *status = TopStatusWin;
+void x1_TopStatusWinMain(void) {
+    MenuTopStatusWin *status = x1_TopStatusWin;
     short slideTarget;
     int chrNo;
     int i;
@@ -192,15 +192,15 @@ void TopStatusWinMain(void) {
             PartyDataPrefix *party;
             unsigned short partyId;
 
-            party = PartyDataGet();
+            party = x1_PartyDataGet();
             partyId = party->attack_slots[i].party_id;
-            chrNo = MenuMaryIdChange(partyId);
+            chrNo = x1_MenuMaryIdChange(partyId);
             if (chrNo != 0) {
                 WindowDX *const window = &status->window[i];
                 MenuStatusPanel *const panel = &status->panel[i];
 
-                WindowDXSet(window);
-                status->window[i].close_callback = MenuStatusDisp;
+                x1_WindowDXSet(window);
+                status->window[i].close_callback = x1_MenuStatusDisp;
                 window->x = MENU_TOP_STATUS_X_SHOWN;
                 window->x = MENU_TOP_STATUS_X_HIDDEN;
                 status->window[i].style = status->color;
@@ -208,14 +208,14 @@ void TopStatusWinMain(void) {
                 status->window[i].height = 99;
                 window->close_callback_arg = panel;
                 status->window[i].y = y;
-                status->window[i].tag_id = MenuTagTextGet(1);
+                status->window[i].tag_id = x1_MenuTagTextGet(1);
                 window->ribbon_initialized = 1;
                 status->panel[i].enabled = 1;
                 status->panel[i].offsetX = 0;
                 status->panel[i].offsetY = 0;
                 status->panel[i].chrNo = chrNo;
                 window->state = WINDOWDX_STATE_OPEN;
-                WindowDXMain(window);
+                x1_WindowDXMain(window);
                 status->window[i].state = WINDOWDX_STATE_READY;
                 status->count++;
             }
@@ -227,14 +227,14 @@ void TopStatusWinMain(void) {
     case MENU_TOP_TASK_RUN:
         slideTarget = MENU_TOP_STATUS_X_SHOWN;
         /* The windows stay shown only during enter and select. */
-        switch (MenuWork.state) {
+        switch (x1_MenuWork.state) {
         case MENU_TOP_STATE_ENTER:
         case MENU_TOP_STATE_SELECT: break;
         default: slideTarget = MENU_TOP_STATUS_X_HIDDEN; break;
         }
         for (i = 0; i < status->count; i++) {
-            MoveSlide(&status->window[i].x, &slideTarget, 5.0f);
-            WindowDXMain(&status->window[i]);
+            x1_MoveSlide(&status->window[i].x, &slideTarget, 5.0f);
+            x1_WindowDXMain(&status->window[i]);
         }
         break;
     }
@@ -244,24 +244,24 @@ void TopStatusWinMain(void) {
  * Sets up the info bar on the first call, then slides it in during enter and
  * select with the help text of the highlighted command.
  */
-void TopInfoMain(void) {
-    MenuTopInfo *info = TopInfo;
+void x1_TopInfoMain(void) {
+    MenuTopInfo *info = x1_TopInfo;
     short slideTarget;
 
     switch (info->state) {
     case MENU_TOP_TASK_INIT:
-        WindowDXSet(&info->window);
+        x1_WindowDXSet(&info->window);
         info->window.x = -0x10;
         info->window.y = MENU_TOP_INFO_Y_HIDDEN;
         info->window.width = 0x220;
         info->window.height = 0x36;
         info->window.style = MENU_TOP_DRAW_KEY_STATUS;
-        info->window.close_callback = MenuInfoWindow;
+        info->window.close_callback = x1_MenuInfoWindow;
         info->window.close_callback_arg = &info->panel;
         info->panel.x = 0;
         info->panel.y = 0;
         info->window.state = WINDOWDX_STATE_OPEN;
-        WindowDXMain(&info->window);
+        x1_WindowDXMain(&info->window);
         info->window.state = WINDOWDX_STATE_READY;
         info->slide = -1;
         info->enabled = 1;
@@ -269,7 +269,7 @@ void TopInfoMain(void) {
         info->panel.flag = 0;
     case MENU_TOP_TASK_RUN:
         slideTarget = MENU_TOP_INFO_Y_SHOWN;
-        switch (MenuWork.state) {
+        switch (x1_MenuWork.state) {
         case MENU_TOP_STATE_ENTER: info->slide = -1;
         case MENU_TOP_STATE_SELECT:
             info->panel.flag = 0;
@@ -277,13 +277,13 @@ void TopInfoMain(void) {
             break;
         default: slideTarget = MENU_TOP_INFO_Y_HIDDEN; break;
         }
-        if (MenuWork.topCursor < MENU_TOP_COMMAND_COUNT) {
-            info->panel.text = text[MenuWork.topCursor];
+        if (x1_MenuWork.topCursor < MENU_TOP_COMMAND_COUNT) {
+            info->panel.text = text[x1_MenuWork.topCursor];
         } else {
-            info->panel.text = topMenuEmptyText;
+            info->panel.text = x1_topMenuEmptyText;
         }
-        MoveSlide(&info->window.y, &slideTarget, 5.0f);
-        WindowDXMain(&info->window);
+        x1_MoveSlide(&info->window.y, &slideTarget, 5.0f);
+        x1_WindowDXMain(&info->window);
         break;
     }
 }
@@ -292,8 +292,8 @@ void TopInfoMain(void) {
  * Sets up the command window on the first call, then slides it in during
  * enter and select and keeps its cursor on the top-menu cursor.
  */
-void TopMenuWinMain(void) {
-    MenuTopMenuWin *menu = TopMenuWin;
+void x1_TopMenuWinMain(void) {
+    MenuTopMenuWin *menu = x1_TopMenuWin;
     int menuState;
     short slideTarget;
     int i;
@@ -302,43 +302,43 @@ void TopMenuWinMain(void) {
     case MENU_TOP_TASK_INIT:
         menu->color = MENU_TOP_DRAW_KEY_STATUS;
         for (i = 0; i < MENU_TOP_COMMAND_COUNT; i++) {
-            if (MenuTopCommandCheck(MenuTopCommand[i]) == 0) {
+            if (x1_MenuTopCommandCheck(MenuTopCommand[i]) == 0) {
                 command_0[i].locked = 1;
             } else {
                 command_0[i].locked = 0;
             }
         }
-        WindowDXSet(&menu->window);
+        x1_WindowDXSet(&menu->window);
         menu->window.x = MENU_TOP_MENU_X_HIDDEN;
         menu->window.y = 0x1C;
         menu->window.style = menu->color;
         menu->window.width = 0xC2;
         menu->window.height = 0xDE;
-        menu->window.close_callback = MenuSelectWindow;
+        menu->window.close_callback = x1_MenuSelectWindow;
         menu->window.close_callback_arg = &menu->panel;
-        menu->window.tag_id = topMenuTitleText;
+        menu->window.tag_id = x1_topMenuTitleText;
         menu->panel.commands = command_0;
-        menu->panel.cursor = 0;
+        menu->panel.x1_cursor = 0;
         menu->panel.rows = 2;
         menu->window.state = WINDOWDX_STATE_OPEN;
-        WindowDXMain(&menu->window);
+        x1_WindowDXMain(&menu->window);
         menu->window.state = WINDOWDX_STATE_READY;
         menu->enabled = 1;
         menu->state = MENU_TOP_TASK_RUN;
     case MENU_TOP_TASK_RUN:
         slideTarget = MENU_TOP_MENU_X_SHOWN;
-        menuState = MenuWork.state;
+        menuState = x1_MenuWork.state;
         if (menuState < MENU_TOP_STATE_SELECT + 1) {
             if (menuState >= MENU_TOP_STATE_ENTER) {
-                menu->panel.cursor = MenuWork.topCursor;
+                menu->panel.x1_cursor = x1_MenuWork.topCursor;
             } else {
                 slideTarget = MENU_TOP_MENU_X_HIDDEN;
             }
         } else {
             slideTarget = MENU_TOP_MENU_X_HIDDEN;
         }
-        MoveSlide(&menu->window.x, &slideTarget, 5.0f);
-        WindowDXMain(&menu->window);
+        x1_MoveSlide(&menu->window.x, &slideTarget, 5.0f);
+        x1_WindowDXMain(&menu->window);
         break;
     }
 }
@@ -347,8 +347,8 @@ void TopMenuWinMain(void) {
  * Sets up the party face panels and the play time and money readouts on the
  * first call, then slides and draws them.
  */
-void TopFaceExWinMain(void) {
-    MenuTopFaceEx *face = TopFaceExWin;
+void x1_TopFaceExWinMain(void) {
+    MenuTopFaceEx *face = x1_TopFaceExWin;
     short slideTarget[3];
     int count;
     int i;
@@ -360,7 +360,7 @@ void TopFaceExWinMain(void) {
         face->color = MENU_TOP_DRAW_KEY;
         count = 0;
         for (j = 1; j < 8; j++) {
-            if (PartyFriendLockCheck(j, 1) != 0 && PartyAttackerCheck(j) == 0) {
+            if (x1_PartyFriendLockCheck(j, 1) != 0 && x1_PartyAttackerCheck(j) == 0) {
                 face->ids[count] = j;
                 count++;
             }
@@ -370,7 +370,7 @@ void TopFaceExWinMain(void) {
             face->first = 1;
         }
         for (j = face->first; j < 3; j++) {
-            eRibbonSet(&face->ribbon[j], 3);
+            x1_eRibbonSet(&face->ribbon[j], 3);
             face->ribbon[j].x = MENU_TOP_FACE_X_HIDDEN;
             face->ribbon[j].y = ((j - face->first) << 5) + 0x100;
             face->ribbon[j].work = face->color;
@@ -378,15 +378,15 @@ void TopFaceExWinMain(void) {
             face->ribbon[j].height = 0x18;
         }
         for (j = 0; j < face->count; j++) {
-            eSpriteSet(&face->sprite[j], MenuFaceEpidGet(face->ids[j], 1));
+            x1_eSpriteSet(&face->sprite[j], x1_MenuFaceEpidGet(face->ids[j], 1));
             face->sprite[j].color = face->color + 2;
         }
         for (i = 0; i < 3; i++) {
-            eTagFontSet(&face->tag[i], msg_1_0036C360[i]);
+            x1_eTagFontSet(&face->tag[i], msg_1_0036C360[i]);
             face->tag[i].work = face->color + 2;
         }
         for (i = 0; i < 2; i++) {
-            eNumberSet(&face->number[i], 0);
+            x1_eNumberSet(&face->number[i], 0);
             face->number[i].work = face->color + 2;
         }
         face->enabled = 1;
@@ -401,33 +401,33 @@ void TopFaceExWinMain(void) {
             }
         }
         for (i = face->first; i < 3; i++) {
-            MoveSlide(&face->ribbon[i].x, &slideTarget[i], 5.0f);
-            eRibbonMain(&face->ribbon[i]);
+            x1_MoveSlide(&face->ribbon[i].x, &slideTarget[i], 5.0f);
+            x1_eRibbonMain(&face->ribbon[i]);
         }
         for (i = face->first; i < 3; i++) {
             face->tag[i].x = face->ribbon[i].x + 0x42;
             face->tag[i].y = face->ribbon[i].y + 4;
-            eTagFontMain(&face->tag[i]);
+            x1_eTagFontMain(&face->tag[i]);
         }
         for (j = 0; j < face->count; j++) {
             face->sprite[j].x = face->ribbon[0].x + j * 20 + 0x4A;
             face->sprite[j].y = face->ribbon[0].y;
-            eSpriteMain(&face->sprite[j]);
+            x1_eSpriteMain(&face->sprite[j]);
         }
         /* Play time and money readouts. */
-        face->time = *PartyTimeUpDate();
-        PartyTimeDispChange(&face->time);
+        face->time = *x1_PartyTimeUpDate();
+        x1_PartyTimeDispChange(&face->time);
         face->number[0].x = face->ribbon[1].x + 0x4A;
         face->number[0].format = 2;
         face->number[0].y = face->ribbon[1].y + 4;
         face->number[0].value = face->time.packed;
-        eNumberMain(&face->number[0]);
+        x1_eNumberMain(&face->number[0]);
         face->number[1].x = face->ribbon[2].x + 0x4A;
         face->number[1].y = face->ribbon[2].y + 4;
-        face->number[1].digits = 9;
+        face->number[1].x1_digits = 9;
         face->number[1].format = 0xE;
-        face->number[1].value = dataMoneyBoxChk();
-        eNumberMain(&face->number[1]);
+        face->number[1].value = x1_dataMoneyBoxChk();
+        x1_eNumberMain(&face->number[1]);
         break;
     }
 }
@@ -436,111 +436,111 @@ void TopFaceExWinMain(void) {
  * Top menu state machine: sets up the windows and command locks on the first
  * call, runs command selection with its countdowns, then updates the windows.
  */
-void TopMenu(void) {
+void x1_TopMenu(void) {
     int modelIndex;
     int soundEffect;
-    MenuTopWork *initialWork = &MenuWork;
+    MenuTopWork *initialWork = &x1_MenuWork;
 
     switch (initialWork->state) {
     case 0: {
-        unsigned char *workEnd = MainMenuWorkEnd;
+        unsigned char *workEnd = x1_MainMenuWorkEnd;
         unsigned char *window;
 
-        TopStatusWin = (void *)workEnd;
+        x1_TopStatusWin = (void *)workEnd;
         window = workEnd;
         workEnd += 0x1d84;
         window[0] = 0;
-        TopInfo = (void *)workEnd;
+        x1_TopInfo = (void *)workEnd;
         window = workEnd;
         workEnd += 0x350;
         window[0] = 0;
-        TopMenuWin = (void *)workEnd;
+        x1_TopMenuWin = (void *)workEnd;
         window = workEnd;
         workEnd += 0x794;
         window[4] = 0;
-        TopFaceExWin = (void *)workEnd;
+        x1_TopFaceExWin = (void *)workEnd;
         workEnd[0] = 0;
         /*
          * Build the command lock mask from the scenario, the AGWS roster and the UMN friend flag.
          */
-        if ((MenuScenarioNo - MENU_TOP_LOCK_SCENARIO_FIRST) < MENU_TOP_LOCK_SCENARIO_COUNT) {
+        if ((x1_MenuScenarioNo - MENU_TOP_LOCK_SCENARIO_FIRST) < MENU_TOP_LOCK_SCENARIO_COUNT) {
             MenuTopCommandLock = MENU_TOP_LOCK_SCENARIO_MASK;
         } else {
             MenuTopCommandLock = 0;
         }
-        if ((PartyDataGet())->take_agws_mask == 0) {
+        if ((x1_PartyDataGet())->take_agws_mask == 0) {
             MenuTopCommandLock |= MENU_TOP_LOCK_AGWS;
         }
-        if (PartyFriendLockCheck(3, 1) == 0) {
+        if (x1_PartyFriendLockCheck(3, 1) == 0) {
             MenuTopCommandLock |= MENU_TOP_LOCK_UMN;
         }
-        if (MenuScenarioNo == MENU_TOP_SCENARIO_PROLOGUE) {
+        if (x1_MenuScenarioNo == MENU_TOP_SCENARIO_PROLOGUE) {
             MenuTopCommandLock |= MENU_TOP_LOCK_UMN;
         }
         initialWork->state = MENU_TOP_STATE_ENTER;
         break;
     }
     case MENU_TOP_STATE_ENTER:
-        MenuWork.state = MENU_TOP_STATE_SELECT;
-        MenuWork.countdown = MENU_TOP_ENTER_FRAMES;
-        if (MenuCursorKeepCheck() == 0) {
-            MenuWork.topCursor = 0;
+        x1_MenuWork.state = MENU_TOP_STATE_SELECT;
+        x1_MenuWork.countdown = MENU_TOP_ENTER_FRAMES;
+        if (x1_MenuCursorKeepCheck() == 0) {
+            x1_MenuWork.topCursor = 0;
         }
         /* fall through */
     case MENU_TOP_STATE_SELECT:
-        if (MenuWork.countdown == 0) {
-            MenuWork.topCursor = MenuSelectMove(MenuWork.topCursor, MENU_TOP_COMMAND_COUNT, 0);
-            if ((PadData.half_2a & PAD_CIRCLE) != 0) {
-                unsigned int commandBit = 1u << ((unsigned int)MenuTopCommand[MenuWork.topCursor] - 1u);
+        if (x1_MenuWork.countdown == 0) {
+            x1_MenuWork.topCursor = x1_MenuSelectMove(x1_MenuWork.topCursor, MENU_TOP_COMMAND_COUNT, 0);
+            if ((x1_PadData.half_2a & PAD_CIRCLE) != 0) {
+                unsigned int commandBit = 1u << ((unsigned int)MenuTopCommand[x1_MenuWork.topCursor] - 1u);
                 if ((commandBit & ~(unsigned int)MenuTopCommandLock) != 0) {
                     soundEffect = SE_DECIDE;
-                    MenuWork.state = MENU_TOP_STATE_LEAVE;
+                    x1_MenuWork.state = MENU_TOP_STATE_LEAVE;
                 } else {
                     soundEffect = SE_BUZZER;
                 }
-                xglSoundEffectNormalID(soundEffect, 0);
-            } else if ((PadData.half_2a & PAD_CROSS) != 0) {
-                xglSoundEffectNormalID(SE_CANCEL, 0);
-                MenuWork.state = MENU_TOP_STATE_LEAVE;
-                MenuWork.topCursor = MENU_TOP_CANCEL_CURSOR;
+                x1_xglSoundEffectNormalID(soundEffect, 0);
+            } else if ((x1_PadData.half_2a & PAD_CROSS) != 0) {
+                x1_xglSoundEffectNormalID(SE_CANCEL, 0);
+                x1_MenuWork.state = MENU_TOP_STATE_LEAVE;
+                x1_MenuWork.topCursor = MENU_TOP_CANCEL_CURSOR;
             }
         } else {
-            MenuWork.countdown--;
+            x1_MenuWork.countdown--;
         }
         break;
     case MENU_TOP_STATE_LEAVE:
-        MenuWork.state = MENU_TOP_STATE_LEAVING;
+        x1_MenuWork.state = MENU_TOP_STATE_LEAVING;
         /* The formation command builds the three party models before it leaves. */
-        if (MenuWork.topCursor == MENU_TOP_FORMATION_CURSOR) {
-            MenuModelMemorySet(12);
-            MenuModelMenuMotionLoad();
+        if (x1_MenuWork.topCursor == MENU_TOP_FORMATION_CURSOR) {
+            x1_MenuModelMemorySet(12);
+            x1_MenuModelMenuMotionLoad();
             for (modelIndex = 0; modelIndex < 3; modelIndex++) {
-                if ((PartyDataGet())->attack_slots[modelIndex].party_id < MENU_PARTY_ID_LIMIT) {
-                    MenuModelCreate(&MenuModelOut[modelIndex], (PartyDataGet())->attack_slots[modelIndex].party_id);
+                if ((x1_PartyDataGet())->attack_slots[modelIndex].party_id < MENU_PARTY_ID_LIMIT) {
+                    x1_MenuModelCreate(&x1_MenuModelOut[modelIndex], (x1_PartyDataGet())->attack_slots[modelIndex].party_id);
                 }
             }
         }
-        MenuWork.countdown = MENU_TOP_LEAVE_FRAMES;
+        x1_MenuWork.countdown = MENU_TOP_LEAVE_FRAMES;
         /* fall through */
     case MENU_TOP_STATE_LEAVING:
-        if (MenuWork.countdown == 0) {
-            MenuWork.state = MENU_TOP_STATE_DONE;
+        if (x1_MenuWork.countdown == 0) {
+            x1_MenuWork.state = MENU_TOP_STATE_DONE;
         } else {
-            MenuWork.countdown--;
+            x1_MenuWork.countdown--;
         }
         break;
-    case MENU_TOP_STATE_DONE: ChangeTopLevel(MenuTopCommand[MenuWork.topCursor]); break;
+    case MENU_TOP_STATE_DONE: x1_ChangeTopLevel(MenuTopCommand[x1_MenuWork.topCursor]); break;
     default: break;
     }
 
     /* Update the four windows for this frame. */
-    TopStatusWinMain();
-    TopInfoMain();
-    TopMenuWinMain();
-    TopFaceExWinMain();
-    if (debug_flag != 0) {
-        xglFontDebugPrintf(0, 0x38, topMenuDebugLabel);
-        xglFontDebugHex(0, 0x40, MenuWork.topCursor, 2);
+    x1_TopStatusWinMain();
+    x1_TopInfoMain();
+    x1_TopMenuWinMain();
+    x1_TopFaceExWinMain();
+    if (x1_debug_flag != 0) {
+        x1_xglFontDebugPrintf(0, 0x38, x1_topMenuDebugLabel);
+        x1_xglFontDebugHex(0, 0x40, x1_MenuWork.topCursor, 2);
     }
 }
 
@@ -566,8 +566,8 @@ static void tskMenuTai(MenuTaiTask *task) {
     int tint;
     int shade;
 
-    if (MenuWork.command == 12) {
-        xglTaskWaitRemove(&task->link);
+    if (x1_MenuWork.command == 12) {
+        x1_xglTaskWaitRemove(&task->link);
         return;
     }
     switch (task->state) {
@@ -586,11 +586,11 @@ static void tskMenuTai(MenuTaiTask *task) {
         task->enabled = 0;
         task->initialized = 0;
     case MENU_TOP_TASK_RUN:
-        currentCommand = MenuWork.command;
+        currentCommand = x1_MenuWork.command;
         if (task->previousCommand != currentCommand) {
             task->initialized = 0;
-            task->previousCommand = MenuWork.command;
-            currentCommand = MenuWork.command;
+            task->previousCommand = x1_MenuWork.command;
+            currentCommand = x1_MenuWork.command;
         }
         if (currentCommand == 0) {
             if (!task->initialized) {
@@ -611,7 +611,7 @@ static void tskMenuTai(MenuTaiTask *task) {
             model = task->model;
             __builtin_memcpy(&targetRotation, pointerTargetRotationVector, sizeof(targetRotation));
             targetScale = 0.0f;
-            if (MenuWork.state == 33) {
+            if (x1_MenuWork.state == 33) {
                 targetRotation.x = 0.785398185f;
                 targetRotation.y = 0.314159274f;
                 targetRotation.z = 0.196349546f;
@@ -627,30 +627,30 @@ static void tskMenuTai(MenuTaiTask *task) {
         if (task->enabled == 0) {
             break;
         }
-        xglStudioGetCamera2(0)->active = 0;
-        xglStudioGetCamera2(1)->active = 0;
-        xglStudioGetCamera2(2)->active = 1;
-        xglMatrixStackUnit();
-        xglMatrixStackScale(&task->model->scale.x);
-        xglMatrixStackTrans(&task->model->position.x);
-        xglMatrixStackRotZ(task->model->rotation.z);
-        xglMatrixStackRotY(task->model->rotation.y);
-        xglMatrixStackRotX(task->model->rotation.x);
-        xglMatrixStackSave(task->model->place);
+        x1_xglStudioGetCamera2(0)->active = 0;
+        x1_xglStudioGetCamera2(1)->active = 0;
+        x1_xglStudioGetCamera2(2)->active = 1;
+        x1_xglMatrixStackUnit();
+        x1_xglMatrixStackScale(&task->model->scale.x);
+        x1_xglMatrixStackTrans(&task->model->position.x);
+        x1_xglMatrixStackRotZ(task->model->rotation.z);
+        x1_xglMatrixStackRotY(task->model->rotation.y);
+        x1_xglMatrixStackRotX(task->model->rotation.x);
+        x1_xglMatrixStackSave(task->model->place);
         __builtin_memcpy(sources.words, menuLightingDefaults.words, sizeof(sources.words));
-        xglLightIntensityAmbient(&light, sources.value.ambient);
-        xglLightIntensityParallel(&light, 0, sources.value.intensity[0]);
-        xglLightDirection(&light, 0, sources.value.direction[0]);
-        xglLightIntensityParallel(&light, 1, sources.value.intensity[1]);
-        xglLightDirection(&light, 1, sources.value.direction[1]);
-        xglLightIntensityParallel(&light, 2, sources.value.intensity[2]);
-        xglLightDirection(&light, 2, sources.value.direction[2]);
-        xglLightCalcMatrix(&light);
-        nmlModelSetLight(&light.color_modifier_matrix, &light.normal_matrix);
-        nmlModelSetTexture(MenuTairetuModelXtxAddr);
-        nmlModelSetPlace(&task->model->place);
-        nmlModelEntry(MenuTairetuModelLexAddr);
-        nmlModelFlush();
+        x1_xglLightIntensityAmbient(&light, sources.value.ambient);
+        x1_xglLightIntensityParallel(&light, 0, sources.value.intensity[0]);
+        x1_xglLightDirection(&light, 0, sources.value.direction[0]);
+        x1_xglLightIntensityParallel(&light, 1, sources.value.intensity[1]);
+        x1_xglLightDirection(&light, 1, sources.value.direction[1]);
+        x1_xglLightIntensityParallel(&light, 2, sources.value.intensity[2]);
+        x1_xglLightDirection(&light, 2, sources.value.direction[2]);
+        x1_xglLightCalcMatrix(&light);
+        x1_nmlModelSetLight(&light.color_modifier_matrix, &light.normal_matrix);
+        x1_nmlModelSetTexture(x1_MenuTairetuModelXtxAddr);
+        x1_nmlModelSetPlace(&task->model->place);
+        x1_nmlModelEntry(x1_MenuTairetuModelLexAddr);
+        x1_nmlModelFlush();
 
         /* Lay out the 24 grid points, 2 x 4 x 3, in model space. */
         for (i = 0; i < 2; i++) {
@@ -664,7 +664,7 @@ static void tskMenuTai(MenuTaiTask *task) {
                 }
             }
         }
-        xglRotTransPersN(projected, &task->model->place, grid, 24, 2);
+        x1_xglRotTransPersN(projected, &task->model->place, grid, 24, 2);
         /* Emit the wireframe segments between the projected points. */
         point = lines;
         for (i = 0, tint = 64; i < 2; i++) {
@@ -681,10 +681,10 @@ static void tskMenuTai(MenuTaiTask *task) {
                         point->point.depth = 0;
                         if (i == 0) {
                             if (j == 0 || j == k) {
-                                endPrintDirectLine(point - 3);
+                                x1_endPrintDirectLine(point - 3);
                             }
                         } else {
-                            endPrintDirectLine(point - 3);
+                            x1_endPrintDirectLine(point - 3);
                         }
                     }
                     point++;
@@ -702,10 +702,10 @@ static void tskMenuTai(MenuTaiTask *task) {
                         point->point.depth = 0;
                         if (i == 0) {
                             if (j != 1) {
-                                endPrintDirectLine(point - 4);
+                                x1_endPrintDirectLine(point - 4);
                             }
                         } else {
-                            endPrintDirectLine(point - 4);
+                            x1_endPrintDirectLine(point - 4);
                         }
                     }
                     point++;
@@ -724,7 +724,7 @@ static void tskMenuTai(MenuTaiTask *task) {
                         point->a = 128;
                     } else {
                         point->point.depth = 0;
-                        endPrintDirectLine(point - 2);
+                        x1_endPrintDirectLine(point - 2);
                     }
                     point++;
                 }
@@ -744,10 +744,10 @@ static void tskMenuTaiPointa(MenuPointaTask *task) {
     StudioLight light;
     MenuLightingSources sources;
 
-    __builtin_memcpy(positions.words, menuFormationPositionTable.words, sizeof(positions.words));
+    __builtin_memcpy(positions.words, x1_menuFormationPositionTable.words, sizeof(positions.words));
 
-    if (MenuWork.command == 12 || MenuPointaGuardWord(task) == 0 || MenuPointaGuardWord(task) >= 17) {
-        xglTaskWaitRemove(&task->link);
+    if (x1_MenuWork.command == 12 || MenuPointaGuardWord(task) == 0 || MenuPointaGuardWord(task) >= 17) {
+        x1_xglTaskWaitRemove(&task->link);
         return;
     }
     switch (task->state) {
@@ -777,17 +777,17 @@ static void tskMenuTaiPointa(MenuPointaTask *task) {
         short previousCommand;
 
         previousCommand = task->previousCommand;
-        currentCommand = MenuWork.command;
+        currentCommand = x1_MenuWork.command;
         if (previousCommand != currentCommand) {
             task->initialized = 0;
-            task->previousCommand = MenuWork.command;
-            currentCommand = MenuWork.command;
+            task->previousCommand = x1_MenuWork.command;
+            currentCommand = x1_MenuWork.command;
         }
         if (currentCommand == 0) {
             if (task->initialized == 0) {
                 /* Place the pointer on its slot's formation position. */
                 if (task->index != 3) {
-                    PartyDataPrefix *party = PartyDataGet();
+                    PartyDataPrefix *party = x1_PartyDataGet();
 
                     pointer = task->pointer;
                     pointer->position = positions.vector[party->attack_slots[task->index].attack_position - 1];
@@ -801,7 +801,7 @@ static void tskMenuTaiPointa(MenuPointaTask *task) {
                     pointer->scale.z = 0.0f;
                     pointer->scale.w = 1.0f;
                     task->selectedSlot = task->index;
-                    task->formationIndex = (PartyDataGet())->attack_slots[task->index].attack_position - 1;
+                    task->formationIndex = (x1_PartyDataGet())->attack_slots[task->index].attack_position - 1;
                     task->enabled = 1;
                     task->paletteIndex = 0;
                 } else {
@@ -811,41 +811,41 @@ static void tskMenuTaiPointa(MenuPointaTask *task) {
             }
             targetScale.x = targetScale.y = targetScale.z = targetScale.w = 1.0f;
             scalePointer = task->pointer;
-            scalePointer->scale.x += (targetScale.x - scalePointer->scale.x) * pointerScaleRate;
-            scalePointer->scale.y += (targetScale.y - scalePointer->scale.y) * pointerScaleRate;
-            scalePointer->scale.z += (targetScale.z - scalePointer->scale.z) * pointerScaleRate;
+            scalePointer->scale.x += (targetScale.x - scalePointer->scale.x) * x1_pointerScaleRate;
+            scalePointer->scale.y += (targetScale.y - scalePointer->scale.y) * x1_pointerScaleRate;
+            scalePointer->scale.z += (targetScale.z - scalePointer->scale.z) * x1_pointerScaleRate;
         } else {
             task->enabled = 0;
         }
         if (task->enabled != 0) {
-            xglStudioGetCamera2(0)->active = 0;
-            xglStudioGetCamera2(1)->active = 0;
-            xglStudioGetCamera2(2)->active = 1;
-            xglMatrixStackUnit();
-            xglMatrixStackLoad(task->formation[task->selectedSlot].place);
-            xglMatrixStackTrans(&task->pointer->position.x);
-            xglMatrixStackScale(&task->pointer->scale.x);
-            xglMatrixStackSave(task->pointer->place);
-            sources = pointerLightingSources;
+            x1_xglStudioGetCamera2(0)->active = 0;
+            x1_xglStudioGetCamera2(1)->active = 0;
+            x1_xglStudioGetCamera2(2)->active = 1;
+            x1_xglMatrixStackUnit();
+            x1_xglMatrixStackLoad(task->formation[task->selectedSlot].place);
+            x1_xglMatrixStackTrans(&task->pointer->position.x);
+            x1_xglMatrixStackScale(&task->pointer->scale.x);
+            x1_xglMatrixStackSave(task->pointer->place);
+            sources = x1_pointerLightingSources;
             {
                 /* The ambient colour table's .rodata initializer is only
                  * 8-aligned, so it is not an AlignedVector4. */
                 DoublewordAlignedVector4 ambient[3] = {
                     {0.40499997f, 0.27f, 0.179999992f, 1.0f}, {0.3f, 0.5f, 0.1f, 1.0f}, {1.0f, 0.3f, 0.3f, 1.0f}};
-                xglLightIntensityAmbient(&light, &ambient[task->paletteIndex].x);
+                x1_xglLightIntensityAmbient(&light, &ambient[task->paletteIndex].x);
             }
-            xglLightIntensityParallel(&light, 0, sources.value.intensity[0]);
-            xglLightDirection(&light, 0, sources.value.direction[0]);
-            xglLightIntensityParallel(&light, 1, sources.value.intensity[1]);
-            xglLightDirection(&light, 1, sources.value.direction[1]);
-            xglLightIntensityParallel(&light, 2, sources.value.intensity[2]);
-            xglLightDirection(&light, 2, sources.value.direction[2]);
-            xglLightCalcMatrix(&light);
-            nmlModelSetLight(&light.color_modifier_matrix, &light.normal_matrix);
-            nmlModelSetTexture(MenuTairetuModelPointerXtxAddr);
-            nmlModelSetPlace(&task->pointer->place);
-            nmlModelEntry((int)MenuTairetuModelPointerLexAddr);
-            nmlModelFlush();
+            x1_xglLightIntensityParallel(&light, 0, sources.value.intensity[0]);
+            x1_xglLightDirection(&light, 0, sources.value.direction[0]);
+            x1_xglLightIntensityParallel(&light, 1, sources.value.intensity[1]);
+            x1_xglLightDirection(&light, 1, sources.value.direction[1]);
+            x1_xglLightIntensityParallel(&light, 2, sources.value.intensity[2]);
+            x1_xglLightDirection(&light, 2, sources.value.direction[2]);
+            x1_xglLightCalcMatrix(&light);
+            x1_nmlModelSetLight(&light.color_modifier_matrix, &light.normal_matrix);
+            x1_nmlModelSetTexture(x1_MenuTairetuModelPointerXtxAddr);
+            x1_nmlModelSetPlace(&task->pointer->place);
+            x1_nmlModelEntry((int)x1_MenuTairetuModelPointerLexAddr);
+            x1_nmlModelFlush();
         }
         break;
     }
@@ -858,12 +858,12 @@ static void tskMenuTaiPointa(MenuPointaTask *task) {
  * the storage at allocationStart, creates their tasks, and returns the first
  * address after that storage.
  */
-unsigned char *MenuBackModelSet(unsigned char *allocationStart) {
-    StudioCamera *camera = xglStudioGetCamera2(2);
+unsigned char *x1_MenuBackModelSet(unsigned char *allocationStart) {
+    StudioCamera *camera = x1_xglStudioGetCamera2(2);
     int pointaIndex;
     int modelIndex;
 
-    xglCameraInit(camera);
+    x1_xglCameraInit(camera);
     (&camera->position.vector)->x = 0.0f;
     (&camera->position.vector)->y = 0.0f;
     (&camera->position.vector)->z = 4.0f;
@@ -872,12 +872,12 @@ unsigned char *MenuBackModelSet(unsigned char *allocationStart) {
     (&camera->rotation.vector)->y = 0.0f;
     (&camera->rotation.vector)->z = 0.0f;
     (&camera->rotation.vector)->w = 1.0f;
-    camera->fov = menuBackModelFov;
+    camera->fov = x1_menuBackModelFov;
     camera->state = 1;
     camera->active = 1;
 
     {
-        MenuModelTransform **modelBaseSlot = &MenuVecMat;
+        MenuModelTransform **modelBaseSlot = &x1_MenuVecMat;
 
         *modelBaseSlot = (MenuModelTransform *)(((unsigned int)allocationStart + 127) & ~127);
         allocationStart = (unsigned char *)(*modelBaseSlot + 16);
@@ -887,13 +887,13 @@ unsigned char *MenuBackModelSet(unsigned char *allocationStart) {
     pointaIndex = 0;
     do {
         int (*pointaCallback)(XglTaskPrefix *) = (int (*)(XglTaskPrefix *))tskMenuTaiPointa;
-        MenuPointaTask *task = (MenuPointaTask *)xglTaskEntryNext(MenuTask_XMX, pointaCallback,
-                                                                  MenuTask_XMX ? MenuTask_XMX->active_tail : 0);
+        MenuPointaTask *task = (MenuPointaTask *)x1_xglTaskEntryNext(x1_MenuTask_XMX, pointaCallback,
+                                                                  x1_MenuTask_XMX ? x1_MenuTask_XMX->active_tail : 0);
         if (task != 0) {
             MenuModelTransform *base;
 
             task->state = MENU_TOP_TASK_INIT;
-            base = MenuVecMat;
+            base = x1_MenuVecMat;
             task->index = pointaIndex;
             task->formation = &base[1];
             task->pointer = &base[pointaIndex + 5];
@@ -903,21 +903,21 @@ unsigned char *MenuBackModelSet(unsigned char *allocationStart) {
     /* One formation task per party slot, stopping at the first empty slot. */
     modelIndex = 0;
     do {
-        PartyDataPrefix *party = PartyDataGet();
+        PartyDataPrefix *party = x1_PartyDataGet();
         MenuTaiTask *task;
 
         if (party->attack_slots[modelIndex].party_id != 0) {
-            party = PartyDataGet();
+            party = x1_PartyDataGet();
             if (party->attack_slots[modelIndex].party_id >= 17) {
                 break;
             }
-            task = (MenuTaiTask *)xglTaskEntryNext(MenuTask_XMX, (int (*)(XglTaskPrefix *))tskMenuTai,
-                                                   MenuTask_XMX ? MenuTask_XMX->active_tail : 0);
+            task = (MenuTaiTask *)x1_xglTaskEntryNext(x1_MenuTask_XMX, (int (*)(XglTaskPrefix *))tskMenuTai,
+                                                   x1_MenuTask_XMX ? x1_MenuTask_XMX->active_tail : 0);
             if (task != 0) {
                 MenuModelTransform *base;
 
                 task->state = MENU_TOP_TASK_INIT;
-                base = MenuVecMat;
+                base = x1_MenuVecMat;
                 task->index = modelIndex;
                 task->model = &base[modelIndex + 1];
             }
@@ -934,7 +934,7 @@ unsigned char *MenuBackModelSet(unsigned char *allocationStart) {
  * ready it draws the name, the stat numbers and the portrait for the panel's
  * character. A chrNo of -2 marks a guest panel without stats.
  */
-void MenuStatusDisp(WindowDX *window, void *arg) {
+void x1_MenuStatusDisp(WindowDX *window, void *arg) {
     MenuStatusPanel *work = arg;
     int chrNo;
     MenuStatusExp *exp;
@@ -958,8 +958,8 @@ void MenuStatusDisp(WindowDX *window, void *arg) {
     } else {
         chrNo = work->chrNo;
     }
-    para = func_00A11108(chrNo, attack, defense);
-    exp = func_A19210(chrNo);
+    para = X1_OVERLAY_CALL(1, x1_calcTotalParaMenu)(chrNo, attack, defense);
+    exp = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(chrNo);
 
     switch (window->state) {
     case WINDOWDX_STATE_OPEN:
@@ -967,7 +967,7 @@ void MenuStatusDisp(WindowDX *window, void *arg) {
         work->maxEp = para->maxEp;
         work->epMark = 0;
         work->hpMark = 0;
-        eMessageSet(&work->name, MenuCharNameGet(chrNo));
+        x1_eMessageSet(&work->name, x1_MenuCharNameGet(chrNo));
         work->name.mode = E_MODE_SHOW_START;
         work->name.draw_parameter = 0xFFFFFF;
         {
@@ -1005,7 +1005,7 @@ void MenuStatusDisp(WindowDX *window, void *arg) {
         work->shadeCorner[0].color = work->shadeCorner[1].color = work->shadeCorner[2].color =
             work->shadeCorner[3].color = window->style + 1;
         work->shadeTexture = work->chrNo + 0xC00;
-        eRibbonSet(&work->ribbon, 0);
+        x1_eRibbonSet(&work->ribbon, 0);
         for (i = 0; i < 6; i++) {
             switch (i) {
             case 0:
@@ -1117,7 +1117,7 @@ void MenuStatusDisp(WindowDX *window, void *arg) {
         work->box.color = window->style;
         work->box.width = window->width - 6;
         work->box.height = window->height - 6;
-        endPrintExtFunc(work->box.color, END_PRINT_CMD_SCISSOR_SET, &work->box);
+        x1_endPrintExtFunc(work->box.color, END_PRINT_CMD_SCISSOR_SET, &work->box);
 
         ribbonRow = 1;
         if (work->hpMark != 2) {
@@ -1130,15 +1130,15 @@ void MenuStatusDisp(WindowDX *window, void *arg) {
             work->ribbon.height = 13;
             work->ribbon.work = window->style;
             for (pass = 0; pass < 6; pass++) {
-                eRibbonMain(&work->ribbon);
+                x1_eRibbonMain(&work->ribbon);
             }
         }
 
         work->name.x = left + 82;
         work->name.y = nameY = top + 3;
         work->name.draw_parameter = window->style + 15;
-        work->name.text = MenuCharNameGet(chrNo);
-        eMessageDraw(&work->name);
+        work->name.text = x1_MenuCharNameGet(chrNo);
+        x1_eMessageDraw(&work->name);
 
         /* Stat labels and numbers; the chrNo -2 panel has none. */
         if (showStats) {
@@ -1155,8 +1155,8 @@ void MenuStatusDisp(WindowDX *window, void *arg) {
             work->label[0].g = 128;
             work->label[0].b = 128;
             work->label[0].a = 128;
-            endPrintExtFunc(work->label[0].color, END_PRINT_CMD_TAG_FONT, &work->label[0]);
-            eNumberSet(&work->number[0], 0);
+            x1_endPrintExtFunc(work->label[0].color, END_PRINT_CMD_TAG_FONT, &work->label[0]);
+            x1_eNumberSet(&work->number[0], 0);
             if (work->hpMark == 0) {
                 shown[0] = para->hp;
                 shown[1] = para->maxHp;
@@ -1174,7 +1174,7 @@ void MenuStatusDisp(WindowDX *window, void *arg) {
             work->number[0].y = top + 32;
             work->number[0].work = window->style + 15;
             work->number[0].value = *(int *)shown;
-            work->number[0].digits = 4;
+            work->number[0].x1_digits = 4;
             work->number[0].colorModeFirst = 0;
             if (work->hpMark != 0) {
                 if (para->maxHp < work->maxHp) {
@@ -1188,7 +1188,7 @@ void MenuStatusDisp(WindowDX *window, void *arg) {
                 work->number[0].colorModeSecond = 0;
             }
             work->number[0].alignment = 1;
-            eNumberMain(&work->number[0]);
+            x1_eNumberMain(&work->number[0]);
         }
         if (showStats) {
             if (work->chrNo >= 0) {
@@ -1204,8 +1204,8 @@ void MenuStatusDisp(WindowDX *window, void *arg) {
             work->label[1].g = 128;
             work->label[1].b = 128;
             work->label[1].a = 128;
-            endPrintExtFunc(work->label[1].color, END_PRINT_CMD_TAG_FONT, &work->label[1]);
-            eNumberSet(&work->number[1], 0);
+            x1_endPrintExtFunc(work->label[1].color, END_PRINT_CMD_TAG_FONT, &work->label[1]);
+            x1_eNumberSet(&work->number[1], 0);
             if (work->epMark == 0) {
                 shown[0] = para->ep;
                 shown[1] = para->maxEp;
@@ -1223,7 +1223,7 @@ void MenuStatusDisp(WindowDX *window, void *arg) {
             work->number[1].y = top + 48;
             work->number[1].work = window->style + 15;
             work->number[1].value = *(int *)shown;
-            work->number[1].digits = 2;
+            work->number[1].x1_digits = 2;
             work->number[1].colorModeFirst = 0;
             if (work->epMark != 0) {
                 if (para->maxEp < work->maxEp) {
@@ -1237,7 +1237,7 @@ void MenuStatusDisp(WindowDX *window, void *arg) {
                 work->number[1].colorModeSecond = 0;
             }
             work->number[1].alignment = 1;
-            eNumberMain(&work->number[1]);
+            x1_eNumberMain(&work->number[1]);
         }
 
         work->label[2].color = window->style + 15;
@@ -1246,15 +1246,15 @@ void MenuStatusDisp(WindowDX *window, void *arg) {
         /* Text: \x01Lv */
         work->label[2].text = "\001Lv";
         work->label[2].r = work->label[2].g = work->label[2].b = work->label[2].a = 128;
-        endPrintExtFunc(work->label[2].color, END_PRINT_CMD_TAG_FONT, &work->label[2]);
-        eNumberSet(&work->number[2], 0);
+        x1_endPrintExtFunc(work->label[2].color, END_PRINT_CMD_TAG_FONT, &work->label[2]);
+        x1_eNumberSet(&work->number[2], 0);
         work->number[2].x = work->label[2].x + 8;
         work->number[2].work = window->style + 15;
         work->number[2].y = top + 7;
         work->number[2].value = para->level;
-        work->number[2].digits = 2;
+        work->number[2].x1_digits = 2;
         work->number[2].format = 0;
-        eNumberMain(&work->number[2]);
+        x1_eNumberMain(&work->number[2]);
 
         if (showStats) {
             /* Both arms give the same x. */
@@ -1271,8 +1271,8 @@ void MenuStatusDisp(WindowDX *window, void *arg) {
             work->label[3].g = 128;
             work->label[3].b = 128;
             work->label[3].a = 128;
-            endPrintExtFunc(work->label[3].color, END_PRINT_CMD_TAG_FONT, &work->label[3]);
-            eNumberSet(&work->number[3], 0);
+            x1_endPrintExtFunc(work->label[3].color, END_PRINT_CMD_TAG_FONT, &work->label[3]);
+            x1_eNumberSet(&work->number[3], 0);
             if (work->chrNo < 0) {
                 work->number[3].x = left + 146;
             } else {
@@ -1285,18 +1285,18 @@ void MenuStatusDisp(WindowDX *window, void *arg) {
             } else {
                 work->number[3].value = exp->nextExp;
             }
-            work->number[3].digits = 6;
+            work->number[3].x1_digits = 6;
             work->number[3].format = 1;
-            eNumberMain(&work->number[3]);
+            x1_eNumberMain(&work->number[3]);
         }
         if (showStats) {
-            if (work->chrNo >= 0 && PartyLeaderCheck(chrNo)) {
+            if (work->chrNo >= 0 && x1_PartyLeaderCheck(chrNo)) {
                 work->leader.x = left + 83;
                 work->leader.y = top + 35;
                 work->leader.color = window->style + 15;
                 work->leader.spriteId = 811;
-                endSpriteSet(&work->leader, 255);
-                endPrintExtFunc(work->leader.color, END_PRINT_CMD_SPRITE, &work->leader);
+                x1_endSpriteSet(&work->leader, 255);
+                x1_endPrintExtFunc(work->leader.color, END_PRINT_CMD_SPRITE, &work->leader);
             }
         }
         if (showStats) {
@@ -1309,15 +1309,15 @@ void MenuStatusDisp(WindowDX *window, void *arg) {
             work->label[5].b = 128;
             work->label[5].a = 128;
             work->label[5].x = left + 138;
-            endPrintExtFunc(work->label[5].color, END_PRINT_CMD_TAG_FONT, &work->label[5]);
-            eNumberSet(&work->number[5], 0);
+            x1_endPrintExtFunc(work->label[5].color, END_PRINT_CMD_TAG_FONT, &work->label[5]);
+            x1_eNumberSet(&work->number[5], 0);
             work->number[5].x = left + 146;
             work->number[5].y = top + 82;
             work->number[5].work = window->style + 15;
             work->number[5].value = exp->exp;
-            work->number[5].digits = 7;
+            work->number[5].x1_digits = 7;
             work->number[5].format = 1;
-            eNumberMain(&work->number[5]);
+            x1_eNumberMain(&work->number[5]);
         }
 
         /* Gradient bands and fills for the name, header and stats. */
@@ -1327,7 +1327,7 @@ void MenuStatusDisp(WindowDX *window, void *arg) {
         work->nameShade.vertex[0].color = work->nameShade.vertex[1].color = work->nameShade.vertex[2].color =
             work->nameShade.vertex[3].color = window->style + 1;
         work->nameShade.vertex[1].y = work->nameShade.vertex[3].y = window->height + top - 3;
-        endPrintExtFunc(work->nameShade.vertex[0].color, END_PRINT_CMD_RIBBON, &work->nameShade);
+        x1_endPrintExtFunc(work->nameShade.vertex[0].color, END_PRINT_CMD_RIBBON, &work->nameShade);
 
         work->headerBand.vertex[0].x = work->headerBand.vertex[1].x = left + 80;
         work->headerBand.vertex[2].x = work->headerBand.vertex[3].x = left + (window->width - work->offsetX) - 3;
@@ -1338,7 +1338,7 @@ void MenuStatusDisp(WindowDX *window, void *arg) {
         work->headerBand.vertex[0].color = work->headerBand.vertex[1].color = work->headerBand.vertex[2].color =
             work->headerBand.vertex[3].color = window->style + 2;
         work->headerBand.vertex[1].y = work->headerBand.vertex[3].y = work->headerBand.vertex[0].y + 23;
-        endPrintExtFunc(work->headerBand.vertex[0].color, END_PRINT_CMD_RIBBON, &work->headerBand);
+        x1_endPrintExtFunc(work->headerBand.vertex[0].color, END_PRINT_CMD_RIBBON, &work->headerBand);
 
         work->headerFill.vertex[0].x = work->headerFill.vertex[1].x = left + 3;
         work->headerFill.vertex[2].x = work->headerFill.vertex[3].x = left + (window->width - work->offsetX) - 3;
@@ -1349,7 +1349,7 @@ void MenuStatusDisp(WindowDX *window, void *arg) {
         work->headerFill.vertex[0].color = work->headerFill.vertex[1].color = work->headerFill.vertex[2].color =
             work->headerFill.vertex[3].color = window->style + 4;
         work->headerFill.vertex[1].y = work->headerFill.vertex[3].y = work->headerFill.vertex[0].y + 23;
-        endPrintExtFunc(work->headerFill.vertex[0].color, END_PRINT_CMD_RIBBON, &work->headerFill);
+        x1_endPrintExtFunc(work->headerFill.vertex[0].color, END_PRINT_CMD_RIBBON, &work->headerFill);
 
         work->statsBand.vertex[0].x = work->statsBand.vertex[1].x = left + 80;
         work->statsBand.vertex[2].x = work->statsBand.vertex[3].x = left + (window->width - work->offsetX) - 3;
@@ -1362,7 +1362,7 @@ void MenuStatusDisp(WindowDX *window, void *arg) {
         work->statsBand.vertex[1].y = work->statsBand.vertex[3].y = window->y + 96;
         work->statsBand.vertex[0].color = work->statsBand.vertex[1].color = work->statsBand.vertex[2].color =
             work->statsBand.vertex[3].color = window->style + 2;
-        endPrintExtFunc(work->statsBand.vertex[0].color, END_PRINT_CMD_RIBBON, &work->statsBand);
+        x1_endPrintExtFunc(work->statsBand.vertex[0].color, END_PRINT_CMD_RIBBON, &work->statsBand);
 
         work->headerLine.vertex[0].x = left + 3;
         work->headerLine.vertex[1].x = left + (window->width - work->offsetX) - 3;
@@ -1371,7 +1371,7 @@ void MenuStatusDisp(WindowDX *window, void *arg) {
         }
         work->headerLine.vertex[1].y = work->headerLine.vertex[0].y = window->y + 26;
         work->headerLine.vertex[0].color = work->headerLine.vertex[1].color = window->style + 6;
-        endPrintExtFunc(work->headerLine.vertex[0].color, END_PRINT_CMD_LINE, &work->headerLine);
+        x1_endPrintExtFunc(work->headerLine.vertex[0].color, END_PRINT_CMD_LINE, &work->headerLine);
 
         work->statsLine.vertex[0].x = left + 3;
         work->statsLine.vertex[1].x = left + (window->width - work->offsetX) - 3;
@@ -1386,13 +1386,13 @@ void MenuStatusDisp(WindowDX *window, void *arg) {
             work->statsLine.vertex[1].y = work->statsLine.vertex[0].y = window->y + 61;
         }
         work->statsLine.vertex[0].color = work->statsLine.vertex[1].color = window->style + 6;
-        endPrintExtFunc(work->statsLine.vertex[0].color, END_PRINT_CMD_LINE, &work->statsLine);
+        x1_endPrintExtFunc(work->statsLine.vertex[0].color, END_PRINT_CMD_LINE, &work->statsLine);
 
         work->divider.vertex[1].x = work->divider.vertex[0].x = left + 80;
         work->divider.vertex[0].color = work->divider.vertex[1].color = window->style + 6;
         work->divider.vertex[0].y = window->y + 3;
         work->divider.vertex[1].y = window->y + 96;
-        endPrintExtFunc(work->divider.vertex[0].color, END_PRINT_CMD_LINE, &work->divider);
+        x1_endPrintExtFunc(work->divider.vertex[0].color, END_PRINT_CMD_LINE, &work->divider);
 
         if (work->chrNo >= 0 || showStats != 1) {
             work->statsFill.vertex[0].x = work->statsFill.vertex[1].x = left + 3;
@@ -1407,17 +1407,17 @@ void MenuStatusDisp(WindowDX *window, void *arg) {
             work->statsFill.vertex[1].y = work->statsFill.vertex[3].y = window->y + 96;
             work->statsFill.vertex[0].color = work->statsFill.vertex[1].color = work->statsFill.vertex[2].color =
                 work->statsFill.vertex[3].color = window->style + 7;
-            endPrintExtFunc(work->statsFill.vertex[0].color, END_PRINT_CMD_RIBBON, &work->statsFill);
+            x1_endPrintExtFunc(work->statsFill.vertex[0].color, END_PRINT_CMD_RIBBON, &work->statsFill);
         }
 
         /* The portrait is drawn last. */
         work->face.x = left + 16;
         work->face.color = window->style + 15;
         work->face.y = nameY;
-        work->face.spriteId = MenuFaceEpidGet(chrNo, 0);
-        endSpriteSet(&work->face, 255);
-        endPrintExtFunc(work->face.color, END_PRINT_CMD_SPRITE, &work->face);
-        endPrintExtFunc(work->box.color, END_PRINT_CMD_SCISSOR_RESET, 0);
+        work->face.spriteId = x1_MenuFaceEpidGet(chrNo, 0);
+        x1_endSpriteSet(&work->face, 255);
+        x1_endPrintExtFunc(work->face.color, END_PRINT_CMD_SPRITE, &work->face);
+        x1_endPrintExtFunc(work->box.color, END_PRINT_CMD_SCISSOR_RESET, 0);
         break;
     }
     }
@@ -1428,7 +1428,7 @@ void MenuStatusDisp(WindowDX *window, void *arg) {
  * frame and the help text, with a scroll mark for multi-line text.
  * WindowDX discards this callback's return value.
  */
-int MenuInfoWindow(WindowDX *window, void *arg) {
+int x1_MenuInfoWindow(WindowDX *window, void *arg) {
     MenuTopInfoPanel *panel = arg;
     const char *scan;
     int i;
@@ -1438,7 +1438,7 @@ int MenuInfoWindow(WindowDX *window, void *arg) {
     switch (window->state) {
     case WINDOWDX_STATE_CLOSED: break;
     case WINDOWDX_STATE_OPEN:
-        eMessageSet(&panel->message, panel->text);
+        x1_eMessageSet(&panel->message, panel->text);
         panel->message.mode = E_MODE_SHOW_START;
         panel->blink = 0;
         panel->x = 0;
@@ -1453,7 +1453,7 @@ int MenuInfoWindow(WindowDX *window, void *arg) {
         scan = panel->text;
         panel->lineCount = 1;
         if (scan == 0) {
-            scan = topMenuEmptyText;
+            scan = x1_topMenuEmptyText;
         }
         while (*scan != 0) {
             if (*scan == '\n') {
@@ -1463,7 +1463,7 @@ int MenuInfoWindow(WindowDX *window, void *arg) {
         }
         if (panel->inputLock == 0) {
             if (panel->lineCount >= 3) {
-                if (PadData.half_2a & 2) {
+                if (x1_PadData.half_2a & 2) {
                     panel->page ^= 1;
                 }
             } else {
@@ -1471,9 +1471,9 @@ int MenuInfoWindow(WindowDX *window, void *arg) {
             }
         }
 
-        panel->texture = WindowTexAddrGet(2);
-        endPrintExtFunc(window->style, END_PRINT_CMD_FONT_TEX_CHANGE, &panel->texture);
-        panel->header.image = 0xB01;
+        panel->texture = x1_WindowTexAddrGet(2);
+        x1_endPrintExtFunc(window->style, END_PRINT_CMD_FONT_TEX_CHANGE, &panel->texture);
+        panel->header.x1_image = 0xB01;
         panel->header.flag = 1;
         panel->header.mode = 0;
         for (i = 0; i < 4; i++) {
@@ -1490,7 +1490,7 @@ int MenuInfoWindow(WindowDX *window, void *arg) {
         panel->header.vertex[1].y = panel->header.vertex[3].y = window->y + 2;
         panel->header.vertex[0].color = panel->header.vertex[1].color = panel->header.vertex[2].color =
             panel->header.vertex[3].color = 0xFFFFFF;
-        endPrintExtFunc(window->style, END_PRINT_CMD_SPRITE_QUAD, &panel->header);
+        x1_endPrintExtFunc(window->style, END_PRINT_CMD_SPRITE_QUAD, &panel->header);
 
         panel->box.x = window->x + 3;
         color = window->style;
@@ -1498,9 +1498,9 @@ int MenuInfoWindow(WindowDX *window, void *arg) {
         panel->box.y = window->y + 3;
         panel->box.width = window->width - 6;
         panel->box.height = window->height - 6;
-        endPrintExtFunc(color, END_PRINT_CMD_SCISSOR_SET, &panel->box);
+        x1_endPrintExtFunc(color, END_PRINT_CMD_SCISSOR_SET, &panel->box);
 
-        panel->border.image = 0xB02;
+        panel->border.x1_image = 0xB02;
         panel->border.mode = 0;
         panel->border.flag = 0;
         for (i = 0; i < 4; i++) {
@@ -1514,9 +1514,9 @@ int MenuInfoWindow(WindowDX *window, void *arg) {
         panel->border.vertex[0].color = 0xFFFFFF;
         panel->border.vertex[0].x = window->x + 24;
         panel->border.vertex[0].y = window->y + 3;
-        endPrintExtFunc(window->style, END_PRINT_CMD_SPRITE_QUAD, &panel->border);
+        x1_endPrintExtFunc(window->style, END_PRINT_CMD_SPRITE_QUAD, &panel->border);
 
-        panel->footer.image = 0xB00;
+        panel->footer.x1_image = 0xB00;
         panel->footer.mode = 0;
         panel->footer.flag = 0;
         for (i = 0; i < 4; i++) {
@@ -1526,9 +1526,9 @@ int MenuInfoWindow(WindowDX *window, void *arg) {
         panel->footer.vertex[0].x = 127;
         panel->footer.vertex[0].y = window->y + window->height - 51;
         panel->footer.vertex[0].color = window->style;
-        endPrintExtFunc(window->style, END_PRINT_CMD_SPRITE_QUAD, &panel->footer);
-        endPrintExtFunc(panel->box.color, END_PRINT_CMD_SCISSOR_RESET, 0);
-        endPrintExtFunc(0, END_PRINT_CMD_FONT_TEX_RELOAD, 0);
+        x1_endPrintExtFunc(window->style, END_PRINT_CMD_SPRITE_QUAD, &panel->footer);
+        x1_endPrintExtFunc(panel->box.color, END_PRINT_CMD_SCISSOR_RESET, 0);
+        x1_endPrintExtFunc(0, END_PRINT_CMD_FONT_TEX_RELOAD, 0);
 
         panel->clip.x = window->x + 3;
         color = window->style;
@@ -1536,17 +1536,17 @@ int MenuInfoWindow(WindowDX *window, void *arg) {
         panel->clip.y = window->y + 3;
         panel->clip.width = window->width - 6;
         panel->clip.height = window->height - 6;
-        endPrintExtFunc(color, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_SET, &panel->clip);
+        x1_endPrintExtFunc(color, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_SET, &panel->clip);
         if (panel->inputLock == 0 && panel->lineCount >= 3) {
-            panel->scroll.image = 0x10D;
-            endSpriteSet(&panel->scroll, 255);
+            panel->scroll.x1_image = 0x10D;
+            x1_endSpriteSet(&panel->scroll, 255);
             shade = ((panel->blink * 4) & 24) + 72;
             panel->scroll.r = panel->scroll.g = panel->scroll.b = shade;
             color = panel->scroll.color = window->style;
             panel->scroll.x = window->x + window->width - 64;
             panel->scroll.y = window->y + window->height - 30;
             panel->blink++;
-            endPrintExtFunc(color, END_PRINT_CMD_SPRITE, &panel->scroll);
+            x1_endPrintExtFunc(color, END_PRINT_CMD_SPRITE, &panel->scroll);
         } else if (panel->inputLock == 0) {
             panel->blink = 0;
         }
@@ -1554,8 +1554,8 @@ int MenuInfoWindow(WindowDX *window, void *arg) {
         panel->message.text = panel->text;
         panel->message.draw_parameter = window->style + 2;
         panel->message.y = window->y + panel->y - panel->page * 48 + 3;
-        eMessageMain(&panel->message);
-        endPrintExtFunc(panel->clip.color, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_RESET, 0);
+        x1_eMessageMain(&panel->message);
+        x1_endPrintExtFunc(panel->clip.color, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_RESET, 0);
         break;
     }
 }
@@ -1566,7 +1566,7 @@ int MenuInfoWindow(WindowDX *window, void *arg) {
  * single-line layouts, the text under its heading.
  * WindowDX discards this callback's return value.
  */
-int MenuSelectWindow(WindowDX *window, void *arg) {
+int x1_MenuSelectWindow(WindowDX *window, void *arg) {
     MenuTopMenuPanel *panel = arg;
     short rowShift;
     int i;
@@ -1575,13 +1575,13 @@ int MenuSelectWindow(WindowDX *window, void *arg) {
     switch (window->state) {
     case WINDOWDX_STATE_CLOSED: break;
     case WINDOWDX_STATE_OPEN: {
-        ECursolMainData *cursor;
+        ECursolMainData *x1_cursor;
 
-        cursor = &panel->marker;
-        eCursolSet(cursor, 0);
-        cursor->state = E_MODE_SHOW_START;
+        x1_cursor = &panel->marker;
+        x1_eCursolSet(x1_cursor, 0);
+        x1_cursor->state = E_MODE_SHOW_START;
         for (i = 0; i < MENU_TOP_ROW_COUNT; i++) {
-            eMessageSet(&panel->message[i], 0);
+            x1_eMessageSet(&panel->message[i], 0);
             panel->message[i].mode = E_MODE_SHOW_START;
         }
         break;
@@ -1605,8 +1605,8 @@ int MenuSelectWindow(WindowDX *window, void *arg) {
             bandRight = bandLeft + (unsigned short)window->width - 6;
             panel->cursorBand.vertex[2].x = panel->cursorBand.vertex[3].x = bandRight;
             panel->cursorBand.flags = 0;
-            bandTop = (unsigned short)window->y + panel->cursor * 24 + 23;
-            bandBottom = (unsigned short)window->y + panel->cursor * 24 + 27;
+            bandTop = (unsigned short)window->y + panel->x1_cursor * 24 + 23;
+            bandBottom = (unsigned short)window->y + panel->x1_cursor * 24 + 27;
             panel->cursorBand.vertex[3].y = bandBottom;
             panel->cursorBand.vertex[0].y = panel->cursorBand.vertex[2].y = bandTop;
             panel->cursorBand.vertex[1].y = bandBottom;
@@ -1618,7 +1618,7 @@ int MenuSelectWindow(WindowDX *window, void *arg) {
             panel->cursorBand.vertex[0].r = 16;
             panel->cursorBand.vertex[0].a = panel->cursorBand.vertex[1].a = 64;
             panel->cursorBand.vertex[2].a = panel->cursorBand.vertex[3].a = 0;
-            endPrintExtFunc(window->style, END_PRINT_CMD_RIBBON, &panel->cursorBand);
+            x1_endPrintExtFunc(window->style, END_PRINT_CMD_RIBBON, &panel->cursorBand);
         }
 
             {
@@ -1635,8 +1635,8 @@ int MenuSelectWindow(WindowDX *window, void *arg) {
                 fillRight = fillLeft + (unsigned short)window->width - window->width / 4 - 6;
                 panel->cursorFill.vertex[2].x = panel->cursorFill.vertex[3].x = fillRight;
                 panel->cursorFill.flags = 0;
-                fillTop = (unsigned short)window->y + panel->cursor * 24 + 3;
-                fillBottom = (unsigned short)window->y + panel->cursor * 24 + 23;
+                fillTop = (unsigned short)window->y + panel->x1_cursor * 24 + 3;
+                fillBottom = (unsigned short)window->y + panel->x1_cursor * 24 + 23;
                 panel->cursorFill.vertex[0].y = panel->cursorFill.vertex[2].y = fillTop;
                 panel->cursorFill.vertex[1].y = panel->cursorFill.vertex[3].y = fillBottom;
                 panel->cursorFill.vertex[1].r = panel->cursorFill.vertex[2].r = panel->cursorFill.vertex[3].r = 32;
@@ -1647,7 +1647,7 @@ int MenuSelectWindow(WindowDX *window, void *arg) {
                     panel->cursorFill.vertex[3].b = 64;
                 panel->cursorFill.vertex[0].a = panel->cursorFill.vertex[1].a = 64;
                 panel->cursorFill.vertex[2].a = panel->cursorFill.vertex[3].a = 0;
-                endPrintExtFunc(window->style, END_PRINT_CMD_RIBBON, &panel->cursorFill);
+                x1_endPrintExtFunc(window->style, END_PRINT_CMD_RIBBON, &panel->cursorFill);
             }
 
             {
@@ -1665,14 +1665,14 @@ int MenuSelectWindow(WindowDX *window, void *arg) {
                 panel->divider.vertex[0].r = panel->divider.vertex[1].r = 160;
                 panel->divider.vertex[0].a = panel->divider.vertex[1].a = 128;
                 panel->divider.vertex[1].y = dividerBottom;
-                endPrintExtFunc(window->style, END_PRINT_CMD_LINE, &panel->divider);
+                x1_endPrintExtFunc(window->style, END_PRINT_CMD_LINE, &panel->divider);
             }
             if (panel->rows == 0) {
                 panel->message[0].x = (unsigned short)window->x + 19;
                 panel->message[0].draw_parameter = window->style + 6;
                 panel->message[0].text = panel->text;
                 panel->message[0].y = (unsigned short)window->y + 3;
-                eMessageMain(&panel->message[0]);
+                x1_eMessageMain(&panel->message[0]);
             } else {
                 entry = panel->commands;
                 if (entry == 0) {
@@ -1697,20 +1697,20 @@ int MenuSelectWindow(WindowDX *window, void *arg) {
                     }
                     panel->message[i].text = entry->name;
                     entry++;
-                    eMessageMain(&panel->message[i]);
+                    x1_eMessageMain(&panel->message[i]);
                     i++;
                 } while (i < 12);
             }
             panel->marker.x = (unsigned short)window->x + 3;
-            panel->marker.y = (unsigned short)window->y + panel->cursor * 24 + 7;
+            panel->marker.y = (unsigned short)window->y + panel->x1_cursor * 24 + 7;
             panel->marker.work = window->style + 3;
-            eCursolMain(&panel->marker);
+            x1_eCursolMain(&panel->marker);
             break;
         case 1:
         case 3: {
             int width;
 
-            width = xglFontGetStringWidth(panel->text);
+            width = x1_xglFontGetStringWidth(panel->text);
             {
                 int markerAvailable;
                 int markerInset;
@@ -1719,21 +1719,21 @@ int MenuSelectWindow(WindowDX *window, void *arg) {
                 markerAvailable = window->width - width;
                 markerInset = markerAvailable / 2;
                 panel->marker.x = markerInset + (unsigned short)window->x - 16;
-                panel->marker.y = (unsigned short)window->y + (panel->cursor * 24 + rowShift * 20) + 55;
+                panel->marker.y = (unsigned short)window->y + (panel->x1_cursor * 24 + rowShift * 20) + 55;
                 panel->marker.work = window->style + 2;
-                eCursolMain(&panel->marker);
+                x1_eCursolMain(&panel->marker);
             }
             panel->message[0].x = (unsigned short)window->x + (window->width - width) / 2;
             panel->message[0].y = (unsigned short)window->y + rowShift * 20 + 51;
             panel->message[0].draw_parameter = window->style + 2;
             panel->message[0].text = panel->text;
-            eMessageMain(&panel->message[0]);
-            width = xglFontGetStringWidth(panel->heading);
+            x1_eMessageMain(&panel->message[0]);
+            width = x1_xglFontGetStringWidth(panel->heading);
             panel->message[1].x = (unsigned short)window->x + (window->width - width) / 2;
             panel->message[1].y = (unsigned short)window->y + 3;
             panel->message[1].draw_parameter = window->style + 2;
             panel->message[1].text = panel->heading;
-            eMessageMain(&panel->message[1]);
+            x1_eMessageMain(&panel->message[1]);
             {
                 int top;
                 int color;
@@ -1756,7 +1756,7 @@ int MenuSelectWindow(WindowDX *window, void *arg) {
                 panel->headingLine.vertex[0].r = panel->headingLine.vertex[1].r = 160;
                 panel->headingLine.vertex[0].a = panel->headingLine.vertex[1].a = 128;
                 panel->headingLine.vertex[1].x = headingRight;
-                endPrintExtFunc(color, END_PRINT_CMD_LINE, &panel->headingLine);
+                x1_endPrintExtFunc(color, END_PRINT_CMD_LINE, &panel->headingLine);
             }
             break;
         }
@@ -1765,11 +1765,11 @@ int MenuSelectWindow(WindowDX *window, void *arg) {
     }
 }
 
-void MenuPasWindow(WindowDX *window, void *arg) {}
+void x1_MenuPasWindow(WindowDX *window, void *arg) {}
 
 /* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
  * same section. */
-const MenuFormationPositions menuFormationPositionTable = {
+const MenuFormationPositions x1_menuFormationPositionTable = {
     .vector = {{.x = -0.10000000149011612f, .y = 0.0f, .z = 0.21000000834465027f, .w = 1.0f},
                {.x = -0.10000000149011612f, .y = 0.0f, .z = 0.019999999552965164f, .w = 1.0f},
                {.x = -0.10000000149011612f, .y = 0.0f, .z = -0.17000000178813934f, .w = 1.0f},
@@ -1777,60 +1777,60 @@ const MenuFormationPositions menuFormationPositionTable = {
                {.x = 0.10000000149011612f, .y = 0.0f, .z = 0.019999999552965164f, .w = 1.0f},
                {.x = 0.10000000149011612f, .y = 0.0f, .z = -0.17000000178813934f, .w = 1.0f}}};
 
-const MenuLightingSources pointerLightingSources = {
+const MenuLightingSources x1_pointerLightingSources = {
     .value = {.ambient = {1.0f, 1.0f, 1.0f, 1.0f},
               .intensity = {{0.80000001192092896f, 0.80000001192092896f, 0.80000001192092896f, 1.0f},
                             {0.80000001192092896f, 0.80000001192092896f, 0.80000001192092896f, 1.0f},
                             {0.80000001192092896f, 0.80000001192092896f, 0.80000001192092896f, 1.0f}},
               .direction = {{1.0f, 1.0f, 0.5f, 1.0f}, {-1.0f, 1.0f, 0.0f, 1.0f}, {0.0f, 1.0f, -1.0f, 1.0f}}}};
 
-const float pointerScaleRate = 0.20000000298023224f;
+const float x1_pointerScaleRate = 0.20000000298023224f;
 
-const float menuBackModelFov = 0.078000001609325409f;
+const float x1_menuBackModelFov = 0.078000001609325409f;
 
-char topMenuEmptyText[8] = "";
+char x1_topMenuEmptyText[8] = "";
 
-const char topMenuUmnText[8] = "U.M.N.";
+const char x1_topMenuUmnText[8] = "U.M.N.";
 
-const char topMenuSkillsText[8] = "Skills";
+const char x1_topMenuSkillsText[8] = "Skills";
 
-const char topMenuEtherText[8] = "Ether";
+const char x1_topMenuEtherText[8] = "Ether";
 
-const char topMenuItemsText[8] = "Items";
+const char x1_topMenuItemsText[8] = "Items";
 
-char topMenuTitleText[8] = "Menu";
+char x1_topMenuTitleText[8] = "Menu";
 
 /* Text: \x01Money */
-const char topMenuMoneyText[8] = "\001Money";
+const char x1_topMenuMoneyText[8] = "\001Money";
 
 /* Text: \x01Time */
-const char topMenuTimeText[8] = "\001Time";
+const char x1_topMenuTimeText[8] = "\001Time";
 
-char topMenuDebugLabel[8] = "topmemu";
+char x1_topMenuDebugLabel[8] = "topmemu";
 
-MenuModelTransform *MenuVecMat = 0;
+MenuModelTransform *x1_MenuVecMat = 0;
 
-MenuTopStatusWin *TopStatusWin = 0;
+MenuTopStatusWin *x1_TopStatusWin = 0;
 
-MenuTopInfo *TopInfo = 0;
+MenuTopInfo *x1_TopInfo = 0;
 
-MenuTopMenuWin *TopMenuWin = 0;
+MenuTopMenuWin *x1_TopMenuWin = 0;
 
-MenuTopFaceEx *TopFaceExWin = 0;
+MenuTopFaceEx *x1_TopFaceExWin = 0;
 
-static const char *msg_1_0036C360[3] = {TopMenuReserveText, topMenuTimeText, topMenuMoneyText};
+static const char *msg_1_0036C360[3] = {x1_TopMenuReserveText, x1_topMenuTimeText, x1_topMenuMoneyText};
 
 static MenuTopCommandEntry command_0[11] = {
-    {.name = topMenuItemsText, .unmodeled_04 = 0, .locked = 0, .unmodeled_09 = {0, 0, 0}},
-    {.name = topMenuEtherText, .unmodeled_04 = 0, .locked = 0, .unmodeled_09 = {0, 0, 0}},
-    {.name = TopMenuTechAttacksText, .unmodeled_04 = 0, .locked = 0, .unmodeled_09 = {0, 0, 0}},
-    {.name = topMenuSkillsText, .unmodeled_04 = 0, .locked = 0, .unmodeled_09 = {0, 0, 0}},
-    {.name = TopMenuCharactersText, .unmodeled_04 = 0, .locked = 0, .unmodeled_09 = {0, 0, 0}},
-    {.name = TopMenuAgwsText, .unmodeled_04 = 0, .locked = 0, .unmodeled_09 = {0, 0, 0}},
-    {.name = TopMenuBattleFormationText, .unmodeled_04 = 0, .locked = 0, .unmodeled_09 = {0, 0, 0}},
-    {.name = topMenuUmnText, .unmodeled_04 = 0, .locked = 0, .unmodeled_09 = {0, 0, 0}},
-    {.name = TopMenuGameOptionsText, .unmodeled_04 = 0, .locked = 0, .unmodeled_09 = {0, 0, 0}},
-    {.name = topMenuEmptyText, .unmodeled_04 = 0, .locked = 0, .unmodeled_09 = {0, 0, 0}},
+    {.name = x1_topMenuItemsText, .unmodeled_04 = 0, .locked = 0, .unmodeled_09 = {0, 0, 0}},
+    {.name = x1_topMenuEtherText, .unmodeled_04 = 0, .locked = 0, .unmodeled_09 = {0, 0, 0}},
+    {.name = x1_TopMenuTechAttacksText, .unmodeled_04 = 0, .locked = 0, .unmodeled_09 = {0, 0, 0}},
+    {.name = x1_topMenuSkillsText, .unmodeled_04 = 0, .locked = 0, .unmodeled_09 = {0, 0, 0}},
+    {.name = x1_TopMenuCharactersText, .unmodeled_04 = 0, .locked = 0, .unmodeled_09 = {0, 0, 0}},
+    {.name = x1_TopMenuAgwsText, .unmodeled_04 = 0, .locked = 0, .unmodeled_09 = {0, 0, 0}},
+    {.name = x1_TopMenuBattleFormationText, .unmodeled_04 = 0, .locked = 0, .unmodeled_09 = {0, 0, 0}},
+    {.name = x1_topMenuUmnText, .unmodeled_04 = 0, .locked = 0, .unmodeled_09 = {0, 0, 0}},
+    {.name = x1_TopMenuGameOptionsText, .unmodeled_04 = 0, .locked = 0, .unmodeled_09 = {0, 0, 0}},
+    {.name = x1_topMenuEmptyText, .unmodeled_04 = 0, .locked = 0, .unmodeled_09 = {0, 0, 0}},
     {.name = 0, .unmodeled_04 = 0, .locked = 0, .unmodeled_09 = {0, 0, 0}}};
 
 static unsigned char MenuTopCommand[10] = {1, 2, 9, 10, 3, 4, 5, 6, 7, 12};

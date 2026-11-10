@@ -15,7 +15,7 @@
 
 /* The scene record contains a byte offset to its array of 4x4 matrices. */
 #define DRILL_SCENE_MATRIX(index)                                                                                      \
-    (((DrillMatrix *)((u8 *)GameLoopState.sceneRoot->block + GameLoopState.sceneRoot->block->matrixOffset))[index])
+    (((DrillMatrix *)((u8 *)x1_GameLoopState.sceneRoot->block + x1_GameLoopState.sceneRoot->block->matrixOffset))[index])
 
 #define DRILL_ACTOR_COUNT 64
 #define DRILL_ACTOR_HIDDEN 0x8 /* Actor.flags: inactive, skipped by hit checks */
@@ -325,71 +325,71 @@ typedef struct DrillMapUnitHitProbe {
     unsigned char unmodeled_9ec[0x84];
 } DrillMapUnitHitProbe;
 
-extern DrillMapUnit MapUnit[MAP_UNIT_COUNT];
-extern DrillPadLayout PadData;
-extern DrillItemBox ItemBoxTbl[];
-extern Actor actor[DRILL_ACTOR_COUNT];
-extern DrillEnemyWork enepc[DRILL_ENEMY_WORK_COUNT];
+extern DrillMapUnit x1_MapUnit[MAP_UNIT_COUNT];
+extern DrillPadLayout x1_PadData;
+extern DrillItemBox x1_ItemBoxTbl[];
+extern Actor x1_actor[DRILL_ACTOR_COUNT];
+extern DrillEnemyWork x1_enepc[DRILL_ENEMY_WORK_COUNT];
 
 /* Data records defined outside this file. */
-extern const char initDrillDebugFormat[];
+extern const char x1_initDrillDebugFormat[];
 
-extern const char rareItemPlacedFormat[];
-extern const char elapsedTimeText[];
-extern const char drillTimeoverMethodName[];
-extern const char timeRemainingText[];
-extern char drillTextControl[];
-extern char enemyBrokenMethodName[];
-extern const char drillPowerOffText[];
-extern const char drillStopText[];
-extern const char drillStandbyText[];
-extern const char drillStopMethodName[];
-extern const char setContainerFormat[];
-extern DrillGameLoopState GameLoopState;
-extern const char drillZMoveText[];
-extern const char drillZStandbyText[];
-extern const char drillXMoveText[];
-extern const char drillCrashFormat[];
-extern const char drillReturnText[];
-extern const char drillStandbyMethodName[];
-extern const char drillEndMethodName[];
-extern const char cameraControlText[16];
-int HitCheckContainerPosSize(Vector4 *position, int slot, float radius);
-int HitCheckEnemy(Vector4 *position, float radius);
-DrillCamera *xglStudioGetActiveCamera(void);
-void DrillHitCheck(Drill *drill);
-void DrillCalcCameraPos(DrillCamera *camera);
-void DrillResetCameraPos(Drill *drill, DrillCamera *camera);
-void DrillCameraControlFunc(Drill *drill, DrillCamera *camera);
-void *Unit_CreateUwamono(int identifier, int unit_id);
-void InitItemSymbol(void *item);
-void DrillClearContainer(void);
-void SetContainer(int count);
-void SetContainerItem(MapUnitRecordDrillView *unit, int value);
-void CreateUwamonoCommon(MapUnitRecordDrillView *unit);
-void MAP_updateUnitTrap(void);
-void SetContainerParam(MapUnitRecordDrillView *unit);
-int CalcPosContainer(MapUnitRecordDrillView *unit);
-void DrillPowerOffFunc(Drill *drill);
-void DrillStandbyFunc(Drill *drill);
-void DrillZMoveFunc(Drill *drill);
-void DrillZStopFunc(Drill *drill);
-void DrillXMoveFunc(Drill *drill);
-void DrillCrashFunc(Drill *drill);
-void DrillReturnFunc(Drill *drill);
-void MAP_updateUnitDrill(Drill *drill);
-void DrillResetFlag(Drill *drill);
-void GetPartsPos(Drill *drill);
+extern const char x1_rareItemPlacedFormat[];
+extern const char x1_elapsedTimeText[];
+extern const char x1_drillTimeoverMethodName[];
+extern const char x1_timeRemainingText[];
+extern char x1_drillTextControl[];
+extern char x1_enemyBrokenMethodName[];
+extern const char x1_drillPowerOffText[];
+extern const char x1_drillStopText[];
+extern const char x1_drillStandbyText[];
+extern const char x1_drillStopMethodName[];
+extern const char x1_setContainerFormat[];
+extern DrillGameLoopState x1_GameLoopState;
+extern const char x1_drillZMoveText[];
+extern const char x1_drillZStandbyText[];
+extern const char x1_drillXMoveText[];
+extern const char x1_drillCrashFormat[];
+extern const char x1_drillReturnText[];
+extern const char x1_drillStandbyMethodName[];
+extern const char x1_drillEndMethodName[];
+extern const char x1_cameraControlText[16];
+int x1_HitCheckContainerPosSize(Vector4 *position, int slot, float radius);
+int x1_HitCheckEnemy(Vector4 *position, float radius);
+DrillCamera *x1_xglStudioGetActiveCamera(void);
+void x1_DrillHitCheck(Drill *drill);
+void x1_DrillCalcCameraPos(DrillCamera *camera);
+void x1_DrillResetCameraPos(Drill *drill, DrillCamera *camera);
+void x1_DrillCameraControlFunc(Drill *drill, DrillCamera *camera);
+void *x1_Unit_CreateUwamono(int identifier, int unit_id);
+void x1_InitItemSymbol(void *item);
+void x1_DrillClearContainer(void);
+void x1_SetContainer(int count);
+void x1_SetContainerItem(MapUnitRecordDrillView *unit, int value);
+void x1_CreateUwamonoCommon(MapUnitRecordDrillView *unit);
+void x1_MAP_updateUnitTrap(void);
+void x1_SetContainerParam(MapUnitRecordDrillView *unit);
+int x1_CalcPosContainer(MapUnitRecordDrillView *unit);
+void x1_DrillPowerOffFunc(Drill *drill);
+void x1_DrillStandbyFunc(Drill *drill);
+void x1_DrillZMoveFunc(Drill *drill);
+void x1_DrillZStopFunc(Drill *drill);
+void x1_DrillXMoveFunc(Drill *drill);
+void x1_DrillCrashFunc(Drill *drill);
+void x1_DrillReturnFunc(Drill *drill);
+void x1_MAP_updateUnitDrill(Drill *drill);
+void x1_DrillResetFlag(Drill *drill);
+void x1_GetPartsPos(Drill *drill);
 int printf(const char *format, ...);
-int HexToStr(int value, char *text);
-void xglFontPrintDirectOT(int ot, const char *text);
-void Enemy_Command_Freeze(Actor *target, int frozen);
-void CallMethod_I(const char *method, int argument);
-int CreateContainer(int, int);
-extern void CallMethod(const char *method);
-int HitCheckMapUnitPosAt(DrillMapUnitHitProbe *probe, DrillMapUnit *unit);
+int x1_HexToStr(int value, char *text);
+void x1_xglFontPrintDirectOT(int ot, const char *text);
+void x1_Enemy_Command_Freeze(Actor *target, int frozen);
+void x1_CallMethod_I(const char *method, int argument);
+int x1_CreateContainer(int, int);
+extern void x1_CallMethod(const char *method);
+int x1_HitCheckMapUnitPosAt(DrillMapUnitHitProbe *probe, DrillMapUnit *unit);
 
-DrillContainerDef container[31] = {
+DrillContainerDef x1_container[31] = {
     {.type = 1,
      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
      .size = {.x = 0.15000000596046448f, .y = 1.0f, .z = 0.15000000596046448f, .w = 0.0f},
@@ -521,27 +521,27 @@ static int *pDrillFlag;
  * Initializes the drill: resets its phase and timers, rebuilds the containers when
  * requested, and creates its three effects.
  */
-void InitDrill(Drill *drill) {
+void x1_InitDrill(Drill *drill) {
     DrillSave *save = &drill->save;
     SchedulerState *effect;
 
-    printf(initDrillDebugFormat, save->partIndexA, save->partIndexB, drill->serial);
-    GetPartsPos(drill);
+    printf(x1_initDrillDebugFormat, save->partIndexA, save->partIndexB, drill->serial);
+    x1_GetPartsPos(drill);
     save->runState = 0;
     drill->phase = DRILL_PHASE_POWER_OFF;
-    drill->update = MAP_updateUnitDrill;
+    drill->update = x1_MAP_updateUnitDrill;
     drill->crashTimer = 0;
     drill->bounceCount = 0;
     pDrillFlag = &save->flags;
     if (save->containerSetup != 0) {
-        DrillResetFlag(drill);
-        SetContainer(save->containerCount);
+        x1_DrillResetFlag(drill);
+        x1_SetContainer(save->containerCount);
     }
-    save->initialCameraAngle = xglStudioGetActiveCamera()->angles.baseAngle;
+    save->initialCameraAngle = x1_xglStudioGetActiveCamera()->angles.baseAngle;
 
-    effect = sefCreateEffectCf(1662, 0, 0);
+    effect = x1_sefCreateEffectCf(1662, 0, 0);
     if (effect == 0) {
-        effect = sefCreateEffectCf(1539, 0, 0);
+        effect = x1_sefCreateEffectCf(1539, 0, 0);
     }
     drill->effect3 = effect;
     effect->position.x = -3.2f;
@@ -549,9 +549,9 @@ void InitDrill(Drill *drill) {
     effect->position.z = DRILL_HOME_Z;
     effect->display = 0;
 
-    effect = sefCreateEffectCf(1661, 0, 0);
+    effect = x1_sefCreateEffectCf(1661, 0, 0);
     if (effect == 0) {
-        effect = sefCreateEffectCf(1539, 0, 0);
+        effect = x1_sefCreateEffectCf(1539, 0, 0);
     }
     drill->effect2 = effect;
     effect->position.z = DRILL_HOME_Z;
@@ -559,27 +559,27 @@ void InitDrill(Drill *drill) {
     effect->position.y = 6.23f;
     effect->display = 0;
 
-    effect = sefCreateEffectCf(1581, 0, 0);
+    effect = x1_sefCreateEffectCf(1581, 0, 0);
     save->effect1 = effect;
     effect->display = 0;
-    DrillResetFlag(drill);
+    x1_DrillResetFlag(drill);
 }
 
 /*
  * Places count containers. A container whose random id cannot be placed is retried
  * with one of the first four ids.
  */
-void SetContainer(int count) {
-    printf(setContainerFormat);
-    DrillClearContainer();
+void x1_SetContainer(int count) {
+    printf(x1_setContainerFormat);
+    x1_DrillClearContainer();
     if (count > 0) {
         do {
-            if (CreateContainer(-1, (xglSRand() % DRILL_CONTAINER_COUNT_UNSIGNED) + DRILL_CONTAINER_FIRST) == 0) {
-                switch (xglSRand() & 3) {
-                case 0: CreateContainer(-1, DRILL_CONTAINER_FIRST); break;
-                case 1: CreateContainer(-1, DRILL_CONTAINER_FIRST + 1); break;
-                case 2: CreateContainer(-1, DRILL_CONTAINER_FIRST + 2); break;
-                case 3: CreateContainer(-1, DRILL_CONTAINER_FIRST + 3); break;
+            if (x1_CreateContainer(-1, (x1_xglSRand() % DRILL_CONTAINER_COUNT_UNSIGNED) + DRILL_CONTAINER_FIRST) == 0) {
+                switch (x1_xglSRand() & 3) {
+                case 0: x1_CreateContainer(-1, DRILL_CONTAINER_FIRST); break;
+                case 1: x1_CreateContainer(-1, DRILL_CONTAINER_FIRST + 1); break;
+                case 2: x1_CreateContainer(-1, DRILL_CONTAINER_FIRST + 2); break;
+                case 3: x1_CreateContainer(-1, DRILL_CONTAINER_FIRST + 3); break;
                 }
             }
         } while (--count != 0);
@@ -591,7 +591,7 @@ void SetContainer(int count) {
  * rare roll succeeds and one is still unplaced, otherwise an item chosen by weight
  * from the container's item box. Returns the unit, or 0 when no position is found.
  */
-int CreateContainer(int identifier, int unit_id) {
+int x1_CreateContainer(int identifier, int unit_id) {
     MapUnitRecordDrillView *unit;
     DrillItemBox *table;
     u16 roll;
@@ -602,20 +602,20 @@ int CreateContainer(int identifier, int unit_id) {
     int pick;
     int item;
 
-    unit = Unit_CreateUwamono(identifier, unit_id);
+    unit = x1_Unit_CreateUwamono(identifier, unit_id);
     if (unit == 0) {
         return 0;
     }
     unit->serial = unit_id;
-    SetContainerParam(unit);
-    if (CalcPosContainer(unit) == 0) {
+    x1_SetContainerParam(unit);
+    if (x1_CalcPosContainer(unit) == 0) {
         unit->update = 0;
         unit->serial = -1;
         return 0;
     }
-    if ((u16)(unit->serial - DRILL_RARE_CONTAINER_FIRST) < DRILL_RARE_CONTAINER_COUNT && (xglSRand() & 0xF) == 0) {
+    if ((u16)(unit->serial - DRILL_RARE_CONTAINER_FIRST) < DRILL_RARE_CONTAINER_COUNT && (x1_xglSRand() & 0xF) == 0) {
         tries = 0;
-        slot = xglSRand() % 5U;
+        slot = x1_xglSRand() % 5U;
         do {
             pick = (slot + tries) % DRILL_RARE_ITEM_COUNT;
             tries++;
@@ -623,37 +623,37 @@ int CreateContainer(int identifier, int unit_id) {
             if (!(*pDrillFlag & (DRILL_FLAG_RARE_PLACED_FIRST << pick))) {
                 *pDrillFlag |= DRILL_FLAG_RARE_PLACED_FIRST << pick;
                 item = pick + DRILL_RARE_ITEM_FIRST;
-                if (xglFlagsGet1(pick + DRILL_RARE_ITEM_FLAG_FIRST) == 0) {
-                    SetContainerItem(unit, item);
-                    printf(rareItemPlacedFormat, item);
+                if (x1_xglFlagsGet1(pick + DRILL_RARE_ITEM_FLAG_FIRST) == 0) {
+                    x1_SetContainerItem(unit, item);
+                    printf(x1_rareItemPlacedFormat, item);
                     return (int)unit;
                 }
             }
         } while (tries < DRILL_RARE_ITEM_COUNT);
     }
-    table = ItemBoxTbl;
+    table = x1_ItemBoxTbl;
     base = unit->serial - DRILL_CONTAINER_FIRST;
-    base = container[base].model.itemBase;
+    base = x1_container[base].model.itemBase;
     weight = table[base].weight;
-    roll = xglSRand() % 100U;
+    roll = x1_xglSRand() % 100U;
     if (roll < weight) {
-        SetContainerItem(unit, base);
+        x1_SetContainerItem(unit, base);
     } else {
         base++;
         weight += table[base].weight;
         if (roll < weight) {
-            SetContainerItem(unit, base);
+            x1_SetContainerItem(unit, base);
         }
     }
     return (int)unit;
 }
 
 /* Clears the update hook and serial of the container units and of the hidden units. */
-void DrillClearContainer(void) {
+void x1_DrillClearContainer(void) {
     int i;
 
     for (i = 0; i < MAP_UNIT_COUNT; i++) {
-        DrillMapUnit *unit = &MapUnit[i];
+        DrillMapUnit *unit = &x1_MapUnit[i];
 
         if ((u16)(unit->serial - DRILL_CONTAINER_FIRST) < DRILL_CONTAINER_COUNT) {
             unit->serial = -1;
@@ -667,7 +667,7 @@ void DrillClearContainer(void) {
 }
 
 /* Sets the container's type, model, size and update hook from its serial's table entry. */
-void SetContainerParam(MapUnitRecordDrillView *unit) {
+void x1_SetContainerParam(MapUnitRecordDrillView *unit) {
     DrillContainerInfo *info = &unit->info;
     int index;
 
@@ -677,14 +677,14 @@ void SetContainerParam(MapUnitRecordDrillView *unit) {
     }
     info->active = 1;
     index = unit->serial - DRILL_CONTAINER_FIRST;
-    info->containerType = container[index].type;
-    info->hitMode = container[index].model.hitMode;
-    unit->size = container[index].size;
+    info->containerType = x1_container[index].type;
+    info->hitMode = x1_container[index].model.hitMode;
+    unit->size = x1_container[index].size;
     if (info->modelId == -1) {
-        info->modelId = container[index].model.modelId;
+        info->modelId = x1_container[index].model.modelId;
     }
-    CreateUwamonoCommon(unit);
-    unit->update = MAP_updateUnitTrap;
+    x1_CreateUwamonoCommon(unit);
+    unit->update = x1_MAP_updateUnitTrap;
     unit->matrixRef = unit->matrix;
     if (info->containerSerial == -1) {
         info->containerSerial = unit->serial;
@@ -692,18 +692,18 @@ void SetContainerParam(MapUnitRecordDrillView *unit) {
 }
 
 /* Creates a special item unit that holds value, and hides the container. */
-void SetContainerItem(MapUnitRecordDrillView *container, int value) {
+void x1_SetContainerItem(MapUnitRecordDrillView *x1_container, int value) {
     DrillItemUnit *item;
 
-    item = Unit_CreateUwamono(-1, UWAMONO_ID_SPECIAL_FIRST);
+    item = x1_Unit_CreateUwamono(-1, UWAMONO_ID_SPECIAL_FIRST);
     if (item != 0) {
         DrillItemInfo *info = &item->info;
 
         info->value = value;
         info->state = 5;
-        InitItemSymbol(item);
-        container->info.spawnedItemKind = item->itemKind;
-        SetHideObject(container);
+        x1_InitItemSymbol(item);
+        x1_container->info.spawnedItemKind = item->itemKind;
+        x1_SetHideObject(x1_container);
     }
 }
 
@@ -712,7 +712,7 @@ void SetContainerItem(MapUnitRecordDrillView *container, int value) {
  * stacking it on top of a unit when needed. Returns 1 when a free spot is found,
  * otherwise 0.
  */
-int CalcPosContainer(MapUnitRecordDrillView *unit) {
+int x1_CalcPosContainer(MapUnitRecordDrillView *unit) {
     DrillContainerInfo *info = &unit->info;
     float radius;
     float distance;
@@ -721,39 +721,39 @@ int CalcPosContainer(MapUnitRecordDrillView *unit) {
 
     tries = 0;
     unit->rotationX = 0.0f;
-    unit->rotationY = xglFRand();
+    unit->rotationY = x1_xglFRand();
     unit->rotationZ = 0.0f;
     do {
         unit->position.x = -1.5f;
         unit->position.y = 0.01f;
         unit->position.z = -23.3f;
-        unit->position.x += (xglSRand() % 500U) / 100.0f;
-        unit->position.z += (xglSRand() % 1100U) / 100.0f;
-        xglMatrixStackUnit();
-        xglMatrixStackTrans(&unit->position.x);
-        xglMatrixStackRotX(unit->rotationX);
-        xglMatrixStackRotY(unit->rotationY);
-        xglMatrixStackRotZ(unit->rotationZ);
-        xglMatrixStackSave(unit->matrix);
+        unit->position.x += (x1_xglSRand() % 500U) / 100.0f;
+        unit->position.z += (x1_xglSRand() % 1100U) / 100.0f;
+        x1_xglMatrixStackUnit();
+        x1_xglMatrixStackTrans(&unit->position.x);
+        x1_xglMatrixStackRotX(unit->rotationX);
+        x1_xglMatrixStackRotY(unit->rotationY);
+        x1_xglMatrixStackRotZ(unit->rotationZ);
+        x1_xglMatrixStackSave(unit->matrix);
         radius = unit->size.x;
         if (info->containerType == 2) {
             radius *= 1.5f;
         }
-        hit = HitCheckContainerPosSize(&unit->position, unit->slot, radius);
+        hit = x1_HitCheckContainerPosSize(&unit->position, unit->slot, radius);
         if (hit == -1) {
             return 1;
         }
-        distance = CheckDist2D(&unit->position, &MapUnit[hit].position);
-        if (distance < MapUnit[hit].size[0] - radius) {
-            unit->position.y = MapUnit[hit].position.y + MapUnit[hit].size[1];
-            hit = HitCheckContainerPosSize(&unit->position, unit->slot, radius);
+        distance = x1_CheckDist2D(&unit->position, &x1_MapUnit[hit].position);
+        if (distance < x1_MapUnit[hit].size[0] - radius) {
+            unit->position.y = x1_MapUnit[hit].position.y + x1_MapUnit[hit].size[1];
+            hit = x1_HitCheckContainerPosSize(&unit->position, unit->slot, radius);
             if (hit == -1) {
                 return 1;
             }
-            distance = CheckDist2D(&unit->position, &MapUnit[hit].position);
-            if (distance < MapUnit[hit].size[0] - radius) {
-                unit->position.y = MapUnit[hit].position.y + MapUnit[hit].size[1];
-                if (HitCheckContainerPosSize(&unit->position, unit->slot, radius) == -1) {
+            distance = x1_CheckDist2D(&unit->position, &x1_MapUnit[hit].position);
+            if (distance < x1_MapUnit[hit].size[0] - radius) {
+                unit->position.y = x1_MapUnit[hit].position.y + x1_MapUnit[hit].size[1];
+                if (x1_HitCheckContainerPosSize(&unit->position, unit->slot, radius) == -1) {
                     return 1;
                 }
             }
@@ -767,7 +767,7 @@ int CalcPosContainer(MapUnitRecordDrillView *unit) {
  * Per-frame update of the drill: runs the handler of its current phase, draws the
  * timer, copies its position into the part matrices and handles the game's requests.
  */
-void MAP_updateUnitDrill(Drill *drill) {
+void x1_MAP_updateUnitDrill(Drill *drill) {
     DrillSave *save = &drill->save;
     DrillMatrix *matrix;
     DrillMatrix *part;
@@ -778,13 +778,13 @@ void MAP_updateUnitDrill(Drill *drill) {
     int length;
 
     switch (drill->phase) {
-    case DRILL_PHASE_POWER_OFF: DrillPowerOffFunc(drill); break;
-    case DRILL_PHASE_STANDBY: DrillStandbyFunc(drill); break;
-    case DRILL_PHASE_Z_MOVE: DrillZMoveFunc(drill); break;
-    case DRILL_PHASE_Z_STOP: DrillZStopFunc(drill); break;
-    case DRILL_PHASE_X_MOVE: DrillXMoveFunc(drill); break;
-    case DRILL_PHASE_CRASH: DrillCrashFunc(drill); break;
-    case DRILL_PHASE_RETURN: DrillReturnFunc(drill); break;
+    case DRILL_PHASE_POWER_OFF: x1_DrillPowerOffFunc(drill); break;
+    case DRILL_PHASE_STANDBY: x1_DrillStandbyFunc(drill); break;
+    case DRILL_PHASE_Z_MOVE: x1_DrillZMoveFunc(drill); break;
+    case DRILL_PHASE_Z_STOP: x1_DrillZStopFunc(drill); break;
+    case DRILL_PHASE_X_MOVE: x1_DrillXMoveFunc(drill); break;
+    case DRILL_PHASE_CRASH: x1_DrillCrashFunc(drill); break;
+    case DRILL_PHASE_RETURN: x1_DrillReturnFunc(drill); break;
     }
 
     /* Draws the timer while the drill is active: elapsed time when counting up, otherwise time left. */
@@ -795,16 +795,16 @@ void MAP_updateUnitDrill(Drill *drill) {
             if ((flags & DRILL_FLAG_COUNT_UP) != 0) {
                 seconds = (int)((float)save->frameCount / DRILL_FRAMES_PER_SECOND);
                 seconds = seconds < DRILL_TIME_DISPLAY_LIMIT ? seconds : DRILL_TIME_DISPLAY_LIMIT - 1;
-                length = HexToStr(seconds, text);
-                xglFontPrint(336, 24, DRILL_TEXT_OT, elapsedTimeText);
-                xglFontPrint(472 - length * 10, 24, DRILL_TEXT_OT, text);
-                xglFontPrintDirectOT(DRILL_TEXT_OT, drillTextControl);
+                length = x1_HexToStr(seconds, text);
+                x1_xglFontPrint(336, 24, DRILL_TEXT_OT, x1_elapsedTimeText);
+                x1_xglFontPrint(472 - length * 10, 24, DRILL_TEXT_OT, text);
+                x1_xglFontPrintDirectOT(DRILL_TEXT_OT, x1_drillTextControl);
             } else {
                 seconds = (int)((float)(save->frameLimit - save->frameCount) / DRILL_FRAMES_PER_SECOND);
                 seconds = seconds < DRILL_TIME_DISPLAY_LIMIT ? seconds : DRILL_TIME_DISPLAY_LIMIT - 1;
                 if (seconds <= 0) {
                     if (!(flags & DRILL_FLAG_TIME_OVER)) {
-                        CallMethod(drillTimeoverMethodName);
+                        x1_CallMethod(x1_drillTimeoverMethodName);
                         save->flags |= DRILL_FLAG_TIME_OVER;
                         if (drill->phase != DRILL_PHASE_CRASH) {
                             SchedulerState *effect;
@@ -818,10 +818,10 @@ void MAP_updateUnitDrill(Drill *drill) {
                     }
                     seconds = 0;
                 }
-                length = HexToStr(seconds, text);
-                xglFontPrint(328, 24, DRILL_TEXT_OT, timeRemainingText);
-                xglFontPrint(480 - length * 10, 24, DRILL_TEXT_OT, text);
-                xglFontPrintDirectOT(DRILL_TEXT_OT, drillTextControl);
+                length = x1_HexToStr(seconds, text);
+                x1_xglFontPrint(328, 24, DRILL_TEXT_OT, x1_timeRemainingText);
+                x1_xglFontPrint(480 - length * 10, 24, DRILL_TEXT_OT, text);
+                x1_xglFontPrintDirectOT(DRILL_TEXT_OT, x1_drillTextControl);
             }
         }
         if (save->command != DRILL_COMMAND_STOP) {
@@ -851,17 +851,17 @@ void MAP_updateUnitDrill(Drill *drill) {
 
     /* Handles the game's requests: clear the containers, reset the run, or end the run. */
     if (save->clearRequest != 0) {
-        DrillClearContainer();
+        x1_DrillClearContainer();
         save->clearRequest = 0;
     } else if (save->resetRequest != 0) {
-        DrillResetFlag(drill);
-        SetContainer(save->containerCount);
+        x1_DrillResetFlag(drill);
+        x1_SetContainer(save->containerCount);
         save->resetRequest = 0;
     } else if (save->command == DRILL_COMMAND_END) {
-        camera = xglStudioGetActiveCamera();
-        GameLoopState.flags |= DRILL_GAME_ENDED;
+        camera = x1_xglStudioGetActiveCamera();
+        x1_GameLoopState.flags |= DRILL_GAME_ENDED;
         camera->state = 4;
-        GameLoopState.flags &= ~DRILL_GAME_RUNNING;
+        x1_GameLoopState.flags &= ~DRILL_GAME_RUNNING;
         drill->phase = DRILL_PHASE_POWER_OFF;
         save->hit = 0;
         save->command = 0;
@@ -869,15 +869,15 @@ void MAP_updateUnitDrill(Drill *drill) {
 }
 
 /* Parks the drill at its home position and resets the run state. A set hit flag starts a new run. */
-void DrillPowerOffFunc(Drill *drill) {
+void x1_DrillPowerOffFunc(Drill *drill) {
     DrillSave *save = &drill->save;
-    Actor *actor = GameLoopState.playerActor;
+    Actor *x1_actor = x1_GameLoopState.playerActor;
     DrillCamera *camera;
     float initialAngle;
     SchedulerState *effect;
     signed char hit;
 
-    xglFontDebugPrintf(8, 16, drillPowerOffText);
+    x1_xglFontDebugPrintf(8, 16, x1_drillPowerOffText);
     drill->position.x = DRILL_HOME_X;
     drill->position.y = DRILL_HOME_Y;
     drill->position.z = DRILL_HOME_Z;
@@ -885,21 +885,21 @@ void DrillPowerOffFunc(Drill *drill) {
     save->startState = 0;
     save->hitCount = 0;
     save->command = 0;
-    camera = xglStudioGetActiveCamera();
+    camera = x1_xglStudioGetActiveCamera();
     initialAngle = save->initialCameraAngle;
     save->cameraPreset = 0;
     camera->angles.baseAngle = initialAngle;
-    xglSoundEffectStopID(DRILL_SE_Z_MOVE, 0);
-    xglSoundEffectStopID(DRILL_SE_X_MOVE, 0);
+    x1_xglSoundEffectStopID(DRILL_SE_Z_MOVE, 0);
+    x1_xglSoundEffectStopID(DRILL_SE_X_MOVE, 0);
     hit = save->hit;
     if (hit == 1) {
         drill->phase = hit;
-        GameLoopState.flags |= DRILL_GAME_RUNNING;
-        ACT_setMotion2(actor, 0, 9);
-        DrillResetCameraPos(drill, camera);
+        x1_GameLoopState.flags |= DRILL_GAME_RUNNING;
+        x1_ACT_setMotion2(x1_actor, 0, 9);
+        x1_DrillResetCameraPos(drill, camera);
         save->returnCount = hit;
         save->frameCount = 0;
-        GameLoopState.flags &= ~DRILL_GAME_ENDED;
+        x1_GameLoopState.flags &= ~DRILL_GAME_ENDED;
         save->flags &= ~DRILL_FLAG_TIME_OVER;
     }
     effect = drill->effect2;
@@ -912,34 +912,34 @@ void DrillPowerOffFunc(Drill *drill) {
  * Waits for input: the pad moves the camera and cycles its presets, square starts
  * the Z move and cross requests a stop when enough time is left.
  */
-void DrillStandbyFunc(Drill *drill) {
+void x1_DrillStandbyFunc(Drill *drill) {
     DrillSave *save = &drill->save;
-    DrillCamera *camera = xglStudioGetActiveCamera();
+    DrillCamera *camera = x1_xglStudioGetActiveCamera();
 
     if (save->command == DRILL_COMMAND_STOP) {
         save->cameraPreset = 1;
-        xglFontDebugPrintf(8, 16, drillStopText);
-        DrillResetCameraPos(drill, camera);
+        x1_xglFontDebugPrintf(8, 16, x1_drillStopText);
+        x1_DrillResetCameraPos(drill, camera);
         return;
     } else if (save->command == DRILL_COMMAND_END) {
-        GameLoopState.flags |= DRILL_GAME_ENDED;
+        x1_GameLoopState.flags |= DRILL_GAME_ENDED;
         camera->state = 4;
-        GameLoopState.flags &= ~DRILL_GAME_RUNNING;
+        x1_GameLoopState.flags &= ~DRILL_GAME_RUNNING;
         drill->phase = DRILL_PHASE_POWER_OFF;
         save->hit = 0;
         save->command = 0;
     } else {
-        xglFontDebugPrintf(8, 16, drillStandbyText);
+        x1_xglFontDebugPrintf(8, 16, x1_drillStandbyText);
         if (save->flags >= 0) {
-            DrillCameraControlFunc(drill, camera);
+            x1_DrillCameraControlFunc(drill, camera);
             drill->crashTimer = 0;
             drill->bounceCount = 0;
-            if ((PadData.half_2a & PAD_R2) != 0) {
-                DrillResetCameraPos(drill, camera);
+            if ((x1_PadData.half_2a & PAD_R2) != 0) {
+                x1_DrillResetCameraPos(drill, camera);
                 save->cameraPreset++;
                 save->cameraPreset %= DRILL_CAMERA_PRESET_COUNT;
             }
-            if ((PadData.half_2a & PAD_SQUARE) != 0) {
+            if ((x1_PadData.half_2a & PAD_SQUARE) != 0) {
                 camera->angles.shakeVelocityX = 0.0f;
                 camera->angles.shakeVelocityY = 0.0f;
                 camera->angles.shakeVelocityZ = 0.0f;
@@ -947,51 +947,51 @@ void DrillStandbyFunc(Drill *drill) {
                 camera->angles.shakeOffsetY = 0.0f;
                 camera->angles.shakeOffsetZ = 0.0f;
                 drill->phase = DRILL_PHASE_Z_MOVE;
-                xglSoundEffectNormalID(DRILL_SE_Z_MOVE, 0);
+                x1_xglSoundEffectNormalID(DRILL_SE_Z_MOVE, 0);
                 return;
             }
-            if ((PadData.half_2a & PAD_CROSS) != 0 &&
+            if ((x1_PadData.half_2a & PAD_CROSS) != 0 &&
                 ((save->flags & DRILL_FLAG_TIMER_SHOWN) == 0 ||
                  save->frameLimit - save->frameCount >= DRILL_STOP_MIN_FRAMES) &&
                 save->command != DRILL_COMMAND_END) {
                 save->command = DRILL_COMMAND_STOP;
-                CallMethod(drillStopMethodName);
+                x1_CallMethod(x1_drillStopMethodName);
             }
         }
     }
 }
 
 /* Moves the drill back along Z while square is held, up to the Z limit, then stops it. */
-void DrillZMoveFunc(Drill *drill) {
+void x1_DrillZMoveFunc(Drill *drill) {
     DrillSave *save = &drill->save;
     SchedulerState *effect;
 
-    xglFontDebugPrintf(8, 16, drillZMoveText);
-    Vibration_Set_Strong(128, 128, 2);
+    x1_xglFontDebugPrintf(8, 16, x1_drillZMoveText);
+    x1_Vibration_Set_Strong(128, 128, 2);
     save->cameraPreset = 1;
 
-    if ((PadData.half_28 & PAD_SQUARE) != 0) {
+    if ((x1_PadData.half_28 & PAD_SQUARE) != 0) {
         drill->position.z -= save->zSpeed;
     } else {
         drill->phase = DRILL_PHASE_Z_STOP;
-        xglSoundEffectStopID(DRILL_SE_Z_MOVE, 0);
-        xglSoundEffectNormalID(DRILL_SE_Z_STOP, 0);
+        x1_xglSoundEffectStopID(DRILL_SE_Z_MOVE, 0);
+        x1_xglSoundEffectNormalID(DRILL_SE_Z_STOP, 0);
     }
 
     if (drill->position.z < DRILL_Z_LIMIT) {
         drill->position.z = DRILL_Z_LIMIT;
         drill->phase = DRILL_PHASE_Z_STOP;
-        xglSoundEffectStopID(DRILL_SE_Z_MOVE, 0);
-        xglSoundEffectNormalID(DRILL_SE_Z_STOP, 0);
+        x1_xglSoundEffectStopID(DRILL_SE_Z_MOVE, 0);
+        x1_xglSoundEffectNormalID(DRILL_SE_Z_STOP, 0);
     }
 
     effect = drill->effect2;
-    sefRewindEffectCf(effect);
+    x1_sefRewindEffectCf(effect);
     effect->display = 1;
     effect->position.z = drill->position.z;
 
     effect = save->effect1;
-    sefRewindEffectCf(effect);
+    x1_sefRewindEffectCf(effect);
     effect->display = 1;
     effect->position.x = -4.0f;
     effect->position.y = 1.5f;
@@ -999,22 +999,22 @@ void DrillZMoveFunc(Drill *drill) {
 }
 
 /* Lets the camera be adjusted while the drill is stopped on Z. Square starts the X move. */
-void DrillZStopFunc(Drill *drill) {
+void x1_DrillZStopFunc(Drill *drill) {
     DrillSave *save = &drill->save;
     DrillCamera *camera;
     SchedulerState *effect;
 
-    xglFontDebugPrintf(8, 16, drillZStandbyText);
-    camera = xglStudioGetActiveCamera();
-    DrillCameraControlFunc(drill, camera);
+    x1_xglFontDebugPrintf(8, 16, x1_drillZStandbyText);
+    camera = x1_xglStudioGetActiveCamera();
+    x1_DrillCameraControlFunc(drill, camera);
 
-    if ((PadData.half_2a & PAD_R2) != 0) {
-        DrillResetCameraPos(drill, camera);
+    if ((x1_PadData.half_2a & PAD_R2) != 0) {
+        x1_DrillResetCameraPos(drill, camera);
         save->cameraPreset++;
         save->cameraPreset %= DRILL_CAMERA_PRESET_COUNT;
     }
 
-    if ((PadData.half_2a & PAD_SQUARE) != 0) {
+    if ((x1_PadData.half_2a & PAD_SQUARE) != 0) {
         camera->angles.shakeVelocityX = 0.0f;
         camera->angles.shakeVelocityY = 0.0f;
         camera->angles.shakeVelocityZ = 0.0f;
@@ -1023,7 +1023,7 @@ void DrillZStopFunc(Drill *drill) {
         camera->angles.shakeOffsetZ = 0.0f;
         camera->state = 0;
         drill->phase = DRILL_PHASE_X_MOVE;
-        xglSoundEffectNormalID(DRILL_SE_X_MOVE, 0);
+        x1_xglSoundEffectNormalID(DRILL_SE_X_MOVE, 0);
     }
 
     effect = drill->effect2;
@@ -1036,36 +1036,36 @@ void DrillZStopFunc(Drill *drill) {
  * Moves the drill along X while square is held or it is left of -1.9. Otherwise,
  * and at the far X limit, it starts the crash.
  */
-void DrillXMoveFunc(Drill *drill) {
+void x1_DrillXMoveFunc(Drill *drill) {
     DrillSave *save = &drill->save;
     DrillCamera *camera;
     SchedulerState *effect;
 
-    camera = xglStudioGetActiveCamera();
-    xglFontDebugPrintf(8, 16, drillXMoveText);
-    Vibration_Set_Strong(128, 128, 2);
+    camera = x1_xglStudioGetActiveCamera();
+    x1_xglFontDebugPrintf(8, 16, x1_drillXMoveText);
+    x1_Vibration_Set_Strong(128, 128, 2);
 
-    if ((PadData.half_28 & PAD_SQUARE) != 0) {
+    if ((x1_PadData.half_28 & PAD_SQUARE) != 0) {
         drill->position.x += save->xSpeed;
     } else if (drill->position.x < -1.9000001f) {
         drill->position.x += save->xSpeed;
     } else {
         drill->phase = DRILL_PHASE_CRASH;
 
-        effect = sefCreateEffectCf(1594, 0, 0);
+        effect = x1_sefCreateEffectCf(1594, 0, 0);
         effect->position = drill->position;
         effect->flags &= ~0x10;
         effect->position.y = 0.0f;
 
-        effect = sefCreateEffectCf(1657, 0, 0);
+        effect = x1_sefCreateEffectCf(1657, 0, 0);
         effect->flags &= ~0x400;
         effect->casterUnit = (MapUnitRecord *)drill;
 
         drill->cameraYaw = camera->angles.yaw;
         drill->cameraPitch = camera->angles.pitch;
 
-        xglSoundEffectStopID(DRILL_SE_X_MOVE, 0);
-        xglSoundEffectNormalID(DRILL_SE_CRASH, 0);
+        x1_xglSoundEffectStopID(DRILL_SE_X_MOVE, 0);
+        x1_xglSoundEffectNormalID(DRILL_SE_CRASH, 0);
         return;
     }
 
@@ -1073,30 +1073,30 @@ void DrillXMoveFunc(Drill *drill) {
         drill->position.x = DRILL_X_LIMIT;
         drill->phase = DRILL_PHASE_CRASH;
 
-        effect = sefCreateEffectCf(1594, 0, 0);
+        effect = x1_sefCreateEffectCf(1594, 0, 0);
         effect->position = drill->position;
         effect->flags &= ~0x10;
         effect->position.y = 0.0f;
 
-        effect = sefCreateEffectCf(1657, 0, 0);
+        effect = x1_sefCreateEffectCf(1657, 0, 0);
         effect->flags &= ~0x400;
         effect->casterUnit = (MapUnitRecord *)drill;
 
         drill->cameraYaw = camera->angles.yaw;
         drill->cameraPitch = camera->angles.pitch;
 
-        xglSoundEffectStopID(DRILL_SE_X_MOVE, 0);
-        xglSoundEffectNormalID(DRILL_SE_CRASH, 0);
+        x1_xglSoundEffectStopID(DRILL_SE_X_MOVE, 0);
+        x1_xglSoundEffectNormalID(DRILL_SE_CRASH, 0);
     }
 
     effect = drill->effect3;
-    sefRewindEffectCf(effect);
+    x1_sefRewindEffectCf(effect);
     effect->display = 1;
     effect->position.x = drill->position.x;
     effect->position.z = drill->position.z;
 
     effect = save->effect1;
-    sefRewindEffectCf(effect);
+    x1_sefRewindEffectCf(effect);
     effect->display = 1;
     effect->position.x = drill->position.x;
     effect->position.y = 6.0f;
@@ -1107,7 +1107,7 @@ void DrillXMoveFunc(Drill *drill) {
  * Spins the drill after a crash, then bounces it down until the bounce count is
  * reached. The camera is then restored and the drill returns.
  */
-void DrillCrashFunc(Drill *drill) {
+void x1_DrillCrashFunc(Drill *drill) {
     DrillSave *save = &drill->save;
     DrillCamera *camera;
     SchedulerState *effect;
@@ -1116,16 +1116,16 @@ void DrillCrashFunc(Drill *drill) {
     effect->display = 0;
     effect = save->effect1;
     effect->display = 0;
-    camera = xglStudioGetActiveCamera();
-    xglFontDebugPrintf(8, 16, drillCrashFormat, save->hitCount);
+    camera = x1_xglStudioGetActiveCamera();
+    x1_xglFontDebugPrintf(8, 16, x1_drillCrashFormat, save->hitCount);
 
     drill->crashTimer++;
     drill->rotationY += drill->crashTimer * 0.1f;
     drill->rotationX = 0.0f;
     drill->rotationZ = 0.0f;
-    xglMatrixStackUnit();
-    xglMatrixStackRotY(drill->rotationY);
-    xglMatrixStackSave(drill->matrix->m);
+    x1_xglMatrixStackUnit();
+    x1_xglMatrixStackRotY(drill->rotationY);
+    x1_xglMatrixStackSave(drill->matrix->m);
 
     camera->angles.positionX = drill->position.x + 4.0f;
     camera->angles.positionY = drill->position.y + 5.0f;
@@ -1137,17 +1137,17 @@ void DrillCrashFunc(Drill *drill) {
     if (drill->crashTimer >= DRILL_CRASH_SPIN_FRAMES) {
         drill->crashTimer = DRILL_CRASH_SPIN_FRAMES;
         drill->position.y -= save->fallSpeed;
-        DrillHitCheck(drill);
+        x1_DrillHitCheck(drill);
         if (drill->position.y < 0.0f) {
             if (drill->bounceCount == 0) {
-                sefCreateEffectCf(1721, &drill->position, 0);
+                x1_sefCreateEffectCf(1721, &drill->position, 0);
             }
             drill->bounceCount++;
             drill->position.y = 0.0f;
             if (drill->bounceCount >= DRILL_CRASH_BOUNCES) {
                 camera->angles.yaw = drill->cameraYaw;
                 camera->angles.pitch = drill->cameraPitch;
-                DrillCalcCameraPos(camera);
+                x1_DrillCalcCameraPos(camera);
                 drill->phase = DRILL_PHASE_RETURN;
             }
         }
@@ -1158,21 +1158,21 @@ void DrillCrashFunc(Drill *drill) {
  * Returns the drill to its home position: spins down after a crash, then rises,
  * slides back along X and returns along Z.
  */
-void DrillReturnFunc(Drill *drill) {
+void x1_DrillReturnFunc(Drill *drill) {
     DrillSave *save = &drill->save;
     SchedulerState *effect;
     DrillCamera *camera;
 
-    xglFontDebugPrintf(8, 16, drillReturnText);
+    x1_xglFontDebugPrintf(8, 16, x1_drillReturnText);
     if (drill->crashTimer > 0) {
         drill->crashTimer--;
         drill->rotationY += drill->crashTimer * 0.1f;
         drill->rotationX = 0.0f;
         drill->rotationZ = 0.0f;
-        xglMatrixStackUnit();
-        xglMatrixStackRotY(drill->rotationY);
-        xglMatrixStackSave(drill->matrix->m);
-        DrillHitCheck(drill);
+        x1_xglMatrixStackUnit();
+        x1_xglMatrixStackRotY(drill->rotationY);
+        x1_xglMatrixStackSave(drill->matrix->m);
+        x1_DrillHitCheck(drill);
         return;
     }
 
@@ -1180,7 +1180,7 @@ void DrillReturnFunc(Drill *drill) {
         drill->position.y += save->riseSpeed;
         if (drill->position.y >= DRILL_HOME_Y) {
             drill->position.y = DRILL_HOME_Y;
-            xglSoundEffectNormalID(DRILL_SE_X_MOVE, 0);
+            x1_xglSoundEffectNormalID(DRILL_SE_X_MOVE, 0);
         }
         return;
     }
@@ -1190,16 +1190,16 @@ void DrillReturnFunc(Drill *drill) {
         drill->position.x -= save->xReturnSpeed;
         if (drill->position.x <= DRILL_HOME_X) {
             drill->position.x = DRILL_HOME_X;
-            xglSoundEffectStopID(DRILL_SE_X_MOVE, 0);
-            xglSoundEffectNormalID(DRILL_SE_Z_MOVE, 0);
+            x1_xglSoundEffectStopID(DRILL_SE_X_MOVE, 0);
+            x1_xglSoundEffectNormalID(DRILL_SE_Z_MOVE, 0);
         }
         effect = drill->effect3;
-        sefRewindEffectCf(effect);
+        x1_sefRewindEffectCf(effect);
         effect->display = 1;
         effect->position.x = drill->position.x;
         effect->position.z = drill->position.z;
         effect = save->effect1;
-        sefRewindEffectCf(effect);
+        x1_sefRewindEffectCf(effect);
         effect->display = 1;
         effect->position.x = drill->position.x;
         effect->position.y = 6.0f;
@@ -1214,11 +1214,11 @@ void DrillReturnFunc(Drill *drill) {
         drill->position.z += save->zReturnSpeed;
         if (drill->position.z >= DRILL_HOME_Z) {
             drill->position.z = DRILL_HOME_Z;
-            xglSoundEffectStopID(DRILL_SE_Z_MOVE, 0);
-            xglSoundEffectNormalID(DRILL_SE_Z_STOP, 0);
+            x1_xglSoundEffectStopID(DRILL_SE_Z_MOVE, 0);
+            x1_xglSoundEffectNormalID(DRILL_SE_Z_STOP, 0);
         }
         effect = drill->effect2;
-        sefRewindEffectCf(effect);
+        x1_sefRewindEffectCf(effect);
         effect->display = 1;
         effect->position.z = drill->position.z;
         effect = save->effect1;
@@ -1236,25 +1236,25 @@ void DrillReturnFunc(Drill *drill) {
     effect->display = 0;
     save->returnCount++;
     if (save->returnLimit == -1) {
-        xglSoundEffectStopID(DRILL_SE_Z_MOVE, 0);
-        xglSoundEffectStopID(DRILL_SE_X_MOVE, 0);
-        CallMethod(drillStandbyMethodName);
+        x1_xglSoundEffectStopID(DRILL_SE_Z_MOVE, 0);
+        x1_xglSoundEffectStopID(DRILL_SE_X_MOVE, 0);
+        x1_CallMethod(x1_drillStandbyMethodName);
         return;
     }
     if (save->returnLimit < save->returnCount) {
-        camera = xglStudioGetActiveCamera();
+        camera = x1_xglStudioGetActiveCamera();
         camera->state = 4;
-        GameLoopState.flags &= ~DRILL_GAME_RUNNING;
+        x1_GameLoopState.flags &= ~DRILL_GAME_RUNNING;
         drill->phase = DRILL_PHASE_POWER_OFF;
-        GameLoopState.flags |= DRILL_GAME_ENDED;
+        x1_GameLoopState.flags |= DRILL_GAME_ENDED;
         save->hit = 0;
-        xglSoundEffectStopID(DRILL_SE_Z_MOVE, 0);
-        xglSoundEffectStopID(DRILL_SE_X_MOVE, 0);
-        CallMethod(drillEndMethodName);
+        x1_xglSoundEffectStopID(DRILL_SE_Z_MOVE, 0);
+        x1_xglSoundEffectStopID(DRILL_SE_X_MOVE, 0);
+        x1_CallMethod(x1_drillEndMethodName);
     } else {
-        xglSoundEffectStopID(DRILL_SE_Z_MOVE, 0);
-        xglSoundEffectStopID(DRILL_SE_X_MOVE, 0);
-        CallMethod(drillStandbyMethodName);
+        x1_xglSoundEffectStopID(DRILL_SE_Z_MOVE, 0);
+        x1_xglSoundEffectStopID(DRILL_SE_X_MOVE, 0);
+        x1_CallMethod(x1_drillStandbyMethodName);
     }
 }
 
@@ -1262,11 +1262,11 @@ void DrillReturnFunc(Drill *drill) {
  * Clears the camera shake, applies the pad's pitch and yaw input within their limits,
  * and recalculates the camera position.
  */
-void DrillCameraControlFunc(Drill *drill, DrillCamera *camera) {
+void x1_DrillCameraControlFunc(Drill *drill, DrillCamera *camera) {
     DrillSave *save;
     DrillCameraAngles *angles = &camera->angles;
 
-    xglFontDebugPrintf(8, 32, cameraControlText);
+    x1_xglFontDebugPrintf(8, 32, x1_cameraControlText);
     save = &drill->save;
 
     camera->state = 0;
@@ -1283,18 +1283,18 @@ void DrillCameraControlFunc(Drill *drill, DrillCamera *camera) {
     angles->shakeVelocityY = 0.0f;
     angles->shakeVelocityZ = 0.0f;
 
-    if (PadData.pitchStick < 0) {
-        angles->pitch += (PadData.pitchStick + PadData.pitchDeadZone) * 0.00052359881f;
+    if (x1_PadData.pitchStick < 0) {
+        angles->pitch += (x1_PadData.pitchStick + x1_PadData.pitchDeadZone) * 0.00052359881f;
     }
-    if (PadData.pitchStick > 0) {
-        angles->pitch += (PadData.pitchStick - PadData.pitchDeadZone) * 0.00052359881f;
+    if (x1_PadData.pitchStick > 0) {
+        angles->pitch += (x1_PadData.pitchStick - x1_PadData.pitchDeadZone) * 0.00052359881f;
     }
 
-    if (PadData.yawStick < 0) {
-        angles->yaw += (PadData.yawStick + PadData.yawDeadZone) * 0.00030000001f;
+    if (x1_PadData.yawStick < 0) {
+        angles->yaw += (x1_PadData.yawStick + x1_PadData.yawDeadZone) * 0.00030000001f;
     }
-    if (PadData.yawStick > 0) {
-        angles->yaw += (PadData.yawStick - PadData.yawDeadZone) * 0.00030000001f;
+    if (x1_PadData.yawStick > 0) {
+        angles->yaw += (x1_PadData.yawStick - x1_PadData.yawDeadZone) * 0.00030000001f;
     }
 
     if (angles->yaw > -0.20943953f) {
@@ -1313,11 +1313,11 @@ void DrillCameraControlFunc(Drill *drill, DrillCamera *camera) {
         }
     }
 
-    DrillCalcCameraPos(camera);
+    x1_DrillCalcCameraPos(camera);
 }
 
 /* Computes the camera position from its yaw and pitch angles. */
-void DrillCalcCameraPos(DrillCamera *camera) {
+void x1_DrillCalcCameraPos(DrillCamera *camera) {
     DrillCameraAngles *angles = &camera->angles;
     float radius;
 
@@ -1330,33 +1330,33 @@ void DrillCalcCameraPos(DrillCamera *camera) {
     camera->angles.positionY = 0.5f;
     camera->angles.positionZ = -17.9f;
 
-    camera->angles.positionY -= xglSin(angles->yaw) * 20.0f;
-    radius = xglCos(angles->yaw) * 15.0f;
-    camera->angles.positionX += radius * xglSin(angles->pitch);
-    camera->angles.positionZ += radius * xglCos(angles->pitch);
+    camera->angles.positionY -= x1_xglSin(angles->yaw) * 20.0f;
+    radius = x1_xglCos(angles->yaw) * 15.0f;
+    camera->angles.positionX += radius * x1_xglSin(angles->pitch);
+    camera->angles.positionZ += radius * x1_xglCos(angles->pitch);
     camera->angles.positionX -= 1.2f;
 }
 
 /* Resets the camera angles to the preset selected by cameraPreset, then recalculates its position. */
-void DrillResetCameraPos(Drill *drill, DrillCamera *camera) {
+void x1_DrillResetCameraPos(Drill *drill, DrillCamera *camera) {
     camera->state = 0;
     if (drill->save.cameraPreset == 0) {
         camera->angles.yaw = -0.20943953f;
         camera->angles.pitch = 1.5707964f;
         camera->angles.roll = 0.0f;
-        DrillCalcCameraPos(camera);
+        x1_DrillCalcCameraPos(camera);
     } else {
         if (drill->save.cameraPreset == 1) {
             camera->angles.pitch = 0.0f;
             camera->angles.yaw = -0.20943953f;
             camera->angles.roll = 0.0f;
-            DrillCalcCameraPos(camera);
+            x1_DrillCalcCameraPos(camera);
         } else {
             if (drill->save.cameraPreset == 2) {
                 camera->angles.pitch = 0.0f;
                 camera->angles.yaw = -1.5707964f;
                 camera->angles.roll = 0.0f;
-                DrillCalcCameraPos(camera);
+                x1_DrillCalcCameraPos(camera);
             }
         }
     }
@@ -1366,18 +1366,18 @@ void DrillResetCameraPos(Drill *drill, DrillCamera *camera) {
  * Clears the placed rare-item bits and the item event flags, then removes the item
  * units whose drill reset value is in range.
  */
-void DrillResetFlag(Drill *drill) {
+void x1_DrillResetFlag(Drill *drill) {
     DrillSave *save = &drill->save;
     int i;
 
     save->flags &= ~DRILL_FLAG_RARE_PLACED_MASK;
 
     for (i = DRILL_ITEM_FIRST; i < DRILL_RARE_ITEM_FIRST; i++) {
-        xglFlagsSet1(DRILL_ITEM_FLAG_BASE + i, 0);
+        x1_xglFlagsSet1(DRILL_ITEM_FLAG_BASE + i, 0);
     }
 
     for (i = 0; i < MAP_UNIT_COUNT; i++) {
-        DrillMapUnit *unit = &MapUnit[i];
+        DrillMapUnit *unit = &x1_MapUnit[i];
 
         if (unit->serial == UWAMONO_ID_SPECIAL_FIRST || unit->serial == 0x7009) {
             if ((u32)(unit->info.drill_reset_value - DRILL_ITEM_FIRST) < DRILL_ITEM_RESET_COUNT) {
@@ -1392,26 +1392,26 @@ void DrillResetFlag(Drill *drill) {
  * Checks the drill's tip against the containers. A hit container is marked and gets
  * the effect of its group; when no container is hit, the enemies are checked.
  */
-void DrillHitCheck(Drill *drill) {
+void x1_DrillHitCheck(Drill *drill) {
     DrillSave *save = &drill->save;
     Vector4 *position = &drill->position;
     int hit;
-    DrillMapUnitInfo *container;
+    DrillMapUnitInfo *x1_container;
 
-    hit = HitCheckContainerPosSize(position, drill->slot, save->hitRadius);
+    hit = x1_HitCheckContainerPosSize(position, drill->slot, save->hitRadius);
     if (hit != -1) {
-        container = &MapUnit[hit].info;
-        container->hit = 1;
+        x1_container = &x1_MapUnit[hit].info;
+        x1_container->hit = 1;
         save->hitCount++;
-        if ((u16)(MapUnit[hit].serial - DRILL_CONTAINER_FIRST) < DRILL_CONTAINER_GROUP0_COUNT) {
-            sefCreateEffectCf(1752, 0, 0);
-        } else if ((u16)(MapUnit[hit].serial - DRILL_CONTAINER_GROUP1_FIRST) < DRILL_CONTAINER_GROUP1_COUNT) {
-            sefCreateEffectCf(1753, 0, 0);
-        } else if ((u16)(MapUnit[hit].serial - DRILL_CONTAINER_GROUP2_FIRST) < DRILL_CONTAINER_GROUP2_COUNT) {
-            sefCreateEffectCf(1754, 0, 0);
+        if ((u16)(x1_MapUnit[hit].serial - DRILL_CONTAINER_FIRST) < DRILL_CONTAINER_GROUP0_COUNT) {
+            x1_sefCreateEffectCf(1752, 0, 0);
+        } else if ((u16)(x1_MapUnit[hit].serial - DRILL_CONTAINER_GROUP1_FIRST) < DRILL_CONTAINER_GROUP1_COUNT) {
+            x1_sefCreateEffectCf(1753, 0, 0);
+        } else if ((u16)(x1_MapUnit[hit].serial - DRILL_CONTAINER_GROUP2_FIRST) < DRILL_CONTAINER_GROUP2_COUNT) {
+            x1_sefCreateEffectCf(1754, 0, 0);
         }
     } else {
-        HitCheckEnemy(position, save->hitRadius);
+        x1_HitCheckEnemy(position, save->hitRadius);
     }
 }
 
@@ -1419,31 +1419,31 @@ void DrillHitCheck(Drill *drill) {
  * Returns the index of the first active container unit, other than slot and not yet
  * hit, that overlaps the sphere at position, or -1.
  */
-int HitCheckContainerPosSize(Vector4 *position, int slot, float radius) {
+int x1_HitCheckContainerPosSize(Vector4 *position, int slot, float radius) {
     DrillMapUnitHitProbe probe;
     int i;
-    DrillMapUnitInfo *container;
+    DrillMapUnitInfo *x1_container;
 
     probe.position = *position;
     probe.radius = radius;
     for (i = 0; i < MAP_UNIT_COUNT; i++) {
-        container = &MapUnit[i].info;
-        if (MapUnit[i].serial == -1) {
+        x1_container = &x1_MapUnit[i].info;
+        if (x1_MapUnit[i].serial == -1) {
             continue;
         }
-        if (container->hit != 0) {
+        if (x1_container->hit != 0) {
             continue;
         }
         if (i == slot) {
             continue;
         }
-        if (container->containerType == 0) {
+        if (x1_container->containerType == 0) {
             continue;
         }
-        if ((MapUnit[i].flags & MAP_UNIT_ACTIVE) == 0) {
+        if ((x1_MapUnit[i].flags & MAP_UNIT_ACTIVE) == 0) {
             continue;
         }
-        if (HitCheckMapUnitPosAt(&probe, &MapUnit[i]) != 0) {
+        if (x1_HitCheckMapUnitPosAt(&probe, &x1_MapUnit[i]) != 0) {
             return i;
         }
     }
@@ -1454,14 +1454,14 @@ int HitCheckContainerPosSize(Vector4 *position, int slot, float radius) {
  * Finds the first visible enemy below position that is within reach of it, hides it,
  * freezes it and calls its broken method. Returns its index, or -1.
  */
-int HitCheckEnemy(Vector4 *position, float radius) {
+int x1_HitCheckEnemy(Vector4 *position, float radius) {
     DrillEnemyWork *work;
     int i;
 
     for (i = 0; i < DRILL_ACTOR_COUNT; i++) {
-        Actor *target = &actor[i];
+        Actor *target = &x1_actor[i];
 
-        work = enepc;
+        work = x1_enepc;
 
         if (target->inUseId == 0) {
             continue;
@@ -1475,12 +1475,12 @@ int HitCheckEnemy(Vector4 *position, float radius) {
         if (target->position.y < position->y) {
             continue;
         }
-        if (CheckDist2D(position, &target->position) < radius + target->body_radius) {
+        if (x1_CheckDist2D(position, &target->position) < radius + target->body_radius) {
             target->flags |= DRILL_ACTOR_HIDDEN;
-            sefCreateEffectCf(635, &target->position, 0);
-            xglSoundEffectNormalID(DRILL_SE_ENEMY_HIT, 0);
-            Enemy_Command_Freeze(target, 1);
-            CallMethod_I(enemyBrokenMethodName, target->args.methodArg);
+            x1_sefCreateEffectCf(635, &target->position, 0);
+            x1_xglSoundEffectNormalID(DRILL_SE_ENEMY_HIT, 0);
+            x1_Enemy_Command_Freeze(target, 1);
+            x1_CallMethod_I(x1_enemyBrokenMethodName, target->args.methodArg);
             return i;
         }
     }
@@ -1489,53 +1489,53 @@ int HitCheckEnemy(Vector4 *position, float radius) {
 
 /* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
  * same section. */
-const char initDrillDebugFormat[32] = "InitDrill D1=%d D2=%d D3=%d\n";
+const char x1_initDrillDebugFormat[32] = "InitDrill D1=%d D2=%d D3=%d\n";
 
-const char setContainerFormat[] = "SetContainer\n";
+const char x1_setContainerFormat[] = "SetContainer\n";
 
 /* JP: うーくんボールに%dのレアアイテムが入った\n
  * EN: Rare item %d was placed in the U-kun Ball.\n */
-const char rareItemPlacedFormat[48] =
+const char x1_rareItemPlacedFormat[48] =
     "\244\246\241\274\244\257\244\363\245\334\241\274\245\353\244\313%"
     "d\244\316\245\354\245\242\245\242\245\244\245\306\245\340\244\254\306\376\244\303\244\277\n";
 
 /* Text: {effect 0}{style 3}Elapsed Time{proportional 1} */
-const char elapsedTimeText[24] = "\r\000\031\003Elapsed Time\025\002\004\001";
+const char x1_elapsedTimeText[24] = "\r\000\031\003Elapsed Time\025\002\004\001";
 
-const char drillTimeoverMethodName[16] = "drill_timeover";
+const char x1_drillTimeoverMethodName[16] = "drill_timeover";
 
 /* Text: {effect 0}{style 3}Time Remaining{proportional 1} */
-const char timeRemainingText[24] = "\r\000\031\003Time Remaining\025\002\004\001";
+const char x1_timeRemainingText[24] = "\r\000\031\003Time Remaining\025\002\004\001";
 
-const char drillPowerOffText[16] = "DRILL POWEROFF";
+const char x1_drillPowerOffText[16] = "DRILL POWEROFF";
 
-const char drillStopText[16] = "DRILL STOP";
+const char x1_drillStopText[16] = "DRILL STOP";
 
-const char drillStandbyText[16] = "DRILL STANDBY";
+const char x1_drillStandbyText[16] = "DRILL STANDBY";
 
-const char drillStopMethodName[16] = "drill_stop";
+const char x1_drillStopMethodName[16] = "drill_stop";
 
-const char drillZMoveText[] = "DRILL ZMOVE";
+const char x1_drillZMoveText[] = "DRILL ZMOVE";
 
-const char drillZStandbyText[] = "DRILL ZSTANDBY";
+const char x1_drillZStandbyText[] = "DRILL ZSTANDBY";
 
-const char drillXMoveText[] = "DRILL XMOVE";
+const char x1_drillXMoveText[] = "DRILL XMOVE";
 
-const char drillCrashFormat[] = "DRILL CRASH %2d";
+const char x1_drillCrashFormat[] = "DRILL CRASH %2d";
 
-const char drillReturnText[] = "DRILL RETURN";
+const char x1_drillReturnText[] = "DRILL RETURN";
 
-const char drillStandbyMethodName[] = "drill_stanby";
+const char x1_drillStandbyMethodName[] = "drill_stanby";
 
-const char drillEndMethodName[] = "drill_end";
+const char x1_drillEndMethodName[] = "drill_end";
 
-const char cameraControlText[16] = "CAMERA CONTROL";
+const char x1_cameraControlText[16] = "CAMERA CONTROL";
 
 /* Text: {proportional 0} */
-char drillTextControl[8] = "\025\002\004";
+char x1_drillTextControl[8] = "\025\002\004";
 
-char enemyBrokenMethodName[8] = "broken";
+char x1_enemyBrokenMethodName[8] = "broken";
 
-short Times = 0;
+short x1_Times = 0;
 
-short NowTester = 0;
+short x1_NowTester = 0;

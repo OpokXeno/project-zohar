@@ -54,25 +54,25 @@ enum { GAME_HOOK_FRAME_START = 2, GAME_HOOK_DRAW_BEGIN, GAME_HOOK_DRAW_END, GAME
 #define GAME_STATUS_LOCK_SHORT 0x10
 #define GAME_STATUS_LOCK_LONG 0x20
 
-void MenuGameDataPush(void);
-void MenuGameDataPop(void);
-void GamePushSaveDataUser(void);
-void Game(void);
+void x1_MenuGameDataPush(void);
+void x1_MenuGameDataPop(void);
+void x1_GamePushSaveDataUser(void);
+void x1_Game(void);
 
 /* Functions and data used by other translation units. */
-extern unsigned char UseTestPath;
-extern unsigned char SnapDrawCreditFlag;
-void GameStateSave(void);
-void GameStateRestore(void);
-void checkTalkPoint(void);
-int getScriptFlag(SceneObject object);
-void GameDrawSync(void);
+extern unsigned char x1_UseTestPath;
+extern unsigned char x1_SnapDrawCreditFlag;
+void x1_GameStateSave(void);
+void x1_GameStateRestore(void);
+void x1_checkTalkPoint(void);
+int x1_getScriptFlag(SceneObject object);
+void x1_GameDrawSync(void);
 /* Private defining-owner proposals from init_vm.c198..235 and325..333.
  * This is the interpreter's genuine slot union, copied verbatim. Both
  * integer arguments initialize its i member; no inactive member is read.
  * Native dispatch supplies thread, arguments and result. The normal owner
  * header currently does not carry these declarations. */
-void GameStateSaveCameraLight(void);
-void InitCfSystem(void);
+void x1_GameStateSaveCameraLight(void);
+void x1_InitCfSystem(void);
 
 #endif /* INCLUDE_MAIN_GAME_H */

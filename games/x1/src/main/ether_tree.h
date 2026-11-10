@@ -61,12 +61,12 @@ typedef struct EtherTreeLineData {
     EtherTreeLineDrawSegment segments[6];
 } EtherTreeLineData;
 
-int subPosSet(struct EtherTreeObjectData *object);
-void subPosSet2(struct EtherTreeObjectData *object, Vector4 *parentPosition);
-void EtherTreeParaSet(struct EtherTreeObjectData *object);
-void EtherTreeObjectSet(int firstDataIndex);
-void EtherTreeCenterMove(void);
-void EtherTreeTargetChange(int id, int mode);
-void subTreeLineDraw(EtherTreeLineData *line, const int *colorIndices);
+int x1_subPosSet(struct EtherTreeObjectData *object);
+void x1_subPosSet2(struct EtherTreeObjectData *object, Vector4 *parentPosition);
+void x1_EtherTreeParaSet(struct EtherTreeObjectData *object);
+void x1_EtherTreeObjectSet(int firstDataIndex);
+void x1_EtherTreeCenterMove(void);
+void x1_EtherTreeTargetChange(int id, int mode);
+void x1_subTreeLineDraw(EtherTreeLineData *line, const int *colorIndices);
 
 #endif

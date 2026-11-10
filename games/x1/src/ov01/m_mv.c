@@ -68,13 +68,13 @@ static MvGifEnvironment mvEnv;
 #define MV_PAD_SKIP_HELD 0x100
 #define MV_PAD_SKIP_PRESSED 0x40
 
-void MMvStop(void);
+void x1_MMvStop(void);
 
 /* xglMovieClose and xglMoviePlay are defined in src/main/xgl_1.c. */
-extern int xglMovieClose(void *movie);
-extern int xglMoviePlay(void *movie);
+extern int x1_xglMovieClose(void *movie);
+extern int x1_xglMoviePlay(void *movie);
 extern void FlushCache(int mode);
-extern void xglDmaDirectNormal(u32 channel, u32 address, u32 count);
+extern void x1_xglDmaDirectNormal(u32 channel, u32 address, u32 count);
 
 typedef struct MvPlayOptions {
     int flags;
@@ -85,9 +85,9 @@ typedef struct MvPlayOptions {
     int frame_height;
 } MvPlayOptions;
 
-int MMvPlay2(MvPlayOptions *options);
+int x1_MMvPlay2(MvPlayOptions *options);
 
-int MMvInit(void) {
+int x1_MMvInit(void) {
     mvFlags_00A43720 = MV_FLAG_INITIALIZED | MV_FLAG_SKIP_ENABLED;
     return 1;
 }
@@ -96,36 +96,36 @@ int MMvInit(void) {
  * Advances the movie by one frame while playing. A skip press stops it; otherwise
  * the frame is decoded, the GIF environment is sent, and the movie is closed at its end.
  */
-void MMvExec(void) {
+void x1_MMvExec(void) {
     int finished;
 
     if (mvFlags_00A43720 & MV_FLAG_PLAYING) {
-        if ((mvFlags_00A43720 & MV_FLAG_SKIP_ENABLED) && (PadData.half_28 & MV_PAD_SKIP_HELD) &&
-            (PadData.half_2a & MV_PAD_SKIP_PRESSED)) {
-            MMvStop();
+        if ((mvFlags_00A43720 & MV_FLAG_SKIP_ENABLED) && (x1_PadData.half_28 & MV_PAD_SKIP_HELD) &&
+            (x1_PadData.half_2a & MV_PAD_SKIP_PRESSED)) {
+            x1_MMvStop();
             return;
         }
 
-        finished = xglMoviePlay(mvMovieContext);
+        finished = x1_xglMoviePlay(mvMovieContext);
         /* The flip base occupies bits 5 and above of the low command word. */
-        mvEnv.transfer_tag = 0x2000000640000000ULL | (u64)(0x24020000 | (sRender.flip_base << 5));
+        mvEnv.transfer_tag = 0x2000000640000000ULL | (u64)(0x24020000 | (x1_sRender.flip_base << 5));
         FlushCache(0);
-        xglDmaDirectNormal(2, (u32)&mvEnv, 9);
+        x1_xglDmaDirectNormal(2, (u32)&mvEnv, 9);
 
         if (finished) {
-            xglMovieClose(mvMovieContext);
+            x1_xglMovieClose(mvMovieContext);
             mvFlags_00A43720 &= ~MV_FLAG_PLAYING;
         }
     }
 }
 
 /* Plays a movie in the full 512x448 frame at the origin. */
-int MMvPlay(const char *filename) {
+int x1_MMvPlay(const char *filename) {
     MvPlayOptions options;
 
     options.flags = MV_PLAY_FRAME_FULL;
     options.filename = filename;
-    return MMvPlay2(&options);
+    return x1_MMvPlay2(&options);
 }
 
 /*
@@ -161,22 +161,22 @@ typedef struct MvPlayState {
     unsigned char unmodeled_17c[4];
 } MvPlayState;
 
-extern const char mvMMvPlayNowPlayingWaitForTheText[];
-extern const char mvMMvPlayFailedToOpenText[];
-extern const char mvMMvPlayCouldNotPlayTheMovieText[];
-extern const char mvMMvPlayTheSizeOfTheDecodeText[];
-extern void MOutputDebugStringWarn(const char *format, ...);
+extern const char x1_mvMMvPlayNowPlayingWaitForTheText[];
+extern const char x1_mvMMvPlayFailedToOpenText[];
+extern const char x1_mvMMvPlayCouldNotPlayTheMovieText[];
+extern const char x1_mvMMvPlayTheSizeOfTheDecodeText[];
+extern void x1_MOutputDebugStringWarn(const char *format, ...);
 extern void *memset(void *destination, int value, unsigned int size);
 extern char *strncpy(char *dest, const char *src, unsigned int n);
-extern void xglMovieInfoInit(void *info);
-extern int xglMovieOpen(void *info, char *name);
+extern void x1_xglMovieInfoInit(void *info);
+extern int x1_xglMovieOpen(void *info, char *name);
 
 /*
  * Starts a movie: copies the options and filename into the play-state block, opens
  * the movie, checks its decode buffer size and sets the frame rectangle.
  * Returns 1 when playback starts, 0 otherwise.
  */
-int MMvPlay2(MvPlayOptions *options) {
+int x1_MMvPlay2(MvPlayOptions *options) {
     MvPlayState *st;
     MvGifEnvironment *env;
     MvMovieHandle *mv;
@@ -188,7 +188,7 @@ int MMvPlay2(MvPlayOptions *options) {
     int y;
 
     if (mvFlags_00A43720 & MV_FLAG_PLAYING) {
-        MOutputDebugStringWarn(mvMMvPlayNowPlayingWaitForTheText);
+        x1_MOutputDebugStringWarn(x1_mvMMvPlayNowPlayingWaitForTheText);
         return 0;
     }
     /* Set up the play state, then open the movie into it. */
@@ -203,17 +203,17 @@ int MMvPlay2(MvPlayOptions *options) {
     strncpy(st->filename, options->filename, sizeof(st->filename));
     st->filename[sizeof(st->filename) - 1] = '\0';
     mv = &st->movie;
-    xglMovieInfoInit(mv);
+    x1_xglMovieInfoInit(mv);
     mv->arena = st->arena;
     mv->arenaSize = MV_ARENA_SIZE;
-    if (xglMovieOpen(mv, st->filename) != 0) {
-        MOutputDebugStringWarn(mvMMvPlayFailedToOpenText, st->filename);
+    if (x1_xglMovieOpen(mv, st->filename) != 0) {
+        x1_MOutputDebugStringWarn(x1_mvMMvPlayFailedToOpenText, st->filename);
         return 0;
     }
     if (mv->bufferSize > MV_DECODE_BUFFER_LIMIT) {
-        MOutputDebugStringWarn(mvMMvPlayCouldNotPlayTheMovieText);
-        MOutputDebugStringWarn(mvMMvPlayTheSizeOfTheDecodeText);
-        xglMovieClose(mv);
+        x1_MOutputDebugStringWarn(x1_mvMMvPlayCouldNotPlayTheMovieText);
+        x1_MOutputDebugStringWarn(x1_mvMMvPlayTheSizeOfTheDecodeText);
+        x1_xglMovieClose(mv);
         return 0;
     }
     /* Size the GIF environment from the movie, then place the frame rectangle. */
@@ -245,14 +245,14 @@ int MMvPlay2(MvPlayOptions *options) {
     return 1;
 }
 
-void MMvStop(void) {
+void x1_MMvStop(void) {
     if (mvFlags_00A43720 & MV_FLAG_PLAYING) {
-        xglMovieClose(mvMovieContext);
+        x1_xglMovieClose(mvMovieContext);
         mvFlags_00A43720 &= ~MV_FLAG_PLAYING;
     }
 }
 
-int MMvIsPlaying(void) {
+int x1_MMvIsPlaying(void) {
     return (mvFlags_00A43720 >> MV_PLAYING_BIT) & 1;
 }
 
@@ -260,7 +260,7 @@ int MMvIsPlaying(void) {
  * Returns the remaining movie time and stores the current and total times in the
  * non-null outputs. All three are 0 when no movie is playing.
  */
-int MMvGetTime(int *currentTime, int *totalTime) {
+int x1_MMvGetTime(int *currentTime, int *totalTime) {
     short movieCurrentTime = 0;
     short movieTotalTime = 0;
 
@@ -279,7 +279,7 @@ int MMvGetTime(int *currentTime, int *totalTime) {
     return movieTotalTime - movieCurrentTime;
 }
 
-void MMvSkipEnabled(short enable) {
+void x1_MMvSkipEnabled(short enable) {
     if (enable != 0) {
         mvFlags_00A43720 |= MV_FLAG_SKIP_ENABLED;
     } else {
@@ -304,10 +304,10 @@ static MvGifEnvironment mvEnv = {
     36343,
     {0x0, 0x0, 0x0, 0x80, 0x0, 0x0, 0x0, 0x0}};
 
-const char mvMMvPlayNowPlayingWaitForTheText[48] = "MMvPlay: Now playing, wait for the end of movie";
+const char x1_mvMMvPlayNowPlayingWaitForTheText[48] = "MMvPlay: Now playing, wait for the end of movie";
 
-const char mvMMvPlayFailedToOpenText[32] = "MMvPlay: Failed to open '%s'";
+const char x1_mvMMvPlayFailedToOpenText[32] = "MMvPlay: Failed to open '%s'";
 
-const char mvMMvPlayCouldNotPlayTheMovieText[48] = "MMvPlay: Could not play the movie, because";
+const char x1_mvMMvPlayCouldNotPlayTheMovieText[48] = "MMvPlay: Could not play the movie, because";
 
-const char mvMMvPlayTheSizeOfTheDecodeText[64] = "MMvPlay: the size of the decode buffer is not sufficient";
+const char x1_mvMMvPlayTheSizeOfTheDecodeText[64] = "MMvPlay: the size of the decode buffer is not sufficient";

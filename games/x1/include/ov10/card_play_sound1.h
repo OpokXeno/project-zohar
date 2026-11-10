@@ -31,7 +31,7 @@ typedef struct CardListWindow {
         };
     };
     s8 mode;        /* +0x04: scroll request, -1 / 0 / 1; lb at 0x00a1c2ec, 0x00a1c304 */
-    s8 cursor;      /* +0x05: lb at 0x00a1c388, 0x00a1c3c0; the decrements reload it with lbu (0x00a1c394) */
+    s8 x1_cursor;      /* +0x05: lb at 0x00a1c388, 0x00a1c3c0; the decrements reload it with lbu (0x00a1c394) */
     s16 x;          /* +0x06 */
     s16 y;          /* +0x08 */
     u16 textLength; /* +0x0A: the list printers read it unsigned (lhu) as the characters printed per row
@@ -104,59 +104,59 @@ typedef struct CardPadEntry {
 } CardPadEntry;
 
 /* Functions and data used by other translation units. */
-extern CardPadEntry PadData[2];
+extern CardPadEntry x1_PadData[2];
 
 /* ov10/card_play_sound1.c: the card game's main loop and the data it owns. */
-extern int CardMainInit(CardGameWork *work);
-extern s32 CardMainProc(CardGameWork *work);
-extern void CardTitleInit(CardGameWork *work);
-extern void CMIBGInit(CardGameWork *work);
-extern int NewCMPGameModeExit(int player, CardGameWork *work, int round); /* round is passed but never read */
-extern void CaedGameWinMode(int outcome, CardGameWork *work, int round);
-extern char *CardPlayTMessList[79];
-extern char P1DeckLoadStr[32];
-extern char P2DeckLoadStr[32];
-extern char ModeEndMess0[16];
-extern char ModeEndMess1[48];
-extern char ModeEndMess2[40];
-extern char ModeEndMess3[48];
-extern char ModeContMess0[48];
-extern char ModeContMess1[48];
+extern int x1_CardMainInit(CardGameWork *work);
+extern s32 x1_CardMainProc(CardGameWork *work);
+extern void x1_CardTitleInit(CardGameWork *work);
+extern void x1_CMIBGInit(CardGameWork *work);
+extern int x1_NewCMPGameModeExit(int player, CardGameWork *work, int round); /* round is passed but never read */
+extern void x1_CaedGameWinMode(int outcome, CardGameWork *work, int round);
+extern char *x1_CardPlayTMessList[79];
+extern char x1_P1DeckLoadStr[32];
+extern char x1_P2DeckLoadStr[32];
+extern char x1_ModeEndMess0[16];
+extern char x1_ModeEndMess1[48];
+extern char x1_ModeEndMess2[40];
+extern char x1_ModeEndMess3[48];
+extern char x1_ModeContMess0[48];
+extern char x1_ModeContMess1[48];
 /* Title menu models: a model, texture pair per menu entry. */
-extern void *TitleMdlLst[10];
+extern void *x1_TitleMdlLst[10];
 
-extern float asDir[4][4];
-extern float asColor[4][4];
-extern float CCColor[4][4];
-extern float KKColor[4][4];
-extern float CLP1Color[4][4];
-extern float CLP2Color[4][4];
-extern float HalfColor[4][4];
-extern float MiddleColor[4][4];
-extern float CLColor[4][4];
-extern float CNColor[4][4];
-extern float CMColor[4][4];
-extern float HandPos1P[4][3];
-extern float DisposePos1P[4][3];
-extern float OperationPos1P[4][3];
-extern float BattlePos1P[4][3];
-extern float JunkPos1P[4][3];
-extern float HandPos2P[4][3];
-extern float DisposePos2P[4][3];
-extern float OperationPos2P[4][3];
-extern float BattlePos2P[4][3];
-extern float JunkPos2P[4][3];
+extern float x1_asDir[4][4];
+extern float x1_asColor[4][4];
+extern float x1_CCColor[4][4];
+extern float x1_KKColor[4][4];
+extern float x1_CLP1Color[4][4];
+extern float x1_CLP2Color[4][4];
+extern float x1_HalfColor[4][4];
+extern float x1_MiddleColor[4][4];
+extern float x1_CLColor[4][4];
+extern float x1_CNColor[4][4];
+extern float x1_CMColor[4][4];
+extern float x1_HandPos1P[4][3];
+extern float x1_DisposePos1P[4][3];
+extern float x1_OperationPos1P[4][3];
+extern float x1_BattlePos1P[4][3];
+extern float x1_JunkPos1P[4][3];
+extern float x1_HandPos2P[4][3];
+extern float x1_DisposePos2P[4][3];
+extern float x1_OperationPos2P[4][3];
+extern float x1_BattlePos2P[4][3];
+extern float x1_JunkPos2P[4][3];
 
 /* ov10/card_view_proc.c */
-extern void CardViewProc(CardGameWork *work, CardListWindow *list, s16 *exiting);
-extern void CardOpenProc(CardGameWork *work, s16 *exiting);
-extern unsigned char TitleMaxList[7];
-extern s8 SkipStartList[7];
-extern s8 PageStatusLst[177];
-extern u8 SkipPageLst[98];
+extern void x1_CardViewProc(CardGameWork *work, CardListWindow *list, s16 *exiting);
+extern void x1_CardOpenProc(CardGameWork *work, s16 *exiting);
+extern unsigned char x1_TitleMaxList[7];
+extern s8 x1_SkipStartList[7];
+extern s8 x1_PageStatusLst[177];
+extern u8 x1_SkipPageLst[98];
 
 /* ov10/card_tutorial.c */
-extern void CardTutorialInit(void);
-extern int CardTutorialProc(CardGameWork *work);
+extern void x1_CardTutorialInit(void);
+extern int x1_CardTutorialProc(CardGameWork *work);
 
 #endif /* INCLUDE_OV10_CARD_PLAY_SOUND1_H */

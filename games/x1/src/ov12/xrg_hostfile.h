@@ -7,10 +7,10 @@
 
 #include "ov12/xrg_hostfile.h"
 
-extern void RgError(const char *message, const char *source_file, int line, ...);
+extern void x1_RgError(const char *message, const char *source_file, int line, ...);
 
 /* Defined in xrg_hostfile.c. */
-extern const char xrg_host_unsupported_message[];
-extern const char xrg_host_source_file[];
+extern const char x1_xrg_host_unsupported_message[];
+extern const char x1_xrg_host_source_file[];
 
 #endif /* SRC_OV12_XRG_HOSTFILE_H */

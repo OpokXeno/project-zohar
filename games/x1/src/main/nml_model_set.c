@@ -32,9 +32,9 @@
 #define NML_NAME_MATCH_EXACT 2
 #define NML_NAME_MATCH_SUBSTRING 3
 
-#define LAYOUT_W(off) (s_inLayout.slots[(off) / 4].f)
+#define LAYOUT_W(off) (x1_s_inLayout.slots[(off) / 4].f)
 
-#define LAYOUT_S32(off) (s_inLayout.slots[(off) / 4].i)
+#define LAYOUT_S32(off) (x1_s_inLayout.slots[(off) / 4].i)
 
 /* Reads a float from the StudioCamera scissor rectangle: x0 at +0x60, y0 at
  * +0x64, x1 at +0x68 and y1 at +0x6c. */
@@ -202,14 +202,14 @@ extern int fadeOutDisposeFlag[];
 /* fadeInDisposeFlag is s_inFadeIn's "dispose" byte (+0x24). */
 extern int fadeInDisposeFlag[];
 
-extern NmlGameLoopState GameLoopState;
-extern float nonLinearCameraMinAngleY;
-extern float nonLinearCameraMaxAngleY;
-extern f32 stealthDepthScale;
-extern f32 stealthSortThreshold;
-extern f32 stealthDistanceTolerance;
-extern f32 shapeWeightEpsilon;
-extern f32 entryClipWidthScale;
+extern NmlGameLoopState x1_GameLoopState;
+extern float x1_nonLinearCameraMinAngleY;
+extern float x1_nonLinearCameraMaxAngleY;
+extern f32 x1_stealthDepthScale;
+extern f32 x1_stealthSortThreshold;
+extern f32 x1_stealthDistanceTolerance;
+extern f32 x1_shapeWeightEpsilon;
+extern f32 x1_entryClipWidthScale;
 extern f32 entryClipPoolHead;
 extern f32 entryClipPoolBody;
 extern f32 entryClipPoolTail;
@@ -219,14 +219,14 @@ extern f32 entryClipPoolUpper;
 extern f32 entryClipPoolLower;
 extern f32 entryClipPoolMid;
 extern f32 entryClipPoolRear;
-extern char faceNameSuffix[];
-extern float calcSampleThreshold;
-extern int g_nPacketOver;
-extern const DoublewordAlignedVector4 proRealOrigin;
-extern float circleViewLimitMin;
-extern const char magicCarpetComeName[];
-extern const char eyeMaterialName[];
-extern float entryPartsClipScale;
+extern char x1_faceNameSuffix[];
+extern float x1_calcSampleThreshold;
+extern int x1_g_nPacketOver;
+extern const DoublewordAlignedVector4 x1_proRealOrigin;
+extern float x1_circleViewLimitMin;
+extern const char x1_magicCarpetComeName[];
+extern const char x1_eyeMaterialName[];
+extern float x1_entryPartsClipScale;
 
 static void CONSTRUCT_MODELSYSTEM(void);
 
@@ -245,54 +245,54 @@ extern int strcmp(const char *left, const char *right);
 extern char *strstr(const char *string, const char *pattern);
 
 /* Defined later in this file. */
-int nmlModelLexDataCheck(NmlModel *model);
+int x1_nmlModelLexDataCheck(NmlModel *model);
 
 static void nmlModelDirectXtxSub(void *data, int modelId, int nextModelId);
 
 static void CONSTRUCT_CIRCLR_SHADOW(void);
-static void CLEAR_LAYOUT_MODEL(LayoutStore *arg0);
+static void x1_CLEAR_LAYOUT_MODEL(LayoutStore *arg0);
 static void CLEAR_MODEL_ENTRY(void);
 
 static void FLUSH_MODELSYSTEM(void);
 
-extern float xglPointLength(Vector4 *first, Vector4 *second);
-extern void nmlFilterStealthMake(int, f32, void *, LayoutSlot *);
+extern float x1_xglPointLength(Vector4 *first, Vector4 *second);
+extern void x1_nmlFilterStealthMake(int, f32, void *, LayoutSlot *);
 extern f32 tanf(f32);
-extern int nmlModelCalcClipStudio(Vector4 *, int);
+extern int x1_nmlModelCalcClipStudio(Vector4 *, int);
 static float deapth_for_studio(int studio, Vector4 *position, float scale);
-extern void nmlPacketAddGsZbuf(int);
-extern void nmlPacketAddGsFBA(int);
-extern void nmlPacketAddGsPixeltest(int);
-extern void nmlPacketAddGsAlpha(u64 alpha);
-extern void nmlPacketAddGifTagStandard(int, int);
-extern void nmlPacketAddScreen(const StudioCamera *);
+extern void x1_nmlPacketAddGsZbuf(int);
+extern void x1_nmlPacketAddGsFBA(int);
+extern void x1_nmlPacketAddGsPixeltest(int);
+extern void x1_nmlPacketAddGsAlpha(u64 alpha);
+extern void x1_nmlPacketAddGifTagStandard(int, int);
+extern void x1_nmlPacketAddScreen(const StudioCamera *);
 
-extern void nmlPacketAddTransMicrocode(const NmlModelBlock *, const LayoutStore *);
+extern void x1_nmlPacketAddTransMicrocode(const NmlModelBlock *, const LayoutStore *);
 
-extern void nmlPacketAddExecProg(NmlModelBlock *, LayoutStore *, int, int);
+extern void x1_nmlPacketAddExecProg(NmlModelBlock *, LayoutStore *, int, int);
 
-extern int nmlPacketAddParts(NmlModelBlock *, LayoutStore *, StudioCamera *);
+extern int x1_nmlPacketAddParts(NmlModelBlock *, LayoutStore *, StudioCamera *);
 
-extern void nmlPacketAddBlockMaterial(NmlModelBlock *, LayoutStore *, int, int);
+extern void x1_nmlPacketAddBlockMaterial(NmlModelBlock *, LayoutStore *, int, int);
 
-extern void nmlFilterSetFrameAlphaClear(void);
-extern void nmlPacketAddGsFBA1(unsigned int);
-extern void nmlFilterSetFrameToBuffer(int);
+extern void x1_nmlFilterSetFrameAlphaClear(void);
+extern void x1_nmlPacketAddGsFBA1(unsigned int);
+extern void x1_nmlFilterSetFrameToBuffer(int);
 static void AlphaGroupSort(void);
-extern void nmlPacketAddTransMicrocodeInit(void);
-extern void nmlPacketAddGsZbuf1(unsigned int);
-extern void nmlPacketAddGsPixeltest1(unsigned int);
-extern void nmlPacketAddGsAlpha1(unsigned long long);
-extern void nmlPacketAddGsTexture(void);
-extern void nmlPacketAddGsClamp(unsigned int);
-extern void nmlFilterSetBufferRender(float);
-extern void sefDrawEffect(void);
+extern void x1_nmlPacketAddTransMicrocodeInit(void);
+extern void x1_nmlPacketAddGsZbuf1(unsigned int);
+extern void x1_nmlPacketAddGsPixeltest1(unsigned int);
+extern void x1_nmlPacketAddGsAlpha1(unsigned long long);
+extern void x1_nmlPacketAddGsTexture(void);
+extern void x1_nmlPacketAddGsClamp(unsigned int);
+extern void x1_nmlFilterSetBufferRender(float);
+extern void x1_sefDrawEffect(void);
 
 static int nmlModelRenderProreal(LayoutStore *model, int frame);
-void nmlPacketSendCircleTexture(void *shadow, void *clut);
+void x1_nmlPacketSendCircleTexture(void *shadow, void *clut);
 static void set_circle_shadow_ratio(int scale);
 static void _WeightToGlobalVec(Vector4 *destination, Matrix4 matrix, Matrix4 weights);
-void nmlFadePacketWrite(XglPacket *packet);
+void x1_nmlFadePacketWrite(XglPacket *packet);
 static void AlphaGroupLastEntry(void);
 static int nmlModelRenderTexture(NmlBlockGroup *, int, int);
 static int nmlModelRenderCircle(const NmlBlockGroup *group, int pitch, int frame);
@@ -300,38 +300,38 @@ static int nmlModelRenderDropCircle(const NmlBlockGroup *, int, StudioCamera *);
 
 static int nmlModelRenderDrop(NmlBlockGroup *range, int step, StudioCamera *screen, int mode);
 
-extern void nmlPacketClrModelCache(void);
-extern void nmlPacketAddGsFogCol(const float color[3]);
-extern void nmlPacketAddGifTag(NmlModelBlock *, LayoutStore *, int);
-extern void nmlPacketAddTextureParam(NmlModelBlock *, LayoutStore *);
-extern void nmlPacketAddPixelControl(NmlModelBlock *, LayoutStore *, int);
-extern int nmlPacketAddTexture(LayoutStore *);
-extern void nmlPacketAddReflectParam(NmlModelBlock *, LayoutStore *);
-extern void nmlPacketAddFog(LayoutStore *, int);
-extern void nmlPacketAddReflRot(NmlModelBlock *, LayoutStore *);
-extern void nmlFilterBackClear(void);
-extern void nmlFilterSetFlatRender(LayoutStore *);
-extern void nmlFilterSetPacket(LayoutStore *, int);
+extern void x1_nmlPacketClrModelCache(void);
+extern void x1_nmlPacketAddGsFogCol(const float color[3]);
+extern void x1_nmlPacketAddGifTag(NmlModelBlock *, LayoutStore *, int);
+extern void x1_nmlPacketAddTextureParam(NmlModelBlock *, LayoutStore *);
+extern void x1_nmlPacketAddPixelControl(NmlModelBlock *, LayoutStore *, int);
+extern int x1_nmlPacketAddTexture(LayoutStore *);
+extern void x1_nmlPacketAddReflectParam(NmlModelBlock *, LayoutStore *);
+extern void x1_nmlPacketAddFog(LayoutStore *, int);
+extern void x1_nmlPacketAddReflRot(NmlModelBlock *, LayoutStore *);
+extern void x1_nmlFilterBackClear(void);
+extern void x1_nmlFilterSetFlatRender(LayoutStore *);
+extern void x1_nmlFilterSetPacket(LayoutStore *, int);
 extern void sceVif1PkCnt(XglPacket *packet, int count);
 extern void sceVif1PkOpenDirectHLCode(XglPacket *packet, int mode);
 extern void sceVif1PkAddDirectDataN(XglPacket *packet, const void *data, int count);
 extern void sceVif1PkCloseDirectHLCode(XglPacket *packet);
 
-extern void nmlPacketMakeCircleTexture(LayoutStore *model, StudioCamera *camera);
+extern void x1_nmlPacketMakeCircleTexture(LayoutStore *model, StudioCamera *camera);
 
-extern int nmlModelCalcClipNoCulling(Vector4 *);
-extern void _ApplyMatrix(Vector4 *, Matrix4, const Vector4 *);
-void xglCullingMapLastCheck(void);
-void xglMemCopy2(void *destination, const void *source, int count);
-void xglMemCopy4(void *destination, const void *source, int count);
-void *nmlPacketSetAttributeAlloc16N(int count);
-void *nmlPacketSetAttributeData64N(const void *data, int count);
-unsigned char nmlModelCalcClipMat2AllCam(const void *a, const void *b, void *c);
-extern int nmlFilterSetVolumeCubeRender(Vector4 *, Vector4 *);
+extern int x1_nmlModelCalcClipNoCulling(Vector4 *);
+extern void x1__ApplyMatrix(Vector4 *, Matrix4, const Vector4 *);
+void x1_xglCullingMapLastCheck(void);
+void x1_xglMemCopy2(void *destination, const void *source, int count);
+void x1_xglMemCopy4(void *destination, const void *source, int count);
+void *x1_nmlPacketSetAttributeAlloc16N(int count);
+void *x1_nmlPacketSetAttributeData64N(const void *data, int count);
+unsigned char x1_nmlModelCalcClipMat2AllCam(const void *a, const void *b, void *c);
+extern int x1_nmlFilterSetVolumeCubeRender(Vector4 *, Vector4 *);
 
-int g_aSubWindow[NML_WINDOW_COUNT] = {0};
+int x1_g_aSubWindow[NML_WINDOW_COUNT] = {0};
 
-LayoutStore s_inLayout = {0};
+LayoutStore x1_s_inLayout = {0};
 
 static void *s_pMapLast = 0;
 
@@ -377,7 +377,7 @@ static int s_nFrameLockOff = 0;
 
 static int s_nRenderCancelOld = 0;
 
-int g_nGsEntry = 0;
+int x1_g_nGsEntry = 0;
 
 static int s_nDispVisible;
 
@@ -395,27 +395,27 @@ static int s_nRenderCancel;
 
 static int s_aShapeMathPara[10] = {4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048};
 
-float nonLinearCameraMinAngleY = 1.0471975803375244f;
+float x1_nonLinearCameraMinAngleY = 1.0471975803375244f;
 
-float nonLinearCameraMaxAngleY = 5.235987663269043f;
+float x1_nonLinearCameraMaxAngleY = 5.235987663269043f;
 
-f32 shapeWeightEpsilon = 0.0010000000474974513f;
+f32 x1_shapeWeightEpsilon = 0.0010000000474974513f;
 
-f32 stealthDepthScale = 0.018999999389052391f;
+f32 x1_stealthDepthScale = 0.018999999389052391f;
 
-f32 stealthSortThreshold = 0.0099999997764825821f;
+f32 x1_stealthSortThreshold = 0.0099999997764825821f;
 
-f32 stealthDistanceTolerance = 0.10000000149011612f;
+f32 x1_stealthDistanceTolerance = 0.10000000149011612f;
 
-float calcSampleThreshold = 0.0099999997764825821f;
+float x1_calcSampleThreshold = 0.0099999997764825821f;
 
-f32 entryClipWidthScale = 1.2999999523162842f;
+f32 x1_entryClipWidthScale = 1.2999999523162842f;
 
-float entryPartsClipScale = 1.2000000476837158f;
+float x1_entryPartsClipScale = 1.2000000476837158f;
 
-float textureTransparencyMin = 0.0010000000474974513f;
+float x1_textureTransparencyMin = 0.0010000000474974513f;
 
-float circleViewLimitMin = 0.0010000000474974513f;
+float x1_circleViewLimitMin = 0.0010000000474974513f;
 
 static int s_nCircleShadow = 0;
 
@@ -449,11 +449,11 @@ static int s_nMainCameraWarp = 0;
 
 static int s_nRenderCancel = 0;
 
-char faceNameSuffix[8] = "_face";
+char x1_faceNameSuffix[8] = "_face";
 
-const char eyeMaterialName[8] = "eye";
+const char x1_eyeMaterialName[8] = "eye";
 
-int g_nPacketOver = 0;
+int x1_g_nPacketOver = 0;
 
 static u64 TestEnv_0_004A9170[12] = {0x0000000000000000ULL, 0x5100000500000000ULL, 0x4000000000008001ULL,
                                      0x000000000000eeeeULL, 0x0000000000000000ULL, 0x0000000000000050ULL,
@@ -687,12 +687,12 @@ static void _MinMaxSort(Vector4 *min, Vector4 *max) {
 }
 
 /* Resets a LayoutStore to its default state: identity place matrices, default slot values and zeroed point colors. */
-void CLEAR_LAYOUT_MODEL(LayoutStore *arg0) {
+void x1_CLEAR_LAYOUT_MODEL(LayoutStore *arg0) {
     StudioLight *light;
 
-    xglStudioChange(0);
-    xglStudioGetLight(&light);
-    xglLightCalcMatrix(light);
+    x1_xglStudioChange(0);
+    x1_xglStudioGetLight(&light);
+    x1_xglLightCalcMatrix(light);
     QuadwordCopyMatrix(arg0->fields.lightColorMatrix, &light->color_modifier_matrix);
     QuadwordCopyMatrix(arg0->fields.lightNormalMatrix, light->normal_matrix);
     QuadwordCopyMatrix(s_inGblPlace, arg0->fields.place);
@@ -701,8 +701,8 @@ void CLEAR_LAYOUT_MODEL(LayoutStore *arg0) {
     arg0->slots[0x89].f = 2.0f;
     arg0->slots[0xB0].f = 1.0f;
     arg0->slots[0x90].f = 0.0f;
-    xglMatrixUnit(arg0->fields.place);
-    xglMatrixUnit(arg0->fields.inversePlace);
+    x1_xglMatrixUnit(arg0->fields.place);
+    x1_xglMatrixUnit(arg0->fields.inversePlace);
     arg0->slots[0x8F].f = 0.0f;
     arg0->slots[0x94].i &= 0xFF000000;
     arg0->fields.alpha = 0x44;
@@ -910,7 +910,7 @@ static void CONSTRUCT_MODELSYSTEM(void) {
     int inactiveWindow = 0;
     unsigned int initialBlockCount = 1;
 
-    g_aSubWindow[0] = primaryWindow;
+    x1_g_aSubWindow[0] = primaryWindow;
     s_nModel = 0;
     s_nBlocks = initialBlockCount;
     s_nDirect = 0;
@@ -928,7 +928,7 @@ static void CONSTRUCT_MODELSYSTEM(void) {
     s_nFrameLockOff = 0;
     s_nPause = 0;
     s_nMenu = 0;
-    g_aSubWindow[3] = g_aSubWindow[2] = g_aSubWindow[1] = inactiveWindow;
+    x1_g_aSubWindow[3] = x1_g_aSubWindow[2] = x1_g_aSubWindow[1] = inactiveWindow;
     s_nEffectWrite = 1;
     QuadwordZeroMatrix(s_inGblPointC);
     QuadwordZero(s_inGblFogCol);
@@ -955,7 +955,7 @@ static void FLUSH_MODELSYSTEM(void) {
     s_nUseBackBuffer = 0;
     s_nMapAlphaEntry = 0;
     s_nFrameLockOff = 0;
-    camera = xglStudioSelectGetActiveCamera(0);
+    camera = x1_xglStudioSelectGetActiveCamera(0);
     if (camera != 0) {
         QuadwordCopy(&s_inMainCameraPos, &camera->position);
         QuadwordCopy(&s_inMainCameraAng, &camera->rotation);
@@ -963,72 +963,72 @@ static void FLUSH_MODELSYSTEM(void) {
     }
 }
 
-void nmlModelSetBackBufferClear(void) {
+void x1_nmlModelSetBackBufferClear(void) {
     INIT_BACK_BUFFER();
 }
 
-void nmlModelSetFaceModel(int enabled) {
+void x1_nmlModelSetFaceModel(int enabled) {
     if (enabled != 0) {
-        s_inLayout.slots[0x250 / 4].i |= NML_RENDER_FACE_MODEL;
+        x1_s_inLayout.slots[0x250 / 4].i |= NML_RENDER_FACE_MODEL;
     }
 }
 
-void nmlModelSetHumanModel(int enabled) {
+void x1_nmlModelSetHumanModel(int enabled) {
     if (enabled != 0) {
-        s_inLayout.slots[0x250 / 4].i |= NML_RENDER_HUMAN_MODEL;
+        x1_s_inLayout.slots[0x250 / 4].i |= NML_RENDER_HUMAN_MODEL;
     }
 }
 
-void nmlModelSetMapClip(int enabled) {
+void x1_nmlModelSetMapClip(int enabled) {
     if (enabled != 0) {
         s_nMapClip = 1;
     }
 }
 
-void nmlModelSendRenderCancel(void) {}
+void x1_nmlModelSendRenderCancel(void) {}
 
-int nmlModelGetRenderCancel(void) {
+int x1_nmlModelGetRenderCancel(void) {
     return s_nRenderCancelOld;
 }
 
-void nmlModelSendBackBufferSignal(void) {
+void x1_nmlModelSendBackBufferSignal(void) {
     s_nUseBackBuffer = 1;
 }
 
-int nmlModelIsBackBufferRequest(void) {
+int x1_nmlModelIsBackBufferRequest(void) {
     return nmlModelBackBufferRequestFlags[0];
 }
 
-void nmlModelSendPauseSignal(int pause) {
+void x1_nmlModelSendPauseSignal(int pause) {
     s_nPause = pause;
 }
 
-void nmlModelSendMenuStart(void) {
+void x1_nmlModelSendMenuStart(void) {
     s_nMenu = 1;
 }
 
-void nmlModelSendMenuEnd(void) {
+void x1_nmlModelSendMenuEnd(void) {
     s_nMenu = 0;
 }
 
-int nmlModelGetMenuStatus(void) {
+int x1_nmlModelGetMenuStatus(void) {
     return s_nMenu;
 }
 
-void nmlModelSendSignalStartBattle(void) {
+void x1_nmlModelSendSignalStartBattle(void) {
     s_nFrameLockOff = 1;
 }
 
-void nmlModelSendSignalEventFinish(void) {
+void x1_nmlModelSendSignalEventFinish(void) {
     s_nFrameLockOff = 1;
 }
 
-void nmlModelSendPacketChangeSignal(void) {
+void x1_nmlModelSendPacketChangeSignal(void) {
     s_nPacketSignal = 0;
     nmlModelBackBufferRequestFlags[0] = 0;
 }
 
-void nmlModelSendSignalMovieStart(void) {
+void x1_nmlModelSendSignalMovieStart(void) {
     INIT_BACK_BUFFER();
     INIT_FADE_CONTROL(&s_inFadeIn);
     INIT_FADE_CONTROL(&s_inFadeOut);
@@ -1036,13 +1036,13 @@ void nmlModelSendSignalMovieStart(void) {
     INIT_FADE_CONTROL(&s_inActiveFadeOut);
 }
 
-void nmlModelSetMpeg2CrossFadeTime(int time) {
+void x1_nmlModelSetMpeg2CrossFadeTime(int time) {
     nmlModelMpeg2CrossFadeTime[0] = time;
 }
 
 static inline void NmlMovieRestoreSavedBuffer(void) {
-    nmlModelSetBackBuffer(nmlModelMpeg2CrossFadeTime[0], 1, sRender.draw_buffer_base, 1);
-    nmlModelSetFadeInCancel(NML_MOVIE_FADE_CANCEL_FRAMES);
+    x1_nmlModelSetBackBuffer(nmlModelMpeg2CrossFadeTime[0], 1, x1_sRender.draw_buffer_base, 1);
+    x1_nmlModelSetFadeInCancel(NML_MOVIE_FADE_CANCEL_FRAMES);
 }
 
 /*
@@ -1052,33 +1052,33 @@ static inline void NmlMovieRestoreSavedBuffer(void) {
  * "ownerIndex" argument of nmlModelSetBackBuffer and
  * nmlModelSetBackBufferToBattle.
  */
-void nmlModelSendSignalMovieFinish(int mode) {
+void x1_nmlModelSendSignalMovieFinish(int mode) {
     switch (mode - 1) {
     case 0:
-        nmlModelSetBackBufferToBattle(sRender.draw_buffer_base);
-        nmlModelSetFadeInCancel(NML_MOVIE_FADE_CANCEL_FRAMES);
-        nmlModelSetFadeOutCancel(NML_MOVIE_FADE_CANCEL_FRAMES);
+        x1_nmlModelSetBackBufferToBattle(x1_sRender.draw_buffer_base);
+        x1_nmlModelSetFadeInCancel(NML_MOVIE_FADE_CANCEL_FRAMES);
+        x1_nmlModelSetFadeOutCancel(NML_MOVIE_FADE_CANCEL_FRAMES);
         break;
     case 1:
-        nmlModelSetBackBuffer(0x26, 1, sRender.draw_buffer_base, 0);
-        nmlModelSetFadeInCancel(NML_MOVIE_FADE_CANCEL_FRAMES);
+        x1_nmlModelSetBackBuffer(0x26, 1, x1_sRender.draw_buffer_base, 0);
+        x1_nmlModelSetFadeInCancel(NML_MOVIE_FADE_CANCEL_FRAMES);
         break;
     case 4:
-        nmlModelSetBackBuffer(0x26, 1, sRender.draw_buffer_base, 0);
-        nmlModelSetFadeOutCancel(NML_MOVIE_FADE_CANCEL_FRAMES);
-        nmlModelSetFadeInCancel(NML_MOVIE_FADE_CANCEL_FRAMES);
+        x1_nmlModelSetBackBuffer(0x26, 1, x1_sRender.draw_buffer_base, 0);
+        x1_nmlModelSetFadeOutCancel(NML_MOVIE_FADE_CANCEL_FRAMES);
+        x1_nmlModelSetFadeInCancel(NML_MOVIE_FADE_CANCEL_FRAMES);
         break;
     case 2:
-        nmlModelSetBackBuffer(3, 1, sRender.draw_buffer_base, 0);
-        nmlModelSetFadeInCancel(NML_MOVIE_FADE_CANCEL_FRAMES);
+        x1_nmlModelSetBackBuffer(3, 1, x1_sRender.draw_buffer_base, 0);
+        x1_nmlModelSetFadeInCancel(NML_MOVIE_FADE_CANCEL_FRAMES);
         break;
     case 3: NmlMovieRestoreSavedBuffer(); break;
     }
 }
 
-int nmlModelSetRenderLevel(int level) {
-    int renderLevel = s_inLayout.slots[0x2b0 / 4].i | level;
-    s_inLayout.slots[0x2b0 / 4].i = renderLevel;
+int x1_nmlModelSetRenderLevel(int level) {
+    int renderLevel = x1_s_inLayout.slots[0x2b0 / 4].i | level;
+    x1_s_inLayout.slots[0x2b0 / 4].i = renderLevel;
     return renderLevel;
 }
 
@@ -1170,7 +1170,7 @@ static void fade_render(XglPacket *packet, FadeControl *control) {
     }
 }
 
-void nmlFadePacketWrite(XglPacket *packet) {
+void x1_nmlFadePacketWrite(XglPacket *packet) {
     fade_render(packet, &s_inActiveFadeIn);
     fade_render(packet, &s_inActiveFadeOut);
     fade_render(packet, &s_inFadeIn);
@@ -1204,34 +1204,34 @@ static void fade_set(FadeControl *control, float *color, int skipRender, int dur
     if (duration < 0) {
         control->frame = -1;
     }
-    sRender.fade_callback = nmlFadePacketWrite;
+    x1_sRender.fade_callback = x1_nmlFadePacketWrite;
 }
 
-void nmlModelSetFadeOutLock(void) {
+void x1_nmlModelSetFadeOutLock(void) {
     fadeOutLockedFlag[0] = 1;
 }
 
-void nmlModelSetFadeOutLockOff(void) {
+void x1_nmlModelSetFadeOutLockOff(void) {
     fadeOutLockedFlag[0] = 0;
 }
 
-void nmlModelSetActiveFadeInCancel(int frames) {
+void x1_nmlModelSetActiveFadeInCancel(int frames) {
     activeFadeInCancelFrames[0] = (frames < 0) ? 0 : frames;
 }
 
-void nmlModelSetFadeInCancel(int frames) {
+void x1_nmlModelSetFadeInCancel(int frames) {
     fadeInCancelFrames[0] = (frames < 0) ? 0 : frames;
 }
 
-void nmlModelSetActiveFadeOutCancel(int frames) {
+void x1_nmlModelSetActiveFadeOutCancel(int frames) {
     activeFadeOutCancelFrames[0] = (frames < 0) ? 0 : frames;
 }
 
-void nmlModelSetFadeOutCancel(int frames) {
+void x1_nmlModelSetFadeOutCancel(int frames) {
     fadeOutCancelFrames[0] = (frames < 0) ? 0 : frames;
 }
 
-void nmlModelFadeDoit(void) {
+void x1_nmlModelFadeDoit(void) {
     if (s_inFadeIn.cancelFrames != 0) {
         s_inFadeIn.cancelFrames--;
     }
@@ -1246,40 +1246,40 @@ void nmlModelFadeDoit(void) {
     }
 }
 
-void nmlModelSetFadeDoit(void) {
+void x1_nmlModelSetFadeDoit(void) {
     s_nFadeDoit = 1;
 }
 
-void nmlModelSetFadeOutDispose(void) {
+void x1_nmlModelSetFadeOutDispose(void) {
     fadeOutDisposeFlag[0] = 1;
 }
 
-void nmlModelSetFadeInDispose(void) {
+void x1_nmlModelSetFadeInDispose(void) {
     fadeInDisposeFlag[0] = 1;
 }
 
-void nmlModelSetFadeOut(int duration, int mode) {
-    fade_set(&s_inFadeOut, GameLoopState.color, GameLoopState.level, duration + 2, 0, mode, 0);
+void x1_nmlModelSetFadeOut(int duration, int mode) {
+    fade_set(&s_inFadeOut, x1_GameLoopState.color, x1_GameLoopState.level, duration + 2, 0, mode, 0);
 }
 
-void nmlModelSetFadeIn(int duration, int mode) {
+void x1_nmlModelSetFadeIn(int duration, int mode) {
     float zeroValue;
 
-    fade_set(&s_inFadeIn, GameLoopState.previousFade.color, GameLoopState.previousFadeMode, duration, 1, mode, 0);
+    fade_set(&s_inFadeIn, x1_GameLoopState.previousFade.color, x1_GameLoopState.previousFadeMode, duration, 1, mode, 0);
     zeroValue = 0.0f;
-    GameLoopState.level = 0;
-    GameLoopState.previousFade.color[2] = zeroValue;
-    GameLoopState.previousFade.color[1] = zeroValue;
-    GameLoopState.previousFade.color[0] = zeroValue;
-    GameLoopState.previousFade.duration = 30.0f;
-    GameLoopState.previousFadeMode = 0;
-    GameLoopState.fade.color[2] = zeroValue;
-    GameLoopState.fade.color[1] = zeroValue;
-    GameLoopState.fade.duration = 30.0f;
-    GameLoopState.fade.color[0] = zeroValue;
+    x1_GameLoopState.level = 0;
+    x1_GameLoopState.previousFade.color[2] = zeroValue;
+    x1_GameLoopState.previousFade.color[1] = zeroValue;
+    x1_GameLoopState.previousFade.color[0] = zeroValue;
+    x1_GameLoopState.previousFade.duration = 30.0f;
+    x1_GameLoopState.previousFadeMode = 0;
+    x1_GameLoopState.fade.color[2] = zeroValue;
+    x1_GameLoopState.fade.color[1] = zeroValue;
+    x1_GameLoopState.fade.duration = 30.0f;
+    x1_GameLoopState.fade.color[0] = zeroValue;
 }
 
-void nmlModelSetFadeInInterrupt(int frames, float red, float green, float blue) {
+void x1_nmlModelSetFadeInInterrupt(int frames, float red, float green, float blue) {
     s_inFadeIn.level = 0;
     s_inFadeIn.duration = frames;
     s_inFadeIn.frame = frames;
@@ -1288,7 +1288,7 @@ void nmlModelSetFadeInInterrupt(int frames, float red, float green, float blue) 
     s_inFadeIn.color[2] = (int)(blue * 255.0f);
 }
 
-void nmlModelSetActiveFadeOut(int duration, int packedColor, int startDelay) {
+void x1_nmlModelSetActiveFadeOut(int duration, int packedColor, int startDelay) {
     float color[3];
     u32 rgb = packedColor;
 
@@ -1300,7 +1300,7 @@ void nmlModelSetActiveFadeOut(int duration, int packedColor, int startDelay) {
     }
 }
 
-void nmlModelSetActiveFadeIn(int duration, int packedColor, int startDelay) {
+void x1_nmlModelSetActiveFadeIn(int duration, int packedColor, int startDelay) {
     float color[3];
     u32 rgb = packedColor;
 
@@ -1310,7 +1310,7 @@ void nmlModelSetActiveFadeIn(int duration, int packedColor, int startDelay) {
     fade_set(&s_inActiveFadeIn, color, 0, duration, 1, 1, startDelay);
 }
 
-int nmlModelGetFadeLevel(void) {
+int x1_nmlModelGetFadeLevel(void) {
     int active = 1;
 
     if (s_inFadeIn.frame < 0) {
@@ -1333,23 +1333,23 @@ int nmlModelGetFadeLevel(void) {
  * since the saved main camera state. The result is cached in
  * s_nMainCameraWarp once it has been computed.
  */
-int nmlModelAskNonLinearCamera(void) {
+int x1_nmlModelAskNonLinearCamera(void) {
     StudioCamera *camera;
     Vector4 angleDelta;
     float length;
     float angleY;
 
     if (s_nMainCameraWarp == 0) {
-        camera = xglStudioSelectGetActiveCamera(0);
+        camera = x1_xglStudioSelectGetActiveCamera(0);
         if (camera != 0) {
             s_nMainCameraWarp = 1;
-            length = xglPointLength(&s_inMainCameraPos, &camera->position.vector);
+            length = x1_xglPointLength(&s_inMainCameraPos, &camera->position.vector);
             if (length >= 1.0f) {
                 s_nMainCameraWarp = 2;
             } else {
                 Vu0SubVectorXYZ(&angleDelta, &s_inMainCameraAng, &camera->rotation);
                 angleY = __builtin_fabsf(angleDelta.y);
-                if (nonLinearCameraMinAngleY < angleY && angleY < nonLinearCameraMaxAngleY) {
+                if (x1_nonLinearCameraMinAngleY < angleY && angleY < x1_nonLinearCameraMaxAngleY) {
                     s_nMainCameraWarp = 2;
                 }
             }
@@ -1358,7 +1358,7 @@ int nmlModelAskNonLinearCamera(void) {
     return s_nMainCameraWarp == 2;
 }
 
-void nmlModelGetGblPosition(Vector4 *position) {
+void x1_nmlModelGetGblPosition(Vector4 *position) {
     QuadwordCopy(position, &s_inGblPos);
     position->w = 1.0f;
 }
@@ -1367,7 +1367,7 @@ void nmlModelGetGblPosition(Vector4 *position) {
  * a 0x28-frame time, the control state and the owner, written as one group.
  * The do/while (0) group is what keeps the original store order: without it
  * cc1 schedules the +0x20 clear ahead of the owner and +0x04 stores. */
-void nmlModelSetBackBufferToBattle(int ownerIndex) {
+void x1_nmlModelSetBackBufferToBattle(int ownerIndex) {
     do {
         s_inBackBuffer[6] = NML_BACK_BUFFER_TIME;
         s_inBackBuffer[5] = 1;
@@ -1378,7 +1378,7 @@ void nmlModelSetBackBufferToBattle(int ownerIndex) {
     s_inBackBuffer[8] = 0;
 }
 
-void nmlModelSetBackBufferToEventSkip(int ownerIndex) {
+void x1_nmlModelSetBackBufferToEventSkip(int ownerIndex) {
     do {
         s_inBackBuffer[6] = NML_BACK_BUFFER_TIME;
         s_inBackBuffer[5] = 1;
@@ -1389,7 +1389,7 @@ void nmlModelSetBackBufferToEventSkip(int ownerIndex) {
     s_inBackBuffer[8] = 0;
 }
 
-void nmlModelSetBackBuffer(int modelId, int duration, int ownerIndex, int value) {
+void x1_nmlModelSetBackBuffer(int modelId, int duration, int ownerIndex, int value) {
     s_inBackBuffer[8 / 4] = modelId;
     s_inBackBuffer[0x10 / 4] = ownerIndex;
     s_inBackBuffer[0x20 / 4] = value;
@@ -1402,87 +1402,87 @@ void nmlModelSetBackBuffer(int modelId, int duration, int ownerIndex, int value)
     }
 }
 
-void nmlModelSetEffectWrite(int enabled) {
+void x1_nmlModelSetEffectWrite(int enabled) {
     s_nEffectWrite = enabled;
 }
 
-void nmlModelUseSubWindow(unsigned int index, int enabled) {
+void x1_nmlModelUseSubWindow(unsigned int index, int enabled) {
     if (index < NML_WINDOW_COUNT) {
-        g_aSubWindow[index] = enabled;
+        x1_g_aSubWindow[index] = enabled;
     }
 }
 
-void nmlModelSetWindow(u32 window) {
+void x1_nmlModelSetWindow(u32 window) {
     if (window < NML_WINDOW_COUNT) {
-        s_inLayout.slots[0x27c / 4].i = window;
+        x1_s_inLayout.slots[0x27c / 4].i = window;
     }
 }
 
-void nmlModelSetSortOffset(float offset) {
+void x1_nmlModelSetSortOffset(float offset) {
     s_fSortOffsetEntry = offset;
 }
 
-void nmlModelSetGlobalPointLight(int index, const Vector4 *position, const Vector4 *color) {
+void x1_nmlModelSetGlobalPointLight(int index, const Vector4 *position, const Vector4 *color) {
     if (index < NML_POINT_LIGHT_MAX) {
         NmlPointQuadword *point = &s_inGblPointP[index];
 
         QuadwordCopy(point, position);
-        xglVectorScaleXYZ(&s_inGblPointC[index], color, 128.0f);
-        s_inLayout.fields.render_status |= NML_RENDER_GLOBAL_POINT_LIGHT;
+        x1_xglVectorScaleXYZ(&s_inGblPointC[index], color, 128.0f);
+        x1_s_inLayout.fields.render_status |= NML_RENDER_GLOBAL_POINT_LIGHT;
     }
 }
 
-void nmlModelSetGlobalPointLightCol(int index, const Vector4 *color) {
+void x1_nmlModelSetGlobalPointLightCol(int index, const Vector4 *color) {
     if (index < NML_POINT_LIGHT_MAX) {
-        xglVectorScaleXYZ(&s_inGblPointC[index], color, 128.0f);
-        s_inLayout.fields.render_status |= NML_RENDER_GLOBAL_POINT_LIGHT;
+        x1_xglVectorScaleXYZ(&s_inGblPointC[index], color, 128.0f);
+        x1_s_inLayout.fields.render_status |= NML_RENDER_GLOBAL_POINT_LIGHT;
     }
 }
 
-void nmlModelSetGlobalPointLightPos(unsigned int index, const Vector4 *position) {
+void x1_nmlModelSetGlobalPointLightPos(unsigned int index, const Vector4 *position) {
     if (index < NML_POINT_LIGHT_MAX) {
         NmlPointQuadword *destination = &s_inGblPointP[index];
         QuadwordCopy(destination, position);
-        s_inLayout.fields.render_status |= NML_RENDER_GLOBAL_POINT_LIGHT;
+        x1_s_inLayout.fields.render_status |= NML_RENDER_GLOBAL_POINT_LIGHT;
     }
 }
 
-void nmlModelSetGlobalPointLightReset(void) {
-    s_inLayout.fields.render_status &= ~NML_RENDER_GLOBAL_POINT_LIGHT;
+void x1_nmlModelSetGlobalPointLightReset(void) {
+    x1_s_inLayout.fields.render_status &= ~NML_RENDER_GLOBAL_POINT_LIGHT;
     QuadwordZero(s_inGblPointC);
     __asm__ __volatile__("sq $0, 16(%0)" : : "r"(s_inGblPointC) : "memory");
     __asm__ __volatile__("sq $0, 32(%0)" : : "r"(s_inGblPointC) : "memory");
     __asm__ __volatile__("sq $0, 48(%0)" : : "r"(s_inGblPointC) : "memory");
 }
 
-void nmlModelSetPointLight(unsigned int index, const Vector4 *position, const Vector4 *color) {
+void x1_nmlModelSetPointLight(unsigned int index, const Vector4 *position, const Vector4 *color) {
     if (index < NML_POINT_LIGHT_MAX) {
-        QuadwordCopy(&s_inLayout.fields.pointPosition[index], position);
-        xglVectorScaleXYZ(&s_inLayout.fields.pointColor[index], color, 128.0f);
-        s_inLayout.fields.render_status |= NML_RENDER_POINT_LIGHT;
+        QuadwordCopy(&x1_s_inLayout.fields.pointPosition[index], position);
+        x1_xglVectorScaleXYZ(&x1_s_inLayout.fields.pointColor[index], color, 128.0f);
+        x1_s_inLayout.fields.render_status |= NML_RENDER_POINT_LIGHT;
     }
 }
 
-void nmlModelSetSpecularOff(int disableSpecular) {
+void x1_nmlModelSetSpecularOff(int disableSpecular) {
     if (disableSpecular != 0) {
-        s_inLayout.slots[0x2b0 / 4].i |= NML_LEVEL_NO_SPECULAR;
+        x1_s_inLayout.slots[0x2b0 / 4].i |= NML_LEVEL_NO_SPECULAR;
     }
 }
 
-void nmlModelSetShadowMapId(void) {}
+void x1_nmlModelSetShadowMapId(void) {}
 
-void nmlModelSetShadowHeight(float height) {
-    s_inLayout.slots[0x2ac / 4].f = height;
-    s_inLayout.slots[0x2a8 / 4].i = 1;
+void x1_nmlModelSetShadowHeight(float height) {
+    x1_s_inLayout.slots[0x2ac / 4].f = height;
+    x1_s_inLayout.slots[0x2a8 / 4].i = 1;
 }
 
-void nmlModelSetShadowVec(const Vector4 *shadowVector) {
+void x1_nmlModelSetShadowVec(const Vector4 *shadowVector) {
     QuadwordCopy(&s_inShadowVec, shadowVector);
     s_nShadowVec = 1;
 }
 
-void nmlModelSetTexMap(int mode, int size, float weight) {
-    LayoutStore *layout = &s_inLayout;
+void x1_nmlModelSetTexMap(int mode, int size, float weight) {
+    LayoutStore *layout = &x1_s_inLayout;
     unsigned long long texMapState;
 
     layout->slots[0x268 / 4].i = mode;
@@ -1509,7 +1509,7 @@ void nmlModelSetTexMap(int mode, int size, float weight) {
 }
 
 /* Stores input in s_inProReal and derives its transform, texture window and clamp words. */
-void nmlModelSetProreal(NmlProRealState *input) {
+void x1_nmlModelSetProreal(NmlProRealState *input) {
     DoublewordAlignedVector4 transformOrigin;
     Vector4 scale;
     Matrix4 scaledTransform;
@@ -1527,16 +1527,16 @@ void nmlModelSetProreal(NmlProRealState *input) {
     screenHeight = 0x200;
     scale.x = (float)input->fields.unmodeled_108 * 0.015625f * input->fields.unmodeled_120;
     scale.y = (float)input->fields.unmodeled_10c * 0.015625f * input->fields.unmodeled_124;
-    transformOrigin = proRealOrigin;
+    transformOrigin = x1_proRealOrigin;
     scale.w = 1.0f;
     scale.z = 1.0f;
-    xglMatrixScale(scaledTransform, input->fields.matrix_000, &scale.x);
-    xglVectorMulMat(&input->fields.transformOrigin, scaledTransform, &transformOrigin);
+    x1_xglMatrixScale(scaledTransform, input->fields.matrix_000, &scale.x);
+    x1_xglVectorMulMat(&input->fields.transformOrigin, scaledTransform, &transformOrigin);
 
     Vu0SubVectorXYZ(&input->fields.unmodeled_160, &input->fields.transformOrigin, &scaledTransform[3]);
 
-    xglMatrixInverse(input->fields.inverseTransform, scaledTransform);
-    xglVectorNormal(&input->fields.unmodeled_160, &input->fields.unmodeled_160);
+    x1_xglMatrixInverse(input->fields.inverseTransform, scaledTransform);
+    x1_xglVectorNormal(&input->fields.unmodeled_160, &input->fields.unmodeled_160);
 
     /* Texture base and format word, chosen by the texture pixel format. */
     textureMode = input->fields.unmodeled_114;
@@ -1584,38 +1584,38 @@ void nmlModelSetProreal(NmlProRealState *input) {
     QuadwordCopy(&input->fields.unmodeled_0c0[3], &s_inProReal[0].fields.unmodeled_170[1]);
     QuadwordCopy(&input->fields.unmodeled_080[0], &s_inProReal[0].fields.unmodeled_160);
     input->fields.unmodeled_11c = 0;
-    s_inLayout.fields.render_status |= NML_RENDER_PROREAL;
+    x1_s_inLayout.fields.render_status |= NML_RENDER_PROREAL;
     s_inProReal[0] = *input;
 }
 
-int nmlModelSetTexProreal(void) {
-    int renderStatus = s_inLayout.fields.render_status | NML_RENDER_PROREAL;
-    s_inLayout.fields.render_status = renderStatus;
+int x1_nmlModelSetTexProreal(void) {
+    int renderStatus = x1_s_inLayout.fields.render_status | NML_RENDER_PROREAL;
+    x1_s_inLayout.fields.render_status = renderStatus;
     return renderStatus;
 }
 
-int nmlModelSetAxisSymmetry(float symmetry) {
+int x1_nmlModelSetAxisSymmetry(float symmetry) {
     int flags;
 
-    s_inLayout.slots[0x230 / 4].f = symmetry * 0.0f;
-    flags = s_inLayout.slots[0x230 / 4].i | 1;
-    s_inLayout.slots[0x230 / 4].i = flags;
+    x1_s_inLayout.slots[0x230 / 4].f = symmetry * 0.0f;
+    flags = x1_s_inLayout.slots[0x230 / 4].i | 1;
+    x1_s_inLayout.slots[0x230 / 4].i = flags;
     return flags;
 }
 
-void nmlModelSetParent(void *parent) {
+void x1_nmlModelSetParent(void *parent) {
     s_nParent = parent;
 }
 
-void nmlModelSetRenderStatus(int status) {
+void x1_nmlModelSetRenderStatus(int status) {
     if (status == 0x100) {
-        s_inLayout.fields.render_status |= 0x100;
+        x1_s_inLayout.fields.render_status |= 0x100;
     } else if (status == 0x200) {
-        s_inLayout.fields.render_status |= 0x200;
+        x1_s_inLayout.fields.render_status |= 0x200;
     }
 }
 
-void nmlModelSetShapeId(int shapeId, float weight) {
+void x1_nmlModelSetShapeId(int shapeId, float weight) {
     extern int s_aShapeId[];
     extern float s_aShapeWeight[];
 
@@ -1625,7 +1625,7 @@ void nmlModelSetShapeId(int shapeId, float weight) {
     }
 }
 
-void nmlModelSetToumeiParts(int partId, float alpha) {
+void x1_nmlModelSetToumeiParts(int partId, float alpha) {
     extern int s_aToumeiId[];
     extern LayoutSlot s_aToumei[];
 
@@ -1635,49 +1635,49 @@ void nmlModelSetToumeiParts(int partId, float alpha) {
     }
 }
 
-void nmlModelSetFilter(int filter, float start, float end) {
-    s_inLayout.slots[0x234 / 4].i = filter;
-    if (start < 0.0f) {
-        start = 0.0f;
+void x1_nmlModelSetFilter(int filter, float x1_start, float end) {
+    x1_s_inLayout.slots[0x234 / 4].i = filter;
+    if (x1_start < 0.0f) {
+        x1_start = 0.0f;
     }
-    if (start > 128.0f) {
-        start = 128.0f;
+    if (x1_start > 128.0f) {
+        x1_start = 128.0f;
     }
-    s_inLayout.slots[0x1e0 / 4].f = start;
-    s_inLayout.slots[0x1e4 / 4].f = end;
+    x1_s_inLayout.slots[0x1e0 / 4].f = x1_start;
+    x1_s_inLayout.slots[0x1e4 / 4].f = end;
     if ((filter & 2) != 0) {
         s_nUseStealth = 1;
-        if (GameLoopState.stealthMode == 2 && SCRIPT_getCfTime() < 2) {
+        if (x1_GameLoopState.stealthMode == 2 && x1_SCRIPT_getCfTime() < 2) {
             s_nUseStealth = 0;
         }
     }
 }
 
-void nmlModelSetPixelAlpha(int alpha) {
+void x1_nmlModelSetPixelAlpha(int alpha) {
     if (alpha <= 0) {
         alpha = 1;
     }
     if (alpha >= 128) {
         alpha = 127;
     }
-    s_inLayout.fields.pixelAlpha = alpha;
+    x1_s_inLayout.fields.pixelAlpha = alpha;
 }
 
-void nmlModelSetPartsPixelAlpha(int partId, int alpha) {
+void x1_nmlModelSetPartsPixelAlpha(int partId, int alpha) {
     if (alpha <= 0) {
         alpha = 1;
     }
     if (alpha >= 128) {
         alpha = 127;
     }
-    if (s_inLayout.fields.partPixelAlphaCount < 4) {
-        s_inLayout.fields.partPixelAlpha[s_inLayout.fields.partPixelAlphaCount].alpha = alpha;
-        s_inLayout.fields.partPixelAlpha[s_inLayout.fields.partPixelAlphaCount].partId = partId;
-        ++s_inLayout.fields.partPixelAlphaCount;
+    if (x1_s_inLayout.fields.partPixelAlphaCount < 4) {
+        x1_s_inLayout.fields.partPixelAlpha[x1_s_inLayout.fields.partPixelAlphaCount].alpha = alpha;
+        x1_s_inLayout.fields.partPixelAlpha[x1_s_inLayout.fields.partPixelAlphaCount].partId = partId;
+        ++x1_s_inLayout.fields.partPixelAlphaCount;
     }
 }
 
-void nmlModelSetScale(const Vector4 *scale) {
+void x1_nmlModelSetScale(const Vector4 *scale) {
     QuadwordCopy(&s_inScale, scale);
     if (s_inScale.x < s_inScale.y) {
         s_inScale.x = s_inScale.y;
@@ -1688,63 +1688,63 @@ void nmlModelSetScale(const Vector4 *scale) {
     if (s_inScale.x < 1.0f) {
         s_inScale.x = 1.0f;
     }
-    s_inLayout.slots[0x22c / 4].f = s_inScale.x;
+    x1_s_inLayout.slots[0x22c / 4].f = s_inScale.x;
 }
 
-void nmlModelSetClip(int clip) {
+void x1_nmlModelSetClip(int clip) {
     s_nClip = clip;
 }
 
-void nmlModelSetAlpha(u64 alpha) {
-    s_inLayout.fields.alpha = alpha;
+void x1_nmlModelSetAlpha(u64 alpha) {
+    x1_s_inLayout.fields.alpha = alpha;
 }
 
-void nmlModelSetStencil(int enabled) {
+void x1_nmlModelSetStencil(int enabled) {
     if (enabled) {
-        s_inLayout.fields.render_status |= NML_RENDER_STENCIL;
+        x1_s_inLayout.fields.render_status |= NML_RENDER_STENCIL;
     }
 }
 
-void nmlModelSetZwrite(int enabled) {
+void x1_nmlModelSetZwrite(int enabled) {
     if (enabled) {
-        s_inLayout.fields.render_status |= NML_RENDER_ZWRITE;
+        x1_s_inLayout.fields.render_status |= NML_RENDER_ZWRITE;
     }
 }
 
-void nmlModelSetTransparency(float transparency) {
+void x1_nmlModelSetTransparency(float transparency) {
     if (transparency < 0.0f) {
         transparency = 0.0f;
     }
     if (1.0f < transparency) {
         transparency = 1.0f;
     }
-    s_inLayout.slots[0x220 / 4].f = transparency;
-    s_inLayout.slots[0x2c0 / 4].f = transparency;
+    x1_s_inLayout.slots[0x220 / 4].f = transparency;
+    x1_s_inLayout.slots[0x2c0 / 4].f = transparency;
 }
 
-void nmlModelSetReflTransparency(float transparency) {
+void x1_nmlModelSetReflTransparency(float transparency) {
     if (transparency < 0.0f) {
         transparency = 0.0f;
     }
     if (1.0f < transparency) {
         transparency = 1.0f;
     }
-    s_inLayout.slots[0x224 / 4].f = transparency;
+    x1_s_inLayout.slots[0x224 / 4].f = transparency;
 }
 
-void nmlModelSetToumei(int enabled) {
+void x1_nmlModelSetToumei(int enabled) {
     if (enabled) {
-        s_inLayout.fields.render_status |= NML_RENDER_TOUMEI;
+        x1_s_inLayout.fields.render_status |= NML_RENDER_TOUMEI;
     }
 }
 
-void nmlModelSetLight(Matrix4 *colorMatrix, Matrix4 *normalMatrix) {
-    QuadwordCopyMatrix(&s_inLayout.fields.lightColorMatrix, colorMatrix);
-    QuadwordCopyMatrix(&s_inLayout.fields.lightNormalMatrix, normalMatrix);
-    s_inLayout.fields.render_status |= NML_RENDER_LIGHT;
+void x1_nmlModelSetLight(Matrix4 *colorMatrix, Matrix4 *normalMatrix) {
+    QuadwordCopyMatrix(&x1_s_inLayout.fields.lightColorMatrix, colorMatrix);
+    QuadwordCopyMatrix(&x1_s_inLayout.fields.lightNormalMatrix, normalMatrix);
+    x1_s_inLayout.fields.render_status |= NML_RENDER_LIGHT;
 }
 
-void nmlModelSetTexture(const char *texture) {
+void x1_nmlModelSetTexture(const char *texture) {
     /* Accepts only a non-null, in-range, qword-aligned pointer whose header starts
      * with "XT" and repeats its first byte as the third (texture[2] is compared
      * with texture[0], not with a literal, as the original does). */
@@ -1753,44 +1753,44 @@ void nmlModelSetTexture(const char *texture) {
         texture[2] != texture[0]) {
         return;
     }
-    s_inLayout.fields.texture = texture;
+    x1_s_inLayout.fields.texture = texture;
 }
 
-void nmlModelSetTexfunc(int texfunc) {
-    s_inLayout.fields.texfunc = texfunc;
+void x1_nmlModelSetTexfunc(int texfunc) {
+    x1_s_inLayout.fields.texfunc = texfunc;
 }
 
 /* Stores the current model matrix pointer in the layout store at +0x23c. */
-void nmlModelSetMatrix(void *matrix) {
-    s_inLayout.fields.currentMatrix = matrix;
+void x1_nmlModelSetMatrix(void *matrix) {
+    x1_s_inLayout.fields.currentMatrix = matrix;
 }
 
-void nmlModelSetPlace(Matrix4 *place) {
-    QuadwordCopyMatrix(&s_inLayout.fields.place, place);
-    xglMatrixInverse(s_inLayout.fields.inversePlace, *place);
-    s_inLayout.fields.render_status |= NML_RENDER_PLACE;
+void x1_nmlModelSetPlace(Matrix4 *place) {
+    QuadwordCopyMatrix(&x1_s_inLayout.fields.place, place);
+    x1_xglMatrixInverse(x1_s_inLayout.fields.inversePlace, *place);
+    x1_s_inLayout.fields.render_status |= NML_RENDER_PLACE;
 }
 
-void nmlModelSetTexOffset(const char *name, float offsetU, float offsetV) {
+void x1_nmlModelSetTexOffset(const char *name, float offsetU, float offsetV) {
     __builtin_memcpy(s_aTexName, name, sizeof(s_aTexName));
     s_aTexName[31] = 0;
     s_aTexOffset[0] = offsetU;
     s_aTexOffset[1] = offsetV;
 }
 
-void nmlModelSetMatOffset(const NmlMaterialName *name, const Vector4 *color) {
+void x1_nmlModelSetMatOffset(const NmlMaterialName *name, const Vector4 *color) {
     s_aMatName = *name;
     s_aMatName.text[31] = 0;
     QuadwordCopy(&s_inMulColor, color);
 }
 
-void nmlModelSetMulColor(const Vector4 *color) {
-    QuadwordCopy(&s_inLayout.fields.multiplyColor, color);
+void x1_nmlModelSetMulColor(const Vector4 *color) {
+    QuadwordCopy(&x1_s_inLayout.fields.multiplyColor, color);
 }
 
-void nmlModelSetFogCol(const Vector4 *color) {
-    QuadwordCopy(&s_inLayout.fields.fogColor, color);
-    s_inLayout.fields.render_status |= NML_RENDER_FOG;
+void x1_nmlModelSetFogCol(const Vector4 *color) {
+    QuadwordCopy(&x1_s_inLayout.fields.fogColor, color);
+    x1_s_inLayout.fields.render_status |= NML_RENDER_FOG;
 }
 
 /* The four fog distances of RgFog.dist (defaults 50, 250, 0, 1). */
@@ -1818,22 +1818,22 @@ static void nmlModelFogPara(Vector4 *fog, float fogNear, float fogFar, float fog
     fog->z = ((((shadeMax - shadeMin) * (fogFar + fogNear)) / (fogFar - fogNear)) + (shadeMax + shadeMin)) * 0.5f;
 }
 
-void nmlModelSetFogDist(float fogNear, float fogFar, float fogMin, float fogMax) {
-    nmlModelFogPara(&s_inLayout.fields.fogPara, fogNear, fogFar, fogMin, fogMax);
-    s_inLayout.fields.render_status |= NML_RENDER_FOG;
+void x1_nmlModelSetFogDist(float fogNear, float fogFar, float fogMin, float fogMax) {
+    nmlModelFogPara(&x1_s_inLayout.fields.fogPara, fogNear, fogFar, fogMin, fogMax);
+    x1_s_inLayout.fields.render_status |= NML_RENDER_FOG;
 }
 
-void nmlModelSetGlobalFogCol(const NmlPointQuadword *color) {
+void x1_nmlModelSetGlobalFogCol(const NmlPointQuadword *color) {
     QuadwordCopy(s_inGblFogCol, color);
-    s_inLayout.fields.render_status |= NML_RENDER_GLOBAL_FOG;
+    x1_s_inLayout.fields.render_status |= NML_RENDER_GLOBAL_FOG;
 }
 
-void nmlModelSetGlobalFogDist(float fogNear, float fogFar, float fogMin, float fogMax) {
+void x1_nmlModelSetGlobalFogDist(float fogNear, float fogFar, float fogMin, float fogMax) {
     nmlModelFogPara(&s_inGblFogPara, fogNear, fogFar, fogMin, fogMax);
-    s_inLayout.fields.render_status |= NML_RENDER_GLOBAL_FOG;
+    x1_s_inLayout.fields.render_status |= NML_RENDER_GLOBAL_FOG;
 }
 
-unsigned int nmlModelGetFogPara(const Vector4 *position) {
+unsigned int x1_nmlModelGetFogPara(const Vector4 *position) {
     const Vector4 *fog;
     StudioCamera *camera;
     Vector4 projected;
@@ -1841,10 +1841,10 @@ unsigned int nmlModelGetFogPara(const Vector4 *position) {
 
     result = 0xff;
     fog = &s_inGblFogPara;
-    if (s_inLayout.fields.render_status & NML_RENDER_FOG) {
-        fog = &s_inLayout.fields.fogPara;
+    if (x1_s_inLayout.fields.render_status & NML_RENDER_FOG) {
+        fog = &x1_s_inLayout.fields.fogPara;
     }
-    camera = xglStudioSelectGetActiveCamera(LAYOUT_S32(0x27c));
+    camera = x1_xglStudioSelectGetActiveCamera(LAYOUT_S32(0x27c));
     if (camera != 0) {
         _CurSetMatrix(camera->viewMatrix);
         _CurRotTransPersFog(&projected, position, fog);
@@ -1853,7 +1853,7 @@ unsigned int nmlModelGetFogPara(const Vector4 *position) {
     return result;
 }
 
-unsigned int nmlModelGetFogParaStudio(const Vector4 *position, int studio) {
+unsigned int x1_nmlModelGetFogParaStudio(const Vector4 *position, int studio) {
     const Vector4 *fog;
     StudioCamera *camera;
     Vector4 projected;
@@ -1861,10 +1861,10 @@ unsigned int nmlModelGetFogParaStudio(const Vector4 *position, int studio) {
 
     result = 0xff;
     fog = &s_inGblFogPara;
-    if ((s_inLayout.fields.render_status & NML_RENDER_FOG) != 0) {
-        fog = &s_inLayout.fields.fogPara;
+    if ((x1_s_inLayout.fields.render_status & NML_RENDER_FOG) != 0) {
+        fog = &x1_s_inLayout.fields.fogPara;
     }
-    camera = xglStudioSelectGetActiveCamera(studio);
+    camera = x1_xglStudioSelectGetActiveCamera(studio);
     if (camera != 0) {
         _CurSetMatrix(camera->viewMatrix);
         _CurRotTransPersFog(&projected, position, fog);
@@ -1873,23 +1873,23 @@ unsigned int nmlModelGetFogParaStudio(const Vector4 *position, int studio) {
     return result;
 }
 
-int nmlModelSetGlobalFogReset(void) {
-    int renderStatus = s_inLayout.fields.render_status & ~NML_RENDER_GLOBAL_FOG;
-    s_inLayout.fields.render_status = renderStatus;
+int x1_nmlModelSetGlobalFogReset(void) {
+    int renderStatus = x1_s_inLayout.fields.render_status & ~NML_RENDER_GLOBAL_FOG;
+    x1_s_inLayout.fields.render_status = renderStatus;
     return renderStatus;
 }
 
-void nmlModelSetFogCancel(void) {
-    int renderStatus = s_inLayout.fields.render_status | NML_RENDER_FOG_CANCEL;
-    s_inLayout.fields.render_status = renderStatus;
+void x1_nmlModelSetFogCancel(void) {
+    int renderStatus = x1_s_inLayout.fields.render_status | NML_RENDER_FOG_CANCEL;
+    x1_s_inLayout.fields.render_status = renderStatus;
 }
 
-void nmlModelInitPartsVisible(NmlModel *model, int visible) {
+void x1_nmlModelInitPartsVisible(NmlModel *model, int visible) {
     int *blockOffsets;
     int blockIndex;
     NmlModelBlock *block;
 
-    if (nmlModelLexDataCheck(model) != 0) {
+    if (x1_nmlModelLexDataCheck(model) != 0) {
         return;
     }
     blockOffsets = model->blockOffsets;
@@ -1904,25 +1904,25 @@ void nmlModelInitPartsVisible(NmlModel *model, int visible) {
     }
 }
 
-void nmlModelSetMapEntry(void) {
+void x1_nmlModelSetMapEntry(void) {
     int *mapHandle = s_inMapHandle;
 
-    s_inLayout.fields.render_status |= NML_RENDER_MAP_ENTRY;
+    x1_s_inLayout.fields.render_status |= NML_RENDER_MAP_ENTRY;
     mapHandle[0] = 1;
 }
 
-void nmlModelSetShadowMapEntry(void) {
-    s_inLayout.fields.render_status |= NML_RENDER_MAP_ENTRY;
+void x1_nmlModelSetShadowMapEntry(void) {
+    x1_s_inLayout.fields.render_status |= NML_RENDER_MAP_ENTRY;
 }
 
 /* Records partId in the layout's map shadow part list, which holds eight entries. */
-void nmlModelSetMapShadowParts(int partId) {
+void x1_nmlModelSetMapShadowParts(int partId) {
     if (s_nMapShadowParts < NML_MAP_SHADOW_PARTS_MAX) {
-        s_inLayout.fields.mapShadowParts[s_nMapShadowParts++] = partId;
+        x1_s_inLayout.fields.mapShadowParts[s_nMapShadowParts++] = partId;
     }
 }
 
-void nmlModelSetMapLastEntry(void *map, int blockId) {
+void x1_nmlModelSetMapLastEntry(void *map, int blockId) {
     extern void *s_pMapLast;
     extern int s_aMapLast[];
 
@@ -1932,7 +1932,7 @@ void nmlModelSetMapLastEntry(void *map, int blockId) {
     }
 }
 
-void nmlModelSetMapLastInit(void) {
+void x1_nmlModelSetMapLastInit(void) {
     s_nMapLast = 0;
 }
 
@@ -1940,14 +1940,14 @@ void nmlModelSetMapLastInit(void) {
  * Shows or hides the blocks of partId. Models without named parts instead
  * record a hidden part in s_aDispVisible.
  */
-void nmlModelSetPartsVisible(NmlModel *model, int partId, int visible) {
+void x1_nmlModelSetPartsVisible(NmlModel *model, int partId, int visible) {
     int *blockOffsets;
     int blockIndex;
     NmlModelBlock *block;
     u32 hideBits;
     u32 keepBits;
 
-    if (nmlModelLexDataCheck(model) != 0 || partId >= model->partCount) {
+    if (x1_nmlModelLexDataCheck(model) != 0 || partId >= model->partCount) {
         return;
     }
     blockOffsets = model->blockOffsets;
@@ -1974,7 +1974,7 @@ void nmlModelSetPartsVisible(NmlModel *model, int partId, int visible) {
  * substring comparison as selected by match. Only models whose first block
  * has the named-parts material flag are changed.
  */
-void nmlModelSetNameVisible(NmlModel *model, const char *name, int visible, int match) {
+void x1_nmlModelSetNameVisible(NmlModel *model, const char *name, int visible, int match) {
     int *block_offsets;
     NmlModelBlock *first_block;
     NmlModelBlock *block;
@@ -1982,7 +1982,7 @@ void nmlModelSetNameVisible(NmlModel *model, const char *name, int visible, int 
     u32 keep_flags;
     int block_index;
 
-    if (nmlModelLexDataCheck(model) != 0) {
+    if (x1_nmlModelLexDataCheck(model) != 0) {
         return;
     }
 
@@ -2032,7 +2032,7 @@ void nmlModelSetNameVisible(NmlModel *model, const char *name, int visible, int 
  * copy the data through nmlPacketSetAttributeData16N, even modes keep the
  * pointer, and the record's attribute is taken from mode.
  */
-void nmlModelDirectSend(int mode, const void *data, int count) {
+void x1_nmlModelDirectSend(int mode, const void *data, int count) {
     NmlDirectRecord *entry;
 
     if (s_nPacketSignal != 0) {
@@ -2052,7 +2052,7 @@ void nmlModelDirectSend(int mode, const void *data, int count) {
     case 5:
     case 7:
     case 9:
-    case 11: entry->data = nmlPacketSetAttributeData16N(data, count); break;
+    case 11: entry->data = x1_nmlPacketSetAttributeData16N(data, count); break;
     case 2:
     case 4:
     case 6:
@@ -2100,8 +2100,8 @@ static void nmlModelDirectXtxSub(void *data, int modelId, int nextModelId) {
         __builtin_memcpy(&env[4], &env4, sizeof(env4));
         env8 = low | ((u64)entry->word4 << 32);
         __builtin_memcpy(&env[8], &env8, sizeof(env8));
-        nmlModelDirectSend(modelId, env, 6);
-        nmlModelDirectSend(nextModelId, (char *)data + entry->dataOffset, entry->size);
+        x1_nmlModelDirectSend(modelId, env, 6);
+        x1_nmlModelDirectSend(nextModelId, (char *)data + entry->dataOffset, entry->size);
         entry++;
     }
 }
@@ -2111,7 +2111,7 @@ static void nmlModelDirectXtxSub(void *data, int modelId, int nextModelId) {
  * data has the XTX header. The callers (GameRadarDraw, unit6003_draw) do not
  * inspect a result, so this returns void.
  */
-void nmlModelDirectSendXtx(int modelId, void *data) {
+void x1_nmlModelDirectSendXtx(int modelId, void *data) {
     const signed char *bytes = data;
 
     if (s_nPacketSignal == 0 && ((u32)data - NML_TEXTURE_RAM_BASE) <= NML_TEXTURE_RAM_MAX_OFFSET &&
@@ -2163,7 +2163,7 @@ static void set_group_status(LayoutStore *layout, u32 *status) {
 }
 
 static void AlphaGroupSortEntry(const Vector4 *position) {
-    StudioCamera *camera = xglStudioSelectGetActiveCamera(s_inLayout.fields.window);
+    StudioCamera *camera = x1_xglStudioSelectGetActiveCamera(x1_s_inLayout.fields.window);
     float distance = 0.0f;
     if (camera != 0) {
         distance = _VectorLengthSQ(&camera->position.vector, position);
@@ -2285,7 +2285,7 @@ static int is_block_last_entry(const NmlModelBlock *block) {
     return found;
 }
 
-NmlParentBuffer *parent_buf_entry(LayoutStore *inLayout) {
+NmlParentBuffer *x1_parent_buf_entry(LayoutStore *inLayout) {
     NmlParentBuffer *entry = 0;
     if (s_nParentBuf < NML_PARENT_BUF_MAX) {
         LayoutStore **layout;
@@ -2332,7 +2332,7 @@ static void set_circle_shadow_ratio(int scale) {
  * Returns 0 for a usable model: aligned, inside the texture RAM range, tagged
  * "lex", with at least one block. Returns 1 otherwise.
  */
-int nmlModelLexDataCheck(NmlModel *model) {
+int x1_nmlModelLexDataCheck(NmlModel *model) {
     int result = 1;
     NmlModelBlock *lastBlock;
     char *name;
@@ -2345,7 +2345,7 @@ int nmlModelLexDataCheck(NmlModel *model) {
              lastBlock = (NmlModelBlock *)((char *)model + offsets[model->blockCount - 1]),
              name = (char *)lastBlock + lastBlock->dataOffset,
              name += model->unclassified_a0 != 0 ? model->blockCount << 4 : 0,
-             strstr(name + lastBlock->dataSize, magicCarpetComeName) != 0)) {
+             strstr(name + lastBlock->dataSize, x1_magicCarpetComeName) != 0)) {
             long long count = model->blockCount;
 
             if (count > 0) {
@@ -2396,7 +2396,7 @@ static void nmlModelLexBlockDoit(NmlModel *model) {
                     QuadwordCopy(&block->multiplyColor, &s_inMulColor);
                 }
             } else {
-                QuadwordCopy(&block->multiplyColor, &s_inLayout.fields.multiplyColor);
+                QuadwordCopy(&block->multiplyColor, &x1_s_inLayout.fields.multiplyColor);
             }
 
             /* Shape blocks (shapeFlags 2 or 3) whose part ID is not listed yet get a weight entry. */
@@ -2436,7 +2436,7 @@ static void nmlModelLexBlockDoit(NmlModel *model) {
                     }
                     }
                     if ((float)block->shapeWeight <= s_aShapeWeight[s_nShapeNum]) {
-                        s_aShapeWeight[s_nShapeNum] = (float)block->shapeWeight - shapeWeightEpsilon;
+                        s_aShapeWeight[s_nShapeNum] = (float)block->shapeWeight - x1_shapeWeightEpsilon;
                     }
                     ++s_nShapeNum;
                 }
@@ -2462,20 +2462,20 @@ static void nmlModelStealthEntry(void *arg0, void *arg1) {
 
     _CurSetMatrix(camera->viewMatrix);
     _CurSetViewScaleTrans((const float *)&camera->screenScale, (const float *)&camera->screenOffset);
-    samplePosition = &s_inLayout.fields.center.v;
+    samplePosition = &x1_s_inLayout.fields.center.v;
     _CurRotTransPersClip(projected, samplePosition);
-    depth = ((float)projected[2] * stealthDepthScale) / tanf(fovView->fov * 0.5f);
+    depth = ((float)projected[2] * x1_stealthDepthScale) / tanf(fovView->fov * 0.5f);
 
     if (model->sampleCount != 0) {
-        LayoutStore *const layout = &s_inLayout;
+        LayoutStore *const layout = &x1_s_inLayout;
         for (index = 0; index < 10; ++index) {
-            nmlFilterStealthMake(index, depth, camera, layout->slots);
+            x1_nmlFilterStealthMake(index, depth, camera, layout->slots);
             ++layout->fields.stealthEntryCount;
         }
         {
-            float sortThreshold = stealthSortThreshold;
+            float sortThreshold = x1_stealthSortThreshold;
             LayoutStore *const sortLayout = layout;
-            float distanceTolerance = stealthDistanceTolerance;
+            float distanceTolerance = x1_stealthDistanceTolerance;
             swapped = 1;
             while (swapped != 0) {
                 swapped = 0;
@@ -2494,8 +2494,8 @@ static void nmlModelStealthEntry(void *arg0, void *arg1) {
             }
         }
     } else {
-        nmlFilterStealthMake(0, depth, camera, s_inLayout.slots);
-        ++s_inLayout.fields.stealthEntryCount;
+        x1_nmlFilterStealthMake(0, depth, camera, x1_s_inLayout.slots);
+        ++x1_s_inLayout.fields.stealthEntryCount;
     }
 }
 
@@ -2511,29 +2511,29 @@ static void nmlModelCalcSample(void *arg0, NmlParentBuf *parent) {
     Vector4 *currentPosition;
 
     if (model->sampleCount != 0) {
-        weightedPosition = &s_inLayout.fields.center.v;
+        weightedPosition = &x1_s_inLayout.fields.center.v;
         _WeightToGlobalVec(weightedPosition, (float (*)[4])(modelBytes + model->skinMatrixOffset),
                            (float (*)[4])(modelBytes + model->jointMatrixOffset));
-        if ((s_inLayout.slots[0x230 / 4].i & 1) != 0) {
-            s_inLayout.slots[0x1F4 / 4].f = s_inLayout.slots[0x230 / 4].f - s_inLayout.slots[0x1F4 / 4].f;
+        if ((x1_s_inLayout.slots[0x230 / 4].i & 1) != 0) {
+            x1_s_inLayout.slots[0x1F4 / 4].f = x1_s_inLayout.slots[0x230 / 4].f - x1_s_inLayout.slots[0x1F4 / 4].f;
         }
-        currentPosition = &s_inLayout.fields.currentPosition;
+        currentPosition = &x1_s_inLayout.fields.currentPosition;
         QuadwordCopy(currentPosition, weightedPosition);
         if (parent != 0) {
             Vector4 *parentPosition = &parent->layout->fields.currentPosition;
             QuadwordCopy(currentPosition, parentPosition);
         }
     } else {
-        Vu0AddVectorXYZ(&s_inLayout.fields.center, &s_inLayout.fields.center, &model->entryTranslation);
+        Vu0AddVectorXYZ(&x1_s_inLayout.fields.center, &x1_s_inLayout.fields.center, &model->entryTranslation);
     }
 
-    _CurSetMatrix((f32(*)[4]) & s_inLayout.fields.place);
-    _CurApplyMatrix(&s_inLayout.fields.center.v, &s_inLayout.fields.center.v);
-    s_inLayout.slots[0x1FC / 4].f = model->entryTranslation.w;
-    s_inLayout.slots[0x2C4 / 4].f = model->entryTranslation.w;
+    _CurSetMatrix((f32(*)[4]) & x1_s_inLayout.fields.place);
+    _CurApplyMatrix(&x1_s_inLayout.fields.center.v, &x1_s_inLayout.fields.center.v);
+    x1_s_inLayout.slots[0x1FC / 4].f = model->entryTranslation.w;
+    x1_s_inLayout.slots[0x2C4 / 4].f = model->entryTranslation.w;
     if (parent != 0) {
         NmlModel *parentModel = parent->layout->fields.model;
-        s_inLayout.slots[0x2C4 / 4].f = parentModel->entryTranslation.w;
+        x1_s_inLayout.slots[0x2C4 / 4].f = parentModel->entryTranslation.w;
     }
 
     if (strstr((char *)modelBytes + 0x11, "boss_030") != 0 && model->sampleCount >= 30) {
@@ -2542,25 +2542,25 @@ static void nmlModelCalcSample(void *arg0, NmlParentBuf *parent) {
 
         _WeightToGlobalVec(&sample, (float (*)[4])(modelBytes + model->skinMatrixOffset + sampleOffset),
                            (float (*)[4])(modelBytes + model->jointMatrixOffset + sampleOffset));
-        _CurSetMatrix((f32(*)[4]) & s_inLayout.fields.place);
+        _CurSetMatrix((f32(*)[4]) & x1_s_inLayout.fields.place);
         _CurApplyMatrix(&sample, &sample);
         if (sample.y < 0.0f) {
-            s_inLayout.slots[0x2C4 / 4].f = model->entryTranslation.w * 0.25f;
+            x1_s_inLayout.slots[0x2C4 / 4].f = model->entryTranslation.w * 0.25f;
         }
     }
 
-    if (s_inLayout.slots[0x7F].f < calcSampleThreshold) {
-        s_inLayout.slots[0x7F].f = 1.0f;
+    if (x1_s_inLayout.slots[0x7F].f < x1_calcSampleThreshold) {
+        x1_s_inLayout.slots[0x7F].f = 1.0f;
     }
     {
-        float length = __builtin_sqrtf(s_inLayout.fields.place[0][0] * s_inLayout.fields.place[0][0] +
-                                       s_inLayout.fields.place[0][1] * s_inLayout.fields.place[0][1] +
-                                       s_inLayout.fields.place[0][2] * s_inLayout.fields.place[0][2]);
+        float length = __builtin_sqrtf(x1_s_inLayout.fields.place[0][0] * x1_s_inLayout.fields.place[0][0] +
+                                       x1_s_inLayout.fields.place[0][1] * x1_s_inLayout.fields.place[0][1] +
+                                       x1_s_inLayout.fields.place[0][2] * x1_s_inLayout.fields.place[0][2]);
 
         if (length < 1.0f) {
             length = 1.0f;
         }
-        s_inLayout.slots[0x7F].f = s_inLayout.slots[0x7F].f * (s_inLayout.slots[0x8B].f * length);
+        x1_s_inLayout.slots[0x7F].f = x1_s_inLayout.slots[0x7F].f * (x1_s_inLayout.slots[0x8B].f * length);
     }
 }
 
@@ -2574,13 +2574,13 @@ static int nmlModelCalcEntryClip(NmlModel *model, StudioCamera *camera) {
     do {
     } while (0);
     if (s_nClip != clipDisabled) {
-        QuadwordCopy(&clip, &s_inLayout.slots[0x7C]);
-        clip.w *= entryClipWidthScale;
+        QuadwordCopy(&clip, &x1_s_inLayout.slots[0x7C]);
+        clip.w *= x1_entryClipWidthScale;
 
         if (model->sampleCount != 0) {
             anySubwindow = 0;
             for (index = 1; index < 4; ++index) {
-                if (g_aSubWindow[index] != 0) {
+                if (x1_g_aSubWindow[index] != 0) {
                     anySubwindow = 1;
                 }
             }
@@ -2588,19 +2588,19 @@ static int nmlModelCalcEntryClip(NmlModel *model, StudioCamera *camera) {
                 int passed = 0;
                 int active = 0;
                 for (index = 0; index < 4; ++index) {
-                    if (g_aSubWindow[index] != 0) {
-                        int result = nmlModelCalcClipStudio(&clip, index);
+                    if (x1_g_aSubWindow[index] != 0) {
+                        int result = x1_nmlModelCalcClipStudio(&clip, index);
                         ++active;
-                        s_inLayout.slots[0xC4 + index].i = result;
+                        x1_s_inLayout.slots[0xC4 + index].i = result;
                         passed += result;
                     }
                 }
                 if (passed == active) {
-                    s_inLayout.slots[0x94].i |= NML_RENDER_CULLED;
+                    x1_s_inLayout.slots[0x94].i |= NML_RENDER_CULLED;
                 }
-            } else if (nmlModelCalcClipStudio(&clip, 0) != 0) {
-                s_inLayout.slots[0xC4].i = 1;
-                s_inLayout.slots[0x94].i |= NML_RENDER_CULLED;
+            } else if (x1_nmlModelCalcClipStudio(&clip, 0) != 0) {
+                x1_s_inLayout.slots[0xC4].i = 1;
+                x1_s_inLayout.slots[0x94].i |= NML_RENDER_CULLED;
             }
         }
     }
@@ -2616,7 +2616,7 @@ static float deapth_for_studio(int studio, Vector4 *position, float scale) {
 
     depth = 0.0f;
     factor = scale;
-    camera = xglStudioSelectGetActiveCamera(studio);
+    camera = x1_xglStudioSelectGetActiveCamera(studio);
     if (camera == 0) {
         return depth;
     }
@@ -2633,14 +2633,14 @@ static float deapth_for_studio(int studio, Vector4 *position, float scale) {
  * useParentDepth is set, or when the model is not a face and has a parent.
  */
 static void nmlModelCalcSpecularClip(void *model, int useParentDepth) {
-    f32 distanceScale = s_inLayout.slots[0x7F].f;
+    f32 distanceScale = x1_s_inLayout.slots[0x7F].f;
     f32 depth;
     f32 subwindowEnd;
     f32 subwindowRange;
     int flags;
     int index;
 
-    if (strstr((char *)model + 0x10, faceNameSuffix) == 0 && s_nParent != 0) {
+    if (strstr((char *)model + 0x10, x1_faceNameSuffix) == 0 && s_nParent != 0) {
         NmlModel *parent = (NmlModel *)s_nParent;
         distanceScale = parent->entryTranslation.w;
     }
@@ -2649,67 +2649,67 @@ static void nmlModelCalcSpecularClip(void *model, int useParentDepth) {
         distanceScale = parent->entryTranslation.w;
     }
 
-    depth = deapth_for_studio(s_inLayout.fields.window, &s_inLayout.fields.center.v, distanceScale);
-    flags = s_inLayout.slots[0xAC].i;
+    depth = deapth_for_studio(x1_s_inLayout.fields.window, &x1_s_inLayout.fields.center.v, distanceScale);
+    flags = x1_s_inLayout.slots[0xAC].i;
     if ((flags & 2) == 0) {
         if ((flags & 0x20) == 0) {
             if (__builtin_fabsf(depth) < 62582.0f) {
-                s_inLayout.slots[0xAC].i = flags | 2;
+                x1_s_inLayout.slots[0xAC].i = flags | 2;
             } else if (__builtin_fabsf(depth) <= 147523.0f) {
-                s_inLayout.slots[0x8A].f = (s_inLayout.slots[0x8A].f * (__builtin_fabsf(depth) - 62582.0f)) / 84941.0f;
+                x1_s_inLayout.slots[0x8A].f = (x1_s_inLayout.slots[0x8A].f * (__builtin_fabsf(depth) - 62582.0f)) / 84941.0f;
             }
             if (*(f32 *)((char *)model + 0x9C) > 10.0f) {
-                s_inLayout.slots[0x8A].f = 1.0f;
-                s_inLayout.slots[0xAC].i &= ~2;
+                x1_s_inLayout.slots[0x8A].f = 1.0f;
+                x1_s_inLayout.slots[0xAC].i &= ~2;
             }
         }
         if (__builtin_fabsf(depth) < 10000.0f) {
-            s_inLayout.slots[0x9B].f = 0.0f;
+            x1_s_inLayout.slots[0x9B].f = 0.0f;
         } else if (__builtin_fabsf(depth) <= 20000.0f) {
-            s_inLayout.slots[0x9B].f = (s_inLayout.slots[0x9B].f * (__builtin_fabsf(depth) - 10000.0f)) / 10000.0f;
+            x1_s_inLayout.slots[0x9B].f = (x1_s_inLayout.slots[0x9B].f * (__builtin_fabsf(depth) - 10000.0f)) / 10000.0f;
         }
-        if (s_inLayout.slots[0x89].f <= 0.0f) {
-            s_inLayout.slots[0xAC].i |= 0x10;
+        if (x1_s_inLayout.slots[0x89].f <= 0.0f) {
+            x1_s_inLayout.slots[0xAC].i |= 0x10;
         }
-        flags = s_inLayout.slots[0xAC].i;
+        flags = x1_s_inLayout.slots[0xAC].i;
         if ((flags & 0x10) != 0) {
-            s_inLayout.slots[0x89].f = 0.0f;
+            x1_s_inLayout.slots[0x89].f = 0.0f;
         }
         if ((flags & 0x102) != 0) {
-            s_inLayout.slots[0x8A].f = 0.0f;
-            s_inLayout.slots[0xAC].i = flags | 2;
+            x1_s_inLayout.slots[0x8A].f = 0.0f;
+            x1_s_inLayout.slots[0xAC].i = flags | 2;
         }
 
-        s_inLayout.slots[s_inLayout.slots[0x9F].i + 0xC0].f = s_inLayout.slots[0x8A].f;
+        x1_s_inLayout.slots[x1_s_inLayout.slots[0x9F].i + 0xC0].f = x1_s_inLayout.slots[0x8A].f;
         subwindowEnd = 147523.0f;
         subwindowRange = 84941.0f;
         for (index = 0; index < 4; ++index) {
-            if (s_inLayout.slots[0x9F].i != index && g_aSubWindow[index] != 0) {
+            if (x1_s_inLayout.slots[0x9F].i != index && x1_g_aSubWindow[index] != 0) {
                 f32 subwindowAbsoluteDepth;
-                depth = deapth_for_studio(index, &s_inLayout.fields.center.v, distanceScale);
+                depth = deapth_for_studio(index, &x1_s_inLayout.fields.center.v, distanceScale);
                 subwindowAbsoluteDepth = __builtin_fabsf(depth);
 
                 if (subwindowAbsoluteDepth < 62582.0f) {
-                    s_inLayout.slots[index + 0xC0].i = 0;
+                    x1_s_inLayout.slots[index + 0xC0].i = 0;
                 } else if (subwindowAbsoluteDepth <= subwindowEnd) {
-                    s_inLayout.slots[index + 0xC0].f =
-                        (s_inLayout.slots[index + 0xC0].f * (subwindowAbsoluteDepth - 62582.0f)) / subwindowRange;
+                    x1_s_inLayout.slots[index + 0xC0].f =
+                        (x1_s_inLayout.slots[index + 0xC0].f * (subwindowAbsoluteDepth - 62582.0f)) / subwindowRange;
                 }
             }
         }
     } else {
-        s_inLayout.slots[0xC0].f = 0.0f;
-        s_inLayout.slots[0xC1].f = 0.0f;
-        s_inLayout.slots[0xC2].f = 0.0f;
-        s_inLayout.slots[0xC3].f = 0.0f;
-        s_inLayout.slots[0x8A].f = 0.0f;
+        x1_s_inLayout.slots[0xC0].f = 0.0f;
+        x1_s_inLayout.slots[0xC1].f = 0.0f;
+        x1_s_inLayout.slots[0xC2].f = 0.0f;
+        x1_s_inLayout.slots[0xC3].f = 0.0f;
+        x1_s_inLayout.slots[0x8A].f = 0.0f;
     }
     /* Face and human models get flag 0x800 when they are near the camera. */
-    if ((s_inLayout.slots[0x94].i & (NML_RENDER_FACE_MODEL | NML_RENDER_HUMAN_MODEL)) != 0) {
+    if ((x1_s_inLayout.slots[0x94].i & (NML_RENDER_FACE_MODEL | NML_RENDER_HUMAN_MODEL)) != 0) {
         float clipDistance = __builtin_fabsf(depth);
         float clipLimit = 32582.0f;
         if (clipDistance < clipLimit) {
-            s_inLayout.slots[0xAC].i |= 0x800;
+            x1_s_inLayout.slots[0xAC].i |= 0x800;
         }
     }
 }
@@ -2719,7 +2719,7 @@ static void nmlModelCalcSpecularClip(void *model, int useParentDepth) {
  * is set, otherwise from layout slots 0x40 and 0x60.
  */
 static void nmlModelCalcDropShadow(NmlModel *model) {
-    xglMatrixUnit((float (*)[4]) & s_inLayout.slots[0x180 / 4].f);
+    x1_xglMatrixUnit((float (*)[4]) & x1_s_inLayout.slots[0x180 / 4].f);
 
     {
         Vector4 shadow;
@@ -2759,18 +2759,18 @@ static void nmlModelCalcDropShadow(NmlModel *model) {
  * projected circle, fills s_inProReal and hands it to nmlModelSetProreal.
  */
 static void nmlModelCalcEntryProjectCircle(NmlModel *model) {
-    extern void nmlModelSetProreal(NmlProRealState *);
-    extern void xglMatrixStackInverse(void);
-    extern void xglVectorNormal(Vector4 *, const Vector4 *);
-    extern void xglVectorScaleXYZ(Vector4 *, const Vector4 *, float);
-    extern DoublewordAlignedVector4 circleScaleVector;
-    extern DoublewordAlignedVector4 circleCenterVector;
-    extern DoublewordAlignedVector4 circleOffsetVector;
+    extern void x1_nmlModelSetProreal(NmlProRealState *);
+    extern void x1_xglMatrixStackInverse(void);
+    extern void x1_xglVectorNormal(Vector4 *, const Vector4 *);
+    extern void x1_xglVectorScaleXYZ(Vector4 *, const Vector4 *, float);
+    extern DoublewordAlignedVector4 x1_circleScaleVector;
+    extern DoublewordAlignedVector4 x1_circleCenterVector;
+    extern DoublewordAlignedVector4 x1_circleOffsetVector;
     Vector3 projectionAngles;
     Matrix savedMatrix;
-    DoublewordAlignedVector4 screenScaleStorage = circleScaleVector;
-    DoublewordAlignedVector4 screenCenter = circleCenterVector;
-    DoublewordAlignedVector4 screenOffsetStorage = circleOffsetVector;
+    DoublewordAlignedVector4 screenScaleStorage = x1_circleScaleVector;
+    DoublewordAlignedVector4 screenCenter = x1_circleCenterVector;
+    DoublewordAlignedVector4 screenOffsetStorage = x1_circleOffsetVector;
     Vector4 cameraTranslation;
     Vector4 normal;
     Vector4 spare;
@@ -2781,7 +2781,7 @@ static void nmlModelCalcEntryProjectCircle(NmlModel *model) {
     float value;
     float one;
 
-    s_inProReal[0].fields.unmodeled_190[0].q = s_inLayout.fields.center.q;
+    s_inProReal[0].fields.unmodeled_190[0].q = x1_s_inLayout.fields.center.q;
     inverseScale = 0.9f;
     modelScale = model->entryTranslation.w * inverseScale;
     scale = 1.0f;
@@ -2799,21 +2799,21 @@ static void nmlModelCalcEntryProjectCircle(NmlModel *model) {
     projectionAngles.y = 0.0f;
     Vu0AddVectorXYZ(&cameraTranslation, &cameraTranslation, &s_inProReal[0].fields.unmodeled_190[0].v);
 
-    xglMatrixStackUnit();
-    xglMatrixStackTrans(&cameraTranslation.x);
-    xglMatrixStackRotY(projectionAngles.y);
-    xglMatrixStackRotX(projectionAngles.x);
-    xglMatrixStackSave(s_inProReal[0].fields.matrix_000);
-    xglMatrixStackInverse();
-    xglMatrixStackSave((float (*)[4])savedMatrix.elements);
-    xglMatrixStackUnit();
+    x1_xglMatrixStackUnit();
+    x1_xglMatrixStackTrans(&cameraTranslation.x);
+    x1_xglMatrixStackRotY(projectionAngles.y);
+    x1_xglMatrixStackRotX(projectionAngles.x);
+    x1_xglMatrixStackSave(s_inProReal[0].fields.matrix_000);
+    x1_xglMatrixStackInverse();
+    x1_xglMatrixStackSave((float (*)[4])savedMatrix.elements);
+    x1_xglMatrixStackUnit();
 
-    screenOffsetStorage.x -= ((float)sRender.reso.frame_width - screenCenter.x) * 0.5f;
-    screenOffsetStorage.y -= ((float)sRender.reso.frame_height - screenCenter.y) * 0.5f;
-    xglMatrixStackTrans(&screenOffsetStorage.x);
-    xglMatrixStackScale(&screenScaleStorage.x);
-    xglMatrixStackMul(savedMatrix.rows);
-    xglMatrixStackSave(s_inLayout.fields.projectionMatrix);
+    screenOffsetStorage.x -= ((float)x1_sRender.reso.frame_width - screenCenter.x) * 0.5f;
+    screenOffsetStorage.y -= ((float)x1_sRender.reso.frame_height - screenCenter.y) * 0.5f;
+    x1_xglMatrixStackTrans(&screenOffsetStorage.x);
+    x1_xglMatrixStackScale(&screenScaleStorage.x);
+    x1_xglMatrixStackMul(savedMatrix.rows);
+    x1_xglMatrixStackSave(x1_s_inLayout.fields.projectionMatrix);
 
     /* Fills the ProReal state; its size fields are 0x40 by 0x40. */
     s_inProReal[0].unmodeled_1c8 = 0x89;
@@ -2822,7 +2822,7 @@ static void nmlModelCalcEntryProjectCircle(NmlModel *model) {
     s_inProReal[0].fields.unmodeled_104 = 0;
     s_inProReal[0].fields.unmodeled_108 = 0x40;
     s_inProReal[0].fields.unmodeled_10c = 0x40;
-    s_inProReal[0].fields.unmodeled_116 = sRender.texture_buffer_base;
+    s_inProReal[0].fields.unmodeled_116 = x1_sRender.texture_buffer_base;
     s_inProReal[0].fields.unmodeled_118 = 0x80;
     s_inProReal[0].fields.unmodeled_114 = 0x13;
     s_inProReal[0].fields.unmodeled_110 = 0;
@@ -2836,38 +2836,38 @@ static void nmlModelCalcEntryProjectCircle(NmlModel *model) {
         s_inProReal[0].fields.unmodeled_170[1].v.z = one;
     s_inProReal[0].fields.unmodeled_170[1].v.w = one;
     s_inProReal[0].projection_entry = 0;
-    nmlModelSetProreal(s_inProReal);
+    x1_nmlModelSetProreal(s_inProReal);
     s_inProReal[0].fields.unmodeled_11c = 1;
 
     QuadwordZeroMatrix(&s_inProReal[0].fields.unmodeled_0c0[0]);
     QuadwordCopy(&s_inProReal[0].fields.unmodeled_0c0[0], &s_inProReal[0].fields.unmodeled_170[0]);
     QuadwordCopy(&s_inProReal[0].fields.unmodeled_0c0[3], &s_inProReal[0].fields.unmodeled_170[1]);
-    xglVectorScaleXYZ(&s_inProReal[0].fields.unmodeled_160, &s_inProReal[0].fields.unmodeled_160, -1.0f);
+    x1_xglVectorScaleXYZ(&s_inProReal[0].fields.unmodeled_160, &s_inProReal[0].fields.unmodeled_160, -1.0f);
     QuadwordCopy(&s_inProReal[0].fields.unmodeled_080[0], &s_inProReal[0].fields.unmodeled_160);
 
     s_inProReal[0].fields.unmodeled_190[1].q = s_inProReal[0].fields.unmodeled_190[0].q;
     s_inProReal[0].fields.unmodeled_190[2].q = s_inProReal[0].fields.unmodeled_190[0].q;
-    s_inLayout.fields.render_status &= ~NML_RENDER_PROREAL;
+    x1_s_inLayout.fields.render_status &= ~NML_RENDER_PROREAL;
     s_inProReal[0].fields.unmodeled_080[0].v.x = 0.0f;
     s_inProReal[0].fields.unmodeled_080[1].v.x = one;
     s_inProReal[0].fields.unmodeled_080[2].v.x = 0.0f;
-    offset = (s_inLayout.slots[0x9d].f * 0.8f) / scale;
+    offset = (x1_s_inLayout.slots[0x9d].f * 0.8f) / scale;
     s_inProReal[0].fields.unmodeled_190[2].v.x += offset;
     s_inProReal[0].fields.unmodeled_190[2].v.z += offset;
     s_inProReal[0].fields.unmodeled_190[1].v.x -= offset;
     s_inProReal[0].fields.unmodeled_190[1].v.z -= offset;
-    value = s_inProReal[0].fields.unmodeled_190[1].v.y - (model->entryTranslation.w * s_inLayout.slots[0x9d].f + 0.5f);
+    value = s_inProReal[0].fields.unmodeled_190[1].v.y - (model->entryTranslation.w * x1_s_inLayout.slots[0x9d].f + 0.5f);
     s_inProReal[0].fields.unmodeled_190[1].v.y = value;
-    if (s_inLayout.slots[0x2d].f < value) {
-        s_inProReal[0].fields.unmodeled_190[1].v.y = s_inLayout.slots[0x2d].f - 0.5f;
+    if (x1_s_inLayout.slots[0x2d].f < value) {
+        s_inProReal[0].fields.unmodeled_190[1].v.y = x1_s_inLayout.slots[0x2d].f - 0.5f;
     }
 
     normal.x = 0.0f;
     normal.y = one;
     normal.z = 0.0f;
-    xglVectorNormal(&normal, &normal);
+    x1_xglVectorNormal(&normal, &normal);
     inverseScale = one / scale;
-    xglVectorScaleXYZ(&normal, &normal, inverseScale);
+    x1_xglVectorScaleXYZ(&normal, &normal, inverseScale);
     if (normal.x < 0.0f) {
         s_inProReal[0].fields.unmodeled_190[1].v.x += normal.x;
     } else {
@@ -2886,15 +2886,15 @@ static void nmlModelCalcEntryProjectCircle(NmlModel *model) {
  * Clears the texture-map flag and returns when the camera is too low for the map.
  */
 static void nmlModelCalcEntryProjectMap(NmlModel *model, StudioCamera *camera) {
-    extern void nmlModelSetProreal(NmlProRealState *);
-    extern void xglMatrixStackInverse(void);
-    extern void xglVectorNormal(Vector4 *, const Vector4 *);
-    extern void xglVectorScale(Vector4 *, const Vector4 *, float);
-    extern void xglVectorScaleXYZ(Vector4 *, const Vector4 *, float);
+    extern void x1_nmlModelSetProreal(NmlProRealState *);
+    extern void x1_xglMatrixStackInverse(void);
+    extern void x1_xglVectorNormal(Vector4 *, const Vector4 *);
+    extern void x1_xglVectorScale(Vector4 *, const Vector4 *, float);
+    extern void x1_xglVectorScaleXYZ(Vector4 *, const Vector4 *, float);
     extern float atan2f(float, float);
-    extern const NmlVector4Overlay mapScaleVector;
-    extern const NmlVector4Overlay mapCenterVector;
-    extern const NmlVector4Overlay mapOffsetVector;
+    extern const NmlVector4Overlay x1_mapScaleVector;
+    extern const NmlVector4Overlay x1_mapCenterVector;
+    extern const NmlVector4Overlay x1_mapOffsetVector;
     Vector3 angles;
     Matrix savedMatrix;
     NmlVector4Overlay projectionScale;
@@ -2913,20 +2913,20 @@ static void nmlModelCalcEntryProjectMap(NmlModel *model, StudioCamera *camera) {
      * (callee saves before the projection constant loads). */
     do {
     } while (0);
-    projectionScale = mapScaleVector;
-    screenCenter = mapCenterVector;
-    screenOffset = mapOffsetVector;
+    projectionScale = x1_mapScaleVector;
+    screenCenter = x1_mapCenterVector;
+    screenOffset = x1_mapOffsetVector;
     denom = model->entryTranslation.w;
-    if (5.0f + camera->position.vector.y < s_inLayout.slots[0x7d].f) {
-        if (5.0f + camera->position.vector.y < s_inLayout.slots[0x2d].f) {
-            s_inLayout.fields.render_status &= ~NML_RENDER_TEXMAP_TEXTURE;
+    if (5.0f + camera->position.vector.y < x1_s_inLayout.slots[0x7d].f) {
+        if (5.0f + camera->position.vector.y < x1_s_inLayout.slots[0x2d].f) {
+            x1_s_inLayout.fields.render_status &= ~NML_RENDER_TEXMAP_TEXTURE;
             return;
         }
     }
 
-    QuadwordCopy(&s_inProReal[0].fields.unmodeled_190[0], &s_inLayout.fields.center);
+    QuadwordCopy(&s_inProReal[0].fields.unmodeled_190[0], &x1_s_inLayout.fields.center);
     s_inProReal[0].fields.unmodeled_190[0].v.y -= 0.2f;
-    distance = __builtin_fabsf(s_inProReal[0].fields.unmodeled_190[0].v.y - s_inLayout.slots[0x2d].f);
+    distance = __builtin_fabsf(s_inProReal[0].fields.unmodeled_190[0].v.y - x1_s_inLayout.slots[0x2d].f);
     if (distance > model->entryTranslation.w) {
         denom = distance;
     }
@@ -2936,9 +2936,9 @@ static void nmlModelCalcEntryProjectMap(NmlModel *model, StudioCamera *camera) {
     scale = 0.968f / denom;
     projectionScale.v.x *= scale;
     projectionScale.v.y *= scale;
-    surfaceDir.x = s_inLayout.slots[0x10].f;
+    surfaceDir.x = x1_s_inLayout.slots[0x10].f;
     surfaceDir.y = 1.5f;
-    surfaceDir.z = s_inLayout.slots[0x18].f;
+    surfaceDir.z = x1_s_inLayout.slots[0x18].f;
     surfaceDir.w = 1.0f;
     if (s_nShadowVec != 0) {
         surfaceDir.x = s_inShadowVec.x;
@@ -2948,26 +2948,26 @@ static void nmlModelCalcEntryProjectMap(NmlModel *model, StudioCamera *camera) {
     angles.y = -atan2f(surfaceDir.x, -surfaceDir.z);
     angles.x = atan2f(surfaceDir.y, angles.z);
 
-    xglVectorNormal(&surfaceDir, &surfaceDir);
-    xglVectorScale(&surfaceDir, &surfaceDir, 3.0f);
+    x1_xglVectorNormal(&surfaceDir, &surfaceDir);
+    x1_xglVectorScale(&surfaceDir, &surfaceDir, 3.0f);
     Vu0AddVectorXYZ(&surfaceDir, &surfaceDir, &s_inProReal[0].fields.unmodeled_190[0].v);
 
-    xglMatrixStackUnit();
-    xglMatrixStackTrans(&surfaceDir.x);
-    xglMatrixStackRotY(angles.y);
-    xglMatrixStackRotX(angles.x);
-    xglMatrixStackRotZ(1.5707964f);
-    xglMatrixStackSave(s_inProReal[0].fields.matrix_000);
-    xglMatrixStackInverse();
-    xglMatrixStackSave((float (*)[4])savedMatrix.elements);
-    xglMatrixStackUnit();
+    x1_xglMatrixStackUnit();
+    x1_xglMatrixStackTrans(&surfaceDir.x);
+    x1_xglMatrixStackRotY(angles.y);
+    x1_xglMatrixStackRotX(angles.x);
+    x1_xglMatrixStackRotZ(1.5707964f);
+    x1_xglMatrixStackSave(s_inProReal[0].fields.matrix_000);
+    x1_xglMatrixStackInverse();
+    x1_xglMatrixStackSave((float (*)[4])savedMatrix.elements);
+    x1_xglMatrixStackUnit();
 
-    screenOffset.v.x -= ((float)sRender.reso.frame_width - screenCenter.v.x) * 0.5f;
-    screenOffset.v.y -= ((float)sRender.reso.frame_height - screenCenter.v.y) * 0.5f;
-    xglMatrixStackTrans(&screenOffset.v.x);
-    xglMatrixStackScale(&projectionScale.v.x);
-    xglMatrixStackMul(savedMatrix.rows);
-    xglMatrixStackSave(s_inLayout.fields.projectionMatrix);
+    screenOffset.v.x -= ((float)x1_sRender.reso.frame_width - screenCenter.v.x) * 0.5f;
+    screenOffset.v.y -= ((float)x1_sRender.reso.frame_height - screenCenter.v.y) * 0.5f;
+    x1_xglMatrixStackTrans(&screenOffset.v.x);
+    x1_xglMatrixStackScale(&projectionScale.v.x);
+    x1_xglMatrixStackMul(savedMatrix.rows);
+    x1_xglMatrixStackSave(x1_s_inLayout.fields.projectionMatrix);
 
     /* Fills the ProReal state; its size fields are 0x100 by 0xe0. */
     s_inProReal[0].unmodeled_1c8 = 0x89;
@@ -2976,7 +2976,7 @@ static void nmlModelCalcEntryProjectMap(NmlModel *model, StudioCamera *camera) {
     s_inProReal[0].fields.unmodeled_104 = 0;
     s_inProReal[0].fields.unmodeled_108 = 0x100;
     s_inProReal[0].fields.unmodeled_10c = 0xe0;
-    s_inProReal[0].fields.unmodeled_116 = sRender.texture_buffer_base;
+    s_inProReal[0].fields.unmodeled_116 = x1_sRender.texture_buffer_base;
     s_inProReal[0].fields.unmodeled_110 = 0;
     s_inProReal[0].fields.unmodeled_112 = 0;
     s_inProReal[0].fields.unmodeled_120 = 64.0f / (scale * 128.0f);
@@ -2990,36 +2990,36 @@ static void nmlModelCalcEntryProjectMap(NmlModel *model, StudioCamera *camera) {
     s_inProReal[0].projection_entry = 0;
     s_inProReal[0].fields.unmodeled_118 = 0;
     s_inProReal[0].fields.unmodeled_114 = 0;
-    nmlModelSetProreal(s_inProReal);
+    x1_nmlModelSetProreal(s_inProReal);
     s_inProReal[0].fields.unmodeled_11c = 1;
 
     QuadwordZeroMatrix(&s_inProReal[0].fields.unmodeled_0c0[0]);
     QuadwordCopy(&s_inProReal[0].fields.unmodeled_0c0[0], &s_inProReal[0].fields.unmodeled_170[0]);
     QuadwordCopy(&s_inProReal[0].fields.unmodeled_0c0[3], &s_inProReal[0].fields.unmodeled_170[1]);
-    xglVectorScaleXYZ(&s_inProReal[0].fields.unmodeled_160, &s_inProReal[0].fields.unmodeled_160, -1.0f);
+    x1_xglVectorScaleXYZ(&s_inProReal[0].fields.unmodeled_160, &s_inProReal[0].fields.unmodeled_160, -1.0f);
     QuadwordCopy(&s_inProReal[0].fields.unmodeled_080[0], &s_inProReal[0].fields.unmodeled_160);
 
-    s_inLayout.fields.render_status &= ~NML_RENDER_PROREAL;
+    x1_s_inLayout.fields.render_status &= ~NML_RENDER_PROREAL;
     QuadwordCopy(&s_inProReal[0].fields.unmodeled_190[1], &s_inProReal[0].fields.unmodeled_190[0]);
     QuadwordCopy(&s_inProReal[0].fields.unmodeled_190[2], &s_inProReal[0].fields.unmodeled_190[0]);
 
-    offset = s_inLayout.slots[0x9d].f * 0.8f;
+    offset = x1_s_inLayout.slots[0x9d].f * 0.8f;
     s_inProReal[0].fields.unmodeled_190[2].v.x += offset;
     s_inProReal[0].fields.unmodeled_190[2].v.z += offset;
     s_inProReal[0].fields.unmodeled_190[1].v.x -= offset;
     s_inProReal[0].fields.unmodeled_190[1].v.z -= offset;
-    s_inProReal[0].fields.unmodeled_190[2].v.y += model->entryTranslation.w * s_inLayout.slots[0x9d].f;
-    s_inProReal[0].fields.unmodeled_190[1].v.y -= model->entryTranslation.w * s_inLayout.slots[0x9d].f;
+    s_inProReal[0].fields.unmodeled_190[2].v.y += model->entryTranslation.w * x1_s_inLayout.slots[0x9d].f;
+    s_inProReal[0].fields.unmodeled_190[1].v.y -= model->entryTranslation.w * x1_s_inLayout.slots[0x9d].f;
 
-    normal.x = -s_inLayout.slots[0x10].f;
+    normal.x = -x1_s_inLayout.slots[0x10].f;
     normal.y = 0.0f;
-    normal.z = -s_inLayout.slots[0x18].f;
+    normal.z = -x1_s_inLayout.slots[0x18].f;
     if (s_nShadowVec != 0) {
         normal.x = -s_inShadowVec.x;
         normal.z = -s_inShadowVec.z;
     }
-    xglVectorNormal(&normal, &normal);
-    xglVectorScaleXYZ(&normal, &normal, 1.0f / scale);
+    x1_xglVectorNormal(&normal, &normal);
+    x1_xglVectorScaleXYZ(&normal, &normal, 1.0f / scale);
     if (normal.x < 0.0f) {
         s_inProReal[0].fields.unmodeled_190[1].v.x += normal.x;
     } else {
@@ -3030,10 +3030,10 @@ static void nmlModelCalcEntryProjectMap(NmlModel *model, StudioCamera *camera) {
     } else {
         s_inProReal[0].fields.unmodeled_190[2].v.z += normal.z;
     }
-    if (s_inProReal[0].fields.unmodeled_190[1].v.y > s_inLayout.slots[0x2d].f) {
-        s_inProReal[0].fields.unmodeled_190[1].v.y = s_inLayout.slots[0x2d].f - 0.5f;
+    if (s_inProReal[0].fields.unmodeled_190[1].v.y > x1_s_inLayout.slots[0x2d].f) {
+        s_inProReal[0].fields.unmodeled_190[1].v.y = x1_s_inLayout.slots[0x2d].f - 0.5f;
     }
-    if ((s_inLayout.fields.texMapMode & 0x40000) != 0) {
+    if ((x1_s_inLayout.fields.texMapMode & 0x40000) != 0) {
         if (0.0f < s_inProReal[0].fields.unmodeled_190[1].v.y) {
             s_inProReal[0].fields.unmodeled_190[1].v.y = -0.2f;
         }
@@ -3069,10 +3069,10 @@ static void nmlModelCalcEntryPartsClip(NmlModel *model, LayoutStore *layout) {
 
             nmlModelWeightAttributeVector(weightedVector, matrixRecords[firstMatrix].matrix,
                                           matrixRecords[secondMatrix].matrix);
-            if ((s_inLayout.slots[0x230 / 4].i & 1) != 0) {
-                weightedVector->y = s_inLayout.slots[0x230 / 4].f - weightedVector->y;
+            if ((x1_s_inLayout.slots[0x230 / 4].i & 1) != 0) {
+                weightedVector->y = x1_s_inLayout.slots[0x230 / 4].f - weightedVector->y;
             }
-            _ApplyMatrix(weightedVector, layout->fields.place, weightedVector);
+            x1__ApplyMatrix(weightedVector, layout->fields.place, weightedVector);
         }
         for (partIndex = 0; partIndex < model->blockCount; ++partIndex) {
             NmlModelBlock *block = (NmlModelBlock *)((char *)model + partOffsets[partIndex]);
@@ -3080,10 +3080,10 @@ static void nmlModelCalcEntryPartsClip(NmlModel *model, LayoutStore *layout) {
             if ((block->flags & 1) == 0) {
                 Vector4 partClipBounds;
 
-                _ApplyMatrix(&partClipBounds, (layout->fields.weightedMatrices + block->matrixIndices[0] - 1)->matrix,
+                x1__ApplyMatrix(&partClipBounds, (layout->fields.weightedMatrices + block->matrixIndices[0] - 1)->matrix,
                              &block->clipBounds);
-                _ApplyMatrix(&partClipBounds, layout->fields.place, &partClipBounds);
-                layout->fields.clipMasks[partIndex] = (unsigned char)nmlModelCalcClip(&partClipBounds);
+                x1__ApplyMatrix(&partClipBounds, layout->fields.place, &partClipBounds);
+                layout->fields.clipMasks[partIndex] = (unsigned char)x1_nmlModelCalcClip(&partClipBounds);
             } else {
                 int weightedIndex = 0;
                 unsigned char passingCount = 0;
@@ -3101,8 +3101,8 @@ static void nmlModelCalcEntryPartsClip(NmlModel *model, LayoutStore *layout) {
                     firstWeightedMatrix = partCount * 2u;
                     clipIndex = block->matrixIndices[weightedIndex + 1] - firstWeightedMatrix - 1;
                     clipBounds = &((Vector4 *)0x70000000)[clipIndex];
-                    clipBounds->w = block->clipBounds.w * entryPartsClipScale;
-                    if (nmlModelCalcClipNoCulling(clipBounds) != 0) {
+                    clipBounds->w = block->clipBounds.w * x1_entryPartsClipScale;
+                    if (x1_nmlModelCalcClipNoCulling(clipBounds) != 0) {
                         ++passingCount;
                     }
                 }
@@ -3119,7 +3119,7 @@ static void nmlModelCalcEntryPartsClip(NmlModel *model, LayoutStore *layout) {
  * steps, copies the layout into the packet, and appends the visible blocks to
  * the alpha and non-alpha block groups.
  */
-void nmlModelEntry(NmlModel *model) {
+void x1_nmlModelEntry(NmlModel *model) {
     NmlParentBuffer *parentEntry;
     NmlParentBuf *parent;
     StudioCamera *camera;
@@ -3154,91 +3154,91 @@ void nmlModelEntry(NmlModel *model) {
     NmlBlockGroup *alphaGroup;
     int *blockOffsets;
 
-    nmlPacketSetCurrent();
-    while (nmlModelLexDataCheck(model) == 0 && s_nModel < NML_MODEL_MAX &&
+    x1_nmlPacketSetCurrent();
+    while (x1_nmlModelLexDataCheck(model) == 0 && s_nModel < NML_MODEL_MAX &&
            s_nBlocks + s_nBlocksAlpha + model->blockCount < NML_BLOCK_POOL_LAST) {
         parentEntry = 0;
         parent = parent_buf_search(s_nParent);
         nonAlphaParentAdded = 0;
         alphaParentAdded = 0;
-        camera = xglStudioSelectGetActiveCamera(LAYOUT_S32(0x27c));
+        camera = x1_xglStudioSelectGetActiveCamera(LAYOUT_S32(0x27c));
         if (camera != 0) {
             /* Stored through the field's address, as a plain word: the
              * original orders it against the scalar globals read next.
              * The parent entry counters below are written the same way. */
-            (&s_inLayout.fields.model)[0] = model;
+            (&x1_s_inLayout.fields.model)[0] = model;
             LAYOUT_S32(0x25c) = s_nModel;
-            s_inLayout.fields.mapShadowPartCount = s_nMapShadowParts;
-            if ((s_inLayout.qwords[0x250 / 8] & (NML_RENDER_GLOBAL_FOG | NML_RENDER_FOG)) == NML_RENDER_GLOBAL_FOG) {
-                QuadwordCopy(&s_inLayout.fields.fogPara, &s_inGblFogPara);
-                QuadwordCopy(&s_inLayout.fields.fogColor, s_inGblFogCol);
+            x1_s_inLayout.fields.mapShadowPartCount = s_nMapShadowParts;
+            if ((x1_s_inLayout.qwords[0x250 / 8] & (NML_RENDER_GLOBAL_FOG | NML_RENDER_FOG)) == NML_RENDER_GLOBAL_FOG) {
+                QuadwordCopy(&x1_s_inLayout.fields.fogPara, &s_inGblFogPara);
+                QuadwordCopy(&x1_s_inLayout.fields.fogColor, s_inGblFogCol);
             }
-            if ((s_inLayout.qwords[0x250 / 8] & (NML_RENDER_GLOBAL_POINT_LIGHT | NML_RENDER_POINT_LIGHT)) ==
+            if ((x1_s_inLayout.qwords[0x250 / 8] & (NML_RENDER_GLOBAL_POINT_LIGHT | NML_RENDER_POINT_LIGHT)) ==
                 NML_RENDER_GLOBAL_POINT_LIGHT) {
-                QuadwordCopyMatrix(&s_inLayout.fields.pointPosition[0], &s_inGblPointP[0]);
-                QuadwordCopyMatrix(&s_inLayout.fields.pointColor[0], &s_inGblPointC[0]);
+                QuadwordCopyMatrix(&x1_s_inLayout.fields.pointPosition[0], &s_inGblPointP[0]);
+                QuadwordCopyMatrix(&x1_s_inLayout.fields.pointColor[0], &s_inGblPointC[0]);
             }
             if (parent != 0) {
-                s_inLayout.fields.render_status |=
+                x1_s_inLayout.fields.render_status |=
                     parent->layout->fields.render_status & (NML_RENDER_TEXMAP_CIRCLE | NML_RENDER_TEXMAP_TEXTURE);
             } else {
                 s_fSortOffset = s_fSortOffsetEntry;
             }
-            nmlModelAskNonLinearCamera();
-            if (s_inLayout.fields.render_status & NML_RENDER_BACK_CLEAR) {
+            x1_nmlModelAskNonLinearCamera();
+            if (x1_s_inLayout.fields.render_status & NML_RENDER_BACK_CLEAR) {
                 LAYOUT_W(0x220) = 1.0f;
             }
-            if (strstr((char *)model + 0x11, faceNameSuffix) != 0) {
-                s_inLayout.fields.render_status |= NML_RENDER_FACE_MODEL;
+            if (strstr((char *)model + 0x11, x1_faceNameSuffix) != 0) {
+                x1_s_inLayout.fields.render_status |= NML_RENDER_FACE_MODEL;
             }
-            xglCullingMapLastCheck();
+            x1_xglCullingMapLastCheck();
             nmlModelLexBlockDoit(model);
             if (s_nParent == 0) {
-                parentEntry = parent_buf_entry(&s_inLayout);
+                parentEntry = x1_parent_buf_entry(&x1_s_inLayout);
             }
             nmlModelCalcSample(model, parent);
-            if (parent == 0 && (s_inLayout.fields.packetFilterFlags & 2)) {
+            if (parent == 0 && (x1_s_inLayout.fields.packetFilterFlags & 2)) {
                 nmlModelStealthEntry(model, camera);
             } else {
-                s_inLayout.fields.packetFilterFlags &= 0xfffffffd;
+                x1_s_inLayout.fields.packetFilterFlags &= 0xfffffffd;
             }
             if (nmlModelCalcEntryClip(model, camera) == 0) {
-                if ((s_inLayout.fields.renderLevel & 0x400) != 0 && (s_inLayout.fields.packetFilterFlags & 1) != 0) {
+                if ((x1_s_inLayout.fields.renderLevel & 0x400) != 0 && (x1_s_inLayout.fields.packetFilterFlags & 1) != 0) {
                     s_nUseGnosys = 1;
-                    s_inLayout.fields.packetFilterFlags |= 4;
+                    x1_s_inLayout.fields.packetFilterFlags |= 4;
                 }
-                if (s_inLayout.fields.render_status & (NML_RENDER_GLOBAL_FOG | NML_RENDER_FOG)) {
-                    fogColorWord = &s_inLayout.fields.fogColor.intensity;
-                    fogValue = nmlModelGetFogParaStudio(&s_inLayout.fields.center.v, LAYOUT_S32(0x27c));
+                if (x1_s_inLayout.fields.render_status & (NML_RENDER_GLOBAL_FOG | NML_RENDER_FOG)) {
+                    fogColorWord = &x1_s_inLayout.fields.fogColor.intensity;
+                    fogValue = x1_nmlModelGetFogParaStudio(&x1_s_inLayout.fields.center.v, LAYOUT_S32(0x27c));
                     LAYOUT_W(0x2bc) = (float)fogValue / 255.0f;
                     LAYOUT_W(0x2f0 + LAYOUT_S32(0x27c) * 4) = LAYOUT_W(0x2bc);
                     LAYOUT_W(0x228) = LAYOUT_W(0x228) * LAYOUT_W(0x2bc);
                     LAYOUT_W(0x300 + LAYOUT_S32(0x27c) * 4) = LAYOUT_W(0x300 + LAYOUT_S32(0x27c) * 4) * LAYOUT_W(0x2bc);
                     *fogColorWord = (int)fogValue << 4;
                     for (groupIndex = 1; groupIndex < 4; groupIndex++) {
-                        if (g_aSubWindow[groupIndex] != 0) {
-                            fogValue = nmlModelGetFogParaStudio(&s_inLayout.fields.center.v, groupIndex);
+                        if (x1_g_aSubWindow[groupIndex] != 0) {
+                            fogValue = x1_nmlModelGetFogParaStudio(&x1_s_inLayout.fields.center.v, groupIndex);
                             LAYOUT_W(0x2f0 + groupIndex * 4) = (float)fogValue / 255.0f;
                         }
                     }
                 }
                 LAYOUT_W(0x26c) = 1.0f;
                 nmlModelCalcSpecularClip(model, (int)parent);
-                if ((s_inLayout.fields.render_status & NML_RENDER_TEXMAP_DROP) != 0 && s_nParent == 0) {
+                if ((x1_s_inLayout.fields.render_status & NML_RENDER_TEXMAP_DROP) != 0 && s_nParent == 0) {
                     nmlModelCalcDropShadow(model);
                 }
-                if ((s_inLayout.fields.render_status & NML_RENDER_TEXMAP_CIRCLE) != 0 && s_nParent == 0) {
+                if ((x1_s_inLayout.fields.render_status & NML_RENDER_TEXMAP_CIRCLE) != 0 && s_nParent == 0) {
                     nmlModelCalcEntryProjectCircle(model);
                 }
-                if ((s_inLayout.fields.render_status & NML_RENDER_TEXMAP_TEXTURE) != 0 && s_nParent == 0) {
+                if ((x1_s_inLayout.fields.render_status & NML_RENDER_TEXMAP_TEXTURE) != 0 && s_nParent == 0) {
                     nmlModelCalcEntryProjectMap(model, camera);
                 }
-                xglMatrixReverse(s_inLayout.fields.lightNormalMatrix, s_inLayout.fields.lightNormalMatrix);
+                x1_xglMatrixReverse(x1_s_inLayout.fields.lightNormalMatrix, x1_s_inLayout.fields.lightNormalMatrix);
                 if (s_inMapHandle[0] != 0) {
-                    s_inLayout.fields.weightedMatrices =
+                    x1_s_inLayout.fields.weightedMatrices =
                         (NmlWeightedMatrix *)((char *)model + model->weightedMatrixOffset);
                 } else {
-                    s_inLayout.fields.weightedMatrices = nmlPacketSetAttributeData64N(
+                    x1_s_inLayout.fields.weightedMatrices = x1_nmlPacketSetAttributeData64N(
                         (char *)model + model->weightedMatrixOffset, (model->partCount + model->sampleCount) * 2);
                 }
                 /* One clip-mask byte per block, allocated in whole quadwords. */
@@ -3246,16 +3246,16 @@ void nmlModelEntry(NmlModel *model) {
                 if ((quadCount & 0xf) != 0) {
                     quadCount = quadCount - (quadCount & 0xf) + 16;
                 }
-                s_inLayout.fields.clipMasks = nmlPacketSetAttributeAlloc16N(quadCount / 16);
+                x1_s_inLayout.fields.clipMasks = x1_nmlPacketSetAttributeAlloc16N(quadCount / 16);
                 for (quadIndex = 0; quadIndex < quadCount / 16; quadIndex++) {
-                    QuadwordZero(quadIndex * 16 + (int)s_inLayout.fields.clipMasks);
+                    QuadwordZero(quadIndex * 16 + (int)x1_s_inLayout.fields.clipMasks);
                 }
-                if ((s_inLayout.fields.render_status &
+                if ((x1_s_inLayout.fields.render_status &
                      (NML_RENDER_TEXMAP_CIRCLE | NML_RENDER_TEXMAP_TEXTURE | NML_RENDER_PROREAL)) != 0) {
-                    LAYOUT_S32(0x260) = (int)nmlPacketSetAttributeData16N(s_inProReal, 0x1e);
+                    LAYOUT_S32(0x260) = (int)x1_nmlPacketSetAttributeData16N(s_inProReal, 0x1e);
                 }
                 LAYOUT_S32(0x264) = 0;
-                layout = nmlPacketSetAttributeData16N(&s_inLayout, 0x32);
+                layout = x1_nmlPacketSetAttributeData16N(&x1_s_inLayout, 0x32);
                 s_apModelLayout[s_nModel] = layout;
                 if (s_inMapHandle[0] != 0) {
                     s_inMapHandle[1] = (int)layout;
@@ -3316,7 +3316,7 @@ void nmlModelEntry(NmlModel *model) {
                     block = (NmlModelBlock *)((char *)model + blockOffsets[index]);
                     if (s_nClip != 1) {
                         if ((block->materialFlags & NML_BLOCK_MATERIAL_NAMED_PARTS) != 0 || s_nMapClip != 0) {
-                            clipBits = nmlModelCalcClipMat2AllCam(&block->clipBounds, &layout->fields.place,
+                            clipBits = x1_nmlModelCalcClipMat2AllCam(&block->clipBounds, &layout->fields.place,
                                                                   layout->fields.weightedMatrices +
                                                                       block->matrixIndices[0] - 1);
                             layout->fields.clipMasks[index] |= clipBits;
@@ -3341,7 +3341,7 @@ void nmlModelEntry(NmlModel *model) {
                     }
                     if ((block->flags & 0x48) == 0 && s_nBlocksAlpha + s_nBlocks < NML_BLOCK_POOL_LAST) {
                         if (((layout->fields.renderLevel & 0x800) == 0 ||
-                             (s_inLayout.fields.render_status & NML_RENDER_TOUMEI) != 0) &&
+                             (x1_s_inLayout.fields.render_status & NML_RENDER_TOUMEI) != 0) &&
                             !((block->materialFlags & 6) == 0 &&
                               (layout->fields.render_status & NML_RENDER_TOUMEI) == 0 &&
                               is_parts_transparency(block) == 0)) {
@@ -3387,8 +3387,8 @@ void nmlModelEntry(NmlModel *model) {
                     alphaBlockCount < s_aAlphaGroup[s_nAlphaGroup - 1].blockCount && s_nParent != 0 && parent != 0 &&
                     alphaParentAdded == 0 && (layout->fields.render_status & NML_RENDER_FACE_MODEL) != 0 &&
                     s_nAlphaGroup < NML_GROUP_LIMIT) {
-                    xglMemCopy2(s_aBLsave, &s_aBlockLayout[NML_BLOCK_POOL_SIZE - s_nBlocksAlpha], alphaBlockCount);
-                    xglMemCopy4(s_aBPsave, &s_apBlock[NML_BLOCK_POOL_SIZE - s_nBlocksAlpha], alphaBlockCount);
+                    x1_xglMemCopy2(s_aBLsave, &s_aBlockLayout[NML_BLOCK_POOL_SIZE - s_nBlocksAlpha], alphaBlockCount);
+                    x1_xglMemCopy4(s_aBPsave, &s_apBlock[NML_BLOCK_POOL_SIZE - s_nBlocksAlpha], alphaBlockCount);
                     copyCount = s_aAlphaGroup[s_nAlphaGroup - 1].blockCount - alphaBlockCount;
                     if (alphaParentAdded < copyCount) {
                         for (copyIndex = 0; copyIndex < copyCount; copyIndex++) {
@@ -3398,9 +3398,9 @@ void nmlModelEntry(NmlModel *model) {
                                 s_apBlock[NML_BLOCK_POOL_SIZE + alphaBlockCount - s_nBlocksAlpha + copyIndex];
                         }
                     }
-                    xglMemCopy2(&s_aBlockLayout[1 + s_aAlphaGroup[s_nAlphaGroup - 1].firstBlock - alphaBlockCount],
+                    x1_xglMemCopy2(&s_aBlockLayout[1 + s_aAlphaGroup[s_nAlphaGroup - 1].firstBlock - alphaBlockCount],
                                 s_aBLsave, alphaBlockCount);
-                    xglMemCopy4(&s_apBlock[1 + s_aAlphaGroup[s_nAlphaGroup - 1].firstBlock - alphaBlockCount],
+                    x1_xglMemCopy4(&s_apBlock[1 + s_aAlphaGroup[s_nAlphaGroup - 1].firstBlock - alphaBlockCount],
                                 s_aBPsave, alphaBlockCount);
                 }
                 if (alphaAdded != 0 && (s_nParent == 0 || alphaParentAdded != 0) && s_nAlphaGroup < NML_GROUP_LIMIT) {
@@ -3426,11 +3426,11 @@ void nmlModelEntry(NmlModel *model) {
             s_nMapAlphaEntry = 1;
         }
     }
-    nmlModelClear();
+    x1_nmlModelClear();
 }
 
 /* Adds one effect model to the render lists, with its own clip-mask allocation and block groups. */
-void nmlModelEntryEffect(NmlModel *model) {
+void x1_nmlModelEntryEffect(NmlModel *model) {
     LayoutStore *layout;
     NmlModelBlock *block;
     int *blockTable;
@@ -3444,32 +3444,32 @@ void nmlModelEntryEffect(NmlModel *model) {
     int nextModel;
     Vector4 sortPos;
 
-    nmlPacketSetCurrent();
+    x1_nmlPacketSetCurrent();
     if (s_nModel < NML_MODEL_MAX && s_nBlocks + s_nBlocksAlpha + model->blockCount < NML_BLOCK_POOL_LAST) {
         index = 0;
         blockTable = model->blockOffsets;
         LAYOUT_S32(0x25c) = s_nModel;
         s_fSortOffset = s_fSortOffsetEntry;
-        s_inLayout.fields.model = model;
-        Vu0AddVectorXYZ(&s_inLayout.fields.center, &s_inLayout.fields.center, &model->entryTranslation);
-        _CurSetMatrix(s_inLayout.fields.place);
-        _CurApplyMatrix(&s_inLayout.fields.center.v, &s_inLayout.fields.center.v);
-        s_inLayout.fields.center.v.w = model->entryTranslation.w;
-        s_inLayout.fields.textureTransparency = 1.0f;
+        x1_s_inLayout.fields.model = model;
+        Vu0AddVectorXYZ(&x1_s_inLayout.fields.center, &x1_s_inLayout.fields.center, &model->entryTranslation);
+        _CurSetMatrix(x1_s_inLayout.fields.place);
+        _CurApplyMatrix(&x1_s_inLayout.fields.center.v, &x1_s_inLayout.fields.center.v);
+        x1_s_inLayout.fields.center.v.w = model->entryTranslation.w;
+        x1_s_inLayout.fields.textureTransparency = 1.0f;
         LAYOUT_S32(0x228) = 0;
-        s_inLayout.fields.viewportAlpha[s_inLayout.fields.window] = 0.0f;
-        s_inLayout.fields.weightedMatrices = nmlPacketSetAttributeData64N((char *)model + model->weightedMatrixOffset,
+        x1_s_inLayout.fields.viewportAlpha[x1_s_inLayout.fields.window] = 0.0f;
+        x1_s_inLayout.fields.weightedMatrices = x1_nmlPacketSetAttributeData64N((char *)model + model->weightedMatrixOffset,
                                                                           (model->partCount + model->sampleCount) * 2);
         LAYOUT_S32(0x264) = 0;
         paddedBlockCount = model->blockCount; /* one clip-mask byte per block, in whole quadwords */
         if ((paddedBlockCount & 0xf) != 0) {
             paddedBlockCount = paddedBlockCount - (paddedBlockCount & 0xf) + 16;
         }
-        s_inLayout.fields.clipMasks = nmlPacketSetAttributeAlloc16N(paddedBlockCount / 16);
+        x1_s_inLayout.fields.clipMasks = x1_nmlPacketSetAttributeAlloc16N(paddedBlockCount / 16);
         for (quadIndex = 0; quadIndex < paddedBlockCount / 16; quadIndex++) {
-            QuadwordZero(quadIndex * 16 + (int)s_inLayout.fields.clipMasks);
+            QuadwordZero(quadIndex * 16 + (int)x1_s_inLayout.fields.clipMasks);
         }
-        layout = nmlPacketSetAttributeData16N(&s_inLayout, 0x32);
+        layout = x1_nmlPacketSetAttributeData16N(&x1_s_inLayout, 0x32);
         alphaAdded = 0;
         nonAlphaAdded = 0;
         s_apModelLayout[s_nModel] = layout;
@@ -3523,11 +3523,11 @@ void nmlModelEntryEffect(NmlModel *model) {
             s_nNonAlphaGroup = s_nNonAlphaGroup + 1;
         }
     }
-    nmlModelClear();
+    x1_nmlModelClear();
 }
 
 /* Adds one card model to the render lists, with the same group handling as nmlModelEntryEffect. */
-void nmlModelEntryCard(NmlModel *model) {
+void x1_nmlModelEntryCard(NmlModel *model) {
     LayoutStore *layout;
     NmlModelBlock *block;
     int *blockTable;
@@ -3540,34 +3540,34 @@ void nmlModelEntryCard(NmlModel *model) {
     int nextModel;
     Vector4 sortPos;
 
-    nmlPacketSetCurrent();
+    x1_nmlPacketSetCurrent();
     if (s_nModel < NML_MODEL_MAX && s_nBlocks + s_nBlocksAlpha + model->blockCount < NML_BLOCK_POOL_LAST) {
         __builtin_memset(&index, 0, sizeof(index));
         blockTable = model->blockOffsets;
         LAYOUT_S32(0x25c) = s_nModel;
         s_fSortOffset = s_fSortOffsetEntry;
-        s_inLayout.fields.model = model;
-        Vu0AddVectorXYZ(&s_inLayout.fields.center, &s_inLayout.fields.center, &model->entryTranslation);
-        _CurSetMatrix(s_inLayout.fields.place);
-        _CurApplyMatrix(&s_inLayout.fields.center.v, &s_inLayout.fields.center.v);
-        s_inLayout.fields.center.v.w = model->entryTranslation.w;
-        s_inLayout.fields.textureTransparency = 1.0f;
+        x1_s_inLayout.fields.model = model;
+        Vu0AddVectorXYZ(&x1_s_inLayout.fields.center, &x1_s_inLayout.fields.center, &model->entryTranslation);
+        _CurSetMatrix(x1_s_inLayout.fields.place);
+        _CurApplyMatrix(&x1_s_inLayout.fields.center.v, &x1_s_inLayout.fields.center.v);
+        x1_s_inLayout.fields.center.v.w = model->entryTranslation.w;
+        x1_s_inLayout.fields.textureTransparency = 1.0f;
         LAYOUT_S32(0x228) = 0;
-        s_inLayout.fields.viewportAlpha[s_inLayout.fields.window] = 0.0f;
-        s_inLayout.fields.renderLevel |= 2;
-        xglMatrixReverse(s_inLayout.fields.lightNormalMatrix, s_inLayout.fields.lightNormalMatrix);
-        s_inLayout.fields.weightedMatrices = nmlPacketSetAttributeData64N((char *)model + model->weightedMatrixOffset,
+        x1_s_inLayout.fields.viewportAlpha[x1_s_inLayout.fields.window] = 0.0f;
+        x1_s_inLayout.fields.renderLevel |= 2;
+        x1_xglMatrixReverse(x1_s_inLayout.fields.lightNormalMatrix, x1_s_inLayout.fields.lightNormalMatrix);
+        x1_s_inLayout.fields.weightedMatrices = x1_nmlPacketSetAttributeData64N((char *)model + model->weightedMatrixOffset,
                                                                           (model->partCount + model->sampleCount) * 2);
         LAYOUT_S32(0x264) = 0;
         paddedBlockCount = model->blockCount; /* one clip-mask byte per block, in whole quadwords */
         if ((paddedBlockCount & 0xf) != 0) {
             paddedBlockCount = paddedBlockCount - (paddedBlockCount & 0xf) + 16;
         }
-        s_inLayout.fields.clipMasks = nmlPacketSetAttributeAlloc16N(paddedBlockCount / 16);
+        x1_s_inLayout.fields.clipMasks = x1_nmlPacketSetAttributeAlloc16N(paddedBlockCount / 16);
         for (quadIndex = 0; quadIndex < paddedBlockCount / 16; quadIndex++) {
-            QuadwordZero(quadIndex * 16 + (int)s_inLayout.fields.clipMasks);
+            QuadwordZero(quadIndex * 16 + (int)x1_s_inLayout.fields.clipMasks);
         }
-        layout = nmlPacketSetAttributeData16N(&s_inLayout, 0x32);
+        layout = x1_nmlPacketSetAttributeData16N(&x1_s_inLayout, 0x32);
         __builtin_memset(&alphaAdded, 0, sizeof(alphaAdded));
         __builtin_memset(&nonAlphaAdded, 0, sizeof(nonAlphaAdded));
         s_apModelLayout[s_nModel] = layout;
@@ -3620,7 +3620,7 @@ void nmlModelEntryCard(NmlModel *model) {
             s_nNonAlphaGroup = s_nNonAlphaGroup + 1;
         }
     }
-    nmlModelClear();
+    x1_nmlModelClear();
 }
 
 /*
@@ -3642,11 +3642,11 @@ static int nmlModelRenderProreal(LayoutStore *model, int frame) {
 
     groupIndex = 0;
     result = groupIndex;
-    camera = xglStudioSelectGetActiveCamera(model->fields.window);
+    camera = x1_xglStudioSelectGetActiveCamera(model->fields.window);
     if (camera == 0) {
         return 0;
     }
-    nmlPacketClrModelCache();
+    x1_nmlPacketClrModelCache();
     for (groupIndex = 0; groupIndex < s_nNonAlphaGroup; groupIndex++) {
         int cube;
         int pass;
@@ -3657,7 +3657,7 @@ static int nmlModelRenderProreal(LayoutStore *model, int frame) {
         if (visible == 0) {
             continue;
         }
-        cube = nmlFilterSetVolumeCubeRender(&model->fields.proreal->bounds_min, &model->fields.proreal->bounds_max);
+        cube = x1_nmlFilterSetVolumeCubeRender(&model->fields.proreal->bounds_min, &model->fields.proreal->bounds_max);
         pass = (model->fields.texMapMode & 0x40000) ? 1 : cube;
         if (model == s_aNonAlphaGroup[groupIndex].owner.layout) {
             continue;
@@ -3676,23 +3676,23 @@ static int nmlModelRenderProreal(LayoutStore *model, int frame) {
         }
 
         /* Set up the GS state for one ProReal pass. */
-        nmlPacketGsInit();
-        nmlPacketAddGsTexture();
-        nmlPacketAddGsZbuf(1);
-        nmlPacketAddGsFrame(sRender.display_buffer_base, 0);
+        x1_nmlPacketGsInit();
+        x1_nmlPacketAddGsTexture();
+        x1_nmlPacketAddGsZbuf(1);
+        x1_nmlPacketAddGsFrame(x1_sRender.display_buffer_base, 0);
         if (pass != 0) {
-            nmlPacketAddGsPixeltest(NML_GS_TEST_ZGEQUAL | NML_GS_TEST_ATE | NML_GS_TEST_AFAIL_FB_ONLY);
+            x1_nmlPacketAddGsPixeltest(NML_GS_TEST_ZGEQUAL | NML_GS_TEST_ATE | NML_GS_TEST_AFAIL_FB_ONLY);
         } else {
-            nmlPacketAddGsPixeltest(NML_GS_TEST_ZGEQUAL | NML_GS_TEST_ATE | NML_GS_TEST_AFAIL_FB_ONLY |
+            x1_nmlPacketAddGsPixeltest(NML_GS_TEST_ZGEQUAL | NML_GS_TEST_ATE | NML_GS_TEST_AFAIL_FB_ONLY |
                                     NML_GS_TEST_DATE | NML_GS_TEST_DATM);
         }
         if (s_aNonAlphaGroup[groupIndex].flags & NML_GROUP_MAP) {
-            nmlPacketAddGsAlpha(model->fields.proreal->alpha);
+            x1_nmlPacketAddGsAlpha(model->fields.proreal->alpha);
         } else {
-            nmlPacketAddGsAlpha(model->fields.proreal->alpha);
+            x1_nmlPacketAddGsAlpha(model->fields.proreal->alpha);
         }
-        nmlPacketAddGsFlush();
-        nmlPacketAddGifTagStandard(1, 1);
+        x1_nmlPacketAddGsFlush();
+        x1_nmlPacketAddGifTagStandard(1, 1);
 
         /* Cull each block by its bounds, then add it to the packet. */
         for (index = s_aNonAlphaGroup[groupIndex].firstBlock;
@@ -3754,15 +3754,15 @@ static int nmlModelRenderProreal(LayoutStore *model, int frame) {
             /* Add the block with the ProReal override set on its layout. */
             layout->fields.render_status |= NML_RENDER_PROREAL;
             layout->fields.prorealOverride = model->fields.proreal;
-            nmlPacketAddTransMicrocode(&entry->block, layout);
-            nmlPacketAddTextureParam(&entry->block, layout);
-            nmlPacketAddBlockMaterial(&entry->block, layout, 0, frame);
-            result = nmlPacketAddParts(&entry->block, layout, camera);
+            x1_nmlPacketAddTransMicrocode(&entry->block, layout);
+            x1_nmlPacketAddTextureParam(&entry->block, layout);
+            x1_nmlPacketAddBlockMaterial(&entry->block, layout, 0, frame);
+            result = x1_nmlPacketAddParts(&entry->block, layout, camera);
             if (result != 0) {
                 break;
             }
-            nmlPacketAddGsFlush();
-            nmlPacketAddExecProg(&entry->block, layout, 1, 0);
+            x1_nmlPacketAddGsFlush();
+            x1_nmlPacketAddExecProg(&entry->block, layout, 1, 0);
             layout->fields.render_status &= ~NML_RENDER_PROREAL;
             layout->fields.prorealOverride = 0;
         }
@@ -3779,10 +3779,10 @@ static int nmlModelRenderProreal(LayoutStore *model, int frame) {
  * otherwise draws each non-face layout, then its ProReal pass.
  */
 static int nmlModelRenderTexture(NmlBlockGroup *range, int step, int frame) {
-    extern float textureTransparencyMin;
-    extern void nmlFilterSetTexClear(int);
-    extern void nmlFilterSetTexFillDraw(int, LayoutStore *);
-    extern void nmlPacketAddGsScissor(u64);
+    extern float x1_textureTransparencyMin;
+    extern void x1_nmlFilterSetTexClear(int);
+    extern void x1_nmlFilterSetTexFillDraw(int, LayoutStore *);
+    extern void x1_nmlPacketAddGsScissor(u64);
     LayoutStore *firstLayout;
     unsigned int capturedBase;
     int frameBase;
@@ -3792,28 +3792,28 @@ static int nmlModelRenderTexture(NmlBlockGroup *range, int step, int frame) {
     NmlModelBlock *material;
     int index;
 
-    capturedBase = sRender.texture_buffer_base;
-    camera = xglStudioSelectGetActiveCamera(frame);
+    capturedBase = x1_sRender.texture_buffer_base;
+    camera = x1_xglStudioSelectGetActiveCamera(frame);
     if (camera != 0) {
         goto test_fov;
     }
     return 0;
 
 render_body:
-    nmlPacketGsInit();
+    x1_nmlPacketGsInit();
     frameBase = capturedBase & 0xffff;
-    nmlPacketAddGsZbuf(1);
-    nmlPacketAddGsFBA(0);
-    nmlPacketAddGsFrame(frameBase, 0);
-    nmlPacketAddGsFlush();
-    nmlFilterSetTexClear(frameBase);
-    nmlPacketGsInit();
-    nmlPacketAddGsPixeltest(NML_GS_TEST_ZTE | NML_GS_TEST_ZTST_ALWAYS | NML_GS_TEST_ATE | NML_GS_TEST_AFAIL_FB_ONLY);
-    nmlPacketAddGsScissor(0x00df000001ff0000ULL);
-    nmlPacketAddGsFlush();
-    nmlPacketAddGifTagStandard(0, 0);
+    x1_nmlPacketAddGsZbuf(1);
+    x1_nmlPacketAddGsFBA(0);
+    x1_nmlPacketAddGsFrame(frameBase, 0);
+    x1_nmlPacketAddGsFlush();
+    x1_nmlFilterSetTexClear(frameBase);
+    x1_nmlPacketGsInit();
+    x1_nmlPacketAddGsPixeltest(NML_GS_TEST_ZTE | NML_GS_TEST_ZTST_ALWAYS | NML_GS_TEST_ATE | NML_GS_TEST_AFAIL_FB_ONLY);
+    x1_nmlPacketAddGsScissor(0x00df000001ff0000ULL);
+    x1_nmlPacketAddGsFlush();
+    x1_nmlPacketAddGifTagStandard(0, 0);
     if (s_nAnotherStudio != 0) {
-        nmlPacketAddScreen(camera);
+        x1_nmlPacketAddScreen(camera);
     }
 
     index = range->firstBlock - step;
@@ -3826,23 +3826,23 @@ render_body:
             if (firstLayout == 0) {
                 firstLayout = layout;
             }
-            nmlPacketAddTransMicrocode(material, layout);
-            result = nmlPacketAddParts(material, layout, camera);
+            x1_nmlPacketAddTransMicrocode(material, layout);
+            result = x1_nmlPacketAddParts(material, layout, camera);
             if (result != 0) {
                 break;
             }
-            nmlPacketAddExecProg(material, layout, 0, 0);
+            x1_nmlPacketAddExecProg(material, layout, 0, 0);
             layout->fields.render_status &= ~NML_RENDER_TEXTURE_PASS;
         }
     }
 
     if (result == 0) {
         if (firstLayout != 0) {
-            nmlFilterSetTexFillDraw(frameBase, firstLayout);
+            x1_nmlFilterSetTexFillDraw(frameBase, firstLayout);
         }
-        nmlPacketGsInit();
-        nmlPacketAddGsScissor(NML_GS_SCISSOR_FULL);
-        nmlPacketAddGsFlush();
+        x1_nmlPacketGsInit();
+        x1_nmlPacketAddGsScissor(NML_GS_SCISSOR_FULL);
+        x1_nmlPacketAddGsFlush();
         if (firstLayout != 0) {
             result = nmlModelRenderProreal(firstLayout, frame);
         }
@@ -3850,7 +3850,7 @@ render_body:
     goto render_done;
 
 test_fov:
-    if (textureTransparencyMin >= range->owner.layout->fields.textureTransparency) {
+    if (x1_textureTransparencyMin >= range->owner.layout->fields.textureTransparency) {
         goto render_done;
     }
     firstLayout = 0;
@@ -3863,7 +3863,7 @@ render_done:
 /* Draws the circle shadow for the first non-face model of the group. Returns 0 when the owner is not visible enough. */
 static int nmlModelRenderCircle(const NmlBlockGroup *group, int pitch, int frame) {
     extern unsigned short s_aBlockLayout[NML_BLOCK_POOL_SIZE];
-    extern float circleViewLimitMin;
+    extern float x1_circleViewLimitMin;
     LayoutStore *owner;
     LayoutStore *model;
     int result;
@@ -3874,7 +3874,7 @@ static int nmlModelRenderCircle(const NmlBlockGroup *group, int pitch, int frame
     model = 0;
     result = 0;
     owner = group->owner.layout;
-    if (owner->fields.textureTransparency <= circleViewLimitMin) {
+    if (owner->fields.textureTransparency <= x1_circleViewLimitMin) {
         result = 0;
     } else {
         index = group->firstBlock - pitch;
@@ -3894,7 +3894,7 @@ static int nmlModelRenderCircle(const NmlBlockGroup *group, int pitch, int frame
         if (model != 0) {
             ratio = (int)((float)model->fields.texMapSize * model->fields.circleShadowScale);
             set_circle_shadow_ratio(ratio);
-            nmlPacketSendCircleTexture(&s_aCircleShadow, s_aCircleShadowClut);
+            x1_nmlPacketSendCircleTexture(&s_aCircleShadow, s_aCircleShadowClut);
             result = nmlModelRenderProreal(model, frame);
         }
     }
@@ -3919,8 +3919,8 @@ static int nmlModelRenderDropCircle(const NmlBlockGroup *group, int pitch, Studi
     } while (0);
 
     set_circle_shadow_ratio((int)((float)model->fields.texMapSize * model->fields.circleShadowScale));
-    nmlPacketSendCircleTexture(&s_aCircleShadow, s_aCircleShadowClut);
-    nmlPacketMakeCircleTexture(model, camera);
+    x1_nmlPacketSendCircleTexture(&s_aCircleShadow, s_aCircleShadowClut);
+    x1_nmlPacketMakeCircleTexture(model, camera);
     return 0;
 }
 
@@ -3932,16 +3932,16 @@ static int nmlModelRenderDrop(NmlBlockGroup *range, int step, StudioCamera *scre
     void *block;
     LayoutStore *layout;
 
-    nmlFilterSetFrameAlphaClear();
-    nmlPacketGsInit();
-    nmlPacketAddGsFBA(1);
-    nmlPacketAddGsZbuf(1);
-    nmlPacketAddGsAlpha(NML_GS_ALPHA_DEST_BY_SRC);
-    nmlPacketAddGsPixeltest(NML_GS_TEST_ZGEQUAL | NML_GS_TEST_DATE);
-    nmlPacketAddGifTagStandard(0, 1);
-    nmlPacketAddGsFlush();
+    x1_nmlFilterSetFrameAlphaClear();
+    x1_nmlPacketGsInit();
+    x1_nmlPacketAddGsFBA(1);
+    x1_nmlPacketAddGsZbuf(1);
+    x1_nmlPacketAddGsAlpha(NML_GS_ALPHA_DEST_BY_SRC);
+    x1_nmlPacketAddGsPixeltest(NML_GS_TEST_ZGEQUAL | NML_GS_TEST_DATE);
+    x1_nmlPacketAddGifTagStandard(0, 1);
+    x1_nmlPacketAddGsFlush();
     if (s_nAnotherStudio) {
-        nmlPacketAddScreen(screen);
+        x1_nmlPacketAddScreen(screen);
     }
     do {
         index = range->firstBlock - step;
@@ -3951,13 +3951,13 @@ static int nmlModelRenderDrop(NmlBlockGroup *range, int step, StudioCamera *scre
             layout = s_apModelLayout[s_aBlockLayout[index]];
             if ((layout->slots[0x94].i & NML_RENDER_FACE_MODEL) == 0) {
                 layout->slots[0x94].i |= NML_RENDER_DROP_PASS;
-                nmlPacketAddTransMicrocode(block, layout);
-                nmlPacketAddBlockMaterial(block, layout, 0, mode);
-                partsResult = nmlPacketAddParts(block, layout, screen);
+                x1_nmlPacketAddTransMicrocode(block, layout);
+                x1_nmlPacketAddBlockMaterial(block, layout, 0, mode);
+                partsResult = x1_nmlPacketAddParts(block, layout, screen);
                 if (partsResult != 0) {
                     break;
                 }
-                nmlPacketAddExecProg(block, layout, 0, 0);
+                x1_nmlPacketAddExecProg(block, layout, 0, 0);
                 layout->slots[0x94].i &= ~NML_RENDER_DROP_PASS;
             }
         }
@@ -3977,11 +3977,11 @@ static int nmlModelFlushSubNonAlpha(int viewport, StudioCamera *camera) {
     NmlModelBlock *material;
     int tag;
 
-    nmlPacketClrModelCache();
-    nmlPacketGsInit();
-    nmlPacketAddGsPixeltest(NML_GS_TEST_ZGEQUAL);
-    nmlPacketAddGsZbuf(0);
-    nmlPacketAddGsFlush();
+    x1_nmlPacketClrModelCache();
+    x1_nmlPacketGsInit();
+    x1_nmlPacketAddGsPixeltest(NML_GS_TEST_ZGEQUAL);
+    x1_nmlPacketAddGsZbuf(0);
+    x1_nmlPacketAddGsFlush();
 
     group_index = 0;
     result = group_index;
@@ -3995,13 +3995,13 @@ static int nmlModelFlushSubNonAlpha(int viewport, StudioCamera *camera) {
             continue;
         }
 
-        nmlPacketAddGsFrame(sRender.display_buffer_base,
+        x1_nmlPacketAddGsFrame(x1_sRender.display_buffer_base,
                             ((s_aNonAlphaGroup[group_index].flags & NML_GROUP_STENCIL) == 0) ? s_nStencilVal : 0);
-        nmlPacketAddGsFBA(s_aNonAlphaGroup[group_index].flags & NML_GROUP_STENCIL);
+        x1_nmlPacketAddGsFBA(s_aNonAlphaGroup[group_index].flags & NML_GROUP_STENCIL);
 
         layout = s_apModelLayout[s_aBlockLayout[s_aNonAlphaGroup[group_index].firstBlock]];
         {
-            int subwindow = g_aSubWindow[viewport];
+            int subwindow = x1_g_aSubWindow[viewport];
             if (subwindow == 1) {
                 if (viewport != layout->fields.window) {
                     continue;
@@ -4013,13 +4013,13 @@ static int nmlModelFlushSubNonAlpha(int viewport, StudioCamera *camera) {
             }
         }
 
-        nmlPacketAddFog(layout, viewport);
-        nmlPacketAddGsFogCol(layout->fields.fogColor.color);
+        x1_nmlPacketAddFog(layout, viewport);
+        x1_nmlPacketAddGsFogCol(layout->fields.fogColor.color);
         {
             float viewportAlpha = layout->fields.viewportAlpha[viewport];
-            nmlPacketAddGsAlpha(((unsigned long long)(int)(viewportAlpha * 128.0f) << 32) | NML_GS_ALPHA_FIXED);
+            x1_nmlPacketAddGsAlpha(((unsigned long long)(int)(viewportAlpha * 128.0f) << 32) | NML_GS_ALPHA_FIXED);
         }
-        nmlPacketAddGsFlush();
+        x1_nmlPacketAddGsFlush();
 
         for (block_index = s_aNonAlphaGroup[group_index].firstBlock;
              block_index < s_aNonAlphaGroup[group_index].firstBlock + s_aNonAlphaGroup[group_index].blockCount;
@@ -4038,29 +4038,29 @@ static int nmlModelFlushSubNonAlpha(int viewport, StudioCamera *camera) {
                   (layout->fields.render_status & (NML_RENDER_GLOBAL_FOG | NML_RENDER_TEXMAP_TEXTURE | NML_RENDER_FOG));
             if (previous_tag != tag) {
                 previous_tag = tag;
-                nmlPacketAddGifTag(material, layout, 0);
+                x1_nmlPacketAddGifTag(material, layout, 0);
             }
-            nmlPacketAddTransMicrocode(material, layout);
-            if ((result = nmlPacketAddTexture(layout)) != 0) {
+            x1_nmlPacketAddTransMicrocode(material, layout);
+            if ((result = x1_nmlPacketAddTexture(layout)) != 0) {
                 break;
             }
 
-            nmlPacketAddTextureParam(material, layout);
-            nmlPacketAddPixelControl(material, layout, viewport);
-            nmlPacketAddGsFlush();
+            x1_nmlPacketAddTextureParam(material, layout);
+            x1_nmlPacketAddPixelControl(material, layout, viewport);
+            x1_nmlPacketAddGsFlush();
 
             if ((material->materialFlags & NML_MATERIAL_REFLECT) &&
                 (!(layout->fields.renderLevel & 0x10) || ((layout->fields.render_status & NML_RENDER_FACE_MODEL) &&
-                                                          strstr(material->name, eyeMaterialName) != 0))) {
-                nmlPacketAddReflRot(material, layout);
-                nmlPacketAddReflectParam(material, layout);
+                                                          strstr(material->name, x1_eyeMaterialName) != 0))) {
+                x1_nmlPacketAddReflRot(material, layout);
+                x1_nmlPacketAddReflectParam(material, layout);
             }
 
-            nmlPacketAddBlockMaterial(material, layout, 0, viewport);
-            if ((result = nmlPacketAddParts(material, layout, camera)) != 0) {
+            x1_nmlPacketAddBlockMaterial(material, layout, 0, viewport);
+            if ((result = x1_nmlPacketAddParts(material, layout, camera)) != 0) {
                 break;
             }
-            nmlPacketAddExecProg(material, layout, 0, 0);
+            x1_nmlPacketAddExecProg(material, layout, 0, 0);
         }
     }
     return result;
@@ -4077,7 +4077,7 @@ static int nmlModelFlushSubAlpha(int viewport, StudioCamera *camera) {
 
     group_index = 0;
     result = group_index;
-    nmlPacketClrModelCache();
+    x1_nmlPacketClrModelCache();
     for (group_index = 0; group_index < s_nAlphaGroup; ++group_index) {
         LayoutStore *filter_model;
         int display_base;
@@ -4090,17 +4090,17 @@ static int nmlModelFlushSubAlpha(int viewport, StudioCamera *camera) {
         if (result != 0) {
             break;
         }
-        nmlPacketAddGsZbuf(0);
-        nmlPacketAddGsAlpha(NML_GS_ALPHA_FIXED);
-        nmlPacketAddGsFrame(sRender.display_buffer_base,
+        x1_nmlPacketAddGsZbuf(0);
+        x1_nmlPacketAddGsAlpha(NML_GS_ALPHA_FIXED);
+        x1_nmlPacketAddGsFrame(x1_sRender.display_buffer_base,
                             (s_aAlphaGroup[group_index].flags & NML_GROUP_STENCIL) ? 0xffffff : s_nStencilVal);
-        nmlPacketAddGsFrame1(sRender.display_buffer_base,
+        x1_nmlPacketAddGsFrame1(x1_sRender.display_buffer_base,
                              (s_aAlphaGroup[group_index].flags & NML_GROUP_STENCIL) ? 0xffffff : s_nStencilVal);
-        nmlPacketAddGsFBA(s_aAlphaGroup[group_index].flags & NML_GROUP_STENCIL);
-        nmlPacketAddGsFBA1(s_aAlphaGroup[group_index].flags & NML_GROUP_STENCIL);
-        nmlPacketAddGifTagStandard(1, 1);
-        nmlPacketAddGsFlush();
-        nmlPacketClrModelCache();
+        x1_nmlPacketAddGsFBA(s_aAlphaGroup[group_index].flags & NML_GROUP_STENCIL);
+        x1_nmlPacketAddGsFBA1(s_aAlphaGroup[group_index].flags & NML_GROUP_STENCIL);
+        x1_nmlPacketAddGifTagStandard(1, 1);
+        x1_nmlPacketAddGsFlush();
+        x1_nmlPacketClrModelCache();
 
         for (block_index = s_aAlphaGroup[group_index].firstBlock;
              block_index > s_aAlphaGroup[group_index].firstBlock - s_aAlphaGroup[group_index].blockCount;
@@ -4119,11 +4119,11 @@ static int nmlModelFlushSubAlpha(int viewport, StudioCamera *camera) {
             if (layout->fields.packetFilterFlags != 0) {
                 filter_model = layout;
             }
-            if (g_aSubWindow[viewport] == 1) {
+            if (x1_g_aSubWindow[viewport] == 1) {
                 if (viewport != layout->fields.window) {
                     continue;
                 }
-            } else if (g_aSubWindow[viewport] == 2) {
+            } else if (x1_g_aSubWindow[viewport] == 2) {
                 if (layout->fields.window != 0) {
                     continue;
                 }
@@ -4135,29 +4135,29 @@ static int nmlModelFlushSubAlpha(int viewport, StudioCamera *camera) {
             if (material->materialFlags & 2) {
                 continue;
             }
-            nmlPacketAddTransMicrocode(material, layout);
+            x1_nmlPacketAddTransMicrocode(material, layout);
             if (material->materialFlags & 4) {
-                result = nmlPacketAddTexture(layout);
+                result = x1_nmlPacketAddTexture(layout);
                 if (result != 0) {
                     break;
                 }
-                nmlPacketAddTextureParam(material, layout);
+                x1_nmlPacketAddTextureParam(material, layout);
             }
-            nmlPacketAddBlockMaterial(material, layout, 1, viewport);
-            result = nmlPacketAddParts(material, layout, camera);
+            x1_nmlPacketAddBlockMaterial(material, layout, 1, viewport);
+            result = x1_nmlPacketAddParts(material, layout, camera);
             if (result != 0) {
                 break;
             }
-            nmlPacketAddPixelControl(material, layout, viewport | 0x30000);
-            nmlPacketAddGsFlush();
-            nmlPacketAddExecProg(material, layout, 1, 1);
+            x1_nmlPacketAddPixelControl(material, layout, viewport | 0x30000);
+            x1_nmlPacketAddGsFlush();
+            x1_nmlPacketAddExecProg(material, layout, 1, 1);
         }
 
         if (filter_model != 0 && (filter_model->fields.packetFilterFlags & 2) != 0) {
             unsigned int filter_flags = filter_model->fields.packetFilterFlags;
             int *count_ptr = &s_nCount;
             filter_model->fields.packetFilterFlags = 2;
-            nmlFilterSetPacket(filter_model, *count_ptr);
+            x1_nmlFilterSetPacket(filter_model, *count_ptr);
             filter_model->fields.packetFilterFlags = filter_flags & ~2u;
         }
         if (result != 0) {
@@ -4166,23 +4166,23 @@ static int nmlModelFlushSubAlpha(int viewport, StudioCamera *camera) {
 
         {
             if (s_aAlphaGroup[group_index].flags & NML_GROUP_BACK_CLEAR) {
-                nmlFilterBackClear();
+                x1_nmlFilterBackClear();
             }
-            nmlPacketGsInit();
-            nmlPacketAddGsZbuf(1);
-            nmlPacketAddGsPixeltest(NML_GS_TEST_ZGEQUAL);
-            display_base = sRender.display_buffer_base;
+            x1_nmlPacketGsInit();
+            x1_nmlPacketAddGsZbuf(1);
+            x1_nmlPacketAddGsPixeltest(NML_GS_TEST_ZGEQUAL);
+            display_base = x1_sRender.display_buffer_base;
             if (s_aAlphaGroup[group_index].flags & NML_GROUP_BACK_CLEAR) {
-                display_base = sRender.flip_base;
+                display_base = x1_sRender.flip_base;
             }
             previous_gif_flags = -1;
-            nmlPacketAddGsFrame((unsigned short)display_base,
+            x1_nmlPacketAddGsFrame((unsigned short)display_base,
                                 (s_aAlphaGroup[group_index].flags & NML_GROUP_STENCIL) ? 0 : s_nStencilVal);
-            nmlPacketAddGsFrame1((unsigned short)display_base,
+            x1_nmlPacketAddGsFrame1((unsigned short)display_base,
                                  (s_aAlphaGroup[group_index].flags & NML_GROUP_STENCIL) ? 0 : s_nStencilVal);
-            nmlPacketAddGsFBA(s_aAlphaGroup[group_index].flags & NML_GROUP_STENCIL);
-            nmlPacketAddGsFBA1(s_aAlphaGroup[group_index].flags & NML_GROUP_STENCIL);
-            nmlPacketAddGsFlush();
+            x1_nmlPacketAddGsFBA(s_aAlphaGroup[group_index].flags & NML_GROUP_STENCIL);
+            x1_nmlPacketAddGsFBA1(s_aAlphaGroup[group_index].flags & NML_GROUP_STENCIL);
+            x1_nmlPacketAddGsFlush();
 
             for (block_index = s_aAlphaGroup[group_index].firstBlock;
                  block_index > s_aAlphaGroup[group_index].firstBlock - s_aAlphaGroup[group_index].blockCount;
@@ -4200,11 +4200,11 @@ static int nmlModelFlushSubAlpha(int viewport, StudioCamera *camera) {
                         continue;
                     }
                 }
-                if (g_aSubWindow[viewport] == 1) {
+                if (x1_g_aSubWindow[viewport] == 1) {
                     if (viewport != layout->fields.window) {
                         continue;
                     }
-                } else if (g_aSubWindow[viewport] == 2) {
+                } else if (x1_g_aSubWindow[viewport] == 2) {
                     if (layout->fields.window != 0) {
                         continue;
                     }
@@ -4223,65 +4223,65 @@ static int nmlModelFlushSubAlpha(int viewport, StudioCamera *camera) {
                 if (render_status & NML_RENDER_FOG_CANCEL) {
                     flags &= ~(render_status & (NML_RENDER_GLOBAL_FOG | NML_RENDER_FOG));
                 }
-                nmlPacketAddTransMicrocode(material, layout);
+                x1_nmlPacketAddTransMicrocode(material, layout);
                 if (previous_gif_flags != flags) {
                     previous_gif_flags = flags;
-                    nmlPacketAddGifTag(material, layout, 1);
+                    x1_nmlPacketAddGifTag(material, layout, 1);
                 }
-                result = nmlPacketAddTexture(layout);
+                result = x1_nmlPacketAddTexture(layout);
                 if (result != 0) {
                     break;
                 }
-                nmlPacketAddTextureParam(material, layout);
+                x1_nmlPacketAddTextureParam(material, layout);
                 if (flags & (NML_RENDER_GLOBAL_FOG | NML_RENDER_FOG)) {
-                    nmlPacketAddFog(layout, viewport);
-                    nmlPacketAddGsFogCol(layout->fields.fogColor.color);
+                    x1_nmlPacketAddFog(layout, viewport);
+                    x1_nmlPacketAddGsFogCol(layout->fields.fogColor.color);
                 }
                 if ((material->materialFlags & NML_MATERIAL_REFLECT) != 0 &&
                     ((layout->fields.renderLevel & 0x10) == 0 ||
                      ((layout->fields.render_status & NML_RENDER_FACE_MODEL) != 0 &&
-                      strstr(material->name, eyeMaterialName) != 0))) {
-                    nmlPacketAddReflRot(material, layout);
+                      strstr(material->name, x1_eyeMaterialName) != 0))) {
+                    x1_nmlPacketAddReflRot(material, layout);
                 }
-                nmlPacketAddBlockMaterial(material, layout, 0, viewport);
-                result = nmlPacketAddParts(material, layout, camera);
+                x1_nmlPacketAddBlockMaterial(material, layout, 0, viewport);
+                result = x1_nmlPacketAddParts(material, layout, camera);
                 if (result != 0) {
                     break;
                 }
-                nmlPacketAddPixelControl(material, layout, viewport | 0x10000);
+                x1_nmlPacketAddPixelControl(material, layout, viewport | 0x10000);
                 if (material->materialFlags & NML_MATERIAL_BLEND_ADD) {
-                    nmlPacketAddGsAlpha(NML_GS_ALPHA_ADD);
+                    x1_nmlPacketAddGsAlpha(NML_GS_ALPHA_ADD);
                 } else if (material->materialFlags & NML_MATERIAL_BLEND_SUB) {
-                    nmlPacketAddGsAlpha(NML_GS_ALPHA_SUBTRACT);
+                    x1_nmlPacketAddGsAlpha(NML_GS_ALPHA_SUBTRACT);
                 } else {
-                    nmlPacketAddGsAlpha(layout->fields.alpha);
+                    x1_nmlPacketAddGsAlpha(layout->fields.alpha);
                 }
-                nmlPacketAddGsFlush();
+                x1_nmlPacketAddGsFlush();
                 if ((material->materialFlags & NML_MATERIAL_REFLECT) != 0 &&
                     ((layout->fields.renderLevel & 0x10) == 0 ||
                      ((layout->fields.render_status & NML_RENDER_FACE_MODEL) != 0 &&
-                      strstr(material->name, eyeMaterialName) != 0))) {
-                    nmlPacketAddReflectParam(material, layout);
+                      strstr(material->name, x1_eyeMaterialName) != 0))) {
+                    x1_nmlPacketAddReflectParam(material, layout);
                 }
-                nmlPacketAddExecProg(material, layout, 1, 0);
+                x1_nmlPacketAddExecProg(material, layout, 1, 0);
             }
         }
 
         if (s_aAlphaGroup[group_index].flags & NML_GROUP_BACK_CLEAR) {
-            nmlFilterSetFlatRender(filter_model);
+            x1_nmlFilterSetFlatRender(filter_model);
         }
         if (s_nUseStealth != 0) {
-            nmlFilterSetFrameAlphaClear();
+            x1_nmlFilterSetFrameAlphaClear();
         }
         if (filter_model != 0) {
-            nmlFilterSetPacket(filter_model, s_nCount);
+            x1_nmlFilterSetPacket(filter_model, s_nCount);
         }
         if (result != 0) {
             break;
         }
         if ((s_aAlphaGroup[group_index].flags & NML_GROUP_MAP) != 0 && viewport == 0 && s_nUseStealth != 0 &&
             s_nMapAlphaEntry != 0) {
-            nmlFilterSetFrameToBuffer(sRender.display_buffer_base);
+            x1_nmlFilterSetFrameToBuffer(x1_sRender.display_buffer_base);
         }
         if (result != 0) {
             break;
@@ -4301,21 +4301,21 @@ static int nmlModelFlushSub(int viewport) {
     int index;
     int result_clear;
 
-    camera = xglStudioSelectGetActiveCamera(viewport);
+    camera = x1_xglStudioSelectGetActiveCamera(viewport);
     if (camera == 0) {
         return 0;
     }
-    nmlPacketAddScreen(camera);
-    nmlPacketGsInit();
-    nmlPacketAddGsScissor(
+    x1_nmlPacketAddScreen(camera);
+    x1_nmlPacketGsInit();
+    x1_nmlPacketAddGsScissor(
         ((u64)(int)SCISSOR_F(camera, 0) | ((u64)(int)SCISSOR_F(camera, 1) << 32)) |
         (((u64)((int)SCISSOR_F(camera, 3) - 1) << 48) | ((u64)((int)SCISSOR_F(camera, 2) - 1) << 16)));
-    nmlPacketAddGsScissor1(
+    x1_nmlPacketAddGsScissor1(
         ((u64)(int)SCISSOR_F(camera, 0) | ((u64)(int)SCISSOR_F(camera, 1) << 32)) |
         (((u64)((int)SCISSOR_F(camera, 3) - 1) << 48) | ((u64)((int)SCISSOR_F(camera, 2) - 1) << 16)));
-    nmlPacketAddGsFlush();
+    x1_nmlPacketAddGsFlush();
     if (viewport != 0) {
-        nmlPacketAddScreenClear();
+        x1_nmlPacketAddScreenClear();
         if (s_nAnotherStudio == 0) {
             return 0;
         }
@@ -4326,17 +4326,17 @@ static int nmlModelFlushSub(int viewport) {
         for (index = 0; index < s_nDirect; index++) {
             NmlDirectRecord *record = &s_aDirect[index];
             if (record->attribute == 1) {
-                result = nmlPacketDirectData(record->data, record->count);
+                result = x1_nmlPacketDirectData(record->data, record->count);
                 if (result != 0) {
                     break;
                 }
             }
         }
     }
-    nmlPacketClrModelCache();
+    x1_nmlPacketClrModelCache();
     result_clear = (result == 0);
     if (result_clear) {
-        nmlFilterSetFrameAlphaClear();
+        x1_nmlFilterSetFrameAlphaClear();
         index = result;
         for (; index < s_nNonAlphaGroup; index++) {
             unsigned int flags = s_aNonAlphaGroup[index].flags;
@@ -4407,31 +4407,31 @@ static int nmlModelFlushSub(int viewport) {
         }
         if (result == 0) {
             if (viewport == 0 && s_nEffectWrite == 0) {
-                nmlPacketGsInit();
-                nmlPacketAddGsZbuf(0);
-                nmlPacketAddGsPixeltest(NML_GS_TEST_ZGEQUAL);
-                nmlPacketAddGsFrame(sRender.display_buffer_base, 0);
-                nmlPacketAddGsFlush();
-                sefDrawEffect();
+                x1_nmlPacketGsInit();
+                x1_nmlPacketAddGsZbuf(0);
+                x1_nmlPacketAddGsPixeltest(NML_GS_TEST_ZGEQUAL);
+                x1_nmlPacketAddGsFrame(x1_sRender.display_buffer_base, 0);
+                x1_nmlPacketAddGsFlush();
+                x1_sefDrawEffect();
             }
         }
         if (result == 0) {
             if (viewport == 0 && s_nUseStealth != 0 && s_nMapAlphaEntry == 0) {
-                nmlFilterSetFrameToBuffer(sRender.display_buffer_base);
+                x1_nmlFilterSetFrameToBuffer(x1_sRender.display_buffer_base);
             }
         }
         if (result == 0) {
-            nmlPacketGsInit();
-            nmlPacketAddGsPixeltest(NML_GS_TEST_ZGEQUAL);
-            nmlPacketAddGsFlush();
-            nmlFilterSetFrameAlphaClear();
-            nmlPacketClrTextureCache();
+            x1_nmlPacketGsInit();
+            x1_nmlPacketAddGsPixeltest(NML_GS_TEST_ZGEQUAL);
+            x1_nmlPacketAddGsFlush();
+            x1_nmlFilterSetFrameAlphaClear();
+            x1_nmlPacketClrTextureCache();
             result = nmlModelFlushSubAlpha(viewport, camera);
             if (result == 0) {
                 for (index = 0; index < s_nDirect; index++) {
                     NmlDirectRecord *record = &s_aDirect[index];
                     if ((record->attribute == 2 && viewport == 0) || record->attribute - 3 == viewport) {
-                        result = nmlPacketDirectData(record->data, record->count);
+                        result = x1_nmlPacketDirectData(record->data, record->count);
                         if (result != 0) {
                             break;
                         }
@@ -4440,15 +4440,15 @@ static int nmlModelFlushSub(int viewport) {
             }
         }
     }
-    nmlPacketGsInit();
-    nmlPacketAddGsScissor(((u64)NML_SCISSOR_MAX_Y << 48) | ((u64)NML_SCISSOR_MAX_X << 16));
-    nmlPacketAddGsScissor1(((u64)NML_SCISSOR_MAX_Y << 48) | ((u64)NML_SCISSOR_MAX_X << 16));
-    nmlPacketAddGsFlush();
-    nmlPacketClrTextureCache();
+    x1_nmlPacketGsInit();
+    x1_nmlPacketAddGsScissor(((u64)NML_SCISSOR_MAX_Y << 48) | ((u64)NML_SCISSOR_MAX_X << 16));
+    x1_nmlPacketAddGsScissor1(((u64)NML_SCISSOR_MAX_Y << 48) | ((u64)NML_SCISSOR_MAX_X << 16));
+    x1_nmlPacketAddGsFlush();
+    x1_nmlPacketClrTextureCache();
     return result;
 }
 
-void nmlModelConstruct(void) {
+void x1_nmlModelConstruct(void) {
     CONSTRUCT_MODELSYSTEM();
     CONSTRUCT_CIRCLR_SHADOW();
     CONSTRUCT_BACK_BUFFER();
@@ -4459,23 +4459,23 @@ void nmlModelConstruct(void) {
     CONSTRUCT_FADE_CONTROL(&s_inFadeOut);
     CONSTRUCT_FADE_CONTROL(&s_inActiveFadeIn);
     CONSTRUCT_FADE_CONTROL(&s_inActiveFadeOut);
-    nmlModelClear();
-    s_inLayout.fields.render_status = 0;
+    x1_nmlModelClear();
+    x1_s_inLayout.fields.render_status = 0;
 }
 
-void nmlModelInit(void) {
+void x1_nmlModelInit(void) {
     INIT_MODELSYSTEM();
     INIT_BACK_BUFFER();
     INIT_ALPHA_GROUP();
     INIT_PARENT_BUF();
     INIT_MAP_HANDLE(s_inMapHandle);
-    nmlModelClear();
-    s_inLayout.fields.render_status = 0;
+    x1_nmlModelClear();
+    x1_s_inLayout.fields.render_status = 0;
     nmlModelMpeg2CrossFadeTime[0] = 30;
 }
 
-void nmlModelClear(void) {
-    CLEAR_LAYOUT_MODEL(&s_inLayout);
+void x1_nmlModelClear(void) {
+    x1_CLEAR_LAYOUT_MODEL(&x1_s_inLayout);
     CLEAR_PROREAL(s_inProReal);
     CLEAR_MAP_HANDLE(s_inMapHandle);
     CLEAR_MODEL_ENTRY();
@@ -4486,7 +4486,7 @@ void nmlModelClear(void) {
  * draws the main viewport and the sub-windows, then advances the back-buffer
  * and fade timers.
  */
-void nmlModelFlush(void) {
+void x1_nmlModelFlush(void) {
     int result = 0;
     int group_index;
     int subwindow_index;
@@ -4506,30 +4506,30 @@ void nmlModelFlush(void) {
 
     AlphaGroupSort();
     AlphaGroupLastEntry();
-    nmlPacketAddTransMicrocodeInit();
-    nmlPacketGsInit();
-    nmlPacketAddGsZbuf(0);
-    nmlPacketAddGsZbuf1(1);
-    nmlPacketAddGsFBA(0);
-    nmlPacketAddGsFBA1(0);
-    nmlPacketAddGsPixeltest(NML_GS_TEST_ZGEQUAL);
-    nmlPacketAddGsPixeltest1(NML_GS_TEST_ZGEQUAL);
-    nmlPacketAddGsFrame(sRender.display_buffer_base, 0);
-    nmlPacketAddGsFrame1(sRender.display_buffer_base, 0);
-    nmlPacketAddGsAlpha1(0x0000008000000068ULL);
-    nmlPacketAddGsFlush();
+    x1_nmlPacketAddTransMicrocodeInit();
+    x1_nmlPacketGsInit();
+    x1_nmlPacketAddGsZbuf(0);
+    x1_nmlPacketAddGsZbuf1(1);
+    x1_nmlPacketAddGsFBA(0);
+    x1_nmlPacketAddGsFBA1(0);
+    x1_nmlPacketAddGsPixeltest(NML_GS_TEST_ZGEQUAL);
+    x1_nmlPacketAddGsPixeltest1(NML_GS_TEST_ZGEQUAL);
+    x1_nmlPacketAddGsFrame(x1_sRender.display_buffer_base, 0);
+    x1_nmlPacketAddGsFrame1(x1_sRender.display_buffer_base, 0);
+    x1_nmlPacketAddGsAlpha1(0x0000008000000068ULL);
+    x1_nmlPacketAddGsFlush();
 
     if (s_nPause == 0) {
         ++s_nCount;
     }
-    game_flags = GameLoopState.flags;
+    game_flags = x1_GameLoopState.flags;
     if (game_flags & 0x01000000) {
         s_nStencilVal = 0;
     } else {
         s_nStencilVal = (int)0x80000000u;
     }
     for (subwindow_index = 1; subwindow_index < 4; ++subwindow_index) {
-        if (g_aSubWindow[subwindow_index] != 0) {
+        if (x1_g_aSubWindow[subwindow_index] != 0) {
             s_nAnotherStudio = 1;
         }
     }
@@ -4539,19 +4539,19 @@ void nmlModelFlush(void) {
         result = nmlModelFlushSub(0);
     }
     if (result == 0 && s_nEffectWrite == 1 && s_nRenderCancel == 0) {
-        nmlPacketGsInit();
-        nmlPacketAddGsZbuf(0);
-        nmlPacketAddGsPixeltest(NML_GS_TEST_ZGEQUAL);
-        nmlPacketAddGsFrame(sRender.display_buffer_base, 0);
-        nmlPacketAddGsFlush();
-        sefDrawEffect();
+        x1_nmlPacketGsInit();
+        x1_nmlPacketAddGsZbuf(0);
+        x1_nmlPacketAddGsPixeltest(NML_GS_TEST_ZGEQUAL);
+        x1_nmlPacketAddGsFrame(x1_sRender.display_buffer_base, 0);
+        x1_nmlPacketAddGsFlush();
+        x1_sefDrawEffect();
     }
     if (result == 0 && s_nUseGnosys != 0) {
-        nmlFilterSetFrameToBuffer(sRender.display_buffer_base);
+        x1_nmlFilterSetFrameToBuffer(x1_sRender.display_buffer_base);
     }
     if (result == 0 && s_nRenderCancel == 0) {
         for (group_index = 1; group_index < 4; ++group_index) {
-            if (g_aSubWindow[group_index] != 0) {
+            if (x1_g_aSubWindow[group_index] != 0) {
                 result = nmlModelFlushSub(group_index);
                 if (result != 0) {
                     break;
@@ -4566,12 +4566,12 @@ void nmlModelFlush(void) {
         s_inBackBuffer[1] = s_inBackBuffer[2];
     }
     if (s_inBackBuffer[0] != 0) {
-        int display_buffer = (short)sRender.display_buffer_base;
+        int display_buffer = (short)x1_sRender.display_buffer_base;
         s_inBackBuffer[0] = 0;
         if (s_inBackBuffer[4] >= 0) {
             display_buffer = (short)s_inBackBuffer[4];
         }
-        nmlFilterSetFrameToBuffer((unsigned short)display_buffer);
+        x1_nmlFilterSetFrameToBuffer((unsigned short)display_buffer);
     }
 
     {
@@ -4584,13 +4584,13 @@ void nmlModelFlush(void) {
             }
             if (s_inBackBuffer[1] > 0) {
                 --s_inBackBuffer[1];
-                nmlFilterSetBufferRender(blend);
+                x1_nmlFilterSetBufferRender(blend);
                 s_inBackBuffer[7] = 1;
             }
             break;
         }
         case 1:
-            nmlFilterSetBufferRender(1.0f);
+            x1_nmlFilterSetBufferRender(1.0f);
             s_inBackBuffer[7] = back_buffer_mode;
             if (s_inBackBuffer[6] > 0 && --s_inBackBuffer[6] == 0) {
                 INIT_BACK_BUFFER();
@@ -4602,51 +4602,51 @@ void nmlModelFlush(void) {
         }
     }
 
-    nmlModelFadeDoit();
-    nmlPacketGsInit();
-    nmlPacketAddGsTexture();
-    nmlPacketAddGsClamp(0);
-    nmlPacketAddGsZbuf(0);
-    nmlPacketAddGsPixeltest(NML_GS_TEST_ZGEQUAL);
-    nmlPacketAddGsAlpha(0x0000008000000044ULL);
-    nmlPacketAddGsFrame(sRender.display_buffer_base, 0);
-    nmlPacketAddGsFlush();
-    if (result != 0 || g_nPacketOver != 0) {
-        sRender.render_status = 1;
+    x1_nmlModelFadeDoit();
+    x1_nmlPacketGsInit();
+    x1_nmlPacketAddGsTexture();
+    x1_nmlPacketAddGsClamp(0);
+    x1_nmlPacketAddGsZbuf(0);
+    x1_nmlPacketAddGsPixeltest(NML_GS_TEST_ZGEQUAL);
+    x1_nmlPacketAddGsAlpha(0x0000008000000044ULL);
+    x1_nmlPacketAddGsFrame(x1_sRender.display_buffer_base, 0);
+    x1_nmlPacketAddGsFlush();
+    if (result != 0 || x1_g_nPacketOver != 0) {
+        x1_sRender.render_status = 1;
     }
-    g_nPacketOver = 0;
+    x1_g_nPacketOver = 0;
     s_nRenderCancelOld = s_nRenderCancel;
     if (s_nRenderCancel > 0) {
         --s_nRenderCancel;
     } else {
         s_nRenderCancel = 0;
     }
-    nmlModelFlushClear();
+    x1_nmlModelFlushClear();
 }
 
-void nmlModelFlushClear(void) {
+void x1_nmlModelFlushClear(void) {
     FLUSH_MODELSYSTEM();
     FLUSH_ALPHA_GROUP();
     FLUSH_MAP_HANDLE(s_inMapHandle);
     FLUSH_PARENT_BUF();
     FLUSH_BACK_BUFFER();
-    nmlModelClear();
+    x1_nmlModelClear();
 }
 
 /* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
  * same section. */
-const DoublewordAlignedVector4 proRealOrigin = {0.0f, 0.0f, 1000.0f, 1.0f};
+const DoublewordAlignedVector4 x1_proRealOrigin = {0.0f, 0.0f, 1000.0f, 1.0f};
 
-const char magicCarpetComeName[16] = "MagicCarpetCome";
+const char x1_magicCarpetComeName[16] = "MagicCarpetCome";
 
-const DoublewordAlignedVector4 circleScaleVector = {.x = 64.0f, .y = -64.0f, .z = 8000.0f, .w = 1.0f};
+const DoublewordAlignedVector4 x1_circleScaleVector = {.x = 64.0f, .y = -64.0f, .z = 8000.0f, .w = 1.0f};
 
-const DoublewordAlignedVector4 circleCenterVector = {.x = 64.0f, .y = 64.0f, .z = 1.0f, .w = 1.0f};
+const DoublewordAlignedVector4 x1_circleCenterVector = {.x = 64.0f, .y = 64.0f, .z = 1.0f, .w = 1.0f};
 
-const DoublewordAlignedVector4 circleOffsetVector = {.x = 2048.0f, .y = 2048.0f, .z = 0.0f, .w = 1.0f};
+const DoublewordAlignedVector4 x1_circleOffsetVector = {.x = 2048.0f, .y = 2048.0f, .z = 0.0f, .w = 1.0f};
 
-const NmlVector4Overlay mapScaleVector = {.v = {.x = 128.0f, .y = -128.0f, .z = 8000.0f, .w = 1.0f}};
+const NmlVector4Overlay x1_mapScaleVector = {.v = {.x = 128.0f, .y = -128.0f, .z = 8000.0f, .w = 1.0f}};
 
-const NmlVector4Overlay mapCenterVector = {.v = {.x = 256.0f, .y = 224.0f, .z = 1.0f, .w = 1.0f}};
+const NmlVector4Overlay x1_mapCenterVector = {.v = {.x = 256.0f, .y = 224.0f, .z = 1.0f, .w = 1.0f}};
 
-const NmlVector4Overlay mapOffsetVector = {.v = {.x = 2045.5f, .y = 2046.0f, .z = 0.0f, .w = 1.0f}};
+const NmlVector4Overlay x1_mapOffsetVector = {.v = {.x = 2045.5f, .y = 2046.0f, .z = 0.0f, .w = 1.0f}};

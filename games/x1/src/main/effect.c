@@ -17,26 +17,26 @@ typedef union EffectFieldValue {
     int integer;
 } EffectFieldValue;
 
-char effectIdName[8] = "id";
+char x1_effectIdName[8] = "id";
 
-char effectArgsName[8] = "args";
+char x1_effectArgsName[8] = "args";
 
-char effectPeerName[8] = "peer";
+char x1_effectPeerName[8] = "peer";
 
-char effectPositionXName[8] = "px";
+char x1_effectPositionXName[8] = "px";
 
-char effectPositionYName[8] = "py";
+char x1_effectPositionYName[8] = "py";
 
-char effectPositionZName[8] = "pz";
+char x1_effectPositionZName[8] = "pz";
 
-char effectRotationXName[8] = "rx";
+char x1_effectRotationXName[8] = "rx";
 
-char effectRotationYName[8] = "ry";
+char x1_effectRotationYName[8] = "ry";
 
-char effectRotationZName[8] = "rz";
+char x1_effectRotationZName[8] = "rz";
 
 /* Native Effect.call(int): passes the command to FX_call with the object's id and argument buffer. */
-void Java_xeno_Effect_call__I(JThread *thread, EffectCommandCall *arguments) {
+void x1_Java_xeno_Effect_call__I(JThread *thread, EffectCommandCall *arguments) {
     unsigned char *object;
     JavaField *field;
     int id;
@@ -45,17 +45,17 @@ void Java_xeno_Effect_call__I(JThread *thread, EffectCommandCall *arguments) {
 
     object = arguments->object;
     if (object != 0) {
-        field = lookupClassField(classJava_xeno_Effect, loadConstString(effectIdName, -1), 0);
+        field = x1_lookupClassField(x1_classJava_xeno_Effect, x1_loadConstString(x1_effectIdName, -1), 0);
         id = *(int *)(object + field->offset);
-        field = lookupClassField(classJava_xeno_Effect, loadConstString(effectArgsName, -1), 0);
+        field = x1_lookupClassField(x1_classJava_xeno_Effect, x1_loadConstString(x1_effectArgsName, -1), 0);
         field_value = (void *)(object + field->offset);
         args = field_value->arguments;
-        FX_call(arguments->command, id, args->data, args->length);
+        x1_FX_call(arguments->command, id, args->data, args->length);
     }
 }
 
 /* Native Effect.disp(boolean): rewinds the peer effect and shows it when true, hides it otherwise. */
-void Java_xeno_Effect_disp__Z(JThread *thread, EffectBooleanCall *arguments) {
+void x1_Java_xeno_Effect_disp__Z(JThread *thread, EffectBooleanCall *arguments) {
     EffectFieldValue *field_value;
     unsigned char *object;
     JavaField *field;
@@ -63,12 +63,12 @@ void Java_xeno_Effect_disp__Z(JThread *thread, EffectBooleanCall *arguments) {
 
     object = arguments->object;
     if (object != 0) {
-        field = lookupClassField(classJava_xeno_Effect, loadConstString(effectPeerName, -1), 0);
+        field = x1_lookupClassField(x1_classJava_xeno_Effect, x1_loadConstString(x1_effectPeerName, -1), 0);
         field_value = (void *)(object + field->offset);
         peer = field_value->effect;
         if (peer != 0) {
             if (arguments->value != 0) {
-                sefRewindEffectCf(peer);
+                x1_sefRewindEffectCf(peer);
                 peer->display = 1;
             } else {
                 peer->display = 0;
@@ -77,7 +77,7 @@ void Java_xeno_Effect_disp__Z(JThread *thread, EffectBooleanCall *arguments) {
     }
 }
 
-void Java_xeno_Effect_setScale__FFF(JThread *thread, EffectVectorCall *arguments) {
+void x1_Java_xeno_Effect_setScale__FFF(JThread *thread, EffectVectorCall *arguments) {
     EffectFieldValue *field_value;
     unsigned char *object;
     JavaField *field;
@@ -85,7 +85,7 @@ void Java_xeno_Effect_setScale__FFF(JThread *thread, EffectVectorCall *arguments
 
     object = arguments->object;
     if (object != 0) {
-        field = lookupClassField(classJava_xeno_Effect, loadConstString(effectPeerName, -1), 0);
+        field = x1_lookupClassField(x1_classJava_xeno_Effect, x1_loadConstString(x1_effectPeerName, -1), 0);
         field_value = (void *)(object + field->offset);
         peer = field_value->effect;
         if (peer != 0) {
@@ -98,7 +98,7 @@ void Java_xeno_Effect_setScale__FFF(JThread *thread, EffectVectorCall *arguments
 
 /* Native Effect.getScale(): copies the peer's scale into a static Vector4f object and returns it through the result
  * word. */
-void Java_xeno_Effect_getScale__(JThread *thread, EffectCall *arguments, unsigned int *result) {
+void x1_Java_xeno_Effect_getScale__(JThread *thread, EffectCall *arguments, unsigned int *result) {
     EffectFieldValue *field_value;
     /* This native returns a Vector4f object reference through the VM result
      * word. The static object retains its normal Java class-reference header. */
@@ -110,10 +110,10 @@ void Java_xeno_Effect_getScale__(JThread *thread, EffectCall *arguments, unsigne
 
     object = arguments->object;
     if (object != 0) {
-        field = lookupClassField(classJava_xeno_Effect, loadConstString(effectPeerName, -1), 0);
+        field = x1_lookupClassField(x1_classJava_xeno_Effect, x1_loadConstString(x1_effectPeerName, -1), 0);
         field_value = (void *)(object + field->offset);
         peer = field_value->effect;
-        scale.class_ref = classJava_xeno_util_Vector4f->classPointer;
+        scale.class_ref = x1_classJava_xeno_util_Vector4f->classPointer;
         scale.x = peer->scale.x;
         scale.y = peer->scale.y;
         scale.z = peer->scale.z;
@@ -125,7 +125,7 @@ void Java_xeno_Effect_getScale__(JThread *thread, EffectCall *arguments, unsigne
 }
 
 /* Native Effect.getTranslate(): copies the peer's position into the Java fields px, py and pz. */
-void Java_xeno_Effect_getTranslate__(JThread *thread, EffectCall *arguments) {
+void x1_Java_xeno_Effect_getTranslate__(JThread *thread, EffectCall *arguments) {
     unsigned char *object;
     JavaField *field;
     EffectFieldValue *field_value;
@@ -133,21 +133,21 @@ void Java_xeno_Effect_getTranslate__(JThread *thread, EffectCall *arguments) {
 
     object = arguments->object;
     if (object != 0) {
-        field = lookupClassField(classJava_xeno_Effect, loadConstString(effectPeerName, -1), 0);
+        field = x1_lookupClassField(x1_classJava_xeno_Effect, x1_loadConstString(x1_effectPeerName, -1), 0);
         field_value = (void *)(object + field->offset);
         translate = &field_value->effect->position;
 
-        field = lookupClassField(classJava_xeno_Effect, loadConstString(effectPositionXName, -1), 0);
+        field = x1_lookupClassField(x1_classJava_xeno_Effect, x1_loadConstString(x1_effectPositionXName, -1), 0);
         *(float *)(object + field->offset) = translate->x;
-        field = lookupClassField(classJava_xeno_Effect, loadConstString(effectPositionYName, -1), 0);
+        field = x1_lookupClassField(x1_classJava_xeno_Effect, x1_loadConstString(x1_effectPositionYName, -1), 0);
         *(float *)(object + field->offset) = translate->y;
-        field = lookupClassField(classJava_xeno_Effect, loadConstString(effectPositionZName, -1), 0);
+        field = x1_lookupClassField(x1_classJava_xeno_Effect, x1_loadConstString(x1_effectPositionZName, -1), 0);
         *(float *)(object + field->offset) = translate->z;
     }
 }
 
 /* Native Effect.setTranslate(): copies the Java fields px, py and pz into the peer's position. */
-void Java_xeno_Effect_setTranslate__(JThread *thread, EffectCall *arguments) {
+void x1_Java_xeno_Effect_setTranslate__(JThread *thread, EffectCall *arguments) {
     unsigned char *object;
     JavaField *field;
     EffectFieldValue *field_value;
@@ -155,21 +155,21 @@ void Java_xeno_Effect_setTranslate__(JThread *thread, EffectCall *arguments) {
 
     object = arguments->object;
     if (object != 0) {
-        field = lookupClassField(classJava_xeno_Effect, loadConstString(effectPeerName, -1), 0);
+        field = x1_lookupClassField(x1_classJava_xeno_Effect, x1_loadConstString(x1_effectPeerName, -1), 0);
         field_value = (void *)(object + field->offset);
         translate = &field_value->effect->position;
 
-        field = lookupClassField(classJava_xeno_Effect, loadConstString(effectPositionXName, -1), 0);
+        field = x1_lookupClassField(x1_classJava_xeno_Effect, x1_loadConstString(x1_effectPositionXName, -1), 0);
         translate->x = *(float *)(object + field->offset);
-        field = lookupClassField(classJava_xeno_Effect, loadConstString(effectPositionYName, -1), 0);
+        field = x1_lookupClassField(x1_classJava_xeno_Effect, x1_loadConstString(x1_effectPositionYName, -1), 0);
         translate->y = *(float *)(object + field->offset);
-        field = lookupClassField(classJava_xeno_Effect, loadConstString(effectPositionZName, -1), 0);
+        field = x1_lookupClassField(x1_classJava_xeno_Effect, x1_loadConstString(x1_effectPositionZName, -1), 0);
         translate->z = *(float *)(object + field->offset);
     }
 }
 
 /* Native Effect.getRotate(): writes the peer's rotation to the Java fields rx, ry and rz in degrees. */
-void Java_xeno_Effect_getRotate__(JThread *thread, EffectCall *arguments) {
+void x1_Java_xeno_Effect_getRotate__(JThread *thread, EffectCall *arguments) {
     unsigned char *object;
     JavaField *field;
     EffectFieldValue *field_value;
@@ -179,22 +179,22 @@ void Java_xeno_Effect_getRotate__(JThread *thread, EffectCall *arguments) {
     object = arguments->object;
     if (object != 0) {
         pi = EFFECT_PI;
-        field = lookupClassField(classJava_xeno_Effect, loadConstString(effectPeerName, -1), 0);
+        field = x1_lookupClassField(x1_classJava_xeno_Effect, x1_loadConstString(x1_effectPeerName, -1), 0);
         field_value = (void *)(object + field->offset);
         rotate = &field_value->effect->rotation;
 
-        field = lookupClassField(classJava_xeno_Effect, loadConstString(effectRotationXName, -1), 0);
+        field = x1_lookupClassField(x1_classJava_xeno_Effect, x1_loadConstString(x1_effectRotationXName, -1), 0);
         *(float *)(object + field->offset) = (rotate->x / pi) * 180.0f;
-        field = lookupClassField(classJava_xeno_Effect, loadConstString(effectRotationYName, -1), 0);
+        field = x1_lookupClassField(x1_classJava_xeno_Effect, x1_loadConstString(x1_effectRotationYName, -1), 0);
         *(float *)(object + field->offset) = (rotate->y / pi) * 180.0f;
-        field = lookupClassField(classJava_xeno_Effect, loadConstString(effectRotationZName, -1), 0);
+        field = x1_lookupClassField(x1_classJava_xeno_Effect, x1_loadConstString(x1_effectRotationZName, -1), 0);
         *(float *)(object + field->offset) = (rotate->z / pi) * 180.0f;
     }
 }
 
 /* Native Effect.setRotate(): reads the Java fields rx, ry and rz in degrees and stores radians in the peer's rotation.
  */
-void Java_xeno_Effect_setRotate__(JThread *thread, EffectCall *arguments) {
+void x1_Java_xeno_Effect_setRotate__(JThread *thread, EffectCall *arguments) {
     unsigned char *object;
     JavaField *field;
     EffectFieldValue *field_value;
@@ -203,22 +203,22 @@ void Java_xeno_Effect_setRotate__(JThread *thread, EffectCall *arguments) {
 
     object = arguments->object;
     if (object != 0) {
-        field = lookupClassField(classJava_xeno_Effect, loadConstString(effectPeerName, -1), 0);
+        field = x1_lookupClassField(x1_classJava_xeno_Effect, x1_loadConstString(x1_effectPeerName, -1), 0);
         field_value = (void *)(object + field->offset);
         peer = field_value->effect;
         rotate = &peer->rotation;
 
-        field = lookupClassField(classJava_xeno_Effect, loadConstString(effectRotationXName, -1), 0);
+        field = x1_lookupClassField(x1_classJava_xeno_Effect, x1_loadConstString(x1_effectRotationXName, -1), 0);
         rotate->x = (*(float *)(object + field->offset) / 180.0f) * EFFECT_PI;
-        field = lookupClassField(classJava_xeno_Effect, loadConstString(effectRotationYName, -1), 0);
+        field = x1_lookupClassField(x1_classJava_xeno_Effect, x1_loadConstString(x1_effectRotationYName, -1), 0);
         rotate->y = (*(float *)(object + field->offset) / 180.0f) * EFFECT_PI;
-        field = lookupClassField(classJava_xeno_Effect, loadConstString(effectRotationZName, -1), 0);
+        field = x1_lookupClassField(x1_classJava_xeno_Effect, x1_loadConstString(x1_effectRotationZName, -1), 0);
         rotate->z = (*(float *)(object + field->offset) / 180.0f) * EFFECT_PI;
     }
 }
 
 /* Native Effect.setCaster(Chr): sets the peer's caster to the Chr's peer pointer. */
-void Java_xeno_Effect_setCaster__Lxeno_Chr_(JThread *thread, EffectChrCall *arguments) {
+void x1_Java_xeno_Effect_setCaster__Lxeno_Chr_(JThread *thread, EffectChrCall *arguments) {
     unsigned char *object;
     JavaField *field;
     EffectFieldValue *field_value;
@@ -226,17 +226,17 @@ void Java_xeno_Effect_setCaster__Lxeno_Chr_(JThread *thread, EffectChrCall *argu
 
     object = arguments->object;
     if (object != 0) {
-        field = lookupClassField(classJava_xeno_Effect, loadConstString(effectPeerName, -1), 0);
+        field = x1_lookupClassField(x1_classJava_xeno_Effect, x1_loadConstString(x1_effectPeerName, -1), 0);
         field_value = (void *)(object + field->offset);
         peer = field_value->effect;
         object = arguments->chr;
-        field = lookupClassField(classJava_xeno_Chr, loadConstString(effectPeerName, -1), 0);
+        field = x1_lookupClassField(x1_classJava_xeno_Chr, x1_loadConstString(x1_effectPeerName, -1), 0);
         peer->caster = *(void **)(object + field->offset);
     }
 }
 
 /* Native Effect.setTarget(Chr): sets the peer's target to the Chr's peer pointer. */
-void Java_xeno_Effect_setTarget__Lxeno_Chr_(JThread *thread, EffectChrCall *arguments) {
+void x1_Java_xeno_Effect_setTarget__Lxeno_Chr_(JThread *thread, EffectChrCall *arguments) {
     unsigned char *object;
     JavaField *field;
     EffectFieldValue *field_value;
@@ -244,17 +244,17 @@ void Java_xeno_Effect_setTarget__Lxeno_Chr_(JThread *thread, EffectChrCall *argu
 
     object = arguments->object;
     if (object != 0) {
-        field = lookupClassField(classJava_xeno_Effect, loadConstString(effectPeerName, -1), 0);
+        field = x1_lookupClassField(x1_classJava_xeno_Effect, x1_loadConstString(x1_effectPeerName, -1), 0);
         field_value = (void *)(object + field->offset);
         peer = field_value->effect;
         object = arguments->chr;
-        field = lookupClassField(classJava_xeno_Chr, loadConstString(effectPeerName, -1), 0);
+        field = x1_lookupClassField(x1_classJava_xeno_Chr, x1_loadConstString(x1_effectPeerName, -1), 0);
         peer->target = *(void **)(object + field->offset);
     }
 }
 
 /* Native Effect.setCaster(Unit): sets the peer's casterUnit and records the effect in the unit's effectCf[0]. */
-void Java_xeno_Effect_setCaster__Lxeno_Unit_(JThread *thread, EffectUnitCall *arguments) {
+void x1_Java_xeno_Effect_setCaster__Lxeno_Unit_(JThread *thread, EffectUnitCall *arguments) {
     unsigned char *object;
     JavaField *field;
     SchedulerState *peer;
@@ -264,12 +264,12 @@ void Java_xeno_Effect_setCaster__Lxeno_Unit_(JThread *thread, EffectUnitCall *ar
 
     object = arguments->object;
     if (object != 0) {
-        field = lookupClassField(classJava_xeno_Effect, loadConstString(effectPeerName, -1), 0);
+        field = x1_lookupClassField(x1_classJava_xeno_Effect, x1_loadConstString(x1_effectPeerName, -1), 0);
         field_value = (void *)(object + field->offset);
         peer = field_value->effect;
         if (peer != 0) {
             object = arguments->unit;
-            field = lookupClassField(classJava_xeno_Unit, loadConstString(effectPeerName, -1), 0);
+            field = x1_lookupClassField(x1_classJava_xeno_Unit, x1_loadConstString(x1_effectPeerName, -1), 0);
             unit_value = (void *)(object + field->offset);
             unit_peer = unit_value->unit;
             if (unit_peer != 0) {
@@ -281,7 +281,7 @@ void Java_xeno_Effect_setCaster__Lxeno_Unit_(JThread *thread, EffectUnitCall *ar
 }
 
 /* Native Effect.setTarget(Unit): sets the peer's targetUnit to the Unit's peer pointer. */
-void Java_xeno_Effect_setTarget__Lxeno_Unit_(JThread *thread, EffectUnitCall *arguments) {
+void x1_Java_xeno_Effect_setTarget__Lxeno_Unit_(JThread *thread, EffectUnitCall *arguments) {
     unsigned char *object;
     JavaField *field;
     SchedulerState *peer;
@@ -291,12 +291,12 @@ void Java_xeno_Effect_setTarget__Lxeno_Unit_(JThread *thread, EffectUnitCall *ar
 
     object = arguments->object;
     if (object != 0) {
-        field = lookupClassField(classJava_xeno_Effect, loadConstString(effectPeerName, -1), 0);
+        field = x1_lookupClassField(x1_classJava_xeno_Effect, x1_loadConstString(x1_effectPeerName, -1), 0);
         field_value = (void *)(object + field->offset);
         peer = field_value->effect;
         if (peer != 0) {
             object = arguments->unit;
-            field = lookupClassField(classJava_xeno_Unit, loadConstString(effectPeerName, -1), 0);
+            field = x1_lookupClassField(x1_classJava_xeno_Unit, x1_loadConstString(x1_effectPeerName, -1), 0);
             unit_value = (void *)(object + field->offset);
             unit_peer = unit_value->unit;
             if (unit_peer != 0) {
@@ -307,7 +307,7 @@ void Java_xeno_Effect_setTarget__Lxeno_Unit_(JThread *thread, EffectUnitCall *ar
 }
 
 /* Native Effect.setTransOffset(float, float, float): adds the three values to the peer's position. */
-void Java_xeno_Effect_setTransOffset__FFF(JThread *thread, EffectVectorCall *arguments) {
+void x1_Java_xeno_Effect_setTransOffset__FFF(JThread *thread, EffectVectorCall *arguments) {
     EffectFieldValue *field_value;
     unsigned char *object;
     JavaField *field;
@@ -315,7 +315,7 @@ void Java_xeno_Effect_setTransOffset__FFF(JThread *thread, EffectVectorCall *arg
 
     object = arguments->object;
     if (object != 0) {
-        field = lookupClassField(classJava_xeno_Effect, loadConstString(effectPeerName, -1), 0);
+        field = x1_lookupClassField(x1_classJava_xeno_Effect, x1_loadConstString(x1_effectPeerName, -1), 0);
         field_value = (void *)(object + field->offset);
         peer = field_value->effect;
         if (peer != 0) {
@@ -326,7 +326,7 @@ void Java_xeno_Effect_setTransOffset__FFF(JThread *thread, EffectVectorCall *arg
     }
 }
 
-void Java_xeno_Effect_getForceLoop__(JThread *thread, EffectCall *arguments, signed char *result) {
+void x1_Java_xeno_Effect_getForceLoop__(JThread *thread, EffectCall *arguments, signed char *result) {
     EffectFieldValue *field_value;
     unsigned char *object;
     JavaField *field;
@@ -334,7 +334,7 @@ void Java_xeno_Effect_getForceLoop__(JThread *thread, EffectCall *arguments, sig
 
     object = arguments->object;
     if (object != 0) {
-        field = lookupClassField(classJava_xeno_Effect, loadConstString(effectPeerName, -1), 0);
+        field = x1_lookupClassField(x1_classJava_xeno_Effect, x1_loadConstString(x1_effectPeerName, -1), 0);
         field_value = (void *)(object + field->offset);
         peer = field_value->effect;
         if (peer != 0) {
@@ -343,7 +343,7 @@ void Java_xeno_Effect_getForceLoop__(JThread *thread, EffectCall *arguments, sig
     }
 }
 
-void Java_xeno_Effect_setForceLoop__Z(JThread *thread, EffectBooleanCall *arguments) {
+void x1_Java_xeno_Effect_setForceLoop__Z(JThread *thread, EffectBooleanCall *arguments) {
     EffectFieldValue *field_value;
     unsigned char *object;
     JavaField *field;
@@ -351,7 +351,7 @@ void Java_xeno_Effect_setForceLoop__Z(JThread *thread, EffectBooleanCall *argume
 
     object = arguments->object;
     if (object != 0) {
-        field = lookupClassField(classJava_xeno_Effect, loadConstString(effectPeerName, -1), 0);
+        field = x1_lookupClassField(x1_classJava_xeno_Effect, x1_loadConstString(x1_effectPeerName, -1), 0);
         field_value = (void *)(object + field->offset);
         peer = field_value->effect;
         if (peer != 0) {
@@ -364,7 +364,7 @@ void Java_xeno_Effect_setForceLoop__Z(JThread *thread, EffectBooleanCall *argume
     }
 }
 
-void Java_xeno_Effect_getClip__(JThread *thread, EffectCall *arguments, signed char *result) {
+void x1_Java_xeno_Effect_getClip__(JThread *thread, EffectCall *arguments, signed char *result) {
     EffectFieldValue *field_value;
     unsigned char *object;
     JavaField *field;
@@ -372,7 +372,7 @@ void Java_xeno_Effect_getClip__(JThread *thread, EffectCall *arguments, signed c
 
     object = arguments->object;
     if (object != 0) {
-        field = lookupClassField(classJava_xeno_Effect, loadConstString(effectPeerName, -1), 0);
+        field = x1_lookupClassField(x1_classJava_xeno_Effect, x1_loadConstString(x1_effectPeerName, -1), 0);
         field_value = (void *)(object + field->offset);
         peer = field_value->effect;
         if (peer != 0) {
@@ -381,7 +381,7 @@ void Java_xeno_Effect_getClip__(JThread *thread, EffectCall *arguments, signed c
     }
 }
 
-void Java_xeno_Effect_setClip__Z(JThread *thread, EffectBooleanCall *arguments) {
+void x1_Java_xeno_Effect_setClip__Z(JThread *thread, EffectBooleanCall *arguments) {
     EffectFieldValue *field_value;
     unsigned char *object;
     JavaField *field;
@@ -389,7 +389,7 @@ void Java_xeno_Effect_setClip__Z(JThread *thread, EffectBooleanCall *arguments) 
 
     object = arguments->object;
     if (object != 0) {
-        field = lookupClassField(classJava_xeno_Effect, loadConstString(effectPeerName, -1), 0);
+        field = x1_lookupClassField(x1_classJava_xeno_Effect, x1_loadConstString(x1_effectPeerName, -1), 0);
         field_value = (void *)(object + field->offset);
         peer = field_value->effect;
         if (peer != 0) {
@@ -402,7 +402,7 @@ void Java_xeno_Effect_setClip__Z(JThread *thread, EffectBooleanCall *arguments) 
     }
 }
 
-void Java_xeno_Effect_clearEffect__(JThread *thread, EffectCall *arguments) {
+void x1_Java_xeno_Effect_clearEffect__(JThread *thread, EffectCall *arguments) {
     EffectFieldValue *field_value;
     unsigned char *object;
     JavaField *field;
@@ -410,16 +410,16 @@ void Java_xeno_Effect_clearEffect__(JThread *thread, EffectCall *arguments) {
 
     object = arguments->object;
     if (object != 0) {
-        field = lookupClassField(classJava_xeno_Effect, loadConstString(effectPeerName, -1), 0);
+        field = x1_lookupClassField(x1_classJava_xeno_Effect, x1_loadConstString(x1_effectPeerName, -1), 0);
         field_value = (void *)(object + field->offset);
         peer = field_value->effect;
         if (peer != 0) {
-            sefClearEffectCf(peer);
+            x1_sefClearEffectCf(peer);
         }
     }
 }
 
-void Java_xeno_Effect_setMotion__Z(JThread *thread, EffectBooleanCall *arguments) {
+void x1_Java_xeno_Effect_setMotion__Z(JThread *thread, EffectBooleanCall *arguments) {
     EffectFieldValue *field_value;
     unsigned char *object;
     JavaField *field;
@@ -427,7 +427,7 @@ void Java_xeno_Effect_setMotion__Z(JThread *thread, EffectBooleanCall *arguments
 
     object = arguments->object;
     if (object != 0) {
-        field = lookupClassField(classJava_xeno_Effect, loadConstString(effectPeerName, -1), 0);
+        field = x1_lookupClassField(x1_classJava_xeno_Effect, x1_loadConstString(x1_effectPeerName, -1), 0);
         field_value = (void *)(object + field->offset);
         peer = field_value->effect;
         if (peer != 0) {
@@ -440,7 +440,7 @@ void Java_xeno_Effect_setMotion__Z(JThread *thread, EffectBooleanCall *arguments
     }
 }
 
-void Java_xeno_Effect_noAttach__Z(JThread *thread, EffectBooleanCall *arguments) {
+void x1_Java_xeno_Effect_noAttach__Z(JThread *thread, EffectBooleanCall *arguments) {
     EffectFieldValue *field_value;
     unsigned char *object;
     JavaField *field;
@@ -448,7 +448,7 @@ void Java_xeno_Effect_noAttach__Z(JThread *thread, EffectBooleanCall *arguments)
 
     object = arguments->object;
     if (object != 0) {
-        field = lookupClassField(classJava_xeno_Effect, loadConstString(effectPeerName, -1), 0);
+        field = x1_lookupClassField(x1_classJava_xeno_Effect, x1_loadConstString(x1_effectPeerName, -1), 0);
         field_value = (void *)(object + field->offset);
         peer = field_value->effect;
         if (peer != 0) {

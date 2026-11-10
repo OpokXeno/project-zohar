@@ -33,18 +33,18 @@ typedef struct RgBattleMgr RgBattleMgr;
 #define RG_FRAME_TIME 0.033333335f
 
 /* Functions and data used by other translation units. */
-RgBattleMgr *CreateRgBattleMgr(void);
-void DisposeRgBattleMgr(RgBattleMgr *pMgr);
-void RgBattleMgrSetPlayerControl(RgBattleMgr *pMgr, int enable);
-void RgBattleMgrActivateTimer(RgBattleMgr *pMgr, int active);
-float RgBattleMgrGetPlayTime(RgBattleMgr *pMgr);
-int RgBattleMgrGetResult(RgBattleMgr *pMgr);
-int RgBattleMgrGetMode(RgBattleMgr *pMgr);
-struct RgDispLife *RgBattleMgrGetDispLife(RgBattleMgr *pMgr);
-float RgBattleMgrGetPlayerDamage(RgBattleMgr *pMgr, int playerIndex);
-void RgBattleMgrInitBattle(RgBattleMgr *pMgr, struct RgBattleInit *pInfo);
-void RgBattleMgrControl(RgBattleMgr *pMgr);
-void RgBattleMgrPassTime(RgBattleMgr *pMgr, float deltaTime);
-void RgBattleMgrDisp(RgBattleMgr *pMgr);
+RgBattleMgr *x1_CreateRgBattleMgr(void);
+void x1_DisposeRgBattleMgr(RgBattleMgr *pMgr);
+void x1_RgBattleMgrSetPlayerControl(RgBattleMgr *pMgr, int enable);
+void x1_RgBattleMgrActivateTimer(RgBattleMgr *pMgr, int active);
+float x1_RgBattleMgrGetPlayTime(RgBattleMgr *pMgr);
+int x1_RgBattleMgrGetResult(RgBattleMgr *pMgr);
+int x1_RgBattleMgrGetMode(RgBattleMgr *pMgr);
+struct RgDispLife *x1_RgBattleMgrGetDispLife(RgBattleMgr *pMgr);
+float x1_RgBattleMgrGetPlayerDamage(RgBattleMgr *pMgr, int playerIndex);
+void x1_RgBattleMgrInitBattle(RgBattleMgr *pMgr, struct RgBattleInit *pInfo);
+void x1_RgBattleMgrControl(RgBattleMgr *pMgr);
+void x1_RgBattleMgrPassTime(RgBattleMgr *pMgr, float deltaTime);
+void x1_RgBattleMgrDisp(RgBattleMgr *pMgr);
 
 #endif /* INCLUDE_OV12_RG_BATTLEMGR_H */

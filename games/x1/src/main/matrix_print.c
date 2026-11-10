@@ -5,14 +5,14 @@
 #include "vu0_macro.h"
 
 extern int printf(const char *format, ...);
-void MATRIX_rotate4(Matrix4 rotation, float angle, float axisX, float axisY, float axisZ);
+void x1_MATRIX_rotate4(Matrix4 rotation, float angle, float axisX, float axisY, float axisZ);
 static void MATRIX_mul3x4(Matrix4 destination, Matrix4 source, Matrix4 rotation);
-void MATRIX_mul4sx3(Matrix4 destination, Matrix4 source, Matrix4 rotation);
+void x1_MATRIX_mul4sx3(Matrix4 destination, Matrix4 source, Matrix4 rotation);
 
-const char matrixPrintMatrixRowFormat[] = "\t%8.3f %8.3f %8.3f %8.3f\n";
+const char x1_matrixPrintMatrixRowFormat[] = "\t%8.3f %8.3f %8.3f %8.3f\n";
 
 /* Prints the four rows of a 4x4 matrix with printf. Returns the result of the last printf call. */
-int MATRIX_print(const float matrix[4][4]) {
+int x1_MATRIX_print(const float matrix[4][4]) {
     int result;
     int rowsRemaining;
     const float *rowValues;
@@ -21,13 +21,13 @@ int MATRIX_print(const float matrix[4][4]) {
     rowValues = &matrix[0][0];
     do {
         rowsRemaining--;
-        result = printf(matrixPrintMatrixRowFormat, rowValues[0], rowValues[1], rowValues[2], rowValues[3]);
+        result = printf(x1_matrixPrintMatrixRowFormat, rowValues[0], rowValues[1], rowValues[2], rowValues[3]);
         rowValues += 4;
     } while (rowsRemaining >= 0);
     return result;
 }
 
-void MATRIX_identity(float destination[4][4]) {
+void x1_MATRIX_identity(float destination[4][4]) {
     float zero = 0.0f;
     float one = 1.0f;
 
@@ -50,7 +50,7 @@ void MATRIX_identity(float destination[4][4]) {
 }
 
 /* Sets destination to the identity matrix with every [i][3] entry set to 1. */
-void MATRIX_identity4s(float destination[4][4]) {
+void x1_MATRIX_identity4s(float destination[4][4]) {
     float zero = 0.0f;
     float one = 1.0f;
 
@@ -73,7 +73,7 @@ void MATRIX_identity4s(float destination[4][4]) {
 }
 
 /* Writes the 3x3 part of src scaled by each row's fourth entry, zeroes the fourth column and copies the last row. */
-void MATRIX_convert4(f32 (*dst)[4], f32 (*src)[4]) {
+void x1_MATRIX_convert4(f32 (*dst)[4], f32 (*src)[4]) {
     f32 zero = 0.0f;
     dst[0][0] = src[0][3] * src[0][0];
     dst[0][1] = src[0][3] * src[0][1];
@@ -94,7 +94,7 @@ void MATRIX_convert4(f32 (*dst)[4], f32 (*src)[4]) {
 }
 
 /* Copies source, storing in each row's fourth entry the length of the row's first three entries. */
-void MATRIX_convert4s(Matrix4 destination, const Matrix4 source) {
+void x1_MATRIX_convert4s(Matrix4 destination, const Matrix4 source) {
     destination[0][0] = source[0][0];
     destination[0][1] = source[0][1];
     destination[0][2] = source[0][2];
@@ -123,7 +123,7 @@ void MATRIX_convert4s(Matrix4 destination, const Matrix4 source) {
  * Scales the rows of matrix by their w entries on VU0, multiplies them by other,
  * and stores the product in destination. matrix is overwritten with the scaled rows.
  */
-void MATRIX_convert4MulMatrix(Matrix4 destination, Matrix4 matrix, Matrix4 other) {
+void x1_MATRIX_convert4MulMatrix(Matrix4 destination, Matrix4 matrix, Matrix4 other) {
     __asm__ __volatile__("lqc2 vf27, 0(%0)\n\t"
                          "lqc2 vf28, 16(%0)\n\t"
                          "lqc2 vf29, 32(%0)\n\t"
@@ -168,7 +168,7 @@ void MATRIX_convert4MulMatrix(Matrix4 destination, Matrix4 matrix, Matrix4 other
 }
 
 /* Variant of MATRIX_convert4MulMatrix that uses the operands in the other order on VU0. */
-void MATRIX_convert4MulMatrixRev(Matrix4 destination, Matrix4 matrix, Matrix4 other) {
+void x1_MATRIX_convert4MulMatrixRev(Matrix4 destination, Matrix4 matrix, Matrix4 other) {
     __asm__ __volatile__("lqc2 vf27, 0(%0)\n\t"
                          "lqc2 vf28, 16(%0)\n\t"
                          "lqc2 vf29, 32(%0)\n\t"
@@ -246,7 +246,7 @@ static void MATRIX_mul3x4(Matrix4 destination, Matrix4 source, Matrix4 rotation)
  * Like MATRIX_mul3x4, but scales each column's xyz by the source's fourth entry
  * of that column first. The fourth column is copied from source, with [3][3] set to 1.
  */
-void MATRIX_mul4sx3(Matrix4 destination, Matrix4 source, Matrix4 rotation) {
+void x1_MATRIX_mul4sx3(Matrix4 destination, Matrix4 source, Matrix4 rotation) {
     float (*scaleRows)[4] = source;
     float (*destinationRows)[4] = destination;
     float (*sourceRows)[4] = source;
@@ -279,7 +279,7 @@ void MATRIX_mul4sx3(Matrix4 destination, Matrix4 source, Matrix4 rotation) {
     destination[3][3] = 1.0f;
 }
 
-void MATRIX_transpose4(Matrix4 destination, const Matrix4 source) {
+void x1_MATRIX_transpose4(Matrix4 destination, const Matrix4 source) {
     destination[0][0] = source[0][0];
     destination[0][1] = source[1][0];
     destination[0][2] = source[2][0];
@@ -298,7 +298,7 @@ void MATRIX_transpose4(Matrix4 destination, const Matrix4 source) {
     destination[3][3] = source[3][3];
 }
 
-void MATRIX_transpose3(Matrix4 matrix) {
+void x1_MATRIX_transpose3(Matrix4 matrix) {
     float upper01 = matrix[1][0];
     float lower01 = matrix[0][1];
     float upper02 = matrix[2][0];
@@ -315,9 +315,9 @@ void MATRIX_transpose3(Matrix4 matrix) {
 }
 
 /* Builds the rotation matrix for angle about the axis (axisX, axisY, axisZ), which is normalized first. */
-void MATRIX_rotate4(Matrix4 rotation, float angle, float axisX, float axisY, float axisZ) {
-    float sine = xglSin(angle);
-    float cosine = xglCos(angle);
+void x1_MATRIX_rotate4(Matrix4 rotation, float angle, float axisX, float axisY, float axisZ) {
+    float sine = x1_xglSin(angle);
+    float cosine = x1_xglCos(angle);
     float length = __builtin_sqrtf(axisX * axisX + axisY * axisY + axisZ * axisZ);
     float one = 1.0f;
     float zero = 0.0f;
@@ -345,53 +345,53 @@ void MATRIX_rotate4(Matrix4 rotation, float angle, float axisX, float axisY, flo
     rotation[0][1] = oneMinusCos * (axisX * axisY) + axisZ * sine;
 }
 
-void MATRIX_rotXYZ(void) {}
+void x1_MATRIX_rotXYZ(void) {}
 
-void MATRIX_rotZYX(void) {}
+void x1_MATRIX_rotZYX(void) {}
 
-void MATRIX_rotX4(Matrix4 matrix, float angle) {
+void x1_MATRIX_rotX4(Matrix4 matrix, float angle) {
     Matrix4 rotation;
 
-    MATRIX_rotate4(rotation, angle, 1.0f, 0.0f, 0.0f);
+    x1_MATRIX_rotate4(rotation, angle, 1.0f, 0.0f, 0.0f);
     MATRIX_mul3x4(matrix, matrix, rotation);
 }
 
-void MATRIX_rotY4(Matrix4 matrix, float angle) {
+void x1_MATRIX_rotY4(Matrix4 matrix, float angle) {
     Matrix4 rotation;
 
-    MATRIX_rotate4(rotation, angle, 0.0f, 1.0f, 0.0f);
+    x1_MATRIX_rotate4(rotation, angle, 0.0f, 1.0f, 0.0f);
     MATRIX_mul3x4(matrix, matrix, rotation);
 }
 
-void MATRIX_rotZ4(Matrix4 matrix, float angle) {
+void x1_MATRIX_rotZ4(Matrix4 matrix, float angle) {
     Matrix4 rotation;
 
-    MATRIX_rotate4(rotation, angle, 0.0f, 0.0f, 1.0f);
+    x1_MATRIX_rotate4(rotation, angle, 0.0f, 0.0f, 1.0f);
     MATRIX_mul3x4(matrix, matrix, rotation);
 }
 
-void MATRIX_rotX4s(Matrix4 matrix, float angle) {
+void x1_MATRIX_rotX4s(Matrix4 matrix, float angle) {
     Matrix4 rotation;
 
-    MATRIX_rotate4(rotation, angle, 1.0f, 0.0f, 0.0f);
-    MATRIX_mul4sx3(matrix, matrix, rotation);
+    x1_MATRIX_rotate4(rotation, angle, 1.0f, 0.0f, 0.0f);
+    x1_MATRIX_mul4sx3(matrix, matrix, rotation);
 }
 
-void MATRIX_rotY4s(Matrix4 matrix, float angle) {
+void x1_MATRIX_rotY4s(Matrix4 matrix, float angle) {
     Matrix4 rotation;
 
-    MATRIX_rotate4(rotation, angle, 0.0f, 1.0f, 0.0f);
-    MATRIX_mul4sx3(matrix, matrix, rotation);
+    x1_MATRIX_rotate4(rotation, angle, 0.0f, 1.0f, 0.0f);
+    x1_MATRIX_mul4sx3(matrix, matrix, rotation);
 }
 
-void MATRIX_rotZ4s(Matrix4 matrix, float angle) {
+void x1_MATRIX_rotZ4s(Matrix4 matrix, float angle) {
     Matrix4 rotation;
 
-    MATRIX_rotate4(rotation, angle, 0.0f, 0.0f, 1.0f);
-    MATRIX_mul4sx3(matrix, matrix, rotation);
+    x1_MATRIX_rotate4(rotation, angle, 0.0f, 0.0f, 1.0f);
+    x1_MATRIX_mul4sx3(matrix, matrix, rotation);
 }
 
-void MATRIX_translate4(Matrix4 matrix, float x, float y, float z) {
+void x1_MATRIX_translate4(Matrix4 matrix, float x, float y, float z) {
     matrix[3][0] = matrix[0][0] * x + matrix[1][0] * y + matrix[2][0] * z + matrix[3][0];
     matrix[3][1] = matrix[0][1] * x + matrix[1][1] * y + matrix[2][1] * z + matrix[3][1];
     matrix[3][2] = matrix[0][2] * x + matrix[1][2] * y + matrix[2][2] * z + matrix[3][2];
@@ -399,7 +399,7 @@ void MATRIX_translate4(Matrix4 matrix, float x, float y, float z) {
 }
 
 /* Scales columns 0, 1 and 2 of matrix by x, y and z. */
-void MATRIX_scale4(Matrix4 matrix, float x, float y, float z) {
+void x1_MATRIX_scale4(Matrix4 matrix, float x, float y, float z) {
     matrix[0][0] *= x;
     matrix[1][0] *= x;
     matrix[2][0] *= x;
@@ -415,7 +415,7 @@ void MATRIX_scale4(Matrix4 matrix, float x, float y, float z) {
 }
 
 /* Adds a translation by (x, y, z) to the translation row, scaling each row by its fourth entry first. */
-void MATRIX_translate4s(Matrix4 matrix, float x, float y, float z) {
+void x1_MATRIX_translate4s(Matrix4 matrix, float x, float y, float z) {
     float rowScale0 = matrix[0][3];
     float rowScale1 = matrix[1][3];
     float rowScale2 = matrix[2][3];
@@ -429,14 +429,14 @@ void MATRIX_translate4s(Matrix4 matrix, float x, float y, float z) {
 }
 
 /* Scales the fourth-column entries of rows 0 to 2 by x, y and z. */
-void MATRIX_scale4s(Matrix4 matrix, float x, float y, float z) {
+void x1_MATRIX_scale4s(Matrix4 matrix, float x, float y, float z) {
     matrix[0][3] *= x;
     matrix[1][3] *= y;
     matrix[2][3] *= z;
 }
 
 /* Converts the rotation part of matrix to a quaternion stored as x, y, z, w. */
-void MATRIX_toQuat4(const float matrix[16], float quaternion[4]) {
+void x1_MATRIX_toQuat4(const float matrix[16], float quaternion[4]) {
     float components[4];
     int quatNextAxisTable[3] = {1, 2, 0};
     float trace = matrix[0 * 5] + matrix[1 * 5] + matrix[2 * 5];
@@ -481,7 +481,7 @@ void MATRIX_toQuat4(const float matrix[16], float quaternion[4]) {
  * Converts a quaternion to axis-angle. The axis (quaternion xyz divided by the sine of
  * the half angle) goes to axisAngle[0..2], and -2 times the half angle to axisAngle[3].
  */
-void QUAT_toAxis(const float quaternion[4], float axisAngle[4]) {
+void x1_QUAT_toAxis(const float quaternion[4], float axisAngle[4]) {
     extern unsigned long long acos(double value);
     extern double fptodp(float value);
     extern float dptofp(unsigned long long value);
@@ -518,7 +518,7 @@ static inline void quaternionCrossProducts(float x, float y, float z, float w, f
 
 /* Builds the rotation matrix of the quaternion (x, y, z, w) in matrix; the fourth row and column become (0, 0, 0, 1).
  */
-void QUAT_toMatrix4(const float quaternion[4], Matrix4 matrix) {
+void x1_QUAT_toMatrix4(const float quaternion[4], Matrix4 matrix) {
     float x = quaternion[0];
     float y = quaternion[1];
     float z = quaternion[2];
@@ -560,7 +560,7 @@ void QUAT_toMatrix4(const float quaternion[4], Matrix4 matrix) {
  * Interpolates two Vector4 quaternions into destination. second is negated when the
  * dot product is negative. Spherical weights are used when the inputs are not close.
  */
-void QUAT_interpS(float firstWeight, float secondWeight, Vector4 *destination, const Vector4 *first,
+void x1_QUAT_interpS(float firstWeight, float secondWeight, Vector4 *destination, const Vector4 *first,
                   const Vector4 *second) {
     extern unsigned long long acos(unsigned long long value);
     extern unsigned long long fptodp(float value);
@@ -606,7 +606,7 @@ void QUAT_interpS(float firstWeight, float secondWeight, Vector4 *destination, c
 }
 
 /* Linearly interpolates two quaternions into destination; second is negated when the dot product is negative. */
-void QUAT_interpL(float destination[4], const float first[4], const float second[4], float first_weight,
+void x1_QUAT_interpL(float destination[4], const float first[4], const float second[4], float first_weight,
                   float second_weight) {
     float dot = first[0] * second[0];
     float adjusted[4];
@@ -634,7 +634,7 @@ void QUAT_interpL(float destination[4], const float first[4], const float second
 }
 
 /* Loads the identity into the current VU0 matrix (vf27 to vf30). */
-void CUR_MATRIX_Unit(void) {
+void x1_CUR_MATRIX_Unit(void) {
     __asm__ __volatile__("vmove.xyzw vf30, vf0\n\t"
                          "vmr32.xyzw vf29, vf0\n\t"
                          "vmr32.xyzw vf28, vf29\n\t"
@@ -645,7 +645,7 @@ void CUR_MATRIX_Unit(void) {
 }
 
 /* Loads the identity into the current VU0 matrix, with the w entries set to 1. */
-void CUR_MATRIX_Unit4s(void) {
+void x1_CUR_MATRIX_Unit4s(void) {
     __asm__ __volatile__("vmove.xyzw vf30, vf0\n\t"
                          "vmr32.xyzw vf29, vf0\n\t"
                          "vmr32.xyzw vf28, vf29\n\t"
@@ -658,16 +658,16 @@ void CUR_MATRIX_Unit4s(void) {
                          : "memory");
 }
 
-void CUR_MATRIX_Set(Matrix4 matrix) {
+void x1_CUR_MATRIX_Set(Matrix4 matrix) {
     Vu0SetCurrentMatrix(matrix);
 }
 
-void CUR_MATRIX_Get(Matrix4 matrix) {
+void x1_CUR_MATRIX_Get(Matrix4 matrix) {
     Vu0GetCurrentMatrix(matrix);
 }
 
 /* Stores the translation (vf30) of the current VU0 matrix into translation, with w set to 1. */
-void CUR_MATRIX_GetT(Vector4 *translation) {
+void x1_CUR_MATRIX_GetT(Vector4 *translation) {
     __asm__ __volatile__("vmove.xyz vf20, vf30\n\t"
                          "vmove.w vf20, vf0\n\t"
                          "sqc2 vf20, 0(%0)\n\t"
@@ -676,7 +676,7 @@ void CUR_MATRIX_GetT(Vector4 *translation) {
                          : "memory");
 }
 
-void CUR_MATRIX_SetT(const Vector4 *translation) {
+void x1_CUR_MATRIX_SetT(const Vector4 *translation) {
     __asm__ __volatile__("lqc2 vf1, 0(%0)\n\t"
                          "vmove.xyz vf30, vf1\n\t"
                          :
@@ -684,7 +684,7 @@ void CUR_MATRIX_SetT(const Vector4 *translation) {
                          : "memory");
 }
 
-void CUR_MATRIX_SetR(Matrix4 rotation) {
+void x1_CUR_MATRIX_SetR(Matrix4 rotation) {
     __asm__ __volatile__("lqc2 vf20, 0(%0)\n\t"
                          "lqc2 vf21, 16(%0)\n\t"
                          "lqc2 vf22, 32(%0)\n\t"
@@ -698,7 +698,7 @@ void CUR_MATRIX_SetR(Matrix4 rotation) {
 
 /* Multiplies the current VU0 matrix by local, which holds a 4x3 matrix, and stores the product as the current matrix.
  */
-void CUR_MATRIX_4s3(Matrix4 local) {
+void x1_CUR_MATRIX_4s3(Matrix4 local) {
     __asm__ __volatile__("lqc2 vf20, 0(%0)\n\t"
                          "lqc2 vf21, 16(%0)\n\t"
                          "lqc2 vf22, 32(%0)\n\t"
@@ -729,7 +729,7 @@ void CUR_MATRIX_4s3(Matrix4 local) {
 }
 
 /* Translates the current VU0 matrix by the displacement (x, y, z). */
-void CUR_MATRIX_Txyz4s(const Vector4 *displacement) {
+void x1_CUR_MATRIX_Txyz4s(const Vector4 *displacement) {
     __asm__ __volatile__("lqc2 vf4, 0(%0)\n\t"
                          "vmulx.w vf20, vf27, vf4x\n\t"
                          "vmuly.w vf21, vf28, vf4y\n\t"
@@ -744,7 +744,7 @@ void CUR_MATRIX_Txyz4s(const Vector4 *displacement) {
 }
 
 /* Rotates the current VU0 matrix about the X axis by the angle at angle. */
-void CUR_MATRIX_Rx4s(const int *angle) {
+void x1_CUR_MATRIX_Rx4s(const int *angle) {
     int bits = *angle;
 
     __asm__ __volatile__("qmtc2.ni %0, vf4\n\t"
@@ -764,7 +764,7 @@ void CUR_MATRIX_Rx4s(const int *angle) {
 }
 
 /* Rotates the current VU0 matrix about the Y axis by the angle at angle. */
-void CUR_MATRIX_Ry4s(const int *angle) {
+void x1_CUR_MATRIX_Ry4s(const int *angle) {
     int bits = *angle;
 
     __asm__ __volatile__("qmtc2.ni %0, vf4\n\t"
@@ -784,7 +784,7 @@ void CUR_MATRIX_Ry4s(const int *angle) {
 }
 
 /* Rotates the current VU0 matrix about the Z axis by the angle at angle. */
-void CUR_MATRIX_Rz4s(const int *angle) {
+void x1_CUR_MATRIX_Rz4s(const int *angle) {
     int bits = *angle;
 
     __asm__ __volatile__("qmtc2.ni %0, vf4\n\t"
@@ -804,7 +804,7 @@ void CUR_MATRIX_Rz4s(const int *angle) {
 }
 
 /* Applies three rotations to the current VU0 matrix, with the angles taken from angles[0] to angles[2]. */
-void CUR_MATRIX_Rzyx4s(const int *angles) {
+void x1_CUR_MATRIX_Rzyx4s(const int *angles) {
     int bits;
 
     bits = angles[2];
@@ -856,7 +856,7 @@ void CUR_MATRIX_Rzyx4s(const int *angles) {
 }
 
 /* Scales the w component of the first three VU0 matrix rows by scale.x, scale.y and scale.z. */
-void CUR_MATRIX_Sxyz4s(const Vector4 *scale) {
+void x1_CUR_MATRIX_Sxyz4s(const Vector4 *scale) {
     __asm__ __volatile__("lqc2 vf19, 0(%0)\n\t"
                          "vmulx.w vf27, vf27, vf19x\n\t"
                          "vmuly.w vf28, vf28, vf19y\n\t"

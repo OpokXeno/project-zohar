@@ -57,6 +57,6 @@
 #define RG_MOT_NONE (-1)
 
 /* Functions and data used by other translation units. */
-int RgActorMotIDGetFromName(const char *pszName);
+int x1_RgActorMotIDGetFromName(const char *pszName);
 
 #endif /* INCLUDE_OV12_RG_ACTOR_MOTID_H */

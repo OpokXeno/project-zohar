@@ -49,7 +49,7 @@ typedef struct GrScreenVertex {
     int flags; /* +0x0c */
 } GrScreenVertex;
 
-extern float grRotTransPers(GrScreenVertex *vertex, const Matrix4 matrix, const Vector4 *point, int *clipFlags);
+extern float x1_grRotTransPers(GrScreenVertex *vertex, const Matrix4 matrix, const Vector4 *point, int *clipFlags);
 
 /* One GIF packed-mode quadword: an A+D register write, or as the vertex
  * writers fill it ST/Q, RGBAQ or XYZ2 (the vertex grRotTransPers writes). */
@@ -115,18 +115,18 @@ typedef struct GrVramCopyParams {
     unsigned short height;
 } GrVramCopyParams;
 
-extern const GrFrameBaseTable grFrameBaseTable;
-extern const GrVramCopyParams grVramCopyParams;
-extern const char grGpInitGrVramCopyFBtoFBErrText[];
+extern const GrFrameBaseTable x1_grFrameBaseTable;
+extern const GrVramCopyParams x1_grVramCopyParams;
+extern const char x1_grGpInitGrVramCopyFBtoFBErrText[];
 extern int printf(const char *format, ...);
-extern void grVramCopy(GrVramCopyParams *params);
+extern void x1_grVramCopy(GrVramCopyParams *params);
 
 typedef struct GrRenderState {
     unsigned char unmodeled_00[0x20];
     unsigned short current_buffer;
     unsigned short drawing_buffer;
 } GrRenderState;
-extern GrRenderState sRender;
+extern GrRenderState x1_sRender;
 
 extern void sceVif1PkCnt(XglPacket *packet, int count);
 extern void sceVif1PkAddCode(XglPacket *packet, unsigned int code);
@@ -246,17 +246,17 @@ typedef struct GrGsRegListEntry {
     unsigned long long value; /* +0x08 */
 } GrGsRegListEntry;
 
-extern void xglStudioGetCamera(void *camera_out, int camera_index);
-extern void xglMatrixUnit(Matrix4 matrix);
-extern void xglMatrixTrans(Matrix4 *destination, Matrix4 *source, FloatVector4 *translation);
-extern void xglMatrixScale(Matrix4 *destination, Matrix4 *source, FloatVector4 *scale);
-extern void xglMatrixMul(Matrix4 *destination, Matrix4 *left, Matrix4 *right);
-extern void xglMatrixStackLoad(Matrix4 *source);
-extern void xglMatrixStackRotY(float angle);
-extern void xglMatrixStackRotX(float angle);
-extern void xglMatrixStackRotZ(float angle);
-extern void xglMatrixStackSave(float matrix[4][4]);
-extern void grRotMatrix(Matrix4 *destination, Matrix4 *source, FloatVector3 *angles);
+extern void x1_xglStudioGetCamera(void *camera_out, int camera_index);
+extern void x1_xglMatrixUnit(Matrix4 matrix);
+extern void x1_xglMatrixTrans(Matrix4 *destination, Matrix4 *source, FloatVector4 *translation);
+extern void x1_xglMatrixScale(Matrix4 *destination, Matrix4 *source, FloatVector4 *scale);
+extern void x1_xglMatrixMul(Matrix4 *destination, Matrix4 *left, Matrix4 *right);
+extern void x1_xglMatrixStackLoad(Matrix4 *source);
+extern void x1_xglMatrixStackRotY(float angle);
+extern void x1_xglMatrixStackRotX(float angle);
+extern void x1_xglMatrixStackRotZ(float angle);
+extern void x1_xglMatrixStackSave(float matrix[4][4]);
+extern void x1_grRotMatrix(Matrix4 *destination, Matrix4 *source, FloatVector3 *angles);
 
 static int f2Num;
 static GrPacket f2GpSave;
@@ -290,12 +290,12 @@ static inline void grGifAppendRegister(GrPacket *packet, unsigned long long regi
     *count = tag_index + 1;
 }
 
-void grGpInit(GrPacket *packet) {
+void x1_grGpInit(GrPacket *packet) {
     packet->count = 0;
     packet->data = (void *)SCRATCHPAD_BASE;
 }
 
-int grFBAdrGet(int index) {
+int x1_grFBAdrGet(int index) {
     return fb[index];
 }
 
@@ -303,12 +303,12 @@ int grFBAdrGet(int index) {
  * Returns the index of the first framebuffer base that is neither the drawing
  * nor the current buffer, or -1.
  */
-int grBBIdxGet(void) {
+int x1_grBBIdxGet(void) {
     int index = 0;
 
     if (fb[0] != GR_FB_TABLE_END) {
         while (fb[index] != GR_FB_TABLE_END) {
-            if (fb[index] != sRender.drawing_buffer && fb[index] != sRender.current_buffer) {
+            if (fb[index] != x1_sRender.drawing_buffer && fb[index] != x1_sRender.current_buffer) {
                 return index;
             }
             index++;
@@ -322,15 +322,15 @@ int grBBIdxGet(void) {
  * Stores the table indices of the drawing and current buffers through the
  * pointers when found. Returns 1.
  */
-int grDBIdxGet(int *drawing_index, int *current_index) {
+int x1_grDBIdxGet(int *drawing_index, int *current_index) {
     int index = 0;
 
     if (fb[0] != GR_FB_TABLE_END) {
         for (; fb[index] != GR_FB_TABLE_END; index++) {
-            if (sRender.drawing_buffer == fb[index]) {
+            if (x1_sRender.drawing_buffer == fb[index]) {
                 *drawing_index = index;
             }
-            if (sRender.current_buffer == fb[index]) {
+            if (x1_sRender.current_buffer == fb[index]) {
                 *current_index = index;
             }
         }
@@ -343,27 +343,27 @@ int grDBIdxGet(int *drawing_index, int *current_index) {
  * Copies the framebuffer at table index source to table index destination.
  * Invalid or equal indices print an error and do nothing.
  */
-void grVramCopyFBtoFB(int source, int destination) {
-    GrFrameBaseTable bases = grFrameBaseTable;
-    GrVramCopyParams params = grVramCopyParams;
+void x1_grVramCopyFBtoFB(int source, int destination) {
+    GrFrameBaseTable bases = x1_grFrameBaseTable;
+    GrVramCopyParams params = x1_grVramCopyParams;
 
     if (source >= 3 || destination >= 3 || source == destination) {
-        printf(grGpInitGrVramCopyFBtoFBErrText, source, destination);
+        printf(x1_grGpInitGrVramCopyFBtoFBErrText, source, destination);
         return;
     }
 
     params.source_base = bases.base[source];
     params.destination_base = bases.base[destination];
-    grVramCopy(&params);
+    x1_grVramCopy(&params);
 }
 
 /* Local-to-local GS transfer: BITBLTBUF (0x50), TRXPOS (0x51), TRXREG
  * (0x52), then TRXDIR (0x53) = 2 starts it. */
-void grVramCopy(GrVramCopyParams *params) {
+void x1_grVramCopy(GrVramCopyParams *params) {
     GrPacket packet;
     int *count;
 
-    grGpInit(&packet);
+    x1_grGpInit(&packet);
     grGifOpenRegister(&packet, GIF_REG_AD);
     count = &packet.count;
     GR_PACKET_QUAD(&packet, (*count)++)->tag.control.bits = 0x1000000000008004ULL;
@@ -388,10 +388,10 @@ void grVramCopy(GrVramCopyParams *params) {
     count = &packet.count;
     GR_PACKET_QUAD(&packet, (*count)++)->tag.control.bits = 2;
 
-    grPacketSend(&packet);
+    x1_grPacketSend(&packet);
 }
 
-void grOpenF2(GrPacket *packet) {
+void x1_grOpenF2(GrPacket *packet) {
     GrGifOpenTag *tags;
     int *count;
     int tag_index;
@@ -406,12 +406,12 @@ void grOpenF2(GrPacket *packet) {
     *count = tag_index + 1;
 }
 
-void grCloseF2(void) {
+void x1_grCloseF2(void) {
     GrGifTag *tags = f2GpSave.data;
     tags[f2GpSave.count].control |= f2Num;
 }
 
-void grOpenF4(GrPacket *packet) {
+void x1_grOpenF4(GrPacket *packet) {
     GrGifOpenTag *tags;
     int *count;
     int tag_index;
@@ -426,12 +426,12 @@ void grOpenF4(GrPacket *packet) {
     *count = tag_index + 1;
 }
 
-void grCloseF4(void) {
+void x1_grCloseF4(void) {
     GrGifTag *tags = f4GpSave.data;
     tags[f4GpSave.count].control |= f4Num;
 }
 
-void grOpenFT4(GrPacket *packet) {
+void x1_grOpenFT4(GrPacket *packet) {
     GrGifOpenTag *tags;
     int *count;
     int tag_index;
@@ -446,12 +446,12 @@ void grOpenFT4(GrPacket *packet) {
     *count = tag_index + 1;
 }
 
-void grCloseFT4(void) {
+void x1_grCloseFT4(void) {
     GrGifTag *tags = ft4GpSave.data;
     tags[ft4GpSave.count].control |= ft4Num;
 }
 
-void grOpenFT4STQ(GrPacket *packet) {
+void x1_grOpenFT4STQ(GrPacket *packet) {
     GrGifOpenTag *tags;
     int *count;
     int tag_index;
@@ -466,12 +466,12 @@ void grOpenFT4STQ(GrPacket *packet) {
     *count = tag_index + 1;
 }
 
-void grCloseFT4STQ(void) {
+void x1_grCloseFT4STQ(void) {
     GrGifTag *tags = ft4STQGpSave.data;
     tags[ft4STQGpSave.count].control |= ft4STQNum;
 }
 
-void grOpenSpr(GrPacket *packet) {
+void x1_grOpenSpr(GrPacket *packet) {
     GrGifOpenTag *tags;
     int *count;
     int tag_index;
@@ -486,14 +486,14 @@ void grOpenSpr(GrPacket *packet) {
     *count = tag_index + 1;
 }
 
-void grCloseSpr(void) {
+void x1_grCloseSpr(void) {
     GrGifTag *tags = sprGpSave.data;
     tags[sprGpSave.count].control |= sprNum;
 }
 
 /* Writes each end point as RGBAQ + XYZ2. Without a matrix the points are
  * already screen coordinates (12.4 fixed point, offset to the GS window). */
-void grPutF2(GrPacket *packet, GrF2Vertices *line, const Matrix4 matrix) {
+void x1_grPutF2(GrPacket *packet, GrF2Vertices *line, const Matrix4 matrix) {
     int clipFlags = 0;
     Vector4 *point = line->points;
     int *count;
@@ -511,14 +511,14 @@ void grPutF2(GrPacket *packet, GrF2Vertices *line, const Matrix4 matrix) {
             GR_PACKET_QUAD(packet, *count)->xyz.z = (int)point->z;
             GR_PACKET_QUAD(packet, (*count)++)->xyz.flags = 0;
         } else {
-            grRotTransPers(&GR_PACKET_QUAD(packet, (*count)++)->xyz, matrix, &line->points[i], &clipFlags);
+            x1_grRotTransPers(&GR_PACKET_QUAD(packet, (*count)++)->xyz, matrix, &line->points[i], &clipFlags);
         }
     }
     f2Num += 2;
 }
 
 /* Writes a four-corner quad as RGBAQ + XYZ2 per corner, like grPutF2. */
-void grPutF4(GrPacket *packet, GrF4Vertices *quad, const Matrix4 matrix) {
+void x1_grPutF4(GrPacket *packet, GrF4Vertices *quad, const Matrix4 matrix) {
     int clipFlags = 0;
     Vector4 *point = quad->points;
     int *count;
@@ -536,7 +536,7 @@ void grPutF4(GrPacket *packet, GrF4Vertices *quad, const Matrix4 matrix) {
             GR_PACKET_QUAD(packet, *count)->xyz.z = (int)point->z;
             GR_PACKET_QUAD(packet, (*count)++)->xyz.flags = 0;
         } else {
-            grRotTransPers(&GR_PACKET_QUAD(packet, (*count)++)->xyz, matrix, &quad->points[i], &clipFlags);
+            x1_grRotTransPers(&GR_PACKET_QUAD(packet, (*count)++)->xyz, matrix, &quad->points[i], &clipFlags);
         }
     }
     f4Num += 4;
@@ -545,7 +545,7 @@ void grPutF4(GrPacket *packet, GrF4Vertices *quad, const Matrix4 matrix) {
 /* grPutF4 with a UV quadword per corner: the GrFT4STQVertices S and T
  * scaled to 12.4 fixed point. Two cursors walk the corners: point for the
  * screen-space path, vertex for grRotTransPers. */
-void grPutFT4(GrPacket *packet, GrFT4STQVertices *quad, const Matrix4 matrix) {
+void x1_grPutFT4(GrPacket *packet, GrFT4STQVertices *quad, const Matrix4 matrix) {
     int clipFlags = 0;
     Vector4 *vertex = quad->points;
     Vector4 *point = quad->points;
@@ -566,7 +566,7 @@ void grPutFT4(GrPacket *packet, GrFT4STQVertices *quad, const Matrix4 matrix) {
             GR_PACKET_QUAD(packet, *count)->xyz.z = (int)point->z;
             GR_PACKET_QUAD(packet, (*count)++)->xyz.flags = 0;
         } else {
-            grRotTransPers(&GR_PACKET_QUAD(packet, (*count)++)->xyz, matrix, vertex, &clipFlags);
+            x1_grRotTransPers(&GR_PACKET_QUAD(packet, (*count)++)->xyz, matrix, vertex, &clipFlags);
         }
     }
     ft4Num += 4;
@@ -576,7 +576,7 @@ void grPutFT4(GrPacket *packet, GrFT4STQVertices *quad, const Matrix4 matrix) {
  * Writes a textured quad with an STQ quadword per corner. The Q of each corner
  * is the reciprocal W that grRotTransPers returns for it.
  */
-void grPutFT4STQ(GrPacket *packet, GrFT4STQVertices *quad, const Matrix4 matrix) {
+void x1_grPutFT4STQ(GrPacket *packet, GrFT4STQVertices *quad, const Matrix4 matrix) {
     int clipFlags = 0;
     int *count;
     int index;
@@ -584,7 +584,7 @@ void grPutFT4STQ(GrPacket *packet, GrFT4STQVertices *quad, const Matrix4 matrix)
     int i;
 
     for (i = 0; i < 4; i++) {
-        q = grRotTransPers(&(GR_PACKET_QUAD(packet, packet->count) + 2)->xyz, matrix, &quad->points[i], &clipFlags);
+        q = x1_grRotTransPers(&(GR_PACKET_QUAD(packet, packet->count) + 2)->xyz, matrix, &quad->points[i], &clipFlags);
         GR_PACKET_QUAD(packet, packet->count)->stq.s = quad->s[i] * q;
         GR_PACKET_QUAD(packet, packet->count)->stq.t = quad->t[i] * q;
         count = &packet->count;
@@ -605,7 +605,7 @@ void grPutFT4STQ(GrPacket *packet, GrFT4STQVertices *quad, const Matrix4 matrix)
  * converts the vertices to 12.4 screen coordinates; otherwise they are written
  * as integers.
  */
-void grPutSpr(GrPacket *packet, GrSpr *prim, int flag) {
+void x1_grPutSpr(GrPacket *packet, GrSpr *prim, int flag) {
     Vector4 *v;
     int *count;
     int *countSlot;
@@ -658,10 +658,10 @@ void grPutSpr(GrPacket *packet, GrSpr *prim, int flag) {
 }
 
 /* Sends the packet to VIF1 as a FLUSH followed by one direct-data transfer. */
-void grPacketSend(GrPacket *packet) {
+void x1_grPacketSend(GrPacket *packet) {
     XglPacket *vif1Packet;
 
-    vif1Packet = xglPacketGetCurrent();
+    vif1Packet = x1_xglPacketGetCurrent();
     sceVif1PkCnt(vif1Packet, 0);
     sceVif1PkAddCode(vif1Packet, VIF_CODE_FLUSH);
     sceVif1PkOpenDirectHLCode(vif1Packet, 0);
@@ -670,11 +670,11 @@ void grPacketSend(GrPacket *packet) {
     sceVif1PkTerminate(vif1Packet);
 }
 
-Matrix4 *grWorldMatGet(void) {
+Matrix4 *x1_grWorldMatGet(void) {
     StudioCamera *camera;
 
     /* Camera zero's view matrix (+0x470) is the current world matrix. */
-    xglStudioGetCamera(&camera, 0);
+    x1_xglStudioGetCamera(&camera, 0);
     return &camera->viewMatrix;
 }
 
@@ -683,38 +683,38 @@ Matrix4 *grWorldMatGet(void) {
  * as a translation, then rotation and scale, and the result is multiplied by
  * the current world matrix into destination.
  */
-void grCalcMatrix(MatrixCommand *command, Matrix4 *destination) {
+void x1_grCalcMatrix(MatrixCommand *command, Matrix4 *destination) {
     Matrix4 *world;
     Matrix4 local;
     FloatVector4 translation;
     TransformState *state;
 
-    world = grWorldMatGet();
+    world = x1_grWorldMatGet();
     state = command->state;
-    xglMatrixUnit(local);
+    x1_xglMatrixUnit(local);
 
     translation.x = state->position.x + state->offset.x;
     translation.y = state->position.y + state->offset.y;
     translation.z = state->position.z + state->offset.z;
     translation.w = 1.0f;
 
-    xglMatrixTrans(&local, &local, &translation);
-    grRotMatrix(&local, &local, &state->rotation);
-    xglMatrixScale(&local, &local, (FloatVector4 *)&state->scale);
-    xglMatrixMul(destination, world, &local);
+    x1_xglMatrixTrans(&local, &local, &translation);
+    x1_grRotMatrix(&local, &local, &state->rotation);
+    x1_xglMatrixScale(&local, &local, (FloatVector4 *)&state->scale);
+    x1_xglMatrixMul(destination, world, &local);
 }
 
-void grRotMatrix(Matrix4 *destination, Matrix4 *source, FloatVector3 *angles) {
+void x1_grRotMatrix(Matrix4 *destination, Matrix4 *source, FloatVector3 *angles) {
     /* The resident matrix stack applies Y, then X, then Z in this wrapper. */
-    xglMatrixStackLoad(source);
-    xglMatrixStackRotY(angles->y);
-    xglMatrixStackRotX(angles->x);
-    xglMatrixStackRotZ(angles->z);
-    xglMatrixStackSave((float (*)[4])destination);
+    x1_xglMatrixStackLoad(source);
+    x1_xglMatrixStackRotY(angles->y);
+    x1_xglMatrixStackRotX(angles->x);
+    x1_xglMatrixStackRotZ(angles->z);
+    x1_xglMatrixStackSave((float (*)[4])destination);
 }
 
-extern void xglVectorMulMat(Vector4 *destination, const Matrix4 matrix, const Vector4 *vector);
-extern void xglVectorMulAdd(Vector4 *destination, const Vector4 *left, const Vector4 *right, const Vector4 *addend);
+extern void x1_xglVectorMulMat(Vector4 *destination, const Matrix4 matrix, const Vector4 *vector);
+extern void x1_xglVectorMulAdd(Vector4 *destination, const Vector4 *left, const Vector4 *right, const Vector4 *addend);
 
 /*
  * Transforms point by matrix, perspective-divides by the result's W and
@@ -725,13 +725,13 @@ extern void xglVectorMulAdd(Vector4 *destination, const Vector4 *left, const Vec
  * *clipFlags's 0x8000 bit, and the reciprocal of W is returned (grPutXxx
  * uses it to scale billboard extents by depth).
  */
-float grRotTransPers(GrScreenVertex *vertex, const Matrix4 matrix, const Vector4 *point, int *clipFlags) {
+float x1_grRotTransPers(GrScreenVertex *vertex, const Matrix4 matrix, const Vector4 *point, int *clipFlags) {
     Vector4 local;
     StudioCamera *camera;
     float invW;
     int outOfBounds;
 
-    xglVectorMulMat(&local, matrix, point);
+    x1_xglVectorMulMat(&local, matrix, point);
 
     outOfBounds = 0;
     invW = 1.0f / local.w;
@@ -750,8 +750,8 @@ float grRotTransPers(GrScreenVertex *vertex, const Matrix4 matrix, const Vector4
     }
 
     if (outOfBounds == 0) {
-        xglStudioGetCamera(&camera, 0);
-        xglVectorMulAdd(&local, &local, &camera->screenScale, &camera->screenOffset);
+        x1_xglStudioGetCamera(&camera, 0);
+        x1_xglVectorMulAdd(&local, &local, &camera->screenScale, &camera->screenOffset);
     } else {
         *clipFlags |= GR_VERTEX_OUT_OF_FRUSTUM;
     }
@@ -767,18 +767,18 @@ float grRotTransPers(GrScreenVertex *vertex, const Matrix4 matrix, const Vector4
  * Computes the screen position of a transform command's origin. Returns 0 when
  * the origin is outside the frustum, otherwise 1.
  */
-int grBBCalc(MatrixCommand *command, int *screen_x, int *screen_y) {
+int x1_grBBCalc(MatrixCommand *command, int *screen_x, int *screen_y) {
     Vector4 origin;
     Matrix4 matrix;
     GrScreenVertex vertex;
     int clip_flags = 0;
 
-    grCalcMatrix(command, &matrix);
+    x1_grCalcMatrix(command, &matrix);
     origin.w = 1.0f;
     origin.x = 0.0f;
     origin.y = 0.0f;
     origin.z = 0.0f;
-    grRotTransPers(&vertex, (const float (*)[4])matrix, &origin, &clip_flags);
+    x1_grRotTransPers(&vertex, (const float (*)[4])matrix, &origin, &clip_flags);
     if (clip_flags & GR_VERTEX_OUT_OF_FRUSTUM) {
         return 0;
     }
@@ -788,7 +788,7 @@ int grBBCalc(MatrixCommand *command, int *screen_x, int *screen_y) {
     return 1;
 }
 
-void grGsRegSet(GrPacket *packet, unsigned long long register_id, unsigned long long value) {
+void x1_grGsRegSet(GrPacket *packet, unsigned long long register_id, unsigned long long value) {
     grGifAppendRegister(packet, GIF_REG_AD, 0x1000000000008001ULL);
     grGifAppendRegister(packet, register_id, value);
 }
@@ -797,7 +797,7 @@ void grGsRegSet(GrPacket *packet, unsigned long long register_id, unsigned long 
  * Writes an A+D header and one GS register write per entry, up to the entry
  * with register_id -1, then stores the entry count in the header's NLOOP.
  */
-void grGsRegListSet(GrPacket *packet, GrGsRegListEntry *entries) {
+void x1_grGsRegListSet(GrPacket *packet, GrGsRegListEntry *entries) {
     GrGifOpenTag *head;
     GrGifOpenTag *tags;
     int *count;
@@ -817,7 +817,7 @@ void grGsRegListSet(GrPacket *packet, GrGsRegListEntry *entries) {
     head[tag_index].control.bits |= register_count;
 }
 
-void GS_REG_SET(GrPacket *packet, long long register_id, long long control) {
+void x1_GS_REG_SET(GrPacket *packet, long long register_id, long long control) {
     GrGifOpenTag *tags;
     int *count;
     int tag_index;
@@ -830,13 +830,13 @@ void GS_REG_SET(GrPacket *packet, long long register_id, long long control) {
     *count = tag_index + 1;
 }
 
-const GrFrameBaseTable grFrameBaseTable = {{0x0e00, 0x1c00, 0x2a00}};
+const GrFrameBaseTable x1_grFrameBaseTable = {{0x0e00, 0x1c00, 0x2a00}};
 
-const GrVramCopyParams grVramCopyParams = {
+const GrVramCopyParams x1_grVramCopyParams = {
     0, 8, 0, 8, 0, 0, 0, 0, 0x0200, 0x01c0,
 };
 
-const char grGpInitGrVramCopyFBtoFBErrText[40] = "** grVramCopyFBtoFB: err %d %d\n";
+const char x1_grGpInitGrVramCopyFBtoFBErrText[40] = "** grVramCopyFBtoFB: err %d %d\n";
 
-MenuStockPos stockPosTbl[5] = {
+MenuStockPos x1_stockPosTbl[5] = {
     {.x = 16, .z = 60}, {.x = 41, .z = 60}, {.x = 66, .z = 60}, {.x = 91, .z = 60}, {.x = -76, .z = 70}};

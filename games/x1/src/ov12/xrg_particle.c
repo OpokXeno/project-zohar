@@ -58,28 +58,28 @@ static void _openVifGif(XglPacket *packet, unsigned int prim, unsigned int nreg,
 }
 
 /* Fixed GIF tag for the A+D path: EOP set, NREG 1 and REGS 0xE (the A+D register code). */
-const XrgParticleGifTag particleGifTag = {.part = {0x1000000000008000ULL, 0x000000000000000EULL}};
+const XrgParticleGifTag x1_particleGifTag = {.part = {0x1000000000008000ULL, 0x000000000000000EULL}};
 
-const char particleAssertDriverNotNil[] = "pDrv != NIL";
+const char x1_particleAssertDriverNotNil[] = "pDrv != NIL";
 
-const char particleSourcePath[] = "../xrg_particle.euc.c";
+const char x1_particleSourcePath[] = "../xrg_particle.euc.c";
 
-const char particleAssertReqCalcNumBelowMax[] = "pDrv->m_uReqCalcNum < REQ_CALC_MAX";
+const char x1_particleAssertReqCalcNumBelowMax[] = "pDrv->m_uReqCalcNum < REQ_CALC_MAX";
 
-const char particleAssertPointsNotNil[] = "pPoints != NIL";
+const char x1_particleAssertPointsNotNil[] = "pPoints != NIL";
 
-const char particleAssertReqDispNumBelowMax[] = "pDrv->m_uReqDispNum < REQ_DISP_MAX";
+const char x1_particleAssertReqDispNumBelowMax[] = "pDrv->m_uReqDispNum < REQ_DISP_MAX";
 
-const char particleAssertPicNotNil[] = "pPic != NIL";
+const char x1_particleAssertPicNotNil[] = "pPic != NIL";
 
-const char particleAssertPNotNil[] = "p != NIL";
+const char x1_particleAssertPNotNil[] = "p != NIL";
 
-const char particleAssertArrayNotNil[24] = "pArray != NIL";
+const char x1_particleAssertArrayNotNil[24] = "pArray != NIL";
 
 static void _openVifGifAD(XglPacket *packet) {
     XrgParticleGifTag tag;
 
-    tag = particleGifTag;
+    tag = x1_particleGifTag;
     sceVif1PkCnt(packet, 0);
     sceVif1PkAlign(packet, 2, 3);
     sceVif1PkOpenDirectCode(packet, 0);
@@ -94,7 +94,7 @@ static void _closeVifGif(XglPacket *packet) {
 
 static void _InitDriver(XrgParticleDriver *driver) {
     if (driver == 0) {
-        assert_prog(particleAssertDriverNotNil, particleSourcePath, 128);
+        x1_assert_prog(x1_particleAssertDriverNotNil, x1_particleSourcePath, 128);
     }
     driver->params0 = 0;
     driver->params1 = 0;
@@ -104,7 +104,7 @@ static void _InitDriver(XrgParticleDriver *driver) {
 
 static void _DisposeDriver(XrgParticleDriver *driver) {
     if (driver == 0) {
-        assert_prog(particleAssertDriverNotNil, particleSourcePath, 138);
+        x1_assert_prog(x1_particleAssertDriverNotNil, x1_particleSourcePath, 138);
     }
 }
 
@@ -253,7 +253,7 @@ static RgDrawView *s_pCurView_00A511F4;
  * Projects the particles and sends the visible ones as GS sprite packets. Particles
  * are handled in batches of XRG_PARTICLE_DISP_BATCH.
  */
-static void _Disp(XrgParticle *pPoints, unsigned int count, long long tex0, XrgParticleRow *rows) {
+static void x1__Disp(XrgParticle *pPoints, unsigned int count, long long tex0, XrgParticleRow *rows) {
     float depthLimit = XRG_PARTICLE_DEPTH_LIMIT;
     XrgParticleRow work[13];
     unsigned char *packet = (unsigned char *)work;
@@ -297,7 +297,7 @@ static void _Disp(XrgParticle *pPoints, unsigned int count, long long tex0, XrgP
                          : "memory");
     work[4].vec[0] *= 0.375f;
     work[4].vec[1] *= 0.375f;
-    XrgUnitVector(work[3].vec);
+    x1_XrgUnitVector(work[3].vec);
     pStore = &work[5];
     for (done = 0; done < count; done += XRG_PARTICLE_DISP_BATCH) {
         n = XRG_PARTICLE_DISP_BATCH;
@@ -423,7 +423,7 @@ static void _Disp(XrgParticle *pPoints, unsigned int count, long long tex0, XrgP
         }
         /* Send the batch when its packet holds data, then start a new packet. */
         if ((ret = sceVif1PkSize((XglPacket *)packet)) != 0) {
-            nmlModelDirectSend(pView->projectionMode, (void *)SCRATCHPAD_BASE, ret);
+            x1_nmlModelDirectSend(pView->projectionMode, (void *)SCRATCHPAD_BASE, ret);
             sceVif1PkInit((XglPacket *)packet, SCRATCHPAD_BASE);
         }
     }
@@ -432,56 +432,56 @@ static void _Disp(XrgParticle *pPoints, unsigned int count, long long tex0, XrgP
 static XrgParticleDriver *CreateXrgParticleDriver(void) {
     XrgParticleDriver *driver;
 
-    driver = RgHeapAlloc(InstanceOfRgHeap(), sizeof(XrgParticleDriver), particleSourcePath, 340);
+    driver = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), sizeof(XrgParticleDriver), x1_particleSourcePath, 340);
     _InitDriver(driver);
     return driver;
 }
 
-void DisposeXrgParticleDriver(XrgParticleDriver *pDrv) {
+void x1_DisposeXrgParticleDriver(XrgParticleDriver *pDrv) {
     if (pDrv == 0) {
-        assert_prog(particleAssertDriverNotNil, particleSourcePath, 347);
+        x1_assert_prog(x1_particleAssertDriverNotNil, x1_particleSourcePath, 347);
     }
     _DisposeDriver(pDrv);
-    RgHeapFree(InstanceOfRgHeap(), pDrv, particleSourcePath, 349);
+    x1_RgHeapFree(x1_InstanceOfRgHeap(), pDrv, x1_particleSourcePath, 349);
 }
 
 /* The singleton destructor. */
 static void _WrapperDestruct(void *driver) {
-    DisposeXrgParticleDriver(driver);
+    x1_DisposeXrgParticleDriver(driver);
 }
 
 /* Returns the singleton particle driver, creating and registering it on first use. */
-XrgParticleDriver *InstanceOfXrgParticleDriver(void) {
+XrgParticleDriver *x1_InstanceOfXrgParticleDriver(void) {
     XrgParticleDriver *driver;
 
-    driver = RgSingletonIDGet(RG_SINGLETON_PARTICLE_DRIVER);
+    driver = x1_RgSingletonIDGet(RG_SINGLETON_PARTICLE_DRIVER);
     if (driver == 0) {
         driver = CreateXrgParticleDriver();
-        RgSingletonIDEntry(RG_SINGLETON_PARTICLE_DRIVER, driver, _WrapperDestruct);
+        x1_RgSingletonIDEntry(RG_SINGLETON_PARTICLE_DRIVER, driver, _WrapperDestruct);
     }
     return driver;
 }
 
-void XrgParticleDriverSet(XrgParticleDriver *driver, int params0, int params1) {
+void x1_XrgParticleDriverSet(XrgParticleDriver *driver, int params0, int params1) {
     if (driver == 0) {
-        assert_prog(particleAssertDriverNotNil, particleSourcePath, 373);
+        x1_assert_prog(x1_particleAssertDriverNotNil, x1_particleSourcePath, 373);
     }
     driver->params0 = params0;
     driver->params1 = params1;
 }
 
 /* Queues a calc request for pPoints; XrgParticleDriverPassTime runs it. */
-void XrgParticleDriverPassTimeReq(XrgParticleDriver *driver, XrgParticle *pPoints, int count, float rate) {
+void x1_XrgParticleDriverPassTimeReq(XrgParticleDriver *driver, XrgParticle *pPoints, int count, float rate) {
     unsigned int idx;
 
     if (driver == 0) {
-        assert_prog(particleAssertDriverNotNil, particleSourcePath, 392);
+        x1_assert_prog(x1_particleAssertDriverNotNil, x1_particleSourcePath, 392);
     }
     if (driver->m_uReqCalcNum >= REQ_CALC_MAX) {
-        assert_prog(particleAssertReqCalcNumBelowMax, particleSourcePath, 394);
+        x1_assert_prog(x1_particleAssertReqCalcNumBelowMax, x1_particleSourcePath, 394);
     }
     if (pPoints == 0) {
-        assert_prog(particleAssertPointsNotNil, particleSourcePath, 395);
+        x1_assert_prog(x1_particleAssertPointsNotNil, x1_particleSourcePath, 395);
     }
     idx = driver->m_uReqCalcNum++;
     driver->calcReq[idx].particle = pPoints;
@@ -490,20 +490,20 @@ void XrgParticleDriverPassTimeReq(XrgParticleDriver *driver, XrgParticle *pPoint
 }
 
 /* Queues a display request that draws pPoints with the picture pPic. */
-void XrgParticleDriverDispReq(XrgParticleDriver *driver, XrgParticle *pPoints, int count, RgBxxPic *pPic) {
+void x1_XrgParticleDriverDispReq(XrgParticleDriver *driver, XrgParticle *pPoints, int count, RgBxxPic *pPic) {
     unsigned int idx;
 
     if (driver == 0) {
-        assert_prog(particleAssertDriverNotNil, particleSourcePath, 417);
+        x1_assert_prog(x1_particleAssertDriverNotNil, x1_particleSourcePath, 417);
     }
     if (driver->m_uReqDispNum >= REQ_DISP_MAX) {
-        assert_prog(particleAssertReqDispNumBelowMax, particleSourcePath, 419);
+        x1_assert_prog(x1_particleAssertReqDispNumBelowMax, x1_particleSourcePath, 419);
     }
     if (pPoints == 0) {
-        assert_prog(particleAssertPointsNotNil, particleSourcePath, 420);
+        x1_assert_prog(x1_particleAssertPointsNotNil, x1_particleSourcePath, 420);
     }
     if (pPic == 0) {
-        assert_prog(particleAssertPicNotNil, particleSourcePath, 421);
+        x1_assert_prog(x1_particleAssertPicNotNil, x1_particleSourcePath, 421);
     }
     idx = driver->m_uReqDispNum++;
     driver->dispReq[idx].pPoints = pPoints;
@@ -512,12 +512,12 @@ void XrgParticleDriverDispReq(XrgParticleDriver *driver, XrgParticle *pPoints, i
 }
 
 /* Runs every queued calc request for elapsed time, then clears the queue. */
-void XrgParticleDriverPassTime(XrgParticleDriver *pDrv, float elapsed) {
+void x1_XrgParticleDriverPassTime(XrgParticleDriver *pDrv, float elapsed) {
     unsigned int i;
     XrgParticleCalcReq *req;
 
     if (pDrv == 0) {
-        assert_prog(particleAssertDriverNotNil, particleSourcePath, 438);
+        x1_assert_prog(x1_particleAssertDriverNotNil, x1_particleSourcePath, 438);
     }
     for (i = 0; i < pDrv->m_uReqCalcNum; i++) {
         req = &pDrv->calcReq[i];
@@ -527,11 +527,11 @@ void XrgParticleDriverPassTime(XrgParticleDriver *pDrv, float elapsed) {
 }
 
 /* Declared here: the assertion texts are defined at the end of this file. */
-extern const char particleAssertEnvNotNil[];
-extern const char particleAssertViewNotNil[];
+extern const char x1_particleAssertEnvNotNil[];
+extern const char x1_particleAssertViewNotNil[];
 
 /* Draw callback: sends each display request's texture and draws its particles through _Disp. */
-void _DrawDriver(void *pObject, RgDrawStudio *pStudio) {
+void x1__DrawDriver(void *pObject, RgDrawStudio *pStudio) {
     XrgParticleDriver *driver = pObject;
     RgDrawView *pView;
     RgBxx *pOwner = 0;
@@ -545,14 +545,14 @@ void _DrawDriver(void *pObject, RgDrawStudio *pStudio) {
     int py;
 
     if (driver == 0) {
-        assert_prog(particleAssertDriverNotNil, particleSourcePath, 459);
+        x1_assert_prog(x1_particleAssertDriverNotNil, x1_particleSourcePath, 459);
     }
     if (pStudio == 0) {
-        assert_prog(particleAssertEnvNotNil, particleSourcePath, 460);
+        x1_assert_prog(x1_particleAssertEnvNotNil, x1_particleSourcePath, 460);
     }
-    pView = RgDrawStudioGetView(pStudio);
+    pView = x1_RgDrawStudioGetView(pStudio);
     if (pView == 0) {
-        assert_prog(particleAssertViewNotNil, particleSourcePath, 462);
+        x1_assert_prog(x1_particleAssertViewNotNil, x1_particleSourcePath, 462);
     }
     s_pCurView_00A511F4 = pView;
     for (i = 0; i < driver->m_uReqDispNum; i++) {
@@ -560,9 +560,9 @@ void _DrawDriver(void *pObject, RgDrawStudio *pStudio) {
         pic = req->pPic;
         if (pic->pOwner != pOwner) {
             pOwner = pic->pOwner;
-            nmlModelDirectSendXtx(pView->projectionMode, RgBxxGetXtx(pOwner));
+            x1_nmlModelDirectSendXtx(pView->projectionMode, x1_RgBxxGetXtx(pOwner));
         }
-        tex0 = XrgBxxPs2Tex0(pic);
+        tex0 = x1_XrgBxxPs2Tex0(pic);
         rows[0].quad = 0;
         rows[0].word[0] = pic->x * 16 + 8;
         rows[0].word[1] = pic->y * 16 + 8;
@@ -575,7 +575,7 @@ void _DrawDriver(void *pObject, RgDrawStudio *pStudio) {
         rows[1].word[0] += dx;
         rows[3].word[1] += dy;
         rows[2].word[1] += dy;
-        _Disp(req->pPoints, req->count, tex0, rows);
+        x1__Disp(req->pPoints, req->count, tex0, rows);
     }
 }
 
@@ -583,17 +583,17 @@ static void _ClearReqDisp(void *pObject) {
     XrgParticleDriver *driver = pObject;
 
     if (driver == 0) {
-        assert_prog(particleAssertDriverNotNil, particleSourcePath, 504);
+        x1_assert_prog(x1_particleAssertDriverNotNil, x1_particleSourcePath, 504);
     }
     driver->m_uReqDispNum = 0;
 }
 
 /* Queues the driver's draw callback in the draw list. */
-void XrgParticleDriverDisp(XrgParticleDriver *driver) {
+void x1_XrgParticleDriverDisp(XrgParticleDriver *driver) {
     if (driver == 0) {
-        assert_prog(particleAssertPNotNil, particleSourcePath, 511);
+        x1_assert_prog(x1_particleAssertPNotNil, x1_particleSourcePath, 511);
     }
-    RgDrawReq(InstanceOfRgDraw(), driver, _DrawDriver, _ClearReqDisp, 2, -2);
+    x1_RgDrawReq(x1_InstanceOfRgDraw(), driver, x1__DrawDriver, _ClearReqDisp, 2, -2);
 }
 
 /*
@@ -601,14 +601,14 @@ void XrgParticleDriverDisp(XrgParticleDriver *driver) {
  * vector cleared and position's w lane set to 1.0f. The array is
  * asserted non-null before it is initialised.
  */
-XrgParticle *CreateArrayOfXrgParticle(int count) {
+XrgParticle *x1_CreateArrayOfXrgParticle(int count) {
     XrgParticle *pArray;
     XrgParticle *pElement;
     unsigned int i;
 
-    pArray = RgHeapAlloc(InstanceOfRgHeapData(), count * sizeof(XrgParticle), particleSourcePath, 524);
+    pArray = x1_RgHeapAlloc(x1_InstanceOfRgHeapData(), count * sizeof(XrgParticle), x1_particleSourcePath, 524);
     if (pArray == 0) {
-        assert_prog(particleAssertPointsNotNil, particleSourcePath, 526);
+        x1_assert_prog(x1_particleAssertPointsNotNil, x1_particleSourcePath, 526);
     }
     pElement = pArray;
     for (i = 0; i < count; i++) {
@@ -623,17 +623,17 @@ XrgParticle *CreateArrayOfXrgParticle(int count) {
     return pArray;
 }
 
-void DisposeArrayOfXrgParticle(XrgParticle *array) {
+void x1_DisposeArrayOfXrgParticle(XrgParticle *array) {
     if (array == 0) {
-        assert_prog(particleAssertArrayNotNil, particleSourcePath, 543);
+        x1_assert_prog(x1_particleAssertArrayNotNil, x1_particleSourcePath, 543);
     }
-    RgHeapFree(InstanceOfRgHeapData(), array, particleSourcePath, 544);
+    x1_RgHeapFree(x1_InstanceOfRgHeapData(), array, x1_particleSourcePath, 544);
 }
 
 static RgDrawView *s_pCurView_00A511F4 = 0;
 
-const char particleAssertD128Size[] = "sizeof(D128) == 16";
+const char x1_particleAssertD128Size[] = "sizeof(D128) == 16";
 
-const char particleAssertEnvNotNil[16] = "pEnv != NIL";
+const char x1_particleAssertEnvNotNil[16] = "pEnv != NIL";
 
-const char particleAssertViewNotNil[16] = "pView != NIL";
+const char x1_particleAssertViewNotNil[16] = "pView != NIL";

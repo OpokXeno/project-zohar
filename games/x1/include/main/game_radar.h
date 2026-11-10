@@ -4,6 +4,6 @@
 #include "shared.h"
 
 /* Functions and data used by other translation units. */
-int CheckActorExist(Actor *actor);
+int x1_CheckActorExist(Actor *x1_actor);
 
 #endif /* INCLUDE_MAIN_GAME_RADAR_H */

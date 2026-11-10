@@ -15,12 +15,12 @@ typedef struct RingBuffer {
 } RingBuffer;
 
 /* Functions and data used by other translation units. */
-extern RingBuffer *InitRingBuffer(int blockSize, int capacity);
-extern void DisposeRingBuffer(RingBuffer *ring);
-extern void *GetRingInBufferPtr(RingBuffer *ring);
-extern void IncRingInBufferPtr(RingBuffer *ring, int size);
-extern int InRingBuffer(RingBuffer *ring, const void *source, int size);
-extern void *OutRingBuffer(RingBuffer *ring, int *size);
-extern void ClearRingBuffer(RingBuffer *ring);
+extern RingBuffer *x1_InitRingBuffer(int blockSize, int capacity);
+extern void x1_DisposeRingBuffer(RingBuffer *ring);
+extern void *x1_GetRingInBufferPtr(RingBuffer *ring);
+extern void x1_IncRingInBufferPtr(RingBuffer *ring, int size);
+extern int x1_InRingBuffer(RingBuffer *ring, const void *source, int size);
+extern void *x1_OutRingBuffer(RingBuffer *ring, int *size);
+extern void x1_ClearRingBuffer(RingBuffer *ring);
 
 #endif

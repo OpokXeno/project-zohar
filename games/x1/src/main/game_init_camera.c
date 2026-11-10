@@ -30,7 +30,7 @@ typedef struct PADKeyResult {
 
 typedef char *va_list;
 
-extern PADControllerState PadData[];
+extern PADControllerState x1_PadData[];
 
 extern unsigned int strlen(const char *string);
 extern char *strchr(const char *string, int character);
@@ -58,62 +58,62 @@ static int dbCH = DB_LINE_HEIGHT;
 static int dbMODE = 0;
 
 /* Resets the tcamera table, sets camera 0's offsets and constraints, and activates only studio camera 0. */
-void GAME_initCamera(void) {
+void x1_GAME_initCamera(void) {
     StudioCamera *studio_camera;
     float translation_z;
     float translation_y;
     float view_height;
 
-    TCAMERA_init();
+    x1_TCAMERA_init();
     translation_z = 4.0f;
     translation_y = 2.0f;
     view_height = 1.4f;
-    tcamera[0].view_offset.y = view_height;
-    tcamera[0].translation_offset.z = translation_z;
-    tcamera[0].translation_offset.y = translation_y;
-    tcamera[0].channel_mode[0] = CAMERA_MODE_CONSTANT;
-    tcamera[0].channel_mode[1] = CAMERA_MODE_CONSTANT;
-    tcamera[0].translation_constraint = &actor;
-    tcamera[0].view_constraint = &actor;
-    tcamera[0].view_offset.x = 0.0f;
-    tcamera[0].view_offset.z = 0.0f;
-    tcamera[0].translation_offset.x = 0.0f;
+    x1_tcamera[0].view_offset.y = view_height;
+    x1_tcamera[0].translation_offset.z = translation_z;
+    x1_tcamera[0].translation_offset.y = translation_y;
+    x1_tcamera[0].channel_mode[0] = CAMERA_MODE_CONSTANT;
+    x1_tcamera[0].channel_mode[1] = CAMERA_MODE_CONSTANT;
+    x1_tcamera[0].translation_constraint = &x1_actor;
+    x1_tcamera[0].view_constraint = &x1_actor;
+    x1_tcamera[0].view_offset.x = 0.0f;
+    x1_tcamera[0].view_offset.z = 0.0f;
+    x1_tcamera[0].translation_offset.x = 0.0f;
 
-    xglStudioGetCamera(&studio_camera, 0);
+    x1_xglStudioGetCamera(&studio_camera, 0);
     studio_camera->active = 1;
-    xglStudioGetCamera(&studio_camera, 1);
+    x1_xglStudioGetCamera(&studio_camera, 1);
     studio_camera->active = 0;
-    xglStudioGetCamera(&studio_camera, 2);
+    x1_xglStudioGetCamera(&studio_camera, 2);
     studio_camera->active = 0;
-    xglStudioGetCamera(&studio_camera, 3);
+    x1_xglStudioGetCamera(&studio_camera, 3);
     studio_camera->active = 0;
 }
 
-void GAME_initLight(void) {
+void x1_GAME_initLight(void) {
     StudioLight *light;
 
-    xglStudioGetLight(&light);
-    xglLightSetDefault(light);
+    x1_xglStudioGetLight(&light);
+    x1_xglLightSetDefault(light);
 }
 
 /* Returns the last occurrence of `character` in the first `length` bytes of `string`, or 0. */
-char *STR_indexReverse(char *string, int length, int character) {
+char *x1_STR_indexReverse(char *string, int length, int character) {
     int index = (int)((unsigned int)length - 1U);
 
     while (index >= 0) {
-        char *cursor = &string[index];
-        const long current_character = *cursor;
+        char *x1_cursor = &string[index];
+        const x1_s64 current_character = *x1_cursor;
 
         --index;
         if (current_character == character)
-            return cursor;
+            return x1_cursor;
     }
     return 0;
 }
 
 /* Copies pad `pad_index`'s button words masked by `button_mask` into `result`, and clears its flags. */
-void PAD_getKey(PADKeyResult *result, int pad_index, unsigned int button_mask) {
-    PADControllerState *pad = &PadData[pad_index];
+void x1_PAD_getKey(PADKeyResult *result, int pad_index, unsigned int button_mask) {
+    PADControllerState *pad = &x1_PadData[pad_index];
 
     result->held = pad->held & button_mask;
     result->pressed = pad->pressed & button_mask;
@@ -129,33 +129,33 @@ void PAD_getKey(PADKeyResult *result, int pad_index, unsigned int button_mask) {
     result->flags[7] = 0;
 }
 
-void DB_cmode(int mode) {
+void x1_DB_cmode(int mode) {
     dbMODE = mode;
 }
 
 /* Sets the debug text cursor to (x * 2, y * 2) and restores the default line height. */
-void DB_reset(int x, int y) {
+void x1_DB_reset(int x, int y) {
     dbCX = x << 1;
     dbCY = y << 1;
     dbCH = DB_LINE_HEIGHT;
 }
 
 /* Sets the debug text cursor to (x * 2, y * 2) with a line height of line_height * 2. */
-void DB_reset2(int x, int y, int line_height) {
+void x1_DB_reset2(int x, int y, int line_height) {
     dbCX = x << 1;
     dbCY = y << 1;
     dbCH = line_height << 1;
 }
 
-void DB_incPos(int x, int y) {
+void x1_DB_incPos(int x, int y) {
     dbCX += x;
     dbCY += y;
 }
 
 /* Prints `text` at the debug cursor while debug text is enabled. */
-void DB_params(const char *text) {
-    if ((xglFontGetFlags() & DB_FONT_FLAGS_ON) == DB_FONT_FLAGS_ON) {
-        xglFontPrint(dbCX, dbCY, dbCZ, text);
+void x1_DB_params(const char *text) {
+    if ((x1_xglFontGetFlags() & DB_FONT_FLAGS_ON) == DB_FONT_FLAGS_ON) {
+        x1_xglFontPrint(dbCX, dbCY, dbCZ, text);
     }
 }
 
@@ -163,33 +163,33 @@ void DB_params(const char *text) {
  * Formats a line and prints it at the debug cursor while debug text is enabled, then
  * moves the cursor down one line.  The text is drawn only in mode 0.
  */
-void DB_println(const char *format, ...) {
+void x1_DB_println(const char *format, ...) {
     va_list args;
     char buffer[DB_LINE_BUFFER_SIZE];
 
-    if ((xglFontGetFlags() & DB_FONT_FLAGS_ON) == DB_FONT_FLAGS_ON) {
+    if ((x1_xglFontGetFlags() & DB_FONT_FLAGS_ON) == DB_FONT_FLAGS_ON) {
         va_start(args, format);
         vsprintf(buffer, format, args);
         va_end(args);
         if (dbMODE == 0) {
-            xglFontPrint(dbCX, dbCY, dbCZ, buffer);
+            x1_xglFontPrint(dbCX, dbCY, dbCZ, buffer);
         }
         dbCY += dbCH;
     }
 }
 
 /* Formats a line, prints it at the debug cursor, moves the cursor down one line, and returns 0. */
-int DB_printf(const char *format, ...) {
+int x1_DB_printf(const char *format, ...) {
     va_list args;
     char buffer[DB_LINE_BUFFER_SIZE];
 
-    if ((xglFontGetFlags() & DB_FONT_FLAGS_ON) != DB_FONT_FLAGS_ON) {
+    if ((x1_xglFontGetFlags() & DB_FONT_FLAGS_ON) != DB_FONT_FLAGS_ON) {
         return 0;
     }
     va_start(args, format);
     vsprintf(buffer, format, args);
     va_end(args);
-    xglFontPrint(dbCX, dbCY, dbCZ, buffer);
+    x1_xglFontPrint(dbCX, dbCY, dbCZ, buffer);
     dbCY += dbCH;
     return 0;
 }
@@ -198,7 +198,7 @@ int DB_printf(const char *format, ...) {
  * Writes `path` to `destination`.  A path longer than `max_width` is shortened to its
  * first directory, "...", and its last component.
  */
-void DB_pathGetShortPath(char *destination, const char *path, int max_width) {
+void x1_DB_pathGetShortPath(char *destination, const char *path, int max_width) {
     extern char *strrchr(const char *string, int character);
     char prefix[DB_PATH_PREFIX_SIZE];
     char *first_slash;
@@ -221,7 +221,7 @@ void DB_pathGetShortPath(char *destination, const char *path, int max_width) {
 }
 
 /* Returns the part of `path` after its last slash, or `path` itself when it has no slash. */
-char *DB_pathFindName(char *path) {
+char *x1_DB_pathFindName(char *path) {
     char *slash = strrchr(path, '/');
 
     return (slash != NULL) ? (slash + 1) : path;
@@ -231,4 +231,4 @@ char *DB_pathFindName(char *path) {
  * same section. */
 /* JP: 遠藤
  * EN: Endo */
-const char GameEndouTestTitleText[8] = "\031\000\261\363\306\243";
+const char x1_GameEndouTestTitleText[8] = "\031\000\261\363\306\243";

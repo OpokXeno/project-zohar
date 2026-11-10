@@ -7,12 +7,12 @@
 struct RgReadText;
 
 /* Functions and data used by other translation units. */
-RgSimpleDB *InstanceOfRgRobotDB(void);
-void RgRobotDBClear(RgSimpleDB *database);
-void *RgRobotDBGet(RgSimpleDB *database, const char *name);
-void *RgRobotDBGetByID(RgSimpleDB *database, int charID);
-RgRobotSpec *RgRobotDBGetDefault(void);
-void RgRobotDBRead(RgSimpleDB *database, struct RgReadText *pReader);
-void RgRobotDBDump(RgSimpleDB *database);
+RgSimpleDB *x1_InstanceOfRgRobotDB(void);
+void x1_RgRobotDBClear(RgSimpleDB *database);
+void *x1_RgRobotDBGet(RgSimpleDB *database, const char *name);
+void *x1_RgRobotDBGetByID(RgSimpleDB *database, int charID);
+RgRobotSpec *x1_RgRobotDBGetDefault(void);
+void x1_RgRobotDBRead(RgSimpleDB *database, struct RgReadText *pReader);
+void x1_RgRobotDBDump(RgSimpleDB *database);
 
 #endif /* INCLUDE_OV12_RG_ROBOT_DB_H */

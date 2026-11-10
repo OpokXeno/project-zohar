@@ -7,7 +7,7 @@
 
 #include "shared.h"
 
-RgSimpleDB *InstanceOfRgWeaponDB(void);
+RgSimpleDB *x1_InstanceOfRgWeaponDB(void);
 
 static void _EntryTemporaries(RgSimpleDB *database);
 

@@ -216,27 +216,27 @@ typedef struct JpegWork {
     float blueScale;         /* +0x2bc0 */
 } JpegWork;
 
-extern const float dctOddWeight1;
-extern const float dctOddWeight3;
-extern const float dctOddWeight5;
-extern const float dctOddWeight7;
-extern const float dctEvenWeight2;
-extern const float dctEvenWeight6;
-extern const float dctNegativeOddWeight7;
-extern const float dctNegativeOddWeight5;
-extern const float dctNegativeOddWeight3;
-extern const float dctNegativeOddWeight1;
-extern const float dctNegativeEvenWeight6;
-extern const float dctNegativeEvenWeight2;
+extern const float x1_dctOddWeight1;
+extern const float x1_dctOddWeight3;
+extern const float x1_dctOddWeight5;
+extern const float x1_dctOddWeight7;
+extern const float x1_dctEvenWeight2;
+extern const float x1_dctEvenWeight6;
+extern const float x1_dctNegativeOddWeight7;
+extern const float x1_dctNegativeOddWeight5;
+extern const float x1_dctNegativeOddWeight3;
+extern const float x1_dctNegativeOddWeight1;
+extern const float x1_dctNegativeEvenWeight6;
+extern const float x1_dctNegativeEvenWeight2;
 
 static u8 *StartOfScan(u8 *segment, void *requestAddress);
 
-extern int sceGsSetDefStoreImage(void *image, short sourceX, short sourceY, short psm, short destinationX,
+extern int sceGsSetDefStoreImage(void *x1_image, short sourceX, short sourceY, short psm, short destinationX,
                                  short destinationY, unsigned int width, unsigned int height);
 
-extern int sceGsExecStoreImage(void *image, void *buffer);
-extern void sceGsSetDefLoadImage(void *image, short fbp, short fbw, short psm, short x, short y, short w, short h);
-extern void sceGsExecLoadImage(void *image, void *data);
+extern int sceGsExecStoreImage(void *x1_image, void *buffer);
+extern void sceGsSetDefLoadImage(void *x1_image, short fbp, short fbw, short psm, short x, short y, short w, short h);
+extern void sceGsExecLoadImage(void *x1_image, void *data);
 extern void *memcpy(void *dest, const void *src, unsigned int size);
 static void PutBits(u16 code, int length);
 static int GetBit(void);
@@ -431,18 +431,18 @@ static void ConvertYUV2MCU(float *planes, const float *pixels, int samplingMode)
  */
 static void FFDCT(float *block) {
     JpegWork *work = sw;
-    float oddWeight1 = dctOddWeight1;
-    float oddWeight3 = dctOddWeight3;
-    float oddWeight5 = dctOddWeight5;
-    float oddWeight7 = dctOddWeight7;
-    float evenWeight2 = dctEvenWeight2;
-    float evenWeight6 = dctEvenWeight6;
-    float negativeOddWeight7 = dctNegativeOddWeight7;
-    float negativeOddWeight5 = dctNegativeOddWeight5;
-    float negativeOddWeight3 = dctNegativeOddWeight3;
-    float negativeOddWeight1 = dctNegativeOddWeight1;
-    float negativeEvenWeight6 = dctNegativeEvenWeight6;
-    float negativeEvenWeight2 = dctNegativeEvenWeight2;
+    float oddWeight1 = x1_dctOddWeight1;
+    float oddWeight3 = x1_dctOddWeight3;
+    float oddWeight5 = x1_dctOddWeight5;
+    float oddWeight7 = x1_dctOddWeight7;
+    float evenWeight2 = x1_dctEvenWeight2;
+    float evenWeight6 = x1_dctEvenWeight6;
+    float negativeOddWeight7 = x1_dctNegativeOddWeight7;
+    float negativeOddWeight5 = x1_dctNegativeOddWeight5;
+    float negativeOddWeight3 = x1_dctNegativeOddWeight3;
+    float negativeOddWeight1 = x1_dctNegativeOddWeight1;
+    float negativeEvenWeight6 = x1_dctNegativeEvenWeight6;
+    float negativeEvenWeight2 = x1_dctNegativeEvenWeight2;
     float (*bottomRow)[8];
     float *lastCoefficient;
     const float *samples;
@@ -516,7 +516,7 @@ static void Quantize(int *quantized, const float *coefficients, const float *rec
         } else {
             scaled += 0.5f;
         }
-        *quantized = F2I(scaled);
+        *quantized = x1_F2I(scaled);
         quantized++;
     }
 }
@@ -552,7 +552,7 @@ static void RebuildQuantizeTable(u8 *quantizers, float *reciprocals, int chromin
     }
     reciprocalDest = reciprocals;
     for (index = 0; index < JPEG_BLOCK_COEFFS; index++) {
-        value = F2I(((float)original[index] * scale + JPEG_QUANT_ROUNDING) * JPEG_PERCENT_SCALE);
+        value = x1_F2I(((float)original[index] * scale + JPEG_QUANT_ROUNDING) * JPEG_PERCENT_SCALE);
         if (value <= 0) {
             value = 1;
         }
@@ -560,7 +560,7 @@ static void RebuildQuantizeTable(u8 *quantizers, float *reciprocals, int chromin
             value = JPEG_QUANT_MAX;
         }
         quantizers[index] = value;
-        *reciprocalDest++ = 1.0f / I2F(value);
+        *reciprocalDest++ = 1.0f / x1_I2F(value);
     }
 }
 
@@ -741,7 +741,7 @@ static void ExtractHuffmanTableSub(JpegHuffCode *table, const u8 *symbols, int t
  * request->outputBuffer and stores the byte count in request->outputSize.
  * The image is read one MCU at a time and converted from RGB to YCbCr.
  */
-int xglJpegEncode(JpegEncodeRequest *request) {
+int x1_xglJpegEncode(JpegEncodeRequest *request) {
     u8 *header;
     u8 *outputBuffer;
     int y;
@@ -837,9 +837,9 @@ int xglJpegEncode(JpegEncodeRequest *request) {
                 u8 *rgb = (u8 *)JPEG_STAGING_ADDRESS + row * mcuWidth * 3;
                 float *pixel = sw->decodedYuvPixels.floats + row * JPEG_YUV_ROW_FLOATS;
                 for (column = 0; column < mcuWidth; column++) {
-                    float red = I2F(rgb[0]);
-                    float green = I2F(rgb[1]);
-                    float blue = I2F(rgb[2]);
+                    float red = x1_I2F(rgb[0]);
+                    float green = x1_I2F(rgb[1]);
+                    float blue = x1_I2F(rgb[2]);
 
                     pixel[0] = red * JPEG_Y_FROM_R + green * JPEG_Y_FROM_G + blue * JPEG_Y_FROM_B;
                     pixel[1] = red * JPEG_CB_FROM_R + green * JPEG_CB_FROM_G + blue * JPEG_CB_FROM_B;
@@ -971,7 +971,7 @@ static u8 *DefineQuantizeTable(u8 *marker) {
     while (count != 0) {
         value = segment[0];
         segment += 1;
-        *dest = I2F(value);
+        *dest = x1_I2F(value);
         dest += 1;
         count--;
     }
@@ -1005,34 +1005,34 @@ static u8 *StartOfFrame(u8 *segment) {
  */
 static u8 *DefineHuffmanTable(u8 *segment) {
     JpegWork *work;
-    u8 *cursor = segment;
-    u8 *end = cursor + ((cursor[0] << 8) + cursor[1]);
+    u8 *x1_cursor = segment;
+    u8 *end = x1_cursor + ((x1_cursor[0] << 8) + x1_cursor[1]);
     u8 *counts;
     s16 *entry;
     int code;
     int length;
     int count;
 
-    cursor += 2;
-    if (cursor < end) {
+    x1_cursor += 2;
+    if (x1_cursor < end) {
         work = sw;
         do {
-            switch (*cursor) {
+            switch (*x1_cursor) {
             case JPEG_DHT_DC_LUMA: entry = work->luminanceDcCodes.decode; break;
             case JPEG_DHT_DC_CHROMA: entry = work->chrominanceDcCodes.decode; break;
             case JPEG_DHT_AC_LUMA: entry = work->luminanceAcCodes.decode; break;
             default: entry = work->chrominanceAcCodes.decode; break;
             }
-            cursor++;
+            x1_cursor++;
             code = 0;
-            counts = cursor;
-            cursor += JPEG_HUFF_LENGTHS;
+            counts = x1_cursor;
+            x1_cursor += JPEG_HUFF_LENGTHS;
             for (length = 0; length < JPEG_HUFF_LENGTHS; length++) {
                 count = *counts++;
                 while (count-- > 0) {
                     entry[0] = code;
                     code = (code + 1) & 0xFFFF;
-                    entry[1] = *cursor++;
+                    entry[1] = *x1_cursor++;
                     entry += 2;
                 }
                 /* The decoder recognizes 0xFE as a code-length boundary. */
@@ -1041,9 +1041,9 @@ static u8 *DefineHuffmanTable(u8 *segment) {
                 code = (code * 2) & 0xFFFE;
             }
             entry[1] = JPEG_HUFF_TABLE_END;
-        } while (cursor < end);
+        } while (x1_cursor < end);
     }
-    return cursor;
+    return x1_cursor;
 }
 
 /*
@@ -1145,7 +1145,7 @@ static void HuffmanDecode(float *coefficients, int component) {
     position = 1;
     value += *predictor;
     *predictor = value;
-    coefficients[0] = I2F(value) * quantization[0];
+    coefficients[0] = x1_I2F(value) * quantization[0];
 
     /* AC: run and size symbols until the block is full; runs of zeros are stored as 0.0f. */
     do {
@@ -1171,7 +1171,7 @@ static void HuffmanDecode(float *coefficients, int component) {
                 }
                 value -= acBias;
             }
-            coefficients[ZigZag[position]] = I2F(value) * quantization[position];
+            coefficients[ZigZag[position]] = x1_I2F(value) * quantization[position];
         } else {
             while (position < JPEG_BLOCK_COEFFS)
                 coefficients[ZigZag[position++]] = 0.0f;
@@ -1565,11 +1565,11 @@ static u8 *StartOfScan(u8 *segment, void *requestAddress) {
  * walks the markers up to EOI or the first RST marker, and writes the image
  * size back to request->imageLimits.
  */
-int xglJpegDecode(void *requestAddress) {
+int x1_xglJpegDecode(void *requestAddress) {
     JpegDecodeControl *request = requestAddress;
     JpegWork *work;
     u32 extentBits;
-    u8 *cursor;
+    u8 *x1_cursor;
     u8 marker;
     float yuvPercentScale;
     float rgbPercentScale;
@@ -1593,35 +1593,35 @@ int xglJpegDecode(void *requestAddress) {
     switch (request->scaleMode) {
     case JPEG_SCALE_YUV:
         yuvPercentScale = JPEG_PERCENT_SCALE;
-        sw->luminanceScale = I2F(request->luminancePercent) * yuvPercentScale;
-        chrominanceScale = I2F(request->chrominancePercent) * yuvPercentScale;
+        sw->luminanceScale = x1_I2F(request->luminancePercent) * yuvPercentScale;
+        chrominanceScale = x1_I2F(request->chrominancePercent) * yuvPercentScale;
         sw->firstChromaScale = sw->secondChromaScale = chrominanceScale;
         break;
     case JPEG_SCALE_RGB:
         rgbPercentScale = JPEG_PERCENT_SCALE;
-        sw->redScale = I2F(request->redPercent) * rgbPercentScale;
-        sw->greenScale = I2F(request->greenPercent) * rgbPercentScale;
-        sw->blueScale = I2F(request->bluePercent) * rgbPercentScale;
+        sw->redScale = x1_I2F(request->redPercent) * rgbPercentScale;
+        sw->greenScale = x1_I2F(request->greenPercent) * rgbPercentScale;
+        sw->blueScale = x1_I2F(request->bluePercent) * rgbPercentScale;
         break;
     default: break;
     }
     /* Each segment handler returns the position where parsing continues. */
-    cursor = request->source;
+    x1_cursor = request->source;
     for (;;) {
-        while (*cursor++ != JPEG_MARKER_PREFIX) {
+        while (*x1_cursor++ != JPEG_MARKER_PREFIX) {
         }
-        marker = *cursor;
+        marker = *x1_cursor;
         if (marker == JPEG_MARKER_RST0 || marker == JPEG_MARKER_EOI)
             break;
-        cursor++;
+        x1_cursor++;
         switch (marker) {
         case JPEG_MARKER_SOI: break;
-        case JPEG_MARKER_DRI: cursor = DefineRestartInterval(cursor); break;
-        case JPEG_MARKER_DQT: cursor = DefineQuantizeTable(cursor); break;
-        case JPEG_MARKER_SOF0: cursor = StartOfFrame(cursor); break;
-        case JPEG_MARKER_DHT: cursor = DefineHuffmanTable(cursor); break;
-        case JPEG_MARKER_SOS: cursor = StartOfScan(cursor, requestAddress); break;
-        default: cursor += (cursor[0] << 8) + cursor[1]; break;
+        case JPEG_MARKER_DRI: x1_cursor = DefineRestartInterval(x1_cursor); break;
+        case JPEG_MARKER_DQT: x1_cursor = DefineQuantizeTable(x1_cursor); break;
+        case JPEG_MARKER_SOF0: x1_cursor = StartOfFrame(x1_cursor); break;
+        case JPEG_MARKER_DHT: x1_cursor = DefineHuffmanTable(x1_cursor); break;
+        case JPEG_MARKER_SOS: x1_cursor = StartOfScan(x1_cursor, requestAddress); break;
+        default: x1_cursor += (x1_cursor[0] << 8) + x1_cursor[1]; break;
         }
     }
     request->imageLimits.width = sw->imageWidth;
@@ -1631,26 +1631,26 @@ int xglJpegDecode(void *requestAddress) {
 
 /* Defined here, not with the data above: moving it before the functions that use it changes the original code or data
  * order. */
-const float dctOddWeight1 = 1.3870400190353394f;
+const float x1_dctOddWeight1 = 1.3870400190353394f;
 
-const float dctOddWeight3 = 1.175879955291748f;
+const float x1_dctOddWeight3 = 1.175879955291748f;
 
-const float dctOddWeight5 = 0.78569501638412476f;
+const float x1_dctOddWeight5 = 0.78569501638412476f;
 
-const float dctOddWeight7 = 0.27589899301528931f;
+const float x1_dctOddWeight7 = 0.27589899301528931f;
 
-const float dctEvenWeight2 = 1.3065600395202637f;
+const float x1_dctEvenWeight2 = 1.3065600395202637f;
 
-const float dctEvenWeight6 = 0.54119598865509033f;
+const float x1_dctEvenWeight6 = 0.54119598865509033f;
 
-const float dctNegativeOddWeight7 = -0.27589899301528931f;
+const float x1_dctNegativeOddWeight7 = -0.27589899301528931f;
 
-const float dctNegativeOddWeight5 = -0.78569501638412476f;
+const float x1_dctNegativeOddWeight5 = -0.78569501638412476f;
 
-const float dctNegativeOddWeight3 = -1.175879955291748f;
+const float x1_dctNegativeOddWeight3 = -1.175879955291748f;
 
-const float dctNegativeOddWeight1 = -1.3870400190353394f;
+const float x1_dctNegativeOddWeight1 = -1.3870400190353394f;
 
-const float dctNegativeEvenWeight6 = -0.54119598865509033f;
+const float x1_dctNegativeEvenWeight6 = -0.54119598865509033f;
 
-const float dctNegativeEvenWeight2 = -1.3065600395202637f;
+const float x1_dctNegativeEvenWeight2 = -1.3065600395202637f;

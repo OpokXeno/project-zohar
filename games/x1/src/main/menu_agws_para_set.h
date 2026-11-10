@@ -282,7 +282,7 @@ typedef struct AgwsListWork {
     unsigned char unmodeled_03;
     int color;
     ETagFontMainData tag[8];
-    AgwsListCursor cursor;
+    AgwsListCursor x1_cursor;
     WindowSPCursor window[4]; /* AgwsWinSP[0..3] */
 } AgwsListWork;
 
@@ -329,7 +329,7 @@ typedef struct MenuModelUnitAgwsView {
     unsigned char state;
     struct AgwsModelOrg *org;
     unsigned char unmodeled_18[0x20 - 0x18];
-    struct AgwsModelActor *actor;
+    struct AgwsModelActor *x1_actor;
 } MenuModelUnitAgwsView;
 
 typedef struct AgwsSwitchSlideStep {
@@ -400,51 +400,51 @@ typedef struct AgwsPasWork {
     unsigned char callbackWork[0x770 - 0x700];
 } AgwsPasWork;
 
-extern MenuWorkData MenuWork;
-extern AgwsParaDisplay MenuAgwsPara;
-extern AgwsParaDisplay MenuAgwsPara2;
-extern AgwsListWork *AgwsList;
-extern unsigned char MenuKeepSelect[];
-extern AgwsFaceWork *AgwsFace;
-extern AgwsSwitchWork *AgwsSwitch;
-extern AgwsStatusWork *AgwsStatus;
-extern AgwsPasWork *AgwsPas;
-extern PadPrefix PadData;
-extern const char pilotListTitleText[];
-extern const AgwsCameraPreset cameraSetPreset;
-extern const AgwsCameraTargets cameraMoveTargets;
-extern const AgwsModelPositions modelPositionTable;
-extern const DoublewordAlignedVector4 modelUnitScaleVector;
-extern AgwsSwitchSlideStep switchSlideStepTable[];
+extern MenuWorkData x1_MenuWork;
+extern AgwsParaDisplay x1_MenuAgwsPara;
+extern AgwsParaDisplay x1_MenuAgwsPara2;
+extern AgwsListWork *x1_AgwsList;
+extern unsigned char x1_MenuKeepSelect[];
+extern AgwsFaceWork *x1_AgwsFace;
+extern AgwsSwitchWork *x1_AgwsSwitch;
+extern AgwsStatusWork *x1_AgwsStatus;
+extern AgwsPasWork *x1_AgwsPas;
+extern PadPrefix x1_PadData;
+extern const char x1_pilotListTitleText[];
+extern const AgwsCameraPreset x1_cameraSetPreset;
+extern const AgwsCameraTargets x1_cameraMoveTargets;
+extern const AgwsModelPositions x1_modelPositionTable;
+extern const DoublewordAlignedVector4 x1_modelUnitScaleVector;
+extern AgwsSwitchSlideStep x1_switchSlideStepTable[];
 
-extern WeaponWaglData *func_A1A3D8(int weaponId);
-extern int MenuRWeaponCheck2(int weaponId);
-extern AgwsUnitOrg *func_A191C0(int chrNo);
-extern AgwsCharPara *func_00A11108(int chrNo, int *attack, int *defense);
-int *MenuSortAddrGet(int listIndex);
-MenuListEntry *MenuListGet(int listIndex);
-void MenuListMake(int listIndex, int sortType);
-int MenuSortCheck(int listIndex);
-void MenuSortSet(int listIndex, int type, int order);
-int MenuBulletCheck(int weaponId, int ammoId);
-int MenuAccessoryEquipCheck(int chrNo, int accessoryId, int slot);
-int MenuWeaponEquipPosCheck(int chrNo, int weaponId, int position, int hand);
+extern WeaponWaglData *x1_dataWpnGet(int weaponId);
+extern int x1_MenuRWeaponCheck2(int weaponId);
+extern AgwsUnitOrg *x1_dataUnitOrgGet(int chrNo);
+extern AgwsCharPara *x1_calcTotalParaMenu(int chrNo, int *attack, int *defense);
+int *x1_MenuSortAddrGet(int listIndex);
+MenuListEntry *x1_MenuListGet(int listIndex);
+void x1_MenuListMake(int listIndex, int sortType);
+int x1_MenuSortCheck(int listIndex);
+void x1_MenuSortSet(int listIndex, int type, int order);
+int x1_MenuBulletCheck(int weaponId, int ammoId);
+int x1_MenuAccessoryEquipCheck(int chrNo, int accessoryId, int slot);
+int x1_MenuWeaponEquipPosCheck(int chrNo, int weaponId, int position, int hand);
 
-void xglCameraInit(StudioCamera *camera);
-void MoveSlide(short *current, short *target, float rate);
-void eSpriteSet(void *sprite, short spriteId);
-void eSpriteMain(void *sprite);
+void x1_xglCameraInit(StudioCamera *camera);
+void x1_MoveSlide(short *current, short *target, float rate);
+void x1_eSpriteSet(void *sprite, short spriteId);
+void x1_eSpriteMain(void *sprite);
 
-int MenuSortGet(int listIndex, int index);
+int x1_MenuSortGet(int listIndex, int index);
 
-int MenuPasLengthGet(const char *text);
-void MenuPasWindow(WindowDX *window, void *arg);
-void endPrintExtFunc(int color, int id, void *data);
-void MenuModelUnitBreak(MenuModelUnitAgwsView *unit);
-void MenuModelControl2(MenuModelUnitAgwsView *unit, int mode);
-void MenuModelUnitOpen(MenuModelUnitAgwsView *unit, int drawType);
-int MenuModelWeaponCreate(MenuModelUnitAgwsView *unit, int drawType, int weaponIndex);
-int MenuEquipStealMaskCheck(void);
+int x1_MenuPasLengthGet(const char *text);
+void x1_MenuPasWindow(WindowDX *window, void *arg);
+void x1_endPrintExtFunc(int color, int id, void *data);
+void x1_MenuModelUnitBreak(MenuModelUnitAgwsView *unit);
+void x1_MenuModelControl2(MenuModelUnitAgwsView *unit, int mode);
+void x1_MenuModelUnitOpen(MenuModelUnitAgwsView *unit, int drawType);
+int x1_MenuModelWeaponCreate(MenuModelUnitAgwsView *unit, int drawType, int weaponIndex);
+int x1_MenuEquipStealMaskCheck(void);
 
 typedef struct AgwsSelectContents {
     unsigned char unmodeled_00[2];
@@ -489,6 +489,6 @@ typedef struct AgwsSelectWork {
     AgwsSelectContents contents[4];
 } AgwsSelectWork;
 
-extern AgwsSelectWork *AgwsSelect;
+extern AgwsSelectWork *x1_AgwsSelect;
 
 #endif

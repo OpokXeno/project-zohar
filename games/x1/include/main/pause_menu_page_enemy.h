@@ -6,9 +6,9 @@
 #include "main/xgl_2.h"
 #include "main/xgl_studio.h"
 
-void Debug_Mark(const Vector4 *position, int entry);
+void x1_Debug_Mark(const Vector4 *position, int entry);
 
 /* Functions and data used by other translation units. */
-extern short DebugActor;
+extern short x1_DebugActor;
 
 #endif /* INCLUDE_MAIN_PAUSE_MENU_PAGE_ENEMY_H */

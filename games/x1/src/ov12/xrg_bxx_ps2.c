@@ -12,9 +12,9 @@
 /* VRAM base (TBP0 and the palette CBP offset) the textures are uploaded to. */
 #define XRG_BXX_PS2_TEXTURE_BASE 0x3800
 
-const char bxxPs2Log2ErrorFormat[16] = "log2 error %d";
+const char x1_bxxPs2Log2ErrorFormat[16] = "log2 error %d";
 
-const char bxxPs2SourcePath[24] = "../xrg_bxx_ps2.euc.c";
+const char x1_bxxPs2SourcePath[24] = "../xrg_bxx_ps2.euc.c";
 
 /* Returns ceil(log2(bucket_count)), at least 1; reports an error for counts above 4096. */
 static int _Log2(u32 bucket_count) {
@@ -55,20 +55,20 @@ static int _Log2(u32 bucket_count) {
         return 12;
     }
 
-    RgError(bxxPs2Log2ErrorFormat, bxxPs2SourcePath, 50, bucket_count);
+    x1_RgError(x1_bxxPs2Log2ErrorFormat, x1_bxxPs2SourcePath, 50, bucket_count);
     return 0;
 }
 
-const char bxxPs2AssertPicNotNil[16] = "pPic != NIL";
+const char x1_bxxPs2AssertPicNotNil[16] = "pPic != NIL";
 
-const char bxxPs2AssertHeadNotNil[16] = "pHead != NIL";
+const char x1_bxxPs2AssertHeadNotNil[16] = "pHead != NIL";
 
-const char bxxPs2ImpossibleText[8] = "muri";
+const char x1_bxxPs2ImpossibleText[8] = "muri";
 
-const char bxxPs2UnknownBppFormat[32] = "unknown BPP type %d";
+const char x1_bxxPs2UnknownBppFormat[32] = "unknown BPP type %d";
 
 /* Builds the GS TEX0 value of a texture from its bit depth, its header sizes and its palette base. */
-long long XrgBxxPs2Tex0(RgBxxPic *texture) {
+long long x1_XrgBxxPs2Tex0(RgBxxPic *texture) {
     long long tex0;
     long long pixelBits;
     u64 paletteBits;
@@ -82,11 +82,11 @@ long long XrgBxxPs2Tex0(RgBxxPic *texture) {
     u32 heightLog2;
 
     if (texture == 0) {
-        assert_prog(bxxPs2AssertPicNotNil, bxxPs2SourcePath, 69);
+        x1_assert_prog(x1_bxxPs2AssertPicNotNil, x1_bxxPs2SourcePath, 69);
     }
-    header = RgBxxGetHeader(texture->pOwner);
+    header = x1_RgBxxGetHeader(texture->pOwner);
     if (header == 0) {
-        assert_prog(bxxPs2AssertHeadNotNil, bxxPs2SourcePath, 71);
+        x1_assert_prog(x1_bxxPs2AssertHeadNotNil, x1_bxxPs2SourcePath, 71);
     }
     bpp = texture->bpp;
     height = header->height;
@@ -111,8 +111,8 @@ long long XrgBxxPs2Tex0(RgBxxPic *texture) {
         psm = SCE_GS_PSMCT32;
         width = header->width24;
         break;
-    case -8: RgError(bxxPs2ImpossibleText, bxxPs2SourcePath, 95, texture->bpp); break;
-    default: RgError(bxxPs2UnknownBppFormat, bxxPs2SourcePath, 98, texture->bpp); break;
+    case -8: x1_RgError(x1_bxxPs2ImpossibleText, x1_bxxPs2SourcePath, 95, texture->bpp); break;
+    default: x1_RgError(x1_bxxPs2UnknownBppFormat, x1_bxxPs2SourcePath, 98, texture->bpp); break;
     }
     widthLog2 = _Log2(width << 6);
     heightLog2 = _Log2(height);

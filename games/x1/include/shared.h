@@ -1,6 +1,8 @@
 #ifndef INCLUDE_SHARED_H
 #define INCLUDE_SHARED_H
 
+#include "x1_port.h"
+
 typedef unsigned char u8;
 
 typedef unsigned int u32;
@@ -599,7 +601,7 @@ extern float atan2f(float y, float x);
 extern float floorf(float value);
 extern double atan2(double y, double x);
 
-extern void XrgInvMatrix(RgMatrix destination, const RgMatrix source);
+extern void x1_XrgInvMatrix(RgMatrix destination, const RgMatrix source);
 
 #include "umbrella/public.h"
 

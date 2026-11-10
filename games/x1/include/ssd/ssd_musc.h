@@ -64,14 +64,14 @@ typedef struct SsdMusicData {
 } SsdMusicData;
 
 /* Functions and data used by other translation units. */
-int SsdPlaySequence(void *data, int volume, int fade);
-int SsdAddSeqEffectData(SsdMusicData *data);
-int SsdAddSequenceData(SsdMusicData *data);
-int SsdDisposeSequence(int sequence_id);
-int SsdCheckSequence(int sequence_id);
-void SsdStartSequence(int sequence_id, int volume, int fade);
-void SsdResumeSequence(int sequence_id, int volume, int fade);
-void SsdStopSequence(int sequence_id);
-void SsdPauseSequence(int sequence_id, int fade);
+int x1_ssd_SsdPlaySequence(void *data, int volume, int fade);
+int x1_ssd_SsdAddSeqEffectData(SsdMusicData *data);
+int x1_ssd_SsdAddSequenceData(SsdMusicData *data);
+int x1_ssd_SsdDisposeSequence(int sequence_id);
+int x1_SsdCheckSequence(int sequence_id);
+void x1_ssd_SsdStartSequence(int sequence_id, int volume, int fade);
+void x1_ssd_SsdResumeSequence(int sequence_id, int volume, int fade);
+void x1_ssd_SsdStopSequence(int sequence_id);
+void x1_ssd_SsdPauseSequence(int sequence_id, int fade);
 
 #endif

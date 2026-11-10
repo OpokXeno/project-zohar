@@ -17,10 +17,10 @@ typedef struct RgBgBuilder RgBgBuilder;
 struct RgLight;
 
 /* Functions and data used by other translation units. */
-RgBgBuilder *CreateRgBgBuilder(RgGeomGroup *pGroup);
-void DisposeRgBgBuilder(RgBgBuilder *pBuilder);
-void RgBgBuilderBuildFromText(RgBgBuilder *pBuilder, RgReadText *pReader, const char *pszStageName);
-RgFileSysData *RgBgBuilderGetLoadData(RgBgBuilder *pBuilder);
-void RgBgBuilderGetLight(RgBgBuilder *pBuilder, struct RgLight *pGetBuf);
+RgBgBuilder *x1_CreateRgBgBuilder(RgGeomGroup *pGroup);
+void x1_DisposeRgBgBuilder(RgBgBuilder *pBuilder);
+void x1_RgBgBuilderBuildFromText(RgBgBuilder *pBuilder, RgReadText *pReader, const char *pszStageName);
+RgFileSysData *x1_RgBgBuilderGetLoadData(RgBgBuilder *pBuilder);
+void x1_RgBgBuilderGetLight(RgBgBuilder *pBuilder, struct RgLight *pGetBuf);
 
 #endif /* INCLUDE_OV12_RG_BG_BUILDER_H */

@@ -50,6 +50,6 @@ typedef struct ExMotionJointWork {
     struct Actor *owner;
 } ExMotionJointWork;
 
-void EXM_PresetHair(ExMotionJointWork *work);
+void x1_EXM_PresetHair(ExMotionJointWork *work);
 
 #endif /* INCLUDE_MAIN_EXM_1_H */

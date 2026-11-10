@@ -44,18 +44,18 @@ typedef struct EMessageParam {
     unsigned char page_available;
     unsigned char page_index;
     unsigned char page_count;
-    ECursolMainData cursor;
+    ECursolMainData x1_cursor;
 } EMessageParam;
 
 /* Functions and data used by other translation units. */
-void eMessageMain(EMessageParam *message);
-void eMessageSet(EMessageParam *message, const char *text);
-void eMessageTextChange(EMessageParam *message, const char *text);
-void eMessageModeChange(EMessageParam *message, unsigned char mode);
-int eMessageNextPage(EMessageParam *message, int reset_page);
-void eMessageDraw(EMessageParam *message);
-void eMessageCpy(char *destination, const char *source);
-void eMessageCat(const char *source);
-int eMessageNextGyouMaxGet(const char *text);
+void x1_eMessageMain(EMessageParam *message);
+void x1_eMessageSet(EMessageParam *message, const char *text);
+void x1_eMessageTextChange(EMessageParam *message, const char *text);
+void x1_eMessageModeChange(EMessageParam *message, unsigned char mode);
+int x1_eMessageNextPage(EMessageParam *message, int reset_page);
+void x1_eMessageDraw(EMessageParam *message);
+void x1_eMessageCpy(char *destination, const char *source);
+void x1_eMessageCat(const char *source);
+int x1_eMessageNextGyouMaxGet(const char *text);
 
 #endif /* INCLUDE_MAIN_E_MESSAGE_H */

@@ -52,7 +52,7 @@ static void getInfoAddr(TimeChart *chart) {
  * Returns the index of the first record whose name matches name over length bytes (a negative
  * length uses strlen(name)), or -1.
  */
-int TCH_getInfoID(TimeChart *chart, const char *name, int length) {
+int x1_TCH_getInfoID(TimeChart *chart, const char *name, int length) {
     int index;
     int searchLength;
     const TchEntry *entry;
@@ -79,7 +79,7 @@ int TCH_getInfoID(TimeChart *chart, const char *name, int length) {
 }
 
 /* Returns the record at index, or 0 when index is out of range. */
-struct PlayTCHCurveSet *TCH_getInfo(void *timeChart, int index) {
+struct PlayTCHCurveSet *x1_TCH_getInfo(void *timeChart, int index) {
     TimeChart *chart;
     int entryIndex;
     TchEntry *entry;

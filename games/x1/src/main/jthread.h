@@ -56,13 +56,13 @@ typedef unsigned int GameLoopStateWords[];
 
 /* The "peer" field-name string both functions below look up, byte-identical
    in the original binary. */
-extern const char jthreadPeerName[]; /* "peer" */
+extern const char x1_jthreadPeerName[]; /* "peer" */
 
 /* The "Class.method" debug format JTHREAD_defaultStage prints, byte-identical
    in the original binary. */
-extern const char jthreadDottedNameFormat[]; /* "%s.%s" */
+extern const char x1_jthreadDottedNameFormat[]; /* "%s.%s" */
 
-extern GameLoopStateWords GameLoopState;
+extern GameLoopStateWords x1_GameLoopState;
 
 /*
  * lookupClassField/loadConstString/JNI_callMethod are the runtime's
@@ -72,6 +72,6 @@ extern GameLoopStateWords GameLoopState;
  * header cannot be included from another TU, so they are declared verbatim
  * again here.
  */
-extern JavaField *lookupClassField(void *class_object, void *name, int flags);
+extern JavaField *x1_lookupClassField(void *class_object, void *name, int flags);
 
 #endif /* SRC_MAIN_JTHREAD_H */

@@ -20,32 +20,32 @@
 #define RG_BGOBJ_BREAK_EFFECT_HEIGHT 2.0f
 
 /* Assertion strings and the source filename passed to the assertion helper. */
-const char bgObjAssertObjNotNil[16] = "pObj != NIL";
+const char x1_bgObjAssertObjNotNil[16] = "pObj != NIL";
 
-const char bgObjSourcePath[24] = "../rg_bgobj.euc.c";
+const char x1_bgObjSourcePath[24] = "../rg_bgobj.euc.c";
 
 static float s_fBgObjBlight = 1.0f;
 
 /* Defined later in this TU. */
 static void _InitRgBgObj(RgBgObj *pObj, RgDispModel *dispModel, RgGeom *geomTray);
 static void _Draw(RgChar *pChar);
-static void _PassTime(RgChar *pChar, float deltaTime);
-static void _Destruct(RgChar *pChar);
+static void x1__PassTime(RgChar *pChar, float deltaTime);
+static void x1__Destruct(RgChar *pChar);
 
-const char bgObjBreakHitEffectName[16] = "eff12.ptcl";
+const char x1_bgObjBreakHitEffectName[16] = "eff12.ptcl";
 
 /* Installs the char methods on a background object, sets its defaults and attaches its geom tray. */
 static void _InitRgBgObj(RgBgObj *pObj, RgDispModel *dispModel, RgGeom *geomTray) {
     if (pObj == 0) {
-        assert_prog(bgObjAssertObjNotNil, bgObjSourcePath, 70);
+        x1_assert_prog(x1_bgObjAssertObjNotNil, x1_bgObjSourcePath, 70);
     }
-    RgCharDispMethod(&pObj->rgChar, _Draw);
-    RgCharPassTimeMethod(&pObj->rgChar, _PassTime);
-    RgCharDestructMethod(&pObj->rgChar, _Destruct);
+    x1_RgCharDispMethod(&pObj->rgChar, _Draw);
+    x1_RgCharPassTimeMethod(&pObj->rgChar, x1__PassTime);
+    x1_RgCharDestructMethod(&pObj->rgChar, x1__Destruct);
     pObj->dispModel = dispModel;
     pObj->geomTray = geomTray;
     if (dispModel != 0) {
-        RgDispModelSetMode(dispModel, RG_DISP_MODEL_MODE_MAPCLIP);
+        x1_RgDispModelSetMode(dispModel, RG_DISP_MODEL_MODE_MAPCLIP);
     }
     pObj->flags = 0;
     pObj->hideState = 0;
@@ -55,42 +55,42 @@ static void _InitRgBgObj(RgBgObj *pObj, RgDispModel *dispModel, RgGeom *geomTray
     pObj->notUseGeomLocal = 0;
     pObj->hardness = -1.0f;
     if (geomTray != 0) {
-        RgGeomSetParent(geomTray, pObj);
+        x1_RgGeomSetParent(geomTray, pObj);
     }
 }
 
-RgBgObj *CreateRgBgObj(RgDispModel *dispModel, RgGeom *geomTray) {
+RgBgObj *x1_CreateRgBgObj(RgDispModel *dispModel, RgGeom *geomTray) {
     RgBgObj *pObj;
 
-    pObj = (RgBgObj *)RgCharAlloc(sizeof(RgBgObj), RG_CHAR_TYPE_BGOBJ);
+    pObj = (RgBgObj *)x1_RgCharAlloc(sizeof(RgBgObj), RG_CHAR_TYPE_BGOBJ);
     if (pObj == 0) {
-        assert_prog(bgObjAssertObjNotNil, bgObjSourcePath, 110);
+        x1_assert_prog(x1_bgObjAssertObjNotNil, x1_bgObjSourcePath, 110);
     }
     _InitRgBgObj(pObj, dispModel, geomTray);
     return pObj;
 }
 
-static void _Destruct(RgChar *pChar) {
+static void x1__Destruct(RgChar *pChar) {
     RgBgObj *pObj = (RgBgObj *)pChar;
 
     if (pObj == 0) {
-        assert_prog(bgObjAssertObjNotNil, bgObjSourcePath, 122);
+        x1_assert_prog(x1_bgObjAssertObjNotNil, x1_bgObjSourcePath, 122);
     }
     if (pObj->dispModel != 0) {
-        DisposeRgDispModel(pObj->dispModel);
+        x1_DisposeRgDispModel(pObj->dispModel);
     }
     if (pObj->geomTray != 0) {
-        RgGeomFree(pObj->geomTray);
+        x1_RgGeomFree(pObj->geomTray);
     }
 }
 
 /* Advances the hide state machine by deltaTime and updates the transparency to match. */
-static void _PassTime(RgChar *pChar, float deltaTime) {
+static void x1__PassTime(RgChar *pChar, float deltaTime) {
     RgBgObj *pObj = (RgBgObj *)pChar;
     unsigned int hideState;
 
     if (pObj == 0) {
-        assert_prog(bgObjAssertObjNotNil, bgObjSourcePath, 136);
+        x1_assert_prog(x1_bgObjAssertObjNotNil, x1_bgObjSourcePath, 136);
     }
     pObj->hideElapsed += deltaTime;
     hideState = pObj->hideState;
@@ -138,39 +138,39 @@ static void _Draw(RgChar *pChar) {
     RgMatrix local;
     float transparent;
 
-    if (InstanceOfRgDebugFlags()->flags[1] != 0) {
+    if (x1_InstanceOfRgDebugFlags()->flags[1] != 0) {
         if (pObj == 0) {
-            assert_prog(bgObjAssertObjNotNil, bgObjSourcePath, 179);
+            x1_assert_prog(x1_bgObjAssertObjNotNil, x1_bgObjSourcePath, 179);
         }
         if (pObj->hideState != RG_BGOBJ_HIDE_HIDDEN) {
             dispModel = pObj->dispModel;
             if (dispModel != 0) {
                 if (pObj->notUseGeomLocal != 0) {
-                    XrgUnitMatrix(local);
+                    x1_XrgUnitMatrix(local);
                 } else {
-                    RgGeomTrayGetLocal(pObj->geomTray, local);
+                    x1_RgGeomTrayGetLocal(pObj->geomTray, local);
                 }
-                RgDispModelSetLocal(dispModel, local);
+                x1_RgDispModelSetLocal(dispModel, local);
                 transparent = pObj->transparent;
                 if (transparent >= 0.0f) {
-                    RgDispModelSetTransparent(dispModel, transparent);
+                    x1_RgDispModelSetTransparent(dispModel, transparent);
                 }
-                RgDispModelDisplay(dispModel);
+                x1_RgDispModelDisplay(dispModel);
             }
         }
     }
 }
 
-void RgBgObjSetLocal(RgBgObj *pObj, RgMatrix local) {
+void x1_RgBgObjSetLocal(RgBgObj *pObj, RgMatrix local) {
     if (pObj == 0) {
-        assert_prog(bgObjAssertObjNotNil, bgObjSourcePath, 205);
+        x1_assert_prog(x1_bgObjAssertObjNotNil, x1_bgObjSourcePath, 205);
     }
-    RgGeomTraySetLocal(pObj->geomTray, local);
+    x1_RgGeomTraySetLocal(pObj->geomTray, local);
 }
 
-void RgBgObjSetHardness(RgBgObj *pObj, float hardness) {
+void x1_RgBgObjSetHardness(RgBgObj *pObj, float hardness) {
     if (pObj == 0) {
-        assert_prog(bgObjAssertObjNotNil, bgObjSourcePath, 215);
+        x1_assert_prog(x1_bgObjAssertObjNotNil, x1_bgObjSourcePath, 215);
     }
     pObj->hardness = hardness;
 }
@@ -179,9 +179,9 @@ void RgBgObjSetHardness(RgBgObj *pObj, float hardness) {
  * Hides the object for duration seconds: it fades out, unless it is already hidden
  * or ignores hiding.
  */
-void RgBgObjSetHide(RgBgObj *pObj, float duration) {
+void x1_RgBgObjSetHide(RgBgObj *pObj, float duration) {
     if (pObj == 0) {
-        assert_prog(bgObjAssertObjNotNil, bgObjSourcePath, 226);
+        x1_assert_prog(x1_bgObjAssertObjNotNil, x1_bgObjSourcePath, 226);
     }
 
     if (!(pObj->flags & RG_BGOBJ_FLAG_IGNORE_HIDE)) {
@@ -202,9 +202,9 @@ void RgBgObjSetHide(RgBgObj *pObj, float duration) {
     }
 }
 
-void RgBgObjIgnoreHide(RgBgObj *pObj, int ignoreHide) {
+void x1_RgBgObjIgnoreHide(RgBgObj *pObj, int ignoreHide) {
     if (pObj == 0) {
-        assert_prog(bgObjAssertObjNotNil, bgObjSourcePath, 254);
+        x1_assert_prog(x1_bgObjAssertObjNotNil, x1_bgObjSourcePath, 254);
     }
 
     if (ignoreHide != 0) {
@@ -214,9 +214,9 @@ void RgBgObjIgnoreHide(RgBgObj *pObj, int ignoreHide) {
     }
 }
 
-void RgBgObjEnableBodyAttack(RgBgObj *pObj, int enableBodyAttack) {
+void x1_RgBgObjEnableBodyAttack(RgBgObj *pObj, int enableBodyAttack) {
     if (pObj == 0) {
-        assert_prog(bgObjAssertObjNotNil, bgObjSourcePath, 263);
+        x1_assert_prog(x1_bgObjAssertObjNotNil, x1_bgObjSourcePath, 263);
     }
 
     if (enableBodyAttack != 0) {
@@ -226,16 +226,16 @@ void RgBgObjEnableBodyAttack(RgBgObj *pObj, int enableBodyAttack) {
     }
 }
 
-void RgBgObjNotUseGeomLocal(RgBgObj *pObj) {
+void x1_RgBgObjNotUseGeomLocal(RgBgObj *pObj) {
     if (pObj == 0) {
-        assert_prog(bgObjAssertObjNotNil, bgObjSourcePath, 272);
+        x1_assert_prog(x1_bgObjAssertObjNotNil, x1_bgObjSourcePath, 272);
     }
     pObj->notUseGeomLocal = 1;
 }
 
-RgDispModel *RgBgObjGetDispModel(RgBgObj *pObj) {
+RgDispModel *x1_RgBgObjGetDispModel(RgBgObj *pObj) {
     if (pObj == 0) {
-        assert_prog(bgObjAssertObjNotNil, bgObjSourcePath, 283);
+        x1_assert_prog(x1_bgObjAssertObjNotNil, x1_bgObjSourcePath, 283);
     }
     return pObj->dispModel;
 }
@@ -244,22 +244,22 @@ RgDispModel *RgBgObjGetDispModel(RgBgObj *pObj) {
  * Applies damage: the object breaks, with a break effect, when the damage exceeds its
  * hardness, and otherwise loses that much hardness. Returns 0 when hardness is unset.
  */
-int RgBgObjTryToBreak(RgBgObj *pObj, float damage) {
+int x1_RgBgObjTryToBreak(RgBgObj *pObj, float damage) {
     RgMatrix local;
 
     if (pObj == 0) {
-        assert_prog(bgObjAssertObjNotNil, bgObjSourcePath, 294);
+        x1_assert_prog(x1_bgObjAssertObjNotNil, x1_bgObjSourcePath, 294);
     }
     if (pObj->hardness < 0.0f) {
         return 0;
     }
     if (pObj->hardness < damage) {
         if (pObj->geomTray != 0) {
-            RgGeomTrayGetLocal(pObj->geomTray, local);
+            x1_RgGeomTrayGetLocal(pObj->geomTray, local);
             local[13] += RG_BGOBJ_BREAK_EFFECT_HEIGHT;
-            CreateRgHitEffectPos(&local[12], bgObjBreakHitEffectName, 0);
+            x1_CreateRgHitEffectPos(&local[12], x1_bgObjBreakHitEffectName, 0);
         }
-        RgCharFree(&pObj->rgChar);
+        x1_RgCharFree(&pObj->rgChar);
     } else {
         pObj->hardness -= damage;
     }
@@ -267,11 +267,11 @@ int RgBgObjTryToBreak(RgBgObj *pObj, float damage) {
 }
 
 /* Breaks the object on a body attack of enough energy, if body attacks are enabled for it. */
-void RgBgObjTryToBodyAttack(RgBgObj *pObj, float energy) {
+void x1_RgBgObjTryToBodyAttack(RgBgObj *pObj, float energy) {
     RgMatrix local;
 
     if (pObj == 0) {
-        assert_prog(bgObjAssertObjNotNil, bgObjSourcePath, 324);
+        x1_assert_prog(x1_bgObjAssertObjNotNil, x1_bgObjSourcePath, 324);
     }
     if (energy < RG_BGOBJ_BODY_ATTACK_MIN_ENERGY) {
         return;
@@ -280,19 +280,19 @@ void RgBgObjTryToBodyAttack(RgBgObj *pObj, float energy) {
         return;
     }
     if (pObj->geomTray != 0) {
-        RgGeomTrayGetLocal(pObj->geomTray, local);
+        x1_RgGeomTrayGetLocal(pObj->geomTray, local);
         local[13] += RG_BGOBJ_BREAK_EFFECT_HEIGHT;
-        CreateRgHitEffectPos(&local[12], bgObjBreakHitEffectName, 0);
+        x1_CreateRgHitEffectPos(&local[12], x1_bgObjBreakHitEffectName, 0);
     }
-    RgCharFree(&pObj->rgChar);
+    x1_RgCharFree(&pObj->rgChar);
 }
 
-float StaticRgBgObjGetBlight(void) {
+float x1_StaticRgBgObjGetBlight(void) {
     return s_fBgObjBlight;
 }
 
 /* Sets the blight level, clamped to the range 0 to 1. */
-void StaticRgBgObjSetBlight(float blight) {
+void x1_StaticRgBgObjSetBlight(float blight) {
     if (blight < 0.0f) {
         blight = 0.0f;
     }

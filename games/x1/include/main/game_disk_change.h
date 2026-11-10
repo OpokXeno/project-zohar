@@ -4,6 +4,6 @@
 #include "shared.h"
 
 /* Functions and data used by other translation units. */
-extern u8 GameDiskChangeT10K;
+extern u8 x1_GameDiskChangeT10K;
 
 #endif /* INCLUDE_MAIN_GAME_DISK_CHANGE_H */

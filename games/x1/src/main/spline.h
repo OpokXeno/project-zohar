@@ -5,6 +5,6 @@
 #include "shared.h"
 #include "main/jni.h"
 
-extern void *xmalloc(int size, int type);
+extern void *x1_xmalloc(int size, int type);
 
 #endif /* SRC_MAIN_SPLINE_H */

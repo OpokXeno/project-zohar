@@ -42,7 +42,7 @@ struct NmlStealthGeometry {
     union NmlStealthUV uv[14];
 };
 
-void nmlFilterSetTexClear(int frameBase);
-void nmlFilterSetTexFillDraw(int frameBase, LayoutStore *model);
+void x1_nmlFilterSetTexClear(int frameBase);
+void x1_nmlFilterSetTexFillDraw(int frameBase, LayoutStore *model);
 
 #endif /* INCLUDE_MAIN_NML_FILTER_SET_H */

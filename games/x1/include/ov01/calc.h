@@ -186,7 +186,7 @@ struct CalcUnitParam {
 };
 
 /* calcUPGet (ov01/tu004, src/ov01/calc.c): the unit's CalcUnitParam block. */
-CalcUnitParam *calcUPGet(BattleUnit *unit);
+CalcUnitParam *x1_calcUPGet(BattleUnit *unit);
 
 /*
  * Bits of CalcUnitParam.flags (+0x1C) that recovered code tests, every one
@@ -300,19 +300,19 @@ enum CalcSpecialModelCharacterId {
  * carrying CalcUnitParam flag 0x40 hands its own currentEp to the linked
  * unit first.
  */
-void calcPara2Org(void);
+void x1_calcPara2Org(void);
 
 /* Functions and data used by other translation units. */
 /* calcStatGet, calcStatReset, calcStatSet and calcHp (ov01/tu004, calc.c). */
-int calcStatGet(BattleUnit *unit, int category, int flag);
-void calcStatReset(BattleUnit *unit, int category, int mask, int useAltMask);
-int calcStatSet(BattleUnit *unit, int category, int mask, int force);
-int calcHp(BattleUnit *unit, int delta);
+int x1_calcStatGet(BattleUnit *unit, int category, int flag);
+void x1_calcStatReset(BattleUnit *unit, int category, int mask, int useAltMask);
+int x1_calcStatSet(BattleUnit *unit, int category, int mask, int force);
+int x1_calcHp(BattleUnit *unit, int delta);
 /* calcAtkChk, calcBc, calcBp, calcBoost and calcUseItem (ov01/tu004, calc.c). */
-short calcAtkChk(BattleUnit *unit, BattleUnit *target, int tecId);
-int calcBc(BattleUnit *unit, int delta);
-int calcBp(BattleUnit *unit, int bp);
-int calcBoost(BattleUnit *unit, int mode);
-int calcUseItem(BattleUnit *user, BattleUnit *target, int itmId);
+short x1_calcAtkChk(BattleUnit *unit, BattleUnit *target, int tecId);
+int x1_calcBc(BattleUnit *unit, int delta);
+int x1_calcBp(BattleUnit *unit, int bp);
+int x1_calcBoost(BattleUnit *unit, int mode);
+int x1_calcUseItem(BattleUnit *user, BattleUnit *target, int itmId);
 
 #endif /* INCLUDE_OV01_CALC_H */

@@ -133,33 +133,33 @@ enum {
 #define VM_REGISTER_COUNT 32
 #define VM_REGISTER_MASK (VM_REGISTER_COUNT - 1)
 
-extern JavaClass *classJava_xeno_Scene;
+extern JavaClass *x1_classJava_xeno_Scene;
 
 /* Proposal: script "Stage" class handle, parallel to the already-shared
  * classJava_xeno_Scene (src/core/main-0025a6d8/private.h). Evidenced by
  * gp-relative access at .sbss+0x4dc7f0 (context.json data_refs). */
-extern JavaClass *classJava_xeno_Stage;
+extern JavaClass *x1_classJava_xeno_Stage;
 
-extern JavaClass *classJava_xeno_Chr;
-extern JavaClass *classJava_xeno_Unit;
-extern JavaClass *classJava_xeno_Enepc;
-extern JavaClass *classJava_xeno_util_Window;
-extern JavaClass *classJava_xeno_Uwamono;
-extern JavaClass *classJava_xeno_util_Vector4f;
-extern JavaClass *classJava_xeno_util_Layout;
-extern JavaClass *classJava_xeno_Effect;
-extern JavaClass *classJava_xeno_Light;
-extern JavaClass *classJava_xeno_util_Menu;
-extern JavaClass *classJava_xeno_util_TCHParams;
-extern JavaClass *classJava_xeno_util_Spline;
-extern JavaClass *classJava_xeno_util_Input;
-extern JavaClass *classJava_xeno_Camera;
-extern JavaClass *classJava_xeno_Movie;
+extern JavaClass *x1_classJava_xeno_Chr;
+extern JavaClass *x1_classJava_xeno_Unit;
+extern JavaClass *x1_classJava_xeno_Enepc;
+extern JavaClass *x1_classJava_xeno_util_Window;
+extern JavaClass *x1_classJava_xeno_Uwamono;
+extern JavaClass *x1_classJava_xeno_util_Vector4f;
+extern JavaClass *x1_classJava_xeno_util_Layout;
+extern JavaClass *x1_classJava_xeno_Effect;
+extern JavaClass *x1_classJava_xeno_Light;
+extern JavaClass *x1_classJava_xeno_util_Menu;
+extern JavaClass *x1_classJava_xeno_util_TCHParams;
+extern JavaClass *x1_classJava_xeno_util_Spline;
+extern JavaClass *x1_classJava_xeno_util_Input;
+extern JavaClass *x1_classJava_xeno_Camera;
+extern JavaClass *x1_classJava_xeno_Movie;
 
-void JNI_popFrame(void);
+void x1_JNI_popFrame(void);
 
 /* Functions and data used by other translation units. */
-int JNI_isInstanceOf(SceneObject object, JavaClass *target_class);
+int x1_JNI_isInstanceOf(SceneObject object, JavaClass *target_class);
 /*
  * Fourth argument is an optional VM-result output pointer.  The original
  * JNI_callMethod preserves incoming a3 (002f0580) and forwards it unchanged
@@ -167,6 +167,6 @@ int JNI_isInstanceOf(SceneObject object, JavaClass *target_class);
  * (002f36a0/002f36a4/002f36ac: lw v1,0(v0); lw v0,64(sp); sw v1,0(v0)).
  * NULL requests no output.  It is not an integer result value.
  */
-void JNI_callMethod(SceneVm *vm, JavaMethod *method, SceneObject *arguments, int *output);
+void x1_JNI_callMethod(SceneVm *vm, JavaMethod *method, SceneObject *arguments, int *output);
 
 #endif /* INCLUDE_MAIN_JNI_H */

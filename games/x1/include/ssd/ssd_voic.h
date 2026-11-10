@@ -111,15 +111,15 @@ struct SsdVoice {
 };
 
 /* Functions and data used by other translation units. */
-void SsdInitVoiceManager(void);
-SsdVoice *SsdGetKeyonVoice(SsdChannel *channel, SsdVoiceRange *range);
-void SsdKeyonVoice(SsdVoice *voice);
-void SsdCutoffUnlinkVoice(SsdVoice *voice);
-void SsdKeyoffVoice(SsdVoice *voice);
-void SsdSetVoiceKeyon(void);
-void SsdSetVoiceKeyoff(void);
-int SsdNoteToPitch(int note);
-void SsdCompellingKeyoff(void);
-void SsdCalcDirectVoiceVolume(short output[2], int volume, int pan);
+void x1_SsdInitVoiceManager(void);
+SsdVoice *x1_SsdGetKeyonVoice(SsdChannel *channel, SsdVoiceRange *range);
+void x1_SsdKeyonVoice(SsdVoice *voice);
+void x1_SsdCutoffUnlinkVoice(SsdVoice *voice);
+void x1_SsdKeyoffVoice(SsdVoice *voice);
+void x1_SsdSetVoiceKeyon(void);
+void x1_SsdSetVoiceKeyoff(void);
+int x1_SsdNoteToPitch(int note);
+void x1_SsdCompellingKeyoff(void);
+void x1_SsdCalcDirectVoiceVolume(short output[2], int volume, int pan);
 
 #endif

@@ -54,14 +54,14 @@ typedef struct XrgParticleDriver {
 } XrgParticleDriver;
 
 /* Functions and data used by other translation units. */
-XrgParticleDriver *InstanceOfXrgParticleDriver(void);
-void DisposeXrgParticleDriver(XrgParticleDriver *driver);
-void XrgParticleDriverSet(XrgParticleDriver *driver, int params0, int params1);
-void XrgParticleDriverPassTimeReq(XrgParticleDriver *driver, XrgParticle *pPoints, int count, float rate);
-void XrgParticleDriverPassTime(XrgParticleDriver *pDrv, float elapsed);
-void XrgParticleDriverDispReq(XrgParticleDriver *driver, XrgParticle *pPoints, int count, struct RgBxxPic *pPic);
-void XrgParticleDriverDisp(XrgParticleDriver *driver);
-XrgParticle *CreateArrayOfXrgParticle(int count);
-void DisposeArrayOfXrgParticle(XrgParticle *array);
+XrgParticleDriver *x1_InstanceOfXrgParticleDriver(void);
+void x1_DisposeXrgParticleDriver(XrgParticleDriver *driver);
+void x1_XrgParticleDriverSet(XrgParticleDriver *driver, int params0, int params1);
+void x1_XrgParticleDriverPassTimeReq(XrgParticleDriver *driver, XrgParticle *pPoints, int count, float rate);
+void x1_XrgParticleDriverPassTime(XrgParticleDriver *pDrv, float elapsed);
+void x1_XrgParticleDriverDispReq(XrgParticleDriver *driver, XrgParticle *pPoints, int count, struct RgBxxPic *pPic);
+void x1_XrgParticleDriverDisp(XrgParticleDriver *driver);
+XrgParticle *x1_CreateArrayOfXrgParticle(int count);
+void x1_DisposeArrayOfXrgParticle(XrgParticle *array);
 
 #endif /* INCLUDE_OV12_XRG_PARTICLE_H */

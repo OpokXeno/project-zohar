@@ -10,94 +10,94 @@
 #include "ov12/rg_heap.h"
 #include "ov12/xrg_rand_int.h"
 
-const char geomPolyAssertDataNotNil[16] = "pData != NIL";
+const char x1_geomPolyAssertDataNotNil[16] = "pData != NIL";
 
-const char geomPolySourcePath[24] = "../rg_geom_poly.euc.c";
+const char x1_geomPolySourcePath[24] = "../rg_geom_poly.euc.c";
 
-const char geomPolyAssertPolyNotNil[16] = "pPoly != NIL";
+const char x1_geomPolyAssertPolyNotNil[16] = "pPoly != NIL";
 
-const char geomPolyAssertCollisionArgumentsNotNil[56] = "pPoly != NIL && pOrgArg != NIL && pResult != NIL";
+const char x1_geomPolyAssertCollisionArgumentsNotNil[56] = "pPoly != NIL && pOrgArg != NIL && pResult != NIL";
 
 /* Sets up a poly geometry with no collision data and identity local matrices. */
 static void _InitRgGeomPoly(RgGeom *geom) {
     RgGeomPoly *poly = (RgGeomPoly *)geom;
 
     if (geom == 0) {
-        assert_prog(geomPolyAssertDataNotNil, geomPolySourcePath, 21);
+        x1_assert_prog(x1_geomPolyAssertDataNotNil, x1_geomPolySourcePath, 21);
     }
-    RgGeomInit(geom);
-    RgGeomSetType(geom, RG_GEOM_TYPE_POLY);
+    x1_RgGeomInit(geom);
+    x1_RgGeomSetType(geom, RG_GEOM_TYPE_POLY);
     poly->coliData = 0;
-    XrgUnitMatrix(poly->local);
-    XrgUnitMatrix(poly->inverseLocal);
+    x1_XrgUnitMatrix(poly->local);
+    x1_XrgUnitMatrix(poly->inverseLocal);
 }
 
 /*
  * Allocates and initializes a poly geometry. The failed-allocation assert uses the
  * "pData != NIL" text, not the "pPoly != NIL" text the other checks here use.
  */
-RgGeom *CreateRgGeomPoly(void) {
+RgGeom *x1_CreateRgGeomPoly(void) {
     RgGeom *geom;
 
-    geom = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgGeomPoly), geomPolySourcePath, 36);
+    geom = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), sizeof(RgGeomPoly), x1_geomPolySourcePath, 36);
     if (geom == 0) {
-        assert_prog(geomPolyAssertDataNotNil, geomPolySourcePath, 37);
+        x1_assert_prog(x1_geomPolyAssertDataNotNil, x1_geomPolySourcePath, 37);
     }
     _InitRgGeomPoly(geom);
     return geom;
 }
 
 /* Initializes an existing poly geometry. */
-void InitRgGeomPoly(RgGeom *geom) {
+void x1_InitRgGeomPoly(RgGeom *geom) {
     if (geom == 0) {
-        assert_prog(geomPolyAssertPolyNotNil, geomPolySourcePath, 44);
+        x1_assert_prog(x1_geomPolyAssertPolyNotNil, x1_geomPolySourcePath, 44);
     }
     _InitRgGeomPoly(geom);
 }
 
-void RgGeomPolySetColiData(RgGeom *geom, RgColiData *coliData) {
+void x1_RgGeomPolySetColiData(RgGeom *geom, RgColiData *coliData) {
     if (geom == 0) {
-        assert_prog(geomPolyAssertPolyNotNil, geomPolySourcePath, 55);
+        x1_assert_prog(x1_geomPolyAssertPolyNotNil, x1_geomPolySourcePath, 55);
     }
     ((RgGeomPoly *)geom)->coliData = coliData;
 }
 
 /* Sets the local matrix and its inverse. A null geometry is ignored. */
-void RgGeomPolySetLocal(RgGeom *geom, const RgMatrix local) {
+void x1_RgGeomPolySetLocal(RgGeom *geom, const RgMatrix local) {
     RgGeomPoly *poly = (RgGeomPoly *)geom;
 
     if (geom != 0) {
-        XrgCopyMatrix(poly->local, local);
-        XrgInvMatrix(poly->inverseLocal, local);
+        x1_XrgCopyMatrix(poly->local, local);
+        x1_XrgInvMatrix(poly->inverseLocal, local);
     }
 }
 
-RgColiData *RgGeomPolyGetData(const RgGeom *geom) {
+RgColiData *x1_RgGeomPolyGetData(const RgGeom *geom) {
     if (geom == 0) {
-        assert_prog(geomPolyAssertPolyNotNil, geomPolySourcePath, 77);
+        x1_assert_prog(x1_geomPolyAssertPolyNotNil, x1_geomPolySourcePath, 77);
     }
     return ((const RgGeomPoly *)geom)->coliData;
 }
 
 /* Copies the local matrix to destination, or the identity when geom is null. */
-void RgGeomPolyGetLocal(const RgGeom *geom, RgMatrix destination) {
+void x1_RgGeomPolyGetLocal(const RgGeom *geom, RgMatrix destination) {
     const RgGeomPoly *poly = (const RgGeomPoly *)geom;
 
     if (geom != 0) {
-        XrgCopyMatrix(destination, poly->local);
+        x1_XrgCopyMatrix(destination, poly->local);
     } else {
-        XrgUnitMatrix(destination);
+        x1_XrgUnitMatrix(destination);
     }
 }
 
 /* Copies the inverse local matrix to destination, or the identity when geom is null. */
-void RgGeomPolyGetInvLocal(const RgGeom *geom, RgMatrix destination) {
+void x1_RgGeomPolyGetInvLocal(const RgGeom *geom, RgMatrix destination) {
     const RgGeomPoly *poly = (const RgGeomPoly *)geom;
 
     if (geom != 0) {
-        XrgCopyMatrix(destination, poly->inverseLocal);
+        x1_XrgCopyMatrix(destination, poly->inverseLocal);
     } else {
-        XrgUnitMatrix(destination);
+        x1_XrgUnitMatrix(destination);
     }
 }
 
@@ -106,12 +106,12 @@ void RgGeomPolyGetInvLocal(const RgGeom *geom, RgMatrix destination) {
  * inverseLocal as a point, and on a hit the correction vector is moved back out
  * with the local matrix as a direction.
  */
-int RgGeomPolyCheckBall(RgGeom *pPoly, RgColiBall *pOrgArg, RgColiBallResult *pResult) {
+int x1_RgGeomPolyCheckBall(RgGeom *pPoly, RgColiBall *pOrgArg, RgColiBallResult *pResult) {
     RgGeomPoly *poly = (RgGeomPoly *)pPoly;
     RgColiBall ball;
 
     if (pPoly == 0 || pOrgArg == 0 || pResult == 0) {
-        assert_prog(geomPolyAssertCollisionArgumentsNotNil, geomPolySourcePath, 108);
+        x1_assert_prog(x1_geomPolyAssertCollisionArgumentsNotNil, x1_geomPolySourcePath, 108);
     }
 
     if (poly->coliData == 0) {
@@ -119,15 +119,15 @@ int RgGeomPolyCheckBall(RgGeom *pPoly, RgColiBall *pOrgArg, RgColiBallResult *pR
     }
 
     pOrgArg->m_center[3] = 1.0f;
-    XrgApplyVector(ball.m_center, poly->inverseLocal, pOrgArg->m_center);
+    x1_XrgApplyVector(ball.m_center, poly->inverseLocal, pOrgArg->m_center);
     ball.m_radius = pOrgArg->m_radius;
 
-    if (RgColiDataVsBall(poly->coliData, &ball, pResult) == 0) {
+    if (x1_RgColiDataVsBall(poly->coliData, &ball, pResult) == 0) {
         return 0;
     }
 
     pResult->m_correction[3] = 0.0f;
-    XrgApplyVector(pResult->m_correction, poly->local, pResult->m_correction);
+    x1_XrgApplyVector(pResult->m_correction, poly->local, pResult->m_correction);
     return 1;
 }
 
@@ -136,12 +136,12 @@ int RgGeomPolyCheckBall(RgGeom *pPoly, RgColiBall *pOrgArg, RgColiBallResult *pR
  * space with inverseLocal, and on a hit the hit plane is moved back out with the
  * local matrix.
  */
-int RgGeomPolyCheckRay(RgGeom *pPoly, RgColiSegment *pOrgArg, RgColiSegmentHit *pResult) {
+int x1_RgGeomPolyCheckRay(RgGeom *pPoly, RgColiSegment *pOrgArg, RgColiSegmentHit *pResult) {
     RgGeomPoly *poly = (RgGeomPoly *)pPoly;
     RgColiSegment ray;
 
     if (pPoly == 0 || pOrgArg == 0 || pResult == 0) {
-        assert_prog(geomPolyAssertCollisionArgumentsNotNil, geomPolySourcePath, 134);
+        x1_assert_prog(x1_geomPolyAssertCollisionArgumentsNotNil, x1_geomPolySourcePath, 134);
     }
 
     if (poly->coliData == 0) {
@@ -179,7 +179,7 @@ int RgGeomPolyCheckRay(RgGeom *pPoly, RgColiSegment *pOrgArg, RgColiSegmentHit *
                          : "memory");
 
     /* Tests the local segment against the collision data. */
-    if (RgColiDataVsRay(poly->coliData, &ray, pResult) == 0) {
+    if (x1_RgColiDataVsRay(poly->coliData, &ray, pResult) == 0) {
         return 0;
     }
 

@@ -34,18 +34,18 @@ typedef struct MenuNativeQueryView {
     unsigned char *textEnd; /* +0x154 */
 } MenuNativeQueryView;
 
-extern TSliderPadData PadData;
+extern TSliderPadData x1_PadData;
 
-extern void MSG_print2(TComponent *window, const char *text, int length);
+extern void x1_MSG_print2(TComponent *window, const char *text, int length);
 extern unsigned int strlen(const char *string);
-void *createItemGetWin(const char *text);
-extern void TWIN_init2(void *window);
-extern void STRING_h2zEUC(void *dst, const unsigned char *src);
-extern void xglFontPrintf(int x, int y, unsigned int color, void *arg);
-void TWIN_initCF(void *window);
-void TWIN_initScene(TComponent *window);
-void TSLIDER_drawDefault(TComponent *window);
-extern void TMENU_addItem(MenuNativeQueryView *menu, const char *text);
-void TMENU_addQuery2(MenuNativeQueryView *menu, char **texts, int count);
+void *x1_createItemGetWin(const char *text);
+extern void x1_TWIN_init2(void *window);
+extern void x1_STRING_h2zEUC(void *dst, const unsigned char *src);
+extern void x1_xglFontPrintf(int x, int y, unsigned int color, void *arg);
+void x1_TWIN_initCF(void *window);
+void x1_TWIN_initScene(TComponent *window);
+void x1_TSLIDER_drawDefault(TComponent *window);
+extern void x1_TMENU_addItem(MenuNativeQueryView *menu, const char *text);
+void x1_TMENU_addQuery2(MenuNativeQueryView *menu, char **texts, int count);
 
 #endif /* SRC_MAIN_TSLIDER_CREATE_H */

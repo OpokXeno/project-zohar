@@ -24,9 +24,9 @@
 #include "main/xgl_studio.h"
 #include "main/xgl_thread.h"
 
-#define ENDOU_CLEAR_ENV (&ClearEnv)
+#define ENDOU_CLEAR_ENV (&x1_ClearEnv)
 #define NULL ((void *)0)
-#define ENDOU_MODEL_PAD ((EndouModelPadState *)&PadData)
+#define ENDOU_MODEL_PAD ((EndouModelPadState *)&x1_PadData)
 
 /* Held SELECT in the low half and pressed START in the high half of the pad
  * snapshot (PadData +0x28) leave a test screen. The three spellings are the
@@ -146,7 +146,7 @@ typedef struct EndouBattleAnalysisParams {
     int ether_points;
     int skill_points;
     int experience;
-    long money;
+    x1_s64 money;
     unsigned short common_drop;
     unsigned short rare_drop;
 } EndouBattleAnalysisParams;
@@ -484,231 +484,231 @@ typedef struct TexturTestDrawEnvironment {
     u8 unmodeled_58[0x68];
 } TexturTestDrawEnvironment;
 
-extern const char attackerHeadingLabel[];
-extern const char attackerControlsLabel[];
+extern const char x1_attackerHeadingLabel[];
+extern const char x1_attackerControlsLabel[];
 static const char *text02_85[];
-extern const char partyDebugTitleLabel[];
-extern const char partyDebugToggleLabel[];
+extern const char x1_partyDebugTitleLabel[];
+extern const char x1_partyDebugToggleLabel[];
 static const char *tag_16[];
 static const char *msg_19[];
-extern const char battleWindowTestLabel[];
-extern const char condorPasaName[];
-extern const char battleWindowTitleText[];
-extern const char padRepeatFormat[];
-extern PadDataButtonView PadData;
+extern const char x1_battleWindowTestLabel[];
+extern const char x1_condorPasaName[];
+extern const char x1_battleWindowTitleText[];
+extern const char x1_padRepeatFormat[];
+extern PadDataButtonView x1_PadData;
 
-extern BgTestRenderState sRender;
-extern EndouClearEnvironment ClearEnv;
-extern const char settlementScreenTestLabel[];
-extern const char textTestSquareLabel[];
-extern const char messageTestCrossLabel[];
-extern const char miscTestCircleLabel[];
-extern const char modelTestL1Label[];
-extern const char loadTestL2Label[];
-extern const char textureTestR1Label[];
-extern const char jpegTestR2Label[];
-extern const char battleWindowTestUpLabel[];
-extern const char saveTestDownLabel[];
-extern const char modelTestRightLabel[];
-extern const char shopTestLeftLabel[];
-extern const char GameEndouTestTitleText[];
-extern const char eMessageTestLabel[];
-extern const char reLoadTestFloorPath[];
-extern const char reLoadTestLabel[];
-extern const char kanjiTestText[];
-extern const char textTestLabel[];
-extern const char umnMailDispTestLabel[];
-extern const char jpegTestLabel[];
-extern const char takeAgwsHeadingLabel[];
-extern const char takeAgwsControlsLabel[];
-extern const char lockPartyHeadingLabel[];
-extern const char toggleControlsLabel[];
-extern const char outFriendHeadingLabel[];
-extern const char friendHeadingLabel[];
-extern const char friendControlsLabel[];
-extern const char menuCursorText[];
+extern BgTestRenderState x1_sRender;
+extern EndouClearEnvironment x1_ClearEnv;
+extern const char x1_settlementScreenTestLabel[];
+extern const char x1_textTestSquareLabel[];
+extern const char x1_messageTestCrossLabel[];
+extern const char x1_miscTestCircleLabel[];
+extern const char x1_modelTestL1Label[];
+extern const char x1_loadTestL2Label[];
+extern const char x1_textureTestR1Label[];
+extern const char x1_jpegTestR2Label[];
+extern const char x1_battleWindowTestUpLabel[];
+extern const char x1_saveTestDownLabel[];
+extern const char x1_modelTestRightLabel[];
+extern const char x1_shopTestLeftLabel[];
+extern const char x1_GameEndouTestTitleText[];
+extern const char x1_eMessageTestLabel[];
+extern const char x1_reLoadTestFloorPath[];
+extern const char x1_reLoadTestLabel[];
+extern const char x1_kanjiTestText[];
+extern const char x1_textTestLabel[];
+extern const char x1_umnMailDispTestLabel[];
+extern const char x1_jpegTestLabel[];
+extern const char x1_takeAgwsHeadingLabel[];
+extern const char x1_takeAgwsControlsLabel[];
+extern const char x1_lockPartyHeadingLabel[];
+extern const char x1_toggleControlsLabel[];
+extern const char x1_outFriendHeadingLabel[];
+extern const char x1_friendHeadingLabel[];
+extern const char x1_friendControlsLabel[];
+extern const char x1_menuCursorText[];
 static const char *text00_75[];
 static const char *text00_77[];
 static const char *text00_79[];
 static const char *text00_81[];
-extern const char shopDataPath[];
-extern const char shopTestLabel[];
-extern const char shopNumberChangeLabel[];
-extern const char shopRunQuitLabel[];
-extern const char shopNoFormat[];
-extern char shopHeadingIText[];
-extern const char shopHeadingCwText[];
-extern const char shopHeadingCaText[];
-extern const char shopHeadingCbText[];
-extern const char shopHeadingAwText[];
-extern const char shopHeadingAaText[];
-extern const char shopHeadingAbText[];
-extern const char shopHeadingAfText[];
-extern const char shopHeadingAeText[];
-extern char shopHeadingAText[];
-extern const char shopRowNumberFormat[];
-extern const char fileLoadTestMenuPath[];
-extern const char fileLoadTestLabel[];
-extern void (*xglCdSetCallback(void (*callback)(int, int)))(int, int);
-extern const EndouTestLighting modelTestLighting;
-extern const char modelTestFpkName[152];
-extern const char modelTestMotionName[];
-extern const DoublewordAlignedVector4 modelTestQuadWordTable[4];
-extern const char modelTestLexExtension[8];
-extern const char modelTestXtxExtension[8];
-extern const char modelTestJntExtension[];
-extern unsigned char modelTestColumnAlphaTable[];
-extern unsigned char modelTestRowAlphaTable[];
-extern const char eNumberTestLabel[];
-extern const char umlTestFilePath[];
-extern const char umlTestLabel[];
-extern const char umlTestColorControl[];
-extern const char textureTestNewdMenuPath[];
-extern const char textureTestDataMenuPath[];
-extern const char textureTestLabel[];
-extern const char modelTestHiraganaKatakanaText[16];
-extern const char modelTestKatakanaHiraganaText[16];
-extern const char modelTestHiraganaText[16];
-extern const char modelTestKatakanaText[16];
-extern const char gradeOneTagText[8];
-extern const char temptationMessageText[16];
-extern const char slowMessageText[40];
-extern const char yesText[8];
-extern const char endouTestNoText[8];
-extern const char offText[8];
-extern const char onText[8];
-extern const char absentText[8];
-extern const char presentText[8];
-extern const char a1Text[8];
-extern const char p4Text[8];
-extern const char a2Text[8];
-extern const char p6Text[8];
-extern const char nullText[16];
-extern const char p1Text[8];
-extern const char p3Text[8];
-extern const char p5Text[8];
-extern const char p2Text[8];
-extern const char a3Text[8];
-extern const char number3Text[8];
-extern const char number2Text[8];
-extern const char number1Text[8];
-extern const char characterText[8];
-extern const char positionText[16];
-extern const char grandPrixText[16];
-extern const char arimaKinenText[16];
-extern const char twoYearOldFilliesChampionText[24];
-extern const char hanshinJuvenileFilliesText[16];
-extern const char olderHorsesRoyalRoadText[24];
-extern const char japanCupText[16];
-extern const char autumnMileChampionshipText[24];
-extern const char mileChampionshipText[16];
-extern const char filliesMaresChampionshipText[16];
-extern const char queenElizabethIiCupText[24];
-extern const char olderHorsesCursedTennoShoText[24];
-extern const char tennoShoAutumnText[16];
-extern const char coltsClassicsThirdLegText[24];
-extern const char filliesClassicsThirdLegText[24];
-extern const char autumnSprintChampionshipText[24];
-extern const char sprintersStakesText[24];
-extern const char springGrandPrixText[16];
-extern const char takarazukaKinenText[16];
-extern const char springMileChampionshipText[24];
-extern const char yasudaKinenText[16];
-extern const char coltsClassicsSecondLegText[32];
-extern const char japaneseDerbyText[16];
-extern const char filliesClassicsSecondLegText[32];
-extern const char oaksText[16];
-extern const char foreignBredMilersChampionshipText[32];
-extern const char nhkMileCupText[16];
-extern const char springLongDistanceChampionshipText[24];
-extern const char tennoShoSpringText[16];
-extern const char coltsClassicsFirstLegText[24];
-extern const char filliesClassicsFirstLegText[24];
-extern const char springSprintChampionshipText[24];
-extern const char takamatsunomiyaKinenText[16];
-extern const char dirtChampionshipText[16];
-extern const char februaryStakesText[16];
-extern const char horseNameListText[64];
-extern const char vowelKanaListText[24];
-extern const char winningRaceListText[144];
-extern const char deviceListText[144];
-extern const char shukaShoText[8];
-extern const char satsukiShoText[8];
-extern const char okaShoText[8];
-extern const char kikukaShoText[8];
+extern const char x1_shopDataPath[];
+extern const char x1_shopTestLabel[];
+extern const char x1_shopNumberChangeLabel[];
+extern const char x1_shopRunQuitLabel[];
+extern const char x1_shopNoFormat[];
+extern char x1_shopHeadingIText[];
+extern const char x1_shopHeadingCwText[];
+extern const char x1_shopHeadingCaText[];
+extern const char x1_shopHeadingCbText[];
+extern const char x1_shopHeadingAwText[];
+extern const char x1_shopHeadingAaText[];
+extern const char x1_shopHeadingAbText[];
+extern const char x1_shopHeadingAfText[];
+extern const char x1_shopHeadingAeText[];
+extern char x1_shopHeadingAText[];
+extern const char x1_shopRowNumberFormat[];
+extern const char x1_fileLoadTestMenuPath[];
+extern const char x1_fileLoadTestLabel[];
+extern void (*x1_xglCdSetCallback(void (*callback)(int, int)))(int, int);
+extern const EndouTestLighting x1_modelTestLighting;
+extern const char x1_modelTestFpkName[152];
+extern const char x1_modelTestMotionName[];
+extern const DoublewordAlignedVector4 x1_modelTestQuadWordTable[4];
+extern const char x1_modelTestLexExtension[8];
+extern const char x1_modelTestXtxExtension[8];
+extern const char x1_modelTestJntExtension[];
+extern unsigned char x1_modelTestColumnAlphaTable[];
+extern unsigned char x1_modelTestRowAlphaTable[];
+extern const char x1_eNumberTestLabel[];
+extern const char x1_umlTestFilePath[];
+extern const char x1_umlTestLabel[];
+extern const char x1_umlTestColorControl[];
+extern const char x1_textureTestNewdMenuPath[];
+extern const char x1_textureTestDataMenuPath[];
+extern const char x1_textureTestLabel[];
+extern const char x1_modelTestHiraganaKatakanaText[16];
+extern const char x1_modelTestKatakanaHiraganaText[16];
+extern const char x1_modelTestHiraganaText[16];
+extern const char x1_modelTestKatakanaText[16];
+extern const char x1_gradeOneTagText[8];
+extern const char x1_temptationMessageText[16];
+extern const char x1_slowMessageText[40];
+extern const char x1_yesText[8];
+extern const char x1_endouTestNoText[8];
+extern const char x1_offText[8];
+extern const char x1_onText[8];
+extern const char x1_absentText[8];
+extern const char x1_presentText[8];
+extern const char x1_a1Text[8];
+extern const char x1_p4Text[8];
+extern const char x1_a2Text[8];
+extern const char x1_p6Text[8];
+extern const char x1_nullText[16];
+extern const char x1_p1Text[8];
+extern const char x1_p3Text[8];
+extern const char x1_p5Text[8];
+extern const char x1_p2Text[8];
+extern const char x1_a3Text[8];
+extern const char x1_number3Text[8];
+extern const char x1_number2Text[8];
+extern const char x1_number1Text[8];
+extern const char x1_characterText[8];
+extern const char x1_positionText[16];
+extern const char x1_grandPrixText[16];
+extern const char x1_arimaKinenText[16];
+extern const char x1_twoYearOldFilliesChampionText[24];
+extern const char x1_hanshinJuvenileFilliesText[16];
+extern const char x1_olderHorsesRoyalRoadText[24];
+extern const char x1_japanCupText[16];
+extern const char x1_autumnMileChampionshipText[24];
+extern const char x1_mileChampionshipText[16];
+extern const char x1_filliesMaresChampionshipText[16];
+extern const char x1_queenElizabethIiCupText[24];
+extern const char x1_olderHorsesCursedTennoShoText[24];
+extern const char x1_tennoShoAutumnText[16];
+extern const char x1_coltsClassicsThirdLegText[24];
+extern const char x1_filliesClassicsThirdLegText[24];
+extern const char x1_autumnSprintChampionshipText[24];
+extern const char x1_sprintersStakesText[24];
+extern const char x1_springGrandPrixText[16];
+extern const char x1_takarazukaKinenText[16];
+extern const char x1_springMileChampionshipText[24];
+extern const char x1_yasudaKinenText[16];
+extern const char x1_coltsClassicsSecondLegText[32];
+extern const char x1_japaneseDerbyText[16];
+extern const char x1_filliesClassicsSecondLegText[32];
+extern const char x1_oaksText[16];
+extern const char x1_foreignBredMilersChampionshipText[32];
+extern const char x1_nhkMileCupText[16];
+extern const char x1_springLongDistanceChampionshipText[24];
+extern const char x1_tennoShoSpringText[16];
+extern const char x1_coltsClassicsFirstLegText[24];
+extern const char x1_filliesClassicsFirstLegText[24];
+extern const char x1_springSprintChampionshipText[24];
+extern const char x1_takamatsunomiyaKinenText[16];
+extern const char x1_dirtChampionshipText[16];
+extern const char x1_februaryStakesText[16];
+extern const char x1_horseNameListText[64];
+extern const char x1_vowelKanaListText[24];
+extern const char x1_winningRaceListText[144];
+extern const char x1_deviceListText[144];
+extern const char x1_shukaShoText[8];
+extern const char x1_satsukiShoText[8];
+extern const char x1_okaShoText[8];
+extern const char x1_kikukaShoText[8];
 
-extern void xglCdLoadOverlay(int overlayId);
-extern void SeisanInit(void);
-extern int SeisanMain(void);
-extern void SeisanDisp(void);
-extern void xglRenderClearFrame(void);
-extern void MenuModelUnitOpen(void *unit, int drawType);
-extern void MenuModelControl(void *unit);
-extern void ACT_init(void);
-extern void MenuModelCreate(void **model, int character_id);
+extern void x1_xglCdLoadOverlay(int overlayId);
+extern void x1_SeisanInit(void);
+extern int x1_SeisanMain(void);
+extern void x1_SeisanDisp(void);
+extern void x1_xglRenderClearFrame(void);
+extern void x1_MenuModelUnitOpen(void *unit, int drawType);
+extern void x1_MenuModelControl(void *unit);
+extern void x1_ACT_init(void);
+extern void x1_MenuModelCreate(void **model, int character_id);
 
-extern void MenuModelExtFuncSet(void *model, void (*callback)(EModelTestState *), int argument);
+extern void x1_MenuModelExtFuncSet(void *model, void (*callback)(EModelTestState *), int argument);
 
 extern void sceVif1PkCloseDirectHLCode(XglPacket *packet);
 extern void sceVif1PkCnt(XglPacket *packet, int count);
 extern void sceVif1PkOpenDirectHLCode(XglPacket *packet, int mode);
 extern void sceVif1PkAddDirectDataN(XglPacket *packet, const void *data, int count);
-void SeisanTest(void);
-void eMessageTest(void);
-void eNumberTest(void);
-void eModelTest(void);
-void TexturTest(void);
-void JpegTest(void);
-void BattleWindowTest(void);
-void ModelTest(void);
-void TextTest(void);
-void ShopTest(void);
-extern int WindowTexLoad(unsigned char *buffer, unsigned int request);
-extern void xglFontDebugHex(int x, int y, int value, int digits);
+void x1_SeisanTest(void);
+void x1_eMessageTest(void);
+void x1_eNumberTest(void);
+void x1_eModelTest(void);
+void x1_TexturTest(void);
+void x1_JpegTest(void);
+void x1_BattleWindowTest(void);
+void x1_ModelTest(void);
+void x1_TextTest(void);
+void x1_ShopTest(void);
+extern int x1_WindowTexLoad(unsigned char *buffer, unsigned int request);
+extern void x1_xglFontDebugHex(int x, int y, int value, int x1_digits);
 
-extern u8 *UmnEventTextInit(u8 *work_end);
-extern int UmnEventTextMake(int mode);
-extern UmnEventTextRecord *UmnEventTextNextGet(int index);
-extern void tyaUmlDispInit(void);
-extern void tyaUmlDispParamReset(TyaUmlDispParamMailView *params, int mode);
-extern void tyaUmlDispMain(TyaUmlDispParamMailView *params);
-extern const char *MenuCharNameGet(int characterId);
-extern void func_A22628(void);
-void GameResourceInit(unsigned int address, int size);
+extern u8 *x1_UmnEventTextInit(u8 *work_end);
+extern int x1_UmnEventTextMake(int mode);
+extern UmnEventTextRecord *x1_UmnEventTextNextGet(int index);
+extern void x1_tyaUmlDispInit(void);
+extern void x1_tyaUmlDispParamReset(TyaUmlDispParamMailView *params, int mode);
+extern void x1_tyaUmlDispMain(TyaUmlDispParamMailView *params);
+extern const char *x1_MenuCharNameGet(int characterId);
+extern void x1_entryFirstInit(void);
+void x1_GameResourceInit(unsigned int address, int size);
 char *strcpy(char *destination, const char *source);
 
-void xglRotTransPersN(void *destination, Matrix4 *matrix, const void *points, int count, int cameraId);
+void x1_xglRotTransPersN(void *destination, Matrix4 *matrix, const void *points, int count, int cameraId);
 
-StudioCamera *xglStudioGetActiveCamera(void);
+StudioCamera *x1_xglStudioGetActiveCamera(void);
 
-void xglLightDirection(void *light, unsigned int index, const Vector4 *direction);
+void x1_xglLightDirection(void *light, unsigned int index, const Vector4 *direction);
 
-void xglLightIntensityAmbient(void *light, const void *intensity);
+void x1_xglLightIntensityAmbient(void *light, const void *intensity);
 
-void xglLightIntensityParallel(void *light, unsigned int index, const void *intensity);
+void x1_xglLightIntensityParallel(void *light, unsigned int index, const void *intensity);
 
-void eLineSet(EndouELineEntry *line, int unused);
-void eLineMain(EndouELineEntry *line);
-void endPrintDirectLine(EndouPrintLinePoint *line);
-void endSpriteSet(void *sprite, int mode);
-void eSpriteMain(ESpriteMainData *sprite);
-void eSpriteSet(ESprite *sprite, int flags);
-void xglStudioGetCamera(StudioCamera **camera_out, int camera_index);
-extern void eBattleWinOpen(EndouBattleWindowParams *params);
-extern int eBattleWinMain(EndouBattleWindowParams *params);
-extern void eBattleWinOpen2(EndouBattleRewardParams *params);
-extern int eBattleWinMain2(void);
-extern void eBattleWinOpen3(EndouBattleAnalysisParams *params);
-extern int eBattleWinMain3(void);
-extern void eBattleWinOpen4(EndouBattleMessageParams *params);
-extern int eBattleWinMain4(void);
-extern void xglRenderClearDepth(void);
+void x1_eLineSet(EndouELineEntry *line, int unused);
+void x1_eLineMain(EndouELineEntry *line);
+void x1_endPrintDirectLine(EndouPrintLinePoint *line);
+void x1_endSpriteSet(void *sprite, int mode);
+void x1_eSpriteMain(ESpriteMainData *sprite);
+void x1_eSpriteSet(ESprite *sprite, int flags);
+void x1_xglStudioGetCamera(StudioCamera **camera_out, int camera_index);
+extern void x1_eBattleWinOpen(EndouBattleWindowParams *params);
+extern int x1_eBattleWinMain(EndouBattleWindowParams *params);
+extern void x1_eBattleWinOpen2(EndouBattleRewardParams *params);
+extern int x1_eBattleWinMain2(void);
+extern void x1_eBattleWinOpen3(EndouBattleAnalysisParams *params);
+extern int x1_eBattleWinMain3(void);
+extern void x1_eBattleWinOpen4(EndouBattleMessageParams *params);
+extern int x1_eBattleWinMain4(void);
+extern void x1_xglRenderClearDepth(void);
 extern void FlushCache(int mode);
 
 /* EUC-JP bytes for the model-test diagnostic with its leading control byte. */
 /* JP: モデルテスト
  * EN: Model test */
-const char eModelTestLabel[16] = "\x0B\xA5\xE2\xA5\xC7\xA5\xEB\xA5\xC6\xA5\xB9\xA5\xC8";
+const char x1_eModelTestLabel[16] = "\x0B\xA5\xE2\xA5\xC7\xA5\xEB\xA5\xC6\xA5\xB9\xA5\xC8";
 
 static const char not_found_format[16] = "%s/NotFound";
 
@@ -744,7 +744,7 @@ static BgTestEnvironment TestEnv_47 = {
     {0x8FF8, 0x8DF8, 0, 0},
 };
 
-u8 *test_data = 0;
+u8 *x1_test_data = 0;
 
 static unsigned int TestEnv_66[32] = {
     0x00008001, 0x208B4000, 0x000000EE, 0x00000000, 0x00000000, 0x00000000, 0x0000003F, 0x00000000,
@@ -820,12 +820,12 @@ static float ang_0[4] = {0.0f, 0.0f, 0.0f, 0.0f};
 
 static float pos_1[4] = {0.0f, 0.0f, 4.0f, 1.0f};
 
-static const char *msg00_14[ENDOU_MODEL_MESSAGE_COUNT] = {modelTestKatakanaText, modelTestHiraganaKatakanaText,
-                                                          modelTestKatakanaHiraganaText, modelTestHiraganaText};
+static const char *msg00_14[ENDOU_MODEL_MESSAGE_COUNT] = {x1_modelTestKatakanaText, x1_modelTestHiraganaKatakanaText,
+                                                          x1_modelTestKatakanaHiraganaText, x1_modelTestHiraganaText};
 
-static const char *tag_16[] = {gradeOneTagText};
+static const char *tag_16[] = {x1_gradeOneTagText};
 
-static const char *msg_19[] = {slowMessageText, temptationMessageText};
+static const char *msg_19[] = {x1_slowMessageText, x1_temptationMessageText};
 
 static char tag_20[17] = "BattleWindowTest";
 
@@ -863,24 +863,24 @@ static u64 eNumberTexEnv_69[12] = {0ULL,
                                    0ULL,
                                    83ULL};
 
-static const char *text00_75[] = {endouTestNoText, yesText};
+static const char *text00_75[] = {x1_endouTestNoText, x1_yesText};
 
-static const char *text00_77[] = {offText, onText};
+static const char *text00_77[] = {x1_offText, x1_onText};
 
-static const char *text00_79[] = {offText, onText};
+static const char *text00_79[] = {x1_offText, x1_onText};
 
-static const char *text00_81[] = {absentText, presentText};
+static const char *text00_81[] = {x1_absentText, x1_presentText};
 
-static const char *text00_83[PARTY_DEBUG_ATTACK_POSITION_COUNT] = {nullText, p1Text, p2Text, p3Text, p4Text,
-                                                                   p5Text,   p6Text, a1Text, a2Text, a3Text};
+static const char *text00_83[PARTY_DEBUG_ATTACK_POSITION_COUNT] = {x1_nullText, x1_p1Text, x1_p2Text, x1_p3Text, x1_p4Text,
+                                                                   x1_p5Text,   x1_p6Text, x1_a1Text, x1_a2Text, x1_a3Text};
 
-static const char *text01_84[PARTY_DEBUG_ATTACK_SLOT_COUNT] = {number1Text, number2Text, number3Text};
+static const char *text01_84[PARTY_DEBUG_ATTACK_SLOT_COUNT] = {x1_number1Text, x1_number2Text, x1_number3Text};
 
-static const char *text02_85[] = {characterText, positionText};
+static const char *text02_85[] = {x1_characterText, x1_positionText};
 
-const char shopRowNumberFormat[8] = "%3d";
+const char x1_shopRowNumberFormat[8] = "%3d";
 
-const char modelTestJntExtension[8] = ".jnt";
+const char x1_modelTestJntExtension[8] = ".jnt";
 
 static f32 pipo_2 = 0.0f;
 
@@ -888,13 +888,13 @@ static s32 time_10 = 0;
 
 static s32 no_13 = 0;
 
-const char gradeOneTagText[8] = "G One";
+const char x1_gradeOneTagText[8] = "G One";
 
-const char battleWindowTitleText[8] = "Test";
+const char x1_battleWindowTitleText[8] = "Test";
 
 static int count_18 = 0;
 
-const char padRepeatFormat[3] = "%d";
+const char x1_padRepeatFormat[3] = "%d";
 
 static u8 time_37 = 0;
 
@@ -906,25 +906,25 @@ static int Select_74 = 0;
 
 /* JP: あり
  * EN: Yes */
-const char yesText[8] = "\244\242\244\352";
+const char x1_yesText[8] = "\244\242\244\352";
 
 /* JP: なし
  * EN: No */
-const char endouTestNoText[8] = "\244\312\244\267";
+const char x1_endouTestNoText[8] = "\244\312\244\267";
 
 /* JP: ＞
  * EN: > */
-const char menuCursorText[4] = "\241\344";
+const char x1_menuCursorText[4] = "\241\344";
 
 static int Select_76 = 0;
 
 /* JP: オン
  * EN: On */
-const char onText[8] = "\245\252\245\363";
+const char x1_onText[8] = "\245\252\245\363";
 
 /* JP: オフ
  * EN: Off */
-const char offText[8] = "\245\252\245\325";
+const char x1_offText[8] = "\245\252\245\325";
 
 static int Select_78 = 0;
 
@@ -932,65 +932,65 @@ static int Select_80 = 0;
 
 /* JP: いる
  * EN: Present */
-const char presentText[8] = "\244\244\244\353";
+const char x1_presentText[8] = "\244\244\244\353";
 
 /* JP: いない
  * EN: Absent */
-const char absentText[8] = "\244\244\244\312\244\244";
+const char x1_absentText[8] = "\244\244\244\312\244\244";
 
 static int Select_82 = 0;
 
 /* JP: Ａ３
  * EN: A3 */
-const char a3Text[8] = "\243\301\243\263";
+const char x1_a3Text[8] = "\243\301\243\263";
 
 /* JP: Ａ２
  * EN: A2 */
-const char a2Text[8] = "\243\301\243\262";
+const char x1_a2Text[8] = "\243\301\243\262";
 
 /* JP: Ａ１
  * EN: A1 */
-const char a1Text[8] = "\243\301\243\261";
+const char x1_a1Text[8] = "\243\301\243\261";
 
 /* JP: Ｐ６
  * EN: P6 */
-const char p6Text[8] = "\243\320\243\266";
+const char x1_p6Text[8] = "\243\320\243\266";
 
 /* JP: Ｐ５
  * EN: P5 */
-const char p5Text[8] = "\243\320\243\265";
+const char x1_p5Text[8] = "\243\320\243\265";
 
 /* JP: Ｐ４
  * EN: P4 */
-const char p4Text[8] = "\243\320\243\264";
+const char x1_p4Text[8] = "\243\320\243\264";
 
 /* JP: Ｐ３
  * EN: P3 */
-const char p3Text[8] = "\243\320\243\263";
+const char x1_p3Text[8] = "\243\320\243\263";
 
 /* JP: Ｐ２
  * EN: P2 */
-const char p2Text[8] = "\243\320\243\262";
+const char x1_p2Text[8] = "\243\320\243\262";
 
 /* JP: Ｐ１
  * EN: P1 */
-const char p1Text[8] = "\243\320\243\261";
+const char x1_p1Text[8] = "\243\320\243\261";
 
 /* JP: ３．
  * EN: 3. */
-const char number3Text[8] = "\243\263\241\245";
+const char x1_number3Text[8] = "\243\263\241\245";
 
 /* JP: ２．
  * EN: 2. */
-const char number2Text[8] = "\243\262\241\245";
+const char x1_number2Text[8] = "\243\262\241\245";
 
 /* JP: １．
  * EN: 1. */
-const char number1Text[8] = "\243\261\241\245";
+const char x1_number1Text[8] = "\243\261\241\245";
 
 /* JP: キャラ
  * EN: Character */
-const char characterText[8] = "\245\255\245\343\245\351";
+const char x1_characterText[8] = "\245\255\245\343\245\351";
 
 static int TopMode_86 = 0;
 
@@ -1023,8 +1023,8 @@ static int x_57;
 
 static int xx_62;
 
-static const char *msg_45[ENDOU_MESSAGE_TEST_COUNT] = {deviceListText, winningRaceListText, vowelKanaListText,
-                                                       horseNameListText, 0};
+static const char *msg_45[ENDOU_MESSAGE_TEST_COUNT] = {x1_deviceListText, x1_winningRaceListText, x1_vowelKanaListText,
+                                                       x1_horseNameListText, 0};
 
 static BgTestEnvironment TestEnv_54 = {.vif_nop = {0U, 0U, 0U},
                                        .vif_directhl_nine_quadwords = 1358954505U,
@@ -1067,21 +1067,21 @@ static unsigned int TestEnv_64[52] = {
     35328U, 16777215U, 0U,     128U,        128U,      128U,       0U,          35840U,      30208U, 16777215U, 0U,
     128U,   128U,      128U,   0U,          35840U,    35328U,     16777215U,   0U};
 
-const char modelTestLexExtension[8] = ".lex";
+const char x1_modelTestLexExtension[8] = ".lex";
 
-const char modelTestXtxExtension[8] = ".xtx";
+const char x1_modelTestXtxExtension[8] = ".xtx";
 
 /* JP: 秋華賞
  * EN: Shuka Sho */
-const char shukaShoText[8] = "\275\251\262\332\276\336";
+const char x1_shukaShoText[8] = "\275\251\262\332\276\336";
 
 /* JP: 皐月賞
  * EN: Satsuki Sho */
-const char satsukiShoText[8] = "\273\251\267\356\276\336";
+const char x1_satsukiShoText[8] = "\273\251\267\356\276\336";
 
 /* JP: 桜花賞
  * EN: Oka Sho */
-const char okaShoText[8] = "\272\371\262\326\276\336";
+const char x1_okaShoText[8] = "\272\371\262\326\276\336";
 
 static int x_50 = 0;
 
@@ -1101,25 +1101,25 @@ static FileLoadState files = {
                                                0,   0,   0,   0,  0,  0,   0,   0,   0,   0,   0,  0}};
 
 static BattleWinCommand data_15[ENDOU_BATTLE_COMMAND_COUNT] = {
-    {februaryStakesText, dirtChampionshipText, 1, 2},
-    {takamatsunomiyaKinenText, springSprintChampionshipText, 1, 3},
-    {okaShoText, filliesClassicsFirstLegText, 1, 4},
-    {satsukiShoText, coltsClassicsFirstLegText, 1, 4},
-    {tennoShoSpringText, springLongDistanceChampionshipText, 1, 4},
-    {nhkMileCupText, foreignBredMilersChampionshipText, 1, 5},
-    {oaksText, filliesClassicsSecondLegText, 0, 5},
-    {japaneseDerbyText, coltsClassicsSecondLegText, 0, 5},
-    {yasudaKinenText, springMileChampionshipText, 0, 5},
-    {takarazukaKinenText, springGrandPrixText, 0, 6},
-    {sprintersStakesText, autumnSprintChampionshipText, 0, 10},
-    {shukaShoText, filliesClassicsThirdLegText, 0, 10},
-    {kikukaShoText, coltsClassicsThirdLegText, 0, 10},
-    {tennoShoAutumnText, olderHorsesCursedTennoShoText, 0, 10},
-    {queenElizabethIiCupText, filliesMaresChampionshipText, 0, 11},
-    {mileChampionshipText, autumnMileChampionshipText, 0, 11},
-    {japanCupText, olderHorsesRoyalRoadText, 0, 11},
-    {hanshinJuvenileFilliesText, twoYearOldFilliesChampionText, 0, 11},
-    {arimaKinenText, grandPrixText, 0, 11},
+    {x1_februaryStakesText, x1_dirtChampionshipText, 1, 2},
+    {x1_takamatsunomiyaKinenText, x1_springSprintChampionshipText, 1, 3},
+    {x1_okaShoText, x1_filliesClassicsFirstLegText, 1, 4},
+    {x1_satsukiShoText, x1_coltsClassicsFirstLegText, 1, 4},
+    {x1_tennoShoSpringText, x1_springLongDistanceChampionshipText, 1, 4},
+    {x1_nhkMileCupText, x1_foreignBredMilersChampionshipText, 1, 5},
+    {x1_oaksText, x1_filliesClassicsSecondLegText, 0, 5},
+    {x1_japaneseDerbyText, x1_coltsClassicsSecondLegText, 0, 5},
+    {x1_yasudaKinenText, x1_springMileChampionshipText, 0, 5},
+    {x1_takarazukaKinenText, x1_springGrandPrixText, 0, 6},
+    {x1_sprintersStakesText, x1_autumnSprintChampionshipText, 0, 10},
+    {x1_shukaShoText, x1_filliesClassicsThirdLegText, 0, 10},
+    {x1_kikukaShoText, x1_coltsClassicsThirdLegText, 0, 10},
+    {x1_tennoShoAutumnText, x1_olderHorsesCursedTennoShoText, 0, 10},
+    {x1_queenElizabethIiCupText, x1_filliesMaresChampionshipText, 0, 11},
+    {x1_mileChampionshipText, x1_autumnMileChampionshipText, 0, 11},
+    {x1_japanCupText, x1_olderHorsesRoyalRoadText, 0, 11},
+    {x1_hanshinJuvenileFilliesText, x1_twoYearOldFilliesChampionText, 0, 11},
+    {x1_arimaKinenText, x1_grandPrixText, 0, 11},
     {0, 0, 0, 0}};
 
 /* JP: あ あああ / い　い  ボタン  いいい  いいいいい /  赤赤赤赤赤赤赤赤赤赤赤 青青青青青青青青青青青 う / えええ ┐┐
@@ -1212,34 +1212,34 @@ static u64 TestEnv_70[20] = {
     0x0000000040000000ULL, 0x0000100000002000ULL, 0x0000000000000000ULL, 0x00008DF800008FF8ULL, 0x0000000040000000ULL};
 
 /* Text: {reset}I */
-char shopHeadingIText[8] = "\013I ";
+char x1_shopHeadingIText[8] = "\013I ";
 
 /* Text: {reset}CW */
-const char shopHeadingCwText[8] = "\013CW\000\000\000\000";
+const char x1_shopHeadingCwText[8] = "\013CW\000\000\000\000";
 
 /* Text: {reset}CA */
-const char shopHeadingCaText[8] = "\013CA\000\000\000\000";
+const char x1_shopHeadingCaText[8] = "\013CA\000\000\000\000";
 
 /* Text: {reset}CB */
-const char shopHeadingCbText[8] = "\013CB\000\000\000\000";
+const char x1_shopHeadingCbText[8] = "\013CB\000\000\000\000";
 
 /* Text: {reset}AW */
-const char shopHeadingAwText[8] = "\013AW\000\000\000\000";
+const char x1_shopHeadingAwText[8] = "\013AW\000\000\000\000";
 
 /* Text: {reset}AA */
-const char shopHeadingAaText[8] = "\013AA\000\000\000\000";
+const char x1_shopHeadingAaText[8] = "\013AA\000\000\000\000";
 
 /* Text: {reset}AB */
-const char shopHeadingAbText[8] = "\013AB\000\000\000\000";
+const char x1_shopHeadingAbText[8] = "\013AB\000\000\000\000";
 
 /* Text: {reset}AF */
-const char shopHeadingAfText[8] = "\013AF\000\000\000\000";
+const char x1_shopHeadingAfText[8] = "\013AF\000\000\000\000";
 
 /* Text: {reset}AE */
-const char shopHeadingAeText[8] = "\013AE\000\000\000\000";
+const char x1_shopHeadingAeText[8] = "\013AE\000\000\000\000";
 
 /* Text: {reset}A */
-char shopHeadingAText[8] = "\013A ";
+char x1_shopHeadingAText[8] = "\013A ";
 
 static char fname_67[64];
 
@@ -1304,7 +1304,7 @@ static unsigned char *buffer_72;
 static char mm_73[352];
 
 static inline void endouShopHeading(int y, const char *format, int shop_number) {
-    xglFontDebugPrintf(0, y, format, shop_number);
+    x1_xglFontDebugPrintf(0, y, format, shop_number);
 }
 
 static inline void endModelCameraPosition(StudioCamera *camera, float x, float y, float z) {
@@ -1318,98 +1318,98 @@ static inline void endModelCameraPosition(StudioCamera *camera, float x, float y
  * then the three parallel lights.
  */
 static __inline__ void EndouApplyModelLighting(StudioLight **light_slot, EndouTestLighting profile) {
-    xglStudioGetLight(light_slot);
-    xglLightIntensityAmbient(*light_slot, &profile.ambient);
-    xglLightIntensityParallel(*light_slot, 0, &profile.parallel_intensity[0]);
-    xglLightDirection(*light_slot, 0, &profile.direction[0]);
-    xglLightIntensityParallel(*light_slot, 1, &profile.parallel_intensity[1]);
-    xglLightDirection(*light_slot, 1, &profile.direction[1]);
-    xglLightIntensityParallel(*light_slot, 2, &profile.parallel_intensity[2]);
-    xglLightDirection(*light_slot, 2, &profile.direction[2]);
+    x1_xglStudioGetLight(light_slot);
+    x1_xglLightIntensityAmbient(*light_slot, &profile.ambient);
+    x1_xglLightIntensityParallel(*light_slot, 0, &profile.parallel_intensity[0]);
+    x1_xglLightDirection(*light_slot, 0, &profile.direction[0]);
+    x1_xglLightIntensityParallel(*light_slot, 1, &profile.parallel_intensity[1]);
+    x1_xglLightDirection(*light_slot, 1, &profile.direction[1]);
+    x1_xglLightIntensityParallel(*light_slot, 2, &profile.parallel_intensity[2]);
+    x1_xglLightDirection(*light_slot, 2, &profile.direction[2]);
 }
 
 /*
  * Test menu loop: shows the test list and runs the test whose pad button is
  * pressed, until the exit chord is held.
  */
-void EndouTest(void) {
+void x1_EndouTest(void) {
     /* Set the clear color used by each frame. */
     ENDOU_CLEAR_ENV->color_r = 0;
     ENDOU_CLEAR_ENV->color_g = 0x40;
     ENDOU_CLEAR_ENV->color_b = 0;
     ENDOU_CLEAR_ENV->color_a = 0;
 
-    PadData.buttons.input.pressed = 0;
-    endPrintInit();
+    x1_PadData.buttons.input.pressed = 0;
+    x1_endPrintInit();
 
     for (;;) {
-        xglRenderClearFrame();
-        if ((PadData.buttons.button_state & ENDOU_EXIT_CHORD_ULL) == ENDOU_EXIT_CHORD_ULL) {
+        x1_xglRenderClearFrame();
+        if ((x1_PadData.buttons.button_state & ENDOU_EXIT_CHORD_ULL) == ENDOU_EXIT_CHORD_ULL) {
             break;
         }
 
-        xglFontDebugPrintf(0, 0, GameEndouTestTitleText);
-        xglFontDebugPrintf(0, 0x10, settlementScreenTestLabel);
-        if ((PadData.buttons.input.pressed & PAD_TRIANGLE) != 0) {
-            SeisanTest();
+        x1_xglFontDebugPrintf(0, 0, x1_GameEndouTestTitleText);
+        x1_xglFontDebugPrintf(0, 0x10, x1_settlementScreenTestLabel);
+        if ((x1_PadData.buttons.input.pressed & PAD_TRIANGLE) != 0) {
+            x1_SeisanTest();
         }
 
-        xglFontDebugPrintf(0, 0x20, textTestSquareLabel);
-        if ((PadData.buttons.input.held & PAD_SQUARE) != 0) {
-            TextTest();
+        x1_xglFontDebugPrintf(0, 0x20, x1_textTestSquareLabel);
+        if ((x1_PadData.buttons.input.held & PAD_SQUARE) != 0) {
+            x1_TextTest();
         }
 
-        xglFontDebugPrintf(0, 0x30, messageTestCrossLabel);
-        if ((PadData.buttons.input.pressed & PAD_CROSS) != 0) {
-            eMessageTest();
+        x1_xglFontDebugPrintf(0, 0x30, x1_messageTestCrossLabel);
+        if ((x1_PadData.buttons.input.pressed & PAD_CROSS) != 0) {
+            x1_eMessageTest();
         }
 
-        xglFontDebugPrintf(0, 0x40, miscTestCircleLabel);
-        if ((PadData.buttons.input.pressed & PAD_CIRCLE) != 0) {
-            eNumberTest();
+        x1_xglFontDebugPrintf(0, 0x40, x1_miscTestCircleLabel);
+        if ((x1_PadData.buttons.input.pressed & PAD_CIRCLE) != 0) {
+            x1_eNumberTest();
         }
 
-        xglFontDebugPrintf(0, 0x50, modelTestL1Label);
-        if ((PadData.buttons.input.pressed & PAD_L1) != 0) {
-            eModelTest();
+        x1_xglFontDebugPrintf(0, 0x50, x1_modelTestL1Label);
+        if ((x1_PadData.buttons.input.pressed & PAD_L1) != 0) {
+            x1_eModelTest();
         }
 
-        xglFontDebugPrintf(0, 0x60, loadTestL2Label);
-        if ((PadData.buttons.input.pressed & PAD_L2) != 0) {
-            MenuFileMain(1);
+        x1_xglFontDebugPrintf(0, 0x60, x1_loadTestL2Label);
+        if ((x1_PadData.buttons.input.pressed & PAD_L2) != 0) {
+            x1_MenuFileMain(1);
         }
 
-        xglFontDebugPrintf(0, 0x70, textureTestR1Label);
-        if ((PadData.buttons.input.pressed & PAD_R1) != 0) {
-            TexturTest();
+        x1_xglFontDebugPrintf(0, 0x70, x1_textureTestR1Label);
+        if ((x1_PadData.buttons.input.pressed & PAD_R1) != 0) {
+            x1_TexturTest();
         }
 
-        xglFontDebugPrintf(0, 0x80, jpegTestR2Label);
-        if ((PadData.buttons.input.pressed & PAD_R2) != 0) {
-            JpegTest();
+        x1_xglFontDebugPrintf(0, 0x80, x1_jpegTestR2Label);
+        if ((x1_PadData.buttons.input.pressed & PAD_R2) != 0) {
+            x1_JpegTest();
         }
 
-        xglFontDebugPrintf(0, 0x90, battleWindowTestUpLabel);
-        if ((PadData.buttons.input.pressed & PAD_UP) != 0) {
-            BattleWindowTest();
+        x1_xglFontDebugPrintf(0, 0x90, x1_battleWindowTestUpLabel);
+        if ((x1_PadData.buttons.input.pressed & PAD_UP) != 0) {
+            x1_BattleWindowTest();
         }
 
-        xglFontDebugPrintf(0, 0xa0, saveTestDownLabel);
-        if ((PadData.buttons.input.pressed & PAD_DOWN) != 0) {
-            MenuFileMain(0);
+        x1_xglFontDebugPrintf(0, 0xa0, x1_saveTestDownLabel);
+        if ((x1_PadData.buttons.input.pressed & PAD_DOWN) != 0) {
+            x1_MenuFileMain(0);
         }
 
-        xglFontDebugPrintf(0, 0xb0, modelTestRightLabel);
-        if ((PadData.buttons.input.pressed & PAD_RIGHT) != 0) {
-            ModelTest();
+        x1_xglFontDebugPrintf(0, 0xb0, x1_modelTestRightLabel);
+        if ((x1_PadData.buttons.input.pressed & PAD_RIGHT) != 0) {
+            x1_ModelTest();
         }
 
-        xglFontDebugPrintf(0, 0xc0, shopTestLeftLabel);
-        if ((PadData.buttons.input.pressed & PAD_LEFT) != 0) {
-            ShopTest();
+        x1_xglFontDebugPrintf(0, 0xc0, x1_shopTestLeftLabel);
+        if ((x1_PadData.buttons.input.pressed & PAD_LEFT) != 0) {
+            x1_ShopTest();
         }
 
-        xglSleep();
+        x1_xglSleep();
     }
 }
 
@@ -1417,42 +1417,42 @@ void EndouTest(void) {
  * Loads the event text overlay and shows its messages in a message window,
  * advancing pages with R1, until the exit chord is held.
  */
-void TextTest(void) {
+void x1_TextTest(void) {
     EMessageParam message;
     UmnEventTextRecord *record;
 
-    xglCdLoadOverlay(2);
-    xglRenderClearFrame();
-    WorkEnd = UmnEventTextInit(WorkEnd);
-    UmnEventTextMake(1);
-    endPrintInit();
+    x1_xglCdLoadOverlay(2);
+    x1_xglRenderClearFrame();
+    x1_WorkEnd = x1_UmnEventTextInit(x1_WorkEnd);
+    x1_UmnEventTextMake(1);
+    x1_endPrintInit();
 
-    record = UmnEventTextNextGet(0);
+    record = x1_UmnEventTextNextGet(0);
     if (record == 0) {
         return;
     }
 
-    eMessageSet(&message, record->message_text);
+    x1_eMessageSet(&message, record->message_text);
     message.x = 0x40;
     message.y = 0x40;
     message.draw_parameter = 0x00fffff0;
     message.page_available = 2;
-    eMessageModeChange(&message, E_MODE_OPEN_START);
+    x1_eMessageModeChange(&message, E_MODE_OPEN_START);
 
-    while (xglFontDebugPrintf(0, 0x10, textTestLabel),
-           (PadData.buttons.button_state & ENDOU_EXIT_CHORD_U) != ENDOU_EXIT_CHORD_U) {
-        eMessageMain(&message);
-        if ((PadData.buttons.input.pressed & PAD_R1) != 0 && eMessageNextPage(&message, 0) == 0) {
-            record = UmnEventTextNextGet(1);
+    while (x1_xglFontDebugPrintf(0, 0x10, x1_textTestLabel),
+           (x1_PadData.buttons.button_state & ENDOU_EXIT_CHORD_U) != ENDOU_EXIT_CHORD_U) {
+        x1_eMessageMain(&message);
+        if ((x1_PadData.buttons.input.pressed & PAD_R1) != 0 && x1_eMessageNextPage(&message, 0) == 0) {
+            record = x1_UmnEventTextNextGet(1);
             if (record == 0) {
                 return;
             }
-            eMessageTextChange(&message, record->message_text);
-            eMessageModeChange(&message, E_MODE_OPEN_START);
+            x1_eMessageTextChange(&message, record->message_text);
+            x1_eMessageModeChange(&message, E_MODE_OPEN_START);
         }
 
-        endPrintExtFunc(0, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_FLUSH, 0);
-        xglSleep();
+        x1_endPrintExtFunc(0, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_FLUSH, 0);
+        x1_xglSleep();
     }
 }
 
@@ -1460,7 +1460,7 @@ void TextTest(void) {
  * Shop debug test: shows the shop records for the selected shop and runs
  * MenuShopMain on it. Exits on Cross or the exit chord.
  */
-void ShopTest(void) {
+void x1_ShopTest(void) {
     unsigned int ab_column_offset;
     typedef struct ShopFile {
         u16 records[ENDOU_SHOP_COUNT][ENDOU_SHOP_RECORD_WORDS];
@@ -1471,29 +1471,29 @@ void ShopTest(void) {
     ShopFile *shop_file;
     unsigned short pressed;
 
-    xglCdLoadOverlay(1);
-    func_A22628();
-    ACT_init();
+    x1_xglCdLoadOverlay(1);
+    X1_OVERLAY_CALL(1, x1_entryFirstInit)();
+    x1_ACT_init();
 
-    shop_file = (ShopFile *)(((u32)WorkEnd + 0x7fU) & 0xffffff80U);
-    WorkEnd = (u8 *)shop_file + xglCdReadFile(shopDataPath, shop_file, 0, 1);
-    PartyFriendOn(3);
-    PartyFriendOn(2);
+    shop_file = (ShopFile *)(((u32)x1_WorkEnd + 0x7fU) & 0xffffff80U);
+    x1_WorkEnd = (u8 *)shop_file + x1_xglCdReadFile(x1_shopDataPath, shop_file, 0, 1);
+    x1_PartyFriendOn(3);
+    x1_PartyFriendOn(2);
     menu_open = 0;
-    PartyFriendOn(7);
-    PartyTakeAgwsOn(PARTY_DEBUG_AGWS_FIRST_ID);
-    PartyTakeAgwsOn(0x18);
-    if ((PadData.buttons.input.held & PAD_SELECT) != 0)
-        dataMoneyBoxInc(ENDOU_SHOP_TEST_MONEY_SMALL);
+    x1_PartyFriendOn(7);
+    x1_PartyTakeAgwsOn(PARTY_DEBUG_AGWS_FIRST_ID);
+    x1_PartyTakeAgwsOn(0x18);
+    if ((x1_PadData.buttons.input.held & PAD_SELECT) != 0)
+        x1_dataMoneyBoxInc(ENDOU_SHOP_TEST_MONEY_SMALL);
     else
-        dataMoneyBoxInc(ENDOU_SHOP_TEST_MONEY_LARGE);
-    xglRenderClearFrame();
+        x1_dataMoneyBoxInc(ENDOU_SHOP_TEST_MONEY_LARGE);
+    x1_xglRenderClearFrame();
 
     for (;;) {
-        xglFontDebugPrintf(0, 0x10, shopTestLabel);
-        if ((PadData.buttons.button_state & ENDOU_EXIT_CHORD_U) == ENDOU_EXIT_CHORD_U)
+        x1_xglFontDebugPrintf(0, 0x10, x1_shopTestLabel);
+        if ((x1_PadData.buttons.button_state & ENDOU_EXIT_CHORD_U) == ENDOU_EXIT_CHORD_U)
             break;
-        pressed = PadData.buttons.input.pressed;
+        pressed = x1_PadData.buttons.input.pressed;
         if ((pressed & PAD_CROSS) != 0)
             break;
 
@@ -1509,31 +1509,31 @@ void ShopTest(void) {
             const u16 *neighbor_values;
             const u16 *extra_values;
 
-            repeated = PadData.buttons.input.repeat;
+            repeated = x1_PadData.buttons.input.repeat;
             if ((repeated & PAD_UP) != 0)
                 menu_selection = menu_selection == 1 ? ENDOU_SHOP_COUNT : menu_selection - 1;
             if ((repeated & PAD_DOWN) != 0)
                 menu_selection = menu_selection == ENDOU_SHOP_COUNT ? 1 : menu_selection + 1;
             if ((pressed & PAD_CIRCLE) != 0)
                 menu_open = 1;
-            xglFontDebugPrintf(0, 0x20, shopNumberChangeLabel);
-            xglFontDebugPrintf(0x80, 0x20, shopRunQuitLabel);
-            endouShopHeading(0x30, shopNoFormat, menu_selection);
+            x1_xglFontDebugPrintf(0, 0x20, x1_shopNumberChangeLabel);
+            x1_xglFontDebugPrintf(0x80, 0x20, x1_shopRunQuitLabel);
+            endouShopHeading(0x30, x1_shopNoFormat, menu_selection);
 
             {
                 u16(*const page)[ENDOU_SHOP_RECORD_WORDS] = &shop_file->records[menu_selection];
 
-                endouShopHeading(0x40, shopHeadingIText, menu_selection);
-                endouShopHeading(0x50, shopHeadingCwText, menu_selection);
+                endouShopHeading(0x40, x1_shopHeadingIText, menu_selection);
+                endouShopHeading(0x50, x1_shopHeadingCwText, menu_selection);
                 selected_page = page - 1;
-                endouShopHeading(0x60, shopHeadingCaText, menu_selection);
-                endouShopHeading(0x70, shopHeadingCbText, menu_selection);
-                endouShopHeading(0x80, shopHeadingAwText, menu_selection);
-                endouShopHeading(0x90, shopHeadingAaText, menu_selection);
-                endouShopHeading(0xa0, shopHeadingAbText, menu_selection);
-                endouShopHeading(0xb0, shopHeadingAfText, menu_selection);
-                endouShopHeading(0xc0, shopHeadingAeText, menu_selection);
-                endouShopHeading(0xd0, shopHeadingAText, menu_selection);
+                endouShopHeading(0x60, x1_shopHeadingCaText, menu_selection);
+                endouShopHeading(0x70, x1_shopHeadingCbText, menu_selection);
+                endouShopHeading(0x80, x1_shopHeadingAwText, menu_selection);
+                endouShopHeading(0x90, x1_shopHeadingAaText, menu_selection);
+                endouShopHeading(0xa0, x1_shopHeadingAbText, menu_selection);
+                endouShopHeading(0xb0, x1_shopHeadingAfText, menu_selection);
+                endouShopHeading(0xc0, x1_shopHeadingAeText, menu_selection);
+                endouShopHeading(0xd0, x1_shopHeadingAText, menu_selection);
 
                 row_index = 0;
                 extra_values = page[-1] + 4;
@@ -1541,56 +1541,56 @@ void ShopTest(void) {
                 neighbor_values = selected_page[0] + 0x8c;
 
                 do {
-                    xglFontDebugPrintf((row_index % 10) * 0x18 + 0x10, (row_index / 10) * 8 + 0x40, shopRowNumberFormat,
+                    x1_xglFontDebugPrintf((row_index % 10) * 0x18 + 0x10, (row_index / 10) * 8 + 0x40, x1_shopRowNumberFormat,
                                        *entry_values);
-                    xglFontDebugPrintf((row_index % 10) * 0x18 + 0x10, (row_index / 10) * 8 + 0x50, shopRowNumberFormat,
+                    x1_xglFontDebugPrintf((row_index % 10) * 0x18 + 0x10, (row_index / 10) * 8 + 0x50, x1_shopRowNumberFormat,
                                        neighbor_values[-0x78]);
-                    xglFontDebugPrintf((row_index % 10) * 0x18 + 0x10, (row_index / 10) * 8 + 0x60, shopRowNumberFormat,
+                    x1_xglFontDebugPrintf((row_index % 10) * 0x18 + 0x10, (row_index / 10) * 8 + 0x60, x1_shopRowNumberFormat,
                                        entry_values[0x28]);
-                    xglFontDebugPrintf((row_index % 10) * 0x18 + 0x10, (row_index / 10) * 8 + 0x70, shopRowNumberFormat,
+                    x1_xglFontDebugPrintf((row_index % 10) * 0x18 + 0x10, (row_index / 10) * 8 + 0x70, x1_shopRowNumberFormat,
                                        neighbor_values[-0x50]);
-                    xglFontDebugPrintf((row_index % 10) * 0x18 + 0x10, (row_index / 10) * 8 + 0x80, shopRowNumberFormat,
+                    x1_xglFontDebugPrintf((row_index % 10) * 0x18 + 0x10, (row_index / 10) * 8 + 0x80, x1_shopRowNumberFormat,
                                        entry_values[0x50]);
-                    xglFontDebugPrintf((row_index % 10) * 0x18 + 0x10, (row_index / 10) * 8 + 0x90, shopRowNumberFormat,
+                    x1_xglFontDebugPrintf((row_index % 10) * 0x18 + 0x10, (row_index / 10) * 8 + 0x90, x1_shopRowNumberFormat,
                                        neighbor_values[-0x28]);
                     ab_column_offset = 6 * ENDOU_SHOP_SLOT_COUNT;
-                    xglFontDebugPrintf((row_index % 10) * 0x18 + 0x10, (row_index / 10) * 8 + 0xa0, shopRowNumberFormat,
+                    x1_xglFontDebugPrintf((row_index % 10) * 0x18 + 0x10, (row_index / 10) * 8 + 0xa0, x1_shopRowNumberFormat,
                                        entry_values[ab_column_offset]);
-                    xglFontDebugPrintf((row_index % 10) * 0x18 + 0x10, (row_index / 10) * 8 + 0xb0, shopRowNumberFormat,
+                    x1_xglFontDebugPrintf((row_index % 10) * 0x18 + 0x10, (row_index / 10) * 8 + 0xb0, x1_shopRowNumberFormat,
                                        *neighbor_values++);
-                    xglFontDebugPrintf((row_index % 10) * 0x18 + 0x10, (row_index / 10) * 8 + 0xc0, shopRowNumberFormat,
+                    x1_xglFontDebugPrintf((row_index % 10) * 0x18 + 0x10, (row_index / 10) * 8 + 0xc0, x1_shopRowNumberFormat,
                                        (entry_values++)[0xa0]);
                 } while (++row_index < ENDOU_SHOP_SLOT_COUNT);
                 for (row_index = 0; row_index < 4; row_index++) {
                     int x = (row_index % 10) * 0x18 + 0x10;
                     int y = (row_index / 10) * 8;
 
-                    xglFontDebugPrintf(x, y + 0xd0, shopRowNumberFormat, extra_values[0xb0 + row_index]);
+                    x1_xglFontDebugPrintf(x, y + 0xd0, x1_shopRowNumberFormat, extra_values[0xb0 + row_index]);
                 }
             }
             break;
         }
         case 1:
             menu_open = 0;
-            MenuShopMain(menu_selection);
-            xglRenderClearFrame();
+            x1_MenuShopMain(menu_selection);
+            x1_xglRenderClearFrame();
             break;
         }
-        xglSleep();
+        x1_xglSleep();
     }
 }
 
-void SeisanTest(void) {
+void x1_SeisanTest(void) {
     const int exit_chord = ENDOU_EXIT_CHORD;
 
-    xglCdLoadOverlay(1);
-    SeisanInit();
-    xglRenderClearFrame();
+    x1_xglCdLoadOverlay(1);
+    x1_SeisanInit();
+    x1_xglRenderClearFrame();
 
-    while ((PadData.buttons.button_state & exit_chord) != exit_chord) {
-        SeisanMain();
-        SeisanDisp();
-        xglSleep();
+    while ((x1_PadData.buttons.button_state & exit_chord) != exit_chord) {
+        x1_SeisanMain();
+        x1_SeisanDisp();
+        x1_xglSleep();
     }
 }
 
@@ -1598,15 +1598,15 @@ void SeisanTest(void) {
  * Model test: loads the model with its motion and accessory actor, then runs
  * the pad-driven viewer until the exit chord is held.
  */
-void ModelTest(void) {
+void x1_ModelTest(void) {
     StudioLight *light;
-    u8 **work_end = &WorkEnd;
+    u8 **work_end = &x1_WorkEnd;
     s32 *message_time = &time_10;
     int motion;
 
     motion = 1;
-    xglStudioChange(0);
-    EndouApplyModelLighting(&light, modelTestLighting);
+    x1_xglStudioChange(0);
+    EndouApplyModelLighting(&light, x1_modelTestLighting);
     {
         int point_index;
         StudioCamera *temp_17_4;
@@ -1654,148 +1654,148 @@ void ModelTest(void) {
         u8 *accessory_resource_buffer;
 
         /* Set up the two studio cameras. */
-        temp_2 = xglStudioGetCamera2(0);
+        temp_2 = x1_xglStudioGetCamera2(0);
         temp_2->rotation.vector.x = 0.0f;
         temp_2->rotation.vector.y = 0.0f;
         temp_2->rotation.vector.z = 0.0f;
         endModelCameraPosition(temp_2, 0.0f, 1.0f, 4.0f);
         temp_2->active = 1;
         temp_2->state = 1;
-        temp_2_2 = xglStudioGetCamera2(1);
+        temp_2_2 = x1_xglStudioGetCamera2(1);
         temp_2_2->state = 1;
         endModelCameraPosition(temp_2_2, -1.0f, 1.0f, 4.0f);
         temp_2_2->rotation.vector.y = 0.0f;
         temp_2_2->rotation.vector.z = 0.0f;
         temp_2_2->active = 0;
         temp_2_2->rotation.vector.x = 0.0f;
-        GameResourceInit(GAME_RESOURCE_BASE_ADDRESS, GAME_RESOURCE_BUFFER_SIZE);
-        ACT_init();
+        x1_GameResourceInit(GAME_RESOURCE_BASE_ADDRESS, GAME_RESOURCE_BUFFER_SIZE);
+        x1_ACT_init();
         /* Create the main actor and load its model files. */
-        temp_2_3 = ACT_create(-1, 0x2101);
-        ACT_initMotion(temp_2_3);
+        temp_2_3 = x1_ACT_create(-1, 0x2101);
+        x1_ACT_initMotion(temp_2_3);
         {
             char sp70[128] = "\0";
             char spF0[128] = "\0";
             EndouTestLighting unused_lighting;
 
-            RES_GetMdlFileName(sp70, temp_2_3->inUseId);
+            x1_RES_GetMdlFileName(sp70, temp_2_3->inUseId);
             resource_buffer = (u8 *)((u32)((*work_end) + 0x7f) & ~0x7fU);
             strcpy(spF0, sp70);
-            strcat(spF0, modelTestLexExtension);
-            temp_2_5 = xglCdReadFile(spF0, resource_buffer, 0, 0);
+            strcat(spF0, x1_modelTestLexExtension);
+            temp_2_5 = x1_xglCdReadFile(spF0, resource_buffer, 0, 0);
             temp_3 = (*work_end) + temp_2_5;
             temp_2_3->modelResource = resource_buffer;
             (*work_end) = temp_3;
             resource_buffer = (u8 *)((u32)(temp_3 + 0x7f) & ~0x7fU);
             strcpy(spF0, sp70);
-            strcat(spF0, modelTestXtxExtension);
-            temp_2_7 = xglCdReadFile(spF0, resource_buffer, 0, 0);
+            strcat(spF0, x1_modelTestXtxExtension);
+            temp_2_7 = x1_xglCdReadFile(spF0, resource_buffer, 0, 0);
             temp_3_2 = (*work_end) + temp_2_7;
             temp_2_3->matrixResource = resource_buffer;
             (*work_end) = temp_3_2;
             resource_buffer = (u8 *)((u32)(temp_3_2 + 0x7f) & ~0x7fU);
             strcpy(spF0, sp70);
-            strcat(spF0, modelTestJntExtension);
-            temp_2_9 = xglCdReadFile(spF0, resource_buffer, 0, 0);
+            strcat(spF0, x1_modelTestJntExtension);
+            temp_2_9 = x1_xglCdReadFile(spF0, resource_buffer, 0, 0);
         }
         temp_3_3 = ((*work_end) + temp_2_9);
         temp_2_3->move = resource_buffer;
         resource_buffer = (u8 *)((u32)(temp_3_3 + 0x7f) & ~0x7fU);
         (*work_end) = temp_3_3;
-        temp_2_11 = xglCdReadFile(modelTestFpkName, resource_buffer, 0, 0);
+        temp_2_11 = x1_xglCdReadFile(x1_modelTestFpkName, resource_buffer, 0, 0);
         temp_3_4 = (*work_end) + temp_2_11;
         temp_2_3->animPackTables[0] = resource_buffer;
         (*work_end) = temp_3_4;
-        ACT_allocMatrix(temp_2_3, -1);
-        ACT_setModelWrapper(temp_2_3, 0);
-        ACT_setMotion(temp_2_3, 1);
+        x1_ACT_allocMatrix(temp_2_3, -1);
+        x1_ACT_setModelWrapper(temp_2_3, 0);
+        x1_ACT_setMotion(temp_2_3, 1);
         /* Create the second actor and load its model files. */
-        temp_2_12 = ACT_create(-1, 1);
-        ACT_initMotion(temp_2_12);
+        temp_2_12 = x1_ACT_create(-1, 1);
+        x1_ACT_initMotion(temp_2_12);
         {
             char sp1E0[128] = "\0";
             char sp260[128] = "\0";
 
-            RES_GetMdlFileName(sp1E0, temp_2_12->inUseId);
+            x1_RES_GetMdlFileName(sp1E0, temp_2_12->inUseId);
             resource_buffer = (u8 *)((u32)((*work_end) + 0x7f) & ~0x7fU);
             strcpy(sp260, sp1E0);
-            strcat(sp260, modelTestLexExtension);
-            temp_2_14 = xglCdReadFile(sp260, resource_buffer, 0, 0);
+            strcat(sp260, x1_modelTestLexExtension);
+            temp_2_14 = x1_xglCdReadFile(sp260, resource_buffer, 0, 0);
             temp_3_5 = (*work_end) + temp_2_14;
             temp_2_12->modelResource = resource_buffer;
             (*work_end) = temp_3_5;
             resource_buffer = (u8 *)((u32)(temp_3_5 + 0x7f) & ~0x7fU);
             strcpy(sp260, sp1E0);
-            strcat(sp260, modelTestXtxExtension);
-            temp_2_16 = xglCdReadFile(sp260, resource_buffer, 0, 0);
+            strcat(sp260, x1_modelTestXtxExtension);
+            temp_2_16 = x1_xglCdReadFile(sp260, resource_buffer, 0, 0);
             temp_3_6 = (*work_end) + temp_2_16;
             temp_2_12->matrixResource = resource_buffer;
             (*work_end) = temp_3_6;
             resource_buffer = (u8 *)((u32)(temp_3_6 + 0x7f) & ~0x7fU);
             strcpy(sp260, sp1E0);
-            strcat(sp260, modelTestJntExtension);
-            temp_2_18 = xglCdReadFile(sp260, resource_buffer, 0, 0);
+            strcat(sp260, x1_modelTestJntExtension);
+            temp_2_18 = x1_xglCdReadFile(sp260, resource_buffer, 0, 0);
         }
         temp_3_7 = (*work_end) + temp_2_18;
         temp_2_12->move = resource_buffer;
         resource_buffer = (u8 *)((u32)(temp_3_7 + 0x7f) & ~0x7fU);
         (*work_end) = temp_3_7;
-        temp_2_20 = xglCdReadFile(modelTestMotionName, resource_buffer, 0, 0);
+        temp_2_20 = x1_xglCdReadFile(x1_modelTestMotionName, resource_buffer, 0, 0);
         temp_3_8 = (*work_end) + temp_2_20;
         temp_2_12->animPackTables[0] = resource_buffer;
         (*work_end) = temp_3_8;
-        ACT_allocMatrix(temp_2_12, -1);
-        ACT_setModelWrapper(temp_2_12, 0);
-        ACT_setMotion(temp_2_12, 1);
+        x1_ACT_allocMatrix(temp_2_12, -1);
+        x1_ACT_setModelWrapper(temp_2_12, 0);
+        x1_ACT_setMotion(temp_2_12, 1);
         /* Create the accessory actor and load its files. */
-        temp_23_9 = ACT_create(-1, 0x3003);
+        temp_23_9 = x1_ACT_create(-1, 0x3003);
         {
             char sp2E0[128] = "\0";
             char sp360[128] = "\0";
 
-            RES_GetMdlFileName(sp2E0, temp_23_9->inUseId);
+            x1_RES_GetMdlFileName(sp2E0, temp_23_9->inUseId);
             accessory_resource_buffer = (u8 *)((u32)((*work_end) + 0x7f) & ~0x7fU);
             strcpy(sp360, sp2E0);
-            strcat(sp360, modelTestLexExtension);
-            temp_2_22 = xglCdReadFile(sp360, accessory_resource_buffer, 0, 0);
+            strcat(sp360, x1_modelTestLexExtension);
+            temp_2_22 = x1_xglCdReadFile(sp360, accessory_resource_buffer, 0, 0);
             temp_3_9 = (*work_end) + temp_2_22;
             temp_23_9->modelResource = accessory_resource_buffer;
             (*work_end) = temp_3_9;
             accessory_resource_buffer = (u8 *)((u32)(temp_3_9 + 0x7f) & ~0x7fU);
             strcpy(sp360, sp2E0);
-            strcat(sp360, modelTestXtxExtension);
-            temp_2_24 = xglCdReadFile(sp360, accessory_resource_buffer, 0, 0);
+            strcat(sp360, x1_modelTestXtxExtension);
+            temp_2_24 = x1_xglCdReadFile(sp360, accessory_resource_buffer, 0, 0);
             temp_3_10 = (*work_end) + temp_2_24;
             temp_23_9->matrixResource = accessory_resource_buffer;
             (*work_end) = temp_3_10;
             accessory_resource_buffer = (u8 *)((u32)(temp_3_10 + 0x7f) & ~0x7fU);
             strcpy(sp360, sp2E0);
-            strcat(sp360, modelTestJntExtension);
-            if (xglCdGetFileSize(sp360) < 0) {
+            strcat(sp360, x1_modelTestJntExtension);
+            if (x1_xglCdGetFileSize(sp360) < 0) {
                 temp_23_9->move = NULL;
             } else {
-                temp_2_26 = xglCdReadFile(sp360, accessory_resource_buffer, 0, 0);
+                temp_2_26 = x1_xglCdReadFile(sp360, accessory_resource_buffer, 0, 0);
                 temp_3_11 = (*work_end) + temp_2_26;
                 temp_23_9->move = accessory_resource_buffer;
                 (*work_end) = temp_3_11;
             }
         }
-        ACT_allocMatrix(temp_23_9, -1);
-        ACT_setModelWrapper(temp_23_9, 0);
-        ACT_setArms(temp_23_9, temp_2_3, 0x108U, 0);
+        x1_ACT_allocMatrix(temp_23_9, -1);
+        x1_ACT_setModelWrapper(temp_23_9, 0);
+        x1_ACT_setArms(temp_23_9, temp_2_3, 0x108U, 0);
         {
             /*
              * Each frame: the pad moves the model and camera, then the model, grid
              * lines and message are drawn.
              */
-            while ((PadData.buttons.button_state & ENDOU_EXIT_CHORD) != ENDOU_EXIT_CHORD) {
+            while ((x1_PadData.buttons.button_state & ENDOU_EXIT_CHORD) != ENDOU_EXIT_CHORD) {
                 var_3_2 = ENDOU_MODEL_PAD->pressed;
                 if (var_3_2 & PAD_R1) {
-                    ACT_setMotion(temp_2_3, ++motion);
+                    x1_ACT_setMotion(temp_2_3, ++motion);
                     var_3_2 = ENDOU_MODEL_PAD->pressed;
                 }
                 if (var_3_2 & PAD_R2) {
-                    ACT_setMotion(temp_2_3, --motion);
+                    x1_ACT_setMotion(temp_2_3, --motion);
                 }
                 temp_4 = ENDOU_MODEL_PAD->held;
                 if (temp_4 & PAD_SELECT) {
@@ -1870,7 +1870,7 @@ void ModelTest(void) {
                     if (ENDOU_MODEL_PAD->stick_axis[1] >= ENDOU_STICK_DEADZONE + 1) {
                         temp_2_3->rotation.x -= 0.04f;
                     }
-                    temp_17_4 = xglStudioGetCamera2(0);
+                    temp_17_4 = x1_xglStudioGetCamera2(0);
                     if (ENDOU_MODEL_PAD->stick_axis[2] < -ENDOU_STICK_DEADZONE) {
                         ang_0[1] += 0.04f;
                     }
@@ -1883,12 +1883,12 @@ void ModelTest(void) {
                     if (ENDOU_MODEL_PAD->stick_axis[3] >= ENDOU_STICK_DEADZONE + 1) {
                         ang_0[0] -= 0.04f;
                     }
-                    xglMatrixStackUnit();
-                    xglMatrixStackRotZ(ang_0[2]);
-                    xglMatrixStackRotY(ang_0[1]);
-                    xglMatrixStackRotX(ang_0[0]);
-                    xglMatrixStackTrans(pos_1);
-                    xglMatrixStackSave(camera_matrix);
+                    x1_xglMatrixStackUnit();
+                    x1_xglMatrixStackRotZ(ang_0[2]);
+                    x1_xglMatrixStackRotY(ang_0[1]);
+                    x1_xglMatrixStackRotX(ang_0[0]);
+                    x1_xglMatrixStackTrans(pos_1);
+                    x1_xglMatrixStackSave(camera_matrix);
                     temp_f0_21 = ang_0[0];
                     temp_16 = ENDOU_MODEL_PAD->held;
                     temp_17_4->rotation.vector.x = temp_f0_21;
@@ -1917,15 +1917,15 @@ void ModelTest(void) {
                     temp_2_12->position.x += 1.0f;
                     temp_2_12->rotation = temp_2_3->rotation;
                     temp_2_12->scale = temp_2_3->scale;
-                    ACT_updateMotion(temp_2_3);
-                    ACT_updateMotion(temp_2_12);
-                    xglStudioGetActiveCamera()->active = 0;
-                    xglStudioGetCamera2(0)->active = 1;
-                    ACT_modelDraw(temp_2_3);
-                    xglStudioGetActiveCamera()->active = 0;
-                    xglStudioGetCamera2(0)->active = 1;
-                    ACT_modelDraw(temp_2_12);
-                    nmlModelFlush();
+                    x1_ACT_updateMotion(temp_2_3);
+                    x1_ACT_updateMotion(temp_2_12);
+                    x1_xglStudioGetActiveCamera()->active = 0;
+                    x1_xglStudioGetCamera2(0)->active = 1;
+                    x1_ACT_modelDraw(temp_2_3);
+                    x1_xglStudioGetActiveCamera()->active = 0;
+                    x1_xglStudioGetCamera2(0)->active = 1;
+                    x1_ACT_modelDraw(temp_2_12);
+                    x1_nmlModelFlush();
                     {
                         int row;
 
@@ -1954,11 +1954,11 @@ void ModelTest(void) {
                      * Copy the alpha tables, then project the grid points to screen
                      * space.
                      */
-                    __builtin_memcpy(column_alphas, modelTestColumnAlphaTable, sizeof(column_alphas));
-                    __builtin_memcpy(row_alphas, modelTestRowAlphaTable, sizeof(row_alphas));
-                    xglMatrixStackUnit();
-                    xglMatrixStackSave(projection_matrix);
-                    xglRotTransPersN(screen_points, &projection_matrix, world_points, ENDOU_GRID_POINT_COUNT, 0);
+                    __builtin_memcpy(column_alphas, x1_modelTestColumnAlphaTable, sizeof(column_alphas));
+                    __builtin_memcpy(row_alphas, x1_modelTestRowAlphaTable, sizeof(row_alphas));
+                    x1_xglMatrixStackUnit();
+                    x1_xglMatrixStackSave(projection_matrix);
+                    x1_xglRotTransPersN(screen_points, &projection_matrix, world_points, ENDOU_GRID_POINT_COUNT, 0);
                     {
                         for (point_index = 0; point_index < ENDOU_GRID_ROWS; point_index++) {
                             unsigned char *color;
@@ -2057,19 +2057,19 @@ void ModelTest(void) {
                         }
                     }
                     /* Submit the seven grid line sets to the print layer. */
-                    endPrintExtFunc(0xFFFFF0, END_PRINT_CMD_LINE_RAW, line00_3);
-                    endPrintExtFunc(0xFFFFF1, END_PRINT_CMD_LINE_RAW, line01_4);
-                    endPrintExtFunc(0xFFFFF2, END_PRINT_CMD_LINE_RAW, line02_5);
-                    endPrintExtFunc(0xFFFFF3, END_PRINT_CMD_LINE_RAW, line03_6);
-                    endPrintExtFunc(0xFFFFF4, END_PRINT_CMD_LINE_RAW, line10_7);
-                    endPrintExtFunc(0xFFFFF5, END_PRINT_CMD_LINE_RAW, line11_8);
-                    endPrintExtFunc(0xFFFFF6, END_PRINT_CMD_LINE_RAW, line12_9);
-                    __builtin_memcpy(quad_words, modelTestQuadWordTable, sizeof(quad_words));
-                    endPrintExtFunc(0, 0x6A, NULL);
-                    endPrintExtFunc(0, 0x6C, NULL);
+                    x1_endPrintExtFunc(0xFFFFF0, END_PRINT_CMD_LINE_RAW, line00_3);
+                    x1_endPrintExtFunc(0xFFFFF1, END_PRINT_CMD_LINE_RAW, line01_4);
+                    x1_endPrintExtFunc(0xFFFFF2, END_PRINT_CMD_LINE_RAW, line02_5);
+                    x1_endPrintExtFunc(0xFFFFF3, END_PRINT_CMD_LINE_RAW, line03_6);
+                    x1_endPrintExtFunc(0xFFFFF4, END_PRINT_CMD_LINE_RAW, line10_7);
+                    x1_endPrintExtFunc(0xFFFFF5, END_PRINT_CMD_LINE_RAW, line11_8);
+                    x1_endPrintExtFunc(0xFFFFF6, END_PRINT_CMD_LINE_RAW, line12_9);
+                    __builtin_memcpy(quad_words, x1_modelTestQuadWordTable, sizeof(quad_words));
+                    x1_endPrintExtFunc(0, 0x6A, NULL);
+                    x1_endPrintExtFunc(0, 0x6C, NULL);
                     /* Show the next message when the timer runs out. */
                     if (*message_time == 0) {
-                        eMessageSet(&msg_11.message, msg00_14[no_13]);
+                        x1_eMessageSet(&msg_11.message, msg00_14[no_13]);
                         msg_11.message.mode = EMESSAGE_MODE_LINE_START;
                         *message_time = ENDOU_MODEL_MESSAGE_FRAMES;
                         no_13 = (no_13 + 1) & 3;
@@ -2078,15 +2078,15 @@ void ModelTest(void) {
                     msg_11.message.x = 0;
                     msg_11.message.draw_parameter = 0xFFFFF0;
                     msg_11.message.y = 0;
-                    eMessageMain(&msg_11.message);
-                    endPrintExtFunc(0, 0x6B, NULL);
+                    x1_eMessageMain(&msg_11.message);
+                    x1_endPrintExtFunc(0, 0x6B, NULL);
                     bsp_12.uv[0] = 0.0f;
                     bsp_12.uv[2] = 0.234375f;
                     bsp_12.uv[3] = 0.046875f;
                     bsp_12.uv[1] = 0.0f;
-                    xglRotTransPersN(bsp_12.vertices, NULL, quad_words, 4, 0);
-                    endPrintExtFunc(0, 0x6D, &bsp_12);
-                    xglSleep();
+                    x1_xglRotTransPersN(bsp_12.vertices, NULL, quad_words, 4, 0);
+                    x1_endPrintExtFunc(0, 0x6D, &bsp_12);
+                    x1_xglSleep();
                 }
             }
         }
@@ -2097,7 +2097,7 @@ void ModelTest(void) {
  * Battle window debug test: opens and closes the battle window variants from
  * the pad, until the exit chord is held.
  */
-void BattleWindowTest(void) {
+void x1_BattleWindowTest(void) {
     EndouBattleWindowParams window;
     EndouBattleMessageParams message;
     EndouBattleAnalysisParams analysis;
@@ -2110,26 +2110,26 @@ void BattleWindowTest(void) {
     window.y = 144;
     window.information_y = 160;
     window.information_x = 0;
-    xglRenderClearFrame();
-    xglSleep();
-    xglCdLoadOverlay(1);
-    eBattleWinInit();
+    x1_xglRenderClearFrame();
+    x1_xglSleep();
+    x1_xglCdLoadOverlay(1);
+    x1_eBattleWinInit();
 
-    if ((PadData.buttons.button_state & ENDOU_EXIT_CHORD_U) != ENDOU_EXIT_CHORD_U) {
+    if ((x1_PadData.buttons.button_state & ENDOU_EXIT_CHORD_U) != ENDOU_EXIT_CHORD_U) {
         do {
-            xglFontDebugPrintf(0, 0, battleWindowTestLabel);
-            if ((PadData.buttons.input.pressed & PAD_TRIANGLE) != 0) {
+            x1_xglFontDebugPrintf(0, 0, x1_battleWindowTestLabel);
+            if ((x1_PadData.buttons.input.pressed & PAD_TRIANGLE) != 0) {
                 message.x = 16;
                 message.y = 32;
-                message.title = battleWindowTitleText;
+                message.title = x1_battleWindowTitleText;
                 message.style = 0x00fffffd;
                 message.text = text_17;
-                eBattleWinOpen4(&message);
+                x1_eBattleWinOpen4(&message);
             }
-            if ((PadData.buttons.input.pressed & PAD_SQUARE) != 0 && eBattleWinPageCheck4() != 0)
-                eBattleWinClose4();
-            eBattleWinMain4();
-            if ((PadData.buttons.input.pressed & PAD_TRIANGLE) != 0) {
+            if ((x1_PadData.buttons.input.pressed & PAD_SQUARE) != 0 && x1_eBattleWinPageCheck4() != 0)
+                x1_eBattleWinClose4();
+            x1_eBattleWinMain4();
+            if ((x1_PadData.buttons.input.pressed & PAD_TRIANGLE) != 0) {
                 analysis.x = 64;
                 analysis.experience = 0x2107a;
                 analysis.y = 256;
@@ -2143,34 +2143,34 @@ void BattleWindowTest(void) {
                 analysis.common_drop = 5;
                 analysis.rare_drop = 10;
                 analysis.style = 0x00fffff0;
-                analysis.name = condorPasaName;
-                eBattleWinOpen3(&analysis);
+                analysis.name = x1_condorPasaName;
+                x1_eBattleWinOpen3(&analysis);
             }
-            if ((PadData.buttons.input.pressed & PAD_SQUARE) != 0)
-                eBattleWinClose3();
-            eBattleWinMain3();
-            if ((PadData.buttons.input.pressed & PAD_L1) != 0) {
+            if ((x1_PadData.buttons.input.pressed & PAD_SQUARE) != 0)
+                x1_eBattleWinClose3();
+            x1_eBattleWinMain3();
+            if ((x1_PadData.buttons.input.pressed & PAD_L1) != 0) {
                 reward.width = 0x800000b4;
                 reward.x = 16;
                 reward.y = 32;
                 reward.text = msg_19[count_18];
                 reward.style = 0x00fffff0;
                 reward.title = tag_20;
-                eBattleWinOpen2(&reward);
+                x1_eBattleWinOpen2(&reward);
                 count_18 ^= 1;
             }
-            if ((PadData.buttons.input.pressed & PAD_L2) != 0)
-                eBattleWinClose2();
-            eBattleWinMain2();
-            if ((PadData.buttons.input.pressed & PAD_R1) != 0)
-                eBattleWinOpen(&window);
-            if ((PadData.buttons.input.pressed & PAD_R2) != 0)
-                eBattleWinClose(&window);
-            window.repeat = PadData.buttons.input.repeat;
-            xglFontDebugPrintf(0, 32, padRepeatFormat, PadData.buttons.input.repeat);
-            eBattleWinMain(&window);
-            xglSleep();
-        } while ((PadData.buttons.button_state & ENDOU_EXIT_CHORD_U) != ENDOU_EXIT_CHORD_U);
+            if ((x1_PadData.buttons.input.pressed & PAD_L2) != 0)
+                x1_eBattleWinClose2();
+            x1_eBattleWinMain2();
+            if ((x1_PadData.buttons.input.pressed & PAD_R1) != 0)
+                x1_eBattleWinOpen(&window);
+            if ((x1_PadData.buttons.input.pressed & PAD_R2) != 0)
+                x1_eBattleWinClose(&window);
+            window.repeat = x1_PadData.buttons.input.repeat;
+            x1_xglFontDebugPrintf(0, 32, x1_padRepeatFormat, x1_PadData.buttons.input.repeat);
+            x1_eBattleWinMain(&window);
+            x1_xglSleep();
+        } while ((x1_PadData.buttons.button_state & ENDOU_EXIT_CHORD_U) != ENDOU_EXIT_CHORD_U);
     }
 }
 
@@ -2178,7 +2178,7 @@ void BattleWindowTest(void) {
  * Number, sprite and line display test: sets up the displays and a camera, then
  * redraws them each frame until the exit chord is held.
  */
-void eNumberTest(void) {
+void x1_eNumberTest(void) {
     EndouPrintLinePoint line[3];
     XglClock sp60;
     s16 sp70[2];
@@ -2191,28 +2191,28 @@ void eNumberTest(void) {
     u8 sprite_tick;
     short blink_sprite_id;
     int cursor_pressed;
-    EndouPrintPoint *cursor;
+    EndouPrintPoint *x1_cursor;
 
     /* Initialize the sprites, ribbons, lines, cursor and text tags. */
-    eSpriteSet(&spr_22[0], 0x200);
-    eSpriteSet(&spr_22[1], 0x200);
-    eSpriteSet(&spr_22[2], 0x200);
-    eSpriteSet(&spr_22[3], 0x200);
-    eRibbonSet(&rbn_21[0], 1);
-    eRibbonSet(&rbn_21[1], 0);
-    eRibbonSet(&rbn_21[2], 0);
-    eLineSet(&line_23[0], 0);
-    eLineSet(&line_23[1], 0);
-    eLineSet(&line_23[2], 0);
-    eLineSet(&line_23[3], 0);
-    eCursolSet(&cur_25, 0);
-    eTagFontSet(&tgf_24[0].control, moji_26);
-    eTagFontSet(&tgf_24[1].control, moji2_27);
-    cursor = &d_43;
-    xglRenderClearFrame();
-    xglStudioChange(0);
-    xglStudioGetCamera(&camera, 0);
-    PadData.buttons.input.pressed = 0;
+    x1_eSpriteSet(&spr_22[0], 0x200);
+    x1_eSpriteSet(&spr_22[1], 0x200);
+    x1_eSpriteSet(&spr_22[2], 0x200);
+    x1_eSpriteSet(&spr_22[3], 0x200);
+    x1_eRibbonSet(&rbn_21[0], 1);
+    x1_eRibbonSet(&rbn_21[1], 0);
+    x1_eRibbonSet(&rbn_21[2], 0);
+    x1_eLineSet(&line_23[0], 0);
+    x1_eLineSet(&line_23[1], 0);
+    x1_eLineSet(&line_23[2], 0);
+    x1_eLineSet(&line_23[3], 0);
+    x1_eCursolSet(&cur_25, 0);
+    x1_eTagFontSet(&tgf_24[0].control, moji_26);
+    x1_eTagFontSet(&tgf_24[1].control, moji2_27);
+    x1_cursor = &d_43;
+    x1_xglRenderClearFrame();
+    x1_xglStudioChange(0);
+    x1_xglStudioGetCamera(&camera, 0);
+    x1_PadData.buttons.input.pressed = 0;
     studio_camera = camera;
     studio_camera->rotation.vector.x = 0.0f;
     studio_camera->rotation.vector.y = 0.0f;
@@ -2222,7 +2222,7 @@ void eNumberTest(void) {
     studio_camera->position.vector.z = 1.0f;
     studio_camera->active = 1;
     studio_camera->state = 1;
-    second_camera = xglStudioGetCamera2(0);
+    second_camera = x1_xglStudioGetCamera2(0);
     second_camera->position.vector.y = 1.0f;
     second_camera->position.vector.z = 4.0f;
     second_camera->rotation.vector.x = 0.0f;
@@ -2231,21 +2231,21 @@ void eNumberTest(void) {
     second_camera->position.vector.x = 0.0f;
     second_camera->active = 1;
     second_camera->state = 1;
-    WindowTexLoad(NULL, 1U);
-    if ((PadData.buttons.button_state & ENDOU_EXIT_CHORD_U) != ENDOU_EXIT_CHORD_U) {
+    x1_WindowTexLoad(NULL, 1U);
+    if ((x1_PadData.buttons.button_state & ENDOU_EXIT_CHORD_U) != ENDOU_EXIT_CHORD_U) {
         primary_order = 0xFFFFFF;
         number_order = 0xFFFFFE;
         sprite_order = 0x02FFFFF0;
         do {
             /* Each frame: submit the number, sprite, ribbon and line displays. */
-            xglFontDebugPrintf(0, 0, eNumberTestLabel);
+            x1_xglFontDebugPrintf(0, 0, x1_eNumberTestLabel);
             d_28.uv = 0xE00;
             d_28.vertices[0].x = 0x100;
             d_28.vertices[0].y = 0x40;
             d_28.vertices[0].depth = primary_order;
             d_28.coordinate_mode = 0;
             d_28.flags = 1;
-            endPrintExtFunc(0, END_PRINT_CMD_SPRITE_QUAD, &d_28);
+            x1_endPrintExtFunc(0, END_PRINT_CMD_SPRITE_QUAD, &d_28);
             line[0].x = 0x70F8;
             line[0].y = 0x84B8;
             line[1].x = 0x8F38;
@@ -2261,24 +2261,24 @@ void eNumberTest(void) {
             line[1].color[2] = 0;
             line[1].color[1] = 0;
             line[2].z = 0;
-            endPrintDirectLine(line);
-            eNumberSet(num_29, 0);
+            x1_endPrintDirectLine(line);
+            x1_eNumberSet(num_29, 0);
             num_29[0].x = 0x10;
             num_29[0].y = 0x80;
-            num_29[0].digits = 5;
+            num_29[0].x1_digits = 5;
             num_29[0].work = number_order;
             num_29[0].value = -1;
             num_29[0].format = 0;
-            eNumberMain(num_29);
-            xglClockRead(&sp60);
-            eNumberSet(&num_30[0], 0);
+            x1_eNumberMain(num_29);
+            x1_xglClockRead(&sp60);
+            x1_eNumberSet(&num_30[0], 0);
             num_30[0].x = 0x10;
             num_30[0].y = 0xA0;
             __builtin_memcpy(&num_30[0].value, &sp60, sizeof(num_30[0].value));
             num_30[0].work = number_order;
             num_30[0].format = 2;
-            eNumberMain(num_30);
-            eNumberSet(&num_31[0], 0);
+            x1_eNumberMain(num_30);
+            x1_eNumberSet(&num_31[0], 0);
             num_31[0].x = 0x40;
             num_31[0].y = 0xC0;
             num_31[0].work = number_order;
@@ -2286,31 +2286,31 @@ void eNumberTest(void) {
             sp70[1] = 0xC8;
             sp70[0] = 0;
             num_31[0].value = *(int *)sp70;
-            num_31[0].digits = 3;
+            num_31[0].x1_digits = 3;
             num_31[0].colorModeFirst = 1;
             num_31[0].colorModeSecond = 2;
             num_31[0].alignment = 0;
             num_31[0].firstOnly = 0;
-            eNumberMain(num_31);
-            eNumberSet(&num_32[0], 0);
+            x1_eNumberMain(num_31);
+            x1_eNumberSet(&num_32[0], 0);
             num_32[0].x = 0x40;
             num_32[0].y = 0xE0;
             num_32[0].format = 7;
-            num_32[0].digits = 4;
+            num_32[0].x1_digits = 4;
             num_32[0].value = 0x4D2;
             num_32[0].work = number_order;
-            eNumberMain(num_32);
+            x1_eNumberMain(num_32);
             d_33.spriteId = 1024;
-            endSpriteSet(&d_33, 0xFF);
+            x1_endSpriteSet(&d_33, 0xFF);
             d_33.x = 0x64;
             d_33.y = 0x60;
             d_33.work = sprite_order;
-            endPrintExtFunc(d_33.work, END_PRINT_CMD_SPRITE, &d_33);
-            endPrintExtFunc(0xFFFFFF, END_PRINT_CMD_LINE, line_34);
+            x1_endPrintExtFunc(d_33.work, END_PRINT_CMD_SPRITE, &d_33);
+            x1_endPrintExtFunc(0xFFFFFF, END_PRINT_CMD_LINE, line_34);
             d_35[0].spriteId = 0x31C;
             d_35[1].spriteId = 0x31F;
-            endSpriteSet(&d_35[0], 0xFF);
-            endSpriteSet(&d_35[1], 0xFF);
+            x1_endSpriteSet(&d_35[0], 0xFF);
+            x1_endSpriteSet(&d_35[1], 0xFF);
             d_35[0].x = 0xC8;
             d_35[0].y = 0x60;
             d_35[1].x = d_35[0].x + d_35[0].width - d_35[1].width;
@@ -2320,28 +2320,28 @@ void eNumberTest(void) {
             d_35[1].color[0] = 0xFF;
             d_35[1].color[1] = 0x20;
             d_35[1].color[2] = d_35[1].color[1];
-            endPrintExtFunc(d_35[0].work, END_PRINT_CMD_SPRITE, &d_35[0]);
-            endPrintExtFunc(d_35[1].work, END_PRINT_CMD_SPRITE, &d_35[1]);
+            x1_endPrintExtFunc(d_35[0].work, END_PRINT_CMD_SPRITE, &d_35[0]);
+            x1_endPrintExtFunc(d_35[1].work, END_PRINT_CMD_SPRITE, &d_35[1]);
             sprite_tick = time_37++;
             blink_sprite_id = ((sprite_tick >> 4) & 1) + 0x10D;
             d_36.spriteId = blink_sprite_id;
-            endSpriteSet(&d_36, 0xFF);
+            x1_endSpriteSet(&d_36, 0xFF);
             d_36.x = 0x108;
             d_36.y = 0x60;
             d_36.work = sprite_order;
-            endPrintExtFunc(d_36.work, END_PRINT_CMD_SPRITE, &d_36);
+            x1_endPrintExtFunc(d_36.work, END_PRINT_CMD_SPRITE, &d_36);
             d_38.spriteId = 0x609;
-            endSpriteSet(&d_38, 0xFF);
+            x1_endSpriteSet(&d_38, 0xFF);
             d_38.x = 0x108;
             d_38.y = 0x80;
             d_38.work = sprite_order;
-            endPrintExtFunc(d_38.work, END_PRINT_CMD_SPRITE, &d_38);
+            x1_endPrintExtFunc(d_38.work, END_PRINT_CMD_SPRITE, &d_38);
             rbn_21[0].work = 0xFFFFF0;
             rbn_21[0].x = 0x40;
             rbn_21[0].y = 0x80;
             rbn_21[0].width = 0x100;
             rbn_21[0].height = 0x20;
-            eRibbonMain(&rbn_21[0]);
+            x1_eRibbonMain(&rbn_21[0]);
             d_39.payload.number.value = 0x7B;
             d_39.argument1 = 3;
             d_39.x = 0xA;
@@ -2352,7 +2352,7 @@ void eNumberTest(void) {
             d_39.payload.number.blue = -0x80;
             d_39.payload.number.green = -0x80;
             d_39.payload.number.red = -0x80;
-            endPrintExtFunc(d_39.work, END_PRINT_CMD_NUMBER, &d_39);
+            x1_endPrintExtFunc(d_39.work, END_PRINT_CMD_NUMBER, &d_39);
             {
                 short c5 = 5, c1 = 1, c80 = 0x50;
                 d_40.x = 0xA;
@@ -2365,34 +2365,34 @@ void eNumberTest(void) {
                 d_40.payload.number.blue = -0x80;
                 d_40.payload.number.green = -0x80;
                 d_40.payload.number.red = -0x80;
-                endPrintExtFunc(d_40.work, END_PRINT_CMD_NUMBER, &d_40);
+                x1_endPrintExtFunc(d_40.work, END_PRINT_CMD_NUMBER, &d_40);
             }
             d_41.spriteId = 258;
             d_41.x = 0xA;
             d_41.y = 0x60;
             d_41.work = primary_order;
-            endPrintExtFunc(d_41.work, END_PRINT_CMD_SPRITE, &d_41);
-            cursor_pressed = PadData.buttons.input.pressed & PAD_CIRCLE;
+            x1_endPrintExtFunc(d_41.work, END_PRINT_CMD_SPRITE, &d_41);
+            cursor_pressed = x1_PadData.buttons.input.pressed & PAD_CIRCLE;
             cur_25.x = 0x10;
             cur_25.y = 0xC8;
             cur_25.work = 0xFFFFF4;
             if (cursor_pressed) {
                 cur_25.state = E_MODE_SHOW_START;
             }
-            eCursolMain(&cur_25);
-            endPrintExtFunc(0x01000000, END_PRINT_CMD_RIBBON, d_42);
-            if ((PadData.buttons.input.held & PAD_UP) != 0) {
-                int cursor_y = cursor->y;
+            x1_eCursolMain(&cur_25);
+            x1_endPrintExtFunc(0x01000000, END_PRINT_CMD_RIBBON, d_42);
+            if ((x1_PadData.buttons.input.held & PAD_UP) != 0) {
+                int cursor_y = x1_cursor->y;
 
-                cursor->y = cursor_y - 2;
+                x1_cursor->y = cursor_y - 2;
             }
-            if ((PadData.buttons.input.held & PAD_DOWN) != 0) {
-                int cursor_y = cursor->y;
+            if ((x1_PadData.buttons.input.held & PAD_DOWN) != 0) {
+                int cursor_y = x1_cursor->y;
 
-                cursor->y = cursor_y + 2;
+                x1_cursor->y = cursor_y + 2;
             }
-            endPrintExtFunc(cursor->depth, END_PRINT_CMD_POINT, cursor);
-            if (PadData.buttons.input.pressed & PAD_CIRCLE) {
+            x1_endPrintExtFunc(x1_cursor->depth, END_PRINT_CMD_POINT, x1_cursor);
+            if (x1_PadData.buttons.input.pressed & PAD_CIRCLE) {
                 spr_22[0].state = 0x22;
                 spr_22[1].state = 0x22;
                 spr_22[2].state = 0x22;
@@ -2401,27 +2401,27 @@ void eNumberTest(void) {
             spr_22[0].x = 0x64;
             spr_22[0].y = 0xC8;
             spr_22[0].work = primary_order;
-            eSpriteMain((ESpriteMainData *)&spr_22[0]);
+            x1_eSpriteMain((ESpriteMainData *)&spr_22[0]);
             spr_22[1].y = 0xC8;
             spr_22[1].x = 0xA4;
             spr_22[1].work = primary_order;
-            eSpriteMain((ESpriteMainData *)&spr_22[1]);
+            x1_eSpriteMain((ESpriteMainData *)&spr_22[1]);
             spr_22[2].x = 0xC8;
             spr_22[2].y = spr_22[2].x;
             spr_22[2].work = primary_order;
-            eSpriteMain((ESpriteMainData *)&spr_22[2]);
+            x1_eSpriteMain((ESpriteMainData *)&spr_22[2]);
             spr_22[3].x = 0x190;
             spr_22[3].y = spr_22[3].x;
             spr_22[3].work = primary_order;
-            eSpriteMain((ESpriteMainData *)&spr_22[3]);
+            x1_eSpriteMain((ESpriteMainData *)&spr_22[3]);
             tgf_24[0].draw.x = 0x40;
             tgf_24[0].draw.y = 0x12C;
             tgf_24[0].draw.work = primary_order;
-            eTagFontMain(&tgf_24[0].draw);
+            x1_eTagFontMain(&tgf_24[0].draw);
             tgf_24[1].draw.y = 0x140;
             tgf_24[1].draw.x = 0x40;
             tgf_24[1].draw.work = primary_order;
-            eTagFontMain(&tgf_24[1].draw);
+            x1_eTagFontMain(&tgf_24[1].draw);
             d_44.points[0].depth = 0x01FFFFF0;
             d_44.points[1].depth = 0x01FFFFF0;
             d_44.points[2].depth = 0x01FFFFF0;
@@ -2484,13 +2484,13 @@ void eNumberTest(void) {
             line_23[1].points[3].green = -1;
             line_23[1].points[3].blue = -1;
             line_23[1].points[3].alpha = -0x80;
-            if (PadData.buttons.input.pressed & PAD_START) {
+            if (x1_PadData.buttons.input.pressed & PAD_START) {
                 line_23[1].state = ELINE_STATE_DRAW_ALL;
             }
-            if (PadData.buttons.input.pressed & PAD_SELECT) {
+            if (x1_PadData.buttons.input.pressed & PAD_SELECT) {
                 line_23[1].state = ELINE_STATE_DRAW_SEQUENTIAL;
             }
-            eLineMain(&line_23[1]);
+            x1_eLineMain(&line_23[1]);
             line_23[2].count = 4;
             line_23[2].points[0].x = 0x64;
             line_23[2].points[0].y = 0x64;
@@ -2526,7 +2526,7 @@ void eNumberTest(void) {
             if (ENDOU_MODEL_PAD->pressed & PAD_SELECT) {
                 line_23[2].state = ELINE_STATE_DRAW_SEQUENTIAL;
             }
-            eLineMain(&line_23[2]);
+            x1_eLineMain(&line_23[2]);
             line_23[3].count = 4;
             line_23[3].points[0].x = 0x82;
             line_23[3].points[0].y = 0x78;
@@ -2562,10 +2562,10 @@ void eNumberTest(void) {
             if (ENDOU_MODEL_PAD->pressed & PAD_SELECT) {
                 line_23[3].state = ELINE_STATE_DRAW_SEQUENTIAL;
             }
-            eLineMain(&line_23[3]);
-            endPrintExtFunc(0xFFFFFF, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_FLUSH, NULL);
-            xglSleep();
-        } while ((PadData.buttons.button_state & ENDOU_EXIT_CHORD_U) != ENDOU_EXIT_CHORD_U);
+            x1_eLineMain(&line_23[3]);
+            x1_endPrintExtFunc(0xFFFFFF, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_FLUSH, NULL);
+            x1_xglSleep();
+        } while ((x1_PadData.buttons.button_state & ENDOU_EXIT_CHORD_U) != ENDOU_EXIT_CHORD_U);
     }
 }
 
@@ -2573,133 +2573,133 @@ void eNumberTest(void) {
  * Per-frame model test update: opens the model on first use, then runs its
  * control.
  */
-void eModelTestMain(EModelTestState *unit) {
+void x1_eModelTestMain(EModelTestState *unit) {
     if (unit->isReady == 0) {
         return;
     }
 
     if (unit->extFuncFlag == 0) {
-        MenuModelUnitOpen(unit, 2);
+        x1_MenuModelUnitOpen(unit, 2);
         unit->extFuncFlag = 20;
     }
 
-    MenuModelControl(unit);
+    x1_MenuModelControl(unit);
 }
 
 /*
  * Model test: loads the menu model overlay and runs the model test unit until
  * the exit chord is held.
  */
-void eModelTest(void) {
+void x1_eModelTest(void) {
     void *model_id;
 
-    xglCdLoadOverlay(1);
-    ACT_init();
-    xglRenderClearFrame();
-    xglSleep();
-    MenuLoadInit();
-    MenuModelInit((void *)ENDOU_MENU_MODEL_POOL);
-    MenuModelMemoryInit((void *)ENDOU_MENU_MODEL_MEMORY_BASE, ENDOU_MENU_MODEL_MEMORY_SIZE);
-    MenuModelMemorySet(0);
-    MenuModelCreate(&model_id, 29);
-    MenuModelExtFuncSet(model_id, eModelTestMain, 0);
+    x1_xglCdLoadOverlay(1);
+    x1_ACT_init();
+    x1_xglRenderClearFrame();
+    x1_xglSleep();
+    x1_MenuLoadInit();
+    x1_MenuModelInit((void *)ENDOU_MENU_MODEL_POOL);
+    x1_MenuModelMemoryInit((void *)ENDOU_MENU_MODEL_MEMORY_BASE, ENDOU_MENU_MODEL_MEMORY_SIZE);
+    x1_MenuModelMemorySet(0);
+    x1_MenuModelCreate(&model_id, 29);
+    x1_MenuModelExtFuncSet(model_id, x1_eModelTestMain, 0);
 
-    while ((PadData.buttons.button_state & ENDOU_EXIT_CHORD_U) != ENDOU_EXIT_CHORD_U) {
-        xglFontDebugPrintf(0, 0, eModelTestLabel);
-        MenuModelMain();
-        xglSleep();
+    while ((x1_PadData.buttons.button_state & ENDOU_EXIT_CHORD_U) != ENDOU_EXIT_CHORD_U) {
+        x1_xglFontDebugPrintf(0, 0, x1_eModelTestLabel);
+        x1_MenuModelMain();
+        x1_xglSleep();
     }
 }
 
-void ePrintTest(void) {}
+void x1_ePrintTest(void) {}
 
 /*
  * Message window test: shows two message windows and a current message, and
  * lets the pad change its text, page and mode, until the exit chord is held.
  */
-void eMessageTest(void) {
+void x1_eMessageTest(void) {
     EMessageTestWindow windows[2];
     EMessageTestWindow current;
     int message_index = 0;
 
-    WindowTexLoad(0, 0);
-    endPrintInit();
-    eMessageSet(&windows[0].message, msg_45[0]);
-    eMessageSet(&windows[1].message, msg_45[0]);
+    x1_WindowTexLoad(0, 0);
+    x1_endPrintInit();
+    x1_eMessageSet(&windows[0].message, msg_45[0]);
+    x1_eMessageSet(&windows[1].message, msg_45[0]);
     windows[1].message.mode = E_MODE_SHOW_START;
-    eMessageSet(&current.message, text00_46);
+    x1_eMessageSet(&current.message, text00_46);
     current.message.page_available = 1;
-    eMessageTextChange(&current.message, text00_46);
+    x1_eMessageTextChange(&current.message, text00_46);
 
-    PadData.buttons.input.pressed = 0;
+    x1_PadData.buttons.input.pressed = 0;
     current.message.x = 0x40;
     current.message.y = 300;
     current.message.draw_parameter = 0x00fffff0;
     current.message.mode = EMESSAGE_MODE_LINE_START;
-    ClearEnv.color_g = 0x40;
-    ClearEnv.color_r = 0;
-    ClearEnv.color_b = 0;
-    ClearEnv.color_a = 0;
+    x1_ClearEnv.color_g = 0x40;
+    x1_ClearEnv.color_r = 0;
+    x1_ClearEnv.color_b = 0;
+    x1_ClearEnv.color_a = 0;
 
-    if ((PadData.buttons.button_state & ENDOU_EXIT_CHORD_U) != ENDOU_EXIT_CHORD_U) {
+    if ((x1_PadData.buttons.button_state & ENDOU_EXIT_CHORD_U) != ENDOU_EXIT_CHORD_U) {
         do {
-            xglFontDebugPrintf(0, 0, eMessageTestLabel);
-            if ((PadData.buttons.input.pressed & PAD_CIRCLE) != 0) {
-                eMessageNextPage(&current.message, 0);
+            x1_xglFontDebugPrintf(0, 0, x1_eMessageTestLabel);
+            if ((x1_PadData.buttons.input.pressed & PAD_CIRCLE) != 0) {
+                x1_eMessageNextPage(&current.message, 0);
             }
-            if ((PadData.buttons.input.pressed & PAD_SELECT) != 0) {
+            if ((x1_PadData.buttons.input.pressed & PAD_SELECT) != 0) {
                 message_index += 1;
                 if (message_index >= ENDOU_MESSAGE_TEST_COUNT) {
                     message_index = 0;
                 }
                 windows[0].message.text = msg_45[message_index];
             }
-            if ((PadData.buttons.input.pressed & PAD_R1) != 0) {
+            if ((x1_PadData.buttons.input.pressed & PAD_R1) != 0) {
                 windows[0].message.mode = E_MODE_OPEN_START;
                 windows[1].message.mode = E_MODE_OPEN_START;
-                eMessageNextPage(&current.message, 1);
+                x1_eMessageNextPage(&current.message, 1);
                 current.message.mode = E_MODE_OPEN_START;
             }
-            if ((PadData.buttons.input.pressed & PAD_R2) != 0) {
+            if ((x1_PadData.buttons.input.pressed & PAD_R2) != 0) {
                 windows[0].message.mode = E_MODE_HIDE_START;
                 windows[1].message.mode = E_MODE_HIDE_START;
                 current.message.mode = E_MODE_HIDE_START;
             }
-            if ((PadData.buttons.input.held & PAD_L1) != 0) {
+            if ((x1_PadData.buttons.input.held & PAD_L1) != 0) {
                 windows[0].message.text_y_offset -= 1;
             }
-            if ((PadData.buttons.input.held & PAD_L2) != 0) {
+            if ((x1_PadData.buttons.input.held & PAD_L2) != 0) {
                 windows[0].message.text_y_offset += 1;
             }
-            if ((PadData.buttons.input.held & PAD_UP) != 0) {
+            if ((x1_PadData.buttons.input.held & PAD_UP) != 0) {
                 windows[0].message.color_a -= 1;
             }
-            if ((PadData.buttons.input.held & PAD_DOWN) != 0) {
+            if ((x1_PadData.buttons.input.held & PAD_DOWN) != 0) {
                 windows[0].message.color_a += 1;
             }
 
-            xglFontDebugHex(0, 0x10, windows[0].message.color_b, 2);
+            x1_xglFontDebugHex(0, 0x10, windows[0].message.color_b, 2);
             windows[0].message.draw_parameter = 0x01ffffff;
             windows[1].message.draw_parameter = 0x01ffff00;
             windows[0].message.x = 100;
             windows[0].message.y = 100;
             windows[1].message.x = 0xa4;
             windows[1].message.y = 0xa4;
-            eMessageDraw(&windows[1].message);
-            eMessageMain(&current.message);
-            endPrintExtFunc(0x00ffffff, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_FLUSH, 0);
-            xglSleep();
-        } while ((PadData.buttons.button_state & ENDOU_EXIT_CHORD_U) != ENDOU_EXIT_CHORD_U);
+            x1_eMessageDraw(&windows[1].message);
+            x1_eMessageMain(&current.message);
+            x1_endPrintExtFunc(0x00ffffff, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_FLUSH, 0);
+            x1_xglSleep();
+        } while ((x1_PadData.buttons.button_state & ENDOU_EXIT_CHORD_U) != ENDOU_EXIT_CHORD_U);
     }
 }
 
-void BgTest(void) {
+void x1_BgTest(void) {
     XglPacket *packet;
     int packet_command = BG_TEST_COMMAND_BASE << BG_TEST_COMMAND_BASE_SHIFT;
 
-    packet_command |= sRender.packetControl << BG_TEST_CONTROL_SHIFT;
+    packet_command |= x1_sRender.packetControl << BG_TEST_CONTROL_SHIFT;
     TestEnv_47.packet_write.value = packet_command | ((u64)BG_TEST_COMMAND_HIGH << BG_TEST_COMMAND_HIGH_SHIFT);
-    packet = xglPacketGetCurrent();
+    packet = x1_xglPacketGetCurrent();
     sceVif1PkRef(packet, &TestEnv_47, ENDOU_BG_ENV_QWORDS, 0, 0, 0);
 }
 
@@ -2707,24 +2707,24 @@ void BgTest(void) {
  * Loads two texture files into the work area, then uploads the textures and
  * draws them each frame until the exit chord is held.
  */
-void TexturTest(void) {
-    u8 *work_start = WorkEnd;
+void x1_TexturTest(void) {
+    u8 *work_start = x1_WorkEnd;
     TexturTestHeader *texture_file = (TexturTestHeader *)(((u32)work_start + 15U) & 0xfffffff0U);
     int size;
     u8 *texture_end;
     void *second_file;
 
-    size = xglCdReadFile(textureTestNewdMenuPath, texture_file, 0, 0);
+    size = x1_xglCdReadFile(x1_textureTestNewdMenuPath, texture_file, 0, 0);
     if (size < 0)
         return;
     texture_end = (u8 *)texture_file + size;
     second_file = (void *)(((u32)texture_end + 15U) & 0xfffffff0U);
-    WorkEnd = texture_end;
-    size = xglCdReadFile(textureTestDataMenuPath, second_file, 0, 0);
+    x1_WorkEnd = texture_end;
+    size = x1_xglCdReadFile(x1_textureTestDataMenuPath, second_file, 0, 0);
     if (size < 0)
         return;
-    WorkEnd = (u8 *)second_file + size;
-    xglRenderClearDepth();
+    x1_WorkEnd = (u8 *)second_file + size;
+    x1_xglRenderClearDepth();
 
     for (;;) {
         int index;
@@ -2732,12 +2732,12 @@ void TexturTest(void) {
         TexturTestEntry *entry;
         u16 repeated;
 
-        BgTest();
-        xglFontDebugPrintf(0, 0, textureTestLabel);
-        if ((PadData.buttons.button_state & ENDOU_EXIT_CHORD_U) == ENDOU_EXIT_CHORD_U)
+        x1_BgTest();
+        x1_xglFontDebugPrintf(0, 0, x1_textureTestLabel);
+        if ((x1_PadData.buttons.button_state & ENDOU_EXIT_CHORD_U) == ENDOU_EXIT_CHORD_U)
             break;
         index = 0;
-        packet = xglPacketGetCurrent();
+        packet = x1_xglPacketGetCurrent();
         entry = (TexturTestEntry *)((u8 *)texture_file + texture_file->entries_offset);
         if (texture_file->entry_count > 0) {
             TexturTestUploadEnvironment *upload_environment = &eNumberTexEnv_48;
@@ -2764,8 +2764,8 @@ void TexturTest(void) {
                 index++;
             } while (index < texture_file->entry_count);
         }
-        xglFontDebugHex(0, 0x20, x_53, 5);
-        repeated = PadData.buttons.input.repeat;
+        x1_xglFontDebugHex(0, 0x20, x_53, 5);
+        repeated = x1_PadData.buttons.input.repeat;
         if ((repeated & PAD_RIGHT) != 0)
             x_53 += 0x100;
         if ((repeated & PAD_LEFT) != 0)
@@ -2773,25 +2773,25 @@ void TexturTest(void) {
         TestEnv_52.texture_parameters =
             ((u64)(((u32)x_53 + ENDOU_TEX_VRAM_BASE) >> 6) << GS_TEX0_CBP_SHIFT) | 0x2000000629343800ULL;
         sceVif1PkRef(packet, &TestEnv_52, ENDOU_TEX_DRAW_ENV_QWORDS, 0, 0, 0);
-        xglSleep();
+        x1_xglSleep();
     }
-    xglRenderClearFrame();
-    WorkEnd = work_start;
+    x1_xglRenderClearFrame();
+    x1_WorkEnd = work_start;
 }
 
-void UmnPrintTest(void) {}
+void x1_UmnPrintTest(void) {}
 
 /*
  * Mail display test: shows two text windows, scrolls and changes the mode of
  * the first one with the pad, until the exit chord is held.
  */
-void UmnMailDispTest(void) {
+void x1_UmnMailDispTest(void) {
     TyaUmlDispParamMailView windows[2];
 
-    tyaUmlDispInit();
-    tyaUmlDispParamReset(&windows[0], 0);
-    tyaUmlDispInit();
-    tyaUmlDispParamReset(&windows[1], 0);
+    x1_tyaUmlDispInit();
+    x1_tyaUmlDispParamReset(&windows[0], 0);
+    x1_tyaUmlDispInit();
+    x1_tyaUmlDispParamReset(&windows[1], 0);
 
     windows[0].mode = 2;
     windows[0].texture_x = 0x710;
@@ -2809,71 +2809,71 @@ void UmnMailDispTest(void) {
     windows[1].view_width = 0x1e0;
     windows[1].view_height = 0x180;
 
-    while ((PadData.buttons.button_state & ENDOU_EXIT_CHORD_U) != ENDOU_EXIT_CHORD_U) {
-        xglFontDebugPrintf(0, 0, umnMailDispTestLabel);
-        if ((PadData.buttons.input.repeat & PAD_UP) != 0) {
+    while ((x1_PadData.buttons.button_state & ENDOU_EXIT_CHORD_U) != ENDOU_EXIT_CHORD_U) {
+        x1_xglFontDebugPrintf(0, 0, x1_umnMailDispTestLabel);
+        if ((x1_PadData.buttons.input.repeat & PAD_UP) != 0) {
             windows[0].scroll_y -= 8;
         }
-        if ((PadData.buttons.input.repeat & PAD_DOWN) != 0) {
+        if ((x1_PadData.buttons.input.repeat & PAD_DOWN) != 0) {
             windows[0].scroll_y += 8;
         }
-        if ((PadData.buttons.input.repeat & PAD_LEFT) != 0) {
+        if ((x1_PadData.buttons.input.repeat & PAD_LEFT) != 0) {
             windows[0].scroll_x -= 8;
         }
-        if ((PadData.buttons.input.repeat & PAD_RIGHT) != 0) {
+        if ((x1_PadData.buttons.input.repeat & PAD_RIGHT) != 0) {
             windows[0].scroll_x += 8;
         }
-        if ((PadData.buttons.input.pressed & PAD_R1) != 0) {
+        if ((x1_PadData.buttons.input.pressed & PAD_R1) != 0) {
             windows[0].mode = 0;
         }
-        if ((PadData.buttons.input.pressed & PAD_R2) != 0) {
+        if ((x1_PadData.buttons.input.pressed & PAD_R2) != 0) {
             windows[0].mode = 1;
         }
-        if ((PadData.buttons.input.pressed & PAD_TRIANGLE) != 0) {
+        if ((x1_PadData.buttons.input.pressed & PAD_TRIANGLE) != 0) {
             windows[0].mode = 2;
         }
-        if ((PadData.buttons.input.pressed & PAD_CIRCLE) != 0) {
+        if ((x1_PadData.buttons.input.pressed & PAD_CIRCLE) != 0) {
             windows[0].mode = 3;
         }
-        if ((PadData.buttons.input.pressed & PAD_SQUARE) != 0) {
+        if ((x1_PadData.buttons.input.pressed & PAD_SQUARE) != 0) {
             windows[0].mode = 4;
         }
-        if ((PadData.buttons.input.pressed & PAD_CROSS) != 0) {
+        if ((x1_PadData.buttons.input.pressed & PAD_CROSS) != 0) {
             windows[0].mode = 5;
         }
-        tyaUmlDispMain(&windows[0]);
-        tyaUmlDispMain(&windows[1]);
-        xglSleep();
+        x1_tyaUmlDispMain(&windows[0]);
+        x1_tyaUmlDispMain(&windows[1]);
+        x1_xglSleep();
     }
 }
 
 /* Font draw callback: writes the VIF packet that reloads the test texture. */
-static void e_test(FontDrawCursor *cursor, void *argument) {
-    sceVif1PkCloseDirectHLCode(cursor->packet);
-    sceVif1PkRef(cursor->packet, &WinTexEnv_65, ENDOU_WINTEX_ENV_QWORDS, 0, 0, 0);
-    sceVif1PkRef(cursor->packet, test_data + ENDOU_XTX_HEADER_SIZE, ENDOU_XTX_PAYLOAD_QWORDS, 0, 0, 0);
-    sceVif1PkCnt(cursor->packet, 0);
-    sceVif1PkOpenDirectHLCode(cursor->packet, 0);
-    sceVif1PkAddDirectDataN(cursor->packet, TestEnv_66, ENDOU_RELOAD_ENV_QWORDS);
-    xglFontReloadTexture(cursor, 0);
+static void e_test(FontDrawCursor *x1_cursor, void *argument) {
+    sceVif1PkCloseDirectHLCode(x1_cursor->packet);
+    sceVif1PkRef(x1_cursor->packet, &WinTexEnv_65, ENDOU_WINTEX_ENV_QWORDS, 0, 0, 0);
+    sceVif1PkRef(x1_cursor->packet, x1_test_data + ENDOU_XTX_HEADER_SIZE, ENDOU_XTX_PAYLOAD_QWORDS, 0, 0, 0);
+    sceVif1PkCnt(x1_cursor->packet, 0);
+    sceVif1PkOpenDirectHLCode(x1_cursor->packet, 0);
+    sceVif1PkAddDirectDataN(x1_cursor->packet, TestEnv_66, ENDOU_RELOAD_ENV_QWORDS);
+    x1_xglFontReloadTexture(x1_cursor, 0);
 }
 
 /*
  * Texture reload test: loads the floor file, then draws kanji text through the
  * reload callback until the exit chord is held.
  */
-void ReLoadTest(void) {
-    xglRenderClearFrame();
-    xglSleep();
-    test_data = (u8 *)(((u32)WorkEnd + 0x0fU) & 0xfffffff0U);
-    WorkEnd = test_data + xglCdReadFile(reLoadTestFloorPath, test_data, 0, 0);
+void x1_ReLoadTest(void) {
+    x1_xglRenderClearFrame();
+    x1_xglSleep();
+    x1_test_data = (u8 *)(((u32)x1_WorkEnd + 0x0fU) & 0xfffffff0U);
+    x1_WorkEnd = x1_test_data + x1_xglCdReadFile(x1_reLoadTestFloorPath, x1_test_data, 0, 0);
 
-    while ((PadData.buttons.button_state & ENDOU_EXIT_CHORD_U) != ENDOU_EXIT_CHORD_U) {
-        xglFontDebugPrintf(0, 0, reLoadTestLabel);
-        xglFontPrint(0x40, 0x28, 0x00ffffff, kanjiTestText);
-        xglFontPrintExtFunc(0x01ffffffU, e_test, 0);
-        xglFontPrint(0x40, 0x48, 0x02ffffff, kanjiTestText);
-        xglSleep();
+    while ((x1_PadData.buttons.button_state & ENDOU_EXIT_CHORD_U) != ENDOU_EXIT_CHORD_U) {
+        x1_xglFontDebugPrintf(0, 0, x1_reLoadTestLabel);
+        x1_xglFontPrint(0x40, 0x28, 0x00ffffff, x1_kanjiTestText);
+        x1_xglFontPrintExtFunc(0x01ffffffU, e_test, 0);
+        x1_xglFontPrint(0x40, 0x48, 0x02ffffff, x1_kanjiTestText);
+        x1_xglSleep();
     }
 }
 
@@ -2891,22 +2891,22 @@ static void endCallback(int result, int amount) {
         } while (((unsigned int)*destination++ << 24) != 0);
         break;
     }
-    case CD_EVENT_SIZE: size_68 = I2F(amount) * progress_percent; break;
+    case CD_EVENT_SIZE: size_68 = x1_I2F(amount) * progress_percent; break;
     case CD_EVENT_PROGRESS:
     case CD_EVENT_PROGRESS_ASYNC:
         if (result != CD_EVENT_PROGRESS_ASYNC)
-            xglSleep();
+            x1_xglSleep();
         break;
     case CD_EVENT_NOT_FOUND: {
         for (;;) {
-            xglFontDebugPrintf(8, 216, not_found_format, fname_67);
-            xglSleep();
+            x1_xglFontDebugPrintf(8, 216, not_found_format, fname_67);
+            x1_xglSleep();
         }
     }
     case CD_EVENT_READ_ERROR: {
         for (;;) {
-            xglFontDebugPrintf(8, 216, read_error_format, fname_67);
-            xglSleep();
+            x1_xglFontDebugPrintf(8, 216, read_error_format, fname_67);
+            x1_xglSleep();
         }
     }
     case CD_EVENT_DONE: break;
@@ -2918,66 +2918,66 @@ static void endCallback(int result, int amount) {
  * File load test: reads the menu file through the CD callback, then draws the
  * test texture until the exit chord is held.
  */
-void FileLoadTest(void) {
+void x1_FileLoadTest(void) {
     void (*previous_callback)(int, int);
     unsigned int pad_mask;
     u64 pad_state;
     u64 *pad_words;
 
-    xglRenderClearFrame();
-    xglSleep();
-    files.buffer = (u8 *)(((u32)WorkEnd + 0x7fU) & 0xffffff80U);
-    WorkEnd = files.buffer + ENDOU_FILE_LOAD_BUFFER_SIZE;
-    previous_callback = xglCdSetCallback(endCallback);
-    xglCdReadFile(fileLoadTestMenuPath, files.buffer, 0, 0);
+    x1_xglRenderClearFrame();
+    x1_xglSleep();
+    files.buffer = (u8 *)(((u32)x1_WorkEnd + 0x7fU) & 0xffffff80U);
+    x1_WorkEnd = files.buffer + ENDOU_FILE_LOAD_BUFFER_SIZE;
+    previous_callback = x1_xglCdSetCallback(endCallback);
+    x1_xglCdReadFile(x1_fileLoadTestMenuPath, files.buffer, 0, 0);
     files.state = 1U;
-    pad_words = (u64 *)&PadData;
+    pad_words = (u64 *)&x1_PadData;
     pad_mask = ENDOU_EXIT_CHORD_U;
     pad_state = pad_words[5];
 
     if ((pad_state & pad_mask) != pad_mask)
         do {
-            xglFontDebugPrintf(0, 0, fileLoadTestLabel);
+            x1_xglFontDebugPrintf(0, 0, x1_fileLoadTestLabel);
             if (files.state == 1) {
-                XglPacket *packet = xglPacketGetCurrent();
+                XglPacket *packet = x1_xglPacketGetCurrent();
 
                 sceVif1PkRef(packet, eNumberTexEnv_69, ENDOU_UPLOAD_ENV_QWORDS, 0, 0, 0);
                 sceVif1PkRef(packet, files.buffer + ENDOU_XTX_HEADER_SIZE, ENDOU_XTX_PAYLOAD_QWORDS, 0, 0, 0);
-                xglFontDebugHex(0, 0x20, x_71, 5);
-                if ((PadData.buttons.input.repeat & PAD_RIGHT) != 0) {
+                x1_xglFontDebugHex(0, 0x20, x_71, 5);
+                if ((x1_PadData.buttons.input.repeat & PAD_RIGHT) != 0) {
                     x_71 += 0x100;
                 }
-                if ((PadData.buttons.input.repeat & PAD_LEFT) != 0) {
+                if ((x1_PadData.buttons.input.repeat & PAD_LEFT) != 0) {
                     x_71 -= 0x100;
                 }
                 TestEnv_70[6] =
                     ((u64)((x_71 + ENDOU_FILE_VRAM_BASE) >> 6) << GS_TEX0_CBP_SHIFT) | 0x2000000669343c00ULL;
                 sceVif1PkRef(packet, TestEnv_70, ENDOU_FILE_DRAW_ENV_QWORDS, 0, 0, 0);
             }
-            xglSleep();
-        } while ((PadData.buttons.button_state & pad_mask) != pad_mask);
-    xglCdSetCallback(previous_callback);
+            x1_xglSleep();
+        } while ((x1_PadData.buttons.button_state & pad_mask) != pad_mask);
+    x1_xglCdSetCallback(previous_callback);
 }
 
 /*
  * JPEG test: saves a thumbnail into the source buffer, decodes it, and shows
  * the image until the exit chord is held.
  */
-void JpegTest(void) {
+void x1_JpegTest(void) {
     JpegTestDisplay display;
     JpegTestDecodeRequest request;
     u8 *source_buffer;
     u8 *destination_buffer;
 
-    source_buffer = (u8 *)(((u32)WorkEnd + 0x7fU) & 0xffffff80U);
-    WorkEnd = source_buffer + ENDOU_JPEG_BUFFER_SIZE;
+    source_buffer = (u8 *)(((u32)x1_WorkEnd + 0x7fU) & 0xffffff80U);
+    x1_WorkEnd = source_buffer + ENDOU_JPEG_BUFFER_SIZE;
     memset(source_buffer, 0, ENDOU_JPEG_BUFFER_SIZE);
 
-    destination_buffer = (u8 *)(((u32)WorkEnd + 0x7fU) & 0xffffff80U);
-    WorkEnd = destination_buffer + ENDOU_JPEG_BUFFER_SIZE;
+    destination_buffer = (u8 *)(((u32)x1_WorkEnd + 0x7fU) & 0xffffff80U);
+    x1_WorkEnd = destination_buffer + ENDOU_JPEG_BUFFER_SIZE;
     memset(destination_buffer, 0, ENDOU_JPEG_BUFFER_SIZE);
 
-    GameSnapShotSaveThumbnail(100, (unsigned int)source_buffer);
+    x1_GameSnapShotSaveThumbnail(100, (unsigned int)source_buffer);
 
     memset(&request, 0, sizeof(request));
     request.source = source_buffer;
@@ -2986,7 +2986,7 @@ void JpegTest(void) {
     request.source_height = 0;
     request.max_width = 0;
     request.max_height = 0;
-    xglJpegDecode(&request);
+    x1_xglJpegDecode(&request);
 
     display.x = 100;
     display.y = 100;
@@ -2997,10 +2997,10 @@ void JpegTest(void) {
     display.red = -0x80;
     display.image_data = destination_buffer;
 
-    while ((PadData.buttons.button_state & ENDOU_EXIT_CHORD_U) != ENDOU_EXIT_CHORD_U) {
-        xglFontDebugPrintf(0, 0, jpegTestLabel);
-        endPrintExtFunc(0, END_PRINT_CMD_THUMBNAIL, &display);
-        xglSleep();
+    while ((x1_PadData.buttons.button_state & ENDOU_EXIT_CHORD_U) != ENDOU_EXIT_CHORD_U) {
+        x1_xglFontDebugPrintf(0, 0, x1_jpegTestLabel);
+        x1_endPrintExtFunc(0, END_PRINT_CMD_THUMBNAIL, &display);
+        x1_xglSleep();
     }
 }
 
@@ -3008,24 +3008,24 @@ void JpegTest(void) {
  * UML test: reads the UML test file, converts its backslash-coded fields into
  * text, and shows the result until the exit chord is held.
  */
-void UmlTest(void) {
+void x1_UmlTest(void) {
     unsigned int source_byte;
-    unsigned long character;
+    x1_u64 character;
     unsigned char *file_buffer;
     const char *text;
     unsigned char *output;
     unsigned char *read_buffer;
     const char *file_name;
 
-    xglRenderClearFrame();
-    xglSleep();
-    file_buffer = (unsigned char *)(((unsigned int)WorkEnd + 127) ^ 127);
-    WorkEnd = file_buffer + ENDOU_UML_BUFFER_SIZE;
+    x1_xglRenderClearFrame();
+    x1_xglSleep();
+    file_buffer = (unsigned char *)(((unsigned int)x1_WorkEnd + 127) ^ 127);
+    x1_WorkEnd = file_buffer + ENDOU_UML_BUFFER_SIZE;
     buffer_72 = file_buffer;
     memset(file_buffer, 0, ENDOU_UML_CLEAR_SIZE);
-    file_name = umlTestFilePath;
+    file_name = x1_umlTestFilePath;
     read_buffer = file_buffer;
-    xglCdReadFile(file_name, read_buffer, 0, 0);
+    x1_xglCdReadFile(file_name, read_buffer, 0, 0);
     output = (unsigned char *)mm_73;
     text = (const char *)buffer_72;
     source_byte = (unsigned char)*text;
@@ -3033,7 +3033,7 @@ void UmlTest(void) {
     do {
         character &= 0xffUL;
         if (character == '\\') {
-            unsigned char digits[16];
+            unsigned char x1_digits[16];
             unsigned char value;
             int digit_count;
             int place;
@@ -3050,13 +3050,13 @@ void UmlTest(void) {
                 digit_count = 0;
                 value = 0;
                 while ((unsigned char)((unsigned char)*text - '0') < 10) {
-                    digits[digit_count++] = (unsigned char)*text++ - '0';
+                    x1_digits[digit_count++] = (unsigned char)*text++ - '0';
                 }
                 place = 1;
                 for (index = 0; index < digit_count - 1; ++index)
                     place *= 10;
                 for (index = 0; index < digit_count; ++index) {
-                    value += digits[index] * place;
+                    value += x1_digits[index] * place;
                     place /= 10;
                 }
                 *output++ = value;
@@ -3066,7 +3066,7 @@ void UmlTest(void) {
                 trailing_count = 0;
                 for (; trailing_fields != 0; --trailing_fields) {
                     while ((unsigned char)((unsigned char)*text - '0') < 10) {
-                        digits[trailing_count] = (unsigned char)*text - '0';
+                        x1_digits[trailing_count] = (unsigned char)*text - '0';
                         ++trailing_count;
                         ++text;
                     }
@@ -3075,7 +3075,7 @@ void UmlTest(void) {
                         place *= 10;
                     trailing_value = 0;
                     for (trailing_index = 0; trailing_index < trailing_count; ++trailing_index) {
-                        trailing_value += digits[trailing_index] * place;
+                        trailing_value += x1_digits[trailing_index] * place;
                         place /= 10;
                     }
                     ++text;
@@ -3092,11 +3092,11 @@ void UmlTest(void) {
         character = source_byte;
     } while (character != 0);
     *output = 0;
-    while ((PadData.buttons.button_state & ENDOU_EXIT_CHORD_U) != ENDOU_EXIT_CHORD_U) {
-        xglFontDebugPrintf(0, 0, umlTestLabel);
-        xglFontPrint(0, 64, 0x00fffff0, umlTestColorControl);
-        xglFontPrint(0, 64, 0x00ffffff, mm_73);
-        xglSleep();
+    while ((x1_PadData.buttons.button_state & ENDOU_EXIT_CHORD_U) != ENDOU_EXIT_CHORD_U) {
+        x1_xglFontDebugPrintf(0, 0, x1_umlTestLabel);
+        x1_xglFontPrint(0, 64, 0x00fffff0, x1_umlTestColorControl);
+        x1_xglFontPrint(0, 64, 0x00ffffff, mm_73);
+        x1_xglSleep();
     }
 }
 
@@ -3104,10 +3104,10 @@ void UmlTest(void) {
  * Party debug page: moves the roster cursor, toggles the take-AGWS flag of the
  * selected member on Circle, and draws the roster.
  */
-void PauseMenuPagePartyDebugTakeAgws(void) {
+void x1_PauseMenuPagePartyDebugTakeAgws(void) {
     int i;
 
-    switch (PadData.buttons.input.repeat) {
+    switch (x1_PadData.buttons.input.repeat) {
     case PAD_LEFT: Select_74 -= 1; break;
     case PAD_RIGHT: Select_74 += 1; break;
     case PAD_UP: Select_74 -= 2; break;
@@ -3120,33 +3120,33 @@ void PauseMenuPagePartyDebugTakeAgws(void) {
     }
     Select_74 %= PARTY_DEBUG_ROSTER_COUNT;
 
-    if (PadData.buttons.input.pressed & PAD_CIRCLE) {
-        if (PartyTakeAgwsCheck(Select_74 + PARTY_DEBUG_AGWS_FIRST_ID) != 0) {
-            PartyTakeAgwsOff(Select_74 + PARTY_DEBUG_AGWS_FIRST_ID);
+    if (x1_PadData.buttons.input.pressed & PAD_CIRCLE) {
+        if (x1_PartyTakeAgwsCheck(Select_74 + PARTY_DEBUG_AGWS_FIRST_ID) != 0) {
+            x1_PartyTakeAgwsOff(Select_74 + PARTY_DEBUG_AGWS_FIRST_ID);
         } else {
-            PartyTakeAgwsOn(Select_74 + PARTY_DEBUG_AGWS_FIRST_ID);
+            x1_PartyTakeAgwsOn(Select_74 + PARTY_DEBUG_AGWS_FIRST_ID);
         }
     }
 
-    xglFontDebugPrintf(8, 0x20, takeAgwsHeadingLabel);
-    xglFontDebugPrintf((Select_74 % 2) * 0x80 + 8, (Select_74 / 2) * 0x10 + 0x30, menuCursorText);
+    x1_xglFontDebugPrintf(8, 0x20, x1_takeAgwsHeadingLabel);
+    x1_xglFontDebugPrintf((Select_74 % 2) * 0x80 + 8, (Select_74 / 2) * 0x10 + 0x30, x1_menuCursorText);
     for (i = 0; i < PARTY_DEBUG_ROSTER_COUNT; i++) {
-        xglFontDebugPrintf((i % 2) * 0x80 + 0x10, (i / 2) * 0x10 + 0x30,
-                           MenuCharNameGet(i + PARTY_DEBUG_AGWS_FIRST_ID));
-        xglFontDebugPrintf((i % 2) * 0x80 + 0x68, (i / 2) * 0x10 + 0x30,
-                           text00_75[PartyTakeAgwsCheck(i + PARTY_DEBUG_AGWS_FIRST_ID)]);
+        x1_xglFontDebugPrintf((i % 2) * 0x80 + 0x10, (i / 2) * 0x10 + 0x30,
+                           x1_MenuCharNameGet(i + PARTY_DEBUG_AGWS_FIRST_ID));
+        x1_xglFontDebugPrintf((i % 2) * 0x80 + 0x68, (i / 2) * 0x10 + 0x30,
+                           text00_75[x1_PartyTakeAgwsCheck(i + PARTY_DEBUG_AGWS_FIRST_ID)]);
     }
-    xglFontDebugPrintf(8, 0xc0, takeAgwsControlsLabel);
+    x1_xglFontDebugPrintf(8, 0xc0, x1_takeAgwsControlsLabel);
 }
 
 /*
  * Party debug page: moves the roster cursor, toggles the locked-party flag of
  * the selected member on Circle, and draws the roster.
  */
-void PauseMenuPagePartyDebugLockParty(void) {
+void x1_PauseMenuPagePartyDebugLockParty(void) {
     int i;
 
-    switch (PadData.buttons.input.repeat) {
+    switch (x1_PadData.buttons.input.repeat) {
     case PAD_LEFT: Select_76 -= 1; break;
     case PAD_RIGHT: Select_76 += 1; break;
     case PAD_UP: Select_76 -= 2; break;
@@ -3159,31 +3159,31 @@ void PauseMenuPagePartyDebugLockParty(void) {
     }
     Select_76 %= PARTY_DEBUG_ROSTER_COUNT;
 
-    if (PadData.buttons.input.pressed & PAD_CIRCLE) {
-        if (PartyLockPartyCheck(Select_76 + 1) != 0) {
-            PartyLockPartyOff(Select_76 + 1);
+    if (x1_PadData.buttons.input.pressed & PAD_CIRCLE) {
+        if (x1_PartyLockPartyCheck(Select_76 + 1) != 0) {
+            x1_PartyLockPartyOff(Select_76 + 1);
         } else {
-            PartyLockPartyOn(Select_76 + 1);
+            x1_PartyLockPartyOn(Select_76 + 1);
         }
     }
 
-    xglFontDebugPrintf(8, 0x20, lockPartyHeadingLabel);
-    xglFontDebugPrintf((Select_76 % 2) * 0x80 + 8, (Select_76 / 2) * 0x10 + 0x30, menuCursorText);
+    x1_xglFontDebugPrintf(8, 0x20, x1_lockPartyHeadingLabel);
+    x1_xglFontDebugPrintf((Select_76 % 2) * 0x80 + 8, (Select_76 / 2) * 0x10 + 0x30, x1_menuCursorText);
     for (i = 0; i < PARTY_DEBUG_ROSTER_COUNT; i++) {
-        xglFontDebugPrintf((i % 2) * 0x80 + 0x10, (i / 2) * 0x10 + 0x30, MenuCharNameGet(i + 1));
-        xglFontDebugPrintf((i % 2) * 0x80 + 0x58, (i / 2) * 0x10 + 0x30, text00_77[PartyLockPartyCheck(i + 1)]);
+        x1_xglFontDebugPrintf((i % 2) * 0x80 + 0x10, (i / 2) * 0x10 + 0x30, x1_MenuCharNameGet(i + 1));
+        x1_xglFontDebugPrintf((i % 2) * 0x80 + 0x58, (i / 2) * 0x10 + 0x30, text00_77[x1_PartyLockPartyCheck(i + 1)]);
     }
-    xglFontDebugPrintf(8, 0xc0, toggleControlsLabel);
+    x1_xglFontDebugPrintf(8, 0xc0, x1_toggleControlsLabel);
 }
 
 /*
  * Party debug page: moves the roster cursor, toggles the out-friend flag of the
  * selected member on Circle, and draws the roster.
  */
-void PauseMenuPagePartyDebugOutFriend(void) {
+void x1_PauseMenuPagePartyDebugOutFriend(void) {
     int i;
 
-    switch (PadData.buttons.input.repeat) {
+    switch (x1_PadData.buttons.input.repeat) {
     case PAD_LEFT: Select_78 -= 1; break;
     case PAD_RIGHT: Select_78 += 1; break;
     case PAD_UP: Select_78 -= 2; break;
@@ -3196,31 +3196,31 @@ void PauseMenuPagePartyDebugOutFriend(void) {
     }
     Select_78 %= PARTY_DEBUG_ROSTER_COUNT;
 
-    if (PadData.buttons.input.pressed & PAD_CIRCLE) {
-        if (PartyOutFriendCheck(Select_78 + 1) != 0) {
-            PartyOutFriendOff(Select_78 + 1);
+    if (x1_PadData.buttons.input.pressed & PAD_CIRCLE) {
+        if (x1_PartyOutFriendCheck(Select_78 + 1) != 0) {
+            x1_PartyOutFriendOff(Select_78 + 1);
         } else {
-            PartyOutFriendOn(Select_78 + 1);
+            x1_PartyOutFriendOn(Select_78 + 1);
         }
     }
 
-    xglFontDebugPrintf(8, 0x20, outFriendHeadingLabel);
-    xglFontDebugPrintf((Select_78 % 2) * 0x80 + 8, (Select_78 / 2) * 0x10 + 0x30, menuCursorText);
+    x1_xglFontDebugPrintf(8, 0x20, x1_outFriendHeadingLabel);
+    x1_xglFontDebugPrintf((Select_78 % 2) * 0x80 + 8, (Select_78 / 2) * 0x10 + 0x30, x1_menuCursorText);
     for (i = 0; i < PARTY_DEBUG_ROSTER_COUNT; i++) {
-        xglFontDebugPrintf((i % 2) * 0x80 + 0x10, (i / 2) * 0x10 + 0x30, MenuCharNameGet(i + 1));
-        xglFontDebugPrintf((i % 2) * 0x80 + 0x58, (i / 2) * 0x10 + 0x30, text00_79[PartyOutFriendCheck(i + 1)]);
+        x1_xglFontDebugPrintf((i % 2) * 0x80 + 0x10, (i / 2) * 0x10 + 0x30, x1_MenuCharNameGet(i + 1));
+        x1_xglFontDebugPrintf((i % 2) * 0x80 + 0x58, (i / 2) * 0x10 + 0x30, text00_79[x1_PartyOutFriendCheck(i + 1)]);
     }
-    xglFontDebugPrintf(8, 0xc0, toggleControlsLabel);
+    x1_xglFontDebugPrintf(8, 0xc0, x1_toggleControlsLabel);
 }
 
 /*
  * Party debug page: moves the roster cursor, toggles the friend flag of the
  * selected member on Circle, and draws the roster.
  */
-void PauseMenuPagePartyDebugFriend(void) {
+void x1_PauseMenuPagePartyDebugFriend(void) {
     int i;
 
-    switch (PadData.buttons.input.repeat) {
+    switch (x1_PadData.buttons.input.repeat) {
     case PAD_LEFT: Select_80 -= 1; break;
     case PAD_RIGHT: Select_80 += 1; break;
     case PAD_UP: Select_80 -= 2; break;
@@ -3233,41 +3233,41 @@ void PauseMenuPagePartyDebugFriend(void) {
     }
     Select_80 %= PARTY_DEBUG_FRIEND_COUNT;
 
-    if (PadData.buttons.input.pressed & PAD_CIRCLE) {
-        if (PartyFriendCheck(Select_80 + 1) != 0) {
-            PartyFriendOff(Select_80 + 1);
+    if (x1_PadData.buttons.input.pressed & PAD_CIRCLE) {
+        if (x1_PartyFriendCheck(Select_80 + 1) != 0) {
+            x1_PartyFriendOff(Select_80 + 1);
         } else {
-            PartyFriendOn(Select_80 + 1);
+            x1_PartyFriendOn(Select_80 + 1);
         }
     }
 
-    xglFontDebugPrintf(8, 0x20, friendHeadingLabel);
-    xglFontDebugPrintf((Select_80 % 2) * 0x80 + 8, (Select_80 / 2) * 0x10 + 0x30, menuCursorText);
+    x1_xglFontDebugPrintf(8, 0x20, x1_friendHeadingLabel);
+    x1_xglFontDebugPrintf((Select_80 % 2) * 0x80 + 8, (Select_80 / 2) * 0x10 + 0x30, x1_menuCursorText);
     for (i = 0; i < PARTY_DEBUG_FRIEND_COUNT; i++) {
-        xglFontDebugPrintf((i % 2) * 0x80 + 0x10, (i / 2) * 0x10 + 0x30, MenuCharNameGet(i + 1));
-        xglFontDebugPrintf((i % 2) * 0x80 + 0x58, (i / 2) * 0x10 + 0x30, text00_81[PartyFriendCheck(i + 1)]);
+        x1_xglFontDebugPrintf((i % 2) * 0x80 + 0x10, (i / 2) * 0x10 + 0x30, x1_MenuCharNameGet(i + 1));
+        x1_xglFontDebugPrintf((i % 2) * 0x80 + 0x58, (i / 2) * 0x10 + 0x30, text00_81[x1_PartyFriendCheck(i + 1)]);
     }
-    xglFontDebugPrintf(8, 0xc0, friendControlsLabel);
+    x1_xglFontDebugPrintf(8, 0xc0, x1_friendControlsLabel);
 }
 
 /*
  * Party debug page: Up/Down selects a battle member row, and Left/Right
  * changes the character or attack position of that row.
  */
-void PauseMenuPagePartyDebugAttacker(void) {
+void x1_PauseMenuPagePartyDebugAttacker(void) {
     PartyDataPrefix *party;
     int character;
     int position;
     int i;
 
-    if (PadData.buttons.input.repeat & PAD_UP) {
+    if (x1_PadData.buttons.input.repeat & PAD_UP) {
         if (Select_82 == 0) {
             Select_82 = PARTY_DEBUG_ATTACKER_ROW_LAST;
         } else {
             Select_82 -= 1;
         }
     }
-    if (PadData.buttons.input.repeat & PAD_DOWN) {
+    if (x1_PadData.buttons.input.repeat & PAD_DOWN) {
         if (Select_82 == PARTY_DEBUG_ATTACKER_ROW_LAST) {
             Select_82 = 0;
         } else {
@@ -3276,53 +3276,53 @@ void PauseMenuPagePartyDebugAttacker(void) {
     }
 
     if (Select_82 < PARTY_DEBUG_ATTACK_SLOT_COUNT) {
-        party = PartyDataGet();
+        party = x1_PartyDataGet();
         character = party->attack_slots[Select_82].party_id;
-        if (PadData.buttons.input.repeat & PAD_LEFT) {
+        if (x1_PadData.buttons.input.repeat & PAD_LEFT) {
             character = (character != 0) ? character - 1 : PARTY_DEBUG_ID_MAX;
         }
-        if (PadData.buttons.input.repeat & PAD_RIGHT) {
+        if (x1_PadData.buttons.input.repeat & PAD_RIGHT) {
             character = (character != PARTY_DEBUG_ID_MAX) ? character + 1 : 0;
         }
-        party = PartyDataGet();
+        party = x1_PartyDataGet();
         party->attack_slots[Select_82].party_id = character;
     } else {
-        party = PartyDataGet();
+        party = x1_PartyDataGet();
         position = party->attack_slots[Select_82 - PARTY_DEBUG_ATTACK_SLOT_COUNT].attack_position;
-        if (PadData.buttons.input.repeat & PAD_LEFT) {
+        if (x1_PadData.buttons.input.repeat & PAD_LEFT) {
             position = (position != 0) ? position - 1 : PARTY_DEBUG_ATTACK_POSITION_MAX;
         }
-        if (PadData.buttons.input.repeat & PAD_RIGHT) {
+        if (x1_PadData.buttons.input.repeat & PAD_RIGHT) {
             position = (position != PARTY_DEBUG_ATTACK_POSITION_MAX) ? position + 1 : 0;
         }
-        party = PartyDataGet();
+        party = x1_PartyDataGet();
         party->attack_slots[Select_82 - PARTY_DEBUG_ATTACK_SLOT_COUNT].attack_position = position;
     }
 
-    party = PartyDataGet();
-    xglFontDebugPrintf(8, 0x20, attackerHeadingLabel);
-    xglFontDebugPrintf(8, Select_82 * 0x10 + 0x30, menuCursorText);
+    party = x1_PartyDataGet();
+    x1_xglFontDebugPrintf(8, 0x20, x1_attackerHeadingLabel);
+    x1_xglFontDebugPrintf(8, Select_82 * 0x10 + 0x30, x1_menuCursorText);
     for (i = 0; i < PARTY_DEBUG_ATTACK_SLOT_COUNT; i++) {
-        xglFontDebugPrintf(0x10, i * 0x10 + 0x30, text01_84[i]);
-        xglFontDebugPrintf(0x30, i * 0x10 + 0x30, text02_85[0]);
-        xglFontDebugPrintf(0x70, i * 0x10 + 0x30, MenuCharNameGet(party->attack_slots[i].party_id));
+        x1_xglFontDebugPrintf(0x10, i * 0x10 + 0x30, text01_84[i]);
+        x1_xglFontDebugPrintf(0x30, i * 0x10 + 0x30, text02_85[0]);
+        x1_xglFontDebugPrintf(0x70, i * 0x10 + 0x30, x1_MenuCharNameGet(party->attack_slots[i].party_id));
     }
     for (i = 0; i < PARTY_DEBUG_ATTACK_SLOT_COUNT; i++) {
-        xglFontDebugPrintf(0x10, i * 0x10 + 0x60, text01_84[i]);
-        xglFontDebugPrintf(0x30, i * 0x10 + 0x60, text02_85[1]);
-        xglFontDebugPrintf(0x70, i * 0x10 + 0x60, text00_83[party->attack_slots[i].attack_position]);
+        x1_xglFontDebugPrintf(0x10, i * 0x10 + 0x60, text01_84[i]);
+        x1_xglFontDebugPrintf(0x30, i * 0x10 + 0x60, text02_85[1]);
+        x1_xglFontDebugPrintf(0x70, i * 0x10 + 0x60, text00_83[party->attack_slots[i].attack_position]);
     }
-    xglFontDebugPrintf(8, 0xc0, attackerControlsLabel);
+    x1_xglFontDebugPrintf(8, 0xc0, x1_attackerControlsLabel);
 }
 
 /*
  * Party debug menu: Square moves to the next page, then runs the current page.
  */
-void PauseMenuPagePartyDebug(void) {
-    xglFontDebugPrintf(8, 0x10, partyDebugTitleLabel);
-    xglFontDebugPrintf(8, 0xb0, partyDebugToggleLabel);
+void x1_PauseMenuPagePartyDebug(void) {
+    x1_xglFontDebugPrintf(8, 0x10, x1_partyDebugTitleLabel);
+    x1_xglFontDebugPrintf(8, 0xb0, x1_partyDebugToggleLabel);
 
-    if (PadData.buttons.input.repeat & PAD_SQUARE) {
+    if (x1_PadData.buttons.input.repeat & PAD_SQUARE) {
         if (TopMode_86 == PARTY_DEBUG_PAGE_TAKE_AGWS) {
             TopMode_86 = PARTY_DEBUG_PAGE_FRIEND;
         } else {
@@ -3331,11 +3331,11 @@ void PauseMenuPagePartyDebug(void) {
     }
 
     switch (TopMode_86) {
-    case PARTY_DEBUG_PAGE_FRIEND: PauseMenuPagePartyDebugFriend(); return;
-    case PARTY_DEBUG_PAGE_ATTACKER: PauseMenuPagePartyDebugAttacker(); return;
-    case PARTY_DEBUG_PAGE_OUT_FRIEND: PauseMenuPagePartyDebugOutFriend(); return;
-    case PARTY_DEBUG_PAGE_LOCK_PARTY: PauseMenuPagePartyDebugLockParty(); return;
-    case PARTY_DEBUG_PAGE_TAKE_AGWS: PauseMenuPagePartyDebugTakeAgws(); break;
+    case PARTY_DEBUG_PAGE_FRIEND: x1_PauseMenuPagePartyDebugFriend(); return;
+    case PARTY_DEBUG_PAGE_ATTACKER: x1_PauseMenuPagePartyDebugAttacker(); return;
+    case PARTY_DEBUG_PAGE_OUT_FRIEND: x1_PauseMenuPagePartyDebugOutFriend(); return;
+    case PARTY_DEBUG_PAGE_LOCK_PARTY: x1_PauseMenuPagePartyDebugLockParty(); return;
+    case PARTY_DEBUG_PAGE_TAKE_AGWS: x1_PauseMenuPagePartyDebugTakeAgws(); break;
     }
 }
 
@@ -3343,94 +3343,94 @@ void PauseMenuPagePartyDebug(void) {
  * same section. */
 /* JP: 清算画面テスト  △
  * EN: Settlement screen test  Triangle */
-const char settlementScreenTestLabel[24] =
+const char x1_settlementScreenTestLabel[24] =
     "\013\300\266\273\273\262\350\314\314\245\306\245\271\245\310\241\241\241\241\242\244";
 
 /* JP: テキスト　□
  * EN: Text  Square */
-const char textTestSquareLabel[16] = "\013\245\306\245\255\245\271\245\310\241\241\242\242";
+const char x1_textTestSquareLabel[16] = "\013\245\306\245\255\245\271\245\310\241\241\242\242";
 
 /* JP: メッセージテスト　×
  * EN: Message test  X */
-const char messageTestCrossLabel[24] =
+const char x1_messageTestCrossLabel[24] =
     "\013\245\341\245\303\245\273\241\274\245\270\245\306\245\271\245\310\241\241\241\337";
 
 /* JP: いろいろテスト  ○
  * EN: Misc test  Circle */
-const char miscTestCircleLabel[24] =
+const char x1_miscTestCircleLabel[24] =
     "\013\244\244\244\355\244\244\244\355\245\306\245\271\245\310\241\241\241\241\241\373";
 
 /* JP: モデルテスト  Ｌ１
  * EN: Model test  L1 */
-const char modelTestL1Label[24] =
+const char x1_modelTestL1Label[24] =
     "\013\245\342\245\307\245\353\245\306\245\271\245\310\241\241\241\241\243\314\243\261";
 
 /* JP: ロードテスト  Ｌ２
  * EN: Load test  L2 */
-const char loadTestL2Label[24] = "\013\245\355\241\274\245\311\245\306\245\271\245\310\241\241\241\241\243\314\243\262";
+const char x1_loadTestL2Label[24] = "\013\245\355\241\274\245\311\245\306\245\271\245\310\241\241\241\241\243\314\243\262";
 
 /* JP: テクスチャテストＲ１
  * EN: Texture test R1 */
-const char textureTestR1Label[24] =
+const char x1_textureTestR1Label[24] =
     "\013\245\306\245\257\245\271\245\301\245\343\245\306\245\271\245\310\243\322\243\261";
 
 /* JP: ＪＰＥＧテスト　Ｒ２
  * EN: JPEG test  R2 */
-const char jpegTestR2Label[24] = "\013\243\312\243\320\243\305\243\307\245\306\245\271\245\310\241\241\243\322\243\262";
+const char x1_jpegTestR2Label[24] = "\013\243\312\243\320\243\305\243\307\245\306\245\271\245\310\241\241\243\322\243\262";
 
 /* JP: バトルウィンドー　↑
  * EN: Battle window  Up */
-const char battleWindowTestUpLabel[24] =
+const char x1_battleWindowTestUpLabel[24] =
     "\013\245\320\245\310\245\353\245\246\245\243\245\363\245\311\241\274\241\241\242\254";
 
 /* JP: セーブテスト  ↓
  * EN: Save test  Down */
-const char saveTestDownLabel[24] =
+const char x1_saveTestDownLabel[24] =
     "\013\245\273\241\274\245\326\245\306\245\271\245\310\241\241\241\241\241\241\242\255";
 
 /* JP: モデルテスト  →
  * EN: Model test  Right */
-const char modelTestRightLabel[24] =
+const char x1_modelTestRightLabel[24] =
     "\013\245\342\245\307\245\353\245\306\245\271\245\310\241\241\241\241\241\241\242\252";
 
 /* JP: ショップテスト  ←
  * EN: Shop test  Left */
-const char shopTestLeftLabel[24] =
+const char x1_shopTestLeftLabel[24] =
     "\013\245\267\245\347\245\303\245\327\245\306\245\271\245\310\241\241\241\241\242\253";
 
 /* JP: テキストテスト
  * EN: Text test */
-const char textTestLabel[16] = "\013\245\306\245\255\245\271\245\310\245\306\245\271\245\310";
+const char x1_textTestLabel[16] = "\013\245\306\245\255\245\271\245\310\245\306\245\271\245\310";
 
-const char shopDataPath[32] = "data\\endou\\shop\\shopdata.bin";
+const char x1_shopDataPath[32] = "data\\endou\\shop\\shopdata.bin";
 
 /* JP: ショップテスト
  * EN: Shop test */
-const char shopTestLabel[16] = "\013\245\267\245\347\245\303\245\327\245\306\245\271\245\310";
+const char x1_shopTestLabel[16] = "\013\245\267\245\347\245\303\245\327\245\306\245\271\245\310";
 
 /* JP: ナンバーチェンジ　↑↓
  * EN: Number change  Up/Down */
-const char shopNumberChangeLabel[24] =
+const char x1_shopNumberChangeLabel[24] =
     "\013\245\312\245\363\245\320\241\274\245\301\245\247\245\363\245\270\241\241\242\254\242\255";
 
 /* JP: 実行　○  終了　×
  * EN: Run Circle  Quit X */
-const char shopRunQuitLabel[24] =
+const char x1_shopRunQuitLabel[24] =
     "\013\274\302\271\324\241\241\241\373\241\241\241\241\275\252\316\273\241\241\241\337";
 
 /* Text: {reset}ShopNo = %2d */
-const char shopNoFormat[24] = "\013ShopNo = %2d";
+const char x1_shopNoFormat[24] = "\013ShopNo = %2d";
 
-const EndouTestLighting modelTestLighting = {
+const EndouTestLighting x1_modelTestLighting = {
     .ambient = {0.3f, 0.3f, 0.3f, 1.0f},
     .parallel_intensity = {{0.6f, 0.6f, 0.6f, 1.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.0f, 0.0f, 0.0f, 1.0f}},
     .direction = {{.x = 0.0f, .y = 0.0f, .z = 1.0f, .w = 1.0f},
                   {.x = 0.0f, .y = 0.0f, .z = 0.0f, .w = 1.0f},
                   {.x = 0.0f, .y = 0.0f, .z = 0.0f, .w = 1.0f}}};
 
-const char modelTestMotionName[32] = "newd\\motion\\chaos_cf.fpk";
+const char x1_modelTestMotionName[32] = "newd\\motion\\chaos_cf.fpk";
 
-const DoublewordAlignedVector4 modelTestQuadWordTable[4] = {
+const DoublewordAlignedVector4 x1_modelTestQuadWordTable[4] = {
     {-0.5f, 0.1f, 0.0f, 1.0f},
     {-0.5f, -0.1f, 0.0f, 1.0f},
     {0.5f, 0.1f, 0.0f, 1.0f},
@@ -3439,303 +3439,303 @@ const DoublewordAlignedVector4 modelTestQuadWordTable[4] = {
 
 /* JP: もでるてすと
  * EN: Model test */
-const char modelTestHiraganaText[16] = "\244\342\244\307\244\353\244\306\244\271\244\310";
+const char x1_modelTestHiraganaText[16] = "\244\342\244\307\244\353\244\306\244\271\244\310";
 
 /* JP: モデルてすと
  * EN: Model test */
-const char modelTestKatakanaHiraganaText[16] = "\245\342\245\307\245\353\244\306\244\271\244\310";
+const char x1_modelTestKatakanaHiraganaText[16] = "\245\342\245\307\245\353\244\306\244\271\244\310";
 
 /* JP: もでるテスト
  * EN: Model test */
-const char modelTestHiraganaKatakanaText[16] = "\244\342\244\307\244\353\245\306\245\271\245\310";
+const char x1_modelTestHiraganaKatakanaText[16] = "\244\342\244\307\244\353\245\306\245\271\245\310";
 
 /* JP: モデルテスト
  * EN: Model test */
-const char modelTestKatakanaText[16] = "\245\342\245\307\245\353\245\306\245\271\245\310";
+const char x1_modelTestKatakanaText[16] = "\245\342\245\307\245\353\245\306\245\271\245\310";
 
 /* JP: バトルウィンドーテスト
  * EN: Battle window test */
-const char battleWindowTestLabel[24] =
+const char x1_battleWindowTestLabel[24] =
     "\013\245\320\245\310\245\353\245\246\245\243\245\363\245\311\241\274\245\306\245\271\245\310";
 
 /* JP: Ｅコンドルパサー
  * EN: E. Condor Pasa */
-const char condorPasaName[24] = "\243\305\245\263\245\363\245\311\245\353\245\321\245\265\241\274";
+const char x1_condorPasaName[24] = "\243\305\245\263\245\363\245\311\245\353\245\321\245\265\241\274";
 
 /* JP: 誘惑 / 誘惑誘惑
  * EN: Temptation / Temptation temptation */
-const char temptationMessageText[16] = "\315\266\317\307\n\315\266\317\307\315\266\317\307";
+const char x1_temptationMessageText[16] = "\315\266\317\307\n\315\266\317\307\315\266\317\307";
 
 /* JP: スロウ / data\endou\bustup.xtx
  * EN: Slow / data\endou\bustup.xtx */
-const char slowMessageText[40] =
+const char x1_slowMessageText[40] =
     "\241\241\245\271\245\355\245\246\n\000\000\000\000\000\000\000data\\endou\\bustup.xtx";
 
 /* JP: いろいろテスト
  * EN: Misc test */
-const char eNumberTestLabel[16] = "\013\244\244\244\355\244\244\244\355\245\306\245\271\245\310";
+const char x1_eNumberTestLabel[16] = "\013\244\244\244\355\244\244\244\355\245\306\245\271\245\310";
 
 /* JP: メッセージテスト
  * EN: Message test */
-const char eMessageTestLabel[24] = "\013\245\341\245\303\245\273\241\274\245\270\245\306\245\271\245\310";
+const char x1_eMessageTestLabel[24] = "\013\245\341\245\303\245\273\241\274\245\270\245\306\245\271\245\310";
 
-const char textureTestNewdMenuPath[24] = "newd\\endou\\menu01.xtx";
+const char x1_textureTestNewdMenuPath[24] = "newd\\endou\\menu01.xtx";
 
-const char textureTestDataMenuPath[24] = "data\\endou\\menu01.xtx";
+const char x1_textureTestDataMenuPath[24] = "data\\endou\\menu01.xtx";
 
 /* JP: テクスチャーテスト
  * EN: Texture test */
-const char textureTestLabel[24] = "\013\245\306\245\257\245\271\245\301\245\343\241\274\245\306\245\271\245\310";
+const char x1_textureTestLabel[24] = "\013\245\306\245\257\245\271\245\301\245\343\241\274\245\306\245\271\245\310";
 
 /* JP: Ｕ．Ｍ．Ｎ．ＭａｉｌＤｉｓｐ
  * EN: U.M.N. MailDisp */
-const char umnMailDispTestLabel[32] = "\013\243\325\241\245\243\315\241\245\243\316\241\245\243\315\243\341\243\351\243"
+const char x1_umnMailDispTestLabel[32] = "\013\243\325\241\245\243\315\241\245\243\316\241\245\243\315\243\341\243\351\243"
                                       "\354\243\304\243\351\243\363\243\360";
 
-const char reLoadTestFloorPath[24] = "data\\endou\\floor.xtx";
+const char x1_reLoadTestFloorPath[24] = "data\\endou\\floor.xtx";
 
 /* JP: リロードテスト
  * EN: Reload test */
-const char reLoadTestLabel[16] = "\013\245\352\245\355\241\274\245\311\245\306\245\271\245\310";
+const char x1_reLoadTestLabel[16] = "\013\245\352\245\355\241\274\245\311\245\306\245\271\245\310";
 
 /* JP: 漢字のテスト０１２３ＡＢＣＤ
  * EN: Kanji test 0123ABCD */
-const char kanjiTestText[32] =
+const char x1_kanjiTestText[32] =
     "\264\301\273\372\244\316\245\306\245\271\245\310\243\260\243\261\243\262\243\263\243\301\243\302\243\303\243\304";
 
-const char fileLoadTestMenuPath[24] = "data\\endou\\menu00.xtx";
+const char x1_fileLoadTestMenuPath[24] = "data\\endou\\menu00.xtx";
 
 /* JP: ロードテスト
  * EN: Load test */
-const char fileLoadTestLabel[16] = "\013\245\355\241\274\245\311\245\306\245\271\245\310";
+const char x1_fileLoadTestLabel[16] = "\013\245\355\241\274\245\311\245\306\245\271\245\310";
 
 /* JP: ＪＰＥＧテスト
  * EN: JPEG test */
-const char jpegTestLabel[16] = "\013\243\312\243\320\243\305\243\307\245\306\245\271\245\310";
+const char x1_jpegTestLabel[16] = "\013\243\312\243\320\243\305\243\307\245\306\245\271\245\310";
 
-const char umlTestFilePath[24] = "data\\endou\\test00.txt";
+const char x1_umlTestFilePath[24] = "data\\endou\\test00.txt";
 
 /* JP: ＵＭＬテスト
  * EN: UML test */
-const char umlTestLabel[16] = "\013\243\325\243\315\243\314\245\306\245\271\245\310";
+const char x1_umlTestLabel[16] = "\013\243\325\243\315\243\314\245\306\245\271\245\310";
 
 /* Text: {effect 0}{line height 12}{color #AD0000} */
-const char umlTestColorControl[16] = "\r\000\025\002\001\014\014\255";
+const char x1_umlTestColorControl[16] = "\r\000\025\002\001\014\014\255";
 
 /* JP: ー　ＡＧＷＳ設定　ー
  * EN: - AGWS settings - */
-const char takeAgwsHeadingLabel[24] =
+const char x1_takeAgwsHeadingLabel[24] =
     "\241\274\241\241\243\301\243\307\243\327\243\323\300\337\304\352\241\241\241\274";
 
 /* JP: 十字キー：カーソル移動  ○：あり／なし
  * EN: D-pad: move cursor  Circle: yes/no */
-const char takeAgwsControlsLabel[48] =
+const char x1_takeAgwsControlsLabel[48] =
     "\275\275\273\372\245\255\241\274\241\247\245\253\241\274\245\275\245\353\260\334\306\260\241\241\241\241\241\241"
     "\241\373\241\247\244\242\244\352\241\277\244\312\244\267";
 
 /* JP: ー　ロックパーティー設定　ー
  * EN: - Locked party settings - */
-const char lockPartyHeadingLabel[32] =
+const char x1_lockPartyHeadingLabel[32] =
     "\241\274\241\241\245\355\245\303\245\257\245\321\241\274\245\306\245\243\241\274\300\337\304\352\241\241\241\274";
 
 /* JP: 十字キー：カーソル移動  ○：オン／オフ
  * EN: D-pad: move cursor  Circle: on/off */
-const char toggleControlsLabel[48] =
+const char x1_toggleControlsLabel[48] =
     "\275\275\273\372\245\255\241\274\241\247\245\253\241\274\245\275\245\353\260\334\306\260\241\241\241\241\241\241"
     "\241\373\241\247\245\252\245\363\241\277\245\252\245\325";
 
 /* JP: ー　アウトフレンド設定　ー
  * EN: - Out-friend settings - */
-const char outFriendHeadingLabel[32] =
+const char x1_outFriendHeadingLabel[32] =
     "\241\274\241\241\245\242\245\246\245\310\245\325\245\354\245\363\245\311\300\337\304\352\241\241\241\274";
 
 /* JP: ー　フレンド設定　ー
  * EN: - Friend settings - */
-const char friendHeadingLabel[24] = "\241\274\241\241\245\325\245\354\245\363\245\311\300\337\304\352\241\241\241\274";
+const char x1_friendHeadingLabel[24] = "\241\274\241\241\245\325\245\354\245\363\245\311\300\337\304\352\241\241\241\274";
 
 /* JP: 十字キー：カーソル移動  ○：いる／いない
  * EN: D-pad: move cursor  Circle: present/absent */
-const char friendControlsLabel[48] =
+const char x1_friendControlsLabel[48] =
     "\275\275\273\372\245\255\241\274\241\247\245\253\241\274\245\275\245\353\260\334\306\260\241\241\241\241\241\241"
     "\241\373\241\247\244\244\244\353\241\277\244\244\244\312\244\244";
 
 /* JP: ＮＵＬＬ
  * EN: NULL */
-const char nullText[16] = "\243\316\243\325\243\314\243\314";
+const char x1_nullText[16] = "\243\316\243\325\243\314\243\314";
 
 /* JP: ポジション
  * EN: Position */
-const char positionText[16] = "\245\335\245\270\245\267\245\347\245\363";
+const char x1_positionText[16] = "\245\335\245\270\245\267\245\347\245\363";
 
 /* JP: ー　バトルメンバー設定　ー
  * EN: - Battle member settings - */
-const char attackerHeadingLabel[32] =
+const char x1_attackerHeadingLabel[32] =
     "\241\274\241\241\245\320\245\310\245\353\245\341\245\363\245\320\241\274\300\337\304\352\241\241\241\274";
 
 /* JP: ↑↓：カーソル移動　←→：キャラ／ポジション変更
  * EN: Up/Down: move cursor  Left/Right: change character/position */
-const char attackerControlsLabel[56] =
+const char x1_attackerControlsLabel[56] =
     "\242\254\242\255\241\247\245\253\241\274\245\275\245\353\260\334\306\260\241\241\242\253\242\252\241\247\245\255"
     "\245\343\245\351\241\277\245\335\245\270\245\267\245\347\245\363\312\321\271\271";
 
 /* JP: ＝＝　パーティーデバックメニュー　＝＝
  * EN: == Party debug menu == */
-const char partyDebugTitleLabel[40] = "\241\341\241\341\241\241\245\321\241\274\245\306\245\243\241\274\245\307\245\320"
+const char x1_partyDebugTitleLabel[40] = "\241\341\241\341\241\241\245\321\241\274\245\306\245\243\241\274\245\307\245\320"
                                       "\245\303\245\257\245\341\245\313\245\345\241\274\241\241\241\341\241\341";
 
 /* JP: □：設定切り替え
  * EN: Square: toggle setting */
-const char partyDebugToggleLabel[32] = "\242\242\241\247\300\337\304\352\300\332\244\352\302\330\244\250";
+const char x1_partyDebugToggleLabel[32] = "\242\242\241\247\300\337\304\352\300\332\244\352\302\330\244\250";
 
 /* JP: グランプリ
  * EN: Grand Prix */
-const char grandPrixText[16] = "\245\260\245\351\245\363\245\327\245\352";
+const char x1_grandPrixText[16] = "\245\260\245\351\245\363\245\327\245\352";
 
 /* JP: 有馬記念
  * EN: Arima Kinen */
-const char arimaKinenText[16] = "\315\255\307\317\265\255\307\260";
+const char x1_arimaKinenText[16] = "\315\255\307\317\265\255\307\260";
 
 /* JP: ２歳牝馬チャンピオン
  * EN: 2-year-old fillies' champion */
-const char twoYearOldFilliesChampionText[24] =
+const char x1_twoYearOldFilliesChampionText[24] =
     "\243\262\272\320\314\306\307\317\245\301\245\343\245\363\245\324\245\252\245\363";
 
 /* JP: 阪神ＪＦ
  * EN: Hanshin Juvenile Fillies */
-const char hanshinJuvenileFilliesText[16] = "\272\345\277\300\243\312\243\306";
+const char x1_hanshinJuvenileFilliesText[16] = "\272\345\277\300\243\312\243\306";
 
 /* JP: 古馬王道　世界の壁
  * EN: Older horses' royal road: the world's wall */
-const char olderHorsesRoyalRoadText[24] = "\270\305\307\317\262\246\306\273\241\241\300\244\263\246\244\316\312\311";
+const char x1_olderHorsesRoyalRoadText[24] = "\270\305\307\317\262\246\306\273\241\241\300\244\263\246\244\316\312\311";
 
 /* JP: ジャパンカップ
  * EN: Japan Cup */
-const char japanCupText[16] = "\245\270\245\343\245\321\245\363\245\253\245\303\245\327";
+const char x1_japanCupText[16] = "\245\270\245\343\245\321\245\363\245\253\245\303\245\327";
 
 /* JP: 秋のマイル王決定戦
  * EN: Autumn mile championship */
-const char autumnMileChampionshipText[24] = "\275\251\244\316\245\336\245\244\245\353\262\246\267\350\304\352\300\357";
+const char x1_autumnMileChampionshipText[24] = "\275\251\244\316\245\336\245\244\245\353\262\246\267\350\304\352\300\357";
 
 /* JP: マイルＣＳ
  * EN: Mile Championship */
-const char mileChampionshipText[16] = "\245\336\245\244\245\353\243\303\243\323";
+const char x1_mileChampionshipText[16] = "\245\336\245\244\245\353\243\303\243\323";
 
 /* JP: 牝馬女王決定戦
  * EN: Fillies' and mares' championship */
-const char filliesMaresChampionshipText[16] = "\314\306\307\317\275\367\262\246\267\350\304\352\300\357";
+const char x1_filliesMaresChampionshipText[16] = "\314\306\307\317\275\367\262\246\267\350\304\352\300\357";
 
 /* JP: エリザベス女王杯
  * EN: Queen Elizabeth II Cup */
-const char queenElizabethIiCupText[24] = "\245\250\245\352\245\266\245\331\245\271\275\367\262\246\307\325";
+const char x1_queenElizabethIiCupText[24] = "\245\250\245\352\245\266\245\331\245\271\275\367\262\246\307\325";
 
 /* JP: 古馬王道　魔の天皇賞
  * EN: Older horses' royal road: the cursed Tenno Sho */
-const char olderHorsesCursedTennoShoText[24] =
+const char x1_olderHorsesCursedTennoShoText[24] =
     "\270\305\307\317\262\246\306\273\241\241\313\342\244\316\305\267\271\304\276\336";
 
 /* JP: 天皇賞（秋）
  * EN: Tenno Sho (Autumn) */
-const char tennoShoAutumnText[16] = "\305\267\271\304\276\336\241\312\275\251\241\313";
+const char x1_tennoShoAutumnText[16] = "\305\267\271\304\276\336\241\312\275\251\241\313";
 
 /* JP: 牡馬クラシック第三弾
  * EN: Third leg of the colts' classics */
-const char coltsClassicsThirdLegText[24] =
+const char x1_coltsClassicsThirdLegText[24] =
     "\262\264\307\317\245\257\245\351\245\267\245\303\245\257\302\350\273\260\303\306";
 
 /* JP: 牝馬クラシック第三弾
  * EN: Third leg of the fillies' classics */
-const char filliesClassicsThirdLegText[24] =
+const char x1_filliesClassicsThirdLegText[24] =
     "\314\306\307\317\245\257\245\351\245\267\245\303\245\257\302\350\273\260\303\306";
 
 /* JP: 秋の短距離王決定戦
  * EN: Autumn sprint championship */
-const char autumnSprintChampionshipText[24] =
+const char x1_autumnSprintChampionshipText[24] =
     "\275\251\244\316\303\273\265\367\316\245\262\246\267\350\304\352\300\357";
 
 /* JP: スプリンターズＳ
  * EN: Sprinters Stakes */
-const char sprintersStakesText[24] = "\245\271\245\327\245\352\245\363\245\277\241\274\245\272\243\323";
+const char x1_sprintersStakesText[24] = "\245\271\245\327\245\352\245\363\245\277\241\274\245\272\243\323";
 
 /* JP: 春のグランプリ
  * EN: Spring Grand Prix */
-const char springGrandPrixText[16] = "\275\325\244\316\245\260\245\351\245\363\245\327\245\352";
+const char x1_springGrandPrixText[16] = "\275\325\244\316\245\260\245\351\245\363\245\327\245\352";
 
 /* JP: 宝塚記念
  * EN: Takarazuka Kinen */
-const char takarazukaKinenText[16] = "\312\365\304\315\265\255\307\260";
+const char x1_takarazukaKinenText[16] = "\312\365\304\315\265\255\307\260";
 
 /* JP: 春のマイル王決定戦
  * EN: Spring mile championship */
-const char springMileChampionshipText[24] = "\275\325\244\316\245\336\245\244\245\353\262\246\267\350\304\352\300\357";
+const char x1_springMileChampionshipText[24] = "\275\325\244\316\245\336\245\244\245\353\262\246\267\350\304\352\300\357";
 
 /* JP: 安田記念
  * EN: Yasuda Kinen */
-const char yasudaKinenText[16] = "\260\302\305\304\265\255\307\260";
+const char x1_yasudaKinenText[16] = "\260\302\305\304\265\255\307\260";
 
 /* JP: 牡馬クラシック第二弾　東京優駿
  * EN: Second leg of the colts' classics: Tokyo Yushun */
-const char coltsClassicsSecondLegText[32] = "\262\264\307\317\245\257\245\351\245\267\245\303\245\257\302\350\306\363"
+const char x1_coltsClassicsSecondLegText[32] = "\262\264\307\317\245\257\245\351\245\267\245\303\245\257\302\350\306\363"
                                             "\303\306\241\241\305\354\265\376\315\245\275\331";
 
 /* JP: 日本ダービー
  * EN: Japanese Derby */
-const char japaneseDerbyText[16] = "\306\374\313\334\245\300\241\274\245\323\241\274";
+const char x1_japaneseDerbyText[16] = "\306\374\313\334\245\300\241\274\245\323\241\274";
 
 /* JP: 牝馬クラシック第二弾　牝馬優駿
  * EN: Second leg of the fillies' classics: Yushun Himba */
-const char filliesClassicsSecondLegText[32] = "\314\306\307\317\245\257\245\351\245\267\245\303\245\257\302\350\306\363"
+const char x1_filliesClassicsSecondLegText[32] = "\314\306\307\317\245\257\245\351\245\267\245\303\245\257\302\350\306\363"
                                               "\303\306\241\241\314\306\307\317\315\245\275\331";
 
 /* JP: オークス
  * EN: Oaks */
-const char oaksText[16] = "\245\252\241\274\245\257\245\271";
+const char x1_oaksText[16] = "\245\252\241\274\245\257\245\271";
 
 /* JP: 外国産馬３歳マイル王決定戦
  * EN: Championship for foreign-bred 3-year-old milers */
-const char foreignBredMilersChampionshipText[32] =
+const char x1_foreignBredMilersChampionshipText[32] =
     "\263\260\271\361\273\272\307\317\243\263\272\320\245\336\245\244\245\353\262\246\267\350\304\352\300\357";
 
 /* JP: ＮＨＫマイルＣ
  * EN: NHK Mile Cup */
-const char nhkMileCupText[16] = "\243\316\243\310\243\313\245\336\245\244\245\353\243\303";
+const char x1_nhkMileCupText[16] = "\243\316\243\310\243\313\245\336\245\244\245\353\243\303";
 
 /* JP: 春の古馬長距離王決定戦
  * EN: Spring long-distance championship for older horses */
-const char springLongDistanceChampionshipText[24] =
+const char x1_springLongDistanceChampionshipText[24] =
     "\275\325\244\316\270\305\307\317\304\271\265\367\316\245\262\246\267\350\304\352\300\357";
 
 /* JP: 天皇賞（春）
  * EN: Tenno Sho (Spring) */
-const char tennoShoSpringText[16] = "\305\267\271\304\276\336\241\312\275\325\241\313";
+const char x1_tennoShoSpringText[16] = "\305\267\271\304\276\336\241\312\275\325\241\313";
 
 /* JP: 牡馬クラシック第一弾
  * EN: First leg of the colts' classics */
-const char coltsClassicsFirstLegText[24] =
+const char x1_coltsClassicsFirstLegText[24] =
     "\262\264\307\317\245\257\245\351\245\267\245\303\245\257\302\350\260\354\303\306";
 
 /* JP: 牝馬クラシック第一弾
  * EN: First leg of the fillies' classics */
-const char filliesClassicsFirstLegText[24] =
+const char x1_filliesClassicsFirstLegText[24] =
     "\314\306\307\317\245\257\245\351\245\267\245\303\245\257\302\350\260\354\303\306";
 
 /* JP: 春の短距離王決定戦
  * EN: Spring sprint championship */
-const char springSprintChampionshipText[24] =
+const char x1_springSprintChampionshipText[24] =
     "\275\325\244\316\303\273\265\367\316\245\262\246\267\350\304\352\300\357";
 
 /* JP: 高松宮記念
  * EN: Takamatsunomiya Kinen */
-const char takamatsunomiyaKinenText[16] = "\271\342\276\276\265\334\265\255\307\260";
+const char x1_takamatsunomiyaKinenText[16] = "\271\342\276\276\265\334\265\255\307\260";
 
 /* JP: ダート王決定戦
  * EN: Dirt championship */
-const char dirtChampionshipText[16] = "\245\300\241\274\245\310\262\246\267\350\304\352\300\357";
+const char x1_dirtChampionshipText[16] = "\245\300\241\274\245\310\262\246\267\350\304\352\300\357";
 
 /* JP: フェブラリーＳ
  * EN: February Stakes */
-const char februaryStakesText[16] = "\245\325\245\247\245\326\245\351\245\352\241\274\243\323";
+const char x1_februaryStakesText[16] = "\245\325\245\247\245\326\245\351\245\352\241\274\243\323";
 
-const char modelTestFpkName[152] = {
+const char x1_modelTestFpkName[152] = {
     110, 101, 119,  100, 92,   121, 97, 109, 97,   109, 111,  116, 111, 92, 102,  112, 107, 92, 97,   103, 48,   50,
     46,  102, 112,  107, 0,    0,   0,  0,   0,    0,   0,    0,   0,   0,  0,    0,   0,   0,  -51,  -52, 76,   62,
     -51, -52, 76,   62,  -51,  -52, 76, 62,  0,    0,   -128, 63,  0,   0,  0,    0,   0,   0,  0,    0,   0,    0,
@@ -3746,18 +3746,18 @@ const char modelTestFpkName[152] = {
 
 /* JP: スペシャルウィーク /  グラスワンダー / エルコンドルパサー
  * EN: Special Week / Grass Wonder / El Condor Pasa */
-const char horseNameListText[64] = "\r\002\n\245\271\245\332\245\267\245\343\245\353\245\246\245\243\241\274\245\257\n"
+const char x1_horseNameListText[64] = "\r\002\n\245\271\245\332\245\267\245\343\245\353\245\246\245\243\241\274\245\257\n"
                                    "\014\200\000\000\245\260\245\351\245\271\245\357\245\363\245\300\241\274\n\245\250"
                                    "\245\353\245\263\245\363\245\311\245\353\245\321\245\265\241\274";
 
 /* JP: ?あ / い / う / え / お
  * EN: A / I / U / E / O */
-const char vowelKanaListText[24] = "\r\002\031\001\014\?\000\000\244\242\n\244\244\n\244\246\n\244\250\n\244\252";
+const char x1_vowelKanaListText[24] = "\r\002\031\001\014\?\000\000\244\242\n\244\244\n\244\246\n\244\250\n\244\252";
 
 /* JP: 天皇賞春秋連覇 / スペシャルウィーク / グランプリ３連覇 / グラスワンダー / エルコンドルパサー / サンデーサイレンス
  * / 皐月賞 / 日本ダービー / 菊花賞 EN: Tenno Sho spring/autumn double / Special Week / Grand Prix triple / Grass Wonder
  * / El Condor Pasa / Sunday Silence / Satsuki Sho / Japanese Derby / Kikuka Sho */
-const char winningRaceListText[144] =
+const char x1_winningRaceListText[144] =
     "\r\002\014\037\037\037\305\267\271\304\276\336\275\325\275\251\317\242\307\306\n\245\271\245\332\245\267\245\343"
     "\245\353\245\246\245\243\241\274\245\257\n\245\260\245\351\245\363\245\327\245\352\243\263\317\242\307\306\n\245"
     "\260\245\351\245\271\245\357\245\363\245\300\241\274\n\245\250\245\353\245\263\245\363\245\311\245\353\245\321\245"
@@ -3766,7 +3766,7 @@ const char winningRaceListText[144] =
 
 /* JP: ＰｌａｙＳｔａｔｉｏｎ２ /  ゼノサ 璽  /  ＭＥＭＯＲＹＣＡＲＤ /  差込口 ＭＥＭＯＲＹＣＡＲＤ /  差込口２
  * ハードディスク EN: PlayStation 2 / Xenosa(ga) (seal) / MEMORY CARD / slot MEMORY CARD / slot 2 Hard disk */
-const char deviceListText[144] =
+const char x1_deviceListText[144] =
     "\015\002\031\001\031\002\243\320\243\354\243\341\243\371\243\323\243\364\243\341\243\364\243\351\243\357\243\356"
     "\243\262\012\031\000\245\274\245\316\245\265\241"
     "\274\245\254\012\031\001\014\200\000\000\243\315\243\305\243\315\243\317\243\322\243\331\243\303\243\301\243\322"
@@ -3775,10 +3775,10 @@ const char deviceListText[144] =
     "\012\031\000\272\271\271\376\270\375\243\262\037"
     "\031\000\014\000\000\200\245\317\241\274\245\311\245\307\245\243\245\271\245\257\000\000\000";
 
-unsigned char modelTestColumnAlphaTable[8] = {0, 96, 128, 96, 0, 0, 0, 0};
+unsigned char x1_modelTestColumnAlphaTable[8] = {0, 96, 128, 96, 0, 0, 0, 0};
 
-unsigned char modelTestRowAlphaTable[8] = {0, 96, 128, 128, 96, 0, 0, 0};
+unsigned char x1_modelTestRowAlphaTable[8] = {0, 96, 128, 128, 96, 0, 0, 0};
 
 /* JP: 菊花賞
  * EN: Kikuka Sho */
-const char kikukaShoText[8] = "\265\306\262\326\276\336";
+const char x1_kikukaShoText[8] = "\265\306\262\326\276\336";

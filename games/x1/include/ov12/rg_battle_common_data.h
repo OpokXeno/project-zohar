@@ -22,16 +22,16 @@ typedef struct RgBattleCommonDataEnv {
 } RgBattleCommonDataEnv;
 
 /* Functions and data used by other translation units. */
-RgBattleCommonDataEnv *InstanceOfRgBattleCommonData(void);
-void RgBattleCommonDataLoad(RgBattleCommonDataEnv *pEnv);
-void RgBattleCommonDataDispose(RgBattleCommonDataEnv *pEnv);
-void *RgBattleCommonDataGetWeaponMot(RgBattleCommonDataEnv *pEnv);
-RgBxx *RgBattleCommonDataGetDispTex(RgBattleCommonDataEnv *pEnv);
-RgFont *RgBattleCommonDataBulletFont(RgBattleCommonDataEnv *pEnv);
-RgFont *RgBattleCommonDataTimeFont(RgBattleCommonDataEnv *pEnv);
-RgFont *RgBattleCommonDataDispWeaponFont(RgBattleCommonDataEnv *pEnv);
-RgBxx *RgBattleCommonDataAnnounceAdd(RgBattleCommonDataEnv *pEnv);
-RgBxx *RgBattleCommonDataAnnounceSub(RgBattleCommonDataEnv *pEnv);
-RgFont *RgBattleCommonDataAnnounceFont(RgBattleCommonDataEnv *pEnv);
+RgBattleCommonDataEnv *x1_InstanceOfRgBattleCommonData(void);
+void x1_RgBattleCommonDataLoad(RgBattleCommonDataEnv *pEnv);
+void x1_RgBattleCommonDataDispose(RgBattleCommonDataEnv *pEnv);
+void *x1_RgBattleCommonDataGetWeaponMot(RgBattleCommonDataEnv *pEnv);
+RgBxx *x1_RgBattleCommonDataGetDispTex(RgBattleCommonDataEnv *pEnv);
+RgFont *x1_RgBattleCommonDataBulletFont(RgBattleCommonDataEnv *pEnv);
+RgFont *x1_RgBattleCommonDataTimeFont(RgBattleCommonDataEnv *pEnv);
+RgFont *x1_RgBattleCommonDataDispWeaponFont(RgBattleCommonDataEnv *pEnv);
+RgBxx *x1_RgBattleCommonDataAnnounceAdd(RgBattleCommonDataEnv *pEnv);
+RgBxx *x1_RgBattleCommonDataAnnounceSub(RgBattleCommonDataEnv *pEnv);
+RgFont *x1_RgBattleCommonDataAnnounceFont(RgBattleCommonDataEnv *pEnv);
 
 #endif /* INCLUDE_OV12_RG_BATTLE_COMMON_DATA_H */

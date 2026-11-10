@@ -24,23 +24,23 @@
 #define PL_LEARNING_CHARACTER_ID_END 0x11
 #define PL_SPECIAL_SLOT_COUNT 8
 
-int dataFileLoadNB(const char *filename, void *destination);
+int x1_dataFileLoadNB(const char *filename, void *destination);
 
-void dataCdSyncClear(void);
+void x1_dataCdSyncClear(void);
 
 /* The ELF symbol table names these padMode (0x00a597bc) and padData
  * (0x00a597c0); dataVPadModeSet stores the virtual-pad mode and clears the
  * accumulated virtual-pad data. */
 
-void dataNBreadCB(int result);
+void x1_dataNBreadCB(int result);
 
 /* The party leader's character id: dataLeaderCidGet returns it and
    dataLeaderCidReset clears it. */
 
-int dataLeaderCidGet(void);
-void dataLeaderCidReset(void);
+int x1_dataLeaderCidGet(void);
+void x1_dataLeaderCidReset(void);
 
-int dataUnitFileLoadMotSp(BattleUnit *unit, int motionId, int slot);
+int x1_dataUnitFileLoadMotSp(BattleUnit *unit, int motionId, int slot);
 
 /*
  * A player character's learned-special-technique slot: dataSpecLearnSet
@@ -75,8 +75,8 @@ typedef struct PlCharacter {
     PlSpecialSlot special[PL_SPECIAL_SLOT_COUNT]; /* +0x48 */
 } PlCharacter;
 
-extern PlCharacter *dataPlChaGet(int cid);
-extern int dataSpecBaseGet(int cid);
+extern PlCharacter *x1_dataPlChaGet(int cid);
+extern int x1_dataSpecBaseGet(int cid);
 
 /* "** dataSpecLearnSet: err %d\n" at 0x00a457b0 (ov01 .rodata), the format
  * string dataSpecLearnSet (0x00a19750) hands to printf when its character id
@@ -141,8 +141,8 @@ typedef struct UnitWeaponActors {
     int equipActor[4];
 } UnitWeaponActors;
 
-extern void dataMotAdrSet(Actor *actor, int motionId);
+extern void x1_dataMotAdrSet(Actor *x1_actor, int motionId);
 
-int dataWpnLRChk(BattleUnit *unit, int weaponId, int slot, UnitFileInfo *fileInfo);
+int x1_dataWpnLRChk(BattleUnit *unit, int weaponId, int slot, UnitFileInfo *fileInfo);
 
 #endif /* SRC_OV01_DATA_UNIT_ORG_GET_H */

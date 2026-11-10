@@ -1,6 +1,6 @@
 #ifndef COMMON_H
 #define COMMON_H
 
-#include "include_asm.h"
+#include "x1_port.h"
 
 #endif

@@ -68,11 +68,11 @@ typedef struct {
     u8 unmodeled_08[0x18];
 } JpegDecodeRequest;
 
-extern const char GameEndImagePath[];
-extern const char GameEndQuestion[];
-extern const char GameEndSaveQuestion[];
-extern const char GameOverImagePath[];
-extern const char GameOverStreamPath[];
+extern const char x1_GameEndImagePath[];
+extern const char x1_GameEndQuestion[];
+extern const char x1_GameEndSaveQuestion[];
+extern const char x1_GameOverImagePath[];
+extern const char x1_GameOverStreamPath[];
 
 /* Function-local VIF fade-command scratch packets. GCC's assembler names
  * them TestEnv.4 (GameEnd) and TestEnv.5 (GameOver); only element 4 (the
@@ -84,10 +84,10 @@ extern GameOverDmaPacket12 TestEnv4;
 extern GameOverDmaPacket12 TestEnv5;
 
 static int copyframe(void);
-extern void xglRenderDrawFlipPk(XglPacket *packet);
+extern void x1_xglRenderDrawFlipPk(XglPacket *packet);
 static void DrawImage(void *framebuffer);
 static void DrawBack(int alpha);
 static void redraw_frame(void *framebuffer);
 extern void FlushCache(int mode);
-extern void SsdSetVagStreamVolume(int channel, int volume, int pan);
+extern void x1_SsdSetVagStreamVolume(int channel, int volume, int pan);
 #endif /* SRC_MAIN_GAME_OVER_H */

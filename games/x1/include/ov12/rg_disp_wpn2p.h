@@ -42,10 +42,10 @@ typedef struct RgDispWpn2P {
 } RgDispWpn2P;
 
 /* Functions and data used by other translation units. */
-RgDispWpn2P *CreateRgDispWpn2P(void);
-void DisposeRgDispWpn2P(RgDispWpn2P *pDisp);
-void RgDispWpn2PSetRobot(RgDispWpn2P *pDisp, RgStatus *pRobot1, RgStatus *pRobot2);
-void RgDispWpn2PPassTime(RgDispWpn2P *pDisp, float deltaTime);
-void RgDispWpn2PDisp(RgDispWpn2P *pDisp);
+RgDispWpn2P *x1_CreateRgDispWpn2P(void);
+void x1_DisposeRgDispWpn2P(RgDispWpn2P *pDisp);
+void x1_RgDispWpn2PSetRobot(RgDispWpn2P *pDisp, RgStatus *pRobot1, RgStatus *pRobot2);
+void x1_RgDispWpn2PPassTime(RgDispWpn2P *pDisp, float deltaTime);
+void x1_RgDispWpn2PDisp(RgDispWpn2P *pDisp);
 
 #endif /* INCLUDE_OV12_RG_DISP_WPN2P_H */

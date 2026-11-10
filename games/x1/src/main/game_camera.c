@@ -8,7 +8,7 @@
 #include "quadword.h"
 #include "vu0_macro.h"
 
-#define MoveHokanStateFlag (GameLoopState.camera_flags)
+#define MoveHokanStateFlag (x1_GameLoopState.camera_flags)
 
 /* Probe limit for the Undu floor queries (UnduParamCameraView.limit). */
 #define UNDU_PROBE_LIMIT 1000.0f
@@ -232,7 +232,7 @@ typedef int s32;
 
 typedef s32 M2C_UNK;
 
-extern const float cameraYawHalfTurn;
+extern const float x1_cameraYawHalfTurn;
 
 /* GameLoopState is a 0x2a030-byte global (see src/main/game.c). MoveHokan
  * reads only its flag byte at +193 (MoveHokanStateFlag). It is declared as a
@@ -241,22 +241,22 @@ extern const float cameraYawHalfTurn;
  * with an absolute lui/lbu address. This TU's view is independent of the
  * other partial views of the same symbol (GameLoopFlagsPrefix,
  * GameLoopStateAddressView, ...). */
-extern GameLoopCameraView GameLoopState;
-extern CameraDefocusLayer GameDefocusParam[16];
-extern const float nearestCenterInitialDistance;
-extern const float oneThirdCornerSum;
-extern const float oneThirdCentroid;
-extern const float cameraLookAtMargin;
-extern CameraEnemyWork enepc[16];
+extern GameLoopCameraView x1_GameLoopState;
+extern CameraDefocusLayer x1_GameDefocusParam[16];
+extern const float x1_nearestCenterInitialDistance;
+extern const float x1_oneThirdCornerSum;
+extern const float x1_oneThirdCentroid;
+extern const float x1_cameraLookAtMargin;
+extern CameraEnemyWork x1_enepc[16];
 
-extern LayoutHeader *UnduDataGetHeader(int, unsigned int);
-extern StudioCamera *xglStudioGetActiveCamera(void);
-extern float xglRotTransPers(int *, void *, const float *, int);
-extern void GameDefocusCheck(void);
+extern LayoutHeader *x1_UnduDataGetHeader(int, unsigned int);
+extern StudioCamera *x1_xglStudioGetActiveCamera(void);
+extern float x1_xglRotTransPers(int *, void *, const float *, int);
+extern void x1_GameDefocusCheck(void);
 extern double sqrt(double);
-extern float UnduCheck(const Vector4 *, void *, UnduParamCameraView *);
-extern void UnduParamInit(UnduParamCameraView *);
-extern void nmlModelSetGlobalFogCol(const Vector4 *color);
+extern float x1_UnduCheck(const Vector4 *, void *, UnduParamCameraView *);
+extern void x1_UnduParamInit(UnduParamCameraView *);
+extern void x1_nmlModelSetGlobalFogCol(const Vector4 *color);
 static void CameraType1(void);
 static void CalcLookAt(struct CameraScratchpad *scratchpad);
 static void CalcCameraPos(struct CameraScratchpad *scratchpad);
@@ -302,39 +302,39 @@ static __inline__ float FloorSlope(float rise, float run) {
  * a cleared interpolation state and offset, camera type 1 with the snap flag,
  * and camera id 0.
  */
-void GameCameraReset(void) {
+void x1_GameCameraReset(void) {
     StudioCamera *camera;
     int i;
 
-    camera = xglStudioGetCamera2(0);
+    camera = x1_xglStudioGetCamera2(0);
     camera->state = STUDIO_CAMERA_STATE_GAME;
     camera->rotation.vector.z = 0.0f;
     for (i = 0; i < CF_CAMERA_COUNT; i++) {
-        CfCameraDefine[i].pedestal_mode = 0;
-        CfCameraDefine[i].current_yaw = 0.0f;
-        CfCameraDefine[i].offset[0] = 0.0f;
-        CfCameraDefine[i].offset[1] = 0.0f;
-        CfCameraDefine[i].offset[2] = 0.0f;
-        CfCameraDefine[i].perspective = CAMERA_DEFAULT_PERSPECTIVE;
-        CfCameraDefine[i].parameters.offset.first_mode = CAMERA_DEFAULT_OFFSET_FIRST_FRAMES;
-        CfCameraDefine[i].parameters.offset.first_value = CAMERA_DEFAULT_OFFSET_RATE;
-        CfCameraDefine[i].parameters.offset.second_mode = CAMERA_DEFAULT_OFFSET_SECOND_FRAMES;
-        CfCameraDefine[i].parameters.offset.second_value = CAMERA_DEFAULT_OFFSET_RATE;
-        CfCameraDefine[i].angles.values[0] = CAMERA_DEFAULT_PITCH;
-        CfCameraDefine[i].angles.values[1] = 0.0f;
-        CfCameraDefine[i].angles.values[2] = 0.0f;
-        CfCameraDefine[i].angles.values[3] = CAMERA_DEFAULT_DISTANCE;
-        CfCameraDefine[i].lock_position[0] = 0.0f;
-        CfCameraDefine[i].lock_position[1] = 0.0f;
-        CfCameraDefine[i].lock_position[2] = 0.0f;
-        CfCameraDefine[i].lock_mode = 0;
-        CfCameraDefine[i].interpolation[0] = CAMERA_DEFAULT_INTERPOLATION;
-        CfCameraDefine[i].interpolation[1] = CAMERA_DEFAULT_INTERPOLATION;
-        CfCameraDefine[i].fog_parameters[0] = 0.0f;
-        CfCameraDefine[i].fog_parameters[1] = 0.0f;
-        CfCameraDefine[i].defocus[0].depth = 0.0f;
-        CfCameraDefine[i].defocus[1].depth = 0.0f;
-        CfCameraDefine[i].defocus[2].depth = 0.0f;
+        x1_CfCameraDefine[i].pedestal_mode = 0;
+        x1_CfCameraDefine[i].current_yaw = 0.0f;
+        x1_CfCameraDefine[i].offset[0] = 0.0f;
+        x1_CfCameraDefine[i].offset[1] = 0.0f;
+        x1_CfCameraDefine[i].offset[2] = 0.0f;
+        x1_CfCameraDefine[i].perspective = CAMERA_DEFAULT_PERSPECTIVE;
+        x1_CfCameraDefine[i].parameters.offset.first_mode = CAMERA_DEFAULT_OFFSET_FIRST_FRAMES;
+        x1_CfCameraDefine[i].parameters.offset.first_value = CAMERA_DEFAULT_OFFSET_RATE;
+        x1_CfCameraDefine[i].parameters.offset.second_mode = CAMERA_DEFAULT_OFFSET_SECOND_FRAMES;
+        x1_CfCameraDefine[i].parameters.offset.second_value = CAMERA_DEFAULT_OFFSET_RATE;
+        x1_CfCameraDefine[i].angles.values[0] = CAMERA_DEFAULT_PITCH;
+        x1_CfCameraDefine[i].angles.values[1] = 0.0f;
+        x1_CfCameraDefine[i].angles.values[2] = 0.0f;
+        x1_CfCameraDefine[i].angles.values[3] = CAMERA_DEFAULT_DISTANCE;
+        x1_CfCameraDefine[i].lock_position[0] = 0.0f;
+        x1_CfCameraDefine[i].lock_position[1] = 0.0f;
+        x1_CfCameraDefine[i].lock_position[2] = 0.0f;
+        x1_CfCameraDefine[i].lock_mode = 0;
+        x1_CfCameraDefine[i].interpolation[0] = CAMERA_DEFAULT_INTERPOLATION;
+        x1_CfCameraDefine[i].interpolation[1] = CAMERA_DEFAULT_INTERPOLATION;
+        x1_CfCameraDefine[i].fog_parameters[0] = 0.0f;
+        x1_CfCameraDefine[i].fog_parameters[1] = 0.0f;
+        x1_CfCameraDefine[i].defocus[0].depth = 0.0f;
+        x1_CfCameraDefine[i].defocus[1].depth = 0.0f;
+        x1_CfCameraDefine[i].defocus[2].depth = 0.0f;
     }
     HokanNow.position_step = 0.0f;
     HokanNow.look_at_step = 0.0f;
@@ -345,64 +345,64 @@ void GameCameraReset(void) {
     CfCameraOfsNow[0] = 0.0f;
     CfCameraOfsNow[1] = 0.0f;
     CfCameraOfsNow[2] = 0.0f;
-    GameLoopState.camera_mode = GAME_CAMERA_MODE_TYPE1;
-    GameLoopState.camera_callback = GameCamera;
-    GameLoopState.camera_flags |= GAME_CAMERA_FLAG_SNAP;
-    GameCameraChangeID(0, 0, 0);
+    x1_GameLoopState.camera_mode = GAME_CAMERA_MODE_TYPE1;
+    x1_GameLoopState.camera_callback = x1_GameCamera;
+    x1_GameLoopState.camera_flags |= GAME_CAMERA_FLAG_SNAP;
+    x1_GameCameraChangeID(0, 0, 0);
 }
 
 /* Saves the studio camera, the camera 0 angles and the camera callback. */
-void GameCameraStateSave(void) {
+void x1_GameCameraStateSave(void) {
     StudioCamera *camera;
 
-    camera = xglStudioGetCamera2(0);
-    save_cam = *camera;
-    QuadwordCopy(GameLoopState.saved_camera_angles, CfCameraDefine[0].angles.values);
-    GameLoopState.saved_camera_callback = GameLoopState.camera_callback;
+    camera = x1_xglStudioGetCamera2(0);
+    x1_save_cam = *camera;
+    QuadwordCopy(x1_GameLoopState.saved_camera_angles, x1_CfCameraDefine[0].angles.values);
+    x1_GameLoopState.saved_camera_callback = x1_GameLoopState.camera_callback;
 }
 
 /*
  * Restores the state saved by GameCameraStateSave, clears the interpolation
  * countdowns, and makes studio camera 0 the only active camera.
  */
-void GameCameraStateRestore(void) {
+void x1_GameCameraStateRestore(void) {
     StudioCamera *camera;
     StudioCamera *active;
 
-    camera = xglStudioGetCamera2(0);
-    *camera = save_cam;
+    camera = x1_xglStudioGetCamera2(0);
+    *camera = x1_save_cam;
     camera->state = STUDIO_CAMERA_STATE_GAME;
     camera->rotation.vector.z = 0.0f;
-    QuadwordCopy(CfCameraDefine[0].angles.values, GameLoopState.saved_camera_angles);
-    GameLoopState.camera_callback = GameLoopState.saved_camera_callback;
+    QuadwordCopy(x1_CfCameraDefine[0].angles.values, x1_GameLoopState.saved_camera_angles);
+    x1_GameLoopState.camera_callback = x1_GameLoopState.saved_camera_callback;
     HokanNow.position_step = 0.0f;
     HokanNow.look_at_step = 0.0f;
     HokanNow.position_remaining = 0.0f;
     HokanNow.look_at_remaining = 0.0f;
     do {
-        active = xglStudioGetActiveCamera();
+        active = x1_xglStudioGetActiveCamera();
         if (active != 0) {
             active->active = 0;
         }
     } while (active != 0);
-    xglStudioGetCamera2(0)->active = 1;
+    x1_xglStudioGetCamera2(0)->active = 1;
 }
 
 /*
  * Switches the camera's floor header to the one for id. When that header
  * does not exist, the default camera id is used instead.
  */
-void GameCameraChangeID(int id, int unused1, int unused2) {
+void x1_GameCameraChangeID(int id, int unused1, int unused2) {
     LayoutHeader *header;
 
-    if (GameLoopState.camera_id != id) {
-        header = UnduDataGetHeader(UNDU_HEADER_CAMERA_FLOOR, id);
+    if (x1_GameLoopState.camera_id != id) {
+        header = x1_UnduDataGetHeader(UNDU_HEADER_CAMERA_FLOOR, id);
         if (header == 0) {
             id = GAME_CAMERA_ID_DEFAULT;
-            header = UnduDataGetHeader(UNDU_HEADER_CAMERA_FLOOR, GAME_CAMERA_ID_DEFAULT);
+            header = x1_UnduDataGetHeader(UNDU_HEADER_CAMERA_FLOOR, GAME_CAMERA_ID_DEFAULT);
         }
-        GameLoopState.camera_flags |= GAME_CAMERA_FLAG_MODE_CHANGED;
-        GameLoopState.camera_id = id;
+        x1_GameLoopState.camera_flags |= GAME_CAMERA_FLAG_MODE_CHANGED;
+        x1_GameLoopState.camera_id = id;
         CamLookAt.query_cursor = 0;
         CamLookAt.header = header;
         CamPos.query_cursor = 0;
@@ -440,7 +440,7 @@ static void MoveHokan(void *unused, const Vector4 *target, Vector4 *current, flo
     if (*remaining == 0.0f) {
         QuadwordCopy(current, target);
     } else {
-        xglVectorScaleAddXYZ(*remaining, current, &difference, target);
+        x1_xglVectorScaleAddXYZ(*remaining, current, &difference, target);
     }
 }
 
@@ -470,12 +470,12 @@ static void GetCameraPos(float *destination, const float *position, const float 
     scratchpad->translation[1] = 0.0f;
     scratchpad->translation[2] = angles[3];
     scratchpad->translation[3] = 1.0f;
-    xglMatrixStackUnit();
-    xglMatrixStackTrans(position);
-    xglMatrixStackRotY(angles[1]);
-    xglMatrixStackRotX(angles[0]);
-    xglMatrixStackTrans(scratchpad->translation);
-    xglMatrixStackSave(scratchpad->matrix);
+    x1_xglMatrixStackUnit();
+    x1_xglMatrixStackTrans(position);
+    x1_xglMatrixStackRotY(angles[1]);
+    x1_xglMatrixStackRotX(angles[0]);
+    x1_xglMatrixStackTrans(scratchpad->translation);
+    x1_xglMatrixStackSave(scratchpad->matrix);
     destination[0] = scratchpad->matrix[3][0];
     destination[1] = scratchpad->matrix[3][1];
     destination[2] = scratchpad->matrix[3][2];
@@ -496,7 +496,7 @@ static void GetNearestCenter(Vector4 *center, const LayoutHeader *header, const 
 
     count = header->triangle_count;
     nearest = 0;
-    best = nearestCenterInitialDistance;
+    best = x1_nearestCenterInitialDistance;
     triangle = header->triangles;
     vertices = header->vertices;
     if (count != 0) {
@@ -515,8 +515,8 @@ static void GetNearestCenter(Vector4 *center, const LayoutHeader *header, const 
             corner_first = (const CameraFloorVertex *)(vertices + first_offset);
             corner_second = (const CameraFloorVertex *)(vertices + second_offset);
             corner_third = (const CameraFloorVertex *)(vertices + third_offset);
-            dx = (corner_first->x + corner_second->x + corner_third->x) * oneThirdCornerSum - point->x;
-            dz = (corner_first->z + corner_second->z + corner_third->z) * oneThirdCornerSum - point->z;
+            dx = (corner_first->x + corner_second->x + corner_third->x) * x1_oneThirdCornerSum - point->x;
+            dz = (corner_first->z + corner_second->z + corner_third->z) * x1_oneThirdCornerSum - point->z;
             distance = dx * dx + dz * dz;
             if (distance < best) {
                 best = distance;
@@ -528,9 +528,9 @@ static void GetNearestCenter(Vector4 *center, const LayoutHeader *header, const 
     first = (const CameraFloorVertex *)(vertices + nearest->corner[0]);
     second = (const CameraFloorVertex *)(vertices + nearest->corner[1]);
     third = (const CameraFloorVertex *)(vertices + nearest->corner[2]);
-    center->x = (first->x + second->x + third->x) * oneThirdCentroid;
-    center->y = (first->y + second->y + third->y) * oneThirdCentroid;
-    center->z = (first->z + second->z + third->z) * oneThirdCentroid;
+    center->x = (first->x + second->x + third->x) * x1_oneThirdCentroid;
+    center->y = (first->y + second->y + third->y) * x1_oneThirdCentroid;
+    center->z = (first->z + second->z + third->z) * x1_oneThirdCentroid;
 }
 
 /*
@@ -548,23 +548,23 @@ static void CalcLookAt(struct CameraScratchpad *scratchpad) {
 
     Vu0SubVector(&scratchpad->look_at_delta, &scratchpad->look_at, &CamLookAtPos);
     CamLookAt.attribute_mask = 3;
-    UnduCheck(&CamLookAtPos, &scratchpad->look_at_delta, &CamLookAt);
+    x1_UnduCheck(&CamLookAtPos, &scratchpad->look_at_delta, &CamLookAt);
     if (CamLookAt.result_flags & 3) {
         requestedLookAtHeight = scratchpad->look_at.y;
         CamLookAt.attribute_mask = 2;
         CamLookAtPos.y = requestedLookAtHeight;
         Vu0SubVector(&scratchpad->look_at_delta, &scratchpad->look_at, &CamLookAtPos);
-        UnduCheck(&CamLookAtPos, &scratchpad->look_at_delta, &CamLookAt);
+        x1_UnduCheck(&CamLookAtPos, &scratchpad->look_at_delta, &CamLookAt);
     }
     if (CamLookAt.height == GROUND_HEIGHT_NONE) {
         GetNearestCenter(&CamLookAtPos, CamLookAt.header, &scratchpad->look_at);
         CamLookAt.query_cursor = 0;
         CamLookAt.query_flags = 0;
-        UnduCheck(&CamLookAtPos, 0, &CamLookAt);
+        x1_UnduCheck(&CamLookAtPos, 0, &CamLookAt);
         Vu0SubVector(&scratchpad->look_at_delta, &scratchpad->look_at, &CamLookAtPos);
         CamLookAt.attribute_mask = 3;
-        UnduCheck(&CamLookAtPos, &scratchpad->look_at_delta, &CamLookAt);
-        if ((GameLoopState.camera_mode == GAME_CAMERA_MODE_FLOOR_FOLLOW) || (CamLookAt.height < CamLookAtPos.y)) {
+        x1_UnduCheck(&CamLookAtPos, &scratchpad->look_at_delta, &CamLookAt);
+        if ((x1_GameLoopState.camera_mode == GAME_CAMERA_MODE_FLOOR_FOLLOW) || (CamLookAt.height < CamLookAtPos.y)) {
             CamLookAtPos.y = CamLookAt.height;
         }
         maximumLookAtHeight = scratchpad->look_at.y;
@@ -587,7 +587,7 @@ static void CalcLookAt(struct CameraScratchpad *scratchpad) {
         scratchpad->translation[2] = scratchpad->look_at_delta.z / distance;
         scratchpad->translation[1] = scratchpad->look_at_delta.y / distance;
         for (; steps >= 0; steps--) {
-            UnduCheck(&CamLookAtPos, scratchpad->translation, &CamLookAt);
+            x1_UnduCheck(&CamLookAtPos, scratchpad->translation, &CamLookAt);
         }
     }
 }
@@ -601,10 +601,10 @@ static void CalcCameraPos(struct CameraScratchpad *scratchpad) {
     float height;
 
     Vu0SubVector(&scratchpad->probe_delta, &scratchpad->position, &CamPosPos);
-    UnduCheck(&CamPosPos, &scratchpad->probe_delta, &CamPos);
+    x1_UnduCheck(&CamPosPos, &scratchpad->probe_delta, &CamPos);
     height = CamPos.height;
     if (height != GROUND_HEIGHT_NONE && (CamPos.result_flags & 3) == 0) {
-        if (GameLoopState.camera_mode == GAME_CAMERA_MODE_FLOOR_FOLLOW) {
+        if (x1_GameLoopState.camera_mode == GAME_CAMERA_MODE_FLOOR_FOLLOW) {
             CamPosPos.y = height;
         } else if (height < CamPosPos.y) {
             CamPosPos.y = height;
@@ -613,7 +613,7 @@ static void CalcCameraPos(struct CameraScratchpad *scratchpad) {
         QuadwordCopy(&CamPosPos, &CamLookAtPos);
         CamPos.query_cursor = 0;
         CamPos.query_flags = 0;
-        UnduCheck(&CamPosPos, 0, &CamPos);
+        x1_UnduCheck(&CamPosPos, 0, &CamPos);
         Vu0SubVector(&scratchpad->position_delta, &scratchpad->position, &CamPosPos);
         if (-0.001f < scratchpad->position_delta.x && scratchpad->position_delta.x < 0.001f) {
             scratchpad->position_delta.x = scratchpad->position_delta.x * 100.0f;
@@ -622,9 +622,9 @@ static void CalcCameraPos(struct CameraScratchpad *scratchpad) {
             scratchpad->position_delta.z = scratchpad->position_delta.z * 100.0f;
         }
         CamPos.attribute_mask = 3;
-        UnduCheck(&CamPosPos, &scratchpad->position_delta, &CamPos);
+        x1_UnduCheck(&CamPosPos, &scratchpad->position_delta, &CamPos);
         CamPos.attribute_mask = 2;
-        if (GameLoopState.camera_mode != GAME_CAMERA_MODE_FLOOR_FOLLOW) {
+        if (x1_GameLoopState.camera_mode != GAME_CAMERA_MODE_FLOOR_FOLLOW) {
             if (!(CamPos.height < CamPosPos.y)) {
                 return;
             }
@@ -670,11 +670,11 @@ static void CameraType0(void) {
     MoveHokan(scratchpad, &scratchpad->look_at, look_at_out, HokanNow.look_at_step, &HokanNow.look_at_remaining);
     GetCameraPos(&scratchpad->look_at_delta.x, &scratchpad->view->look_at.x, scratchpad->definition->angles.values);
     /* Probe the floor under the look-at goal. */
-    UnduParamInit(&ground);
+    x1_UnduParamInit(&ground);
     ground.exclude = CAMERA_PROBE_EXCLUDE;
-    ground.header = UnduDataGetHeader(0x100, GameLoopState.camera_id);
+    ground.header = x1_UnduDataGetHeader(0x100, x1_GameLoopState.camera_id);
     ground.limit = UNDU_PROBE_LIMIT;
-    floor_height = UnduCheck(&scratchpad->look_at_delta, 0, &ground);
+    floor_height = x1_UnduCheck(&scratchpad->look_at_delta, 0, &ground);
     if (floor_height != GROUND_HEIGHT_NONE) {
         CamPosPos.x = scratchpad->look_at_delta.x;
         CamPosPos.z = scratchpad->look_at_delta.z;
@@ -684,11 +684,11 @@ static void CameraType0(void) {
             CamPosPos.y = floor_height;
         }
     } else {
-        UnduParamInit(&edge_probe);
+        x1_UnduParamInit(&edge_probe);
         edge_probe.exclude = CAMERA_PROBE_EXCLUDE;
-        edge_probe.header = UnduDataGetHeader(0x100, GameLoopState.camera_id);
+        edge_probe.header = x1_UnduDataGetHeader(0x100, x1_GameLoopState.camera_id);
         edge_probe.limit = UNDU_PROBE_LIMIT;
-        UnduCheck(&scratchpad->look_at, 0, &edge_probe);
+        x1_UnduCheck(&scratchpad->look_at, 0, &edge_probe);
         /* No floor under the goal: walk the floor triangles along the line of sight. */
         if (edge_probe.query_cursor != 0) {
             triangle = (const struct CameraFloorTriangle *)edge_probe.query_cursor;
@@ -800,7 +800,7 @@ static void CameraType0(void) {
                 CamPosPos.z = scratchpad->look_at.z + run_z * along;
                 hit.z = CamPosPos.z;
             }
-        } else if (GameLoopState.camera_flags & GAME_CAMERA_FLAG_SNAP) {
+        } else if (x1_GameLoopState.camera_flags & GAME_CAMERA_FLAG_SNAP) {
             CamPosPos.x = scratchpad->look_at_delta.x;
             CamPosPos.y = scratchpad->look_at_delta.y;
             CamPosPos.z = scratchpad->look_at_delta.z;
@@ -809,8 +809,8 @@ static void CameraType0(void) {
     MoveHokan(scratchpad, &CamPosPos, &scratchpad->view->position, HokanNow.position_step,
               &HokanNow.position_remaining);
     Vu0SubVectorXYZ(&scratchpad->look_at_delta, &scratchpad->view->look_at, &scratchpad->view->position);
-    scratchpad->view->rotation.y = xglAtan2(scratchpad->look_at_delta.x, scratchpad->look_at_delta.z) + 3.1415927f;
-    scratchpad->view->rotation.x = xglAtan2(scratchpad->look_at_delta.y,
+    scratchpad->view->rotation.y = x1_xglAtan2(scratchpad->look_at_delta.x, scratchpad->look_at_delta.z) + 3.1415927f;
+    scratchpad->view->rotation.x = x1_xglAtan2(scratchpad->look_at_delta.y,
                                             __builtin_sqrtf(scratchpad->look_at_delta.x * scratchpad->look_at_delta.x +
                                                             scratchpad->look_at_delta.z * scratchpad->look_at_delta.z));
     QuadwordCopy(&scratchpad->view->focus, &scratchpad->look_at);
@@ -853,8 +853,8 @@ static void CameraType1Core(void) {
               &HokanNow.look_at_remaining);
     MoveHokan(scratchpad, &CamPosPos, &scratchpad->view->position, HokanNow.position_step,
               &HokanNow.position_remaining);
-    if (scratchpad->view->position.z - cameraLookAtMargin < scratchpad->view->look_at.z) {
-        scratchpad->view->look_at.z = scratchpad->view->position.z - cameraLookAtMargin;
+    if (scratchpad->view->position.z - x1_cameraLookAtMargin < scratchpad->view->look_at.z) {
+        scratchpad->view->look_at.z = scratchpad->view->position.z - x1_cameraLookAtMargin;
     }
 }
 
@@ -887,8 +887,8 @@ static void CameraType1(void) {
         Vu0SubVectorXYZ(look_at_delta, view_look_at, view_position);
     }
 
-    scratchpad->view->rotation.y = xglAtan2(scratchpad->look_at_delta.x, scratchpad->look_at_delta.z) + 3.1415927f;
-    scratchpad->view->rotation.x = xglAtan2(
+    scratchpad->view->rotation.y = x1_xglAtan2(scratchpad->look_at_delta.x, scratchpad->look_at_delta.z) + 3.1415927f;
+    scratchpad->view->rotation.x = x1_xglAtan2(
         scratchpad->look_at_delta.y, __builtin_sqrtf((scratchpad->look_at_delta.x * scratchpad->look_at_delta.x) +
                                                      (scratchpad->look_at_delta.z * scratchpad->look_at_delta.z)));
 
@@ -952,7 +952,7 @@ static void CameraType4(void) {
     CamPosPos.y = definition->offset[1];
     CamPosPos.z = definition->offset[2];
     scratchpad->view->perspective = definition->perspective;
-    mode = F2I(definition->parameters.pedestal[3]);
+    mode = x1_F2I(definition->parameters.pedestal[3]);
     switch (mode) {
     case CAMERA_PEDESTAL_LOOK_AT_FIXED:
         scratchpad->look_at.x = definition->parameters.pedestal[0];
@@ -974,10 +974,10 @@ static void CameraType4(void) {
                       &HokanNow.look_at_remaining);
             Vu0SubVectorXYZ(&scratchpad->look_at_delta, &scratchpad->view->look_at, &scratchpad->view->position);
             scratchpad->view->rotation.y =
-                xglAtan2(scratchpad->look_at_delta.x, scratchpad->look_at_delta.z) + cameraYawHalfTurn;
+                x1_xglAtan2(scratchpad->look_at_delta.x, scratchpad->look_at_delta.z) + x1_cameraYawHalfTurn;
             horizontal = __builtin_sqrtf(scratchpad->look_at_delta.x * scratchpad->look_at_delta.x +
                                          scratchpad->look_at_delta.z * scratchpad->look_at_delta.z);
-            scratchpad->view->rotation.x = xglAtan2(scratchpad->look_at_delta.y, horizontal);
+            scratchpad->view->rotation.x = x1_xglAtan2(scratchpad->look_at_delta.y, horizontal);
             QuadwordCopy(&scratchpad->view->focus, &scratchpad->look_at);
         }
     }
@@ -989,18 +989,18 @@ static void CameraType4(void) {
  */
 static void GameCameraDefocus(struct CameraScratchpad *scratchpad) {
     StudioCamera *camera;
-    CameraDefocusLayer *layers = GameDefocusParam;
+    CameraDefocusLayer *layers = x1_GameDefocusParam;
     float scale;
 
-    camera = xglStudioGetCamera2(0);
+    camera = x1_xglStudioGetCamera2(0);
     scratchpad->translation[0] = CamLookAtPos.x;
     scratchpad->translation[1] = CamLookAtPos.y;
     scratchpad->translation[2] = CamLookAtPos.z;
     scratchpad->translation[3] = 1.0f;
-    scale = xglRotTransPers(scratchpad->screen, 0, scratchpad->translation, 0) * camera->screenScale.z;
-    scratchpad->defocus[0].depth = scratchpad->screen[2] + F2I(scratchpad->definition->defocus[0].depth * scale);
-    scratchpad->defocus[1].depth = scratchpad->screen[2] + F2I(scratchpad->definition->defocus[1].depth * scale);
-    scratchpad->defocus[2].depth = scratchpad->screen[2] + F2I(scratchpad->definition->defocus[2].depth * scale);
+    scale = x1_xglRotTransPers(scratchpad->screen, 0, scratchpad->translation, 0) * camera->screenScale.z;
+    scratchpad->defocus[0].depth = scratchpad->screen[2] + x1_F2I(scratchpad->definition->defocus[0].depth * scale);
+    scratchpad->defocus[1].depth = scratchpad->screen[2] + x1_F2I(scratchpad->definition->defocus[1].depth * scale);
+    scratchpad->defocus[2].depth = scratchpad->screen[2] + x1_F2I(scratchpad->definition->defocus[2].depth * scale);
     layers[4].type = 0;
     layers[5].type = 0;
     layers[6].type = 0;
@@ -1039,7 +1039,7 @@ static void GameCameraDefocus(struct CameraScratchpad *scratchpad) {
         layers[7].parameters[6] = 0;
         layers[7].parameters[7] = 0;
     }
-    GameDefocusCheck();
+    x1_GameDefocusCheck();
 }
 
 /*
@@ -1047,7 +1047,7 @@ static void GameCameraDefocus(struct CameraScratchpad *scratchpad) {
  * under the player, applies the offset, runs the view routine for the current
  * mode, then sets the defocus layers and fog. Does nothing without a map.
  */
-void GameCamera(void) {
+void x1_GameCamera(void) {
     struct CameraScratchpad *scratchpad = (void *)SCRATCHPAD_BASE;
     const CfCameraDefinition *previous;
     unsigned char mode;
@@ -1058,81 +1058,81 @@ void GameCamera(void) {
     DoublewordAlignedVector4 *saved_position;
     const float *fog;
 
-    if (GameLoopState.map == 0) {
+    if (x1_GameLoopState.map == 0) {
         return;
     }
     scratchpad->initial_wait = CAMERA_INITIAL_WAIT;
     scratchpad->reserved_1f = 0;
-    scratchpad->studio = xglStudioGetCamera2(0);
+    scratchpad->studio = x1_xglStudioGetCamera2(0);
     scratchpad->view = (struct CameraView *)((char *)scratchpad->studio + 0x90);
     scratchpad->look_at.w = 1.0f;
-    scratchpad->target = GameLoopState.player;
-    if (GameLoopState.flags & GAME_FLAG_RESCAN_GROUND) {
+    scratchpad->target = x1_GameLoopState.player;
+    if (x1_GameLoopState.flags & GAME_FLAG_RESCAN_GROUND) {
         LayoutHeader *header;
 
-        GameLoopState.camera_id = GAME_CAMERA_ID_DEFAULT;
-        GameLoopState.camera_flags |=
+        x1_GameLoopState.camera_id = GAME_CAMERA_ID_DEFAULT;
+        x1_GameLoopState.camera_flags |=
             GAME_CAMERA_FLAG_SNAP | GAME_CAMERA_FLAG_MODE_CHANGED | GAME_CAMERA_FLAG_TRACK_PLAYER;
-        GameLoopState.camera_index = 0;
-        UnduParamInit(&CamPlayer);
+        x1_GameLoopState.camera_index = 0;
+        x1_UnduParamInit(&CamPlayer);
         CamPlayer.exclude = CAMERA_PROBE_EXCLUDE;
-        CamPlayer.header = UnduDataGetHeader(UNDU_HEADER_CAMERA_GROUND, GAME_CAMERA_ID_DEFAULT);
+        CamPlayer.header = x1_UnduDataGetHeader(UNDU_HEADER_CAMERA_GROUND, GAME_CAMERA_ID_DEFAULT);
         CamPlayer.attribute_mask = 0x810;
-        header = UnduDataGetHeader(UNDU_HEADER_CAMERA_FLOOR, GAME_CAMERA_ID_DEFAULT);
-        UnduParamInit(&CamLookAt);
+        header = x1_UnduDataGetHeader(UNDU_HEADER_CAMERA_FLOOR, GAME_CAMERA_ID_DEFAULT);
+        x1_UnduParamInit(&CamLookAt);
         CamLookAt.exclude = CAMERA_PROBE_EXCLUDE;
         CamLookAt.header = header;
         CamLookAt.limit = UNDU_PROBE_LIMIT;
         CamLookAt.attribute_mask = 2;
-        UnduParamInit(&CamPos);
+        x1_UnduParamInit(&CamPos);
         CamPos.exclude = CAMERA_PROBE_EXCLUDE;
         CamPos.header = header;
         CamPos.limit = UNDU_PROBE_LIMIT;
         CamPos.attribute_mask = 2;
     }
-    if (GameLoopState.camera_flags & GAME_CAMERA_FLAG_TRACK_PLAYER) {
+    if (x1_GameLoopState.camera_flags & GAME_CAMERA_FLAG_TRACK_PLAYER) {
         QuadwordCopy(&CamPlyPosOld, &scratchpad->target->position);
     }
-    if ((unsigned)(enepc[scratchpad->target->enemy_index].state - CAMERA_ENEMY_STATE_FIRST) >=
+    if ((unsigned)(x1_enepc[scratchpad->target->enemy_index].state - CAMERA_ENEMY_STATE_FIRST) >=
         CAMERA_ENEMY_STATE_COUNT) {
-        scratchpad->previous_mode = GameLoopState.camera_mode;
-        scratchpad->previous_index = GameLoopState.camera_index;
-        if ((GameLoopState.camera_flags & GAME_CAMERA_FLAG_DISABLED) ||
-            GameLoopState.camera_mode == GAME_CAMERA_MODE_OFF) {
-            GameLoopState.camera_index = 0;
-            GameLoopState.camera_id = GAME_CAMERA_ID_DEFAULT;
+        scratchpad->previous_mode = x1_GameLoopState.camera_mode;
+        scratchpad->previous_index = x1_GameLoopState.camera_index;
+        if ((x1_GameLoopState.camera_flags & GAME_CAMERA_FLAG_DISABLED) ||
+            x1_GameLoopState.camera_mode == GAME_CAMERA_MODE_OFF) {
+            x1_GameLoopState.camera_index = 0;
+            x1_GameLoopState.camera_id = GAME_CAMERA_ID_DEFAULT;
         } else {
-            if (CamPlayer.header != 0 && !(GameLoopState.camera_flags & GAME_CAMERA_FLAG_NO_GROUND_PROBE)) {
+            if (CamPlayer.header != 0 && !(x1_GameLoopState.camera_flags & GAME_CAMERA_FLAG_NO_GROUND_PROBE)) {
                 Vu0SubVector(&scratchpad->look_at_delta, &scratchpad->target->position, &CamPlyPosOld);
-                UnduCheck(&CamPlyPosOld, &scratchpad->look_at_delta, &CamPlayer);
+                x1_UnduCheck(&CamPlyPosOld, &scratchpad->look_at_delta, &CamPlayer);
                 if (CamPlayer.height == GROUND_HEIGHT_NONE) {
                     QuadwordCopy(&CamPlyPosOld, &scratchpad->target->position);
                     CamPlayer.query_cursor = 0;
                     CamPlayer.query_flags = 0;
-                    UnduCheck(&CamPlyPosOld, 0, &CamPlayer);
+                    x1_UnduCheck(&CamPlyPosOld, 0, &CamPlayer);
                 }
                 if ((CamPlayer.attribute & UNDU_ATTR_CAMERA_MASK) == UNDU_ATTR_CAMERA_SELECT) {
                     index = ((CamPlayer.attribute >> UNDU_ATTR_CAMERA_SHIFT) & UNDU_ATTR_CAMERA_INDEX_MASK) + 1;
                 } else {
-                    index = GameLoopState.camera_index;
+                    index = x1_GameLoopState.camera_index;
                 }
-                mode = CfCameraDefine[index].pedestal_mode == 0 ? GAME_CAMERA_MODE_FLOOR_FOLLOW
+                mode = x1_CfCameraDefine[index].pedestal_mode == 0 ? GAME_CAMERA_MODE_FLOOR_FOLLOW
                                                                 : GAME_CAMERA_MODE_PEDESTAL;
             } else {
                 index = 0;
                 mode = GAME_CAMERA_MODE_TYPE0;
             }
-            if (GameLoopState.camera_mode != mode) {
-                GameLoopState.camera_mode = mode;
-                GameLoopState.camera_flags |= GAME_CAMERA_FLAG_MODE_CHANGED;
+            if (x1_GameLoopState.camera_mode != mode) {
+                x1_GameLoopState.camera_mode = mode;
+                x1_GameLoopState.camera_flags |= GAME_CAMERA_FLAG_MODE_CHANGED;
             }
-            if (GameLoopState.camera_index != index) {
-                GameLoopState.camera_index = index;
-                GameCameraChangeID(index, 0, 0);
+            if (x1_GameLoopState.camera_index != index) {
+                x1_GameLoopState.camera_index = index;
+                x1_GameCameraChangeID(index, 0, 0);
             }
         }
     }
-    scratchpad->definition = &CfCameraDefine[GameLoopState.camera_index];
+    scratchpad->definition = &x1_CfCameraDefine[x1_GameLoopState.camera_index];
     if (HokanNow.position_remaining == 0.0f) {
         HokanNow.position_step = scratchpad->definition->interpolation[0];
     }
@@ -1140,10 +1140,10 @@ void GameCamera(void) {
         HokanNow.look_at_step = scratchpad->definition->interpolation[1];
     }
     /* A mode change restarts the interpolation. */
-    if (GameLoopState.camera_flags & GAME_CAMERA_FLAG_MODE_CHANGED) {
-        previous = &CfCameraDefine[scratchpad->previous_index];
+    if (x1_GameLoopState.camera_flags & GAME_CAMERA_FLAG_MODE_CHANGED) {
+        previous = &x1_CfCameraDefine[scratchpad->previous_index];
         if ((scratchpad->previous_mode == GAME_CAMERA_MODE_PEDESTAL && (previous->pedestal_interpolation & 1)) ||
-            (GameLoopState.camera_mode == GAME_CAMERA_MODE_PEDESTAL &&
+            (x1_GameLoopState.camera_mode == GAME_CAMERA_MODE_PEDESTAL &&
              (scratchpad->definition->pedestal_interpolation & 1))) {
             float yaw;
 
@@ -1158,7 +1158,7 @@ void GameCamera(void) {
             HokanNow.look_at_remaining = 1.0f;
             HokanNow.current_yaw = scratchpad->definition->current_yaw;
             if (scratchpad->previous_mode == GAME_CAMERA_MODE_FLOOR_FOLLOW) {
-                if (GameLoopState.camera_mode == GAME_CAMERA_MODE_FLOOR_FOLLOW &&
+                if (x1_GameLoopState.camera_mode == GAME_CAMERA_MODE_FLOOR_FOLLOW &&
                     previous->current_yaw == scratchpad->definition->current_yaw) {
                     saved_look_at = &scratchpad->saved_look_at;
                     saved_position = &scratchpad->saved_position;
@@ -1187,7 +1187,7 @@ void GameCamera(void) {
             }
         }
     }
-    if (GameLoopState.camera_flags & GAME_CAMERA_FLAG_SNAP) {
+    if (x1_GameLoopState.camera_flags & GAME_CAMERA_FLAG_SNAP) {
         QuadwordCopy(&CamPlyPosOld, &scratchpad->target->position);
         QuadwordCopy(&CamLookAtPos, &scratchpad->target->position);
         if (scratchpad->definition->pedestal_mode == 0) {
@@ -1195,14 +1195,14 @@ void GameCamera(void) {
             GetCameraPos(&CamPosPos.x, &CamLookAtPos.x, scratchpad->definition->angles.values);
         }
     }
-    if ((GameLoopState.camera_flags & GAME_CAMERA_FLAG_DISABLED) || GameLoopState.camera_mode == GAME_CAMERA_MODE_OFF) {
-        pre_mode = GameLoopState.camera_mode;
+    if ((x1_GameLoopState.camera_flags & GAME_CAMERA_FLAG_DISABLED) || x1_GameLoopState.camera_mode == GAME_CAMERA_MODE_OFF) {
+        pre_mode = x1_GameLoopState.camera_mode;
         return;
     }
     if (pre_mode == GAME_CAMERA_MODE_OFF) {
-        GameLoopState.camera_flags |= GAME_CAMERA_FLAG_SNAP;
+        x1_GameLoopState.camera_flags |= GAME_CAMERA_FLAG_SNAP;
     }
-    pre_mode = GameLoopState.camera_mode;
+    pre_mode = x1_GameLoopState.camera_mode;
     if (scratchpad->definition->pedestal_mode == 0) {
         distance = scratchpad->target->facing_enabled != 0.0f ? scratchpad->target->facing_angle : CAMERA_NO_FACING;
         if (pa_0 != distance) {
@@ -1220,7 +1220,7 @@ void GameCamera(void) {
                 scratchpad->translation[0] = -CfCameraOfsNow[0];
                 scratchpad->translation[1] = -CfCameraOfsNow[1];
                 scratchpad->translation[2] = -CfCameraOfsNow[2];
-                xglVectorScaleAddXYZ(scratchpad->definition->parameters.offset.second_value, (Vector4 *)CfCameraOfsNow,
+                x1_xglVectorScaleAddXYZ(scratchpad->definition->parameters.offset.second_value, (Vector4 *)CfCameraOfsNow,
                                      &scratchpad->translation_vector, (Vector4 *)CfCameraOfsNow);
             }
         } else if (scratchpad->definition->parameters.offset.first_mode < count) {
@@ -1229,12 +1229,12 @@ void GameCamera(void) {
             scratchpad->translation[1] = scratchpad->definition->offset[1];
             scratchpad->translation[2] = scratchpad->definition->offset[2];
             scratchpad->translation[3] = 1.0f;
-            xglMatrixStackUnit();
-            xglMatrixStackRotY(scratchpad->target->facing_angle);
-            xglMatrixStackTrans(scratchpad->translation);
-            xglMatrixStackSave(scratchpad->matrix);
+            x1_xglMatrixStackUnit();
+            x1_xglMatrixStackRotY(scratchpad->target->facing_angle);
+            x1_xglMatrixStackTrans(scratchpad->translation);
+            x1_xglMatrixStackSave(scratchpad->matrix);
             Vu0SubVectorXYZ(scratchpad->translation, scratchpad->matrix[3], CfCameraOfsNow);
-            xglVectorScaleAddXYZ(scratchpad->definition->parameters.offset.first_value, (Vector4 *)CfCameraOfsNow,
+            x1_xglVectorScaleAddXYZ(scratchpad->definition->parameters.offset.first_value, (Vector4 *)CfCameraOfsNow,
                                  &scratchpad->translation_vector, (Vector4 *)CfCameraOfsNow);
         }
     } else {
@@ -1243,7 +1243,7 @@ void GameCamera(void) {
         CfCameraOfsNow[2] = 0.0f;
     }
     /* Modes 0 and 2 use CameraType0, 1 and 3 CameraType1, 4 CameraType4. */
-    switch (GameLoopState.camera_mode) {
+    switch (x1_GameLoopState.camera_mode) {
     default:
     case 0:
     case 2: CameraType0(); break;
@@ -1254,20 +1254,20 @@ void GameCamera(void) {
     GameCameraDefocus(scratchpad);
     fog = scratchpad->definition->fog_parameters;
     if (fog[0] != 0.0f && fog[1] != 0.0f) {
-        nmlModelSetGlobalFogDist(fog[0], fog[1], fog[2], fog[3]);
-        nmlModelSetGlobalFogCol(&scratchpad->definition->fog_color);
+        x1_nmlModelSetGlobalFogDist(fog[0], fog[1], fog[2], fog[3]);
+        x1_nmlModelSetGlobalFogCol(&scratchpad->definition->fog_color);
     }
-    GameLoopState.camera_flags &= GAME_CAMERA_FLAGS_KEEP_MASK;
+    x1_GameLoopState.camera_flags &= GAME_CAMERA_FLAGS_KEEP_MASK;
 }
 
 /* Defined here, not with the data above: moving it before the functions that use it changes the original code or data
  * order. */
-const float nearestCenterInitialDistance = 1000000.0f;
+const float x1_nearestCenterInitialDistance = 1000000.0f;
 
-const float oneThirdCornerSum = 0.3333333432674408f;
+const float x1_oneThirdCornerSum = 0.3333333432674408f;
 
-const float oneThirdCentroid = 0.3333333432674408f;
+const float x1_oneThirdCentroid = 0.3333333432674408f;
 
-const float cameraLookAtMargin = 0.0099999997764825821f;
+const float x1_cameraLookAtMargin = 0.0099999997764825821f;
 
-const float cameraYawHalfTurn = 3.1415927410125732f;
+const float x1_cameraYawHalfTurn = 3.1415927410125732f;

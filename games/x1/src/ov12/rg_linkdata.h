@@ -19,9 +19,9 @@
  * "asm") and have no entry in config/symbols/ov12.txt, so they keep their
  * splat names (docs/naming.md, "Scaffold-owned data keeps its splat name").
  */
-extern const char linkDataAssertLinkDataNotNil[];
-extern const char linkDataSourcePath[];
-extern const char linkDataAssertBufNotNil[];
+extern const char x1_linkDataAssertLinkDataNotNil[];
+extern const char x1_linkDataSourcePath[];
+extern const char x1_linkDataAssertBufNotNil[];
 
 /*
  * The archive header pAna->buf points at, read through _get_uint's
@@ -65,8 +65,8 @@ typedef unsigned char RgLinkDataOffset[4];
  * 0x00a556f8 ("uNum > nIndex") and 0x00a55728 ("uNum > uIndex") are
  * scaffold-owned splat data in the same window as linkDataAssertLinkDataNotNil above.
  */
-extern const char linkDataAssertVersionAtLeastTwo[];
-extern const char linkDataAssertNumGreaterThanIndex[];
-extern const char linkDataAssertNumGreaterThanUnsignedIndex[];
+extern const char x1_linkDataAssertVersionAtLeastTwo[];
+extern const char x1_linkDataAssertNumGreaterThanIndex[];
+extern const char x1_linkDataAssertNumGreaterThanUnsignedIndex[];
 
 #endif /* SRC_OV12_RG_LINKDATA_H */

@@ -19,11 +19,11 @@
 #define RG_SINGLETON_DEBUG_FLAGS 13
 #define RG_SID_MAX 15 /* slot count of the singleton registry */
 
-void *RgSingletonIDGet(unsigned int singleton_id);
-void RgSingletonIDClear(void);
-void RgSingletonDispose(void);
+void *x1_RgSingletonIDGet(unsigned int singleton_id);
+void x1_RgSingletonIDClear(void);
+void x1_RgSingletonDispose(void);
 
 /* Registers a singleton with the destructor that disposes of it. */
-void RgSingletonIDEntry(int singleton_id, void *instance, void (*destructor)(void *instance));
+void x1_RgSingletonIDEntry(int singleton_id, void *instance, void (*destructor)(void *instance));
 
 #endif /* INCLUDE_OV12_RG_SINGLETON_ID_H */

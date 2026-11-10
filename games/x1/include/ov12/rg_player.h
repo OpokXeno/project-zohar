@@ -41,20 +41,20 @@ typedef struct RgPlayer {
 } RgPlayer;
 
 /* Functions and data used by other translation units. */
-void InitRgPlayerEssence(RgPlayerEssence *pDat);
-RgPlayer *CreateRgPlayer(RgPlayerEssence *pDat);
-void DisposeRgPlayer(RgPlayer *pPlayer);
-void RgPlayerSetControl(RgPlayer *pPlayer, RgRobotControl *pControl);
-void RgPlayerSetTraceCamera(RgPlayer *pPlayer, RgCamera *pCamera);
-void RgPlayerSetLightCost(RgPlayer *pPlayer);
-RgStatus *RgPlayerGetRobot(RgPlayer *pPlayer);
-RgGeomGroup *RgPlayerGetBodyGeoms(RgPlayer *pPlayer);
-RgGeomGroup *RgPlayerGetShotGeoms(RgPlayer *pPlayer);
-RgGeomGroup *RgPlayerGetAtkGeoms(RgPlayer *pPlayer);
-RgGeomGroup *RgPlayerGetEyeGeoms(RgPlayer *pPlayer);
-RgGeomGroup *RgPlayerGetAdvGeoms(RgPlayer *pPlayer);
-void RgPlayerControl(RgPlayer *pPlayer);
-void RgPlayerDisp(RgPlayer *pPlayer);
-void RgPlayerPassTime(RgPlayer *pPlayer, float deltaTime);
+void x1_InitRgPlayerEssence(RgPlayerEssence *pDat);
+RgPlayer *x1_CreateRgPlayer(RgPlayerEssence *pDat);
+void x1_DisposeRgPlayer(RgPlayer *pPlayer);
+void x1_RgPlayerSetControl(RgPlayer *pPlayer, RgRobotControl *pControl);
+void x1_RgPlayerSetTraceCamera(RgPlayer *pPlayer, RgCamera *pCamera);
+void x1_RgPlayerSetLightCost(RgPlayer *pPlayer);
+RgStatus *x1_RgPlayerGetRobot(RgPlayer *pPlayer);
+RgGeomGroup *x1_RgPlayerGetBodyGeoms(RgPlayer *pPlayer);
+RgGeomGroup *x1_RgPlayerGetShotGeoms(RgPlayer *pPlayer);
+RgGeomGroup *x1_RgPlayerGetAtkGeoms(RgPlayer *pPlayer);
+RgGeomGroup *x1_RgPlayerGetEyeGeoms(RgPlayer *pPlayer);
+RgGeomGroup *x1_RgPlayerGetAdvGeoms(RgPlayer *pPlayer);
+void x1_RgPlayerControl(RgPlayer *pPlayer);
+void x1_RgPlayerDisp(RgPlayer *pPlayer);
+void x1_RgPlayerPassTime(RgPlayer *pPlayer, float deltaTime);
 
 #endif /* INCLUDE_OV12_RG_PLAYER_H */

@@ -42,56 +42,56 @@ typedef struct PdbClassGroup {
     PdbClassEntry entries[0];   /* +0x8 */
 } PdbClassGroup;
 
-extern JavaClass *classJava_xeno_util_Format;
-extern JavaClass *classJava_xeno_vm_System;
-extern JavaClass *classJava_xeno_util_Runtime;
-extern JavaClass *classJava_xeno_util_Toolkit;
-extern JavaClass *classJava_xeno_PlayControl;
-extern struct JThread *jthreadCurrent;
+extern JavaClass *x1_classJava_xeno_util_Format;
+extern JavaClass *x1_classJava_xeno_vm_System;
+extern JavaClass *x1_classJava_xeno_util_Runtime;
+extern JavaClass *x1_classJava_xeno_util_Toolkit;
+extern JavaClass *x1_classJava_xeno_PlayControl;
+extern struct JThread *x1_jthreadCurrent;
 /* The fully-qualified class names JNI_loadNativeClass resolves. */
-extern const char xenoVmSystemClassName[16]; /* "xeno/vm/System" */
+extern const char x1_xenoVmSystemClassName[16]; /* "xeno/vm/System" */
 
-extern const char xenoUtilFormatClassName[24];    /* "xeno/util/Format" */
-extern const char xenoUtilMenuClassName[16];      /* "xeno/util/Menu" */
-extern const char xenoUtilWindowClassName[24];    /* "xeno/util/Window" */
-extern const char xenoUtilInputClassName[16];     /* "xeno/util/Input" */
-extern const char xenoUtilLayoutClassName[24];    /* "xeno/util/Layout" */
-extern const char xenoUtilRuntimeClassName[24];   /* "xeno/util/Runtime" */
-extern const char xenoUtilToolkitClassName[24];   /* "xeno/util/Toolkit" */
-extern const char xenoUtilTchParamsClassName[24]; /* "xeno/util/TCHParams" */
-extern const char xenoUtilSplineClassName[24];    /* "xeno/util/Spline" */
-extern const char xenoUtilVector4fClassName[24];  /* "xeno/util/Vector4f" */
-extern const char xenoCameraClassName[16];        /* "xeno/Camera" */
-extern const char xenoEffectClassName[16];        /* "xeno/Effect" */
-extern const char xenoLightClassName[16];         /* "xeno/Light" */
-extern const char xenoChrClassName[16];           /* "xeno/Chr" */
-extern const char xenoEnepcClassName[16];         /* "xeno/Enepc" */
-extern const char xenoUnitClassName[16];          /* "xeno/Unit" */
-extern const char xenoUwamonoClassName[16];       /* "xeno/Uwamono" */
-extern const char xenoStageClassName[16];         /* "xeno/Stage" */
-extern const char xenoSceneClassName[16];         /* "xeno/Scene" */
-extern const char xenoPlayControlClassName[24];   /* "xeno/PlayControl" */
-extern const char xenoMovieClassName[24];         /* "xeno/Movie" */
+extern const char x1_xenoUtilFormatClassName[24];    /* "xeno/util/Format" */
+extern const char x1_xenoUtilMenuClassName[16];      /* "xeno/util/Menu" */
+extern const char x1_xenoUtilWindowClassName[24];    /* "xeno/util/Window" */
+extern const char x1_xenoUtilInputClassName[16];     /* "xeno/util/Input" */
+extern const char x1_xenoUtilLayoutClassName[24];    /* "xeno/util/Layout" */
+extern const char x1_xenoUtilRuntimeClassName[24];   /* "xeno/util/Runtime" */
+extern const char x1_xenoUtilToolkitClassName[24];   /* "xeno/util/Toolkit" */
+extern const char x1_xenoUtilTchParamsClassName[24]; /* "xeno/util/TCHParams" */
+extern const char x1_xenoUtilSplineClassName[24];    /* "xeno/util/Spline" */
+extern const char x1_xenoUtilVector4fClassName[24];  /* "xeno/util/Vector4f" */
+extern const char x1_xenoCameraClassName[16];        /* "xeno/Camera" */
+extern const char x1_xenoEffectClassName[16];        /* "xeno/Effect" */
+extern const char x1_xenoLightClassName[16];         /* "xeno/Light" */
+extern const char x1_xenoChrClassName[16];           /* "xeno/Chr" */
+extern const char x1_xenoEnepcClassName[16];         /* "xeno/Enepc" */
+extern const char x1_xenoUnitClassName[16];          /* "xeno/Unit" */
+extern const char x1_xenoUwamonoClassName[16];       /* "xeno/Uwamono" */
+extern const char x1_xenoStageClassName[16];         /* "xeno/Stage" */
+extern const char x1_xenoSceneClassName[16];         /* "xeno/Scene" */
+extern const char x1_xenoPlayControlClassName[24];   /* "xeno/PlayControl" */
+extern const char x1_xenoMovieClassName[24];         /* "xeno/Movie" */
 
 /*
  * The 32-entry virtual-machine register bank JNI_getRegister reads by
  * (index & 0x1f).
  */
-extern int VMRegister[VM_REGISTER_COUNT];
+extern int x1_VMRegister[VM_REGISTER_COUNT];
 
-extern void xheap_init(int keep_heap, xheap_block *heap, int size);
-extern void *xheap_push(void);
-extern void *xheap_pop(void);
-extern void xheap_current_clear(void);
-extern void *xmalloc(int size, int type);
-extern void JTHREAD_waitFor(void);
+extern void x1_xheap_init(int keep_heap, xheap_block *heap, int size);
+extern void *x1_xheap_push(void);
+extern void *x1_xheap_pop(void);
+extern void x1_xheap_current_clear(void);
+extern void *x1_xmalloc(int size, int type);
+extern void x1_JTHREAD_waitFor(void);
 
-extern void virtualMachine(SceneVm *vm, JavaMethod *method, SceneObject *arguments, int *output);
+extern void x1_virtualMachine(SceneVm *vm, JavaMethod *method, SceneObject *arguments, int *output);
 
 /*
  * Looks up the bounded set of PdbClassGroup entries registered for class_id.
  * Defined at main 0x002f5d10.
  */
-extern void PDB_getEntry(int class_id, void **groups, int *group_count);
+extern void x1_PDB_getEntry(int class_id, void **groups, int *group_count);
 
 #endif /* SRC_MAIN_JNI_H */

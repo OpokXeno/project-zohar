@@ -54,30 +54,30 @@ typedef struct GameDiskChangeTestEnv {
 } GameDiskChangeTestEnv;
 
 extern const u8 D_8000[];
-extern const char diskChangeFormat[24];
-extern const unsigned char disk1And2Text[16];
-extern const unsigned char detectingText[16];
-extern const char pressStartForceContinueText[40];
-extern const char diskChangeEffectControl[];
+extern const char x1_diskChangeFormat[24];
+extern const unsigned char x1_disk1And2Text[16];
+extern const unsigned char x1_detectingText[16];
+extern const char x1_pressStartForceContinueText[40];
+extern const char x1_diskChangeEffectControl[];
 extern void sceVif1PkCnt(XglPacket *packet, int count);
 extern void sceVif1PkAddDataN(XglPacket *packet, const void *data, int count);
 extern int printf(const char *format, ...);
-extern int xglCdDiskCheck(void);
-extern void xglFontPrintDirectOT(int ot, const char *text);
+extern int x1_xglCdDiskCheck(void);
+extern void x1_xglFontPrintDirectOT(int ot, const char *text);
 
-const char diskChangeFormat[24] = "GameDiskChange:%d %d\n";
+const char x1_diskChangeFormat[24] = "GameDiskChange:%d %d\n";
 
 /* JP: ＤＩＳＫ１＆２
  * EN: DISK 1 & 2 */
-const unsigned char disk1And2Text[16] = "\xA3\xC4\xA3\xC9\xA3\xD3\xA3\xCB\xA3\xB1\xA1\xF5\xA3\xB2";
+const unsigned char x1_disk1And2Text[16] = "\xA3\xC4\xA3\xC9\xA3\xD3\xA3\xCB\xA3\xB1\xA1\xF5\xA3\xB2";
 
 /* JP: 認識中…
  * EN: Detecting... */
-const unsigned char detectingText[16] = "\xC7\xA7\xBC\xB1\xC3\xE6\xA1\xC4";
+const unsigned char x1_detectingText[16] = "\xC7\xA7\xBC\xB1\xC3\xE6\xA1\xC4";
 
 /* JP: ＳＴＡＲＴで強制続行
  * EN: Press START to force continuation */
-const char pressStartForceContinueText[40] =
+const char x1_pressStartForceContinueText[40] =
     "\x19\x01\xA3\xD3\xA3\xD4\xA3\xC1\xA3\xD2\xA3\xD4\x19\x00\xA4\xC7\xB6\xAF\xC0\xA9\xC2\xB3\xB9\xD4";
 
 /* VIF DIRECT sends the five-quadword GIF packet that draws the backdrop sprite,
@@ -122,18 +122,18 @@ static u8 mes01_2[85] =
 static u8 mes02_3[41] = "\xA5\xBC\xA5\xCE\xA5\xB5\xA1\xBC\xA5\xAC\xA4\xCE\xA3\xC4\xA3\xC9\xA3\xD3\xA3\xC3\xA3\xB2\xA4"
                         "\xF2\xC1\xDE\xC6\xFE\xA4\xB7\xA4\xC6\xB2\xBC\xA4\xB5\xA4\xA4\xA1\xA3";
 
-static char *tbl_4[8] = {(char *)detectingText, (char *)mes02_3, (char *)mes01_2,       (char *)mes02_3,
-                         (char *)mes01_2,       (char *)mes01_2, (char *)disk1And2Text, (char *)mes01_2};
+static char *tbl_4[8] = {(char *)x1_detectingText, (char *)mes02_3, (char *)mes01_2,       (char *)mes02_3,
+                         (char *)mes01_2,       (char *)mes01_2, (char *)x1_disk1And2Text, (char *)mes01_2};
 
 /* Text: {reset}{effect 3} */
-const char diskChangeEffectControl[4] = "\x0B\x0D\x03";
+const char x1_diskChangeEffectControl[4] = "\x0B\x0D\x03";
 
-u8 GameDiskChangeT10K = 0;
+u8 x1_GameDiskChangeT10K = 0;
 
 static void drawbg(void) {
     XglPacket *packet;
 
-    packet = xglPacketGetCurrent();
+    packet = x1_xglPacketGetCurrent();
     sceVif1PkCnt(packet, 0);
     sceVif1PkAddDataN(packet, &TestEnv_0_00369EF0, 0x18);
 }
@@ -158,17 +158,17 @@ static void replace(u8 *str, int disk_number) {
  * Waits until disc `disk_number` (1 to 3) is in the drive, showing the prompt meanwhile;
  * START skips the wait.  Returns -1 for an invalid disc number, otherwise 0.
  */
-int GameDiskChange(int disk_number) {
+int x1_GameDiskChange(int disk_number) {
     int disk_check;
     int retry;
 
-    printf(diskChangeFormat, disk_number, GameDiskChangeT10K);
+    printf(x1_diskChangeFormat, disk_number, x1_GameDiskChangeT10K);
 
     if (disk_number < 1 || disk_number > DISK_CHANGE_DISC_COUNT) {
         return -1;
     }
 
-    disk_check = xglCdDiskCheck();
+    disk_check = x1_xglCdDiskCheck();
     switch (disk_check) {
     case CD_DISC_FLAG_DISC1:
         /* Low byte of the Shift-JIS fullwidth digit (0xA3 0xB1) naming the disc in the drive. */
@@ -188,25 +188,25 @@ int GameDiskChange(int disk_number) {
     /* From here on the requested disc is held as its bit in the drive's disc mask. */
     disk_number = 1 << (disk_number - 1);
     /* Redraw the prompt each frame until the wanted disc is found or START is pressed. */
-    while ((disk_check = xglCdDiskCheck()) <= 0 || !(disk_check & disk_number)) {
+    while ((disk_check = x1_xglCdDiskCheck()) <= 0 || !(disk_check & disk_number)) {
         if (disk_check == CD_CHECK_SHELL_OPEN) {
             retry = 1;
         }
         drawbg();
-        xglFontPrintDirectOT(DISK_CHANGE_TEXT_WHITE, diskChangeEffectControl);
+        x1_xglFontPrintDirectOT(DISK_CHANGE_TEXT_WHITE, x1_diskChangeEffectControl);
         if (retry == 0) {
-            xglFontPrint(DISK_CHANGE_TEXT_X, DISK_CHANGE_TEXT_Y, DISK_CHANGE_TEXT_WHITE, (const char *)mes00_1);
+            x1_xglFontPrint(DISK_CHANGE_TEXT_X, DISK_CHANGE_TEXT_Y, DISK_CHANGE_TEXT_WHITE, (const char *)mes00_1);
         } else {
-            xglFontPrint(DISK_CHANGE_TEXT_X, DISK_CHANGE_TEXT_Y, DISK_CHANGE_TEXT_WHITE, tbl_4[disk_check + 3]);
+            x1_xglFontPrint(DISK_CHANGE_TEXT_X, DISK_CHANGE_TEXT_Y, DISK_CHANGE_TEXT_WHITE, tbl_4[disk_check + 3]);
         }
-        xglFontPrint(DISK_CHANGE_TEXT_X, DISK_CHANGE_PROMPT_Y, DISK_CHANGE_TEXT_WHITE, pressStartForceContinueText);
-        if (PadData.half_2a & PAD_START) {
+        x1_xglFontPrint(DISK_CHANGE_TEXT_X, DISK_CHANGE_PROMPT_Y, DISK_CHANGE_TEXT_WHITE, x1_pressStartForceContinueText);
+        if (x1_PadData.half_2a & PAD_START) {
             break;
         }
-        xglSleep();
+        x1_xglSleep();
     }
 
-    xglCdArcCheck();
-    xglSleep();
+    x1_xglCdArcCheck();
+    x1_xglSleep();
     return 0;
 }

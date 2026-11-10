@@ -9,18 +9,18 @@
 #define MMATH_PI 3.1415927f
 #define MMATH_TWO_PI 6.283185f
 
-extern float srsAtan2(float deltaX, float deltaZ);
+extern float x1_srsAtan2(float deltaX, float deltaZ);
 
-float MMathMakeRandom(void) {
-    return (float)xglSRand() * 3.051851e-05f;
+float x1_MMathMakeRandom(void) {
+    return (float)x1_xglSRand() * 3.051851e-05f;
 }
 
-float MMathMakeRandom2PI(void) {
-    return (float)xglSRand() * 0.00019175344f;
+float x1_MMathMakeRandom2PI(void) {
+    return (float)x1_xglSRand() * 0.00019175344f;
 }
 
 /* Returns the signed angle from first to second in radians, taking the shorter way round. */
-float MMathCalcRotNear(float first, float second) {
+float x1_MMathCalcRotNear(float first, float second) {
     float difference = fmodf(second, MMATH_TWO_PI) - fmodf(first, MMATH_TWO_PI);
 
     if (__builtin_fabsf(difference) > MMATH_PI) {
@@ -33,7 +33,7 @@ float MMathCalcRotNear(float first, float second) {
 }
 
 /* Returns the signed angle from first to second in radians, adjusted so its magnitude is at least pi. */
-float MMathCalcRotFar(float first, float second) {
+float x1_MMathCalcRotFar(float first, float second) {
     float difference = fmodf(second, MMATH_TWO_PI) - fmodf(first, MMATH_TWO_PI);
 
     if (__builtin_fabsf(difference) < MMATH_PI) {
@@ -53,7 +53,7 @@ float MMathCalcRotFar(float first, float second) {
  * here (t2), because $8 and $9 would be the fifth and sixth argument
  * registers of this six-argument function.
  */
-float *MMathCalcHermite(float *destination, float parameter, HermiteVector *tangent_first,
+float *x1_MMathCalcHermite(float *destination, float parameter, HermiteVector *tangent_first,
                         HermiteVector *tangent_second, HermiteVector *endpoint_first, HermiteVector *endpoint_second) {
     __asm__ __volatile__("mfc1 $10, %0\n"
                          "qmtc2 $10, vf1\n"
@@ -87,7 +87,7 @@ float *MMathCalcHermite(float *destination, float parameter, HermiteVector *tang
     return destination;
 }
 
-void MMathCalcHermitePrm(HermiteVector *tangent_start, HermiteVector *tangent_end, const HermiteVector *point_prev,
+void x1_MMathCalcHermitePrm(HermiteVector *tangent_start, HermiteVector *tangent_end, const HermiteVector *point_prev,
                          const HermiteVector *point_start, const HermiteVector *point_end,
                          const HermiteVector *point_next) {
     __asm__ __volatile__("lqc2 vf1,0(%2)\n\t"
@@ -109,7 +109,7 @@ void MMathCalcHermitePrm(HermiteVector *tangent_start, HermiteVector *tangent_en
                          : "memory");
 }
 
-void *MMathDeg2RadVector(void *destination, const Vector4 *source) {
+void *x1_MMathDeg2RadVector(void *destination, const Vector4 *source) {
     __asm__ __volatile__("li.s $f8, 0.017453292\n"
                          "mfc1 $8, $f8\n"
                          "qmtc2 $8, vf1\n"
@@ -122,7 +122,7 @@ void *MMathDeg2RadVector(void *destination, const Vector4 *source) {
     return destination;
 }
 
-void *MMathDeg2RadVectorI(void *destination, const Vector4 *source) {
+void *x1_MMathDeg2RadVectorI(void *destination, const Vector4 *source) {
     __asm__ __volatile__("li.s $f8, 0.017453292\n"
                          "mfc1 $8, $f8\n"
                          "qmtc2 $8, vf1\n"
@@ -136,7 +136,7 @@ void *MMathDeg2RadVectorI(void *destination, const Vector4 *source) {
     return destination;
 }
 
-void *MMathRad2DegVector(void *destination, const Vector4 *source) {
+void *x1_MMathRad2DegVector(void *destination, const Vector4 *source) {
     __asm__ __volatile__("li.s $f8, 57.29578\n"
                          "mfc1 $8, $f8\n"
                          "qmtc2 $8, vf1\n"
@@ -149,7 +149,7 @@ void *MMathRad2DegVector(void *destination, const Vector4 *source) {
     return destination;
 }
 
-void *MMathRad2DegVectorI(void *destination, const Vector4 *source) {
+void *x1_MMathRad2DegVectorI(void *destination, const Vector4 *source) {
     __asm__ __volatile__("li.s $f8, 57.29578\n"
                          "mfc1 $8, $f8\n"
                          "qmtc2 $8, vf1\n"
@@ -163,7 +163,7 @@ void *MMathRad2DegVectorI(void *destination, const Vector4 *source) {
     return destination;
 }
 
-void *MMathNormalizeVector2(void *destination, const Vector4 *source) {
+void *x1_MMathNormalizeVector2(void *destination, const Vector4 *source) {
     __asm__ __volatile__("lqc2 vf1,0(%1)\n\t"
                          "vmul.xyz vf2xyz,vf1xyz,vf1xyz\n\t"
                          "vaddy.x vf2x,vf2x,vf2y\n\t"
@@ -179,7 +179,7 @@ void *MMathNormalizeVector2(void *destination, const Vector4 *source) {
     return destination;
 }
 
-float MMathCalcLength(const Vector4 *vector) {
+float x1_MMathCalcLength(const Vector4 *vector) {
     float result;
     __asm__ __volatile__("lqc2 vf1,0(%1)\n\t"
                          "vmul.xyz vf1xyz,vf1xyz,vf1xyz\n\t"
@@ -196,7 +196,7 @@ float MMathCalcLength(const Vector4 *vector) {
     return result;
 }
 
-float MMathCalcLengthXY(const Vector4 *vector) {
+float x1_MMathCalcLengthXY(const Vector4 *vector) {
     float result;
     __asm__ __volatile__("lqc2 vf1,0(%1)\n\t"
                          "vmul.xy vf1xy,vf1xy,vf1xy\n\t"
@@ -212,7 +212,7 @@ float MMathCalcLengthXY(const Vector4 *vector) {
     return result;
 }
 
-float MMathCalcLengthXZ(const Vector4 *vector) {
+float x1_MMathCalcLengthXZ(const Vector4 *vector) {
     float result;
     __asm__ __volatile__("lqc2 vf1,0(%1)\n\t"
                          "vmul.xz vf1xz,vf1xz,vf1xz\n\t"
@@ -228,7 +228,7 @@ float MMathCalcLengthXZ(const Vector4 *vector) {
     return result;
 }
 
-float MMathCalcLengthYZ(const Vector4 *vector) {
+float x1_MMathCalcLengthYZ(const Vector4 *vector) {
     float result;
     __asm__ __volatile__("lqc2 vf1,0(%1)\n\t"
                          "vmul.yz vf1yz,vf1yz,vf1yz\n\t"
@@ -244,7 +244,7 @@ float MMathCalcLengthYZ(const Vector4 *vector) {
     return result;
 }
 
-float MMathCalcDist(const Vector4 *first, const Vector4 *second) {
+float x1_MMathCalcDist(const Vector4 *first, const Vector4 *second) {
     float result;
     __asm__ __volatile__("lqc2 vf1,0(%1)\n\t"
                          "lqc2 vf2,0(%2)\n\t"
@@ -263,7 +263,7 @@ float MMathCalcDist(const Vector4 *first, const Vector4 *second) {
     return result;
 }
 
-float MMathCalcDistXZ(const Vector4 *first, const Vector4 *second) {
+float x1_MMathCalcDistXZ(const Vector4 *first, const Vector4 *second) {
     float result;
     __asm__ __volatile__("lqc2 vf1,0(%1)\n\t"
                          "lqc2 vf2,0(%2)\n\t"
@@ -282,7 +282,7 @@ float MMathCalcDistXZ(const Vector4 *first, const Vector4 *second) {
 }
 
 /* Stores the normalized vector from source to target in destination and returns it. */
-Vector4 *MMathCalcDirVector(Vector4 *destination, const Vector4 *source, const Vector4 *target) {
+Vector4 *x1_MMathCalcDirVector(Vector4 *destination, const Vector4 *source, const Vector4 *target) {
     __asm__ __volatile__("lqc2 vf1,0(%1)\n\t"
                          "lqc2 vf2,0(%2)\n\t"
                          "vsub.xyz vf2,vf2,vf1\n\t"
@@ -290,19 +290,19 @@ Vector4 *MMathCalcDirVector(Vector4 *destination, const Vector4 *source, const V
                          :
                          : "r"(destination), "r"(source), "r"(target)
                          : "memory");
-    return MMathNormalizeVector2(destination, destination);
+    return x1_MMathNormalizeVector2(destination, destination);
 }
 
 /* Calls srsAtan2 on the XZ offset from `from` to `to`; the angle is not returned. */
-void MMathCalcDir(const Vector4 *from, const Vector4 *to) {
-    srsAtan2(to->x - from->x, to->z - from->z);
+void x1_MMathCalcDir(const Vector4 *from, const Vector4 *to) {
+    x1_srsAtan2(to->x - from->x, to->z - from->z);
 }
 
 /*
  * Writes the angles from source to target into out: x from the height difference
  * and XZ length, y from the XZ offset. A null source or target uses McMathUnitVector.
  */
-Vector4 *MMathCalcAngle(Vector4 *out, Vector4 *source, Vector4 *target) {
+Vector4 *x1_MMathCalcAngle(Vector4 *out, Vector4 *source, Vector4 *target) {
     Vector4 difference;
     float lengthXZ = 0.0f;
 
@@ -326,13 +326,13 @@ Vector4 *MMathCalcAngle(Vector4 *out, Vector4 *source, Vector4 *target) {
                          : "r"(out), "r"(&difference)
                          : "$8", "memory");
 
-    out->x = srsAtan2(difference.y, lengthXZ);
-    out->y = srsAtan2(difference.x, difference.z);
+    out->x = x1_srsAtan2(difference.y, lengthXZ);
+    out->y = x1_srsAtan2(difference.x, difference.z);
     return out;
 }
 
 /* Like MMathCalcAngle, with the x and z offsets negated. */
-Vector4 *MMathCalcAngleCam(Vector4 *out, Vector4 *source, Vector4 *target) {
+Vector4 *x1_MMathCalcAngleCam(Vector4 *out, Vector4 *source, Vector4 *target) {
     Vector4 difference;
     float lengthXZ = 0.0f;
 
@@ -357,13 +357,13 @@ Vector4 *MMathCalcAngleCam(Vector4 *out, Vector4 *source, Vector4 *target) {
                          : "r"(out), "r"(&difference)
                          : "$8", "memory");
 
-    out->x = srsAtan2(difference.y, lengthXZ);
-    out->y = srsAtan2(difference.x, difference.z);
+    out->x = x1_srsAtan2(difference.y, lengthXZ);
+    out->y = x1_srsAtan2(difference.x, difference.z);
     return out;
 }
 
 /* Stores base plus offset rotated about the Y axis by angle into destination. */
-Vector4 *MMathAddRotateVectorY(Vector4 *destination, float angle, const Vector4 *base, const Vector4 *offset) {
+Vector4 *x1_MMathAddRotateVectorY(Vector4 *destination, float angle, const Vector4 *base, const Vector4 *offset) {
     __asm__ __volatile__("mfc1 $8, %0\n\t"
                          "qmtc2.ni $8, vf6\n\t"
                          "vmove.x vf4, vf6\n\t"
@@ -386,7 +386,7 @@ Vector4 *MMathAddRotateVectorY(Vector4 *destination, float angle, const Vector4 
     return destination;
 }
 
-Vector4 *MMathCalcOffset(Vector4 *destination, const Vector4 *first, const Vector4 *second) {
+Vector4 *x1_MMathCalcOffset(Vector4 *destination, const Vector4 *first, const Vector4 *second) {
     __asm__ __volatile__("lqc2 vf5, 0(%0)\n\t"
                          "lqc2 vf6, 0(%1)\n\t"
                          "vaddy.w vf7, vf5, vf6y\n\t"
@@ -411,7 +411,7 @@ Vector4 *MMathCalcOffset(Vector4 *destination, const Vector4 *first, const Vecto
     return destination;
 }
 
-Vector4 *MMathCalcOffsetXYZ(Vector4 *destination, const Vector4 *first, const Vector4 *second) {
+Vector4 *x1_MMathCalcOffsetXYZ(Vector4 *destination, const Vector4 *first, const Vector4 *second) {
     __asm__ __volatile__("lqc2 vf5, 0(%0)\n\t"
                          "lqc2 vf6, 0(%1)\n\t"
                          "vaddw.x vf4, vf0, vf5w\n\t"
@@ -432,7 +432,7 @@ Vector4 *MMathCalcOffsetXYZ(Vector4 *destination, const Vector4 *first, const Ve
 }
 
 /* Stores (first - second) * scale in destination. */
-Vector4 *MMathSubVectorMulS(Vector4 *destination, const Vector4 *first, const Vector4 *second, float scale) {
+Vector4 *x1_MMathSubVectorMulS(Vector4 *destination, const Vector4 *first, const Vector4 *second, float scale) {
     __asm__ __volatile__("mfc1 $8, %0\n\t"
                          "qmtc2.ni $8, vf3\n\t"
                          "lqc2 vf1, 0(%1)\n\t"
@@ -447,7 +447,7 @@ Vector4 *MMathSubVectorMulS(Vector4 *destination, const Vector4 *first, const Ve
 }
 
 /* Stores (first - second) / scale in destination. */
-Vector4 *MMathSubVectorDivS(Vector4 *destination, const Vector4 *first, const Vector4 *second, float scale) {
+Vector4 *x1_MMathSubVectorDivS(Vector4 *destination, const Vector4 *first, const Vector4 *second, float scale) {
     __asm__ __volatile__("mfc1 $8, %0\n\t"
                          "qmtc2.ni $8, vf3\n\t"
                          "lqc2 vf1, 0(%1)\n\t"
@@ -464,7 +464,7 @@ Vector4 *MMathSubVectorDivS(Vector4 *destination, const Vector4 *first, const Ve
 }
 
 /* Stores the component-wise quotient first / second in destination; w is copied from first. */
-Vector4 *MMathDivVector(Vector4 *destination, const Vector4 *first, const Vector4 *second) {
+Vector4 *x1_MMathDivVector(Vector4 *destination, const Vector4 *first, const Vector4 *second) {
     __asm__ __volatile__("lqc2 vf1, 0(%0)\n\t"
                          "lqc2 vf2, 0(%1)\n\t"
                          "vdiv Q, vf1x, vf2x\n\t"
@@ -485,7 +485,7 @@ Vector4 *MMathDivVector(Vector4 *destination, const Vector4 *first, const Vector
 }
 
 /* Divides the xyz components of source by scale and stores them in destination. */
-Vector4 *MMathDivVectorS(Vector4 *destination, const Vector4 *source, float scale) {
+Vector4 *x1_MMathDivVectorS(Vector4 *destination, const Vector4 *source, float scale) {
     __asm__ __volatile__("mfc1 $8, %0\n\t"
                          "qmtc2.ni $8, vf2\n\t"
                          "lqc2 vf1, 0(%1)\n\t"
@@ -500,7 +500,7 @@ Vector4 *MMathDivVectorS(Vector4 *destination, const Vector4 *source, float scal
 }
 
 /* Stores the component-wise quotient first / second in destination, including w. */
-Vector4 *MMathDivVector4(Vector4 *destination, const Vector4 *first, const Vector4 *second) {
+Vector4 *x1_MMathDivVector4(Vector4 *destination, const Vector4 *first, const Vector4 *second) {
     __asm__ __volatile__("lqc2 vf1, 0(%0)\n\t"
                          "lqc2 vf2, 0(%1)\n\t"
                          "vdiv Q, vf1x, vf2x\n\t"
@@ -524,7 +524,7 @@ Vector4 *MMathDivVector4(Vector4 *destination, const Vector4 *first, const Vecto
 }
 
 /* Divides all four components of source by scale and stores them in destination. */
-Vector4 *MMathDivVectorS4(Vector4 *destination, const Vector4 *source, float scale) {
+Vector4 *x1_MMathDivVectorS4(Vector4 *destination, const Vector4 *source, float scale) {
     __asm__ __volatile__("mfc1 $8, %0\n\t"
                          "qmtc2.ni $8, vf2\n\t"
                          "lqc2 vf1, 0(%1)\n\t"
@@ -539,7 +539,7 @@ Vector4 *MMathDivVectorS4(Vector4 *destination, const Vector4 *source, float sca
 }
 
 /* Returns 1 when the 128-bit contents of the two vectors are identical, 0 otherwise. */
-short MMathIsVectorEqual(const Vector4 *first, const Vector4 *second) {
+short x1_MMathIsVectorEqual(const Vector4 *first, const Vector4 *second) {
     short equal;
 
     __asm__ __volatile__("lq $8,0(%1)\n\t"
@@ -556,7 +556,7 @@ short MMathIsVectorEqual(const Vector4 *first, const Vector4 *second) {
 }
 
 /* Returns 1 when the 128-bit contents of the two vectors are identical, 0 otherwise. */
-short MMathIsVectorEqual4(const Vector4 *first, const Vector4 *second) {
+short x1_MMathIsVectorEqual4(const Vector4 *first, const Vector4 *second) {
     short equal;
 
     __asm__ __volatile__("lq $8,0(%1)\n\t"
@@ -573,7 +573,7 @@ short MMathIsVectorEqual4(const Vector4 *first, const Vector4 *second) {
 }
 
 /* Returns the dot product of the xyz components of first and second. */
-float MMathVectorDotProduct(const Vector4 *first, const Vector4 *second) {
+float x1_MMathVectorDotProduct(const Vector4 *first, const Vector4 *second) {
     float result;
 
     __asm__ __volatile__("lqc2 vf1, 0(%0)" : : "r"(first) : "memory");
@@ -590,7 +590,7 @@ float MMathVectorDotProduct(const Vector4 *first, const Vector4 *second) {
 }
 
 /* Stores the cross product of the xyz components in destination; w is set to zero. */
-Vector4 *MMathVectorCrossProduct(Vector4 *destination, const Vector4 *first, const Vector4 *second) {
+Vector4 *x1_MMathVectorCrossProduct(Vector4 *destination, const Vector4 *first, const Vector4 *second) {
     __asm__ __volatile__("lqc2 vf1, 0(%0)\n\t"
                          "lqc2 vf2, 0(%1)\n\t"
                          "vopmula.xyz ACC, vf1, vf2\n\t"
@@ -604,7 +604,7 @@ Vector4 *MMathVectorCrossProduct(Vector4 *destination, const Vector4 *first, con
 }
 
 /* Stores first * (1 - parameter) + second * parameter in the xyz components of destination. */
-Vector4 *MMathVectorInterpolation(Vector4 *destination, const Vector4 *first, const Vector4 *second, float parameter) {
+Vector4 *x1_MMathVectorInterpolation(Vector4 *destination, const Vector4 *first, const Vector4 *second, float parameter) {
     __asm__ __volatile__("mfc1 $8, %0\n\t"
                          "qmtc2.ni $8, vf3\n\t"
                          "vsubx.w vf3, vf0, vf3x\n\t"
@@ -619,7 +619,7 @@ Vector4 *MMathVectorInterpolation(Vector4 *destination, const Vector4 *first, co
     return destination;
 }
 
-Vector4 *MMathSpecialVectorSub(Vector4 *destination, const Vector4 *first, const Vector4 *second, float parameter) {
+Vector4 *x1_MMathSpecialVectorSub(Vector4 *destination, const Vector4 *first, const Vector4 *second, float parameter) {
     __asm__ __volatile__("lui $8,%%hi(McMathUnitVector)\n\t"
                          "addiu $8,$8,%%lo(McMathUnitVector)\n\t"
                          "movz %0,$8,%0\n\t"
@@ -644,7 +644,7 @@ Vector4 *MMathSpecialVectorSub(Vector4 *destination, const Vector4 *first, const
  * Stores matrix multiplied by a rotation about the X axis by angle in out.
  * A null matrix uses McMathUnitMatrix.
  */
-Matrix4 *MMathRotateMatrixX(Matrix4 *out, Matrix4 *matrix, float angle) {
+Matrix4 *x1_MMathRotateMatrixX(Matrix4 *out, Matrix4 *matrix, float angle) {
     __asm__ __volatile__("lui $8,%%hi(McMathUnitMatrix)\n\t"
                          "addiu $8,$8,%%lo(McMathUnitMatrix)\n\t"
                          "movz %0,$8,%0\n\t"
@@ -677,7 +677,7 @@ Matrix4 *MMathRotateMatrixX(Matrix4 *out, Matrix4 *matrix, float angle) {
  * Stores matrix multiplied by a rotation about the Y axis by angle in out.
  * A null matrix uses McMathUnitMatrix.
  */
-Matrix4 *MMathRotateMatrixY(Matrix4 *out, Matrix4 *matrix, float angle) {
+Matrix4 *x1_MMathRotateMatrixY(Matrix4 *out, Matrix4 *matrix, float angle) {
     __asm__ __volatile__("lui $8,%%hi(McMathUnitMatrix)\n\t"
                          "addiu $8,$8,%%lo(McMathUnitMatrix)\n\t"
                          "movz %0,$8,%0\n\t"
@@ -710,7 +710,7 @@ Matrix4 *MMathRotateMatrixY(Matrix4 *out, Matrix4 *matrix, float angle) {
  * Stores matrix multiplied by a rotation about the Z axis by angle in out.
  * A null matrix uses McMathUnitMatrix.
  */
-Matrix4 *MMathRotateMatrixZ(Matrix4 *out, Matrix4 *matrix, float angle) {
+Matrix4 *x1_MMathRotateMatrixZ(Matrix4 *out, Matrix4 *matrix, float angle) {
     __asm__ __volatile__("lui $8,%%hi(McMathUnitMatrix)\n\t"
                          "addiu $8,$8,%%lo(McMathUnitMatrix)\n\t"
                          "movz %0,$8,%0\n\t"
@@ -743,7 +743,7 @@ Matrix4 *MMathRotateMatrixZ(Matrix4 *out, Matrix4 *matrix, float angle) {
  * Stores matrix multiplied by rotations about the X and Y axes, by the x and y
  * components of angles, in out.
  */
-Matrix4 *MMathRotateMatrixXY(Matrix4 *out, const Matrix4 *matrix, const Vector4 *angles) {
+Matrix4 *x1_MMathRotateMatrixXY(Matrix4 *out, const Matrix4 *matrix, const Vector4 *angles) {
     __asm__ __volatile__("lui $8,%%hi(McMathUnitMatrix)\n\t"
                          "addiu $8,$8,%%lo(McMathUnitMatrix)\n\t"
                          "movz %0,$8,%0\n\t"
@@ -786,7 +786,7 @@ Matrix4 *MMathRotateMatrixXY(Matrix4 *out, const Matrix4 *matrix, const Vector4 
  * Stores matrix multiplied by rotations about the Y and X axes, by the y and x
  * components of angles, in out.
  */
-Matrix4 *MMathRotateMatrixYX(Matrix4 *out, const Matrix4 *matrix, const Vector4 *angles) {
+Matrix4 *x1_MMathRotateMatrixYX(Matrix4 *out, const Matrix4 *matrix, const Vector4 *angles) {
     __asm__ __volatile__("lui $8,%%hi(McMathUnitMatrix)\n\t"
                          "addiu $8,$8,%%lo(McMathUnitMatrix)\n\t"
                          "movz %0,$8,%0\n\t"
@@ -826,7 +826,7 @@ Matrix4 *MMathRotateMatrixYX(Matrix4 *out, const Matrix4 *matrix, const Vector4 
 }
 
 /* Stores matrix multiplied by rotations about X, Y and Z, by the components of angles, in out. */
-Matrix4 *MMathRotateMatrixXYZ(Matrix4 *out, Matrix4 *matrix, const Vector4 *angles) {
+Matrix4 *x1_MMathRotateMatrixXYZ(Matrix4 *out, Matrix4 *matrix, const Vector4 *angles) {
     __asm__ __volatile__("lui $8,%%hi(McMathUnitMatrix)\n\t"
                          "addiu $8,$8,%%lo(McMathUnitMatrix)\n\t"
                          "movz %0,$8,%0\n\t"
@@ -876,7 +876,7 @@ Matrix4 *MMathRotateMatrixXYZ(Matrix4 *out, Matrix4 *matrix, const Vector4 *angl
 }
 
 /* Stores matrix multiplied by rotations about Y, X and Z, by the components of angles, in out. */
-Matrix4 *MMathRotateMatrixYXZ(Matrix4 *out, Matrix4 *matrix, const Vector4 *angles) {
+Matrix4 *x1_MMathRotateMatrixYXZ(Matrix4 *out, Matrix4 *matrix, const Vector4 *angles) {
     __asm__ __volatile__("lui $8,%%hi(McMathUnitMatrix)\n\t"
                          "addiu $8,$8,%%lo(McMathUnitMatrix)\n\t"
                          "movz %0,$8,%0\n\t"
@@ -926,7 +926,7 @@ Matrix4 *MMathRotateMatrixYXZ(Matrix4 *out, Matrix4 *matrix, const Vector4 *angl
 }
 
 /* Stores matrix multiplied by vector in out. */
-Vector4 *MMathApplyMatrix(Vector4 *out, Matrix4 *matrix, const Vector4 *vector) {
+Vector4 *x1_MMathApplyMatrix(Vector4 *out, Matrix4 *matrix, const Vector4 *vector) {
     __asm__ __volatile__("lqc2 $vf1,0(%2)\n\t"
                          "lqc2 $vf2,0(%1)\n\t"
                          "lqc2 $vf3,16(%1)\n\t"
@@ -944,7 +944,7 @@ Vector4 *MMathApplyMatrix(Vector4 *out, Matrix4 *matrix, const Vector4 *vector) 
 }
 
 /* Stores left multiplied by right in out. */
-Matrix4 *MMathMulMatrix(Matrix4 *out, Matrix4 *left, Matrix4 *right) {
+Matrix4 *x1_MMathMulMatrix(Matrix4 *out, Matrix4 *left, Matrix4 *right) {
     __asm__ __volatile__("lqc2 $vf2,0(%1)\n\t"
                          "lqc2 $vf3,16(%1)\n\t"
                          "lqc2 $vf4,32(%1)\n\t"
@@ -980,7 +980,7 @@ Matrix4 *MMathMulMatrix(Matrix4 *out, Matrix4 *left, Matrix4 *right) {
 }
 
 /* Multiplies each column of matrix by the matching component of scale, storing the result in out. */
-Matrix4 *MMathScaleMatrix(Matrix4 *out, Matrix4 *matrix, const Vector4 *scale) {
+Matrix4 *x1_MMathScaleMatrix(Matrix4 *out, Matrix4 *matrix, const Vector4 *scale) {
     __asm__ __volatile__("lqc2 $vf5,0(%2)\n\t"
                          "lqc2 $vf1,0(%1)\n\t"
                          "lqc2 $vf2,16(%1)\n\t"
@@ -1001,7 +1001,7 @@ Matrix4 *MMathScaleMatrix(Matrix4 *out, Matrix4 *matrix, const Vector4 *scale) {
 }
 
 /* Multiplies every element of matrix by scale, storing the result in out. */
-Matrix4 *MMathScaleMatrixS(Matrix4 *out, const Matrix4 *matrix, float scale) {
+Matrix4 *x1_MMathScaleMatrixS(Matrix4 *out, const Matrix4 *matrix, float scale) {
     __asm__ __volatile__("mfc1 $8,%2\n\t"
                          "qmtc2 $8,$vf5\n\t"
                          "lqc2 $vf1,0(%1)\n\t"
@@ -1023,7 +1023,7 @@ Matrix4 *MMathScaleMatrixS(Matrix4 *out, const Matrix4 *matrix, float scale) {
 }
 
 /* Stores matrix multiplied by the translation matrix for translation in out. */
-Matrix4 *MMathTranslateMatrix(Matrix4 *out, Matrix4 *matrix, const Vector4 *translation) {
+Matrix4 *x1_MMathTranslateMatrix(Matrix4 *out, Matrix4 *matrix, const Vector4 *translation) {
     __asm__ __volatile__("lqc2 $vf5,0(%2)\n\t"
                          "lqc2 $vf1,0(%1)\n\t"
                          "lqc2 $vf2,16(%1)\n\t"
@@ -1044,23 +1044,23 @@ Matrix4 *MMathTranslateMatrix(Matrix4 *out, Matrix4 *matrix, const Vector4 *tran
 }
 
 /* Sets out to the identity rotated by the yaw (atan2 of x and z) and pitch (atan2 of y and XZ length) of direction. */
-Matrix4 *MMathCalcMatrixVector(Matrix4 *out, const Vector4 *direction) {
+Matrix4 *x1_MMathCalcMatrixVector(Matrix4 *out, const Vector4 *direction) {
     float directionX;
 
     Vu0UnitMatrix(out);
 
     directionX = direction->x;
     if (directionX == 0.0f && direction->z == 0.0f) {
-        MMathRotateMatrixX(out, out, srsAtan2(direction->y, 0.0f));
+        x1_MMathRotateMatrixX(out, out, x1_srsAtan2(direction->y, 0.0f));
     } else {
-        MMathRotateMatrixY(out, out, srsAtan2(directionX, direction->z));
-        MMathRotateMatrixX(out, out, srsAtan2(direction->y, MMathCalcLengthXZ(direction)));
+        x1_MMathRotateMatrixY(out, out, x1_srsAtan2(directionX, direction->z));
+        x1_MMathRotateMatrixX(out, out, x1_srsAtan2(direction->y, x1_MMathCalcLengthXZ(direction)));
     }
     return out;
 }
 
 /* Stores the negation of the third column of matrix in out. */
-Vector4 *MMathCalcVectorMatrix(Vector4 *out, const Matrix4 *matrix) {
+Vector4 *x1_MMathCalcVectorMatrix(Vector4 *out, const Matrix4 *matrix) {
     __asm__ __volatile__("lqc2 $vf1,32(%1)\n\t"
                          "vsub.xyzw $vf2xyzw,$vf0xyzw,$vf1xyzw\n\t"
                          "sqc2 $vf2,0(%0)"
@@ -1071,18 +1071,18 @@ Vector4 *MMathCalcVectorMatrix(Vector4 *out, const Matrix4 *matrix) {
 }
 
 /* Writes the x and y angles of the direction stored in the third column of matrix, negated, into out. */
-Vector4 *MMathCalcAngleMatrix(Vector4 *out, const Matrix4 *matrix) {
+Vector4 *x1_MMathCalcAngleMatrix(Vector4 *out, const Matrix4 *matrix) {
     Vector4 direction;
 
-    MMathCalcVectorMatrix(&direction, matrix);
+    x1_MMathCalcVectorMatrix(&direction, matrix);
     Vu0SetOrigin(out);
-    out->x = srsAtan2(direction.y, MMathCalcLengthXZ(&direction));
-    out->y = srsAtan2(direction.x, direction.z);
+    out->x = x1_srsAtan2(direction.y, x1_MMathCalcLengthXZ(&direction));
+    out->y = x1_srsAtan2(direction.x, direction.z);
     return out;
 }
 
 /* Transforms point by matrix, divides by w and stores the screen coordinates in destination. */
-void MMathRotTransPers(Vector4 *destination, const StudioCamera *camera, const Matrix4 *matrix, const Vector4 *point) {
+void x1_MMathRotTransPers(Vector4 *destination, const StudioCamera *camera, const Matrix4 *matrix, const Vector4 *point) {
     __asm__ __volatile__("lqc2 vf1, 0(%0)\n\t"
                          "lqc2 vf2, 0(%1)\n\t"
                          "lqc2 vf3, 16(%1)\n\t"
@@ -1110,7 +1110,7 @@ void MMathRotTransPers(Vector4 *destination, const StudioCamera *camera, const M
 }
 
 /* Like MMathRotTransPers, but clips the point; returns 0x8000 when the VU0 clip flags are set, 0 otherwise. */
-int MMathRotTransPersClip(Vector4 *destination, const StudioCamera *camera, const Matrix4 *matrix,
+int x1_MMathRotTransPersClip(Vector4 *destination, const StudioCamera *camera, const Matrix4 *matrix,
                           const Vector4 *point) {
     int result;
 

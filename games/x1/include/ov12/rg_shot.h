@@ -189,22 +189,22 @@ typedef struct RgBeamShot {
 } RgBeamShot;
 
 /* Functions and data used by other translation units. */
-void InitRgNormalShotEssence(RgNormalShotEssence *essence);
-void InitRgHomingShotEssence(RgHomingShotEssence *essence);
-void InitRgGrenadeEssence(RgGrenadeEssence *essence);
-void InitRgFireEssence(RgFireEssence *essence);
-void InitRgBeamEssence(RgBeamEssence *essence);
-RgShot *CreateRgShotFromEssence(RgShotEssence *essence, RgShotRequest *info);
-void RgShotSetSoundDriver(RgShot *shot, XrgSound *driver);
-void RgShotSetHitSound(RgShot *shot, int soundId, int volume);
-void RgShotSetBgHitSound(RgShot *shot, int soundId, int volume);
-void RgShotSetNoLifeSound(RgShot *shot, int soundId, int volume);
-void RgShotSetHideSound(RgShot *shot, int soundId);
-float RgShotGetDamage(RgShot *shot);
-int RgShotIsReleased(RgShot *shot);
-int RgShotGetHitRobNum(RgShot *shot);
-void RgShotRelease(RgShot *shot);
-void RgShotHitRobot(RgShot *shot, RgStatus *robot, RgVector position);
-void RgShotHitBg(RgShot *shot, struct RgBgObj *bgObject, RgVector position);
+void x1_InitRgNormalShotEssence(RgNormalShotEssence *essence);
+void x1_InitRgHomingShotEssence(RgHomingShotEssence *essence);
+void x1_InitRgGrenadeEssence(RgGrenadeEssence *essence);
+void x1_InitRgFireEssence(RgFireEssence *essence);
+void x1_InitRgBeamEssence(RgBeamEssence *essence);
+RgShot *x1_CreateRgShotFromEssence(RgShotEssence *essence, RgShotRequest *info);
+void x1_RgShotSetSoundDriver(RgShot *shot, XrgSound *driver);
+void x1_RgShotSetHitSound(RgShot *shot, int soundId, int volume);
+void x1_RgShotSetBgHitSound(RgShot *shot, int soundId, int volume);
+void x1_RgShotSetNoLifeSound(RgShot *shot, int soundId, int volume);
+void x1_RgShotSetHideSound(RgShot *shot, int soundId);
+float x1_RgShotGetDamage(RgShot *shot);
+int x1_RgShotIsReleased(RgShot *shot);
+int x1_RgShotGetHitRobNum(RgShot *shot);
+void x1_RgShotRelease(RgShot *shot);
+void x1_RgShotHitRobot(RgShot *shot, RgStatus *robot, RgVector position);
+void x1_RgShotHitBg(RgShot *shot, struct RgBgObj *bgObject, RgVector position);
 
 #endif /* INCLUDE_OV12_RG_SHOT_H */

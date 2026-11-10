@@ -62,6 +62,6 @@ extern RsrcManager matrixHeap;
 extern ActMatrixArena actMatrix;
 extern RsrcItem matrixHeapBlock[];
 extern RsrcManager *actMatrixHeap;
-extern Actor actor[ACTOR_COUNT];
+extern Actor x1_actor[ACTOR_COUNT];
 
 #endif /* SRC_MAIN_ACT_1_H */

@@ -34,18 +34,18 @@ struct RgChar {
 };
 
 /* Functions and data used by other translation units. */
-RgChar *RgCharAlloc(unsigned int size, int type);
-void RgCharFree(RgChar *pChar);
-void InitRgChar(RgChar *pChar, int type);
-int RgCharGetType(RgChar *pChar);
-void RgCharSetType(RgChar *pChar, int type);
-void RgCharControlMethod(RgChar *pChar, RgCharControlFunc controlMethod);
-void RgCharDispMethod(RgChar *pChar, RgCharDispFunc dispMethod);
-void RgCharDestructMethod(RgChar *pChar, RgCharDestructFunc destructMethod);
-void RgCharPassTimeMethod(RgChar *pChar, RgCharPassTimeFunc passTimeMethod);
-void RgCharControl(RgChar *pChar);
-void RgCharPassTime(RgChar *pChar, float deltaTime);
-void RgCharDisp(RgChar *pChar);
-void RgCalcLocalForChar(RgMatrix dest_matrix, RgVector position, RgVector facing, RgVector up_ref);
+RgChar *x1_RgCharAlloc(unsigned int size, int type);
+void x1_RgCharFree(RgChar *pChar);
+void x1_InitRgChar(RgChar *pChar, int type);
+int x1_RgCharGetType(RgChar *pChar);
+void x1_RgCharSetType(RgChar *pChar, int type);
+void x1_RgCharControlMethod(RgChar *pChar, RgCharControlFunc controlMethod);
+void x1_RgCharDispMethod(RgChar *pChar, RgCharDispFunc dispMethod);
+void x1_RgCharDestructMethod(RgChar *pChar, RgCharDestructFunc destructMethod);
+void x1_RgCharPassTimeMethod(RgChar *pChar, RgCharPassTimeFunc passTimeMethod);
+void x1_RgCharControl(RgChar *pChar);
+void x1_RgCharPassTime(RgChar *pChar, float deltaTime);
+void x1_RgCharDisp(RgChar *pChar);
+void x1_RgCalcLocalForChar(RgMatrix dest_matrix, RgVector position, RgVector facing, RgVector up_ref);
 
 #endif /* INCLUDE_OV12_RG_CHAR_H */

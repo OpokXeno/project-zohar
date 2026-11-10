@@ -3,7 +3,7 @@
 
 #include "shared.h"
 
-extern PadPrefix PadData;
+extern PadPrefix x1_PadData;
 
 /* EE DMAC channel numbers: the index into the channel table (VIF1 = 1, GIF = 2). */
 #define XGL_DMA_CHANNEL_VIF1 1
@@ -29,7 +29,7 @@ extern PadPrefix PadData;
 #define DMA_CHCR_STR 0x100
 
 /* Functions and data used by other translation units. */
-void xglDmaDirectNormal(u32 channel, u32 address, u32 count);
-void xglDmaDirectSrcChain(u32 channel, u32 address);
+void x1_xglDmaDirectNormal(u32 channel, u32 address, u32 count);
+void x1_xglDmaDirectSrcChain(u32 channel, u32 address);
 
 #endif /* INCLUDE_MAIN_XGL_DMA_H */

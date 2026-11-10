@@ -13,38 +13,38 @@ static void _vout(const char *format, va_list args) {}
 
 static void _vout_sys(const char *format, va_list args) {}
 
-void XrgVLog(const char *format, const char *source_file, int line, va_list args) {
+void x1_XrgVLog(const char *format, const char *source_file, int line, va_list args) {
     _vout(format, args);
 }
 
-void XrgVLogSys(const char *format, const char *source_file, int line, va_list args) {
+void x1_XrgVLogSys(const char *format, const char *source_file, int line, va_list args) {
     _vout_sys(format, args);
 }
 
-void XrgVOut(const char *format, va_list args) {
+void x1_XrgVOut(const char *format, va_list args) {
     _vout(format, args);
 }
 
-void XrgLog(const char *format, const char *source_file, int line, ...) {
+void x1_XrgLog(const char *format, const char *source_file, int line, ...) {
     va_list args;
 
     va_start(args, line);
-    XrgVLog(format, source_file, line, args);
+    x1_XrgVLog(format, source_file, line, args);
     va_end(args);
 }
 
-void XrgLogSys(const char *format, const char *source_file, int line, ...) {
+void x1_XrgLogSys(const char *format, const char *source_file, int line, ...) {
     va_list args;
 
     va_start(args, line);
-    XrgVLogSys(format, source_file, line, args);
+    x1_XrgVLogSys(format, source_file, line, args);
     va_end(args);
 }
 
-void XrgOut(const char *format, ...) {
+void x1_XrgOut(const char *format, ...) {
     va_list args;
 
     va_start(args, format);
-    XrgVOut(format, args);
+    x1_XrgVOut(format, args);
     va_end(args);
 }

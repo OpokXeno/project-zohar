@@ -12,16 +12,16 @@
 #define RSSD_SPU_READ_CHUNK_SIZE 0x10000
 
 /* RSSD passes a third argument that SsdNextWaveData in src/audio/ssd does not declare. */
-extern int SsdNextWaveData(void *, int, int);
+extern int x1_SsdNextWaveData(void *, int, int);
 
-void RssdSpuDmaTransferCallback(int status, void *argument);
-void RssdSamplingDmaCallbackProc(int status, void *argument);
-void RssdSamplingKeyoffCallbackProc(int status, int channel, int argument);
-void RssdSpuReadCallback(int status, void *argument);
-void RssdSpuReadNext(void *);
+void x1_RssdSpuDmaTransferCallback(int status, void *argument);
+void x1_RssdSamplingDmaCallbackProc(int status, void *argument);
+void x1_RssdSamplingKeyoffCallbackProc(int status, int channel, int argument);
+void x1_RssdSpuReadCallback(int status, void *argument);
+void x1_RssdSpuReadNext(void *);
 
 /* Initializes the driver over the runtime memory the EE requested, then notifies the EE of its address and size. */
-void RssdInit(RssdRpcPacket *request) {
+void x1_RssdInit(RssdRpcPacket *request) {
     int size;
     void *runtime;
     RssdRpcPacket notification;
@@ -29,61 +29,61 @@ void RssdInit(RssdRpcPacket *request) {
     size = request->arguments[0];
     CpuDisableIntr();
     runtime = AllocSysMemory(SMEM_Low, size, 0);
-    RssdWork.spuRead.transferBuffer = AllocSysMemory(SMEM_Low, RSSD_RPC_BUFFER_SIZE, 0);
+    x1_rssd_RssdWork.spuRead.transferBuffer = AllocSysMemory(SMEM_Low, RSSD_RPC_BUFFER_SIZE, 0);
     CpuEnableIntr();
-    SsdInit(runtime, size, 0);
-    sceSifBindRpc(&RssdWork.client, RSSD_RPC_EE_CLIENT_ID, 0);
-    while (sceSifCheckStatRpc(&RssdWork.client))
+    x1_SsdInit(runtime, size, 0);
+    sceSifBindRpc(&x1_rssd_RssdWork.client, RSSD_RPC_EE_CLIENT_ID, 0);
+    while (sceSifCheckStatRpc(&x1_rssd_RssdWork.client))
         ;
-    if (RssdWork.client.server) {
+    if (x1_rssd_RssdWork.client.server) {
         notification.arguments[0] = (int)runtime;
         notification.arguments[1] = size;
         notification.arguments[2] = 0x6001f4;
         notification.arguments[3] = 0x10250;
-        RssdCallFunc(RSSD_EE_INIT_NOTIFY, &notification, 0, 0);
+        x1_rssd_RssdCallFunc(RSSD_EE_INIT_NOTIFY, &notification, 0, 0);
     }
 }
 
 /* Starts reading SPU memory at the requested address into the transfer buffer, one chunk at a time. */
-void RssdSpuDirectRead(RssdRpcPacket *request) {
+void x1_RssdSpuDirectRead(RssdRpcPacket *request) {
     int total = request->arguments[1];
     unsigned int address = request->arguments[0];
     int size = total;
     if (size > RSSD_SPU_READ_CHUNK_SIZE)
         size = RSSD_SPU_READ_CHUNK_SIZE;
-    SsdSpuDmaRead(address, RssdWork.spuRead.transferBuffer, size, RssdSpuReadCallback, 0);
-    RssdWork.spuRead.spuAddress = address;
-    RssdWork.spuRead.chunkSize = size;
-    RssdWork.spuRead.remaining = total - size;
+    x1_SsdSpuDmaRead(address, x1_rssd_RssdWork.spuRead.transferBuffer, size, x1_RssdSpuReadCallback, 0);
+    x1_rssd_RssdWork.spuRead.spuAddress = address;
+    x1_rssd_RssdWork.spuRead.chunkSize = size;
+    x1_rssd_RssdWork.spuRead.remaining = total - size;
     printf("Rssd spu read  SpuPtr=%06x  TransSize=%x\n", address, total);
 }
 
 /* Reports a finished chunk to the EE. In thread context the report carries no data; otherwise it is sent with the
  * chunk's data after RssdSetFuncCallback registers RssdSpuReadNext. */
-void RssdSpuReadCallback(int status, void *argument) {
+void x1_RssdSpuReadCallback(int status, void *argument) {
     RssdRpcPacket request;
-    request.arguments[0] = RssdWork.spuRead.spuAddress;
-    request.arguments[1] = RssdWork.spuRead.chunkSize;
-    request.arguments[2] = RssdWork.spuRead.remaining;
+    request.arguments[0] = x1_rssd_RssdWork.spuRead.spuAddress;
+    request.arguments[1] = x1_rssd_RssdWork.spuRead.chunkSize;
+    request.arguments[2] = x1_rssd_RssdWork.spuRead.remaining;
     if (status == RSSD_CALLBACK_THREAD_CONTEXT) {
-        RssdCallFunc(RSSD_CMD_SPU_DIRECT_READ, &request, 0, 0);
+        x1_rssd_RssdCallFunc(RSSD_CMD_SPU_DIRECT_READ, &request, 0, 0);
     } else {
-        RssdSetFuncCallback(RssdSpuReadNext, &RssdWork);
-        iRssdCallFunc(RSSD_CMD_SPU_DIRECT_READ, &request, RssdWork.spuRead.transferBuffer, RssdWork.spuRead.chunkSize);
+        x1_RssdSetFuncCallback(x1_RssdSpuReadNext, &x1_rssd_RssdWork);
+        x1_iRssdCallFunc(RSSD_CMD_SPU_DIRECT_READ, &request, x1_rssd_RssdWork.spuRead.transferBuffer, x1_rssd_RssdWork.spuRead.chunkSize);
     }
 }
 
 /* Starts the next chunk of a multi-chunk SPU read, at the address after the previous chunk. */
-void RssdSpuReadNext(void *argument) {
+void x1_RssdSpuReadNext(void *argument) {
     /* The original walks the transfer words through a pointer to the last one. */
     unsigned int size;
-    unsigned int *remainingField = &RssdWork.spuRead.remaining;
+    unsigned int *remainingField = &x1_rssd_RssdWork.spuRead.remaining;
     int remaining = *remainingField;
     unsigned int address;
     if (!remaining)
         return;
     address = remainingField[-2] + remainingField[-1];
-    RssdWork.spuRead.spuAddress = address;
+    x1_rssd_RssdWork.spuRead.spuAddress = address;
     if (remaining <= RSSD_SPU_READ_CHUNK_SIZE)
         size = remaining;
     else
@@ -92,23 +92,23 @@ void RssdSpuReadNext(void *argument) {
         unsigned int *counts = remainingField - 1;
         remainingField[-1] = size;
         counts[1] -= size;
-        SsdSpuDmaRead(address, (void *)counts[-2], size, RssdSpuReadCallback, 0);
+        x1_SsdSpuDmaRead(address, (void *)counts[-2], size, x1_RssdSpuReadCallback, 0);
     }
 }
 
 /* Copies a wave data request into the transfer buffer and adds it as a wave bank; the bank's address and size go back
  * in the arguments. */
-void RssdAddWaveData(RssdRpcPacket *request) {
+void x1_RssdAddWaveData(RssdRpcPacket *request) {
     unsigned char *data;
     int bank_id;
     SsdWaveBank *bank;
-    SsdMemoryCopy(RssdWork.spuRead.transferBuffer, request, request->dataSize + sizeof(RssdRpcPacket));
-    data = RssdWork.spuRead.transferBuffer->data;
-    SsdSetWaveTransCallback(RssdSpuDmaTransferCallback, 0);
-    bank_id = SsdAddWaveData(data, request->arguments[1], request->arguments[2]);
+    x1_SsdMemoryCopy(x1_rssd_RssdWork.spuRead.transferBuffer, request, request->dataSize + sizeof(RssdRpcPacket));
+    data = x1_rssd_RssdWork.spuRead.transferBuffer->data;
+    x1_SsdSetWaveTransCallback(x1_RssdSpuDmaTransferCallback, 0);
+    bank_id = x1_SsdAddWaveData(data, request->arguments[1], request->arguments[2]);
     bank = 0;
     if (bank_id >= 0)
-        bank = SsdGetWSPtrBank(bank_id);
+        bank = x1_SsdGetWSPtrBank(bank_id);
     request->value = bank_id;
     request->arguments[0] = (int)bank;
     if (bank) {
@@ -118,17 +118,17 @@ void RssdAddWaveData(RssdRpcPacket *request) {
 }
 
 /* Like RssdAddWaveData, but passes the request to SsdNextWaveData. */
-void RssdNextWaveData(RssdRpcPacket *request) {
+void x1_RssdNextWaveData(RssdRpcPacket *request) {
     unsigned char *data;
     int bank_id;
     SsdWaveBank *bank;
-    SsdMemoryCopy(RssdWork.spuRead.transferBuffer, request, request->dataSize + sizeof(RssdRpcPacket));
-    data = RssdWork.spuRead.transferBuffer->data;
-    SsdSetWaveTransCallback(RssdSpuDmaTransferCallback, 0);
-    bank_id = SsdNextWaveData(data, request->arguments[1], request->arguments[2]);
+    x1_SsdMemoryCopy(x1_rssd_RssdWork.spuRead.transferBuffer, request, request->dataSize + sizeof(RssdRpcPacket));
+    data = x1_rssd_RssdWork.spuRead.transferBuffer->data;
+    x1_SsdSetWaveTransCallback(x1_RssdSpuDmaTransferCallback, 0);
+    bank_id = x1_SsdNextWaveData(data, request->arguments[1], request->arguments[2]);
     bank = 0;
     if (bank_id >= 0)
-        bank = SsdGetWSPtrBank(bank_id);
+        bank = x1_SsdGetWSPtrBank(bank_id);
     request->value = bank_id;
     request->arguments[0] = (int)bank;
     if (bank) {
@@ -138,73 +138,73 @@ void RssdNextWaveData(RssdRpcPacket *request) {
 }
 
 /* Reports a finished wave transfer to the EE. */
-void RssdSpuDmaTransferCallback(int status, void *argument) {
+void x1_RssdSpuDmaTransferCallback(int status, void *argument) {
     RssdRpcPacket request;
     request.arguments[0] = status;
     if (status == RSSD_CALLBACK_THREAD_CONTEXT) {
-        RssdCallFunc(RSSD_EE_WAVE_TRANSFER_DONE, &request, 0, 0);
+        x1_rssd_RssdCallFunc(RSSD_EE_WAVE_TRANSFER_DONE, &request, 0, 0);
     } else {
-        iRssdCallFunc(RSSD_EE_WAVE_TRANSFER_DONE, &request, 0, 0);
+        x1_iRssdCallFunc(RSSD_EE_WAVE_TRANSFER_DONE, &request, 0, 0);
     }
 }
 
 /* Starts the sequence in the request and stores its result. */
-void RssdPlaySequenceData(RssdRpcPacket *request) {
-    request->value = SsdPlaySequence(request->data, request->arguments[1], request->arguments[2]);
+void x1_RssdPlaySequenceData(RssdRpcPacket *request) {
+    request->value = x1_SsdPlaySequence(request->data, request->arguments[1], request->arguments[2]);
 }
 
 /* Adds sequence data and returns the free memory size and block count in the arguments. */
-void RssdAddSequenceData(RssdRpcPacket *request) {
-    request->value = SsdAddSequenceData((SsdMusicData *)request->data);
-    request->arguments[0] = SsdGetMemoryFreeSize();
-    request->arguments[1] = SsdGetMemoryBlockCount();
+void x1_RssdAddSequenceData(RssdRpcPacket *request) {
+    request->value = x1_SsdAddSequenceData((SsdMusicData *)request->data);
+    request->arguments[0] = x1_SsdGetMemoryFreeSize();
+    request->arguments[1] = x1_SsdGetMemoryBlockCount();
 }
 
 /* Adds sequence effect data and returns the free memory size and block count in the arguments. */
-void RssdAddSeqEffectData(RssdRpcPacket *request) {
-    request->value = SsdAddSeqEffectData((SsdMusicData *)request->data);
-    request->arguments[0] = SsdGetMemoryFreeSize();
-    request->arguments[1] = SsdGetMemoryBlockCount();
+void x1_RssdAddSeqEffectData(RssdRpcPacket *request) {
+    request->value = x1_SsdAddSeqEffectData((SsdMusicData *)request->data);
+    request->arguments[0] = x1_SsdGetMemoryFreeSize();
+    request->arguments[1] = x1_SsdGetMemoryBlockCount();
 }
 
 /* Adds effect data and returns the free memory size and block count in the arguments. */
-void RssdAddEffectData(RssdRpcPacket *request) {
-    request->value = SsdAddEffectData((SsdEffectData *)request->data);
-    request->arguments[0] = SsdGetMemoryFreeSize();
-    request->arguments[1] = SsdGetMemoryBlockCount();
+void x1_RssdAddEffectData(RssdRpcPacket *request) {
+    request->value = x1_SsdAddEffectData((SsdEffectData *)request->data);
+    request->arguments[0] = x1_SsdGetMemoryFreeSize();
+    request->arguments[1] = x1_SsdGetMemoryBlockCount();
 }
 
 /* Initializes sampling and registers the DMA and keyoff callbacks that report to the EE. */
-void RssdInitSampling(RssdRpcPacket *request) {
-    SsdInitSampling(request->arguments[0], request->arguments[1], request->arguments[2]);
-    SsdSetSampleDmaCallback(RssdSamplingDmaCallbackProc);
-    SsdSetSampleKeyoffCallback(RssdSamplingKeyoffCallbackProc);
+void x1_RssdInitSampling(RssdRpcPacket *request) {
+    x1_SsdInitSampling(request->arguments[0], request->arguments[1], request->arguments[2]);
+    x1_SsdSetSampleDmaCallback(x1_RssdSamplingDmaCallbackProc);
+    x1_SsdSetSampleKeyoffCallback(x1_RssdSamplingKeyoffCallbackProc);
 }
 
 /* Transfers the request data into the sampling area of the channel in the arguments. */
-void RssdTransferSampling(RssdRpcPacket *request) {
-    SsdTransferSampling(request->arguments[0], request->data, request->arguments[2]);
+void x1_RssdTransferSampling(RssdRpcPacket *request) {
+    x1_SsdTransferSampling(request->arguments[0], request->data, request->arguments[2]);
 }
 
 /* Does nothing. */
-void RssdTransferSamplingNext(RssdRpcPacket *request) {}
+void x1_RssdTransferSamplingNext(RssdRpcPacket *request) {}
 
 /* Reports a finished sampling DMA to the EE. */
-void RssdSamplingDmaCallbackProc(int status, void *argument) {
+void x1_RssdSamplingDmaCallbackProc(int status, void *argument) {
     RssdRpcPacket request;
     request.arguments[0] = status;
     if (status == RSSD_CALLBACK_THREAD_CONTEXT)
-        RssdCallFunc(RSSD_EE_SAMPLING_DMA_DONE, &request, 0, 0);
+        x1_rssd_RssdCallFunc(RSSD_EE_SAMPLING_DMA_DONE, &request, 0, 0);
     else
-        iRssdCallFunc(RSSD_EE_SAMPLING_DMA_DONE, &request, 0, 0);
+        x1_iRssdCallFunc(RSSD_EE_SAMPLING_DMA_DONE, &request, 0, 0);
 }
 
 /* Reports a sampling channel's keyoff to the EE. */
-void RssdSamplingKeyoffCallbackProc(int status, int channel, int argument) {
+void x1_RssdSamplingKeyoffCallbackProc(int status, int channel, int argument) {
     RssdRpcPacket request;
     request.arguments[0] = status;
     if (status == RSSD_CALLBACK_THREAD_CONTEXT)
-        RssdCallFunc(RSSD_EE_SAMPLING_KEYOFF, &request, 0, 0);
+        x1_rssd_RssdCallFunc(RSSD_EE_SAMPLING_KEYOFF, &request, 0, 0);
     else
-        iRssdCallFunc(RSSD_EE_SAMPLING_KEYOFF, &request, 0, 0);
+        x1_iRssdCallFunc(RSSD_EE_SAMPLING_KEYOFF, &request, 0, 0);
 }

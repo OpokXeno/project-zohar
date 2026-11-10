@@ -14,7 +14,7 @@
 
 /* Defined here so the compiler emits its storage outside the inline asm
  * blocks of this TU. */
-const char s_battleCtrlBoostEnFormat[32] = "** BOOST EN=%d %d%% (%d)\n";
+const char x1_s_battleCtrlBoostEnFormat[32] = "** BOOST EN=%d %d%% (%d)\n";
 
 /*
  * The enemy AI's own boost chance percentage: a signed byte at CalcUnitParam
@@ -26,12 +26,12 @@ const char s_battleCtrlBoostEnFormat[32] = "** BOOST EN=%d %d%% (%d)\n";
 static int escapeFlag;
 extern int printf(const char *format, ...);
 
-const char **dataItmNameGet(int index);
-const char **dataWepNameGet(int index);
-const char **dataBltNameGet(int index);
-const char **dataAccNameGet(int index);
+const char **x1_dataItmNameGet(int index);
+const char **x1_dataWepNameGet(int index);
+const char **x1_dataBltNameGet(int index);
+const char **x1_dataAccNameGet(int index);
 
-extern void battleMsgPut(int x, int y, int msgId, int frames);
+extern void x1_battleMsgPut(int x, int y, int msgId, int frames);
 
 /*
  * The battle actor object a unit's actor/weapon slots point to. src/main/
@@ -72,7 +72,7 @@ typedef struct CamEvent {
  * calls it without setting $5. entry_first_init.c declares it with one
  * argument as well.
  */
-extern void camEventExec(CamEvent *event);
+extern void x1_camEventExec(CamEvent *event);
 
 /*
  * The scenario-battle exec record the scenarioBatExecPhase* handlers work on
@@ -91,29 +91,29 @@ typedef struct ScenarioBatExec {
                        * the weapon slot for a technique (type 1) */
 } ScenarioBatExec;
 
-int dataMtdRead(BattleUnit *unit, int trigger);
-int dataDefWpnGet(BattleUnit *unit);
+int x1_dataMtdRead(BattleUnit *unit, int trigger);
+int x1_dataDefWpnGet(BattleUnit *unit);
 
 /*
  * Show (transWepIn) or hide (transWepOut) the weapon actor in the unit's
  * slot `slot & 3` by installing its fade draw callback.
  */
-void transWepIn(BattleUnit *unit, int slot);
-void transWepOut(BattleUnit *unit, int slot);
+void x1_transWepIn(BattleUnit *unit, int slot);
+void x1_transWepOut(BattleUnit *unit, int slot);
 
-void spWepDispOn(ScenarioBatExec *exec, int weapon);
-void spWepDispOff(ScenarioBatExec *exec, int weapon);
-void spWepDispOnSub(BattleUnit *unit, int slot, int fade);
-void hairWindOn(BattleUnit *unit);
-void hairWindOff(BattleUnit *unit);
-extern void ACT_setHand(Actor *actor, int hand);
-extern Actor *ACT_setArms(Actor *actor, Actor *parent, unsigned int accessoryId, int flags);
+void x1_spWepDispOn(ScenarioBatExec *exec, int weapon);
+void x1_spWepDispOff(ScenarioBatExec *exec, int weapon);
+void x1_spWepDispOnSub(BattleUnit *unit, int slot, int fade);
+void x1_hairWindOn(BattleUnit *unit);
+void x1_hairWindOff(BattleUnit *unit);
+extern void x1_ACT_setHand(Actor *x1_actor, int hand);
+extern Actor *x1_ACT_setArms(Actor *x1_actor, Actor *parent, unsigned int accessoryId, int flags);
 /* Defined in data_unit_org_get.c; spWepDispOn only tests the returned
  * special-weapon entry against zero, so the entry type stays incomplete. */
-extern struct WepSpEntry *dataTid2WepSp(int tecId);
+extern struct WepSpEntry *x1_dataTid2WepSp(int tecId);
 
-extern void transWepInDraw(Actor *actor);
-extern void transWepOutDraw(Actor *actor);
+extern void x1_transWepInDraw(Actor *x1_actor);
+extern void x1_transWepOutDraw(Actor *x1_actor);
 
 /*
  * dataWpnGet's record (src/ov01/data_unit_org_get.c, WpnRecord), as far as
@@ -130,14 +130,14 @@ typedef struct KeyWpnData {
 
 /* Functions from other translation units, or defined later in this file,
  * that are called before their definition. */
-extern KeyWpnData *dataWpnGet(int weaponId);
-extern void actStockInit(void);
-extern int actStockRemove(BattleUnit *unit, int *index);
-extern void scenarioMtd();
-extern unsigned char *dataGainGet(int entry);
-extern int dataBoxInc(int group, int item);
-extern const char *itemNameGet(int group, int index);
-extern int sefIsHitActor(Actor *actor);
+extern KeyWpnData *x1_dataWpnGet(int weaponId);
+extern void x1_actStockInit(void);
+extern int x1_actStockRemove(BattleUnit *unit, int *index);
+extern void x1_scenarioMtd();
+extern unsigned char *x1_dataGainGet(int entry);
+extern int x1_dataBoxInc(int group, int item);
+extern const char *x1_itemNameGet(int group, int index);
+extern int x1_sefIsHitActor(Actor *x1_actor);
 
 /* The battle AI script identifier. */
 static int thinkNo;
@@ -147,8 +147,8 @@ static int thinkNo;
  * recently acted.
  */
 static BattleUnit *pLastUnit;
-BattleUnit **tgtUnitAdrGet(void);
-BattleUnit *tgtUnitGet(void);
+BattleUnit **x1_tgtUnitAdrGet(void);
+BattleUnit *x1_tgtUnitGet(void);
 
 static ManWork manWk;
 
@@ -294,7 +294,7 @@ static int batRetCode;
 enum BattleResult { BATTLE_RESULT_NONE = 0, BATTLE_RESULT_WIN = 1, BATTLE_RESULT_LOSE = 2, BATTLE_RESULT_ESCAPE = 3 };
 
 static int fifoCmd[6];
-extern void fifoInit(void *fifo, int capacity);
+extern void x1_fifoInit(void *fifo, int capacity);
 static BattleUnit *pTgtUnit;
 static BattleUnit *pTgtUnit2;
 static BattleUnit *pExecUnit;
@@ -302,27 +302,27 @@ static BattleUnit *pManUnit;
 static BattleUnit *pCounterUnit;
 static int thinkWk;
 static int menuFlag;
-extern void objInit(void);
-extern void unitInit(void);
-extern void thinkSysInit(void);
-extern void dataFileInfoInit(void);
-extern void keyBuffClear(void);
-extern void dataBattleInit(void);
-extern void scenarioBatInit(void);
-extern void monsGainInit(void);
-extern void sndInit(void);
-extern void MBattleCreate(void);
-extern void menuInitBat(void);
-extern void dataVPadModeSet(int enable);
-extern ObjectTask *objEnCurCreate(float x, float y, float z);
+extern void x1_objInit(void);
+extern void x1_unitInit(void);
+extern void x1_thinkSysInit(void);
+extern void x1_dataFileInfoInit(void);
+extern void x1_keyBuffClear(void);
+extern void x1_dataBattleInit(void);
+extern void x1_scenarioBatInit(void);
+extern void x1_monsGainInit(void);
+extern void x1_sndInit(void);
+extern void x1_MBattleCreate(void);
+extern void x1_menuInitBat(void);
+extern void x1_dataVPadModeSet(int enable);
+extern ObjectTask *x1_objEnCurCreate(float x, float y, float z);
 
-void battleInit(void) {
+void x1_battleInit(void) {
     ObjectTask *task;
-    objInit();
-    unitInit();
-    thinkSysInit();
-    dataFileInfoInit();
-    task = objEnCurCreate(0.0f, 0.0f, 0.0f);
+    x1_objInit();
+    x1_unitInit();
+    x1_thinkSysInit();
+    x1_dataFileInfoInit();
+    task = x1_objEnCurCreate(0.0f, 0.0f, 0.0f);
     *((int *)task->work) |= 4;
     pTaskEnCur = task;
     pActUnit = 0;
@@ -332,8 +332,8 @@ void battleInit(void) {
     pManUnit = 0;
     pCounterUnit = 0;
     pLastUnit = 0;
-    fifoInit(&fifoCmd, 0x20);
-    keyBuffClear();
+    x1_fifoInit(&fifoCmd, 0x20);
+    x1_keyBuffClear();
     manWk.unitTask = 0;
     thinkWk = 0;
     batCtrl.field04 = BATTLE_PHASE_WAIT_BUSY;
@@ -346,44 +346,44 @@ void battleInit(void) {
     manWk.tgtSelect = 0;
     batCtrl.field00 = BATTLE_CTRL_ACT_SELECT;
     batCtrl.field08 = BATTLE_PHASE_EXEC_QUEUE;
-    dataBattleInit();
-    actStockInit();
+    x1_dataBattleInit();
+    x1_actStockInit();
     if (!task->work) {
     }
     do {
-        scenarioBatInit();
-        monsGainInit();
-        sndInit();
-        MBattleCreate();
-        menuInitBat();
+        x1_scenarioBatInit();
+        x1_monsGainInit();
+        x1_sndInit();
+        x1_MBattleCreate();
+        x1_menuInitBat();
     } while (0);
-    dataVPadModeSet(0);
+    x1_dataVPadModeSet(0);
 }
 
-void battleCtrl(void);
-void battleExec(void);
-int battleEndChk(void);
+void x1_battleCtrl(void);
+void x1_battleExec(void);
+int x1_battleEndChk(void);
 
 /* Runs one battle tick: sets batMainFlag, then battleCtrl, battleExec and battleEndChk. */
-void battleMain(void) {
+void x1_battleMain(void) {
     /* Separate load keeps this store in its own register. */
     int flag = 1;
     batMainFlag = flag;
-    battleCtrl();
-    battleExec();
-    battleEndChk();
+    x1_battleCtrl();
+    x1_battleExec();
+    x1_battleEndChk();
 }
 
-extern const char battleInitPLWinText[];
-extern const char battleInitPLEscText[];
-extern const char battleInitENWinText[];
-extern void menuStatDispRemove(void);
-extern int busyUnitChk(int side);
-extern int battleRetCodeGet(void);
-void objCurRemove(void);
+extern const char x1_battleInitPLWinText[];
+extern const char x1_battleInitPLEscText[];
+extern const char x1_battleInitENWinText[];
+extern void x1_menuStatDispRemove(void);
+extern int x1_busyUnitChk(int side);
+extern int x1_battleRetCodeGet(void);
+void x1_objCurRemove(void);
 
 /* Plays the end-of-battle message for the battle result and tears down the battle display. */
-int battleAfter(void) {
+int x1_battleAfter(void) {
     int rv;
     CmdEntry cmd;
     CamEvent *ev;
@@ -393,7 +393,7 @@ int battleAfter(void) {
     int i;
     int ret;
     BattleUnit *unit;
-    ret = battleRetCodeGet();
+    ret = x1_battleRetCodeGet();
     if ((ev && ev) && ev) {
     }
     /* Win: the first call queues the win event; later calls wait for input or busy units. */
@@ -401,7 +401,7 @@ int battleAfter(void) {
         if (batMainFlag == ret) {
             char *msg;
             i = 0;
-            printf(battleInitPLWinText);
+            printf(x1_battleInitPLWinText);
             batMainFlag = 2;
             (&camEv)->unit = pLastUnit;
             eventType = 5;
@@ -409,8 +409,8 @@ int battleAfter(void) {
                 ev = &camEv;
                 camEv.type = eventType;
                 batMainFlag = 2;
-                ((void (*)(CamEvent *, BattleUnit *))camEventExec)(ev, pLastUnit);
-                count = unitTblGet(0, &unitTable);
+                ((void (*)(CamEvent *, BattleUnit *))x1_camEventExec)(ev, pLastUnit);
+                count = x1_unitTblGet(0, &unitTable);
             } while (0);
             if (count > 0) {
                 do {
@@ -418,20 +418,20 @@ int battleAfter(void) {
                     i++;
                     if ((unit != 0) && (!((*((int *)unit->work)) & 0x80))) {
                         cmd.selector = CMD_BTED;
-                        unitCmdSet(unit, &cmd);
+                        x1_unitCmdSet(unit, &cmd);
                     }
                 } while (i < count);
             }
-            if ((battleInitENWinText && battleInitENWinText) && battleInitENWinText) {
+            if ((x1_battleInitENWinText && x1_battleInitENWinText) && x1_battleInitENWinText) {
             }
-            menuStatDispRemove();
-            objCurRemove();
+            x1_menuStatDispRemove();
+            x1_objCurRemove();
             return 1;
         }
-        if (dataPadRead(1) & PAD_CIRCLE) {
+        if (x1_dataPadRead(1) & PAD_CIRCLE) {
             goto zero;
         }
-        if (busyUnitChk(2) != 0) {
+        if (x1_busyUnitChk(2) != 0) {
             goto one;
         }
         goto zero;
@@ -442,43 +442,43 @@ int battleAfter(void) {
         return 0;
     }
     if (ret == BATTLE_RESULT_ESCAPE) {
-        printf(battleInitPLEscText);
+        printf(x1_battleInitPLEscText);
         batMainFlag = 2;
-        menuStatDispRemove();
-        objCurRemove();
+        x1_menuStatDispRemove();
+        x1_objCurRemove();
         return 0;
     }
-    printf(battleInitENWinText);
+    printf(x1_battleInitENWinText);
     batMainFlag = (double)2;
-    menuStatDispRemove();
-    objCurRemove();
+    x1_menuStatDispRemove();
+    x1_objCurRemove();
     ev = &camEv;
     return 0;
 _sw_tl2:
     return 1;
 }
 
-extern int dataPadRead(int padNo);
-int battleCtrlHelp(void);
-int battleCtrlBoostPl(void);
-int battleCtrlConfusion(BattleUnit *unit);
-int battleCtrlMan(BattleUnit *unit, int *inp);
-int battleCtrlThink(BattleUnit *unit);
-int battleCtrlJunk(BattleUnit *unit);
-int unitLiveNumGet2(int kind);
-int actUnitTblMake(int side, BattleUnit **actUnits);
-int rnd(int max);
-ManWork *manWorkGet(void);
-int battleCtrlBoostEn(void);
-BattleUnit *actStockPick(void);
-void menuStockNext(void);
-void menuStockStart(void);
-void menuStockBoost(void);
-void calcTurnStart(BattleUnit *unit);
-void thinkTurnStartExec(BattleUnit *unit);
-void camEventTurnStartSet(void);
-int thinkExecChk(void);
-int battleMsgEndChk(void);
+extern int x1_dataPadRead(int padNo);
+int x1_battleCtrlHelp(void);
+int x1_battleCtrlBoostPl(void);
+int x1_battleCtrlConfusion(BattleUnit *unit);
+int x1_battleCtrlMan(BattleUnit *unit, int *inp);
+int x1_battleCtrlThink(BattleUnit *unit);
+int x1_battleCtrlJunk(BattleUnit *unit);
+int x1_unitLiveNumGet2(int kind);
+int x1_actUnitTblMake(int side, BattleUnit **actUnits);
+int x1_rnd(int max);
+ManWork *x1_manWorkGet(void);
+int x1_battleCtrlBoostEn(void);
+BattleUnit *x1_actStockPick(void);
+void x1_menuStockNext(void);
+void x1_menuStockStart(void);
+void x1_menuStockBoost(void);
+void x1_calcTurnStart(BattleUnit *unit);
+void x1_thinkTurnStartExec(BattleUnit *unit);
+void x1_camEventTurnStartSet(void);
+int x1_thinkExecChk(void);
+int x1_battleMsgEndChk(void);
 /*
  * The action-stock record (0x24 bytes, the span actStockGet indexes).
  * actStockRemove compares the unit against the boost slots and the first
@@ -502,36 +502,36 @@ static ActStock actStock;
  * One battle-control tick: runs the help toggle, then steps batCtrl.field00
  * (choose a command, pick the next actor or wait for the queued command).
  */
-void battleCtrl(void) {
+void x1_battleCtrl(void) {
     BatCtrl *bc;
     int cmd[8];
     int ret;
     int st;
 
-    if (dataPadRead(1) & (PAD_L1 | PAD_L2)) {
-        battleCtrlHelp();
+    if (x1_dataPadRead(1) & (PAD_L1 | PAD_L2)) {
+        x1_battleCtrlHelp();
     }
-    if (battleCtrlBoostPl() != 0) {
+    if (x1_battleCtrlBoostPl() != 0) {
         return;
     }
     switch (batCtrl.field00) {
     case BATTLE_CTRL_ACT_SELECT:
         bc = &batCtrl;
-        if (unitLiveNumGet2(0) == 0) {
+        if (x1_unitLiveNumGet2(0) == 0) {
             break;
         }
-        if (unitLiveNumGet2(1) == 0) {
+        if (x1_unitLiveNumGet2(1) == 0) {
             break;
         }
-        if (actUnitTblMake(2, (BattleUnit **)cmd) == 0) {
+        if (x1_actUnitTblMake(2, (BattleUnit **)cmd) == 0) {
             bc->field00 = BATTLE_CTRL_STOCK_PICK;
-            manWorkGet()->unitTask = 0;
+            x1_manWorkGet()->unitTask = 0;
             break;
         }
-        if (calcStatGet(pActUnit, 1, 0x4000) != 0 || calcStatGet(pActUnit, 5, 0x1000) != 0) {
-            ret = battleCtrlConfusion(pActUnit);
-        } else if (calcStatGet(pActUnit, 4, 0x40) != 0 && rnd(100) < 50) {
-            ret = battleCtrlJunk(pActUnit);
+        if (x1_calcStatGet(pActUnit, 1, 0x4000) != 0 || x1_calcStatGet(pActUnit, 5, 0x1000) != 0) {
+            ret = x1_battleCtrlConfusion(pActUnit);
+        } else if (x1_calcStatGet(pActUnit, 4, 0x40) != 0 && x1_rnd(100) < 50) {
+            ret = x1_battleCtrlJunk(pActUnit);
         } else {
             goto normal;
         }
@@ -542,33 +542,33 @@ void battleCtrl(void) {
     normal:
         /* Normal turn: the AI think routine (flag 0x20) or the player command menu picks the command. */
         if (pActUnit->work->flags & 0x20) {
-            ret = ((int (*)(BattleUnit *, int *))battleCtrlThink)(pActUnit, &thinkWk);
+            ret = ((int (*)(BattleUnit *, int *))x1_battleCtrlThink)(pActUnit, &thinkWk);
         } else {
-            ret = battleCtrlMan(pActUnit, (int *)manWorkGet());
+            ret = x1_battleCtrlMan(pActUnit, (int *)x1_manWorkGet());
         }
         if (ret == 0) {
             batCtrl.field00 = BATTLE_CTRL_ACT_WAIT;
         }
         break;
     case BATTLE_CTRL_STOCK_PICK: {
-        BattleUnit *pick = actStockPick();
+        BattleUnit *pick = x1_actStockPick();
         pActUnit = pick;
         if (pick == 0) {
             break;
         }
     }
         if (actStock.pickSource == 0) {
-            menuStockNext();
+            x1_menuStockNext();
         } else if (actStock.pickSource == 1) {
-            menuStockStart();
+            x1_menuStockStart();
         } else {
-            menuStockBoost();
+            x1_menuStockBoost();
         }
         pActUnit->work->flags |= 8;
-        calcTurnStart(pActUnit);
-        thinkTurnStartExec(pActUnit);
-        camEventTurnStartSet();
-        battleCtrlBoostEn();
+        x1_calcTurnStart(pActUnit);
+        x1_thinkTurnStartExec(pActUnit);
+        x1_camEventTurnStartSet();
+        x1_battleCtrlBoostEn();
         batCtrl.field00 = BATTLE_CTRL_ACT_SELECT;
         break;
     case BATTLE_CTRL_ACT_WAIT:
@@ -579,10 +579,10 @@ void battleCtrl(void) {
         if (st != BATTLE_PHASE_EXEC_QUEUE) {
             break;
         }
-        if (thinkExecChk() == 0) {
+        if (x1_thinkExecChk() == 0) {
             break;
         }
-        if (battleMsgEndChk() == 0) {
+        if (x1_battleMsgEndChk() == 0) {
             break;
         }
         batCtrl.field00 = st;
@@ -596,7 +596,7 @@ void battleCtrl(void) {
                        6) &
                       1;
         camEv.unit = pActUnit;
-        camEventExec(&camEv);
+        x1_camEventExec(&camEv);
         break;
     }
 }
@@ -612,7 +612,7 @@ static ConfTgt atkTbl_0[48];
  * Confused unit's turn: queues an attack on a random living unit that one of
  * its weapons or techniques can reach, then the end-of-turn command. Returns 0.
  */
-int battleCtrlConfusion(BattleUnit *unit) {
+int x1_battleCtrlConfusion(BattleUnit *unit) {
     int cmd[8];
     BattleUnit **units;
     int cnt;
@@ -624,16 +624,16 @@ int battleCtrlConfusion(BattleUnit *unit) {
     int sp24;
 
     count = 0;
-    cnt = unitTblGet(2, &units);
-    if (calcUPGet(unit)->flags & CALC_UNIT_FLAG_IS_AGWS) {
+    cnt = x1_unitTblGet(2, &units);
+    if (x1_calcUPGet(unit)->flags & CALC_UNIT_FLAG_IS_AGWS) {
         slot = 0;
         do {
-            no = calcUPGet(unit)->weaponId[slot];
+            no = x1_calcUPGet(unit)->weaponId[slot];
             if (no != 0) {
-                wpn = dataWpnGet(no)->tecId;
+                wpn = x1_dataWpnGet(no)->tecId;
                 for (k = 0; k < cnt; k++) {
                     if (units[k] != 0 && !(units[k]->work->flags & ACTOR_FLAG_DEAD) && units[k] != unit &&
-                        calcAtkChk(unit, units[k], wpn) != 0) {
+                        x1_calcAtkChk(unit, units[k], wpn) != 0) {
                         atkTbl_0[count].slot = slot;
                         atkTbl_0[count].wpn = wpn;
                         atkTbl_0[count].tgt = units[k];
@@ -644,18 +644,18 @@ int battleCtrlConfusion(BattleUnit *unit) {
             slot++;
         } while (slot < 3);
     } else {
-        if ((unit->work->flags & ACTOR_FLAG_ENEMY) || (calcUPGet(unit)->weaponId[0] == 0)) {
+        if ((unit->work->flags & ACTOR_FLAG_ENEMY) || (x1_calcUPGet(unit)->weaponId[0] == 0)) {
             sp24 = -1;
         } else {
             sp24 = 0;
         }
         slot = 0;
         do {
-            wpn = calcUPGet(unit)->normalTechniqueId[slot];
+            wpn = x1_calcUPGet(unit)->normalTechniqueId[slot];
             if (wpn != 0) {
                 for (k = 0; k < cnt; k++) {
                     if (units[k] != 0 && !(units[k]->work->flags & ACTOR_FLAG_DEAD) && units[k] != unit &&
-                        calcAtkChk(unit, units[k], wpn) != 0) {
+                        x1_calcAtkChk(unit, units[k], wpn) != 0) {
                         atkTbl_0[count].slot = sp24;
                         atkTbl_0[count].wpn = wpn;
                         atkTbl_0[count].tgt = units[k];
@@ -667,15 +667,15 @@ int battleCtrlConfusion(BattleUnit *unit) {
         } while (slot < 6);
     }
     if (count > 0) {
-        int r = rnd(count - 1);
+        int r = x1_rnd(count - 1);
         cmd[0] = CMD_ATK;
         cmd[1] = atkTbl_0[r].wpn;
         cmd[2] = (int)atkTbl_0[r].tgt;
         cmd[3] = atkTbl_0[r].slot;
-        unitCmdListSet(unit, cmd);
+        x1_unitCmdListSet(unit, cmd);
     }
     cmd[0] = CMD_END;
-    unitCmdListSet(unit, cmd);
+    x1_unitCmdListSet(unit, cmd);
     return 0;
 }
 
@@ -684,38 +684,38 @@ typedef struct MsgText {
     signed char text[0x23];
 } MsgText;
 static MsgText msgWork;
-extern const MsgText battleInitUnableToMoveMsg;
-void battleMsg(int msgId);
+extern const MsgText x1_battleInitUnableToMoveMsg;
+void x1_battleMsg(int msgId);
 
 /* Shows the unable-to-move message and queues an end-of-turn command for the unit. */
-int battleCtrlJunk(BattleUnit *unit) {
+int x1_battleCtrlJunk(BattleUnit *unit) {
     int cmd[8];
 
-    msgWork = battleInitUnableToMoveMsg;
-    battleMsg((int)&msgWork);
+    msgWork = x1_battleInitUnableToMoveMsg;
+    x1_battleMsg((int)&msgWork);
     cmd[0] = CMD_END;
-    unitCmdListSet(unit, cmd);
+    x1_unitCmdListSet(unit, cmd);
     return 0;
 }
 
-extern const char battleInitMakeMaxNumText[];
-extern const char battleInitUIDText[];
-extern const char battleInitJpText[];
-extern const char battleInitSP0Text[];
-extern const char battleInitSP1Text[];
-extern const char battleInitPickIDText[];
-extern int calcWctDec(BattleUnit *unit);
-extern int calcBattleChk(BattleUnit *unit);
-extern int unitTblGet(int side, BattleUnit ***table);
-extern const char battleInitCurEnProcNoTgtText[];
-int actStockMaxGet(void);
-void actStockMake(void);
+extern const char x1_battleInitMakeMaxNumText[];
+extern const char x1_battleInitUIDText[];
+extern const char x1_battleInitJpText[];
+extern const char x1_battleInitSP0Text[];
+extern const char x1_battleInitSP1Text[];
+extern const char x1_battleInitPickIDText[];
+extern int x1_calcWctDec(BattleUnit *unit);
+extern int x1_calcBattleChk(BattleUnit *unit);
+extern int x1_unitTblGet(int side, BattleUnit ***table);
+extern const char x1_battleInitCurEnProcNoTgtText[];
+int x1_actStockMaxGet(void);
+void x1_actStockMake(void);
 
 /* Clears the action stock at battle start: the limit, the cursors and the slots. */
-void actStockInit(void) {
+void x1_actStockInit(void) {
     int i;
 
-    actStock.max = actStockMaxGet();
+    actStock.max = x1_actStockMaxGet();
     actStock.pickCursor = 0;
     actStock.lastPicked = 0;
     actStock.pickSource = 0;
@@ -731,16 +731,16 @@ void actStockInit(void) {
  * The action-stock limit: half the units on side 2 still able to fight,
  * rounded up, capped at 4.
  */
-int actStockMaxGet(void) {
+int x1_actStockMaxGet(void) {
     BattleUnit **table;
     int count;
     int i;
     int fighters;
 
     fighters = 0;
-    count = unitTblGet(2, &table);
+    count = x1_unitTblGet(2, &table);
     for (i = 0; i < count; i++) {
-        if (table[i] != 0 && calcBattleChk(table[i])) {
+        if (table[i] != 0 && x1_calcBattleChk(table[i])) {
             fighters++;
         }
     }
@@ -762,7 +762,7 @@ int actStockMaxGet(void) {
  * unit taken gets bit 0x10 of its actor flags, up to the stock limit. The
  * stock is printed afterwards, with each unit's character id.
  */
-void actStockMake(void) {
+void x1_actStockMake(void) {
     BattleUnit **table;
     int count;
     int n;
@@ -774,9 +774,9 @@ void actStockMake(void) {
     n = 0;
     i = 3;
     p = (int *)&actStock;
-    p[6] = actStockMaxGet();
+    p[6] = x1_actStockMaxGet();
     p[7] = 0;
-    count = unitTblGet(2, &table);
+    count = x1_unitTblGet(2, &table);
     p = (int *)&actStock;
     do {
         p[i] = 0;
@@ -787,8 +787,8 @@ void actStockMake(void) {
             i = 0;
             if (count > 0) {
                 do {
-                    if (table[i] != 0 && calcBattleChk(table[i]) != 0 && (table[i]->work->flags & 0x10) == 0 &&
-                        calcWctDec(table[i]) == 0) {
+                    if (table[i] != 0 && x1_calcBattleChk(table[i]) != 0 && (table[i]->work->flags & 0x10) == 0 &&
+                        x1_calcWctDec(table[i]) == 0) {
                         unit = table[i];
                         actStock.stock[n] = unit;
                         unit->work->flags |= 0x10;
@@ -803,17 +803,17 @@ void actStockMake(void) {
         } while (n < actStock.max);
     }
 done:
-    printf(battleInitMakeMaxNumText, actStock.max, n);
+    printf(x1_battleInitMakeMaxNumText, actStock.max, n);
     i = 0;
     if (n > 0) {
         q = actStock.stock;
         do {
-            printf(battleInitUIDText, i, *q, calcUPGet(*q)->charaId);
+            printf(x1_battleInitUIDText, i, *q, x1_calcUPGet(*q)->charaId);
             q++;
             i++;
         } while (i < n);
     }
-    printf(battleInitJpText);
+    printf(x1_battleInitJpText);
 }
 
 /*
@@ -821,21 +821,21 @@ done:
  * order, refilling the stock when it runs out. A unit with bit 0x80 in its
  * actor flags is skipped. The picked unit is kept in lastPicked.
  */
-BattleUnit *actStockPick(void) {
+BattleUnit *x1_actStockPick(void) {
     BattleUnit *unit;
     int c;
 
     actStock.pickSource = 0;
     do {
         if (actStock.max <= actStock.pickCursor && actStock.boost[0] == 0 && actStock.boost[1] == 0) {
-            actStockMake();
+            x1_actStockMake();
             actStock.pickSource = 1;
         }
         if (actStock.boost[0] != 0) {
             unit = actStock.boost[0];
             actStock.pickSource = 2;
             actStock.boost[0] = 0;
-            printf(battleInitSP0Text);
+            printf(x1_battleInitSP0Text);
             if (actStock.pickCursor > 0) {
                 actStock.stock[actStock.pickCursor - 1] = 0;
             }
@@ -843,7 +843,7 @@ BattleUnit *actStockPick(void) {
             unit = actStock.boost[1];
             actStock.boost[1] = 0;
             actStock.pickSource = 2;
-            printf(battleInitSP1Text);
+            printf(x1_battleInitSP1Text);
             if (actStock.pickCursor > 0) {
                 actStock.stock[actStock.pickCursor - 1] = 0;
             }
@@ -859,7 +859,7 @@ BattleUnit *actStockPick(void) {
             unit = 0;
         }
     } while (unit == 0);
-    printf(battleInitPickIDText, unit, calcUPGet(unit)->charaId, actStock.pickCursor, actStock.max);
+    printf(x1_battleInitPickIDText, unit, x1_calcUPGet(unit)->charaId, actStock.pickCursor, actStock.max);
     actStock.lastPicked = unit;
     return unit;
 }
@@ -868,7 +868,7 @@ BattleUnit *actStockPick(void) {
  * Drop `unit` from the boost slots and the stock; *index receives its stock
  * position, or -1. Nonzero when any slot held it.
  */
-int actStockRemove(BattleUnit *unit, int *index) {
+int x1_actStockRemove(BattleUnit *unit, int *index) {
     int removed = 0;
     int i;
 
@@ -896,44 +896,44 @@ int actStockRemove(BattleUnit *unit, int *index) {
  * Returns the action-stock array. calc.c and menu.c read the same storage
  * through their own declarations.
  */
-BattleUnit **actStockGet(void) {
+BattleUnit **x1_actStockGet(void) {
     return actStock.stock;
 }
 
 /* Number of battle help pages; battleCtrlHelp cycles helpFlag through them. */
 #define BATTLE_HELP_PAGE_COUNT 3
 
-int battleCtrlHelp(void) {
+int x1_battleCtrlHelp(void) {
     helpFlag = (helpFlag + 1) % BATTLE_HELP_PAGE_COUNT;
     return 1;
 }
 
-int battleCtrlHelpGet(void) {
+int x1_battleCtrlHelpGet(void) {
     return helpFlag;
 }
 
-extern int unitTblGet(int side, BattleUnit ***table);
-extern int calcBoostChk(BattleUnit *unit, int mode);
+extern int x1_unitTblGet(int side, BattleUnit ***table);
+extern int x1_calcBoostChk(BattleUnit *unit, int mode);
 
 /* Text: "** BOOST PL=%d (%d)\n" */
-extern const char battleInitBOOSTPLText[];
+extern const char x1_battleInitBOOSTPLText[];
 
-extern int dataPadRead(int padNo);
-extern void menuBoostDisp(int enabled);
+extern int x1_dataPadRead(int padNo);
+extern void x1_menuBoostDisp(int enabled);
 
 /*
  * Player boost: while R1 or R2 is held, shows the boost menu; a face button
  * (square, triangle or circle) picks a unit whose boost check passes and boosts
  * it. Returns 1 when a boost was applied, 0 otherwise.
  */
-int battleCtrlBoostPl(void) {
+int x1_battleCtrlBoostPl(void) {
     BattleUnit **table;
     int selection;
     int held;
 
-    held = dataPadRead(1);
-    if (dataPadRead(0) & (PAD_R1 | PAD_R2)) {
-        menuBoostDisp(1);
+    held = x1_dataPadRead(1);
+    if (x1_dataPadRead(0) & (PAD_R1 | PAD_R2)) {
+        x1_menuBoostDisp(1);
         selection = -1;
         if (held & PAD_SQUARE) {
             selection = 0;
@@ -943,39 +943,39 @@ int battleCtrlBoostPl(void) {
             selection = 2;
         }
 
-        unitTblGet(0, &table);
-        if (selection != -1 && table[selection] != 0 && calcBoostChk(table[selection], 1) != 0) {
-            printf(battleInitBOOSTPLText, calcUPGet(table[selection])->charaId, calcUPGet(table[selection])->bcValue);
-            calcBoost(table[selection], 1);
+        x1_unitTblGet(0, &table);
+        if (selection != -1 && table[selection] != 0 && x1_calcBoostChk(table[selection], 1) != 0) {
+            printf(x1_battleInitBOOSTPLText, x1_calcUPGet(table[selection])->charaId, x1_calcUPGet(table[selection])->bcValue);
+            x1_calcBoost(table[selection], 1);
             return 1;
         }
         return 0;
     }
 
-    menuBoostDisp(0);
+    x1_menuBoostDisp(0);
     return 0;
 }
 
-extern int rnd(int max);
+extern int x1_rnd(int max);
 
 /*
  * Enemy AI boost pass: boosts the first unit on side 1 whose boost check passes
  * and whose random roll falls under its boost chance. Returns 1 when a unit was
  * boosted, 0 otherwise.
  */
-int battleCtrlBoostEn(void) {
+int x1_battleCtrlBoostEn(void) {
     BattleUnit **table;
     int count;
     int chance;
     int i;
 
-    count = unitTblGet(1, &table);
+    count = x1_unitTblGet(1, &table);
     for (i = 0; i < count; i++) {
         if (table[i] != 0) {
-            chance = ((signed char *)calcUPGet(table[i]))[CALC_PARAM_BOOST_CHANCE_OFF];
-            if (calcBoostChk(table[i], 1) != 0 && rnd(100) < chance) {
-                printf(s_battleCtrlBoostEnFormat, calcUPGet(table[i])->charaId, chance, calcUPGet(table[i])->bcValue);
-                calcBoost(table[i], 1);
+            chance = ((signed char *)x1_calcUPGet(table[i]))[CALC_PARAM_BOOST_CHANCE_OFF];
+            if (x1_calcBoostChk(table[i], 1) != 0 && x1_rnd(100) < chance) {
+                printf(x1_s_battleCtrlBoostEnFormat, x1_calcUPGet(table[i])->charaId, chance, x1_calcUPGet(table[i])->bcValue);
+                x1_calcBoost(table[i], 1);
                 return 1;
             }
         }
@@ -991,7 +991,7 @@ typedef struct EtherView {
     unsigned char unmodeled_00[6];
     short tecId; /* +6 */
 } EtherView;
-extern EtherView *dataEthGet(int etherId);
+extern EtherView *x1_dataEthGet(int etherId);
 
 /*
  * dataTecGet's return, as far as this TU reads it: a byte at +0x00 whose
@@ -1013,7 +1013,7 @@ typedef struct TecFlagView {
                      * passed to sefIsFinishEffect */
 } TecFlagView;
 
-extern TecFlagView *dataTecGet(int tecId);
+extern TecFlagView *x1_dataTecGet(int tecId);
 
 /*
  * dataItmGet's return as far as scenarioCam reads it: the item's
@@ -1026,9 +1026,9 @@ typedef struct ItmTrgView {
     short effectNo; /* +0x10: the item's effect, passed to sefIsFinishEffect */
 } ItmTrgView;
 
-extern ItmTrgView *dataItmGet(int itmId);
+extern ItmTrgView *x1_dataItmGet(int itmId);
 
-extern void camEventExec(CamEvent *event);
+extern void x1_camEventExec(CamEvent *event);
 /*
  * The unit's actor record read from ObjectTask.work as an int-sized word,
  * menu.c's menuStockWorkGet idiom: unitCmdListSet reloads the slot after the
@@ -1083,43 +1083,43 @@ enum ManSelectState {
     MAN_SELECT_ATTACK_TARGET = 0xF /* enemy target select for the attack entry */
 };
 
-extern int manInput(BattleUnit *unit, ManWork *work);
-extern const char battleInitMENUEXITText[];
-extern void menuMapHSet(int enable);
-extern int sndSysSePlay(int soundId);
-extern int calcDItemChk(BattleUnit *unit, int itmId);
-extern void menuOpenBat(BattleUnit *unit);
-extern void menuCloseBat(void);
-extern int menuResultBat(void);
-extern void menuOpenEth(BattleUnit *unit);
-extern void menuCloseEth(void);
-extern int menuResultEth(int *ethId);
-extern void menuOpenItm(BattleUnit *unit);
-extern void menuCloseItm(void);
-extern int menuResultItm(int *itmId);
-extern int keyCmdGet(BattleUnit *unit);
-extern int keyCmdChk(BattleUnit *unit, BattleUnit *target, int command);
-extern int curPosProcInit(BattleUnit *unit, int mode);
-extern int curPosProc(BattleUnit *unit, int *posId);
-extern int curTgtProcInit(BattleUnit **target, BattleUnit *self, int flags);
-extern int curTgtProc(BattleUnit **target, int targetFlags);
-extern int calcWpnUse(BattleUnit *unit, int idx);
-extern int calcAp(BattleUnit *unit, int delta);
+extern int x1_manInput(BattleUnit *unit, ManWork *work);
+extern const char x1_battleInitMENUEXITText[];
+extern void x1_menuMapHSet(int enable);
+extern int x1_sndSysSePlay(int soundId);
+extern int x1_calcDItemChk(BattleUnit *unit, int itmId);
+extern void x1_menuOpenBat(BattleUnit *unit);
+extern void x1_menuCloseBat(void);
+extern int x1_menuResultBat(void);
+extern void x1_menuOpenEth(BattleUnit *unit);
+extern void x1_menuCloseEth(void);
+extern int x1_menuResultEth(int *ethId);
+extern void x1_menuOpenItm(BattleUnit *unit);
+extern void x1_menuCloseItm(void);
+extern int x1_menuResultItm(int *itmId);
+extern int x1_keyCmdGet(BattleUnit *unit);
+extern int x1_keyCmdChk(BattleUnit *unit, BattleUnit *target, int command);
+extern int x1_curPosProcInit(BattleUnit *unit, int mode);
+extern int x1_curPosProc(BattleUnit *unit, int *posId);
+extern int x1_curTgtProcInit(BattleUnit **target, BattleUnit *self, int flags);
+extern int x1_curTgtProc(BattleUnit **target, int targetFlags);
+extern int x1_calcWpnUse(BattleUnit *unit, int idx);
+extern int x1_calcAp(BattleUnit *unit, int delta);
 
-int menuChk(void);
-void curSelGrpSet(u32 group, int flags);
-int curEnProcInit(BattleUnit **target, int side);
-int curEnProc(BattleUnit **target);
-void tgtUnitSet(BattleUnit *unit);
-int convKey2unit(BattleUnit *unit, int *command, int *input, int target);
-void keyBuffClear(void);
+int x1_menuChk(void);
+void x1_curSelGrpSet(u32 group, int flags);
+int x1_curEnProcInit(BattleUnit **target, int side);
+int x1_curEnProc(BattleUnit **target);
+void x1_tgtUnitSet(BattleUnit *unit);
+int x1_convKey2unit(BattleUnit *unit, int *command, int *input, int target);
+void x1_keyBuffClear(void);
 
 /*
  * Player command input for one unit: runs manInput for the menu state and,
  * when a key command is chosen, queues it on the unit and charges its AP.
  * Returns 0 when the turn ends with the END command, 1 otherwise.
  */
-int battleCtrlMan(BattleUnit *unit, int *inp) {
+int x1_battleCtrlMan(BattleUnit *unit, int *inp) {
     int bit;
     int enemy;
     BattleUnit *tgt;
@@ -1127,40 +1127,40 @@ int battleCtrlMan(BattleUnit *unit, int *inp) {
     int ap;
     bit = *(int *)unit->work & 0x40;
     enemy = bit == 0;
-    tgt = tgtUnitGet();
+    tgt = x1_tgtUnitGet();
     if (inp[0] != 1) {
-        if (menuChk() == 0) {
+        if (x1_menuChk() == 0) {
             pManUnit = unit;
             pActUnit = unit;
-            curSelGrpSet(1, 0);
-            curEnProcInit(&tgt, enemy);
-            if (curEnProc((BattleUnit **)&tgt) != 0) {
+            x1_curSelGrpSet(1, 0);
+            x1_curEnProcInit(&tgt, enemy);
+            if (x1_curEnProc((BattleUnit **)&tgt) != 0) {
                 CamEvent *ev = &camEv;
                 ev->type = 8;
                 ev->unit = pActUnit;
                 ev->target = *(BattleUnit *volatile *)&tgt;
-                camEventExec(ev);
+                x1_camEventExec(ev);
             }
-            tgtUnitSet(tgt);
+            x1_tgtUnitSet(tgt);
             unitActorGet(pTaskEnCur)->flags &= ~4;
         }
     }
-    ap = manInput(unit, (ManWork *)inp);
+    ap = x1_manInput(unit, (ManWork *)inp);
     if (inp[1] == KEY_CMD_END) {
         cmd[0] = CMD_END;
-        unitCmdListSet(unit, cmd);
-        keyBuffClear();
+        x1_unitCmdListSet(unit, cmd);
+        x1_keyBuffClear();
         inp[0] = 0;
         inp[3] = inp[1];
         return 0;
     }
     if ((inp[1] != KEY_CMD_NONE) && (inp[1] != KEY_CMD_CANCEL)) {
-        convKey2unit(unit, cmd, inp, (int)tgt);
-        unitCmdListSet(unit, cmd);
+        x1_convKey2unit(unit, cmd, inp, (int)tgt);
+        x1_unitCmdListSet(unit, cmd);
         if (cmd[0] == CMD_ATK) {
-            calcWpnUse(unit, cmd[3]);
+            x1_calcWpnUse(unit, cmd[3]);
         }
-        calcAp(unit, -ap);
+        x1_calcAp(unit, -ap);
     }
     return 1;
 }
@@ -1170,7 +1170,7 @@ int battleCtrlMan(BattleUnit *unit, int *inp) {
  * key, battle, ether, item, target and position menus. Stores the chosen key in
  * work->field04 and returns the AP the command costs.
  */
-int manInput(BattleUnit *unit, ManWork *work) {
+int x1_manInput(BattleUnit *unit, ManWork *work) {
     int pad;
     int cmd;
     int ap;
@@ -1182,7 +1182,7 @@ int manInput(BattleUnit *unit, ManWork *work) {
 
     cmd = 0;
     ap = 0;
-    pad = dataPadRead(1);
+    pad = x1_dataPadRead(1);
     if (work->unitTask != unit) {
         work->controlPhase = 0;
     } else if (work->field04 != KEY_CMD_CANCEL && work->field04 != KEY_CMD_NONE) {
@@ -1191,7 +1191,7 @@ int manInput(BattleUnit *unit, ManWork *work) {
     /* One case per ManWork.tgtSelect state (see enum ManSelectState). */
     switch (work->tgtSelect) {
     case MAN_SELECT_ROOT:
-        menuMapHSet(0);
+        x1_menuMapHSet(0);
         unitActorGet(pTaskEnCur)->flags &= ~4;
         menuFlag = 0;
         if (pad & PAD_CROSS) {
@@ -1199,282 +1199,282 @@ int manInput(BattleUnit *unit, ManWork *work) {
             work->tgtSelect = MAN_SELECT_BAT_OPEN;
             menuFlag = 1;
         } else {
-            cmd = keyCmdGet(unit);
+            cmd = x1_keyCmdGet(unit);
             if (cmd != KEY_CMD_CANCEL && cmd != KEY_CMD_NONE) {
-                menuMapHSet(1);
+                x1_menuMapHSet(1);
                 unitActorGet(pTaskEnCur)->flags |= 4;
                 work->tgtSelect = MAN_SELECT_KEY_PICKED;
-                ap = keyCmdApGet(unit, cmd);
+                ap = x1_keyCmdApGet(unit, cmd);
             }
         }
         break;
     case MAN_SELECT_KEY_PICKED:
-        cmd = keyCmdGet(unit);
-        ap = keyCmdApGet(unit, cmd);
+        cmd = x1_keyCmdGet(unit);
+        ap = x1_keyCmdApGet(unit, cmd);
         break;
     case MAN_SELECT_BAT_OPEN:
         unitActorGet(pTaskEnCur)->flags |= 4;
-        menuOpenBat(unit);
+        x1_menuOpenBat(unit);
         work->tgtSelect = MAN_SELECT_BAT_MENU;
         camEv.type = 0x12;
         camEv.unit = pActUnit;
-        camEventExec(&camEv);
+        x1_camEventExec(&camEv);
         break;
     case MAN_SELECT_BAT_MENU:
         if (pad & PAD_CROSS) {
-            menuCloseBat();
+            x1_menuCloseBat();
             work->tgtSelect = MAN_SELECT_ROOT;
-            camEventTurnStartSet();
+            x1_camEventTurnStartSet();
         } else {
-            int command = menuResultBat();
+            int command = x1_menuResultBat();
             if (command != 0) {
                 switch (command) {
                 case 1:
-                    menuCloseBat();
-                    menuOpenEth(unit);
+                    x1_menuCloseBat();
+                    x1_menuOpenEth(unit);
                     work->tgtSelect = MAN_SELECT_ETH_OPEN;
                     camEv.type = 0xD;
                     break;
                 case 2:
-                    menuCloseBat();
-                    menuOpenItm(unit);
+                    x1_menuCloseBat();
+                    x1_menuOpenItm(unit);
                     work->tgtSelect = MAN_SELECT_ITM_OPEN;
                     camEv.type = 0xE;
                     break;
                 case 3:
-                    menuCloseBat();
+                    x1_menuCloseBat();
                     work->tgtSelect = MAN_SELECT_GUARD;
                     camEv.type = 0xF;
                     break;
                 case 4:
-                    menuCloseBat();
+                    x1_menuCloseBat();
                     work->tgtSelect = MAN_SELECT_AGWS_POS;
                     camEv.type = 0x10;
                     break;
                 case 5:
-                    menuCloseBat();
+                    x1_menuCloseBat();
                     work->tgtSelect = MAN_SELECT_MOVE_POS;
                     camEv.type = 0x11;
                     break;
                 case 6:
-                    menuCloseBat();
+                    x1_menuCloseBat();
                     work->tgtSelect = MAN_SELECT_ATTACK_TARGET;
                     camEv.type = 0x16;
                     break;
                 }
                 camEv.unit = pActUnit;
-                camEventExec(&camEv);
+                x1_camEventExec(&camEv);
             }
         }
         break;
     case MAN_SELECT_COMMAND_DONE:
         cmd = KEY_CMD_END;
-        printf(battleInitMENUEXITText);
+        printf(x1_battleInitMENUEXITText);
         work->tgtSelect = MAN_SELECT_ROOT;
         menuFlag = 0;
-        menuMapHSet(1);
+        x1_menuMapHSet(1);
         unitActorGet(pTaskEnCur)->flags |= 4;
         break;
     case MAN_SELECT_ETH_OPEN:
-        menuResultEth(&selection);
+        x1_menuResultEth(&selection);
         if (selection != -1) {
             work->tgtSelect = MAN_SELECT_ETH_MENU;
         }
         break;
     case MAN_SELECT_ETH_MENU:
-        pad = menuResultEth(&selection);
+        pad = x1_menuResultEth(&selection);
         work->selection = selection;
         if ((pad & PAD_CIRCLE) && selection != 0) {
-            menuCloseEth();
-            tgt[0] = tgtUnitGet();
+            x1_menuCloseEth();
+            tgt[0] = x1_tgtUnitGet();
             camEv.type = 9;
             camEv.unit = pActUnit;
             camEv.target = tgt[0];
-            camEventExec(&camEv);
-            curSelGrpSet(-1, dataTecGet(dataEthGet(work->selection)->tecId)->flags);
+            x1_camEventExec(&camEv);
+            x1_curSelGrpSet(-1, x1_dataTecGet(x1_dataEthGet(work->selection)->tecId)->flags);
             work->tgtSelect = MAN_SELECT_ETH_TARGET;
         } else if (pad & PAD_CROSS) {
-            menuCloseEth();
+            x1_menuCloseEth();
             work->tgtSelect = MAN_SELECT_BAT_OPEN;
         }
         break;
     case MAN_SELECT_ETH_TARGET:
-        trgFlags = dataTecGet(dataEthGet(work->selection)->tecId)->flags;
-        tgt[0] = tgtUnitGet();
-        curTgtProcInit(tgt, unit, trgFlags);
-        if (curTgtProc(tgt, trgFlags) != 0) {
+        trgFlags = x1_dataTecGet(x1_dataEthGet(work->selection)->tecId)->flags;
+        tgt[0] = x1_tgtUnitGet();
+        x1_curTgtProcInit(tgt, unit, trgFlags);
+        if (x1_curTgtProc(tgt, trgFlags) != 0) {
             camEv.unit = pActUnit;
             camEv.type = 9;
             camEv.target = tgt[0];
-            camEventExec(&camEv);
+            x1_camEventExec(&camEv);
         }
-        tgtUnitSet(tgt[0]);
+        x1_tgtUnitSet(tgt[0]);
         unitActorGet(pTaskEnCur)->flags &= ~4;
         if (pad & PAD_CIRCLE) {
-            ap = keyCmdApGet(unit, KEY_CMD_ETHER);
+            ap = x1_keyCmdApGet(unit, KEY_CMD_ETHER);
             work->tgtSelect = MAN_SELECT_COMMAND_DONE;
             cmd = KEY_CMD_ETHER;
             unitActorGet(pTaskEnCur)->flags |= 4;
-            sndSysSePlay(1);
+            x1_sndSysSePlay(1);
         } else if (pad & PAD_CROSS) {
             work->tgtSelect = MAN_SELECT_ETH_OPEN;
-            menuOpenEth(unit);
+            x1_menuOpenEth(unit);
             camEv.type = 0xD;
             camEv.unit = pActUnit;
-            camEventExec(&camEv);
+            x1_camEventExec(&camEv);
             unitActorGet(pTaskEnCur)->flags |= 4;
-            sndSysSePlay(2);
+            x1_sndSysSePlay(2);
         }
         break;
     case MAN_SELECT_ITM_OPEN:
-        menuResultItm(&selection);
+        x1_menuResultItm(&selection);
         if (selection != -1) {
             work->tgtSelect = MAN_SELECT_ITM_MENU;
         }
         break;
     case MAN_SELECT_ITM_MENU:
-        pad = menuResultItm(&selection);
+        pad = x1_menuResultItm(&selection);
         work->selection = selection;
         if ((pad & PAD_CIRCLE) && selection != 0) {
-            menuCloseItm();
-            tgt[0] = tgtUnitGet();
+            x1_menuCloseItm();
+            tgt[0] = x1_tgtUnitGet();
             camEv.type = 0xA;
             camEv.unit = pActUnit;
             camEv.target = tgt[0];
-            camEventExec(&camEv);
-            curSelGrpSet(-1, dataItmGet(work->selection)->trgFlags);
+            x1_camEventExec(&camEv);
+            x1_curSelGrpSet(-1, x1_dataItmGet(work->selection)->trgFlags);
             work->tgtSelect = MAN_SELECT_ITM_TARGET;
         } else if ((pad & PAD_TRIANGLE) && selection != 0) {
-            if (calcDItemChk(unit, selection) != 0) {
-                menuCloseItm();
-                tgt[0] = tgtUnitGet();
+            if (x1_calcDItemChk(unit, selection) != 0) {
+                x1_menuCloseItm();
+                tgt[0] = x1_tgtUnitGet();
                 camEv.type = 0xA;
                 camEv.unit = pActUnit;
                 camEv.target = tgt[0];
-                camEventExec(&camEv);
-                curSelGrpSet(-1, dataItmGet(work->selection)->trgFlags);
+                x1_camEventExec(&camEv);
+                x1_curSelGrpSet(-1, x1_dataItmGet(work->selection)->trgFlags);
                 work->tgtSelect = MAN_SELECT_ITM_TARGET_WIDE;
-                sndSysSePlay(1);
+                x1_sndSysSePlay(1);
             } else {
-                sndSysSePlay(5);
+                x1_sndSysSePlay(5);
             }
         } else if (pad & PAD_CROSS) {
-            menuCloseItm();
+            x1_menuCloseItm();
             work->tgtSelect = MAN_SELECT_BAT_OPEN;
         }
         break;
     case MAN_SELECT_ITM_TARGET:
     case MAN_SELECT_ITM_TARGET_WIDE:
-        trgFlags = dataItmGet(work->selection)->trgFlags;
+        trgFlags = x1_dataItmGet(work->selection)->trgFlags;
         if (work->tgtSelect == MAN_SELECT_ITM_TARGET_WIDE) {
             trgFlags &= 0x7F;
             trgFlags |= 0x50;
         }
-        tgt[0] = tgtUnitGet();
-        curTgtProcInit(tgt, unit, trgFlags);
-        if (curTgtProc(tgt, trgFlags) != 0) {
+        tgt[0] = x1_tgtUnitGet();
+        x1_curTgtProcInit(tgt, unit, trgFlags);
+        if (x1_curTgtProc(tgt, trgFlags) != 0) {
             camEv.unit = pActUnit;
             camEv.type = 0xA;
             camEv.target = tgt[0];
-            camEventExec(&camEv);
+            x1_camEventExec(&camEv);
         }
-        tgtUnitSet(tgt[0]);
+        x1_tgtUnitSet(tgt[0]);
         unitActorGet(pTaskEnCur)->flags &= ~4;
         if (pad & PAD_CIRCLE) {
             cmd = KEY_CMD_ITEM;
             if (work->tgtSelect != MAN_SELECT_ITM_TARGET) {
                 cmd = KEY_CMD_ITEM_WIDE;
             }
-            ap = keyCmdApGet(unit, cmd);
+            ap = x1_keyCmdApGet(unit, cmd);
             work->tgtSelect = MAN_SELECT_COMMAND_DONE;
             unitActorGet(pTaskEnCur)->flags |= 4;
-            sndSysSePlay(1);
+            x1_sndSysSePlay(1);
         } else if (pad & PAD_CROSS) {
             work->tgtSelect = MAN_SELECT_ITM_OPEN;
-            menuOpenItm(unit);
+            x1_menuOpenItm(unit);
             camEv.type = 0xE;
             camEv.unit = pActUnit;
-            camEventExec(&camEv);
+            x1_camEventExec(&camEv);
             unitActorGet(pTaskEnCur)->flags |= 4;
-            sndSysSePlay(2);
+            x1_sndSysSePlay(2);
         }
         break;
     case MAN_SELECT_GUARD:
         cmd = KEY_CMD_GUARD;
-        ap = keyCmdApGet(unit, KEY_CMD_GUARD);
+        ap = x1_keyCmdApGet(unit, KEY_CMD_GUARD);
         work->tgtSelect = MAN_SELECT_COMMAND_DONE;
         break;
     case MAN_SELECT_AGWS_POS:
-        curSelGrpSet(0, 0);
-        curPosProcInit(unit, 5);
-        if (curPosProc(unit, &work->selection) != 0) {
+        x1_curSelGrpSet(0, 0);
+        x1_curPosProcInit(unit, 5);
+        if (x1_curPosProc(unit, &work->selection) != 0) {
             camEv.type = 0xB;
             camEv.unit = pActUnit;
             camEv.param = work->selection;
             camEv.target = 0;
-            camEventExec(&camEv);
+            x1_camEventExec(&camEv);
         }
         unitActorGet(pTaskEnCur)->flags &= ~4;
         if (pad & PAD_CIRCLE) {
-            ap = keyCmdApGet(unit, KEY_CMD_AGWS);
+            ap = x1_keyCmdApGet(unit, KEY_CMD_AGWS);
             work->tgtSelect = MAN_SELECT_COMMAND_DONE;
             camEv.type = 0x18;
             camEv.unit = pActUnit;
             cmd = KEY_CMD_AGWS;
             camEv.param = work->selection;
             camEv.target = 0;
-            camEventExec(&camEv);
-            sndSysSePlay(1);
+            x1_camEventExec(&camEv);
+            x1_sndSysSePlay(1);
         } else if (pad & PAD_CROSS) {
             work->tgtSelect = MAN_SELECT_BAT_OPEN;
-            sndSysSePlay(2);
+            x1_sndSysSePlay(2);
         }
         break;
     case MAN_SELECT_MOVE_POS:
-        curSelGrpSet(0, 0);
-        curPosProcInit(unit, 6);
-        if (curPosProc(unit, &work->selection) != 0) {
+        x1_curSelGrpSet(0, 0);
+        x1_curPosProcInit(unit, 6);
+        if (x1_curPosProc(unit, &work->selection) != 0) {
             camEv.type = 0xC;
             camEv.unit = pActUnit;
             camEv.param = work->selection;
             camEv.target = 0;
-            camEventExec(&camEv);
+            x1_camEventExec(&camEv);
         }
         unitActorGet(pTaskEnCur)->flags &= ~4;
         if (pad & PAD_CIRCLE) {
-            ap = keyCmdApGet(unit, KEY_CMD_MOVE);
+            ap = x1_keyCmdApGet(unit, KEY_CMD_MOVE);
             work->tgtSelect = MAN_SELECT_COMMAND_DONE;
             cmd = KEY_CMD_MOVE;
-            sndSysSePlay(1);
+            x1_sndSysSePlay(1);
         } else if (pad & PAD_CROSS) {
             work->tgtSelect = MAN_SELECT_BAT_OPEN;
-            sndSysSePlay(2);
+            x1_sndSysSePlay(2);
         }
         break;
     case MAN_SELECT_ATTACK_TARGET:
-        tgt[0] = tgtUnitGet();
-        curSelGrpSet(1, 0);
-        curEnProcInit(tgt, 1);
-        if (curEnProc(tgt) != 0) {
+        tgt[0] = x1_tgtUnitGet();
+        x1_curSelGrpSet(1, 0);
+        x1_curEnProcInit(tgt, 1);
+        if (x1_curEnProc(tgt) != 0) {
             camEv.unit = pActUnit;
             camEv.type = 0x15;
             camEv.target = tgt[0];
-            camEventExec(&camEv);
+            x1_camEventExec(&camEv);
         }
-        tgtUnitSet(tgt[0]);
+        x1_tgtUnitSet(tgt[0]);
         unitActorGet(pTaskEnCur)->flags &= ~4;
         if (pad & PAD_CIRCLE) {
-            if (keyCmdChk(unit, tgt[0], KEY_CMD_ATTACK) == 0) {
-                ap = keyCmdApGet(unit, KEY_CMD_ATTACK);
+            if (x1_keyCmdChk(unit, tgt[0], KEY_CMD_ATTACK) == 0) {
+                ap = x1_keyCmdApGet(unit, KEY_CMD_ATTACK);
                 work->tgtSelect = MAN_SELECT_COMMAND_DONE;
                 cmd = KEY_CMD_ATTACK;
-                sndSysSePlay(1);
+                x1_sndSysSePlay(1);
             } else {
-                sndSysSePlay(5);
+                x1_sndSysSePlay(5);
             }
         } else if (pad & PAD_CROSS) {
             work->tgtSelect = MAN_SELECT_BAT_OPEN;
-            sndSysSePlay(2);
+            x1_sndSysSePlay(2);
         }
         break;
     }
@@ -1483,12 +1483,12 @@ int manInput(BattleUnit *unit, ManWork *work) {
     return ap;
 }
 
-void camEventTurnStartSet(void) {
+void x1_camEventTurnStartSet(void) {
     camEv.type = 6;
     camEv.unit = pActUnit;
-    camEv.target = tgtUnitGet();
+    camEv.target = x1_tgtUnitGet();
     camEv.param = ((int)pActUnit->work->flags >> 6) & 1;
-    camEventExec(&camEv);
+    x1_camEventExec(&camEv);
 }
 
 /*
@@ -1519,55 +1519,55 @@ typedef struct CmdFifo {
     int count;
 } CmdFifo;
 
-int fifoPush(CmdFifo *fifo);
-int fifoPop(CmdFifo *fifo);
-int fifoEdGet(CmdFifo *fifo);
-int fifoStGet(CmdFifo *fifo);
-int fifoNumGet(CmdFifo *fifo);
+int x1_fifoPush(CmdFifo *fifo);
+int x1_fifoPop(CmdFifo *fifo);
+int x1_fifoEdGet(CmdFifo *fifo);
+int x1_fifoStGet(CmdFifo *fifo);
+int x1_fifoNumGet(CmdFifo *fifo);
 
 static int fifoCmd[6];
 static int cmdList[0xC0];
 
-void cmdListPtrGet(CmdFifo **fifo, CmdListEntry **list) {
+void x1_cmdListPtrGet(CmdFifo **fifo, CmdListEntry **list) {
     *fifo = (CmdFifo *)fifoCmd;
     *list = (CmdListEntry *)cmdList;
 }
 
 /* Queues one command record on the unit at the write cursor. */
-void cmdListSet(BattleUnit *unit, int *command) {
+void x1_cmdListSet(BattleUnit *unit, int *command) {
     CmdFifo *fifo;
     CmdListEntry *list;
     CmdListEntry *entry;
 
-    cmdListPtrGet(&fifo, &list);
-    entry = (CmdListEntry *)((char *)(fifoEdGet(fifo) * sizeof(CmdListEntry)) + (int)list);
+    x1_cmdListPtrGet(&fifo, &list);
+    entry = (CmdListEntry *)((char *)(x1_fifoEdGet(fifo) * sizeof(CmdListEntry)) + (int)list);
     entry->unit = (int)unit;
     entry->body = *(CmdListBody *)command;
-    fifoPush(fifo);
+    x1_fifoPush(fifo);
 }
 
 /* Overwrites the entry at the read cursor with the unit and record. */
-void cmdListChange(BattleUnit *unit, int *command) {
+void x1_cmdListChange(BattleUnit *unit, int *command) {
     CmdFifo *fifo;
     CmdListEntry *list;
     CmdListEntry *entry;
 
-    cmdListPtrGet(&fifo, &list);
-    entry = (CmdListEntry *)((char *)(fifoStGet(fifo) * sizeof(CmdListEntry)) + (int)list);
+    x1_cmdListPtrGet(&fifo, &list);
+    entry = (CmdListEntry *)((char *)(x1_fifoStGet(fifo) * sizeof(CmdListEntry)) + (int)list);
     entry->unit = (int)unit;
     entry->body = *(CmdListBody *)command;
 }
 
-extern void dataItmBoxDec(int itemId);
-int keyCmd2tid(BattleUnit *unit, int command);
-int keyCmd2wno(BattleUnit *unit, int key);
+extern void x1_dataItmBoxDec(int itemId);
+int x1_keyCmd2tid(BattleUnit *unit, int command);
+int x1_keyCmd2wno(BattleUnit *unit, int key);
 
 /*
  * Turns the key input record (input[1] the command key, input[2] its
  * argument) into the command record: kind, id, target and slot. Keys below
  * 20 are battle commands; the higher keys are ether, item and state entries.
  */
-int convKey2unit(BattleUnit *unit, int *command, int *input, int target) {
+int x1_convKey2unit(BattleUnit *unit, int *command, int *input, int target) {
     int tid;
     int etherId;
 
@@ -1575,11 +1575,11 @@ int convKey2unit(BattleUnit *unit, int *command, int *input, int target) {
         if (input[1] == KEY_CMD_END) {
             command[0] = CMD_END;
         } else if (input[1] < KEY_CMD_WEAPON_LIMIT) {
-            tid = keyCmd2tid(unit, input[1]);
+            tid = x1_keyCmd2tid(unit, input[1]);
             command[0] = CMD_ATK;
             command[2] = target;
             command[1] = tid;
-            command[3] = keyCmd2wno(unit, input[1]);
+            command[3] = x1_keyCmd2wno(unit, input[1]);
             if (tid == 0) {
                 printf("** CMD ERR -> %d\n", input[1]);
             }
@@ -1590,7 +1590,7 @@ int convKey2unit(BattleUnit *unit, int *command, int *input, int target) {
                 command[0] = CMD_ETHER;
                 etherId = input[2];
                 command[3] = etherId;
-                command[1] = dataEthGet(etherId)->tecId;
+                command[1] = x1_dataEthGet(etherId)->tecId;
                 break;
             case KEY_CMD_ITEM:
                 command[2] = target;
@@ -1600,7 +1600,7 @@ int convKey2unit(BattleUnit *unit, int *command, int *input, int target) {
                     command[1] = 0;
                     command[3] = itemId;
                 }
-                dataItmBoxDec(input[2]);
+                x1_dataItmBoxDec(input[2]);
                 break;
             case KEY_CMD_GUARD: command[0] = CMD_GUARD; break;
             case KEY_CMD_AGWS:
@@ -1619,8 +1619,8 @@ int convKey2unit(BattleUnit *unit, int *command, int *input, int target) {
                     command[1] = 2;
                     command[3] = itemId;
                 }
-                dataItmBoxDec(input[2]);
-                dataItmBoxDec(input[2]);
+                x1_dataItmBoxDec(input[2]);
+                x1_dataItmBoxDec(input[2]);
                 break;
             }
         }
@@ -1629,7 +1629,7 @@ int convKey2unit(BattleUnit *unit, int *command, int *input, int target) {
 }
 
 /* Queues one 0x14-byte command record on the unit (defined below). */
-void cmdListSet(BattleUnit *unit, int *command);
+void x1_cmdListSet(BattleUnit *unit, int *command);
 
 /*
  * Queues a unit's command together with the records that bracket it. A
@@ -1641,8 +1641,8 @@ void cmdListSet(BattleUnit *unit, int *command);
  * 0x10 (bit 0x200) record with the unit's position id and clears bits
  * 0x100, 0x200 and 0x1000. Always 1.
  */
-int unitCmdListSet(BattleUnit *unit, int *command) {
-    CalcUnitParam *param = calcUPGet(unit);
+int x1_unitCmdListSet(BattleUnit *unit, int *command) {
+    CalcUnitParam *param = x1_calcUPGet(unit);
     int record[5];
     int kind = command[0];
     int range;
@@ -1653,23 +1653,23 @@ int unitCmdListSet(BattleUnit *unit, int *command) {
         record[2] = command[2];
         record[3] = command[3];
         record[4] = kind;
-        cmdListSet(unit, record);
-        range = dataTecGet(command[1])->flags & 3;
+        x1_cmdListSet(unit, record);
+        range = x1_dataTecGet(command[1])->flags & 3;
         if (range != 0) {
-            if (dataTecGet(command[1])->flags & 0x10) {
+            if (x1_dataTecGet(command[1])->flags & 0x10) {
                 record[0] = 0x2C;
             } else {
                 record[0] = 0xF;
             }
-            cmdListSet(unit, record);
+            x1_cmdListSet(unit, record);
         }
         if (range == 0 && !(unitActorGet((ObjectTask *)unit)->flags & 0x100)) {
             record[0] = 0x11;
-            cmdListSet(unit, record);
+            x1_cmdListSet(unit, record);
             unitActorGet((ObjectTask *)unit)->flags |= 0x100;
         }
         unitActorGet((ObjectTask *)unit)->flags |= 0x200;
-        if (dataTecGet(command[1])->kind == 2) {
+        if (x1_dataTecGet(command[1])->kind == 2) {
             unitActorGet((ObjectTask *)unit)->flags |= 0x1000;
         }
     } else if (kind == 3) {
@@ -1678,20 +1678,20 @@ int unitCmdListSet(BattleUnit *unit, int *command) {
         record[2] = command[2];
         record[3] = command[3];
         record[4] = kind;
-        cmdListSet(unit, record);
+        x1_cmdListSet(unit, record);
     } else if (kind == 8) {
         if (unitActorGet((ObjectTask *)unit)->flags & 0x100) {
             record[0] = 0x12;
             record[1] = param->posId;
-            cmdListSet(unit, record);
+            x1_cmdListSet(unit, record);
         } else if (unitActorGet((ObjectTask *)unit)->flags & 0x200) {
             record[0] = 0x10;
             record[1] = param->posId;
-            cmdListSet(unit, record);
+            x1_cmdListSet(unit, record);
         }
         unitActorGet((ObjectTask *)unit)->flags &= ~0x1300;
     }
-    cmdListSet(unit, command);
+    x1_cmdListSet(unit, command);
     return 1;
 }
 
@@ -1699,93 +1699,93 @@ int unitCmdListSet(BattleUnit *unit, int *command) {
  * Drops the unit's queued records from the read cursor on, stopping at the
  * first record that belongs to another unit or is a kind 8 record.
  */
-void cmdListCansel(BattleUnit *unit) {
+void x1_cmdListCansel(BattleUnit *unit) {
     CmdFifo *fifo;
     CmdListEntry *list;
     CmdListEntry *entry;
 
-    cmdListPtrGet(&fifo, &list);
-    while (fifoNumGet(fifo) != 0) {
-        entry = (CmdListEntry *)((char *)(fifoStGet(fifo) * sizeof(CmdListEntry)) + (int)list);
+    x1_cmdListPtrGet(&fifo, &list);
+    while (x1_fifoNumGet(fifo) != 0) {
+        entry = (CmdListEntry *)((char *)(x1_fifoStGet(fifo) * sizeof(CmdListEntry)) + (int)list);
         if (entry->unit != (int)unit || entry->body.w[0] == 8) {
             break;
         }
-        fifoPop(fifo);
+        x1_fifoPop(fifo);
     }
 }
 
 /* Menu map-height toggle, defined by ov01/tu009 (src/ov01/menu.c). */
-extern void menuMapHSet(int enable);
+extern void x1_menuMapHSet(int enable);
 
 /* Enemy AI attack-selection entry point, defined by ov01/tu006.
  * thinkUnitAtkExec forwards this argument to calcUPGet as ObjectTask *. */
-extern void thinkUnitAtkExec(BattleUnit *unit);
+extern void x1_thinkUnitAtkExec(BattleUnit *unit);
 
-int battleCtrlThink(BattleUnit *unit) {
-    menuMapHSet(1);
-    thinkUnitAtkExec(unit);
+int x1_battleCtrlThink(BattleUnit *unit) {
+    x1_menuMapHSet(1);
+    x1_thinkUnitAtkExec(unit);
     return 0;
 }
 
-extern ScenarioDstEntry *scenarioDstGet(int offset);
-extern int scenarioBatExec(void);
-extern int busyUnitChk(int side);
-extern int stat1Proc(StatUnit *stat);
-extern int stat2Proc();
-extern int battleExecDead(void);
-extern void sndInit2(void);
-extern int battleExecNorm(void);
+extern ScenarioDstEntry *x1_scenarioDstGet(int offset);
+extern int x1_scenarioBatExec(void);
+extern int x1_busyUnitChk(int side);
+extern int x1_stat1Proc(StatUnit *stat);
+extern int x1_stat2Proc();
+extern int x1_battleExecDead(void);
+extern void x1_sndInit2(void);
+extern int x1_battleExecNorm(void);
 
 /*
  * Steps the batCtrl.field04 phase machine: runs queued commands, scenario
  * batches, the status and death passes and the waits on busy units.
  */
-void battleExec(void) {
+void x1_battleExec(void) {
     CmdEntry cmd;
 
     switch (batCtrl.field04) {
-    case BATTLE_PHASE_EXEC_QUEUE: battleExecNorm(); break;
+    case BATTLE_PHASE_EXEC_QUEUE: x1_battleExecNorm(); break;
     case BATTLE_PHASE_SCENARIO_START:
-        if (scenarioDstGet(0) == 0) {
+        if (x1_scenarioDstGet(0) == 0) {
             batCtrl.field04 = BATTLE_PHASE_WAIT_UNIT;
             batCtrl.field08 = BATTLE_PHASE_EXEC_QUEUE;
             break;
         }
         batCtrl.field04 = BATTLE_PHASE_SCENARIO_RUN;
         {
-            int *dst = (int *)scenarioDstGet(0);
+            int *dst = (int *)x1_scenarioDstGet(0);
             statUnit.hpBonus = dst[2];
         }
     case BATTLE_PHASE_SCENARIO_RUN:
-        if (scenarioBatExec() != 0) {
-            scenarioBatInit();
+        if (x1_scenarioBatExec() != 0) {
+            x1_scenarioBatInit();
             batCtrl.field04 = BATTLE_PHASE_EXEC_QUEUE;
-            if (battleExecNorm() == 0) {
+            if (x1_battleExecNorm() == 0) {
                 if (pExecUnit != 0) {
                     cmd.selector = CMD_STAND;
-                    unitCmdSet(pExecUnit, &cmd);
+                    x1_unitCmdSet(pExecUnit, &cmd);
                 }
             }
         }
         break;
     /* Status and death handling after a command: stat1Proc, the dead-unit pass, then stat2Proc. */
     case BATTLE_PHASE_STAT_PROC_1:
-        sndInit2();
-        if (stat1Proc(&statUnit) != 0) {
-            sndInit2();
+        x1_sndInit2();
+        if (x1_stat1Proc(&statUnit) != 0) {
+            x1_sndInit2();
             batCtrl.field04 = BATTLE_PHASE_WAIT_BUSY;
             batCtrl.field08 = BATTLE_PHASE_DEAD;
             break;
         }
         batCtrl.field04 = BATTLE_PHASE_DEAD;
     case BATTLE_PHASE_DEAD:
-        if (battleExecDead() != 0) {
+        if (x1_battleExecDead() != 0) {
             break;
         }
     case BATTLE_PHASE_STAT_PROC_2:
-        menuTimeNext();
-        sndInit2();
-        if (stat2Proc(&statUnit) != 0) {
+        x1_menuTimeNext();
+        x1_sndInit2();
+        if (x1_stat2Proc(&statUnit) != 0) {
             batCtrl.field04 = BATTLE_PHASE_WAIT_BUSY;
             batCtrl.field08 = BATTLE_PHASE_EXEC_QUEUE;
             break;
@@ -1793,7 +1793,7 @@ void battleExec(void) {
         batCtrl.field04 = BATTLE_PHASE_EXEC_QUEUE;
         break;
     case BATTLE_PHASE_WAIT_BUSY:
-        if (busyUnitChk(2) > 0) {
+        if (x1_busyUnitChk(2) > 0) {
             break;
         }
         batCtrl.field04 = batCtrl.field08;
@@ -1805,7 +1805,7 @@ void battleExec(void) {
         batCtrl.field04 = batCtrl.field08;
         break;
     case BATTLE_PHASE_WAIT_FRAMES:
-        if (busyUnitChk(0) > 0) {
+        if (x1_busyUnitChk(0) > 0) {
             break;
         }
         if (batCtrl.field0C-- > 0) {
@@ -1816,16 +1816,16 @@ void battleExec(void) {
     }
 }
 
-extern void menuCritDispOff(void);
-extern int unitMotGet(BattleUnit *unit);
-extern void thinkTurnEndExec(BattleUnit *unit);
-extern void calcTurnEnd(BattleUnit *unit);
+extern void x1_menuCritDispOff(void);
+extern int x1_unitMotGet(BattleUnit *unit);
+extern void x1_thinkTurnEndExec(BattleUnit *unit);
+extern void x1_calcTurnEnd(BattleUnit *unit);
 
 /*
  * Dispatches the command at the head of the command queue to its unit and pops
  * it. Returns 0 when the queue is empty or the unit is still moving, else 1.
  */
-int battleExecNorm(void) {
+int x1_battleExecNorm(void) {
     CmdFifo *fifo;
     CmdListEntry *list;
     CmdListEntry *e;
@@ -1833,18 +1833,18 @@ int battleExecNorm(void) {
     int *cmd;
     int cmdNo;
 
-    cmdListPtrGet(&fifo, &list);
-    if (fifoNumGet(fifo) == 0) {
+    x1_cmdListPtrGet(&fifo, &list);
+    if (x1_fifoNumGet(fifo) == 0) {
         return 0;
     }
-    e = (CmdListEntry *)((char *)(fifoStGet(fifo) * sizeof(CmdListEntry)) + (int)list);
+    e = (CmdListEntry *)((char *)(x1_fifoStGet(fifo) * sizeof(CmdListEntry)) + (int)list);
     unit = (BattleUnit *)e->unit;
     cmd = e->body.w;
-    if (unitMotGet(unit) == 2 && (unit->actor->moveFlags & 2)) {
+    if (x1_unitMotGet(unit) == 2 && (unit->x1_actor->moveFlags & 2)) {
         return 0;
     }
     if (unit != pExecUnit) {
-        menuCritDispOff();
+        x1_menuCritDispOff();
         statUnit.unit = 0;
         statUnit.cmd = 0;
     }
@@ -1855,18 +1855,18 @@ int battleExecNorm(void) {
     }
     if (unit != 0 && !(unit->work->flags & ACTOR_FLAG_DEAD)) {
         pExecUnit = unit;
-        unitCmdSet(unit, &e->body.entry);
+        x1_unitCmdSet(unit, &e->body.entry);
         if (*cmd == CMD_END) {
-            thinkTurnEndExec(unit);
-            calcTurnEnd(unit);
+            x1_thinkTurnEndExec(unit);
+            x1_calcTurnEnd(unit);
             pLastUnit = pExecUnit;
             pExecUnit = 0;
         }
     }
-    fifoPop(fifo);
+    x1_fifoPop(fifo);
     cmdNo = (int)pExecUnit;
     if (cmdNo == 0) {
-        menuCritDispOff();
+        x1_menuCritDispOff();
         batCtrl.field04 = BATTLE_PHASE_WAIT_BUSY;
         batCtrl.field08 = BATTLE_PHASE_STAT_PROC_1;
     } else {
@@ -1875,22 +1875,22 @@ int battleExecNorm(void) {
     return 1;
 }
 
-extern int unitCmdDeadSet(BattleUnit *unit);
-extern void monsGainSet(BattleUnit *unit);
-extern void menuStockDead(int n);
-extern void *dataSpecDataGet(int id, int tid);
-extern const char battleInitDEADTIDText[];
-extern void UmnDataBaseMonsterSet(void);
-extern int menuTimeGet(void);
-extern int menuTimeXGet(void);
-extern void menuCritDispOn(int mode);
+extern int x1_unitCmdDeadSet(BattleUnit *unit);
+extern void x1_monsGainSet(BattleUnit *unit);
+extern void x1_menuStockDead(int n);
+extern void *x1_dataSpecDataGet(int id, int tid);
+extern const char x1_battleInitDEADTIDText[];
+extern void x1_UmnDataBaseMonsterSet(void);
+extern int x1_menuTimeGet(void);
+extern int x1_menuTimeXGet(void);
+extern void x1_menuCritDispOn(int mode);
 
 /*
  * Handles the units that died this turn: removes them from the action stock,
  * runs their death effect and camera event, and updates the enemy gain and
  * database records. Returns 1 when any unit died, 0 otherwise.
  */
-int battleExecDead(void) {
+int x1_battleExecDead(void) {
     BattleUnit **table;
     int count;
     int i;
@@ -1903,66 +1903,66 @@ int battleExecDead(void) {
     const char *fmt;
     flag = 0;
     i = 0;
-    count = unitTblGet(2, &table);
+    count = x1_unitTblGet(2, &table);
     if (count > 0) {
         bc = (char *)(&batCtrl);
         ev = &camEv;
         ;
         do {
             if (table[i] != 0) {
-                if ((calcBattleChk(table[i]) == 0) || (((short)calcUPGet(table[i])->currentHp) == 0)) {
-                    if ((actStockRemove(table[i], &stock) != 0) && (stock > 0)) {
-                        menuStockDead(stock);
+                if ((x1_calcBattleChk(table[i]) == 0) || (((short)x1_calcUPGet(table[i])->currentHp) == 0)) {
+                    if ((x1_actStockRemove(table[i], &stock) != 0) && (stock > 0)) {
+                        x1_menuStockDead(stock);
                     }
                 }
-                if (unitCmdDeadSet(table[i]) != 0) {
+                if (x1_unitCmdDeadSet(table[i]) != 0) {
                     flag = 1;
                     if (table[i]->work->flags & ACTOR_FLAG_ENEMY) {
-                        decoEffCall(table[i], 0x68);
-                        monsGainSet(table[i]);
+                        x1_decoEffCall(table[i], 0x68);
+                        x1_monsGainSet(table[i]);
                         {
-                            short charaId = calcUPGet(table[i])->charaId;
+                            short charaId = x1_calcUPGet(table[i])->charaId;
                             if ((((charaId != 0x22) && (charaId != 0x24)) && (charaId != 0x99)) &&
                                 (((unsigned)(charaId - 0x6F)) >= 0x28)) {
-                                UmnDataBaseMonsterSet();
+                                x1_UmnDataBaseMonsterSet();
                             }
                         }
-                        if (menuTimeGet() == 3) {
-                            int mode = menuTimeXGet();
+                        if (x1_menuTimeGet() == 3) {
+                            int mode = x1_menuTimeXGet();
                             if (mode == 10) {
                                 mode = 3;
                             } else {
                                 mode = ((mode ^ 4) != 0) ? (1) : (2);
                             }
-                            menuCritDispOn(mode);
+                            x1_menuCritDispOn(mode);
                             *((int *)(bc + 0xC)) = 0x3C;
                         } else {
                             *((int *)(bc - -0xC)) = 0;
                         }
                     }
-                    linked = *((BattleUnit **)(((char *)calcUPGet(table[i])) + 0x150));
+                    linked = *((BattleUnit **)(((char *)x1_calcUPGet(table[i])) + 0x150));
                     if (linked != 0) {
-                        short cid = calcUPGet(linked)->charaId;
-                        void *spec = dataSpecDataGet(cid, *((int *)(((char *)calcUPGet(table[i])) + 0x154)));
+                        short cid = x1_calcUPGet(linked)->charaId;
+                        void *spec = x1_dataSpecDataGet(cid, *((int *)(((char *)x1_calcUPGet(table[i])) + 0x154)));
                         if (spec != 0) {
-                            if (((*((int *)(((char *)calcUPGet(table[i])) + 0x154))) != 0x61) ||
-                                (calcUPGet(table[i])->flags & 0x2000)) {
+                            if (((*((int *)(((char *)x1_calcUPGet(table[i])) + 0x154))) != 0x61) ||
+                                (x1_calcUPGet(table[i])->flags & 0x2000)) {
                                 *((unsigned short *)(((char *)spec) + 0xA)) =
                                     (*((unsigned short *)(((char *)spec) + 0xA))) + 1;
                             }
                         }
                     }
-                    deadFormat = battleInitDEADTIDText;
+                    deadFormat = x1_battleInitDEADTIDText;
                     {
-                        short charaId = calcUPGet(table[i])->charaId;
-                        int tid = *((int *)(((char *)calcUPGet(table[i])) + 0x154));
+                        short charaId = x1_calcUPGet(table[i])->charaId;
+                        int tid = *((int *)(((char *)x1_calcUPGet(table[i])) + 0x154));
                         printf(deadFormat, charaId, tid);
                     }
                     {
                         BattleUnit *ty = (BattleUnit *)0x13;
                         *(BattleUnit **)&ev->type = ty;
                         ev->unit = table[i];
-                        ((void (*)(CamEvent *, BattleUnit *))camEventExec)(ev, ty);
+                        ((void (*)(CamEvent *, BattleUnit *))x1_camEventExec)(ev, ty);
                     }
                 }
             }
@@ -1978,7 +1978,7 @@ int battleExecDead(void) {
     return flag;
 }
 
-extern const char battleInitStatDmgSAFEText[];
+extern const char x1_battleInitStatDmgSAFEText[];
 
 /* CalcUnitParam +0x150: a spec pointer (its type is not recovered), cleared
  * by the unit-damage path below; calc.h's unmodeled_14e span covers it. */
@@ -1989,7 +1989,7 @@ extern const char battleInitStatDmgSAFEText[];
  * command number, queues the matching command and records the damage. Returns 1
  * when the unit's HP, EP or form changed, 0 otherwise.
  */
-int stat1Proc(StatUnit *stat) {
+int x1_stat1Proc(StatUnit *stat) {
     BattleUnit *unit = stat->unit;
     int mode = stat->cmd;
     int hp;
@@ -2011,43 +2011,43 @@ int stat1Proc(StatUnit *stat) {
 
     if (unit != 0) {
         hp = 0;
-        curHp = (short)calcUPGet(unit)->currentHp;
+        curHp = (short)x1_calcUPGet(unit)->currentHp;
         ep = 0;
-        if (calcStatGet(unit, 1, 0x100) != 0 && rnd(100) < (curHp % 10) * 5) {
-            calcHp(unit, curHp);
+        if (x1_calcStatGet(unit, 1, 0x100) != 0 && x1_rnd(100) < (curHp % 10) * 5) {
+            x1_calcHp(unit, curHp);
             return 1;
         }
-        if (calcStatGet(unit, 0, 0x800) != 0) {
-            hp = calcUPGet(unit)->maxHp / 5;
+        if (x1_calcStatGet(unit, 0, 0x800) != 0) {
+            hp = x1_calcUPGet(unit)->maxHp / 5;
         }
         if (mode == 1) {
-            if (calcStatGet(unit, 1, 0x400) != 0) {
-                hp += calcUPGet(unit)->maxHp / 2;
+            if (x1_calcStatGet(unit, 1, 0x400) != 0) {
+                hp += x1_calcUPGet(unit)->maxHp / 2;
             }
-            if (calcStatGet(unit, 1, 0x80) != 0) {
+            if (x1_calcStatGet(unit, 1, 0x80) != 0) {
                 hp += stat->hpBonus;
             }
         }
         if (mode == 2) {
-            if (calcStatGet(unit, 1, 0x20) != 0) {
-                ep = calcUPGet(unit)->maxEp / 8;
+            if (x1_calcStatGet(unit, 1, 0x20) != 0) {
+                ep = x1_calcUPGet(unit)->maxEp / 8;
             }
         }
-        if (calcStatGet(unit, 4, 0x80) != 0) {
-            ep += calcUPGet(unit)->maxEp / 8;
+        if (x1_calcStatGet(unit, 4, 0x80) != 0) {
+            ep += x1_calcUPGet(unit)->maxEp / 8;
         }
         if (mode == 4) {
-            if (calcStatGet(unit, 6, 0x200) != 0) {
-                hp -= calcUPGet(unit)->maxHp / 10;
+            if (x1_calcStatGet(unit, 6, 0x200) != 0) {
+                hp -= x1_calcUPGet(unit)->maxHp / 10;
             }
-            if (calcStatGet(unit, 6, 0x100) != 0) {
-                calcStatReset(unit, 4, 0x7FFF, 0);
-                calcStatReset(unit, 5, 0x7FFF, 0);
+            if (x1_calcStatGet(unit, 6, 0x100) != 0) {
+                x1_calcStatReset(unit, 4, 0x7FFF, 0);
+                x1_calcStatReset(unit, 5, 0x7FFF, 0);
             }
         }
         /* A nonzero HP change is queued as one damage or recovery command. */
         if (hp != 0) {
-            unitCmdClear(unit);
+            x1_unitCmdClear(unit);
             if (hp > 0) {
                 if (unit->work->flags & ACTOR_FLAG_GUARD) {
                     cmd.selector = CMD_DEF;
@@ -2058,14 +2058,14 @@ int stat1Proc(StatUnit *stat) {
             } else {
                 cmd.selector = CMD_REC;
             }
-            unitCmdSet(unit, &cmd);
+            x1_unitCmdSet(unit, &cmd);
             neg = -hp;
-            alive = calcHp(unit, neg);
+            alive = x1_calcHp(unit, neg);
             curHp = (hp > 0) ? 1 : 2;
-            if (alive == 0 && calcStatGet(unit, 2, 1) != 0) {
-                calcHp(unit, 1);
-                calcStatReset(unit, 2, 1, 0);
-                printf(battleInitStatDmgSAFEText);
+            if (alive == 0 && x1_calcStatGet(unit, 2, 1) != 0) {
+                x1_calcHp(unit, 1);
+                x1_calcStatReset(unit, 2, 1, 0);
+                printf(x1_battleInitStatDmgSAFEText);
             }
             dmg = neg;
             flags = curHp | 0x400;
@@ -2076,31 +2076,31 @@ int stat1Proc(StatUnit *stat) {
             rec.dmg = dmg;
             rec.flags = flags;
             rec.unit = unit;
-            dmgValPut(0, &rec.unit);
-            *((int *)(((char *)calcUPGet(unit)) + CALC_PARAM_SPEC_PTR_OFF)) = 0;
+            x1_dmgValPut(0, &rec.unit);
+            *((int *)(((char *)x1_calcUPGet(unit)) + CALC_PARAM_SPEC_PTR_OFF)) = 0;
         }
         if (ep != 0) {
-            unitCmdClear(unit);
+            x1_unitCmdClear(unit);
             cmd.selector = CMD_DMG;
             cmd.argument = 0;
-            unitCmdSet(unit, &cmd);
-            calcEp(unit, -ep);
+            x1_unitCmdSet(unit, &cmd);
+            x1_calcEp(unit, -ep);
             rec.flags = 0x403;
             rec.unit = unit;
             rec.dmg = ep;
-            dmgValPut(0, &rec.unit);
+            x1_dmgValPut(0, &rec.unit);
         }
         /* Motion 20 or 21 without its status flag queues a unit change. */
-        if ((((UnitMotionHead *)unit->actor)->motionId == 20 && calcStatGet(unit, 7, 2) == 0) ||
-            (((UnitMotionHead *)unit->actor)->motionId == 21 && calcStatGet(unit, 7, 1) == 0)) {
-            unitCmdClear(unit);
+        if ((((UnitMotionHead *)unit->x1_actor)->motionId == 20 && x1_calcStatGet(unit, 7, 2) == 0) ||
+            (((UnitMotionHead *)unit->x1_actor)->motionId == 21 && x1_calcStatGet(unit, 7, 1) == 0)) {
+            x1_unitCmdClear(unit);
             cmd.selector = CMD_UNITCHANGE;
-            cmd.argument = (calcUPGet(unit)->posId < 0) ? -calcUPGet(unit)->posId : calcUPGet(unit)->posId;
-            cmd.extra = calcUPGet(unit)->charaId;
-            unitCmdSet(unit, &cmd);
+            cmd.argument = (x1_calcUPGet(unit)->posId < 0) ? -x1_calcUPGet(unit)->posId : x1_calcUPGet(unit)->posId;
+            cmd.extra = x1_calcUPGet(unit)->charaId;
+            x1_unitCmdSet(unit, &cmd);
             cmd.selector = CMD_BTST;
             cmd.argument = 0;
-            unitCmdSet(unit, &cmd);
+            x1_unitCmdSet(unit, &cmd);
             return 1;
         }
         if (hp == 0 && ep == 0) {
@@ -2115,15 +2115,15 @@ int stat1Proc(StatUnit *stat) {
 typedef struct {
     unsigned char c[12];
 } Str12;
-extern const char battleInitItemChangeText[];
-extern const char battleInitChangedToText[];
-extern const char battleInitJpText2[];
+extern const char x1_battleInitItemChangeText[];
+extern const char x1_battleInitChangedToText[];
+extern const char x1_battleInitJpText2[];
 
 /*
  * Second status pass over the side-2 units: applies the pending HP changes and
  * the item-change steps. Returns 1 when any unit took an HP change, 0 otherwise.
  */
-int stat2Proc(void) {
+int x1_stat2Proc(void) {
     CmdEntry cmd;
     struct {
         BattleUnit *unit;
@@ -2145,53 +2145,53 @@ int stat2Proc(void) {
     char *name;
     ret = 0;
     i = 0;
-    count = unitTblGet(2, &table);
+    count = x1_unitTblGet(2, &table);
     if (count > 0) {
         do {
             unit = table[i];
             dmg = 0;
             if (unit != 0) {
                 if ((*((int *)unit->work)) & 0x80) {
-                    if (calcStatGet(unit, 2, 0x4000) != 0) {
-                        dmg = *((short *)calcUPGet(unit));
-                        calcStatReset(unit, 2, 0x4000, 0);
+                    if (x1_calcStatGet(unit, 2, 0x4000) != 0) {
+                        dmg = *((short *)x1_calcUPGet(unit));
+                        x1_calcStatReset(unit, 2, 0x4000, 0);
                         goto block_27;
                     }
-                    if (calcBackLineChk(unit, 0) != 0) {
+                    if (x1_calcBackLineChk(unit, 0) != 0) {
                         goto block_17;
                     }
-                    if (calcStatGet(unit, 3, 0x800) == 0) {
+                    if (x1_calcStatGet(unit, 3, 0x800) == 0) {
                         goto block_17;
                     }
-                    dmg = ((short)(*((unsigned short *)calcUPGet(unit)))) / 2;
-                    calcStatReset(unit, 3, 0x800, 0);
+                    dmg = ((short)(*((unsigned short *)x1_calcUPGet(unit)))) / 2;
+                    x1_calcStatReset(unit, 3, 0x800, 0);
                     goto block_27;
                 block_17:
                     if ((*((int *)unit->work)) & 0x40) {
-                        if (calcStatGet(unit, 1, 1) != 0) {
-                            calcStatReset(unit, 1, 1, 0);
-                            calcStatSet(unit, 1, 0x100, 0);
+                        if (x1_calcStatGet(unit, 1, 1) != 0) {
+                            x1_calcStatReset(unit, 1, 1, 0);
+                            x1_calcStatSet(unit, 1, 0x100, 0);
                             goto block_27;
                         }
-                        if (((*((int *)unit->work)) & 0x40) && (calcStatGet(unit, 7, 4) != 0)) {
-                            calcStatReset(unit, 7, 4, 0);
-                            calcStatSet(unit, 1, 0x100, 0);
-                            g = (unsigned char *)dataGainGet(calcUPGet(unit)->charaId);
+                        if (((*((int *)unit->work)) & 0x40) && (x1_calcStatGet(unit, 7, 4) != 0)) {
+                            x1_calcStatReset(unit, 7, 4, 0);
+                            x1_calcStatSet(unit, 1, 0x100, 0);
+                            g = (unsigned char *)x1_dataGainGet(x1_calcUPGet(unit)->charaId);
                             b18 = g[0xF];
                             b17 = g[0x12];
-                            if (itemGrpChk(b18, b17) == 0) {
+                            if (x1_itemGrpChk(b18, b17) == 0) {
                                 b18 = 0;
                                 b17 = 0;
                             }
-                            printf(battleInitItemChangeText, b18, b17);
+                            printf(x1_battleInitItemChangeText, b18, b17);
                             if (b17 != 0) {
-                                name = (char *)itemNameGet(b18, b17);
+                                name = (char *)x1_itemNameGet(b18, b17);
                                 if (name != 0) {
-                                    *((Str12 *)msgWork.text) = *((Str12 *)battleInitChangedToText);
+                                    *((Str12 *)msgWork.text) = *((Str12 *)x1_battleInitChangedToText);
                                     strcat(msgWork.text, name);
-                                    strcat(msgWork.text, battleInitJpText2);
-                                    battleMsg((int)(&msgWork));
-                                    dataBoxInc(b18, b17);
+                                    strcat(msgWork.text, x1_battleInitJpText2);
+                                    x1_battleMsg((int)(&msgWork));
+                                    x1_dataBoxInc(b18, b17);
                                     goto block_27;
                                 }
                                 goto next;
@@ -2207,18 +2207,18 @@ int stat2Proc(void) {
                 block_27:
                     if (dmg != 0) {
                         ret = 1;
-                        unitCmdClear(unit);
+                        x1_unitCmdClear(unit);
                         cmd.selector = CMD_WAKE;
-                        unitCmdSet(unit, &cmd);
-                        calcHp(unit, dmg);
+                        x1_unitCmdSet(unit, &cmd);
+                        x1_calcHp(unit, dmg);
                         rec.dmg = dmg;
                         rec.flags = 0x802;
                         rec.unit = unit;
-                        dmgValPut(0, &rec.unit);
+                        x1_dmgValPut(0, &rec.unit);
                     }
 
                 block_29:
-                    calcStatReset(unit, 7, 4, 0);
+                    x1_calcStatReset(unit, 7, 4, 0);
 
                 } else {
                     goto block_29;
@@ -2236,15 +2236,15 @@ int stat2Proc(void) {
  * sndSysSePlay is defined by ov01/tu013 snd.c; other TUs already redeclare it
  * the same way to call it from a different TU.
  */
-extern int sndSysSePlay(int soundId);
+extern int x1_sndSysSePlay(int soundId);
 
 /* Defined by ov01/tu004 (src/ov01/calc.c). */
-extern int calcTuigekiChk(BattleUnit *unit);
-void keyBuffClear(void);
-int keyBuffSet(BattleUnit *unit, unsigned short key);
-int keyBuffChk(BattleUnit *unit, int *apCost);
+extern int x1_calcTuigekiChk(BattleUnit *unit);
+void x1_keyBuffClear(void);
+int x1_keyBuffSet(BattleUnit *unit, unsigned short key);
+int x1_keyBuffChk(BattleUnit *unit, int *apCost);
 /* Nonzero when the command cannot be used on the target; 1 also plays the refusal sound. */
-extern int keyCmdChk(BattleUnit *unit, BattleUnit *target, int command);
+extern int x1_keyCmdChk(BattleUnit *unit, BattleUnit *target, int command);
 
 /*
  * One frame of command-key input for unit. Returns 0x1A (KEY_CMD_END) when the
@@ -2254,54 +2254,54 @@ extern int keyCmdChk(BattleUnit *unit, BattleUnit *target, int command);
  * no usable command; the rejected key is dropped again. Otherwise returns the
  * command keyBuffChk matched.
  */
-int keyCmdGet(BattleUnit *unit) {
-    Actor *actor;
+int x1_keyCmdGet(BattleUnit *unit) {
+    Actor *x1_actor;
     int key;
     int command;
     int apCost;
     int refusal;
 
-    if (calcUPGet(unit)->flags & CALC_UNIT_FLAG_IS_AGWS) {
-        if (calcUPGet(unit)->dblActKind < 3) {
+    if (x1_calcUPGet(unit)->flags & CALC_UNIT_FLAG_IS_AGWS) {
+        if (x1_calcUPGet(unit)->dblActKind < 3) {
             return KEY_CMD_END;
         }
     } else {
-        if (calcUPGet(unit)->dblActKind < 2) {
+        if (x1_calcUPGet(unit)->dblActKind < 2) {
             return KEY_CMD_END;
         }
-        actor = unit->work;
-        if ((actor->flags & 0x1000) && calcTuigekiChk(unit) == 0) {
+        x1_actor = unit->work;
+        if ((x1_actor->flags & 0x1000) && x1_calcTuigekiChk(unit) == 0) {
             return KEY_CMD_END;
         }
     }
-    if (dataPadRead(0) & (PAD_R1 | PAD_R2)) {
+    if (x1_dataPadRead(0) & (PAD_R1 | PAD_R2)) {
         return 0;
     }
-    key = dataPadRead(1);
+    key = x1_dataPadRead(1);
     if (key == 0) {
         return key;
     }
     if (key == PAD_CROSS) {
-        keyBuffClear();
+        x1_keyBuffClear();
         command = KEY_CMD_END;
     } else {
-        if (keyBuffSet(unit, key) == 0) {
+        if (x1_keyBuffSet(unit, key) == 0) {
             return 0;
         }
-        command = keyBuffChk(unit, &apCost);
+        command = x1_keyBuffChk(unit, &apCost);
         if (command == KEY_CMD_CANCEL) {
             if (keyBuffIdx > 0) {
                 keyBuffIdx--;
             }
             return command;
         }
-        refusal = keyCmdChk(unit, tgtUnitGet(), command);
+        refusal = x1_keyCmdChk(unit, x1_tgtUnitGet(), command);
         if (refusal != 0) {
             if (keyBuffIdx > 0) {
                 keyBuffIdx--;
             }
             if (refusal == 1) {
-                sndSysSePlay(5);
+                x1_sndSysSePlay(5);
             }
             command = KEY_CMD_CANCEL;
         }
@@ -2331,22 +2331,22 @@ static KeyCmd keyCmdTblAgws[13];
 #define CALC_PARAM_NORMAL_CMD_TECH_OFF 0x74
 #define CALC_PARAM_CMD_TECH_OFF 0x6C
 #define CALC_PARAM_SLOT_TECH_OFF 0x82
-#define CALC_PARAM_HALF(unit, offset) (*(short *)((char *)calcUPGet(unit) + (offset)))
+#define CALC_PARAM_HALF(unit, offset) (*(short *)((char *)x1_calcUPGet(unit) + (offset)))
 
-extern int calcSameWpnChk(BattleUnit *unit);
+extern int x1_calcSameWpnChk(BattleUnit *unit);
 
-extern int calcDblActChk(BattleUnit *unit);
+extern int x1_calcDblActChk(BattleUnit *unit);
 
-extern const char battleInitPTGTNULLText[];
-extern int calcSpecChk(BattleUnit *unit, int specId);
-extern int calcWpnEnableChk(BattleUnit *unit, int slot);
+extern const char x1_battleInitPTGTNULLText[];
+extern int x1_calcSpecChk(BattleUnit *unit, int specId);
+extern int x1_calcWpnEnableChk(BattleUnit *unit, int slot);
 
 /*
  * The action-point cost of a command: a character's from the command table,
  * an enemy's from the weapon in the command's slot, and fixed values for the
  * commands past the table.
  */
-int keyCmdApGet(BattleUnit *unit, int command) {
+int x1_keyCmdApGet(BattleUnit *unit, int command) {
     int result = 0;
     int slot;
     KeyCmd *table;
@@ -2356,11 +2356,11 @@ int keyCmdApGet(BattleUnit *unit, int command) {
         return 0;
     }
     if (command < KEY_CMD_ETHER) {
-        if (calcUPGet(unit)->flags & CALC_UNIT_FLAG_IS_AGWS) {
+        if (x1_calcUPGet(unit)->flags & CALC_UNIT_FLAG_IS_AGWS) {
             if (command != KEY_CMD_ATTACK) {
-                slot = keyCmd2wno(unit, command);
+                slot = x1_keyCmd2wno(unit, command);
                 if (slot != -1) {
-                    result = dataWpnGet(calcUPGet(unit)->weaponId[slot])->apCost;
+                    result = x1_dataWpnGet(x1_calcUPGet(unit)->weaponId[slot])->apCost;
                 }
             } else {
                 result = 6;
@@ -2401,7 +2401,7 @@ int keyCmdApGet(BattleUnit *unit, int command) {
  * checks at the end otherwise. Character and enemy paths differ in which
  * status categories bar which commands.
  */
-int keyCmdChk(BattleUnit *unit, BattleUnit *tgt, int cmd) {
+int x1_keyCmdChk(BattleUnit *unit, BattleUnit *tgt, int cmd) {
     int tid;
     int apCost;
 
@@ -2410,78 +2410,78 @@ int keyCmdChk(BattleUnit *unit, BattleUnit *tgt, int cmd) {
     case KEY_CMD_CANCEL: return 2;
     default:
         if (tgt == 0) {
-            printf(battleInitPTGTNULLText);
+            printf(x1_battleInitPTGTNULLText);
             return 2;
         }
     }
-    tid = keyCmd2tid(unit, cmd);
+    tid = x1_keyCmd2tid(unit, cmd);
     if (tid == 0) {
         return 2;
     }
-    if (!(calcUPGet(unit)->flags & CALC_UNIT_FLAG_IS_AGWS)) {
+    if (!(x1_calcUPGet(unit)->flags & CALC_UNIT_FLAG_IS_AGWS)) {
         if (cmd >= 0x11) {
-            if (calcTuigekiChk(unit) == 0) {
+            if (x1_calcTuigekiChk(unit) == 0) {
                 return 2;
             }
-            if (calcSpecChk(unit, tid) == 0) {
+            if (x1_calcSpecChk(unit, tid) == 0) {
                 return 1;
             }
         } else if (cmd >= 0xB) {
-            if (calcStatGet(unit, 0, 1) != 0 && (unsigned int)(cmd - 0xB) < 8) {
+            if (x1_calcStatGet(unit, 0, 1) != 0 && (unsigned int)(cmd - 0xB) < 8) {
                 return 1;
             }
-            if (calcSpecChk(unit, tid) == 0) {
+            if (x1_calcSpecChk(unit, tid) == 0) {
                 return 1;
             }
         } else if (cmd == 7) {
-            if (calcStatGet(unit, 0, 1) != 0) {
+            if (x1_calcStatGet(unit, 0, 1) != 0) {
                 return 1;
             }
-            if (calcWpnEnableChk(unit, 1) == 0) {
+            if (x1_calcWpnEnableChk(unit, 1) == 0) {
                 return 1;
             }
         } else {
-            if (calcStatGet(unit, 0, 4) != 0) {
+            if (x1_calcStatGet(unit, 0, 4) != 0) {
                 if (cmd == 1 || cmd == 3 || cmd == 4 || cmd == 6) {
                     return 1;
                 }
             }
-            if (calcStatGet(unit, 0, 2) != 0) {
+            if (x1_calcStatGet(unit, 0, 2) != 0) {
                 if (cmd == 2 || cmd == 5 || cmd == 6 || cmd == 4) {
                     return 1;
                 }
             }
         }
     } else {
-        int wno = keyCmd2wno(unit, cmd);
+        int wno = x1_keyCmd2wno(unit, cmd);
         if (wno == -1) {
             return 2;
         }
-        if (calcWpnEnableChk(unit, wno) == 0) {
+        if (x1_calcWpnEnableChk(unit, wno) == 0) {
             return 1;
         }
-        if (calcStatGet(unit, 4, 4) != 0) {
+        if (x1_calcStatGet(unit, 4, 4) != 0) {
             if (cmd == 1 || cmd == 3 || cmd == 4 || cmd == 0xB || cmd == 6 || cmd == 8) {
                 return 1;
             }
         }
-        if (calcStatGet(unit, 4, 2) != 0) {
+        if (x1_calcStatGet(unit, 4, 2) != 0) {
             if (cmd == 2 || cmd == 5 || cmd == 6 || cmd == 0xC || cmd == 4 || cmd == 9) {
                 return 1;
             }
         }
-        if (calcStatGet(unit, 4, 1) != 0) {
+        if (x1_calcStatGet(unit, 4, 1) != 0) {
             if (cmd == 7 || cmd == 9 || cmd == 8 || cmd == 0xA || cmd == 0xC || cmd == 0xB) {
                 return 1;
             }
         }
     }
 
-    apCost = keyCmdApGet(unit, cmd);
-    if (((signed char *)calcUPGet(unit))[0x3A] < apCost) {
+    apCost = x1_keyCmdApGet(unit, cmd);
+    if (((signed char *)x1_calcUPGet(unit))[0x3A] < apCost) {
         return 1;
     }
-    return calcAtkChk(unit, tgt, tid) == 0 ? 1 : 0;
+    return x1_calcAtkChk(unit, tgt, tid) == 0 ? 1 : 0;
 }
 
 /*
@@ -2489,12 +2489,12 @@ int keyCmdChk(BattleUnit *unit, BattleUnit *tgt, int cmd) {
  * the technique tables by command number; enemies read the technique of the
  * weapon in the command's slot.
  */
-int keyCmd2tid(BattleUnit *unit, int command) {
+int x1_keyCmd2tid(BattleUnit *unit, int command) {
     int tid = 0;
     int slot;
     int weaponId;
 
-    if (!(calcUPGet(unit)->flags & CALC_UNIT_FLAG_IS_AGWS)) {
+    if (!(x1_calcUPGet(unit)->flags & CALC_UNIT_FLAG_IS_AGWS)) {
         if (command >= 0x11) {
             slot = command - 0x11;
             slot = (slot == 1) ? 4 : 2;
@@ -2502,26 +2502,26 @@ int keyCmd2tid(BattleUnit *unit, int command) {
         } else if (command >= 0xB) {
             tid = CALC_PARAM_HALF(unit, CALC_PARAM_CMD_TECH_OFF + command * 2);
         } else if (command == 7) {
-            if (calcUPGet(unit)->flags & 0x10) {
-                weaponId = calcUPGet(unit)->weaponId[1];
+            if (x1_calcUPGet(unit)->flags & 0x10) {
+                weaponId = x1_calcUPGet(unit)->weaponId[1];
                 if (weaponId != 0) {
-                    tid = dataWpnGet(weaponId)->tecId;
+                    tid = x1_dataWpnGet(weaponId)->tecId;
                 }
             }
         } else if (command != 0) {
             tid = CALC_PARAM_HALF(unit, CALC_PARAM_NORMAL_CMD_TECH_OFF + command * 2);
         }
     } else {
-        slot = keyCmd2wno(unit, command);
+        slot = x1_keyCmd2wno(unit, command);
         if (slot != -1) {
-            weaponId = calcUPGet(unit)->weaponId[slot];
+            weaponId = x1_calcUPGet(unit)->weaponId[slot];
             if (weaponId != 0) {
-                if (command == KEY_CMD_ATTACK && calcDblActChk(unit)) {
-                    tid = dataWpnGet(weaponId)->tecIdDblAct;
+                if (command == KEY_CMD_ATTACK && x1_calcDblActChk(unit)) {
+                    tid = x1_dataWpnGet(weaponId)->tecIdDblAct;
                 } else if (command == 3 || command == 5 || command == 10) {
-                    tid = dataWpnGet(weaponId)->tecIdMultiHit;
+                    tid = x1_dataWpnGet(weaponId)->tecIdMultiHit;
                 } else {
-                    tid = dataWpnGet(weaponId)->tecId;
+                    tid = x1_dataWpnGet(weaponId)->tecId;
                 }
             }
         }
@@ -2534,11 +2534,11 @@ int keyCmd2tid(BattleUnit *unit, int command) {
  * the keys onto slots directly; characters only ever select slot 1 (key 7).
  * The slot must hold a weapon (its weaponId is nonzero) to be selected.
  */
-int keyCmd2wno(BattleUnit *unit, int key) {
+int x1_keyCmd2wno(BattleUnit *unit, int key) {
     CalcUnitParam *up;
     int slot = -1;
 
-    up = calcUPGet(unit);
+    up = x1_calcUPGet(unit);
     if (!(up->flags & CALC_UNIT_FLAG_IS_AGWS)) {
         slot = key == 7;
     } else {
@@ -2555,22 +2555,22 @@ int keyCmd2wno(BattleUnit *unit, int key) {
         case 10:
         case 11:
         case 12: slot = 2; break;
-        case KEY_CMD_ATTACK: slot = calcSameWpnChk(unit); break;
+        case KEY_CMD_ATTACK: slot = x1_calcSameWpnChk(unit); break;
         }
     }
-    if (slot != -1 && calcUPGet(unit)->weaponId[slot] == 0) {
+    if (slot != -1 && x1_calcUPGet(unit)->weaponId[slot] == 0) {
         slot = -1;
     }
     return slot;
 }
 
 /* Clears the buffered command-key queue keyBuff and its insertion index keyBuffIdx. */
-void keyBuffClear(void) {
+void x1_keyBuffClear(void) {
     memset(keyBuff, 0, sizeof(keyBuff));
     keyBuffIdx = 0;
 }
 
-int keyBuffIdxGet(void) {
+int x1_keyBuffIdxGet(void) {
     return keyBuffIdx;
 }
 
@@ -2583,7 +2583,7 @@ static unsigned short keyItemTblAgws[4];
 static unsigned short keyItemTblCha[4];
 
 /* Error text printed by keyBuffSet when the key buffer is full. */
-extern const char battleInitKeyBuffSetErrorText[];
+extern const char x1_battleInitKeyBuffSetErrorText[];
 
 /*
  * Looks key up in the unit's own command-key table (enemy or character,
@@ -2591,14 +2591,14 @@ extern const char battleInitKeyBuffSetErrorText[];
  * appends it to the shared keyBuff queue. Returns whether it both matched a
  * table entry and fit in the queue.
  */
-int keyBuffSet(BattleUnit *unit, unsigned short key) {
+int x1_keyBuffSet(BattleUnit *unit, unsigned short key) {
     const unsigned short *table;
     int idx;
     unsigned short entry;
     int found;
 
     found = 0;
-    if (calcUPGet(unit)->flags & CALC_UNIT_FLAG_IS_AGWS) {
+    if (x1_calcUPGet(unit)->flags & CALC_UNIT_FLAG_IS_AGWS) {
         table = keyItemTblAgws;
     } else {
         table = keyItemTblCha;
@@ -2624,7 +2624,7 @@ int keyBuffSet(BattleUnit *unit, unsigned short key) {
         keyBuffIdx++;
         return 1;
     }
-    printf(battleInitKeyBuffSetErrorText);
+    printf(x1_battleInitKeyBuffSetErrorText);
     return 0;
 }
 
@@ -2636,7 +2636,7 @@ int keyBuffSet(BattleUnit *unit, unsigned short key) {
  * empty buffer, 0x1B when nothing matches or an enemy has no weapon slot for
  * the matched command.
  */
-int keyBuffChk(BattleUnit *unit, int *apCost) {
+int x1_keyBuffChk(BattleUnit *unit, int *apCost) {
     KeyCmd *table;
     const unsigned short *keys;
     int length;
@@ -2648,7 +2648,7 @@ int keyBuffChk(BattleUnit *unit, int *apCost) {
     if (keyBuffIdx == 0) {
         return 0;
     }
-    if (calcUPGet(unit)->flags & CALC_UNIT_FLAG_IS_AGWS) {
+    if (x1_calcUPGet(unit)->flags & CALC_UNIT_FLAG_IS_AGWS) {
         table = keyCmdTblAgws;
     } else {
         table = keyCmdTblCha;
@@ -2665,12 +2665,12 @@ int keyBuffChk(BattleUnit *unit, int *apCost) {
             }
         }
         if (i == length) {
-            if (calcUPGet(unit)->flags & CALC_UNIT_FLAG_IS_AGWS) {
-                slot = keyCmd2wno(unit, table[n].command);
+            if (x1_calcUPGet(unit)->flags & CALC_UNIT_FLAG_IS_AGWS) {
+                slot = x1_keyCmd2wno(unit, table[n].command);
                 if (slot == -1) {
                     return KEY_CMD_CANCEL;
                 }
-                *apCost = dataWpnGet(calcUPGet(unit)->weaponId[slot])->apCost;
+                *apCost = x1_dataWpnGet(x1_calcUPGet(unit)->weaponId[slot])->apCost;
             } else {
                 *apCost = table[n].apCost;
             }
@@ -2680,9 +2680,9 @@ int keyBuffChk(BattleUnit *unit, int *apCost) {
     return KEY_CMD_CANCEL;
 }
 
-int busyUnitChk(int side) {
+int x1_busyUnitChk(int side) {
     BattleUnit **units;
-    int count = unitTblGet(side, &units);
+    int count = x1_unitTblGet(side, &units);
     int busyCount = 0;
     int i;
 
@@ -2704,7 +2704,7 @@ int busyUnitChk(int side) {
  * A null actUnits only counts them; otherwise the collected units are
  * stored in it in table order.
  */
-int actUnitTblMake(int side, BattleUnit **actUnits) {
+int x1_actUnitTblMake(int side, BattleUnit **actUnits) {
     BattleUnit **table;
     BattleUnit **next;
     BattleUnit **out;
@@ -2714,7 +2714,7 @@ int actUnitTblMake(int side, BattleUnit **actUnits) {
     int count;
     int made;
 
-    count = unitTblGet(side, &table);
+    count = x1_unitTblGet(side, &table);
     made = 0;
     if (count > 0) {
         next = table;
@@ -2741,40 +2741,40 @@ int actUnitTblMake(int side, BattleUnit **actUnits) {
     return made;
 }
 
-BattleUnit *tgtUnitPick(BattleUnit **table, int count) {
+BattleUnit *x1_tgtUnitPick(BattleUnit **table, int count) {
     if (count > 0) {
-        return table[rnd(count - 1)];
+        return table[x1_rnd(count - 1)];
     }
     return 0;
 }
 
-extern int unitLiveNumGet2(int side);
-u8 cfEventGet(void);
+extern int x1_unitLiveNumGet2(int side);
+u8 x1_cfEventGet(void);
 
 /* Battle end check: records the result in batRetCode and returns 1 while the battle goes on. */
-int battleEndChk(void) {
+int x1_battleEndChk(void) {
     int mode;
     int live0;
 
     batRetCode = 0;
-    if (busyUnitChk(2) > 0) {
+    if (x1_busyUnitChk(2) > 0) {
         return 1;
     }
     mode = batCtrl.field04;
     if (mode != 1) {
         return 1;
     }
-    live0 = unitLiveNumGet2(0);
+    live0 = x1_unitLiveNumGet2(0);
     if (live0 == 0) {
         batRetCode = BATTLE_RESULT_LOSE;
         return 0;
     }
-    if (unitLiveNumGet2(1) == 0) {
+    if (x1_unitLiveNumGet2(1) == 0) {
         batRetCode = mode;
-        if (cfEventGet() & 0x10) {
+        if (x1_cfEventGet() & 0x10) {
             batRetCode = BATTLE_RESULT_ESCAPE;
         }
-        if (cfEventGet() & 0x20) {
+        if (x1_cfEventGet() & 0x20) {
             batRetCode = BATTLE_RESULT_ESCAPE;
         }
         return 0;
@@ -2787,19 +2787,19 @@ int battleEndChk(void) {
 }
 
 /* Returns the battle result code (batRetCode) that battleEndChk stores. */
-int battleRetCodeGet(void) {
+int x1_battleRetCodeGet(void) {
     return batRetCode;
 }
 
-void battleRetCodeSet(int retCode) {
+void x1_battleRetCodeSet(int retCode) {
     batRetCode = retCode;
 }
 
-int thinkNoGet(void) {
+int x1_thinkNoGet(void) {
     return thinkNo;
 }
 
-void thinkNoSet(int no) {
+void x1_thinkNoSet(int no) {
     thinkNo = no;
 }
 
@@ -2814,12 +2814,12 @@ typedef struct PlUnitEntry {
 } PlUnitEntry;
 static PlUnitEntry plTbl[3];
 
-PlUnitEntry *plUnitTblGet(void) {
+PlUnitEntry *x1_plUnitTblGet(void) {
     PartyAttackPosition *slot;
     PlUnitEntry *entry;
     int i;
 
-    slot = PartyDataGet()->attack_slots;
+    slot = x1_PartyDataGet()->attack_slots;
     entry = plTbl;
     for (i = 0; i < 3; i++) {
         entry->partyId = (short)slot->party_id;
@@ -2834,10 +2834,10 @@ PlUnitEntry *plUnitTblGet(void) {
  * Assigns a party member and its attack position to slot `index`, both in the
  * party record's attack_slots and in plTbl.
  */
-void plUnitTblSet(int index, int partyId, int attackPosition) {
+void x1_plUnitTblSet(int index, int partyId, int attackPosition) {
     PartyDataPrefix *party;
 
-    party = PartyDataGet();
+    party = x1_PartyDataGet();
     party->attack_slots[index].party_id = partyId;
     party->attack_slots[index].attack_position = attackPosition;
     plTbl[index].partyId = partyId;
@@ -2854,14 +2854,14 @@ typedef struct GameLoopMonsSetView {
     unsigned char unmodeled_00[0x29F90];
     short monsSetNo; /* +0x29F90 */
 } GameLoopMonsSetView;
-extern GameLoopMonsSetView GameLoopState;
+extern GameLoopMonsSetView x1_GameLoopState;
 
-int monsSetNoGet(void) {
-    return GameLoopState.monsSetNo;
+int x1_monsSetNoGet(void) {
+    return x1_GameLoopState.monsSetNo;
 }
 
-void monsSetNoSet(int monsSetNo) {
-    GameLoopState.monsSetNo = monsSetNo;
+void x1_monsSetNoSet(int monsSetNo) {
+    x1_GameLoopState.monsSetNo = monsSetNo;
 }
 
 /*
@@ -2875,13 +2875,13 @@ typedef struct GameLoopMapNoPrefix {
     short mapNo; /* +0x29F92 */
 } GameLoopMapNoPrefix;
 
-int mapNoGet(void) {
-    GameLoopMapNoPrefix *mapNoView = (GameLoopMapNoPrefix *)&GameLoopState;
+int x1_mapNoGet(void) {
+    GameLoopMapNoPrefix *mapNoView = (GameLoopMapNoPrefix *)&x1_GameLoopState;
     return mapNoView->mapNo;
 }
 
-void mapNoSet(int mapNo) {
-    GameLoopMapNoPrefix *mapNoView = (GameLoopMapNoPrefix *)&GameLoopState;
+void x1_mapNoSet(int mapNo) {
+    GameLoopMapNoPrefix *mapNoView = (GameLoopMapNoPrefix *)&x1_GameLoopState;
     mapNoView->mapNo = mapNo;
 }
 
@@ -2897,40 +2897,40 @@ typedef struct GameLoopCfConfigPrefix {
     u8 cfEvent;   /* +0x29F97 */
 } GameLoopCfConfigPrefix;
 
-u8 cfEncountGet(void) {
-    GameLoopCfConfigPrefix *cfConfig = (GameLoopCfConfigPrefix *)&GameLoopState;
+u8 x1_cfEncountGet(void) {
+    GameLoopCfConfigPrefix *cfConfig = (GameLoopCfConfigPrefix *)&x1_GameLoopState;
     return cfConfig->cfEncount;
 }
 
-void cfEncountSet(u8 cfEncount) {
-    GameLoopCfConfigPrefix *cfConfig = (GameLoopCfConfigPrefix *)&GameLoopState;
+void x1_cfEncountSet(u8 cfEncount) {
+    GameLoopCfConfigPrefix *cfConfig = (GameLoopCfConfigPrefix *)&x1_GameLoopState;
     cfConfig->cfEncount = cfEncount;
 }
 
-u8 cfEventGet(void) {
-    GameLoopCfConfigPrefix *cfConfig = (GameLoopCfConfigPrefix *)&GameLoopState;
+u8 x1_cfEventGet(void) {
+    GameLoopCfConfigPrefix *cfConfig = (GameLoopCfConfigPrefix *)&x1_GameLoopState;
     return cfConfig->cfEvent;
 }
 
-void cfEventSet(u8 cfEvent) {
-    GameLoopCfConfigPrefix *cfConfig = (GameLoopCfConfigPrefix *)&GameLoopState;
+void x1_cfEventSet(u8 cfEvent) {
+    GameLoopCfConfigPrefix *cfConfig = (GameLoopCfConfigPrefix *)&x1_GameLoopState;
     cfConfig->cfEvent = cfEvent;
 }
 
-BattleUnit *actUnitGet(void) {
+BattleUnit *x1_actUnitGet(void) {
     return pActUnit;
 }
 
-BattleUnit *lastUnitGet(void) {
+BattleUnit *x1_lastUnitGet(void) {
     return pLastUnit;
 }
 
 static BattleUnit *pTgtUnit;
 static BattleUnit *pTgtUnit2;
-ManWork *manWorkGet(void);
+ManWork *x1_manWorkGet(void);
 
-BattleUnit **tgtUnitAdrGet(void) {
-    switch (manWorkGet()->tgtSelect) {
+BattleUnit **x1_tgtUnitAdrGet(void) {
+    switch (x1_manWorkGet()->tgtSelect) {
     case MAN_SELECT_ETH_MENU:
     case MAN_SELECT_ETH_TARGET:
     case MAN_SELECT_ITM_MENU:
@@ -2940,49 +2940,49 @@ BattleUnit **tgtUnitAdrGet(void) {
     return &pTgtUnit;
 }
 
-BattleUnit *tgtUnitGet(void) {
-    return *tgtUnitAdrGet();
+BattleUnit *x1_tgtUnitGet(void) {
+    return *x1_tgtUnitAdrGet();
 }
 
-void tgtUnitSet(BattleUnit *unit) {
-    *tgtUnitAdrGet() = unit;
+void x1_tgtUnitSet(BattleUnit *unit) {
+    *x1_tgtUnitAdrGet() = unit;
 }
 
-ManWork *manWorkGet(void) {
+ManWork *x1_manWorkGet(void) {
     return &manWk;
 }
 
-extern int menuOpenChkBat(void);
+extern int x1_menuOpenChkBat(void);
 static int menuFlag;
 
-int menuChk(void) {
-    if (menuOpenChkBat() != 0) {
+int x1_menuChk(void) {
+    if (x1_menuOpenChkBat() != 0) {
         return 1;
     }
     return menuFlag == 1;
 }
 
-BatCtrl *batCtrlGet(void) {
+BatCtrl *x1_batCtrlGet(void) {
     return &batCtrl;
 }
 
-void scenarioPtrFuncSet(ScenarioPhaseFunc func) {
+void x1_scenarioPtrFuncSet(ScenarioPhaseFunc func) {
     scenarioPtr.nextPhase = func;
     scenarioPtr.phaseTimer = 0;
 }
 
-void scenarioBatExecPhase10(int source, ScenarioDstEntry *dest);
-extern void sndInit2(void);
-void scenarioBatInit(void) {
-    sndInit2();
+void x1_scenarioBatExecPhase10(int source, ScenarioDstEntry *dest);
+extern void x1_sndInit2(void);
+void x1_scenarioBatInit(void) {
+    x1_sndInit2();
     scenarioPtr.source = (ScenarioStep *)scenarioSrc;
     scenarioPtr.count = 0;
     scenarioPtr.index = 0;
     scenarioPtr.dest = scenarioDst;
-    scenarioPtrFuncSet(scenarioBatExecPhase10);
+    x1_scenarioPtrFuncSet(x1_scenarioBatExecPhase10);
 }
 
-int scenarioSrcSet(const ScenarioStep *source) {
+int x1_scenarioSrcSet(const ScenarioStep *source) {
     ScenarioStep *destination = scenarioPtr.source;
 
     *destination = *source;
@@ -2990,7 +2990,7 @@ int scenarioSrcSet(const ScenarioStep *source) {
 }
 
 /* Append a copy of `entry` at dest[count]; 0 once the record limit is reached. */
-int scenarioDstSet(const ScenarioDstEntry *entry) {
+int x1_scenarioDstSet(const ScenarioDstEntry *entry) {
     if (scenarioPtr.count >= SCENARIO_DST_LIMIT) {
         return 0;
     }
@@ -3000,12 +3000,12 @@ int scenarioDstSet(const ScenarioDstEntry *entry) {
 }
 
 /* Returns scenarioPtr.source as an int; scenarioBatExec passes it to the phase callback. */
-int scenarioSrcGet(int unused) {
+int x1_scenarioSrcGet(int unused) {
     return (int)scenarioPtr.source;
 }
 
 /* The destination record `offset` steps past the current index, or NULL. */
-ScenarioDstEntry *scenarioDstGet(int offset) {
+ScenarioDstEntry *x1_scenarioDstGet(int offset) {
     int index = scenarioPtr.index + offset;
 
     if (index >= SCENARIO_DST_LIMIT || index >= scenarioPtr.count) {
@@ -3015,7 +3015,7 @@ ScenarioDstEntry *scenarioDstGet(int offset) {
 }
 
 /* Advances the source index by its record's stride, clamped to count; returns 1 once clamped. */
-int scenarioBatNext(void) {
+int x1_scenarioBatNext(void) {
     int index;
 
     index = scenarioPtr.index + scenarioPtr.source->stride;
@@ -3034,79 +3034,79 @@ int scenarioBatNext(void) {
  * none, the rest use event 2 or 3 by their range class. The CalcUnitParam
  * bit tested first is CALC_UNIT_FLAG_IS_AGWS (include/ov01/calc.h).
  */
-void scenarioCam(ScenarioBatExec *exec, BattleUnit **targets) {
+void x1_scenarioCam(ScenarioBatExec *exec, BattleUnit **targets) {
     int tecKind;
     int range;
 
-    if (calcUPGet(exec->unit)->flags & CALC_UNIT_FLAG_IS_AGWS) {
+    if (x1_calcUPGet(exec->unit)->flags & CALC_UNIT_FLAG_IS_AGWS) {
         return;
     }
     if (exec->type == 3) {
         camEv.type = 0x14;
         camEv.unit = exec->unit;
         camEv.target = *targets;
-        camEv.param = dataItmGet(exec->slotOrItemId)->trgFlags;
+        camEv.param = x1_dataItmGet(exec->slotOrItemId)->trgFlags;
         if (exec->tecId != 0) {
             camEv.param |= 0x10;
         }
-        camEventExec(&camEv);
+        x1_camEventExec(&camEv);
         return;
     }
-    tecKind = dataTecGet(exec->tecId)->kind;
+    tecKind = x1_dataTecGet(exec->tecId)->kind;
     if (tecKind == 2 || tecKind == 6) {
         return;
     }
-    if (dataTecGet(exec->tecId)->flags & 0x10) {
+    if (x1_dataTecGet(exec->tecId)->flags & 0x10) {
         return;
     }
-    range = dataTecGet(exec->tecId)->flags & 0x3;
+    range = x1_dataTecGet(exec->tecId)->flags & 0x3;
     if (range == 0) {
         camEv.type = 2;
         camEv.unit = exec->unit;
         camEv.param = exec->tecId;
         camEv.target = *targets;
-        camEventExec(&camEv);
+        x1_camEventExec(&camEv);
     } else if (range == 1) {
         camEv.type = 3;
         camEv.unit = exec->unit;
         camEv.param = exec->tecId;
         camEv.target = *targets;
-        camEventExec(&camEv);
+        x1_camEventExec(&camEv);
     }
 }
 
-void scenarioBatEnd(void);
+void x1_scenarioBatEnd(void);
 
 /*
  * Run the installed scenario phase on the current destination record; 1 once
  * no record is left (scenarioBatEnd has run), 0 while records remain.
  */
-int scenarioBatExec(void) {
-    ScenarioDstEntry *dest = scenarioDstGet(0);
-    int source = scenarioSrcGet(0);
+int x1_scenarioBatExec(void) {
+    ScenarioDstEntry *dest = x1_scenarioDstGet(0);
+    int source = x1_scenarioSrcGet(0);
 
     if (dest) {
         scenarioPtr.nextPhase(source, dest);
-        if (scenarioDstGet(0)) {
+        if (x1_scenarioDstGet(0)) {
             return 0;
         }
     }
-    scenarioBatEnd();
+    x1_scenarioBatEnd();
     return 1;
 }
 
-int sefCheckLoad(void);
-int dataCdSync(void);
-void dataSndSeLoad2(int unit);
+int x1_sefCheckLoad(void);
+int x1_dataCdSync(void);
+void x1_dataSndSeLoad2(int unit);
 
-int scenarioBatDataSync(int *sourceIndex) {
-    if (sefCheckLoad() != 0) {
+int x1_scenarioBatDataSync(int *sourceIndex) {
+    if (x1_sefCheckLoad() != 0) {
         return 0;
     }
-    if (dataCdSync() > 0) {
+    if (x1_dataCdSync() > 0) {
         return 0;
     }
-    dataSndSeLoad2(*sourceIndex);
+    x1_dataSndSeLoad2(*sourceIndex);
     return 1;
 }
 
@@ -3114,10 +3114,10 @@ int scenarioBatDataSync(int *sourceIndex) {
  * The ether voice for a scenario action: 4 by default, 5 or 6 for the
  * listed techniques of characters 3, 6 and 7.
  */
-int etehrCVGet(ScenarioBatExec *exec) {
+int x1_etehrCVGet(ScenarioBatExec *exec) {
     int voice = 4;
 
-    switch (calcUPGet(exec->unit)->charaId) {
+    switch (x1_calcUPGet(exec->unit)->charaId) {
     case 3:
         if (exec->tecId >= 0x236 && exec->tecId <= 0x239) {
             voice = 5;
@@ -3139,16 +3139,16 @@ int etehrCVGet(ScenarioBatExec *exec) {
     return voice;
 }
 
-extern void EXM_SetDirectionalWind(Vector4 *direction);
-extern void EXM_SetShakePower(float power);
-extern void EXM_SetShakeTime(float time);
+extern void x1_EXM_SetDirectionalWind(Vector4 *direction);
+extern void x1_EXM_SetShakePower(float power);
+extern void x1_EXM_SetShakeTime(float time);
 
 /*
  * Blows a fixed directional wind and camera shake, then sets HAIR_WIND_BIT
  * on every other unit's actor (hairWindOff is this bit's pair; unit itself
  * is excluded).
  */
-void hairWindOn(BattleUnit *unit) {
+void x1_hairWindOn(BattleUnit *unit) {
     Vector4 direction;
     BattleUnit **table;
     BattleUnit **next;
@@ -3160,11 +3160,11 @@ void hairWindOn(BattleUnit *unit) {
     direction.y = 1.0f;
     direction.z = 0.0f;
     direction.w = 0.03f;
-    EXM_SetDirectionalWind(&direction);
-    EXM_SetShakePower(1.0f);
-    EXM_SetShakeTime(0.75f);
+    x1_EXM_SetDirectionalWind(&direction);
+    x1_EXM_SetShakePower(1.0f);
+    x1_EXM_SetShakeTime(0.75f);
 
-    count = unitTblGet(0, &table);
+    count = x1_unitTblGet(0, &table);
     if (count > 0) {
         next = table;
         remaining = count;
@@ -3172,28 +3172,28 @@ void hairWindOn(BattleUnit *unit) {
             cur = *next;
             next++;
             if (cur != 0 && cur != unit) {
-                cur->actor->moveFlags |= HAIR_WIND_BIT;
+                cur->x1_actor->moveFlags |= HAIR_WIND_BIT;
             }
             remaining--;
         } while (remaining != 0);
     }
 }
 
-extern void EXM_StopWind(void);
+extern void x1_EXM_StopWind(void);
 
 /*
  * hairWindOn's pair: stops the wind and clears HAIR_WIND_BIT on every other
  * unit's actor again (unit itself is excluded).
  */
-void hairWindOff(BattleUnit *unit) {
+void x1_hairWindOff(BattleUnit *unit) {
     BattleUnit **table;
     BattleUnit **next;
     BattleUnit *cur;
     int remaining;
     int count;
 
-    EXM_StopWind();
-    count = unitTblGet(0, &table);
+    x1_EXM_StopWind();
+    count = x1_unitTblGet(0, &table);
     if (count > 0) {
         next = table;
         remaining = count;
@@ -3201,19 +3201,19 @@ void hairWindOff(BattleUnit *unit) {
             cur = *next;
             next++;
             if (cur != 0 && cur != unit) {
-                cur->actor->moveFlags &= ~HAIR_WIND_BIT;
+                cur->x1_actor->moveFlags &= ~HAIR_WIND_BIT;
             }
             remaining--;
         } while (remaining != 0);
     }
 }
 
-void statEffOff(BattleUnit *unit);
+void x1_statEffOff(BattleUnit *unit);
 /* Defined in src/main/sef.c and src/ov01/snd.c. */
-extern void sefLoadEffect(int effect_no, int character_id);
-extern int sndSeRegChk(BattleUnit *unit, int seType);
-extern void dataSndSeLoad(BattleUnit *unit, int seId);
-void scenarioBatExecPhase20(int source, ScenarioDstEntry *dest);
+extern void x1_sefLoadEffect(int effect_no, int character_id);
+extern int x1_sndSeRegChk(BattleUnit *unit, int seType);
+extern void x1_dataSndSeLoad(BattleUnit *unit, int seId);
+void x1_scenarioBatExecPhase20(int source, ScenarioDstEntry *dest);
 
 /*
  * First phase of a scenario action. `source` is the record scenarioSrcGet
@@ -3224,40 +3224,40 @@ void scenarioBatExecPhase20(int source, ScenarioDstEntry *dest);
  * queues the action camera, loads the action's effect and its sound effect,
  * then hands over to scenarioBatExecPhase20 within the same frame.
  */
-void scenarioBatExecPhase10(int source, ScenarioDstEntry *dest) {
+void x1_scenarioBatExecPhase10(int source, ScenarioDstEntry *dest) {
     ScenarioBatExec *exec = (ScenarioBatExec *)source;
     int effectNo;
     int seType;
 
     if (scenarioPtr.phaseTimer == 0) {
-        statEffOff(exec->unit);
-        scenarioCam(exec, (BattleUnit **)dest);
+        x1_statEffOff(exec->unit);
+        x1_scenarioCam(exec, (BattleUnit **)dest);
         if (exec->type != 3) {
-            effectNo = dataTecGet(exec->tecId)->effectNo;
+            effectNo = x1_dataTecGet(exec->tecId)->effectNo;
         } else {
-            effectNo = dataItmGet(exec->slotOrItemId)->effectNo;
+            effectNo = x1_dataItmGet(exec->slotOrItemId)->effectNo;
         }
-        sefLoadEffect(effectNo, calcUPGet(exec->unit)->charaId);
-        seType = sndConvSpid(exec->unit, exec->type, exec->tecId, exec->slotOrItemId);
-        if (!sndSeRegChk(exec->unit, seType)) {
-            dataSndSeLoad(exec->unit, seType);
+        x1_sefLoadEffect(effectNo, x1_calcUPGet(exec->unit)->charaId);
+        seType = x1_sndConvSpid(exec->unit, exec->type, exec->tecId, exec->slotOrItemId);
+        if (!x1_sndSeRegChk(exec->unit, seType)) {
+            x1_dataSndSeLoad(exec->unit, seType);
         }
     }
-    scenarioPtrFuncSet(scenarioBatExecPhase20);
-    scenarioBatExecPhase20(source, dest);
+    x1_scenarioPtrFuncSet(x1_scenarioBatExecPhase20);
+    x1_scenarioBatExecPhase20(source, dest);
 }
 
-extern void unitFaceMotSet(BattleUnit *unit, int face);
-extern void dataUnitFileLoadMotSp(BattleUnit *unit, int tecId, int animGroup);
-extern void dataFileLoadWepSp(int unit, int tecId);
-extern void scenarioBatExecPhase25(int source, ScenarioDstEntry *dest);
+extern void x1_unitFaceMotSet(BattleUnit *unit, int face);
+extern void x1_dataUnitFileLoadMotSp(BattleUnit *unit, int tecId, int animGroup);
+extern void x1_dataFileLoadWepSp(int unit, int tecId);
+extern void x1_scenarioBatExecPhase25(int source, ScenarioDstEntry *dest);
 
 /*
  * Second phase of a scenario action: sets the motion, face and sound cues for
  * the action type and waits for the data load, then hands over to
  * scenarioBatExecPhase25. Type 1 is a technique, type 3 an item.
  */
-void scenarioBatExecPhase20(int source, ScenarioDstEntry *dest) {
+void x1_scenarioBatExecPhase20(int source, ScenarioDstEntry *dest) {
     ScenarioBatExec *arg0 = (ScenarioBatExec *)source;
     int *ap = (int *)dest;
     int temp_17;
@@ -3271,26 +3271,26 @@ void scenarioBatExecPhase20(int source, ScenarioDstEntry *dest) {
     if (state == 2) {
         switch (scenarioPtr.phaseTimer) {
         case 0:
-            unitMotSet(arg0->unit, 0x1F);
+            x1_unitMotSet(arg0->unit, 0x1F);
             if (!(*(int *)*(int *)((char *)arg0->unit + 0x10) & ACTOR_FLAG_ENEMY) &&
-                !(calcUPGet(arg0->unit)->flags & CALC_UNIT_FLAG_IS_AGWS)) {
-                if ((calcUPGet(arg0->unit)->charaId < 0xBB) || (calcUPGet(arg0->unit)->charaId >= 0xC3)) {
-                    decoEffCall(arg0->unit, 0);
-                    unitFaceMotSet(arg0->unit, 0x36);
-                    unitWpnMotSet(arg0->unit, dataDefWpnGet(arg0->unit), 0, 0x31);
-                    if (calcUPGet(arg0->unit)->charaId == 7) {
-                        unitWpnMotSet(arg0->unit, 1, 0, 0x31);
+                !(x1_calcUPGet(arg0->unit)->flags & CALC_UNIT_FLAG_IS_AGWS)) {
+                if ((x1_calcUPGet(arg0->unit)->charaId < 0xBB) || (x1_calcUPGet(arg0->unit)->charaId >= 0xC3)) {
+                    x1_decoEffCall(arg0->unit, 0);
+                    x1_unitFaceMotSet(arg0->unit, 0x36);
+                    x1_unitWpnMotSet(arg0->unit, x1_dataDefWpnGet(arg0->unit), 0, 0x31);
+                    if (x1_calcUPGet(arg0->unit)->charaId == 7) {
+                        x1_unitWpnMotSet(arg0->unit, 1, 0, 0x31);
                     }
-                    sndSysSePlay(0x1D);
-                    sndSeTransPlay(arg0->unit, 0x17, ((int (*)(int *, int))etehrCVGet)((int *)arg0, (int)dest));
-                    hairWindOn(arg0->unit);
+                    x1_sndSysSePlay(0x1D);
+                    x1_sndSeTransPlay(arg0->unit, 0x17, ((int (*)(int *, int))x1_etehrCVGet)((int *)arg0, (int)dest));
+                    x1_hairWindOn(arg0->unit);
                 }
             }
             scenarioPtr.phaseTimer = 1;
             /* fallthrough */
         case 1:
-            scenarioMtd(arg0, (int)ap);
-            if (((int (*)(int *, int))scenarioBatDataSync)((int *)arg0, (int)dest) != 0 &&
+            x1_scenarioMtd(arg0, (int)ap);
+            if (((int (*)(int *, int))x1_scenarioBatDataSync)((int *)arg0, (int)dest) != 0 &&
                 (*(int *)((char *)*(int *)((char *)arg0->unit + 0x14) + 0x6F0) & 0x1000)) {
                 scenarioPtr.phaseTimer = 2;
             } else {
@@ -3298,10 +3298,10 @@ void scenarioBatExecPhase20(int source, ScenarioDstEntry *dest) {
             }
             /* fallthrough */
         default:
-            unitFaceMotSet(arg0->unit, 0x35);
-            hairWindOff(arg0->unit);
-            scenarioPtrFuncSet(scenarioBatExecPhase25);
-            scenarioBatExecPhase25(source, dest);
+            x1_unitFaceMotSet(arg0->unit, 0x35);
+            x1_hairWindOff(arg0->unit);
+            x1_scenarioPtrFuncSet(x1_scenarioBatExecPhase25);
+            x1_scenarioBatExecPhase25(source, dest);
             return;
         }
     }
@@ -3309,15 +3309,15 @@ void scenarioBatExecPhase20(int source, ScenarioDstEntry *dest) {
     if (state == 3) {
         switch (scenarioPtr.phaseTimer) {
         case 0:
-            if (((int (*)(int *, int))scenarioBatDataSync)((int *)arg0, (int)dest) == 0) {
+            if (((int (*)(int *, int))x1_scenarioBatDataSync)((int *)arg0, (int)dest) == 0) {
                 return;
             }
             scenarioPtr.phaseTimer = 1;
             /* fallthrough */
         case 1:
-            sndSeTransPlay(arg0->unit, 0x17, ((int)arg0->unit ^ *ap) == 0 ? 1 : 2);
-            scenarioPtrFuncSet(scenarioBatExecPhase25);
-            scenarioBatExecPhase25(source, dest);
+            x1_sndSeTransPlay(arg0->unit, 0x17, ((int)arg0->unit ^ *ap) == 0 ? 1 : 2);
+            x1_scenarioPtrFuncSet(x1_scenarioBatExecPhase25);
+            x1_scenarioBatExecPhase25(source, dest);
             return;
         }
         return;
@@ -3326,8 +3326,8 @@ void scenarioBatExecPhase20(int source, ScenarioDstEntry *dest) {
     if (state == 1) {
         switch (scenarioPtr.phaseTimer) {
         case 0:
-            temp_17 = *(short *)((char *)dataTecGet(arg0->tecId) + 0x14);
-            temp_4_2 = *(signed char *)((char *)dataTecGet(arg0->tecId) + 0x11);
+            temp_17 = *(short *)((char *)x1_dataTecGet(arg0->tecId) + 0x14);
+            temp_4_2 = *(signed char *)((char *)x1_dataTecGet(arg0->tecId) + 0x11);
             if (temp_17 != 0) {
                 if (temp_4_2 == 2) {
                     goto case2;
@@ -3339,81 +3339,81 @@ void scenarioBatExecPhase20(int source, ScenarioDstEntry *dest) {
                     goto skip;
                 }
             case2:
-                unitMotSet(arg0->unit, 0x28);
-                decoEffCall(arg0->unit, 1);
-                sndSysSePlay(0x1E);
-                sndSeTransPlay(arg0->unit, 0x17, 8);
+                x1_unitMotSet(arg0->unit, 0x28);
+                x1_decoEffCall(arg0->unit, 1);
+                x1_sndSysSePlay(0x1E);
+                x1_sndSeTransPlay(arg0->unit, 0x17, 8);
             block_38:
-                dataUnitFileLoadMotSp(arg0->unit, (int)temp_17, 4);
-                dataFileLoadWepSp((int)arg0->unit, arg0->tecId);
+                x1_dataUnitFileLoadMotSp(arg0->unit, (int)temp_17, 4);
+                x1_dataFileLoadWepSp((int)arg0->unit, arg0->tecId);
             skip:;
             }
             scenarioPtr.phaseTimer = 1;
             /* fallthrough */
         case 1:
-            if (((int (*)(int *, int))scenarioBatDataSync)((int *)arg0, (int)dest) != 0) {
-                temp_4_2 = *(signed char *)((char *)dataTecGet(arg0->tecId) + 0x11);
+            if (((int (*)(int *, int))x1_scenarioBatDataSync)((int *)arg0, (int)dest) != 0) {
+                temp_4_2 = *(signed char *)((char *)x1_dataTecGet(arg0->tecId) + 0x11);
                 if (temp_4_2 == 2) {
                     if (!(*(int *)((char *)*(int *)((char *)arg0->unit + 0x14) + 0x6F0) & 0x1000)) {
                         return;
                     }
                 }
                 if (!(*(int *)*(int *)((char *)arg0->unit + 0x10) & ACTOR_FLAG_ENEMY) &&
-                    !(calcUPGet(arg0->unit)->flags & CALC_UNIT_FLAG_IS_AGWS)) {
-                    if ((calcUPGet(arg0->unit)->charaId < 0xBB) || (calcUPGet(arg0->unit)->charaId >= 0xC3)) {
-                        temp_2_2 = sndConvSpid(arg0->unit, arg0->type, arg0->tecId, arg0->slotOrItemId);
+                    !(x1_calcUPGet(arg0->unit)->flags & CALC_UNIT_FLAG_IS_AGWS)) {
+                    if ((x1_calcUPGet(arg0->unit)->charaId < 0xBB) || (x1_calcUPGet(arg0->unit)->charaId >= 0xC3)) {
+                        temp_2_2 = x1_sndConvSpid(arg0->unit, arg0->type, arg0->tecId, arg0->slotOrItemId);
                         var_5 = 5;
                         if (temp_2_2 != 3) {
                             var_5 = (temp_2_2 ^ 4) ? 0 : 7;
                         }
                         if (var_5 != 0) {
-                            dataSndSeLoad(arg0->unit, var_5);
+                            x1_dataSndSeLoad(arg0->unit, var_5);
                         }
                     }
                 }
-                scenarioPtrFuncSet(scenarioBatExecPhase25);
-                scenarioBatExecPhase25(source, dest);
+                x1_scenarioPtrFuncSet(x1_scenarioBatExecPhase25);
+                x1_scenarioBatExecPhase25(source, dest);
                 return;
             }
             return;
         default: return;
         }
     }
-    if (scenarioBatDataSync((int *)arg0) != 0) {
-        scenarioPtrFuncSet(scenarioBatExecPhase25);
-        scenarioBatExecPhase25(source, dest);
+    if (x1_scenarioBatDataSync((int *)arg0) != 0) {
+        x1_scenarioPtrFuncSet(x1_scenarioBatExecPhase25);
+        x1_scenarioBatExecPhase25(source, dest);
         return;
     }
     return;
 }
 
-extern void dataMapLoad(int no);
-extern int dataCdSync(void);
-extern int mapNoGet(void);
-extern void mapDispOffAll(void);
-extern void unitDispOffAll(void);
-extern void mapDispOnAll(void);
-extern void unitDispOnAll(void);
-extern void fadeIn(int a, int b);
-extern int MMv2IsPlaying(void);
-extern void MMv2Stop(void);
-extern int MMv2Play(const char *filename);
+extern void x1_dataMapLoad(int no);
+extern int x1_dataCdSync(void);
+extern int x1_mapNoGet(void);
+extern void x1_mapDispOffAll(void);
+extern void x1_unitDispOffAll(void);
+extern void x1_mapDispOnAll(void);
+extern void x1_unitDispOnAll(void);
+extern void x1_fadeIn(int a, int b);
+extern int x1_MMv2IsPlaying(void);
+extern void x1_MMv2Stop(void);
+extern int x1_MMv2Play(const char *filename);
 static int loadNum[1];
 static const char *mvFname[5];
-void scenarioBatExecPhase30(int source, ScenarioDstEntry *dest);
+void x1_scenarioBatExecPhase30(int source, ScenarioDstEntry *dest);
 
 /*
  * Scenario phase for the movie actions (types 0x38, 0x235 and 0x239): hides the
  * map and units, plays the movie, reloads the map and shows it again, then
  * hands over to scenarioBatExecPhase30. Other actions go straight there.
  */
-void scenarioBatExecPhase25(int source, ScenarioDstEntry *dest) {
+void x1_scenarioBatExecPhase25(int source, ScenarioDstEntry *dest) {
     int type = *(int *)((char *)source + 0x8);
     if (type == 0x38 || type == 0x235 || type == 0x239) {
         switch (scenarioPtr.phaseTimer) {
         case 0:
-            mapDispOffAll();
-            unitDispOffAll();
+            x1_mapDispOffAll();
+            x1_unitDispOffAll();
             scenarioPtr.phaseTimer++;
             return;
         case 1: {
@@ -3421,47 +3421,47 @@ void scenarioBatExecPhase25(int source, ScenarioDstEntry *dest) {
             if (type != 0x38) {
                 idx = (type == 0x235) ? 3 : 4;
             }
-            MMv2Play(mvFname[idx]);
+            x1_MMv2Play(mvFname[idx]);
             scenarioPtr.phaseTimer++;
             return;
         }
         case 2:
-            if (MMv2IsPlaying() == 0) {
-                MMv2Stop();
-                loadNum[0] = dataCdSync();
-                dataMapLoad(mapNoGet());
+            if (x1_MMv2IsPlaying() == 0) {
+                x1_MMv2Stop();
+                loadNum[0] = x1_dataCdSync();
+                x1_dataMapLoad(x1_mapNoGet());
                 scenarioPtr.phaseTimer++;
             }
             return;
         case 3: {
-            int cd = dataCdSync();
+            int cd = x1_dataCdSync();
             if (loadNum[0] >= cd) {
-                fadeIn(4, 0);
-                mapDispOnAll();
-                unitDispOnAll();
+                x1_fadeIn(4, 0);
+                x1_mapDispOnAll();
+                x1_unitDispOnAll();
                 scenarioPtr.phaseTimer++;
             }
         }
             return;
         case 4:
-            scenarioPtrFuncSet(scenarioBatExecPhase30);
-            scenarioBatExecPhase30(source, dest);
+            x1_scenarioPtrFuncSet(x1_scenarioBatExecPhase30);
+            x1_scenarioBatExecPhase30(source, dest);
             return;
         default: return;
         }
     }
 phase30:
-    scenarioPtrFuncSet(scenarioBatExecPhase30);
-    scenarioBatExecPhase30(source, dest);
+    x1_scenarioPtrFuncSet(x1_scenarioBatExecPhase30);
+    x1_scenarioBatExecPhase30(source, dest);
 }
 
-extern int sndConvSe(BattleUnit *unit, int type, int tecId);
-extern void dataUnitFileLoadMotSp2(BattleUnit *unit, int a, int b, int c, int d);
-extern void dataFileLoadWepSp2(BattleUnit *unit, int tecId);
-extern void unitMotSetEx(void *unit, int motion, int flags);
-extern const char battleInitMotPackMotActText[];
-extern int scenarioEffCall(ScenarioBatExec *arg0p, u8 *arg1p);
-void scenarioBatExecPhase40(int source, ScenarioDstEntry *dest);
+extern int x1_sndConvSe(BattleUnit *unit, int type, int tecId);
+extern void x1_dataUnitFileLoadMotSp2(BattleUnit *unit, int a, int b, int c, int d);
+extern void x1_dataFileLoadWepSp2(BattleUnit *unit, int tecId);
+extern void x1_unitMotSetEx(void *unit, int motion, int flags);
+extern const char x1_battleInitMotPackMotActText[];
+extern int x1_scenarioEffCall(ScenarioBatExec *arg0p, u8 *arg1p);
+void x1_scenarioBatExecPhase40(int source, ScenarioDstEntry *dest);
 
 /*
  * Third phase of a scenario action: sets the actor's motion and weapon motion
@@ -3469,7 +3469,7 @@ void scenarioBatExecPhase40(int source, ScenarioDstEntry *dest);
  * scenarioEffCall on each destination record, then hands over to
  * scenarioBatExecPhase40.
  */
-void scenarioBatExecPhase30(int source, ScenarioDstEntry *dest) {
+void x1_scenarioBatExecPhase30(int source, ScenarioDstEntry *dest) {
     ScenarioBatExec *arg0 = (ScenarioBatExec *)source;
     s16 temp_20;
     int temp_19;
@@ -3484,91 +3484,91 @@ void scenarioBatExecPhase30(int source, ScenarioDstEntry *dest) {
     u8 *temp_2_2;
 
     if (arg0->type == 2) {
-        unitMotSet(arg0->unit, 0x20);
+        x1_unitMotSet(arg0->unit, 0x20);
         (*(int *)((char *)arg0->unit->work + 0x70)) = 1;
     } else if (arg0->type == 3) {
-        unitMotSet(arg0->unit, 0x27);
-        unitWpnMotSet(arg0->unit, dataDefWpnGet(arg0->unit), 0, 0x33);
+        x1_unitMotSet(arg0->unit, 0x27);
+        x1_unitWpnMotSet(arg0->unit, x1_dataDefWpnGet(arg0->unit), 0, 0x33);
     } else if (arg0->type == 1) {
-        temp_20 = *(s16 *)((char *)dataTecGet(arg0->tecId) + 0x14);
-        temp_19 = *(signed char *)((char *)dataTecGet(arg0->tecId) + 0x11);
+        temp_20 = *(s16 *)((char *)x1_dataTecGet(arg0->tecId) + 0x14);
+        temp_19 = *(signed char *)((char *)x1_dataTecGet(arg0->tecId) + 0x11);
         if (temp_20 == 0) {
             var_18 = 1;
-            temp_16 = *(signed char *)((char *)dataTecGet(arg0->tecId) + 0xB);
-            unitMotSet(arg0->unit, (int)temp_16);
+            temp_16 = *(signed char *)((char *)x1_dataTecGet(arg0->tecId) + 0xB);
+            x1_unitMotSet(arg0->unit, (int)temp_16);
             if (arg0->tecId != 0x27) {
                 var_18 = arg0->slotOrItemId;
             }
-            unitWpnMotSet(arg0->unit, var_18, 0, temp_16 + 0x22);
+            x1_unitWpnMotSet(arg0->unit, var_18, 0, temp_16 + 0x22);
         } else {
             if (temp_19 == 2 || temp_19 == 6 || temp_19 == 5) {
                 var_18 = 2;
-                if (dataTid2WepSp(arg0->tecId) == 0) {
+                if (x1_dataTid2WepSp(arg0->tecId) == 0) {
                     var_18 = arg0->slotOrItemId;
                 }
-                dataUnitFileLoadMotSp2(arg0->unit, (int)temp_20, 4, var_18, (int)temp_19);
-                dataFileLoadWepSp2(arg0->unit, arg0->tecId);
-                var_16 = *(signed char *)((char *)dataTecGet(arg0->tecId) + 0xB);
-                unitMotSetEx(arg0->unit, (int)var_16, 4);
+                x1_dataUnitFileLoadMotSp2(arg0->unit, (int)temp_20, 4, var_18, (int)temp_19);
+                x1_dataFileLoadWepSp2(arg0->unit, arg0->tecId);
+                var_16 = *(signed char *)((char *)x1_dataTecGet(arg0->tecId) + 0xB);
+                x1_unitMotSetEx(arg0->unit, (int)var_16, 4);
                 if (temp_19 != 5) {
-                    unitWpnMotSet(arg0->unit, var_18, 1, var_16 + 2);
+                    x1_unitWpnMotSet(arg0->unit, var_18, 1, var_16 + 2);
                 } else {
-                    if (((signed char *)calcUPGet(arg0->unit))[0x5A] < 0x20) {
+                    if (((signed char *)x1_calcUPGet(arg0->unit))[0x5A] < 0x20) {
                         var_7 = 3;
                         var_18_3 = 4;
                     } else {
                         var_7 = 4;
                         var_18_3 = 3;
                     }
-                    unitWpnMotSet(arg0->unit, 0, 1, var_7);
-                    unitWpnMotSet(arg0->unit, 1, 1, var_18_3);
+                    x1_unitWpnMotSet(arg0->unit, 0, 1, var_7);
+                    x1_unitWpnMotSet(arg0->unit, 1, 1, var_18_3);
                 }
             } else {
-                var_16 = *(signed char *)((char *)dataTecGet(arg0->tecId) + 0xB);
-                unitMotSetEx(arg0->unit, (int)var_16, arg0->slotOrItemId + 1);
-                unitWpnMotSet(arg0->unit, arg0->slotOrItemId, 0, var_16 + 2);
+                var_16 = *(signed char *)((char *)x1_dataTecGet(arg0->tecId) + 0xB);
+                x1_unitMotSetEx(arg0->unit, (int)var_16, arg0->slotOrItemId + 1);
+                x1_unitWpnMotSet(arg0->unit, arg0->slotOrItemId, 0, var_16 + 2);
             }
-            printf(battleInitMotPackMotActText, temp_20, var_16, temp_19);
+            printf(x1_battleInitMotPackMotActText, temp_20, var_16, temp_19);
         }
-        if (dataMtdRead(arg0->unit, 2) == 0) {
-            spWepDispOn(arg0, dataDefWpnGet(arg0->unit));
+        if (x1_dataMtdRead(arg0->unit, 2) == 0) {
+            x1_spWepDispOn(arg0, x1_dataDefWpnGet(arg0->unit));
         }
     }
-    temp_16_2 = sndConvSpid(arg0->unit, arg0->type, arg0->tecId, arg0->slotOrItemId);
-    temp_2 = sndConvSe(arg0->unit, arg0->type, arg0->tecId);
+    temp_16_2 = x1_sndConvSpid(arg0->unit, arg0->type, arg0->tecId, arg0->slotOrItemId);
+    temp_2 = x1_sndConvSe(arg0->unit, arg0->type, arg0->tecId);
     if (temp_16_2 > 0) {
-        sndSeTransPlay(arg0->unit, temp_16_2, temp_2);
+        x1_sndSeTransPlay(arg0->unit, temp_16_2, temp_2);
     }
     for (i = 0; i < *(int *)((char *)arg0 + 0x10); i++) {
-        temp_2_2 = (u8 *)scenarioDstGet(i);
-        scenarioEffCall(arg0, temp_2_2);
+        temp_2_2 = (u8 *)x1_scenarioDstGet(i);
+        x1_scenarioEffCall(arg0, temp_2_2);
         (*(int *)((char *)temp_2_2 + 0x14)) = 0;
     }
-    scenarioPtrFuncSet(scenarioBatExecPhase40);
+    x1_scenarioPtrFuncSet(x1_scenarioBatExecPhase40);
 }
 
 #define TEC_PROC_FLOW_SPEC 0x20
 /* Actor.moveFlags bit 0x1000: set while the unit is still held in its action motion. */
 #define ACTOR_MOTION_HOLD_BIT 0x1000
 
-int scenarioSrcEndChk(ScenarioBatExec *exec, ScenarioDstEntry *dest, int done);
+int x1_scenarioSrcEndChk(ScenarioBatExec *exec, ScenarioDstEntry *dest, int done);
 /* Unprototyped on purpose: scenarioBatExecPhase40 calls this with two
  * arguments and specSyoukanProc with three, and the body reads only the
  * first (the extra argument registers are passed through unchanged). */
-void scenarioBatExecMain();
-void scenarioBatExecPhase50(int source, ScenarioDstEntry *dest);
+void x1_scenarioBatExecMain();
+void x1_scenarioBatExecPhase50(int source, ScenarioDstEntry *dest);
 /* The special-flow technique handlers: nonzero once the flow is done. */
-int flowSpecProcInit(ScenarioBatExec *exec, ScenarioDstEntry *dest);
-int flowSpecProc(ScenarioBatExec *exec, ScenarioDstEntry *dest);
+int x1_flowSpecProcInit(ScenarioBatExec *exec, ScenarioDstEntry *dest);
+int x1_flowSpecProc(ScenarioBatExec *exec, ScenarioDstEntry *dest);
 /* Defined by ov01/tu004 calc.c; takes the unit. */
-extern int calcHitMotChk(BattleUnit *unit);
+extern int x1_calcHitMotChk(BattleUnit *unit);
 /* Defined by ov01/tu005 data_unit_org_get.c. */
-extern void dataFileLoadWepSpEnd(BattleUnit *unit, int tecId);
+extern void x1_dataFileLoadWepSpEnd(BattleUnit *unit, int tecId);
 /*
  * Four-argument call: the target, the action type and the technique id are
  * passed in $5..$7; unit_cmd.c's definition reads only the unit.
  */
-extern void unitCmdAtkEnd(BattleUnit *unit, BattleUnit *target, int type, int tecId);
+extern void x1_unitCmdAtkEnd(BattleUnit *unit, BattleUnit *target, int type, int tecId);
 
 /*
  * Install the next phase handler and run it within the same frame. The
@@ -3578,7 +3578,7 @@ extern void unitCmdAtkEnd(BattleUnit *unit, BattleUnit *target, int type, int te
  */
 #define SCENARIO_PHASE_ENTER(phase)                                                                                    \
     do {                                                                                                               \
-        scenarioPtrFuncSet(phase);                                                                                     \
+        x1_scenarioPtrFuncSet(phase);                                                                                     \
         phase(source, dest);                                                                                           \
     } while (0)
 
@@ -3591,7 +3591,7 @@ extern void unitCmdAtkEnd(BattleUnit *unit, BattleUnit *target, int type, int te
  * motions are reset (5 for an AGWS, 0xFF otherwise), the attack is closed
  * on its target and scenarioBatExecPhase50 takes over.
  */
-void scenarioBatExecPhase40(int source, ScenarioDstEntry *dest) {
+void x1_scenarioBatExecPhase40(int source, ScenarioDstEntry *dest) {
     ScenarioBatExec *exec = (ScenarioBatExec *)source;
     int done;
     BattleUnit *target;
@@ -3599,31 +3599,31 @@ void scenarioBatExecPhase40(int source, ScenarioDstEntry *dest) {
     if (scenarioPtr.phaseTimer < 2) {
         if (scenarioPtr.phaseTimer >= 0) {
             done = 0;
-            scenarioMtd(exec);
-            if (exec->type == 3 || !(dataTecGet(exec->tecId)->procFlags & TEC_PROC_FLOW_SPEC)) {
-                scenarioBatExecMain(source, dest);
+            x1_scenarioMtd(exec);
+            if (exec->type == 3 || !(x1_dataTecGet(exec->tecId)->procFlags & TEC_PROC_FLOW_SPEC)) {
+                x1_scenarioBatExecMain(source, dest);
             } else if (scenarioPtr.phaseTimer == 0) {
-                if ((exec->unit->actor->moveFlags & ACTOR_MOTION_HOLD_BIT) || calcHitMotChk(exec->unit) ||
-                    sefIsHitActor(((BattleUnit *)dest->unit)->actor)) {
-                    done = flowSpecProcInit(exec, dest);
+                if ((exec->unit->x1_actor->moveFlags & ACTOR_MOTION_HOLD_BIT) || x1_calcHitMotChk(exec->unit) ||
+                    x1_sefIsHitActor(((BattleUnit *)dest->unit)->x1_actor)) {
+                    done = x1_flowSpecProcInit(exec, dest);
                     scenarioPtr.phaseTimer = 1;
                 }
             } else {
-                done = flowSpecProc(exec, dest);
+                done = x1_flowSpecProc(exec, dest);
             }
-            if (scenarioSrcEndChk(exec, dest, done)) {
+            if (x1_scenarioSrcEndChk(exec, dest, done)) {
                 if (exec->type == 1) {
-                    if (!dataMtdRead(exec->unit, 3)) {
-                        spWepDispOff(exec, dataDefWpnGet(exec->unit));
+                    if (!x1_dataMtdRead(exec->unit, 3)) {
+                        x1_spWepDispOff(exec, x1_dataDefWpnGet(exec->unit));
                     }
-                    dataFileLoadWepSpEnd(exec->unit, exec->tecId);
+                    x1_dataFileLoadWepSpEnd(exec->unit, exec->tecId);
                 }
-                if (calcUPGet(exec->unit)->flags & CALC_UNIT_FLAG_IS_AGWS) {
+                if (x1_calcUPGet(exec->unit)->flags & CALC_UNIT_FLAG_IS_AGWS) {
                     int i;
 
                     for (i = 0; i < 3; i++) {
-                        if (calcUPGet(exec->unit)->weaponId[i] != 0) {
-                            unitWpnMotSet(exec->unit, i, 0, 5);
+                        if (x1_calcUPGet(exec->unit)->weaponId[i] != 0) {
+                            x1_unitWpnMotSet(exec->unit, i, 0, 5);
                         }
                     }
                     target = dest->unit;
@@ -3633,58 +3633,58 @@ void scenarioBatExecPhase40(int source, ScenarioDstEntry *dest) {
                     int i;
 
                     for (i = 0; i < 3; i++) {
-                        if (calcUPGet(exec->unit)->weaponId[i] != 0) {
-                            unitWpnMotSet(exec->unit, i, 0, 0xFF);
+                        if (x1_calcUPGet(exec->unit)->weaponId[i] != 0) {
+                            x1_unitWpnMotSet(exec->unit, i, 0, 0xFF);
                         }
                     }
                     target = dest->unit;
                 }
-                unitCmdAtkEnd(exec->unit, target, exec->type, exec->tecId);
-                SCENARIO_PHASE_ENTER(scenarioBatExecPhase50);
+                x1_unitCmdAtkEnd(exec->unit, target, exec->type, exec->tecId);
+                SCENARIO_PHASE_ENTER(x1_scenarioBatExecPhase50);
             }
         }
     }
 }
 
 /* Defined in src/main/sef.c; nonzero once the effect has finished. */
-extern int sefIsFinishEffect(int effect_no);
-void statEffOn(BattleUnit *unit);
+extern int x1_sefIsFinishEffect(int effect_no);
+void x1_statEffOn(BattleUnit *unit);
 
 /*
  * Wait for the action's effect (the item's for an item action, else the
  * technique's) to finish, then queue camera event 1 for the acting unit,
  * re-enable its status-effect ticks and advance the scenario.
  */
-void scenarioBatExecPhase50(int source, ScenarioDstEntry *dest) {
+void x1_scenarioBatExecPhase50(int source, ScenarioDstEntry *dest) {
     ScenarioBatExec *exec = (ScenarioBatExec *)source;
     int effectNo;
 
     if (exec->type != 3) {
-        effectNo = dataTecGet(exec->tecId)->effectNo;
+        effectNo = x1_dataTecGet(exec->tecId)->effectNo;
     } else {
-        effectNo = dataItmGet(exec->slotOrItemId)->effectNo;
+        effectNo = x1_dataItmGet(exec->slotOrItemId)->effectNo;
     }
-    if (sefIsFinishEffect(effectNo)) {
+    if (x1_sefIsFinishEffect(effectNo)) {
         camEv.type = 1;
         camEv.unit = exec->unit;
         camEv.param = exec->tecId;
-        camEventExec(&camEv);
-        statEffOn(exec->unit);
-        scenarioBatNext();
+        x1_camEventExec(&camEv);
+        x1_statEffOn(exec->unit);
+        x1_scenarioBatNext();
     }
 }
 
-extern int sefIsSeSignal(int seSignal);
-extern int sndConvHitSe(BattleUnit *unit, int mode, int tecId);
-extern void sefHitEffect(void);
-extern void menuCritDispOn(int mode);
-extern int scenarioBatExecDst(int *arg0, int *arg1);
+extern int x1_sefIsSeSignal(int seSignal);
+extern int x1_sndConvHitSe(BattleUnit *unit, int mode, int tecId);
+extern void x1_sefHitEffect(void);
+extern void x1_menuCritDispOn(int mode);
+extern int x1_scenarioBatExecDst(int *arg0, int *arg1);
 
 /*
  * Applies the action's hits to each destination record: plays the hit sound,
  * runs the damage record and sets bit 0x4000 on the target's work word.
  */
-void scenarioBatExecMain(ScenarioStep *rec, int arg1, int arg2) {
+void x1_scenarioBatExecMain(ScenarioStep *rec, int arg1, int arg2) {
     int *rw = (int *)rec;
     int i;
     int flag;
@@ -3695,24 +3695,24 @@ void scenarioBatExecMain(ScenarioStep *rec, int arg1, int arg2) {
     if (rw[4] > 0) {
         do {
             flag = 0;
-            d = (int *)scenarioDstGet(i);
-            if (sefIsSeSignal(*(int *)(*d + 0x14)) != 0) {
-                sndSePlay(rec->exec.unit, sndConvSpid(rec->exec.unit, rw[1], rw[2], rw[3]),
-                          sndConvHitSe(rec->exec.unit, rw[1], rw[2]) + d[5]);
+            d = (int *)x1_scenarioDstGet(i);
+            if (x1_sefIsSeSignal(*(int *)(*d + 0x14)) != 0) {
+                x1_sndSePlay(rec->exec.unit, x1_sndConvSpid(rec->exec.unit, rw[1], rw[2], rw[3]),
+                          x1_sndConvHitSe(rec->exec.unit, rw[1], rw[2]) + d[5]);
             }
-            hit = calcHitMotChk(rec->exec.unit);
-            if (hit != 0 || sefIsHitActor((Actor *)*(int *)(*d + 0x14)) != 0) {
+            hit = x1_calcHitMotChk(rec->exec.unit);
+            if (hit != 0 || x1_sefIsHitActor((Actor *)*(int *)(*d + 0x14)) != 0) {
                 if (d[1] != 0xA || (*(int *)(*(int *)(*d + 0x10)) & 0x4000) == 0) {
-                    scenarioBatExecDst((int *)rec, d);
+                    x1_scenarioBatExecDst((int *)rec, d);
                     if (d[1] != 0xA) {
-                        sefHitEffect();
+                        x1_sefHitEffect();
                         if (hit != 0) {
-                            sndSePlay(rec->exec.unit, sndConvSpid(rec->exec.unit, rw[1], rw[2], rw[3]),
-                                      sndConvHitSe(rec->exec.unit, rw[1], rw[2]) + d[5]);
+                            x1_sndSePlay(rec->exec.unit, x1_sndConvSpid(rec->exec.unit, rw[1], rw[2], rw[3]),
+                                      x1_sndConvHitSe(rec->exec.unit, rw[1], rw[2]) + d[5]);
                         }
                         flag = 1;
                     }
-                    if (rw[1] != 3 && d[5] == *(signed char *)((char *)dataTecGet(rw[2]) + 0x10) - 1) {
+                    if (rw[1] != 3 && d[5] == *(signed char *)((char *)x1_dataTecGet(rw[2]) + 0x10) - 1) {
                         goto dmg;
                     }
                     if (rw[1] == 3 && d[5] == 0) {
@@ -3720,9 +3720,9 @@ void scenarioBatExecMain(ScenarioStep *rec, int arg1, int arg2) {
                     }
                     if (d[1] == 0xA) {
                     dmg:
-                        dmgValPut((int)rec, (BattleUnit **)d);
+                        x1_dmgValPut((int)rec, (BattleUnit **)d);
                         if ((*(unsigned long long *)rec->exec.unit->work & 0x2040) == 0x2000) {
-                            menuCritDispOn(0);
+                            x1_menuCritDispOn(0);
                         }
                     }
                     if (flag != 0) {
@@ -3739,56 +3739,56 @@ void scenarioBatExecMain(ScenarioStep *rec, int arg1, int arg2) {
 /* The stolen-item state that nusumeSet and nusumeGet share. */
 static int nusumuFlag;
 
-void nusumeSet(int value) {
+void x1_nusumeSet(int value) {
     nusumuFlag = value;
 }
 
-int nusumeGet(void) {
+int x1_nusumeGet(void) {
     return nusumuFlag;
 }
 
-extern const char battleInitFLOWSPECText[];
+extern const char x1_battleInitFLOWSPECText[];
 static unsigned int jtypeIdx;
-extern void specAnalyzeProc(BattleUnit *unit);
-extern void specEscapeProc(void);
-extern int specNusumuProc(void *exec, BattleUnit **dest);
+extern void x1_specAnalyzeProc(BattleUnit *unit);
+extern void x1_specEscapeProc(void);
+extern int x1_specNusumuProc(void *exec, BattleUnit **dest);
 
 /*
  * Starts the special-flow technique exec->tecId on the target: runs its one-time
  * effect (analysis, escape, calcBc, status resets or the nusume check). Always
  * returns 0.
  */
-int flowSpecProcInit(ScenarioBatExec *exec, ScenarioDstEntry *dest) {
+int x1_flowSpecProcInit(ScenarioBatExec *exec, ScenarioDstEntry *dest) {
     jtypeIdx = 0;
     switch (exec->tecId) {
-    case 555: specAnalyzeProc(dest->unit); break;
-    case 556: specEscapeProc(); break;
-    case 559: calcBc((BattleUnit *)dest->unit, 1); break;
+    case 555: x1_specAnalyzeProc(dest->unit); break;
+    case 556: x1_specEscapeProc(); break;
+    case 559: x1_calcBc((BattleUnit *)dest->unit, 1); break;
     case 57:
-        calcStatSet(dest->unit, 0, 0x1000, 0);
-        calcStatSet(dest->unit, 0, 0x400, 0);
-        calcStatSet(dest->unit, 0, 0x80, 0);
-        calcStatSet(dest->unit, 4, 0x800, 0);
-        calcStatSet(dest->unit, 4, 0x200, 0);
-        calcStatSet(dest->unit, 4, 0x400, 0);
+        x1_calcStatSet(dest->unit, 0, 0x1000, 0);
+        x1_calcStatSet(dest->unit, 0, 0x400, 0);
+        x1_calcStatSet(dest->unit, 0, 0x80, 0);
+        x1_calcStatSet(dest->unit, 4, 0x800, 0);
+        x1_calcStatSet(dest->unit, 4, 0x200, 0);
+        x1_calcStatSet(dest->unit, 4, 0x400, 0);
         break;
     case 90:
-        if (specNusumuProc(exec, &dest->unit)) {
-            nusumeSet(1);
+        if (x1_specNusumuProc(exec, &dest->unit)) {
+            x1_nusumeSet(1);
         } else {
-            nusumeSet(0);
+            x1_nusumeSet(0);
         }
-        sefHitEffect();
+        x1_sefHitEffect();
         break;
     case 596:
-        calcStatSet(exec->unit, 7, 2, 0);
+        x1_calcStatSet(exec->unit, 7, 2, 0);
         exec->unit->work->movePhaseTimer = 0;
         break;
     case 599:
-        calcStatSet(exec->unit, 7, 1, 0);
+        x1_calcStatSet(exec->unit, 7, 1, 0);
         exec->unit->work->movePhaseTimer = 0;
         break;
-    case 605: specNusumuProc(exec, &dest->unit); break;
+    case 605: x1_specNusumuProc(exec, &dest->unit); break;
     case 565 ... 568:
     case 580:
     case 593:
@@ -3798,36 +3798,36 @@ int flowSpecProcInit(ScenarioBatExec *exec, ScenarioDstEntry *dest) {
     case 610:
     case 612: break;
     }
-    printf(battleInitFLOWSPECText, exec->tecId);
+    printf(x1_battleInitFLOWSPECText, exec->tecId);
     return 0;
 }
 
-int specSyoukanProc(ScenarioStep *rec, int arg1, unsigned int *state, int arg3);
-int specHensinProc(void *arg0, int arg1, unsigned int *arg2);
-void specInoriProc(void);
-int specNusumuProc(void *arg0, BattleUnit **arg1);
+int x1_specSyoukanProc(ScenarioStep *rec, int arg1, unsigned int *state, int arg3);
+int x1_specHensinProc(void *arg0, int arg1, unsigned int *arg2);
+void x1_specInoriProc(void);
+int x1_specNusumuProc(void *arg0, BattleUnit **arg1);
 
 /*
  * Per-frame step of the special-flow technique exec->tecId: waits for its
  * effect, summon or battle message. Returns nonzero once the flow is done.
  */
-int flowSpecProc(ScenarioBatExec *exec, ScenarioDstEntry *dest) {
+int x1_flowSpecProc(ScenarioBatExec *exec, ScenarioDstEntry *dest) {
     int summonId;
     int done = 0;
 
     switch (exec->tecId) {
     case 555:
-        eBattleWinMain3();
-        if (dataPadRead(1) & (PAD_CIRCLE | PAD_CROSS)) {
+        x1_eBattleWinMain3();
+        if (x1_dataPadRead(1) & (PAD_CIRCLE | PAD_CROSS)) {
             done = 1;
-            eBattleWinClose3();
+            x1_eBattleWinClose3();
         }
         break;
     case 565:
-        done = sefIsFinishEffect(dataTecGet(565)->effectNo);
-        if (done == 1 && calcStatGet(dest->unit, 1, 0x100) == 0) {
-            specNusumuProc(exec, &dest->unit);
-            battleMsg((int)&msgWork);
+        done = x1_sefIsFinishEffect(x1_dataTecGet(565)->effectNo);
+        if (done == 1 && x1_calcStatGet(dest->unit, 1, 0x100) == 0) {
+            x1_specNusumuProc(exec, &dest->unit);
+            x1_battleMsg((int)&msgWork);
         }
         break;
     case 566:
@@ -3840,40 +3840,40 @@ int flowSpecProc(ScenarioBatExec *exec, ScenarioDstEntry *dest) {
         } else {
             summonId = exec->tecId == 568 ? 192 : 193;
         }
-        done = specSyoukanProc((ScenarioStep *)exec, (int)dest, &jtypeIdx, summonId);
+        done = x1_specSyoukanProc((ScenarioStep *)exec, (int)dest, &jtypeIdx, summonId);
         break;
-    case 57: done = exec->unit->actor->moveFlags & ACTOR_MOTION_HOLD_BIT; break;
-    case 556: done = exec->unit->actor->moveFlags & ACTOR_MOTION_HOLD_BIT; break;
-    case 559: done = exec->unit->actor->moveFlags & ACTOR_MOTION_HOLD_BIT; break;
-    case 576: done = specSyoukanProc((ScenarioStep *)exec, (int)dest, &jtypeIdx, 194); break;
+    case 57: done = exec->unit->x1_actor->moveFlags & ACTOR_MOTION_HOLD_BIT; break;
+    case 556: done = exec->unit->x1_actor->moveFlags & ACTOR_MOTION_HOLD_BIT; break;
+    case 559: done = exec->unit->x1_actor->moveFlags & ACTOR_MOTION_HOLD_BIT; break;
+    case 576: done = x1_specSyoukanProc((ScenarioStep *)exec, (int)dest, &jtypeIdx, 194); break;
     case 90:
-        if (sefIsFinishEffect(dataTecGet(90)->effectNo) && (exec->unit->actor->moveFlags & ACTOR_MOTION_HOLD_BIT)) {
+        if (x1_sefIsFinishEffect(x1_dataTecGet(90)->effectNo) && (exec->unit->x1_actor->moveFlags & ACTOR_MOTION_HOLD_BIT)) {
             done = 1;
-            battleMsg((int)&msgWork);
+            x1_battleMsg((int)&msgWork);
         }
         break;
     case 593:
-        done = sefIsFinishEffect(dataTecGet(593)->effectNo);
+        done = x1_sefIsFinishEffect(x1_dataTecGet(593)->effectNo);
         if (done == 1) {
-            specInoriProc();
+            x1_specInoriProc();
         }
         break;
     case 596:
-    case 599: done = specHensinProc(exec, (int)dest, &jtypeIdx); break;
-    case 601: done = specSyoukanProc((ScenarioStep *)exec, (int)dest, &jtypeIdx, 189); break;
+    case 599: done = x1_specHensinProc(exec, (int)dest, &jtypeIdx); break;
+    case 601: done = x1_specSyoukanProc((ScenarioStep *)exec, (int)dest, &jtypeIdx, 189); break;
     case 605:
-        done = sefIsFinishEffect(dataTecGet(605)->effectNo);
+        done = x1_sefIsFinishEffect(x1_dataTecGet(605)->effectNo);
         if (done == 1) {
-            battleMsg((int)&msgWork);
+            x1_battleMsg((int)&msgWork);
         }
         break;
     case 610:
     case 611:
         summonId = exec->tecId == 610 ? 187 : 188;
-        done = specSyoukanProc((ScenarioStep *)exec, (int)dest, &jtypeIdx, summonId);
+        done = x1_specSyoukanProc((ScenarioStep *)exec, (int)dest, &jtypeIdx, summonId);
         break;
     case 666:
-    case 667: done = sefIsFinishEffect(dataTecGet(exec->tecId)->effectNo); break;
+    case 667: done = x1_sefIsFinishEffect(x1_dataTecGet(exec->tecId)->effectNo); break;
     }
     return done;
 }
@@ -3882,37 +3882,37 @@ int flowSpecProc(ScenarioBatExec *exec, ScenarioDstEntry *dest) {
  * syoukanFadeOut clears and re-queues a CMD_FADEOUT command on every side-0
  * unit except the acting unit itself.
  */
-void syoukanFadeOut(BattleUnit *unit) {
+void x1_syoukanFadeOut(BattleUnit *unit) {
     BattleUnit **table;
     int count;
     int i;
 
-    count = unitTblGet(0, &table);
+    count = x1_unitTblGet(0, &table);
     for (i = 0; i < count; i++) {
         if (table[i] != 0 && table[i] != unit) {
             CmdEntry cmd;
 
             cmd.selector = CMD_FADEOUT;
-            unitCmdClear(table[i]);
-            unitCmdSet(table[i], &cmd);
+            x1_unitCmdClear(table[i]);
+            x1_unitCmdSet(table[i], &cmd);
         }
     }
 }
 
 /* syoukanFadeIn is syoukanFadeOut's counterpart with the CMD_FADEIN command. */
-void syoukanFadeIn(BattleUnit *unit) {
+void x1_syoukanFadeIn(BattleUnit *unit) {
     BattleUnit **table;
     int count;
     int i;
 
-    count = unitTblGet(0, &table);
+    count = x1_unitTblGet(0, &table);
     for (i = 0; i < count; i++) {
         if (table[i] != 0 && table[i] != unit) {
             CmdEntry cmd;
 
             cmd.selector = CMD_FADEIN;
-            unitCmdClear(table[i]);
-            unitCmdSet(table[i], &cmd);
+            x1_unitCmdClear(table[i]);
+            x1_unitCmdSet(table[i], &cmd);
         }
     }
 }
@@ -3931,52 +3931,52 @@ typedef struct Syoukan1SubArgs {
     int tecId; /* +0x08 */
 } Syoukan1SubArgs;
 
-void syoukan1Sub(Syoukan1SubArgs *args, int reserved, int replacementCharaId) {
+void x1_syoukan1Sub(Syoukan1SubArgs *args, int reserved, int replacementCharaId) {
     CmdEntry cmd;
 
-    unitCmdClear(args->unit);
+    x1_unitCmdClear(args->unit);
 
     cmd.selector = CMD_UNITCHANGE;
     cmd.argument = 8;
     cmd.extra = replacementCharaId;
-    unitCmdSet(args->unit, &cmd);
+    x1_unitCmdSet(args->unit, &cmd);
 
-    if (dataTecGet(args->tecId)->flags & 0x10) {
+    if (x1_dataTecGet(args->tecId)->flags & 0x10) {
         cmd.selector = CMD_TURNCENTER;
     } else {
         cmd.selector = CMD_TURNCHA;
     }
-    unitCmdSet(args->unit, &cmd);
+    x1_unitCmdSet(args->unit, &cmd);
 
     cmd.selector = CMD_BTST;
     cmd.argument = 0;
-    unitCmdSet(args->unit, &cmd);
+    x1_unitCmdSet(args->unit, &cmd);
 
     cmd.selector = CMD_MOT;
     cmd.argument = 7;
     cmd.extra = 0;
-    unitCmdSet(args->unit, &cmd);
+    x1_unitCmdSet(args->unit, &cmd);
 }
 
-extern int unitTelOut(BattleUnit *unit);
+extern int x1_unitTelOut(BattleUnit *unit);
 
-void syoukan2Sub(BattleUnit **unit) {
+void x1_syoukan2Sub(BattleUnit **unit) {
     CmdEntry cmd;
 
-    unitCmdClear(*unit);
+    x1_unitCmdClear(*unit);
 
     cmd.selector = CMD_UNITCHANGE;
-    cmd.argument = calcUPGet(*unit)->linkedUnit->posId;
-    cmd.extra = calcUPGet(*unit)->linkedUnit->charaId;
-    unitCmdSet(*unit, &cmd);
+    cmd.argument = x1_calcUPGet(*unit)->linkedUnit->posId;
+    cmd.extra = x1_calcUPGet(*unit)->linkedUnit->charaId;
+    x1_unitCmdSet(*unit, &cmd);
 
     cmd.selector = CMD_MOT;
     cmd.argument = 1;
     cmd.extra = 1;
-    unitCmdSet(*unit, &cmd);
+    x1_unitCmdSet(*unit, &cmd);
 
     cmd.selector = CMD_FADEIN;
-    unitCmdSet(*unit, &cmd);
+    x1_unitCmdSet(*unit, &cmd);
 }
 
 /*
@@ -3985,7 +3985,7 @@ void syoukan2Sub(BattleUnit **unit) {
  * changes it back and fades the others in. Returns 1 once the sequence is
  * finished.
  */
-int specSyoukanProc(ScenarioStep *rec, int arg1, unsigned int *state, int arg3) {
+int x1_specSyoukanProc(ScenarioStep *rec, int arg1, unsigned int *state, int arg3) {
     int ret;
     unsigned int s;
     char *p;
@@ -3994,62 +3994,62 @@ int specSyoukanProc(ScenarioStep *rec, int arg1, unsigned int *state, int arg3) 
     s = *state;
     switch (s) {
     case 0:
-        syoukanFadeOut(rec->exec.unit);
-        p = *(char **)((char *)calcUPGet(rec->exec.unit) + 0x158);
+        x1_syoukanFadeOut(rec->exec.unit);
+        p = *(char **)((char *)x1_calcUPGet(rec->exec.unit) + 0x158);
         if (p != 0) {
             *(int *)(p + 0xA8C) |= 0x100;
         }
         s++;
-        statEffOff(rec->exec.unit);
+        x1_statEffOff(rec->exec.unit);
         break;
     case 1:
-        if (unitTelOut(rec->exec.unit) != 0) {
+        if (x1_unitTelOut(rec->exec.unit) != 0) {
             s++;
         }
         break;
     case 2:
         s++;
-        syoukan1Sub((Syoukan1SubArgs *)rec, arg1, arg3);
+        x1_syoukan1Sub((Syoukan1SubArgs *)rec, arg1, arg3);
         break;
     case 3:
-        scenarioBatExecMain(rec, arg1, arg3);
+        x1_scenarioBatExecMain(rec, arg1, arg3);
         if (!(rec->exec.unit->work->flags & ACTOR_FLAG_CMD_PENDING)) {
             s++;
         }
         break;
     case 4:
         s++;
-        syoukan2Sub(&rec->exec.unit);
+        x1_syoukan2Sub(&rec->exec.unit);
         break;
     case 5:
         if (!(rec->exec.unit->work->flags & ACTOR_FLAG_CMD_PENDING)) {
             s++;
-            syoukanFadeIn(rec->exec.unit);
+            x1_syoukanFadeIn(rec->exec.unit);
         }
         break;
     case 6:
-        p = *(char **)((char *)calcUPGet(rec->exec.unit) + 0x158);
+        p = *(char **)((char *)x1_calcUPGet(rec->exec.unit) + 0x158);
         if (p != 0) {
             *(int *)(p + 0xA8C) &= ~0x100;
         }
         ret = 1;
-        statEffOn(rec->exec.unit);
+        x1_statEffOn(rec->exec.unit);
         break;
     }
     *state = s;
     return ret;
 }
 
-extern void dataLeaderCidReset(void);
-extern void mapDispOffAll(void);
-extern void unitDispOffAll(void);
-extern void mapDispOnAll(void);
-extern void unitDispOnAll(void);
-extern void fadeIn(int a, int b);
-extern void dataMapLoad(int no);
-extern int MMv2IsPlaying(void);
-extern void MMv2Stop(void);
-extern int MMv2Play(const char *filename);
+extern void x1_dataLeaderCidReset(void);
+extern void x1_mapDispOffAll(void);
+extern void x1_unitDispOffAll(void);
+extern void x1_mapDispOnAll(void);
+extern void x1_unitDispOnAll(void);
+extern void x1_fadeIn(int a, int b);
+extern void x1_dataMapLoad(int no);
+extern int x1_MMv2IsPlaying(void);
+extern void x1_MMv2Stop(void);
+extern int x1_MMv2Play(const char *filename);
 static int loadNum[1];
 static const char *mvFname[5];
 
@@ -4058,7 +4058,7 @@ static const char *mvFname[5];
  * teleports the unit out and changes it; for character 6 it also hides the map,
  * plays a movie and reloads the map. Returns 1 once the sequence is finished.
  */
-int specHensinProc(void *arg0, int arg1, unsigned int *arg2) {
+int x1_specHensinProc(void *arg0, int arg1, unsigned int *arg2) {
     int cmd[8];
     int ret;
     unsigned int s;
@@ -4071,33 +4071,33 @@ int specHensinProc(void *arg0, int arg1, unsigned int *arg2) {
         s++;
         /* fallthrough */
     case 1:
-        if (unitTelOut(*(BattleUnit **)arg0) != 0) {
+        if (x1_unitTelOut(*(BattleUnit **)arg0) != 0) {
             s++;
         }
         break;
     case 2:
-        unitCmdClear(*(BattleUnit **)arg0);
-        dataLeaderCidReset();
+        x1_unitCmdClear(*(BattleUnit **)arg0);
+        x1_dataLeaderCidReset();
         cmd[0] = CMD_UNITCHANGE;
-        if (calcUPGet(*(BattleUnit **)arg0)->posId < 0) {
-            v = -calcUPGet(*(BattleUnit **)arg0)->posId;
+        if (x1_calcUPGet(*(BattleUnit **)arg0)->posId < 0) {
+            v = -x1_calcUPGet(*(BattleUnit **)arg0)->posId;
         } else {
-            v = calcUPGet(*(BattleUnit **)arg0)->posId;
+            v = x1_calcUPGet(*(BattleUnit **)arg0)->posId;
         }
         s++;
         cmd[1] = v;
-        cmd[2] = calcUPGet(*(BattleUnit **)arg0)->charaId;
-        unitCmdSet(*(BattleUnit **)arg0, (CmdEntry *)cmd);
+        cmd[2] = x1_calcUPGet(*(BattleUnit **)arg0)->charaId;
+        x1_unitCmdSet(*(BattleUnit **)arg0, (CmdEntry *)cmd);
         cmd[0] = CMD_BTST;
         cmd[1] = 0;
-        cmdListChange(*(BattleUnit **)arg0, cmd);
+        x1_cmdListChange(*(BattleUnit **)arg0, cmd);
         break;
     case 3:
         if (!(*(int *)(*(BattleUnit **)arg0)->work & ACTOR_FLAG_CMD_PENDING)) {
-            if (calcUPGet(*(BattleUnit **)arg0)->charaId == 6) {
+            if (x1_calcUPGet(*(BattleUnit **)arg0)->charaId == 6) {
                 s++;
-                mapDispOffAll();
-                unitDispOffAll();
+                x1_mapDispOffAll();
+                x1_unitDispOffAll();
             } else {
                 ret = 1;
             }
@@ -4108,24 +4108,24 @@ int specHensinProc(void *arg0, int arg1, unsigned int *arg2) {
         {
             unsigned int x = *(unsigned int *)((char *)arg0 + 0x8);
             unsigned int idx = x != 0x254;
-            MMv2Play(mvFname[idx]);
+            x1_MMv2Play(mvFname[idx]);
         }
         break;
     case 5:
-        if (MMv2IsPlaying() == 0) {
+        if (x1_MMv2IsPlaying() == 0) {
             s++;
-            MMv2Stop();
-            loadNum[0] = dataCdSync();
-            dataMapLoad(mapNoGet());
+            x1_MMv2Stop();
+            loadNum[0] = x1_dataCdSync();
+            x1_dataMapLoad(x1_mapNoGet());
         }
         break;
     case 6:
-        v = dataCdSync();
+        v = x1_dataCdSync();
         if (loadNum[0] >= v) {
-            fadeIn(4, 0);
+            x1_fadeIn(4, 0);
             s++;
-            mapDispOnAll();
-            unitDispOnAll();
+            x1_mapDispOnAll();
+            x1_unitDispOnAll();
         }
         break;
     case 7: ret = 1; break;
@@ -4152,27 +4152,27 @@ typedef struct SpecAnalyzeWin {
     unsigned short rare_item; /* item group << 8 | item id */
 } SpecAnalyzeWin;
 
-extern void UmnDataBaseAnalisisSet(int charaId);
-extern const char **dataEnemyNameGet(int index);
-extern void eBattleWinOpen3(SpecAnalyzeWin *win);
+extern void x1_UmnDataBaseAnalisisSet(int charaId);
+extern const char **x1_dataEnemyNameGet(int index);
+extern void x1_eBattleWinOpen3(SpecAnalyzeWin *win);
 
 /*
  * Records the unit in the monster database and opens the analysis window with
  * its name and data-record fields.
  */
-void specAnalyzeProc(BattleUnit *arg0) {
+void x1_specAnalyzeProc(BattleUnit *arg0) {
     SpecAnalyzeWin w;
     unsigned char *temp;
 
-    temp = dataGainGet(calcUPGet(arg0)->charaId);
-    UmnDataBaseAnalisisSet(calcUPGet(arg0)->charaId);
+    temp = x1_dataGainGet(x1_calcUPGet(arg0)->charaId);
+    x1_UmnDataBaseAnalisisSet(x1_calcUPGet(arg0)->charaId);
     w.x = 0x10;
     w.y = 0x6C;
     w.style = 0xFFFFFD;
-    w.name = *dataEnemyNameGet(calcUPGet(arg0)->charaId);
-    w.current_hp = calcUPGet(arg0)->currentHp;
-    w.max_hp = ((unsigned short *)calcUPGet(arg0))[0];
-    w.weakness_flags = calcUPGet(arg0)->conditions;
+    w.name = *x1_dataEnemyNameGet(x1_calcUPGet(arg0)->charaId);
+    w.current_hp = x1_calcUPGet(arg0)->currentHp;
+    w.max_hp = ((unsigned short *)x1_calcUPGet(arg0))[0];
+    w.weakness_flags = x1_calcUPGet(arg0)->conditions;
     w.tech_points = temp[0x6];
     w.ether_points = temp[0x7];
     w.skill_points = temp[0x8];
@@ -4180,10 +4180,10 @@ void specAnalyzeProc(BattleUnit *arg0) {
     w.experience = *(int *)temp;
     w.item = temp[0x10] + (temp[0xD] << 8);
     w.rare_item = temp[0x11] + (temp[0xE] << 8);
-    eBattleWinOpen3(&w);
+    x1_eBattleWinOpen3(&w);
 }
 
-void specEscapeProc(void) {
+void x1_specEscapeProc(void) {
     escapeFlag = 1;
 }
 
@@ -4197,9 +4197,9 @@ typedef struct InoriEnt {
     int *tab;
 } InoriEnt;
 
-extern const char battleInitInoriItemText[];
-extern const char battleInitAquiredText[];
-extern const char battleInitJpText2[];
+extern const char x1_battleInitInoriItemText[];
+extern const char x1_battleInitAquiredText[];
+extern const char x1_battleInitJpText2[];
 extern char *strcat(char *dst, const char *src);
 static InoriEnt inoriTbl[4];
 
@@ -4207,25 +4207,25 @@ static InoriEnt inoriTbl[4];
  * Picks a random item from the inori table, shows the acquired-item message and
  * adds the item to the item box.
  */
-void specInoriProc(void) {
+void x1_specInoriProc(void) {
     int roll;
     int item;
     int i;
 
-    roll = rnd(0x63);
+    roll = x1_rnd(0x63);
     item = 0;
     for (i = 0; i < 4; i++) {
         if (roll < inoriTbl[i].thr) {
-            item = inoriTbl[i].tab[rnd(inoriTbl[i].cnt - 1)];
+            item = inoriTbl[i].tab[x1_rnd(inoriTbl[i].cnt - 1)];
             break;
         }
     }
-    printf(battleInitInoriItemText, item);
-    *(InoriAq *)msgWork.text = *(InoriAq *)battleInitAquiredText;
-    strcat(msgWork.text, *dataItmNameGet(item));
-    strcat(msgWork.text, battleInitJpText2);
-    battleMsg((int)&msgWork);
-    dataBoxInc(0, item);
+    printf(x1_battleInitInoriItemText, item);
+    *(InoriAq *)msgWork.text = *(InoriAq *)x1_battleInitAquiredText;
+    strcat(msgWork.text, *x1_dataItmNameGet(item));
+    strcat(msgWork.text, x1_battleInitJpText2);
+    x1_battleMsg((int)&msgWork);
+    x1_dataBoxInc(0, item);
 }
 
 typedef struct {
@@ -4234,50 +4234,50 @@ typedef struct {
 typedef struct {
     signed char s[25];
 } NusumuNone;
-extern int itemGrpChk(int group, int item);
-extern const char *itemNameGet(int group, int index);
+extern int x1_itemGrpChk(int group, int item);
+extern const char *x1_itemNameGet(int group, int index);
 
 /*
  * Steal attempt by a unit: picks one of its two stealable items, subject to a
  * random roll, shows the result message and adds a stolen item to the item box.
  * Returns 1 when an item was stolen, 0 otherwise.
  */
-int specNusumuProc(void *arg0, BattleUnit **arg1) {
+int x1_specNusumuProc(void *arg0, BattleUnit **arg1) {
     unsigned char *temp;
     int check;
     unsigned char grp;
     unsigned char id;
     const char *name;
 
-    temp = dataGainGet(calcUPGet(*arg1)->charaId);
+    temp = x1_dataGainGet(x1_calcUPGet(*arg1)->charaId);
     check = 1;
     if (*(int *)((char *)arg0 + 0x8) != 0x5A) {
-        check = rnd(0x64) >= 0x33;
+        check = x1_rnd(0x64) >= 0x33;
     }
-    if (check != 0 && temp[0x11] != 0 && calcStatGet(*arg1, 7, 8) == 0) {
+    if (check != 0 && temp[0x11] != 0 && x1_calcStatGet(*arg1, 7, 8) == 0) {
         grp = temp[0xE];
         id = temp[0x11];
-        calcStatSet(*arg1, 7, 8, 0);
-    } else if (temp[0x10] != 0 && calcStatGet(*arg1, 7, 0x10) == 0) {
+        x1_calcStatSet(*arg1, 7, 8, 0);
+    } else if (temp[0x10] != 0 && x1_calcStatGet(*arg1, 7, 0x10) == 0) {
         grp = temp[0xD];
         id = temp[0x10];
-        calcStatSet(*arg1, 7, 0x10, 0);
+        x1_calcStatSet(*arg1, 7, 0x10, 0);
     } else {
         grp = 0;
         id = 0;
     }
-    if (itemGrpChk(grp, id) == 0) {
+    if (x1_itemGrpChk(grp, id) == 0) {
         grp = 0;
         id = 0;
     }
     printf("** Nusumu grp=%d item=%d\n", grp, id);
     if (id != 0) {
-        name = itemNameGet(grp, id);
+        name = x1_itemNameGet(grp, id);
         if (name != 0) {
             *(NusumuStole *)msgWork.text = *(NusumuStole *)"Stole ";
             strcat((char *)msgWork.text, name);
-            strcat((char *)msgWork.text, battleInitJpText2);
-            dataBoxInc(grp, id);
+            strcat((char *)msgWork.text, x1_battleInitJpText2);
+            x1_dataBoxInc(grp, id);
             return 1;
         }
         return (int)name;
@@ -4290,31 +4290,31 @@ int specNusumuProc(void *arg0, BattleUnit **arg1) {
  * Returns the name of an item in a group: 0 items, 1 weapons, 2 the dataBltNameGet
  * table, 3 accessories; 0 for other groups.
  */
-const char *itemNameGet(int group, int index) {
+const char *x1_itemNameGet(int group, int index) {
     const char *name;
 
     name = 0;
     switch (group) {
-    case 0: name = *dataItmNameGet(index); break;
-    case 1: name = *dataWepNameGet(index); break;
-    case 2: name = *dataBltNameGet(index); break;
-    case 3: name = *dataAccNameGet(index); break;
+    case 0: name = *x1_dataItmNameGet(index); break;
+    case 1: name = *x1_dataWepNameGet(index); break;
+    case 2: name = *x1_dataBltNameGet(index); break;
+    case 3: name = *x1_dataAccNameGet(index); break;
     default: printf("itemNameGet: err=%d %d\n", group, index); break;
     }
     return name;
 }
 
-void battleMsg(int msgId) {
-    battleMsgPut(0x10, 0x15C, msgId, 0x1E);
+void x1_battleMsg(int msgId) {
+    x1_battleMsgPut(0x10, 0x15C, msgId, 0x1E);
 }
 
-extern const char battleInitScenarioBatExecDstErrText[];
+extern const char x1_battleInitScenarioBatExecDstErrText[];
 
 /*
  * Queues the command for one destination record's type on its unit: damage,
  * guard, evade, recovery, wake or status. Returns 1, or 0 for an unknown type.
  */
-int scenarioBatExecDst(int *arg0, int *arg1) {
+int x1_scenarioBatExecDst(int *arg0, int *arg1) {
     CmdEntry cmd;
     int self;
     int type;
@@ -4348,10 +4348,10 @@ int scenarioBatExecDst(int *arg0, int *arg1) {
             cmd.argument = 0;
         }
         break;
-    default: printf(battleInitScenarioBatExecDstErrText, type); return 0;
+    default: printf(x1_battleInitScenarioBatExecDstErrText, type); return 0;
     }
-    unitCmdClear((BattleUnit *)arg1[0]);
-    unitCmdSet((BattleUnit *)arg1[0], &cmd);
+    x1_unitCmdClear((BattleUnit *)arg1[0]);
+    x1_unitCmdSet((BattleUnit *)arg1[0], &cmd);
     return 1;
 }
 
@@ -4361,22 +4361,22 @@ typedef struct DecoEffEntry {
     int subId[2];
 } DecoEffEntry;
 static DecoEffEntry decoEff[8];
-void decoEffCallSub(BattleUnit *unit, int subId);
+void x1_decoEffCallSub(BattleUnit *unit, int subId);
 
 /*
  * Starts the decoration effect of the given type on a unit. Types 0x64 to 0x68
  * select a fixed effect (0x64 by size class); other types look the effect up by
  * the unit's character id in decoEff.
  */
-void decoEffCall(BattleUnit *unit, int type) {
+void x1_decoEffCall(BattleUnit *unit, int type) {
     short charaId;
     int subId;
     int i;
 
     subId = 0;
-    charaId = calcUPGet(unit)->charaId;
+    charaId = x1_calcUPGet(unit)->charaId;
     if (type == 0x64) {
-        switch (calcUPGet(unit)->sizeClass) {
+        switch (x1_calcUPGet(unit)->sizeClass) {
         case 0:
         case 1: subId = 0xA3D; break;
         case 2: subId = 0xA3E; break;
@@ -4402,7 +4402,7 @@ void decoEffCall(BattleUnit *unit, int type) {
         }
     }
     if (subId != 0) {
-        decoEffCallSub((BattleUnit *)unit, subId);
+        x1_decoEffCallSub((BattleUnit *)unit, subId);
     }
 }
 
@@ -4417,14 +4417,14 @@ void decoEffCall(BattleUnit *unit, int type) {
  */
 #define CALC_PARAM_CHARA_ID_OFF 0x38
 
-extern void sefCreateEffect(int *params);
+extern void x1_sefCreateEffect(int *params);
 
 /*
  * The local effect-request block sefCreateEffect reads. Only the fields
  * decoEffCallSub stores are named.
  */
 typedef struct DecoEffParams {
-    Actor *actor; /* +0x00 */
+    Actor *x1_actor; /* +0x00 */
     unsigned char unmodeled_04[0xC - 0x4];
     short moveVariant; /* +0x0C */
     unsigned char unmodeled_0e[0x10 - 0xE];
@@ -4436,21 +4436,21 @@ typedef struct DecoEffParams {
     unsigned char unmodeled_1c[0x24 - 0x1C];
 } DecoEffParams;
 
-void decoEffCallSub(BattleUnit *unit, int subId) {
+void x1_decoEffCallSub(BattleUnit *unit, int subId) {
     DecoEffParams params;
     unsigned short charaId;
 
     memset(&params, 0, sizeof(params));
-    params.actor = unit->actor;
-    params.moveVariant = (signed char)((signed char *)calcUPGet(unit))[CALC_PARAM_DECO_EFF_OFF];
-    charaId = *(unsigned short *)((unsigned char *)calcUPGet(unit) + CALC_PARAM_CHARA_ID_OFF);
+    params.x1_actor = unit->x1_actor;
+    params.moveVariant = (signed char)((signed char *)x1_calcUPGet(unit))[CALC_PARAM_DECO_EFF_OFF];
+    charaId = *(unsigned short *)((unsigned char *)x1_calcUPGet(unit) + CALC_PARAM_CHARA_ID_OFF);
     params.subId = (short)subId;
     params.charaId = charaId;
-    params.flags = (short)calcUPGet(unit)->flags;
-    sefCreateEffect((int *)&params);
+    params.flags = (short)x1_calcUPGet(unit)->flags;
+    x1_sefCreateEffect((int *)&params);
 }
 
-extern int calcAtrChg(BattleUnit *unit, int attribute);
+extern int x1_calcAtrChg(BattleUnit *unit, int attribute);
 typedef struct ScnEffArg {
     BattleUnit *unit; /* +0x00 */
     int kind;         /* +0x04: 3 = item, otherwise technique */
@@ -4484,7 +4484,7 @@ typedef struct ScnEffParams {
  * and creates it; kind 5 techniques also create a second effect with the second
  * weapon.
  */
-int scenarioEffCall(ScenarioBatExec *arg0p, u8 *arg1p) {
+int x1_scenarioEffCall(ScenarioBatExec *arg0p, u8 *arg1p) {
     ScnEffArg *arg0 = (ScnEffArg *)arg0p;
     ScnEffTgt *arg1 = (ScnEffTgt *)arg1p;
     Actor *new_var;
@@ -4495,22 +4495,22 @@ int scenarioEffCall(ScenarioBatExec *arg0p, u8 *arg1p) {
     signed char cat;
     if (arg0->kind == 3) {
         cat = 0;
-        spid = ((short *)dataItmGet(arg0->slot))[8];
+        spid = ((short *)x1_dataItmGet(arg0->slot))[8];
         p.weapon = 0;
         p.atr = 0;
     } else {
         short *tec;
-        tec = (short *)dataTecGet(arg0->tec);
+        tec = (short *)x1_dataTecGet(arg0->tec);
         spid = tec[11];
-        tec = (short *)dataTecGet(arg0->tec);
+        tec = (short *)x1_dataTecGet(arg0->tec);
         do {
         } while (0);
-        p.atr = calcAtrChg(arg0->unit, *((unsigned short *)(tec + 9)));
-        cat = ((signed char *)dataTecGet(arg0->tec))[0x11];
+        p.atr = x1_calcAtrChg(arg0->unit, *((unsigned short *)(tec + 9)));
+        cat = ((signed char *)x1_dataTecGet(arg0->tec))[0x11];
         if (arg0->slot >= 0) {
             idx = 0;
             if (cat != 5) {
-                if (0 != dataTid2WepSp(arg0->tec)) {
+                if (0 != x1_dataTid2WepSp(arg0->tec)) {
                     idx = 2;
                 } else {
                     idx = arg0->slot;
@@ -4521,35 +4521,35 @@ int scenarioEffCall(ScenarioBatExec *arg0p, u8 *arg1p) {
             p.weapon = 0;
         }
     }
-    new_var = arg0->unit->actor;
-    p.actor1 = arg1->unit->actor;
+    new_var = arg0->unit->x1_actor;
+    p.actor1 = arg1->unit->x1_actor;
     p.actor0 = new_var;
-    p.var0c = calcUPGet(arg0->unit)->sizeClass;
-    p.var0e = calcUPGet(arg1->unit)->sizeClass;
-    p.cid0 = *((unsigned short *)(((char *)calcUPGet(arg0->unit)) + 0x38));
-    p.cid1 = *((unsigned short *)(((char *)calcUPGet(arg1->unit)) + 0x38));
+    p.var0c = x1_calcUPGet(arg0->unit)->sizeClass;
+    p.var0e = x1_calcUPGet(arg1->unit)->sizeClass;
+    p.cid0 = *((unsigned short *)(((char *)x1_calcUPGet(arg0->unit)) + 0x38));
+    p.cid1 = *((unsigned short *)(((char *)x1_calcUPGet(arg1->unit)) + 0x38));
     p.slot16 = arg1->slot;
     p.spid = spid;
-    p.flags1 = calcUPGet(arg1->unit)->flags;
+    p.flags1 = x1_calcUPGet(arg1->unit)->flags;
     p.cfev = 0;
     {
-        int upi = (int)calcUPGet(arg0->unit);
+        int upi = (int)x1_calcUPGet(arg0->unit);
         idx = arg0->slot;
         idx += upi;
         p.var20 = (signed char)*(unsigned char *)(idx + 0x5A);
     }
-    p.cfev = cfEventGet();
-    if (calcStatGet(arg1->unit, 1, 0x100) != 0) {
+    p.cfev = x1_cfEventGet();
+    if (x1_calcStatGet(arg1->unit, 1, 0x100) != 0) {
         p.stat = 1;
     } else {
         p.stat = 0;
     }
-    sefCreateEffect((int *)(&p));
+    x1_sefCreateEffect((int *)(&p));
     if (cat == 5) {
         p.weapon = arg0->unit->weapon[1];
-        p.var20 = ((signed char *)calcUPGet(arg0->unit))[0x5B];
+        p.var20 = ((signed char *)x1_calcUPGet(arg0->unit))[0x5B];
         p.spid = spid + 100;
-        sefCreateEffect((int *)(&p));
+        x1_sefCreateEffect((int *)(&p));
     }
 }
 
@@ -4557,30 +4557,30 @@ int scenarioEffCall(ScenarioBatExec *arg0p, u8 *arg1p) {
  * Applies the motion, weapon, hand and hair-wind changes that dataMtdRead
  * reports for the unit (triggers 2 to 9).
  */
-void scenarioMtd(ScenarioBatExec *exec) {
-    if (dataMtdRead(exec->unit, 2) == 1) {
-        spWepDispOn(exec, dataDefWpnGet(exec->unit));
+void x1_scenarioMtd(ScenarioBatExec *exec) {
+    if (x1_dataMtdRead(exec->unit, 2) == 1) {
+        x1_spWepDispOn(exec, x1_dataDefWpnGet(exec->unit));
     }
-    if (dataMtdRead(exec->unit, 3) == 1) {
-        spWepDispOff(exec, dataDefWpnGet(exec->unit));
+    if (x1_dataMtdRead(exec->unit, 3) == 1) {
+        x1_spWepDispOff(exec, x1_dataDefWpnGet(exec->unit));
     }
-    if (dataMtdRead(exec->unit, 4) == 1) {
-        ACT_setHand(exec->unit->actor, 0);
+    if (x1_dataMtdRead(exec->unit, 4) == 1) {
+        x1_ACT_setHand(exec->unit->x1_actor, 0);
     }
-    if (dataMtdRead(exec->unit, 5) == 1) {
-        ACT_setHand(exec->unit->actor, 1);
+    if (x1_dataMtdRead(exec->unit, 5) == 1) {
+        x1_ACT_setHand(exec->unit->x1_actor, 1);
     }
-    if (dataMtdRead(exec->unit, 6) == 1) {
-        spWepDispOn(exec, 1);
+    if (x1_dataMtdRead(exec->unit, 6) == 1) {
+        x1_spWepDispOn(exec, 1);
     }
-    if (dataMtdRead(exec->unit, 7) == 1) {
-        spWepDispOff(exec, 1);
+    if (x1_dataMtdRead(exec->unit, 7) == 1) {
+        x1_spWepDispOff(exec, 1);
     }
-    if (dataMtdRead(exec->unit, 8) == 1) {
-        hairWindOn(exec->unit);
+    if (x1_dataMtdRead(exec->unit, 8) == 1) {
+        x1_hairWindOn(exec->unit);
     }
-    if (dataMtdRead(exec->unit, 9) == 1) {
-        hairWindOff(exec->unit);
+    if (x1_dataMtdRead(exec->unit, 9) == 1) {
+        x1_hairWindOff(exec->unit);
     }
 }
 
@@ -4590,25 +4590,25 @@ void scenarioMtd(ScenarioBatExec *exec) {
  * and 0xB are compared as the original does; what each id is, is not
  * established here.
  */
-void spWepDispOn(ScenarioBatExec *exec, int weapon) {
+void x1_spWepDispOn(ScenarioBatExec *exec, int weapon) {
     int tecKind;
     struct WepSpEntry *wepSp;
     int weaponId;
     Actor *weaponActor;
 
     if (exec->type == 1) {
-        tecKind = dataTecGet(exec->tecId)->kind;
+        tecKind = x1_dataTecGet(exec->tecId)->kind;
     } else {
-        spWepDispOnSub(exec->unit, weapon, 0);
+        x1_spWepDispOnSub(exec->unit, weapon, 0);
         return;
     }
 
     if (tecKind == 6) {
-        spWepDispOnSub(exec->unit, exec->slotOrItemId, 1);
+        x1_spWepDispOnSub(exec->unit, exec->slotOrItemId, 1);
     } else {
-        wepSp = dataTid2WepSp(exec->tecId);
+        wepSp = x1_dataTid2WepSp(exec->tecId);
         if (wepSp != 0) {
-            weaponId = calcUPGet(exec->unit)->weaponId[2];
+            weaponId = x1_calcUPGet(exec->unit)->weaponId[2];
             if ((unsigned int)(weaponId - 0xD) >= 4) {
                 weaponActor = exec->unit->weapon[weapon & 3];
                 if (weaponActor != 0) {
@@ -4616,13 +4616,13 @@ void spWepDispOn(ScenarioBatExec *exec, int weapon) {
                     weaponActor->flags |= WEAPON_HIDDEN_BIT;
                 }
             } else {
-                ACT_setArms(exec->unit->weapon[2], exec->unit->actor, 0x108, 0);
+                x1_ACT_setArms(exec->unit->weapon[2], exec->unit->x1_actor, 0x108, 0);
             }
-            spWepDispOnSub(exec->unit, 2, 0);
+            x1_spWepDispOnSub(exec->unit, 2, 0);
         } else if (exec->tecId == 8 || exec->tecId == 0xB) {
-            weaponId = calcUPGet(exec->unit)->weaponId[exec->slotOrItemId];
+            weaponId = x1_calcUPGet(exec->unit)->weaponId[exec->slotOrItemId];
             if (weaponId == 0xC) {
-                spWepDispOnSub(exec->unit, exec->slotOrItemId, 0);
+                x1_spWepDispOnSub(exec->unit, exec->slotOrItemId, 0);
             }
         }
     }
@@ -4632,56 +4632,56 @@ void spWepDispOn(ScenarioBatExec *exec, int weapon) {
  * spWepDispOn's worker: with fade clear the weapon actor in slot `slot & 3`
  * is revealed at once, otherwise transWepIn fades it in.
  */
-void spWepDispOnSub(BattleUnit *unit, int slot, int fade) {
+void x1_spWepDispOnSub(BattleUnit *unit, int slot, int fade) {
     if (fade == 0) {
         unit->weapon[slot & 3]->flags &= ~WEAPON_HIDDEN_BIT;
         return;
     }
-    transWepIn(unit, slot);
+    x1_transWepIn(unit, slot);
 }
 
-void spWepDispOffSub(BattleUnit *unit, int slot, int fade);
+void x1_spWepDispOffSub(BattleUnit *unit, int slot, int fade);
 
 /*
  * spWepDispOn's counterpart at the end of an action: hide the weapon the
  * action showed again (fading for kind-6 techniques and for slot-2 weapons
  * 0x11 and 0xB), or put a special weapon's actor back.
  */
-void spWepDispOff(ScenarioBatExec *exec, int weapon) {
+void x1_spWepDispOff(ScenarioBatExec *exec, int weapon) {
     int tecKind;
     struct WepSpEntry *wepSp;
     int weaponId;
     Actor *weaponActor;
 
     if (exec->type == 1) {
-        tecKind = dataTecGet(exec->tecId)->kind;
+        tecKind = x1_dataTecGet(exec->tecId)->kind;
     } else {
-        spWepDispOffSub(exec->unit, weapon, 0);
+        x1_spWepDispOffSub(exec->unit, weapon, 0);
         return;
     }
 
-    weaponId = calcUPGet(exec->unit)->weaponId[2];
+    weaponId = x1_calcUPGet(exec->unit)->weaponId[2];
     if (tecKind == 6) {
-        spWepDispOffSub(exec->unit, exec->slotOrItemId, 1);
+        x1_spWepDispOffSub(exec->unit, exec->slotOrItemId, 1);
     } else if (weaponId == 0x11 || weaponId == 0xB) {
-        spWepDispOffSub(exec->unit, 2, 1);
+        x1_spWepDispOffSub(exec->unit, 2, 1);
     } else {
-        wepSp = dataTid2WepSp(exec->tecId);
+        wepSp = x1_dataTid2WepSp(exec->tecId);
         if (wepSp != 0) {
-            weaponId = calcUPGet(exec->unit)->weaponId[2];
+            weaponId = x1_calcUPGet(exec->unit)->weaponId[2];
             if ((unsigned int)(weaponId - 0xD) >= 4) {
                 weaponActor = exec->unit->weapon[weapon & 3];
                 if (weaponActor != 0 && weaponId != 0x11) {
                     weaponActor->flags &= ~WEAPON_HIDDEN_BIT;
                 }
             } else {
-                ACT_setHand(exec->unit->actor, 0);
+                x1_ACT_setHand(exec->unit->x1_actor, 0);
             }
-            spWepDispOffSub(exec->unit, 2, 0);
+            x1_spWepDispOffSub(exec->unit, 2, 0);
         } else if (exec->tecId == 8 || exec->tecId == 0xB) {
-            weaponId = calcUPGet(exec->unit)->weaponId[exec->slotOrItemId];
+            weaponId = x1_calcUPGet(exec->unit)->weaponId[exec->slotOrItemId];
             if (weaponId == 0xC) {
-                spWepDispOffSub(exec->unit, exec->slotOrItemId, 0);
+                x1_spWepDispOffSub(exec->unit, exec->slotOrItemId, 0);
             }
         }
     }
@@ -4691,63 +4691,63 @@ void spWepDispOff(ScenarioBatExec *exec, int weapon) {
  * spWepDispOff's worker: with fade clear the weapon actor in slot
  * `slot & 3` is hidden at once, otherwise transWepOut fades it out.
  */
-void spWepDispOffSub(BattleUnit *unit, int slot, int fade) {
+void x1_spWepDispOffSub(BattleUnit *unit, int slot, int fade) {
     if (fade == 0) {
         unit->weapon[slot & 3]->flags |= WEAPON_HIDDEN_BIT;
         return;
     }
-    transWepOut(unit, slot);
+    x1_transWepOut(unit, slot);
 }
 
-void transWepIn(BattleUnit *unit, int slot) {
+void x1_transWepIn(BattleUnit *unit, int slot) {
     Actor *weapon;
 
     weapon = unit->weapon[slot & 3];
     if (weapon != 0) {
         weapon->flags &= ~WEAPON_HIDDEN_BIT;
-        weapon->draw = transWepInDraw;
+        weapon->draw = x1_transWepInDraw;
         weapon->transparency = 0.0f;
     }
 }
 
-extern void unitActdraw(void);
+extern void x1_unitActdraw(void);
 
-void transWepInDraw(Actor *actor) {
+void x1_transWepInDraw(Actor *x1_actor) {
     float transparency;
 
-    unitActdraw();
-    transparency = actor->transparency + 0.1f;
-    actor->transparency = transparency;
+    x1_unitActdraw();
+    transparency = x1_actor->transparency + 0.1f;
+    x1_actor->transparency = transparency;
     if (transparency >= 1.0f) {
-        actor->transparency = 1.0f;
-        actor->draw = 0;
+        x1_actor->transparency = 1.0f;
+        x1_actor->draw = 0;
     }
 }
 
-void transWepOut(BattleUnit *unit, int slot) {
+void x1_transWepOut(BattleUnit *unit, int slot) {
     Actor *weapon;
 
     weapon = unit->weapon[slot & 3];
     if (weapon != 0) {
-        weapon->draw = transWepOutDraw;
+        weapon->draw = x1_transWepOutDraw;
         weapon->transparency = 1.0f;
     }
 }
 
-void transWepOutDraw(Actor *actor) {
+void x1_transWepOutDraw(Actor *x1_actor) {
     float transparency;
 
-    unitActdraw();
-    transparency = actor->transparency - 0.1f;
-    actor->transparency = transparency;
+    x1_unitActdraw();
+    transparency = x1_actor->transparency - 0.1f;
+    x1_actor->transparency = transparency;
     if (transparency <= 0.0f) {
-        actor->transparency = 0.0f;
-        actor->draw = 0;
-        actor->flags |= WEAPON_HIDDEN_BIT;
+        x1_actor->transparency = 0.0f;
+        x1_actor->draw = 0;
+        x1_actor->flags |= WEAPON_HIDDEN_BIT;
     }
 }
 
-extern void unitMotStandSet(BattleUnit *unit);
+extern void x1_unitMotStandSet(BattleUnit *unit);
 
 /*
  * Reports whether a scenario action has finished. Special-flow techniques
@@ -4755,42 +4755,42 @@ extern void unitMotStandSet(BattleUnit *unit);
  * (type 3) also returns its unit to standing motion while held. Others wait
  * for the motion hold.
  */
-int scenarioSrcEndChk(ScenarioBatExec *exec, ScenarioDstEntry *dest, int done) {
+int x1_scenarioSrcEndChk(ScenarioBatExec *exec, ScenarioDstEntry *dest, int done) {
     int effectNo;
     unsigned int held;
 
-    if (exec->type != 3 && (dataTecGet(exec->tecId)->procFlags & TEC_PROC_FLOW_SPEC)) {
+    if (exec->type != 3 && (x1_dataTecGet(exec->tecId)->procFlags & TEC_PROC_FLOW_SPEC)) {
         return done;
     }
     if (exec->type == 2 || exec->type == 3) {
         if (exec->type != 3) {
-            effectNo = dataTecGet(exec->tecId)->effectNo;
+            effectNo = x1_dataTecGet(exec->tecId)->effectNo;
         } else {
-            effectNo = dataItmGet(exec->slotOrItemId)->effectNo;
-            if (exec->unit->actor->moveFlags & ACTOR_MOTION_HOLD_BIT) {
-                unitMotStandSet(exec->unit);
+            effectNo = x1_dataItmGet(exec->slotOrItemId)->effectNo;
+            if (exec->unit->x1_actor->moveFlags & ACTOR_MOTION_HOLD_BIT) {
+                x1_unitMotStandSet(exec->unit);
             }
         }
-        return sefIsFinishEffect(effectNo) != 0;
+        return x1_sefIsFinishEffect(effectNo) != 0;
     }
-    held = exec->unit->actor->moveFlags & ACTOR_MOTION_HOLD_BIT;
+    held = exec->unit->x1_actor->moveFlags & ACTOR_MOTION_HOLD_BIT;
     return held != 0;
 }
 
-extern int calcIdol2Chk(BattleUnit *unit);
-extern int calcHpDmg(void *attacker, BattleUnit *target, int dmgType, int power);
-extern int calcWct(BattleUnit *unit);
-extern void calcStatResetAll(BattleUnit *unit);
-extern void calcStatResetCha(BattleUnit *unit);
-extern void thinkUnitDmgExec(BattleUnit *unit, BattleUnit *src);
-extern const char battleInitDmgSAFEText[];
+extern int x1_calcIdol2Chk(BattleUnit *unit);
+extern int x1_calcHpDmg(void *attacker, BattleUnit *target, int dmgType, int power);
+extern int x1_calcWct(BattleUnit *unit);
+extern void x1_calcStatResetAll(BattleUnit *unit);
+extern void x1_calcStatResetCha(BattleUnit *unit);
+extern void x1_thinkUnitDmgExec(BattleUnit *unit, BattleUnit *src);
+extern const char x1_battleInitDmgSAFEText[];
 
 /*
  * Applies the result of a finished scenario action to each target in the
  * destination list: damage or item use, stat changes and resets, and
  * counter attacks.
  */
-void scenarioBatEnd(void) {
+void x1_scenarioBatEnd(void) {
     int *src;
     ScenarioDstEntry *dst;
     int i;
@@ -4805,53 +4805,53 @@ void scenarioBatEnd(void) {
     int wct;
 
     scenarioPtr.index = 0;
-    if (scenarioDstGet(0) != 0) {
+    if (x1_scenarioDstGet(0) != 0) {
         i = 0;
-        src = (int *)scenarioSrcGet(0);
+        src = (int *)x1_scenarioSrcGet(0);
         if (src[4] > 0) {
             do {
-                dst = scenarioDstGet(i);
+                dst = x1_scenarioDstGet(i);
                 unit = dst->unit;
                 unit->work->flags &= ~0x4000;
-                idolBefore = calcIdol2Chk(unit);
+                idolBefore = x1_calcIdol2Chk(unit);
                 unitB = dst->unit;
                 if (unitB == 0 || (unitB->work->flags & ACTOR_FLAG_DEAD)) {
                     idolBefore = 0;
                 }
                 if (src[1] == 3) {
-                    dmg = calcUseItem((BattleUnit *)src[0], unitB, src[3]);
+                    dmg = x1_calcUseItem((BattleUnit *)src[0], unitB, src[3]);
                 } else {
-                    dmg = calcHpDmg((void *)src[0], unitB, dst->word0c, dst->word08);
+                    dmg = x1_calcHpDmg((void *)src[0], unitB, dst->word0c, dst->word08);
                 }
                 if (src[2] == 0x24C) {
-                    up = calcUPGet(dst->unit);
-                    up2 = calcUPGet(dst->unit);
-                    wct = calcWct(dst->unit);
+                    up = x1_calcUPGet(dst->unit);
+                    up2 = x1_calcUPGet(dst->unit);
+                    wct = x1_calcWct(dst->unit);
                     up2->waitCount = wct;
                     up->waitCountBase = (short)wct;
-                    calcUPGet(dst->unit)->turnBias = 0;
+                    x1_calcUPGet(dst->unit)->turnBias = 0;
                 }
                 if (src[2] == 0x24D) {
-                    calcStatResetAll(dst->unit);
+                    x1_calcStatResetAll(dst->unit);
                 }
-                if (calcStatGet(dst->unit, 2, 1) != 0 && dmg == 0) {
-                    calcHp(dst->unit, 1);
-                    calcStatReset(dst->unit, 2, 1, 0);
-                    printf(battleInitDmgSAFEText);
+                if (x1_calcStatGet(dst->unit, 2, 1) != 0 && dmg == 0) {
+                    x1_calcHp(dst->unit, 1);
+                    x1_calcStatReset(dst->unit, 2, 1, 0);
+                    printf(x1_battleInitDmgSAFEText);
                 }
                 stat = dst->word18;
                 if (stat != 8) {
-                    calcStatSet(dst->unit, stat, dst->word1c, 0);
+                    x1_calcStatSet(dst->unit, stat, dst->word1c, 0);
                 }
                 stat = dst->word20;
                 if (stat == 8) {
                     if (dst->word24 != 0) {
-                        calcStatResetCha(dst->unit);
+                        x1_calcStatResetCha(dst->unit);
                     }
                 } else {
-                    calcStatReset(dst->unit, stat, dst->word24, 0);
+                    x1_calcStatReset(dst->unit, stat, dst->word24, 0);
                 }
-                idolAfter = calcIdol2Chk(dst->unit);
+                idolAfter = x1_calcIdol2Chk(dst->unit);
                 if (idolBefore == 0) {
                     if (idolAfter == 0) {
                     } else {
@@ -4859,13 +4859,13 @@ void scenarioBatEnd(void) {
                     }
                 } else if (idolAfter == 0) {
                 block_30:
-                    unitMotStandSet(dst->unit);
+                    x1_unitMotStandSet(dst->unit);
                 }
                 if (dst->unit->work->flags & 0x20) {
-                    thinkUnitDmgExec(dst->unit, (BattleUnit *)src);
+                    x1_thinkUnitDmgExec(dst->unit, (BattleUnit *)src);
                 }
                 if (dmg != 0 && src[1] == 1) {
-                    counterProc(src, (BattleUnit **)dst);
+                    x1_counterProc(src, (BattleUnit **)dst);
                 }
                 i++;
             } while (i < src[4]);
@@ -4873,64 +4873,64 @@ void scenarioBatEnd(void) {
     }
 }
 
-extern int calcCounter(BattleUnit *unit, int tecId);
-extern int unitNoGet(BattleUnit *unit);
-extern const char battleInitCounterText[];
+extern int x1_calcCounter(BattleUnit *unit, int tecId);
+extern int x1_unitNoGet(BattleUnit *unit);
+extern const char x1_battleInitCounterText[];
 
 /*
  * Runs the counter check of the target *arg1 against the technique arg0[2]
  * of the attacker arg0[0]. Returns 0 when the technique's flag byte has 0x80
  * clear, otherwise 1; pCounterUnit is set to the attacker on a hit.
  */
-int counterProc(int *arg0, BattleUnit **arg1) {
+int x1_counterProc(int *arg0, BattleUnit **arg1) {
     BattleUnit *unit;
     int hit;
 
     hit = 0;
     unit = *arg1;
-    if (!(*(unsigned char *)dataTecGet(arg0[2]) & 0x80)) {
+    if (!(*(unsigned char *)x1_dataTecGet(arg0[2]) & 0x80)) {
         return 0;
     }
     if (!(*(int *)unit->work & ACTOR_FLAG_ENEMY)) {
-        if (calcCounter(unit, arg0[2]) != 0) {
-            if (calcStatGet(unit, 7, 0x800) != 0 && calcBoostChk(unit, 0) != 0) {
+        if (x1_calcCounter(unit, arg0[2]) != 0) {
+            if (x1_calcStatGet(unit, 7, 0x800) != 0 && x1_calcBoostChk(unit, 0) != 0) {
                 goto boost;
             }
-            calcBp(unit, 0x19);
+            x1_calcBp(unit, 0x19);
             hit = 1;
         }
-    } else if (calcCounter(unit, arg0[2]) != 0 && calcBoostChk(unit, 0) != 0) {
+    } else if (x1_calcCounter(unit, arg0[2]) != 0 && x1_calcBoostChk(unit, 0) != 0) {
     boost:
-        calcBoost(unit, 0);
+        x1_calcBoost(unit, 0);
         hit = 1;
     }
     if (hit == 1) {
         pCounterUnit = (BattleUnit *)arg0[0];
-        printf(battleInitCounterText, unitNoGet(unit));
+        printf(x1_battleInitCounterText, x1_unitNoGet(unit));
     } else {
         pCounterUnit = 0;
     }
     return 1;
 }
 
-void *objDmgNumCreate(void *target, int value, int flags);
-extern const char battleInitJpText3[];
-extern const char battleInitCRITText[];
-extern const char battleInitDEFText[];
-extern const char battleInitSTATText[];
-extern const char battleInitWAKEText[];
-extern const char battleInitMISSText[];
-extern const char battleInitHPDMGText[];
-extern const char battleInitHPRECText[];
-extern const char battleInitEPDMGText[];
-extern const char battleInitEPRECText[];
-extern const char battleInitSTATSETText[];
-extern const char battleInitSTATRECText[];
-extern const char battleInitHPDRAINText[];
-extern const char battleInitHPDRAIN2Text[];
-extern const char battleInitEPDRAINText[];
-extern const char battleInitEPDRAIN2Text[];
-extern const char battleInitDmgTypeErrText[];
+void *x1_objDmgNumCreate(void *target, int value, int flags);
+extern const char x1_battleInitJpText3[];
+extern const char x1_battleInitCRITText[];
+extern const char x1_battleInitDEFText[];
+extern const char x1_battleInitSTATText[];
+extern const char x1_battleInitWAKEText[];
+extern const char x1_battleInitMISSText[];
+extern const char x1_battleInitHPDMGText[];
+extern const char x1_battleInitHPRECText[];
+extern const char x1_battleInitEPDMGText[];
+extern const char x1_battleInitEPRECText[];
+extern const char x1_battleInitSTATSETText[];
+extern const char x1_battleInitSTATRECText[];
+extern const char x1_battleInitHPDRAINText[];
+extern const char x1_battleInitHPDRAIN2Text[];
+extern const char x1_battleInitEPDRAINText[];
+extern const char x1_battleInitEPDRAIN2Text[];
+extern const char x1_battleInitDmgTypeErrText[];
 
 /*
  * Creates the damage-number objects for one hit and prints its result text.
@@ -4938,7 +4938,7 @@ extern const char battleInitDmgTypeErrText[];
  * some result types; arg1 holds the target at +0x0, the value at +0x8 and the
  * flags word at +0xC (low byte: result kind).
  */
-int dmgValPut(int arg0, BattleUnit **arg1) {
+int x1_dmgValPut(int arg0, BattleUnit **arg1) {
     int *d = (int *)arg1;
     int flags;
     int value;
@@ -4951,7 +4951,7 @@ int dmgValPut(int arg0, BattleUnit **arg1) {
     value = d[2];
     if (type != 0xB) {
         bits = (flags >> 8) & 0xFF;
-        objDmgNumCreate(first, value, flags);
+        x1_objDmgNumCreate(first, value, flags);
         if ((unsigned)(type - 7) < 2U) {
             dst = 2;
         } else {
@@ -4961,32 +4961,32 @@ int dmgValPut(int arg0, BattleUnit **arg1) {
             }
         }
         if (dst != 0xB) {
-            objDmgNumCreate(*(void **)arg0, value, dst);
+            x1_objDmgNumCreate(*(void **)arg0, value, dst);
         }
-        printf(battleInitJpText3);
+        printf(x1_battleInitJpText3);
         if (bits & 1) {
-            printf(battleInitCRITText);
+            printf(x1_battleInitCRITText);
         } else if (bits & 2) {
-            printf(battleInitDEFText);
+            printf(x1_battleInitDEFText);
         } else if (bits & 4) {
-            printf(battleInitSTATText);
+            printf(x1_battleInitSTATText);
         } else if (bits & 8) {
-            printf(battleInitWAKEText);
+            printf(x1_battleInitWAKEText);
         }
         /* Result text for the kind byte at +0xC. */
         switch (*(unsigned char *)((char *)arg1 + 0xC)) {
-        case 0: printf(battleInitMISSText); break;
-        case 1: printf(battleInitHPDMGText, value); break;
-        case 2: printf(battleInitHPRECText, value); break;
-        case 3: printf(battleInitEPDMGText, value); break;
-        case 4: printf(battleInitEPRECText, value); break;
-        case 5: printf(battleInitSTATSETText); break;
-        case 6: printf(battleInitSTATRECText); break;
-        case 7: printf(battleInitHPDRAINText, value); break;
-        case 8: printf(battleInitHPDRAIN2Text, value); break;
-        case 9: printf(battleInitEPDRAINText, value); break;
-        case 10: printf(battleInitEPDRAIN2Text, value); break;
-        default: printf(battleInitDmgTypeErrText); break;
+        case 0: printf(x1_battleInitMISSText); break;
+        case 1: printf(x1_battleInitHPDMGText, value); break;
+        case 2: printf(x1_battleInitHPRECText, value); break;
+        case 3: printf(x1_battleInitEPDMGText, value); break;
+        case 4: printf(x1_battleInitEPRECText, value); break;
+        case 5: printf(x1_battleInitSTATSETText); break;
+        case 6: printf(x1_battleInitSTATRECText); break;
+        case 7: printf(x1_battleInitHPDRAINText, value); break;
+        case 8: printf(x1_battleInitHPDRAIN2Text, value); break;
+        case 9: printf(x1_battleInitEPDRAINText, value); break;
+        case 10: printf(x1_battleInitEPDRAIN2Text, value); break;
+        default: printf(x1_battleInitDmgTypeErrText); break;
         }
     }
 }
@@ -5000,26 +5000,26 @@ typedef struct MonsGain {
 } MonsGain;
 static MonsGain monsGain;
 
-MonsGain *monsGainPtrGet(void) {
+MonsGain *x1_monsGainPtrGet(void) {
     return &monsGain;
 }
 
-void monsGainInit(void) {
+void x1_monsGainInit(void) {
     memset(&monsGain, 0, sizeof(MonsGain));
 }
 
-extern int calcSkill(BattleUnit *unit, int a, int b);
-extern const char battleInitPOINTUpEventTimerBXText[];
-extern int menuTimeGet(void);
-extern int menuTimeXGet(void);
-extern int itemGrpChk(int group, int item);
+extern int x1_calcSkill(BattleUnit *unit, int a, int b);
+extern const char x1_battleInitPOINTUpEventTimerBXText[];
+extern int x1_menuTimeGet(void);
+extern int x1_menuTimeXGet(void);
+extern int x1_itemGrpChk(int group, int item);
 
 /*
  * Adds one monster's gain values to monsGain. On a random roll it also
  * records the won item group and id in the list counted at +0x54. Does nothing
  * when the unit's +0x150 pointer is null.
  */
-void monsGainSet(BattleUnit *unit) {
+void x1_monsGainSet(BattleUnit *unit) {
     BattleUnit *arg0 = unit;
     CalcUnitParam *up;
     unsigned char *rec;
@@ -5036,29 +5036,29 @@ void monsGainSet(BattleUnit *unit) {
     int *cp;
     unsigned char *g;
     unsigned char *ar;
-    up = calcUPGet(arg0);
+    up = x1_calcUPGet(arg0);
     mg = (char *)up;
     p150 = *((void **)(mg + 0x150));
     if (p150 != 0) {
         grp = 0;
         mg = (unsigned char *)(&monsGain);
-        rec = (unsigned char *)dataGainGet(up->charaId);
+        rec = (unsigned char *)x1_dataGainGet(up->charaId);
         id = 0;
         *((int *)(mg + 0x10)) = (*((int *)(mg + 0x10))) + (*((unsigned short *)(rec + 4)));
         *((int *)(mg + 0x0)) = (*((int *)(mg + 0x0))) + (*((int *)rec));
-        if (menuTimeGet() == 3) {
-            x = menuTimeXGet();
+        if (x1_menuTimeGet() == 3) {
+            x = x1_menuTimeXGet();
             *((int *)(mg + 0x4)) = (*((int *)(mg + 0x4))) + (rec[6] * x);
             *((int *)(mg + 0x8)) = (*((int *)(mg + 0x8))) + (rec[7] * x);
             t4 = (*((int *)(mg + 0xC))) + (rec[8] * x);
             *((int *)(mg + 0xC)) = t4;
-            printf(battleInitPOINTUpEventTimerBXText, x, *((int *)(mg + 0x4)), *((int *)(mg + 0x8)), t4);
+            printf(x1_battleInitPOINTUpEventTimerBXText, x, *((int *)(mg + 0x4)), *((int *)(mg + 0x8)), t4);
         } else {
             *((int *)(mg + 0x4)) = (*((int *)(mg + 0x4))) + rec[6];
             *((int *)(mg + 0x8)) = (*((int *)(mg + 0x8))) + rec[7];
             *((int *)(mg + 0xC)) = (*((int *)(mg + 0xC))) + rec[8];
         }
-        var_16 = rec[0xB], sk_val = calcSkill(p150, 0x1000, 0x8000);
+        var_16 = rec[0xB], sk_val = x1_calcSkill(p150, 0x1000, 0x8000);
         var_3 = var_16 < 0x65;
         if (sk_val > 0) {
             var_16 += (var_16 * sk_val) / 100;
@@ -5067,14 +5067,14 @@ void monsGainSet(BattleUnit *unit) {
         if ((var_16 < 0x65) == 0) {
             var_16 = 0x64;
         }
-        if ((rnd(0x64) < var_16) && (calcStatGet((BattleUnit *)arg0, 7, 8) == 0)) {
+        if ((x1_rnd(0x64) < var_16) && (x1_calcStatGet((BattleUnit *)arg0, 7, 8) == 0)) {
             grp = rec[0xE];
             id = rec[0x11];
-        } else if ((rnd(0x64) < rec[0xA]) && (calcStatGet((BattleUnit *)arg0, 7, 0x10) == 0)) {
+        } else if ((x1_rnd(0x64) < rec[0xA]) && (x1_calcStatGet((BattleUnit *)arg0, 7, 0x10) == 0)) {
             grp = rec[0xD];
             id = rec[0x10];
         }
-        if ((id != 0) && (itemGrpChk(grp, id) != 0)) {
+        if ((id != 0) && (x1_itemGrpChk(grp, id) != 0)) {
             g = (unsigned char *)(&monsGain);
             ar = g + 4;
             *((int *)((ar + ((*((int *)(g + 0x54))) * 4)) + 0x10)) = grp;
@@ -5086,7 +5086,7 @@ void monsGainSet(BattleUnit *unit) {
     }
 }
 
-int itemGrpChk(int group, int item) {
+int x1_itemGrpChk(int group, int item) {
     switch (group) {
     case 0:
         if (item < 73)
@@ -5109,10 +5109,10 @@ int itemGrpChk(int group, int item) {
     return 1;
 }
 
-extern int calcStatIdx2Bit(int statIdx);
+extern int x1_calcStatIdx2Bit(int statIdx);
 /* Defined by src/main/sef.c. */
-extern SchedulerState *sefCreateEffect2(SefEffectRequest *request);
-extern void sefDeleteEffect2(SchedulerState *scheduler);
+extern SchedulerState *x1_sefCreateEffect2(SefEffectRequest *request);
+extern void x1_sefDeleteEffect2(SchedulerState *scheduler);
 
 /*
  * The status-effect table statEffProc walks. effTbl[category][statIdx] is
@@ -5130,7 +5130,7 @@ static int effId[7];
  * Reads BattleUnit.actor as a 32-bit word, so the pointer is loaded as an int.
  */
 static __inline__ Actor *unitStatActorGet(BattleUnit *unit) {
-    return (Actor *)*(u32 *)&unit->actor;
+    return (Actor *)*(u32 *)&unit->x1_actor;
 }
 
 /*
@@ -5138,7 +5138,7 @@ static __inline__ Actor *unitStatActorGet(BattleUnit *unit) {
  * unit and removes it once none is: slot 0 also switches the face motion
  * (0x37 on, 0x35 off), slot 3 stops the actor's motion while shown.
  */
-void statEffProc(BattleUnit *unit) {
+void x1_statEffProc(BattleUnit *unit) {
     SefEffectRequest request;
     int counts[STAT_EFF_SLOT_COUNT];
     int category;
@@ -5149,32 +5149,32 @@ void statEffProc(BattleUnit *unit) {
     memset(&request, 0, sizeof(request));
     for (category = 0; category < 8; category++) {
         for (statIdx = 0; statIdx < 15; statIdx++) {
-            if (calcStatGet(unit, category, calcStatIdx2Bit(statIdx)) != 0 && effTbl[category][statIdx] != -1) {
+            if (x1_calcStatGet(unit, category, x1_calcStatIdx2Bit(statIdx)) != 0 && effTbl[category][statIdx] != -1) {
                 counts[effTbl[category][statIdx]]++;
             }
         }
     }
     request.target = unitStatActorGet(unit);
-    request.character_id_copy = calcUPGet(unit)->charaId;
-    request.size_copy = calcUPGet(unit)->sizeClass;
+    request.character_id_copy = x1_calcUPGet(unit)->charaId;
+    request.size_copy = x1_calcUPGet(unit)->sizeClass;
     for (i = 0; i < STAT_EFF_SLOT_COUNT; i++) {
         if (counts[i] != 0) {
-            if (calcUPGet(unit)->statEffUnits[i] == 0) {
+            if (x1_calcUPGet(unit)->statEffUnits[i] == 0) {
                 request.effect_no = effId[i];
-                calcUPGet(unit)->statEffUnits[i] = (struct UnitWork *)sefCreateEffect2(&request);
+                x1_calcUPGet(unit)->statEffUnits[i] = (struct UnitWork *)x1_sefCreateEffect2(&request);
                 if (i == 0) {
-                    unitFaceMotSet(unit, 0x37);
+                    x1_unitFaceMotSet(unit, 0x37);
                 }
                 if (i == 3) {
                     unitStatActorGet(unit)->moveFlags |= ACTOR_MOTION_STOPPED_BIT;
                     unitStatActorGet(unit)->moveStepRate = 0.0f;
                 }
             }
-        } else if (calcUPGet(unit)->statEffUnits[i] != 0) {
-            sefDeleteEffect2((SchedulerState *)calcUPGet(unit)->statEffUnits[i]);
-            calcUPGet(unit)->statEffUnits[i] = 0;
+        } else if (x1_calcUPGet(unit)->statEffUnits[i] != 0) {
+            x1_sefDeleteEffect2((SchedulerState *)x1_calcUPGet(unit)->statEffUnits[i]);
+            x1_calcUPGet(unit)->statEffUnits[i] = 0;
             if (i == 0) {
-                unitFaceMotSet(unit, 0x35);
+                x1_unitFaceMotSet(unit, 0x35);
             }
             if (i == 3) {
                 unitStatActorGet(unit)->moveFlags &= ~ACTOR_MOTION_STOPPED_BIT;
@@ -5197,27 +5197,27 @@ void statEffProc(BattleUnit *unit) {
  * unit's eight UnitWork entries at CalcUnitParam +0x15C. Each pass calls
  * calcUPGet twice, once to test the slot and once to use it.
  */
-void statEffOn(BattleUnit *unit) {
+void x1_statEffOn(BattleUnit *unit) {
     int offset;
     int i;
 
     offset = UNIT_WORK_TABLE_BASE_OFF;
     for (i = UNIT_WORK_TABLE_COUNT - 1; i >= 0; i--) {
-        if (*(UnitWork **)((char *)calcUPGet(unit) + offset + UNIT_WORK_PTR_OFF) != 0) {
-            (*(UnitWork **)((char *)calcUPGet(unit) + offset + UNIT_WORK_PTR_OFF))->flags &= ~UNIT_WORK_STATUS_BLOCKED;
+        if (*(UnitWork **)((char *)x1_calcUPGet(unit) + offset + UNIT_WORK_PTR_OFF) != 0) {
+            (*(UnitWork **)((char *)x1_calcUPGet(unit) + offset + UNIT_WORK_PTR_OFF))->flags &= ~UNIT_WORK_STATUS_BLOCKED;
         }
         offset += 4;
     }
 }
 
-void statEffOff(BattleUnit *unit) {
+void x1_statEffOff(BattleUnit *unit) {
     int offset;
     int i;
 
     offset = UNIT_WORK_TABLE_BASE_OFF;
     for (i = UNIT_WORK_TABLE_COUNT - 1; i >= 0; i--) {
-        if (*(UnitWork **)((char *)calcUPGet(unit) + offset + UNIT_WORK_PTR_OFF) != 0) {
-            (*(UnitWork **)((char *)calcUPGet(unit) + offset + UNIT_WORK_PTR_OFF))->flags |= UNIT_WORK_STATUS_BLOCKED;
+        if (*(UnitWork **)((char *)x1_calcUPGet(unit) + offset + UNIT_WORK_PTR_OFF) != 0) {
+            (*(UnitWork **)((char *)x1_calcUPGet(unit) + offset + UNIT_WORK_PTR_OFF))->flags |= UNIT_WORK_STATUS_BLOCKED;
         }
         offset += 4;
     }
@@ -5227,12 +5227,12 @@ void statEffOff(BattleUnit *unit) {
  * objEntry2 and objStdInit are defined in ov01/tu001 obj.c. They are declared
  * here because that TU's private header cannot be included.
  */
-extern ObjectTask *objEntry2(void *argument, void (*callback)(ObjectTask *task));
-extern void objStdInit(ObjectTask *task);
+extern ObjectTask *x1_objEntry2(void *argument, void (*callback)(ObjectTask *task));
+extern void x1_objStdInit(ObjectTask *task);
 
 /* The enemy cursor's own task callbacks, both defined further down in this TU. */
-void objCur(CursorObject *cursor);
-void objCurDraw(CursorObject *cursor);
+void x1_objCur(CursorObject *x1_cursor);
+void x1_objCurDraw(CursorObject *x1_cursor);
 
 /* curCmdSet selectors: 1 moves the cursor to a position, 2 to a unit; 3 is
  * accepted by objCur alongside 2. */
@@ -5252,14 +5252,14 @@ void objCurDraw(CursorObject *cursor);
  * here.
  */
 
-ObjectTask *objEnCurCreate(float x, float y, float z) {
+ObjectTask *x1_objEnCurCreate(float x, float y, float z) {
     ObjectTask *task;
     CursorCommandState *state;
     Vector4 *position;
 
-    task = objEntry2(objCur, (void (*)(ObjectTask *))objCurDraw);
+    task = x1_objEntry2(x1_objCur, (void (*)(ObjectTask *))x1_objCurDraw);
     state = task->work;
-    objStdInit(task);
+    x1_objStdInit(task);
     position = &state->transform.fields.position;
     position->x = x;
     position->y = y;
@@ -5275,20 +5275,20 @@ ObjectTask *objEnCurCreate(float x, float y, float z) {
  * objRemove is defined in ov01/tu001 obj.c. It is declared here because that
  * TU's private header cannot be included.
  */
-extern void objRemove(ObjectTask *task);
-void objCurRemove(void) {
+extern void x1_objRemove(ObjectTask *task);
+void x1_objCurRemove(void) {
     if (pTaskEnCur != 0) {
-        objRemove(pTaskEnCur);
+        x1_objRemove(pTaskEnCur);
         pTaskEnCur = 0;
     }
 }
 
 /* Defined in src/ov01/obj.c. */
-extern void *objCmdPtrGet(ObjectTask *task);
-extern void objHatoVec(ObjectTask *task, int steps);
-extern int objStdMove(ObjectTask *task);
+extern void *x1_objCmdPtrGet(ObjectTask *task);
+extern void x1_objHatoVec(ObjectTask *task, int steps);
+extern int x1_objStdMove(ObjectTask *task);
 /* Defined in src/main/sef.c. */
-extern void sefGetNullPosition(Vector4 *position, void *actor, int part, int flag);
+extern void x1_sefGetNullPosition(Vector4 *position, void *x1_actor, int part, int flag);
 
 /*
  * The cursor task's per-frame step: run the queued command. A position
@@ -5296,9 +5296,9 @@ extern void sefGetNullPosition(Vector4 *position, void *actor, int part, int fla
  * snaps it to the unit's null position unless the cursor is hidden.
  * Either way the queued flag is cleared once the command is done.
  */
-void objCur(CursorObject *cursor) {
-    CursorCommandState *state = cursor->state;
-    CursorCommand *cmd = objCmdPtrGet((ObjectTask *)cursor);
+void x1_objCur(CursorObject *x1_cursor) {
+    CursorCommandState *state = x1_cursor->state;
+    CursorCommand *cmd = x1_objCmdPtrGet((ObjectTask *)x1_cursor);
     Vector4 *position = &state->transform.fields.position;
     BattleUnit *unit;
     unsigned int flags;
@@ -5309,14 +5309,14 @@ void objCur(CursorObject *cursor) {
         unit = (BattleUnit *)cmd->argument;
         flags = state->flags;
         if (!(flags & CURSOR_STATE_FLAG_HIDDEN)) {
-            sefGetNullPosition(position, unit->actor, 0, 0);
+            x1_sefGetNullPosition(position, unit->x1_actor, 0, 0);
             flags = state->flags;
         }
         state->flags = flags & ~CURSOR_STATE_FLAG_QUEUED;
         break;
     case CURSOR_CMD_POSITION:
-        objHatoVec((ObjectTask *)cursor, 2);
-        if (objStdMove((ObjectTask *)cursor)) {
+        x1_objHatoVec((ObjectTask *)x1_cursor, 2);
+        if (x1_objStdMove((ObjectTask *)x1_cursor)) {
             state->flags &= ~CURSOR_STATE_FLAG_QUEUED;
             cmd->selector = 0;
         }
@@ -5324,28 +5324,28 @@ void objCur(CursorObject *cursor) {
     }
 }
 
-extern void objDispPlCur(void);
-extern void objDispEnCur(CursorObject *cursor);
+extern void x1_objDispPlCur(void);
+extern void x1_objDispEnCur(CursorObject *x1_cursor);
 
 /*
  * Draws the cursor. Returns without drawing when the hidden bit (0x4) is set;
  * otherwise calls objDispEnCur for the enemy side (bit 0x40) or objDispPlCur
  * for the player side.
  */
-void objCurDraw(CursorObject *cursor) {
+void x1_objCurDraw(CursorObject *x1_cursor) {
     CursorCommandState *state;
     unsigned int flags;
 
-    state = cursor->state;
+    state = x1_cursor->state;
     flags = state->flags;
     if (flags & CURSOR_STATE_FLAG_HIDDEN) {
         return;
     }
     if (!(flags & CURSOR_STATE_FLAG_ENEMY)) {
-        objDispPlCur();
+        x1_objDispPlCur();
         return;
     }
-    objDispEnCur(cursor);
+    x1_objDispEnCur(x1_cursor);
 }
 
 /*
@@ -5353,13 +5353,13 @@ void objCurDraw(CursorObject *cursor) {
  * copies the command into the tail slot, and sets the queued flag when the
  * selector is nonzero.
  */
-void curCmdSet(CursorObject *cursor, const CursorCommand *command) {
+void x1_curCmdSet(CursorObject *x1_cursor, const CursorCommand *command) {
     CursorCommandState *state;
     CursorCommand *tail;
     unsigned int flags;
 
-    state = cursor->state;
-    tail = objCmdTailGet(cursor);
+    state = x1_cursor->state;
+    tail = x1_objCmdTailGet(x1_cursor);
     state->unmodeled_70 = 0;
     state->unmodeled_74 = 0;
     *tail = *command;
@@ -5401,12 +5401,12 @@ static CursorSelectList curMove;
  * dataPadRead is defined in src/ov01/data_unit_org_get.c. It is declared
  * here to call it from this TU.
  */
-extern int dataPadRead(int padNo);
+extern int x1_dataPadRead(int padNo);
 
 /*
  * curMove2Pos is defined later in this TU; forward-declared to call it here.
  */
-extern void curMove2Pos(CursorObject *cursor, CursorSelectList *list);
+extern void x1_curMove2Pos(CursorObject *x1_cursor, CursorSelectList *list);
 
 /*
  * Steps the selection in curMove by one entry for nextMask or prevMask,
@@ -5414,30 +5414,30 @@ extern void curMove2Pos(CursorObject *cursor, CursorSelectList *list);
  * target, the cursor moves there and, if the index changed, a sound plays.
  * Returns the new index.
  */
-int curSel(CursorObject *cursor, CursorSelectList *list, int nextMask, int prevMask) {
+int x1_curSel(CursorObject *x1_cursor, CursorSelectList *list, int nextMask, int prevMask) {
     CursorCommandState *state;
     int posId;
 
     list->prevIdx = list->curIdx;
-    if (dataPadRead(1) & nextMask) {
+    if (x1_dataPadRead(1) & nextMask) {
         list->curIdx++;
         if (list->curIdx >= list->count) {
             list->curIdx = 0;
         }
-    } else if (dataPadRead(1) & prevMask) {
+    } else if (x1_dataPadRead(1) & prevMask) {
         list->curIdx--;
         if (list->curIdx < 0) {
             list->curIdx = list->count - 1;
         }
     }
 
-    state = cursor->state;
+    state = x1_cursor->state;
     posId = list->entries[list->curIdx];
     if (state->targetPosId != posId) {
         state->targetPosId = posId;
-        curMove2Pos(cursor, list);
+        x1_curMove2Pos(x1_cursor, list);
         if (list->curIdx != list->prevIdx) {
-            sndSysSePlay(0xA);
+            x1_sndSysSePlay(0xA);
         }
     }
     return list->curIdx;
@@ -5447,8 +5447,8 @@ int curSel(CursorObject *cursor, CursorSelectList *list, int nextMask, int prevM
  * Toggles curMove's group flag when either mask is pressed and plays a sound.
  * Returns 1 when it toggled, 0 otherwise.
  */
-int curGrpSel(CursorObject *cursor, CursorSelectList *list, int nextMask, int prevMask) {
-    if (!(dataPadRead(1) & nextMask) && !(dataPadRead(1) & prevMask)) {
+int x1_curGrpSel(CursorObject *x1_cursor, CursorSelectList *list, int nextMask, int prevMask) {
+    if (!(x1_dataPadRead(1) & nextMask) && !(x1_dataPadRead(1) & prevMask)) {
         return 0;
     }
     if (list->groupFlag == 0) {
@@ -5456,12 +5456,12 @@ int curGrpSel(CursorObject *cursor, CursorSelectList *list, int nextMask, int pr
     } else {
         list->groupFlag = 0;
     }
-    sndSysSePlay(0xA);
+    x1_sndSysSePlay(0xA);
     return 1;
 }
 
 /* Defined in src/ov01/data_unit_org_get.c. */
-extern Vector4 *dataPosTblGet(int index);
+extern Vector4 *x1_dataPosTblGet(int index);
 
 /*
  * Send the cursor to the selected entry: a unit's null position, raised by
@@ -5469,9 +5469,9 @@ extern Vector4 *dataPosTblGet(int index);
  * or a field position from dataPosTblGet (negative ids mirror x). A hidden
  * cursor jumps there at once; the move itself is queued as command 1.
  */
-void curMove2Pos(CursorObject *cursor, CursorSelectList *list) {
+void x1_curMove2Pos(CursorObject *x1_cursor, CursorSelectList *list) {
     CursorCommand cmd;
-    CursorCommandState *state = cursor->state;
+    CursorCommandState *state = x1_cursor->state;
     CursorTransform *transform = &state->transform;
     Vector4 *pos;
     int posId;
@@ -5479,8 +5479,8 @@ void curMove2Pos(CursorObject *cursor, CursorSelectList *list) {
     float x;
 
     if (list->posMode == 0) {
-        sefGetNullPosition(&transform->fields.goal, list->units[list->curIdx]->actor, 0, 0);
-        sizeClass = calcUPGet(list->units[list->curIdx])->sizeClass;
+        x1_sefGetNullPosition(&transform->fields.goal, list->units[list->curIdx]->x1_actor, 0, 0);
+        sizeClass = x1_calcUPGet(list->units[list->curIdx])->sizeClass;
         if (sizeClass < 3) {
             transform->fields.offset.y = 1.0f;
         } else if (sizeClass < 4) {
@@ -5490,7 +5490,7 @@ void curMove2Pos(CursorObject *cursor, CursorSelectList *list) {
         }
     } else {
         posId = list->entries[list->curIdx];
-        pos = dataPosTblGet(posId);
+        pos = x1_dataPosTblGet(posId);
         x = pos->x;
         transform->fields.goal.x = x;
         transform->fields.goal.y = pos->y;
@@ -5506,14 +5506,14 @@ void curMove2Pos(CursorObject *cursor, CursorSelectList *list) {
         transform->fields.position.z = transform->fields.goal.z;
     }
     cmd.selector = CURSOR_CMD_POSITION;
-    curCmdSet(cursor, &cmd);
+    x1_curCmdSet(x1_cursor, &cmd);
 }
 
 /*
  * Fills curMove with the living units of one side and points *target at the
  * unit the cursor starts on. Returns 1 when a unit was found.
  */
-int curEnProcInit(BattleUnit **target, int side) {
+int x1_curEnProcInit(BattleUnit **target, int side) {
     ObjectTask *task = pTaskEnCur;
     CursorSelectList *list = &curMove;
     BattleUnit **table[1];
@@ -5523,7 +5523,7 @@ int curEnProcInit(BattleUnit **target, int side) {
 
     list->curIdx = 0;
     list->count = 0;
-    count = unitTblGet(side, table);
+    count = x1_unitTblGet(side, table);
     for (; i < count; i++) {
         BattleUnit *u = table[0][i];
         if (u == 0) {
@@ -5536,11 +5536,11 @@ int curEnProcInit(BattleUnit **target, int side) {
             list->curIdx = list->count;
         }
         list->units[list->count] = table[0][i];
-        list->entries[list->count] = calcUPGet(table[0][i])->posId;
+        list->entries[list->count] = x1_calcUPGet(table[0][i])->posId;
         list->count++;
     }
     if (list->count == 0) {
-        printf(battleInitCurEnProcNoTgtText);
+        printf(x1_battleInitCurEnProcNoTgtText);
         ret = 0;
     } else {
         int idx = list->curIdx;
@@ -5554,8 +5554,8 @@ int curEnProcInit(BattleUnit **target, int side) {
 /*
  * Reads CursorObject.state as a 32-bit word, so the pointer is loaded as an int.
  */
-static __inline__ CursorCommandState *curStateGet(CursorObject *cursor) {
-    return (CursorCommandState *)*(u32 *)&cursor->state;
+static __inline__ CursorCommandState *curStateGet(CursorObject *x1_cursor) {
+    return (CursorCommandState *)*(u32 *)&x1_cursor->state;
 }
 
 /*
@@ -5564,31 +5564,31 @@ static __inline__ CursorCommandState *curStateGet(CursorObject *cursor) {
  * the selection and the cursor is sent to it unless a command is still
  * queued. The result is whether the selection changed.
  */
-int curEnProc(BattleUnit **target) {
-    CursorObject *cursor = (CursorObject *)pTaskEnCur;
+int x1_curEnProc(BattleUnit **target) {
+    CursorObject *x1_cursor = (CursorObject *)pTaskEnCur;
     CursorSelectList *list = &curMove;
     CursorCommand cmd;
     BattleUnit *unit;
     int changed;
 
     list->posMode = 0;
-    curStateGet(cursor)->flags |= CURSOR_STATE_FLAG_UNIT_SELECT;
-    curSel(cursor, list, PAD_RIGHT, PAD_LEFT);
+    curStateGet(x1_cursor)->flags |= CURSOR_STATE_FLAG_UNIT_SELECT;
+    x1_curSel(x1_cursor, list, PAD_RIGHT, PAD_LEFT);
     changed = list->prevIdx != list->curIdx;
     unit = list->units[list->curIdx];
     *target = unit;
-    if (!(curStateGet(cursor)->flags & CURSOR_STATE_FLAG_QUEUED)) {
+    if (!(curStateGet(x1_cursor)->flags & CURSOR_STATE_FLAG_QUEUED)) {
         cmd.selector = CURSOR_CMD_UNIT;
         cmd.argument = (int)unit;
-        curCmdSet(cursor, &cmd);
+        x1_curCmdSet(x1_cursor, &cmd);
     }
     return changed;
 }
 
 static char chaTbl_00A3D7E0[28];
 static char agwsTbl_00A3D800[16];
-extern const char battleInitCurPosProcNoTgtText[];
-extern int calcMoveChk(BattleUnit *unit, int move);
+extern const char x1_battleInitCurPosProcNoTgtText[];
+extern int x1_calcMoveChk(BattleUnit *unit, int move);
 
 /*
  * Fills curMove with the field-position ids the cursor can pick for arg0: the
@@ -5596,7 +5596,7 @@ extern int calcMoveChk(BattleUnit *unit, int move);
  * a unit are skipped, and so are ids calcMoveChk rejects unless arg1 is 5.
  * Returns 1 when an entry was found.
  */
-int curPosProcInit(BattleUnit *arg0, int arg1) {
+int x1_curPosProcInit(BattleUnit *arg0, int arg1) {
     ObjectTask *task = pTaskEnCur;
     CursorSelectList *list = &curMove;
     BattleUnit **table;
@@ -5608,21 +5608,21 @@ int curPosProcInit(BattleUnit *arg0, int arg1) {
     int ret;
 
     if (arg1 == 5) {
-        var = (calcUPGet(arg0)->flags & CALC_UNIT_FLAG_IS_AGWS) ? (int *)chaTbl_00A3D7E0 : (int *)agwsTbl_00A3D800;
+        var = (x1_calcUPGet(arg0)->flags & CALC_UNIT_FLAG_IS_AGWS) ? (int *)chaTbl_00A3D7E0 : (int *)agwsTbl_00A3D800;
     } else {
-        var = (calcUPGet(arg0)->flags & CALC_UNIT_FLAG_IS_AGWS) ? (int *)agwsTbl_00A3D800 : (int *)chaTbl_00A3D7E0;
+        var = (x1_calcUPGet(arg0)->flags & CALC_UNIT_FLAG_IS_AGWS) ? (int *)agwsTbl_00A3D800 : (int *)chaTbl_00A3D7E0;
     }
     list->curIdx = 0;
     list->count = 0;
-    count = unitTblGet(2, &table);
+    count = x1_unitTblGet(2, &table);
     if (var[0] != 0) {
         j = 0;
         cnt = &list->count;
         do {
-            if (arg1 != 5 && !calcMoveChk(arg0, var[j])) {
+            if (arg1 != 5 && !x1_calcMoveChk(arg0, var[j])) {
                 goto next;
             }
-            for (i = 0; i < count && (table[i] == 0 || var[j] != calcUPGet(table[i])->posId); i++) {
+            for (i = 0; i < count && (table[i] == 0 || var[j] != x1_calcUPGet(table[i])->posId); i++) {
             }
             if (i == count) {
                 int idx;
@@ -5638,7 +5638,7 @@ int curPosProcInit(BattleUnit *arg0, int arg1) {
         } while (var[j] != 0);
     }
     if (list->count == 0) {
-        printf(battleInitCurPosProcNoTgtText);
+        printf(x1_battleInitCurPosProcNoTgtText);
         ret = 0;
     } else {
         ret = 1;
@@ -5652,33 +5652,33 @@ int curPosProcInit(BattleUnit *arg0, int arg1) {
  * curEnProc, but over curMove's position ids, which the cursor is sent to
  * (command CURSOR_CMD_POSITION) and *posId receives. unit is not read.
  */
-int curPosProc(BattleUnit *unit, int *posId) {
-    CursorObject *cursor = (CursorObject *)pTaskEnCur;
+int x1_curPosProc(BattleUnit *unit, int *posId) {
+    CursorObject *x1_cursor = (CursorObject *)pTaskEnCur;
     CursorSelectList *list = &curMove;
     CursorCommand cmd;
     int changed;
 
     list->posMode = 1;
-    curStateGet(cursor)->flags &= ~CURSOR_STATE_FLAG_UNIT_SELECT;
-    curSel(cursor, list, PAD_RIGHT, PAD_LEFT);
+    curStateGet(x1_cursor)->flags &= ~CURSOR_STATE_FLAG_UNIT_SELECT;
+    x1_curSel(x1_cursor, list, PAD_RIGHT, PAD_LEFT);
     changed = list->prevIdx != list->curIdx;
-    if (!(curStateGet(cursor)->flags & CURSOR_STATE_FLAG_QUEUED)) {
+    if (!(curStateGet(x1_cursor)->flags & CURSOR_STATE_FLAG_QUEUED)) {
         cmd.selector = CURSOR_CMD_POSITION;
         cmd.argument = list->entries[list->curIdx];
-        curCmdSet(cursor, &cmd);
+        x1_curCmdSet(x1_cursor, &cmd);
     }
     *posId = list->entries[list->curIdx];
     return changed;
 }
 
-extern int calcTgtUnitTbl(BattleUnit *self, int flags, BattleUnit **table);
+extern int x1_calcTgtUnitTbl(BattleUnit *self, int flags, BattleUnit **table);
 
 /*
  * Fills curMove with the targets calcTgtUnitTbl returns for self, on the player
  * side or the enemy side as curMove's group flag selects, and points *target at
  * the matching unit. Returns 1 when a target was found.
  */
-int curTgtProcInit(BattleUnit **target, BattleUnit *self, int flags) {
+int x1_curTgtProcInit(BattleUnit **target, BattleUnit *self, int flags) {
     ObjectTask *task = pTaskEnCur;
     CursorSelectList *list = &curMove;
     BattleUnit *table[8];
@@ -5689,9 +5689,9 @@ int curTgtProcInit(BattleUnit **target, BattleUnit *self, int flags) {
 
     list->curIdx = 0;
     if ((flags & 0xC0) == 0xC0) {
-        curGrpSel((CursorObject *)task, list, PAD_UP, PAD_DOWN);
+        x1_curGrpSel((CursorObject *)task, list, PAD_UP, PAD_DOWN);
     }
-    count = calcTgtUnitTbl(self, flags, table);
+    count = x1_calcTgtUnitTbl(self, flags, table);
     n = 0;
     for (i = 0; i < count; i++) {
         if ((list->groupFlag == 0 && !(table[i]->work->flags & ACTOR_FLAG_ENEMY)) ||
@@ -5701,7 +5701,7 @@ int curTgtProcInit(BattleUnit **target, BattleUnit *self, int flags) {
     }
     list->count = n;
     for (i = 0; i < list->count; i++) {
-        list->entries[i] = calcUPGet(list->units[i])->posId;
+        list->entries[i] = x1_calcUPGet(list->units[i])->posId;
         if (oldCurGrp == list->groupFlag) {
             if (*target == list->units[i]) {
                 list->curIdx = i;
@@ -5711,7 +5711,7 @@ int curTgtProcInit(BattleUnit **target, BattleUnit *self, int flags) {
         }
     }
     if (list->count == 0) {
-        printf(battleInitCurEnProcNoTgtText);
+        printf(x1_battleInitCurEnProcNoTgtText);
         ret = 0;
     } else {
         int idx = list->curIdx;
@@ -5723,7 +5723,7 @@ int curTgtProcInit(BattleUnit **target, BattleUnit *self, int flags) {
     return ret;
 }
 
-extern int frameCntGet(void);
+extern int x1_frameCntGet(void);
 
 /*
  * One frame of target selection with the battle cursor. Without bit 0x10
@@ -5734,10 +5734,10 @@ extern int frameCntGet(void);
  * every fourth frame, and the result is 0. *target receives the selection
  * only in the stepping mode.
  */
-int curTgtProc(BattleUnit **target, int targetFlags) {
-    CursorObject *cursor = (CursorObject *)pTaskEnCur;
+int x1_curTgtProc(BattleUnit **target, int targetFlags) {
+    CursorObject *x1_cursor = (CursorObject *)pTaskEnCur;
     CursorSelectList *list = &curMove;
-    CursorTransform *transform = &curStateGet(cursor)->transform;
+    CursorTransform *transform = &curStateGet(x1_cursor)->transform;
     CursorCommand cmd;
     BattleUnit *unit;
     int changed;
@@ -5746,22 +5746,22 @@ int curTgtProc(BattleUnit **target, int targetFlags) {
 
     if (!(targetFlags & 0x10)) {
         list->posMode = 0;
-        curStateGet(cursor)->flags &= ~CURSOR_STATE_FLAG_UNIT_SELECT;
-        curSel(cursor, list, PAD_RIGHT, PAD_LEFT);
+        curStateGet(x1_cursor)->flags &= ~CURSOR_STATE_FLAG_UNIT_SELECT;
+        x1_curSel(x1_cursor, list, PAD_RIGHT, PAD_LEFT);
         changed = list->prevIdx != list->curIdx;
         unit = list->units[list->curIdx];
         *target = unit;
-        if (!(curStateGet(cursor)->flags & CURSOR_STATE_FLAG_QUEUED)) {
+        if (!(curStateGet(x1_cursor)->flags & CURSOR_STATE_FLAG_QUEUED)) {
             cmd.selector = CURSOR_CMD_UNIT;
             cmd.argument = (int)unit;
-            curCmdSet(cursor, &cmd);
+            x1_curCmdSet(x1_cursor, &cmd);
         }
     } else {
-        curStateGet(cursor)->flags &= ~CURSOR_STATE_FLAG_UNIT_SELECT;
-        if (!(curStateGet(cursor)->flags & CURSOR_STATE_FLAG_QUEUED)) {
+        curStateGet(x1_cursor)->flags &= ~CURSOR_STATE_FLAG_UNIT_SELECT;
+        if (!(curStateGet(x1_cursor)->flags & CURSOR_STATE_FLAG_QUEUED)) {
             for (i = 0; i < list->count; i++) {
-                if (list->units[i] == curStateGet(cursor)->targetUnit) {
-                    if ((frameCntGet() & 3) == 0) {
+                if (list->units[i] == curStateGet(x1_cursor)->targetUnit) {
+                    if ((x1_frameCntGet() & 3) == 0) {
                         i++;
                     }
                     break;
@@ -5773,9 +5773,9 @@ int curTgtProc(BattleUnit **target, int targetFlags) {
             /* objCur handles this selector together with CURSOR_CMD_UNIT. */
             cmd.selector = CURSOR_CMD_TARGET;
             cmd.argument = (int)list->units[i];
-            curCmdSet(cursor, &cmd);
-            curStateGet(cursor)->targetUnit = list->units[i];
-            sizeClass = calcUPGet(curStateGet(cursor)->targetUnit)->sizeClass;
+            x1_curCmdSet(x1_cursor, &cmd);
+            curStateGet(x1_cursor)->targetUnit = list->units[i];
+            sizeClass = x1_calcUPGet(curStateGet(x1_cursor)->targetUnit)->sizeClass;
             if (sizeClass < 3) {
                 transform->fields.offset.y = 1.0f;
             } else if (sizeClass >= 4) {
@@ -5794,7 +5794,7 @@ int curTgtProc(BattleUnit **target, int targetFlags) {
  * returns. Otherwise the group is derived from flags (bit 0x8 or 0x40 selects
  * group 0, else group 1) and oldCurGrp is reset to -1.
  */
-void curSelGrpSet(u32 group, int flags) {
+void x1_curSelGrpSet(u32 group, int flags) {
     CursorSelectList *state = &curMove;
 
     if (group < 2U) {
@@ -5814,80 +5814,80 @@ void curSelGrpSet(u32 group, int flags) {
 /*
  * The current selection group.
  */
-int curSelGrpGet(void) {
+int x1_curSelGrpGet(void) {
     return curMove.groupFlag;
 }
 
-void objDispPlCur(void) {}
+void x1_objDispPlCur(void) {}
 
-extern void curTexTrans(int unused);
-extern void objDispCur(CursorObject *cursor, int isPlayer);
-extern void menuStatTexTrans(void);
-extern void monsNameDisp(void *packet, BattleUnit *unitTask, int x, int y, int isEnemy);
+extern void x1_curTexTrans(int unused);
+extern void x1_objDispCur(CursorObject *x1_cursor, int isPlayer);
+extern void x1_menuStatTexTrans(void);
+extern void x1_monsNameDisp(void *packet, BattleUnit *unitTask, int x, int y, int isEnemy);
 
 /*
  * Draw the enemy-side cursor: the cursor itself, the acting unit's marker
  * when the target is an enemy, and the target's name while a selection is
  * active and help mode 2 is off (an enemy target only while it is alive).
  */
-void objDispEnCur(CursorObject *cursor) {
+void x1_objDispEnCur(CursorObject *x1_cursor) {
     GrPacket packet; /* grGpInit's record, as in curTexTrans */
     int selectActive;
     unsigned int enemyBit;
     int isEnemy;
 
-    curTexTrans(0);
-    objDispCur(cursor, 0);
-    menuStatTexTrans();
-    if (tgtUnitGet() != 0 && (tgtUnitGet()->work->flags & ACTOR_FLAG_ENEMY)) {
-        grGpInit(&packet);
-        menuActCurPut(&packet, (ObjectTask *)cursor, actUnitGet(), ((unsigned int)frameCntGet() >> 1) & 7);
+    x1_curTexTrans(0);
+    x1_objDispCur(x1_cursor, 0);
+    x1_menuStatTexTrans();
+    if (x1_tgtUnitGet() != 0 && (x1_tgtUnitGet()->work->flags & ACTOR_FLAG_ENEMY)) {
+        x1_grGpInit(&packet);
+        x1_menuActCurPut(&packet, (ObjectTask *)x1_cursor, x1_actUnitGet(), ((unsigned int)x1_frameCntGet() >> 1) & 7);
     }
-    if (tgtUnitGet() == 0) {
+    if (x1_tgtUnitGet() == 0) {
         return;
     }
-    selectActive = cursor->state->selectActive;
-    if (selectActive != 1 || battleCtrlHelpGet() == 2) {
+    selectActive = x1_cursor->state->selectActive;
+    if (selectActive != 1 || x1_battleCtrlHelpGet() == 2) {
         return;
     }
-    enemyBit = tgtUnitGet()->work->flags & ACTOR_FLAG_ENEMY;
+    enemyBit = x1_tgtUnitGet()->work->flags & ACTOR_FLAG_ENEMY;
     isEnemy = enemyBit != 0;
     if (isEnemy == selectActive) {
-        if (tgtUnitGet() == 0 || (tgtUnitGet()->work->flags & ACTOR_FLAG_DEAD)) {
+        if (x1_tgtUnitGet() == 0 || (x1_tgtUnitGet()->work->flags & ACTOR_FLAG_DEAD)) {
             return;
         }
     }
-    grGpInit(&packet);
-    monsNameDisp(&packet, tgtUnitGet(), 8, 0x5C, isEnemy);
-    grPacketSend(&packet);
+    x1_grGpInit(&packet);
+    x1_monsNameDisp(&packet, x1_tgtUnitGet(), 8, 0x5C, isEnemy);
+    x1_grPacketSend(&packet);
 }
 
 /* The body is empty, so neither argument is read. */
-void objDispCurSubPl(void *packet, CursorObject *cursor);
+void x1_objDispCurSubPl(void *packet, CursorObject *x1_cursor);
 /* objDispCur's callees, declared ahead of their definitions further down in
  * this TU; without them gcc 2.96 reports "type mismatch with previous implicit
  * declaration". grGpInit, grPacketSend and objCmdPtrGet are declared above. */
-extern void curEnvMake(void *packet, int isAlly);
-extern void objDispCurSubEn(void *packet, CursorObject *cursor, int outOfLine);
-extern void curPutSub(void *packet, CursorObject *cursor);
-extern int calcLineChk(BattleUnit *unit);
+extern void x1_curEnvMake(void *packet, int isAlly);
+extern void x1_objDispCurSubEn(void *packet, CursorObject *x1_cursor, int outOfLine);
+extern void x1_curPutSub(void *packet, CursorObject *x1_cursor);
+extern int x1_calcLineChk(BattleUnit *unit);
 
 /*
  * Draw the battle cursor into one GS packet: the player-side cursor, or the
  * enemy-side one, coloured by the target's side and marked when the state's
  * 0x8 flag is set and the target fails calcLineChk.
  */
-void objDispCur(CursorObject *cursor, int isPlayer) {
+void x1_objDispCur(CursorObject *x1_cursor, int isPlayer) {
     GrPacket packet; /* grGpInit's record, as in curTexTrans */
     int outOfLine;
     int isAlly;
 
-    grGpInit(&packet);
+    x1_grGpInit(&packet);
     if (!isPlayer) {
         /* The result is ignored. */
-        objCmdPtrGet((ObjectTask *)cursor);
-        if ((cursor->state->flags & CURSOR_STATE_FLAG_UNIT_SELECT) && tgtUnitGet() != 0 &&
-            calcLineChk(tgtUnitGet()) == 0) {
+        x1_objCmdPtrGet((ObjectTask *)x1_cursor);
+        if ((x1_cursor->state->flags & CURSOR_STATE_FLAG_UNIT_SELECT) && x1_tgtUnitGet() != 0 &&
+            x1_calcLineChk(x1_tgtUnitGet()) == 0) {
             outOfLine = 1;
             isAlly = 0;
         } else {
@@ -5895,19 +5895,19 @@ void objDispCur(CursorObject *cursor, int isPlayer) {
 
             outOfLine = 0;
             /* No null test is made on the target here. */
-            isEnemy = tgtUnitGet()->work->flags & ACTOR_FLAG_ENEMY;
+            isEnemy = x1_tgtUnitGet()->work->flags & ACTOR_FLAG_ENEMY;
             isAlly = isEnemy == 0;
         }
-        curEnvMake(&packet, isAlly);
-        objDispCurSubEn(&packet, cursor, outOfLine);
-        curPutSub(&packet, cursor);
+        x1_curEnvMake(&packet, isAlly);
+        x1_objDispCurSubEn(&packet, x1_cursor, outOfLine);
+        x1_curPutSub(&packet, x1_cursor);
     } else {
-        objDispCurSubPl(&packet, cursor);
+        x1_objDispCurSubPl(&packet, x1_cursor);
     }
-    grPacketSend(&packet);
+    x1_grPacketSend(&packet);
 }
 
-void objDispCurSubPl(void *packet, CursorObject *cursor) {}
+void x1_objDispCurSubPl(void *packet, CursorObject *x1_cursor) {}
 
 typedef struct CurSubEnRgba {
     unsigned char c[4];
@@ -5924,13 +5924,13 @@ typedef struct CurSubEnCol {
     CurSubEnRgba c[3];
 } CurSubEnCol;
 
-extern const CurSubEnCol curSubEnCol;
-extern int grBBCalc(ObjectTask *task, int *x, int *y);
-extern void grOpenSpr(void *packet);
-extern void grPutSpr(void *packet, CurSubEnSpr *spr, int flag);
-extern void grCloseSpr(void);
+extern const CurSubEnCol x1_curSubEnCol;
+extern int x1_grBBCalc(ObjectTask *task, int *x, int *y);
+extern void x1_grOpenSpr(void *packet);
+extern void x1_grPutSpr(void *packet, CurSubEnSpr *spr, int flag);
+extern void x1_grCloseSpr(void);
 
-void objDispCurSubEn(void *packet, CursorObject *cursor, int outOfLine) {
+void x1_objDispCurSubEn(void *packet, CursorObject *x1_cursor, int outOfLine) {
     CurSubEnSpr spr;
     CurSubEnCol cols;
     int x;
@@ -5941,13 +5941,13 @@ void objDispCurSubEn(void *packet, CursorObject *cursor, int outOfLine) {
     int u;
     int v;
 
-    cols = curSubEnCol;
-    if (grBBCalc((ObjectTask *)cursor, &x, &y) != 0) {
+    cols = x1_curSubEnCol;
+    if (x1_grBBCalc((ObjectTask *)x1_cursor, &x, &y) != 0) {
         w = 0x24;
         h = 0x32;
         x -= 0x12;
         y -= 0x32;
-        frame = ((unsigned int)frameCntGet() >> 2) % 6;
+        frame = ((unsigned int)x1_frameCntGet() >> 2) % 6;
         u = (int)frame % 3 * w;
         v = (int)frame / 3 * h;
         spr.z0 = 16777212.0f;
@@ -5961,9 +5961,9 @@ void objDispCurSubEn(void *packet, CursorObject *cursor, int outOfLine) {
         spr.u1 = u + w + 1;
         spr.v1 = v + h + 1;
         __builtin_memcpy(&spr.col, (unsigned char *)&cols + outOfLine * 4, 4);
-        grOpenSpr(packet);
-        grPutSpr(packet, &spr, 0);
-        grCloseSpr();
+        x1_grOpenSpr(packet);
+        x1_grPutSpr(packet, &spr, 0);
+        x1_grCloseSpr();
     }
 }
 
@@ -5980,24 +5980,24 @@ typedef struct CursorQuad {
 /* The enemy-target cursor quad. */
 static CursorQuad cur1;
 
-extern void grCalcMatrix(CursorObject *cursor, Matrix4 matrix);
-extern void grGsRegSet(void *packet, int reg, int value);
-extern void grOpenFT4STQ(void *packet);
-extern void grPutFT4STQ(void *packet, CursorQuad *quad, Matrix4 matrix);
-extern void grCloseFT4STQ(void);
+extern void x1_grCalcMatrix(CursorObject *x1_cursor, Matrix4 matrix);
+extern void x1_grGsRegSet(void *packet, int reg, int value);
+extern void x1_grOpenFT4STQ(void *packet);
+extern void x1_grPutFT4STQ(void *packet, CursorQuad *quad, Matrix4 matrix);
+extern void x1_grCloseFT4STQ(void);
 
 /*
  * Draw the spinning cursor quad: the cursor's transform is flattened onto
  * the ground, given a unit scale and a one-turn-per-360-frames Y rotation,
  * turned into a matrix and restored afterwards.
  */
-void curPutSub(void *packet, CursorObject *cursor) {
+void x1_curPutSub(void *packet, CursorObject *x1_cursor) {
     CursorTransform saved;
     Matrix4 matrix;
     CursorTransform *transform;
     float degToRad;
 
-    transform = &cursor->state->transform;
+    transform = &x1_cursor->state->transform;
     saved = *transform;
     transform->fields.scale.x = 1.0f;
     transform->fields.offset.y = 0.01f;
@@ -6005,13 +6005,13 @@ void curPutSub(void *packet, CursorObject *cursor) {
     transform->fields.scale.z = 1.0f;
     transform->fields.position.y = 0.0f;
     degToRad = 0.017453292f; /* pi/180 */
-    transform->fields.rotation.y = degToRad * (float)((unsigned int)frameCntGet() % 360);
-    grCalcMatrix(cursor, matrix);
-    grGsRegSet(packet, 0x14, 0x60);
-    grGsRegSet(packet, 0x42, 0x44);
-    grOpenFT4STQ(packet);
-    grPutFT4STQ(packet, &cur1, matrix);
-    grCloseFT4STQ();
+    transform->fields.rotation.y = degToRad * (float)((unsigned int)x1_frameCntGet() % 360);
+    x1_grCalcMatrix(x1_cursor, matrix);
+    x1_grGsRegSet(packet, 0x14, 0x60);
+    x1_grGsRegSet(packet, 0x42, 0x44);
+    x1_grOpenFT4STQ(packet);
+    x1_grPutFT4STQ(packet, &cur1, matrix);
+    x1_grCloseFT4STQ();
     *transform = saved;
 }
 
@@ -6025,8 +6025,8 @@ typedef struct XtxFile {
     int textureId; /* +0x4 */
 } XtxFile;
 
-extern XtxFile *dataXtxFileGet(int index);
-extern void xglPacketTextureTrans(int textureId);
+extern XtxFile *x1_dataXtxFileGet(int index);
+extern void x1_xglPacketTextureTrans(int textureId);
 
 #define CURSOR_XTX_SLOT 2
 /* GS register 0x3F (TEXFLUSH): any write flushes the texture cache after a
@@ -6036,13 +6036,13 @@ extern void xglPacketTextureTrans(int textureId);
 /*
  * Called with 0 by objDispEnCur. The argument is not read.
  */
-void curTexTrans(int unused) {
+void x1_curTexTrans(int unused) {
     GrPacket packet; /* grGpInit's record: a data pointer and an element count. */
 
-    xglPacketTextureTrans(dataXtxFileGet(CURSOR_XTX_SLOT)->textureId);
-    grGpInit(&packet);
-    grGsRegSet(&packet, GS_REG_TEXFLUSH, 1);
-    grPacketSend(&packet);
+    x1_xglPacketTextureTrans(x1_dataXtxFileGet(CURSOR_XTX_SLOT)->textureId);
+    x1_grGpInit(&packet);
+    x1_grGsRegSet(&packet, GS_REG_TEXFLUSH, 1);
+    x1_grPacketSend(&packet);
 }
 
 /*
@@ -6050,41 +6050,41 @@ void curTexTrans(int unused) {
  * takes a GrPacket *; `void *` is used here because this file passes the
  * `int packet[]` record that grGpInit fills.
  */
-extern void GS_REG_SET(void *packet, long long register_id, long long control);
-extern unsigned short dataXtxAdrGet(int index);
+extern void x1_GS_REG_SET(void *packet, long long register_id, long long control);
+extern unsigned short x1_dataXtxAdrGet(int index);
 
 /*
  * Sets the GS environment for the cursor texture. The second texture base is
  * dataXtxAdrGet entry 0x10 for enemy targets and 0x12 for allies.
  */
-void curEnvMake(void *packet, int isAlly) {
+void x1_curEnvMake(void *packet, int isAlly) {
     unsigned short tbp0, tbp1;
 
     if (!isAlly) {
-        tbp0 = dataXtxAdrGet(0xF);
-        tbp1 = dataXtxAdrGet(0x10);
+        tbp0 = x1_dataXtxAdrGet(0xF);
+        tbp1 = x1_dataXtxAdrGet(0x10);
     } else {
-        tbp0 = dataXtxAdrGet(0xF);
-        tbp1 = dataXtxAdrGet(0x12);
+        tbp0 = x1_dataXtxAdrGet(0xF);
+        tbp1 = x1_dataXtxAdrGet(0x12);
     }
 
-    GS_REG_SET(packet, 0xE, 0x1000000000008005LL);
-    GS_REG_SET(packet, 0x6, tbp0 | ((long long)tbp1 << 37) | 0x20000005DD340000LL);
-    GS_REG_SET(packet, 0x42, 0);
-    GS_REG_SET(packet, 0x47, 0x5000D);
-    GS_REG_SET(packet, 0x8, 0);
-    GS_REG_SET(packet, 0x14, 0);
+    x1_GS_REG_SET(packet, 0xE, 0x1000000000008005LL);
+    x1_GS_REG_SET(packet, 0x6, tbp0 | ((long long)tbp1 << 37) | 0x20000005DD340000LL);
+    x1_GS_REG_SET(packet, 0x42, 0);
+    x1_GS_REG_SET(packet, 0x47, 0x5000D);
+    x1_GS_REG_SET(packet, 0x8, 0);
+    x1_GS_REG_SET(packet, 0x14, 0);
 }
 
-extern const char battleInitDataYamamotoMvMomoBPssText[32];
-extern const char battleInitDataYamamotoMvMomoAPssText[32];
-extern const char battleInitDataYamamotoMvGameraPssText[32];
-extern const char battleInitDataYamamotoMvKissPssText[32];
-extern const char battleInitDataYamamotoMvGrPssText[24];
+extern const char x1_battleInitDataYamamotoMvMomoBPssText[32];
+extern const char x1_battleInitDataYamamotoMvMomoAPssText[32];
+extern const char x1_battleInitDataYamamotoMvGameraPssText[32];
+extern const char x1_battleInitDataYamamotoMvKissPssText[32];
+extern const char x1_battleInitDataYamamotoMvGrPssText[24];
 
-static const char *mvFname[5] = {battleInitDataYamamotoMvMomoAPssText, battleInitDataYamamotoMvMomoBPssText,
-                                 battleInitDataYamamotoMvGameraPssText, battleInitDataYamamotoMvKissPssText,
-                                 battleInitDataYamamotoMvGrPssText};
+static const char *mvFname[5] = {x1_battleInitDataYamamotoMvMomoAPssText, x1_battleInitDataYamamotoMvMomoBPssText,
+                                 x1_battleInitDataYamamotoMvGameraPssText, x1_battleInitDataYamamotoMvKissPssText,
+                                 x1_battleInitDataYamamotoMvGrPssText};
 
 static unsigned short keyItemTblCha[4] = {128, 16, 32, 0};
 
@@ -6172,112 +6172,112 @@ static CursorQuad cur1 = {
     {0.7795f, 1.0f, 0.7795f, 1.0f},
     {0.7795f, 0.7795f, 1.0f, 1.0f}};
 
-int moveTbl[6][5] = {{2, 4, 5, -1, -1}, {1, 3, 4, 5, 6}, {2, 5, 6, -1, -1},
+int x1_moveTbl[6][5] = {{2, 4, 5, -1, -1}, {1, 3, 4, 5, 6}, {2, 5, 6, -1, -1},
                      {1, 2, 5, -1, -1}, {1, 2, 3, 4, 6}, {2, 3, 5, -1, -1}};
 
-const char battleInitDataYamamotoMvGrPssText[24] = "data\\yamamoto\\mv\\gr.pss";
+const char x1_battleInitDataYamamotoMvGrPssText[24] = "data\\yamamoto\\mv\\gr.pss";
 
-const char battleInitDataYamamotoMvKissPssText[32] = "data\\yamamoto\\mv\\kiss.pss";
+const char x1_battleInitDataYamamotoMvKissPssText[32] = "data\\yamamoto\\mv\\kiss.pss";
 
-const char battleInitDataYamamotoMvGameraPssText[32] = "data\\yamamoto\\mv\\gamera.pss";
+const char x1_battleInitDataYamamotoMvGameraPssText[32] = "data\\yamamoto\\mv\\gamera.pss";
 
-const char battleInitDataYamamotoMvMomoBPssText[32] = "data\\yamamoto\\mv\\momo_b.pss";
+const char x1_battleInitDataYamamotoMvMomoBPssText[32] = "data\\yamamoto\\mv\\momo_b.pss";
 
-const char battleInitDataYamamotoMvMomoAPssText[32] = "data\\yamamoto\\mv\\momo_a.pss";
+const char x1_battleInitDataYamamotoMvMomoAPssText[32] = "data\\yamamoto\\mv\\momo_a.pss";
 
-const char battleInitPLWinText[16] = "** PL Win!\n";
+const char x1_battleInitPLWinText[16] = "** PL Win!\n";
 
-const char battleInitPLEscText[16] = "** PL Esc!\n";
+const char x1_battleInitPLEscText[16] = "** PL Esc!\n";
 
-const char battleInitENWinText[16] = "** EN Win!\n";
+const char x1_battleInitENWinText[16] = "** EN Win!\n";
 
-const MsgText battleInitUnableToMoveMsg = {.text = "Unable to move due to \"Power Loss\""};
+const MsgText x1_battleInitUnableToMoveMsg = {.text = "Unable to move due to \"Power Loss\""};
 
-const char battleInitMakeMaxNumText[32] = "** Make Max=%d Num=%d **\n** ";
+const char x1_battleInitMakeMaxNumText[32] = "** Make Max=%d Num=%d **\n** ";
 
-const char battleInitUIDText[16] = "%d:U=%X(ID=%d) ";
+const char x1_battleInitUIDText[16] = "%d:U=%X(ID=%d) ";
 
-const char battleInitJpText[8] = "\n";
+const char x1_battleInitJpText[8] = "\n";
 
-const char battleInitSP0Text[8] = "** SP0:";
+const char x1_battleInitSP0Text[8] = "** SP0:";
 
-const char battleInitSP1Text[8] = "** SP1:";
+const char x1_battleInitSP1Text[8] = "** SP1:";
 
-const char battleInitPickIDText[32] = "** Pick=%X(ID=%d) %d/%d\n";
+const char x1_battleInitPickIDText[32] = "** Pick=%X(ID=%d) %d/%d\n";
 
-const char battleInitBOOSTPLText[24] = "** BOOST PL=%d (%d)\n";
+const char x1_battleInitBOOSTPLText[24] = "** BOOST PL=%d (%d)\n";
 
-const char battleInitMENUEXITText[16] = "** MENU_EXIT\n";
+const char x1_battleInitMENUEXITText[16] = "** MENU_EXIT\n";
 
-const char battleInitDEADTIDText[24] = "** DEAD! ->%d /TID=%d\n";
+const char x1_battleInitDEADTIDText[24] = "** DEAD! ->%d /TID=%d\n";
 
-const char battleInitStatDmgSAFEText[24] = "** Stat Dmg: SAFE\n";
+const char x1_battleInitStatDmgSAFEText[24] = "** Stat Dmg: SAFE\n";
 
-const char battleInitItemChangeText[24] = "** item change=%d %d\n";
+const char x1_battleInitItemChangeText[24] = "** item change=%d %d\n";
 
-const char battleInitChangedToText[16] = "Changed to ";
+const char x1_battleInitChangedToText[16] = "Changed to ";
 
-const char battleInitJpText2[16] = "!";
+const char x1_battleInitJpText2[16] = "!";
 
-const char battleInitPTGTNULLText[24] = "** pTGT NULL\n";
+const char x1_battleInitPTGTNULLText[24] = "** pTGT NULL\n";
 
-const char battleInitKeyBuffSetErrorText[32] = "** keyBuffSet: error\n";
+const char x1_battleInitKeyBuffSetErrorText[32] = "** keyBuffSet: error\n";
 
-const char battleInitMotPackMotActText[32] = "** Mot Pack=%d mot=%d act=%d\n";
+const char x1_battleInitMotPackMotActText[32] = "** Mot Pack=%d mot=%d act=%d\n";
 
-const char battleInitFLOWSPECText[24] = "** FLOW_SPEC %d\n";
+const char x1_battleInitFLOWSPECText[24] = "** FLOW_SPEC %d\n";
 
-const char battleInitInoriItemText[24] = "** Inori item=%d\n";
+const char x1_battleInitInoriItemText[24] = "** Inori item=%d\n";
 
-const char battleInitAquiredText[16] = "Aquired ";
+const char x1_battleInitAquiredText[16] = "Aquired ";
 
-const char battleInitScenarioBatExecDstErrText[40] = "** scenarioBatExecDst err: %d\n";
+const char x1_battleInitScenarioBatExecDstErrText[40] = "** scenarioBatExecDst err: %d\n";
 
-const char battleInitDmgSAFEText[16] = "** Dmg: SAFE\n";
+const char x1_battleInitDmgSAFEText[16] = "** Dmg: SAFE\n";
 
-const char battleInitCounterText[16] = "** Counter =%d\n";
+const char x1_battleInitCounterText[16] = "** Counter =%d\n";
 
-const char battleInitJpText3[8] = "** ";
+const char x1_battleInitJpText3[8] = "** ";
 
-const char battleInitCRITText[8] = "CRIT ";
+const char x1_battleInitCRITText[8] = "CRIT ";
 
-const char battleInitDEFText[8] = "DEF ";
+const char x1_battleInitDEFText[8] = "DEF ";
 
-const char battleInitSTATText[8] = "STAT ";
+const char x1_battleInitSTATText[8] = "STAT ";
 
-const char battleInitWAKEText[8] = "WAKE ";
+const char x1_battleInitWAKEText[8] = "WAKE ";
 
-const char battleInitMISSText[8] = "MISS !\n";
+const char x1_battleInitMISSText[8] = "MISS !\n";
 
-const char battleInitHPDMGText[16] = "HP DMG = %d\n";
+const char x1_battleInitHPDMGText[16] = "HP DMG = %d\n";
 
-const char battleInitHPRECText[16] = "HP REC = %d\n";
+const char x1_battleInitHPRECText[16] = "HP REC = %d\n";
 
-const char battleInitEPDMGText[16] = "EP DMG = %d\n";
+const char x1_battleInitEPDMGText[16] = "EP DMG = %d\n";
 
-const char battleInitEPRECText[16] = "EP REC = %d\n";
+const char x1_battleInitEPRECText[16] = "EP REC = %d\n";
 
-const char battleInitSTATSETText[16] = "STAT SET\n";
+const char x1_battleInitSTATSETText[16] = "STAT SET\n";
 
-const char battleInitSTATRECText[16] = "STAT REC\n";
+const char x1_battleInitSTATRECText[16] = "STAT REC\n";
 
-const char battleInitHPDRAINText[16] = "HP DRAIN = %d\n";
+const char x1_battleInitHPDRAINText[16] = "HP DRAIN = %d\n";
 
-const char battleInitHPDRAIN2Text[16] = "HP DRAIN2 = %d\n";
+const char x1_battleInitHPDRAIN2Text[16] = "HP DRAIN2 = %d\n";
 
-const char battleInitEPDRAINText[16] = "EP DRAIN = %d\n";
+const char x1_battleInitEPDRAINText[16] = "EP DRAIN = %d\n";
 
-const char battleInitEPDRAIN2Text[16] = "EP DRAIN2 = %d\n";
+const char x1_battleInitEPDRAIN2Text[16] = "EP DRAIN2 = %d\n";
 
-const char battleInitDmgTypeErrText[24] = "Dmg Type err\n";
+const char x1_battleInitDmgTypeErrText[24] = "Dmg Type err\n";
 
-const char battleInitPOINTUpEventTimerBXText[40] = "** POINT up: EventTimer B (x%d)\n";
+const char x1_battleInitPOINTUpEventTimerBXText[40] = "** POINT up: EventTimer B (x%d)\n";
 
-const char battleInitCurEnProcNoTgtText[24] = "curEnProc: no Tgt\n";
+const char x1_battleInitCurEnProcNoTgtText[24] = "curEnProc: no Tgt\n";
 
-const char battleInitCurPosProcNoTgtText[24] = "curPosProc: no Tgt\n";
+const char x1_battleInitCurPosProcNoTgtText[24] = "curPosProc: no Tgt\n";
 
-const CurSubEnCol curSubEnCol = {{{{0x80, 0x80, 0x80, 0x80}}, {{0x30, 0x30, 0x30, 0x80}}, {{0x60, 0xd0, 0xb0, 0x80}}}};
+const CurSubEnCol x1_curSubEnCol = {{{{0x80, 0x80, 0x80, 0x80}}, {{0x30, 0x30, 0x30, 0x80}}, {{0x60, 0xd0, 0xb0, 0x80}}}};
 
 static ConfTgt atkTbl_0[48];
 

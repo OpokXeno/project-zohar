@@ -20,9 +20,9 @@ typedef struct GameInitCameraRecord {
     unsigned char unmodeled_4e8[0xdd8];
 } GameInitCameraRecord;
 
-extern GameInitCameraRecord tcamera[];
-extern struct UnitActorStorage actor;
+extern GameInitCameraRecord x1_tcamera[];
+extern struct UnitActorStorage x1_actor;
 
-extern void xglStudioGetCamera(StudioCamera **camera_out, int camera_index);
+extern void x1_xglStudioGetCamera(StudioCamera **camera_out, int camera_index);
 
 #endif

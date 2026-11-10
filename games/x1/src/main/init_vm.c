@@ -198,163 +198,163 @@ typedef struct VMFieldRef {
 } VMFieldRef;
 
 extern JavaClass _dummyClass;
-extern JavaClass *primitiveClassTable[VM_ATYPE_COUNT];
-extern JavaClass *classByte;
-extern const char booleanTypeName[];
-extern const char byteTypeName[];
-extern const char charTypeName[];
-extern const char shortTypeName[];
-extern const char intTypeName[];
-extern const char longTypeName[];
-extern const char floatTypeName[];
-extern const char doubleTypeName[];
+extern JavaClass *x1_primitiveClassTable[VM_ATYPE_COUNT];
+extern JavaClass *x1_classByte;
+extern const char x1_booleanTypeName[];
+extern const char x1_byteTypeName[];
+extern const char x1_charTypeName[];
+extern const char x1_shortTypeName[];
+extern const char x1_intTypeName[];
+extern const char x1_longTypeName[];
+extern const char x1_floatTypeName[];
+extern const char x1_doubleTypeName[];
 
 /* initBaseClasses and initPrimitiveTypes are file-local; both are declared
  * static before their first use. */
 static void initBaseClasses(void);
 static void initPrimitiveTypes(void);
-extern void resolveNativeMethod(JavaMethod *method);
-extern void JNI_threadException();
-extern int getField(int index, JavaClass *owner, int isStatic, VMFieldRef *ref);
-extern JavaMethod *getMethodSignatureClass(int index, JavaClass *owner, int mode);
-extern JavaClass *getClass(int index, JavaClass *owner);
-extern void *newArray(JavaClass *elementClass, int length);
+extern void x1_resolveNativeMethod(JavaMethod *method);
+extern void x1_JNI_threadException();
+extern int x1_getField(int index, JavaClass *owner, int isStatic, VMFieldRef *ref);
+extern JavaMethod *x1_getMethodSignatureClass(int index, JavaClass *owner, int mode);
+extern JavaClass *x1_getClass(int index, JavaClass *owner);
+extern void *x1_newArray(JavaClass *elementClass, int length);
 static void initWrapperClass(JavaClass **class_slot, const char *name, signed char type_code, int element_size);
 
-const char clinitName[16] = "<clinit>";
+const char x1_clinitName[16] = "<clinit>";
 
-const char sourceFileAttrName[16] = "SourceFile";
+const char x1_sourceFileAttrName[16] = "SourceFile";
 
-const char innerClassesAttrName[16] = "InnerClasses";
+const char x1_innerClassesAttrName[16] = "InnerClasses";
 
-const char exceptionsAttrName[16] = "Exceotions";
+const char x1_exceptionsAttrName[16] = "Exceotions";
 
-const char lineNumberTableAttrName[16] = "LineNumberTable";
+const char x1_lineNumberTableAttrName[16] = "LineNumberTable";
 
-const char constantValueAttrName[16] = "ConstantValue";
+const char x1_constantValueAttrName[16] = "ConstantValue";
 
-const char localVariableTableAttrName[32] = "LocalVariableTable";
+const char x1_localVariableTableAttrName[32] = "LocalVariableTable";
 
-const char initVmConstructorName[8] = "<init>";
+const char x1_initVmConstructorName[8] = "<init>";
 
-const char voidMethodDescriptor[8] = "()V";
+const char x1_voidMethodDescriptor[8] = "()V";
 
-const char intVoidMethodDescriptor[8] = "(I)V";
+const char x1_intVoidMethodDescriptor[8] = "(I)V";
 
-const char codeAttrName[8] = "Code";
+const char x1_codeAttrName[8] = "Code";
 
 /* Keep these small-data definitions after their original external uses. */
-const char booleanTypeName[8] = "boolean";
+const char x1_booleanTypeName[8] = "boolean";
 
-const char byteTypeName[8] = "byte";
+const char x1_byteTypeName[8] = "byte";
 
-const char charTypeName[8] = "char";
+const char x1_charTypeName[8] = "char";
 
-const char shortTypeName[8] = "short";
+const char x1_shortTypeName[8] = "short";
 
-const char intTypeName[8] = "int";
+const char x1_intTypeName[8] = "int";
 
-const char longTypeName[8] = "long";
+const char x1_longTypeName[8] = "long";
 
-const char floatTypeName[8] = "float";
+const char x1_floatTypeName[8] = "float";
 
-const char doubleTypeName[8] = "double";
+const char x1_doubleTypeName[8] = "double";
 
 /* Keep the pointer's original zero-initialized storage after its extern uses. */
-JavaClass *classBoolean = 0;
+JavaClass *x1_classBoolean = 0;
 
-JavaClass *classClass = &_dummyClass;
+JavaClass *x1_classClass = &_dummyClass;
 
 /* Zero-initialized VM handles stored and initialized by this translation unit. */
-SceneString *ATTR_InnerClasses;
+SceneString *x1_ATTR_InnerClasses;
 
-SceneString *ATTR_LocalVariableTable;
+SceneString *x1_ATTR_LocalVariableTable;
 
-SceneString *ATTR_ConstantValue;
+SceneString *x1_ATTR_ConstantValue;
 
-SceneString *ATTR_LineNumberTable;
+SceneString *x1_ATTR_LineNumberTable;
 
-unsigned short XTK_peerGroup[XTK_PEER_GROUP_COUNT];
+unsigned short x1_XTK_peerGroup[XTK_PEER_GROUP_COUNT];
 
-JavaClass *classStringBuffer;
+JavaClass *x1_classStringBuffer;
 
-SceneString *TYPE_Chr_talk;
+SceneString *x1_TYPE_Chr_talk;
 
-SceneString *ATTR_SourceFile;
+SceneString *x1_ATTR_SourceFile;
 
-SceneString *ATTR_Code;
+SceneString *x1_ATTR_Code;
 
-SceneString *TYPE_Void;
+SceneString *x1_TYPE_Void;
 
-SceneString *NAME_Constructor;
+SceneString *x1_NAME_Constructor;
 
-SceneString *ATTR_Exceptions;
+SceneString *x1_ATTR_Exceptions;
 
-SceneString *NAME_Init;
+SceneString *x1_NAME_Init;
 
-SceneString *TYPE_Stage_entered;
+SceneString *x1_TYPE_Stage_entered;
 
-void *jthreadTop;
+void *x1_jthreadTop;
 
-JavaClass *classByte;
+JavaClass *x1_classByte;
 
-JavaClass *classChar;
+JavaClass *x1_classChar;
 
-JavaClass *classVoid;
+JavaClass *x1_classVoid;
 
-JavaClass *classShort;
+JavaClass *x1_classShort;
 
-void (*jthreadResetFunc)(void);
+void (*x1_jthreadResetFunc)(void);
 
-void *initVMThread;
+void *x1_initVMThread;
 
-JavaClass *classObject;
+JavaClass *x1_classObject;
 
-void *classEntryPool;
+void *x1_classEntryPool;
 
-JavaClass *classFloat;
+JavaClass *x1_classFloat;
 
-JavaClass *classDouble;
+JavaClass *x1_classDouble;
 
-JavaClass *classLong;
+JavaClass *x1_classLong;
 
-JavaClass *classString;
+JavaClass *x1_classString;
 
-JavaClass *classInt;
+JavaClass *x1_classInt;
 
-JavaClass *primitiveClassTable[VM_ATYPE_COUNT];
+JavaClass *x1_primitiveClassTable[VM_ATYPE_COUNT];
 
 /* Not read by any code in src/. */
-float key_value[256];
+float x1_key_value[256];
 
 /*
  * Sets up the VM: interns the constant names and attribute strings, creates
  * the system thread and initializes the base classes.
  */
-void initVM(void) {
+void x1_initVM(void) {
     int i;
 
-    xheap_init(1, 0, 0);
-    classEntryPool = 0;
-    constStringTable = 0;
-    NAME_Init = loadConstString(clinitName, -1);
-    NAME_Constructor = loadConstString(initVmConstructorName, -1);
-    TYPE_Chr_talk = loadConstString(voidMethodDescriptor, -1);
-    TYPE_Stage_entered = loadConstString(intVoidMethodDescriptor, -1);
-    TYPE_Void = loadConstString(voidMethodDescriptor, -1);
-    ATTR_SourceFile = loadConstString(sourceFileAttrName, -1);
-    ATTR_InnerClasses = loadConstString(innerClassesAttrName, -1);
-    ATTR_Code = loadConstString(codeAttrName, -1);
-    ATTR_Exceptions = loadConstString(exceptionsAttrName, -1);
-    ATTR_LineNumberTable = loadConstString(lineNumberTableAttrName, -1);
-    ATTR_ConstantValue = loadConstString(constantValueAttrName, -1);
-    ATTR_LocalVariableTable = loadConstString(localVariableTableAttrName, -1);
-    jthreadResetFunc = 0;
-    jthreadTop = 0;
-    initVMThread = JNI_createThread(JTHREAD_KIND_SYSTEM, VM_INIT_THREAD_FRAMES, VM_INIT_THREAD_STACK_WORDS);
+    x1_xheap_init(1, 0, 0);
+    x1_classEntryPool = 0;
+    x1_constStringTable = 0;
+    x1_NAME_Init = x1_loadConstString(x1_clinitName, -1);
+    x1_NAME_Constructor = x1_loadConstString(x1_initVmConstructorName, -1);
+    x1_TYPE_Chr_talk = x1_loadConstString(x1_voidMethodDescriptor, -1);
+    x1_TYPE_Stage_entered = x1_loadConstString(x1_intVoidMethodDescriptor, -1);
+    x1_TYPE_Void = x1_loadConstString(x1_voidMethodDescriptor, -1);
+    x1_ATTR_SourceFile = x1_loadConstString(x1_sourceFileAttrName, -1);
+    x1_ATTR_InnerClasses = x1_loadConstString(x1_innerClassesAttrName, -1);
+    x1_ATTR_Code = x1_loadConstString(x1_codeAttrName, -1);
+    x1_ATTR_Exceptions = x1_loadConstString(x1_exceptionsAttrName, -1);
+    x1_ATTR_LineNumberTable = x1_loadConstString(x1_lineNumberTableAttrName, -1);
+    x1_ATTR_ConstantValue = x1_loadConstString(x1_constantValueAttrName, -1);
+    x1_ATTR_LocalVariableTable = x1_loadConstString(x1_localVariableTableAttrName, -1);
+    x1_jthreadResetFunc = 0;
+    x1_jthreadTop = 0;
+    x1_initVMThread = x1_JNI_createThread(JTHREAD_KIND_SYSTEM, VM_INIT_THREAD_FRAMES, VM_INIT_THREAD_STACK_WORDS);
     initBaseClasses();
     for (i = XTK_PEER_GROUP_COUNT - 1; i >= 0; i--) {
-        XTK_peerGroup[i] = 0;
+        x1_XTK_peerGroup[i] = 0;
     }
 }
 
@@ -369,7 +369,7 @@ static inline VMSlot *_StackTop(VMSlots *stack) {
  * native call is resumed, and bytecode runs until the frame returns or the
  * thread stops. A returned value is written to result.
  */
-void virtualMachine(SceneVm *vm, JavaMethod *method, VMSlot *arguments, VMSlot *result) {
+void x1_virtualMachine(SceneVm *vm, JavaMethod *method, VMSlot *arguments, VMSlot *result) {
     JThread *thread = vm;
     unsigned short access = method->accessFlags;
     VMFrame *frame;
@@ -385,7 +385,7 @@ void virtualMachine(SceneVm *vm, JavaMethod *method, VMSlot *arguments, VMSlot *
     if (access & JVM_ACC_NATIVE) {
         if (!(thread->flags & JTHREAD_FLAG_WOKEN)) {
             if (method->native == 0) {
-                resolveNativeMethod(method);
+                x1_resolveNativeMethod(method);
             }
             method->native(thread, arguments, result);
             return;
@@ -407,7 +407,7 @@ void virtualMachine(SceneVm *vm, JavaMethod *method, VMSlot *arguments, VMSlot *
         args = &thread->stack[(short)thread->stack_offset];
         thread->stack_offset += method->maxLocals + method->maxStack + 1;
         if ((short)thread->stack_offset >= thread->stack_limit) {
-            JNI_threadException(thread, method);
+            x1_JNI_threadException(thread, method);
         }
         locals->top = 0;
         locals->base = args;
@@ -436,7 +436,7 @@ void virtualMachine(SceneVm *vm, JavaMethod *method, VMSlot *arguments, VMSlot *
         switch (code[frame->pc - 1]) {
         case OP_INVOKESTATIC:
             callee = frame->callee;
-            JNI_callMethod(thread, callee, &STACK(1 - callee->parameterSize).ref, &STACK(1 - callee->parameterSize).i);
+            x1_JNI_callMethod(thread, callee, &STACK(1 - callee->parameterSize).ref, &STACK(1 - callee->parameterSize).i);
             if (!(thread->flags & 5)) {
                 thread->frame_depth--;
                 stack->top = stack->top - callee->parameterSize;
@@ -446,7 +446,7 @@ void virtualMachine(SceneVm *vm, JavaMethod *method, VMSlot *arguments, VMSlot *
             break;
         case OP_INVOKEVIRTUAL:
             callee = frame->callee;
-            JNI_callMethod(thread, callee, &STACK(-callee->parameterSize).ref, &STACK(-callee->parameterSize).i);
+            x1_JNI_callMethod(thread, callee, &STACK(-callee->parameterSize).ref, &STACK(-callee->parameterSize).i);
             if (!(thread->flags & 5)) {
                 thread->frame_depth--;
                 stack->top = stack->top - callee->parameterSize - 1;
@@ -456,7 +456,7 @@ void virtualMachine(SceneVm *vm, JavaMethod *method, VMSlot *arguments, VMSlot *
             break;
         case OP_INVOKESPECIAL:
             callee = frame->callee;
-            JNI_callMethod(thread, callee, &STACK(-callee->parameterSize).ref, &STACK(-callee->parameterSize).i);
+            x1_JNI_callMethod(thread, callee, &STACK(-callee->parameterSize).ref, &STACK(-callee->parameterSize).i);
             if (!(thread->flags & 5)) {
                 thread->frame_depth--;
                 stack->top = stack->top - callee->parameterSize - 1;
@@ -465,7 +465,7 @@ void virtualMachine(SceneVm *vm, JavaMethod *method, VMSlot *arguments, VMSlot *
             break;
         case OP_INVOKEINTERFACE:
             callee = frame->callee;
-            JNI_callMethod(thread, callee, &STACK(-callee->parameterSize).ref, &STACK(-callee->parameterSize).i);
+            x1_JNI_callMethod(thread, callee, &STACK(-callee->parameterSize).ref, &STACK(-callee->parameterSize).i);
             if (!(thread->flags & 5)) {
                 thread->frame_depth--;
                 stack->top = stack->top - callee->parameterSize - 1;
@@ -1125,7 +1125,7 @@ void virtualMachine(SceneVm *vm, JavaMethod *method, VMSlot *arguments, VMSlot *
         case OP_GETSTATIC: {
             VMFieldRef ref;
 
-            if (getField(CODE_U16(0), method->owner, 1, &ref) == 1) {
+            if (x1_getField(CODE_U16(0), method->owner, 1, &ref) == 1) {
                 if (!(ref.field->type->flags & VM_CLASS_FLAG_PRIMITIVE) ||
                     (ref.field->flags & VM_FIELD_FLAG_UNRESOLVED_TYPE)) {
                     stack->top++;
@@ -1161,7 +1161,7 @@ void virtualMachine(SceneVm *vm, JavaMethod *method, VMSlot *arguments, VMSlot *
         case OP_PUTSTATIC: {
             VMFieldRef ref;
 
-            if (getField(CODE_U16(0), method->owner, 1, &ref) == 1) {
+            if (x1_getField(CODE_U16(0), method->owner, 1, &ref) == 1) {
                 if (!(ref.field->type->flags & VM_CLASS_FLAG_PRIMITIVE) ||
                     (ref.field->flags & VM_FIELD_FLAG_UNRESOLVED_TYPE)) {
                     *ref.field->intAddress = STACK(0).i;
@@ -1195,7 +1195,7 @@ void virtualMachine(SceneVm *vm, JavaMethod *method, VMSlot *arguments, VMSlot *
         case OP_GETFIELD: {
             VMFieldRef ref;
 
-            if (getField(CODE_U16(0), method->owner, 0, &ref) == 1) {
+            if (x1_getField(CODE_U16(0), method->owner, 0, &ref) == 1) {
                 if (!(ref.field->type->flags & VM_CLASS_FLAG_PRIMITIVE) ||
                     (ref.field->flags & VM_FIELD_FLAG_UNRESOLVED_TYPE)) {
                     STACK(0).i = *(int *)((char *)STACK(0).ref + ref.field->offset);
@@ -1222,7 +1222,7 @@ void virtualMachine(SceneVm *vm, JavaMethod *method, VMSlot *arguments, VMSlot *
         case OP_PUTFIELD: {
             VMFieldRef ref;
 
-            if (getField(CODE_U16(0), method->owner, 0, &ref) == 1) {
+            if (x1_getField(CODE_U16(0), method->owner, 0, &ref) == 1) {
                 if (!(ref.field->type->flags & VM_CLASS_FLAG_PRIMITIVE) ||
                     (ref.field->flags & VM_FIELD_FLAG_UNRESOLVED_TYPE)) {
                     *(int *)((char *)_StackTop(stack)[-1].ref + ref.field->offset) = _StackTop(stack)[0].i;
@@ -1247,10 +1247,10 @@ void virtualMachine(SceneVm *vm, JavaMethod *method, VMSlot *arguments, VMSlot *
             break;
         }
         case OP_INVOKEVIRTUAL:
-            callee = getMethodSignatureClass(CODE_U16(0), method->owner, 0);
+            callee = x1_getMethodSignatureClass(CODE_U16(0), method->owner, 0);
             frame->callee = callee;
             thread->frame_depth++;
-            JNI_callMethod(thread, callee, &STACK(-callee->parameterSize).ref, &STACK(-callee->parameterSize).i);
+            x1_JNI_callMethod(thread, callee, &STACK(-callee->parameterSize).ref, &STACK(-callee->parameterSize).i);
             if (thread->flags & 5) {
                 return;
             }
@@ -1260,10 +1260,10 @@ void virtualMachine(SceneVm *vm, JavaMethod *method, VMSlot *arguments, VMSlot *
             frame->nextPc = frame->pc + 2;
             break;
         case OP_INVOKESPECIAL:
-            callee = getMethodSignatureClass(CODE_U16(0), method->owner, 1);
+            callee = x1_getMethodSignatureClass(CODE_U16(0), method->owner, 1);
             frame->callee = callee;
             thread->frame_depth++;
-            JNI_callMethod(thread, callee, &STACK(-callee->parameterSize).ref, &STACK(-callee->parameterSize).i);
+            x1_JNI_callMethod(thread, callee, &STACK(-callee->parameterSize).ref, &STACK(-callee->parameterSize).i);
             if (thread->flags & 5) {
                 return;
             }
@@ -1272,10 +1272,10 @@ void virtualMachine(SceneVm *vm, JavaMethod *method, VMSlot *arguments, VMSlot *
             frame->nextPc = frame->pc + 2;
             break;
         case OP_INVOKESTATIC:
-            callee = getMethodSignatureClass(CODE_U16(0), method->owner, 0);
+            callee = x1_getMethodSignatureClass(CODE_U16(0), method->owner, 0);
             frame->callee = callee;
             thread->frame_depth++;
-            JNI_callMethod(thread, callee, &STACK(1 - callee->parameterSize).ref, &STACK(1 - callee->parameterSize).i);
+            x1_JNI_callMethod(thread, callee, &STACK(1 - callee->parameterSize).ref, &STACK(1 - callee->parameterSize).i);
             if (thread->flags & 5) {
                 return;
             }
@@ -1285,10 +1285,10 @@ void virtualMachine(SceneVm *vm, JavaMethod *method, VMSlot *arguments, VMSlot *
             frame->nextPc = frame->pc + 2;
             break;
         case OP_INVOKEINTERFACE:
-            callee = getMethodSignatureClass(CODE_U16(0), method->owner, 1);
+            callee = x1_getMethodSignatureClass(CODE_U16(0), method->owner, 1);
             frame->callee = callee;
             thread->frame_depth++;
-            JNI_callMethod(thread, callee, &STACK(-callee->parameterSize).ref, &STACK(-callee->parameterSize).i);
+            x1_JNI_callMethod(thread, callee, &STACK(-callee->parameterSize).ref, &STACK(-callee->parameterSize).i);
             if (thread->flags & 5) {
                 return;
             }
@@ -1299,15 +1299,15 @@ void virtualMachine(SceneVm *vm, JavaMethod *method, VMSlot *arguments, VMSlot *
             break;
         case OP_NEW:
             stack->top++;
-            STACK(0).ref = newObject(getClass(CODE_U16(0), method->owner));
+            STACK(0).ref = x1_newObject(x1_getClass(CODE_U16(0), method->owner));
             frame->nextPc = frame->pc + 2;
             break;
         case OP_NEWARRAY:
-            STACK(0).ref = newArray(primitiveClassTable[code[frame->pc]], STACK(0).i);
+            STACK(0).ref = x1_newArray(x1_primitiveClassTable[code[frame->pc]], STACK(0).i);
             frame->nextPc = frame->pc + 1;
             break;
         case OP_ANEWARRAY:
-            STACK(0).ref = newArray(getClass(CODE_U16(0), method->owner), STACK(0).i);
+            STACK(0).ref = x1_newArray(x1_getClass(CODE_U16(0), method->owner), STACK(0).i);
             frame->nextPc = frame->pc + 2;
             break;
         case OP_ARRAYLENGTH: {
@@ -1317,7 +1317,7 @@ void virtualMachine(SceneVm *vm, JavaMethod *method, VMSlot *arguments, VMSlot *
             break;
         }
         case OP_CHECKCAST: frame->nextPc = frame->pc + 2; break;
-        case OP_INSTANCEOF: STACK(0).i = JNI_isInstanceOf(STACK(0).ref, getClass(CODE_U16(0), method->owner)); break;
+        case OP_INSTANCEOF: STACK(0).i = x1_JNI_isInstanceOf(STACK(0).ref, x1_getClass(CODE_U16(0), method->owner)); break;
         case OP_WIDE: {
             unsigned int index;
 
@@ -1385,7 +1385,7 @@ void virtualMachine(SceneVm *vm, JavaMethod *method, VMSlot *arguments, VMSlot *
 
     thread->stack_offset = thread->stack_offset - (method->maxLocals + method->maxStack) - 1;
     if ((short)thread->stack_offset < 0) {
-        JNI_threadException(thread, method);
+        x1_JNI_threadException(thread, method);
     }
     frame->pc = 0;
     frame->nextPc = 0;
@@ -1393,51 +1393,51 @@ void virtualMachine(SceneVm *vm, JavaMethod *method, VMSlot *arguments, VMSlot *
 
 /* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
  * same section. */
-const char objectClassName[24] = "java/lang/Object";
+const char x1_objectClassName[24] = "java/lang/Object";
 
-const char stringBufferClassName[24] = "java/lang/StringBuffer";
+const char x1_stringBufferClassName[24] = "java/lang/StringBuffer";
 
-const char stringClassName[24] = "java/lang/String";
+const char x1_stringClassName[24] = "java/lang/String";
 
 /* Creates the primitive classes, then the Object, StringBuffer and String classes. */
 static void initBaseClasses(void) {
     initPrimitiveTypes();
-    loadStaticClass(&classObject, objectClassName);
-    loadStaticClass(&classStringBuffer, stringBufferClassName);
-    loadStaticClass(&classString, stringClassName);
+    x1_loadStaticClass(&x1_classObject, x1_objectClassName);
+    x1_loadStaticClass(&x1_classStringBuffer, x1_stringBufferClassName);
+    x1_loadStaticClass(&x1_classString, x1_stringClassName);
 }
 
 /* Creates the primitive wrapper classes and indexes them by JVM newarray type. */
 static void initPrimitiveTypes(void) {
-    initWrapperClass(&classBoolean, booleanTypeName, 'Z', 1);
-    initWrapperClass(&classByte, byteTypeName, 'B', 1);
-    initWrapperClass(&classChar, charTypeName, 'C', 2);
-    initWrapperClass(&classShort, shortTypeName, 'S', 2);
-    initWrapperClass(&classInt, intTypeName, 'I', 4);
-    initWrapperClass(&classLong, longTypeName, 'J', 8);
-    initWrapperClass(&classFloat, floatTypeName, 'F', 4);
-    initWrapperClass(&classDouble, doubleTypeName, 'D', 8);
+    initWrapperClass(&x1_classBoolean, x1_booleanTypeName, 'Z', 1);
+    initWrapperClass(&x1_classByte, x1_byteTypeName, 'B', 1);
+    initWrapperClass(&x1_classChar, x1_charTypeName, 'C', 2);
+    initWrapperClass(&x1_classShort, x1_shortTypeName, 'S', 2);
+    initWrapperClass(&x1_classInt, x1_intTypeName, 'I', 4);
+    initWrapperClass(&x1_classLong, x1_longTypeName, 'J', 8);
+    initWrapperClass(&x1_classFloat, x1_floatTypeName, 'F', 4);
+    initWrapperClass(&x1_classDouble, x1_doubleTypeName, 'D', 8);
 
-    primitiveClassTable[JVM_T_BOOLEAN] = classBoolean;
-    primitiveClassTable[JVM_T_BYTE] = classByte;
-    primitiveClassTable[JVM_T_CHAR] = classChar;
-    primitiveClassTable[JVM_T_SHORT] = classShort;
-    primitiveClassTable[JVM_T_INT] = classInt;
-    primitiveClassTable[JVM_T_LONG] = classLong;
-    primitiveClassTable[JVM_T_FLOAT] = classFloat;
-    primitiveClassTable[JVM_T_DOUBLE] = classDouble;
+    x1_primitiveClassTable[JVM_T_BOOLEAN] = x1_classBoolean;
+    x1_primitiveClassTable[JVM_T_BYTE] = x1_classByte;
+    x1_primitiveClassTable[JVM_T_CHAR] = x1_classChar;
+    x1_primitiveClassTable[JVM_T_SHORT] = x1_classShort;
+    x1_primitiveClassTable[JVM_T_INT] = x1_classInt;
+    x1_primitiveClassTable[JVM_T_LONG] = x1_classLong;
+    x1_primitiveClassTable[JVM_T_FLOAT] = x1_classFloat;
+    x1_primitiveClassTable[JVM_T_DOUBLE] = x1_classDouble;
 }
 
 /* Creates a primitive class with the given type code and element size, stores it in *class_slot. */
 static void initWrapperClass(JavaClass **class_slot, const char *name, signed char type_code, int element_size) {
-    JavaClass *new_class = newClass();
+    JavaClass *new_class = x1_newClass();
     SceneString *interned_name;
     JavaClass *stored_class;
 
     *class_slot = new_class;
     new_class->flags = VM_CLASS_FLAG_PRIMITIVE;
 
-    interned_name = loadConstString(name, -1);
+    interned_name = x1_loadConstString(name, -1);
     stored_class = *class_slot;
     stored_class->typeCode = type_code;
     stored_class->name = interned_name;

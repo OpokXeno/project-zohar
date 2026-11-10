@@ -40,7 +40,7 @@ enum ActorFlag {
 struct BattleUnit {
     XglTaskPrefix task; /* +0x00: the scheduler header (include/shared.h) */
     Actor *work;        /* +0x10: the unit's battle actor (ObjectTask.work) */
-    Actor *actor;       /* +0x14: the motion actor */
+    Actor *x1_actor;       /* +0x14: the motion actor */
     unsigned char unmodeled_18[0x1C - 0x18];
     Actor *weapon[4]; /* +0x1C: one actor per weapon slot (slot & 3) */
     Actor *subActor;  /* +0x2C: unitRemoveActor disposes it first when set */
@@ -50,9 +50,9 @@ struct BattleUnit {
  * Show (transWepIn) or hide (transWepOut) the weapon actor in the unit's
  * slot `slot & 3` by installing its fade draw callback.
  */
-void transWepIn(BattleUnit *unit, int slot);
+void x1_transWepIn(BattleUnit *unit, int slot);
 
-void transWepOut(BattleUnit *unit, int slot);
+void x1_transWepOut(BattleUnit *unit, int slot);
 
 /*
  * manWorkGet's return type. Only the two fields menuKeyGuideObjDraw (src/
@@ -80,11 +80,11 @@ typedef struct UnitWork {
                          * status-effect ticks for this unit */
 } UnitWork;
 
-ManWork *manWorkGet(void);
+ManWork *x1_manWorkGet(void);
 
 /* Functions used by other translation units (ov01/tu003, battle_init.c). */
-int unitCmdListSet(BattleUnit *unit, int *command);
-int keyCmdApGet(BattleUnit *unit, int command);
-void decoEffCall(BattleUnit *unit, int type);
+int x1_unitCmdListSet(BattleUnit *unit, int *command);
+int x1_keyCmdApGet(BattleUnit *unit, int command);
+void x1_decoEffCall(BattleUnit *unit, int type);
 
 #endif /* INCLUDE_OV01_BATTLE_INIT_H */

@@ -10,7 +10,7 @@
 extern unsigned int D_004ADE80[];
 extern char Vu0CallSin[];
 extern char Vu0CallCos[];
-extern const int nextAxisTable[3];
+extern const int x1_nextAxisTable[3];
 
 static unsigned long long iRandSeed;
 
@@ -25,7 +25,7 @@ static unsigned long long iRandSeed;
  * Returns the angle of the point (x, y) in radians, in the range [-pi, pi].
  * The angle is computed from a single-precision polynomial in y / x.
  */
-float xglAtan2(float y, float x) {
+float x1_xglAtan2(float y, float x) {
     int reciprocal = 0;
     int quadrant = 0;
     const float coefficient1 = 0.0161657371f;
@@ -101,12 +101,12 @@ float xglAtan2(float y, float x) {
     return polynomial;
 }
 
-void xglMemCopy64(void *destination, const void *source, int count) {
+void x1_xglMemCopy64(void *destination, const void *source, int count) {
     QuadwordCopyMatrixArray(destination, source, count);
 }
 
 /* Copies count 64-byte blocks, moving both pointers backward by 64 bytes per block. */
-void xglMemCopy64b(void *destination, const void *source, int count) {
+void x1_xglMemCopy64b(void *destination, const void *source, int count) {
     __asm__ __volatile__("1:\n\t"
                          "lq $2,0(%1)\n\t"
                          "sq $2,0(%0)\n\t"
@@ -125,12 +125,12 @@ void xglMemCopy64b(void *destination, const void *source, int count) {
                          : "$2", "memory");
 }
 
-void xglMemCopy16(void *destination, const void *source, int count) {
+void x1_xglMemCopy16(void *destination, const void *source, int count) {
     QuadwordCopyArray(destination, source, count);
 }
 
 /* Copies count 16-byte quadwords, moving both pointers backward. */
-void xglMemCopy16b(void *destination, const void *source, int count) {
+void x1_xglMemCopy16b(void *destination, const void *source, int count) {
     __asm__ __volatile__("1:\n\t"
                          "lq $2,0(%1)\n\t"
                          "sq $2,0(%0)\n\t"
@@ -144,7 +144,7 @@ void xglMemCopy16b(void *destination, const void *source, int count) {
 }
 
 /* Copies count 8-byte units, moving both pointers forward. */
-void xglMemCopy8(void *destination, const void *source, int count) {
+void x1_xglMemCopy8(void *destination, const void *source, int count) {
     __asm__ __volatile__("1:\n\t"
                          "ld $2,0(%1)\n\t"
                          "sd $2,0(%0)\n\t"
@@ -158,7 +158,7 @@ void xglMemCopy8(void *destination, const void *source, int count) {
 }
 
 /* Copies count 8-byte units, moving both pointers backward. */
-void xglMemCopy8b(void *destination, const void *source, int count) {
+void x1_xglMemCopy8b(void *destination, const void *source, int count) {
     __asm__ __volatile__("1:\n\t"
                          "ld $2,0(%1)\n\t"
                          "sd $2,0(%0)\n\t"
@@ -172,7 +172,7 @@ void xglMemCopy8b(void *destination, const void *source, int count) {
 }
 
 /* Copies count 4-byte units, moving both pointers forward. */
-void xglMemCopy4(void *destination, const void *source, int count) {
+void x1_xglMemCopy4(void *destination, const void *source, int count) {
     __asm__ __volatile__("1:\n\t"
                          "lw $2,0(%1)\n\t"
                          "sw $2,0(%0)\n\t"
@@ -186,7 +186,7 @@ void xglMemCopy4(void *destination, const void *source, int count) {
 }
 
 /* Copies count 4-byte units, moving both pointers backward. */
-void xglMemCopy4b(void *destination, const void *source, int count) {
+void x1_xglMemCopy4b(void *destination, const void *source, int count) {
     __asm__ __volatile__("1:\n\t"
                          "lw $2,0(%1)\n\t"
                          "sw $2,0(%0)\n\t"
@@ -200,7 +200,7 @@ void xglMemCopy4b(void *destination, const void *source, int count) {
 }
 
 /* Copies count 2-byte units, moving both pointers forward. */
-void xglMemCopy2(void *destination, const void *source, int count) {
+void x1_xglMemCopy2(void *destination, const void *source, int count) {
     __asm__ __volatile__("1:\n\t"
                          "lh $2,0(%1)\n\t"
                          "sh $2,0(%0)\n\t"
@@ -214,7 +214,7 @@ void xglMemCopy2(void *destination, const void *source, int count) {
 }
 
 /* Copies count 2-byte units, moving both pointers backward. */
-void xglMemCopy2b(void *destination, const void *source, int count) {
+void x1_xglMemCopy2b(void *destination, const void *source, int count) {
     __asm__ __volatile__("1:\n\t"
                          "lh $2,0(%1)\n\t"
                          "sh $2,0(%0)\n\t"
@@ -227,63 +227,63 @@ void xglMemCopy2b(void *destination, const void *source, int count) {
                          : "$2", "memory");
 }
 
-void xglVectorDiv(Vector4 *destination, const Vector4 *numerator, const Vector4 *divisor) {
+void x1_xglVectorDiv(Vector4 *destination, const Vector4 *numerator, const Vector4 *divisor) {
     destination->x = numerator->x / divisor->x;
     destination->y = numerator->y / divisor->y;
     destination->z = numerator->z / divisor->z;
     destination->w = numerator->w / divisor->w;
 }
 
-void xglVectorDivXYZ(Vector4 *destination, const Vector4 *numerator, const Vector4 *divisor) {
+void x1_xglVectorDivXYZ(Vector4 *destination, const Vector4 *numerator, const Vector4 *divisor) {
     destination->x = numerator->x / divisor->x;
     destination->y = numerator->y / divisor->y;
     destination->z = numerator->z / divisor->z;
     destination->w = numerator->w;
 }
 
-void xglVectorMulAdd(Vector4 *destination, const Vector4 *left, const Vector4 *right, const Vector4 *addend) {
+void x1_xglVectorMulAdd(Vector4 *destination, const Vector4 *left, const Vector4 *right, const Vector4 *addend) {
     destination->x = left->x * right->x + addend->x;
     destination->y = left->y * right->y + addend->y;
     destination->z = left->z * right->z + addend->z;
     destination->w = left->w * right->w + addend->w;
 }
 
-void xglVectorMulAddXYZ(Vector4 *destination, const Vector4 *left, const Vector4 *right, const Vector4 *addend) {
+void x1_xglVectorMulAddXYZ(Vector4 *destination, const Vector4 *left, const Vector4 *right, const Vector4 *addend) {
     destination->x = left->x * right->x + addend->x;
     destination->y = left->y * right->y + addend->y;
     destination->z = left->z * right->z + addend->z;
     destination->w = left->w;
 }
 
-void xglVectorMulSub(Vector4 *destination, const Vector4 *left, const Vector4 *right, const Vector4 *subtrahend) {
+void x1_xglVectorMulSub(Vector4 *destination, const Vector4 *left, const Vector4 *right, const Vector4 *subtrahend) {
     destination->x = left->x * right->x - subtrahend->x;
     destination->y = left->y * right->y - subtrahend->y;
     destination->z = left->z * right->z - subtrahend->z;
     destination->w = left->w * right->w - subtrahend->w;
 }
 
-void xglVectorMulSubXYZ(Vector4 *destination, const Vector4 *left, const Vector4 *right, const Vector4 *subtrahend) {
+void x1_xglVectorMulSubXYZ(Vector4 *destination, const Vector4 *left, const Vector4 *right, const Vector4 *subtrahend) {
     destination->x = left->x * right->x - subtrahend->x;
     destination->y = left->y * right->y - subtrahend->y;
     destination->z = left->z * right->z - subtrahend->z;
     destination->w = left->w;
 }
 
-void xglVectorDivAdd(Vector4 *destination, const Vector4 *numerator, const Vector4 *divisor, const Vector4 *addend) {
+void x1_xglVectorDivAdd(Vector4 *destination, const Vector4 *numerator, const Vector4 *divisor, const Vector4 *addend) {
     destination->x = numerator->x / divisor->x + addend->x;
     destination->y = numerator->y / divisor->y + addend->y;
     destination->z = numerator->z / divisor->z + addend->z;
     destination->w = numerator->w / divisor->w + addend->w;
 }
 
-void xglVectorDivAddXYZ(Vector4 *destination, const Vector4 *numerator, const Vector4 *divisor, const Vector4 *addend) {
+void x1_xglVectorDivAddXYZ(Vector4 *destination, const Vector4 *numerator, const Vector4 *divisor, const Vector4 *addend) {
     destination->x = numerator->x / divisor->x + addend->x;
     destination->y = numerator->y / divisor->y + addend->y;
     destination->z = numerator->z / divisor->z + addend->z;
     destination->w = numerator->w;
 }
 
-void xglVectorDivSub(Vector4 *destination, const Vector4 *numerator, const Vector4 *divisor,
+void x1_xglVectorDivSub(Vector4 *destination, const Vector4 *numerator, const Vector4 *divisor,
                      const Vector4 *subtrahend) {
     destination->x = numerator->x / divisor->x - subtrahend->x;
     destination->y = numerator->y / divisor->y - subtrahend->y;
@@ -291,7 +291,7 @@ void xglVectorDivSub(Vector4 *destination, const Vector4 *numerator, const Vecto
     destination->w = numerator->w / divisor->w - subtrahend->w;
 }
 
-void xglVectorDivSubXYZ(Vector4 *destination, const Vector4 *numerator, const Vector4 *divisor,
+void x1_xglVectorDivSubXYZ(Vector4 *destination, const Vector4 *numerator, const Vector4 *divisor,
                         const Vector4 *subtrahend) {
     destination->x = numerator->x / divisor->x - subtrahend->x;
     destination->y = numerator->y / divisor->y - subtrahend->y;
@@ -299,64 +299,64 @@ void xglVectorDivSubXYZ(Vector4 *destination, const Vector4 *numerator, const Ve
     destination->w = numerator->w;
 }
 
-void xglVectorScale(Vector4 *destination, const Vector4 *source, float scale) {
+void x1_xglVectorScale(Vector4 *destination, const Vector4 *source, float scale) {
     destination->x = source->x * scale;
     destination->y = source->y * scale;
     destination->z = source->z * scale;
     destination->w = source->w * scale;
 }
 
-void xglVectorScaleXYZ(Vector4 *destination, const Vector4 *source, float scale) {
+void x1_xglVectorScaleXYZ(Vector4 *destination, const Vector4 *source, float scale) {
     destination->x = source->x * scale;
     destination->y = source->y * scale;
     destination->z = source->z * scale;
     destination->w = source->w;
 }
 
-void xglVectorScaleAdd(float scale, Vector4 *destination, const Vector4 *source, const Vector4 *other) {
+void x1_xglVectorScaleAdd(float scale, Vector4 *destination, const Vector4 *source, const Vector4 *other) {
     destination->x = source->x * scale + other->x;
     destination->y = source->y * scale + other->y;
     destination->z = source->z * scale + other->z;
     destination->w = source->w * scale + other->w;
 }
 
-void xglVectorScaleAddXYZ(float scale, Vector4 *destination, const Vector4 *source, const Vector4 *other) {
+void x1_xglVectorScaleAddXYZ(float scale, Vector4 *destination, const Vector4 *source, const Vector4 *other) {
     destination->x = source->x * scale + other->x;
     destination->y = source->y * scale + other->y;
     destination->z = source->z * scale + other->z;
     destination->w = source->w;
 }
 
-void xglVectorScaleSub(float scale, Vector4 *destination, const Vector4 *source, const Vector4 *other) {
+void x1_xglVectorScaleSub(float scale, Vector4 *destination, const Vector4 *source, const Vector4 *other) {
     destination->x = source->x * scale - other->x;
     destination->y = source->y * scale - other->y;
     destination->z = source->z * scale - other->z;
     destination->w = source->w * scale - other->w;
 }
 
-void xglVectorScaleSubXYZ(float scale, Vector4 *destination, const Vector4 *source, const Vector4 *other) {
+void x1_xglVectorScaleSubXYZ(float scale, Vector4 *destination, const Vector4 *source, const Vector4 *other) {
     destination->x = source->x * scale - other->x;
     destination->y = source->y * scale - other->y;
     destination->z = source->z * scale - other->z;
     destination->w = source->w;
 }
 
-void xglVectorInter(float fraction, Vector4 *destination, const Vector4 *start, const Vector4 *end) {
-    destination->x = (end->x - start->x) * fraction + start->x;
-    destination->y = (end->y - start->y) * fraction + start->y;
-    destination->z = (end->z - start->z) * fraction + start->z;
-    destination->w = (end->w - start->w) * fraction + start->w;
+void x1_xglVectorInter(float fraction, Vector4 *destination, const Vector4 *x1_start, const Vector4 *end) {
+    destination->x = (end->x - x1_start->x) * fraction + x1_start->x;
+    destination->y = (end->y - x1_start->y) * fraction + x1_start->y;
+    destination->z = (end->z - x1_start->z) * fraction + x1_start->z;
+    destination->w = (end->w - x1_start->w) * fraction + x1_start->w;
 }
 
-void xglVectorInterXYZ(float fraction, Vector4 *destination, const Vector4 *start, const Vector4 *end) {
-    destination->x = (end->x - start->x) * fraction + start->x;
-    destination->y = (end->y - start->y) * fraction + start->y;
-    destination->z = (end->z - start->z) * fraction + start->z;
+void x1_xglVectorInterXYZ(float fraction, Vector4 *destination, const Vector4 *x1_start, const Vector4 *end) {
+    destination->x = (end->x - x1_start->x) * fraction + x1_start->x;
+    destination->y = (end->y - x1_start->y) * fraction + x1_start->y;
+    destination->z = (end->z - x1_start->z) * fraction + x1_start->z;
     destination->w = end->w;
 }
 
 /* Stores the x, y, z dot product in *result; each partial sum is stored as it is built. */
-void xglVectorInner(float *result, const Vector4 *left, const Vector4 *right) {
+void x1_xglVectorInner(float *result, const Vector4 *left, const Vector4 *right) {
     float dot = left->x * right->x;
     *result = dot;
     dot += left->y * right->y;
@@ -365,12 +365,12 @@ void xglVectorInner(float *result, const Vector4 *left, const Vector4 *right) {
     *result = dot;
 }
 
-float xglVectorInner4(const Vector4 *left, const Vector4 *right) {
+float x1_xglVectorInner4(const Vector4 *left, const Vector4 *right) {
     return left->x * right->x + left->y * right->y + left->z * right->z + left->w * right->w;
 }
 
 /* Cross product of the xyz parts of left and right; w is copied from left. */
-void xglVectorOuter(Vector4 *destination, const Vector4 *left, const Vector4 *right) {
+void x1_xglVectorOuter(Vector4 *destination, const Vector4 *left, const Vector4 *right) {
     destination->x = left->y * right->z - left->z * right->y;
     destination->y = left->z * right->x - left->x * right->z;
     destination->z = left->x * right->y - left->y * right->x;
@@ -378,7 +378,7 @@ void xglVectorOuter(Vector4 *destination, const Vector4 *left, const Vector4 *ri
 }
 
 /* Stores the length of the xyz part of vector in *destination. */
-void xglVectorLength(float *destination, const Vector4 *vector) {
+void x1_xglVectorLength(float *destination, const Vector4 *vector) {
     __asm__ __volatile__("lqc2 vf3, 0(%1)\n"
                          "vmul.xyz vf3, vf3, vf3\n"
                          "vaddy.x vf3, vf3, vf3y\n"
@@ -394,7 +394,7 @@ void xglVectorLength(float *destination, const Vector4 *vector) {
 }
 
 /* Returns the distance between the xyz parts of point1 and point2. */
-float xglPointLength(const Vector4 *point1, const Vector4 *point2) {
+float x1_xglPointLength(const Vector4 *point1, const Vector4 *point2) {
     float length;
 
     __asm__ __volatile__("lqc2 vf2, 0(%1)\n\t"
@@ -414,7 +414,7 @@ float xglPointLength(const Vector4 *point1, const Vector4 *point2) {
 }
 
 /* Returns the distance between point1 and point2 projected onto the XZ plane. */
-float xglPointLengthXZ(const Vector4 *point1, const Vector4 *point2) {
+float x1_xglPointLengthXZ(const Vector4 *point1, const Vector4 *point2) {
     float length;
 
     __asm__ __volatile__("lqc2 vf2, 0(%1)\n\t"
@@ -433,7 +433,7 @@ float xglPointLengthXZ(const Vector4 *point1, const Vector4 *point2) {
 }
 
 /* Normalizes the xyz part of source into destination; w is copied unchanged. */
-void xglVectorNormal(Vector4 *destination, const Vector4 *source) {
+void x1_xglVectorNormal(Vector4 *destination, const Vector4 *source) {
     __asm__ __volatile__("lqc2 vf2, 0(%1)\n\t"
                          "vmul.xyz vf3xyz, vf2xyz, vf2xyz\n\t"
                          "vaddy.x vf3x, vf3x, vf3y\n\t"
@@ -448,7 +448,7 @@ void xglVectorNormal(Vector4 *destination, const Vector4 *source) {
 }
 
 /* Clamps each component of source to [minimum, maximum] into destination. */
-void xglVectorClamp(Vector4 *destination, const Vector4 *source, float minimum, float maximum) {
+void x1_xglVectorClamp(Vector4 *destination, const Vector4 *source, float minimum, float maximum) {
     destination->x = source->x < minimum ? minimum : maximum < source->x ? maximum : source->x;
     destination->y = source->y < minimum ? minimum : maximum < source->y ? maximum : source->y;
     destination->z = source->z < minimum ? minimum : maximum < source->z ? maximum : source->z;
@@ -456,7 +456,7 @@ void xglVectorClamp(Vector4 *destination, const Vector4 *source, float minimum, 
 }
 
 /* Like xglVectorClamp, but copies the w component of source unchanged. */
-void xglVectorClampXYZ(Vector4 *destination, const Vector4 *source, float minimum, float maximum) {
+void x1_xglVectorClampXYZ(Vector4 *destination, const Vector4 *source, float minimum, float maximum) {
     destination->x = source->x < minimum ? minimum : maximum < source->x ? maximum : source->x;
     destination->y = source->y < minimum ? minimum : maximum < source->y ? maximum : source->y;
     destination->z = source->z < minimum ? minimum : maximum < source->z ? maximum : source->z;
@@ -467,7 +467,7 @@ void xglVectorClampXYZ(Vector4 *destination, const Vector4 *source, float minimu
  * Stores the plane through p0, p1 and p2: xyz is the unit normal of the
  * triangle and w is minus the dot product of that normal with p0.
  */
-void xglPlaneParameter(Vector4 *destination, const Vector4 *p0, const Vector4 *p1, const Vector4 *p2) {
+void x1_xglPlaneParameter(Vector4 *destination, const Vector4 *p0, const Vector4 *p1, const Vector4 *p2) {
     Vector4 edge0;
     Vector4 edge1;
 
@@ -475,14 +475,14 @@ void xglPlaneParameter(Vector4 *destination, const Vector4 *p0, const Vector4 *p
 
     Vu0SubVectorXYZ(&edge1, p2, p1);
 
-    xglVectorOuter(destination, &edge0, &edge1);
-    xglVectorNormal(destination, destination);
-    xglVectorInner(&destination->w, destination, p0);
+    x1_xglVectorOuter(destination, &edge0, &edge1);
+    x1_xglVectorNormal(destination, destination);
+    x1_xglVectorInner(&destination->w, destination, p0);
     destination->w = -destination->w;
 }
 
 /* Transforms vector by matrix into destination, all four components. */
-void xglVectorMulMat(Vector4 *destination, Matrix4 matrix, const Vector4 *vector) {
+void x1_xglVectorMulMat(Vector4 *destination, Matrix4 matrix, const Vector4 *vector) {
     __asm__ __volatile__("lqc2 vf1, 0(%2)\n\t"
                          "lqc2 vf27, 0(%1)\n\t"
                          "lqc2 vf28, 16(%1)\n\t"
@@ -502,40 +502,40 @@ void xglVectorMulMat(Vector4 *destination, Matrix4 matrix, const Vector4 *vector
  * Transforms point into screen space through camera cameraId, after the
  * optional matrix (0 for none). Returns the w component of the result.
  */
-float xglRotTransPers(Vector4 *out, Matrix4 matrix, Vector4 *point, int cameraId) {
+float x1_xglRotTransPers(Vector4 *out, Matrix4 matrix, Vector4 *point, int cameraId) {
     StudioCamera *camera;
 
-    xglMatrixStackPush();
-    camera = xglStudioGetCamera2(cameraId);
-    xglMatrixStackLoad(camera->viewMatrix);
+    x1_xglMatrixStackPush();
+    camera = x1_xglStudioGetCamera2(cameraId);
+    x1_xglMatrixStackLoad(camera->viewMatrix);
     if (matrix != 0) {
-        xglMatrixStackMul(matrix);
+        x1_xglMatrixStackMul(matrix);
     }
-    xglMatrixStackRTPS(out, point, &camera->screenScale, &camera->screenOffset);
-    xglMatrixStackPop(1);
+    x1_xglMatrixStackRTPS(out, point, &camera->screenScale, &camera->screenOffset);
+    x1_xglMatrixStackPop(1);
     return out->w;
 }
 
 /* Transforms count points into screen space, as xglRotTransPers does, into destination. */
-void xglRotTransPersN(Vector4 *destination, Matrix4 matrix, const Vector4 *points, int count, int cameraId) {
+void x1_xglRotTransPersN(Vector4 *destination, Matrix4 matrix, const Vector4 *points, int count, int cameraId) {
     StudioCamera *camera;
 
-    xglMatrixStackPush();
-    camera = xglStudioGetCamera2(cameraId);
-    xglMatrixStackLoad(camera->viewMatrix);
+    x1_xglMatrixStackPush();
+    camera = x1_xglStudioGetCamera2(cameraId);
+    x1_xglMatrixStackLoad(camera->viewMatrix);
     if (matrix != 0) {
-        xglMatrixStackMul(matrix);
+        x1_xglMatrixStackMul(matrix);
     }
     while (count > 0) {
-        xglMatrixStackRTPS(destination, points, &camera->screenScale, &camera->screenOffset);
+        x1_xglMatrixStackRTPS(destination, points, &camera->screenScale, &camera->screenOffset);
         ++destination;
         ++points;
         --count;
     }
-    xglMatrixStackPop(1);
+    x1_xglMatrixStackPop(1);
 }
 
-void xglMatrixUnit(float matrix[4][4]) {
+void x1_xglMatrixUnit(float matrix[4][4]) {
     /* Original local unit matrix: four quadword loads consume all 64 bytes. */
     static Matrix4 unit = {
         {1.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 1.0f}};
@@ -543,7 +543,7 @@ void xglMatrixUnit(float matrix[4][4]) {
     QuadwordCopyMatrix(matrix, unit);
 }
 
-void xglMatrixUnit4s(Matrix4 destination) {
+void x1_xglMatrixUnit4s(Matrix4 destination) {
     /* Original local unit matrix: four quadword loads consume all 64 bytes. */
     static Matrix4 unit = {
         {1.0f, 0.0f, 0.0f, 1.0f}, {0.0f, 1.0f, 0.0f, 1.0f}, {0.0f, 0.0f, 1.0f, 1.0f}, {0.0f, 0.0f, 0.0f, 1.0f}};
@@ -552,7 +552,7 @@ void xglMatrixUnit4s(Matrix4 destination) {
 }
 
 /* Writes the product left * right into destination. */
-void xglMatrixMul(Matrix *destination, Matrix *left, Matrix *right) {
+void x1_xglMatrixMul(Matrix *destination, Matrix *left, Matrix *right) {
     __asm__ __volatile__("lqc2 vf2, 0(%2)\n\t"
                          "lqc2 vf3, 16(%2)\n\t"
                          "lqc2 vf4, 32(%2)\n\t"
@@ -587,7 +587,7 @@ void xglMatrixMul(Matrix *destination, Matrix *left, Matrix *right) {
 }
 
 /* Writes the transpose of source into destination. */
-void xglMatrixReverse(Matrix4 destination, Matrix4 source) {
+void x1_xglMatrixReverse(Matrix4 destination, Matrix4 source) {
     Matrix4 transposed;
     int row;
     int column;
@@ -605,7 +605,7 @@ void xglMatrixReverse(Matrix4 destination, Matrix4 source) {
  * Writes the inverse of source into destination. The 3x3 part is inverted
  * from its cofactors, and row 3 (the translation) is transformed to match.
  */
-void xglMatrixInverse(Matrix4 destination, Matrix4 source) {
+void x1_xglMatrixInverse(Matrix4 destination, Matrix4 source) {
     Matrix4 inverseMatrix;
     float cofactor00 = source[1][1] * source[2][2] - source[1][2] * source[2][1];
     float cofactor10 = source[1][2] * source[2][0] - source[1][0] * source[2][2];
@@ -662,7 +662,7 @@ void xglMatrixInverse(Matrix4 destination, Matrix4 source) {
 }
 
 /* Writes source into destination with row i multiplied by scale[i]. */
-void xglMatrixScale(Matrix4 destination, Matrix4 source, const float scale[4]) {
+void x1_xglMatrixScale(Matrix4 destination, Matrix4 source, const float scale[4]) {
     int column;
 
     for (column = 0; column < 4; ++column) {
@@ -674,7 +674,7 @@ void xglMatrixScale(Matrix4 destination, Matrix4 source, const float scale[4]) {
 }
 
 /* Writes source into destination with row 3 replaced by source moved by translation. */
-void xglMatrixTrans(Matrix4 destination, const Matrix4 source, const float translation[4]) {
+void x1_xglMatrixTrans(Matrix4 destination, const Matrix4 source, const float translation[4]) {
     int column;
 
     for (column = 0; column < 4; ++column) {
@@ -686,7 +686,7 @@ void xglMatrixTrans(Matrix4 destination, const Matrix4 source, const float trans
     }
 }
 
-void xglMatrixRotV(Matrix *destination, Matrix *source, Vector4 *axis, float angle) {
+void x1_xglMatrixRotV(Matrix *destination, Matrix *source, Vector4 *axis, float angle) {
     Vector4 oneMinusCosAxis;
     Vector4 sinAxis;
     Matrix rotation;
@@ -707,10 +707,10 @@ void xglMatrixRotV(Matrix *destination, Matrix *source, Vector4 *axis, float ang
 
     /* Scaled axis terms: (1 - cos) * axis and sin * axis. */
     Vu0CallMicroResult(cosineForScale, (unsigned int)Vu0CallCos / 8, angle);
-    xglVectorScaleXYZ(&oneMinusCosAxis, axis, 1.0f - cosineForScale);
+    x1_xglVectorScaleXYZ(&oneMinusCosAxis, axis, 1.0f - cosineForScale);
 
     Vu0CallMicroResult(sine, (unsigned int)Vu0CallSin / 8, angle);
-    xglVectorScaleXYZ(&sinAxis, axis, sine);
+    x1_xglVectorScaleXYZ(&sinAxis, axis, sine);
 
     Vu0CallMicroResult(cosineForRow0, (unsigned int)Vu0CallCos / 8, angle);
     ax = axis->x;
@@ -744,11 +744,11 @@ void xglMatrixRotV(Matrix *destination, Matrix *source, Vector4 *axis, float ang
     rotation.elements[14] = 0.0f;
     rotation.elements[15] = 1.0f;
 
-    xglMatrixMul(destination, source, &rotation);
+    x1_xglMatrixMul(destination, source, &rotation);
 }
 
 /* Writes source rotated by angle about the X axis into destination. */
-void xglMatrixRotX(Matrix4 destination, const Matrix4 source, float angle) {
+void x1_xglMatrixRotX(Matrix4 destination, const Matrix4 source, float angle) {
     float cosSin[4];
     float *pair = cosSin;
     float sine;
@@ -778,7 +778,7 @@ void xglMatrixRotX(Matrix4 destination, const Matrix4 source, float angle) {
 }
 
 /* Writes source rotated by angle about the Y axis into destination. */
-void xglMatrixRotY(Matrix4 destination, const Matrix4 source, float angle) {
+void x1_xglMatrixRotY(Matrix4 destination, const Matrix4 source, float angle) {
     float cosSin[4];
     float *pair = cosSin;
     float sine;
@@ -808,7 +808,7 @@ void xglMatrixRotY(Matrix4 destination, const Matrix4 source, float angle) {
 }
 
 /* Writes source rotated by angle about the Z axis into destination. */
-void xglMatrixRotZ(Matrix4 destination, const Matrix4 source, float angle) {
+void x1_xglMatrixRotZ(Matrix4 destination, const Matrix4 source, float angle) {
     float cosSin[4];
     float *pair = cosSin;
     float sine;
@@ -838,7 +838,7 @@ void xglMatrixRotZ(Matrix4 destination, const Matrix4 source, float angle) {
 }
 
 /* Writes source multiplied by the perspective projection of the given frustum into destination. */
-void xglMatrixFrustum(Matrix *destination, Matrix *source, float left, float right, float bottom, float top,
+void x1_xglMatrixFrustum(Matrix *destination, Matrix *source, float left, float right, float bottom, float top,
                       float nearPlane, float farPlane) {
     Matrix projection;
 
@@ -858,17 +858,17 @@ void xglMatrixFrustum(Matrix *destination, Matrix *source, float left, float rig
     projection.elements[13] = 0.0f;
     projection.elements[14] = -(2.0f * farPlane * nearPlane) / (farPlane - nearPlane);
     projection.elements[15] = 0.0f;
-    xglMatrixMul(destination, source, &projection);
+    x1_xglMatrixMul(destination, source, &projection);
 }
 
-void xglMatrixStackUnit(void) {
+void x1_xglMatrixStackUnit(void) {
     unsigned int entry = (unsigned int)Vu0CallMatrixStackUnit >> 3;
 
     Vu0CallMicro(entry);
 }
 
 /* Calls the VU0 micro routine that multiplies the matrix stack by matrix. */
-void xglMatrixStackMul(Matrix4 matrix) {
+void x1_xglMatrixStackMul(Matrix4 matrix) {
     unsigned int entry = (unsigned int)Vu0CallMatrixStackMul >> 3;
 
     __asm__ __volatile__("ctc2.i %0,$vi27\n\t"
@@ -882,32 +882,32 @@ void xglMatrixStackMul(Matrix4 matrix) {
                          : "memory");
 }
 
-void xglMatrixStackReverse(void) {
+void x1_xglMatrixStackReverse(void) {
     unsigned int entry = (unsigned int)Vu0CallMatrixStackReverse >> 3;
 
     Vu0CallMicro(entry);
 }
 
-void xglMatrixStackInverse(void) {
+void x1_xglMatrixStackInverse(void) {
     unsigned int entry = (unsigned int)Vu0CallMatrixStackInverse >> 3;
 
     Vu0CallMicro(entry);
 }
 
-void xglMatrixStackScale(const float scale[4]) {
+void x1_xglMatrixStackScale(const float scale[4]) {
     unsigned int entry = (unsigned int)Vu0CallMatrixStackScale >> 3;
 
     Vu0CallMicroVector(entry, scale);
 }
 
-void xglMatrixStackTrans(const float translation[4]) {
+void x1_xglMatrixStackTrans(const float translation[4]) {
     unsigned int entry = (unsigned int)Vu0CallMatrixStackTrans >> 3;
 
     Vu0CallMicroVector(entry, translation);
 }
 
 /* Calls the VU0 micro routine that rotates the matrix stack by angle about axis. */
-void xglMatrixStackRotV(const float axis[4], float angle) {
+void x1_xglMatrixStackRotV(const float axis[4], float angle) {
     unsigned int entry = (unsigned int)Vu0CallMatrixStackRotV >> 3;
 
     __asm__ __volatile__("ctc2.i %0,$vi27\n\t"
@@ -919,25 +919,25 @@ void xglMatrixStackRotV(const float axis[4], float angle) {
                          : "memory");
 }
 
-void xglMatrixStackRotX(float angle) {
+void x1_xglMatrixStackRotX(float angle) {
     unsigned int entry = (unsigned int)Vu0CallMatrixStackRotX >> 3;
 
     Vu0CallMicroArgument(entry, angle);
 }
 
-void xglMatrixStackRotY(float angle) {
+void x1_xglMatrixStackRotY(float angle) {
     unsigned int entry = (unsigned int)Vu0CallMatrixStackRotY >> 3;
 
     Vu0CallMicroArgument(entry, angle);
 }
 
-void xglMatrixStackRotZ(float angle) {
+void x1_xglMatrixStackRotZ(float angle) {
     unsigned int entry = (unsigned int)Vu0CallMatrixStackRotZ >> 3;
 
     Vu0CallMicroArgument(entry, angle);
 }
 
-void xglMatrixStackFrustum(float left, float right, float bottom, float top, float nearPlane, float farPlane) {
+void x1_xglMatrixStackFrustum(float left, float right, float bottom, float top, float nearPlane, float farPlane) {
     /* the quadword pair in VU0 data memory the microprogram reads */
     volatile float *window = (volatile float *)(VU0_DATA_MEMORY + VU0_FRUSTUM_WINDOW_OFFSET);
     unsigned int entry = (unsigned int)Vu0CallMatrixStackFrustum >> 3;
@@ -956,7 +956,7 @@ void xglMatrixStackFrustum(float left, float right, float bottom, float top, flo
 }
 
 /* Stores the VU0 current matrix (vf28-vf31) into matrix. */
-void xglMatrixStackSave(float matrix[4][4]) {
+void x1_xglMatrixStackSave(float matrix[4][4]) {
     __asm__ __volatile__("ctc2.i %0,$vi0\n\t"
                          "sqc2 $vf28,0(%0)\n\t"
                          "sqc2 $vf29,16(%0)\n\t"
@@ -968,7 +968,7 @@ void xglMatrixStackSave(float matrix[4][4]) {
 }
 
 /* Loads matrix into the VU0 current matrix (vf28-vf31). */
-void xglMatrixStackLoad(float matrix[4][4]) {
+void x1_xglMatrixStackLoad(float matrix[4][4]) {
     __asm__ __volatile__("ctc2.i %0,$vi0\n\t"
                          "lqc2 $vf28,0(%0)\n\t"
                          "lqc2 $vf29,16(%0)\n\t"
@@ -979,20 +979,20 @@ void xglMatrixStackLoad(float matrix[4][4]) {
                          : "memory");
 }
 
-void xglMatrixStackPushUnit(void) {
+void x1_xglMatrixStackPushUnit(void) {
     unsigned int entry = (unsigned int)Vu0CallMatrixStackPushUnit >> 3;
 
     Vu0CallMicro(entry);
 }
 
-void xglMatrixStackPush(void) {
+void x1_xglMatrixStackPush(void) {
     unsigned int entry = (unsigned int)Vu0CallMatrixStackPush >> 3;
 
     Vu0CallMicro(entry);
 }
 
 /* Calls the VU0 micro routine that pops count entries off the matrix stack. */
-void xglMatrixStackPop(int count) {
+void x1_xglMatrixStackPop(int count) {
     unsigned int entry = (unsigned int)Vu0CallMatrixStackPop >> 3;
 
     __asm__ __volatile__("ctc2.i %0,$vi27\n\t"
@@ -1005,7 +1005,7 @@ void xglMatrixStackPop(int count) {
 }
 
 /* Transforms vector by the VU0 matrix stack into out. */
-void xglMatrixStackMulVector(Vector4 *out, const Vector4 *vector) {
+void x1_xglMatrixStackMulVector(Vector4 *out, const Vector4 *vector) {
     unsigned int entry = (unsigned int)Vu0CallMatrixStackMulVector >> 3;
 
     __asm__ __volatile__("ctc2.i %0,$vi27\n\t"
@@ -1020,7 +1020,7 @@ void xglMatrixStackMulVector(Vector4 *out, const Vector4 *vector) {
 }
 
 /* Transforms point into screen space with the VU0 RTPS micro routine, using scale and offset. */
-void xglMatrixStackRTPS(Vector4 *out, const Vector4 *point, const Vector4 *scale, const Vector4 *offset) {
+void x1_xglMatrixStackRTPS(Vector4 *out, const Vector4 *point, const Vector4 *scale, const Vector4 *offset) {
     unsigned int entry = (unsigned int)Vu0CallMatrixStackRTPS >> 3;
 
     __asm__ __volatile__("ctc2.i %0,$vi27\n\t"
@@ -1036,7 +1036,7 @@ void xglMatrixStackRTPS(Vector4 *out, const Vector4 *point, const Vector4 *scale
 }
 
 /* Converts the rotation part of matrix into quaternion (x, y, z, w). */
-void xglMatrix2Quaternion(float quaternion[4], const Matrix *matrix) {
+void x1_xglMatrix2Quaternion(float quaternion[4], const Matrix *matrix) {
     float diagonalX = matrix->elements[0];
     float diagonalY = matrix->elements[5];
     float diagonalZ = matrix->elements[10];
@@ -1059,7 +1059,7 @@ void xglMatrix2Quaternion(float quaternion[4], const Matrix *matrix) {
         quaternion[1] = (matrix->elements[8] - matrix->elements[2]) * scale;
         quaternion[2] = (matrix->elements[1] - matrix->elements[4]) * scale;
     } else {
-        __builtin_memcpy(nextAxes, nextAxisTable, sizeof(nextAxes));
+        __builtin_memcpy(nextAxes, x1_nextAxisTable, sizeof(nextAxes));
         largestAxis = 0;
         if (diagonalX < diagonalY)
             largestAxis = 1;
@@ -1082,7 +1082,7 @@ void xglMatrix2Quaternion(float quaternion[4], const Matrix *matrix) {
     }
 }
 
-void xglQuaternion2Matrix(Matrix4 destination, const Vector4 *quaternion) {
+void x1_xglQuaternion2Matrix(Matrix4 destination, const Vector4 *quaternion) {
     __asm__ __volatile__("lqc2 vf31, 0(%1)\n\t"
                          "vaddw.x vf27x, vf0x, vf0w\n\t"
                          "vaddw.y vf28y, vf0y, vf0w\n\t"
@@ -1123,7 +1123,7 @@ void xglQuaternion2Matrix(Matrix4 destination, const Vector4 *quaternion) {
  * normalizes the result. right is negated first when the dot product of the
  * two is not positive, so the blend takes the shorter arc.
  */
-void xglQuaternionInterpolateLinear(Vector4 *destination, const Vector4 *left, const Vector4 *right, float left_weight,
+void x1_xglQuaternionInterpolateLinear(Vector4 *destination, const Vector4 *left, const Vector4 *right, float left_weight,
                                     float right_weight) {
     __asm__ __volatile__("mfc1 $3, %3\n\t"
                          "mfc1 $7, %4\n\t"
@@ -1167,7 +1167,7 @@ void xglQuaternionInterpolateLinear(Vector4 *destination, const Vector4 *left, c
                          : "$2", "$3", "$7", "$f0", "$f1", "memory");
 }
 
-void xglRandSeedInit(void) {
+void x1_xglRandSeedInit(void) {
     iRandSeed = 0x12345678ULL;
 }
 
@@ -1175,7 +1175,7 @@ void xglRandSeedInit(void) {
  * Seeds the VU0 random generator, resets the seed, and starts the DMA
  * direct source chain at D_004ADE80.
  */
-void xglGeometryInit(void) {
+void x1_xglGeometryInit(void) {
     float random_seed = 0.1f;
 
     __asm__ __volatile__("qmtc2 %0,vf1\n\t"
@@ -1184,17 +1184,17 @@ void xglGeometryInit(void) {
                          : "r"(random_seed)
                          : "memory");
     iRandSeed = 0x12345678ULL;
-    xglDmaDirectSrcChain(0, (unsigned int)D_004ADE80);
+    x1_xglDmaDirectSrcChain(0, (unsigned int)D_004ADE80);
 }
 
 /* Advances the random seed and returns its next 15-bit value. */
-unsigned short xglSRand(void) {
+unsigned short x1_xglSRand(void) {
     iRandSeed = iRandSeed * 1103515245ULL + 12345ULL;
     return (iRandSeed >> 16) & 0x7fff;
 }
 
 /* Advances the random seed and returns a 32-bit value built from it. */
-unsigned int xglLRand(void) {
+unsigned int x1_xglLRand(void) {
     int first = iRandSeed * 1103515245LL + 12345LL;
     unsigned long long next = (unsigned int)(first * 1103515245 + 12345);
 
@@ -1203,7 +1203,7 @@ unsigned int xglLRand(void) {
 }
 
 /* Returns the next value of the VU0 random generator. */
-float xglFRand(void) {
+float x1_xglFRand(void) {
     float value;
 
     __asm__ __volatile__("vrnext.x vf1, R\n\t"
@@ -1215,7 +1215,7 @@ float xglFRand(void) {
 }
 
 /* Seeds the VU0 random generator with seed. */
-void xglFSrand(float seed) {
+void x1_xglFSrand(float seed) {
     __asm__ __volatile__("qmtc2.ni %0, vf1\n\t"
                          "vrinit R, vf1x"
                          :
@@ -1224,7 +1224,7 @@ void xglFSrand(float seed) {
 }
 
 /* Converts value to an int with the FPU's float-to-word conversion. */
-int F2I(float value) {
+int x1_F2I(float value) {
     int result;
 
     __asm__ __volatile__("mtc1 %1,$f0\n\t"
@@ -1236,12 +1236,12 @@ int F2I(float value) {
     return result;
 }
 
-float I2F(int value) {
+float x1_I2F(int value) {
     return (float)value;
 }
 
 /* Returns the sine of angle, computed by the VU0 sine micro routine. */
-float xglSin(float angle) {
+float x1_xglSin(float angle) {
     unsigned int entry = (unsigned int)Vu0CallSin >> 3;
     float result;
 
@@ -1250,7 +1250,7 @@ float xglSin(float angle) {
 }
 
 /* Returns the cosine of angle, computed by the VU0 cosine micro routine. */
-float xglCos(float angle) {
+float x1_xglCos(float angle) {
     unsigned int entry = (unsigned int)Vu0CallCos >> 3;
     float result;
 
@@ -1261,4 +1261,4 @@ float xglCos(float angle) {
 /* Defined here, not with the data above: moving it before the functions that use it changes the original code or data
  * order. */
 /* Defined after its consumer to retain the original runtime table copy. */
-const int nextAxisTable[3] = {1, 2, 0};
+const int x1_nextAxisTable[3] = {1, 2, 0};

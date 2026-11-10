@@ -60,7 +60,7 @@ typedef struct MenuNative {
     signed char selected; /* +0x54 */
     signed char state;    /* +0x55 */
     unsigned char unmodeled_56[0x68 - 0x56];
-    int cursor; /* +0x68 */
+    int x1_cursor; /* +0x68 */
 } MenuNative;
 
 /* The call block of a native taking (java.lang.String): the target menu
@@ -90,21 +90,21 @@ typedef union MenuArgumentSlot {
    requested cursor value. */
 typedef struct MenuCursorCall {
     MenuNative *menu;
-    int cursor;
+    int x1_cursor;
 } MenuCursorCall;
 
-extern void TMENU_addQuery(MenuNative *menu, const char *text);
-extern void TMENU_addQuery2(MenuNative *menu, char **texts, int count);
-extern void TMENU_addItem(MenuNative *menu, const char *text);
-extern MenuNative *TMENU_create(int menu_kind);
+extern void x1_TMENU_addQuery(MenuNative *menu, const char *text);
+extern void x1_TMENU_addQuery2(MenuNative *menu, char **texts, int count);
+extern void x1_TMENU_addItem(MenuNative *menu, const char *text);
+extern MenuNative *x1_TMENU_create(int menu_kind);
 
-void Java_xeno_util_Menu_addQuery__Ljava_lang_String_(JThread *thread, MenuStringCall *arguments,
+void x1_Java_xeno_util_Menu_addQuery__Ljava_lang_String_(JThread *thread, MenuStringCall *arguments,
                                                       unsigned int *result) {
-    TMENU_addQuery(arguments->menu, arguments->string->value->bytes);
+    x1_TMENU_addQuery(arguments->menu, arguments->string->value->bytes);
 }
 
 /* Passes up to MENU_QUERY_MAX query strings from the String[] to the menu. */
-void Java_xeno_util_Menu_addQuery__aLjava_lang_String_I(JThread *thread, MenuStringArrayCall *arguments,
+void x1_Java_xeno_util_Menu_addQuery__aLjava_lang_String_I(JThread *thread, MenuStringArrayCall *arguments,
                                                         unsigned int *result) {
     char *texts[MENU_QUERY_MAX];
     MenuStringArray *array;
@@ -121,26 +121,26 @@ void Java_xeno_util_Menu_addQuery__aLjava_lang_String_I(JThread *thread, MenuStr
     for (index = 0; index < count; index++) {
         texts[index] = array->elements[index]->value->bytes;
     }
-    TMENU_addQuery2(menu, texts, count);
+    x1_TMENU_addQuery2(menu, texts, count);
 }
 
-void Java_xeno_util_Menu_addItem__Ljava_lang_String_(JThread *thread, MenuStringCall *arguments, unsigned int *result) {
-    TMENU_addItem(arguments->menu, arguments->string->value->bytes);
+void x1_Java_xeno_util_Menu_addItem__Ljava_lang_String_(JThread *thread, MenuStringCall *arguments, unsigned int *result) {
+    x1_TMENU_addItem(arguments->menu, arguments->string->value->bytes);
 }
 
 /* Creates a native menu, stores its class reference at +0x00 and returns it. */
-void Java_xeno_util_Menu_create__(JThread *thread, void *arguments, MenuArgumentSlot *result) {
+void x1_Java_xeno_util_Menu_create__(JThread *thread, void *arguments, MenuArgumentSlot *result) {
     JavaClass *menuClass;
     MenuNative *menu;
 
-    menuClass = classJava_xeno_util_Menu;
-    menu = TMENU_create(-1);
+    menuClass = x1_classJava_xeno_util_Menu;
+    menu = x1_TMENU_create(-1);
     menu->class_ref = menuClass->classPointer;
     result[0].ref = menu;
 }
 
 /* Returns the state byte when it is negative, otherwise the selected index. */
-void Java_xeno_util_Menu_getSelected__(JThread *thread, MenuArgumentSlot *arguments, MenuArgumentSlot *result) {
+void x1_Java_xeno_util_Menu_getSelected__(JThread *thread, MenuArgumentSlot *arguments, MenuArgumentSlot *result) {
     MenuNative *menu;
 
     menu = arguments[0].ref;
@@ -151,7 +151,7 @@ void Java_xeno_util_Menu_getSelected__(JThread *thread, MenuArgumentSlot *argume
 }
 
 /* Stores the two integer location arguments as the menu's x and y floats. */
-void Java_xeno_util_Menu_setLocation__II(JThread *thread, MenuArgumentSlot *arguments, MenuArgumentSlot *result) {
+void x1_Java_xeno_util_Menu_setLocation__II(JThread *thread, MenuArgumentSlot *arguments, MenuArgumentSlot *result) {
     MenuNative *menu;
 
     menu = arguments[0].ref;
@@ -160,17 +160,17 @@ void Java_xeno_util_Menu_setLocation__II(JThread *thread, MenuArgumentSlot *argu
 }
 
 /* Empty native. */
-void Java_xeno_util_Menu_setVisible__Z(void) {}
+void x1_Java_xeno_util_Menu_setVisible__Z(void) {}
 
 /* Stores the requested cursor and flags a refresh when it differs from the current selection. */
-void Java_xeno_util_Menu_setCursor__I(JThread *thread, MenuCursorCall *arguments, unsigned int *result) {
+void x1_Java_xeno_util_Menu_setCursor__I(JThread *thread, MenuCursorCall *arguments, unsigned int *result) {
     MenuNative *menu;
-    int cursor;
+    int x1_cursor;
 
     menu = arguments->menu;
-    cursor = arguments->cursor;
-    if (menu->selected != cursor) {
-        menu->cursor = cursor;
+    x1_cursor = arguments->x1_cursor;
+    if (menu->selected != x1_cursor) {
+        menu->x1_cursor = x1_cursor;
         menu->flags |= MENU_NATIVE_FLAG_REFRESH;
     }
 }

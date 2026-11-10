@@ -100,7 +100,7 @@ typedef struct TitleMcRequest {
     int size;
 } TitleMcRequest;
 
-extern int xglMcRequest(int card, int operation, const TitleMcRequest *arguments, int *result);
+extern int x1_xglMcRequest(int card, int operation, const TitleMcRequest *arguments, int *result);
 
 typedef struct TitleJpegRequest {
     u8 *source;

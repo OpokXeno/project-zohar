@@ -4,7 +4,7 @@
 /* Functions and data used by other translation units. */
 typedef struct UmnGunoDataBase UmnGunoDataBase;
 
-UmnGunoDataBase *UmnGunoDataBaseGet(int id);
-void UmnDataBase(void);
+UmnGunoDataBase *x1_UmnGunoDataBaseGet(int id);
+void x1_UmnDataBase(void);
 
 #endif /* INCLUDE_OV02_UMN_GUNO_DATA_BASE_GET_H */

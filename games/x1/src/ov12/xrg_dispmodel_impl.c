@@ -18,15 +18,15 @@
 #define XRG_DISPMODEL_IMPL_ALPHA_BLEND 0x48
 #define XRG_DISPMODEL_IMPL_RENDER_LEVEL 2
 
-extern void nmlModelEntry(const char *pLexData);
+extern void x1_nmlModelEntry(const char *pLexData);
 
 /* The draw callback RgDrawReq queues: the studio being drawn gives the fog. */
-static void _Disp(void *pObject, RgDrawStudio *pStudio);
+static void x1__Disp(void *pObject, RgDrawStudio *pStudio);
 
-const char dispModelImplAssertDispNotNil[] = "pDisp != NIL";
-const char dispModelImplSourcePath[] = "../xrg_dispmodel_impl.euc.c";
-const char dispModelImplAssertXtxDataNotNil[] = "pXtxData != NIL";
-const char dispModelImplAssertLexDataNotNil[] = "pLexData != NIL";
+const char x1_dispModelImplAssertDispNotNil[] = "pDisp != NIL";
+const char x1_dispModelImplSourcePath[] = "../xrg_dispmodel_impl.euc.c";
+const char x1_dispModelImplAssertXtxDataNotNil[] = "pXtxData != NIL";
+const char x1_dispModelImplAssertLexDataNotNil[] = "pLexData != NIL";
 
 /*
  * The object CreateXrgDispModelImpl allocates: 112 bytes from the RgHeap,
@@ -49,7 +49,7 @@ typedef struct XrgDispModelImpl {
 } XrgDispModelImpl;
 
 /* Draws the model texture and lex data, applying its transparency, fog and map clip settings. */
-static void _Disp(void *pObject, RgDrawStudio *pStudio) {
+static void x1__Disp(void *pObject, RgDrawStudio *pStudio) {
     RgDispModel *pDisp = pObject;
     XrgDispModelImpl *pImpl;
     RgFog *pFog;
@@ -57,7 +57,7 @@ static void _Disp(void *pObject, RgDrawStudio *pStudio) {
     Vector4 color;
 
     if (pDisp == 0) {
-        assert_prog(dispModelImplAssertDispNotNil, dispModelImplSourcePath, 47);
+        x1_assert_prog(x1_dispModelImplAssertDispNotNil, x1_dispModelImplSourcePath, 47);
     }
 
     pImpl = (XrgDispModelImpl *)pDisp;
@@ -79,11 +79,11 @@ static void _Disp(void *pObject, RgDrawStudio *pStudio) {
          */
         color.w = transparent;
         color.x = color.y = color.z = 1.0f;
-        nmlModelSetTransparency(transparent);
-        nmlModelSetToumei(1);
-        nmlModelSetZwrite(1);
+        x1_nmlModelSetTransparency(transparent);
+        x1_nmlModelSetToumei(1);
+        x1_nmlModelSetZwrite(1);
         if (pDisp->mode & RG_DISP_MODEL_MODE_ALPHA) {
-            nmlModelSetAlpha(XRG_DISPMODEL_IMPL_ALPHA_BLEND);
+            x1_nmlModelSetAlpha(XRG_DISPMODEL_IMPL_ALPHA_BLEND);
         }
     }
 
@@ -92,42 +92,42 @@ static void _Disp(void *pObject, RgDrawStudio *pStudio) {
         color.x = pFog->color[0];
         color.y = pFog->color[1];
         color.z = pFog->color[2];
-        nmlModelSetFogCol(&color);
-        nmlModelSetFogDist(pFog->dist[0], pFog->dist[1], pFog->dist[2], pFog->dist[3]);
+        x1_nmlModelSetFogCol(&color);
+        x1_nmlModelSetFogDist(pFog->dist[0], pFog->dist[1], pFog->dist[2], pFog->dist[3]);
     }
 
     if (pDisp->mode & RG_DISP_MODEL_MODE_MAPCLIP) {
-        nmlModelSetMapClip(1);
+        x1_nmlModelSetMapClip(1);
     }
-    nmlModelSetPlace((Matrix4 *)pDisp->local);
-    nmlModelSetTexture(pImpl->pXtxData);
-    nmlModelSetRenderLevel(XRG_DISPMODEL_IMPL_RENDER_LEVEL);
-    nmlModelEntry(pImpl->pLexData);
+    x1_nmlModelSetPlace((Matrix4 *)pDisp->local);
+    x1_nmlModelSetTexture(pImpl->pXtxData);
+    x1_nmlModelSetRenderLevel(XRG_DISPMODEL_IMPL_RENDER_LEVEL);
+    x1_nmlModelEntry(pImpl->pLexData);
 }
 
 static void _DispRgDispModelImpl(RgDispModel *pDisp) {
-    RgDrawReq(InstanceOfRgDraw(), pDisp, &_Disp, 0, 0, -1);
+    x1_RgDrawReq(x1_InstanceOfRgDraw(), pDisp, &x1__Disp, 0, 0, -1);
 }
 
 static void _DestructRgDispModelImpl(RgDispModel *pDisp) {
     if (pDisp == 0) {
-        assert_prog(dispModelImplAssertDispNotNil, dispModelImplSourcePath, 119);
+        x1_assert_prog(x1_dispModelImplAssertDispNotNil, x1_dispModelImplSourcePath, 119);
     }
 }
 
 /* Initializes the base model, sets its dispatch methods and stores the two link-data pointers. */
 static void _InitRgDispModelImpl(XrgDispModelImpl *pDisp, const char *pXtxData, const char *pLexData) {
     if (pDisp == 0) {
-        assert_prog(dispModelImplAssertDispNotNil, dispModelImplSourcePath, 126);
+        x1_assert_prog(x1_dispModelImplAssertDispNotNil, x1_dispModelImplSourcePath, 126);
     }
     if (pXtxData == 0) {
-        assert_prog(dispModelImplAssertXtxDataNotNil, dispModelImplSourcePath, 127);
+        x1_assert_prog(x1_dispModelImplAssertXtxDataNotNil, x1_dispModelImplSourcePath, 127);
     }
     if (pLexData == 0) {
-        assert_prog(dispModelImplAssertLexDataNotNil, dispModelImplSourcePath, 128);
+        x1_assert_prog(x1_dispModelImplAssertLexDataNotNil, x1_dispModelImplSourcePath, 128);
     }
 
-    InitRgDispModel(&pDisp->model);
+    x1_InitRgDispModel(&pDisp->model);
     pDisp->model.dispMethod = _DispRgDispModelImpl;
     pDisp->model.destructMethod = _DestructRgDispModelImpl;
     pDisp->pXtxData = pXtxData;
@@ -138,7 +138,7 @@ static void _InitRgDispModelImpl(XrgDispModelImpl *pDisp, const char *pXtxData, 
  * Creates a dispmodel from the variant.lex and variant.xtx entries of archive,
  * falling back to any .xtx entry. Returns 0 when either entry is missing.
  */
-RgDispModel *CreateXrgDispModelImpl(void *archive, const char *variant) {
+RgDispModel *x1_CreateXrgDispModelImpl(void *archive, const char *variant) {
     char szLexName[128];
     char szXtxName[128];
     RgLinkData linkData;
@@ -148,17 +148,17 @@ RgDispModel *CreateXrgDispModelImpl(void *archive, const char *variant) {
 
     strcat(strcpy(szLexName, variant), ".lex");
     strcat(strcpy(szXtxName, variant), ".xtx");
-    InitRgLinkData(&linkData, archive);
-    pLexData = RgLinkDataGet(&linkData, szLexName);
-    pXtxData = RgLinkDataGet(&linkData, szXtxName);
+    x1_InitRgLinkData(&linkData, archive);
+    pLexData = x1_RgLinkDataGet(&linkData, szLexName);
+    pXtxData = x1_RgLinkDataGet(&linkData, szXtxName);
     if (pXtxData == 0) {
-        pXtxData = RgLinkDataFindExt(&linkData, ".xtx");
+        pXtxData = x1_RgLinkDataFindExt(&linkData, ".xtx");
     }
 
     if (pLexData != 0 && pXtxData != 0) {
-        pDisp = RgHeapAlloc(InstanceOfRgHeap(), XRG_DISPMODEL_IMPL_SIZE, dispModelImplSourcePath, 168);
+        pDisp = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), XRG_DISPMODEL_IMPL_SIZE, x1_dispModelImplSourcePath, 168);
         if (pDisp == 0) {
-            assert_prog(dispModelImplAssertDispNotNil, dispModelImplSourcePath, 169);
+            x1_assert_prog(x1_dispModelImplAssertDispNotNil, x1_dispModelImplSourcePath, 169);
         }
         _InitRgDispModelImpl(pDisp, pXtxData, pLexData);
     } else {

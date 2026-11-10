@@ -48,15 +48,15 @@ typedef struct RgEquip {
 } RgEquip;
 
 /* Functions and data used by other translation units. */
-void InitRgEquip(RgEquip *pEquip);
-void CopyRgEquip(RgEquip *pDst, RgEquip *pSrc);
-void RgEquipAddMount(RgEquip *pEquip, unsigned int eType, int ePos, unsigned int posMask);
-void RgEquipSetDefault(RgEquip *pEquip, unsigned int posMask);
-int RgEquipIsEquipable(RgEquip *pEquip, int eType);
-int RgEquipCheckConfrict(RgEquip **ppEquip, unsigned int eType);
-const char *RgEquipTypeString(int eType);
-int RgEquipMountPos(RgEquip *pEquip, unsigned int eType, int charID, const char *pszWepName);
-const char *RgEquipMountPosString(RgEquip *pEquip, unsigned int eType, int charID, const char *pszWepName);
-int RgEquipPosToJntID(int ePos);
+void x1_InitRgEquip(RgEquip *pEquip);
+void x1_CopyRgEquip(RgEquip *pDst, RgEquip *pSrc);
+void x1_RgEquipAddMount(RgEquip *pEquip, unsigned int eType, int ePos, unsigned int posMask);
+void x1_RgEquipSetDefault(RgEquip *pEquip, unsigned int posMask);
+int x1_RgEquipIsEquipable(RgEquip *pEquip, int eType);
+int x1_RgEquipCheckConfrict(RgEquip **ppEquip, unsigned int eType);
+const char *x1_RgEquipTypeString(int eType);
+int x1_RgEquipMountPos(RgEquip *pEquip, unsigned int eType, int charID, const char *pszWepName);
+const char *x1_RgEquipMountPosString(RgEquip *pEquip, unsigned int eType, int charID, const char *pszWepName);
+int x1_RgEquipPosToJntID(int ePos);
 
 #endif /* INCLUDE_OV12_RG_EQUIP_TYPE_H */

@@ -78,8 +78,8 @@ typedef struct XglRenderState {
     unsigned char unmodeled_59[3];
 } XglRenderState;
 
-extern GsClearPacket ClearEnv;
-extern GsDispEnv DispEnv;
-extern XglRenderState sRender;
+extern GsClearPacket x1_ClearEnv;
+extern GsDispEnv x1_DispEnv;
+extern XglRenderState x1_sRender;
 
 #endif

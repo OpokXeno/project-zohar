@@ -60,13 +60,13 @@ typedef struct ArxBitReader {
 } ArxBitReader;
 
 /* Clears the counter and starts it with `mode` plus the CUE bit. */
-void xglTimer0Reset(int mode) {
+void x1_xglTimer0Reset(int mode) {
     *T0_COUNT = 0;
     *T0_MODE = mode + T0_MODE_CUE;
 }
 
 /* Returns the 16-bit timer count. */
-int xglTimer0Get(void) {
+int x1_xglTimer0Get(void) {
     return *T0_COUNT & T0_COUNT_MASK;
 }
 
@@ -106,10 +106,10 @@ static u32 getbits(ArxBitReader *reader, u32 count) {
  * Decompresses the ARX stream at `src` into `dest`, writing the decoded size in bytes.
  * Returns that size, or -1 when the header is not a valid ARX stream.
  */
-int xglArxExtract(u32 *dest, u32 *src) {
+int x1_xglArxExtract(u32 *dest, u32 *src) {
     ArxBitReader reader;
     u32 *table;
-    u32 *cursor = dest;
+    u32 *x1_cursor = dest;
     int size;
     int payloadSize;
     int i;
@@ -123,7 +123,7 @@ int xglArxExtract(u32 *dest, u32 *src) {
     }
     size = src[ARX_SIZE_WORD];
     payloadSize = src[ARX_PAYLOAD_SIZE_WORD];
-    table = (u32 *)(((u32)WorkEnd + ARX_TABLE_ALIGN - 1) & ~(ARX_TABLE_ALIGN - 1));
+    table = (u32 *)(((u32)x1_WorkEnd + ARX_TABLE_ALIGN - 1) & ~(ARX_TABLE_ALIGN - 1));
     for (i = 0; i < ARX_TABLE_COUNT; i++) {
         table[i] = src[ARX_TABLE_WORD + i];
     }
@@ -133,14 +133,14 @@ int xglArxExtract(u32 *dest, u32 *src) {
     /* Overlapping source and destination take the tail-relocation path below. */
     if (!((reader.data < dest || dest + size / 4 < reader.data) &&
           (reader.data + payloadSize / 4 < dest || dest + size / 4 < reader.data + payloadSize / 4))) {
-        if (cursor < (u32 *)((u8 *)dest + size)) {
+        if (x1_cursor < (u32 *)((u8 *)dest + size)) {
             u32 *payloadEnd = src + payloadSize / 4;
 
             while (1) {
                 ARX_DECODE_WORD(value);
-                *cursor++ = value;
+                *x1_cursor++ = value;
                 /* The output reached the read pointer: move the unread stream tail into the table area. */
-                if (cursor >= reader.data) {
+                if (x1_cursor >= reader.data) {
                     u32 *from = reader.data;
                     u32 *to = table + ARX_TABLE_SLOTS;
                     u32 *limit = payloadEnd + ARX_DATA_WORD;
@@ -151,15 +151,15 @@ int xglArxExtract(u32 *dest, u32 *src) {
                     }
                     break;
                 }
-                if (cursor >= (u32 *)((u8 *)dest + size)) {
+                if (x1_cursor >= (u32 *)((u8 *)dest + size)) {
                     break;
                 }
             }
         }
     }
-    while (cursor < (u32 *)((u8 *)dest + size)) {
+    while (x1_cursor < (u32 *)((u8 *)dest + size)) {
         ARX_DECODE_WORD(value);
-        *cursor++ = value;
+        *x1_cursor++ = value;
     }
     return size;
 }

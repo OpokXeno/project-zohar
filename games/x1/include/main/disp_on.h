@@ -4,6 +4,6 @@
 #include "shared.h"
 
 /* Functions and data used by other translation units. */
-void setEventTimerTaskEntry(const char *method_reference, int countdown);
+void x1_setEventTimerTaskEntry(const char *method_reference, int countdown);
 
 #endif /* INCLUDE_MAIN_DISP_ON_H */

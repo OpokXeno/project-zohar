@@ -9,10 +9,10 @@
 #include "ov02/title_game_init.h"
 
 /* Clears GameLoopState, then initializes the xgl flags and party data and loads the font and window textures. */
-void TitleGameInit(void) {
-    memset(&GameLoopState, 0, GAME_LOOP_STATE_SIZE);
-    xglFlagsInitial();
-    PartyDataInit();
-    xglFontLoad(1, 0);
-    WindowTexLoad(0, 0);
+void x1_TitleGameInit(void) {
+    memset(&x1_GameLoopState, 0, GAME_LOOP_STATE_SIZE);
+    x1_xglFlagsInitial();
+    x1_PartyDataInit();
+    x1_xglFontLoad(1, 0);
+    x1_WindowTexLoad(0, 0);
 }

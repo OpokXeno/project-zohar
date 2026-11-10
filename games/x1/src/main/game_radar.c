@@ -58,7 +58,7 @@ typedef struct RadarTextureUV {
 
 typedef struct RadarSpritePacket {
     u32 dma[4], giftag[4];
-    u64 primitive;
+    u64 x1_primitive;
     u32 primitiveRegister;
     u32 unmodeled_2c;
     u64 alpha;
@@ -98,9 +98,9 @@ typedef union RadarPacket {
 
 extern u8 *image_004DC554;
 extern u8 rate;
-extern GameLoopStateWords GameLoopState;
-extern EnemyWork enepc[RADAR_ENEMY_COUNT];
-extern Actor actor[RADAR_ACTOR_COUNT];
+extern GameLoopStateWords x1_GameLoopState;
+extern EnemyWork x1_enepc[RADAR_ENEMY_COUNT];
+extern Actor x1_actor[RADAR_ACTOR_COUNT];
 
 static void DrawActorPoint(float angle, int *position, u32 *color);
 static void DrawRadarPing(int *);
@@ -125,7 +125,7 @@ static inline void RadarSpritePacketInit(RadarSpritePacket **packet) {
  * flag or a GameLoopState bit is clear, or a window is active) and fades in
  * otherwise; nothing is drawn once it reaches zero.
  */
-void GameRadarDraw(RadarOrigin *origin) {
+void x1_GameRadarDraw(RadarOrigin *origin) {
     static u32 TestEnv[28] = {0x00000000U, 0x00000000U, 0x00000000U, 0x51000006U, 0x00008001U, 0x50000000U,
                               0x000eeeeeU, 0x00000000U, 0x00000000U, 0x00000000U, 0x0000003fU, 0x00000000U,
                               0x00070000U, 0x00000000U, 0x00000047U, 0x00000000U, 0x00000000U, 0x00000000U,
@@ -134,7 +134,7 @@ void GameRadarDraw(RadarOrigin *origin) {
 
     RadarSpritePacket *packet;
     u64 secondSpritePrimitive;
-    if (!SaveData[0x100a6] || !(GameLoopState[4] & 0x80000) || WIN_checkActiveWindow()) {
+    if (!x1_SaveData[0x100a6] || !(x1_GameLoopState[4] & 0x80000) || x1_WIN_checkActiveWindow()) {
         if (!rate)
             return;
         rate >>= 1;
@@ -145,8 +145,8 @@ void GameRadarDraw(RadarOrigin *origin) {
         rate += difference;
     }
     RadarSpritePacketInit(&packet);
-    nmlModelDirectSendXtx(5, image_004DC554);
-    nmlModelDirectSend(6, TestEnv, 7);
+    x1_nmlModelDirectSendXtx(5, image_004DC554);
+    x1_nmlModelDirectSend(6, TestEnv, 7);
     packet->dma[0] = 0;
     packet->dma[1] = 0;
     packet->dma[2] = 0;
@@ -162,7 +162,7 @@ void GameRadarDraw(RadarOrigin *origin) {
     packet->color.green = origin->green;
     packet->color.blue = origin->blue;
     packet->color.alpha = origin->alpha * rate >> 7;
-    packet->primitive = 0x2007670621343800ULL;
+    packet->x1_primitive = 0x2007670621343800ULL;
     {
         RadarPoint *const lastPosition = &packet->xyz1;
         int depth = origin->depth;
@@ -199,21 +199,21 @@ void GameRadarDraw(RadarOrigin *origin) {
         packet->xyz1.y = bottom;
         packet->xyz1.x = right;
         secondSpritePrimitive = 0x2007678621343800ULL;
-        nmlModelDirectSend(5, packet, RADAR_SPRITE_QWORDS);
+        x1_nmlModelDirectSend(5, packet, RADAR_SPRITE_QWORDS);
         packet->uv0.u = 0x800;
-        packet->primitive = secondSpritePrimitive;
+        packet->x1_primitive = secondSpritePrimitive;
         packet->uv1.u = 0x880;
         packet->uv1.v = 0x900;
         packet->xyz0.x = outerLeft;
         packet->xyz0.y = outerTop;
         packet->xyz1.x = innerLeft;
         packet->xyz1.y = outerBottom;
-        nmlModelDirectSend(5, packet, RADAR_SPRITE_QWORDS);
+        x1_nmlModelDirectSend(5, packet, RADAR_SPRITE_QWORDS);
         packet->uv0.u = 0x880;
         packet->uv1.u = 0x900;
         packet->xyz0.x = right;
         packet->xyz1.x = outerRight;
-        nmlModelDirectSend(5, packet, RADAR_SPRITE_QWORDS);
+        x1_nmlModelDirectSend(5, packet, RADAR_SPRITE_QWORDS);
     }
     DrawRadarPing(&origin->x);
     DrawRadarInfo(&origin->x);
@@ -232,7 +232,7 @@ static void DrawRadarPing(int *origin) {
     int segment = 0;
     int xOrigin;
     int yOrigin;
-    nmlModelDirectSend(6, TestEnv, 4);
+    x1_nmlModelDirectSend(6, TestEnv, 4);
     {
         RadarPingHeader *header = (RadarPingHeader *)SCRATCHPAD_BASE;
         u64 scissor;
@@ -256,22 +256,22 @@ static void DrawRadarPing(int *origin) {
         yOrigin = origin[1] * 16 + 0x7677;
     }
     do {
-        float innerRadius = I2F(ping) * 0.5f;
-        float outerRadius = I2F(ping + RADAR_PING_RING_WIDTH) * 0.5f;
-        float angle = I2F(segment) * TWO_PI / 24.0f;
+        float innerRadius = x1_I2F(ping) * 0.5f;
+        float outerRadius = x1_I2F(ping + RADAR_PING_RING_WIDTH) * 0.5f;
+        float angle = x1_I2F(segment) * TWO_PI / 24.0f;
         float sine;
         float cosine;
         innerRadius *= 16.0f;
         outerRadius *= 16.0f;
         segment++;
-        sine = xglSin(angle);
-        cosine = xglCos(angle);
+        sine = x1_xglSin(angle);
+        cosine = x1_xglCos(angle);
         packet[0].vertex.color[0] = 96;
         packet[0].vertex.color[1] = 96;
         packet[0].vertex.color[2] = 128;
         packet[0].vertex.color[3] = 0;
-        packet[0].vertex.position[0] = xOrigin + F2I(sine * innerRadius);
-        packet[0].vertex.position[1] = yOrigin + F2I(cosine * innerRadius);
+        packet[0].vertex.position[0] = xOrigin + x1_F2I(sine * innerRadius);
+        packet[0].vertex.position[1] = yOrigin + x1_F2I(cosine * innerRadius);
         {
             u32 alpha = rate >> 1;
             int depth = origin[2] + 1;
@@ -282,8 +282,8 @@ static void DrawRadarPing(int *origin) {
         packet[1].vertex.color[0] = 96;
         packet[1].vertex.color[1] = 96;
         packet[1].vertex.color[2] = 128;
-        packet[1].vertex.position[0] = xOrigin + F2I(sine * outerRadius);
-        packet[1].vertex.position[1] = yOrigin + F2I(cosine * outerRadius);
+        packet[1].vertex.position[0] = xOrigin + x1_F2I(sine * outerRadius);
+        packet[1].vertex.position[1] = yOrigin + x1_F2I(cosine * outerRadius);
         packet[1].vertex.position[2] = origin[2] + 1;
         packet[1].vertex.position[3] = 0;
         packet += 2;
@@ -296,8 +296,8 @@ static void DrawRadarPing(int *origin) {
     end->scissor = 0x01bf000001ff0000ULL;
     end->tag[3] = 0;
     end->scissorRegister = 0x40;
-    nmlModelDirectSend(5, (u8 *)SCRATCHPAD_BASE, 106);
-    if (!(GameLoopState[4] & 1))
+    x1_nmlModelDirectSend(5, (u8 *)SCRATCHPAD_BASE, 106);
+    if (!(x1_GameLoopState[4] & 1))
         ping += 8;
 }
 
@@ -312,7 +312,7 @@ static void DrawRadarInfo(int *origin) {
 
     RadarMarkerColor color;
     RadarPoint point;
-    Actor *player = (Actor *)GameLoopState[1];
+    Actor *player = (Actor *)x1_GameLoopState[1];
     Actor *current;
     int xOrigin;
     int yOrigin;
@@ -327,8 +327,8 @@ static void DrawRadarInfo(int *origin) {
     yOrigin = origin[1] * 16 + 0x7680;
     /* Other actors inside the range box. */
     for (actorIndex = 0; actorIndex < RADAR_ACTOR_COUNT; actorIndex++) {
-        if (CheckActorExist(&actor[actorIndex]) != 0 && actorIndex != player->number) {
-            current = &actor[actorIndex];
+        if (x1_CheckActorExist(&x1_actor[actorIndex]) != 0 && actorIndex != player->number) {
+            current = &x1_actor[actorIndex];
             xDistance = (int)((current->position.x - player->position.x) * RADAR_WORLD_SCALE);
             yDistance = (int)((current->position.z - player->position.z) * RADAR_WORLD_SCALE);
             if (!(current->flags & 0x80)) {
@@ -336,11 +336,11 @@ static void DrawRadarInfo(int *origin) {
                 if (absX < RADAR_RANGE_X + 1) {
                     absY = yDistance < 0 ? -yDistance : yDistance;
                     if (absY < RADAR_RANGE_Z + 1) {
-                        if (enepc[current->number].state_flags & 1) {
+                        if (x1_enepc[current->number].state_flags & 1) {
                             if (current->translate_y == -1000.0f) {
                                 continue;
                             }
-                            actorType = enepc[actorIndex].action;
+                            actorType = x1_enepc[actorIndex].action;
                             if (actorType == 6 || actorType == 10) {
                                 color.green = 0;
                                 color.red = cnt;
@@ -397,40 +397,40 @@ static void DrawActorPoint(float angle, int *position, u32 *color) {
     sPoint[14] = color[2];
     sPoint[15] = color[3] * rate >> 7;
 
-    position[0] -= xglSin(angle) * 48.0f;
-    position[1] -= xglCos(angle) * 48.0f;
+    position[0] -= x1_xglSin(angle) * 48.0f;
+    position[1] -= x1_xglCos(angle) * 48.0f;
 
-    sPoint[16] = position[0] + xglSin(angle) * 128.0f;
-    sPoint[17] = position[1] + xglCos(angle) * 128.0f;
+    sPoint[16] = position[0] + x1_xglSin(angle) * 128.0f;
+    sPoint[17] = position[1] + x1_xglCos(angle) * 128.0f;
     sPoint[18] = position[2];
     sPoint[19] = position[3];
 
-    sPoint[20] = position[0] + xglCos(angle) * 48.0f;
-    sPoint[21] = position[1] - xglSin(angle) * 48.0f;
+    sPoint[20] = position[0] + x1_xglCos(angle) * 48.0f;
+    sPoint[21] = position[1] - x1_xglSin(angle) * 48.0f;
     sPoint[22] = position[2];
     sPoint[23] = position[3];
 
-    sPoint[24] = position[0] - xglCos(angle) * 48.0f;
-    sPoint[25] = position[1] + xglSin(angle) * 48.0f;
+    sPoint[24] = position[0] - x1_xglCos(angle) * 48.0f;
+    sPoint[25] = position[1] + x1_xglSin(angle) * 48.0f;
     sPoint[26] = position[2];
     sPoint[27] = position[3];
 
-    nmlModelDirectSend(5, sPoint, 7);
+    x1_nmlModelDirectSend(5, sPoint, 7);
 }
 
 /* Returns nonzero when the actor is in use, not flagged 0x08, and has no parent. */
-int CheckActorExist(Actor *actor) {
-    if (actor->inUseId <= 0) {
+int x1_CheckActorExist(Actor *x1_actor) {
+    if (x1_actor->inUseId <= 0) {
         return 0;
     }
-    if (actor->flags & 8) {
+    if (x1_actor->flags & 8) {
         return 0;
     }
-    return actor->parent == 0;
+    return x1_actor->parent == 0;
 }
 
-void GameRadarInit(void) {
-    image_004DC554 = (u8 *)(((int)WorkEnd + 0xF) & ~0xF);
-    WorkEnd = image_004DC554 + xglCdReadFile(radarTexturePath, image_004DC554, 0, 0);
+void x1_GameRadarInit(void) {
+    image_004DC554 = (u8 *)(((int)x1_WorkEnd + 0xF) & ~0xF);
+    x1_WorkEnd = image_004DC554 + x1_xglCdReadFile(radarTexturePath, image_004DC554, 0, 0);
     rate = 0;
 }

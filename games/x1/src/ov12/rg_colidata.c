@@ -45,22 +45,22 @@ typedef union RgColiQuadIndices {
     int m_quads[RG_COLI_PRISM_QUADS][4];
 } RgColiQuadIndices;
 
-extern const RgColiQuadVertices coliDataQuadPrismVertexTable;
-extern const RgColiQuadIndices coliDataQuadPrismIndexTable;
+extern const RgColiQuadVertices x1_coliDataQuadPrismVertexTable;
+extern const RgColiQuadIndices x1_coliDataQuadPrismIndexTable;
 
-const char coliDataAssertDataNotNil[] = "pData != NIL";
+const char x1_coliDataAssertDataNotNil[] = "pData != NIL";
 
-const char coliDataSourcePath[] = "../rg_colidata.euc.c";
+const char x1_coliDataSourcePath[] = "../rg_colidata.euc.c";
 
-const char coliDataAssertCapacityPositive[] = "nCapa > 0";
+const char x1_coliDataAssertCapacityPositive[] = "nCapa > 0";
 
-const char coliDataAssertTrianglesNotNil[] = "pData->m_pTriangles != NIL";
+const char x1_coliDataAssertTrianglesNotNil[] = "pData->m_pTriangles != NIL";
 
-const char coliDataAssertTriangleCountPositive[] = "nNumOfTriangles > 0";
+const char x1_coliDataAssertTriangleCountPositive[] = "nNumOfTriangles > 0";
 
-const char coliDataAssertTriangleCapacityLeftOver[] = "pData->m_nCapaOfTri > pData->m_nNumOfTri";
+const char x1_coliDataAssertTriangleCapacityLeftOver[] = "pData->m_nCapaOfTri > pData->m_nNumOfTri";
 
-const char coliDataAssertBallArgumentsNotNil[48] = "pPoly != NIL && pArg != NIL && pResult != NIL";
+const char x1_coliDataAssertBallArgumentsNotNil[48] = "pPoly != NIL && pArg != NIL && pResult != NIL";
 
 /*
  * Stores the three vertices of a triangle and its face plane, and sets up the
@@ -74,30 +74,30 @@ static void _InitTriColi(RgColiTriangle *triangle, void *pV0, void *pV1, void *p
     int component;
     int plane;
 
-    XrgUnitMatrix(triangle->m_planeMatrix);
-    XrgClearVector(triangle->m_vertices[0]);
-    XrgClearVector(triangle->m_vertices[1]);
-    XrgClearVector(triangle->m_vertices[2]);
-    XrgCopyVectorXYZ(triangle->m_vertices[0], pV0);
-    XrgCopyVectorXYZ(triangle->m_vertices[1], pV1);
-    XrgCopyVectorXYZ(triangle->m_vertices[2], pV2);
-    XrgCalcPlane(facePlane, pV0, pV1, pV2);
-    XrgCopyVector(triangle->m_plane, facePlane);
+    x1_XrgUnitMatrix(triangle->m_planeMatrix);
+    x1_XrgClearVector(triangle->m_vertices[0]);
+    x1_XrgClearVector(triangle->m_vertices[1]);
+    x1_XrgClearVector(triangle->m_vertices[2]);
+    x1_XrgCopyVectorXYZ(triangle->m_vertices[0], pV0);
+    x1_XrgCopyVectorXYZ(triangle->m_vertices[1], pV1);
+    x1_XrgCopyVectorXYZ(triangle->m_vertices[2], pV2);
+    x1_XrgCalcPlane(facePlane, pV0, pV1, pV2);
+    x1_XrgCopyVector(triangle->m_plane, facePlane);
 
-    XrgSubVector(edge, pV1, pV0);
-    XrgOuterVector(cross, facePlane, edge);
-    XrgNormalizeVector(sidePlanes[0], cross);
-    sidePlanes[0][3] = -XrgInnerVector(sidePlanes[0], pV0);
+    x1_XrgSubVector(edge, pV1, pV0);
+    x1_XrgOuterVector(cross, facePlane, edge);
+    x1_XrgNormalizeVector(sidePlanes[0], cross);
+    sidePlanes[0][3] = -x1_XrgInnerVector(sidePlanes[0], pV0);
 
-    XrgSubVector(edge, pV2, pV1);
-    XrgOuterVector(cross, facePlane, edge);
-    XrgNormalizeVector(sidePlanes[1], cross);
-    sidePlanes[1][3] = -XrgInnerVector(sidePlanes[1], pV1);
+    x1_XrgSubVector(edge, pV2, pV1);
+    x1_XrgOuterVector(cross, facePlane, edge);
+    x1_XrgNormalizeVector(sidePlanes[1], cross);
+    sidePlanes[1][3] = -x1_XrgInnerVector(sidePlanes[1], pV1);
 
-    XrgSubVector(edge, pV0, pV2);
-    XrgOuterVector(cross, facePlane, edge);
-    XrgNormalizeVector(sidePlanes[2], cross);
-    sidePlanes[2][3] = -XrgInnerVector(sidePlanes[2], pV2);
+    x1_XrgSubVector(edge, pV0, pV2);
+    x1_XrgOuterVector(cross, facePlane, edge);
+    x1_XrgNormalizeVector(sidePlanes[2], cross);
+    sidePlanes[2][3] = -x1_XrgInnerVector(sidePlanes[2], pV2);
 
     for (plane = 0; plane < 3; plane++) {
         for (component = 0; component < 4; component++) {
@@ -111,14 +111,14 @@ static void _InitTriColi(RgColiTriangle *triangle, void *pV0, void *pV1, void *p
 
 static void _AllocDataMemory(RgColiData *pData, int nCapa) {
     if (pData == 0) {
-        assert_prog(coliDataAssertDataNotNil, coliDataSourcePath, 0xAC);
+        x1_assert_prog(x1_coliDataAssertDataNotNil, x1_coliDataSourcePath, 0xAC);
     }
     if (nCapa <= 0) {
-        assert_prog(coliDataAssertCapacityPositive, coliDataSourcePath, 0xAD);
+        x1_assert_prog(x1_coliDataAssertCapacityPositive, x1_coliDataSourcePath, 0xAD);
     }
-    pData->m_pTriangles = RgHeapAlloc(InstanceOfRgHeap(), nCapa * sizeof(RgColiTriangle), coliDataSourcePath, 0xAE);
+    pData->m_pTriangles = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), nCapa * sizeof(RgColiTriangle), x1_coliDataSourcePath, 0xAE);
     if (pData->m_pTriangles == 0) {
-        assert_prog(coliDataAssertTrianglesNotNil, coliDataSourcePath, 0xAF);
+        x1_assert_prog(x1_coliDataAssertTrianglesNotNil, x1_coliDataSourcePath, 0xAF);
     }
     pData->m_nCapacity = nCapa;
     pData->m_nTriangles = 0;
@@ -135,7 +135,7 @@ static int _CheckIntersectBall(RgColiData *pPoly, RgColiBall *pArg, RgColiBallRe
         return 0;
     }
 
-    XrgClearVector(pHit->m_correction);
+    x1_XrgClearVector(pHit->m_correction);
     pHit->m_nHits = 0;
     for (i = 0; i < pPoly->m_nTriangles; i++) {
         RgVector delta;
@@ -182,7 +182,7 @@ static int _CheckIntersectBall(RgColiData *pPoly, RgColiBall *pArg, RgColiBallRe
             status = RG_COLI_MISS_OUT_OF_RANGE;
         }
         if (status >= 0) {
-            XrgAddVector(pHit->m_correction, pHit->m_correction, delta);
+            x1_XrgAddVector(pHit->m_correction, pHit->m_correction, delta);
             pHit->m_nHits++;
         }
     }
@@ -194,7 +194,7 @@ static int _CheckIntersectBall(RgColiData *pPoly, RgColiBall *pArg, RgColiBallRe
 
 static void _InitColiData(RgColiData *pData) {
     if (pData == 0) {
-        assert_prog(coliDataAssertDataNotNil, coliDataSourcePath, 0xEB);
+        x1_assert_prog(x1_coliDataAssertDataNotNil, x1_coliDataSourcePath, 0xEB);
     }
     pData->m_pTriangles = 0;
     pData->m_nTriangles = 0;
@@ -203,10 +203,10 @@ static void _InitColiData(RgColiData *pData) {
 
 static void _DisposeColiData(RgColiData *pData) {
     if (pData == 0) {
-        assert_prog(coliDataAssertDataNotNil, coliDataSourcePath, 243);
+        x1_assert_prog(x1_coliDataAssertDataNotNil, x1_coliDataSourcePath, 243);
     }
     if (pData->m_pTriangles != 0) {
-        RgHeapFree(InstanceOfRgHeap(), pData->m_pTriangles, coliDataSourcePath, 245);
+        x1_RgHeapFree(x1_InstanceOfRgHeap(), pData->m_pTriangles, x1_coliDataSourcePath, 245);
     }
     _InitColiData(pData);
 }
@@ -214,10 +214,10 @@ static void _DisposeColiData(RgColiData *pData) {
 /* Replaces the triangle array with an empty array of nCapa entries. */
 static void _InitTriangles(RgColiData *pData, int nCapa) {
     if (pData == 0) {
-        assert_prog(coliDataAssertDataNotNil, coliDataSourcePath, 252);
+        x1_assert_prog(x1_coliDataAssertDataNotNil, x1_coliDataSourcePath, 252);
     }
     if (nCapa <= 0) {
-        assert_prog(coliDataAssertTriangleCountPositive, coliDataSourcePath, 253);
+        x1_assert_prog(x1_coliDataAssertTriangleCountPositive, x1_coliDataSourcePath, 253);
     }
 
     _DisposeColiData(pData);
@@ -234,22 +234,22 @@ static void _AddTriangle(RgColiData *pData, void *pV0, void *pV1, void *pV2) {
     nTriangles = nIndex;
 
     if (pData->m_pTriangles == 0) {
-        assert_prog(coliDataAssertTrianglesNotNil, coliDataSourcePath, 264);
+        x1_assert_prog(x1_coliDataAssertTrianglesNotNil, x1_coliDataSourcePath, 264);
         nTriangles = pData->m_nTriangles;
     }
 
     if (nTriangles >= pData->m_nCapacity) {
-        assert_prog(coliDataAssertTriangleCapacityLeftOver, coliDataSourcePath, 265);
+        x1_assert_prog(x1_coliDataAssertTriangleCapacityLeftOver, x1_coliDataSourcePath, 265);
     }
 
     _InitTriColi(&pData->m_pTriangles[nIndex], pV0, pV1, pV2);
     pData->m_nTriangles++;
 }
 
-RgColiData *CreateRgColiData(void) {
+RgColiData *x1_CreateRgColiData(void) {
     RgColiData *pData;
 
-    pData = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgColiData), coliDataSourcePath, 275);
+    pData = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), sizeof(RgColiData), x1_coliDataSourcePath, 275);
     _InitColiData(pData);
     return pData;
 }
@@ -258,7 +258,7 @@ RgColiData *CreateRgColiData(void) {
  * Creates a collision set of the quad prism template, scaled to width in x
  * and z and to height in y.
  */
-RgColiData *CreateRgColiDataQuadPrism(float width, float height) {
+RgColiData *x1_CreateRgColiDataQuadPrism(float width, float height) {
     RgColiData *pData;
     RgColiQuadVertices vertices;
     RgColiQuadIndices indices;
@@ -266,11 +266,11 @@ RgColiData *CreateRgColiDataQuadPrism(float width, float height) {
     float *pCoord;
     int i;
 
-    pData = CreateRgColiData();
-    vertices = coliDataQuadPrismVertexTable;
+    pData = x1_CreateRgColiData();
+    vertices = x1_coliDataQuadPrismVertexTable;
     pIndex = indices.m_quads[0];
-    indices = coliDataQuadPrismIndexTable;
-    RgColiDataInitTriangles(pData, RG_COLI_PRISM_TRIANGLES);
+    indices = x1_coliDataQuadPrismIndexTable;
+    x1_RgColiDataInitTriangles(pData, RG_COLI_PRISM_TRIANGLES);
     pCoord = &vertices.m_vertices[0].z;
     for (i = RG_COLI_PRISM_VERTICES - 1; i >= 0; i--, pCoord += 4) {
         pCoord[-2] *= width;
@@ -279,52 +279,52 @@ RgColiData *CreateRgColiDataQuadPrism(float width, float height) {
     }
     pIndex += 1;
     for (i = RG_COLI_PRISM_QUADS - 1; i >= 0; i--, pIndex += 4) {
-        RgColiDataAddTriangle(pData, &vertices.m_vertices[pIndex[-1]], &vertices.m_vertices[pIndex[1]],
+        x1_RgColiDataAddTriangle(pData, &vertices.m_vertices[pIndex[-1]], &vertices.m_vertices[pIndex[1]],
                               &vertices.m_vertices[pIndex[0]]);
-        RgColiDataAddTriangle(pData, &vertices.m_vertices[pIndex[0]], &vertices.m_vertices[pIndex[1]],
+        x1_RgColiDataAddTriangle(pData, &vertices.m_vertices[pIndex[0]], &vertices.m_vertices[pIndex[1]],
                               &vertices.m_vertices[pIndex[2]]);
     }
     return pData;
 }
 
-void DisposeRgColiData(RgColiData *pData) {
+void x1_DisposeRgColiData(RgColiData *pData) {
     if (pData == 0) {
-        assert_prog(coliDataAssertDataNotNil, coliDataSourcePath, 0x145);
+        x1_assert_prog(x1_coliDataAssertDataNotNil, x1_coliDataSourcePath, 0x145);
     }
     _DisposeColiData(pData);
-    RgHeapFree(InstanceOfRgHeap(), pData, coliDataSourcePath, 0x147);
+    x1_RgHeapFree(x1_InstanceOfRgHeap(), pData, x1_coliDataSourcePath, 0x147);
 }
 
-void RgColiDataInitTriangles(RgColiData *pData, int nCapa) {
+void x1_RgColiDataInitTriangles(RgColiData *pData, int nCapa) {
     if (pData == 0) {
-        assert_prog(coliDataAssertDataNotNil, coliDataSourcePath, 0x150);
+        x1_assert_prog(x1_coliDataAssertDataNotNil, x1_coliDataSourcePath, 0x150);
     }
     _InitTriangles(pData, nCapa);
 }
 
-void RgColiDataAddTriangle(RgColiData *pData, void *pV0, void *pV1, void *pV2) {
+void x1_RgColiDataAddTriangle(RgColiData *pData, void *pV0, void *pV1, void *pV2) {
     if (pData == 0) {
-        assert_prog(coliDataAssertDataNotNil, coliDataSourcePath, 0x156);
+        x1_assert_prog(x1_coliDataAssertDataNotNil, x1_coliDataSourcePath, 0x156);
     }
     _AddTriangle(pData, pV0, pV1, pV2);
 }
 
-int RgColiDataVsBall(RgColiData *pPoly, RgColiBall *pBall, RgColiBallResult *pResult) {
+int x1_RgColiDataVsBall(RgColiData *pPoly, RgColiBall *pBall, RgColiBallResult *pResult) {
     if (pPoly == 0 || pBall == 0 || pResult == 0) {
-        assert_prog(coliDataAssertBallArgumentsNotNil, coliDataSourcePath, 0x18D);
+        x1_assert_prog(x1_coliDataAssertBallArgumentsNotNil, x1_coliDataSourcePath, 0x18D);
     }
     return _CheckIntersectBall(pPoly, pBall, pResult);
 }
 
-extern const char coliDataAssertSegmentNotNil[];
-extern const char coliDataAssertRayResultNotNil[];
+extern const char x1_coliDataAssertSegmentNotNil[];
+extern const char x1_coliDataAssertRayResultNotNil[];
 
 /*
  * Finds the first triangle, in array order, that the segment enters through its
  * front face. On a hit, stores the triangle's plane and the hit fraction in
  * pResult and returns 1; returns 0 when no triangle is hit.
  */
-int RgColiDataVsRay(RgColiData *pData, RgColiSegment *pSegment, RgColiSegmentHit *pResult) {
+int x1_RgColiDataVsRay(RgColiData *pData, RgColiSegment *pSegment, RgColiSegmentHit *pResult) {
     int i;
     int status;
     float fraction;
@@ -333,13 +333,13 @@ int RgColiDataVsRay(RgColiData *pData, RgColiSegment *pSegment, RgColiSegmentHit
     AlignedVector4 offset;
 
     if (pData == 0) {
-        assert_prog(coliDataAssertDataNotNil, coliDataSourcePath, 411);
+        x1_assert_prog(x1_coliDataAssertDataNotNil, x1_coliDataSourcePath, 411);
     }
     if (pSegment == 0) {
-        assert_prog(coliDataAssertSegmentNotNil, coliDataSourcePath, 412);
+        x1_assert_prog(x1_coliDataAssertSegmentNotNil, x1_coliDataSourcePath, 412);
     }
     if (pResult == 0) {
-        assert_prog(coliDataAssertRayResultNotNil, coliDataSourcePath, 413);
+        x1_assert_prog(x1_coliDataAssertRayResultNotNil, x1_coliDataSourcePath, 413);
     }
     if (pData->m_pTriangles == 0 || pData->m_nTriangles <= 0) {
         return 0;
@@ -462,7 +462,7 @@ int RgColiDataVsRay(RgColiData *pData, RgColiSegment *pSegment, RgColiSegmentHit
     return 0;
 }
 
-const RgColiQuadVertices coliDataQuadPrismVertexTable = {{{-1.0f, 0.0f, -1.0f, 1.0f},
+const RgColiQuadVertices x1_coliDataQuadPrismVertexTable = {{{-1.0f, 0.0f, -1.0f, 1.0f},
                                                           {1.0f, 0.0f, -1.0f, 1.0f},
                                                           {-1.0f, 0.0f, 1.0f, 1.0f},
                                                           {1.0f, 0.0f, 1.0f, 1.0f},
@@ -471,9 +471,9 @@ const RgColiQuadVertices coliDataQuadPrismVertexTable = {{{-1.0f, 0.0f, -1.0f, 1
                                                           {-1.0f, 1.0f, 1.0f, 1.0f},
                                                           {1.0f, 1.0f, 1.0f, 1.0f}}};
 
-const RgColiQuadIndices coliDataQuadPrismIndexTable = {
+const RgColiQuadIndices x1_coliDataQuadPrismIndexTable = {
     .m_quads = {{1, 0, 3, 2}, {4, 5, 6, 7}, {5, 4, 1, 0}, {7, 5, 3, 1}, {6, 7, 2, 3}, {4, 6, 0, 2}}};
 
-const char coliDataAssertSegmentNotNil[16] = "pArg != NIL";
+const char x1_coliDataAssertSegmentNotNil[16] = "pArg != NIL";
 
-const char coliDataAssertRayResultNotNil[16] = "pResult != NIL";
+const char x1_coliDataAssertRayResultNotNil[16] = "pResult != NIL";

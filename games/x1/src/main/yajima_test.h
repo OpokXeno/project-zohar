@@ -34,6 +34,6 @@ typedef struct YajimaMenuState {
     int *selection;
 } YajimaMenuState;
 
-void YajimaTest(void);
+void x1_YajimaTest(void);
 
 #endif /* SRC_MAIN_YAJIMA_TEST_H */

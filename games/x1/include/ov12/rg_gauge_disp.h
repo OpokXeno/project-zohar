@@ -27,16 +27,16 @@ typedef struct RgGaugeDisp {
 } RgGaugeDisp;
 
 /* Functions and data used by other translation units. */
-RgGaugeDisp *CreateRgGaugeDisp(void);
-void DisposeRgGaugeDisp(RgGaugeDisp *disp);
-int RgGaugeDispIsDrawable(RgGaugeDisp *disp);
-void RgGaugeDispSetValue(RgGaugeDisp *disp, float currentValue, float maxValue);
-void RgGaugeDispSetTex(RgGaugeDisp *disp, RgBxxPic *barPic, RgBxxPic *restPic);
-void RgGaugeDispSetBarUVWH(RgGaugeDisp *disp, int texU, int texV, int texW, int texH);
-void RgGaugeDispSetRestUVWH(RgGaugeDisp *disp, int texU, int texV, int texW, int texH);
-void RgGaugeDispSetPos(RgGaugeDisp *disp, int x, int y);
-void RgGaugeDispSetOrder(RgGaugeDisp *disp, int order);
-void RgGaugeDispSetAlpha(RgGaugeDisp *disp, int alpha);
-void RgGaugeDispDraw(RgGaugeDisp *disp, XrgPaint2D *paint);
+RgGaugeDisp *x1_CreateRgGaugeDisp(void);
+void x1_DisposeRgGaugeDisp(RgGaugeDisp *disp);
+int x1_RgGaugeDispIsDrawable(RgGaugeDisp *disp);
+void x1_RgGaugeDispSetValue(RgGaugeDisp *disp, float currentValue, float maxValue);
+void x1_RgGaugeDispSetTex(RgGaugeDisp *disp, RgBxxPic *barPic, RgBxxPic *restPic);
+void x1_RgGaugeDispSetBarUVWH(RgGaugeDisp *disp, int texU, int texV, int texW, int texH);
+void x1_RgGaugeDispSetRestUVWH(RgGaugeDisp *disp, int texU, int texV, int texW, int texH);
+void x1_RgGaugeDispSetPos(RgGaugeDisp *disp, int x, int y);
+void x1_RgGaugeDispSetOrder(RgGaugeDisp *disp, int order);
+void x1_RgGaugeDispSetAlpha(RgGaugeDisp *disp, int alpha);
+void x1_RgGaugeDispDraw(RgGaugeDisp *disp, XrgPaint2D *paint);
 
 #endif /* INCLUDE_OV12_RG_GAUGE_DISP_H */

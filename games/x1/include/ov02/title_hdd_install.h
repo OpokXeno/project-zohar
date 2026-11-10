@@ -59,7 +59,7 @@ typedef struct UmnWorkData {
     signed char rows;   /* +0x43 */
     signed char scroll; /* +0x44 */
     unsigned char unmodeled_45;
-    signed char cursor;         /* +0x46 */
+    signed char x1_cursor;         /* +0x46 */
     signed char confirm_cursor; /* +0x47 */
     unsigned char unmodeled_48[8];
     union {
@@ -100,18 +100,18 @@ typedef struct UmnWorkData {
  * cursor, kept as addresses in int variables.
  */
 /* Functions and data used by other translation units. */
-extern UmnWorkData UmnWork;
-extern int UmnWorkEnd;
-extern int UmnTexAddr;
-extern int UmnBgCubeXtx;
-extern int UmnBgCubeLex;
-extern MenuModelUnit *UmnModelUkn;
-extern MenuModelUnit *UmnModelSon;
-extern XglTaskScheduler *task_xmx;
-extern XglTaskScheduler *umn_task;
-extern int UmnMemory;
-extern int UmnWorkEndTop;
+extern UmnWorkData x1_UmnWork;
+extern int x1_UmnWorkEnd;
+extern int x1_UmnTexAddr;
+extern int x1_UmnBgCubeXtx;
+extern int x1_UmnBgCubeLex;
+extern MenuModelUnit *x1_UmnModelUkn;
+extern MenuModelUnit *x1_UmnModelSon;
+extern XglTaskScheduler *x1_task_xmx;
+extern XglTaskScheduler *x1_umn_task;
+extern int x1_UmnMemory;
+extern int x1_UmnWorkEndTop;
 
-void TitleHddInstall(int command);
+void x1_TitleHddInstall(int command);
 
 #endif /* INCLUDE_OV02_TITLE_HDD_INSTALL_H */

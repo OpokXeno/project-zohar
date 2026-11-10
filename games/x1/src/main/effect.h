@@ -92,21 +92,21 @@ typedef struct EffectCallArgs {
    effectIdName "id", effectArgsName "args", effectPeerName "peer", effectPositionXName "px",
    effectPositionYName "py", effectPositionZName "pz", effectRotationXName "rx", effectRotationYName "ry",
    effectRotationZName "rz". None has a config/symbols/main.txt name yet. */
-extern char effectIdName[];
+extern char x1_effectIdName[];
 
-extern char effectArgsName[];
-extern char effectPeerName[];
-extern char effectPositionXName[];
-extern char effectPositionYName[];
-extern char effectPositionZName[];
-extern char effectRotationXName[];
-extern char effectRotationYName[];
-extern char effectRotationZName[];
+extern char x1_effectArgsName[];
+extern char x1_effectPeerName[];
+extern char x1_effectPositionXName[];
+extern char x1_effectPositionYName[];
+extern char x1_effectPositionZName[];
+extern char x1_effectRotationXName[];
+extern char x1_effectRotationYName[];
+extern char x1_effectRotationZName[];
 
 /* Radian-to-degree conversion constant (value 3.14159274f, i.e. pi); no
    config/symbols/main.txt name yet. */
 extern float radianToDegreeScale;
 
-extern JavaField *lookupClassField(void *class_object, void *name, int flags);
+extern JavaField *x1_lookupClassField(void *class_object, void *name, int flags);
 
 #endif /* SRC_MAIN_EFFECT_H */

@@ -11,8 +11,8 @@ typedef struct EnemyWork EnemyWork;
 
 typedef struct CallJavaActorPrefix {
     u32 flags;
-    void (*update)(struct CallJavaActorPrefix *actor);
-    void (*draw)(struct CallJavaActorPrefix *actor);
+    void (*update)(struct CallJavaActorPrefix *x1_actor);
+    void (*draw)(struct CallJavaActorPrefix *x1_actor);
     u32 quadword_alignment_gap;
     Vector4 position;
     Vector4 previous_position;
@@ -50,21 +50,21 @@ typedef struct CallJavaEnemyWork {
     u8 unmodeled_37e6[0x38b0 - 0x37e6];
 } CallJavaEnemyWork;
 
-extern EnemyWork enepc[16];
-extern CallJavaGameLoopStatePrefix GameLoopState[];
+extern EnemyWork x1_enepc[16];
+extern CallJavaGameLoopStatePrefix x1_GameLoopState[];
 
-extern float LocaterAngle[16];
+extern float x1_LocaterAngle[16];
 
-extern short EventID;
-extern signed char FlagExEvent;
+extern short x1_EventID;
+extern signed char x1_FlagExEvent;
 extern const char callJavaMethodStringBase[];
 
 /* from src/math/main/correction13-main-002d6668-allocation-2125441c2df4/form-4/candidate.c (unit math-correction13-4,
  * function Get_LocaterType @ 0x002d6668) */
-char Get_LocaterType(short locator_index);
+char x1_Get_LocaterType(short locator_index);
 
 /* from src/math/main/correction13-main-002d6668-allocation-2125441c2df4/form-4/candidate.c (unit math-correction13-4,
  * function Get_LocaterType_Angle @ 0x002d6748) */
-char Get_LocaterType_Angle(float angle);
+char x1_Get_LocaterType_Angle(float angle);
 
 #endif /* SRC_MAIN_CALL_JAVA_METHOD_H */

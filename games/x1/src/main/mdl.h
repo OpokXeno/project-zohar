@@ -26,8 +26,8 @@ struct MdlPart {
     int name[2];
 };
 
-extern void nmlModelSetPartsVisible(MdlResource *resource, int partIndex, int visible);
+extern void x1_nmlModelSetPartsVisible(MdlResource *resource, int partIndex, int visible);
 
-extern void nmlModelEntry(int entry);
+extern void x1_nmlModelEntry(int entry);
 
 #endif /* SRC_MAIN_MDL_H */

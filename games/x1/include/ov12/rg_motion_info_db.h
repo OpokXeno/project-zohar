@@ -71,14 +71,14 @@ struct RgMotionInfoDB {
 };
 
 /* Functions and data used by other translation units. */
-RgMotionInfoDB *InstanceOfRgMotionInfoDB(void);
-void RgMotionInfoDBLoad(RgMotionInfoDB *db);
-void RgMotionInfoDBDispose(RgMotionInfoDB *db);
-RgMotionShotInfo *RgMotionInfoDBGet(RgMotionInfoDB *db, int motionNo, int charId);
-int RgMotionInfoDBIsDefaultData(RgMotionInfoDB *db, int motionNo, int charId);
-RgMotionAction *RgMotionInfoGetActionInTime(RgMotionShotInfo *info, int actionNo, float time);
-int RgMotionInfoIsBefore(RgMotionShotInfo *info, int actionNo, float time);
-int RgMotionInfoIsAfter(RgMotionShotInfo *info, int actionNo, float time);
-void RgMotionInfoDBDump(RgMotionInfoDB *db);
+RgMotionInfoDB *x1_InstanceOfRgMotionInfoDB(void);
+void x1_RgMotionInfoDBLoad(RgMotionInfoDB *db);
+void x1_RgMotionInfoDBDispose(RgMotionInfoDB *db);
+RgMotionShotInfo *x1_RgMotionInfoDBGet(RgMotionInfoDB *db, int motionNo, int charId);
+int x1_RgMotionInfoDBIsDefaultData(RgMotionInfoDB *db, int motionNo, int charId);
+RgMotionAction *x1_RgMotionInfoGetActionInTime(RgMotionShotInfo *info, int actionNo, float time);
+int x1_RgMotionInfoIsBefore(RgMotionShotInfo *info, int actionNo, float time);
+int x1_RgMotionInfoIsAfter(RgMotionShotInfo *info, int actionNo, float time);
+void x1_RgMotionInfoDBDump(RgMotionInfoDB *db);
 
 #endif /* INCLUDE_OV12_RG_MOTION_INFO_DB_H */

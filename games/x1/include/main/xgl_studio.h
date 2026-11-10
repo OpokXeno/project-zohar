@@ -29,18 +29,18 @@
 /* StudioLight (the light block this record starts with) is defined in
  * include/main/xgl_light.h next to the light API that fills it. */
 
-extern StudioCamera *xglStudioGetCamera2(int camera_id);
-extern void xglStudioGetLight(StudioLight **light_out);
-extern void xglStudioChange(int studio_index);
-extern StudioCamera *xglStudioSelectGetActiveCamera(int studio_index);
-extern StudioCamera *xglStudioGetActiveCamera(void);
-extern StudioCamera *xglStudioMainCameraMove(void);
-extern void xglStudioMove(void);
+extern StudioCamera *x1_xglStudioGetCamera2(int camera_id);
+extern void x1_xglStudioGetLight(StudioLight **light_out);
+extern void x1_xglStudioChange(int studio_index);
+extern StudioCamera *x1_xglStudioSelectGetActiveCamera(int studio_index);
+extern StudioCamera *x1_xglStudioGetActiveCamera(void);
+extern StudioCamera *x1_xglStudioMainCameraMove(void);
+extern void x1_xglStudioMove(void);
 
 /* Functions and data used by other translation units. */
-extern void xglStudioFlushActiveCamera(void);
-extern void xglStudioInit(void);
-extern void xglStudioMainCameraInit(void);
-extern void xglStudioEntry(void *argument);
+extern void x1_xglStudioFlushActiveCamera(void);
+extern void x1_xglStudioInit(void);
+extern void x1_xglStudioMainCameraInit(void);
+extern void x1_xglStudioEntry(void *argument);
 
 #endif /* INCLUDE_MAIN_XGL_STUDIO_H */

@@ -8,45 +8,45 @@
 #include "quadword.h"
 #include "vu0_macro.h"
 
-extern void MOutputDebugStringWarn(const char *format, ...);
+extern void x1_MOutputDebugStringWarn(const char *format, ...);
 /* The message body after the ASCII prefix is encoded in EUC-JP. */
 /* Reads: MCamReleaseControl: The camera is not under control */
-const char camMCamReleaseControlText[48] =
+const char x1_camMCamReleaseControlText[48] =
     "MCamReleaseControl: \xA5\xAB\xA5\xE1\xA5\xE9\xA4\xCF\xC0\xA9\xB8\xE6\xC3\xE6\xA4\xC7\xA4\xCF\xA4\xCA\xA4\xA4";
-const char camMCamGetAtkRangeInvalidIDText[40] = "MCamGetAtkRange: Invalid ID (%d)";
-const char camMCamGetDefRangeInvalidIDText[40] = "MCamGetDefRange: Invalid ID (%d)";
-const char zero_duration_message[40] = "MCamMoveProc_CalcRatio: d == 0 (IP:%d)";
-const char invalid_interpolation_message[40] = "MCamMoveProc_CalcRatio: Invalid IPTYPE";
+const char x1_camMCamGetAtkRangeInvalidIDText[40] = "MCamGetAtkRange: Invalid ID (%d)";
+const char x1_camMCamGetDefRangeInvalidIDText[40] = "MCamGetDefRange: Invalid ID (%d)";
+const char x1_zero_duration_message[40] = "MCamMoveProc_CalcRatio: d == 0 (IP:%d)";
+const char x1_invalid_interpolation_message[40] = "MCamMoveProc_CalcRatio: Invalid IPTYPE";
 
-extern const char camMCamStopMoveInvalidPointText[];     /* "MCamStopMove: Invalid point" */
-extern const char camMCamIsMovingInvalidPointText[];     /* "MCamIsMoving: Invalid point" */
-extern const char camMCamGetActorCoordActorIsNULLText[]; /* "MCamGetActorCoord: actor is NULL" */
+extern const char x1_camMCamStopMoveInvalidPointText[];     /* "MCamStopMove: Invalid point" */
+extern const char x1_camMCamIsMovingInvalidPointText[];     /* "MCamIsMoving: Invalid point" */
+extern const char x1_camMCamGetActorCoordActorIsNULLText[]; /* "MCamGetActorCoord: actor is NULL" */
 
 extern void bcopy(const void *source, void *destination, unsigned int count);
-extern Vector4 *MMathCalcOffset(Vector4 *destination, const Vector4 *first, const Vector4 *second);
-extern Vector4 *MMathCalcAngleCam(Vector4 *out, Vector4 *source, Vector4 *target);
-extern float MMathCalcDistXZ(const Vector4 *first, const Vector4 *second);
-extern Vector4 *MMathVectorInterpolation(Vector4 *destination, const Vector4 *first, const Vector4 *second,
+extern Vector4 *x1_MMathCalcOffset(Vector4 *destination, const Vector4 *first, const Vector4 *second);
+extern Vector4 *x1_MMathCalcAngleCam(Vector4 *out, Vector4 *source, Vector4 *target);
+extern float x1_MMathCalcDistXZ(const Vector4 *first, const Vector4 *second);
+extern Vector4 *x1_MMathVectorInterpolation(Vector4 *destination, const Vector4 *first, const Vector4 *second,
                                          float parameter);
 /*
  * Declared float-returning here: MCamCalcBaseCoord reads the srsAtan2 result that
  * MMathCalcDir leaves in $f0. The definition in src/main/m_math.c returns void, so
  * this is an ABI workaround, not a claim that the two signatures agree.
  */
-extern float MMathCalcDir(const void *first, const void *second);
-extern void sefGetNullPosition(Vector4 *position, void *actor, int part, int flag);
+extern float x1_MMathCalcDir(const void *first, const void *second);
+extern void x1_sefGetNullPosition(Vector4 *position, void *x1_actor, int part, int flag);
 extern float fmodf(float value, float modulus);
-extern Vector4 *MMathCalcOffsetXYZ(Vector4 *destination, const Vector4 *first, const Vector4 *second);
-extern Vector4 *MMathCalcDirVector(Vector4 *out, Vector4 *from, Vector4 *to);
-extern Vector4 *MMathCalcAngle(Vector4 *out, const Vector4 *from, const Vector4 *to);
-extern float MMathCalcDist(const Vector4 *first, const Vector4 *second);
-extern float MMathCalcRotNear(float first, float second);
-extern StudioCamera *xglStudioGetCamera2(int camera_id);
-extern void xglCameraInit(StudioCamera *camera);
-extern const char camMCamTakeControlText[];                /* "MCamTakeControl: ..." */
-extern const char camMCamSetInvalidPointText[];            /* "MCamSet: Invalid point" */
-extern const char camMCamMoveFrame1AdjustedTo1Text[];      /* "MCamMove: frame < 1, adjusted to 1" */
-extern const char camMCamMoveInvalidPointPOVPLABANKText[]; /* "MCamMove: Invalid point" */
+extern Vector4 *x1_MMathCalcOffsetXYZ(Vector4 *destination, const Vector4 *first, const Vector4 *second);
+extern Vector4 *x1_MMathCalcDirVector(Vector4 *out, Vector4 *from, Vector4 *to);
+extern Vector4 *x1_MMathCalcAngle(Vector4 *out, const Vector4 *from, const Vector4 *to);
+extern float x1_MMathCalcDist(const Vector4 *first, const Vector4 *second);
+extern float x1_MMathCalcRotNear(float first, float second);
+extern StudioCamera *x1_xglStudioGetCamera2(int camera_id);
+extern void x1_xglCameraInit(StudioCamera *camera);
+extern const char x1_camMCamTakeControlText[];                /* "MCamTakeControl: ..." */
+extern const char x1_camMCamSetInvalidPointText[];            /* "MCamSet: Invalid point" */
+extern const char x1_camMCamMoveFrame1AdjustedTo1Text[];      /* "MCamMove: frame < 1, adjusted to 1" */
+extern const char x1_camMCamMoveInvalidPointPOVPLABANKText[]; /* "MCamMove: Invalid point" */
 /*
  * The interpolation curve MCamMoveProc_CalcRatio applies to a move's ratio
  * (its "Invalid IPTYPE" message names the selector; the cases are its
@@ -75,7 +75,7 @@ typedef struct MCamMoveState {
     MCamIpType mode;
     unsigned int duration;
     unsigned int elapsed;
-    float start;
+    float x1_start;
     float end;
     float current;
 } MCamMoveState;
@@ -155,7 +155,7 @@ typedef struct MCamPointParams {
     unsigned int mode;
     unsigned char unmodeled_04[0xC];
     MCamVector fixedCoord;
-    Actor *actor;
+    Actor *x1_actor;
     unsigned char unmodeled_24[0x4];
     int partSelector;
     Actor *actorA;
@@ -186,7 +186,7 @@ typedef struct MCamPointParams {
  * established.
  */
 typedef struct MCamCoordMove {
-    MCamPointParams start;
+    MCamPointParams x1_start;
     MCamPointParams target;
     Vector4 pivot;
     Vector4 startCoord;
@@ -265,7 +265,7 @@ static MCamParameterStorage camParams;
 #define camActorLengthSecond (camParams.actorLength[1])
 #define camPerspectiveMove (camParams.perspectiveMove)
 
-void *MCamGetSysCam(void) {
+void *x1_MCamGetSysCam(void) {
     return sysCam;
 }
 
@@ -281,7 +281,7 @@ static __inline__ void MCamCopyVector(Vector4 *destination, const Vector4 *sourc
 
 /* Copies the base coordinate of point 0 or 1 into baseCoord and returns it. Other
  * values give zero. */
-Vector4 *MCamGetCurrentBaseCoord(Vector4 *baseCoord, int point) {
+Vector4 *x1_MCamGetCurrentBaseCoord(Vector4 *baseCoord, int point) {
     __asm__ __volatile__("sq $0,0(%0)" : : "r"(baseCoord) : "memory");
     switch (point) {
     case 0: MCamCopyVector(baseCoord, &camParams.baseCoord[0]); break;
@@ -294,7 +294,7 @@ Vector4 *MCamGetCurrentBaseCoord(Vector4 *baseCoord, int point) {
  * Copies the current coordinate of point 0 or 1 into coord and returns it, with w
  * set to 1.0f. For other values the result stays VU0's $vf0 constant (0, 0, 0, 1).
  */
-Vector4 *MCamGetCurrentCoord(Vector4 *coord, int point) {
+Vector4 *x1_MCamGetCurrentCoord(Vector4 *coord, int point) {
     __asm__ __volatile__("sqc2 $vf0,0(%0)" : : "r"(coord) : "memory");
     switch (point) {
     case 0: MCamCopyVector(coord, &camParams.coord[0]); break;
@@ -305,7 +305,7 @@ Vector4 *MCamGetCurrentCoord(Vector4 *coord, int point) {
 }
 
 /* Copies the angle of point 0 or 1 into angle and returns it. Other values give zero. */
-Vector4 *MCamGetCurrentAngle(Vector4 *angle, int point) {
+Vector4 *x1_MCamGetCurrentAngle(Vector4 *angle, int point) {
     __asm__ __volatile__("sq $0,0(%0)" : : "r"(angle) : "memory");
     switch (point) {
     case 0: MCamCopyVector(angle, &camParams.angle[0]); break;
@@ -315,13 +315,13 @@ Vector4 *MCamGetCurrentAngle(Vector4 *angle, int point) {
 }
 
 /* Vector copies below are the R5900 native 128-bit lq/sq pair through $8. */
-Vector4 *MCamGetCurrentEye(Vector4 *eye) {
+Vector4 *x1_MCamGetCurrentEye(Vector4 *eye) {
     __asm__ __volatile__("lq $8,0(%1)\n\tsq $8,0(%0)" : : "r"(eye), "r"(&camParams.eye) : "$8", "memory");
     return eye;
 }
 
 /* Returns the length of actor 0 or 1, or 0 for other selectors. */
-float MCamGetLengthActor(int selector) {
+float x1_MCamGetLengthActor(int selector) {
     float length = 0.0f;
 
     switch (selector) {
@@ -331,7 +331,7 @@ float MCamGetLengthActor(int selector) {
     return length;
 }
 
-void MCamInit(void) {
+void x1_MCamInit(void) {
     camFlags = 0;
     memset(&camParams, 0, sizeof(camParams));
 }
@@ -340,7 +340,7 @@ static void MCamExec_Control(void);
 static void MCamExec_SetParams(void);
 static void MCamExec_DispParams(void);
 
-void MCamExec(void) {
+void x1_MCamExec(void) {
     if (camFlags & CAM_FLAG_ACTIVE) {
         MCamExec_Control();
         MCamExec_SetParams();
@@ -348,7 +348,7 @@ void MCamExec(void) {
     }
 }
 
-void MCamDumpDisabled(short disable) {
+void x1_MCamDumpDisabled(short disable) {
     if (disable != 0) {
         camFlags |= CAM_FLAG_DUMP_DISABLED;
     } else {
@@ -361,7 +361,7 @@ void MCamDumpDisabled(short disable) {
  * position, point 1 one unit along the direction its rotation gives. The
  * perspective starts at 40 degrees (0.6981317 radians).
  */
-int MCamTakeControl(void) {
+int x1_MCamTakeControl(void) {
     StudioCamera *saved;
     MCamVector direction;
     float sinY;
@@ -373,13 +373,13 @@ int MCamTakeControl(void) {
     u64 directionHigh;
 
     if (camFlags & CAM_FLAG_ACTIVE) {
-        MOutputDebugStringWarn(camMCamTakeControlText);
+        x1_MOutputDebugStringWarn(x1_camMCamTakeControlText);
         return 0;
     }
-    sysCam = xglStudioGetCamera2(0);
+    sysCam = x1_xglStudioGetCamera2(0);
     saved = &sysCamBuff;
     bcopy(sysCam, &sysCamBuff, sizeof(sysCamBuff));
-    xglCameraInit(sysCam);
+    x1_xglCameraInit(sysCam);
     sysCam->active = 1;
     sysCam->state = 1;
     memset(&camParams, 0, sizeof(camParams));
@@ -407,9 +407,9 @@ int MCamTakeControl(void) {
     return 1;
 }
 
-int MCamReleaseControl(void) {
+int x1_MCamReleaseControl(void) {
     if (!(camFlags & CAM_FLAG_ACTIVE)) {
-        MOutputDebugStringWarn(camMCamReleaseControlText);
+        x1_MOutputDebugStringWarn(x1_camMCamReleaseControlText);
         return 0;
     }
 
@@ -418,7 +418,7 @@ int MCamReleaseControl(void) {
     return 1;
 }
 
-void MCamStoreParams(void) {
+void x1_MCamStoreParams(void) {
     StudioCamera *camera;
     MCamParameterStorage *params;
     float bank;
@@ -434,7 +434,7 @@ void MCamStoreParams(void) {
     camera->rotation.vector.z = bank;
 }
 
-int MCamIsActive(void) {
+int x1_MCamIsActive(void) {
     return camFlags & CAM_FLAG_ACTIVE;
 }
 
@@ -472,7 +472,7 @@ typedef struct MCamSetParamsView {
 
 static void MCamExec_SetParams_Base(void);
 
-void MCamSet(unsigned int point, MCamPointParams *params) {
+void x1_MCamSet(unsigned int point, MCamPointParams *params) {
     MCamSetPoint *src = (MCamSetPoint *)params;
     float f;
     MCamSetParamsView *view;
@@ -495,7 +495,7 @@ void MCamSet(unsigned int point, MCamPointParams *params) {
         }
         view->pers = f;
         break;
-    default: MOutputDebugStringWarn(camMCamSetInvalidPointText); return;
+    default: x1_MOutputDebugStringWarn(x1_camMCamSetInvalidPointText); return;
     }
     MCamExec_SetParams_Base();
 }
@@ -522,9 +522,9 @@ static void MCamMove_Coord(unsigned int pointSelector, MCamMoveRequest *request)
 static void MCamMove_Bank(MCamMoveRequest *request);
 static void MCamMove_Pers(MCamMoveRequest *request);
 
-void MCamMove(unsigned int point, MCamMoveRequest *request) {
+void x1_MCamMove(unsigned int point, MCamMoveRequest *request) {
     if (request->duration == 0) {
-        MOutputDebugStringWarn(camMCamMoveFrame1AdjustedTo1Text);
+        x1_MOutputDebugStringWarn(x1_camMCamMoveFrame1AdjustedTo1Text);
         request->duration = 1;
     }
     switch (point) {
@@ -532,11 +532,11 @@ void MCamMove(unsigned int point, MCamMoveRequest *request) {
     case MCAM_POINT_TARGET: MCamMove_Coord(MCAM_POINT_TARGET, request); break;
     case MCAM_POINT_BANK: MCamMove_Bank(request); break;
     case MCAM_POINT_PERS: MCamMove_Pers(request); break;
-    default: MOutputDebugStringWarn(camMCamMoveInvalidPointPOVPLABANKText); break;
+    default: x1_MOutputDebugStringWarn(x1_camMCamMoveInvalidPointPOVPLABANKText); break;
     }
 }
 
-void MCamStopMove(unsigned int point) {
+void x1_MCamStopMove(unsigned int point) {
     int moveFlag;
 
     switch (point) {
@@ -544,12 +544,12 @@ void MCamStopMove(unsigned int point) {
     case MCAM_POINT_TARGET: moveFlag = CAM_FLAG_MOVE_TARGET; break;
     case MCAM_POINT_BANK: moveFlag = CAM_FLAG_MOVE_BANK; break;
     case MCAM_POINT_PERS: moveFlag = CAM_FLAG_MOVE_PERS; break;
-    default: MOutputDebugStringWarn(camMCamStopMoveInvalidPointText); return;
+    default: x1_MOutputDebugStringWarn(x1_camMCamStopMoveInvalidPointText); return;
     }
     camFlags &= ~moveFlag;
 }
 
-int MCamIsMoving(unsigned int point) {
+int x1_MCamIsMoving(unsigned int point) {
     int moveFlag;
 
     switch (point) {
@@ -557,13 +557,13 @@ int MCamIsMoving(unsigned int point) {
     case MCAM_POINT_TARGET: moveFlag = CAM_FLAG_MOVE_TARGET; break;
     case MCAM_POINT_BANK: moveFlag = CAM_FLAG_MOVE_BANK; break;
     case MCAM_POINT_PERS: moveFlag = CAM_FLAG_MOVE_PERS; break;
-    default: MOutputDebugStringWarn(camMCamIsMovingInvalidPointText); return 0;
+    default: x1_MOutputDebugStringWarn(x1_camMCamIsMovingInvalidPointText); return 0;
     }
     return (camFlags & moveFlag) != 0;
 }
 
 /* Starts a camera shake with the given mode and amplitude. A zero amplitude turns it off. */
-void MCamShake(unsigned int mode, unsigned int amplitude, unsigned int phaseStep, unsigned int holdFrames,
+void x1_MCamShake(unsigned int mode, unsigned int amplitude, unsigned int phaseStep, unsigned int holdFrames,
                unsigned int decayFrames) {
     MCamShakeState *shake = &camParams.shake;
     float piOverStep;
@@ -597,7 +597,7 @@ void MCamShake(unsigned int mode, unsigned int amplitude, unsigned int phaseStep
     camFlags |= 1 << CAM_SHAKE_BIT;
 }
 
-int MCamIsShaking(void) {
+int x1_MCamIsShaking(void) {
     /* The arithmetic shift needs the int cast: enum CamFlag is unsigned. */
     return ((int)camFlags >> CAM_SHAKE_BIT) & 1;
 }
@@ -607,18 +607,18 @@ int MCamIsShaking(void) {
  * actor's own position, other parts come from sefGetNullPosition. w is the actor's
  * rotation.y plus pi, modulo 2 pi. A NULL actor leaves coord zeroed.
  */
-static Vector4 *MCamGetActorCoord(Vector4 *coord, Actor *actor, int part) {
+static Vector4 *MCamGetActorCoord(Vector4 *coord, Actor *x1_actor, int part) {
     __asm__ __volatile__("sq $0,0(%0)" : : "r"(coord) : "memory");
-    if (actor == 0) {
-        MOutputDebugStringWarn(camMCamGetActorCoordActorIsNULLText);
+    if (x1_actor == 0) {
+        x1_MOutputDebugStringWarn(x1_camMCamGetActorCoordActorIsNULLText);
         return coord;
     }
     if (part == 0) {
-        __asm__ __volatile__("lq $8,0(%1)\n\tsq $8,0(%0)" : : "r"(coord), "r"(&actor->position) : "$8", "memory");
+        __asm__ __volatile__("lq $8,0(%1)\n\tsq $8,0(%0)" : : "r"(coord), "r"(&x1_actor->position) : "$8", "memory");
     } else {
-        sefGetNullPosition(coord, actor, part - 1, 0);
+        x1_sefGetNullPosition(coord, x1_actor, part - 1, 0);
     }
-    coord->w = fmodf(actor->rotation.y + 3.1415927f, CAM_TWO_PI);
+    coord->w = fmodf(x1_actor->rotation.y + 3.1415927f, CAM_TWO_PI);
     return coord;
 }
 
@@ -639,29 +639,29 @@ static float MCamCalcBaseCoord(Vector4 *coord, MCamPointParams *point) {
         MCamCopyVector(coord, &point->fixedCoord.vector);
         coord->w = 0.0f;
         break;
-    case MCAM_BASE_ACTOR: MCamGetActorCoord(coord, point->actor, point->partSelector); break;
+    case MCAM_BASE_ACTOR: MCamGetActorCoord(coord, point->x1_actor, point->partSelector); break;
     case MCAM_BASE_RATIO:
         MCamGetActorCoord(&coordA, point->actorA, point->partSelectorA);
         MCamGetActorCoord(&coordB, point->actorB, point->partSelectorB);
-        MMathVectorInterpolation(coord, &coordA, &coordB, point->ratio);
-        length = MMathCalcDistXZ(&coordA, &coordB);
-        coord->w = MMathCalcDir(&coordB, &coordA);
+        x1_MMathVectorInterpolation(coord, &coordA, &coordB, point->ratio);
+        length = x1_MMathCalcDistXZ(&coordA, &coordB);
+        coord->w = x1_MMathCalcDir(&coordB, &coordA);
         break;
     case MCAM_BASE_RANGE: {
         float atkRange, defRange, numerator;
 
         MCamGetActorCoord(&coordA, point->actorA, point->partSelectorA);
         MCamGetActorCoord(&coordB, point->actorB, point->partSelectorB);
-        length = MMathCalcDistXZ(&coordA, &coordB);
+        length = x1_MMathCalcDistXZ(&coordA, &coordB);
         atkRange = MCamGetAtkRange(point->atkUnitId);
         defRange = MCamGetDefRange(point->defUnitId);
         numerator = (length + atkRange - defRange) * 0.5f;
         if (length == 0.0f || numerator == 0.0f) {
             MCamCopyVector(coord, &coordA);
         } else {
-            MMathVectorInterpolation(coord, &coordA, &coordB, numerator / length);
+            x1_MMathVectorInterpolation(coord, &coordA, &coordB, numerator / length);
         }
-        coord->w = MMathCalcDir(&coordB, &coordA);
+        coord->w = x1_MMathCalcDir(&coordB, &coordA);
         break;
     }
     }
@@ -677,32 +677,32 @@ static float MCamCalcCoord(Vector4 *coord, MCamPointParams *point) {
     length = MCamCalcBaseCoord(coord, point);
     switch (coordOffset->mode) {
     case MCAM_OFFSET_NONE: break;
-    case MCAM_OFFSET_XYZ: MMathCalcOffsetXYZ(coord, coord, &coordOffset->offset); break;
+    case MCAM_OFFSET_XYZ: x1_MMathCalcOffsetXYZ(coord, coord, &coordOffset->offset); break;
     case MCAM_OFFSET_POLAR:
         polar.x = coordOffset->pitch;
         polar.y = coordOffset->yaw;
         polar.w = coordOffset->distance;
-        MMathCalcOffset(coord, coord, &polar);
+        x1_MMathCalcOffset(coord, coord, &polar);
         break;
     }
     return length;
 }
 
 static float MCamGetAtkRange(int id) {
-    UnitInitData *unit = dataUnitInitGet(id);
+    UnitInitData *unit = x1_dataUnitInitGet(id);
 
     if (unit == 0) {
-        MOutputDebugStringWarn(camMCamGetAtkRangeInvalidIDText, id);
+        x1_MOutputDebugStringWarn(x1_camMCamGetAtkRangeInvalidIDText, id);
         return 0.0f;
     }
     return (float)unit->atkRange / 100.0f;
 }
 
 static float MCamGetDefRange(int id) {
-    UnitInitData *unit = dataUnitInitGet(id);
+    UnitInitData *unit = x1_dataUnitInitGet(id);
 
     if (unit == 0) {
-        MOutputDebugStringWarn(camMCamGetDefRangeInvalidIDText, id);
+        x1_MOutputDebugStringWarn(x1_camMCamGetDefRangeInvalidIDText, id);
         return 0.0f;
     }
     return (float)unit->defRange / 100.0f;
@@ -726,7 +726,7 @@ static void MCamExec_Control(void) {
         if (MCamMoveProc_Coord(move)) {
             camParams.point[0].fixedCoord = camParams.coordMove[0].currentCoord;
         } else {
-            MCamSet(0, &move->target);
+            x1_MCamSet(0, &move->target);
             if (camFlags & CAM_FLAG_FIX_COORD) {
                 camParams.point[0].mode = MCAM_BASE_FIXED;
                 MCamCopyVector(&camParams.point[0].fixedCoord.vector, &camParams.coord[0]);
@@ -741,7 +741,7 @@ static void MCamExec_Control(void) {
         if (MCamMoveProc_Coord(move)) {
             camParams.point[1].fixedCoord = camParams.coordMove[1].currentCoord;
         } else {
-            MCamSet(1, &move->target);
+            x1_MCamSet(1, &move->target);
             if (camFlags & CAM_FLAG_FIX_TARGET) {
                 camParams.point[1].mode = MCAM_BASE_FIXED;
                 MCamCopyVector(&camParams.point[1].fixedCoord.vector, &camParams.coord[1]);
@@ -777,7 +777,7 @@ static void MCamExec_SetParams(void) {
     int axes;
 
     MCamExec_SetParams_Base();
-    MMathCalcDirVector(&camParams.eye, &camParams.coord[0], &camParams.coord[1]);
+    x1_MMathCalcDirVector(&camParams.eye, &camParams.coord[0], &camParams.coord[1]);
     QuadwordCopyXyzT0(rotation, &camParams.rotation);
     if (camFlags & (1 << CAM_SHAKE_BIT)) {
         axes = camParams.shake.mode;
@@ -805,13 +805,13 @@ static void MCamExec_SetParams_Base(void) {
     camParams.actorLength[1] = MCamCalcBaseCoord(&camParams.baseCoord[1], &camParams.point[1]);
     MCamCalcCoord(&camParams.coord[0], &camParams.point[0]);
     MCamCalcCoord(&camParams.coord[1], &camParams.point[1]);
-    MMathCalcAngleCam(&camParams.angle[0], &camParams.coord[0], &camParams.coord[1]);
+    x1_MMathCalcAngleCam(&camParams.angle[0], &camParams.coord[0], &camParams.coord[1]);
     __asm__ __volatile__("lq $8,0(%1)\n\tsq $8,0(%0)"
                          :
                          : "r"(&camParams.rotation), "r"(&camParams.angle[0])
                          : "$8", "memory");
     camParams.rotation.z = camParams.bank;
-    MMathCalcAngleCam(&camParams.angle[1], &camParams.coord[1], &camParams.coord[0]);
+    x1_MMathCalcAngleCam(&camParams.angle[1], &camParams.coord[1], &camParams.coord[0]);
 }
 
 static void MCamExec_DispParams(void) {}
@@ -844,10 +844,10 @@ static void MCamMove_Coord(unsigned int pointSelector, MCamMoveRequest *request)
         params = &camParams.point[1];
     }
 
-    move->start = *params;
+    move->x1_start = *params;
     move->target = request->target;
     MCamCalcCoord(&move->pivot, other);
-    MCamCalcCoord(&move->startCoord, &move->start);
+    MCamCalcCoord(&move->startCoord, &move->x1_start);
     MCamCalcCoord(&move->endCoord, &move->target);
     MCamCopyVector(&move->currentCoord.vector, &move->startCoord);
     duration = request->duration;
@@ -871,13 +871,13 @@ static void MCamMove_Coord(unsigned int pointSelector, MCamMoveRequest *request)
 /* Starts the bank move from the current bank to the request's target bank. */
 static void MCamMove_Bank(MCamMoveRequest *request) {
     MCamMoveState *state = &camParams.bankMove;
-    float start;
+    float x1_start;
     int duration;
     MCamIpType mode;
     float end;
 
-    start = camParams.bank;
-    state->start = start;
+    x1_start = camParams.bank;
+    state->x1_start = x1_start;
     mode = request->mode;
     duration = request->duration;
     end = request->target.bank;
@@ -885,7 +885,7 @@ static void MCamMove_Bank(MCamMoveRequest *request) {
     state->duration = duration;
     state->end = end;
     state->elapsed = 0;
-    state->current = start;
+    state->current = x1_start;
     camFlags |= CAM_FLAG_MOVE_BANK;
 }
 
@@ -904,7 +904,7 @@ static void MCamMove_Pers(MCamMoveRequest *request) {
     mode = request->mode;
     duration = request->duration;
     /* The start is the perspective angle the camera currently uses. */
-    state->start = camParams.perspectiveStart;
+    state->x1_start = camParams.perspectiveStart;
     state->mode = mode;
     angle = request->target.perspectiveAngle;
     state->duration = duration;
@@ -914,7 +914,7 @@ static void MCamMove_Pers(MCamMoveRequest *request) {
     } else {
         angleRad = CAM_DEFAULT_PERSPECTIVE;
     }
-    savedStart = state->start;
+    savedStart = state->x1_start;
     state->end = angleRad;
     state->current = savedStart;
     camFlags |= CAM_FLAG_MOVE_PERS;
@@ -928,7 +928,7 @@ static float MCamMoveProc_CalcRatio(unsigned int mode, unsigned int elapsed, uns
     float ratio;
 
     if (duration == 0) {
-        MOutputDebugStringWarn(zero_duration_message, mode);
+        x1_MOutputDebugStringWarn(x1_zero_duration_message, mode);
         return 0.0f;
     }
 
@@ -979,7 +979,7 @@ static float MCamMoveProc_CalcRatio(unsigned int mode, unsigned int elapsed, uns
         ratio = sine3;
         break;
     }
-    default: MOutputDebugStringWarn(invalid_interpolation_message); break;
+    default: x1_MOutputDebugStringWarn(x1_invalid_interpolation_message); break;
     }
 
     return ratio;
@@ -1012,21 +1012,21 @@ static int MCamMoveProc_Coord(MCamCoordMove *move) {
     Vu0SefScaleVectorXYZNI(&drift, &difference, ratio);
     switch (move->path) {
     case 0:
-        MMathVectorInterpolation(&coord, &move->startCoord, &move->endCoord, ratio);
+        x1_MMathVectorInterpolation(&coord, &move->startCoord, &move->endCoord, ratio);
         MCamAddDrift(move, &coord, &drift);
         break;
     case 1:
         QuadwordZero(&origin);
         QuadwordCopyXyzT0(&origin, &move->pivot);
-        MMathCalcAngle(&coord, &origin, &move->startCoord);
-        coord.w = MMathCalcDist(&origin, &move->startCoord);
-        MMathCalcAngle(&difference, &origin, &move->endCoord);
-        difference.w = MMathCalcDist(&origin, &move->endCoord);
+        x1_MMathCalcAngle(&coord, &origin, &move->startCoord);
+        coord.w = x1_MMathCalcDist(&origin, &move->startCoord);
+        x1_MMathCalcAngle(&difference, &origin, &move->endCoord);
+        difference.w = x1_MMathCalcDist(&origin, &move->endCoord);
         QuadwordZero(&offset);
-        offset.x = coord.x + MMathCalcRotNear(coord.x, difference.x) * ratio;
-        offset.y = coord.y + MMathCalcRotNear(coord.y, difference.y) * ratio;
+        offset.x = coord.x + x1_MMathCalcRotNear(coord.x, difference.x) * ratio;
+        offset.y = coord.y + x1_MMathCalcRotNear(coord.y, difference.y) * ratio;
         offset.w = coord.w + (difference.w - coord.w) * ratio;
-        MMathCalcOffset(&coord, &origin, &offset);
+        x1_MMathCalcOffset(&coord, &origin, &offset);
         MCamAddDrift(move, &coord, &drift);
         break;
     }
@@ -1035,23 +1035,23 @@ static int MCamMoveProc_Coord(MCamCoordMove *move) {
 
 /* Advances the bank move one frame. Returns nonzero while frames remain. */
 static int MCamMoveProc_Bank(MCamMoveState *state) {
-    float start;
+    float x1_start;
     float ratio;
 
     ratio = MCamMoveProc_CalcRatio(state->mode, ++state->elapsed, state->duration);
-    start = state->start;
-    state->current = start + (state->end - start) * ratio;
+    x1_start = state->x1_start;
+    state->current = x1_start + (state->end - x1_start) * ratio;
     return state->elapsed < state->duration;
 }
 
 /* Advances the perspective move one frame. Returns nonzero while frames remain. */
 static int MCamMoveProc_Pers(MCamMoveState *state) {
-    float start;
+    float x1_start;
     float ratio;
 
     ratio = MCamMoveProc_CalcRatio(state->mode, ++state->elapsed, state->duration);
-    start = state->start;
-    state->current = start + (state->end - start) * ratio;
+    x1_start = state->x1_start;
+    state->current = x1_start + (state->end - x1_start) * ratio;
     return state->elapsed < state->duration;
 }
 
@@ -1088,18 +1088,18 @@ static void MCamShakeProc(void) {
     }
 }
 
-const char camMCamTakeControlText[40] =
+const char x1_camMCamTakeControlText[40] =
     "MCamTakeControl: \264\373\244\313\245\253\245\341\245\351\244\317\300\251\270\346\303\346";
 
-const char camMCamSetInvalidPointText[24] = "MCamSet: Invalid point";
+const char x1_camMCamSetInvalidPointText[24] = "MCamSet: Invalid point";
 
-const char camMCamMoveFrame1AdjustedTo1Text[40] = "MCamMove: frame < 1, adjusted to 1";
+const char x1_camMCamMoveFrame1AdjustedTo1Text[40] = "MCamMove: frame < 1, adjusted to 1";
 
-const char camMCamMoveInvalidPointPOVPLABANKText[56] =
+const char x1_camMCamMoveInvalidPointPOVPLABANKText[56] =
     "MCamMove: Invalid point\000POV\000\000\000\000\000PLA\000\000\000\000\000BANK\000\000\000\000PERS";
 
-const char camMCamStopMoveInvalidPointText[32] = "MCamStopMove: Invalid point";
+const char x1_camMCamStopMoveInvalidPointText[32] = "MCamStopMove: Invalid point";
 
-const char camMCamIsMovingInvalidPointText[32] = "MCamIsMoving: Invalid point";
+const char x1_camMCamIsMovingInvalidPointText[32] = "MCamIsMoving: Invalid point";
 
-const char camMCamGetActorCoordActorIsNULLText[40] = "MCamGetActorCoord: actor is NULL";
+const char x1_camMCamGetActorCoordActorIsNULLText[40] = "MCamGetActorCoord: actor is NULL";

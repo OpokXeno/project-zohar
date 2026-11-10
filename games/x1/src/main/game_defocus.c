@@ -323,10 +323,10 @@ typedef struct {
     int flags;
 } DefocusStarVertex;
 
-extern DefocusRenderState sRender;
-extern DefocusLayer GameDefocusParam[DEFOCUS_LAYER_COUNT];
-extern DefocusDispEnv DispEnv;
-extern int ScanLineInterpolate;
+extern DefocusRenderState x1_sRender;
+extern DefocusLayer x1_GameDefocusParam[DEFOCUS_LAYER_COUNT];
+extern DefocusDispEnv x1_DispEnv;
+extern int x1_ScanLineInterpolate;
 extern void (*func_14[11])(DefocusLayer *layer, XglPacket *packet);
 
 static void DefocusMain(XglPacket *packet);
@@ -489,18 +489,18 @@ static u64 Tail_15[8] = {0x0000000000000000ULL, 0x5100000300000000ULL, 0x2000000
 
 /* Layer table written by GameDefocusSet and GameDefocusQuickSet; every
  * entry starts zeroed. */
-DefocusLayer GameDefocusParam[DEFOCUS_LAYER_COUNT] = {0};
+DefocusLayer x1_GameDefocusParam[DEFOCUS_LAYER_COUNT] = {0};
 
 /* Builds a GS TEX0 value from the saved texture state selected by type (0, 1
  * or 2) and the colour-component mode tex_cc; other types give 0. */
 static u64 GetTex0(int type, int tex_cc) {
     switch (type) {
     case 0:
-        return ((u64)0x24020000 | (u64)(sRender.tex0_state_20 << 5) | ((u64)0x9000 << 18) | ((u64)(u32)tex_cc << 34));
+        return ((u64)0x24020000 | (u64)(x1_sRender.tex0_state_20 << 5) | ((u64)0x9000 << 18) | ((u64)(u32)tex_cc << 34));
     case 1:
-        return ((u64)0x24020000 | (u64)(sRender.tex0_state_22 << 5) | ((u64)0x9000 << 18) | ((u64)(u32)tex_cc << 34));
+        return ((u64)0x24020000 | (u64)(x1_sRender.tex0_state_22 << 5) | ((u64)0x9000 << 18) | ((u64)(u32)tex_cc << 34));
     case 2:
-        return ((u64)0x24020000 | (u64)(sRender.tex0_state_14 << 5) | ((u64)0x9000 << 18) | ((u64)(u32)tex_cc << 34));
+        return ((u64)0x24020000 | (u64)(x1_sRender.tex0_state_14 << 5) | ((u64)0x9000 << 18) | ((u64)(u32)tex_cc << 34));
     default: return 0;
     }
 }
@@ -559,21 +559,21 @@ static void DefocusMainType01(DefocusLayer *layer, XglPacket *packet) {
 static void DefocusMainType02(DefocusLayer *layer, XglPacket *packet) {
     int tint_color;
 
-    TestPrim_1.framebuffer = (u64)sRender.tex0_state_14 | 0x80000;
-    TestPrim_1.texture = (u64)0x24020000 | (sRender.tex0_state_20 << 5) | ((u64)0xc800 << 19);
+    TestPrim_1.framebuffer = (u64)x1_sRender.tex0_state_14 | 0x80000;
+    TestPrim_1.texture = (u64)0x24020000 | (x1_sRender.tex0_state_20 << 5) | ((u64)0xc800 << 19);
     sceVif1PkCnt(packet, 0);
     sceVif1PkAddDataN(packet, &TestPrim_1, 60);
     tint_color = layer->parameters[1];
     if (tint_color != 0) {
         TestPrim_2.first_color = tint_color;
-        TestPrim_2.source_frame = (u64)sRender.tex0_state_14 | 0x80000;
+        TestPrim_2.source_frame = (u64)x1_sRender.tex0_state_14 | 0x80000;
         TestPrim_2.second_color = layer->parameters[1];
-        TestPrim_2.destination_frame = (u64)sRender.tex0_state_20 | 0x80000;
+        TestPrim_2.destination_frame = (u64)x1_sRender.tex0_state_20 | 0x80000;
         sceVif1PkCnt(packet, 0);
         sceVif1PkAddDataN(packet, &TestPrim_2, 36);
         return;
     }
-    TestPrim_3[4] = (u64)sRender.tex0_state_20 | 0x80000;
+    TestPrim_3[4] = (u64)x1_sRender.tex0_state_20 | 0x80000;
     sceVif1PkCnt(packet, 0);
     sceVif1PkAddDataN(packet, TestPrim_3, 12);
 }
@@ -770,37 +770,37 @@ static void DefocusMainType07(DefocusLayer *layer, XglPacket *packet) {
     sceVif1PkAddDataN(packet, DEFOCUS_WAVE_HEADER, 16);
     /* Each ring sends eight two-vertex segments, then a closing vertex. */
     for (ring = 0; ring < 32; ring++) {
-        angle = I2F(ring) * 0.03125f * 2.0f * 3.1415927f;
-        next_angle = I2F(ring + 1) * 0.03125f * 2.0f * 3.1415927f;
-        sin_angle = xglSin(angle);
-        cos_angle = xglCos(angle);
-        sin_next = xglSin(next_angle);
-        cos_next = xglCos(next_angle);
+        angle = x1_I2F(ring) * 0.03125f * 2.0f * 3.1415927f;
+        next_angle = x1_I2F(ring + 1) * 0.03125f * 2.0f * 3.1415927f;
+        sin_angle = x1_xglSin(angle);
+        cos_angle = x1_xglCos(angle);
+        sin_next = x1_xglSin(next_angle);
+        cos_next = x1_xglCos(next_angle);
         for (step = 0; step < 8; step++) {
             flags = 0;
             if (step == 0) {
                 flags = skip_flag;
             }
-            screen_radius_x = I2F(layer->parameters[4] * (8 - step)) * 0.125f;
-            screen_radius_y = I2F(layer->parameters[5] * (8 - step)) * 0.125f;
+            screen_radius_x = x1_I2F(layer->parameters[4] * (8 - step)) * 0.125f;
+            screen_radius_y = x1_I2F(layer->parameters[5] * (8 - step)) * 0.125f;
             uv_radius_x =
-                I2F(layer->parameters[4]) - I2F(layer->parameters[4] * step * layer->parameters[6]) * 0.00048828125f;
+                x1_I2F(layer->parameters[4]) - x1_I2F(layer->parameters[4] * step * layer->parameters[6]) * 0.00048828125f;
             uv_radius_y =
-                I2F(layer->parameters[5]) - I2F(layer->parameters[5] * step * layer->parameters[6]) * 0.00048828125f;
-            offset_u = F2I(cos_angle * uv_radius_x);
-            offset_v = F2I(sin_angle * uv_radius_y);
-            offset_x = F2I(cos_angle * screen_radius_x);
-            offset_y = F2I(sin_angle * screen_radius_y);
+                x1_I2F(layer->parameters[5]) - x1_I2F(layer->parameters[5] * step * layer->parameters[6]) * 0.00048828125f;
+            offset_u = x1_F2I(cos_angle * uv_radius_x);
+            offset_v = x1_F2I(sin_angle * uv_radius_y);
+            offset_x = x1_F2I(cos_angle * screen_radius_x);
+            offset_y = x1_F2I(sin_angle * screen_radius_y);
             ((int *)SCRATCHPAD_BASE)[0] = (layer->parameters[2] + offset_u) << 4;
             ((int *)SCRATCHPAD_BASE)[1] = (layer->parameters[3] + offset_v) << 4;
             ((int *)SCRATCHPAD_BASE)[4] = ((layer->parameters[2] + offset_x) << 4) + DEFOCUS_SCREEN_X_BIAS;
             ((int *)SCRATCHPAD_BASE)[5] = ((layer->parameters[3] + offset_y) << 4) + DEFOCUS_SCREEN_Y_BIAS;
             ((int *)SCRATCHPAD_BASE)[6] = layer->parameters[0];
             ((int *)SCRATCHPAD_BASE)[7] = flags;
-            offset_u = F2I(cos_next * uv_radius_x);
-            offset_v = F2I(sin_next * uv_radius_y);
-            offset_x = F2I(cos_next * screen_radius_x);
-            offset_y = F2I(sin_next * screen_radius_y);
+            offset_u = x1_F2I(cos_next * uv_radius_x);
+            offset_v = x1_F2I(sin_next * uv_radius_y);
+            offset_x = x1_F2I(cos_next * screen_radius_x);
+            offset_y = x1_F2I(sin_next * screen_radius_y);
             ((int *)SCRATCHPAD_BASE)[8] = (layer->parameters[2] + offset_u) << 4;
             ((int *)SCRATCHPAD_BASE)[9] = (layer->parameters[3] + offset_v) << 4;
             ((int *)SCRATCHPAD_BASE)[12] = ((layer->parameters[2] + offset_x) << 4) + DEFOCUS_SCREEN_X_BIAS;
@@ -869,22 +869,22 @@ static void DefocusMainType08(DefocusLayer *layer, XglPacket *packet) {
     header->header[1] = 0;
     header->header[2] = 0;
     header->header_padding = 0;
-    base_angle = I2F(layer->parameters[3]) / 180.0f * 3.1415927f;
-    spread = I2F(layer->parameters[4]) / 180.0f * 3.1415927f;
+    base_angle = x1_I2F(layer->parameters[3]) / 180.0f * 3.1415927f;
+    spread = x1_I2F(layer->parameters[4]) / 180.0f * 3.1415927f;
     spark_depth = layer->parameters[0];
     /* One spark packet per iteration, centred on a random point. */
     if (layer->parameters[2] != 0) {
         do {
             index++;
-            spark_x = xglSRand() & 0x1fff;
-            spark_y = xglSRand() & 0x1fff;
-            angle = base_angle + (xglFRand() - 1.5f) * spread;
+            spark_x = x1_xglSRand() & 0x1fff;
+            spark_y = x1_xglSRand() & 0x1fff;
+            angle = base_angle + (x1_xglFRand() - 1.5f) * spread;
             spark_x += 28672;
             spark_y += 29184;
-            along_x = F2I(xglCos(angle) * 4.0f * 16.0f);
-            along_y = F2I(xglSin(angle) * 4.0f * 16.0f);
-            across_x = F2I(xglSin(angle) * 128.0f * 16.0f);
-            across_y = F2I(-xglCos(angle) * 128.0f * 16.0f);
+            along_x = x1_F2I(x1_xglCos(angle) * 4.0f * 16.0f);
+            along_y = x1_F2I(x1_xglSin(angle) * 4.0f * 16.0f);
+            across_x = x1_F2I(x1_xglSin(angle) * 128.0f * 16.0f);
+            across_y = x1_F2I(-x1_xglCos(angle) * 128.0f * 16.0f);
             DEFOCUS_STAR_WORD(8) = 255;
             DEFOCUS_STAR_WORD(9) = 255;
             DEFOCUS_STAR_WORD(10) = 255;
@@ -922,14 +922,14 @@ static void DefocusMainType08(DefocusLayer *layer, XglPacket *packet) {
     }
     /* Offsets of the inner, middle and outer ring (8, 28 and 48 pixels) at 33 angles. */
     for (ring = 0; ring <= 32; ring++) {
-        sine = xglSin(I2F(ring) * 2.0f * 3.1415927f * (1.0f / 32.0f));
-        cosine = xglCos(I2F(ring) * 2.0f * 3.1415927f * (1.0f / 32.0f));
-        DEFOCUS_RING_TABLE->inner[ring].x = F2I(cosine * 8.0f * 16.0f);
-        DEFOCUS_RING_TABLE->inner[ring].y = F2I(sine * 8.0f * 16.0f);
-        DEFOCUS_RING_TABLE->middle[ring].x = F2I(cosine * 28.0f * 16.0f);
-        DEFOCUS_RING_TABLE->middle[ring].y = F2I(sine * 28.0f * 16.0f);
-        DEFOCUS_RING_TABLE->outer[ring].x = F2I(cosine * 48.0f * 16.0f);
-        DEFOCUS_RING_TABLE->outer[ring].y = F2I(sine * 48.0f * 16.0f);
+        sine = x1_xglSin(x1_I2F(ring) * 2.0f * 3.1415927f * (1.0f / 32.0f));
+        cosine = x1_xglCos(x1_I2F(ring) * 2.0f * 3.1415927f * (1.0f / 32.0f));
+        DEFOCUS_RING_TABLE->inner[ring].x = x1_F2I(cosine * 8.0f * 16.0f);
+        DEFOCUS_RING_TABLE->inner[ring].y = x1_F2I(sine * 8.0f * 16.0f);
+        DEFOCUS_RING_TABLE->middle[ring].x = x1_F2I(cosine * 28.0f * 16.0f);
+        DEFOCUS_RING_TABLE->middle[ring].y = x1_F2I(sine * 28.0f * 16.0f);
+        DEFOCUS_RING_TABLE->outer[ring].x = x1_F2I(cosine * 48.0f * 16.0f);
+        DEFOCUS_RING_TABLE->outer[ring].y = x1_F2I(sine * 48.0f * 16.0f);
     }
     DEFOCUS_STAR_WORD(3) = 0x51000181;
     DEFOCUS_STAR_WORD(4) = 0x80c0;
@@ -945,9 +945,9 @@ static void DefocusMainType08(DefocusLayer *layer, XglPacket *packet) {
         slot = (u32 *)&layer->parameters[8 + row];
         strip = DEFOCUS_STAR_STRIP;
         if ((*slot >> 24) == 0) {
-            spawn_x = xglSRand();
-            spawn_y = xglSRand();
-            lifetime = xglSRand();
+            spawn_x = x1_xglSRand();
+            spawn_y = x1_xglSRand();
+            lifetime = x1_xglSRand();
             *slot = ((((spawn_x & 0x1fff) + 28672) & 0xfff0) << 8) + (((spawn_y & 0x1fff) + 29184) >> 4) +
                     ((lifetime % (u32)layer->parameters[6] + 1) << 24);
         }
@@ -956,7 +956,7 @@ static void DefocusMainType08(DefocusLayer *layer, XglPacket *packet) {
         y = (*slot << 4) & 0xfff0;
         shared = layer->parameters;
         depth = *shared;
-        phase = xglSRand() & 3;
+        phase = x1_xglSRand() & 3;
         for (segment = 0; segment < 32; segment++) {
             shade0 = 0;
             if (!(rate_9[phase + segment] & 1)) {
@@ -1045,28 +1045,28 @@ static void DefocusMainType09(DefocusLayer *layer, XglPacket *packet) {
     u64 *extbuf;
 
     if (layer->state == 0) {
-        layer->parameters[0] = ScanLineInterpolate;
-        layer->parameters[1] = (u32)DispEnv.flags & 1;
+        layer->parameters[0] = x1_ScanLineInterpolate;
+        layer->parameters[1] = (u32)x1_DispEnv.flags & 1;
         if (layer->parameters[2] == 0) {
-            ScanLineInterpolate = 2;
+            x1_ScanLineInterpolate = 2;
         }
         layer->state = 1;
     } else {
-        ScanLineInterpolate = 2;
-        DispEnv.dispfb2.fbp = sRender.tex0_state_14;
-        DispEnv.pmode.en1 = 1;
-        DispEnv.pmode.alp = 255;
-        DispEnv.display2.dy = DispEnv.display1.dy;
+        x1_ScanLineInterpolate = 2;
+        x1_DispEnv.dispfb2.fbp = x1_sRender.tex0_state_14;
+        x1_DispEnv.pmode.en1 = 1;
+        x1_DispEnv.pmode.alp = 255;
+        x1_DispEnv.display2.dy = x1_DispEnv.display1.dy;
     }
-    extbuf = &DispEnv.extbuf;
-    *extbuf = 0x2120000 | (sRender.tex0_state_14 << 5);
-    DispEnv.extdata.sx = DispEnv.display1.dx + 7;
-    DispEnv.extdata.sy = DispEnv.display1.dy / 2;
-    DispEnv.extdata.smph = DispEnv.display1.magh;
-    DispEnv.extdata.smpv = DispEnv.display1.magv;
-    DispEnv.extdata.ww = 511;
-    DispEnv.extdata.wh = 223;
-    DispEnv.extwrite |= 1;
+    extbuf = &x1_DispEnv.extbuf;
+    *extbuf = 0x2120000 | (x1_sRender.tex0_state_14 << 5);
+    x1_DispEnv.extdata.sx = x1_DispEnv.display1.dx + 7;
+    x1_DispEnv.extdata.sy = x1_DispEnv.display1.dy / 2;
+    x1_DispEnv.extdata.smph = x1_DispEnv.display1.magh;
+    x1_DispEnv.extdata.smpv = x1_DispEnv.display1.magv;
+    x1_DispEnv.extdata.ww = 511;
+    x1_DispEnv.extdata.wh = 223;
+    x1_DispEnv.extwrite |= 1;
 }
 
 /* Restores the scan-line interpolation and display-enable state saved by
@@ -1074,16 +1074,16 @@ static void DefocusMainType09(DefocusLayer *layer, XglPacket *packet) {
 static void DefocusMainType09Final(DefocusLayer *layer) {
     u64 enable = (u32)layer->parameters[1];
 
-    ScanLineInterpolate = layer->parameters[0];
-    DispEnv.pmode.en1 = enable;
-    DispEnv.extwrite &= ~1ULL;
+    x1_ScanLineInterpolate = layer->parameters[0];
+    x1_DispEnv.pmode.en1 = enable;
+    x1_DispEnv.extwrite &= ~1ULL;
 }
 
 /* Fades a full-screen copy. State 0 copies the frame; state 1 subtracts the
  * per-channel decrement from the stored colour each frame and draws a quad
  * whose rect moves by parameters[1..4]. At zero alpha the layer is cleared. */
 static void DefocusMainType10(DefocusLayer *layer, XglPacket *packet) {
-    extern void GameDefocusSet(int index, int type, const int *settings);
+    extern void x1_GameDefocusSet(int index, int type, const int *settings);
     DefocusTexturedPacket *draw = (DefocusTexturedPacket *)SCRATCHPAD_BASE;
     u8 red;
     u8 green;
@@ -1100,7 +1100,7 @@ static void DefocusMainType10(DefocusLayer *layer, XglPacket *packet) {
     /* State 0: copy the frame and start the fade. */
     case 0:
         Copy_10.texture =
-            0x80000 | (u64)(sRender.tex0_state_20 << 5) | ((u64)sRender.tex0_state_14 << 37) | (0x8000ULL << 36);
+            0x80000 | (u64)(x1_sRender.tex0_state_20 << 5) | ((u64)x1_sRender.tex0_state_14 << 37) | (0x8000ULL << 36);
         sceVif1PkCnt(packet, 0);
         sceVif1PkAddDataN(packet, &Copy_10, 28);
         layer->parameters[5] = DEFOCUS_COLOR_NEUTRAL;
@@ -1124,7 +1124,7 @@ static void DefocusMainType10(DefocusLayer *layer, XglPacket *packet) {
         blue = blue >= blue_decrement ? blue - blue_decrement : 0;
         alpha = alpha >= alpha_decrement ? alpha - alpha_decrement : 0;
         if (alpha == 0) {
-            GameDefocusSet(layer->index, 0, NULL);
+            x1_GameDefocusSet(layer->index, 0, NULL);
             return;
         }
         *((u8 *)&layer->parameters[5]) = red;
@@ -1211,14 +1211,14 @@ static void DefocusMainType11(DefocusLayer *layer, XglPacket *packet) {
     sceVif1PkAddDataN(packet, DEFOCUS_WAVE_HEADER, 16);
     layer->parameters[8] += layer->parameters[4];
     layer->parameters[9] += layer->parameters[7];
-    phase_x = I2F(layer->parameters[8] & 0xfff) * 0.0015339808f;
-    phase_y = I2F(layer->parameters[9] & 0xfff) * 0.0015339808f;
+    phase_x = x1_I2F(layer->parameters[8] & 0xfff) * 0.0015339808f;
+    phase_y = x1_I2F(layer->parameters[9] & 0xfff) * 0.0015339808f;
     /* Sample 17 points of each sine wave, stepping the phases by parameters[3] and [6]. */
     for (index = 0; index <= 16; index++) {
-        DEFOCUS_WAVE_TABLE->x[index] = F2I(xglSin(phase_x) * I2F(layer->parameters[2]));
-        phase_x += I2F(layer->parameters[3]) * (1.0f / 4096.0f);
-        DEFOCUS_WAVE_TABLE->y[index] = F2I(xglSin(phase_y) * I2F(layer->parameters[5]));
-        phase_y += I2F(layer->parameters[6]) * (1.0f / 4096.0f);
+        DEFOCUS_WAVE_TABLE->x[index] = x1_F2I(x1_xglSin(phase_x) * x1_I2F(layer->parameters[2]));
+        phase_x += x1_I2F(layer->parameters[3]) * (1.0f / 4096.0f);
+        DEFOCUS_WAVE_TABLE->y[index] = x1_F2I(x1_xglSin(phase_y) * x1_I2F(layer->parameters[5]));
+        phase_y += x1_I2F(layer->parameters[6]) * (1.0f / 4096.0f);
     }
     ((int *)SCRATCHPAD_BASE)[16] = 0;
     ((int *)SCRATCHPAD_BASE)[0] = 0;
@@ -1254,7 +1254,7 @@ static void DefocusMainType11(DefocusLayer *layer, XglPacket *packet) {
 }
 
 static void DefocusMain(XglPacket *packet) {
-    DefocusLayer *layer = GameDefocusParam;
+    DefocusLayer *layer = x1_GameDefocusParam;
     int remaining;
     int type;
 
@@ -1286,24 +1286,24 @@ static void DefocusMain(XglPacket *packet) {
 
 /* Points the render callback at DefocusMain while any layer has a type, and
  * clears it otherwise. */
-void GameDefocusCheck(void) {
+void x1_GameDefocusCheck(void) {
     int layer_index;
     int active;
 
     active = 0;
     layer_index = 0;
     while (layer_index < DEFOCUS_LAYER_COUNT) {
-        if (GameDefocusParam[layer_index].type != 0) {
+        if (x1_GameDefocusParam[layer_index].type != 0) {
             active = 1;
             break;
         }
         layer_index++;
     }
     if (active == 0) {
-        sRender.callback = NULL;
+        x1_sRender.callback = NULL;
         return;
     }
-    sRender.callback = DefocusMain;
+    x1_sRender.callback = DefocusMain;
 }
 
 /* Ends one layer: type 9 runs DefocusMainType09Final first, then the index
@@ -1311,7 +1311,7 @@ void GameDefocusCheck(void) {
 static void GameDefocusFinalize(int index) {
     DefocusLayer *layer;
 
-    layer = &GameDefocusParam[index];
+    layer = &x1_GameDefocusParam[index];
     if (layer->type == 9) {
         DefocusMainType09Final(layer);
     }
@@ -1323,7 +1323,7 @@ static void GameDefocusFinalize(int index) {
 /* Installs a layer of the given type at index with 16 settings words (zeros
  * when settings is NULL). A negative index finalizes every layer; an index of
  * 16 or more is rejected. */
-void GameDefocusSet(int index, int type, const int *settings) {
+void x1_GameDefocusSet(int index, int type, const int *settings) {
     int clear_index;
     int parameter_index;
     DefocusLayer *layer;
@@ -1338,7 +1338,7 @@ void GameDefocusSet(int index, int type, const int *settings) {
             GameDefocusFinalize(clear_index);
         }
     } else {
-        layer = &GameDefocusParam[index];
+        layer = &x1_GameDefocusParam[index];
         GameDefocusFinalize(index);
         layer->type = type;
         if (type > 0) {
@@ -1351,16 +1351,16 @@ void GameDefocusSet(int index, int type, const int *settings) {
             }
         }
     }
-    GameDefocusCheck();
+    x1_GameDefocusCheck();
 }
 
 /* Replaces the four layers of one group with a preset (preset 0 only clears
  * them). color and intensity are written into the preset parameters. */
-void GameDefocusQuickSet(int group_index, int preset, int color, int intensity) {
+void x1_GameDefocusQuickSet(int group_index, int preset, int color, int intensity) {
     DefocusLayer *layers;
     u32 first_index;
 
-    layers = &GameDefocusParam[group_index * DEFOCUS_GROUP_LAYERS];
+    layers = &x1_GameDefocusParam[group_index * DEFOCUS_GROUP_LAYERS];
     if (group_index >= DEFOCUS_GROUP_COUNT) {
         /* Text: Invalid argument to GameDefocusQuickSet() (%d). */
         printf("GameDefocusQuickSet()\xA4\xCE\xB0\xFA\xBF\xF4\xA4\xAC\xB0\xDB\xBE\xEF\xA4\xC7\xA4\xB9(%d)\xA1\xA3\n",
@@ -1464,5 +1464,5 @@ void GameDefocusQuickSet(int group_index, int preset, int color, int intensity) 
         layers[0].parameters[4] = 0;
         break;
     }
-    GameDefocusCheck();
+    x1_GameDefocusCheck();
 }

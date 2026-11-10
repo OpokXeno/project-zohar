@@ -22,17 +22,17 @@ typedef struct MovieObjectCall {
     unsigned char *object;
 } MovieObjectCall;
 
-extern JavaField *lookupClassField(void *class_object, void *name, int flags);
+extern JavaField *x1_lookupClassField(void *class_object, void *name, int flags);
 /* Defined in src/main/game_movie.c. */
-extern void GameMovieInit(int size);
+extern void x1_GameMovieInit(int size);
 
 /* Calls GameMovieInit with the first argument converted from KiB to bytes. */
-void Java_xeno_Movie_init__I(JThread *thread, int *arguments, unsigned int *result) {
-    GameMovieInit(arguments[1] << 10);
+void x1_Java_xeno_Movie_init__I(JThread *thread, int *arguments, unsigned int *result) {
+    x1_GameMovieInit(arguments[1] << 10);
 }
 
 /* Plays the movie whose number is the first argument. */
-void Java_xeno_Movie_start__I(JThread *thread, int *arguments, unsigned int *result) {
+void x1_Java_xeno_Movie_start__I(JThread *thread, int *arguments, unsigned int *result) {
     /* Four decimal digits in the movie asset path are replaced at playback. */
     static char name[] = "data\\movie\\full\\mv0000.ipu";
     int movie_id = arguments[1];
@@ -45,28 +45,28 @@ void Java_xeno_Movie_start__I(JThread *thread, int *arguments, unsigned int *res
     movie_id /= 10;
     name[MOVIE_PATH_DIGIT_THOUSANDS] = movie_id % 10 + '0';
 
-    GameMoviePlay(name);
+    x1_GameMoviePlay(name);
 }
 
-void Java_xeno_Movie_stop__(JThread *thread, void *arguments, unsigned int *result) {
-    GameMovieStop();
+void x1_Java_xeno_Movie_stop__(JThread *thread, void *arguments, unsigned int *result) {
+    x1_GameMovieStop();
 }
 
 /*
  * Writes GameMovieFrame into the Movie object's frame field, then reads
  * the transparent and alpha fields back into the GameMovie globals.
  */
-void Java_xeno_Movie_update__(JThread *thread, MovieObjectCall *arguments, unsigned int *result) {
+void x1_Java_xeno_Movie_update__(JThread *thread, MovieObjectCall *arguments, unsigned int *result) {
     JavaField *field;
     unsigned char *object = arguments->object;
 
-    field = lookupClassField(classJava_xeno_Movie, loadConstString("frame", -1), 0);
+    field = x1_lookupClassField(x1_classJava_xeno_Movie, x1_loadConstString("frame", -1), 0);
     /* The runtime's JavaField supplies the object's dynamic field offset. */
-    *(int *)(object + field->offset) = GameMovieFrame;
+    *(int *)(object + field->offset) = x1_GameMovieFrame;
 
-    field = lookupClassField(classJava_xeno_Movie, loadConstString("transparent", -1), 0);
-    GameMovieTransparent = object[field->offset];
+    field = x1_lookupClassField(x1_classJava_xeno_Movie, x1_loadConstString("transparent", -1), 0);
+    x1_GameMovieTransparent = object[field->offset];
 
-    field = lookupClassField(classJava_xeno_Movie, loadConstString("alpha", -1), 0);
-    GameMovieAlpha = object[field->offset];
+    field = x1_lookupClassField(x1_classJava_xeno_Movie, x1_loadConstString("alpha", -1), 0);
+    x1_GameMovieAlpha = object[field->offset];
 }

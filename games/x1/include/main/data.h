@@ -20,26 +20,26 @@
 #define MONEY_BOX_MAX 999999999
 
 /* Functions and data used by other translation units. */
-extern int dataBoxInc(int category, int id);
-int dataMoneyBoxInc(int amount);
-extern int dataBoxChk(int category, int id);
-int dataItmBoxChk(int id);
-int dataItmBoxInc(int id);
-void dataItmBoxDec(int id);
-int dataWpnBoxChk(int weapon_id);
-void dataWpnBoxInc(int weapon_id);
-void dataWpnBoxDec(int weapon_id);
-int dataBltBoxChk(int bullet_id);
-void dataBltBoxInc(int bullet_id);
-void dataBltBoxDec(int bullet_id);
-int dataAccBoxChk(int accessory_id);
-void dataAccBoxInc(int accessory_id);
-void dataAccBoxDec(int accessory_id);
-int dataEvtBoxChk(int event_id);
-void dataEvtBoxInc(int event_id);
-void dataEvtBoxDec(int event_id);
-int dataBoxDec(int category, int id);
-int dataMoneyBoxChk(void);
-int dataMoneyBoxDec(int amount);
+extern int x1_dataBoxInc(int category, int id);
+int x1_dataMoneyBoxInc(int amount);
+extern int x1_dataBoxChk(int category, int id);
+int x1_dataItmBoxChk(int id);
+int x1_dataItmBoxInc(int id);
+void x1_dataItmBoxDec(int id);
+int x1_dataWpnBoxChk(int weapon_id);
+void x1_dataWpnBoxInc(int weapon_id);
+void x1_dataWpnBoxDec(int weapon_id);
+int x1_dataBltBoxChk(int bullet_id);
+void x1_dataBltBoxInc(int bullet_id);
+void x1_dataBltBoxDec(int bullet_id);
+int x1_dataAccBoxChk(int accessory_id);
+void x1_dataAccBoxInc(int accessory_id);
+void x1_dataAccBoxDec(int accessory_id);
+int x1_dataEvtBoxChk(int event_id);
+void x1_dataEvtBoxInc(int event_id);
+void x1_dataEvtBoxDec(int event_id);
+int x1_dataBoxDec(int category, int id);
+int x1_dataMoneyBoxChk(void);
+int x1_dataMoneyBoxDec(int amount);
 
 #endif /* INCLUDE_MAIN_DATA_H */

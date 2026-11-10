@@ -71,34 +71,34 @@ static void _DestructTitle(RgTitle *pTitle);
 static void _disp_blight(float brightness);
 static void _disp_add_blight(XrgPaint2D *paint, RgBxxPic *picture, int x, int y, int brightness);
 
-const char titleAssertPaintNotNil[] = "pPaint != NIL";
-const char titleSourcePath[] = "../rg_title.euc.c";
-const char titleAssertPicNotNil[] = "pPic != NIL";
-const char titleAssertTitleNotNil[] = "pTitle != NIL";
-const char titleBaseBxxFileName[] = "top_base.bxx";
-const char titleBaseAg02BxxFileName[] = "top_base_ag02.bxx";
-const char titleBaseVx01BxxFileName[] = "top_base_vx01.bxx";
-const char titleTitleBxxFileName[] = "top_title.bxx";
-const char titleRedBxxFileName[] = "top_red.bxx";
-const char titleB1hBxxFileName[] = "top_b1h.bxx";
-const char titleVeBxxFileName[] = "top_ve.bxx";
-const char titleCursor1eBxxFileName[] = "top_cur_1e.bxx";
-const char titleCursorVhBxxFileName[] = "top_cur_vh.bxx";
-const char titleBackgroundPicName[] = "bg.bmp";
-const char titleBackgroundAg02PicName[] = "bg_ag02.bmp";
-const char titleBackgroundVx10PicName[] = "bg_vx10.bmp";
-const char titleBlueEnglishPicName[] = "blue_e.bmp";
-const char titleRedEcptPicName[] = "red_ecpt.bmp";
-const char titleRed1pPicName[] = "red_1p.bmp";
-const char titleRedExitPicName[] = "red_exit.bmp";
-const char titleRedHelpPicName[] = "red_help.bmp";
-const char titleRedVsPicName[] = "red_vs.bmp";
-const char titleSelectButtonPicName[] = "sel_btn.bmp";
-const char titleSelectEnglish1pPicName[] = "sel_e1p.bmp";
-const char titleSelectEnglishHelpPicName[] = "sel_ehlp.bmp";
-const char titleSelectEnglishVsPicName[] = "sel_evs.bmp";
-const char titleSelectEnglishExitPicName[] = "sel_eext.bmp";
-const char titleCannotFindPicFormat[] = "cannot find %d pic";
+const char x1_titleAssertPaintNotNil[] = "pPaint != NIL";
+const char x1_titleSourcePath[] = "../rg_title.euc.c";
+const char x1_titleAssertPicNotNil[] = "pPic != NIL";
+const char x1_titleAssertTitleNotNil[] = "pTitle != NIL";
+const char x1_titleBaseBxxFileName[] = "top_base.bxx";
+const char x1_titleBaseAg02BxxFileName[] = "top_base_ag02.bxx";
+const char x1_titleBaseVx01BxxFileName[] = "top_base_vx01.bxx";
+const char x1_titleTitleBxxFileName[] = "top_title.bxx";
+const char x1_titleRedBxxFileName[] = "top_red.bxx";
+const char x1_titleB1hBxxFileName[] = "top_b1h.bxx";
+const char x1_titleVeBxxFileName[] = "top_ve.bxx";
+const char x1_titleCursor1eBxxFileName[] = "top_cur_1e.bxx";
+const char x1_titleCursorVhBxxFileName[] = "top_cur_vh.bxx";
+const char x1_titleBackgroundPicName[] = "bg.bmp";
+const char x1_titleBackgroundAg02PicName[] = "bg_ag02.bmp";
+const char x1_titleBackgroundVx10PicName[] = "bg_vx10.bmp";
+const char x1_titleBlueEnglishPicName[] = "blue_e.bmp";
+const char x1_titleRedEcptPicName[] = "red_ecpt.bmp";
+const char x1_titleRed1pPicName[] = "red_1p.bmp";
+const char x1_titleRedExitPicName[] = "red_exit.bmp";
+const char x1_titleRedHelpPicName[] = "red_help.bmp";
+const char x1_titleRedVsPicName[] = "red_vs.bmp";
+const char x1_titleSelectButtonPicName[] = "sel_btn.bmp";
+const char x1_titleSelectEnglish1pPicName[] = "sel_e1p.bmp";
+const char x1_titleSelectEnglishHelpPicName[] = "sel_ehlp.bmp";
+const char x1_titleSelectEnglishVsPicName[] = "sel_evs.bmp";
+const char x1_titleSelectEnglishExitPicName[] = "sel_eext.bmp";
+const char x1_titleCannotFindPicFormat[] = "cannot find %d pic";
 
 /* The blend colour: full-range red, green and blue in the GS 0-0x80 scale,
  * alpha one unit short of it. */
@@ -126,40 +126,40 @@ static void _disp_blight(float brightness) {
 
 static void _disp_normal(XrgPaint2D *pPaint, RgBxxPic *pPic, int x, int y) {
     if (pPaint == 0) {
-        assert_prog(titleAssertPaintNotNil, titleSourcePath, 101);
+        x1_assert_prog(x1_titleAssertPaintNotNil, x1_titleSourcePath, 101);
     }
     if (pPic == 0) {
-        assert_prog(titleAssertPicNotNil, titleSourcePath, 102);
+        x1_assert_prog(x1_titleAssertPicNotNil, x1_titleSourcePath, 102);
     }
-    XrgPaint2DUseTexture(pPaint, pPic);
-    XrgPaint2DColor(pPaint, &s_aCol);
-    XrgPaint2DDrawXYWH(pPaint, XRG_PAINT2D_MODE_PIC_SIZE, x, y, 0, 0);
+    x1_XrgPaint2DUseTexture(pPaint, pPic);
+    x1_XrgPaint2DColor(pPaint, &s_aCol);
+    x1_XrgPaint2DDrawXYWH(pPaint, XRG_PAINT2D_MODE_PIC_SIZE, x, y, 0, 0);
 }
 
 static void _disp_linear(XrgPaint2D *pPaint, RgBxxPic *pPic, int x, int y) {
     if (pPaint == 0) {
-        assert_prog(titleAssertPaintNotNil, titleSourcePath, 110);
+        x1_assert_prog(x1_titleAssertPaintNotNil, x1_titleSourcePath, 110);
     }
     if (pPic == 0) {
-        assert_prog(titleAssertPicNotNil, titleSourcePath, 111);
+        x1_assert_prog(x1_titleAssertPicNotNil, x1_titleSourcePath, 111);
     }
-    XrgPaint2DUseTexture(pPaint, pPic);
-    XrgPaint2DColor(pPaint, &s_aCol);
-    XrgPaint2DAlpha(pPaint, XRG_PAINT2D_BLEND_LINEAR);
-    XrgPaint2DDrawXYWH(pPaint, XRG_PAINT2D_MODE_PIC_SIZE, x, y, 0, 0);
+    x1_XrgPaint2DUseTexture(pPaint, pPic);
+    x1_XrgPaint2DColor(pPaint, &s_aCol);
+    x1_XrgPaint2DAlpha(pPaint, XRG_PAINT2D_BLEND_LINEAR);
+    x1_XrgPaint2DDrawXYWH(pPaint, XRG_PAINT2D_MODE_PIC_SIZE, x, y, 0, 0);
 }
 
 static void _disp_add(XrgPaint2D *pPaint, RgBxxPic *pPic, int x, int y) {
     if (pPaint == 0) {
-        assert_prog(titleAssertPaintNotNil, titleSourcePath, 119);
+        x1_assert_prog(x1_titleAssertPaintNotNil, x1_titleSourcePath, 119);
     }
     if (pPic == 0) {
-        assert_prog(titleAssertPicNotNil, titleSourcePath, 120);
+        x1_assert_prog(x1_titleAssertPicNotNil, x1_titleSourcePath, 120);
     }
-    XrgPaint2DUseTexture(pPaint, pPic);
-    XrgPaint2DColor(pPaint, &s_aCol);
-    XrgPaint2DAlpha(pPaint, XRG_PAINT2D_BLEND_ADD);
-    XrgPaint2DDrawXYWH(pPaint, XRG_PAINT2D_MODE_PIC_SIZE, x, y, 0, 0);
+    x1_XrgPaint2DUseTexture(pPaint, pPic);
+    x1_XrgPaint2DColor(pPaint, &s_aCol);
+    x1_XrgPaint2DAlpha(pPaint, XRG_PAINT2D_BLEND_ADD);
+    x1_XrgPaint2DDrawXYWH(pPaint, XRG_PAINT2D_MODE_PIC_SIZE, x, y, 0, 0);
 }
 
 /* Draws a picture in additive blend with the blend colour scaled by brightness (0 to TITLE_BRIGHTNESS_MAX). */
@@ -168,10 +168,10 @@ static void _disp_add_blight(XrgPaint2D *pPaint, RgBxxPic *pPic, int x, int y, i
     int maximum_brightness;
 
     if (pPaint == 0) {
-        assert_prog(titleAssertPaintNotNil, titleSourcePath, 129);
+        x1_assert_prog(x1_titleAssertPaintNotNil, x1_titleSourcePath, 129);
     }
     if (pPic == 0) {
-        assert_prog(titleAssertPicNotNil, titleSourcePath, 130);
+        x1_assert_prog(x1_titleAssertPicNotNil, x1_titleSourcePath, 130);
     }
 
     maximum_brightness = TITLE_BRIGHTNESS_MAX;
@@ -188,10 +188,10 @@ static void _disp_add_blight(XrgPaint2D *pPaint, RgBxxPic *pPic, int x, int y, i
     color.b = (s_aCol.b * brightness) >> TITLE_BRIGHTNESS_SHIFT;
     color.a = (s_aCol.a * brightness) >> TITLE_BRIGHTNESS_SHIFT;
 
-    XrgPaint2DUseTexture(pPaint, pPic);
-    XrgPaint2DColor(pPaint, &color);
-    XrgPaint2DAlpha(pPaint, XRG_PAINT2D_BLEND_ADD);
-    XrgPaint2DDrawXYWH(pPaint, XRG_PAINT2D_MODE_PIC_SIZE, x, y, 0, 0);
+    x1_XrgPaint2DUseTexture(pPaint, pPic);
+    x1_XrgPaint2DColor(pPaint, &color);
+    x1_XrgPaint2DAlpha(pPaint, XRG_PAINT2D_BLEND_ADD);
+    x1_XrgPaint2DDrawXYWH(pPaint, XRG_PAINT2D_MODE_PIC_SIZE, x, y, 0, 0);
 }
 
 /*
@@ -202,40 +202,40 @@ static void _InitTitle(RgTitle *pTitle, int count) {
     unsigned int picture_index;
 
     if (pTitle == 0) {
-        assert_prog(titleAssertTitleNotNil, titleSourcePath, 147);
+        x1_assert_prog(x1_titleAssertTitleNotNil, x1_titleSourcePath, 147);
     }
     pTitle->count = count;
     pTitle->cursor_id = 0;
     pTitle->menu_state = 0;
-    pTitle->paint = CreateXrgPaint2D_sub(titleSourcePath, 153);
-    pTitle->bxx[TITLE_BXX_BASE] = LoadRgBxx_sub(titleBaseBxxFileName, titleSourcePath, 155);
-    pTitle->bxx[TITLE_BXX_BASE_AG02] = LoadRgBxx_sub(titleBaseAg02BxxFileName, titleSourcePath, 156);
-    pTitle->bxx[TITLE_BXX_BASE_VX01] = LoadRgBxx_sub(titleBaseVx01BxxFileName, titleSourcePath, 157);
-    pTitle->bxx[TITLE_BXX_TITLE] = LoadRgBxx_sub(titleTitleBxxFileName, titleSourcePath, 158);
-    pTitle->bxx[TITLE_BXX_RED] = LoadRgBxx_sub(titleRedBxxFileName, titleSourcePath, 159);
-    pTitle->bxx[TITLE_BXX_B1H] = LoadRgBxx_sub(titleB1hBxxFileName, titleSourcePath, 160);
-    pTitle->bxx[TITLE_BXX_VE] = LoadRgBxx_sub(titleVeBxxFileName, titleSourcePath, 161);
-    pTitle->bxx[TITLE_BXX_CUR_1E] = LoadRgBxx_sub(titleCursor1eBxxFileName, titleSourcePath, 162);
-    pTitle->bxx[TITLE_BXX_CUR_VH] = LoadRgBxx_sub(titleCursorVhBxxFileName, titleSourcePath, 163);
+    pTitle->paint = x1_CreateXrgPaint2D_sub(x1_titleSourcePath, 153);
+    pTitle->bxx[TITLE_BXX_BASE] = x1_LoadRgBxx_sub(x1_titleBaseBxxFileName, x1_titleSourcePath, 155);
+    pTitle->bxx[TITLE_BXX_BASE_AG02] = x1_LoadRgBxx_sub(x1_titleBaseAg02BxxFileName, x1_titleSourcePath, 156);
+    pTitle->bxx[TITLE_BXX_BASE_VX01] = x1_LoadRgBxx_sub(x1_titleBaseVx01BxxFileName, x1_titleSourcePath, 157);
+    pTitle->bxx[TITLE_BXX_TITLE] = x1_LoadRgBxx_sub(x1_titleTitleBxxFileName, x1_titleSourcePath, 158);
+    pTitle->bxx[TITLE_BXX_RED] = x1_LoadRgBxx_sub(x1_titleRedBxxFileName, x1_titleSourcePath, 159);
+    pTitle->bxx[TITLE_BXX_B1H] = x1_LoadRgBxx_sub(x1_titleB1hBxxFileName, x1_titleSourcePath, 160);
+    pTitle->bxx[TITLE_BXX_VE] = x1_LoadRgBxx_sub(x1_titleVeBxxFileName, x1_titleSourcePath, 161);
+    pTitle->bxx[TITLE_BXX_CUR_1E] = x1_LoadRgBxx_sub(x1_titleCursor1eBxxFileName, x1_titleSourcePath, 162);
+    pTitle->bxx[TITLE_BXX_CUR_VH] = x1_LoadRgBxx_sub(x1_titleCursorVhBxxFileName, x1_titleSourcePath, 163);
 
-    pTitle->pictures[TITLE_PIC_BG] = RgBxxGetPic(pTitle->bxx[TITLE_BXX_BASE], titleBackgroundPicName);
-    pTitle->pictures[TITLE_PIC_BG_AG02] = RgBxxGetPic(pTitle->bxx[TITLE_BXX_BASE_AG02], titleBackgroundAg02PicName);
-    pTitle->pictures[TITLE_PIC_BG_VX10] = RgBxxGetPic(pTitle->bxx[TITLE_BXX_BASE_VX01], titleBackgroundVx10PicName);
-    pTitle->pictures[TITLE_PIC_BLUE_E] = RgBxxGetPic(pTitle->bxx[TITLE_BXX_TITLE], titleBlueEnglishPicName);
-    pTitle->pictures[TITLE_PIC_RED_ECPT] = RgBxxGetPic(pTitle->bxx[TITLE_BXX_RED], titleRedEcptPicName);
-    pTitle->pictures[TITLE_PIC_RED_1P] = RgBxxGetPic(pTitle->bxx[TITLE_BXX_CUR_1E], titleRed1pPicName);
-    pTitle->pictures[TITLE_PIC_RED_EXIT] = RgBxxGetPic(pTitle->bxx[TITLE_BXX_CUR_1E], titleRedExitPicName);
-    pTitle->pictures[TITLE_PIC_RED_HELP] = RgBxxGetPic(pTitle->bxx[TITLE_BXX_CUR_VH], titleRedHelpPicName);
-    pTitle->pictures[TITLE_PIC_RED_VS] = RgBxxGetPic(pTitle->bxx[TITLE_BXX_CUR_VH], titleRedVsPicName);
-    pTitle->pictures[TITLE_PIC_SEL_BTN] = RgBxxGetPic(pTitle->bxx[TITLE_BXX_B1H], titleSelectButtonPicName);
-    pTitle->pictures[TITLE_PIC_SEL_E1P] = RgBxxGetPic(pTitle->bxx[TITLE_BXX_B1H], titleSelectEnglish1pPicName);
-    pTitle->pictures[TITLE_PIC_SEL_EHLP] = RgBxxGetPic(pTitle->bxx[TITLE_BXX_B1H], titleSelectEnglishHelpPicName);
-    pTitle->pictures[TITLE_PIC_SEL_EVS] = RgBxxGetPic(pTitle->bxx[TITLE_BXX_VE], titleSelectEnglishVsPicName);
-    pTitle->pictures[TITLE_PIC_SEL_EEXT] = RgBxxGetPic(pTitle->bxx[TITLE_BXX_VE], titleSelectEnglishExitPicName);
+    pTitle->pictures[TITLE_PIC_BG] = x1_RgBxxGetPic(pTitle->bxx[TITLE_BXX_BASE], x1_titleBackgroundPicName);
+    pTitle->pictures[TITLE_PIC_BG_AG02] = x1_RgBxxGetPic(pTitle->bxx[TITLE_BXX_BASE_AG02], x1_titleBackgroundAg02PicName);
+    pTitle->pictures[TITLE_PIC_BG_VX10] = x1_RgBxxGetPic(pTitle->bxx[TITLE_BXX_BASE_VX01], x1_titleBackgroundVx10PicName);
+    pTitle->pictures[TITLE_PIC_BLUE_E] = x1_RgBxxGetPic(pTitle->bxx[TITLE_BXX_TITLE], x1_titleBlueEnglishPicName);
+    pTitle->pictures[TITLE_PIC_RED_ECPT] = x1_RgBxxGetPic(pTitle->bxx[TITLE_BXX_RED], x1_titleRedEcptPicName);
+    pTitle->pictures[TITLE_PIC_RED_1P] = x1_RgBxxGetPic(pTitle->bxx[TITLE_BXX_CUR_1E], x1_titleRed1pPicName);
+    pTitle->pictures[TITLE_PIC_RED_EXIT] = x1_RgBxxGetPic(pTitle->bxx[TITLE_BXX_CUR_1E], x1_titleRedExitPicName);
+    pTitle->pictures[TITLE_PIC_RED_HELP] = x1_RgBxxGetPic(pTitle->bxx[TITLE_BXX_CUR_VH], x1_titleRedHelpPicName);
+    pTitle->pictures[TITLE_PIC_RED_VS] = x1_RgBxxGetPic(pTitle->bxx[TITLE_BXX_CUR_VH], x1_titleRedVsPicName);
+    pTitle->pictures[TITLE_PIC_SEL_BTN] = x1_RgBxxGetPic(pTitle->bxx[TITLE_BXX_B1H], x1_titleSelectButtonPicName);
+    pTitle->pictures[TITLE_PIC_SEL_E1P] = x1_RgBxxGetPic(pTitle->bxx[TITLE_BXX_B1H], x1_titleSelectEnglish1pPicName);
+    pTitle->pictures[TITLE_PIC_SEL_EHLP] = x1_RgBxxGetPic(pTitle->bxx[TITLE_BXX_B1H], x1_titleSelectEnglishHelpPicName);
+    pTitle->pictures[TITLE_PIC_SEL_EVS] = x1_RgBxxGetPic(pTitle->bxx[TITLE_BXX_VE], x1_titleSelectEnglishVsPicName);
+    pTitle->pictures[TITLE_PIC_SEL_EEXT] = x1_RgBxxGetPic(pTitle->bxx[TITLE_BXX_VE], x1_titleSelectEnglishExitPicName);
 
     for (picture_index = 0; picture_index < RG_TITLE_PICTURE_COUNT; picture_index++) {
         if (pTitle->pictures[picture_index] == 0) {
-            RgError(titleCannotFindPicFormat, titleSourcePath, 213, picture_index);
+            x1_RgError(x1_titleCannotFindPicFormat, x1_titleSourcePath, 213, picture_index);
         }
     }
 }
@@ -243,37 +243,37 @@ static void _InitTitle(RgTitle *pTitle, int count) {
 /* Releases the paint object and the bxx files of a title. */
 static void _DestructTitle(RgTitle *pTitle) {
     if (pTitle == 0) {
-        assert_prog(titleAssertTitleNotNil, titleSourcePath, 218);
+        x1_assert_prog(x1_titleAssertTitleNotNil, x1_titleSourcePath, 218);
     }
-    DisposeXrgPaint2D_sub(pTitle->paint, titleSourcePath, 219);
-    DisposeRgBxx_sub(pTitle->bxx[TITLE_BXX_BASE], titleSourcePath, 221);
-    DisposeRgBxx_sub(pTitle->bxx[TITLE_BXX_BASE_AG02], titleSourcePath, 222);
-    DisposeRgBxx_sub(pTitle->bxx[TITLE_BXX_BASE_VX01], titleSourcePath, 223);
-    DisposeRgBxx_sub(pTitle->bxx[TITLE_BXX_TITLE], titleSourcePath, 224);
-    DisposeRgBxx_sub(pTitle->bxx[TITLE_BXX_RED], titleSourcePath, 225);
-    DisposeRgBxx_sub(pTitle->bxx[TITLE_BXX_B1H], titleSourcePath, 226);
-    DisposeRgBxx_sub(pTitle->bxx[TITLE_BXX_VE], titleSourcePath, 227);
-    DisposeRgBxx_sub(pTitle->bxx[TITLE_BXX_CUR_1E], titleSourcePath, 228);
-    DisposeRgBxx_sub(pTitle->bxx[TITLE_BXX_CUR_VH], titleSourcePath, 229);
+    x1_DisposeXrgPaint2D_sub(pTitle->paint, x1_titleSourcePath, 219);
+    x1_DisposeRgBxx_sub(pTitle->bxx[TITLE_BXX_BASE], x1_titleSourcePath, 221);
+    x1_DisposeRgBxx_sub(pTitle->bxx[TITLE_BXX_BASE_AG02], x1_titleSourcePath, 222);
+    x1_DisposeRgBxx_sub(pTitle->bxx[TITLE_BXX_BASE_VX01], x1_titleSourcePath, 223);
+    x1_DisposeRgBxx_sub(pTitle->bxx[TITLE_BXX_TITLE], x1_titleSourcePath, 224);
+    x1_DisposeRgBxx_sub(pTitle->bxx[TITLE_BXX_RED], x1_titleSourcePath, 225);
+    x1_DisposeRgBxx_sub(pTitle->bxx[TITLE_BXX_B1H], x1_titleSourcePath, 226);
+    x1_DisposeRgBxx_sub(pTitle->bxx[TITLE_BXX_VE], x1_titleSourcePath, 227);
+    x1_DisposeRgBxx_sub(pTitle->bxx[TITLE_BXX_CUR_1E], x1_titleSourcePath, 228);
+    x1_DisposeRgBxx_sub(pTitle->bxx[TITLE_BXX_CUR_VH], x1_titleSourcePath, 229);
 }
 
-RgTitle *CreateRgTitle(int count) {
+RgTitle *x1_CreateRgTitle(int count) {
     RgTitle *pTitle;
 
-    pTitle = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgTitle), titleSourcePath, 236);
+    pTitle = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), sizeof(RgTitle), x1_titleSourcePath, 236);
     _InitTitle(pTitle, count);
     return pTitle;
 }
 
-void DisposeRgTitle(RgTitle *pTitle) {
+void x1_DisposeRgTitle(RgTitle *pTitle) {
     if (pTitle == 0) {
-        assert_prog(titleAssertTitleNotNil, titleSourcePath, 244);
+        x1_assert_prog(x1_titleAssertTitleNotNil, x1_titleSourcePath, 244);
     }
     _DestructTitle(pTitle);
-    RgHeapFree(InstanceOfRgHeap(), pTitle, titleSourcePath, 246);
+    x1_RgHeapFree(x1_InstanceOfRgHeap(), pTitle, x1_titleSourcePath, 246);
 }
 
-const char titleUnknownCursorIdFormat[] = "unknown title cursor id %d";
+const char x1_titleUnknownCursorIdFormat[] = "unknown title cursor id %d";
 static float s_fRot_0 = 0.0f;
 static int s_nID_1 = 0;
 
@@ -281,11 +281,11 @@ static int s_nID_1 = 0;
  * Returns the result (RG_TITLE_RESULT_*) of the chosen menu item once the menu is done,
  * or RG_TITLE_RESULT_NONE while it is still running.
  */
-int RgTitleGetResult(RgTitle *pTitle) {
+int x1_RgTitleGetResult(RgTitle *pTitle) {
     int cursor_id;
 
     if (pTitle == 0) {
-        assert_prog(titleAssertTitleNotNil, titleSourcePath, 256);
+        x1_assert_prog(x1_titleAssertTitleNotNil, x1_titleSourcePath, 256);
     }
 
     if (pTitle->menu_state == TITLE_STATE_DONE) {
@@ -293,13 +293,13 @@ int RgTitleGetResult(RgTitle *pTitle) {
         switch ((unsigned int)cursor_id) {
         case TITLE_CURSOR_VERSUS: return RG_TITLE_RESULT_VERSUS;
         case TITLE_CURSOR_ONE_PLAYER:
-            if (!XrgPadIsSelectLevelLR() || XrgEventGetLevel() < 2) {
+            if (!x1_XrgPadIsSelectLevelLR() || x1_XrgEventGetLevel() < 2) {
                 return RG_TITLE_RESULT_ONE_PLAYER;
             }
             return RG_TITLE_RESULT_ONE_PLAYER_LEVEL_SELECT;
         case TITLE_CURSOR_HELP: return RG_TITLE_RESULT_HELP;
         case TITLE_CURSOR_EXIT: return RG_TITLE_RESULT_EXIT;
-        default: RgError(titleUnknownCursorIdFormat, titleSourcePath, 274, cursor_id); break;
+        default: x1_RgError(x1_titleUnknownCursorIdFormat, x1_titleSourcePath, 274, cursor_id); break;
         }
     }
     return RG_TITLE_RESULT_NONE;
@@ -309,12 +309,12 @@ int RgTitleGetResult(RgTitle *pTitle) {
  * Advances the title menu by delta seconds: pad input moves the cursor while the menu
  * is selecting, then the decided and fade-out states run their timers.
  */
-void RgTitlePassTime(RgTitle *pTitle, float delta) {
+void x1_RgTitlePassTime(RgTitle *pTitle, float delta) {
     if (pTitle == 0) {
-        assert_prog(titleAssertTitleNotNil, titleSourcePath, 287);
+        x1_assert_prog(x1_titleAssertTitleNotNil, x1_titleSourcePath, 287);
     }
 
-    XrgPadSetID(0);
+    x1_XrgPadSetID(0);
 
     if (pTitle->menu_state != TITLE_STATE_DECIDED) {
         if (pTitle->menu_state != TITLE_STATE_SELECT) {
@@ -322,22 +322,22 @@ void RgTitlePassTime(RgTitle *pTitle, float delta) {
                 return;
             }
         } else {
-            if (XrgPadIsUp() != 0 && pTitle->cursor_id != TITLE_CURSOR_ONE_PLAYER) {
+            if (x1_XrgPadIsUp() != 0 && pTitle->cursor_id != TITLE_CURSOR_ONE_PLAYER) {
                 pTitle->cursor_id--;
-                XrgSoundSystemCursor();
+                x1_XrgSoundSystemCursor();
             }
-            if (XrgPadIsDown() != 0 && (unsigned int)pTitle->cursor_id < TITLE_CURSOR_EXIT) {
+            if (x1_XrgPadIsDown() != 0 && (unsigned int)pTitle->cursor_id < TITLE_CURSOR_EXIT) {
                 pTitle->cursor_id++;
-                XrgSoundSystemCursor();
+                x1_XrgSoundSystemCursor();
             }
 
-            if (XrgPadIsMaru() != 0 || XrgPadIsStart() != 0) {
+            if (x1_XrgPadIsMaru() != 0 || x1_XrgPadIsStart() != 0) {
                 pTitle->menu_state = TITLE_STATE_DECIDED;
                 pTitle->transition_time = TITLE_DECIDED_TIME;
                 if (pTitle->cursor_id == TITLE_CURSOR_EXIT) {
-                    XrgSoundSystemCancel();
+                    x1_XrgSoundSystemCancel();
                 } else {
-                    XrgSoundSystemOk();
+                    x1_XrgSoundSystemOk();
                 }
             }
             return;
@@ -358,13 +358,13 @@ void RgTitlePassTime(RgTitle *pTitle, float delta) {
 }
 
 /* Draws the title screen: background, glowing picture, and the menu items with their cursor highlight. */
-void RgTitleDisp(RgTitle *pTitle) {
+void x1_RgTitleDisp(RgTitle *pTitle) {
     float rotation;
     int glow;
     int highlight = 1;
 
     if (pTitle == 0) {
-        assert_prog(titleAssertTitleNotNil, titleSourcePath, 333);
+        x1_assert_prog(x1_titleAssertTitleNotNil, x1_titleSourcePath, 333);
     }
     if (pTitle->menu_state == TITLE_STATE_DONE) {
         return;
@@ -427,7 +427,7 @@ void RgTitleDisp(RgTitle *pTitle) {
             _disp_add(pTitle->paint, pTitle->pictures[TITLE_PIC_RED_EXIT], 0, TITLE_CURSOR_Y);
         }
         break;
-    default: RgError(titleUnknownCursorIdFormat, titleSourcePath, 403, pTitle->cursor_id); break;
+    default: x1_RgError(x1_titleUnknownCursorIdFormat, x1_titleSourcePath, 403, pTitle->cursor_id); break;
     }
-    XrgPaint2DFlush(pTitle->paint);
+    x1_XrgPaint2DFlush(pTitle->paint);
 }

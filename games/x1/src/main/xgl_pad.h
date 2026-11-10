@@ -6,11 +6,11 @@
 #define PAD_DEFAULT_DEAD_ZONE 64
 #define PAD_AXIS_THRESHOLD 32
 
-extern XglPadRecord PadData[2];
+extern XglPadRecord x1_PadData[2];
 extern unsigned char PadDmaBuffer[0x200];
 extern unsigned char act_align_0[6];
 
-void xglPadSetRepeat(int port, unsigned short mask, int delay, int interval);
+void x1_xglPadSetRepeat(int port, unsigned short mask, int delay, int interval);
 int scePadInit(int mode);
 int scePadPortOpen(int port, int slot, unsigned char *dma_buffer);
 int scePadGetState(int port, int slot);

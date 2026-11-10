@@ -71,6 +71,6 @@ typedef struct RgEnemyControl {
 #define RG_ENEMY_CONTROL_SIZE 0xB0
 
 /* Functions and data used by other translation units. */
-RgEnemyControl *CreateRgEnemyControl(RgStatus *pRobot, RgStatus *pEnemyRobot, int enemyType);
+RgEnemyControl *x1_CreateRgEnemyControl(RgStatus *pRobot, RgStatus *pEnemyRobot, int enemyType);
 
 #endif /* INCLUDE_OV12_RG_ENEMY_H */

@@ -21,7 +21,7 @@ typedef struct SsdRamp {
 } SsdRamp;
 
 /* Functions and data used by other translation units. */
-void SsdSeqInterruptProcess(SsdGlobalWork *work);
-void SsdCalculateModulate(SsdRamp *ramp);
+void x1_SsdSeqInterruptProcess(SsdGlobalWork *work);
+void x1_SsdCalculateModulate(SsdRamp *ramp);
 
 #endif

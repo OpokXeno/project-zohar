@@ -33,62 +33,62 @@ typedef struct EntryPlUnit {
 } EntryPlUnit;
 
 extern int printf(const char *format, ...);
-extern void dataLeaderChk(void *table);
-extern void dataEnemyMdlChk(void *table);
-extern EntryPlUnit *plUnitTblGet(void);
-extern ThinkMonsEntry *thinkMonsTblGet(int monsSetNo);
-extern void calcPara2Org(void);
-extern void resultProcInit(void);
-extern int entryPhase80(void);
-extern int entryPhase100(void);
+extern void x1_dataLeaderChk(void *table);
+extern void x1_dataEnemyMdlChk(void *table);
+extern EntryPlUnit *x1_plUnitTblGet(void);
+extern ThinkMonsEntry *x1_thinkMonsTblGet(int monsSetNo);
+extern void x1_calcPara2Org(void);
+extern void x1_resultProcInit(void);
+extern int x1_entryPhase80(void);
+extern int x1_entryPhase100(void);
 
 static int cameraFlag = 1;
 static int frameCnt;
 static EntryPhaseFunc battleSeq;
 static int fadeFlag;
 
-extern void sefInitEffect(void);
-extern void MBattleInit(void);
-extern void dataBatDatLoad(void);
-extern void dataPlUnitInit(void);
-extern void thinkNoSet(int thinkNo);
-extern void mapNoSet(int mapNo);
+extern void x1_sefInitEffect(void);
+extern void x1_MBattleInit(void);
+extern void x1_dataBatDatLoad(void);
+extern void x1_dataPlUnitInit(void);
+extern void x1_thinkNoSet(int thinkNo);
+extern void x1_mapNoSet(int mapNo);
 
-void entryFirstInit(void) {
-    sefInitEffect();
-    MBattleInit();
-    dataBatDatLoad();
-    dataPlUnitInit();
-    thinkNoSet(0);
-    mapNoSet(1);
+void x1_entryFirstInit(void) {
+    x1_sefInitEffect();
+    x1_MBattleInit();
+    x1_dataBatDatLoad();
+    x1_dataPlUnitInit();
+    x1_thinkNoSet(0);
+    x1_mapNoSet(1);
 }
 
 /* Declared here by their types: the battle loop's data (pause flag, sequencer
  * work area, pad record and GameLoopState flag word) and its message strings. */
-extern const char entryFirstInitBattleStartText[];
-extern const char entryFirstInitPAUSEText[];
-extern const char entryFirstInitBattleEndText[];
+extern const char x1_entryFirstInitBattleStartText[];
+extern const char x1_entryFirstInitPAUSEText[];
+extern const char x1_entryFirstInitBattleEndText[];
 static int pauseFlag;
 static unsigned char battleSeqWk[32];
-extern int sndMuStop(void);
-extern void xglRenderClearOn(void);
-extern void xglClockRead(XglClock *clock);
-extern void objExec2(void);
-extern void thinkProcessExec(void);
-extern void objExec(void);
-extern void ACT_update(void);
-extern void sefExecEffect(void);
-extern void xglFontDebugPrintf(int x, int y, const char *format, ...);
-extern void ACT_pauseUpdate(void);
-extern void nmlModelSendPauseSignal(int flag);
-extern int battleDisp(void);
-extern void GameSnapShotCheck(void);
-extern void xglSleep(void);
-extern void battleRetCodeSet(int code);
-extern void battleProcEnd(void);
-extern int entryPhase00(void);
-extern int pauseProc(void);
-extern int rnd(int max);
+extern int x1_sndMuStop(void);
+extern void x1_xglRenderClearOn(void);
+extern void x1_xglClockRead(XglClock *clock);
+extern void x1_objExec2(void);
+extern void x1_thinkProcessExec(void);
+extern void x1_objExec(void);
+extern void x1_ACT_update(void);
+extern void x1_sefExecEffect(void);
+extern void x1_xglFontDebugPrintf(int x, int y, const char *format, ...);
+extern void x1_ACT_pauseUpdate(void);
+extern void x1_nmlModelSendPauseSignal(int flag);
+extern int x1_battleDisp(void);
+extern void x1_GameSnapShotCheck(void);
+extern void x1_xglSleep(void);
+extern void x1_battleRetCodeSet(int code);
+extern void x1_battleProcEnd(void);
+extern int x1_entryPhase00(void);
+extern int x1_pauseProc(void);
+extern int x1_rnd(int max);
 
 /* The render state's object-update hook slot (sRender word at +0x3C), set
  * for the battle and cleared by battleProcEnd. */
@@ -99,18 +99,18 @@ typedef struct EntryRenderState {
     void (*objExecHook)(void); /* +0x3C */
     unsigned char unmodeled_40[0x5C - 0x40];
 } EntryRenderState;
-extern EntryRenderState sRender;
+extern EntryRenderState x1_sRender;
 
 /* GameLoopState's flag word at +0x10 (GAME_FLAG_* bits of include/main/game.h). */
 typedef struct EntryGameLoopState {
     unsigned char unmodeled_00[0x10];
     unsigned int flags; /* +0x10 */
 } EntryGameLoopState;
-extern EntryGameLoopState GameLoopState;
+extern EntryGameLoopState x1_GameLoopState;
 
 /* PadPrefix (include/shared.h) fields this loop reads: half_2a holds the
  * buttons pressed this frame, half_30 the buttons held. */
-extern PadPrefix PadData;
+extern PadPrefix x1_PadData;
 
 /* Held buttons that, with START pressed, abandon the battle. */
 #define BATTLE_ABORT_HOLD_MASK (PAD_SELECT | PAD_L1 | PAD_R1)
@@ -121,114 +121,114 @@ extern PadPrefix PadData;
  * Runs the battle main loop until the sequencer returns 0. Holding the abort
  * buttons with START leaves the loop early.
  */
-void battleProc(void) {
+void x1_battleProc(void) {
     XglClock clock;
     int mask;
 
-    printf(entryFirstInitBattleStartText);
-    xglClockRead(&clock);
+    printf(x1_entryFirstInitBattleStartText);
+    x1_xglClockRead(&clock);
     clock.second = clock.second * 100;
     while (--clock.second != 0xFF) {
-        rnd(0);
+        x1_rnd(0);
     }
-    xglRenderClearOn();
-    sRender.objExecHook = objExec2;
+    x1_xglRenderClearOn();
+    x1_sRender.objExecHook = x1_objExec2;
     pauseFlag = 0;
-    battleSeq = entryPhase00;
+    battleSeq = x1_entryPhase00;
     memset(battleSeqWk, 0, 0x20);
     for (;;) {
         mask = BATTLE_ABORT_HOLD_MASK;
-        if ((PadData.half_30 & mask) == mask && (PadData.half_2a & PAD_START)) {
-            GameLoopState.flags |= BATTLE_LOOP_EXIT_BIT;
-            battleRetCodeSet(1);
-            battleProcEnd();
-            sndMuStop();
+        if ((x1_PadData.half_30 & mask) == mask && (x1_PadData.half_2a & PAD_START)) {
+            x1_GameLoopState.flags |= BATTLE_LOOP_EXIT_BIT;
+            x1_battleRetCodeSet(1);
+            x1_battleProcEnd();
+            x1_sndMuStop();
             break;
         }
-        if (pauseProc() != 0) {
+        if (x1_pauseProc() != 0) {
             if (battleSeq() == 0) {
                 goto end;
             }
-            thinkProcessExec();
-            objExec();
-            ACT_update();
-            sefExecEffect();
+            x1_thinkProcessExec();
+            x1_objExec();
+            x1_ACT_update();
+            x1_sefExecEffect();
         } else {
-            xglFontDebugPrintf(0x6C, 0, entryFirstInitPAUSEText);
-            ACT_pauseUpdate();
+            x1_xglFontDebugPrintf(0x6C, 0, x1_entryFirstInitPAUSEText);
+            x1_ACT_pauseUpdate();
         }
-        nmlModelSendPauseSignal(pauseFlag);
-        battleDisp();
-        GameSnapShotCheck();
+        x1_nmlModelSendPauseSignal(pauseFlag);
+        x1_battleDisp();
+        x1_GameSnapShotCheck();
         frameCnt++;
-        xglSleep();
+        x1_xglSleep();
     }
 end:
-    battleSeq = entryPhase00;
-    printf(entryFirstInitBattleEndText);
+    battleSeq = x1_entryPhase00;
+    printf(x1_entryFirstInitBattleEndText);
 }
 
-extern int cameraFlagGet(void);
-extern void xglRenderClearOff(void);
-extern void thinkSysInit(void);
-extern void sefDestroyEffect(void);
-extern void MBattleDestroy(void);
-extern void MCamReleaseControl(void);
-extern void JNT_offSmoothHair(void);
-extern void xglCullingIgnoreOff(void);
-extern void ACT_init(void);
-extern void ACT_initSequence(void);
-extern void xglSoundEffectStopBank(int bank);
+extern int x1_cameraFlagGet(void);
+extern void x1_xglRenderClearOff(void);
+extern void x1_thinkSysInit(void);
+extern void x1_sefDestroyEffect(void);
+extern void x1_MBattleDestroy(void);
+extern void x1_MCamReleaseControl(void);
+extern void x1_JNT_offSmoothHair(void);
+extern void x1_xglCullingIgnoreOff(void);
+extern void x1_ACT_init(void);
+extern void x1_ACT_initSequence(void);
+extern void x1_xglSoundEffectStopBank(int bank);
 
 /*
  * Tears the battle down: restores the render and camera state, releases the battle
  * objects, and stops sound effects 1 to 14 and bank 0.
  */
-void battleProcEnd(void) {
+void x1_battleProcEnd(void) {
     int i;
 
-    xglRenderClearOff();
-    sRender.objExecHook = 0;
+    x1_xglRenderClearOff();
+    x1_sRender.objExecHook = 0;
     pauseFlag = 0;
-    thinkSysInit();
-    sefDestroyEffect();
-    MBattleDestroy();
-    if (cameraFlagGet() != 0) {
-        MCamReleaseControl();
+    x1_thinkSysInit();
+    x1_sefDestroyEffect();
+    x1_MBattleDestroy();
+    if (x1_cameraFlagGet() != 0) {
+        x1_MCamReleaseControl();
     }
-    JNT_offSmoothHair();
-    xglCullingIgnoreOff();
-    ACT_init();
-    ACT_initSequence();
+    x1_JNT_offSmoothHair();
+    x1_xglCullingIgnoreOff();
+    x1_ACT_init();
+    x1_ACT_initSequence();
     for (i = 1; i < 15; i++) {
-        xglSoundSendEffect(0, 0, i);
+        x1_xglSoundSendEffect(0, 0, i);
     }
-    xglSoundEffectStopBank(0);
+    x1_xglSoundEffectStopBank(0);
 }
 
-int frameCntGet(void) {
+int x1_frameCntGet(void) {
     return frameCnt;
 }
 
-int battleTimeGet(void) {
-    return frameCntGet();
+int x1_battleTimeGet(void) {
+    return x1_frameCntGet();
 }
 
-void cameraFlagSet(int flag) {
+void x1_cameraFlagSet(int flag) {
     cameraFlag = flag;
 }
 
-int cameraFlagGet(void) {
+int x1_cameraFlagGet(void) {
     return cameraFlag;
 }
 
-int pauseProc(void) {
+int x1_pauseProc(void) {
     return 1;
 }
 
-extern int calcBattleChk(BattleUnit *unit);
-extern int unitLiveNumGet2(int side);
-extern int unitTblGet(int side, BattleUnit ***table);
+extern int x1_calcBattleChk(BattleUnit *unit);
+extern int x1_unitLiveNumGet2(int side);
+extern int x1_unitTblGet(int side, BattleUnit ***table);
 
 /*
  * selectPL's charaId cutoff. The comparison only proves
@@ -245,7 +245,7 @@ extern int unitTblGet(int side, BattleUnit ***table);
  * Returns excludeUnit when it is in battle and qualifies. Otherwise picks one of the
  * live player-side units that qualify at random, or returns 0 when none does.
  */
-BattleUnit *selectPL(BattleUnit *excludeUnit) {
+BattleUnit *x1_selectPL(BattleUnit *excludeUnit) {
     BattleUnit **table;
     BattleUnit *picked[BATTLE_PARTY_SLOT_COUNT];
     int count;
@@ -254,23 +254,23 @@ BattleUnit *selectPL(BattleUnit *excludeUnit) {
     int idx;
 
     if (excludeUnit != 0) {
-        if (calcBattleChk(excludeUnit) != 0) {
-            if (calcUPGet(excludeUnit)->charaId < SELECT_PL_CHARA_ID_LIMIT) {
+        if (x1_calcBattleChk(excludeUnit) != 0) {
+            if (x1_calcUPGet(excludeUnit)->charaId < SELECT_PL_CHARA_ID_LIMIT) {
                 return excludeUnit;
             }
         }
     }
 
-    if (unitLiveNumGet2(0) == 0) {
+    if (x1_unitLiveNumGet2(0) == 0) {
         return 0;
     }
 
     i = 0;
-    count = unitTblGet(0, &table);
+    count = x1_unitTblGet(0, &table);
     pickedCount = 0;
     if (count > 0) {
         for (; i < count; i++) {
-            if (calcBattleChk(table[i]) != 0 && calcUPGet(table[i])->charaId < SELECT_PL_CHARA_ID_LIMIT) {
+            if (x1_calcBattleChk(table[i]) != 0 && x1_calcUPGet(table[i])->charaId < SELECT_PL_CHARA_ID_LIMIT) {
                 picked[pickedCount] = table[i];
                 pickedCount++;
             }
@@ -281,56 +281,56 @@ BattleUnit *selectPL(BattleUnit *excludeUnit) {
         return 0;
     }
 
-    idx = rnd(pickedCount - 1);
+    idx = x1_rnd(pickedCount - 1);
     return picked[idx];
 }
 
-extern int mapNoGet(void);
+extern int x1_mapNoGet(void);
 
 /* Map 0x34 is the final-boss battle map. */
 #define MAP_NO_LAST_BOSS 0x34
 
-int lastBossBtlChk(void) {
-    return mapNoGet() == MAP_NO_LAST_BOSS;
+int x1_lastBossBtlChk(void) {
+    return x1_mapNoGet() == MAP_NO_LAST_BOSS;
 }
 
-extern int cfEventGet(void);
+extern int x1_cfEventGet(void);
 
-int bossBtlChk(void) {
+int x1_bossBtlChk(void) {
     /* Boss battle requires cfEventGet bit 3 (0x8) set and bit 4 (0x10) clear. */
-    if (cfEventGet() & 8) {
-        if (!(cfEventGet() & 0x10)) {
+    if (x1_cfEventGet() & 8) {
+        if (!(x1_cfEventGet() & 0x10)) {
             return 1;
         }
     }
     return 0;
 }
 
-extern void UnduInit(int flag);
-extern void ACT_DrawShadowInit(void);
-extern void objInit(void);
-extern void dataCdSyncClear(void);
-extern void battleInit(void);
-extern void sefInitEffectBattle(void);
-extern void JNT_onSmoothHair(void);
-extern void xglCullingIgnore(void);
-extern void xglStudioChange(int studio_index);
-extern void xglLightSetDefault(StudioLight *light);
-extern void xglLightIntensityParallel(StudioLight *light, int index, Vector4 *intensity);
-extern void xglLightIntensityAmbient(StudioLight *light, Vector4 *ambient);
-void cfSnap(void);
-extern void eBattleWinInit(void);
-extern void thinkInit(void);
-extern void MCamTakeControl(void);
-extern int monsSetNoGet(void);
-extern int thinkMonsTblNumGet(void);
-extern int thinkNoGet(void);
-extern int cfEncountGet(void);
-const char entryFirstInitMapMonsSetThinkCfEncountCfEventText[64] =
+extern void x1_UnduInit(int flag);
+extern void x1_ACT_DrawShadowInit(void);
+extern void x1_objInit(void);
+extern void x1_dataCdSyncClear(void);
+extern void x1_battleInit(void);
+extern void x1_sefInitEffectBattle(void);
+extern void x1_JNT_onSmoothHair(void);
+extern void x1_xglCullingIgnore(void);
+extern void x1_xglStudioChange(int studio_index);
+extern void x1_xglLightSetDefault(StudioLight *light);
+extern void x1_xglLightIntensityParallel(StudioLight *light, int index, Vector4 *intensity);
+extern void x1_xglLightIntensityAmbient(StudioLight *light, Vector4 *ambient);
+void x1_cfSnap(void);
+extern void x1_eBattleWinInit(void);
+extern void x1_thinkInit(void);
+extern void x1_MCamTakeControl(void);
+extern int x1_monsSetNoGet(void);
+extern int x1_thinkMonsTblNumGet(void);
+extern int x1_thinkNoGet(void);
+extern int x1_cfEncountGet(void);
+const char x1_entryFirstInitMapMonsSetThinkCfEncountCfEventText[64] =
     "** map=%d monsSet=%d/%d Think=%d cfEncount=%X cfEvent=%X**\n";
-extern void GameDefocusQuickSet(int first, int second, int third, int fourth);
-extern int sndSysSePlay(int soundId);
-int entryPhase10(void);
+extern void x1_GameDefocusQuickSet(int first, int second, int third, int fourth);
+extern int x1_sndSysSePlay(int soundId);
+int x1_entryPhase10(void);
 static int battleDispMode;
 static Vector4 sIntPararel2_0 = {0.0f, 0.0f, 0.0f, 1.0f};
 static Vector4 sIntAmbient_1 = {0.5f, 0.5f, 0.5f, 1.0f};
@@ -339,7 +339,7 @@ static Vector4 sIntAmbient_1 = {0.5f, 0.5f, 0.5f, 1.0f};
  * First step of a battle: resets the battle systems, sets up the studio, lights and
  * camera, logs the map and encounter values, and advances to entryPhase10.
  */
-int entryPhase00(void) {
+int x1_entryPhase00(void) {
     StudioLight *light;
     int cfEncount;
     int thinkNo;
@@ -347,48 +347,48 @@ int entryPhase00(void) {
     int monsSetNo;
     int mapNo;
 
-    UnduInit(0);
+    x1_UnduInit(0);
     battleDispMode = 0;
-    ACT_init();
-    ACT_initSequence();
-    ACT_DrawShadowInit();
-    objInit();
-    dataCdSyncClear();
-    battleInit();
-    sefInitEffectBattle();
-    JNT_onSmoothHair();
-    xglCullingIgnore();
-    xglStudioChange(0);
-    xglStudioGetLight(&light);
-    xglLightSetDefault(light);
-    xglLightIntensityParallel(light, 2, &sIntPararel2_0);
-    xglLightIntensityAmbient(light, &sIntAmbient_1);
-    cfSnap();
-    eBattleWinInit();
-    thinkInit();
-    if (cameraFlagGet() != 0) {
-        MCamTakeControl();
+    x1_ACT_init();
+    x1_ACT_initSequence();
+    x1_ACT_DrawShadowInit();
+    x1_objInit();
+    x1_dataCdSyncClear();
+    x1_battleInit();
+    x1_sefInitEffectBattle();
+    x1_JNT_onSmoothHair();
+    x1_xglCullingIgnore();
+    x1_xglStudioChange(0);
+    x1_xglStudioGetLight(&light);
+    x1_xglLightSetDefault(light);
+    x1_xglLightIntensityParallel(light, 2, &sIntPararel2_0);
+    x1_xglLightIntensityAmbient(light, &sIntAmbient_1);
+    x1_cfSnap();
+    x1_eBattleWinInit();
+    x1_thinkInit();
+    if (x1_cameraFlagGet() != 0) {
+        x1_MCamTakeControl();
     }
-    mapNo = mapNoGet();
-    monsSetNo = monsSetNoGet();
-    thinkMonsTblNum = thinkMonsTblNumGet();
-    thinkNo = thinkNoGet();
-    cfEncount = cfEncountGet();
-    printf(entryFirstInitMapMonsSetThinkCfEncountCfEventText, mapNo, monsSetNo, thinkMonsTblNum, thinkNo, cfEncount,
-           cfEventGet());
-    GameDefocusQuickSet(0, 1, 0xFFFFFF, 0);
-    sndSysSePlay(0x25);
-    battleSeq = entryPhase10;
+    mapNo = x1_mapNoGet();
+    monsSetNo = x1_monsSetNoGet();
+    thinkMonsTblNum = x1_thinkMonsTblNumGet();
+    thinkNo = x1_thinkNoGet();
+    cfEncount = x1_cfEncountGet();
+    printf(x1_entryFirstInitMapMonsSetThinkCfEncountCfEventText, mapNo, monsSetNo, thinkMonsTblNum, thinkNo, cfEncount,
+           x1_cfEventGet());
+    x1_GameDefocusQuickSet(0, 1, 0xFFFFFF, 0);
+    x1_sndSysSePlay(0x25);
+    battleSeq = x1_entryPhase10;
     return 1;
 }
 
-extern int dataSndMuLoad(int kind);
+extern int x1_dataSndMuLoad(int kind);
 static int loadNum;
-extern void encEffObjInit(void);
-extern int lastBossBtlChk(void);
-extern int bossBtlChk(void);
-extern int entryPhase15(void);
-extern FadeObjTask *fadeIn(int speed, int delay);
+extern void x1_encEffObjInit(void);
+extern int x1_lastBossBtlChk(void);
+extern int x1_bossBtlChk(void);
+extern int x1_entryPhase15(void);
+extern FadeObjTask *x1_fadeIn(int speed, int delay);
 static FadeObjTask *pFadeIn;
 
 /*
@@ -397,45 +397,45 @@ static FadeObjTask *pFadeIn;
  * map, starts the fade-in and the encounter effect objects, then advances
  * to entryPhase15.
  */
-int entryPhase10(void) {
+int x1_entryPhase10(void) {
     int kind;
 
-    sRender.unmodeled_34 = 0;
-    dataLeaderChk(plUnitTblGet());
-    dataEnemyMdlChk(thinkMonsTblGet(monsSetNoGet()));
-    loadNum = dataCdSync();
-    if (lastBossBtlChk() != 0) {
+    x1_sRender.unmodeled_34 = 0;
+    x1_dataLeaderChk(x1_plUnitTblGet());
+    x1_dataEnemyMdlChk(x1_thinkMonsTblGet(x1_monsSetNoGet()));
+    loadNum = x1_dataCdSync();
+    if (x1_lastBossBtlChk() != 0) {
         kind = 2;
     } else {
-        kind = bossBtlChk() != 0;
+        kind = x1_bossBtlChk() != 0;
     }
-    dataSndMuLoad(kind);
-    pFadeIn = fadeIn(0x80, 3);
-    encEffObjInit();
-    battleSeq = entryPhase15;
+    x1_dataSndMuLoad(kind);
+    pFadeIn = x1_fadeIn(0x80, 3);
+    x1_encEffObjInit();
+    battleSeq = x1_entryPhase15;
     return 1;
 }
 
-extern int dataCdSync(void);
-extern void sndMuTransPlay(int id);
-extern void dataXtxLoad(void);
+extern int x1_dataCdSync(void);
+extern void x1_sndMuTransPlay(int id);
+extern void x1_dataXtxLoad(void);
 static FadeObjTask *pFadeIn;
-int entryPhase16(void);
+int x1_entryPhase16(void);
 
-int entryPhase15(void) {
-    if (dataCdSync() <= loadNum) {
-        sndMuTransPlay(0);
-        loadNum = dataCdSync();
-        dataXtxLoad();
-        battleSeq = entryPhase16;
+int x1_entryPhase15(void) {
+    if (x1_dataCdSync() <= loadNum) {
+        x1_sndMuTransPlay(0);
+        loadNum = x1_dataCdSync();
+        x1_dataXtxLoad();
+        battleSeq = x1_entryPhase16;
     }
     pFadeIn->delay = 2;
     return 1;
 }
 
-extern void dataMapLoad(int mapNo);
-int entryPhase20(void);
-int entryPhase25(void);
+extern void x1_dataMapLoad(int mapNo);
+int x1_entryPhase20(void);
+int x1_entryPhase25(void);
 
 /*
  * Tentative static definitions of the phase state below. Their position is
@@ -463,23 +463,23 @@ static int unitIdx;
  * camEventExec void and passes a second (BattleUnit *) argument, so each TU
  * declares the function as its own call site uses it.
  */
-extern int camEventExec(EntryCamEvent *event);
+extern int x1_camEventExec(EntryCamEvent *event);
 
 /*
  * This TU passes mapNoGet()'s result to mapInit. src/ov01/map_disp.c declares
  * mapInit void and ignores the argument, so each TU declares the function as its
  * own call site uses it.
  */
-extern void mapInit(int mapNo);
-extern void camInit(void);
-extern int camInitExec(void);
+extern void x1_mapInit(int mapNo);
+extern void x1_camInit(void);
+extern int x1_camInitExec(void);
 static int encEffCmd;
 
-int entryPhase16(void) {
-    if (dataCdSync() <= loadNum) {
-        loadNum = dataCdSync();
-        dataMapLoad(mapNoGet());
-        battleSeq = entryPhase20;
+int x1_entryPhase16(void) {
+    if (x1_dataCdSync() <= loadNum) {
+        loadNum = x1_dataCdSync();
+        x1_dataMapLoad(x1_mapNoGet());
+        battleSeq = x1_entryPhase20;
     }
     pFadeIn->delay = 2;
     return 1;
@@ -489,41 +489,41 @@ int entryPhase16(void) {
  * Ends the map load: initializes the map and camera, plays the entry camera event,
  * then moves to entryPhase25. While data is still loading, the fade is held.
  */
-int entryPhase20(void) {
-    if (dataCdSync() <= loadNum) {
-        mapInit(mapNoGet());
-        camInit();
-        camInitExec();
+int x1_entryPhase20(void) {
+    if (x1_dataCdSync() <= loadNum) {
+        x1_mapInit(x1_mapNoGet());
+        x1_camInit();
+        x1_camInitExec();
         camEv.type = 4;
-        camEventExec(&camEv);
+        x1_camEventExec(&camEv);
         battleDispMode = 1;
         encEffCmd = 1;
-        loadNum = dataCdSync();
+        loadNum = x1_dataCdSync();
         unitIdx = 0;
-        battleSeq = entryPhase25;
+        battleSeq = x1_entryPhase25;
     } else {
         pFadeIn->delay = 2;
     }
     return 1;
 }
 
-extern BattleUnit *unitPlCreate(s16 *pl);
-extern void menuStatDispCreate(void);
-extern int entryPhase30(void);
-extern int entryPhase26(void);
+extern BattleUnit *x1_unitPlCreate(s16 *pl);
+extern void x1_menuStatDispCreate(void);
+extern int x1_entryPhase30(void);
+extern int x1_entryPhase26(void);
 
 /*
  * Creates the next occupied party unit. Creating the last one also sets up the
  * status display. Moves to entryPhase30 when no party slots are left.
  */
-int entryPhase25(void) {
+int x1_entryPhase25(void) {
     EntryPlUnit *entries;
     BattleUnit *unit;
     int i;
     int lastOccupiedIdx;
 
     /* Advance unitIdx to the next occupied party slot, if any. */
-    entries = plUnitTblGet();
+    entries = x1_plUnitTblGet();
     if (unitIdx < BATTLE_PARTY_SLOT_COUNT && entries[unitIdx].partyId == 0) {
         do {
             unitIdx++;
@@ -534,12 +534,12 @@ int entryPhase25(void) {
     }
 
     if (unitIdx >= BATTLE_PARTY_SLOT_COUNT) {
-        battleSeq = entryPhase30;
+        battleSeq = x1_entryPhase30;
         return 1;
     }
 
-    loadNum = dataCdSync();
-    unit = unitPlCreate(&entries[unitIdx].partyId);
+    loadNum = x1_dataCdSync();
+    unit = x1_unitPlCreate(&entries[unitIdx].partyId);
     pCreateUnit = unit;
     unitIdx++;
 
@@ -550,131 +550,131 @@ int entryPhase25(void) {
         }
     }
     if (lastOccupiedIdx == unitIdx - 1) {
-        menuStatDispCreate();
+        x1_menuStatDispCreate();
     }
-    battleSeq = entryPhase26;
+    battleSeq = x1_entryPhase26;
     return 1;
 }
 
-extern int sefCheckLoad(void);
-extern void dataUnitFileLoad2(BattleUnit *unit);
+extern int x1_sefCheckLoad(void);
+extern void x1_dataUnitFileLoad2(BattleUnit *unit);
 static BattleUnit *pCreateUnit;
 static EntryCamEvent camEv;
 
-int entryPhase26(void) {
-    if (dataCdSync() <= loadNum && sefCheckLoad() == 0) {
-        dataUnitFileLoad2(pCreateUnit);
+int x1_entryPhase26(void) {
+    if (x1_dataCdSync() <= loadNum && x1_sefCheckLoad() == 0) {
+        x1_dataUnitFileLoad2(pCreateUnit);
         camEv.unit = pCreateUnit;
         camEv.type = 0x17;
-        camEventExec(&camEv);
-        battleSeq = entryPhase25;
+        x1_camEventExec(&camEv);
+        battleSeq = x1_entryPhase25;
     }
     return 1;
 }
 
-extern void dataSndSeLoad(BattleUnit *unit, int seId);
-extern int entryPhase31(void);
+extern void x1_dataSndSeLoad(BattleUnit *unit, int seId);
+extern int x1_entryPhase31(void);
 
 static BattleUnit *pCvUnit;
 
-int entryPhase30(void) {
+int x1_entryPhase30(void) {
     BattleUnit *unit;
 
-    loadNum = dataCdSync();
-    unit = selectPL(0);
+    loadNum = x1_dataCdSync();
+    unit = x1_selectPL(0);
     pCvUnit = unit;
     if (unit != 0) {
-        dataSndSeLoad(unit, 0x18);
+        x1_dataSndSeLoad(unit, 0x18);
     }
-    battleSeq = &entryPhase31;
+    battleSeq = &x1_entryPhase31;
     return 1;
 }
 
 static int unitIdx;
-extern void dataSndSeLoad2(BattleUnit *unit);
-extern void sndSeTransPlay(BattleUnit *unit, int seId, int volume);
-extern int entryPhase35(void);
+extern void x1_dataSndSeLoad2(BattleUnit *unit);
+extern void x1_sndSeTransPlay(BattleUnit *unit, int seId, int volume);
+extern int x1_entryPhase35(void);
 
-int entryPhase31(void) {
-    if (dataCdSync() <= loadNum) {
+int x1_entryPhase31(void) {
+    if (x1_dataCdSync() <= loadNum) {
         if (pCvUnit != 0) {
-            dataSndSeLoad2(pCvUnit);
-            sndSeTransPlay(pCvUnit, 0x18, 1);
+            x1_dataSndSeLoad2(pCvUnit);
+            x1_sndSeTransPlay(pCvUnit, 0x18, 1);
         }
-        loadNum = dataCdSync();
+        loadNum = x1_dataCdSync();
         unitIdx = 0;
-        battleSeq = entryPhase35;
+        battleSeq = x1_entryPhase35;
     }
     return 1;
 }
 
-extern BattleUnit *unitEnCreate(short *pl);
-extern int entryPhase40(void);
-extern int entryPhase36(void);
+extern BattleUnit *x1_unitEnCreate(short *pl);
+extern int x1_entryPhase40(void);
+extern int x1_entryPhase36(void);
 
 /*
  * Creates the next enemy unit of the monster set. Moves to entryPhase40 when the
  * list is done: five units, or an entry with no charaId.
  */
-int entryPhase35(void) {
+int x1_entryPhase35(void) {
     ThinkMonsEntry *entries;
     BattleUnit *unit;
 
-    entries = thinkMonsTblGet(monsSetNoGet());
+    entries = x1_thinkMonsTblGet(x1_monsSetNoGet());
     if (unitIdx >= 5 || entries[unitIdx].charaId == 0) {
-        battleSeq = entryPhase40;
+        battleSeq = x1_entryPhase40;
         return 1;
     }
-    loadNum = dataCdSync();
-    unit = unitEnCreate(&entries[unitIdx].charaId);
+    loadNum = x1_dataCdSync();
+    unit = x1_unitEnCreate(&entries[unitIdx].charaId);
     pCreateUnit = unit;
     unitIdx++;
-    battleSeq = entryPhase36;
+    battleSeq = x1_entryPhase36;
     return 1;
 }
 
-int entryPhase36(void) {
-    if (dataCdSync() <= loadNum && sefCheckLoad() == 0) {
-        dataUnitFileLoad2(pCreateUnit);
-        battleSeq = entryPhase35;
+int x1_entryPhase36(void) {
+    if (x1_dataCdSync() <= loadNum && x1_sefCheckLoad() == 0) {
+        x1_dataUnitFileLoad2(pCreateUnit);
+        battleSeq = x1_entryPhase35;
     }
     return 1;
 }
 
-extern void calcCfEncount(int flags);
-extern void thinkInitExec(void);
-extern void sdvSaveAmbient(void);
-extern void sefSetupEffect(void);
-extern int entryPhase45(void);
+extern void x1_calcCfEncount(int flags);
+extern void x1_thinkInitExec(void);
+extern void x1_sdvSaveAmbient(void);
+extern void x1_sefSetupEffect(void);
+extern int x1_entryPhase45(void);
 
-int entryPhase40(void) {
-    calcCfEncount(cfEncountGet());
-    thinkInitExec();
-    sdvSaveAmbient();
-    sefSetupEffect();
-    battleSeq = &entryPhase45;
+int x1_entryPhase40(void) {
+    x1_calcCfEncount(x1_cfEncountGet());
+    x1_thinkInitExec();
+    x1_sdvSaveAmbient();
+    x1_sefSetupEffect();
+    battleSeq = &x1_entryPhase45;
     return 1;
 }
 
-extern void encountEffDisp(void);
-int entryPhase50(void);
+extern void x1_encountEffDisp(void);
+int x1_entryPhase50(void);
 
 /*
  * Waits until loading is done and no enemy actor is hidden, then starts the
  * encounter effect and moves to entryPhase50.
  */
-int entryPhase45(void) {
+int x1_entryPhase45(void) {
     BattleUnit **table;
     BattleUnit **next;
     int count;
     int remaining;
     int dispOffCount;
 
-    if (sefCheckLoad() != 0) {
+    if (x1_sefCheckLoad() != 0) {
         goto done;
     }
 
-    count = unitTblGet(2, &table);
+    count = x1_unitTblGet(2, &table);
     dispOffCount = 0;
     if (count > 0) {
         remaining = count;
@@ -683,7 +683,7 @@ int entryPhase45(void) {
             BattleUnit *unit = *next;
 
             next++;
-            if (unit != 0 && (unit->actor->flags & ACTOR_FLAG_HIDDEN) != 0) {
+            if (unit != 0 && (unit->x1_actor->flags & ACTOR_FLAG_HIDDEN) != 0) {
                 dispOffCount++;
             }
             remaining--;
@@ -694,9 +694,9 @@ int entryPhase45(void) {
         goto done;
     }
 
-    encountEffDisp();
+    x1_encountEffDisp();
     frameCnt = 0;
-    battleSeq = entryPhase50;
+    battleSeq = x1_entryPhase50;
 
 done:
     return 1;
@@ -706,62 +706,62 @@ done:
  * This TU reads battleMain's return value, although src/ov01/battle_init.c declares
  * it void, so each TU declares the function as its own call site uses it.
  */
-extern int battleMain(void);
-extern int battleRetCodeGet(void);
-extern BattleUnit *lastUnitGet(void);
-extern void GameDefocusSet(int first, int second, int third);
-int entryPhase51(void);
+extern int x1_battleMain(void);
+extern int x1_battleRetCodeGet(void);
+extern BattleUnit *x1_lastUnitGet(void);
+extern void x1_GameDefocusSet(int first, int second, int third);
+int x1_entryPhase51(void);
 
 /*
  * Runs the battle until battleMain returns 0, then moves to entryPhase51. A return
  * code of 1 picks a unit for a sound and starts the music transition, unless this
  * is the last boss battle.
  */
-int entryPhase50(void) {
+int x1_entryPhase50(void) {
     BattleUnit *unit;
 
-    if (battleMain() == 0) {
-        loadNum = dataCdSync();
-        if (battleRetCodeGet() == 1) {
-            unit = selectPL(lastUnitGet());
+    if (x1_battleMain() == 0) {
+        loadNum = x1_dataCdSync();
+        if (x1_battleRetCodeGet() == 1) {
+            unit = x1_selectPL(x1_lastUnitGet());
             pCvUnit = unit;
             if (unit != 0) {
-                dataSndSeLoad(unit, 0x19);
+                x1_dataSndSeLoad(unit, 0x19);
             }
-            sndMuStop();
-            if (lastBossBtlChk() == 0) {
-                sndMuTransPlay(1);
+            x1_sndMuStop();
+            if (x1_lastBossBtlChk() == 0) {
+                x1_sndMuTransPlay(1);
             }
         } else {
             pCvUnit = 0;
         }
-        GameDefocusSet(-1, 0, 0);
-        battleSeq = entryPhase51;
+        x1_GameDefocusSet(-1, 0, 0);
+        battleSeq = x1_entryPhase51;
     }
     return 1;
 }
 
-int entryPhase60(void);
+int x1_entryPhase60(void);
 
-int entryPhase51(void) {
-    if (dataCdSync() <= loadNum) {
+int x1_entryPhase51(void) {
+    if (x1_dataCdSync() <= loadNum) {
         if (pCvUnit != 0) {
-            dataSndSeLoad2(pCvUnit);
-            sndSeTransPlay(pCvUnit, 0x19, 1);
+            x1_dataSndSeLoad2(pCvUnit);
+            x1_sndSeTransPlay(pCvUnit, 0x19, 1);
         }
-        battleSeq = entryPhase60;
+        battleSeq = x1_entryPhase60;
     }
     return 1;
 }
 
-extern int battleAfter(void);
-extern FadeObjTask *fadeOut(int speed, int delay);
-extern int entryPhase70(void);
+extern int x1_battleAfter(void);
+extern FadeObjTask *x1_fadeOut(int speed, int delay);
+extern int x1_entryPhase70(void);
 
-int entryPhase60(void) {
-    if (battleAfter() == 0) {
-        fadeOut(4, 2);
-        battleSeq = entryPhase70;
+int x1_entryPhase60(void) {
+    if (x1_battleAfter() == 0) {
+        x1_fadeOut(4, 2);
+        battleSeq = x1_entryPhase70;
     }
     return 1;
 }
@@ -770,28 +770,28 @@ int entryPhase60(void) {
  * Once the fade-out ends, moves to the result screen (entryPhase80) for return codes
  * 1 or 3 when cfEvent bit 4 is clear, otherwise to entryPhase100. Then ends the battle.
  */
-int entryPhase70(void) {
-    if (fadeEndChk() != 0) {
-        int retCode = battleRetCodeGet();
+int x1_entryPhase70(void) {
+    if (x1_fadeEndChk() != 0) {
+        int retCode = x1_battleRetCodeGet();
 
-        if ((retCode == 1 || retCode == 3) && (cfEventGet() & 0x10) == 0) {
-            calcPara2Org();
+        if ((retCode == 1 || retCode == 3) && (x1_cfEventGet() & 0x10) == 0) {
+            x1_calcPara2Org();
             battleDispMode = 2;
-            resultProcInit();
-            battleSeq = entryPhase80;
+            x1_resultProcInit();
+            battleSeq = x1_entryPhase80;
         } else {
             battleDispMode = 0;
-            battleSeq = entryPhase100;
+            battleSeq = x1_entryPhase100;
         }
-        battleProcEnd();
+        x1_battleProcEnd();
     }
     return 1;
 }
 
-extern const char entryFirstInitExpMoneyText[];
-extern const char entryFirstInitTpEpSpText[];
-extern const char entryFirstInitGrpItemText[];
-extern int entryPhase90(void);
+extern const char x1_entryFirstInitExpMoneyText[];
+extern const char x1_entryFirstInitTpEpSpText[];
+extern const char x1_entryFirstInitGrpItemText[];
+extern int x1_entryPhase90(void);
 
 /*
  * The monster-gain record monsGainPtrGet returns (battle_init.c keeps its
@@ -808,43 +808,43 @@ typedef struct EntryMonsGain {
     int item[8]; /* +0x34 */
     int num;     /* +0x54 */
 } EntryMonsGain;
-extern EntryMonsGain *monsGainPtrGet(void);
+extern EntryMonsGain *x1_monsGainPtrGet(void);
 
 /*
  * Prints the battle's gain totals and each monster's group and item, then
  * advances to entryPhase90.
  */
-int entryPhase80(void) {
+int x1_entryPhase80(void) {
     int i;
     EntryMonsGain *gain;
 
     i = 0;
-    gain = monsGainPtrGet();
-    printf(entryFirstInitExpMoneyText, gain->exp, gain->money);
-    printf(entryFirstInitTpEpSpText, gain->tp, gain->ep, gain->sp);
+    gain = x1_monsGainPtrGet();
+    printf(x1_entryFirstInitExpMoneyText, gain->exp, gain->money);
+    printf(x1_entryFirstInitTpEpSpText, gain->tp, gain->ep, gain->sp);
     for (; i < gain->num; i++) {
-        printf(entryFirstInitGrpItemText, i, gain->grp[i], gain->item[i]);
+        printf(x1_entryFirstInitGrpItemText, i, gain->grp[i], gain->item[i]);
     }
-    battleSeq = entryPhase90;
+    battleSeq = x1_entryPhase90;
     return 1;
 }
 
-extern int resultProc(void);
+extern int x1_resultProc(void);
 
-int entryPhase90(void) {
-    if (resultProc() == 0) {
-        battleSeq = entryPhase100;
+int x1_entryPhase90(void) {
+    if (x1_resultProc() == 0) {
+        battleSeq = x1_entryPhase100;
     }
     return 1;
 }
 
-extern void calcDeadReset(void);
-extern void dataLeaderReload(void);
+extern void x1_calcDeadReset(void);
+extern void x1_dataLeaderReload(void);
 
-int entryPhase100(void) {
-    calcDeadReset();
-    dataLeaderReload();
-    sndMuStop();
+int x1_entryPhase100(void) {
+    x1_calcDeadReset();
+    x1_dataLeaderReload();
+    x1_sndMuStop();
     return 0;
 }
 
@@ -859,101 +859,101 @@ typedef struct EncounterEffectRequest {
     unsigned char unmodeled_16[0x24 - 0x16];
 } EncounterEffectRequest;
 
-extern void sefCreateEffect(EncounterEffectRequest *params);
+extern void x1_sefCreateEffect(EncounterEffectRequest *params);
 
 /* Creates one encounter effect for each set bit of cfEncount. */
-void encountEffDisp(void) {
+void x1_encountEffDisp(void) {
     EncounterEffectRequest params;
 
     memset(&params, 0, sizeof(params));
-    if (cfEncountGet() & 1) {
+    if (x1_cfEncountGet() & 1) {
         params.subId = 0xA42;
-        sefCreateEffect(&params);
+        x1_sefCreateEffect(&params);
     }
-    if (cfEncountGet() & 2) {
+    if (x1_cfEncountGet() & 2) {
         params.subId = 0xA43;
-        sefCreateEffect(&params);
+        x1_sefCreateEffect(&params);
     }
-    if (cfEncountGet() & 4) {
+    if (x1_cfEncountGet() & 4) {
         params.subId = 0xA44;
-        sefCreateEffect(&params);
+        x1_sefCreateEffect(&params);
     }
 }
 
-extern int grBBIdxGet(void);
-extern void grDBIdxGet(int *dispIdx, int *unused);
-extern ObjectTask *vramCopyObjCreate(int srcAddr, int dstAddr);
+extern int x1_grBBIdxGet(void);
+extern void x1_grDBIdxGet(int *dispIdx, int *unused);
+extern ObjectTask *x1_vramCopyObjCreate(int srcAddr, int dstAddr);
 
-void cfSnap(void) {
+void x1_cfSnap(void) {
     int dispIdx;
     int unused;
 
-    grDBIdxGet(&dispIdx, &unused);
-    vramCopyObjCreate(dispIdx, grBBIdxGet());
+    x1_grDBIdxGet(&dispIdx, &unused);
+    x1_vramCopyObjCreate(dispIdx, x1_grBBIdxGet());
 }
 
-extern void MBattleExec(void);
-extern void xglStudioFlushActiveCamera(void);
-extern void mapDisp(int mapNo);
-extern void ACT_draw(void);
-extern void GameDrawShadow(void);
-extern void SeisanDisp(void);
+extern void x1_MBattleExec(void);
+extern void x1_xglStudioFlushActiveCamera(void);
+extern void x1_mapDisp(int mapNo);
+extern void x1_ACT_draw(void);
+extern void x1_GameDrawShadow(void);
+extern void x1_SeisanDisp(void);
 
 /*
  * Draws the battle for the current display mode: the battle view for mode 1, the
  * result view for mode 2, and nothing for mode 0.
  */
-int battleDisp(void) {
+int x1_battleDisp(void) {
     switch (battleDispMode) {
     case 0: break;
     case 1:
-        MBattleExec();
-        xglStudioFlushActiveCamera();
-        mapDisp(mapNoGet());
-        ACT_draw();
-        GameDrawShadow();
+        x1_MBattleExec();
+        x1_xglStudioFlushActiveCamera();
+        x1_mapDisp(x1_mapNoGet());
+        x1_ACT_draw();
+        x1_GameDrawShadow();
         break;
-    case 2: SeisanDisp(); break;
+    case 2: x1_SeisanDisp(); break;
     }
     return 1;
 }
 
-extern ObjectTask *objEntry2(void *argument, void (*callback)(ObjectTask *task));
-extern void objStdInit(ObjectTask *task);
-void vramCopyDummy(void);
-void vramCopyObj(ObjectTask *task);
+extern ObjectTask *x1_objEntry2(void *argument, void (*callback)(ObjectTask *task));
+extern void x1_objStdInit(ObjectTask *task);
+void x1_vramCopyDummy(void);
+void x1_vramCopyObj(ObjectTask *task);
 
-ObjectTask *vramCopyObjCreate(int srcAddr, int dstAddr) {
+ObjectTask *x1_vramCopyObjCreate(int srcAddr, int dstAddr) {
     ObjectTask *task;
     VramCopyObjTask *self;
 
-    task = objEntry2(vramCopyDummy, vramCopyObj);
-    objStdInit(task);
+    task = x1_objEntry2(x1_vramCopyDummy, x1_vramCopyObj);
+    x1_objStdInit(task);
     self = (VramCopyObjTask *)task;
     self->srcAddr = srcAddr;
     self->dstAddr = dstAddr;
     return task;
 }
 
-void vramCopyDummy(void) {}
+void x1_vramCopyDummy(void) {}
 
-extern int grVramCopyFBtoFB(int src, int dst);
-extern void objRemove(ObjectTask *task);
+extern int x1_grVramCopyFBtoFB(int src, int dst);
+extern void x1_objRemove(ObjectTask *task);
 
-void vramCopyObj(ObjectTask *task) {
+void x1_vramCopyObj(ObjectTask *task) {
     VramCopyObjTask *self = (VramCopyObjTask *)task;
 
-    grVramCopyFBtoFB(self->srcAddr, self->dstAddr);
-    objRemove(task);
+    x1_grVramCopyFBtoFB(self->srcAddr, self->dstAddr);
+    x1_objRemove(task);
 }
 
-void fadeInObj(ObjectTask *task);
-extern void fadeObjDraw(FadeObjTask *self);
+void x1_fadeInObj(ObjectTask *task);
+extern void x1_fadeObjDraw(FadeObjTask *self);
 
-FadeObjTask *fadeIn(int speed, int delay) {
+FadeObjTask *x1_fadeIn(int speed, int delay) {
     FadeObjTask *self;
 
-    self = (FadeObjTask *)objEntry2(fadeInObj, (void (*)(ObjectTask *))fadeObjDraw);
+    self = (FadeObjTask *)x1_objEntry2(x1_fadeInObj, (void (*)(ObjectTask *))x1_fadeObjDraw);
     self->delay = delay;
     self->speed = speed;
     self->life = 0;
@@ -961,12 +961,12 @@ FadeObjTask *fadeIn(int speed, int delay) {
     return self;
 }
 
-void fadeOutObj(FadeObjTask *self);
+void x1_fadeOutObj(FadeObjTask *self);
 
-FadeObjTask *fadeOut(int speed, int delay) {
+FadeObjTask *x1_fadeOut(int speed, int delay) {
     FadeObjTask *self;
 
-    self = (FadeObjTask *)objEntry2(fadeOutObj, (void (*)(ObjectTask *))fadeObjDraw);
+    self = (FadeObjTask *)x1_objEntry2(x1_fadeOutObj, (void (*)(ObjectTask *))x1_fadeObjDraw);
     self->delay = delay;
     self->speed = speed;
     self->life = FADE_LIFE_FULL;
@@ -974,7 +974,7 @@ FadeObjTask *fadeOut(int speed, int delay) {
     return self;
 }
 
-int fadeEndChk(void) {
+int x1_fadeEndChk(void) {
     return fadeFlag;
 }
 
@@ -982,7 +982,7 @@ int fadeEndChk(void) {
  * Counts the delay down, then raises life by speed. Once life passes FADE_LIFE_FULL,
  * sets the end flag and removes the task.
  */
-void fadeInObj(ObjectTask *task) {
+void x1_fadeInObj(ObjectTask *task) {
     FadeObjTask *self = (FadeObjTask *)task;
 
     if (self->delay != 0) {
@@ -992,7 +992,7 @@ void fadeInObj(ObjectTask *task) {
     self->life += self->speed;
     if ((unsigned int)self->life > FADE_LIFE_FULL) {
         fadeFlag = 1;
-        objRemove(task);
+        x1_objRemove(task);
     }
 }
 
@@ -1000,7 +1000,7 @@ void fadeInObj(ObjectTask *task) {
  * Counts the delay down, then lowers life by speed. At zero it draws the fade once
  * more, sets the end flag and removes the task.
  */
-void fadeOutObj(FadeObjTask *self) {
+void x1_fadeOutObj(FadeObjTask *self) {
     if (self->delay != 0) {
         self->delay--;
         return;
@@ -1011,26 +1011,26 @@ void fadeOutObj(FadeObjTask *self) {
         /* A second store of 0 to life is kept from the original, though life
          * is already 0 on this path. */
         self->life = 0;
-        fadeObjDraw(self);
+        x1_fadeObjDraw(self);
         fadeFlag = 1;
-        objRemove(&self->task);
+        x1_objRemove(&self->task);
     }
 }
 
-extern void grGpInit(GrPacket *packet);
-extern void grPacketSend(GrPacket *packet);
+extern void x1_grGpInit(GrPacket *packet);
+extern void x1_grPacketSend(GrPacket *packet);
 
 /*
  * Sends the fade quad: the GIF tags for the register writes 0x0E, 0x42 (the
  * fade's life in the high word), 0x47 and 5 (XYZ2), then two XYZ vertices
  * (0x7000,0x7200) and (0x9000,0x8E00) at depth 0xFFFFFC.
  */
-void fadeObjDraw(FadeObjTask *self) {
+void x1_fadeObjDraw(FadeObjTask *self) {
     GrPacket packet;
     int life;
 
     life = self->life;
-    grGpInit(&packet);
+    x1_grGpInit(&packet);
 
     GR_PACKET_QUAD(&packet, packet.count)->tag.register_id = SCE_GS_A_D;
     GR_PACKET_QUAD(&packet, packet.count++)->tag.control = 0x1000000000008002ULL;
@@ -1051,25 +1051,25 @@ void fadeObjDraw(FadeObjTask *self) {
     GR_PACKET_QUAD(&packet, packet.count)->xyz.z = 0xFFFFFC;
     GR_PACKET_QUAD(&packet, packet.count++)->xyz.flags = 0;
 
-    grPacketSend(&packet);
+    x1_grPacketSend(&packet);
 }
 
-extern void GS_REG_SET(void *packet, long long register_id, long long control);
-extern int grFBAdrGet(int index);
+extern void x1_GS_REG_SET(void *packet, long long register_id, long long control);
+extern int x1_grFBAdrGet(int index);
 
 /*
  * encEffObjDraw passes arg->env as a second argument; encEnvMake never reads
  * it (the original callee ignores $5).
  */
-void encEnvMake(void *packet, int env) {
-    int tbp0 = (grFBAdrGet(grBBIdxGet()) << 5) & 0xFFFF;
+void x1_encEnvMake(void *packet, int env) {
+    int tbp0 = (x1_grFBAdrGet(x1_grBBIdxGet()) << 5) & 0xFFFF;
 
-    GS_REG_SET(packet, SCE_GS_A_D, 0x1000000000008005LL);
-    GS_REG_SET(packet, SCE_GS_TEXFLUSH, 1);
-    GS_REG_SET(packet, SCE_GS_TEX0_1, tbp0 | 0x2000000664020000LL);
-    GS_REG_SET(packet, SCE_GS_ALPHA_1, 0);
-    GS_REG_SET(packet, SCE_GS_TEST_1, 0x30000);
-    GS_REG_SET(packet, SCE_GS_TEX1_1, 0x60);
+    x1_GS_REG_SET(packet, SCE_GS_A_D, 0x1000000000008005LL);
+    x1_GS_REG_SET(packet, SCE_GS_TEXFLUSH, 1);
+    x1_GS_REG_SET(packet, SCE_GS_TEX0_1, tbp0 | 0x2000000664020000LL);
+    x1_GS_REG_SET(packet, SCE_GS_ALPHA_1, 0);
+    x1_GS_REG_SET(packet, SCE_GS_TEST_1, 0x30000);
+    x1_GS_REG_SET(packet, SCE_GS_TEX1_1, 0x60);
 }
 
 /* Encounter effect objects: one 0xC0-byte record per cell, at this address. */
@@ -1121,18 +1121,18 @@ typedef struct EncEffDrawArg {
     int env;  /* +0x1C */
     int size; /* +0x20 */
 } EncEffDrawArg;
-void encEffObjDraw(EncEffDrawArg *arg);
+void x1_encEffObjDraw(EncEffDrawArg *arg);
 
 static int encObjCnt;
-extern void encEffVramCopy(int size);
-extern void encEffAppend(void);
-extern void grOpenFT4(GrPacket *packet);
-extern void grPutFT4(GrPacket *packet, void *prim, int flag);
-extern void grCloseFT4(void);
-extern XglPacket *xglPacketGetCurrent(void);
+extern void x1_encEffVramCopy(int size);
+extern void x1_encEffAppend(void);
+extern void x1_grOpenFT4(GrPacket *packet);
+extern void x1_grPutFT4(GrPacket *packet, void *prim, int flag);
+extern void x1_grCloseFT4(void);
+extern XglPacket *x1_xglPacketGetCurrent(void);
 extern void sceVif1PkAddDirectDataN(XglPacket *packet, const void *data, int count);
 extern void sceVif1PkTerminate(XglPacket *packet);
-extern void encEnvMake(void *packet, int env);
+extern void x1_encEnvMake(void *packet, int env);
 
 /* One lattice point of the encounter grid: its position, a unit w, and the
  * distance class n that selects the corner index of each object. */
@@ -1148,13 +1148,13 @@ typedef struct EncGridPt {
 #define ENC_EFF_GRID_BASE ((void *)0x01D9E000)
 
 static EncEffPrim ft4Base;
-extern const char entryFirstInitFreeTopEndText[];
+extern const char x1_entryFirstInitFreeTopEndText[];
 static float theta;
 static float thetaInc;
-extern void encEffObj(ObjectTask *task);
+extern void x1_encEffObj(ObjectTask *task);
 
-void effCalcMatrix(ObjectTask *task, Matrix4 matrix, int index);
-extern void xglVectorMulMat(Vector4 *destination, Matrix4 matrix, const Vector4 *vector);
+void x1_effCalcMatrix(ObjectTask *task, Matrix4 matrix, int index);
+extern void x1_xglVectorMulMat(Vector4 *destination, Matrix4 matrix, const Vector4 *vector);
 
 /*
  * This TU's own view of the shared transform helpers (src/ov01/gr_gp_init.c
@@ -1163,9 +1163,9 @@ extern void xglVectorMulMat(Vector4 *destination, Matrix4 matrix, const Vector4 
  * shared Vector4/Matrix4 (include/shared.h) already match those layouts, so
  * no pointer cast is needed at any call site.
  */
-extern void xglMatrixUnit(Matrix4 matrix);
-extern void xglMatrixTrans(Matrix4 destination, Matrix4 source, Vector4 *translation);
-extern void xglMatrixScale(Matrix4 destination, Matrix4 source, Vector4 *scale);
+extern void x1_xglMatrixUnit(Matrix4 matrix);
+extern void x1_xglMatrixTrans(Matrix4 destination, Matrix4 source, Vector4 *translation);
+extern void x1_xglMatrixScale(Matrix4 destination, Matrix4 source, Vector4 *scale);
 /*
  * grRotMatrix only reads angles->x/y/z (Y/X/Z Euler angles). The stack slot this
  * call site builds also carries a fourth word: the original stores 1.0f at
@@ -1173,7 +1173,7 @@ extern void xglMatrixScale(Matrix4 destination, Matrix4 source, Vector4 *scale);
  * argument therefore stays a full Vector4 to keep that store, even though
  * grRotMatrix never reads angles->w.
  */
-extern void grRotMatrix(Matrix4 destination, Matrix4 source, Vector4 *angles);
+extern void x1_grRotMatrix(Matrix4 destination, Matrix4 source, Vector4 *angles);
 
 /* Declared again here: the original keeps theta's definition at this position. */
 static float theta;
@@ -1183,7 +1183,7 @@ static float theta;
  * one effect object per grid cell with its corner indices and colour. Queues the
  * effect task at the end.
  */
-void encEffObjInit(void) {
+void x1_encEffObjInit(void) {
     EncGridPt(*grid)[ENC_GRID_POINTS];
     EncEffObj *obj;
     EncGridPt *g;
@@ -1307,8 +1307,8 @@ void encEffObjInit(void) {
         }
     }
 
-    printf(entryFirstInitFreeTopEndText, ENC_EFF_GRID_BASE, obj);
-    task = (FadeObjTask *)objEntry2(encEffObj, (void (*)(ObjectTask *))encEffObjDraw);
+    printf(x1_entryFirstInitFreeTopEndText, ENC_EFF_GRID_BASE, obj);
+    task = (FadeObjTask *)x1_objEntry2(x1_encEffObj, (void (*)(ObjectTask *))x1_encEffObjDraw);
     task->life = FADE_LIFE_FULL;
     task->speed = 8;
     task->delay = 0;
@@ -1319,7 +1319,7 @@ void encEffObjInit(void) {
  * shrinks (then the task waits out its delay and removes itself), and whether the
  * colours fade up or down. Each object's corners are projected to the screen.
  */
-void encEffObj(ObjectTask *task) {
+void x1_encEffObj(ObjectTask *task) {
     FadeObjTask *self = (FadeObjTask *)task;
     float mats[ENC_GRID_POINTS][4][4];
     Vector4 transformed;
@@ -1350,7 +1350,7 @@ void encEffObj(ObjectTask *task) {
         break;
     default:
         if (--self->delay == 0) {
-            objRemove(task);
+            x1_objRemove(task);
             return;
         }
         break;
@@ -1361,7 +1361,7 @@ void encEffObj(ObjectTask *task) {
     }
     /* Transform matrix of each grid point for this frame. */
     for (i = 0; i < ENC_GRID_POINTS; i++) {
-        effCalcMatrix(task, mats[i], i);
+        x1_effCalcMatrix(task, mats[i], i);
     }
     /* Project each object's corners to the screen and fade its colour. */
     for (objIndex = 0; objIndex < encObjCnt; objIndex++, obj++) {
@@ -1369,7 +1369,7 @@ void encEffObj(ObjectTask *task) {
         objVec = obj->v;
         idxp = obj->idx;
         for (i = 3; i >= 0; i--) {
-            xglVectorMulMat(&transformed, mats[*idxp++], objVec++);
+            x1_xglVectorMulMat(&transformed, mats[*idxp++], objVec++);
             cornerZ[-2] = (int)(cx + transformed.x);
             cornerZ[-1] = (int)(cy + transformed.y);
             cornerZ[0] = 16777213.0f;
@@ -1403,12 +1403,12 @@ void encEffObj(ObjectTask *task) {
 }
 
 /* Builds the transform of grid point index: a Z rotation of theta * index / 8. */
-void effCalcMatrix(ObjectTask *task, Matrix4 matrix, int index) {
+void x1_effCalcMatrix(ObjectTask *task, Matrix4 matrix, int index) {
     Vector4 rotation;
     Vector4 translation;
     Vector4 scale;
 
-    xglMatrixUnit(matrix);
+    x1_xglMatrixUnit(matrix);
 
     translation.x = 0.0f;
     translation.y = 0.0f;
@@ -1425,9 +1425,9 @@ void effCalcMatrix(ObjectTask *task, Matrix4 matrix, int index) {
     scale.z = 1.0f;
     scale.w = 1.0f;
 
-    xglMatrixTrans(matrix, matrix, &translation);
-    grRotMatrix(matrix, matrix, &rotation);
-    xglMatrixScale(matrix, matrix, &scale);
+    x1_xglMatrixTrans(matrix, matrix, &translation);
+    x1_grRotMatrix(matrix, matrix, &rotation);
+    x1_xglMatrixScale(matrix, matrix, &scale);
 }
 
 /*
@@ -1435,7 +1435,7 @@ void effCalcMatrix(ObjectTask *task, Matrix4 matrix, int index) {
  * into a GIF packet, flushed every 50 objects, then the grid's VRAM copy and
  * the packet's append run when the effect is fading.
  */
-void encEffObjDraw(EncEffDrawArg *arg) {
+void x1_encEffObjDraw(EncEffDrawArg *arg) {
     GrPacket packet;
     XglPacket *pk;
     EncEffObj *obj;
@@ -1443,19 +1443,19 @@ void encEffObjDraw(EncEffDrawArg *arg) {
 
     obj = (EncEffObj *)ENC_EFF_OBJ_BASE;
     if (encEffCmd != 0) {
-        encEffVramCopy(arg->size);
+        x1_encEffVramCopy(arg->size);
     }
-    pk = xglPacketGetCurrent();
-    grGpInit(&packet);
+    pk = x1_xglPacketGetCurrent();
+    x1_grGpInit(&packet);
     sceVif1PkCnt(pk, 0);
     sceVif1PkAddCode(pk, 0x11000000);
     sceVif1PkOpenDirectHLCode(pk, 0);
-    encEnvMake(&packet, arg->env);
+    x1_encEnvMake(&packet, arg->env);
     for (i = 0; i < encObjCnt; i++, obj++) {
         if (obj->active == 1) {
-            grOpenFT4(&packet);
-            grPutFT4(&packet, &obj->prim, 0);
-            grCloseFT4();
+            x1_grOpenFT4(&packet);
+            x1_grPutFT4(&packet, &obj->prim, 0);
+            x1_grCloseFT4();
             if (i % 50 == 0) {
                 sceVif1PkAddDirectDataN(pk, packet.data, packet.count);
                 packet.count = 0;
@@ -1465,7 +1465,7 @@ void encEffObjDraw(EncEffDrawArg *arg) {
     sceVif1PkAddDirectDataN(pk, packet.data, packet.count);
     sceVif1PkCloseDirectHLCode(pk);
     sceVif1PkTerminate(pk);
-    encEffAppend();
+    x1_encEffAppend();
 }
 
 /*
@@ -1475,7 +1475,7 @@ void encEffObjDraw(EncEffDrawArg *arg) {
  * gp keeps the packet pointer live for every data and count access, as in the
  * original. depth is the Z of all four vertices.
  */
-void encEffAppend(void) {
+void x1_encEffAppend(void) {
     GrPacket packet;
     GrPacket *gp;
     int drawingIndex;
@@ -1487,16 +1487,16 @@ void encEffAppend(void) {
     int dy;
     int i;
 
-    grDBIdxGet(&drawingIndex, &currentIndex);
-    tbp0 = (grFBAdrGet(drawingIndex) << 5) & 0xFFFF;
+    x1_grDBIdxGet(&drawingIndex, &currentIndex);
+    tbp0 = (x1_grFBAdrGet(drawingIndex) << 5) & 0xFFFF;
     gp = &packet;
-    grGpInit(&packet);
-    GS_REG_SET(&packet, 0xE, 0x1000000000008005LL);
-    GS_REG_SET(&packet, SCE_GS_TEXFLUSH, 1);
-    GS_REG_SET(&packet, SCE_GS_TEX0_1, tbp0 | 0x2000000664020000LL);
-    GS_REG_SET(&packet, SCE_GS_ALPHA_1, 0x44);
-    GS_REG_SET(&packet, SCE_GS_TEST_1, 0x30000);
-    GS_REG_SET(&packet, SCE_GS_TEX1_1, 0);
+    x1_grGpInit(&packet);
+    x1_GS_REG_SET(&packet, 0xE, 0x1000000000008005LL);
+    x1_GS_REG_SET(&packet, SCE_GS_TEXFLUSH, 1);
+    x1_GS_REG_SET(&packet, SCE_GS_TEX0_1, tbp0 | 0x2000000664020000LL);
+    x1_GS_REG_SET(&packet, SCE_GS_ALPHA_1, 0x44);
+    x1_GS_REG_SET(&packet, SCE_GS_TEST_1, 0x30000);
+    x1_GS_REG_SET(&packet, SCE_GS_TEX1_1, 0);
 
     for (i = 0; i < 2; i++) {
         if (i == 0) {
@@ -1532,7 +1532,7 @@ void encEffAppend(void) {
         GR_PACKET_QUAD(gp, *count)->xyz.z = depth;
         GR_PACKET_QUAD(gp, (*count)++)->xyz.flags = 0;
     }
-    grPacketSend(gp);
+    x1_grPacketSend(gp);
 }
 
 /* The two frame-buffer base halfwords (indexed by the display and the back
@@ -1554,10 +1554,10 @@ typedef struct EncVramCopyParams {
     unsigned short height;        /* +0x12 */
 } EncVramCopyParams;
 
-extern const EncFrameBaseTable encFrameBaseTable;
-extern const EncVramCopyParams encVramCopyParams;
-extern void grVramCopy(EncVramCopyParams *params);
-extern void grGsRegSet(GrPacket *packet, unsigned long long register_id, unsigned long long value);
+extern const EncFrameBaseTable x1_encFrameBaseTable;
+extern const EncVramCopyParams x1_encVramCopyParams;
+extern void x1_grVramCopy(EncVramCopyParams *params);
+extern void x1_grGsRegSet(GrPacket *packet, unsigned long long register_id, unsigned long long value);
 
 /*
  * Copies the centred size x size window (clamped to 0x200 x 0x1C0) from the
@@ -1565,18 +1565,18 @@ extern void grGsRegSet(GrPacket *packet, unsigned long long register_id, unsigne
  * (0x3F = 1). The table copies are whole-struct reads of the TU's constant
  * template, so their unnamed halves come along unchanged.
  */
-void encEffVramCopy(int size) {
+void x1_encEffVramCopy(int size) {
     GrPacket packet;
-    EncFrameBaseTable bases = encFrameBaseTable;
-    EncVramCopyParams params = encVramCopyParams;
+    EncFrameBaseTable bases = x1_encFrameBaseTable;
+    EncVramCopyParams params = x1_encVramCopyParams;
     int dispIdx;
     int unused;
     int bb;
     int w;
     int h;
 
-    grDBIdxGet(&dispIdx, &unused);
-    bb = grBBIdxGet();
+    x1_grDBIdxGet(&dispIdx, &unused);
+    bb = x1_grBBIdxGet();
     w = size;
     if (size > ENC_SCREEN_WIDTH) {
         w = ENC_SCREEN_WIDTH;
@@ -1593,10 +1593,10 @@ void encEffVramCopy(int size) {
     params.source_y = ENC_SCREEN_CENTER_Y - h / 2;
     params.width = w;
     params.height = h;
-    grVramCopy(&params);
-    grGpInit(&packet);
-    grGsRegSet(&packet, SCE_GS_TEXFLUSH, 1);
-    grPacketSend(&packet);
+    x1_grVramCopy(&params);
+    x1_grGpInit(&packet);
+    x1_grGsRegSet(&packet, SCE_GS_TEXFLUSH, 1);
+    x1_grPacketSend(&packet);
 }
 
 static int pauseFlag = 0;
@@ -1610,23 +1610,23 @@ static EncEffPrim ft4Base = {.vtx = {{.x = 0.0f, .y = 0.0f, .z = 0.0f, .pad = 10
                              .v = {0.0f, 0.0f, 7.0f, 7.0f},
                              .unmodeled_64 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}};
 
-const char entryFirstInitBattleStartText[24] = "** Battle Start! **\n";
+const char x1_entryFirstInitBattleStartText[24] = "** Battle Start! **\n";
 
-const char entryFirstInitPAUSEText[16] = "\013\r\000PAUSE";
+const char x1_entryFirstInitPAUSEText[16] = "\013\r\000PAUSE";
 
-const char entryFirstInitBattleEndText[24] = "** Battle End! **\n";
+const char x1_entryFirstInitBattleEndText[24] = "** Battle End! **\n";
 
-const char entryFirstInitExpMoneyText[24] = "** Exp = %d Money = %d\n";
+const char x1_entryFirstInitExpMoneyText[24] = "** Exp = %d Money = %d\n";
 
-const char entryFirstInitTpEpSpText[32] = "** Tp = %d Ep = %d Sp = %d\n";
+const char x1_entryFirstInitTpEpSpText[32] = "** Tp = %d Ep = %d Sp = %d\n";
 
-const char entryFirstInitGrpItemText[24] = "** %d: grp=%d item=%d\n";
+const char x1_entryFirstInitGrpItemText[24] = "** %d: grp=%d item=%d\n";
 
-const char entryFirstInitFreeTopEndText[24] = "** free top=%X end=%X\n";
+const char x1_entryFirstInitFreeTopEndText[24] = "** free top=%X end=%X\n";
 
-const EncFrameBaseTable encFrameBaseTable = {{0xe00, 0x1c00, 0x2a00}};
+const EncFrameBaseTable x1_encFrameBaseTable = {{0xe00, 0x1c00, 0x2a00}};
 
-const EncVramCopyParams encVramCopyParams = {0, 0x8, 0, 0x8, 0, 0, 0, 0, 0x200, 0x1c0};
+const EncVramCopyParams x1_encVramCopyParams = {0, 0x8, 0, 0x8, 0, 0, 0, 0, 0x200, 0x1c0};
 
 static unsigned char battleSeqWk[32];
 

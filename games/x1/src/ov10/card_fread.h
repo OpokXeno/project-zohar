@@ -469,12 +469,12 @@
  * XglQuadword with a mode(TI) attribute that the ordinary-C header check
  * refuses, so the prototypes below repeat the canonical ones.
  */
-extern void xglMatrixUnit(float matrix[4][4]);
-void xglMatrixScale(Matrix4 destination, Matrix4 source, const float scale[4]);
-void xglMatrixRotY(Matrix4 destination, Matrix4 source, float angle);
-void xglMatrixRotZ(Matrix4 destination, Matrix4 source, float angle);
-void xglMatrixRotX(Matrix4 destination, Matrix4 source, float angle);
-extern float xglSin(float angle);
+extern void x1_xglMatrixUnit(float matrix[4][4]);
+void x1_xglMatrixScale(Matrix4 destination, Matrix4 source, const float scale[4]);
+void x1_xglMatrixRotY(Matrix4 destination, Matrix4 source, float angle);
+void x1_xglMatrixRotZ(Matrix4 destination, Matrix4 source, float angle);
+void x1_xglMatrixRotX(Matrix4 destination, Matrix4 source, float angle);
+extern float x1_xglSin(float angle);
 
 /*
  * Window edge corners {x, y, z} of the card hand (asm 0x00A43628, 0x18 bytes in the
@@ -495,7 +495,7 @@ static float CardPowPos10[3];   /* 0x00A43490: power, tens digit */
 static float CardStnbyPos[3];   /* 0x00A434A0: reserve cost digit */
 static float CardAttriPos[3];   /* 0x00A434B0: attribute icon */
 static float CardAttakPos[3];   /* 0x00A434C0: attack type icon */
-extern float CardCondPos[4][3]; /* 0x00A434D0: requirement icons */
+extern float x1_CardCondPos[4][3]; /* 0x00A434D0: requirement icons */
 /* Last card CardDispLight drew (0x00A43500, initial value 0xFFFF). */
 static int oldno_0;
 
@@ -506,7 +506,7 @@ static float DisposeHP10pos[][2];
 static float DisposeHP01pos[][3];
 
 /* The ten 16-byte deck names the deck list prints (0x00A43508, 0xA0 bytes). */
-extern char DeckListStr[10][16];
+extern char x1_DeckListStr[10][16];
 
 /*
  * Window strings of the original rodata, defined at the end of card_fread.c. Most are printed by
@@ -515,27 +515,27 @@ extern char DeckListStr[10][16];
  * at +3, "\x19\x03Deck" and "\x19\x03Junk" from +2) that a plain literal followed by zero
  * padding does not reproduce.
  */
-extern const char cardDeckHeaderFontCode[];   /* "\x0b\x19" (a 0x0D follows the NUL): CardDeckDisp header */
-extern const char cardRowPrefixFontCode[];    /* "\x19\x03": row prefix printed at the origin */
-extern const char cardCopyCountFontCode[];    /* "\x0c@@": marker before the copy count */
-extern const char cardCopyCountFormat[];      /* "%d": copy count format */
-extern const char cardSelectedRowFontCode[];  /* "\x0c\x80": cursor marker of the selected row */
-extern const char cardOtherRowFontCode[];     /* "\x0b\r": marker of the other rows */
-extern const char cardWindowFooterFontCode[]; /* "\x0b\x19": window footer */
-extern const char cardWindowHeaderFontCode[]; /* "\x19\x03\r": window header */
-extern const char cardJunkCaption[]; /* "\r" then, after the NUL, "\x19\x03Junk": caption printed by CGCPJunkDispSub */
-extern const char cardTextLineFontCode[]; /* "\x0b\r": font escape pair printed before each CardDispTxtSub line */
-extern const char cardDeckCaption[]; /* "\r" then, after the NUL, "\x19\x03Deck": caption printed by CGCPYamaDispSub */
-extern const char cardEnemyListHeaderFontCode[]; /* enemy list window header (CardEnemyListDisp) */
-extern const char cardUnownedRowText[];          /* placeholder of an unowned list row (CardListDisp) */
+extern const char x1_cardDeckHeaderFontCode[];   /* "\x0b\x19" (a 0x0D follows the NUL): CardDeckDisp header */
+extern const char x1_cardRowPrefixFontCode[];    /* "\x19\x03": row prefix printed at the origin */
+extern const char x1_cardCopyCountFontCode[];    /* "\x0c@@": marker before the copy count */
+extern const char x1_cardCopyCountFormat[];      /* "%d": copy count format */
+extern const char x1_cardSelectedRowFontCode[];  /* "\x0c\x80": cursor marker of the selected row */
+extern const char x1_cardOtherRowFontCode[];     /* "\x0b\r": marker of the other rows */
+extern const char x1_cardWindowFooterFontCode[]; /* "\x0b\x19": window footer */
+extern const char x1_cardWindowHeaderFontCode[]; /* "\x19\x03\r": window header */
+extern const char x1_cardJunkCaption[]; /* "\r" then, after the NUL, "\x19\x03Junk": caption printed by CGCPJunkDispSub */
+extern const char x1_cardTextLineFontCode[]; /* "\x0b\r": font escape pair printed before each CardDispTxtSub line */
+extern const char x1_cardDeckCaption[]; /* "\r" then, after the NUL, "\x19\x03Deck": caption printed by CGCPYamaDispSub */
+extern const char x1_cardEnemyListHeaderFontCode[]; /* enemy list window header (CardEnemyListDisp) */
+extern const char x1_cardUnownedRowText[];          /* placeholder of an unowned list row (CardListDisp) */
 
 /* Forward declaration: defined further down, in the original function order of this TU. */
-int CDTSGetStrLen(unsigned char *text);
+int x1_CDTSGetStrLen(unsigned char *text);
 
 /* Declared here: defined after CardPlayCntFld in card_fread.c. */
-static float *CursorTbl[16];
+static float *x1_CursorTbl[16];
 
 /* Info plate position of each battle slot (0x00A435A8, 0x20 bytes, x and y). */
-extern float CPSInfoPos[][2];
+extern float x1_CPSInfoPos[][2];
 
 #endif /* SRC_OV10_CARD_FREAD_H */

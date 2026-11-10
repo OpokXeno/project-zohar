@@ -4,6 +4,6 @@
 #include "shared.h"
 
 /* Functions and data used by other translation units. */
-extern int DebugMenuResourceSizeAdd;
+extern int x1_DebugMenuResourceSizeAdd;
 
 #endif /* INCLUDE_MAIN_GAME_DEBUG_MENU_H */

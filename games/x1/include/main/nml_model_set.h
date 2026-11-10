@@ -404,58 +404,58 @@ union LayoutStore {
 
 typedef union LayoutStore LayoutStore;
 
-void nmlModelDirectSend(int mode, const void *data, int count);
-void nmlModelSetSortOffset(float offset);
-void nmlModelSetGlobalPointLightCol(int index, const Vector4 *color);
-void nmlModelSetGlobalPointLightPos(unsigned int index, const Vector4 *position);
-void nmlModelSetSpecularOff(int disableSpecular);
-void nmlModelSetRenderStatus(int status);
-void nmlModelSetClip(int clip);
-int nmlModelSetGlobalFogReset(void);
-void nmlModelSetFogCancel(void);
-void nmlModelSetMapLastEntry(void *map, int blockId);
-void nmlModelFlush(void);
+void x1_nmlModelDirectSend(int mode, const void *data, int count);
+void x1_nmlModelSetSortOffset(float offset);
+void x1_nmlModelSetGlobalPointLightCol(int index, const Vector4 *color);
+void x1_nmlModelSetGlobalPointLightPos(unsigned int index, const Vector4 *position);
+void x1_nmlModelSetSpecularOff(int disableSpecular);
+void x1_nmlModelSetRenderStatus(int status);
+void x1_nmlModelSetClip(int clip);
+int x1_nmlModelSetGlobalFogReset(void);
+void x1_nmlModelSetFogCancel(void);
+void x1_nmlModelSetMapLastEntry(void *map, int blockId);
+void x1_nmlModelFlush(void);
 
 /* Functions and data used by other translation units. */
-void nmlModelSetZwrite(int enabled);
-void nmlModelSetStencil(int enabled);
-void nmlModelSetToumei(int enabled);
-void nmlModelSetAlpha(u64 alpha);
-void nmlModelSetTransparency(float transparency);
-void nmlModelSetLight(Matrix4 *colorMatrix, Matrix4 *normalMatrix);
-void nmlModelClear(void);
-void nmlModelSetWindow(u32 window);
-int nmlModelSetRenderLevel(int level);
-void nmlModelSetTexture(const char *texture);
-void nmlModelSetPlace(Matrix4 *place);
-void nmlModelSetFogCol(const Vector4 *color);
-void nmlModelSetFogDist(float fogNear, float fogFar, float fogMin, float fogMax);
-void nmlModelSetMapClip(int enabled);
-void nmlModelUseSubWindow(unsigned int index, int enabled);
-void nmlModelGetGblPosition(Vector4 *position);
-void nmlModelSetMapShadowParts(int partId);
-void nmlModelSetTexMap(int mode, int size, float weight);
+void x1_nmlModelSetZwrite(int enabled);
+void x1_nmlModelSetStencil(int enabled);
+void x1_nmlModelSetToumei(int enabled);
+void x1_nmlModelSetAlpha(u64 alpha);
+void x1_nmlModelSetTransparency(float transparency);
+void x1_nmlModelSetLight(Matrix4 *colorMatrix, Matrix4 *normalMatrix);
+void x1_nmlModelClear(void);
+void x1_nmlModelSetWindow(u32 window);
+int x1_nmlModelSetRenderLevel(int level);
+void x1_nmlModelSetTexture(const char *texture);
+void x1_nmlModelSetPlace(Matrix4 *place);
+void x1_nmlModelSetFogCol(const Vector4 *color);
+void x1_nmlModelSetFogDist(float fogNear, float fogFar, float fogMin, float fogMax);
+void x1_nmlModelSetMapClip(int enabled);
+void x1_nmlModelUseSubWindow(unsigned int index, int enabled);
+void x1_nmlModelGetGblPosition(Vector4 *position);
+void x1_nmlModelSetMapShadowParts(int partId);
+void x1_nmlModelSetTexMap(int mode, int size, float weight);
 /* Marks model fades for processing during the next render pass. */
-void nmlModelSetFadeDoit(void);
+void x1_nmlModelSetFadeDoit(void);
 /*
  * nmlModelSetFadeInCancel/nmlModelSetFadeOutCancel/nmlModelSetBackBuffer
  * (below, this TU) and nmlModelSetBackBufferToBattle (still INCLUDE_ASM)
  * are used before their definitions; declare them so these calls do not
  * see an implicit declaration.
  */
-void nmlModelSetFadeInCancel(int frames);
-void nmlModelSetEffectWrite(int enabled);
-void nmlModelConstruct(void);
-void nmlModelSetGlobalFogDist(float fogNear, float fogFar, float fogMin, float fogMax);
-void nmlModelDirectSendXtx(int modelId, void *data);
-void nmlModelSetGlobalPointLightReset(void);
-void nmlModelSetFadeOutCancel(int frames);
-void nmlModelSetMapLastInit(void);
-void nmlModelSetFilter(int filter, float start, float end);
-void nmlModelSetReflTransparency(float transparency);
-void nmlModelSetBackBuffer(int modelId, int duration, int ownerIndex, int value);
-void nmlModelSetBackBufferToBattle(int ownerIndex);
-void nmlModelFlushClear(void);
-void nmlModelSetFadeIn(int duration, int mode);
+void x1_nmlModelSetFadeInCancel(int frames);
+void x1_nmlModelSetEffectWrite(int enabled);
+void x1_nmlModelConstruct(void);
+void x1_nmlModelSetGlobalFogDist(float fogNear, float fogFar, float fogMin, float fogMax);
+void x1_nmlModelDirectSendXtx(int modelId, void *data);
+void x1_nmlModelSetGlobalPointLightReset(void);
+void x1_nmlModelSetFadeOutCancel(int frames);
+void x1_nmlModelSetMapLastInit(void);
+void x1_nmlModelSetFilter(int filter, float x1_start, float end);
+void x1_nmlModelSetReflTransparency(float transparency);
+void x1_nmlModelSetBackBuffer(int modelId, int duration, int ownerIndex, int value);
+void x1_nmlModelSetBackBufferToBattle(int ownerIndex);
+void x1_nmlModelFlushClear(void);
+void x1_nmlModelSetFadeIn(int duration, int mode);
 
 #endif /* INCLUDE_MAIN_NML_MODEL_SET_H */

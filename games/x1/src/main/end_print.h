@@ -17,7 +17,7 @@
  * pPrintFuncTop is the append cursor the producers write through.
  */
 typedef struct PrintFuncEntry {
-    void (*func)(FontDrawCursor *cursor, int param);
+    void (*func)(FontDrawCursor *x1_cursor, int param);
     int param;
 } PrintFuncEntry;
 

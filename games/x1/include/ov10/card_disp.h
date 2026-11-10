@@ -89,8 +89,8 @@ enum CardHelpPage {
 #define CARD_MODEL_RENDER_LEVEL 2
 
 /* Functions and data used by other translation units. */
-extern void CardHelpFileLoad(void);
-extern void CardHelpProc(CardGameWork *work);
-extern void CardHelpPageInit(CardGameWork *work);
+extern void x1_CardHelpFileLoad(void);
+extern void x1_CardHelpProc(CardGameWork *work);
+extern void x1_CardHelpPageInit(CardGameWork *work);
 
 #endif /* INCLUDE_OV10_CARD_DISP_H */

@@ -11,7 +11,7 @@ typedef struct BP00Trail {
 
 typedef struct BP00Work {
     unsigned char unmodeled_00[8];
-    Actor *actor;
+    Actor *x1_actor;
     unsigned int actorPart;
     Vector4 creationOffset;
     unsigned char unmodeled_20[4];

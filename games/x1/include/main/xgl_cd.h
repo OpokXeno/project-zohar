@@ -94,13 +94,13 @@ typedef struct CdFilePosition {
  * each month; the leap day of the current year counts from March onwards,
  * and ((year - 1997) >> 2) counts the leap days of the whole years before it.
  */
-unsigned int xglClockDayTime2UInt(XglClock *clock_time);
+unsigned int x1_xglClockDayTime2UInt(XglClock *clock_time);
 
-extern int xglCdReadFile(const char *name, void *buffer, int mode, int flags);
-void xglClockRead(XglClock *clock);
-extern int xglCdGetFileSize(const char *name);
+extern int x1_xglCdReadFile(const char *name, void *buffer, int mode, int flags);
+void x1_xglClockRead(XglClock *clock);
+extern int x1_xglCdGetFileSize(const char *name);
 
-extern int xglCdReadFilePart(const char *name, void *buffer, int mode, CdCompletionCallback *callback, int offset,
+extern int x1_xglCdReadFilePart(const char *name, void *buffer, int mode, CdCompletionCallback *callback, int offset,
                              int length);
 
 /* Events passed to a completion callback (int event, int value). */
@@ -113,17 +113,17 @@ extern int xglCdReadFilePart(const char *name, void *buffer, int mode, CdComplet
 #define CD_EVENT_READ_ERROR (-2)
 
 /* Functions and data used by other translation units. */
-void xglCdPowerOffCB(void);
-void xglCdInitial(void);
-int xglCdSync(void);
-void xglCdReset(void);
-void xglCdArcCheck(void);
-void xglClockUInt2DayTime(XglClock *clock_time, unsigned int elapsed);
-int xglCdStreamClose(CdStreamParam *stream);
-void xglCdStreamParamInit(CdStreamParam *param);
-void xglCdStreamReadRingCore(CdStreamParam *stream);
-int xglCdStreamReadRing(CdStreamParam *stream, int bytes);
-int xglCdStreamOpen(CdStreamParam *stream, const char *path);
-int xglCdStreamRewind(CdStreamParam *stream);
+void x1_xglCdPowerOffCB(void);
+void x1_xglCdInitial(void);
+int x1_xglCdSync(void);
+void x1_xglCdReset(void);
+void x1_xglCdArcCheck(void);
+void x1_xglClockUInt2DayTime(XglClock *clock_time, unsigned int elapsed);
+int x1_xglCdStreamClose(CdStreamParam *stream);
+void x1_xglCdStreamParamInit(CdStreamParam *param);
+void x1_xglCdStreamReadRingCore(CdStreamParam *stream);
+int x1_xglCdStreamReadRing(CdStreamParam *stream, int bytes);
+int x1_xglCdStreamOpen(CdStreamParam *stream, const char *path);
+int x1_xglCdStreamRewind(CdStreamParam *stream);
 
 #endif /* INCLUDE_MAIN_XGL_CD_H */

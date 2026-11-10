@@ -85,7 +85,7 @@ typedef struct RgBody {
     float dashTime;                              /* +0x50 */
     RgRobotSpec *spec;                           /* +0x54 */
     RgGeomPoint *target;                         /* +0x58 */
-    XrgActor *actor;                             /* +0x5c */
+    XrgActor *x1_actor;                             /* +0x5c */
     RgGeomPoint *geometry;                       /* +0x60 */
     RgGeomPoint *eyeGeometry;                    /* +0x64 */
     RgGeomPoint *advanceGeometry;                /* +0x68 */

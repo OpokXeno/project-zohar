@@ -22,7 +22,7 @@ typedef struct RgGeomCollisionPair {
 } RgGeomCollisionPair;
 
 /* Functions and data used by other translation units. */
-void InitRgGeomColiArg(RgGeomCollisionPair *pArg);
-int RgGeomCollisionJob(RgGeomCollisionPair *pArg);
+void x1_InitRgGeomColiArg(RgGeomCollisionPair *pArg);
+int x1_RgGeomCollisionJob(RgGeomCollisionPair *pArg);
 
 #endif /* INCLUDE_OV12_RG_GEOM_COLLISION_H */

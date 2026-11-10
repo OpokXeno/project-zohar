@@ -267,7 +267,7 @@ typedef struct GameLoopMapState {
 } GameLoopMapState;
 
 /* canon: config/header-canon.json chose src/math/main/002d33f8-sac-turn/private.h over 0 other accepted spellings */
-extern EnemyWork enepc[16];
+extern EnemyWork x1_enepc[16];
 
 /* These are distinct literal-pool witnesses despite equal numeric values. */
 extern const float sac_turn_pi;
@@ -280,25 +280,25 @@ extern volatile const float sac_turn_two_pi_add;
  * config/symbols/main.txt, so it keeps the splat default name. */
 extern float ENEMY_FREEZE_SPEED;
 
-extern GameLoopStateWords GameLoopState;
-extern Actor actor[64];
+extern GameLoopStateWords x1_GameLoopState;
+extern Actor x1_actor[64];
 
 /* The engine's own entry point for an actor's enemy behaviour, cited above
  * (0x002cb278) as the witness that ties `enepc` and Actor.number together,
  * and called by Enemy_Command_Code below (jal Enemy_Init at 0x002d30f8). */
-extern void Enemy_Init(Actor *actor);
+extern void x1_Enemy_Init(Actor *x1_actor);
 
-void Enemy_Command_Sac_Turn(Actor *actor, int duration, float angle_degrees, float angle_mode, short axis);
+void x1_Enemy_Command_Sac_Turn(Actor *x1_actor, int duration, float angle_degrees, float angle_mode, short axis);
 
 /* Runs an enemy's pause behaviour, chosen by ENEMY_TYPE of its `enepc` entry
  * (lbu v0,0x4a(s1) at 0x002ccfc4). No caller uses a value from it or from
  * Enemy_Init: Start_Enemy_Command discards what Enemy_Command_Type and
  * Enemy_Command_Code leave in v0 (0x002d366c, 0x002d3684). */
-extern void Enemy_Pause(Actor *actor);
+extern void x1_Enemy_Pause(Actor *x1_actor);
 
-extern void Check_Encount(Actor *actor, int enable, signed char command);
-extern int Actor_LookAt_Set(Actor *actor, signed char duration, const Vector4 *target_position);
+extern void x1_Check_Encount(Actor *x1_actor, int enable, signed char command);
+extern int x1_Actor_LookAt_Set(Actor *x1_actor, signed char duration, const Vector4 *target_position);
 
-extern int Actor_LookAt_Release(Actor *actor, signed char duration);
+extern int x1_Actor_LookAt_Release(Actor *x1_actor, signed char duration);
 
 #endif /* SRC_MAIN_ENEMY_2_H */

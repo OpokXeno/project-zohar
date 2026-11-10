@@ -6,11 +6,11 @@
 struct SsdWavePatch;
 
 /* Functions and data used by other translation units. */
-int SsdCheckSpuMemory(int verbose);
-void SsdDebOpenDevice(void);
-void SsdDebCloseDevice(void);
-void SsdDebWaveKeyon(struct SsdWavePatch *patch, unsigned int count, int user_id);
-void SsdDebWaveKeyoff(int user_id);
-void SsdDebPlayEffect(void);
+int x1_ssd_SsdCheckSpuMemory(int verbose);
+void x1_SsdDebOpenDevice(void);
+void x1_SsdDebCloseDevice(void);
+void x1_SsdDebWaveKeyon(struct SsdWavePatch *patch, unsigned int count, int user_id);
+void x1_SsdDebWaveKeyoff(int user_id);
+void x1_SsdDebPlayEffect(void);
 
 #endif

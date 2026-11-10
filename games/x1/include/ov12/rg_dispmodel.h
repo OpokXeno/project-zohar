@@ -31,16 +31,16 @@ struct RgDispModel {
 };
 
 /* Functions and data used by other translation units. */
-void InitRgDispModel(RgDispModel *pDispModel);
-void DisposeRgDispModel(RgDispModel *pDispModel);
-void RgDispModelDisplay(RgDispModel *pDispModel);
-void RgDispModelSetMode(RgDispModel *pDispModel, int mode);
-void RgDispModelResetMode(RgDispModel *pDispModel, int mode);
-void RgDispModelSetLocal(RgDispModel *pDispModel, const RgMatrix source);
-void RgDispModelGetLocal(RgDispModel *pDispModel, RgMatrix destination);
-void RgDispModelSetTransparent(RgDispModel *pDispModel, float transparent);
-void RgDispModelSetBlight(RgDispModel *pDispModel, float blight);
-float RgDispModelGetTransparent(RgDispModel *pDispModel);
-RgDispModel *CreateXrgDispModelImpl(void *archive, const char *variant);
+void x1_InitRgDispModel(RgDispModel *pDispModel);
+void x1_DisposeRgDispModel(RgDispModel *pDispModel);
+void x1_RgDispModelDisplay(RgDispModel *pDispModel);
+void x1_RgDispModelSetMode(RgDispModel *pDispModel, int mode);
+void x1_RgDispModelResetMode(RgDispModel *pDispModel, int mode);
+void x1_RgDispModelSetLocal(RgDispModel *pDispModel, const RgMatrix source);
+void x1_RgDispModelGetLocal(RgDispModel *pDispModel, RgMatrix destination);
+void x1_RgDispModelSetTransparent(RgDispModel *pDispModel, float transparent);
+void x1_RgDispModelSetBlight(RgDispModel *pDispModel, float blight);
+float x1_RgDispModelGetTransparent(RgDispModel *pDispModel);
+RgDispModel *x1_CreateXrgDispModelImpl(void *archive, const char *variant);
 
 #endif /* INCLUDE_OV12_RG_DISPMODEL_H */

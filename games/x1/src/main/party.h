@@ -64,32 +64,32 @@
 
 /* Inventory quantity tables: 255 u16 counters each (nm size 0x1fe),
  * the tables dataBoxPtrGet() hands to dataBoxInc/dataBoxDec. */
-extern unsigned short itmBox[255];
+extern unsigned short x1_itmBox[255];
 
-extern unsigned short wpnBox[255];
-extern unsigned short bltBox[255];
-extern unsigned short accBox[255];
-extern unsigned short evtBox[255];
+extern unsigned short x1_wpnBox[255];
+extern unsigned short x1_bltBox[255];
+extern unsigned short x1_accBox[255];
+extern unsigned short x1_evtBox[255];
 
 /* UmnSimulationNo: 4-byte .sdata value at 0x004da814 (sw -21340(gp)). */
-extern int UmnSimulationNo;
+extern int x1_UmnSimulationNo;
 
 /*
  * Puts `party_id` into attack slot `slot_index`, with `attack_position` when it
  * is positive. A zero party id empties the slot. Returns -1 when the member is
  * not a recruited friend, 0 otherwise.
  */
-int PartyAttackerSet(int slot_index, int party_id, int attack_position);
+int x1_PartyAttackerSet(int slot_index, int party_id, int attack_position);
 
 /* Stores the ids of available friends that are not in the attack line, up
  * to a combined party of six, and returns how many were stored. */
-int PartyReserveGet(int *reserve_ids);
+int x1_PartyReserveGet(int *reserve_ids);
 
-int dataCidGet(int chara_id);
-int PartyCharNumGet(void);
-int PartyAgwsNumGet(void);
-int PartyAttackerCheck(int party_id);
-void PartyTimeInit(void);
+int x1_dataCidGet(int chara_id);
+int x1_PartyCharNumGet(void);
+int x1_PartyAgwsNumGet(void);
+int x1_PartyAttackerCheck(int party_id);
+void x1_PartyTimeInit(void);
 
 /*
  * Refreshes the persistent play-time record (SaveData+0x68, the same
@@ -99,8 +99,8 @@ void PartyTimeInit(void);
  * PartyTimeLimitCheck, and returns the record for the caller
  * (PartyTimePauseStart forwards it unchanged).
  */
-XglClock *PartyTimeUpDate(void);
+XglClock *x1_PartyTimeUpDate(void);
 
-XglClock *PartyTimePauseStart(void);
+XglClock *x1_PartyTimePauseStart(void);
 
 #endif /* MAIN_GAME_177_PARTY_H */

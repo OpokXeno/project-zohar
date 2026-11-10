@@ -157,25 +157,25 @@ enum MenuSortCategoryMask {
 #define MENU_EQUIP_CLASS_CHARACTER 0x4000
 #define MENU_EQUIP_CLASS_AGWS 0x2000
 
-int MenuMaryIdChange(int id);
-MenuTextEntry *MenuTextGet(int index);
-int MenuScenarioNoGet(void);
-int MenuEquipStealMaskCheck(void);
-const unsigned char *MenuSaveMapNameGet(int mapId);
+int x1_MenuMaryIdChange(int id);
+MenuTextEntry *x1_MenuTextGet(int index);
+int x1_MenuScenarioNoGet(void);
+int x1_MenuEquipStealMaskCheck(void);
+const unsigned char *x1_MenuSaveMapNameGet(int mapId);
 /* Whether the shown character may use the Equip command. */
-int MenuMainCharCheck(int charId);
-unsigned short MenuFaceEpidGet(int charId, int smallPortrait);
-int MenuAccessoryEquipCheck(int charId, int accessoryId, int slotIndex);
+int x1_MenuMainCharCheck(int charId);
+unsigned short x1_MenuFaceEpidGet(int charId, int smallPortrait);
+int x1_MenuAccessoryEquipCheck(int charId, int accessoryId, int slotIndex);
 
 /* Functions and data used by other translation units. */
-int MenuIdChange(short id, int highPart);
-int MenuBoxChk(int index);
+int x1_MenuIdChange(short id, int highPart);
+int x1_MenuBoxChk(int index);
 /*
  * priceMode 0 applies the discount rates stored in SaveData (clamped to at
  * least half price); any other value uses the full rate, and 1 additionally
  * halves the result (the sell price). subListMake01 passes 0.
  */
-int MenuBoxMoneyGet(int index, int priceMode);
-void MenuSortSet(int bufferIndex, int categoryMask, int filter);
+int x1_MenuBoxMoneyGet(int index, int priceMode);
+void x1_MenuSortSet(int bufferIndex, int categoryMask, int filter);
 
 #endif /* INCLUDE_MAIN_MENU_1_H */

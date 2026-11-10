@@ -72,14 +72,14 @@ typedef struct SsdLfoWork {
 } SsdLfoWork;
 
 /* Functions and data used by other translation units. */
-extern SsdLfoProcedure WaveformTable[];
+extern SsdLfoProcedure x1_WaveformTable[];
 
-void SsdInitLfoWork(SsdLfoWork *work);
-void SsdInitLfoParam(SsdLfoWork *work, const SsdLfoParam *params);
-void SsdResetLfoProc(SsdLfoWork *work, SsdLfoWork *source);
-int SsdSeqGetLFODepth(int depth, int period, int waveform);
-void SsdLfoControlProc(SsdGlobalWork *work);
-int SsdLfoTriangularSingleProc(SsdLfoState *state, SsdGlobalWork *work);
-int SsdLfoTriangularDoubleProc(SsdLfoState *state, SsdGlobalWork *work);
+void x1_SsdInitLfoWork(SsdLfoWork *work);
+void x1_SsdInitLfoParam(SsdLfoWork *work, const SsdLfoParam *params);
+void x1_SsdResetLfoProc(SsdLfoWork *work, SsdLfoWork *source);
+int x1_SsdSeqGetLFODepth(int depth, int period, int waveform);
+void x1_SsdLfoControlProc(SsdGlobalWork *work);
+int x1_SsdLfoTriangularSingleProc(SsdLfoState *state, SsdGlobalWork *work);
+int x1_SsdLfoTriangularDoubleProc(SsdLfoState *state, SsdGlobalWork *work);
 
 #endif

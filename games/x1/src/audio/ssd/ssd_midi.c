@@ -3,51 +3,51 @@
 
 typedef void (*SsdMidiController)(SsdChannel *channel, int value);
 
-SsdMidiState SsdMidi;
+SsdMidiState x1_SsdMidi;
 
-extern SsdMidiController SsdMidiControlChangeTable[];
+extern SsdMidiController x1_SsdMidiControlChangeTable[];
 
-SsdMidiDevice *SsdMakeMidiSequenceRec(int channel);
-void SsdInMidiEvent(unsigned int event);
-void SsdMidiControlBankMSB(SsdChannel *channel, int value);
-void SsdMidiControlBankLSB(SsdChannel *channel, int value);
-void SsdMidiControlModulationMSB(SsdChannel *channel, int value);
-void SsdMidiControlPortamentoMSB(SsdChannel *channel, int value);
-void SsdMidiControlVolumeMSB(SsdChannel *channel, int value);
-void SsdMidiControlPanpotMSB(SsdChannel *channel, int value);
-void SsdMidiControlExpressionMSB(SsdChannel *channel, int value);
-void SsdMidiControlSustaion(SsdChannel *channel, int value);
-void SsdMidiControlReverb(SsdChannel *channel, int value);
-void SsdMidiControlRegParLSB(SsdChannel *channel, int value);
-void SsdMidiControlRegParMSB(SsdChannel *channel, int value);
-void SsdMidiControlNonRegParLSB(SsdChannel *channel, int value);
-void SsdMidiControlNonRegParMSB(SsdChannel *channel, int value);
-void SsdMidiControlSetRegParDataMSB(SsdChannel *channel, int value);
-void SsdMidiControlSetRegParDataLSB(SsdChannel *channel, int value);
+SsdMidiDevice *x1_SsdMakeMidiSequenceRec(int channel);
+void x1_SsdInMidiEvent(unsigned int event);
+void x1_SsdMidiControlBankMSB(SsdChannel *channel, int value);
+void x1_SsdMidiControlBankLSB(SsdChannel *channel, int value);
+void x1_SsdMidiControlModulationMSB(SsdChannel *channel, int value);
+void x1_SsdMidiControlPortamentoMSB(SsdChannel *channel, int value);
+void x1_SsdMidiControlVolumeMSB(SsdChannel *channel, int value);
+void x1_SsdMidiControlPanpotMSB(SsdChannel *channel, int value);
+void x1_SsdMidiControlExpressionMSB(SsdChannel *channel, int value);
+void x1_SsdMidiControlSustaion(SsdChannel *channel, int value);
+void x1_SsdMidiControlReverb(SsdChannel *channel, int value);
+void x1_SsdMidiControlRegParLSB(SsdChannel *channel, int value);
+void x1_SsdMidiControlRegParMSB(SsdChannel *channel, int value);
+void x1_SsdMidiControlNonRegParLSB(SsdChannel *channel, int value);
+void x1_SsdMidiControlNonRegParMSB(SsdChannel *channel, int value);
+void x1_SsdMidiControlSetRegParDataMSB(SsdChannel *channel, int value);
+void x1_SsdMidiControlSetRegParDataLSB(SsdChannel *channel, int value);
 
 /*
  * Empties both MIDI event queues, creates the MIDI device for the channel and resets
  * its parameters and channels. Returns the device.
  */
-SsdMidiDevice *SsdMakeMidiSequenceRec(int channel) {
+SsdMidiDevice *x1_SsdMakeMidiSequenceRec(int channel) {
     SsdMidiDevice *device;
     int queue;
 
-    SsdMidi.enabled = 1;
+    x1_SsdMidi.enabled = 1;
     for (queue = 1; queue >= 0; queue--)
-        SsdMidi.queues[queue].count = 0;
-    SsdMidi.queue_index = 0;
-    device = SsdNewMidiDevice(channel, 0, 0);
-    SsdMidi.device = device;
-    SsdResetMidiDeviceParam(device, SsdMidi.queue_index);
-    SsdResetChannelAll(device, SsdMidi.queue_index);
+        x1_SsdMidi.queues[queue].count = 0;
+    x1_SsdMidi.queue_index = 0;
+    device = x1_SsdNewMidiDevice(channel, 0, 0);
+    x1_SsdMidi.device = device;
+    x1_SsdResetMidiDeviceParam(device, x1_SsdMidi.queue_index);
+    x1_SsdResetChannelAll(device, x1_SsdMidi.queue_index);
     printf("Ssd init midi device  DeviceHdl=0x%08x Channel=%d\n", device, channel);
     return device;
 }
 
 /* Appends one packed MIDI event to the queue; the event is dropped when the queue is full. */
-void SsdInMidiEvent(unsigned int event) {
-    SsdMidiEventQueue *queue = &SsdMidi.queues[0];
+void x1_SsdInMidiEvent(unsigned int event) {
+    SsdMidiEventQueue *queue = &x1_SsdMidi.queues[0];
     int count;
 
     CpuDisableIntr();
@@ -64,7 +64,7 @@ void SsdInMidiEvent(unsigned int event) {
  * Byte 0 selects the device, byte 1 holds the status and MIDI channel, and bytes 2
  * and 3 are the data values.
  */
-void SsdMidiEventDecode(SsdMidiDevice *device, unsigned int event) {
+void x1_SsdMidiEventDecode(SsdMidiDevice *device, unsigned int event) {
     int channel_index = event & 0xff;
     unsigned int message = event >> 8;
     int status = message & 0xff;
@@ -110,7 +110,7 @@ note_off:
     channel = &device->channels[channel_index];
     note.velocity = data2;
     note.key = data1;
-    SsdKeyoffChannel(channel, &note);
+    x1_SsdKeyoffChannel(channel, &note);
     return;
 note_on:
     channel = &device->channels[channel_index];
@@ -118,119 +118,119 @@ note_on:
     note.key = data1;
     note.duration = -1;
     if (data2)
-        SsdKeyonChannel(channel, &note);
+        x1_SsdKeyonChannel(channel, &note);
     else
-        SsdKeyoffChannel(channel, &note);
+        x1_SsdKeyoffChannel(channel, &note);
     return;
 control_change:
     channel = &device->channels[channel_index];
-    controller = SsdMidiControlChangeTable[data1];
+    controller = x1_SsdMidiControlChangeTable[data1];
     if (controller)
         controller(channel, data2);
     return;
 program_change:
-    SsdSetChannelProgram(&device->channels[channel_index], data1);
+    x1_SsdSetChannelProgram(&device->channels[channel_index], data1);
     return;
 pitch_bend:
     channel = &device->channels[channel_index];
     pitch = ((data1 + (data2 << 7) - SSD_MIDI_PITCH_BEND_CENTER) * channel->pitch_bend_sensitivity) / 32;
     channel->pitch_offset = pitch << 16;
-    SsdSetChannelVoiceEvent(channel, SSD_VOICE_EVENT_PITCH);
+    x1_SsdSetChannelVoiceEvent(channel, SSD_VOICE_EVENT_PITCH);
     return;
 }
 
-void SsdMidiControlBankMSB(SsdChannel *channel, int value) {
+void x1_SsdMidiControlBankMSB(SsdChannel *channel, int value) {
     channel->bank = (channel->bank & 0xff00) | value;
 }
 
-void SsdMidiControlBankLSB(SsdChannel *channel, int value) {
+void x1_SsdMidiControlBankLSB(SsdChannel *channel, int value) {
     channel->bank = (channel->bank & 0xff) | (value << 8);
 }
 
-void SsdMidiControlModulationMSB(SsdChannel *channel, int value) {}
+void x1_SsdMidiControlModulationMSB(SsdChannel *channel, int value) {}
 
-void SsdMidiControlPortamentoMSB(SsdChannel *channel, int value) {}
+void x1_SsdMidiControlPortamentoMSB(SsdChannel *channel, int value) {}
 
-void SsdMidiControlVolumeMSB(SsdChannel *channel, int value) {
+void x1_SsdMidiControlVolumeMSB(SsdChannel *channel, int value) {
     channel->volume = value * channel->expression * channel->fader_volume / (SSD_MIDI_VALUE_MAX * SSD_MIDI_VALUE_MAX);
     channel->channel_volume = value;
-    SsdSetChannelVoiceEvent(channel, SSD_VOICE_EVENT_VOLUME);
+    x1_SsdSetChannelVoiceEvent(channel, SSD_VOICE_EVENT_VOLUME);
 }
 
-void SsdMidiControlPanpotMSB(SsdChannel *channel, int value) {
+void x1_SsdMidiControlPanpotMSB(SsdChannel *channel, int value) {
     int panpot = value - 1;
     if (panpot < 0)
         panpot = 0;
     channel->panpot = panpot << 16;
-    SsdSetChannelVoiceEvent(channel, SSD_VOICE_EVENT_VOLUME);
+    x1_SsdSetChannelVoiceEvent(channel, SSD_VOICE_EVENT_VOLUME);
 }
 
-void SsdMidiControlExpressionMSB(SsdChannel *channel, int value) {
+void x1_SsdMidiControlExpressionMSB(SsdChannel *channel, int value) {
     channel->volume =
         channel->channel_volume * value * channel->fader_volume / (SSD_MIDI_VALUE_MAX * SSD_MIDI_VALUE_MAX);
     channel->expression = value;
-    SsdSetChannelVoiceEvent(channel, SSD_VOICE_EVENT_VOLUME);
+    x1_SsdSetChannelVoiceEvent(channel, SSD_VOICE_EVENT_VOLUME);
 }
 
-void SsdMidiControlSustaion(SsdChannel *channel, int value) {
+void x1_SsdMidiControlSustaion(SsdChannel *channel, int value) {
     if (value >= SSD_MIDI_SWITCH_ON) {
         channel->flags |= SSD_CHANNEL_SUSTAIN;
     } else {
         channel->flags &= ~SSD_CHANNEL_SUSTAIN;
-        SsdSendChannelKeyoffEvent(channel);
+        x1_SsdSendChannelKeyoffEvent(channel);
     }
 }
 
-void SsdMidiControlReverb(SsdChannel *channel, int value) {
+void x1_SsdMidiControlReverb(SsdChannel *channel, int value) {
     if (value >= SSD_MIDI_SWITCH_ON)
-        SsdSetChannelHWEffectOn(channel, SSD_VOICE_EFFECT_REVERB, SSD_VOICE_FLAG_REVERB);
+        x1_SsdSetChannelHWEffectOn(channel, SSD_VOICE_EFFECT_REVERB, SSD_VOICE_FLAG_REVERB);
     else
-        SsdSetChannelHWEffectOff(channel, SSD_VOICE_EFFECT_REVERB, SSD_VOICE_FLAG_REVERB);
+        x1_SsdSetChannelHWEffectOff(channel, SSD_VOICE_EFFECT_REVERB, SSD_VOICE_FLAG_REVERB);
 }
 
-void SsdMidiControlRegParLSB(SsdChannel *channel, int value) {
+void x1_SsdMidiControlRegParLSB(SsdChannel *channel, int value) {
     channel->registered_parameter_lsb = value;
     channel->registered_parameter_selected = 1;
 }
 
-void SsdMidiControlRegParMSB(SsdChannel *channel, int value) {
+void x1_SsdMidiControlRegParMSB(SsdChannel *channel, int value) {
     channel->registered_parameter_msb = value;
     channel->registered_parameter_selected = 1;
 }
 
-void SsdMidiControlNonRegParLSB(SsdChannel *channel, int value) {
+void x1_SsdMidiControlNonRegParLSB(SsdChannel *channel, int value) {
     channel->nonregistered_parameter_lsb = value;
     channel->registered_parameter_selected = 0;
 }
 
-void SsdMidiControlNonRegParMSB(SsdChannel *channel, int value) {
+void x1_SsdMidiControlNonRegParMSB(SsdChannel *channel, int value) {
     channel->nonregistered_parameter_msb = value;
     channel->registered_parameter_selected = 0;
 }
 
-void SsdMidiControlSetRegParDataMSB(SsdChannel *channel, int value) {
+void x1_SsdMidiControlSetRegParDataMSB(SsdChannel *channel, int value) {
     if (channel->registered_parameter_selected &&
         ((channel->registered_parameter_msb << 8) + channel->registered_parameter_lsb) ==
             SSD_MIDI_RPN_PITCH_BEND_SENSITIVITY)
         channel->pitch_bend_sensitivity = value;
 }
 
-void SsdMidiControlSetRegParDataLSB(SsdChannel *channel, int value) {}
+void x1_SsdMidiControlSetRegParDataLSB(SsdChannel *channel, int value) {}
 
 /* MIDI control change handlers by controller number; 0 = ignored. */
-SsdMidiController SsdMidiControlChangeTable[SSD_MIDI_CONTROLLER_COUNT] = {
-    /* 0x00 bank select MSB */ SsdMidiControlBankMSB,
-    /* 0x01 modulation wheel */ SsdMidiControlModulationMSB,
+SsdMidiController x1_SsdMidiControlChangeTable[SSD_MIDI_CONTROLLER_COUNT] = {
+    /* 0x00 bank select MSB */ x1_SsdMidiControlBankMSB,
+    /* 0x01 modulation wheel */ x1_SsdMidiControlModulationMSB,
     /* 0x02 */ 0,
     /* 0x03 */ 0,
     /* 0x04 */ 0,
-    /* 0x05 portamento time */ SsdMidiControlPortamentoMSB,
-    /* 0x06 data entry MSB */ SsdMidiControlSetRegParDataMSB,
-    /* 0x07 channel volume */ SsdMidiControlVolumeMSB,
+    /* 0x05 portamento time */ x1_SsdMidiControlPortamentoMSB,
+    /* 0x06 data entry MSB */ x1_SsdMidiControlSetRegParDataMSB,
+    /* 0x07 channel volume */ x1_SsdMidiControlVolumeMSB,
     /* 0x08 */ 0,
     /* 0x09 */ 0,
-    /* 0x0a pan */ SsdMidiControlPanpotMSB,
-    /* 0x0b expression */ SsdMidiControlExpressionMSB,
+    /* 0x0a pan */ x1_SsdMidiControlPanpotMSB,
+    /* 0x0b expression */ x1_SsdMidiControlExpressionMSB,
     /* 0x0c */ 0,
     /* 0x0d */ 0,
     /* 0x0e */ 0,
@@ -251,7 +251,7 @@ SsdMidiController SsdMidiControlChangeTable[SSD_MIDI_CONTROLLER_COUNT] = {
     /* 0x1d */ 0,
     /* 0x1e */ 0,
     /* 0x1f */ 0,
-    /* 0x20 bank select LSB */ SsdMidiControlBankLSB,
+    /* 0x20 bank select LSB */ x1_SsdMidiControlBankLSB,
     /* 0x21 */ 0,
     /* 0x22 */ 0,
     /* 0x23 */ 0,
@@ -283,7 +283,7 @@ SsdMidiController SsdMidiControlChangeTable[SSD_MIDI_CONTROLLER_COUNT] = {
     /* 0x3d */ 0,
     /* 0x3e */ 0,
     /* 0x3f */ 0,
-    /* 0x40 damper pedal (sustain) */ SsdMidiControlSustaion,
+    /* 0x40 damper pedal (sustain) */ x1_SsdMidiControlSustaion,
     /* 0x41 */ 0,
     /* 0x42 */ 0,
     /* 0x43 */ 0,
@@ -310,17 +310,17 @@ SsdMidiController SsdMidiControlChangeTable[SSD_MIDI_CONTROLLER_COUNT] = {
     /* 0x58 */ 0,
     /* 0x59 */ 0,
     /* 0x5a */ 0,
-    /* 0x5b effects 1 depth (reverb) */ SsdMidiControlReverb,
+    /* 0x5b effects 1 depth (reverb) */ x1_SsdMidiControlReverb,
     /* 0x5c */ 0,
     /* 0x5d */ 0,
     /* 0x5e */ 0,
     /* 0x5f */ 0,
     /* 0x60 */ 0,
     /* 0x61 */ 0,
-    /* 0x62 NRPN LSB */ SsdMidiControlNonRegParLSB,
-    /* 0x63 NRPN MSB */ SsdMidiControlNonRegParMSB,
-    /* 0x64 RPN LSB */ SsdMidiControlRegParLSB,
-    /* 0x65 RPN MSB, handled by the LSB handler */ SsdMidiControlRegParLSB,
+    /* 0x62 NRPN LSB */ x1_SsdMidiControlNonRegParLSB,
+    /* 0x63 NRPN MSB */ x1_SsdMidiControlNonRegParMSB,
+    /* 0x64 RPN LSB */ x1_SsdMidiControlRegParLSB,
+    /* 0x65 RPN MSB, handled by the LSB handler */ x1_SsdMidiControlRegParLSB,
     /* 0x66 */ 0,
     /* 0x67 */ 0,
     /* 0x68 */ 0,

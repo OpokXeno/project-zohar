@@ -7,17 +7,17 @@
 #include "shared.h"
 #include "main/xgl_packet.h"
 
-extern Matrix4 *MMathRotateMatrixYXZ(Matrix4 *destination, const Matrix4 *source, const Vector4 *angles);
-extern Matrix4 *MMathScaleMatrix(Matrix4 *destination, Matrix4 *matrix, const Vector4 *scale);
-extern Vector4 *MEfCalcCircumXZ(Vector4 *destination, const Vector4 *center, float radius);
-extern Vector4 *MMathApplyMatrix(Vector4 *destination, Matrix4 *matrix, const Vector4 *vector);
-extern Vector4 *MMathSubVectorDivS(Vector4 *destination, const Vector4 *first, const Vector4 *second, float divisor);
-extern void MMathVectorInterpolation(Vector4 *destination, const Vector4 *first, const Vector4 *second,
+extern Matrix4 *x1_MMathRotateMatrixYXZ(Matrix4 *destination, const Matrix4 *source, const Vector4 *angles);
+extern Matrix4 *x1_MMathScaleMatrix(Matrix4 *destination, Matrix4 *matrix, const Vector4 *scale);
+extern Vector4 *x1_MEfCalcCircumXZ(Vector4 *destination, const Vector4 *center, float radius);
+extern Vector4 *x1_MMathApplyMatrix(Vector4 *destination, Matrix4 *matrix, const Vector4 *vector);
+extern Vector4 *x1_MMathSubVectorDivS(Vector4 *destination, const Vector4 *first, const Vector4 *second, float divisor);
+extern void x1_MMathVectorInterpolation(Vector4 *destination, const Vector4 *first, const Vector4 *second,
                                      float parameter);
-extern void MMathRotateMatrixYX(Matrix4 matrix, int flags, const Vector4 *angles);
-extern float MMathMakeRandom(void);
-extern float MMathMakeRandom2PI(void);
-extern void MGsGPInit(void *packet, void *address, int size);
+extern void x1_MMathRotateMatrixYX(Matrix4 matrix, int flags, const Vector4 *angles);
+extern float x1_MMathMakeRandom(void);
+extern float x1_MMathMakeRandom2PI(void);
+extern void x1_MGsGPInit(void *packet, void *address, int size);
 
 /*
  * The MSP00 effect record: the work area the MEf effect object carries at
@@ -31,7 +31,7 @@ extern void MGsGPInit(void *packet, void *address, int size);
 
 typedef struct MSP00Effect {
     unsigned char unmodeled_000[0x08];
-    Actor *actor;           /* 0x008 */
+    Actor *x1_actor;           /* 0x008 */
     u32 actorCoordinate;    /* 0x00c */
     Vector4 creationOffset; /* 0x010 */
     unsigned char unmodeled_020[0x04];
@@ -78,16 +78,16 @@ static void fnMSP00_PO000(void *self, MSP00Effect *effect);
  * the creation offset; the velocity points from it toward a point on a radius-1 circle
  * around the target actor, spread over MSP00_FLIGHT_FRAMES. Returns 1.
  */
-int MEfCreate_MSP00(MSP00Object *object) {
+int x1_MEfCreate_MSP00(MSP00Object *object) {
     MSP00Effect *effect = &object->work;
     Vector4 targetPoint;
     Matrix4 actorMatrix;
 
     effect->frame = 0;
-    MEfGetActorMatrix(&actorMatrix, effect->actor, effect->actorCoordinate);
-    MMathApplyMatrix(&effect->spawnPoint, &actorMatrix, &effect->creationOffset);
-    MEfGetActorCoord(&targetPoint, effect->targetActor, effect->targetCoordinate);
-    MEfCalcCircumXZ(&effect->circumPoint, &targetPoint, 1.0f);
+    x1_MEfGetActorMatrix(&actorMatrix, effect->x1_actor, effect->actorCoordinate);
+    x1_MMathApplyMatrix(&effect->spawnPoint, &actorMatrix, &effect->creationOffset);
+    x1_MEfGetActorCoord(&targetPoint, effect->targetActor, effect->targetCoordinate);
+    x1_MEfCalcCircumXZ(&effect->circumPoint, &targetPoint, 1.0f);
     /* Quadword copies: position = previousPosition = spawnPoint. */
     __asm__ __volatile__("lq $8, 0(%1)\n"
                          "sq $8, 0(%0)\n"
@@ -99,9 +99,9 @@ int MEfCreate_MSP00(MSP00Object *object) {
                          :
                          : "r"(&effect->previousPosition), "r"(&effect->spawnPoint)
                          : "$8", "memory");
-    MMathSubVectorDivS(&effect->velocity, &effect->circumPoint, &effect->spawnPoint, (float)MSP00_FLIGHT_FRAMES);
-    MEfCalcAngle(&effect->angles, &effect->circumPoint, &effect->spawnPoint);
-    MGsGPInit(&effect->drawPacket, 0, 0);
+    x1_MMathSubVectorDivS(&effect->velocity, &effect->circumPoint, &effect->spawnPoint, (float)MSP00_FLIGHT_FRAMES);
+    x1_MEfCalcAngle(&effect->angles, &effect->circumPoint, &effect->spawnPoint);
+    x1_MGsGPInit(&effect->drawPacket, 0, 0);
     memset(effect->active, 0, sizeof(effect->active));
     memset(effect->points, 0, sizeof(effect->points));
     memset(effect->twist, 0, sizeof(effect->twist));
@@ -163,8 +163,8 @@ static void fnMSP00_PR000(void *self, MSP00Effect *effect) {
     if (effect->frame < MSP00_FLIGHT_FRAMES) {
         effect->active[0] = 1;
         for (point = 0; point < MSP00_TRAIL_POINTS; point++) {
-            MMathVectorInterpolation(&spray, &effect->position, &effect->previousPosition, (float)point / 3.0f);
-            MMathRotateMatrixYX(matrix, 0, &effect->angles);
+            x1_MMathVectorInterpolation(&spray, &effect->position, &effect->previousPosition, (float)point / 3.0f);
+            x1_MMathRotateMatrixYX(matrix, 0, &effect->angles);
             /* matrix[3] = the interpolated point, keeping the W lane of vf0. */
             __asm__ __volatile__("lqc2 $vf1, 0(%1)\n"
                                  "vmove.w $vf1, $vf0\n"
@@ -175,10 +175,10 @@ static void fnMSP00_PR000(void *self, MSP00Effect *effect) {
 
             /* A small random spray around the interpolated trail point. */
             __asm__ __volatile__("sqc2 $vf0, 0(%0)" : : "r"(&spray) : "memory");
-            spray.x = MMathMakeRandom() * 0.06f - 0.03f;
-            spray.y = MMathMakeRandom() * 0.06f - 0.03f;
-            MMathApplyMatrix(&effect->points[0][point], &matrix, &spray);
-            effect->twist[0][point] = MMathMakeRandom2PI();
+            spray.x = x1_MMathMakeRandom() * 0.06f - 0.03f;
+            spray.y = x1_MMathMakeRandom() * 0.06f - 0.03f;
+            x1_MMathApplyMatrix(&effect->points[0][point], &matrix, &spray);
+            effect->twist[0][point] = x1_MMathMakeRandom2PI();
         }
     }
 }
@@ -204,20 +204,20 @@ static void fnMSP00_DM000(void *self, MSP00DrawState *work) {
     Matrix4 matrix;
 
     if (work->frame < MSP00_FLIGHT_FRAMES) {
-        MMathRotateMatrixYXZ(&matrix, 0, &work->angles);
-        MMathScaleMatrix(&matrix, &matrix, &scale);
+        x1_MMathRotateMatrixYXZ(&matrix, 0, &work->angles);
+        x1_MMathScaleMatrix(&matrix, &matrix, &scale);
         __asm__ __volatile__("lqc2 vf1, 0(%1)\n\t"
                              "vmove.w vf1, vf0\n\t"
                              "sqc2 vf1, 48(%0)\n\t"
                              :
                              : "r"(&matrix), "r"(&work->position)
                              : "memory");
-        MEfDrawModel((const Vector4 *)&matrix, work->entry, work->texture);
+        x1_MEfDrawModel((const Vector4 *)&matrix, work->entry, work->texture);
     }
 }
 
-extern void MGsGPTerm(void *packet);
-extern Quadword McEfSTQtbl[];
+extern void x1_MGsGPTerm(void *packet);
+extern Quadword x1_McEfSTQtbl[];
 static const Quadword coltbl_1_00A51390[10];
 static const float sztbl_2_00A51430[10];
 
@@ -227,7 +227,7 @@ static const float sztbl_2_00A51430[10];
  */
 static void fnMSP00_DP000(void *self, MSP00Effect *effect) {
     int i;
-    long regs;
+    x1_s64 regs;
     int nreg;
     Vector4 verts[4];
     MEfGsPacket *pk;
@@ -246,7 +246,7 @@ static void fnMSP00_DP000(void *self, MSP00Effect *effect) {
 
     /* Packet header: GS state for test, texture filter, clamp, z buffer and additive alpha. */
     pk = &effect->drawPacket;
-    MGsGPInit(pk, 0, 0);
+    x1_MGsGPInit(pk, 0, 0);
     q = pk->current;
     q[0].gif.tag = MEF_GS_SETUP_TAG;
     q[0].gif.registers = MEF_GS_SETUP_REGS;
@@ -277,11 +277,11 @@ static void fnMSP00_DP000(void *self, MSP00Effect *effect) {
         if (effect->active[i] != 0) {
             color = coltbl_1_00A51390[i];
             for (j = 0; j < 3; j++) {
-                if (MEfMake4Vertex2(verts, &effect->points[i][j], *(sztbl_2_00A51430 + i), effect->twist[i][j]) == 0) {
+                if (x1_MEfMake4Vertex2(verts, &effect->points[i][j], *(sztbl_2_00A51430 + i), effect->twist[i][j]) == 0) {
                     MEfGsQword *t;
                     MEfGsQword *g;
                     int tagCount;
-                    long texture;
+                    x1_s64 texture;
                     int n1;
                     int n2;
 
@@ -306,16 +306,16 @@ static void fnMSP00_DP000(void *self, MSP00Effect *effect) {
                     g[0].gif.tag = MEF_GS_TEXTURED_STRIP_TAG;
                     g[0].gif.registers = regs;
                     gp->reg_count = nloop;
-                    g[1].whole = McEfSTQtbl[0];
+                    g[1].whole = x1_McEfSTQtbl[0];
                     g[2].whole = color;
                     g[3].whole = *(Quadword *)&verts[0];
-                    g[4].whole = McEfSTQtbl[1];
+                    g[4].whole = x1_McEfSTQtbl[1];
                     g[5].whole = color;
                     g[6].whole = *(Quadword *)&verts[1];
-                    g[7].whole = McEfSTQtbl[2];
+                    g[7].whole = x1_McEfSTQtbl[2];
                     g[8].whole = color;
                     g[9].whole = *(Quadword *)&verts[2];
-                    g[10].whole = McEfSTQtbl[3];
+                    g[10].whole = x1_McEfSTQtbl[3];
                     g[11].whole = color;
                     g[12].whole = *(Quadword *)&verts[3];
                     n2 = gp->reg_count * 4 + 1;
@@ -332,12 +332,12 @@ static void fnMSP00_DP000(void *self, MSP00Effect *effect) {
             }
         }
     }
-    MGsGPTerm(pk);
+    x1_MGsGPTerm(pk);
 }
 
 /* MEfObjDestroy is defined by src/main/m_ef_obj.c; sefHitEffect
  * is defined by src/main/sef.c. */
-extern void sefHitEffect(void);
+extern void x1_sefHitEffect(void);
 
 #define MSP00_HIT_FRAME 0x12
 #define MSP00_LIFETIME 0x1C
@@ -350,10 +350,10 @@ extern void sefHitEffect(void);
 static void fnMSP00_PO000(void *self, MSP00Effect *effect) {
     effect->frame++;
     if (effect->frame == MSP00_HIT_FRAME) {
-        sefHitEffect();
+        x1_sefHitEffect();
     }
     if (effect->frame >= MSP00_LIFETIME) {
-        MEfObjDestroy(self);
+        x1_MEfObjDestroy(self);
     }
 }
 

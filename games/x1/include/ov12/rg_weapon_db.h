@@ -148,12 +148,12 @@ struct RgWeaponEnergyEssence {
 };
 
 /* Functions and data used by other translation units. */
-RgSimpleDB *InstanceOfRgWeaponDB(void);
-void RgWeaponDBClear(RgSimpleDB *pDB);
-void *RgWeaponDBGetEssence(RgSimpleDB *pDB, const char *pszName);
-int RgWeaponDBGetSize(RgSimpleDB *pDB);
-void *RgWeaponDBGetIndex(RgSimpleDB *pDB, int nDataID);
-void RgWeaponDBRead(RgSimpleDB *pDB, const char *pszDataBase);
-void RgWeaponDBDump(RgSimpleDB *pDB);
+RgSimpleDB *x1_InstanceOfRgWeaponDB(void);
+void x1_RgWeaponDBClear(RgSimpleDB *pDB);
+void *x1_RgWeaponDBGetEssence(RgSimpleDB *pDB, const char *pszName);
+int x1_RgWeaponDBGetSize(RgSimpleDB *pDB);
+void *x1_RgWeaponDBGetIndex(RgSimpleDB *pDB, int nDataID);
+void x1_RgWeaponDBRead(RgSimpleDB *pDB, const char *pszDataBase);
+void x1_RgWeaponDBDump(RgSimpleDB *pDB);
 
 #endif /* INCLUDE_OV12_RG_WEAPON_DB_H */

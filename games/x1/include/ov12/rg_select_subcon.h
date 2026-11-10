@@ -14,11 +14,11 @@
 #define RG_SELECT_WEAPON_MAX 128
 
 /* Functions and data used by other translation units. */
-extern void RgSelectIgnoreEventFlag(void);
-extern int RgSelectGetPlayerChars(void);
-extern int RgSelectGetEnemyChars(void);
-extern int RgSelectGetEnemyChar(void);
-extern unsigned int RgSelectWeapons(RgWeaponEssence **list, int characterID, int weaponType);
-extern int RgSelectGetEnemyWeapons(RgWeaponEssence **weapons, int characterID);
+extern void x1_RgSelectIgnoreEventFlag(void);
+extern int x1_RgSelectGetPlayerChars(void);
+extern int x1_RgSelectGetEnemyChars(void);
+extern int x1_RgSelectGetEnemyChar(void);
+extern unsigned int x1_RgSelectWeapons(RgWeaponEssence **list, int characterID, int weaponType);
+extern int x1_RgSelectGetEnemyWeapons(RgWeaponEssence **weapons, int characterID);
 
 #endif /* INCLUDE_OV12_RG_SELECT_SUBCON_H */

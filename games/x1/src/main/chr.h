@@ -353,7 +353,7 @@ typedef struct ChrScaleVector {
 typedef union ChrResultValue {
     u32 word;
     struct ChrScaleVector *vector;
-    Actor *actor;
+    Actor *x1_actor;
 } ChrResultValue;
 
 /*
@@ -622,13 +622,13 @@ typedef struct ChrFilterParamCall {
  */
 typedef unsigned int GameLoopStateWords[];
 
-extern GameLoopStateWords GameLoopState;
+extern GameLoopStateWords x1_GameLoopState;
 
-extern const char chr_peer_string[];
-extern const char chr_algorithm_string[];
-extern const char chrTranslateXKey[];
-extern const char chrTranslateYKey[];
-extern const char chrTranslateZKey[];
+extern const char x1_chr_peer_string[];
+extern const char x1_chr_algorithm_string[];
+extern const char x1_chrTranslateXKey[];
+extern const char x1_chrTranslateYKey[];
+extern const char x1_chrTranslateZKey[];
 
 /*
  * "rx"/"ry"/"rz", the rotation-field counterparts of the "px"/"py"/"pz"
@@ -636,15 +636,15 @@ extern const char chrTranslateZKey[];
  * Java fields these name (lui/addiu at 0x002fe54c/0x002fe57c/0x002fe5ac),
  * and Java_xeno_Chr_getRotate__ (still asm here) uses the same three.
  */
-extern const char chrRotateXKey[];
+extern const char x1_chrRotateXKey[];
 
-extern const char chrRotateYKey[];
-extern const char chrRotateZKey[];
-extern void SEQ_moveSPL(void);
-extern void SEQ_rotate(void);
-extern void SEQ_rotateSPL(void);
-extern void SEQ_motion(void);
-extern void SEQ_scaleSPL(void);
+extern const char x1_chrRotateYKey[];
+extern const char x1_chrRotateZKey[];
+extern void x1_SEQ_moveSPL(void);
+extern void x1_SEQ_rotate(void);
+extern void x1_SEQ_rotateSPL(void);
+extern void x1_SEQ_motion(void);
+extern void x1_SEQ_scaleSPL(void);
 
 /*
  * ACT_setVisible/ACT_setHand/ACT_setArms/ACT_resetArms are defined in
@@ -654,13 +654,13 @@ extern void SEQ_scaleSPL(void);
  * remaining Java arguments. src/ov01/battle_init.c already declares
  * ACT_setHand the same way for its own TU.
  */
-extern void ACT_setVisible(Actor *actor, int part, unsigned char visible);
+extern void x1_ACT_setVisible(Actor *x1_actor, int part, unsigned char visible);
 
-extern void ACT_setHand(Actor *actor, int hand);
-extern void ACT_setArms(Actor *actor, Actor *other, int acc_id, int flags);
-extern void ACT_resetArms(Actor *actor, Actor *other, int acc_id);
+extern void x1_ACT_setHand(Actor *x1_actor, int hand);
+extern void x1_ACT_setArms(Actor *x1_actor, Actor *other, int acc_id, int flags);
+extern void x1_ACT_resetArms(Actor *x1_actor, Actor *other, int acc_id);
 
-extern JavaField *lookupClassField(void *class_object, void *name, int flags);
-extern void SEQ_scale(void);
+extern JavaField *x1_lookupClassField(void *class_object, void *name, int flags);
+extern void x1_SEQ_scale(void);
 
 #endif

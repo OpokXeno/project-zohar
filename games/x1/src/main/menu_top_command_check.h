@@ -88,7 +88,7 @@ typedef struct MenuInfoScrollSprite {
     unsigned char g;
     unsigned char b;
     unsigned char a;
-    short image;
+    short x1_image;
     unsigned char unmodeled_12[2];
 } MenuInfoScrollSprite;
 
@@ -117,7 +117,7 @@ typedef struct MenuInfoColor {
 typedef struct MenuInfoQuad {
     unsigned char mode;
     unsigned char flag;
-    short image;
+    short x1_image;
     unsigned char unmodeled_04[12];
     MenuInfoVertex vertex[4];
     MenuInfoColor rgba[4];
@@ -246,38 +246,38 @@ typedef struct MenuTopStatusWin {
     MenuStatusPanel panel[3];
 } MenuTopStatusWin;
 
-extern MenuTopWork MenuWork;
-extern char topMenuEmptyText[];
+extern MenuTopWork x1_MenuWork;
+extern char x1_topMenuEmptyText[];
 extern const char *msg_1_0036C360[3];
-extern MenuTopStatusWin *TopStatusWin;
-extern MenuTopInfo *TopInfo;
-extern MenuTopMenuWin *TopMenuWin;
-extern MenuTopFaceEx *TopFaceExWin;
-extern unsigned char *MainMenuWorkEnd;
-extern int MenuScenarioNo;
-extern int debug_flag;
-extern void *MenuModelOut[];
-extern char topMenuDebugLabel[];
-extern char topMenuTitleText[];
+extern MenuTopStatusWin *x1_TopStatusWin;
+extern MenuTopInfo *x1_TopInfo;
+extern MenuTopMenuWin *x1_TopMenuWin;
+extern MenuTopFaceEx *x1_TopFaceExWin;
+extern unsigned char *x1_MainMenuWorkEnd;
+extern int x1_MenuScenarioNo;
+extern int x1_debug_flag;
+extern void *x1_MenuModelOut[];
+extern char x1_topMenuDebugLabel[];
+extern char x1_topMenuTitleText[];
 extern unsigned char MenuTopCommand[10];
 extern const char *text[12];
 extern MenuTopCommandEntry command_0[11];
 
-extern void MenuModelCreate(void **slot, int partyId);
-extern void xglFontDebugHex(int x, int y, int value, int digits);
-extern int PartyAttackerCheck(int partyId);
-extern XglClockPackedView *PartyTimeUpDate(void);
-extern void PartyTimeDispChange(XglClockPackedView *time);
-extern void eSpriteSet(MenuTopESprite *sprite, short image);
-extern void eSpriteMain(MenuTopESprite *sprite);
-MenuStatusPara *func_00A11108(int chrNo, int *attack, int *defense);
-MenuStatusExp *func_A19210(int chrNo);
-char *MenuCharNameGet(int chrNo);
-void endSpriteSet(void *sprite, int mode);
-void TopStatusWinMain(void);
-void TopInfoMain(void);
-void TopMenuWinMain(void);
-void TopFaceExWinMain(void);
-int MenuTopCommandCheck(int commandId);
-int MenuCursorKeepCheck(void);
+extern void x1_MenuModelCreate(void **slot, int partyId);
+extern void x1_xglFontDebugHex(int x, int y, int value, int x1_digits);
+extern int x1_PartyAttackerCheck(int partyId);
+extern XglClockPackedView *x1_PartyTimeUpDate(void);
+extern void x1_PartyTimeDispChange(XglClockPackedView *time);
+extern void x1_eSpriteSet(MenuTopESprite *sprite, short x1_image);
+extern void x1_eSpriteMain(MenuTopESprite *sprite);
+MenuStatusPara *x1_calcTotalParaMenu(int chrNo, int *attack, int *defense);
+MenuStatusExp *x1_dataPlChaGet(int chrNo);
+char *x1_MenuCharNameGet(int chrNo);
+void x1_endSpriteSet(void *sprite, int mode);
+void x1_TopStatusWinMain(void);
+void x1_TopInfoMain(void);
+void x1_TopMenuWinMain(void);
+void x1_TopFaceExWinMain(void);
+int x1_MenuTopCommandCheck(int commandId);
+int x1_MenuCursorKeepCheck(void);
 #endif

@@ -54,8 +54,8 @@ typedef struct StudioLight {
 } StudioLight;
 
 /* Functions and data used by other translation units. */
-void xglLightCalcMatrix(StudioLight *lightSet);
-void xglLightSetDefault(StudioLight *lightSet);
-void xglLightAngle(StudioLight *lightSet, unsigned int index, const Vector4 *angle);
+void x1_xglLightCalcMatrix(StudioLight *lightSet);
+void x1_xglLightSetDefault(StudioLight *lightSet);
+void x1_xglLightAngle(StudioLight *lightSet, unsigned int index, const Vector4 *angle);
 
 #endif /* INCLUDE_MAIN_XGL_LIGHT_H */

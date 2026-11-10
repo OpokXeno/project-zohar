@@ -9,12 +9,12 @@
 #include "shared.h"
 #include "main/xgl_task.h"
 
-XglTaskPrefix *xglTaskEntryPrev(XglTaskScheduler *scheduler, int (*callback)(XglTaskPrefix *task),
+XglTaskPrefix *x1_xglTaskEntryPrev(XglTaskScheduler *scheduler, int (*callback)(XglTaskPrefix *task),
                                 XglTaskPrefix *entry);
 
-XglTaskPrefix *xglTaskEntryNext(XglTaskScheduler *scheduler, int (*callback)(XglTaskPrefix *task),
+XglTaskPrefix *x1_xglTaskEntryNext(XglTaskScheduler *scheduler, int (*callback)(XglTaskPrefix *task),
                                 XglTaskPrefix *entry);
 
-extern void *xglTaskInitial(void *manager, int capacity, int flags);
+extern void *x1_xglTaskInitial(void *manager, int capacity, int flags);
 
 #endif /* SRC_MAIN_XGL_TASK_H */

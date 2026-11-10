@@ -33,10 +33,10 @@ typedef struct RgDispWpn1P {
 } RgDispWpn1P;
 
 /* Functions and data used by other translation units. */
-RgDispWpn1P *CreateRgDispWpn1P(RgBxx *dispTex);
-void DisposeRgDispWpn1P(RgDispWpn1P *pDisp);
-void RgDispWpn1PSetRobot(RgDispWpn1P *pDisp, RgStatus *pRobot);
-void RgDispWpn1PPassTime(RgDispWpn1P *pDisp, float deltaTime);
-void RgDispWpn1PDisp(RgDispWpn1P *pDisp);
+RgDispWpn1P *x1_CreateRgDispWpn1P(RgBxx *dispTex);
+void x1_DisposeRgDispWpn1P(RgDispWpn1P *pDisp);
+void x1_RgDispWpn1PSetRobot(RgDispWpn1P *pDisp, RgStatus *pRobot);
+void x1_RgDispWpn1PPassTime(RgDispWpn1P *pDisp, float deltaTime);
+void x1_RgDispWpn1PDisp(RgDispWpn1P *pDisp);
 
 #endif /* INCLUDE_OV12_RG_DISP_WPN1P_H */

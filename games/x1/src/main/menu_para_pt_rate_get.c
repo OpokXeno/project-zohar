@@ -532,7 +532,7 @@ typedef struct CharMenuList CharMenuList;
 struct CharMenuList {
     unsigned char unmodeled_00[0x02];
     unsigned short hasPrompt; /* +0x02 */
-    int cursor;               /* +0x04 */
+    int x1_cursor;               /* +0x04 */
     const char *items;        /* +0x08 */
     const char *prompt;       /* +0x0C */
     unsigned char unmodeled_10[0x5F8 - 0x10];
@@ -644,7 +644,7 @@ typedef struct CharStatusWork {
     int color;                 /* +0x0008 */
     WindowDX window[8];        /* +0x000C */
     MenuStatusPanel panel[8];  /* +0x0CAC */
-    ECursolMainData cursor[2]; /* +0x4EAC */
+    ECursolMainData x1_cursor[2]; /* +0x4EAC */
 } CharStatusWork;
 
 /*
@@ -775,7 +775,7 @@ typedef struct CharWeaponWork {
     unsigned char unmodeled_002[0x04 - 0x02];
     int color;                /* +0x004 */
     WindowDX window[3];       /* +0x008 */
-    ECursolMainData cursor;   /* +0x4C4 */
+    ECursolMainData x1_cursor;   /* +0x4C4 */
     EMessageParam message[6]; /* +0x4E8 */
     ESprite sprite[6];        /* +0x680 */
 } CharWeaponWork;
@@ -939,41 +939,41 @@ typedef struct DirectLineVertex {
 } DirectLineVertex;
 
 /* Menu label strings, defined further down in this TU with their sizes. */
-extern const char accessoryCommandLabel[];
+extern const char x1_accessoryCommandLabel[];
 
-extern const char unequipCommandLabel[];
-extern const char charactersLabel[];
-extern const char replaceCommandLabel[];
-extern const char formationCommandLabel[];
-extern const char battleFormationLabel[];
-extern const char drawSetCancelText[];
-extern const char formationReplaceCancelText[];
-extern const char equipUnequipUsePtsText[];
-extern const char confirmPromptText[];
-extern const char setLeadCharacterText[];
-extern const char currentText[];
-extern const char setCommandLabel[];
-extern const char drawCommandLabel[];
-extern const char otherCommandLabel[];
-extern const char bodyCommandLabel[];
-extern const char ammoCommandLabel[];
-extern const char weaponCommandLabel[];
-extern const char listCommandLabel[];
-extern const char skillCommandLabel[];
-extern const char equipCommandLabel[];
-extern const char yesNoChoicesText[];
-extern const char menuParaPtRateGetSPtsText[];
-extern const char menuParaPtRateGetEPtsText[];
-extern const char menuParaPtRateGetTPtsText[];
-extern const char weightText[];
-extern const char agilityText[];
-extern const char menuParaPtRateGetEvasionText[];
-extern const char menuParaPtRateGetDexterityText[];
-extern const char menuParaPtRateGetEdefText[];
-extern const char menuParaPtRateGetEatkText[];
-extern const char menuParaPtRateGetVitalityText[];
-extern const char menuParaPtRateGetStrengthText[];
-extern const char totalText[];
+extern const char x1_unequipCommandLabel[];
+extern const char x1_charactersLabel[];
+extern const char x1_replaceCommandLabel[];
+extern const char x1_formationCommandLabel[];
+extern const char x1_battleFormationLabel[];
+extern const char x1_drawSetCancelText[];
+extern const char x1_formationReplaceCancelText[];
+extern const char x1_equipUnequipUsePtsText[];
+extern const char x1_confirmPromptText[];
+extern const char x1_setLeadCharacterText[];
+extern const char x1_currentText[];
+extern const char x1_setCommandLabel[];
+extern const char x1_drawCommandLabel[];
+extern const char x1_otherCommandLabel[];
+extern const char x1_bodyCommandLabel[];
+extern const char x1_ammoCommandLabel[];
+extern const char x1_weaponCommandLabel[];
+extern const char x1_listCommandLabel[];
+extern const char x1_skillCommandLabel[];
+extern const char x1_equipCommandLabel[];
+extern const char x1_yesNoChoicesText[];
+extern const char x1_menuParaPtRateGetSPtsText[];
+extern const char x1_menuParaPtRateGetEPtsText[];
+extern const char x1_menuParaPtRateGetTPtsText[];
+extern const char x1_weightText[];
+extern const char x1_agilityText[];
+extern const char x1_menuParaPtRateGetEvasionText[];
+extern const char x1_menuParaPtRateGetDexterityText[];
+extern const char x1_menuParaPtRateGetEdefText[];
+extern const char x1_menuParaPtRateGetEatkText[];
+extern const char x1_menuParaPtRateGetVitalityText[];
+extern const char x1_menuParaPtRateGetStrengthText[];
+extern const char x1_totalText[];
 
 /*
  * CharPasMain reads two more bytes of the same trailing span: menuCursor
@@ -981,9 +981,9 @@ extern const char totalText[];
  * the equip sub-tab. It slides the tab of the selected category, and of the
  * sub-tab it opens, out of the strip (states 0x40-0x41, 0x52-0x53, 0x54-0x55).
  */
-extern MenuWorkData MenuWork;
+extern MenuWorkData x1_MenuWork;
 
-extern const SpotLightTable spotLightPositionTable;
+extern const SpotLightTable x1_spotLightPositionTable;
 /* The points one level-up of a parameter adds. */
 static signed char ParaPointTbl[];
 
@@ -996,85 +996,85 @@ static signed char ParaPointTbl[];
  * ParaDataBuf, and character numbers start at 1, so the first row lies one
  * more row (8 halfwords) further on.
  */
-extern unsigned short *ParaDataBuf;
+extern unsigned short *x1_ParaDataBuf;
 
-extern unsigned char ParaDataChangeTbl[];
+extern unsigned char x1_ParaDataChangeTbl[];
 
-extern int MenuScenarioNo;
+extern int x1_MenuScenarioNo;
 
-extern CharPasWork *CharPas;
-extern MenuPadData PadData;
-extern CharInfoWork *CharInfo;
-extern CharCategoryWork *CharCategory;
-extern const CharCategoryIconIdTable charCategoryIconTable;
-extern CharMenuWork *CharMenu;
+extern CharPasWork *x1_CharPas;
+extern MenuPadData x1_PadData;
+extern CharInfoWork *x1_CharInfo;
+extern CharCategoryWork *x1_CharCategory;
+extern const CharCategoryIconIdTable x1_charCategoryIconTable;
+extern CharMenuWork *x1_CharMenu;
 
 /* The window titles "Menu" and "Select". */
-extern const char menuTitleLabel[];
+extern const char x1_menuTitleLabel[];
 
-extern const char selectTitleLabel[];
+extern const char x1_selectTitleLabel[];
 
 /* The confirmation window's list ("Yes\nNo") and the question above it
  * (" Is this okay?"). */
 static const char *msg01_3[];
 
-extern CharExWork *CharEx;
-extern CharL1R1Work *CharL1R1;
-extern const L1R1SpriteIdPair l1r1SpriteIdTable[];
-extern const L1R1SlideStep l1r1SlideStepTable[];
+extern CharExWork *x1_CharEx;
+extern CharL1R1Work *x1_CharL1R1;
+extern const L1R1SpriteIdPair x1_l1r1SpriteIdTable[];
+extern const L1R1SlideStep x1_l1r1SlideStepTable[];
 
 /* The block MenuCharactor allocated for the character status menu. */
-extern CharStatusBlock *CharStatus;
+extern CharStatusBlock *x1_CharStatus;
 
-extern CharListWork *CharList;
+extern CharListWork *x1_CharList;
 
 /* Saved WindowSP selections, one 5-byte snapshot per list; index 15 = the
  * 4th slot, this screen's weapon list, and index 20 the 5th, its bullet
  * list. */
-extern unsigned char MenuKeepSelect[0x64];
+extern unsigned char x1_MenuKeepSelect[0x64];
 
-extern CharParameterWork *CharParameter;
-extern ParaDigitCounts paraDigitCountTable[];
-extern const WeaponIconTable charWeaponIconTable;
-extern const AccessoryIconTable charAccessoryIconTable[];
-extern CharWeaponWork *CharWeapon;
-extern char listWindowTag[];
-extern CharSwitchWork *CharSwitch;
+extern CharParameterWork *x1_CharParameter;
+extern ParaDigitCounts x1_paraDigitCountTable[];
+extern const WeaponIconTable x1_charWeaponIconTable;
+extern const AccessoryIconTable x1_charAccessoryIconTable[];
+extern CharWeaponWork *x1_CharWeapon;
+extern char x1_listWindowTag[];
+extern CharSwitchWork *x1_CharSwitch;
 
 /* The character-switch prompt's text pointer; its stored address is the string
  * "Set lead character". */
 static char *msg_6[];
 
 /* The "T.Pts" panel title window_tex_load's string table holds. */
-extern const char tPtsTitleLabel[];
+extern const char x1_tPtsTitleLabel[];
 
 /* The two eTagFontSet values CharPointMain's title-row loop passes. */
 static const char *msg_7_0036D938[];
 
-extern CharPointWork *CharPoint;
+extern CharPointWork *x1_CharPoint;
 
 /* First free byte of the menu heap after the main menu's own blocks. */
-extern unsigned char *MainMenuWorkEnd;
+extern unsigned char *x1_MainMenuWorkEnd;
 
-extern XglTaskScheduler *MenuTask_XMX;
+extern XglTaskScheduler *x1_MenuTask_XMX;
 
 /* The parameter table file read into ParaDataBuf (2 KB aligned). */
-extern const char paraUpBinPath[32];
+extern const char x1_paraUpBinPath[32];
 
 /* The debug caption printed above the state dump. */
-extern const char charactorText[16];
+extern const char x1_charactorText[16];
 
 /* The three menu model handles, one per attacker slot. */
-extern void *MenuModelOut[];
+extern void *x1_MenuModelOut[];
 
-extern const MenuCameraPair singleCameraPositionTable;
-extern const MenuCameraPair singleCameraRotationTable;
-extern const MenuCameraPair formationCameraRotationTable;
-extern const MenuCameraPair formationCameraPositionTable;
-extern const MenuCharacterPositions battleModelPositionTable;
-extern const AlignedVector4 lineFieldInitialScaleVector;
-extern const unsigned char rowOpacityTable[];
-extern const unsigned char columnOpacityTable[];
+extern const MenuCameraPair x1_singleCameraPositionTable;
+extern const MenuCameraPair x1_singleCameraRotationTable;
+extern const MenuCameraPair x1_formationCameraRotationTable;
+extern const MenuCameraPair x1_formationCameraPositionTable;
+extern const MenuCharacterPositions x1_battleModelPositionTable;
+extern const AlignedVector4 x1_lineFieldInitialScaleVector;
+extern const unsigned char x1_rowOpacityTable[];
+extern const unsigned char x1_columnOpacityTable[];
 
 /* Weapon slot per party character (chrNo 1..7), indexing calcTotalParaMenu's
  * attack words. */
@@ -1082,108 +1082,108 @@ static unsigned char setSlotTbl[];
 
 /* xglRotTransPersN: projects count points through the
  * optional matrix and the camera, writing four words per point. */
-void xglRotTransPersN(int *screen, Matrix4 *matrix, Vector4 *points, int count, int cameraId);
+void x1_xglRotTransPersN(int *screen, Matrix4 *matrix, Vector4 *points, int count, int cameraId);
 
 /* endPrintDirectCircle (main/end_print.c) passes its argument on to
  * PrintCircleCore, which reads it as the DirectCircle above; this call site
  * passes the address of one. */
-void endPrintDirectCircle(DirectCircle *circle);
+void x1_endPrintDirectCircle(DirectCircle *circle);
 
 /* dataUnitOrgGet (ov01): the parameter record of one character. */
-CharParaData *func_A191C0(int chrNo);
+CharParaData *x1_dataUnitOrgGet(int chrNo);
 
 /* calcTotalParaMenu (ov01): the recalculated parameter record of chrNo, and
  * its attack and defense words through the two pointers. */
-CharParaData *func_00A11108(int chrNo, int *attack, int *defense);
+CharParaData *x1_calcTotalParaMenu(int chrNo, int *attack, int *defense);
 
 /* dataPlChaGet (ov01): the per-character point record of chrNo. See
  * src/main/menu_skill.h and src/main/menu_tec.c, which model the same record. */
-CharPointData *func_A19210(int chrNo);
-int MenuParaNextPointGet(int chrNo, int statIndex, int count);
+CharPointData *x1_dataPlChaGet(int chrNo);
+int x1_MenuParaNextPointGet(int chrNo, int statIndex, int count);
 /* main/party.c: non-zero while the character fights in the active party. */
-int PartyAttackerCheck(int chrNo);
+int x1_PartyAttackerCheck(int chrNo);
 
 /* MoveSlide (main/window_tex_load.c): eases a short position toward its
  * target at 1/rate of the remaining distance. */
-void MoveSlide(short *current, short *target, float rate);
+void x1_MoveSlide(short *current, short *target, float rate);
 
-void eSpriteSet(void *sprite, short spriteId);
-void eSpriteMain(void *sprite);
-int MenuCharEquipCalcPointGet(int chrNo);
-void WindowDXFlagChange(void *window, int flag);
-char *MenuCharNameGet(int chrNo);
-char *MenuParaNameGet(int statIndex);
-char *MenuNumberTextGet(int value, int width, int mode);
-int MenuSortGet(int listIndex, int entryIndex);
+void x1_eSpriteSet(void *sprite, short spriteId);
+void x1_eSpriteMain(void *sprite);
+int x1_MenuCharEquipCalcPointGet(int chrNo);
+void x1_WindowDXFlagChange(void *window, int flag);
+char *x1_MenuCharNameGet(int chrNo);
+char *x1_MenuParaNameGet(int statIndex);
+char *x1_MenuNumberTextGet(int value, int width, int mode);
+int x1_MenuSortGet(int listIndex, int entryIndex);
 int strcmp(const char *first, const char *second);
 /* main/menu_tag.c: the caption string of one window kind. */
-char *MenuTagTextGet(int kind);
+char *x1_MenuTagTextGet(int kind);
 
-MenuListEntry *MenuListMake(int listIndex, int mode);
-MenuListEntry *MenuListGet(int listIndex);
+MenuListEntry *x1_MenuListMake(int listIndex, int mode);
+MenuListEntry *x1_MenuListGet(int listIndex);
 
-MenuBulletData *func_A1A428(int ammoId);
+MenuBulletData *x1_dataAttGet(int ammoId);
 
 /*
  * MenuSortAddrGet and MenuSortCheck (main/menu_1.c) return the sort row of
  * one list and the number of entries in it. A row entry packs the item id in
  * its low halfword (MenuIdChange adds the high part).
  */
-void *MenuSortAddrGet(int listIndex);
+void *x1_MenuSortAddrGet(int listIndex);
 
-int MenuSortCheck(int listIndex);
+int x1_MenuSortCheck(int listIndex);
 
 /* Whether the weapon takes the bullet row of the weapon window as well. */
-int MenuBulletCheck2(int weapon, int chrNo);
+int x1_MenuBulletCheck2(int weapon, int chrNo);
 
 /* dataAccGet (ov01): the accessory record of one accessory id. */
-MenuAccessoryData *func_A1A548(int accessory);
+MenuAccessoryData *x1_dataAccGet(int accessory);
 
-char *MenuParaNameGet2(int statIndex);
+char *x1_MenuParaNameGet2(int statIndex);
 
 /* WindowSPSet and WindowSPMain (main/e_battle_win_open.c) take only the window
  * pointer. WindowSPSet overwrites $5 and $6 before reading them, so the window
  * geometry this state stores stays in the argument registers across the call
  * without being passed. */
-void WindowSPSet(WindowSPCursor *window);
+void x1_WindowSPSet(WindowSPCursor *window);
 
-void WindowSPMain(WindowSPCursor *window);
+void x1_WindowSPMain(WindowSPCursor *window);
 
 /* CharListMake_Acc and CharListMake_Para take no arguments, like CharListMake_Wpn. */
-void CharListMake_Acc(void);
+void x1_CharListMake_Acc(void);
 
-void CharListMake_Para(void);
+void x1_CharListMake_Para(void);
 
 /* dataWpnGet (ov01): the weapon record of one weapon id. */
-MenuWeaponData *func_A1A3D8(int weapon);
+MenuWeaponData *x1_dataWpnGet(int weapon);
 
-void xglFontDebugHex(int x, int y, int value, int digits);
+void x1_xglFontDebugHex(int x, int y, int value, int x1_digits);
 
-XglTaskPrefix *xglTaskEntryNext(XglTaskScheduler *scheduler, int (*callback)(XglTaskPrefix *task),
+XglTaskPrefix *x1_xglTaskEntryNext(XglTaskScheduler *scheduler, int (*callback)(XglTaskPrefix *task),
                                 XglTaskPrefix *entry);
 
-void MenuWorkEndCheck(unsigned char *end);
-void MenuKeepSelectReset(void);
-int MenuCursorKeepCheck(void);
-int MenuSelectMove(int cursor, int count, int wrap);
-int MenuCharLeaderMask(unsigned short chrNo);
-int MenuBulletCheck(int weapon, int bullet);
-void MenuModelCreate(void **model, int chrNo);
-void MenuModelExtFuncSet(void *model, MenuCharacterModelCallback func, void *argument);
-void ChangeTopLevel(int level);
+void x1_MenuWorkEndCheck(unsigned char *end);
+void x1_MenuKeepSelectReset(void);
+int x1_MenuCursorKeepCheck(void);
+int x1_MenuSelectMove(int x1_cursor, int count, int wrap);
+int x1_MenuCharLeaderMask(unsigned short chrNo);
+int x1_MenuBulletCheck(int weapon, int bullet);
+void x1_MenuModelCreate(void **model, int chrNo);
+void x1_MenuModelExtFuncSet(void *model, MenuCharacterModelCallback func, void *argument);
+void x1_ChangeTopLevel(int level);
 /* Adds one level of the parameter and spends its cost (defined below). */
-void MenuParaUp(int chrNo, int statIndex);
+void x1_MenuParaUp(int chrNo, int statIndex);
 
-void MenuCharCameraSet(void);
-void MenuCharCameraMove(void);
-void MenuCharModelMain(MenuModelUnit *unit, void *argument);
-void MenuBattleModelMain(MenuModelUnit *unit, void *argument);
+void x1_MenuCharCameraSet(void);
+void x1_MenuCharCameraMove(void);
+void x1_MenuCharModelMain(MenuModelUnit *unit, void *argument);
+void x1_MenuBattleModelMain(MenuModelUnit *unit, void *argument);
 static int tskCharLineField(XglTaskPrefix *task);
-void MenuModelUnitOpen(void *unit, int drawType);
-int MenuModelWeaponCreate(void *unit, int drawType, int weaponIndex);
-void MenuModelControl2(void *unit, int mode);
-int MenuShionMwsCheck(void);
-void endPrintDirectLine(DirectLineVertex *vertices);
+void x1_MenuModelUnitOpen(void *unit, int drawType);
+int x1_MenuModelWeaponCreate(void *unit, int drawType, int weaponIndex);
+void x1_MenuModelControl2(void *unit, int mode);
+int x1_MenuShionMwsCheck(void);
+void x1_endPrintDirectLine(DirectLineVertex *vertices);
 
 /* The twelve normal-menu category captions ("Characters", "/Equip", ...). */
 static const char *msg_0_0036D8A8[12];
@@ -1211,32 +1211,32 @@ static unsigned char setSlotTbl[] = {0, 1, 0, 0, 1, 0, 0, 0};
 
 static signed char ParaPointTbl[] = {10, 2, 1, 1, 1, 1, 1, 1};
 
-static const char *msg_0_0036D8A8[12] = {charactersLabel,  equipCommandLabel,  unequipCommandLabel,   skillCommandLabel,
-                                         listCommandLabel, weaponCommandLabel, accessoryCommandLabel, ammoCommandLabel,
-                                         bodyCommandLabel, otherCommandLabel,  drawCommandLabel,      setCommandLabel};
+static const char *msg_0_0036D8A8[12] = {x1_charactersLabel,  x1_equipCommandLabel,  x1_unequipCommandLabel,   x1_skillCommandLabel,
+                                         x1_listCommandLabel, x1_weaponCommandLabel, x1_accessoryCommandLabel, x1_ammoCommandLabel,
+                                         x1_bodyCommandLabel, x1_otherCommandLabel,  x1_drawCommandLabel,      x1_setCommandLabel};
 
-static const char *msg01_1[3] = {battleFormationLabel, formationCommandLabel, replaceCommandLabel};
+static const char *msg01_1[3] = {x1_battleFormationLabel, x1_formationCommandLabel, x1_replaceCommandLabel};
 
-static char *msg00_2_0036D8E8[3] = {(char *)equipUnequipUsePtsText, (char *)formationReplaceCancelText,
-                                    (char *)drawSetCancelText};
+static char *msg00_2_0036D8E8[3] = {(char *)x1_equipUnequipUsePtsText, (char *)x1_formationReplaceCancelText,
+                                    (char *)x1_drawSetCancelText};
 
-static const char *msg01_3[] = {yesNoChoicesText, confirmPromptText};
+static const char *msg01_3[] = {x1_yesNoChoicesText, x1_confirmPromptText};
 
-static const char *msg00_4_0036D900[3] = {menuParaPtRateGetTPtsText, menuParaPtRateGetEPtsText,
-                                          menuParaPtRateGetSPtsText};
+static const char *msg00_4_0036D900[3] = {x1_menuParaPtRateGetTPtsText, x1_menuParaPtRateGetEPtsText,
+                                          x1_menuParaPtRateGetSPtsText};
 
-static const char *msg_5[8] = {menuParaPtRateGetStrengthText,
-                               menuParaPtRateGetVitalityText,
-                               menuParaPtRateGetEatkText,
-                               menuParaPtRateGetEdefText,
-                               menuParaPtRateGetDexterityText,
-                               menuParaPtRateGetEvasionText,
-                               agilityText,
-                               weightText};
+static const char *msg_5[8] = {x1_menuParaPtRateGetStrengthText,
+                               x1_menuParaPtRateGetVitalityText,
+                               x1_menuParaPtRateGetEatkText,
+                               x1_menuParaPtRateGetEdefText,
+                               x1_menuParaPtRateGetDexterityText,
+                               x1_menuParaPtRateGetEvasionText,
+                               x1_agilityText,
+                               x1_weightText};
 
-static char *msg_6[] = {(char *)setLeadCharacterText};
+static char *msg_6[] = {(char *)x1_setLeadCharacterText};
 
-static const char *msg_7_0036D938[] = {currentText, totalText};
+static const char *msg_7_0036D938[] = {x1_currentText, x1_totalText};
 
 /* The step one improvement adds to each parameter, and the character ids of
  * the party positions and of the reserve list. */
@@ -1280,14 +1280,14 @@ static inline int MenuCharCameraViewGet(int state) {
  * character row (8 halfwords) before the row slot ParaDataBuf addresses, so
  * character chrNo reads row chrNo - 1.
  */
-unsigned short MenuParaPtRateGet(int chrNo, int statIndex) {
-    unsigned short *entry = ParaDataBuf + chrNo * 8 + ParaDataChangeTbl[statIndex] - 8;
+unsigned short x1_MenuParaPtRateGet(int chrNo, int statIndex) {
+    unsigned short *entry = x1_ParaDataBuf + chrNo * 8 + x1_ParaDataChangeTbl[statIndex] - 8;
     return *entry;
 }
 
-unsigned short MenuParaPtBaseGet(int chrNo, int statIndex) {
-    unsigned short *table = ParaDataBuf + 56;
-    int slot = chrNo * 8 + ParaDataChangeTbl[statIndex];
+unsigned short x1_MenuParaPtBaseGet(int chrNo, int statIndex) {
+    unsigned short *table = x1_ParaDataBuf + 56;
+    int slot = chrNo * 8 + x1_ParaDataChangeTbl[statIndex];
     return table[slot];
 }
 
@@ -1296,8 +1296,8 @@ unsigned short MenuParaPtBaseGet(int chrNo, int statIndex) {
  * maxHp, maxEp, attack, phyDefense, magAttack, magDefense, hitStat, evadeStat); 0 for
  * any other index.
  */
-unsigned short MenuParaPtNowGet(int chrNo, int statIndex) {
-    CharParaData *org = func_A191C0(chrNo);
+unsigned short x1_MenuParaPtNowGet(int chrNo, int statIndex) {
+    CharParaData *org = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(chrNo);
 
     switch (statIndex) {
     case 2: return org->attack;
@@ -1317,13 +1317,13 @@ unsigned short MenuParaPtNowGet(int chrNo, int statIndex) {
  * party (ids 1..7), rounded down to a multiple of 10 for maxHp and of 2 for
  * maxEp.
  */
-unsigned short MenuParaUpMaxGet(int statIndex) {
+unsigned short x1_MenuParaUpMaxGet(int statIndex) {
     unsigned short max = 0;
     int chrNo;
 
     for (chrNo = 1; chrNo < 8; chrNo++) {
-        if (PartyFriendCheck(chrNo) != 0) {
-            unsigned short now = MenuParaPtNowGet(chrNo, statIndex);
+        if (x1_PartyFriendCheck(chrNo) != 0) {
+            unsigned short now = x1_MenuParaPtNowGet(chrNo, statIndex);
 
             if (max < now) {
                 max = now;
@@ -1342,15 +1342,15 @@ unsigned short MenuParaUpMaxGet(int statIndex) {
  * raised first (maxHp in steps of 10, maxEp in steps of 2), then the base and
  * the rate are applied.
  */
-int MenuParaNextPointGet(int chrNo, int statIndex, int count) {
+int x1_MenuParaNextPointGet(int chrNo, int statIndex, int count) {
     unsigned short base;
     unsigned short rate;
     unsigned short now;
     int increment;
 
-    base = MenuParaPtBaseGet(chrNo, statIndex);
-    rate = MenuParaPtRateGet(chrNo, statIndex);
-    now = MenuParaPtNowGet(chrNo, statIndex);
+    base = x1_MenuParaPtBaseGet(chrNo, statIndex);
+    rate = x1_MenuParaPtRateGet(chrNo, statIndex);
+    now = x1_MenuParaPtNowGet(chrNo, statIndex);
     switch (statIndex) {
     case 0: increment = count * 10; break;
     case 1: increment = count * 2; break;
@@ -1371,10 +1371,10 @@ calculateCost:
  * increment, while maxHp (+10) and maxEp (+2) are clamped back to the
  * party's current MenuParaUpMaxGet ceiling.
  */
-void MenuParaUp(int chrNo, int statIndex) {
-    CharParaData *org = func_A191C0(chrNo);
-    CharPointData *unit = func_A19210(chrNo);
-    int next = MenuParaNextPointGet(chrNo, statIndex, 0);
+void x1_MenuParaUp(int chrNo, int statIndex) {
+    CharParaData *org = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(chrNo);
+    CharPointData *unit = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(chrNo);
+    int next = x1_MenuParaNextPointGet(chrNo, statIndex, 0);
 
     switch (statIndex) {
     case 2: org->attack++; break;
@@ -1385,14 +1385,14 @@ void MenuParaUp(int chrNo, int statIndex) {
     case 7: org->evadeStat++; break;
     case 0:
         org->maxHp += 10;
-        if (org->maxHp > MenuParaUpMaxGet(statIndex)) {
-            org->maxHp = MenuParaUpMaxGet(statIndex);
+        if (org->maxHp > x1_MenuParaUpMaxGet(statIndex)) {
+            org->maxHp = x1_MenuParaUpMaxGet(statIndex);
         }
         break;
     case 1:
         org->maxEp += 2;
-        if (org->maxEp > MenuParaUpMaxGet(statIndex)) {
-            org->maxEp = MenuParaUpMaxGet(statIndex);
+        if (org->maxEp > x1_MenuParaUpMaxGet(statIndex)) {
+            org->maxEp = x1_MenuParaUpMaxGet(statIndex);
         }
         break;
     }
@@ -1403,20 +1403,20 @@ void MenuParaUp(int chrNo, int statIndex) {
  * Whether the parameter can be raised once more: -2 when it has reached the
  * party maximum, -1 when the character lacks the points, 0 otherwise.
  */
-int MenuParaUpCheck(int chrNo, int statIndex) {
+int x1_MenuParaUpCheck(int chrNo, int statIndex) {
     CharPointData *unit;
 
-    if (MenuParaPtNowGet(chrNo, statIndex) >= MenuParaUpMaxGet(statIndex)) {
+    if (x1_MenuParaPtNowGet(chrNo, statIndex) >= x1_MenuParaUpMaxGet(statIndex)) {
         return -2;
     }
-    unit = func_A19210(chrNo);
-    if (unit->points < MenuParaNextPointGet(chrNo, statIndex, 0)) {
+    unit = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(chrNo);
+    if (unit->points < x1_MenuParaNextPointGet(chrNo, statIndex, 0)) {
         return -1;
     }
     return 0;
 }
 
-int MenuCharWeaponAttCheck(void) {
+int x1_MenuCharWeaponAttCheck(void) {
     return 0;
 }
 
@@ -1426,8 +1426,8 @@ int MenuCharWeaponAttCheck(void) {
  * attacker in the party, 3 otherwise. In most scenario ranges only character 3
  * may lead; 159-160 also allow 1 and 5, and other scenarios skip the check.
  */
-int MenuCharLeaderMask(unsigned short chrNo) {
-    int scenario = MenuScenarioNo;
+int x1_MenuCharLeaderMask(unsigned short chrNo) {
+    int scenario = x1_MenuScenarioNo;
 
     if ((unsigned int)(scenario - 1) < 34 || (unsigned int)(scenario - 46) < 3 || scenario == 126 ||
         (unsigned int)(scenario - 142) < 3) {
@@ -1443,62 +1443,62 @@ int MenuCharLeaderMask(unsigned short chrNo) {
     if ((unsigned short)(chrNo - 1) >= 7) {
         return 1;
     }
-    if (PartyAttackerCheck(chrNo) == 0) {
+    if (x1_PartyAttackerCheck(chrNo) == 0) {
         return 2;
     }
-    return (PartyLeaderCheck(chrNo) == 0) ? 0 : 3;
+    return (x1_PartyLeaderCheck(chrNo) == 0) ? 0 : 3;
 }
 
 /* Pixel width of the text as the category tabs draw it. */
-int MenuPasLengthGet(const char *text) {
+int x1_MenuPasLengthGet(const char *text) {
     char message[64];
     /* Text: {style 3} */
     char label[3] = "\x19\x03";
 
-    eMessageCpy(message, label);
-    eMessageCat(text);
-    return xglFontGetStringWidth(message);
+    x1_eMessageCpy(message, label);
+    x1_eMessageCat(text);
+    return x1_xglFontGetStringWidth(message);
 }
 
 /* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
  * same section. */
-const char accessoryCommandLabel[16] = "/Accessory";
+const char x1_accessoryCommandLabel[16] = "/Accessory";
 
-const char unequipCommandLabel[16] = "/Unequip";
+const char x1_unequipCommandLabel[16] = "/Unequip";
 
-const char charactersLabel[16] = "Characters";
+const char x1_charactersLabel[16] = "Characters";
 
-const char replaceCommandLabel[16] = "/Replace";
+const char x1_replaceCommandLabel[16] = "/Replace";
 
-const char formationCommandLabel[16] = "/Formation";
+const char x1_formationCommandLabel[16] = "/Formation";
 
-const char battleFormationLabel[32] = "Battle Formation";
+const char x1_battleFormationLabel[32] = "Battle Formation";
 
-const char setCommandLabel[8] = "/Set";
+const char x1_setCommandLabel[8] = "/Set";
 
-const char drawCommandLabel[8] = "/Draw";
+const char x1_drawCommandLabel[8] = "/Draw";
 
-const char otherCommandLabel[8] = "/Other";
+const char x1_otherCommandLabel[8] = "/Other";
 
-const char bodyCommandLabel[8] = "/Body";
+const char x1_bodyCommandLabel[8] = "/Body";
 
-const char ammoCommandLabel[8] = "/Ammo";
+const char x1_ammoCommandLabel[8] = "/Ammo";
 
-const char weaponCommandLabel[8] = "/Weapon";
+const char x1_weaponCommandLabel[8] = "/Weapon";
 
-const char listCommandLabel[8] = "/List";
+const char x1_listCommandLabel[8] = "/List";
 
-const char skillCommandLabel[8] = "/Skill";
+const char x1_skillCommandLabel[8] = "/Skill";
 
-const char equipCommandLabel[8] = "/Equip";
+const char x1_equipCommandLabel[8] = "/Equip";
 
 /*
  * Draws the category-tab strip at the top of the character menu. The strip
  * slides off-screen unless MenuWork.character.state is one of the states that
  * show it, and the tabs of the current category move to their targets.
  */
-void CharPasMain(void) {
-    CharPasWork *pas = CharPas;
+void x1_CharPasMain(void) {
+    CharPasWork *pas = x1_CharPas;
     int tabLength[12];
     int formTabLength[3];
     short tabTarget[16];
@@ -1506,32 +1506,32 @@ void CharPasMain(void) {
     int i;
 
     for (i = 0; i < 12; i++)
-        tabLength[i] = MenuPasLengthGet(msg_0_0036D8A8[i]);
+        tabLength[i] = x1_MenuPasLengthGet(msg_0_0036D8A8[i]);
     for (i = 0; i < 3; i++)
-        formTabLength[i] = MenuPasLengthGet(msg01_1[i]);
+        formTabLength[i] = x1_MenuPasLengthGet(msg01_1[i]);
 
     switch (pas->state) {
     case 0:
         pas->kind = 0x00FFFFF0;
-        WindowDXSet(&pas->window);
+        x1_WindowDXSet(&pas->window);
         pas->window.x = -0x120;
         pas->window.y = 8;
         pas->window.style = pas->kind;
-        if (MenuWork.character.partyMode == 1) {
+        if (x1_MenuWork.character.partyMode == 1) {
             pas->window.width = 0x130;
         } else {
             pas->window.width = 0x110;
         }
         pas->window.height = 0x1E;
         /* The generic close callback slot holds the empty MenuPasWindow stub. */
-        pas->window.close_callback = MenuPasWindow;
+        pas->window.close_callback = x1_MenuPasWindow;
         pas->window.close_callback_arg = pas->callbackWork;
         pas->window.state = 1;
-        WindowDXMain(&pas->window);
+        x1_WindowDXMain(&pas->window);
         pas->window.state = 3;
-        if (MenuWork.character.partyMode == 0) {
+        if (x1_MenuWork.character.partyMode == 0) {
             for (i = 0; i < 12; i++) {
-                eMessageSet(&pas->messages[i], msg_0_0036D8A8[i]);
+                x1_eMessageSet(&pas->messages[i], msg_0_0036D8A8[i]);
                 pas->messages[i].mode = 0x20;
             }
             for (i = 0; i < 12; i++) {
@@ -1542,7 +1542,7 @@ void CharPasMain(void) {
             pas->tabCount = 12;
         } else {
             for (i = 0; i < 3; i++) {
-                eMessageSet(&pas->messages[i], msg01_1[i]);
+                x1_eMessageSet(&pas->messages[i], msg01_1[i]);
                 pas->messages[i].mode = 0x20;
             }
             for (i = 0; i < 3; i++) {
@@ -1562,10 +1562,10 @@ void CharPasMain(void) {
     for (i = 0; i < pas->tabCount; i++)
         tabTarget[i] = 0x120;
 
-    switch (MenuWork.character.state) {
+    switch (x1_MenuWork.character.state) {
     case CHAR_STATE_EQUIP:
     case CHAR_STATE_EQUIP_RUN: {
-        int curTab = MenuWork.character.menuCursor;
+        int curTab = x1_MenuWork.character.menuCursor;
 
         tabTarget[0] = 0x10;
         tabTarget[curTab + 1] = tabLength[0] + 0x10;
@@ -1573,16 +1573,16 @@ void CharPasMain(void) {
     }
     case CHAR_STATE_EQUIP_LIST:
     case CHAR_STATE_EQUIP_LIST_RUN: {
-        int curTab = MenuWork.character.menuCursor;
+        int curTab = x1_MenuWork.character.menuCursor;
 
         tabTarget[0] = -(tabLength[0] + 0x10);
         tabTarget[curTab + 1] = 0x10;
-        tabTarget[MenuWork.character.equipKind + 5] = tabLength[curTab + 1] + 0x10;
+        tabTarget[x1_MenuWork.character.equipKind + 5] = tabLength[curTab + 1] + 0x10;
         break;
     }
     case CHAR_STATE_BULLET_LIST:
     case CHAR_STATE_BULLET_LIST_RUN: {
-        int curTab = MenuWork.character.menuCursor;
+        int curTab = x1_MenuWork.character.menuCursor;
 
         tabTarget[0] = -(tabLength[0] + 0x10);
         tabTarget[curTab + 1] = 0x10;
@@ -1624,20 +1624,20 @@ void CharPasMain(void) {
     default: slideTarget = -0x120; break;
     }
 
-    MoveSlide(&pas->window.x, &slideTarget, 3.0f);
-    WindowDXMain(&pas->window);
+    x1_MoveSlide(&pas->window.x, &slideTarget, 3.0f);
+    x1_WindowDXMain(&pas->window);
     pas->box.x = pas->window.x + 3;
     pas->box.y = pas->window.y + 3;
     pas->box.kind = pas->kind;
     pas->box.width = pas->window.width - 6;
     pas->box.height = pas->window.height - 6;
-    endPrintExtFunc(pas->kind, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_SET, &pas->box);
+    x1_endPrintExtFunc(pas->kind, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_SET, &pas->box);
     for (i = 0; i < pas->tabCount; i++) {
-        MoveSlide(&pas->messages[i].x, &tabTarget[i], 5.0f);
+        x1_MoveSlide(&pas->messages[i].x, &tabTarget[i], 5.0f);
         if (pas->messages[i].x < 0x100)
-            eMessageMain(&pas->messages[i]);
+            x1_eMessageMain(&pas->messages[i]);
     }
-    endPrintExtFunc(pas->kind, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_RESET, 0);
+    x1_endPrintExtFunc(pas->kind, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_RESET, 0);
 }
 
 /*
@@ -1646,7 +1646,7 @@ void CharPasMain(void) {
  * signed), plus the weapon attack or defense word from calcTotalParaMenu. 0 for
  * no character and for any parameter outside the eight the window lists.
  */
-int MenuCharEquipCalcPointGet(int chrNo) {
+int x1_MenuCharEquipCalcPointGet(int chrNo) {
     CharParaData *org;
     CharParaData *total;
     int attack[3];
@@ -1656,9 +1656,9 @@ int MenuCharEquipCalcPointGet(int chrNo) {
     if (chrNo == 0) {
         return 0;
     }
-    org = func_A191C0(chrNo);
-    total = func_00A11108(chrNo, attack, defense);
-    switch (MenuWork.character.paraIndex) {
+    org = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(chrNo);
+    total = X1_OVERLAY_CALL(1, x1_calcTotalParaMenu)(chrNo, attack, defense);
+    switch (x1_MenuWork.character.paraIndex) {
     case 0:
         points = total->maxHp;
         points -= org->maxHp;
@@ -1670,7 +1670,7 @@ int MenuCharEquipCalcPointGet(int chrNo) {
     case 2:
         points = total->attack;
         points -= org->attack;
-        points += attack[setSlotTbl[MenuWork.character.chrNo - 1]];
+        points += attack[setSlotTbl[x1_MenuWork.character.chrNo - 1]];
         break;
     case 3:
         points = total->phyDefense;
@@ -1703,7 +1703,7 @@ int MenuCharEquipCalcPointGet(int chrNo) {
  * builds the info window, and every frame then writes the help text for the
  * current MenuWork.character.state into its message buffer.
  */
-void CharInfoMain(void) {
+void x1_CharInfoMain(void) {
     char *menuHelp[3] = {"Equip weapons and accessories.", "Unequip accessories.",
                          "Use T.Pts to improve character stats."};
     char *equipHelp[4] = {"/", "Empty slot. A weapon can be equipped.", "Empty slot. An accessory can be equipped.",
@@ -1741,7 +1741,7 @@ void CharInfoMain(void) {
     char *leaderHelp[5] = {"Select a character.", "A new on-screen character has been chosen.",
                            "Reserves cannot be chosen as on-screen characters.",
                            "This is the current on-screen character.", " is not available as an on-screen character."};
-    CharInfoWork *work = CharInfo;
+    CharInfoWork *work = x1_CharInfo;
     int totals[3];
     short slideTarget;
     CharParaData *para;
@@ -1750,20 +1750,20 @@ void CharInfoMain(void) {
     switch (work->state) {
     case CHAR_INFO_SETUP:
         work->color = 0x00FFFFF0;
-        WindowDXSet(&work->window);
+        x1_WindowDXSet(&work->window);
         work->window.x = -16;
         work->window.style = work->color;
         work->window.y = 480;
         work->window.width = 544;
         work->window.height = 54;
         /* The generic close callback slot holds the typed MenuInfoWindow handler. */
-        work->window.close_callback = MenuInfoWindow;
+        work->window.close_callback = x1_MenuInfoWindow;
         work->window.close_callback_arg = &work->info;
         work->info.x = 0;
         work->info.y = 0;
         work->info.text = 0;
         work->window.state = 1;
-        WindowDXMain(&work->window);
+        x1_WindowDXMain(&work->window);
         work->window.state = 3;
         work->selected = -1;
         work->opened = 1;
@@ -1772,53 +1772,53 @@ void CharInfoMain(void) {
         work->state = CHAR_INFO_MAIN;
         /* fallthrough */
     case CHAR_INFO_MAIN:
-        para = func_00A11108(MenuWork.character.chrNo, totals, totals);
+        para = X1_OVERLAY_CALL(1, x1_calcTotalParaMenu)(x1_MenuWork.character.chrNo, totals, totals);
         slideTarget = 386;
-        switch (MenuWork.character.state) {
+        switch (x1_MenuWork.character.state) {
         case CHAR_STATE_STATUS:
         case CHAR_STATE_STATUS_RUN:
             if (work->reasonShown == 0) {
-                eMessageCpy(work->message, leaderHelp[0]);
-                if (PadData.repeatFirst & PAD_SQUARE) {
-                    switch (MenuWork.character.leaderLocked) {
-                    case 0: eMessageCpy(work->message, leaderHelp[1]); break;
+                x1_eMessageCpy(work->message, leaderHelp[0]);
+                if (x1_PadData.repeatFirst & PAD_SQUARE) {
+                    switch (x1_MenuWork.character.leaderLocked) {
+                    case 0: x1_eMessageCpy(work->message, leaderHelp[1]); break;
                     case 1:
-                        eMessageCpy(work->message, MenuCharNameGet(MenuWork.character.chrNo));
-                        eMessageCat(leaderHelp[4]);
+                        x1_eMessageCpy(work->message, x1_MenuCharNameGet(x1_MenuWork.character.chrNo));
+                        x1_eMessageCat(leaderHelp[4]);
                         break;
-                    case 2: eMessageCpy(work->message, leaderHelp[2]); break;
-                    case 3: eMessageCpy(work->message, leaderHelp[3]); break;
+                    case 2: x1_eMessageCpy(work->message, leaderHelp[2]); break;
+                    case 3: x1_eMessageCpy(work->message, leaderHelp[3]); break;
                     }
                     work->reasonShown = 1;
                 }
-            } else if (PadData.repeatFirst != 0) {
+            } else if (x1_PadData.repeatFirst != 0) {
                 work->reasonShown = 0;
             }
             break;
         case CHAR_STATE_COMMAND:
-        case CHAR_STATE_COMMAND_RUN: eMessageCpy(work->message, menuHelp[MenuWork.character.menuCursor]); break;
+        case CHAR_STATE_COMMAND_RUN: x1_eMessageCpy(work->message, menuHelp[x1_MenuWork.character.menuCursor]); break;
         case CHAR_STATE_EQUIP:
         case CHAR_STATE_EQUIP_RUN:
-            if (MenuWork.character.equipKind == 0) {
-                int slot = setSlotTbl[MenuWork.character.chrNo - 1];
+            if (x1_MenuWork.character.equipKind == 0) {
+                int slot = setSlotTbl[x1_MenuWork.character.chrNo - 1];
                 short weapon = para->weapon[slot];
 
                 if (weapon != 0) {
-                    if (MenuWork.character.equipSlot == 0) {
-                        eMessageCpy(work->message, MenuTextGet(MENU_TEXT_WEAPON + (unsigned short)weapon)->auxiliary);
+                    if (x1_MenuWork.character.equipSlot == 0) {
+                        x1_eMessageCpy(work->message, x1_MenuTextGet(MENU_TEXT_WEAPON + (unsigned short)weapon)->auxiliary);
                     } else {
-                        eMessageCpy(work->message, MenuTextGet(MENU_TEXT_BULLET + para->bullet[slot])->auxiliary);
+                        x1_eMessageCpy(work->message, x1_MenuTextGet(MENU_TEXT_BULLET + para->bullet[slot])->auxiliary);
                     }
                 } else {
-                    eMessageCpy(work->message, equipHelp[1]);
+                    x1_eMessageCpy(work->message, equipHelp[1]);
                 }
             } else {
-                short accessory = para->accessory[MenuWork.character.equipSlot];
+                short accessory = para->accessory[x1_MenuWork.character.equipSlot];
 
                 if (accessory != 0) {
-                    eMessageCpy(work->message, MenuTextGet(MENU_TEXT_ACCESSORY + (unsigned short)accessory)->auxiliary);
+                    x1_eMessageCpy(work->message, x1_MenuTextGet(MENU_TEXT_ACCESSORY + (unsigned short)accessory)->auxiliary);
                 } else {
-                    eMessageCpy(work->message, equipHelp[2]);
+                    x1_eMessageCpy(work->message, equipHelp[2]);
                 }
             }
             break;
@@ -1826,156 +1826,156 @@ void CharInfoMain(void) {
         case CHAR_STATE_EQUIP_LIST_RUN:
         case CHAR_STATE_BULLET_LIST:
         case CHAR_STATE_BULLET_LIST_RUN:
-            if (MenuWork.character.listSelect >= 0) {
-                eMessageCpy(work->message, MenuTextGet(MenuSortGet(0, MenuWork.character.listSelect))->auxiliary);
+            if (x1_MenuWork.character.listSelect >= 0) {
+                x1_eMessageCpy(work->message, x1_MenuTextGet(x1_MenuSortGet(0, x1_MenuWork.character.listSelect))->auxiliary);
             } else {
-                eMessageCpy(work->message, "");
+                x1_eMessageCpy(work->message, "");
             }
             break;
         case CHAR_STATE_PARA:
         case CHAR_STATE_PARA_RUN:
-            if (MenuWork.character.listSelect >= 0) {
-                eMessageCpy(work->message, improveHelp[0]);
-                eMessageCat(MenuParaNameGet(MenuWork.character.listSelect));
-                eMessageCat(".");
+            if (x1_MenuWork.character.listSelect >= 0) {
+                x1_eMessageCpy(work->message, improveHelp[0]);
+                x1_eMessageCat(x1_MenuParaNameGet(x1_MenuWork.character.listSelect));
+                x1_eMessageCat(".");
             } else {
-                eMessageCpy(work->message, "");
+                x1_eMessageCpy(work->message, "");
             }
             break;
         case CHAR_STATE_PARA_AMOUNT:
         case CHAR_STATE_PARA_AMOUNT_RUN: {
             int max =
-                MenuCharEquipCalcPointGet(MenuWork.character.chrNo) + MenuParaUpMaxGet(MenuWork.character.paraIndex);
+                x1_MenuCharEquipCalcPointGet(x1_MenuWork.character.chrNo) + x1_MenuParaUpMaxGet(x1_MenuWork.character.paraIndex);
 
-            eMessageCpy(work->message, improveHelp[1]);
-            eMessageCat(improveHelp[2]);
-            eMessageCat(MenuParaNameGet(MenuWork.character.listSelect));
-            eMessageCat(improveHelp[3]);
-            eMessageCat(MenuNumberTextGet(max, -1, 0));
-            eMessageCat(".");
+            x1_eMessageCpy(work->message, improveHelp[1]);
+            x1_eMessageCat(improveHelp[2]);
+            x1_eMessageCat(x1_MenuParaNameGet(x1_MenuWork.character.listSelect));
+            x1_eMessageCat(improveHelp[3]);
+            x1_eMessageCat(x1_MenuNumberTextGet(max, -1, 0));
+            x1_eMessageCat(".");
         } break;
         case CHAR_STATE_PARA_CONFIRM:
         case CHAR_STATE_PARA_CONFIRM_RUN: {
-            int now = MenuParaPtNowGet(MenuWork.character.chrNo, MenuWork.character.paraIndex) +
-                      MenuCharEquipCalcPointGet(MenuWork.character.chrNo);
-            int next = now + UpPara[MenuWork.character.paraIndex];
+            int now = x1_MenuParaPtNowGet(x1_MenuWork.character.chrNo, x1_MenuWork.character.paraIndex) +
+                      x1_MenuCharEquipCalcPointGet(x1_MenuWork.character.chrNo);
+            int next = now + UpPara[x1_MenuWork.character.paraIndex];
 
-            eMessageCpy(work->message, MenuParaNameGet(MenuWork.character.paraIndex));
-            eMessageCat(improveHelp[4]);
-            eMessageCat(MenuNumberTextGet(now, -1, 0));
-            eMessageCat(improveHelp[5]);
-            eMessageCat(MenuNumberTextGet(next, -1, 0));
-            eMessageCat(".");
+            x1_eMessageCpy(work->message, x1_MenuParaNameGet(x1_MenuWork.character.paraIndex));
+            x1_eMessageCat(improveHelp[4]);
+            x1_eMessageCat(x1_MenuNumberTextGet(now, -1, 0));
+            x1_eMessageCat(improveHelp[5]);
+            x1_eMessageCat(x1_MenuNumberTextGet(next, -1, 0));
+            x1_eMessageCat(".");
         } break;
         case CHAR_STATE_PARA_DONE:
-            eMessageCpy(work->message, MenuParaNameGet(MenuWork.character.listSelect));
-            eMessageCat(improveHelp[7]);
+            x1_eMessageCpy(work->message, x1_MenuParaNameGet(x1_MenuWork.character.listSelect));
+            x1_eMessageCat(improveHelp[7]);
             break;
         case CHAR_STATE_PARA_DENIED:
-            if (MenuParaUpCheck(MenuWork.character.chrNo, MenuWork.character.paraIndex) == -1) {
-                eMessageCpy(work->message, improveHelp[8]);
+            if (x1_MenuParaUpCheck(x1_MenuWork.character.chrNo, x1_MenuWork.character.paraIndex) == -1) {
+                x1_eMessageCpy(work->message, improveHelp[8]);
             } else {
-                eMessageCpy(work->message, improveHelp[9]);
-                eMessageCat(MenuParaNameGet(MenuWork.character.paraIndex));
-                eMessageCat(".");
+                x1_eMessageCpy(work->message, improveHelp[9]);
+                x1_eMessageCat(x1_MenuParaNameGet(x1_MenuWork.character.paraIndex));
+                x1_eMessageCat(".");
             }
             break;
         case CHAR_STATE_FORMATION:
-            eMessageCpy(work->message, charHelp[0]);
-            WindowDXFlagChange(&work->window, 1);
+            x1_eMessageCpy(work->message, charHelp[0]);
+            x1_WindowDXFlagChange(&work->window, 1);
             break;
         case CHAR_STATE_FORMATION_RUN: break;
         case CHAR_STATE_FORMATION_MENU:
         case CHAR_STATE_FORMATION_MENU_RUN:
-            eMessageCpy(work->message, partyHelp[MenuWork.character.commandCursor]);
+            x1_eMessageCpy(work->message, partyHelp[x1_MenuWork.character.commandCursor]);
             break;
-        case CHAR_STATE_FORMATION_MOVE: eMessageCpy(work->message, formationHelp[0]); break;
+        case CHAR_STATE_FORMATION_MOVE: x1_eMessageCpy(work->message, formationHelp[0]); break;
         case CHAR_STATE_FORMATION_MOVE_RUN: break;
         case CHAR_STATE_FORMATION_EXCHANGE:
         case CHAR_STATE_FORMATION_EXCHANGE_RUN:
-            eMessageCpy(work->message, formationHelp[1]);
-            eMessageCat(MenuCharNameGet(PartyAttackPosCheck(MenuWork.character.formationSlot)));
-            eMessageCat(formationHelp[4]);
+            x1_eMessageCpy(work->message, formationHelp[1]);
+            x1_eMessageCat(x1_MenuCharNameGet(x1_PartyAttackPosCheck(x1_MenuWork.character.formationSlot)));
+            x1_eMessageCat(formationHelp[4]);
             break;
         case CHAR_STATE_FORMATION_PLACE:
-            eMessageCpy(work->message, formationHelp[3]);
-            eMessageCat(MenuCharNameGet(MenuWork.character.chrNo));
-            eMessageCat(formationHelp[5]);
+            x1_eMessageCpy(work->message, formationHelp[3]);
+            x1_eMessageCat(x1_MenuCharNameGet(x1_MenuWork.character.chrNo));
+            x1_eMessageCat(formationHelp[5]);
             break;
         case CHAR_STATE_FORMATION_DONE: break;
-        case CHAR_STATE_RESERVE_PICK: eMessageCpy(work->message, formationHelp[2]); break;
+        case CHAR_STATE_RESERVE_PICK: x1_eMessageCpy(work->message, formationHelp[2]); break;
         case CHAR_STATE_RESERVE_PICK_RUN: break;
         case CHAR_STATE_RESERVE:
         case CHAR_STATE_RESERVE_RUN: {
-            int partyText = MENU_TEXT_CHARACTER + MenuCharParty[MenuWork.character.partyCursor];
-            int reserveText = MENU_TEXT_CHARACTER + MenuCharPartyReser[MenuWork.character.reserveCursor];
+            int partyText = MENU_TEXT_CHARACTER + MenuCharParty[x1_MenuWork.character.partyCursor];
+            int reserveText = MENU_TEXT_CHARACTER + MenuCharPartyReser[x1_MenuWork.character.reserveCursor];
 
-            eMessageCpy(work->message, reserveHelp[0].firstName);
-            eMessageCat(MenuTextGet(partyText)->name);
-            eMessageCat(reserveHelp[1].firstName);
-            eMessageCat(reserveHelp[0].secondName);
-            eMessageCat(MenuTextGet(reserveText)->name);
-            if (strcmp(MenuTextGet(reserveText)->name, "Jr.") != 0) {
-                eMessageCat(reserveHelp[0].accept);
+            x1_eMessageCpy(work->message, reserveHelp[0].firstName);
+            x1_eMessageCat(x1_MenuTextGet(partyText)->name);
+            x1_eMessageCat(reserveHelp[1].firstName);
+            x1_eMessageCat(reserveHelp[0].secondName);
+            x1_eMessageCat(x1_MenuTextGet(reserveText)->name);
+            if (strcmp(x1_MenuTextGet(reserveText)->name, "Jr.") != 0) {
+                x1_eMessageCat(reserveHelp[0].accept);
             } else {
-                eMessageCat(reserveHelp[1].accept);
+                x1_eMessageCat(reserveHelp[1].accept);
             }
         } break;
         case CHAR_STATE_RESERVE_MODEL:
         case CHAR_STATE_RESERVE_MODEL_RUN: {
-            int partyText = MENU_TEXT_CHARACTER + MenuCharParty[MenuWork.character.partyCursor];
-            int reserveText = MENU_TEXT_CHARACTER + MenuCharPartyReser[MenuWork.character.reserveCursor];
+            int partyText = MENU_TEXT_CHARACTER + MenuCharParty[x1_MenuWork.character.partyCursor];
+            int reserveText = MENU_TEXT_CHARACTER + MenuCharPartyReser[x1_MenuWork.character.reserveCursor];
 
-            eMessageCpy(work->message, reserveHelp[0].firstName);
-            eMessageCat(MenuTextGet(reserveText)->name);
-            eMessageCat(reserveHelp[1].firstName);
-            eMessageCat(reserveHelp[0].secondName);
-            eMessageCat(MenuTextGet(partyText)->name);
-            if (strcmp(MenuTextGet(partyText)->name, "Jr.") != 0) {
-                eMessageCat(reserveHelp[1].secondName);
+            x1_eMessageCpy(work->message, reserveHelp[0].firstName);
+            x1_eMessageCat(x1_MenuTextGet(reserveText)->name);
+            x1_eMessageCat(reserveHelp[1].firstName);
+            x1_eMessageCat(reserveHelp[0].secondName);
+            x1_eMessageCat(x1_MenuTextGet(partyText)->name);
+            if (strcmp(x1_MenuTextGet(partyText)->name, "Jr.") != 0) {
+                x1_eMessageCat(reserveHelp[1].secondName);
             }
         } break;
         default:
             slideTarget = 512;
-            eMessageCpy(work->message, "");
+            x1_eMessageCpy(work->message, "");
             break;
         }
         work->info.text = work->message;
-        MoveSlide(&work->window.y, &slideTarget, 3.0f);
-        WindowDXMain(&work->window);
+        x1_MoveSlide(&work->window.y, &slideTarget, 3.0f);
+        x1_WindowDXMain(&work->window);
         break;
     }
 }
 
 /* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
  * same section. */
-const CharCategoryIconIdTable charCategoryIconTable = {{0x0109, 0x010A, 0x0304, 0x0305, 0x0306}};
+const CharCategoryIconIdTable x1_charCategoryIconTable = {{0x0109, 0x010A, 0x0304, 0x0305, 0x0306}};
 
-const char drawSetCancelText[16] = "Draw\nSet\nCancel";
+const char x1_drawSetCancelText[16] = "Draw\nSet\nCancel";
 
-const char formationReplaceCancelText[32] = "Formation\nReplace\nCancel";
+const char x1_formationReplaceCancelText[32] = "Formation\nReplace\nCancel";
 
 /* Text: {color #808080}Equip\nUnequip\nUse T.Pts */
-const char equipUnequipUsePtsText[32] = "\014\200\200\200Equip\nUnequip\nUse T.Pts";
+const char x1_equipUnequipUsePtsText[32] = "\014\200\200\200Equip\nUnequip\nUse T.Pts";
 
-const char confirmPromptText[24] = " Is this okay\?";
+const char x1_confirmPromptText[24] = " Is this okay\?";
 
 /*
  * Runs the category screen's five equip-category icons. State 0 creates the
  * sprites and resets the counters; state 2 advances the pulse and flash and
  * places the icons every frame.
  */
-void CharCategoryMain(void) {
-    CharCategoryWork *work = CharCategory;
+void x1_CharCategoryMain(void) {
+    CharCategoryWork *work = x1_CharCategory;
     int i;
 
     switch (work->state) {
     case 0: {
-        CharCategoryIconIdTable ids = charCategoryIconTable;
+        CharCategoryIconIdTable ids = x1_charCategoryIconTable;
 
         work->iconResetWork = 0x00FFFFFE;
         for (i = 0; i < 5; i++) {
-            eSpriteSet(&work->icons[i], ids.id[i]);
+            x1_eSpriteSet(&work->icons[i], ids.id[i]);
             work->icons[i].work = work->iconResetWork;
         }
         work->pulseCounter = 8;
@@ -2001,12 +2001,12 @@ void CharCategoryMain(void) {
             rowBase = 32;
         }
 
-        switch (MenuWork.character.state) {
+        switch (x1_MenuWork.character.state) {
         case CHAR_STATE_EQUIP_LIST:
             work->pendingReset = 0;
             /* fallthrough */
         case CHAR_STATE_EQUIP_LIST_RUN: {
-            int equipKind = MenuWork.character.equipKind;
+            int equipKind = x1_MenuWork.character.equipKind;
 
             if (equipKind == 1) {
                 if (work->pulseCounter != 0) {
@@ -2019,11 +2019,11 @@ void CharCategoryMain(void) {
                 }
                 work->flashStep = 0;
             }
-            if (MenuWork.character.wait == 0) {
-                if (PadData.repeat == PAD_LEFT) {
+            if (x1_MenuWork.character.wait == 0) {
+                if (x1_PadData.repeat == PAD_LEFT) {
                     work->edgeDelta[0] = -6;
                 }
-                if (PadData.repeat == PAD_RIGHT) {
+                if (x1_PadData.repeat == PAD_RIGHT) {
                     work->edgeDelta[1] = 6;
                 }
             }
@@ -2062,7 +2062,7 @@ void CharCategoryMain(void) {
                 unsigned char edge; /* the pad nudge byte, applied signed */
 
                 work->icons[i].x = arcSpan + i * 110;
-                cosVal = xglCos((float)i * 3.1415927f);
+                cosVal = x1_xglCos((float)i * 3.1415927f);
                 negTwicePulse = -(work->pulseCounter * 2);
                 work->icons[i].x = (short)((float)work->icons[i].x + cosVal * (float)negTwicePulse);
                 edge = work->edgeDelta[i];
@@ -2077,13 +2077,13 @@ void CharCategoryMain(void) {
                 short x;
 
                 work->icons[i].x = arcSpan + 36 + (i - 2) * 24;
-                cosVal = xglCos((float)(i - 2) * 1.0471976f);
+                cosVal = x1_xglCos((float)(i - 2) * 1.0471976f);
                 negTwicePulse = -(work->pulseCounter * 2);
                 work->icons[i].y = rowY;
                 x = (short)((float)work->icons[i].x + cosVal * (float)negTwicePulse);
                 work->icons[i].x = x;
                 work->icons[i].alpha = (unsigned char)(128.0f - (float)work->pulseCounter * 0.125f * 128.0f);
-                if (i - 2 == MenuWork.character.accessoryList) {
+                if (i - 2 == x1_MenuWork.character.accessoryList) {
                     work->icons[i].color[2] = -0x80;
                     work->icons[i].color[1] = -0x80;
                     work->icons[i].color[0] = -0x80;
@@ -2096,7 +2096,7 @@ void CharCategoryMain(void) {
         }
 
         for (i = 0; i < 5; i++) {
-            eSpriteMain(&work->icons[i]);
+            x1_eSpriteMain(&work->icons[i]);
         }
         break;
     }
@@ -2109,45 +2109,45 @@ void CharCategoryMain(void) {
  * slides each one to the position the current menu state asks for.
  */
 static void CharMenuMain(void) {
-    CharMenuWork *work = CharMenu;
+    CharMenuWork *work = x1_CharMenu;
     short target[3];
     int i;
 
     switch (work->state) {
     case 0:
         work->color = CHAR_MENU_COLOR;
-        if (MenuWork.character.partyMode == 0) {
+        if (x1_MenuWork.character.partyMode == 0) {
             work->windowCount = 3;
         } else {
             work->windowCount = 1;
         }
         for (i = 0; i < work->windowCount; i++) {
-            WindowDXSet(&work->window[i]);
+            x1_WindowDXSet(&work->window[i]);
             work->window[i].x = 528;
             work->window[i].width = 126;
             work->window[i].height = 78;
             work->window[i].style = work->color;
-            work->window[i].tag_id = menuTitleLabel;
-            work->window[i].close_callback = MenuSelectWindow;
+            work->window[i].tag_id = x1_menuTitleLabel;
+            work->window[i].close_callback = x1_MenuSelectWindow;
             work->window[i].close_callback_arg = &work->list[i];
-            work->list[i].cursor = 0;
+            work->list[i].x1_cursor = 0;
             if (i != 2) {
                 work->list[i].hasPrompt = 0;
-                work->list[i].items = msg00_2_0036D8E8[MenuWork.character.partyMode + i * 2];
+                work->list[i].items = msg00_2_0036D8E8[x1_MenuWork.character.partyMode + i * 2];
             } else {
                 work->window[i].x = 528;
                 work->window[i].width = 166;
                 work->window[i].height = 102;
-                work->window[i].tag_id = selectTitleLabel;
+                work->window[i].tag_id = x1_selectTitleLabel;
                 work->list[i].hasPrompt = 1;
                 work->list[i].items = msg01_3[0];
                 work->list[i].prompt = msg01_3[1];
             }
             work->window[i].state = 1;
-            WindowDXMain(&work->window[i]);
+            x1_WindowDXMain(&work->window[i]);
             work->window[i].state = 3;
         }
-        if (MenuWork.character.partyMode == 0) {
+        if (x1_MenuWork.character.partyMode == 0) {
             work->window[0].y = 226;
             work->window[1].y = 224;
             work->window[2].y = 160;
@@ -2159,14 +2159,14 @@ static void CharMenuMain(void) {
         /* fallthrough */
     case 2:
         target[0] = target[1] = target[2] = 528;
-        switch (MenuWork.character.state) {
+        switch (x1_MenuWork.character.state) {
         case 32:
         case 33: {
             char *row = msg00_2_0036D8E8[0] + 1;
 
             target[0] = 264;
-            work->list[0].cursor = MenuWork.character.menuCursor;
-            if (MenuMainCharCheck(MenuWork.character.chrNo) != 0) {
+            work->list[0].x1_cursor = x1_MenuWork.character.menuCursor;
+            if (x1_MenuMainCharCheck(x1_MenuWork.character.chrNo) != 0) {
                 row[0] = row[1] = row[2] = CHAR_MENU_ROW_ON;
             } else {
                 row[0] = row[1] = row[2] = CHAR_MENU_ROW_OFF;
@@ -2175,12 +2175,12 @@ static void CharMenuMain(void) {
         case 132:
         case 133:
             target[2] = 330;
-            work->list[2].cursor = MenuWork.character.confirmCursor;
+            work->list[2].x1_cursor = x1_MenuWork.character.confirmCursor;
             break;
         case 162:
         case 163:
             target[0] = 320;
-            work->list[0].cursor = MenuWork.character.commandCursor;
+            work->list[0].x1_cursor = x1_MenuWork.character.commandCursor;
             break;
         case 178:
         case 179:
@@ -2189,8 +2189,8 @@ static void CharMenuMain(void) {
         case 191: work->subState = 16; break;
         }
         for (i = 0; i < work->windowCount; i++) {
-            MoveSlide(&work->window[i].x, &target[i], 3.0f);
-            WindowDXMain(&work->window[i]);
+            x1_MoveSlide(&work->window[i].x, &target[i], 3.0f);
+            x1_WindowDXMain(&work->window[i]);
         }
         break;
     }
@@ -2201,8 +2201,8 @@ static void CharMenuMain(void) {
  * them, and SLIDE moves them in or out and shows the points of the character
  * MenuWork.character.chrNo.
  */
-void CharExMain(void) {
-    CharExWork *ex = CharEx;
+void x1_CharExMain(void) {
+    CharExWork *ex = x1_CharEx;
     short slide[3];
     int i;
 
@@ -2210,15 +2210,15 @@ void CharExMain(void) {
     case CHAR_EX_START:
         ex->drawOrder = CHAR_EX_DRAW_ORDER;
         for (i = 0; i < 3; i++) {
-            eRibbonSet(&ex->ribbon[i], 3);
+            x1_eRibbonSet(&ex->ribbon[i], 3);
             ex->ribbon[i].x = CHAR_EX_X_OUT;
             ex->ribbon[i].y = 128 + i * 28;
             ex->ribbon[i].width = 248;
             ex->ribbon[i].height = 23;
             ex->ribbon[i].work = ex->drawOrder;
-            eTagFontSet(&ex->label[i], msg00_4_0036D900[i]);
+            x1_eTagFontSet(&ex->label[i], msg00_4_0036D900[i]);
             ex->label[i].work = ex->drawOrder + 2;
-            eNumberSet(&ex->number[i], 0);
+            x1_eNumberSet(&ex->number[i], 0);
             ex->number[i].work = ex->drawOrder + 2;
         }
         ex->state = CHAR_EX_SLIDE;
@@ -2227,7 +2227,7 @@ void CharExMain(void) {
         for (i = 0; i < 3; i++) {
             slide[i] = CHAR_EX_X_OUT;
         }
-        switch (MenuWork.character.state) {
+        switch (x1_MenuWork.character.state) {
         case CHAR_STATE_COMMAND_RUN:
         case CHAR_STATE_PARA:
         case CHAR_STATE_PARA_RUN:
@@ -2237,22 +2237,22 @@ void CharExMain(void) {
         for (i = 0; i < 3; i++) {
             CharPointData *unit;
 
-            MoveSlide(&ex->ribbon[i].x, &slide[i], 3.0f);
-            eRibbonMain(&ex->ribbon[i]);
+            x1_MoveSlide(&ex->ribbon[i].x, &slide[i], 3.0f);
+            x1_eRibbonMain(&ex->ribbon[i]);
             ex->label[i].x = ex->ribbon[i].x + 48;
             ex->label[i].y = ex->ribbon[i].y + 4;
-            eTagFontMain(&ex->label[i]);
-            unit = func_A19210(MenuWork.character.chrNo);
+            x1_eTagFontMain(&ex->label[i]);
+            unit = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(x1_MenuWork.character.chrNo);
             ex->number[i].x = ex->label[i].x + 8;
             ex->number[i].y = ex->ribbon[i].y + 4;
-            ex->number[i].digits = 4;
+            ex->number[i].x1_digits = 4;
             ex->number[i].format = 0;
             switch (i) {
             case 0: ex->number[0].value = unit->points; break;
             case 1: ex->number[1].value = unit->etherPoints; break;
             case 2: ex->number[2].value = unit->skillPoints; break;
             }
-            eNumberMain(&ex->number[i]);
+            x1_eNumberMain(&ex->number[i]);
         }
         break;
     }
@@ -2263,18 +2263,18 @@ void CharExMain(void) {
  * on the two pages that show the hints and steps a pressed side's offset back
  * to zero.
  */
-void CharL1R1Main(void) {
-    CharL1R1Work *self = CharL1R1;
+void x1_CharL1R1Main(void) {
+    CharL1R1Work *self = x1_CharL1R1;
     signed char *slideOffset;
     int i;
 
     switch (self->state) {
     case 0: {
-        L1R1SpriteIdPair spriteIds = l1r1SpriteIdTable[0];
+        L1R1SpriteIdPair spriteIds = x1_l1r1SpriteIdTable[0];
 
         self->spriteWork = 0x00FFFFFF;
         for (i = 0; i < 2; i++) {
-            eSpriteSet(&self->sprite[i], spriteIds.id[i]);
+            x1_eSpriteSet(&self->sprite[i], spriteIds.id[i]);
             self->sprite[i].work = self->spriteWork;
             self->sprite[i].y = 214;
         }
@@ -2293,7 +2293,7 @@ void CharL1R1Main(void) {
 
     {
         short target[2];
-        int menuState = MenuWork.character.state;
+        int menuState = x1_MenuWork.character.state;
 
         /* Both sprites sit just off screen unless the character menu is on
          * one of the two pages that show the L1/R1 page hints. */
@@ -2303,16 +2303,16 @@ void CharL1R1Main(void) {
             if (menuState >= 32) {
                 target[0] = 8;
                 target[1] = 475;
-                if (PadData.pressed & PAD_L1) {
+                if (x1_PadData.pressed & PAD_L1) {
                     self->slideOffset[0] = -6;
-                } else if (PadData.pressed & PAD_R1) {
+                } else if (x1_PadData.pressed & PAD_R1) {
                     self->slideOffset[1] = 6;
                 }
             }
         }
 
         {
-            L1R1SlideStep step = l1r1SlideStepTable[0];
+            L1R1SlideStep step = x1_l1r1SlideStepTable[0];
 
             for (i = 0; i < 2; i++) {
                 if (self->slideOffset[i] != 0) {
@@ -2322,9 +2322,9 @@ void CharL1R1Main(void) {
         }
 
         for (i = 0; i < 2; i++) {
-            MoveSlide(&self->sprite[i].x, &target[i], 3.0f);
+            x1_MoveSlide(&self->sprite[i].x, &target[i], 3.0f);
             self->sprite[i].x = self->sprite[i].x + slideOffset[i];
-            eSpriteMain(&self->sprite[i]);
+            x1_eSpriteMain(&self->sprite[i]);
         }
     }
 }
@@ -2335,8 +2335,8 @@ void CharL1R1Main(void) {
  * current menu state (party list, parameter or equipment columns, reserve swap)
  * and draws them.
  */
-void CharStatusMain(void) {
-    CharStatusBlock *block = CharStatus;
+void x1_CharStatusMain(void) {
+    CharStatusBlock *block = x1_CharStatus;
     CharStatusWork *status = &block->work;
     short targetX[8];
     short targetY[8];
@@ -2349,97 +2349,97 @@ void CharStatusMain(void) {
     switch (status->state) {
     case CHAR_STATUS_BUILD:
         status->color = 0x00FFF000;
-        if (MenuWork.character.partyMode == 0) {
-            for (i = 0; i < MenuWork.character.partyCount; i++) {
+        if (x1_MenuWork.character.partyMode == 0) {
+            for (i = 0; i < x1_MenuWork.character.partyCount; i++) {
                 short chrNo = MenuCharParty[i];
 
-                WindowDXSet(&status->window[i]);
+                x1_WindowDXSet(&status->window[i]);
                 status->window[i].x = (i & 1) * STATUS_OFF_RIGHT + STATUS_OFF_LEFT;
                 status->window[i].y = (i / 2) * STATUS_ROW_HEIGHT + STATUS_ROW_TOP;
                 status->window[i].style = status->color;
                 status->window[i].width = STATUS_WINDOW_WIDTH;
                 status->window[i].height = STATUS_WINDOW_HEIGHT;
                 status->window[i].ribbon_initialized = 1;
-                if (PartyAttackerCheck(chrNo) != 0) {
-                    status->window[i].tag_id = MenuTagTextGet(1);
+                if (x1_PartyAttackerCheck(chrNo) != 0) {
+                    status->window[i].tag_id = x1_MenuTagTextGet(1);
                 } else {
-                    status->window[i].tag_id = MenuTagTextGet(2);
+                    status->window[i].tag_id = x1_MenuTagTextGet(2);
                 }
-                status->window[i].close_callback = MenuStatusDisp;
+                status->window[i].close_callback = x1_MenuStatusDisp;
                 status->window[i].close_callback_arg = &status->panel[i];
                 status->panel[i].offsetX = 0;
                 status->panel[i].enabled = 1;
                 status->panel[i].chrNo = chrNo;
                 status->panel[i].offsetY = 0;
                 status->window[i].state = 1;
-                WindowDXMain(&status->window[i]);
+                x1_WindowDXMain(&status->window[i]);
                 status->window[i].state = 3;
             }
         } else {
             for (i = 0; i < 3; i++) {
                 short chrNo = MenuCharParty[i];
 
-                WindowDXSet(&status->window[i]);
+                x1_WindowDXSet(&status->window[i]);
                 status->window[i].x = STATUS_OFF_LEFT;
                 status->window[i].y = i * STATUS_ROW_HEIGHT + STATUS_ROW_TOP;
                 status->window[i].style = status->color;
                 status->window[i].width = STATUS_WINDOW_WIDTH;
                 status->window[i].height = STATUS_WINDOW_HEIGHT;
                 status->window[i].ribbon_initialized = 1;
-                status->window[i].tag_id = MenuTagTextGet(1);
-                status->window[i].close_callback = MenuStatusDisp;
+                status->window[i].tag_id = x1_MenuTagTextGet(1);
+                status->window[i].close_callback = x1_MenuStatusDisp;
                 status->window[i].close_callback_arg = &status->panel[i];
                 status->panel[i].chrNo = chrNo;
                 status->panel[i].enabled = 0;
                 status->panel[i].offsetX = 0;
                 status->panel[i].offsetY = 0;
                 status->window[i].state = 1;
-                WindowDXMain(&status->window[i]);
+                x1_WindowDXMain(&status->window[i]);
                 status->window[i].state = 3;
             }
-            for (i = 0; i < MenuWork.character.reserveCount; i++) {
+            for (i = 0; i < x1_MenuWork.character.reserveCount; i++) {
                 short chrNo = MenuCharPartyReser[i];
 
-                WindowDXSet(&status->window[3 + i]);
+                x1_WindowDXSet(&status->window[3 + i]);
                 status->window[3 + i].x = 544;
                 status->window[3 + i].width = STATUS_WINDOW_WIDTH;
                 status->window[3 + i].height = STATUS_WINDOW_HEIGHT;
                 status->window[3 + i].style = status->color;
                 status->window[3 + i].y = i * STATUS_ROW_HEIGHT + STATUS_ROW_TOP;
                 status->window[3 + i].ribbon_initialized = 1;
-                status->window[3 + i].tag_id = MenuTagTextGet(2);
-                status->window[3 + i].close_callback = MenuStatusDisp;
+                status->window[3 + i].tag_id = x1_MenuTagTextGet(2);
+                status->window[3 + i].close_callback = x1_MenuStatusDisp;
                 status->window[3 + i].close_callback_arg = &status->panel[3 + i];
                 status->panel[3 + i].chrNo = chrNo;
                 status->panel[3 + i].enabled = 0;
                 status->panel[3 + i].offsetX = 0;
                 status->panel[3 + i].offsetY = 0;
                 status->window[3 + i].state = 1;
-                WindowDXMain(&status->window[3 + i]);
+                x1_WindowDXMain(&status->window[3 + i]);
                 status->window[3 + i].state = 3;
             }
         }
         /* cursor[1] marks the reserve slot; its state is set through the list node. */
         for (i = 0; i < 2; i++) {
-            eCursolSet(&status->cursor[i], 0);
+            x1_eCursolSet(&status->x1_cursor[i], 0);
             if (i == 1) {
                 swapNode = &block->node.swap;
                 swapNode->state = CHAR_STATUS_CURSOR_STATE;
             } else {
-                status->cursor[i].state = 0;
+                status->x1_cursor[i].state = 0;
             }
-            status->cursor[i].work = CHAR_STATUS_CURSOR_WORK;
+            status->x1_cursor[i].work = CHAR_STATUS_CURSOR_WORK;
         }
         status->cursorOn = 0;
         status->flags = 0;
         status->subState = 0;
         status->moveVert = 0;
-        status->lastCursor = MenuWork.character.partyCursor;
+        status->lastCursor = x1_MenuWork.character.partyCursor;
         status->state = CHAR_STATUS_RUN;
         /* fall through */
     case CHAR_STATUS_RUN:
-        if (MenuWork.character.partyMode == 0) {
-            for (i = 0; i < MenuWork.character.partyCount; i++) {
+        if (x1_MenuWork.character.partyMode == 0) {
+            for (i = 0; i < x1_MenuWork.character.partyCount; i++) {
                 targetX[i] = (i & 1) * STATUS_OFF_RIGHT + STATUS_OFF_LEFT;
                 targetY[i] = (i / 2) * STATUS_ROW_HEIGHT + STATUS_ROW_TOP;
                 targetHeight[i] = STATUS_WINDOW_HEIGHT;
@@ -2452,21 +2452,21 @@ void CharStatusMain(void) {
                 targetHeight[i] = STATUS_WINDOW_HEIGHT;
                 targetOffset[i] = 0;
             }
-            for (i = 0; i < MenuWork.character.reserveCount; i++) {
+            for (i = 0; i < x1_MenuWork.character.reserveCount; i++) {
                 targetX[3 + i] = 544;
                 targetY[3 + i] = i * STATUS_ROW_HEIGHT + STATUS_ROW_TOP;
                 targetHeight[3 + i] = STATUS_WINDOW_HEIGHT;
                 targetOffset[3 + i] = 0;
             }
         }
-        status->panel[MenuWork.character.partyCursor].hpMark = status->panel[MenuWork.character.partyCursor].epMark = 0;
-        switch (MenuWork.character.state) {
+        status->panel[x1_MenuWork.character.partyCursor].hpMark = status->panel[x1_MenuWork.character.partyCursor].epMark = 0;
+        switch (x1_MenuWork.character.state) {
         case CHAR_STATE_STATUS:
             status->cursorOn = 1;
-            status->cursor[0].state = CHAR_STATUS_CURSOR_STATE;
+            status->x1_cursor[0].state = CHAR_STATUS_CURSOR_STATE;
             status->moveVert = 1;
             if ((status->flags & 1) != 0) {
-                if (i != MenuWork.character.partyCursor) {
+                if (i != x1_MenuWork.character.partyCursor) {
                     status->window[i].x = (i & 1) * STATUS_OFF_RIGHT + STATUS_OFF_LEFT;
                     status->window[i].y = (i / 2) * STATUS_ROW_HEIGHT + STATUS_ROW_TOP;
                 }
@@ -2474,14 +2474,14 @@ void CharStatusMain(void) {
             }
             /* fall through */
         case CHAR_STATE_STATUS_RUN:
-            for (i = 0; i < MenuWork.character.partyCount; i++) {
+            for (i = 0; i < x1_MenuWork.character.partyCount; i++) {
                 targetX[i] = (i & 1) * STATUS_COLUMN_WIDTH + STATUS_COLUMN_LEFT;
             }
             break;
         case CHAR_STATE_COMMAND:
-            status->lastCursor = MenuWork.character.partyCursor;
-            if (MenuWork.character.state != CHAR_STATE_COMMAND) {
-                for (i = 0; i < MenuWork.character.partyCount; i++) {
+            status->lastCursor = x1_MenuWork.character.partyCursor;
+            if (x1_MenuWork.character.state != CHAR_STATE_COMMAND) {
+                for (i = 0; i < x1_MenuWork.character.partyCount; i++) {
                     targetHeight[i] = STATUS_WINDOW_HEIGHT;
                 }
             }
@@ -2498,32 +2498,32 @@ void CharStatusMain(void) {
             int menuState;
             int mark;
 
-            total = func_00A11108(MenuWork.character.chrNo, para, para);
+            total = X1_OVERLAY_CALL(1, x1_calcTotalParaMenu)(x1_MenuWork.character.chrNo, para, para);
             mark = 1;
-            status->panel[MenuWork.character.partyCursor].maxHp = total->maxHp + UpPara[0];
-            status->panel[MenuWork.character.partyCursor].maxEp = total->maxEp + UpPara[1];
-            menuState = MenuWork.character.state;
+            status->panel[x1_MenuWork.character.partyCursor].maxHp = total->maxHp + UpPara[0];
+            status->panel[x1_MenuWork.character.partyCursor].maxEp = total->maxEp + UpPara[1];
+            menuState = x1_MenuWork.character.state;
             if (menuState < 0x84) {
                 if (menuState >= 0x82) {
                     mark = 2;
                 }
             }
-            switch (MenuWork.character.paraIndex) {
-            case 0: status->panel[MenuWork.character.partyCursor].hpMark = mark; break;
-            case 1: status->panel[MenuWork.character.partyCursor].epMark = mark; break;
+            switch (x1_MenuWork.character.paraIndex) {
+            case 0: status->panel[x1_MenuWork.character.partyCursor].hpMark = mark; break;
+            case 1: status->panel[x1_MenuWork.character.partyCursor].epMark = mark; break;
             }
         }
             /* fall through */
         case CHAR_STATE_COMMAND_RUN:
-            if (status->lastCursor != MenuWork.character.partyCursor) {
-                status->window[MenuWork.character.partyCursor].x = 264;
-                status->window[MenuWork.character.partyCursor].y = 24;
-                status->window[MenuWork.character.partyCursor].height = STATUS_WINDOW_OPEN_H;
-                status->lastCursor = MenuWork.character.partyCursor;
+            if (status->lastCursor != x1_MenuWork.character.partyCursor) {
+                status->window[x1_MenuWork.character.partyCursor].x = 264;
+                status->window[x1_MenuWork.character.partyCursor].y = 24;
+                status->window[x1_MenuWork.character.partyCursor].height = STATUS_WINDOW_OPEN_H;
+                status->lastCursor = x1_MenuWork.character.partyCursor;
             }
             if ((status->flags & 1) != 0) {
-                for (i = 0; i < MenuWork.character.partyCount; i++) {
-                    if (i == MenuWork.character.partyCursor) {
+                for (i = 0; i < x1_MenuWork.character.partyCount; i++) {
+                    if (i == x1_MenuWork.character.partyCursor) {
                         targetX[i] = 264;
                         targetY[i] = 24;
                         targetHeight[i] = STATUS_WINDOW_OPEN_H;
@@ -2533,14 +2533,14 @@ void CharStatusMain(void) {
                     }
                 }
             } else {
-                for (i = 0; i < MenuWork.character.partyCount; i++) {
-                    if (i == MenuWork.character.partyCursor) {
+                for (i = 0; i < x1_MenuWork.character.partyCount; i++) {
+                    if (i == x1_MenuWork.character.partyCursor) {
                         targetX[i] = 264;
                         targetY[i] = 24;
                         targetHeight[i] = STATUS_WINDOW_OPEN_H;
                     }
                 }
-                if (targetY[MenuWork.character.partyCursor] == status->window[MenuWork.character.partyCursor].y) {
+                if (targetY[x1_MenuWork.character.partyCursor] == status->window[x1_MenuWork.character.partyCursor].y) {
                     status->flags |= 1;
                 }
             }
@@ -2549,8 +2549,8 @@ void CharStatusMain(void) {
             break;
         case CHAR_STATE_EQUIP:
         case CHAR_STATE_EQUIP_RUN:
-            for (i = 0; i < MenuWork.character.partyCount; i++) {
-                if (i == MenuWork.character.partyCursor) {
+            for (i = 0; i < x1_MenuWork.character.partyCount; i++) {
+                if (i == x1_MenuWork.character.partyCursor) {
                     targetX[i] = 544;
                     targetY[i] = 24;
                     targetHeight[i] = STATUS_WINDOW_OPEN_H;
@@ -2567,16 +2567,16 @@ void CharStatusMain(void) {
         case CHAR_STATE_BULLET_LIST_RUN:
             status->moveVert = 0;
             status->flags &= ~1;
-            for (i = 0; i < MenuWork.character.partyCount; i++) {
+            for (i = 0; i < x1_MenuWork.character.partyCount; i++) {
                 targetX[i] = 544;
-                if (i == MenuWork.character.partyCursor) {
+                if (i == x1_MenuWork.character.partyCursor) {
                     targetY[i] = 192;
                     targetHeight[i] = STATUS_WINDOW_OPEN_H;
                 } else {
                     status->window[i].x = 544;
                 }
             }
-            targetOffset[MenuWork.character.partyCursor] = -80;
+            targetOffset[x1_MenuWork.character.partyCursor] = -80;
             break;
         case CHAR_STATE_FORMATION:
         case CHAR_STATE_FORMATION_RUN:
@@ -2588,7 +2588,7 @@ void CharStatusMain(void) {
         case CHAR_STATE_FORMATION_EXCHANGE_RUN:
         case CHAR_STATE_FORMATION_PLACE:
         case CHAR_STATE_FORMATION_DONE:
-            status->cursor[0].state = CHAR_STATUS_CURSOR_STATE;
+            status->x1_cursor[0].state = CHAR_STATUS_CURSOR_STATE;
             for (i = 0; i < 3; i++) {
                 targetX[i] = STATUS_COLUMN_LEFT;
                 targetY[i] = i * STATUS_ROW_HEIGHT + STATUS_ROW_TOP;
@@ -2596,18 +2596,18 @@ void CharStatusMain(void) {
             break;
         case CHAR_STATE_RESERVE:
         case CHAR_STATE_RESERVE_MODEL_RUN:
-            if (MenuWork.character.state == CHAR_STATE_RESERVE) {
-                for (i = 0; i < MenuWork.character.reserveCount; i++) {
+            if (x1_MenuWork.character.state == CHAR_STATE_RESERVE) {
+                for (i = 0; i < x1_MenuWork.character.reserveCount; i++) {
                     status->panel[3 + i].chrNo = MenuCharPartyReser[i];
                     status->window[3 + i].state = 1;
-                    WindowDXMain(&status->window[3 + i]);
+                    x1_WindowDXMain(&status->window[3 + i]);
                     status->window[3 + i].state = 3;
                 }
             } else {
-                status->panel[MenuWork.character.partyCursor].chrNo = MenuWork.character.swapInId;
-                status->window[MenuWork.character.partyCursor].state = 1;
-                WindowDXMain(&status->window[MenuWork.character.partyCursor]);
-                status->window[MenuWork.character.partyCursor].state = 3;
+                status->panel[x1_MenuWork.character.partyCursor].chrNo = x1_MenuWork.character.swapInId;
+                status->window[x1_MenuWork.character.partyCursor].state = 1;
+                x1_WindowDXMain(&status->window[x1_MenuWork.character.partyCursor]);
+                status->window[x1_MenuWork.character.partyCursor].state = 3;
             }
             /* fall through */
         case CHAR_STATE_RESERVE_RUN:
@@ -2615,8 +2615,8 @@ void CharStatusMain(void) {
                 targetX[i] = STATUS_COLUMN_LEFT;
                 targetY[i] = i * STATUS_ROW_HEIGHT + STATUS_ROW_TOP;
             }
-            if (MenuWork.character.state == CHAR_STATE_RESERVE_RUN) {
-                for (i = 0; i < MenuWork.character.reserveCount; i++) {
+            if (x1_MenuWork.character.state == CHAR_STATE_RESERVE_RUN) {
+                for (i = 0; i < x1_MenuWork.character.reserveCount; i++) {
                     targetX[3 + i] = 258;
                     targetY[3 + i] = i * STATUS_ROW_HEIGHT + STATUS_ROW_TOP;
                 }
@@ -2624,70 +2624,70 @@ void CharStatusMain(void) {
             break;
         case CHAR_STATE_RESERVE_MODEL:
             for (i = 0; i < 3; i++) {
-                if (i != MenuWork.character.partyCursor) {
+                if (i != x1_MenuWork.character.partyCursor) {
                     targetX[i] = STATUS_COLUMN_LEFT;
                     targetY[i] = i * STATUS_ROW_HEIGHT + STATUS_ROW_TOP;
                 }
             }
             break;
         }
-        if (MenuWork.character.partyMode == 0) {
-            for (i = 0; i < MenuWork.character.partyCount; i++) {
+        if (x1_MenuWork.character.partyMode == 0) {
+            for (i = 0; i < x1_MenuWork.character.partyCount; i++) {
                 if (status->moveVert == 0) {
-                    MoveSlide(&status->window[i].height, &targetHeight[i], 3.0f);
-                    MoveSlide(&status->window[i].x, &targetX[i], 3.0f);
+                    x1_MoveSlide(&status->window[i].height, &targetHeight[i], 3.0f);
+                    x1_MoveSlide(&status->window[i].x, &targetX[i], 3.0f);
                     if (status->window[i].x == targetX[i]) {
-                        MoveSlide(&status->window[i].y, &targetY[i], 3.0f);
+                        x1_MoveSlide(&status->window[i].y, &targetY[i], 3.0f);
                     }
                 } else {
-                    MoveSlide(&status->window[i].y, &targetY[i], 3.0f);
+                    x1_MoveSlide(&status->window[i].y, &targetY[i], 3.0f);
                     if (status->window[i].y == targetY[i]) {
-                        MoveSlide(&status->window[i].height, &targetHeight[i], 3.0f);
-                        MoveSlide(&status->window[i].x, &targetX[i], 3.0f);
+                        x1_MoveSlide(&status->window[i].height, &targetHeight[i], 3.0f);
+                        x1_MoveSlide(&status->window[i].x, &targetX[i], 3.0f);
                     }
                 }
-                if (i == MenuWork.character.partyCursor) {
+                if (i == x1_MenuWork.character.partyCursor) {
                     status->window[i].style = CHAR_STATUS_COLOR_SELECTED;
                 } else {
                     status->window[i].style = CHAR_STATUS_COLOR_NORMAL;
                 }
-                WindowDXMain(&status->window[i]);
+                x1_WindowDXMain(&status->window[i]);
             }
             if (status->cursorOn != 0) {
                 int open = 0;
 
-                for (i = 0; i < MenuWork.character.partyCount; i++) {
+                for (i = 0; i < x1_MenuWork.character.partyCount; i++) {
                     if (status->window[i].state == 3) {
                         open = 1;
                         break;
                     }
                 }
                 if (open != 0) {
-                    status->cursor[0].x = status->window[MenuWork.character.partyCursor].x + 3;
-                    status->cursor[0].y = status->window[MenuWork.character.partyCursor].y +
-                                          status->window[MenuWork.character.partyCursor].height / 2 - 4;
-                    status->cursor[0].work = CHAR_STATUS_CURSOR_WORK;
-                    eCursolMain(&status->cursor[0]);
+                    status->x1_cursor[0].x = status->window[x1_MenuWork.character.partyCursor].x + 3;
+                    status->x1_cursor[0].y = status->window[x1_MenuWork.character.partyCursor].y +
+                                          status->window[x1_MenuWork.character.partyCursor].height / 2 - 4;
+                    status->x1_cursor[0].work = CHAR_STATUS_CURSOR_WORK;
+                    x1_eCursolMain(&status->x1_cursor[0]);
                 }
             }
         } else {
-            for (i = 0; i < MenuWork.character.partyCount; i++) {
-                MoveSlide(&status->window[i].x, &targetX[i], 3.0f);
-                WindowDXMain(&status->window[i]);
+            for (i = 0; i < x1_MenuWork.character.partyCount; i++) {
+                x1_MoveSlide(&status->window[i].x, &targetX[i], 3.0f);
+                x1_WindowDXMain(&status->window[i]);
             }
-            for (i = 0; i < MenuWork.character.reserveCount; i++) {
-                MoveSlide(&status->window[3 + i].x, &targetX[3 + i], 3.0f);
-                WindowDXMain(&status->window[3 + i]);
+            for (i = 0; i < x1_MenuWork.character.reserveCount; i++) {
+                x1_MoveSlide(&status->window[3 + i].x, &targetX[3 + i], 3.0f);
+                x1_WindowDXMain(&status->window[3 + i]);
             }
-            status->cursor[0].x = status->window[MenuWork.character.partyCursor].x + 3;
-            status->cursor[0].y = status->window[MenuWork.character.partyCursor].y +
-                                  status->window[MenuWork.character.partyCursor].height / 2 - 4;
-            eCursolMain(&status->cursor[0]);
-            if (MenuWork.character.partyMode == 1 && MenuWork.character.reserveCount != 0) {
-                status->cursor[1].x = status->window[3 + MenuWork.character.reserveCursor].x + 3;
-                status->cursor[1].y = status->window[3 + MenuWork.character.reserveCursor].y +
-                                      status->window[3 + MenuWork.character.reserveCursor].height / 2 - 4;
-                eCursolMain(&status->cursor[1]);
+            status->x1_cursor[0].x = status->window[x1_MenuWork.character.partyCursor].x + 3;
+            status->x1_cursor[0].y = status->window[x1_MenuWork.character.partyCursor].y +
+                                  status->window[x1_MenuWork.character.partyCursor].height / 2 - 4;
+            x1_eCursolMain(&status->x1_cursor[0]);
+            if (x1_MenuWork.character.partyMode == 1 && x1_MenuWork.character.reserveCount != 0) {
+                status->x1_cursor[1].x = status->window[3 + x1_MenuWork.character.reserveCursor].x + 3;
+                status->x1_cursor[1].y = status->window[3 + x1_MenuWork.character.reserveCursor].y +
+                                      status->window[3 + x1_MenuWork.character.reserveCursor].height / 2 - 4;
+                x1_eCursolMain(&status->x1_cursor[1]);
             }
         }
         break;
@@ -2699,39 +2699,39 @@ void CharStatusMain(void) {
  * for the parameter screens, then shows each stat's current and recalculated
  * value.
  */
-void CharParameterMain(void) {
-    CharParameterWork *work = CharParameter;
+void x1_CharParameterMain(void) {
+    CharParameterWork *work = x1_CharParameter;
     int i;
 
     switch (work->state) {
     case 0: {
-        ParaDigitCounts digits;
+        ParaDigitCounts x1_digits;
         int corner;
 
         work->color = 0x00FFFFF0;
-        WindowDXSet(&work->window);
+        x1_WindowDXSet(&work->window);
         work->window.x = PARA_WINDOW_HIDDEN;
         work->window.style = work->color;
         work->window.y = 313;
         work->window.width = 480;
         work->window.height = 64;
         work->window.state = 1;
-        WindowDXMain(&work->window);
+        x1_WindowDXMain(&work->window);
         work->window.state = 3;
-        digits = paraDigitCountTable[0];
+        x1_digits = x1_paraDigitCountTable[0];
         for (i = 0; i < 8; i++) {
-            eNumberSet(&work->number[i], 0);
+            x1_eNumberSet(&work->number[i], 0);
             work->number[i].work = work->color + 2;
             work->number[i].format = 5;
-            work->number[i].digits = digits.count[i];
+            work->number[i].x1_digits = x1_digits.count[i];
         }
         for (i = 0; i < 8; i++) {
-            eTagFontSet(&work->tag[i], msg_5[i]);
+            x1_eTagFontSet(&work->tag[i], msg_5[i]);
             work->tag[i].work = work->color + 2;
             work->tag[i].color[0] = 112;
         }
         work->ribbonShown = 0;
-        eRibbonSet(&work->ribbon, 0);
+        x1_eRibbonSet(&work->ribbon, 0);
         for (corner = 0; corner < 6; corner++) {
             ERibbonPoint *point = &work->ribbon.points[corner];
 
@@ -2767,7 +2767,7 @@ void CharParameterMain(void) {
         short targetX;
 
         targetX = PARA_WINDOW_HIDDEN;
-        switch (MenuWork.character.state) {
+        switch (x1_MenuWork.character.state) {
         case 82:
             work->mask = 7;
             /* fallthrough */
@@ -2796,10 +2796,10 @@ void CharParameterMain(void) {
         case 134:
         case 135: targetX = PARA_WINDOW_SHOWN; break;
         }
-        switch (MenuWork.character.state) {
+        switch (x1_MenuWork.character.state) {
         case 130:
         case 131:
-            if (MenuWork.character.paraIndex >= 2) {
+            if (x1_MenuWork.character.paraIndex >= 2) {
                 work->ribbonShown = 1;
             } else {
                 work->ribbonShown = 0;
@@ -2807,21 +2807,21 @@ void CharParameterMain(void) {
             break;
         default: work->ribbonShown = 0; break;
         }
-        MoveSlide(&work->window.x, &targetX, 3.0f);
-        WindowDXMain(&work->window);
+        x1_MoveSlide(&work->window.x, &targetX, 3.0f);
+        x1_WindowDXMain(&work->window);
         if (work->ribbonShown == 1) {
             const int rows = 3;
             ERibbonMainData *ribbon;
 
-            work->ribbon.x = (MenuWork.character.paraIndex - 2) / rows * 160 -
-                             (rows - (MenuWork.character.paraIndex - 2) / 4) * 11 + 104;
-            work->ribbon.y = (MenuWork.character.paraIndex - 2) % rows * 20 + 316;
-            work->ribbon.width = (rows - (MenuWork.character.paraIndex - 2) / 4) * 22 + 23;
+            work->ribbon.x = (x1_MenuWork.character.paraIndex - 2) / rows * 160 -
+                             (rows - (x1_MenuWork.character.paraIndex - 2) / 4) * 11 + 104;
+            work->ribbon.y = (x1_MenuWork.character.paraIndex - 2) % rows * 20 + 316;
+            work->ribbon.width = (rows - (x1_MenuWork.character.paraIndex - 2) / 4) * 22 + 23;
             work->ribbon.height = 16;
             work->ribbon.work = work->color;
             ribbon = &work->ribbon;
             for (i = 5; i >= 0; i--) {
-                eRibbonMain(ribbon);
+                x1_eRibbonMain(ribbon);
             }
         }
         if (work->window.state == 3) {
@@ -2830,7 +2830,7 @@ void CharParameterMain(void) {
             for (i = 0; i < 7; i++) {
                 work->tag[i].x = work->window.x + i / rows * 160 + 48;
                 work->tag[i].y = work->window.y + i % rows * 20 + 3;
-                eTagFontMain(&work->tag[i]);
+                x1_eTagFontMain(&work->tag[i]);
             }
             /* The stats are stored unsigned (MenuParaPtNowGet and MenuCharParaSet read
              * them that way), but eNumberMain reads each halfword pair
@@ -2858,8 +2858,8 @@ void CharParameterMain(void) {
                     work->number[i].firstOnly = 0;
                 } else {
                     work->number[i].colorModeSecond = 0;
-                    if (MenuWork.character.paraIndex - 2 == i) {
-                        switch (MenuWork.character.state) {
+                    if (x1_MenuWork.character.paraIndex - 2 == i) {
+                        switch (x1_MenuWork.character.state) {
                         case 128:
                         case 129:
                         case 130:
@@ -2875,7 +2875,7 @@ void CharParameterMain(void) {
                 }
                 work->number[i].x = work->window.x + i / rows * 160 + 89;
                 work->number[i].y = work->window.y + i % rows * 20 + 3;
-                eNumberMain(&work->number[i]);
+                x1_eNumberMain(&work->number[i]);
             }
         }
     } break;
@@ -2884,15 +2884,15 @@ void CharParameterMain(void) {
 
 /* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
  * same section. */
-const WeaponIconTable charWeaponIconTable = {{0x0307, 0x0308, 0x032C, 0, 0x0308, 0x0309, 0x030A}};
+const WeaponIconTable x1_charWeaponIconTable = {{0x0307, 0x0308, 0x032C, 0, 0x0308, 0x0309, 0x030A}};
 
 /*
  * Draws the equipment screen's weapon window, with the weapon and bullet lines,
  * and its accessory window with three rows. State 0 builds both windows and the
  * cursor; state 2 moves them and places the lines of the shown character.
  */
-void CharWeaponMain(void) {
-    CharWeaponWork *work = CharWeapon;
+void x1_CharWeaponMain(void) {
+    CharWeaponWork *work = x1_CharWeapon;
     CharParaData *total;
     int attack[3];
     short targetX[2];
@@ -2905,53 +2905,53 @@ void CharWeaponMain(void) {
     switch (work->state) {
     case 0:
         work->color = MENU_WEAPON_COLOR;
-        WindowDXSet(&work->window[0]);
+        x1_WindowDXSet(&work->window[0]);
         work->window[0].x = -238;
         work->window[0].y = 48;
         work->window[0].style = work->color;
         work->window[0].width = 228;
         work->window[0].height = 54;
         for (i = 0; i < 2; i++) {
-            eSpriteSet(&work->sprite[i], 0);
-            eMessageSet(&work->message[i], 0);
+            x1_eSpriteSet(&work->sprite[i], 0);
+            x1_eMessageSet(&work->message[i], 0);
             work->message[i].mode = 32;
         }
         work->window[0].state = 1;
-        WindowDXMain(&work->window[0]);
+        x1_WindowDXMain(&work->window[0]);
         work->window[0].state = 3;
-        WindowDXSet(&work->window[1]);
+        x1_WindowDXSet(&work->window[1]);
         work->window[1].x = -238;
         work->window[1].y = 102;
         work->window[1].style = work->color;
         work->window[1].width = 228;
         work->window[1].height = 78;
         for (i = 0; i < 3; i++) {
-            eSpriteSet(&work->sprite[i + 2], 0);
-            eMessageSet(&work->message[i + 2], 0);
+            x1_eSpriteSet(&work->sprite[i + 2], 0);
+            x1_eMessageSet(&work->message[i + 2], 0);
             work->message[i + 2].mode = 32;
         }
         work->window[1].state = 1;
-        WindowDXMain(&work->window[1]);
+        x1_WindowDXMain(&work->window[1]);
         work->window[1].state = 3;
-        eCursolSet(&work->cursor, 0);
-        work->cursor.work = work->color + 2;
-        work->cursor.state = 32;
+        x1_eCursolSet(&work->x1_cursor, 0);
+        work->x1_cursor.work = work->color + 2;
+        work->x1_cursor.state = 32;
         work->state = 2;
         work->subState = 0;
         /* fallthrough */
     case 2:
-        total = func_00A11108(MenuWork.character.chrNo, attack, attack);
+        total = X1_OVERLAY_CALL(1, x1_calcTotalParaMenu)(x1_MenuWork.character.chrNo, attack, attack);
         for (i = 0; i < 2; i++) {
             targetX[i] = -238;
             targetY[i] = i * 54 + 48;
         }
-        switch (MenuWork.character.state) {
+        switch (x1_MenuWork.character.state) {
         case CHAR_STATE_STATUS:
         case CHAR_STATE_STATUS_RUN:
         case CHAR_STATE_COMMAND:
-        case CHAR_STATE_COMMAND_RUN: work->cursor.state = 0; break;
+        case CHAR_STATE_COMMAND_RUN: work->x1_cursor.state = 0; break;
         case CHAR_STATE_EQUIP:
-            work->cursor.state = 32;
+            work->x1_cursor.state = 32;
             /* fallthrough */
         case CHAR_STATE_EQUIP_RUN:
             for (i = 0; i < 2; i++) {
@@ -2962,112 +2962,112 @@ void CharWeaponMain(void) {
         case CHAR_STATE_EQUIP_LIST_RUN:
         case CHAR_STATE_BULLET_LIST:
         case CHAR_STATE_BULLET_LIST_RUN:
-            targetX[MenuWork.character.equipKind] = 16;
-            targetY[MenuWork.character.equipKind] = 48;
+            targetX[x1_MenuWork.character.equipKind] = 16;
+            targetY[x1_MenuWork.character.equipKind] = 48;
             break;
         }
-        weaponId = total->weapon[setSlotTbl[MenuWork.character.chrNo - 1]];
-        bulletFits = MenuBulletCheck2(weaponId, MenuWork.character.chrNo);
-        MoveSlide(&work->window[0].x, &targetX[0], 3.0f);
-        MoveSlide(&work->window[0].y, &targetY[0], 3.0f);
-        if (MenuMainCharCheck(MenuWork.character.chrNo) != 0) {
-            WindowDXMain(&work->window[0]);
-            work->message[0].text = MenuTextGet(MENU_TEXT_WEAPON + (unsigned short)weaponId)->name;
+        weaponId = total->weapon[setSlotTbl[x1_MenuWork.character.chrNo - 1]];
+        bulletFits = x1_MenuBulletCheck2(weaponId, x1_MenuWork.character.chrNo);
+        x1_MoveSlide(&work->window[0].x, &targetX[0], 3.0f);
+        x1_MoveSlide(&work->window[0].y, &targetY[0], 3.0f);
+        if (x1_MenuMainCharCheck(x1_MenuWork.character.chrNo) != 0) {
+            x1_WindowDXMain(&work->window[0]);
+            work->message[0].text = x1_MenuTextGet(MENU_TEXT_WEAPON + (unsigned short)weaponId)->name;
             work->message[0].x = work->window[0].x + 39;
             work->message[0].draw_parameter = work->color + 2;
             work->message[0].y = work->window[0].y + (bulletFits ^ 1) * MENU_WEAPON_LINE_DROP + 3;
-            eMessageMain(&work->message[0]);
+            x1_eMessageMain(&work->message[0]);
             {
-                WeaponIconTable weaponIcon = charWeaponIconTable;
+                WeaponIconTable weaponIcon = x1_charWeaponIconTable;
 
-                eSpriteSet(&work->sprite[0], weaponIcon.icon[MenuWork.character.chrNo - 1]);
+                x1_eSpriteSet(&work->sprite[0], weaponIcon.icon[x1_MenuWork.character.chrNo - 1]);
             }
             work->sprite[0].x = work->window[0].x + 19;
             work->sprite[0].work = work->color + 2;
             work->sprite[0].y = work->window[0].y + (bulletFits ^ 1) * MENU_WEAPON_LINE_DROP + 3;
-            eSpriteMain(&work->sprite[0]);
+            x1_eSpriteMain(&work->sprite[0]);
             if (bulletFits != 0) {
                 work->message[1].text =
-                    MenuTextGet(MENU_TEXT_BULLET + total->bullet[setSlotTbl[MenuWork.character.chrNo - 1]])->name;
+                    x1_MenuTextGet(MENU_TEXT_BULLET + total->bullet[setSlotTbl[x1_MenuWork.character.chrNo - 1]])->name;
                 work->message[1].x = work->window[0].x + 39;
                 work->message[1].draw_parameter = work->color + 2;
                 work->message[1].y = work->window[0].y + 27;
-                eMessageMain(&work->message[1]);
-                eSpriteSet(&work->sprite[1], SPRITE_BULLET);
+                x1_eMessageMain(&work->message[1]);
+                x1_eSpriteSet(&work->sprite[1], SPRITE_BULLET);
                 work->sprite[1].x = work->window[0].x + 19;
                 work->sprite[1].work = work->color + 2;
                 work->sprite[1].y = work->window[0].y + 27;
-                eSpriteMain(&work->sprite[1]);
+                x1_eSpriteMain(&work->sprite[1]);
             }
         }
-        MoveSlide(&work->window[1].x, &targetX[1], 3.0f);
-        MoveSlide(&work->window[1].y, &targetY[1], 3.0f);
-        WindowDXMain(&work->window[1]);
+        x1_MoveSlide(&work->window[1].x, &targetX[1], 3.0f);
+        x1_MoveSlide(&work->window[1].y, &targetY[1], 3.0f);
+        x1_WindowDXMain(&work->window[1]);
         if (work->window[1].state == 3) {
             for (i = 0; i < 3; i++) {
                 work->message[i + 2].text =
-                    MenuTextGet(MENU_TEXT_ACCESSORY + (unsigned short)total->accessory[i])->name;
+                    x1_MenuTextGet(MENU_TEXT_ACCESSORY + (unsigned short)total->accessory[i])->name;
                 work->message[i + 2].x = work->window[1].x + 39;
                 work->message[i + 2].y = work->window[1].y + i * MENU_WEAPON_ROW_HEIGHT + 3;
                 work->message[i + 2].draw_parameter = work->color + 2;
-                eMessageMain(&work->message[i + 2]);
+                x1_eMessageMain(&work->message[i + 2]);
                 spriteId = SPRITE_NO_ACCESSORY;
                 if (total->accessory[i] != 0) {
-                    AccessoryIconTable accessoryIcon = charAccessoryIconTable[0];
+                    AccessoryIconTable accessoryIcon = x1_charAccessoryIconTable[0];
 
-                    spriteId = accessoryIcon.icon[func_A1A548(total->accessory[i])->iconKind];
+                    spriteId = accessoryIcon.icon[X1_OVERLAY_CALL(1, x1_dataAccGet)(total->accessory[i])->iconKind];
                 }
-                eSpriteSet(&work->sprite[i + 2], spriteId);
+                x1_eSpriteSet(&work->sprite[i + 2], spriteId);
                 work->sprite[i + 2].x = work->window[1].x + 19;
                 work->sprite[i + 2].work = work->color + 2;
                 work->sprite[i + 2].y = work->window[1].y + i * MENU_WEAPON_ROW_HEIGHT + 3;
-                eSpriteMain(&work->sprite[i + 2]);
+                x1_eSpriteMain(&work->sprite[i + 2]);
             }
         }
-        work->cursor.x = work->window[MenuWork.character.equipKind].x + 3;
-        work->cursor.y =
-            work->window[MenuWork.character.equipKind].y + MenuWork.character.equipSlot * MENU_WEAPON_ROW_HEIGHT + 7;
-        if (MenuWork.character.equipKind == 0) {
-            work->cursor.y += (bulletFits ^ 1) * MENU_WEAPON_LINE_DROP;
+        work->x1_cursor.x = work->window[x1_MenuWork.character.equipKind].x + 3;
+        work->x1_cursor.y =
+            work->window[x1_MenuWork.character.equipKind].y + x1_MenuWork.character.equipSlot * MENU_WEAPON_ROW_HEIGHT + 7;
+        if (x1_MenuWork.character.equipKind == 0) {
+            work->x1_cursor.y += (bulletFits ^ 1) * MENU_WEAPON_LINE_DROP;
         }
-        eCursolMain(&work->cursor);
+        x1_eCursolMain(&work->x1_cursor);
         break;
     }
 }
 
 /* Fills the weapon list of the equipment screen for the shown character. */
-void CharListMake_Wpn(void) {
-    WindowSPCursor *window = &CharList->weapon;
+void x1_CharListMake_Wpn(void) {
+    WindowSPCursor *window = &x1_CharList->weapon;
 
     /* MenuSortSet's order argument is MenuWork.character.chrNo (+0x60), the character
      * whose equipment the screen lists. */
-    MenuSortSet(0, 4, MenuWork.character.chrNo);
-    MenuListMake(0, 0);
+    x1_MenuSortSet(0, 4, x1_MenuWork.character.chrNo);
+    x1_MenuListMake(0, 0);
     window->width = 228;
     window->rows = 7;
     window->height = 174;
     window->columns = 1;
     window->draw_flags = 7;
     window->title = 0;
-    window->items = MenuListGet(0);
-    WindowSPItemChange(window);
-    WindowSPSetSelect(window, &MenuKeepSelect[15]);
+    window->items = x1_MenuListGet(0);
+    x1_WindowSPItemChange(window);
+    x1_WindowSPSetSelect(window, &x1_MenuKeepSelect[15]);
 }
 
 /* The bullet list: the same window and geometry as the weapon list, with each
  * row flagged when its bullet does not fit the weapon under the cursor. */
-void CharListMake_Gun(void) {
-    int *sortRow = MenuSortAddrGet(0);
-    MenuListEntry *entries = MenuListGet(0);
-    WindowSPCursor *window = &CharList->weapon;
+void x1_CharListMake_Gun(void) {
+    int *sortRow = x1_MenuSortAddrGet(0);
+    MenuListEntry *entries = x1_MenuListGet(0);
+    WindowSPCursor *window = &x1_CharList->weapon;
     int count;
     int i;
 
-    MenuSortSet(0, 8, MenuWork.character.chrNo);
-    MenuListMake(0, 0);
-    count = MenuSortCheck(0);
+    x1_MenuSortSet(0, 8, x1_MenuWork.character.chrNo);
+    x1_MenuListMake(0, 0);
+    count = x1_MenuSortCheck(0);
     for (i = 0; i < count; i++) {
-        if (func_A1A428((unsigned short)sortRow[i])->weapon != MenuWork.character.weaponId) {
+        if (X1_OVERLAY_CALL(1, x1_dataAttGet)((unsigned short)sortRow[i])->weapon != x1_MenuWork.character.weaponId) {
             entries[i].flag = 1;
         } else {
             entries[i].flag = 0;
@@ -3079,27 +3079,27 @@ void CharListMake_Gun(void) {
     window->columns = 1;
     window->draw_flags = 7;
     window->title = 0;
-    window->items = MenuListGet(0);
-    WindowSPItemChange(window);
-    WindowSPSetSelect(window, &MenuKeepSelect[20]);
+    window->items = x1_MenuListGet(0);
+    x1_WindowSPItemChange(window);
+    x1_WindowSPSetSelect(window, &x1_MenuKeepSelect[20]);
 }
 
 /* The accessory list: the same window as the weapon list, five shorter rows,
  * with each row flagged when that accessory is not already equipped in the
  * slot under the cursor. The sort order and the saved selection both follow
  * MenuWork.character.accessoryList, the accessory sub-tab. */
-void CharListMake_Acc(void) {
-    int *sortRow = MenuSortAddrGet(0);
-    MenuListEntry *entries = MenuListGet(0);
-    WindowSPCursor *window = &CharList->weapon;
+void x1_CharListMake_Acc(void) {
+    int *sortRow = x1_MenuSortAddrGet(0);
+    MenuListEntry *entries = x1_MenuListGet(0);
+    WindowSPCursor *window = &x1_CharList->weapon;
     int count;
     int i;
 
-    MenuSortSet(0, 16, MenuWork.character.accessoryList);
-    MenuListMake(0, 0);
-    count = MenuSortCheck(0);
+    x1_MenuSortSet(0, 16, x1_MenuWork.character.accessoryList);
+    x1_MenuListMake(0, 0);
+    count = x1_MenuSortCheck(0);
     for (i = 0; i < count; i++) {
-        if (MenuAccessoryEquipCheck(MenuWork.character.chrNo, (short)sortRow[i], MenuWork.character.equipSlot) != 0) {
+        if (x1_MenuAccessoryEquipCheck(x1_MenuWork.character.chrNo, (short)sortRow[i], x1_MenuWork.character.equipSlot) != 0) {
             entries[i].flag = 0;
         } else {
             entries[i].flag = 1;
@@ -3111,23 +3111,23 @@ void CharListMake_Acc(void) {
     window->rows = 5;
     window->draw_flags = 7;
     window->title = 0;
-    window->items = MenuListGet(0);
-    WindowSPItemChange(window);
-    WindowSPSetSelect(window, &MenuKeepSelect[MenuWork.character.accessoryList * 5]);
+    window->items = x1_MenuListGet(0);
+    x1_WindowSPItemChange(window);
+    x1_WindowSPSetSelect(window, &x1_MenuKeepSelect[x1_MenuWork.character.accessoryList * 5]);
 }
 
 /* The parameter-up list: one row per improvable parameter, flagged while the
  * shown character can still raise it, then the cost row and a terminating
  * empty row. Its rows live in CharList itself, so the window takes them
  * directly instead of through MenuListMake. */
-void CharListMake_Para(void) {
-    MenuListEntry *row = CharList->paraItems;
-    WindowSPCursor *window = &CharList->weapon;
+void x1_CharListMake_Para(void) {
+    MenuListEntry *row = x1_CharList->paraItems;
+    WindowSPCursor *window = &x1_CharList->weapon;
     int i;
 
     for (i = 0; i < 8; i++) {
-        row->name = MenuParaNameGet2(i);
-        if (MenuParaUpCheck(MenuWork.character.chrNo, i) == 0) {
+        row->name = x1_MenuParaNameGet2(i);
+        if (x1_MenuParaUpCheck(x1_MenuWork.character.chrNo, i) == 0) {
             row->flag = 0;
         } else {
             row->flag = 1;
@@ -3139,12 +3139,12 @@ void CharListMake_Para(void) {
     window->columns = 1;
     window->rows = 8;
     window->draw_flags = 3;
-    window->title = listWindowTag;
+    window->title = x1_listWindowTag;
     window->width = 105;
     window->height = 198;
-    window->items = CharList->paraItems;
-    WindowSPItemChange(window);
-    WindowSPSetSelect(window, &MenuKeepSelect[25]);
+    window->items = x1_CharList->paraItems;
+    x1_WindowSPItemChange(window);
+    x1_WindowSPSetSelect(window, &x1_MenuKeepSelect[25]);
 }
 
 /*
@@ -3152,8 +3152,8 @@ void CharListMake_Para(void) {
  * the category MenuWork.character.state asks for, slides it in and out, and runs the
  * window while the list is up.
  */
-void CharListMain(void) {
-    CharListWork *list = CharList;
+void x1_CharListMain(void) {
+    CharListWork *list = x1_CharList;
     int i;
 
     switch (list->state) {
@@ -3168,13 +3168,13 @@ void CharListMain(void) {
         list->weapon.height = 270;
         list->weapon.state = 0;
         list->weapon.items = 0;
-        WindowSPSet(&list->weapon);
+        x1_WindowSPSet(&list->weapon);
         for (i = 0; i < 3; i++) {
-            eSpriteSet(&list->icons[i], 1546);
+            x1_eSpriteSet(&list->icons[i], 1546);
             list->icons[i].work = 0x00FFFFFF;
         }
         for (i = 0; i < 8; i++) {
-            eNumberSet(&list->rows[i], 0);
+            x1_eNumberSet(&list->rows[i], 0);
             list->rows[i].work = 0x00FFFFFA;
         }
         list->cursorIndex = 0;
@@ -3185,7 +3185,7 @@ void CharListMain(void) {
         /* fallthrough */
     case 2:
         list->active = 0;
-        switch (MenuWork.character.state) {
+        switch (x1_MenuWork.character.state) {
         case 85: list->state = 20; break;
         case 83: list->state = 10; break;
         case 129: list->state = 30; break;
@@ -3197,21 +3197,21 @@ void CharListMain(void) {
     case 30:
         list->weapon.x = -244;
         if (list->state == 10) {
-            if (MenuWork.character.equipKind == 0) {
+            if (x1_MenuWork.character.equipKind == 0) {
                 list->weapon.y = 102;
-                CharListMake_Wpn();
+                x1_CharListMake_Wpn();
             } else {
                 list->weapon.y = 153;
-                CharListMake_Acc();
+                x1_CharListMake_Acc();
             }
             list->state = 11;
         } else if (list->state == 20) {
             list->weapon.y = 102;
-            CharListMake_Gun();
+            x1_CharListMake_Gun();
             list->state = 21;
         } else {
             list->weapon.y = 80;
-            CharListMake_Para();
+            x1_CharListMake_Para();
             list->state = 11;
         }
         list->active = 1;
@@ -3225,7 +3225,7 @@ void CharListMain(void) {
         if (list->state == 13) {
             target = -244;
         }
-        MoveSlide(&list->weapon.x, &target, 3.0f);
+        x1_MoveSlide(&list->weapon.x, &target, 3.0f);
         if (list->weapon.x == target) {
             switch (list->state) {
             case 13: list->state = 2; break;
@@ -3237,7 +3237,7 @@ void CharListMain(void) {
     }
 
     case 12:
-        switch (MenuWork.character.state) {
+        switch (x1_MenuWork.character.state) {
         case 65:
         case 33: list->state = 13; break;
         case 85: list->state = 20; break;
@@ -3245,14 +3245,14 @@ void CharListMain(void) {
         break;
 
     case 22:
-        if (MenuWork.character.state == CHAR_STATE_EQUIP_RUN) {
+        if (x1_MenuWork.character.state == CHAR_STATE_EQUIP_RUN) {
             list->state = 13;
         }
         break;
     }
 
     if (list->active) {
-        WindowSPMain(&list->weapon);
+        x1_WindowSPMain(&list->weapon);
     }
 }
 
@@ -3262,17 +3262,17 @@ void CharListMain(void) {
  * nearer one while MenuWork is on states 0x10/0x11); state 2 keeps
  * sliding it and tracks the prompt's position and colour off the arrow.
  */
-void CharSwitchMain(void) {
-    CharSwitchWork *csw = CharSwitch;
+void x1_CharSwitchMain(void) {
+    CharSwitchWork *csw = x1_CharSwitch;
 
     switch (csw->state) {
     case 0:
         csw->color = 0x00FFFFF0;
-        eSpriteSet(&csw->arrow, 0x201);
+        x1_eSpriteSet(&csw->arrow, 0x201);
         csw->arrow.x = 0x210;
         csw->arrow.y = 0x0C;
         csw->arrow.work = csw->color;
-        eMessageSet(&csw->message, *msg_6);
+        x1_eMessageSet(&csw->message, *msg_6);
         csw->message.draw_parameter = csw->color;
         csw->message.mode = 0x20;
         csw->state = 2;
@@ -3280,16 +3280,16 @@ void CharSwitchMain(void) {
     case 2: {
         short target = 0x210;
 
-        switch (MenuWork.character.state) {
+        switch (x1_MenuWork.character.state) {
         case CHAR_STATE_STATUS:
         case CHAR_STATE_STATUS_RUN: target = 0x110; break;
         }
-        MoveSlide(&csw->arrow.x, &target, 3.0f);
-        eSpriteMain(&csw->arrow);
+        x1_MoveSlide(&csw->arrow.x, &target, 3.0f);
+        x1_eSpriteMain(&csw->arrow);
         csw->message.x = csw->arrow.x + 20;
         csw->message.y = csw->arrow.y - 2;
         csw->message.draw_parameter = csw->arrow.work;
-        eMessageMain(&csw->message);
+        x1_eMessageMain(&csw->message);
         break;
     }
     }
@@ -3300,36 +3300,36 @@ void CharSwitchMain(void) {
  * the panel slides to the width of the menu state and shows the character's
  * points, the cost of the pending levels and the points left.
  */
-void CharPointMain(void) {
-    CharPointWork *work = CharPoint;
+void x1_CharPointMain(void) {
+    CharPointWork *work = x1_CharPoint;
 
     switch (work->state) {
     case 0: {
         int i;
 
         work->tagBase = 0xF00000;
-        WindowDXSet(&work->panel.window);
+        x1_WindowDXSet(&work->panel.window);
         work->panel.window.x = 0x210;
         work->panel.window.y = 0xA0;
         work->panel.window.style = work->tagBase;
-        work->panel.window.tag_id = tPtsTitleLabel;
+        work->panel.window.tag_id = x1_tPtsTitleLabel;
         work->panel.window.width = 0x80;
         work->panel.window.height = 0x50;
         work->panel.window.state = 1;
-        WindowDXMain(&work->panel.window);
+        x1_WindowDXMain(&work->panel.window);
         work->panel.window.state = 3;
 
         for (i = 0; i < 2; i++) {
-            eTagFontSet(&work->panel.tagSlots[i], msg_7_0036D938[i]);
+            x1_eTagFontSet(&work->panel.tagSlots[i], msg_7_0036D938[i]);
             work->panel.tagSlots[i].work = work->tagBase + 2;
         }
 
         for (i = 0; i < 3; i++) {
-            eNumberSet(&work->panel.numberSlots[i], 0);
+            x1_eNumberSet(&work->panel.numberSlots[i], 0);
             work->panel.numberSlots[i].work = work->tagBase + 2;
         }
 
-        eSpriteSet(&work->panel.sprite, 1798);
+        x1_eSpriteSet(&work->panel.sprite, 1798);
         work->panel.sprite.id = work->tagBase + 2;
 
         for (i = 0; i < 2; i++) {
@@ -3350,7 +3350,7 @@ void CharPointMain(void) {
 
     {
         /* The menu state drives the panel's target width. */
-        int menuState = MenuWork.character.state;
+        int menuState = x1_MenuWork.character.state;
         short targetWidth = 0x210;
         CharPointData *record;
         int points;
@@ -3367,23 +3367,23 @@ void CharPointMain(void) {
             }
         }
 
-        MoveSlide(&work->panel.window.x, &targetWidth, 3.0f);
-        WindowDXMain(&work->panel.window);
+        x1_MoveSlide(&work->panel.window.x, &targetWidth, 3.0f);
+        x1_WindowDXMain(&work->panel.window);
 
         for (i = 0; i < 2; i++) {
             work->panel.tagSlots[i].x = work->panel.window.x + 68;
             work->panel.tagSlots[i].y = work->panel.window.y + ((i % 2) * 3 + (i / 2) * 5) * 16 + 4;
-            eTagFontMain(&work->panel.tagSlots[i]);
+            x1_eTagFontMain(&work->panel.tagSlots[i]);
         }
 
         work->panel.sprite.x = work->panel.window.x + 57;
         work->panel.sprite.y = work->panel.window.y + 28;
-        eSpriteMain(&work->panel.sprite);
+        x1_eSpriteMain(&work->panel.sprite);
 
-        record = func_A19210(MenuWork.character.chrNo);
+        record = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(x1_MenuWork.character.chrNo);
         points = record->points;
         work->panel.numberSlots[0].value = points;
-        cost = MenuWork.character.paraCost;
+        cost = x1_MenuWork.character.paraCost;
         work->panel.numberSlots[1].value = cost;
         work->panel.numberSlots[2].value = points - cost;
 
@@ -3391,15 +3391,15 @@ void CharPointMain(void) {
             work->panel.numberSlots[i].x = work->panel.window.x + 72;
             work->panel.numberSlots[i].y = work->panel.window.y + ((i % 3) * 24 + (i / 3) * 80) + 4;
             work->panel.numberSlots[i].format = 0;
-            work->panel.numberSlots[i].digits = 4;
-            eNumberMain(&work->panel.numberSlots[i]);
+            work->panel.numberSlots[i].x1_digits = 4;
+            x1_eNumberMain(&work->panel.numberSlots[i]);
         }
 
         work->panel.sprite.printX = work->panel.window.x + 11;
         work->panel.colors[0].extraX = work->panel.window.x + 115;
         work->panel.colors[0].extraY = work->panel.window.y + 48;
         work->panel.sprite.printY = work->panel.window.y + 48;
-        endPrintExtFunc(work->tagBase, END_PRINT_CMD_LINE, &work->panel.sprite.printX);
+        x1_endPrintExtFunc(work->tagBase, END_PRINT_CMD_LINE, &work->panel.sprite.printX);
     }
 }
 
@@ -3407,16 +3407,16 @@ void CharPointMain(void) {
  * same section. */
 /* JP: ：Set lead character
  * EN: : Set lead character */
-const char setLeadCharacterText[24] = "\241\247Set lead character";
+const char x1_setLeadCharacterText[24] = "\241\247Set lead character";
 
 /* Text: \x01Current */
-const char currentText[24] = "\001Current";
+const char x1_currentText[24] = "\001Current";
 
 /*
  * Resets the menu camera to the view of the current party mode and seeds the
  * formation pose (TairetuRot and TairetuPos).
  */
-void MenuCharCameraSet(void) {
+void x1_MenuCharCameraSet(void) {
     MenuCameraSetPair position = {
         .storage = {
             .representation = {
@@ -3430,22 +3430,22 @@ void MenuCharCameraSet(void) {
     MenuCameraSetVector zeroRotation;
     MenuCameraSetPositionVectors *positionValues;
     MenuCameraSetRotationVectors *rotationValues;
-    StudioCamera *camera = xglStudioGetCamera2(0);
+    StudioCamera *camera = x1_xglStudioGetCamera2(0);
     Vector4 *cameraRotation;
     Vector4 *cameraPosition;
 
-    xglCameraInit(camera);
+    x1_xglCameraInit(camera);
     positionValues = &position.storage.values;
     rotationValues = &rotation.storage.values;
     cameraRotation = &camera->rotation.vector;
-    *cameraRotation = rotationValues->vector[MenuWork.character.partyMode];
+    *cameraRotation = rotationValues->vector[x1_MenuWork.character.partyMode];
     cameraPosition = &camera->position.vector;
-    *cameraPosition = positionValues->vector[MenuWork.character.partyMode];
+    *cameraPosition = positionValues->vector[x1_MenuWork.character.partyMode];
     camera->state = 1;
     formationRotation.storage.representation =
         (MenuCameraPair){.vector = {{.x = 0.0f, .y = 0.0f, .z = 0.0f, .w = 1.0f},
                                     {.x = 0.52359879016876221f, .y = 0.0f, .z = 0.0f, .w = 1.0f}}};
-    TairetuRot = formationRotation.storage.representation.vector[MenuWork.character.partyMode];
+    TairetuRot = formationRotation.storage.representation.vector[x1_MenuWork.character.partyMode];
     formationPosition =
         (MenuCameraSetVector){.storage = {.x = -1.7000000476837158f, .y = -0.20000000298023224f, .z = 1.5f, .w = 0.0f}};
     memset(&zeroRotation, 0, sizeof(zeroRotation));
@@ -3456,19 +3456,19 @@ void MenuCharCameraSet(void) {
 
 /* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
  * same section. */
-const MenuCameraPair singleCameraPositionTable = {
+const MenuCameraPair x1_singleCameraPositionTable = {
     .vector = {{.x = 0.44999998807907104f, .y = 0.89999997615814209f, .z = 2.2999999523162842f, .w = 1.0f},
                {.x = -0.80000001192092896f, .y = 0.69999998807907104f, .z = 3.5999999046325684f, .w = 1.0f}}};
 
-const MenuCameraPair singleCameraRotationTable = {
+const MenuCameraPair x1_singleCameraRotationTable = {
     .vector = {{.x = -0.40000000596046448f, .y = 0.0f, .z = 0.0f, .w = 1.0f},
                {.x = 0.0f, .y = 0.0f, .z = 0.0f, .w = 1.0f}}};
 
-const MenuCameraPair formationCameraRotationTable = {
+const MenuCameraPair x1_formationCameraRotationTable = {
     .vector = {{.x = -0.78539818525314331f, .y = 0.0f, .z = 0.0f, .w = 0.0f},
                {.x = -1.5707963705062866f, .y = 0.0f, .z = 1.5707963705062866f, .w = 0.0f}}};
 
-const MenuCameraPair formationCameraPositionTable = {
+const MenuCameraPair x1_formationCameraPositionTable = {
     .vector = {{.x = -1.7000000476837158f, .y = -0.20000000298023224f, .z = 1.5f, .w = 0.0f},
                {.x = -1.7999999523162842f, .y = -0.30000001192092896f, .z = 1.0f, .w = 0.0f}}};
 
@@ -3477,7 +3477,7 @@ const MenuCameraPair formationCameraPositionTable = {
  * the single-character view in party mode 0, otherwise the formation view. The
  * camera eases toward the table entries.
  */
-void MenuCharCameraMove(void) {
+void x1_MenuCharCameraMove(void) {
     MenuCameraPair singlePositions;
     MenuCameraPair singleRotations;
     MenuCameraPair formationRotations;
@@ -3485,19 +3485,19 @@ void MenuCharCameraMove(void) {
     float translation[4];
     float rotationMatrix[4][4];
     float positionMatrix[4][4];
-    StudioCamera *camera = xglStudioGetCamera2(0);
+    StudioCamera *camera = x1_xglStudioGetCamera2(0);
 
-    if (MenuWork.character.partyMode == 0) {
+    if (x1_MenuWork.character.partyMode == 0) {
         int view;
-        int state = MenuWork.character.state;
+        int state = x1_MenuWork.character.state;
         Vector4 *position = &camera->position.vector;
         Vector4 *rotation = &camera->rotation.vector;
         float x;
         float y;
         float z;
 
-        singlePositions = singleCameraPositionTable;
-        singleRotations = singleCameraRotationTable;
+        singlePositions = x1_singleCameraPositionTable;
+        singleRotations = x1_singleCameraRotationTable;
         view = MenuCharCameraViewGet(state);
         x = position->x;
         y = position->y;
@@ -3511,7 +3511,7 @@ void MenuCharCameraMove(void) {
         Vector4 *cameraPosition = &camera->position.vector;
         Vector4 *formationRotation = &TairetuRot;
         Vector4 *formationPosition = &TairetuPos;
-        int view = (MenuWork.character.state >> 4) == MENU_STATE_GROUP_FORMATION;
+        int view = (x1_MenuWork.character.state >> 4) == MENU_STATE_GROUP_FORMATION;
         float x;
         float y;
         float z;
@@ -3519,8 +3519,8 @@ void MenuCharCameraMove(void) {
         float targetY;
         float targetZ;
 
-        formationRotations = formationCameraRotationTable;
-        formationPositions = formationCameraPositionTable;
+        formationRotations = x1_formationCameraRotationTable;
+        formationPositions = x1_formationCameraPositionTable;
         targetX = formationRotations.component[view][0];
         targetY = formationRotations.component[view][1];
         targetZ = formationRotations.component[view][2];
@@ -3542,12 +3542,12 @@ void MenuCharCameraMove(void) {
         formationRotation->z = z;
         memset(translation, 0, sizeof(translation));
         translation[2] = 6.5f;
-        xglMatrixStackUnit();
-        xglMatrixStackRotY(formationRotation->y);
-        xglMatrixStackRotX(formationRotation->x);
-        xglMatrixStackRotZ(formationRotation->z);
-        xglMatrixStackTrans(translation);
-        xglMatrixStackSave(rotationMatrix);
+        x1_xglMatrixStackUnit();
+        x1_xglMatrixStackRotY(formationRotation->y);
+        x1_xglMatrixStackRotX(formationRotation->x);
+        x1_xglMatrixStackRotZ(formationRotation->z);
+        x1_xglMatrixStackTrans(translation);
+        x1_xglMatrixStackSave(rotationMatrix);
         cameraRotation->x = formationRotation->x;
         cameraRotation->y = formationRotation->y;
         cameraRotation->z = formationRotation->z;
@@ -3575,12 +3575,12 @@ void MenuCharCameraMove(void) {
             formationPosition->y = positionY;
             formationPosition->z = positionZ;
         }
-        xglMatrixStackUnit();
-        xglMatrixStackRotY(formationRotation->y);
-        xglMatrixStackRotX(formationRotation->x);
-        xglMatrixStackRotZ(formationRotation->z);
-        xglMatrixStackTrans((float *)formationPosition);
-        xglMatrixStackSave(positionMatrix);
+        x1_xglMatrixStackUnit();
+        x1_xglMatrixStackRotY(formationRotation->y);
+        x1_xglMatrixStackRotX(formationRotation->x);
+        x1_xglMatrixStackRotZ(formationRotation->z);
+        x1_xglMatrixStackTrans((float *)formationPosition);
+        x1_xglMatrixStackSave(positionMatrix);
         cameraPosition->x += positionMatrix[3][0];
         cameraPosition->y += positionMatrix[3][1];
         cameraPosition->z += positionMatrix[3][2];
@@ -3592,56 +3592,56 @@ void MenuCharCameraMove(void) {
  * weaponChanged is set, fades the model out when the screen exits, and eases its
  * offset, rotation and scale toward the pose of the current menu state.
  */
-void MenuCharModelMain(MenuModelUnit *unit, void *argument) {
+void x1_MenuCharModelMain(MenuModelUnit *unit, void *argument) {
     AlignedVector4 position;
     Vector4 rotation;
     AlignedVector4 scale;
-    Actor *actor = unit->actor;
+    Actor *x1_actor = unit->x1_actor;
     ActorMenuControl *transform;
     unsigned char slot;
 
-    if (actor == 0 &&
-        (MenuWork.character.swapOutId != 0 || MenuWork.character.state == CHAR_STATE_STATUS ||
-         MenuWork.character.state == CHAR_STATE_STATUS_RUN || MenuWork.character.state == CHAR_STATE_EXIT ||
-         unit != MenuModelOut[MenuWork.character.modelSlot])) {
-        MenuModelUnitBreak(unit);
-        MenuWork.character.swapOutId = 0;
+    if (x1_actor == 0 &&
+        (x1_MenuWork.character.swapOutId != 0 || x1_MenuWork.character.state == CHAR_STATE_STATUS ||
+         x1_MenuWork.character.state == CHAR_STATE_STATUS_RUN || x1_MenuWork.character.state == CHAR_STATE_EXIT ||
+         unit != x1_MenuModelOut[x1_MenuWork.character.modelSlot])) {
+        x1_MenuModelUnitBreak(unit);
+        x1_MenuWork.character.swapOutId = 0;
     }
     if (unit->active == 0) {
         return;
     }
-    slot = setSlotTbl[MenuWork.character.chrNo - 1];
-    transform = &actor->menu;
-    if (MenuWork.character.swapOutId != 0 || MenuWork.character.state == CHAR_STATE_STATUS ||
-        MenuWork.character.state == CHAR_STATE_STATUS_RUN || MenuWork.character.state == CHAR_STATE_EXIT) {
+    slot = setSlotTbl[x1_MenuWork.character.chrNo - 1];
+    transform = &x1_actor->menu;
+    if (x1_MenuWork.character.swapOutId != 0 || x1_MenuWork.character.state == CHAR_STATE_STATUS ||
+        x1_MenuWork.character.state == CHAR_STATE_STATUS_RUN || x1_MenuWork.character.state == CHAR_STATE_EXIT) {
         unit->extFuncFlag = 30;
-        MenuWork.character.swapOutId = 0;
+        x1_MenuWork.character.swapOutId = 0;
     }
     switch (unit->extFuncFlag) {
     case 0:
         unit->extFuncFlag = 10;
         transform->offset = transform->position;
         transform->offset.y = -transform->offset.y;
-        MenuModelUnitOpen(unit, 2);
-        if (MenuEquipStealMaskCheck() == 0) {
-            if (unit->modelId != 3 || MenuShionMwsCheck() != 0) {
-                MenuModelWeaponCreate(unit, 0, slot);
+        x1_MenuModelUnitOpen(unit, 2);
+        if (x1_MenuEquipStealMaskCheck() == 0) {
+            if (unit->modelId != 3 || x1_MenuShionMwsCheck() != 0) {
+                x1_MenuModelWeaponCreate(unit, 0, slot);
             }
         }
         break;
     case 10:
-        if (MenuEquipStealMaskCheck() == 0 && (unit->modelId != 3 || MenuShionMwsCheck() != 0)) {
-            if (MenuWork.character.weaponChanged != 0) {
+        if (x1_MenuEquipStealMaskCheck() == 0 && (unit->modelId != 3 || x1_MenuShionMwsCheck() != 0)) {
+            if (x1_MenuWork.character.weaponChanged != 0) {
                 short weapon = unit->org->weapon[slot];
-                unit->org->weapon[slot] = MenuWork.character.weaponId;
-                MenuModelWeaponCreate(unit, 0, slot);
+                unit->org->weapon[slot] = x1_MenuWork.character.weaponId;
+                x1_MenuModelWeaponCreate(unit, 0, slot);
                 unit->org->weapon[slot] = weapon;
-                MenuWork.character.weaponChanged = 0;
+                x1_MenuWork.character.weaponChanged = 0;
             }
         }
         break;
     case 30:
-        MenuModelUnitOpen(unit, 1);
+        x1_MenuModelUnitOpen(unit, 1);
         unit->extFuncFlag = 31;
         /* fallthrough */
     case 31:
@@ -3650,8 +3650,8 @@ void MenuCharModelMain(MenuModelUnit *unit, void *argument) {
         }
         break;
     }
-    if (MenuWork.character.state == CHAR_STATE_COMMAND_RUN ||
-        (MenuWork.character.state >> 4) == CHAR_STATE_GROUP_PARA) {
+    if (x1_MenuWork.character.state == CHAR_STATE_COMMAND_RUN ||
+        (x1_MenuWork.character.state >> 4) == CHAR_STATE_GROUP_PARA) {
         position = transform->position;
         position.y = -position.y;
         {
@@ -3663,8 +3663,8 @@ void MenuCharModelMain(MenuModelUnit *unit, void *argument) {
             current->y = y + (position.y - y) * CHAR_MODEL_DEFAULT_MOVE_RATE;
             current->z = z + (position.z - z) * CHAR_MODEL_DEFAULT_MOVE_RATE;
         }
-        if (MenuWork.character.state == CHAR_STATE_COMMAND_RUN) {
-            MenuModelControl2(unit, 0);
+        if (x1_MenuWork.character.state == CHAR_STATE_COMMAND_RUN) {
+            x1_MenuModelControl2(unit, 0);
         }
     } else {
         memset(&position, 0, 16);
@@ -3704,7 +3704,7 @@ void MenuCharModelMain(MenuModelUnit *unit, void *argument) {
 
 /* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
  * same section. */
-const MenuCharacterPositions battleModelPositionTable = {
+const MenuCharacterPositions x1_battleModelPositionTable = {
     .vector = {{.x = 1.0f, .y = 0.0f, .z = 0.60000002384185791f, .w = 1.0f},
                {.x = 0.0f, .y = 0.0f, .z = 0.60000002384185791f, .w = 1.0f},
                {.x = -1.0f, .y = 0.0f, .z = 0.60000002384185791f, .w = 1.0f},
@@ -3717,11 +3717,11 @@ const MenuCharacterPositions battleModelPositionTable = {
  * battle position table, or toward the swapped position while a formation
  * exchange runs.
  */
-void MenuBattleModelMain(MenuModelUnit *unit, void *argument) {
-    Actor *actor = unit->actor;
+void x1_MenuBattleModelMain(MenuModelUnit *unit, void *argument) {
+    Actor *x1_actor = unit->x1_actor;
 
-    if (actor == 0 && MenuWork.character.state == CHAR_STATE_EXIT) {
-        MenuModelUnitBreak(unit);
+    if (x1_actor == 0 && x1_MenuWork.character.state == CHAR_STATE_EXIT) {
+        x1_MenuModelUnitBreak(unit);
     }
     if (unit->active != 0) {
         MenuCharacterPositions positions;
@@ -3731,9 +3731,9 @@ void MenuBattleModelMain(MenuModelUnit *unit, void *argument) {
         int i;
         Vector4 *target;
 
-        positions = battleModelPositionTable;
-        transform = &actor->menu;
-        party = PartyDataGet();
+        positions = x1_battleModelPositionTable;
+        transform = &x1_actor->menu;
+        party = x1_PartyDataGet();
         formationSlot = 1;
         for (i = 0; i < 3; i++) {
             if (party->attack_slots[i].party_id == unit->modelId) {
@@ -3747,34 +3747,34 @@ void MenuBattleModelMain(MenuModelUnit *unit, void *argument) {
             unit->extFuncFlag = 1;
             break;
         case 1:
-            MenuModelUnitOpen(unit, 2);
+            x1_MenuModelUnitOpen(unit, 2);
             unit->extFuncFlag = 20;
             /* fallthrough */
         case 20:
-            if ((MenuWork.character.state >> 4) == MENU_STATE_GROUP_FORMATION &&
-                unit->modelId != MenuWork.character.chrNo) {
+            if ((x1_MenuWork.character.state >> 4) == MENU_STATE_GROUP_FORMATION &&
+                unit->modelId != x1_MenuWork.character.chrNo) {
                 unit->extFuncFlag = 22;
-                MenuModelUnitOpen(unit, 4);
+                x1_MenuModelUnitOpen(unit, 4);
             }
-            if ((MenuWork.character.state >> 4) == CHAR_STATE_GROUP_RESERVE) {
+            if ((x1_MenuWork.character.state >> 4) == CHAR_STATE_GROUP_RESERVE) {
                 unit->extFuncFlag = 24;
-                MenuModelUnitOpen(unit, 3);
+                x1_MenuModelUnitOpen(unit, 3);
             }
             break;
         case 22:
-            if ((MenuWork.character.state >> 4) != MENU_STATE_GROUP_FORMATION) {
-                MenuModelUnitOpen(unit, 2);
+            if ((x1_MenuWork.character.state >> 4) != MENU_STATE_GROUP_FORMATION) {
+                x1_MenuModelUnitOpen(unit, 2);
                 unit->extFuncFlag = 20;
             }
             break;
         case 24:
-            if ((MenuWork.character.state >> 4) != CHAR_STATE_GROUP_RESERVE) {
-                MenuModelUnitOpen(unit, 2);
+            if ((x1_MenuWork.character.state >> 4) != CHAR_STATE_GROUP_RESERVE) {
+                x1_MenuModelUnitOpen(unit, 2);
                 unit->extFuncFlag = 20;
             }
             break;
         case 30:
-            MenuModelUnitOpen(unit, 3);
+            x1_MenuModelUnitOpen(unit, 3);
             unit->extFuncFlag = 31;
             /* fallthrough */
         case 31:
@@ -3783,25 +3783,25 @@ void MenuBattleModelMain(MenuModelUnit *unit, void *argument) {
             }
             break;
         }
-        if (MenuWork.character.state == CHAR_STATE_EXIT) {
+        if (x1_MenuWork.character.state == CHAR_STATE_EXIT) {
             unit->extFuncFlag = 30;
         }
-        if (unit->modelId == MenuWork.character.swapOutId) {
-            MenuWork.character.swapOutId = 0;
+        if (unit->modelId == x1_MenuWork.character.swapOutId) {
+            x1_MenuWork.character.swapOutId = 0;
             unit->extFuncFlag = 30;
         }
         /* The target is the formation slot, or the slot a placing or exchanging character moves to. */
         target = &positions.vector[formationSlot - 1];
-        if (MenuWork.character.state != CHAR_STATE_FORMATION_EXCHANGE_RUN) {
-            if (MenuWork.character.state == CHAR_STATE_FORMATION_PLACE && unit->modelId == MenuWork.character.chrNo) {
-                target = &positions.vector[MenuWork.character.formationSlot - 1];
+        if (x1_MenuWork.character.state != CHAR_STATE_FORMATION_EXCHANGE_RUN) {
+            if (x1_MenuWork.character.state == CHAR_STATE_FORMATION_PLACE && unit->modelId == x1_MenuWork.character.chrNo) {
+                target = &positions.vector[x1_MenuWork.character.formationSlot - 1];
             }
         } else {
-            int occupant = PartyAttackPosCheck(MenuWork.character.formationSlot);
-            if (unit->modelId == MenuWork.character.chrNo) {
-                target = &positions.vector[MenuWork.character.formationSlot - 1];
+            int occupant = x1_PartyAttackPosCheck(x1_MenuWork.character.formationSlot);
+            if (unit->modelId == x1_MenuWork.character.chrNo) {
+                target = &positions.vector[x1_MenuWork.character.formationSlot - 1];
             } else if (unit->modelId == occupant) {
-                target = &positions.vector[PartyAttackPosGet(MenuWork.character.chrNo) - 1];
+                target = &positions.vector[x1_PartyAttackPosGet(x1_MenuWork.character.chrNo) - 1];
             }
         }
         {
@@ -3818,9 +3818,9 @@ void MenuBattleModelMain(MenuModelUnit *unit, void *argument) {
 
 /* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
  * same section. */
-const AlignedVector4 lineFieldInitialScaleVector = {.x = 0.0f, .y = 1.0f, .z = 0.0f, .w = 1.0f};
+const AlignedVector4 x1_lineFieldInitialScaleVector = {.x = 0.0f, .y = 1.0f, .z = 0.0f, .w = 1.0f};
 
-const SpotLightTable spotLightPositionTable = {{
+const SpotLightTable x1_spotLightPositionTable = {{
     {1.0f, 0.0f, 0.6f, 1.0f},
     {0.0f, 0.0f, 0.6f, 1.0f},
     {-1.0f, 0.0f, 0.6f, 1.0f},
@@ -3829,10 +3829,10 @@ const SpotLightTable spotLightPositionTable = {{
     {-1.0f, 0.0f, -0.6f, 1.0f},
 }};
 
-const char paraUpBinPath[32] = "data\\endou\\para\\paraup.bin";
+const char x1_paraUpBinPath[32] = "data\\endou\\para\\paraup.bin";
 
 /* Text: {reset}charactor */
-const char charactorText[16] = "\013charactor";
+const char x1_charactorText[16] = "\013charactor";
 
 /*
  * The line-field task of the formation screen: it grows and fades its lines in
@@ -3850,16 +3850,16 @@ static int tskCharLineField(XglTaskPrefix *task) {
     int lineIndex;
     int vertexIndex;
 
-    if (MenuWork.character.state == MENU_WORK_END || MenuWork.character.partyMode == 0) {
-        return xglTaskWaitRemove(task);
+    if (x1_MenuWork.character.state == MENU_WORK_END || x1_MenuWork.character.partyMode == 0) {
+        return x1_xglTaskWaitRemove(task);
     }
-    if (MenuWork.character.state == CHAR_STATE_EXIT_RUN) {
+    if (x1_MenuWork.character.state == CHAR_STATE_EXIT_RUN) {
         line->state = 99;
     }
     /* 10 grows the lines in, 20 holds them, 30 and 99 shrink them out (99 removes the task). */
     switch (line->state) {
     case 0:
-        initialScale = lineFieldInitialScaleVector;
+        initialScale = x1_lineFieldInitialScaleVector;
         line->wait = 8;
         line->scale = initialScale;
         line->state = 2;
@@ -3893,13 +3893,13 @@ static int tskCharLineField(XglTaskPrefix *task) {
         }
     } break;
     case 20:
-        if ((MenuWork.character.state >> 4) == CHAR_STATE_GROUP_RESERVE) {
+        if ((x1_MenuWork.character.state >> 4) == CHAR_STATE_GROUP_RESERVE) {
             line->state = 30;
         }
         break;
     case 30:
     case 99:
-        if (line->state == 30 && (MenuWork.character.state >> 4) != CHAR_STATE_GROUP_RESERVE) {
+        if (line->state == 30 && (x1_MenuWork.character.state >> 4) != CHAR_STATE_GROUP_RESERVE) {
             line->state = 10;
         }
         {
@@ -3920,7 +3920,7 @@ static int tskCharLineField(XglTaskPrefix *task) {
             if (alpha <= 0.0f) {
                 line->alpha = 0.0f;
                 if (line->state == 99) {
-                    return xglTaskWaitRemove(task);
+                    return x1_xglTaskWaitRemove(task);
                 }
             }
             if (line->alpha <= 0.0f) {
@@ -3948,12 +3948,12 @@ static int tskCharLineField(XglTaskPrefix *task) {
                 } while (lineIndex < 5);
             }
         }
-        xglMatrixStackUnit();
-        xglMatrixStackScale(&line->scale.x);
-        xglMatrixStackSave(matrix);
-        xglRotTransPersN(screen[0][0].component, &matrix, vertices[0], 30, 0);
-        __builtin_memcpy(rowOpacity, rowOpacityTable, sizeof(rowOpacity));
-        __builtin_memcpy(columnOpacity, columnOpacityTable, sizeof(columnOpacity));
+        x1_xglMatrixStackUnit();
+        x1_xglMatrixStackScale(&line->scale.x);
+        x1_xglMatrixStackSave(matrix);
+        x1_xglRotTransPersN(screen[0][0].component, &matrix, vertices[0], 30, 0);
+        __builtin_memcpy(rowOpacity, x1_rowOpacityTable, sizeof(rowOpacity));
+        __builtin_memcpy(columnOpacity, x1_columnOpacityTable, sizeof(columnOpacity));
         lineIndex = 0;
         do {
             float lineAlpha = line->alpha;
@@ -3967,7 +3967,7 @@ static int tskCharLineField(XglTaskPrefix *task) {
                 vertexIndex++;
             } while (vertexIndex < 5);
             points[vertexIndex].coordinates.component[2] = 0;
-            endPrintDirectLine(points);
+            x1_endPrintDirectLine(points);
             lineIndex++;
         } while (lineIndex < 4);
         lineIndex = 0;
@@ -3983,7 +3983,7 @@ static int tskCharLineField(XglTaskPrefix *task) {
                 vertexIndex++;
             } while (vertexIndex < 6);
             points[vertexIndex].coordinates.component[2] = 0;
-            endPrintDirectLine(points);
+            x1_endPrintDirectLine(points);
             lineIndex++;
         } while (lineIndex < 3);
     }
@@ -3995,12 +3995,12 @@ static int tskCharLineField(XglTaskPrefix *task) {
  * it while visible.
  */
 static void tskCharSpotLight(CharSpotLightTask *light) {
-    SpotLightTable positions = spotLightPositionTable;
+    SpotLightTable positions = x1_spotLightPositionTable;
     DirectCircle circle;
     int screen[4];
 
-    if (MenuWork.character.state == MENU_WORK_END || MenuWork.character.partyMode == 0) {
-        xglTaskWaitRemove(&light->task);
+    if (x1_MenuWork.character.state == MENU_WORK_END || x1_MenuWork.character.partyMode == 0) {
+        x1_xglTaskWaitRemove(&light->task);
         return;
     }
     switch (light->mode) {
@@ -4010,12 +4010,12 @@ static void tskCharSpotLight(CharSpotLightTask *light) {
         light->counter = 0;
         /* fallthrough */
     case SPOTLIGHT_HIDDEN:
-        if ((MenuWork.character.state >> 4) == MENU_STATE_GROUP_FORMATION) {
+        if ((x1_MenuWork.character.state >> 4) == MENU_STATE_GROUP_FORMATION) {
             light->mode = SPOTLIGHT_SHOWN;
             light->pulse = 1.0f;
             light->pulseStep = SPOT_LIGHT_PULSE_STEP;
             light->size = 0.0f;
-            light->position = positions.position[MenuWork.character.formationSlot - 1];
+            light->position = positions.position[x1_MenuWork.character.formationSlot - 1];
             light->visible = 1;
         }
         break;
@@ -4025,7 +4025,7 @@ static void tskCharSpotLight(CharSpotLightTask *light) {
         } else {
             light->size = 1.0f;
         }
-        if ((MenuWork.character.state >> 4) != MENU_STATE_GROUP_FORMATION) {
+        if ((x1_MenuWork.character.state >> 4) != MENU_STATE_GROUP_FORMATION) {
             light->mode = SPOTLIGHT_FADE_OUT;
         }
         break;
@@ -4048,12 +4048,12 @@ static void tskCharSpotLight(CharSpotLightTask *light) {
     }
     if (light->visible) {
         light->position.x +=
-            (positions.position[MenuWork.character.formationSlot - 1].x - light->position.x) * SPOT_LIGHT_EASE_RATE;
+            (positions.position[x1_MenuWork.character.formationSlot - 1].x - light->position.x) * SPOT_LIGHT_EASE_RATE;
         light->position.y +=
-            (positions.position[MenuWork.character.formationSlot - 1].y - light->position.y) * SPOT_LIGHT_EASE_RATE;
+            (positions.position[x1_MenuWork.character.formationSlot - 1].y - light->position.y) * SPOT_LIGHT_EASE_RATE;
         light->position.z +=
-            (positions.position[MenuWork.character.formationSlot - 1].z - light->position.z) * SPOT_LIGHT_EASE_RATE;
-        xglRotTransPersN(screen, 0, &light->position, 1, 0);
+            (positions.position[x1_MenuWork.character.formationSlot - 1].z - light->position.z) * SPOT_LIGHT_EASE_RATE;
+        x1_xglRotTransPersN(screen, 0, &light->position, 1, 0);
         screen[0] = screen[0] / 16 - CIRCLE_ORIGIN_X;
         screen[1] = screen[1] / 16 - CIRCLE_ORIGIN_Y;
         circle.x = screen[0];
@@ -4069,7 +4069,7 @@ static void tskCharSpotLight(CharSpotLightTask *light) {
         circle.outerColor[1] = 0xA0;
         circle.outerColor[2] = 0x60;
         circle.outerColor[3] = 0;
-        endPrintDirectCircle(&circle);
+        x1_endPrintDirectCircle(&circle);
     }
 }
 
@@ -4079,7 +4079,7 @@ static void tskCharSpotLight(CharSpotLightTask *light) {
  * is kept: the preview branch always, the stored one only when an accessory
  * keeps it (ACCESSORY_KEEP_HP, ACCESSORY_KEEP_EP).
  */
-void MenuCharParaSet(int chrNo, int previewOnly) {
+void x1_MenuCharParaSet(int chrNo, int previewOnly) {
     CharParaData *org;
     CharParaData *total;
     int attack[3];
@@ -4089,7 +4089,7 @@ void MenuCharParaSet(int chrNo, int previewOnly) {
     int i;
 
     if (chrNo > 0) {
-        org = func_A191C0(chrNo);
+        org = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(chrNo);
         keptHp = 0;
         keptEp = 0;
         if (chrNo >= 1 && chrNo <= 7) {
@@ -4100,7 +4100,7 @@ void MenuCharParaSet(int chrNo, int previewOnly) {
                 keptEp = org->ep;
             }
         }
-        total = func_00A11108(chrNo, attack, defense);
+        total = X1_OVERLAY_CALL(1, x1_calcTotalParaMenu)(chrNo, attack, defense);
         if (total != 0) {
             total->attack += attack[setSlotTbl[chrNo - 1]];
             total->phyDefense += defense[0];
@@ -4134,333 +4134,333 @@ void MenuCharParaSet(int chrNo, int previewOnly) {
  * list; every later call advances the MenuWork.character.state machine and runs the
  * sub-screens. partyMode is 0 from the main menu and 1 from battle.
  */
-void MenuCharactor(int partyMode) {
-    if (MenuWork.character.state == 0) {
-        void *heap = MainMenuWorkEnd;
+void x1_MenuCharactor(int partyMode) {
+    if (x1_MenuWork.character.state == 0) {
+        void *heap = x1_MainMenuWorkEnd;
         PartyAttackPosition *slot;
         int i;
         int id;
 
         if (partyMode == 0) {
-            ParaDataBuf = (unsigned short *)(((int)heap + 0x7FF) & ~0x7FF);
-            heap = (unsigned char *)ParaDataBuf + 0x800;
-            xglCdReadFile(paraUpBinPath, ParaDataBuf, 0, 1);
+            x1_ParaDataBuf = (unsigned short *)(((int)heap + 0x7FF) & ~0x7FF);
+            heap = (unsigned char *)x1_ParaDataBuf + 0x800;
+            x1_xglCdReadFile(x1_paraUpBinPath, x1_ParaDataBuf, 0, 1);
         }
-        CharPas = heap;
+        x1_CharPas = heap;
         heap += CHAR_PAS_SIZE;
-        CharPas->state = 0;
-        CharCategory = heap;
+        x1_CharPas->state = 0;
+        x1_CharCategory = heap;
         heap += CHAR_CATEGORY_SIZE;
-        CharCategory->state = 0;
-        CharMenu = heap;
+        x1_CharCategory->state = 0;
+        x1_CharMenu = heap;
         heap += CHAR_MENU_SIZE;
-        CharMenu->state = 0;
-        CharInfo = heap;
+        x1_CharMenu->state = 0;
+        x1_CharInfo = heap;
         heap += CHAR_INFO_SIZE;
-        CharInfo->state = 0;
-        CharStatus = heap;
+        x1_CharInfo->state = 0;
+        x1_CharStatus = heap;
         heap += CHAR_STATUS_SIZE;
-        CharStatus->work.state = 0;
-        CharParameter = heap;
+        x1_CharStatus->work.state = 0;
+        x1_CharParameter = heap;
         heap += CHAR_PARAMETER_SIZE;
-        CharParameter->state = 0;
-        CharEx = heap;
+        x1_CharParameter->state = 0;
+        x1_CharEx = heap;
         heap += CHAR_EX_SIZE;
-        CharEx->state = 0;
-        CharWeapon = heap;
+        x1_CharEx->state = 0;
+        x1_CharWeapon = heap;
         heap += CHAR_WEAPON_SIZE;
-        CharWeapon->state = 0;
-        CharList = heap;
+        x1_CharWeapon->state = 0;
+        x1_CharList = heap;
         heap += CHAR_LIST_SIZE;
-        CharList->state = 0;
-        CharSwitch = heap;
+        x1_CharList->state = 0;
+        x1_CharSwitch = heap;
         heap += CHAR_SWITCH_SIZE;
-        CharWinSP[0] = &CharList->weapon;
-        CharWinSP[1] = &CharList->paraWindow;
-        CharSwitch->state = 0;
-        CharL1R1 = heap;
+        CharWinSP[0] = &x1_CharList->weapon;
+        CharWinSP[1] = &x1_CharList->paraWindow;
+        x1_CharSwitch->state = 0;
+        x1_CharL1R1 = heap;
         heap += CHAR_L1R1_SIZE;
-        CharL1R1->state = 0;
-        CharPoint = heap;
+        x1_CharL1R1->state = 0;
+        x1_CharPoint = heap;
         heap += CHAR_POINT_SIZE;
-        CharPoint->state = 0;
+        x1_CharPoint->state = 0;
         {
             CharSpotLightTask *task;
 
-            task = (CharSpotLightTask *)xglTaskEntryNext(MenuTask_XMX, tskCharLineField,
-                                                         MenuTask_XMX != 0 ? MenuTask_XMX->active_tail : 0);
+            task = (CharSpotLightTask *)x1_xglTaskEntryNext(x1_MenuTask_XMX, tskCharLineField,
+                                                         x1_MenuTask_XMX != 0 ? x1_MenuTask_XMX->active_tail : 0);
             if (task != 0) {
                 task->mode = 0;
             }
-            task = (CharSpotLightTask *)xglTaskEntryNext(MenuTask_XMX, (int (*)(XglTaskPrefix *))tskCharSpotLight,
-                                                         MenuTask_XMX != 0 ? MenuTask_XMX->active_tail : 0);
+            task = (CharSpotLightTask *)x1_xglTaskEntryNext(x1_MenuTask_XMX, (int (*)(XglTaskPrefix *))tskCharSpotLight,
+                                                         x1_MenuTask_XMX != 0 ? x1_MenuTask_XMX->active_tail : 0);
             if (task != 0) {
                 task->mode = 0;
             }
         }
         memset(UpPara, 0, sizeof(UpPara));
-        MenuWorkEndCheck(heap);
-        MenuWork.character.partyMode = partyMode;
-        slot = (PartyDataGet())->attack_slots;
+        x1_MenuWorkEndCheck(heap);
+        x1_MenuWork.character.partyMode = partyMode;
+        slot = (x1_PartyDataGet())->attack_slots;
         for (i = 0; i < 3; i++, slot++) {
             id = slot->party_id;
             if (id != 0) {
-                MenuCharParty[MenuWork.character.partyCount] = MenuMaryIdChange(id);
-                MenuWork.character.partyCount++;
+                MenuCharParty[x1_MenuWork.character.partyCount] = x1_MenuMaryIdChange(id);
+                x1_MenuWork.character.partyCount++;
             }
         }
         for (id = 1; id < 8; id++) {
-            if (PartyFriendLockCheck(id, 1) != 0 && PartyAttackerCheck(id) == 0) {
-                if (MenuWork.character.partyMode == 0) {
-                    MenuCharParty[MenuWork.character.partyCount] = MenuMaryIdChange(id);
-                    MenuWork.character.partyCount++;
+            if (x1_PartyFriendLockCheck(id, 1) != 0 && x1_PartyAttackerCheck(id) == 0) {
+                if (x1_MenuWork.character.partyMode == 0) {
+                    MenuCharParty[x1_MenuWork.character.partyCount] = x1_MenuMaryIdChange(id);
+                    x1_MenuWork.character.partyCount++;
                 }
-                MenuCharPartyReser[MenuWork.character.reserveCount] = MenuMaryIdChange(id);
-                MenuWork.character.reserveCount++;
+                MenuCharPartyReser[x1_MenuWork.character.reserveCount] = x1_MenuMaryIdChange(id);
+                x1_MenuWork.character.reserveCount++;
             }
         }
-        MenuWork.character.chrNo = MenuCharParty[0];
+        x1_MenuWork.character.chrNo = MenuCharParty[0];
         if (partyMode == 0) {
-            MenuWork.character.state = CHAR_STATE_STATUS;
-            MenuModelMemorySet(10);
+            x1_MenuWork.character.state = CHAR_STATE_STATUS;
+            x1_MenuModelMemorySet(10);
         } else {
             int n;
 
-            MenuWork.character.state = CHAR_STATE_FORMATION;
+            x1_MenuWork.character.state = CHAR_STATE_FORMATION;
             for (n = 0; n < 3; n++) {
-                MenuModelExtFuncSet(MenuModelOut[n], MenuBattleModelMain, 0);
+                x1_MenuModelExtFuncSet(x1_MenuModelOut[n], x1_MenuBattleModelMain, 0);
             }
         }
-        MenuModelMenuMotionLoad();
-        MenuCharCameraSet();
-        MenuCharParaSet(MenuWork.character.chrNo, 0);
-        MenuKeepSelectReset();
-        MenuWork.character.wait = 12;
+        x1_MenuModelMenuMotionLoad();
+        x1_MenuCharCameraSet();
+        x1_MenuCharParaSet(x1_MenuWork.character.chrNo, 0);
+        x1_MenuKeepSelectReset();
+        x1_MenuWork.character.wait = 12;
     } else {
-        if (MenuWork.character.wait != 0) {
-            MenuWork.character.wait--;
+        if (x1_MenuWork.character.wait != 0) {
+            x1_MenuWork.character.wait--;
         }
-        MenuCharCameraMove();
-        switch (MenuWork.character.state) {
+        x1_MenuCharCameraMove();
+        switch (x1_MenuWork.character.state) {
         /* The status screen: pick the character. */
-        case CHAR_STATE_STATUS: MenuWork.character.state = CHAR_STATE_STATUS_RUN;
+        case CHAR_STATE_STATUS: x1_MenuWork.character.state = CHAR_STATE_STATUS_RUN;
         case CHAR_STATE_STATUS_RUN:
-            if (MenuWork.character.wait != 0) {
+            if (x1_MenuWork.character.wait != 0) {
                 break;
             }
-            if (PadData.repeat & (PAD_UP | PAD_RIGHT | PAD_DOWN | PAD_LEFT)) {
-                if (MenuWork.character.partyCount == 1) {
+            if (x1_PadData.repeat & (PAD_UP | PAD_RIGHT | PAD_DOWN | PAD_LEFT)) {
+                if (x1_MenuWork.character.partyCount == 1) {
                     break;
                 }
-                switch (PadData.repeat) {
-                case PAD_UP: MenuWork.character.partyCursor -= 2; break;
-                case PAD_DOWN: MenuWork.character.partyCursor += 2; break;
-                case PAD_LEFT: MenuWork.character.partyCursor -= 1; break;
-                case PAD_RIGHT: MenuWork.character.partyCursor += 1; break;
+                switch (x1_PadData.repeat) {
+                case PAD_UP: x1_MenuWork.character.partyCursor -= 2; break;
+                case PAD_DOWN: x1_MenuWork.character.partyCursor += 2; break;
+                case PAD_LEFT: x1_MenuWork.character.partyCursor -= 1; break;
+                case PAD_RIGHT: x1_MenuWork.character.partyCursor += 1; break;
                 }
-                if (MenuWork.character.partyCursor < 0) {
-                    MenuWork.character.partyCursor += MenuWork.character.partyCount;
+                if (x1_MenuWork.character.partyCursor < 0) {
+                    x1_MenuWork.character.partyCursor += x1_MenuWork.character.partyCount;
                 }
-                if (MenuWork.character.partyCursor >= MenuWork.character.partyCount) {
-                    MenuWork.character.partyCursor -= MenuWork.character.partyCount;
+                if (x1_MenuWork.character.partyCursor >= x1_MenuWork.character.partyCount) {
+                    x1_MenuWork.character.partyCursor -= x1_MenuWork.character.partyCount;
                 }
-                xglSoundEffectNormalID(SE_CURSOR, 0);
-                MenuWork.character.chrNo = MenuCharParty[MenuWork.character.partyCursor];
+                x1_xglSoundEffectNormalID(SE_CURSOR, 0);
+                x1_MenuWork.character.chrNo = MenuCharParty[x1_MenuWork.character.partyCursor];
             }
-            if (PadData.pressed & PAD_SQUARE) {
-                MenuWork.character.leaderLocked = MenuCharLeaderMask(MenuWork.character.chrNo);
-                if (MenuWork.character.leaderLocked == 0) {
-                    PartyLeaderSet(MenuWork.character.chrNo);
-                    xglSoundEffectNormalID(SE_DECIDE, 0);
+            if (x1_PadData.pressed & PAD_SQUARE) {
+                x1_MenuWork.character.leaderLocked = x1_MenuCharLeaderMask(x1_MenuWork.character.chrNo);
+                if (x1_MenuWork.character.leaderLocked == 0) {
+                    x1_PartyLeaderSet(x1_MenuWork.character.chrNo);
+                    x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                 } else {
-                    xglSoundEffectNormalID(SE_BUZZER, 0);
+                    x1_xglSoundEffectNormalID(SE_BUZZER, 0);
                 }
             }
-            if (PadData.pressed & PAD_CIRCLE) {
-                if (MenuWork.character.chrNo == CHR_GUEST) {
-                    MenuWork.character.guestDenied = 1;
-                    xglSoundEffectNormalID(SE_BUZZER, 0);
+            if (x1_PadData.pressed & PAD_CIRCLE) {
+                if (x1_MenuWork.character.chrNo == CHR_GUEST) {
+                    x1_MenuWork.character.guestDenied = 1;
+                    x1_xglSoundEffectNormalID(SE_BUZZER, 0);
                 } else {
-                    MenuWork.character.state = CHAR_STATE_COMMAND;
-                    MenuWork.character.wait = 24;
-                    MenuWork.character.guestDenied = 0;
-                    MenuWork.character.equipKind = 0;
-                    MenuWork.character.equipSlot = 0;
-                    xglSoundEffectNormalID(SE_DECIDE, 0);
+                    x1_MenuWork.character.state = CHAR_STATE_COMMAND;
+                    x1_MenuWork.character.wait = 24;
+                    x1_MenuWork.character.guestDenied = 0;
+                    x1_MenuWork.character.equipKind = 0;
+                    x1_MenuWork.character.equipSlot = 0;
+                    x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                 }
             }
-            if (PadData.pressed & PAD_CROSS) {
-                MenuWork.character.state = CHAR_STATE_EXIT;
-                xglSoundEffectNormalID(SE_CANCEL, 0);
+            if (x1_PadData.pressed & PAD_CROSS) {
+                x1_MenuWork.character.state = CHAR_STATE_EXIT;
+                x1_xglSoundEffectNormalID(SE_CANCEL, 0);
             }
             break;
 
         /* The command menu of the chosen character. */
         case CHAR_STATE_COMMAND:
-            MenuWork.character.state = CHAR_STATE_COMMAND_RUN;
-            MenuWork.character.menuCount = 3;
-            MenuCharParaSet(MenuWork.character.chrNo, 0);
+            x1_MenuWork.character.state = CHAR_STATE_COMMAND_RUN;
+            x1_MenuWork.character.menuCount = 3;
+            x1_MenuCharParaSet(x1_MenuWork.character.chrNo, 0);
         case CHAR_STATE_COMMAND_RUN:
-            if (MenuWork.character.wait != 0 || (PadData.held & (PAD_L2 | PAD_R2))) {
+            if (x1_MenuWork.character.wait != 0 || (x1_PadData.held & (PAD_L2 | PAD_R2))) {
                 break;
             }
-            MenuWork.character.menuCursor =
-                MenuSelectMove(MenuWork.character.menuCursor, MenuWork.character.menuCount, 0);
-            if (PadData.pressed & (PAD_L1 | PAD_R1)) {
+            x1_MenuWork.character.menuCursor =
+                x1_MenuSelectMove(x1_MenuWork.character.menuCursor, x1_MenuWork.character.menuCount, 0);
+            if (x1_PadData.pressed & (PAD_L1 | PAD_R1)) {
                 /* L1/R1 step to the next party member, skipping the guest. The
                  * step is re-entered through its own head: written as a
                  * do-while, the whole tail of the function is allocated
                  * differently and grows by one instruction. */
             retry:
-                xglSoundEffectNormalID(SE_CURSOR, 0);
-                if (PadData.pressed == PAD_L1) {
-                    MenuWork.character.partyCursor--;
+                x1_xglSoundEffectNormalID(SE_CURSOR, 0);
+                if (x1_PadData.pressed == PAD_L1) {
+                    x1_MenuWork.character.partyCursor--;
                 }
-                if (PadData.pressed == PAD_R1) {
-                    MenuWork.character.partyCursor++;
+                if (x1_PadData.pressed == PAD_R1) {
+                    x1_MenuWork.character.partyCursor++;
                 }
-                if (MenuWork.character.partyCursor < 0) {
-                    MenuWork.character.partyCursor = MenuWork.character.partyCount - 1;
+                if (x1_MenuWork.character.partyCursor < 0) {
+                    x1_MenuWork.character.partyCursor = x1_MenuWork.character.partyCount - 1;
                 }
-                if (MenuWork.character.partyCursor > MenuWork.character.partyCount - 1) {
-                    MenuWork.character.partyCursor = 0;
+                if (x1_MenuWork.character.partyCursor > x1_MenuWork.character.partyCount - 1) {
+                    x1_MenuWork.character.partyCursor = 0;
                 }
-                MenuWork.character.chrNo = MenuCharParty[MenuWork.character.partyCursor];
-                MenuCharParaSet(MenuWork.character.chrNo, 0);
-                if (MenuWork.character.chrNo == CHR_GUEST) {
+                x1_MenuWork.character.chrNo = MenuCharParty[x1_MenuWork.character.partyCursor];
+                x1_MenuCharParaSet(x1_MenuWork.character.chrNo, 0);
+                if (x1_MenuWork.character.chrNo == CHR_GUEST) {
                     goto retry;
                 }
-                MenuWork.character.wait = 4;
-                MenuWork.character.swapOutId = 1;
-                MenuWork.character.modelSlot = 0;
-                MenuWork.character.equipKind = 0;
-                MenuWork.character.equipSlot = 0;
-                MenuKeepSelectReset();
-            } else if (PadData.pressed & PAD_CROSS) {
-                MenuWork.character.state = CHAR_STATE_STATUS;
-                MenuWork.character.wait = 12;
-                MenuKeepSelectReset();
-                xglSoundEffectNormalID(SE_CANCEL, 0);
-            } else if (PadData.pressed & PAD_CIRCLE) {
-                if (MenuModelOut[MenuWork.character.modelSlot] == 0) {
+                x1_MenuWork.character.wait = 4;
+                x1_MenuWork.character.swapOutId = 1;
+                x1_MenuWork.character.modelSlot = 0;
+                x1_MenuWork.character.equipKind = 0;
+                x1_MenuWork.character.equipSlot = 0;
+                x1_MenuKeepSelectReset();
+            } else if (x1_PadData.pressed & PAD_CROSS) {
+                x1_MenuWork.character.state = CHAR_STATE_STATUS;
+                x1_MenuWork.character.wait = 12;
+                x1_MenuKeepSelectReset();
+                x1_xglSoundEffectNormalID(SE_CANCEL, 0);
+            } else if (x1_PadData.pressed & PAD_CIRCLE) {
+                if (x1_MenuModelOut[x1_MenuWork.character.modelSlot] == 0) {
                     /* Wait for the model; it is created below. */
-                } else if (MenuWork.character.chrNo >= 1 && MenuWork.character.chrNo <= 7) {
-                    if (MenuWork.character.menuCursor < 2) {
-                        MenuWork.character.state = CHAR_STATE_EQUIP;
+                } else if (x1_MenuWork.character.chrNo >= 1 && x1_MenuWork.character.chrNo <= 7) {
+                    if (x1_MenuWork.character.menuCursor < 2) {
+                        x1_MenuWork.character.state = CHAR_STATE_EQUIP;
                     } else {
-                        MenuWork.character.state = CHAR_STATE_PARA;
-                        MenuWork.character.listSelect = -1;
+                        x1_MenuWork.character.state = CHAR_STATE_PARA;
+                        x1_MenuWork.character.listSelect = -1;
                     }
-                    MenuWork.character.wait = 8;
-                    MenuWork.character.accessoryList = 0;
-                    if (MenuCursorKeepCheck() == 0) {
-                        MenuWork.character.equipKind = 0;
-                        MenuWork.character.equipSlot = 0;
+                    x1_MenuWork.character.wait = 8;
+                    x1_MenuWork.character.accessoryList = 0;
+                    if (x1_MenuCursorKeepCheck() == 0) {
+                        x1_MenuWork.character.equipKind = 0;
+                        x1_MenuWork.character.equipSlot = 0;
                     }
-                    xglSoundEffectNormalID(SE_DECIDE, 0);
+                    x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                 } else {
-                    xglSoundEffectNormalID(SE_BUZZER, 0);
+                    x1_xglSoundEffectNormalID(SE_BUZZER, 0);
                 }
             }
-            if (MenuModelOut[MenuWork.character.modelSlot] == 0) {
-                MenuModelCreate(&MenuModelOut[MenuWork.character.modelSlot], MenuWork.character.chrNo);
-                MenuModelExtFuncSet(MenuModelOut[MenuWork.character.modelSlot], MenuCharModelMain, 0);
+            if (x1_MenuModelOut[x1_MenuWork.character.modelSlot] == 0) {
+                x1_MenuModelCreate(&x1_MenuModelOut[x1_MenuWork.character.modelSlot], x1_MenuWork.character.chrNo);
+                x1_MenuModelExtFuncSet(x1_MenuModelOut[x1_MenuWork.character.modelSlot], x1_MenuCharModelMain, 0);
             }
             break;
 
         /* Equipment: pick the slot. */
-        case CHAR_STATE_EQUIP: MenuWork.character.state = CHAR_STATE_EQUIP_RUN; MenuWork.character.listSelect = -1;
+        case CHAR_STATE_EQUIP: x1_MenuWork.character.state = CHAR_STATE_EQUIP_RUN; x1_MenuWork.character.listSelect = -1;
         case CHAR_STATE_EQUIP_RUN: {
             CharParaData *org;
 
-            if (MenuWork.character.wait != 0) {
+            if (x1_MenuWork.character.wait != 0) {
                 break;
             }
-            org = func_A191C0(MenuWork.character.chrNo);
-            if (PadData.repeat == PAD_UP) {
-                if (MenuWork.character.equipKind == 0) {
-                    if (MenuWork.character.equipSlot == 0) {
-                        if (PadData.repeatFirst == PadData.repeat) {
-                            MenuWork.character.equipKind = 1;
-                            MenuWork.character.equipSlot = 2;
-                            xglSoundEffectNormalID(SE_CURSOR, 0);
+            org = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(x1_MenuWork.character.chrNo);
+            if (x1_PadData.repeat == PAD_UP) {
+                if (x1_MenuWork.character.equipKind == 0) {
+                    if (x1_MenuWork.character.equipSlot == 0) {
+                        if (x1_PadData.repeatFirst == x1_PadData.repeat) {
+                            x1_MenuWork.character.equipKind = 1;
+                            x1_MenuWork.character.equipSlot = 2;
+                            x1_xglSoundEffectNormalID(SE_CURSOR, 0);
                         }
                     } else {
-                        xglSoundEffectNormalID(SE_CURSOR, 0);
-                        MenuWork.character.equipSlot = 0;
+                        x1_xglSoundEffectNormalID(SE_CURSOR, 0);
+                        x1_MenuWork.character.equipSlot = 0;
                     }
                 } else {
-                    if (MenuWork.character.equipSlot == 0) {
-                        MenuWork.character.equipKind = 0;
-                        if (MenuBulletCheck2(org->weapon[setSlotTbl[MenuWork.character.chrNo - 1]],
-                                             MenuWork.character.chrNo) == 0) {
-                            MenuWork.character.equipSlot = 0;
+                    if (x1_MenuWork.character.equipSlot == 0) {
+                        x1_MenuWork.character.equipKind = 0;
+                        if (x1_MenuBulletCheck2(org->weapon[setSlotTbl[x1_MenuWork.character.chrNo - 1]],
+                                             x1_MenuWork.character.chrNo) == 0) {
+                            x1_MenuWork.character.equipSlot = 0;
                         } else {
-                            MenuWork.character.equipSlot = 1;
+                            x1_MenuWork.character.equipSlot = 1;
                         }
                     } else {
-                        MenuWork.character.equipSlot--;
+                        x1_MenuWork.character.equipSlot--;
                     }
-                    xglSoundEffectNormalID(SE_CURSOR, 0);
+                    x1_xglSoundEffectNormalID(SE_CURSOR, 0);
                 }
             }
-            if (PadData.repeat == PAD_DOWN) {
-                if (MenuWork.character.equipKind == 0) {
-                    if (MenuBulletCheck2(org->weapon[setSlotTbl[MenuWork.character.chrNo - 1]],
-                                         MenuWork.character.chrNo) != 0) {
-                        if (MenuWork.character.equipSlot == 0) {
-                            MenuWork.character.equipSlot = 1;
+            if (x1_PadData.repeat == PAD_DOWN) {
+                if (x1_MenuWork.character.equipKind == 0) {
+                    if (x1_MenuBulletCheck2(org->weapon[setSlotTbl[x1_MenuWork.character.chrNo - 1]],
+                                         x1_MenuWork.character.chrNo) != 0) {
+                        if (x1_MenuWork.character.equipSlot == 0) {
+                            x1_MenuWork.character.equipSlot = 1;
                         } else {
-                            MenuWork.character.equipSlot = 0;
-                            MenuWork.character.equipKind = 1;
+                            x1_MenuWork.character.equipSlot = 0;
+                            x1_MenuWork.character.equipKind = 1;
                         }
                     } else {
-                        MenuWork.character.equipKind = 1;
+                        x1_MenuWork.character.equipKind = 1;
                     }
-                    xglSoundEffectNormalID(SE_CURSOR, 0);
+                    x1_xglSoundEffectNormalID(SE_CURSOR, 0);
                 } else {
-                    if (MenuWork.character.equipSlot == 2) {
-                        if (PadData.repeatFirst == PadData.repeat) {
-                            MenuWork.character.equipKind = 0;
-                            MenuWork.character.equipSlot = 0;
-                            xglSoundEffectNormalID(SE_CURSOR, 0);
+                    if (x1_MenuWork.character.equipSlot == 2) {
+                        if (x1_PadData.repeatFirst == x1_PadData.repeat) {
+                            x1_MenuWork.character.equipKind = 0;
+                            x1_MenuWork.character.equipSlot = 0;
+                            x1_xglSoundEffectNormalID(SE_CURSOR, 0);
                         }
                     } else {
-                        xglSoundEffectNormalID(SE_CURSOR, 0);
-                        MenuWork.character.equipSlot++;
+                        x1_xglSoundEffectNormalID(SE_CURSOR, 0);
+                        x1_MenuWork.character.equipSlot++;
                     }
                 }
             }
-            if (PadData.repeat == PAD_CIRCLE) {
-                if (MenuWork.character.menuCursor == 1) {
-                    if (MenuWork.character.equipKind == 1) {
-                        short accessory = org->accessory[MenuWork.character.equipSlot];
+            if (x1_PadData.repeat == PAD_CIRCLE) {
+                if (x1_MenuWork.character.menuCursor == 1) {
+                    if (x1_MenuWork.character.equipKind == 1) {
+                        short accessory = org->accessory[x1_MenuWork.character.equipSlot];
 
-                        org->accessory[MenuWork.character.equipSlot] = 0;
-                        MenuCharParaSet(MenuWork.character.chrNo, 1);
-                        dataAccBoxInc(accessory);
-                        xglSoundEffectNormalID(SE_DECIDE, 0);
+                        org->accessory[x1_MenuWork.character.equipSlot] = 0;
+                        x1_MenuCharParaSet(x1_MenuWork.character.chrNo, 1);
+                        x1_dataAccBoxInc(accessory);
+                        x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                     } else {
-                        xglSoundEffectNormalID(SE_BUZZER, 0);
+                        x1_xglSoundEffectNormalID(SE_BUZZER, 0);
                     }
                 } else {
-                    if (MenuWork.character.equipKind != 0) {
-                        MenuWork.character.state = CHAR_STATE_EQUIP_LIST;
-                    } else if (MenuWork.character.equipSlot == 1) {
-                        MenuWork.character.state = CHAR_STATE_BULLET_LIST;
-                    } else if (MenuWork.character.chrNo != CHR_FIXED_WEAPON) {
-                        MenuWork.character.state = CHAR_STATE_EQUIP_LIST;
+                    if (x1_MenuWork.character.equipKind != 0) {
+                        x1_MenuWork.character.state = CHAR_STATE_EQUIP_LIST;
+                    } else if (x1_MenuWork.character.equipSlot == 1) {
+                        x1_MenuWork.character.state = CHAR_STATE_BULLET_LIST;
+                    } else if (x1_MenuWork.character.chrNo != CHR_FIXED_WEAPON) {
+                        x1_MenuWork.character.state = CHAR_STATE_EQUIP_LIST;
                     }
-                    MenuWork.character.wait = 12;
-                    xglSoundEffectNormalID(SE_DECIDE, 0);
+                    x1_MenuWork.character.wait = 12;
+                    x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                 }
             }
-            if (PadData.repeat == PAD_CROSS) {
-                MenuWork.character.state = CHAR_STATE_COMMAND;
-                MenuWork.character.wait = 8;
-                xglSoundEffectNormalID(SE_CANCEL, 0);
-                if (MenuCursorKeepCheck() == 0) {
-                    MenuWork.character.menuCursor = 0;
+            if (x1_PadData.repeat == PAD_CROSS) {
+                x1_MenuWork.character.state = CHAR_STATE_COMMAND;
+                x1_MenuWork.character.wait = 8;
+                x1_xglSoundEffectNormalID(SE_CANCEL, 0);
+                if (x1_MenuCursorKeepCheck() == 0) {
+                    x1_MenuWork.character.menuCursor = 0;
                 }
             }
             break;
@@ -4468,148 +4468,148 @@ void MenuCharactor(int partyMode) {
 
         /* Equipment: pick the weapon or accessory from the list. */
         case CHAR_STATE_EQUIP_LIST:
-            MenuWork.character.state = CHAR_STATE_EQUIP_LIST_RUN;
-            MenuWork.character.listSelect = -1;
-            MenuWork.character.flags |= 2;
-            MenuWork.character.bulletFits = 0;
-            MenuWork.character.weaponId = 0;
-            MenuWork.character.accessoryId = 0;
+            x1_MenuWork.character.state = CHAR_STATE_EQUIP_LIST_RUN;
+            x1_MenuWork.character.listSelect = -1;
+            x1_MenuWork.character.flags |= 2;
+            x1_MenuWork.character.bulletFits = 0;
+            x1_MenuWork.character.weaponId = 0;
+            x1_MenuWork.character.accessoryId = 0;
         case CHAR_STATE_EQUIP_LIST_RUN: {
             int selected;
             int n;
 
-            if (MenuWork.character.wait != 0) {
+            if (x1_MenuWork.character.wait != 0) {
                 break;
             }
-            if (PadData.pressed == PAD_CIRCLE && MenuWork.character.listSelect >= 0) {
-                CharParaData *org = func_A191C0(MenuWork.character.chrNo);
+            if (x1_PadData.pressed == PAD_CIRCLE && x1_MenuWork.character.listSelect >= 0) {
+                CharParaData *org = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(x1_MenuWork.character.chrNo);
 
-                if (MenuWork.character.equipKind == 0) {
-                    if (MenuWork.character.equipSlot == 0) {
-                        int weaponSlot = setSlotTbl[MenuWork.character.chrNo - 1];
+                if (x1_MenuWork.character.equipKind == 0) {
+                    if (x1_MenuWork.character.equipSlot == 0) {
+                        int weaponSlot = setSlotTbl[x1_MenuWork.character.chrNo - 1];
                         short weapon = org->weapon[weaponSlot];
                         short bullet = org->bullet[weaponSlot];
 
-                        org->weapon[weaponSlot] = MenuWork.character.weaponId;
-                        org->bullet[weaponSlot] = func_A1A3D8(MenuWork.character.weaponId)->bullet;
-                        MenuCharParaSet(MenuWork.character.chrNo, 1);
-                        dataWpnBoxDec(MenuWork.character.weaponId);
+                        org->weapon[weaponSlot] = x1_MenuWork.character.weaponId;
+                        org->bullet[weaponSlot] = X1_OVERLAY_CALL(1, x1_dataWpnGet)(x1_MenuWork.character.weaponId)->bullet;
+                        x1_MenuCharParaSet(x1_MenuWork.character.chrNo, 1);
+                        x1_dataWpnBoxDec(x1_MenuWork.character.weaponId);
                         if (weapon != 0) {
-                            dataWpnBoxInc(weapon);
-                            if (bullet != 0 && MenuBulletCheck(weapon, -1) != 0) {
-                                if (func_A1A3D8(weapon)->bullet == bullet) {
-                                    if (dataBltBoxChk(bullet) == 0) {
-                                        dataBltBoxInc(bullet);
+                            x1_dataWpnBoxInc(weapon);
+                            if (bullet != 0 && x1_MenuBulletCheck(weapon, -1) != 0) {
+                                if (X1_OVERLAY_CALL(1, x1_dataWpnGet)(weapon)->bullet == bullet) {
+                                    if (x1_dataBltBoxChk(bullet) == 0) {
+                                        x1_dataBltBoxInc(bullet);
                                     }
                                 } else {
-                                    dataBltBoxInc(bullet);
+                                    x1_dataBltBoxInc(bullet);
                                 }
                             }
                         }
-                        if (MenuWork.character.chrNo == CHR_DUAL_WEAPON) {
-                            org->weapon[1] = MenuWork.character.weaponId;
+                        if (x1_MenuWork.character.chrNo == CHR_DUAL_WEAPON) {
+                            org->weapon[1] = x1_MenuWork.character.weaponId;
                         }
-                        MenuWork.character.state = CHAR_STATE_EQUIP;
-                        MenuWork.character.wait = 12;
+                        x1_MenuWork.character.state = CHAR_STATE_EQUIP;
+                        x1_MenuWork.character.wait = 12;
                     } else {
-                        MenuWork.character.state = CHAR_STATE_EQUIP;
-                        MenuWork.character.wait = 8;
+                        x1_MenuWork.character.state = CHAR_STATE_EQUIP;
+                        x1_MenuWork.character.wait = 8;
                     }
-                    xglSoundEffectNormalID(SE_DECIDE, 0);
+                    x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                 } else {
-                    if (MenuAccessoryEquipCheck(MenuWork.character.chrNo, MenuWork.character.accessoryId,
-                                                MenuWork.character.equipSlot) != 0) {
-                        short old = org->accessory[MenuWork.character.equipSlot];
+                    if (x1_MenuAccessoryEquipCheck(x1_MenuWork.character.chrNo, x1_MenuWork.character.accessoryId,
+                                                x1_MenuWork.character.equipSlot) != 0) {
+                        short old = org->accessory[x1_MenuWork.character.equipSlot];
 
-                        org->accessory[MenuWork.character.equipSlot] = MenuWork.character.accessoryId;
-                        MenuCharParaSet(MenuWork.character.chrNo, 0);
-                        dataAccBoxDec(MenuWork.character.accessoryId);
+                        org->accessory[x1_MenuWork.character.equipSlot] = x1_MenuWork.character.accessoryId;
+                        x1_MenuCharParaSet(x1_MenuWork.character.chrNo, 0);
+                        x1_dataAccBoxDec(x1_MenuWork.character.accessoryId);
                         if (old != 0) {
-                            dataAccBoxInc(old);
+                            x1_dataAccBoxInc(old);
                         }
-                        MenuWork.character.state = CHAR_STATE_EQUIP;
-                        MenuWork.character.wait = 8;
-                        xglSoundEffectNormalID(SE_DECIDE, 0);
+                        x1_MenuWork.character.state = CHAR_STATE_EQUIP;
+                        x1_MenuWork.character.wait = 8;
+                        x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                     } else {
-                        xglSoundEffectNormalID(SE_BUZZER, 0);
+                        x1_xglSoundEffectNormalID(SE_BUZZER, 0);
                     }
                 }
             }
-            selected = WindowSPSelect(CharWinSP[0], PadData.repeat);
-            if (MenuWork.character.listSelect != selected) {
-                CharParaData *org = func_A191C0(MenuWork.character.chrNo);
+            selected = x1_WindowSPSelect(CharWinSP[0], x1_PadData.repeat);
+            if (x1_MenuWork.character.listSelect != selected) {
+                CharParaData *org = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(x1_MenuWork.character.chrNo);
 
-                if (MenuWork.character.equipKind == 0) {
-                    int weaponSlot = setSlotTbl[MenuWork.character.chrNo - 1];
+                if (x1_MenuWork.character.equipKind == 0) {
+                    int weaponSlot = setSlotTbl[x1_MenuWork.character.chrNo - 1];
                     short bullet;
                     short weapon;
 
-                    MenuWork.character.weaponId = MenuSortGet(0, selected);
+                    x1_MenuWork.character.weaponId = x1_MenuSortGet(0, selected);
                     weapon = org->weapon[weaponSlot];
                     bullet = org->bullet[weaponSlot];
-                    org->weapon[weaponSlot] = MenuWork.character.weaponId;
-                    org->bullet[weaponSlot] = func_A1A3D8(MenuWork.character.weaponId)->bullet;
-                    MenuCharParaSet(MenuWork.character.chrNo, 1);
+                    org->weapon[weaponSlot] = x1_MenuWork.character.weaponId;
+                    org->bullet[weaponSlot] = X1_OVERLAY_CALL(1, x1_dataWpnGet)(x1_MenuWork.character.weaponId)->bullet;
+                    x1_MenuCharParaSet(x1_MenuWork.character.chrNo, 1);
                     org->weapon[weaponSlot] = weapon;
                     org->bullet[weaponSlot] = bullet;
-                    if (MenuWork.character.equipSlot == 0) {
-                        MenuWork.character.weaponChanged = 1;
+                    if (x1_MenuWork.character.equipSlot == 0) {
+                        x1_MenuWork.character.weaponChanged = 1;
                     }
-                    WindowSPKeepSelect(&CharList->weapon, &MenuKeepSelect[KEEP_WEAPON * 5]);
+                    x1_WindowSPKeepSelect(&x1_CharList->weapon, &x1_MenuKeepSelect[KEEP_WEAPON * 5]);
                 } else {
-                    MenuWork.character.accessoryId = MenuSortGet(0, selected);
-                    if (MenuAccessoryEquipCheck(MenuWork.character.chrNo, MenuWork.character.accessoryId,
-                                                MenuWork.character.equipSlot) != 0) {
-                        short old = org->accessory[MenuWork.character.equipSlot];
+                    x1_MenuWork.character.accessoryId = x1_MenuSortGet(0, selected);
+                    if (x1_MenuAccessoryEquipCheck(x1_MenuWork.character.chrNo, x1_MenuWork.character.accessoryId,
+                                                x1_MenuWork.character.equipSlot) != 0) {
+                        short old = org->accessory[x1_MenuWork.character.equipSlot];
 
-                        org->accessory[MenuWork.character.equipSlot] = MenuWork.character.accessoryId;
-                        MenuCharParaSet(MenuWork.character.chrNo, 1);
-                        org->accessory[MenuWork.character.equipSlot] = old;
+                        org->accessory[x1_MenuWork.character.equipSlot] = x1_MenuWork.character.accessoryId;
+                        x1_MenuCharParaSet(x1_MenuWork.character.chrNo, 1);
+                        org->accessory[x1_MenuWork.character.equipSlot] = old;
                     } else {
-                        MenuCharParaSet(MenuWork.character.chrNo, 0);
+                        x1_MenuCharParaSet(x1_MenuWork.character.chrNo, 0);
                     }
-                    WindowSPKeepSelect(&CharList->weapon, &MenuKeepSelect[MenuWork.character.accessoryList * 5]);
+                    x1_WindowSPKeepSelect(&x1_CharList->weapon, &x1_MenuKeepSelect[x1_MenuWork.character.accessoryList * 5]);
                 }
-                MenuWork.character.listSelect = selected;
+                x1_MenuWork.character.listSelect = selected;
             }
-            if (PadData.pressed == PAD_CROSS) {
-                MenuCharParaSet(MenuWork.character.chrNo, 0);
-                if (MenuWork.character.equipKind == 0 && MenuWork.character.equipSlot == 0) {
-                    MenuWork.character.weaponId =
-                        func_A191C0(MenuWork.character.chrNo)->weapon[setSlotTbl[MenuWork.character.chrNo - 1]];
-                    MenuWork.character.weaponChanged = 1;
+            if (x1_PadData.pressed == PAD_CROSS) {
+                x1_MenuCharParaSet(x1_MenuWork.character.chrNo, 0);
+                if (x1_MenuWork.character.equipKind == 0 && x1_MenuWork.character.equipSlot == 0) {
+                    x1_MenuWork.character.weaponId =
+                        X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(x1_MenuWork.character.chrNo)->weapon[setSlotTbl[x1_MenuWork.character.chrNo - 1]];
+                    x1_MenuWork.character.weaponChanged = 1;
                 }
-                xglSoundEffectNormalID(SE_CANCEL, 0);
-                MenuWork.character.state = CHAR_STATE_EQUIP;
-                MenuWork.character.wait = 8;
+                x1_xglSoundEffectNormalID(SE_CANCEL, 0);
+                x1_MenuWork.character.state = CHAR_STATE_EQUIP;
+                x1_MenuWork.character.wait = 8;
                 for (n = 0; n < 8; n++) {
-                    WindowSPKeepSelectCheck(&MenuKeepSelect[n * 5]);
+                    x1_WindowSPKeepSelectCheck(&x1_MenuKeepSelect[n * 5]);
                 }
             }
-            if (MenuWork.character.equipKind == 1) {
-                if (PadData.repeat == PAD_RIGHT) {
-                    WindowSPKeepSelectCheck(&MenuKeepSelect[MenuWork.character.accessoryList * 5]);
-                    if (MenuWork.character.accessoryList == 2) {
-                        MenuWork.character.accessoryList = 0;
+            if (x1_MenuWork.character.equipKind == 1) {
+                if (x1_PadData.repeat == PAD_RIGHT) {
+                    x1_WindowSPKeepSelectCheck(&x1_MenuKeepSelect[x1_MenuWork.character.accessoryList * 5]);
+                    if (x1_MenuWork.character.accessoryList == 2) {
+                        x1_MenuWork.character.accessoryList = 0;
                     } else {
-                        MenuWork.character.accessoryList++;
+                        x1_MenuWork.character.accessoryList++;
                     }
-                    MenuWork.character.listSelect = -1;
-                    CharListMake_Acc();
-                    MenuCharParaSet(MenuWork.character.chrNo, 0);
-                    xglSoundEffectNormalID(SE_CURSOR, 0);
+                    x1_MenuWork.character.listSelect = -1;
+                    x1_CharListMake_Acc();
+                    x1_MenuCharParaSet(x1_MenuWork.character.chrNo, 0);
+                    x1_xglSoundEffectNormalID(SE_CURSOR, 0);
                 }
-                if (PadData.repeat == PAD_LEFT) {
-                    WindowSPKeepSelectCheck(&MenuKeepSelect[MenuWork.character.accessoryList * 5]);
-                    if (MenuWork.character.accessoryList == 0) {
-                        MenuWork.character.accessoryList = 2;
+                if (x1_PadData.repeat == PAD_LEFT) {
+                    x1_WindowSPKeepSelectCheck(&x1_MenuKeepSelect[x1_MenuWork.character.accessoryList * 5]);
+                    if (x1_MenuWork.character.accessoryList == 0) {
+                        x1_MenuWork.character.accessoryList = 2;
                     } else {
-                        MenuWork.character.accessoryList--;
+                        x1_MenuWork.character.accessoryList--;
                     }
-                    CharListMake_Acc();
-                    MenuCharParaSet(MenuWork.character.chrNo, 1);
-                    MenuWork.character.listSelect = -1;
-                    xglSoundEffectNormalID(SE_CURSOR, 0);
+                    x1_CharListMake_Acc();
+                    x1_MenuCharParaSet(x1_MenuWork.character.chrNo, 1);
+                    x1_MenuWork.character.listSelect = -1;
+                    x1_xglSoundEffectNormalID(SE_CURSOR, 0);
                 }
             }
             break;
@@ -4617,121 +4617,121 @@ void MenuCharactor(int partyMode) {
 
         /* Equipment: pick the bullet for the weapon. */
         case CHAR_STATE_BULLET_LIST:
-            MenuWork.character.equipSlot = 1;
-            MenuWork.character.listSelect = -1;
-            MenuWork.character.bulletFits = 0;
-            MenuWork.character.bulletId = 0;
-            MenuWork.character.weaponId =
-                func_A191C0(MenuWork.character.chrNo)->weapon[setSlotTbl[MenuWork.character.chrNo - 1]];
-            MenuWork.character.state = CHAR_STATE_BULLET_LIST_RUN;
+            x1_MenuWork.character.equipSlot = 1;
+            x1_MenuWork.character.listSelect = -1;
+            x1_MenuWork.character.bulletFits = 0;
+            x1_MenuWork.character.bulletId = 0;
+            x1_MenuWork.character.weaponId =
+                X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(x1_MenuWork.character.chrNo)->weapon[setSlotTbl[x1_MenuWork.character.chrNo - 1]];
+            x1_MenuWork.character.state = CHAR_STATE_BULLET_LIST_RUN;
         case CHAR_STATE_BULLET_LIST_RUN: {
             CharParaData *org;
             int selected;
 
-            if (MenuWork.character.wait != 0) {
+            if (x1_MenuWork.character.wait != 0) {
                 break;
             }
-            org = func_A191C0(MenuWork.character.chrNo);
-            selected = WindowSPSelect(CharWinSP[0], PadData.repeat);
-            WindowSPKeepSelect(&CharList->weapon, &MenuKeepSelect[KEEP_BULLET * 5]);
-            if (MenuWork.character.listSelect != selected) {
+            org = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(x1_MenuWork.character.chrNo);
+            selected = x1_WindowSPSelect(CharWinSP[0], x1_PadData.repeat);
+            x1_WindowSPKeepSelect(&x1_CharList->weapon, &x1_MenuKeepSelect[KEEP_BULLET * 5]);
+            if (x1_MenuWork.character.listSelect != selected) {
                 MenuBulletData *bullet;
                 int fitsWeapon;
 
-                MenuWork.character.bulletId = MenuSortGet(0, selected);
-                bullet = func_A1A428(MenuWork.character.bulletId);
+                x1_MenuWork.character.bulletId = x1_MenuSortGet(0, selected);
+                bullet = X1_OVERLAY_CALL(1, x1_dataAttGet)(x1_MenuWork.character.bulletId);
                 if (bullet != 0) {
                     fitsWeapon = bullet->weapon;
                 } else {
                     fitsWeapon = 0;
                 }
-                if (org->weapon[setSlotTbl[MenuWork.character.chrNo - 1]] == fitsWeapon) {
-                    MenuWork.character.bulletFits = 1;
+                if (org->weapon[setSlotTbl[x1_MenuWork.character.chrNo - 1]] == fitsWeapon) {
+                    x1_MenuWork.character.bulletFits = 1;
                 } else {
-                    MenuWork.character.bulletFits = 0;
+                    x1_MenuWork.character.bulletFits = 0;
                 }
-                if (MenuWork.character.bulletFits != 0) {
-                    short old = org->bullet[setSlotTbl[MenuWork.character.chrNo - 1]];
+                if (x1_MenuWork.character.bulletFits != 0) {
+                    short old = org->bullet[setSlotTbl[x1_MenuWork.character.chrNo - 1]];
 
-                    org->bullet[setSlotTbl[MenuWork.character.chrNo - 1]] = MenuWork.character.bulletId;
-                    MenuCharParaSet(MenuWork.character.chrNo, 1);
-                    org->bullet[setSlotTbl[MenuWork.character.chrNo - 1]] = old;
+                    org->bullet[setSlotTbl[x1_MenuWork.character.chrNo - 1]] = x1_MenuWork.character.bulletId;
+                    x1_MenuCharParaSet(x1_MenuWork.character.chrNo, 1);
+                    org->bullet[setSlotTbl[x1_MenuWork.character.chrNo - 1]] = old;
                 } else {
-                    MenuCharParaSet(MenuWork.character.chrNo, 0);
+                    x1_MenuCharParaSet(x1_MenuWork.character.chrNo, 0);
                 }
-                MenuWork.character.listSelect = selected;
+                x1_MenuWork.character.listSelect = selected;
             }
-            if ((PadData.pressed & PAD_CIRCLE) && selected >= 0 && MenuWork.character.bulletFits != 0) {
-                short old = org->bullet[setSlotTbl[MenuWork.character.chrNo - 1]];
+            if ((x1_PadData.pressed & PAD_CIRCLE) && selected >= 0 && x1_MenuWork.character.bulletFits != 0) {
+                short old = org->bullet[setSlotTbl[x1_MenuWork.character.chrNo - 1]];
                 short weapon;
 
-                org->bullet[setSlotTbl[MenuWork.character.chrNo - 1]] = MenuWork.character.bulletId;
-                MenuCharParaSet(MenuWork.character.chrNo, 0);
-                if (MenuWork.character.bulletId != 0) {
-                    weapon = org->weapon[setSlotTbl[MenuWork.character.chrNo - 1]];
-                    if (weapon != 0 && func_A1A3D8(weapon)->bullet != MenuWork.character.bulletId) {
-                        dataBltBoxDec(MenuWork.character.bulletId);
+                org->bullet[setSlotTbl[x1_MenuWork.character.chrNo - 1]] = x1_MenuWork.character.bulletId;
+                x1_MenuCharParaSet(x1_MenuWork.character.chrNo, 0);
+                if (x1_MenuWork.character.bulletId != 0) {
+                    weapon = org->weapon[setSlotTbl[x1_MenuWork.character.chrNo - 1]];
+                    if (weapon != 0 && X1_OVERLAY_CALL(1, x1_dataWpnGet)(weapon)->bullet != x1_MenuWork.character.bulletId) {
+                        x1_dataBltBoxDec(x1_MenuWork.character.bulletId);
                     }
                 }
                 if (old != 0) {
-                    weapon = org->weapon[setSlotTbl[MenuWork.character.chrNo - 1]];
+                    weapon = org->weapon[setSlotTbl[x1_MenuWork.character.chrNo - 1]];
                     if (weapon != 0) {
-                        if (func_A1A3D8(weapon)->bullet != old || dataBltBoxChk(old) == 0) {
-                            dataBltBoxInc(old);
+                        if (X1_OVERLAY_CALL(1, x1_dataWpnGet)(weapon)->bullet != old || x1_dataBltBoxChk(old) == 0) {
+                            x1_dataBltBoxInc(old);
                         }
                     } else {
-                        dataBltBoxInc(old);
+                        x1_dataBltBoxInc(old);
                     }
                 }
-                if (MenuWork.character.chrNo == CHR_DUAL_WEAPON) {
-                    org->bullet[1] = MenuWork.character.bulletId;
+                if (x1_MenuWork.character.chrNo == CHR_DUAL_WEAPON) {
+                    org->bullet[1] = x1_MenuWork.character.bulletId;
                 }
-                MenuWork.character.state = CHAR_STATE_EQUIP;
-                MenuWork.character.wait = 8;
-                xglSoundEffectNormalID(SE_DECIDE, 0);
+                x1_MenuWork.character.state = CHAR_STATE_EQUIP;
+                x1_MenuWork.character.wait = 8;
+                x1_xglSoundEffectNormalID(SE_DECIDE, 0);
             }
-            if (PadData.pressed & PAD_CROSS) {
-                MenuCharParaSet(MenuWork.character.chrNo, 0);
-                MenuWork.character.state = CHAR_STATE_EQUIP;
-                MenuWork.character.wait = 8;
-                xglSoundEffectNormalID(SE_CANCEL, 0);
-                WindowSPKeepSelectCheck(&MenuKeepSelect[KEEP_BULLET * 5]);
+            if (x1_PadData.pressed & PAD_CROSS) {
+                x1_MenuCharParaSet(x1_MenuWork.character.chrNo, 0);
+                x1_MenuWork.character.state = CHAR_STATE_EQUIP;
+                x1_MenuWork.character.wait = 8;
+                x1_xglSoundEffectNormalID(SE_CANCEL, 0);
+                x1_WindowSPKeepSelectCheck(&x1_MenuKeepSelect[KEEP_BULLET * 5]);
             }
             break;
         }
 
         /* Parameter points: pick the parameter. */
-        case CHAR_STATE_PARA: MenuWork.character.state = CHAR_STATE_PARA_RUN;
+        case CHAR_STATE_PARA: x1_MenuWork.character.state = CHAR_STATE_PARA_RUN;
         case CHAR_STATE_PARA_RUN:
-            if (MenuWork.character.wait == 0) {
-                MenuWork.character.listSelect = WindowSPSelect(CharWinSP[0], PadData.repeat);
-                WindowSPKeepSelect(CharWinSP[0], &MenuKeepSelect[KEEP_PARAMETER * 5]);
-                if (MenuWork.character.listSelect >= 0) {
-                    MenuWork.character.paraIndex = MenuWork.character.listSelect;
+            if (x1_MenuWork.character.wait == 0) {
+                x1_MenuWork.character.listSelect = x1_WindowSPSelect(CharWinSP[0], x1_PadData.repeat);
+                x1_WindowSPKeepSelect(CharWinSP[0], &x1_MenuKeepSelect[KEEP_PARAMETER * 5]);
+                if (x1_MenuWork.character.listSelect >= 0) {
+                    x1_MenuWork.character.paraIndex = x1_MenuWork.character.listSelect;
                 }
-                if ((PadData.pressed & PAD_CIRCLE) && MenuWork.character.listSelect >= 0) {
-                    if (MenuParaUpCheck(MenuWork.character.chrNo, MenuWork.character.paraIndex) == 0) {
-                        MenuWork.character.state = CHAR_STATE_PARA_AMOUNT;
-                        MenuWork.character.wait = 4;
-                        xglSoundEffectNormalID(SE_DECIDE, 0);
+                if ((x1_PadData.pressed & PAD_CIRCLE) && x1_MenuWork.character.listSelect >= 0) {
+                    if (x1_MenuParaUpCheck(x1_MenuWork.character.chrNo, x1_MenuWork.character.paraIndex) == 0) {
+                        x1_MenuWork.character.state = CHAR_STATE_PARA_AMOUNT;
+                        x1_MenuWork.character.wait = 4;
+                        x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                     } else {
-                        xglSoundEffectNormalID(SE_BUZZER, 0);
-                        MenuWork.character.state = CHAR_STATE_PARA_DENIED;
+                        x1_xglSoundEffectNormalID(SE_BUZZER, 0);
+                        x1_MenuWork.character.state = CHAR_STATE_PARA_DENIED;
                     }
                 }
-                if (PadData.pressed & PAD_CROSS) {
-                    if (MenuCursorKeepCheck() == 0) {
-                        MenuWork.character.menuCursor = 0;
+                if (x1_PadData.pressed & PAD_CROSS) {
+                    if (x1_MenuCursorKeepCheck() == 0) {
+                        x1_MenuWork.character.menuCursor = 0;
                     }
-                    WindowSPKeepSelectCheck(&MenuKeepSelect[KEEP_PARAMETER * 5]);
-                    MenuWork.character.state = CHAR_STATE_COMMAND_RUN;
-                    MenuWork.character.wait = 8;
-                    xglSoundEffectNormalID(SE_CANCEL, 0);
+                    x1_WindowSPKeepSelectCheck(&x1_MenuKeepSelect[KEEP_PARAMETER * 5]);
+                    x1_MenuWork.character.state = CHAR_STATE_COMMAND_RUN;
+                    x1_MenuWork.character.wait = 8;
+                    x1_xglSoundEffectNormalID(SE_CANCEL, 0);
                 }
             } else {
-                MenuWork.character.listSelect = WindowSPSelect(CharWinSP[0], 0);
-                if (MenuWork.character.listSelect >= 0) {
-                    MenuWork.character.paraIndex = MenuWork.character.listSelect;
+                x1_MenuWork.character.listSelect = x1_WindowSPSelect(CharWinSP[0], 0);
+                if (x1_MenuWork.character.listSelect >= 0) {
+                    x1_MenuWork.character.paraIndex = x1_MenuWork.character.listSelect;
                 }
             }
             break;
@@ -4739,185 +4739,185 @@ void MenuCharactor(int partyMode) {
         /* Parameter points: choose how many levels to add. */
         case CHAR_STATE_PARA_AMOUNT:
             memset(UpPara, 0, sizeof(UpPara));
-            MenuWork.character.paraCost =
-                MenuParaNextPointGet(MenuWork.character.chrNo, MenuWork.character.paraIndex, 0);
-            MenuWork.character.paraUpCount = 1;
-            UpPara[MenuWork.character.paraIndex] = ParaPointTbl[MenuWork.character.paraIndex];
-            if (UpPara[MenuWork.character.paraIndex] +
-                    MenuParaPtNowGet(MenuWork.character.chrNo, MenuWork.character.paraIndex) >=
-                MenuParaUpMaxGet(MenuWork.character.paraIndex)) {
-                UpPara[MenuWork.character.paraIndex] =
-                    MenuParaUpMaxGet(MenuWork.character.paraIndex) -
-                    MenuParaPtNowGet(MenuWork.character.chrNo, MenuWork.character.paraIndex);
+            x1_MenuWork.character.paraCost =
+                x1_MenuParaNextPointGet(x1_MenuWork.character.chrNo, x1_MenuWork.character.paraIndex, 0);
+            x1_MenuWork.character.paraUpCount = 1;
+            UpPara[x1_MenuWork.character.paraIndex] = ParaPointTbl[x1_MenuWork.character.paraIndex];
+            if (UpPara[x1_MenuWork.character.paraIndex] +
+                    x1_MenuParaPtNowGet(x1_MenuWork.character.chrNo, x1_MenuWork.character.paraIndex) >=
+                x1_MenuParaUpMaxGet(x1_MenuWork.character.paraIndex)) {
+                UpPara[x1_MenuWork.character.paraIndex] =
+                    x1_MenuParaUpMaxGet(x1_MenuWork.character.paraIndex) -
+                    x1_MenuParaPtNowGet(x1_MenuWork.character.chrNo, x1_MenuWork.character.paraIndex);
             }
-            MenuWork.character.state = CHAR_STATE_PARA_AMOUNT_RUN;
+            x1_MenuWork.character.state = CHAR_STATE_PARA_AMOUNT_RUN;
         case CHAR_STATE_PARA_AMOUNT_RUN:
-            if (MenuWork.character.wait != 0) {
+            if (x1_MenuWork.character.wait != 0) {
                 break;
             }
-            if (PadData.repeat & PAD_DOWN) {
-                if (MenuWork.character.paraUpCount != 1) {
-                    MenuWork.character.paraUpCount--;
-                    MenuWork.character.paraCost -= MenuParaNextPointGet(
-                        MenuWork.character.chrNo, MenuWork.character.paraIndex, MenuWork.character.paraUpCount);
-                    UpPara[MenuWork.character.paraIndex] =
-                        ParaPointTbl[MenuWork.character.paraIndex] * MenuWork.character.paraUpCount;
-                    xglSoundEffectNormalID(SE_CURSOR, 0);
+            if (x1_PadData.repeat & PAD_DOWN) {
+                if (x1_MenuWork.character.paraUpCount != 1) {
+                    x1_MenuWork.character.paraUpCount--;
+                    x1_MenuWork.character.paraCost -= x1_MenuParaNextPointGet(
+                        x1_MenuWork.character.chrNo, x1_MenuWork.character.paraIndex, x1_MenuWork.character.paraUpCount);
+                    UpPara[x1_MenuWork.character.paraIndex] =
+                        ParaPointTbl[x1_MenuWork.character.paraIndex] * x1_MenuWork.character.paraUpCount;
+                    x1_xglSoundEffectNormalID(SE_CURSOR, 0);
                 } else {
-                    xglSoundEffectNormalID(SE_BUZZER, 0);
+                    x1_xglSoundEffectNormalID(SE_BUZZER, 0);
                 }
             }
-            if (PadData.repeat & PAD_UP) {
-                CharPointData *unit = func_A19210(MenuWork.character.chrNo);
-                int cost = MenuWork.character.paraCost;
-                int next = UpPara[MenuWork.character.paraIndex] + ParaPointTbl[MenuWork.character.paraIndex] +
-                           MenuParaPtNowGet(MenuWork.character.chrNo, MenuWork.character.paraIndex);
-                int max = MenuParaUpMaxGet(MenuWork.character.paraIndex);
+            if (x1_PadData.repeat & PAD_UP) {
+                CharPointData *unit = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(x1_MenuWork.character.chrNo);
+                int cost = x1_MenuWork.character.paraCost;
+                int next = UpPara[x1_MenuWork.character.paraIndex] + ParaPointTbl[x1_MenuWork.character.paraIndex] +
+                           x1_MenuParaPtNowGet(x1_MenuWork.character.chrNo, x1_MenuWork.character.paraIndex);
+                int max = x1_MenuParaUpMaxGet(x1_MenuWork.character.paraIndex);
 
-                next = next / ParaPointTbl[MenuWork.character.paraIndex] * ParaPointTbl[MenuWork.character.paraIndex];
-                cost += MenuParaNextPointGet(MenuWork.character.chrNo, MenuWork.character.paraIndex,
-                                             MenuWork.character.paraUpCount);
+                next = next / ParaPointTbl[x1_MenuWork.character.paraIndex] * ParaPointTbl[x1_MenuWork.character.paraIndex];
+                cost += x1_MenuParaNextPointGet(x1_MenuWork.character.chrNo, x1_MenuWork.character.paraIndex,
+                                             x1_MenuWork.character.paraUpCount);
                 if (max >= next && unit->points >= cost) {
-                    MenuWork.character.paraCost = cost;
-                    MenuWork.character.paraUpCount++;
-                    UpPara[MenuWork.character.paraIndex] =
-                        ParaPointTbl[MenuWork.character.paraIndex] * MenuWork.character.paraUpCount;
-                    xglSoundEffectNormalID(SE_CURSOR, 0);
+                    x1_MenuWork.character.paraCost = cost;
+                    x1_MenuWork.character.paraUpCount++;
+                    UpPara[x1_MenuWork.character.paraIndex] =
+                        ParaPointTbl[x1_MenuWork.character.paraIndex] * x1_MenuWork.character.paraUpCount;
+                    x1_xglSoundEffectNormalID(SE_CURSOR, 0);
                 } else {
-                    xglSoundEffectNormalID(SE_BUZZER, 0);
+                    x1_xglSoundEffectNormalID(SE_BUZZER, 0);
                 }
-                if (UpPara[MenuWork.character.paraIndex] +
-                        MenuParaPtNowGet(MenuWork.character.chrNo, MenuWork.character.paraIndex) >=
-                    MenuParaUpMaxGet(MenuWork.character.paraIndex)) {
-                    UpPara[MenuWork.character.paraIndex] =
-                        MenuParaUpMaxGet(MenuWork.character.paraIndex) -
-                        MenuParaPtNowGet(MenuWork.character.chrNo, MenuWork.character.paraIndex);
+                if (UpPara[x1_MenuWork.character.paraIndex] +
+                        x1_MenuParaPtNowGet(x1_MenuWork.character.chrNo, x1_MenuWork.character.paraIndex) >=
+                    x1_MenuParaUpMaxGet(x1_MenuWork.character.paraIndex)) {
+                    UpPara[x1_MenuWork.character.paraIndex] =
+                        x1_MenuParaUpMaxGet(x1_MenuWork.character.paraIndex) -
+                        x1_MenuParaPtNowGet(x1_MenuWork.character.chrNo, x1_MenuWork.character.paraIndex);
                 }
             }
-            if (PadData.pressed & PAD_CIRCLE) {
-                xglSoundEffectNormalID(SE_DECIDE, 0);
-                MenuWork.character.state = CHAR_STATE_PARA_CONFIRM;
-                MenuWork.character.wait = 8;
+            if (x1_PadData.pressed & PAD_CIRCLE) {
+                x1_xglSoundEffectNormalID(SE_DECIDE, 0);
+                x1_MenuWork.character.state = CHAR_STATE_PARA_CONFIRM;
+                x1_MenuWork.character.wait = 8;
             }
-            if (PadData.pressed & PAD_CROSS) {
-                xglSoundEffectNormalID(SE_CANCEL, 0);
-                MenuWork.character.state = CHAR_STATE_PARA_RUN;
-                MenuWork.character.wait = 4;
+            if (x1_PadData.pressed & PAD_CROSS) {
+                x1_xglSoundEffectNormalID(SE_CANCEL, 0);
+                x1_MenuWork.character.state = CHAR_STATE_PARA_RUN;
+                x1_MenuWork.character.wait = 4;
                 memset(UpPara, 0, sizeof(UpPara));
             }
             break;
 
         /* Parameter points: confirm. */
         case CHAR_STATE_PARA_CONFIRM:
-            MenuWork.character.state = CHAR_STATE_PARA_CONFIRM_RUN;
-            MenuWork.character.confirmCursor = 0;
+            x1_MenuWork.character.state = CHAR_STATE_PARA_CONFIRM_RUN;
+            x1_MenuWork.character.confirmCursor = 0;
         case CHAR_STATE_PARA_CONFIRM_RUN: {
             int n;
 
-            if (MenuWork.character.wait != 0) {
+            if (x1_MenuWork.character.wait != 0) {
                 break;
             }
-            MenuWork.character.confirmCursor = MenuSelectMove(MenuWork.character.confirmCursor, 2, 0);
-            if (PadData.pressed & PAD_CIRCLE) {
-                if (MenuWork.character.confirmCursor == 0) {
-                    for (n = 0; n < MenuWork.character.paraUpCount; n++) {
-                        MenuParaUp(MenuWork.character.chrNo, MenuWork.character.paraIndex);
+            x1_MenuWork.character.confirmCursor = x1_MenuSelectMove(x1_MenuWork.character.confirmCursor, 2, 0);
+            if (x1_PadData.pressed & PAD_CIRCLE) {
+                if (x1_MenuWork.character.confirmCursor == 0) {
+                    for (n = 0; n < x1_MenuWork.character.paraUpCount; n++) {
+                        x1_MenuParaUp(x1_MenuWork.character.chrNo, x1_MenuWork.character.paraIndex);
                     }
                     memset(UpPara, 0, sizeof(UpPara));
-                    MenuCharParaSet(MenuWork.character.chrNo, 0);
-                    MenuWork.character.state = CHAR_STATE_PARA_DONE;
-                    xglSoundEffectNormalID(SE_DECIDE, 0);
+                    x1_MenuCharParaSet(x1_MenuWork.character.chrNo, 0);
+                    x1_MenuWork.character.state = CHAR_STATE_PARA_DONE;
+                    x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                 } else {
-                    MenuWork.character.state = CHAR_STATE_PARA_AMOUNT_RUN;
-                    xglSoundEffectNormalID(SE_CANCEL, 0);
+                    x1_MenuWork.character.state = CHAR_STATE_PARA_AMOUNT_RUN;
+                    x1_xglSoundEffectNormalID(SE_CANCEL, 0);
                 }
             }
-            if (PadData.pressed & PAD_CROSS) {
-                MenuWork.character.state = CHAR_STATE_PARA_AMOUNT_RUN;
-                xglSoundEffectNormalID(SE_CANCEL, 0);
+            if (x1_PadData.pressed & PAD_CROSS) {
+                x1_MenuWork.character.state = CHAR_STATE_PARA_AMOUNT_RUN;
+                x1_xglSoundEffectNormalID(SE_CANCEL, 0);
             }
             break;
         }
 
         case CHAR_STATE_PARA_DONE:
-            if (MenuWork.character.wait == 0 && (PadData.pressed & PAD_CIRCLE)) {
-                MenuWork.character.state = CHAR_STATE_PARA_RUN;
-                CharListMake_Para();
+            if (x1_MenuWork.character.wait == 0 && (x1_PadData.pressed & PAD_CIRCLE)) {
+                x1_MenuWork.character.state = CHAR_STATE_PARA_RUN;
+                x1_CharListMake_Para();
             }
             break;
 
         case CHAR_STATE_PARA_DENIED:
-            if (MenuWork.character.wait == 0 && PadData.pressed != 0) {
-                MenuWork.character.state = CHAR_STATE_PARA_RUN;
+            if (x1_MenuWork.character.wait == 0 && x1_PadData.pressed != 0) {
+                x1_MenuWork.character.state = CHAR_STATE_PARA_RUN;
             }
             break;
 
         /* Formation (from battle): pick the attacker. */
         case CHAR_STATE_FORMATION:
-            MenuWork.character.state = CHAR_STATE_FORMATION_RUN;
-            MenuWork.character.chrNo = MenuCharParty[MenuWork.character.partyCursor];
+            x1_MenuWork.character.state = CHAR_STATE_FORMATION_RUN;
+            x1_MenuWork.character.chrNo = MenuCharParty[x1_MenuWork.character.partyCursor];
         case CHAR_STATE_FORMATION_RUN:
-            if (MenuWork.character.wait == 0) {
-                if (PadData.repeat == PAD_CROSS) {
-                    MenuWork.character.state = CHAR_STATE_EXIT;
-                    xglSoundEffectNormalID(SE_CANCEL, 0);
+            if (x1_MenuWork.character.wait == 0) {
+                if (x1_PadData.repeat == PAD_CROSS) {
+                    x1_MenuWork.character.state = CHAR_STATE_EXIT;
+                    x1_xglSoundEffectNormalID(SE_CANCEL, 0);
                 }
-                if (PadData.repeat == PAD_CIRCLE) {
-                    if (MenuWork.character.chrNo != 11 && MenuWork.character.chrNo != CHR_GUEST) {
-                        MenuWork.character.state = CHAR_STATE_FORMATION_MENU;
-                        MenuWork.character.wait = 8;
-                        xglSoundEffectNormalID(SE_DECIDE, 0);
+                if (x1_PadData.repeat == PAD_CIRCLE) {
+                    if (x1_MenuWork.character.chrNo != 11 && x1_MenuWork.character.chrNo != CHR_GUEST) {
+                        x1_MenuWork.character.state = CHAR_STATE_FORMATION_MENU;
+                        x1_MenuWork.character.wait = 8;
+                        x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                     } else {
-                        xglSoundEffectNormalID(SE_BUZZER, 0);
+                        x1_xglSoundEffectNormalID(SE_BUZZER, 0);
                     }
                 }
-                MenuWork.character.partyCursor =
-                    MenuSelectMove(MenuWork.character.partyCursor, MenuWork.character.partyCount, 1);
-                MenuWork.character.chrNo = MenuCharParty[MenuWork.character.partyCursor];
+                x1_MenuWork.character.partyCursor =
+                    x1_MenuSelectMove(x1_MenuWork.character.partyCursor, x1_MenuWork.character.partyCount, 1);
+                x1_MenuWork.character.chrNo = MenuCharParty[x1_MenuWork.character.partyCursor];
             }
             break;
 
         /* Formation: position or swap. */
         case CHAR_STATE_FORMATION_MENU:
-            MenuWork.character.state = CHAR_STATE_FORMATION_MENU_RUN;
-            MenuWork.character.chrNo = MenuCharParty[MenuWork.character.partyCursor];
+            x1_MenuWork.character.state = CHAR_STATE_FORMATION_MENU_RUN;
+            x1_MenuWork.character.chrNo = MenuCharParty[x1_MenuWork.character.partyCursor];
         case CHAR_STATE_FORMATION_MENU_RUN:
-            if (MenuWork.character.wait == 0) {
-                MenuWork.character.commandCursor = MenuSelectMove(MenuWork.character.commandCursor, 3, 0);
-                if (PadData.pressed & PAD_CROSS) {
-                    MenuWork.character.state = CHAR_STATE_FORMATION;
-                    MenuWork.character.wait = 8;
-                    xglSoundEffectNormalID(SE_CANCEL, 0);
+            if (x1_MenuWork.character.wait == 0) {
+                x1_MenuWork.character.commandCursor = x1_MenuSelectMove(x1_MenuWork.character.commandCursor, 3, 0);
+                if (x1_PadData.pressed & PAD_CROSS) {
+                    x1_MenuWork.character.state = CHAR_STATE_FORMATION;
+                    x1_MenuWork.character.wait = 8;
+                    x1_xglSoundEffectNormalID(SE_CANCEL, 0);
                 }
-                if (PadData.pressed & PAD_CIRCLE) {
-                    switch (MenuWork.character.commandCursor) {
+                if (x1_PadData.pressed & PAD_CIRCLE) {
+                    switch (x1_MenuWork.character.commandCursor) {
                     case 0:
-                        MenuWork.character.formationSlot =
-                            (PartyDataGet())->attack_slots[MenuWork.character.partyCursor].attack_position;
-                        MenuWork.character.formationColumn = (MenuWork.character.formationSlot - 1) % 3;
-                        if (MenuWork.character.formationSlot < 4) {
-                            MenuWork.character.formationRow = 0;
+                        x1_MenuWork.character.formationSlot =
+                            (x1_PartyDataGet())->attack_slots[x1_MenuWork.character.partyCursor].attack_position;
+                        x1_MenuWork.character.formationColumn = (x1_MenuWork.character.formationSlot - 1) % 3;
+                        if (x1_MenuWork.character.formationSlot < 4) {
+                            x1_MenuWork.character.formationRow = 0;
                         } else {
-                            MenuWork.character.formationRow = 1;
+                            x1_MenuWork.character.formationRow = 1;
                         }
-                        MenuWork.character.state = CHAR_STATE_FORMATION_MOVE;
-                        MenuWork.character.wait = 16;
-                        xglSoundEffectNormalID(SE_DECIDE, 0);
+                        x1_MenuWork.character.state = CHAR_STATE_FORMATION_MOVE;
+                        x1_MenuWork.character.wait = 16;
+                        x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                         break;
                     case 1:
-                        if (MenuWork.character.reserveCount != 0 &&
-                            PartyFriendLockCheck(MenuWork.character.chrNo, 2) != 0) {
-                            MenuWork.character.state = CHAR_STATE_RESERVE;
-                            MenuWork.character.wait = 8;
-                            xglSoundEffectNormalID(SE_DECIDE, 0);
+                        if (x1_MenuWork.character.reserveCount != 0 &&
+                            x1_PartyFriendLockCheck(x1_MenuWork.character.chrNo, 2) != 0) {
+                            x1_MenuWork.character.state = CHAR_STATE_RESERVE;
+                            x1_MenuWork.character.wait = 8;
+                            x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                         } else {
-                            xglSoundEffectNormalID(SE_BUZZER, 0);
+                            x1_xglSoundEffectNormalID(SE_BUZZER, 0);
                         }
                         break;
                     case 2:
-                        MenuWork.character.state = CHAR_STATE_FORMATION;
-                        MenuWork.character.wait = 8;
-                        xglSoundEffectNormalID(SE_CANCEL, 0);
+                        x1_MenuWork.character.state = CHAR_STATE_FORMATION;
+                        x1_MenuWork.character.wait = 8;
+                        x1_xglSoundEffectNormalID(SE_CANCEL, 0);
                         break;
                     }
                 }
@@ -4925,141 +4925,141 @@ void MenuCharactor(int partyMode) {
             break;
 
         /* Formation: move the cursor over the six positions. */
-        case CHAR_STATE_FORMATION_MOVE: MenuWork.character.state = CHAR_STATE_FORMATION_MOVE_RUN;
+        case CHAR_STATE_FORMATION_MOVE: x1_MenuWork.character.state = CHAR_STATE_FORMATION_MOVE_RUN;
         case CHAR_STATE_FORMATION_MOVE_RUN:
-            if (MenuWork.character.wait == 0) {
-                if (PadData.repeat & PAD_DOWN) {
-                    if (MenuWork.character.formationColumn == 0) {
-                        MenuWork.character.formationColumn = 2;
+            if (x1_MenuWork.character.wait == 0) {
+                if (x1_PadData.repeat & PAD_DOWN) {
+                    if (x1_MenuWork.character.formationColumn == 0) {
+                        x1_MenuWork.character.formationColumn = 2;
                     } else {
-                        MenuWork.character.formationColumn--;
+                        x1_MenuWork.character.formationColumn--;
                     }
-                    xglSoundEffectNormalID(SE_SLIDE, 0);
+                    x1_xglSoundEffectNormalID(SE_SLIDE, 0);
                 }
-                if (PadData.repeat & PAD_UP) {
-                    if (MenuWork.character.formationColumn == 2) {
-                        MenuWork.character.formationColumn = 0;
+                if (x1_PadData.repeat & PAD_UP) {
+                    if (x1_MenuWork.character.formationColumn == 2) {
+                        x1_MenuWork.character.formationColumn = 0;
                     } else {
-                        MenuWork.character.formationColumn++;
+                        x1_MenuWork.character.formationColumn++;
                     }
-                    xglSoundEffectNormalID(SE_SLIDE, 0);
+                    x1_xglSoundEffectNormalID(SE_SLIDE, 0);
                 }
-                if (PadData.repeat & (PAD_RIGHT | PAD_LEFT)) {
-                    MenuWork.character.formationRow = (MenuWork.character.formationRow + 1) & 1;
-                    xglSoundEffectNormalID(SE_SLIDE, 0);
+                if (x1_PadData.repeat & (PAD_RIGHT | PAD_LEFT)) {
+                    x1_MenuWork.character.formationRow = (x1_MenuWork.character.formationRow + 1) & 1;
+                    x1_xglSoundEffectNormalID(SE_SLIDE, 0);
                 }
-                MenuWork.character.formationSlot =
-                    MenuWork.character.formationColumn + MenuWork.character.formationRow * 3 + 1;
-                if (PadData.repeat & PAD_CIRCLE) {
-                    int occupant = PartyAttackPosCheck(MenuWork.character.formationSlot);
+                x1_MenuWork.character.formationSlot =
+                    x1_MenuWork.character.formationColumn + x1_MenuWork.character.formationRow * 3 + 1;
+                if (x1_PadData.repeat & PAD_CIRCLE) {
+                    int occupant = x1_PartyAttackPosCheck(x1_MenuWork.character.formationSlot);
 
                     if (occupant == 0) {
-                        MenuWork.character.state = CHAR_STATE_FORMATION_PLACE;
-                        MenuWork.character.wait = 4;
-                        xglSoundEffectNormalID(SE_PLACE, 0);
-                    } else if (occupant != MenuWork.character.chrNo) {
-                        MenuWork.character.state = CHAR_STATE_FORMATION_EXCHANGE;
-                        MenuWork.character.wait = 4;
-                        xglSoundEffectNormalID(SE_PLACE, 0);
+                        x1_MenuWork.character.state = CHAR_STATE_FORMATION_PLACE;
+                        x1_MenuWork.character.wait = 4;
+                        x1_xglSoundEffectNormalID(SE_PLACE, 0);
+                    } else if (occupant != x1_MenuWork.character.chrNo) {
+                        x1_MenuWork.character.state = CHAR_STATE_FORMATION_EXCHANGE;
+                        x1_MenuWork.character.wait = 4;
+                        x1_xglSoundEffectNormalID(SE_PLACE, 0);
                     } else {
-                        xglSoundEffectNormalID(SE_BUZZER, 0);
+                        x1_xglSoundEffectNormalID(SE_BUZZER, 0);
                     }
                 }
-                if (PadData.repeat & PAD_CROSS) {
-                    if (MenuCursorKeepCheck() == 0) {
-                        MenuWork.character.commandCursor = 0;
+                if (x1_PadData.repeat & PAD_CROSS) {
+                    if (x1_MenuCursorKeepCheck() == 0) {
+                        x1_MenuWork.character.commandCursor = 0;
                     }
-                    MenuWork.character.state = CHAR_STATE_FORMATION;
-                    MenuWork.character.wait = 4;
-                    xglSoundEffectNormalID(SE_CANCEL, 0);
+                    x1_MenuWork.character.state = CHAR_STATE_FORMATION;
+                    x1_MenuWork.character.wait = 4;
+                    x1_xglSoundEffectNormalID(SE_CANCEL, 0);
                 }
             }
             break;
 
         /* Formation: exchange positions with the occupant. */
-        case CHAR_STATE_FORMATION_EXCHANGE: MenuWork.character.state = CHAR_STATE_FORMATION_EXCHANGE_RUN;
+        case CHAR_STATE_FORMATION_EXCHANGE: x1_MenuWork.character.state = CHAR_STATE_FORMATION_EXCHANGE_RUN;
         case CHAR_STATE_FORMATION_EXCHANGE_RUN:
-            if (MenuWork.character.wait == 0) {
-                if (PadData.pressed & PAD_CIRCLE) {
-                    PartyAttackPosChange(MenuWork.character.chrNo,
-                                         PartyAttackPosCheck(MenuWork.character.formationSlot));
-                    xglSoundEffectNormalID(SE_DECIDE, 0);
-                    MenuWork.character.state = CHAR_STATE_FORMATION_DONE;
-                    MenuWork.character.wait = 8;
+            if (x1_MenuWork.character.wait == 0) {
+                if (x1_PadData.pressed & PAD_CIRCLE) {
+                    x1_PartyAttackPosChange(x1_MenuWork.character.chrNo,
+                                         x1_PartyAttackPosCheck(x1_MenuWork.character.formationSlot));
+                    x1_xglSoundEffectNormalID(SE_DECIDE, 0);
+                    x1_MenuWork.character.state = CHAR_STATE_FORMATION_DONE;
+                    x1_MenuWork.character.wait = 8;
                 }
-                if (PadData.pressed & PAD_CROSS) {
-                    MenuWork.character.state = CHAR_STATE_FORMATION_MOVE;
-                    MenuWork.character.wait = 4;
-                    xglSoundEffectNormalID(SE_CANCEL, 0);
+                if (x1_PadData.pressed & PAD_CROSS) {
+                    x1_MenuWork.character.state = CHAR_STATE_FORMATION_MOVE;
+                    x1_MenuWork.character.wait = 4;
+                    x1_xglSoundEffectNormalID(SE_CANCEL, 0);
                 }
             }
             break;
 
         /* Formation: move to the empty position. */
         case CHAR_STATE_FORMATION_PLACE:
-            if (MenuWork.character.wait == 0) {
-                if (PadData.pressed & PAD_CIRCLE) {
-                    PartyAttackPosSet(MenuWork.character.chrNo, MenuWork.character.formationSlot);
-                    MenuWork.character.wait = 8;
-                    xglSoundEffectNormalID(SE_DECIDE, 0);
-                    MenuWork.character.state = CHAR_STATE_FORMATION_DONE;
+            if (x1_MenuWork.character.wait == 0) {
+                if (x1_PadData.pressed & PAD_CIRCLE) {
+                    x1_PartyAttackPosSet(x1_MenuWork.character.chrNo, x1_MenuWork.character.formationSlot);
+                    x1_MenuWork.character.wait = 8;
+                    x1_xglSoundEffectNormalID(SE_DECIDE, 0);
+                    x1_MenuWork.character.state = CHAR_STATE_FORMATION_DONE;
                 }
-                if (PadData.pressed & PAD_CROSS) {
-                    xglSoundEffectNormalID(SE_CANCEL, 0);
-                    MenuWork.character.state = CHAR_STATE_FORMATION_MOVE;
+                if (x1_PadData.pressed & PAD_CROSS) {
+                    x1_xglSoundEffectNormalID(SE_CANCEL, 0);
+                    x1_MenuWork.character.state = CHAR_STATE_FORMATION_MOVE;
                 }
             }
             break;
 
         case CHAR_STATE_FORMATION_DONE:
-            if (MenuWork.character.wait == 0) {
-                MenuWork.character.state = CHAR_STATE_FORMATION_MENU;
-                MenuWork.character.wait = 8;
+            if (x1_MenuWork.character.wait == 0) {
+                x1_MenuWork.character.state = CHAR_STATE_FORMATION_MENU;
+                x1_MenuWork.character.wait = 8;
             }
             break;
 
         /* Formation: swap the attacker with a reserve friend. */
         case CHAR_STATE_RESERVE:
-            MenuWork.character.state = CHAR_STATE_RESERVE_RUN;
-            if (MenuCursorKeepCheck() == 0) {
-                MenuWork.character.reserveCursor = 0;
+            x1_MenuWork.character.state = CHAR_STATE_RESERVE_RUN;
+            if (x1_MenuCursorKeepCheck() == 0) {
+                x1_MenuWork.character.reserveCursor = 0;
             }
         case CHAR_STATE_RESERVE_RUN: {
-            if (MenuWork.character.wait != 0) {
+            if (x1_MenuWork.character.wait != 0) {
                 break;
             }
-            if (PadData.repeat & PAD_UP) {
-                if (MenuWork.character.reserveCursor == 0) {
-                    MenuWork.character.reserveCursor = MenuWork.character.reserveCount - 1;
+            if (x1_PadData.repeat & PAD_UP) {
+                if (x1_MenuWork.character.reserveCursor == 0) {
+                    x1_MenuWork.character.reserveCursor = x1_MenuWork.character.reserveCount - 1;
                 } else {
-                    MenuWork.character.reserveCursor--;
+                    x1_MenuWork.character.reserveCursor--;
                 }
-                xglSoundEffectNormalID(SE_CURSOR, 0);
+                x1_xglSoundEffectNormalID(SE_CURSOR, 0);
             }
-            if (PadData.repeat & PAD_DOWN) {
-                if (MenuWork.character.reserveCursor == MenuWork.character.reserveCount - 1) {
-                    MenuWork.character.reserveCursor = 0;
+            if (x1_PadData.repeat & PAD_DOWN) {
+                if (x1_MenuWork.character.reserveCursor == x1_MenuWork.character.reserveCount - 1) {
+                    x1_MenuWork.character.reserveCursor = 0;
                 } else {
-                    MenuWork.character.reserveCursor++;
+                    x1_MenuWork.character.reserveCursor++;
                 }
-                xglSoundEffectNormalID(SE_CURSOR, 0);
+                x1_xglSoundEffectNormalID(SE_CURSOR, 0);
             }
-            if (PadData.pressed & PAD_CROSS) {
-                if (MenuCursorKeepCheck() == 0) {
-                    MenuWork.character.commandCursor = 0;
+            if (x1_PadData.pressed & PAD_CROSS) {
+                if (x1_MenuCursorKeepCheck() == 0) {
+                    x1_MenuWork.character.commandCursor = 0;
                 }
-                MenuWork.character.state = CHAR_STATE_FORMATION_MENU;
-                MenuWork.character.wait = 4;
-                xglSoundEffectNormalID(SE_CANCEL, 0);
+                x1_MenuWork.character.state = CHAR_STATE_FORMATION_MENU;
+                x1_MenuWork.character.wait = 4;
+                x1_xglSoundEffectNormalID(SE_CANCEL, 0);
             }
-            if (PadData.pressed & PAD_CIRCLE) {
+            if (x1_PadData.pressed & PAD_CIRCLE) {
                 /* The slot's byte offset in the party state (4-byte slots
                  * from +0x30) is computed as an unsigned integer before it
                  * is added to the pointer. */
                 PartyAttackPosition *slot =
-                    (PartyAttackPosition *)((unsigned char *)PartyDataGet() +
-                                            (unsigned int)(MenuWork.character.partyCursor * 4 + 0x30));
-                short inId = MenuCharPartyReser[MenuWork.character.reserveCursor];
+                    (PartyAttackPosition *)((unsigned char *)x1_PartyDataGet() +
+                                            (unsigned int)(x1_MenuWork.character.partyCursor * 4 + 0x30));
+                short inId = MenuCharPartyReser[x1_MenuWork.character.reserveCursor];
                 unsigned short outId = slot->party_id;
                 unsigned short *attacker;
                 unsigned short *reserve;
@@ -5068,281 +5068,281 @@ void MenuCharactor(int partyMode) {
                 int n;
 
                 slot->party_id = inId;
-                if (PartyLeaderCheck(outId) != 0) {
-                    PartyLeaderSet(inId);
+                if (x1_PartyLeaderCheck(outId) != 0) {
+                    x1_PartyLeaderSet(inId);
                 }
-                attacker = &MenuCharParty[MenuWork.character.partyCursor];
-                reserve = &MenuCharPartyReser[MenuWork.character.reserveCursor];
+                attacker = &MenuCharParty[x1_MenuWork.character.partyCursor];
+                reserve = &MenuCharPartyReser[x1_MenuWork.character.reserveCursor];
                 swap = *attacker;
                 *attacker = *reserve;
                 *reserve = swap;
-                MenuWork.character.swapOutId = outId;
-                MenuWork.character.swapInId = inId;
-                MenuWork.character.partyCount = PartyAttackerGet(attackers);
-                for (n = 0; n < MenuWork.character.partyCount; n++) {
+                x1_MenuWork.character.swapOutId = outId;
+                x1_MenuWork.character.swapInId = inId;
+                x1_MenuWork.character.partyCount = x1_PartyAttackerGet(attackers);
+                for (n = 0; n < x1_MenuWork.character.partyCount; n++) {
                     MenuCharParty[n] = attackers[n];
                 }
-                xglSoundEffectNormalID(SE_SWAP, 0);
-                MenuWork.character.state = CHAR_STATE_RESERVE_MODEL;
-                MenuWork.character.wait = 8;
+                x1_xglSoundEffectNormalID(SE_SWAP, 0);
+                x1_MenuWork.character.state = CHAR_STATE_RESERVE_MODEL;
+                x1_MenuWork.character.wait = 8;
             }
             break;
         }
 
         /* Formation: rebuild the swapped-in character's model. */
         case CHAR_STATE_RESERVE_MODEL:
-            if (MenuWork.character.wait != 0 || MenuModelOut[MenuWork.character.partyCursor] != 0) {
+            if (x1_MenuWork.character.wait != 0 || x1_MenuModelOut[x1_MenuWork.character.partyCursor] != 0) {
                 break;
             }
-            MenuModelCreate(&MenuModelOut[MenuWork.character.partyCursor], MenuWork.character.swapInId);
-            MenuModelExtFuncSet(MenuModelOut[MenuWork.character.partyCursor], MenuBattleModelMain, 0);
-            MenuWork.character.wait = 1;
-            MenuWork.character.state = CHAR_STATE_RESERVE_MODEL_RUN;
+            x1_MenuModelCreate(&x1_MenuModelOut[x1_MenuWork.character.partyCursor], x1_MenuWork.character.swapInId);
+            x1_MenuModelExtFuncSet(x1_MenuModelOut[x1_MenuWork.character.partyCursor], x1_MenuBattleModelMain, 0);
+            x1_MenuWork.character.wait = 1;
+            x1_MenuWork.character.state = CHAR_STATE_RESERVE_MODEL_RUN;
         case CHAR_STATE_RESERVE_MODEL_RUN:
-            if (MenuWork.character.wait == 0) {
-                MenuWork.character.state = CHAR_STATE_FORMATION_MENU;
-                MenuWork.character.wait = 4;
+            if (x1_MenuWork.character.wait == 0) {
+                x1_MenuWork.character.state = CHAR_STATE_FORMATION_MENU;
+                x1_MenuWork.character.wait = 4;
             }
             break;
 
-        case CHAR_STATE_EXIT: MenuWork.character.state = CHAR_STATE_EXIT_RUN; MenuWork.character.wait = 12;
+        case CHAR_STATE_EXIT: x1_MenuWork.character.state = CHAR_STATE_EXIT_RUN; x1_MenuWork.character.wait = 12;
         case CHAR_STATE_EXIT_RUN:
-            if (MenuWork.character.wait == 0) {
-                MenuWork.character.state = MENU_WORK_END;
+            if (x1_MenuWork.character.wait == 0) {
+                x1_MenuWork.character.state = MENU_WORK_END;
             }
             break;
 
         case MENU_WORK_END:
-            ChangeTopLevel(0);
-            MenuModelAllBreak();
+            x1_ChangeTopLevel(0);
+            x1_MenuModelAllBreak();
             break;
         }
     }
-    CharPasMain();
-    CharInfoMain();
-    CharPointMain();
+    x1_CharPasMain();
+    x1_CharInfoMain();
+    x1_CharPointMain();
     CharMenuMain();
-    CharParameterMain();
-    CharListMain();
-    CharStatusMain();
-    CharExMain();
-    CharWeaponMain();
-    CharSwitchMain();
-    CharCategoryMain();
-    CharL1R1Main();
-    xglFontDebugPrintf(0, 0x40, charactorText);
-    xglFontDebugHex(0, 0x48, MenuWork.character.state, 2);
-    xglFontDebugHex(0x10, 0x48, MenuWork.character.partyMode, 2);
-    xglFontDebugHex(0, 0x38, MenuWork.character.accessoryList, 2);
-    xglFontDebugHex(0, 0x50, MenuWork.character.listSelect, 2);
-    xglFontDebugHex(0, 0x58, MenuWork.character.partyCursor, 2);
-    xglFontDebugHex(0, 0x60, MenuWork.character.formationColumn, 2);
-    xglFontDebugHex(0, 0x68, MenuWork.character.formationRow, 2);
-    xglFontDebugHex(0, 0x70, MenuWork.character.formationSlot, 2);
-    xglFontDebugHex(0, 0x78, MenuWork.character.unknown_47, 2);
-    xglFontDebugHex(0, 0x88, MenuWork.character.reserveCount, 2);
-    xglFontDebugHex(0, 0x90, MenuWork.character.reserveCursor, 2);
-    xglFontDebugHex(0x40, 0x88, MenuWork.character.equipKind, 2);
-    xglFontDebugHex(0x40, 0x90, MenuWork.character.equipSlot, 2);
-    xglFontDebugHex(0, 0x98, MenuWork.character.unknown_52[0], 2);
-    xglFontDebugHex(0, 0xA0, MenuWork.character.unknown_52[1], 2);
-    xglFontDebugHex(0, 0xA8, MenuWork.character.unknown_52[2], 2);
-    xglFontDebugHex(0, 0xB0, MenuWork.character.unknown_52[3], 2);
-    xglFontDebugHex(0, 0xC0, MenuWork.character.wait, 2);
-    xglFontDebugHex(0, 0xC8, MenuWork.character.unknown_4b[0], 2);
-    xglFontDebugHex(0, 0xD0, MenuWork.character.unknown_4b[1], 2);
-    xglFontDebugHex(0, 0xD8, MenuWork.character.partyCount, 2);
-    xglFontDebugHex(0x20, 0xB0, MenuWork.character.weaponChanged, 8);
+    x1_CharParameterMain();
+    x1_CharListMain();
+    x1_CharStatusMain();
+    x1_CharExMain();
+    x1_CharWeaponMain();
+    x1_CharSwitchMain();
+    x1_CharCategoryMain();
+    x1_CharL1R1Main();
+    x1_xglFontDebugPrintf(0, 0x40, x1_charactorText);
+    x1_xglFontDebugHex(0, 0x48, x1_MenuWork.character.state, 2);
+    x1_xglFontDebugHex(0x10, 0x48, x1_MenuWork.character.partyMode, 2);
+    x1_xglFontDebugHex(0, 0x38, x1_MenuWork.character.accessoryList, 2);
+    x1_xglFontDebugHex(0, 0x50, x1_MenuWork.character.listSelect, 2);
+    x1_xglFontDebugHex(0, 0x58, x1_MenuWork.character.partyCursor, 2);
+    x1_xglFontDebugHex(0, 0x60, x1_MenuWork.character.formationColumn, 2);
+    x1_xglFontDebugHex(0, 0x68, x1_MenuWork.character.formationRow, 2);
+    x1_xglFontDebugHex(0, 0x70, x1_MenuWork.character.formationSlot, 2);
+    x1_xglFontDebugHex(0, 0x78, x1_MenuWork.character.unknown_47, 2);
+    x1_xglFontDebugHex(0, 0x88, x1_MenuWork.character.reserveCount, 2);
+    x1_xglFontDebugHex(0, 0x90, x1_MenuWork.character.reserveCursor, 2);
+    x1_xglFontDebugHex(0x40, 0x88, x1_MenuWork.character.equipKind, 2);
+    x1_xglFontDebugHex(0x40, 0x90, x1_MenuWork.character.equipSlot, 2);
+    x1_xglFontDebugHex(0, 0x98, x1_MenuWork.character.unknown_52[0], 2);
+    x1_xglFontDebugHex(0, 0xA0, x1_MenuWork.character.unknown_52[1], 2);
+    x1_xglFontDebugHex(0, 0xA8, x1_MenuWork.character.unknown_52[2], 2);
+    x1_xglFontDebugHex(0, 0xB0, x1_MenuWork.character.unknown_52[3], 2);
+    x1_xglFontDebugHex(0, 0xC0, x1_MenuWork.character.wait, 2);
+    x1_xglFontDebugHex(0, 0xC8, x1_MenuWork.character.unknown_4b[0], 2);
+    x1_xglFontDebugHex(0, 0xD0, x1_MenuWork.character.unknown_4b[1], 2);
+    x1_xglFontDebugHex(0, 0xD8, x1_MenuWork.character.partyCount, 2);
+    x1_xglFontDebugHex(0x20, 0xB0, x1_MenuWork.character.weaponChanged, 8);
 }
 
 /* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
  * same section. */
-const char MenuAgwsAssignPilotCommandLabel[16] = "/Assign Pilot";
+const char x1_MenuAgwsAssignPilotCommandLabel[16] = "/Assign Pilot";
 
-const char MenuAgwsEngineUnitCommandLabel[16] = "/Engine Unit";
+const char x1_MenuAgwsEngineUnitCommandLabel[16] = "/Engine Unit";
 
-const char MenuAgwsAccessoryCommandLabel[16] = "/Accessory";
+const char x1_MenuAgwsAccessoryCommandLabel[16] = "/Accessory";
 
-const char MenuAgwsLeftShoulderCommandLabel[16] = "/L. Shoulder";
+const char x1_MenuAgwsLeftShoulderCommandLabel[16] = "/L. Shoulder";
 
-const char MenuAgwsRightShoulderCommandLabel[16] = "/R. Shoulder";
+const char x1_MenuAgwsRightShoulderCommandLabel[16] = "/R. Shoulder";
 
-const char MenuAgwsUnequipCommandLabel[16] = "/Unequip";
+const char x1_MenuAgwsUnequipCommandLabel[16] = "/Unequip";
 
-const char MenuAgwsNameLabel[16] = "A.G.W.S.";
+const char x1_MenuAgwsNameLabel[16] = "A.G.W.S.";
 
-const char MenuAgwsSelectPromptText[19] = "Select an A.G.W.S.";
+const char x1_MenuAgwsSelectPromptText[19] = "Select an A.G.W.S.";
 
-const char MenuAgwsViewHelpText[42] = "View weapons and accessories for A.G.W.S.";
+const char x1_MenuAgwsViewHelpText[42] = "View weapons and accessories for A.G.W.S.";
 
-const char MenuAgwsAssignHelpText[26] = "Assign pilots to A.G.W.S.";
+const char x1_MenuAgwsAssignHelpText[26] = "Assign pilots to A.G.W.S.";
 
-const char MenuAgwsUnequipHelpText[41] = "Unequip current weapons and accessories.";
+const char x1_MenuAgwsUnequipHelpText[41] = "Unequip current weapons and accessories.";
 
-const char MenuAgwsEquipHelpText[31] = "Equip weapons and accessories.";
+const char x1_MenuAgwsEquipHelpText[31] = "Equip weapons and accessories.";
 
-const char MenuAgwsLeftShoulderLabel[12] = "L. Shoulder";
+const char x1_MenuAgwsLeftShoulderLabel[12] = "L. Shoulder";
 
-const char MenuAgwsRightShoulderLabel[12] = "R. Shoulder";
+const char x1_MenuAgwsRightShoulderLabel[12] = "R. Shoulder";
 
-const char MenuAgwsAccessoryAvailableText[31] = "Available for accessory equip.";
+const char x1_MenuAgwsAccessoryAvailableText[31] = "Available for accessory equip.";
 
-const char MenuAgwsAmmoRemoveBlockedText[30] = "Ammo alone cannot be removed.";
+const char x1_MenuAgwsAmmoRemoveBlockedText[30] = "Ammo alone cannot be removed.";
 
-const char MenuAgwsNothingEquippedText[18] = "Nothing equipped.";
+const char x1_MenuAgwsNothingEquippedText[18] = "Nothing equipped.";
 
-const char MenuAgwsWeaponAvailableText[28] = "Available for weapon equip.";
+const char x1_MenuAgwsWeaponAvailableText[28] = "Available for weapon equip.";
 
-const char MenuAgwsEquipWeaponOnText[17] = "Equip weapon on ";
+const char x1_MenuAgwsEquipWeaponOnText[17] = "Equip weapon on ";
 
-const char MenuAgwsAndEquipOnText[15] = " and equip on ";
+const char x1_MenuAgwsAndEquipOnText[15] = " and equip on ";
 
-const char MenuAgwsRemoveWeaponFromText[20] = "Remove weapon from ";
+const char x1_MenuAgwsRemoveWeaponFromText[20] = "Remove weapon from ";
 
-const char MenuAgwsAndEquipAnotherText[27] = " and equip another weapon.";
+const char x1_MenuAgwsAndEquipAnotherText[27] = " and equip another weapon.";
 
-const char MenuAgwsAsPilotOfThisText[31] = " as the pilot of this A.G.W.S.";
+const char x1_MenuAgwsAsPilotOfThisText[31] = " as the pilot of this A.G.W.S.";
 
-const char MenuAgwsIsAssignedToText[17] = " is assigned to ";
+const char x1_MenuAgwsIsAssignedToText[17] = " is assigned to ";
 
-const char MenuAgwsLeftShoulderSlotText[13] = "L. Shoulder\n";
+const char x1_MenuAgwsLeftShoulderSlotText[13] = "L. Shoulder\n";
 
-const char MenuAgwsRightShoulderSlotText[13] = "R. Shoulder\n";
+const char x1_MenuAgwsRightShoulderSlotText[13] = "R. Shoulder\n";
 
-const char MenuAgwsAltSlotChoicesText[16] = "R. Alt\nLft. Alt";
+const char x1_MenuAgwsAltSlotChoicesText[16] = "R. Alt\nLft. Alt";
 
-const char MenuAgwsShoulderSlotChoicesText[24] = "R. Shoulder\nL. Shoulder";
+const char x1_MenuAgwsShoulderSlotChoicesText[24] = "R. Shoulder\nL. Shoulder";
 
-const char MenuAgwsArmSlotChoicesText[16] = "R. Arm\nLft. Arm";
+const char x1_MenuAgwsArmSlotChoicesText[16] = "R. Arm\nLft. Arm";
 
 /* Text: {color #808080}R. Arm\n{color #808080}L. Arm\n{color #808080}R. Shoulder\n{color #808080}L. Shoulder\n{color
  * #808080}R. Alt\n{color #808080}L. Alt */
-const char MenuAgwsGrayedSlotChoicesText[76] =
+const char x1_MenuAgwsGrayedSlotChoicesText[76] =
     "\014\200\200\200R. Arm\n\014\200\200\200L. Arm\n\014\200\200\200R. Shoulder\n\014\200\200\200L. "
     "Shoulder\n\014\200\200\200R. Alt\n\014\200\200\200L. Alt";
 
-const char MenuAgwsConfirmPromptText[15] = " Is this okay\?";
+const char x1_MenuAgwsConfirmPromptText[15] = " Is this okay\?";
 
-const char MenuAgwsPilotChoicesText[26] = "Assign pilot\nRemove pilot";
+const char x1_MenuAgwsPilotChoicesText[26] = "Assign pilot\nRemove pilot";
 
-const char MenuAgwsEquipUnequipCancelText[21] = "Equip\nUnequip\nCancel";
+const char x1_MenuAgwsEquipUnequipCancelText[21] = "Equip\nUnequip\nCancel";
 
-const char MenuAgwsEquipUnequipPilotText[20] = "Equip\nUnequip\nPilot";
+const char x1_MenuAgwsEquipUnequipPilotText[20] = "Equip\nUnequip\nPilot";
 
-const char MenuAgwsAssignRemoveCancelText[21] = "Assign\nRemove\nCancel";
+const char x1_MenuAgwsAssignRemoveCancelText[21] = "Assign\nRemove\nCancel";
 
-const char yesNoChoicesText[8] = "Yes\nNo";
+const char x1_yesNoChoicesText[8] = "Yes\nNo";
 
-const char menuTitleLabel[8] = "Menu";
+const char x1_menuTitleLabel[8] = "Menu";
 
-const char selectTitleLabel[8] = "Select";
+const char x1_selectTitleLabel[8] = "Select";
 
 /* Text: \x01S.Pts */
-const char menuParaPtRateGetSPtsText[8] = "\001S.Pts";
+const char x1_menuParaPtRateGetSPtsText[8] = "\001S.Pts";
 
 /* Text: \x01E.Pts */
-const char menuParaPtRateGetEPtsText[8] = "\001E.Pts";
+const char x1_menuParaPtRateGetEPtsText[8] = "\001E.Pts";
 
 /* Text: \x01T.Pts */
-const char menuParaPtRateGetTPtsText[8] = "\001T.Pts";
+const char x1_menuParaPtRateGetTPtsText[8] = "\001T.Pts";
 
-const L1R1SpriteIdPair l1r1SpriteIdTable[2] = {{0x0112, 0x0110}, {0, 0}};
+const L1R1SpriteIdPair x1_l1r1SpriteIdTable[2] = {{0x0112, 0x0110}, {0, 0}};
 
-const L1R1SlideStep l1r1SlideStepTable[4] = {{1, -1}, {0, 0}, {0, 0}, {0, 0}};
+const L1R1SlideStep x1_l1r1SlideStepTable[4] = {{1, -1}, {0, 0}, {0, 0}, {0, 0}};
 
 /* Text: \x01Weight */
-const char weightText[8] = "\001Weight";
+const char x1_weightText[8] = "\001Weight";
 
 /* Text: \x01Agl */
-const char agilityText[8] = "\001Agl";
+const char x1_agilityText[8] = "\001Agl";
 
 /* Text: \x01Eva */
-const char menuParaPtRateGetEvasionText[8] = "\001Eva";
+const char x1_menuParaPtRateGetEvasionText[8] = "\001Eva";
 
 /* Text: \x01Dex */
-const char menuParaPtRateGetDexterityText[8] = "\001Dex";
+const char x1_menuParaPtRateGetDexterityText[8] = "\001Dex";
 
 /* Text: \x01Edef */
-const char menuParaPtRateGetEdefText[8] = "\001Edef";
+const char x1_menuParaPtRateGetEdefText[8] = "\001Edef";
 
 /* Text: \x01Eatk */
-const char menuParaPtRateGetEatkText[8] = "\001Eatk";
+const char x1_menuParaPtRateGetEatkText[8] = "\001Eatk";
 
 /* Text: \x01Vit */
-const char menuParaPtRateGetVitalityText[8] = "\001Vit";
+const char x1_menuParaPtRateGetVitalityText[8] = "\001Vit";
 
 /* Text: \x01Str */
-const char menuParaPtRateGetStrengthText[8] = "\001Str";
+const char x1_menuParaPtRateGetStrengthText[8] = "\001Str";
 
-ParaDigitCounts paraDigitCountTable[1] = {{{3, 3, 3, 3, 2, 2, 2, 3}}};
+ParaDigitCounts x1_paraDigitCountTable[1] = {{{3, 3, 3, 3, 2, 2, 2, 3}}};
 
-const AccessoryIconTable charAccessoryIconTable[1] = {{{0x032E, 0x032D, 0x030D}}};
+const AccessoryIconTable x1_charAccessoryIconTable[1] = {{{0x032E, 0x032D, 0x030D}}};
 
-char listWindowTag[8] = "List";
+char x1_listWindowTag[8] = "List";
 
-const char tPtsTitleLabel[8] = "T.Pts";
+const char x1_tPtsTitleLabel[8] = "T.Pts";
 
 /* Text: \x01Total */
-const char totalText[8] = "\001Total";
+const char x1_totalText[8] = "\001Total";
 
 /* Text:  | @x@ */
-const unsigned char rowOpacityTable[5] = "\000@x@";
+const unsigned char x1_rowOpacityTable[5] = "\000@x@";
 
 /* Text:  | @xx@ */
-const unsigned char columnOpacityTable[6] = "\000@xx@";
+const unsigned char x1_columnOpacityTable[6] = "\000@xx@";
 
-unsigned short *ParaDataBuf = 0;
+unsigned short *x1_ParaDataBuf = 0;
 
-CharPasWork *CharPas = 0;
+CharPasWork *x1_CharPas = 0;
 
-CharInfoWork *CharInfo = 0;
+CharInfoWork *x1_CharInfo = 0;
 
-CharCategoryWork *CharCategory = 0;
+CharCategoryWork *x1_CharCategory = 0;
 
-CharMenuWork *CharMenu = 0;
+CharMenuWork *x1_CharMenu = 0;
 
-CharExWork *CharEx = 0;
+CharExWork *x1_CharEx = 0;
 
-CharL1R1Work *CharL1R1 = 0;
+CharL1R1Work *x1_CharL1R1 = 0;
 
-CharStatusBlock *CharStatus = 0;
+CharStatusBlock *x1_CharStatus = 0;
 
-CharParameterWork *CharParameter = 0;
+CharParameterWork *x1_CharParameter = 0;
 
-CharWeaponWork *CharWeapon = 0;
+CharWeaponWork *x1_CharWeapon = 0;
 
-CharListWork *CharList = 0;
+CharListWork *x1_CharList = 0;
 
-CharSwitchWork *CharSwitch = 0;
+CharSwitchWork *x1_CharSwitch = 0;
 
-CharPointWork *CharPoint = 0;
+CharPointWork *x1_CharPoint = 0;
 
-const char MenuAgwsRemoveCommandLabel[8] = "/Remove";
+const char x1_MenuAgwsRemoveCommandLabel[8] = "/Remove";
 
-const char MenuAgwsAssignCommandLabel[8] = "/Assign";
+const char x1_MenuAgwsAssignCommandLabel[8] = "/Assign";
 
-const char MenuAgwsAmmoCommandLabel[8] = "/Ammo";
+const char x1_MenuAgwsAmmoCommandLabel[8] = "/Ammo";
 
-const char MenuAgwsLeftAltCommandLabel[8] = "/L. Alt";
+const char x1_MenuAgwsLeftAltCommandLabel[8] = "/L. Alt";
 
-const char MenuAgwsRightAltCommandLabel[8] = "/R. Alt";
+const char x1_MenuAgwsRightAltCommandLabel[8] = "/R. Alt";
 
-const char MenuAgwsLeftArmCommandLabel[8] = "/L. Arm";
+const char x1_MenuAgwsLeftArmCommandLabel[8] = "/L. Arm";
 
-const char MenuAgwsRightArmCommandLabel[8] = "/R. Arm";
+const char x1_MenuAgwsRightArmCommandLabel[8] = "/R. Arm";
 
-const char MenuAgwsListCommandLabel[8] = "/List";
+const char x1_MenuAgwsListCommandLabel[8] = "/List";
 
-const char MenuAgwsPilotCommandLabel[8] = "/Pilot";
+const char x1_MenuAgwsPilotCommandLabel[8] = "/Pilot";
 
-const char MenuAgwsEquipCommandLabel[8] = "/Equip";
+const char x1_MenuAgwsEquipCommandLabel[8] = "/Equip";
 
-const char MenuAgwsLeftAltLabel[7] = "L. Alt";
+const char x1_MenuAgwsLeftAltLabel[7] = "L. Alt";
 
-const char MenuAgwsRightAltLabel[7] = "R. Alt";
+const char x1_MenuAgwsRightAltLabel[7] = "R. Alt";
 
-const char MenuAgwsLeftArmLabel[7] = "L. Arm";
+const char x1_MenuAgwsLeftArmLabel[7] = "L. Arm";
 
-const char MenuAgwsRightArmLabel[7] = "R. Arm";
+const char x1_MenuAgwsRightArmLabel[7] = "R. Arm";
 
-const char MenuAgwsSeparatorText[3] = ": ";
+const char x1_MenuAgwsSeparatorText[3] = ": ";

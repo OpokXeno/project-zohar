@@ -6,7 +6,7 @@
 #define PARTICLE_DAMPING (0.8f)
 
 /* Zeroes the particle's positions and velocity, and sets its gravity and damping. */
-void ppInit(PpParticle *particle) {
+void x1_ppInit(PpParticle *particle) {
     float zero = 0.0f;
     register float gravity = PARTICLE_GRAVITY;
     register float damping = PARTICLE_DAMPING;
@@ -25,7 +25,7 @@ void ppInit(PpParticle *particle) {
 }
 
 /* Saves the current position as the previous one and advances the position by the velocity. */
-void ppNextStart(PpParticle *particle) {
+void x1_ppNextStart(PpParticle *particle) {
     particle->previous_position = particle->position;
     particle->position.x += particle->velocity.x;
     particle->position.y += particle->velocity.y;
@@ -33,7 +33,7 @@ void ppNextStart(PpParticle *particle) {
 }
 
 /* Derives the velocity from the position change since ppNextStart, scaled by damping; gravity is added to y. */
-void ppNextEnd(PpParticle *particle) {
+void x1_ppNextEnd(PpParticle *particle) {
     particle->velocity.x = (particle->position.x - particle->previous_position.x) * particle->damping;
     particle->velocity.y =
         (particle->position.y - particle->previous_position.y) * particle->damping + particle->gravity;
@@ -41,20 +41,20 @@ void ppNextEnd(PpParticle *particle) {
 }
 
 /* Keeps the particle's height at or above the floor (y = 0). */
-void ppCheckWall(PpParticle *particle) {
+void x1_ppCheckWall(PpParticle *particle) {
     if (particle->position.y < 0.0f) {
         particle->position.y = 0.0f;
     }
 }
 
-void ppMove(PpParticle *particle, const Vector4 *delta) {
+void x1_ppMove(PpParticle *particle, const Vector4 *delta) {
     particle->velocity.x += delta->x;
     particle->velocity.y += delta->y;
     particle->velocity.z += delta->z;
 }
 
 /* Places the particle at (x, y, z) with no movement since its last step. */
-void ppSetPos(PpParticle *particle, float x, float y, float z) {
+void x1_ppSetPos(PpParticle *particle, float x, float y, float z) {
     particle->previous_position.x = x;
     particle->previous_position.y = y;
     particle->previous_position.z = z;

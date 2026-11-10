@@ -5,9 +5,9 @@
 
 typedef int s32;
 
-s32 nmlModelCalcClip(const Vector4 *model);
+s32 x1_nmlModelCalcClip(const Vector4 *model);
 
 /* Functions and data used by other translation units. */
-void xglCullingIgnore(void);
+void x1_xglCullingIgnore(void);
 
 #endif /* INCLUDE_MAIN_FACE_POINT_H */

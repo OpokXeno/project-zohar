@@ -12,13 +12,13 @@
 #define SPL_KEY_SCHEME_INDEX 0x30   /* sample index */
 #define SPL_KEY_SCHEME_TIME 0x40    /* last_key frame time */
 
-float minCardinalInterval = 9.9999999747524271e-07f;
+float x1_minCardinalInterval = 9.9999999747524271e-07f;
 
 /*
  * Stores the samples and prepares the spline for weight_mode: 1 builds the cardinal
  * coefficients, 2 weights the points by accumulated length, 3 does both.
  */
-void SPL_init(SplineState *spline, unsigned int weight_mode, const float *samples, unsigned int sample_count,
+void x1_SPL_init(SplineState *spline, unsigned int weight_mode, const float *samples, unsigned int sample_count,
               unsigned int component_count) {
     spline->component_count = component_count;
     spline->weight_mode = (unsigned short)weight_mode;
@@ -55,7 +55,7 @@ static void setWeightLen2(SplinePoint *points, int count) {
             difference.y = current->y - current[-1].y;
             difference.z = current->z - current[-1].z;
             current->weight = weight;
-            xglVectorLength(&length, &difference);
+            x1_xglVectorLength(&length, &difference);
             weight += length;
             index += 4;
             ++current;
@@ -81,7 +81,7 @@ static void setWeightLen(SplinePoint *points, int count) {
             point.x = current->x;
             point.y = current->y;
             point.z = current->z;
-            xglVectorLength(&length, &point);
+            x1_xglVectorLength(&length, &point);
             weight += length;
             index += 4;
             ++current;
@@ -122,7 +122,7 @@ static void setWeightIndex(SplinePoint *points, int count) {
  * Sets up a spline over samples: weights the points by the scheme in first_key unless they
  * already carry weights, then prepares the coefficients for interpolation_mode.
  */
-void SPL_init2(SplineState *spline, int interpolation_mode, float *samples, int sample_count,
+void x1_SPL_init2(SplineState *spline, int interpolation_mode, float *samples, int sample_count,
                unsigned int component_count) {
     if ((spline->first_key & SPL_KEY_KIND_MASK) != SPL_KEY_KIND_WEIGHTED) {
         unsigned short weight_scheme = spline->first_key & SPL_KEY_SCHEME_MASK;
@@ -184,7 +184,7 @@ static void SPL_cardinalInit(SplineState *spline) {
 
                     workspace->interval[segment] = interval;
                     if (interval == 0.0f)
-                        workspace->interval[segment] = minCardinalInterval;
+                        workspace->interval[segment] = x1_minCardinalInterval;
                     workspace->slope[segment] = (samples[next + component + 1] - samples[current + component + 1]) /
                                                 workspace->interval[segment];
                 } while (++segment < last);
@@ -245,7 +245,7 @@ static void SPL_cardinalInit(SplineState *spline) {
 }
 
 /* Returns the value of component index (0-based) at frame. Returns 0 for weight modes other than 0 and 1. */
-float SPL_getValue(void *spline, int index, float frame) {
+float x1_SPL_getValue(void *spline, int index, float frame) {
     SplineState *state = spline;
     const float *samples = state->samples;
     const float *time;
@@ -326,7 +326,7 @@ float SPL_getValue(void *spline, int index, float frame) {
 }
 
 /* Writes the x, y and z spline values at frame into destination, after easing frame by first_key. */
-void SPL_getValueXYZ(float *destination, void *state, float frame) {
+void x1_SPL_getValueXYZ(float *destination, void *state, float frame) {
     const SplineState *spline = state;
     int components;
     unsigned int stride;

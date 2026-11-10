@@ -51,17 +51,17 @@ struct RgSelectAGWS {
 enum { RG_SELECT_AGWS_END_NONE, RG_SELECT_AGWS_END_DONE, RG_SELECT_AGWS_END_CANCELLED };
 
 /* Functions and data used by other translation units. */
-extern void InitRgSelectAGWSData(struct RgSelectAGWSData *pData);
-extern void RgSelectAGWSSetSelectData(RgSelectAGWS *pSel, struct RgSelectAGWSData *pData);
-extern void RgSelectAGWSGetSelectData(RgSelectAGWS *pSel, struct RgSelectAGWSData *pData);
-extern int RgSelectAGWSGetCollectData(RgSelectAGWS *pSel, RgWeaponEssence **apCollects);
-extern RgSelectAGWS *CreateRgSelectAGWS(void);
-extern void DisposeRgSelectAGWS(RgSelectAGWS *pSel);
-extern void RgSelectAGWSSetMode(RgSelectAGWS *pSel, int mode);
-extern int RgSelectAGWSIsEnd(RgSelectAGWS *pSel);
-extern int RgSelectAGWSGetCharacter(RgSelectAGWS *pSel);
-extern void RgSelectAGWSGetWeapon(RgSelectAGWS *pSel, RgWeaponEssence **apCollects);
-extern void RgSelectAGWSPassTime(RgSelectAGWS *pSel, float deltaTime);
-extern void RgSelectAGWSDisp(RgSelectAGWS *pSel);
+extern void x1_InitRgSelectAGWSData(struct RgSelectAGWSData *pData);
+extern void x1_RgSelectAGWSSetSelectData(RgSelectAGWS *pSel, struct RgSelectAGWSData *pData);
+extern void x1_RgSelectAGWSGetSelectData(RgSelectAGWS *pSel, struct RgSelectAGWSData *pData);
+extern int x1_RgSelectAGWSGetCollectData(RgSelectAGWS *pSel, RgWeaponEssence **apCollects);
+extern RgSelectAGWS *x1_CreateRgSelectAGWS(void);
+extern void x1_DisposeRgSelectAGWS(RgSelectAGWS *pSel);
+extern void x1_RgSelectAGWSSetMode(RgSelectAGWS *pSel, int mode);
+extern int x1_RgSelectAGWSIsEnd(RgSelectAGWS *pSel);
+extern int x1_RgSelectAGWSGetCharacter(RgSelectAGWS *pSel);
+extern void x1_RgSelectAGWSGetWeapon(RgSelectAGWS *pSel, RgWeaponEssence **apCollects);
+extern void x1_RgSelectAGWSPassTime(RgSelectAGWS *pSel, float deltaTime);
+extern void x1_RgSelectAGWSDisp(RgSelectAGWS *pSel);
 
 #endif /* INCLUDE_OV12_RG_SELECT_AGWS_H */

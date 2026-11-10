@@ -22,72 +22,72 @@ typedef struct XglPadRecordView {
 } XglPadRecordView;
 
 /* The per-pad records of the controller table, indexed by s_nPadID. */
-extern XglPadRecordView PadData[2];
+extern XglPadRecordView x1_PadData[2];
 
-void XrgPadSetID(int pad_id) {
+void x1_XrgPadSetID(int pad_id) {
     s_nPadID = pad_id;
 }
 
-int XrgPadIsUp(void) {
-    return PadData[s_nPadID].repeated & PAD_UP;
+int x1_XrgPadIsUp(void) {
+    return x1_PadData[s_nPadID].repeated & PAD_UP;
 }
 
-int XrgPadIsDown(void) {
-    return PadData[s_nPadID].repeated & PAD_DOWN;
+int x1_XrgPadIsDown(void) {
+    return x1_PadData[s_nPadID].repeated & PAD_DOWN;
 }
 
-int XrgPadIsLeft(void) {
-    return PadData[s_nPadID].repeated & PAD_LEFT;
+int x1_XrgPadIsLeft(void) {
+    return x1_PadData[s_nPadID].repeated & PAD_LEFT;
 }
 
-int XrgPadIsRight(void) {
-    return PadData[s_nPadID].repeated & PAD_RIGHT;
+int x1_XrgPadIsRight(void) {
+    return x1_PadData[s_nPadID].repeated & PAD_RIGHT;
 }
 
-int XrgPadIsMaru(void) {
-    return PadData[s_nPadID].pressed & PAD_CIRCLE;
+int x1_XrgPadIsMaru(void) {
+    return x1_PadData[s_nPadID].pressed & PAD_CIRCLE;
 }
 
-int XrgPadIsBatu(void) {
-    return PadData[s_nPadID].pressed & PAD_CROSS;
+int x1_XrgPadIsBatu(void) {
+    return x1_PadData[s_nPadID].pressed & PAD_CROSS;
 }
 
-int XrgPadIsSankaku(void) {
-    return PadData[s_nPadID].pressed & PAD_TRIANGLE;
+int x1_XrgPadIsSankaku(void) {
+    return x1_PadData[s_nPadID].pressed & PAD_TRIANGLE;
 }
 
-int XrgPadIsShikaku(void) {
-    return PadData[s_nPadID].pressed & PAD_SQUARE;
+int x1_XrgPadIsShikaku(void) {
+    return x1_PadData[s_nPadID].pressed & PAD_SQUARE;
 }
 
-int XrgPadIsL12(void) {
-    return PadData[s_nPadID].pressed & (PAD_L1 | PAD_L2);
+int x1_XrgPadIsL12(void) {
+    return x1_PadData[s_nPadID].pressed & (PAD_L1 | PAD_L2);
 }
 
-int XrgPadIsR12(void) {
-    return PadData[s_nPadID].pressed & (PAD_R1 | PAD_R2);
+int x1_XrgPadIsR12(void) {
+    return x1_PadData[s_nPadID].pressed & (PAD_R1 | PAD_R2);
 }
 
-int XrgPadIsStart(void) {
-    return PadData[s_nPadID].pressed & PAD_START;
+int x1_XrgPadIsStart(void) {
+    return x1_PadData[s_nPadID].pressed & PAD_START;
 }
 
-int XrgPadIsSelect(void) {
-    return PadData[s_nPadID].pressed & PAD_SELECT;
+int x1_XrgPadIsSelect(void) {
+    return x1_PadData[s_nPadID].pressed & PAD_SELECT;
 }
 
 /* Returns 1 while L1 and R1 are both held. */
-int XrgPadIsSelectLevelLR(void) {
-    return (PadData[s_nPadID].buttons & (PAD_L1 | PAD_R1)) == (PAD_L1 | PAD_R1);
+int x1_XrgPadIsSelectLevelLR(void) {
+    return (x1_PadData[s_nPadID].buttons & (PAD_L1 | PAD_R1)) == (PAD_L1 | PAD_R1);
 }
 
 /* Returns 1 when L1 was pressed while R1 is held, or R1 was pressed while L1 is held. */
-int XrgPadIsLR(void) {
+int x1_XrgPadIsLR(void) {
     u16 pressed;
     u16 held;
 
-    pressed = PadData[s_nPadID].pressed;
-    held = PadData[s_nPadID].buttons;
+    pressed = x1_PadData[s_nPadID].pressed;
+    held = x1_PadData[s_nPadID].buttons;
     if ((pressed & PAD_L1) != 0 && (held & PAD_R1) != 0) {
         return 1;
     }

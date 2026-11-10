@@ -18,11 +18,11 @@ static void screenMask(ScreenMaskTask *task) {
         task->flags |= 1u;
         task->frame = -1;
     }
-    nmlModelSetFadeDoit();
+    x1_nmlModelSetFadeDoit();
     next_frame = task->frame + 1u;
     task->frame = next_frame;
     if (task->duration < (short)next_frame) {
-        xglTaskRemove(&task->entry);
+        x1_xglTaskRemove(&task->entry);
     }
 }
 
@@ -47,14 +47,14 @@ static int fxAdapter(XglTaskPrefix *entry) {
 
     {
         int (*callback)(XglTaskPrefix *) = task->next_callback;
-        XglTaskScheduler *scheduler = GameLoopState[2];
+        XglTaskScheduler *scheduler = x1_GameLoopState[2];
         XglTaskPrefix *active_tail = scheduler != 0 ? scheduler->active_tail : 0;
-        FxAdapterTask *next_task = (FxAdapterTask *)xglTaskEntryNext(scheduler, callback, active_tail);
+        FxAdapterTask *next_task = (FxAdapterTask *)x1_xglTaskEntryNext(scheduler, callback, active_tail);
         int i;
 
         if (next_task != 0) {
             next_task->flags = 0;
-            next_task->state = GameLoopState;
+            next_task->state = x1_GameLoopState;
             next_task->next_callback = 0;
         }
         for (i = 0; i < 4; i++) {
@@ -62,21 +62,21 @@ static int fxAdapter(XglTaskPrefix *entry) {
         }
     }
 
-    return xglTaskRemove(entry);
+    return x1_xglTaskRemove(entry);
 }
 
 /*
  * Starts a screen mask task. The first argument is unused. The color, duration and mode arguments
  * are stored directly in the task's fields.
  */
-void FX_ScreenMask(int unused, int color, int duration, int mode) {
-    XglTaskScheduler *scheduler = GameLoopState[2];
-    ScreenMaskTask *task = (ScreenMaskTask *)xglTaskEntryNext(scheduler, (int (*)(XglTaskPrefix *))screenMask,
+void x1_FX_ScreenMask(int unused, int color, int duration, int mode) {
+    XglTaskScheduler *scheduler = x1_GameLoopState[2];
+    ScreenMaskTask *task = (ScreenMaskTask *)x1_xglTaskEntryNext(scheduler, (int (*)(XglTaskPrefix *))screenMask,
                                                               scheduler != 0 ? scheduler->active_tail : 0);
 
     (void)unused;
     if (task != 0) {
-        task->state = GameLoopState;
+        task->state = x1_GameLoopState;
         task->flags = 0;
         task->next_callback = 0;
     }
@@ -90,17 +90,17 @@ void FX_ScreenMask(int unused, int color, int duration, int mode) {
  * four of the arguments. Also starts a model fade: a fade-in when bit 0 of arguments[2] is set,
  * a fade-out otherwise.
  */
-void FX_call(int command, int effect_index, const void *arguments, int argument_count) {
+void x1_FX_call(int command, int effect_index, const void *arguments, int argument_count) {
     int (*adapter_callback)(XglTaskPrefix *) = fxAdapter;
-    XglTaskScheduler *scheduler = GameLoopState[2];
+    XglTaskScheduler *scheduler = x1_GameLoopState[2];
     XglTaskPrefix *active_tail = scheduler != 0 ? scheduler->active_tail : 0;
-    FxAdapterTask *task = (FxAdapterTask *)xglTaskEntryNext(scheduler, adapter_callback, active_tail);
+    FxAdapterTask *task = (FxAdapterTask *)x1_xglTaskEntryNext(scheduler, adapter_callback, active_tail);
     const int *callback_arguments = arguments;
     int i;
 
     if (task != 0) {
         task->flags = 0;
-        task->state = GameLoopState;
+        task->state = x1_GameLoopState;
         task->next_callback = 0;
     }
 
@@ -114,8 +114,8 @@ void FX_call(int command, int effect_index, const void *arguments, int argument_
     }
 
     if ((callback_arguments[2] & 1) != 0) {
-        nmlModelSetActiveFadeIn(callback_arguments[1], callback_arguments[0], command);
+        x1_nmlModelSetActiveFadeIn(callback_arguments[1], callback_arguments[0], command);
     } else {
-        nmlModelSetActiveFadeOut(callback_arguments[1], callback_arguments[0], command);
+        x1_nmlModelSetActiveFadeOut(callback_arguments[1], callback_arguments[0], command);
     }
 }

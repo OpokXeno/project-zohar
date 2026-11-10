@@ -12,6 +12,6 @@ typedef struct RgDebugFlags {
 } RgDebugFlags;
 
 /* Functions and data used by other translation units. */
-RgDebugFlags *InstanceOfRgDebugFlags(void);
+RgDebugFlags *x1_InstanceOfRgDebugFlags(void);
 
 #endif /* INCLUDE_OV12_RG_DEBUG_FLAGS_H */

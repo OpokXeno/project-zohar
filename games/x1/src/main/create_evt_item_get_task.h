@@ -55,9 +55,9 @@ struct EventItemTask {
     signed char window_created;               /* +0x30 */
 };
 
-extern const char evt_item_format_special[];
-extern const char evt_item_format_normal[];
-extern char EvtItemTbl[];
+extern const char x1_evt_item_format_special[];
+extern const char x1_evt_item_format_normal[];
+extern char x1_EvtItemTbl[];
 
 /*
  * Partial view of GameLoopState (game.c's GameLoopStateLayout) for this unit:
@@ -78,9 +78,9 @@ typedef struct GameLoopStateItemView {
 } GameLoopStateItemView;
 
 /* Declared without a bound, as in the owner's object (no .extern size). */
-extern GameLoopStateItemView GameLoopState[];
+extern GameLoopStateItemView x1_GameLoopState[];
 
-extern ItemGetWindow *createItemGetWin(const char *message);
-char *dataEvtItmNameGet(int index);
+extern ItemGetWindow *x1_createItemGetWin(const char *message);
+char *x1_dataEvtItmNameGet(int index);
 
 #endif

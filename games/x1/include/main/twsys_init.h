@@ -207,14 +207,14 @@ typedef struct TComponent {
     unsigned char unmodeled_18c[0x5B0 - 0x18C];
 } TComponent;
 
-void TWSYS_draw(void);
+void x1_TWSYS_draw(void);
 
 /* Functions and data used by other translation units. */
-unsigned char *STRING_int(unsigned char *destination, int value);
-int WIN_checkActiveWindow(void);
-void TWSYS_init(void);
-int PARSE_int(const char *text, int length, int radix);
-TComponent *TWIN_create2(int index);
-TComponent *TWSYS_createComponent(int slotIndex, int kindAndGroup);
+unsigned char *x1_STRING_int(unsigned char *destination, int value);
+int x1_WIN_checkActiveWindow(void);
+void x1_TWSYS_init(void);
+int x1_PARSE_int(const char *text, int length, int radix);
+TComponent *x1_TWIN_create2(int index);
+TComponent *x1_TWSYS_createComponent(int slotIndex, int kindAndGroup);
 
 #endif /* INCLUDE_MAIN_TWSYS_INIT_H */

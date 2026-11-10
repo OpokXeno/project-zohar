@@ -19,7 +19,7 @@
  * Creates a hit particle effect at local, named by the first of name1 and name2 that is
  * not empty, unless the character manager reports its buffer full for the required slots.
  */
-void CreateRgHitEffect(RgMatrix local, const char *name1, const char *name2) {
+void x1_CreateRgHitEffect(RgMatrix local, const char *name1, const char *name2) {
     int essences[RG_PARTICLE_ESSENCE_WORDS];
     const char *name;
     RgParticleEffect *particle;
@@ -29,34 +29,34 @@ void CreateRgHitEffect(RgMatrix local, const char *name1, const char *name2) {
     if (name == 0 || name[0] == 0) {
         name = name2;
     }
-    if (name != 0 && name[0] != 0 && RgCharMgrIsFullOfBuffer(InstanceOfRgCharMgr(), CREATE_RG_BUFFER_CHARS) == 0) {
-        shotCount = RgEffectEnvGetParticleData(InstanceOfRgEffectEnv(), name, essences);
+    if (name != 0 && name[0] != 0 && x1_RgCharMgrIsFullOfBuffer(x1_InstanceOfRgCharMgr(), CREATE_RG_BUFFER_CHARS) == 0) {
+        shotCount = x1_RgEffectEnvGetParticleData(x1_InstanceOfRgEffectEnv(), name, essences);
         if (shotCount != 0) {
-            particle = CreateRgParticleEffect((RgParticleEffectEssence *)essences, shotCount);
+            particle = x1_CreateRgParticleEffect((RgParticleEffectEssence *)essences, shotCount);
             if (particle != 0) {
-                CreateRgParticleEffectChar(particle);
-                RgParticleEffectSetShootLocal(particle, local);
+                x1_CreateRgParticleEffectChar(particle);
+                x1_RgParticleEffectSetShootLocal(particle, local);
             }
         }
     }
 }
 
 /* Creates a hit effect at a position with an identity orientation. */
-void CreateRgHitEffectPos(RgVector position, const char *name1, const char *name2) {
+void x1_CreateRgHitEffectPos(RgVector position, const char *name1, const char *name2) {
     RgMatrix local;
 
-    XrgUnitMatrix(local);
-    XrgCopyVector(local + 12, position);
+    x1_XrgUnitMatrix(local);
+    x1_XrgCopyVector(local + 12, position);
     local[15] = 1.0f;
-    CreateRgHitEffect(local, name1, name2);
+    x1_CreateRgHitEffect(local, name1, name2);
 }
 
 /* Creates a hit effect at a position, oriented along direction. */
-void CreateRgHitEffectPosDir(RgVector position, RgVector direction, const char *name1, const char *name2) {
+void x1_CreateRgHitEffectPosDir(RgVector position, RgVector direction, const char *name1, const char *name2) {
     RgMatrix local;
 
-    XrgCalcMatrixZtoY(local, direction, XrgVectorY());
-    XrgCopyVector(local + 12, position);
+    x1_XrgCalcMatrixZtoY(local, direction, x1_XrgVectorY());
+    x1_XrgCopyVector(local + 12, position);
     local[15] = 1.0f;
-    CreateRgHitEffect(local, name1, name2);
+    x1_CreateRgHitEffect(local, name1, name2);
 }

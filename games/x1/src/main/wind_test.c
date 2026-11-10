@@ -45,7 +45,7 @@ typedef struct WindTestDirectionalRecord {
     float direction_20[3];
 } WindTestDirectionalRecord;
 
-extern WindPadRecord PadData[2];
+extern WindPadRecord x1_PadData[2];
 
 extern double fptodp(float value);
 static int InitTest(void);
@@ -59,12 +59,12 @@ extern float atan2f(float y, float x);
 extern double cos(double angle);
 extern double sin(double angle);
 static void MoveWind(void);
-extern void GameResourceInit(int, int);
-extern void xglStudioGetCamera(StudioCamera **camera, int index);
-extern void ACT_init(void);
-const AlignedVector4 windRotationAndScaleVector = {0.0f, 1.5707963705062866f, 0.0f, 1.0f};
+extern void x1_GameResourceInit(int, int);
+extern void x1_xglStudioGetCamera(StudioCamera **camera, int index);
+extern void x1_ACT_init(void);
+const AlignedVector4 x1_windRotationAndScaleVector = {0.0f, 1.5707963705062866f, 0.0f, 1.0f};
 
-const AlignedVector4 unitScaleVector = {1.0f, 1.0f, 1.0f, 1.0f};
+const AlignedVector4 x1_unitScaleVector = {1.0f, 1.0f, 1.0f, 1.0f};
 
 static const u64 directionalRecordPayloadTable[2] = {
     0x000000ff000000ffULL,
@@ -107,66 +107,66 @@ static int InitTest(void) {
     DoublewordVector4 local;
     AlignedVector4 rotation;
     AlignedVector4 scale;
-    Actor *actor;
+    Actor *x1_actor;
     float initialPower;
     DoublewordVector4 *localBlock = &local;
 
-    GameResourceInit(GAME_RESOURCE_BASE_ADDRESS, GAME_RESOURCE_BUFFER_SIZE);
-    xglStudioInit();
-    xglStudioChange(0);
-    xglStudioMainCameraInit();
-    xglStudioGetCamera(&pCamera, 0);
+    x1_GameResourceInit(GAME_RESOURCE_BASE_ADDRESS, GAME_RESOURCE_BUFFER_SIZE);
+    x1_xglStudioInit();
+    x1_xglStudioChange(0);
+    x1_xglStudioMainCameraInit();
+    x1_xglStudioGetCamera(&pCamera, 0);
     pCamera->position.vector.y = 2.0f;
     pCamera->position.vector.z = 2.0f;
     pCamera->position.vector.x = 0.0f;
-    ppInit(&cpos.particle);
-    ppSetPos(&cpos.particle, 0.0f, 1.0f, 3.0f);
+    x1_ppInit(&cpos.particle);
+    x1_ppSetPos(&cpos.particle, 0.0f, 1.0f, 3.0f);
     cpos.particle.gravity = 0.0f;
     crx = 0.0f;
     cry = 0.0f;
     crvx = 0.0f;
     crvy = 0.0f;
-    ACT_init();
-    ACT_resourceInit();
-    pAct = ACT_create(-1, 2);
+    x1_ACT_init();
+    x1_ACT_resourceInit();
+    pAct = x1_ACT_create(-1, 2);
     initialPower = 0.1f;
-    ACT_initMotion(pAct);
-    ACT_loadMotion(pAct, 2, 1);
-    ACT_loadResource(pAct, 2);
-    ACT_allocMatrix(pAct, -1);
-    ACT_setModelWrapper(pAct, 0);
+    x1_ACT_initMotion(pAct);
+    x1_ACT_loadMotion(pAct, 2, 1);
+    x1_ACT_loadResource(pAct, 2);
+    x1_ACT_allocMatrix(pAct, -1);
+    x1_ACT_setModelWrapper(pAct, 0);
     memset(localBlock, 0, 16);
-    rotation = windRotationAndScaleVector;
-    scale = unitScaleVector;
+    rotation = x1_windRotationAndScaleVector;
+    scale = x1_unitScaleVector;
     local.vector.w = 1.0f;
-    actor = pAct;
-    ((DoublewordVector4 *)&actor->position)->words[0] = localBlock->words[0];
+    x1_actor = pAct;
+    ((DoublewordVector4 *)&x1_actor->position)->words[0] = localBlock->words[0];
     wtype = WIND_TYPE_POINT;
     {
         float value = wpos.particle.gravity;
 
         wpos.particle.gravity = value;
     }
-    ((DoublewordVector4 *)&actor->position)->words[1] = localBlock->words[1];
+    ((DoublewordVector4 *)&x1_actor->position)->words[1] = localBlock->words[1];
     {
         float damping = wpos.particle.damping;
 
         wpos.particle.damping = damping;
     }
-    actor->rotation = rotation;
-    actor->scale = scale;
-    ppInit(&wpos.particle);
+    x1_actor->rotation = rotation;
+    x1_actor->scale = scale;
+    x1_ppInit(&wpos.particle);
     wpos.particle.gravity = 0.0f;
-    ppSetPos(&wpos.particle, 0.5f, 1.0f, 0.0f);
+    x1_ppSetPos(&wpos.particle, 0.5f, 1.0f, 0.0f);
     wpos.particle.position.w = initialPower;
     shake = initialPower;
-    EXM_SetPointWind(&wpos.particle.position);
-    ppInit(&wvec.particle);
+    x1_EXM_SetPointWind(&wpos.particle.position);
+    x1_ppInit(&wvec.particle);
     wvec.particle.gravity = 0.0f;
-    ppSetPos(&wvec.particle, -0.05f, 0.0f, 0.0f);
+    x1_ppSetPos(&wvec.particle, -0.05f, 0.0f, 0.0f);
     wpos.particle.position.w = 1.0f;
     wpow = initialPower;
-    EXM_SetShakeTime(0.5f);
+    x1_EXM_SetShakeTime(0.5f);
     return 1;
 }
 
@@ -183,14 +183,14 @@ static void MoveCamera(void) {
     double verticalMove;
     double rotatedMove;
 
-    if (PadData[0].buttons.input.held & PAD_R2) {
+    if (x1_PadData[0].buttons.input.held & PAD_R2) {
         crvx -= 0.01f;
     }
-    if (PadData[0].buttons.input.held & PAD_R1) {
+    if (x1_PadData[0].buttons.input.held & PAD_R1) {
         crvx += 0.01f;
     }
-    crvy -= (float)PadData[0].axis[0] * 0.0001f;
-    crvx += (float)PadData[0].axis[1] * 0.0001f;
+    crvy -= (float)x1_PadData[0].axis[0] * 0.0001f;
+    crvx += (float)x1_PadData[0].axis[1] * 0.0001f;
     cry += crvy;
     if (cry < 0.0f) {
         cry += 6.2831855f;
@@ -205,12 +205,12 @@ static void MoveCamera(void) {
     }
     crvy *= 0.8f;
     crvx *= 0.8f;
-    if ((PadData[0].buttons.input.pressed & PAD_R3) != 0 ||
-        ((PadData[0].buttons.input.held & PAD_L2) != 0 && (PadData[0].buttons.input.held & PAD_R2) != 0)) {
+    if ((x1_PadData[0].buttons.input.pressed & PAD_R3) != 0 ||
+        ((x1_PadData[0].buttons.input.held & PAD_L2) != 0 && (x1_PadData[0].buttons.input.held & PAD_R2) != 0)) {
         crx = crvx = 0.0f;
     }
     /* CROSS aims the camera at the point (0, 1, 0). */
-    if ((PadData[0].buttons.input.held & PAD_CROSS) != 0) {
+    if ((x1_PadData[0].buttons.input.held & PAD_CROSS) != 0) {
         lookX = -cpos.particle.position.x;
         lookZ = -cpos.particle.position.z;
         lookHeight = 1.0f - cpos.particle.position.y;
@@ -219,15 +219,15 @@ static void MoveCamera(void) {
         crvx = crvy = 0.0f;
     }
     /* The camera particle moves with the analog sticks, rotated by the yaw cry. */
-    ppNextStart(&cpos.particle);
-    if (PadData[0].buttons.input.held & PAD_L2) {
+    x1_ppNextStart(&cpos.particle);
+    if (x1_PadData[0].buttons.input.held & PAD_L2) {
         cpos.particle.position.y -= 0.01f;
     }
-    if (PadData[0].buttons.input.held & PAD_L1) {
+    if (x1_PadData[0].buttons.input.held & PAD_L1) {
         cpos.particle.position.y += 0.01f;
     }
-    moveX = (float)PadData[0].axis[2] * 0.0001f;
-    moveZ = (float)PadData[0].axis[3] * 0.0001f;
+    moveX = (float)x1_PadData[0].axis[2] * 0.0001f;
+    moveZ = (float)x1_PadData[0].axis[3] * 0.0001f;
     position = fptodp(cpos.particle.position.x);
     horizontalMove = moveX;
     rotatedMove = horizontalMove * cos(-cry);
@@ -236,7 +236,7 @@ static void MoveCamera(void) {
     position = cpos.particle.position.z;
     rotatedMove = verticalMove * cos(-cry);
     cpos.particle.position.z = position + (rotatedMove + horizontalMove * sin(-cry));
-    ppNextEnd(&cpos.particle);
+    x1_ppNextEnd(&cpos.particle);
     pCamera->position.vector = cpos.particle.position;
     pCamera->rotation.vector.x = crx;
     pCamera->rotation.vector.y = cry;
@@ -256,17 +256,17 @@ static void MoveWind(void) {
     double sideOffset;
     double positionZ;
 
-    ppNextStart(&wpos.particle);
+    x1_ppNextStart(&wpos.particle);
     movementScale = 0.00005f;
-    buttons = PadData[0].buttons.input.held;
+    buttons = x1_PadData[0].buttons.input.held;
     if (buttons & PAD_L2) {
         wpos.particle.position.y -= 0.05f;
     }
     if (buttons & PAD_L1) {
         wpos.particle.position.y += 0.05f;
     }
-    movementX = (float)PadData[0].axis[2] * movementScale;
-    movementZ = (float)PadData[0].axis[3] * movementScale;
+    movementX = (float)x1_PadData[0].axis[2] * movementScale;
+    movementZ = (float)x1_PadData[0].axis[3] * movementScale;
     positionX = fptodp(wpos.particle.position.x);
     forward = fptodp(movementX);
     forwardOffset = dpmul(forward, cos(fptodp(-cry)));
@@ -277,7 +277,7 @@ static void MoveWind(void) {
     sideOffset = dpmul(side, cos(fptodp(-cry)));
     forwardOffset = dpmul(forward, sin(fptodp(-cry)));
     wpos.particle.position.z = dptofp(dpadd(positionZ, dpadd(sideOffset, forwardOffset)));
-    ppNextEnd(&wpos.particle);
+    x1_ppNextEnd(&wpos.particle);
 }
 
 /* Moves the directional wind's position wvec the same way as MoveWind, with smaller steps. */
@@ -293,17 +293,17 @@ static void MoveWind2(void) {
     double sideOffset;
     double positionZ;
 
-    ppNextStart(&wvec.particle);
+    x1_ppNextStart(&wvec.particle);
     movementScale = 0.00001f;
-    buttons = PadData[0].buttons.input.held;
+    buttons = x1_PadData[0].buttons.input.held;
     if (buttons & PAD_L2) {
         wvec.particle.position.y -= 0.001f;
     }
     if (buttons & PAD_L1) {
         wvec.particle.position.y += 0.001f;
     }
-    movementX = (float)PadData[0].axis[2] * movementScale;
-    movementZ = (float)PadData[0].axis[3] * movementScale;
+    movementX = (float)x1_PadData[0].axis[2] * movementScale;
+    movementZ = (float)x1_PadData[0].axis[3] * movementScale;
     positionX = fptodp(wvec.particle.position.x);
     forward = fptodp(movementX);
     forwardOffset = dpmul(forward, cos(fptodp(-cry)));
@@ -314,7 +314,7 @@ static void MoveWind2(void) {
     sideOffset = dpmul(side, cos(fptodp(-cry)));
     forwardOffset = dpmul(forward, sin(fptodp(-cry)));
     wvec.particle.position.z = dptofp(dpadd(positionZ, dpadd(sideOffset, forwardOffset)));
-    ppNextEnd(&wvec.particle);
+    x1_ppNextEnd(&wvec.particle);
 }
 
 /* Draws the test labels: the wind type, the wind power and the shake power. */
@@ -322,38 +322,38 @@ static void PrintDisp(void) {
     const char *position_format;
 
     /* Text: {reset}WindTest */
-    xglFontDebugPrintf(0, 0, "\013WindTest");
+    x1_xglFontDebugPrintf(0, 0, "\013WindTest");
     if (wtype == WIND_TYPE_POINT) {
         /* Text: {reset}point */
-        xglFontDebugPrintf(8, 8, "\013point");
+        x1_xglFontDebugPrintf(8, 8, "\013point");
     } else {
         /* Text: {reset}directional */
-        xglFontDebugPrintf(8, 8, "\013directional");
+        x1_xglFontDebugPrintf(8, 8, "\013directional");
     }
     /* Text: {reset}{glyph 24}{glyph 30}{glyph 31}WindPow:%f */
     position_format = "\013\033\030\033\036\033\037WindPow:%f";
-    xglFontDebugPrintf(0x64, 0xC8, position_format, fptodp(wpos.particle.position.w));
-    xglFontDebugPrintf(0x64, 0xD0,
+    x1_xglFontDebugPrintf(0x64, 0xC8, position_format, fptodp(wpos.particle.position.w));
+    x1_xglFontDebugPrintf(0x64, 0xD0,
                        /* Text: {reset}{glyph 24}{glyph 29}{glyph 28}RandPow:%f */
                        "\013\033\030\033\035\033\034RandPow:%f", fptodp(shake));
 }
 
 /* Runs the wind test until SELECT is held with START pressed, then resets the wind. */
-void WindTest(void) {
+void x1_WindTest(void) {
     const float minimum = 0.0f;
     const float step = 0.005f;
     const float wind_scale = 10.0f;
     const float directional_y_bias = 1.8f;
 
-    xglRenderClearFrame();
-    xglSleep();
+    x1_xglRenderClearFrame();
+    x1_xglSleep();
 
     if (InitTest() != 0) {
-        if ((PadData[0].buttons.packed & WIND_TEST_EXIT_PADS) != WIND_TEST_EXIT_PADS) {
+        if ((x1_PadData[0].buttons.packed & WIND_TEST_EXIT_PADS) != WIND_TEST_EXIT_PADS) {
             do {
                 WindTestDirectionalRecord directional_record;
                 /* SELECT switches between the point wind and the directional wind. */
-                if ((PadData[0].buttons.input.pressed & PAD_SELECT) != 0) {
+                if ((x1_PadData[0].buttons.input.pressed & PAD_SELECT) != 0) {
                     if (wtype == WIND_TYPE_POINT) {
                         wtype = WIND_TYPE_DIRECTIONAL;
                     } else {
@@ -361,10 +361,10 @@ void WindTest(void) {
                     }
                 }
 
-                EXM_StepShakeWind();
+                x1_EXM_StepShakeWind();
 
                 /* SQUARE moves the wind; without it the pad moves the camera. */
-                if ((PadData[0].buttons.input.held & PAD_SQUARE) != 0) {
+                if ((x1_PadData[0].buttons.input.held & PAD_SQUARE) != 0) {
                     if (wtype == WIND_TYPE_POINT) {
                         MoveWind();
                     } else {
@@ -375,18 +375,18 @@ void WindTest(void) {
                 }
 
                 /* UP/DOWN set the wind power; LEFT/RIGHT set the shake power. */
-                if ((PadData[0].buttons.input.repeat & PAD_UP) != 0) {
+                if ((x1_PadData[0].buttons.input.repeat & PAD_UP) != 0) {
                     wpos.particle.position.w += step;
-                } else if ((PadData[0].buttons.input.repeat & PAD_DOWN) != 0) {
+                } else if ((x1_PadData[0].buttons.input.repeat & PAD_DOWN) != 0) {
                     wpos.particle.position.w -= step;
                     if (wpos.particle.position.w < minimum) {
                         wpos.particle.position.w = minimum;
                     }
                 }
 
-                if ((PadData[0].buttons.input.repeat & PAD_RIGHT) != 0) {
+                if ((x1_PadData[0].buttons.input.repeat & PAD_RIGHT) != 0) {
                     shake += step;
-                } else if ((PadData[0].buttons.input.repeat & PAD_LEFT) != 0) {
+                } else if ((x1_PadData[0].buttons.input.repeat & PAD_LEFT) != 0) {
                     shake -= step;
                     if (shake < minimum) {
                         shake = minimum;
@@ -395,9 +395,9 @@ void WindTest(void) {
 
                 /* Apply the current wind: the point wind, or a directional record built from wvec. */
                 if (wtype == WIND_TYPE_POINT) {
-                    EXM_SetPointWind(&wpos.particle.position);
+                    x1_EXM_SetPointWind(&wpos.particle.position);
                 } else {
-                    EXM_SetDirectionalWind(&wvec.particle.position);
+                    x1_EXM_SetDirectionalWind(&wvec.particle.position);
                     directional_record.payload_words[0] = directionalRecordPayloadTable[0];
                     directional_record.payload_words[1] = directionalRecordPayloadTable[1];
                     directional_record.zero_10 = 0;
@@ -409,15 +409,15 @@ void WindTest(void) {
                     directional_record.direction_20[2] = wvec.particle.position.z * wind_scale + minimum;
                 }
 
-                EXM_SetShakePower(shake);
-                ACT_setMotion(pAct, 0);
-                ACT_updateMotion(pAct);
-                ACT_modelDraw(pAct);
+                x1_EXM_SetShakePower(shake);
+                x1_ACT_setMotion(pAct, 0);
+                x1_ACT_updateMotion(pAct);
+                x1_ACT_modelDraw(pAct);
                 PrintDisp();
-                xglSleep();
-            } while ((PadData[0].buttons.packed & WIND_TEST_EXIT_PADS) != WIND_TEST_EXIT_PADS);
+                x1_xglSleep();
+            } while ((x1_PadData[0].buttons.packed & WIND_TEST_EXIT_PADS) != WIND_TEST_EXIT_PADS);
         }
 
-        EXM_InitWind();
+        x1_EXM_InitWind();
     }
 }

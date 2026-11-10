@@ -33,7 +33,7 @@ typedef struct EXM_WindUnit {
     EXM_WindFrame *frame; /* +0x820 */
 } EXM_WindUnit;
 
-void MATRIX_identity4s(Matrix4 destination);
+void x1_MATRIX_identity4s(Matrix4 destination);
 static EXM_WindState _wind;
 
 static EXM_WindState *wind = &_wind;
@@ -44,16 +44,16 @@ static float waverad = 0.0f;
 
 static EXM_WindState _wind = {0};
 
-MapUnitRecord MapUnit[MAP_UNIT_COUNT] = {0};
+MapUnitRecord x1_MapUnit[MAP_UNIT_COUNT] = {0};
 
-UnitSequenceEntry unitSequence[MAP_UNIT_COUNT] = {0};
+UnitSequenceEntry x1_unitSequence[MAP_UNIT_COUNT] = {0};
 
 /*
  * Writes the point at position, pushed by the current wind, into result[0..2].
  * unit supplies the axis rotation and the optional frame. With the wind off or
  * an unknown mode, only result[0] is written, with position[0].
  */
-void EXM_GetWindPower(float *result, const EXM_WindUnit *unit, const float *position) {
+void x1_EXM_GetWindPower(float *result, const EXM_WindUnit *unit, const float *position) {
     DoublewordAlignedVector4 force;
     Vector4 *force_vector;
     Matrix4 matrix;
@@ -69,7 +69,7 @@ void EXM_GetWindPower(float *result, const EXM_WindUnit *unit, const float *posi
         result[0] = position[0];
     } else {
         wave += EXM_WIND_WAVE_STEP;
-        power = xglSin(wind->shake_rad - wave) * wave;
+        power = x1_xglSin(wind->shake_rad - wave) * wave;
         axis_cos = unit->axis_cos;
         axis_sin = unit->axis_sin;
         switch (wind->mode) {
@@ -85,7 +85,7 @@ void EXM_GetWindPower(float *result, const EXM_WindUnit *unit, const float *posi
             force.x = unit->position[0] + position[0] * axis_cos + position[2] * axis_sin - wind->direction.x;
             force.y = unit->position[1] + position[1] - wind->direction.y;
             force.z = unit->position[2] + position[2] * axis_cos - position[0] * axis_sin - wind->direction.z;
-            xglVectorNormal(&force, &force);
+            x1_xglVectorNormal(&force, &force);
             scale = wind->direction.w * (power * wind->shake_power + 1.0f);
             force.x *= scale;
             force.y *= scale;
@@ -99,9 +99,9 @@ void EXM_GetWindPower(float *result, const EXM_WindUnit *unit, const float *posi
         frame = unit->frame;
         /* Rotate the offset by the frame's yaw when the unit has one. */
         if (frame != 0) {
-            MATRIX_identity4s(matrix);
-            MATRIX_translate4s(matrix, x, 0.0f, z);
-            MATRIX_rotY4s(matrix, -frame->angle);
+            x1_MATRIX_identity4s(matrix);
+            x1_MATRIX_translate4s(matrix, x, 0.0f, z);
+            x1_MATRIX_rotY4s(matrix, -frame->angle);
             x = matrix[3][0];
             z = matrix[3][2];
         }
@@ -111,7 +111,7 @@ void EXM_GetWindPower(float *result, const EXM_WindUnit *unit, const float *posi
     }
 }
 
-void EXM_ResetWind(void) {
+void x1_EXM_ResetWind(void) {
     float reset_value;
     wind->mode = EXM_WIND_OFF;
     reset_value = 0.0f;
@@ -124,34 +124,34 @@ void EXM_ResetWind(void) {
     wind->shake_rad = reset_value;
 }
 
-void EXM_SetWindPara(EXM_WindState *para) {
+void x1_EXM_SetWindPara(EXM_WindState *para) {
     if (para != 0) {
         *wind = *para;
     }
 }
 
-void EXM_GetWindPara(EXM_WindState *para) {
+void x1_EXM_GetWindPara(EXM_WindState *para) {
     if (para != 0) {
         *para = *wind;
     }
 }
 
-void EXM_InitWind(void) {
+void x1_EXM_InitWind(void) {
     wind = &_wind;
-    EXM_ResetWind();
+    x1_EXM_ResetWind();
 }
 
-void EXM_StopWind(void) {
+void x1_EXM_StopWind(void) {
     wind->mode = EXM_WIND_OFF;
     wind->shake_rad = 0.0f;
 }
 
-void EXM_SetShakePower(float power) {
+void x1_EXM_SetShakePower(float power) {
     wind->shake_power = power;
 }
 
 /* Sets the shake rate, clamped to +/- 2*pi. */
-void EXM_SetShakeTime(float time) {
+void x1_EXM_SetShakeTime(float time) {
     if (time > SHAKE_ANGLE_MAX) {
         time = SHAKE_ANGLE_MAX;
     } else if (time < SHAKE_ANGLE_MIN) {
@@ -161,7 +161,7 @@ void EXM_SetShakeTime(float time) {
 }
 
 /* Makes the wind directional. A non-null direction is copied into the wind state first. */
-void EXM_SetDirectionalWind(Vector4 *direction) {
+void x1_EXM_SetDirectionalWind(Vector4 *direction) {
     EXM_WindState *state;
 
     if (direction != 0) {
@@ -174,7 +174,7 @@ void EXM_SetDirectionalWind(Vector4 *direction) {
 }
 
 /* Makes the wind point-sourced. A non-null point is copied into the wind state first. */
-void EXM_SetPointWind(Vector4 *point) {
+void x1_EXM_SetPointWind(Vector4 *point) {
     EXM_WindState *state;
 
     if (point != 0) {
@@ -186,11 +186,11 @@ void EXM_SetPointWind(Vector4 *point) {
     state->mode = EXM_WIND_POINT;
 }
 
-void EXM_SetWindStruct(EXM_WindState *state) {
+void x1_EXM_SetWindStruct(EXM_WindState *state) {
     wind = state;
 }
 
-void EXM_ClearWindStruct(void) {
+void x1_EXM_ClearWindStruct(void) {
     wind = &_wind;
 }
 
@@ -198,7 +198,7 @@ void EXM_ClearWindStruct(void) {
  * Advances the shake angle by shake_time and the wave angle by EXM_WAVE_RAD_STEP,
  * wrapping both back into range.
  */
-void EXM_StepShakeWind(void) {
+void x1_EXM_StepShakeWind(void) {
     if (wind != 0) {
         wind->shake_rad += wind->shake_time;
         if (wind->shake_rad > SHAKE_ANGLE_MAX) {
@@ -215,18 +215,18 @@ void EXM_StepShakeWind(void) {
     }
 }
 
-void EXM_SetShakeWind(float rad) {
+void x1_EXM_SetShakeWind(float rad) {
     wind->shake_rad = rad;
 }
 
-void EXM_ResetWave(void) {
+void x1_EXM_ResetWave(void) {
     wave = 0.0f;
 }
 
-float EXM_GetWaveRad(void) {
+float x1_EXM_GetWaveRad(void) {
     return waverad;
 }
 
-float EXM_GetShakeRad(void) {
+float x1_EXM_GetShakeRad(void) {
     return wind->shake_rad;
 }

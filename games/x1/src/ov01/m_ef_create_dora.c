@@ -18,7 +18,7 @@
  * The earlier quadword arrays preserve its observed sixteen-byte alignment. */
 typedef struct DoraHermiteState {
     u32 unmodeled_00[2];
-    Actor *actor;   /* +0x08, the matrix source makePath reads */
+    Actor *x1_actor;   /* +0x08, the matrix source makePath reads */
     u32 coordinate; /* +0x0c, its coordinate selector */
     Vector4 offset; /* +0x10, translation applied to that matrix */
     unsigned char unmodeled_20[4];
@@ -65,8 +65,8 @@ typedef struct DoraObject {
     DoraHermiteState work; /* +0x20 */
 } DoraObject;
 
-extern Vector4 *MEfCalcWeaponCoord(void *destination, void *weapon);
-extern void MGsGPInit(void *packet, void *address, int size);
+extern Vector4 *x1_MEfCalcWeaponCoord(void *destination, void *weapon);
+extern void x1_MGsGPInit(void *packet, void *address, int size);
 
 static void makePath(DoraHermiteState *state);
 static void makeHermiteParams(int segment, DoraHermiteState *state);
@@ -76,13 +76,13 @@ static void fnDORA_PO000(void *self, struct DoraState *work);
 
 /* Initializes a DORA effect object: clears the trail, builds the control points and the GS packet, and installs the
  * callbacks. */
-int MEfCreate_DORA(MEfObjRecord *self) {
+int x1_MEfCreate_DORA(MEfObjRecord *self) {
     DoraObject *object = (DoraObject *)self;
     DoraHermiteState *state = &object->work;
 
     state->frame = 0;
-    MEfCalcWeaponCoord(&state->weapon_coord, state);
-    MEfGetActorCoord(&state->actor_coord, state->target_actor, state->target_coordinate);
+    x1_MEfCalcWeaponCoord(&state->weapon_coord, state);
+    x1_MEfGetActorCoord(&state->actor_coord, state->target_actor, state->target_coordinate);
     memset(state->trail_active, 0, sizeof(state->trail_active));
     memset(state->trail_segment, 0, sizeof(state->trail_segment));
     memset(state->trail, 0, sizeof(state->trail));
@@ -95,7 +95,7 @@ int MEfCreate_DORA(MEfObjRecord *self) {
     state->segment_frame = 0;
     makePath(state);
     makeHermiteParams(0, state);
-    MGsGPInit(&state->mg_packet, 0, 0);
+    x1_MGsGPInit(&state->mg_packet, 0, 0);
     object->process = fnDORA_PR000;
     object->draw_packet = fnDORA_DP000;
     object->post_process = fnDORA_PO000;
@@ -106,11 +106,11 @@ int MEfCreate_DORA(MEfObjRecord *self) {
 static const float disttbl_0_00A51820[4];
 static const float rtbl_1_00A51830[4];
 
-extern void MMathTranslateMatrix(Matrix4 *destination, Matrix4 *matrix, Vector4 *translation);
-extern void MMathRotateMatrixX(Matrix4 *destination, Matrix4 *matrix, float angle);
-extern float MMathMakeRandom2PI(void);
-extern float MMathMakeRandom(void);
-extern unsigned short xglSRand(void);
+extern void x1_MMathTranslateMatrix(Matrix4 *destination, Matrix4 *matrix, Vector4 *translation);
+extern void x1_MMathRotateMatrixX(Matrix4 *destination, Matrix4 *matrix, float angle);
+extern float x1_MMathMakeRandom2PI(void);
+extern float x1_MMathMakeRandom(void);
+extern unsigned short x1_xglSRand(void);
 
 /* Lay out the four control points on a widening spiral in front of the
  * source actor, turning either way at random. */
@@ -125,14 +125,14 @@ static void makePath(DoraHermiteState *state) {
     int point;
 
     angle_step = 0.13962634f;
-    MEfGetActorMatrix(&matrix, state->actor, state->coordinate);
-    MMathTranslateMatrix(&matrix, &matrix, &state->offset);
-    MMathRotateMatrixX(&matrix, &matrix, 0.27925268f);
-    angle = MMathMakeRandom2PI();
-    if ((xglSRand() & 1) == 0) {
+    x1_MEfGetActorMatrix(&matrix, state->x1_actor, state->coordinate);
+    x1_MMathTranslateMatrix(&matrix, &matrix, &state->offset);
+    x1_MMathRotateMatrixX(&matrix, &matrix, 0.27925268f);
+    angle = x1_MMathMakeRandom2PI();
+    if ((x1_xglSRand() & 1) == 0) {
         angle_step = -0.13962634f;
     }
-    radius = MMathMakeRandom() + 0.05f;
+    radius = x1_MMathMakeRandom() + 0.05f;
     for (point = 0; point < 4; point++) {
         __asm__ __volatile__("sqc2 $vf0, 0(%0)" : : "r"(&offset) : "memory");
         __asm__ __volatile__("mfc1 $8, %1\n"
@@ -154,14 +154,14 @@ static void makePath(DoraHermiteState *state) {
                              : "$8", "memory");
         offset.y = sine * *(rtbl_1_00A51830 + point) * radius;
         offset.z = *(disttbl_0_00A51820 + point);
-        MMathApplyMatrix(&state->control_points[point], &matrix, &offset);
+        x1_MMathApplyMatrix(&state->control_points[point], &matrix, &offset);
         state->path_progress[point] = angle;
         angle += angle_step;
         angle_step *= 1.2f;
     }
 }
 
-extern void MMathCalcHermitePrm(HermiteVector *tangent_start, HermiteVector *tangent_end,
+extern void x1_MMathCalcHermitePrm(HermiteVector *tangent_start, HermiteVector *tangent_end,
                                 const HermiteVector *point_previous, const HermiteVector *point_start,
                                 const HermiteVector *point_end, const HermiteVector *point_next);
 
@@ -190,7 +190,7 @@ static void makeHermiteParams(int segment, DoraHermiteState *state) {
         point_next = point_end;
     }
 
-    MMathCalcHermitePrm(&state->tangent_start, &state->tangent_end, point_previous, point_start, point_end, point_next);
+    x1_MMathCalcHermitePrm(&state->tangent_start, &state->tangent_end, point_previous, point_start, point_end, point_next);
 }
 
 /* Evaluates the current Hermite position, at the segment frame, into destination. */
@@ -198,7 +198,7 @@ static void makeHermiteCoord(float *destination, DoraHermiteState *state) {
     short segment = state->segment;
     short frame = state->segment_frame;
 
-    MMathCalcHermite(destination, (float)frame * 0.200000003f, &state->tangent_start, &state->tangent_end,
+    x1_MMathCalcHermite(destination, (float)frame * 0.200000003f, &state->tangent_start, &state->tangent_end,
                      &state->control_points[segment], &state->control_points[segment + 1]);
 }
 
@@ -236,10 +236,10 @@ static void fnDORA_PR000(void *self, DoraHermiteState *work) {
     }
 }
 
-extern void MGsGPTerm(MEfGsPacket *packet);
+extern void x1_MGsGPTerm(MEfGsPacket *packet);
 static const MEfGsQword coltbl_2_00A51840[4];
-extern MEfObjCamParams mefCamParams;
-extern int MMathRotTransPersClip(Vector4 *destination, const StudioCamera *camera, Matrix4 *matrix,
+extern MEfObjCamParams x1_mefCamParams;
+extern int x1_MMathRotTransPersClip(Vector4 *destination, const StudioCamera *camera, Matrix4 *matrix,
                                  const Vector4 *point);
 
 #define DORA_STRIP_SEGMENTS 33
@@ -296,10 +296,10 @@ static void fnDORA_DP000(void *self, DoraHermiteState *work) {
     int side;
     int slot;
 
-    screen = mefCamParams.screen;
-    view = mefCamParams.matrix;
+    screen = x1_mefCamParams.screen;
+    view = x1_mefCamParams.matrix;
     packet = &state->mg_packet;
-    MGsGPInit(packet, 0, 0);
+    x1_MGsGPInit(packet, 0, 0);
     /* Write the GS state for the strips: test, depth and additive alpha. */
     setting = packet->current;
     setting[0].gif.tag = MEF_GS_SETUP_TAG;
@@ -335,9 +335,9 @@ static void fnDORA_DP000(void *self, DoraHermiteState *work) {
                     offset[0].element[axis] = inner;
                     offset[1].element[axis] = outer;
                 }
-                MEfCalcAngle(&angle, &state->trail[slot], &state->trail[slot + 1]);
+                x1_MEfCalcAngle(&angle, &state->trail[slot], &state->trail[slot + 1]);
                 angle.z = state->path_progress[state->trail_segment[slot]];
-                MMathRotateMatrixYXZ((Matrix4 *)matrix, 0, &angle);
+                x1_MMathRotateMatrixYXZ((Matrix4 *)matrix, 0, &angle);
                 /* Use the trail point as the translation of the strip matrix. */
                 __asm__ __volatile__("lqc2 vf1, 0(%1)\n"
                                      "vmove.w vf1, vf0\n"
@@ -345,15 +345,15 @@ static void fnDORA_DP000(void *self, DoraHermiteState *work) {
                                      :
                                      : "r"(matrix), "r"(&state->trail[slot])
                                      : "memory");
-                MMathApplyMatrix(&angle, matrix, &offset[0].vector);
-                if (MMathRotTransPersClip(&vertex[0].vector, screen, view, &angle)) {
+                x1_MMathApplyMatrix(&angle, matrix, &offset[0].vector);
+                if (x1_MMathRotTransPersClip(&vertex[0].vector, screen, view, &angle)) {
                     clip = 2;
                 } else if (clip != 0) {
                     clip--;
                     vertex[0].xyz.adc = MEF_GS_XYZ_ADC;
                 }
-                MMathApplyMatrix(&angle, matrix, &offset[1].vector);
-                if (MMathRotTransPersClip(&vertex[1].vector, screen, view, &angle)) {
+                x1_MMathApplyMatrix(&angle, matrix, &offset[1].vector);
+                if (x1_MMathRotTransPersClip(&vertex[1].vector, screen, view, &angle)) {
                     clip = 2;
                 } else if (clip != 0) {
                     clip--;
@@ -371,12 +371,12 @@ static void fnDORA_DP000(void *self, DoraHermiteState *work) {
             }
         }
     }
-    MGsGPTerm(strip_packet);
+    x1_MGsGPTerm(strip_packet);
 }
 
 /* MEfObjDestroy is defined by src/main/m_ef_obj.c; sefHitEffect
  * is defined by src/main/sef.c. */
-extern void sefHitEffect(void);
+extern void x1_sefHitEffect(void);
 
 /* work's layout is unresolved beyond +0x70: the per-frame lifetime counter
  * this function advances, firing sefHitEffect on frame 0xf and expiring
@@ -394,10 +394,10 @@ static void fnDORA_PO000(void *self, DoraState *work) {
 
     state->frame++;
     if (state->frame == DORA_HIT_FRAME) {
-        sefHitEffect();
+        x1_sefHitEffect();
     }
     if (state->frame >= DORA_LIFETIME) {
-        MEfObjDestroy(self);
+        x1_MEfObjDestroy(self);
     }
 }
 

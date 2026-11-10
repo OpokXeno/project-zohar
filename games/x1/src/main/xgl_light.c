@@ -7,12 +7,12 @@
 
 extern char Vu0CallLightCalcMatrix[];
 
-void xglLightIntensityAmbient(StudioLight *lightSet, const XglLightQuadword *intensity);
+void x1_xglLightIntensityAmbient(StudioLight *lightSet, const XglLightQuadword *intensity);
 
-void xglLightIntensityParallel(StudioLight *lightSet, unsigned int index, const XglLightQuadword *intensity);
+void x1_xglLightIntensityParallel(StudioLight *lightSet, unsigned int index, const XglLightQuadword *intensity);
 
 /* Sets the default ambient intensity and the intensity and direction of the three parallel lights. */
-void xglLightSetDefault(StudioLight *lightSet) {
+void x1_xglLightSetDefault(StudioLight *lightSet) {
     static XglLightVector asIntensity[4] = {{.value = {0.25f, 0.25f, 0.25f, 1.0f}},
                                             {.value = {0.8f, 0.8f, 0.8f, 1.0f}},
                                             {.value = {0.5f, 0.5f, 0.5f, 1.0f}},
@@ -25,21 +25,21 @@ void xglLightSetDefault(StudioLight *lightSet) {
 
     for (i = 0; i < 4; i++) {
         if (i == 0) {
-            xglLightIntensityAmbient(lightSet, &asIntensity[0].quadword);
+            x1_xglLightIntensityAmbient(lightSet, &asIntensity[0].quadword);
         } else {
-            xglLightIntensityParallel(lightSet, i - 1, &asIntensity[i].quadword);
-            xglLightAngle(lightSet, i - 1, &asDirection[i].value);
+            x1_xglLightIntensityParallel(lightSet, i - 1, &asIntensity[i].quadword);
+            x1_xglLightAngle(lightSet, i - 1, &asDirection[i].value);
         }
     }
 }
 
-void xglLightIntensityAmbient(StudioLight *lightSet, const XglLightQuadword *intensity) {
+void x1_xglLightIntensityAmbient(StudioLight *lightSet, const XglLightQuadword *intensity) {
     /* SDK-style quadword transfer: original uses fixed scratch $2. */
     QuadwordCopy(lightSet, intensity);
 }
 
 /* Copies intensity into the color of parallel light index; indices 3 and up are ignored. */
-void xglLightIntensityParallel(StudioLight *lightSet, unsigned int index, const XglLightQuadword *intensity) {
+void x1_xglLightIntensityParallel(StudioLight *lightSet, unsigned int index, const XglLightQuadword *intensity) {
     /* EE pointers are 32-bit addresses; the selected array entry stays aligned. */
     unsigned int lightSetAddress = (unsigned int)lightSet;
     if (index < 3U) {
@@ -51,9 +51,9 @@ void xglLightIntensityParallel(StudioLight *lightSet, unsigned int index, const 
 }
 
 /* Stores the normalized source vector as the direction of parallel light index (0 to 2). */
-void xglLightDirection(StudioLight *lightSet, unsigned int index, const Vector4 *source) {
+void x1_xglLightDirection(StudioLight *lightSet, unsigned int index, const Vector4 *source) {
     if (index < 3U) {
-        xglVectorNormal(&lightSet->lights[index].direction, source);
+        x1_xglVectorNormal(&lightSet->lights[index].direction, source);
     }
 }
 
@@ -61,7 +61,7 @@ void xglLightDirection(StudioLight *lightSet, unsigned int index, const Vector4 
  * Builds a rotation from angle's z, y and x components, applied in that order, and stores the
  * matrix's third row as the direction of parallel light index (0 to 2).
  */
-void xglLightAngle(StudioLight *lightSet, unsigned int index, const Vector4 *angle) {
+void x1_xglLightAngle(StudioLight *lightSet, unsigned int index, const Vector4 *angle) {
     /* EE pointers are 32-bit addresses; the selected array entry stays aligned. */
     unsigned int lightSetAddress = (unsigned int)lightSet;
     Matrix4 matrix;
@@ -69,11 +69,11 @@ void xglLightAngle(StudioLight *lightSet, unsigned int index, const Vector4 *ang
     if (index < 3U) {
         StudioLightEntry *parallelLight;
 
-        xglMatrixStackUnit();
-        xglMatrixStackRotZ(angle->z);
-        xglMatrixStackRotY(angle->y);
-        xglMatrixStackRotX(angle->x);
-        xglMatrixStackSave(matrix);
+        x1_xglMatrixStackUnit();
+        x1_xglMatrixStackRotZ(angle->z);
+        x1_xglMatrixStackRotY(angle->y);
+        x1_xglMatrixStackRotX(angle->x);
+        x1_xglMatrixStackSave(matrix);
         parallelLight =
             (StudioLightEntry *)(index * sizeof(StudioLightEntry) + lightSetAddress + sizeof(lightSet->ambient_color));
         /* SDK-style quadword transfer of the matrix's third row. */
@@ -87,7 +87,7 @@ void xglLightAngle(StudioLight *lightSet, unsigned int index, const Vector4 *ang
  * lightSet+0x70, and the light intensities (w=0) with ambient intensity (w=1) as columns at +0xB0.
  * Only the VU0 dispatch is inline assembly.
  */
-void xglLightCalcMatrix(StudioLight *lightSet) {
+void x1_xglLightCalcMatrix(StudioLight *lightSet) {
     __asm__ __volatile__("ctc2.i %0,$vi27\n\t"
                          "lqc2 vf4,0(%1)\n\t"
                          "lqc2 vf5,16(%1)\n\t"
@@ -115,14 +115,14 @@ void xglLightCalcMatrix(StudioLight *lightSet) {
  * Sets the ambient intensity to 1, and the intensity of each parallel light to 0 with its direction
  * set through xglLightDirection from the vector (1, 1, 1, 1).
  */
-void xglLightInit(StudioLight *lightSet) {
+void x1_xglLightInit(StudioLight *lightSet) {
     static XglLightVector sIntensity0 = {.value = {0.0f, 0.0f, 0.0f, 0.0f}};
     static XglLightVector sIntensity1 = {.value = {1.0f, 1.0f, 1.0f, 1.0f}};
     int i;
 
-    xglLightIntensityAmbient(lightSet, &sIntensity1.quadword);
+    x1_xglLightIntensityAmbient(lightSet, &sIntensity1.quadword);
     for (i = 0; i < 3; i++) {
-        xglLightIntensityParallel(lightSet, i, &sIntensity0.quadword);
-        xglLightDirection(lightSet, i, &sIntensity1.value);
+        x1_xglLightIntensityParallel(lightSet, i, &sIntensity0.quadword);
+        x1_xglLightDirection(lightSet, i, &sIntensity1.value);
     }
 }

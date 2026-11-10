@@ -27,7 +27,7 @@ typedef union SmMemInfoStorage {
     unsigned char bytes[0x20];
 } SmMemInfoStorage;
 
-void smPrintInfo(void);
+void x1_smPrintInfo(void);
 
 static MemCell *pmcHead;
 
@@ -48,7 +48,7 @@ static void smInitMemInfo(SmMemInfo *info) {
 }
 
 /* Turns pool, poolSize bytes in 16-byte cells, into one free block and resets the statistics. */
-void smInitilize(MemCell *pool, unsigned int poolSize) {
+void x1_smInitilize(MemCell *pool, unsigned int poolSize) {
     unsigned int totalCells = poolSize >> 4;
 
     nMemCell = totalCells;
@@ -67,7 +67,7 @@ void smInitilize(MemCell *pool, unsigned int poolSize) {
  * free block that fits (stopping at an exact fit) and splits off the rest.
  * Returns 0, after printing the info, when no block fits.
  */
-void *smAlloc(unsigned int size) {
+void *x1_smAlloc(unsigned int size) {
     unsigned int requested_cell_count;
     unsigned int best_cell_count;
     MemCell *cell;
@@ -96,7 +96,7 @@ void *smAlloc(unsigned int size) {
     }
 
     if (best_cell == 0) {
-        smPrintInfo();
+        x1_smPrintInfo();
         return 0;
     }
 
@@ -119,7 +119,7 @@ void *smAlloc(unsigned int size) {
 }
 
 /* Frees an allocation and merges it with free neighbours. A null pointer is ignored. */
-void smFree(void *allocation) {
+void x1_smFree(void *allocation) {
     MemCell *cell;
     MemCell *neighbor;
 
@@ -153,7 +153,7 @@ void smFree(void *allocation) {
 }
 
 /* Walks the cell list, stopping at the first cell whose tag is neither free nor used. */
-void smPrintInfo(void) {
+void x1_smPrintInfo(void) {
     MemCell *cell = pmcHead;
 
     if (cell != 0) {

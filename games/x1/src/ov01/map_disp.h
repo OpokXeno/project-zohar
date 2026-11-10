@@ -12,17 +12,17 @@ typedef union MapMultiplier {
     long long raw[2];
 } MapMultiplier;
 
-void mapInit(void);
+void x1_mapInit(void);
 
-void mapMulSet(const MapMultiplier *value);
+void x1_mapMulSet(const MapMultiplier *value);
 
-MapMultiplier *mapMulGet(void);
+MapMultiplier *x1_mapMulGet(void);
 
-void mapDispTest(void);
+void x1_mapDispTest(void);
 
 /* dataMapLoadAdrGet is defined in src/ov01/data_unit_org_get.c; that TU's
  * own header does not declare it, so this is this file's own reading aid. */
-extern void *dataMapLoadAdrGet(int mapNo);
+extern void *x1_dataMapLoadAdrGet(int mapNo);
 
 /*
  * Partial view of the map data blob dataMapLoadAdrGet returns. mapDisp reads
@@ -41,16 +41,16 @@ typedef struct MapDispData {
  * (src/main/nml_model_set.c) read; that TU's own header does not declare it. */
 typedef struct NmlModel NmlModel;
 
-extern void nmlModelSetTexture(const char *texture);
-extern void nmlModelSetPlace(float matrix[4][4]);
-extern void nmlModelSetMulColor(const float color[4]);
-extern void nmlModelSetMapEntry(void);
-extern void nmlModelSetNameVisible(NmlModel *model, const char *name, int visible, int match);
-extern void nmlModelEntry(NmlModel *model);
+extern void x1_nmlModelSetTexture(const char *texture);
+extern void x1_nmlModelSetPlace(float matrix[4][4]);
+extern void x1_nmlModelSetMulColor(const float color[4]);
+extern void x1_nmlModelSetMapEntry(void);
+extern void x1_nmlModelSetNameVisible(NmlModel *model, const char *name, int visible, int match);
+extern void x1_nmlModelEntry(NmlModel *model);
 
 /* "ten" (ceiling) and "yuka" (floor), the two named map parts mapDisp shows
  * or hides through nmlModelSetNameVisible. */
 
-void mapDisp(int mapNo);
+void x1_mapDisp(int mapNo);
 
 #endif /* SRC_OV01_MAP_DISP_H */

@@ -7,7 +7,7 @@
 #include "ov01/data_unit_org_get.h"
 #include "snd.h"
 
-extern int dataFileLoadNB(const char *filename, void *destination);
+extern int x1_dataFileLoadNB(const char *filename, void *destination);
 
 #define SND_MU_VOLUME_MAX 0x7F
 #define SND_MU_FADE_TIME 2000
@@ -48,43 +48,43 @@ extern int dataFileLoadNB(const char *filename, void *destination);
 
 /* Unprototyped on purpose: sndSeStop calls it with no arguments, while
  * sndSePlay passes (unit, id) and the definition below takes (BattleUnit *unit, int id). */
-extern int sndBankGet();
+extern int x1_sndBankGet();
 
 /* Loaded sound-effect bank metadata: sndSeDat is one record shaped like a
  * sndSeRegDat element (0x68 bytes). */
-extern SndSeRegDat sndSeDat;
-extern SndSeRegDat sndSeRegDat[SND_SE_REG_COUNT];
+extern SndSeRegDat x1_sndSeDat;
+extern SndSeRegDat x1_sndSeRegDat[SND_SE_REG_COUNT];
 
 /* Clears the sound-effect bank records and sets their load addresses. */
-void sndInit(void) {
+void x1_sndInit(void) {
     int i;
 
     for (i = 0; i < SND_SE_REG_COUNT; i++) {
-        memset(&sndSeRegDat[i], 0, sizeof(SndSeRegDat));
+        memset(&x1_sndSeRegDat[i], 0, sizeof(SndSeRegDat));
         if (i < SND_SE_REG_HALF) {
-            sndSeRegDat[i].bank[0].work.dest = (void *)(0x1914000 + i * 0x50000);
+            x1_sndSeRegDat[i].bank[0].work.dest = (void *)(0x1914000 + i * 0x50000);
         } else {
-            sndSeRegDat[i].bank[0].work.dest = (void *)(0x1905000 + i * 0x55000);
+            x1_sndSeRegDat[i].bank[0].work.dest = (void *)(0x1905000 + i * 0x55000);
         }
     }
-    memset(&sndSeDat, 0, sizeof(SndSeRegDat));
-    sndSeDat.bank[0].work.dest = (void *)0x1B4E000;
-    memset(&sndMuDat, 0, sizeof(SndMuData));
-    sndMuDat.smdNormal = (void *)0x1904000;
+    memset(&x1_sndSeDat, 0, sizeof(SndSeRegDat));
+    x1_sndSeDat.bank[0].work.dest = (void *)0x1B4E000;
+    memset(&x1_sndMuDat, 0, sizeof(SndMuData));
+    x1_sndMuDat.smdNormal = (void *)0x1904000;
 }
 
-extern int dmgBankOffs[SND_DMG_BANK_COUNT];
-extern int dmgBankStat[SND_DMG_BANK_COUNT];
-extern int ctrlId;
+extern int x1_dmgBankOffs[SND_DMG_BANK_COUNT];
+extern int x1_dmgBankStat[SND_DMG_BANK_COUNT];
+extern int x1_ctrlId;
 
-void sndInit2(void) {
+void x1_sndInit2(void) {
     int i;
 
     for (i = 0; i < SND_DMG_BANK_COUNT; i++) {
-        dmgBankOffs[i] = 0;
-        dmgBankStat[i] = 0;
+        x1_dmgBankOffs[i] = 0;
+        x1_dmgBankStat[i] = 0;
     }
-    ctrlId = 0;
+    x1_ctrlId = 0;
 }
 
 /* Start/end condition codes: the words of a btst (battle start) or bted
@@ -114,14 +114,14 @@ typedef struct SndStEdData {
     int condition[SND_STED_COND_COUNT];
 } SndStEdData;
 
-extern int dataSndStEdNumSub(BattleUnit *unit, int condition);
-extern int rnd(int maximum);
+extern int x1_dataSndStEdNumSub(BattleUnit *unit, int condition);
+extern int x1_rnd(int maximum);
 
 /* The caller selects btst/bted records; every live record starts with the
  * unconditional condition 1, so at least one candidate is always written.
  * dataSndStEdNameGet passes its type argument as a third word; this body never
  * reads it. */
-int dataSndStEdNum(SndStEdData *data, BattleUnit *unit, int type) {
+int x1_dataSndStEdNum(SndStEdData *data, BattleUnit *unit, int type) {
     int candidate[8];
     int index;
     int count;
@@ -132,7 +132,7 @@ int dataSndStEdNum(SndStEdData *data, BattleUnit *unit, int type) {
     count = 0;
     for (index = 0; index < SND_STED_COND_COUNT; index++) {
         condition = &conditions[index];
-        if (dataSndStEdNumSub(unit, *condition)) {
+        if (x1_dataSndStEdNumSub(unit, *condition)) {
             if (*condition >= SND_STED_COND_OVERRIDE_FIRST) {
                 candidate[0] = index + 1;
                 count = 1;
@@ -142,16 +142,16 @@ int dataSndStEdNum(SndStEdData *data, BattleUnit *unit, int type) {
             count++;
         }
     }
-    return candidate[rnd(count - 1)];
+    return candidate[x1_rnd(count - 1)];
 }
 
-extern int monsSetNoGet(void);
-extern void *thinkMonsTblGet(int monsSetNo);
-extern int unitIdChk(int side, int id);
-extern int dataEtherLearnGet(int cid, int id);
-extern int MenuScenarioNoGet(void);
-extern int calcIdol2Chk(BattleUnit *unit);
-extern int unitTblGet(int side, BattleUnit ***table);
+extern int x1_monsSetNoGet(void);
+extern void *x1_thinkMonsTblGet(int monsSetNo);
+extern int x1_unitIdChk(int side, int id);
+extern int x1_dataEtherLearnGet(int cid, int id);
+extern int x1_MenuScenarioNoGet(void);
+extern int x1_calcIdol2Chk(BattleUnit *unit);
+extern int x1_unitTblGet(int side, BattleUnit ***table);
 
 /* One record of the monster-set table: the monster id, then three halfwords
  * the code never reads. */
@@ -167,7 +167,7 @@ typedef struct {
  * a monster-set entry with init flag 0x2000. Code 8 tests flag 0x80 on side-0
  * units; codes 9 to 12 scan the monster set for their ids.
  */
-int dataSndStEdNumSub(BattleUnit *unit, int condition) {
+int x1_dataSndStEdNumSub(BattleUnit *unit, int condition) {
     int ret;
     SndMonsEnt *m;
     BattleUnit **tbl;
@@ -180,45 +180,45 @@ int dataSndStEdNumSub(BattleUnit *unit, int condition) {
     UnitInitData *d;
 
     ret = 0;
-    m = thinkMonsTblGet(monsSetNoGet());
+    m = x1_thinkMonsTblGet(x1_monsSetNoGet());
     switch (condition) {
     case SND_STED_COND_NEVER: break;
-    case SND_STED_COND_UNIT_ID_2: x = unitIdChk(0, 2); goto chk;
-    case SND_STED_COND_UNIT_ID_3: x = unitIdChk(0, 3); goto chk;
+    case SND_STED_COND_UNIT_ID_2: x = x1_unitIdChk(0, 2); goto chk;
+    case SND_STED_COND_UNIT_ID_3: x = x1_unitIdChk(0, 3); goto chk;
     case SND_STED_COND_ETHER:
-        if (dataEtherLearnGet(6, 0x2B)) {
+        if (x1_dataEtherLearnGet(6, 0x2B)) {
             ret = 1;
             break;
         }
-        x = dataEtherLearnGet(6, 0x2E);
+        x = x1_dataEtherLearnGet(6, 0x2E);
         goto chk;
     case SND_STED_COND_STAT:
-        if (calcStatGet(unit, 7, 2)) {
+        if (x1_calcStatGet(unit, 7, 2)) {
             ret = 1;
             break;
         }
-        x = calcStatGet(unit, 7, 1);
+        x = x1_calcStatGet(unit, 7, 1);
         goto chk;
     case SND_STED_COND_MONS_FLAG:
-        if (!unitIdChk(0, 2))
+        if (!x1_unitIdChk(0, 2))
             break;
-        if (MenuScenarioNoGet() < 10)
+        if (x1_MenuScenarioNoGet() < 10)
             break;
         for (i = 0; m[i].id != 0; i++) {
-            d = dataUnitInitGet(m[i].id);
+            d = x1_dataUnitInitGet(m[i].id);
             if (d->flags & 0x2000)
                 ret = 1;
         }
         return ret;
     case SND_STED_COND_IDOL2:
-        x = calcIdol2Chk(unit);
+        x = x1_calcIdol2Chk(unit);
     chk:
         if (!x)
             break;
     case SND_STED_COND_ALWAYS: ret = 1; break;
     /* Holds when any non-null unit of side 0 has flag 0x80 in its work flags. */
     case SND_STED_COND_UNIT_TBL_FLAG:
-        n = unitTblGet(0, &tbl);
+        n = x1_unitTblGet(0, &tbl);
         i = 0;
         if (n > 0) {
             t = tbl;
@@ -276,7 +276,7 @@ extern char *strcat(char *destination, const char *source);
  * charaId copies its name and appends one digit: '0' plus the sum of the
  * dataSndStEdNum picks so far.
  */
-char *dataSndStEdNameGet(char *name, BattleUnit *unit, int type) {
+char *x1_dataSndStEdNameGet(char *name, BattleUnit *unit, int type) {
     SndStEdData *data;
     SndStEdData *table;
     char num[2];
@@ -284,7 +284,7 @@ char *dataSndStEdNameGet(char *name, BattleUnit *unit, int type) {
     short charaId;
     int n;
 
-    charaId = calcUPGet(unit)->charaId;
+    charaId = x1_calcUPGet(unit)->charaId;
     num[0] = '0';
     num[1] = '\0';
     if (type == SND_SE_TYPE_STED_BTST) {
@@ -297,7 +297,7 @@ char *dataSndStEdNameGet(char *name, BattleUnit *unit, int type) {
             /* Read through a pointer to the record, as the original does. */
             pdata = &data;
             if ((*pdata)->unitId == charaId) {
-                n = dataSndStEdNum(*pdata, unit, type);
+                n = x1_dataSndStEdNum(*pdata, unit, type);
                 num[0] += n;
                 strcpy(name, (*pdata)->name);
                 strcat(name, num);
@@ -313,11 +313,11 @@ typedef struct {
     unsigned char unmodeled_12[4];    /* +0x12 */
     short spid;                       /* +0x16 */
 } TecData;
-extern TecData *dataTecGet(int tecId);
-extern unsigned char *dataWpnGet(int index);
-extern char *sefGetEffectName(int effectNo);
+extern TecData *x1_dataTecGet(int tecId);
+extern unsigned char *x1_dataWpnGet(int index);
+extern char *x1_sefGetEffectName(int effectNo);
 extern char *strlwr(char *s);
-extern char *sndUnitSeBaseName[];
+extern char *x1_sndUnitSeBaseName[];
 /* Defined below with the name tables (keeps the data order). */
 static const char *plChaMidSeName[24];
 static const char *plAgwsMidSeName[3];
@@ -330,57 +330,57 @@ static const char *enemyMidSeName[3];
  * the matching weapon or technique. Types 0x1A and up name the effect
  * seType - 0x1A directly.
  */
-char *dataSndSeNameGet(char *name, BattleUnit *unit, int seType) {
+char *x1_dataSndSeNameGet(char *name, BattleUnit *unit, int seType) {
     short charaId;
     char *base;
     short id;
     short wpn;
 
-    charaId = calcUPGet(unit)->charaId;
+    charaId = x1_calcUPGet(unit)->charaId;
     *name = 0;
     if (seType < SND_SE_TYPE_EFFECT_FIRST) {
-        if (!(unit->work->flags & ACTOR_FLAG_ENEMY) && !(calcUPGet(unit)->flags & SND_SE_UNIT_FLAG_AGWS) &&
-            (calcUPGet(unit)->charaId < CALC_SPECIAL_MODEL_CHARACTER_ID_BEGIN ||
-             calcUPGet(unit)->charaId >= CALC_SPECIAL_MODEL_CHARACTER_ID_END)) {
+        if (!(unit->work->flags & ACTOR_FLAG_ENEMY) && !(x1_calcUPGet(unit)->flags & SND_SE_UNIT_FLAG_AGWS) &&
+            (x1_calcUPGet(unit)->charaId < CALC_SPECIAL_MODEL_CHARACTER_ID_BEGIN ||
+             x1_calcUPGet(unit)->charaId >= CALC_SPECIAL_MODEL_CHARACTER_ID_END)) {
             if ((unsigned int)(seType - SND_SE_TYPE_STED_BTST) < 2) {
-                dataSndStEdNameGet(name, unit, seType);
+                x1_dataSndStEdNameGet(name, unit, seType);
             } else {
-                base = sndUnitSeBaseName[charaId];
+                base = x1_sndUnitSeBaseName[charaId];
                 if (base != 0) {
                     strcpy(name, base);
                     strcat(name, plChaMidSeName[seType]);
                 }
             }
-        } else if (calcUPGet(unit)->flags & SND_SE_UNIT_FLAG_AGWS) {
-            base = sndUnitSeBaseName[charaId];
+        } else if (x1_calcUPGet(unit)->flags & SND_SE_UNIT_FLAG_AGWS) {
+            base = x1_sndUnitSeBaseName[charaId];
             if (base != 0) {
                 if (seType < SND_SE_TYPE_SLOT_FIRST) {
                     strcpy(name, base);
                     strcat(name, plAgwsMidSeName[seType]);
                 } else {
-                    wpn = calcUPGet(unit)->weaponId[seType - SND_SE_TYPE_SLOT_FIRST];
+                    wpn = x1_calcUPGet(unit)->weaponId[seType - SND_SE_TYPE_SLOT_FIRST];
                     if (wpn != 0) {
-                        strcpy(name, sefGetEffectName(dataTecGet(*(short *)(dataWpnGet(wpn) + 0x14))->spid));
+                        strcpy(name, x1_sefGetEffectName(x1_dataTecGet(*(short *)(x1_dataWpnGet(wpn) + 0x14))->spid));
                     }
                 }
             }
         } else {
-            base = sndUnitSeBaseName[charaId];
+            base = x1_sndUnitSeBaseName[charaId];
             if (base != 0) {
                 if (seType < SND_SE_TYPE_SLOT_FIRST) {
                     strcpy(name, base);
                     strcat(name, enemyMidSeName[seType]);
                 } else {
-                    id = calcUPGet(unit)->normalTechniqueId[seType - SND_SE_TYPE_SLOT_FIRST];
+                    id = x1_calcUPGet(unit)->normalTechniqueId[seType - SND_SE_TYPE_SLOT_FIRST];
                     if (id != 0) {
                         strcpy(name, base);
-                        strcpy(name, sefGetEffectName(dataTecGet(id)->spid));
+                        strcpy(name, x1_sefGetEffectName(x1_dataTecGet(id)->spid));
                     }
                 }
             }
         }
     } else {
-        strcpy(name, sefGetEffectName(seType - SND_SE_TYPE_EFFECT_FIRST));
+        strcpy(name, x1_sefGetEffectName(seType - SND_SE_TYPE_EFFECT_FIRST));
     }
     strlwr(name);
     return name;
@@ -391,16 +391,16 @@ char *dataSndSeNameGet(char *name, BattleUnit *unit, int seType) {
  * in this TU: dataSndSeLoad2 and dataSndSeLoad evaluate and pass the owning
  * unit's charaId here even though the body below ignores every argument.
  */
-SndSeRegDat *sndSeAdrGet() {
-    return &sndSeDat;
+SndSeRegDat *x1_sndSeAdrGet() {
+    return &x1_sndSeDat;
 }
 
-SndSeRegDat *sndSeRegAdrChk(int id) {
+SndSeRegDat *x1_sndSeRegAdrChk(int id) {
     int i;
 
     for (i = 0; i < SND_SE_REG_COUNT; i++) {
-        if (sndSeRegDat[i].id == id) {
-            return &sndSeRegDat[i];
+        if (x1_sndSeRegDat[i].id == id) {
+            return &x1_sndSeRegDat[i];
         }
     }
     return 0;
@@ -411,13 +411,13 @@ SndSeRegDat *sndSeRegAdrChk(int id) {
  * claims the first free slot in the id's half of sndSeRegDat (0..2 below 0x21,
  * 3..5 otherwise). Returns 0 when no slot is free or id is 0xBB or above.
  */
-SndSeRegDat *sndSeRegAdrGet(int id) {
+SndSeRegDat *x1_sndSeRegAdrGet(int id) {
     SndSeRegDat *found;
     int i;
-    int start;
+    int x1_start;
     int end;
 
-    found = sndSeRegAdrChk(id);
+    found = x1_sndSeRegAdrChk(id);
     if (found != 0) {
         return found;
     }
@@ -425,31 +425,31 @@ SndSeRegDat *sndSeRegAdrGet(int id) {
         return 0;
     }
     if (id < SND_SE_REG_SPLIT_ID) {
-        start = 0;
+        x1_start = 0;
         end = SND_SE_REG_HALF;
     } else {
-        start = SND_SE_REG_HALF;
+        x1_start = SND_SE_REG_HALF;
         end = SND_SE_REG_COUNT;
     }
-    for (i = start; i < end; i++) {
-        if (sndSeRegDat[i].id == 0) {
-            sndSeRegDat[i].id = id;
-            return &sndSeRegDat[i];
+    for (i = x1_start; i < end; i++) {
+        if (x1_sndSeRegDat[i].id == 0) {
+            x1_sndSeRegDat[i].id = id;
+            return &x1_sndSeRegDat[i];
         }
     }
     return 0;
 }
 
 /* Clears the registration for id and resets its bank types. Returns 1 when found. */
-int sndSeRegRemove(int id) {
+int x1_sndSeRegRemove(int id) {
     int i;
     int j;
 
     for (i = 0; i < SND_SE_REG_COUNT; i++) {
-        if (sndSeRegDat[i].id == id) {
-            sndSeRegDat[i].id = 0;
+        if (x1_sndSeRegDat[i].id == id) {
+            x1_sndSeRegDat[i].id = 0;
             for (j = SND_SE_BANK_COUNT - 1; j >= 0; j--) {
-                sndSeRegDat[i].bank[j].work.seType = SND_SE_TYPE_NONE;
+                x1_sndSeRegDat[i].bank[j].work.seType = SND_SE_TYPE_NONE;
             }
             return 1;
         }
@@ -463,17 +463,17 @@ int sndSeRegRemove(int id) {
  * the 0x97..0xBA charaId range registers 1 and 2, and every other enemy
  * registers 1..5.
  */
-int sndSeRegChk(BattleUnit *unit, int seType) {
+int x1_sndSeRegChk(BattleUnit *unit, int seType) {
     int registered = 0;
 
-    if (!(unit->work->flags & ACTOR_FLAG_ENEMY) && !(calcUPGet(unit)->flags & SND_SE_UNIT_FLAG_AGWS) &&
-        (calcUPGet(unit)->charaId < CALC_SPECIAL_MODEL_CHARACTER_ID_BEGIN ||
-         calcUPGet(unit)->charaId >= CALC_SPECIAL_MODEL_CHARACTER_ID_END)) {
+    if (!(unit->work->flags & ACTOR_FLAG_ENEMY) && !(x1_calcUPGet(unit)->flags & SND_SE_UNIT_FLAG_AGWS) &&
+        (x1_calcUPGet(unit)->charaId < CALC_SPECIAL_MODEL_CHARACTER_ID_BEGIN ||
+         x1_calcUPGet(unit)->charaId >= CALC_SPECIAL_MODEL_CHARACTER_ID_END)) {
         if (seType > SND_SE_TYPE_NONE && (seType <= SND_SE_TYPE_AT2 || seType == SND_SE_TYPE_CV)) {
             registered = 1;
         }
-    } else if (calcUPGet(unit)->charaId >= SND_CHARA_ID_ENEMY_FIRST &&
-               calcUPGet(unit)->charaId < CALC_SPECIAL_MODEL_CHARACTER_ID_BEGIN) {
+    } else if (x1_calcUPGet(unit)->charaId >= SND_CHARA_ID_ENEMY_FIRST &&
+               x1_calcUPGet(unit)->charaId < CALC_SPECIAL_MODEL_CHARACTER_ID_BEGIN) {
         if (seType < SND_SE_TYPE_SLOT_FIRST) {
             if (seType > SND_SE_TYPE_NONE) {
                 registered = 1;
@@ -485,7 +485,7 @@ int sndSeRegChk(BattleUnit *unit, int seType) {
     return registered;
 }
 
-extern int xglCdGetFileSize(const char *name);
+extern int x1_xglCdGetFileSize(const char *name);
 extern int printf(const char *format, ...);
 #define SND_FILE_NAME_SIZE 0x100
 static char fileName[SND_FILE_NAME_SIZE];
@@ -520,16 +520,16 @@ typedef struct {
  * Loads the sound-effect file of seType for unit into work->dest and stores its
  * size rounded up to whole sectors. Returns 0 when the unit has no file name.
  */
-int dataSndSeLoadSub(BattleUnit *unit, int seType, SndSeLoadWork *work) {
+int x1_dataSndSeLoadSub(BattleUnit *unit, int seType, SndSeLoadWork *work) {
     char name[16];
     int fileSize;
     int withSlack;
     int clamped;
     int roundedSize;
 
-    dataSndSeNameGet(name, unit, seType);
+    x1_dataSndSeNameGet(name, unit, seType);
     if (name[0] == 0) {
-        printf(SND_SE_LOAD_SUB_ERROR_FORMAT, calcUPGet(unit)->charaId, seType);
+        printf(SND_SE_LOAD_SUB_ERROR_FORMAT, x1_calcUPGet(unit)->charaId, seType);
         work->seType = SND_SE_TYPE_NONE;
         return 0;
     }
@@ -537,9 +537,9 @@ int dataSndSeLoadSub(BattleUnit *unit, int seType, SndSeLoadWork *work) {
     strcpy(fileName, sndSeNameBase);
     strcat(fileName, name);
     strcat(fileName, sndSeNameExt);
-    dataFileLoadNB(fileName, work->dest);
+    x1_dataFileLoadNB(fileName, work->dest);
 
-    fileSize = xglCdGetFileSize(fileName);
+    fileSize = x1_xglCdGetFileSize(fileName);
     withSlack = fileSize + SND_SECTOR_ROUND_BIAS;
     clamped = (withSlack < 0) ? (fileSize + SND_SECTOR_ROUND_NEG_BIAS) : withSlack;
     roundedSize = (clamped >> SND_SECTOR_SHIFT) << SND_SECTOR_SHIFT;
@@ -555,13 +555,13 @@ int dataSndSeLoadSub(BattleUnit *unit, int seType, SndSeLoadWork *work) {
  * with a message; otherwise the record's sed and swd addresses are cleared
  * before the file is loaded, and the character id is stored only on success.
  */
-int dataSndSeLoad(BattleUnit *unit, int seType) {
+int x1_dataSndSeLoad(BattleUnit *unit, int seType) {
     short charaId;
     SndSeRegDat *dat;
     SndSeRegBank *bank;
 
-    charaId = calcUPGet(unit)->charaId;
-    dat = sndSeAdrGet(charaId);
+    charaId = x1_calcUPGet(unit)->charaId;
+    dat = x1_sndSeAdrGet(charaId);
     bank = &dat->bank[0];
     if (dat->id == charaId && bank->work.seType == seType) {
         printf(SND_SE_LOAD_SKIP_FORMAT, charaId, seType);
@@ -569,7 +569,7 @@ int dataSndSeLoad(BattleUnit *unit, int seType) {
     }
     bank->swd = 0;
     bank->sed = 0;
-    if (dataSndSeLoadSub(unit, seType, &bank->work) == 0) {
+    if (x1_dataSndSeLoadSub(unit, seType, &bank->work) == 0) {
         return 0;
     }
     dat->id = charaId;
@@ -580,7 +580,7 @@ int dataSndSeLoad(BattleUnit *unit, int seType) {
  * Derives the sed and swd block pointers of the unit's base sound-effect bank
  * from its loaded file header, unless either is already set.
  */
-void dataSndSeLoad2(BattleUnit *unit) {
+void x1_dataSndSeLoad2(BattleUnit *unit) {
     SndSeRegDat *record;
     SndSeRegBank *bank;
     SndSeBankHeader *header;
@@ -588,7 +588,7 @@ void dataSndSeLoad2(BattleUnit *unit) {
     /* sndSeAdrGet ignores its argument, but the caller still passes the owning
      * unit's charaId here, matching every other lookup in this TU that keys off
      * calcUPGet(unit)->charaId. */
-    record = sndSeAdrGet(calcUPGet(unit)->charaId);
+    record = x1_sndSeAdrGet(x1_calcUPGet(unit)->charaId);
     bank = &record->bank[0];
     if (bank->sed != 0) {
         return;
@@ -605,32 +605,32 @@ void dataSndSeLoad2(BattleUnit *unit) {
  * Claims a sound registration for unit, loads its base bank, then loads the
  * three AGWS-specific banks when the unit is AGWS.
  */
-int dataSndSeRegLoad(BattleUnit *unit) {
+int x1_dataSndSeRegLoad(BattleUnit *unit) {
     short charaId;
     SndSeRegDat *record;
     SndSeRegBank *bank;
     void *end;
     int seType;
 
-    charaId = calcUPGet(unit)->charaId;
-    if (sndSeRegAdrChk(charaId) != 0) {
+    charaId = x1_calcUPGet(unit)->charaId;
+    if (x1_sndSeRegAdrChk(charaId) != 0) {
         printf(SND_SE_REG_LOAD_SKIP_FORMAT, charaId);
         return 1;
     }
-    record = sndSeRegAdrGet(charaId);
+    record = x1_sndSeRegAdrGet(charaId);
     if (record == 0) {
         return 0;
     }
     bank = &record->bank[0];
-    if (dataSndSeLoadSub(unit, SND_SE_TYPE_BASE, &bank->work) == 0) {
+    if (x1_dataSndSeLoadSub(unit, SND_SE_TYPE_BASE, &bank->work) == 0) {
         return 0;
     }
-    if (calcUPGet(unit)->flags & SND_SE_UNIT_FLAG_AGWS) {
+    if (x1_calcUPGet(unit)->flags & SND_SE_UNIT_FLAG_AGWS) {
         end = (unsigned char *)bank->work.dest + bank->work.size;
         for (seType = SND_SE_TYPE_SLOT_FIRST; seType <= SND_SE_TYPE_SLOT_LAST; seType++) {
             bank = &record->bank[seType - 1];
             bank->work.dest = end;
-            if (dataSndSeLoadSub(unit, seType, &bank->work) == 0) {
+            if (x1_dataSndSeLoadSub(unit, seType, &bank->work) == 0) {
                 bank->work.size = 0;
                 bank->work.seType = SND_SE_TYPE_NONE;
             }
@@ -647,7 +647,7 @@ int dataSndSeRegLoad(BattleUnit *unit) {
  * record after record i). An AGWS unit also resolves the three bank files
  * loaded after it, from their own headers.
  */
-void dataSndSeRegLoad2(BattleUnit *unit) {
+void x1_dataSndSeRegLoad2(BattleUnit *unit) {
     char name[16];
     SndSeRegDat *record;
     SndSeRegBank *bank;
@@ -656,11 +656,11 @@ void dataSndSeRegLoad2(BattleUnit *unit) {
     int count;
     int i;
 
-    dataSndSeNameGet(name, unit, SND_SE_TYPE_BASE);
+    x1_dataSndSeNameGet(name, unit, SND_SE_TYPE_BASE);
     if (name[0] == 0) {
         return;
     }
-    record = sndSeRegAdrGet(calcUPGet(unit)->charaId);
+    record = x1_sndSeRegAdrGet(x1_calcUPGet(unit)->charaId);
     if (record == 0) {
         return;
     }
@@ -674,7 +674,7 @@ void dataSndSeRegLoad2(BattleUnit *unit) {
         bank->work.seType = i + 1;
         bank++;
     }
-    if (calcUPGet(unit)->flags & SND_SE_UNIT_FLAG_AGWS) {
+    if (x1_calcUPGet(unit)->flags & SND_SE_UNIT_FLAG_AGWS) {
         for (i = SND_SE_AGWS_BANK_COUNT - 1; i >= 0; i--) {
             if (bank->work.seType != SND_SE_TYPE_NONE) {
                 header = bank->work.dest;
@@ -686,9 +686,9 @@ void dataSndSeRegLoad2(BattleUnit *unit) {
     }
 }
 
-extern int sndConvRegNo(int id);
-extern int xglSoundSendSed(void *sed, int bank);
-extern int SsdCheckSpuMemory(int verbose);
+extern int x1_sndConvRegNo(int id);
+extern int x1_xglSoundSendSed(void *sed, int bank);
+extern int x1_SsdCheckSpuMemory(int verbose);
 
 #define SND_SE_TRANS_SET_ERROR_FORMAT ">>>> SetTrans err\n"
 #define SND_SE_TRANS_SED_TYPE_FORMAT "** sndSeTrans: err! sedType %X %X\n"
@@ -703,7 +703,7 @@ extern int SsdCheckSpuMemory(int verbose);
  * file is loaded, the damage bank is already marked, or a "sed" or "swd" block
  * has a bad tag or an oversized "sed"; otherwise sends both and returns 1.
  */
-int sndSeTrans(BattleUnit *unit, int seId) {
+int x1_sndSeTrans(BattleUnit *unit, int seId) {
     short charaId;
     SndSeRegBank *bank;
     int *sed;
@@ -715,15 +715,15 @@ int sndSeTrans(BattleUnit *unit, int seId) {
     if (seId == 0) {
         return 0;
     }
-    charaId = calcUPGet(unit)->charaId;
-    if (sndSeRegChk(unit, seId) != 0) {
-        bank = &sndSeRegAdrGet(charaId)->bank[sndConvRegNo(seId)];
+    charaId = x1_calcUPGet(unit)->charaId;
+    if (x1_sndSeRegChk(unit, seId) != 0) {
+        bank = &x1_sndSeRegAdrGet(charaId)->bank[x1_sndConvRegNo(seId)];
     } else {
-        bank = &sndSeDat.bank[0];
+        bank = &x1_sndSeDat.bank[0];
     }
     if (bank->work.seType != 0) {
-        b = sndBankGet(unit, seId);
-        if (seId == SND_SE_ID_DAMAGE && dmgBankOffs[b] != 0) {
+        b = x1_sndBankGet(unit, seId);
+        if (seId == SND_SE_ID_DAMAGE && x1_dmgBankOffs[b] != 0) {
             printf(SND_SE_TRANS_SET_ERROR_FORMAT);
             return 0;
         }
@@ -741,11 +741,11 @@ int sndSeTrans(BattleUnit *unit, int seId) {
             printf(SND_SE_TRANS_SWD_TYPE_FORMAT, swd[0], swd);
             return 0;
         }
-        r1 = xglSoundSendSed(sed, b);
-        r2 = xglSoundSendSwd(bank->swd, b);
+        r1 = x1_xglSoundSendSed(sed, b);
+        r2 = x1_xglSoundSendSwd(bank->swd, b);
         printf(SND_SE_TRANS_RESULT_FORMAT, r1, r2);
         if (r1 < 0 || r2 < 0) {
-            SsdCheckSpuMemory(1);
+            x1_SsdCheckSpuMemory(1);
         }
         return 1;
     }
@@ -753,15 +753,15 @@ int sndSeTrans(BattleUnit *unit, int seId) {
     return 0;
 }
 
-extern void xglSoundEffectNormalID(int sound_id, int variant);
+extern void x1_xglSoundEffectNormalID(int sound_id, int variant);
 
 /* Plays a system sound identifier below SND_SYS_SE_COUNT on variant 0 and
  * reports whether the identifier was valid. */
-int sndSysSePlay(int soundId) {
+int x1_sndSysSePlay(int soundId) {
     if (soundId >= SND_SYS_SE_COUNT) {
         return 0;
     }
-    xglSoundEffectNormalID(soundId, 0);
+    x1_xglSoundEffectNormalID(soundId, 0);
     return 1;
 }
 
@@ -770,34 +770,34 @@ int sndSysSePlay(int soundId) {
  * plays once per bank: the first one marks the bank in dmgBankOffs and later
  * ones on that bank are dropped. Only the other sounds advance ctrlId.
  */
-int sndSePlay(BattleUnit *unit, int id, int no) {
+int x1_sndSePlay(BattleUnit *unit, int id, int no) {
     int bank;
 
     if (id == 0) {
         return 0;
     }
-    bank = sndBankGet(unit, id);
+    bank = x1_sndBankGet(unit, id);
     if (id == SND_SE_ID_DAMAGE) {
-        if (dmgBankOffs[bank] != 0) {
+        if (x1_dmgBankOffs[bank] != 0) {
             return 0;
         }
-        dmgBankOffs[bank] = 1;
+        x1_dmgBankOffs[bank] = 1;
     }
-    xglSoundEffectNormalID((bank << 16) | no, ctrlId);
-    printf(SND_SE_PLAY_FORMAT, bank, id, no, ctrlId);
+    x1_xglSoundEffectNormalID((bank << 16) | no, x1_ctrlId);
+    printf(SND_SE_PLAY_FORMAT, bank, id, no, x1_ctrlId);
     if (id != SND_SE_ID_DAMAGE) {
-        ctrlId++;
+        x1_ctrlId++;
     }
     return 1;
 }
 
-extern void xglSoundEffectStopID(int sound_id, int flags);
+extern void x1_xglSoundEffectStopID(int sound_id, int flags);
 
-int sndSeStop(int unused, int pack) {
+int x1_sndSeStop(int unused, int pack) {
     int stopped = 0;
 
     if (pack != 0) {
-        xglSoundEffectStopID(sndBankGet() << 0x10, 0);
+        x1_xglSoundEffectStopID(x1_sndBankGet() << 0x10, 0);
         printf(SND_SE_STOP_FORMAT, pack);
         stopped = 1;
     }
@@ -808,7 +808,7 @@ int sndSeStop(int unused, int pack) {
  * Searches the sentinel-terminated conversion pair table for id and returns its
  * mapped register number, or -1.
  */
-int sndConvRegNo(int id) {
+int x1_sndConvRegNo(int id) {
     SndConvRegTable table;
     int i;
 
@@ -828,14 +828,14 @@ int sndConvRegNo(int id) {
  * The damage sound (id 2) takes one of banks 4..6: the one dmgBankOffs holds for
  * its charaId, else the first free one (claimed here), else bank 4.
  */
-int sndBankGet(BattleUnit *unit, int id) {
+int x1_sndBankGet(BattleUnit *unit, int id) {
     int bank;
     int i;
 
     if (id >= 5 && id < 23 && !(unit->work->flags & ACTOR_FLAG_ENEMY) &&
-        !(calcUPGet(unit)->flags & SND_SE_UNIT_FLAG_AGWS) &&
-        (calcUPGet(unit)->charaId < CALC_SPECIAL_MODEL_CHARACTER_ID_BEGIN ||
-         calcUPGet(unit)->charaId >= CALC_SPECIAL_MODEL_CHARACTER_ID_END)) {
+        !(x1_calcUPGet(unit)->flags & SND_SE_UNIT_FLAG_AGWS) &&
+        (x1_calcUPGet(unit)->charaId < CALC_SPECIAL_MODEL_CHARACTER_ID_BEGIN ||
+         x1_calcUPGet(unit)->charaId >= CALC_SPECIAL_MODEL_CHARACTER_ID_END)) {
         bank = 2;
     } else if (id >= 26 || id == 24 || id == 25 || (id >= 3 && id < 8 && (unit->work->flags & ACTOR_FLAG_ENEMY))) {
         bank = 2;
@@ -844,16 +844,16 @@ int sndBankGet(BattleUnit *unit, int id) {
     } else if (id == SND_SE_ID_DAMAGE) {
         bank = SND_DMG_BANK_FIRST;
         for (i = 0; i < SND_DMG_BANK_COUNT; i++) {
-            if (dmgBankOffs[i] == calcUPGet(unit)->charaId) {
+            if (x1_dmgBankOffs[i] == x1_calcUPGet(unit)->charaId) {
                 bank += i;
                 break;
             }
         }
         if (i >= SND_DMG_BANK_COUNT) {
             for (i = 0; i < SND_DMG_BANK_COUNT; i++) {
-                if (dmgBankOffs[i] == 0) {
+                if (x1_dmgBankOffs[i] == 0) {
                     bank += i;
-                    dmgBankOffs[i] = calcUPGet(unit)->charaId;
+                    x1_dmgBankOffs[i] = x1_calcUPGet(unit)->charaId;
                     break;
                 }
             }
@@ -868,9 +868,9 @@ typedef struct {
     unsigned char unmodeled_00[0x10]; /* +0x00 */
     short spid;                       /* +0x10 */
 } ItmData;
-extern ItmData *dataItmGet(int itmId);
-extern int dataSpecBaseGet(int charaId);
-extern int dataBakpBaseGet(int charaId);
+extern ItmData *x1_dataItmGet(int itmId);
+extern int x1_dataSpecBaseGet(int charaId);
+extern int x1_dataBakpBaseGet(int charaId);
 #define SND_SPID_NORMAL 3
 #define SND_SPID_SPECIAL 9
 #define SND_SPID_BREAK 17
@@ -888,26 +888,26 @@ extern int dataBakpBaseGet(int charaId);
  * recorded index (modes 2 and 3) and a fixed one for mode 9; every other mode
  * has none.
  */
-int sndConvSpid(BattleUnit *unit, int mode, int tecId, int itmId) {
+int x1_sndConvSpid(BattleUnit *unit, int mode, int tecId, int itmId) {
     short charaId;
     int spid = 0;
     int category;
 
-    charaId = calcUPGet(unit)->charaId;
+    charaId = x1_calcUPGet(unit)->charaId;
     switch (mode) {
     case SND_SPID_MODE_TECHNIQUE:
-        category = dataTecGet(tecId)->category;
+        category = x1_dataTecGet(tecId)->category;
         switch (category) {
-        case 6: spid = (tecId - dataBakpBaseGet(charaId)) + SND_SPID_BREAK; break;
-        case 2: spid = (tecId - dataSpecBaseGet(charaId)) + SND_SPID_SPECIAL; break;
+        case 6: spid = (tecId - x1_dataBakpBaseGet(charaId)) + SND_SPID_BREAK; break;
+        case 2: spid = (tecId - x1_dataSpecBaseGet(charaId)) + SND_SPID_SPECIAL; break;
         case 4:
         case 5: spid = itmId + SND_SPID_NORMAL; break;
-        default: spid = dataNormIdxGet(unit, tecId) + SND_SPID_NORMAL; break;
+        default: spid = x1_dataNormIdxGet(unit, tecId) + SND_SPID_NORMAL; break;
         }
         break;
     case SND_SPID_MODE_FIXED: spid = 2; break;
-    case SND_SPID_MODE_TECH_EVENT: spid = dataTecGet(tecId)->spid + SND_SPID_EVENT; break;
-    case SND_SPID_MODE_ITEM_EVENT: spid = dataItmGet(itmId)->spid + SND_SPID_EVENT; break;
+    case SND_SPID_MODE_TECH_EVENT: spid = x1_dataTecGet(tecId)->spid + SND_SPID_EVENT; break;
+    case SND_SPID_MODE_ITEM_EVENT: spid = x1_dataItmGet(itmId)->spid + SND_SPID_EVENT; break;
     }
     return spid;
 }
@@ -916,14 +916,14 @@ int sndConvSpid(BattleUnit *unit, int mode, int tecId, int itmId) {
  * Returns SND_SE_REACT_HEAVY (0x21) for mode 1 on a non-enemy unit outside the
  * boss charaId range (0xBB..0xC2) when its normal index is 3 or 5; otherwise 1.
  */
-int sndConvSe(BattleUnit *unit, int mode, int seType) {
+int x1_sndConvSe(BattleUnit *unit, int mode, int seType) {
     int idx;
     int result = 1;
 
-    if (mode == 1 && !(unit->work->flags & ACTOR_FLAG_ENEMY) && !(calcUPGet(unit)->flags & SND_SE_UNIT_FLAG_AGWS) &&
-        (calcUPGet(unit)->charaId < CALC_SPECIAL_MODEL_CHARACTER_ID_BEGIN ||
-         calcUPGet(unit)->charaId >= CALC_SPECIAL_MODEL_CHARACTER_ID_END)) {
-        idx = dataNormIdxGet(unit, seType);
+    if (mode == 1 && !(unit->work->flags & ACTOR_FLAG_ENEMY) && !(x1_calcUPGet(unit)->flags & SND_SE_UNIT_FLAG_AGWS) &&
+        (x1_calcUPGet(unit)->charaId < CALC_SPECIAL_MODEL_CHARACTER_ID_BEGIN ||
+         x1_calcUPGet(unit)->charaId >= CALC_SPECIAL_MODEL_CHARACTER_ID_END)) {
+        idx = x1_dataNormIdxGet(unit, seType);
         if (idx != -1) {
             if (idx == 3 || idx == 5) {
                 result = SND_SE_REACT_HEAVY;
@@ -935,12 +935,12 @@ int sndConvSe(BattleUnit *unit, int mode, int seType) {
 
 /* Returns hit sound 0x22 for normal indices three or five under mode one;
  * otherwise returns two. */
-int sndConvHitSe(BattleUnit *unit, int mode, int seType) {
+int x1_sndConvHitSe(BattleUnit *unit, int mode, int seType) {
     int idx;
     int result = 2;
 
     if (mode == 1) {
-        idx = dataNormIdxGet(unit, seType);
+        idx = x1_dataNormIdxGet(unit, seType);
         if (idx != -1) {
             if (idx == 3 || idx == 5) {
                 result = SND_SE_HIT_HEAVY;
@@ -950,28 +950,28 @@ int sndConvHitSe(BattleUnit *unit, int mode, int seType) {
     return result;
 }
 
-extern void *objEntryPure();
-void sndSeTransPlayObj(SndSePlayTask *task);
+extern void *x1_objEntryPure();
+void x1_sndSeTransPlayObj(SndSePlayTask *task);
 
 /* Sends the bank for seId and, if that succeeds, queues a task that plays it
  * with pan once the SPU DMA has completed. */
-void sndSeTransPlay(BattleUnit *unit, int seId, int pan) {
+void x1_sndSeTransPlay(BattleUnit *unit, int seId, int pan) {
     SndSePlayTask *task;
 
-    if (sndSeTrans(unit, seId) != 0) {
-        task = objEntryPure(sndSeTransPlayObj);
+    if (x1_sndSeTrans(unit, seId) != 0) {
+        task = x1_objEntryPure(x1_sndSeTransPlayObj);
         task->unit = unit;
         task->seId = seId;
         task->pan = pan;
     }
 }
 
-void sndSeTransPlayObj(SndSePlayTask *task) {
-    if (SsdSpuDmaCompleted(0) != 0) {
+void x1_sndSeTransPlayObj(SndSePlayTask *task) {
+    if (x1_SsdSpuDmaCompleted(0) != 0) {
         return;
     }
-    sndSePlay(task->unit, task->seId, task->pan);
-    objRemovePure(&task->base);
+    x1_sndSePlay(task->unit, task->seId, task->pan);
+    x1_objRemovePure(&task->base);
 }
 
 /*
@@ -980,7 +980,7 @@ void sndSeTransPlayObj(SndSePlayTask *task) {
  * right behind the previous one and its size rounded up to a 2048-byte CD
  * sector. Returns whether the set exists.
  */
-int dataSndMuLoad(int mode) {
+int x1_dataSndMuLoad(int mode) {
     SndMuData *mu;
     int smdFileSize;
     int altFileSize;
@@ -992,13 +992,13 @@ int dataSndMuLoad(int mode) {
     if (mode >= SND_MU_SET_COUNT) {
         return 0;
     }
-    mu = &sndMuDat;
+    mu = &x1_sndMuDat;
 
     strcpy(fileName, sndMuNameBase);
     strcat(fileName, muName[mode]);
     strcat(fileName, sndMuNameExt1);
-    dataFileLoadNB(fileName, mu->smdNormal);
-    smdFileSize = xglCdGetFileSize(fileName);
+    x1_dataFileLoadNB(fileName, mu->smdNormal);
+    smdFileSize = x1_xglCdGetFileSize(fileName);
     smdSectorSize = smdFileSize + SND_SECTOR_ROUND_BIAS;
     if (smdSectorSize < 0) {
         smdSectorSize = smdFileSize + SND_SECTOR_ROUND_NEG_BIAS;
@@ -1013,8 +1013,8 @@ int dataSndMuLoad(int mode) {
         strcpy(fileName, sndMuNameBase);
         strcat(fileName, mu2Name[mode]);
         strcat(fileName, sndMuNameExt1);
-        dataFileLoadNB(fileName, mu->smdAlt);
-        altFileSize = xglCdGetFileSize(fileName);
+        x1_dataFileLoadNB(fileName, mu->smdAlt);
+        altFileSize = x1_xglCdGetFileSize(fileName);
         altSectorSize = altFileSize + SND_SECTOR_ROUND_BIAS;
         if (altSectorSize < 0) {
             altSectorSize = altFileSize + SND_SECTOR_ROUND_NEG_BIAS;
@@ -1031,8 +1031,8 @@ int dataSndMuLoad(int mode) {
     strcpy(fileName, sndMuNameBase);
     strcat(fileName, muName[mode]);
     strcat(fileName, sndMuNameExt2);
-    dataFileLoadNB(fileName, mu->swd);
-    swdFileSize = xglCdGetFileSize(fileName);
+    x1_dataFileLoadNB(fileName, mu->swd);
+    swdFileSize = x1_xglCdGetFileSize(fileName);
     mu->mode = mode;
     swdSectorSize = swdFileSize + SND_SECTOR_ROUND_BIAS;
     if (swdSectorSize < 0) {
@@ -1047,308 +1047,305 @@ int dataSndMuLoad(int mode) {
 /* These initialized data objects occupy .data in the overlay even though
  * their original file bytes are all zero. Their types and extents follow the
  * existing field accesses and exact original symbol sizes. */
-SndSeRegDat sndSeRegDat[SND_SE_REG_COUNT] = {0};
-SndSeRegDat sndSeDat = {0};
-SndMuData sndMuDat = {0};
-int ctrlId = 0;
-int dmgBankOffs[SND_DMG_BANK_COUNT] = {0};
-int dmgBankStat[SND_DMG_BANK_COUNT] = {0};
+SndSeRegDat x1_sndSeRegDat[SND_SE_REG_COUNT] = {0};
+SndSeRegDat x1_sndSeDat = {0};
+SndMuData x1_sndMuDat = {0};
+int x1_ctrlId = 0;
+int x1_dmgBankOffs[SND_DMG_BANK_COUNT] = {0};
+int x1_dmgBankStat[SND_DMG_BANK_COUNT] = {0};
 
 /* Sends the normal sequence and wave table for mode 0, else the alternate
  * sequence. Returns 1. */
-int sndMuTrans(int mode) {
+int x1_sndMuTrans(int mode) {
     if (mode == 0) {
-        xglSoundSendSmd(sndMuDat.smdNormal);
-        xglSoundSendSwd(sndMuDat.swd, -1);
+        x1_xglSoundSendSmd(x1_sndMuDat.smdNormal);
+        x1_xglSoundSendSwd(x1_sndMuDat.swd, -1);
     } else {
-        xglSoundSendSmd(sndMuDat.smdAlt);
+        x1_xglSoundSendSmd(x1_sndMuDat.smdAlt);
     }
     return 1;
 }
 
-int sndMuPlay(void) {
-    xglSoundSequenceNormal(SND_MU_VOLUME_MAX);
+int x1_sndMuPlay(void) {
+    x1_xglSoundSequenceNormal(SND_MU_VOLUME_MAX);
     return 1;
 }
 
-int sndMuStop(void) {
-    xglSoundSequenceFadeOut(SND_MU_FADE_TIME);
+int x1_sndMuStop(void) {
+    x1_xglSoundSequenceFadeOut(SND_MU_FADE_TIME);
     return 1;
 }
 
-void sndMuFadeIn(void) {
-    xglSoundSequenceNormal3(0, SND_MU_VOLUME_MAX, SND_MU_FADE_TIME);
+void x1_sndMuFadeIn(void) {
+    x1_xglSoundSequenceNormal3(0, SND_MU_VOLUME_MAX, SND_MU_FADE_TIME);
 }
 
-void sndMuTransPlayObj(ObjectTask *task);
+void x1_sndMuTransPlayObj(ObjectTask *task);
 
 /* Sends music set mode and queues sndMuPlay once the SPU DMA has completed. */
-void sndMuTransPlay(int mode) {
-    if (sndMuTrans(mode) != 0) {
+void x1_sndMuTransPlay(int mode) {
+    if (x1_sndMuTrans(mode) != 0) {
         printf(SND_MU_PLAY_FORMAT, mode);
-        objEntryPure(sndMuTransPlayObj);
+        x1_objEntryPure(x1_sndMuTransPlayObj);
     }
 }
 
-void sndMuTransPlayObj(ObjectTask *task) {
-    if (SsdSpuDmaCompleted(0) != 0) {
+void x1_sndMuTransPlayObj(ObjectTask *task) {
+    if (x1_SsdSpuDmaCompleted(0) != 0) {
         return;
     }
-    sndMuPlay();
-    objRemovePure(task);
+    x1_sndMuPlay();
+    x1_objRemovePure(task);
 }
 
-extern const char sndCSText[8];
-extern const char sndKMText[8];
-extern const char sndSOText[8];
-extern const char sndZ8Text[8];
-extern const char sndMOText[8];
-extern const char sndJRText[8];
-extern const char sndBGText[8];
-extern const char sndVX01Text[8];
-extern const char sndVX02Text[8];
-extern const char sndVX03Text[8];
-extern const char sndVX04Text[8];
-extern const char sndVX06Text[8];
-extern const char sndAG02Text[8];
-extern const char sndAG04Text[8];
-extern const char sndAG05Text[8];
-extern const char sndGUNO001Text[8];
-extern const char sndGUNO002Text[8];
-extern const char sndGUNO003Text[8];
-extern const char sndGUNO004Text[8];
-extern const char sndGUNO005Text[8];
-extern const char sndGUNO006Text[8];
-extern const char sndGUNO007Text[8];
-extern const char sndGUNO008Text[8];
-extern const char sndGUNO009Text[8];
-extern const char sndGUNO010Text[8];
-extern const char sndGUNO011Text[8];
-extern const char sndGUNO012Text[8];
-extern const char sndGUNO013Text[8];
-extern const char sndGUNO014Text[8];
-extern const char sndGUNO015Text[8];
-extern const char sndGUNO016Text[8];
-extern const char sndGUNO017Text[8];
-extern const char sndGUNO018Text[8];
-extern const char sndGUNO019Text[8];
-extern const char sndGUNO020Text[8];
-extern const char sndGUNO021Text[8];
-extern const char sndGUNO022Text[8];
-extern const char sndGUNO023Text[8];
-extern const char sndGUNO024Text[8];
-extern const char sndGUNO025Text[8];
-extern const char sndGUNO101Text[8];
-extern const char sndGUNO102Text[8];
-extern const char sndGUNO103Text[8];
-extern const char sndGUNO114Text[8];
-extern const char sndFEMA001Text[8];
-extern const char sndFEMA002Text[8];
-extern const char sndFEMA005Text[8];
-extern const char sndFERE001Text[8];
-extern const char sndFERE002Text[8];
-extern const char sndFERO001Text[8];
-extern const char sndFESO001Text[8];
-extern const char sndFESO002Text[8];
-extern const char sndFESO003Text[8];
-extern const char sndFESO004Text[8];
-extern const char sndUTMA001Text[8];
-extern const char sndUTMA002Text[8];
-extern const char sndUTMA003Text[8];
-extern const char sndUTMA004Text[8];
-extern const char sndUTMA005Text[8];
-extern const char sndUTMA006Text[8];
-extern const char sndUTMA007Text[8];
-extern const char sndUTMA008Text[8];
-extern const char sndUTMA009Text[8];
-extern const char sndUTMA011Text[8];
-extern const char sndUTMA012Text[8];
-extern const char sndUTMA013Text[8];
-extern const char sndUTRE002Text[8];
-extern const char sndUTRE003Text[8];
-extern const char sndUTRE004Text[8];
-extern const char sndUTRE005Text[8];
-extern const char sndUTRO001Text[8];
-extern const char sndUTRO002Text[8];
-extern const char sndUTRO003Text[8];
-extern const char sndUTRO004Text[8];
-extern const char sndUTRO005Text[8];
-extern const char sndUTRO006Text[8];
-extern const char sndUTRO007Text[8];
-extern const char sndUTSO001Text[8];
-extern const char sndUTSO002Text[8];
-extern const char sndUTSO003Text[8];
-extern const char sndUTSO004Text[8];
-extern const char sndUTSO005Text[8];
-extern const char sndUTSO006Text[8];
-extern const char sndUTSO007Text[8];
-extern const char sndMONS001Text[8];
-extern const char sndMONS002Text[8];
-extern const char sndMONS003Text[8];
-extern const char sndMONS004Text[8];
-extern const char sndMONS005Text[8];
-extern const char sndMONS006Text[8];
-extern const char sndMONS007Text[8];
-extern const char sndBOSS001Text[8];
-extern const char sndBOSS002Text[8];
-extern const char sndBOSS003Text[8];
-extern const char sndBOSS004Text[8];
-extern const char sndBOSS005Text[8];
-extern const char sndBOSS007Text[8];
-extern const char sndBOSS009Text[8];
-extern const char sndBOSS010Text[8];
-extern const char sndBOSS011Text[8];
-extern const char sndBOSS012Text[8];
-extern const char sndBOSS013Text[8];
-extern const char sndBOSS014Text[8];
-extern const char sndBOSS016Text[8];
-extern const char sndBOSS017Text[8];
-extern const char sndBOSS018Text[8];
-extern const char sndBOSS019Text[8];
-extern const char sndBOSS020Text[8];
-extern const char sndBOSS021Text[8];
-extern const char sndBOSS024Text[8];
-extern const char sndBOSS025Text[8];
-extern const char sndBOSS026Text[8];
-extern const char sndBOSS029Text[8];
-extern const char sndBOSS030Text[8];
-extern const char sndBOSS033Text[8];
-extern const char sndBOSS103Text[8];
-extern const char sndBOSS104Text[8];
-extern const char sndWP2Text[8];
-extern const char sndDMText[8];
-extern const char sndSP7Text[8];
-extern const char sndSP4Text[8];
-extern const char sndJpText[8];
-extern const char sndAT1Text[8];
-extern const char sndCVText[8];
-extern const char sndWP3Text[8];
-extern const char sndWP4Text[8];
-extern const char sndWP1Text[8];
-extern const char sndSP6Text[8];
-extern const char sndSP8Text[8];
-extern const char sndSP3Text[8];
-extern const char sndAT2Text[8];
-extern const char sndSP2Text[8];
-extern const char sndMVText[8];
-extern const char sndWP5Text[8];
-extern const char sndWP6Text[8];
-extern const char sndSP5Text[8];
-extern const char sndAT56Text[8];
-extern const char sndAT34Text[8];
-extern const char sndSP1Text[8];
-extern const char sndDText[8];
-extern const char sndMText[8];
-extern const char sndCsBstText[];
-extern const char sndKmBstText[];
-extern const char sndSoBstText[];
-extern const char sndZ8BstText[];
-extern const char sndMoBstText[];
-extern const char sndJrBstText[];
-extern const char sndCsBedText[];
-extern const char sndKmBedText[];
-extern const char sndSoBedText[];
-extern const char sndZ8BedText[];
-extern const char sndMoBedText[];
-extern const char sndJrBedText[];
+extern const char x1_sndCSText[8];
+extern const char x1_sndKMText[8];
+extern const char x1_sndSOText[8];
+extern const char x1_sndZ8Text[8];
+extern const char x1_sndMOText[8];
+extern const char x1_sndJRText[8];
+extern const char x1_sndBGText[8];
+extern const char x1_sndVX01Text[8];
+extern const char x1_sndVX02Text[8];
+extern const char x1_sndVX03Text[8];
+extern const char x1_sndVX04Text[8];
+extern const char x1_sndVX06Text[8];
+extern const char x1_sndAG02Text[8];
+extern const char x1_sndAG04Text[8];
+extern const char x1_sndAG05Text[8];
+extern const char x1_sndGUNO001Text[8];
+extern const char x1_sndGUNO002Text[8];
+extern const char x1_sndGUNO003Text[8];
+extern const char x1_sndGUNO004Text[8];
+extern const char x1_sndGUNO005Text[8];
+extern const char x1_sndGUNO006Text[8];
+extern const char x1_sndGUNO007Text[8];
+extern const char x1_sndGUNO008Text[8];
+extern const char x1_sndGUNO009Text[8];
+extern const char x1_sndGUNO010Text[8];
+extern const char x1_sndGUNO011Text[8];
+extern const char x1_sndGUNO012Text[8];
+extern const char x1_sndGUNO013Text[8];
+extern const char x1_sndGUNO014Text[8];
+extern const char x1_sndGUNO015Text[8];
+extern const char x1_sndGUNO016Text[8];
+extern const char x1_sndGUNO017Text[8];
+extern const char x1_sndGUNO018Text[8];
+extern const char x1_sndGUNO019Text[8];
+extern const char x1_sndGUNO020Text[8];
+extern const char x1_sndGUNO021Text[8];
+extern const char x1_sndGUNO022Text[8];
+extern const char x1_sndGUNO023Text[8];
+extern const char x1_sndGUNO024Text[8];
+extern const char x1_sndGUNO025Text[8];
+extern const char x1_sndGUNO101Text[8];
+extern const char x1_sndGUNO102Text[8];
+extern const char x1_sndGUNO103Text[8];
+extern const char x1_sndGUNO114Text[8];
+extern const char x1_sndFEMA001Text[8];
+extern const char x1_sndFEMA002Text[8];
+extern const char x1_sndFEMA005Text[8];
+extern const char x1_sndFERE001Text[8];
+extern const char x1_sndFERE002Text[8];
+extern const char x1_sndFERO001Text[8];
+extern const char x1_sndFESO001Text[8];
+extern const char x1_sndFESO002Text[8];
+extern const char x1_sndFESO003Text[8];
+extern const char x1_sndFESO004Text[8];
+extern const char x1_sndUTMA001Text[8];
+extern const char x1_sndUTMA002Text[8];
+extern const char x1_sndUTMA003Text[8];
+extern const char x1_sndUTMA004Text[8];
+extern const char x1_sndUTMA005Text[8];
+extern const char x1_sndUTMA006Text[8];
+extern const char x1_sndUTMA007Text[8];
+extern const char x1_sndUTMA008Text[8];
+extern const char x1_sndUTMA009Text[8];
+extern const char x1_sndUTMA011Text[8];
+extern const char x1_sndUTMA012Text[8];
+extern const char x1_sndUTMA013Text[8];
+extern const char x1_sndUTRE002Text[8];
+extern const char x1_sndUTRE003Text[8];
+extern const char x1_sndUTRE004Text[8];
+extern const char x1_sndUTRE005Text[8];
+extern const char x1_sndUTRO001Text[8];
+extern const char x1_sndUTRO002Text[8];
+extern const char x1_sndUTRO003Text[8];
+extern const char x1_sndUTRO004Text[8];
+extern const char x1_sndUTRO005Text[8];
+extern const char x1_sndUTRO006Text[8];
+extern const char x1_sndUTRO007Text[8];
+extern const char x1_sndUTSO001Text[8];
+extern const char x1_sndUTSO002Text[8];
+extern const char x1_sndUTSO003Text[8];
+extern const char x1_sndUTSO004Text[8];
+extern const char x1_sndUTSO005Text[8];
+extern const char x1_sndUTSO006Text[8];
+extern const char x1_sndUTSO007Text[8];
+extern const char x1_sndMONS001Text[8];
+extern const char x1_sndMONS002Text[8];
+extern const char x1_sndMONS003Text[8];
+extern const char x1_sndMONS004Text[8];
+extern const char x1_sndMONS005Text[8];
+extern const char x1_sndMONS006Text[8];
+extern const char x1_sndMONS007Text[8];
+extern const char x1_sndBOSS001Text[8];
+extern const char x1_sndBOSS002Text[8];
+extern const char x1_sndBOSS003Text[8];
+extern const char x1_sndBOSS004Text[8];
+extern const char x1_sndBOSS005Text[8];
+extern const char x1_sndBOSS007Text[8];
+extern const char x1_sndBOSS009Text[8];
+extern const char x1_sndBOSS010Text[8];
+extern const char x1_sndBOSS011Text[8];
+extern const char x1_sndBOSS012Text[8];
+extern const char x1_sndBOSS013Text[8];
+extern const char x1_sndBOSS014Text[8];
+extern const char x1_sndBOSS016Text[8];
+extern const char x1_sndBOSS017Text[8];
+extern const char x1_sndBOSS018Text[8];
+extern const char x1_sndBOSS019Text[8];
+extern const char x1_sndBOSS020Text[8];
+extern const char x1_sndBOSS021Text[8];
+extern const char x1_sndBOSS024Text[8];
+extern const char x1_sndBOSS025Text[8];
+extern const char x1_sndBOSS026Text[8];
+extern const char x1_sndBOSS029Text[8];
+extern const char x1_sndBOSS030Text[8];
+extern const char x1_sndBOSS033Text[8];
+extern const char x1_sndBOSS103Text[8];
+extern const char x1_sndBOSS104Text[8];
+extern const char x1_sndWP2Text[8];
+extern const char x1_sndDMText[8];
+extern const char x1_sndSP7Text[8];
+extern const char x1_sndSP4Text[8];
+extern const char x1_sndJpText[8];
+extern const char x1_sndAT1Text[8];
+extern const char x1_sndCVText[8];
+extern const char x1_sndWP3Text[8];
+extern const char x1_sndWP4Text[8];
+extern const char x1_sndWP1Text[8];
+extern const char x1_sndSP6Text[8];
+extern const char x1_sndSP8Text[8];
+extern const char x1_sndSP3Text[8];
+extern const char x1_sndAT2Text[8];
+extern const char x1_sndSP2Text[8];
+extern const char x1_sndMVText[8];
+extern const char x1_sndWP5Text[8];
+extern const char x1_sndWP6Text[8];
+extern const char x1_sndSP5Text[8];
+extern const char x1_sndAT56Text[8];
+extern const char x1_sndAT34Text[8];
+extern const char x1_sndSP1Text[8];
+extern const char x1_sndDText[8];
+extern const char x1_sndMText[8];
+extern const char x1_sndCsBstText[];
+extern const char x1_sndKmBstText[];
+extern const char x1_sndSoBstText[];
+extern const char x1_sndZ8BstText[];
+extern const char x1_sndMoBstText[];
+extern const char x1_sndJrBstText[];
+extern const char x1_sndCsBedText[];
+extern const char x1_sndKmBedText[];
+extern const char x1_sndSoBedText[];
+extern const char x1_sndZ8BedText[];
+extern const char x1_sndMoBedText[];
+extern const char x1_sndJrBedText[];
 
-char *sndUnitSeBaseName[1] = {0};
+char *x1_sndUnitSeBaseName[1] = {0};
 
-static const char *plChaBaseSeName[16] = {sndCSText, sndKMText, sndSOText, 0, sndZ8Text, sndMOText, sndJRText, 0,
-                                          0,         sndBGText, 0,         0, 0,         0,         0,         0};
+static const char *plChaBaseSeName[16] = {x1_sndCSText, x1_sndKMText, x1_sndSOText, 0, x1_sndZ8Text, x1_sndMOText, x1_sndJRText, 0,
+                                          0,         x1_sndBGText, 0,         0, 0,         0,         0,         0};
 
 static const char *plAgwsBaseSeName[16] = {
-    sndVX01Text, sndVX02Text, sndVX03Text, sndVX04Text, 0, sndVX06Text, 0, sndAG02Text,
-    0,           sndAG04Text, sndAG05Text, 0,           0, 0,           0, 0};
+    x1_sndVX01Text, x1_sndVX02Text, x1_sndVX03Text, x1_sndVX04Text, 0, x1_sndVX06Text, 0, x1_sndAG02Text,
+    0,           x1_sndAG04Text, x1_sndAG05Text, 0,           0, 0,           0, 0};
 
 static const char *enemyBaseSeName[161] = {0,
-                                           sndGUNO001Text,
-                                           sndGUNO002Text,
-                                           sndGUNO003Text,
-                                           sndGUNO004Text,
-                                           sndGUNO005Text,
-                                           sndGUNO006Text,
-                                           sndGUNO007Text,
-                                           sndGUNO008Text,
-                                           sndGUNO009Text,
-                                           sndGUNO010Text,
-                                           sndGUNO011Text,
-                                           sndGUNO012Text,
-                                           sndGUNO013Text,
-                                           sndGUNO014Text,
-                                           sndGUNO015Text,
-                                           sndGUNO016Text,
-                                           sndGUNO017Text,
-                                           sndGUNO018Text,
-                                           sndGUNO019Text,
-                                           sndGUNO020Text,
-                                           sndGUNO021Text,
-                                           sndGUNO022Text,
-                                           sndGUNO023Text,
-                                           sndGUNO024Text,
-                                           sndGUNO025Text,
-                                           sndGUNO101Text,
-                                           sndGUNO102Text,
-                                           sndGUNO103Text,
-                                           sndGUNO114Text,
-                                           sndFEMA001Text,
-                                           sndFEMA002Text,
+                                           x1_sndGUNO001Text,
+                                           x1_sndGUNO002Text,
+                                           x1_sndGUNO003Text,
+                                           x1_sndGUNO004Text,
+                                           x1_sndGUNO005Text,
+                                           x1_sndGUNO006Text,
+                                           x1_sndGUNO007Text,
+                                           x1_sndGUNO008Text,
+                                           x1_sndGUNO009Text,
+                                           x1_sndGUNO010Text,
+                                           x1_sndGUNO011Text,
+                                           x1_sndGUNO012Text,
+                                           x1_sndGUNO013Text,
+                                           x1_sndGUNO014Text,
+                                           x1_sndGUNO015Text,
+                                           x1_sndGUNO016Text,
+                                           x1_sndGUNO017Text,
+                                           x1_sndGUNO018Text,
+                                           x1_sndGUNO019Text,
+                                           x1_sndGUNO020Text,
+                                           x1_sndGUNO021Text,
+                                           x1_sndGUNO022Text,
+                                           x1_sndGUNO023Text,
+                                           x1_sndGUNO024Text,
+                                           x1_sndGUNO025Text,
+                                           x1_sndGUNO101Text,
+                                           x1_sndGUNO102Text,
+                                           x1_sndGUNO103Text,
+                                           x1_sndGUNO114Text,
+                                           x1_sndFEMA001Text,
+                                           x1_sndFEMA002Text,
                                            0,
                                            0,
-                                           sndFEMA005Text,
+                                           x1_sndFEMA005Text,
                                            0,
-                                           sndFERE001Text,
-                                           sndFERE002Text,
+                                           x1_sndFERE001Text,
+                                           x1_sndFERE002Text,
                                            0,
-                                           sndFERO001Text,
-                                           sndFESO001Text,
-                                           sndFESO002Text,
-                                           sndFESO003Text,
-                                           sndFESO004Text,
-                                           sndUTMA001Text,
-                                           sndUTMA002Text,
-                                           sndUTMA003Text,
-                                           sndUTMA004Text,
-                                           sndUTMA005Text,
-                                           sndUTMA006Text,
-                                           sndUTMA007Text,
-                                           sndUTMA008Text,
-                                           sndUTMA009Text,
+                                           x1_sndFERO001Text,
+                                           x1_sndFESO001Text,
+                                           x1_sndFESO002Text,
+                                           x1_sndFESO003Text,
+                                           x1_sndFESO004Text,
+                                           x1_sndUTMA001Text,
+                                           x1_sndUTMA002Text,
+                                           x1_sndUTMA003Text,
+                                           x1_sndUTMA004Text,
+                                           x1_sndUTMA005Text,
+                                           x1_sndUTMA006Text,
+                                           x1_sndUTMA007Text,
+                                           x1_sndUTMA008Text,
+                                           x1_sndUTMA009Text,
                                            0,
-                                           sndUTMA011Text,
-                                           sndUTMA012Text,
-                                           sndUTMA013Text,
-                                           0,
-                                           0,
-                                           sndUTRE002Text,
-                                           sndUTRE003Text,
-                                           sndUTRE004Text,
-                                           sndUTRE005Text,
-                                           0,
-                                           sndUTRO001Text,
-                                           sndUTRO002Text,
-                                           sndUTRO003Text,
-                                           sndUTRO004Text,
-                                           sndUTRO005Text,
-                                           sndUTRO006Text,
-                                           sndUTRO007Text,
-                                           sndUTSO001Text,
-                                           sndUTSO002Text,
-                                           sndUTSO003Text,
-                                           sndUTSO004Text,
-                                           sndUTSO005Text,
-                                           sndUTSO006Text,
-                                           sndUTSO007Text,
-                                           sndMONS001Text,
-                                           sndMONS002Text,
-                                           sndMONS003Text,
-                                           sndMONS004Text,
-                                           sndMONS005Text,
-                                           sndMONS006Text,
-                                           sndMONS007Text,
+                                           x1_sndUTMA011Text,
+                                           x1_sndUTMA012Text,
+                                           x1_sndUTMA013Text,
                                            0,
                                            0,
+                                           x1_sndUTRE002Text,
+                                           x1_sndUTRE003Text,
+                                           x1_sndUTRE004Text,
+                                           x1_sndUTRE005Text,
                                            0,
+                                           x1_sndUTRO001Text,
+                                           x1_sndUTRO002Text,
+                                           x1_sndUTRO003Text,
+                                           x1_sndUTRO004Text,
+                                           x1_sndUTRO005Text,
+                                           x1_sndUTRO006Text,
+                                           x1_sndUTRO007Text,
+                                           x1_sndUTSO001Text,
+                                           x1_sndUTSO002Text,
+                                           x1_sndUTSO003Text,
+                                           x1_sndUTSO004Text,
+                                           x1_sndUTSO005Text,
+                                           x1_sndUTSO006Text,
+                                           x1_sndUTSO007Text,
+                                           x1_sndMONS001Text,
+                                           x1_sndMONS002Text,
+                                           x1_sndMONS003Text,
+                                           x1_sndMONS004Text,
+                                           x1_sndMONS005Text,
+                                           x1_sndMONS006Text,
+                                           x1_sndMONS007Text,
                                            0,
                                            0,
                                            0,
@@ -1379,41 +1376,44 @@ static const char *enemyBaseSeName[161] = {0,
                                            0,
                                            0,
                                            0,
-                                           sndBOSS001Text,
-                                           sndBOSS002Text,
-                                           sndBOSS003Text,
-                                           sndBOSS004Text,
-                                           sndBOSS005Text,
-                                           0,
-                                           sndBOSS007Text,
-                                           0,
-                                           sndBOSS009Text,
-                                           sndBOSS010Text,
-                                           sndBOSS011Text,
-                                           sndBOSS012Text,
-                                           sndBOSS013Text,
-                                           sndBOSS014Text,
-                                           0,
-                                           sndBOSS016Text,
-                                           sndBOSS017Text,
-                                           sndBOSS018Text,
-                                           sndBOSS019Text,
-                                           sndBOSS020Text,
-                                           sndBOSS021Text,
                                            0,
                                            0,
-                                           sndBOSS024Text,
-                                           sndBOSS025Text,
-                                           sndBOSS026Text,
+                                           0,
+                                           x1_sndBOSS001Text,
+                                           x1_sndBOSS002Text,
+                                           x1_sndBOSS003Text,
+                                           x1_sndBOSS004Text,
+                                           x1_sndBOSS005Text,
+                                           0,
+                                           x1_sndBOSS007Text,
+                                           0,
+                                           x1_sndBOSS009Text,
+                                           x1_sndBOSS010Text,
+                                           x1_sndBOSS011Text,
+                                           x1_sndBOSS012Text,
+                                           x1_sndBOSS013Text,
+                                           x1_sndBOSS014Text,
+                                           0,
+                                           x1_sndBOSS016Text,
+                                           x1_sndBOSS017Text,
+                                           x1_sndBOSS018Text,
+                                           x1_sndBOSS019Text,
+                                           x1_sndBOSS020Text,
+                                           x1_sndBOSS021Text,
                                            0,
                                            0,
-                                           sndBOSS029Text,
-                                           sndBOSS030Text,
+                                           x1_sndBOSS024Text,
+                                           x1_sndBOSS025Text,
+                                           x1_sndBOSS026Text,
                                            0,
                                            0,
-                                           sndBOSS033Text,
-                                           sndBOSS103Text,
-                                           sndBOSS104Text,
+                                           x1_sndBOSS029Text,
+                                           x1_sndBOSS030Text,
+                                           0,
+                                           0,
+                                           x1_sndBOSS033Text,
+                                           x1_sndBOSS103Text,
+                                           x1_sndBOSS104Text,
                                            0,
                                            0,
                                            0,
@@ -1423,333 +1423,333 @@ static const char *enemyBaseSeName[161] = {0,
                                            0,
                                            0};
 
-static const char *plChaMidSeName[24] = {sndJpText,   sndMVText,   sndDMText,   sndAT1Text, sndAT2Text, sndAT34Text,
-                                         sndAT34Text, sndAT56Text, sndAT56Text, sndSP1Text, sndSP2Text, sndSP3Text,
-                                         sndSP4Text,  sndSP5Text,  sndSP6Text,  sndSP7Text, sndSP8Text, sndWP1Text,
-                                         sndWP2Text,  sndWP3Text,  sndWP4Text,  sndWP5Text, sndWP6Text, sndCVText};
+static const char *plChaMidSeName[24] = {x1_sndJpText,   x1_sndMVText,   x1_sndDMText,   x1_sndAT1Text, x1_sndAT2Text, x1_sndAT34Text,
+                                         x1_sndAT34Text, x1_sndAT56Text, x1_sndAT56Text, x1_sndSP1Text, x1_sndSP2Text, x1_sndSP3Text,
+                                         x1_sndSP4Text,  x1_sndSP5Text,  x1_sndSP6Text,  x1_sndSP7Text, x1_sndSP8Text, x1_sndWP1Text,
+                                         x1_sndWP2Text,  x1_sndWP3Text,  x1_sndWP4Text,  x1_sndWP5Text, x1_sndWP6Text, x1_sndCVText};
 
-static const char *plAgwsMidSeName[3] = {sndJpText, sndMText, sndDText};
+static const char *plAgwsMidSeName[3] = {x1_sndJpText, x1_sndMText, x1_sndDText};
 
-static const char *enemyMidSeName[3] = {sndJpText, sndMText, sndDText};
+static const char *enemyMidSeName[3] = {x1_sndJpText, x1_sndMText, x1_sndDText};
 
-static SndStEdData btst[7] = {{.unitId = 1, .name = sndCsBstText, .condition = {1, 1, 1, 1, 9, 0, 0, 0}},
-                              {.unitId = 2, .name = sndKmBstText, .condition = {1, 1, 3, 6, 9, 0, 0, 0}},
-                              {.unitId = 3, .name = sndSoBstText, .condition = {1, 1, 1, 2, 6, 10, 12, 9}},
-                              {.unitId = 5, .name = sndZ8BstText, .condition = {1, 1, 1, 11, 9, 0, 0, 0}},
-                              {.unitId = 6, .name = sndMoBstText, .condition = {1, 1, 1, 5, 11, 9, 0, 0}},
-                              {.unitId = 7, .name = sndJrBstText, .condition = {1, 1, 1, 12, 10, 9, 0, 0}},
+static SndStEdData btst[7] = {{.unitId = 1, .name = x1_sndCsBstText, .condition = {1, 1, 1, 1, 9, 0, 0, 0}},
+                              {.unitId = 2, .name = x1_sndKmBstText, .condition = {1, 1, 3, 6, 9, 0, 0, 0}},
+                              {.unitId = 3, .name = x1_sndSoBstText, .condition = {1, 1, 1, 2, 6, 10, 12, 9}},
+                              {.unitId = 5, .name = x1_sndZ8BstText, .condition = {1, 1, 1, 11, 9, 0, 0, 0}},
+                              {.unitId = 6, .name = x1_sndMoBstText, .condition = {1, 1, 1, 5, 11, 9, 0, 0}},
+                              {.unitId = 7, .name = x1_sndJrBstText, .condition = {1, 1, 1, 12, 10, 9, 0, 0}},
                               {.unitId = 0, .name = 0, .condition = {0, 0, 0, 0, 0, 0, 0, 0}}};
 
-static SndStEdData bted[7] = {{.unitId = 1, .name = sndCsBedText, .condition = {1, 1, 1, 7, 0, 0, 0, 0}},
-                              {.unitId = 2, .name = sndKmBedText, .condition = {1, 1, 3, 7, 8, 0, 0, 0}},
-                              {.unitId = 3, .name = sndSoBedText, .condition = {1, 1, 1, 7, 8, 0, 0, 0}},
-                              {.unitId = 5, .name = sndZ8BedText, .condition = {1, 1, 1, 7, 0, 0, 0, 0}},
-                              {.unitId = 6, .name = sndMoBedText, .condition = {1, 1, 1, 4, 7, 0, 0, 0}},
-                              {.unitId = 7, .name = sndJrBedText, .condition = {1, 1, 1, 7, 0, 0, 0, 0}},
+static SndStEdData bted[7] = {{.unitId = 1, .name = x1_sndCsBedText, .condition = {1, 1, 1, 7, 0, 0, 0, 0}},
+                              {.unitId = 2, .name = x1_sndKmBedText, .condition = {1, 1, 3, 7, 8, 0, 0, 0}},
+                              {.unitId = 3, .name = x1_sndSoBedText, .condition = {1, 1, 1, 7, 8, 0, 0, 0}},
+                              {.unitId = 5, .name = x1_sndZ8BedText, .condition = {1, 1, 1, 7, 0, 0, 0, 0}},
+                              {.unitId = 6, .name = x1_sndMoBedText, .condition = {1, 1, 1, 4, 7, 0, 0, 0}},
+                              {.unitId = 7, .name = x1_sndJrBedText, .condition = {1, 1, 1, 7, 0, 0, 0, 0}},
                               {.unitId = 0, .name = 0, .condition = {0, 0, 0, 0, 0, 0, 0, 0}}};
 
-const char sndBGText[8] = "BG";
+const char x1_sndBGText[8] = "BG";
 
-const char sndJRText[8] = "JR";
+const char x1_sndJRText[8] = "JR";
 
-const char sndMOText[8] = "MO";
+const char x1_sndMOText[8] = "MO";
 
-const char sndZ8Text[8] = "Z8";
+const char x1_sndZ8Text[8] = "Z8";
 
-const char sndSOText[8] = "SO";
+const char x1_sndSOText[8] = "SO";
 
-const char sndKMText[8] = "KM";
+const char x1_sndKMText[8] = "KM";
 
-const char sndCSText[8] = "CS";
+const char x1_sndCSText[8] = "CS";
 
-const char sndAG05Text[8] = "AG_05";
+const char x1_sndAG05Text[8] = "AG_05";
 
-const char sndAG04Text[8] = "AG_04";
+const char x1_sndAG04Text[8] = "AG_04";
 
-const char sndAG02Text[8] = "AG_02";
+const char x1_sndAG02Text[8] = "AG_02";
 
-const char sndVX06Text[8] = "VX_06";
+const char x1_sndVX06Text[8] = "VX_06";
 
-const char sndVX04Text[8] = "VX_04";
+const char x1_sndVX04Text[8] = "VX_04";
 
-const char sndVX03Text[8] = "VX_03";
+const char x1_sndVX03Text[8] = "VX_03";
 
-const char sndVX02Text[8] = "VX_02";
+const char x1_sndVX02Text[8] = "VX_02";
 
-const char sndVX01Text[8] = "VX_01";
+const char x1_sndVX01Text[8] = "VX_01";
 
-const char sndBOSS104Text[8] = "BOSS104";
+const char x1_sndBOSS104Text[8] = "BOSS104";
 
-const char sndBOSS103Text[8] = "BOSS103";
+const char x1_sndBOSS103Text[8] = "BOSS103";
 
-const char sndBOSS033Text[8] = "BOSS033";
+const char x1_sndBOSS033Text[8] = "BOSS033";
 
-const char sndBOSS030Text[8] = "BOSS030";
+const char x1_sndBOSS030Text[8] = "BOSS030";
 
-const char sndBOSS029Text[8] = "BOSS029";
+const char x1_sndBOSS029Text[8] = "BOSS029";
 
-const char sndBOSS026Text[8] = "BOSS026";
+const char x1_sndBOSS026Text[8] = "BOSS026";
 
-const char sndBOSS025Text[8] = "BOSS025";
+const char x1_sndBOSS025Text[8] = "BOSS025";
 
-const char sndBOSS024Text[8] = "BOSS024";
+const char x1_sndBOSS024Text[8] = "BOSS024";
 
-const char sndBOSS021Text[8] = "BOSS021";
+const char x1_sndBOSS021Text[8] = "BOSS021";
 
-const char sndBOSS020Text[8] = "BOSS020";
+const char x1_sndBOSS020Text[8] = "BOSS020";
 
-const char sndBOSS019Text[8] = "BOSS019";
+const char x1_sndBOSS019Text[8] = "BOSS019";
 
-const char sndBOSS018Text[8] = "BOSS018";
+const char x1_sndBOSS018Text[8] = "BOSS018";
 
-const char sndBOSS017Text[8] = "BOSS017";
+const char x1_sndBOSS017Text[8] = "BOSS017";
 
-const char sndBOSS016Text[8] = "BOSS016";
+const char x1_sndBOSS016Text[8] = "BOSS016";
 
-const char sndBOSS014Text[8] = "BOSS014";
+const char x1_sndBOSS014Text[8] = "BOSS014";
 
-const char sndBOSS013Text[8] = "BOSS013";
+const char x1_sndBOSS013Text[8] = "BOSS013";
 
-const char sndBOSS012Text[8] = "BOSS012";
+const char x1_sndBOSS012Text[8] = "BOSS012";
 
-const char sndBOSS011Text[8] = "BOSS011";
+const char x1_sndBOSS011Text[8] = "BOSS011";
 
-const char sndBOSS010Text[8] = "BOSS010";
+const char x1_sndBOSS010Text[8] = "BOSS010";
 
-const char sndBOSS009Text[8] = "BOSS009";
+const char x1_sndBOSS009Text[8] = "BOSS009";
 
-const char sndBOSS007Text[8] = "BOSS007";
+const char x1_sndBOSS007Text[8] = "BOSS007";
 
-const char sndBOSS005Text[8] = "BOSS005";
+const char x1_sndBOSS005Text[8] = "BOSS005";
 
-const char sndBOSS004Text[8] = "BOSS004";
+const char x1_sndBOSS004Text[8] = "BOSS004";
 
-const char sndBOSS003Text[8] = "BOSS003";
+const char x1_sndBOSS003Text[8] = "BOSS003";
 
-const char sndBOSS002Text[8] = "BOSS002";
+const char x1_sndBOSS002Text[8] = "BOSS002";
 
-const char sndBOSS001Text[8] = "BOSS001";
+const char x1_sndBOSS001Text[8] = "BOSS001";
 
-const char sndMONS007Text[8] = "MONS007";
+const char x1_sndMONS007Text[8] = "MONS007";
 
-const char sndMONS006Text[8] = "MONS006";
+const char x1_sndMONS006Text[8] = "MONS006";
 
-const char sndMONS005Text[8] = "MONS005";
+const char x1_sndMONS005Text[8] = "MONS005";
 
-const char sndMONS004Text[8] = "MONS004";
+const char x1_sndMONS004Text[8] = "MONS004";
 
-const char sndMONS003Text[8] = "MONS003";
+const char x1_sndMONS003Text[8] = "MONS003";
 
-const char sndMONS002Text[8] = "MONS002";
+const char x1_sndMONS002Text[8] = "MONS002";
 
-const char sndMONS001Text[8] = "MONS001";
+const char x1_sndMONS001Text[8] = "MONS001";
 
-const char sndUTSO007Text[8] = "UTSO007";
+const char x1_sndUTSO007Text[8] = "UTSO007";
 
-const char sndUTSO006Text[8] = "UTSO006";
+const char x1_sndUTSO006Text[8] = "UTSO006";
 
-const char sndUTSO005Text[8] = "UTSO005";
+const char x1_sndUTSO005Text[8] = "UTSO005";
 
-const char sndUTSO004Text[8] = "UTSO004";
+const char x1_sndUTSO004Text[8] = "UTSO004";
 
-const char sndUTSO003Text[8] = "UTSO003";
+const char x1_sndUTSO003Text[8] = "UTSO003";
 
-const char sndUTSO002Text[8] = "UTSO002";
+const char x1_sndUTSO002Text[8] = "UTSO002";
 
-const char sndUTSO001Text[8] = "UTSO001";
+const char x1_sndUTSO001Text[8] = "UTSO001";
 
-const char sndUTRO007Text[8] = "UTRO007";
+const char x1_sndUTRO007Text[8] = "UTRO007";
 
-const char sndUTRO006Text[8] = "UTRO006";
+const char x1_sndUTRO006Text[8] = "UTRO006";
 
-const char sndUTRO005Text[8] = "UTRO005";
+const char x1_sndUTRO005Text[8] = "UTRO005";
 
-const char sndUTRO004Text[8] = "UTRO004";
+const char x1_sndUTRO004Text[8] = "UTRO004";
 
-const char sndUTRO003Text[8] = "UTRO003";
+const char x1_sndUTRO003Text[8] = "UTRO003";
 
-const char sndUTRO002Text[8] = "UTRO002";
+const char x1_sndUTRO002Text[8] = "UTRO002";
 
-const char sndUTRO001Text[8] = "UTRO001";
+const char x1_sndUTRO001Text[8] = "UTRO001";
 
-const char sndUTRE005Text[8] = "UTRE005";
+const char x1_sndUTRE005Text[8] = "UTRE005";
 
-const char sndUTRE004Text[8] = "UTRE004";
+const char x1_sndUTRE004Text[8] = "UTRE004";
 
-const char sndUTRE003Text[8] = "UTRE003";
+const char x1_sndUTRE003Text[8] = "UTRE003";
 
-const char sndUTRE002Text[8] = "UTRE002";
+const char x1_sndUTRE002Text[8] = "UTRE002";
 
-const char sndUTMA013Text[8] = "UTMA013";
+const char x1_sndUTMA013Text[8] = "UTMA013";
 
-const char sndUTMA012Text[8] = "UTMA012";
+const char x1_sndUTMA012Text[8] = "UTMA012";
 
-const char sndUTMA011Text[8] = "UTMA011";
+const char x1_sndUTMA011Text[8] = "UTMA011";
 
-const char sndUTMA009Text[8] = "UTMA009";
+const char x1_sndUTMA009Text[8] = "UTMA009";
 
-const char sndUTMA008Text[8] = "UTMA008";
+const char x1_sndUTMA008Text[8] = "UTMA008";
 
-const char sndUTMA007Text[8] = "UTMA007";
+const char x1_sndUTMA007Text[8] = "UTMA007";
 
-const char sndUTMA006Text[8] = "UTMA006";
+const char x1_sndUTMA006Text[8] = "UTMA006";
 
-const char sndUTMA005Text[8] = "UTMA005";
+const char x1_sndUTMA005Text[8] = "UTMA005";
 
-const char sndUTMA004Text[8] = "UTMA004";
+const char x1_sndUTMA004Text[8] = "UTMA004";
 
-const char sndUTMA003Text[8] = "UTMA003";
+const char x1_sndUTMA003Text[8] = "UTMA003";
 
-const char sndUTMA002Text[8] = "UTMA002";
+const char x1_sndUTMA002Text[8] = "UTMA002";
 
-const char sndUTMA001Text[8] = "UTMA001";
+const char x1_sndUTMA001Text[8] = "UTMA001";
 
-const char sndFESO004Text[8] = "FESO004";
+const char x1_sndFESO004Text[8] = "FESO004";
 
-const char sndFESO003Text[8] = "FESO003";
+const char x1_sndFESO003Text[8] = "FESO003";
 
-const char sndFESO002Text[8] = "FESO002";
+const char x1_sndFESO002Text[8] = "FESO002";
 
-const char sndFESO001Text[8] = "FESO001";
+const char x1_sndFESO001Text[8] = "FESO001";
 
-const char sndFERO001Text[8] = "FERO001";
+const char x1_sndFERO001Text[8] = "FERO001";
 
-const char sndFERE002Text[8] = "FERE002";
+const char x1_sndFERE002Text[8] = "FERE002";
 
-const char sndFERE001Text[8] = "FERE001";
+const char x1_sndFERE001Text[8] = "FERE001";
 
-const char sndFEMA005Text[8] = "FEMA005";
+const char x1_sndFEMA005Text[8] = "FEMA005";
 
-const char sndFEMA002Text[8] = "FEMA002";
+const char x1_sndFEMA002Text[8] = "FEMA002";
 
-const char sndFEMA001Text[8] = "FEMA001";
+const char x1_sndFEMA001Text[8] = "FEMA001";
 
-const char sndGUNO114Text[8] = "GUNO114";
+const char x1_sndGUNO114Text[8] = "GUNO114";
 
-const char sndGUNO103Text[8] = "GUNO103";
+const char x1_sndGUNO103Text[8] = "GUNO103";
 
-const char sndGUNO102Text[8] = "GUNO102";
+const char x1_sndGUNO102Text[8] = "GUNO102";
 
-const char sndGUNO101Text[8] = "GUNO101";
+const char x1_sndGUNO101Text[8] = "GUNO101";
 
-const char sndGUNO025Text[8] = "GUNO025";
+const char x1_sndGUNO025Text[8] = "GUNO025";
 
-const char sndGUNO024Text[8] = "GUNO024";
+const char x1_sndGUNO024Text[8] = "GUNO024";
 
-const char sndGUNO023Text[8] = "GUNO023";
+const char x1_sndGUNO023Text[8] = "GUNO023";
 
-const char sndGUNO022Text[8] = "GUNO022";
+const char x1_sndGUNO022Text[8] = "GUNO022";
 
-const char sndGUNO021Text[8] = "GUNO021";
+const char x1_sndGUNO021Text[8] = "GUNO021";
 
-const char sndGUNO020Text[8] = "GUNO020";
+const char x1_sndGUNO020Text[8] = "GUNO020";
 
-const char sndGUNO019Text[8] = "GUNO019";
+const char x1_sndGUNO019Text[8] = "GUNO019";
 
-const char sndGUNO018Text[8] = "GUNO018";
+const char x1_sndGUNO018Text[8] = "GUNO018";
 
-const char sndGUNO017Text[8] = "GUNO017";
+const char x1_sndGUNO017Text[8] = "GUNO017";
 
-const char sndGUNO016Text[8] = "GUNO016";
+const char x1_sndGUNO016Text[8] = "GUNO016";
 
-const char sndGUNO015Text[8] = "GUNO015";
+const char x1_sndGUNO015Text[8] = "GUNO015";
 
-const char sndGUNO014Text[8] = "GUNO014";
+const char x1_sndGUNO014Text[8] = "GUNO014";
 
-const char sndGUNO013Text[8] = "GUNO013";
+const char x1_sndGUNO013Text[8] = "GUNO013";
 
-const char sndGUNO012Text[8] = "GUNO012";
+const char x1_sndGUNO012Text[8] = "GUNO012";
 
-const char sndGUNO011Text[8] = "GUNO011";
+const char x1_sndGUNO011Text[8] = "GUNO011";
 
-const char sndGUNO010Text[8] = "GUNO010";
+const char x1_sndGUNO010Text[8] = "GUNO010";
 
-const char sndGUNO009Text[8] = "GUNO009";
+const char x1_sndGUNO009Text[8] = "GUNO009";
 
-const char sndGUNO008Text[8] = "GUNO008";
+const char x1_sndGUNO008Text[8] = "GUNO008";
 
-const char sndGUNO007Text[8] = "GUNO007";
+const char x1_sndGUNO007Text[8] = "GUNO007";
 
-const char sndGUNO006Text[8] = "GUNO006";
+const char x1_sndGUNO006Text[8] = "GUNO006";
 
-const char sndGUNO005Text[8] = "GUNO005";
+const char x1_sndGUNO005Text[8] = "GUNO005";
 
-const char sndGUNO004Text[8] = "GUNO004";
+const char x1_sndGUNO004Text[8] = "GUNO004";
 
-const char sndGUNO003Text[8] = "GUNO003";
+const char x1_sndGUNO003Text[8] = "GUNO003";
 
-const char sndGUNO002Text[8] = "GUNO002";
+const char x1_sndGUNO002Text[8] = "GUNO002";
 
-const char sndGUNO001Text[8] = "GUNO001";
+const char x1_sndGUNO001Text[8] = "GUNO001";
 
-const char sndCVText[8] = "_CV";
+const char x1_sndCVText[8] = "_CV";
 
-const char sndWP6Text[8] = "_WP6";
+const char x1_sndWP6Text[8] = "_WP6";
 
-const char sndWP5Text[8] = "_WP5";
+const char x1_sndWP5Text[8] = "_WP5";
 
-const char sndWP4Text[8] = "_WP4";
+const char x1_sndWP4Text[8] = "_WP4";
 
-const char sndWP3Text[8] = "_WP3";
+const char x1_sndWP3Text[8] = "_WP3";
 
-const char sndWP2Text[8] = "_WP2";
+const char x1_sndWP2Text[8] = "_WP2";
 
-const char sndWP1Text[8] = "_WP1";
+const char x1_sndWP1Text[8] = "_WP1";
 
-const char sndSP8Text[8] = "_SP8";
+const char x1_sndSP8Text[8] = "_SP8";
 
-const char sndSP7Text[8] = "_SP7";
+const char x1_sndSP7Text[8] = "_SP7";
 
-const char sndSP6Text[8] = "_SP6";
+const char x1_sndSP6Text[8] = "_SP6";
 
-const char sndSP5Text[8] = "_SP5";
+const char x1_sndSP5Text[8] = "_SP5";
 
-const char sndSP4Text[8] = "_SP4";
+const char x1_sndSP4Text[8] = "_SP4";
 
-const char sndSP3Text[8] = "_SP3";
+const char x1_sndSP3Text[8] = "_SP3";
 
-const char sndSP2Text[8] = "_SP2";
+const char x1_sndSP2Text[8] = "_SP2";
 
-const char sndSP1Text[8] = "_SP1";
+const char x1_sndSP1Text[8] = "_SP1";
 
-const char sndAT56Text[8] = "_AT5_6";
+const char x1_sndAT56Text[8] = "_AT5_6";
 
-const char sndAT34Text[8] = "_AT3_4";
+const char x1_sndAT34Text[8] = "_AT3_4";
 
-const char sndAT2Text[8] = "_AT2";
+const char x1_sndAT2Text[8] = "_AT2";
 
-const char sndAT1Text[8] = "_AT1";
+const char x1_sndAT1Text[8] = "_AT1";
 
-const char sndDMText[8] = "_DM";
+const char x1_sndDMText[8] = "_DM";
 
-const char sndMVText[8] = "_MV";
+const char x1_sndMVText[8] = "_MV";
 
-const char sndJpText[8] = "";
+const char x1_sndJpText[8] = "";
 
-const char sndDText[8] = "D";
+const char x1_sndDText[8] = "D";
 
-const char sndMText[8] = "M";
+const char x1_sndMText[8] = "M";
 
-const char sndJrBstText[8] = "jr_bst";
+const char x1_sndJrBstText[8] = "jr_bst";
 
-const char sndMoBstText[8] = "mo_bst";
+const char x1_sndMoBstText[8] = "mo_bst";
 
-const char sndZ8BstText[8] = "z8_bst";
+const char x1_sndZ8BstText[8] = "z8_bst";
 
-const char sndSoBstText[8] = "so_bst";
+const char x1_sndSoBstText[8] = "so_bst";
 
-const char sndKmBstText[8] = "km_bst";
+const char x1_sndKmBstText[8] = "km_bst";
 
-const char sndCsBstText[8] = "cs_bst";
+const char x1_sndCsBstText[8] = "cs_bst";
 
-const char sndJrBedText[8] = "jr_bed";
+const char x1_sndJrBedText[8] = "jr_bed";
 
-const char sndMoBedText[8] = "mo_bed";
+const char x1_sndMoBedText[8] = "mo_bed";
 
-const char sndZ8BedText[8] = "z8_bed";
+const char x1_sndZ8BedText[8] = "z8_bed";
 
-const char sndSoBedText[8] = "so_bed";
+const char x1_sndSoBedText[8] = "so_bed";
 
-const char sndKmBedText[8] = "km_bed";
+const char x1_sndKmBedText[8] = "km_bed";
 
-const char sndCsBedText[16] = "cs_bed";
+const char x1_sndCsBedText[16] = "cs_bed";

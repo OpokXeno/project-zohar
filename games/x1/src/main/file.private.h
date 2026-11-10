@@ -78,7 +78,7 @@ typedef struct FileObjectSystem {
     unsigned char state[99];
 } FileObjectSystem;
 
-typedef struct FileSaveData {
+typedef struct x1_FileSaveData {
     u64 version;
     u64 checksum;
     int save_count;
@@ -149,21 +149,21 @@ typedef struct FileBackTexturePacket {
     u64 restored_depth_buffer_register;
 } FileBackTexturePacket;
 
-extern FileSaveRecord *FileSaveData;
-extern FileObjectSystem *FileObjectDataSystem;
-extern FileGameLoopState GameLoopState;
+extern FileSaveRecord *x1_FileSaveData;
+extern FileObjectSystem *x1_FileObjectDataSystem;
+extern FileGameLoopState x1_GameLoopState;
 extern const char *msg00_4_0036D658[3];
-extern FileRenderState sRender;
+extern FileRenderState x1_sRender;
 
-int xglMcRequest(int card, int operation, const McRequestArguments *arguments, int *result);
+int x1_xglMcRequest(int card, int operation, const McRequestArguments *arguments, int *result);
 
-extern int PartyAllPartyGet2(int *out, PartyDataPrefix *state);
-extern void PartyTimeDispChange(XglClock *elapsed);
-extern int MenuScenarioNoGet(void);
-extern XglClock *PartyTimeUpDate(void);
-extern void xglClockRead(XglClock *clock);
-extern void xglMcSetMapName(const unsigned char *primary, const unsigned char *secondary);
-extern void MoveSlide(short *current, short *target, float rate);
+extern int x1_PartyAllPartyGet2(int *out, PartyDataPrefix *state);
+extern void x1_PartyTimeDispChange(XglClock *elapsed);
+extern int x1_MenuScenarioNoGet(void);
+extern XglClock *x1_PartyTimeUpDate(void);
+extern void x1_xglClockRead(XglClock *clock);
+extern void x1_xglMcSetMapName(const unsigned char *primary, const unsigned char *secondary);
+extern void x1_MoveSlide(short *current, short *target, float rate);
 extern void sceVif1PkCnt(XglPacket *packet, int count);
 extern void sceVif1PkOpenDirectHLCode(XglPacket *packet, int mode);
 extern void sceVif1PkCloseDirectHLCode(XglPacket *packet);

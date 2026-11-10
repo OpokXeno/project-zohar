@@ -103,9 +103,9 @@ typedef struct {
 } XglMenuEntry;
 
 /* Functions and data used by other translation units. */
-extern const char darkRedTextFormat[];
-extern const char dimTextFormat[];
-extern const char plainTextFormat[];
-void xglMenuInitial(void);
+extern const char x1_darkRedTextFormat[];
+extern const char x1_dimTextFormat[];
+extern const char x1_plainTextFormat[];
+void x1_xglMenuInitial(void);
 
 #endif /* INCLUDE_MAIN_XGL_MENU_H */

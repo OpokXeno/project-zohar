@@ -74,14 +74,14 @@ typedef struct FileWorkBlock {
     unsigned char unmodeled_49[0x80 - 0x49];
 } FileWorkBlock;
 
-extern struct FileObjectEntryView *FileObjectData;
-extern struct FileJpegDecodeSlotView *FileJpegDec;
-extern FileWorkBlock *FileWork;
+extern struct FileObjectEntryView *x1_FileObjectData;
+extern struct FileJpegDecodeSlotView *x1_FileJpegDec;
+extern FileWorkBlock *x1_FileWork;
 
-void FileVersionCheck(SaveDataHeader *save_data);
-void FileObjectDataClear(void);
-void FileCheckSumGet(FileChecksumData *source, long long *checksum);
-int FileCheckSumCheck(FileChecksumData *data);
-void FileSinkiSaveDataPush(void);
+void x1_FileVersionCheck(SaveDataHeader *save_data);
+void x1_FileObjectDataClear(void);
+void x1_FileCheckSumGet(FileChecksumData *source, long long *checksum);
+int x1_FileCheckSumCheck(FileChecksumData *data);
+void x1_FileSinkiSaveDataPush(void);
 
 #endif /* MAIN_GAME_167_FILE_H */

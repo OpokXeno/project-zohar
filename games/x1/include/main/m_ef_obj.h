@@ -19,6 +19,6 @@ typedef struct MEfObjCamParams {
     Matrix4 basis;
 } MEfObjCamParams;
 
-int MEfObjDestroy(void *object);
+int x1_MEfObjDestroy(void *object);
 
 #endif /* INCLUDE_MAIN_M_EF_OBJ_H */

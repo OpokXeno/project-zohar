@@ -29,6 +29,6 @@ typedef struct IdLightQuery {
     long long attribute;  /* +0x20 */
 } IdLightQuery;
 
-void GameIdLightSet(IdLightActor *actor, IdLightQuery *query);
+void x1_GameIdLightSet(IdLightActor *x1_actor, IdLightQuery *query);
 
 #endif

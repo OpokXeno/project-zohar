@@ -9,6 +9,6 @@
 #include "main/game_over.h"
 
 /* ASM accepts the request address; callers use several compatible views. */
-extern int xglJpegDecode(void *request_address);
+extern int x1_xglJpegDecode(void *request_address);
 
 #endif /* SRC_MAIN_XGL_JPEG_H */

@@ -35,7 +35,7 @@
 #define RG_ACTOR_CHAR_NOP (-1)
 
 /* Functions and data used by other translation units. */
-int RgActorNameToCharID(const char *pszName);
-const char *RgActorCharIDToName(int charID);
+int x1_RgActorNameToCharID(const char *pszName);
+const char *x1_RgActorCharIDToName(int charID);
 
 #endif /* INCLUDE_OV12_RG_ACTOR_CHARID_H */

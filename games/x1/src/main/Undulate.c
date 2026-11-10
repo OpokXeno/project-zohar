@@ -76,19 +76,19 @@ enum {
 /* IEEE bit pattern of -0.0f, compared by the slope solver. */
 #define UNDU_NEGATIVE_ZERO_BITS 0x80000000
 
-extern const float unduInitialSlopeTable[];
-extern const char unduParamErrorMessage[];
-extern const char unduAssertFormat[];
-extern const char unduAssertExpression[];
-extern const char unduSourcePath[];
+extern const float x1_unduInitialSlopeTable[];
+extern const char x1_unduParamErrorMessage[];
+extern const char x1_unduAssertFormat[];
+extern const char x1_unduAssertExpression[];
+extern const char x1_unduSourcePath[];
 
 extern float atan2f(float y, float x);
 extern int printf(const char *format, ...);
-int StudioEntrySkip = 0;
+int x1_StudioEntrySkip = 0;
 
-signed char FLAG_FRAME_60 = 0;
+signed char x1_FLAG_FRAME_60 = 0;
 
-const float unduInitialSlopeTable[1] = {-0.0f};
+const float x1_unduInitialSlopeTable[1] = {-0.0f};
 
 static union UnduColiBlob *CurrentColiHead;
 
@@ -181,7 +181,7 @@ typedef struct UnduGameLoopState {
     unsigned char unmodeled_14[0x48];
     float attributeHeights[32];
 } UnduGameLoopState;
-extern UnduGameLoopState GameLoopState;
+extern UnduGameLoopState x1_GameLoopState;
 
 /* Per-map undulation (terrain height) work data. */
 typedef struct UnduWork {
@@ -259,14 +259,14 @@ typedef struct UnduQuery {
 static float UnduCheckSub(UnduWork *work, int subOffset);
 
 static int UnduCheckSubHeightCheck(UnduWork *work, int subOffset, float height);
-float UnduCheck(float *sample, void *output, UnduQuery *query);
+float x1_UnduCheck(float *sample, void *output, UnduQuery *query);
 static void UnduCheckSubCrossCheck(UnduWork *work, UnduQuery *query, int subOffset);
 
 /*
  * Relocates a collision blob's offsets once. Types 1 and 2 use volatile pointers
  * because the original rereads pointer fields and list counts after stores.
  */
-void UnduInit(union UnduColiBlob *data) {
+void x1_UnduInit(union UnduColiBlob *data) {
     UnduColiTables *flat = &data->tables;
     volatile UnduColiHead *head = &data->head;
     volatile UnduDataHeader *header;
@@ -343,7 +343,7 @@ static LayoutHeader *UnduDataGetHeaderSub(UnduDataHeader *headers, unsigned int 
 }
 
 /* Returns the collision header for a map index and unit index in the current blob, or null. */
-LayoutHeader *UnduDataGetHeader(int map_index, unsigned int unit_index) {
+LayoutHeader *x1_UnduDataGetHeader(int map_index, unsigned int unit_index) {
     UnduColiHead *headerIndex;
     UnduColiGroup *group;
     UnduColiRecord *subList;
@@ -405,7 +405,7 @@ LayoutHeader *UnduDataGetHeader(int map_index, unsigned int unit_index) {
 
 /* Resets a query to its defaults: no attributes, the default cross-check counts and height limit, and the scratchpad.
  */
-void UnduParamInit(UnduQuery *query) {
+void x1_UnduParamInit(UnduQuery *query) {
     unsigned char crossCheckCount = UNDU_CROSS_CHECK_COUNT;
     UnduWork *scratchpad = (UnduWork *)SCRATCHPAD_BASE;
 
@@ -516,7 +516,7 @@ static int UnduCheckSubHeightCheck(UnduWork *work, int subOffset, float height) 
     else
         attributes = triangle->wallAttributeIndex;
     if ((flags & UNDU_QUERY_HEIGHT_TABLE) && (attributes & UNDU_ATTR_KIND_MASK) == UNDU_ATTR_KIND_HEIGHT_TABLE)
-        height = GameLoopState.attributeHeights[(attributes & UNDU_ATTR_HEIGHT_SLOT_MASK) >> 8];
+        height = x1_GameLoopState.attributeHeights[(attributes & UNDU_ATTR_HEIGHT_SLOT_MASK) >> 8];
     status = 0;
     if (flags & UNDU_QUERY_SAME_LEVEL) {
         sampleHeight = work->hitPoint[1];
@@ -852,10 +852,10 @@ static void UnduCheckSubCrossCheck(UnduWork *work, UnduQuery *query, int subOffs
                     angle += 3.1415927f;
                     turn = flipped;
                 }
-                distance = moveDistance * xglCos(turn);
+                distance = moveDistance * x1_xglCos(turn);
                 if (work->output != 0) {
-                    hitPoint[0] = work->collisionPoint[0] + xglSin(angle) * distance;
-                    hitPoint[2] = work->collisionPoint[2] + xglCos(angle) * distance;
+                    hitPoint[0] = work->collisionPoint[0] + x1_xglSin(angle) * distance;
+                    hitPoint[2] = work->collisionPoint[2] + x1_xglCos(angle) * distance;
                 }
                 triangle = (UnduTriangle *)subOffset;
                 status = 0;
@@ -887,7 +887,7 @@ static void UnduCheckSubCrossCheck(UnduWork *work, UnduQuery *query, int subOffs
                 if (moveDx > nearZeroMin && moveDx < nearZeroMax)
                     moveSlope = 0.0f;
                 else if (nearZeroMin < moveDz && moveDz < nearZeroMax)
-                    moveSlope = unduInitialSlopeTable[0];
+                    moveSlope = x1_unduInitialSlopeTable[0];
                 else
                     moveSlope = moveDz / moveDx;
                 edgeDx = edgeEnd->x - startX;
@@ -895,7 +895,7 @@ static void UnduCheckSubCrossCheck(UnduWork *work, UnduQuery *query, int subOffs
                 if (nearZeroMin < edgeDx && edgeDx < nearZeroMax)
                     edgeSlope = 0.0f;
                 else if (nearZeroMin < edgeDz && edgeDz < nearZeroMax)
-                    edgeSlope = unduInitialSlopeTable[0];
+                    edgeSlope = x1_unduInitialSlopeTable[0];
                 else
                     edgeSlope = edgeDz / edgeDx;
                 if (unduSlopeBits(&moveSlope) == 0) {
@@ -1014,7 +1014,7 @@ static float UnduCheckResultCheck(UnduWork *work, UnduResult *result, float *poi
  * Returns the collision height under sample. A move vector in output shifts the
  * test point, and the move is then checked against the mesh. The result is kept in query.
  */
-float UnduCheck(float *sample, void *output, UnduQuery *query) {
+float x1_UnduCheck(float *sample, void *output, UnduQuery *query) {
     UnduWork *work = query->prefix.parameters.scratchpad;
     /* Return address of this call, stored at the frame bottom by the sw $31
      * below; volatile keeps that store and the later reload by printf in place. */
@@ -1061,7 +1061,7 @@ float UnduCheck(float *sample, void *output, UnduQuery *query) {
         work->output = 0;
     /* Search every sub-primitive unless the previous triangle can be reused. */
     if (query->prefix.parameters.previousAttribute == 0 || (*(long long *)&query->prefix.result.flags & 0x5000) ||
-        (GameLoopState.flags & 0x20)) {
+        (x1_GameLoopState.flags & 0x20)) {
         work->hitPoint[0] = work->collisionPoint[0];
         work->hitPoint[1] = work->collisionPoint[1];
         work->hitPoint[2] = work->collisionPoint[2];
@@ -1079,8 +1079,8 @@ float UnduCheck(float *sample, void *output, UnduQuery *query) {
     if ((unsigned int)attribute < work->subListOffset &&
         (unsigned int)attribute >= work->subListOffset + work->subCount * UNDU_TRIANGLE_STRIDE) {
         printf("\nUnduCheck() call from %08x\n", caller);
-        if (unduParamErrorMessage != 0) {
-            printf(unduAssertFormat, unduAssertExpression, unduSourcePath, 1269);
+        if (x1_unduParamErrorMessage != 0) {
+            printf(x1_unduAssertFormat, x1_unduAssertExpression, x1_unduSourcePath, 1269);
             DEBUG_BREAK();
         }
     }
@@ -1111,7 +1111,7 @@ float UnduCheck(float *sample, void *output, UnduQuery *query) {
  * Returns the terrain height at (x, z) for an undulation query. Without collision
  * data it returns the query's last height. A null query uses the scratch query.
  */
-float UnduGet2(void *queryAddress, float x, float z) {
+float x1_UnduGet2(void *queryAddress, float x, float z) {
     UnduQuery *query;
     UnduWork *work;
     int type;
@@ -1120,7 +1120,7 @@ float UnduGet2(void *queryAddress, float x, float z) {
     if (CurrentColiHead == 0)
         return 0.0f;
     if (queryAddress == 0) {
-        UnduParamInit((UnduQuery *)SCRATCHPAD_BASE);
+        x1_UnduParamInit((UnduQuery *)SCRATCHPAD_BASE);
         queryAddress = (void *)SCRATCHPAD_BASE;
     }
     query = queryAddress;
@@ -1134,23 +1134,23 @@ float UnduGet2(void *queryAddress, float x, float z) {
             work->sample[0] = x;
             work->sample[2] = z;
             work->sample[1] = 0.0f;
-            return UnduCheck(work->sample, 0, query);
+            return x1_UnduCheck(work->sample, 0, query);
         }
     }
     return query->prefix.result.height;
 }
 
-float UnduGet(float x, float z) {
-    return UnduGet2(0, x, z);
+float x1_UnduGet(float x, float z) {
+    return x1_UnduGet2(0, x, z);
 }
 
 /* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
  * same section. */
-const char unduParamErrorMessage[24] = "sUnduParam->undu error";
+const char x1_unduParamErrorMessage[24] = "sUnduParam->undu error";
 
-const char unduAssertFormat[96] =
+const char x1_unduAssertFormat[96] =
     "\n\n************************\n\nAssert(%s)\n    file = %s  line = %d\n\n************************\n\n\n";
 
-const char unduAssertExpression[32] = "!\"sUnduParam->undu error\"";
+const char x1_unduAssertExpression[32] = "!\"sUnduParam->undu error\"";
 
-const char unduSourcePath[24] = "../Undulate.euc.c";
+const char x1_unduSourcePath[24] = "../Undulate.euc.c";

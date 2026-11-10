@@ -18,19 +18,19 @@ typedef struct RgPtrVector {
 } RgPtrVector;
 
 /* Functions and data used by other translation units. */
-RgPtrVector *CreateRgVector(unsigned int capacity, const char *file, int line);
-void DisposeRgVector(RgPtrVector *vector, const char *file, int line);
-void RgVectorPush(RgPtrVector *vector, void *element);
-void *RgVectorIndex(RgPtrVector *vector, unsigned int index, const char *file, int line);
-unsigned int RgVectorSize(RgPtrVector *vector);
-unsigned int RgVectorCapacity(RgPtrVector *vector);
-int RgVectorRemove(RgPtrVector *vector, void *element, const char *file, int line);
-void RgVectorClear(RgPtrVector *vector);
-int RgVectorFind_sub(RgPtrVector *vector, void *element, const char *file, int line);
-void RgVectorResize(RgPtrVector *vector, unsigned int size);
-void RgVectorAssign(RgPtrVector *vector, unsigned int index, void *element);
-void RgVectorDup(RgPtrVector *vector, void **dest);
-void **RgVectorGetArray(RgPtrVector *vector);
-void RgVectorDump(RgPtrVector *vector);
+RgPtrVector *x1_CreateRgVector(unsigned int capacity, const char *file, int line);
+void x1_DisposeRgVector(RgPtrVector *vector, const char *file, int line);
+void x1_RgVectorPush(RgPtrVector *vector, void *element);
+void *x1_RgVectorIndex(RgPtrVector *vector, unsigned int index, const char *file, int line);
+unsigned int x1_RgVectorSize(RgPtrVector *vector);
+unsigned int x1_RgVectorCapacity(RgPtrVector *vector);
+int x1_RgVectorRemove(RgPtrVector *vector, void *element, const char *file, int line);
+void x1_RgVectorClear(RgPtrVector *vector);
+int x1_RgVectorFind_sub(RgPtrVector *vector, void *element, const char *file, int line);
+void x1_RgVectorResize(RgPtrVector *vector, unsigned int size);
+void x1_RgVectorAssign(RgPtrVector *vector, unsigned int index, void *element);
+void x1_RgVectorDup(RgPtrVector *vector, void **dest);
+void **x1_RgVectorGetArray(RgPtrVector *vector);
+void x1_RgVectorDump(RgPtrVector *vector);
 
 #endif /* INCLUDE_OV12_RG_VECTOR_H */

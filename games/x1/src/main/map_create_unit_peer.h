@@ -70,7 +70,7 @@ typedef struct MapUnitWalkTrack {
     struct MapUnitRecord *followed; /* +0x00 */
     int frames;                     /* +0x04 */
     unsigned char unmodeled_08[0x10 - 0x08];
-    Vector4 start;       /* +0x10 */
+    Vector4 x1_start;       /* +0x10 */
     Vector4 destination; /* +0x20 */
 } MapUnitWalkTrack;
 
@@ -95,7 +95,7 @@ typedef struct MapUnitTurnTrack {
     unsigned char unmodeled_04[0x10 - 0x04];
     int duration[3];        /* +0x10 */
     unsigned int faceFlags; /* +0x1c */
-    float start[3];         /* +0x20 */
+    float x1_start[3];         /* +0x20 */
     unsigned char unmodeled_2c[0x04];
     float goal[3]; /* +0x30 */
     unsigned char unmodeled_3c[0x04];
@@ -140,7 +140,7 @@ typedef struct MapUnitScaleTrack {
     unsigned char unmodeled_08[0x10 - 0x08];
     int duration[3]; /* +0x10 */
     unsigned char unmodeled_1c[0x04];
-    float start[3]; /* +0x20 */
+    float x1_start[3]; /* +0x20 */
     unsigned char unmodeled_2c[0x04];
     float goal[3]; /* +0x30 */
     unsigned char unmodeled_3c[0x04];
@@ -221,9 +221,9 @@ typedef struct MapPartsLoopState {
     MapPartsDisplay *display; /* +0x54 */
 } MapPartsLoopState;
 
-extern MapPartsLoopState GameLoopState;
-extern MapUnitGroupSequenceEntry unitSequence[64];
-extern MapUnitGroupEntry MapUnit[64];
+extern MapPartsLoopState x1_GameLoopState;
+extern MapUnitGroupSequenceEntry x1_unitSequence[64];
+extern MapUnitGroupEntry x1_MapUnit[64];
 
-extern void MAP_setUnitMotion(MapUnitMotionRecord *unit, int motionId);
+extern void x1_MAP_setUnitMotion(MapUnitMotionRecord *unit, int motionId);
 #endif /* SRC_MAIN_MAP_CREATE_UNIT_PEER_H */

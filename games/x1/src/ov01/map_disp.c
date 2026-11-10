@@ -13,7 +13,7 @@ static MapMultiplier mapMul;
 #define MAP_DISP_HIDDEN 1
 
 /* Resets both map parts to shown and the multiplier components to 1.0. */
-void mapInit(void) {
+void x1_mapInit(void) {
     mapDispWork[1] = MAP_DISP_SHOWN;
     mapMul.components[0] = 1.0f;
     mapDispWork[0] = MAP_DISP_SHOWN;
@@ -22,32 +22,32 @@ void mapInit(void) {
     mapMul.components[3] = 1.0f;
 }
 
-void mapMulSet(const MapMultiplier *value) {
+void x1_mapMulSet(const MapMultiplier *value) {
     mapMul = *value;
 }
 
-MapMultiplier *mapMulGet(void) {
+MapMultiplier *x1_mapMulGet(void) {
     return &mapMul;
 }
 
-void mapDispOn(int mapId) {
+void x1_mapDispOn(int mapId) {
     if (mapId < 2) {
         mapDispWork[mapId] = MAP_DISP_SHOWN;
     }
 }
 
-void mapDispOff(int mapId) {
+void x1_mapDispOff(int mapId) {
     if (mapId < 2) {
         mapDispWork[mapId] = MAP_DISP_HIDDEN;
     }
 }
 
-void mapDispOnAll(void) {
+void x1_mapDispOnAll(void) {
     mapDispWork[1] = MAP_DISP_SHOWN;
     mapDispWork[0] = MAP_DISP_SHOWN;
 }
 
-void mapDispOffAll(void) {
+void x1_mapDispOffAll(void) {
     mapDispWork[1] = MAP_DISP_HIDDEN;
     mapDispWork[0] = MAP_DISP_HIDDEN;
 }
@@ -56,7 +56,7 @@ void mapDispOffAll(void) {
  * Draws the map model for mapNo. Each part's name visibility follows
  * mapDispWork; nothing is drawn when both parts are hidden.
  */
-void mapDisp(int mapNo) {
+void x1_mapDisp(int mapNo) {
     MapDispData *mapData;
     NmlModel *model;
     float matrix[4][4];
@@ -66,24 +66,24 @@ void mapDisp(int mapNo) {
         return;
     }
 
-    mapData = dataMapLoadAdrGet(mapNo);
-    nmlModelSetTexture((char *)mapData + mapData->textureOffset);
-    xglMatrixStackUnit();
-    xglMatrixStackSave(matrix);
-    nmlModelSetPlace(matrix);
-    nmlModelSetMulColor(mapMul.components);
+    mapData = x1_dataMapLoadAdrGet(mapNo);
+    x1_nmlModelSetTexture((char *)mapData + mapData->textureOffset);
+    x1_xglMatrixStackUnit();
+    x1_xglMatrixStackSave(matrix);
+    x1_nmlModelSetPlace(matrix);
+    x1_nmlModelSetMulColor(mapMul.components);
     model = (NmlModel *)((char *)mapData + mapData->entryOffset);
 
     for (i = 0; i < 2; i++) {
         if (mapDispWork[i] == MAP_DISP_HIDDEN) {
-            nmlModelSetNameVisible(model, mapPartsName[i], 0, 3);
+            x1_nmlModelSetNameVisible(model, mapPartsName[i], 0, 3);
         } else {
-            nmlModelSetNameVisible(model, mapPartsName[i], 1, 3);
+            x1_nmlModelSetNameVisible(model, mapPartsName[i], 1, 3);
         }
     }
 
-    nmlModelSetMapEntry();
-    nmlModelEntry(model);
+    x1_nmlModelSetMapEntry();
+    x1_nmlModelEntry(model);
 }
 
-void mapDispTest(void) {}
+void x1_mapDispTest(void) {}

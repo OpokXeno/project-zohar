@@ -54,7 +54,7 @@ struct RgHelp {
     RgBxxPic *pics[62];
     XrgPaint2D *paintContext;
     int phase;
-    int cursor;
+    int x1_cursor;
     float blinkTimer;
     float countdown;
 };

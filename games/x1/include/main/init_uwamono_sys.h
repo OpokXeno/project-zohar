@@ -47,15 +47,15 @@ enum {
 /* Collision shape of a unit (state byte, crossType, KowareKind shape). */
 enum { UWAMONO_SHAPE_CIRCLE = 1, UWAMONO_SHAPE_BOX = 2 };
 
-int CrossPointUwamono(const Vector4 *position, const Vector4 *previous, float radius, Vector4 *result);
+int x1_CrossPointUwamono(const Vector4 *position, const Vector4 *previous, float radius, Vector4 *result);
 
-int HitCheckMapUnitPos(const Vector4 *position);
+int x1_HitCheckMapUnitPos(const Vector4 *position);
 
 /* Functions and data used by other translation units. */
-int HitCheckMapUnitPosSize(const Vector4 *position, float radius);
-void UnlockMapUnit(void);
-void InitUwamonoSys(void);
-void SetHideObject(void *argument);
-int HitCheckMapUnit(void *actor);
+int x1_HitCheckMapUnitPosSize(const Vector4 *position, float radius);
+void x1_UnlockMapUnit(void);
+void x1_InitUwamonoSys(void);
+void x1_SetHideObject(void *argument);
+int x1_HitCheckMapUnit(void *x1_actor);
 
 #endif /* INCLUDE_MAIN_INIT_UWAMONO_SYS_H */

@@ -40,15 +40,15 @@
 #define MC_REQUEST_FORMAT 9
 #define MC_REQUEST_UNFORMAT 10
 
-extern unsigned char SaveData[];
+extern unsigned char x1_SaveData[];
 
-extern void xglMcSetMapName(const unsigned char *primary_euc_name, const unsigned char *secondary_euc_name);
+extern void x1_xglMcSetMapName(const unsigned char *primary_euc_name, const unsigned char *secondary_euc_name);
 
-void xglMcWriteMapName(char *buffer, int slot);
+void x1_xglMcWriteMapName(char *buffer, int slot);
 
 /* Functions and data used by other translation units. */
-void xglMcInitial(void);
-int xglMcMain(void);
-char *xglMcSetFullPath(int card, int selector);
+void x1_xglMcInitial(void);
+int x1_xglMcMain(void);
+char *x1_xglMcSetFullPath(int card, int selector);
 
 #endif /* INCLUDE_MAIN_XGL_MC_H */

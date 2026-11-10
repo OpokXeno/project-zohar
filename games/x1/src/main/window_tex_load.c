@@ -50,75 +50,75 @@ typedef union {
     unsigned long long words[14];
 } MenuLightConfig;
 
-extern MenuWorkState MenuWork;
-extern unsigned char MenuKeepSelect[0x64];
-extern MenuBgColor MenuBgRgba;
-extern XglTaskScheduler *MenuBgTask;
-extern void *MenuModelOut[4];
-extern int UmnSimulationNo;
-extern int MenuScenarioNo;
-extern unsigned char *MenuModelWorkTop;
-extern UmnGunoRecord *UmnGunoDataBaseTop;
-extern short UmnKosmosSpecialBox[4];
-extern XglTaskScheduler *MenuTask_XMX;
-extern unsigned char *MainMenuWorkEnd;
-extern int MenuLoadCount;
-extern unsigned char MenuBibrationCount;
-extern unsigned char MenuBibrationAct;
-extern unsigned char MenuBibrationSpeed;
-extern unsigned char MenuBibrationPad;
-extern const MenuLightConfig mainMenuLighting;
-extern const char mainMenuLabel[];
-extern unsigned char defaultCharacterBuffer[4];
-extern int MenuDrillCall;
-extern int mini_game_no;
-extern unsigned char *MenuTairetuModelXtxAddr;
-extern unsigned char *MenuTairetuModelLexAddr;
-extern unsigned char *MenuTairetuModelPointerXtxAddr;
-extern unsigned char *MenuTairetuModelPointerLexAddr;
-extern XglTaskScheduler *MenuTask;
-extern unsigned char *MenuWinAddr;
-extern MenuBgTaskParameters *MenuBgParam;
-extern int MenuBgCameraId;
-extern StudioCamera *MenuBgKeepCamera;
-extern const MenuModelPath tairetuTexturePath;
-extern int MenuHddCheck;
-extern int debug_flag;
-extern const char OpenCloseCfwinPath[32];
-extern const char OpenCloseMenu01Path[24];
-extern const char OpenCloseMenu02Path[24];
-extern XglRenderFadeCallback MenuCfTaiki[8];
-extern unsigned char MenuTask_BG[4];
-extern unsigned char model_work[4];
-extern unsigned char MenuBackRgba[4];
+extern MenuWorkState x1_MenuWork;
+extern unsigned char x1_MenuKeepSelect[0x64];
+extern MenuBgColor x1_MenuBgRgba;
+extern XglTaskScheduler *x1_MenuBgTask;
+extern void *x1_MenuModelOut[4];
+extern int x1_UmnSimulationNo;
+extern int x1_MenuScenarioNo;
+extern unsigned char *x1_MenuModelWorkTop;
+extern UmnGunoRecord *x1_UmnGunoDataBaseTop;
+extern short x1_UmnKosmosSpecialBox[4];
+extern XglTaskScheduler *x1_MenuTask_XMX;
+extern unsigned char *x1_MainMenuWorkEnd;
+extern int x1_MenuLoadCount;
+extern unsigned char x1_MenuBibrationCount;
+extern unsigned char x1_MenuBibrationAct;
+extern unsigned char x1_MenuBibrationSpeed;
+extern unsigned char x1_MenuBibrationPad;
+extern const MenuLightConfig x1_mainMenuLighting;
+extern const char x1_mainMenuLabel[];
+extern unsigned char x1_defaultCharacterBuffer[4];
+extern int x1_MenuDrillCall;
+extern int x1_mini_game_no;
+extern unsigned char *x1_MenuTairetuModelXtxAddr;
+extern unsigned char *x1_MenuTairetuModelLexAddr;
+extern unsigned char *x1_MenuTairetuModelPointerXtxAddr;
+extern unsigned char *x1_MenuTairetuModelPointerLexAddr;
+extern XglTaskScheduler *x1_MenuTask;
+extern unsigned char *x1_MenuWinAddr;
+extern MenuBgTaskParameters *x1_MenuBgParam;
+extern int x1_MenuBgCameraId;
+extern StudioCamera *x1_MenuBgKeepCamera;
+extern const MenuModelPath x1_tairetuTexturePath;
+extern int x1_MenuHddCheck;
+extern int x1_debug_flag;
+extern const char x1_OpenCloseCfwinPath[32];
+extern const char x1_OpenCloseMenu01Path[24];
+extern const char x1_OpenCloseMenu02Path[24];
+extern XglRenderFadeCallback x1_MenuCfTaiki[8];
+extern unsigned char x1_MenuTask_BG[4];
+extern unsigned char x1_model_work[4];
+extern unsigned char x1_MenuBackRgba[4];
 
-extern void MenuModelDirectSendZClear(void);
+extern void x1_MenuModelDirectSendZClear(void);
 /*
  * The second argument here is not a real parameter of dataUnitOrgGet (which
  * takes only the character index): it is whatever value the loop-continue
  * flag below leaves in $a1, which the original compiler passed on for free
  * because the register already held it.
  */
-extern UnitOrgHpEp *func_A191C0(int chrNo, int continueFlag);
+extern UnitOrgHpEp *x1_dataUnitOrgGet(int chrNo, int continueFlag);
 
-extern UnitMaxHpEp *func_00A11108(int chrNo, int *attack, int *defense);
-extern void UmnMain2(int menuId);
-extern void UmnkosmosSpecialSet(void);
-extern void endPrintDirectFrameCopy(XglPacket *packet, int width, int height);
-extern void xglCdLoadOverlay(int overlayId);
+extern UnitMaxHpEp *x1_calcTotalParaMenu(int chrNo, int *attack, int *defense);
+extern void x1_UmnMain2(int menuId);
+extern void x1_UmnkosmosSpecialSet(void);
+extern void x1_endPrintDirectFrameCopy(XglPacket *packet, int width, int height);
+extern void x1_xglCdLoadOverlay(int overlayId);
 
 static const char *file_name_0[3];
 
-static const char *file_name_0[3] = {OpenCloseCfwinPath, OpenCloseMenu01Path, OpenCloseMenu02Path};
+static const char *file_name_0[3] = {x1_OpenCloseCfwinPath, x1_OpenCloseMenu01Path, x1_OpenCloseMenu02Path};
 
-MenuWorkState MenuWork = {0};
+MenuWorkState x1_MenuWork = {0};
 
 /* Twelve consecutive five-byte saved menu-selection records. */
-unsigned char MenuKeepSelect[0x64] = {0};
+unsigned char x1_MenuKeepSelect[0x64] = {0};
 
-void *MenuModelOut[4] = {0};
+void *x1_MenuModelOut[4] = {0};
 
-XglRenderFadeCallback MenuCfTaiki[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+XglRenderFadeCallback x1_MenuCfTaiki[8] = {0, 0, 0, 0, 0, 0, 0, 0};
 
 static unsigned char Menu02Tex[0x40800];
 
@@ -132,70 +132,70 @@ static int original_font_no_1;
  * selects an asynchronous load. A non-null buffer becomes the window texture
  * buffer first. Returns the read result for synchronous slot 0 and 1 loads.
  */
-int WindowTexLoad(unsigned char *buffer, unsigned int request) {
+int x1_WindowTexLoad(unsigned char *buffer, unsigned int request) {
     int texture_slot = request & MENU_TEX_SLOT_MASK;
     unsigned int asynchronous = request >> 16;
     int result = 0;
 
     if (buffer) {
-        MenuWinAddr = buffer;
-        endPrintInit();
+        x1_MenuWinAddr = buffer;
+        x1_endPrintInit();
     }
     switch (texture_slot) {
-    case 0: result = xglCdReadFile(file_name_0[0], MenuWinAddr, 0, 1); break;
+    case 0: result = x1_xglCdReadFile(file_name_0[0], x1_MenuWinAddr, 0, 1); break;
     case 1:
         if (!asynchronous)
-            result = xglCdReadFile(file_name_0[1], MenuWinAddr, 0, 1);
+            result = x1_xglCdReadFile(file_name_0[1], x1_MenuWinAddr, 0, 1);
         else
-            MenuLoadFile(file_name_0[1], MenuWinAddr);
+            x1_MenuLoadFile(file_name_0[1], x1_MenuWinAddr);
         break;
     case 2:
         if (!asynchronous)
-            xglCdReadFile(file_name_0[2], Menu02Tex, 0, 1);
+            x1_xglCdReadFile(file_name_0[2], Menu02Tex, 0, 1);
         else
-            MenuLoadFile(file_name_0[2], Menu02Tex);
+            x1_MenuLoadFile(file_name_0[2], Menu02Tex);
         break;
     }
     return result;
 }
 
-unsigned char *WindowTexAddrGet(int texture_slot) {
+unsigned char *x1_WindowTexAddrGet(int texture_slot) {
     switch (texture_slot) {
     case 0:
-    case 1: return MenuWinAddr;
+    case 1: return x1_MenuWinAddr;
     case 2: return Menu02Tex;
     default: return 0;
     }
 }
 
-void *MenuWorkEndGet(void) {
+void *x1_MenuWorkEndGet(void) {
     memset(MenuWorkEndTop, 0, MENU_WORK_END_SIZE);
     return MenuWorkEndTop;
 }
 
-void MenuWorkEndCheck(void) {}
+void x1_MenuWorkEndCheck(void) {}
 
 /* Sets the top menu level, clears the other menu_state entries and reset_work[0..6]. */
-void ChangeTopLevel(int top_level) {
+void x1_ChangeTopLevel(int top_level) {
     int remaining = 6;
     int slot = 0;
 
-    MenuWork.menu_state[1] = top_level;
-    MenuWork.menu_state[3] = 0;
-    MenuWork.menu_state[0] = 0;
-    MenuWork.menu_state[2] = 0;
+    x1_MenuWork.menu_state[1] = top_level;
+    x1_MenuWork.menu_state[3] = 0;
+    x1_MenuWork.menu_state[0] = 0;
+    x1_MenuWork.menu_state[2] = 0;
     do {
         remaining--;
-        MenuWork.reset_work[slot] = 0;
+        x1_MenuWork.reset_work[slot] = 0;
         slot++;
     } while (remaining >= 0);
 }
 
-void MenuKeepSelectReset(void) {
+void x1_MenuKeepSelectReset(void) {
     int i;
 
     for (i = 0; i < 12; i++)
-        memset(&MenuKeepSelect[i * 5], 0, 5U);
+        memset(&x1_MenuKeepSelect[i * 5], 0, 5U);
 }
 
 /*
@@ -203,19 +203,19 @@ void MenuKeepSelectReset(void) {
  * returns the new index. The selection wraps at both ends; a cursor sound
  * plays on a move.
  */
-int MenuSelectMove(int selection, int count, int wrap) {
+int x1_MenuSelectMove(int selection, int count, int wrap) {
     int movement = 0;
 
     if (count < 2)
         return selection;
 
-    if (PadData[0].direction_repeated == PAD_UP) {
-        if (selection != 0 || wrap || PadData[0].direction_pressed == PadData[0].direction_repeated) {
+    if (x1_PadData[0].direction_repeated == PAD_UP) {
+        if (selection != 0 || wrap || x1_PadData[0].direction_pressed == x1_PadData[0].direction_repeated) {
             movement = -1;
         }
     }
-    if (PadData[0].direction_repeated == PAD_DOWN) {
-        if (selection != count - 1 || wrap || PadData[0].direction_pressed == PadData[0].direction_repeated)
+    if (x1_PadData[0].direction_repeated == PAD_DOWN) {
+        if (selection != count - 1 || wrap || x1_PadData[0].direction_pressed == x1_PadData[0].direction_repeated)
             movement = 1;
     }
     if (movement) {
@@ -224,7 +224,7 @@ int MenuSelectMove(int selection, int count, int wrap) {
             selection = count - 1;
         if (selection > count - 1)
             selection = 0;
-        xglSoundEffectNormalID(SE_CURSOR, 0);
+        x1_xglSoundEffectNormalID(SE_CURSOR, 0);
     }
     return selection;
 }
@@ -234,13 +234,13 @@ int MenuSelectMove(int selection, int count, int wrap) {
  * right +1) and returns the new index. The selection wraps at both ends; a
  * cursor sound plays on a move.
  */
-int MenuSelectMove2(int selection, int count) {
+int x1_MenuSelectMove2(int selection, int count) {
     int movement = 0;
 
     if (count < 2)
         return selection;
 
-    switch (PadData[0].direction_repeated) {
+    switch (x1_PadData[0].direction_repeated) {
     case PAD_UP: movement = -2; break;
     case PAD_LEFT: movement = -1; break;
     case PAD_DOWN: movement = 2; break;
@@ -252,14 +252,14 @@ int MenuSelectMove2(int selection, int count) {
             selection = count - 1;
         if (selection > count - 1)
             selection = 0;
-        xglSoundEffectNormalID(SE_CURSOR, 0);
+        x1_xglSoundEffectNormalID(SE_CURSOR, 0);
     }
     return selection;
 }
 
 /* Moves *current toward *target by about the distance divided by rate, and snaps to the target when that step is zero.
  */
-void MoveSlide(short *current, short *target, float rate) {
+void x1_MoveSlide(short *current, short *target, float rate) {
     short current_position = *current;
     short target_position = *target;
     int movement;
@@ -287,7 +287,7 @@ void MoveSlide(short *current, short *target, float rate) {
 }
 
 /* Moves *current toward *target by step, without passing the target. */
-void MoveSlide2(short *current, short *target, short step) {
+void x1_MoveSlide2(short *current, short *target, short step) {
     short current_position = *current;
     short target_position = *target;
 
@@ -311,10 +311,10 @@ void MoveSlide2(short *current, short *target, short step) {
 /* Load-event callback: event 1 and 4 adjust MenuLoadCount, -1 and -2 set it to the error value. */
 static void menuCallback(int event) {
     switch (event) {
-    case 1: ++MenuLoadCount; return;
-    case 4: --MenuLoadCount; return;
-    case -1: MenuLoadCount = -1; return;
-    case -2: MenuLoadCount = -2; break;
+    case 1: ++x1_MenuLoadCount; return;
+    case 4: --x1_MenuLoadCount; return;
+    case -1: x1_MenuLoadCount = -1; return;
+    case -2: x1_MenuLoadCount = -2; break;
     case 0:
     case 2:
     case 3: return;
@@ -326,84 +326,84 @@ static void menuCallback(int event) {
  * Loads font 1 when original_font is set and remembers its number; otherwise
  * loads the remembered font again. Uses menuCallback when asynchronous.
  */
-void MenuFontLoad(int original_font, int asynchronous) {
+void x1_MenuFontLoad(int original_font, int asynchronous) {
     void (*callback)(int) = 0;
 
     if (asynchronous)
         callback = menuCallback;
     if (original_font) {
-        original_font_no_1 = xglFontLoad(1, callback);
+        original_font_no_1 = x1_xglFontLoad(1, callback);
     } else {
-        xglFontLoad(original_font_no_1, callback);
+        x1_xglFontLoad(original_font_no_1, callback);
         return;
     }
 }
 
 /* Reads name into buffer with menuCallback tracking the load count. */
-void MenuLoadFile(const char *name, void *buffer) {
-    xglCdReadFile(name, buffer, 1, (int)menuCallback);
+void x1_MenuLoadFile(const char *name, void *buffer) {
+    x1_xglCdReadFile(name, buffer, 1, (int)menuCallback);
 }
 
-int MenuLoadSync(void) {
-    return MenuLoadCount;
+int x1_MenuLoadSync(void) {
+    return x1_MenuLoadCount;
 }
 
-void MenuLoadInit(void) {
-    MenuLoadCount = 0;
+void x1_MenuLoadInit(void) {
+    x1_MenuLoadCount = 0;
 }
 
-void MenuLoadEnd(void) {}
+void x1_MenuLoadEnd(void) {}
 
 /* Cancels a pending read and resets the load count, when one is pending. */
-void MenuLoadCancel(void) {
-    if (MenuLoadSync() != 0) {
-        MenuLoadCount = 0;
-        xglCdReadCancel();
+void x1_MenuLoadCancel(void) {
+    if (x1_MenuLoadSync() != 0) {
+        x1_MenuLoadCount = 0;
+        x1_xglCdReadCancel();
     }
 }
 
-void MenuBibrationSet(unsigned char pad, unsigned char act, unsigned char speed, unsigned char count) {
-    MenuBibrationCount = count;
-    MenuBibrationAct = act;
-    MenuBibrationSpeed = speed;
-    MenuBibrationPad = pad;
+void x1_MenuBibrationSet(unsigned char pad, unsigned char act, unsigned char speed, unsigned char count) {
+    x1_MenuBibrationCount = count;
+    x1_MenuBibrationAct = act;
+    x1_MenuBibrationSpeed = speed;
+    x1_MenuBibrationPad = pad;
 }
 
-void MenuBibrationInit(void) {
-    MenuBibrationSet(0, 0, 0, 0);
+void x1_MenuBibrationInit(void) {
+    x1_MenuBibrationSet(0, 0, 0, 0);
 }
 
-void MenuBibrationMain(void) {
-    if (MenuBibrationCount) {
-        MenuBibrationCount = MenuBibrationCount + 255;
-        PadData[MenuBibrationPad].actuator[MenuBibrationAct] = MenuBibrationSpeed;
+void x1_MenuBibrationMain(void) {
+    if (x1_MenuBibrationCount) {
+        x1_MenuBibrationCount = x1_MenuBibrationCount + 255;
+        x1_PadData[x1_MenuBibrationPad].actuator[x1_MenuBibrationAct] = x1_MenuBibrationSpeed;
     }
 }
 
 /* Saves the eight final-packet render callbacks into MenuCfTaiki and clears them. */
-void MenuCfTaikiPush(void) {
+void x1_MenuCfTaikiPush(void) {
     int index;
 
     for (index = 0; index < 8; ++index) {
-        XglRenderFadeCallback task = sRender.final_packet_callback[index];
-        sRender.final_packet_callback[index] = 0;
-        MenuCfTaiki[index] = task;
+        XglRenderFadeCallback task = x1_sRender.final_packet_callback[index];
+        x1_sRender.final_packet_callback[index] = 0;
+        x1_MenuCfTaiki[index] = task;
     }
 }
 
 /* Restores the eight render callbacks saved by MenuCfTaikiPush. */
-void MenuCfTaikiPop(void) {
+void x1_MenuCfTaikiPop(void) {
     int index;
 
     for (index = 0; index < 8; ++index)
-        sRender.final_packet_callback[index] = MenuCfTaiki[index];
+        x1_sRender.final_packet_callback[index] = x1_MenuCfTaiki[index];
 }
 
 /*
  * Sets up the menu background task in work, with a copy of the camera it
  * uses. Returns the address just past the saved camera.
  */
-unsigned char *MenuBgTaskInit(unsigned char *work, int camera_id) {
+unsigned char *x1_MenuBgTaskInit(unsigned char *work, int camera_id) {
     float camera_rotation_x;
     float camera_rotation_z;
     float camera_position_z;
@@ -418,65 +418,65 @@ unsigned char *MenuBgTaskInit(unsigned char *work, int camera_id) {
     int color_index;
 
     align_mask = ~15U;
-    MenuBgTask = (XglTaskScheduler *)(((u32)(work + 15)) & align_mask);
-    work = xglTaskInitial(MenuBgTask, 16, 0);
+    x1_MenuBgTask = (XglTaskScheduler *)(((u32)(work + 15)) & align_mask);
+    work = x1_xglTaskInitial(x1_MenuBgTask, 16, 0);
     param_base = (MenuBgTaskParameters *)(((u32)(work + 127)) & ~127U);
-    MenuBgParam = param_base;
-    live_camera = xglStudioGetCamera2(camera_id);
-    MenuBgKeepCamera = (StudioCamera *)(((u32)param_base + 0x84f) & align_mask);
-    saved_camera = MenuBgKeepCamera;
+    x1_MenuBgParam = param_base;
+    live_camera = x1_xglStudioGetCamera2(camera_id);
+    x1_MenuBgKeepCamera = (StudioCamera *)(((u32)param_base + 0x84f) & align_mask);
+    saved_camera = x1_MenuBgKeepCamera;
     saved_end = saved_camera + 1;
     *saved_camera = *live_camera;
-    MenuBgCameraId = camera_id;
-    camera = xglStudioGetCamera2(camera_id);
-    xglCameraInit(camera);
-    if (xglStudioGetActiveCamera() == 0)
+    x1_MenuBgCameraId = camera_id;
+    camera = x1_xglStudioGetCamera2(camera_id);
+    x1_xglCameraInit(camera);
+    if (x1_xglStudioGetActiveCamera() == 0)
         camera->active = 1;
 
-    MenuBgParam->camera_id = camera_id;
-    MenuBgParam->initialization_values[0] = 0x1b;
-    MenuBgParam->initialization_values[1] = 0x1b;
-    MenuBgParam->initialization_values[2] = 0x19;
-    MenuBgParam->initialization_values[3] = 0x80;
+    x1_MenuBgParam->camera_id = camera_id;
+    x1_MenuBgParam->initialization_values[0] = 0x1b;
+    x1_MenuBgParam->initialization_values[1] = 0x1b;
+    x1_MenuBgParam->initialization_values[2] = 0x19;
+    x1_MenuBgParam->initialization_values[3] = 0x80;
     camera_rotation_x = MENU_BG_CAMERA_ROTATION_X;
     camera_rotation_z = MENU_BG_CAMERA_ROTATION_Z;
     camera_position_z = MENU_BG_CAMERA_POSITION_Z;
-    MenuBgParam->rotation_x = camera_rotation_x;
-    MenuBgParam->rotation_z = camera_rotation_z;
-    MenuBgParam->camera_position_z = camera_position_z;
-    MenuBgParam->reset_value = 0;
-    tyaMenuBgEntry(MenuBgTask, MenuBgParam);
+    x1_MenuBgParam->rotation_x = camera_rotation_x;
+    x1_MenuBgParam->rotation_z = camera_rotation_z;
+    x1_MenuBgParam->camera_position_z = camera_position_z;
+    x1_MenuBgParam->reset_value = 0;
+    x1_tyaMenuBgEntry(x1_MenuBgTask, x1_MenuBgParam);
 
     color_value = -128;
-    color = MenuBgRgba.rgba;
+    color = x1_MenuBgRgba.rgba;
     for (color_index = 2; color_index >= 0; --color_index)
         color[color_index] = color_value;
     return (unsigned char *)saved_end;
 }
 
 /* Steps the background colour, draws it and runs the background task. */
-void MenuBgTaskMain(void) {
-    int level = MenuBgRgba.r + 0xF8;
+void x1_MenuBgTaskMain(void) {
+    int level = x1_MenuBgRgba.r + 0xF8;
 
-    if (MenuBgRgba.r != 0) {
-        MenuBgRgba.r = level;
-        MenuBgRgba.g = level;
-        MenuBgRgba.b = level;
+    if (x1_MenuBgRgba.r != 0) {
+        x1_MenuBgRgba.r = level;
+        x1_MenuBgRgba.g = level;
+        x1_MenuBgRgba.b = level;
     }
-    endBackTexDraw(MenuBgRgba.rgba);
-    xglTaskExecute(MenuBgTask);
-    MenuModelDirectSendZClear();
+    x1_endBackTexDraw(x1_MenuBgRgba.rgba);
+    x1_xglTaskExecute(x1_MenuBgTask);
+    x1_MenuModelDirectSendZClear();
 }
 
 /* Stops the background task and restores the live camera from the saved copy. */
-void MenuBgTaskBreak(void) {
+void x1_MenuBgTaskBreak(void) {
     StudioCamera *saved_camera;
     StudioCamera *live_camera;
 
-    MenuBgParam->tasks_finished = -1;
-    MenuBgTaskMain();
-    live_camera = xglStudioGetCamera2(MenuBgCameraId);
-    saved_camera = MenuBgKeepCamera;
+    x1_MenuBgParam->tasks_finished = -1;
+    x1_MenuBgTaskMain();
+    live_camera = x1_xglStudioGetCamera2(x1_MenuBgCameraId);
+    saved_camera = x1_MenuBgKeepCamera;
     *live_camera = *saved_camera;
 }
 
@@ -484,77 +484,77 @@ void MenuBgTaskBreak(void) {
  * Loads the tairetu model texture, pointer and lex files into consecutive
  * buffers starting at buffer. Returns the address after the loaded lex data.
  */
-unsigned char *MenuTairetuLoad(unsigned char *buffer, int load_flags) {
+unsigned char *x1_MenuTairetuLoad(unsigned char *buffer, int load_flags) {
     MenuModelPath filename;
     unsigned char *destination;
 
     (void)load_flags;
-    MenuTairetuModelXtxAddr = (unsigned char *)(((unsigned int)buffer + 0x7f) & ~0x7f);
-    filename = tairetuTexturePath;
+    x1_MenuTairetuModelXtxAddr = (unsigned char *)(((unsigned int)buffer + 0x7f) & ~0x7f);
+    filename = x1_tairetuTexturePath;
     filename.path[20] = '0';
     filename.path[22] = 'x';
     filename.path[23] = 't';
 
-    MenuLoadFile(filename.path, MenuTairetuModelXtxAddr);
+    x1_MenuLoadFile(filename.path, x1_MenuTairetuModelXtxAddr);
 
-    destination = MenuTairetuModelXtxAddr + 0x3000;
+    destination = x1_MenuTairetuModelXtxAddr + 0x3000;
     filename.path[20] = '1';
-    MenuTairetuModelPointerXtxAddr = destination;
-    MenuLoadFile(filename.path, destination);
+    x1_MenuTairetuModelPointerXtxAddr = destination;
+    x1_MenuLoadFile(filename.path, destination);
 
-    destination = MenuTairetuModelPointerXtxAddr + 0x800;
+    destination = x1_MenuTairetuModelPointerXtxAddr + 0x800;
     filename.path[22] = 'l';
     filename.path[23] = 'e';
-    MenuTairetuModelPointerLexAddr = destination;
-    MenuLoadFile(filename.path, destination);
+    x1_MenuTairetuModelPointerLexAddr = destination;
+    x1_MenuLoadFile(filename.path, destination);
 
-    destination = MenuTairetuModelPointerLexAddr + 0x1000;
+    destination = x1_MenuTairetuModelPointerLexAddr + 0x1000;
     filename.path[20] = '0';
-    MenuTairetuModelLexAddr = destination;
-    MenuLoadFile(filename.path, destination);
+    x1_MenuTairetuModelLexAddr = destination;
+    x1_MenuLoadFile(filename.path, destination);
 
-    return MenuTairetuModelLexAddr + 0x800;
+    return x1_MenuTairetuModelLexAddr + 0x800;
 }
 
 /*
  * Runs the main menu: loads its resources, runs the menu loop until quit, then
  * starts the chosen mini-game or reloads the game data.
  */
-void MainMenu(void) {
+void x1_MainMenu(void) {
     MenuLightConfig lighting;
     void *light;
     void **out;
     int index;
 
-    endPrintDirectFrameCopy(xglPacketGetCurrent(), sRender.width << 5, sRender.height << 5);
-    GameLoopState.flags |= GAME_LOOP_FLAG_UMN;
-    xglSleep();
-    mini_game_no = 0;
-    UmnSimulationNo = 0;
-    MenuDrillCall = 0;
-    endPrintDirectFrameCopy(xglPacketGetCurrent(), sRender.height << 5, sRender.flip_base << 5);
-    GameLoopState.flags |= GAME_LOOP_FLAG_UMN;
-    MenuGameDataPush();
-    GameCFSoundMenuPurge(0);
-    MenuLoadInit();
-    MenuBibrationInit();
-    xglStudioChange(0);
-    light = xglStudioGetLight2();
-    lighting = mainMenuLighting;
-    xglLightIntensityAmbient(light, lighting.light.ambient);
-    xglLightIntensityParallel(light, 0, lighting.light.parallel[0]);
-    xglLightDirection(light, 0, lighting.light.direction[0]);
-    xglLightIntensityParallel(light, 1, lighting.light.parallel[1]);
-    xglLightDirection(light, 1, lighting.light.direction[1]);
-    xglLightIntensityParallel(light, 2, lighting.light.parallel[2]);
-    xglLightDirection(light, 2, lighting.light.direction[2]);
+    x1_endPrintDirectFrameCopy(x1_xglPacketGetCurrent(), x1_sRender.width << 5, x1_sRender.height << 5);
+    x1_GameLoopState.flags |= GAME_LOOP_FLAG_UMN;
+    x1_xglSleep();
+    x1_mini_game_no = 0;
+    x1_UmnSimulationNo = 0;
+    x1_MenuDrillCall = 0;
+    x1_endPrintDirectFrameCopy(x1_xglPacketGetCurrent(), x1_sRender.height << 5, x1_sRender.flip_base << 5);
+    x1_GameLoopState.flags |= GAME_LOOP_FLAG_UMN;
+    x1_MenuGameDataPush();
+    x1_GameCFSoundMenuPurge(0);
+    x1_MenuLoadInit();
+    x1_MenuBibrationInit();
+    x1_xglStudioChange(0);
+    light = x1_xglStudioGetLight2();
+    lighting = x1_mainMenuLighting;
+    x1_xglLightIntensityAmbient(light, lighting.light.ambient);
+    x1_xglLightIntensityParallel(light, 0, lighting.light.parallel[0]);
+    x1_xglLightDirection(light, 0, lighting.light.direction[0]);
+    x1_xglLightIntensityParallel(light, 1, lighting.light.parallel[1]);
+    x1_xglLightDirection(light, 1, lighting.light.direction[1]);
+    x1_xglLightIntensityParallel(light, 2, lighting.light.parallel[2]);
+    x1_xglLightDirection(light, 2, lighting.light.direction[2]);
     /* Model pool, then the background, scene and window resources. */
-    MenuModelWorkTop = GameResourceWorkAlloc(MENU_WORK_SIZE);
-    MainMenuWorkEnd = MenuModelWorkTop + MENU_MODEL_WORK_SIZE;
-    MainMenuWorkEnd = MenuModelInit(MainMenuWorkEnd);
-    MenuModelMemoryInit(MenuModelWorkTop, MENU_MODEL_WORK_SIZE);
-    MenuModelMemorySet(10);
-    out = MenuModelOut;
+    x1_MenuModelWorkTop = x1_GameResourceWorkAlloc(MENU_WORK_SIZE);
+    x1_MainMenuWorkEnd = x1_MenuModelWorkTop + MENU_MODEL_WORK_SIZE;
+    x1_MainMenuWorkEnd = x1_MenuModelInit(x1_MainMenuWorkEnd);
+    x1_MenuModelMemoryInit(x1_MenuModelWorkTop, MENU_MODEL_WORK_SIZE);
+    x1_MenuModelMemorySet(10);
+    out = x1_MenuModelOut;
     index = 3;
     out += index;
     do {
@@ -562,127 +562,127 @@ void MainMenu(void) {
         *out = 0;
         --out;
     } while (index >= 0);
-    MenuCfTaikiPush();
-    MainMenuWorkEnd = MenuBgTaskInit(MainMenuWorkEnd, 3);
-    MenuTask = (XglTaskScheduler *)MainMenuWorkEnd;
-    MainMenuWorkEnd = xglTaskInitial(MainMenuWorkEnd, 0x20, 0);
-    MenuTask_XMX = (XglTaskScheduler *)MainMenuWorkEnd;
-    UmnGunoDataBaseTop = xglTaskInitial(MainMenuWorkEnd, 0x10, 0);
-    MainMenuWorkEnd = (unsigned char *)UmnGunoDataBaseTop + MENU_UMN_DATABASE_SIZE;
-    MainMenuWorkEnd = MenuBackModelSet(MainMenuWorkEnd);
-    memset(&MenuWork, 0, 0x80);
-    endBackTexDraw((unsigned char *)-1);
-    xglSleep();
-    MainMenuWorkEnd = MenuMapExTextLoad(MainMenuWorkEnd, 1);
-    MenuFontLoad(1, 1);
-    WindowTexLoad(0, MENU_TEX_ASYNC_FLAG | 1);
-    WindowTexLoad(0, MENU_TEX_ASYNC_FLAG | 2);
-    MainMenuWorkEnd = MenuTairetuLoad(MainMenuWorkEnd, 1);
-    xglSoundEffectNormalID(1, 0);
+    x1_MenuCfTaikiPush();
+    x1_MainMenuWorkEnd = x1_MenuBgTaskInit(x1_MainMenuWorkEnd, 3);
+    x1_MenuTask = (XglTaskScheduler *)x1_MainMenuWorkEnd;
+    x1_MainMenuWorkEnd = x1_xglTaskInitial(x1_MainMenuWorkEnd, 0x20, 0);
+    x1_MenuTask_XMX = (XglTaskScheduler *)x1_MainMenuWorkEnd;
+    x1_UmnGunoDataBaseTop = x1_xglTaskInitial(x1_MainMenuWorkEnd, 0x10, 0);
+    x1_MainMenuWorkEnd = (unsigned char *)x1_UmnGunoDataBaseTop + MENU_UMN_DATABASE_SIZE;
+    x1_MainMenuWorkEnd = x1_MenuBackModelSet(x1_MainMenuWorkEnd);
+    memset(&x1_MenuWork, 0, 0x80);
+    x1_endBackTexDraw((unsigned char *)-1);
+    x1_xglSleep();
+    x1_MainMenuWorkEnd = x1_MenuMapExTextLoad(x1_MainMenuWorkEnd, 1);
+    x1_MenuFontLoad(1, 1);
+    x1_WindowTexLoad(0, MENU_TEX_ASYNC_FLAG | 1);
+    x1_WindowTexLoad(0, MENU_TEX_ASYNC_FLAG | 2);
+    x1_MainMenuWorkEnd = x1_MenuTairetuLoad(x1_MainMenuWorkEnd, 1);
+    x1_xglSoundEffectNormalID(1, 0);
     /* Wait for the asynchronous loads to finish, keeping the background running. */
-    while (MenuLoadSync()) {
-        MenuBgTaskMain();
-        xglSleep();
+    while (x1_MenuLoadSync()) {
+        x1_MenuBgTaskMain();
+        x1_xglSleep();
     }
-    MenuScenarioNo = MenuScenarioNoGet();
-    MenuEquipStealMaskCheck();
+    x1_MenuScenarioNo = x1_MenuScenarioNoGet();
+    x1_MenuEquipStealMaskCheck();
     /* Menu loop: dispatch the current level until it becomes MENU_LEVEL_QUIT. */
-    while (MenuWork.menu_state[1] != MENU_LEVEL_QUIT) {
-        GameSnapShotCheck();
-        switch (MenuWork.menu_state[1]) {
-        case MENU_LEVEL_TOP: TopMenu(); break;
+    while (x1_MenuWork.menu_state[1] != MENU_LEVEL_QUIT) {
+        x1_GameSnapShotCheck();
+        switch (x1_MenuWork.menu_state[1]) {
+        case MENU_LEVEL_TOP: x1_TopMenu(); break;
         case MENU_LEVEL_ITEM:
-            mini_game_no = MenuItem();
-            if (mini_game_no)
-                ChangeTopLevel(MENU_LEVEL_QUIT);
+            x1_mini_game_no = x1_MenuItem();
+            if (x1_mini_game_no)
+                x1_ChangeTopLevel(MENU_LEVEL_QUIT);
             break;
-        case MENU_LEVEL_ETHER: MenuEther(); break;
-        case MENU_LEVEL_CHARACTER: MenuCharactor(0); break;
-        case MENU_LEVEL_TEC: MenuTec(); break;
-        case MENU_LEVEL_SKILL: MenuSkill(); break;
-        case MENU_LEVEL_AGWS: MenuAgws(); break;
-        case MENU_LEVEL_FORMATION: MenuCharactor(1); break;
+        case MENU_LEVEL_ETHER: x1_MenuEther(); break;
+        case MENU_LEVEL_CHARACTER: x1_MenuCharactor(0); break;
+        case MENU_LEVEL_TEC: x1_MenuTec(); break;
+        case MENU_LEVEL_SKILL: x1_MenuSkill(); break;
+        case MENU_LEVEL_AGWS: x1_MenuAgws(); break;
+        case MENU_LEVEL_FORMATION: x1_MenuCharactor(1); break;
         case MENU_LEVEL_UMN:
-            UmnInterface();
-            ChangeTopLevel(MENU_LEVEL_TOP);
+            x1_UmnInterface();
+            x1_ChangeTopLevel(MENU_LEVEL_TOP);
             break;
-        case MENU_LEVEL_SYSTEM: MenuSystem(); break;
-        case MENU_LEVEL_EXIT_REQUEST: ChangeTopLevel(MENU_LEVEL_QUIT); break;
-        default: ChangeTopLevel(MENU_LEVEL_TOP); break;
+        case MENU_LEVEL_SYSTEM: x1_MenuSystem(); break;
+        case MENU_LEVEL_EXIT_REQUEST: x1_ChangeTopLevel(MENU_LEVEL_QUIT); break;
+        default: x1_ChangeTopLevel(MENU_LEVEL_TOP); break;
         }
-        if (UmnSimulationNo) {
-            ChangeTopLevel(MENU_LEVEL_QUIT);
+        if (x1_UmnSimulationNo) {
+            x1_ChangeTopLevel(MENU_LEVEL_QUIT);
             break;
         }
-        endPrintExtFunc(0, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_FLUSH, 0);
-        MenuBgTaskMain();
-        nmlModelFlush();
-        xglTaskExecute(MenuTask_XMX);
-        xglTaskExecute(MenuTask);
-        MenuModelMain();
-        MenuBibrationMain();
-        xglFontDebugPrintf(0, 0, mainMenuLabel);
-        xglFontDebugHex(0, 0x10, MenuWork.menu_state[1], 2);
-        xglFontDebugHex(0, 0x18, MenuWork.item_selection, 2);
-        xglFontDebugHex(0, 0x20, MenuWork.sub_selection, 2);
-        xglFontDebugHex(0, 0x28, MenuWork.menu_state[3], 2);
-        xglSleep();
+        x1_endPrintExtFunc(0, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_FLUSH, 0);
+        x1_MenuBgTaskMain();
+        x1_nmlModelFlush();
+        x1_xglTaskExecute(x1_MenuTask_XMX);
+        x1_xglTaskExecute(x1_MenuTask);
+        x1_MenuModelMain();
+        x1_MenuBibrationMain();
+        x1_xglFontDebugPrintf(0, 0, x1_mainMenuLabel);
+        x1_xglFontDebugHex(0, 0x10, x1_MenuWork.menu_state[1], 2);
+        x1_xglFontDebugHex(0, 0x18, x1_MenuWork.item_selection, 2);
+        x1_xglFontDebugHex(0, 0x20, x1_MenuWork.sub_selection, 2);
+        x1_xglFontDebugHex(0, 0x28, x1_MenuWork.menu_state[3], 2);
+        x1_xglSleep();
     }
     /* Tear down the menu tasks and textures. */
-    MenuLoadCancel();
-    MenuBgTaskBreak();
-    xglTaskExecute(MenuTask_XMX);
-    xglTaskExecute(MenuTask);
-    MenuModelAllBreak();
-    xglPadSetRepeat(0, 0xf00c, 8, 1);
-    MenuCfTaikiPop();
-    MenuFontLoad(0, 0);
-    WindowTexLoad(0, 0);
+    x1_MenuLoadCancel();
+    x1_MenuBgTaskBreak();
+    x1_xglTaskExecute(x1_MenuTask_XMX);
+    x1_xglTaskExecute(x1_MenuTask);
+    x1_MenuModelAllBreak();
+    x1_xglPadSetRepeat(0, 0xf00c, 8, 1);
+    x1_MenuCfTaikiPop();
+    x1_MenuFontLoad(0, 0);
+    x1_WindowTexLoad(0, 0);
     /* Start the chosen mini-game overlay, or reload the game data. */
-    if (mini_game_no != 0 && mini_game_no != 15) {
-        xglCullingIgnoreOff();
-        nmlModelSendMenuEnd();
-        GameStateRestoreCameraLight();
-        Game_Data_Push();
-        ACT_init();
-        MenuCfTaikiPush();
-        switch (mini_game_no) {
+    if (x1_mini_game_no != 0 && x1_mini_game_no != 15) {
+        x1_xglCullingIgnoreOff();
+        x1_nmlModelSendMenuEnd();
+        x1_GameStateRestoreCameraLight();
+        x1_Game_Data_Push();
+        x1_ACT_init();
+        x1_MenuCfTaikiPush();
+        switch (x1_mini_game_no) {
         case 12:
-            xglCdLoadOverlay(12);
-            func_00A01EA8();
+            x1_xglCdLoadOverlay(12);
+            X1_OVERLAY_CALL(12, x1_RobotGameMain)();
             break;
         case 13:
-            xglCdLoadOverlay(10);
-            func_00A00338();
+            x1_xglCdLoadOverlay(10);
+            X1_OVERLAY_CALL(10, x1_CardGameRoot)();
             break;
         case 14:
-            xglCdLoadOverlay(11);
-            func_00A00070();
+            x1_xglCdLoadOverlay(11);
+            X1_OVERLAY_CALL(11, x1_TanakaTest)();
             break;
         default: break;
         }
-        MenuCfTaikiPop();
-        xglRenderClearDepth();
-        nmlModelInit();
-        xglCdLoadOverlay(1);
-        ACT_init();
-        Game_Data_Pop();
+        x1_MenuCfTaikiPop();
+        x1_xglRenderClearDepth();
+        x1_nmlModelInit();
+        x1_xglCdLoadOverlay(1);
+        x1_ACT_init();
+        x1_Game_Data_Pop();
     } else {
-        if (mini_game_no == 15)
-            MenuDrillCall = 1;
-        if (!MenuDrillCall || !UmnSimulationNo) {
-            GameLoopState.flags |= 0x40;
-            GameResourceWorkReload();
-            GameCfPlayerLoadResource(1);
-            MenuGameDataPop();
-            GameLoopState.flags &= ~0x40;
+        if (x1_mini_game_no == 15)
+            x1_MenuDrillCall = 1;
+        if (!x1_MenuDrillCall || !x1_UmnSimulationNo) {
+            x1_GameLoopState.flags |= 0x40;
+            x1_GameResourceWorkReload();
+            x1_GameCfPlayerLoadResource(1);
+            x1_MenuGameDataPop();
+            x1_GameLoopState.flags &= ~0x40;
         }
     }
-    GameLoopState.flags &= ~GAME_LOOP_FLAG_UMN;
+    x1_GameLoopState.flags &= ~GAME_LOOP_FLAG_UMN;
 }
 
 /* Resets HP and EP of characters 1 to 11 to their recalculated maximums. */
-void CharactorAllRecovery(int unused, int continueFlag) {
+void x1_CharactorAllRecovery(int unused, int continueFlag) {
     int attack[4];
     int defense[4];
     int chrNo;
@@ -692,8 +692,8 @@ void CharactorAllRecovery(int unused, int continueFlag) {
 
     chrNo = 1;
     do {
-        org = func_A191C0(chrNo, continueFlag);
-        recalculated = func_00A11108(chrNo, &attack[0], &defense[0]);
+        org = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(chrNo, continueFlag);
+        recalculated = X1_OVERLAY_CALL(1, x1_calcTotalParaMenu)(chrNo, &attack[0], &defense[0]);
         hp = recalculated->maxHp;
         chrNo += 1;
         continueFlag = chrNo < 0xC;
@@ -703,7 +703,7 @@ void CharactorAllRecovery(int unused, int continueFlag) {
 }
 
 /* Resets HP and EP of characters 0x11 to 0x20 to their recalculated maximums. */
-void AgwsAllRecovery(int unused, int continueFlag) {
+void x1_AgwsAllRecovery(int unused, int continueFlag) {
     int attack[4];
     int defense[4];
     int chrNo;
@@ -713,8 +713,8 @@ void AgwsAllRecovery(int unused, int continueFlag) {
 
     chrNo = 0x11;
     do {
-        org = func_A191C0(chrNo, continueFlag);
-        recalculated = func_00A11108(chrNo, &attack[0], &defense[0]);
+        org = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(chrNo, continueFlag);
+        recalculated = X1_OVERLAY_CALL(1, x1_calcTotalParaMenu)(chrNo, &attack[0], &defense[0]);
         hp = recalculated->maxHp;
         chrNo += 1;
         continueFlag = chrNo < 0x21;
@@ -723,14 +723,14 @@ void AgwsAllRecovery(int unused, int continueFlag) {
     } while (continueFlag != 0);
 }
 
-void UmnkosmosSpecialInit(void) {
-    memset(UmnKosmosSpecialBox, 0, sizeof(UmnKosmosSpecialBox));
+void x1_UmnkosmosSpecialInit(void) {
+    memset(x1_UmnKosmosSpecialBox, 0, sizeof(x1_UmnKosmosSpecialBox));
 }
 
 /* Applies the non-zero entries of UmnKosmosSpecialBox through func_A19750, up to four, stopping at the first zero. */
-void UmnkosmosSpecialSet(void) {
+void x1_UmnkosmosSpecialSet(void) {
     int index = 0;
-    short *special = UmnKosmosSpecialBox;
+    short *special = x1_UmnKosmosSpecialBox;
 
     for (;;) {
         short item;
@@ -741,7 +741,7 @@ void UmnkosmosSpecialSet(void) {
         item = *special++;
         if (item == 0)
             return;
-        func_A19750(2, item);
+        X1_OVERLAY_CALL(1, x1_dataSpecLearnSet)(2, item);
     }
 }
 
@@ -749,23 +749,23 @@ void UmnkosmosSpecialSet(void) {
  * Fills the UMN records for units 0x22 to 0x3e from the unit tables, then runs
  * the UMN overlay and restores the menu memory.
  */
-void UmnInterface(void) {
+void x1_UmnInterface(void) {
     UmnTextPageMap text_pages;
     UmnGunoRecord *record;
     unsigned char default_character;
     int unit_id;
 
-    endPrintExtFunc(0, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_FLUSH, 0);
-    MenuBgTaskMain();
-    nmlModelFlush();
-    xglTaskExecute(MenuTask_XMX);
-    xglTaskExecute(MenuTask);
-    MenuModelMain();
-    xglSleep();
+    x1_endPrintExtFunc(0, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_FLUSH, 0);
+    x1_MenuBgTaskMain();
+    x1_nmlModelFlush();
+    x1_xglTaskExecute(x1_MenuTask_XMX);
+    x1_xglTaskExecute(x1_MenuTask);
+    x1_MenuModelMain();
+    x1_xglSleep();
 
-    text_pages = menuTextPageTable;
-    default_character = defaultCharacterBuffer[0];
-    record = UmnGunoDataBaseTop;
+    text_pages = x1_menuTextPageTable;
+    default_character = x1_defaultCharacterBuffer[0];
+    record = x1_UmnGunoDataBaseTop;
 
     /* One record per enemy: HP, weakness, rewards and the names of its drop items. */
     for (unit_id = 0x22; unit_id < 0x3f; ++unit_id, ++record) {
@@ -776,10 +776,10 @@ void UmnInterface(void) {
         int text_id;
 
         memset(record, 0, sizeof(*record));
-        unit_init = func_A19270(unit_id);
-        gain = func_A1A698(unit_id);
+        unit_init = X1_OVERLAY_CALL(1, x1_dataUnitInitGet)(unit_id);
+        gain = X1_OVERLAY_CALL(1, x1_dataGainGet)(unit_id);
 
-        strcpy(record->unit_name, *func_A2C828(unit_id));
+        strcpy(record->unit_name, *X1_OVERLAY_CALL(1, x1_dataEnemyNameGet)(unit_id));
         record->current_hp = unit_init->max_hp;
         record->max_hp = unit_init->max_hp;
         record->weakness_flags = unit_init->weakness_flags;
@@ -792,7 +792,7 @@ void UmnInterface(void) {
         if (gain->item_id != 0) {
             page = text_pages.menu_page[gain->item_group];
             text_id = gain->item_id + ((int)page << 16);
-            text = MenuTextGet(text_id);
+            text = x1_MenuTextGet(text_id);
             strcpy(record->item_name, text->name);
         } else {
             record->item_name[0] = default_character;
@@ -801,48 +801,48 @@ void UmnInterface(void) {
         if (gain->rare_item_id != 0) {
             page = text_pages.menu_page[gain->rare_item_group];
             text_id = gain->rare_item_id + ((int)page << 16);
-            text = MenuTextGet(text_id);
+            text = x1_MenuTextGet(text_id);
             strcpy(record->rare_item_name, text->name);
         } else {
             record->rare_item_name[0] = default_character;
         }
     }
 
-    UmnkosmosSpecialInit();
-    MenuModelAllBreak();
-    endPrintDirectFrameCopy(xglPacketGetCurrent(), sRender.height << 5, sRender.flip_base << 5);
-    endBackTexDraw((unsigned char *)-1);
-    xglSleep();
-    xglSleep();
+    x1_UmnkosmosSpecialInit();
+    x1_MenuModelAllBreak();
+    x1_endPrintDirectFrameCopy(x1_xglPacketGetCurrent(), x1_sRender.height << 5, x1_sRender.flip_base << 5);
+    x1_endBackTexDraw((unsigned char *)-1);
+    x1_xglSleep();
+    x1_xglSleep();
     /* Run the UMN overlay (overlay 2), then return to overlay 1. */
-    xglCdLoadOverlay(2);
-    xglSleep();
-    UmnMain();
-    xglSleep();
-    xglCdLoadOverlay(1);
-    xglSleep();
-    UmnkosmosSpecialSet();
-    MenuModelMemoryInit(MenuModelWorkTop, 0x480000);
+    x1_xglCdLoadOverlay(2);
+    x1_xglSleep();
+    x1_UmnMain();
+    x1_xglSleep();
+    x1_xglCdLoadOverlay(1);
+    x1_xglSleep();
+    x1_UmnkosmosSpecialSet();
+    x1_MenuModelMemoryInit(x1_MenuModelWorkTop, 0x480000);
 }
 
 /* Runs the UMN mail screen for menuId inside overlay 2, then reloads overlay 1. */
-void UmnMailMain(int menuId) {
-    UmnkosmosSpecialInit();
-    endPrintDirectFrameCopy(xglPacketGetCurrent(), sRender.width << 5, sRender.height << 5);
-    GameLoopState.flags |= GAME_LOOP_FLAG_UMN;
-    xglSleep();
-    xglCdLoadOverlay(2);
-    xglSleep();
-    UmnMain2(menuId);
-    xglCdLoadOverlay(1);
-    xglSleep();
-    UmnkosmosSpecialSet();
+void x1_UmnMailMain(int menuId) {
+    x1_UmnkosmosSpecialInit();
+    x1_endPrintDirectFrameCopy(x1_xglPacketGetCurrent(), x1_sRender.width << 5, x1_sRender.height << 5);
+    x1_GameLoopState.flags |= GAME_LOOP_FLAG_UMN;
+    x1_xglSleep();
+    x1_xglCdLoadOverlay(2);
+    x1_xglSleep();
+    x1_UmnMain2(menuId);
+    x1_xglCdLoadOverlay(1);
+    x1_xglSleep();
+    x1_UmnkosmosSpecialSet();
 }
 
 /* Stores mail_id in the first free slot of the mail box table. A slot holding -1 is free. */
-void UmnMailBoxSet(int mail_id) {
+void x1_UmnMailBoxSet(int mail_id) {
     int index;
-    unsigned char *mail = &SaveData[SAVE_UMN_MAIL_BOXES];
+    unsigned char *mail = &x1_SaveData[SAVE_UMN_MAIL_BOXES];
     unsigned char *entry;
 
     index = 0;
@@ -859,13 +859,13 @@ next_box:
     *entry = mail_id;
 }
 
-unsigned char *UmnMailDataGet(int box_id) {
-    return &SaveData[SAVE_UMN_MAIL_DATA + box_id * 2];
+unsigned char *x1_UmnMailDataGet(int box_id) {
+    return &x1_SaveData[SAVE_UMN_MAIL_DATA + box_id * 2];
 }
 
 /* Marks monster_id as discovered. Ids 0x22 to 0x3e are tracked, one bit each. */
-void UmnDataBaseMonsterSet(int monster_id) {
-    UmnDataBase *state = UmnDataBaseStateData;
+void x1_UmnDataBaseMonsterSet(int monster_id) {
+    x1_UmnDataBase *state = UmnDataBaseStateData;
     int bit_number = monster_id - 0x22;
 
     if ((unsigned int)bit_number < 0x1d) {
@@ -874,8 +874,8 @@ void UmnDataBaseMonsterSet(int monster_id) {
 }
 
 /* Returns 1 when monster_id is marked as discovered, 0 otherwise. */
-int UmnDataBaseMonsterCheck(int monster_id) {
-    UmnDataBase *state = UmnDataBaseStateData;
+int x1_UmnDataBaseMonsterCheck(int monster_id) {
+    x1_UmnDataBase *state = UmnDataBaseStateData;
     int bit_number = monster_id - 0x22;
     int result = 0;
 
@@ -887,8 +887,8 @@ int UmnDataBaseMonsterCheck(int monster_id) {
 }
 
 /* Marks monster_id as analysed. Ids 0x22 to 0x3e are tracked, one bit each. */
-void UmnDataBaseAnalisisSet(int monster_id) {
-    UmnDataBase *state = UmnDataBaseStateData;
+void x1_UmnDataBaseAnalisisSet(int monster_id) {
+    x1_UmnDataBase *state = UmnDataBaseStateData;
     int bit_number = monster_id - 0x22;
 
     if ((unsigned int)bit_number < 0x1d) {
@@ -897,8 +897,8 @@ void UmnDataBaseAnalisisSet(int monster_id) {
 }
 
 /* Returns 1 when monster_id is marked as analysed, 0 otherwise. */
-int UmnDataBaseAnalisisCheck(int monster_id) {
-    UmnDataBase *state = UmnDataBaseStateData;
+int x1_UmnDataBaseAnalisisCheck(int monster_id) {
+    x1_UmnDataBase *state = UmnDataBaseStateData;
     int bit_number = monster_id - 0x22;
     int result = 0;
 
@@ -909,84 +909,84 @@ int UmnDataBaseAnalisisCheck(int monster_id) {
     return result;
 }
 
-void *hen(void) {
-    return MenuModelInit(0);
+void *x1_hen(void) {
+    return x1_MenuModelInit(0);
 }
 
 /* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
  * same section. */
-const MenuModelPath tairetuTexturePath = {.path = "data\\endou\\poly\\tai00.xtx"};
+const MenuModelPath x1_tairetuTexturePath = {.path = "data\\endou\\poly\\tai00.xtx"};
 
-const MenuLightConfig mainMenuLighting = {
+const MenuLightConfig x1_mainMenuLighting = {
     .light = {.ambient = {0.30000001192092896f, 0.30000001192092896f, 0.30000001192092896f, 1.0f},
               .parallel = {{0.5f, 0.5f, 0.5f, 1.0f}, {0.5f, 0.5f, 0.5f, 1.0f}, {0.5f, 0.5f, 0.5f, 1.0f}},
               .direction = {{1.0f, 1.0f, 0.5f, 1.0f}, {-1.0f, 1.0f, 0.5f, 1.0f}, {0.0f, 1.0f, 0.5f, 1.0f}}}};
 
-const char mainMenuLabel[16] = "mainmenu";
+const char x1_mainMenuLabel[16] = "mainmenu";
 
-const UmnTextPageMap menuTextPageTable = {.menu_page = {1, 3, 4, 5, 0, 0, 0, 0, 0, 0, 2}};
+const UmnTextPageMap x1_menuTextPageTable = {.menu_page = {1, 3, 4, 5, 0, 0, 0, 0, 0, 0, 2}};
 
-unsigned char defaultCharacterBuffer[4] = "";
+unsigned char x1_defaultCharacterBuffer[4] = "";
 
-int UmnSimulationNo = 0;
+int x1_UmnSimulationNo = 0;
 
-int MenuDrillCall = 0;
-
-/* Original four-byte object; its element type is unresolved. */
-unsigned char MenuTask_BG[4] = {0};
-
-int MenuScenarioNo = 0;
-
-unsigned char *MenuModelWorkTop = 0;
-
-int mini_game_no = 0;
-
-int MenuHddCheck = 0;
-
-UmnGunoRecord *UmnGunoDataBaseTop = 0;
-
-short UmnKosmosSpecialBox[4] = {0};
-
-unsigned char *MenuTairetuModelXtxAddr = 0;
-
-unsigned char *MenuTairetuModelLexAddr = 0;
-
-unsigned char *MenuTairetuModelPointerXtxAddr = 0;
-
-unsigned char *MenuTairetuModelPointerLexAddr = 0;
-
-int debug_flag = 0;
-
-XglTaskScheduler *MenuTask = 0;
-
-XglTaskScheduler *MenuTask_XMX = 0;
-
-unsigned char *MainMenuWorkEnd = 0;
+int x1_MenuDrillCall = 0;
 
 /* Original four-byte object; its element type is unresolved. */
-unsigned char model_work[4] = {0};
+unsigned char x1_MenuTask_BG[4] = {0};
+
+int x1_MenuScenarioNo = 0;
+
+unsigned char *x1_MenuModelWorkTop = 0;
+
+int x1_mini_game_no = 0;
+
+int x1_MenuHddCheck = 0;
+
+UmnGunoRecord *x1_UmnGunoDataBaseTop = 0;
+
+short x1_UmnKosmosSpecialBox[4] = {0};
+
+unsigned char *x1_MenuTairetuModelXtxAddr = 0;
+
+unsigned char *x1_MenuTairetuModelLexAddr = 0;
+
+unsigned char *x1_MenuTairetuModelPointerXtxAddr = 0;
+
+unsigned char *x1_MenuTairetuModelPointerLexAddr = 0;
+
+int x1_debug_flag = 0;
+
+XglTaskScheduler *x1_MenuTask = 0;
+
+XglTaskScheduler *x1_MenuTask_XMX = 0;
+
+unsigned char *x1_MainMenuWorkEnd = 0;
 
 /* Original four-byte object; its element type is unresolved. */
-unsigned char MenuBackRgba[4] = {0};
+unsigned char x1_model_work[4] = {0};
 
-unsigned char *MenuWinAddr = 0;
+/* Original four-byte object; its element type is unresolved. */
+unsigned char x1_MenuBackRgba[4] = {0};
 
-int MenuLoadCount = 0;
+unsigned char *x1_MenuWinAddr = 0;
 
-unsigned char MenuBibrationCount = 0;
+int x1_MenuLoadCount = 0;
 
-unsigned char MenuBibrationAct = 0;
+unsigned char x1_MenuBibrationCount = 0;
 
-unsigned char MenuBibrationSpeed = 0;
+unsigned char x1_MenuBibrationAct = 0;
 
-unsigned char MenuBibrationPad = 0;
+unsigned char x1_MenuBibrationSpeed = 0;
 
-XglTaskScheduler *MenuBgTask = 0;
+unsigned char x1_MenuBibrationPad = 0;
 
-MenuBgTaskParameters *MenuBgParam = 0;
+XglTaskScheduler *x1_MenuBgTask = 0;
 
-int MenuBgCameraId = 0;
+MenuBgTaskParameters *x1_MenuBgParam = 0;
 
-StudioCamera *MenuBgKeepCamera = 0;
+int x1_MenuBgCameraId = 0;
 
-MenuBgColor MenuBgRgba = {0};
+StudioCamera *x1_MenuBgKeepCamera = 0;
+
+MenuBgColor x1_MenuBgRgba = {0};

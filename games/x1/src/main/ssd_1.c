@@ -75,7 +75,7 @@ extern void *sceSifGetNextRequest(void *queue);
 
 extern void sceSifExecRequest(void *request);
 
-extern int SsdSpuDmaCompleted(int wait);
+extern int x1_SsdSpuDmaCompleted(int wait);
 
 extern int printf(const char *format, ...);
 
@@ -83,30 +83,30 @@ extern int printf(const char *format, ...);
  * Sends count 32-byte packets read from packets over SIF RPC (count << 5 bytes).
  * Does nothing when count is 0.
  */
-void SsdSendFuncPacket(void *packets, int count) {
+void x1_SsdSendFuncPacket(void *packets, int count) {
     RssdRequest request;
 
     if (count != 0) {
         request.arg[0].pointer = packets;
         request.arg[1].value = count;
-        RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
-        RssdCallFunc(RSSD_CMD_SEND_FUNC_PACKET, &request, packets, count << 5);
+        x1_RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
+        x1_RssdCallFunc(RSSD_CMD_SEND_FUNC_PACKET, &request, packets, count << 5);
     }
 }
 
 /* Starts a direct read of size bytes into SPU memory at spuPtr. transSize is sent as the first request argument. */
-int SsdSpuDirectRead(unsigned char *spuPtr, int transSize, int size) {
+int x1_SsdSpuDirectRead(unsigned char *spuPtr, int transSize, int size) {
     RssdRequest request;
 
-    SsdSpuDmaCompleted(1);
-    RssdWork.spu_write_ptr = spuPtr;
-    RssdWork.spu_bytes_remaining = size;
-    RssdWork.flags = (RssdWork.flags | RSSD_FLAG_SPU_DMA) & ~RSSD_FLAG_SUCCESS;
-    RssdWork.wave_chunk_index = 0;
+    x1_SsdSpuDmaCompleted(1);
+    x1_RssdWork.spu_write_ptr = spuPtr;
+    x1_RssdWork.spu_bytes_remaining = size;
+    x1_RssdWork.flags = (x1_RssdWork.flags | RSSD_FLAG_SPU_DMA) & ~RSSD_FLAG_SUCCESS;
+    x1_RssdWork.wave_chunk_index = 0;
     request.arg[0].value = transSize;
     request.arg[1].value = size;
-    if (RssdCallFunc(RSSD_CMD_SPU_DIRECT_READ, &request, 0, 0) < 0) {
-        RssdWork.flags &= ~RSSD_FLAG_SPU_DMA;
+    if (x1_RssdCallFunc(RSSD_CMD_SPU_DIRECT_READ, &request, 0, 0) < 0) {
+        x1_RssdWork.flags &= ~RSSD_FLAG_SPU_DMA;
         printf("Raad spu direct read error !\n");
     }
     return printf("Ssd spu read  SpuPtr=0x%08x  TransSize=0x%0x\n", transSize, size);
@@ -116,7 +116,7 @@ int SsdSpuDirectRead(unsigned char *spuPtr, int transSize, int size) {
  * Adds the wave data described by a wave header to SPU memory and returns its
  * wave id, or -1 on error. The first chunk is at most RSSD_TRANSFER_MAX bytes.
  */
-int SsdAddWaveData(SsdWaveHeader *data, int size, int wave) {
+int x1_SsdAddWaveData(SsdWaveHeader *data, int size, int wave) {
     /*
      * The request record with plain int argument words: the original's stores
      * do not alias the wave header's id halfword, which RssdRequestWord's
@@ -130,7 +130,7 @@ int SsdAddWaveData(SsdWaveHeader *data, int size, int wave) {
     int chunk;
     int id;
 
-    SsdSpuDmaCompleted(1);
+    x1_SsdSpuDmaCompleted(1);
     if (data->tag != SSD_WAVE_TAG) {
         printf("Rssd add wave data  data error !\n");
         return -1;
@@ -144,14 +144,14 @@ int SsdAddWaveData(SsdWaveHeader *data, int size, int wave) {
     chunk = size > RSSD_TRANSFER_MAX ? RSSD_TRANSFER_MAX : size;
     request.arg[0] = (int)data;
     request.arg[2] = wave;
-    RssdWork.spu_bytes_remaining = size - chunk;
-    RssdWork.spu_write_ptr = (unsigned char *)data + chunk;
-    RssdWork.flags |= RSSD_FLAG_SUCCESS | RSSD_FLAG_SPU_DMA;
-    RssdWork.wave_id = id;
+    x1_RssdWork.spu_bytes_remaining = size - chunk;
+    x1_RssdWork.spu_write_ptr = (unsigned char *)data + chunk;
+    x1_RssdWork.flags |= RSSD_FLAG_SUCCESS | RSSD_FLAG_SPU_DMA;
+    x1_RssdWork.wave_id = id;
     request.arg[1] = chunk;
-    RssdWork.wave_chunk_index = 0;
-    if (RssdCallFunc(RSSD_CMD_ADD_WAVE_DATA, (RssdRequest *)&request, data, chunk) < 0) {
-        RssdWork.flags &= ~RSSD_FLAG_SPU_DMA;
+    x1_RssdWork.wave_chunk_index = 0;
+    if (x1_RssdCallFunc(RSSD_CMD_ADD_WAVE_DATA, (RssdRequest *)&request, data, chunk) < 0) {
+        x1_RssdWork.flags &= ~RSSD_FLAG_SPU_DMA;
         printf("Raad add wave data !\n");
         return -1;
     }
@@ -163,51 +163,51 @@ int SsdAddWaveData(SsdWaveHeader *data, int size, int wave) {
  * wait = 1), then sends size bytes of data as the next chunk of streaming
  * wave data for wave. Always returns 0.
  */
-int SsdNextWaveData(void *data, int size, int wave) {
+int x1_SsdNextWaveData(void *data, int size, int wave) {
     RssdRequest request;
 
-    SsdSpuDmaCompleted(1);
+    x1_SsdSpuDmaCompleted(1);
     request.arg[0].pointer = data;
     request.arg[1].value = size;
     request.arg[2].value = wave;
-    RssdWork.flags |= RSSD_FLAG_SUCCESS | RSSD_FLAG_SPU_DMA;
-    RssdCallFunc(RSSD_CMD_NEXT_WAVE_DATA, &request, data, size);
+    x1_RssdWork.flags |= RSSD_FLAG_SUCCESS | RSSD_FLAG_SPU_DMA;
+    x1_RssdCallFunc(RSSD_CMD_NEXT_WAVE_DATA, &request, data, size);
     return 0;
 }
 
-int SsdSetSegmentAllocMode(int segment, int mode) {
+int x1_SsdSetSegmentAllocMode(int segment, int mode) {
     RssdRequest request;
 
     request.arg[0].value = segment;
     request.arg[1].value = mode;
-    RssdWork.flags |= RSSD_FLAG_SUCCESS;
-    RssdCallFunc(RSSD_CMD_SET_SEGMENT_ALLOC_MODE, &request, 0, 0);
+    x1_RssdWork.flags |= RSSD_FLAG_SUCCESS;
+    x1_RssdCallFunc(RSSD_CMD_SET_SEGMENT_ALLOC_MODE, &request, 0, 0);
     return 0;
 }
 
-int SsdResetSegmentAllocMode(int segment) {
+int x1_SsdResetSegmentAllocMode(int segment) {
     RssdRequest request;
 
     request.arg[0].value = segment;
-    RssdWork.flags |= RSSD_FLAG_SUCCESS;
-    RssdCallFunc(RSSD_CMD_RESET_SEGMENT_ALLOC_MODE, &request, 0, 0);
+    x1_RssdWork.flags |= RSSD_FLAG_SUCCESS;
+    x1_RssdCallFunc(RSSD_CMD_RESET_SEGMENT_ALLOC_MODE, &request, 0, 0);
     return 0;
 }
 
-void SsdDisposeWaveBank(int wave_bank) {
+void x1_SsdDisposeWaveBank(int wave_bank) {
     RssdRequest request;
 
     request.arg[0].value = wave_bank;
-    RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
-    RssdCallFunc(RSSD_CMD_DISPOSE_WAVE_BANK, &request, 0, 0);
+    x1_RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
+    x1_RssdCallFunc(RSSD_CMD_DISPOSE_WAVE_BANK, &request, 0, 0);
 }
 
-int SsdCheckWaveData(int wave) {
+int x1_SsdCheckWaveData(int wave) {
     RssdRequest request;
 
     request.arg[0].value = wave;
-    RssdWork.flags |= RSSD_FLAG_SUCCESS;
-    RssdCallFunc(RSSD_CMD_CHECK_WAVE_DATA, &request, 0, 0);
+    x1_RssdWork.flags |= RSSD_FLAG_SUCCESS;
+    x1_RssdCallFunc(RSSD_CMD_CHECK_WAVE_DATA, &request, 0, 0);
     return 0;
 }
 
@@ -215,33 +215,33 @@ int SsdCheckWaveData(int wave) {
  * Returns the SPU DMA busy bit of RssdWork. With wait set, processes pending
  * SIF requests until the bit clears.
  */
-int SsdSpuDmaCompleted(int wait) {
-    int busy = (RssdWork.flags >> RSSD_FLAG_SPU_DMA_SHIFT) & 1;
+int x1_SsdSpuDmaCompleted(int wait) {
+    int busy = (x1_RssdWork.flags >> RSSD_FLAG_SPU_DMA_SHIFT) & 1;
 
     if (wait) {
         while (busy) {
             void *request;
 
-            while ((request = sceSifGetNextRequest(RssdWork.rpc_queue)) != 0) {
+            while ((request = sceSifGetNextRequest(x1_RssdWork.rpc_queue)) != 0) {
                 sceSifExecRequest(request);
             }
-            busy = (RssdWork.flags >> RSSD_FLAG_SPU_DMA_SHIFT) & 1;
+            busy = (x1_RssdWork.flags >> RSSD_FLAG_SPU_DMA_SHIFT) & 1;
         }
     }
     return busy;
 }
 
 /* Sends value (an SPU memory size or address) to RSSD as a memory check request. */
-void SsdCheckSpuMemory(int value) {
+void x1_SsdCheckSpuMemory(int value) {
     RssdRequest request;
 
     request.arg[0].value = value;
-    RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
-    RssdCallFunc(RSSD_CMD_CHECK_SPU_MEMORY, &request, 0, 0);
+    x1_RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
+    x1_RssdCallFunc(RSSD_CMD_CHECK_SPU_MEMORY, &request, 0, 0);
 }
 
 /* Adds the effect data described by an effect header and returns the response value, or -1 when the tag is wrong. */
-int SsdAddEffectData(RssdEffectData *effectData, int unused) {
+int x1_SsdAddEffectData(RssdEffectData *effectData, int unused) {
     RssdRequest request;
     int size;
 
@@ -252,262 +252,262 @@ int SsdAddEffectData(RssdEffectData *effectData, int unused) {
 
     size = effectData->size;
     request.arg[0].pointer = effectData;
-    RssdWork.flags |= RSSD_FLAG_SUCCESS;
-    RssdCallFunc(RSSD_CMD_ADD_EFFECT_DATA, &request, effectData, size);
-    return RssdWork.response.value;
+    x1_RssdWork.flags |= RSSD_FLAG_SUCCESS;
+    x1_RssdCallFunc(RSSD_CMD_ADD_EFFECT_DATA, &request, effectData, size);
+    return x1_RssdWork.response.value;
 }
 
-void SsdDisposeEffectData(int effect_bank) {
+void x1_SsdDisposeEffectData(int effect_bank) {
     RssdRequest request;
 
     request.arg[0].value = effect_bank;
-    RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
-    RssdCallFunc(RSSD_CMD_DISPOSE_EFFECT_DATA, &request, 0, 0);
+    x1_RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
+    x1_RssdCallFunc(RSSD_CMD_DISPOSE_EFFECT_DATA, &request, 0, 0);
 }
 
-int SsdCheckEffectData(int effect_bank) {
+int x1_SsdCheckEffectData(int effect_bank) {
     RssdRequest request;
 
     request.arg[0].value = effect_bank;
-    RssdWork.flags |= RSSD_FLAG_SUCCESS;
-    RssdCallFunc(RSSD_CMD_CHECK_EFFECT_DATA, &request, 0, 0);
+    x1_RssdWork.flags |= RSSD_FLAG_SUCCESS;
+    x1_RssdCallFunc(RSSD_CMD_CHECK_EFFECT_DATA, &request, 0, 0);
     return 0;
 }
 
-void SsdPlayEffectNormal(int effect_id, int source_id) {
+void x1_SsdPlayEffectNormal(int effect_id, int source_id) {
     RssdRequest request;
 
     request.arg[0].value = effect_id;
     request.arg[1].value = source_id;
-    RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
-    RssdCallFunc(RSSD_CMD_PLAY_EFFECT_NORMAL, &request, 0, 0);
+    x1_RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
+    x1_RssdCallFunc(RSSD_CMD_PLAY_EFFECT_NORMAL, &request, 0, 0);
 }
 
-void SsdPlayEffectParam(int effect_id, int source_id, int volume, int pan) {
-    RssdRequest request;
-
-    request.arg[0].value = effect_id;
-    request.arg[1].value = source_id;
-    request.arg[2].value = volume;
-    request.arg[3].value = pan;
-    RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
-    RssdCallFunc(RSSD_CMD_PLAY_EFFECT_PARAM, &request, 0, 0);
-}
-
-void SsdSetPlayEffectParam(int effect_id, int source_id, int volume, int pan) {
+void x1_SsdPlayEffectParam(int effect_id, int source_id, int volume, int pan) {
     RssdRequest request;
 
     request.arg[0].value = effect_id;
     request.arg[1].value = source_id;
     request.arg[2].value = volume;
     request.arg[3].value = pan;
-    RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
-    RssdCallFunc(RSSD_CMD_SET_PLAY_EFFECT_PARAM, &request, 0, 0);
+    x1_RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
+    x1_RssdCallFunc(RSSD_CMD_PLAY_EFFECT_PARAM, &request, 0, 0);
 }
 
-void SsdSetEffectParam(int effect_id, int source_id, int volume, int pan) {
+void x1_SsdSetPlayEffectParam(int effect_id, int source_id, int volume, int pan) {
     RssdRequest request;
 
     request.arg[0].value = effect_id;
     request.arg[1].value = source_id;
     request.arg[2].value = volume;
     request.arg[3].value = pan;
-    RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
-    RssdCallFunc(RSSD_CMD_SET_EFFECT_PARAM, &request, 0, 0);
+    x1_RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
+    x1_RssdCallFunc(RSSD_CMD_SET_PLAY_EFFECT_PARAM, &request, 0, 0);
 }
 
-void SsdStopAllEffect(void) {
-    RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
-    RssdCallFunc(RSSD_CMD_STOP_ALL_EFFECT, 0, 0, 0);
-}
-
-void SsdStopEffect(int effect_id, int source_id) {
+void x1_SsdSetEffectParam(int effect_id, int source_id, int volume, int pan) {
     RssdRequest request;
 
     request.arg[0].value = effect_id;
     request.arg[1].value = source_id;
-    RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
-    RssdCallFunc(RSSD_CMD_STOP_EFFECT, &request, 0, 0);
+    request.arg[2].value = volume;
+    request.arg[3].value = pan;
+    x1_RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
+    x1_RssdCallFunc(RSSD_CMD_SET_EFFECT_PARAM, &request, 0, 0);
 }
 
-void SsdContinueOneEffect(int effect_id, int source_id) {
+void x1_SsdStopAllEffect(void) {
+    x1_RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
+    x1_RssdCallFunc(RSSD_CMD_STOP_ALL_EFFECT, 0, 0, 0);
+}
+
+void x1_SsdStopEffect(int effect_id, int source_id) {
     RssdRequest request;
 
     request.arg[0].value = effect_id;
     request.arg[1].value = source_id;
-    RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
-    RssdCallFunc(RSSD_CMD_CONTINUE_ONE_EFFECT, &request, 0, 0);
+    x1_RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
+    x1_RssdCallFunc(RSSD_CMD_STOP_EFFECT, &request, 0, 0);
 }
 
-void SsdFadeoutEffect(int effect_id, int source_id, int fade_time) {
+void x1_SsdContinueOneEffect(int effect_id, int source_id) {
+    RssdRequest request;
+
+    request.arg[0].value = effect_id;
+    request.arg[1].value = source_id;
+    x1_RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
+    x1_RssdCallFunc(RSSD_CMD_CONTINUE_ONE_EFFECT, &request, 0, 0);
+}
+
+void x1_SsdFadeoutEffect(int effect_id, int source_id, int fade_time) {
     RssdRequest request;
 
     request.arg[0].value = effect_id;
     request.arg[1].value = source_id;
     request.arg[2].value = fade_time;
-    RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
-    RssdCallFunc(RSSD_CMD_FADEOUT_EFFECT, &request, 0, 0);
+    x1_RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
+    x1_RssdCallFunc(RSSD_CMD_FADEOUT_EFFECT, &request, 0, 0);
 }
 
-void SsdFadeoutEffectFileID(int file_id, int fade_time) {
+void x1_SsdFadeoutEffectFileID(int file_id, int fade_time) {
     RssdRequest request;
 
     request.arg[0].value = file_id;
     request.arg[1].value = fade_time;
-    RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
-    RssdCallFunc(RSSD_CMD_FADEOUT_EFFECT_FILE_ID, &request, 0, 0);
+    x1_RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
+    x1_RssdCallFunc(RSSD_CMD_FADEOUT_EFFECT_FILE_ID, &request, 0, 0);
 }
 
-void SsdPlayWaveNormal(int wave, int source) {
+void x1_SsdPlayWaveNormal(int wave, int source) {
     RssdRequest request;
 
     request.arg[0].value = wave;
     request.arg[1].value = source;
-    RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
-    RssdCallFunc(RSSD_CMD_PLAY_WAVE_NORMAL, &request, 0, 0);
+    x1_RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
+    x1_RssdCallFunc(RSSD_CMD_PLAY_WAVE_NORMAL, &request, 0, 0);
 }
 
-void SsdPlayWaveParam(int wave, int source, int volume, int pan) {
+void x1_SsdPlayWaveParam(int wave, int source, int volume, int pan) {
     RssdRequest request;
 
     request.arg[0].value = wave;
     request.arg[1].value = source;
     request.arg[2].value = volume;
     request.arg[3].value = pan;
-    RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
-    RssdCallFunc(RSSD_CMD_PLAY_WAVE_PARAM, &request, 0, 0);
+    x1_RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
+    x1_RssdCallFunc(RSSD_CMD_PLAY_WAVE_PARAM, &request, 0, 0);
 }
 
-void SsdStopWave(int wave, int source) {
+void x1_SsdStopWave(int wave, int source) {
     RssdRequest request;
 
     request.arg[0].value = wave;
     request.arg[1].value = source;
-    RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
-    RssdCallFunc(RSSD_CMD_STOP_WAVE, &request, 0, 0);
+    x1_RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
+    x1_RssdCallFunc(RSSD_CMD_STOP_WAVE, &request, 0, 0);
 }
 
-void SsdStopEffectFileID(int file_id) {
+void x1_SsdStopEffectFileID(int file_id) {
     RssdRequest request;
 
     request.arg[0].value = file_id;
-    RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
-    RssdCallFunc(RSSD_CMD_STOP_EFFECT_FILE_ID, &request, 0, 0);
+    x1_RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
+    x1_RssdCallFunc(RSSD_CMD_STOP_EFFECT_FILE_ID, &request, 0, 0);
 }
 
-int SsdCheckPlayEffectAll(void) {
+int x1_SsdCheckPlayEffectAll(void) {
     RssdRequest request;
 
-    RssdWork.flags |= RSSD_FLAG_SUCCESS;
-    RssdCallFunc(RSSD_CMD_CHECK_PLAY_EFFECT_ALL, &request, 0, 0);
+    x1_RssdWork.flags |= RSSD_FLAG_SUCCESS;
+    x1_RssdCallFunc(RSSD_CMD_CHECK_PLAY_EFFECT_ALL, &request, 0, 0);
     return 0;
 }
 
-int SsdCheckPlayEffect(int effect_id, int source_id) {
+int x1_SsdCheckPlayEffect(int effect_id, int source_id) {
     RssdRequest request;
 
     request.arg[0].value = effect_id;
     request.arg[1].value = source_id;
-    RssdWork.flags |= RSSD_FLAG_SUCCESS;
-    RssdCallFunc(RSSD_CMD_CHECK_PLAY_EFFECT, &request, 0, 0);
+    x1_RssdWork.flags |= RSSD_FLAG_SUCCESS;
+    x1_RssdCallFunc(RSSD_CMD_CHECK_PLAY_EFFECT, &request, 0, 0);
     return 0;
 }
 
-int SsdCheckPlayEffectFileID(int file_id) {
+int x1_SsdCheckPlayEffectFileID(int file_id) {
     RssdRequest request;
 
     request.arg[0].value = file_id;
-    RssdWork.flags |= RSSD_FLAG_SUCCESS;
-    RssdCallFunc(RSSD_CMD_CHECK_PLAY_EFFECT_FILE_ID, &request, 0, 0);
+    x1_RssdWork.flags |= RSSD_FLAG_SUCCESS;
+    x1_RssdCallFunc(RSSD_CMD_CHECK_PLAY_EFFECT_FILE_ID, &request, 0, 0);
     return 0;
 }
 
-void SsdInitSampling(int voiceCount, int workValue, int workSize) {
+void x1_SsdInitSampling(int voiceCount, int workValue, int workSize) {
     RssdRequest request;
 
     request.arg[0].value = voiceCount;
     request.arg[1].value = workValue;
     request.arg[2].value = workSize;
-    RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
-    RssdCallFunc(RSSD_CMD_INIT_SAMPLING, &request, 0, 0);
+    x1_RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
+    x1_RssdCallFunc(RSSD_CMD_INIT_SAMPLING, &request, 0, 0);
 }
 
-void SsdDisposeSampling(void) {
+void x1_SsdDisposeSampling(void) {
     RssdRequest request;
 
-    RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
-    RssdCallFunc(RSSD_CMD_DISPOSE_SAMPLING, &request, 0, 0);
+    x1_RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
+    x1_RssdCallFunc(RSSD_CMD_DISPOSE_SAMPLING, &request, 0, 0);
 }
 
-void SsdSetSampleDmaCallback(void *callback, void *arg) {
-    RssdWork.sample_dma_callback = callback;
-    RssdWork.sample_dma_callback_arg = arg;
+void x1_SsdSetSampleDmaCallback(void *callback, void *arg) {
+    x1_RssdWork.sample_dma_callback = callback;
+    x1_RssdWork.sample_dma_callback_arg = arg;
 }
 
-void SsdSetSampleKeyoffCallback(void *callback, void *arg) {
-    RssdWork.sample_keyoff_callback = callback;
-    RssdWork.sample_keyoff_callback_arg = arg;
+void x1_SsdSetSampleKeyoffCallback(void *callback, void *arg) {
+    x1_RssdWork.sample_keyoff_callback = callback;
+    x1_RssdWork.sample_keyoff_callback_arg = arg;
 }
 
-void SsdTransferSampling(int voice, void *data, int size) {
+void x1_SsdTransferSampling(int voice, void *data, int size) {
     RssdRequest request;
 
     request.arg[0].value = voice;
     request.arg[1].pointer = data;
     request.arg[2].value = size;
-    RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
-    RssdCallFunc(RSSD_CMD_TRANSFER_SAMPLING, &request, data, size);
+    x1_RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
+    x1_RssdCallFunc(RSSD_CMD_TRANSFER_SAMPLING, &request, data, size);
 }
 
-void SsdTransferSamplingNext(void *data, int size) {
+void x1_SsdTransferSamplingNext(void *data, int size) {
     RssdRequest request;
 
     request.arg[0].pointer = data;
     request.arg[1].value = size;
-    RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
-    RssdCallFunc(RSSD_CMD_TRANSFER_SAMPLING_NEXT, &request, data, size);
+    x1_RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
+    x1_RssdCallFunc(RSSD_CMD_TRANSFER_SAMPLING_NEXT, &request, data, size);
 }
 
-void SsdPlaySampling(int voice, int pitch, int volume, int pan) {
+void x1_SsdPlaySampling(int voice, int pitch, int volume, int pan) {
     RssdRequest request;
 
     request.arg[0].value = voice;
     request.arg[1].value = pitch;
     request.arg[2].value = volume;
     request.arg[3].value = pan;
-    RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
-    RssdCallFunc(RSSD_CMD_PLAY_SAMPLING, &request, 0, 0);
+    x1_RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
+    x1_RssdCallFunc(RSSD_CMD_PLAY_SAMPLING, &request, 0, 0);
 }
 
-void SsdStopSampling(int voice) {
+void x1_SsdStopSampling(int voice) {
     RssdRequest request;
 
     request.arg[0].value = voice;
-    RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
-    RssdCallFunc(RSSD_CMD_STOP_SAMPLING, &request, 0, 0);
+    x1_RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
+    x1_RssdCallFunc(RSSD_CMD_STOP_SAMPLING, &request, 0, 0);
 }
 
-void SsdSetSamplingParam(int voice, int pitch, int volume, int pan) {
+void x1_SsdSetSamplingParam(int voice, int pitch, int volume, int pan) {
     RssdRequest request;
 
     request.arg[0].value = voice;
     request.arg[1].value = pitch;
     request.arg[2].value = volume;
     request.arg[3].value = pan;
-    RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
-    RssdCallFunc(RSSD_CMD_SET_SAMPLING_PARAM, &request, 0, 0);
+    x1_RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
+    x1_RssdCallFunc(RSSD_CMD_SET_SAMPLING_PARAM, &request, 0, 0);
 }
 
-void SsdSetSamplingEffect(int voice, int effectFlag1, int effectFlag2) {
+void x1_SsdSetSamplingEffect(int voice, int effectFlag1, int effectFlag2) {
     RssdRequest request;
 
     request.arg[0].value = voice;
     request.arg[1].value = effectFlag1;
     request.arg[2].value = effectFlag2;
-    RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
-    RssdCallFunc(RSSD_CMD_SET_SAMPLING_EFFECT, &request, 0, 0);
+    x1_RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
+    x1_RssdCallFunc(RSSD_CMD_SET_SAMPLING_EFFECT, &request, 0, 0);
 }
 
-int RssdRequestCall(int command) {
-    return RssdCallFunc(command, 0, 0, 0);
+int x1_RssdRequestCall(int command) {
+    return x1_RssdCallFunc(command, 0, 0, 0);
 }

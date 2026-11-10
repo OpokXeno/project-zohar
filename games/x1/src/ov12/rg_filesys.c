@@ -45,10 +45,10 @@ typedef struct RgFileSysLinkFound {
 } RgFileSysLinkFound;
 
 /* Defined here: the assert and log strings below the helpers. */
-extern const char fileSysAssertNameNotNil[];
-extern const char fileSysAssertFileNameNotNil[];
-extern const char fileSysLinkDataTypeName[];
-extern const char fileSysNotLinkDataFormat[];
+extern const char x1_fileSysAssertNameNotNil[];
+extern const char x1_fileSysAssertFileNameNotNil[];
+extern const char x1_fileSysLinkDataTypeName[];
+extern const char x1_fileSysNotLinkDataFormat[];
 
 static int _FindInPrepare(RgFileSys *pSys, const char *pszFile, RgFileSysLinkFound *pFound);
 static void _WrapperDestruct(void *object);
@@ -57,7 +57,7 @@ static void _WrapperDestruct(void *object);
 static RgFileSysData *_AllocFile(void) {
     RgFileSysData *pFile;
 
-    pFile = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgFileSysData), rg_filesys_source_file, 61);
+    pFile = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), sizeof(RgFileSysData), x1_rg_filesys_source_file, 61);
     pFile->allocated = 1;
     return pFile;
 }
@@ -69,14 +69,14 @@ static RgFileSysData *_FindFile(RgFileSys *pSys, const char *pszName) {
     unsigned int count;
 
     if (pSys == 0) {
-        assert_prog(pSys_not_nil, rg_filesys_source_file, 74);
+        x1_assert_prog(x1_pSys_not_nil, x1_rg_filesys_source_file, 74);
     }
     if (pszName == 0) {
-        assert_prog(fileSysAssertNameNotNil, rg_filesys_source_file, 75);
+        x1_assert_prog(x1_fileSysAssertNameNotNil, x1_rg_filesys_source_file, 75);
     }
-    count = RgVectorSize(pSys->files);
+    count = x1_RgVectorSize(pSys->files);
     for (index = 0; index < count; index++) {
-        found = RgVectorIndex(pSys->files, index, rg_filesys_source_file, 78);
+        found = x1_RgVectorIndex(pSys->files, index, x1_rg_filesys_source_file, 78);
         if (strcmp(found->name, pszName) == 0) {
             return found;
         }
@@ -84,53 +84,53 @@ static RgFileSysData *_FindFile(RgFileSys *pSys, const char *pszName) {
     return 0;
 }
 
-const char rg_filesys_source_file[24] = "../rg_filesys.euc.c";
+const char x1_rg_filesys_source_file[24] = "../rg_filesys.euc.c";
 
-const char pSys_not_nil[16] = "pSys != NIL";
+const char x1_pSys_not_nil[16] = "pSys != NIL";
 
-const char fileSysAssertNameNotNil[16] = "pszName != NIL";
+const char x1_fileSysAssertNameNotNil[16] = "pszName != NIL";
 
-const char fileSysFreeFormat[32] = "free -> %s (mode=%d ref=%d)\n";
+const char x1_fileSysFreeFormat[32] = "free -> %s (mode=%d ref=%d)\n";
 
-const char fileSysAssertNameLengthWithinLimit[32] = "strlen(pszName) <= NAME_LEN";
+const char x1_fileSysAssertNameLengthWithinLimit[32] = "strlen(pszName) <= NAME_LEN";
 
-const char fileSysAssertFileNotNil[16] = "pFile != NIL";
+const char x1_fileSysAssertFileNotNil[16] = "pFile != NIL";
 
-const char fileSysNormalReadOfPreparedFormat[40] = "read prepare data by normal read %s";
+const char x1_fileSysNormalReadOfPreparedFormat[40] = "read prepare data by normal read %s";
 
-const char fileSysAssertOriginalNotNil[16] = "pOrg != NIL";
+const char x1_fileSysAssertOriginalNotNil[16] = "pOrg != NIL";
 
-const char fileSysAssertDuplicateBufNotNil[32] = "pDup->common.m_pBuf != NIL";
+const char x1_fileSysAssertDuplicateBufNotNil[32] = "pDup->common.m_pBuf != NIL";
 
-const char prepare_count_check[40] = "pSys->m_uPrepareNum < PREPARE_MAX";
+const char x1_prepare_count_check[40] = "pSys->m_uPrepareNum < PREPARE_MAX";
 
-const char fileSysAssertPrepareNotNil[16] = "pPrepare != NIL";
+const char x1_fileSysAssertPrepareNotNil[16] = "pPrepare != NIL";
 
-const char fileSysPrepareReferencedFormat[32] = "prepare '%s' is referenced (%d)";
+const char x1_fileSysPrepareReferencedFormat[32] = "prepare '%s' is referenced (%d)";
 
-const char fileSysPrepareCollectDisposeFormat[32] = "prepare '%s' collect dispose";
+const char x1_fileSysPrepareCollectDisposeFormat[32] = "prepare '%s' collect dispose";
 
-const char fileSysAssertBufNotNil[16] = "pBuf != NIL";
+const char x1_fileSysAssertBufNotNil[16] = "pBuf != NIL";
 
-const char fileSysOnMemoryAlreadyLoadedFormat[48] = "RgFileSysOnMemory failure (already loaded %s)\n";
+const char x1_fileSysOnMemoryAlreadyLoadedFormat[48] = "RgFileSysOnMemory failure (already loaded %s)\n";
 
-const char fileSysOnMemoryLogFormat[40] = "RG_FILESYS : on memory (%s %p:%d)\n";
+const char x1_fileSysOnMemoryLogFormat[40] = "RG_FILESYS : on memory (%s %p:%d)\n";
 
-const char fileSysAssertSysNotNil[24] = "pFile->m_pSys != NIL";
+const char x1_fileSysAssertSysNotNil[24] = "pFile->m_pSys != NIL";
 
-const char fileSysAssertOrgNotNil[24] = "pFile->m_pOrg != NIL";
+const char x1_fileSysAssertOrgNotNil[24] = "pFile->m_pOrg != NIL";
 
-const char fileSysUnknownErrorFormat[40] = "unknown filesys error (%s) call NIS!";
+const char x1_fileSysUnknownErrorFormat[40] = "unknown filesys error (%s) call NIS!";
 
-const char fileSysDumpHeaderFormat[48] = "************* file sys (file=%d) *************\n";
+const char x1_fileSysDumpHeaderFormat[48] = "************* file sys (file=%d) *************\n";
 
-const char fileSysDumpEntryFormat[24] = "[%s]:ptr=%p alloc=%d\n";
+const char x1_fileSysDumpEntryFormat[24] = "[%s]:ptr=%p alloc=%d\n";
 
-const char fileSysDumpNormalFormat[16] = "  normal\n";
+const char x1_fileSysDumpNormalFormat[16] = "  normal\n";
 
-const char fileSysDumpDuplicateFormat[16] = "  dup org=%p\n";
+const char x1_fileSysDumpDuplicateFormat[16] = "  dup org=%p\n";
 
-const char fileSysDumpPrepareFormat[16] = "  prepare\n";
+const char x1_fileSysDumpPrepareFormat[16] = "  prepare\n";
 
 /* Returns pFile when it is in the system's file vector, or 0. */
 static RgFileSysData *_FindFileObj(RgFileSys *pSys, RgFileSysData *pFile) {
@@ -139,11 +139,11 @@ static RgFileSysData *_FindFileObj(RgFileSys *pSys, RgFileSysData *pFile) {
     unsigned int count;
 
     if (pSys == 0) {
-        assert_prog(pSys_not_nil, rg_filesys_source_file, 90);
+        x1_assert_prog(x1_pSys_not_nil, x1_rg_filesys_source_file, 90);
     }
-    count = RgVectorSize(pSys->files);
+    count = x1_RgVectorSize(pSys->files);
     for (index = 0; index < count; index++) {
-        found = RgVectorIndex(pSys->files, index, rg_filesys_source_file, 93);
+        found = x1_RgVectorIndex(pSys->files, index, x1_rg_filesys_source_file, 93);
         if (found == pFile) {
             return found;
         }
@@ -167,10 +167,10 @@ static int _FindInPrepare(RgFileSys *pSys, const char *pszFile, RgFileSysLinkFou
     unsigned int size;
 
     if (pSys == 0) {
-        assert_prog(pSys_not_nil, rg_filesys_source_file, 114);
+        x1_assert_prog(x1_pSys_not_nil, x1_rg_filesys_source_file, 114);
     }
     if (pszFile == 0) {
-        assert_prog(fileSysAssertFileNameNotNil, rg_filesys_source_file, 115);
+        x1_assert_prog(x1_fileSysAssertFileNameNotNil, x1_rg_filesys_source_file, 115);
     }
     pLast = 0;
     for (p = pszFile; *p != 0; p++) {
@@ -185,12 +185,12 @@ static int _FindInPrepare(RgFileSys *pSys, const char *pszFile, RgFileSysLinkFou
     }
     for (index = 0; index < sys->prepared_count; index++) {
         pArchive = sys->prepared_files[index];
-        InitRgLinkData(&linkData, pArchive->data);
-        if (RgLinkDataMatchDataName(&linkData, fileSysLinkDataTypeName) == 0) {
-            RgError(fileSysNotLinkDataFormat, rg_filesys_source_file, 137, pArchive->name);
+        x1_InitRgLinkData(&linkData, pArchive->data);
+        if (x1_RgLinkDataMatchDataName(&linkData, x1_fileSysLinkDataTypeName) == 0) {
+            x1_RgError(x1_fileSysNotLinkDataFormat, x1_rg_filesys_source_file, 137, pArchive->name);
         }
-        payload = RgLinkDataGet(&linkData, szName);
-        size = RgLinkDataGetSize(&linkData, szName);
+        payload = x1_RgLinkDataGet(&linkData, szName);
+        size = x1_RgLinkDataGetSize(&linkData, szName);
         if (payload != 0 && size != 0) {
             if (pFound != 0) {
                 pFound->dupOf = pArchive;
@@ -208,9 +208,9 @@ static void _InitFileSys(RgFileSys *pSys) {
     void *files;
 
     if (pSys == 0) {
-        assert_prog(pSys_not_nil, rg_filesys_source_file, 156);
+        x1_assert_prog(x1_pSys_not_nil, x1_rg_filesys_source_file, 156);
     }
-    files = CreateRgVector(FILE_VECTOR_CAPACITY, rg_filesys_source_file, 157);
+    files = x1_CreateRgVector(FILE_VECTOR_CAPACITY, x1_rg_filesys_source_file, 157);
     pSys->prepared_count = 0;
     pSys->files = files;
 }
@@ -219,43 +219,43 @@ static void _InitFileSys(RgFileSys *pSys) {
 static void _WrapperDestruct(void *object) {
     RgFileSys *pSys = object;
 
-    RgFileSysClear(pSys);
-    DisposeRgVector(pSys->files, rg_filesys_source_file, 195);
-    RgHeapFree(InstanceOfRgHeap(), pSys, rg_filesys_source_file, 196);
+    x1_RgFileSysClear(pSys);
+    x1_DisposeRgVector(pSys->files, x1_rg_filesys_source_file, 195);
+    x1_RgHeapFree(x1_InstanceOfRgHeap(), pSys, x1_rg_filesys_source_file, 196);
 }
 
 /* Returns the file system singleton, creating and registering it on first use. */
-RgFileSys *InstanceOfRgFileSys(void) {
+RgFileSys *x1_InstanceOfRgFileSys(void) {
     RgFileSys *pSys;
 
-    pSys = RgSingletonIDGet(RG_SINGLETON_FILESYS);
+    pSys = x1_RgSingletonIDGet(RG_SINGLETON_FILESYS);
     if (pSys == 0) {
-        pSys = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgFileSys), rg_filesys_source_file, 205);
+        pSys = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), sizeof(RgFileSys), x1_rg_filesys_source_file, 205);
         _InitFileSys(pSys);
-        RgSingletonIDEntry(RG_SINGLETON_FILESYS, pSys, _WrapperDestruct);
+        x1_RgSingletonIDEntry(RG_SINGLETON_FILESYS, pSys, _WrapperDestruct);
     }
     return pSys;
 }
 
 /* Frees every file record in the system and empties its file vector. */
-void RgFileSysClear(RgFileSys *pSys) {
+void x1_RgFileSysClear(RgFileSys *pSys) {
     void *files;
     unsigned int index;
     unsigned int count;
     RgFileSysData *found;
 
     if (pSys == 0) {
-        assert_prog(pSys_not_nil, rg_filesys_source_file, 222);
+        x1_assert_prog(x1_pSys_not_nil, x1_rg_filesys_source_file, 222);
     }
     files = pSys->files;
-    count = RgVectorSize(files);
+    count = x1_RgVectorSize(files);
     for (index = 0; index < count; index++) {
-        found = RgVectorIndex(files, index, rg_filesys_source_file, 226);
-        XrgLog(fileSysFreeFormat, rg_filesys_source_file, 227, found->name, found->mode, found->ref_count);
-        XrgFileSysFree(found->data, rg_filesys_source_file, 228);
-        RgHeapFree(InstanceOfRgHeap(), found, rg_filesys_source_file, 229);
+        found = x1_RgVectorIndex(files, index, x1_rg_filesys_source_file, 226);
+        x1_XrgLog(x1_fileSysFreeFormat, x1_rg_filesys_source_file, 227, found->name, found->mode, found->ref_count);
+        x1_XrgFileSysFree(found->data, x1_rg_filesys_source_file, 228);
+        x1_RgHeapFree(x1_InstanceOfRgHeap(), found, x1_rg_filesys_source_file, 229);
     }
-    RgVectorClear(files);
+    x1_RgVectorClear(files);
 }
 
 /*
@@ -264,16 +264,16 @@ void RgFileSysClear(RgFileSys *pSys) {
  * pszRoot, and a loaded one is returned with its reference count raised. Returns 0
  * when the file cannot be read.
  */
-RgFileSysData *RgFileSysRead(RgFileSys *pSys, const char *pszName, const char *pszRoot) {
+RgFileSysData *x1_RgFileSysRead(RgFileSys *pSys, const char *pszName, const char *pszRoot) {
     RgFileSysLinkFound found;
     RgFileSysData *pFile;
     RgFileSysData *pDup;
 
     if (pSys == 0) {
-        assert_prog(pSys_not_nil, rg_filesys_source_file, 274);
+        x1_assert_prog(x1_pSys_not_nil, x1_rg_filesys_source_file, 274);
     }
     if (!(strlen(pszName) < FILE_NAME_LEN)) {
-        assert_prog(fileSysAssertNameLengthWithinLimit, rg_filesys_source_file, 275);
+        x1_assert_prog(x1_fileSysAssertNameLengthWithinLimit, x1_rg_filesys_source_file, 275);
     }
     if (_FindInPrepare(pSys, pszName, &found) != 0) {
         pDup = _AllocFile();
@@ -302,19 +302,19 @@ RgFileSysData *RgFileSysRead(RgFileSys *pSys, const char *pszName, const char *p
         }
         pFile = _AllocFile();
         if (pFile == 0) {
-            assert_prog(fileSysAssertFileNotNil, rg_filesys_source_file, 317);
+            x1_assert_prog(x1_fileSysAssertFileNotNil, x1_rg_filesys_source_file, 317);
         }
-        size = XrgCdFileSize(szPath);
+        size = x1_XrgCdFileSize(szPath);
         pFile->size = size;
         if (size == 0) {
             return 0;
         }
-        alignSize = XrgCdFileAlignmentSize(size);
-        pBuf = XrgFileSysAlloc(alignSize, rg_filesys_source_file, 326);
+        alignSize = x1_XrgCdFileAlignmentSize(size);
+        pBuf = x1_XrgFileSysAlloc(alignSize, x1_rg_filesys_source_file, 326);
         pFile->data = pBuf;
         memset(pBuf, 0, alignSize);
-        if (XrgCdFileRead(szPath, pFile->data) == 0) {
-            RgHeapFree(InstanceOfRgHeap(), pFile, rg_filesys_source_file, 333);
+        if (x1_XrgCdFileRead(szPath, pFile->data) == 0) {
+            x1_RgHeapFree(x1_InstanceOfRgHeap(), pFile, x1_rg_filesys_source_file, 333);
             return 0;
         }
         strncpy(pFile->name, pszName, FILE_NAME_LEN - 1);
@@ -322,7 +322,7 @@ RgFileSysData *RgFileSysRead(RgFileSys *pSys, const char *pszName, const char *p
         pFile->mode = FILE_MODE_NORMAL;
         pFile->ref_count = 1;
         pFile->dupOf = 0;
-        RgVectorPush(pSys->files, pFile);
+        x1_RgVectorPush(pSys->files, pFile);
         return pFile;
     }
     /* Reuse the loaded record. A prepared file must not be read normally. */
@@ -330,34 +330,34 @@ RgFileSysData *RgFileSysRead(RgFileSys *pSys, const char *pszName, const char *p
     case FILE_MODE_NORMAL:
     case FILE_MODE_DUP: pFile->ref_count++; break;
     case FILE_MODE_PREPARED:
-        RgError(fileSysNormalReadOfPreparedFormat, rg_filesys_source_file, 356, pFile->name);
+        x1_RgError(x1_fileSysNormalReadOfPreparedFormat, x1_rg_filesys_source_file, 356, pFile->name);
         break;
     }
     return pFile;
 }
 
 /* Returns a new record with its own copy of the data of file pszName. */
-RgFileSysData *RgFileSysDup(RgFileSys *pSys, const char *pszName, const char *pszRoot) {
+RgFileSysData *x1_RgFileSysDup(RgFileSys *pSys, const char *pszName, const char *pszRoot) {
     RgFileSys *owner;
     RgFileSysData *pOrg;
     unsigned int size;
     RgFileSysData *pDup;
     void *pBuf;
 
-    pOrg = RgFileSysRead(pSys, pszName, pszRoot);
+    pOrg = x1_RgFileSysRead(pSys, pszName, pszRoot);
     if (pSys == 0) {
-        assert_prog(pSys_not_nil, rg_filesys_source_file, 372);
+        x1_assert_prog(x1_pSys_not_nil, x1_rg_filesys_source_file, 372);
     }
     if (pOrg == 0) {
-        assert_prog(fileSysAssertOriginalNotNil, rg_filesys_source_file, 373);
+        x1_assert_prog(x1_fileSysAssertOriginalNotNil, x1_rg_filesys_source_file, 373);
     }
     pDup = _AllocFile();
     size = pOrg->size;
     pDup->size = size;
-    pBuf = XrgFileSysAlloc(pOrg->size, rg_filesys_source_file, 384);
+    pBuf = x1_XrgFileSysAlloc(pOrg->size, x1_rg_filesys_source_file, 384);
     pDup->data = pBuf;
     if (pBuf == 0) {
-        assert_prog(fileSysAssertDuplicateBufNotNil, rg_filesys_source_file, 385);
+        x1_assert_prog(x1_fileSysAssertDuplicateBufNotNil, x1_rg_filesys_source_file, 385);
     }
     memcpy(pDup->data, pOrg->data, pOrg->size);
     pDup->ref_count = 1;
@@ -370,18 +370,18 @@ RgFileSysData *RgFileSysDup(RgFileSys *pSys, const char *pszName, const char *ps
 }
 
 /* Reads file pszName and keeps it as a prepared file, up to PREPARE_MAX of them. */
-void RgFileSysPrepareFile(RgFileSys *pSys, const char *pszName, const char *pszRoot) {
+void x1_RgFileSysPrepareFile(RgFileSys *pSys, const char *pszName, const char *pszRoot) {
     RgFileSysData *pFile;
 
     if (pSys == 0)
-        assert_prog(pSys_not_nil, rg_filesys_source_file, 413);
+        x1_assert_prog(x1_pSys_not_nil, x1_rg_filesys_source_file, 413);
 
-    pFile = RgFileSysRead(pSys, pszName, pszRoot);
+    pFile = x1_RgFileSysRead(pSys, pszName, pszRoot);
     if (pFile == 0)
         return;
 
     if (!(pSys->prepared_count < PREPARE_MAX)) {
-        assert_prog(prepare_count_check, rg_filesys_source_file, 422);
+        x1_assert_prog(x1_prepare_count_check, x1_rg_filesys_source_file, 422);
     }
 
     pSys->prepared_files[pSys->prepared_count++] = (pFile->mode = FILE_MODE_PREPARED, pFile);
@@ -389,44 +389,44 @@ void RgFileSysPrepareFile(RgFileSys *pSys, const char *pszName, const char *pszR
 }
 
 /* Releases every prepared file and empties the prepared list. Warns about files that are still referenced. */
-void RgFileSysDisposePrepares(RgFileSys *pSys) {
+void x1_RgFileSysDisposePrepares(RgFileSys *pSys) {
     unsigned int index;
     RgFileSysData *pPrepare;
 
     if (pSys == 0) {
-        assert_prog(pSys_not_nil, rg_filesys_source_file, 434);
+        x1_assert_prog(x1_pSys_not_nil, x1_rg_filesys_source_file, 434);
     }
     for (index = 0; index < pSys->prepared_count; index++) {
         pPrepare = pSys->prepared_files[index];
         if (pPrepare == 0) {
-            assert_prog(fileSysAssertPrepareNotNil, rg_filesys_source_file, 438);
+            x1_assert_prog(x1_fileSysAssertPrepareNotNil, x1_rg_filesys_source_file, 438);
         }
         if (pPrepare->ref_count != PREPARED_REF_COUNT) {
-            RgWarn(fileSysPrepareReferencedFormat, rg_filesys_source_file, 440, pPrepare->name, pPrepare->ref_count);
+            x1_RgWarn(x1_fileSysPrepareReferencedFormat, x1_rg_filesys_source_file, 440, pPrepare->name, pPrepare->ref_count);
         } else {
-            RgWarn(fileSysPrepareCollectDisposeFormat, rg_filesys_source_file, 442, pPrepare->name);
+            x1_RgWarn(x1_fileSysPrepareCollectDisposeFormat, x1_rg_filesys_source_file, 442, pPrepare->name);
         }
         pPrepare->ref_count = 0;
-        DisposeRgFileSysData_sub(pPrepare, rg_filesys_source_file, 445);
+        x1_DisposeRgFileSysData_sub(pPrepare, x1_rg_filesys_source_file, 445);
     }
     pSys->prepared_count = 0;
 }
 
 /* Registers pszName as a file whose data is already in pBuf, and logs it. Errors if the name is loaded. */
-RgFileSysData *RgFileSysOnMemory(RgFileSys *pSys, const char *pszName, void *pBuf, unsigned int nSize) {
+RgFileSysData *x1_RgFileSysOnMemory(RgFileSys *pSys, const char *pszName, void *pBuf, unsigned int nSize) {
     RgFileSysData *pFile;
 
     if (pSys == 0) {
-        assert_prog(pSys_not_nil, rg_filesys_source_file, 460);
+        x1_assert_prog(x1_pSys_not_nil, x1_rg_filesys_source_file, 460);
     }
     if (pBuf == 0) {
-        assert_prog(fileSysAssertBufNotNil, rg_filesys_source_file, 461);
+        x1_assert_prog(x1_fileSysAssertBufNotNil, x1_rg_filesys_source_file, 461);
     }
     if (pszName == 0) {
-        assert_prog(fileSysAssertNameNotNil, rg_filesys_source_file, 462);
+        x1_assert_prog(x1_fileSysAssertNameNotNil, x1_rg_filesys_source_file, 462);
     }
     if (_FindFile(pSys, pszName) != 0) {
-        RgError(fileSysOnMemoryAlreadyLoadedFormat, rg_filesys_source_file, 467, pszName);
+        x1_RgError(x1_fileSysOnMemoryAlreadyLoadedFormat, x1_rg_filesys_source_file, 467, pszName);
     }
     pFile = _AllocFile();
     pFile->data = pBuf;
@@ -437,95 +437,95 @@ RgFileSysData *RgFileSysOnMemory(RgFileSys *pSys, const char *pszName, void *pBu
     pFile->allocated = 0;
     pFile->dupOf = 0;
     strcpy(pFile->name, pszName);
-    RgVectorPush(pSys->files, pFile);
-    XrgLog(fileSysOnMemoryLogFormat, rg_filesys_source_file, 479, pszName, pBuf, nSize);
+    x1_RgVectorPush(pSys->files, pFile);
+    x1_XrgLog(x1_fileSysOnMemoryLogFormat, x1_rg_filesys_source_file, 479, pszName, pBuf, nSize);
     return pFile;
 }
 
 /* Drops one reference to pFile. The record, and its data when it was allocated, are freed when none remain. */
-void DisposeRgFileSysData_sub(RgFileSysData *pFile, const char *source_file, int line) {
+void x1_DisposeRgFileSysData_sub(RgFileSysData *pFile, const char *source_file, int line) {
     if (pFile == 0) {
-        assert_prog(fileSysAssertFileNotNil, source_file, line);
+        x1_assert_prog(x1_fileSysAssertFileNotNil, source_file, line);
     }
     if (pFile->owner == 0) {
-        assert_prog(fileSysAssertSysNotNil, rg_filesys_source_file, 494);
+        x1_assert_prog(x1_fileSysAssertSysNotNil, x1_rg_filesys_source_file, 494);
     }
     if (pFile->mode == FILE_MODE_DUP) {
         if (pFile->dupOf == 0) {
-            assert_prog(fileSysAssertOrgNotNil, rg_filesys_source_file, 502);
+            x1_assert_prog(x1_fileSysAssertOrgNotNil, x1_rg_filesys_source_file, 502);
         }
-        DisposeRgFileSysData_sub(pFile->dupOf, source_file, line);
+        x1_DisposeRgFileSysData_sub(pFile->dupOf, source_file, line);
         pFile->ref_count--;
         if (pFile->ref_count == 0) {
             if (pFile->data != 0 && pFile->allocated != 0) {
-                XrgFileSysFree(pFile->data, source_file, line);
+                x1_XrgFileSysFree(pFile->data, source_file, line);
             }
-            RgHeapFree(InstanceOfRgHeap(), pFile, source_file, line);
+            x1_RgHeapFree(x1_InstanceOfRgHeap(), pFile, source_file, line);
         }
         return;
     }
     /* A prepared file leaves its owner's list once it has no references left. */
     if (pFile->mode == FILE_MODE_PREPARED) {
         if (_FindFileObj(pFile->owner, pFile) == 0) {
-            RgError(fileSysUnknownErrorFormat, rg_filesys_source_file, 522, pFile->name);
+            x1_RgError(x1_fileSysUnknownErrorFormat, x1_rg_filesys_source_file, 522, pFile->name);
         }
         if (pFile->ref_count != 0) {
             pFile->ref_count--;
         } else {
             if (pFile->data != 0 && pFile->allocated != 0) {
-                XrgFileSysFree(pFile->data, source_file, line);
+                x1_XrgFileSysFree(pFile->data, source_file, line);
             }
-            RgVectorRemove(pFile->owner->files, pFile, rg_filesys_source_file, 539);
-            RgHeapFree(InstanceOfRgHeap(), pFile, source_file, line);
+            x1_RgVectorRemove(pFile->owner->files, pFile, x1_rg_filesys_source_file, 539);
+            x1_RgHeapFree(x1_InstanceOfRgHeap(), pFile, source_file, line);
         }
         return;
     }
     if (_FindFileObj(pFile->owner, pFile) == 0) {
-        RgError(fileSysUnknownErrorFormat, rg_filesys_source_file, 551, pFile->name);
+        x1_RgError(x1_fileSysUnknownErrorFormat, x1_rg_filesys_source_file, 551, pFile->name);
     }
     pFile->ref_count--;
     if (pFile->ref_count == 0) {
         if (pFile->data != 0 && pFile->allocated != 0) {
-            XrgFileSysFree(pFile->data, source_file, line);
+            x1_XrgFileSysFree(pFile->data, source_file, line);
         }
-        RgVectorRemove(pFile->owner->files, pFile, rg_filesys_source_file, 565);
-        RgHeapFree(InstanceOfRgHeap(), pFile, source_file, line);
+        x1_RgVectorRemove(pFile->owner->files, pFile, x1_rg_filesys_source_file, 565);
+        x1_RgHeapFree(x1_InstanceOfRgHeap(), pFile, source_file, line);
     }
 }
 
 /* Returns the name of a file record. */
-char *RgFileSysDataGetName(RgFileSysData *pFile) {
+char *x1_RgFileSysDataGetName(RgFileSysData *pFile) {
     if (pFile == 0) {
-        assert_prog(fileSysAssertFileNotNil, rg_filesys_source_file, 584);
+        x1_assert_prog(x1_fileSysAssertFileNotNil, x1_rg_filesys_source_file, 584);
     }
 
     return pFile->name;
 }
 
 /* Logs every file record in the system with its name, address, allocation flag and kind. */
-void RgFileSysDump(RgFileSys *pSys) {
+void x1_RgFileSysDump(RgFileSys *pSys) {
     unsigned int index;
     unsigned int count;
     RgFileSysData *found;
 
     if (pSys == 0) {
-        assert_prog(pSys_not_nil, rg_filesys_source_file, 596);
+        x1_assert_prog(x1_pSys_not_nil, x1_rg_filesys_source_file, 596);
     }
-    count = RgVectorSize(pSys->files);
-    XrgLog(fileSysDumpHeaderFormat, rg_filesys_source_file, 599, count);
+    count = x1_RgVectorSize(pSys->files);
+    x1_XrgLog(x1_fileSysDumpHeaderFormat, x1_rg_filesys_source_file, 599, count);
     for (index = 0; index < count; index++) {
-        found = RgVectorIndex(pSys->files, index, rg_filesys_source_file, 601);
-        XrgLog(fileSysDumpEntryFormat, rg_filesys_source_file, 602, found->name, found, found->allocated);
+        found = x1_RgVectorIndex(pSys->files, index, x1_rg_filesys_source_file, 601);
+        x1_XrgLog(x1_fileSysDumpEntryFormat, x1_rg_filesys_source_file, 602, found->name, found, found->allocated);
         switch (found->mode) {
-        case FILE_MODE_NORMAL: XrgLog(fileSysDumpNormalFormat, rg_filesys_source_file, 605); break;
-        case FILE_MODE_DUP: XrgLog(fileSysDumpDuplicateFormat, rg_filesys_source_file, 608, found->dupOf); break;
-        case FILE_MODE_PREPARED: XrgLog(fileSysDumpPrepareFormat, rg_filesys_source_file, 611); break;
+        case FILE_MODE_NORMAL: x1_XrgLog(x1_fileSysDumpNormalFormat, x1_rg_filesys_source_file, 605); break;
+        case FILE_MODE_DUP: x1_XrgLog(x1_fileSysDumpDuplicateFormat, x1_rg_filesys_source_file, 608, found->dupOf); break;
+        case FILE_MODE_PREPARED: x1_XrgLog(x1_fileSysDumpPrepareFormat, x1_rg_filesys_source_file, 611); break;
         }
     }
 }
 
-const char fileSysAssertFileNameNotNil[16] = "pszFile != NIL";
+const char x1_fileSysAssertFileNameNotNil[16] = "pszFile != NIL";
 
-const char fileSysLinkDataTypeName[8] = "NLNK";
+const char x1_fileSysLinkDataTypeName[8] = "NLNK";
 
-const char fileSysNotLinkDataFormat[24] = "%s is not nlink data";
+const char x1_fileSysNotLinkDataFormat[24] = "%s is not nlink data";

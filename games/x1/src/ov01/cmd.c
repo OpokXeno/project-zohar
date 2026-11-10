@@ -13,65 +13,65 @@ typedef union {
     short halfwordValue;
 } CmdTecparaValue;
 
-extern CmdTecparaValue *cmdTecparaSub(CmdTecRecord *tecRecord, short category, short *valueType);
+extern CmdTecparaValue *x1_cmdTecparaSub(CmdTecRecord *tecRecord, short category, short *valueType);
 
 /* The TU-local statics are declared once in cmd.h; only pCamSetTop has no header copy. */
 static short *pCamSetTop;
-MessageTask *pMsgObj = 0;
+MessageTask *x1_pMsgObj = 0;
 
-const char cmdThinkProcessExecSubErrText[32] = "thinkProcessExecSub: err -> %d\n";
-const char cmdCamInitText[24] = "** camInit ** %X\n";
-const char cmdThinkInitText[24] = "** thinkInit ** %X\n";
-const char cmdThinkTurnStartText[32] = "** thinkTurnStart ** %X\n";
-const char cmdThinkTurnEndText[24] = "** thinkTurnEnd ** %X\n";
-const char cmdThinkAtkText[32] = "** think Atk (%d) ** %X\n";
-const char cmdThinkDmgText[32] = "** think Dmg (%d) ** %X\n";
-const char cmdRegErrText[16] = "** reg err %d\n";
-extern const char cmdGOSUBStackErrText[];
-extern const char cmdRETURNStackErrText[];
+const char x1_cmdThinkProcessExecSubErrText[32] = "thinkProcessExecSub: err -> %d\n";
+const char x1_cmdCamInitText[24] = "** camInit ** %X\n";
+const char x1_cmdThinkInitText[24] = "** thinkInit ** %X\n";
+const char x1_cmdThinkTurnStartText[32] = "** thinkTurnStart ** %X\n";
+const char x1_cmdThinkTurnEndText[24] = "** thinkTurnEnd ** %X\n";
+const char x1_cmdThinkAtkText[32] = "** think Atk (%d) ** %X\n";
+const char x1_cmdThinkDmgText[32] = "** think Dmg (%d) ** %X\n";
+const char x1_cmdRegErrText[16] = "** reg err %d\n";
+extern const char x1_cmdGOSUBStackErrText[];
+extern const char x1_cmdRETURNStackErrText[];
 extern const char
-    cmdONGOErrText[]; /* "** ONGO err\n": cmdOngo (printf arg when the jump-table index is out of range) */
-extern const char cmdONGOSUBErrText[]; /* cmdOngosub printf arg when count < index (same check as cmdOngo) */
+    x1_cmdONGOErrText[]; /* "** ONGO err\n": cmdOngo (printf arg when the jump-table index is out of range) */
+extern const char x1_cmdONGOSUBErrText[]; /* cmdOngosub printf arg when count < index (same check as cmdOngo) */
 extern const char
-    cmdONGOSUBStackErrText[]; /* cmdOngosub printf arg when the return-address stack (ctx->returnDepth) is full */
-extern const char cmdRmath1ErrText[]; /* cmdRmath1 printf arg for an unrecognized opIndex */
-extern const char cmdRPUSHStackErrText[];
-extern const char cmdRPOPStackErrText[];
-extern const char cmdJpText2[];
-extern const char cmdJpText[];
-extern const char cmdRText[];
-extern const char cmdCOUNTERBOOSTCHRText[];
-extern const char cmdUnitNoErrText[];
+    x1_cmdONGOSUBStackErrText[]; /* cmdOngosub printf arg when the return-address stack (ctx->returnDepth) is full */
+extern const char x1_cmdRmath1ErrText[]; /* cmdRmath1 printf arg for an unrecognized opIndex */
+extern const char x1_cmdRPUSHStackErrText[];
+extern const char x1_cmdRPOPStackErrText[];
+extern const char x1_cmdJpText2[];
+extern const char x1_cmdJpText[];
+extern const char x1_cmdRText[];
+extern const char x1_cmdCOUNTERBOOSTCHRText[];
+extern const char x1_cmdUnitNoErrText[];
 extern const char
-    cmdCamCenterLengthErrText[]; /* "** camCenterLength err **\n": cmdCamCenterLength (printf arg when camMode < 0) */
-extern float MCamGetLengthActor(int selector);
+    x1_cmdCamCenterLengthErrText[]; /* "** camCenterLength err **\n": cmdCamCenterLength (printf arg when camMode < 0) */
+extern float x1_MCamGetLengthActor(int selector);
 
-void thinkSysInit(void) {
+void x1_thinkSysInit(void) {
     memset(processBuf, 0, sizeof(processBuf));
     memset(context, 0, sizeof(context));
 }
 
-void thinkTopSet(int dataTop) {
+void x1_thinkTopSet(int dataTop) {
     pDataTop = dataTop;
 }
 
-void thinkContextSet(ThinkContext *context) {
+void x1_thinkContextSet(ThinkContext *context) {
     pContext = context;
 }
 
-int thinkAdrGet(short offset) {
+int x1_thinkAdrGet(short offset) {
     /* The offset is rounded down to an even byte count before it is added. */
     return pDataTop + (unsigned int)offset / 2 * 2;
 }
 
-extern const char cmdThinkProcessAddOverText[];
+extern const char x1_cmdThinkProcessAddOverText[];
 
 /*
  * thinkProcessAdd copies a new process record into the first free slot of
  * processBuf, clears its waitActive flag, and returns its slot number (1-16).
  * It returns 0 after printing an overflow message when every slot is in use.
  */
-int thinkProcessAdd(ThinkProcess *proc) {
+int x1_thinkProcessAdd(ThinkProcess *proc) {
     ThinkProcess *slot = processBuf;
     int i;
 
@@ -83,11 +83,11 @@ int thinkProcessAdd(ThinkProcess *proc) {
         }
         slot++;
     }
-    printf(cmdThinkProcessAddOverText);
+    printf(x1_cmdThinkProcessAddOverText);
     return 0;
 }
 
-int thinkProcessDel(int *slot) {
+int x1_thinkProcessDel(int *slot) {
     if (*slot != 0) {
         *slot = 0;
         return 1;
@@ -100,7 +100,7 @@ int thinkProcessDel(int *slot) {
  * has a live entry
  * (dataTop nonzero); an out-of-range slot returns 0.
  */
-int thinkProcessChk(int slot) {
+int x1_thinkProcessChk(int slot) {
     ThinkProcess *proc;
 
     if ((unsigned int)(slot - 1) >= THINK_PROCESS_COUNT) {
@@ -110,7 +110,7 @@ int thinkProcessChk(int slot) {
     return proc->dataTop != 0;
 }
 
-int thinkProcessKindChk(int kind) {
+int x1_thinkProcessKindChk(int kind) {
     ThinkProcess *proc = processBuf;
     int count = 0;
     int i;
@@ -124,41 +124,41 @@ int thinkProcessKindChk(int kind) {
     return count;
 }
 
-int thinkProcessExecSub(ThinkProcess *proc);
+int x1_thinkProcessExecSub(ThinkProcess *proc);
 
 /* Runs every live process once. */
-int thinkProcessExec(void) {
+int x1_thinkProcessExec(void) {
     ThinkProcess *proc;
     int i;
 
-    dataVPadSet(0);
+    x1_dataVPadSet(0);
     proc = processBuf;
     for (i = 0; i < THINK_PROCESS_COUNT; i++) {
         if (proc->dataTop != 0) {
-            thinkProcessExecSub(proc);
+            x1_thinkProcessExecSub(proc);
         }
         proc++;
     }
     return 1;
 }
 
-extern int thinkExecSub(ThinkProcess *proc);
-extern const char cmdThinkProcessExecSubErrText[];
+extern int x1_thinkExecSub(ThinkProcess *proc);
+extern const char x1_cmdThinkProcessExecSubErrText[];
 
 /* Runs one process until its script returns a status other than 0. Status 1 deletes the process; statuses other than 2
  * are printed as errors. */
-int thinkProcessExecSub(ThinkProcess *proc) {
+int x1_thinkProcessExecSub(ThinkProcess *proc) {
     int status;
 
-    thinkTopSet(proc->dataTop);
-    thinkContextSet(proc->context);
+    x1_thinkTopSet(proc->dataTop);
+    x1_thinkContextSet(proc->context);
     do {
-        status = thinkExecSub(proc);
+        status = x1_thinkExecSub(proc);
     } while (status == 0);
     if (status == 1) {
-        thinkProcessDel(&proc->dataTop);
+        x1_thinkProcessDel(&proc->dataTop);
     } else if (status != 2) {
-        printf(cmdThinkProcessExecSubErrText, status);
+        printf(x1_cmdThinkProcessExecSubErrText, status);
     }
     return 1;
 }
@@ -167,57 +167,57 @@ int thinkProcessExecSub(ThinkProcess *proc) {
  * dataThinkAdrGet returns the AI script data base, which this TU keeps as an
  * int address (pThinkTop).
  */
-extern int dataThinkAdrGet(void);
-extern void monsSetNoSet(int monsSetNo);
-extern void mapNoSet(int mapNo);
+extern int x1_dataThinkAdrGet(void);
+extern void x1_monsSetNoSet(int monsSetNo);
+extern void x1_mapNoSet(int mapNo);
 static int msgPosX;
 static int msgPosY;
-extern const char cmdMonsSetOverText[];
+extern const char x1_cmdMonsSetOverText[];
 
 /*
  * thinkInit resets the AI work area and the command-output state, then
  * validates the monster-set number and selects the map for the battle.
  */
-void thinkInit(void) {
+void x1_thinkInit(void) {
     int monsSetNo;
     int mapNo;
 
-    thinkSysInit();
-    pThinkTop = dataThinkAdrGet();
-    thinkTopSet(pThinkTop);
-    pMonsSetTop = (MonsTblEntry *)thinkAdrGet(*(short *)pThinkTop);
+    x1_thinkSysInit();
+    pThinkTop = x1_dataThinkAdrGet();
+    x1_thinkTopSet(pThinkTop);
+    pMonsSetTop = (MonsTblEntry *)x1_thinkAdrGet(*(short *)pThinkTop);
     cmdPutFlag = 0;
     msgPosX = 100;
     msgPosY = 240;
-    pMsgObj = 0;
+    x1_pMsgObj = 0;
     camMode = 0;
     persMode = 3;
     bankMode = 2;
-    monsSetNo = monsSetNoGet();
-    if (monsSetNo >= thinkMonsTblNumGet() || monsSetNo < 0) {
-        printf(cmdMonsSetOverText, monsSetNo);
-        monsSetNoSet(0);
+    monsSetNo = x1_monsSetNoGet();
+    if (monsSetNo >= x1_thinkMonsTblNumGet() || monsSetNo < 0) {
+        printf(x1_cmdMonsSetOverText, monsSetNo);
+        x1_monsSetNoSet(0);
     }
-    mapNo = pMonsSetTop[monsSetNoGet()].mapNo;
+    mapNo = pMonsSetTop[x1_monsSetNoGet()].mapNo;
     if (mapNo == 0) {
-        mapNo = mapNoGet();
+        mapNo = x1_mapNoGet();
     }
-    mapNoSet(mapNo);
+    x1_mapNoSet(mapNo);
 }
 
-extern int mapNoGet(void);
-extern void *dataMapCameraAdrGet(int mapNo);
+extern int x1_mapNoGet(void);
+extern void *x1_dataMapCameraAdrGet(int mapNo);
 
 /* Selects the current map's camera table and resets the table index. */
-void camInit(void) {
-    pCamTop = (CamTopEntry *)dataMapCameraAdrGet(mapNoGet());
-    thinkTopSet((int)pCamTop);
-    pCamSetTop = (short *)thinkAdrGet(pCamTop->camTblOffset);
+void x1_camInit(void) {
+    pCamTop = (CamTopEntry *)x1_dataMapCameraAdrGet(x1_mapNoGet());
+    x1_thinkTopSet((int)pCamTop);
+    pCamSetTop = (short *)x1_thinkAdrGet(pCamTop->camTblOffset);
     camTblIdx = 0;
 }
 
 /* Counts the monster-set entries up to the first one with a zero script_offset. */
-int thinkMonsTblNumGet(void) {
+int x1_thinkMonsTblNumGet(void) {
     MonsTblEntry *entry = pMonsSetTop;
     int count = 0;
 
@@ -230,15 +230,15 @@ int thinkMonsTblNumGet(void) {
     return count;
 }
 
-ThinkMonsEntry *thinkMonsTblGet(int monsSetNo) {
-    thinkTopSet(pThinkTop);
-    return (ThinkMonsEntry *)thinkAdrGet(pMonsSetTop[monsSetNo].script_offset);
+ThinkMonsEntry *x1_thinkMonsTblGet(int monsSetNo) {
+    x1_thinkTopSet(pThinkTop);
+    return (ThinkMonsEntry *)x1_thinkAdrGet(pMonsSetTop[monsSetNo].script_offset);
 }
 
 static short *pCamSetTop;
 
 /* Counts the camera-table entries up to the first zero entry. */
-int thinkCamTblNumGet(void) {
+int x1_thinkCamTblNumGet(void) {
     short *entry = pCamSetTop;
     int count = 0;
 
@@ -251,24 +251,24 @@ int thinkCamTblNumGet(void) {
     return count;
 }
 
-extern int camExec(short scriptOffset);
-extern int cameraFlagGet(void);
-extern const char cmdCamInitText[];
+extern int x1_camExec(short scriptOffset);
+extern int x1_cameraFlagGet(void);
+extern const char x1_cmdCamInitText[];
 
 /* Runs the camera init script when there is one; returns 1 when there is none. */
-int camInitExec(void) {
+int x1_camInitExec(void) {
     short script = pCamTop->initScript;
 
-    thinkContextSet(&context[1]);
+    x1_thinkContextSet(&context[1]);
     if (script != 0) {
-        thinkRegSet(THINK_REG_CAMERA_FLAG, cameraFlagGet() & 0xFFFF);
-        printf(cmdCamInitText, script);
-        return camExec(script);
+        x1_thinkRegSet(THINK_REG_CAMERA_FLAG, x1_cameraFlagGet() & 0xFFFF);
+        printf(x1_cmdCamInitText, script);
+        return x1_camExec(script);
     }
     return 1;
 }
 
-extern const char cmdCamEventExecText[];
+extern const char x1_cmdCamEventExecText[];
 
 /*
  * camEventExec looks up the camera-event table entry for the current
@@ -276,22 +276,22 @@ extern const char cmdCamEventExecText[];
  * unit operands as script registers, then runs the entry's camera script.
  * It returns 1 when no entry matches.
  */
-int camEventExec(ThinkCamEvent *event) {
+int x1_camEventExec(ThinkCamEvent *event) {
     short idx;
     int script;
 
-    thinkTopSet((int)pCamTop);
+    x1_thinkTopSet((int)pCamTop);
     idx = pCamSetTop[camTblIdx];
-    thinkContextSet(&context[1]);
+    x1_thinkContextSet(&context[1]);
     if (idx != 0) {
         while (1) {
-            short type = *(short *)thinkAdrGet(idx);
+            short type = *(short *)x1_thinkAdrGet(idx);
 
             if (type == 0) {
                 return 1;
             }
             if (type == event->type) {
-                script = *(short *)thinkAdrGet(idx + 2);
+                script = *(short *)x1_thinkAdrGet(idx + 2);
                 break;
             }
             idx += 4;
@@ -310,8 +310,8 @@ int camEventExec(ThinkCamEvent *event) {
             case 11:
             case 12:
             case 20:
-                thinkRegSet(THINK_REG_UNIT, unitNoGet(event->unit) & 0xFFFF);
-                thinkRegSet(THINK_REG_TARGET, unitNoGet(event->target) & 0xFFFF);
+                x1_thinkRegSet(THINK_REG_UNIT, x1_unitNoGet(event->unit) & 0xFFFF);
+                x1_thinkRegSet(THINK_REG_TARGET, x1_unitNoGet(event->target) & 0xFFFF);
                 break;
             case 1:
             case 5:
@@ -323,141 +323,141 @@ int camEventExec(ThinkCamEvent *event) {
             case 19:
             case 23:
             case 24:
-            case 25: thinkRegSet(THINK_REG_UNIT, unitNoGet(event->unit) & 0xFFFF); break;
+            case 25: x1_thinkRegSet(THINK_REG_UNIT, x1_unitNoGet(event->unit) & 0xFFFF); break;
             }
         }
-        thinkRegSet(THINK_REG_ARG, event->operand.arg);
-        thinkRegSet(THINK_REG_LIVE_NUM_SIDE0, unitLiveNumGet(0) & 0xFFFF);
-        thinkRegSet(THINK_REG_LIVE_NUM_SIDE1, unitLiveNumGet(1) & 0xFFFF);
-        thinkRegSet(THINK_REG_CAMERA_FLAG, cameraFlagGet() & 0xFFFF);
-        printf(cmdCamEventExecText, event->type, script);
-        return camExec(script);
+        x1_thinkRegSet(THINK_REG_ARG, event->operand.arg);
+        x1_thinkRegSet(THINK_REG_LIVE_NUM_SIDE0, x1_unitLiveNumGet(0) & 0xFFFF);
+        x1_thinkRegSet(THINK_REG_LIVE_NUM_SIDE1, x1_unitLiveNumGet(1) & 0xFFFF);
+        x1_thinkRegSet(THINK_REG_CAMERA_FLAG, x1_cameraFlagGet() & 0xFFFF);
+        printf(x1_cmdCamEventExecText, event->type, script);
+        return x1_camExec(script);
     }
     return 1;
 }
 
-extern const char cmdThinkInitText[];
+extern const char x1_cmdThinkInitText[];
 
 /* Runs the monster set's init script when there is one; returns 1 when there is none. */
-int thinkInitExec(void) {
-    short script = pMonsSetTop[monsSetNoGet()].initScript;
+int x1_thinkInitExec(void) {
+    short script = pMonsSetTop[x1_monsSetNoGet()].initScript;
 
-    thinkContextSet(context);
+    x1_thinkContextSet(context);
     if (script != 0) {
-        printf(cmdThinkInitText, script);
-        return thinkExec(script);
+        printf(x1_cmdThinkInitText, script);
+        return x1_thinkExec(script);
     }
     return 1;
 }
 
 /* Runs the monster set's turn-start script with unit as the active unit; returns 1 when there is none. */
-int thinkTurnStartExec(BattleUnit *unit) {
-    short script = pMonsSetTop[monsSetNoGet()].turnStartScript;
+int x1_thinkTurnStartExec(BattleUnit *unit) {
+    short script = pMonsSetTop[x1_monsSetNoGet()].turnStartScript;
 
-    thinkContextSet(context);
+    x1_thinkContextSet(context);
     if (script != 0) {
-        thinkRegSet(THINK_REG_UNIT, unitNoGet(unit) & 0xFFFF);
-        thinkRegSet(THINK_REG_LIVE_NUM_SIDE0, unitLiveNumGet(0) & 0xFFFF);
-        thinkRegSet(THINK_REG_LIVE_NUM_SIDE1, unitLiveNumGet(1) & 0xFFFF);
-        printf(cmdThinkTurnStartText, script);
-        return thinkExec(script);
+        x1_thinkRegSet(THINK_REG_UNIT, x1_unitNoGet(unit) & 0xFFFF);
+        x1_thinkRegSet(THINK_REG_LIVE_NUM_SIDE0, x1_unitLiveNumGet(0) & 0xFFFF);
+        x1_thinkRegSet(THINK_REG_LIVE_NUM_SIDE1, x1_unitLiveNumGet(1) & 0xFFFF);
+        printf(x1_cmdThinkTurnStartText, script);
+        return x1_thinkExec(script);
     }
     return 1;
 }
 
 /* Runs the monster set's turn-end script with unit as the active unit; returns 1 when there is none. */
-int thinkTurnEndExec(BattleUnit *unit) {
-    short script = pMonsSetTop[monsSetNoGet()].turnEndScript;
+int x1_thinkTurnEndExec(BattleUnit *unit) {
+    short script = pMonsSetTop[x1_monsSetNoGet()].turnEndScript;
 
-    thinkContextSet(context);
+    x1_thinkContextSet(context);
     if (script != 0) {
-        thinkRegSet(THINK_REG_UNIT, unitNoGet(unit) & 0xFFFF);
-        thinkRegSet(THINK_REG_LIVE_NUM_SIDE0, unitLiveNumGet(0) & 0xFFFF);
-        thinkRegSet(THINK_REG_LIVE_NUM_SIDE1, unitLiveNumGet(1) & 0xFFFF);
-        printf(cmdThinkTurnEndText, script);
-        return thinkExec(script);
+        x1_thinkRegSet(THINK_REG_UNIT, x1_unitNoGet(unit) & 0xFFFF);
+        x1_thinkRegSet(THINK_REG_LIVE_NUM_SIDE0, x1_unitLiveNumGet(0) & 0xFFFF);
+        x1_thinkRegSet(THINK_REG_LIVE_NUM_SIDE1, x1_unitLiveNumGet(1) & 0xFFFF);
+        printf(x1_cmdThinkTurnEndText, script);
+        return x1_thinkExec(script);
     }
     return 1;
 }
 
 /* Runs the attack script of unit's attack table with unit as the active unit; returns 1 when there is none. */
-int thinkUnitAtkExec(BattleUnit *unit) {
-    AtkTblEntry *atkTbl = *(AtkTblEntry **)((char *)calcUPGet(unit) + CALC_UNIT_PARAM_ATK_TBL_OFF);
+int x1_thinkUnitAtkExec(BattleUnit *unit) {
+    AtkTblEntry *atkTbl = *(AtkTblEntry **)((char *)x1_calcUPGet(unit) + CALC_UNIT_PARAM_ATK_TBL_OFF);
     short script = atkTbl->script_offset;
 
-    thinkContextSet(context);
+    x1_thinkContextSet(context);
     if (script != 0) {
         pThinkUnit = unit;
-        thinkRegSet(THINK_REG_UNIT, unitNoGet(unit) & 0xFFFF);
-        thinkRegSet(THINK_REG_COMMAND, 1);
-        thinkRegSet(THINK_REG_ARG, 0);
-        thinkRegSet(THINK_REG_TARGET, 0);
-        thinkRegSet(THINK_REG_LIVE_NUM_SIDE0, unitLiveNumGet(0) & 0xFFFF);
-        thinkRegSet(THINK_REG_LIVE_NUM_SIDE1, unitLiveNumGet(1) & 0xFFFF);
-        printf(cmdThinkAtkText, unitNoGet(unit), script);
-        return thinkExec(script);
+        x1_thinkRegSet(THINK_REG_UNIT, x1_unitNoGet(unit) & 0xFFFF);
+        x1_thinkRegSet(THINK_REG_COMMAND, 1);
+        x1_thinkRegSet(THINK_REG_ARG, 0);
+        x1_thinkRegSet(THINK_REG_TARGET, 0);
+        x1_thinkRegSet(THINK_REG_LIVE_NUM_SIDE0, x1_unitLiveNumGet(0) & 0xFFFF);
+        x1_thinkRegSet(THINK_REG_LIVE_NUM_SIDE1, x1_unitLiveNumGet(1) & 0xFFFF);
+        printf(x1_cmdThinkAtkText, x1_unitNoGet(unit), script);
+        return x1_thinkExec(script);
     }
     return 1;
 }
 
 /* Runs the damage script of unit's attack table, publishing info's attacker and reg fields as script registers; returns
  * 1 when there is none. */
-int thinkUnitDmgExec(BattleUnit *unit, UnitDmgInfo *info) {
-    AtkTblEntry *atkTbl = *(AtkTblEntry **)((char *)calcUPGet(unit) + CALC_UNIT_PARAM_ATK_TBL_OFF);
+int x1_thinkUnitDmgExec(BattleUnit *unit, UnitDmgInfo *info) {
+    AtkTblEntry *atkTbl = *(AtkTblEntry **)((char *)x1_calcUPGet(unit) + CALC_UNIT_PARAM_ATK_TBL_OFF);
     short script = atkTbl->dmgScript;
 
-    thinkContextSet(context);
+    x1_thinkContextSet(context);
     if (script != 0) {
         pThinkUnit = unit;
-        thinkRegSet(THINK_REG_UNIT, unitNoGet(unit) & 0xFFFF);
-        thinkRegSet(THINK_REG_ATTACKER, unitNoGet(info->attacker) & 0xFFFF);
-        thinkRegSet(0x8015, info->reg8015);
-        thinkRegSet(0x8016, info->reg8016);
-        thinkRegSet(0x8017, info->reg8017);
-        thinkRegSet(THINK_REG_LIVE_NUM_SIDE0, unitLiveNumGet(0) & 0xFFFF);
-        thinkRegSet(THINK_REG_LIVE_NUM_SIDE1, unitLiveNumGet(1) & 0xFFFF);
-        printf(cmdThinkDmgText, unitNoGet(unit), script);
-        return thinkExec(script);
+        x1_thinkRegSet(THINK_REG_UNIT, x1_unitNoGet(unit) & 0xFFFF);
+        x1_thinkRegSet(THINK_REG_ATTACKER, x1_unitNoGet(info->attacker) & 0xFFFF);
+        x1_thinkRegSet(0x8015, info->reg8015);
+        x1_thinkRegSet(0x8016, info->reg8016);
+        x1_thinkRegSet(0x8017, info->reg8017);
+        x1_thinkRegSet(THINK_REG_LIVE_NUM_SIDE0, x1_unitLiveNumGet(0) & 0xFFFF);
+        x1_thinkRegSet(THINK_REG_LIVE_NUM_SIDE1, x1_unitLiveNumGet(1) & 0xFFFF);
+        printf(x1_cmdThinkDmgText, x1_unitNoGet(unit), script);
+        return x1_thinkExec(script);
     }
     return 1;
 }
 
-extern int thinkProcessAdd(ThinkProcess *proc);
+extern int x1_thinkProcessAdd(ThinkProcess *proc);
 
 /* Queues a process that runs scriptOffset in the current data and context. Always returns 1. */
-int thinkExec(short scriptOffset) {
+int x1_thinkExec(short scriptOffset) {
     ThinkProcess proc;
 
     proc.dataTop = pThinkTop;
     proc.pc = scriptOffset;
     proc.context = pContext;
     proc.kind = 0;
-    thinkProcessAdd(&proc);
+    x1_thinkProcessAdd(&proc);
     return 1;
 }
 
 /* Queues a camera process for scriptOffset while the camera flag is set. Always returns 1. */
-int camExec(short scriptOffset) {
+int x1_camExec(short scriptOffset) {
     ThinkProcess proc;
 
-    if (cameraFlagGet() != 0) {
+    if (x1_cameraFlagGet() != 0) {
         proc.dataTop = (int)pCamTop;
         proc.pc = scriptOffset;
         proc.context = pContext;
         proc.kind = 1;
-        thinkProcessAdd(&proc);
+        x1_thinkProcessAdd(&proc);
     }
     return 1;
 }
 
 /* Returns 1 when no process of kind 0 is live. */
-int thinkExecChk(void) {
-    return thinkProcessKindChk(0) == 0;
+int x1_thinkExecChk(void) {
+    return x1_thinkProcessKindChk(0) == 0;
 }
 
 static int (*cmdTbl[THINK_COMMAND_COUNT])(ThinkProcess *proc, int cmd);
-extern const char cmdErrText[];
-extern void debugThinkPrint(short cmd, short pc, short newPc);
+extern const char x1_cmdErrText[];
+extern void x1_debugThinkPrint(short cmd, short pc, short newPc);
 
 /*
  * thinkExecSub runs one script command of a process. Command numbers from 0
@@ -465,12 +465,12 @@ extern void debugThinkPrint(short cmd, short pc, short newPc);
  * the program counter and sets waitActive. Any other result clears waitActive
  * and, when cmdPutFlag is 1, prints the executed command.
  */
-int thinkExecSub(ThinkProcess *proc) {
+int x1_thinkExecSub(ThinkProcess *proc) {
     int command;
     short startPc;
     int result;
 
-    command = *(short *)thinkAdrGet(proc->pc);
+    command = *(short *)x1_thinkAdrGet(proc->pc);
     if ((unsigned int)command < THINK_COMMAND_COUNT) {
         startPc = proc->pc;
         proc->pc += 2;
@@ -480,12 +480,12 @@ int thinkExecSub(ThinkProcess *proc) {
             proc->waitActive = 1;
         } else {
             if (cmdPutFlag == 1) {
-                debugThinkPrint(command, startPc, proc->pc);
+                x1_debugThinkPrint(command, startPc, proc->pc);
             }
             proc->waitActive = 0;
         }
     } else {
-        printf(cmdErrText);
+        printf(x1_cmdErrText);
         result = 1;
     }
     return result;
@@ -495,21 +495,21 @@ int thinkExecSub(ThinkProcess *proc) {
  * Returns 1 when operand has the register flag; otherwise prints an error and returns 0.
  * pc (the operand's script position) is not used.
  */
-int regChk(int operand, int pc) {
+int x1_regChk(int operand, int pc) {
     unsigned short reg = operand;
 
     if (!(reg & THINK_OPERAND_IS_REG)) {
-        printf(cmdRegErrText, reg);
+        printf(x1_cmdRegErrText, reg);
         return 0;
     }
     return 1;
 }
 
-short thinkRegNo(short pc) {
-    short *reg_address = (short *)thinkAdrGet(pc);
+short x1_thinkRegNo(short pc) {
+    short *reg_address = (short *)x1_thinkAdrGet(pc);
     short reg = *reg_address;
 
-    regChk(reg & 0xFFFF, pc);
+    x1_regChk(reg & 0xFFFF, pc);
     return reg;
 }
 
@@ -532,7 +532,7 @@ short thinkRegNo(short pc) {
 #define THINK_UNIT_SELF 0x7FFF
 
 /* Keeps the low 15 bits of value, sign-extended from bit 14. */
-int thinkValSet(int value) {
+int x1_thinkValSet(int value) {
     value &= THINK_VALUE_MASK;
 
     if (value & 0x4000) {
@@ -542,21 +542,21 @@ int thinkValSet(int value) {
 }
 
 /* Returns the value of a register operand, following a script offset when THINK_REG_INDIRECT is set. */
-short thinkRegGet(int regIndex) {
+short x1_thinkRegGet(int regIndex) {
     unsigned short reg = regIndex;
     short *value_address = (short *)pContext + (reg & THINK_REG_INDEX_MASK);
     unsigned int value = (unsigned int)(int)*value_address;
 
     if (reg & THINK_REG_INDIRECT) {
-        value_address = (short *)thinkAdrGet(value);
+        value_address = (short *)x1_thinkAdrGet(value);
         value = (unsigned int)(int)*value_address;
     }
-    value = (unsigned int)thinkValSet((short)value);
+    value = (unsigned int)x1_thinkValSet((short)value);
     return (short)value;
 }
 
 /* Stores value in a register operand, writing through a script offset when THINK_REG_INDIRECT is set. */
-void thinkRegSet(int regOperand, int value) {
+void x1_thinkRegSet(int regOperand, int value) {
     unsigned short regIndex = regOperand;
     unsigned short operand = regIndex;
     unsigned short regValue = value & THINK_VALUE_MASK;
@@ -567,7 +567,7 @@ void thinkRegSet(int regOperand, int value) {
     if (operand & THINK_REG_INDIRECT) {
         short *indirect = (short *)pContext + regIndex;
 
-        slot = (short *)thinkAdrGet(*indirect);
+        slot = (short *)x1_thinkAdrGet(*indirect);
         *slot = regValue;
     } else {
         slot = (short *)pContext + regIndex;
@@ -575,22 +575,22 @@ void thinkRegSet(int regOperand, int value) {
     }
 }
 
-short cmdReg(short pc) {
-    unsigned short *reg_address = (unsigned short *)thinkAdrGet(pc);
+short x1_cmdReg(short pc) {
+    unsigned short *reg_address = (unsigned short *)x1_thinkAdrGet(pc);
     unsigned short reg = *reg_address;
 
-    regChk(reg, pc);
-    return thinkRegGet(reg);
+    x1_regChk(reg, pc);
+    return x1_thinkRegGet(reg);
 }
 
 /* Reads the operand at pc: a register reference (bit 0x8000) goes through cmdReg, otherwise the literal is returned. */
-short cmdNum(short pc) {
-    short *value_address = (short *)thinkAdrGet(pc);
+short x1_cmdNum(short pc) {
+    short *value_address = (short *)x1_thinkAdrGet(pc);
     short value = *value_address;
 
     /* Bit 0x8000 marks a register operand; anything else is a literal. */
     if (value & THINK_OPERAND_IS_REG) {
-        return cmdReg(pc);
+        return x1_cmdReg(pc);
     }
     /*
      * thinkValSet is defined returning int: a short definition adds sll/sra
@@ -598,40 +598,40 @@ short cmdNum(short pc) {
      * unextended, so the result is taken as the short the callers store (same
      * idiom as regChk in thinkRegNo).
      */
-    return ((short (*)(int))thinkValSet)(value);
+    return ((short (*)(int))x1_thinkValSet)(value);
 }
 
-int cmdExit(void) {
+int x1_cmdExit(void) {
     return 1;
 }
 
-int cmdGo(ThinkProcess *proc) {
-    proc->pc = cmdNum(proc->pc);
+int x1_cmdGo(ThinkProcess *proc) {
+    proc->pc = x1_cmdNum(proc->pc);
     return 0;
 }
 
 /* Pushes the return address and jumps to the operand; fails when the return stack is full. */
-int cmdGosub(ThinkProcess *proc) {
+int x1_cmdGosub(ThinkProcess *proc) {
     ThinkContext *ctx = pContext;
 
     if (ctx->returnDepth < THINK_RETURN_STACK_SIZE) {
         ctx->returnStack[ctx->returnDepth++] = proc->pc + 2;
     } else {
-        printf(cmdGOSUBStackErrText);
+        printf(x1_cmdGOSUBStackErrText);
         return 1;
     }
-    proc->pc = cmdNum(proc->pc);
+    proc->pc = x1_cmdNum(proc->pc);
     return 0;
 }
 
 /* Pops a return address into the script counter; fails when the return stack is empty. */
-int cmdReturn(ThinkProcess *proc) {
+int x1_cmdReturn(ThinkProcess *proc) {
     ThinkContext *ctx = pContext;
 
     if (ctx->returnDepth > 0) {
         proc->pc = ctx->returnStack[--ctx->returnDepth];
     } else {
-        printf(cmdRETURNStackErrText);
+        printf(x1_cmdRETURNStackErrText);
         return 1;
     }
     return 0;
@@ -641,20 +641,20 @@ int cmdReturn(ThinkProcess *proc) {
  * Conditional branch: compares the left and right operands by relation (0 ==, 1 !=, 2 >,
  * 3 >=, 4 <, 5 <=) and jumps to the following operand when it holds, otherwise skips it.
  */
-int cmdBra(ThinkProcess *proc) {
+int x1_cmdBra(ThinkProcess *proc) {
     int left;
     int relation;
     int right;
     int comparison;
     int branch;
 
-    left = cmdNum(proc->pc);
+    left = x1_cmdNum(proc->pc);
     proc->pc += 2;
 
-    relation = cmdNum(proc->pc);
+    relation = x1_cmdNum(proc->pc);
     proc->pc += 2;
 
-    right = cmdNum(proc->pc);
+    right = x1_cmdNum(proc->pc);
     proc->pc += 2;
 
     branch = 0;
@@ -694,48 +694,48 @@ int cmdBra(ThinkProcess *proc) {
     }
 
     if (branch == 1) {
-        proc->pc = cmdNum(proc->pc);
+        proc->pc = x1_cmdNum(proc->pc);
     } else {
         proc->pc += 2;
     }
     return 0;
 }
 
-const char cmdJpText[8] = "@";
-const char cmdRText[16] = "R%02d = %d\n";
-const char cmdCOUNTERBOOSTCHRText[32] = "** COUNTER BOOST CHR=%d\n";
-const char cmdUnitNoErrText[24] = "** unit No err -> %d\n";
+const char x1_cmdJpText[8] = "@";
+const char x1_cmdRText[16] = "R%02d = %d\n";
+const char x1_cmdCOUNTERBOOSTCHRText[32] = "** COUNTER BOOST CHR=%d\n";
+const char x1_cmdUnitNoErrText[24] = "** unit No err -> %d\n";
 
 /* Jumps to entry index of the address table after count; fails when index is greater than count. */
-int cmdOngo(ThinkProcess *proc) {
-    int index = cmdNum(proc->pc);
+int x1_cmdOngo(ThinkProcess *proc) {
+    int index = x1_cmdNum(proc->pc);
     int count;
 
     proc->pc += 2;
-    count = cmdNum(proc->pc);
+    count = x1_cmdNum(proc->pc);
     proc->pc += 2;
 
     if (count < index) {
-        printf(cmdONGOErrText);
+        printf(x1_cmdONGOErrText);
         return 1;
     }
-    proc->pc = cmdNum(proc->pc + index * 2);
+    proc->pc = x1_cmdNum(proc->pc + index * 2);
     return 0;
 }
 
 /* Like cmdOngo, but pushes the address after the table first; fails when the index is out of range or the return stack
  * is full. */
-int cmdOngosub(ThinkProcess *proc) {
-    int index = cmdNum(proc->pc);
+int x1_cmdOngosub(ThinkProcess *proc) {
+    int index = x1_cmdNum(proc->pc);
     int count;
     ThinkContext *ctx;
 
     proc->pc += 2;
-    count = cmdNum(proc->pc);
+    count = x1_cmdNum(proc->pc);
     proc->pc += 2;
 
     if (count < index) {
-        printf(cmdONGOSUBErrText);
+        printf(x1_cmdONGOSUBErrText);
         return 1;
     }
 
@@ -743,22 +743,22 @@ int cmdOngosub(ThinkProcess *proc) {
     if (ctx->returnDepth < THINK_RETURN_STACK_SIZE) {
         ctx->returnStack[ctx->returnDepth++] = proc->pc + count * 2;
     } else {
-        printf(cmdONGOSUBStackErrText);
+        printf(x1_cmdONGOSUBStackErrText);
         return 1;
     }
 
-    proc->pc = cmdNum(proc->pc + index * 2);
+    proc->pc = x1_cmdNum(proc->pc + index * 2);
     return 0;
 }
 
-int cmdRset(ThinkProcess *proc) {
-    int regNo = thinkRegNo(proc->pc);
+int x1_cmdRset(ThinkProcess *proc) {
+    int regNo = x1_thinkRegNo(proc->pc);
     int value;
 
     proc->pc += 2;
-    value = cmdNum(proc->pc) & 0xFFFF;
+    value = x1_cmdNum(proc->pc) & 0xFFFF;
     proc->pc += 2;
-    thinkRegSet(regNo & 0xFFFF, value);
+    x1_thinkRegSet(regNo & 0xFFFF, value);
     return 0;
 }
 
@@ -771,15 +771,15 @@ enum Rmath1Op {
 };
 
 /* Applies the unary operation selected by the Rmath1Op operand to a register and stores the result back into it. */
-int cmdRmath1(ThinkProcess *proc) {
-    int opIndex = *(short *)thinkAdrGet(proc->pc - 2);
-    int regNo = thinkRegNo(proc->pc) & 0xFFFF;
+int x1_cmdRmath1(ThinkProcess *proc) {
+    int opIndex = *(short *)x1_thinkAdrGet(proc->pc - 2);
+    int regNo = x1_thinkRegNo(proc->pc) & 0xFFFF;
     int regValue;
     unsigned short masked;
     short result;
 
     proc->pc += 2;
-    regValue = thinkRegGet(regNo);
+    regValue = x1_thinkRegGet(regNo);
 
     switch (opIndex) {
     case RMATH1_INCREMENT: result = regValue + 1; break;
@@ -792,15 +792,15 @@ int cmdRmath1(ThinkProcess *proc) {
         masked = regValue & 0xFFFF;
         result = ~masked + 1;
         break;
-    default: printf(cmdRmath1ErrText); return 1;
+    default: printf(x1_cmdRmath1ErrText); return 1;
     }
 
-    thinkRegSet(regNo, result & 0xFFFF);
+    x1_thinkRegSet(regNo, result & 0xFFFF);
     return 0;
 }
 
-extern int rnd(int max);
-extern const char cmdRmath2ErrText[];
+extern int x1_rnd(int max);
+extern const char x1_cmdRmath2ErrText[];
 
 /*
  * cmdRmath2 applies a two-operand arithmetic opcode to a script register: the
@@ -808,16 +808,16 @@ extern const char cmdRmath2ErrText[];
  * to a halfword, and written back. Opcode 20 takes a random value below the
  * operand. Other opcodes print cmdRmath2ErrText and return 1.
  */
-int cmdRmath2(ThinkProcess *proc) {
-    short op = *(short *)thinkAdrGet(proc->pc - 2);
-    int regNo = thinkRegNo(proc->pc) & 0xFFFF;
+int x1_cmdRmath2(ThinkProcess *proc) {
+    short op = *(short *)x1_thinkAdrGet(proc->pc - 2);
+    int regNo = x1_thinkRegNo(proc->pc) & 0xFFFF;
     int n;
     int v;
 
     proc->pc += 2;
-    n = cmdNum(proc->pc);
+    n = x1_cmdNum(proc->pc);
     proc->pc += 2;
-    v = thinkRegGet(regNo);
+    v = x1_thinkRegGet(regNo);
     switch (op) {
     case 10: n = (short)(v + n); break;
     case 11: n = (short)(v - n); break;
@@ -827,29 +827,29 @@ int cmdRmath2(ThinkProcess *proc) {
     case 15: n = (short)(v & n); break;
     case 16: n = (short)(v | n); break;
     case 17: n = (short)(v ^ n); break;
-    case 20: n = (short)(rnd(n)); break;
-    default: printf(cmdRmath2ErrText); return 1;
+    case 20: n = (short)(x1_rnd(n)); break;
+    default: printf(x1_cmdRmath2ErrText); return 1;
     }
-    thinkRegSet(regNo, n & 0xFFFF);
+    x1_thinkRegSet(regNo, n & 0xFFFF);
     return 0;
 }
 
-int cmdRpush(ThinkProcess *proc) {
-    int value = cmdNum(proc->pc);
+int x1_cmdRpush(ThinkProcess *proc) {
+    int value = x1_cmdNum(proc->pc);
     ThinkContext *ctx = pContext;
 
     proc->pc += 2;
     if (ctx->valueDepth < THINK_VALUE_STACK_SIZE) {
         ctx->valueStack[ctx->valueDepth++] = value;
     } else {
-        printf(cmdRPUSHStackErrText);
+        printf(x1_cmdRPUSHStackErrText);
         return 1;
     }
     return 0;
 }
 
-int cmdRpop(ThinkProcess *proc) {
-    int regNo = thinkRegNo(proc->pc);
+int x1_cmdRpop(ThinkProcess *proc) {
+    int regNo = x1_thinkRegNo(proc->pc);
     ThinkContext *ctx = pContext;
     short value;
 
@@ -857,26 +857,26 @@ int cmdRpop(ThinkProcess *proc) {
     if (ctx->valueDepth > 0) {
         value = ctx->valueStack[--ctx->valueDepth];
     } else {
-        printf(cmdRPOPStackErrText);
+        printf(x1_cmdRPOPStackErrText);
         return 1;
     }
-    thinkRegSet(regNo & 0xFFFF, value & 0xFFFF);
+    x1_thinkRegSet(regNo & 0xFFFF, value & 0xFFFF);
     return 0;
 }
 
-int cmdTblget(ThinkProcess *proc) {
-    int regNo = thinkRegNo(proc->pc);
+int x1_cmdTblget(ThinkProcess *proc) {
+    int regNo = x1_thinkRegNo(proc->pc);
     int base;
     int index;
     unsigned short value;
 
     proc->pc += 2;
-    base = cmdNum(proc->pc);
+    base = x1_cmdNum(proc->pc);
     proc->pc += 2;
-    index = base + cmdNum(proc->pc) * 2;
+    index = base + x1_cmdNum(proc->pc) * 2;
     proc->pc += 2;
-    value = *(unsigned short *)thinkAdrGet(index);
-    thinkRegSet(regNo & 0xFFFF, (int)value);
+    value = *(unsigned short *)x1_thinkAdrGet(index);
+    x1_thinkRegSet(regNo & 0xFFFF, (int)value);
     return 0;
 }
 
@@ -886,46 +886,46 @@ int cmdTblget(ThinkProcess *proc) {
  * thinkRegGet decodes; tableOffset is the table's script byte offset and
  * entry its decoded halfword index.
  */
-int cmdTblset(ThinkProcess *proc) {
-    int regOperand = thinkRegNo(proc->pc);
+int x1_cmdTblset(ThinkProcess *proc) {
+    int regOperand = x1_thinkRegNo(proc->pc);
     int tableOffset;
     int entry;
     int value;
     short *slot;
 
     proc->pc += 2;
-    tableOffset = cmdNum(proc->pc);
+    tableOffset = x1_cmdNum(proc->pc);
     proc->pc += 2;
-    entry = cmdNum(proc->pc);
+    entry = x1_cmdNum(proc->pc);
     proc->pc += 2;
-    value = thinkRegGet(regOperand & 0xFFFF);
-    slot = (short *)thinkAdrGet(tableOffset + entry * 2);
+    value = x1_thinkRegGet(regOperand & 0xFFFF);
+    slot = (short *)x1_thinkAdrGet(tableOffset + entry * 2);
     *slot = value;
     return 0;
 }
 
-int cmdRput(ThinkProcess *proc) {
-    int regNo = thinkRegNo(proc->pc);
+int x1_cmdRput(ThinkProcess *proc) {
+    int regNo = x1_thinkRegNo(proc->pc);
     int reg;
 
     proc->pc += 2;
     if (regNo & THINK_REG_INDIRECT) {
-        printf(cmdJpText);
+        printf(x1_cmdJpText);
     }
     /* regNo's low 16 bits, kept in its own register separately from the raw
      * value the indirect-addressing test above reads. */
     reg = 0xFFFF;
     reg = regNo & reg;
-    printf(cmdRText, reg & THINK_REG_INDEX_MASK, thinkRegGet(reg));
+    printf(x1_cmdRText, reg & THINK_REG_INDEX_MASK, x1_thinkRegGet(reg));
     return 0;
 }
 
 /* Prints the null-terminated string at the program counter and skips it, including its padding to an even length. */
-int cmdPrint(ThinkProcess *proc) {
+int x1_cmdPrint(ThinkProcess *proc) {
     short len = 0;
-    char *text = (char *)thinkAdrGet(proc->pc);
+    char *text = (char *)x1_thinkAdrGet(proc->pc);
 
-    printf(cmdJpText2, text);
+    printf(x1_cmdJpText2, text);
     while (text[len++] != 0) {
     }
     if (len & 1) {
@@ -935,92 +935,92 @@ int cmdPrint(ThinkProcess *proc) {
     return 0;
 }
 
-extern const char cmdMemDumpText[];
-extern const char cmdJpText3[];
-extern const char cmdJpText4[];
-extern const char cmdJpText5[];
-extern const char cmdJpText6[];
-extern const char cmdJpText7[];
+extern const char x1_cmdMemDumpText[];
+extern const char x1_cmdJpText3[];
+extern const char x1_cmdJpText4[];
+extern const char x1_cmdJpText5[];
+extern const char x1_cmdJpText6[];
+extern const char x1_cmdJpText7[];
 
 /*
  * cmdMemdump prints count halfwords of script memory starting at addr, eight
  * per line, framed by a header and a footer.
  */
-int cmdMemdump(ThinkProcess *proc) {
+int x1_cmdMemdump(ThinkProcess *proc) {
     int i;
     int count;
     int addr;
 
     i = 0;
-    addr = cmdNum(proc->pc);
+    addr = x1_cmdNum(proc->pc);
     proc->pc += 2;
-    count = cmdNum(proc->pc);
+    count = x1_cmdNum(proc->pc);
     proc->pc += 2;
-    printf(cmdMemDumpText);
-    printf(cmdJpText3, addr);
+    printf(x1_cmdMemDumpText);
+    printf(x1_cmdJpText3, addr);
     for (; i < count; i++) {
-        printf(cmdJpText4, *(short *)thinkAdrGet(addr + i * 2));
+        printf(x1_cmdJpText4, *(short *)x1_thinkAdrGet(addr + i * 2));
         if (i % 8 == 7) {
-            printf(cmdJpText5, addr + i * 2 + 2);
+            printf(x1_cmdJpText5, addr + i * 2 + 2);
         }
     }
-    printf(cmdJpText6);
-    printf(cmdJpText7);
+    printf(x1_cmdJpText6);
+    printf(x1_cmdJpText7);
     return 0;
 }
 
-int cmdCmdputon(void) {
+int x1_cmdCmdputon(void) {
     cmdPutFlag = 1;
     return 0;
 }
 
-int cmdCmdputoff(void) {
+int x1_cmdCmdputoff(void) {
     cmdPutFlag = 0;
     return 0;
 }
 
 /* Reads the next script number into *dst and advances the program counter past it. */
 static inline void cmdNumStore(ThinkProcess *proc, int *dst) {
-    *dst = cmdNum(proc->pc);
+    *dst = x1_cmdNum(proc->pc);
     proc->pc += 2;
 }
 
 /* cmdMsgPos sets the message window position from two script numbers. */
-int cmdMsgPos(ThinkProcess *proc) {
+int x1_cmdMsgPos(ThinkProcess *proc) {
     cmdNumStore(proc, &msgPosX);
     cmdNumStore(proc, &msgPosY);
     return 0;
 }
 
-void battleMsgPut(int textId, int speaker, int target, int frames);
-void battleMsgPut2(int textId, int speaker, int target);
+void x1_battleMsgPut(int textId, int speaker, int target, int frames);
+void x1_battleMsgPut2(int textId, int speaker, int target);
 
 /*
  * cmdMsg displays the string at the program counter at the current message
  * position. A nonzero script number selects the timed battleMsgPut form.
  * The string is padded to an even length before the number that follows.
  */
-int cmdMsg(ThinkProcess *proc) {
+int x1_cmdMsg(ThinkProcess *proc) {
     int len = 0;
-    char *str = (char *)thinkAdrGet(proc->pc);
+    char *str = (char *)x1_thinkAdrGet(proc->pc);
     int n;
 
     do {
     } while (str[len++] != 0);
     len += len & 1;
     proc->pc = (unsigned short)proc->pc + len;
-    n = cmdNum(proc->pc);
+    n = x1_cmdNum(proc->pc);
     proc->pc = (unsigned short)proc->pc + 2;
     if (n != 0) {
-        battleMsgPut(msgPosX, msgPosY, (int)str, n);
+        x1_battleMsgPut(msgPosX, msgPosY, (int)str, n);
     } else {
-        battleMsgPut2(msgPosX, msgPosY, (int)str);
+        x1_battleMsgPut2(msgPosX, msgPosY, (int)str);
     }
     return 0;
 }
 
-int battleMsgEndChk(void) {
-    return pMsgObj == 0;
+int x1_battleMsgEndChk(void) {
+    return x1_pMsgObj == 0;
 }
 
 /*
@@ -1035,15 +1035,15 @@ struct BattleMsgOpen2Params {
     int target;                 /* +0x10 */
     unsigned char *iconGraphic; /* +0x14 */
 };
-extern void eBattleWinOpen2(struct BattleMsgOpen2Params *params);
-extern MessageTask *objEntryPure(void (*callback)(MessageTask *));
+extern void x1_eBattleWinOpen2(struct BattleMsgOpen2Params *params);
+extern MessageTask *x1_objEntryPure(void (*callback)(MessageTask *));
 
 /* Opens a timed battle message window for frames frames and records its task in pMsgObj. */
-void battleMsgPut(int textId, int speaker, int target, int frames) {
+void x1_battleMsgPut(int textId, int speaker, int target, int frames) {
     struct BattleMsgOpen2Params params;
     MessageTask *task;
 
-    task = objEntryPure(msgObj);
+    task = x1_objEntryPure(x1_msgObj);
     task->remaining_frames = frames;
     params.textId = textId;
     params.speaker = speaker;
@@ -1051,20 +1051,20 @@ void battleMsgPut(int textId, int speaker, int target, int frames) {
     params.target = target;
     params.priority = 0x138;
     params.iconGraphic = 0;
-    eBattleWinOpen2(&params);
-    pMsgObj = task;
+    x1_eBattleWinOpen2(&params);
+    x1_pMsgObj = task;
 }
 
 /* Message task step: counts remaining_frames down, redrawing the window until it reaches zero, then closes it and frees
  * the task. */
-void msgObj(MessageTask *task) {
+void x1_msgObj(MessageTask *task) {
     task->remaining_frames--;
     if (task->remaining_frames != 0) {
-        eBattleWinMain2();
+        x1_eBattleWinMain2();
     } else {
-        eBattleWinClose2();
-        objRemovePure(&task->task);
-        pMsgObj = 0;
+        x1_eBattleWinClose2();
+        x1_objRemovePure(&task->task);
+        x1_pMsgObj = 0;
     }
 }
 
@@ -1080,55 +1080,55 @@ struct BattleMsgOpenParams {
     int priority;
     int target;
 };
-extern void eBattleWinOpen4(struct BattleMsgOpenParams *params);
+extern void x1_eBattleWinOpen4(struct BattleMsgOpenParams *params);
 
 /* Opens a battle message window with no timer; msgObj2 closes it once eBattleWinPageCheck4 returns nonzero. */
-void battleMsgPut2(int textId, int speaker, int target) {
+void x1_battleMsgPut2(int textId, int speaker, int target) {
     struct BattleMsgOpenParams params;
     MessageTask *task;
 
-    task = objEntryPure(msgObj2);
+    task = x1_objEntryPure(x1_msgObj2);
     params.textId = textId;
     params.speaker = speaker;
     params.flags = 0x00FFFFFD;
     params.target = target;
     params.priority = 0;
-    eBattleWinOpen4(&params);
-    pMsgObj = task;
+    x1_eBattleWinOpen4(&params);
+    x1_pMsgObj = task;
 }
 
 /* Message task step for battleMsgPut2: closes the window and frees the task once eBattleWinPageCheck4 returns nonzero,
  * otherwise redraws it. */
-void msgObj2(MessageTask *task) {
-    if (eBattleWinPageCheck4() != 0) {
-        eBattleWinClose4();
-        objRemovePure(&task->task);
-        pMsgObj = 0;
+void x1_msgObj2(MessageTask *task) {
+    if (x1_eBattleWinPageCheck4() != 0) {
+        x1_eBattleWinClose4();
+        x1_objRemovePure(&task->task);
+        x1_pMsgObj = 0;
     } else {
-        eBattleWinMain4();
+        x1_eBattleWinMain4();
     }
 }
 
 /* Runs cmdThinksetSub, then sends command 8 to the acting unit. */
-int cmdThinkset(ThinkProcess *proc) {
+int x1_cmdThinkset(ThinkProcess *proc) {
     int result;
     int commandList[8];
 
-    result = cmdThinksetSub(proc);
+    result = x1_cmdThinksetSub(proc);
     commandList[0] = 8;
-    unitCmdListSet(pThinkUnit, commandList);
+    x1_unitCmdListSet(pThinkUnit, commandList);
     return result;
 }
 
-void cmdThinkset2(ThinkProcess *proc) {
-    cmdThinksetSub(proc);
+void x1_cmdThinkset2(ThinkProcess *proc) {
+    x1_cmdThinksetSub(proc);
 }
 
-extern const char cmdTHINKSETErrTgtText[];
-extern const char cmdThinkSetErrNormText[];
-extern const char cmdThinkSetEtherLOSTText[];
-extern const char cmdThinkSetErrEtherText[];
-extern const char cmdTHINKSETErrCmdText[];
+extern const char x1_cmdTHINKSETErrTgtText[];
+extern const char x1_cmdThinkSetErrNormText[];
+extern const char x1_cmdThinkSetEtherLOSTText[];
+extern const char x1_cmdThinkSetErrEtherText[];
+extern const char x1_cmdTHINKSETErrCmdText[];
 
 /* The technique id of an ether record, at +6, as cmdThinksetSub reads it. */
 typedef struct EtherRecord {
@@ -1136,7 +1136,7 @@ typedef struct EtherRecord {
     short tecId;
 } EtherRecord;
 
-extern EtherRecord *dataEthGet(int id);
+extern EtherRecord *x1_dataEthGet(int id);
 
 /*
  * cmdThinksetSub applies one script-selected unit setting from the three
@@ -1144,48 +1144,48 @@ extern EtherRecord *dataEthGet(int id);
  * (the target unit). It builds the command list for unitCmdListSet on the acting unit.
  * An unknown command prints cmdTHINKSETErrCmdText and does nothing.
  */
-int cmdThinksetSub(ThinkProcess *proc) {
+int x1_cmdThinksetSub(ThinkProcess *proc) {
     int list[8];
-    int cmd = thinkRegGet(THINK_REG_COMMAND);
-    int arg = thinkRegGet(THINK_REG_ARG);
-    int tgt = thinkRegGet(THINK_REG_TARGET);
-    BattleUnit *unit = unitPtrGet(tgt);
+    int cmd = x1_thinkRegGet(THINK_REG_COMMAND);
+    int arg = x1_thinkRegGet(THINK_REG_ARG);
+    int tgt = x1_thinkRegGet(THINK_REG_TARGET);
+    BattleUnit *unit = x1_unitPtrGet(tgt);
     short id;
 
     if (unit == 0) {
-        printf(cmdTHINKSETErrTgtText, tgt);
-        unit = unitPtrGet(0);
+        printf(x1_cmdTHINKSETErrTgtText, tgt);
+        unit = x1_unitPtrGet(0);
     }
     /* Each case builds the command list for one setting command number. */
     switch (cmd) {
     case 1: {
-        short tec = calcUPGet(pThinkUnit)->normalTechniqueId[arg];
+        short tec = x1_calcUPGet(pThinkUnit)->normalTechniqueId[arg];
 
         if (tec != 0) {
             list[0] = 1;
             list[1] = tec;
             list[2] = (int)unit;
             list[3] = -1;
-            unitCmdListSet(pThinkUnit, list);
+            x1_unitCmdListSet(pThinkUnit, list);
         } else {
-            printf(cmdThinkSetErrNormText, arg);
+            printf(x1_cmdThinkSetErrNormText, arg);
         }
     } break;
     case 2:
-        if (calcStatGet(pThinkUnit, 1, 0x1000) != 0) {
-            printf(cmdThinkSetEtherLOSTText, arg);
+        if (x1_calcStatGet(pThinkUnit, 1, 0x1000) != 0) {
+            printf(x1_cmdThinkSetEtherLOSTText, arg);
         } else {
-            id = ((short *)((char *)calcUPGet(pThinkUnit) + 0x8E))[arg];
+            id = ((short *)((char *)x1_calcUPGet(pThinkUnit) + 0x8E))[arg];
             if (id != 0) {
-                int tec = dataEthGet(id)->tecId;
+                int tec = x1_dataEthGet(id)->tecId;
 
                 list[0] = 2;
                 list[1] = tec;
                 list[2] = (int)unit;
                 list[3] = id;
-                unitCmdListSet(pThinkUnit, list);
+                x1_unitCmdListSet(pThinkUnit, list);
             } else {
-                printf(cmdThinkSetErrEtherText, arg);
+                printf(x1_cmdThinkSetErrEtherText, arg);
             }
         }
         break;
@@ -1194,111 +1194,111 @@ int cmdThinksetSub(ThinkProcess *proc) {
         list[1] = 0;
         list[2] = (int)unit;
         list[3] = arg;
-        unitCmdListSet(pThinkUnit, list);
+        x1_unitCmdListSet(pThinkUnit, list);
         break;
     case 4:
         list[0] = 4;
-        unitCmdListSet(pThinkUnit, list);
+        x1_unitCmdListSet(pThinkUnit, list);
         break;
     case 6:
         if ((unsigned short)(arg - 10) < 0x1A) {
             list[0] = 6;
             list[1] = -arg;
-            unitCmdListSet(pThinkUnit, list);
+            x1_unitCmdListSet(pThinkUnit, list);
         }
         break;
     case 7:
         list[0] = 0xD;
         list[1] = arg;
         list[2] = 0;
-        unitCmdListSet(pThinkUnit, list);
+        x1_unitCmdListSet(pThinkUnit, list);
         break;
     case 8:
         list[0] = 0x2E;
-        unitCmdListSet(pThinkUnit, list);
+        x1_unitCmdListSet(pThinkUnit, list);
         break;
-    default: printf(cmdTHINKSETErrCmdText, cmd);
+    default: printf(x1_cmdTHINKSETErrCmdText, cmd);
     case 0: break;
     }
     return 0;
 }
 
 /* Returns the unit named by register reg; THINK_UNIT_SELF stands for the acting unit. */
-BattleUnit *thinkUnitPtrGetReg(int reg) {
-    int unitNo = thinkRegGet(reg & 0xFFFF);
+BattleUnit *x1_thinkUnitPtrGetReg(int reg) {
+    int unitNo = x1_thinkRegGet(reg & 0xFFFF);
 
     if (unitNo == THINK_UNIT_SELF) {
-        unitNo = unitNoGet(pThinkUnit);
+        unitNo = x1_unitNoGet(pThinkUnit);
     }
-    return unitPtrGet(unitNo);
+    return x1_unitPtrGet(unitNo);
 }
 
-extern int calcBoostChk(BattleUnit *unit, int mode);
+extern int x1_calcBoostChk(BattleUnit *unit, int mode);
 
 /* Boosts the unit in THINK_REG_UNIT when calcBoostChk allows it. */
-int cmdCounterBoost(void) {
-    BattleUnit *unit = thinkUnitPtrGetReg(THINK_REG_UNIT);
+int x1_cmdCounterBoost(void) {
+    BattleUnit *unit = x1_thinkUnitPtrGetReg(THINK_REG_UNIT);
 
-    if (calcBoostChk(unit, 0) != 0) {
-        calcBoost(unit, 0);
-        printf(cmdCOUNTERBOOSTCHRText, calcUPGet(unit)->charaId);
+    if (x1_calcBoostChk(unit, 0) != 0) {
+        x1_calcBoost(unit, 0);
+        printf(x1_cmdCOUNTERBOOSTCHRText, x1_calcUPGet(unit)->charaId);
     }
     return 0;
 }
 
-int cmdStatChk(ThinkProcess *proc) {
-    int regNo = thinkRegNo(proc->pc);
+int x1_cmdStatChk(ThinkProcess *proc) {
+    int regNo = x1_thinkRegNo(proc->pc);
     int mask;
     int unitNo;
 
     proc->pc += 2;
-    mask = cmdNum(proc->pc);
+    mask = x1_cmdNum(proc->pc);
     proc->pc += 2;
-    unitNo = cmdNum(proc->pc);
+    unitNo = x1_cmdNum(proc->pc);
     proc->pc += 2;
-    thinkRegSet(regNo & 0xFFFF, (unitPtrGet(unitNo)->work->flags & mask) != 0);
+    x1_thinkRegSet(regNo & 0xFFFF, (x1_unitPtrGet(unitNo)->work->flags & mask) != 0);
     return 0;
 }
 
-int cmdLineChk(ThinkProcess *proc) {
-    int regNo = thinkRegNo(proc->pc);
+int x1_cmdLineChk(ThinkProcess *proc) {
+    int regNo = x1_thinkRegNo(proc->pc);
     int unitNo;
 
     proc->pc += 2;
-    unitNo = cmdNum(proc->pc);
+    unitNo = x1_cmdNum(proc->pc);
 
     proc->pc += 2;
-    thinkRegSet(regNo & 0xFFFF, calcLineChk(unitPtrGet(unitNo)) != 0);
+    x1_thinkRegSet(regNo & 0xFFFF, x1_calcLineChk(x1_unitPtrGet(unitNo)) != 0);
     return 0;
 }
 
-int cmdUnitparaGet(ThinkProcess *proc) {
-    int regNo = thinkRegNo(proc->pc);
+int x1_cmdUnitparaGet(ThinkProcess *proc) {
+    int regNo = x1_thinkRegNo(proc->pc);
     int category;
     int unitNo;
 
     proc->pc += 2;
-    category = cmdNum(proc->pc);
+    category = x1_cmdNum(proc->pc);
     proc->pc += 2;
-    unitNo = cmdNum(proc->pc);
+    unitNo = x1_cmdNum(proc->pc);
     proc->pc += 2;
-    thinkRegSet(regNo & 0xFFFF, cmdUnitpara(unitPtrGet(unitNo), category, 0, 0) & 0xFFFF);
+    x1_thinkRegSet(regNo & 0xFFFF, x1_cmdUnitpara(x1_unitPtrGet(unitNo), category, 0, 0) & 0xFFFF);
     return 0;
 }
 
-int cmdUnitparaSet(ThinkProcess *proc) {
-    int regNo = thinkRegNo(proc->pc);
+int x1_cmdUnitparaSet(ThinkProcess *proc) {
+    int regNo = x1_thinkRegNo(proc->pc);
     int category;
     int unitNo;
     BattleUnit *unit;
 
     proc->pc += 2;
-    category = cmdNum(proc->pc);
+    category = x1_cmdNum(proc->pc);
     proc->pc += 2;
-    unitNo = cmdNum(proc->pc);
+    unitNo = x1_cmdNum(proc->pc);
     proc->pc += 2;
-    unit = unitPtrGet(unitNo);
-    cmdUnitpara(unit, category, thinkRegGet(regNo & 0xFFFF) & THINK_VALUE_MASK, 1);
+    unit = x1_unitPtrGet(unitNo);
+    x1_cmdUnitpara(unit, category, x1_thinkRegGet(regNo & 0xFFFF) & THINK_VALUE_MASK, 1);
     return 0;
 }
 
@@ -1307,12 +1307,12 @@ typedef union {
     short halfwordValue;
 } CmdUnitParaValue;
 
-extern CmdUnitParaValue *cmdUnitparaSub(BattleUnit *unit, short category, short *valueType);
+extern CmdUnitParaValue *x1_cmdUnitparaSub(BattleUnit *unit, short category, short *valueType);
 
-int cmdUnitpara(BattleUnit *unit, int category, int value, int mode) {
+int x1_cmdUnitpara(BattleUnit *unit, int category, int value, int mode) {
     short truncValue = value;
     short valueType;
-    CmdUnitParaValue *unitParaValue = cmdUnitparaSub(unit, category, &valueType);
+    CmdUnitParaValue *unitParaValue = x1_cmdUnitparaSub(unit, category, &valueType);
     int result;
 
     if (valueType == 1) {
@@ -1329,7 +1329,7 @@ int cmdUnitpara(BattleUnit *unit, int category, int value, int mode) {
     return result;
 }
 
-extern const char cmdUNITPARAErrText[];
+extern const char x1_cmdUNITPARAErrText[];
 
 /*
  * cmdUnitparaSub locates one unit parameter inside the calcUPGet record of a
@@ -1337,9 +1337,9 @@ extern const char cmdUNITPARAErrText[];
  * 2 bytes) for the caller. Category 0 to 26 selects the field; any other
  * category prints cmdUNITPARAErrText and returns 0.
  */
-CmdUnitParaValue *cmdUnitparaSub(BattleUnit *unit, short category, short *size) {
+CmdUnitParaValue *x1_cmdUnitparaSub(BattleUnit *unit, short category, short *size) {
     short c = category;
-    char *base = (char *)calcUPGet(unit);
+    char *base = (char *)x1_calcUPGet(unit);
     char *p;
 
     /* Field offset and width in bytes for each category. */
@@ -1452,17 +1452,17 @@ CmdUnitParaValue *cmdUnitparaSub(BattleUnit *unit, short category, short *size) 
         p = base + 0x3c;
         *size = 1;
         break;
-    default: printf(cmdUNITPARAErrText, c); return 0;
+    default: printf(x1_cmdUNITPARAErrText, c); return 0;
     }
     return (CmdUnitParaValue *)p;
 }
 
 /* Returns the number of units on side and stores the unit table in *table. */
-extern int unitTblGet(int side, BattleUnit ***table);
+extern int x1_unitTblGet(int side, BattleUnit ***table);
 
 /* Writes the unit numbers of the living units on a side to script memory from outStart, and stores their count in the
  * register. */
-int cmdUnittbl(ThinkProcess *proc) {
+int x1_cmdUnittbl(ThinkProcess *proc) {
     int regNo;
     int outStart;
     int adr;
@@ -1472,32 +1472,32 @@ int cmdUnittbl(ThinkProcess *proc) {
     int count;
     short successCount = 0;
 
-    regNo = thinkRegNo(proc->pc);
+    regNo = x1_thinkRegNo(proc->pc);
     proc->pc += 2;
-    outStart = cmdNum(proc->pc);
+    outStart = x1_cmdNum(proc->pc);
     proc->pc += 2;
-    side = cmdNum(proc->pc);
+    side = x1_cmdNum(proc->pc);
     proc->pc += 2;
 
-    count = unitTblGet(side, &table);
+    count = x1_unitTblGet(side, &table);
 
     if (count > 0) {
         adr = outStart;
         for (; i < count; i++) {
             if (table[i] != 0 && !(table[i]->work->flags & ACTOR_FLAG_DEAD)) {
-                *(short *)thinkAdrGet(adr) = unitNoGet(table[i]);
+                *(short *)x1_thinkAdrGet(adr) = x1_unitNoGet(table[i]);
                 adr += 2;
                 successCount++;
             }
         }
     }
 
-    thinkRegSet(regNo & 0xFFFF, successCount & 0xFFFF);
+    x1_thinkRegSet(regNo & 0xFFFF, successCount & 0xFFFF);
     return 0;
 }
 
 static short posTbl[36];
-extern BattleUnit *unitEnCreate(short *pl);
+extern BattleUnit *x1_unitEnCreate(short *pl);
 
 /*
  * cmdUnitCreate creates a unit from the script's record at adr. It gathers
@@ -1507,13 +1507,13 @@ extern BattleUnit *unitEnCreate(short *pl);
  * result is the new unit's slot number, or -1 when no id is free or the unit
  * cannot be created.
  */
-int cmdUnitCreate(ThinkProcess *proc) {
+int x1_cmdUnitCreate(ThinkProcess *proc) {
     int list[8];
     BattleUnit **tbl;
     int regNo;
     short adr;
     int lo;
-    int start;
+    int x1_start;
     int unitCmdCode;
     int hi;
     int n;
@@ -1526,26 +1526,26 @@ int cmdUnitCreate(ThinkProcess *proc) {
     short *wp;
 
     cnt = 0;
-    regNo = thinkRegNo(proc->pc);
+    regNo = x1_thinkRegNo(proc->pc);
     proc->pc += 2;
-    adr = cmdNum(proc->pc);
+    adr = x1_cmdNum(proc->pc);
     proc->pc += 2;
-    start = cmdNum(proc->pc);
+    x1_start = x1_cmdNum(proc->pc);
     unitCmdCode = 0x25;
     proc->pc += 2;
-    hi = cmdNum(proc->pc);
+    hi = x1_cmdNum(proc->pc);
     proc->pc += 2;
     /* Collect the ids in [start, hi] that no live unit occupies. */
-    n = unitTblGet(1, &tbl);
-    lo = start;
+    n = x1_unitTblGet(1, &tbl);
+    lo = x1_start;
     if (lo <= hi) {
         wp = posTbl;
         do {
             found = 0;
             for (i = 0; i < n; i++) {
                 if (tbl[i] != 0) {
-                    if ((calcUPGet(tbl[i])->posId < 0) ? (-calcUPGet(tbl[i])->posId == lo)
-                                                       : (calcUPGet(tbl[i])->posId == lo)) {
+                    if ((x1_calcUPGet(tbl[i])->posId < 0) ? (-x1_calcUPGet(tbl[i])->posId == lo)
+                                                       : (x1_calcUPGet(tbl[i])->posId == lo)) {
                         found = 1;
                         break;
                     }
@@ -1559,27 +1559,27 @@ int cmdUnitCreate(ThinkProcess *proc) {
         } while (lo <= hi);
     }
     if (cnt > 0) {
-        short *pl = (short *)thinkAdrGet(adr);
+        short *pl = (short *)x1_thinkAdrGet(adr);
 
-        idx = rnd(cnt - 1);
+        idx = x1_rnd(cnt - 1);
         pl[1] = posTbl[idx];
-        lo = dataCdSync();
-        unit = unitEnCreate(pl);
+        lo = x1_dataCdSync();
+        unit = x1_unitEnCreate(pl);
         if (unit != 0) {
             list[0] = 0x2A;
             list[1] = lo;
-            unitCmdListSet(unit, list);
+            x1_unitCmdListSet(unit, list);
             list[0] = unitCmdCode;
-            list[1] = rnd(8);
-            unitCmdListSet(unit, list);
-            val = (short)unitNoGet(unit);
+            list[1] = x1_rnd(8);
+            x1_unitCmdListSet(unit, list);
+            val = (short)x1_unitNoGet(unit);
         } else {
             val = -1;
         }
     } else {
         val = -1;
     }
-    thinkRegSet(regNo & 0xFFFF, val & 0xFFFF);
+    x1_thinkRegSet(regNo & 0xFFFF, val & 0xFFFF);
     return 0;
 }
 
@@ -1589,8 +1589,8 @@ int cmdUnitCreate(ThinkProcess *proc) {
  * Returns int although the result is always 0: with a void return the 0x25
  * command value stays in $2 across the call instead of $3.
  */
-int cmdUnitChange(ThinkProcess *proc) {
-    int regNo = thinkRegNo(proc->pc);
+int x1_cmdUnitChange(ThinkProcess *proc) {
+    int regNo = x1_thinkRegNo(proc->pc);
     int targetNo;
     BattleUnit *unit;
     int changed;
@@ -1598,26 +1598,26 @@ int cmdUnitChange(ThinkProcess *proc) {
     int commandList[8];
 
     proc->pc += 2;
-    targetNo = cmdNum(proc->pc);
+    targetNo = x1_cmdNum(proc->pc);
     proc->pc += 2;
-    unit = thinkUnitPtrGetReg(THINK_REG_UNIT);
+    unit = x1_thinkUnitPtrGetReg(THINK_REG_UNIT);
     changed = 0;
     if (unit != 0) {
         commandList[0] = 0x2B;
-        if (calcUPGet(unit)->posId < 0) {
-            distance = -calcUPGet(unit)->posId;
+        if (x1_calcUPGet(unit)->posId < 0) {
+            distance = -x1_calcUPGet(unit)->posId;
         } else {
-            distance = calcUPGet(unit)->posId;
+            distance = x1_calcUPGet(unit)->posId;
         }
         commandList[1] = distance;
         commandList[2] = targetNo;
-        unitCmdListSet(unit, commandList);
+        x1_unitCmdListSet(unit, commandList);
         commandList[0] = 0x25;
         commandList[1] = 0;
-        unitCmdListSet(unit, commandList);
+        x1_unitCmdListSet(unit, commandList);
         changed = 1;
     }
-    thinkRegSet(regNo & 0xFFFF, changed);
+    x1_thinkRegSet(regNo & 0xFFFF, changed);
     return 0;
 }
 
@@ -1629,7 +1629,7 @@ int cmdUnitChange(ThinkProcess *proc) {
  * calcTrg2PE selects from the technique's target flags (unitTblGet's table),
  * not flagged dead, and accepted by calcAtkChk.
  */
-int cmdAtktbl(ThinkProcess *proc) {
+int x1_cmdAtktbl(ThinkProcess *proc) {
     int regNo;
     short outStart;
     int tecCount;
@@ -1641,23 +1641,23 @@ int cmdAtktbl(ThinkProcess *proc) {
     int targetCount;
     int i;
 
-    regNo = thinkRegNo(proc->pc);
+    regNo = x1_thinkRegNo(proc->pc);
     proc->pc += 2;
-    outStart = cmdNum(proc->pc);
+    outStart = x1_cmdNum(proc->pc);
     proc->pc += 2;
-    tecCount = cmdNum(proc->pc);
+    tecCount = x1_cmdNum(proc->pc);
     proc->pc += 2;
-    unit = thinkUnitPtrGetReg(THINK_REG_UNIT);
+    unit = x1_thinkUnitPtrGetReg(THINK_REG_UNIT);
     for (slot = 0; slot < tecCount; slot++) {
-        tec = calcUPGet(unit)->normalTechniqueId[slot];
+        tec = x1_calcUPGet(unit)->normalTechniqueId[slot];
         if (tec != 0) {
-            targetCount = unitTblGet(calcTrg2PE(unit, dataTecGet(tec)->attr), &table);
+            targetCount = x1_unitTblGet(x1_calcTrg2PE(unit, x1_dataTecGet(tec)->attr), &table);
             for (i = 0; i < targetCount; i++) {
                 if (table[i] != 0 && !(table[i]->work->flags & ACTOR_FLAG_DEAD)) {
-                    if (calcAtkChk(unit, table[i], tec)) {
-                        *(short *)thinkAdrGet(outStart + entry * 2) = slot;
+                    if (x1_calcAtkChk(unit, table[i], tec)) {
+                        *(short *)x1_thinkAdrGet(outStart + entry * 2) = slot;
                         entry++;
-                        *(short *)thinkAdrGet(outStart + entry * 2) = unitNoGet(table[i]);
+                        *(short *)x1_thinkAdrGet(outStart + entry * 2) = x1_unitNoGet(table[i]);
                         entry++;
                     }
                 }
@@ -1666,12 +1666,12 @@ int cmdAtktbl(ThinkProcess *proc) {
     }
     /* The table's entry count becomes its pair count, stored in entry 0. */
     entry = (entry - 1) / 2;
-    thinkRegSet(regNo & 0xFFFF, entry & 0xFFFF);
-    *(short *)thinkAdrGet(outStart) = entry;
+    x1_thinkRegSet(regNo & 0xFFFF, entry & 0xFFFF);
+    *(short *)x1_thinkAdrGet(outStart) = entry;
     return 0;
 }
 
-extern const char cmdATKSETOVERText[];
+extern const char x1_cmdATKSETOVERText[];
 
 /*
  * cmdAtkset copies two halfwords of an attack-table entry into script
@@ -1680,35 +1680,35 @@ extern const char cmdATKSETOVERText[];
  * before the scaling). An index at or past the count prints cmdATKSETOVERText and
  * uses entry 0.
  */
-int cmdAtkset(ThinkProcess *proc) {
+int x1_cmdAtkset(ThinkProcess *proc) {
     short base;
     int idx;
     short max;
     int off;
 
-    base = cmdNum(proc->pc);
+    base = x1_cmdNum(proc->pc);
     proc->pc += 2;
-    idx = cmdNum(proc->pc);
+    idx = x1_cmdNum(proc->pc);
     proc->pc += 2;
-    max = *(short *)thinkAdrGet(base);
+    max = *(short *)x1_thinkAdrGet(base);
     if (idx >= max) {
-        printf(cmdATKSETOVERText, idx, max);
+        printf(x1_cmdATKSETOVERText, idx, max);
         idx = 0;
     }
     off = base + ((idx << 17) >> 15);
-    thinkRegSet(THINK_REG_ARG, *(unsigned short *)thinkAdrGet(off + 2));
-    thinkRegSet(THINK_REG_TARGET, *(unsigned short *)thinkAdrGet(off + 4));
+    x1_thinkRegSet(THINK_REG_ARG, *(unsigned short *)x1_thinkAdrGet(off + 2));
+    x1_thinkRegSet(THINK_REG_TARGET, *(unsigned short *)x1_thinkAdrGet(off + 4));
     return 0;
 }
 
-void cmdAtktblSort(ThinkProcess *proc) {
+void x1_cmdAtktblSort(ThinkProcess *proc) {
     proc->sortMode = 0;
-    cmdAtktblSortSub(proc);
+    x1_cmdAtktblSortSub(proc);
 }
 
-void cmdAtktblSortRev(ThinkProcess *proc) {
+void x1_cmdAtktblSortRev(ThinkProcess *proc) {
     proc->sortMode = 1;
-    cmdAtktblSortSub(proc);
+    x1_cmdAtktblSortSub(proc);
 }
 
 /*
@@ -1719,7 +1719,7 @@ void cmdAtktblSortRev(ThinkProcess *proc) {
  * into slot i whenever it beats the current best, reading and writing the table
  * through thinkAdrGet.
  */
-int cmdAtktblSortSub(ThinkProcess *proc) {
+int x1_cmdAtktblSortSub(ThinkProcess *proc) {
     short valueType;
     short tableStart;
     short category;
@@ -1734,30 +1734,30 @@ int cmdAtktblSortSub(ThinkProcess *proc) {
     short iUnit;
     CmdUnitParaValue *unitParaValue;
 
-    tableStart = cmdNum(proc->pc);
+    tableStart = x1_cmdNum(proc->pc);
     proc->pc += 2;
-    category = cmdNum(proc->pc);
+    category = x1_cmdNum(proc->pc);
     proc->pc += 2;
-    count = *(short *)thinkAdrGet(tableStart);
+    count = *(short *)x1_thinkAdrGet(tableStart);
     tableStart += 2;
     for (i = 0; i < count - 1; i++) {
         for (j = i; j < count; j++) {
             unitParaValue =
-                cmdUnitparaSub(unitPtrGet(*(short *)thinkAdrGet(tableStart + j * 4 + 2)), category, &valueType);
+                x1_cmdUnitparaSub(x1_unitPtrGet(*(short *)x1_thinkAdrGet(tableStart + j * 4 + 2)), category, &valueType);
             value = (valueType == 1) ? unitParaValue->byteValue : unitParaValue->halfwordValue;
             if (i == j) {
                 best = value;
             }
             if ((proc->sortMode == 0 && best < value) || (proc->sortMode == 1 && value < best)) {
                 /* Swap pair j into slot i, slot halves first. */
-                jSlot = *(short *)thinkAdrGet(tableStart + j * 4);
-                iSlot = *(short *)thinkAdrGet(tableStart + i * 4);
-                *(short *)thinkAdrGet(tableStart + j * 4) = iSlot;
-                *(short *)thinkAdrGet(tableStart + i * 4) = jSlot;
-                jUnit = *(short *)thinkAdrGet(tableStart + j * 4 + 2);
-                iUnit = *(short *)thinkAdrGet(tableStart + i * 4 + 2);
-                *(short *)thinkAdrGet(tableStart + j * 4 + 2) = iUnit;
-                *(short *)thinkAdrGet(tableStart + i * 4 + 2) = jUnit;
+                jSlot = *(short *)x1_thinkAdrGet(tableStart + j * 4);
+                iSlot = *(short *)x1_thinkAdrGet(tableStart + i * 4);
+                *(short *)x1_thinkAdrGet(tableStart + j * 4) = iSlot;
+                *(short *)x1_thinkAdrGet(tableStart + i * 4) = jSlot;
+                jUnit = *(short *)x1_thinkAdrGet(tableStart + j * 4 + 2);
+                iUnit = *(short *)x1_thinkAdrGet(tableStart + i * 4 + 2);
+                *(short *)x1_thinkAdrGet(tableStart + j * 4 + 2) = iUnit;
+                *(short *)x1_thinkAdrGet(tableStart + i * 4 + 2) = jUnit;
                 best = value;
             }
         }
@@ -1774,7 +1774,7 @@ int cmdAtktblSortSub(ThinkProcess *proc) {
  * accepted pair count (also stored in the script register regNo). The process's
  * pc and both registers are restored afterwards.
  */
-int cmdAtktblSearch(ThinkProcess *proc) {
+int x1_cmdAtktblSearch(ThinkProcess *proc) {
     int regNo;
     short srcTable;
     short outStart;
@@ -1788,61 +1788,61 @@ int cmdAtktblSearch(ThinkProcess *proc) {
     int entry = 1;
     int i;
 
-    regNo = thinkRegNo(proc->pc);
+    regNo = x1_thinkRegNo(proc->pc);
     proc->pc += 2;
-    srcTable = cmdNum(proc->pc);
+    srcTable = x1_cmdNum(proc->pc);
     proc->pc += 2;
-    outStart = cmdNum(proc->pc);
+    outStart = x1_cmdNum(proc->pc);
     proc->pc += 2;
-    script = cmdNum(proc->pc);
+    script = x1_cmdNum(proc->pc);
     proc->pc += 2;
-    savedUnitReg = thinkRegGet(THINK_REG_UNIT);
-    savedSlotReg = thinkRegGet(THINK_REG_ARG);
-    count = *(short *)thinkAdrGet(srcTable);
+    savedUnitReg = x1_thinkRegGet(THINK_REG_UNIT);
+    savedSlotReg = x1_thinkRegGet(THINK_REG_ARG);
+    count = *(short *)x1_thinkAdrGet(srcTable);
     srcTable += 2;
     savedPc = proc->pc;
     for (i = 0; i < count; i++) {
-        slot = *(short *)thinkAdrGet(srcTable + i * 4);
-        unitNo = *(short *)thinkAdrGet(srcTable + i * 4 + 2);
-        thinkRegSet(THINK_REG_UNIT, unitNo & 0xFFFF);
-        thinkRegSet(THINK_REG_ARG, slot & 0xFFFF);
+        slot = *(short *)x1_thinkAdrGet(srcTable + i * 4);
+        unitNo = *(short *)x1_thinkAdrGet(srcTable + i * 4 + 2);
+        x1_thinkRegSet(THINK_REG_UNIT, unitNo & 0xFFFF);
+        x1_thinkRegSet(THINK_REG_ARG, slot & 0xFFFF);
         proc->pc = script;
-        while (thinkExecSub(proc) == 0) {
+        while (x1_thinkExecSub(proc) == 0) {
         }
-        if (thinkRegGet(THINK_REG_ACCEPT) != 0) {
-            *(short *)thinkAdrGet(outStart + entry * 2) = slot;
+        if (x1_thinkRegGet(THINK_REG_ACCEPT) != 0) {
+            *(short *)x1_thinkAdrGet(outStart + entry * 2) = slot;
             entry++;
-            *(short *)thinkAdrGet(outStart + entry * 2) = unitNo;
+            *(short *)x1_thinkAdrGet(outStart + entry * 2) = unitNo;
             entry++;
         }
     }
     proc->pc = savedPc;
-    thinkRegSet(THINK_REG_ARG, savedSlotReg & 0xFFFF);
-    thinkRegSet(THINK_REG_UNIT, savedUnitReg & 0xFFFF);
+    x1_thinkRegSet(THINK_REG_ARG, savedSlotReg & 0xFFFF);
+    x1_thinkRegSet(THINK_REG_UNIT, savedUnitReg & 0xFFFF);
     /* Entries after the count word come in pairs. */
     entry = (entry - 1) / 2;
-    thinkRegSet(regNo & 0xFFFF, entry & 0xFFFF);
-    *(short *)thinkAdrGet(outStart) = entry;
+    x1_thinkRegSet(regNo & 0xFFFF, entry & 0xFFFF);
+    *(short *)x1_thinkAdrGet(outStart) = entry;
     return 0;
 }
 
-int cmdTecparaGet(ThinkProcess *proc) {
-    int regNo = thinkRegNo(proc->pc);
+int x1_cmdTecparaGet(ThinkProcess *proc) {
+    int regNo = x1_thinkRegNo(proc->pc);
     int category;
     int tecId;
 
     proc->pc += 2;
-    category = cmdNum(proc->pc);
+    category = x1_cmdNum(proc->pc);
     proc->pc += 2;
-    tecId = cmdNum(proc->pc);
+    tecId = x1_cmdNum(proc->pc);
     proc->pc += 2;
-    thinkRegSet(regNo & 0xFFFF, cmdTecpara(dataTecGet(tecId), category) & 0xFFFF);
+    x1_thinkRegSet(regNo & 0xFFFF, x1_cmdTecpara(x1_dataTecGet(tecId), category) & 0xFFFF);
     return 0;
 }
 
-int cmdTecpara(CmdTecRecord *tecRecord, int category) {
+int x1_cmdTecpara(CmdTecRecord *tecRecord, int category) {
     short valueType;
-    CmdTecparaValue *valueAddress = cmdTecparaSub(tecRecord, category, &valueType);
+    CmdTecparaValue *valueAddress = x1_cmdTecparaSub(tecRecord, category, &valueType);
 
     if (valueType == 1) {
         return valueAddress->byteValue;
@@ -1850,7 +1850,7 @@ int cmdTecpara(CmdTecRecord *tecRecord, int category) {
     return valueAddress->halfwordValue;
 }
 
-extern const char cmdTECPARAErrText[];
+extern const char x1_cmdTECPARAErrText[];
 
 /*
  * cmdTecparaSub returns the address of one technique parameter inside a
@@ -1858,7 +1858,7 @@ extern const char cmdTECPARAErrText[];
  * Categories 0 to 9 select the field; any other category prints cmdTECPARAErrText
  * and returns 0.
  */
-CmdTecparaValue *cmdTecparaSub(CmdTecRecord *tecRecord, short category, short *valueType) {
+CmdTecparaValue *x1_cmdTecparaSub(CmdTecRecord *tecRecord, short category, short *valueType) {
     switch (category) {
     case 0: *valueType = 1; break;
     case 1:
@@ -1897,21 +1897,21 @@ CmdTecparaValue *cmdTecparaSub(CmdTecRecord *tecRecord, short category, short *v
         tecRecord += 18;
         *valueType = 2;
         break;
-    default: printf(cmdTECPARAErrText, category); return 0;
+    default: printf(x1_cmdTECPARAErrText, category); return 0;
     }
     return (CmdTecparaValue *)tecRecord;
 }
 
-int cmdMonsSetNoGet(ThinkProcess *proc) {
-    int regNo = thinkRegNo(proc->pc);
+int x1_cmdMonsSetNoGet(ThinkProcess *proc) {
+    int regNo = x1_thinkRegNo(proc->pc);
 
     proc->pc += 2;
-    thinkRegSet(regNo & 0xFFFF, monsSetNoGet() & 0xFFFF);
+    x1_thinkRegSet(regNo & 0xFFFF, x1_monsSetNoGet() & 0xFFFF);
     return 0;
 }
 
 /* Stores the largest sizeClass among the units on side in the register. */
-int cmdPartySizeGet(ThinkProcess *proc) {
+int x1_cmdPartySizeGet(ThinkProcess *proc) {
     int regNo;
     int side;
     BattleUnit **table;
@@ -1919,47 +1919,47 @@ int cmdPartySizeGet(ThinkProcess *proc) {
     int count;
     int maxSize = 0;
 
-    regNo = thinkRegNo(proc->pc);
+    regNo = x1_thinkRegNo(proc->pc);
     proc->pc += 2;
-    side = cmdNum(proc->pc);
+    side = x1_cmdNum(proc->pc);
     proc->pc += 2;
 
-    count = unitTblGet(side, &table);
+    count = x1_unitTblGet(side, &table);
     for (; i < count; i++) {
-        if (table[i] != 0 && maxSize < calcUPGet(table[i])->sizeClass) {
-            maxSize = calcUPGet(table[i])->sizeClass;
+        if (table[i] != 0 && maxSize < x1_calcUPGet(table[i])->sizeClass) {
+            maxSize = x1_calcUPGet(table[i])->sizeClass;
         }
     }
 
-    thinkRegSet(regNo & 0xFFFF, maxSize & 0xFFFF);
+    x1_thinkRegSet(regNo & 0xFFFF, maxSize & 0xFFFF);
     return 0;
 }
 
 /* Sets the ambient light from three script numbers, each scaled by 0.01. */
-int cmdLightAmb(ThinkProcess *proc) {
+int x1_cmdLightAmb(ThinkProcess *proc) {
     Vector4 ambient;
     StudioLight *light;
     float red;
     float green;
     float blue;
 
-    red = (float)cmdNum(proc->pc);
+    red = (float)x1_cmdNum(proc->pc);
     proc->pc += 2;
     ambient.x = red * 0.01f;
-    green = (float)cmdNum(proc->pc);
+    green = (float)x1_cmdNum(proc->pc);
     proc->pc += 2;
     ambient.y = green * 0.01f;
-    blue = (float)cmdNum(proc->pc);
+    blue = (float)x1_cmdNum(proc->pc);
     proc->pc += 2;
     ambient.w = 1.0f;
     ambient.z = blue * 0.01f;
-    xglStudioGetLight(&light);
-    xglLightIntensityAmbient(light, &ambient);
+    x1_xglStudioGetLight(&light);
+    x1_xglLightIntensityAmbient(light, &ambient);
     return 0;
 }
 
 /* Sets the color of light index from three script numbers, each scaled by 0.01. */
-int cmdLightCol(ThinkProcess *proc) {
+int x1_cmdLightCol(ThinkProcess *proc) {
     Vector4 color;
     StudioLight *light;
     int index;
@@ -1967,25 +1967,25 @@ int cmdLightCol(ThinkProcess *proc) {
     float green;
     float blue;
 
-    index = cmdNum(proc->pc);
+    index = x1_cmdNum(proc->pc);
     proc->pc += 2;
-    red = (float)cmdNum(proc->pc);
+    red = (float)x1_cmdNum(proc->pc);
     proc->pc += 2;
     color.x = red * 0.01f;
-    green = (float)cmdNum(proc->pc);
+    green = (float)x1_cmdNum(proc->pc);
     proc->pc += 2;
     color.y = green * 0.01f;
-    blue = (float)cmdNum(proc->pc);
+    blue = (float)x1_cmdNum(proc->pc);
     proc->pc += 2;
     color.w = 1.0f;
     color.z = blue * 0.01f;
-    xglStudioGetLight(&light);
-    xglLightIntensityParallel(light, index, &color);
+    x1_xglStudioGetLight(&light);
+    x1_xglLightIntensityParallel(light, index, &color);
     return 0;
 }
 
 /* Sets the direction of light index from three script numbers, each scaled by 0.01. */
-int cmdLightDir(ThinkProcess *proc) {
+int x1_cmdLightDir(ThinkProcess *proc) {
     Vector4 direction;
     StudioLight *light;
     int index;
@@ -1993,20 +1993,20 @@ int cmdLightDir(ThinkProcess *proc) {
     float y;
     float z;
 
-    index = cmdNum(proc->pc);
+    index = x1_cmdNum(proc->pc);
     proc->pc += 2;
-    x = (float)cmdNum(proc->pc);
+    x = (float)x1_cmdNum(proc->pc);
     proc->pc += 2;
     direction.x = x * 0.01f;
-    y = (float)cmdNum(proc->pc);
+    y = (float)x1_cmdNum(proc->pc);
     proc->pc += 2;
     direction.y = y * 0.01f;
-    z = (float)cmdNum(proc->pc);
+    z = (float)x1_cmdNum(proc->pc);
     proc->pc += 2;
     direction.w = 1.0f;
     direction.z = z * 0.01f;
-    xglStudioGetLight(&light);
-    xglLightDirection(light, index, &direction);
+    x1_xglStudioGetLight(&light);
+    x1_xglLightDirection(light, index, &direction);
     return 0;
 }
 
@@ -2017,7 +2017,7 @@ static McamParams mcamLookAtMove;
 
 /* The camera parameter block the current camMode edits (see
  * cmdCamCamMode/cmdCamRefMode/cmdCamCamMoveMode/cmdCamRefMoveMode). */
-McamParams *mcamPtrGet(void) {
+McamParams *x1_mcamPtrGet(void) {
     McamParams *cam;
 
     switch (camMode) {
@@ -2034,7 +2034,7 @@ struct MpersParams;
 static struct MpersParams mcamPers;
 static struct MpersParams mcamPersMove;
 
-struct MpersParams *mpersPtrGet(void) {
+struct MpersParams *x1_mpersPtrGet(void) {
     return persMode == -3 ? &mcamPersMove : persMode == 3 ? &mcamPers : 0;
 }
 
@@ -2042,67 +2042,67 @@ struct MbankParams;
 static struct MbankParams mcamBank;
 static struct MbankParams mcamBankMove;
 
-struct MbankParams *mbankPtrGet(void) {
+struct MbankParams *x1_mbankPtrGet(void) {
     return bankMode == -4 ? &mcamBankMove : bankMode == 2 ? &mcamBank : 0;
 }
 
 /* Applies params with MCamSet for camera modes 0 and above; negative (move) modes are skipped. */
-void myMCamSet(int mode, void *params) {
+void x1_myMCamSet(int mode, void *params) {
     if (mode >= 0) {
-        MCamSet(mode, params);
+        x1_MCamSet(mode, params);
     }
 }
 
 /* Returns unitNo, or 0 after an error message when it is 8 or more. */
-int unitNoChk(int unitNo) {
+int x1_unitNoChk(int unitNo) {
     if (unitNo >= 8) {
-        printf(cmdUnitNoErrText, unitNo);
+        printf(x1_cmdUnitNoErrText, unitNo);
         unitNo = 0;
     }
     return unitNo;
 }
 
-int cmdCamRefMode(void) {
+int x1_cmdCamRefMode(void) {
     camMode = 1;
     return 0;
 }
 
-int cmdCamCamMode(void) {
+int x1_cmdCamCamMode(void) {
     camMode = 0;
     return 0;
 }
 
-int cmdCamRefMoveMode(void) {
+int x1_cmdCamRefMoveMode(void) {
     camMode = -2;
     return 0;
 }
 
-int cmdCamCamMoveMode(void) {
+int x1_cmdCamCamMoveMode(void) {
     camMode = -1;
     return 0;
 }
 
-int cmdCamPersMode(void) {
+int x1_cmdCamPersMode(void) {
     persMode = 3;
     return 0;
 }
 
-int cmdCamBankMode(void) {
+int x1_cmdCamBankMode(void) {
     bankMode = 2;
     return 0;
 }
 
-int cmdCamPersMoveMode(void) {
+int x1_cmdCamPersMoveMode(void) {
     persMode = -3;
     return 0;
 }
 
-int cmdCamBankMoveMode(void) {
+int x1_cmdCamBankMoveMode(void) {
     bankMode = -4;
     return 0;
 }
 
-extern const char cmdCamLockErrText[];
+extern const char x1_cmdCamLockErrText[];
 
 /*
  * Partial view of McamParams used only by cmdCamLock. Its zero fields are pointer-typed,
@@ -2123,12 +2123,12 @@ typedef struct {
  * the offset flag, and applies the result with myMCamSet. camMode below zero
  * prints cmdCamLockErrText and does nothing.
  */
-int cmdCamLock(void) {
+int x1_cmdCamLock(void) {
     Vector4 v;
     McamLockView *cam;
 
     if (camMode < 0) {
-        printf(cmdCamLockErrText, camMode);
+        printf(x1_cmdCamLockErrText, camMode);
         return 0;
     }
     /*
@@ -2136,15 +2136,15 @@ int cmdCamLock(void) {
      * second argument register is not loaded, so the callee is called
      * through the one-argument type.
      */
-    ((Vector4 * (*)(Vector4 *)) MCamGetCurrentCoord)(&v);
-    cam = (McamLockView *)mcamPtrGet();
+    ((Vector4 * (*)(Vector4 *)) x1_MCamGetCurrentCoord)(&v);
+    cam = (McamLockView *)x1_mcamPtrGet();
     cam->lockPosition.x = v.x;
     cam->unitTrackMode = 0;
     cam->offsEnabled = 0;
     cam->lockPosition.y = v.y;
     cam->lockPosition.z = v.z;
     cam->lockPosition.w = 1.0f;
-    myMCamSet(camMode, cam);
+    x1_myMCamSet(camMode, cam);
     return 0;
 }
 
@@ -2152,7 +2152,7 @@ int cmdCamLock(void) {
  * Copies the current camera point into the camera parameters and applies them. The w component
  * is set to 1.0 after x, y and z.
  */
-int cmdCamCopy(void) {
+int x1_cmdCamCopy(void) {
     Vector4 coord;
     McamParams *cam;
     int point;
@@ -2162,85 +2162,85 @@ int cmdCamCopy(void) {
     } else if (camMode == 0) {
         point = 1;
     } else {
-        printf(cmdCamCopyErrText);
+        printf(x1_cmdCamCopyErrText);
         return 0;
     }
-    MCamGetCurrentCoord(&coord, point);
-    cam = mcamPtrGet();
+    x1_MCamGetCurrentCoord(&coord, point);
+    cam = x1_mcamPtrGet();
     cam->unitTrackMode = 0;
     cam->offsEnabled = 0;
     cam->lockPosition.x = coord.x;
     cam->lockPosition.y = coord.y;
     cam->lockPosition.z = coord.z;
     cam->lockPosition.w = 1.0f;
-    myMCamSet(camMode, cam);
+    x1_myMCamSet(camMode, cam);
     return 0;
 }
 
 /* Sets the camera lock position from three script numbers, scaled by 0.01, and applies it. */
-int cmdCamSetPos(ThinkProcess *proc) {
-    McamParams *cam = mcamPtrGet();
+int x1_cmdCamSetPos(ThinkProcess *proc) {
+    McamParams *cam = x1_mcamPtrGet();
     float posZ;
 
     cam->unitTrackMode = 0;
-    cam->lockPosition.x = (float)cmdNum(proc->pc) * 0.01f;
+    cam->lockPosition.x = (float)x1_cmdNum(proc->pc) * 0.01f;
     proc->pc += 2;
-    cam->lockPosition.y = (float)cmdNum(proc->pc) * 0.01f;
+    cam->lockPosition.y = (float)x1_cmdNum(proc->pc) * 0.01f;
     proc->pc += 2;
-    posZ = (float)cmdNum(proc->pc);
+    posZ = (float)x1_cmdNum(proc->pc);
     proc->pc += 2;
     cam->lockPosition.w = 1.0f;
     cam->offsEnabled = 0;
     cam->lockPosition.z = posZ * 0.01f;
-    myMCamSet(camMode, cam);
+    x1_myMCamSet(camMode, cam);
     return 0;
 }
 
 /* Tracks the actor of a unit (unitTrackMode 1) with a script actId and a 0.01-scaled offset, then applies it. */
-int cmdCamSetAct(ThinkProcess *proc) {
+int x1_cmdCamSetAct(ThinkProcess *proc) {
     int unitNo;
-    McamParams *cam = mcamPtrGet();
+    McamParams *cam = x1_mcamPtrGet();
     BattleUnit *unit;
     int actId;
     float offsX;
     float offsY;
     float offsZ;
 
-    unitNo = unitNoChk(cmdNum(proc->pc));
+    unitNo = x1_unitNoChk(x1_cmdNum(proc->pc));
 
     cam->unitTrackMode = 1;
 
-    unit = unitPtrGet(unitNo);
-    cam->targetBlock = unit->actor;
-    unit = unitPtrGet(unitNo);
-    cam->charaId = calcUPGet(unit)->charaId;
+    unit = x1_unitPtrGet(unitNo);
+    cam->targetBlock = unit->x1_actor;
+    unit = x1_unitPtrGet(unitNo);
+    cam->charaId = x1_calcUPGet(unit)->charaId;
 
     proc->pc += 2;
-    actId = cmdNum(proc->pc);
+    actId = x1_cmdNum(proc->pc);
     proc->pc += 2;
     cam->offsEnabled = 1;
     cam->actId = actId;
 
-    offsX = (float)cmdNum(proc->pc);
+    offsX = (float)x1_cmdNum(proc->pc);
     proc->pc += 2;
     cam->offset.x = offsX * 0.01f;
 
-    offsY = (float)cmdNum(proc->pc);
+    offsY = (float)x1_cmdNum(proc->pc);
     proc->pc += 2;
     cam->offset.y = offsY * 0.01f;
 
-    offsZ = (float)cmdNum(proc->pc);
+    offsZ = (float)x1_cmdNum(proc->pc);
     proc->pc += 2;
     cam->offset.w = 1.0f;
     cam->offset.z = offsZ * 0.01f;
 
-    myMCamSet(camMode, cam);
+    x1_myMCamSet(camMode, cam);
     return 0;
 }
 
 /* Tracks two units (unitTrackMode 2), each with its actId, then applies an offset and a ratio. */
-int cmdCamSetAct2(ThinkProcess *proc) {
-    McamParams *cam = mcamPtrGet();
+int x1_cmdCamSetAct2(ThinkProcess *proc) {
+    McamParams *cam = x1_mcamPtrGet();
     int firstUnitNo;
     int secondUnitNo;
     BattleUnit *unit;
@@ -2249,44 +2249,44 @@ int cmdCamSetAct2(ThinkProcess *proc) {
     float offsZ;
     float ratio;
 
-    firstUnitNo = unitNoChk(cmdNum(proc->pc));
+    firstUnitNo = x1_unitNoChk(x1_cmdNum(proc->pc));
     cam->unitTrackMode = 2;
-    unit = unitPtrGet(firstUnitNo);
-    cam->pairTarget[0].targetBlock = unit->actor;
-    unit = unitPtrGet(firstUnitNo);
-    cam->pairTarget[0].charaId = calcUPGet(unit)->charaId;
+    unit = x1_unitPtrGet(firstUnitNo);
+    cam->pairTarget[0].targetBlock = unit->x1_actor;
+    unit = x1_unitPtrGet(firstUnitNo);
+    cam->pairTarget[0].charaId = x1_calcUPGet(unit)->charaId;
     proc->pc += 2;
-    cam->pairTarget[0].actId = cmdNum(proc->pc);
+    cam->pairTarget[0].actId = x1_cmdNum(proc->pc);
     proc->pc += 2;
 
-    secondUnitNo = unitNoChk(cmdNum(proc->pc));
-    unit = unitPtrGet(secondUnitNo);
-    cam->pairTarget[1].targetBlock = unit->actor;
-    unit = unitPtrGet(secondUnitNo);
-    cam->pairTarget[1].charaId = calcUPGet(unit)->charaId;
+    secondUnitNo = x1_unitNoChk(x1_cmdNum(proc->pc));
+    unit = x1_unitPtrGet(secondUnitNo);
+    cam->pairTarget[1].targetBlock = unit->x1_actor;
+    unit = x1_unitPtrGet(secondUnitNo);
+    cam->pairTarget[1].charaId = x1_calcUPGet(unit)->charaId;
     proc->pc += 2;
-    cam->pairTarget[1].actId = cmdNum(proc->pc);
+    cam->pairTarget[1].actId = x1_cmdNum(proc->pc);
     proc->pc += 2;
 
     cam->offsEnabled = 1;
-    offsX = (float)cmdNum(proc->pc);
+    offsX = (float)x1_cmdNum(proc->pc);
     proc->pc += 2;
     cam->offset.x = offsX * 0.01f;
 
-    offsY = (float)cmdNum(proc->pc);
+    offsY = (float)x1_cmdNum(proc->pc);
     proc->pc += 2;
     cam->offset.y = offsY * 0.01f;
 
-    offsZ = (float)cmdNum(proc->pc);
+    offsZ = (float)x1_cmdNum(proc->pc);
     proc->pc += 2;
     cam->offset.w = 1.0f;
     cam->offset.z = offsZ * 0.01f;
 
-    ratio = (float)cmdNum(proc->pc);
+    ratio = (float)x1_cmdNum(proc->pc);
     proc->pc += 2;
     cam->ratio = ratio * 0.01f;
 
-    myMCamSet(camMode, cam);
+    x1_myMCamSet(camMode, cam);
     return 0;
 }
 
@@ -2296,8 +2296,8 @@ int cmdCamSetAct2(ThinkProcess *proc) {
  * allocator ranks it ahead of proc and cam for the callee-saved registers
  * $16..$18, which permutes all three registers and changes the bytes.
  */
-int cmdCamSetAct3(ThinkProcess *proc) {
-    McamParams *cam = mcamPtrGet();
+int x1_cmdCamSetAct3(ThinkProcess *proc) {
+    McamParams *cam = x1_mcamPtrGet();
     int firstUnitNo;
     int secondUnitNo;
     BattleUnit *unit;
@@ -2305,81 +2305,81 @@ int cmdCamSetAct3(ThinkProcess *proc) {
     float offsY;
     float offsZ;
 
-    firstUnitNo = unitNoChk(cmdNum(proc->pc));
+    firstUnitNo = x1_unitNoChk(x1_cmdNum(proc->pc));
     cam->unitTrackMode = 3;
-    unit = unitPtrGet(firstUnitNo);
-    cam->pairTarget[0].targetBlock = unit->actor;
-    unit = unitPtrGet(firstUnitNo);
-    cam->pairTarget[0].charaId = calcUPGet(unit)->charaId;
+    unit = x1_unitPtrGet(firstUnitNo);
+    cam->pairTarget[0].targetBlock = unit->x1_actor;
+    unit = x1_unitPtrGet(firstUnitNo);
+    cam->pairTarget[0].charaId = x1_calcUPGet(unit)->charaId;
     proc->pc += 2;
-    cam->pairTarget[0].actId = cmdNum(proc->pc);
+    cam->pairTarget[0].actId = x1_cmdNum(proc->pc);
     proc->pc += 2;
 
-    secondUnitNo = unitNoChk(cmdNum(proc->pc));
-    unit = unitPtrGet(secondUnitNo);
-    cam->pairTarget[1].targetBlock = unit->actor;
-    unit = unitPtrGet(secondUnitNo);
-    cam->pairTarget[1].charaId = calcUPGet(unit)->charaId;
+    secondUnitNo = x1_unitNoChk(x1_cmdNum(proc->pc));
+    unit = x1_unitPtrGet(secondUnitNo);
+    cam->pairTarget[1].targetBlock = unit->x1_actor;
+    unit = x1_unitPtrGet(secondUnitNo);
+    cam->pairTarget[1].charaId = x1_calcUPGet(unit)->charaId;
     proc->pc += 2;
-    cam->pairTarget[1].actId = cmdNum(proc->pc);
+    cam->pairTarget[1].actId = x1_cmdNum(proc->pc);
     proc->pc += 2;
 
     cam->offsEnabled = 1;
-    offsX = (float)cmdNum(proc->pc);
+    offsX = (float)x1_cmdNum(proc->pc);
     proc->pc += 2;
     cam->offset.x = offsX * 0.01f;
 
-    offsY = (float)cmdNum(proc->pc);
+    offsY = (float)x1_cmdNum(proc->pc);
     proc->pc += 2;
     cam->offset.y = offsY * 0.01f;
 
-    offsZ = (float)cmdNum(proc->pc);
+    offsZ = (float)x1_cmdNum(proc->pc);
     proc->pc += 2;
     cam->offset.w = 1.0f;
     cam->offset.z = offsZ * 0.01f;
 
-    myMCamSet(camMode, cam);
+    x1_myMCamSet(camMode, cam);
     return 0;
 }
 
-int cmdCamOffsPos(ThinkProcess *proc) {
-    McamParams *cam = mcamPtrGet();
+int x1_cmdCamOffsPos(ThinkProcess *proc) {
+    McamParams *cam = x1_mcamPtrGet();
     float offsX;
     float offsY;
     float offsZ;
 
     cam->offsEnabled = 1;
-    offsX = (float)cmdNum(proc->pc);
+    offsX = (float)x1_cmdNum(proc->pc);
     proc->pc += 2;
     cam->offset.x = offsX * 0.01f;
-    offsY = (float)cmdNum(proc->pc);
+    offsY = (float)x1_cmdNum(proc->pc);
     proc->pc += 2;
     cam->offset.y = offsY * 0.01f;
-    offsZ = (float)cmdNum(proc->pc);
+    offsZ = (float)x1_cmdNum(proc->pc);
     proc->pc += 2;
     cam->offset.w = 1.0f;
     cam->offset.z = offsZ * 0.01f;
-    myMCamSet(camMode, cam);
+    x1_myMCamSet(camMode, cam);
     return 0;
 }
 
-int cmdCamOffsAng(ThinkProcess *proc) {
-    McamParams *cam = mcamPtrGet();
+int x1_cmdCamOffsAng(ThinkProcess *proc) {
+    McamParams *cam = x1_mcamPtrGet();
     float offsX;
     float offsY;
     float offsZ;
 
     cam->offsEnabled = 2;
-    offsX = (float)cmdNum(proc->pc);
+    offsX = (float)x1_cmdNum(proc->pc);
     cam->angleOffset.x = offsX * 0.01f;
     proc->pc += 2;
-    offsY = (float)cmdNum(proc->pc);
+    offsY = (float)x1_cmdNum(proc->pc);
     proc->pc += 2;
     cam->angleOffset.y = (offsY / 180.0f) * 3.1415927f;
-    offsZ = (float)cmdNum(proc->pc);
+    offsZ = (float)x1_cmdNum(proc->pc);
     proc->pc += 2;
     cam->angleOffset.z = (offsZ / 180.0f) * 3.1415927f;
-    myMCamSet(camMode, cam);
+    x1_myMCamSet(camMode, cam);
     return 0;
 }
 
@@ -2396,11 +2396,11 @@ typedef struct CamMoveArg {
     short d;
 } CamMoveArg;
 
-void MCamMove(int mode, CamMoveArg *arg);
+void x1_MCamMove(int mode, CamMoveArg *arg);
 
 /* Starts a camera move for kind (0 camera or look-at, 1 perspective, 2 bank) with the script operands; other kinds do
  * nothing. */
-int cmdCamMove(ThinkProcess *proc) {
+int x1_cmdCamMove(ThinkProcess *proc) {
     CamMoveArg arg;
     int kind;
     int mode;
@@ -2409,9 +2409,9 @@ int cmdCamMove(ThinkProcess *proc) {
     cmdNumStore(proc, &arg.a);
     cmdNumStore(proc, &arg.b);
     cmdNumStore(proc, &arg.c);
-    arg.d = cmdNum(proc->pc);
+    arg.d = x1_cmdNum(proc->pc);
     proc->pc += 2;
-    kind = cmdNum(proc->pc);
+    kind = x1_cmdNum(proc->pc);
     proc->pc += 2;
     if (kind == 0) {
         if ((unsigned int)(camMode + 1) < 2) {
@@ -2431,7 +2431,7 @@ int cmdCamMove(ThinkProcess *proc) {
         return 0;
     }
     arg.blk = *(CamMoveBlk *)src;
-    MCamMove(mode, &arg);
+    x1_MCamMove(mode, &arg);
     return 0;
 }
 
@@ -2440,84 +2440,84 @@ int cmdCamMove(ThinkProcess *proc) {
  * The first and fourth are stored as raw integers; the second, third and fifth are converted
  * from unsigned to float. cmdCamShake passes its five script-decoded values in order.
  */
-extern void MCamShake(unsigned int, unsigned int, unsigned int, unsigned int, unsigned int);
+extern void x1_MCamShake(unsigned int, unsigned int, unsigned int, unsigned int, unsigned int);
 
 /* Runs MCamShake with the five script operands. */
-int cmdCamShake(ThinkProcess *proc) {
+int x1_cmdCamShake(ThinkProcess *proc) {
     int mode;
     int amplitude;
     int phaseStep;
     int holdFrames;
     int decayFrames;
 
-    mode = cmdNum(proc->pc);
+    mode = x1_cmdNum(proc->pc);
     proc->pc += 2;
-    amplitude = cmdNum(proc->pc);
+    amplitude = x1_cmdNum(proc->pc);
     proc->pc += 2;
-    phaseStep = cmdNum(proc->pc);
+    phaseStep = x1_cmdNum(proc->pc);
     proc->pc += 2;
-    holdFrames = cmdNum(proc->pc);
+    holdFrames = x1_cmdNum(proc->pc);
     proc->pc += 2;
-    decayFrames = cmdNum(proc->pc);
+    decayFrames = x1_cmdNum(proc->pc);
     proc->pc += 2;
 
-    MCamShake(mode, amplitude, phaseStep, holdFrames, decayFrames);
+    x1_MCamShake(mode, amplitude, phaseStep, holdFrames, decayFrames);
     return 0;
 }
 
 /* Stores the camera center length for camMode in the register, scaled by 100; errors when camMode is negative. */
-int cmdCamCenterLength(ThinkProcess *proc) {
-    int regNo = thinkRegNo(proc->pc);
+int x1_cmdCamCenterLength(ThinkProcess *proc) {
+    int regNo = x1_thinkRegNo(proc->pc);
 
     proc->pc += 2;
     if (camMode < 0) {
-        printf(cmdCamCenterLengthErrText);
+        printf(x1_cmdCamCenterLengthErrText);
         return 0;
     }
-    thinkRegSet(regNo & 0xFFFF, (int)(MCamGetLengthActor(camMode) * 100.0f) & 0xFFFF);
+    x1_thinkRegSet(regNo & 0xFFFF, (int)(x1_MCamGetLengthActor(camMode) * 100.0f) & 0xFFFF);
     return 0;
 }
 
 /* Stores the y position of the unit's null point 13, scaled by 100, in the register. */
-int cmdCamUnitHeight(ThinkProcess *proc) {
-    int regNo = thinkRegNo(proc->pc);
+int x1_cmdCamUnitHeight(ThinkProcess *proc) {
+    int regNo = x1_thinkRegNo(proc->pc);
     short unitNo;
     BattleUnit *unit;
     Vector4 pos;
 
     proc->pc += 2;
-    unitNo = unitNoChk(cmdNum(proc->pc));
+    unitNo = x1_unitNoChk(x1_cmdNum(proc->pc));
     proc->pc += 2;
-    unit = unitPtrGet(unitNo);
-    sefGetNullPosition(&pos, unit->actor, 13, 0);
-    thinkRegSet(regNo & 0xFFFF, (int)(pos.y * 100.0f) & 0xFFFF);
+    unit = x1_unitPtrGet(unitNo);
+    x1_sefGetNullPosition(&pos, unit->x1_actor, 13, 0);
+    x1_thinkRegSet(regNo & 0xFFFF, (int)(pos.y * 100.0f) & 0xFFFF);
     return 0;
 }
 
 /* Stores the camera x, y and z (scaled by 100) in three registers: the current camera point for camMode 0 and above,
  * otherwise the lock position. */
-int cmdCamCoordGet(ThinkProcess *proc) {
-    McamParams *cam = mcamPtrGet();
-    int regX = thinkRegNo(proc->pc);
+int x1_cmdCamCoordGet(ThinkProcess *proc) {
+    McamParams *cam = x1_mcamPtrGet();
+    int regX = x1_thinkRegNo(proc->pc);
     int regY;
     int regZ;
     Vector4 coord;
 
     proc->pc += 2;
-    regY = thinkRegNo(proc->pc);
+    regY = x1_thinkRegNo(proc->pc);
     proc->pc += 2;
-    regZ = thinkRegNo(proc->pc);
+    regZ = x1_thinkRegNo(proc->pc);
     proc->pc += 2;
     if (camMode >= 0) {
-        MCamGetCurrentCoord(&coord, camMode);
+        x1_MCamGetCurrentCoord(&coord, camMode);
     } else {
         coord.x = cam->lockPosition.x;
         coord.y = cam->lockPosition.y;
         coord.z = cam->lockPosition.z;
     }
-    thinkRegSet(regX & 0xFFFF, (int)(coord.x * 100.0f) & 0xFFFF);
-    thinkRegSet(regY & 0xFFFF, (int)(coord.y * 100.0f) & 0xFFFF);
-    thinkRegSet(regZ & 0xFFFF, (int)(coord.z * 100.0f) & 0xFFFF);
+    x1_thinkRegSet(regX & 0xFFFF, (int)(coord.x * 100.0f) & 0xFFFF);
+    x1_thinkRegSet(regY & 0xFFFF, (int)(coord.y * 100.0f) & 0xFFFF);
+    x1_thinkRegSet(regZ & 0xFFFF, (int)(coord.z * 100.0f) & 0xFFFF);
     return 0;
 }
 
@@ -2534,19 +2534,19 @@ typedef struct MbankParams {
 static MbankParams mcamBank;
 static MbankParams mcamBankMove;
 
-extern MbankParams *mbankPtrGet(void);
+extern MbankParams *x1_mbankPtrGet(void);
 
 /* Sets the bank angle from a script number in tenths of a degree, stored in radians. */
-int cmdCamBank(ThinkProcess *proc) {
-    MbankParams *bank = mbankPtrGet();
+int x1_cmdCamBank(ThinkProcess *proc) {
+    MbankParams *bank = x1_mbankPtrGet();
     float raw;
     float angle;
 
-    raw = (float)cmdNum(proc->pc);
+    raw = (float)x1_cmdNum(proc->pc);
     angle = ((raw * 0.1f) / 180.0f) * 3.1415927f;
     proc->pc += 2;
     bank->angle = angle;
-    myMCamSet(bankMode, bank);
+    x1_myMCamSet(bankMode, bank);
     return 0;
 }
 
@@ -2563,62 +2563,62 @@ typedef struct MpersParams {
 static MpersParams mcamPers;
 static MpersParams mcamPersMove;
 
-extern MpersParams *mpersPtrGet(void);
+extern MpersParams *x1_mpersPtrGet(void);
 
-int cmdCamPers(ThinkProcess *proc) {
+int x1_cmdCamPers(ThinkProcess *proc) {
     MpersParams *pers;
     float value;
 
-    pers = mpersPtrGet();
-    value = (float)cmdNum(proc->pc) * 0.1f;
+    pers = x1_mpersPtrGet();
+    value = (float)x1_cmdNum(proc->pc) * 0.1f;
     proc->pc += 2;
     pers->value = value;
-    myMCamSet(persMode, pers);
+    x1_myMCamSet(persMode, pers);
     return 0;
 }
 
-int cmdCamTblSet(ThinkProcess *proc) {
-    int tblNo = cmdNum(proc->pc);
+int x1_cmdCamTblSet(ThinkProcess *proc) {
+    int tblNo = x1_cmdNum(proc->pc);
 
     proc->pc += 2;
-    if (tblNo < thinkCamTblNumGet()) {
+    if (tblNo < x1_thinkCamTblNumGet()) {
         camTblIdx = tblNo;
     }
     return 0;
 }
 
 /* Stops the camera move; passes true unless camMode is a view mode (-1 or 0). */
-int cmdCamMoveStop(void) {
-    MCamStopMove((unsigned int)(camMode + 1) >= 2);
+int x1_cmdCamMoveStop(void) {
+    x1_MCamStopMove((unsigned int)(camMode + 1) >= 2);
     return 0;
 }
 
 /* Starts a new process at scriptOffset and stores its slot handle in the register. */
-int cmdEvent(ThinkProcess *proc) {
-    int regNo = thinkRegNo(proc->pc);
+int x1_cmdEvent(ThinkProcess *proc) {
+    int regNo = x1_thinkRegNo(proc->pc);
     ThinkProcess newProc;
     int scriptOffset;
     int handle;
 
     proc->pc += 2;
-    scriptOffset = cmdNum(proc->pc);
+    scriptOffset = x1_cmdNum(proc->pc);
     proc->pc += 2;
     newProc.dataTop = pDataTop;
     newProc.pc = scriptOffset;
     newProc.context = pContext;
-    handle = thinkProcessAdd(&newProc);
-    thinkRegSet(regNo & 0xFFFF, handle & 0xFFFF);
+    handle = x1_thinkProcessAdd(&newProc);
+    x1_thinkRegSet(regNo & 0xFFFF, handle & 0xFFFF);
     return 0;
 }
 
 /* Waits while the process in slot sortMode is still live. */
-int cmdWaitEvent(ThinkProcess *proc) {
+int x1_cmdWaitEvent(ThinkProcess *proc) {
     int result;
 
     if (proc->waitActive == 0) {
-        proc->sortMode = cmdNum(proc->pc);
+        proc->sortMode = x1_cmdNum(proc->pc);
         result = 2;
-    } else if (thinkProcessChk(proc->sortMode) != 0) {
+    } else if (x1_thinkProcessChk(proc->sortMode) != 0) {
         result = 2;
     } else {
         proc->pc += 2;
@@ -2628,12 +2628,12 @@ int cmdWaitEvent(ThinkProcess *proc) {
 }
 
 /* Waits for the frame count kept in sortMode and advances when it runs out. */
-int cmdWaitCnt(ThinkProcess *proc) {
+int x1_cmdWaitCnt(ThinkProcess *proc) {
     int count;
     int result;
 
     if (!proc->waitActive) {
-        proc->sortMode = cmdNum(proc->pc);
+        proc->sortMode = x1_cmdNum(proc->pc);
         result = 2;
     } else {
         count = proc->sortMode - 1;
@@ -2648,10 +2648,10 @@ int cmdWaitCnt(ThinkProcess *proc) {
     return result;
 }
 
-extern int MCamIsMoving(int selector);
+extern int x1_MCamIsMoving(int selector);
 
 /* Waits while the camera move for the current camMode is in progress. */
-int cmdWaitCamMove(ThinkProcess *proc) {
+int x1_cmdWaitCamMove(ThinkProcess *proc) {
     if (!proc->waitActive) {
         if ((unsigned int)(camMode + 1) < 2) {
             proc->sortMode = 0;
@@ -2660,95 +2660,95 @@ int cmdWaitCamMove(ThinkProcess *proc) {
         }
         return 2;
     }
-    return MCamIsMoving(proc->sortMode) == 0 ? 0 : 2;
+    return x1_MCamIsMoving(proc->sortMode) == 0 ? 0 : 2;
 }
 
 /* Waits while the message window (pMsgObj) is open. */
-int cmdWaitMsg(ThinkProcess *proc) {
+int x1_cmdWaitMsg(ThinkProcess *proc) {
     int result = 2;
 
     if (proc->waitActive) {
-        result = pMsgObj == 0;
+        result = x1_pMsgObj == 0;
         result = result ? 0 : 2;
     }
     return result;
 }
 
-int cmdVPadEneble(void) {
-    dataVPadModeSet(1);
+int x1_cmdVPadEneble(void) {
+    x1_dataVPadModeSet(1);
     return 0;
 }
 
-int cmdVPadDisable(void) {
-    dataVPadModeSet(0);
+int x1_cmdVPadDisable(void) {
+    x1_dataVPadModeSet(0);
     return 0;
 }
 
-int cmdVPadSet(ThinkProcess *proc) {
-    int padMask = cmdNum(proc->pc) & 0xFFFF;
+int x1_cmdVPadSet(ThinkProcess *proc) {
+    int padMask = x1_cmdNum(proc->pc) & 0xFFFF;
 
     proc->pc += 2;
-    dataVPadSet(padMask);
+    x1_dataVPadSet(padMask);
     return 0;
 }
 
 /* Sets the map multiplier from four script numbers, each scaled by 0.01. */
-int cmdMapMulSet(ThinkProcess *proc) {
+int x1_cmdMapMulSet(ThinkProcess *proc) {
     Vector4 mul;
     float rawX;
     float rawY;
     float rawZ;
     float rawW;
 
-    rawX = (float)cmdNum(proc->pc);
+    rawX = (float)x1_cmdNum(proc->pc);
     proc->pc += 2;
     mul.x = rawX * 0.01f;
-    rawY = (float)cmdNum(proc->pc);
+    rawY = (float)x1_cmdNum(proc->pc);
     proc->pc += 2;
     mul.y = rawY * 0.01f;
-    rawZ = (float)cmdNum(proc->pc);
+    rawZ = (float)x1_cmdNum(proc->pc);
     proc->pc += 2;
     mul.z = rawZ * 0.01f;
-    rawW = (float)cmdNum(proc->pc);
+    rawW = (float)x1_cmdNum(proc->pc);
     proc->pc += 2;
     mul.w = rawW * 0.01f;
-    mapMulSet(&mul);
+    x1_mapMulSet(&mul);
     return 0;
 }
 
 /* Stores the unit's HP as a percentage of its maximum HP in the register. */
-int cmdHpPerGet(ThinkProcess *proc) {
-    int regNo = thinkRegNo(proc->pc);
+int x1_cmdHpPerGet(ThinkProcess *proc) {
+    int regNo = x1_thinkRegNo(proc->pc);
     int unitNo;
     BattleUnit *unit;
     CalcUnitParam *up;
 
     proc->pc += 2;
-    unitNo = cmdNum(proc->pc);
+    unitNo = x1_cmdNum(proc->pc);
     proc->pc += 2;
-    unit = unitPtrGet(unitNo);
-    up = calcUPGet(unit);
-    thinkRegSet(regNo & 0xFFFF, ((int)(*(short *)((char *)up + CALC_UNIT_PARAM_HP_OFF) * 100) /
-                                 *(short *)((char *)calcUPGet(unit) + CALC_UNIT_PARAM_MAX_HP_OFF)) &
+    unit = x1_unitPtrGet(unitNo);
+    up = x1_calcUPGet(unit);
+    x1_thinkRegSet(regNo & 0xFFFF, ((int)(*(short *)((char *)up + CALC_UNIT_PARAM_HP_OFF) * 100) /
+                                 *(short *)((char *)x1_calcUPGet(unit) + CALC_UNIT_PARAM_MAX_HP_OFF)) &
                                     0xFFFF);
     return 0;
 }
 
-int cmdEventSlotGet(ThinkProcess *proc) {
-    int regNo = thinkRegNo(proc->pc);
+int x1_cmdEventSlotGet(ThinkProcess *proc) {
+    int regNo = x1_thinkRegNo(proc->pc);
 
     proc->pc += 2;
-    thinkRegSet(regNo & 0xFFFF, menuTimeGet() & 0xFFFF);
+    x1_thinkRegSet(regNo & 0xFFFF, x1_menuTimeGet() & 0xFFFF);
     return 0;
 }
 
 /* Runs a CAM_EVENT_THINK camera event with param for the acting unit, then restores the process and think context. */
-int cmdThinkCamEvent(ThinkProcess *proc) {
+int x1_cmdThinkCamEvent(ThinkProcess *proc) {
     ThinkCamEvent event;
     ThinkProcess saved;
     short param;
 
-    param = cmdNum(proc->pc);
+    param = x1_cmdNum(proc->pc);
     proc->pc += 2;
     /* A block copy, not struct assignment: an assignment lets `sw $5,8($29)` float above it. */
     __builtin_memcpy(&saved, proc, sizeof(ThinkProcess));
@@ -2756,39 +2756,39 @@ int cmdThinkCamEvent(ThinkProcess *proc) {
     event.unit = pThinkUnit;
     event.operand.param = param;
     event.target = 0;
-    camEventExec(&event);
+    x1_camEventExec(&event);
     __builtin_memcpy(proc, &saved, sizeof(ThinkProcess));
-    thinkTopSet(pThinkTop);
-    thinkContextSet(context);
+    x1_thinkTopSet(pThinkTop);
+    x1_thinkContextSet(context);
     return 0;
 }
 
-int cmdCfEncountGet(ThinkProcess *proc) {
-    int regNo = thinkRegNo(proc->pc);
+int x1_cmdCfEncountGet(ThinkProcess *proc) {
+    int regNo = x1_thinkRegNo(proc->pc);
 
     proc->pc += 2;
-    thinkRegSet(regNo & 0xFFFF, cfEncountGet() & 0xFFFF);
+    x1_thinkRegSet(regNo & 0xFFFF, x1_cfEncountGet() & 0xFFFF);
     return 0;
 }
 
-int cmdCfEventGet(ThinkProcess *proc) {
-    int regNo = thinkRegNo(proc->pc);
+int x1_cmdCfEventGet(ThinkProcess *proc) {
+    int regNo = x1_thinkRegNo(proc->pc);
 
     proc->pc += 2;
-    thinkRegSet(regNo & 0xFFFF, cfEventGet() & 0xFFFF);
+    x1_thinkRegSet(regNo & 0xFFFF, x1_cfEventGet() & 0xFFFF);
     return 0;
 }
 
-int cmdThinkNoGet(ThinkProcess *proc) {
-    int regNo = thinkRegNo(proc->pc);
+int x1_cmdThinkNoGet(ThinkProcess *proc) {
+    int regNo = x1_thinkRegNo(proc->pc);
 
     proc->pc += 2;
-    thinkRegSet(regNo & 0xFFFF, thinkNoGet() & 0xFFFF);
+    x1_thinkRegSet(regNo & 0xFFFF, x1_thinkNoGet() & 0xFFFF);
     return 0;
 }
 
-int cmdStatGet(ThinkProcess *proc) {
-    int regNo = thinkRegNo(proc->pc);
+int x1_cmdStatGet(ThinkProcess *proc) {
+    int regNo = x1_thinkRegNo(proc->pc);
     int category;
     int flag;
     int unitNo;
@@ -2796,20 +2796,20 @@ int cmdStatGet(ThinkProcess *proc) {
     int value;
 
     proc->pc += 2;
-    category = cmdNum(proc->pc);
+    category = x1_cmdNum(proc->pc);
     proc->pc += 2;
-    flag = cmdNum(proc->pc);
+    flag = x1_cmdNum(proc->pc);
     proc->pc += 2;
-    unitNo = cmdNum(proc->pc);
+    unitNo = x1_cmdNum(proc->pc);
     proc->pc += 2;
-    unit = unitPtrGet(unitNo);
-    value = calcStatGet(unit, category, flag);
-    thinkRegSet(regNo & 0xFFFF, value & 0xFFFF);
+    unit = x1_unitPtrGet(unitNo);
+    value = x1_calcStatGet(unit, category, flag);
+    x1_thinkRegSet(regNo & 0xFFFF, value & 0xFFFF);
     return 0;
 }
 
-int cmdStatSet(ThinkProcess *proc) {
-    int regNo = thinkRegNo(proc->pc);
+int x1_cmdStatSet(ThinkProcess *proc) {
+    int regNo = x1_thinkRegNo(proc->pc);
     int category;
     int flag;
     int unitNo;
@@ -2817,209 +2817,209 @@ int cmdStatSet(ThinkProcess *proc) {
     int value;
 
     proc->pc += 2;
-    category = cmdNum(proc->pc);
+    category = x1_cmdNum(proc->pc);
     proc->pc += 2;
-    flag = cmdNum(proc->pc);
+    flag = x1_cmdNum(proc->pc);
     proc->pc += 2;
-    unitNo = cmdNum(proc->pc);
+    unitNo = x1_cmdNum(proc->pc);
     proc->pc += 2;
-    unit = unitPtrGet(unitNo);
-    value = calcStatSet(unit, category, flag, 0);
-    thinkRegSet(regNo & 0xFFFF, value & 0xFFFF);
+    unit = x1_unitPtrGet(unitNo);
+    value = x1_calcStatSet(unit, category, flag, 0);
+    x1_thinkRegSet(regNo & 0xFFFF, value & 0xFFFF);
     return 0;
 }
 
 /* Resets one status category's clamp for a unit, calling calcStatReset with a zero fourth argument. */
-int cmdStatReset(ThinkProcess *proc) {
+int x1_cmdStatReset(ThinkProcess *proc) {
     int category;
     int mask;
     int unitNo;
 
-    category = cmdNum(proc->pc);
+    category = x1_cmdNum(proc->pc);
     proc->pc += 2;
-    mask = cmdNum(proc->pc);
+    mask = x1_cmdNum(proc->pc);
     proc->pc += 2;
-    unitNo = cmdNum(proc->pc);
+    unitNo = x1_cmdNum(proc->pc);
     proc->pc += 2;
-    calcStatReset(unitPtrGet(unitNo), category, mask, 0);
+    x1_calcStatReset(x1_unitPtrGet(unitNo), category, mask, 0);
     return 0;
 }
 
 /* Sets the unit's dead-time value to the reciprocal of duration. */
-int cmdDeadTime(ThinkProcess *proc) {
+int x1_cmdDeadTime(ThinkProcess *proc) {
     int unitNo;
     int duration;
 
-    unitNo = cmdNum(proc->pc);
+    unitNo = x1_cmdNum(proc->pc);
     proc->pc += 2;
-    duration = cmdNum(proc->pc);
+    duration = x1_cmdNum(proc->pc);
     proc->pc += 2;
-    ((UnitDeadTimeBlock *)unitPtrGet(unitNo)->actor)->value = 1.0f / (float)duration;
+    ((UnitDeadTimeBlock *)x1_unitPtrGet(unitNo)->x1_actor)->value = 1.0f / (float)duration;
     return 0;
 }
 
 static int (*cmdTbl[THINK_COMMAND_COUNT])(ThinkProcess *proc,
-                                          int cmd) = {(int (*)(ThinkProcess *, int))cmdExit,
-                                                      (int (*)(ThinkProcess *, int))cmdGo,
-                                                      (int (*)(ThinkProcess *, int))cmdGosub,
-                                                      (int (*)(ThinkProcess *, int))cmdReturn,
-                                                      (int (*)(ThinkProcess *, int))cmdBra,
-                                                      (int (*)(ThinkProcess *, int))cmdOngo,
-                                                      (int (*)(ThinkProcess *, int))cmdOngosub,
-                                                      (int (*)(ThinkProcess *, int))cmdRset,
-                                                      (int (*)(ThinkProcess *, int))cmdRmath1,
-                                                      (int (*)(ThinkProcess *, int))cmdRmath1,
-                                                      (int (*)(ThinkProcess *, int))cmdRmath2,
-                                                      (int (*)(ThinkProcess *, int))cmdRmath2,
-                                                      (int (*)(ThinkProcess *, int))cmdRmath2,
-                                                      (int (*)(ThinkProcess *, int))cmdRmath2,
-                                                      (int (*)(ThinkProcess *, int))cmdRmath2,
-                                                      (int (*)(ThinkProcess *, int))cmdRmath2,
-                                                      (int (*)(ThinkProcess *, int))cmdRmath2,
-                                                      (int (*)(ThinkProcess *, int))cmdRmath2,
-                                                      (int (*)(ThinkProcess *, int))cmdRmath1,
-                                                      (int (*)(ThinkProcess *, int))cmdRmath1,
-                                                      (int (*)(ThinkProcess *, int))cmdRmath2,
-                                                      (int (*)(ThinkProcess *, int))cmdRpush,
-                                                      (int (*)(ThinkProcess *, int))cmdRpop,
-                                                      (int (*)(ThinkProcess *, int))cmdTblget,
-                                                      (int (*)(ThinkProcess *, int))cmdTblset,
-                                                      (int (*)(ThinkProcess *, int))cmdRput,
-                                                      (int (*)(ThinkProcess *, int))cmdPrint,
-                                                      (int (*)(ThinkProcess *, int))cmdMemdump,
-                                                      (int (*)(ThinkProcess *, int))cmdCmdputon,
-                                                      (int (*)(ThinkProcess *, int))cmdCmdputoff,
+                                          int cmd) = {(int (*)(ThinkProcess *, int))x1_cmdExit,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdGo,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdGosub,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdReturn,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdBra,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdOngo,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdOngosub,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdRset,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdRmath1,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdRmath1,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdRmath2,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdRmath2,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdRmath2,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdRmath2,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdRmath2,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdRmath2,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdRmath2,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdRmath2,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdRmath1,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdRmath1,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdRmath2,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdRpush,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdRpop,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdTblget,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdTblset,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdRput,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdPrint,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdMemdump,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdCmdputon,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdCmdputoff,
                                                       0,
                                                       0,
-                                                      (int (*)(ThinkProcess *, int))cmdMsgPos,
-                                                      (int (*)(ThinkProcess *, int))cmdMsg,
-                                                      (int (*)(ThinkProcess *, int))cmdThinkset,
-                                                      (int (*)(ThinkProcess *, int))cmdThinkset2,
-                                                      (int (*)(ThinkProcess *, int))cmdCounterBoost,
-                                                      (int (*)(ThinkProcess *, int))cmdStatChk,
-                                                      (int (*)(ThinkProcess *, int))cmdLineChk,
-                                                      (int (*)(ThinkProcess *, int))cmdUnitparaGet,
-                                                      (int (*)(ThinkProcess *, int))cmdUnitparaSet,
-                                                      (int (*)(ThinkProcess *, int))cmdUnittbl,
-                                                      (int (*)(ThinkProcess *, int))cmdUnitCreate,
-                                                      (int (*)(ThinkProcess *, int))cmdUnitChange,
-                                                      (int (*)(ThinkProcess *, int))cmdAtktbl,
-                                                      (int (*)(ThinkProcess *, int))cmdAtkset,
-                                                      (int (*)(ThinkProcess *, int))cmdAtktblSort,
-                                                      (int (*)(ThinkProcess *, int))cmdAtktblSortRev,
-                                                      (int (*)(ThinkProcess *, int))cmdAtktblSearch,
-                                                      (int (*)(ThinkProcess *, int))cmdTecparaGet,
-                                                      (int (*)(ThinkProcess *, int))cmdMonsSetNoGet,
-                                                      (int (*)(ThinkProcess *, int))cmdPartySizeGet,
-                                                      (int (*)(ThinkProcess *, int))cmdLightAmb,
-                                                      (int (*)(ThinkProcess *, int))cmdLightCol,
-                                                      (int (*)(ThinkProcess *, int))cmdLightDir,
-                                                      (int (*)(ThinkProcess *, int))cmdCamRefMode,
-                                                      (int (*)(ThinkProcess *, int))cmdCamCamMode,
-                                                      (int (*)(ThinkProcess *, int))cmdCamPersMode,
-                                                      (int (*)(ThinkProcess *, int))cmdCamBankMode,
-                                                      (int (*)(ThinkProcess *, int))cmdCamRefMoveMode,
-                                                      (int (*)(ThinkProcess *, int))cmdCamCamMoveMode,
-                                                      (int (*)(ThinkProcess *, int))cmdCamPersMoveMode,
-                                                      (int (*)(ThinkProcess *, int))cmdCamBankMoveMode,
-                                                      (int (*)(ThinkProcess *, int))cmdCamLock,
-                                                      (int (*)(ThinkProcess *, int))cmdCamCopy,
-                                                      (int (*)(ThinkProcess *, int))cmdCamSetPos,
-                                                      (int (*)(ThinkProcess *, int))cmdCamSetAct,
-                                                      (int (*)(ThinkProcess *, int))cmdCamSetAct2,
-                                                      (int (*)(ThinkProcess *, int))cmdCamSetAct3,
-                                                      (int (*)(ThinkProcess *, int))cmdCamOffsPos,
-                                                      (int (*)(ThinkProcess *, int))cmdCamOffsAng,
-                                                      (int (*)(ThinkProcess *, int))cmdCamMove,
-                                                      (int (*)(ThinkProcess *, int))cmdCamShake,
-                                                      (int (*)(ThinkProcess *, int))cmdCamCenterLength,
-                                                      (int (*)(ThinkProcess *, int))cmdCamUnitHeight,
-                                                      (int (*)(ThinkProcess *, int))cmdCamCoordGet,
-                                                      (int (*)(ThinkProcess *, int))cmdCamBank,
-                                                      (int (*)(ThinkProcess *, int))cmdCamPers,
-                                                      (int (*)(ThinkProcess *, int))cmdCamTblSet,
-                                                      (int (*)(ThinkProcess *, int))cmdCamMoveStop,
-                                                      (int (*)(ThinkProcess *, int))cmdEvent,
-                                                      (int (*)(ThinkProcess *, int))cmdWaitEvent,
-                                                      (int (*)(ThinkProcess *, int))cmdWaitCnt,
-                                                      (int (*)(ThinkProcess *, int))cmdWaitCamMove,
-                                                      (int (*)(ThinkProcess *, int))cmdWaitMsg,
-                                                      (int (*)(ThinkProcess *, int))cmdVPadEneble,
-                                                      (int (*)(ThinkProcess *, int))cmdVPadDisable,
-                                                      (int (*)(ThinkProcess *, int))cmdVPadSet,
-                                                      (int (*)(ThinkProcess *, int))cmdMapMulSet,
-                                                      (int (*)(ThinkProcess *, int))cmdHpPerGet,
-                                                      (int (*)(ThinkProcess *, int))cmdEventSlotGet,
-                                                      (int (*)(ThinkProcess *, int))cmdThinkCamEvent,
-                                                      (int (*)(ThinkProcess *, int))cmdCfEncountGet,
-                                                      (int (*)(ThinkProcess *, int))cmdCfEventGet,
-                                                      (int (*)(ThinkProcess *, int))cmdThinkNoGet,
-                                                      (int (*)(ThinkProcess *, int))cmdStatGet,
-                                                      (int (*)(ThinkProcess *, int))cmdStatSet,
-                                                      (int (*)(ThinkProcess *, int))cmdStatReset,
-                                                      (int (*)(ThinkProcess *, int))cmdDeadTime};
+                                                      (int (*)(ThinkProcess *, int))x1_cmdMsgPos,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdMsg,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdThinkset,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdThinkset2,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdCounterBoost,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdStatChk,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdLineChk,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdUnitparaGet,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdUnitparaSet,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdUnittbl,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdUnitCreate,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdUnitChange,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdAtktbl,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdAtkset,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdAtktblSort,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdAtktblSortRev,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdAtktblSearch,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdTecparaGet,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdMonsSetNoGet,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdPartySizeGet,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdLightAmb,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdLightCol,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdLightDir,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdCamRefMode,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdCamCamMode,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdCamPersMode,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdCamBankMode,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdCamRefMoveMode,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdCamCamMoveMode,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdCamPersMoveMode,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdCamBankMoveMode,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdCamLock,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdCamCopy,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdCamSetPos,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdCamSetAct,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdCamSetAct2,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdCamSetAct3,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdCamOffsPos,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdCamOffsAng,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdCamMove,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdCamShake,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdCamCenterLength,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdCamUnitHeight,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdCamCoordGet,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdCamBank,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdCamPers,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdCamTblSet,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdCamMoveStop,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdEvent,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdWaitEvent,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdWaitCnt,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdWaitCamMove,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdWaitMsg,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdVPadEneble,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdVPadDisable,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdVPadSet,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdMapMulSet,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdHpPerGet,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdEventSlotGet,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdThinkCamEvent,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdCfEncountGet,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdCfEventGet,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdThinkNoGet,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdStatGet,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdStatSet,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdStatReset,
+                                                      (int (*)(ThinkProcess *, int))x1_cmdDeadTime};
 
-const char cmdThinkProcessAddOverText[24] = "thinkProcessAdd: over\n";
+const char x1_cmdThinkProcessAddOverText[24] = "thinkProcessAdd: over\n";
 
-const char cmdMonsSetOverText[24] = "** monsSet: over -> %d\n";
+const char x1_cmdMonsSetOverText[24] = "** monsSet: over -> %d\n";
 
-const char cmdCamEventExecText[40] = "** camEventExec %d ** %X\n";
+const char x1_cmdCamEventExecText[40] = "** camEventExec %d ** %X\n";
 
-const char cmdErrText[16] = "** cmd err %d\n";
+const char x1_cmdErrText[16] = "** cmd err %d\n";
 
-const char cmdGOSUBStackErrText[24] = "** GOSUB stack err\n";
+const char x1_cmdGOSUBStackErrText[24] = "** GOSUB stack err\n";
 
-const char cmdRETURNStackErrText[32] = "** RETURN stack err\n";
+const char x1_cmdRETURNStackErrText[32] = "** RETURN stack err\n";
 
-const char cmdONGOErrText[16] = "** ONGO err\n";
+const char x1_cmdONGOErrText[16] = "** ONGO err\n";
 
-const char cmdONGOSUBErrText[16] = "** ONGOSUB err\n";
+const char x1_cmdONGOSUBErrText[16] = "** ONGOSUB err\n";
 
-const char cmdONGOSUBStackErrText[24] = "** ONGOSUB stack err\n";
+const char x1_cmdONGOSUBStackErrText[24] = "** ONGOSUB stack err\n";
 
-const char cmdRmath1ErrText[16] = "** Rmath1 err\n";
+const char x1_cmdRmath1ErrText[16] = "** Rmath1 err\n";
 
-const char cmdRmath2ErrText[16] = "** Rmath2 err\n";
+const char x1_cmdRmath2ErrText[16] = "** Rmath2 err\n";
 
-const char cmdRPUSHStackErrText[24] = "** RPUSH stack err\n";
+const char x1_cmdRPUSHStackErrText[24] = "** RPUSH stack err\n";
 
-const char cmdRPOPStackErrText[24] = "** RPOP stack err\n";
+const char x1_cmdRPOPStackErrText[24] = "** RPOP stack err\n";
 
-const char cmdJpText2[8] = "%s\n";
+const char x1_cmdJpText2[8] = "%s\n";
 
-const char cmdMemDumpText[48] = "------------------ Mem Dump -----------------\n";
+const char x1_cmdMemDumpText[48] = "------------------ Mem Dump -----------------\n";
 
-const char cmdJpText3[8] = "%04X: ";
+const char x1_cmdJpText3[8] = "%04X: ";
 
-const char cmdJpText4[8] = "%04X ";
+const char x1_cmdJpText4[8] = "%04X ";
 
-const char cmdJpText5[8] = "\n%04X: ";
+const char x1_cmdJpText5[8] = "\n%04X: ";
 
-const char cmdJpText6[8] = "\n";
+const char x1_cmdJpText6[8] = "\n";
 
-const char cmdJpText7[48] = "---------------------------------------------\n";
+const char x1_cmdJpText7[48] = "---------------------------------------------\n";
 
-const char cmdTHINKSETErrTgtText[32] = "** THINKSET: err -> tgt %d\n";
+const char x1_cmdTHINKSETErrTgtText[32] = "** THINKSET: err -> tgt %d\n";
 
-const char cmdThinkSetErrNormText[32] = "** ThinkSet: err -> norm %d\n";
+const char x1_cmdThinkSetErrNormText[32] = "** ThinkSet: err -> norm %d\n";
 
-const char cmdThinkSetEtherLOSTText[32] = "** ThinkSet: ether LOST %d\n";
+const char x1_cmdThinkSetEtherLOSTText[32] = "** ThinkSet: ether LOST %d\n";
 
-const char cmdThinkSetErrEtherText[32] = "** ThinkSet: err -> ether %d\n";
+const char x1_cmdThinkSetErrEtherText[32] = "** ThinkSet: err -> ether %d\n";
 
-const char cmdTHINKSETErrCmdText[32] = "** THINKSET: err -> cmd %d\n";
+const char x1_cmdTHINKSETErrCmdText[32] = "** THINKSET: err -> cmd %d\n";
 
-const char cmdUNITPARAErrText[24] = "** UNIT PARA err -> %d\n";
+const char x1_cmdUNITPARAErrText[24] = "** UNIT PARA err -> %d\n";
 
-const char cmdATKSETOVERText[32] = "** ATKSET OVER => %d/%d\n";
+const char x1_cmdATKSETOVERText[32] = "** ATKSET OVER => %d/%d\n";
 
-const char cmdTECPARAErrText[32] = "** TEC PARA err -> %d\n";
+const char x1_cmdTECPARAErrText[32] = "** TEC PARA err -> %d\n";
 
-const char cmdCamLockErrText[24] = "** CamLock err **\n";
+const char x1_cmdCamLockErrText[24] = "** CamLock err **\n";
 
-const char cmdCamCopyErrText[24] = "** CamCopy err **\n";
+const char x1_cmdCamCopyErrText[24] = "** CamCopy err **\n";
 
-const char cmdCamCenterLengthErrText[32] = "** camCenterLength err **\n";
+const char x1_cmdCamCenterLengthErrText[32] = "** camCenterLength err **\n";
 
 static int msgPosX;
 

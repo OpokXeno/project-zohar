@@ -37,6 +37,6 @@ typedef struct EnemyReadyWork {
     unsigned char unmodeled_38a4[0x0c];
 } EnemyReadyWork;
 
-extern EnemyReadyWork enepc[16];
+extern EnemyReadyWork x1_enepc[16];
 
 #endif

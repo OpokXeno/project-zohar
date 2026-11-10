@@ -38,13 +38,13 @@ typedef struct TyaJpegRequest {
     unsigned char unmodeled_08[0x18];
 } TyaJpegRequest;
 
-extern GsDispEnvDisplayView DispEnv;
-extern const char displaySettingImagePath[];
-extern const char displayHalfwordFormat[];
+extern GsDispEnvDisplayView x1_DispEnv;
+extern const char x1_displaySettingImagePath[];
+extern const char x1_displayHalfwordFormat[];
 
 extern void sceGsSetDefDispEnv(GsDispEnvDisplayView *environment, int psm, int width, int height, int x_offset,
                                int y_offset);
 
-void tyaDisplaySetting(u8 *framebuffer_or_mode);
+void x1_tyaDisplaySetting(u8 *framebuffer_or_mode);
 
 #endif

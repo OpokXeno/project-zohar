@@ -58,11 +58,11 @@ typedef struct SsdWaveTransferState {
 } SsdWaveTransferState;
 
 /* Functions and data used by other translation units. */
-SsdWaveBank *SsdGetWSPtrSpuAdrs(unsigned int address);
-SsdWaveBank *SsdGetWSPtrBank(int bank);
-void SsdSetWaveTransCallback(SsdWaveTransferCallback callback, void *argument);
-int SsdAddWaveData(void *data, int size, int spu_address);
-int SsdDisposeWaveBank(unsigned short bank);
-int SsdCheckWaveData(int bank);
+SsdWaveBank *x1_SsdGetWSPtrSpuAdrs(unsigned int address);
+SsdWaveBank *x1_SsdGetWSPtrBank(int bank);
+void x1_SsdSetWaveTransCallback(SsdWaveTransferCallback callback, void *argument);
+int x1_ssd_SsdAddWaveData(void *data, int size, int spu_address);
+int x1_ssd_SsdDisposeWaveBank(unsigned short bank);
+int x1_ssd_SsdCheckWaveData(int bank);
 
 #endif

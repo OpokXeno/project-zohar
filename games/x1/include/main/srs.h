@@ -25,7 +25,7 @@ typedef enum {
  * mapper arguments and resource numbers are tables indexed by the resource
  * type each data pointer registers with svAddImageMapper. */
 typedef struct SrsMemRes {
-    void *image;
+    void *x1_image;
     void *effectImage;
     void *weaponData[SRS_CHARACTER_SLOTS][SRS_WEAPONS_PER_CHARACTER];
     void *comboData[SRS_COMBO_SLOTS];
@@ -37,16 +37,16 @@ typedef struct SrsMemRes {
     void *effectExtra[SRS_EFFECT_SLOTS];
 } SrsMemRes;
 
-extern SrsMemRes _srsMemRes;
+extern SrsMemRes x1__srsMemRes;
 
-int srsLoadEffectData(void *buffer, int effectNo);
-int srsFileLoadCf(int cfId, int effectNo);
+int x1_srsLoadEffectData(void *buffer, int effectNo);
+int x1_srsFileLoadCf(int cfId, int effectNo);
 
 /* Functions and data used by other translation units. */
-char *srsAnalyzeEftNo(int effectNo, int *charNo, int *effectType);
-extern int srsGetEffect2Idx(int effectNo);
-extern void sresFreeReloaderMemory(int reload_bgm);
-void srsSetLoadMode(int load_mode);
-char *srsGetEsdData(int index);
+char *x1_srsAnalyzeEftNo(int effectNo, int *charNo, int *effectType);
+extern int x1_srsGetEffect2Idx(int effectNo);
+extern void x1_sresFreeReloaderMemory(int reload_bgm);
+void x1_srsSetLoadMode(int load_mode);
+char *x1_srsGetEsdData(int index);
 
 #endif /* INCLUDE_MAIN_SRS_H */

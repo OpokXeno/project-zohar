@@ -21,6 +21,6 @@ typedef struct PlayControlInitTimingArguments {
     float frameStep;
 } PlayControlInitTimingArguments;
 
-void PLAY_setup(Play *play);
+void x1_PLAY_setup(Play *play);
 
 #endif

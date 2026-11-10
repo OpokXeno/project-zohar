@@ -7,7 +7,7 @@
  * class and then the superclasses.  Returns 0 when the entry is not a method
  * reference or cannot be resolved.
  */
-JavaMethod *getMethodSignatureClass(int index, JavaClass *owner) {
+JavaMethod *x1_getMethodSignatureClass(int index, JavaClass *owner) {
     ConstantPoolEntry *constant_pool;
     ConstantPoolEntry *entries;
     JavaClass *class_obj;
@@ -23,14 +23,14 @@ JavaMethod *getMethodSignatureClass(int index, JavaClass *owner) {
     entries = constant_pool;
     name = entries[entries[entries[index].memberRef.nameAndTypeIndex].nameAndType.nameIndex].object;
     type = entries[entries[entries[index].memberRef.nameAndTypeIndex].nameAndType.typeIndex].object;
-    class_obj = getClass(entries[index].memberRef.classIndex, owner);
+    class_obj = x1_getClass(entries[index].memberRef.classIndex, owner);
     if (class_obj == 0) {
         return 0;
     }
 
     method = 0;
     while (class_obj != 0) {
-        method = findMethodLocal(class_obj, name, type);
+        method = x1_findMethodLocal(class_obj, name, type);
         if (method != 0) {
             break;
         }
@@ -40,7 +40,7 @@ JavaMethod *getMethodSignatureClass(int index, JavaClass *owner) {
 }
 
 /* Resolves the field reference at `index` of `owner` into `ref`; returns 1 on success, 0 otherwise. */
-int getField(int index, JavaClass *owner, int is_static, VMResolvedFieldRef *ref) {
+int x1_getField(int index, JavaClass *owner, int is_static, VMResolvedFieldRef *ref) {
     ConstantPoolEntry *constant_pool;
     ConstantPoolEntry *entries;
     JavaClass *class_obj;
@@ -54,13 +54,13 @@ int getField(int index, JavaClass *owner, int is_static, VMResolvedFieldRef *ref
         return 0;
     }
 
-    class_obj = getClass(entries[index].memberRef.classIndex, owner);
+    class_obj = x1_getClass(entries[index].memberRef.classIndex, owner);
     if (class_obj == 0) {
         return 0;
     }
 
     name = entries[entries[entries[index].memberRef.nameAndTypeIndex].nameAndType.nameIndex].object;
-    field = lookupClassField(class_obj, name, is_static);
+    field = x1_lookupClassField(class_obj, name, is_static);
     if (field == 0) {
         return 0;
     }
@@ -74,7 +74,7 @@ int getField(int index, JavaClass *owner, int is_static, VMResolvedFieldRef *ref
  * Returns the class named by the class constant at `index` of `owner`, loading it
  * on first use and caching it in the constant pool.  Returns 0 on failure.
  */
-JavaClass *getClass(int index, JavaClass *owner) {
+JavaClass *x1_getClass(int index, JavaClass *owner) {
     ConstantPoolEntry *constant_pool;
     ConstantPoolEntry *entries;
     SceneString *class_name;
@@ -93,9 +93,9 @@ JavaClass *getClass(int index, JavaClass *owner) {
 
     class_name = entries[index].object;
     if (class_name->bytes[0] == '[') {
-        class_obj = loadArray(class_name, owner->classLoader);
+        class_obj = x1_loadArray(class_name, owner->classLoader);
     } else {
-        class_obj = loadClass(entries[index].object, owner->classLoader);
+        class_obj = x1_loadClass(entries[index].object, owner->classLoader);
     }
     if (class_obj == 0) {
         return 0;
@@ -107,7 +107,7 @@ JavaClass *getClass(int index, JavaClass *owner) {
 }
 
 /* Returns the field named `name` of the class; a nonzero `flags` (low byte) searches the static fields. */
-JavaField *lookupClassField(void *class_object, void *name, int flags) {
+JavaField *x1_lookupClassField(void *class_object, void *name, int flags) {
     JavaClass *class_link;
     SceneField *field;
     SceneString *field_name;
@@ -138,7 +138,7 @@ JavaField *lookupClassField(void *class_object, void *name, int flags) {
 }
 
 /* Returns the method of `class_obj` itself with the given name and descriptor, or 0 when it has none. */
-JavaMethod *findMethodLocal(JavaClass *class_obj, SceneString *name, SceneString *type) {
+JavaMethod *x1_findMethodLocal(JavaClass *class_obj, SceneString *name, SceneString *type) {
     JavaMethod *method_entry;
     int remaining;
 
@@ -161,12 +161,12 @@ JavaMethod *findMethodLocal(JavaClass *class_obj, SceneString *name, SceneString
  * +0x10) for a local method matching name/type, returning the first hit
  * from findMethodLocal or 0 once the superclass chain is exhausted.
  */
-JavaMethod *findMethod(JavaClass *class_obj, SceneString *name, SceneString *type) {
+JavaMethod *x1_findMethod(JavaClass *class_obj, SceneString *name, SceneString *type) {
     JavaMethod *method;
 
     if (class_obj != 0) {
         do {
-            method = findMethodLocal(class_obj, name, type);
+            method = x1_findMethodLocal(class_obj, name, type);
             if (method != 0) {
                 return method;
             }

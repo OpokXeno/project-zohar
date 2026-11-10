@@ -128,7 +128,7 @@ typedef struct EnemyEscapeTarget {
  * halfwords at +0x3820/+0x3822 (0x002d33b0..0x002d33f4); set_motion.c's
  * Script_Action walks it. */
 typedef struct EnemySacMove {
-    Vector4 start;
+    Vector4 x1_start;
     Vector4 target;
     short frame;
     short duration;
@@ -333,17 +333,17 @@ typedef struct EnemyParams {
 } EnemyParams;
 
 /* Functions and data used by other translation units. */
-extern void *AdrsEnemyExclamation;
-extern void *AdrsEnemyQuestion;
-extern void *AdrsEnemySphere;
-extern DoublewordVector4 EnemyTarget;
+extern void *x1_AdrsEnemyExclamation;
+extern void *x1_AdrsEnemyQuestion;
+extern void *x1_AdrsEnemySphere;
+extern DoublewordVector4 x1_EnemyTarget;
 /* Buffer addresses Enemy_SystemInit fills with xglCdReadFile, one per
  * enemy resource file (data\matumoto\enemy.dat, spline.dat, bikkuri.lex,
  * hatena.lex, maru.lex and sikaku.lex in that order). res_get_path.c reads
  * AdrsEnemyPreset back as the buffer Enemy_LoadPreset fills; this TU only
  * ever writes the six, so their pointee type stays unmodelled. */
-extern void *AdrsEnemyPreset;
-extern void *AdrsEnemySquare;
-int Get_EffectCode(int attr);
+extern void *x1_AdrsEnemyPreset;
+extern void *x1_AdrsEnemySquare;
+int x1_Get_EffectCode(int attr);
 
 #endif /* INCLUDE_MAIN_ENEMY_1_H */

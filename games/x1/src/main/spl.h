@@ -36,7 +36,7 @@ struct SplineWorkspace {
     float second_derivative[32];
 };
 
-extern float minCardinalInterval;
+extern float x1_minCardinalInterval;
 
 static void setWeightLen(SplinePoint *points, int count);
 static void setWeightLen2(SplinePoint *points, int count);

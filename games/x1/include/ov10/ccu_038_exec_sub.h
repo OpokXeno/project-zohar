@@ -109,36 +109,36 @@ enum CardCommand {
 enum CardQueueWord { CARD_QUEUE_PHASE, CARD_QUEUE_COMMAND, CARD_QUEUE_OPERAND, CARD_QUEUE_TARGET, CARD_QUEUE_WORDS };
 
 /* Effect handlers of the board cards. */
-void CCU038ExecSub(CardPlaySide *owner, CardCursorPosition *position);
-void CCU055ExecSub(CardPlaySide *owner, CardCursorPosition *position);
-void CCU058ExecSub(int side, CardPlaySide *owner, CardCursorPosition *position);
-void CCU061ExecSub(CardPlaySide *side, CardCursorPosition *position);
-void CCU062ExecSub(CardPlaySide *owner, CardCursorPosition *position);
-void CCU063ExecSub(CardGameWork *work, CardPlaySide *owner);
-void CCU063ExecCPUSub(CardGameWork *work, CardPlaySide *owner);
-void CCU064ExecSub(CardGameWork *work, CardPlaySide *owner);
-void CCU064ExecCPUSub(CardGameWork *work, CardPlaySide *owner);
-void CCU065ExecSub(CardGameWork *work, CardPlaySide *owner);
-void CCU065ExecCPUSub(CardGameWork *work, CardPlaySide *owner);
-s32 CCC107ChkSub(CardLayerStack *stack);
-void CCC02ExecSub(u8 *commandState);
-void CCC03ExecSub(int side, CardGameWork *work, CardHand *hand, CardLayerStack *card);
-void CCC04ExecSub(int side, CardGameWork *work, CardPlaySide *owner);
-void CCC06ExecSub(int side, CardGameWork *work, CardPlaySide *owner);
-void CCC07ExecSub(CardGameWork *work, CardPlaySide *owner, CardCursorPosition *position);
-void CCC10ExecSub(int side, CardGameWork *work, CardPlaySide *owner, CardCursorPosition *position);
-void CCC26ExecSub(int side, CardGameWork *work, CardPlaySide *owner, CardCursorPosition *position);
-void CCC30ExecSub(int side, CardGameWork *work, CardLayerStack *card);
-void CCC31ExecSub(int side, CardGameWork *work, CardLayerStack *card);
-void CCC38ExecSub(int side, CardGameWork *work, CardPlaySide *owner, CardCursorPosition *position);
+void x1_CCU038ExecSub(CardPlaySide *owner, CardCursorPosition *position);
+void x1_CCU055ExecSub(CardPlaySide *owner, CardCursorPosition *position);
+void x1_CCU058ExecSub(int side, CardPlaySide *owner, CardCursorPosition *position);
+void x1_CCU061ExecSub(CardPlaySide *side, CardCursorPosition *position);
+void x1_CCU062ExecSub(CardPlaySide *owner, CardCursorPosition *position);
+void x1_CCU063ExecSub(CardGameWork *work, CardPlaySide *owner);
+void x1_CCU063ExecCPUSub(CardGameWork *work, CardPlaySide *owner);
+void x1_CCU064ExecSub(CardGameWork *work, CardPlaySide *owner);
+void x1_CCU064ExecCPUSub(CardGameWork *work, CardPlaySide *owner);
+void x1_CCU065ExecSub(CardGameWork *work, CardPlaySide *owner);
+void x1_CCU065ExecCPUSub(CardGameWork *work, CardPlaySide *owner);
+s32 x1_CCC107ChkSub(CardLayerStack *stack);
+void x1_CCC02ExecSub(u8 *commandState);
+void x1_CCC03ExecSub(int side, CardGameWork *work, CardHand *hand, CardLayerStack *card);
+void x1_CCC04ExecSub(int side, CardGameWork *work, CardPlaySide *owner);
+void x1_CCC06ExecSub(int side, CardGameWork *work, CardPlaySide *owner);
+void x1_CCC07ExecSub(CardGameWork *work, CardPlaySide *owner, CardCursorPosition *position);
+void x1_CCC10ExecSub(int side, CardGameWork *work, CardPlaySide *owner, CardCursorPosition *position);
+void x1_CCC26ExecSub(int side, CardGameWork *work, CardPlaySide *owner, CardCursorPosition *position);
+void x1_CCC30ExecSub(int side, CardGameWork *work, CardLayerStack *card);
+void x1_CCC31ExecSub(int side, CardGameWork *work, CardLayerStack *card);
+void x1_CCC38ExecSub(int side, CardGameWork *work, CardPlaySide *owner, CardCursorPosition *position);
 
 /* Functions and data used by other translation units. */
-s32 CardPlayCommandCondition(u16 side, u16 cardId, CardGameWork *work);
-s16 *CPCSearchCommWk(u16 side, CardGameWork *work);
-void CPCPSwapDSBATTLE(void *destination, void *source);
-s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, s16 target);
-void CardPlayCommandBattleExecute(s16 side, s16 phase, CardGameWork *work);
-int CardPlayCommandExecute(s16 phase, CardGameWork *work);
-int CardPlayCommandCheck(s16 phase, s16 *queue);
+s32 x1_CardPlayCommandCondition(u16 side, u16 cardId, CardGameWork *work);
+s16 *x1_CPCSearchCommWk(u16 side, CardGameWork *work);
+void x1_CPCPSwapDSBATTLE(void *destination, void *source);
+s32 x1_CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, s16 target);
+void x1_CardPlayCommandBattleExecute(s16 side, s16 phase, CardGameWork *work);
+int x1_CardPlayCommandExecute(s16 phase, CardGameWork *work);
+int x1_CardPlayCommandCheck(s16 phase, s16 *queue);
 
 #endif /* INCLUDE_OV10_CCU_038_EXEC_SUB_H */

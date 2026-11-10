@@ -55,7 +55,7 @@ typedef struct MenuBgWork {
     float camera_position_z;
 } MenuBgWork;
 
-typedef struct MenuBgTask {
+typedef struct x1_MenuBgTask {
     XglTaskPrefix scheduler;
     u8 state;
     u8 index;
@@ -72,7 +72,7 @@ typedef struct MenuBgTask {
     float horizontal_scale;
     u32 unmodeled_34;
     float mirrored_depth_offset;
-} MenuBgTask;
+} x1_MenuBgTask;
 
 typedef struct MenuBgQuad {
     u8 red_multiplier;
@@ -119,10 +119,10 @@ typedef struct MenuBgScratch {
     MenuBgDirectPacket packet;
 } MenuBgScratch;
 
-XglTaskPrefix *xglTaskEntryNext(XglTaskScheduler *scheduler, int (*callback)(XglTaskPrefix *task),
+XglTaskPrefix *x1_xglTaskEntryNext(XglTaskScheduler *scheduler, int (*callback)(XglTaskPrefix *task),
                                 XglTaskPrefix *entry);
 
-extern void xglRotTransPersN(MenuBgProjectedPoint *destination, Matrix4 *matrix, const Vector4 *points, int count,
+extern void x1_xglRotTransPersN(MenuBgProjectedPoint *destination, Matrix4 *matrix, const Vector4 *points, int count,
                              int cameraId);
 
 static int task_menubg(XglTaskPrefix *task);
@@ -167,7 +167,7 @@ static void task_menubg_sub(XglTaskPrefix *task_prefix, float scale) {
         {0x50, 0x50, 0x50, 0x80, 5, 7, 4, 6},
         {0x40, 0x40, 0x40, 0x80, 0, 2, 6, 4},
     };
-    MenuBgTask *task = (MenuBgTask *)task_prefix;
+    x1_MenuBgTask *task = (x1_MenuBgTask *)task_prefix;
     MenuBgScratch *scratch = (MenuBgScratch *)SCRATCHPAD_BASE;
     MenuBgProjectedPoint *screen_points = scratch->projected_points;
     int i;
@@ -191,11 +191,11 @@ static void task_menubg_sub(XglTaskPrefix *task_prefix, float scale) {
     }
     scratch->points[0].w = 1.0f;
 
-    xglMatrixStackUnit();
-    xglMatrixStackRotX(task->work->rotation_x);
-    xglMatrixStackRotZ(task->work->rotation_z);
-    xglMatrixStackTrans(&scratch->points[0].x);
-    xglMatrixStackSave(scratch->saved_matrix);
+    x1_xglMatrixStackUnit();
+    x1_xglMatrixStackRotX(task->work->rotation_x);
+    x1_xglMatrixStackRotZ(task->work->rotation_z);
+    x1_xglMatrixStackTrans(&scratch->points[0].x);
+    x1_xglMatrixStackSave(scratch->saved_matrix);
 
     /* Set the eight wall points from the model; points with x 0 take their x from horizontal_scale. */
     for (i = 0; i < MENU_BG_POINT_COUNT; i++) {
@@ -209,7 +209,7 @@ static void task_menubg_sub(XglTaskPrefix *task_prefix, float scale) {
         scratch->points[i].w = 1.0f;
     }
 
-    xglRotTransPersN(screen_points, &scratch->saved_matrix, scratch->points, MENU_BG_POINT_COUNT,
+    x1_xglRotTransPersN(screen_points, &scratch->saved_matrix, scratch->points, MENU_BG_POINT_COUNT,
                      task->work->camera_id);
     for (i = 0; i < MENU_BG_POINT_COUNT; i++) {
         int *screen_vertex = screen_points[i] + 2;
@@ -279,7 +279,7 @@ static void task_menubg_sub(XglTaskPrefix *task_prefix, float scale) {
         scratch->packet.vertices[3].projected[2] = (*screen_vertex)[2];
         scratch->packet.vertices[3].projected[3] = 0;
 
-        nmlModelDirectSend(1, &scratch->packet, MENU_BG_QUAD_QWORDS);
+        x1_nmlModelDirectSend(1, &scratch->packet, MENU_BG_QUAD_QWORDS);
     }
 }
 
@@ -289,18 +289,18 @@ static void task_menubg_sub(XglTaskPrefix *task_prefix, float scale) {
  * work block while the task continues.
  */
 static int task_menubg(XglTaskPrefix *task_prefix) {
-    MenuBgTask *task = (MenuBgTask *)task_prefix;
+    x1_MenuBgTask *task = (x1_MenuBgTask *)task_prefix;
     int frame_delay;
 
     /* INIT picks the random offsets and start delay, DELAY waits, SHRINK decays horizontal_scale to zero. */
     switch (task->state) {
     case MENU_BG_STATE_INIT:
-        task->horizontal_offset = 2.0f * (xglFRand() - 1.5f);
-        task->vertical_offset = I2F((8 - task->index) * 2) * MENU_BG_VERTICAL_OFFSET_FACTOR;
-        task->depth_offset = (xglFRand() - 1.5f) * 0.5f;
-        task->horizontal_scale = 2.0f * xglFRand() + 7.0f;
-        task->mirrored_depth_offset = (xglFRand() - 1.5f) * 0.5f;
-        frame_delay = xglSRand() & MENU_BG_START_DELAY_MASK;
+        task->horizontal_offset = 2.0f * (x1_xglFRand() - 1.5f);
+        task->vertical_offset = x1_I2F((8 - task->index) * 2) * MENU_BG_VERTICAL_OFFSET_FACTOR;
+        task->depth_offset = (x1_xglFRand() - 1.5f) * 0.5f;
+        task->horizontal_scale = 2.0f * x1_xglFRand() + 7.0f;
+        task->mirrored_depth_offset = (x1_xglFRand() - 1.5f) * 0.5f;
+        frame_delay = x1_xglSRand() & MENU_BG_START_DELAY_MASK;
         task->state = MENU_BG_STATE_DELAY;
         task->remaining_frames = frame_delay;
         /* fall through */
@@ -324,9 +324,9 @@ static int task_menubg(XglTaskPrefix *task_prefix) {
     if (task->index == 0) {
         StudioCamera *camera;
 
-        nmlModelDirectSend(2, TestEnv_2_0036AAA0, MENU_BG_PALETTE_ENV_QWORDS);
-        nmlModelDirectSend(1, task->work, MENU_BG_WORK_QWORDS);
-        camera = xglStudioGetCamera2(task->work->camera_id);
+        x1_nmlModelDirectSend(2, TestEnv_2_0036AAA0, MENU_BG_PALETTE_ENV_QWORDS);
+        x1_nmlModelDirectSend(1, task->work, MENU_BG_WORK_QWORDS);
+        camera = x1_xglStudioGetCamera2(task->work->camera_id);
         (&camera->position.vector)->x = 0.0f;
         (&camera->position.vector)->y = 0.0f;
         (&camera->position.vector)->z = task->work->camera_position_z;
@@ -335,23 +335,23 @@ static int task_menubg(XglTaskPrefix *task_prefix) {
         (&camera->rotation.vector)->x = 0.0f;
         (&camera->rotation.vector)->y = 0.0f;
         (&camera->rotation.vector)->z = 0.0f;
-        xglCameraMove(camera);
+        x1_xglCameraMove(camera);
     }
 
-    nmlModelDirectSend(2, TestEnv_3_0036AB50, MENU_BG_ENTRY_ENV_QWORDS);
+    x1_nmlModelDirectSend(2, TestEnv_3_0036AB50, MENU_BG_ENTRY_ENV_QWORDS);
     task_menubg_sub(task_prefix, 1.0f);
     task_menubg_sub(task_prefix, -1.0f);
     if (task->work->tasks_finished == 0) {
         return (int)task->work;
     }
-    return xglTaskRemove(task_prefix);
+    return x1_xglTaskRemove(task_prefix);
 }
 
 /*
  * Starts the menu background: randomizes the palette colours in work and adds
  * the 16 row tasks to scheduler, each with its row index and a random vertical position.
  */
-void tyaMenuBgEntry(XglTaskScheduler *scheduler, MenuBgWork *work) {
+void x1_tyaMenuBgEntry(XglTaskScheduler *scheduler, MenuBgWork *work) {
     int color_index;
     int task_index;
     int (*task_callback)(XglTaskPrefix *task);
@@ -363,7 +363,7 @@ void tyaMenuBgEntry(XglTaskScheduler *scheduler, MenuBgWork *work) {
     work->color_packet = 0x0800000000008080ULL;
     work->trailing_word = 0;
     for (color_index = MENU_BG_COLOR_COUNT - 1; color_index >= 0; color_index--) {
-        u32 shade = xglSRand() & 0x30;
+        u32 shade = x1_xglSRand() & 0x30;
 
         *color_cursor = shade * 0x010101 + 0x80808080;
         color_cursor++;
@@ -372,18 +372,18 @@ void tyaMenuBgEntry(XglTaskScheduler *scheduler, MenuBgWork *work) {
     task_callback = task_menubg;
     for (task_index = 0; task_index < MENU_BG_TASK_COUNT; task_index++) {
         XglTaskPrefix *entry = 0;
-        MenuBgTask *task;
+        x1_MenuBgTask *task;
         u32 randomized_y;
 
         if (scheduler != 0) {
             entry = scheduler->active_tail;
         }
-        task = (MenuBgTask *)xglTaskEntryNext(scheduler, task_callback, entry);
+        task = (x1_MenuBgTask *)x1_xglTaskEntryNext(scheduler, task_callback, entry);
         if (task != 0) {
             task->index = task_index;
             task->state = 0;
             task->position_x = 0;
-            randomized_y = xglSRand() & 0x3f;
+            randomized_y = x1_xglSRand() & 0x3f;
             task->work = work;
             task->position_y = randomized_y;
         }

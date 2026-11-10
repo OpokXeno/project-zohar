@@ -64,51 +64,51 @@ typedef struct RgPicDebug {
 
 /* Gray level of the next rectangle drawn by _draw_nontex. */
 static int s_nColor_0;
-extern XglPadRecord PadData[2];
+extern XglPadRecord x1_PadData[2];
 
 /* Debug text strings, declared without a known array size. */
-extern const char picListDebugEditHelpText[];
-extern const char picListDebugPicNumberFormat[];
-extern const char picListDebugPicPositionFormat[];
-extern const char picListDebugSelectHelpText[];
-extern const char picListDebugTextureNameFormat[];
-extern const char picListDebugDeleteHelpText[];
-extern const char picListDebugSavePromptText[];
-extern const char picListDebugConfirmCancelHelpText[];
-extern const char picListDebugLoadPromptText[];
-extern const char picListDebugMoveImageHintText[];
-extern const char picListDebugOffsetFormat[];
+extern const char x1_picListDebugEditHelpText[];
+extern const char x1_picListDebugPicNumberFormat[];
+extern const char x1_picListDebugPicPositionFormat[];
+extern const char x1_picListDebugSelectHelpText[];
+extern const char x1_picListDebugTextureNameFormat[];
+extern const char x1_picListDebugDeleteHelpText[];
+extern const char x1_picListDebugSavePromptText[];
+extern const char x1_picListDebugConfirmCancelHelpText[];
+extern const char x1_picListDebugLoadPromptText[];
+extern const char x1_picListDebugMoveImageHintText[];
+extern const char x1_picListDebugOffsetFormat[];
 
-RgPic *CreateRgPic(RgBxx *bxx, const char *pszName);
-RgPic *CreateRgPicFromBinary(RgBxx *bxx, void *buffer);
-void RgPicWrite(RgPic *pic, int handle);
-void RgPicListWrite(RgPicList *pList, int handle);
+RgPic *x1_CreateRgPic(RgBxx *bxx, const char *pszName);
+RgPic *x1_CreateRgPicFromBinary(RgBxx *bxx, void *buffer);
+void x1_RgPicWrite(RgPic *pic, int handle);
+void x1_RgPicListWrite(RgPicList *pList, int handle);
 
-const char picListAssertPicNotNil[] = "pPic != NIL";
+const char x1_picListAssertPicNotNil[] = "pPic != NIL";
 
-const char picListSourcePath[] = "../rg_piclist.euc.c";
+const char x1_picListSourcePath[] = "../rg_piclist.euc.c";
 
-const char picListAssertBxxNotNil[] = "pBxx != NIL";
+const char x1_picListAssertBxxNotNil[] = "pBxx != NIL";
 
-const char picListAssertNameNotNil[] = "pszName != NIL";
+const char x1_picListAssertNameNotNil[] = "pszName != NIL";
 
-const char picListAssertPaintNotNil[] = "pPaint != NIL";
+const char x1_picListAssertPaintNotNil[] = "pPaint != NIL";
 
-const char picListAssertListNotNil[] = "pList != NIL";
+const char x1_picListAssertListNotNil[] = "pList != NIL";
 
-const char picListAssertNumBelowPicMax[] = "pList->m_uNum < PIC_MAX";
+const char x1_picListAssertNumBelowPicMax[] = "pList->m_uNum < PIC_MAX";
 
-const char picListAssertDebugNotNil[] = "pDebug != NIL";
+const char x1_picListAssertDebugNotNil[] = "pDebug != NIL";
 
 /* Draws the named archive texture with additive blending, if it exists. */
 static void _draw_add(XrgPaint2D *paintId, RgBxx *bxx, const char *picName, int x, int y) {
     RgBxxPic *texture;
 
-    texture = RgBxxGetPic(bxx, picName);
+    texture = x1_RgBxxGetPic(bxx, picName);
     if (texture != 0) {
-        XrgPaint2DAlpha(paintId, XRG_PAINT2D_BLEND_ADD);
-        XrgPaint2DUseTexture(paintId, texture);
-        XrgPaint2DDrawXYWH(paintId, XRG_PAINT2D_MODE_PIC_SIZE, x, y, 0, 0);
+        x1_XrgPaint2DAlpha(paintId, XRG_PAINT2D_BLEND_ADD);
+        x1_XrgPaint2DUseTexture(paintId, texture);
+        x1_XrgPaint2DDrawXYWH(paintId, XRG_PAINT2D_MODE_PIC_SIZE, x, y, 0, 0);
     }
 }
 
@@ -116,11 +116,11 @@ static void _draw_add(XrgPaint2D *paintId, RgBxx *bxx, const char *picName, int 
 static void _draw_linear(XrgPaint2D *paintId, RgBxx *bxx, const char *picName, int x, int y) {
     RgBxxPic *texture;
 
-    texture = RgBxxGetPic(bxx, picName);
+    texture = x1_RgBxxGetPic(bxx, picName);
     if (texture != 0) {
-        XrgPaint2DAlpha(paintId, XRG_PAINT2D_BLEND_LINEAR);
-        XrgPaint2DUseTexture(paintId, texture);
-        XrgPaint2DDrawXYWH(paintId, XRG_PAINT2D_MODE_PIC_SIZE, x, y, 0, 0);
+        x1_XrgPaint2DAlpha(paintId, XRG_PAINT2D_BLEND_LINEAR);
+        x1_XrgPaint2DUseTexture(paintId, texture);
+        x1_XrgPaint2DDrawXYWH(paintId, XRG_PAINT2D_MODE_PIC_SIZE, x, y, 0, 0);
     }
 }
 
@@ -139,16 +139,16 @@ static void _draw_nontex(XrgPaint2D *paintId, int x, int y, int width, int heigh
     s_nColor_0 = level + RG_PIC_NONTEX_COLOR_STEP;
     if (s_nColor_0 >= RG_PIC_NONTEX_COLOR_LIMIT)
         s_nColor_0 = 0;
-    XrgPaint2DColor(paintId, &color);
-    XrgPaint2DAlpha(paintId, XRG_PAINT2D_BLEND_ADD);
-    XrgPaint2DDrawXYWH(paintId, 0, x, y, width, height);
+    x1_XrgPaint2DColor(paintId, &color);
+    x1_XrgPaint2DAlpha(paintId, XRG_PAINT2D_BLEND_ADD);
+    x1_XrgPaint2DDrawXYWH(paintId, 0, x, y, width, height);
 }
 
-int RgPicGetWidth(RgPic *pic) {
+int x1_RgPicGetWidth(RgPic *pic) {
     int width;
 
     if (pic == 0)
-        assert_prog(picListAssertPicNotNil, picListSourcePath, 81);
+        x1_assert_prog(x1_picListAssertPicNotNil, x1_picListSourcePath, 81);
 
     width = 0;
     if (pic->tex != 0)
@@ -156,11 +156,11 @@ int RgPicGetWidth(RgPic *pic) {
     return width;
 }
 
-int RgPicGetHeight(RgPic *pic) {
+int x1_RgPicGetHeight(RgPic *pic) {
     int height;
 
     if (pic == 0)
-        assert_prog(picListAssertPicNotNil, picListSourcePath, 93);
+        x1_assert_prog(x1_picListAssertPicNotNil, x1_picListSourcePath, 93);
 
     height = 0;
     if (pic->tex != 0)
@@ -169,18 +169,18 @@ int RgPicGetHeight(RgPic *pic) {
 }
 
 /* Writes a picture record to the host handle when debug flag 3 is set. */
-void RgPicWrite(RgPic *pic, int handle) {
+void x1_RgPicWrite(RgPic *pic, int handle) {
     unsigned char buffer[0x400];
     RgDebugFlags *debugFlags;
-    unsigned char *cursor;
+    unsigned char *x1_cursor;
     unsigned char *src;
     int remaining;
 
-    debugFlags = InstanceOfRgDebugFlags();
+    debugFlags = x1_InstanceOfRgDebugFlags();
     if (debugFlags->flags[3] == 0)
         return;
     if (pic == 0)
-        assert_prog(picListAssertPicNotNil, picListSourcePath, 110);
+        x1_assert_prog(x1_picListAssertPicNotNil, x1_picListSourcePath, 110);
 
     /*
      * The picture record is copied through a plain byte pointer, so the
@@ -193,33 +193,33 @@ void RgPicWrite(RgPic *pic, int handle) {
     __builtin_memcpy(&buffer[40], src + 44, 4);
     __builtin_memcpy(&buffer[44], src + 48, 4);
     __builtin_memcpy(&buffer[48], src + 52, 4);
-    cursor = &buffer[52];
+    x1_cursor = &buffer[52];
     remaining = 203;
     do {
-        *cursor = 0;
-        cursor++;
+        *x1_cursor = 0;
+        x1_cursor++;
     } while (remaining-- > 0);
-    XrgHostWrite(handle, buffer, RG_PIC_BINARY_SIZE);
+    x1_XrgHostWrite(handle, buffer, RG_PIC_BINARY_SIZE);
 }
 
-int RgPicBinarySize(void) {
+int x1_RgPicBinarySize(void) {
     return RG_PIC_BINARY_SIZE;
 }
 
-const char picListAssertBufferNotNil[] = "pBuf != NIL";
+const char x1_picListAssertBufferNotNil[] = "pBuf != NIL";
 
 /* Creates a picture from a serialized record, or returns 0 when its texture is missing. */
-RgPic *CreateRgPicFromBinary(RgBxx *bxx, void *buffer) {
+RgPic *x1_CreateRgPicFromBinary(RgBxx *bxx, void *buffer) {
     unsigned char *src;
     RgPic *pic;
     RgBxxPic *tex;
 
     src = buffer;
-    pic = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgPic), picListSourcePath, 136);
+    pic = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), sizeof(RgPic), x1_picListSourcePath, 136);
     if (bxx == 0)
-        assert_prog(picListAssertBxxNotNil, picListSourcePath, 139);
+        x1_assert_prog(x1_picListAssertBxxNotNil, x1_picListSourcePath, 139);
     if (buffer == 0)
-        assert_prog(picListAssertBufferNotNil, picListSourcePath, 140);
+        x1_assert_prog(x1_picListAssertBufferNotNil, x1_picListSourcePath, 140);
     __builtin_memcpy(pic->name, src, 32);
     src += 32;
     __builtin_memcpy(&pic->x, src, 4);
@@ -231,7 +231,7 @@ RgPic *CreateRgPicFromBinary(RgBxx *bxx, void *buffer) {
     __builtin_memcpy(&pic->dark, src, 4);
     src += 4;
     __builtin_memcpy(&pic->notDraw, src, 4);
-    tex = RgBxxGetPic(bxx, pic->name);
+    tex = x1_RgBxxGetPic(bxx, pic->name);
     pic->tex = tex;
     pic->ofsY = 0;
     pic->ofsX = 0;
@@ -240,41 +240,41 @@ RgPic *CreateRgPicFromBinary(RgBxx *bxx, void *buffer) {
     pic->color.r = RG_PIC_DEFAULT_RGB;
     pic->color.a = RG_PIC_DEFAULT_ALPHA;
     if (tex == 0) {
-        RgHeapFree(InstanceOfRgHeap(), pic, picListSourcePath, 153);
+        x1_RgHeapFree(x1_InstanceOfRgHeap(), pic, x1_picListSourcePath, 153);
         pic = 0;
     }
     return pic;
 }
 
 /* Reads one serialized picture from the host handle, or returns 0 when debug flag 3 is clear. */
-RgPic *RgPicRead(int handle, RgBxx *bxx) {
+RgPic *x1_RgPicRead(int handle, RgBxx *bxx) {
     unsigned char buffer[0x400];
     RgDebugFlags *debugFlags;
 
-    debugFlags = InstanceOfRgDebugFlags();
+    debugFlags = x1_InstanceOfRgDebugFlags();
     if (debugFlags->flags[3] == 0)
         return 0;
     if (bxx == 0)
-        assert_prog(picListAssertBxxNotNil, picListSourcePath, 165);
-    XrgHostRead(handle, buffer, RgPicBinarySize());
-    return CreateRgPicFromBinary(bxx, buffer);
+        x1_assert_prog(x1_picListAssertBxxNotNil, x1_picListSourcePath, 165);
+    x1_XrgHostRead(handle, buffer, x1_RgPicBinarySize());
+    return x1_CreateRgPicFromBinary(bxx, buffer);
 }
 
-const char picListAssertPicDataNotNil[] = "pPic->m_pPic != NIL";
+const char x1_picListAssertPicDataNotNil[] = "pPic->m_pPic != NIL";
 
 /* Creates a picture that draws the named archive texture with default placement and color. */
-RgPic *CreateRgPic(RgBxx *bxx, const char *pszName) {
+RgPic *x1_CreateRgPic(RgBxx *bxx, const char *pszName) {
     RgPic *pic;
 
-    pic = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgPic), picListSourcePath, 177);
+    pic = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), sizeof(RgPic), x1_picListSourcePath, 177);
     if (bxx == 0)
-        assert_prog(picListAssertBxxNotNil, picListSourcePath, 178);
+        x1_assert_prog(x1_picListAssertBxxNotNil, x1_picListSourcePath, 178);
     if (pszName == 0)
-        assert_prog(picListAssertNameNotNil, picListSourcePath, 179);
+        x1_assert_prog(x1_picListAssertNameNotNil, x1_picListSourcePath, 179);
 
-    pic->tex = RgBxxGetPic(bxx, pszName);
+    pic->tex = x1_RgBxxGetPic(bxx, pszName);
     if (pic->tex == 0)
-        assert_prog(picListAssertPicDataNotNil, picListSourcePath, 181);
+        x1_assert_prog(x1_picListAssertPicDataNotNil, x1_picListSourcePath, 181);
     pic->alpha = RG_PIC_ALPHA_LINEAR;
     pic->color.a = RG_PIC_DEFAULT_ALPHA;
     pic->x = 0;
@@ -290,74 +290,74 @@ RgPic *CreateRgPic(RgBxx *bxx, const char *pszName) {
     return pic;
 }
 
-void DisposeRgPic(RgPic *pic) {
+void x1_DisposeRgPic(RgPic *pic) {
     if (pic == 0)
-        assert_prog(picListAssertPicNotNil, picListSourcePath, 197);
-    RgHeapFree(InstanceOfRgHeap(), pic, picListSourcePath, 198);
+        x1_assert_prog(x1_picListAssertPicNotNil, x1_picListSourcePath, 197);
+    x1_RgHeapFree(x1_InstanceOfRgHeap(), pic, x1_picListSourcePath, 198);
 }
 
-char *RgPicGetName(RgPic *pic) {
+char *x1_RgPicGetName(RgPic *pic) {
     if (pic == 0)
-        assert_prog(picListAssertPicNotNil, picListSourcePath, 204);
+        x1_assert_prog(x1_picListAssertPicNotNil, x1_picListSourcePath, 204);
     return pic->name;
 }
 
-int RgPicGetAlpha(RgPic *pic) {
+int x1_RgPicGetAlpha(RgPic *pic) {
     if (pic == 0)
-        assert_prog(picListAssertPicNotNil, picListSourcePath, 211);
+        x1_assert_prog(x1_picListAssertPicNotNil, x1_picListSourcePath, 211);
     return pic->alpha;
 }
 
-void RgPicSetAlpha(RgPic *pic, int alpha) {
+void x1_RgPicSetAlpha(RgPic *pic, int alpha) {
     if (pic == 0)
-        assert_prog(picListAssertPicNotNil, picListSourcePath, 218);
+        x1_assert_prog(x1_picListAssertPicNotNil, x1_picListSourcePath, 218);
     pic->alpha = alpha;
 }
 
-int RgPicGetX(RgPic *pic) {
+int x1_RgPicGetX(RgPic *pic) {
     if (pic == 0)
-        assert_prog(picListAssertPicNotNil, picListSourcePath, 225);
+        x1_assert_prog(x1_picListAssertPicNotNil, x1_picListSourcePath, 225);
     return pic->x;
 }
 
-int RgPicGetY(RgPic *pic) {
+int x1_RgPicGetY(RgPic *pic) {
     if (pic == 0)
-        assert_prog(picListAssertPicNotNil, picListSourcePath, 230);
+        x1_assert_prog(x1_picListAssertPicNotNil, x1_picListSourcePath, 230);
     return pic->y;
 }
 
-void RgPicSetOfsXY(RgPic *pic, int ofsX, int ofsY) {
+void x1_RgPicSetOfsXY(RgPic *pic, int ofsX, int ofsY) {
     if (pic == 0)
-        assert_prog(picListAssertPicNotNil, picListSourcePath, 237);
+        x1_assert_prog(x1_picListAssertPicNotNil, x1_picListSourcePath, 237);
     pic->ofsX = ofsX;
     pic->ofsY = ofsY;
 }
 
-void RgPicSetColor(RgPic *pic, const RgPicColor *color) {
+void x1_RgPicSetColor(RgPic *pic, const RgPicColor *color) {
     if (pic == 0)
-        assert_prog(picListAssertPicNotNil, picListSourcePath, 245);
+        x1_assert_prog(x1_picListAssertPicNotNil, x1_picListSourcePath, 245);
     pic->color.r = color->r;
     pic->color.g = color->g;
     pic->color.b = color->b;
     pic->color.a = color->a;
 }
 
-RgBxxPic *RgPicGetTex(RgPic *pic) {
+RgBxxPic *x1_RgPicGetTex(RgPic *pic) {
     if (pic == 0)
-        assert_prog(picListAssertPicNotNil, picListSourcePath, 255);
+        x1_assert_prog(x1_picListAssertPicNotNil, x1_picListSourcePath, 255);
     return pic->tex;
 }
 
-void RgPicSetPos(RgPic *pic, int x, int y) {
+void x1_RgPicSetPos(RgPic *pic, int x, int y) {
     if (pic == 0)
-        assert_prog(picListAssertPicNotNil, picListSourcePath, 262);
+        x1_assert_prog(x1_picListAssertPicNotNil, x1_picListSourcePath, 262);
     pic->x = x;
     pic->y = y;
 }
 
-void RgPicMove(RgPic *pic, int dx, int dy) {
+void x1_RgPicMove(RgPic *pic, int dx, int dy) {
     if (pic == 0)
-        assert_prog(picListAssertPicNotNil, picListSourcePath, 270);
+        x1_assert_prog(x1_picListAssertPicNotNil, x1_picListSourcePath, 270);
     pic->x += dx;
     pic->y += dy;
 }
@@ -367,53 +367,53 @@ void RgPicMove(RgPic *pic, int dx, int dy) {
  * blending. Any other value keeps the paint object's current blend mode.
  * A dark picture halves each color component before XrgPaint2DColor.
  */
-void RgPicDraw(RgPic *pic, XrgPaint2D *paint) {
+void x1_RgPicDraw(RgPic *pic, XrgPaint2D *paint) {
     RgPicColor darkColor;
 
     if (pic == 0)
-        assert_prog(picListAssertPicNotNil, picListSourcePath, 280);
+        x1_assert_prog(x1_picListAssertPicNotNil, x1_picListSourcePath, 280);
     if (paint == 0)
-        assert_prog(picListAssertPaintNotNil, picListSourcePath, 281);
+        x1_assert_prog(x1_picListAssertPaintNotNil, x1_picListSourcePath, 281);
 
     if (pic->notDraw == 0) {
         switch ((unsigned int)pic->alpha) {
-        case RG_PIC_ALPHA_ADD: XrgPaint2DAlpha(paint, XRG_PAINT2D_BLEND_ADD); break;
-        case RG_PIC_ALPHA_ALPHA: XrgPaint2DAlpha(paint, XRG_PAINT2D_BLEND_ALPHA); break;
-        case RG_PIC_ALPHA_LINEAR: XrgPaint2DAlpha(paint, XRG_PAINT2D_BLEND_LINEAR); break;
+        case RG_PIC_ALPHA_ADD: x1_XrgPaint2DAlpha(paint, XRG_PAINT2D_BLEND_ADD); break;
+        case RG_PIC_ALPHA_ALPHA: x1_XrgPaint2DAlpha(paint, XRG_PAINT2D_BLEND_ALPHA); break;
+        case RG_PIC_ALPHA_LINEAR: x1_XrgPaint2DAlpha(paint, XRG_PAINT2D_BLEND_LINEAR); break;
         }
-        XrgPaint2DUseTexture(paint, pic->tex);
+        x1_XrgPaint2DUseTexture(paint, pic->tex);
         if (pic->dark != 0) {
             darkColor.r = pic->color.r / 2;
             darkColor.g = pic->color.g / 2;
             darkColor.b = pic->color.b / 2;
             darkColor.a = pic->color.a / 2;
-            XrgPaint2DColor(paint, &darkColor);
+            x1_XrgPaint2DColor(paint, &darkColor);
         } else {
-            XrgPaint2DColor(paint, &pic->color);
+            x1_XrgPaint2DColor(paint, &pic->color);
         }
-        XrgPaint2DDrawXYWH(paint, XRG_PAINT2D_MODE_PIC_SIZE, pic->x + pic->ofsX, pic->y + pic->ofsY, 0, 0);
+        x1_XrgPaint2DDrawXYWH(paint, XRG_PAINT2D_MODE_PIC_SIZE, pic->x + pic->ofsX, pic->y + pic->ofsY, 0, 0);
     }
 }
 
-void RgPicSetDark(RgPic *pic, int dark) {
+void x1_RgPicSetDark(RgPic *pic, int dark) {
     if (pic == 0)
-        assert_prog(picListAssertPicNotNil, picListSourcePath, 318);
+        x1_assert_prog(x1_picListAssertPicNotNil, x1_picListSourcePath, 318);
     pic->dark = dark;
 }
 
-void RgPicNotDraw(RgPic *pic, int notDraw) {
+void x1_RgPicNotDraw(RgPic *pic, int notDraw) {
     if (pic == 0)
-        assert_prog(picListAssertPicNotNil, picListSourcePath, 326);
+        x1_assert_prog(x1_picListAssertPicNotNil, x1_picListSourcePath, 326);
     pic->notDraw = notDraw;
 }
 
 /* Creates an empty picture list for the archive, with drawing enabled. */
-RgPicList *CreateRgPicList(RgBxx *pBxx) {
+RgPicList *x1_CreateRgPicList(RgBxx *pBxx) {
     RgPicList *pList;
 
-    pList = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgPicList), picListSourcePath, 347);
+    pList = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), sizeof(RgPicList), x1_picListSourcePath, 347);
     if (pBxx == 0)
-        assert_prog(picListAssertBxxNotNil, picListSourcePath, 348);
+        x1_assert_prog(x1_picListAssertBxxNotNil, x1_picListSourcePath, 348);
     pList->bxx = pBxx;
     pList->m_uNum = 0;
     pList->ofsX = 0;
@@ -423,50 +423,50 @@ RgPicList *CreateRgPicList(RgBxx *pBxx) {
 }
 
 /* Frees every picture in the list, then the list itself. */
-void DisposeRgPicList(RgPicList *pList) {
+void x1_DisposeRgPicList(RgPicList *pList) {
     unsigned int i;
 
     if (pList == 0)
-        assert_prog(picListAssertListNotNil, picListSourcePath, 362);
+        x1_assert_prog(x1_picListAssertListNotNil, x1_picListSourcePath, 362);
     for (i = 0; i < pList->m_uNum; i++)
-        DisposeRgPic(pList->pics[i]);
-    RgHeapFree(InstanceOfRgHeap(), pList, picListSourcePath, 365);
+        x1_DisposeRgPic(pList->pics[i]);
+    x1_RgHeapFree(x1_InstanceOfRgHeap(), pList, x1_picListSourcePath, 365);
 }
 
 /* Adds a picture for the named texture at the end of the list and returns it. */
-RgPic *RgPicListAddPic(RgPicList *pList, const char *pszName) {
+RgPic *x1_RgPicListAddPic(RgPicList *pList, const char *pszName) {
     RgPic *pic;
 
     if (pList == 0)
-        assert_prog(picListAssertListNotNil, picListSourcePath, 373);
+        x1_assert_prog(x1_picListAssertListNotNil, x1_picListSourcePath, 373);
     if (pszName == 0)
-        assert_prog(picListAssertNameNotNil, picListSourcePath, 374);
+        x1_assert_prog(x1_picListAssertNameNotNil, x1_picListSourcePath, 374);
     if (pList->m_uNum >= PIC_MAX)
-        assert_prog(picListAssertNumBelowPicMax, picListSourcePath, 375);
+        x1_assert_prog(x1_picListAssertNumBelowPicMax, x1_picListSourcePath, 375);
 
-    pic = CreateRgPic(pList->bxx, pszName);
+    pic = x1_CreateRgPic(pList->bxx, pszName);
     pList->pics[pList->m_uNum++] = pic;
     return pic;
 }
 
 /* Removes the picture at index, if any, and shifts the later pictures down. */
-void RgPicListDelPic(RgPicList *pList, int index) {
+void x1_RgPicListDelPic(RgPicList *pList, int index) {
     unsigned int i;
 
     if (pList == 0)
-        assert_prog(picListAssertListNotNil, picListSourcePath, 385);
+        x1_assert_prog(x1_picListAssertListNotNil, x1_picListSourcePath, 385);
 
     if (index >= 0 && index < pList->m_uNum) {
-        DisposeRgPic(pList->pics[index]);
+        x1_DisposeRgPic(pList->pics[index]);
         for (i = (unsigned int)index; i < pList->m_uNum - 1; i++)
             pList->pics[i] = pList->pics[i + 1];
         pList->m_uNum--;
     }
 }
 
-RgPic *RgPicListGetPic(RgPicList *pList, int index) {
+RgPic *x1_RgPicListGetPic(RgPicList *pList, int index) {
     if (pList == 0)
-        assert_prog(picListAssertListNotNil, picListSourcePath, 399);
+        x1_assert_prog(x1_picListAssertListNotNil, x1_picListSourcePath, 399);
 
     if (index >= 0 && index < pList->m_uNum) {
         return pList->pics[index];
@@ -474,29 +474,29 @@ RgPic *RgPicListGetPic(RgPicList *pList, int index) {
     return 0;
 }
 
-unsigned int RgPicListGetSize(RgPicList *pList) {
+unsigned int x1_RgPicListGetSize(RgPicList *pList) {
     if (pList == 0)
-        assert_prog(picListAssertListNotNil, picListSourcePath, 410);
+        x1_assert_prog(x1_picListAssertListNotNil, x1_picListSourcePath, 410);
     return pList->m_uNum;
 }
 
 /* Draws every picture in the list, offset by the list offset, when drawing is enabled. */
-void RgPicListDraw(RgPicList *pList, XrgPaint2D *paint) {
+void x1_RgPicListDraw(RgPicList *pList, XrgPaint2D *paint) {
     unsigned int i;
 
     if (pList == 0)
-        assert_prog(picListAssertListNotNil, picListSourcePath, 419);
+        x1_assert_prog(x1_picListAssertListNotNil, x1_picListSourcePath, 419);
 
     if (pList->drawEnable != 0) {
-        XrgPaint2DOffset2DDot(paint, pList->ofsX, pList->ofsY);
+        x1_XrgPaint2DOffset2DDot(paint, pList->ofsX, pList->ofsY);
         for (i = 0; i < pList->m_uNum; i++)
-            RgPicDraw(pList->pics[i], paint);
+            x1_RgPicDraw(pList->pics[i], paint);
     }
 }
 
-void RgPicListSetDrawEnable(RgPicList *pList, int enable) {
+void x1_RgPicListSetDrawEnable(RgPicList *pList, int enable) {
     if (pList == 0)
-        assert_prog(picListAssertListNotNil, picListSourcePath, 431);
+        x1_assert_prog(x1_picListAssertListNotNil, x1_picListSourcePath, 431);
     pList->drawEnable = enable;
 }
 
@@ -505,22 +505,22 @@ static int _BinarySizePicList(void) {
 }
 
 /* Writes the list header, then each picture record, when debug flag 3 is set. */
-void RgPicListWrite(RgPicList *pList, int handle) {
+void x1_RgPicListWrite(RgPicList *pList, int handle) {
     unsigned char buffer[0x400];
     RgDebugFlags *debugFlags;
     unsigned char *dst;
-    unsigned char *cursor;
+    unsigned char *x1_cursor;
     int reserved;
     int size;
     int remaining;
     unsigned int i;
 
-    debugFlags = InstanceOfRgDebugFlags();
+    debugFlags = x1_InstanceOfRgDebugFlags();
     if (debugFlags->flags[3] == 0)
         return;
     reserved = 0;
     if (pList == 0)
-        assert_prog(picListAssertListNotNil, picListSourcePath, 452);
+        x1_assert_prog(x1_picListAssertListNotNil, x1_picListSourcePath, 452);
 
     dst = buffer;
     __builtin_memcpy(dst, &pList->m_uNum, 4);
@@ -528,24 +528,24 @@ void RgPicListWrite(RgPicList *pList, int handle) {
     __builtin_memcpy(dst + 8, &pList->ofsY, 4);
     __builtin_memcpy(dst + 12, &reserved, 4);
 
-    cursor = &buffer[16];
+    x1_cursor = &buffer[16];
     size = _BinarySizePicList();
     remaining = size - 17;
     if (size - 16 > 0) {
         do {
-            *cursor = 0;
-            cursor++;
+            *x1_cursor = 0;
+            x1_cursor++;
         } while (remaining-- > 0);
     }
-    XrgHostWrite(handle, buffer, _BinarySizePicList());
+    x1_XrgHostWrite(handle, buffer, _BinarySizePicList());
     for (i = 0; i < pList->m_uNum; i++)
-        RgPicWrite(pList->pics[i], handle);
+        x1_RgPicWrite(pList->pics[i], handle);
 }
 
 /* Creates a picture list from a serialized list, skipping pictures whose textures are missing. */
-RgPicList *CreateRgPicListFromBinary(RgBxx *bxx, void *buffer) {
+RgPicList *x1_CreateRgPicListFromBinary(RgBxx *bxx, void *buffer) {
     RgPicList *pList;
-    unsigned char *cursor;
+    unsigned char *x1_cursor;
     unsigned int num;
     int reserved;
     int size;
@@ -553,36 +553,36 @@ RgPicList *CreateRgPicListFromBinary(RgBxx *bxx, void *buffer) {
     unsigned int i;
     RgPic *pic;
 
-    pList = CreateRgPicList(bxx);
-    cursor = buffer;
-    __builtin_memcpy(&num, cursor, 4);
-    cursor += 4;
-    __builtin_memcpy(&pList->ofsX, cursor, 4);
-    cursor += 4;
-    __builtin_memcpy(&pList->ofsY, cursor, 4);
-    cursor += 4;
-    __builtin_memcpy(&reserved, cursor, 4);
-    cursor += 4;
+    pList = x1_CreateRgPicList(bxx);
+    x1_cursor = buffer;
+    __builtin_memcpy(&num, x1_cursor, 4);
+    x1_cursor += 4;
+    __builtin_memcpy(&pList->ofsX, x1_cursor, 4);
+    x1_cursor += 4;
+    __builtin_memcpy(&pList->ofsY, x1_cursor, 4);
+    x1_cursor += 4;
+    __builtin_memcpy(&reserved, x1_cursor, 4);
+    x1_cursor += 4;
 
     size = _BinarySizePicList();
     remaining = size - 17;
     if (size - 16 > 0) {
         do {
-            cursor++;
+            x1_cursor++;
         } while (remaining-- > 0);
     }
     for (i = 0; i < num; i++) {
-        pic = CreateRgPicFromBinary(bxx, cursor);
+        pic = x1_CreateRgPicFromBinary(bxx, x1_cursor);
         if (pic != 0) {
             pList->pics[pList->m_uNum++] = pic;
         }
-        cursor += RgPicBinarySize();
+        x1_cursor += x1_RgPicBinarySize();
     }
     return pList;
 }
 
 /* Reads a picture list from the host handle, or returns 0 when debug flag 3 is clear. */
-RgPicList *RgPicListRead(int handle, RgBxx *bxx) {
+RgPicList *x1_RgPicListRead(int handle, RgBxx *bxx) {
     unsigned char buffer[0x400];
     unsigned int num;
     int reserved;
@@ -591,9 +591,9 @@ RgPicList *RgPicListRead(int handle, RgBxx *bxx) {
     unsigned int i;
     unsigned char *src;
 
-    if (InstanceOfRgDebugFlags()->flags[3] != 0) {
-        pList = CreateRgPicList(bxx);
-        XrgHostRead(handle, buffer, _BinarySizePicList());
+    if (x1_InstanceOfRgDebugFlags()->flags[3] != 0) {
+        pList = x1_CreateRgPicList(bxx);
+        x1_XrgHostRead(handle, buffer, _BinarySizePicList());
         /*
          * The serialized header is four words: picture count, ofsX, ofsY
          * and a reserved word that is copied but never read. They are
@@ -606,7 +606,7 @@ RgPicList *RgPicListRead(int handle, RgBxx *bxx) {
         __builtin_memcpy(&pList->ofsY, src + 8, 4);
         __builtin_memcpy(&reserved, src + 12, 4);
         for (i = 0; i < num; i++) {
-            pic = RgPicRead(handle, bxx);
+            pic = x1_RgPicRead(handle, bxx);
             if (pic != 0) {
                 pList->pics[pList->m_uNum++] = pic;
             }
@@ -616,53 +616,53 @@ RgPicList *RgPicListRead(int handle, RgBxx *bxx) {
     return 0;
 }
 
-int RgPicListGetOfsX(RgPicList *pList) {
+int x1_RgPicListGetOfsX(RgPicList *pList) {
     if (pList == 0)
-        assert_prog(picListAssertListNotNil, picListSourcePath, 528);
+        x1_assert_prog(x1_picListAssertListNotNil, x1_picListSourcePath, 528);
     return pList->ofsX;
 }
 
-int RgPicListGetOfsY(RgPicList *pList) {
+int x1_RgPicListGetOfsY(RgPicList *pList) {
     if (pList == 0)
-        assert_prog(picListAssertListNotNil, picListSourcePath, 534);
+        x1_assert_prog(x1_picListAssertListNotNil, x1_picListSourcePath, 534);
     return pList->ofsY;
 }
 
-void RgPicListSetOffset(RgPicList *pList, int ofsX, int ofsY) {
+void x1_RgPicListSetOffset(RgPicList *pList, int ofsX, int ofsY) {
     if (pList == 0)
-        assert_prog(picListAssertListNotNil, picListSourcePath, 541);
+        x1_assert_prog(x1_picListAssertListNotNil, x1_picListSourcePath, 541);
     pList->ofsX = ofsX;
     pList->ofsY = ofsY;
 }
 
-void RgPicListMoveAllPic(RgPicList *pList, int dx, int dy) {
+void x1_RgPicListMoveAllPic(RgPicList *pList, int dx, int dy) {
     unsigned int i;
 
     if (pList == 0)
-        assert_prog(picListAssertListNotNil, picListSourcePath, 550);
+        x1_assert_prog(x1_picListAssertListNotNil, x1_picListSourcePath, 550);
     for (i = 0; i < pList->m_uNum; i++)
-        RgPicMove(pList->pics[i], dx, dy);
+        x1_RgPicMove(pList->pics[i], dx, dy);
 }
 
-RgPicDebug *CreateRgPicDebug(RgBxx *pBxx) {
+RgPicDebug *x1_CreateRgPicDebug(RgBxx *pBxx) {
     RgPicDebug *pDebug;
 
     if (pBxx == 0)
-        assert_prog(picListAssertBxxNotNil, picListSourcePath, 582);
-    pDebug = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgPicDebug), picListSourcePath, 583);
+        x1_assert_prog(x1_picListAssertBxxNotNil, x1_picListSourcePath, 582);
+    pDebug = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), sizeof(RgPicDebug), x1_picListSourcePath, 583);
     pDebug->bxx = pBxx;
-    pDebug->list = CreateRgPicList(pBxx);
+    pDebug->list = x1_CreateRgPicList(pBxx);
     pDebug->mode = RG_PIC_DEBUG_EDIT;
     pDebug->index = -1;
     pDebug->picId = 0;
     return pDebug;
 }
 
-void DisposeRgPicDebug(RgPicDebug *pDebug) {
+void x1_DisposeRgPicDebug(RgPicDebug *pDebug) {
     if (pDebug == 0)
-        assert_prog(picListAssertDebugNotNil, picListSourcePath, 596);
-    DisposeRgPicList(pDebug->list);
-    RgHeapFree(InstanceOfRgHeap(), pDebug, picListSourcePath, 598);
+        x1_assert_prog(x1_picListAssertDebugNotNil, x1_picListSourcePath, 596);
+    x1_DisposeRgPicList(pDebug->list);
+    x1_RgHeapFree(x1_InstanceOfRgHeap(), pDebug, x1_picListSourcePath, 598);
 }
 
 /*
@@ -670,12 +670,12 @@ void DisposeRgPicDebug(RgPicDebug *pDebug) {
  * coarse and both coordinates snap to the grid. The held buttons are read at
  * PadData+0x28 (lhu).
  */
-void RgPicDebugEditPosition(int *x, int *y) {
+void x1_RgPicDebugEditPosition(int *x, int *y) {
     u16 buttons;
     int step;
     int coarse;
 
-    buttons = PadData[0].buttons;
+    buttons = x1_PadData[0].buttons;
     coarse = 0;
     step = 1;
     if (buttons & PAD_L1) {
@@ -700,14 +700,14 @@ void RgPicDebugEditPosition(int *x, int *y) {
     }
 }
 
-const char picListHostPlacementFileName[] = "host0:place2d.bin";
+const char x1_picListHostPlacementFileName[] = "host0:place2d.bin";
 
-const char picListAssertDebugListNotNil[] = "pDebug->m_pList != NIL";
+const char x1_picListAssertDebugListNotNil[] = "pDebug->m_pList != NIL";
 
-const char picListUnknownDebugEditModeFormat[] = "unknown debug edit mode %d";
+const char x1_picListUnknownDebugEditModeFormat[] = "unknown debug edit mode %d";
 
 /* Handles the debug editor's pad input for the current mode and updates the list. */
-void RgPicDebugControl(RgPicDebug *pDebug) {
+void x1_RgPicDebugControl(RgPicDebug *pDebug) {
     RgPic *pic;
     RgPic *oldPic;
     RgPic *newPic;
@@ -734,33 +734,33 @@ void RgPicDebugControl(RgPicDebug *pDebug) {
     int picId;
     int handle;
 
-    buttons = PadData[0].buttons;
-    repeat = PadData[0].repeated;
-    stickY = PadData[0].position[1] + PadData[0].position[3];
-    stickX = PadData[0].position[0] + PadData[0].position[2];
+    buttons = x1_PadData[0].buttons;
+    repeat = x1_PadData[0].repeated;
+    stickY = x1_PadData[0].position[1] + x1_PadData[0].position[3];
+    stickX = x1_PadData[0].position[0] + x1_PadData[0].position[2];
 
     if (pDebug == 0)
-        assert_prog(picListAssertDebugNotNil, picListSourcePath, 636);
+        x1_assert_prog(x1_picListAssertDebugNotNil, x1_picListSourcePath, 636);
 
     mode = pDebug->mode;
     if (mode == RG_PIC_DEBUG_EDIT) {
         /* Moves the selected picture, then cycles the selection through the list. */
-        pic = RgPicListGetPic(pDebug->list, pDebug->index);
+        pic = x1_RgPicListGetPic(pDebug->list, pDebug->index);
         if (pic != 0) {
-            x = RgPicGetX(pic);
-            y = RgPicGetY(pic);
-            RgPicDebugEditPosition(&x, &y);
+            x = x1_RgPicGetX(pic);
+            y = x1_RgPicGetY(pic);
+            x1_RgPicDebugEditPosition(&x, &y);
             if (repeat & PAD_R1) {
-                alpha = RgPicGetAlpha(pic) + 1;
-                RgPicSetAlpha(pic, alpha < RG_PIC_ALPHA_COUNT ? alpha : 0);
+                alpha = x1_RgPicGetAlpha(pic) + 1;
+                x1_RgPicSetAlpha(pic, alpha < RG_PIC_ALPHA_COUNT ? alpha : 0);
             }
-            RgPicSetPos(pic, x, y);
+            x1_RgPicSetPos(pic, x, y);
         }
         if (repeat & PAD_TRIANGLE)
             pDebug->index--;
         if (repeat & PAD_SQUARE)
             pDebug->index++;
-        last = RgPicListGetSize(pDebug->list) - 1;
+        last = x1_RgPicListGetSize(pDebug->list) - 1;
         index = pDebug->index;
         if (index < 0)
             selected = 0;
@@ -781,7 +781,7 @@ void RgPicDebugControl(RgPicDebug *pDebug) {
             pDebug->mode = RG_PIC_DEBUG_OFFSET;
     } else if (mode == RG_PIC_DEBUG_BROWSE) {
         /* Steps through the archive textures; CIRCLE adds the one shown. */
-        texNum = RgBxxGetTexNum(pDebug->bxx);
+        texNum = x1_RgBxxGetTexNum(pDebug->bxx);
         if (texNum == 0)
             pDebug->mode = RG_PIC_DEBUG_EDIT;
         if (repeat & PAD_TRIANGLE)
@@ -798,35 +798,35 @@ void RgPicDebugControl(RgPicDebug *pDebug) {
             picId = picIndex;
         pDebug->picId = picId;
         if (repeat & PAD_CIRCLE) {
-            pBxxPic = RgBxxGetPicID(pDebug->bxx, picId);
+            pBxxPic = x1_RgBxxGetPicID(pDebug->bxx, picId);
             if (pBxxPic != 0) {
-                oldPic = RgPicListGetPic(pDebug->list, pDebug->index);
-                newPic = RgPicListAddPic(pDebug->list, pBxxPic->name);
+                oldPic = x1_RgPicListGetPic(pDebug->list, pDebug->index);
+                newPic = x1_RgPicListAddPic(pDebug->list, pBxxPic->name);
                 if (newPic != 0) {
                     if (oldPic == 0) {
-                        RgPicSetPos(newPic, RG_PIC_DEBUG_START_X, RG_PIC_DEBUG_START_Y);
+                        x1_RgPicSetPos(newPic, RG_PIC_DEBUG_START_X, RG_PIC_DEBUG_START_Y);
                     } else {
-                        offX = 128 - RgPicGetX(oldPic);
-                        offY = 128 - RgPicGetY(oldPic);
+                        offX = 128 - x1_RgPicGetX(oldPic);
+                        offY = 128 - x1_RgPicGetY(oldPic);
                         if (stickX < -RG_PIC_DEBUG_STICK_THRESHOLD) {
-                            offX = -RgPicGetWidth(newPic);
+                            offX = -x1_RgPicGetWidth(newPic);
                             offY = 0;
                         } else if (stickX >= RG_PIC_DEBUG_STICK_THRESHOLD + 1) {
-                            offX = RgPicGetWidth(oldPic);
+                            offX = x1_RgPicGetWidth(oldPic);
                             offY = 0;
                         } else if (stickY < -RG_PIC_DEBUG_STICK_THRESHOLD) {
                             offX = 0;
-                            offY = -RgPicGetHeight(newPic);
+                            offY = -x1_RgPicGetHeight(newPic);
                         } else if (stickY >= RG_PIC_DEBUG_STICK_THRESHOLD + 1) {
                             offX = 0;
-                            offY = RgPicGetHeight(oldPic);
+                            offY = x1_RgPicGetHeight(oldPic);
                         }
-                        RgPicSetPos(newPic, RgPicGetX(oldPic) + offX, RgPicGetY(oldPic) + offY);
+                        x1_RgPicSetPos(newPic, x1_RgPicGetX(oldPic) + offX, x1_RgPicGetY(oldPic) + offY);
                     }
                 }
             }
             pDebug->mode = RG_PIC_DEBUG_EDIT;
-            pDebug->index = RgPicListGetSize(pDebug->list) - 1;
+            pDebug->index = x1_RgPicListGetSize(pDebug->list) - 1;
         }
         if (repeat & PAD_CROSS)
             pDebug->mode = RG_PIC_DEBUG_EDIT;
@@ -834,9 +834,9 @@ void RgPicDebugControl(RgPicDebug *pDebug) {
         if (repeat & PAD_CIRCLE) {
             int newIndex;
 
-            RgPicListDelPic(pDebug->list, pDebug->index);
-            if (RgPicListGetSize(pDebug->list)) {
-                last = RgPicListGetSize(pDebug->list) - 1;
+            x1_RgPicListDelPic(pDebug->list, pDebug->index);
+            if (x1_RgPicListGetSize(pDebug->list)) {
+                last = x1_RgPicListGetSize(pDebug->list) - 1;
                 index = pDebug->index;
                 if (0 > index)
                     newIndex = 0;
@@ -854,11 +854,11 @@ void RgPicDebugControl(RgPicDebug *pDebug) {
             pDebug->mode = RG_PIC_DEBUG_EDIT;
     } else if (mode == RG_PIC_DEBUG_SAVE) {
         if (repeat & PAD_CIRCLE) {
-            if (InstanceOfRgDebugFlags()->flags[3] != 0) {
-                handle = XrgHostCreateOpen(picListHostPlacementFileName);
+            if (x1_InstanceOfRgDebugFlags()->flags[3] != 0) {
+                handle = x1_XrgHostCreateOpen(x1_picListHostPlacementFileName);
                 if (handle >= 0) {
-                    RgPicListWrite(pDebug->list, handle);
-                    XrgHostClose(handle);
+                    x1_RgPicListWrite(pDebug->list, handle);
+                    x1_XrgHostClose(handle);
                 }
             }
             pDebug->mode = RG_PIC_DEBUG_EDIT;
@@ -867,15 +867,15 @@ void RgPicDebugControl(RgPicDebug *pDebug) {
         }
     } else if (mode == RG_PIC_DEBUG_LOAD) {
         if (repeat & PAD_CIRCLE) {
-            if (InstanceOfRgDebugFlags()->flags[3] != 0) {
-                handle = XrgHostReadOpen(picListHostPlacementFileName);
+            if (x1_InstanceOfRgDebugFlags()->flags[3] != 0) {
+                handle = x1_XrgHostReadOpen(x1_picListHostPlacementFileName);
                 if (handle >= 0) {
-                    DisposeRgPicList(pDebug->list);
-                    pDebug->list = RgPicListRead(handle, pDebug->bxx);
+                    x1_DisposeRgPicList(pDebug->list);
+                    pDebug->list = x1_RgPicListRead(handle, pDebug->bxx);
                     if (pDebug->list == 0)
-                        assert_prog(picListAssertDebugListNotNil, picListSourcePath, 770);
-                    XrgHostClose(handle);
-                    pDebug->index = RgPicListGetSize(pDebug->list) - 1;
+                        x1_assert_prog(x1_picListAssertDebugListNotNil, x1_picListSourcePath, 770);
+                    x1_XrgHostClose(handle);
+                    pDebug->index = x1_RgPicListGetSize(pDebug->list) - 1;
                 }
             }
             pDebug->mode = RG_PIC_DEBUG_EDIT;
@@ -884,26 +884,26 @@ void RgPicDebugControl(RgPicDebug *pDebug) {
         }
     } else if (mode == RG_PIC_DEBUG_OFFSET) {
         /* Moves the whole list: its offset, or every picture while R1 is held. */
-        ofsX = RgPicListGetOfsX(pDebug->list);
-        ofsY = RgPicListGetOfsY(pDebug->list);
+        ofsX = x1_RgPicListGetOfsX(pDebug->list);
+        ofsY = x1_RgPicListGetOfsY(pDebug->list);
         if (buttons & PAD_R1) {
             dx = 0;
             dy = 0;
-            RgPicDebugEditPosition(&dx, &dy);
-            RgPicListMoveAllPic(pDebug->list, dx, dy);
+            x1_RgPicDebugEditPosition(&dx, &dy);
+            x1_RgPicListMoveAllPic(pDebug->list, dx, dy);
         } else {
-            RgPicDebugEditPosition(&ofsX, &ofsY);
-            RgPicListSetOffset(pDebug->list, ofsX, ofsY);
+            x1_RgPicDebugEditPosition(&ofsX, &ofsY);
+            x1_RgPicListSetOffset(pDebug->list, ofsX, ofsY);
         }
         if (repeat & PAD_CIRCLE)
             pDebug->mode = RG_PIC_DEBUG_EDIT;
     } else {
-        RgError(picListUnknownDebugEditModeFormat, picListSourcePath, 802, mode);
+        x1_RgError(x1_picListUnknownDebugEditModeFormat, x1_picListSourcePath, 802, mode);
     }
 }
 
 /* Draws the debug editor overlay for the current mode, with its help text. */
-void RgPicDebugDisp(RgPicDebug *pDebug, XrgPaint2D *paint) {
+void x1_RgPicDebugDisp(RgPicDebug *pDebug, XrgPaint2D *paint) {
     RgPic *pic;
     RgBxxPic *tex;
     RgBxxPic *pBxxPic;
@@ -914,86 +914,86 @@ void RgPicDebugDisp(RgPicDebug *pDebug, XrgPaint2D *paint) {
     unsigned int size;
 
     if (pDebug == 0)
-        assert_prog(picListAssertDebugNotNil, picListSourcePath, 812);
+        x1_assert_prog(x1_picListAssertDebugNotNil, x1_picListSourcePath, 812);
 
     switch (pDebug->mode) {
     case RG_PIC_DEBUG_EDIT:
-        pic = RgPicListGetPic(pDebug->list, pDebug->index);
+        pic = x1_RgPicListGetPic(pDebug->list, pDebug->index);
         if (pic != 0) {
-            tex = RgPicGetTex(pic);
-            x = RgPicGetX(pic);
-            y = RgPicGetY(pic);
-            size = RgPicListGetSize(pDebug->list);
-            RgPicListDraw(pDebug->list, paint);
-            xglFontDebugPrintf(0, 8, picListDebugEditHelpText);
-            xglFontDebugPrintf(0, 24, picListDebugPicNumberFormat, pDebug->index, size);
-            name = RgPicGetName(pic);
-            alpha = RgPicGetAlpha(pic);
-            xglFontDebugPrintf(0, 36, picListDebugPicPositionFormat, name, x, y, alpha);
+            tex = x1_RgPicGetTex(pic);
+            x = x1_RgPicGetX(pic);
+            y = x1_RgPicGetY(pic);
+            size = x1_RgPicListGetSize(pDebug->list);
+            x1_RgPicListDraw(pDebug->list, paint);
+            x1_xglFontDebugPrintf(0, 8, x1_picListDebugEditHelpText);
+            x1_xglFontDebugPrintf(0, 24, x1_picListDebugPicNumberFormat, pDebug->index, size);
+            name = x1_RgPicGetName(pic);
+            alpha = x1_RgPicGetAlpha(pic);
+            x1_xglFontDebugPrintf(0, 36, x1_picListDebugPicPositionFormat, name, x, y, alpha);
             _draw_nontex(paint, x, y, tex->width, tex->height);
         }
         break;
     case RG_PIC_DEBUG_BROWSE:
-        pBxxPic = RgBxxGetPicID(pDebug->bxx, pDebug->picId);
+        pBxxPic = x1_RgBxxGetPicID(pDebug->bxx, pDebug->picId);
         if (pBxxPic != 0) {
-            xglFontDebugPrintf(0, 8, picListDebugSelectHelpText);
-            xglFontDebugPrintf(0, 32, picListDebugTextureNameFormat, pDebug->picId, pBxxPic);
+            x1_xglFontDebugPrintf(0, 8, x1_picListDebugSelectHelpText);
+            x1_xglFontDebugPrintf(0, 32, x1_picListDebugTextureNameFormat, pDebug->picId, pBxxPic);
             _draw_linear(paint, pDebug->bxx, pBxxPic->name, RG_PIC_DEBUG_START_X, RG_PIC_DEBUG_START_Y);
         }
         break;
     case RG_PIC_DEBUG_DELETE:
-        pic = RgPicListGetPic(pDebug->list, pDebug->index);
-        xglFontDebugPrintf(0, 8, picListDebugDeleteHelpText);
+        pic = x1_RgPicListGetPic(pDebug->list, pDebug->index);
+        x1_xglFontDebugPrintf(0, 8, x1_picListDebugDeleteHelpText);
         if (pic != 0)
-            RgPicDraw(pic, paint);
+            x1_RgPicDraw(pic, paint);
         break;
     case RG_PIC_DEBUG_SAVE:
-        xglFontDebugPrintf(0, 8, picListDebugSavePromptText);
-        xglFontDebugPrintf(0, 24, picListDebugConfirmCancelHelpText);
+        x1_xglFontDebugPrintf(0, 8, x1_picListDebugSavePromptText);
+        x1_xglFontDebugPrintf(0, 24, x1_picListDebugConfirmCancelHelpText);
         break;
     case RG_PIC_DEBUG_LOAD:
-        xglFontDebugPrintf(0, 8, picListDebugLoadPromptText);
-        xglFontDebugPrintf(0, 24, picListDebugConfirmCancelHelpText);
+        x1_xglFontDebugPrintf(0, 8, x1_picListDebugLoadPromptText);
+        x1_xglFontDebugPrintf(0, 24, x1_picListDebugConfirmCancelHelpText);
         break;
     case RG_PIC_DEBUG_OFFSET:
-        RgPicListDraw(pDebug->list, paint);
-        xglFontDebugPrintf(0, 8, picListDebugMoveImageHintText);
+        x1_RgPicListDraw(pDebug->list, paint);
+        x1_xglFontDebugPrintf(0, 8, x1_picListDebugMoveImageHintText);
         {
-            int ofsX = RgPicListGetOfsX(pDebug->list);
-            int ofsY = RgPicListGetOfsY(pDebug->list);
-            xglFontDebugPrintf(0, 24, picListDebugOffsetFormat, ofsX, ofsY);
+            int ofsX = x1_RgPicListGetOfsX(pDebug->list);
+            int ofsY = x1_RgPicListGetOfsY(pDebug->list);
+            x1_xglFontDebugPrintf(0, 24, x1_picListDebugOffsetFormat, ofsX, ofsY);
         }
         break;
     }
 }
 
-void CreateRgPlacer2D(void) {}
+void x1_CreateRgPlacer2D(void) {}
 
 static int s_nColor_0 = 32;
 
-const char picListDebugEditHelpText[40] = "\241\373\304\311\262\303\241\241\241\337\272\357\275\374\241\241\243\322\243"
+const char x1_picListDebugEditHelpText[40] = "\241\373\304\311\262\303\241\241\241\337\272\357\275\374\241\241\243\322\243"
                                           "\261\246\301\241\241\242\244\242\242\300\332\302\330";
 
-const char picListDebugPicNumberFormat[24] = "\263\250\310\326\271\346%3d\241\312\301\264\311\364\244\307%3d\241\313";
+const char x1_picListDebugPicNumberFormat[24] = "\263\250\310\326\271\346%3d\241\312\301\264\311\364\244\307%3d\241\313";
 
-const char picListDebugPicPositionFormat[24] = "%s\n%3d,%3d(a:%d)";
+const char x1_picListDebugPicPositionFormat[24] = "%s\n%3d,%3d(a:%d)";
 
-const char picListDebugSelectHelpText[32] = "\241\373\267\350\304\352\241\241\241\337\245\255\245\343\245\363\245\273"
+const char x1_picListDebugSelectHelpText[32] = "\241\373\267\350\304\352\241\241\241\337\245\255\245\343\245\363\245\273"
                                             "\245\353\241\241\242\244\242\242\301\252\302\362";
 
-const char picListDebugTextureNameFormat[16] = "TEX NAME %3d:%s";
+const char x1_picListDebugTextureNameFormat[16] = "TEX NAME %3d:%s";
 
-const char picListDebugDeleteHelpText[24] =
+const char x1_picListDebugDeleteHelpText[24] =
     "\241\373\272\357\275\374\241\241\241\337\245\255\245\343\245\363\245\273\245\353";
 
-const char picListDebugSavePromptText[24] = "\245\273\241\274\245\326\244\267\244\336\244\271\244\253\241\251";
+const char x1_picListDebugSavePromptText[24] = "\245\273\241\274\245\326\244\267\244\336\244\271\244\253\241\251";
 
-const char picListDebugConfirmCancelHelpText[24] =
+const char x1_picListDebugConfirmCancelHelpText[24] =
     "\241\373\267\350\304\352\241\241\241\337\245\255\245\343\245\363\245\273\245\353";
 
-const char picListDebugLoadPromptText[24] = "\245\355\241\274\245\311\244\267\244\336\244\271\244\253\241\251";
+const char x1_picListDebugLoadPromptText[24] = "\245\355\241\274\245\311\244\267\244\336\244\271\244\253\241\251";
 
-const char picListDebugMoveImageHintText[32] =
+const char x1_picListDebugMoveImageHintText[32] =
     "\241\373\275\252\244\357\244\352\241\241\243\322\243\261\263\250\274\253\302\316\260\334\306\260";
 
-const char picListDebugOffsetFormat[16] = "offset %3d %3d";
+const char x1_picListDebugOffsetFormat[16] = "offset %3d %3d";

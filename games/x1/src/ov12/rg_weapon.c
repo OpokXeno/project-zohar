@@ -35,62 +35,62 @@
 /* Declared here: functions of other translation units. */
 
 /* Declared here: strings of the OV12 data block used by the assert and warning calls. */
-extern const char weaponAssertAttachNumInRange[]; /* "pAttach->m_uAttachNum < ATTACH_MAX" */
+extern const char x1_weaponAssertAttachNumInRange[]; /* "pAttach->m_uAttachNum < ATTACH_MAX" */
 extern const char
-    weaponAssertEquipTypeInRange[]; /* "RG_EQUIP_TYPE_MIN <= (eEquipType) && (eEquipType) < RG_EQUIP_TYPE_NUM" */
-extern const char weaponAssertShotTypePNotNil[];     /* assert string of _ShotTypeShot */
-extern const char weaponAssertRobotNotNilEffector[]; /* assert string of _InitWeaponCommonEffector */
-extern const char weaponAssertAttackGeomNotNil[];    /* assert string of _InitWeaponAttack */
-extern const char weaponAssertWeaponPointerNotNil[]; /* assert string of RgWeaponGetRestUnit */
-extern const char weaponNoEssenceWarnFormat[];       /* RgWarn format of RgWeaponGetRestUnit */
+    x1_weaponAssertEquipTypeInRange[]; /* "RG_EQUIP_TYPE_MIN <= (eEquipType) && (eEquipType) < RG_EQUIP_TYPE_NUM" */
+extern const char x1_weaponAssertShotTypePNotNil[];     /* assert string of _ShotTypeShot */
+extern const char x1_weaponAssertRobotNotNilEffector[]; /* assert string of _InitWeaponCommonEffector */
+extern const char x1_weaponAssertAttackGeomNotNil[];    /* assert string of _InitWeaponAttack */
+extern const char x1_weaponAssertWeaponPointerNotNil[]; /* assert string of RgWeaponGetRestUnit */
+extern const char x1_weaponNoEssenceWarnFormat[];       /* RgWarn format of RgWeaponGetRestUnit */
 
 /* Prototypes of the functions defined below that are used before their definition. */
 static int _GetNumAttach(RgWeaponAttach *pAttach);
-void _CommonDispose(RgWeapon *weapon);
-void _CommonPassTime(RgWeapon *weapon, float dt);
-void _CommonDisp(RgWeapon *weapon);
-void _InitWeaponCommon(RgWeapon *weapon, RgWeaponEssence *base, RgWeaponCreateInfo *info);
-void _DestructWeaponCommon(RgWeapon *weapon);
-void _InitEssenceCommon(RgWeaponEssence *ess);
-void _InitWeaponCommonEffector(RgWeapon *weapon, RgStatus *robot, unsigned int equipType);
-int _ShotTypeShot(RgWeapon *pWeapon);
-void _InitWeaponShot(RgWeaponShotType *weapon, RgWeaponShotEssence *essence, RgWeaponCreateInfo *info);
-void _InitWeaponAttack(RgWeaponAttackType *weapon, RgWeaponAttackEssence *essence, RgWeaponCreateInfo *info);
-void _InitWeaponUnArmedType(RgWeaponAttackType *weapon, RgWeaponUnArmedEssence *essence, RgWeaponCreateInfo *info);
-void _InitWeaponShield(RgWeapon *weapon, RgWeaponShieldEssence *essence, RgWeaponCreateInfo *info);
-void _InitEnergyType(RgWeaponEnergyType *weapon, RgWeaponEnergyEssence *essence, RgWeaponCreateInfo *info);
-void _PlayShotMotion(RgWeapon *weapon);
-void _CheckLockOn(RgWeapon *weapon);
-int _GetParentCharID(RgWeapon *weapon);
-int _GetDefShotPosDir(void *posOwner, RgVector position, RgVector direction);
-void _GetDefShotPosDirFunc(RgWeapon *weapon, RgVector position, RgVector direction);
-void _GetShotInfo(RgWeapon *weapon, RgShotRequest *info);
+void x1__CommonDispose(RgWeapon *weapon);
+void x1__CommonPassTime(RgWeapon *weapon, float dt);
+void x1__CommonDisp(RgWeapon *weapon);
+void x1__InitWeaponCommon(RgWeapon *weapon, RgWeaponEssence *base, RgWeaponCreateInfo *info);
+void x1__DestructWeaponCommon(RgWeapon *weapon);
+void x1__InitEssenceCommon(RgWeaponEssence *ess);
+void x1__InitWeaponCommonEffector(RgWeapon *weapon, RgStatus *robot, unsigned int equipType);
+int x1__ShotTypeShot(RgWeapon *pWeapon);
+void x1__InitWeaponShot(RgWeaponShotType *weapon, RgWeaponShotEssence *essence, RgWeaponCreateInfo *info);
+void x1__InitWeaponAttack(RgWeaponAttackType *weapon, RgWeaponAttackEssence *essence, RgWeaponCreateInfo *info);
+void x1__InitWeaponUnArmedType(RgWeaponAttackType *weapon, RgWeaponUnArmedEssence *essence, RgWeaponCreateInfo *info);
+void x1__InitWeaponShield(RgWeapon *weapon, RgWeaponShieldEssence *essence, RgWeaponCreateInfo *info);
+void x1__InitEnergyType(RgWeaponEnergyType *weapon, RgWeaponEnergyEssence *essence, RgWeaponCreateInfo *info);
+void x1__PlayShotMotion(RgWeapon *weapon);
+void x1__CheckLockOn(RgWeapon *weapon);
+int x1__GetParentCharID(RgWeapon *weapon);
+int x1__GetDefShotPosDir(void *posOwner, RgVector position, RgVector direction);
+void x1__GetDefShotPosDirFunc(RgWeapon *weapon, RgVector position, RgVector direction);
+void x1__GetShotInfo(RgWeapon *weapon, RgShotRequest *info);
 
-const char weaponAssertAttachNotNil[16] = "pAttach != NIL";
+const char x1_weaponAssertAttachNotNil[16] = "pAttach != NIL";
 
-const char weaponSourcePath[24] = "../rg_weapon.euc.c";
+const char x1_weaponSourcePath[24] = "../rg_weapon.euc.c";
 
-const char weaponAssertWeaponNotNil[16] = "pWpn != NIL";
+const char x1_weaponAssertWeaponNotNil[16] = "pWpn != NIL";
 
-const char weaponAssertEssenceNotNil[16] = "pEss != NIL";
+const char x1_weaponAssertEssenceNotNil[16] = "pEss != NIL";
 
-const char weaponAssertInfoNotNil[16] = "pInfo != NIL";
+const char x1_weaponAssertInfoNotNil[16] = "pInfo != NIL";
 
-const char weaponHitEffectFallbackName[16] = "eff15.ptcl";
+const char x1_weaponHitEffectFallbackName[16] = "eff15.ptcl";
 
-const char weaponRobotHitEffectName[16] = "eff11.ptcl";
+const char x1_weaponRobotHitEffectName[16] = "eff11.ptcl";
 
-const char weaponAssertEssenceAndInfoNotNil[32] = "pEss != NIL && pInfo != NIL";
+const char x1_weaponAssertEssenceAndInfoNotNil[32] = "pEss != NIL && pInfo != NIL";
 
-const char weaponAssertCreateMethodNotNil[32] = "pEss->m_pCreateMethod != NIL";
+const char x1_weaponAssertCreateMethodNotNil[32] = "pEss->m_pCreateMethod != NIL";
 
-const char weaponAssertCharIdInRobotRange[48] = "0 <= eCharID && eCharID < RG_ACTOR_CHAR_ROBNUM";
+const char x1_weaponAssertCharIdInRobotRange[48] = "0 <= eCharID && eCharID < RG_ACTOR_CHAR_ROBNUM";
 
-const char weaponAssertRobotNotNil[16] = "pRobot != NIL";
+const char x1_weaponAssertRobotNotNil[16] = "pRobot != NIL";
 
 static void _InitAttach(RgWeaponAttach *pAttach) {
     if (pAttach == 0) {
-        assert_prog(weaponAssertAttachNotNil, weaponSourcePath, 38);
+        x1_assert_prog(x1_weaponAssertAttachNotNil, x1_weaponSourcePath, 38);
     }
     pAttach->m_uAttachNum = 0;
 }
@@ -99,16 +99,16 @@ static void _ReleaseAttach(RgWeaponAttach *pAttach) {
     unsigned int i;
 
     if (pAttach == 0) {
-        assert_prog(weaponAssertAttachNotNil, weaponSourcePath, 46);
+        x1_assert_prog(x1_weaponAssertAttachNotNil, x1_weaponSourcePath, 46);
     }
     for (i = 0; i < pAttach->m_uAttachNum; i++) {
-        RgShotRelease(pAttach->shots[i]);
+        x1_RgShotRelease(pAttach->shots[i]);
     }
 }
 
 static int _GetNumAttach(RgWeaponAttach *pAttach) {
     if (pAttach == 0) {
-        assert_prog(weaponAssertAttachNotNil, weaponSourcePath, 54);
+        x1_assert_prog(x1_weaponAssertAttachNotNil, x1_weaponSourcePath, 54);
     }
     return pAttach->m_uAttachNum;
 }
@@ -117,7 +117,7 @@ static unsigned int _GetAllAttach(RgWeaponAttach *pAttach, RgShot **shots) {
     unsigned int i;
 
     if (pAttach == 0) {
-        assert_prog(weaponAssertAttachNotNil, weaponSourcePath, 62);
+        x1_assert_prog(x1_weaponAssertAttachNotNil, x1_weaponSourcePath, 62);
     }
     for (i = 0; i < pAttach->m_uAttachNum; i++) {
         shots[i] = pAttach->shots[i];
@@ -127,13 +127,13 @@ static unsigned int _GetAllAttach(RgWeaponAttach *pAttach, RgShot **shots) {
 
 static void _AddShotAttach(RgWeaponAttach *pAttach, RgShot *shot) {
     if (pAttach == 0) {
-        assert_prog(weaponAssertAttachNotNil, weaponSourcePath, 71);
+        x1_assert_prog(x1_weaponAssertAttachNotNil, x1_weaponSourcePath, 71);
     }
     if (shot == 0) {
         return;
     }
     if (pAttach->m_uAttachNum >= ATTACH_MAX) {
-        assert_prog(weaponAssertAttachNumInRange, weaponSourcePath, 73);
+        x1_assert_prog(x1_weaponAssertAttachNumInRange, x1_weaponSourcePath, 73);
     }
     pAttach->shots[pAttach->m_uAttachNum++] = shot;
 }
@@ -146,12 +146,12 @@ static void _CheckAttach(RgWeaponAttach *pAttach) {
     unsigned int aliveNum;
 
     if (pAttach == 0) {
-        assert_prog(weaponAssertAttachNotNil, weaponSourcePath, 83);
+        x1_assert_prog(x1_weaponAssertAttachNotNil, x1_weaponSourcePath, 83);
     }
     aliveNum = 0;
     for (i = 0; i < pAttach->m_uAttachNum; i++) {
         shot = pAttach->shots[i];
-        if (RgShotIsReleased(shot) == 0) {
+        if (x1_RgShotIsReleased(shot) == 0) {
             alive[aliveNum++] = shot;
         }
     }
@@ -161,23 +161,23 @@ static void _CheckAttach(RgWeaponAttach *pAttach) {
     pAttach->m_uAttachNum = aliveNum;
 }
 
-void _CommonDispose(RgWeapon *weapon) {}
+void x1__CommonDispose(RgWeapon *weapon) {}
 
 /*
  * Switches the actor to the shot end motion once its current motion has ended,
  * then drops released shots from the attach list.
  */
-void _CommonPassTime(RgWeapon *weapon, float dt) {
+void x1__CommonPassTime(RgWeapon *weapon, float dt) {
     int charID;
     int motion;
     int offset;
 
-    charID = _GetParentCharID(weapon);
-    if (weapon->actor != 0 && 0 <= charID && charID < RG_ACTOR_CHAR_ROBNUM) {
+    charID = x1__GetParentCharID(weapon);
+    if (weapon->x1_actor != 0 && 0 <= charID && charID < RG_ACTOR_CHAR_ROBNUM) {
         offset = weapon->shotMotionOffset;
         motion = weapon->shotEndMotionTable[charID][offset];
-        if (motion != -1 && XrgActorIsEndOfMotion(weapon->actor) != 0) {
-            XrgActorSetMotion(weapon->actor, motion);
+        if (motion != -1 && x1_XrgActorIsEndOfMotion(weapon->x1_actor) != 0) {
+            x1_XrgActorSetMotion(weapon->x1_actor, motion);
         }
     }
     _CheckAttach(&weapon->shotAttach);
@@ -188,7 +188,7 @@ void _CommonPassTime(RgWeapon *weapon, float dt) {
  * ahead of an equipped weapon that has the lock-on control flag set. Otherwise it
  * is deactivated.
  */
-void _CommonDisp(RgWeapon *weapon) {
+void x1__CommonDisp(RgWeapon *weapon) {
     RgVector position;
     RgVector fromPosition;
     RgVector toPosition;
@@ -197,29 +197,29 @@ void _CommonDisp(RgWeapon *weapon) {
     RgStatus *robot;
 
     robot = weapon->robot;
-    _CheckLockOn(weapon);
+    x1__CheckLockOn(weapon);
     if (weapon->lockedOn != 0) {
-        target = RgRobotGetTarget(robot);
+        target = x1_RgRobotGetTarget(robot);
         if (target != 0) {
-            __RgGeomPointGetPos(target, position, weaponSourcePath, 287);
+            x1___RgGeomPointGetPos(target, position, x1_weaponSourcePath, 287);
         } else {
-            XrgClearVector(position);
+            x1_XrgClearVector(position);
         }
         if (weapon->lockOnEffector != 0) {
-            RgMatricesEffectorSetActivity(weapon->lockOnEffector, 1);
-            RgMatEffConstraintSetTarget((MatrixConstraint *)weapon->lockOnEffector, position);
+            x1_RgMatricesEffectorSetActivity(weapon->lockOnEffector, 1);
+            x1_RgMatEffConstraintSetTarget((MatrixConstraint *)weapon->lockOnEffector, position);
         }
     } else if (weapon->lockOnEffector != 0) {
         if (weapon->equipped != 0 && (weapon->controlFlags & RG_WEAPON_CONTROL_LOCKON)) {
-            _GetDefShotPosDirFunc(weapon, fromPosition, toPosition);
-            XrgSubVector(aimPoint, toPosition, fromPosition);
-            XrgNormalizeVector(aimPoint, aimPoint);
-            XrgScaleVector(aimPoint, aimPoint, RG_WEAPON_LOCKON_AIM_DISTANCE);
-            XrgAddVector(aimPoint, fromPosition, aimPoint);
-            RgMatricesEffectorSetActivity(weapon->lockOnEffector, 1);
-            RgMatEffConstraintSetTarget((MatrixConstraint *)weapon->lockOnEffector, aimPoint);
+            x1__GetDefShotPosDirFunc(weapon, fromPosition, toPosition);
+            x1_XrgSubVector(aimPoint, toPosition, fromPosition);
+            x1_XrgNormalizeVector(aimPoint, aimPoint);
+            x1_XrgScaleVector(aimPoint, aimPoint, RG_WEAPON_LOCKON_AIM_DISTANCE);
+            x1_XrgAddVector(aimPoint, fromPosition, aimPoint);
+            x1_RgMatricesEffectorSetActivity(weapon->lockOnEffector, 1);
+            x1_RgMatEffConstraintSetTarget((MatrixConstraint *)weapon->lockOnEffector, aimPoint);
         } else {
-            RgMatricesEffectorSetActivity(weapon->lockOnEffector, 0);
+            x1_RgMatricesEffectorSetActivity(weapon->lockOnEffector, 0);
         }
     }
 }
@@ -228,7 +228,7 @@ void _CommonDisp(RgWeapon *weapon) {
  * Fills a weapon from its essence and the create info: state flags, motion tables,
  * equip and sound settings, and the lock-on angles for the equip side.
  */
-void _InitWeaponCommon(RgWeapon *weapon, RgWeaponEssence *base, RgWeaponCreateInfo *info) {
+void x1__InitWeaponCommon(RgWeapon *weapon, RgWeaponEssence *base, RgWeaponCreateInfo *info) {
     int i;
     int j;
     unsigned int equipType;
@@ -237,7 +237,7 @@ void _InitWeaponCommon(RgWeapon *weapon, RgWeaponEssence *base, RgWeaponCreateIn
 
     equipType = info->equipType;
     if (equipType >= RG_EQUIP_TYPE_NUM) {
-        assert_prog(weaponAssertEquipTypeInRange, weaponSourcePath, 329);
+        x1_assert_prog(x1_weaponAssertEquipTypeInRange, x1_weaponSourcePath, 329);
     }
     weapon->id = info->id;
     weapon->shotNum = base->capacity;
@@ -248,8 +248,8 @@ void _InitWeaponCommon(RgWeapon *weapon, RgWeaponEssence *base, RgWeaponCreateIn
     weapon->robot = (RgStatus *)info->robot;
     weapon->shotEssence = base->shotEssence;
     weapon->atkGeoms = info->atkGeoms;
-    weapon->dispose = _CommonDispose;
-    weapon->disp = _CommonDisp;
+    weapon->dispose = x1__CommonDispose;
+    weapon->disp = x1__CommonDisp;
     weapon->weight = base->mass;
     weapon->ess = base;
     actorFlag = base->actorFlag;
@@ -264,13 +264,13 @@ void _InitWeaponCommon(RgWeapon *weapon, RgWeaponEssence *base, RgWeaponCreateIn
         weapon->shotMotionOffset = equipType;
     } while (0);
     if (actorFlag != 0) {
-        weapon->actor = CreateXrgActor(&base->actorSpec[equipType]);
+        weapon->x1_actor = x1_CreateXrgActor(&base->actorSpec[equipType]);
     } else {
-        weapon->actor = 0;
+        weapon->x1_actor = 0;
     }
     _InitAttach(&weapon->shotAttach);
     weapon->aimJointCursor = 0;
-    CopyRgEquip(&weapon->equip, &base->equip);
+    x1_CopyRgEquip(&weapon->equip, &base->equip);
     weapon->useMask = base->useMask;
     weapon->lockOnEffector = 0;
     /* Copy the motion tables for every character and equip type. */
@@ -347,13 +347,13 @@ void _InitWeaponCommon(RgWeapon *weapon, RgWeaponEssence *base, RgWeaponCreateIn
     weapon->shotVolume = base->shotVolume;
 }
 
-void _DestructWeaponCommon(RgWeapon *weapon) {
-    XrgActor *actor;
+void x1__DestructWeaponCommon(RgWeapon *weapon) {
+    XrgActor *x1_actor;
 
     _ReleaseAttach(&weapon->shotAttach);
-    actor = weapon->actor;
-    if (actor != 0) {
-        DisposeXrgActor(actor);
+    x1_actor = weapon->x1_actor;
+    if (x1_actor != 0) {
+        x1_DisposeXrgActor(x1_actor);
     }
     if (weapon->lockOnEffector == 0) {
         return;
@@ -361,11 +361,11 @@ void _DestructWeaponCommon(RgWeapon *weapon) {
     if (weapon->robot == 0) {
         return;
     }
-    XrgActorDisposeEffector(RgRobotGetActor(weapon->robot), weapon->lockOnEffector);
+    x1_XrgActorDisposeEffector(x1_RgRobotGetActor(weapon->robot), weapon->lockOnEffector);
 }
 
 /* Sets every field of a weapon essence to its default. */
-void _InitEssenceCommon(RgWeaponEssence *ess) {
+void x1__InitEssenceCommon(RgWeaponEssence *ess) {
     unsigned int i;
     unsigned int j;
     float weight = 1.0f;
@@ -381,7 +381,7 @@ void _InitEssenceCommon(RgWeaponEssence *ess) {
     ess->shotYaw = 0.0f;
     ess->shotPntNum = 0;
     ess->unmodeled_68 = 0;
-    InitRgEquip(&ess->equip);
+    x1_InitRgEquip(&ess->equip);
     ess->useMask = -1;
     for (i = 0; i < RG_ACTOR_CHAR_ROBNUM; i++) {
         ess->shotMotionTable[i][RG_EQUIP_TYPE_LEFT] = RG_WEAPON_MOTION_SHOT_LEFT;
@@ -393,9 +393,9 @@ void _InitEssenceCommon(RgWeaponEssence *ess) {
         }
     }
     ess->actorFlag = 1;
-    InitXrgActorEssence(&ess->actorSpec[0], -1);
-    InitXrgActorEssence(&ess->actorSpec[1], -1);
-    InitXrgActorEssence(&ess->actorSpec[2], -1);
+    x1_InitXrgActorEssence(&ess->actorSpec[0], -1);
+    x1_InitXrgActorEssence(&ess->actorSpec[1], -1);
+    x1_InitXrgActorEssence(&ess->actorSpec[2], -1);
     ess->mass = weight;
     ess->shotSound = RG_WEAPON_SOUND_SHOT;
     ess->isDefault = 0;
@@ -416,11 +416,11 @@ void _InitEssenceCommon(RgWeaponEssence *ess) {
  * 1 if a shot was fired, else 0. A firing starts the cooldown and uses one shot
  * unless the weapon has infinite shots.
  */
-int _ShotTypeShot(RgWeapon *pWeapon) {
+int x1__ShotTypeShot(RgWeapon *pWeapon) {
     RgWeaponShotType *weapon = (RgWeaponShotType *)pWeapon;
 
     if (weapon == 0) {
-        assert_prog(weaponAssertShotTypePNotNil, weaponSourcePath, 520);
+        x1_assert_prog(x1_weaponAssertShotTypePNotNil, x1_weaponSourcePath, 520);
     }
     if (weapon->cooldown > 0.0f || _GetNumAttach(&weapon->common.shotAttach) != 0) {
         return 0;
@@ -428,18 +428,18 @@ int _ShotTypeShot(RgWeapon *pWeapon) {
     {
         RgShotRequest info;
 
-        _GetShotInfo(&weapon->common, &info);
+        x1__GetShotInfo(&weapon->common, &info);
         if (weapon->common.shotEssence != 0) {
             RgShot *shot;
 
-            shot = CreateRgShotFromEssence(weapon->common.shotEssence, &info);
+            shot = x1_CreateRgShotFromEssence(weapon->common.shotEssence, &info);
             _AddShotAttach(&weapon->common.shotAttach, shot);
-            RgShotSetSoundDriver(shot, weapon->common.sound);
-            RgShotSetHitSound(shot, weapon->common.robotHitSound, weapon->common.robotHitVolume);
-            RgShotSetBgHitSound(shot, weapon->common.bgHitSound, weapon->common.bgHitVolume);
-            RgShotSetNoLifeSound(shot, weapon->common.lifeSound, weapon->common.lifeVolume);
-            RgShotSetHideSound(shot, weapon->common.shotSound);
-            XrgSoundRingVol(weapon->common.sound, weapon->common.shotSound, weapon->common.shotVolume);
+            x1_RgShotSetSoundDriver(shot, weapon->common.sound);
+            x1_RgShotSetHitSound(shot, weapon->common.robotHitSound, weapon->common.robotHitVolume);
+            x1_RgShotSetBgHitSound(shot, weapon->common.bgHitSound, weapon->common.bgHitVolume);
+            x1_RgShotSetNoLifeSound(shot, weapon->common.lifeSound, weapon->common.lifeVolume);
+            x1_RgShotSetHideSound(shot, weapon->common.shotSound);
+            x1_XrgSoundRingVol(weapon->common.sound, weapon->common.shotSound, weapon->common.shotVolume);
             if (weapon->common.shotNum != RG_WEAPON_SHOT_INFINITE) {
                 weapon->common.shotNum = weapon->common.shotNum - 1.0f;
             }
@@ -450,26 +450,26 @@ int _ShotTypeShot(RgWeapon *pWeapon) {
     return 0;
 }
 
-int _ShotTypeIsBusy(RgWeapon *pWeapon) {
+int x1__ShotTypeIsBusy(RgWeapon *pWeapon) {
     RgWeaponShotType *weapon = (RgWeaponShotType *)pWeapon;
 
     if (weapon == 0) {
-        assert_prog(weaponAssertWeaponNotNil, weaponSourcePath, 572);
+        x1_assert_prog(x1_weaponAssertWeaponNotNil, x1_weaponSourcePath, 572);
     }
     return weapon->cooldown > 0.0f;
 }
 
-void _ShotTypeFree(RgWeapon *pWeapon) {
+void x1__ShotTypeFree(RgWeapon *pWeapon) {
     RgWeaponShotType *weapon = (RgWeaponShotType *)pWeapon;
 
     if (weapon == 0) {
-        assert_prog(weaponAssertWeaponNotNil, weaponSourcePath, 580);
+        x1_assert_prog(x1_weaponAssertWeaponNotNil, x1_weaponSourcePath, 580);
     }
     weapon->cooldown = 0.0f;
 }
 
 /* Counts the cooldown down while no shot is attached. */
-void _ShotTypePassTime(RgWeapon *pWeapon, float dt) {
+void x1__ShotTypePassTime(RgWeapon *pWeapon, float dt) {
     RgWeaponShotType *weapon = (RgWeaponShotType *)pWeapon;
     float cooldown;
 
@@ -486,15 +486,15 @@ void _ShotTypePassTime(RgWeapon *pWeapon, float dt) {
  * Creates the lock-on constraint effector for the left or right equip, unless the
  * control flags exclude it.
  */
-void _InitWeaponCommonEffector(RgWeapon *weapon, RgStatus *robot, unsigned int equipType) {
-    XrgActor *actor;
+void x1__InitWeaponCommonEffector(RgWeapon *weapon, RgStatus *robot, unsigned int equipType) {
+    XrgActor *x1_actor;
     XrgActor *owner;
 
     if (weapon == 0) {
-        assert_prog(weaponAssertWeaponNotNil, weaponSourcePath, 607);
+        x1_assert_prog(x1_weaponAssertWeaponNotNil, x1_weaponSourcePath, 607);
     }
     if (robot == 0) {
-        assert_prog(weaponAssertRobotNotNilEffector, weaponSourcePath, 608);
+        x1_assert_prog(x1_weaponAssertRobotNotNilEffector, x1_weaponSourcePath, 608);
     }
     if ((weapon->controlFlags & RG_WEAPON_CONTROL_KIND_MASK) == RG_WEAPON_CONTROL_KIND_FULL_MOT) {
         return;
@@ -502,72 +502,72 @@ void _InitWeaponCommonEffector(RgWeapon *weapon, RgStatus *robot, unsigned int e
     if ((weapon->controlFlags & RG_WEAPON_CONTROL_NO_ROBMOT) != 0) {
         return;
     }
-    actor = RgRobotGetActor(robot);
-    owner = weapon->actor;
+    x1_actor = x1_RgRobotGetActor(robot);
+    owner = weapon->x1_actor;
     if (equipType == RG_EQUIP_TYPE_LEFT) {
-        weapon->lockOnEffector = XrgActorCreateEffConstraint(actor, 0, owner);
+        weapon->lockOnEffector = x1_XrgActorCreateEffConstraint(x1_actor, 0, owner);
     } else if (equipType == RG_EQUIP_TYPE_RIGHT) {
-        weapon->lockOnEffector = XrgActorCreateEffConstraint(actor, 1, owner);
+        weapon->lockOnEffector = x1_XrgActorCreateEffConstraint(x1_actor, 1, owner);
     }
 }
 
-void _InitWeaponShot(RgWeaponShotType *weapon, RgWeaponShotEssence *essence, RgWeaponCreateInfo *info) {
-    _InitWeaponCommon(&weapon->common, &essence->common, info);
-    weapon->common.shoot = _ShotTypeShot;
-    weapon->common.passTime = _ShotTypePassTime;
-    weapon->common.isBusy = _ShotTypeIsBusy;
-    weapon->common.setFree = _ShotTypeFree;
+void x1__InitWeaponShot(RgWeaponShotType *weapon, RgWeaponShotEssence *essence, RgWeaponCreateInfo *info) {
+    x1__InitWeaponCommon(&weapon->common, &essence->common, info);
+    weapon->common.shoot = x1__ShotTypeShot;
+    weapon->common.passTime = x1__ShotTypePassTime;
+    weapon->common.isBusy = x1__ShotTypeIsBusy;
+    weapon->common.setFree = x1__ShotTypeFree;
     weapon->busyTime = essence->busyTime;
     weapon->cooldown = 0.0f;
-    _InitWeaponCommonEffector(&weapon->common, (RgStatus *)info->robot, info->equipType);
+    x1__InitWeaponCommonEffector(&weapon->common, (RgStatus *)info->robot, info->equipType);
 }
 
-RgWeapon *_CreateWeaponShotType(void *pEss, RgWeaponCreateInfo *pInfo) {
+RgWeapon *x1__CreateWeaponShotType(void *pEss, RgWeaponCreateInfo *pInfo) {
     RgWeaponShotType *pWpn;
 
-    pWpn = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgWeaponShotType), weaponSourcePath, 668);
+    pWpn = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), sizeof(RgWeaponShotType), x1_weaponSourcePath, 668);
     if (pEss == 0) {
-        assert_prog(weaponAssertEssenceNotNil, weaponSourcePath, 671);
+        x1_assert_prog(x1_weaponAssertEssenceNotNil, x1_weaponSourcePath, 671);
     }
     if (pWpn == 0) {
-        assert_prog(weaponAssertWeaponNotNil, weaponSourcePath, 672);
+        x1_assert_prog(x1_weaponAssertWeaponNotNil, x1_weaponSourcePath, 672);
     }
     if (pInfo == 0) {
-        assert_prog(weaponAssertInfoNotNil, weaponSourcePath, 673);
+        x1_assert_prog(x1_weaponAssertInfoNotNil, x1_weaponSourcePath, 673);
     }
-    _InitWeaponShot(pWpn, pEss, pInfo);
+    x1__InitWeaponShot(pWpn, pEss, pInfo);
     return &pWpn->common;
 }
 
 /* Sets a shot-type essence to its defaults: lock-on control and a busy time of 0.4. */
-void InitRgWeaponShotEssence(RgWeaponShotEssence *pEss) {
+void x1_InitRgWeaponShotEssence(RgWeaponShotEssence *pEss) {
     if (pEss == 0) {
-        assert_prog(weaponAssertEssenceNotNil, weaponSourcePath, 684);
+        x1_assert_prog(x1_weaponAssertEssenceNotNil, x1_weaponSourcePath, 684);
     }
-    _InitEssenceCommon(&pEss->common);
-    pEss->common.m_pCreateMethod = _CreateWeaponShotType;
+    x1__InitEssenceCommon(&pEss->common);
+    pEss->common.m_pCreateMethod = x1__CreateWeaponShotType;
     pEss->common.controlFlags = RG_WEAPON_CONTROL_LOCKON;
     pEss->busyTime = 0.4f;
 }
 
-int _ShotAttackType(RgWeapon *pWeapon) {
+int x1__ShotAttackType(RgWeapon *pWeapon) {
     RgWeaponAttackType *weapon = (RgWeaponAttackType *)pWeapon;
 
     if (weapon == 0) {
-        assert_prog(weaponAssertWeaponNotNil, weaponSourcePath, 725);
+        x1_assert_prog(x1_weaponAssertWeaponNotNil, x1_weaponSourcePath, 725);
     }
     if (weapon->shotSoundPlaying == 0) {
         weapon->shotSoundPlaying = 1;
-        XrgSoundRingVol(weapon->common.sound, weapon->common.shotSound, weapon->common.shotVolume);
+        x1_XrgSoundRingVol(weapon->common.sound, weapon->common.shotSound, weapon->common.shotVolume);
     }
     return 0;
 }
 
-void _ShotStopAttackType(RgWeapon *pWeapon) {
+void x1__ShotStopAttackType(RgWeapon *pWeapon) {
     RgWeaponAttackType *weapon = (RgWeaponAttackType *)pWeapon;
 
     if (weapon == 0) {
-        assert_prog(weaponAssertWeaponNotNil, weaponSourcePath, 737);
+        x1_assert_prog(x1_weaponAssertWeaponNotNil, x1_weaponSourcePath, 737);
     }
     weapon->shotSoundPlaying = 0;
     weapon->active = 1;
@@ -577,7 +577,7 @@ void _ShotStopAttackType(RgWeapon *pWeapon) {
  * Moves the attack geometry with the followed joint while the attack is active,
  * and resets its status otherwise.
  */
-void _PassTimeAttackType(RgWeapon *pWeapon, float dt) {
+void x1__PassTimeAttackType(RgWeapon *pWeapon, float dt) {
     RgWeaponAttackType *weapon = (RgWeaponAttackType *)pWeapon;
     /*
      * XrgActorGetJointLocal fills the whole 4x4 local transform of the
@@ -586,7 +586,7 @@ void _PassTimeAttackType(RgWeapon *pWeapon, float dt) {
      */
     RgMatrix jointLocal;
 
-    if (weapon->followActor != 0 && XrgActorGetJointLocal(weapon->followActor, weapon->followJoint, jointLocal) != 0) {
+    if (weapon->followActor != 0 && x1_XrgActorGetJointLocal(weapon->followActor, weapon->followJoint, jointLocal) != 0) {
         /*
          * shotRequested and active are two separate early-exit tests in the original,
          * not one if / else if condition. Combining them changes the guard scheduling,
@@ -596,29 +596,29 @@ void _PassTimeAttackType(RgWeapon *pWeapon, float dt) {
             goto resetStatus;
         }
         if (weapon->active != 0) {
-            if (!(RgGeomGetStatus(&weapon->geom->point.geom) & RG_GEOM_STATUS_ACTIVE)) {
-                RgGeomSetStatus(&weapon->geom->point.geom, RG_GEOM_STATUS_ACTIVE);
-                XrgCopyVector(weapon->followPosition, &jointLocal[12]);
+            if (!(x1_RgGeomGetStatus(&weapon->geom->point.geom) & RG_GEOM_STATUS_ACTIVE)) {
+                x1_RgGeomSetStatus(&weapon->geom->point.geom, RG_GEOM_STATUS_ACTIVE);
+                x1_XrgCopyVector(weapon->followPosition, &jointLocal[12]);
             }
-            RgGeomPointSetPos(&weapon->geom->point, weapon->followPosition);
-            RgGeomPointMovePos(&weapon->geom->point, &jointLocal[12]);
-            XrgCopyVector(weapon->followPosition, &jointLocal[12]);
+            x1_RgGeomPointSetPos(&weapon->geom->point, weapon->followPosition);
+            x1_RgGeomPointMovePos(&weapon->geom->point, &jointLocal[12]);
+            x1_XrgCopyVector(weapon->followPosition, &jointLocal[12]);
         } else {
         resetStatus:
-            RgGeomResetStatus(&weapon->geom->point.geom, RG_GEOM_STATUS_ACTIVE);
+            x1_RgGeomResetStatus(&weapon->geom->point.geom, RG_GEOM_STATUS_ACTIVE);
         }
     }
 }
 
-void _DestructAttackType(RgWeapon *pWeapon) {
+void x1__DestructAttackType(RgWeapon *pWeapon) {
     RgWeaponAttackType *weapon = (RgWeaponAttackType *)pWeapon;
-    RgGeomFree(&weapon->geom->point.geom);
+    x1_RgGeomFree(&weapon->geom->point.geom);
 }
 
-void _HitBgAttackType(RgWeapon *pWeapon, RgBgObj *bgObject, RgVector position) {
+void x1__HitBgAttackType(RgWeapon *pWeapon, RgBgObj *bgObject, RgVector position) {
     RgWeaponAttackType *weapon = (RgWeaponAttackType *)pWeapon;
 
-    if (RgBgObjTryToBreak(bgObject, weapon->damage) != 0) {
+    if (x1_RgBgObjTryToBreak(bgObject, weapon->damage) != 0) {
         weapon->active = 0;
     }
 }
@@ -627,7 +627,7 @@ void _HitBgAttackType(RgWeapon *pWeapon, RgBgObj *bgObject, RgVector position) {
  * Handles a hit on a robot. A valid attack deals damage and plays the hit effect;
  * an invalid one gives the robot an invalid-attack reaction.
  */
-void _HitRobotAttackType(RgWeapon *pWeapon, RgStatus *robot, RgVector position) {
+void x1__HitRobotAttackType(RgWeapon *pWeapon, RgStatus *robot, RgVector position) {
     RgWeaponAttackType *weapon = (RgWeaponAttackType *)pWeapon;
 
     RgVector ownPosition;
@@ -638,26 +638,26 @@ void _HitRobotAttackType(RgWeapon *pWeapon, RgStatus *robot, RgVector position) 
     RgWeaponAttackEssence *attackEssence;
 
     if (weapon == 0) {
-        assert_prog(weaponAssertWeaponNotNil, weaponSourcePath, 802);
+        x1_assert_prog(x1_weaponAssertWeaponNotNil, x1_weaponSourcePath, 802);
     }
     if (weapon->common.robot != 0) {
-        ownGeom = RgRobotGetGeom(weapon->common.robot);
-        targetGeom = RgRobotGetGeom(robot);
-        __RgGeomPointGetPos(ownGeom, ownPosition, weaponSourcePath, 811);
-        __RgGeomPointGetPos(targetGeom, targetPosition, weaponSourcePath, 812);
+        ownGeom = x1_RgRobotGetGeom(weapon->common.robot);
+        targetGeom = x1_RgRobotGetGeom(robot);
+        x1___RgGeomPointGetPos(ownGeom, ownPosition, x1_weaponSourcePath, 811);
+        x1___RgGeomPointGetPos(targetGeom, targetPosition, x1_weaponSourcePath, 812);
         weapon->active = 0;
-        XrgSubVector(direction, ownPosition, targetPosition);
-        if (RgRobotIsInvalidAttack(robot, direction) == 0) {
-            attackEssence = RgWeaponEssCastToAttack(weapon->common.ess);
+        x1_XrgSubVector(direction, ownPosition, targetPosition);
+        if (x1_RgRobotIsInvalidAttack(robot, direction) == 0) {
+            attackEssence = x1_RgWeaponEssCastToAttack(weapon->common.ess);
             if (attackEssence != 0) {
-                CreateRgHitEffectPosDir(position, direction, attackEssence->hitEffectName, weaponHitEffectFallbackName);
+                x1_CreateRgHitEffectPosDir(position, direction, attackEssence->hitEffectName, x1_weaponHitEffectFallbackName);
             }
-            RgRobotGiveDamage(robot, direction, 0, weapon->damage);
-            XrgSoundRingVol(weapon->common.sound, weapon->common.robotHitSound, weapon->common.robotHitVolume);
+            x1_RgRobotGiveDamage(robot, direction, 0, weapon->damage);
+            x1_XrgSoundRingVol(weapon->common.sound, weapon->common.robotHitSound, weapon->common.robotHitVolume);
             return;
         }
-        CreateRgHitEffectPosDir(position, direction, weaponRobotHitEffectName, 0);
-        RgRobotInvalidAttack(robot, direction, weapon->damage);
+        x1_CreateRgHitEffectPosDir(position, direction, x1_weaponRobotHitEffectName, 0);
+        x1_RgRobotInvalidAttack(robot, direction, weapon->damage);
     }
 }
 
@@ -665,65 +665,65 @@ void _HitRobotAttackType(RgWeapon *pWeapon, RgStatus *robot, RgVector position) 
  * Initializes an attack weapon: its callbacks, follow joint and damage, and its
  * collision ball, made from the attack geometry group or a default ball.
  */
-void _InitWeaponAttack(RgWeaponAttackType *weapon, RgWeaponAttackEssence *essence, RgWeaponCreateInfo *info) {
+void x1__InitWeaponAttack(RgWeaponAttackType *weapon, RgWeaponAttackEssence *essence, RgWeaponCreateInfo *info) {
     void *group;
 
-    _InitWeaponCommon(&weapon->common, &essence->common, info);
+    x1__InitWeaponCommon(&weapon->common, &essence->common, info);
     *(void **)&weapon->followJoint = *(void **)&essence->followJoint;
     weapon->common.shotNum = 1.0f;
-    weapon->common.passTime = _PassTimeAttackType;
-    weapon->common.dispose = _DestructAttackType;
-    weapon->common.shoot = _ShotAttackType;
-    weapon->common.shotStop = _ShotStopAttackType;
-    weapon->common.hitRobot = _HitRobotAttackType;
-    weapon->common.hitBG = _HitBgAttackType;
+    weapon->common.passTime = x1__PassTimeAttackType;
+    weapon->common.dispose = x1__DestructAttackType;
+    weapon->common.shoot = x1__ShotAttackType;
+    weapon->common.shotStop = x1__ShotStopAttackType;
+    weapon->common.hitRobot = x1__HitRobotAttackType;
+    weapon->common.hitBG = x1__HitBgAttackType;
     group = info->atkGeoms;
     weapon->followExtra = (int)*(char **)&essence->followExtra;
     weapon->damage = essence->damage;
-    weapon->followActor = weapon->common.actor;
+    weapon->followActor = weapon->common.x1_actor;
     weapon->active = 1;
     weapon->common.lockedOn = 0;
     weapon->common.targeting = 0;
     weapon->common.shotEssence = 0;
     weapon->shotSoundPlaying = 0;
     if (group != 0) {
-        weapon->geom = RgGeomGroupCreateBall(group, &weapon->common);
+        weapon->geom = x1_RgGeomGroupCreateBall(group, &weapon->common);
     } else {
-        weapon->geom = CreateRgGeomBall(RG_WEAPON_ATTACK_BALL_RADIUS, 1.0f);
+        weapon->geom = x1_CreateRgGeomBall(RG_WEAPON_ATTACK_BALL_RADIUS, 1.0f);
     }
     if (weapon->geom == 0) {
-        assert_prog(weaponAssertAttackGeomNotNil, weaponSourcePath, 880);
+        x1_assert_prog(x1_weaponAssertAttackGeomNotNil, x1_weaponSourcePath, 880);
     }
-    RgGeomBallSetRadius(weapon->geom, RG_WEAPON_ATTACK_BALL_RADIUS);
-    RgGeomResetStatus(&weapon->geom->point.geom, RG_GEOM_STATUS_ACTIVE);
+    x1_RgGeomBallSetRadius(weapon->geom, RG_WEAPON_ATTACK_BALL_RADIUS);
+    x1_RgGeomResetStatus(&weapon->geom->point.geom, RG_GEOM_STATUS_ACTIVE);
 }
 
-RgWeapon *_CreateWeaponAttackType(void *pEss, RgWeaponCreateInfo *pInfo) {
+RgWeapon *x1__CreateWeaponAttackType(void *pEss, RgWeaponCreateInfo *pInfo) {
     RgWeaponAttackType *pWpn;
 
-    pWpn = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgWeaponAttackType), weaponSourcePath, 889);
+    pWpn = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), sizeof(RgWeaponAttackType), x1_weaponSourcePath, 889);
     if (pEss == 0) {
-        assert_prog(weaponAssertEssenceNotNil, weaponSourcePath, 892);
+        x1_assert_prog(x1_weaponAssertEssenceNotNil, x1_weaponSourcePath, 892);
     }
     if (pWpn == 0) {
-        assert_prog(weaponAssertWeaponNotNil, weaponSourcePath, 893);
+        x1_assert_prog(x1_weaponAssertWeaponNotNil, x1_weaponSourcePath, 893);
     }
     if (pInfo == 0) {
-        assert_prog(weaponAssertInfoNotNil, weaponSourcePath, 894);
+        x1_assert_prog(x1_weaponAssertInfoNotNil, x1_weaponSourcePath, 894);
     }
-    _InitWeaponAttack(pWpn, pEss, pInfo);
+    x1__InitWeaponAttack(pWpn, pEss, pInfo);
     return &pWpn->common;
 }
 
 /* Sets an attack essence to its defaults: attack motions, default damage and control flags. */
-void InitRgWeaponAttackEssence(RgWeaponAttackEssence *pEss) {
+void x1_InitRgWeaponAttackEssence(RgWeaponAttackEssence *pEss) {
     unsigned int i;
 
     if (pEss == 0) {
-        assert_prog(weaponAssertEssenceNotNil, weaponSourcePath, 905);
+        x1_assert_prog(x1_weaponAssertEssenceNotNil, x1_weaponSourcePath, 905);
     }
-    _InitEssenceCommon(&pEss->common);
-    pEss->common.m_pCreateMethod = _CreateWeaponAttackType;
+    x1__InitEssenceCommon(&pEss->common);
+    pEss->common.m_pCreateMethod = x1__CreateWeaponAttackType;
     for (i = 0; i < RG_ACTOR_CHAR_ROBNUM; i++) {
         pEss->common.shotMotionTable[i][RG_EQUIP_TYPE_LEFT] = RG_WEAPON_MOTION_ATTACK_LEFT;
         pEss->common.shotMotionTable[i][RG_EQUIP_TYPE_RIGHT] = RG_WEAPON_MOTION_ATTACK_RIGHT;
@@ -737,12 +737,12 @@ void InitRgWeaponAttackEssence(RgWeaponAttackEssence *pEss) {
 }
 
 /* Initializes an unarmed attack weapon. The follow joint depends on the equip side and the character. */
-void _InitWeaponUnArmedType(RgWeaponAttackType *weapon, RgWeaponUnArmedEssence *essence, RgWeaponCreateInfo *info) {
+void x1__InitWeaponUnArmedType(RgWeaponAttackType *weapon, RgWeaponUnArmedEssence *essence, RgWeaponCreateInfo *info) {
     int charID;
 
-    _InitWeaponAttack(weapon, essence, info);
-    weapon->followActor = RgRobotGetActor((RgStatus *)info->robot);
-    charID = RgRobotGetCharID((RgStatus *)info->robot);
+    x1__InitWeaponAttack(weapon, essence, info);
+    weapon->followActor = x1_RgRobotGetActor((RgStatus *)info->robot);
+    charID = x1_RgRobotGetCharID((RgStatus *)info->robot);
     if (charID == 3) {
         if (info->equipType == RG_EQUIP_TYPE_LEFT) {
             weapon->followJoint = 2;
@@ -762,32 +762,32 @@ void _InitWeaponUnArmedType(RgWeaponAttackType *weapon, RgWeaponUnArmedEssence *
     }
 }
 
-RgWeapon *_CreateWeaponUnArmedType(void *pEss, RgWeaponCreateInfo *pInfo) {
+RgWeapon *x1__CreateWeaponUnArmedType(void *pEss, RgWeaponCreateInfo *pInfo) {
     RgWeaponAttackType *pWpn;
 
-    pWpn = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgWeaponAttackType), weaponSourcePath, 969);
+    pWpn = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), sizeof(RgWeaponAttackType), x1_weaponSourcePath, 969);
     if (pEss == 0) {
-        assert_prog(weaponAssertEssenceNotNil, weaponSourcePath, 972);
+        x1_assert_prog(x1_weaponAssertEssenceNotNil, x1_weaponSourcePath, 972);
     }
     if (pWpn == 0) {
-        assert_prog(weaponAssertWeaponNotNil, weaponSourcePath, 973);
+        x1_assert_prog(x1_weaponAssertWeaponNotNil, x1_weaponSourcePath, 973);
     }
     if (pInfo == 0) {
-        assert_prog(weaponAssertInfoNotNil, weaponSourcePath, 974);
+        x1_assert_prog(x1_weaponAssertInfoNotNil, x1_weaponSourcePath, 974);
     }
-    _InitWeaponUnArmedType(pWpn, pEss, pInfo);
+    x1__InitWeaponUnArmedType(pWpn, pEss, pInfo);
     return &pWpn->common;
 }
 
 /* Sets an unarmed attack essence to its defaults, with no actor. */
-void InitRgWeaponUnArmedEssence(RgWeaponUnArmedEssence *pEss) {
+void x1_InitRgWeaponUnArmedEssence(RgWeaponUnArmedEssence *pEss) {
     unsigned int i;
 
     if (pEss == 0) {
-        assert_prog(weaponAssertEssenceNotNil, weaponSourcePath, 988);
+        x1_assert_prog(x1_weaponAssertEssenceNotNil, x1_weaponSourcePath, 988);
     }
-    InitRgWeaponAttackEssence(pEss);
-    pEss->common.m_pCreateMethod = _CreateWeaponUnArmedType;
+    x1_InitRgWeaponAttackEssence(pEss);
+    pEss->common.m_pCreateMethod = x1__CreateWeaponUnArmedType;
     pEss->common.actorFlag = 0;
     pEss->common.controlFlags = RG_WEAPON_CONTROL_ADV | RG_WEAPON_CONTROL_TARGET_WTH | RG_WEAPON_CONTROL_KIND_UNARMED;
     for (i = 0; i < RG_ACTOR_CHAR_ROBNUM; i++) {
@@ -798,59 +798,59 @@ void InitRgWeaponUnArmedEssence(RgWeaponUnArmedEssence *pEss) {
     pEss->followJoint = -1;
 }
 
-int _ShotShieldType(RgWeapon *weapon) {
+int x1__ShotShieldType(RgWeapon *weapon) {
     if (weapon == 0) {
-        assert_prog(weaponAssertWeaponNotNil, weaponSourcePath, 1026);
+        x1_assert_prog(x1_weaponAssertWeaponNotNil, x1_weaponSourcePath, 1026);
     }
     return 0;
 }
 
-void _ShotStopShieldType(RgWeapon *weapon) {
+void x1__ShotStopShieldType(RgWeapon *weapon) {
     if (weapon == 0) {
-        assert_prog(weaponAssertWeaponNotNil, weaponSourcePath, 1033);
+        x1_assert_prog(x1_weaponAssertWeaponNotNil, x1_weaponSourcePath, 1033);
     }
 }
 
-void _PassTimeShieldType(RgWeapon *weapon, float dt) {}
+void x1__PassTimeShieldType(RgWeapon *weapon, float dt) {}
 
-void _DestructShieldType(RgWeapon *weapon) {}
+void x1__DestructShieldType(RgWeapon *weapon) {}
 
-void _InitWeaponShield(RgWeapon *weapon, RgWeaponShieldEssence *essence, RgWeaponCreateInfo *info) {
-    _InitWeaponCommon(weapon, &essence->common, info);
+void x1__InitWeaponShield(RgWeapon *weapon, RgWeaponShieldEssence *essence, RgWeaponCreateInfo *info) {
+    x1__InitWeaponCommon(weapon, &essence->common, info);
     weapon->lockedOn = 0;
     weapon->targeting = 0;
     weapon->shotEssence = 0;
-    weapon->passTime = _PassTimeShieldType;
-    weapon->dispose = _DestructShieldType;
-    weapon->shoot = _ShotShieldType;
-    weapon->shotStop = _ShotStopShieldType;
+    weapon->passTime = x1__PassTimeShieldType;
+    weapon->dispose = x1__DestructShieldType;
+    weapon->shoot = x1__ShotShieldType;
+    weapon->shotStop = x1__ShotStopShieldType;
 }
 
-RgWeapon *_CreateWeaponShieldType(void *pEss, RgWeaponCreateInfo *pInfo) {
+RgWeapon *x1__CreateWeaponShieldType(void *pEss, RgWeaponCreateInfo *pInfo) {
     RgWeapon *pWpn;
 
-    pWpn = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgWeapon), weaponSourcePath, 1068);
+    pWpn = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), sizeof(RgWeapon), x1_weaponSourcePath, 1068);
     if (pEss == 0) {
-        assert_prog(weaponAssertEssenceNotNil, weaponSourcePath, 1071);
+        x1_assert_prog(x1_weaponAssertEssenceNotNil, x1_weaponSourcePath, 1071);
     }
     if (pWpn == 0) {
-        assert_prog(weaponAssertWeaponNotNil, weaponSourcePath, 1072);
+        x1_assert_prog(x1_weaponAssertWeaponNotNil, x1_weaponSourcePath, 1072);
     }
     if (pInfo == 0) {
-        assert_prog(weaponAssertInfoNotNil, weaponSourcePath, 1073);
+        x1_assert_prog(x1_weaponAssertInfoNotNil, x1_weaponSourcePath, 1073);
     }
-    _InitWeaponShield(pWpn, pEss, pInfo);
+    x1__InitWeaponShield(pWpn, pEss, pInfo);
     return pWpn;
 }
 
-void InitRgWeaponShieldEssence(RgWeaponShieldEssence *pEss) {
+void x1_InitRgWeaponShieldEssence(RgWeaponShieldEssence *pEss) {
     unsigned int i;
 
     if (pEss == 0) {
-        assert_prog(weaponAssertEssenceNotNil, weaponSourcePath, 1084);
+        x1_assert_prog(x1_weaponAssertEssenceNotNil, x1_weaponSourcePath, 1084);
     }
-    _InitEssenceCommon(&pEss->common);
-    pEss->common.m_pCreateMethod = _CreateWeaponShieldType;
+    x1__InitEssenceCommon(&pEss->common);
+    pEss->common.m_pCreateMethod = x1__CreateWeaponShieldType;
     for (i = 0; i < RG_ACTOR_CHAR_ROBNUM; i++) {
         pEss->common.shotMotionTable[i][RG_EQUIP_TYPE_LEFT] = RG_WEAPON_MOTION_ATTACK_LEFT;
         pEss->common.shotMotionTable[i][RG_EQUIP_TYPE_RIGHT] = RG_WEAPON_MOTION_ATTACK_RIGHT;
@@ -859,11 +859,11 @@ void InitRgWeaponShieldEssence(RgWeaponShieldEssence *pEss) {
     pEss->common.controlFlags = RG_WEAPON_CONTROL_KIND_SHIELD;
 }
 
-int _EnergyIsBusy(RgWeapon *pWeapon) {
+int x1__EnergyIsBusy(RgWeapon *pWeapon) {
     RgWeaponEnergyType *weapon = (RgWeaponEnergyType *)pWeapon;
 
     if (weapon == 0) {
-        assert_prog(weaponAssertWeaponNotNil, weaponSourcePath, 1120);
+        x1_assert_prog(x1_weaponAssertWeaponNotNil, x1_weaponSourcePath, 1120);
     }
     if (_GetNumAttach(&weapon->common.shotAttach) != 0) {
         return 1;
@@ -871,11 +871,11 @@ int _EnergyIsBusy(RgWeapon *pWeapon) {
     return weapon->active != 0;
 }
 
-void _EnergyFree(RgWeapon *pWeapon) {
+void x1__EnergyFree(RgWeapon *pWeapon) {
     RgWeaponEnergyType *weapon = (RgWeaponEnergyType *)pWeapon;
 
     if (weapon == 0) {
-        assert_prog(weaponAssertWeaponNotNil, weaponSourcePath, 1138);
+        x1_assert_prog(x1_weaponAssertWeaponNotNil, x1_weaponSourcePath, 1138);
     }
     weapon->active = 0;
     weapon->energyCharge = 0;
@@ -886,7 +886,7 @@ void _EnergyFree(RgWeapon *pWeapon) {
  * and reports whether a new shot can start (no attached shot and not
  * already active).
  */
-int _EnergyShot(RgWeapon *pWeapon) {
+int x1__EnergyShot(RgWeapon *pWeapon) {
     RgWeaponEnergyType *weapon = (RgWeaponEnergyType *)pWeapon;
 
     weapon->shotPending = 1;
@@ -901,7 +901,7 @@ int _EnergyShot(RgWeapon *pWeapon) {
  * shot. While shooting, the shot count drains and the charge rises, becoming active
  * at the limit. Otherwise the charge cools down.
  */
-void _EnergyPassTime(RgWeapon *pWeapon, float dt) {
+void x1__EnergyPassTime(RgWeapon *pWeapon, float dt) {
     RgWeaponEnergyType *weapon = (RgWeaponEnergyType *)pWeapon;
     RgShotRequest info;
     RgShot *shot;
@@ -917,15 +917,15 @@ void _EnergyPassTime(RgWeapon *pWeapon, float dt) {
             _ReleaseAttach(&weapon->common.shotAttach);
         }
     } else if (weapon->shotPending != 0 && weapon->common.shotRequested != 0) {
-        _GetShotInfo(&weapon->common, &info);
-        shot = CreateRgShotFromEssence(weapon->common.shotEssence, &info);
-        RgShotSetSoundDriver(shot, weapon->common.sound);
-        RgShotSetHitSound(shot, weapon->common.robotHitSound, weapon->common.robotHitVolume);
-        RgShotSetBgHitSound(shot, weapon->common.bgHitSound, weapon->common.bgHitVolume);
-        RgShotSetNoLifeSound(shot, weapon->common.lifeSound, weapon->common.lifeVolume);
-        RgShotSetHideSound(shot, weapon->common.shotSound);
-        XrgSoundRingVol(weapon->common.sound, weapon->common.shotSound, weapon->common.shotVolume);
-        if (shot != 0 && RgShotIsReleased(shot) == 0) {
+        x1__GetShotInfo(&weapon->common, &info);
+        shot = x1_CreateRgShotFromEssence(weapon->common.shotEssence, &info);
+        x1_RgShotSetSoundDriver(shot, weapon->common.sound);
+        x1_RgShotSetHitSound(shot, weapon->common.robotHitSound, weapon->common.robotHitVolume);
+        x1_RgShotSetBgHitSound(shot, weapon->common.bgHitSound, weapon->common.bgHitVolume);
+        x1_RgShotSetNoLifeSound(shot, weapon->common.lifeSound, weapon->common.lifeVolume);
+        x1_RgShotSetHideSound(shot, weapon->common.shotSound);
+        x1_XrgSoundRingVol(weapon->common.sound, weapon->common.shotSound, weapon->common.shotVolume);
+        if (shot != 0 && x1_RgShotIsReleased(shot) == 0) {
             _AddShotAttach(&weapon->common.shotAttach, shot);
         }
         startShot = 0;
@@ -955,48 +955,48 @@ void _EnergyPassTime(RgWeapon *pWeapon, float dt) {
     weapon->shotPending = 0;
 }
 
-void _InitEnergyType(RgWeaponEnergyType *weapon, RgWeaponEnergyEssence *essence, RgWeaponCreateInfo *info) {
+void x1__InitEnergyType(RgWeaponEnergyType *weapon, RgWeaponEnergyEssence *essence, RgWeaponCreateInfo *info) {
     RgWeapon *common;
 
-    _InitWeaponCommon(&weapon->common, &essence->common, info);
+    x1__InitWeaponCommon(&weapon->common, &essence->common, info);
     weapon->energyCharge = 0;
     common = &weapon->common;
-    common->shoot = _EnergyShot;
-    common->passTime = _EnergyPassTime;
-    common->isBusy = _EnergyIsBusy;
-    common->setFree = _EnergyFree;
+    common->shoot = x1__EnergyShot;
+    common->passTime = x1__EnergyPassTime;
+    common->isBusy = x1__EnergyIsBusy;
+    common->setFree = x1__EnergyFree;
     weapon->shotEnergy = essence->shotEnergy;
     weapon->upTemp = essence->upTemp;
     weapon->limitTemp = essence->limitTemp;
     *(void **)&weapon->active = 0;
     weapon->downTemp = essence->downTemp;
     *(void **)&weapon->shotPending = 0;
-    _InitWeaponCommonEffector(common, (RgStatus *)info->robot, info->equipType);
+    x1__InitWeaponCommonEffector(common, (RgStatus *)info->robot, info->equipType);
 }
 
-RgWeapon *_CreateWeaponEnergyType(void *pEss, RgWeaponCreateInfo *pInfo) {
+RgWeapon *x1__CreateWeaponEnergyType(void *pEss, RgWeaponCreateInfo *pInfo) {
     RgWeaponEnergyType *pWpn;
 
-    pWpn = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgWeaponEnergyType), weaponSourcePath, 1302);
+    pWpn = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), sizeof(RgWeaponEnergyType), x1_weaponSourcePath, 1302);
     if (pEss == 0) {
-        assert_prog(weaponAssertEssenceNotNil, weaponSourcePath, 1305);
+        x1_assert_prog(x1_weaponAssertEssenceNotNil, x1_weaponSourcePath, 1305);
     }
     if (pWpn == 0) {
-        assert_prog(weaponAssertWeaponNotNil, weaponSourcePath, 1306);
+        x1_assert_prog(x1_weaponAssertWeaponNotNil, x1_weaponSourcePath, 1306);
     }
     if (pInfo == 0) {
-        assert_prog(weaponAssertInfoNotNil, weaponSourcePath, 1307);
+        x1_assert_prog(x1_weaponAssertInfoNotNil, x1_weaponSourcePath, 1307);
     }
-    _InitEnergyType(pWpn, pEss, pInfo);
+    x1__InitEnergyType(pWpn, pEss, pInfo);
     return &pWpn->common;
 }
 
-void InitRgWeaponEnergyEssence(RgWeaponEnergyEssence *pEss) {
+void x1_InitRgWeaponEnergyEssence(RgWeaponEnergyEssence *pEss) {
     if (pEss == 0) {
-        assert_prog(weaponAssertEssenceNotNil, weaponSourcePath, 1318);
+        x1_assert_prog(x1_weaponAssertEssenceNotNil, x1_weaponSourcePath, 1318);
     }
-    _InitEssenceCommon(&pEss->common);
-    pEss->common.m_pCreateMethod = _CreateWeaponEnergyType;
+    x1__InitEssenceCommon(&pEss->common);
+    pEss->common.m_pCreateMethod = x1__CreateWeaponEnergyType;
     pEss->common.capacity = RG_WEAPON_ENERGY_DEFAULT_CAPACITY;
     pEss->common.controlFlags = RG_WEAPON_CONTROL_LOCKON;
     pEss->shotEnergy = 1.0f;
@@ -1005,75 +1005,75 @@ void InitRgWeaponEnergyEssence(RgWeaponEnergyEssence *pEss) {
     pEss->downTemp = RG_WEAPON_ENERGY_DEFAULT_DOWN_TEMP;
 }
 
-RgWeapon *CreateRgWeaponFromEssence(RgWeaponEssence *pEss, RgWeaponCreateInfo *pInfo) {
+RgWeapon *x1_CreateRgWeaponFromEssence(RgWeaponEssence *pEss, RgWeaponCreateInfo *pInfo) {
     if (pEss == 0 || pInfo == 0) {
-        assert_prog(weaponAssertEssenceAndInfoNotNil, weaponSourcePath, 1340);
+        x1_assert_prog(x1_weaponAssertEssenceAndInfoNotNil, x1_weaponSourcePath, 1340);
     }
     if (pEss->m_pCreateMethod == 0) {
-        assert_prog(weaponAssertCreateMethodNotNil, weaponSourcePath, 1341);
+        x1_assert_prog(x1_weaponAssertCreateMethodNotNil, x1_weaponSourcePath, 1341);
     }
     return pEss->m_pCreateMethod(pEss, pInfo);
 }
 
-void DisposeRgWeapon(RgWeapon *weapon) {
+void x1_DisposeRgWeapon(RgWeapon *weapon) {
     if (weapon == 0) {
-        assert_prog(weaponAssertWeaponNotNil, weaponSourcePath, 1348);
+        x1_assert_prog(x1_weaponAssertWeaponNotNil, x1_weaponSourcePath, 1348);
     }
     if (weapon->dispose != 0) {
         weapon->dispose(weapon);
     }
-    _DestructWeaponCommon(weapon);
-    RgHeapFree(InstanceOfRgHeap(), weapon, weaponSourcePath, 1352);
+    x1__DestructWeaponCommon(weapon);
+    x1_RgHeapFree(x1_InstanceOfRgHeap(), weapon, x1_weaponSourcePath, 1352);
 }
 
 /* Disposes a weapon like DisposeRgWeapon, but returns its actor instead of disposing it. */
-XrgActor *DisposeRgWeaponNotActor(RgWeapon *weapon) {
-    XrgActor *actor;
+XrgActor *x1_DisposeRgWeaponNotActor(RgWeapon *weapon) {
+    XrgActor *x1_actor;
 
     if (weapon == 0) {
-        assert_prog(weaponAssertWeaponNotNil, weaponSourcePath, 0x551);
+        x1_assert_prog(x1_weaponAssertWeaponNotNil, x1_weaponSourcePath, 0x551);
     }
     if (weapon->dispose != 0) {
         weapon->dispose(weapon);
     }
-    actor = weapon->actor;
-    weapon->actor = 0;
-    _DestructWeaponCommon(weapon);
-    RgHeapFree(InstanceOfRgHeap(), weapon, weaponSourcePath, 0x557);
-    return actor;
+    x1_actor = weapon->x1_actor;
+    weapon->x1_actor = 0;
+    x1__DestructWeaponCommon(weapon);
+    x1_RgHeapFree(x1_InstanceOfRgHeap(), weapon, x1_weaponSourcePath, 0x557);
+    return x1_actor;
 }
 
-void RgWeaponSetSound(RgWeapon *weapon, XrgSound *sound) {
+void x1_RgWeaponSetSound(RgWeapon *weapon, XrgSound *sound) {
     if (weapon == 0) {
-        assert_prog(weaponAssertWeaponNotNil, weaponSourcePath, 0x585);
+        x1_assert_prog(x1_weaponAssertWeaponNotNil, x1_weaponSourcePath, 0x585);
     }
     weapon->sound = sound;
 }
 
-int RgWeaponIsLockedOn(RgWeapon *weapon) {
+int x1_RgWeaponIsLockedOn(RgWeapon *weapon) {
     if (weapon == 0) {
-        assert_prog(weaponAssertWeaponNotNil, weaponSourcePath, 0x58F);
+        x1_assert_prog(x1_weaponAssertWeaponNotNil, x1_weaponSourcePath, 0x58F);
     }
     return weapon->lockedOn;
 }
 
-int RgWeaponIsTargetting(RgWeapon *weapon) {
+int x1_RgWeaponIsTargetting(RgWeapon *weapon) {
     if (weapon == 0) {
-        assert_prog(weaponAssertWeaponNotNil, weaponSourcePath, 0x597);
+        x1_assert_prog(x1_weaponAssertWeaponNotNil, x1_weaponSourcePath, 0x597);
     }
     return weapon->targeting;
 }
 
-float RgWeaponGetShotNum(RgWeapon *weapon) {
+float x1_RgWeaponGetShotNum(RgWeapon *weapon) {
     if (weapon == 0) {
-        assert_prog(weaponAssertWeaponNotNil, weaponSourcePath, 0x59F);
+        x1_assert_prog(x1_weaponAssertWeaponNotNil, x1_weaponSourcePath, 0x59F);
     }
     return weapon->shotNum;
 }
 
-int RgWeaponIsNotBusy(RgWeapon *weapon) {
+int x1_RgWeaponIsNotBusy(RgWeapon *weapon) {
     if (weapon == 0) {
-        assert_prog(weaponAssertWeaponNotNil, weaponSourcePath, 0x5A8);
+        x1_assert_prog(x1_weaponAssertWeaponNotNil, x1_weaponSourcePath, 0x5A8);
     }
     if (weapon->isBusy != 0) {
         return weapon->isBusy(weapon) == 0;
@@ -1086,26 +1086,26 @@ int RgWeaponIsNotBusy(RgWeapon *weapon) {
  * a count for shot weapons, a percentage otherwise. A weapon without an essence
  * warns and returns none.
  */
-int RgWeaponGetRestUnit(RgWeapon *weapon) {
+int x1_RgWeaponGetRestUnit(RgWeapon *weapon) {
     RgWeaponEssence *ess;
     int result;
 
     if (weapon == 0) {
-        assert_prog(weaponAssertWeaponPointerNotNil, weaponSourcePath, 1461);
+        x1_assert_prog(x1_weaponAssertWeaponPointerNotNil, x1_weaponSourcePath, 1461);
     }
-    ess = RgWeaponGetEss(weapon);
+    ess = x1_RgWeaponGetEss(weapon);
     result = RG_WEAPON_REST_UNIT_NONE;
     if (ess == 0) {
-        RgWarn(weaponNoEssenceWarnFormat, weaponSourcePath, 1466, weapon, weapon->shotMotionOffset);
+        x1_RgWarn(x1_weaponNoEssenceWarnFormat, x1_weaponSourcePath, 1466, weapon, weapon->shotMotionOffset);
         return RG_WEAPON_REST_UNIT_NONE;
     }
     if (ess->capacity == RG_WEAPON_SHOT_INFINITE) {
         return result;
     }
-    if (RgWeaponEssCastToShot(ess) != 0) {
+    if (x1_RgWeaponEssCastToShot(ess) != 0) {
         return RG_WEAPON_REST_UNIT_COUNT;
     }
-    if (RgWeaponEssCastToAttack(ess) != 0) {
+    if (x1_RgWeaponEssCastToAttack(ess) != 0) {
         result = RG_WEAPON_REST_UNIT_NONE;
     } else {
         result = RG_WEAPON_REST_UNIT_PERCENT;
@@ -1113,61 +1113,61 @@ int RgWeaponGetRestUnit(RgWeapon *weapon) {
     return result;
 }
 
-int RgWeaponRobotShotMotion(RgWeapon *weapon, int eCharID) {
+int x1_RgWeaponRobotShotMotion(RgWeapon *weapon, int eCharID) {
     if (!(0 <= eCharID && eCharID < RG_ACTOR_CHAR_ROBNUM)) {
-        assert_prog(weaponAssertCharIdInRobotRange, weaponSourcePath, 0x5D2);
+        x1_assert_prog(x1_weaponAssertCharIdInRobotRange, x1_weaponSourcePath, 0x5D2);
     }
     if (weapon == 0) {
-        assert_prog(weaponAssertWeaponNotNil, weaponSourcePath, 0x5D4);
+        x1_assert_prog(x1_weaponAssertWeaponNotNil, x1_weaponSourcePath, 0x5D4);
     }
     return weapon->shotMotionTable[eCharID][weapon->shotMotionOffset];
 }
 
-XrgActor *RgWeaponGetActor(RgWeapon *weapon) {
+XrgActor *x1_RgWeaponGetActor(RgWeapon *weapon) {
     if (weapon == 0) {
-        assert_prog(weaponAssertWeaponNotNil, weaponSourcePath, 0x5DC);
+        x1_assert_prog(x1_weaponAssertWeaponNotNil, x1_weaponSourcePath, 0x5DC);
     }
-    return weapon->actor;
+    return weapon->x1_actor;
 }
 
-RgEquip *RgWeaponGetEquip(RgWeapon *weapon) {
+RgEquip *x1_RgWeaponGetEquip(RgWeapon *weapon) {
     if (weapon == 0) {
-        assert_prog(weaponAssertWeaponNotNil, weaponSourcePath, 0x5E4);
+        x1_assert_prog(x1_weaponAssertWeaponNotNil, x1_weaponSourcePath, 0x5E4);
     }
     return &weapon->equip;
 }
 
-float RgWeaponGetWeight(RgWeapon *weapon) {
+float x1_RgWeaponGetWeight(RgWeapon *weapon) {
     if (weapon == 0) {
-        assert_prog(weaponAssertWeaponNotNil, weaponSourcePath, 0x5EC);
+        x1_assert_prog(x1_weaponAssertWeaponNotNil, x1_weaponSourcePath, 0x5EC);
     }
     return weapon->weight;
 }
 
-int RgWeaponIsAttachedShot(RgWeapon *weapon) {
+int x1_RgWeaponIsAttachedShot(RgWeapon *weapon) {
     if (weapon == 0) {
-        assert_prog(weaponAssertWeaponNotNil, weaponSourcePath, 1525);
+        x1_assert_prog(x1_weaponAssertWeaponNotNil, x1_weaponSourcePath, 1525);
     }
     return _GetNumAttach(&weapon->shotAttach) != 0;
 }
 
-int RgWeaponGetControlFlag(RgWeapon *weapon) {
+int x1_RgWeaponGetControlFlag(RgWeapon *weapon) {
     if (weapon == 0) {
-        assert_prog(weaponAssertWeaponNotNil, weaponSourcePath, 0x5FE);
+        x1_assert_prog(x1_weaponAssertWeaponNotNil, x1_weaponSourcePath, 0x5FE);
     }
     return weapon->controlFlags;
 }
 
-RgWeaponEssence *RgWeaponGetEss(RgWeapon *weapon) {
+RgWeaponEssence *x1_RgWeaponGetEss(RgWeapon *weapon) {
     if (weapon == 0) {
-        assert_prog(weaponAssertWeaponNotNil, weaponSourcePath, 0x606);
+        x1_assert_prog(x1_weaponAssertWeaponNotNil, x1_weaponSourcePath, 0x606);
     }
     return weapon->ess;
 }
 
-unsigned int RgWeaponGetAttachedShot(RgWeapon *weapon, RgShot **shots) {
+unsigned int x1_RgWeaponGetAttachedShot(RgWeapon *weapon, RgShot **shots) {
     if (weapon == 0) {
-        assert_prog(weaponAssertWeaponNotNil, weaponSourcePath, 0x624);
+        x1_assert_prog(x1_weaponAssertWeaponNotNil, x1_weaponSourcePath, 0x624);
     }
     if (shots == 0) {
         return _GetNumAttach(&weapon->shotAttach);
@@ -1175,39 +1175,39 @@ unsigned int RgWeaponGetAttachedShot(RgWeapon *weapon, RgShot **shots) {
     return _GetAllAttach(&weapon->shotAttach, shots);
 }
 
-int RgWeaponIsActiveLockOnSys(RgWeapon *weapon) {
+int x1_RgWeaponIsActiveLockOnSys(RgWeapon *weapon) {
     if (weapon == 0) {
-        assert_prog(weaponAssertWeaponNotNil, weaponSourcePath, 0x62F);
+        x1_assert_prog(x1_weaponAssertWeaponNotNil, x1_weaponSourcePath, 0x62F);
     }
     return weapon->lockOnEffector != 0;
 }
 
-void RgWeaponPlayMotion(RgWeapon *weapon, int motion) {
-    XrgActor *actor;
+void x1_RgWeaponPlayMotion(RgWeapon *weapon, int motion) {
+    XrgActor *x1_actor;
 
     if (weapon == 0) {
-        assert_prog(weaponAssertWeaponNotNil, weaponSourcePath, 0x63E);
+        x1_assert_prog(x1_weaponAssertWeaponNotNil, x1_weaponSourcePath, 0x63E);
     }
-    actor = weapon->actor;
-    if (actor != 0) {
-        XrgActorSetMotion(actor, motion);
+    x1_actor = weapon->x1_actor;
+    if (x1_actor != 0) {
+        x1_XrgActorSetMotion(x1_actor, motion);
     }
 }
 
-void RgWeaponPlayShotMotion(RgWeapon *weapon) {
+void x1_RgWeaponPlayShotMotion(RgWeapon *weapon) {
     if (weapon == 0) {
-        assert_prog(weaponAssertWeaponNotNil, weaponSourcePath, 0x649);
+        x1_assert_prog(x1_weaponAssertWeaponNotNil, x1_weaponSourcePath, 0x649);
     }
-    _PlayShotMotion(weapon);
+    x1__PlayShotMotion(weapon);
 }
 
 /*
  * Requests a shot. Returns the shoot callback's result, or 0 when no shots are left
  * or there is no callback.
  */
-int RgWeaponShot(RgWeapon *weapon) {
+int x1_RgWeaponShot(RgWeapon *weapon) {
     if (weapon == 0) {
-        assert_prog(weaponAssertWeaponNotNil, weaponSourcePath, 0x651);
+        x1_assert_prog(x1_weaponAssertWeaponNotNil, x1_weaponSourcePath, 0x651);
     }
     weapon->shotRequested = 1;
     if (weapon->shotNum > 0.0f) {
@@ -1218,51 +1218,51 @@ int RgWeaponShot(RgWeapon *weapon) {
     return 0;
 }
 
-void RgWeaponSetup(RgWeapon *weapon) {
+void x1_RgWeaponSetup(RgWeapon *weapon) {
     if (weapon == 0) {
-        assert_prog(weaponAssertWeaponNotNil, weaponSourcePath, 0x660);
+        x1_assert_prog(x1_weaponAssertWeaponNotNil, x1_weaponSourcePath, 0x660);
     }
     weapon->equipped = 1;
 }
 
-void RgWeaponSetdown(RgWeapon *weapon) {
+void x1_RgWeaponSetdown(RgWeapon *weapon) {
     if (weapon == 0) {
-        assert_prog(weaponAssertWeaponNotNil, weaponSourcePath, 0x669);
+        x1_assert_prog(x1_weaponAssertWeaponNotNil, x1_weaponSourcePath, 0x669);
     }
     weapon->equipped = 0;
 }
 
-void RgWeaponStopLockon(RgWeapon *weapon) {
+void x1_RgWeaponStopLockon(RgWeapon *weapon) {
     if (weapon == 0) {
-        assert_prog(weaponAssertWeaponNotNil, weaponSourcePath, 0x672);
+        x1_assert_prog(x1_weaponAssertWeaponNotNil, x1_weaponSourcePath, 0x672);
     }
     weapon->lockOnStopped = 1;
 }
 
-void RgWeaponRestartLockon(RgWeapon *weapon) {
+void x1_RgWeaponRestartLockon(RgWeapon *weapon) {
     if (weapon == 0) {
-        assert_prog(weaponAssertWeaponNotNil, weaponSourcePath, 0x67B);
+        x1_assert_prog(x1_weaponAssertWeaponNotNil, x1_weaponSourcePath, 0x67B);
     }
     weapon->lockOnStopped = 0;
 }
 
-void RgWeaponDisposeLockon(RgWeapon *weapon) {
+void x1_RgWeaponDisposeLockon(RgWeapon *weapon) {
     if (weapon == 0) {
-        assert_prog(weaponAssertWeaponNotNil, weaponSourcePath, 0x684);
+        x1_assert_prog(x1_weaponAssertWeaponNotNil, x1_weaponSourcePath, 0x684);
     }
     if (weapon->lockOnEffector != 0) {
-        XrgActorDisposeEffector(RgRobotGetActor(weapon->robot), weapon->lockOnEffector);
+        x1_XrgActorDisposeEffector(x1_RgRobotGetActor(weapon->robot), weapon->lockOnEffector);
         weapon->lockOnEffector = 0;
     }
 }
 
 /* Stops the shot, runs the shot-stop callback, and unequips the weapon. */
-void RgWeaponShotStop(RgWeapon *weapon) {
+void x1_RgWeaponShotStop(RgWeapon *weapon) {
     /* A separate load keeps the shot-stop callback in its own register. */
     void (*shotStop)(RgWeapon *weapon);
 
     if (weapon == 0) {
-        assert_prog(weaponAssertWeaponNotNil, weaponSourcePath, 0x691);
+        x1_assert_prog(x1_weaponAssertWeaponNotNil, x1_weaponSourcePath, 0x691);
     }
     shotStop = weapon->shotStop;
     weapon->shotRequested = 0;
@@ -1272,32 +1272,32 @@ void RgWeaponShotStop(RgWeapon *weapon) {
     weapon->equipped = 0;
 }
 
-void RgWeaponHitRobot(RgWeapon *weapon, RgStatus *robot, RgVector position) {
+void x1_RgWeaponHitRobot(RgWeapon *weapon, RgStatus *robot, RgVector position) {
     if (weapon == 0) {
-        assert_prog(weaponAssertWeaponNotNil, weaponSourcePath, 0x69E);
+        x1_assert_prog(x1_weaponAssertWeaponNotNil, x1_weaponSourcePath, 0x69E);
     }
     if (weapon->hitRobot != 0) {
         weapon->hitRobot(weapon, robot, position);
     }
 }
 
-void RgWeaponHitBG(RgWeapon *weapon, RgBgObj *bgObject, RgVector position) {
+void x1_RgWeaponHitBG(RgWeapon *weapon, RgBgObj *bgObject, RgVector position) {
     if (weapon == 0) {
-        assert_prog(weaponAssertWeaponNotNil, weaponSourcePath, 0x6A9);
+        x1_assert_prog(x1_weaponAssertWeaponNotNil, x1_weaponSourcePath, 0x6A9);
     }
     if (weapon->hitBG != 0) {
         weapon->hitBG(weapon, bgObject, position);
     }
-    XrgSoundRingVol(weapon->sound, weapon->bgHitSound, weapon->bgHitSound);
+    x1_XrgSoundRingVol(weapon->sound, weapon->bgHitSound, weapon->bgHitSound);
 }
 
 /* Subtracts delta from the shot count, clamped at zero. Infinite counts are kept. */
-void RgWeaponSubShotNum(RgWeapon *weapon, float delta) {
+void x1_RgWeaponSubShotNum(RgWeapon *weapon, float delta) {
     float shotNum;
     float newShotNum;
 
     if (weapon == 0) {
-        assert_prog(weaponAssertWeaponNotNil, weaponSourcePath, 0x6B5);
+        x1_assert_prog(x1_weaponAssertWeaponNotNil, x1_weaponSourcePath, 0x6B5);
     }
     shotNum = weapon->shotNum;
     if (shotNum != RG_WEAPON_SHOT_INFINITE) {
@@ -1309,35 +1309,35 @@ void RgWeaponSubShotNum(RgWeapon *weapon, float delta) {
     }
 }
 
-void RgWeaponSetFree(RgWeapon *weapon) {
+void x1_RgWeaponSetFree(RgWeapon *weapon) {
     if (weapon == 0) {
-        assert_prog(weaponAssertWeaponNotNil, weaponSourcePath, 0x6C3);
+        x1_assert_prog(x1_weaponAssertWeaponNotNil, x1_weaponSourcePath, 0x6C3);
     }
     if (weapon->setFree != 0) {
         weapon->setFree(weapon);
     }
 }
 
-void RgWeaponDisp(RgWeapon *weapon) {
+void x1_RgWeaponDisp(RgWeapon *weapon) {
     if (weapon == 0) {
-        assert_prog(weaponAssertWeaponNotNil, weaponSourcePath, 0x6CD);
+        x1_assert_prog(x1_weaponAssertWeaponNotNil, x1_weaponSourcePath, 0x6CD);
     }
     weapon->disp(weapon);
-    if (weapon->actor != 0) {
-        XrgActorDraw(weapon->actor);
+    if (weapon->x1_actor != 0) {
+        x1_XrgActorDraw(weapon->x1_actor);
     }
 }
 
-void RgWeaponPassTime(RgWeapon *weapon, float dt) {
+void x1_RgWeaponPassTime(RgWeapon *weapon, float dt) {
     if (weapon == 0) {
-        assert_prog(weaponAssertWeaponNotNil, weaponSourcePath, 0x6D9);
+        x1_assert_prog(x1_weaponAssertWeaponNotNil, x1_weaponSourcePath, 0x6D9);
     }
-    _CommonPassTime(weapon, dt);
+    x1__CommonPassTime(weapon, dt);
     if (weapon->passTime != 0) {
         weapon->passTime(weapon, dt);
     }
-    if (weapon->actor != 0) {
-        XrgActorPassTime(weapon->actor, dt);
+    if (weapon->x1_actor != 0) {
+        x1_XrgActorPassTime(weapon->x1_actor, dt);
     }
 }
 
@@ -1346,7 +1346,7 @@ void RgWeaponPassTime(RgWeapon *weapon, float dt) {
  * robot's local space gives an angle, and the weapon locks on when that angle is
  * inside its lock-on window.
  */
-void _CheckLockOn(RgWeapon *weapon) {
+void x1__CheckLockOn(RgWeapon *weapon) {
     RgMatrix local;
     RgMatrix invLocal;
     RgVector targetLocal;
@@ -1360,19 +1360,19 @@ void _CheckLockOn(RgWeapon *weapon) {
 
     robot = weapon->robot;
     if (weapon == 0) {
-        assert_prog(weaponAssertWeaponNotNil, weaponSourcePath, 1779);
+        x1_assert_prog(x1_weaponAssertWeaponNotNil, x1_weaponSourcePath, 1779);
     }
     wasLockedOn = weapon->lockedOn;
     weapon->targeting = 0;
     weapon->lockedOn = 0;
-    statusFlags = RgRobotGetStatusFlags(robot);
-    if (robot != 0 && (statusFlags & 1) && RgRobotIsConfused(robot) == 0 && !(statusFlags & 0x100) &&
+    statusFlags = x1_RgRobotGetStatusFlags(robot);
+    if (robot != 0 && (statusFlags & 1) && x1_RgRobotIsConfused(robot) == 0 && !(statusFlags & 0x100) &&
         weapon->lockOnStopped == 0) {
-        RgGeomRobotCalcLocal(&RgRobotGetGeom(robot)->geom, local);
-        XrgInvMatrix(invLocal, local);
-        target = RgRobotGetTarget(robot);
+        x1_RgGeomRobotCalcLocal(&x1_RgRobotGetGeom(robot)->geom, local);
+        x1_XrgInvMatrix(invLocal, local);
+        target = x1_RgRobotGetTarget(robot);
         if (target != 0) {
-            __RgGeomPointGetPos(target, targetWorld, weaponSourcePath, 1819);
+            x1___RgGeomPointGetPos(target, targetWorld, x1_weaponSourcePath, 1819);
             __asm__ __volatile__("lqc2 $vf2, 0(%0)\n\t"
                                  "lqc2 $vf3, 0(%1)\n\t"
                                  "lqc2 $vf4, 16(%1)\n\t"
@@ -1404,7 +1404,7 @@ void _CheckLockOn(RgWeapon *weapon) {
             if (weapon->controlFlags & RG_WEAPON_CONTROL_LOCKON) {
                 weapon->lockedOn = lockedOn;
             }
-            XrgCopyVector(weapon->targetPosition, targetWorld);
+            x1_XrgCopyVector(weapon->targetPosition, targetWorld);
         }
         if (wasLockedOn == 0 && _GetNumAttach(&weapon->shotAttach) != 0 && weapon->lockedOn != 0) {
             weapon->lockedOn = 0;
@@ -1412,47 +1412,47 @@ void _CheckLockOn(RgWeapon *weapon) {
     }
 }
 
-int _GetParentCharID(RgWeapon *weapon) {
+int x1__GetParentCharID(RgWeapon *weapon) {
     if (weapon == 0) {
-        assert_prog(weaponAssertWeaponNotNil, weaponSourcePath, 0x73A);
+        x1_assert_prog(x1_weaponAssertWeaponNotNil, x1_weaponSourcePath, 0x73A);
     }
     if (weapon->robot != 0) {
-        return RgRobotGetCharID(weapon->robot);
+        return x1_RgRobotGetCharID(weapon->robot);
     }
     return -1;
 }
 
-void _PlayShotMotion(RgWeapon *weapon) {
+void x1__PlayShotMotion(RgWeapon *weapon) {
     /* A separate load keeps shotMotionOffset live across the call below. */
     int shotMotionOffset;
     int charID;
     int motion;
 
     if (weapon == 0) {
-        assert_prog(weaponAssertWeaponNotNil, weaponSourcePath, 0x747);
+        x1_assert_prog(x1_weaponAssertWeaponNotNil, x1_weaponSourcePath, 0x747);
     }
     shotMotionOffset = weapon->shotMotionOffset;
-    charID = _GetParentCharID(weapon);
+    charID = x1__GetParentCharID(weapon);
     if (charID != -1) {
         motion = weapon->shotStartMotionTable[charID][shotMotionOffset];
         if (motion != -1) {
-            if (weapon->actor != 0) {
-                XrgActorSetMotion(weapon->actor, motion);
+            if (weapon->x1_actor != 0) {
+                x1_XrgActorSetMotion(weapon->x1_actor, motion);
             }
         }
     }
 }
 
-int _GetDefShotPosDir(void *posOwner, RgVector position, RgVector direction) {
+int x1__GetDefShotPosDir(void *posOwner, RgVector position, RgVector direction) {
     RgWeapon *pWpn = posOwner;
 
     if (pWpn == 0) {
-        assert_prog(weaponAssertWeaponNotNil, weaponSourcePath, 0x756);
+        x1_assert_prog(x1_weaponAssertWeaponNotNil, x1_weaponSourcePath, 0x756);
     }
     if (pWpn->shotRequested == 0) {
         return 0;
     }
-    _GetDefShotPosDirFunc(pWpn, position, direction);
+    x1__GetDefShotPosDirFunc(pWpn, position, direction);
     return 1;
 }
 
@@ -1461,7 +1461,7 @@ int _GetDefShotPosDir(void *posOwner, RgVector position, RgVector direction) {
  * runs along the aim axis, toward the locked target, or away from the robot. The
  * pitch and yaw offsets then rotate an unlocked aim.
  */
-void _GetDefShotPosDirFunc(RgWeapon *weapon, RgVector position, RgVector direction) {
+void x1__GetDefShotPosDirFunc(RgWeapon *weapon, RgVector position, RgVector direction) {
     /*
      * jointLocal is the actor joint's local transform (or a copy of robotLocal
      * when no joint is followed); its last row is the joint's position.
@@ -1480,41 +1480,41 @@ void _GetDefShotPosDirFunc(RgWeapon *weapon, RgVector position, RgVector directi
     ess = weapon->ess;
     found = 0;
     if (robot == 0) {
-        assert_prog(weaponAssertRobotNotNil, weaponSourcePath, 1892);
+        x1_assert_prog(x1_weaponAssertRobotNotNil, x1_weaponSourcePath, 1892);
     }
-    RgGeomRobotCalcLocal(&RgRobotGetGeom(robot)->geom, robotLocal);
+    x1_RgGeomRobotCalcLocal(&x1_RgRobotGetGeom(robot)->geom, robotLocal);
     /* Without an actor the joint is the robot itself. Otherwise the next aim joint in the cycle is used, or joint 8. */
-    if (weapon->actor == 0) {
-        XrgCopyMatrix(jointLocal, robotLocal);
+    if (weapon->x1_actor == 0) {
+        x1_XrgCopyMatrix(jointLocal, robotLocal);
     } else {
         if (ess->shotPntNum != 0) {
-            unsigned int cursor;
+            unsigned int x1_cursor;
             unsigned int count;
             do {
-                cursor = weapon->aimJointCursor;
-                weapon->aimJointCursor = cursor + 1;
-                joint = ess->shotPnt[cursor];
+                x1_cursor = weapon->aimJointCursor;
+                weapon->aimJointCursor = x1_cursor + 1;
+                joint = ess->shotPnt[x1_cursor];
             } while (0);
             count = ess->shotPntNum;
-            if (cursor + 1 >= count) {
+            if (x1_cursor + 1 >= count) {
                 weapon->aimJointCursor = 0;
             }
         } else {
             joint = 8;
         }
-        found = XrgActorGetJointLocal(weapon->actor, joint, jointLocal);
+        found = x1_XrgActorGetJointLocal(weapon->x1_actor, joint, jointLocal);
         if (found == 0) {
-            XrgCopyMatrix(jointLocal, robotLocal);
+            x1_XrgCopyMatrix(jointLocal, robotLocal);
         }
     }
-    XrgCopyVector(position, &jointLocal[12]);
+    x1_XrgCopyVector(position, &jointLocal[12]);
     if (ess->aimAxis != RG_WEAPON_AIM_AXIS_NONE && found != 0) {
-        XrgAddVector(direction, position, &jointLocal[ess->aimAxis * 4]);
+        x1_XrgAddVector(direction, position, &jointLocal[ess->aimAxis * 4]);
     } else if (weapon->lockedOn != 0) {
-        XrgCopyVector(direction, weapon->targetPosition);
+        x1_XrgCopyVector(direction, weapon->targetPosition);
     } else {
-        XrgNegateVector(direction, &robotLocal[8]);
-        XrgAddVector(direction, direction, position);
+        x1_XrgNegateVector(direction, &robotLocal[8]);
+        x1_XrgAddVector(direction, direction, position);
     }
     if (weapon->lockedOn != 0) {
         return;
@@ -1523,81 +1523,81 @@ void _GetDefShotPosDirFunc(RgWeapon *weapon, RgVector position, RgVector directi
         return;
     }
     /* Pitch and yaw rotate the aim about the joint, keeping its length. */
-    XrgSubVector(aimVector, direction, position);
-    length = XrgLengthVector(aimVector);
-    XrgCalcMatrixZtoY(jointLocal, aimVector, XrgVectorY());
-    XrgRotMatrixY(jointLocal, jointLocal, ess->shotYaw);
-    XrgRotMatrixX(jointLocal, jointLocal, ess->shotPitch);
-    XrgScaleVector(aimVector, &jointLocal[8], length);
-    XrgAddVector(direction, position, aimVector);
+    x1_XrgSubVector(aimVector, direction, position);
+    length = x1_XrgLengthVector(aimVector);
+    x1_XrgCalcMatrixZtoY(jointLocal, aimVector, x1_XrgVectorY());
+    x1_XrgRotMatrixY(jointLocal, jointLocal, ess->shotYaw);
+    x1_XrgRotMatrixX(jointLocal, jointLocal, ess->shotPitch);
+    x1_XrgScaleVector(aimVector, &jointLocal[8], length);
+    x1_XrgAddVector(direction, position, aimVector);
 }
 
-void _GetShotInfo(RgWeapon *weapon, RgShotRequest *info) {
+void x1__GetShotInfo(RgWeapon *weapon, RgShotRequest *info) {
     /* A separate load keeps the owning robot in its own register. It is read
      * once and passed to both RgRobotGetTarget and RgRobotIsConfused. */
     RgStatus *robot;
 
     robot = weapon->robot;
     if (robot == 0) {
-        assert_prog(weaponAssertRobotNotNil, weaponSourcePath, 0x7A5);
+        x1_assert_prog(x1_weaponAssertRobotNotNil, x1_weaponSourcePath, 0x7A5);
     }
-    info->target = RgRobotGetTarget(robot);
+    info->target = x1_RgRobotGetTarget(robot);
     info->shotGroup = (struct RgGeomGroup *)weapon->id;
     info->posOwner = weapon;
-    info->getPos = _GetDefShotPosDir;
-    info->targetConfused = RgRobotIsConfused(robot);
+    info->getPos = x1__GetDefShotPosDir;
+    info->targetConfused = x1_RgRobotIsConfused(robot);
 }
 
-RgWeaponShotEssence *RgWeaponEssCastToShot(RgWeaponEssence *ess) {
-    if (ess != 0 && ess->m_pCreateMethod == _CreateWeaponShotType) {
+RgWeaponShotEssence *x1_RgWeaponEssCastToShot(RgWeaponEssence *ess) {
+    if (ess != 0 && ess->m_pCreateMethod == x1__CreateWeaponShotType) {
         return (RgWeaponShotEssence *)ess;
     }
     return 0;
 }
 
-RgWeaponEnergyEssence *RgWeaponEssCastToEnergy(RgWeaponEssence *ess) {
-    if (ess != 0 && ess->m_pCreateMethod == _CreateWeaponEnergyType) {
+RgWeaponEnergyEssence *x1_RgWeaponEssCastToEnergy(RgWeaponEssence *ess) {
+    if (ess != 0 && ess->m_pCreateMethod == x1__CreateWeaponEnergyType) {
         return (RgWeaponEnergyEssence *)ess;
     }
     return 0;
 }
 
-RgWeaponAttackEssence *RgWeaponEssCastToAttack(RgWeaponEssence *ess) {
+RgWeaponAttackEssence *x1_RgWeaponEssCastToAttack(RgWeaponEssence *ess) {
     if (ess != 0) {
-        if (ess->m_pCreateMethod == _CreateWeaponAttackType) {
+        if (ess->m_pCreateMethod == x1__CreateWeaponAttackType) {
             return (RgWeaponAttackEssence *)ess;
         }
-        if (ess->m_pCreateMethod == _CreateWeaponUnArmedType) {
+        if (ess->m_pCreateMethod == x1__CreateWeaponUnArmedType) {
             return (RgWeaponAttackEssence *)ess;
         }
     }
     return 0;
 }
 
-RgWeaponShieldEssence *RgWeaponEssCastToShield(RgWeaponEssence *ess) {
-    if (ess != 0 && ess->m_pCreateMethod == _CreateWeaponShieldType) {
+RgWeaponShieldEssence *x1_RgWeaponEssCastToShield(RgWeaponEssence *ess) {
+    if (ess != 0 && ess->m_pCreateMethod == x1__CreateWeaponShieldType) {
         return (RgWeaponShieldEssence *)ess;
     }
     return 0;
 }
 
-RgWeaponUnArmedEssence *RgWeaponEssCastToUnArmed(RgWeaponEssence *ess) {
-    if (ess != 0 && ess->m_pCreateMethod == _CreateWeaponUnArmedType) {
+RgWeaponUnArmedEssence *x1_RgWeaponEssCastToUnArmed(RgWeaponEssence *ess) {
+    if (ess != 0 && ess->m_pCreateMethod == x1__CreateWeaponUnArmedType) {
         return (RgWeaponUnArmedEssence *)ess;
     }
     return 0;
 }
 
-const char weaponAssertAttachNumInRange[40] = "pAttach->m_uAttachNum < ATTACH_MAX";
+const char x1_weaponAssertAttachNumInRange[40] = "pAttach->m_uAttachNum < ATTACH_MAX";
 
-const char weaponAssertEquipTypeInRange[72] = "RG_EQUIP_TYPE_MIN <= (eEquipType) && (eEquipType) < RG_EQUIP_TYPE_NUM";
+const char x1_weaponAssertEquipTypeInRange[72] = "RG_EQUIP_TYPE_MIN <= (eEquipType) && (eEquipType) < RG_EQUIP_TYPE_NUM";
 
-const char weaponAssertShotTypePNotNil[16] = "p != NIL";
+const char x1_weaponAssertShotTypePNotNil[16] = "p != NIL";
 
-const char weaponAssertRobotNotNilEffector[16] = "pRob != NIL";
+const char x1_weaponAssertRobotNotNilEffector[16] = "pRob != NIL";
 
-const char weaponAssertAttackGeomNotNil[24] = "pWpn->m_pAtkGeom != NIL";
+const char x1_weaponAssertAttackGeomNotNil[24] = "pWpn->m_pAtkGeom != NIL";
 
-const char weaponAssertWeaponPointerNotNil[16] = "pWeapon != NIL";
+const char x1_weaponAssertWeaponPointerNotNil[16] = "pWeapon != NIL";
 
-const char weaponNoEssenceWarnFormat[32] = "weapon not have essence %p(%d)";
+const char x1_weaponNoEssenceWarnFormat[32] = "weapon not have essence %p(%d)";

@@ -90,7 +90,7 @@ typedef struct McIconHeader {
 /* The save template carddata.new: icon.sys at 0x40, the 3D icon at 0x440. */
 typedef struct McSaveHeader {
     unsigned char unmodeled_00[4];
-    int start;
+    int x1_start;
     int end;
     unsigned char unmodeled_0c[0x34];
     char icon_sys[0x400];
@@ -123,7 +123,7 @@ typedef struct McDirectoryEntry {
     unsigned char name[16];
 } McDirectoryEntry;
 
-extern float checksumNoiseScale;
+extern float x1_checksumNoiseScale;
 extern int mcMainStatus[];
 
 int sceMcOpen(int port, int slot, const char *name, int mode);
@@ -144,7 +144,7 @@ void FlushCache(int mode);
 int sceMcDelete(int port, int slot, const char *path);
 
 /* The complete save-data image, MC_SAVE_DATA_SIZE bytes, shared with the game's save code. */
-unsigned char SaveData[MC_SAVE_DATA_SIZE] = {0};
+unsigned char x1_SaveData[MC_SAVE_DATA_SIZE] = {0};
 
 static char base_0_00491770[18];
 
@@ -175,7 +175,7 @@ static McRequestEntry savedMcRequest;
  * arguments there; result receives the outcome. Paths are copied up to
  * MC_PATH_MAX bytes.
  */
-int xglMcRequest(int card, int operation, const McRequestArguments *arguments, int *result) {
+int x1_xglMcRequest(int card, int operation, const McRequestArguments *arguments, int *result) {
     int entry_index = queue_end;
     McRequestEntry *entry;
     int copied;
@@ -229,15 +229,15 @@ int xglMcRequest(int card, int operation, const McRequestArguments *arguments, i
     return 0;
 }
 
-int xglMcGetState(void) {
+int x1_xglMcGetState(void) {
     return mw.state.status.combined;
 }
 
 /* Clears the request queue and the request phase, and resets the map name. */
-void xglMcReset(void) {
+void x1_xglMcReset(void) {
     queue_top = 0;
     queue_end = 0;
-    xglMcSetMapName(0, 0);
+    x1_xglMcSetMapName(0, 0);
     mw.state.phase = MC_PHASE_IDLE;
 }
 
@@ -283,7 +283,7 @@ static void xglMcEUC2SJIS(u8 *hi, u8 *lo) {
  * the primary name, a 0x8145 separator when the secondary name also fits, the
  * secondary name, then zero characters up to MC_MAP_NAME_CHARS + 1 entries.
  */
-void xglMcSetMapName(const unsigned char *primary_euc_name, const unsigned char *secondary_euc_name) {
+void x1_xglMcSetMapName(const unsigned char *primary_euc_name, const unsigned char *secondary_euc_name) {
     const unsigned char *primary;
     unsigned char *destination;
     int character_count;
@@ -352,7 +352,7 @@ void xglMcSetMapName(const unsigned char *primary_euc_name, const unsigned char 
 }
 
 /* Writes the slot number (slot + 1) as two digit codes starting at 'O', at buffer[227] and buffer[229]. */
-void xglMcWriteMapName(char *buffer, int slot) {
+void x1_xglMcWriteMapName(char *buffer, int slot) {
     int value = slot + 1;
     int digit = value % 10;
 
@@ -367,7 +367,7 @@ void xglMcWriteMapName(char *buffer, int slot) {
  * 2 appends /xenosaga.ico, -1 ends the path, and any other value appends '/'
  * and the string at that address. Returns mw.fullPath.
  */
-char *xglMcSetFullPath(int card, int selector) {
+char *x1_xglMcSetFullPath(int card, int selector) {
     char *dest;
     const char *source;
     const char *prefix_end;
@@ -436,23 +436,23 @@ static void execute(McRequestEntry *request) {
     case MC_REQUEST_FREE_SPACE: sceMcGetInfo(request->card, 0, 0, request->result, 0); return;
     case MC_REQUEST_DIRECTORY:
         if (request->slot == -1) {
-            xglMcSetFullPath(-1, -1);
+            x1_xglMcSetFullPath(-1, -1);
             sceMcGetDir(request->card, 0, mw.fullPath, 0, MC_DIRECTORY_MAX_ENTRIES, (request->buffer + 0xA3) & ~0x3F);
             mw.state.phase = MC_PHASE_DIRECTORY;
             return;
         }
-        xglMcSetFullPath(request->slot, 0);
+        x1_xglMcSetFullPath(request->slot, 0);
         sceMcOpen(request->card, 0, mw.fullPath, MC_OPEN_READ);
         mw.state.phase = MC_PHASE_OPEN_CLOSE;
         return;
     case MC_REQUEST_PATH_EXISTS:
-        xglMcSetFullPath(0, (int)&request->path.empty);
+        x1_xglMcSetFullPath(0, (int)&request->path.empty);
         sceMcOpen(request->card, 0, mw.fullPath, MC_OPEN_READ);
         mw.state.phase = MC_PHASE_OPEN_CLOSE;
         return;
     case MC_REQUEST_LOAD_PATH:
     case MC_REQUEST_SAVE_PATH:
-        xglMcSetFullPath(0, (int)&request->path.empty);
+        x1_xglMcSetFullPath(0, (int)&request->path.empty);
         if (request->operation == MC_REQUEST_SAVE_PATH) {
             sceMcOpen(request->card, 0, mw.fullPath, MC_OPEN_WRITE_CREATE);
             mw.state.phase = MC_PHASE_WRITE;
@@ -463,19 +463,19 @@ static void execute(McRequestEntry *request) {
         mw.state.subphase = 0;
         return;
     case MC_REQUEST_CREATE:
-        xglMcSetFullPath(request->slot, -1);
+        x1_xglMcSetFullPath(request->slot, -1);
         sceMcMkdir(request->card, 0, mw.fullPath);
         mw.state.subphase = 0;
         mw.state.phase = MC_PHASE_CREATE;
         return;
     case MC_REQUEST_SAVE:
-        xglMcSetFullPath(request->slot, 0);
+        x1_xglMcSetFullPath(request->slot, 0);
         sceMcOpen(request->card, 0, mw.fullPath, MC_OPEN_WRITE_CREATE);
         mw.state.subphase = 0;
         mw.state.phase = MC_PHASE_WRITE;
         return;
     case MC_REQUEST_LOAD:
-        xglMcSetFullPath(request->slot, 0);
+        x1_xglMcSetFullPath(request->slot, 0);
         sceMcOpen(request->card, 0, mw.fullPath, MC_OPEN_READ);
         mw.state.subphase = 0;
         mw.state.phase = MC_PHASE_READ;
@@ -510,10 +510,10 @@ static int create_sub2(int result) {
 
     if (mw.state.subphase < 2 && (result >= 0 || result == -4)) {
         if (mw.state.subphase == 0) {
-            xglMcSetFullPath(slot, 0);
+            x1_xglMcSetFullPath(slot, 0);
             sceMcDelete(((McWorkspaceView *)&mw)->request.card, 0, ((McWorkspaceView *)&mw)->full_path);
         } else {
-            xglMcSetFullPath(slot, 1);
+            x1_xglMcSetFullPath(slot, 1);
             sceMcOpen(((McWorkspaceView *)&mw)->request.card, 0, (char *)&mw + 32, MC_OPEN_WRITE_CREATE);
         }
     } else {
@@ -528,12 +528,12 @@ static int create_sub2(int result) {
         case 2:
             mw.state.descriptor = result;
             write_data = save->icon_sys;
-            xglMcWriteMapName(write_data, slot);
+            x1_xglMcWriteMapName(write_data, slot);
             sceMcWrite(mw.state.descriptor, write_data, MC_ICON_SYS_SIZE);
             break;
         case 3: sceMcClose(mw.state.descriptor); break;
         case 4:
-            xglMcSetFullPath(slot, 2);
+            x1_xglMcSetFullPath(slot, 2);
             {
                 McWorkspaceView *view = (McWorkspaceView *)&mw;
                 sceMcOpen(view->request.card, 0, (char *)&mw + 32, MC_OPEN_WRITE_CREATE);
@@ -545,9 +545,9 @@ static int create_sub2(int result) {
             icon = write_data;
             animation = (McIconAnimation *)((unsigned char *)icon + (icon->shape_count * 8 + 16) * icon->vertex_count);
             speed = &animation->speed;
-            size = save->end - save->start - 40;
+            size = save->end - save->x1_start - 40;
             /* Each save folder animates its icon at a random speed from 0.7 to 1.3. */
-            *speed = (xglFRand() - 1.5f) * checksumNoiseScale + 1.0f;
+            *speed = (x1_xglFRand() - 1.5f) * x1_checksumNoiseScale + 1.0f;
             FlushCache(0);
             sceMcWrite(mw.state.descriptor, write_data, size);
             break;
@@ -569,7 +569,7 @@ store_error:
  * phase from the sync result, then starts the next queued request or polls the
  * next card. Returns the card status.
  */
-int xglMcMain(void) {
+int x1_xglMcMain(void) {
     XglClock clock;
     int command;
     int result;
@@ -671,7 +671,7 @@ int xglMcMain(void) {
                 clock.minute = directory->minute;
                 clock.second = directory->second;
                 clock.status = 0;
-                timestamp = xglClockDayTime2UInt(&clock);
+                timestamp = x1_xglClockDayTime2UInt(&clock);
                 if (latest < timestamp) {
                     latest = timestamp;
                     latest_slot = slot;
@@ -721,7 +721,7 @@ int xglMcMain(void) {
  * Loads size bytes of the file at path into buffer, waiting for each card call.
  * Returns the bytes read, or a negative error.
  */
-int xglMcEasyLoad(const char *path, void *buffer, int size) {
+int x1_xglMcEasyLoad(const char *path, void *buffer, int size) {
     int card_type;
     int command;
     int result;
@@ -760,7 +760,7 @@ int xglMcEasyLoad(const char *path, void *buffer, int size) {
 }
 
 /* Writes size bytes from buffer to a file at path, waiting for each card call. Returns 0, or -1 on failure. */
-int xglMcEasySave(const char *path, const void *buffer, int size) {
+int x1_xglMcEasySave(const char *path, const void *buffer, int size) {
     int card_type;
     int command;
     int result;
@@ -791,11 +791,11 @@ int xglMcEasySave(const char *path, const void *buffer, int size) {
 }
 
 /* Initializes the memory-card library and resets the request queue. */
-void xglMcInitial(void) {
+void x1_xglMcInitial(void) {
     sceMcInit();
-    xglMcReset();
+    x1_xglMcReset();
 }
 
 /* Defined here, not with the data above: moving it before the functions that use it changes the original code or data
  * order. */
-float checksumNoiseScale = 0.60000002384185791f;
+float x1_checksumNoiseScale = 0.60000002384185791f;

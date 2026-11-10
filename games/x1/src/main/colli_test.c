@@ -59,14 +59,14 @@ typedef struct CollisionPadState {
     u16 movement;
 } CollisionPadState;
 
-extern CollisionPadState PadData;
+extern CollisionPadState x1_PadData;
 
 static int CheckIntersect(Vector4 *line_start, Vector4 *line_end, Vector4 *lower, Vector4 *upper);
 
 static int CheckBallBoxCollision(Vector4 *hit_position, const BallBoxCollisionArgs *args, int mode);
 
 static int InitTest(void);
-extern void xglStudioGetCamera(StudioCamera **camera, int camera_index);
+extern void x1_xglStudioGetCamera(StudioCamera **camera, int camera_index);
 static int mode_004DB9D8 = 0;
 
 static int hit = 0;
@@ -401,10 +401,10 @@ static inline void SetPlanarPoint(Vector4 *point, float x, float z) {
 
 /* Sets up the studio camera, the two boxes and the two test particles. */
 static int InitTest(void) {
-    xglStudioInit();
-    xglStudioChange(0);
-    xglStudioMainCameraInit();
-    xglStudioGetCamera(&pCamera_004DC65C, 0);
+    x1_xglStudioInit();
+    x1_xglStudioChange(0);
+    x1_xglStudioMainCameraInit();
+    x1_xglStudioGetCamera(&pCamera_004DC65C, 0);
 
     pCamera_004DC65C->position.vector.y = 16.0f;
     pCamera_004DC65C->rotation.vector.x = 4.712389f;
@@ -417,11 +417,11 @@ static int InitTest(void) {
     SetPlanarPoint(&box3, -3.0f, -3.2f);
     SetPlanarPoint(&box4, 1.7f, -1.41f);
 
-    ppInit(&pos1.particle);
-    ppInit(&pos2.particle);
-    ppSetPos(&pos1.particle, 0.0f, 0.0f, 3.0f);
+    x1_ppInit(&pos1.particle);
+    x1_ppInit(&pos2.particle);
+    x1_ppSetPos(&pos1.particle, 0.0f, 0.0f, 3.0f);
     radius = 0.5f;
-    ppSetPos(&pos2.particle, 0.0f, 0.0f, 3.0f);
+    x1_ppSetPos(&pos2.particle, 0.0f, 0.0f, 3.0f);
 
     pos2.particle.gravity = pos1.particle.gravity = 0.0f;
     pos2.particle.damping = pos1.particle.damping = 0.8f;
@@ -433,19 +433,19 @@ static int InitTest(void) {
 }
 
 /* Debug collision test loop: the pad moves a particle and the boxes are tested until SELECT+START. */
-void ColliTest(void) {
+void x1_ColliTest(void) {
     BallBoxCollisionArgs collision;
     BallBoxCollisionArgs opposing_collision;
     PpParticle *particle;
     float move_step;
     Vector4 *position;
 
-    xglRenderClearFrame();
+    x1_xglRenderClearFrame();
     if (!InitTest())
         return;
-    while (PadData.state.halves.pressed & PAD_CIRCLE)
-        xglSleep();
-    if ((PadData.state.bits & COLLI_TEST_EXIT_PADS) == COLLI_TEST_EXIT_PADS)
+    while (x1_PadData.state.halves.pressed & PAD_CIRCLE)
+        x1_xglSleep();
+    if ((x1_PadData.state.bits & COLLI_TEST_EXIT_PADS) == COLLI_TEST_EXIT_PADS)
         return;
 
     move_step = 0.1f;
@@ -455,24 +455,24 @@ void ColliTest(void) {
         default: particle = &pos1.particle; break;
         case 1: particle = &pos2.particle; break;
         }
-        ppNextStart(particle);
+        x1_ppNextStart(particle);
 
         position = &particle->position;
         /* The d-pad moves the particle in the XZ plane. */
-        if (PadData.movement & PAD_UP)
+        if (x1_PadData.movement & PAD_UP)
             position->z -= move_step;
-        if (PadData.movement & PAD_DOWN)
+        if (x1_PadData.movement & PAD_DOWN)
             position->z += move_step;
-        if (PadData.movement & PAD_LEFT)
+        if (x1_PadData.movement & PAD_LEFT)
             position->x -= move_step;
-        if (PadData.movement & PAD_RIGHT)
+        if (x1_PadData.movement & PAD_RIGHT)
             position->x += move_step;
 
         /* Mode 0 tests the particle's path against both boxes; mode 1 tests the segment between the two particles. */
         switch (mode_004DB9D8) {
         case 0:
         default:
-            if (!(PadData.state.halves.held & PAD_CROSS)) {
+            if (!(x1_PadData.state.halves.held & PAD_CROSS)) {
                 collision.box_corner_a = &box1;
                 collision.box_corner_b = &box2;
                 collision.line_start = &particle->previous_position;
@@ -495,7 +495,7 @@ void ColliTest(void) {
                     position->z = hitpos.z;
                 }
             }
-            ppSetPos(&pos2.particle, pos1.particle.position.x, pos1.particle.position.y, pos1.particle.position.z);
+            x1_ppSetPos(&pos2.particle, pos1.particle.position.x, pos1.particle.position.y, pos1.particle.position.z);
             break;
         case 1:
             opposing_collision.box_corner_a = &box1;
@@ -510,19 +510,19 @@ void ColliTest(void) {
             hit = CheckBallBoxCollision(&hitpos, &opposing_collision, 0);
             break;
         }
-        ppNextEnd(particle);
+        x1_ppNextEnd(particle);
 
         /* Circle advances the mode and copies the current position into the other particle. */
-        if (PadData.state.halves.pressed & PAD_CIRCLE) {
+        if (x1_PadData.state.halves.pressed & PAD_CIRCLE) {
             switch (mode_004DB9D8) {
             case 0:
             default:
                 mode_004DB9D8 = 1;
-                ppSetPos(&pos2.particle, pos1.particle.position.x, pos1.particle.position.y, pos1.particle.position.z);
+                x1_ppSetPos(&pos2.particle, pos1.particle.position.x, pos1.particle.position.y, pos1.particle.position.z);
                 break;
             case 1:
                 mode_004DB9D8 = 2;
-                ppSetPos(&pos1.particle, pos2.particle.position.x, pos2.particle.position.y, pos2.particle.position.z);
+                x1_ppSetPos(&pos1.particle, pos2.particle.position.x, pos2.particle.position.y, pos2.particle.position.z);
                 break;
             }
         }
@@ -530,31 +530,31 @@ void ColliTest(void) {
             pos2.particle.position.w = radius;
         pos1.particle.position.w = radius;
         if (hit)
-            xglFontDebugPrintf(0, 8, collisionHitLabel);
-        xglFontDebugPrintf(0, 0, collisionTestLabel);
-        xglSleep();
-    } while ((PadData.state.bits & COLLI_TEST_EXIT_PADS) != COLLI_TEST_EXIT_PADS);
+            x1_xglFontDebugPrintf(0, 8, collisionHitLabel);
+        x1_xglFontDebugPrintf(0, 0, collisionTestLabel);
+        x1_xglSleep();
+    } while ((x1_PadData.state.bits & COLLI_TEST_EXIT_PADS) != COLLI_TEST_EXIT_PADS);
 }
 
 /* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
  * same section. */
 /* JP: ＴＩＴＬＥ
  * EN: TITLE */
-const char ColliTestTitleLabel[16] = "\n\243\324\243\311\243\324\243\314\243\305";
+const char x1_ColliTestTitleLabel[16] = "\n\243\324\243\311\243\324\243\314\243\305";
 
 /* JP: ＤＥＢＵＧ
  * EN: DEBUG */
-const char ColliTestDebugLabel[16] = "\n\243\304\243\305\243\302\243\325\243\307";
+const char x1_ColliTestDebugLabel[16] = "\n\243\304\243\305\243\302\243\325\243\307";
 
 /* JP: ＣＦＤＥＢＵＧ
  * EN: CFDEBUG */
-const char ColliTestCfDebugLabel[16] = "\n\243\303\243\306\243\304\243\305\243\302\243\325\243\307";
+const char x1_ColliTestCfDebugLabel[16] = "\n\243\303\243\306\243\304\243\305\243\302\243\325\243\307";
 
 /* JP: ＢＡＴＴＬＥＤＥＢＵＧ
  * EN: BATTLEDEBUG */
-const char ColliTestBattleDebugLabel[24] =
+const char x1_ColliTestBattleDebugLabel[24] =
     "\n\243\302\243\301\243\324\243\324\243\314\243\305\243\304\243\305\243\302\243\325\243\307";
 
 /* JP: ＢＡＴＴＬＥ
  * EN: BATTLE */
-const char ColliTestBattleLabel[16] = "\n\243\302\243\301\243\324\243\324\243\314\243\305";
+const char x1_ColliTestBattleLabel[16] = "\n\243\302\243\301\243\324\243\324\243\314\243\305";

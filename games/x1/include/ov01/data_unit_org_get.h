@@ -18,11 +18,11 @@ typedef struct UnitInitData {
     unsigned char unmodeled_1e[0x34 - 0x1E];
 } UnitInitData;
 
-UnitInitData *dataUnitInitGet(int entry);
+UnitInitData *x1_dataUnitInitGet(int entry);
 
 /* Callers pass the unit whose default weapon they want; the function
  * always returns 0 and ignores it. */
-int dataDefWpnGet(BattleUnit *unit);
+int x1_dataDefWpnGet(BattleUnit *unit);
 
 /*
  * One 12-byte entry of the special-weapon table, terminated by a zero

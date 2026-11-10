@@ -6,23 +6,23 @@
 #include "main/act_1.h"
 #include "main/act_2.h"
 
-extern Matrix4 *MMathRotateMatrixY(Matrix4 *out, Matrix4 *matrix, float angle);
-const char efMEfCheckWorkSizeTheSizeOfHasOverflowedText[64] =
+extern Matrix4 *x1_MMathRotateMatrixY(Matrix4 *out, Matrix4 *matrix, float angle);
+const char x1_efMEfCheckWorkSizeTheSizeOfHasOverflowedText[64] =
     "MEfCheckWorkSize: The size of %s has overflowed [%d > %d]";
 
-const char efMEfGetActorMatrixActorIsNULLText[40] = "MEfGetActorMatrix: actor is NULL";
-const char efMEfGetActorMatrixInvalidPointText[40] = "MEfGetActorMatrix: Invalid point (%d)";
-const char efMEfGetActorMatrixPointIsOutOfRangeText[48] = "MEfGetActorMatrix: point is out of range (%d)";
+const char x1_efMEfGetActorMatrixActorIsNULLText[40] = "MEfGetActorMatrix: actor is NULL";
+const char x1_efMEfGetActorMatrixInvalidPointText[40] = "MEfGetActorMatrix: Invalid point (%d)";
+const char x1_efMEfGetActorMatrixPointIsOutOfRangeText[48] = "MEfGetActorMatrix: point is out of range (%d)";
 
-const MEfCornerAngles mefVertex2CornerTable = {{0.0f, 1.5707964f, 4.712389f, 3.1415927f}};
+const MEfCornerAngles x1_mefVertex2CornerTable = {{0.0f, 1.5707964f, 4.712389f, 3.1415927f}};
 
 /*
  * Rejects and logs an effect work request whose size exceeds the fixed
  * 0x400-byte work buffer; accepts everything at or below it.
  */
-int MEfCheckWorkSize(const char *name, int size) {
+int x1_MEfCheckWorkSize(const char *name, int size) {
     if (size > MEF_WORK_BUFFER_SIZE) {
-        MOutputDebugStringWarn(efMEfCheckWorkSizeTheSizeOfHasOverflowedText, name, size, MEF_WORK_BUFFER_SIZE);
+        x1_MOutputDebugStringWarn(x1_efMEfCheckWorkSizeTheSizeOfHasOverflowedText, name, size, MEF_WORK_BUFFER_SIZE);
         return 0;
     }
     return 1;
@@ -34,7 +34,7 @@ int MEfCheckWorkSize(const char *name, int size) {
  * The horizontal distance is the VU0 square root of the XZ lengths; the height
  * difference is from - to.
  */
-Vector4 *MEfCalcAngle(Vector4 *destination, const Vector4 *from, const Vector4 *to) {
+Vector4 *x1_MEfCalcAngle(Vector4 *destination, const Vector4 *from, const Vector4 *to) {
     Vector4 direction;
     float distanceXZ = 0.0f;
 
@@ -54,8 +54,8 @@ Vector4 *MEfCalcAngle(Vector4 *destination, const Vector4 *from, const Vector4 *
                          : "+f"(distanceXZ)
                          : "r"(destination), "r"(from), "r"(to), "r"(&direction)
                          : "$8", "memory");
-    destination->x = srsAtan2(direction.y, distanceXZ);
-    destination->y = srsAtan2(direction.x, direction.z);
+    destination->x = x1_srsAtan2(direction.y, distanceXZ);
+    destination->y = x1_srsAtan2(direction.x, direction.z);
     return destination;
 }
 
@@ -67,7 +67,7 @@ Vector4 *MEfCalcAngle(Vector4 *destination, const Vector4 *from, const Vector4 *
  * reads the direction from the matrix's third row instead, so it uses
  * MMathCalcLengthXZ without the negation.
  */
-Vector4 *MEfCalcAngleMatrix(Vector4 *out, Matrix4 *matrix) {
+Vector4 *x1_MEfCalcAngleMatrix(Vector4 *out, Matrix4 *matrix) {
     Vector4 direction;
 
     __asm__ __volatile__("vmove.xyzw vf1, vf0\n\t"
@@ -76,10 +76,10 @@ Vector4 *MEfCalcAngleMatrix(Vector4 *out, Matrix4 *matrix) {
                          :
                          : "r"(&direction)
                          : "memory");
-    MMathApplyMatrix(&direction, matrix, &direction);
+    x1_MMathApplyMatrix(&direction, matrix, &direction);
     __asm__ __volatile__("sqc2 vf0, 0(%0)" : : "r"(out) : "memory");
-    out->x = srsAtan2(direction.y, -MMathCalcLengthXZ(&direction));
-    out->y = srsAtan2(direction.x, direction.z);
+    out->x = x1_srsAtan2(direction.y, -x1_MMathCalcLengthXZ(&direction));
+    out->y = x1_srsAtan2(direction.x, direction.z);
     return out;
 }
 
@@ -89,7 +89,7 @@ Vector4 *MEfCalcAngleMatrix(Vector4 *out, Matrix4 *matrix) {
  * height of 1.5, and 0..0x27 an accessory joint whose matrix is copied out of
  * the actor's matrix block. Anything else, or no actor, leaves the identity.
  */
-Matrix4 *MEfGetActorMatrix(Matrix4 *destination, Actor *actor, u32 coordinate) {
+Matrix4 *x1_MEfGetActorMatrix(Matrix4 *destination, Actor *x1_actor, u32 coordinate) {
     int joint;
 
     /* The identity, built by rotating VF0 = (0,0,0,1) one lane per row. */
@@ -104,36 +104,36 @@ Matrix4 *MEfGetActorMatrix(Matrix4 *destination, Actor *actor, u32 coordinate) {
                          : "r"(destination)
                          : "memory");
 
-    if (actor == 0) {
-        MOutputDebugStringWarn(efMEfGetActorMatrixActorIsNULLText);
+    if (x1_actor == 0) {
+        x1_MOutputDebugStringWarn(x1_efMEfGetActorMatrixActorIsNULLText);
     } else if (coordinate == MEF_POINT_ACTOR) {
-        MMathRotateMatrixY(destination, destination, actor->rotation.y);
+        x1_MMathRotateMatrixY(destination, destination, x1_actor->rotation.y);
         __asm__ __volatile__("lqc2 $vf1,0(%1)\n\t"
                              "vmove.w $vf1w,$vf0w\n\t"
                              "sqc2 $vf1,48(%0)\n\t"
                              :
-                             : "r"(destination), "r"(&actor->position)
+                             : "r"(destination), "r"(&x1_actor->position)
                              : "memory");
     } else if (coordinate == MEF_POINT_ACTOR_RAISED) {
-        MMathRotateMatrixY(destination, destination, actor->rotation.y);
+        x1_MMathRotateMatrixY(destination, destination, x1_actor->rotation.y);
         __asm__ __volatile__("lqc2 $vf1,0(%1)\n\t"
                              "vmove.w $vf1w,$vf0w\n\t"
                              "sqc2 $vf1,48(%0)\n\t"
                              :
-                             : "r"(destination), "r"(&actor->position)
+                             : "r"(destination), "r"(&x1_actor->position)
                              : "memory");
         (*destination)[3][1] = 1.5f;
     } else if (coordinate < MEF_POINT_ACCESSORY_COUNT) {
-        joint = ACT_jointGetAccessories((Actor *)actor, coordinate);
+        joint = x1_ACT_jointGetAccessories((Actor *)x1_actor, coordinate);
         if (joint < 0) {
-            MOutputDebugStringWarn(efMEfGetActorMatrixInvalidPointText, coordinate);
+            x1_MOutputDebugStringWarn(x1_efMEfGetActorMatrixInvalidPointText, coordinate);
         } else {
             /* Integer form on purpose: the original adds the joint's byte
                offset to the block address with the offset as the first
                operand, which every pointer-arithmetic spelling (ptr + joint,
                &ptr[joint], via a named local) reverses ($2/$3 swap and an
                extra move). */
-            Matrix4 *jointMatrix = (Matrix4 *)(joint * sizeof(Matrix4) + (u32)actor->jointMatrices);
+            Matrix4 *jointMatrix = (Matrix4 *)(joint * sizeof(Matrix4) + (u32)x1_actor->jointMatrices);
 
             /* The R5900's native 128-bit copy of the joint's four rows. */
             __asm__ __volatile__("lq $8,0(%1)\n\t"
@@ -149,7 +149,7 @@ Matrix4 *MEfGetActorMatrix(Matrix4 *destination, Actor *actor, u32 coordinate) {
                                  : "$8", "$9", "$10", "$11", "memory");
         }
     } else {
-        MOutputDebugStringWarn(efMEfGetActorMatrixPointIsOutOfRangeText, coordinate);
+        x1_MOutputDebugStringWarn(x1_efMEfGetActorMatrixPointIsOutOfRangeText, coordinate);
     }
     return destination;
 }
@@ -157,10 +157,10 @@ Matrix4 *MEfGetActorMatrix(Matrix4 *destination, Actor *actor, u32 coordinate) {
 /*
  * MEfGetActorCoord: the translation row of MEfGetActorMatrix, with w = 1.
  */
-Vector4 *MEfGetActorCoord(Vector4 *destination, Actor *actor, u32 coordinate) {
+Vector4 *x1_MEfGetActorCoord(Vector4 *destination, Actor *x1_actor, u32 coordinate) {
     Matrix4 matrix;
 
-    MEfGetActorMatrix(&matrix, actor, coordinate);
+    x1_MEfGetActorMatrix(&matrix, x1_actor, coordinate);
     __asm__ __volatile__("lqc2 $vf1,48(%1)\n\t"
                          "vmove.w $vf1w,$vf0w\n\t"
                          "sqc2 $vf1,0(%0)\n\t"
@@ -174,12 +174,12 @@ Vector4 *MEfGetActorCoord(Vector4 *destination, Actor *actor, u32 coordinate) {
  * Binds texture when it is not null, sets the placement matrix, then draws the
  * entry with the model system.
  */
-void MEfDrawModel(const Vector4 *place, int entry, const char *texture) {
+void x1_MEfDrawModel(const Vector4 *place, int entry, const char *texture) {
     if (texture != 0) {
-        nmlModelSetTexture(texture);
+        x1_nmlModelSetTexture(texture);
     }
-    nmlModelSetPlace(place);
-    nmlModelEntry(entry);
+    x1_nmlModelSetPlace(place);
+    x1_nmlModelEntry(entry);
 }
 
 /*
@@ -187,8 +187,8 @@ void MEfDrawModel(const Vector4 *place, int entry, const char *texture) {
  * on the camera basis vectors in mefCamParams, transforms and perspective-
  * projects each of them, and returns how many the clipper rejected.
  */
-int MEfMake4Vertex(Vector4 *dst, const Vector4 *source, float size) {
-    const MEfCamParams *cam = &mefCamParams;
+int x1_MEfMake4Vertex(Vector4 *dst, const Vector4 *source, float size) {
+    const MEfCamParams *cam = &x1_mefCamParams;
     int rejected = 0;
     Matrix4 corner;
     Vector4 offset;
@@ -226,8 +226,8 @@ int MEfMake4Vertex(Vector4 *dst, const Vector4 *source, float size) {
         offset.x = (i & 2) ? -size : size;
         offset.y = (i & 1) ? -size : size;
 
-        MMathApplyMatrix(&offset, &corner, &offset);
-        if (MMathRotTransPersClip(vertex, cam->screen, cam->matrix, &offset)) {
+        x1_MMathApplyMatrix(&offset, &corner, &offset);
+        if (x1_MMathRotTransPersClip(vertex, cam->screen, cam->matrix, &offset)) {
             rejected++;
         }
         vertex++;
@@ -239,8 +239,8 @@ int MEfMake4Vertex(Vector4 *dst, const Vector4 *source, float size) {
  * As MEfMake4Vertex, but the corners sit at angleBase plus the per-corner
  * bearings of mefVertex2CornerTable, so the quad need not be axis aligned.
  */
-int MEfMake4Vertex2(Vector4 *dst, const Vector4 *source, float size, float angleBase) {
-    const MEfCamParams *cam = &mefCamParams;
+int x1_MEfMake4Vertex2(Vector4 *dst, const Vector4 *source, float size, float angleBase) {
+    const MEfCamParams *cam = &x1_mefCamParams;
     int rejected = 0;
     MEfCornerAngles angleTable;
     Matrix4 corner;
@@ -250,7 +250,7 @@ int MEfMake4Vertex2(Vector4 *dst, const Vector4 *source, float size, float angle
     float sine;
     int i;
 
-    angleTable = mefVertex2CornerTable;
+    angleTable = x1_mefVertex2CornerTable;
 
     __asm__ __volatile__("lq $8,0(%1)\n\t"
                          "lq $9,16(%1)\n\t"
@@ -301,8 +301,8 @@ int MEfMake4Vertex2(Vector4 *dst, const Vector4 *source, float size, float angle
                              : "$8", "memory");
         offset.y = size * sine;
 
-        MMathApplyMatrix(&offset, &corner, &offset);
-        if (MMathRotTransPersClip(vertex, cam->screen, cam->matrix, &offset)) {
+        x1_MMathApplyMatrix(&offset, &corner, &offset);
+        if (x1_MMathRotTransPersClip(vertex, cam->screen, cam->matrix, &offset)) {
             rejected++;
         }
         vertex++;
@@ -314,13 +314,13 @@ int MEfMake4Vertex2(Vector4 *dst, const Vector4 *source, float size, float angle
  * Places a point at a random bearing on the circle of the given radius around
  * center, in the XZ plane, and returns the output pointer.
  */
-Vector4 *MEfCalcCircumXZ(Vector4 *out, Vector4 *center, float radius) {
+Vector4 *x1_MEfCalcCircumXZ(Vector4 *out, Vector4 *center, float radius) {
     float angle;
     float cosine;
     float sine;
     Vector4 offset;
 
-    angle = MMathMakeRandom2PI();
+    angle = x1_MMathMakeRandom2PI();
 
     /* Clear offset to the origin and set its w lane to 1 in one instruction:
        sqc2 stores the architectural quadword constant VF0 = (0,0,0,1). */
@@ -376,7 +376,7 @@ Vector4 *MEfCalcCircumXZ(Vector4 *out, Vector4 *center, float radius) {
  * whose orientation is the bearing from actor to source, and returns the
  * output pointer.
  */
-Vector4 *MEfScatterXY(Vector4 *out, const Vector4 *source, const Vector4 *actor, float spread) {
+Vector4 *x1_MEfScatterXY(Vector4 *out, const Vector4 *source, const Vector4 *x1_actor, float spread) {
     Vector4 angles;
     Matrix4 matrix;
     float cosine;
@@ -384,8 +384,8 @@ Vector4 *MEfScatterXY(Vector4 *out, const Vector4 *source, const Vector4 *actor,
     float randomAngle;
     float randomLength;
 
-    MEfCalcAngle(&angles, actor, source);
-    MMathRotateMatrixYX(&matrix, 0, &angles);
+    x1_MEfCalcAngle(&angles, x1_actor, source);
+    x1_MMathRotateMatrixYX(&matrix, 0, &angles);
 
     /* Put actor at the translation row of the matrix, forcing that row's w
        lane to the architectural VF0.w = 1 rather than keeping actor's own w. */
@@ -393,11 +393,11 @@ Vector4 *MEfScatterXY(Vector4 *out, const Vector4 *source, const Vector4 *actor,
                          "vmove.w $vf1w,$vf0w\n\t"
                          "sqc2 $vf1,48(%0)"
                          :
-                         : "r"(matrix), "r"(actor)
+                         : "r"(matrix), "r"(x1_actor)
                          : "memory");
 
-    randomAngle = MMathMakeRandom2PI();
-    randomLength = spread * MMathMakeRandom();
+    randomAngle = x1_MMathMakeRandom2PI();
+    randomLength = spread * x1_MMathMakeRandom();
 
     /* Clear angles to the origin with w = 1 (VF0). */
     __asm__ __volatile__("sqc2 $vf0,0(%0)" : : "r"(&angles) : "memory");
@@ -424,16 +424,16 @@ Vector4 *MEfScatterXY(Vector4 *out, const Vector4 *source, const Vector4 *actor,
                          : "$8", "memory");
     angles.y = randomLength * sine;
 
-    MMathApplyMatrix(out, &matrix, &angles);
+    x1_MMathApplyMatrix(out, &matrix, &angles);
     return out;
 }
 
 /* Returns the world position of a weapon coordinate: the actor matrix applied to the local position, with w = 1. */
-Vector4 *MEfCalcWeaponCoord(Vector4 *destination, const MEfWeaponCoord *weapon) {
+Vector4 *x1_MEfCalcWeaponCoord(Vector4 *destination, const MEfWeaponCoord *weapon) {
     Matrix4 actor_matrix;
 
-    MEfGetActorMatrix(&actor_matrix, weapon->actor, weapon->coordinate);
-    MMathApplyMatrix(destination, &actor_matrix, &weapon->local_position);
+    x1_MEfGetActorMatrix(&actor_matrix, weapon->x1_actor, weapon->coordinate);
+    x1_MMathApplyMatrix(destination, &actor_matrix, &weapon->local_position);
     destination->w = 1.0f;
     return destination;
 }

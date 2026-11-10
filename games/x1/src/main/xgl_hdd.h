@@ -99,20 +99,20 @@ typedef struct HddInstallCBParam {
     int total;
 } HddInstallCBParam;
 
-extern struct HddRenderState sRender;
+extern struct HddRenderState x1_sRender;
 extern HddErrorPacket TestEnv_0_004A8A80[];
-extern u8 system_cnf[];
-extern HddInstallCBParam *HddInstallCBparam;
+extern u8 x1_system_cnf[];
+extern HddInstallCBParam *x1_HddInstallCBparam;
 
-extern int xglCdGetFileData();
+extern int x1_xglCdGetFileData();
 int sceRead(int descriptor, void *buffer, int bytes);
-int xglHddCheck2(void);
+int x1_xglHddCheck2(void);
 static int xglHddCheckCore(void);
 extern int sceUmount(const char *path);
-int xglHddMcLoad(void *save);
-int xglHddUninstall(void);
+int x1_xglHddMcLoad(void *save);
+int x1_xglHddUninstall(void);
 extern int sceRemove(const char *path);
-extern void xglCdArcCheck(void);
+extern void x1_xglCdArcCheck(void);
 
 extern int sceMount(char *mount_point, char *device, int flags, void *payload, unsigned int payload_length);
 
@@ -131,15 +131,15 @@ extern int sceDclose(int descriptor);
 extern int sceGetstat(const char *path, struct HddFileStat *stat);
 extern int sceClose(int descriptor);
 extern int strncmp(const char *left, const char *right, unsigned int length);
-extern unsigned int xglClockDayTime2UInt(XglClock *clock_time);
+extern unsigned int x1_xglClockDayTime2UInt(XglClock *clock_time);
 extern int sceWrite(int descriptor, const void *buffer, int size);
 extern int sceChstat(const char *path, const struct HddIoStat *stat, int flags);
 static int Judge_MakeNewFolder(void);
-extern int Judge_MakeNewSavedata(int descriptor, int card);
+extern int x1_Judge_MakeNewSavedata(int descriptor, int card);
 static int xglHddMcCheckYourSaves(int);
 static int xglHddMcCheckCore(struct HddCheckState *state);
-extern int xglHddMcCheck(struct HddCheckState *state);
+extern int x1_xglHddMcCheck(struct HddCheckState *state);
 static int create_file(int card, int slot, const void *data, int size);
-extern int xglCdReadCancel(void);
+extern int x1_xglCdReadCancel(void);
 
 #endif /* SRC_MAIN_XGL_HDD_H */

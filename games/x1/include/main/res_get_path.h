@@ -71,16 +71,16 @@ enum ResourceType {
 /* RES_loadFile command: pick the existing block or the first free one. */
 #define RES_LOAD_ANY_BLOCK (-1)
 
-unsigned char *GameResourceWorkAlloc(int size);
-void GameResourceWorkReload(void);
+unsigned char *x1_GameResourceWorkAlloc(int size);
+void x1_GameResourceWorkReload(void);
 
 /* Functions and data used by other translation units. */
-extern unsigned char ModelPath;
-int RES_GetEnemySeBank(int sound_id);
-void GameResourceReset(int slot);
-void RES_GetMdlFileName(char *destination, int selector);
-int RES_GetEnemySeType(int sound_id);
-void GameResourceLoad(int scene_id);
-extern void *GameResourceAlloc(int size);
+extern unsigned char x1_ModelPath;
+int x1_RES_GetEnemySeBank(int sound_id);
+void x1_GameResourceReset(int slot);
+void x1_RES_GetMdlFileName(char *destination, int selector);
+int x1_RES_GetEnemySeType(int sound_id);
+void x1_GameResourceLoad(int scene_id);
+extern void *x1_GameResourceAlloc(int size);
 
 #endif /* INCLUDE_MAIN_RES_GET_PATH_H */

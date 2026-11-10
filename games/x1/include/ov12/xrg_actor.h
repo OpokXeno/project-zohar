@@ -80,40 +80,40 @@ typedef struct XrgActorEssence {
 } XrgActorEssence;
 
 /* Functions and data used by other translation units. */
-int _ActJntToAccID_sub(int jntID, const char *sourceFile, int line);
-int XrgActorJntIDtoAccID(int jntID);
-XrgActor *CreateXrgActor(XrgActorEssence *pEss);
-XrgActor *DuplicateXrgActor(XrgActor *pActor, XrgActor *pNewParent);
-void DisposeXrgActor(XrgActor *pActor);
-void XrgActorSetLightCost(XrgActor *pActor);
-void XrgActorSetDropWeapon(XrgActor *pActor);
-void XrgActorSetPlayMotionComaStep(XrgActor *pActor, int step);
-void XrgActorSetLocal(XrgActor *pActor, const RgMatrix matrix);
-void XrgActorSetLight(XrgActor *pActor, RgLight *light);
-void XrgActorSetMotion(XrgActor *pActor, int motion);
-void XrgActorSetSmoothPlay(XrgActor *pActor, int smoothPlay);
-void XrgActorSetLoopPlay(XrgActor *pActor, int loopPlay);
-void XrgActorDeriveMotion(XrgActor *pActor, XrgActor *pSrcActor);
-void XrgActorSetMotionFrame(XrgActor *pActor, float frame);
-void XrgActorSetDraw(XrgActor *pActor, int draw);
-void XrgActorSetTransparent(XrgActor *pActor, float transparency);
-int XrgActorIsEndOfMotion(XrgActor *pActor);
-float XrgActorGetMotionLength(XrgActor *pActor);
-float XrgActorGetPlayingMotTime(XrgActor *pActor);
-void XrgActorGetLocal(XrgActor *pActor, RgMatrix matrix);
-int XrgActorGetJointLocal(XrgActor *pActor, int jntID, RgMatrix matrix);
-int XrgActorGetAttachedJoint(XrgActor *pActor);
-void XrgActorAttachChild(XrgActor *pParent, XrgActor *pChild, int eJntID);
-void XrgActorCheckPakaPaka(XrgActor *pActor);
-void XrgActorDettachChild(XrgActor *pParent, XrgActor *pChild);
-void XrgActorDraw(XrgActor *pActor);
-void XrgActorPassTime(XrgActor *pActor, float dt);
-void InitXrgActorEssence(XrgActorEssence *pEss, int actorID);
-int XrgActorEssenceGetFileName(XrgActorEssence *pEss, char *pFileName);
-MatrixEffector *XrgActorCreateEffConstraint(XrgActor *pActor, unsigned int eEffID, XrgActor *pWep);
-MatrixEffector *XrgActorCreateEffArmCombine(XrgActor *pActor, XrgActor *pSrcActor, XrgActor *pWpn, XrgActor *pSubWpn,
+int x1__ActJntToAccID_sub(int jntID, const char *sourceFile, int line);
+int x1_XrgActorJntIDtoAccID(int jntID);
+XrgActor *x1_CreateXrgActor(XrgActorEssence *pEss);
+XrgActor *x1_DuplicateXrgActor(XrgActor *pActor, XrgActor *pNewParent);
+void x1_DisposeXrgActor(XrgActor *pActor);
+void x1_XrgActorSetLightCost(XrgActor *pActor);
+void x1_XrgActorSetDropWeapon(XrgActor *pActor);
+void x1_XrgActorSetPlayMotionComaStep(XrgActor *pActor, int step);
+void x1_XrgActorSetLocal(XrgActor *pActor, const RgMatrix matrix);
+void x1_XrgActorSetLight(XrgActor *pActor, RgLight *light);
+void x1_XrgActorSetMotion(XrgActor *pActor, int motion);
+void x1_XrgActorSetSmoothPlay(XrgActor *pActor, int smoothPlay);
+void x1_XrgActorSetLoopPlay(XrgActor *pActor, int loopPlay);
+void x1_XrgActorDeriveMotion(XrgActor *pActor, XrgActor *pSrcActor);
+void x1_XrgActorSetMotionFrame(XrgActor *pActor, float frame);
+void x1_XrgActorSetDraw(XrgActor *pActor, int draw);
+void x1_XrgActorSetTransparent(XrgActor *pActor, float transparency);
+int x1_XrgActorIsEndOfMotion(XrgActor *pActor);
+float x1_XrgActorGetMotionLength(XrgActor *pActor);
+float x1_XrgActorGetPlayingMotTime(XrgActor *pActor);
+void x1_XrgActorGetLocal(XrgActor *pActor, RgMatrix matrix);
+int x1_XrgActorGetJointLocal(XrgActor *pActor, int jntID, RgMatrix matrix);
+int x1_XrgActorGetAttachedJoint(XrgActor *pActor);
+void x1_XrgActorAttachChild(XrgActor *pParent, XrgActor *pChild, int eJntID);
+void x1_XrgActorCheckPakaPaka(XrgActor *pActor);
+void x1_XrgActorDettachChild(XrgActor *pParent, XrgActor *pChild);
+void x1_XrgActorDraw(XrgActor *pActor);
+void x1_XrgActorPassTime(XrgActor *pActor, float dt);
+void x1_InitXrgActorEssence(XrgActorEssence *pEss, int actorID);
+int x1_XrgActorEssenceGetFileName(XrgActorEssence *pEss, char *pFileName);
+MatrixEffector *x1_XrgActorCreateEffConstraint(XrgActor *pActor, unsigned int eEffID, XrgActor *pWep);
+MatrixEffector *x1_XrgActorCreateEffArmCombine(XrgActor *pActor, XrgActor *pSrcActor, XrgActor *pWpn, XrgActor *pSubWpn,
                                             unsigned int eEffID);
-void XrgActorDisposeEffector(XrgActor *pActor, MatrixEffector *pEffector);
-void XrgActorDebugDisp(XrgActor *pActor);
+void x1_XrgActorDisposeEffector(XrgActor *pActor, MatrixEffector *pEffector);
+void x1_XrgActorDebugDisp(XrgActor *pActor);
 
 #endif /* INCLUDE_OV12_XRG_ACTOR_H */

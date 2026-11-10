@@ -58,8 +58,8 @@ typedef struct CfCameraDefinition {
     } defocus[3];     /* +0x88 */
 } CfCameraDefinition;
 
-extern MapNameGroup maptbl[MAP_GROUP_COUNT];
-extern CfCameraDefinition CfCameraDefine[33];
-extern StudioCamera save_cam;
+extern MapNameGroup x1_maptbl[MAP_GROUP_COUNT];
+extern CfCameraDefinition x1_CfCameraDefine[33];
+extern StudioCamera x1_save_cam;
 
 #endif /* INCLUDE_MAIN_MAPTBL_H */

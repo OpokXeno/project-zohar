@@ -133,8 +133,8 @@ typedef struct {
     u8 unmodeled_0c[4];
 } ResourceFileSet;
 
-extern MotionEntry cfMtnList[31];
-extern FaceEntry faceTbl[7];
+extern MotionEntry x1_cfMtnList[31];
+extern FaceEntry x1_faceTbl[7];
 extern const char *AID0[];
 extern const char *CID0[];
 extern const char *CID1[];
@@ -172,744 +172,744 @@ extern const char *WID5[];
 extern const char *WID6[];
 extern const char *WID7[];
 extern const char *WID8[];
-extern GameLoopStatePrefix GameLoopState;
-extern const char soundSwdPathFormat[];
-extern const char soundSedPathFormat[];
-extern const char soundSmdPathFormat[];
-extern const char lexSuffix[];
-extern const char xtxSuffix[];
-extern const char idSuffix[];
-extern const char faceSuffix[];
-extern const char resourceDumpRowFormat[];
-extern const char jntSuffix[];
-extern const char motionFpkPathFormat[];
-extern const char ResZ8Name[8];
-extern const char ResCSName[8];
-extern const char ResMOName[8];
-extern const char ResKMName[8];
-extern const char ResSOName[8];
-extern const char ResJRName[8];
+extern GameLoopStatePrefix x1_GameLoopState;
+extern const char x1_soundSwdPathFormat[];
+extern const char x1_soundSedPathFormat[];
+extern const char x1_soundSmdPathFormat[];
+extern const char x1_lexSuffix[];
+extern const char x1_xtxSuffix[];
+extern const char x1_idSuffix[];
+extern const char x1_faceSuffix[];
+extern const char x1_resourceDumpRowFormat[];
+extern const char x1_jntSuffix[];
+extern const char x1_motionFpkPathFormat[];
+extern const char x1_ResZ8Name[8];
+extern const char x1_ResCSName[8];
+extern const char x1_ResMOName[8];
+extern const char x1_ResKMName[8];
+extern const char x1_ResSOName[8];
+extern const char x1_ResJRName[8];
 
 /* Original objects of other TUs referenced by this TU's initialized DATA. */
-extern const char ResShionCfName[16];
-extern const char ResKosmosCfName[16];
-extern const char ResChaosCfName[16];
-extern const char ResMomoCfName[8];
-extern const char ResJrCfName[8];
-extern const char ResZiggyCfName[16];
-extern const char ResShitanCfName[16];
-extern const char ResAllenCfName[16];
-extern const char ResOldwCfName[8];
-extern const char ResOldmCfName[8];
-extern const char ResMiddlemCfName[16];
-extern const char ResMiddlewCfName[16];
-extern const char ResSoldierwCfName[16];
-extern const char ResSoldiermCfName[16];
-extern const char ResWomanCfName[16];
-extern const char ResYoungmCfName[16];
-extern const char ResYoungwCfName[16];
-extern const char ResGuno001CfName[16];
-extern const char ResGuno301Name[16];
-extern const char ResGuno302Name[16];
-extern const char ResGuno303Name[16];
-extern const char ResGuno304Name[16];
-extern const char ResGuno305Name[16];
-extern const char ResGuno323Name[16];
-extern const char ResGuno324Name[16];
-extern const char ResGuno325Name[16];
-extern const char ResGuno307Name[16];
-static char *command_enenpcse(int command, char *cursor, int mode);
-extern int GameDiskChange(int disk_number);
-extern void Intermission(int save_number);
-extern void SCRIPT_fade(int time);
-static char *command_mpeg2_core(int command, char *cursor, int mode);
+extern const char x1_ResShionCfName[16];
+extern const char x1_ResKosmosCfName[16];
+extern const char x1_ResChaosCfName[16];
+extern const char x1_ResMomoCfName[8];
+extern const char x1_ResJrCfName[8];
+extern const char x1_ResZiggyCfName[16];
+extern const char x1_ResShitanCfName[16];
+extern const char x1_ResAllenCfName[16];
+extern const char x1_ResOldwCfName[8];
+extern const char x1_ResOldmCfName[8];
+extern const char x1_ResMiddlemCfName[16];
+extern const char x1_ResMiddlewCfName[16];
+extern const char x1_ResSoldierwCfName[16];
+extern const char x1_ResSoldiermCfName[16];
+extern const char x1_ResWomanCfName[16];
+extern const char x1_ResYoungmCfName[16];
+extern const char x1_ResYoungwCfName[16];
+extern const char x1_ResGuno001CfName[16];
+extern const char x1_ResGuno301Name[16];
+extern const char x1_ResGuno302Name[16];
+extern const char x1_ResGuno303Name[16];
+extern const char x1_ResGuno304Name[16];
+extern const char x1_ResGuno305Name[16];
+extern const char x1_ResGuno323Name[16];
+extern const char x1_ResGuno324Name[16];
+extern const char x1_ResGuno325Name[16];
+extern const char x1_ResGuno307Name[16];
+static char *command_enenpcse(int command, char *x1_cursor, int mode);
+extern int x1_GameDiskChange(int disk_number);
+extern void x1_Intermission(int save_number);
+extern void x1_SCRIPT_fade(int time);
+static char *command_mpeg2_core(int command, char *x1_cursor, int mode);
 static int next_arc_size(void *address);
-extern void Enemy_LoadPreset(void *address, const char *name);
-extern void ACT_init(void);
-extern void MapChangeFadeSet(void);
+extern void x1_Enemy_LoadPreset(void *address, const char *name);
+extern void x1_ACT_init(void);
+extern void x1_MapChangeFadeSet(void);
 /* A nonzero `flags` is a loader called as (resource type, resource id or name, slot address). */
-void *RES_loadFile(int command, int callback, int resource_id, int flags);
-static char *search_key(char *cursor, ResourceKeyEntry *table, int *id);
-extern int sefLoadEffectCfName(int cf_id, char *effect_name);
-extern int sefLoadMemoryEffectCfName(void *data, char *effect_name, int size);
-extern void GameCfPlayerLoadResource(int resource_set);
-extern void SCRIPT_frameLock2Battle(void);
-void *GameResourceRealloc(void *address, int size);
-extern void MapReset(void);
-extern void xglSoundLoadEffect(const char *name, void *address, int bank);
-extern int SsdCheckPlayEffectFileID(u16 file_id);
-extern void xglSoundSendSmd(void *address);
-extern char *MAP_getPath(char *name);
-extern char *MapGetName(int scene_id);
+void *x1_RES_loadFile(int command, int callback, int resource_id, int flags);
+static char *search_key(char *x1_cursor, ResourceKeyEntry *table, int *id);
+extern int x1_sefLoadEffectCfName(int cf_id, char *effect_name);
+extern int x1_sefLoadMemoryEffectCfName(void *data, char *effect_name, int size);
+extern void x1_GameCfPlayerLoadResource(int resource_set);
+extern void x1_SCRIPT_frameLock2Battle(void);
+void *x1_GameResourceRealloc(void *address, int size);
+extern void x1_MapReset(void);
+extern void x1_xglSoundLoadEffect(const char *name, void *address, int bank);
+extern int x1_SsdCheckPlayEffectFileID(u16 file_id);
+extern void x1_xglSoundSendSmd(void *address);
+extern char *x1_MAP_getPath(char *name);
+extern char *x1_MapGetName(int scene_id);
 /* OV01's dataThinkNameGet: writes the path of a scene's think file. */
-extern int func_A1CF18(char *path, int scene_id);
-int GameResourceGetIndex(void *address);
+extern int x1_dataThinkNameGet(char *path, int scene_id);
+int x1_GameResourceGetIndex(void *address);
 static int RES_GetMdlFileNameSub(char *dst, int selector);
 extern char *strcpy(char *destination, const char *source);
-int GameResourceSearch(int type, int key);
+int x1_GameResourceSearch(int type, int key);
 static int RES_loadFileSubMapSub(char *name, const char *suffix, void *buffer);
 static int RES_loadFileSub(int callback, int resource_id, void *address);
-u8 ScenePath = 0;
+u8 x1_ScenePath = 0;
 
-static ResourceKeyEntry CID[8] = {{ResEmptyName, CID0, ResPcPath},   {ResEmptyName, CID1, ResNpcPath},
-                                  {ResEmptyName, CID2, ResPplPath},  {ResEmptyName, CID3, ResPplPath},
-                                  {ResEmptyName, CID4, ResPplPath},  {ResEmptyName, CID5, ResPplPath},
-                                  {ResEmptyName, CID6, ResCitiPath}, {0, 0, 0}};
+static ResourceKeyEntry CID[8] = {{x1_ResEmptyName, CID0, x1_ResPcPath},   {x1_ResEmptyName, CID1, x1_ResNpcPath},
+                                  {x1_ResEmptyName, CID2, x1_ResPplPath},  {x1_ResEmptyName, CID3, x1_ResPplPath},
+                                  {x1_ResEmptyName, CID4, x1_ResPplPath},  {x1_ResEmptyName, CID5, x1_ResPplPath},
+                                  {x1_ResEmptyName, CID6, x1_ResCitiPath}, {0, 0, 0}};
 
 static ResourceKeyEntry RID[4] = {
-    {ResVxName, RID0, ResVxVxPath}, {ResAgName, RID1, ResAgAgPath}, {ResEmptyName, RID2, ResEtcPath}, {0, 0, 0}};
+    {x1_ResVxName, RID0, x1_ResVxVxPath}, {x1_ResAgName, RID1, x1_ResAgAgPath}, {x1_ResEmptyName, RID2, x1_ResEtcPath}, {0, 0, 0}};
 
-static ResourceKeyEntry WID[10] = {{ResKosName, WID0, ResPcKosPath},  {ResMmoName, WID1, ResPcMmoPath},
-                                   {ResZigName, WID2, ResPcZigPath},  {ResJrPrefixName, WID3, ResPcJrPath},
-                                   {ResStnName, WID4, ResPcStnPath},  {ResSonName, WID5, ResPcSonPath},
-                                   {ResEmptyName, WID6, ResRoboPath}, {ResEmptyName, WID7, ResEnemyPath},
-                                   {ResChoName, WID8, ResPcChoPath},  {0, 0, 0}};
+static ResourceKeyEntry WID[10] = {{x1_ResKosName, WID0, x1_ResPcKosPath},  {x1_ResMmoName, WID1, x1_ResPcMmoPath},
+                                   {x1_ResZigName, WID2, x1_ResPcZigPath},  {x1_ResJrPrefixName, WID3, x1_ResPcJrPath},
+                                   {x1_ResStnName, WID4, x1_ResPcStnPath},  {x1_ResSonName, WID5, x1_ResPcSonPath},
+                                   {x1_ResEmptyName, WID6, x1_ResRoboPath}, {x1_ResEmptyName, WID7, x1_ResEnemyPath},
+                                   {x1_ResChoName, WID8, x1_ResPcChoPath},  {0, 0, 0}};
 
-static ResourceKeyEntry EID[17] = {{ResGunoName, EID0, ResGunoGunoPath},
-                                   {ResUtmaName, EID1, ResUtmaUtmaPath},
-                                   {ResUtreName, EID2, ResUtreUtrePath},
-                                   {ResUtsoName, EID3, ResUtsoUtsoPath},
-                                   {ResUtroName, EID4, ResUtroUtroPath},
-                                   {ResFemaName, EID5, ResFemaFemaPath},
-                                   {ResFeroName, EID6, ResFeroFeroPath},
-                                   {ResFesoName, EID7, ResFesoFesoPath},
-                                   {ResFereName, EID8, ResFereFerePath},
-                                   {ResSeparatorName, EID8, ResGunoGunoPath},
-                                   {ResSeparatorName, EID8, ResGunoGunoPath},
-                                   {ResSeparatorName, EID8, ResGunoGunoPath},
-                                   {ResSeparatorName, EID8, ResGunoGunoPath},
-                                   {ResSeparatorName, EID8, ResGunoGunoPath},
-                                   {ResSeparatorName, EID8, ResGunoGunoPath},
-                                   {ResBossName, EIDf, ResBossBossPath},
+static ResourceKeyEntry EID[17] = {{x1_ResGunoName, EID0, x1_ResGunoGunoPath},
+                                   {x1_ResUtmaName, EID1, x1_ResUtmaUtmaPath},
+                                   {x1_ResUtreName, EID2, x1_ResUtreUtrePath},
+                                   {x1_ResUtsoName, EID3, x1_ResUtsoUtsoPath},
+                                   {x1_ResUtroName, EID4, x1_ResUtroUtroPath},
+                                   {x1_ResFemaName, EID5, x1_ResFemaFemaPath},
+                                   {x1_ResFeroName, EID6, x1_ResFeroFeroPath},
+                                   {x1_ResFesoName, EID7, x1_ResFesoFesoPath},
+                                   {x1_ResFereName, EID8, x1_ResFereFerePath},
+                                   {x1_ResSeparatorName, EID8, x1_ResGunoGunoPath},
+                                   {x1_ResSeparatorName, EID8, x1_ResGunoGunoPath},
+                                   {x1_ResSeparatorName, EID8, x1_ResGunoGunoPath},
+                                   {x1_ResSeparatorName, EID8, x1_ResGunoGunoPath},
+                                   {x1_ResSeparatorName, EID8, x1_ResGunoGunoPath},
+                                   {x1_ResSeparatorName, EID8, x1_ResGunoGunoPath},
+                                   {x1_ResBossName, EIDf, x1_ResBossBossPath},
                                    {0, 0, 0}};
 
-static ResourceKeyEntry MID[2] = {{ResEmptyName, MID0, ResMobj000MobjPath}, {0, 0, 0}};
+static ResourceKeyEntry MID[2] = {{x1_ResEmptyName, MID0, x1_ResMobj000MobjPath}, {0, 0, 0}};
 
-static ResourceKeyEntry AID[2] = {{ResEmptyName, AID0, ResAobj000AccPath}, {0, 0, 0}};
+static ResourceKeyEntry AID[2] = {{x1_ResEmptyName, AID0, x1_ResAobj000AccPath}, {0, 0, 0}};
 
-static ResourceKeyEntry MOBJ[10] = {{ResMuName, MU, ResMuobjMUPath},     {ResMuwName, MUW, ResMuwobjMuwPath},
-                                    {ResTreName, TRE, ResTreobjTrePath}, {ResTreName, TRE, ResTreobjTrePath},
-                                    {ResMuxName, MUX, ResMuxobjMuxPath}, {ResMuxName, MUX, ResMuxobjMuxPath},
-                                    {ResMufName, MUF, ResMufobjMufPath}, {ResMufName, MUF, ResMufobjMufPath},
-                                    {ResMusName, MUS, ResMusobjMusPath}, {0, 0, 0}};
+static ResourceKeyEntry MOBJ[10] = {{x1_ResMuName, MU, x1_ResMuobjMUPath},     {x1_ResMuwName, MUW, x1_ResMuwobjMuwPath},
+                                    {x1_ResTreName, TRE, x1_ResTreobjTrePath}, {x1_ResTreName, TRE, x1_ResTreobjTrePath},
+                                    {x1_ResMuxName, MUX, x1_ResMuxobjMuxPath}, {x1_ResMuxName, MUX, x1_ResMuxobjMuxPath},
+                                    {x1_ResMufName, MUF, x1_ResMufobjMufPath}, {x1_ResMufName, MUF, x1_ResMufobjMufPath},
+                                    {x1_ResMusName, MUS, x1_ResMusobjMusPath}, {0, 0, 0}};
 
 static ResourceKeyEntry model[9] = {
-    {ResCidName, {.children = CID}, ResCharPath},
-    {ResCidName, {.children = CID}, ResCharPath},
-    {ResRidName, {.children = RID}, ResRoboPath},
-    {ResWidName, {.children = WID}, ResWeaponPath},
-    {ResEidName, {.children = EID}, ResEnemyPath},
-    {ResMidName, {.children = MID}, ResObjPath},
-    {ResAidName, {.children = AID}, ResObjPath},
-    {ResEmptyName, {.children = MOBJ}, ResObjPath},
+    {x1_ResCidName, {.children = CID}, x1_ResCharPath},
+    {x1_ResCidName, {.children = CID}, x1_ResCharPath},
+    {x1_ResRidName, {.children = RID}, x1_ResRoboPath},
+    {x1_ResWidName, {.children = WID}, x1_ResWeaponPath},
+    {x1_ResEidName, {.children = EID}, x1_ResEnemyPath},
+    {x1_ResMidName, {.children = MID}, x1_ResObjPath},
+    {x1_ResAidName, {.children = AID}, x1_ResObjPath},
+    {x1_ResEmptyName, {.children = MOBJ}, x1_ResObjPath},
     {0, 0, 0},
 };
 
 static const char *tbl_0_00366420[SCENE_PATH_COUNT] = {
-    ResDataScenePath,         ResDataSceneTestPath,     ResDataSceneCheckPath,    ResDataSceneCfPath,
-    ResDataSceneEventPath,    ResDataSceneGashPath,     ResDataSceneFujiPath,     ResDataSceneKojimaPath,
-    ResDataSceneSakisakoPath, ResDataSceneKonishiPath,  ResDataSceneKojiPath,     ResDataSceneNvYonePath,
-    ResDataSceneNakaharaPath, ResDataSceneYajimaPath,   ResDataSceneKuramotoPath, ResDataSceneKeiichiPath,
-    ResDataSceneSatoPath,     ResDataSceneSugisawaPath, ResDataSceneYagiPath,     ResDataSceneItaiPath};
+    x1_ResDataScenePath,         x1_ResDataSceneTestPath,     x1_ResDataSceneCheckPath,    x1_ResDataSceneCfPath,
+    x1_ResDataSceneEventPath,    x1_ResDataSceneGashPath,     x1_ResDataSceneFujiPath,     x1_ResDataSceneKojimaPath,
+    x1_ResDataSceneSakisakoPath, x1_ResDataSceneKonishiPath,  x1_ResDataSceneKojiPath,     x1_ResDataSceneNvYonePath,
+    x1_ResDataSceneNakaharaPath, x1_ResDataSceneYajimaPath,   x1_ResDataSceneKuramotoPath, x1_ResDataSceneKeiichiPath,
+    x1_ResDataSceneSatoPath,     x1_ResDataSceneSugisawaPath, x1_ResDataSceneYagiPath,     x1_ResDataSceneItaiPath};
 
-GameResourceEntry GameResource[GAME_RESOURCE_COUNT] = {0};
+GameResourceEntry x1_GameResource[GAME_RESOURCE_COUNT] = {0};
 
-static const char *CID0[54] = {ResShionShion4Name,
-                               ResKosmosName,
-                               ResChaosName,
-                               ResMomoName,
-                               ResJrName,
-                               ResZiggyName,
-                               ResShitanName,
-                               ResShionChName,
-                               ResShion1Shion5Name,
-                               ResShion2Name,
-                               ResShion3Name,
-                               ResShionName,
-                               ResShion5Shion1Name,
-                               ResKosmos1Name,
-                               ResKosmos2Name,
-                               ResKosmos3Name,
-                               ResKosmos5Name,
-                               ResChaos1Name,
-                               ResChaos2Name,
-                               ResMomo1Name,
-                               ResMomo2Name,
-                               ResMomo3Name,
-                               ResMomo4Name,
-                               ResJr1Name,
-                               ResJr2Name,
-                               ResJr3Name,
-                               ResZiggy1Name,
-                               ResShitan1Name,
-                               ResShitan2Name,
-                               ResShionHShion4HName,
-                               ResKosmosHName,
-                               ResChaosHName,
-                               ResMomoHName,
-                               ResJrHName,
-                               ResZiggyHName,
-                               ResShitanHName,
-                               ResKosmosH1Name,
-                               ResKosmosH2Name,
-                               ResKosmosH3Name,
-                               ResKosmosH4Name,
-                               ResKosmosH5Name,
-                               ResKosmosH6Name,
-                               ResShion1HShion5HName,
-                               ResJr1HName,
-                               ResShion2HName,
-                               ResShion3HName,
-                               ResJr4Name,
-                               ResShion4HShionHName,
-                               ResShion5HShion1HName,
-                               ResMomo5Name,
-                               ResMomo5HName,
-                               ResMomo6Name,
-                               ResShion6HName,
+static const char *CID0[54] = {x1_ResShionShion4Name,
+                               x1_ResKosmosName,
+                               x1_ResChaosName,
+                               x1_ResMomoName,
+                               x1_ResJrName,
+                               x1_ResZiggyName,
+                               x1_ResShitanName,
+                               x1_ResShionChName,
+                               x1_ResShion1Shion5Name,
+                               x1_ResShion2Name,
+                               x1_ResShion3Name,
+                               x1_ResShionName,
+                               x1_ResShion5Shion1Name,
+                               x1_ResKosmos1Name,
+                               x1_ResKosmos2Name,
+                               x1_ResKosmos3Name,
+                               x1_ResKosmos5Name,
+                               x1_ResChaos1Name,
+                               x1_ResChaos2Name,
+                               x1_ResMomo1Name,
+                               x1_ResMomo2Name,
+                               x1_ResMomo3Name,
+                               x1_ResMomo4Name,
+                               x1_ResJr1Name,
+                               x1_ResJr2Name,
+                               x1_ResJr3Name,
+                               x1_ResZiggy1Name,
+                               x1_ResShitan1Name,
+                               x1_ResShitan2Name,
+                               x1_ResShionHShion4HName,
+                               x1_ResKosmosHName,
+                               x1_ResChaosHName,
+                               x1_ResMomoHName,
+                               x1_ResJrHName,
+                               x1_ResZiggyHName,
+                               x1_ResShitanHName,
+                               x1_ResKosmosH1Name,
+                               x1_ResKosmosH2Name,
+                               x1_ResKosmosH3Name,
+                               x1_ResKosmosH4Name,
+                               x1_ResKosmosH5Name,
+                               x1_ResKosmosH6Name,
+                               x1_ResShion1HShion5HName,
+                               x1_ResJr1HName,
+                               x1_ResShion2HName,
+                               x1_ResShion3HName,
+                               x1_ResJr4Name,
+                               x1_ResShion4HShionHName,
+                               x1_ResShion5HShion1HName,
+                               x1_ResMomo5Name,
+                               x1_ResMomo5HName,
+                               x1_ResMomo6Name,
+                               x1_ResShion6HName,
                                0};
 
-static const char *CID1[89] = {ResMarglisName,
-                               ResMarglis1Name,
-                               ResGaignunName,
-                               ResGaignun1Name,
-                               ResAlbeltName,
-                               ResAlbelt1Name,
-                               ResAllenName,
-                               ResAllen1Name,
-                               ResKebinName,
-                               ResKebin1Name,
-                               ResKebin2Name,
-                               ResVirgilName,
-                               ResVirgil1Name,
-                               ResVirgil2Name,
-                               ResVirgil3Name,
-                               ResVirgil4Name,
-                               ResFriedName,
-                               ResEllyName,
-                               ResMatehwsName,
-                               ResMatehws1Name,
-                               ResTonnyName,
-                               ResHammerName,
-                               ResAndrewName,
-                               ResAndrew1Name,
-                               ResAndrew2Name,
-                               ResAndrew3Name,
-                               ResAndrew4Name,
-                               ResFebName,
-                               ResYuriName,
-                               ResJoachimName,
-                               ResSellersName,
-                               ResMaryName,
-                               ResShelleyName,
-                               ResAbelName,
-                               ResHelmerName,
-                               ResVoyagerName,
-                               ResMiyukiName,
-                               ResLapisName,
-                               ResCeciliaName,
-                               ResCathName,
-                               ResShiDadName,
-                               ResShiMamName,
-                               ResStepMamName,
-                               ResPelegriName,
-                               ResTogashiName,
-                               ResMoriyamaName,
-                               ResHynlinName,
-                               ResShalronName,
-                               ResKJoachName,
-                               ResAndWifeName,
-                               ResAndDaugName,
-                               ResElly2Name,
-                               ResVanName,
-                               ResChiefName,
-                               ResCecilia1Name,
-                               ResCath1Name,
-                               ResJoachim1Name,
-                               ResMarglisHName,
-                               ResAlbeltHName,
-                               ResAllenHName,
-                               ResKebinHName,
-                               ResVirgilHName,
-                               ResFriedHName,
-                               ResMatehwsHMatehwsName,
-                               ResEllyHName,
-                               ResKebin1HName,
-                               ResVirgil2HName,
-                               ResVirgil4HName,
-                               ResAndrew5Name,
-                               ResAndrew6Name,
-                               ResAndrew7Name,
-                               ResAndrew8Name,
-                               ResAlbelt2HName,
-                               ResVirgil1HName,
-                               ResVirgil3HName,
-                               ResAndrewHAndrewName,
-                               ResAndrewHAndrew1Name,
-                               ResAndrewHAndrew2Name,
-                               ResAndrewHAndrew3Name,
-                               ResAndrewHAndrew4Name,
-                               ResAndrewHAndrew5Name,
-                               ResAndrewHAndrew6Name,
-                               ResGaignunHName,
-                               ResTonnyHTonnyName,
-                               ResHammerHHammerName,
-                               ResFeb1Name,
-                               ResAlbelt3HName,
-                               ResAndrew9Name,
+static const char *CID1[89] = {x1_ResMarglisName,
+                               x1_ResMarglis1Name,
+                               x1_ResGaignunName,
+                               x1_ResGaignun1Name,
+                               x1_ResAlbeltName,
+                               x1_ResAlbelt1Name,
+                               x1_ResAllenName,
+                               x1_ResAllen1Name,
+                               x1_ResKebinName,
+                               x1_ResKebin1Name,
+                               x1_ResKebin2Name,
+                               x1_ResVirgilName,
+                               x1_ResVirgil1Name,
+                               x1_ResVirgil2Name,
+                               x1_ResVirgil3Name,
+                               x1_ResVirgil4Name,
+                               x1_ResFriedName,
+                               x1_ResEllyName,
+                               x1_ResMatehwsName,
+                               x1_ResMatehws1Name,
+                               x1_ResTonnyName,
+                               x1_ResHammerName,
+                               x1_ResAndrewName,
+                               x1_ResAndrew1Name,
+                               x1_ResAndrew2Name,
+                               x1_ResAndrew3Name,
+                               x1_ResAndrew4Name,
+                               x1_ResFebName,
+                               x1_ResYuriName,
+                               x1_ResJoachimName,
+                               x1_ResSellersName,
+                               x1_ResMaryName,
+                               x1_ResShelleyName,
+                               x1_ResAbelName,
+                               x1_ResHelmerName,
+                               x1_ResVoyagerName,
+                               x1_ResMiyukiName,
+                               x1_ResLapisName,
+                               x1_ResCeciliaName,
+                               x1_ResCathName,
+                               x1_ResShiDadName,
+                               x1_ResShiMamName,
+                               x1_ResStepMamName,
+                               x1_ResPelegriName,
+                               x1_ResTogashiName,
+                               x1_ResMoriyamaName,
+                               x1_ResHynlinName,
+                               x1_ResShalronName,
+                               x1_ResKJoachName,
+                               x1_ResAndWifeName,
+                               x1_ResAndDaugName,
+                               x1_ResElly2Name,
+                               x1_ResVanName,
+                               x1_ResChiefName,
+                               x1_ResCecilia1Name,
+                               x1_ResCath1Name,
+                               x1_ResJoachim1Name,
+                               x1_ResMarglisHName,
+                               x1_ResAlbeltHName,
+                               x1_ResAllenHName,
+                               x1_ResKebinHName,
+                               x1_ResVirgilHName,
+                               x1_ResFriedHName,
+                               x1_ResMatehwsHMatehwsName,
+                               x1_ResEllyHName,
+                               x1_ResKebin1HName,
+                               x1_ResVirgil2HName,
+                               x1_ResVirgil4HName,
+                               x1_ResAndrew5Name,
+                               x1_ResAndrew6Name,
+                               x1_ResAndrew7Name,
+                               x1_ResAndrew8Name,
+                               x1_ResAlbelt2HName,
+                               x1_ResVirgil1HName,
+                               x1_ResVirgil3HName,
+                               x1_ResAndrewHAndrewName,
+                               x1_ResAndrewHAndrew1Name,
+                               x1_ResAndrewHAndrew2Name,
+                               x1_ResAndrewHAndrew3Name,
+                               x1_ResAndrewHAndrew4Name,
+                               x1_ResAndrewHAndrew5Name,
+                               x1_ResAndrewHAndrew6Name,
+                               x1_ResGaignunHName,
+                               x1_ResTonnyHTonnyName,
+                               x1_ResHammerHHammerName,
+                               x1_ResFeb1Name,
+                               x1_ResAlbelt3HName,
+                               x1_ResAndrew9Name,
                                0};
 
-static const char *CID2[32] = {ResSpaceName,   ResVecMName,    ResVecM1Name,   ResVecM2Name,
-                               ResVecWName,    ResVecW1Name,   ResOffMName,    ResOffM1Name,
-                               ResOffM2Name,   ResOffM3Name,   ResOffWName,    ResOffW1Name,
-                               ResPilotName,   ResSoldName,    ResEngName,     ResEngOffName,
-                               ResSuukiName,   ResRwMName,     ResRwM1Name,    ResRwM2Name,
-                               ResRwWName,     ResRwW1Name,    ResRwW2Name,    ResEsoldName,
-                               ResBrealMName,  ResBrealM1Name, ResBrealM2Name, ResBrealM3Name,
-                               ResBrealM4Name, ResBrealWName,  ResBrealW1Name, 0};
+static const char *CID2[32] = {x1_ResSpaceName,   x1_ResVecMName,    x1_ResVecM1Name,   x1_ResVecM2Name,
+                               x1_ResVecWName,    x1_ResVecW1Name,   x1_ResOffMName,    x1_ResOffM1Name,
+                               x1_ResOffM2Name,   x1_ResOffM3Name,   x1_ResOffWName,    x1_ResOffW1Name,
+                               x1_ResPilotName,   x1_ResSoldName,    x1_ResEngName,     x1_ResEngOffName,
+                               x1_ResSuukiName,   x1_ResRwMName,     x1_ResRwM1Name,    x1_ResRwM2Name,
+                               x1_ResRwWName,     x1_ResRwW1Name,    x1_ResRwW2Name,    x1_ResEsoldName,
+                               x1_ResBrealMName,  x1_ResBrealM1Name, x1_ResBrealM2Name, x1_ResBrealM3Name,
+                               x1_ResBrealM4Name, x1_ResBrealWName,  x1_ResBrealW1Name, 0};
 
-static const char *CID3[29] = {ResCommiName,
-                               ResCommi1Name,
-                               ResCommi2Name,
-                               ResCommi3Name,
-                               ResCommi4Name,
-                               ResCommi5Name,
-                               ResGoveWName,
-                               ResGoveW1Name,
-                               ResGoveW2Name,
-                               ResUSoldName,
-                               ResUSpaceName,
-                               ResRealMName,
-                               ResRealM1Name,
-                               ResRealM2Name,
-                               ResRealWName,
-                               ResRealW1Name,
-                               ResRealW2Name,
-                               ResRealW2Name,
-                               ResRealW2Name,
-                               ResRealW2Name,
-                               ResRealW2Name,
-                               ResRealW2Name,
-                               ResRealW2Name,
-                               ResRealW2Name,
-                               ResRealW2Name,
-                               ResRealW2Name,
-                               ResRealW2Name,
-                               ResUSoldsName,
+static const char *CID3[29] = {x1_ResCommiName,
+                               x1_ResCommi1Name,
+                               x1_ResCommi2Name,
+                               x1_ResCommi3Name,
+                               x1_ResCommi4Name,
+                               x1_ResCommi5Name,
+                               x1_ResGoveWName,
+                               x1_ResGoveW1Name,
+                               x1_ResGoveW2Name,
+                               x1_ResUSoldName,
+                               x1_ResUSpaceName,
+                               x1_ResRealMName,
+                               x1_ResRealM1Name,
+                               x1_ResRealM2Name,
+                               x1_ResRealWName,
+                               x1_ResRealW1Name,
+                               x1_ResRealW2Name,
+                               x1_ResRealW2Name,
+                               x1_ResRealW2Name,
+                               x1_ResRealW2Name,
+                               x1_ResRealW2Name,
+                               x1_ResRealW2Name,
+                               x1_ResRealW2Name,
+                               x1_ResRealW2Name,
+                               x1_ResRealW2Name,
+                               x1_ResRealW2Name,
+                               x1_ResRealW2Name,
+                               x1_ResUSoldsName,
                                0};
 
-static const char *CID4[17] = {ResDuName,
-                               ResDu1Name,
-                               ResDu2Name,
-                               ResHyakuName,
-                               ResAssMName,
-                               ResAssM1Name,
-                               ResAssM2Name,
-                               ResAssWName,
-                               ResGoveMName,
-                               ResGoveM1Name,
-                               ResGoveM2Name,
-                               ResGoveM2Name,
-                               ResGoveM2Name,
-                               ResKanchoName,
-                               ResAssM3Name,
-                               ResAssM4Name,
+static const char *CID4[17] = {x1_ResDuName,
+                               x1_ResDu1Name,
+                               x1_ResDu2Name,
+                               x1_ResHyakuName,
+                               x1_ResAssMName,
+                               x1_ResAssM1Name,
+                               x1_ResAssM2Name,
+                               x1_ResAssWName,
+                               x1_ResGoveMName,
+                               x1_ResGoveM1Name,
+                               x1_ResGoveM2Name,
+                               x1_ResGoveM2Name,
+                               x1_ResGoveM2Name,
+                               x1_ResKanchoName,
+                               x1_ResAssM3Name,
+                               x1_ResAssM4Name,
                                0};
 
-static const char *CID5[10] = {ResContName,   ResUticMName,  ResUticM1Name, ResUticM2Name, ResUticWName,
-                               ResUticW1Name, ResUticW2Name, ResPolMName,   ResPolWName,   0};
+static const char *CID5[10] = {x1_ResContName,   x1_ResUticMName,  x1_ResUticM1Name, x1_ResUticM2Name, x1_ResUticWName,
+                               x1_ResUticW1Name, x1_ResUticW2Name, x1_ResPolMName,   x1_ResPolWName,   0};
 
-static const char *CID6[81] = {ResManAName,    ResManA1Name,   ResManA2Name,
-                               ResManBName,    ResManB1Name,   ResManB2Name,
-                               ResOjiAName,    ResOjiA1Name,   ResOjiA2Name,
-                               ResOjiBName,    ResOjiB1Name,   ResOjiB2Name,
-                               ResJijiAName,   ResJijiA1Name,  ResJijiA2Name,
-                               ResJijiBName,   ResJijiB1Name,  ResJijiB2Name,
-                               ResKidsmAName,  ResKidsmA1Name, ResKidsmA2Name,
-                               ResKidsmBName,  ResKidsmB1Name, ResKidsmB2Name,
-                               ResBoyAName,    ResBoyA1Name,   ResBoyA2Name,
-                               ResBoyBName,    ResBoyB1Name,   ResBoyB2Name,
-                               ResWmanAName,   ResWmanA1Name,  ResWmanA2Name,
-                               ResWmanBName,   ResWmanB1Name,  ResWmanB2Name,
-                               ResObaAName,    ResObaA1Name,   ResObaA2Name,
-                               ResObaBName,    ResObaB1Name,   ResObaB2Name,
-                               ResBabaAName,   ResBabaA1Name,  ResBabaA2Name,
-                               ResBabaBName,   ResBabaB1Name,  ResBabaB2Name,
-                               ResKidswAName,  ResKidswA1Name, ResKidswA2Name,
-                               ResKidswBName,  ResKidswB1Name, ResKidswB2Name,
-                               ResGirlAName,   ResGirlA1Name,  ResGirlA2Name,
-                               ResGirlBName,   ResGirlB1Name,  ResGirlB2Name,
-                               ResBreadName,   ResBarOjiName,  ResBarMName,
-                               ResDoctorName,  ResNurseName,   ResCleChName,
-                               ResRobotName,   ResKingName,    ResCleObaName,
-                               ResBreadChName, ResInnGirlName, ResMouthName,
-                               ResGoroName,    ResPilotNoName, ResKingCatName,
-                               ResBartenName,  ResSpyName,     ResInnOjiName,
-                               ResScotName,    ResEngOjiName,  0};
+static const char *CID6[81] = {x1_ResManAName,    x1_ResManA1Name,   x1_ResManA2Name,
+                               x1_ResManBName,    x1_ResManB1Name,   x1_ResManB2Name,
+                               x1_ResOjiAName,    x1_ResOjiA1Name,   x1_ResOjiA2Name,
+                               x1_ResOjiBName,    x1_ResOjiB1Name,   x1_ResOjiB2Name,
+                               x1_ResJijiAName,   x1_ResJijiA1Name,  x1_ResJijiA2Name,
+                               x1_ResJijiBName,   x1_ResJijiB1Name,  x1_ResJijiB2Name,
+                               x1_ResKidsmAName,  x1_ResKidsmA1Name, x1_ResKidsmA2Name,
+                               x1_ResKidsmBName,  x1_ResKidsmB1Name, x1_ResKidsmB2Name,
+                               x1_ResBoyAName,    x1_ResBoyA1Name,   x1_ResBoyA2Name,
+                               x1_ResBoyBName,    x1_ResBoyB1Name,   x1_ResBoyB2Name,
+                               x1_ResWmanAName,   x1_ResWmanA1Name,  x1_ResWmanA2Name,
+                               x1_ResWmanBName,   x1_ResWmanB1Name,  x1_ResWmanB2Name,
+                               x1_ResObaAName,    x1_ResObaA1Name,   x1_ResObaA2Name,
+                               x1_ResObaBName,    x1_ResObaB1Name,   x1_ResObaB2Name,
+                               x1_ResBabaAName,   x1_ResBabaA1Name,  x1_ResBabaA2Name,
+                               x1_ResBabaBName,   x1_ResBabaB1Name,  x1_ResBabaB2Name,
+                               x1_ResKidswAName,  x1_ResKidswA1Name, x1_ResKidswA2Name,
+                               x1_ResKidswBName,  x1_ResKidswB1Name, x1_ResKidswB2Name,
+                               x1_ResGirlAName,   x1_ResGirlA1Name,  x1_ResGirlA2Name,
+                               x1_ResGirlBName,   x1_ResGirlB1Name,  x1_ResGirlB2Name,
+                               x1_ResBreadName,   x1_ResBarOjiName,  x1_ResBarMName,
+                               x1_ResDoctorName,  x1_ResNurseName,   x1_ResCleChName,
+                               x1_ResRobotName,   x1_ResKingName,    x1_ResCleObaName,
+                               x1_ResBreadChName, x1_ResInnGirlName, x1_ResMouthName,
+                               x1_ResGoroName,    x1_ResPilotNoName, x1_ResKingCatName,
+                               x1_ResBartenName,  x1_ResSpyName,     x1_ResInnOjiName,
+                               x1_ResScotName,    x1_ResEngOjiName,  0};
 
 static const char *RID0[7] = {
-    ResFile01Name, ResFile02Name, ResFile03Name, ResFile04Name, ResFile05Name, ResFile06Name, 0};
+    x1_ResFile01Name, x1_ResFile02Name, x1_ResFile03Name, x1_ResFile04Name, x1_ResFile05Name, x1_ResFile06Name, 0};
 
-static const char *RID1[14] = {ResSuffix01Name, ResSuffix02Name,
-                               ResSuffix03Name, ResSuffix04Name,
-                               ResSuffix05Name, ResFile01CvName,
-                               ResFile01HoName, ResFile01Ho2Name,
-                               ResFile02HoName, ResSuffix06Name,
-                               ResFile07Name,   ResFile08Name,
-                               ResFile09Name,   0};
+static const char *RID1[14] = {x1_ResSuffix01Name, x1_ResSuffix02Name,
+                               x1_ResSuffix03Name, x1_ResSuffix04Name,
+                               x1_ResSuffix05Name, x1_ResFile01CvName,
+                               x1_ResFile01HoName, x1_ResFile01Ho2Name,
+                               x1_ResFile02HoName, x1_ResSuffix06Name,
+                               x1_ResFile07Name,   x1_ResFile08Name,
+                               x1_ResFile09Name,   0};
 
-static const char *RID2[11] = {ResUknGName,
-                               ResVx1MName,
-                               ResTs01Name,
-                               ResUkunBName,
-                               ResUkunSName,
-                               ResGrFinalName,
-                               ResGrHeadName,
-                               ResGrHandName,
-                               ResGrBodyName,
-                               ResGrLegName,
+static const char *RID2[11] = {x1_ResUknGName,
+                               x1_ResVx1MName,
+                               x1_ResTs01Name,
+                               x1_ResUkunBName,
+                               x1_ResUkunSName,
+                               x1_ResGrFinalName,
+                               x1_ResGrHeadName,
+                               x1_ResGrHandName,
+                               x1_ResGrBodyName,
+                               x1_ResGrLegName,
                                0};
 
-static const char *WID0[11] = {ResHw01Name,
-                               ResHw02Name,
-                               ResHw03Name,
-                               ResHw04Name,
-                               ResHw05Name,
-                               ResHw06Name,
-                               ResBw01Name,
-                               ResBw02Name,
-                               ResBw03Name,
-                               ResBw04Name,
+static const char *WID0[11] = {x1_ResHw01Name,
+                               x1_ResHw02Name,
+                               x1_ResHw03Name,
+                               x1_ResHw04Name,
+                               x1_ResHw05Name,
+                               x1_ResHw06Name,
+                               x1_ResBw01Name,
+                               x1_ResBw02Name,
+                               x1_ResBw03Name,
+                               x1_ResBw04Name,
                                0};
 
-static const char *WID1[18] = {ResRd01Name, ResRd02Name, ResRd03Name, ResRd04Name, ResRd05Name, ResRd06Name,
-                               ResRd07Name, ResRd08Name, ResRd09Name, ResRd10Name, ResRd11Name, ResRd12Name,
-                               ResRd13Name, ResRd14Name, ResRd15Name, ResRd16Name, ResRd17Name, 0};
+static const char *WID1[18] = {x1_ResRd01Name, x1_ResRd02Name, x1_ResRd03Name, x1_ResRd04Name, x1_ResRd05Name, x1_ResRd06Name,
+                               x1_ResRd07Name, x1_ResRd08Name, x1_ResRd09Name, x1_ResRd10Name, x1_ResRd11Name, x1_ResRd12Name,
+                               x1_ResRd13Name, x1_ResRd14Name, x1_ResRd15Name, x1_ResRd16Name, x1_ResRd17Name, 0};
 
-static const char *WID2[6] = {ResSw01Name, ResBw01Name, ResBw02Name, ResBw03Name, ResBw04Name, 0};
+static const char *WID2[6] = {x1_ResSw01Name, x1_ResBw01Name, x1_ResBw02Name, x1_ResBw03Name, x1_ResBw04Name, 0};
 
-static const char *WID3[9] = {ResGun01Name,  ResGun02Name,  ResGun03Name,
-                              ResGun04Name,  ResGun05Name,  ResJrHg06Name,
-                              ResJrHg07Name, ResJrHg08Name, 0};
+static const char *WID3[9] = {x1_ResGun01Name,  x1_ResGun02Name,  x1_ResGun03Name,
+                              x1_ResGun04Name,  x1_ResGun05Name,  x1_ResJrHg06Name,
+                              x1_ResJrHg07Name, x1_ResJrHg08Name, 0};
 
-static const char *WID4[6] = {ResSw01Name, ResSw02Name, ResSw03Name, ResSw04Name, ResSw05Name, 0};
+static const char *WID4[6] = {x1_ResSw01Name, x1_ResSw02Name, x1_ResSw03Name, x1_ResSw04Name, x1_ResSw05Name, 0};
 
-static const char *WID5[2] = {ResMboxName, 0};
+static const char *WID5[2] = {x1_ResMboxName, 0};
 
-static const char *WID6[50] = {ResAx00Name,   ResBd00Name,   ResBd01Name,  ResWct00Name,  ResHg00Name,
-                               ResHg01Name,   ResHmr00Name,  ResDlc00Name, ResHmr02Name,  ResMg00Name,
-                               ResMg01Name,   ResRf00Name,   ResRf01Name,  ResRf02Name,   ResBam00Name,
-                               ResBs00Name,   ResDrl00Name,  ResDrl01Name, ResLsr00Name,  ResPbk00Name,
-                               ResFl00Name,   ResGnd00Name,  ResGlg00Name, ResHb00Name,   ResMsp00Name,
-                               ResMsp02Name,  ResBl00Name,   ResCb00Name,  ResEac00Name,  ResBp00Name,
-                               ResLgc00Name,  ResAmp02Name,  ResMsp01Name, ResMsp03Name,  ResShb00Name,
-                               ResFsd00Name,  ResVsd00Name,  ResBbc00Name, ResBw00Name,   ResEad00Name,
-                               ResEcm01Name,  ResEcm02Name,  ResSmp01Name, ResWire00Name, ResSol00Name,
-                               ResDeff00Name, ResGlg00RName, ResHb00RName, ResMsp02RName, 0};
+static const char *WID6[50] = {x1_ResAx00Name,   x1_ResBd00Name,   x1_ResBd01Name,  x1_ResWct00Name,  x1_ResHg00Name,
+                               x1_ResHg01Name,   x1_ResHmr00Name,  x1_ResDlc00Name, x1_ResHmr02Name,  x1_ResMg00Name,
+                               x1_ResMg01Name,   x1_ResRf00Name,   x1_ResRf01Name,  x1_ResRf02Name,   x1_ResBam00Name,
+                               x1_ResBs00Name,   x1_ResDrl00Name,  x1_ResDrl01Name, x1_ResLsr00Name,  x1_ResPbk00Name,
+                               x1_ResFl00Name,   x1_ResGnd00Name,  x1_ResGlg00Name, x1_ResHb00Name,   x1_ResMsp00Name,
+                               x1_ResMsp02Name,  x1_ResBl00Name,   x1_ResCb00Name,  x1_ResEac00Name,  x1_ResBp00Name,
+                               x1_ResLgc00Name,  x1_ResAmp02Name,  x1_ResMsp01Name, x1_ResMsp03Name,  x1_ResShb00Name,
+                               x1_ResFsd00Name,  x1_ResVsd00Name,  x1_ResBbc00Name, x1_ResBw00Name,   x1_ResEad00Name,
+                               x1_ResEcm01Name,  x1_ResEcm02Name,  x1_ResSmp01Name, x1_ResWire00Name, x1_ResSol00Name,
+                               x1_ResDeff00Name, x1_ResGlg00RName, x1_ResHb00RName, x1_ResMsp02RName, 0};
 
-static const char *WID7[12] = {ResAcc018Name, ResAcc028Name, ResAcc029Name,  ResAcc030Name,
-                               ResAcc031Name, ResAcc032Name, ResAcc033Name,  ResAcc034Name,
-                               ResAcc035Name, ResAcc036Name, ResEwpHg01Name, 0};
+static const char *WID7[12] = {x1_ResAcc018Name, x1_ResAcc028Name, x1_ResAcc029Name,  x1_ResAcc030Name,
+                               x1_ResAcc031Name, x1_ResAcc032Name, x1_ResAcc033Name,  x1_ResAcc034Name,
+                               x1_ResAcc035Name, x1_ResAcc036Name, x1_ResEwpHg01Name, 0};
 
-static const char *WID8[2] = {ResWingName, 0};
+static const char *WID8[2] = {x1_ResWingName, 0};
 
 static const char *EID0[56] = {
-    ResFile001Name, ResFile002Name, ResFile003Name, ResFile004Name, ResFile005Name, ResFile006Name, ResFile007Name,
-    ResFile008Name, ResFile009Name, ResFile010Name, ResFile011Name, ResFile012Name, ResFile013Name, ResFile014Name,
-    ResFile015Name, ResFile016Name, ResFile017Name, ResFile018Name, ResFile019Name, ResFile020Name, ResFile021Name,
-    ResFile022Name, ResFile023Name, ResFile024Name, ResFile025Name, ResFile301Name, ResFile302Name, ResFile303Name,
-    ResFile304Name, ResFile305Name, ResFile306Name, ResFile307Name, ResFile308Name, ResFile309Name, ResFile310Name,
-    ResFile311Name, ResFile312Name, ResFile313Name, ResFile314Name, ResFile315Name, ResFile316Name, ResFile317Name,
-    ResFile318Name, ResFile319Name, ResFile320Name, ResFile321Name, ResFile322Name, ResFile323Name, ResFile324Name,
-    ResFile325Name, ResEmptyName,   ResEmptyName,   ResEmptyName,   ResEmptyName,   ResFile114Name, 0};
+    x1_ResFile001Name, x1_ResFile002Name, x1_ResFile003Name, x1_ResFile004Name, x1_ResFile005Name, x1_ResFile006Name, x1_ResFile007Name,
+    x1_ResFile008Name, x1_ResFile009Name, x1_ResFile010Name, x1_ResFile011Name, x1_ResFile012Name, x1_ResFile013Name, x1_ResFile014Name,
+    x1_ResFile015Name, x1_ResFile016Name, x1_ResFile017Name, x1_ResFile018Name, x1_ResFile019Name, x1_ResFile020Name, x1_ResFile021Name,
+    x1_ResFile022Name, x1_ResFile023Name, x1_ResFile024Name, x1_ResFile025Name, x1_ResFile301Name, x1_ResFile302Name, x1_ResFile303Name,
+    x1_ResFile304Name, x1_ResFile305Name, x1_ResFile306Name, x1_ResFile307Name, x1_ResFile308Name, x1_ResFile309Name, x1_ResFile310Name,
+    x1_ResFile311Name, x1_ResFile312Name, x1_ResFile313Name, x1_ResFile314Name, x1_ResFile315Name, x1_ResFile316Name, x1_ResFile317Name,
+    x1_ResFile318Name, x1_ResFile319Name, x1_ResFile320Name, x1_ResFile321Name, x1_ResFile322Name, x1_ResFile323Name, x1_ResFile324Name,
+    x1_ResFile325Name, x1_ResEmptyName,   x1_ResEmptyName,   x1_ResEmptyName,   x1_ResEmptyName,   x1_ResFile114Name, 0};
 
-static const char *EID1[15] = {ResFile001Name, ResFile002Name, ResFile003Name, ResFile004Name, ResFile005Name,
-                               ResFile006Name, ResFile007Name, ResFile008Name, ResFile009Name, ResFile010Name,
-                               ResFile011Name, ResFile012Name, ResFile013Name, ResFile014Name, 0};
+static const char *EID1[15] = {x1_ResFile001Name, x1_ResFile002Name, x1_ResFile003Name, x1_ResFile004Name, x1_ResFile005Name,
+                               x1_ResFile006Name, x1_ResFile007Name, x1_ResFile008Name, x1_ResFile009Name, x1_ResFile010Name,
+                               x1_ResFile011Name, x1_ResFile012Name, x1_ResFile013Name, x1_ResFile014Name, 0};
 
 static const char *EID2[7] = {
-    ResFile001Name, ResFile002Name, ResFile003Name, ResFile004Name, ResFile005Name, ResFile006Name, 0};
+    x1_ResFile001Name, x1_ResFile002Name, x1_ResFile003Name, x1_ResFile004Name, x1_ResFile005Name, x1_ResFile006Name, 0};
 
-static const char *EID3[8] = {ResFile001Name, ResFile002Name, ResFile003Name, ResFile004Name,
-                              ResFile005Name, ResFile006Name, ResFile007Name, 0};
+static const char *EID3[8] = {x1_ResFile001Name, x1_ResFile002Name, x1_ResFile003Name, x1_ResFile004Name,
+                              x1_ResFile005Name, x1_ResFile006Name, x1_ResFile007Name, 0};
 
-static const char *EID4[8] = {ResFile001Name, ResFile002Name, ResFile003Name, ResFile004Name,
-                              ResFile005Name, ResFile006Name, ResFile007Name, 0};
+static const char *EID4[8] = {x1_ResFile001Name, x1_ResFile002Name, x1_ResFile003Name, x1_ResFile004Name,
+                              x1_ResFile005Name, x1_ResFile006Name, x1_ResFile007Name, 0};
 
 static const char *EID5[7] = {
-    ResFile001Name, ResFile002Name, ResFile003Name, ResFile004Name, ResFile005Name, ResFile006Name, 0};
+    x1_ResFile001Name, x1_ResFile002Name, x1_ResFile003Name, x1_ResFile004Name, x1_ResFile005Name, x1_ResFile006Name, 0};
 
-static const char *EID6[2] = {ResFile001Name, 0};
+static const char *EID6[2] = {x1_ResFile001Name, 0};
 
-static const char *EID7[5] = {ResFile001Name, ResFile002Name, ResFile003Name, ResFile004Name, 0};
+static const char *EID7[5] = {x1_ResFile001Name, x1_ResFile002Name, x1_ResFile003Name, x1_ResFile004Name, 0};
 
-static const char *EID8[4] = {ResFile001Name, ResFile002Name, ResFile003Name, 0};
+static const char *EID8[4] = {x1_ResFile001Name, x1_ResFile002Name, x1_ResFile003Name, 0};
 
-static const char *EIDf[34] = {ResFile001Name, ResFile002Name,
-                               ResFile003Name, ResFile004Name,
-                               ResFile005Name, ResFile006Name,
-                               ResFile007Name, ResFile008Name,
-                               ResFile009Name, ResFile010Name,
-                               ResFile011Name, ResFile012Name,
-                               ResFile013Name, ResFile014Name,
-                               ResFile015Name, ResFile016Name,
-                               ResFile017Name, ResFile018Name,
-                               ResFile019Name, ResFile020Name,
-                               ResFile021Name, ResFile022Name,
-                               ResFile023Name, ResFile024Name,
-                               ResFile025Name, ResFile026Name,
-                               ResFile027Name, ResFile028Name,
-                               ResFile029Name, ResFile030Name,
-                               ResFile031Name, ResFile032Name,
-                               ResFile033Name, 0};
+static const char *EIDf[34] = {x1_ResFile001Name, x1_ResFile002Name,
+                               x1_ResFile003Name, x1_ResFile004Name,
+                               x1_ResFile005Name, x1_ResFile006Name,
+                               x1_ResFile007Name, x1_ResFile008Name,
+                               x1_ResFile009Name, x1_ResFile010Name,
+                               x1_ResFile011Name, x1_ResFile012Name,
+                               x1_ResFile013Name, x1_ResFile014Name,
+                               x1_ResFile015Name, x1_ResFile016Name,
+                               x1_ResFile017Name, x1_ResFile018Name,
+                               x1_ResFile019Name, x1_ResFile020Name,
+                               x1_ResFile021Name, x1_ResFile022Name,
+                               x1_ResFile023Name, x1_ResFile024Name,
+                               x1_ResFile025Name, x1_ResFile026Name,
+                               x1_ResFile027Name, x1_ResFile028Name,
+                               x1_ResFile029Name, x1_ResFile030Name,
+                               x1_ResFile031Name, x1_ResFile032Name,
+                               x1_ResFile033Name, 0};
 
 static const char *MID0[182] = {
-    ResFile000Name, ResFile001Name, ResFile002Name, ResFile003Name, ResFile004Name, ResFile005Name, ResFile006Name,
-    ResFile007Name, ResFile008Name, ResFile009Name, ResFile010Name, ResFile011Name, ResFile012Name, ResFile013Name,
-    ResFile014Name, ResFile015Name, ResFile016Name, ResFile017Name, ResFile018Name, ResFile019Name, ResFile020Name,
-    ResFile021Name, ResFile022Name, ResFile023Name, ResFile024Name, ResFile025Name, ResFile026Name, ResFile027Name,
-    ResFile028Name, ResFile029Name, ResFile030Name, ResFile031Name, ResFile032Name, ResFile033Name, ResFile034Name,
-    ResFile035Name, ResFile036Name, ResFile037Name, ResFile038Name, ResFile039Name, ResFile040Name, ResFile041Name,
-    ResFile042Name, ResFile043Name, ResFile044Name, ResFile045Name, ResFile046Name, ResFile047Name, ResFile048Name,
-    ResFile049Name, ResFile050Name, ResFile051Name, ResFile052Name, ResFile053Name, ResFile054Name, ResFile055Name,
-    ResFile056Name, ResFile057Name, ResFile058Name, ResFile059Name, ResFile060Name, ResFile061Name, ResFile062Name,
-    ResFile063Name, ResFile064Name, ResFile065Name, ResFile066Name, ResFile067Name, ResFile068Name, ResFile069Name,
-    ResFile070Name, ResFile071Name, ResFile072Name, ResFile073Name, ResFile074Name, ResFile075Name, ResFile076Name,
-    ResFile077Name, ResFile078Name, ResFile079Name, ResFile080Name, ResFile081Name, ResFile082Name, ResFile083Name,
-    ResFile084Name, ResFile085Name, ResFile086Name, ResFile087Name, ResFile088Name, ResFile089Name, ResFile090Name,
-    ResFile091Name, ResFile092Name, ResFile093Name, ResFile094Name, ResFile095Name, ResFile096Name, ResFile097Name,
-    ResFile098Name, ResFile099Name, ResFile100Name, ResFile101Name, ResFile102Name, ResFile103Name, ResFile104Name,
-    ResFile105Name, ResFile106Name, ResFile107Name, ResFile108Name, ResFile109Name, ResFile110Name, ResFile111Name,
-    ResFile112Name, ResFile113Name, ResFile114Name, ResFile115Name, ResFile116Name, ResFile117Name, ResFile118Name,
-    ResFile119Name, ResFile120Name, ResFile121Name, ResFile122Name, ResFile123Name, ResFile124Name, ResFile125Name,
-    ResFile126Name, ResFile127Name, ResFile128Name, ResFile129Name, ResFile130Name, ResFile131Name, ResFile132Name,
-    ResFile133Name, ResFile134Name, ResFile135Name, ResFile136Name, ResFile137Name, ResFile138Name, ResFile139Name,
-    ResFile140Name, ResFile141Name, ResFile142Name, ResFile143Name, ResFile144Name, ResFile145Name, ResFile146Name,
-    ResFile147Name, ResFile148Name, ResFile149Name, ResFile150Name, ResFile151Name, ResFile152Name, ResFile153Name,
-    ResFile154Name, ResFile155Name, ResFile156Name, ResFile157Name, ResFile158Name, ResFile159Name, ResFile160Name,
-    ResFile161Name, ResFile162Name, ResFile163Name, ResFile164Name, ResFile165Name, ResFile166Name, ResFile167Name,
-    ResFile168Name, ResFile169Name, ResFile170Name, ResFile171Name, ResFile172Name, ResFile173Name, ResFile174Name,
-    ResFile175Name, ResFile176Name, ResFile177Name, ResFile178Name, ResFile179Name, ResFile180Name, 0};
+    x1_ResFile000Name, x1_ResFile001Name, x1_ResFile002Name, x1_ResFile003Name, x1_ResFile004Name, x1_ResFile005Name, x1_ResFile006Name,
+    x1_ResFile007Name, x1_ResFile008Name, x1_ResFile009Name, x1_ResFile010Name, x1_ResFile011Name, x1_ResFile012Name, x1_ResFile013Name,
+    x1_ResFile014Name, x1_ResFile015Name, x1_ResFile016Name, x1_ResFile017Name, x1_ResFile018Name, x1_ResFile019Name, x1_ResFile020Name,
+    x1_ResFile021Name, x1_ResFile022Name, x1_ResFile023Name, x1_ResFile024Name, x1_ResFile025Name, x1_ResFile026Name, x1_ResFile027Name,
+    x1_ResFile028Name, x1_ResFile029Name, x1_ResFile030Name, x1_ResFile031Name, x1_ResFile032Name, x1_ResFile033Name, x1_ResFile034Name,
+    x1_ResFile035Name, x1_ResFile036Name, x1_ResFile037Name, x1_ResFile038Name, x1_ResFile039Name, x1_ResFile040Name, x1_ResFile041Name,
+    x1_ResFile042Name, x1_ResFile043Name, x1_ResFile044Name, x1_ResFile045Name, x1_ResFile046Name, x1_ResFile047Name, x1_ResFile048Name,
+    x1_ResFile049Name, x1_ResFile050Name, x1_ResFile051Name, x1_ResFile052Name, x1_ResFile053Name, x1_ResFile054Name, x1_ResFile055Name,
+    x1_ResFile056Name, x1_ResFile057Name, x1_ResFile058Name, x1_ResFile059Name, x1_ResFile060Name, x1_ResFile061Name, x1_ResFile062Name,
+    x1_ResFile063Name, x1_ResFile064Name, x1_ResFile065Name, x1_ResFile066Name, x1_ResFile067Name, x1_ResFile068Name, x1_ResFile069Name,
+    x1_ResFile070Name, x1_ResFile071Name, x1_ResFile072Name, x1_ResFile073Name, x1_ResFile074Name, x1_ResFile075Name, x1_ResFile076Name,
+    x1_ResFile077Name, x1_ResFile078Name, x1_ResFile079Name, x1_ResFile080Name, x1_ResFile081Name, x1_ResFile082Name, x1_ResFile083Name,
+    x1_ResFile084Name, x1_ResFile085Name, x1_ResFile086Name, x1_ResFile087Name, x1_ResFile088Name, x1_ResFile089Name, x1_ResFile090Name,
+    x1_ResFile091Name, x1_ResFile092Name, x1_ResFile093Name, x1_ResFile094Name, x1_ResFile095Name, x1_ResFile096Name, x1_ResFile097Name,
+    x1_ResFile098Name, x1_ResFile099Name, x1_ResFile100Name, x1_ResFile101Name, x1_ResFile102Name, x1_ResFile103Name, x1_ResFile104Name,
+    x1_ResFile105Name, x1_ResFile106Name, x1_ResFile107Name, x1_ResFile108Name, x1_ResFile109Name, x1_ResFile110Name, x1_ResFile111Name,
+    x1_ResFile112Name, x1_ResFile113Name, x1_ResFile114Name, x1_ResFile115Name, x1_ResFile116Name, x1_ResFile117Name, x1_ResFile118Name,
+    x1_ResFile119Name, x1_ResFile120Name, x1_ResFile121Name, x1_ResFile122Name, x1_ResFile123Name, x1_ResFile124Name, x1_ResFile125Name,
+    x1_ResFile126Name, x1_ResFile127Name, x1_ResFile128Name, x1_ResFile129Name, x1_ResFile130Name, x1_ResFile131Name, x1_ResFile132Name,
+    x1_ResFile133Name, x1_ResFile134Name, x1_ResFile135Name, x1_ResFile136Name, x1_ResFile137Name, x1_ResFile138Name, x1_ResFile139Name,
+    x1_ResFile140Name, x1_ResFile141Name, x1_ResFile142Name, x1_ResFile143Name, x1_ResFile144Name, x1_ResFile145Name, x1_ResFile146Name,
+    x1_ResFile147Name, x1_ResFile148Name, x1_ResFile149Name, x1_ResFile150Name, x1_ResFile151Name, x1_ResFile152Name, x1_ResFile153Name,
+    x1_ResFile154Name, x1_ResFile155Name, x1_ResFile156Name, x1_ResFile157Name, x1_ResFile158Name, x1_ResFile159Name, x1_ResFile160Name,
+    x1_ResFile161Name, x1_ResFile162Name, x1_ResFile163Name, x1_ResFile164Name, x1_ResFile165Name, x1_ResFile166Name, x1_ResFile167Name,
+    x1_ResFile168Name, x1_ResFile169Name, x1_ResFile170Name, x1_ResFile171Name, x1_ResFile172Name, x1_ResFile173Name, x1_ResFile174Name,
+    x1_ResFile175Name, x1_ResFile176Name, x1_ResFile177Name, x1_ResFile178Name, x1_ResFile179Name, x1_ResFile180Name, 0};
 
-static const char *AID0[128] = {ResFile001Name, ResFile002Name, ResFile003Name, ResFile004Name,
-                                ResFile005Name, ResFile006Name, ResFile007Name, ResFile008Name,
-                                ResFile009Name, ResFile010Name, ResFile011Name, ResFile012Name,
-                                ResFile013Name, ResFile014Name, ResFile015Name, ResFile016Name,
-                                ResFile017Name, ResFile018Name, ResFile019Name, ResFile020Name,
-                                ResFile021Name, ResFile022Name, ResFile023Name, ResFile024Name,
-                                ResFile025Name, ResFile026Name, ResFile027Name, ResFile028Name,
-                                ResFile029Name, ResFile030Name, ResFile031Name, ResFile032Name,
-                                ResFile033Name, ResFile034Name, ResFile035Name, ResFile036Name,
-                                ResFile037Name, ResFile038Name, ResFile039Name, ResFile040Name,
-                                ResFile041Name, ResFile042Name, ResFile043Name, ResFile044Name,
-                                ResFile045Name, ResFile046Name, ResFile047Name, ResFile048Name,
-                                ResFile049Name, ResFile050Name, ResFile051Name, ResFile052Name,
-                                ResFile053Name, ResFile054Name, ResFile055Name, ResFile056Name,
-                                ResFile057Name, ResFile058Name, ResFile059Name, ResFile060Name,
-                                ResFile061Name, ResFile062Name, ResFile063Name, ResFile064Name,
-                                ResFile065Name, ResFile066Name, ResFile067Name, ResFile068Name,
-                                ResFile069Name, ResFile070Name, ResFile071Name, ResFile072Name,
-                                ResFile073Name, ResFile074Name, ResFile075Name, ResFile076Name,
-                                ResFile077Name, ResFile078Name, ResFile079Name, ResFile080Name,
-                                ResFile081Name, ResFile082Name, ResFile083Name, ResFile084Name,
-                                ResFile085Name, ResFile086Name, ResFile087Name, ResFile088Name,
-                                ResFile089Name, ResFile090Name, ResFile091Name, ResFile092Name,
-                                ResFile093Name, ResFile094Name, ResFile095Name, ResFile096Name,
-                                ResFile097Name, ResFile098Name, ResFile099Name, ResFile100Name,
-                                ResFile101Name, ResFile102Name, ResFile103Name, ResFile104Name,
-                                ResFile105Name, ResFile106Name, ResFile107Name, ResFile108Name,
-                                ResFile109Name, ResFile110Name, ResFile111Name, ResFile112Name,
-                                ResFile113Name, ResFile114Name, ResFile115Name, ResFile116Name,
-                                ResFile117Name, ResFile118Name, ResFile119Name, ResFile120Name,
-                                ResFile121Name, ResFile122Name, ResFile123Name, ResFile124Name,
-                                ResFile125Name, ResFile126Name, ResFile127Name, 0};
+static const char *AID0[128] = {x1_ResFile001Name, x1_ResFile002Name, x1_ResFile003Name, x1_ResFile004Name,
+                                x1_ResFile005Name, x1_ResFile006Name, x1_ResFile007Name, x1_ResFile008Name,
+                                x1_ResFile009Name, x1_ResFile010Name, x1_ResFile011Name, x1_ResFile012Name,
+                                x1_ResFile013Name, x1_ResFile014Name, x1_ResFile015Name, x1_ResFile016Name,
+                                x1_ResFile017Name, x1_ResFile018Name, x1_ResFile019Name, x1_ResFile020Name,
+                                x1_ResFile021Name, x1_ResFile022Name, x1_ResFile023Name, x1_ResFile024Name,
+                                x1_ResFile025Name, x1_ResFile026Name, x1_ResFile027Name, x1_ResFile028Name,
+                                x1_ResFile029Name, x1_ResFile030Name, x1_ResFile031Name, x1_ResFile032Name,
+                                x1_ResFile033Name, x1_ResFile034Name, x1_ResFile035Name, x1_ResFile036Name,
+                                x1_ResFile037Name, x1_ResFile038Name, x1_ResFile039Name, x1_ResFile040Name,
+                                x1_ResFile041Name, x1_ResFile042Name, x1_ResFile043Name, x1_ResFile044Name,
+                                x1_ResFile045Name, x1_ResFile046Name, x1_ResFile047Name, x1_ResFile048Name,
+                                x1_ResFile049Name, x1_ResFile050Name, x1_ResFile051Name, x1_ResFile052Name,
+                                x1_ResFile053Name, x1_ResFile054Name, x1_ResFile055Name, x1_ResFile056Name,
+                                x1_ResFile057Name, x1_ResFile058Name, x1_ResFile059Name, x1_ResFile060Name,
+                                x1_ResFile061Name, x1_ResFile062Name, x1_ResFile063Name, x1_ResFile064Name,
+                                x1_ResFile065Name, x1_ResFile066Name, x1_ResFile067Name, x1_ResFile068Name,
+                                x1_ResFile069Name, x1_ResFile070Name, x1_ResFile071Name, x1_ResFile072Name,
+                                x1_ResFile073Name, x1_ResFile074Name, x1_ResFile075Name, x1_ResFile076Name,
+                                x1_ResFile077Name, x1_ResFile078Name, x1_ResFile079Name, x1_ResFile080Name,
+                                x1_ResFile081Name, x1_ResFile082Name, x1_ResFile083Name, x1_ResFile084Name,
+                                x1_ResFile085Name, x1_ResFile086Name, x1_ResFile087Name, x1_ResFile088Name,
+                                x1_ResFile089Name, x1_ResFile090Name, x1_ResFile091Name, x1_ResFile092Name,
+                                x1_ResFile093Name, x1_ResFile094Name, x1_ResFile095Name, x1_ResFile096Name,
+                                x1_ResFile097Name, x1_ResFile098Name, x1_ResFile099Name, x1_ResFile100Name,
+                                x1_ResFile101Name, x1_ResFile102Name, x1_ResFile103Name, x1_ResFile104Name,
+                                x1_ResFile105Name, x1_ResFile106Name, x1_ResFile107Name, x1_ResFile108Name,
+                                x1_ResFile109Name, x1_ResFile110Name, x1_ResFile111Name, x1_ResFile112Name,
+                                x1_ResFile113Name, x1_ResFile114Name, x1_ResFile115Name, x1_ResFile116Name,
+                                x1_ResFile117Name, x1_ResFile118Name, x1_ResFile119Name, x1_ResFile120Name,
+                                x1_ResFile121Name, x1_ResFile122Name, x1_ResFile123Name, x1_ResFile124Name,
+                                x1_ResFile125Name, x1_ResFile126Name, x1_ResFile127Name, 0};
 
-static const char *MU[131] = {ResFile001Name,
-                              ResFile002Name,
-                              ResFile003Name,
-                              ResFile004Name,
-                              ResFile005Name,
-                              ResFile006Name,
-                              ResFile007Name,
-                              ResFile008Name,
-                              ResFile009Name,
-                              ResFile010Name,
-                              ResFile011Name,
-                              ResFile012Name,
-                              ResFile013Name,
-                              ResFile014Name,
-                              ResFile015Name,
-                              ResFile016Name,
-                              ResFile017Name,
-                              ResFile018Name,
-                              ResFile019Name,
-                              ResFile020Name,
-                              ResFile021Name,
-                              ResFile022Name,
-                              ResFile023Name,
-                              ResFile024Name,
-                              ResFile025Name,
-                              ResFile026Name,
-                              ResFile027Name,
-                              ResFile028Name,
-                              ResFile029Name,
-                              ResFile030Name,
-                              ResFile031Name,
-                              ResFile032Name,
-                              ResFile033Name,
-                              ResFile034Name,
-                              ResFile035Name,
-                              ResFile036Name,
-                              ResFile037Name,
-                              ResFile038Name,
-                              ResFile039Name,
-                              ResFile040Name,
-                              ResFile041Name,
-                              ResFile042Name,
-                              ResFile043Name,
-                              ResFile044Name,
-                              ResFile045Name,
-                              ResFile046Name,
-                              ResFile047Name,
-                              ResFile048Name,
-                              ResFile049Name,
-                              ResFile050Name,
-                              ResFile051Name,
-                              ResFile052Name,
-                              ResFile053Name,
-                              ResFile054Name,
-                              ResFile055Name,
-                              ResFile056Name,
-                              ResFile057Name,
-                              ResFile058Name,
-                              ResFile059Name,
-                              ResFile060Name,
-                              ResFile061Name,
-                              ResFile062Name,
-                              ResFile063Name,
-                              ResFile064Name,
-                              ResFile065Name,
-                              ResFile066Name,
-                              ResFile067Name,
-                              ResFile068Name,
-                              ResFile069Name,
-                              ResFile070Name,
-                              ResFile071Name,
-                              ResFile072Name,
-                              ResFile073Name,
-                              ResFile074Name,
-                              ResFile075Name,
-                              ResFile076Name,
-                              ResFile077Name,
-                              ResFile078Name,
-                              ResFile079Name,
-                              ResFile080Name,
-                              ResFile081Name,
-                              ResFile082Name,
-                              ResFile083Name,
-                              ResFile084Name,
-                              ResFile085Name,
-                              ResFile086Name,
-                              ResFile087Name,
-                              ResFile088Name,
-                              ResFile089Name,
-                              ResFile090Name,
-                              ResFile091Name,
-                              ResFile092Name,
-                              ResFile093Name,
-                              ResFile094Name,
-                              ResFile095Name,
-                              ResFile096Name,
-                              ResFile097Name,
-                              ResFile098Name,
-                              ResFile099Name,
-                              ResFile100Name,
-                              ResFile101Name,
-                              ResFile102Name,
-                              ResFile103Name,
-                              ResFile104Name,
-                              ResFile105Name,
-                              ResFile106Name,
-                              ResFile107Name,
-                              ResFile108Name,
-                              ResFile109Name,
-                              ResFile110Name,
-                              ResFile111Name,
-                              ResFile112Name,
-                              ResFile113Name,
-                              ResFile114Name,
-                              ResFile115Name,
-                              ResFile116Name,
-                              ResFile117Name,
-                              ResFile118Name,
-                              ResFile119Name,
-                              ResFile120Name,
-                              ResFile121Name,
-                              ResFile122Name,
-                              ResFile123Name,
-                              ResFile124Name,
-                              ResFile125Name,
-                              ResFile126Name,
-                              ResFile127Name,
-                              ResFile128Name,
-                              ResFile129Name,
-                              ResFile130Name,
+static const char *MU[131] = {x1_ResFile001Name,
+                              x1_ResFile002Name,
+                              x1_ResFile003Name,
+                              x1_ResFile004Name,
+                              x1_ResFile005Name,
+                              x1_ResFile006Name,
+                              x1_ResFile007Name,
+                              x1_ResFile008Name,
+                              x1_ResFile009Name,
+                              x1_ResFile010Name,
+                              x1_ResFile011Name,
+                              x1_ResFile012Name,
+                              x1_ResFile013Name,
+                              x1_ResFile014Name,
+                              x1_ResFile015Name,
+                              x1_ResFile016Name,
+                              x1_ResFile017Name,
+                              x1_ResFile018Name,
+                              x1_ResFile019Name,
+                              x1_ResFile020Name,
+                              x1_ResFile021Name,
+                              x1_ResFile022Name,
+                              x1_ResFile023Name,
+                              x1_ResFile024Name,
+                              x1_ResFile025Name,
+                              x1_ResFile026Name,
+                              x1_ResFile027Name,
+                              x1_ResFile028Name,
+                              x1_ResFile029Name,
+                              x1_ResFile030Name,
+                              x1_ResFile031Name,
+                              x1_ResFile032Name,
+                              x1_ResFile033Name,
+                              x1_ResFile034Name,
+                              x1_ResFile035Name,
+                              x1_ResFile036Name,
+                              x1_ResFile037Name,
+                              x1_ResFile038Name,
+                              x1_ResFile039Name,
+                              x1_ResFile040Name,
+                              x1_ResFile041Name,
+                              x1_ResFile042Name,
+                              x1_ResFile043Name,
+                              x1_ResFile044Name,
+                              x1_ResFile045Name,
+                              x1_ResFile046Name,
+                              x1_ResFile047Name,
+                              x1_ResFile048Name,
+                              x1_ResFile049Name,
+                              x1_ResFile050Name,
+                              x1_ResFile051Name,
+                              x1_ResFile052Name,
+                              x1_ResFile053Name,
+                              x1_ResFile054Name,
+                              x1_ResFile055Name,
+                              x1_ResFile056Name,
+                              x1_ResFile057Name,
+                              x1_ResFile058Name,
+                              x1_ResFile059Name,
+                              x1_ResFile060Name,
+                              x1_ResFile061Name,
+                              x1_ResFile062Name,
+                              x1_ResFile063Name,
+                              x1_ResFile064Name,
+                              x1_ResFile065Name,
+                              x1_ResFile066Name,
+                              x1_ResFile067Name,
+                              x1_ResFile068Name,
+                              x1_ResFile069Name,
+                              x1_ResFile070Name,
+                              x1_ResFile071Name,
+                              x1_ResFile072Name,
+                              x1_ResFile073Name,
+                              x1_ResFile074Name,
+                              x1_ResFile075Name,
+                              x1_ResFile076Name,
+                              x1_ResFile077Name,
+                              x1_ResFile078Name,
+                              x1_ResFile079Name,
+                              x1_ResFile080Name,
+                              x1_ResFile081Name,
+                              x1_ResFile082Name,
+                              x1_ResFile083Name,
+                              x1_ResFile084Name,
+                              x1_ResFile085Name,
+                              x1_ResFile086Name,
+                              x1_ResFile087Name,
+                              x1_ResFile088Name,
+                              x1_ResFile089Name,
+                              x1_ResFile090Name,
+                              x1_ResFile091Name,
+                              x1_ResFile092Name,
+                              x1_ResFile093Name,
+                              x1_ResFile094Name,
+                              x1_ResFile095Name,
+                              x1_ResFile096Name,
+                              x1_ResFile097Name,
+                              x1_ResFile098Name,
+                              x1_ResFile099Name,
+                              x1_ResFile100Name,
+                              x1_ResFile101Name,
+                              x1_ResFile102Name,
+                              x1_ResFile103Name,
+                              x1_ResFile104Name,
+                              x1_ResFile105Name,
+                              x1_ResFile106Name,
+                              x1_ResFile107Name,
+                              x1_ResFile108Name,
+                              x1_ResFile109Name,
+                              x1_ResFile110Name,
+                              x1_ResFile111Name,
+                              x1_ResFile112Name,
+                              x1_ResFile113Name,
+                              x1_ResFile114Name,
+                              x1_ResFile115Name,
+                              x1_ResFile116Name,
+                              x1_ResFile117Name,
+                              x1_ResFile118Name,
+                              x1_ResFile119Name,
+                              x1_ResFile120Name,
+                              x1_ResFile121Name,
+                              x1_ResFile122Name,
+                              x1_ResFile123Name,
+                              x1_ResFile124Name,
+                              x1_ResFile125Name,
+                              x1_ResFile126Name,
+                              x1_ResFile127Name,
+                              x1_ResFile128Name,
+                              x1_ResFile129Name,
+                              x1_ResFile130Name,
                               0};
 
 static const char *MUW[21] = {
-    ResFile001Name, ResFile002Name, ResFile003Name, ResFile004Name, ResFile005Name, ResFile006Name, ResFile007Name,
-    ResFile008Name, ResFile009Name, ResFile010Name, ResFile011Name, ResFile012Name, ResFile013Name, ResFile014Name,
-    ResFile015Name, ResFile016Name, ResFile017Name, ResFile018Name, ResFile019Name, ResFile020Name, 0};
+    x1_ResFile001Name, x1_ResFile002Name, x1_ResFile003Name, x1_ResFile004Name, x1_ResFile005Name, x1_ResFile006Name, x1_ResFile007Name,
+    x1_ResFile008Name, x1_ResFile009Name, x1_ResFile010Name, x1_ResFile011Name, x1_ResFile012Name, x1_ResFile013Name, x1_ResFile014Name,
+    x1_ResFile015Name, x1_ResFile016Name, x1_ResFile017Name, x1_ResFile018Name, x1_ResFile019Name, x1_ResFile020Name, 0};
 
-static const char *TRE[11] = {ResFile001Name,
-                              ResFile002Name,
-                              ResFile003Name,
-                              ResFile004Name,
-                              ResFile005Name,
-                              ResFile006Name,
-                              ResFile007Name,
-                              ResFile008Name,
-                              ResFile009Name,
-                              ResFile010Name,
+static const char *TRE[11] = {x1_ResFile001Name,
+                              x1_ResFile002Name,
+                              x1_ResFile003Name,
+                              x1_ResFile004Name,
+                              x1_ResFile005Name,
+                              x1_ResFile006Name,
+                              x1_ResFile007Name,
+                              x1_ResFile008Name,
+                              x1_ResFile009Name,
+                              x1_ResFile010Name,
                               0};
 
-static const char *MUX[11] = {ResFile001Name,
-                              ResFile002Name,
-                              ResFile003Name,
-                              ResFile004Name,
-                              ResFile005Name,
-                              ResFile006Name,
-                              ResFile007Name,
-                              ResFile008Name,
-                              ResFile009Name,
-                              ResFile010Name,
+static const char *MUX[11] = {x1_ResFile001Name,
+                              x1_ResFile002Name,
+                              x1_ResFile003Name,
+                              x1_ResFile004Name,
+                              x1_ResFile005Name,
+                              x1_ResFile006Name,
+                              x1_ResFile007Name,
+                              x1_ResFile008Name,
+                              x1_ResFile009Name,
+                              x1_ResFile010Name,
                               0};
 
-static const char *MUF[11] = {ResFile001Name,
-                              ResFile002Name,
-                              ResFile003Name,
-                              ResFile004Name,
-                              ResFile005Name,
-                              ResFile006Name,
-                              ResFile007Name,
-                              ResFile008Name,
-                              ResFile009Name,
-                              ResFile010Name,
+static const char *MUF[11] = {x1_ResFile001Name,
+                              x1_ResFile002Name,
+                              x1_ResFile003Name,
+                              x1_ResFile004Name,
+                              x1_ResFile005Name,
+                              x1_ResFile006Name,
+                              x1_ResFile007Name,
+                              x1_ResFile008Name,
+                              x1_ResFile009Name,
+                              x1_ResFile010Name,
                               0};
 
-static const char *MUS[11] = {ResFile001Name,
-                              ResFile002Name,
-                              ResFile003Name,
-                              ResFile004Name,
-                              ResFile005Name,
-                              ResFile006Name,
-                              ResFile007Name,
-                              ResFile008Name,
-                              ResFile009Name,
-                              ResFile010Name,
+static const char *MUS[11] = {x1_ResFile001Name,
+                              x1_ResFile002Name,
+                              x1_ResFile003Name,
+                              x1_ResFile004Name,
+                              x1_ResFile005Name,
+                              x1_ResFile006Name,
+                              x1_ResFile007Name,
+                              x1_ResFile008Name,
+                              x1_ResFile009Name,
+                              x1_ResFile010Name,
                               0};
 
-void (*GameResourceReadFileCallback)(void) = 0;
+void (*x1_GameResourceReadFileCallback)(void) = 0;
 
 static GameResourceCommand command[24];
 
@@ -931,7 +931,7 @@ static const char base_9[6];
 
 static char base_2[18];
 
-static const char *tbl_1_00366470[7] = {ResEmptyName, ResSOName, ResKMName, ResCSName, ResMOName, ResJRName, ResZ8Name};
+static const char *tbl_1_00366470[7] = {x1_ResEmptyName, x1_ResSOName, x1_ResKMName, x1_ResCSName, x1_ResMOName, x1_ResJRName, x1_ResZ8Name};
 
 static char base_2[18] = "data\\movie\\mpeg2\\";
 
@@ -943,23 +943,23 @@ static char base_7[29] = "data\\movie\\small\\mvs0000.ipu";
 
 static char base_8[24] = "data\\texture\\fm0000.xtx";
 
-const char lexSuffix[8] = ".lex";
+const char x1_lexSuffix[8] = ".lex";
 
-const char xtxSuffix[8] = ".xtx";
+const char x1_xtxSuffix[8] = ".xtx";
 
-const char idSuffix[8] = ".id";
+const char x1_idSuffix[8] = ".id";
 
 static const char root_4[6] = "data\\";
 
 static const char dummy_5[6] = "dummy";
 
-const char faceSuffix[8] = "_face";
+const char x1_faceSuffix[8] = "_face";
 
-const char jntSuffix[8] = ".jnt";
+const char x1_jntSuffix[8] = ".jnt";
 
 static const char base_9[6] = "data\\";
 
-unsigned char ModelPath = 0;
+unsigned char x1_ModelPath = 0;
 
 /* Face id tables, referenced by faceTbl. */
 static u16 facePC[54];
@@ -990,40 +990,40 @@ static u16 facePPL3[17] = {0, 0, 0, 514, 0, 772, 773, 0, 0, 0, 1033, 1033, 1033,
 
 static u16 facePPL4[10] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 
-MotionEntry cfMtnList[31] = {
-    {.name = ResShionCfName, .ids = {1, 9, 10, 11, 12, 13, 0, 0, 0, 0, 0, 0, 0, 0}},
-    {.name = ResKosmosCfName, .ids = {2, 14, 15, 16, 17, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
-    {.name = ResChaosCfName, .ids = {3, 18, 19, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
-    {.name = ResMomoCfName, .ids = {4, 20, 21, 22, 23, 50, 0, 0, 0, 0, 0, 0, 0, 0}},
-    {.name = ResJrCfName, .ids = {5, 24, 25, 26, 47, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
-    {.name = ResZiggyCfName, .ids = {6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
-    {.name = ResShitanCfName, .ids = {7, 28, 29, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
-    {.name = ResAllenCfName, .ids = {263, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
-    {.name = ResOldwCfName, .ids = {1579, 1582, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
-    {.name = ResOldmCfName, .ids = {1549, 1552, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
-    {.name = ResMiddlemCfName, .ids = {1543, 1546, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
-    {.name = ResMiddlewCfName, .ids = {1573, 1576, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
-    {.name = ResSoldierwCfName, .ids = {1289, 542, 523, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
-    {.name = ResSoldiermCfName, .ids = {526, 536, 525, 513, 527, 1288, 537, 519, 0, 0, 0, 0, 0, 0}},
-    {.name = ResWomanCfName, .ids = {1567, 1570, 783, 533, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
-    {.name = ResYoungmCfName, .ids = {1537, 1540, 780, 530, 529, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
-    {.name = ResYoungwCfName, .ids = {1591, 1594, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
-    {.name = ResGuno001CfName, .ids = {16385, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
-    {.name = ResGuno301Name, .ids = {16410, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
-    {.name = ResGuno302Name, .ids = {16411, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
-    {.name = ResGuno303Name, .ids = {16412, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
-    {.name = ResGuno304Name, .ids = {16413, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
-    {.name = ResGuno305Name, .ids = {16414, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
-    {.name = ResGuno323Name, .ids = {16432, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
-    {.name = ResGuno324Name, .ids = {16433, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
-    {.name = ResGuno325Name, .ids = {16434, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
-    {.name = ResGuno301Name, .ids = {16410, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
-    {.name = ResGuno302Name, .ids = {16411, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
-    {.name = ResGuno303Name, .ids = {16412, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
-    {.name = ResGuno307Name, .ids = {16416, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+MotionEntry x1_cfMtnList[31] = {
+    {.name = x1_ResShionCfName, .ids = {1, 9, 10, 11, 12, 13, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.name = x1_ResKosmosCfName, .ids = {2, 14, 15, 16, 17, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.name = x1_ResChaosCfName, .ids = {3, 18, 19, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.name = x1_ResMomoCfName, .ids = {4, 20, 21, 22, 23, 50, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.name = x1_ResJrCfName, .ids = {5, 24, 25, 26, 47, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.name = x1_ResZiggyCfName, .ids = {6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.name = x1_ResShitanCfName, .ids = {7, 28, 29, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.name = x1_ResAllenCfName, .ids = {263, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.name = x1_ResOldwCfName, .ids = {1579, 1582, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.name = x1_ResOldmCfName, .ids = {1549, 1552, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.name = x1_ResMiddlemCfName, .ids = {1543, 1546, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.name = x1_ResMiddlewCfName, .ids = {1573, 1576, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.name = x1_ResSoldierwCfName, .ids = {1289, 542, 523, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.name = x1_ResSoldiermCfName, .ids = {526, 536, 525, 513, 527, 1288, 537, 519, 0, 0, 0, 0, 0, 0}},
+    {.name = x1_ResWomanCfName, .ids = {1567, 1570, 783, 533, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.name = x1_ResYoungmCfName, .ids = {1537, 1540, 780, 530, 529, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.name = x1_ResYoungwCfName, .ids = {1591, 1594, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.name = x1_ResGuno001CfName, .ids = {16385, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.name = x1_ResGuno301Name, .ids = {16410, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.name = x1_ResGuno302Name, .ids = {16411, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.name = x1_ResGuno303Name, .ids = {16412, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.name = x1_ResGuno304Name, .ids = {16413, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.name = x1_ResGuno305Name, .ids = {16414, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.name = x1_ResGuno323Name, .ids = {16432, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.name = x1_ResGuno324Name, .ids = {16433, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.name = x1_ResGuno325Name, .ids = {16434, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.name = x1_ResGuno301Name, .ids = {16410, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.name = x1_ResGuno302Name, .ids = {16411, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.name = x1_ResGuno303Name, .ids = {16412, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.name = x1_ResGuno307Name, .ids = {16416, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
     {.name = 0, .ids = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}}};
 
-FaceEntry faceTbl[7] = {{.table = facePC, .count = 54, .group = 0},
+FaceEntry x1_faceTbl[7] = {{.table = facePC, .count = 54, .group = 0},
                         {.table = faceNPC, .count = 89, .group = 256},
                         {.table = facePPL1, .count = 32, .group = 512},
                         {.table = facePPL2, .count = 29, .group = 768},
@@ -1067,13 +1067,13 @@ static u8 GameResourceWorkReloadTable[0x80];
 static u8 GameResourceWorkReloadLeader;
 
 static void default_callback(void) {
-    xglSleep();
+    x1_xglSleep();
 }
 
-const char *RES_getPath(void) {
-    if (ScenePath >= SCENE_PATH_COUNT)
-        ScenePath = 0;
-    return tbl_0_00366420[ScenePath];
+const char *x1_RES_getPath(void) {
+    if (x1_ScenePath >= SCENE_PATH_COUNT)
+        x1_ScenePath = 0;
+    return tbl_0_00366420[x1_ScenePath];
 }
 
 /*
@@ -1081,7 +1081,7 @@ const char *RES_getPath(void) {
  * .txt) to the current scene directory in path. Returns a pointer to the "txt" extension.
  */
 static char *RES_getScenePath(char *path, int resource_id) {
-    const char *scene_path = RES_getPath();
+    const char *scene_path = x1_RES_getPath();
     int scene_id;
 
     while ((*path = *scene_path) != 0) {
@@ -1116,7 +1116,7 @@ static char *RES_getScenePath(char *path, int resource_id) {
 }
 
 /* Returns the effect bank address assigned to sound_id, or -1 when no bank has it. */
-int RES_GetEnemySeBank(int sound_id) {
+int x1_RES_GetEnemySeBank(int sound_id) {
     int index = 0;
     int bank = ENEMY_SE_BANK_ADDRESS_BASE;
 
@@ -1128,7 +1128,7 @@ int RES_GetEnemySeBank(int sound_id) {
     return -1;
 }
 
-int RES_GetEnemySeType(int sound_id) {
+int x1_RES_GetEnemySeType(int sound_id) {
     int index;
 
     for (index = 0; index < ENEMY_SE_BANK_COUNT; index++) {
@@ -1138,7 +1138,7 @@ int RES_GetEnemySeType(int sound_id) {
     return -1;
 }
 
-int RES_GetEnemySeFoot(int sound_id) {
+int x1_RES_GetEnemySeFoot(int sound_id) {
     int index;
 
     for (index = 0; index < ENEMY_SE_BANK_COUNT; index++) {
@@ -1148,7 +1148,7 @@ int RES_GetEnemySeFoot(int sound_id) {
     return -1;
 }
 
-const char *RES_GetEnemySeName(int index) {
+const char *x1_RES_GetEnemySeName(int index) {
     if (index < ENEMY_SE_BANK_COUNT)
         return EnemySeBank[index].name;
     return 0;
@@ -1156,7 +1156,7 @@ const char *RES_GetEnemySeName(int index) {
 
 /* Returns the first id of the cfMtnList group that contains id, or 1 when none does. */
 static int RES_GetMotBaseID(int id) {
-    MotionEntry *entry = cfMtnList;
+    MotionEntry *entry = x1_cfMtnList;
     u16 *slot;
     u16 base;
 
@@ -1179,7 +1179,7 @@ static int RES_GetMotBaseID(int id) {
  * unchanged when that table has no entry for it.
  */
 static int convert_face(int value) {
-    FaceEntry *entry = faceTbl;
+    FaceEntry *entry = x1_faceTbl;
     int face = value;
     int key = face & 0x7f00;
     u16 converted;
@@ -1230,7 +1230,7 @@ static int resource_typeid_translate(int index, int *type, int *key) {
  * Returns the index of the first resource matching type and key, where -1 matches
  * any value. Returns -1 for file-type searches and when nothing matches.
  */
-int GameResourceSearch(int type, int key) {
+int x1_GameResourceSearch(int type, int key) {
     int index;
     int resource_type;
     int resource_key;
@@ -1242,8 +1242,8 @@ int GameResourceSearch(int type, int key) {
         resource_type = type;
         resource_key = key;
         resource_typeid_translate(index, &resource_type, &resource_key);
-        if ((type == -1 || GameResource[index].state == resource_type) &&
-            (key == -1 || GameResource[index].handle == resource_key))
+        if ((type == -1 || x1_GameResource[index].state == resource_type) &&
+            (key == -1 || x1_GameResource[index].handle == resource_key))
             return index;
         index++;
     }
@@ -1254,15 +1254,15 @@ static int resource_get_free(void) {
     int index;
 
     for (index = 0; index < GAME_RESOURCE_COUNT; index++) {
-        if (GameResource[index].state == GAME_RESOURCE_FREE)
+        if (x1_GameResource[index].state == GAME_RESOURCE_FREE)
             return index;
     }
     return -1;
 }
 
 /* Returns the address of the first free resource slot, but not below RES_WORK_BASE. */
-void *GameResourceGetFreeAddr(void) {
-    unsigned char *free_address = GameResource[resource_get_free()].address;
+void *x1_GameResourceGetFreeAddr(void) {
+    unsigned char *free_address = x1_GameResource[resource_get_free()].address;
 
     /* Fixed EE RAM addresses, like the resource buffers of GameResourceInit. */
     if (free_address <= (unsigned char *)(RES_WORK_BASE - 1))
@@ -1274,12 +1274,12 @@ void *GameResourceGetFreeAddr(void) {
  * Returns the address of the first free slot larger than size. When no slot fits,
  * it sets the reload flag and returns RES_WORK_BASE.
  */
-unsigned char *GameResourceWorkAlloc(int size) {
+unsigned char *x1_GameResourceWorkAlloc(int size) {
     int index;
     GameResourceEntry *entry;
 
     GameResourceWorkReloadLeader = 0;
-    entry = GameResource;
+    entry = x1_GameResource;
     GameResourceWorkReloadTable[0] = 0;
     index = 0;
     do {
@@ -1299,20 +1299,20 @@ unsigned char *GameResourceWorkAlloc(int size) {
  * Reloads the current scene after GameResourceWorkAlloc could not fit a block;
  * otherwise sets the map change fade.
  */
-void GameResourceWorkReload(void) {
+void x1_GameResourceWorkReload(void) {
     if (GameResourceWorkReloadTable[0] != 0) {
-        ACT_init();
-        GameResourceLoad(GameLoopState.scene_id);
+        x1_ACT_init();
+        x1_GameResourceLoad(x1_GameLoopState.scene_id);
         return;
     }
-    MapChangeFadeSet();
+    x1_MapChangeFadeSet();
 }
 
 /*
  * Carves size bytes (rounded up to 64) from the first free slot, splitting the slot
  * in two. Returns the address, or 0 when no slot is free.
  */
-void *GameResourceAlloc(int size) {
+void *x1_GameResourceAlloc(int size) {
     int index;
 
     index = resource_get_free();
@@ -1320,33 +1320,33 @@ void *GameResourceAlloc(int size) {
         return 0;
 
     size = (size + 63) & ~63;
-    GameResource[index + 1].address = GameResource[index].address + size;
-    GameResource[index + 1].size = GameResource[index].size - size;
-    GameResource[index].size = size;
-    GameResource[index].state = RES_TYPE_ALLOC;
-    GameResource[index].handle = xglSRand();
-    return GameResource[index].address;
+    x1_GameResource[index + 1].address = x1_GameResource[index].address + size;
+    x1_GameResource[index + 1].size = x1_GameResource[index].size - size;
+    x1_GameResource[index].size = size;
+    x1_GameResource[index].state = RES_TYPE_ALLOC;
+    x1_GameResource[index].handle = x1_xglSRand();
+    return x1_GameResource[index].address;
 }
 
 /*
  * Resizes the block at address to size (rounded up to 64) by taking or giving back
  * space from the following free slot. Returns address, or 0 when the block cannot grow.
  */
-void *GameResourceRealloc(void *address, int size) {
+void *x1_GameResourceRealloc(void *address, int size) {
     int index;
     int combined_size;
     unsigned char *old_address;
 
-    index = GameResourceGetIndex(address);
+    index = x1_GameResourceGetIndex(address);
     if (index < 0)
         return 0;
-    if (GameResource[index + 1].state == GAME_RESOURCE_FREE) {
-        combined_size = GameResource[index].size + GameResource[index + 1].size;
+    if (x1_GameResource[index + 1].state == GAME_RESOURCE_FREE) {
+        combined_size = x1_GameResource[index].size + x1_GameResource[index + 1].size;
         size = (size + 63) & ~63;
-        old_address = GameResource[index].address;
-        GameResource[index].size = size;
-        GameResource[index + 1].address = old_address + size;
-        GameResource[index + 1].size = combined_size - size;
+        old_address = x1_GameResource[index].address;
+        x1_GameResource[index].size = size;
+        x1_GameResource[index + 1].address = old_address + size;
+        x1_GameResource[index + 1].size = combined_size - size;
         return address;
     }
     return 0;
@@ -1382,7 +1382,7 @@ static int next_arc_size(void *address) {
     arcno++;
     if (size > 0) {
         if (*(u32 *)source == ARX_SIGNATURE)
-            size = xglArxExtract((u32 *)address, (u32 *)source);
+            size = x1_xglArxExtract((u32 *)address, (u32 *)source);
         else
             memcpy(address, source, size);
     }
@@ -1392,21 +1392,21 @@ static int next_arc_size(void *address) {
 }
 
 /* Returns the start of the next line, skipping blank characters and ";" comment lines. */
-static u8 *next_line(u8 *cursor) {
+static u8 *next_line(u8 *x1_cursor) {
     for (;;) {
-        while (*cursor != '\n' && *cursor != '\r')
-            cursor++;
-        while (*cursor == ' ' || *cursor == '\t' || *cursor == '\n' || *cursor == '\r')
-            cursor++;
-        if (*cursor != ';')
-            return cursor;
+        while (*x1_cursor != '\n' && *x1_cursor != '\r')
+            x1_cursor++;
+        while (*x1_cursor == ' ' || *x1_cursor == '\t' || *x1_cursor == '\n' || *x1_cursor == '\r')
+            x1_cursor++;
+        if (*x1_cursor != ';')
+            return x1_cursor;
     }
 }
 
-static u8 *skip_space(u8 *cursor) {
-    while (*cursor == ' ' || *cursor == '\t')
-        cursor++;
-    return cursor;
+static u8 *skip_space(u8 *x1_cursor) {
+    while (*x1_cursor == ' ' || *x1_cursor == '\t')
+        x1_cursor++;
+    return x1_cursor;
 }
 
 /*
@@ -1414,13 +1414,13 @@ static u8 *skip_space(u8 *cursor) {
  * stores the resulting resource id in *id. Returns the input position after the
  * match; when nothing matches, *id is 0 and cursor is returned.
  */
-static char *search_key(char *cursor, ResourceKeyEntry *table, int *id) {
+static char *search_key(char *x1_cursor, ResourceKeyEntry *table, int *id) {
     ResourceKeyEntry *record = table;
     int root_id = 0;
 
     while (record->key != 0) {
         const char *root_key = record->key;
-        char *root_input = cursor;
+        char *root_input = x1_cursor;
 
         for (;;) {
             char expected = *root_key;
@@ -1503,33 +1503,33 @@ static char *search_key(char *cursor, ResourceKeyEntry *table, int *id) {
         root_id += 0x1000;
     }
     *id = 0;
-    return cursor;
+    return x1_cursor;
 }
 
 /* Parses the decimal number after the command and resets that resource slot. */
-static char *command_reset(int command, char *cursor) {
+static char *command_reset(int command, char *x1_cursor) {
     int resource_id = 0;
 
-    if ((unsigned char)((unsigned char)cursor[0] + 0xD0) < 10) {
+    if ((unsigned char)((unsigned char)x1_cursor[0] + 0xD0) < 10) {
         do {
-            int digit = (unsigned char)cursor[0];
+            int digit = (unsigned char)x1_cursor[0];
             int parsed_id;
 
-            cursor++;
+            x1_cursor++;
             resource_id = resource_id * 10;
             parsed_id = resource_id + digit;
             resource_id = parsed_id - '0';
-        } while ((unsigned char)((unsigned char)cursor[0] + 0xD0) < 10);
+        } while ((unsigned char)((unsigned char)x1_cursor[0] + 0xD0) < 10);
     }
-    GameResourceReset(resource_id);
-    return cursor;
+    x1_GameResourceReset(resource_id);
+    return x1_cursor;
 }
 
 /*
  * Parses the map name after the command and loads it. A leading "-" loads the map
  * data without switching to the map.
  */
-static char *command_loadmap(int command, char *cursor) {
+static char *command_loadmap(int command, char *x1_cursor) {
     MapNameGroup *group;
     int group_id;
     int name_index;
@@ -1540,21 +1540,21 @@ static char *command_loadmap(int command, char *cursor) {
     char *input_cursor;
 
     no_load = 0;
-    if ((u8)*cursor == '-') {
-        cursor++;
+    if ((u8)*x1_cursor == '-') {
+        x1_cursor++;
         no_load = 1;
     }
 
     group_id = 0;
-    for (group = maptbl; group->names != 0; group++) {
+    for (group = x1_maptbl; group->names != 0; group++) {
         name_entry = group->names;
         for (name_index = 0; name_index < group->count; name_index++) {
             name_cursor = *name_entry;
-            input_cursor = cursor;
+            input_cursor = x1_cursor;
             for (;;) {
                 if (*name_cursor == 0 &&
                     (*input_cursor == ' ' || *input_cursor == '\t' || *input_cursor == '\n' || *input_cursor == '\r')) {
-                    cursor = input_cursor;
+                    x1_cursor = input_cursor;
                     group_id += name_index;
                     goto map_name_found;
                 }
@@ -1571,31 +1571,31 @@ static char *command_loadmap(int command, char *cursor) {
         group_id = 0;
 
 map_name_found:
-    load_result = RES_loadFile(command, RES_TYPE_MAP, group_id, 0);
+    load_result = x1_RES_loadFile(command, RES_TYPE_MAP, group_id, 0);
     if (no_load == 0) {
-        GameLoopState.map_id = (s16)group_id;
-        GameLoopState.map_load_result = load_result;
-        MapChangeFadeSet();
-        MapReset();
+        x1_GameLoopState.map_id = (s16)group_id;
+        x1_GameLoopState.map_load_result = load_result;
+        x1_MapChangeFadeSet();
+        x1_MapReset();
     }
-    return cursor;
+    return x1_cursor;
 }
 
 /* Parses a model key and loads it as a model resource. */
-static char *command_loadact(int command, char *cursor, int mode) {
+static char *command_loadact(int command, char *x1_cursor, int mode) {
     int resource_id = 0;
-    char *next_cursor = search_key(cursor, model, &resource_id);
+    char *next_cursor = search_key(x1_cursor, model, &resource_id);
 
-    RES_loadFile(command, RES_TYPE_MODEL, resource_id, 0);
+    x1_RES_loadFile(command, RES_TYPE_MODEL, resource_id, 0);
     return next_cursor;
 }
 
 /* Parses a model key and loads its face variant (the key plus RES_ID_FACE). */
-static char *command_loadface(int command, char *cursor, int mode) {
+static char *command_loadface(int command, char *x1_cursor, int mode) {
     int resource_id = 0;
-    char *next_cursor = search_key(cursor, model, &resource_id);
+    char *next_cursor = search_key(x1_cursor, model, &resource_id);
 
-    RES_loadFile(command, RES_TYPE_MODEL, resource_id + RES_ID_FACE, 0);
+    x1_RES_loadFile(command, RES_TYPE_MODEL, resource_id + RES_ID_FACE, 0);
     return next_cursor;
 }
 
@@ -1603,7 +1603,7 @@ static char *command_loadface(int command, char *cursor, int mode) {
  * Parses a motion name and its foot-step number, loads the named motion, and stores
  * the foot-step number in its resource.
  */
-static char *command_loadmot(int command, char *cursor) {
+static char *command_loadmot(int command, char *x1_cursor) {
     char name[0x100];
     char *dst = name;
     int character;
@@ -1612,14 +1612,14 @@ static char *command_loadmot(int command, char *cursor) {
     short value;
     int foot_step;
 
-    character = (u8)*cursor;
+    character = (u8)*x1_cursor;
     value = character;
     while ((character & 0xff) != ',' && (character & 0xff) != ' ' && (character & 0xff) != '\t' &&
            (character & 0xff) != '\n' && (character & 0xff) != '\r') {
         *dst = value;
         dst++;
-        cursor++;
-        character = (u8)*cursor;
+        x1_cursor++;
+        character = (u8)*x1_cursor;
         value = character;
     }
     *dst = '\0';
@@ -1627,8 +1627,8 @@ static char *command_loadmot(int command, char *cursor) {
     for (;;) {
         first = (u8)character;
         if (first == ',' || first == ' ' || first == '\t') {
-            cursor++;
-            character = (u8)*cursor;
+            x1_cursor++;
+            character = (u8)*x1_cursor;
             continue;
         }
         break;
@@ -1639,27 +1639,27 @@ static char *command_loadmot(int command, char *cursor) {
         int digit;
         int parsed_id;
 
-        digit = (u8)*cursor;
-        cursor++;
+        digit = (u8)*x1_cursor;
+        x1_cursor++;
         motion_id = motion_id * 10;
         parsed_id = motion_id + digit;
         motion_id = parsed_id - '0';
-        character = *cursor & 0xff;
+        character = *x1_cursor & 0xff;
     }
 
     foot_step = motion_id;
     motion_id = 0;
     {
-        ActorResource *resource = RES_loadFile(command, RES_TYPE_MOTION_NAMED, (int)name, 0);
+        ActorResource *resource = x1_RES_loadFile(command, RES_TYPE_MOTION_NAMED, (int)name, 0);
 
         resource->foot_step_no = foot_step;
     }
-    return cursor;
+    return x1_cursor;
 }
 
 /* Returns the foot-step number of the actor's first animation pack, or 0 when it has none. */
-u8 RES_GetFootStepNo(Actor *actor) {
-    ActorResource *resource = actor->animPackTables[0];
+u8 x1_RES_GetFootStepNo(Actor *x1_actor) {
+    ActorResource *resource = x1_actor->animPackTables[0];
     u8 foot_step_no = 0;
 
     if (resource != 0) {
@@ -1669,130 +1669,130 @@ u8 RES_GetFootStepNo(Actor *actor) {
 }
 
 /* Parses a decimal id and loads it as a texture resource. */
-static char *command_loadtex(int command, char *cursor, int mode) {
+static char *command_loadtex(int command, char *x1_cursor, int mode) {
     int resource_id = 0;
 
     (void)mode;
-    if ((unsigned char)((unsigned char)cursor[0] + 0xD0) < 10) {
+    if ((unsigned char)((unsigned char)x1_cursor[0] + 0xD0) < 10) {
         do {
             int digit;
             int parsed_id;
 
-            digit = (unsigned char)cursor[0];
-            cursor++;
+            digit = (unsigned char)x1_cursor[0];
+            x1_cursor++;
             resource_id = resource_id * 10;
             parsed_id = resource_id + digit;
             resource_id = parsed_id - '0';
-        } while ((unsigned char)((unsigned char)cursor[0] + 0xD0) < 10);
+        } while ((unsigned char)((unsigned char)x1_cursor[0] + 0xD0) < 10);
     }
-    RES_loadFile(command, RES_TYPE_TEXTURE, resource_id, 0);
-    return cursor;
+    x1_RES_loadFile(command, RES_TYPE_TEXTURE, resource_id, 0);
+    return x1_cursor;
 }
 
 /* Parses a decimal id and loads it as a movie resource. */
-static char *command_loadmovie(int command, char *cursor, int mode) {
+static char *command_loadmovie(int command, char *x1_cursor, int mode) {
     int resource_id = 0;
 
     (void)mode;
-    if ((unsigned char)((unsigned char)cursor[0] + 0xD0) < 10) {
+    if ((unsigned char)((unsigned char)x1_cursor[0] + 0xD0) < 10) {
         do {
             int digit;
             int parsed_id;
 
-            digit = (unsigned char)cursor[0];
-            cursor++;
+            digit = (unsigned char)x1_cursor[0];
+            x1_cursor++;
             resource_id = resource_id * 10;
             parsed_id = resource_id + digit;
             resource_id = parsed_id - '0';
-        } while ((unsigned char)((unsigned char)cursor[0] + 0xD0) < 10);
+        } while ((unsigned char)((unsigned char)x1_cursor[0] + 0xD0) < 10);
     }
-    RES_loadFile(command, RES_TYPE_MOVIE, resource_id, 0);
-    return cursor;
+    x1_RES_loadFile(command, RES_TYPE_MOVIE, resource_id, 0);
+    return x1_cursor;
 }
 
 /* Loads the effect named effect_name into address, from the archive when one is open. */
 static void command_loadeffect_sub(int type, char *effect_name, void *address) {
     if (arcfileaddr != 0) {
-        sefLoadMemoryEffectCfName(address, effect_name, next_arc_size(address));
+        x1_sefLoadMemoryEffectCfName(address, effect_name, next_arc_size(address));
         return;
     }
-    sefLoadEffectCfName((int)address, effect_name);
+    x1_sefLoadEffectCfName((int)address, effect_name);
 }
 
 /* Parses an effect name up to the next blank and loads it as an effect resource. */
-static char *command_loadeffect(int command, char *cursor, int mode) {
+static char *command_loadeffect(int command, char *x1_cursor, int mode) {
     char effect_name[256];
     char *dst;
     int character;
 
     dst = effect_name;
-    character = (u8)*cursor;
+    character = (u8)*x1_cursor;
     if ((u8)character != ' ' && (u8)character != '\t' && (u8)character != '\n' && (u8)character != '\r') {
         do {
             *dst = character;
             dst++;
-            cursor++;
-            character = (u8)*cursor;
+            x1_cursor++;
+            character = (u8)*x1_cursor;
         } while ((u8)character != ' ' && (u8)character != '\t' && (u8)character != '\n' && (u8)character != '\r');
     }
     *dst = 0;
-    RES_loadFile(command, RES_TYPE_EFFECT, (int)effect_name, (int)command_loadeffect_sub);
-    return cursor;
+    x1_RES_loadFile(command, RES_TYPE_EFFECT, (int)effect_name, (int)command_loadeffect_sub);
+    return x1_cursor;
 }
 
 /* Loads the enemy preset into the preset address, from the archive when one is open. */
 static int command_loadene_sub(int type, const char *name, void *address) {
     if (arcfileaddr != 0)
-        next_arc_size(AdrsEnemyPreset);
+        next_arc_size(x1_AdrsEnemyPreset);
     else
-        Enemy_LoadPreset(AdrsEnemyPreset, name);
+        x1_Enemy_LoadPreset(x1_AdrsEnemyPreset, name);
 
     return 0;
 }
 
 /* Parses an enemy preset name and loads it as an enemy preset resource. */
-static char *command_loadene(int command, char *cursor, int mode) {
+static char *command_loadene(int command, char *x1_cursor, int mode) {
     char name[256];
     char *dst = name;
-    int character = (u8)*cursor;
+    int character = (u8)*x1_cursor;
     if ((u8)character != ' ' && (u8)character != '\t' && (u8)character != '\n' && (u8)character != '\r') {
         for (;;) {
             *dst = character;
             dst++;
-            cursor++;
-            character = (u8)*cursor;
+            x1_cursor++;
+            character = (u8)*x1_cursor;
             if ((u8)character == ' ' || (u8)character == '\t' || (u8)character == '\n' || (u8)character == '\r')
                 break;
         }
     }
     *dst = 0;
-    RES_loadFile(command, RES_TYPE_ENEMY_PRESET, (int)name, (int)&command_loadene_sub);
-    return cursor;
+    x1_RES_loadFile(command, RES_TYPE_ENEMY_PRESET, (int)name, (int)&command_loadene_sub);
+    return x1_cursor;
 }
 
 /*
  * Parses a script name, appends ".evt" to the current scene directory, and loads
  * and runs it unless flag 0x40 is set.
  */
-static char *command_script(int command, char *cursor, int mode) {
+static char *command_script(int command, char *x1_cursor, int mode) {
     char script_name[256];
     char *dst;
     const char *path;
     int character;
 
     dst = script_name;
-    path = RES_getPath();
+    path = x1_RES_getPath();
     while ((*dst = *path) != 0) {
         path++;
         dst++;
     }
-    character = (u8)*cursor;
+    character = (u8)*x1_cursor;
     if ((u8)character != ' ' && (u8)character != '\t' && (u8)character != '\n' && (u8)character != '\r') {
         for (;;) {
             *dst = character;
             dst++;
-            cursor++;
-            character = (u8)*cursor;
+            x1_cursor++;
+            character = (u8)*x1_cursor;
             if ((u8)character == ' ' || (u8)character == '\t' || (u8)character == '\n' || (u8)character == '\r')
                 break;
         }
@@ -1802,16 +1802,16 @@ static char *command_script(int command, char *cursor, int mode) {
     dst[2] = 'v';
     dst[3] = 't';
     dst[4] = 0;
-    if ((GameLoopState.flags & 0x40) == 0) {
-        SCRIPT_load2(script_name);
-        SCRIPT_exec2();
+    if ((x1_GameLoopState.flags & 0x40) == 0) {
+        x1_SCRIPT_load2(script_name);
+        x1_SCRIPT_exec2();
     }
-    return cursor;
+    return x1_cursor;
 }
 
-static char *command_player(int command, char *cursor, int mode) {
-    GameCfPlayerLoadResource(0);
-    return cursor;
+static char *command_player(int command, char *x1_cursor, int mode) {
+    x1_GameCfPlayerLoadResource(0);
+    return x1_cursor;
 }
 
 /*
@@ -1819,10 +1819,10 @@ static char *command_player(int command, char *cursor, int mode) {
  * Returns result.
  */
 static int command_dummy(int resource_id, int result) {
-    if (GameResource[resource_id + 1].address == 0)
-        GameResourceAlloc(0);
+    if (x1_GameResource[resource_id + 1].address == 0)
+        x1_GameResourceAlloc(0);
     else
-        GameResourceRealloc(GameResource[resource_id].address, 0);
+        x1_GameResourceRealloc(x1_GameResource[resource_id].address, 0);
     return result;
 }
 
@@ -1830,8 +1830,8 @@ static int command_dummy(int resource_id, int result) {
  * Writes the leader foot-step sound name to dst: the two-letter prefix of the
  * leader bank entry, "_", then foot_name.
  */
-void RES_GetLeaderSeName(char *dst) {
-    struct SaveDataLeaderSeIndex *save = (struct SaveDataLeaderSeIndex *)SaveData;
+void x1_RES_GetLeaderSeName(char *dst) {
+    struct SaveDataLeaderSeIndex *save = (struct SaveDataLeaderSeIndex *)x1_SaveData;
     const char *src = tbl_1_00366470[save->leader_se_index];
     char *out = dst;
     u8 second;
@@ -1848,7 +1848,7 @@ void RES_GetLeaderSeName(char *dst) {
     }
 }
 
-void RES_GetMapEnvSeName(char *name) {
+void x1_RES_GetMapEnvSeName(char *name) {
     char *env = env_name;
 
     while ((*name = *env) != 0) {
@@ -1861,7 +1861,7 @@ void RES_GetMapEnvSeName(char *name) {
  * Parses the foot-step, environment and sequence fields of a loadse command, separated
  * by blanks or commas. Loads the matching effect banks and sequence.
  */
-static u8 *command_loadse(int command, u8 *cursor) {
+static u8 *command_loadse(int command, u8 *x1_cursor) {
     char sound_name[0x40];
     char sequence_name[0x40];
     char path[0x100];
@@ -1876,23 +1876,23 @@ static u8 *command_loadse(int command, u8 *cursor) {
     char *sequence_end;
     void *second_address;
 
-    address = GameResourceGetFreeAddr();
+    address = x1_GameResourceGetFreeAddr();
     name_end = sound_name;
     for (;;) {
-        character = *cursor;
+        character = *x1_cursor;
         if ((character & 0xff) == ',' || (character & 0xff) == ' ' || (character & 0xff) == '\t' ||
             (character & 0xff) == '\n' || (character & 0xff) == '\r')
             break;
         *name_end++ = character;
-        cursor++;
+        x1_cursor++;
     }
     *name_end = 0;
 
     keep_current = 0;
     for (;;) {
-        character = *cursor;
+        character = *x1_cursor;
         if ((character & 0xff) == ',' || (character & 0xff) == ' ' || (character & 0xff) == '\t') {
-            cursor++;
+            x1_cursor++;
             continue;
         }
         break;
@@ -1903,11 +1903,11 @@ static u8 *command_loadse(int command, u8 *cursor) {
 environment_name_copy:
     if (character == '-') {
         keep_current = 1;
-        cursor++;
+        x1_cursor++;
         goto environment_name_done;
     }
     *name_end++ = character;
-    character = *++cursor;
+    character = *++x1_cursor;
 
 environment_name_test:
     if ((u8)character != ',' && (u8)character != ' ' && (u8)character != '\t' && (u8)character != '\n' &&
@@ -1919,9 +1919,9 @@ environment_name_done:
 
     set_normal = 0;
     for (;;) {
-        character = *cursor;
+        character = *x1_cursor;
         if ((character & 0xff) == ',' || (character & 0xff) == ' ' || (character & 0xff) == '\t') {
-            cursor++;
+            x1_cursor++;
             continue;
         }
         break;
@@ -1934,13 +1934,13 @@ environment_name_done:
             break;
         }
         *sequence_end++ = character;
-        character = *++cursor;
+        character = *++x1_cursor;
     }
     *sequence_end = 0;
 
     /* Leader foot-step sounds: an empty name loads the default effects. */
     if (sound_name[0] == 0) {
-        xglSoundLoadEffect(0, 0, SOUND_BANK_FOOT);
+        x1_xglSoundLoadEffect(0, 0, SOUND_BANK_FOOT);
     } else {
         const char *src;
         char *dst = foot_name;
@@ -1956,20 +1956,20 @@ environment_name_done:
 
     /* Map environment effects. A "-" name keeps the bank contents when they still play. */
     if (env_name[0] == 0) {
-        xglSoundLoadEffect(0, 0, SOUND_BANK_ENV);
+        x1_xglSoundLoadEffect(0, 0, SOUND_BANK_ENV);
     } else {
-        file_id = SoundWork.effect_banks[SOUND_BANK_ENV].handle;
+        file_id = x1_SoundWork.effect_banks[SOUND_BANK_ENV].handle;
         ((SoundLoadBuffer *)address)->sequence_id = file_id;
         if (arcfileaddr != 0) {
             first_size = next_arc_size((void *)address);
             second_address = (void *)(address + first_size);
             second_size = next_arc_size(second_address);
         } else {
-            sprintf(path, soundSwdPathFormat, env_name);
-            first_size = xglCdReadFile(path, address, 0, 0);
+            sprintf(path, x1_soundSwdPathFormat, env_name);
+            first_size = x1_xglCdReadFile(path, address, 0, 0);
             second_address = address + first_size;
-            sprintf(path, soundSedPathFormat, env_name);
-            second_size = xglCdReadFile(path, second_address, 0, 0);
+            sprintf(path, x1_soundSedPathFormat, env_name);
+            second_size = x1_xglCdReadFile(path, second_address, 0, 0);
         }
         if (file_id != ((SoundLoadBuffer *)address)->sequence_id) {
             keep_current = 0;
@@ -1977,13 +1977,13 @@ environment_name_done:
             int request_status;
             int effect_result;
             int sequence_result;
-            SsdCheckPlayEffectFileID(file_id);
+            x1_SsdCheckPlayEffectFileID(file_id);
             do {
-                request_status = SsdGetResultValue(&effect_result);
+                request_status = x1_SsdGetResultValue(&effect_result);
             } while (request_status < 0);
-            SsdGetSeqPlayStatus(file_id);
+            x1_SsdGetSeqPlayStatus(file_id);
             do {
-                request_status = SsdGetResultValue(&sequence_result);
+                request_status = x1_SsdGetResultValue(&sequence_result);
             } while (request_status < 0);
             if (effect_result == 0) {
                 if (sequence_result != 1)
@@ -1991,29 +1991,29 @@ environment_name_done:
             }
         }
         if (!keep_current && first_size > 0 && second_size > 0)
-            xglSoundSendEffect(address, second_address, SOUND_BANK_ENV);
+            x1_xglSoundSendEffect(address, second_address, SOUND_BANK_ENV);
     }
 
     /* A "." sequence name sends no sequence; any other name loads and sends its SMD. */
     if (sequence_name[0] != 0) {
         if (sequence_name[0] == '.') {
-            xglSoundSendSmd(0);
+            x1_xglSoundSendSmd(0);
         } else {
             int size;
             if (arcfileaddr != 0) {
                 size = next_arc_size(address);
             } else {
-                sprintf(path, soundSmdPathFormat, sequence_name);
-                size = xglCdReadFile(path, address, 0, 0);
+                sprintf(path, x1_soundSmdPathFormat, sequence_name);
+                size = x1_xglCdReadFile(path, address, 0, 0);
             }
             if (size != 0) {
-                xglSoundSendSmd(address);
+                x1_xglSoundSendSmd(address);
                 if (set_normal)
-                    xglSoundSequenceNormal(SOUND_VOLUME_MAX);
+                    x1_xglSoundSequenceNormal(SOUND_VOLUME_MAX);
             }
         }
     }
-    return cursor;
+    return x1_cursor;
 }
 
 /*
@@ -2021,7 +2021,7 @@ environment_name_done:
  * sequence to its slot. A "+" prefix sets normal volume; a "-" prefix skips the send
  * when that sequence is already playing in the slot.
  */
-static u8 *command_loadsmd(int command, u8 *cursor) {
+static u8 *command_loadsmd(int command, u8 *x1_cursor) {
     char name[0x40];
     char path[0x100];
     s16 character;
@@ -2030,8 +2030,8 @@ static u8 *command_loadsmd(int command, u8 *cursor) {
     int first_character;
 
     sequence_index = 0;
-    address = GameResourceGetFreeAddr();
-    first_character = *cursor;
+    address = x1_GameResourceGetFreeAddr();
+    first_character = *x1_cursor;
     if ((u8)first_character != '\n' && (u8)first_character != '\r') {
         int separator_value;
 
@@ -2044,7 +2044,7 @@ static u8 *command_loadsmd(int command, u8 *cursor) {
             int sequence_status;
             u16 sequence_id;
 
-            character = *cursor;
+            character = *x1_cursor;
             set_normal = 0;
             stop_current = 0;
             name_end = name;
@@ -2052,55 +2052,55 @@ static u8 *command_loadsmd(int command, u8 *cursor) {
                 (u8)character != '\r') {
                 for (;;) {
                     if ((character & 0xff) == '+') {
-                        cursor++;
+                        x1_cursor++;
                         set_normal = 1;
                     } else if ((character & 0xff) == '-') {
-                        cursor++;
+                        x1_cursor++;
                         stop_current = 1;
                     } else {
                         *name_end++ = character;
-                        cursor++;
+                        x1_cursor++;
                     }
-                    character = *cursor;
+                    character = *x1_cursor;
                     if ((u8)character == ',' || (u8)character == ' ' || (u8)character == '\t' ||
                         (u8)character == '\n' || (u8)character == '\r')
                         break;
                 }
             }
 
-            sequence_id = SoundWork.channels[sequence_index].sequence;
+            sequence_id = x1_SoundWork.channels[sequence_index].sequence;
             *name_end = '\0';
             ((SoundLoadBuffer *)address)->sequence_id = sequence_id;
             if (arcfileaddr != 0) {
                 file_size = next_arc_size((void *)address);
             } else {
-                const char *sequence_format = soundSmdPathFormat;
+                const char *sequence_format = x1_soundSmdPathFormat;
 
                 sprintf(path, sequence_format, name);
-                file_size = xglCdReadFile(path, address, 0, 0);
+                file_size = x1_xglCdReadFile(path, address, 0, 0);
             }
 
             if (sequence_id != ((SoundLoadBuffer *)address)->sequence_id) {
                 stop_current = 0;
             } else {
-                SsdGetSeqPlayStatus(sequence_id);
+                x1_SsdGetSeqPlayStatus(sequence_id);
                 do {
-                    request_status = SsdGetResultValue(&sequence_status);
+                    request_status = x1_SsdGetResultValue(&sequence_status);
                 } while (request_status < 0);
                 if (sequence_status != 1)
                     stop_current = 0;
             }
             if (!stop_current && file_size > 0) {
-                xglSoundSendSmd2(address, sequence_index);
+                x1_xglSoundSendSmd2(address, sequence_index);
                 if (set_normal)
-                    xglSoundSequenceNormal2(sequence_index, SOUND_VOLUME_MAX);
+                    x1_xglSoundSequenceNormal2(sequence_index, SOUND_VOLUME_MAX);
             }
 
             for (;;) {
-                first_character = *cursor;
+                first_character = *x1_cursor;
                 separator_value = first_character & 0xff;
                 if (separator_value == ',' || separator_value == ' ' || separator_value == '\t') {
-                    cursor++;
+                    x1_cursor++;
                 } else {
                     break;
                 }
@@ -2108,11 +2108,11 @@ static u8 *command_loadsmd(int command, u8 *cursor) {
             sequence_index++;
         } while (separator_value != '\n' && separator_value != '\r');
     }
-    return cursor;
+    return x1_cursor;
 }
 
 /* Parses a movie name, appends ".pss", and plays it in the given mode. */
-static char *command_mpeg2_core(int command, char *cursor, int mode) {
+static char *command_mpeg2_core(int command, char *x1_cursor, int mode) {
     char movie_name[256];
     char *dst;
     const char *base;
@@ -2124,12 +2124,12 @@ static char *command_mpeg2_core(int command, char *cursor, int mode) {
         dst++;
         base++;
     }
-    character = (u8)*cursor;
+    character = (u8)*x1_cursor;
     if ((u8)character != ' ' && (u8)character != '\t' && (u8)character != '\n' && (u8)character != '\r') {
         for (;;) {
             *dst = (u8)character;
-            cursor++;
-            character = (u8)*cursor;
+            x1_cursor++;
+            character = (u8)*x1_cursor;
             dst++;
             if ((u8)character == ' ' || (u8)character == '\t' || (u8)character == '\n' || (u8)character == '\r')
                 break;
@@ -2140,38 +2140,38 @@ static char *command_mpeg2_core(int command, char *cursor, int mode) {
     dst[2] = 's';
     dst[3] = 's';
     dst[4] = 0;
-    GameMpeg2Play(movie_name, mode);
-    return cursor;
+    x1_GameMpeg2Play(movie_name, mode);
+    return x1_cursor;
 }
 
-static char *command_mpeg2(int command, char *cursor) {
-    return command_mpeg2_core(command, cursor, MPEG2_MODE_NORMAL);
+static char *command_mpeg2(int command, char *x1_cursor) {
+    return command_mpeg2_core(command, x1_cursor, MPEG2_MODE_NORMAL);
 }
 
-static char *command_mpeg2battle(int command, char *cursor, int mode) {
-    SCRIPT_fade(2);
-    return command_mpeg2_core(command, cursor, MPEG2_MODE_BATTLE);
+static char *command_mpeg2battle(int command, char *x1_cursor, int mode) {
+    x1_SCRIPT_fade(2);
+    return command_mpeg2_core(command, x1_cursor, MPEG2_MODE_BATTLE);
 }
 
-static char *command_mpeg2nofade(int command, char *cursor) {
-    return command_mpeg2_core(command, cursor, MPEG2_MODE_NOFADE);
+static char *command_mpeg2nofade(int command, char *x1_cursor) {
+    return command_mpeg2_core(command, x1_cursor, MPEG2_MODE_NOFADE);
 }
 
-static char *command_event2battle(int command, char *cursor, int mode) {
-    SCRIPT_frameLock2Battle();
-    return cursor;
+static char *command_event2battle(int command, char *x1_cursor, int mode) {
+    x1_SCRIPT_frameLock2Battle();
+    return x1_cursor;
 }
 
-static char *command_player_lock(int command, char *cursor, int mode) {
-    GameLoopState.flags |= GAME_LOOP_FLAG_PLAYER_LOCK;
-    return cursor;
+static char *command_player_lock(int command, char *x1_cursor, int mode) {
+    x1_GameLoopState.flags |= GAME_LOOP_FLAG_PLAYER_LOCK;
+    return x1_cursor;
 }
 
 /*
  * Parses an enemy or NPC sound command (model key, sound name, foot-step number),
  * records it in EnemySeBank, and loads its effect bank. mode is the ENEMY_SE_* kind.
  */
-static char *command_enenpcse(int command, char *cursor, int mode) {
+static char *command_enenpcse(int command, char *x1_cursor, int mode) {
     char name[0x40];
     char *dst;
     char *next;
@@ -2185,7 +2185,7 @@ static char *command_enenpcse(int command, char *cursor, int mode) {
     void *second_address;
 
     resource_id = 0;
-    next = search_key(cursor, model, &resource_id);
+    next = search_key(x1_cursor, model, &resource_id);
     for (;;) {
         character = (u8)*next;
         if ((character & 0xff) == ',' || (character & 0xff) == ' ' || (character & 0xff) == '\t') {
@@ -2219,7 +2219,7 @@ static char *command_enenpcse(int command, char *cursor, int mode) {
     }
 
     /* Use the first free enemy sound slot, or the last one when all are taken. */
-    address = GameResourceGetFreeAddr();
+    address = x1_GameResourceGetFreeAddr();
     for (slot = 0; slot < ENEMY_SE_BANK_COUNT - 1; slot++) {
         if (EnemySeBank[slot].id == 0)
             break;
@@ -2234,85 +2234,85 @@ static char *command_enenpcse(int command, char *cursor, int mode) {
         second_address = address + first_size;
         second_size = next_arc_size(second_address);
         if (first_size != 0 && second_size != 0)
-            xglSoundSendEffect(address, second_address, slot + SOUND_BANK_ENEMY_BASE);
+            x1_xglSoundSendEffect(address, second_address, slot + SOUND_BANK_ENEMY_BASE);
     } else {
-        xglSoundLoadEffect(name, address, slot + SOUND_BANK_ENEMY_BASE);
+        x1_xglSoundLoadEffect(name, address, slot + SOUND_BANK_ENEMY_BASE);
     }
     return next;
 }
 
-static char *command_enese(int command, char *cursor, int mode) {
-    return command_enenpcse(command, cursor, ENEMY_SE_ENEMY);
+static char *command_enese(int command, char *x1_cursor, int mode) {
+    return command_enenpcse(command, x1_cursor, ENEMY_SE_ENEMY);
 }
 
-static char *command_npcse(int command, char *cursor, int mode) {
-    return command_enenpcse(command, cursor, ENEMY_SE_NPC);
+static char *command_npcse(int command, char *x1_cursor, int mode) {
+    return command_enenpcse(command, x1_cursor, ENEMY_SE_NPC);
 }
 
-static char *command_disk(int command, char *cursor, int mode) {
-    GameDiskChange((unsigned char)cursor[0] - '0');
-    return cursor;
+static char *command_disk(int command, char *x1_cursor, int mode) {
+    x1_GameDiskChange((unsigned char)x1_cursor[0] - '0');
+    return x1_cursor;
 }
 
-static char *command_save(int command, char *cursor, int mode) {
+static char *command_save(int command, char *x1_cursor, int mode) {
     int save_number = 0;
 
     (void)mode;
-    if ((unsigned char)((unsigned char)cursor[0] + 0xD0) < 10) {
+    if ((unsigned char)((unsigned char)x1_cursor[0] + 0xD0) < 10) {
         do {
-            int digit = (unsigned char)cursor[0];
+            int digit = (unsigned char)x1_cursor[0];
             int parsed_number;
 
-            cursor++;
+            x1_cursor++;
             save_number = save_number * 10;
             parsed_number = save_number + digit;
             save_number = parsed_number - '0';
-        } while ((unsigned char)((unsigned char)cursor[0] + 0xD0) < 10);
+        } while ((unsigned char)((unsigned char)x1_cursor[0] + 0xD0) < 10);
     }
-    Intermission(save_number);
-    return cursor;
+    x1_Intermission(save_number);
+    return x1_cursor;
 }
 
 /*
  * Reads the scene script of scene_number. When its archive (the same name with an
  * "a" extension) exists, preloads it near the top of EE RAM for GameResourceLoad.
  */
-void GameResourcePreLoad(int scene_number) {
+void x1_GameResourcePreLoad(int scene_number) {
     char path[256];
     char *archive_path;
     int archive_size;
 
     archive_path = RES_getScenePath(path, scene_number);
     arcfilepreload = 0;
-    if (xglCdGetFileSize(path) > 0) {
-        xglCdReadFile(path, scene_txt_buffer.text, 1, 1);
+    if (x1_xglCdGetFileSize(path) > 0) {
+        x1_xglCdReadFile(path, scene_txt_buffer.text, 1, 1);
 
         archive_path[0] = 'a';
         archive_path[1] = '\0';
-        archive_size = xglCdGetFileSize(path);
+        archive_size = x1_xglCdGetFileSize(path);
         if (archive_size > 0) {
             arcfilepreload = EE_RAM_END - ((archive_size + 2047) & -2048);
-            xglCdReadFile(path, (void *)arcfilepreload, 1, 1);
+            x1_xglCdReadFile(path, (void *)arcfilepreload, 1, 1);
         }
     }
 }
 
 static void readreq(const char *name, void *buffer) {
-    xglCdReadFile(name, buffer, 0, 1);
+    x1_xglCdReadFile(name, buffer, 0, 1);
 }
 
 /*
  * Loads the resources of scene_id: reads its script and archive (or uses the
  * preloaded archive), then runs each command line of the script up to #end.
  */
-void GameResourceLoad(int scene_id) {
+void x1_GameResourceLoad(int scene_id) {
     char path[0x100];
-    u8 *cursor;
+    u8 *x1_cursor;
     char *extension;
     int file_size;
 
     arcno = 0;
-    GameLoopState.scene_id = scene_id;
+    x1_GameLoopState.scene_id = scene_id;
     if (arcfilepreload != 0) {
         arcfileaddr = (u32 *)arcfilepreload;
     } else {
@@ -2322,42 +2322,42 @@ void GameResourceLoad(int scene_id) {
         readreq(path, scene_txt_buffer.text);
         *extension++ = 'a';
         *extension = '\0';
-        file_size = xglCdGetFileSize(path);
+        file_size = x1_xglCdGetFileSize(path);
         if (file_size > 0) {
             arcfileaddr = (u32 *)(EE_RAM_END - ((file_size + 0x7FF) & ~0x7FF));
-            xglCdReadFile(path, arcfileaddr, 0, 1);
+            x1_xglCdReadFile(path, arcfileaddr, 0, 1);
         }
     }
 
-    cursor = scene_txt_buffer.text;
+    x1_cursor = scene_txt_buffer.text;
     if (scene_txt_buffer.header.signature == SCENE_TXT_SIGNATURE) {
         int resource_id;
 
         /* Each command line starts with a resource number, then the command name. */
-        cursor = next_line(cursor);
+        x1_cursor = next_line(x1_cursor);
         for (;;) {
             GameResourceCommand *entry;
 
-            if (*cursor == '#') {
-                if (cursor[1] == 'e' && cursor[2] == 'n' && cursor[3] == 'd')
+            if (*x1_cursor == '#') {
+                if (x1_cursor[1] == 'e' && x1_cursor[2] == 'n' && x1_cursor[3] == 'd')
                     break;
                 continue;
             } else {
                 resource_id = 0;
-                cursor = skip_space(cursor);
-                if ((unsigned char)(*cursor + 0xD0) < 10) {
+                x1_cursor = skip_space(x1_cursor);
+                if ((unsigned char)(*x1_cursor + 0xD0) < 10) {
                     do {
                         resource_id *= 10;
-                        resource_id += *cursor++ - '0';
-                    } while ((unsigned char)(*cursor + 0xD0) < 10);
+                        resource_id += *x1_cursor++ - '0';
+                    } while ((unsigned char)(*x1_cursor + 0xD0) < 10);
                 }
-                cursor = skip_space(cursor);
+                x1_cursor = skip_space(x1_cursor);
                 entry = command;
                 {
                     int matched = 0;
                     while (entry->name != 0) {
                         const char *name = entry->name;
-                        u8 *scan = cursor;
+                        u8 *scan = x1_cursor;
                         char name_character;
 
                         for (;;) {
@@ -2367,7 +2367,7 @@ void GameResourceLoad(int scene_id) {
                             name_byte = (u8)*name++;
                             if (name_character == '\0' && ((char)*scan == ' ' || (char)*scan == '\t' ||
                                                            (char)*scan == '\n' || (char)*scan == '\r')) {
-                                cursor = scan;
+                                x1_cursor = scan;
                                 matched = 1;
                                 break;
                             }
@@ -2380,12 +2380,12 @@ void GameResourceLoad(int scene_id) {
                         entry++;
                     }
                     if (matched) {
-                        cursor = skip_space(cursor);
-                        cursor = (u8 *)entry->callback(resource_id, (char *)cursor);
+                        x1_cursor = skip_space(x1_cursor);
+                        x1_cursor = (u8 *)entry->callback(resource_id, (char *)x1_cursor);
                     }
                 }
             }
-            cursor = next_line(cursor);
+            x1_cursor = next_line(x1_cursor);
         }
         arcfileaddr = 0;
         arcfilepreload = 0;
@@ -2404,7 +2404,7 @@ static int RES_loadFileSubMapSub(char *name, const char *suffix, void *buffer) {
     const char *fallback_cursor;
     int size;
 
-    prefix_cursor = MAP_getPath(name);
+    prefix_cursor = x1_MAP_getPath(name);
     while (*prefix_cursor != 0) {
         *dst++ = *prefix_cursor++;
     }
@@ -2419,7 +2419,7 @@ static int RES_loadFileSubMapSub(char *name, const char *suffix, void *buffer) {
         } while (*prefix_cursor != 0);
     }
     *dst = 0;
-    size = xglCdGetFileSize(path);
+    size = x1_xglCdGetFileSize(path);
     if (size <= 0) {
         fallback_dst = path;
         fallback_cursor = dummy_3;
@@ -2431,7 +2431,7 @@ static int RES_loadFileSubMapSub(char *name, const char *suffix, void *buffer) {
             *fallback_dst++ = *fallback_cursor++;
         }
         *fallback_dst = 0;
-        size = xglCdGetFileSize(path);
+        size = x1_xglCdGetFileSize(path);
     }
     readreq(path, buffer);
     return size;
@@ -2448,22 +2448,22 @@ static int RES_loadFileSubMap(u8 *end_address, int scene_id) {
     char path[0x100];
 
     state->matrix = state->matrix_storage;
-    xglMatrixUnit(state->matrix);
+    x1_xglMatrixUnit(state->matrix);
     end_address = (u8 *)(state->matrix + 4);
-    map_name = MapGetName(scene_id);
+    map_name = x1_MapGetName(scene_id);
     state->lex_file = end_address;
 
     if (arcfileaddr != 0)
         file_size = next_arc_size(end_address);
     else
-        file_size = RES_loadFileSubMapSub(map_name, lexSuffix, end_address);
+        file_size = RES_loadFileSubMapSub(map_name, x1_lexSuffix, end_address);
     end_address = (u8 *)(((u32)end_address + file_size + 0xF) & ~0xF);
     state->texture_file = end_address;
 
     if (arcfileaddr != 0)
         file_size = next_arc_size(end_address);
     else
-        file_size = RES_loadFileSubMapSub(map_name, xtxSuffix, end_address);
+        file_size = RES_loadFileSubMapSub(map_name, x1_xtxSuffix, end_address);
     if (file_size <= 0) {
         state->texture_file = 0;
     } else {
@@ -2474,7 +2474,7 @@ static int RES_loadFileSubMap(u8 *end_address, int scene_id) {
     if (arcfileaddr != 0)
         file_size = next_arc_size(end_address);
     else
-        file_size = RES_loadFileSubMapSub(map_name, idSuffix, end_address);
+        file_size = RES_loadFileSubMapSub(map_name, x1_idSuffix, end_address);
     if (file_size <= 0) {
         state->id_file = 0;
     } else {
@@ -2482,11 +2482,11 @@ static int RES_loadFileSubMap(u8 *end_address, int scene_id) {
     }
     state->think_file = end_address;
 
-    if (func_A1CF18(path, scene_id) != 0) {
+    if (X1_OVERLAY_CALL(1, x1_dataThinkNameGet)(path, scene_id) != 0) {
         if (arcfileaddr != 0)
             file_size = next_arc_size(state->think_file);
         else
-            file_size = xglCdReadFile(path, state->think_file, 0, 1);
+            file_size = x1_xglCdReadFile(path, state->think_file, 0, 1);
     } else {
         file_size = -1;
     }
@@ -2502,8 +2502,8 @@ static int RES_loadFileSubMap(u8 *end_address, int scene_id) {
  * Returns the name of the cfMtnList group that contains id, or the first group's
  * name when none does.
  */
-const char *RES_GetMotBaseName(int id) {
-    MotionEntry *entry = cfMtnList;
+const char *x1_RES_GetMotBaseName(int id) {
+    MotionEntry *entry = x1_cfMtnList;
     u16 *slot;
 
     id &= 0xffff;
@@ -2516,7 +2516,7 @@ const char *RES_GetMotBaseName(int id) {
         }
         entry++;
     }
-    return cfMtnList[0].name;
+    return x1_cfMtnList[0].name;
 }
 
 /*
@@ -2538,7 +2538,7 @@ static int RES_GetMdlFileNameSub(char *dst, int selector) {
 
     selector = (u16)selector;
     if (face_mode) {
-        face_suffix = faceSuffix;
+        face_suffix = x1_faceSuffix;
         selector = convert_face(selector);
     }
     model_index = (selector & 0x7000) >> 12;
@@ -2644,14 +2644,14 @@ static int RES_GetMdlFileNameSub(char *dst, int selector) {
  * Writes the model file name for selector into dst. When ModelPath is set, a "test"
  * directory is inserted after the first backslash.
  */
-void RES_GetMdlFileName(char *dst, int selector) {
+void x1_RES_GetMdlFileName(char *dst, int selector) {
     char name[256];
     char *src;
     char *out;
     int inserted;
     char character;
 
-    if (ModelPath == 0) {
+    if (x1_ModelPath == 0) {
         RES_GetMdlFileNameSub(dst, selector);
     } else {
         RES_GetMdlFileNameSub(name, selector);
@@ -2698,7 +2698,7 @@ static int RES_loadFileSub(int callback, int resource_id, void *address) {
     case RES_TYPE_JOINTS: {
         char *single_end;
 
-        RES_GetMdlFileName(single_path, resource_id);
+        x1_RES_GetMdlFileName(single_path, resource_id);
         single_end = single_path;
         while (*single_end != 0)
             single_end++;
@@ -2706,8 +2706,8 @@ static int RES_loadFileSub(int callback, int resource_id, void *address) {
             size = next_arc_size(address);
             break;
         }
-        __builtin_memcpy(single_end, jntSuffix, 5);
-        size = xglCdGetFileSize(single_path);
+        __builtin_memcpy(single_end, x1_jntSuffix, 5);
+        size = x1_xglCdGetFileSize(single_path);
         if (size > 0)
             readreq(single_path, address);
         break;
@@ -2720,7 +2720,7 @@ static int RES_loadFileSub(int callback, int resource_id, void *address) {
         ResourceFileSet *files;
 
         next = (u8 *)address + 16;
-        RES_GetMdlFileName(model_path, resource_id);
+        x1_RES_GetMdlFileName(model_path, resource_id);
         model_end = model_path;
         while (*model_end != 0)
             model_end++;
@@ -2733,8 +2733,8 @@ static int RES_loadFileSub(int callback, int resource_id, void *address) {
             if (size <= 0)
                 break;
         } else {
-            __builtin_memcpy(model_end, lexSuffix, 5);
-            size = xglCdGetFileSize(model_path);
+            __builtin_memcpy(model_end, x1_lexSuffix, 5);
+            size = x1_xglCdGetFileSize(model_path);
             if (size <= 0)
                 break;
             readreq(model_path, next);
@@ -2745,8 +2745,8 @@ static int RES_loadFileSub(int callback, int resource_id, void *address) {
             if (arcfileaddr != 0) {
                 size = next_arc_size(next);
             } else {
-                __builtin_memcpy(model_end, xtxSuffix, 5);
-                size = xglCdGetFileSize(model_path);
+                __builtin_memcpy(model_end, x1_xtxSuffix, 5);
+                size = x1_xglCdGetFileSize(model_path);
                 if (size > 0)
                     readreq(model_path, next);
             }
@@ -2759,8 +2759,8 @@ static int RES_loadFileSub(int callback, int resource_id, void *address) {
             if (arcfileaddr != 0) {
                 size = next_arc_size(next);
             } else {
-                __builtin_memcpy(model_end, jntSuffix, 5);
-                size = xglCdGetFileSize(model_path);
+                __builtin_memcpy(model_end, x1_jntSuffix, 5);
+                size = x1_xglCdGetFileSize(model_path);
                 if (size > 0)
                     readreq(model_path, next);
             }
@@ -2778,10 +2778,10 @@ static int RES_loadFileSub(int callback, int resource_id, void *address) {
             size = next_arc_size(address);
             break;
         }
-        sprintf(motion_path, motionFpkPathFormat, RES_GetMotBaseName(resource_id));
-        size = xglCdGetFileSize(motion_path);
+        sprintf(motion_path, x1_motionFpkPathFormat, x1_RES_GetMotBaseName(resource_id));
+        size = x1_xglCdGetFileSize(motion_path);
         if (size > 0) {
-            size = xglCdGetFileSize(motion_path);
+            size = x1_xglCdGetFileSize(motion_path);
             readreq(motion_path, address);
         }
         break;
@@ -2821,9 +2821,9 @@ static int RES_loadFileSub(int callback, int resource_id, void *address) {
             named_end[3] = 'k';
             named_end[4] = 0;
         }
-        size = xglCdGetFileSize(named_path);
+        size = x1_xglCdGetFileSize(named_path);
         if (size > 0) {
-            size = xglCdGetFileSize(named_path);
+            size = x1_xglCdGetFileSize(named_path);
             readreq(named_path, address);
         }
         break;
@@ -2848,7 +2848,7 @@ static int RES_loadFileSub(int callback, int resource_id, void *address) {
         end[-7] = (u8)end[-7] + quotient % 10;
         quotient /= 10;
         end[-8] = (u8)end[-8] + quotient % 10;
-        size = xglCdGetFileSize(path);
+        size = x1_xglCdGetFileSize(path);
         if (size > 0)
             readreq(path, address);
         break;
@@ -2872,7 +2872,7 @@ static int RES_loadFileSub(int callback, int resource_id, void *address) {
         end[-7] = (u8)end[-7] + quotient % 10;
         quotient /= 10;
         end[-8] = (u8)end[-8] + quotient % 10;
-        size = xglCdGetFileSize(path);
+        size = x1_xglCdGetFileSize(path);
         if (size > 0)
             readreq(path, address);
         break;
@@ -2892,7 +2892,7 @@ static int RES_loadFileSub(int callback, int resource_id, void *address) {
             texture_source++;
         }
         *texture_end = 0;
-        size = xglCdGetFileSize(texture_path);
+        size = x1_xglCdGetFileSize(texture_path);
         if (size > 0) {
             int offset = callback >> 16;
 
@@ -2911,37 +2911,37 @@ static int RES_loadFileSub(int callback, int resource_id, void *address) {
  * Loads a resource into slot command (or into a free slot for RES_LOAD_ANY_BLOCK),
  * using the loader flags or RES_loadFileSub. Returns the resource address, or 0 on failure.
  */
-void *RES_loadFile(int command, int callback, int resource_id, int flags) {
+void *x1_RES_loadFile(int command, int callback, int resource_id, int flags) {
     unsigned char *result = 0;
     int slot;
     int loaded_size;
     int old_span;
 
     if (command == RES_LOAD_ANY_BLOCK) {
-        command = GameResourceSearch(callback, resource_id);
+        command = x1_GameResourceSearch(callback, resource_id);
         if (command < 0 && callback == RES_TYPE_MODEL_NO_JOINTS) {
-            command = GameResourceSearch(RES_TYPE_MODEL, resource_id);
+            command = x1_GameResourceSearch(RES_TYPE_MODEL, resource_id);
         } else if (command < 0 && callback == RES_TYPE_MODEL) {
-            command = GameResourceSearch(RES_TYPE_MODEL_NO_JOINTS, resource_id);
+            command = x1_GameResourceSearch(RES_TYPE_MODEL_NO_JOINTS, resource_id);
             if (command >= 0) {
-                ResourceFileSet *resource_info = (ResourceFileSet *)GameResource[command].address;
+                ResourceFileSet *resource_info = (ResourceFileSet *)x1_GameResource[command].address;
 
                 if (resource_info->third_file == 0) {
                     slot = resource_get_free();
-                    resource_info->third_file = GameResource[slot].address;
-                    RES_loadFile(slot, RES_TYPE_JOINTS, resource_id, flags);
+                    resource_info->third_file = x1_GameResource[slot].address;
+                    x1_RES_loadFile(slot, RES_TYPE_JOINTS, resource_id, flags);
                 }
             }
         }
         if (command >= 0) {
-            result = GameResource[command].address;
+            result = x1_GameResource[command].address;
         } else {
             command = resource_get_free();
             if (command != -1)
-                result = RES_loadFile(command, callback, resource_id, flags);
+                result = x1_RES_loadFile(command, callback, resource_id, flags);
         }
     } else if (command < GAME_RESOURCE_COUNT) {
-        result = GameResource[command].address;
+        result = x1_GameResource[command].address;
         if (flags == 0)
             flags = (int)RES_loadFileSub;
         loaded_size = ((int (*)(int, int, void *))flags)(callback, resource_id, result);
@@ -2949,26 +2949,26 @@ void *RES_loadFile(int command, int callback, int resource_id, int flags) {
             return 0;
         {
             loaded_size = (loaded_size + 0x3F) & ~0x3F;
-            old_span = GameResource[command].size;
+            old_span = x1_GameResource[command].size;
             if (loaded_size > old_span)
                 loaded_size = old_span;
-            if (command < GAME_RESOURCE_COUNT - 1 && GameResource[command + 1].address == 0) {
-                GameResource[command + 1].size = old_span - loaded_size;
-                GameResource[command + 1].address = result + loaded_size;
-                GameResource[command].size = loaded_size;
+            if (command < GAME_RESOURCE_COUNT - 1 && x1_GameResource[command + 1].address == 0) {
+                x1_GameResource[command + 1].size = old_span - loaded_size;
+                x1_GameResource[command + 1].address = result + loaded_size;
+                x1_GameResource[command].size = loaded_size;
             }
             resource_typeid_translate(command, &callback, &resource_id);
-            GameResource[command].state = callback;
-            GameResource[command].handle = resource_id;
+            x1_GameResource[command].state = callback;
+            x1_GameResource[command].handle = resource_id;
         }
     }
     return result;
 }
 
 /* Returns the index of the resource slot at address, or -1 when there is none. */
-int GameResourceGetIndex(void *address) {
+int x1_GameResourceGetIndex(void *address) {
     int index = 0;
-    GameResourceEntry *entry = GameResource;
+    GameResourceEntry *entry = x1_GameResource;
     unsigned char *resourceAddress;
     int result;
 
@@ -2985,15 +2985,15 @@ int GameResourceGetIndex(void *address) {
 }
 
 /* When dump is nonzero, prints a page of the resource table with the debug font. */
-void GameResourceDump(int dump) {
+void x1_GameResourceDump(int dump) {
     GameResourceEntry *entry;
     int index;
     int row;
 
     if (dump != 0) {
         index = GAME_RESOURCE_COUNT - 1;
-        if (GameResource[index].address == 0) {
-            entry = &GameResource[index];
+        if (x1_GameResource[index].address == 0) {
+            entry = &x1_GameResource[index];
             do {
                 entry--;
                 index--;
@@ -3004,8 +3004,8 @@ void GameResourceDump(int dump) {
         index -= 14;
         index = index < 0 ? 0 : index;
         for (row = 0; row < 16; row++) {
-            xglFontDebugPrintf(64, 64 + row * 8, resourceDumpRowFormat, index, GameResource[index].address,
-                               GameResource[index].size, GameResource[index].state, (u32)GameResource[index].handle);
+            x1_xglFontDebugPrintf(64, 64 + row * 8, x1_resourceDumpRowFormat, index, x1_GameResource[index].address,
+                               x1_GameResource[index].size, x1_GameResource[index].state, (u32)x1_GameResource[index].handle);
             index++;
         }
     }
@@ -3015,7 +3015,7 @@ void GameResourceDump(int dump) {
  * Frees slot and every slot after it, merging their space into slot, and clears the
  * enemy sound banks.
  */
-void GameResourceReset(int slot) {
+void x1_GameResourceReset(int slot) {
     int total;
     int index;
 
@@ -3023,26 +3023,26 @@ void GameResourceReset(int slot) {
     index = slot;
     if (index < GAME_RESOURCE_COUNT) {
         for (; index < GAME_RESOURCE_COUNT; index++)
-            total += GameResource[index].size;
+            total += x1_GameResource[index].size;
     }
-    GameResource[slot].size = total;
-    GameResource[slot].state = GAME_RESOURCE_FREE;
-    GameResource[slot].handle = 0;
+    x1_GameResource[slot].size = total;
+    x1_GameResource[slot].state = GAME_RESOURCE_FREE;
+    x1_GameResource[slot].handle = 0;
     for (index = slot + 1; index < GAME_RESOURCE_COUNT; index++) {
-        GameResource[index].address = 0;
-        GameResource[index].size = 0;
-        GameResource[index].handle = 0;
-        GameResource[index].state = GAME_RESOURCE_FREE;
+        x1_GameResource[index].address = 0;
+        x1_GameResource[index].size = 0;
+        x1_GameResource[index].handle = 0;
+        x1_GameResource[index].state = GAME_RESOURCE_FREE;
     }
     index = 0;
     do {
         EnemySeBank[index].id = 0;
         EnemySeBank[index].type = 0;
         EnemySeBank[index].name[0] = 0;
-        xglSoundSendEffect(0, 0, index + SOUND_BANK_ENEMY_BASE);
+        x1_xglSoundSendEffect(0, 0, index + SOUND_BANK_ENEMY_BASE);
         index++;
     } while (index < ENEMY_SE_BANK_COUNT);
-    GameResourceDump(0);
+    x1_GameResourceDump(0);
     arcfilepreload = 0;
 }
 
@@ -3050,11 +3050,11 @@ void GameResourceReset(int slot) {
  * Sets up the resource table over address and size, then clears the first word of
  * each fixed-address resource buffer in EE RAM.
  */
-void GameResourceInit(unsigned char *address, int size) {
+void x1_GameResourceInit(unsigned char *address, int size) {
     u32 *resource_buffer;
     int remaining = GAME_RESOURCE_COUNT - 1;
     int free_state = GAME_RESOURCE_FREE;
-    GameResourceEntry *entry = GameResource;
+    GameResourceEntry *entry = x1_GameResource;
 
     do {
         remaining--;
@@ -3065,16 +3065,16 @@ void GameResourceInit(unsigned char *address, int size) {
         entry++;
     } while (remaining >= 0);
 
-    GameResource[0].address = address;
-    GameResource[0].size = size;
-    GameResourceReset(0);
+    x1_GameResource[0].address = address;
+    x1_GameResource[0].size = size;
+    x1_GameResourceReset(0);
     /* Reset the first word of each fixed-address resource buffer in EE RAM.
      * These addresses lie beyond the ELF's allocated data sections. */
     resource_buffer = (void *)0x01000000;
     resource_buffer[0] = 0;
     resource_buffer = (void *)0x01070800;
     resource_buffer[0] = 0;
-    GameResourceReadFileCallback = default_callback;
+    x1_GameResourceReadFileCallback = default_callback;
     resource_buffer = (void *)0x010B1000;
     resource_buffer[0] = 0;
     resource_buffer = (void *)0x010B4000;
@@ -3087,51 +3087,51 @@ void GameResourceInit(unsigned char *address, int size) {
 
 /* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
  * same section. */
-const char soundSwdPathFormat[24] = "data\\sound\\sed\\%s.SWD";
+const char x1_soundSwdPathFormat[24] = "data\\sound\\sed\\%s.SWD";
 
-const char soundSedPathFormat[24] = "data\\sound\\sed\\%s.SED";
+const char x1_soundSedPathFormat[24] = "data\\sound\\sed\\%s.SED";
 
-const char soundSmdPathFormat[24] = "data\\sound\\smd\\%s.SMD";
+const char x1_soundSmdPathFormat[24] = "data\\sound\\smd\\%s.SMD";
 
-const char playerLockCommandName[16] = "player_lock";
+const char x1_playerLockCommandName[16] = "player_lock";
 
-const char eventBattleCommandName[16] = "event_btl";
+const char x1_eventBattleCommandName[16] = "event_btl";
 
-const char mpeg2NoFadeCommandName[16] = "mpeg2_nofade";
+const char x1_mpeg2NoFadeCommandName[16] = "mpeg2_nofade";
 
-const char mpeg2BattleCommandName[16] = "mpeg2_btl";
+const char x1_mpeg2BattleCommandName[16] = "mpeg2_btl";
 
-const char loadEffectCommandName[16] = "loadeffect";
+const char x1_loadEffectCommandName[16] = "loadeffect";
 
-const char loadMovieCommandName[16] = "loadmovie";
+const char x1_loadMovieCommandName[16] = "loadmovie";
 
-const char loadFaceCommandName[16] = "loadface";
+const char x1_loadFaceCommandName[16] = "loadface";
 
-const char motionFpkPathFormat[32] = "data\\motion\\%s.fpk";
+const char x1_motionFpkPathFormat[32] = "data\\motion\\%s.fpk";
 
-const char resourceDumpRowFormat[24] = "%2d:%8x,%9d,%2d,%4x";
+const char x1_resourceDumpRowFormat[24] = "%2d:%8x,%9d,%2d,%4x";
 
-static GameResourceCommand command[24] = {{ResResetName, command_reset, 0},
-                                          {ResLoadmapName, command_loadmap, 0},
-                                          {ResLoadactName, (char *(*)(int, char *))command_loadact, 0},
-                                          {loadFaceCommandName, (char *(*)(int, char *))command_loadface, 0},
-                                          {ResLoadmotName, command_loadmot, 0},
-                                          {ResLoadtexName, (char *(*)(int, char *))command_loadtex, 0},
-                                          {loadMovieCommandName, (char *(*)(int, char *))command_loadmovie, 0},
-                                          {loadEffectCommandName, (char *(*)(int, char *))command_loadeffect, 0},
-                                          {ResLoadeneName, (char *(*)(int, char *))command_loadene, 0},
-                                          {ResScriptName, (char *(*)(int, char *))command_script, 0},
-                                          {ResPlayerName, (char *(*)(int, char *))command_player, 0},
-                                          {ResDummyName, (char *(*)(int, char *))command_dummy, 0},
-                                          {ResLoadseName, (char *(*)(int, char *))command_loadse, 0},
-                                          {ResLoadsmdName, (char *(*)(int, char *))command_loadsmd, 0},
-                                          {ResMpeg2Name, command_mpeg2, 0},
-                                          {mpeg2BattleCommandName, (char *(*)(int, char *))command_mpeg2battle, 0},
-                                          {mpeg2NoFadeCommandName, command_mpeg2nofade, 0},
-                                          {ResEneseName, (char *(*)(int, char *))command_enese, 0},
-                                          {ResNpcseName, (char *(*)(int, char *))command_npcse, 0},
-                                          {eventBattleCommandName, (char *(*)(int, char *))command_event2battle, 0},
-                                          {ResDiskName, (char *(*)(int, char *))command_disk, 0},
-                                          {ResSaveName, (char *(*)(int, char *))command_save, 0},
-                                          {playerLockCommandName, (char *(*)(int, char *))command_player_lock, 0},
+static GameResourceCommand command[24] = {{x1_ResResetName, command_reset, 0},
+                                          {x1_ResLoadmapName, command_loadmap, 0},
+                                          {x1_ResLoadactName, (char *(*)(int, char *))command_loadact, 0},
+                                          {x1_loadFaceCommandName, (char *(*)(int, char *))command_loadface, 0},
+                                          {x1_ResLoadmotName, command_loadmot, 0},
+                                          {x1_ResLoadtexName, (char *(*)(int, char *))command_loadtex, 0},
+                                          {x1_loadMovieCommandName, (char *(*)(int, char *))command_loadmovie, 0},
+                                          {x1_loadEffectCommandName, (char *(*)(int, char *))command_loadeffect, 0},
+                                          {x1_ResLoadeneName, (char *(*)(int, char *))command_loadene, 0},
+                                          {x1_ResScriptName, (char *(*)(int, char *))command_script, 0},
+                                          {x1_ResPlayerName, (char *(*)(int, char *))command_player, 0},
+                                          {x1_ResDummyName, (char *(*)(int, char *))command_dummy, 0},
+                                          {x1_ResLoadseName, (char *(*)(int, char *))command_loadse, 0},
+                                          {x1_ResLoadsmdName, (char *(*)(int, char *))command_loadsmd, 0},
+                                          {x1_ResMpeg2Name, command_mpeg2, 0},
+                                          {x1_mpeg2BattleCommandName, (char *(*)(int, char *))command_mpeg2battle, 0},
+                                          {x1_mpeg2NoFadeCommandName, command_mpeg2nofade, 0},
+                                          {x1_ResEneseName, (char *(*)(int, char *))command_enese, 0},
+                                          {x1_ResNpcseName, (char *(*)(int, char *))command_npcse, 0},
+                                          {x1_eventBattleCommandName, (char *(*)(int, char *))command_event2battle, 0},
+                                          {x1_ResDiskName, (char *(*)(int, char *))command_disk, 0},
+                                          {x1_ResSaveName, (char *(*)(int, char *))command_save, 0},
+                                          {x1_playerLockCommandName, (char *(*)(int, char *))command_player_lock, 0},
                                           {0, 0, 0}};

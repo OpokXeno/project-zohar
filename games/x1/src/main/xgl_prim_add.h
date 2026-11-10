@@ -37,6 +37,6 @@ typedef struct {
     const void *color_indices; /* +0x34 */
 } XglPrim;
 
-extern void xglPrimAddGifTagDirect(XglPacket *packet, const void *data, int count);
+extern void x1_xglPrimAddGifTagDirect(XglPacket *packet, const void *data, int count);
 
 #endif

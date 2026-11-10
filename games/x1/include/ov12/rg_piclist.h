@@ -42,16 +42,16 @@ typedef struct RgPicList {
 } RgPicList;
 
 /* Functions and data used by other translation units. */
-RgPic *RgPicListGetPic(RgPicList *pList, int index);
-void RgPicSetAlpha(RgPic *pic, int alpha);
-void RgPicSetOfsXY(RgPic *pic, int ofsX, int ofsY);
-void RgPicSetColor(RgPic *pic, const RgPicColor *color);
-void RgPicSetDark(RgPic *pic, int dark);
-void RgPicNotDraw(RgPic *pic, int notDraw);
-RgPicList *CreateRgPicListFromBinary(RgBxx *pBxx, void *pData);
-void DisposeRgPicList(RgPicList *pList);
-void RgPicListDraw(RgPicList *pList, XrgPaint2D *paint);
-void RgPicListSetDrawEnable(RgPicList *pList, int enable);
-void RgPicListSetOffset(RgPicList *pList, int ofsX, int ofsY);
+RgPic *x1_RgPicListGetPic(RgPicList *pList, int index);
+void x1_RgPicSetAlpha(RgPic *pic, int alpha);
+void x1_RgPicSetOfsXY(RgPic *pic, int ofsX, int ofsY);
+void x1_RgPicSetColor(RgPic *pic, const RgPicColor *color);
+void x1_RgPicSetDark(RgPic *pic, int dark);
+void x1_RgPicNotDraw(RgPic *pic, int notDraw);
+RgPicList *x1_CreateRgPicListFromBinary(RgBxx *pBxx, void *pData);
+void x1_DisposeRgPicList(RgPicList *pList);
+void x1_RgPicListDraw(RgPicList *pList, XrgPaint2D *paint);
+void x1_RgPicListSetDrawEnable(RgPicList *pList, int enable);
+void x1_RgPicListSetOffset(RgPicList *pList, int ofsX, int ofsY);
 
 #endif /* INCLUDE_OV12_RG_PICLIST_H */

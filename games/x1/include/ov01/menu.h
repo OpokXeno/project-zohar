@@ -6,32 +6,32 @@
 #include "ov01/gr_gp_init.h"
 
 /* Functions and data used by other translation units. */
-void menuInitBat(void);
-void menuOpenBat(BattleUnit *unit);
-void menuCloseBat(void);
-int menuResultBat(void);
-int menuOpenChkBat(void);
-void menuOpenEth(BattleUnit *unit);
-void menuCloseEth(void);
-int menuResultEth(int *ethId);
-void menuOpenItm(BattleUnit *unit);
-void menuCloseItm(void);
-int menuResultItm(int *itmId);
-void menuStatDispCreate(void);
-void menuStatDispRemove(void);
-void menuStatTexTrans(void);
-void menuStockStart(void);
-void menuStockNext(void);
-void menuStockBoost(void);
-void menuStockDead(int dead);
-void menuTimeSet(int time);
-int menuTimeNext(void);
-int menuTimeGet(void);
-int menuTimeXGet(void);
-void menuBoostDisp(int enabled);
-void menuCritDispOn(int count);
-void menuCritDispOff(void);
-void menuMapHSet(int enable);
-void menuActCurPut(GrPacket *packet, ObjectTask *cursor, BattleUnit *unit, int frame);
+void x1_menuInitBat(void);
+void x1_menuOpenBat(BattleUnit *unit);
+void x1_menuCloseBat(void);
+int x1_menuResultBat(void);
+int x1_menuOpenChkBat(void);
+void x1_menuOpenEth(BattleUnit *unit);
+void x1_menuCloseEth(void);
+int x1_menuResultEth(int *ethId);
+void x1_menuOpenItm(BattleUnit *unit);
+void x1_menuCloseItm(void);
+int x1_menuResultItm(int *itmId);
+void x1_menuStatDispCreate(void);
+void x1_menuStatDispRemove(void);
+void x1_menuStatTexTrans(void);
+void x1_menuStockStart(void);
+void x1_menuStockNext(void);
+void x1_menuStockBoost(void);
+void x1_menuStockDead(int dead);
+void x1_menuTimeSet(int time);
+int x1_menuTimeNext(void);
+int x1_menuTimeGet(void);
+int x1_menuTimeXGet(void);
+void x1_menuBoostDisp(int enabled);
+void x1_menuCritDispOn(int count);
+void x1_menuCritDispOff(void);
+void x1_menuMapHSet(int enable);
+void x1_menuActCurPut(GrPacket *packet, ObjectTask *x1_cursor, BattleUnit *unit, int frame);
 
 #endif /* INCLUDE_OV01_MENU_H */

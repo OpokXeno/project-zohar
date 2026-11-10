@@ -15,18 +15,18 @@
 #define RSRC_INFO_SHOW_PATH_MASK 0xf
 #define RSRC_INFO_PATH_WIDTH 22
 
-extern char EWDefaultResourcePath[];
-extern const char rsrcBlankText[];
-extern const char rsrcDirtyMarkText[];
-extern const char dimColorTag[];
-extern const char spaceText[];
-extern const char grayColorTag[];
+extern char x1_EWDefaultResourcePath[];
+extern const char x1_rsrcBlankText[];
+extern const char x1_rsrcDirtyMarkText[];
+extern const char x1_dimColorTag[];
+extern const char x1_spaceText[];
+extern const char x1_grayColorTag[];
 
 extern u32 strlen(const char *s);
 extern int strncmp(const char *a, const char *b, u32 n);
 extern char *strcat(char *destination, const char *source);
 extern void *memcpy(void *destination, const void *source, u32 size);
-extern char *DB_pathGetShortPath(char *destination, const char *path, int size);
+extern char *x1_DB_pathGetShortPath(char *destination, const char *path, int size);
 extern char *strcpy(char *destination, const char *source);
 extern int sceOpen(const char *path, int flags, ...);
 extern int sceLseek(int fd, int offset, int whence);
@@ -48,37 +48,37 @@ static char *unselectedSTR[2][2];
 
 static char *normalSTR[2][2];
 
-static char *markedSTR[2][2] = {{(char *)rsrcDirtyMarkText, (char *)rsrcBlankText},
-                                {(char *)rsrcDirtyMarkText, (char *)rsrcBlankText}};
+static char *markedSTR[2][2] = {{(char *)x1_rsrcDirtyMarkText, (char *)x1_rsrcBlankText},
+                                {(char *)x1_rsrcDirtyMarkText, (char *)x1_rsrcBlankText}};
 
-static char *selectedSTR[2][2] = {{(char *)rsrcBlankText, (char *)rsrcBlankText},
-                                  {(char *)grayColorTag, (char *)dimColorTag}};
+static char *selectedSTR[2][2] = {{(char *)x1_rsrcBlankText, (char *)x1_rsrcBlankText},
+                                  {(char *)x1_grayColorTag, (char *)x1_dimColorTag}};
 
-static char *unselectedSTR[2][2] = {{(char *)rsrcBlankText, (char *)rsrcBlankText},
-                                    {(char *)dimColorTag, (char *)dimColorTag}};
+static char *unselectedSTR[2][2] = {{(char *)x1_rsrcBlankText, (char *)x1_rsrcBlankText},
+                                    {(char *)x1_dimColorTag, (char *)x1_dimColorTag}};
 
-static char *normalSTR[2][2] = {{(char *)spaceText, (char *)rsrcBlankText}, {(char *)spaceText, (char *)rsrcBlankText}};
+static char *normalSTR[2][2] = {{(char *)x1_spaceText, (char *)x1_rsrcBlankText}, {(char *)x1_spaceText, (char *)x1_rsrcBlankText}};
 
 static int infoIndex = -1;
 
 static int infoLength = -1;
 
-const char rsrcBlankText[8] = "";
+const char x1_rsrcBlankText[8] = "";
 
-const char rsrcDirtyMarkText[8] = "*";
+const char x1_rsrcDirtyMarkText[8] = "*";
 
 /* Text: {color #404040} */
-const char dimColorTag[8] = "\014@@@";
+const char x1_dimColorTag[8] = "\014@@@";
 
 /* Text: {color #808080} */
-const char grayColorTag[8] = "\014\200\200\200";
+const char x1_grayColorTag[8] = "\014\200\200\200";
 
-const char spaceText[4] = " ";
+const char x1_spaceText[4] = " ";
 
-static char *rsrcDefaultPath = EWDefaultResourcePath;
+static char *rsrcDefaultPath = x1_EWDefaultResourcePath;
 
 /* Clears the key of every item whose key equals source and marks those items inactive. */
-void RSRC_inactiveSource(RsrcManager *manager, int source) {
+void x1_RSRC_inactiveSource(RsrcManager *manager, int source) {
     u16 count = manager->item_count;
     int index = 0;
     RsrcItem *item = manager->items;
@@ -100,7 +100,7 @@ void RSRC_inactiveSource(RsrcManager *manager, int source) {
  * block, the item table of item_capacity slots just below it, and the heap
  * grows upward from the start.
  */
-RsrcManager *RSRC_create(void *memory, u32 memory_size, int item_capacity) {
+RsrcManager *x1_RSRC_create(void *memory, u32 memory_size, int item_capacity) {
     RsrcManager *manager;
 
     memset(memory, 0, memory_size);
@@ -113,7 +113,7 @@ RsrcManager *RSRC_create(void *memory, u32 memory_size, int item_capacity) {
     return manager;
 }
 
-void RSRC_setPrintParam(int index, int length) {
+void x1_RSRC_setPrintParam(int index, int length) {
     infoIndex = index;
     infoLength = length;
 }
@@ -123,7 +123,7 @@ void RSRC_setPrintParam(int index, int length) {
  * strings (chosen by mode) and, for files when path display is on, its short
  * path; nothing is printed. Then resets the range.
  */
-int RSRC_info(RsrcManager *manager, int mode) {
+int x1_RSRC_info(RsrcManager *manager, int mode) {
     char line[128];
     char marks[128];
     char path[128];
@@ -169,7 +169,7 @@ int RSRC_info(RsrcManager *manager, int mode) {
             strcat(marks, normalSTR[mode][1]);
         }
         if (item->kind == RSRC_KIND_FILE && show_path != 0) {
-            DB_pathGetShortPath(path, item->key.name, RSRC_INFO_PATH_WIDTH);
+            x1_DB_pathGetShortPath(path, item->key.name, RSRC_INFO_PATH_WIDTH);
         }
     }
     infoIndex = -1;
@@ -177,17 +177,17 @@ int RSRC_info(RsrcManager *manager, int mode) {
     return 0;
 }
 
-char *RSRC_getDefaultPath(void) {
+char *x1_RSRC_getDefaultPath(void) {
     return rsrcDefaultPath;
 }
 
-char *RSRC_setDefaultPath(char *path) {
+char *x1_RSRC_setDefaultPath(char *path) {
     rsrcDefaultPath = path;
     return path;
 }
 
 /* Empties the arena: resets the heap cursor, the item count and the flags of every item slot. */
-void RSRC_init(RsrcManager *manager) {
+void x1_RSRC_init(RsrcManager *manager) {
     u16 *item_flags;
     int index = 0;
 
@@ -205,7 +205,7 @@ void RSRC_init(RsrcManager *manager) {
 }
 
 /* Returns 0 when size more bytes fit in the heap, 1 when they do not. */
-int RSRC_check(RsrcManager *manager, int size) {
+int x1_RSRC_check(RsrcManager *manager, int size) {
     if ((u32)((manager->heap_cursor + size) - manager->heap_origin) < manager->heap_bound) {
         return 0;
     }
@@ -216,22 +216,22 @@ int RSRC_check(RsrcManager *manager, int size) {
  * Allocates size zeroed bytes, rounded up to 16, reusing an inactive item
  * when one is large enough. key is stored with the item.
  */
-void *RSRC_alloc(RsrcManager *manager, u32 size, int key) {
-    RsrcItem *item = RSRC_getDirtyItem(manager, size);
+void *x1_RSRC_alloc(RsrcManager *manager, u32 size, int key) {
+    RsrcItem *item = x1_RSRC_getDirtyItem(manager, size);
 
     if (item == 0) {
         u32 aligned;
 
         if (manager->item_count >= manager->item_capacity) {
-            item = RSRC_getDirtyItem(manager, 0);
+            item = x1_RSRC_getDirtyItem(manager, 0);
             if (item == 0) {
-                RSRC_info(manager, 0);
+                x1_RSRC_info(manager, 0);
             }
         } else {
             item = manager->items + manager->item_count++;
         }
-        if (RSRC_check(manager, size)) {
-            RSRC_info(manager, 0);
+        if (x1_RSRC_check(manager, size)) {
+            x1_RSRC_info(manager, 0);
         }
         aligned = (size + 15) >> 4 << 4;
         item->data = manager->heap_cursor;
@@ -246,7 +246,7 @@ void *RSRC_alloc(RsrcManager *manager, u32 size, int key) {
 }
 
 /* Returns the data of the file item whose name starts with name, or 0. */
-void *RSRC_searchFile(RsrcManager *manager, char *name) {
+void *x1_RSRC_searchFile(RsrcManager *manager, char *name) {
     int index = 0;
     u16 count = manager->item_count;
     int length = strlen(name);
@@ -272,7 +272,7 @@ static int isLeave(RsrcItem *item, int mode) {
  * Compacts the arena: selected items are moved down to the heap origin and
  * packed in the item table, and every other item is dropped.
  */
-void RSRC_dispose(RsrcManager *manager, int mode) {
+void x1_RSRC_dispose(RsrcManager *manager, int mode) {
     RsrcItem *item = manager->items;
     u16 count = manager->item_count;
     char *dst = manager->heap_origin;
@@ -323,7 +323,7 @@ void RSRC_dispose(RsrcManager *manager, int mode) {
     manager->item_count = live;
 }
 
-RsrcItem *RSRC_getItemID(RsrcManager *manager, int id) {
+RsrcItem *x1_RSRC_getItemID(RsrcManager *manager, int id) {
     u16 count = manager->item_count;
     RsrcItem *item = manager->items;
     int index = 0;
@@ -339,7 +339,7 @@ RsrcItem *RSRC_getItemID(RsrcManager *manager, int id) {
     return 0;
 }
 
-RsrcItem *RSRC_getItem2(RsrcManager *manager, u32 key) {
+RsrcItem *x1_RSRC_getItem2(RsrcManager *manager, u32 key) {
     u16 count = manager->item_count;
     RsrcItem *item = manager->items;
     int index = 0;
@@ -355,7 +355,7 @@ RsrcItem *RSRC_getItem2(RsrcManager *manager, u32 key) {
     return 0;
 }
 
-RsrcItem *RSRC_getItem(RsrcManager *manager, void *data) {
+RsrcItem *x1_RSRC_getItem(RsrcManager *manager, void *data) {
     int index;
     u16 count = manager->item_count;
     RsrcItem *item = manager->items;
@@ -376,7 +376,7 @@ RsrcItem *RSRC_getItem(RsrcManager *manager, void *data) {
  * name is already loaded. Returns its data, or 0 when it cannot be opened or
  * does not fit.
  */
-void *RSRC_loadFileSub(RsrcManager *manager, char *path, char *file_name) {
+void *x1_RSRC_loadFileSub(RsrcManager *manager, char *path, char *file_name) {
     char buffer[1024];
     char *data;
     void *found;
@@ -387,7 +387,7 @@ void *RSRC_loadFileSub(RsrcManager *manager, char *path, char *file_name) {
     int name_blocks;
     RsrcItem *item;
 
-    found = RSRC_searchFile(manager, file_name);
+    found = x1_RSRC_searchFile(manager, file_name);
     if (found != 0) {
         return found;
     }
@@ -400,7 +400,7 @@ void *RSRC_loadFileSub(RsrcManager *manager, char *path, char *file_name) {
         return 0;
     }
     size = sceLseek(fd, 0, 2);
-    if (RSRC_check(manager, size)) {
+    if (x1_RSRC_check(manager, size)) {
         return 0;
     }
     sceLseek(fd, 0, 0);
@@ -425,19 +425,19 @@ void *RSRC_loadFileSub(RsrcManager *manager, char *path, char *file_name) {
     return data;
 }
 
-void *RSRC_loadFile2(RsrcManager *manager, char *path, char *file_name) {
-    return RSRC_loadFileSub(manager, path, file_name);
+void *x1_RSRC_loadFile2(RsrcManager *manager, char *path, char *file_name) {
+    return x1_RSRC_loadFileSub(manager, path, file_name);
 }
 
-void *RSRC_loadFile(RsrcManager *manager, char *file_name) {
-    return RSRC_loadFile2(manager, rsrcDefaultPath, file_name);
+void *x1_RSRC_loadFile(RsrcManager *manager, char *file_name) {
+    return x1_RSRC_loadFile2(manager, rsrcDefaultPath, file_name);
 }
 
 /*
  * Finds an inactive item to reuse. size 0 returns the smallest inactive item;
  * otherwise the first inactive item with at least size bytes, or 0.
  */
-RsrcItem *RSRC_getDirtyItem(RsrcManager *manager, u32 size) {
+RsrcItem *x1_RSRC_getDirtyItem(RsrcManager *manager, u32 size) {
     int index;
     u16 count = manager->item_count;
     RsrcItem *item = manager->items;

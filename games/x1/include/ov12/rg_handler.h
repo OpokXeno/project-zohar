@@ -15,13 +15,13 @@ typedef struct RgBgCollision {
 } RgBgCollision;
 
 /* Functions and data used by other translation units. */
-void RgHandlerRobotVsRobot(RgGeom *robotGeom, RgBgCollision *collision);
-void RgHandlerShotVsRobot(RgGeom *shotGeom, RgBgCollision *collision);
-void RgHandlerWeaponVsRobot(RgGeom *weaponGeom, RgBgCollision *collision);
-void RgHandlerShotVsBG(RgGeom *shotGeom, RgBgCollision *collision);
-void RgHandlerWeaponVsBG(RgGeom *weaponGeom, RgBgCollision *collision);
-void RgHandlerCameraVsBG(RgGeom *cameraGeom, RgBgCollision *collision);
-void RgHandlerRobotVsBG(RgGeom *robotGeom, RgBgCollision *collision);
-void RgHandlerRobotAdvVsBG(RgGeom *robotGeom, RgBgCollision *collision);
+void x1_RgHandlerRobotVsRobot(RgGeom *robotGeom, RgBgCollision *collision);
+void x1_RgHandlerShotVsRobot(RgGeom *shotGeom, RgBgCollision *collision);
+void x1_RgHandlerWeaponVsRobot(RgGeom *weaponGeom, RgBgCollision *collision);
+void x1_RgHandlerShotVsBG(RgGeom *shotGeom, RgBgCollision *collision);
+void x1_RgHandlerWeaponVsBG(RgGeom *weaponGeom, RgBgCollision *collision);
+void x1_RgHandlerCameraVsBG(RgGeom *cameraGeom, RgBgCollision *collision);
+void x1_RgHandlerRobotVsBG(RgGeom *robotGeom, RgBgCollision *collision);
+void x1_RgHandlerRobotAdvVsBG(RgGeom *robotGeom, RgBgCollision *collision);
 
 #endif /* INCLUDE_OV12_RG_HANDLER_H */

@@ -32,10 +32,10 @@ static int scWaitParseEftScript(ScriptTaskWaitView *script);
 static int scWaitParseMovieScript(ScriptTaskWaitView *script);
 static int scWaitParseMovScript(ScriptTaskWaitView *script);
 static int scWaitMissileScript(ScriptTaskWaitView *script);
-extern void sefCaclAllTarget(int *target);
+extern void x1_sefCaclAllTarget(int *target);
 
 /* Returns MEfCreate's allocation status; the missile caller ignores it. */
-extern int func_A33648(MissileSpawn *spawn);
+extern int x1_MEfCreate(MissileSpawn *spawn);
 
 static int scWaitParseNopScript(ScriptTaskWaitView *script) {
     return 1;
@@ -49,29 +49,29 @@ static int scWaitParseCntScript(ScriptTaskWaitView *script) {
 }
 
 static int scWaitParseEveScript(ScriptTaskWaitView *script) {
-    ScriptTask *event_task = scGetTaskAdr(_nowScript, script->wait_operand);
+    ScriptTask *event_task = x1_scGetTaskAdr(x1__nowScript, script->wait_operand);
 
     return event_task == 0 || event_task->flags == 0;
 }
 
 /* Returns nonzero once the effect scheduler is dead; then sets the ambient state for the effect. */
 static int scWaitParseEftScript(ScriptTaskWaitView *script) {
-    int scheduler_dead = sefIsDeadSchduler(script->wait_operand);
+    int scheduler_dead = x1_sefIsDeadSchduler(script->wait_operand);
 
     if (scheduler_dead) {
         short amb_effect_no = script->amb_effect_no;
 
         if (script->flags & SCRIPT_TASK_FADE_ON)
-            sdvSetAmbState2(2, amb_effect_no);
+            x1_sdvSetAmbState2(2, amb_effect_no);
         else
-            sdvSetAmbState(2, amb_effect_no);
+            x1_sdvSetAmbState(2, amb_effect_no);
     }
 
     return (short)scheduler_dead;
 }
 
 static int scWaitParseMovieScript(ScriptTaskWaitView *script) {
-    return func_A33248() == 0;
+    return X1_OVERLAY_CALL(1, x1_MMvIsPlaying)() == 0;
 }
 
 static int scWaitParseMovScript(ScriptTaskWaitView *script) {
@@ -82,7 +82,7 @@ static int scWaitParseMovScript(ScriptTaskWaitView *script) {
  * Runs the handler for the task's wait kind.  Returns nonzero, and clears
  * SCRIPT_TASK_WAITING, once the wait is over.
  */
-int scWaitParseScript(ScriptTaskWaitView *script) {
+int x1_scWaitParseScript(ScriptTaskWaitView *script) {
 
     /* WAITNOP: no condition to wait on; the command finishes on its first visit. */
 
@@ -167,11 +167,11 @@ static int scWaitMissileScript(ScriptTaskWaitView *script) {
             int context0;
 
             /* Resolve the command's primary and secondary images and their texture words. */
-            mapper_index = sefSearchMapperIndex(script->amb_effect_no);
-            primary = data->primary_image_index > 0 ? svGetImageListItem(mapper_index, data->primary_image_index) : 0;
+            mapper_index = x1_sefSearchMapperIndex(script->amb_effect_no);
+            primary = data->primary_image_index > 0 ? x1_svGetImageListItem(mapper_index, data->primary_image_index) : 0;
             secondary = 0;
             if (data->secondary_image_index > 0)
-                secondary = svGetImageListItem(mapper_index, data->secondary_image_index);
+                secondary = x1_svGetImageListItem(mapper_index, data->secondary_image_index);
 
             memset(&spawn, 0, sizeof(MissileSpawn));
             if (primary != 0)
@@ -182,8 +182,8 @@ static int scWaitMissileScript(ScriptTaskWaitView *script) {
             /* Pack each image pair's two buffers into one 64-bit register value. */
             for (i = 0, pair = data->image_pairs; i < MISSILE_IMAGE_PAIR_COUNT; i++, pair++) {
                 primary_index = pair->primary_index;
-                primary = primary_index > 0 ? svGetImageListItem(mapper_index, primary_index) : 0;
-                secondary = pair->secondary_index > 0 ? svGetImageListItem(mapper_index, pair->secondary_index) : 0;
+                primary = primary_index > 0 ? x1_svGetImageListItem(mapper_index, primary_index) : 0;
+                secondary = pair->secondary_index > 0 ? x1_svGetImageListItem(mapper_index, pair->secondary_index) : 0;
                 if (primary != 0 && secondary != 0) {
                     psm = primary->format == MISSILE_IMAGE_FORMAT_8BIT ? SCE_GS_PSMT8 : SCE_GS_PSMT4;
                     spawn.pair_registers[i] =
@@ -227,7 +227,7 @@ static int scWaitMissileScript(ScriptTaskWaitView *script) {
             else if (command_type & 0x400)
                 spawn.command_type = command_type - 1024;
             else if (command_type == MISSILE_COMMAND_ALL_TARGETS)
-                sefCaclAllTarget(spawn.target);
+                x1_sefCaclAllTarget(spawn.target);
             else
                 spawn.command_type = MISSILE_SPAWN_DEFAULT;
 
@@ -235,7 +235,7 @@ static int scWaitMissileScript(ScriptTaskWaitView *script) {
             spawn.position[3] = 1.0f;
             spawn.position[1] = entry->position_y * position_scale;
             spawn.position[2] = entry->position_z * position_scale;
-            func_A33648(&spawn);
+            X1_OVERLAY_CALL(1, x1_MEfCreate)(&spawn);
             script->missile_record_index = ++record_index;
             spawned = 1;
         }
@@ -249,7 +249,7 @@ static int scWaitMissileScript(ScriptTaskWaitView *script) {
  * Runs the handler for the task's move kind (0 = nop, 1 = missile command).
  * Returns nonzero, and clears SCRIPT_TASK_MISSILE, once the move is over.
  */
-int scMoveParseScript(ScriptTaskWaitView *script) {
+int x1_scMoveParseScript(ScriptTaskWaitView *script) {
     static int (*moveHandlerTbl[])(ScriptTaskWaitView *) = {scWaitParseNopScript, scWaitMissileScript};
 
     unsigned short move_kind = script->move_kind;

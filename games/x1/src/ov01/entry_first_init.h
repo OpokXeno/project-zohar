@@ -7,7 +7,7 @@
 
 #include "shared.h"
 
-int fadeEndChk(void);
+int x1_fadeEndChk(void);
 
 /* The battle entry sequencer's current phase, one of the entryPhaseNN
    functions of this TU, all shaped int (void). */

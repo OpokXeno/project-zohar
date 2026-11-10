@@ -14,9 +14,9 @@ static int _CheckPillarBall(const RgVector localPosition, RgVector localNormal, 
                             RgVector localCorrection, float halfWidth, float halfDepth, float radius);
 
 /* Assertion and source strings referenced by InitRgGeomPillar. */
-const char geomPillarAssertPillarNotNil[16] = "pPillar != NIL";
+const char x1_geomPillarAssertPillarNotNil[16] = "pPillar != NIL";
 
-const char geomPillarSourcePath[32] = "../rg_geom_pillar.euc.c";
+const char x1_geomPillarSourcePath[32] = "../rg_geom_pillar.euc.c";
 
 /* Both diagonal corners of the test box are given the same fixed local Y;
  * only their X and Z carry the pillar's own half-extents. */
@@ -41,20 +41,20 @@ enum {
  * Initialises the pillar: asserts the geometry handle is non-null, then
  * reuses the tray's own initialiser and marks the type as a pillar.
  */
-void InitRgGeomPillar(RgGeom *pPillar) {
+void x1_InitRgGeomPillar(RgGeom *pPillar) {
     if (pPillar == 0) {
-        assert_prog(geomPillarAssertPillarNotNil, geomPillarSourcePath, 0x15);
+        x1_assert_prog(x1_geomPillarAssertPillarNotNil, x1_geomPillarSourcePath, 0x15);
     }
-    InitRgGeomTray(pPillar);
-    RgGeomSetType(pPillar, RG_GEOM_TYPE_PILLAR);
+    x1_InitRgGeomTray(pPillar);
+    x1_RgGeomSetType(pPillar, RG_GEOM_TYPE_PILLAR);
 }
 
 /* Allocates and initialises a tray, then re-tags it as a pillar. */
-RgGeom *CreateRgGeomPillar(void) {
+RgGeom *x1_CreateRgGeomPillar(void) {
     RgGeom *pillar;
 
-    pillar = CreateRgGeomTray();
-    RgGeomSetType(pillar, RG_GEOM_TYPE_PILLAR);
+    pillar = x1_CreateRgGeomTray();
+    x1_RgGeomSetType(pillar, RG_GEOM_TYPE_PILLAR);
     return pillar;
 }
 
@@ -63,7 +63,7 @@ RgGeom *CreateRgGeomPillar(void) {
  * against the pillar's local box. On a hit, maps the contact point back from
  * local to world space.
  */
-int RgGeomPillarCheckPoint(RgGeomTray *pillar, RgGeomBall *ball, RgVector contact) {
+int x1_RgGeomPillarCheckPoint(RgGeomTray *pillar, RgGeomBall *ball, RgVector contact) {
     static RgVector aFrom;
     static RgVector aTo;
     static RgVector aLeftC;
@@ -87,14 +87,14 @@ int RgGeomPillarCheckPoint(RgGeomTray *pillar, RgGeomBall *ball, RgVector contac
 
         aTo[3] = 1.0f;
         aFrom[3] = 1.0f;
-        XrgApplyVector(aFrom, inverseLocal, aFrom);
-        XrgApplyVector(aTo, inverseLocal, aTo);
+        x1_XrgApplyVector(aFrom, inverseLocal, aFrom);
+        x1_XrgApplyVector(aTo, inverseLocal, aTo);
     }
     aFrom[3] = ball->radius;
     aTo[3] = ball->radius;
 
-    XrgSetVectorXYZ(aLeftC, -pillar->width, RG_GEOM_PILLAR_CORNER_Y, -pillar->height);
-    XrgSetVectorXYZ(aRightC, pillar->width, RG_GEOM_PILLAR_CORNER_Y, pillar->height);
+    x1_XrgSetVectorXYZ(aLeftC, -pillar->width, RG_GEOM_PILLAR_CORNER_Y, -pillar->height);
+    x1_XrgSetVectorXYZ(aRightC, pillar->width, RG_GEOM_PILLAR_CORNER_Y, pillar->height);
 
     corners[0] = &aLeftC;
     corners[1] = &aRightC;
@@ -432,7 +432,7 @@ static int CheckBallBoxCollision(RgVector contact, RgVector *corners[4], int fla
 
 /* Tests a ball against the pillar. On a hit, writes the world-space contact, normal and correction to
  * worldResults[0..2]. */
-int RgGeomPillarCheckBall(RgGeomTray *pillar, RgGeomBall *ball, RgVector worldResults[3]) {
+int x1_RgGeomPillarCheckBall(RgGeomTray *pillar, RgGeomBall *ball, RgVector worldResults[3]) {
     RgVector localPosition;
     RgVector localNormal;
     RgVector localContact;
@@ -641,7 +641,7 @@ static int _CheckPillarBall(const RgVector localPosition, RgVector localNormal, 
                              : "r"(cornerOffset), "r"(localNormal), "r"(probe)
                              : "memory");
         cornerOffsets[0][1] = 0.0f;
-        cornerDistance = XrgNormalizeVector(localCorrection, cornerOffset);
+        cornerDistance = x1_XrgNormalizeVector(localCorrection, cornerOffset);
         if (cornerDistance < radius) {
             float penetration = radius - cornerDistance;
 
@@ -671,7 +671,7 @@ static int _CheckPillarBall(const RgVector localPosition, RgVector localNormal, 
                              : "r"(cornerOffset), "r"(localNormal), "r"(probe)
                              : "memory");
         cornerOffsets[1][1] = 0.0f;
-        cornerDistance = XrgNormalizeVector(localCorrection, cornerOffset);
+        cornerDistance = x1_XrgNormalizeVector(localCorrection, cornerOffset);
         if (cornerDistance < radius) {
             float penetration = radius - cornerDistance;
 
@@ -701,7 +701,7 @@ static int _CheckPillarBall(const RgVector localPosition, RgVector localNormal, 
                              : "r"(cornerOffset), "r"(localNormal), "r"(probe)
                              : "memory");
         cornerOffsets[2][1] = 0.0f;
-        cornerDistance = XrgNormalizeVector(localCorrection, cornerOffset);
+        cornerDistance = x1_XrgNormalizeVector(localCorrection, cornerOffset);
         if (cornerDistance < radius) {
             float penetration = radius - cornerDistance;
 
@@ -731,7 +731,7 @@ static int _CheckPillarBall(const RgVector localPosition, RgVector localNormal, 
                              : "r"(cornerOffset), "r"(localNormal), "r"(probe)
                              : "memory");
         cornerOffsets[3][1] = 0.0f;
-        cornerDistance = XrgNormalizeVector(localCorrection, cornerOffset);
+        cornerDistance = x1_XrgNormalizeVector(localCorrection, cornerOffset);
         if (cornerDistance < radius) {
             float penetration = radius - cornerDistance;
 

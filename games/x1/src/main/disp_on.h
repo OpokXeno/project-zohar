@@ -115,15 +115,15 @@ typedef struct {
     const char *method_reference;   /* +0x30 */
 } EventTimerWork;
 
-extern GameLoopStateRecord GameLoopState;
+extern GameLoopStateRecord x1_GameLoopState;
 
 /* canon: config/header-canon.json chose src/core/main-0021c5c0/xglTaskEntryPrev.c over 0 other accepted spellings */
-XglTaskPrefix *xglTaskEntryNext(XglTaskScheduler *scheduler, int (*callback)(XglTaskPrefix *task),
+XglTaskPrefix *x1_xglTaskEntryNext(XglTaskScheduler *scheduler, int (*callback)(XglTaskPrefix *task),
                                 XglTaskPrefix *entry);
 
-void DISP_on(int countdown);
+void x1_DISP_on(int countdown);
 static int disptest(XglTaskPrefix *task);
-void DISP_off(int countdown);
-extern int EventTimerTask(XglTaskPrefix *task);
+void x1_DISP_off(int countdown);
+extern int x1_EventTimerTask(XglTaskPrefix *task);
 
 #endif /* SRC_MAIN_DISP_ON_H */

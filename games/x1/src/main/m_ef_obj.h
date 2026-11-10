@@ -8,6 +8,6 @@
 #include "shared.h"
 #include "main/m_math.h"
 
-extern MEfObjCamParams mefCamParams;
+extern MEfObjCamParams x1_mefCamParams;
 
 #endif /* SRC_MAIN_M_EF_OBJ_H */

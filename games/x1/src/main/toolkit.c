@@ -39,17 +39,17 @@
 #define TOOLKIT_IMPORT_TRANSFORM(class_object, java_object, px, py, pz, rx, ry, rz)                                    \
     {                                                                                                                  \
         JavaField *component_field;                                                                                    \
-        component_field = lookupClassField((class_object), loadConstString(unit_field_px, -1), 0);                     \
+        component_field = x1_lookupClassField((class_object), x1_loadConstString(x1_unit_field_px, -1), 0);                     \
         (px) = JAVA_FLOAT_FIELD((java_object), component_field);                                                       \
-        component_field = lookupClassField((class_object), loadConstString(unit_field_py, -1), 0);                     \
+        component_field = x1_lookupClassField((class_object), x1_loadConstString(x1_unit_field_py, -1), 0);                     \
         (py) = JAVA_FLOAT_FIELD((java_object), component_field);                                                       \
-        component_field = lookupClassField((class_object), loadConstString(unit_field_pz, -1), 0);                     \
+        component_field = x1_lookupClassField((class_object), x1_loadConstString(x1_unit_field_pz, -1), 0);                     \
         (pz) = JAVA_FLOAT_FIELD((java_object), component_field);                                                       \
-        component_field = lookupClassField((class_object), loadConstString(unit_field_rx, -1), 0);                     \
+        component_field = x1_lookupClassField((class_object), x1_loadConstString(x1_unit_field_rx, -1), 0);                     \
         (rx) = JAVA_FLOAT_FIELD((java_object), component_field);                                                       \
-        component_field = lookupClassField((class_object), loadConstString(unit_field_ry, -1), 0);                     \
+        component_field = x1_lookupClassField((class_object), x1_loadConstString(x1_unit_field_ry, -1), 0);                     \
         (ry) = JAVA_FLOAT_FIELD((java_object), component_field);                                                       \
-        component_field = lookupClassField((class_object), loadConstString(unit_field_rz, -1), 0);                     \
+        component_field = x1_lookupClassField((class_object), x1_loadConstString(x1_unit_field_rz, -1), 0);                     \
         (rz) = JAVA_FLOAT_FIELD((java_object), component_field);                                                       \
     }
 
@@ -107,68 +107,68 @@ typedef struct ToolkitPeerGroupCall {
     unsigned int valueBits;
 } ToolkitPeerGroupCall;
 
-extern ToolkitGameLoopState GameLoopState;
-extern ToolkitUnitSequenceEntry unitSequence[];
-extern ToolkitMapUnitPeer *MAP_createUnitPeer(int identifier, int unit_id);
-extern Actor *ACT_createChr(int identifier, int character_id);
-extern void ACT_updateNPC(Actor *peer);
+extern ToolkitGameLoopState x1_GameLoopState;
+extern ToolkitUnitSequenceEntry x1_unitSequence[];
+extern ToolkitMapUnitPeer *x1_MAP_createUnitPeer(int identifier, int unit_id);
+extern Actor *x1_ACT_createChr(int identifier, int character_id);
+extern void x1_ACT_updateNPC(Actor *peer);
 static void *getPeer_Unit(SceneObject java_unit);
-extern void *getPeer_Enepc(SceneObject java_character);
+extern void *x1_getPeer_Enepc(SceneObject java_character);
 static void *getPeer_Effect(SceneObject java_effect);
 static void *getPeer_Stage(SceneObject java_stage);
 
 /* Java field names looked up by the peer functions. */
-const char unit_field_algorithm[16] = "algorithm";
+const char x1_unit_field_algorithm[16] = "algorithm";
 
-const char unit_field_id[8] = "id";
+const char x1_unit_field_id[8] = "id";
 
-const char unit_field_px[8] = "px";
+const char x1_unit_field_px[8] = "px";
 
-const char unit_field_py[8] = "py";
+const char x1_unit_field_py[8] = "py";
 
-const char unit_field_pz[8] = "pz";
+const char x1_unit_field_pz[8] = "pz";
 
-const char unit_field_rx[8] = "rx";
+const char x1_unit_field_rx[8] = "rx";
 
-const char unit_field_ry[8] = "ry";
+const char x1_unit_field_ry[8] = "ry";
 
-const char unit_field_rz[8] = "rz";
+const char x1_unit_field_rz[8] = "rz";
 
-const char unit_field_peer[8] = "peer";
+const char x1_unit_field_peer[8] = "peer";
 
-const char lightPeerClassName[8] = "light";
+const char x1_lightPeerClassName[8] = "light";
 
 /* Writes the peer's position back into the Java unit's px, py and pz fields. */
 static inline void writeUnitPosition(SceneObject java_unit, void *unit_class, ToolkitMapUnitPeer *peer) {
     JavaField *field;
 
-    field = lookupClassField(unit_class, loadConstString(unit_field_px, -1), 0);
+    field = x1_lookupClassField(unit_class, x1_loadConstString(x1_unit_field_px, -1), 0);
     JAVA_FLOAT_FIELD(java_unit, field) = peer->position_x;
-    field = lookupClassField(unit_class, loadConstString(unit_field_py, -1), 0);
+    field = x1_lookupClassField(unit_class, x1_loadConstString(x1_unit_field_py, -1), 0);
     JAVA_FLOAT_FIELD(java_unit, field) = peer->position_y;
-    field = lookupClassField(unit_class, loadConstString(unit_field_pz, -1), 0);
+    field = x1_lookupClassField(unit_class, x1_loadConstString(x1_unit_field_pz, -1), 0);
     JAVA_FLOAT_FIELD(java_unit, field) = peer->position_z;
 }
 
 /* Native entry point: returns the peer for a Java object, chosen by its class (Chr, Unit, Effect or Stage). Returns 0
  * for other classes. */
-void Java_xeno_util_Toolkit_getPeer__Ljava_lang_Object_(JThread *thread, ToolkitPeerCall *arguments, void **result) {
+void x1_Java_xeno_util_Toolkit_getPeer__Ljava_lang_Object_(JThread *thread, ToolkitPeerCall *arguments, void **result) {
     SceneObject object;
 
     object = arguments->object;
-    if (JNI_isInstanceOf(object, classJava_xeno_Chr) == 1) {
-        if (JNI_isInstanceOf(object, classJava_xeno_Enepc) == 1)
-            *result = getPeer_Enepc(object);
+    if (x1_JNI_isInstanceOf(object, x1_classJava_xeno_Chr) == 1) {
+        if (x1_JNI_isInstanceOf(object, x1_classJava_xeno_Enepc) == 1)
+            *result = x1_getPeer_Enepc(object);
         else
-            *result = getPeer_Chr(object);
-    } else if (JNI_isInstanceOf(object, classJava_xeno_Unit) == 1) {
-        if (JNI_isInstanceOf(object, classJava_xeno_Uwamono) == 1)
-            *result = getPeer_Uwamono(object);
+            *result = x1_getPeer_Chr(object);
+    } else if (x1_JNI_isInstanceOf(object, x1_classJava_xeno_Unit) == 1) {
+        if (x1_JNI_isInstanceOf(object, x1_classJava_xeno_Uwamono) == 1)
+            *result = x1_getPeer_Uwamono(object);
         else
             *result = getPeer_Unit(object);
-    } else if (JNI_isInstanceOf(object, classJava_xeno_Effect) == 1) {
+    } else if (x1_JNI_isInstanceOf(object, x1_classJava_xeno_Effect) == 1) {
         *result = getPeer_Effect(object);
-    } else if (JNI_isInstanceOf(object, classJava_xeno_Stage) == 1) {
+    } else if (x1_JNI_isInstanceOf(object, x1_classJava_xeno_Stage) == 1) {
         *result = getPeer_Stage(object);
     } else {
         *result = 0;
@@ -188,16 +188,16 @@ static void *getPeer_Unit(SceneObject java_unit) {
     int unit_id;
     int algorithm;
 
-    unit_class = classJava_xeno_Unit;
-    field = lookupClassField(unit_class, loadConstString(unit_field_id, -1), 0);
+    unit_class = x1_classJava_xeno_Unit;
+    field = x1_lookupClassField(unit_class, x1_loadConstString(x1_unit_field_id, -1), 0);
     unit_id = JAVA_INT_FIELD(java_unit, field);
-    field = lookupClassField(unit_class, loadConstString(unit_field_algorithm, -1), 0);
+    field = x1_lookupClassField(unit_class, x1_loadConstString(x1_unit_field_algorithm, -1), 0);
     algorithm = JAVA_INT_FIELD(java_unit, field);
 
-    peer = MAP_createUnitPeer(-1, unit_id);
-    sequence = &unitSequence[peer->slot_number];
-    sequence->group = XTK_peerGroup[1];
-    thread = JNI_createThread(JTHREAD_KIND_UNIT, TOOLKIT_PEER_THREAD_FRAMES, TOOLKIT_PEER_THREAD_STACK_WORDS);
+    peer = x1_MAP_createUnitPeer(-1, unit_id);
+    sequence = &x1_unitSequence[peer->slot_number];
+    sequence->group = x1_XTK_peerGroup[1];
+    thread = x1_JNI_createThread(JTHREAD_KIND_UNIT, TOOLKIT_PEER_THREAD_FRAMES, TOOLKIT_PEER_THREAD_STACK_WORDS);
     thread->java_object = java_unit;
     peer->java_object = java_unit;
 
@@ -210,7 +210,7 @@ static void *getPeer_Unit(SceneObject java_unit) {
         ToolkitUnitTransform *source;
         ToolkitUnitTransform *transform;
 
-        display = GameLoopState.map_display;
+        display = x1_GameLoopState.map_display;
         if (display != 0) {
             model = display->model;
             if (model != 0) {
@@ -231,7 +231,7 @@ static void *getPeer_Unit(SceneObject java_unit) {
         ToolkitMapModel *model;
         ToolkitUnitTransform *table;
 
-        display = GameLoopState.map_display;
+        display = x1_GameLoopState.map_display;
         if (display != 0) {
             model = display->model;
             if (model != 0) {
@@ -246,23 +246,23 @@ static void *getPeer_Unit(SceneObject java_unit) {
     }
     case 0:
     default: {
-        field = lookupClassField(unit_class, loadConstString(unit_field_px, -1), 0);
+        field = x1_lookupClassField(unit_class, x1_loadConstString(x1_unit_field_px, -1), 0);
         peer->position_x = JAVA_FLOAT_FIELD(java_unit, field);
-        field = lookupClassField(unit_class, loadConstString(unit_field_py, -1), 0);
+        field = x1_lookupClassField(unit_class, x1_loadConstString(x1_unit_field_py, -1), 0);
         peer->position_y = JAVA_FLOAT_FIELD(java_unit, field);
-        field = lookupClassField(unit_class, loadConstString(unit_field_pz, -1), 0);
+        field = x1_lookupClassField(unit_class, x1_loadConstString(x1_unit_field_pz, -1), 0);
         peer->position_z = JAVA_FLOAT_FIELD(java_unit, field);
         break;
     }
     }
 
-    field = lookupClassField(unit_class, loadConstString(unit_field_rx, -1), 0);
+    field = x1_lookupClassField(unit_class, x1_loadConstString(x1_unit_field_rx, -1), 0);
     peer->rotation_x = JAVA_FLOAT_FIELD(java_unit, field);
-    field = lookupClassField(unit_class, loadConstString(unit_field_ry, -1), 0);
+    field = x1_lookupClassField(unit_class, x1_loadConstString(x1_unit_field_ry, -1), 0);
     peer->rotation_y = JAVA_FLOAT_FIELD(java_unit, field);
-    field = lookupClassField(unit_class, loadConstString(unit_field_rz, -1), 0);
+    field = x1_lookupClassField(unit_class, x1_loadConstString(x1_unit_field_rz, -1), 0);
     peer->rotation_z = JAVA_FLOAT_FIELD(java_unit, field);
-    field = lookupClassField(unit_class, loadConstString(unit_field_peer, -1), 0);
+    field = x1_lookupClassField(unit_class, x1_loadConstString(x1_unit_field_peer, -1), 0);
     JAVA_OBJECT_FIELD(java_unit, field) = peer;
 
     peer->rotation_x = peer->rotation_x / 180.0f * 3.1415927f;
@@ -275,7 +275,7 @@ static void *getPeer_Unit(SceneObject java_unit) {
  * Creates the enemy actor peer for a Java xeno.Chr, copies its position and
  * rotation (converted from degrees to radians), and attaches a Light peer.
  */
-void *getPeer_Enepc(SceneObject java_character) {
+void *x1_getPeer_Enepc(SceneObject java_character) {
     void *character_class;
     JavaField *field;
     Actor *peer;
@@ -283,41 +283,41 @@ void *getPeer_Enepc(SceneObject java_character) {
     SceneObject light_object;
     int enemy_id;
 
-    character_class = classJava_xeno_Chr;
-    field = lookupClassField(character_class, loadConstString(unit_field_id, -1), 0);
+    character_class = x1_classJava_xeno_Chr;
+    field = x1_lookupClassField(character_class, x1_loadConstString(x1_unit_field_id, -1), 0);
     enemy_id = JAVA_INT_FIELD(java_character, field);
-    field = lookupClassField(character_class, loadConstString(unit_field_algorithm, -1), 0);
+    field = x1_lookupClassField(character_class, x1_loadConstString(x1_unit_field_algorithm, -1), 0);
     (void)field;
 
-    peer = ACT_createEnemy(-1, enemy_id);
-    ACT_initMotion(peer);
-    thread = JNI_createThread(JTHREAD_KIND_CHR, TOOLKIT_PEER_THREAD_FRAMES, TOOLKIT_PEER_THREAD_STACK_WORDS);
+    peer = x1_ACT_createEnemy(-1, enemy_id);
+    x1_ACT_initMotion(peer);
+    thread = x1_JNI_createThread(JTHREAD_KIND_CHR, TOOLKIT_PEER_THREAD_FRAMES, TOOLKIT_PEER_THREAD_STACK_WORDS);
     thread->java_object = java_character;
     peer->java_object = java_character;
 
-    field = lookupClassField(character_class, loadConstString(unit_field_px, -1), 0);
+    field = x1_lookupClassField(character_class, x1_loadConstString(x1_unit_field_px, -1), 0);
     peer->position.x = JAVA_FLOAT_FIELD(java_character, field);
-    field = lookupClassField(character_class, loadConstString(unit_field_py, -1), 0);
+    field = x1_lookupClassField(character_class, x1_loadConstString(x1_unit_field_py, -1), 0);
     peer->position.y = JAVA_FLOAT_FIELD(java_character, field);
-    field = lookupClassField(character_class, loadConstString(unit_field_pz, -1), 0);
+    field = x1_lookupClassField(character_class, x1_loadConstString(x1_unit_field_pz, -1), 0);
     peer->position.z = JAVA_FLOAT_FIELD(java_character, field);
-    field = lookupClassField(character_class, loadConstString(unit_field_rx, -1), 0);
+    field = x1_lookupClassField(character_class, x1_loadConstString(x1_unit_field_rx, -1), 0);
     peer->rotation.x = JAVA_FLOAT_FIELD(java_character, field);
-    field = lookupClassField(character_class, loadConstString(unit_field_ry, -1), 0);
+    field = x1_lookupClassField(character_class, x1_loadConstString(x1_unit_field_ry, -1), 0);
     peer->rotation.y = JAVA_FLOAT_FIELD(java_character, field);
-    field = lookupClassField(character_class, loadConstString(unit_field_rz, -1), 0);
+    field = x1_lookupClassField(character_class, x1_loadConstString(x1_unit_field_rz, -1), 0);
     peer->rotation.z = JAVA_FLOAT_FIELD(java_character, field);
-    field = lookupClassField(character_class, loadConstString(unit_field_peer, -1), 0);
+    field = x1_lookupClassField(character_class, x1_loadConstString(x1_unit_field_peer, -1), 0);
     JAVA_OBJECT_FIELD(java_character, field) = peer;
 
     peer->rotation.x = peer->rotation.x / 180.0f * 3.1415927f;
     peer->rotation.y = peer->rotation.y / 180.0f * 3.1415927f;
     peer->rotation.z = peer->rotation.z / 180.0f * 3.1415927f;
 
-    field = lookupClassField(character_class, loadConstString(lightPeerClassName, -1), 0);
-    light_object = newObject(classJava_xeno_Light);
+    field = x1_lookupClassField(character_class, x1_loadConstString(x1_lightPeerClassName, -1), 0);
+    light_object = x1_newObject(x1_classJava_xeno_Light);
     JAVA_OBJECT_FIELD(java_character, field) = light_object;
-    field = lookupClassField(classJava_xeno_Light, loadConstString(unit_field_peer, -1), 0);
+    field = x1_lookupClassField(x1_classJava_xeno_Light, x1_loadConstString(x1_unit_field_peer, -1), 0);
     JAVA_OBJECT_FIELD(light_object, field) = &peer->light;
     return peer;
 }
@@ -327,40 +327,40 @@ void *getPeer_Enepc(SceneObject java_character) {
  * thread for it, copies its position and rotation fields (rotations converted
  * from degrees to radians) and stores the peer back into the Java peer field.
  */
-void *getPeer_Uwamono(SceneObject java_unit) {
+void *x1_getPeer_Uwamono(SceneObject java_unit) {
     NativeUnitPeer *peer;
-    void *unit_class = classJava_xeno_Unit;
+    void *unit_class = x1_classJava_xeno_Unit;
     JavaField *field;
     JavaField *algorithm_field;
     JavaThread *thread;
     int unit_id;
 
-    field = lookupClassField(unit_class, loadConstString(unit_field_id, -1), 0);
+    field = x1_lookupClassField(unit_class, x1_loadConstString(x1_unit_field_id, -1), 0);
     unit_id = JAVA_INT_FIELD(java_unit, field);
     /*
      * The algorithm-field lookup is kept although its result is never read.
      * It is preserved so the call sequence matches the original; the value has no effect.
      */
-    algorithm_field = lookupClassField(unit_class, loadConstString(unit_field_algorithm, -1), 0);
+    algorithm_field = x1_lookupClassField(unit_class, x1_loadConstString(x1_unit_field_algorithm, -1), 0);
     (void)algorithm_field;
-    peer = Unit_CreateUwamono(-1, unit_id);
-    thread = JNI_createThread(JTHREAD_KIND_UNIT, TOOLKIT_PEER_THREAD_FRAMES, TOOLKIT_PEER_THREAD_STACK_WORDS);
+    peer = x1_Unit_CreateUwamono(-1, unit_id);
+    thread = x1_JNI_createThread(JTHREAD_KIND_UNIT, TOOLKIT_PEER_THREAD_FRAMES, TOOLKIT_PEER_THREAD_STACK_WORDS);
     thread->java_object = java_unit;
     peer->java_object = java_unit;
 
-    field = lookupClassField(unit_class, loadConstString(unit_field_px, -1), 0);
+    field = x1_lookupClassField(unit_class, x1_loadConstString(x1_unit_field_px, -1), 0);
     peer->position_x = JAVA_FLOAT_FIELD(java_unit, field);
-    field = lookupClassField(unit_class, loadConstString(unit_field_py, -1), 0);
+    field = x1_lookupClassField(unit_class, x1_loadConstString(x1_unit_field_py, -1), 0);
     peer->position_y = JAVA_FLOAT_FIELD(java_unit, field);
-    field = lookupClassField(unit_class, loadConstString(unit_field_pz, -1), 0);
+    field = x1_lookupClassField(unit_class, x1_loadConstString(x1_unit_field_pz, -1), 0);
     peer->position_z = JAVA_FLOAT_FIELD(java_unit, field);
-    field = lookupClassField(unit_class, loadConstString(unit_field_rx, -1), 0);
+    field = x1_lookupClassField(unit_class, x1_loadConstString(x1_unit_field_rx, -1), 0);
     peer->rotation_x = JAVA_FLOAT_FIELD(java_unit, field);
-    field = lookupClassField(unit_class, loadConstString(unit_field_ry, -1), 0);
+    field = x1_lookupClassField(unit_class, x1_loadConstString(x1_unit_field_ry, -1), 0);
     peer->rotation_y = JAVA_FLOAT_FIELD(java_unit, field);
-    field = lookupClassField(unit_class, loadConstString(unit_field_rz, -1), 0);
+    field = x1_lookupClassField(unit_class, x1_loadConstString(x1_unit_field_rz, -1), 0);
     peer->rotation_z = JAVA_FLOAT_FIELD(java_unit, field);
-    field = lookupClassField(unit_class, loadConstString(unit_field_peer, -1), 0);
+    field = x1_lookupClassField(unit_class, x1_loadConstString(x1_unit_field_peer, -1), 0);
     peer->rotation_x = peer->rotation_x / 180.0f * 3.141592741f;
     peer->rotation_y = peer->rotation_y / 180.0f * 3.141592741f;
     peer->rotation_z = peer->rotation_z / 180.0f * 3.141592741f;
@@ -373,7 +373,7 @@ void *getPeer_Uwamono(SceneObject java_unit) {
  * (rotations converted from degrees to radians). A nonzero algorithm field makes
  * the peer an NPC updated by ACT_updateNPC. Also attaches a Light peer.
  */
-void *getPeer_Chr(SceneObject java_character) {
+void *x1_getPeer_Chr(SceneObject java_character) {
     void *character_class;
     JavaField *field;
     Actor *peer;
@@ -386,21 +386,21 @@ void *getPeer_Chr(SceneObject java_character) {
     register float half_turn;
     float rotation_x;
 
-    character_class = classJava_xeno_Chr;
-    field = lookupClassField(character_class, loadConstString(unit_field_id, -1), 0);
+    character_class = x1_classJava_xeno_Chr;
+    field = x1_lookupClassField(character_class, x1_loadConstString(x1_unit_field_id, -1), 0);
     character_id = JAVA_INT_FIELD(java_character, field);
-    field = lookupClassField(character_class, loadConstString(unit_field_algorithm, -1), 0);
+    field = x1_lookupClassField(character_class, x1_loadConstString(x1_unit_field_algorithm, -1), 0);
     algorithm = JAVA_INT_FIELD(java_character, field);
 
-    peer = ACT_createChr(-1, character_id);
-    ACT_initMotion(peer);
-    thread = JNI_createThread(JTHREAD_KIND_CHR, TOOLKIT_PEER_THREAD_FRAMES, TOOLKIT_PEER_THREAD_STACK_WORDS);
+    peer = x1_ACT_createChr(-1, character_id);
+    x1_ACT_initMotion(peer);
+    thread = x1_JNI_createThread(JTHREAD_KIND_CHR, TOOLKIT_PEER_THREAD_FRAMES, TOOLKIT_PEER_THREAD_STACK_WORDS);
     thread->java_object = java_character;
     peer->java_object = java_character;
 
     TOOLKIT_IMPORT_TRANSFORM(character_class, java_character, peer->position.x, peer->position.y, peer->position.z,
                              peer->rotation.x, peer->rotation.y, peer->rotation.z);
-    field = lookupClassField(character_class, loadConstString(unit_field_peer, -1), 0);
+    field = x1_lookupClassField(character_class, x1_loadConstString(x1_unit_field_peer, -1), 0);
     JAVA_OBJECT_FIELD(java_character, field) = peer;
 
     rotation_x = peer->rotation.x;
@@ -410,17 +410,17 @@ void *getPeer_Chr(SceneObject java_character) {
     peer->rotation.z = peer->rotation.z / half_turn * 3.1415927f;
 
     if ((algorithm & TOOLKIT_ALGORITHM_MASK) != 0) {
-        peer->update = ACT_updateNPC;
-        sequence = &actSequence[peer->number];
+        peer->update = x1_ACT_updateNPC;
+        sequence = &x1_actSequence[peer->number];
         sequence->anchor.x = peer->position.x;
         sequence->anchor.y = peer->position.y;
         sequence->anchor.z = peer->position.z;
     }
 
-    field = lookupClassField(character_class, loadConstString(lightPeerClassName, -1), 0);
-    light_object = newObject(classJava_xeno_Light);
+    field = x1_lookupClassField(character_class, x1_loadConstString(x1_lightPeerClassName, -1), 0);
+    light_object = x1_newObject(x1_classJava_xeno_Light);
     JAVA_OBJECT_FIELD(java_character, field) = light_object;
-    field = lookupClassField(classJava_xeno_Light, loadConstString(unit_field_peer, -1), 0);
+    field = x1_lookupClassField(x1_classJava_xeno_Light, x1_loadConstString(x1_unit_field_peer, -1), 0);
     JAVA_OBJECT_FIELD(light_object, field) = &peer->light;
     return peer;
 }
@@ -438,32 +438,32 @@ static void *getPeer_Effect(SceneObject java_effect) {
     Vector4 orientation;
     int effect_id;
 
-    effect_class = classJava_xeno_Effect;
-    field = lookupClassField(effect_class, loadConstString(unit_field_id, -1), 0);
+    effect_class = x1_classJava_xeno_Effect;
+    field = x1_lookupClassField(effect_class, x1_loadConstString(x1_unit_field_id, -1), 0);
     effect_id = JAVA_INT_FIELD(java_effect, field);
-    field = lookupClassField(effect_class, loadConstString(unit_field_px, -1), 0);
-    sefLoadEffectCf(0, effect_id);
+    field = x1_lookupClassField(effect_class, x1_loadConstString(x1_unit_field_px, -1), 0);
+    x1_sefLoadEffectCf(0, effect_id);
     position.x = JAVA_FLOAT_FIELD(java_effect, field);
 
-    field = lookupClassField(effect_class, loadConstString(unit_field_py, -1), 0);
+    field = x1_lookupClassField(effect_class, x1_loadConstString(x1_unit_field_py, -1), 0);
     position.y = JAVA_FLOAT_FIELD(java_effect, field);
-    field = lookupClassField(effect_class, loadConstString(unit_field_pz, -1), 0);
+    field = x1_lookupClassField(effect_class, x1_loadConstString(x1_unit_field_pz, -1), 0);
     position.z = JAVA_FLOAT_FIELD(java_effect, field);
 
-    field = lookupClassField(effect_class, loadConstString(unit_field_ry, -1), 0);
+    field = x1_lookupClassField(effect_class, x1_loadConstString(x1_unit_field_ry, -1), 0);
     orientation.x = 0.0f;
     orientation.z = 0.0f;
     orientation.y = JAVA_FLOAT_FIELD(java_effect, field);
-    peer = sefCreateEffectCf(effect_id, &position, &orientation);
+    peer = x1_sefCreateEffectCf(effect_id, &position, &orientation);
 
     if (peer == 0) {
-        field = lookupClassField(effect_class, loadConstString(unit_field_peer, -1), 0);
+        field = x1_lookupClassField(effect_class, x1_loadConstString(x1_unit_field_peer, -1), 0);
         JAVA_OBJECT_FIELD(java_effect, field) = 0;
         return 0;
     }
 
     peer->savedActive = java_effect;
-    field = lookupClassField(effect_class, loadConstString(unit_field_peer, -1), 0);
+    field = x1_lookupClassField(effect_class, x1_loadConstString(x1_unit_field_peer, -1), 0);
     JAVA_OBJECT_FIELD(java_effect, field) = peer;
     return peer;
 }
@@ -475,29 +475,29 @@ static void *getPeer_Stage(SceneObject java_stage) {
     ToolkitStagePeer *peer;
     JavaThread *thread;
 
-    stage_class = classJava_xeno_Stage;
-    if (!JNI_isInstanceOf(java_stage, stage_class))
+    stage_class = x1_classJava_xeno_Stage;
+    if (!x1_JNI_isInstanceOf(java_stage, stage_class))
         return 0;
 
-    field = lookupClassField(stage_class, loadConstString(unit_field_id, -1), 0);
-    peer = STAGE_create(JAVA_USHORT_FIELD(java_stage, field));
-    thread = JNI_createThread(JTHREAD_KIND_STAGE, TOOLKIT_STAGE_THREAD_FRAMES, TOOLKIT_PEER_THREAD_STACK_WORDS);
+    field = x1_lookupClassField(stage_class, x1_loadConstString(x1_unit_field_id, -1), 0);
+    peer = x1_STAGE_create(JAVA_USHORT_FIELD(java_stage, field));
+    thread = x1_JNI_createThread(JTHREAD_KIND_STAGE, TOOLKIT_STAGE_THREAD_FRAMES, TOOLKIT_PEER_THREAD_STACK_WORDS);
     thread->java_object = java_stage;
     peer->java_object = java_stage;
 
-    field = lookupClassField(stage_class, loadConstString(unit_field_peer, -1), 0);
+    field = x1_lookupClassField(stage_class, x1_loadConstString(x1_unit_field_peer, -1), 0);
     JAVA_OBJECT_FIELD(java_stage, field) = peer;
     return peer;
 }
 
-void Java_xeno_util_Toolkit_call__Ljava_lang_Object_Ljava_lang_String_(void) {}
+void x1_Java_xeno_util_Toolkit_call__Ljava_lang_Object_Ljava_lang_String_(void) {}
 
 /*
  * Loads resource id for a Java Chr or Unit. Returns the motion load result for a
  * Chr, the map unit load result for a Unit with no algorithm bits, and the
  * masked algorithm value for other units.
  */
-int Java_xeno_util_Toolkit_loadResource__Ljava_lang_Object_I(JThread *thread, ToolkitResourceCall *arguments) {
+int x1_Java_xeno_util_Toolkit_loadResource__Ljava_lang_Object_I(JThread *thread, ToolkitResourceCall *arguments) {
     JavaField *field;
     Actor *chr_peer;
     ToolkitUnitPeer *unit_peer;
@@ -506,36 +506,36 @@ int Java_xeno_util_Toolkit_loadResource__Ljava_lang_Object_I(JThread *thread, To
     int resource_id;
     int result;
 
-    resource_id = XTK_getResourceID();
+    resource_id = x1_XTK_getResourceID();
     object = arguments->object;
     id = arguments->id;
 
-    if (JNI_isInstanceOf(object, classJava_xeno_Chr)) {
-        field = lookupClassField(classJava_xeno_Chr, loadConstString(unit_field_peer, -1), 0);
+    if (x1_JNI_isInstanceOf(object, x1_classJava_xeno_Chr)) {
+        field = x1_lookupClassField(x1_classJava_xeno_Chr, x1_loadConstString(x1_unit_field_peer, -1), 0);
         chr_peer = JAVA_OBJECT_FIELD(object, field);
-        ACT_loadResource(chr_peer, id);
-        return ACT_loadMotion(chr_peer, id, resource_id);
+        x1_ACT_loadResource(chr_peer, id);
+        return x1_ACT_loadMotion(chr_peer, id, resource_id);
     }
 
-    result = JNI_isInstanceOf(object, classJava_xeno_Unit);
+    result = x1_JNI_isInstanceOf(object, x1_classJava_xeno_Unit);
     if (result != 0) {
-        field = lookupClassField(classJava_xeno_Unit, loadConstString(unit_field_peer, -1), 0);
+        field = x1_lookupClassField(x1_classJava_xeno_Unit, x1_loadConstString(x1_unit_field_peer, -1), 0);
         unit_peer = JAVA_OBJECT_FIELD(object, field);
-        field = lookupClassField(classJava_xeno_Unit, loadConstString(unit_field_algorithm, -1), 0);
+        field = x1_lookupClassField(x1_classJava_xeno_Unit, x1_loadConstString(x1_unit_field_algorithm, -1), 0);
         result = JAVA_INT_FIELD(object, field) & TOOLKIT_ALGORITHM_MASK;
         if (result == 0)
-            return MAP_loadUnitResource(unit_peer, id);
+            return x1_MAP_loadUnitResource(unit_peer, id);
     }
     return result;
 }
 
-void Java_xeno_util_Toolkit_loadResource__Ljava_lang_String_(JThread *thread, ToolkitStringCall *arguments,
+void x1_Java_xeno_util_Toolkit_loadResource__Ljava_lang_String_(JThread *thread, ToolkitStringCall *arguments,
                                                              int *result) {
-    *result = XTK_findFile(arguments->name->storage->bytes);
+    *result = x1_XTK_findFile(arguments->name->storage->bytes);
 }
 
 /* Stores resource value `id` in the peer of a Java Chr or Unit, at the slot given by resource_id. */
-void Java_xeno_util_Toolkit_loadResource__Ljava_lang_Object_Ljava_lang_Object_I(JavaThread *thread,
+void x1_Java_xeno_util_Toolkit_loadResource__Ljava_lang_Object_Ljava_lang_Object_I(JavaThread *thread,
                                                                                 ToolkitResourceIndexCall *arguments) {
     JavaField *field;
     Actor *character_peer;
@@ -548,15 +548,15 @@ void Java_xeno_util_Toolkit_loadResource__Ljava_lang_Object_Ljava_lang_Object_I(
     resource_value = arguments->id;
     resource_index = arguments->resource_id;
 
-    if (JNI_isInstanceOf(java_object, classJava_xeno_Chr) != 0) {
-        field = lookupClassField(classJava_xeno_Chr, loadConstString(unit_field_peer, -1), 0);
+    if (x1_JNI_isInstanceOf(java_object, x1_classJava_xeno_Chr) != 0) {
+        field = x1_lookupClassField(x1_classJava_xeno_Chr, x1_loadConstString(x1_unit_field_peer, -1), 0);
         character_peer = JAVA_OBJECT_FIELD(java_object, field);
         if (resource_index < ACTOR_RESOURCE_COUNT)
             ACTOR_RESOURCES(character_peer)[resource_index] = (void *)resource_value;
-    } else if (JNI_isInstanceOf(java_object, classJava_xeno_Unit) != 0) {
-        field = lookupClassField(classJava_xeno_Unit, loadConstString(unit_field_peer, -1), 0);
+    } else if (x1_JNI_isInstanceOf(java_object, x1_classJava_xeno_Unit) != 0) {
+        field = x1_lookupClassField(x1_classJava_xeno_Unit, x1_loadConstString(x1_unit_field_peer, -1), 0);
         unit_peer = JAVA_OBJECT_FIELD(java_object, field);
-        field = lookupClassField(classJava_xeno_Unit, loadConstString(unit_field_algorithm, -1), 0);
+        field = x1_lookupClassField(x1_classJava_xeno_Unit, x1_loadConstString(x1_unit_field_algorithm, -1), 0);
         (void)field;
 
         if (resource_index == 0) {
@@ -574,7 +574,7 @@ void Java_xeno_util_Toolkit_loadResource__Ljava_lang_Object_Ljava_lang_Object_I(
  * no algorithm bits, the map unit resource is loaded, then a file keyed by
  * resource_id, which is kept in the peer's resource field.
  */
-int Java_xeno_util_Toolkit_loadResource__Ljava_lang_Object_II(JThread *thread, ToolkitResourceIndexCall *arguments) {
+int x1_Java_xeno_util_Toolkit_loadResource__Ljava_lang_Object_II(JThread *thread, ToolkitResourceIndexCall *arguments) {
     JavaField *field;
     Actor *chr_peer;
     ToolkitUnitPeer *unit_peer;
@@ -583,37 +583,37 @@ int Java_xeno_util_Toolkit_loadResource__Ljava_lang_Object_II(JThread *thread, T
     int resource_id;
     int result;
 
-    XTK_getResourceID();
+    x1_XTK_getResourceID();
     object = arguments->object;
     id = arguments->id;
     resource_id = arguments->resource_id;
 
-    if (JNI_isInstanceOf(object, classJava_xeno_Chr)) {
-        field = lookupClassField(classJava_xeno_Chr, loadConstString(unit_field_peer, -1), 0);
+    if (x1_JNI_isInstanceOf(object, x1_classJava_xeno_Chr)) {
+        field = x1_lookupClassField(x1_classJava_xeno_Chr, x1_loadConstString(x1_unit_field_peer, -1), 0);
         chr_peer = JAVA_OBJECT_FIELD(object, field);
-        ACT_loadResource(chr_peer, id);
-        return ACT_loadMotion(chr_peer, resource_id, 3);
+        x1_ACT_loadResource(chr_peer, id);
+        return x1_ACT_loadMotion(chr_peer, resource_id, 3);
     }
 
-    result = JNI_isInstanceOf(object, classJava_xeno_Unit);
+    result = x1_JNI_isInstanceOf(object, x1_classJava_xeno_Unit);
     if (result != 0) {
-        field = lookupClassField(classJava_xeno_Unit, loadConstString(unit_field_peer, -1), 0);
+        field = x1_lookupClassField(x1_classJava_xeno_Unit, x1_loadConstString(x1_unit_field_peer, -1), 0);
         unit_peer = JAVA_OBJECT_FIELD(object, field);
-        field = lookupClassField(classJava_xeno_Unit, loadConstString(unit_field_algorithm, -1), 0);
+        field = x1_lookupClassField(x1_classJava_xeno_Unit, x1_loadConstString(x1_unit_field_algorithm, -1), 0);
         result = JAVA_INT_FIELD(object, field) & TOOLKIT_ALGORITHM_MASK;
         if (result == 0) {
-            MAP_loadUnitResource(unit_peer, id);
-            result = RES_loadFile(-1, 2, resource_id + 0x03000000, 0);
+            x1_MAP_loadUnitResource(unit_peer, id);
+            result = x1_RES_loadFile(-1, 2, resource_id + 0x03000000, 0);
             unit_peer->resource = result;
         }
     }
     return result;
 }
 
-void Java_xeno_util_Toolkit_peerSetGroup__II(JThread *thread, ToolkitPeerGroupCall *arguments) {
+void x1_Java_xeno_util_Toolkit_peerSetGroup__II(JThread *thread, ToolkitPeerGroupCall *arguments) {
     int value;
 
     /* Decode the signed Java integer before the peer table narrows it. */
     __builtin_memcpy(&value, &arguments->valueBits, sizeof(value));
-    XTK_peerGroup[arguments->group & (XTK_PEER_GROUP_COUNT - 1)] = value;
+    x1_XTK_peerGroup[arguments->group & (XTK_PEER_GROUP_COUNT - 1)] = value;
 }

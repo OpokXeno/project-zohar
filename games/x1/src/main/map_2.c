@@ -24,24 +24,24 @@
 
 struct MdlHandle;
 
-extern MapUnitResource *RES_loadFile(int command, int callback, int resource_id, int flags);
-extern void LOG(const char *format, ...);
-extern int MDL_create(void *model_instance, void *resource_model);
-extern void unit6003_update(MapUnitRecord *unit);
-extern void nmlModelSetShadowMapEntry(void);
-extern void nmlModelEntry(int entry);
+extern MapUnitResource *x1_RES_loadFile(int command, int callback, int resource_id, int flags);
+extern void x1_LOG(const char *format, ...);
+extern int x1_MDL_create(void *model_instance, void *resource_model);
+extern void x1_unit6003_update(MapUnitRecord *unit);
+extern void x1_nmlModelSetShadowMapEntry(void);
+extern void x1_nmlModelEntry(int entry);
 /*
  * Loads the model for `resource_id`, falling back to the group's first resource
  * when that fails, and stores it in the unit. Returns MDL_create's result.
  */
-int MAP_loadUnitResource(MapUnitRecord *unit, int resource_id) {
-    MapUnitResource *resource = RES_loadFile(RES_LOAD_ANY_BLOCK, RES_TYPE_MODEL_NO_JOINTS, resource_id, 0);
+int x1_MAP_loadUnitResource(MapUnitRecord *unit, int resource_id) {
+    MapUnitResource *resource = x1_RES_loadFile(RES_LOAD_ANY_BLOCK, RES_TYPE_MODEL_NO_JOINTS, resource_id, 0);
     void *model;
     const char *status;
 
     if (resource == 0) {
         resource =
-            RES_loadFile(RES_LOAD_ANY_BLOCK, RES_TYPE_MODEL_NO_JOINTS, resource_id & MAP_UNIT_RESOURCE_GROUP_MASK, 0);
+            x1_RES_loadFile(RES_LOAD_ANY_BLOCK, RES_TYPE_MODEL_NO_JOINTS, resource_id & MAP_UNIT_RESOURCE_GROUP_MASK, 0);
     }
 
     if (resource != 0) {
@@ -56,19 +56,19 @@ int MAP_loadUnitResource(MapUnitRecord *unit, int resource_id) {
         /* Report the missing model resource. */
         /* JP: モデルが見つかりませんでした。\n
          * EN: Model not found.\n */
-        LOG("\245\342\245\307\245\353\244\254\270\253\244\304\244\253\244\352\244\336\244\273\244\363\244\307\244\267"
+        x1_LOG("\245\342\245\307\245\353\244\254\270\253\244\304\244\253\244\352\244\336\244\273\244\363\244\307\244\267"
             "\244\277\241\243\n");
     }
 
     unit->resourceStatus = status;
     unit->resourceModel = model;
     unit->model = model;
-    return MDL_create(&unit->modelState, model);
+    return x1_MDL_create(&unit->modelState, model);
 }
 
 /* Resets every record in MapUnit to its default state. */
-void MAP_initUnit(void) {
-    MapUnitRecord *unit = MapUnit;
+void x1_MAP_initUnit(void) {
+    MapUnitRecord *unit = x1_MapUnit;
     int i;
     int j;
 
@@ -120,14 +120,14 @@ void MAP_initUnit(void) {
  * `serial` and returns it, or returns 0 when no slot is free. Serial
  * MAP_UNIT_SERIAL_UNIT6003 also gets unit6003_update as its type update.
  */
-MapUnitRecord *MAP_createUnit(int slot, int serial) {
+MapUnitRecord *x1_MAP_createUnit(int slot, int serial) {
     MapUnitRecord *unit;
     int i;
     void (*typeUpdate)(MapUnitRecord *);
 
     if (slot < 0) {
         for (i = 0; i < MAP_UNIT_COUNT; i++) {
-            if (MapUnit[i].serial < 0) {
+            if (x1_MapUnit[i].serial < 0) {
                 slot = i;
                 break;
             }
@@ -136,7 +136,7 @@ MapUnitRecord *MAP_createUnit(int slot, int serial) {
             return 0;
         }
     }
-    unit = &MapUnit[slot];
+    unit = &x1_MapUnit[slot];
     unit->slot = slot;
     unit->serial = serial;
     unit->scale.x = 1.0f;
@@ -149,7 +149,7 @@ MapUnitRecord *MAP_createUnit(int slot, int serial) {
     unit->modelPosition[3] = 1.0f;
     unit->sequence = 0;
     if (serial == MAP_UNIT_SERIAL_UNIT6003) {
-        typeUpdate = unit6003_update;
+        typeUpdate = x1_unit6003_update;
     } else {
         typeUpdate = 0;
     }
@@ -164,8 +164,8 @@ MapUnitRecord *MAP_createUnit(int slot, int serial) {
 }
 
 /* Runs the update and type-update hooks of each live, unsuspended unit. */
-void MAP_updateUnit(void) {
-    MapUnitRecord *unit = MapUnit;
+void x1_MAP_updateUnit(void) {
+    MapUnitRecord *unit = x1_MapUnit;
     int i;
 
     for (i = 0; i < MAP_UNIT_COUNT; i++) {
@@ -186,7 +186,7 @@ void MAP_updateUnit(void) {
  * combined with a joint or root matrix of its parent when it has one, sets the
  * model's render state, then draws the model and calls the unit's draw hook.
  */
-void MAP_drawUnitAt(MapUnitRecord *unit) {
+void x1_MAP_drawUnitAt(MapUnitRecord *unit) {
     Matrix4 place;
     Matrix4 joint;
     Matrix4 root;
@@ -199,13 +199,13 @@ void MAP_drawUnitAt(MapUnitRecord *unit) {
     void *modelState;
     float homogeneousZero;
 
-    xglMatrixStackUnit();
-    xglMatrixStackTrans(&unit->position.x);
-    xglMatrixStackRotX(unit->rotation.x);
-    xglMatrixStackRotY(unit->rotation.y);
-    xglMatrixStackRotZ(unit->rotation.z);
-    xglMatrixStackScale(&unit->scale.x);
-    xglMatrixStackSave(place);
+    x1_xglMatrixStackUnit();
+    x1_xglMatrixStackTrans(&unit->position.x);
+    x1_xglMatrixStackRotX(unit->rotation.x);
+    x1_xglMatrixStackRotY(unit->rotation.y);
+    x1_xglMatrixStackRotZ(unit->rotation.z);
+    x1_xglMatrixStackScale(&unit->scale.x);
+    x1_xglMatrixStackSave(place);
     if (unit->parent != 0) {
         matrixIndex = unit->parentMatrixIndex;
         matrices = unit->parent->matrices;
@@ -218,7 +218,7 @@ void MAP_drawUnitAt(MapUnitRecord *unit) {
                 joint[2][3] = homogeneousZero;
                 joint[1][3] = homogeneousZero;
                 joint[0][3] = homogeneousZero;
-                xglMatrixStackLoad(joint);
+                x1_xglMatrixStackLoad(joint);
             } else {
                 QuadwordCopyMatrix(root, matrices[0]);
                 QuadwordCopyMatrix(joint, (unit->parentMatrixIndex & MAP_PARENT_MATRIX_MASK) * sizeof(Matrix4) +
@@ -230,11 +230,11 @@ void MAP_drawUnitAt(MapUnitRecord *unit) {
                 root[2][3] = homogeneousZero;
                 root[1][3] = homogeneousZero;
                 root[0][3] = homogeneousZero;
-                xglMatrixStackLoad(root);
-                xglMatrixStackMul(joint);
+                x1_xglMatrixStackLoad(root);
+                x1_xglMatrixStackMul(joint);
             }
-            xglMatrixStackMul(place);
-            xglMatrixStackSave(place);
+            x1_xglMatrixStackMul(place);
+            x1_xglMatrixStackSave(place);
         }
     }
     model = unit->modelEntry;
@@ -242,71 +242,71 @@ void MAP_drawUnitAt(MapUnitRecord *unit) {
         /* Model state and render settings, then the model entry itself. */
         if (!(unit->flags & 4)) {
             if (unit->resourceStatus != 0) {
-                nmlModelSetTexture(unit->resourceStatus);
+                x1_nmlModelSetTexture(unit->resourceStatus);
             }
             modelState = &unit->modelState;
-            MDL_partsSetVisible(modelState);
-            nmlModelSetPlace(&place);
-            nmlModelSetRenderLevel(unit->render_command);
-            nmlModelSetSortOffset((float)unit->sort_offset);
+            x1_MDL_partsSetVisible(modelState);
+            x1_nmlModelSetPlace(&place);
+            x1_nmlModelSetRenderLevel(unit->render_command);
+            x1_nmlModelSetSortOffset((float)unit->sort_offset);
             if (unit->flags & MAP_UNIT_FLAG_CLIP) {
-                nmlModelSetClip(1);
+                x1_nmlModelSetClip(1);
             }
             i = 0;
             if (unit->shadow_map_count > 0) {
                 shadowPart = unit->shadow_map_ids;
                 do {
-                    nmlModelSetMapShadowParts(*shadowPart++);
+                    x1_nmlModelSetMapShadowParts(*shadowPart++);
                     i++;
                 } while (i < unit->shadow_map_count);
             }
             switch (unit->texMapMode) {
-            case 5: nmlModelSetTexMap(1, unit->texMapSize, unit->texMapWeight); break;
-            case 10: nmlModelSetTexMap(0x40001, unit->texMapSize, unit->texMapWeight); break;
-            case 6: nmlModelSetTexMap(0x40003, unit->texMapSize, unit->texMapWeight); break;
-            case 7: nmlModelSetTexMap(0x10001, unit->texMapSize, unit->texMapWeight); break;
-            case 8: nmlModelSetTexMap(0x20001, unit->texMapSize, unit->texMapWeight); break;
-            case 9: nmlModelSetTexMap(0x30000, unit->texMapSize, unit->texMapWeight); break;
+            case 5: x1_nmlModelSetTexMap(1, unit->texMapSize, unit->texMapWeight); break;
+            case 10: x1_nmlModelSetTexMap(0x40001, unit->texMapSize, unit->texMapWeight); break;
+            case 6: x1_nmlModelSetTexMap(0x40003, unit->texMapSize, unit->texMapWeight); break;
+            case 7: x1_nmlModelSetTexMap(0x10001, unit->texMapSize, unit->texMapWeight); break;
+            case 8: x1_nmlModelSetTexMap(0x20001, unit->texMapSize, unit->texMapWeight); break;
+            case 9: x1_nmlModelSetTexMap(0x30000, unit->texMapSize, unit->texMapWeight); break;
             }
             if (unit->filter_mode != 0) {
-                nmlModelSetToumei(1);
-                nmlModelSetZwrite(1);
-                nmlModelSetStencil(1);
-                nmlModelSetFilter(unit->filter_mode, unit->filterStart, unit->filterEnd);
-                nmlModelSetTransparency(unit->transparency);
-                nmlModelSetReflTransparency(unit->reflTransparency);
+                x1_nmlModelSetToumei(1);
+                x1_nmlModelSetZwrite(1);
+                x1_nmlModelSetStencil(1);
+                x1_nmlModelSetFilter(unit->filter_mode, unit->filterStart, unit->filterEnd);
+                x1_nmlModelSetTransparency(unit->transparency);
+                x1_nmlModelSetReflTransparency(unit->reflTransparency);
             }
             if (unit->flags & MAP_UNIT_FLAG_SHADOW_MAP) {
-                nmlModelSetShadowMapEntry();
+                x1_nmlModelSetShadowMapEntry();
             }
-            nmlModelEntry(model);
-            nmlModelGetGblPosition(&unit->globalPosition);
+            x1_nmlModelEntry(model);
+            x1_nmlModelGetGblPosition(&unit->globalPosition);
         }
         draw = unit->draw;
         if (draw != 0) {
-            xglMatrixStackPush();
+            x1_xglMatrixStackPush();
             draw(unit);
-            xglMatrixStackPop(1);
+            x1_xglMatrixStackPop(1);
         }
     }
 }
 
 /* Draws every unit with a nonnegative serial. */
-void MAP_drawUnit(void) {
-    MapUnitRecord *unit = MapUnit;
+void x1_MAP_drawUnit(void) {
+    MapUnitRecord *unit = x1_MapUnit;
     int i;
 
     for (i = 0; i < MAP_UNIT_COUNT; i++) {
         if (unit->serial >= 0) {
-            MAP_drawUnitAt(unit);
+            x1_MAP_drawUnitAt(unit);
         }
         unit++;
     }
 }
 
 /* Sets position->y to the ground height at x and z when the lookup finds ground; otherwise leaves y unchanged. */
-void MAP_getHeight(MapPosition *position) {
-    float height = UnduGet(position->x, position->z);
+void x1_MAP_getHeight(MapPosition *position) {
+    float height = x1_UnduGet(position->x, position->z);
     int found = 1;
 
     if (height == GROUND_HEIGHT_NONE) {

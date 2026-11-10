@@ -91,7 +91,7 @@ struct CalcCharParaData {
     u16 statAltMask[8];
 };
 
-CalcCharParaData *calcTotalParaMenu(int charaId, int *attack, int *defense);
+CalcCharParaData *x1_calcTotalParaMenu(int charaId, int *attack, int *defense);
 
 /*
  * dataEthGet's (src/ov01/data_unit_org_get.c) return record, as far as

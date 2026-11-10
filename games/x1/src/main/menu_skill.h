@@ -231,7 +231,7 @@ typedef struct SkillPadData {
 typedef struct SkillMenuList {
     unsigned char unmodeled_00[0x02];
     unsigned short hasPrompt; /* +0x02 */
-    int cursor;               /* +0x04 */
+    int x1_cursor;               /* +0x04 */
     const char *items;        /* +0x08 */
     const char *prompt;       /* +0x0C */
     unsigned char unmodeled_10[0x5F8 - 0x10];
@@ -263,7 +263,7 @@ typedef struct MenuSkillStatusWork {
     int color;                              /* +0x0008 */
     WindowDX window[SKILL_PARTY_MAX];       /* +0x000C */
     MenuStatusPanel panel[SKILL_PARTY_MAX]; /* +0x0CAC */
-    ECursolMainData cursor[2];              /* +0x4EAC */
+    ECursolMainData x1_cursor[2];              /* +0x4EAC */
 } MenuSkillStatusWork;
 
 typedef struct MenuSkillMenuWork {
@@ -392,75 +392,75 @@ typedef struct MenuSkillInfoWork {
     char message[128];
 } MenuSkillInfoWork;
 
-extern SkillPasWork *MenuSkillPas;
+extern SkillPasWork *x1_MenuSkillPas;
 extern const char *msg_0_0036DD58[];
-extern MenuSkillWorkState MenuWork;
-extern SkillPadData PadData;
-extern MenuSkillStatusWork *MenuSkillStatus;
+extern MenuSkillWorkState x1_MenuWork;
+extern SkillPadData x1_PadData;
+extern MenuSkillStatusWork *x1_MenuSkillStatus;
 extern short MenuSkillParty[];
-extern MenuSkillMenuWork *MenuSkillMenu;
-extern const char skillMenuText[];
+extern MenuSkillMenuWork *x1_MenuSkillMenu;
+extern const char x1_skillMenuText[];
 extern const char *msg00_1_0036DD68[];
 extern const char *msg01_2_0036DD70[];
-extern MenuSkillL1R1Work *MenuSkillL1R1;
-extern const SkillL1R1SpriteIdPair skillL1R1SpriteTable[];
-extern const SkillL1R1SlideStep skillL1R1SlideStep[];
-extern MenuSkillSetListWork *MenuSkillSetList;
-extern const char skillSetListText[];
+extern MenuSkillL1R1Work *x1_MenuSkillL1R1;
+extern const SkillL1R1SpriteIdPair x1_skillL1R1SpriteTable[];
+extern const SkillL1R1SlideStep x1_skillL1R1SlideStep[];
+extern MenuSkillSetListWork *x1_MenuSkillSetList;
+extern const char x1_skillSetListText[];
 extern const char *msg00_4_0036DD88[];
-extern MenuSkillCategoryWork *MenuSkillCategory;
-extern const SkillCategoryIconIds skillCategoryIconTable;
-extern const SkillCategoryEdgeStep skillCategoryEdgeStep[];
-extern unsigned char MenuKeepSelect[0x64];
+extern MenuSkillCategoryWork *x1_MenuSkillCategory;
+extern const SkillCategoryIconIds x1_skillCategoryIconTable;
+extern const SkillCategoryEdgeStep x1_skillCategoryEdgeStep[];
+extern unsigned char x1_MenuKeepSelect[0x64];
 
 /* Three pointers in the original .data; the final message has mutable color bytes. */
 extern const char *msg00_3_0036DD78[];
 
-extern const char skillEmptyText[];
-extern MenuSkillListWork *MenuSkillList;
-extern const char skillSetText[];
-extern const char skillListHeaderText[];
-extern const char skillDataPath[];
-extern unsigned char *MainMenuWorkEnd;
-extern MenuSkillInfoWork *MenuSkillInfo;
-extern MenuSkillExWork *MenuSkillEx;
+extern const char x1_skillEmptyText[];
+extern MenuSkillListWork *x1_MenuSkillList;
+extern const char x1_skillSetText[];
+extern const char x1_skillListHeaderText[];
+extern const char x1_skillDataPath[];
+extern unsigned char *x1_MainMenuWorkEnd;
+extern MenuSkillInfoWork *x1_MenuSkillInfo;
+extern MenuSkillExWork *x1_MenuSkillEx;
 extern short MenuSkillParty[SKILL_PARTY_MAX];
 
-unsigned int SkillCharSkillLvGet(int character_id);
-int SkillCharPointPlus(int character_id, int point_delta);
-extern PlayerCharacter *dataPlChaGet(unsigned int character_id);
-unsigned short SkillNextLvGet(int level);
-void eSpriteSet(void *sprite, short spriteId);
-void eSpriteMain(void *sprite);
-extern SkillUnitOrg *func_A191C0(int characterNo);
-extern SkillRecord *func_A1A548(int id);
-extern int func_A19698(int characterNo, unsigned short skillId);
-char *MenuTagTextGet(int kind);
-void WindowSPSet(WindowSPCursor *window);
-void WindowSPMain(WindowSPCursor *window);
-int *MenuSortAddrGet(int listIndex);
-MenuListEntry *MenuListGet(int listIndex);
-MenuListEntry *MenuListMake(int listIndex, int mode);
-int MenuSortCheck(int listIndex);
-int MenuSkillEquipCheck(int characterNo, int skillId);
+unsigned int x1_SkillCharSkillLvGet(int character_id);
+int x1_SkillCharPointPlus(int character_id, int point_delta);
+extern PlayerCharacter *x1_dataPlChaGet(unsigned int character_id);
+unsigned short x1_SkillNextLvGet(int level);
+void x1_eSpriteSet(void *sprite, short spriteId);
+void x1_eSpriteMain(void *sprite);
+extern SkillUnitOrg *x1_dataUnitOrgGet(int characterNo);
+extern SkillRecord *x1_dataAccGet(int id);
+extern int x1_dataSkillLearnGet(int characterNo, unsigned short skillId);
+char *x1_MenuTagTextGet(int kind);
+void x1_WindowSPSet(WindowSPCursor *window);
+void x1_WindowSPMain(WindowSPCursor *window);
+int *x1_MenuSortAddrGet(int listIndex);
+MenuListEntry *x1_MenuListGet(int listIndex);
+MenuListEntry *x1_MenuListMake(int listIndex, int mode);
+int x1_MenuSortCheck(int listIndex);
+int x1_MenuSkillEquipCheck(int characterNo, int skillId);
 static int MenuSkillListChange00(void);
 static int MenuSkillListChange01(void);
-void MenuSkillPasMain(void);
-void MenuSkillInfoMain(void);
-void MenuSkillStatusMain(void);
-void MenuSkillMenuMain(void);
-void MenuSkillExMain(void);
-void MenuSkillL1R1Main(void);
-void MenuSkillSetListMain(void);
-void MenuSkillCategoryMain(void);
-void MenuSkillListMain(void);
-int PartyAttackerCheck(int id);
-int MenuCursorKeepCheck(void);
-int MenuSortGet(int list_index, int entry_index);
-void MenuSkillEquip(int character_id, int accessory, int slot);
-void WindowSPSelectJump(WindowSPCursor *window, int row);
-void func_A19600(int character_id, int skill_id);
-char *MenuCharNameGet(int characterNo);
-MenuTextEntry *func_A2C648(int skillId);
+void x1_MenuSkillPasMain(void);
+void x1_MenuSkillInfoMain(void);
+void x1_MenuSkillStatusMain(void);
+void x1_MenuSkillMenuMain(void);
+void x1_MenuSkillExMain(void);
+void x1_MenuSkillL1R1Main(void);
+void x1_MenuSkillSetListMain(void);
+void x1_MenuSkillCategoryMain(void);
+void x1_MenuSkillListMain(void);
+int x1_PartyAttackerCheck(int id);
+int x1_MenuCursorKeepCheck(void);
+int x1_MenuSortGet(int list_index, int entry_index);
+void x1_MenuSkillEquip(int character_id, int accessory, int slot);
+void x1_WindowSPSelectJump(WindowSPCursor *window, int row);
+void x1_dataSkillLearnSet(int character_id, int skill_id);
+char *x1_MenuCharNameGet(int characterNo);
+MenuTextEntry *x1_dataSklNameGet(int skillId);
 
 #endif /* SRC_MAIN_MENU_SKILL_H */

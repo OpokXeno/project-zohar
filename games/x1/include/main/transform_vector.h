@@ -23,6 +23,6 @@ typedef struct TransformParams {
 } TransformParams;
 
 /* Functions and data used by other translation units. */
-void transformVector(Vector4 *destination, const Vector4 *vectors, int count, TransformParams *params);
+void x1_transformVector(Vector4 *destination, const Vector4 *vectors, int count, TransformParams *params);
 
 #endif /* INCLUDE_MAIN_TRANSFORM_VECTOR_H */

@@ -55,7 +55,7 @@ typedef struct MenuModelUnit {
     unsigned short resourceId;            /* +0x1A */
     unsigned char unusedByCreateInit2[2]; /* +0x1C/+0x1D */
     unsigned char unmodeled_1E[2];
-    Actor *actor;  /* +0x20: the unit's own model, passed to MenuModelDrawTypeSet */
+    Actor *x1_actor;  /* +0x20: the unit's own model, passed to MenuModelDrawTypeSet */
     Actor *actor2; /* +0x24: second model, disposed with mode 1 by MenuModelUnitDispose */
     struct MenuModelResourceAccess
         *resource; /* +0x28: actor's resource slot, disposed with mode 0 by MenuModelUnitDispose */
@@ -71,14 +71,14 @@ typedef struct MenuModelUnit {
         *subWindow; /* +0x4C: tested/forced by MenuModelSubWindowMain/Break, processed by MenuModelSubWindowMainSub */
 } MenuModelUnit;
 
-void MenuModelMemorySet(int state);
-void MenuModelMemoryInit(void *base, int size);
-void MenuModelMenuMotionLoad(void);
-void MenuModelMain(void);
-void MenuModelAllBreak(void);
-void *MenuModelInit(void *pool);
+void x1_MenuModelMemorySet(int state);
+void x1_MenuModelMemoryInit(void *base, int size);
+void x1_MenuModelMenuMotionLoad(void);
+void x1_MenuModelMain(void);
+void x1_MenuModelAllBreak(void);
+void *x1_MenuModelInit(void *pool);
 
 /* Functions and data used by other translation units. */
-void MenuModelUnitBreak(MenuModelUnit *unit);
+void x1_MenuModelUnitBreak(MenuModelUnit *unit);
 
 #endif /* INCLUDE_MAIN_MENU_MODEL_H */

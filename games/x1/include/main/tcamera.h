@@ -21,7 +21,7 @@ typedef struct TCamera {
 } TCamera;
 
 /* Functions and data used by other translation units. */
-void TCAMERA_update(void);
-void TCAMERA_init(void);
+void x1_TCAMERA_update(void);
+void x1_TCAMERA_init(void);
 
 #endif /* INCLUDE_MAIN_TCAMERA_H */

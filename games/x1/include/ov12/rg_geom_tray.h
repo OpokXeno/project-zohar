@@ -17,11 +17,11 @@ typedef struct RgGeomTrayContact {
 } RgGeomTrayContact;
 
 /* Functions and data used by other translation units. */
-void InitRgGeomTray(RgGeom *geom);
-RgGeom *CreateRgGeomTray(void);
-void RgGeomTraySetSize(void *tray, float width, float height);
-void RgGeomTraySetLocal(void *tray, RgMatrix source);
-void RgGeomTrayGetLocal(void *tray, RgMatrix destination);
-int RgGeomTrayCheckBall(RgGeomTray *tray, RgGeomBall *ball, RgGeomTrayContact *contact);
+void x1_InitRgGeomTray(RgGeom *geom);
+RgGeom *x1_CreateRgGeomTray(void);
+void x1_RgGeomTraySetSize(void *tray, float width, float height);
+void x1_RgGeomTraySetLocal(void *tray, RgMatrix source);
+void x1_RgGeomTrayGetLocal(void *tray, RgMatrix destination);
+int x1_RgGeomTrayCheckBall(RgGeomTray *tray, RgGeomBall *ball, RgGeomTrayContact *contact);
 
 #endif /* INCLUDE_OV12_RG_GEOM_TRAY_H */

@@ -10,9 +10,9 @@
  * Returns the motion id for a motion table name (see rg_actor_motid.h).
  * Unknown names are reported with RgError and return RG_MOT_NONE.
  */
-int RgActorMotIDGetFromName(const char *pszName) {
+int x1_RgActorMotIDGetFromName(const char *pszName) {
     if (pszName == 0) {
-        assert_prog("pszName != NIL", "../rg_actor_motid.euc.c", 19);
+        x1_assert_prog("pszName != NIL", "../rg_actor_motid.euc.c", 19);
     }
 
     if (strcasecmp(pszName, "STAND") == 0) {
@@ -742,7 +742,7 @@ int RgActorMotIDGetFromName(const char *pszName) {
     }
     /* Every name that matched nothing is reported, except "nul". */
     if (strcasecmp(pszName, "nul") != 0) {
-        RgError("unknown motion name '%s'", "../rg_actor_motid.euc.c", 26, pszName);
+        x1_RgError("unknown motion name '%s'", "../rg_actor_motid.euc.c", 26, pszName);
     }
 
     return RG_MOT_NONE;

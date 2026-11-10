@@ -15,12 +15,12 @@
 typedef struct RgDropWeapon {
     RgChar rgChar;      /* 0x00 */
     int hidden;         /* 0x1C: set once the actor is gone; the character frees itself next tick */
-    XrgActor *actor;    /* 0x20 */
+    XrgActor *x1_actor;    /* 0x20 */
     float transparency; /* 0x24: fade factor passed to XrgActorSetTransparent */
     unsigned char unmodeled_28[0x30 - 0x28];
 } RgDropWeapon;
 
 /* Functions and data used by other translation units. */
-RgDropWeapon *CreateRgDropWeapon(XrgActor *actor);
+RgDropWeapon *x1_CreateRgDropWeapon(XrgActor *x1_actor);
 
 #endif /* INCLUDE_OV12_RG_DROP_WEAPON_H */

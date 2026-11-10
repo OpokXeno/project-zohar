@@ -33,12 +33,12 @@ typedef struct RgDispGameInfo {
 } RgDispGameInfo;
 
 /* Functions and data used by other translation units. */
-RgDispGameInfo *CreateRgDispGameInfo(RgBxx *dispTex);
-void DisposeRgDispGameInfo(RgDispGameInfo *pInfo);
-void RgDispGameInfoSetHostRobot(RgDispGameInfo *pInfo, RgStatus *hostRobot);
-void RgDispGameInfoSetSubRobot(RgDispGameInfo *pInfo, RgStatus *subRobot);
-void RgDispGameInfoSetStudio(RgDispGameInfo *pInfo, int studio);
-void RgDispGameInfoPassTime(RgDispGameInfo *pInfo, float deltaTime);
-void RgDispGameInfoDisplay(RgDispGameInfo *pInfo);
+RgDispGameInfo *x1_CreateRgDispGameInfo(RgBxx *dispTex);
+void x1_DisposeRgDispGameInfo(RgDispGameInfo *pInfo);
+void x1_RgDispGameInfoSetHostRobot(RgDispGameInfo *pInfo, RgStatus *hostRobot);
+void x1_RgDispGameInfoSetSubRobot(RgDispGameInfo *pInfo, RgStatus *subRobot);
+void x1_RgDispGameInfoSetStudio(RgDispGameInfo *pInfo, int studio);
+void x1_RgDispGameInfoPassTime(RgDispGameInfo *pInfo, float deltaTime);
+void x1_RgDispGameInfoDisplay(RgDispGameInfo *pInfo);
 
 #endif /* INCLUDE_OV12_RG_DISP_GAMEINFO_H */

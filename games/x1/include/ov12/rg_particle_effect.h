@@ -66,7 +66,7 @@ struct RgParticleShoot {
     RgVector appearance;
     RgVector appearanceRate;
     float emitRemainder; /* fraction of a particle carried to the next frame */
-    XrgParticle *cursor; /* the next particle slot to overwrite */
+    XrgParticle *x1_cursor; /* the next particle slot to overwrite */
     u8 unmodeled_48[0x50 - 0x48];
     RgMatrix localMatrix;    /* the emitter's matrix */
     RgMatrix previousMatrix; /* the emitter's matrix at the last emission */
@@ -116,22 +116,22 @@ struct RgParticleChar {
 };
 
 /* Functions and data used by other translation units. */
-RgParticleEffect *CreateRgParticleEffect(RgParticleEffectEssence *essence, int essenceCount);
-void DisposeRgParticleEffect(RgParticleEffect *effect);
-void InitRgParticleEffectEssence(RgParticleEffectEssence *essence);
-void RgParticleEffectEssenceSerialize(RgParticleEffectEssence *essence, RgParticleEffectEssence *destination);
-void RgParticleEffectEssenceResume(RgParticleEffectEssence *essence, RgParticleEffectEssence *source);
-void RgParticleEffectSetShootLocal(RgParticleEffect *effect, RgMatrix local);
-void RgParticleEffectSetShootInertia(RgParticleEffect *effect, RgVector inertia);
-void RgParticleEffectStopShoot(RgParticleEffect *effect);
-void RgParticleEffectStopAlive(RgParticleEffect *effect, float time);
-void RgParticleEffectSetActive(RgParticleEffect *effect, int active);
-void InitRgParticleEffectControlData(RgParticleEffectControlData *pData);
-void RgParticleEffectSetControlData(RgParticleEffect *effect, RgParticleEffectControlData *pSrc);
-int RgParticleEffectIsAlive(RgParticleEffect *effect);
-int RgParticleEffectIsActive(RgParticleEffect *effect);
-void RgParticleEffectPassTime(RgParticleEffect *effect, float deltaTime);
-void RgParticleEffectDisp(RgParticleEffect *effect);
-void CreateRgParticleEffectChar(RgParticleEffect *effect);
+RgParticleEffect *x1_CreateRgParticleEffect(RgParticleEffectEssence *essence, int essenceCount);
+void x1_DisposeRgParticleEffect(RgParticleEffect *effect);
+void x1_InitRgParticleEffectEssence(RgParticleEffectEssence *essence);
+void x1_RgParticleEffectEssenceSerialize(RgParticleEffectEssence *essence, RgParticleEffectEssence *destination);
+void x1_RgParticleEffectEssenceResume(RgParticleEffectEssence *essence, RgParticleEffectEssence *source);
+void x1_RgParticleEffectSetShootLocal(RgParticleEffect *effect, RgMatrix local);
+void x1_RgParticleEffectSetShootInertia(RgParticleEffect *effect, RgVector inertia);
+void x1_RgParticleEffectStopShoot(RgParticleEffect *effect);
+void x1_RgParticleEffectStopAlive(RgParticleEffect *effect, float time);
+void x1_RgParticleEffectSetActive(RgParticleEffect *effect, int active);
+void x1_InitRgParticleEffectControlData(RgParticleEffectControlData *pData);
+void x1_RgParticleEffectSetControlData(RgParticleEffect *effect, RgParticleEffectControlData *pSrc);
+int x1_RgParticleEffectIsAlive(RgParticleEffect *effect);
+int x1_RgParticleEffectIsActive(RgParticleEffect *effect);
+void x1_RgParticleEffectPassTime(RgParticleEffect *effect, float deltaTime);
+void x1_RgParticleEffectDisp(RgParticleEffect *effect);
+void x1_CreateRgParticleEffectChar(RgParticleEffect *effect);
 
 #endif /* INCLUDE_OV12_RG_PARTICLE_EFFECT_H */

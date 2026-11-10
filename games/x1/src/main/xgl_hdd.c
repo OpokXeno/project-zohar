@@ -120,10 +120,10 @@ static char hddname[];
 static char hddcheck[];
 static char commonname[];
 static char yoursaves[];
-extern HddInstallCBParam *HddInstallCBparam;
-extern char pfs1RootPath[];
-extern char currentDirEntryName[];
-extern char parentDirEntryName[];
+extern HddInstallCBParam *x1_HddInstallCBparam;
+extern char x1_pfs1RootPath[];
+extern char x1_currentDirEntryName[];
+extern char x1_parentDirEntryName[];
 static unsigned char tbl_1_004A8AE0[];
 
 extern int strcmp(const char *left, const char *right);
@@ -135,7 +135,7 @@ extern int strcmp(const char *left, const char *right);
  * ハードディスクドライブにあるゼノサーガの\n\nアプリケーションデータが読み込めません。\n\nこれ以降はＤＶＤから読み込みを行います。\n\n\n\n○ボタン：続行
  * EN: Cannot load the Xenosaga\n\napplication data on the hard disk drive.\n\nData will be loaded from the DVD from now
  * on.\n\n\n\nCircle button: Continue */
-const char hddLoadErrorText[] = "\x0b\x0e\x01\x01\x00\x00\x00\x0d\x03\xa5\xcf\xa1\xbc\xa5\xc9\xa5\xc7\xa5\xa3\xa5"
+const char x1_hddLoadErrorText[] = "\x0b\x0e\x01\x01\x00\x00\x00\x0d\x03\xa5\xcf\xa1\xbc\xa5\xc9\xa5\xc7\xa5\xa3\xa5"
                                 "\xb9\xa5\xaf\xa5\xc9\xa5\xe9\xa5\xa4\xa5\xd6\xa4\xcb\xa4\xa2\xa4\xeb\xa5\xbc\xa5"
                                 "\xce\xa5\xb5\xa1\xbc\xa5\xac\xa4\xce\x0a\x0a\xa5\xa2\xa5\xd7\xa5\xea\xa5\xb1\xa1"
                                 "\xbc\xa5\xb7\xa5\xe7\xa5\xf3\xa5\xc7\xa1\xbc\xa5\xbf\xa4\xac\xc6\xc9\xa4\xdf\xb9"
@@ -184,15 +184,15 @@ static unsigned char tbl_1_004A8AE0[] = {14, 9, 13, 15};
 
 static char dvdname_2[12] = "xenosaga.00";
 
-char xgl_hdd_device[] = "hdd0:";
+char x1_xgl_hdd_device[] = "hdd0:";
 
-char hdd_mc_path[] = "pfs1:";
+char x1_hdd_mc_path[] = "pfs1:";
 
-char pfs1RootPath[8] = "pfs1:/";
+char x1_pfs1RootPath[8] = "pfs1:/";
 
-char currentDirEntryName[8] = ".";
+char x1_currentDirEntryName[8] = ".";
 
-char parentDirEntryName[8] = "..";
+char x1_parentDirEntryName[8] = "..";
 
 static u8 HddActive;
 
@@ -205,14 +205,14 @@ static int xglHddDummyCB(int event, int value) {
  * or HDD_NOT_READY, or another negative status.
  */
 static int xglHddCheckCore(void) {
-    long status;
+    x1_s64 status;
     int expectedStatus;
     int result;
 
     if (HddActive >= 2)
         return HDD_NOT_READY;
 
-    status = sceDevctl(xgl_hdd_device, HDD_DEVCTL_STATUS, 0, 0, 0, 0);
+    status = sceDevctl(x1_xgl_hdd_device, HDD_DEVCTL_STATUS, 0, 0, 0, 0);
     if (status != 0) {
         if (status == 2)
             return -2;
@@ -226,22 +226,22 @@ static int xglHddCheckCore(void) {
         if (status != expectedStatus)
             return -99;
     } else {
-        if (sceDevctl(xgl_hdd_device, HDD_DEVCTL_FLUSH, 0, 0, 0, 0) >= 0)
+        if (sceDevctl(x1_xgl_hdd_device, HDD_DEVCTL_FLUSH, 0, 0, 0, 0) >= 0)
             return 0;
         if (HddActive == 1)
             return HDD_RESET_REQUIRED;
-        xglHddActivate(0x102);
+        x1_xglHddActivate(0x102);
         return HDD_NOT_READY;
     }
     return result;
 }
 
 /* Runs xglHddCheckCore. A required reset starts activation 0x103 and reports HDD_NOT_READY. */
-int xglHddCheck2(void) {
+int x1_xglHddCheck2(void) {
     int result = xglHddCheckCore();
 
     if (result == HDD_RESET_REQUIRED) {
-        xglHddActivate(0x103);
+        x1_xglHddActivate(0x103);
         return HDD_NOT_READY;
     }
     return result;
@@ -251,62 +251,62 @@ int xglHddCheck2(void) {
  * Checks the HDD. A state of 3 shows the error screen first, and a required reset
  * shows it and reactivates the HDD.
  */
-int xglHddCheck(void) {
+int x1_xglHddCheck(void) {
     int result;
 
     if (HddActive == 3) {
-        xglHddErrorScreen();
-        xglHddActivate(0);
-        xglHddActivate(0x102);
+        x1_xglHddErrorScreen();
+        x1_xglHddActivate(0);
+        x1_xglHddActivate(0x102);
     }
 
     result = xglHddCheckCore();
     if (result != HDD_RESET_REQUIRED)
         return result;
 
-    xglHddErrorScreen();
-    xglHddActivate(0);
-    xglHddActivate(0x102);
+    x1_xglHddErrorScreen();
+    x1_xglHddActivate(0);
+    x1_xglHddActivate(0x102);
     return HDD_NOT_READY;
 }
 
 /* Shows the HDD load error text, and returns once Circle is pressed after the wait frames. */
-void xglHddErrorScreen(void) {
+void x1_xglHddErrorScreen(void) {
     int waitFrames = HDD_ERROR_WAIT_FRAMES;
 
-    sRender.errorScreenActive = 1;
+    x1_sRender.errorScreenActive = 1;
     for (;;) {
-        xglDmaDirectNormal(2, (u32)TestEnv_0_004A8A80, 6);
-        xglFontPrint(48, 64, 0xffffff, hddLoadErrorText);
+        x1_xglDmaDirectNormal(2, (u32)TestEnv_0_004A8A80, 6);
+        x1_xglFontPrint(48, 64, 0xffffff, x1_hddLoadErrorText);
         if (waitFrames > 0) {
             waitFrames--;
-        } else if (PadData.half_2a & PAD_CIRCLE) {
+        } else if (x1_PadData.half_2a & PAD_CIRCLE) {
             break;
         }
-        xglSleep();
+        x1_xglSleep();
     }
-    xglSoundEffectNormalDirect(HDD_ERROR_SE_DECIDE);
-    sRender.errorScreenActive = 0;
+    x1_xglSoundEffectNormalDirect(HDD_ERROR_SE_DECIDE);
+    x1_sRender.errorScreenActive = 0;
 }
 
 /*
  * Checks the HDD and mounts the common area read-only. Returns 0 on success (a busy
  * mount counts), or -1 on failure.
  */
-int xglHddMcLoadMount(void) {
+int x1_xglHddMcLoadMount(void) {
     int result;
 
-    if (xglHddCheck2() != 0)
+    if (x1_xglHddCheck2() != 0)
         return -1;
 
-    result = sceMount(hdd_mc_path, commonname, HDD_MOUNT_READ_ONLY, 0, 0);
+    result = sceMount(x1_hdd_mc_path, commonname, HDD_MOUNT_READ_ONLY, 0, 0);
     if (result < 0 && result != HDD_ERR_BUSY)
         return -1;
     return 0;
 }
 
-int xglHddMcUmount(void) {
-    int result = sceUmount(hdd_mc_path);
+int x1_xglHddMcUmount(void) {
+    int result = sceUmount(x1_hdd_mc_path);
     return result < 0 ? -2 : 0;
 }
 
@@ -319,7 +319,7 @@ static char *make_fullpath(char *destination, int card, int slot) {
         destination++;
     }
 
-    source = xglMcSetFullPath(card, slot);
+    source = x1_xglMcSetFullPath(card, slot);
     while ((*destination = *source) != 0) {
         source++;
         destination++;
@@ -332,7 +332,7 @@ static char *make_fullpath(char *destination, int card, int slot) {
  * With card < 0, marks each matching save in found[], stores the newest slot in found[100]
  * and returns the number of matches.
  */
-int xglHddMcExist(struct HddExistRequest *request) {
+int x1_xglHddMcExist(struct HddExistRequest *request) {
     char filePath[HDD_PATH_MAX];
     char name[HDD_PATH_MAX];
     struct HddDirectoryEntry entry;
@@ -350,7 +350,7 @@ int xglHddMcExist(struct HddExistRequest *request) {
     char *destination;
     unsigned char *clearPosition;
 
-    result = xglHddMcLoadMount();
+    result = x1_xglHddMcLoadMount();
     if (result < 0)
         return result;
 
@@ -364,7 +364,7 @@ int xglHddMcExist(struct HddExistRequest *request) {
         }
     } else {
         found = request->found;
-        source = xglMcSetFullPath(-1, -1);
+        source = x1_xglMcSetFullPath(-1, -1);
         source++;
         newestTime = 0;
         newestSave = 0;
@@ -407,7 +407,7 @@ int xglHddMcExist(struct HddExistRequest *request) {
             timestamp.hour = entry.stat.hour;
             timestamp.minute = entry.stat.minute;
             timestamp.second = entry.stat.second;
-            time = xglClockDayTime2UInt(&timestamp);
+            time = x1_xglClockDayTime2UInt(&timestamp);
             if (newestTime < time) {
                 newestTime = time;
                 newestSave = save;
@@ -419,7 +419,7 @@ int xglHddMcExist(struct HddExistRequest *request) {
         if (descriptor >= 0 && sceDclose(descriptor) < 0)
             result = -5;
     }
-    xglHddMcUmount();
+    x1_xglHddMcUmount();
     return result;
 }
 
@@ -427,7 +427,7 @@ int xglHddMcExist(struct HddExistRequest *request) {
  * Reads request->size bytes of the save file for request->card into request->data.
  * Returns 0, 1 when the file does not exist, or an HDD_LOAD_ERR_* code.
  */
-int xglHddMcLoadCore(void *save) {
+int x1_xglHddMcLoadCore(void *save) {
     struct HddLoadRequest *request = save;
     char path[HDD_PATH_MAX];
     int descriptor;
@@ -448,16 +448,16 @@ int xglHddMcLoadCore(void *save) {
 }
 
 /* Mounts the common area, loads the save with xglHddMcLoadCore and unmounts. Returns the first failure. */
-int xglHddMcLoad(void *save) {
+int x1_xglHddMcLoad(void *save) {
     int result;
 
-    result = xglHddMcLoadMount();
+    result = x1_xglHddMcLoadMount();
     if (result < 0)
         return result;
-    result = xglHddMcLoadCore(save);
+    result = x1_xglHddMcLoadCore(save);
     if (result < 0)
         return result;
-    return xglHddMcUmount();
+    return x1_xglHddMcUmount();
 }
 
 /* Counts the save folders in the root. Returns 1 while the count is below HDD_MAX_FOLDERS, or a negative error. */
@@ -471,7 +471,7 @@ static int Judge_MakeNewFolder(void) {
     char *entryName;
 
     directoryCount = 0;
-    result = sceDopen(pfs1RootPath);
+    result = sceDopen(x1_pfs1RootPath);
     if (result < 0)
         return result;
     descriptor = result;
@@ -482,7 +482,7 @@ static int Judge_MakeNewFolder(void) {
             break;
 
         entryName = entry.name;
-        if (strcmp(entryName, currentDirEntryName) != 0 && strcmp(entryName, parentDirEntryName) != 0 &&
+        if (strcmp(entryName, x1_currentDirEntryName) != 0 && strcmp(entryName, x1_parentDirEntryName) != 0 &&
             (entry.stat.mode & 0xF000) == 0x1000 && entry.stat.privateData[0] == 0xFFFF &&
             entry.stat.privateData[1] == 0xFFFF) {
             directoryCount++;
@@ -502,7 +502,7 @@ static int Judge_MakeNewFolder(void) {
 
 /* Counts the save files in the directory, skipping folders and other entries. Returns 1 while the count is below
  * HDD_FOLDER_ENTRY_LIMIT. */
-int Judge_MakeNewSavedata(int descriptor, int card) {
+int x1_Judge_MakeNewSavedata(int descriptor, int card) {
     extern unsigned int strlen(const char *string);
     extern char *strchr(const char *string, int character);
     struct HddDirectoryEntry entry;
@@ -516,7 +516,7 @@ int Judge_MakeNewSavedata(int descriptor, int card) {
 
     directoryCount = 0;
     result = 0;
-    path = xglMcSetFullPath(card, -1) + 1;
+    path = x1_xglMcSetFullPath(card, -1) + 1;
     if (card < 0) {
         char *end = path;
 
@@ -535,7 +535,7 @@ int Judge_MakeNewSavedata(int descriptor, int card) {
             break;
 
         entryName = entry.name;
-        if (strcmp(entryName, currentDirEntryName) == 0 || strcmp(entryName, parentDirEntryName) == 0 ||
+        if (strcmp(entryName, x1_currentDirEntryName) == 0 || strcmp(entryName, x1_parentDirEntryName) == 0 ||
             strncmp(entryName, path, pathLength) == 0)
             continue;
 
@@ -571,7 +571,7 @@ static int xglHddMcCheckYourSaves(int card) {
 
     if (descriptor < 0)
         return Judge_MakeNewFolder() == 1 ? 1 : HDD_CHECK_TOO_MANY_FOLDERS;
-    return Judge_MakeNewSavedata(descriptor, card) == 1 ? 0 : HDD_CHECK_TOO_MANY_SAVES;
+    return x1_Judge_MakeNewSavedata(descriptor, card) == 1 ? 0 : HDD_CHECK_TOO_MANY_SAVES;
 }
 
 /*
@@ -585,8 +585,8 @@ static int xglHddMcCheckCore(struct HddCheckState *state) {
     if (result < 0)
         return result;
     {
-        int clusterSize = sceDevctl(hdd_mc_path, HDD_DEVCTL_ZONE_SIZE, 0, 0, 0, 0);
-        int freeClusters = sceDevctl(hdd_mc_path, HDD_DEVCTL_FREE_ZONES, 0, 0, 0, 0);
+        int clusterSize = sceDevctl(x1_hdd_mc_path, HDD_DEVCTL_ZONE_SIZE, 0, 0, 0, 0);
+        int freeClusters = sceDevctl(x1_hdd_mc_path, HDD_DEVCTL_FREE_ZONES, 0, 0, 0, 0);
         int dataClusters = (state->dataSize + clusterSize - 1) / clusterSize;
         int reserveClusters = ((unsigned int)clusterSize + MC_ICON_SYS_SIZE - 1) / (unsigned int)clusterSize;
         int transferClusters =
@@ -597,7 +597,7 @@ static int xglHddMcCheckCore(struct HddCheckState *state) {
         if (freeClusters < dataClusters + transferClusters + HDD_SLACK_ZONES) {
             int capacity;
 
-            if (sceDevctl(xgl_hdd_device, HDD_DEVCTL_FREE_SECTORS_TOTAL, 0, 0, &capacity, 4) < 0)
+            if (sceDevctl(x1_xgl_hdd_device, HDD_DEVCTL_FREE_SECTORS_TOTAL, 0, 0, &capacity, 4) < 0)
                 return -1;
             return capacity <= HDD_LARGE_DISK_SECTORS ? HDD_CHECK_NO_SPACE : 1;
         }
@@ -609,22 +609,22 @@ static int xglHddMcCheckCore(struct HddCheckState *state) {
  * Checks the save area on a read-write mount of the common area, with state->status set
  * to -1 during the check. Returns the check result, or -1 when the HDD or mount is not ready.
  */
-int xglHddMcCheck(struct HddCheckState *state) {
+int x1_xglHddMcCheck(struct HddCheckState *state) {
     int previous;
     int result;
 
-    if (xglHddCheck2() != 0)
+    if (x1_xglHddCheck2() != 0)
         return -1;
 
-    xglHddMcUmount();
-    if (sceMount(hdd_mc_path, commonname, HDD_MOUNT_READ_WRITE, 0, 0) < 0)
+    x1_xglHddMcUmount();
+    if (sceMount(x1_hdd_mc_path, commonname, HDD_MOUNT_READ_WRITE, 0, 0) < 0)
         return -1;
 
     previous = state->status;
     state->status = -1;
     result = xglHddMcCheckCore(state);
     state->status = previous;
-    xglHddMcUmount();
+    x1_xglHddMcUmount();
     return result;
 }
 
@@ -632,27 +632,27 @@ int xglHddMcCheck(struct HddCheckState *state) {
  * Returns the free save space in KB, or the fixed HDD_LARGE_DISK_FREE_KB on a large disk.
  * Returns a negative code when the HDD or the save area is not ready.
  */
-int xglHddMcGetFree(void) {
+int x1_xglHddMcGetFree(void) {
     int result;
     int freeSpace;
     int clusterSize;
     int freeClusters;
     int capacity;
 
-    result = xglHddMcLoadMount();
+    result = x1_xglHddMcLoadMount();
     if (result >= 0) {
         freeSpace = xglHddMcCheckYourSaves(-1);
         if (freeSpace >= 0) {
-            if (sceDevctl(xgl_hdd_device, HDD_DEVCTL_FREE_SECTORS_TOTAL, 0, 0, &capacity, 4) == 0 &&
+            if (sceDevctl(x1_xgl_hdd_device, HDD_DEVCTL_FREE_SECTORS_TOTAL, 0, 0, &capacity, 4) == 0 &&
                 capacity > HDD_LARGE_DISK_SECTORS) {
                 freeSpace = HDD_LARGE_DISK_FREE_KB;
             } else {
-                clusterSize = sceDevctl(hdd_mc_path, HDD_DEVCTL_ZONE_SIZE, 0, 0, 0, 0);
-                freeClusters = sceDevctl(hdd_mc_path, HDD_DEVCTL_FREE_ZONES, 0, 0, 0, 0);
+                clusterSize = sceDevctl(x1_hdd_mc_path, HDD_DEVCTL_ZONE_SIZE, 0, 0, 0, 0);
+                freeClusters = sceDevctl(x1_hdd_mc_path, HDD_DEVCTL_FREE_ZONES, 0, 0, 0, 0);
                 freeSpace = (freeClusters < 0 ? 0 : freeClusters) * (clusterSize / 1024);
             }
         }
-        xglHddMcUmount();
+        x1_xglHddMcUmount();
         result = freeSpace;
     }
     return result;
@@ -685,12 +685,12 @@ static int create_file(int card, int slot, const void *data, int size) {
  * Creates the save folder for state->status and writes its icon and payload files.
  * Returns 0 or a negative failure code.
  */
-int xglHddMcCreate(struct HddCheckState *state) {
+int x1_xglHddMcCreate(struct HddCheckState *state) {
     extern int sceIoctl2(int descriptor, int command, const void *input, unsigned int input_size, void *output,
                          unsigned int output_size);
     extern int sceMkdir(const char *path, int mode);
-    extern void xglMcWriteMapName(char *icon_system, int card);
-    extern unsigned char mcPartitionSize1G[];
+    extern void x1_xglMcWriteMapName(char *icon_system, int card);
+    extern unsigned char x1_mcPartitionSize1G[];
     extern unsigned char tbl_1_004A8AE0[];
     char *deviceName;
     char path[HDD_PATH_MAX];
@@ -702,8 +702,8 @@ int xglHddMcCreate(struct HddCheckState *state) {
     int checkResult;
 
     result = -1;
-    xglHddMcUmount();
-    if (sceMount(hdd_mc_path, commonname, HDD_MOUNT_READ_WRITE, 0, 0) < 0)
+    x1_xglHddMcUmount();
+    if (sceMount(x1_hdd_mc_path, commonname, HDD_MOUNT_READ_WRITE, 0, 0) < 0)
         return -1;
 
     make_fullpath(path, state->status, -1);
@@ -717,11 +717,11 @@ int xglHddMcCreate(struct HddCheckState *state) {
         checkResult = xglHddMcCheckCore(state);
         if (checkResult < 0) {
             result = -(int)tbl_1_004A8AE0[~checkResult];
-            xglHddMcUmount();
+            x1_xglHddMcUmount();
             return result;
         }
         if (checkResult == 1) {
-            if (xglHddMcUmount() < 0)
+            if (x1_xglHddMcUmount() < 0)
                 return HDD_CREATE_ERR_UNMOUNT;
             remountFailure = -1;
             deviceName = commonname;
@@ -730,13 +730,13 @@ int xglHddMcCreate(struct HddCheckState *state) {
                 return HDD_CREATE_ERR_OPEN_DEVICE;
 
             result = 0;
-            if (sceIoctl2(descriptor, HDD_IOCTL2_ADD_SUBPARTITION, mcPartitionSize1G, 3, 0, 0) < 0)
+            if (sceIoctl2(descriptor, HDD_IOCTL2_ADD_SUBPARTITION, x1_mcPartitionSize1G, 3, 0, 0) < 0)
                 result = HDD_CREATE_ERR_ADD_PARTITION;
             if (sceClose(descriptor) < 0)
                 result = HDD_CREATE_ERR_CLOSE_DEVICE;
             if (result != 0)
                 return result;
-            if (sceMount(hdd_mc_path, commonname, HDD_MOUNT_READ_WRITE, 0, 0) < 0)
+            if (sceMount(x1_hdd_mc_path, commonname, HDD_MOUNT_READ_WRITE, 0, 0) < 0)
                 return remountFailure;
             result = 0;
         }
@@ -753,7 +753,7 @@ int xglHddMcCreate(struct HddCheckState *state) {
         }
 
         if (state->status < 0) {
-            xglHddMcUmount();
+            x1_xglHddMcUmount();
             return result;
         }
 
@@ -782,8 +782,8 @@ int xglHddMcCreate(struct HddCheckState *state) {
 
     /* Write the icon file, then the payload when the icon write succeeds. */
     result = HDD_CREATE_ERR_WRITE_ICON;
-    transfer = state->transfer.image;
-    xglMcWriteMapName(transfer->iconSystem, state->status);
+    transfer = state->transfer.x1_image;
+    x1_xglMcWriteMapName(transfer->iconSystem, state->status);
     if (create_file(state->status, 1, transfer->iconSystem, MC_ICON_SYS_SIZE) >= 0) {
         result = HDD_CREATE_ERR_WRITE_PAYLOAD;
         if (create_file(state->status, 2, &transfer->payloadStart, transfer->header.end - transfer->header.begin) >= 0)
@@ -791,30 +791,30 @@ int xglHddMcCreate(struct HddCheckState *state) {
     }
 
 unmount_card:
-    xglHddMcUmount();
+    x1_xglHddMcUmount();
     return result;
 }
 
 /* Writes save->data to slot 0 of save->card. Returns 0 or HDD_SAVE_ERR_WRITE. */
-int xglHddMcSave(const struct HddSaveRequest *save) {
+int x1_xglHddMcSave(const struct HddSaveRequest *save) {
     int result;
 
-    if (xglHddCheck2() != 0)
+    if (x1_xglHddCheck2() != 0)
         return -1;
-    if (sceMount(hdd_mc_path, commonname, HDD_MOUNT_READ_WRITE, 0, 0) < 0)
+    if (sceMount(x1_hdd_mc_path, commonname, HDD_MOUNT_READ_WRITE, 0, 0) < 0)
         return -1;
 
     result = create_file(save->card, 0, save->data, save->size) < 0 ? HDD_SAVE_ERR_WRITE : 0;
-    xglHddMcUmount();
+    x1_xglHddMcUmount();
     return result;
 }
 
 /* Deactivates the HDD, unmounts it and removes the partition named by partitionname. Returns 0 or a negative code. */
-int xglHddUninstall(void) {
+int x1_xglHddUninstall(void) {
     int result;
 
-    xglHddActivate(0);
-    result = sceUmount(mount_device);
+    x1_xglHddActivate(0);
+    result = sceUmount(x1_mount_device);
     if (result < 0 && result != HDD_ERR_NODEV)
         return -1;
     result = sceRemove(partitionname);
@@ -832,7 +832,7 @@ static int xglHddInstallReadCB(int event, int value) {
     int scaledValue;
     int offset;
 
-    cb = HddInstallCBparam;
+    cb = x1_HddInstallCBparam;
     if (event == 1) {
         cb->total = value + 1;
         return 1;
@@ -846,7 +846,7 @@ static int xglHddInstallReadCB(int event, int value) {
         result = cb->callback(HDD_INSTALL_STAGE_COPY, offset, cb->param);
         cb->status = result;
         if (result != 0) {
-            return xglCdReadCancel();
+            return x1_xglCdReadCancel();
         }
     }
     return result;
@@ -856,16 +856,16 @@ static int xglHddInstallReadCB(int event, int value) {
  * Installs the game data to the HDD and reports each stage and failure through callback.
  * Returns 0 on success and -1 on failure.
  */
-int xglHddInstall(int (*callback)(), int param) {
+int x1_xglHddInstall(int (*callback)(), int param) {
     extern int sceFormat(char *mount_point, char *device, void *payload, int payload_length);
     extern int sceIoctl2(int descriptor, int command, const void *input, unsigned int input_size, void *output,
                          unsigned int output_size);
-    extern char hddResourcePath[];
-    extern char partitionSpecFormat[];
-    extern char hddPartitionSize256M[];
-    extern char pfsDevicePath[];
+    extern char x1_hddResourcePath[];
+    extern char x1_partitionSpecFormat[];
+    extern char x1_hddPartitionSize256M[];
+    extern char x1_pfsDevicePath[];
     extern char dvdname_2[];
-    struct HddInstallImage *image = (struct HddInstallImage *)HDD_INSTALL_IMAGE_ADDRESS;
+    struct HddInstallImage *x1_image = (struct HddInstallImage *)HDD_INSTALL_IMAGE_ADDRESS;
     HddInstallCBParam context;
     char path[HDD_PATH_MAX];
     int formatSize;
@@ -882,44 +882,44 @@ int xglHddInstall(int (*callback)(), int param) {
 
     if (callback == 0)
         callback = xglHddDummyCB;
-    HddInstallCBparam = &context;
+    x1_HddInstallCBparam = &context;
     context.callback = callback;
     context.param = param;
     context.status = 0;
     callback(HDD_INSTALL_STAGE_BEGIN, 0, param);
 
     /* Read the install image, then copy SYSTEM.CNF into it. */
-    if (xglCdReadFile(hddResourcePath, image, 0, 1) < 0) {
+    if (x1_xglCdReadFile(x1_hddResourcePath, x1_image, 0, 1) < 0) {
         callback(HDD_INSTALL_FAIL_RESOURCE, 0, param);
         return -1;
     }
-    source = system_cnf;
+    source = x1_system_cnf;
     for (i = 0; i < HDD_SYSTEM_CNF_SIZE; i++)
-        image->systemCnf[i] = source[i];
-    size = (image->lastEntryOffset + image->lastEntrySize + HDD_SECTOR_SIZE - 1) & -HDD_SECTOR_SIZE;
+        x1_image->systemCnf[i] = source[i];
+    size = (x1_image->lastEntryOffset + x1_image->lastEntrySize + HDD_SECTOR_SIZE - 1) & -HDD_SECTOR_SIZE;
 
     callback(HDD_INSTALL_STAGE_RESOURCE_READ, 0, param);
     /* Create the partition and extend it in 256M steps. */
-    sprintf(path, partitionSpecFormat, partitionname);
+    sprintf(path, x1_partitionSpecFormat, partitionname);
     partition = sceOpen(path, HDD_OPEN_READ_WRITE_CREATE);
     if (partition < 0) {
         callback(HDD_INSTALL_FAIL_PARTITION_OPEN, partition, param);
         return -1;
     }
     callback(HDD_INSTALL_STAGE_PARTITION_OPEN, 0, param);
-    if ((result = sceWrite(partition, image, size)) < 0) {
+    if ((result = sceWrite(partition, x1_image, size)) < 0) {
         callback(HDD_INSTALL_FAIL_WRITE_HEADER, result, param);
-        xglHddUninstall();
+        x1_xglHddUninstall();
         return -1;
     }
 
     for (size = HDD_INSTALL_PARTITION_STEP, chunk = 1; size <= HDD_INSTALL_MIN_SECTORS;
          size += HDD_INSTALL_PARTITION_STEP) {
         callback(HDD_INSTALL_STAGE_EXTEND, chunk++, param);
-        result = sceIoctl2(partition, HDD_IOCTL2_ADD_SUBPARTITION, hddPartitionSize256M, 5, 0, 0);
+        result = sceIoctl2(partition, HDD_IOCTL2_ADD_SUBPARTITION, x1_hddPartitionSize256M, 5, 0, 0);
         if (result < 0) {
             callback(HDD_INSTALL_FAIL_EXTEND, result, param);
-            xglHddUninstall();
+            x1_xglHddUninstall();
             return -1;
         }
     }
@@ -931,15 +931,15 @@ int xglHddInstall(int (*callback)(), int param) {
     callback(HDD_INSTALL_STAGE_FORMAT, 0, param);
     /* Format and mount the new partition. */
     formatSize = 0x2000;
-    if ((result = sceFormat(pfsDevicePath, partitionname, &formatSize, 4)) < 0) {
+    if ((result = sceFormat(x1_pfsDevicePath, partitionname, &formatSize, 4)) < 0) {
         callback(HDD_INSTALL_FAIL_FORMAT, result, param);
-        xglHddUninstall();
+        x1_xglHddUninstall();
         return -1;
     }
     callback(HDD_INSTALL_STAGE_MOUNT, 0, param);
-    if ((result = sceMount(mount_device, partitionname, HDD_MOUNT_READ_WRITE, 0, 0)) < 0) {
+    if ((result = sceMount(x1_mount_device, partitionname, HDD_MOUNT_READ_WRITE, 0, 0)) < 0) {
         callback(HDD_INSTALL_FAIL_MOUNT, result, param);
-        xglHddUninstall();
+        x1_xglHddUninstall();
         return -1;
     }
     callback(HDD_INSTALL_STAGE_COPY, 0, param);
@@ -947,21 +947,21 @@ int xglHddInstall(int (*callback)(), int param) {
     if (descriptor < 0) {
         result = descriptor;
         callback(HDD_INSTALL_FAIL_DATA_OPEN, result, param);
-        xglHddUninstall();
+        x1_xglHddUninstall();
         return -1;
     }
 
     /* Count the archive parts on the disc, then copy each part to the hard disk. */
     archives = 0;
     dvdname_2[10] = '0';
-    while ((size = xglCdGetFileSize(dvdname_2)) >= 0) {
+    while ((size = x1_xglCdGetFileSize(dvdname_2)) >= 0) {
         archives += (size + HDD_INSTALL_ARCHIVE_SIZE - 1) / HDD_INSTALL_ARCHIVE_SIZE;
         dvdname_2[10]++;
     }
     archives <<= 16;
 
     dvdname_2[10] = '0';
-    while ((size = xglCdGetFileSize(dvdname_2)) >= 0) {
+    while ((size = x1_xglCdGetFileSize(dvdname_2)) >= 0) {
         for (offset = 0; offset < size;) {
             length = size - offset;
             if (length > HDD_INSTALL_ARCHIVE_SIZE)
@@ -970,22 +970,22 @@ int xglHddInstall(int (*callback)(), int param) {
             /* The CD layer types completion callbacks as void; this one
              * returns a status (the original does too), so the pointer type
              * is converted. */
-            xglCdReadFilePart(dvdname_2, image, 2, (CdCompletionCallback *)xglHddInstallReadCB, offset, length);
+            x1_xglCdReadFilePart(dvdname_2, x1_image, 2, (CdCompletionCallback *)xglHddInstallReadCB, offset, length);
             offset += length;
             if (context.status != 0) {
                 sceClose(descriptor);
-                if (xglHddCheck() == 0) {
-                    xglHddUninstall();
+                if (x1_xglHddCheck() == 0) {
+                    x1_xglHddUninstall();
                     return 1;
                 }
                 return context.status == 1 ? 1 : -1;
             }
-            result = sceWrite(descriptor, image, length);
+            result = sceWrite(descriptor, x1_image, length);
             if (result != length) {
                 callback(HDD_INSTALL_FAIL_DATA_WRITE, result, param);
                 sceClose(descriptor);
-                if (xglHddCheck() == 0)
-                    xglHddUninstall();
+                if (x1_xglHddCheck() == 0)
+                    x1_xglHddUninstall();
                 return -1;
             }
         }
@@ -994,7 +994,7 @@ int xglHddInstall(int (*callback)(), int param) {
 
     if ((result = sceClose(descriptor)) < 0) {
         callback(HDD_INSTALL_FAIL_DATA_CLOSE, result, param);
-        xglHddUninstall();
+        x1_xglHddUninstall();
         return -1;
     }
     /* Write the check file, then remount the partition read-only. */
@@ -1003,34 +1003,34 @@ int xglHddInstall(int (*callback)(), int param) {
     if (descriptor < 0) {
         result = descriptor;
         callback(HDD_INSTALL_FAIL_CHECK_OPEN, result, param);
-        xglHddUninstall();
+        x1_xglHddUninstall();
         return -1;
     }
     callback(HDD_INSTALL_STAGE_FINISH, 1, param);
-    xglCdGetFileData(cd_filename, image);
-    result = sceWrite(descriptor, image, HDD_SECTOR_SIZE);
+    x1_xglCdGetFileData(x1_cd_filename, x1_image);
+    result = sceWrite(descriptor, x1_image, HDD_SECTOR_SIZE);
     if (result != HDD_SECTOR_SIZE) {
         callback(HDD_INSTALL_FAIL_CHECK_WRITE, result, param);
         sceClose(descriptor);
-        xglHddUninstall();
+        x1_xglHddUninstall();
         return -1;
     }
     callback(HDD_INSTALL_STAGE_FINISH, 2, param);
     if ((result = sceClose(descriptor)) < 0) {
         callback(HDD_INSTALL_FAIL_CHECK_CLOSE, result, param);
-        xglHddUninstall();
+        x1_xglHddUninstall();
         return -1;
     }
     callback(HDD_INSTALL_STAGE_FINISH, 3, param);
-    if ((result = sceUmount(mount_device)) < 0) {
+    if ((result = sceUmount(x1_mount_device)) < 0) {
         callback(HDD_INSTALL_FAIL_UNMOUNT, result, param);
-        xglHddUninstall();
+        x1_xglHddUninstall();
         return -1;
     }
     callback(HDD_INSTALL_STAGE_FINISH, 4, param);
-    if ((result = sceMount(mount_device, partitionname, HDD_MOUNT_READ_ONLY, 0, 0)) < 0) {
+    if ((result = sceMount(x1_mount_device, partitionname, HDD_MOUNT_READ_ONLY, 0, 0)) < 0) {
         callback(HDD_INSTALL_FAIL_REMOUNT, result, param);
-        xglHddUninstall();
+        x1_xglHddUninstall();
         return -1;
     }
     callback(HDD_INSTALL_STAGE_DONE, 0, param);
@@ -1041,14 +1041,14 @@ int xglHddInstall(int (*callback)(), int param) {
  * Sets HddActive to state (0 to 3) unless it is already 2. A state of -1 only queries.
  * Returns the previous state, or 0 when it was 2 or more.
  */
-int xglHddActivate(int state) {
+int x1_xglHddActivate(int state) {
     int previous = HddActive;
 
     if (state != -1) {
         if (previous != 2 && (state & 0xff) < 4 && (state & 0xff) >= 0) {
             HddActive = (u8)state;
             if (state < 0x100)
-                xglCdArcCheck();
+                x1_xglCdArcCheck();
         }
     }
     return previous < 2 ? previous : 0;
@@ -1074,14 +1074,14 @@ static void decrypt(void) {
             } while (value != 0);
         }
     }
-    partitionname[17] = system_cnf[0x1a];
+    partitionname[17] = x1_system_cnf[0x1a];
 }
 
 /*
  * Checks the HDD and mounts the game partition read-only, comparing its check file with
  * the disc. Returns 1 when ready, 0 when the partition is missing, or a negative code.
  */
-int xglHddMount(void) {
+int x1_xglHddMount(void) {
     int mount_result;
     register int readiness;
     int device_result;
@@ -1098,21 +1098,21 @@ int xglHddMount(void) {
         return -1;
 
     HddActive = 0;
-    readiness = xglHddCheck();
+    readiness = x1_xglHddCheck();
     if (readiness != 0)
         return readiness == HDD_NOT_READY ? -1 : readiness;
 
-    mount_result = sceMount(mount_device, partitionname, HDD_MOUNT_READ_ONLY, 0, 0);
+    mount_result = sceMount(x1_mount_device, partitionname, HDD_MOUNT_READ_ONLY, 0, 0);
     if (mount_result == -5)
         return mount_result;
     if (mount_result < 0 && mount_result != HDD_ERR_BUSY) {
         if (mount_result == HDD_ERR_NOENT) {
-            device_result = sceDevctl(xgl_hdd_device, HDD_DEVCTL_FREE_SECTORS_TOTAL, 0, 0, &capacity, 4);
+            device_result = sceDevctl(x1_xgl_hdd_device, HDD_DEVCTL_FREE_SECTORS_TOTAL, 0, 0, &capacity, 4);
             if (device_result < 0)
                 return -2;
             if (capacity <= HDD_INSTALL_MIN_SECTORS)
                 return -4;
-            device_result = sceDevctl(xgl_hdd_device, HDD_DEVCTL_MAX_SECTORS, 0, 0, 0, 0);
+            device_result = sceDevctl(x1_xgl_hdd_device, HDD_DEVCTL_MAX_SECTORS, 0, 0, 0, 0);
             if (device_result <= HDD_INSTALL_MIN_FREE_SECTORS)
                 return -4;
             return 0;
@@ -1124,7 +1124,7 @@ int xglHddMount(void) {
     if (descriptor < 0)
         return -5;
 
-    buffer = (u8 *)(((u32)WorkEnd + 63) & (u32)-64);
+    buffer = (u8 *)(((u32)x1_WorkEnd + 63) & (u32)-64);
     reference = buffer + HDD_SECTOR_SIZE;
     buffer[0] = 1;
     reference[0] = 2;
@@ -1132,7 +1132,7 @@ int xglHddMount(void) {
     if (sceRead(descriptor, buffer, HDD_SECTOR_SIZE) < 0) {
         mismatch = 1;
     } else {
-        xglCdGetFileData(cd_filename, reference);
+        x1_xglCdGetFileData(x1_cd_filename, reference);
         for (index = 0; index < 36; index++) {
             if (buffer[index] != reference[index]) {
                 mismatch = 1;
@@ -1148,25 +1148,25 @@ int xglHddMount(void) {
 }
 
 /* Declared here, not at the top: moving it up changes the original code. */
-extern const char hddResourcePath[16];
+extern const char x1_hddResourcePath[16];
 
-extern const char partitionSpecFormat[16];
-extern unsigned char mcPartitionSize1G[8];
-extern char hddPartitionSize256M[8];
-extern char pfsDevicePath[8];
+extern const char x1_partitionSpecFormat[16];
+extern unsigned char x1_mcPartitionSize1G[8];
+extern char x1_hddPartitionSize256M[8];
+extern char x1_pfsDevicePath[8];
 
-const char hddResourcePath[16] = "data\\hdd.res";
+const char x1_hddResourcePath[16] = "data\\hdd.res";
 
-const char partitionSpecFormat[16] = "%s,256M,PFS";
+const char x1_partitionSpecFormat[16] = "%s,256M,PFS";
 
-const char cd_filename[16] = "xenosaga.00";
+const char x1_cd_filename[16] = "xenosaga.00";
 
-unsigned char mcPartitionSize1G[8] = "1G";
+unsigned char x1_mcPartitionSize1G[8] = "1G";
 
-char mount_device[] = "pfs0:";
+char x1_mount_device[] = "pfs0:";
 
-char hddPartitionSize256M[8] = "256M";
+char x1_hddPartitionSize256M[8] = "256M";
 
-char pfsDevicePath[8] = "pfs:";
+char x1_pfsDevicePath[8] = "pfs:";
 
-HddInstallCBParam *HddInstallCBparam = 0;
+HddInstallCBParam *x1_HddInstallCBparam = 0;

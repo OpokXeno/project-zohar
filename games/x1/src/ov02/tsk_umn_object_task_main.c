@@ -77,25 +77,25 @@ typedef struct UmnLightTable {
     XglLightVector direction[3];
 } UmnLightTable;
 
-extern UmnMainRenderSize sRender;
-extern unsigned char *MenuModelWorkTop;
-extern void xglRenderClearDepth(void);
-extern int SsdSpuDmaCompleted(int wait);
-extern void xglFSrand(float seed);
-extern void GameCFSoundMenuPurge(int flag);
-extern void GameCFSoundMenuReload(void);
-extern const UmnLightTable objectLightTable;
-extern int UmnEventTextMakeWork;
+extern UmnMainRenderSize x1_sRender;
+extern unsigned char *x1_MenuModelWorkTop;
+extern void x1_xglRenderClearDepth(void);
+extern int x1_SsdSpuDmaCompleted(int wait);
+extern void x1_xglFSrand(float seed);
+extern void x1_GameCFSoundMenuPurge(int flag);
+extern void x1_GameCFSoundMenuReload(void);
+extern const UmnLightTable x1_objectLightTable;
+extern int x1_UmnEventTextMakeWork;
 
 /*
  * Task callback for a UMN object task: runs its worker while the task is initializing
  * or running, and removes the task once it has ended. The mode UMN_MODE_NONE ends it.
  */
-int tskUmnObjectTaskMain(XglTaskPrefix *base) {
+int x1_tskUmnObjectTaskMain(XglTaskPrefix *base) {
     UmnObjectTask *task = (UmnObjectTask *)base;
     UmnObjectTaskWorker worker = task->worker;
 
-    if (UmnWork.mode == UMN_MODE_NONE)
+    if (x1_UmnWork.mode == UMN_MODE_NONE)
         task->state = UMN_TASK_END;
 
     switch (task->state) {
@@ -104,15 +104,15 @@ int tskUmnObjectTaskMain(XglTaskPrefix *base) {
         task->state = UMN_TASK_RUN;
         /* fall through */
     case UMN_TASK_RUN: worker(task, task->data); break;
-    case UMN_TASK_END: xglTaskWaitRemove(base); break;
+    case UMN_TASK_END: x1_xglTaskWaitRemove(base); break;
     }
 }
 
 /* Adds an object task with the given worker and data to the UMN scheduler. */
-void UmnObjectTaskCreate(UmnObjectTaskWorker worker, void *data) {
-    XglTaskScheduler *scheduler = umn_task;
+void x1_UmnObjectTaskCreate(UmnObjectTaskWorker worker, void *data) {
+    XglTaskScheduler *scheduler = x1_umn_task;
     UmnObjectTask *task =
-        (UmnObjectTask *)xglTaskEntryNext(scheduler, tskUmnObjectTaskMain, scheduler != 0 ? scheduler->active_tail : 0);
+        (UmnObjectTask *)x1_xglTaskEntryNext(scheduler, x1_tskUmnObjectTaskMain, scheduler != 0 ? scheduler->active_tail : 0);
     int i;
 
     task->state = UMN_TASK_INIT;
@@ -123,17 +123,17 @@ void UmnObjectTaskCreate(UmnObjectTaskWorker worker, void *data) {
 }
 
 /* Clears the section state rows, then sets the top-level mode and resets the tab state. */
-void UmnChangeTopLevel(int level) {
+void x1_UmnChangeTopLevel(int level) {
     UmnWorkQuadword zero = 0;
     int index = 0;
     int remaining;
 
     for (remaining = UMN_WORK_SECTION_ROWS - 1; remaining >= 0; remaining--)
-        ((UmnWorkRows *)&UmnWork)->section_state[index++] = zero;
+        ((UmnWorkRows *)&x1_UmnWork)->section_state[index++] = zero;
 
-    UmnWork.mode = level;
-    UmnWork.tab_state = 0;
-    UmnProcuratorSet();
+    x1_UmnWork.mode = level;
+    x1_UmnWork.tab_state = 0;
+    x1_UmnProcuratorSet();
 }
 
 /* "data\\endou\\umn\\cube.xtx", "data\\endou\\umn\\cube.lex" and
@@ -145,10 +145,10 @@ static const char umnModeWaveBankPath[32] = "data\\sound\\smd\\Umnmode.SWD";
 static const char umnModeSequencePath[32] = "data\\sound\\smd\\Umnmode.SMD";
 
 static void UmnFirstLoad(void) {
-    UmnWorkEnd = UmnTextLoad(UmnWorkEnd, 0);
-    xglCdReadFile(bgCubeTexturePath, (void *)UmnBgCubeXtx, 0, 1);
-    xglCdReadFile(bgCubeModelPath, (void *)UmnBgCubeLex, 0, 1);
-    xglCdReadFile(umnTexturePath, (void *)UmnTexAddr, 0, 1);
+    x1_UmnWorkEnd = x1_UmnTextLoad(x1_UmnWorkEnd, 0);
+    x1_xglCdReadFile(bgCubeTexturePath, (void *)x1_UmnBgCubeXtx, 0, 1);
+    x1_xglCdReadFile(bgCubeModelPath, (void *)x1_UmnBgCubeLex, 0, 1);
+    x1_xglCdReadFile(umnTexturePath, (void *)x1_UmnTexAddr, 0, 1);
 }
 
 /*
@@ -161,108 +161,108 @@ static void UmnInit(void) {
     int base;
     int next;
 
-    endPrintInit();
-    GameCFSoundMenuPurge(1);
-    UmnSimulationNo = 0;
-    xglRenderClearDepth();
+    x1_endPrintInit();
+    x1_GameCFSoundMenuPurge(1);
+    x1_UmnSimulationNo = 0;
+    x1_xglRenderClearDepth();
 
-    buffer = (UmnMemory + 0xF) & ~0xF;
-    xglCdReadFile(umnModeWaveBankPath, (void *)buffer, 0, 1);
-    xglSoundSendSwd((void *)buffer, -5);
-    while (SsdSpuDmaCompleted(0))
+    buffer = (x1_UmnMemory + 0xF) & ~0xF;
+    x1_xglCdReadFile(umnModeWaveBankPath, (void *)buffer, 0, 1);
+    x1_xglSoundSendSwd((void *)buffer, -5);
+    while (x1_SsdSpuDmaCompleted(0))
         ;
 
-    xglCdReadFile(umnModeSequencePath, (void *)buffer, 0, 1);
-    xglSoundSendSmd2((void *)buffer, UMN_SEQUENCE_SLOT);
-    xglSoundSequenceNormal2(UMN_SEQUENCE_SLOT, UMN_SEQUENCE_VOLUME);
-    xglFSrand(0.12345679f);
-    tyaUmlDispInit();
-    tyaUmlDispInit2((unsigned char *)UmnMemory);
+    x1_xglCdReadFile(umnModeSequencePath, (void *)buffer, 0, 1);
+    x1_xglSoundSendSmd2((void *)buffer, UMN_SEQUENCE_SLOT);
+    x1_xglSoundSequenceNormal2(UMN_SEQUENCE_SLOT, UMN_SEQUENCE_VOLUME);
+    x1_xglFSrand(0.12345679f);
+    x1_tyaUmlDispInit();
+    x1_tyaUmlDispInit2((unsigned char *)x1_UmnMemory);
 
-    base = UmnMemory;
-    UmnBgCubeXtx = base + UMN_CUBE_XTX_OFFSET;
-    UmnBgCubeLex = base + UMN_CUBE_LEX_OFFSET;
-    UmnTexAddr = base + UMN_TEXTURE_OFFSET;
-    UmnWorkEndTop = base + UMN_WORK_OFFSET;
-    UmnMemory = base + UMN_MEMORY_NEXT_OFFSET;
-    UmnWorkEnd = UmnWorkEndTop;
-    umn_task = (XglTaskScheduler *)UmnWorkEndTop;
-    UmnWorkEnd = (int)xglTaskInitial((void *)UmnWorkEndTop, UMN_TASK_COUNT, 0);
+    base = x1_UmnMemory;
+    x1_UmnBgCubeXtx = base + UMN_CUBE_XTX_OFFSET;
+    x1_UmnBgCubeLex = base + UMN_CUBE_LEX_OFFSET;
+    x1_UmnTexAddr = base + UMN_TEXTURE_OFFSET;
+    x1_UmnWorkEndTop = base + UMN_WORK_OFFSET;
+    x1_UmnMemory = base + UMN_MEMORY_NEXT_OFFSET;
+    x1_UmnWorkEnd = x1_UmnWorkEndTop;
+    x1_umn_task = (XglTaskScheduler *)x1_UmnWorkEndTop;
+    x1_UmnWorkEnd = (int)x1_xglTaskInitial((void *)x1_UmnWorkEndTop, UMN_TASK_COUNT, 0);
 
-    task_xmx = (XglTaskScheduler *)UmnWorkEnd;
-    UmnWorkEnd = (int)xglTaskInitial((void *)UmnWorkEnd, UMN_TASK_COUNT, 0);
-    UmnWorkEnd = (int)UmnInterface2Init((void *)UmnWorkEnd);
-    UmnWorkEnd = (int)UmnBgCubeInit((void *)UmnWorkEnd);
-    UmnWorkEnd = (int)eBattleWinInit2((void *)UmnWorkEnd);
-    UmnWorkEnd = UmnMailHeaderCreate(UmnWorkEnd);
-    next = UmnHistoryTreeLoad(UmnWorkEnd);
+    x1_task_xmx = (XglTaskScheduler *)x1_UmnWorkEnd;
+    x1_UmnWorkEnd = (int)x1_xglTaskInitial((void *)x1_UmnWorkEnd, UMN_TASK_COUNT, 0);
+    x1_UmnWorkEnd = (int)x1_UmnInterface2Init((void *)x1_UmnWorkEnd);
+    x1_UmnWorkEnd = (int)x1_UmnBgCubeInit((void *)x1_UmnWorkEnd);
+    x1_UmnWorkEnd = (int)x1_eBattleWinInit2((void *)x1_UmnWorkEnd);
+    x1_UmnWorkEnd = x1_UmnMailHeaderCreate(x1_UmnWorkEnd);
+    next = x1_UmnHistoryTreeLoad(x1_UmnWorkEnd);
 
-    UmnEventTextMakeWork = next;
-    UmnWorkEnd = next + UMN_EVENT_TEXT_BUFFER_SIZE;
+    x1_UmnEventTextMakeWork = next;
+    x1_UmnWorkEnd = next + UMN_EVENT_TEXT_BUFFER_SIZE;
 }
 
 /*
  * Top-level UMN loop: runs the current mode each frame until the mode is cleared, then
  * tears the menu models down.
  */
-void UmnMain(void) {
+void x1_UmnMain(void) {
     XglPacket *packet;
 
-    packet = xglPacketGetCurrent();
-    endPrintDirectFrameCopy(packet, sRender.width << 5, sRender.height << 5);
-    xglSleep();
+    packet = x1_xglPacketGetCurrent();
+    x1_endPrintDirectFrameCopy(packet, x1_sRender.width << 5, x1_sRender.height << 5);
+    x1_xglSleep();
 
-    packet = xglPacketGetCurrent();
-    endPrintDirectFrameCopy(packet, sRender.height << 5, sRender.height2 << 5);
+    packet = x1_xglPacketGetCurrent();
+    x1_endPrintDirectFrameCopy(packet, x1_sRender.height << 5, x1_sRender.height2 << 5);
 
-    UmnMemory = (int)MenuModelWorkTop;
-    memset((void *)UmnMemory, 0, UMN_ARENA_SIZE);
+    x1_UmnMemory = (int)x1_MenuModelWorkTop;
+    memset((void *)x1_UmnMemory, 0, UMN_ARENA_SIZE);
 
     UmnInit();
-    MenuLoadInit();
-    MenuModelMemoryInit((void *)UmnMemory, UMN_MODEL_MEMORY_SIZE);
-    MenuModelMemorySet(0);
+    x1_MenuLoadInit();
+    x1_MenuModelMemoryInit((void *)x1_UmnMemory, UMN_MODEL_MEMORY_SIZE);
+    x1_MenuModelMemorySet(0);
 
-    UmnModelUkn = 0;
-    UmnModelSon = 0;
-    UmnChangeTopLevel(UMN_MODE_TOP_MENU);
+    x1_UmnModelUkn = 0;
+    x1_UmnModelSon = 0;
+    x1_UmnChangeTopLevel(UMN_MODE_TOP_MENU);
     UmnFirstLoad();
 
     /* Per frame: run the current mode, then update the UI, the tasks and the menu model. */
     for (;;) {
-        GameSnapShotCheck();
-        switch (UmnWork.mode) {
-        case UMN_MODE_TOP_MENU: UmnTopMenu(); break;
-        case UMN_MODE_MAIL: UmnMail(0); break;
-        case UMN_MODE_DATA_BASE: UmnDataBase(); break;
-        case UMN_MODE_SIMULATION: UmnSimulation(); break;
-        case UMN_MODE_PLUGIN: UmnPlugin(); break;
-        default: UmnChangeTopLevel(UMN_MODE_TOP_MENU); break;
+        x1_GameSnapShotCheck();
+        switch (x1_UmnWork.mode) {
+        case UMN_MODE_TOP_MENU: x1_UmnTopMenu(); break;
+        case UMN_MODE_MAIL: x1_UmnMail(0); break;
+        case UMN_MODE_DATA_BASE: x1_UmnDataBase(); break;
+        case UMN_MODE_SIMULATION: x1_UmnSimulation(); break;
+        case UMN_MODE_PLUGIN: x1_UmnPlugin(); break;
+        default: x1_UmnChangeTopLevel(UMN_MODE_TOP_MENU); break;
         }
 
-        endPrintExtFunc(0, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_FLUSH, 0);
-        UmnInterface2Main();
-        xglTaskExecute(task_xmx);
-        MenuModelMain();
-        xglTaskExecute(umn_task);
-        xglSleep();
+        x1_endPrintExtFunc(0, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_FLUSH, 0);
+        x1_UmnInterface2Main();
+        x1_xglTaskExecute(x1_task_xmx);
+        x1_MenuModelMain();
+        x1_xglTaskExecute(x1_umn_task);
+        x1_xglSleep();
 
-        if (UmnWork.mode != UMN_MODE_NONE) {
-            if (UmnSimulationNo == 0)
+        if (x1_UmnWork.mode != UMN_MODE_NONE) {
+            if (x1_UmnSimulationNo == 0)
                 continue;
-            UmnWork.mode = UMN_MODE_NONE;
+            x1_UmnWork.mode = UMN_MODE_NONE;
         }
         break;
     }
 
     /* Tear down: copy the last frame, run the remaining tasks and break every menu model. */
-    packet = xglPacketGetCurrent();
-    endPrintDirectFrameCopy(packet, sRender.width << 5, sRender.height << 5);
-    xglTaskExecute(task_xmx);
-    xglTaskExecute(umn_task);
-    MenuModelAllBreak();
-    xglSleep();
-    GameCFSoundMenuReload();
+    packet = x1_xglPacketGetCurrent();
+    x1_endPrintDirectFrameCopy(packet, x1_sRender.width << 5, x1_sRender.height << 5);
+    x1_xglTaskExecute(x1_task_xmx);
+    x1_xglTaskExecute(x1_umn_task);
+    x1_MenuModelAllBreak();
+    x1_xglSleep();
+    x1_GameCFSoundMenuReload();
 }
 
 /*
@@ -270,92 +270,92 @@ void UmnMain(void) {
  * for the menu model to become active, runs the mail loop while the mode stays on mail,
  * then restores the game state.
  */
-void UmnMain2(int menuId) {
+void x1_UmnMain2(int menuId) {
     XglPacket *packet;
     StudioLight *light;
     UmnLightTable lights;
 
-    packet = xglPacketGetCurrent();
-    endPrintDirectFrameCopy(packet, sRender.width << 5, sRender.height << 5);
-    xglSleep();
-    packet = xglPacketGetCurrent();
-    endPrintDirectFrameCopy(packet, sRender.height << 5, sRender.height2 << 5);
+    packet = x1_xglPacketGetCurrent();
+    x1_endPrintDirectFrameCopy(packet, x1_sRender.width << 5, x1_sRender.height << 5);
+    x1_xglSleep();
+    packet = x1_xglPacketGetCurrent();
+    x1_endPrintDirectFrameCopy(packet, x1_sRender.height << 5, x1_sRender.height2 << 5);
 
     /* Save the game state and enter UMN. */
-    GameLoopState.flags |= GAME_FLAG_UMN;
-    MenuCfTaikiPush();
-    MenuGameDataPush();
-    GameCFSoundMenuPurge(0);
-    MenuLoadInit();
-    xglStudioChange(0);
+    x1_GameLoopState.flags |= GAME_FLAG_UMN;
+    x1_MenuCfTaikiPush();
+    x1_MenuGameDataPush();
+    x1_GameCFSoundMenuPurge(0);
+    x1_MenuLoadInit();
+    x1_xglStudioChange(0);
     /* Set the studio lights from objectLightTable. */
-    light = xglStudioGetLight2();
-    lights = objectLightTable;
-    xglLightIntensityAmbient(light, &lights.ambient.quadword);
-    xglLightIntensityParallel(light, 0, &lights.parallel[0].quadword);
-    xglLightDirection(light, 0, &lights.direction[0].value);
-    xglLightIntensityParallel(light, 1, &lights.parallel[1].quadword);
-    xglLightDirection(light, 1, &lights.direction[1].value);
-    xglLightIntensityParallel(light, 2, &lights.parallel[2].quadword);
-    xglLightDirection(light, 2, &lights.direction[2].value);
+    light = x1_xglStudioGetLight2();
+    lights = x1_objectLightTable;
+    x1_xglLightIntensityAmbient(light, &lights.ambient.quadword);
+    x1_xglLightIntensityParallel(light, 0, &lights.parallel[0].quadword);
+    x1_xglLightDirection(light, 0, &lights.direction[0].value);
+    x1_xglLightIntensityParallel(light, 1, &lights.parallel[1].quadword);
+    x1_xglLightDirection(light, 1, &lights.direction[1].value);
+    x1_xglLightIntensityParallel(light, 2, &lights.parallel[2].quadword);
+    x1_xglLightDirection(light, 2, &lights.direction[2].value);
 
-    UmnMemory = (int)GameResourceWorkAlloc(UMN_ARENA_SIZE);
-    memset((void *)UmnMemory, 0, UMN_ARENA_SIZE);
+    x1_UmnMemory = (int)x1_GameResourceWorkAlloc(UMN_ARENA_SIZE);
+    memset((void *)x1_UmnMemory, 0, UMN_ARENA_SIZE);
 
     UmnInit();
-    MenuLoadInit();
-    UmnWorkEnd = (int)MenuModelInit((void *)UmnWorkEnd);
-    MenuModelMemoryInit((void *)UmnMemory, UMN_MODEL_MEMORY_SIZE);
-    MenuModelMemorySet(0);
+    x1_MenuLoadInit();
+    x1_UmnWorkEnd = (int)x1_MenuModelInit((void *)x1_UmnWorkEnd);
+    x1_MenuModelMemoryInit((void *)x1_UmnMemory, UMN_MODEL_MEMORY_SIZE);
+    x1_MenuModelMemorySet(0);
 
-    UmnModelUkn = 0;
-    UmnModelSon = 0;
-    UmnChangeTopLevel(UMN_MODE_MAIL);
+    x1_UmnModelUkn = 0;
+    x1_UmnModelSon = 0;
+    x1_UmnChangeTopLevel(UMN_MODE_MAIL);
     UmnFirstLoad();
-    MenuFontLoad(1, 0);
-    WindowTexLoad(0, 1);
-    WindowTexLoad(0, 2);
+    x1_MenuFontLoad(1, 0);
+    x1_WindowTexLoad(0, 1);
+    x1_WindowTexLoad(0, 2);
 
     /* Wait for the menu model to become active, updating the UI each frame. */
-    while (!(UmnModelUkn != 0 && UmnModelUkn->active != 0)) {
-        UmnInterface2Main();
-        MenuModelMain();
-        xglSleep();
+    while (!(x1_UmnModelUkn != 0 && x1_UmnModelUkn->active != 0)) {
+        x1_UmnInterface2Main();
+        x1_MenuModelMain();
+        x1_xglSleep();
     }
 
-    if (UmnWork.mode == UMN_MODE_MAIL) {
+    if (x1_UmnWork.mode == UMN_MODE_MAIL) {
         do {
-            GameSnapShotCheck();
-            UmnMail(menuId);
-            UmnInterface2Main();
-            endPrintExtFunc(0, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_FLUSH, 0);
-            xglTaskExecute(task_xmx);
-            MenuModelMain();
-            xglTaskExecute(umn_task);
-            VibrationEngine();
-            xglSleep();
-        } while (UmnWork.mode == UMN_MODE_MAIL);
+            x1_GameSnapShotCheck();
+            x1_UmnMail(menuId);
+            x1_UmnInterface2Main();
+            x1_endPrintExtFunc(0, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_FLUSH, 0);
+            x1_xglTaskExecute(x1_task_xmx);
+            x1_MenuModelMain();
+            x1_xglTaskExecute(x1_umn_task);
+            x1_VibrationEngine();
+            x1_xglSleep();
+        } while (x1_UmnWork.mode == UMN_MODE_MAIL);
     }
 
     /* Leave UMN: restore the game state and reload its resources. */
-    MenuLoadCancel();
-    packet = xglPacketGetCurrent();
-    endPrintDirectFrameCopy(packet, sRender.width << 5, sRender.height << 5);
-    xglTaskExecute(task_xmx);
-    xglTaskExecute(umn_task);
-    MenuModelAllBreak();
-    xglSleep();
-    MenuCfTaikiPop();
-    MenuFontLoad(0, 0);
-    WindowTexLoad(0, 0);
-    GameResourceWorkReload();
-    GameCfPlayerLoadResource(1);
-    MenuGameDataPop();
-    GameCFSoundMenuReload();
-    GameLoopState.flags &= ~GAME_FLAG_UMN;
+    x1_MenuLoadCancel();
+    packet = x1_xglPacketGetCurrent();
+    x1_endPrintDirectFrameCopy(packet, x1_sRender.width << 5, x1_sRender.height << 5);
+    x1_xglTaskExecute(x1_task_xmx);
+    x1_xglTaskExecute(x1_umn_task);
+    x1_MenuModelAllBreak();
+    x1_xglSleep();
+    x1_MenuCfTaikiPop();
+    x1_MenuFontLoad(0, 0);
+    x1_WindowTexLoad(0, 0);
+    x1_GameResourceWorkReload();
+    x1_GameCfPlayerLoadResource(1);
+    x1_MenuGameDataPop();
+    x1_GameCFSoundMenuReload();
+    x1_GameLoopState.flags &= ~GAME_FLAG_UMN;
 }
 
-const UmnLightTable objectLightTable = {
+const UmnLightTable x1_objectLightTable = {
     {.value = {0.3f, 0.3f, 0.3f, 1.0f}},
     {{.value = {0.5f, 0.5f, 0.5f, 1.0f}}, {.value = {0.5f, 0.5f, 0.5f, 1.0f}}, {.value = {0.5f, 0.5f, 0.5f, 1.0f}}},
     {{.value = {1.0f, 1.0f, 0.5f, 1.0f}}, {.value = {-1.0f, 1.0f, 0.5f, 1.0f}}, {.value = {0.0f, 1.0f, 0.5f, 1.0f}}},

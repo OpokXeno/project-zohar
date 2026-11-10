@@ -31,15 +31,15 @@ struct SsdDmaBuffer {
 };
 
 /* Functions and data used by other translation units. */
-void SsdInitDmaManager(void);
-void SsdSetPcmStreamCallback(SsdDmaCallback callback);
-void SsdSetVagStreamCallback(SsdDmaCallback callback);
-void SsdSetIrqCallback(SsdDmaCallback callback);
-void SsdSpuDmaWrite(unsigned int spu_address, void *memory, unsigned int size, SsdDmaCallback callback, void *argument);
-void SsdSpuDmaRead(unsigned int spu_address, void *memory, unsigned int size, SsdDmaCallback callback, void *argument);
-int SsdSpuDmaCompleted(int wait);
-int SsdWaveTransferInterruptProcess(int channel, void *argument);
-int SsdStreamInterruptProcess(int channel, void *argument);
-int SsdIrqInterruptProcess(int channel, void *argument);
+void x1_SsdInitDmaManager(void);
+void x1_SsdSetPcmStreamCallback(SsdDmaCallback callback);
+void x1_SsdSetVagStreamCallback(SsdDmaCallback callback);
+void x1_SsdSetIrqCallback(SsdDmaCallback callback);
+void x1_SsdSpuDmaWrite(unsigned int spu_address, void *memory, unsigned int size, SsdDmaCallback callback, void *argument);
+void x1_SsdSpuDmaRead(unsigned int spu_address, void *memory, unsigned int size, SsdDmaCallback callback, void *argument);
+int x1_ssd_SsdSpuDmaCompleted(int wait);
+int x1_SsdWaveTransferInterruptProcess(int channel, void *argument);
+int x1_SsdStreamInterruptProcess(int channel, void *argument);
+int x1_SsdIrqInterruptProcess(int channel, void *argument);
 
 #endif

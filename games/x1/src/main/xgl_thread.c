@@ -33,9 +33,9 @@ typedef struct {
 static int xglCreateSignal(void);
 
 extern int CreateThread(ee_thread_t *thread);
-extern void xglRenderEntry(void *argument);
-extern void xglCdControlThread(void *argument);
-extern void ControlEntry(void *argument);
+extern void x1_xglRenderEntry(void *argument);
+extern void x1_xglCdControlThread(void *argument);
+extern void x1_ControlEntry(void *argument);
 
 /* The four system threads: the renderer, the CD control thread, the studio
  * and the main control thread. xglSleep() hands control from one to the next
@@ -52,10 +52,10 @@ extern void ControlEntry(void *argument);
 #define XGL_THREAD_STACK_TOP 0x1f8000
 
 static system_thread_entry_t asSystemThreadList[XGL_THREAD_COUNT] = {
-    {xglRenderEntry, 0, XGL_THREAD_STACK_SIZE, XGL_THREAD_PRIORITY_RENDER, 0},
-    {xglCdControlThread, 0, XGL_THREAD_STACK_SIZE, XGL_THREAD_PRIORITY_CD, 0},
-    {xglStudioEntry, 0, XGL_THREAD_STACK_SIZE, XGL_THREAD_PRIORITY_STUDIO, 0},
-    {ControlEntry, 0, XGL_CONTROL_THREAD_STACK_SIZE, XGL_THREAD_PRIORITY_CONTROL, 0},
+    {x1_xglRenderEntry, 0, XGL_THREAD_STACK_SIZE, XGL_THREAD_PRIORITY_RENDER, 0},
+    {x1_xglCdControlThread, 0, XGL_THREAD_STACK_SIZE, XGL_THREAD_PRIORITY_CD, 0},
+    {x1_xglStudioEntry, 0, XGL_THREAD_STACK_SIZE, XGL_THREAD_PRIORITY_STUDIO, 0},
+    {x1_ControlEntry, 0, XGL_CONTROL_THREAD_STACK_SIZE, XGL_THREAD_PRIORITY_CONTROL, 0},
 };
 
 static int iRotateSignal;
@@ -82,7 +82,7 @@ static int xglCreateSignal(void) {
  * Creates the rotate signal, then loops forever: wakes the current system thread, waits for the
  * signal, and advances to the next thread in the rotation.
  */
-void xglThreadRotate(void) {
+void x1_xglThreadRotate(void) {
     iRotateSignal = xglCreateSignal();
     for (;;) {
         WakeupThread(asActiveThreadList[iCurrentThread].id);
@@ -97,7 +97,7 @@ void xglThreadRotate(void) {
  * Cancels the caller's pending wakeup, signals the rotate semaphore so the next thread runs, and
  * puts the caller to sleep.
  */
-void xglSleep(void) {
+void x1_xglSleep(void) {
     int thread_id = GetThreadId();
     CancelWakeupThread(thread_id);
     SignalSema(iRotateSignal);
@@ -108,7 +108,7 @@ void xglSleep(void) {
  * Creates and starts the system threads in asSystemThreadList, carving their stacks downward
  * from XGL_THREAD_STACK_TOP.
  */
-void xglThreadInitial(void) {
+void x1_xglThreadInitial(void) {
     static ee_thread_t sThreadParam;
 
     active_thread_t *active = asActiveThreadList;

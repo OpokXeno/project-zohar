@@ -7,6 +7,6 @@
 typedef unsigned char *(*SsdSeqTrapHandler)(SsdSequence *sequence, SsdTrack *track, unsigned char *events);
 
 /* Functions and data used by other translation units. */
-extern SsdSeqTrapHandler SsdSeqFuncTrap[128];
+extern SsdSeqTrapHandler x1_SsdSeqFuncTrap[128];
 
 #endif

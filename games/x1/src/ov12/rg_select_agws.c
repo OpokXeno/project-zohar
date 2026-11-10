@@ -129,115 +129,115 @@ typedef struct RgSelectAGWSDataWords {
 static RgFontColor s_aRed_1[2];
 static RgFontColor s_aWhite_2[2];
 static RgSelCharPicEntry s_ainPics_3[6];
-extern const SelWepPicIdx agwsSelectWepPicIndexTable;
-extern const SelWepColor agwsSelectConflictColor;
-extern const SelWepColor agwsSelectNormalColor;
-extern const char agwsSelectAssertCharIdNotNop[];
-extern const char agwsSelectAssertNameNotNil[];
-extern const char agwsSelectAssertNameArrayNotNil[];
-extern const char agwsSelectWepListTextureName[];
-extern const char agwsSelectAssertTextureNotNil[];
-extern const char agwsSelectWepListFrameTextureName[];
-extern const char agwsSelectUpArrowTextureName[];
-extern const char agwsSelectDownArrowTextureName[];
-extern const char agwsSelectCannotEquipForBattleText[];
-extern const char agwsSelectCannotEquipTogetherText[];
-extern const char agwsSelectDumpTitleFormat[];
-extern const char agwsSelectDumpCharacterFormat[];
-extern const char agwsSelectDumpWeaponNameFormat[];
-extern const char agwsSelectAssertResultNotNil[];
-extern const char agwsSelectPlayer1FrameTextureName[];
-extern const char agwsSelectPlayer2FrameTextureName[];
-extern const char agwsSelectAssertListNotNil[];
-extern const char agwsSelectDetermLabelFullWidthL[];
-extern const char agwsSelectDetermLabelFullWidthR[];
-extern const char agwsSelectDetermLabelFullWidthLR[];
-extern const char agwsSelectDetermConfirmText[];
-extern const char agwsSelectDetermCancelText[];
-extern const char agwsSelectAssertPaintNotNil[];
-extern const char agwsSelectUnknownSelectModeFormat[];
+extern const SelWepPicIdx x1_agwsSelectWepPicIndexTable;
+extern const SelWepColor x1_agwsSelectConflictColor;
+extern const SelWepColor x1_agwsSelectNormalColor;
+extern const char x1_agwsSelectAssertCharIdNotNop[];
+extern const char x1_agwsSelectAssertNameNotNil[];
+extern const char x1_agwsSelectAssertNameArrayNotNil[];
+extern const char x1_agwsSelectWepListTextureName[];
+extern const char x1_agwsSelectAssertTextureNotNil[];
+extern const char x1_agwsSelectWepListFrameTextureName[];
+extern const char x1_agwsSelectUpArrowTextureName[];
+extern const char x1_agwsSelectDownArrowTextureName[];
+extern const char x1_agwsSelectCannotEquipForBattleText[];
+extern const char x1_agwsSelectCannotEquipTogetherText[];
+extern const char x1_agwsSelectDumpTitleFormat[];
+extern const char x1_agwsSelectDumpCharacterFormat[];
+extern const char x1_agwsSelectDumpWeaponNameFormat[];
+extern const char x1_agwsSelectAssertResultNotNil[];
+extern const char x1_agwsSelectPlayer1FrameTextureName[];
+extern const char x1_agwsSelectPlayer2FrameTextureName[];
+extern const char x1_agwsSelectAssertListNotNil[];
+extern const char x1_agwsSelectDetermLabelFullWidthL[];
+extern const char x1_agwsSelectDetermLabelFullWidthR[];
+extern const char x1_agwsSelectDetermLabelFullWidthLR[];
+extern const char x1_agwsSelectDetermConfirmText[];
+extern const char x1_agwsSelectDetermCancelText[];
+extern const char x1_agwsSelectAssertPaintNotNil[];
+extern const char x1_agwsSelectUnknownSelectModeFormat[];
 
-static void _InitSelect(RgSelectAGWS *pSel);
-static void _Destruct(RgSelectAGWS *pSel);
-static void _PassTime(RgSelectAGWS *pSel, float deltaTime);
-static void _Disp(RgSelectAGWS *pSel);
+static void x1__InitSelect(RgSelectAGWS *pSel);
+static void x1__Destruct(RgSelectAGWS *pSel);
+static void x1__PassTime(RgSelectAGWS *pSel, float deltaTime);
+static void x1__Disp(RgSelectAGWS *pSel);
 
 /* Defined here: the strings of this TU; the later ones stay in place among
  * the functions and are declared after them. */
-const char agwsSelectAssertSelCharNotNil[16] = "pSelChar != NIL";
+const char x1_agwsSelectAssertSelCharNotNil[16] = "pSelChar != NIL";
 
-const char agwsSelectSourcePath[24] = "../rg_select_agws.euc.c";
+const char x1_agwsSelectSourcePath[24] = "../rg_select_agws.euc.c";
 
-const char agwsSelectAssertSelWepNotNil[16] = "pSelWep != NIL";
+const char x1_agwsSelectAssertSelWepNotNil[16] = "pSelWep != NIL";
 
-const char agwsSelectAssertSizePositive[16] = "uSize > 0";
+const char x1_agwsSelectAssertSizePositive[16] = "uSize > 0";
 
-const char agwsSelectAssertSizeWithinWepMax[24] = "uSize <= WEP_MAX";
+const char x1_agwsSelectAssertSizeWithinWepMax[24] = "uSize <= WEP_MAX";
 
-const char agwsSelectAssertSelWepSizePositive[24] = "pSelWep->m_uSize > 0";
+const char x1_agwsSelectAssertSelWepSizePositive[24] = "pSelWep->m_uSize > 0";
 
-const char agwsSelectAssertCursorWithinSelWepSize[40] = "0 <= nCur && nCur < pSelWep->m_uSize";
+const char x1_agwsSelectAssertCursorWithinSelWepSize[40] = "0 <= nCur && nCur < pSelWep->m_uSize";
 
-const char agwsSelectUnknownTypeSelectIdFormat[32] = "unknown type select ID %d";
+const char x1_agwsSelectUnknownTypeSelectIdFormat[32] = "unknown type select ID %d";
 
 /* Declared here, defined further down: */
-extern const char agwsSelectAssertSelTypeNotNil[];
-extern const char agwsSelectAssertEquipTypeNotInvalid[];
-extern const char agwsSelectAssertWepListDispNotNil[];
-extern const char agwsSelectAssertSelDataNotNil[];
-extern const char agwsSelectAssertDataNotNil[];
-extern const char agwsSelectAssertSelNotNil[];
-extern const char agwsSelectAssertInCharNotNop[];
-extern const char agwsSelectAssertBxxNotNil[];
-extern const char agwsSelectDetermFrameTopLeftTextureName[];
-extern const char agwsSelectDetermFrameTopRightTextureName[];
-extern const char agwsSelectDetermFrameBottomLeftTextureName[];
-extern const char agwsSelectDetermFrameBottomRightTextureName[];
-extern const char agwsSelectDetermFrameSideLeftTextureName[];
-extern const char agwsSelectDetermFrameSideRightTextureName[];
-extern const char agwsSelectDetermFrameInnerTextureName[];
-extern const char agwsSelectLeftArrowTextureName[];
-extern const char agwsSelectRightArrowTextureName[];
-extern const char agwsSelectYesTextureName[];
-extern const char agwsSelectNoTextureName[];
-extern const char agwsSelectAssertWinTopLeftNotNil[];
-extern const char agwsSelectAssertWinTopRightNotNil[];
-extern const char agwsSelectAssertWinBottomLeftNotNil[];
-extern const char agwsSelectAssertWinBottomRightNotNil[];
-extern const char agwsSelectAssertWinSideLeftNotNil[];
-extern const char agwsSelectAssertWinSideRightNotNil[];
-extern const char agwsSelectAssertWinInnerNotNil[];
-extern const char agwsSelectAssertWinLeftArrowNotNil[];
-extern const char agwsSelectAssertWinRightArrowNotNil[];
-extern const char agwsSelectAssertWinYesNotNil[];
-extern const char agwsSelectAssertWinNoNotNil[];
-extern const char agwsSelectAssertArrowPicLeftNotNil[];
-extern const char agwsSelectAssertArrowPicRightNotNil[];
-extern const char agwsSelectAssertViewNotNil[];
-extern const char agwsSelectAssertFileNameNotNil[];
-extern const char agwsSelectDataDirectory[];
-extern const char agwsSelectBxxFileName[];
-extern const char agwsSelectCannotLoadBxxError[];
-extern const char agwsSelectAgwsTopPicListFileName[];
-extern const char agwsSelectAgwsPicListFileName[];
-extern const char agwsSelectWepTopPicListFileName[];
-extern const char agwsSelectWepPicListFileName[];
-extern const char agwsSelectAssertCollectsNotNil[];
+extern const char x1_agwsSelectAssertSelTypeNotNil[];
+extern const char x1_agwsSelectAssertEquipTypeNotInvalid[];
+extern const char x1_agwsSelectAssertWepListDispNotNil[];
+extern const char x1_agwsSelectAssertSelDataNotNil[];
+extern const char x1_agwsSelectAssertDataNotNil[];
+extern const char x1_agwsSelectAssertSelNotNil[];
+extern const char x1_agwsSelectAssertInCharNotNop[];
+extern const char x1_agwsSelectAssertBxxNotNil[];
+extern const char x1_agwsSelectDetermFrameTopLeftTextureName[];
+extern const char x1_agwsSelectDetermFrameTopRightTextureName[];
+extern const char x1_agwsSelectDetermFrameBottomLeftTextureName[];
+extern const char x1_agwsSelectDetermFrameBottomRightTextureName[];
+extern const char x1_agwsSelectDetermFrameSideLeftTextureName[];
+extern const char x1_agwsSelectDetermFrameSideRightTextureName[];
+extern const char x1_agwsSelectDetermFrameInnerTextureName[];
+extern const char x1_agwsSelectLeftArrowTextureName[];
+extern const char x1_agwsSelectRightArrowTextureName[];
+extern const char x1_agwsSelectYesTextureName[];
+extern const char x1_agwsSelectNoTextureName[];
+extern const char x1_agwsSelectAssertWinTopLeftNotNil[];
+extern const char x1_agwsSelectAssertWinTopRightNotNil[];
+extern const char x1_agwsSelectAssertWinBottomLeftNotNil[];
+extern const char x1_agwsSelectAssertWinBottomRightNotNil[];
+extern const char x1_agwsSelectAssertWinSideLeftNotNil[];
+extern const char x1_agwsSelectAssertWinSideRightNotNil[];
+extern const char x1_agwsSelectAssertWinInnerNotNil[];
+extern const char x1_agwsSelectAssertWinLeftArrowNotNil[];
+extern const char x1_agwsSelectAssertWinRightArrowNotNil[];
+extern const char x1_agwsSelectAssertWinYesNotNil[];
+extern const char x1_agwsSelectAssertWinNoNotNil[];
+extern const char x1_agwsSelectAssertArrowPicLeftNotNil[];
+extern const char x1_agwsSelectAssertArrowPicRightNotNil[];
+extern const char x1_agwsSelectAssertViewNotNil[];
+extern const char x1_agwsSelectAssertFileNameNotNil[];
+extern const char x1_agwsSelectDataDirectory[];
+extern const char x1_agwsSelectBxxFileName[];
+extern const char x1_agwsSelectCannotLoadBxxError[];
+extern const char x1_agwsSelectAgwsTopPicListFileName[];
+extern const char x1_agwsSelectAgwsPicListFileName[];
+extern const char x1_agwsSelectWepTopPicListFileName[];
+extern const char x1_agwsSelectWepPicListFileName[];
+extern const char x1_agwsSelectAssertCollectsNotNil[];
 
 static void _disp_pic(XrgPaint2D *paint, struct RgBxxPic *pic, int x, int y) {
-    XrgPaint2DUseTexture(paint, pic);
-    XrgPaint2DAlpha(paint, XRG_PAINT2D_BLEND_LINEAR);
-    XrgPaint2DDrawXYWH(paint, XRG_PAINT2D_MODE_PIC_SIZE, x, y, 0, 0);
+    x1_XrgPaint2DUseTexture(paint, pic);
+    x1_XrgPaint2DAlpha(paint, XRG_PAINT2D_BLEND_LINEAR);
+    x1_XrgPaint2DDrawXYWH(paint, XRG_PAINT2D_MODE_PIC_SIZE, x, y, 0, 0);
 }
 
 /* The paint tint of each player. */
 static XrgPaint2DRGBA s_aPlayerCol[2] = {{51, 124, 62, 127}, {123, 90, 64, 127}};
 
 static void _disp_pic_pl(XrgPaint2D *paint, struct RgBxxPic *pic, int x, int y, int playerIndex) {
-    XrgPaint2DUseTexture(paint, pic);
-    XrgPaint2DAlpha(paint, XRG_PAINT2D_BLEND_LINEAR);
-    XrgPaint2DColor(paint, &s_aPlayerCol[playerIndex]);
-    XrgPaint2DDrawXYWH(paint, XRG_PAINT2D_MODE_PIC_SIZE, x, y, 0, 0);
+    x1_XrgPaint2DUseTexture(paint, pic);
+    x1_XrgPaint2DAlpha(paint, XRG_PAINT2D_BLEND_LINEAR);
+    x1_XrgPaint2DColor(paint, &s_aPlayerCol[playerIndex]);
+    x1_XrgPaint2DDrawXYWH(paint, XRG_PAINT2D_MODE_PIC_SIZE, x, y, 0, 0);
 }
 
 static RgFontGlyph s_aFontTbl_0[WEP_FONT_GLYPH_COUNT] = {
@@ -258,7 +258,7 @@ static RgFontGlyph s_aFontTbl_0[WEP_FONT_GLYPH_COUNT] = {
 };
 
 static RgFont *_CreateSelectWepFont(struct RgBxxPic *pic) {
-    return CreateRgFont(s_aFontTbl_0, WEP_FONT_GLYPH_COUNT, pic);
+    return x1_CreateRgFont(s_aFontTbl_0, WEP_FONT_GLYPH_COUNT, pic);
 }
 
 static float s_fSinRad = 0.0f;
@@ -289,7 +289,7 @@ static int _CheckEquipWeps(RgWeaponEssence **essences, int slot) {
     for (i = 0; i < RG_EQUIP_TYPE_NUM; i++) {
         equipData[i] = &essences[i]->equip;
     }
-    return RgEquipCheckConfrict(equipData, slot);
+    return x1_RgEquipCheckConfrict(equipData, slot);
 }
 
 /* Character id of each character-select cursor position. */
@@ -315,31 +315,31 @@ static int _CharIDToCharCursor(int charID) {
 
 static void _InitSelectChar(SelChar *pSelChar) {
     if (pSelChar == 0) {
-        assert_prog(agwsSelectAssertSelCharNotNil, agwsSelectSourcePath, 0xD0);
+        x1_assert_prog(x1_agwsSelectAssertSelCharNotNil, x1_agwsSelectSourcePath, 0xD0);
     }
-    pSelChar->cursor = SEL_CHAR_CURSOR_NOP;
+    pSelChar->x1_cursor = SEL_CHAR_CURSOR_NOP;
     pSelChar->selectableMask = SEL_CHAR_CURSOR_NOP_BIT;
 }
 
 static int _GetSelectChar(SelChar *pSelChar) {
     if (pSelChar == 0) {
-        assert_prog(agwsSelectAssertSelCharNotNil, agwsSelectSourcePath, 0xD8);
+        x1_assert_prog(x1_agwsSelectAssertSelCharNotNil, x1_agwsSelectSourcePath, 0xD8);
     }
-    return _CharCursorToCharID(pSelChar->cursor);
+    return _CharCursorToCharID(pSelChar->x1_cursor);
 }
 
 static int _GetSelectCursor(SelChar *pSelChar) {
     if (pSelChar == 0) {
-        assert_prog(agwsSelectAssertSelCharNotNil, agwsSelectSourcePath, 0xDE);
+        x1_assert_prog(x1_agwsSelectAssertSelCharNotNil, x1_agwsSelectSourcePath, 0xDE);
     }
-    return pSelChar->cursor;
+    return pSelChar->x1_cursor;
 }
 
 static void _SetSelectableSelectChar(SelChar *pSelChar, unsigned int charIDMask) {
     unsigned int i;
 
     if (pSelChar == 0) {
-        assert_prog(agwsSelectAssertSelCharNotNil, agwsSelectSourcePath, 0xE7);
+        x1_assert_prog(x1_agwsSelectAssertSelCharNotNil, x1_agwsSelectSourcePath, 0xE7);
     }
     pSelChar->selectableMask = 0;
     for (i = 0; i < RG_ACTOR_CHAR_NUM; i++) {
@@ -348,10 +348,10 @@ static void _SetSelectableSelectChar(SelChar *pSelChar, unsigned int charIDMask)
         }
     }
     pSelChar->selectableMask |= SEL_CHAR_CURSOR_NOP_BIT;
-    if ((pSelChar->selectableMask & (1 << pSelChar->cursor)) == 0) {
+    if ((pSelChar->selectableMask & (1 << pSelChar->x1_cursor)) == 0) {
         for (i = 0; i < SEL_CHAR_CURSOR_NUM; i++) {
             if (pSelChar->selectableMask & (1 << i)) {
-                pSelChar->cursor = i;
+                pSelChar->x1_cursor = i;
                 break;
             }
         }
@@ -363,41 +363,41 @@ static void _SetSelectableSelectChar(SelChar *pSelChar, unsigned int charIDMask)
  * otherwise it falls back to the highest selectable position.
  */
 static void _SetCharSelectChar(SelChar *pSelChar, int charID) {
-    int cursor;
+    int x1_cursor;
     unsigned int i;
 
     if (pSelChar == 0) {
-        assert_prog(agwsSelectAssertSelCharNotNil, agwsSelectSourcePath, 0xFE);
+        x1_assert_prog(x1_agwsSelectAssertSelCharNotNil, x1_agwsSelectSourcePath, 0xFE);
     }
     if (charID == RG_ACTOR_CHAR_NOP) {
-        assert_prog(agwsSelectAssertCharIdNotNop, agwsSelectSourcePath, 0xFF);
+        x1_assert_prog(x1_agwsSelectAssertCharIdNotNop, x1_agwsSelectSourcePath, 0xFF);
     }
-    cursor = _CharIDToCharCursor(charID);
-    if (pSelChar->selectableMask & (1 << cursor)) {
-        pSelChar->cursor = cursor;
+    x1_cursor = _CharIDToCharCursor(charID);
+    if (pSelChar->selectableMask & (1 << x1_cursor)) {
+        pSelChar->x1_cursor = x1_cursor;
         return;
     }
     for (i = 0; i < SEL_CHAR_CURSOR_NUM; i++) {
         if (pSelChar->selectableMask & (1 << i)) {
-            pSelChar->cursor = i;
+            pSelChar->x1_cursor = i;
         }
     }
 }
 
 static int _IsExistItemUpper(SelChar *pSelChar) {
     if (pSelChar == 0) {
-        assert_prog(agwsSelectAssertSelCharNotNil, agwsSelectSourcePath, 0x10F);
+        x1_assert_prog(x1_agwsSelectAssertSelCharNotNil, x1_agwsSelectSourcePath, 0x10F);
     }
-    return (pSelChar->selectableMask & ((1 << pSelChar->cursor) - 1)) != 0;
+    return (pSelChar->selectableMask & ((1 << pSelChar->x1_cursor) - 1)) != 0;
 }
 
 static int _IsExistItemLower(SelChar *pSelChar) {
     int cursorBit;
 
     if (pSelChar == 0) {
-        assert_prog(agwsSelectAssertSelCharNotNil, agwsSelectSourcePath, 0x119);
+        x1_assert_prog(x1_agwsSelectAssertSelCharNotNil, x1_agwsSelectSourcePath, 0x119);
     }
-    cursorBit = 1 << pSelChar->cursor;
+    cursorBit = 1 << pSelChar->x1_cursor;
     return (pSelChar->selectableMask & ~((cursorBit - 1) | cursorBit)) != 0;
 }
 
@@ -406,7 +406,7 @@ static int _GetSelectableSelectChar(SelChar *pSelChar) {
     unsigned int charID;
 
     if (pSelChar == 0) {
-        assert_prog(agwsSelectAssertSelCharNotNil, agwsSelectSourcePath, 0x126);
+        x1_assert_prog(x1_agwsSelectAssertSelCharNotNil, x1_agwsSelectSourcePath, 0x126);
     }
     charMask = 0;
     for (charID = 0; charID < RG_ACTOR_CHAR_NUM; charID++) {
@@ -422,40 +422,40 @@ static int _GetSelectableSelectChar(SelChar *pSelChar) {
  * cursor sound when it moves.
  */
 static void _PassTimeSelectChar(SelChar *pSelChar, float deltaTime) {
-    int cursor;
+    int x1_cursor;
     int oldCursor;
     int step;
 
     if (pSelChar == 0) {
-        assert_prog(agwsSelectAssertSelCharNotNil, agwsSelectSourcePath, 0x133);
+        x1_assert_prog(x1_agwsSelectAssertSelCharNotNil, x1_agwsSelectSourcePath, 0x133);
     }
-    cursor = pSelChar->cursor;
-    oldCursor = cursor;
-    if (XrgPadIsUp() != 0) {
+    x1_cursor = pSelChar->x1_cursor;
+    oldCursor = x1_cursor;
+    if (x1_XrgPadIsUp() != 0) {
         step = -1;
     } else {
-        step = XrgPadIsDown() != 0;
+        step = x1_XrgPadIsDown() != 0;
     }
     if (step != 0) {
         do {
-            cursor += step;
-            if ((unsigned int)cursor >= SEL_CHAR_CURSOR_NUM) {
-                cursor = pSelChar->cursor;
+            x1_cursor += step;
+            if ((unsigned int)x1_cursor >= SEL_CHAR_CURSOR_NUM) {
+                x1_cursor = pSelChar->x1_cursor;
                 break;
             }
-        } while ((pSelChar->selectableMask & (1 << cursor)) == 0);
+        } while ((pSelChar->selectableMask & (1 << x1_cursor)) == 0);
     }
-    pSelChar->cursor = cursor;
-    if (cursor != oldCursor) {
-        XrgSoundSystemCursor();
+    pSelChar->x1_cursor = x1_cursor;
+    if (x1_cursor != oldCursor) {
+        x1_XrgSoundSystemCursor();
     }
 }
 
 static void _InitSelWep(SelWep *pSelWep) {
     if (pSelWep == 0) {
-        assert_prog(agwsSelectAssertSelWepNotNil, agwsSelectSourcePath, 0x157);
+        x1_assert_prog(x1_agwsSelectAssertSelWepNotNil, x1_agwsSelectSourcePath, 0x157);
     }
-    pSelWep->cursor = 0;
+    pSelWep->x1_cursor = 0;
     pSelWep->m_uSize = 0;
 }
 
@@ -467,60 +467,60 @@ static void _InitSelWep(SelWep *pSelWep) {
 static void _InitCharTypeSelWep(SelWep *pSelWep, int characterID, int weaponType) {
     unsigned int uSize;
 
-    uSize = RgSelectWeapons(0, characterID, weaponType);
+    uSize = x1_RgSelectWeapons(0, characterID, weaponType);
     if (uSize == 0) {
-        assert_prog(agwsSelectAssertSizePositive, agwsSelectSourcePath, 0x160);
+        x1_assert_prog(x1_agwsSelectAssertSizePositive, x1_agwsSelectSourcePath, 0x160);
     }
     if (uSize > WEP_MAX) {
-        assert_prog(agwsSelectAssertSizeWithinWepMax, agwsSelectSourcePath, 0x161);
+        x1_assert_prog(x1_agwsSelectAssertSizeWithinWepMax, x1_agwsSelectSourcePath, 0x161);
     }
     if (pSelWep == 0) {
-        assert_prog(agwsSelectAssertSelWepNotNil, agwsSelectSourcePath, 0x162);
+        x1_assert_prog(x1_agwsSelectAssertSelWepNotNil, x1_agwsSelectSourcePath, 0x162);
     }
-    uSize = RgSelectWeapons(pSelWep->list, characterID, weaponType);
-    pSelWep->cursor = 0;
+    uSize = x1_RgSelectWeapons(pSelWep->list, characterID, weaponType);
+    pSelWep->x1_cursor = 0;
     pSelWep->m_uSize = uSize;
 }
 
 static RgWeaponEssence *_GetEssSelWep(SelWep *pSelWep) {
     if (pSelWep == 0) {
-        assert_prog(agwsSelectAssertSelWepNotNil, agwsSelectSourcePath, 0x16A);
+        x1_assert_prog(x1_agwsSelectAssertSelWepNotNil, x1_agwsSelectSourcePath, 0x16A);
     }
     if (pSelWep->m_uSize == 0) {
-        assert_prog(agwsSelectAssertSelWepSizePositive, agwsSelectSourcePath, 0x16B);
+        x1_assert_prog(x1_agwsSelectAssertSelWepSizePositive, x1_agwsSelectSourcePath, 0x16B);
     }
-    return pSelWep->list[pSelWep->cursor];
+    return pSelWep->list[pSelWep->x1_cursor];
 }
 
 static RgWeaponEssence **_GetEssListSelWep(SelWep *pSelWep) {
     if (pSelWep == 0) {
-        assert_prog(agwsSelectAssertSelWepNotNil, agwsSelectSourcePath, 0x172);
+        x1_assert_prog(x1_agwsSelectAssertSelWepNotNil, x1_agwsSelectSourcePath, 0x172);
     }
     return pSelWep->list;
 }
 
 static unsigned int _GetEssListSizeSelWep(SelWep *pSelWep) {
     if (pSelWep == 0) {
-        assert_prog(agwsSelectAssertSelWepNotNil, agwsSelectSourcePath, 0x179);
+        x1_assert_prog(x1_agwsSelectAssertSelWepNotNil, x1_agwsSelectSourcePath, 0x179);
     }
     return pSelWep->m_uSize;
 }
 
 static int _GetCursorSelWep(SelWep *pSelWep) {
     if (pSelWep == 0) {
-        assert_prog(agwsSelectAssertSelWepNotNil, agwsSelectSourcePath, 0x180);
+        x1_assert_prog(x1_agwsSelectAssertSelWepNotNil, x1_agwsSelectSourcePath, 0x180);
     }
-    return pSelWep->cursor;
+    return pSelWep->x1_cursor;
 }
 
 static void _SetCursorSelWep(SelWep *pSelWep, int nCur) {
     if (pSelWep == 0) {
-        assert_prog(agwsSelectAssertSelWepNotNil, agwsSelectSourcePath, 0x187);
+        x1_assert_prog(x1_agwsSelectAssertSelWepNotNil, x1_agwsSelectSourcePath, 0x187);
     }
     if (nCur < 0 || (unsigned int)nCur >= pSelWep->m_uSize) {
-        assert_prog(agwsSelectAssertCursorWithinSelWepSize, agwsSelectSourcePath, 0x188);
+        x1_assert_prog(x1_agwsSelectAssertCursorWithinSelWepSize, x1_agwsSelectSourcePath, 0x188);
     }
-    pSelWep->cursor = nCur;
+    pSelWep->x1_cursor = nCur;
 }
 
 /*
@@ -531,15 +531,15 @@ static int _SetCursorByNameSelWep(SelWep *pSelWep, char *pszName) {
     unsigned int i;
 
     if (pSelWep == 0) {
-        assert_prog(agwsSelectAssertSelWepNotNil, agwsSelectSourcePath, 401);
+        x1_assert_prog(x1_agwsSelectAssertSelWepNotNil, x1_agwsSelectSourcePath, 401);
     }
     if (pszName == 0) {
-        assert_prog(agwsSelectAssertNameNotNil, agwsSelectSourcePath, 402);
+        x1_assert_prog(x1_agwsSelectAssertNameNotNil, x1_agwsSelectSourcePath, 402);
     }
-    pSelWep->cursor = 0;
+    pSelWep->x1_cursor = 0;
     for (i = 0; i < pSelWep->m_uSize; i++) {
         if (strcmp(pSelWep->list[i]->databaseName, pszName) == 0) {
-            pSelWep->cursor = i;
+            pSelWep->x1_cursor = i;
             return 1;
         }
     }
@@ -548,10 +548,10 @@ static int _SetCursorByNameSelWep(SelWep *pSelWep, char *pszName) {
 
 static void _GetNameOnCursorSelWep(SelWep *pSelWep, char *name) {
     if (pSelWep == 0) {
-        assert_prog(agwsSelectAssertSelWepNotNil, agwsSelectSourcePath, 0x1A1);
+        x1_assert_prog(x1_agwsSelectAssertSelWepNotNil, x1_agwsSelectSourcePath, 0x1A1);
     }
     if (pSelWep->m_uSize != 0) {
-        strcpy(name, pSelWep->list[pSelWep->cursor]->databaseName);
+        strcpy(name, pSelWep->list[pSelWep->x1_cursor]->databaseName);
         return;
     }
     *name = '\0';
@@ -562,26 +562,26 @@ static void _GetNameOnCursorSelWep(SelWep *pSelWep, char *name) {
  * deltaTime in $f12 to this call.
  */
 static void _PassTimeSelWep(SelWep *pSelWep, float deltaTime) {
-    int cursor;
+    int x1_cursor;
     int previousCursor;
 
     if (pSelWep == 0) {
-        assert_prog(agwsSelectAssertSelWepNotNil, agwsSelectSourcePath, 0x1AD);
+        x1_assert_prog(x1_agwsSelectAssertSelWepNotNil, x1_agwsSelectSourcePath, 0x1AD);
     }
     if (pSelWep->m_uSize == 0) {
-        assert_prog(agwsSelectAssertSelWepSizePositive, agwsSelectSourcePath, 0x1AE);
+        x1_assert_prog(x1_agwsSelectAssertSelWepSizePositive, x1_agwsSelectSourcePath, 0x1AE);
     }
-    cursor = pSelWep->cursor;
-    previousCursor = cursor;
-    if (XrgPadIsUp() != 0 && cursor > 0) {
-        cursor--;
+    x1_cursor = pSelWep->x1_cursor;
+    previousCursor = x1_cursor;
+    if (x1_XrgPadIsUp() != 0 && x1_cursor > 0) {
+        x1_cursor--;
     }
-    if (XrgPadIsDown() != 0 && (unsigned int)cursor < pSelWep->m_uSize - 1) {
-        cursor++;
+    if (x1_XrgPadIsDown() != 0 && (unsigned int)x1_cursor < pSelWep->m_uSize - 1) {
+        x1_cursor++;
     }
-    pSelWep->cursor = cursor;
-    if (cursor != previousCursor) {
-        XrgSoundSystemCursor();
+    pSelWep->x1_cursor = x1_cursor;
+    if (x1_cursor != previousCursor) {
+        x1_XrgSoundSystemCursor();
     }
 }
 
@@ -599,104 +599,104 @@ static int _EquipCurIDToEquipType(int curID) {
     case 2: eType = 2; break;
     case 3:
     case 4: break;
-    default: RgError(agwsSelectUnknownTypeSelectIdFormat, agwsSelectSourcePath, 0x1EC, curID); break;
+    default: x1_RgError(x1_agwsSelectUnknownTypeSelectIdFormat, x1_agwsSelectSourcePath, 0x1EC, curID); break;
     }
     return eType;
 }
 
-const char agwsSelectAssertSelTypeNotNil[16] = "pSelType != NIL";
+const char x1_agwsSelectAssertSelTypeNotNil[16] = "pSelType != NIL";
 
-const char agwsSelectAssertEquipTypeNotInvalid[32] = "eType != RG_EQUIP_TYPE_INVALID";
+const char x1_agwsSelectAssertEquipTypeNotInvalid[32] = "eType != RG_EQUIP_TYPE_INVALID";
 
-const char agwsSelectAssertWepListDispNotNil[16] = "pDisp != NIL";
+const char x1_agwsSelectAssertWepListDispNotNil[16] = "pDisp != NIL";
 
-const char agwsSelectAssertSelDataNotNil[16] = "pSelDat != NIL";
+const char x1_agwsSelectAssertSelDataNotNil[16] = "pSelDat != NIL";
 
-const char agwsSelectAssertDataNotNil[16] = "pData != NIL";
+const char x1_agwsSelectAssertDataNotNil[16] = "pData != NIL";
 
-const char agwsSelectAssertSelNotNil[16] = "pSel != NIL";
+const char x1_agwsSelectAssertSelNotNil[16] = "pSel != NIL";
 
-const char agwsSelectAssertInCharNotNop[56] = "_GetSelectChar(&pSel->m_inChar) != RG_ACTOR_CHAR_NOP";
+const char x1_agwsSelectAssertInCharNotNop[56] = "_GetSelectChar(&pSel->m_inChar) != RG_ACTOR_CHAR_NOP";
 
-const char agwsSelectAssertBxxNotNil[16] = "pBxx != NIL";
+const char x1_agwsSelectAssertBxxNotNil[16] = "pBxx != NIL";
 
-const char agwsSelectDetermFrameTopLeftTextureName[16] = "frm11on_ul.bmp";
+const char x1_agwsSelectDetermFrameTopLeftTextureName[16] = "frm11on_ul.bmp";
 
-const char agwsSelectDetermFrameTopRightTextureName[16] = "frm11on_ur.bmp";
+const char x1_agwsSelectDetermFrameTopRightTextureName[16] = "frm11on_ur.bmp";
 
-const char agwsSelectDetermFrameBottomLeftTextureName[16] = "frm11on_bl.bmp";
+const char x1_agwsSelectDetermFrameBottomLeftTextureName[16] = "frm11on_bl.bmp";
 
-const char agwsSelectDetermFrameBottomRightTextureName[16] = "frm11on_br.bmp";
+const char x1_agwsSelectDetermFrameBottomRightTextureName[16] = "frm11on_br.bmp";
 
-const char agwsSelectDetermFrameSideLeftTextureName[16] = "frm11on_cl.bmp";
+const char x1_agwsSelectDetermFrameSideLeftTextureName[16] = "frm11on_cl.bmp";
 
-const char agwsSelectDetermFrameSideRightTextureName[16] = "frm11on_cr.bmp";
+const char x1_agwsSelectDetermFrameSideRightTextureName[16] = "frm11on_cr.bmp";
 
-const char agwsSelectDetermFrameInnerTextureName[16] = "frm11on_cc.bmp";
+const char x1_agwsSelectDetermFrameInnerTextureName[16] = "frm11on_cc.bmp";
 
-const char agwsSelectLeftArrowTextureName[24] = "icon_leftarrow.bmp";
+const char x1_agwsSelectLeftArrowTextureName[24] = "icon_leftarrow.bmp";
 
-const char agwsSelectRightArrowTextureName[24] = "icon_rightarrow.bmp";
+const char x1_agwsSelectRightArrowTextureName[24] = "icon_rightarrow.bmp";
 
-const char agwsSelectYesTextureName[16] = "say_yes.bmp";
+const char x1_agwsSelectYesTextureName[16] = "say_yes.bmp";
 
-const char agwsSelectNoTextureName[16] = "say_no.bmp";
+const char x1_agwsSelectNoTextureName[16] = "say_no.bmp";
 
-const char agwsSelectAssertWinTopLeftNotNil[32] = "pWinInfo->m_pTop[0] != NIL";
+const char x1_agwsSelectAssertWinTopLeftNotNil[32] = "pWinInfo->m_pTop[0] != NIL";
 
-const char agwsSelectAssertWinTopRightNotNil[32] = "pWinInfo->m_pTop[1] != NIL";
+const char x1_agwsSelectAssertWinTopRightNotNil[32] = "pWinInfo->m_pTop[1] != NIL";
 
-const char agwsSelectAssertWinBottomLeftNotNil[32] = "pWinInfo->m_pBtm[0] != NIL";
+const char x1_agwsSelectAssertWinBottomLeftNotNil[32] = "pWinInfo->m_pBtm[0] != NIL";
 
-const char agwsSelectAssertWinBottomRightNotNil[32] = "pWinInfo->m_pBtm[1] != NIL";
+const char x1_agwsSelectAssertWinBottomRightNotNil[32] = "pWinInfo->m_pBtm[1] != NIL";
 
-const char agwsSelectAssertWinSideLeftNotNil[32] = "pWinInfo->m_pSide[0] != NIL";
+const char x1_agwsSelectAssertWinSideLeftNotNil[32] = "pWinInfo->m_pSide[0] != NIL";
 
-const char agwsSelectAssertWinSideRightNotNil[32] = "pWinInfo->m_pSide[1] != NIL";
+const char x1_agwsSelectAssertWinSideRightNotNil[32] = "pWinInfo->m_pSide[1] != NIL";
 
-const char agwsSelectAssertWinInnerNotNil[32] = "pWinInfo->m_pInner != NIL";
+const char x1_agwsSelectAssertWinInnerNotNil[32] = "pWinInfo->m_pInner != NIL";
 
-const char agwsSelectAssertWinLeftArrowNotNil[32] = "pWinInfo->m_pLeft != NIL";
+const char x1_agwsSelectAssertWinLeftArrowNotNil[32] = "pWinInfo->m_pLeft != NIL";
 
-const char agwsSelectAssertWinRightArrowNotNil[32] = "pWinInfo->m_pRight != NIL";
+const char x1_agwsSelectAssertWinRightArrowNotNil[32] = "pWinInfo->m_pRight != NIL";
 
-const char agwsSelectAssertWinYesNotNil[32] = "pWinInfo->m_pMaru != NIL";
+const char x1_agwsSelectAssertWinYesNotNil[32] = "pWinInfo->m_pMaru != NIL";
 
-const char agwsSelectAssertWinNoNotNil[32] = "pWinInfo->m_pBatu != NIL";
+const char x1_agwsSelectAssertWinNoNotNil[32] = "pWinInfo->m_pBatu != NIL";
 
-const char agwsSelectAssertArrowPicLeftNotNil[24] = "pDat->m_apPic[0] != NIL";
+const char x1_agwsSelectAssertArrowPicLeftNotNil[24] = "pDat->m_apPic[0] != NIL";
 
-const char agwsSelectAssertArrowPicRightNotNil[24] = "pDat->m_apPic[1] != NIL";
+const char x1_agwsSelectAssertArrowPicRightNotNil[24] = "pDat->m_apPic[1] != NIL";
 
 static void _SetSelTypeCursor(SelType *pSelType, int mode) {
-    int cursor;
+    int x1_cursor;
 
     if (pSelType == 0) {
-        assert_prog(agwsSelectAssertSelTypeNotNil, agwsSelectSourcePath, 0x1F5);
+        x1_assert_prog(x1_agwsSelectAssertSelTypeNotNil, x1_agwsSelectSourcePath, 0x1F5);
     }
-    cursor = pSelType->cursor;
-    if (cursor != mode) {
-        pSelType->oldCursor = cursor;
-        pSelType->cursor = mode;
+    x1_cursor = pSelType->x1_cursor;
+    if (x1_cursor != mode) {
+        pSelType->oldCursor = x1_cursor;
+        pSelType->x1_cursor = mode;
     }
 }
 
 static void _ResumeSelTypeOldCursor(SelType *pSelType) {
-    pSelType->cursor = pSelType->oldCursor;
+    pSelType->x1_cursor = pSelType->oldCursor;
 }
 
 static int _GetCursorSelType(SelType *pSelType) {
     if (pSelType == 0) {
-        assert_prog(agwsSelectAssertSelTypeNotNil, agwsSelectSourcePath, 517);
+        x1_assert_prog(x1_agwsSelectAssertSelTypeNotNil, x1_agwsSelectSourcePath, 517);
     }
-    return pSelType->cursor;
+    return pSelType->x1_cursor;
 }
 
 static int _GetTypeSelType(SelType *pSelType) {
     if (pSelType == 0) {
-        assert_prog(agwsSelectAssertSelTypeNotNil, agwsSelectSourcePath, 524);
+        x1_assert_prog(x1_agwsSelectAssertSelTypeNotNil, x1_agwsSelectSourcePath, 524);
     }
-    return _EquipCurIDToEquipType(pSelType->cursor);
+    return _EquipCurIDToEquipType(pSelType->x1_cursor);
 }
 
 /* Null when the cursor is not on an equip type. */
@@ -704,9 +704,9 @@ static SelWep *_GetCurSelType(SelType *pSelType) {
     int eType;
 
     if (pSelType == 0) {
-        assert_prog(agwsSelectAssertSelTypeNotNil, agwsSelectSourcePath, 533);
+        x1_assert_prog(x1_agwsSelectAssertSelTypeNotNil, x1_agwsSelectSourcePath, 533);
     }
-    eType = _EquipCurIDToEquipType(pSelType->cursor);
+    eType = _EquipCurIDToEquipType(pSelType->x1_cursor);
     if (eType == RG_EQUIP_TYPE_INVALID) {
         return 0;
     }
@@ -715,28 +715,28 @@ static SelWep *_GetCurSelType(SelType *pSelType) {
 
 static SelWep *_GetSelWepSelType(SelType *pSelType, int equipType) {
     if (pSelType == 0) {
-        assert_prog(agwsSelectAssertSelTypeNotNil, agwsSelectSourcePath, 544);
+        x1_assert_prog(x1_agwsSelectAssertSelTypeNotNil, x1_agwsSelectSourcePath, 544);
     }
     return &pSelType->wepList[equipType];
 }
 
 static int _GetConfrictSelType(SelType *pSelType, int charIndex) {
     if (pSelType == 0) {
-        assert_prog(agwsSelectAssertSelTypeNotNil, agwsSelectSourcePath, 551);
+        x1_assert_prog(x1_agwsSelectAssertSelTypeNotNil, x1_agwsSelectSourcePath, 551);
     }
     return pSelType->confrict[charIndex];
 }
 
 static void _SetDetermModeSelType(SelType *pSelType) {
     if (pSelType == 0) {
-        assert_prog(agwsSelectAssertSelTypeNotNil, agwsSelectSourcePath, 558);
+        x1_assert_prog(x1_agwsSelectAssertSelTypeNotNil, x1_agwsSelectSourcePath, 558);
     }
     _SetSelTypeCursor(pSelType, SEL_TYPE_CURSOR_DETERM);
 }
 
 static void _SetSpecModeSelType(SelType *pSelType, int mode) {
     if (pSelType == 0) {
-        assert_prog(agwsSelectAssertSelTypeNotNil, agwsSelectSourcePath, 566);
+        x1_assert_prog(x1_agwsSelectAssertSelTypeNotNil, x1_agwsSelectSourcePath, 566);
     }
     _SetSelTypeCursor(pSelType, mode);
 }
@@ -745,11 +745,11 @@ static int _GetCurrentConfrictSelType(SelType *pSelType) {
     int eType;
 
     if (pSelType == 0) {
-        assert_prog(agwsSelectAssertSelTypeNotNil, agwsSelectSourcePath, 0x23F);
+        x1_assert_prog(x1_agwsSelectAssertSelTypeNotNil, x1_agwsSelectSourcePath, 0x23F);
     }
-    eType = _EquipCurIDToEquipType(pSelType->cursor);
+    eType = _EquipCurIDToEquipType(pSelType->x1_cursor);
     if (eType == RG_EQUIP_TYPE_INVALID) {
-        assert_prog(agwsSelectAssertEquipTypeNotInvalid, agwsSelectSourcePath, 0x241);
+        x1_assert_prog(x1_agwsSelectAssertEquipTypeNotInvalid, x1_agwsSelectSourcePath, 0x241);
     }
     return pSelType->confrict[eType];
 }
@@ -758,11 +758,11 @@ static RgWeaponEssence *_GetCurrentWeaponSelType(SelType *pSelType) {
     int eType;
 
     if (pSelType == 0) {
-        assert_prog(agwsSelectAssertSelTypeNotNil, agwsSelectSourcePath, 0x24A);
+        x1_assert_prog(x1_agwsSelectAssertSelTypeNotNil, x1_agwsSelectSourcePath, 0x24A);
     }
-    eType = _EquipCurIDToEquipType(pSelType->cursor);
+    eType = _EquipCurIDToEquipType(pSelType->x1_cursor);
     if (eType == RG_EQUIP_TYPE_INVALID) {
-        assert_prog(agwsSelectAssertEquipTypeNotInvalid, agwsSelectSourcePath, 0x24C);
+        x1_assert_prog(x1_agwsSelectAssertEquipTypeNotInvalid, x1_agwsSelectSourcePath, 0x24C);
     }
     return _GetEssSelWep(&pSelType->wepList[eType]);
 }
@@ -780,10 +780,10 @@ static void _GetAllNameOnCursorSelType(SelType *pSelType, char *aszName) {
     unsigned int i;
 
     if (pSelType == 0) {
-        assert_prog(agwsSelectAssertSelTypeNotNil, agwsSelectSourcePath, 0x25C);
+        x1_assert_prog(x1_agwsSelectAssertSelTypeNotNil, x1_agwsSelectSourcePath, 0x25C);
     }
     if (aszName == 0) {
-        assert_prog(agwsSelectAssertNameArrayNotNil, agwsSelectSourcePath, 0x25D);
+        x1_assert_prog(x1_agwsSelectAssertNameArrayNotNil, x1_agwsSelectSourcePath, 0x25D);
     }
     for (i = 0; i < RG_EQUIP_TYPE_NUM; i++) {
         _GetNameOnCursorSelWep(&pSelType->wepList[i], aszName + i * WEP_NAME_SIZE);
@@ -808,10 +808,10 @@ static void _SetAllCursorByNameSelType(SelType *pSelType, char *aszName) {
     unsigned int i;
 
     if (pSelType == 0) {
-        assert_prog(agwsSelectAssertSelTypeNotNil, agwsSelectSourcePath, 0x272);
+        x1_assert_prog(x1_agwsSelectAssertSelTypeNotNil, x1_agwsSelectSourcePath, 0x272);
     }
     if (aszName == 0) {
-        assert_prog(agwsSelectAssertNameArrayNotNil, agwsSelectSourcePath, 0x273);
+        x1_assert_prog(x1_agwsSelectAssertNameArrayNotNil, x1_agwsSelectSourcePath, 0x273);
     }
     for (i = 0; i < RG_EQUIP_TYPE_NUM; i++) {
         _SetCursorByNameSelWep(&pSelType->wepList[i], aszName + i * WEP_NAME_SIZE);
@@ -824,9 +824,9 @@ static void _InitSelType(SelType *pSelType) {
     unsigned int i;
 
     if (pSelType == 0) {
-        assert_prog(agwsSelectAssertSelTypeNotNil, agwsSelectSourcePath, 0x283);
+        x1_assert_prog(x1_agwsSelectAssertSelTypeNotNil, x1_agwsSelectSourcePath, 0x283);
     }
-    pSelType->cursor = 0;
+    pSelType->x1_cursor = 0;
     pSelType->oldCursor = 0;
     for (i = 0; i < RG_EQUIP_TYPE_NUM; i++) {
         _InitSelWep(&pSelType->wepList[i]);
@@ -840,7 +840,7 @@ static void _InitByCharSelType(SelType *pSelType, int charID) {
     unsigned int i;
 
     if (pSelType == 0) {
-        assert_prog(agwsSelectAssertSelTypeNotNil, agwsSelectSourcePath, 0x293);
+        x1_assert_prog(x1_agwsSelectAssertSelTypeNotNil, x1_agwsSelectSourcePath, 0x293);
     }
     _InitSelType(pSelType);
     for (i = 0; i < RG_EQUIP_TYPE_NUM; i++) {
@@ -855,27 +855,27 @@ static void _InitByCharSelType(SelType *pSelType, int charID) {
  * determination position.
  */
 static void _PassTimeSelType(SelType *pSelType, float deltaTime) {
-    int cursor;
+    int x1_cursor;
     int newCursor;
     int eType;
 
     if (pSelType == 0) {
-        assert_prog(agwsSelectAssertSelTypeNotNil, agwsSelectSourcePath, 0x2A3);
+        x1_assert_prog(x1_agwsSelectAssertSelTypeNotNil, x1_agwsSelectSourcePath, 0x2A3);
     }
-    cursor = pSelType->cursor;
-    newCursor = cursor;
-    eType = _EquipCurIDToEquipType(cursor);
+    x1_cursor = pSelType->x1_cursor;
+    newCursor = x1_cursor;
+    eType = _EquipCurIDToEquipType(x1_cursor);
     if (eType != RG_EQUIP_TYPE_INVALID) {
         _PassTimeSelWep(&pSelType->wepList[eType], deltaTime);
     }
-    if (cursor != SEL_TYPE_CURSOR_DETERM) {
-        if (XrgPadIsLeft() != 0 && cursor != 0) {
-            newCursor = cursor - 1;
+    if (x1_cursor != SEL_TYPE_CURSOR_DETERM) {
+        if (x1_XrgPadIsLeft() != 0 && x1_cursor != 0) {
+            newCursor = x1_cursor - 1;
             if (newCursor == SEL_TYPE_CURSOR_DETERM) {
                 newCursor = SEL_TYPE_CURSOR_DETERM - 1;
             }
         }
-        if (XrgPadIsRight() != 0 && (unsigned int)newCursor < SEL_TYPE_CURSOR_LAST) {
+        if (x1_XrgPadIsRight() != 0 && (unsigned int)newCursor < SEL_TYPE_CURSOR_LAST) {
             newCursor++;
             if (newCursor == SEL_TYPE_CURSOR_DETERM) {
                 newCursor = SEL_TYPE_CURSOR_DETERM + 1;
@@ -883,8 +883,8 @@ static void _PassTimeSelType(SelType *pSelType, float deltaTime) {
         }
     }
     _SetSelTypeCursor(pSelType, newCursor);
-    if (pSelType->cursor != cursor) {
-        XrgSoundSystemCursor();
+    if (pSelType->x1_cursor != x1_cursor) {
+        x1_XrgSoundSystemCursor();
     }
     _CheckConfrictSelType(pSelType);
 }
@@ -899,9 +899,9 @@ static int _DetachWeaponIfConfrictSelType(SelType *pSelType) {
     int i;
 
     if (pSelType == 0) {
-        assert_prog(agwsSelectAssertSelTypeNotNil, agwsSelectSourcePath, 0x2CA);
+        x1_assert_prog(x1_agwsSelectAssertSelTypeNotNil, x1_agwsSelectSourcePath, 0x2CA);
     }
-    eType = _EquipCurIDToEquipType(pSelType->cursor);
+    eType = _EquipCurIDToEquipType(pSelType->x1_cursor);
     if (eType != RG_EQUIP_TYPE_INVALID) {
         confrict = pSelType->confrict[eType];
         if (confrict != 0) {
@@ -925,16 +925,16 @@ static void _InitWepListDisp(WepListDisp *pDisp, RgBxx *pBxx) {
     struct RgBxxPic *pTex;
 
     if (pDisp == 0) {
-        assert_prog(agwsSelectAssertWepListDispNotNil, agwsSelectSourcePath, 748);
+        x1_assert_prog(x1_agwsSelectAssertWepListDispNotNil, x1_agwsSelectSourcePath, 748);
     }
-    pTex = RgBxxGetPic(pBxx, agwsSelectWepListTextureName);
+    pTex = x1_RgBxxGetPic(pBxx, x1_agwsSelectWepListTextureName);
     if (pTex == 0) {
-        assert_prog(agwsSelectAssertTextureNotNil, agwsSelectSourcePath, 751);
+        x1_assert_prog(x1_agwsSelectAssertTextureNotNil, x1_agwsSelectSourcePath, 751);
     }
     pDisp->font = _CreateSelectWepFont(pTex);
-    pDisp->pFrame = RgBxxGetPic(pBxx, agwsSelectWepListFrameTextureName);
-    pDisp->pUpArrow = RgBxxGetPic(pBxx, agwsSelectUpArrowTextureName);
-    pDisp->pDownArrow = RgBxxGetPic(pBxx, agwsSelectDownArrowTextureName);
+    pDisp->pFrame = x1_RgBxxGetPic(pBxx, x1_agwsSelectWepListFrameTextureName);
+    pDisp->pUpArrow = x1_RgBxxGetPic(pBxx, x1_agwsSelectUpArrowTextureName);
+    pDisp->pDownArrow = x1_RgBxxGetPic(pBxx, x1_agwsSelectDownArrowTextureName);
     pDisp->originX = WEP_LIST_ORIGIN_X;
     pDisp->originY = WEP_LIST_ORIGIN_Y;
     pDisp->topIndex = 0;
@@ -946,31 +946,31 @@ static void _InitWepListDisp(WepListDisp *pDisp, RgBxx *pBxx) {
 static WepListDisp *_CreateWepListDisp(RgBxx *pBxx) {
     WepListDisp *pDisp;
 
-    pDisp = RgHeapAlloc(InstanceOfRgHeap(), sizeof(WepListDisp), agwsSelectSourcePath, 767);
+    pDisp = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), sizeof(WepListDisp), x1_agwsSelectSourcePath, 767);
     _InitWepListDisp(pDisp, pBxx);
     return pDisp;
 }
 
 static void _DestructWepListDisp(WepListDisp *pDisp) {
     if (pDisp == 0) {
-        assert_prog(agwsSelectAssertWepListDispNotNil, agwsSelectSourcePath, 775);
+        x1_assert_prog(x1_agwsSelectAssertWepListDispNotNil, x1_agwsSelectSourcePath, 775);
     }
     if (pDisp->font != 0) {
-        DisposeRgFont(pDisp->font);
+        x1_DisposeRgFont(pDisp->font);
     }
 }
 
 static void _DisposeWepListDisp(WepListDisp *pDisp) {
     if (pDisp == 0) {
-        assert_prog(agwsSelectAssertWepListDispNotNil, agwsSelectSourcePath, 0x30F);
+        x1_assert_prog(x1_agwsSelectAssertWepListDispNotNil, x1_agwsSelectSourcePath, 0x30F);
     }
     _DestructWepListDisp(pDisp);
-    RgHeapFree(InstanceOfRgHeap(), pDisp, agwsSelectSourcePath, 0x311);
+    x1_RgHeapFree(x1_InstanceOfRgHeap(), pDisp, x1_agwsSelectSourcePath, 0x311);
 }
 
 static void _SetSelectorWepListDisp(WepListDisp *pDisp, SelType *pSelType) {
     if (pDisp == 0) {
-        assert_prog(agwsSelectAssertWepListDispNotNil, agwsSelectSourcePath, 791);
+        x1_assert_prog(x1_agwsSelectAssertWepListDispNotNil, x1_agwsSelectSourcePath, 791);
     }
     pDisp->pSelType = pSelType;
     pDisp->pSelWep = 0;
@@ -986,7 +986,7 @@ static void _DrawWepListDisp(WepListDisp *pDisp, XrgPaint2D *paint, int ofsX, in
     int equipType;
     int xBase;
     int yBase;
-    int cursor;
+    int x1_cursor;
     int essSize;
     RgWeaponEssence **pSlot;
     int endIdx;
@@ -1004,7 +1004,7 @@ static void _DrawWepListDisp(WepListDisp *pDisp, XrgPaint2D *paint, int ofsX, in
     RgWeaponEssence *essences[RG_EQUIP_TYPE_NUM + 1];
 
     if (pDisp == 0) {
-        assert_prog(agwsSelectAssertWepListDispNotNil, agwsSelectSourcePath, 813);
+        x1_assert_prog(x1_agwsSelectAssertWepListDispNotNil, x1_agwsSelectSourcePath, 813);
     }
     if (pDisp->pSelType == 0) {
         return;
@@ -1021,13 +1021,13 @@ static void _DrawWepListDisp(WepListDisp *pDisp, XrgPaint2D *paint, int ofsX, in
         pDisp->topIndex = _GetCursorSelWep(pCur) - 3;
     }
     topIndex = pDisp->topIndex;
-    cursor = _GetCursorSelWep(pCur);
+    x1_cursor = _GetCursorSelWep(pCur);
     essSize = _GetEssListSizeSelWep(pCur);
-    if (topIndex > cursor - 2) {
-        topIndex = cursor - 2;
+    if (topIndex > x1_cursor - 2) {
+        topIndex = x1_cursor - 2;
     }
-    if (topIndex < cursor - 4) {
-        topIndex = cursor - 4;
+    if (topIndex < x1_cursor - 4) {
+        topIndex = x1_cursor - 4;
     }
     maxTop = essSize - WEP_LIST_ROWS;
     if (maxTop < 0) {
@@ -1047,22 +1047,22 @@ static void _DrawWepListDisp(WepListDisp *pDisp, XrgPaint2D *paint, int ofsX, in
     endIdx = topIndex + WEP_LIST_ROWS;
 
     for (i = topIndex; i < endIdx && i < essSize; i++) {
-        selected = (i == cursor);
+        selected = (i == x1_cursor);
         ess = essList[i];
         pSlot = &essences[equipType];
         *pSlot = ess;
         confrict = _CheckEquipWeps(essences, equipType);
         if (selected != 0) {
-            XrgPaint2DUseTexture(paint, pDisp->pFrame);
-            XrgPaint2DAlpha(paint, XRG_PAINT2D_BLEND_LINEAR);
-            XrgPaint2DDrawXYWH(paint, XRG_PAINT2D_MODE_PIC_SIZE, x - 9, y - 8, 0, 0);
+            x1_XrgPaint2DUseTexture(paint, pDisp->pFrame);
+            x1_XrgPaint2DAlpha(paint, XRG_PAINT2D_BLEND_LINEAR);
+            x1_XrgPaint2DDrawXYWH(paint, XRG_PAINT2D_MODE_PIC_SIZE, x - 9, y - 8, 0, 0);
         }
         if (!confrict) {
-            RgFontSetColor(pDisp->font, &s_aWhite_2[selected]);
+            x1_RgFontSetColor(pDisp->font, &s_aWhite_2[selected]);
         } else {
-            RgFontSetColor(pDisp->font, &s_aRed_1[selected]);
+            x1_RgFontSetColor(pDisp->font, &s_aRed_1[selected]);
         }
-        RgFontStr(paint, pDisp->font, ess->databaseName, x, y, 0);
+        x1_RgFontStr(paint, pDisp->font, ess->databaseName, x, y, 0);
         y += WEP_LIST_ROW_HEIGHT;
     }
 
@@ -1070,28 +1070,28 @@ static void _DrawWepListDisp(WepListDisp *pDisp, XrgPaint2D *paint, int ofsX, in
      * Up arrow when the cursor is below the top row, down arrow when it is not
      * on the last weapon.
      */
-    if (topIndex < cursor) {
+    if (topIndex < x1_cursor) {
         x += 108;
         y = yBase - _SinGet(SEL_ARROW_BOB) + 58;
-        XrgPaint2DUseTexture(paint, pDisp->pUpArrow);
-        XrgPaint2DAlpha(paint, XRG_PAINT2D_BLEND_LINEAR);
-        XrgPaint2DDrawXYWH(paint, XRG_PAINT2D_MODE_PIC_SIZE, x, y, 0, 0);
+        x1_XrgPaint2DUseTexture(paint, pDisp->pUpArrow);
+        x1_XrgPaint2DAlpha(paint, XRG_PAINT2D_BLEND_LINEAR);
+        x1_XrgPaint2DDrawXYWH(paint, XRG_PAINT2D_MODE_PIC_SIZE, x, y, 0, 0);
     }
-    if (cursor < essSize - 1) {
+    if (x1_cursor < essSize - 1) {
         x = xBase + 108;
         y = yBase + _SinGet(SEL_ARROW_BOB) + 102;
-        XrgPaint2DUseTexture(paint, pDisp->pDownArrow);
-        XrgPaint2DAlpha(paint, XRG_PAINT2D_BLEND_LINEAR);
-        XrgPaint2DDrawXYWH(paint, XRG_PAINT2D_MODE_PIC_SIZE, x, y, 0, 0);
+        x1_XrgPaint2DUseTexture(paint, pDisp->pDownArrow);
+        x1_XrgPaint2DAlpha(paint, XRG_PAINT2D_BLEND_LINEAR);
+        x1_XrgPaint2DDrawXYWH(paint, XRG_PAINT2D_MODE_PIC_SIZE, x, y, 0, 0);
     }
 
     /* Glyphs marking more rows above and below the visible window. */
-    RgFontSetDefaultColor(pDisp->font);
+    x1_RgFontSetDefaultColor(pDisp->font);
     if (topIndex > 0) {
-        RgFontPut(paint, pDisp->font, WEP_FONT_MORE_ABOVE, xBase + 32, yBase - 20, 1);
+        x1_RgFontPut(paint, pDisp->font, WEP_FONT_MORE_ABOVE, xBase + 32, yBase - 20, 1);
     }
     if (topIndex < essSize - WEP_LIST_ROWS) {
-        RgFontPut(paint, pDisp->font, WEP_FONT_MORE_BELOW, xBase + 32, yBase + 156, 1);
+        x1_RgFontPut(paint, pDisp->font, WEP_FONT_MORE_BELOW, xBase + 32, yBase + 156, 1);
     }
 
     /* Name of the current weapon, or the conflict message in its place. */
@@ -1100,11 +1100,11 @@ static void _DrawWepListDisp(WepListDisp *pDisp, XrgPaint2D *paint, int ofsX, in
     ess = _GetCurrentWeaponSelType(pDisp->pSelType);
     curConfrict = _GetCurrentConfrictSelType(pDisp->pSelType);
     if (!curConfrict) {
-        XrgDispMainFont(x, y, ess->displayName, 0);
+        x1_XrgDispMainFont(x, y, ess->displayName, 0);
     } else if (curConfrict & (1 << equipType)) {
-        XrgDispMainFont(x, y, agwsSelectCannotEquipForBattleText, 0);
+        x1_XrgDispMainFont(x, y, x1_agwsSelectCannotEquipForBattleText, 0);
     } else {
-        XrgDispMainFont(x, y, agwsSelectCannotEquipTogetherText, 0);
+        x1_XrgDispMainFont(x, y, x1_agwsSelectCannotEquipTogetherText, 0);
     }
 }
 
@@ -1119,14 +1119,14 @@ static void _InitSelectData(SelDat *pSelDat) {
     pSelChar = &pSelDat->selChar;
     pSelType = &pSelDat->selType;
     if (pSelDat == 0) {
-        assert_prog(agwsSelectAssertSelDataNotNil, agwsSelectSourcePath, 0x3CD);
+        x1_assert_prog(x1_agwsSelectAssertSelDataNotNil, x1_agwsSelectSourcePath, 0x3CD);
     }
     pSelDat->mode = SEL_MODE_CHAR;
     pSelDat->playerMode = 0;
     _InitSelectChar(pSelChar);
     _InitSelType(pSelType);
     _InitByCharSelType(pSelType, _GetSelectChar(pSelChar));
-    InitRgSelectAGWSData(&pSelDat->base);
+    x1_InitRgSelectAGWSData(&pSelDat->base);
 }
 
 /* Logs the selected and available characters and the weapon name table of pData. */
@@ -1134,12 +1134,12 @@ static void _DumpSelect__(struct RgSelectAGWSData *pData, const char *pszTitle, 
     unsigned int i;
     unsigned int j;
 
-    XrgLog(agwsSelectDumpTitleFormat, agwsSelectSourcePath, 0x3DD, pszTitle, nValue);
-    XrgLog(agwsSelectDumpCharacterFormat, agwsSelectSourcePath, 0x3DE, pData->selectedCharacter,
+    x1_XrgLog(x1_agwsSelectDumpTitleFormat, x1_agwsSelectSourcePath, 0x3DD, pszTitle, nValue);
+    x1_XrgLog(x1_agwsSelectDumpCharacterFormat, x1_agwsSelectSourcePath, 0x3DE, pData->selectedCharacter,
            pData->availableCharacters);
     for (i = 0; i < RG_ACTOR_CHAR_NUM; i++) {
         for (j = 0; j < RG_EQUIP_TYPE_NUM; j++) {
-            XrgLog(agwsSelectDumpWeaponNameFormat, agwsSelectSourcePath, 0x3E1, i, j, pData->weaponName[i][j]);
+            x1_XrgLog(x1_agwsSelectDumpWeaponNameFormat, x1_agwsSelectSourcePath, 0x3E1, i, j, pData->weaponName[i][j]);
         }
     }
 }
@@ -1147,10 +1147,10 @@ static void _DumpSelect__(struct RgSelectAGWSData *pData, const char *pszTitle, 
 /* Saves the selected and the selectable characters of pSelDat into pData. */
 static void _SaveCharSelectData(SelDat *pSelDat, struct RgSelectAGWSData *pData) {
     if (pSelDat == 0) {
-        assert_prog(agwsSelectAssertSelDataNotNil, agwsSelectSourcePath, 0x3E9);
+        x1_assert_prog(x1_agwsSelectAssertSelDataNotNil, x1_agwsSelectSourcePath, 0x3E9);
     }
     if (pData == 0) {
-        assert_prog(agwsSelectAssertDataNotNil, agwsSelectSourcePath, 0x3EA);
+        x1_assert_prog(x1_agwsSelectAssertDataNotNil, x1_agwsSelectSourcePath, 0x3EA);
     }
     pData->selectedCharacter = _GetSelectChar(&pSelDat->selChar);
     pData->availableCharacters = _GetSelectableSelectChar(&pSelDat->selChar);
@@ -1169,10 +1169,10 @@ static int _SaveWepSelectData(SelDat *pSelDat, struct RgSelectAGWSData *pData) {
     int nameIndex;
 
     if (pSelDat == 0) {
-        assert_prog(agwsSelectAssertSelDataNotNil, agwsSelectSourcePath, 1012);
+        x1_assert_prog(x1_agwsSelectAssertSelDataNotNil, x1_agwsSelectSourcePath, 1012);
     }
     if (pData == 0) {
-        assert_prog(agwsSelectAssertDataNotNil, agwsSelectSourcePath, 1013);
+        x1_assert_prog(x1_agwsSelectAssertDataNotNil, x1_agwsSelectSourcePath, 1013);
     }
     charID = _GetSelectChar(&pSelDat->selChar);
     pSelType = &pSelDat->selType;
@@ -1186,10 +1186,10 @@ static int _SaveWepSelectData(SelDat *pSelDat, struct RgSelectAGWSData *pData) {
 /* Restores the selected and the selectable characters of pSelDat from pData. */
 static void _LoadCharSelectData(SelDat *pSelDat, struct RgSelectAGWSData *pData) {
     if (pSelDat == 0) {
-        assert_prog(agwsSelectAssertSelDataNotNil, agwsSelectSourcePath, 1027);
+        x1_assert_prog(x1_agwsSelectAssertSelDataNotNil, x1_agwsSelectSourcePath, 1027);
     }
     if (pData == 0) {
-        assert_prog(agwsSelectAssertDataNotNil, agwsSelectSourcePath, 1028);
+        x1_assert_prog(x1_agwsSelectAssertDataNotNil, x1_agwsSelectSourcePath, 1028);
     }
     _SetCharSelectChar(&pSelDat->selChar, pData->selectedCharacter);
     _SetSelectableSelectChar(&pSelDat->selChar, pData->availableCharacters);
@@ -1206,10 +1206,10 @@ static int _LoadWepSelectData(SelDat *pSelDat, struct RgSelectAGWSData *pData) {
 
     pSelType = &pSelDat->selType;
     if (pSelDat == 0) {
-        assert_prog(agwsSelectAssertSelDataNotNil, agwsSelectSourcePath, 0x40E);
+        x1_assert_prog(x1_agwsSelectAssertSelDataNotNil, x1_agwsSelectSourcePath, 0x40E);
     }
     if (pData == 0) {
-        assert_prog(agwsSelectAssertDataNotNil, agwsSelectSourcePath, 0x40F);
+        x1_assert_prog(x1_agwsSelectAssertDataNotNil, x1_agwsSelectSourcePath, 0x40F);
     }
     charID = _GetSelectChar(&pSelDat->selChar);
     _InitByCharSelType(pSelType, charID);
@@ -1220,10 +1220,10 @@ static int _LoadWepSelectData(SelDat *pSelDat, struct RgSelectAGWSData *pData) {
 
 static void _GetBaseSelectData(SelDat *pSelDat, struct RgSelectAGWSData *pResult) {
     if (pSelDat == 0) {
-        assert_prog(agwsSelectAssertSelDataNotNil, agwsSelectSourcePath, 1058);
+        x1_assert_prog(x1_agwsSelectAssertSelDataNotNil, x1_agwsSelectSourcePath, 1058);
     }
     if (pResult == 0) {
-        assert_prog(agwsSelectAssertResultNotNil, agwsSelectSourcePath, 1059);
+        x1_assert_prog(x1_agwsSelectAssertResultNotNil, x1_agwsSelectSourcePath, 1059);
     }
     *(RgSelectAGWSDataWords *)pResult = *(RgSelectAGWSDataWords *)&pSelDat->base;
 }
@@ -1234,10 +1234,10 @@ static void _GetBaseSelectData(SelDat *pSelDat, struct RgSelectAGWSData *pResult
  */
 static void _SetBaseSelectData(SelDat *pSelDat, struct RgSelectAGWSData *pData) {
     if (pSelDat == 0) {
-        assert_prog(agwsSelectAssertSelDataNotNil, agwsSelectSourcePath, 1068);
+        x1_assert_prog(x1_agwsSelectAssertSelDataNotNil, x1_agwsSelectSourcePath, 1068);
     }
     if (pData == 0) {
-        assert_prog(agwsSelectAssertDataNotNil, agwsSelectSourcePath, 1069);
+        x1_assert_prog(x1_agwsSelectAssertDataNotNil, x1_agwsSelectSourcePath, 1069);
     }
     *(RgSelectAGWSDataWords *)&pSelDat->base = *(RgSelectAGWSDataWords *)pData;
     _LoadCharSelectData(pSelDat, pData);
@@ -1246,7 +1246,7 @@ static void _SetBaseSelectData(SelDat *pSelDat, struct RgSelectAGWSData *pData) 
 
 static int _GetModeSelectData(SelDat *pSelDat) {
     if (pSelDat == 0) {
-        assert_prog(agwsSelectAssertSelDataNotNil, agwsSelectSourcePath, 1084);
+        x1_assert_prog(x1_agwsSelectAssertSelDataNotNil, x1_agwsSelectSourcePath, 1084);
     }
     return pSelDat->mode;
 }
@@ -1254,16 +1254,16 @@ static int _GetModeSelectData(SelDat *pSelDat) {
 static SelDat *_CreateSelectData(void) {
     SelDat *pSelDat;
 
-    pSelDat = RgHeapAlloc(InstanceOfRgHeap(), sizeof(SelDat), agwsSelectSourcePath, 1091);
+    pSelDat = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), sizeof(SelDat), x1_agwsSelectSourcePath, 1091);
     _InitSelectData(pSelDat);
     return pSelDat;
 }
 
 static void _DisposeSelectData(SelDat *pSelDat) {
     if (pSelDat == 0) {
-        assert_prog(agwsSelectAssertSelDataNotNil, agwsSelectSourcePath, 1099);
+        x1_assert_prog(x1_agwsSelectAssertSelDataNotNil, x1_agwsSelectSourcePath, 1099);
     }
-    RgHeapFree(InstanceOfRgHeap(), pSelDat, agwsSelectSourcePath, 1100);
+    x1_RgHeapFree(x1_InstanceOfRgHeap(), pSelDat, x1_agwsSelectSourcePath, 1100);
 }
 
 /* Switches from character selection to weapon selection, saving the character choice first. */
@@ -1272,10 +1272,10 @@ static void _TransitToWeaponSelect(SelDat *pSel) {
 
     pData = &pSel->base;
     if (pSel == 0) {
-        assert_prog(agwsSelectAssertSelNotNil, agwsSelectSourcePath, 0x452);
+        x1_assert_prog(x1_agwsSelectAssertSelNotNil, x1_agwsSelectSourcePath, 0x452);
     }
     if (_GetSelectChar(&pSel->selChar) == RG_ACTOR_CHAR_NOP) {
-        assert_prog(agwsSelectAssertInCharNotNop, agwsSelectSourcePath, 0x453);
+        x1_assert_prog(x1_agwsSelectAssertInCharNotNop, x1_agwsSelectSourcePath, 0x453);
     }
     pSel->mode = SEL_MODE_WEAPON;
     _SaveCharSelectData(pSel, pData);
@@ -1291,7 +1291,7 @@ static void _TransitToCharSelect(SelDat *pSel) {
 
     pData = &pSel->base;
     if (pSel == 0) {
-        assert_prog(agwsSelectAssertSelNotNil, agwsSelectSourcePath, 0x462);
+        x1_assert_prog(x1_agwsSelectAssertSelNotNil, x1_agwsSelectSourcePath, 0x462);
     }
     _SaveWepSelectData(pSel, pData);
     _LoadCharSelectData(pSel, pData);
@@ -1309,21 +1309,21 @@ static void _SaveToBaseData(SelDat *pSel) {
 
 static void _TransitToOffSelect(SelDat *pSel) {
     if (pSel == 0) {
-        assert_prog(agwsSelectAssertSelNotNil, agwsSelectSourcePath, 1143);
+        x1_assert_prog(x1_agwsSelectAssertSelNotNil, x1_agwsSelectSourcePath, 1143);
     }
     pSel->mode = SEL_MODE_OFF;
 }
 
 static void _SetPlayerModeSelectData(SelDat *pSelDat, int mode) {
     if (pSelDat == 0) {
-        assert_prog(agwsSelectAssertSelNotNil, agwsSelectSourcePath, 1150);
+        x1_assert_prog(x1_agwsSelectAssertSelNotNil, x1_agwsSelectSourcePath, 1150);
     }
     pSelDat->playerMode = mode;
 }
 
 static int _GetPlayerModeSelectData(SelDat *pSel) {
     if (pSel == 0) {
-        assert_prog(agwsSelectAssertSelNotNil, agwsSelectSourcePath, 1157);
+        x1_assert_prog(x1_agwsSelectAssertSelNotNil, x1_agwsSelectSourcePath, 1157);
     }
     return pSel->playerMode;
 }
@@ -1331,12 +1331,12 @@ static int _GetPlayerModeSelectData(SelDat *pSel) {
 /* Passes the time to the active selector and sets the pad to the player of playerMode. */
 static void _PassTimeSelectData(SelDat *pSel, float deltaTime) {
     if (pSel == 0) {
-        assert_prog(agwsSelectAssertSelNotNil, agwsSelectSourcePath, 1164);
+        x1_assert_prog(x1_agwsSelectAssertSelNotNil, x1_agwsSelectSourcePath, 1164);
     }
     if (pSel->playerMode == 0) {
-        XrgPadSetID(0);
+        x1_XrgPadSetID(0);
     } else {
-        XrgPadSetID(1);
+        x1_XrgPadSetID(1);
     }
     switch (pSel->mode) {
     case SEL_MODE_WEAPON:
@@ -1350,7 +1350,7 @@ static void _PassTimeSelectData(SelDat *pSel, float deltaTime) {
 
 static int _GetSelectCharID(SelDat *pSelDat) {
     if (pSelDat == 0) {
-        assert_prog(agwsSelectAssertSelNotNil, agwsSelectSourcePath, 1187);
+        x1_assert_prog(x1_agwsSelectAssertSelNotNil, x1_agwsSelectSourcePath, 1187);
     }
     return _GetSelectChar(&pSelDat->selChar);
 }
@@ -1364,7 +1364,7 @@ static void _GetSelectWeps(SelDat *pSel, RgWeaponEssence **essences, int *confri
     unsigned int i;
 
     if (pSel == 0) {
-        assert_prog(agwsSelectAssertSelNotNil, agwsSelectSourcePath, 0x4AC);
+        x1_assert_prog(x1_agwsSelectAssertSelNotNil, x1_agwsSelectSourcePath, 0x4AC);
     }
     pSelType = &pSel->selType;
     _GetAllSelType(pSelType, essences);
@@ -1387,7 +1387,7 @@ static int _GetWepSelection(SelDat *pSelDat, RgWeaponEssence **apCollects) {
     for (i = 0; i < RG_EQUIP_TYPE_NUM; i++) {
         pSelWep = _GetSelWepSelType(&pSelDat->selType, i);
         if (pSelWep == 0) {
-            assert_prog(agwsSelectAssertSelWepNotNil, agwsSelectSourcePath, 0x4C0);
+            x1_assert_prog(x1_agwsSelectAssertSelWepNotNil, x1_agwsSelectSourcePath, 0x4C0);
         }
         essList = _GetEssListSelWep(pSelWep);
         if (_GetConfrictSelType(&pSelDat->selType, i) != 0) {
@@ -1407,11 +1407,11 @@ static void _DrawPlayerMode(XrgPaint2D *paint, RgBxx *pBxx, int playerMode) {
 
     pic = 0;
     if (pBxx == 0) {
-        assert_prog(agwsSelectAssertBxxNotNil, agwsSelectSourcePath, 0x4D4);
+        x1_assert_prog(x1_agwsSelectAssertBxxNotNil, x1_agwsSelectSourcePath, 0x4D4);
     }
     switch (playerMode) {
-    case 0: pic = RgBxxGetPic(pBxx, agwsSelectPlayer1FrameTextureName); break;
-    case 1: pic = RgBxxGetPic(pBxx, agwsSelectPlayer2FrameTextureName); break;
+    case 0: pic = x1_RgBxxGetPic(pBxx, x1_agwsSelectPlayer1FrameTextureName); break;
+    case 1: pic = x1_RgBxxGetPic(pBxx, x1_agwsSelectPlayer2FrameTextureName); break;
     }
     if (pic != 0) {
         _disp_pic_pl(paint, pic, 4, 0x2C, playerMode);
@@ -1424,7 +1424,7 @@ static void _DrawPlayerMode(XrgPaint2D *paint, RgBxx *pBxx, int playerMode) {
  */
 static void _SetCharSelDisp(RgPicList *pList, SelChar *pSelChar, int playerMode) {
     int i;
-    unsigned int cursor;
+    unsigned int x1_cursor;
     int flag;
     unsigned int selectable;
     unsigned int selChar;
@@ -1436,15 +1436,15 @@ static void _SetCharSelDisp(RgPicList *pList, SelChar *pSelChar, int playerMode)
     RgPic *pDown;
 
     if (pList == 0) {
-        assert_prog(agwsSelectAssertListNotNil, agwsSelectSourcePath, 1292);
+        x1_assert_prog(x1_agwsSelectAssertListNotNil, x1_agwsSelectSourcePath, 1292);
     }
     if (pSelChar == 0) {
-        assert_prog(agwsSelectAssertSelCharNotNil, agwsSelectSourcePath, 1293);
+        x1_assert_prog(x1_agwsSelectAssertSelCharNotNil, x1_agwsSelectSourcePath, 1293);
     }
     i = 0;
     off = 0;
     selChar = _GetSelectChar(pSelChar);
-    cursor = _GetSelectCursor(pSelChar);
+    x1_cursor = _GetSelectCursor(pSelChar);
     selectable = _GetSelectableSelectChar(pSelChar);
 
     for (; i < RG_ACTOR_CHAR_NUM; i++, off += 24) {
@@ -1452,7 +1452,7 @@ static void _SetCharSelDisp(RgPicList *pList, SelChar *pSelChar, int playerMode)
             RgPic *pC;
             RgPic *pD;
             RgPic *pE;
-            pA = RgPicListGetPic(pList, ((const RgSelCharPicEntry *)(table + off))->m_idx[2]);
+            pA = x1_RgPicListGetPic(pList, ((const RgSelCharPicEntry *)(table + off))->m_idx[2]);
             table = pA;
             if (pA != 0) {
                 table = (const char *)s_ainPics_3;
@@ -1461,81 +1461,81 @@ static void _SetCharSelDisp(RgPicList *pList, SelChar *pSelChar, int playerMode)
             } else {
                 table = (const char *)s_ainPics_3;
             }
-            pB = RgPicListGetPic(pList, ((const RgSelCharPicEntry *)(off + table))->m_idx[3]);
+            pB = x1_RgPicListGetPic(pList, ((const RgSelCharPicEntry *)(off + table))->m_idx[3]);
             table = pB;
-            pC = RgPicListGetPic(pList, s_ainPics_3[i].m_idx[4]);
-            pD = RgPicListGetPic(pList, s_ainPics_3[i].m_idx[5]);
-            pE = RgPicListGetPic(pList, s_ainPics_3[i].m_idx[1]);
+            pC = x1_RgPicListGetPic(pList, s_ainPics_3[i].m_idx[4]);
+            pD = x1_RgPicListGetPic(pList, s_ainPics_3[i].m_idx[5]);
+            pE = x1_RgPicListGetPic(pList, s_ainPics_3[i].m_idx[1]);
             table = (const char *)s_ainPics_3;
             if ((selectable & (1 << i)) != 0) {
                 if (pA) {
-                    RgPicSetAlpha(pA, 3);
+                    x1_RgPicSetAlpha(pA, 3);
                     if (selChar == i) {
-                        RgPicNotDraw(pA, 0);
+                        x1_RgPicNotDraw(pA, 0);
                     } else {
-                        RgPicNotDraw(pA, 1);
+                        x1_RgPicNotDraw(pA, 1);
                     }
                 }
                 if (0 != pB) {
-                    RgPicSetAlpha(pB, 3);
-                    RgPicSetDark(pB, 1);
+                    x1_RgPicSetAlpha(pB, 3);
+                    x1_RgPicSetDark(pB, 1);
                     if (selChar == i) {
-                        RgPicNotDraw(pB, 1);
+                        x1_RgPicNotDraw(pB, 1);
                     } else {
-                        RgPicNotDraw(pB, 0);
+                        x1_RgPicNotDraw(pB, 0);
                     }
                 }
                 if (0 != pC) {
-                    RgPicNotDraw(pC, 1);
+                    x1_RgPicNotDraw(pC, 1);
                 }
                 if (0 != pD) {
-                    RgPicNotDraw(pD, 1);
+                    x1_RgPicNotDraw(pD, 1);
                 }
                 if (0 != pE) {
-                    RgPicNotDraw(pE, 0);
+                    x1_RgPicNotDraw(pE, 0);
                 }
             } else {
                 if (pA != 0) {
-                    RgPicNotDraw(pA, 1);
+                    x1_RgPicNotDraw(pA, 1);
                 }
                 if (pB != 0) {
-                    RgPicNotDraw(pB, 1);
+                    x1_RgPicNotDraw(pB, 1);
                 }
                 if (pE != 0) {
-                    RgPicNotDraw(pE, 1);
+                    x1_RgPicNotDraw(pE, 1);
                 }
                 if (pC != 0) {
-                    RgPicNotDraw(pC, 0);
+                    x1_RgPicNotDraw(pC, 0);
                 }
                 if (pD != 0) {
-                    RgPicNotDraw(pD, 0);
-                    RgPicSetDark(pD, 1);
+                    x1_RgPicNotDraw(pD, 0);
+                    x1_RgPicSetDark(pD, 1);
                 }
             }
         }
     }
 
     /* Pictures 44 and 57 are darkened while the cursor is on a character. */
-    flag = (cursor != SEL_CHAR_CURSOR_NOP);
-    RgPicSetDark(RgPicListGetPic(pList, 44), flag);
-    RgPicSetDark(RgPicListGetPic(pList, 57), flag);
+    flag = (x1_cursor != SEL_CHAR_CURSOR_NOP);
+    x1_RgPicSetDark(x1_RgPicListGetPic(pList, 44), flag);
+    x1_RgPicSetDark(x1_RgPicListGetPic(pList, 57), flag);
 
     for (i = 0; RG_ACTOR_CHAR_NUM > i; i++) {
         if ((unsigned int)i < RG_ACTOR_CHAR_NUM) {
-            pA = RgPicListGetPic(pList, s_ainPics_3[i].m_idx[0]);
-            pB = RgPicListGetPic(pList, s_ainPics_3[i].m_idx[1]);
+            pA = x1_RgPicListGetPic(pList, s_ainPics_3[i].m_idx[0]);
+            pB = x1_RgPicListGetPic(pList, s_ainPics_3[i].m_idx[1]);
             if (pA != 0) {
                 if (selChar == i) {
-                    RgPicSetDark(pA, 0);
+                    x1_RgPicSetDark(pA, 0);
                 } else {
-                    RgPicSetDark(pA, 1);
+                    x1_RgPicSetDark(pA, 1);
                 }
             }
             if (pB != 0) {
                 if (selChar == i) {
-                    RgPicSetDark(pB, 0);
+                    x1_RgPicSetDark(pB, 0);
                 } else {
-                    RgPicSetDark(pB, 1);
+                    x1_RgPicSetDark(pB, 1);
                 }
             }
         }
@@ -1543,27 +1543,27 @@ static void _SetCharSelDisp(RgPicList *pList, SelChar *pSelChar, int playerMode)
 
     /* Picture 58 is drawn while an item lies above the cursor, picture 59 while one lies below; both bob vertically. */
     {
-        pUp = RgPicListGetPic(pList, 58);
+        pUp = x1_RgPicListGetPic(pList, 58);
 
         if (pUp != 0) {
             if (_IsExistItemUpper(pSelChar) != 0) {
-                RgPicNotDraw(pUp, 0);
+                x1_RgPicNotDraw(pUp, 0);
             } else {
-                RgPicNotDraw(pUp, 1);
+                x1_RgPicNotDraw(pUp, 1);
             }
-            RgPicSetOfsXY(pUp, 0, -_SinGet(SEL_ARROW_BOB));
+            x1_RgPicSetOfsXY(pUp, 0, -_SinGet(SEL_ARROW_BOB));
         }
     }
     {
-        pDown = RgPicListGetPic(pList, 59);
+        pDown = x1_RgPicListGetPic(pList, 59);
 
         if (pDown != 0) {
             if (_IsExistItemLower(pSelChar) != 0) {
-                RgPicNotDraw(pDown, 0);
+                x1_RgPicNotDraw(pDown, 0);
             } else {
-                RgPicNotDraw(pDown, 1);
+                x1_RgPicNotDraw(pDown, 1);
             }
-            RgPicSetOfsXY(pDown, 0, _SinGet(SEL_ARROW_BOB));
+            x1_RgPicSetOfsXY(pDown, 0, _SinGet(SEL_ARROW_BOB));
         }
     }
 }
@@ -1572,52 +1572,52 @@ static void _SetCharSelDisp(RgPicList *pList, SelChar *pSelChar, int playerMode)
 static void _InitDetermWin(WinInfo *pWinInfo, RgBxx *pBxx, int value0, int value1) {
     struct RgBxxPic *pBatu;
 
-    pWinInfo->m_pTop[0] = RgBxxGetPic(pBxx, agwsSelectDetermFrameTopLeftTextureName);
-    pWinInfo->m_pTop[1] = RgBxxGetPic(pBxx, agwsSelectDetermFrameTopRightTextureName);
-    pWinInfo->m_pBtm[0] = RgBxxGetPic(pBxx, agwsSelectDetermFrameBottomLeftTextureName);
-    pWinInfo->m_pBtm[1] = RgBxxGetPic(pBxx, agwsSelectDetermFrameBottomRightTextureName);
-    pWinInfo->m_pSide[0] = RgBxxGetPic(pBxx, agwsSelectDetermFrameSideLeftTextureName);
-    pWinInfo->m_pSide[1] = RgBxxGetPic(pBxx, agwsSelectDetermFrameSideRightTextureName);
-    pWinInfo->m_pInner = RgBxxGetPic(pBxx, agwsSelectDetermFrameInnerTextureName);
-    pWinInfo->m_pLeft = RgBxxGetPic(pBxx, agwsSelectLeftArrowTextureName);
-    pWinInfo->m_pRight = RgBxxGetPic(pBxx, agwsSelectRightArrowTextureName);
-    pWinInfo->m_pMaru = RgBxxGetPic(pBxx, agwsSelectYesTextureName);
-    pBatu = RgBxxGetPic(pBxx, agwsSelectNoTextureName);
+    pWinInfo->m_pTop[0] = x1_RgBxxGetPic(pBxx, x1_agwsSelectDetermFrameTopLeftTextureName);
+    pWinInfo->m_pTop[1] = x1_RgBxxGetPic(pBxx, x1_agwsSelectDetermFrameTopRightTextureName);
+    pWinInfo->m_pBtm[0] = x1_RgBxxGetPic(pBxx, x1_agwsSelectDetermFrameBottomLeftTextureName);
+    pWinInfo->m_pBtm[1] = x1_RgBxxGetPic(pBxx, x1_agwsSelectDetermFrameBottomRightTextureName);
+    pWinInfo->m_pSide[0] = x1_RgBxxGetPic(pBxx, x1_agwsSelectDetermFrameSideLeftTextureName);
+    pWinInfo->m_pSide[1] = x1_RgBxxGetPic(pBxx, x1_agwsSelectDetermFrameSideRightTextureName);
+    pWinInfo->m_pInner = x1_RgBxxGetPic(pBxx, x1_agwsSelectDetermFrameInnerTextureName);
+    pWinInfo->m_pLeft = x1_RgBxxGetPic(pBxx, x1_agwsSelectLeftArrowTextureName);
+    pWinInfo->m_pRight = x1_RgBxxGetPic(pBxx, x1_agwsSelectRightArrowTextureName);
+    pWinInfo->m_pMaru = x1_RgBxxGetPic(pBxx, x1_agwsSelectYesTextureName);
+    pBatu = x1_RgBxxGetPic(pBxx, x1_agwsSelectNoTextureName);
     pWinInfo->m_nValue0 = value0;
     pWinInfo->m_pBatu = pBatu;
     pWinInfo->m_nValue1 = value1;
     if (pWinInfo->m_pTop[0] == 0) {
-        assert_prog(agwsSelectAssertWinTopLeftNotNil, agwsSelectSourcePath, 1434);
+        x1_assert_prog(x1_agwsSelectAssertWinTopLeftNotNil, x1_agwsSelectSourcePath, 1434);
     }
     if (pWinInfo->m_pTop[1] == 0) {
-        assert_prog(agwsSelectAssertWinTopRightNotNil, agwsSelectSourcePath, 1435);
+        x1_assert_prog(x1_agwsSelectAssertWinTopRightNotNil, x1_agwsSelectSourcePath, 1435);
     }
     if (pWinInfo->m_pBtm[0] == 0) {
-        assert_prog(agwsSelectAssertWinBottomLeftNotNil, agwsSelectSourcePath, 1436);
+        x1_assert_prog(x1_agwsSelectAssertWinBottomLeftNotNil, x1_agwsSelectSourcePath, 1436);
     }
     if (pWinInfo->m_pBtm[1] == 0) {
-        assert_prog(agwsSelectAssertWinBottomRightNotNil, agwsSelectSourcePath, 1437);
+        x1_assert_prog(x1_agwsSelectAssertWinBottomRightNotNil, x1_agwsSelectSourcePath, 1437);
     }
     if (pWinInfo->m_pSide[0] == 0) {
-        assert_prog(agwsSelectAssertWinSideLeftNotNil, agwsSelectSourcePath, 1438);
+        x1_assert_prog(x1_agwsSelectAssertWinSideLeftNotNil, x1_agwsSelectSourcePath, 1438);
     }
     if (pWinInfo->m_pSide[1] == 0) {
-        assert_prog(agwsSelectAssertWinSideRightNotNil, agwsSelectSourcePath, 1439);
+        x1_assert_prog(x1_agwsSelectAssertWinSideRightNotNil, x1_agwsSelectSourcePath, 1439);
     }
     if (pWinInfo->m_pInner == 0) {
-        assert_prog(agwsSelectAssertWinInnerNotNil, agwsSelectSourcePath, 1440);
+        x1_assert_prog(x1_agwsSelectAssertWinInnerNotNil, x1_agwsSelectSourcePath, 1440);
     }
     if (pWinInfo->m_pLeft == 0) {
-        assert_prog(agwsSelectAssertWinLeftArrowNotNil, agwsSelectSourcePath, 1441);
+        x1_assert_prog(x1_agwsSelectAssertWinLeftArrowNotNil, x1_agwsSelectSourcePath, 1441);
     }
     if (pWinInfo->m_pRight == 0) {
-        assert_prog(agwsSelectAssertWinRightArrowNotNil, agwsSelectSourcePath, 1442);
+        x1_assert_prog(x1_agwsSelectAssertWinRightArrowNotNil, x1_agwsSelectSourcePath, 1442);
     }
     if (pWinInfo->m_pMaru == 0) {
-        assert_prog(agwsSelectAssertWinYesNotNil, agwsSelectSourcePath, 1443);
+        x1_assert_prog(x1_agwsSelectAssertWinYesNotNil, x1_agwsSelectSourcePath, 1443);
     }
     if (pWinInfo->m_pBatu == 0) {
-        assert_prog(agwsSelectAssertWinNoNotNil, agwsSelectSourcePath, 1444);
+        x1_assert_prog(x1_agwsSelectAssertWinNoNotNil, x1_agwsSelectSourcePath, 1444);
     }
 }
 
@@ -1674,26 +1674,26 @@ static void _DispDetermWindow(XrgPaint2D *paint, WinInfo *pWinInfo, SelDat *pSel
     _GetSelectCharID(selData);
     for (j = 0; j < RG_EQUIP_TYPE_NUM; j++) {
         switch (j) {
-        case 0: XrgDispMainFont(DETERM_LABEL_X, y, agwsSelectDetermLabelFullWidthL, 0); break;
-        case 1: XrgDispMainFont(DETERM_LABEL_X, y, agwsSelectDetermLabelFullWidthR, 0); break;
-        case 2: XrgDispMainFont(DETERM_LABEL_X, y, agwsSelectDetermLabelFullWidthLR, 0); break;
+        case 0: x1_XrgDispMainFont(DETERM_LABEL_X, y, x1_agwsSelectDetermLabelFullWidthL, 0); break;
+        case 1: x1_XrgDispMainFont(DETERM_LABEL_X, y, x1_agwsSelectDetermLabelFullWidthR, 0); break;
+        case 2: x1_XrgDispMainFont(DETERM_LABEL_X, y, x1_agwsSelectDetermLabelFullWidthLR, 0); break;
         }
-        XrgDispMainFont(DETERM_NAME_X, y, apCollects[j]->displayName, charID & (1u << j));
+        x1_XrgDispMainFont(DETERM_NAME_X, y, apCollects[j]->displayName, charID & (1u << j));
         y += DETERM_ROW_HEIGHT;
     }
-    XrgDispMainFont(372, y + 12, agwsSelectDetermConfirmText, 0);
-    XrgDispMainFont(372, y + 36, agwsSelectDetermCancelText, 0);
+    x1_XrgDispMainFont(372, y + 12, x1_agwsSelectDetermConfirmText, 0);
+    x1_XrgDispMainFont(372, y + 36, x1_agwsSelectDetermCancelText, 0);
 }
 
 /* Loads the left and right arrow pictures and clears the arrow positions and visibility. */
 static void _InitFloatArrowHori(FloatArrow *pDat, RgBxx *pBxx) {
-    pDat->m_apPic[0] = RgBxxGetPic(pBxx, agwsSelectLeftArrowTextureName);
-    pDat->m_apPic[1] = RgBxxGetPic(pBxx, agwsSelectRightArrowTextureName);
+    pDat->m_apPic[0] = x1_RgBxxGetPic(pBxx, x1_agwsSelectLeftArrowTextureName);
+    pDat->m_apPic[1] = x1_RgBxxGetPic(pBxx, x1_agwsSelectRightArrowTextureName);
     if (pDat->m_apPic[0] == 0) {
-        assert_prog(agwsSelectAssertArrowPicLeftNotNil, agwsSelectSourcePath, 1534);
+        x1_assert_prog(x1_agwsSelectAssertArrowPicLeftNotNil, x1_agwsSelectSourcePath, 1534);
     }
     if (pDat->m_apPic[1] == 0) {
-        assert_prog(agwsSelectAssertArrowPicRightNotNil, agwsSelectSourcePath, 1535);
+        x1_assert_prog(x1_agwsSelectAssertArrowPicRightNotNil, x1_agwsSelectSourcePath, 1535);
     }
     pDat->visibility_mask = 0;
     pDat->m_aiX[0] = 0;
@@ -1740,10 +1740,10 @@ static void _DispFloatArrow(XrgPaint2D *paint, FloatArrow *pDat) {
  */
 static void _SetWepSelPicList(RgPicList *pList, SelDat *pSelDat) {
     unsigned int slot;
-    unsigned int cursor;
+    unsigned int x1_cursor;
     SelWepPicIdx picIdx;
 
-    picIdx = agwsSelectWepPicIndexTable;
+    picIdx = x1_agwsSelectWepPicIndexTable;
     if (_GetModeSelectData(pSelDat) == SEL_MODE_WEAPON) {
         RgPic *pic;
         int equipType;
@@ -1751,14 +1751,14 @@ static void _SetWepSelPicList(RgPicList *pList, SelDat *pSelDat) {
         const SelWepColor *pConfrictColor;
         const SelWepColor *pNormalColor;
 
-        cursor = _GetCursorSelType(pSelType);
+        x1_cursor = _GetCursorSelType(pSelType);
         equipType = _GetTypeSelType(pSelType);
-        RgPicNotDraw(RgPicListGetPic(pList, 17), 1);
-        RgPicNotDraw(RgPicListGetPic(pList, 18), 1);
-        RgPicNotDraw(RgPicListGetPic(pList, 4), 1);
-        RgPicNotDraw(RgPicListGetPic(pList, 3), 1);
-        pConfrictColor = &agwsSelectConflictColor;
-        pNormalColor = &agwsSelectNormalColor;
+        x1_RgPicNotDraw(x1_RgPicListGetPic(pList, 17), 1);
+        x1_RgPicNotDraw(x1_RgPicListGetPic(pList, 18), 1);
+        x1_RgPicNotDraw(x1_RgPicListGetPic(pList, 4), 1);
+        x1_RgPicNotDraw(x1_RgPicListGetPic(pList, 3), 1);
+        pConfrictColor = &x1_agwsSelectConflictColor;
+        pNormalColor = &x1_agwsSelectNormalColor;
 
         slot = 0;
         while (RG_EQUIP_TYPE_NUM > slot) {
@@ -1768,32 +1768,32 @@ static void _SetWepSelPicList(RgPicList *pList, SelDat *pSelDat) {
 
             colorA = *pConfrictColor;
             colorB = *pNormalColor;
-            loopPic = RgPicListGetPic(pList, picIdx.m_idx[slot]);
-            RgPicSetDark(loopPic, 1);
+            loopPic = x1_RgPicListGetPic(pList, picIdx.m_idx[slot]);
+            x1_RgPicSetDark(loopPic, 1);
             if (_GetConfrictSelType(pSelType, slot) != 0) {
-                RgPicSetColor(loopPic, &colorA.color);
+                x1_RgPicSetColor(loopPic, &colorA.color);
             } else {
-                RgPicSetColor(loopPic, &colorB.color);
+                x1_RgPicSetColor(loopPic, &colorB.color);
             }
             slot++;
         }
-        RgPicSetDark(RgPicListGetPic(pList, 16), 1);
-        RgPicSetDark(RgPicListGetPic(pList, 15), 1);
+        x1_RgPicSetDark(x1_RgPicListGetPic(pList, 16), 1);
+        x1_RgPicSetDark(x1_RgPicListGetPic(pList, 15), 1);
         /* Picture 14 is darkened unless the cursor is before SEL_TYPE_CURSOR_DETERM. */
-        pic = RgPicListGetPic(pList, 14);
-        RgPicSetAlpha(pic, 2);
-        if (cursor < SEL_TYPE_CURSOR_DETERM) {
-            RgPicSetDark(pic, 0);
+        pic = x1_RgPicListGetPic(pList, 14);
+        x1_RgPicSetAlpha(pic, 2);
+        if (x1_cursor < SEL_TYPE_CURSOR_DETERM) {
+            x1_RgPicSetDark(pic, 0);
         } else {
-            RgPicSetDark(pic, 1);
+            x1_RgPicSetDark(pic, 1);
         }
-        switch (cursor) {
+        switch (x1_cursor) {
         case RG_EQUIP_TYPE_LEFT:
         case RG_EQUIP_TYPE_RIGHT:
-        case RG_EQUIP_TYPE_BACK: RgPicSetDark(RgPicListGetPic(pList, picIdx.m_idx[equipType]), 0); break;
+        case RG_EQUIP_TYPE_BACK: x1_RgPicSetDark(x1_RgPicListGetPic(pList, picIdx.m_idx[equipType]), 0); break;
         case SEL_TYPE_CURSOR_LAST:
-            RgPicSetDark(RgPicListGetPic(pList, 16), 0);
-            RgPicSetDark(RgPicListGetPic(pList, 15), 0);
+            x1_RgPicSetDark(x1_RgPicListGetPic(pList, 16), 0);
+            x1_RgPicSetDark(x1_RgPicListGetPic(pList, 15), 0);
             break;
         default: break;
         }
@@ -1807,22 +1807,22 @@ static void _SetWepSelPicList(RgPicList *pList, SelDat *pSelDat) {
 static void _DispWepSelOverlaps(XrgPaint2D *paint, RgBxx *pBxx, SelDat *pSelDat, int ofsX, int ofsY) {
     WinInfo win;
     FloatArrow arrow;
-    int cursor;
+    int x1_cursor;
 
     if (paint == 0) {
-        assert_prog(agwsSelectAssertPaintNotNil, agwsSelectSourcePath, 1651);
+        x1_assert_prog(x1_agwsSelectAssertPaintNotNil, x1_agwsSelectSourcePath, 1651);
     }
     if (pBxx == 0) {
-        assert_prog(agwsSelectAssertBxxNotNil, agwsSelectSourcePath, 1652);
+        x1_assert_prog(x1_agwsSelectAssertBxxNotNil, x1_agwsSelectSourcePath, 1652);
     }
     if (pSelDat == 0) {
-        assert_prog(agwsSelectAssertSelDataNotNil, agwsSelectSourcePath, 1653);
+        x1_assert_prog(x1_agwsSelectAssertSelDataNotNil, x1_agwsSelectSourcePath, 1653);
     }
     if (_GetModeSelectData(pSelDat) == SEL_MODE_WEAPON) {
         _InitFloatArrowHori(&arrow, pBxx);
-        cursor = _GetCursorSelType(&pSelDat->selType);
+        x1_cursor = _GetCursorSelType(&pSelDat->selType);
         _SetFloatArrowPos(&arrow, 256, 103, 463, 104, 256, 0);
-        switch (cursor) {
+        switch (x1_cursor) {
         case RG_EQUIP_TYPE_LEFT: arrow.visibility_mask = FLOAT_ARROW_BOTH; break;
         case RG_EQUIP_TYPE_RIGHT: arrow.visibility_mask = FLOAT_ARROW_BOTH; break;
         case RG_EQUIP_TYPE_BACK: arrow.visibility_mask = FLOAT_ARROW_BOTH; break;
@@ -1840,150 +1840,150 @@ static void _DispWepSelOverlaps(XrgPaint2D *paint, RgBxx *pBxx, SelDat *pSelDat,
     }
 }
 
-const char agwsSelectAssertViewNotNil[16] = "pView != NIL";
+const char x1_agwsSelectAssertViewNotNil[16] = "pView != NIL";
 
 static void _init_camera(RgDrawView *pView) {
     if (pView == 0) {
-        assert_prog(agwsSelectAssertViewNotNil, agwsSelectSourcePath, 1751);
+        x1_assert_prog(x1_agwsSelectAssertViewNotNil, x1_agwsSelectSourcePath, 1751);
     }
-    RgDrawViewInit(pView);
+    x1_RgDrawViewInit(pView);
 }
 
 /* Places the view at (0, 1, 4) with no rotation. */
 static void _set_camera(RgDrawView *pView) {
     RgVector position;
 
-    XrgClearVector(position);
+    x1_XrgClearVector(position);
     position[1] = 1.0f;
     position[2] = 4.0f;
-    RgDrawViewSetPosition(pView, position);
-    RgDrawViewSetRotateX(pView, 0.0f);
-    RgDrawViewSetRotateY(pView, 0.0f);
-    RgDrawViewSetRotateZ(pView, 0.0f);
+    x1_RgDrawViewSetPosition(pView, position);
+    x1_RgDrawViewSetRotateX(pView, 0.0f);
+    x1_RgDrawViewSetRotateY(pView, 0.0f);
+    x1_RgDrawViewSetRotateZ(pView, 0.0f);
 }
 
 /*
  * Releases the paint, the picture lists, the selector data and the weapon list
  * display of pSel.
  */
-void _Destruct(RgSelectAGWS *pSel) {
+void x1__Destruct(RgSelectAGWS *pSel) {
     if (pSel == 0) {
-        assert_prog(agwsSelectAssertSelNotNil, agwsSelectSourcePath, 0x6F0);
+        x1_assert_prog(x1_agwsSelectAssertSelNotNil, x1_agwsSelectSourcePath, 0x6F0);
     }
-    DisposeXrgPaint2D_sub(pSel->paint, agwsSelectSourcePath, 0x6F2);
-    DisposeRgPicList(pSel->pWepSel);
-    DisposeRgPicList(pSel->pWepSelTop);
-    DisposeRgPicList(pSel->pAgwsSel);
-    DisposeRgPicList(pSel->pAgwsSelTop);
+    x1_DisposeXrgPaint2D_sub(pSel->paint, x1_agwsSelectSourcePath, 0x6F2);
+    x1_DisposeRgPicList(pSel->pWepSel);
+    x1_DisposeRgPicList(pSel->pWepSelTop);
+    x1_DisposeRgPicList(pSel->pAgwsSel);
+    x1_DisposeRgPicList(pSel->pAgwsSelTop);
     _DisposeSelectData(pSel->pSelDat);
     _DisposeWepListDisp(pSel->pWepListDisp);
-    DisposeRgSelectRobot(pSel->pRobot);
-    DisposeRgBxx_sub(pSel->pBxx, agwsSelectSourcePath, 0x6FA);
+    x1_DisposeRgSelectRobot(pSel->pRobot);
+    x1_DisposeRgBxx_sub(pSel->pBxx, x1_agwsSelectSourcePath, 0x6FA);
 }
 
 /*
  * Advances the select screen state machine by one frame and updates the robot
  * and the selection record.
  */
-static void _PassTime(RgSelectAGWS *pSel, float deltaTime) {
+static void x1__PassTime(RgSelectAGWS *pSel, float deltaTime) {
     SelDat *pSelDat;
     SelType *pSelType;
     struct RgSelectAGWSData *pData;
     struct RgSelectRobotChoice aSelection;
-    unsigned int cursor;
+    unsigned int x1_cursor;
     int type;
     int charID;
 
     pSelDat = pSel->pSelDat;
     if (pSel == 0) {
-        assert_prog(agwsSelectAssertSelNotNil, agwsSelectSourcePath, 1798);
+        x1_assert_prog(x1_agwsSelectAssertSelNotNil, x1_agwsSelectSourcePath, 1798);
     }
     switch (pSel->state) {
     case AGWS_STATE_CHAR_SELECT:
-        RgSelectRobotScreenPos(pSel->pRobot, 0.0f);
-        RgSelectRobotSetMode(pSel->pRobot, -1);
+        x1_RgSelectRobotScreenPos(pSel->pRobot, 0.0f);
+        x1_RgSelectRobotSetMode(pSel->pRobot, -1);
         pData = &pSelDat->base;
         _SaveCharSelectData(pSelDat, pData);
         _LoadWepSelectData(pSelDat, pData);
-        if (XrgPadIsRight() != 0) {
+        if (x1_XrgPadIsRight() != 0) {
             charID = _GetSelectCharID(pSelDat);
             if (charID != RG_ACTOR_CHAR_NOP) {
                 pSel->state = AGWS_STATE_SLIDE_TO_WEAPON;
                 _TransitToOffSelect(pSelDat);
-                XrgSoundSystemCursor();
+                x1_XrgSoundSystemCursor();
                 break;
             }
         }
-        if (XrgPadIsMaru() != 0) {
+        if (x1_XrgPadIsMaru() != 0) {
             if (_GetSelectCharID(pSelDat) == RG_ACTOR_CHAR_NOP) {
                 pSel->state = AGWS_STATE_CANCELLED;
-                XrgSoundSystemCancel();
+                x1_XrgSoundSystemCancel();
             } else {
                 pSel->state = AGWS_STATE_SLIDE_TO_WEAPON;
                 _TransitToOffSelect(pSelDat);
-                XrgSoundSystemOk();
+                x1_XrgSoundSystemOk();
             }
         }
         break;
     case AGWS_STATE_WEAPON_SELECT:
         pSelType = &pSelDat->selType;
-        cursor = _GetCursorSelType(pSelType);
+        x1_cursor = _GetCursorSelType(pSelType);
         type = _GetTypeSelType(pSelType);
-        RgSelectRobotSetMode(pSel->pRobot, type);
-        RgSelectRobotScreenPos(pSel->pRobot, 1.0f);
+        x1_RgSelectRobotSetMode(pSel->pRobot, type);
+        x1_RgSelectRobotScreenPos(pSel->pRobot, 1.0f);
         pData = &pSelDat->base;
         _SaveWepSelectData(pSelDat, pData);
-        if (XrgPadIsLR() != 0) {
-            if (cursor != SEL_TYPE_CURSOR_DETERM) {
+        if (x1_XrgPadIsLR() != 0) {
+            if (x1_cursor != SEL_TYPE_CURSOR_DETERM) {
                 _SetSpecModeSelType(pSelType, RG_EQUIP_TYPE_BACK);
-                XrgSoundSystemCursor();
+                x1_XrgSoundSystemCursor();
             }
-        } else if (XrgPadIsL12() != 0) {
-            if (cursor != SEL_TYPE_CURSOR_DETERM) {
+        } else if (x1_XrgPadIsL12() != 0) {
+            if (x1_cursor != SEL_TYPE_CURSOR_DETERM) {
                 _SetSpecModeSelType(pSelType, RG_EQUIP_TYPE_LEFT);
-                XrgSoundSystemCursor();
+                x1_XrgSoundSystemCursor();
             }
-        } else if (XrgPadIsR12() != 0) {
-            if (cursor != SEL_TYPE_CURSOR_DETERM) {
+        } else if (x1_XrgPadIsR12() != 0) {
+            if (x1_cursor != SEL_TYPE_CURSOR_DETERM) {
                 _SetSpecModeSelType(pSelType, RG_EQUIP_TYPE_RIGHT);
-                XrgSoundSystemCursor();
+                x1_XrgSoundSystemCursor();
             }
-        } else if (XrgPadIsLeft() != 0) {
-            if (cursor == RG_EQUIP_TYPE_LEFT) {
+        } else if (x1_XrgPadIsLeft() != 0) {
+            if (x1_cursor == RG_EQUIP_TYPE_LEFT) {
                 pSel->state = AGWS_STATE_SLIDE_TO_CHAR;
                 _TransitToOffSelect(pSelDat);
-                XrgSoundSystemCursor();
+                x1_XrgSoundSystemCursor();
             }
-        } else if (XrgPadIsMaru() != 0) {
-            switch (cursor) {
+        } else if (x1_XrgPadIsMaru() != 0) {
+            switch (x1_cursor) {
             case RG_EQUIP_TYPE_LEFT:
             case RG_EQUIP_TYPE_RIGHT:
             case RG_EQUIP_TYPE_BACK:
                 if (_DetachWeaponIfConfrictSelType(pSelType) == 0) {
                     _SetDetermModeSelType(pSelType);
-                    XrgSoundSystemOk();
+                    x1_XrgSoundSystemOk();
                 } else {
-                    XrgSoundSystemNG();
+                    x1_XrgSoundSystemNG();
                 }
                 break;
             case SEL_TYPE_CURSOR_DETERM:
                 pSel->state = AGWS_STATE_DONE;
-                XrgSoundSystemOk();
+                x1_XrgSoundSystemOk();
                 break;
             case SEL_TYPE_CURSOR_LAST:
                 pSel->state = AGWS_STATE_SLIDE_TO_CHAR;
                 _TransitToOffSelect(pSelDat);
-                XrgSoundSystemCancel();
+                x1_XrgSoundSystemCancel();
                 break;
             }
-        } else if (XrgPadIsBatu() != 0) {
-            if (cursor != SEL_TYPE_CURSOR_DETERM) {
+        } else if (x1_XrgPadIsBatu() != 0) {
+            if (x1_cursor != SEL_TYPE_CURSOR_DETERM) {
                 pSel->state = AGWS_STATE_SLIDE_TO_CHAR;
                 _TransitToOffSelect(pSelDat);
-                XrgSoundSystemCancel();
+                x1_XrgSoundSystemCancel();
             } else {
                 _ResumeSelTypeOldCursor(pSelType);
-                XrgSoundSystemCancel();
+                x1_XrgSoundSystemCancel();
             }
         }
         break;
@@ -2000,7 +2000,7 @@ static void _PassTime(RgSelectAGWS *pSel, float deltaTime) {
         } else {
             pSel->state = AGWS_STATE_START_CHAR;
         }
-        RgSelectRobotScreenPos(pSel->pRobot, (float)-pSel->ofsX * (1.0f / SEL_SLIDE_WIDTH));
+        x1_RgSelectRobotScreenPos(pSel->pRobot, (float)-pSel->ofsX * (1.0f / SEL_SLIDE_WIDTH));
         break;
     /* Slides the picture lists to the weapon side, then starts weapon selection. */
     case AGWS_STATE_SLIDE_TO_WEAPON:
@@ -2016,80 +2016,80 @@ static void _PassTime(RgSelectAGWS *pSel, float deltaTime) {
             }
         }
         _TransitToWeaponSelect(pSelDat);
-        RgSelectRobotScreenPos(pSel->pRobot, (float)-pSel->ofsX * (1.0f / SEL_SLIDE_WIDTH));
+        x1_RgSelectRobotScreenPos(pSel->pRobot, (float)-pSel->ofsX * (1.0f / SEL_SLIDE_WIDTH));
         break;
     case AGWS_STATE_START_CHAR:
         pSel->state = AGWS_STATE_CHAR_SELECT;
-        RgPicListSetDrawEnable(pSel->pAgwsSelTop, 1);
-        RgPicListSetDrawEnable(pSel->pWepSelTop, 0);
+        x1_RgPicListSetDrawEnable(pSel->pAgwsSelTop, 1);
+        x1_RgPicListSetDrawEnable(pSel->pWepSelTop, 0);
         _TransitToCharSelect(pSelDat);
         break;
     case AGWS_STATE_START_WEAPON:
         pSel->state = AGWS_STATE_WEAPON_SELECT;
-        RgPicListSetDrawEnable(pSel->pAgwsSelTop, 0);
-        RgPicListSetDrawEnable(pSel->pWepSelTop, 1);
+        x1_RgPicListSetDrawEnable(pSel->pAgwsSelTop, 0);
+        x1_RgPicListSetDrawEnable(pSel->pWepSelTop, 1);
         _SetSelectorWepListDisp(pSel->pWepListDisp, &pSelDat->selType);
         break;
     case AGWS_STATE_DONE:
     case AGWS_STATE_CANCELLED: break;
-    default: RgError(agwsSelectUnknownSelectModeFormat, agwsSelectSourcePath, 1987, pSel->state); break;
+    default: x1_RgError(x1_agwsSelectUnknownSelectModeFormat, x1_agwsSelectSourcePath, 1987, pSel->state); break;
     }
     /*
      * Applies this frame's pad input to the selectors, then sends the
      * selection to the robot.
      */
     _PassTimeSelectData(pSelDat, deltaTime);
-    RgSelectRobotPassTime(pSel->pRobot, deltaTime);
+    x1_RgSelectRobotPassTime(pSel->pRobot, deltaTime);
     aSelection.actorID = _GetSelectCharID(pSelDat);
     _GetSelectWeps(pSelDat, aSelection.weapons, aSelection.weaponActive);
-    RgSelectRobotSet(pSel->pRobot, &aSelection);
+    x1_RgSelectRobotSet(pSel->pRobot, &aSelection);
 }
 
-const char agwsSelectAssertFileNameNotNil[24] = "pszFileName != NIL";
+const char x1_agwsSelectAssertFileNameNotNil[24] = "pszFileName != NIL";
 
-const char agwsSelectDataDirectory[16] = "data\\nisimori\\";
+const char x1_agwsSelectDataDirectory[16] = "data\\nisimori\\";
 
-const char agwsSelectBxxFileName[16] = "select.bxx";
+const char x1_agwsSelectBxxFileName[16] = "select.bxx";
 
-const char agwsSelectCannotLoadBxxError[24] = "cannot load select.bxx";
+const char x1_agwsSelectCannotLoadBxxError[24] = "cannot load select.bxx";
 
-const char agwsSelectAgwsTopPicListFileName[16] = "agwsseltop.r2d";
+const char x1_agwsSelectAgwsTopPicListFileName[16] = "agwsseltop.r2d";
 
-const char agwsSelectAgwsPicListFileName[16] = "agwssel.r2d";
+const char x1_agwsSelectAgwsPicListFileName[16] = "agwssel.r2d";
 
-const char agwsSelectWepTopPicListFileName[16] = "wepseltop.r2d";
+const char x1_agwsSelectWepTopPicListFileName[16] = "wepseltop.r2d";
 
-const char agwsSelectWepPicListFileName[16] = "wepsel.r2d";
+const char x1_agwsSelectWepPicListFileName[16] = "wepsel.r2d";
 
-const char agwsSelectAssertCollectsNotNil[24] = "apCollects != NIL";
+const char x1_agwsSelectAssertCollectsNotNil[24] = "apCollects != NIL";
 
 /*
  * Draws the select screen: the robot, the character and weapon picture lists,
  * the weapon list and the overlays.
  */
-void _Disp(RgSelectAGWS *pSel) {
+void x1__Disp(RgSelectAGWS *pSel) {
     SelDat *pSelDat;
 
     if (pSel == 0) {
-        assert_prog(agwsSelectAssertSelNotNil, agwsSelectSourcePath, 0x7DA);
+        x1_assert_prog(x1_agwsSelectAssertSelNotNil, x1_agwsSelectSourcePath, 0x7DA);
     }
     pSelDat = pSel->pSelDat;
     _SinPassTime();
-    RgSelectRobotDisp(pSel->pRobot);
+    x1_RgSelectRobotDisp(pSel->pRobot);
     _DrawPlayerMode(pSel->paint, pSel->pBxx, _GetPlayerModeSelectData(pSelDat));
     _SetCharSelDisp(pSel->pAgwsSel, &pSelDat->selChar, _GetPlayerModeSelectData(pSelDat));
     _SetWepSelPicList(pSel->pWepSel, pSelDat);
     _DrawWepListDisp(pSel->pWepListDisp, pSel->paint, pSel->ofsX, pSel->ofsY);
-    RgPicSetAlpha(RgPicListGetPic(pSel->pAgwsSelTop, 0), 3);
-    RgPicSetAlpha(RgPicListGetPic(pSel->pWepSelTop, 0x19), 3);
-    RgPicListDraw(pSel->pAgwsSelTop, pSel->paint);
-    RgPicListDraw(pSel->pWepSelTop, pSel->paint);
-    RgPicListSetOffset(pSel->pAgwsSel, pSel->ofsX, pSel->ofsY);
-    RgPicListSetOffset(pSel->pWepSel, pSel->ofsX, pSel->ofsY);
-    RgPicListDraw(pSel->pAgwsSel, pSel->paint);
-    RgPicListDraw(pSel->pWepSel, pSel->paint);
+    x1_RgPicSetAlpha(x1_RgPicListGetPic(pSel->pAgwsSelTop, 0), 3);
+    x1_RgPicSetAlpha(x1_RgPicListGetPic(pSel->pWepSelTop, 0x19), 3);
+    x1_RgPicListDraw(pSel->pAgwsSelTop, pSel->paint);
+    x1_RgPicListDraw(pSel->pWepSelTop, pSel->paint);
+    x1_RgPicListSetOffset(pSel->pAgwsSel, pSel->ofsX, pSel->ofsY);
+    x1_RgPicListSetOffset(pSel->pWepSel, pSel->ofsX, pSel->ofsY);
+    x1_RgPicListDraw(pSel->pAgwsSel, pSel->paint);
+    x1_RgPicListDraw(pSel->pWepSel, pSel->paint);
     _DispWepSelOverlaps(pSel->paint, pSel->pBxx, pSelDat, pSel->ofsX, pSel->ofsY);
-    XrgPaint2DFlush(pSel->paint);
+    x1_XrgPaint2DFlush(pSel->paint);
 }
 
 /* Loads the picture list stored in the data file pszFileName, with the textures of pBxx. */
@@ -2098,17 +2098,17 @@ static struct RgPicList *_LoadPicList(const char *pszFileName, struct RgBxx *pBx
     struct RgPicList *pList;
 
     if (pBxx == 0) {
-        assert_prog(agwsSelectAssertBxxNotNil, agwsSelectSourcePath, 2052);
+        x1_assert_prog(x1_agwsSelectAssertBxxNotNil, x1_agwsSelectSourcePath, 2052);
     }
     if (pszFileName == 0) {
-        assert_prog(agwsSelectAssertFileNameNotNil, agwsSelectSourcePath, 2053);
+        x1_assert_prog(x1_agwsSelectAssertFileNameNotNil, x1_agwsSelectSourcePath, 2053);
     }
-    pFile = RgFileSysRead(InstanceOfRgFileSys(), pszFileName, agwsSelectDataDirectory);
+    pFile = x1_RgFileSysRead(x1_InstanceOfRgFileSys(), pszFileName, x1_agwsSelectDataDirectory);
     if (pFile == 0) {
-        assert_prog(agwsSelectAssertDataNotNil, agwsSelectSourcePath, 2056);
+        x1_assert_prog(x1_agwsSelectAssertDataNotNil, x1_agwsSelectSourcePath, 2056);
     }
-    pList = CreateRgPicListFromBinary(pBxx, pFile->data);
-    DisposeRgFileSysData_sub(pFile, agwsSelectSourcePath, 2058);
+    pList = x1_CreateRgPicListFromBinary(pBxx, pFile->data);
+    x1_DisposeRgFileSysData_sub(pFile, x1_agwsSelectSourcePath, 2058);
     return pList;
 }
 
@@ -2116,41 +2116,41 @@ static struct RgPicList *_LoadPicList(const char *pszFileName, struct RgBxx *pBx
  * Creates the select screen: its data, camera, BXX resource, picture lists,
  * weapon list, paint object and robot.
  */
-void _InitSelect(RgSelectAGWS *pSel) {
+void x1__InitSelect(RgSelectAGWS *pSel) {
     RgBxx *pBxx;
     RgDrawStudio *pStudio;
 
     if (pSel == 0) {
-        assert_prog(agwsSelectAssertSelNotNil, agwsSelectSourcePath, 0x810);
+        x1_assert_prog(x1_agwsSelectAssertSelNotNil, x1_agwsSelectSourcePath, 0x810);
     }
     pSel->state = AGWS_STATE_START_CHAR;
     pSel->pSelDat = _CreateSelectData();
-    pStudio = RgDrawGetStudio(InstanceOfRgDraw(), 0);
+    pStudio = x1_RgDrawGetStudio(x1_InstanceOfRgDraw(), 0);
     pSel->pStudio = pStudio;
-    _init_camera(RgDrawStudioGetView(pStudio));
-    _set_camera(RgDrawStudioGetView(pSel->pStudio));
-    pBxx = LoadRgBxx_sub(agwsSelectBxxFileName, agwsSelectSourcePath, 0x827);
+    _init_camera(x1_RgDrawStudioGetView(pStudio));
+    _set_camera(x1_RgDrawStudioGetView(pSel->pStudio));
+    pBxx = x1_LoadRgBxx_sub(x1_agwsSelectBxxFileName, x1_agwsSelectSourcePath, 0x827);
     pSel->pBxx = pBxx;
     if (pBxx == 0) {
-        RgError(agwsSelectCannotLoadBxxError, agwsSelectSourcePath, 0x829);
+        x1_RgError(x1_agwsSelectCannotLoadBxxError, x1_agwsSelectSourcePath, 0x829);
     }
-    pSel->pAgwsSelTop = _LoadPicList(agwsSelectAgwsTopPicListFileName, pSel->pBxx);
-    pSel->pAgwsSel = _LoadPicList(agwsSelectAgwsPicListFileName, pSel->pBxx);
-    pSel->pWepSelTop = _LoadPicList(agwsSelectWepTopPicListFileName, pSel->pBxx);
-    pSel->pWepSel = _LoadPicList(agwsSelectWepPicListFileName, pSel->pBxx);
-    RgPicListSetOffset(pSel->pAgwsSelTop, 0, 0);
-    RgPicListSetOffset(pSel->pAgwsSel, 0, 0);
-    RgPicListSetOffset(pSel->pWepSelTop, 0, 0);
-    RgPicListSetOffset(pSel->pWepSel, 0, 0);
-    RgPicListSetDrawEnable(pSel->pAgwsSelTop, 1);
-    RgPicListSetDrawEnable(pSel->pAgwsSel, 1);
-    RgPicListSetDrawEnable(pSel->pWepSelTop, 0);
-    RgPicListSetDrawEnable(pSel->pWepSel, 1);
+    pSel->pAgwsSelTop = _LoadPicList(x1_agwsSelectAgwsTopPicListFileName, pSel->pBxx);
+    pSel->pAgwsSel = _LoadPicList(x1_agwsSelectAgwsPicListFileName, pSel->pBxx);
+    pSel->pWepSelTop = _LoadPicList(x1_agwsSelectWepTopPicListFileName, pSel->pBxx);
+    pSel->pWepSel = _LoadPicList(x1_agwsSelectWepPicListFileName, pSel->pBxx);
+    x1_RgPicListSetOffset(pSel->pAgwsSelTop, 0, 0);
+    x1_RgPicListSetOffset(pSel->pAgwsSel, 0, 0);
+    x1_RgPicListSetOffset(pSel->pWepSelTop, 0, 0);
+    x1_RgPicListSetOffset(pSel->pWepSel, 0, 0);
+    x1_RgPicListSetDrawEnable(pSel->pAgwsSelTop, 1);
+    x1_RgPicListSetDrawEnable(pSel->pAgwsSel, 1);
+    x1_RgPicListSetDrawEnable(pSel->pWepSelTop, 0);
+    x1_RgPicListSetDrawEnable(pSel->pWepSel, 1);
     pSel->ofsY = 0;
     pSel->ofsX = 0;
     pSel->pWepListDisp = _CreateWepListDisp(pSel->pBxx);
-    pSel->paint = CreateXrgPaint2D_sub(agwsSelectSourcePath, 0x841);
-    pSel->pRobot = CreateRgSelectRobot(pSel->pStudio);
+    pSel->paint = x1_CreateXrgPaint2D_sub(x1_agwsSelectSourcePath, 0x841);
+    pSel->pRobot = x1_CreateRgSelectRobot(pSel->pStudio);
     _SinInit();
 }
 
@@ -2158,12 +2158,12 @@ void _InitSelect(RgSelectAGWS *pSel) {
  * Sets pData to the default record: character 0 selected, only character 0
  * available, no weapon names.
  */
-void InitRgSelectAGWSData(struct RgSelectAGWSData *pData) {
+void x1_InitRgSelectAGWSData(struct RgSelectAGWSData *pData) {
     unsigned int charID;
     unsigned int i;
 
     if (pData == 0) {
-        assert_prog(agwsSelectAssertDataNotNil, agwsSelectSourcePath, 2129);
+        x1_assert_prog(x1_agwsSelectAssertDataNotNil, x1_agwsSelectSourcePath, 2129);
     }
     pData->selectedCharacter = 0;
     pData->availableCharacters = 1;
@@ -2174,43 +2174,43 @@ void InitRgSelectAGWSData(struct RgSelectAGWSData *pData) {
     }
 }
 
-void RgSelectAGWSSetSelectData(RgSelectAGWS *pSel, struct RgSelectAGWSData *pData) {
+void x1_RgSelectAGWSSetSelectData(RgSelectAGWS *pSel, struct RgSelectAGWSData *pData) {
     if (pSel == 0) {
-        assert_prog(agwsSelectAssertSelNotNil, agwsSelectSourcePath, 2143);
+        x1_assert_prog(x1_agwsSelectAssertSelNotNil, x1_agwsSelectSourcePath, 2143);
     }
     if (pData == 0) {
-        assert_prog(agwsSelectAssertDataNotNil, agwsSelectSourcePath, 2144);
+        x1_assert_prog(x1_agwsSelectAssertDataNotNil, x1_agwsSelectSourcePath, 2144);
     }
     _SetBaseSelectData(pSel->pSelDat, pData);
 }
 
-void RgSelectAGWSGetSelectData(RgSelectAGWS *pSel, struct RgSelectAGWSData *pData) {
+void x1_RgSelectAGWSGetSelectData(RgSelectAGWS *pSel, struct RgSelectAGWSData *pData) {
     if (pSel == 0) {
-        assert_prog(agwsSelectAssertSelNotNil, agwsSelectSourcePath, 2152);
+        x1_assert_prog(x1_agwsSelectAssertSelNotNil, x1_agwsSelectSourcePath, 2152);
     }
     if (pData == 0) {
-        assert_prog(agwsSelectAssertDataNotNil, agwsSelectSourcePath, 2153);
+        x1_assert_prog(x1_agwsSelectAssertDataNotNil, x1_agwsSelectSourcePath, 2153);
     }
     _SaveToBaseData(pSel->pSelDat);
     _GetBaseSelectData(pSel->pSelDat, pData);
 }
 
 /* Stores the weapon of each equip type in apCollects and returns the selected character id. */
-int RgSelectAGWSGetCollectData(RgSelectAGWS *pSel, RgWeaponEssence **apCollects) {
+int x1_RgSelectAGWSGetCollectData(RgSelectAGWS *pSel, RgWeaponEssence **apCollects) {
     SelDat *pSelDat;
 
     if (pSel == 0) {
-        assert_prog(agwsSelectAssertSelNotNil, agwsSelectSourcePath, 2169);
+        x1_assert_prog(x1_agwsSelectAssertSelNotNil, x1_agwsSelectSourcePath, 2169);
     }
     if (apCollects == 0) {
-        assert_prog(agwsSelectAssertCollectsNotNil, agwsSelectSourcePath, 2170);
+        x1_assert_prog(x1_agwsSelectAssertCollectsNotNil, x1_agwsSelectSourcePath, 2170);
     }
     pSelDat = pSel->pSelDat;
     _GetWepSelection(pSelDat, apCollects);
     return _GetSelectCharID(pSelDat);
 }
 
-void RgSelectAGWSSetMode(RgSelectAGWS *pSel, int mode) {
+void x1_RgSelectAGWSSetMode(RgSelectAGWS *pSel, int mode) {
     _SetPlayerModeSelectData(pSel->pSelDat, mode);
 }
 
@@ -2218,11 +2218,11 @@ void RgSelectAGWSSetMode(RgSelectAGWS *pSel, int mode) {
  * Returns RG_SELECT_AGWS_END_DONE or RG_SELECT_AGWS_END_CANCELLED once the
  * screen has finished, else RG_SELECT_AGWS_END_NONE.
  */
-int RgSelectAGWSIsEnd(RgSelectAGWS *pSel) {
+int x1_RgSelectAGWSIsEnd(RgSelectAGWS *pSel) {
     int result;
 
     if (pSel == 0) {
-        assert_prog(agwsSelectAssertSelNotNil, agwsSelectSourcePath, 2194);
+        x1_assert_prog(x1_agwsSelectAssertSelNotNil, x1_agwsSelectSourcePath, 2194);
     }
     switch (pSel->state) {
     case AGWS_STATE_DONE: result = RG_SELECT_AGWS_END_DONE; break;
@@ -2232,48 +2232,48 @@ int RgSelectAGWSIsEnd(RgSelectAGWS *pSel) {
     return result;
 }
 
-int RgSelectAGWSGetCharacter(RgSelectAGWS *pSel) {
+int x1_RgSelectAGWSGetCharacter(RgSelectAGWS *pSel) {
     if (pSel == 0) {
-        assert_prog(agwsSelectAssertSelNotNil, agwsSelectSourcePath, 2213);
+        x1_assert_prog(x1_agwsSelectAssertSelNotNil, x1_agwsSelectSourcePath, 2213);
     }
     return _GetSelectCharID(pSel->pSelDat);
 }
 
-void RgSelectAGWSGetWeapon(RgSelectAGWS *pSel, RgWeaponEssence **apCollects) {
+void x1_RgSelectAGWSGetWeapon(RgSelectAGWS *pSel, RgWeaponEssence **apCollects) {
     if (pSel == 0) {
-        assert_prog(agwsSelectAssertSelNotNil, agwsSelectSourcePath, 2221);
+        x1_assert_prog(x1_agwsSelectAssertSelNotNil, x1_agwsSelectSourcePath, 2221);
     }
     _GetWepSelection(pSel->pSelDat, apCollects);
 }
 
-RgSelectAGWS *CreateRgSelectAGWS(void) {
+RgSelectAGWS *x1_CreateRgSelectAGWS(void) {
     RgSelectAGWS *pSel;
 
-    pSel = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgSelectAGWS), agwsSelectSourcePath, 2231);
-    _InitSelect(pSel);
+    pSel = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), sizeof(RgSelectAGWS), x1_agwsSelectSourcePath, 2231);
+    x1__InitSelect(pSel);
     return pSel;
 }
 
-void DisposeRgSelectAGWS(RgSelectAGWS *pSel) {
+void x1_DisposeRgSelectAGWS(RgSelectAGWS *pSel) {
     if (pSel == 0) {
-        assert_prog(agwsSelectAssertSelNotNil, agwsSelectSourcePath, 2239);
+        x1_assert_prog(x1_agwsSelectAssertSelNotNil, x1_agwsSelectSourcePath, 2239);
     }
-    _Destruct(pSel);
-    RgHeapFree(InstanceOfRgHeap(), pSel, agwsSelectSourcePath, 2241);
+    x1__Destruct(pSel);
+    x1_RgHeapFree(x1_InstanceOfRgHeap(), pSel, x1_agwsSelectSourcePath, 2241);
 }
 
-void RgSelectAGWSPassTime(RgSelectAGWS *pSel, float deltaTime) {
+void x1_RgSelectAGWSPassTime(RgSelectAGWS *pSel, float deltaTime) {
     if (pSel == 0) {
-        assert_prog(agwsSelectAssertSelNotNil, agwsSelectSourcePath, 2249);
+        x1_assert_prog(x1_agwsSelectAssertSelNotNil, x1_agwsSelectSourcePath, 2249);
     }
-    _PassTime(pSel, deltaTime);
+    x1__PassTime(pSel, deltaTime);
 }
 
-void RgSelectAGWSDisp(RgSelectAGWS *pSel) {
+void x1_RgSelectAGWSDisp(RgSelectAGWS *pSel) {
     if (pSel == 0) {
-        assert_prog(agwsSelectAssertSelNotNil, agwsSelectSourcePath, 2256);
+        x1_assert_prog(x1_agwsSelectAssertSelNotNil, x1_agwsSelectSourcePath, 2256);
     }
-    _Disp(pSel);
+    x1__Disp(pSel);
 }
 
 /*
@@ -2289,56 +2289,56 @@ static RgSelCharPicEntry s_ainPics_3[6] = {{.m_idx = {38, 45, 51, 60, 66, 72}}, 
                                            {.m_idx = {39, 47, 53, 62, 68, 74}}, {.m_idx = {41, 49, 55, 64, 70, 76}},
                                            {.m_idx = {40, 46, 52, 61, 67, 73}}, {.m_idx = {42, 48, 54, 63, 69, 75}}};
 
-const char agwsSelectAssertCharIdNotNop[32] = "eCharID != RG_ACTOR_CHAR_NOP";
+const char x1_agwsSelectAssertCharIdNotNop[32] = "eCharID != RG_ACTOR_CHAR_NOP";
 
-const char agwsSelectAssertNameNotNil[16] = "pszName != NIL";
+const char x1_agwsSelectAssertNameNotNil[16] = "pszName != NIL";
 
-const char agwsSelectAssertNameArrayNotNil[16] = "aszName != NIL";
+const char x1_agwsSelectAssertNameArrayNotNil[16] = "aszName != NIL";
 
-const char agwsSelectWepListTextureName[16] = "fnt02on.bmp";
+const char x1_agwsSelectWepListTextureName[16] = "fnt02on.bmp";
 
-const char agwsSelectAssertTextureNotNil[16] = "pTex != NIL";
+const char x1_agwsSelectAssertTextureNotNil[16] = "pTex != NIL";
 
-const char agwsSelectWepListFrameTextureName[16] = "frm08on.bmp";
+const char x1_agwsSelectWepListFrameTextureName[16] = "frm08on.bmp";
 
-const char agwsSelectUpArrowTextureName[24] = "icon_uparrow.bmp";
+const char x1_agwsSelectUpArrowTextureName[24] = "icon_uparrow.bmp";
 
-const char agwsSelectDownArrowTextureName[24] = "icon_downarrow.bmp";
+const char x1_agwsSelectDownArrowTextureName[24] = "icon_downarrow.bmp";
 
-const char agwsSelectCannotEquipForBattleText[24] = "Cannot equip for battle";
+const char x1_agwsSelectCannotEquipForBattleText[24] = "Cannot equip for battle";
 
-const char agwsSelectCannotEquipTogetherText[24] = "Cannot equip together";
+const char x1_agwsSelectCannotEquipTogetherText[24] = "Cannot equip together";
 
-const char agwsSelectDumpTitleFormat[48] = "---------------- %s %d ----------------------\n";
+const char x1_agwsSelectDumpTitleFormat[48] = "---------------- %s %d ----------------------\n";
 
-const char agwsSelectDumpCharacterFormat[32] = "char %d (selectable %x)\n";
+const char x1_agwsSelectDumpCharacterFormat[32] = "char %d (selectable %x)\n";
 
-const char agwsSelectDumpWeaponNameFormat[40] = "   **** char %d type %d : '%s' ***\n";
+const char x1_agwsSelectDumpWeaponNameFormat[40] = "   **** char %d type %d : '%s' ***\n";
 
-const char agwsSelectAssertResultNotNil[16] = "pResult != NIL";
+const char x1_agwsSelectAssertResultNotNil[16] = "pResult != NIL";
 
-const char agwsSelectPlayer1FrameTextureName[16] = "frm12_1p.bmp";
+const char x1_agwsSelectPlayer1FrameTextureName[16] = "frm12_1p.bmp";
 
-const char agwsSelectPlayer2FrameTextureName[16] = "frm12_2p.bmp";
+const char x1_agwsSelectPlayer2FrameTextureName[16] = "frm12_2p.bmp";
 
-const char agwsSelectAssertListNotNil[16] = "pList != NIL";
+const char x1_agwsSelectAssertListNotNil[16] = "pList != NIL";
 
-const char agwsSelectDetermLabelFullWidthL[8] = "\243\314";
+const char x1_agwsSelectDetermLabelFullWidthL[8] = "\243\314";
 
-const char agwsSelectDetermLabelFullWidthR[8] = "\243\322";
+const char x1_agwsSelectDetermLabelFullWidthR[8] = "\243\322";
 
-const char agwsSelectDetermLabelFullWidthLR[8] = "\243\314\243\322";
+const char x1_agwsSelectDetermLabelFullWidthLR[8] = "\243\314\243\322";
 
-const char agwsSelectDetermConfirmText[8] = "Confirm";
+const char x1_agwsSelectDetermConfirmText[8] = "Confirm";
 
-const char agwsSelectDetermCancelText[8] = "Cancel";
+const char x1_agwsSelectDetermCancelText[8] = "Cancel";
 
-const SelWepPicIdx agwsSelectWepPicIndexTable = {.m_idx = {0, 1, 2}};
+const SelWepPicIdx x1_agwsSelectWepPicIndexTable = {.m_idx = {0, 1, 2}};
 
-const SelWepColor agwsSelectConflictColor = {.halves = {137438953600LL, 545460846624LL}};
+const SelWepColor x1_agwsSelectConflictColor = {.halves = {137438953600LL, 545460846624LL}};
 
-const SelWepColor agwsSelectNormalColor = {.halves = {549755814016LL, 545460846720LL}};
+const SelWepColor x1_agwsSelectNormalColor = {.halves = {549755814016LL, 545460846720LL}};
 
-const char agwsSelectAssertPaintNotNil[16] = "pPaint != NIL";
+const char x1_agwsSelectAssertPaintNotNil[16] = "pPaint != NIL";
 
-const char agwsSelectUnknownSelectModeFormat[24] = "unknown select mode %d";
+const char x1_agwsSelectUnknownSelectModeFormat[24] = "unknown select mode %d";

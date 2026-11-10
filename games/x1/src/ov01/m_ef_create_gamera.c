@@ -9,7 +9,7 @@
 #include "main/m_ef_obj.h"
 #include "main/xgl_packet.h"
 
-extern void MMathCalcHermitePrm(HermiteVector *tangent_start, HermiteVector *tangent_end,
+extern void x1_MMathCalcHermitePrm(HermiteVector *tangent_start, HermiteVector *tangent_end,
                                 const HermiteVector *point_prev, const HermiteVector *point_start,
                                 const HermiteVector *point_end, const HermiteVector *point_next);
 
@@ -19,7 +19,7 @@ extern void MMathCalcHermitePrm(HermiteVector *tangent_start, HermiteVector *tan
 /* The GAMERA record, at +0x20 of the pooled effect object. */
 typedef struct GameraWork {
     unsigned char unmodeled_00[8];
-    Actor *actor;   /* +0x08, the matrix source makePath reads */
+    Actor *x1_actor;   /* +0x08, the matrix source makePath reads */
     u32 coordinate; /* +0x0c, its coordinate selector */
     unsigned char unmodeled_10[0x14];
     Actor *target_actor;   /* +0x24, the coordinate source of target */
@@ -57,7 +57,7 @@ typedef struct GameraEffect {
     GameraWork work; /* +0x20 */
 } GameraEffect;
 
-extern void MGsGPInit(MEfGsPacket *packet, void *address, int size);
+extern void x1_MGsGPInit(MEfGsPacket *packet, void *address, int size);
 static void makePath(GameraWork *state);
 static void makeHermiteParams(int segment, GameraWork *state);
 static void fnGAMERA_PR000(void *self, GameraWork *work);
@@ -70,15 +70,15 @@ static void fnGAMERA_PO000(void *self, GameraWork *work);
 
 /* Initializes a GAMERA effect object: records the origin and the target, clears the trail, builds the path and the GS
  * packet, and installs the callbacks. */
-int MEfCreate_GAMERA(MEfObjRecord *self) {
+int x1_MEfCreate_GAMERA(MEfObjRecord *self) {
     GameraEffect *effect = (GameraEffect *)self;
     GameraWork *state = &effect->work;
     Vector4 *trail = state->trail;
     Vector4 *origin = &state->origin;
 
     state->frame = 0;
-    MEfGetActorCoord(origin, state->actor, state->coordinate);
-    MEfGetActorCoord(&state->target, state->target_actor, state->target_coordinate);
+    x1_MEfGetActorCoord(origin, state->x1_actor, state->coordinate);
+    x1_MEfGetActorCoord(&state->target, state->target_actor, state->target_coordinate);
     memset(state->trail_active, 0, sizeof(state->trail_active));
     memset(state->trail_segment, 0, sizeof(state->trail_segment));
     memset(trail, 0, sizeof(state->trail));
@@ -87,16 +87,16 @@ int MEfCreate_GAMERA(MEfObjRecord *self) {
     state->path_frame = 0;
     makePath(state);
     makeHermiteParams(0, state);
-    MGsGPInit(&state->packet, 0, 0);
+    x1_MGsGPInit(&state->packet, 0, 0);
     effect->process = fnGAMERA_PR000;
     effect->draw_packet = fnGAMERA_DP000;
     effect->post_process = fnGAMERA_PO000;
     return 1;
 }
 
-extern float MMathMakeRandom(void);
-extern float MMathMakeRandom2PI(void);
-extern unsigned short xglSRand(void);
+extern float x1_MMathMakeRandom(void);
+extern float x1_MMathMakeRandom2PI(void);
+extern unsigned short x1_xglSRand(void);
 
 /* Per-point forward distance and radius of the path. */
 static const float disttbl_0_00A517D0[4];
@@ -123,16 +123,16 @@ static void makePath(GameraWork *state) {
     float sine;
     int i;
 
-    MEfGetActorMatrix(&matrix, state->actor, state->coordinate);
+    x1_MEfGetActorMatrix(&matrix, state->x1_actor, state->coordinate);
     do {
-        angle = MMathMakeRandom2PI();
+        angle = x1_MMathMakeRandom2PI();
     } while (!(angle < GAMERA_START_ANGLE_MIN || angle > GAMERA_START_ANGLE_MAX));
 
     step = GAMERA_ANGLE_STEP;
-    if ((xglSRand() & 1) == 0) {
+    if ((x1_xglSRand() & 1) == 0) {
         step = -GAMERA_ANGLE_STEP;
     }
-    scale = MMathMakeRandom() + GAMERA_RADIUS_SCALE_MIN;
+    scale = x1_MMathMakeRandom() + GAMERA_RADIUS_SCALE_MIN;
 
     for (i = 0; i < GAMERA_PATH_POINTS; i++) {
         __asm__ __volatile__("sqc2 $vf0, 0(%0)" : : "r"(&point) : "memory");
@@ -155,7 +155,7 @@ static void makePath(GameraWork *state) {
                              : "$8", "memory");
         point.y = sine * *(rtbl_1_00A517E0 + i) * scale;
         point.z = *(disttbl_0_00A517D0 + i);
-        MMathApplyMatrix((Vector4 *)&state->control_points[i], &matrix, &point);
+        x1_MMathApplyMatrix((Vector4 *)&state->control_points[i], &matrix, &point);
         state->path_angle[i] = angle;
         angle += step;
         step *= GAMERA_ANGLE_STEP_GROWTH;
@@ -180,7 +180,7 @@ static void makeHermiteParams(int segment, GameraWork *state) {
         point_next = point_end;
     }
 
-    MMathCalcHermitePrm(&state->tangent_start, &state->tangent_end, point_prev, &state->control_points[segment],
+    x1_MMathCalcHermitePrm(&state->tangent_start, &state->tangent_end, point_prev, &state->control_points[segment],
                         point_end, point_next);
 }
 
@@ -189,7 +189,7 @@ static void makeHermiteCoord(float *destination, GameraWork *state) {
     short segment = state->segment;
     short frame = state->path_frame;
 
-    MMathCalcHermite(destination, (float)frame * 0.125f, &state->tangent_start, &state->tangent_end,
+    x1_MMathCalcHermite(destination, (float)frame * 0.125f, &state->tangent_start, &state->tangent_end,
                      &state->control_points[segment], &state->control_points[segment + 1]);
 }
 
@@ -227,8 +227,8 @@ static void fnGAMERA_PR000(void *self, GameraWork *work) {
 #define GAMERA_TRAIL_WIDTH_Y -0.005f
 #define GAMERA_TRAIL_WIDTH_X 0.05f
 
-extern void MGsGPTerm(MEfGsPacket *packet);
-extern MEfObjCamParams mefCamParams;
+extern void x1_MGsGPTerm(MEfGsPacket *packet);
+extern MEfObjCamParams x1_mefCamParams;
 static const MEfGsQword coltbl_2_00A517F0[3];
 
 /* Writes the GIF tag that opens the packet's next primitive and returns
@@ -293,10 +293,10 @@ static void fnGAMERA_DP000(void *self, GameraWork *work) {
     float inner;
     float outer;
 
-    screen = mefCamParams.screen;
-    view = mefCamParams.matrix;
+    screen = x1_mefCamParams.screen;
+    view = x1_mefCamParams.matrix;
     packet = &state->packet;
-    MGsGPInit(packet, 0, 0);
+    x1_MGsGPInit(packet, 0, 0);
     /* Write the GS state for the strips: test, depth and additive alpha. */
     setting = packet->current;
     setting[0].gif.tag = MEF_GS_SETUP_TAG;
@@ -336,9 +336,9 @@ static void fnGAMERA_DP000(void *self, GameraWork *work) {
                     slots->inner[line] = inner;
                     slots->outer[line] = outer;
                 }
-                MEfCalcAngle(&angles, &state->trail[segment], &state->trail[segment + 1]);
+                x1_MEfCalcAngle(&angles, &state->trail[segment], &state->trail[segment + 1]);
                 angles.z = state->path_angle[state->trail_segment[segment]];
-                MMathRotateMatrixYXZ(&matrix, 0, &angles);
+                x1_MMathRotateMatrixYXZ(&matrix, 0, &angles);
                 /* Use the trail point as the translation of the strip matrix. */
                 __asm__ __volatile__("lqc2 $vf1,0(%1)\n\t"
                                      "vmove.w $vf1w,$vf0w\n\t"
@@ -346,15 +346,15 @@ static void fnGAMERA_DP000(void *self, GameraWork *work) {
                                      :
                                      : "r"(matrix), "r"(&state->trail[segment])
                                      : "memory");
-                MMathApplyMatrix(&angles, &matrix, &offset[0]);
-                if (MMathRotTransPersClip(&vertex[0].vector, screen, view, &angles)) {
+                x1_MMathApplyMatrix(&angles, &matrix, &offset[0]);
+                if (x1_MMathRotTransPersClip(&vertex[0].vector, screen, view, &angles)) {
                     clip = 2;
                 } else if (clip != 0) {
                     clip--;
                     vertex[0].xyz.adc = MEF_GS_XYZ_ADC;
                 }
-                MMathApplyMatrix(&angles, &matrix, outer_offset);
-                if (MMathRotTransPersClip(&vertex[1].vector, screen, view, &angles)) {
+                x1_MMathApplyMatrix(&angles, &matrix, outer_offset);
+                if (x1_MMathRotTransPersClip(&vertex[1].vector, screen, view, &angles)) {
                     clip = 2;
                 } else if (clip != 0) {
                     clip--;
@@ -372,12 +372,12 @@ static void fnGAMERA_DP000(void *self, GameraWork *work) {
             }
         }
     }
-    MGsGPTerm(tail);
+    x1_MGsGPTerm(tail);
 }
 
 /* MEfObjDestroy is defined by src/main/m_ef_obj.c; sefHitEffect
  * is defined by src/main/sef.c. */
-extern void sefHitEffect(void);
+extern void x1_sefHitEffect(void);
 
 /* work's layout is unresolved beyond +0x70: the per-frame lifetime counter
  * this function advances, firing sefHitEffect on frame 0x18 and expiring
@@ -390,10 +390,10 @@ static void fnGAMERA_PO000(void *self, GameraWork *work) {
 
     state->frame++;
     if (state->frame == GAMERA_HIT_FRAME) {
-        sefHitEffect();
+        x1_sefHitEffect();
     }
     if (state->frame >= GAMERA_LIFETIME) {
-        MEfObjDestroy(self);
+        x1_MEfObjDestroy(self);
     }
 }
 

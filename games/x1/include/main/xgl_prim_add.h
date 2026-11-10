@@ -3,6 +3,6 @@
 
 #include "shared.h"
 
-extern void xglPrimAddGifTagDirect(XglPacket *packet, const void *data, int count);
+extern void x1_xglPrimAddGifTagDirect(XglPacket *packet, const void *data, int count);
 
 #endif /* INCLUDE_MAIN_XGL_PRIM_ADD_H */

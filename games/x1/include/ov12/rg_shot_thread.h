@@ -42,13 +42,13 @@ typedef struct RgShotMotStartInfo {
 } RgShotMotStartInfo;
 
 /* Functions and data used by other translation units. */
-RgShotThread *CreateRgShotThread(void);
-void DisposeRgShotThread(RgShotThread *thread);
-int RgShotThreadGetStatus(RgShotThread *thread);
-void RgShotThreadInit(RgShotThread *thread, RgWeapon *weapon, int armType, struct XrgActor *parentActor);
-void RgShotThreadSleep(RgShotThread *thread);
-void RgShotThreadMotOff(RgShotThread *thread);
-void RgShotThreadStart(RgShotThread *thread, RgShotMotStartInfo *info);
-void RgShotThreadPassTime(RgShotThread *thread, float deltaTime);
+RgShotThread *x1_CreateRgShotThread(void);
+void x1_DisposeRgShotThread(RgShotThread *thread);
+int x1_RgShotThreadGetStatus(RgShotThread *thread);
+void x1_RgShotThreadInit(RgShotThread *thread, RgWeapon *weapon, int armType, struct XrgActor *parentActor);
+void x1_RgShotThreadSleep(RgShotThread *thread);
+void x1_RgShotThreadMotOff(RgShotThread *thread);
+void x1_RgShotThreadStart(RgShotThread *thread, RgShotMotStartInfo *info);
+void x1_RgShotThreadPassTime(RgShotThread *thread, float deltaTime);
 
 #endif /* INCLUDE_OV12_RG_SHOT_THREAD_H */

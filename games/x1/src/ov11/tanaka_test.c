@@ -6,9 +6,9 @@
 #include "main/xgl_studio.h"
 #include "ov11/mini_g.h"
 
-extern void xglStudioChange(int studio_index);
-extern void xglStudioGetCamera(StudioCamera **camera_out, int camera_index);
-extern void xglLightSetDefault(StudioLight *light);
+extern void x1_xglStudioChange(int studio_index);
+extern void x1_xglStudioGetCamera(StudioCamera **camera_out, int camera_index);
+extern void x1_xglLightSetDefault(StudioLight *light);
 
 /* Sets the main camera position and rotation, then the default light. */
 static void Init(void) {
@@ -16,8 +16,8 @@ static void Init(void) {
     StudioCamera *camera_to_initialize;
     StudioLight *light;
 
-    xglStudioChange(0);
-    xglStudioGetCamera(&camera, 0);
+    x1_xglStudioChange(0);
+    x1_xglStudioGetCamera(&camera, 0);
     camera_to_initialize = camera;
     camera_to_initialize->position.vector.y = 1.0f;
     camera_to_initialize->position.vector.z = 8.0f;
@@ -28,8 +28,8 @@ static void Init(void) {
     camera_to_initialize->rotation.vector.z = 0.0f;
     camera_to_initialize->position.vector.x = 0.0f;
 
-    xglStudioGetLight(&light);
-    xglLightSetDefault(light);
+    x1_xglStudioGetLight(&light);
+    x1_xglLightSetDefault(light);
 }
 
 typedef struct TanakaClearEnv {
@@ -41,28 +41,28 @@ typedef struct TanakaClearEnv {
     u8 unmodeled_30[0x30];
 } TanakaClearEnv;
 
-extern TanakaClearEnv ClearEnv;
-extern void xglRenderClearFrame(void);
-extern void xglRenderClearDepth(void);
+extern TanakaClearEnv x1_ClearEnv;
+extern void x1_xglRenderClearFrame(void);
+extern void x1_xglRenderClearDepth(void);
 extern int printf(const char *format, ...);
-const char casinoEntryDebugText[] = "Casino Entry\n";
-const char casinoExitDebugText[] = "Casino Exit\n";
+const char x1_casinoEntryDebugText[] = "Casino Entry\n";
+const char x1_casinoExitDebugText[] = "Casino Exit\n";
 
 /* Runs the casino test: clears the frame, runs the mini-game until it returns nonzero, then clears depth. */
-void TanakaTest(void) {
-    xglRenderClearFrame();
-    ClearEnv.color_a = 0x80;
-    ClearEnv.color_g = 0;
-    ClearEnv.color_b = 0;
-    ClearEnv.color_r = 0;
+void x1_TanakaTest(void) {
+    x1_xglRenderClearFrame();
+    x1_ClearEnv.color_a = 0x80;
+    x1_ClearEnv.color_g = 0;
+    x1_ClearEnv.color_b = 0;
+    x1_ClearEnv.color_r = 0;
     Init();
-    printf(casinoEntryDebugText);
-    MiniG_Init();
-    while (MiniG_Main() == 0) {
-        xglSleep();
+    printf(x1_casinoEntryDebugText);
+    x1_MiniG_Init();
+    while (x1_MiniG_Main() == 0) {
+        x1_xglSleep();
     }
-    xglSleep();
-    xglSleep();
-    printf(casinoExitDebugText);
-    xglRenderClearDepth();
+    x1_xglSleep();
+    x1_xglSleep();
+    printf(x1_casinoExitDebugText);
+    x1_xglRenderClearDepth();
 }

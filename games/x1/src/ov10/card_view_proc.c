@@ -97,14 +97,14 @@ enum {
 
 /* Declared here: the shared block of ov10/cgp.h has no xglMatrixRotY, and an implicit declaration changes CardOpenProc.
  */
-extern void xglMatrixRotY(Matrix4 destination, Matrix4 source, float angle);
+extern void x1_xglMatrixRotY(Matrix4 destination, Matrix4 source, float angle);
 
 /*
  * Draws the card list view: scrolls the list on up and down, shows the list
  * position as digit models, draws the selected card and the completion badge
  * once every card is counted. START sets *exiting to open the exit prompt.
  */
-void CardViewProc(CardGameWork *work, CardListWindow *list, s16 *exiting) {
+void x1_CardViewProc(CardGameWork *work, CardListWindow *list, s16 *exiting) {
     Matrix4 cardMatrix;
     float cardOffset[4];
     float digitOffset[4];
@@ -117,75 +117,75 @@ void CardViewProc(CardGameWork *work, CardListWindow *list, s16 *exiting) {
     int allCounted;
     unsigned int digitModel;
 
-    xglFontDebugPrintf(84, 0, "View Cards");
+    x1_xglFontDebugPrintf(84, 0, "View Cards");
     work->helpTopic = CARD_HELP_PAGE_VIEWING_CARDS;
 
     cardOffset[0] = -1.0f;
     cardOffset[1] = 0.6f;
     cardOffset[2] = 0.1f;
     cardOffset[3] = 1.0f;
-    xglMatrixUnit(cardMatrix);
-    xglMatrixTrans(cardMatrix, cardMatrix, cardOffset);
+    x1_xglMatrixUnit(cardMatrix);
+    x1_xglMatrixTrans(cardMatrix, cardMatrix, cardOffset);
 
     /* The exit prompt while *exiting is set, otherwise the list controls. */
     if (*exiting != 0) {
-        xglFontPrint(24, 312, CARD_TEXT_COLOR, ModeEndMess0);
-        xglFontPrint(224, 360, CARD_TEXT_COLOR, ModeEndMess1);
-        if (PadData[0].half_2a & PAD_CIRCLE) {
+        x1_xglFontPrint(24, 312, CARD_TEXT_COLOR, x1_ModeEndMess0);
+        x1_xglFontPrint(224, 360, CARD_TEXT_COLOR, x1_ModeEndMess1);
+        if (x1_PadData[0].half_2a & PAD_CIRCLE) {
             work->fadeOutTimer = CARD_FADE_TICKS;
             work->fadeOutStep = CARD_FADE_STEP;
             work->fase = CARD_FASE_TITLE;
-            xglSoundEffectNormalID(SE_DECIDE, 0);
+            x1_xglSoundEffectNormalID(SE_DECIDE, 0);
         }
-        if ((PadData[0].half_2a & PAD_CROSS) || (work->command.input[0].pressed & PAD_START)) {
+        if ((x1_PadData[0].half_2a & PAD_CROSS) || (work->command.input[0].pressed & PAD_START)) {
             *exiting = 0;
-            xglSoundEffectNormalID(SE_CANCEL, 0);
+            x1_xglSoundEffectNormalID(SE_CANCEL, 0);
         }
     } else {
-        if (PadData[0].directions & PAD_UP) {
+        if (x1_PadData[0].directions & PAD_UP) {
             list->mode = -1;
-        } else if (PadData[0].directions & PAD_DOWN) {
+        } else if (x1_PadData[0].directions & PAD_DOWN) {
             list->mode = 1;
         } else if (work->command.input[0].pressed & PAD_START) {
             *exiting = 1;
-            xglSoundEffectNormalID(SE_DECIDE, 0);
+            x1_xglSoundEffectNormalID(SE_DECIDE, 0);
         }
     }
 
     /* list->mode holds a pending scroll request: -1 back, 1 forward. */
     if (list->mode != 0) {
-        xglSoundEffectNormalID(SE_CURSOR, 0);
+        x1_xglSoundEffectNormalID(SE_CURSOR, 0);
         if (list->mode < 0) {
             if (list->top > 0) {
-                if (list->cursor < CARD_LIST_SCROLL_MARGIN) {
+                if (list->x1_cursor < CARD_LIST_SCROLL_MARGIN) {
                     list->top -= 1;
                 } else {
-                    list->cursor--;
-                    if (list->cursor < 0) {
-                        list->cursor = 0;
+                    list->x1_cursor--;
+                    if (list->x1_cursor < 0) {
+                        list->x1_cursor = 0;
                     }
                 }
-            } else if (list->cursor > 0) {
-                list->cursor--;
+            } else if (list->x1_cursor > 0) {
+                list->x1_cursor--;
             }
         } else {
             if (list->top + list->rows < list->count) {
-                if (list->cursor >= list->rows - CARD_LIST_SCROLL_MARGIN) {
+                if (list->x1_cursor >= list->rows - CARD_LIST_SCROLL_MARGIN) {
                     list->top += 1;
                 } else {
-                    list->cursor += 1;
+                    list->x1_cursor += 1;
                 }
-            } else if (list->cursor < list->rows - 1 && list->cursor < list->count - 1) {
-                list->cursor += 1;
+            } else if (list->x1_cursor < list->rows - 1 && list->x1_cursor < list->count - 1) {
+                list->x1_cursor += 1;
             }
         }
         list->mode = 0;
-        list->count = CardMakeDispList(list->entries, CARD_LIST_FILTER_ALL, work->definitions, work->cardCount);
+        list->count = x1_CardMakeDispList(list->entries, CARD_LIST_FILTER_ALL, work->definitions, work->cardCount);
     }
-    CardListDisp(list, work);
+    x1_CardListDisp(list, work);
 
     /* The position in the list, 1-based, drawn as up to three digit models. */
-    number = list->top + list->cursor + 1;
+    number = list->top + list->x1_cursor + 1;
     digit = number / 100;
 
     digitOffset[1] = 1.764f;
@@ -195,44 +195,44 @@ void CardViewProc(CardGameWork *work, CardListWindow *list, s16 *exiting) {
     digitScale[3] = 1.0f;
     digitScale[2] = 1.0f;
     digitScale[1] = 1.0f;
-    xglMatrixUnit(digitBase);
-    xglMatrixScale(digitBase, digitBase, digitScale);
+    x1_xglMatrixUnit(digitBase);
+    x1_xglMatrixScale(digitBase, digitBase, digitScale);
 
     if (digit != 0) {
         digitOffset[0] = 1.948f;
         digitModel = CARD_DIGIT_MODEL_BASE + (digit << CARD_DIGIT_MODEL_SHIFT);
-        xglMatrixTrans(digitMatrix, digitBase, digitOffset);
-        nmlModelSetPlace(&digitMatrix);
-        nmlModelSetTexture(CARD_DIGIT_TEXTURE);
-        nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-        nmlModelEntryCard(digitModel);
+        x1_xglMatrixTrans(digitMatrix, digitBase, digitOffset);
+        x1_nmlModelSetPlace(&digitMatrix);
+        x1_nmlModelSetTexture(CARD_DIGIT_TEXTURE);
+        x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
+        x1_nmlModelEntryCard(digitModel);
     }
     digit = number % 100 / 10;
     if (number / 100 != 0 || digit != 0) {
         digitOffset[0] = 2.095f;
         digitModel = CARD_DIGIT_MODEL_BASE + (digit << CARD_DIGIT_MODEL_SHIFT);
-        xglMatrixTrans(digitMatrix, digitBase, digitOffset);
-        nmlModelSetPlace(&digitMatrix);
-        nmlModelSetTexture(CARD_DIGIT_TEXTURE);
-        nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-        nmlModelEntryCard(digitModel);
+        x1_xglMatrixTrans(digitMatrix, digitBase, digitOffset);
+        x1_nmlModelSetPlace(&digitMatrix);
+        x1_nmlModelSetTexture(CARD_DIGIT_TEXTURE);
+        x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
+        x1_nmlModelEntryCard(digitModel);
     }
     digit = number % 100 % 10;
     allCounted = 1;
     digitOffset[0] = 2.255f;
     digitModel = CARD_DIGIT_MODEL_BASE + (digit << CARD_DIGIT_MODEL_SHIFT);
-    xglMatrixTrans(digitMatrix, digitBase, digitOffset);
-    nmlModelSetPlace(&digitMatrix);
-    nmlModelSetTexture(CARD_DIGIT_TEXTURE);
-    nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-    nmlModelEntryCard(digitModel);
+    x1_xglMatrixTrans(digitMatrix, digitBase, digitOffset);
+    x1_nmlModelSetPlace(&digitMatrix);
+    x1_nmlModelSetTexture(CARD_DIGIT_TEXTURE);
+    x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
+    x1_nmlModelEntryCard(digitModel);
 
-    CardDisp(&cardMatrix, list->entries[list->top + list->cursor].cardId,
-             work->ownedCount[list->entries[list->top + list->cursor].cardId] != 0, *exiting == 0);
+    x1_CardDisp(&cardMatrix, list->entries[list->top + list->x1_cursor].cardId,
+             work->ownedCount[list->entries[list->top + list->x1_cursor].cardId] != 0, *exiting == 0);
 
     /* The completion badge shows only when every card is counted. */
     for (i = 0; i < work->cardCount; i += 1) {
-        if (CardCntList(work, i) == 0) {
+        if (x1_CardCntList(work, i) == 0) {
             allCounted = 0;
             break;
         }
@@ -242,12 +242,12 @@ void CardViewProc(CardGameWork *work, CardListWindow *list, s16 *exiting) {
         cardOffset[1] = 1.6f;
         cardOffset[2] = 0.5f;
         cardOffset[3] = 1.0f;
-        xglMatrixUnit(cardMatrix);
-        xglMatrixTrans(cardMatrix, cardMatrix, cardOffset);
-        nmlModelSetPlace(&cardMatrix);
-        nmlModelSetTexture(CARD_COMPLETE_TEXTURE);
-        nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-        nmlModelEntryCard(CARD_COMPLETE_MODEL);
+        x1_xglMatrixUnit(cardMatrix);
+        x1_xglMatrixTrans(cardMatrix, cardMatrix, cardOffset);
+        x1_nmlModelSetPlace(&cardMatrix);
+        x1_nmlModelSetTexture(CARD_COMPLETE_TEXTURE);
+        x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
+        x1_nmlModelEntryCard(CARD_COMPLETE_MODEL);
     }
 }
 
@@ -255,7 +255,7 @@ void CardViewProc(CardGameWork *work, CardListWindow *list, s16 *exiting) {
  * Draws the cards of a pack opening screen fanned out along base, with the
  * selected card raised. showDetail adds the enlarged card for the selection.
  */
-void COPCardDispSub(int showDetail, CardGameWork *work, Matrix4 base, s16 *cardIds, u8 cardCount, int selected) {
+void x1_COPCardDispSub(int showDetail, CardGameWork *work, Matrix4 base, s16 *cardIds, u8 cardCount, int selected) {
     Matrix4 transformed;
     float position[4];
     float scale[4];
@@ -278,16 +278,16 @@ void COPCardDispSub(int showDetail, CardGameWork *work, Matrix4 base, s16 *cardI
             scale[0] = 0.4f;
             scale[3] = 1.0f;
             scale[2] = 1.0f;
-            xglMatrixTrans(transformed, base, position);
-            xglMatrixScale(transformed, transformed, scale);
+            x1_xglMatrixTrans(transformed, base, position);
+            x1_xglMatrixScale(transformed, transformed, scale);
             if (i == selected) {
-                CardDispCard(&transformed, cardIds[i], 1);
-                nmlModelSetLight(&CCColor, &asDir);
-                nmlModelSetPlace(&transformed);
-                nmlModelSetTexture(CARD_FAN_SELECTED_TEXTURE);
-                nmlModelEntryCard(CARD_FAN_SELECTED_MODEL);
+                x1_CardDispCard(&transformed, cardIds[i], 1);
+                x1_nmlModelSetLight(&x1_CCColor, &x1_asDir);
+                x1_nmlModelSetPlace(&transformed);
+                x1_nmlModelSetTexture(CARD_FAN_SELECTED_TEXTURE);
+                x1_nmlModelEntryCard(CARD_FAN_SELECTED_MODEL);
             } else {
-                CardDispCard(&transformed, cardIds[i], 1);
+                x1_CardDispCard(&transformed, cardIds[i], 1);
             }
         }
         if (showDetail != 0) {
@@ -300,9 +300,9 @@ void COPCardDispSub(int showDetail, CardGameWork *work, Matrix4 base, s16 *cardI
             scale[0] = 0.85f;
             scale[3] = 1.0f;
             scale[2] = 1.0f;
-            xglMatrixTrans(transformed, base, position);
-            xglMatrixScale(transformed, transformed, scale);
-            CardDisp(&transformed, cardIds[selected], 1, 1);
+            x1_xglMatrixTrans(transformed, base, position);
+            x1_xglMatrixScale(transformed, transformed, scale);
+            x1_CardDisp(&transformed, cardIds[selected], 1, 1);
         }
     }
     /* This statement order gives the original store sequence (+0x50, +0x54, +0x5C, +0x58);
@@ -311,11 +311,11 @@ void COPCardDispSub(int showDetail, CardGameWork *work, Matrix4 base, s16 *cardI
     scale[3] = 1.0f;
     scale[2] = 1.0f;
     scale[0] = 1.0f;
-    xglMatrixScale(transformed, base, scale);
-    nmlModelSetPlace(&transformed);
-    nmlModelSetTexture(CARD_FAN_BACKDROP_TEXTURE);
-    nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-    nmlModelEntryCard(CARD_FAN_BACKDROP_MODEL);
+    x1_xglMatrixScale(transformed, base, scale);
+    x1_nmlModelSetPlace(&transformed);
+    x1_nmlModelSetTexture(CARD_FAN_BACKDROP_TEXTURE);
+    x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
+    x1_nmlModelEntryCard(CARD_FAN_BACKDROP_MODEL);
 }
 
 /*
@@ -323,7 +323,7 @@ void COPCardDispSub(int showDetail, CardGameWork *work, Matrix4 base, s16 *cardI
  * none, it scans from slot 0 up to current_position - 2 (slot current_position - 1
  * is not examined); with no hit it returns current_position.
  */
-int COPSerachPackR(unsigned char *pack_occupied, int current_position) {
+int x1_COPSerachPackR(unsigned char *pack_occupied, int current_position) {
     int found_position = -1;
     int scan_position;
 
@@ -353,7 +353,7 @@ int COPSerachPackR(unsigned char *pack_occupied, int current_position) {
  * Returns the previous occupied pack slot before current_position, wrapping
  * around from the end, or current_position when none is found.
  */
-int COPSerachPackL(unsigned char *pack_occupied, int current_position) {
+int x1_COPSerachPackL(unsigned char *pack_occupied, int current_position) {
     int found_position = -1;
     int scan_position;
 
@@ -383,7 +383,7 @@ int COPSerachPackL(unsigned char *pack_occupied, int current_position) {
  * Pack opening screen. Now is the pack kind under the cursor, Max the number of packs left, serchcnt the number of
  * kinds still owned, CardList / CardCnt the cards drawn from the opened pack, SelFlg the number of extra copies sold.
  */
-void CardOpenProc(CardGameWork *work, s16 *exiting) {
+void x1_CardOpenProc(CardGameWork *work, s16 *exiting) {
     /* Function-local statics; the original symbol table names them CardExist.0 .. CursorTimer.9. */
     static u8 CardExist[CARD_PACK_COUNT];
     static s16 CardList[CARD_OPEN_LIST_MAX];
@@ -403,7 +403,7 @@ void CardOpenProc(CardGameWork *work, s16 *exiting) {
     int j;
     int packModel;
     u8 packDigits[4];
-    u8 digits[5];
+    u8 x1_digits[5];
     int rareLeft;
     int uncommonLeft;
     unsigned short pick;
@@ -412,7 +412,7 @@ void CardOpenProc(CardGameWork *work, s16 *exiting) {
     work->helpTopic = CARD_HELP_PAGE_OPENING_CARDS;
     cardOffset[0] = cardOffset[1] = cardOffset[2] = 0.0f;
     cardScale[0] = cardScale[1] = cardScale[2] = cardScale[3] = cardOffset[3] = 1.0f;
-    xglMatrixUnit(cardMatrix);
+    x1_xglMatrixUnit(cardMatrix);
 
     /* START toggles the exit prompt only in the pack selection and the last two steps (CARD_OPEN_STEP_SELECT,
      * _BROWSE_KEPT, _LEAVE, and any step past them); an if-chain on the same condition compiles to a different size. */
@@ -433,25 +433,25 @@ void CardOpenProc(CardGameWork *work, s16 *exiting) {
         if (work->command.input[0].pressed & PAD_START) {
             *exiting = (*exiting + 1) & 1;
             if (*exiting != 0) {
-                xglSoundEffectNormalID(SE_DECIDE, 0);
+                x1_xglSoundEffectNormalID(SE_DECIDE, 0);
             } else {
-                xglSoundEffectNormalID(SE_CANCEL, 0);
+                x1_xglSoundEffectNormalID(SE_CANCEL, 0);
             }
         }
     }
 
     if (*exiting != 0) {
-        xglFontPrint(24, 312, CARD_TEXT_COLOR, "\x19\x03\r\0Finished opening cards?\0");
-        xglFontPrint(224, 360, CARD_TEXT_COLOR, ModeEndMess1);
-        if (PadData[0].half_2a & PAD_CIRCLE) {
+        x1_xglFontPrint(24, 312, CARD_TEXT_COLOR, "\x19\x03\r\0Finished opening cards?\0");
+        x1_xglFontPrint(224, 360, CARD_TEXT_COLOR, x1_ModeEndMess1);
+        if (x1_PadData[0].half_2a & PAD_CIRCLE) {
             work->fadeOutTimer = CARD_FADE_TICKS;
             work->fadeOutStep = CARD_FADE_STEP;
             work->fase = CARD_FASE_TITLE;
             *exiting = 0;
-            xglSoundEffectNormalID(SE_DECIDE, 0);
-        } else if (PadData[0].half_2a & PAD_CROSS) {
+            x1_xglSoundEffectNormalID(SE_DECIDE, 0);
+        } else if (x1_PadData[0].half_2a & PAD_CROSS) {
             *exiting = 0;
-            xglSoundEffectNormalID(SE_CANCEL, 0);
+            x1_xglSoundEffectNormalID(SE_CANCEL, 0);
         }
         return;
     }
@@ -471,7 +471,7 @@ void CardOpenProc(CardGameWork *work, s16 *exiting) {
         serchcnt = 0;
         break;
     case CARD_OPEN_STEP_FADE_OUT:
-        CardFadeOut(work);
+        x1_CardFadeOut(work);
         if (work->fadeOutTimer == 0) {
             work->faseStep += 1;
         }
@@ -485,20 +485,20 @@ void CardOpenProc(CardGameWork *work, s16 *exiting) {
         work->models[CARD_MODEL_COUNT - 1].visible = 1;
         work->models[CARD_MODEL_COUNT - 2].visible = 1;
         work->faseStep += 1;
-        CardFread((void *)CARD_PACK1_MODEL, "deckmake\\pack1.lex");
-        CardFread((void *)CARD_PACK2_MODEL, "deckmake\\pack2.lex");
-        CardFread((void *)CARD_PACK3_MODEL, "deckmake\\pack3.lex");
-        CardFread((void *)CARD_PACK4_MODEL, "deckmake\\pack4.lex");
-        CardFread(CARD_CURSOR_L_MODEL, "deckmake\\cur_L.lex");
-        CardFread(CARD_CURSOR_R_MODEL, "deckmake\\cur_R.lex");
-        CardFread(CARD_PACK_TEXTURE, "deckmake\\pack.bin");
-        CardFread(CARD_CURSOR_TEXTURE, "deckmake\\cur_LR.bin");
+        x1_CardFread((void *)CARD_PACK1_MODEL, "deckmake\\pack1.lex");
+        x1_CardFread((void *)CARD_PACK2_MODEL, "deckmake\\pack2.lex");
+        x1_CardFread((void *)CARD_PACK3_MODEL, "deckmake\\pack3.lex");
+        x1_CardFread((void *)CARD_PACK4_MODEL, "deckmake\\pack4.lex");
+        x1_CardFread(CARD_CURSOR_L_MODEL, "deckmake\\cur_L.lex");
+        x1_CardFread(CARD_CURSOR_R_MODEL, "deckmake\\cur_R.lex");
+        x1_CardFread(CARD_PACK_TEXTURE, "deckmake\\pack.bin");
+        x1_CardFread(CARD_CURSOR_TEXTURE, "deckmake\\cur_LR.bin");
         for (i = 0; i < CARD_PACK_COUNT; i += 1) {
-            CardExist[i] = dataEvtBoxChk(i + CARD_PACK_EVENT_BASE);
+            CardExist[i] = x1_dataEvtBoxChk(i + CARD_PACK_EVENT_BASE);
         }
         break;
     case CARD_OPEN_STEP_FADE_IN:
-        CardFadeIn(work);
+        x1_CardFadeIn(work);
         if (work->fadeOutTimer == 0) {
             work->faseStep += 1;
         }
@@ -517,13 +517,13 @@ void CardOpenProc(CardGameWork *work, s16 *exiting) {
             }
         }
         if (Max == 0) {
-            xglFontPrint(24, 312, CARD_TEXT_COLOR, "\v\x19\x03\r\0You don't have any card packs to open.");
-            if (PadData[0].all & CARD_PAD_ANY_RESPONSE_WORD) {
+            x1_xglFontPrint(24, 312, CARD_TEXT_COLOR, "\v\x19\x03\r\0You don't have any card packs to open.");
+            if (x1_PadData[0].all & CARD_PAD_ANY_RESPONSE_WORD) {
                 work->fadeOutTimer = CARD_FADE_TICKS;
                 work->fadeOutStep = CARD_FADE_STEP;
                 work->fase = CARD_FASE_TITLE;
                 *exiting = 0;
-                xglSoundEffectNormalID(SE_DECIDE, 0);
+                x1_xglSoundEffectNormalID(SE_DECIDE, 0);
             }
         } else {
             work->faseStep += 1;
@@ -532,28 +532,28 @@ void CardOpenProc(CardGameWork *work, s16 *exiting) {
     case CARD_OPEN_STEP_SELECT:
         cardOffset[0] = cardOffset[1] = cardOffset[2] = 0.0f;
         cardScale[0] = cardScale[1] = cardScale[2] = cardScale[3] = cardOffset[3] = 1.0f;
-        xglMatrixUnit(cardMatrix);
-        xglFontPrint(10, 312, CARD_TEXT_COLOR, "\x19\x03\r\0Open");
-        xglFontPrint(58, 312, CARD_TEXT_COLOR, CardConvertNameLst[Now]);
-        xglFontPrint(162, 312, CARD_TEXT_COLOR, "\x19\x03\r\0?");
-        xglFontPrint(10, 384, CARD_TEXT_COLOR,
+        x1_xglMatrixUnit(cardMatrix);
+        x1_xglFontPrint(10, 312, CARD_TEXT_COLOR, "\x19\x03\r\0Open");
+        x1_xglFontPrint(58, 312, CARD_TEXT_COLOR, x1_CardConvertNameLst[Now]);
+        x1_xglFontPrint(162, 312, CARD_TEXT_COLOR, "\x19\x03\r\0?");
+        x1_xglFontPrint(10, 384, CARD_TEXT_COLOR,
                      "\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\x0C\x80@@"
                      "\xA1\xFB \v\x19\x03\r\0Okay");
-        xglFontPrint(10, 336, CARD_TEXT_COLOR, "\v\x19\x03\r\0Number of packs: ");
-        packDigits[0] = ZenkakuListA[(CardExist[Now] / 10) * ZENKAKU_GLYPH_SIZE];
-        packDigits[1] = ZenkakuListA[(CardExist[Now] / 10) * ZENKAKU_GLYPH_SIZE + 1];
-        packDigits[2] = ZenkakuListB[(CardExist[Now] % 10) * ZENKAKU_GLYPH_SIZE];
-        packDigits[3] = ZenkakuListB[(CardExist[Now] % 10) * ZENKAKU_GLYPH_SIZE + 1];
-        xglFontPrint(146, 336, CARD_TEXT_COLOR, packDigits);
-        xglFontPrint(130, 336, CARD_TEXT_COLOR, ""); /* The original prints an empty string here too. */
-        xglFontPrint(120, 288, CARD_TEXT_COLOR, "\v");
+        x1_xglFontPrint(10, 336, CARD_TEXT_COLOR, "\v\x19\x03\r\0Number of packs: ");
+        packDigits[0] = x1_ZenkakuListA[(CardExist[Now] / 10) * ZENKAKU_GLYPH_SIZE];
+        packDigits[1] = x1_ZenkakuListA[(CardExist[Now] / 10) * ZENKAKU_GLYPH_SIZE + 1];
+        packDigits[2] = x1_ZenkakuListB[(CardExist[Now] % 10) * ZENKAKU_GLYPH_SIZE];
+        packDigits[3] = x1_ZenkakuListB[(CardExist[Now] % 10) * ZENKAKU_GLYPH_SIZE + 1];
+        x1_xglFontPrint(146, 336, CARD_TEXT_COLOR, packDigits);
+        x1_xglFontPrint(130, 336, CARD_TEXT_COLOR, ""); /* The original prints an empty string here too. */
+        x1_xglFontPrint(120, 288, CARD_TEXT_COLOR, "\v");
         if (serchcnt != 1) {
             if (work->command.input[0].pressed & PAD_RIGHT) {
-                xglSoundEffectNormalID(SE_CURSOR, 0);
-                Now = COPSerachPackR(CardExist, Now);
+                x1_xglSoundEffectNormalID(SE_CURSOR, 0);
+                Now = x1_COPSerachPackR(CardExist, Now);
             } else if (work->command.input[0].pressed & PAD_LEFT) {
-                xglSoundEffectNormalID(SE_CURSOR, 0);
-                Now = COPSerachPackL(CardExist, Now);
+                x1_xglSoundEffectNormalID(SE_CURSOR, 0);
+                Now = x1_COPSerachPackL(CardExist, Now);
             }
             CursorTimer += 1;
             if (CursorTimer >= CARD_CURSOR_FRAMES) {
@@ -562,20 +562,20 @@ void CardOpenProc(CardGameWork *work, s16 *exiting) {
             cardOffset[1] = 0.6271f;
             cardOffset[2] = 0.6271f;
             cardOffset[0] = (((float)CursorTimer * CARD_CURSOR_TRAVEL) / CARD_CURSOR_LAST_FRAME) + CARD_CURSOR_REST_X;
-            xglMatrixTrans(placement, cardMatrix, cardOffset);
-            nmlModelSetPlace(&placement);
-            nmlModelSetTexture(CARD_CURSOR_TEXTURE);
-            nmlModelEntryCard(CARD_CURSOR_R_MODEL);
+            x1_xglMatrixTrans(placement, cardMatrix, cardOffset);
+            x1_nmlModelSetPlace(&placement);
+            x1_nmlModelSetTexture(CARD_CURSOR_TEXTURE);
+            x1_nmlModelEntryCard(CARD_CURSOR_R_MODEL);
             cardOffset[1] = 0.6271f;
             cardOffset[2] = 0.6271f;
             cardOffset[0] = -CARD_CURSOR_REST_X - (((float)CursorTimer * CARD_CURSOR_TRAVEL) / CARD_CURSOR_LAST_FRAME);
-            xglMatrixTrans(placement, cardMatrix, cardOffset);
-            nmlModelSetPlace(&placement);
-            nmlModelSetTexture(CARD_CURSOR_TEXTURE);
-            nmlModelEntryCard(CARD_CURSOR_L_MODEL);
+            x1_xglMatrixTrans(placement, cardMatrix, cardOffset);
+            x1_nmlModelSetPlace(&placement);
+            x1_nmlModelSetTexture(CARD_CURSOR_TEXTURE);
+            x1_nmlModelEntryCard(CARD_CURSOR_L_MODEL);
         }
         if (work->command.input[0].pressed & PAD_CIRCLE) {
-            xglSoundEffectNormalID(SE_DECIDE, 0);
+            x1_xglSoundEffectNormalID(SE_DECIDE, 0);
             work->faseStep += 1;
             work->fadeOutTimer = CARD_FADE_TICKS;
         }
@@ -583,45 +583,45 @@ void CardOpenProc(CardGameWork *work, s16 *exiting) {
         cardOffset[2] = 0.3881f;
         cardOffset[0] = 0.0f;
         rotval += CARD_PACK_SPIN_STEP;
-        xglMatrixTrans(placement, cardMatrix, cardOffset);
+        x1_xglMatrixTrans(placement, cardMatrix, cardOffset);
         switch (Now) {
         case CARD_PACK_ST1: packModel = CARD_PACK1_MODEL; break;
         case CARD_PACK_BS1: packModel = CARD_PACK2_MODEL; break;
         case CARD_PACK_BS2: packModel = CARD_PACK3_MODEL; break;
         default: packModel = CARD_PACK4_MODEL; break;
         }
-        xglMatrixRotY(placement, placement, rotval);
-        nmlModelSetPlace(&placement);
-        nmlModelSetTexture(CARD_PACK_TEXTURE);
-        nmlModelEntry(packModel);
+        x1_xglMatrixRotY(placement, placement, rotval);
+        x1_nmlModelSetPlace(&placement);
+        x1_nmlModelSetTexture(CARD_PACK_TEXTURE);
+        x1_nmlModelEntry(packModel);
         break;
     case CARD_OPEN_STEP_OPENING:
-        CardFadeOut(work);
+        x1_CardFadeOut(work);
         if (work->fadeOutTimer == 0) {
             work->faseStep += 1;
         }
-        xglFontPrint(10, 312, CARD_TEXT_COLOR, "\x19\x03\r\0Open ");
-        xglFontPrint(138, 312, CARD_TEXT_COLOR, CardConvertNameLst[Now]);
-        xglFontPrint(234, 312, CARD_TEXT_COLOR, "\x19\x03\r\0?");
-        xglFontPrint(10, 384, CARD_TEXT_COLOR,
+        x1_xglFontPrint(10, 312, CARD_TEXT_COLOR, "\x19\x03\r\0Open ");
+        x1_xglFontPrint(138, 312, CARD_TEXT_COLOR, x1_CardConvertNameLst[Now]);
+        x1_xglFontPrint(234, 312, CARD_TEXT_COLOR, "\x19\x03\r\0?");
+        x1_xglFontPrint(10, 384, CARD_TEXT_COLOR,
                      "\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\x0C\x80@@"
                      "\xA1\xFB \v\x19\x03\r\0Okay");
-        xglFontPrint(120, 288, CARD_TEXT_COLOR, "\v");
+        x1_xglFontPrint(120, 288, CARD_TEXT_COLOR, "\v");
         rotval += CARD_PACK_OPEN_SPIN_STEP;
         cardOffset[1] = 0.6271f;
         cardOffset[2] = 0.3881f;
         cardOffset[0] = 0.0f;
-        xglMatrixTrans(placement, cardMatrix, cardOffset);
+        x1_xglMatrixTrans(placement, cardMatrix, cardOffset);
         switch (Now) {
         case CARD_PACK_ST1: packModel = CARD_PACK1_MODEL; break;
         case CARD_PACK_BS1: packModel = CARD_PACK2_MODEL; break;
         case CARD_PACK_BS2: packModel = CARD_PACK3_MODEL; break;
         default: packModel = CARD_PACK4_MODEL; break;
         }
-        xglMatrixRotY(placement, placement, rotval);
-        nmlModelSetPlace(&placement);
-        nmlModelSetTexture(CARD_PACK_TEXTURE);
-        nmlModelEntryCard(packModel);
+        x1_xglMatrixRotY(placement, placement, rotval);
+        x1_nmlModelSetPlace(&placement);
+        x1_nmlModelSetTexture(CARD_PACK_TEXTURE);
+        x1_nmlModelEntryCard(packModel);
         break;
     case CARD_OPEN_STEP_DRAW:
         switch (Now) {
@@ -700,46 +700,46 @@ void CardOpenProc(CardGameWork *work, s16 *exiting) {
             rareLeft = CARD_PACK_RARE_DRAWS;
             uncommonLeft = CARD_PACK_UNCOMMON_DRAWS;
             while (rareLeft > 0) {
-                pick = xglSRand() & (BS1_RARE_COUNT - 1);
+                pick = x1_xglSRand() & (BS1_RARE_COUNT - 1);
                 duplicate = 0;
                 for (j = 0; j < CardCnt; j += 1) {
-                    if (BS1RariLst[pick] == CardList[j]) {
+                    if (x1_BS1RariLst[pick] == CardList[j]) {
                         duplicate = 1;
                         break;
                     }
                 }
                 if (duplicate == 0) {
-                    CardList[CardCnt] = BS1RariLst[pick];
+                    CardList[CardCnt] = x1_BS1RariLst[pick];
                     CardCnt += 1;
                     rareLeft -= 1;
                 }
             }
             while (uncommonLeft > 0) {
-                pick = xglSRand() % BS1_UNCOMMON_COUNT;
+                pick = x1_xglSRand() % BS1_UNCOMMON_COUNT;
                 duplicate = 0;
                 for (j = 0; j < CardCnt; j += 1) {
-                    if (BS1UncoLst[pick] == CardList[j]) {
+                    if (x1_BS1UncoLst[pick] == CardList[j]) {
                         duplicate = 1;
                         break;
                     }
                 }
                 if (duplicate == 0) {
-                    CardList[CardCnt] = BS1UncoLst[pick];
+                    CardList[CardCnt] = x1_BS1UncoLst[pick];
                     CardCnt += 1;
                     uncommonLeft -= 1;
                 }
             }
             while (CardCnt < CARD_PACK_DRAW_SIZE) {
-                pick = xglSRand() % BS1_COMMON_COUNT;
+                pick = x1_xglSRand() % BS1_COMMON_COUNT;
                 duplicate = 0;
                 for (j = 0; j < CardCnt; j += 1) {
-                    if (BS1ComoLst[pick] == CardList[j]) {
+                    if (x1_BS1ComoLst[pick] == CardList[j]) {
                         duplicate = 1;
                         break;
                     }
                 }
                 if (duplicate == 0) {
-                    CardList[CardCnt] = BS1ComoLst[pick];
+                    CardList[CardCnt] = x1_BS1ComoLst[pick];
                     CardCnt += 1;
                 }
             }
@@ -749,46 +749,46 @@ void CardOpenProc(CardGameWork *work, s16 *exiting) {
             rareLeft = CARD_PACK_RARE_DRAWS;
             uncommonLeft = CARD_PACK_UNCOMMON_DRAWS;
             while (rareLeft > 0) {
-                pick = xglSRand() % BS2_RARE_COUNT;
+                pick = x1_xglSRand() % BS2_RARE_COUNT;
                 duplicate = 0;
                 for (j = 0; j < CardCnt; j += 1) {
-                    if (BS2RariLst[pick] == CardList[j]) {
+                    if (x1_BS2RariLst[pick] == CardList[j]) {
                         duplicate = 1;
                         break;
                     }
                 }
                 if (duplicate == 0) {
-                    CardList[CardCnt] = BS2RariLst[pick];
+                    CardList[CardCnt] = x1_BS2RariLst[pick];
                     CardCnt += 1;
                     rareLeft -= 1;
                 }
             }
             while (uncommonLeft > 0) {
-                pick = xglSRand() % BS2_UNCOMMON_COUNT;
+                pick = x1_xglSRand() % BS2_UNCOMMON_COUNT;
                 duplicate = 0;
                 for (j = 0; j < CardCnt; j += 1) {
-                    if (BS2UncoLst[pick] == CardList[j]) {
+                    if (x1_BS2UncoLst[pick] == CardList[j]) {
                         duplicate = 1;
                         break;
                     }
                 }
                 if (duplicate == 0) {
-                    CardList[CardCnt] = BS2UncoLst[pick];
+                    CardList[CardCnt] = x1_BS2UncoLst[pick];
                     CardCnt += 1;
                     uncommonLeft -= 1;
                 }
             }
             while (CardCnt < CARD_PACK_DRAW_SIZE) {
-                pick = xglSRand() % BS2_COMMON_COUNT;
+                pick = x1_xglSRand() % BS2_COMMON_COUNT;
                 duplicate = 0;
                 for (j = 0; j < CardCnt; j += 1) {
-                    if (BS2ComoLst[pick] == CardList[j]) {
+                    if (x1_BS2ComoLst[pick] == CardList[j]) {
                         duplicate = 1;
                         break;
                     }
                 }
                 if (duplicate == 0) {
-                    CardList[CardCnt] = BS2ComoLst[pick];
+                    CardList[CardCnt] = x1_BS2ComoLst[pick];
                     CardCnt += 1;
                 }
             }
@@ -796,18 +796,18 @@ void CardOpenProc(CardGameWork *work, s16 *exiting) {
         default:
             /* CARD_PACK_ST1: one random rare, then the fixed starter cards. */
             CardCnt = 0;
-            pick = xglSRand() % ST1_RARE_COUNT;
-            CardList[CardCnt] = ST1RariLst[pick];
+            pick = x1_xglSRand() % ST1_RARE_COUNT;
+            CardList[CardCnt] = x1_ST1RariLst[pick];
             CardCnt += 1;
             for (i = 0; i < ST1_CARD_COUNT; i += 1) {
-                CardList[CardCnt++] = ST1CardLst[i];
+                CardList[CardCnt++] = x1_ST1CardLst[i];
             }
             break;
         }
         /* i is cleared here, before dataEvtBoxDec; starting the search from the loop
          * header instead changes the code size. */
         i = 0;
-        dataEvtBoxDec(Now + CARD_PACK_EVENT_BASE);
+        x1_dataEvtBoxDec(Now + CARD_PACK_EVENT_BASE);
         CardExist[Now]--;
         Now = -1;
         Max -= 1;
@@ -827,9 +827,9 @@ void CardOpenProc(CardGameWork *work, s16 *exiting) {
         cardOffset[1] = -0.2f;
         cardOffset[3] = 1.0f;
         NowNo = 0;
-        xglMatrixTrans(placement, cardMatrix, cardOffset);
-        COPCardDispSub(0, work, placement, CardList, CardCnt, 0);
-        CardFadeIn(work);
+        x1_xglMatrixTrans(placement, cardMatrix, cardOffset);
+        x1_COPCardDispSub(0, work, placement, CardList, CardCnt, 0);
+        x1_CardFadeIn(work);
         if (work->fadeOutTimer == 0) {
             work->faseStep += 1;
         }
@@ -837,36 +837,36 @@ void CardOpenProc(CardGameWork *work, s16 *exiting) {
     case CARD_OPEN_STEP_BROWSE:
         if (work->command.input[0].directions & PAD_RIGHT) {
             if (CardCnt - 1 > NowNo) {
-                xglSoundEffectNormalID(SE_CURSOR, 0);
+                x1_xglSoundEffectNormalID(SE_CURSOR, 0);
                 NowNo += 1;
             }
         }
         if ((work->command.input[0].directions & PAD_LEFT) && NowNo > 0) {
-            xglSoundEffectNormalID(SE_CURSOR, 0);
+            x1_xglSoundEffectNormalID(SE_CURSOR, 0);
             NowNo -= 1;
         }
         cardOffset[0] = cardOffset[2] = 0.0f;
         cardOffset[1] = -0.2f;
         cardOffset[3] = 1.0f;
-        xglMatrixTrans(placement, cardMatrix, cardOffset);
-        COPCardDispSub(1, work, placement, CardList, CardCnt, NowNo);
+        x1_xglMatrixTrans(placement, cardMatrix, cardOffset);
+        x1_COPCardDispSub(1, work, placement, CardList, CardCnt, NowNo);
         if (work->command.input[0].pressed & CARD_PAD_ANY_RESPONSE) {
             work->fadeOutTimer = CARD_FADE_TICKS;
             work->faseStep += 1;
-            xglSoundEffectNormalID(SE_CANCEL, 0);
+            x1_xglSoundEffectNormalID(SE_CANCEL, 0);
         }
         break;
     /* Adds the drawn cards to the collection; copies the collection cannot take are sold. */
     case CARD_OPEN_STEP_STORE:
-        CardFadeOut(work);
+        x1_CardFadeOut(work);
         if (work->fadeOutTimer == 0) {
             int added = 0;
             int k; /* a separate variable: reusing j changes the code */
             SelFlg = 0;
             for (i = 0; i < CardCnt; i += 1) {
                 /* A nonzero result means the collection cannot take another copy: it is sold instead. */
-                if (CardAddList(work, CardList[i]) != 0) {
-                    dataMoneyBoxInc(CARD_SELL_PRICE);
+                if (x1_CardAddList(work, CardList[i]) != 0) {
+                    x1_dataMoneyBoxInc(CARD_SELL_PRICE);
                     SelFlg += 1;
                     CardList[i] = -1;
                 } else {
@@ -904,11 +904,11 @@ void CardOpenProc(CardGameWork *work, s16 *exiting) {
         cardOffset[0] = cardOffset[2] = 0.0f;
         cardOffset[1] = -0.2f;
         cardOffset[3] = 1.0f;
-        xglMatrixTrans(placement, cardMatrix, cardOffset);
+        x1_xglMatrixTrans(placement, cardMatrix, cardOffset);
         if (CardCnt != 0) {
-            COPCardDispSub(0, work, placement, CardList, CardCnt, 0);
+            x1_COPCardDispSub(0, work, placement, CardList, CardCnt, 0);
         }
-        CardFadeIn(work);
+        x1_CardFadeIn(work);
         if (work->fadeOutTimer == 0) {
             work->faseStep += 1;
         }
@@ -916,46 +916,46 @@ void CardOpenProc(CardGameWork *work, s16 *exiting) {
     /* Reports the sold copies and their proceeds, then shows the kept cards. */
     case CARD_OPEN_STEP_SOLD:
         if (SelFlg != 0) {
-            xglFontPrint(24, 312, CARD_TEXT_COLOR, "\v\x19\x03\r\0You can only hold up to 3 identical cards.");
+            x1_xglFontPrint(24, 312, CARD_TEXT_COLOR, "\v\x19\x03\r\0You can only hold up to 3 identical cards.");
             /* SelFlg as two full-width digits, then the proceeds SelFlg * CARD_SELL_PRICE as up to three. */
-            digits[0] = ZenkakuListA[(SelFlg / 10) * ZENKAKU_GLYPH_SIZE];
-            digits[1] = ZenkakuListA[(SelFlg / 10) * ZENKAKU_GLYPH_SIZE + 1];
-            digits[2] = ZenkakuListB[(SelFlg % 10) * ZENKAKU_GLYPH_SIZE];
-            digits[3] = ZenkakuListB[(SelFlg % 10) * ZENKAKU_GLYPH_SIZE + 1];
-            digits[4] = 0;
-            xglFontPrint(24, 336, CARD_TEXT_COLOR, digits);
-            xglFontPrint(48, 336, CARD_TEXT_COLOR, "\v\x19\x03\r\0 cards sold at ");
-            digits[0] = ZenkakuListA[(SelFlg / (100 / CARD_SELL_PRICE)) * ZENKAKU_GLYPH_SIZE];
-            digits[1] = ZenkakuListA[(SelFlg / (100 / CARD_SELL_PRICE)) * ZENKAKU_GLYPH_SIZE + 1];
-            digits[2] = 0;
-            xglFontPrint(160, 336, CARD_TEXT_COLOR, digits);
+            x1_digits[0] = x1_ZenkakuListA[(SelFlg / 10) * ZENKAKU_GLYPH_SIZE];
+            x1_digits[1] = x1_ZenkakuListA[(SelFlg / 10) * ZENKAKU_GLYPH_SIZE + 1];
+            x1_digits[2] = x1_ZenkakuListB[(SelFlg % 10) * ZENKAKU_GLYPH_SIZE];
+            x1_digits[3] = x1_ZenkakuListB[(SelFlg % 10) * ZENKAKU_GLYPH_SIZE + 1];
+            x1_digits[4] = 0;
+            x1_xglFontPrint(24, 336, CARD_TEXT_COLOR, x1_digits);
+            x1_xglFontPrint(48, 336, CARD_TEXT_COLOR, "\v\x19\x03\r\0 cards sold at ");
+            x1_digits[0] = x1_ZenkakuListA[(SelFlg / (100 / CARD_SELL_PRICE)) * ZENKAKU_GLYPH_SIZE];
+            x1_digits[1] = x1_ZenkakuListA[(SelFlg / (100 / CARD_SELL_PRICE)) * ZENKAKU_GLYPH_SIZE + 1];
+            x1_digits[2] = 0;
+            x1_xglFontPrint(160, 336, CARD_TEXT_COLOR, x1_digits);
             if (SelFlg / (100 / CARD_SELL_PRICE) != 0) {
-                digits[0] = ZenkakuListB[((SelFlg * CARD_SELL_PRICE) % 100 / 10) * ZENKAKU_GLYPH_SIZE];
-                digits[1] = ZenkakuListB[((SelFlg * CARD_SELL_PRICE) % 100 / 10) * ZENKAKU_GLYPH_SIZE + 1];
-                digits[2] = 0;
-                xglFontPrint(168, 336, CARD_TEXT_COLOR, digits);
+                x1_digits[0] = x1_ZenkakuListB[((SelFlg * CARD_SELL_PRICE) % 100 / 10) * ZENKAKU_GLYPH_SIZE];
+                x1_digits[1] = x1_ZenkakuListB[((SelFlg * CARD_SELL_PRICE) % 100 / 10) * ZENKAKU_GLYPH_SIZE + 1];
+                x1_digits[2] = 0;
+                x1_xglFontPrint(168, 336, CARD_TEXT_COLOR, x1_digits);
             } else {
-                digits[0] = ZenkakuListA[((SelFlg * CARD_SELL_PRICE) % 100 / 10) * ZENKAKU_GLYPH_SIZE];
-                digits[1] = ZenkakuListA[((SelFlg * CARD_SELL_PRICE) % 100 / 10) * ZENKAKU_GLYPH_SIZE + 1];
-                digits[2] = 0;
-                xglFontPrint(168, 336, CARD_TEXT_COLOR, digits);
+                x1_digits[0] = x1_ZenkakuListA[((SelFlg * CARD_SELL_PRICE) % 100 / 10) * ZENKAKU_GLYPH_SIZE];
+                x1_digits[1] = x1_ZenkakuListA[((SelFlg * CARD_SELL_PRICE) % 100 / 10) * ZENKAKU_GLYPH_SIZE + 1];
+                x1_digits[2] = 0;
+                x1_xglFontPrint(168, 336, CARD_TEXT_COLOR, x1_digits);
             }
             /* The two arms below are identical in the original: the units digit is printed
              * from ZenkakuListB whether or not the tens digit is zero. */
             if ((SelFlg * CARD_SELL_PRICE) % 100 / 10 != 0) {
-                digits[0] = ZenkakuListB[((SelFlg * CARD_SELL_PRICE) % 100 % 10) * ZENKAKU_GLYPH_SIZE];
-                digits[1] = ZenkakuListB[((SelFlg * CARD_SELL_PRICE) % 100 % 10) * ZENKAKU_GLYPH_SIZE + 1];
-                digits[2] = 0;
-                xglFontPrint(176, 336, CARD_TEXT_COLOR, digits);
+                x1_digits[0] = x1_ZenkakuListB[((SelFlg * CARD_SELL_PRICE) % 100 % 10) * ZENKAKU_GLYPH_SIZE];
+                x1_digits[1] = x1_ZenkakuListB[((SelFlg * CARD_SELL_PRICE) % 100 % 10) * ZENKAKU_GLYPH_SIZE + 1];
+                x1_digits[2] = 0;
+                x1_xglFontPrint(176, 336, CARD_TEXT_COLOR, x1_digits);
             } else {
-                digits[0] = ZenkakuListB[((SelFlg * CARD_SELL_PRICE) % 100 % 10) * ZENKAKU_GLYPH_SIZE];
-                digits[1] = ZenkakuListB[((SelFlg * CARD_SELL_PRICE) % 100 % 10) * ZENKAKU_GLYPH_SIZE + 1];
-                digits[2] = 0;
-                xglFontPrint(176, 336, CARD_TEXT_COLOR, digits);
+                x1_digits[0] = x1_ZenkakuListB[((SelFlg * CARD_SELL_PRICE) % 100 % 10) * ZENKAKU_GLYPH_SIZE];
+                x1_digits[1] = x1_ZenkakuListB[((SelFlg * CARD_SELL_PRICE) % 100 % 10) * ZENKAKU_GLYPH_SIZE + 1];
+                x1_digits[2] = 0;
+                x1_xglFontPrint(176, 336, CARD_TEXT_COLOR, x1_digits);
             }
-            xglFontPrint(192, 336, CARD_TEXT_COLOR, "\x19\x03G.");
+            x1_xglFontPrint(192, 336, CARD_TEXT_COLOR, "\x19\x03G.");
             if (work->command.input[0].all & CARD_PAD_ANY_RESPONSE_WORD) {
-                xglSoundEffectNormalID(SE_DECIDE, 0);
+                x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                 if (CardCnt != 0) {
                     work->faseStep += 1;
                 } else {
@@ -971,34 +971,34 @@ void CardOpenProc(CardGameWork *work, s16 *exiting) {
             cardOffset[0] = cardOffset[2] = 0.0f;
             cardOffset[1] = -0.2f;
             cardOffset[3] = 1.0f;
-            xglMatrixTrans(placement, cardMatrix, cardOffset);
-            COPCardDispSub(0, work, placement, CardList, CardCnt, 0);
+            x1_xglMatrixTrans(placement, cardMatrix, cardOffset);
+            x1_COPCardDispSub(0, work, placement, CardList, CardCnt, 0);
         }
         break;
     case CARD_OPEN_STEP_BROWSE_KEPT:
         if (work->command.input[0].directions & PAD_RIGHT) {
             if (CardCnt - 1 > NowNo) {
-                xglSoundEffectNormalID(SE_CURSOR, 0);
+                x1_xglSoundEffectNormalID(SE_CURSOR, 0);
                 NowNo += 1;
             }
         }
         if ((work->command.input[0].directions & PAD_LEFT) && NowNo > 0) {
-            xglSoundEffectNormalID(SE_CURSOR, 0);
+            x1_xglSoundEffectNormalID(SE_CURSOR, 0);
             NowNo -= 1;
         }
         cardOffset[0] = cardOffset[2] = 0.0f;
         cardOffset[1] = -0.2f;
         cardOffset[3] = 1.0f;
-        xglMatrixTrans(placement, cardMatrix, cardOffset);
-        COPCardDispSub(1, work, placement, CardList, CardCnt, NowNo);
+        x1_xglMatrixTrans(placement, cardMatrix, cardOffset);
+        x1_COPCardDispSub(1, work, placement, CardList, CardCnt, NowNo);
         if (work->command.input[0].all & CARD_PAD_ANY_RESPONSE_WORD) {
             work->fadeOutTimer = CARD_FADE_TICKS;
             work->faseStep += 1;
-            xglSoundEffectNormalID(SE_CANCEL, 0);
+            x1_xglSoundEffectNormalID(SE_CANCEL, 0);
         }
         break;
     case CARD_OPEN_STEP_LEAVE:
-        CardFadeOut(work);
+        x1_CardFadeOut(work);
         if (work->fadeOutTimer == 0) {
             work->faseStep = CARD_OPEN_STEP_FADE_IN;
             work->fadeOutTimer = CARD_FADE_TICKS;
@@ -1011,18 +1011,18 @@ void CardOpenProc(CardGameWork *work, s16 *exiting) {
  * CursorTimer before TitleMaxList, and cc1 emits file-scope data after the statics of the
  * functions above it. Defined above the functions, it is placed first and the data layout no longer
  * matches the original. */
-unsigned char TitleMaxList[7] = {6, 9, 14, 9, 3, 5, 6};
+unsigned char x1_TitleMaxList[7] = {6, 9, 14, 9, 3, 5, 6};
 
-s8 SkipStartList[7] = {0, 6, 15, 29, 38, 41, 46};
+s8 x1_SkipStartList[7] = {0, 6, 15, 29, 38, 41, 46};
 
-s8 PageStatusLst[177] = {
+s8 x1_PageStatusLst[177] = {
     0, 0, 0, 0, 1,  0, 0, 2,  0, 0, 3,  0, 0, 4,  0, 0, 5,  0, 1, 0,  0, 1, 1,  0, 1, 2, 0, 1, 3, 0, 1, 4, 0, 1, 5, 0,
     1, 6, 0, 1, 7,  0, 1, 8,  0, 2, 0,  0, 2, 1,  0, 2, 2,  0, 2, 3,  0, 2, 4,  0, 2, 5, 0, 2, 6, 0, 2, 7, 0, 2, 8, 0,
     2, 9, 0, 2, 10, 0, 2, 11, 0, 2, 12, 0, 2, 13, 0, 2, 14, 0, 3, 0,  0, 3, 1,  0, 3, 2, 0, 3, 3, 0, 3, 4, 0, 3, 5, 0,
     3, 6, 0, 3, 7,  0, 3, 8,  0, 3, 9,  0, 3, 10, 0, 3, 11, 0, 3, 12, 0, 3, 13, 0, 4, 0, 0, 4, 1, 0, 4, 2, 0, 4, 3, 0,
     5, 0, 0, 5, 1,  0, 5, 2,  0, 5, 3,  0, 5, 4,  0, 6, 0,  0, 6, 1,  0, 6, 2,  0, 6, 3, 0, 6, 4, 0, 6, 5, 0};
 
-u8 SkipPageLst[98] = {0,  1, 2, 3,  4,  5,  0,  0,  0,  0,  0,  0,  0,  0,  6,  7,  8,  9,  10, 11, 12, 13, 14, 0,  0,
+u8 x1_SkipPageLst[98] = {0,  1, 2, 3,  4,  5,  0,  0,  0,  0,  0,  0,  0,  0,  6,  7,  8,  9,  10, 11, 12, 13, 14, 0,  0,
                       0,  0, 0, 15, 16, 17, 18, 19, 20, 21, 22, 23, 25, 26, 27, 28, 29, 30, 31, 33, 34, 35, 38, 40, 41,
                       43, 0, 0, 0,  0,  0,  44, 45, 47, 0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  48, 49, 50, 51, 52,
                       0,  0, 0, 0,  0,  0,  0,  0,  0,  53, 54, 55, 56, 57, 58, 0,  0,  0,  0,  0,  0,  0,  0};

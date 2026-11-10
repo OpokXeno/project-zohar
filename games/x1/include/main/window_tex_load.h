@@ -32,12 +32,12 @@
  * tyaUmlDispLoad, UmnMailDataGet) address the save record directly rather
  * than this alias, so they witness neighbours of the window, not members.
  */
-typedef struct UmnDataBase {
+typedef struct x1_UmnDataBase {
     unsigned char _unmodeled_00[0x88];   /* +0x00..+0x87 */
     unsigned char monster_discovered[4]; /* +0x88: one bit per monster id */
     unsigned char _unmodeled_8c[0x0c];   /* +0x8c..+0x97 */
     unsigned char monster_analysed[4];   /* +0x98: one bit per monster id */
-} UmnDataBase;
+} x1_UmnDataBase;
 
 /* Top-level screens: MenuWork.menu_state[1] and the argument of ChangeTopLevel
  * (the TopMenu command table maps its rows onto these). */
@@ -56,23 +56,23 @@ enum {
     MENU_LEVEL_QUIT = 0xFF        /* MainMenu's loop ends */
 };
 
-void *MenuWorkEndGet(void);
-void UmnMailBoxSet(int box_id);
-unsigned char *UmnMailDataGet(int box_id);
-void MoveSlide(short *current, short *target, float rate);
-int MenuLoadSync(void);
-void MenuLoadInit(void);
-void MenuLoadCancel(void);
-extern unsigned char *MenuBgTaskInit(unsigned char *, int);
-extern void MenuBgTaskBreak(void);
-void MenuWorkEndCheck(void);
-void ChangeTopLevel(int top_level);
-void MenuKeepSelectReset(void);
-int MenuSelectMove(int selection, int count, int wrap);
-void MenuFontLoad(int original_font, int asynchronous);
-void MenuCfTaikiPush(void);
-void MenuCfTaikiPop(void);
-void MenuBgTaskMain(void);
+void *x1_MenuWorkEndGet(void);
+void x1_UmnMailBoxSet(int box_id);
+unsigned char *x1_UmnMailDataGet(int box_id);
+void x1_MoveSlide(short *current, short *target, float rate);
+int x1_MenuLoadSync(void);
+void x1_MenuLoadInit(void);
+void x1_MenuLoadCancel(void);
+extern unsigned char *x1_MenuBgTaskInit(unsigned char *, int);
+extern void x1_MenuBgTaskBreak(void);
+void x1_MenuWorkEndCheck(void);
+void x1_ChangeTopLevel(int top_level);
+void x1_MenuKeepSelectReset(void);
+int x1_MenuSelectMove(int selection, int count, int wrap);
+void x1_MenuFontLoad(int original_font, int asynchronous);
+void x1_MenuCfTaikiPush(void);
+void x1_MenuCfTaikiPop(void);
+void x1_MenuBgTaskMain(void);
 
 /*
  * MenuWork, the menu state block window_tex_load.c defines and menu_tec.c

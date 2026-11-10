@@ -23,7 +23,7 @@
 
 /* Applies the body contact of two robots in both directions: flag 0x400 hits with the body damage, flag 0x100 only
  * pushes. */
-void RgHandlerRobotVsRobot(RgGeom *robotGeom, RgBgCollision *collision) {
+void x1_RgHandlerRobotVsRobot(RgGeom *robotGeom, RgBgCollision *collision) {
     RgStatus *robotAStatus;
     RgStatus *robotBStatus;
     unsigned int flagsA;
@@ -34,27 +34,27 @@ void RgHandlerRobotVsRobot(RgGeom *robotGeom, RgBgCollision *collision) {
     float robotBPower;
     RgVector negatedDirection;
 
-    robotAStatus = RgGeomGetParent(robotGeom);
-    robotBStatus = RgGeomGetParent(collision->geom);
-    flagsA = RgRobotGetStatusFlags(robotAStatus);
-    flagsB = RgRobotGetStatusFlags(robotBStatus);
-    specA = RgRobotGetSpec(robotAStatus);
-    specB = RgRobotGetSpec(robotBStatus);
+    robotAStatus = x1_RgGeomGetParent(robotGeom);
+    robotBStatus = x1_RgGeomGetParent(collision->geom);
+    flagsA = x1_RgRobotGetStatusFlags(robotAStatus);
+    flagsB = x1_RgRobotGetStatusFlags(robotBStatus);
+    specA = x1_RgRobotGetSpec(robotAStatus);
+    specB = x1_RgRobotGetSpec(robotBStatus);
     robotAPower = specA->bodyAttackDamage;
     robotBPower = specB->bodyAttackDamage;
     if (flagsB & 0x400) {
-        RgRobotHitByBody(robotAStatus, collision->hitDirection, collision->direction, robotBPower,
+        x1_RgRobotHitByBody(robotAStatus, collision->hitDirection, collision->direction, robotBPower,
                          RG_HANDLER_BODY_HIT_FORCE);
     } else if (flagsB & 0x100) {
-        RgRobotHitByBody(robotAStatus, collision->hitDirection, collision->direction, 0.0f, RG_HANDLER_PUSH_FORCE);
+        x1_RgRobotHitByBody(robotAStatus, collision->hitDirection, collision->direction, 0.0f, RG_HANDLER_PUSH_FORCE);
     }
-    XrgNegateVector(negatedDirection, collision->direction);
+    x1_XrgNegateVector(negatedDirection, collision->direction);
     if (flagsA & 0x400) {
-        RgRobotHitByBody(robotBStatus, collision->hitDirection, negatedDirection, robotAPower,
+        x1_RgRobotHitByBody(robotBStatus, collision->hitDirection, negatedDirection, robotAPower,
                          RG_HANDLER_BODY_HIT_FORCE);
     }
     if (flagsA & 0x100) {
-        RgRobotHitByBody(robotBStatus, collision->hitDirection, negatedDirection, 0.0f, RG_HANDLER_PUSH_FORCE);
+        x1_RgRobotHitByBody(robotBStatus, collision->hitDirection, negatedDirection, 0.0f, RG_HANDLER_PUSH_FORCE);
     }
 }
 
@@ -63,64 +63,64 @@ void RgHandlerRobotVsRobot(RgGeom *robotGeom, RgBgCollision *collision) {
  * the record's own address) as the position; the weapon handlers pass that
  * same address where the callee declares an int damage.
  */
-void RgHandlerShotVsRobot(RgGeom *shotGeom, RgBgCollision *collision) {
+void x1_RgHandlerShotVsRobot(RgGeom *shotGeom, RgBgCollision *collision) {
     void *shot;
 
-    shot = RgGeomGetParent(shotGeom);
-    RgShotHitRobot(shot, RgGeomGetParent(collision->geom), collision->hitDirection);
+    shot = x1_RgGeomGetParent(shotGeom);
+    x1_RgShotHitRobot(shot, x1_RgGeomGetParent(collision->geom), collision->hitDirection);
 }
 
-void RgHandlerWeaponVsRobot(RgGeom *weaponGeom, RgBgCollision *collision) {
+void x1_RgHandlerWeaponVsRobot(RgGeom *weaponGeom, RgBgCollision *collision) {
     void *weapon;
 
-    weapon = RgGeomGetParent(weaponGeom);
-    RgWeaponHitRobot(weapon, RgGeomGetParent(collision->geom), collision->hitDirection);
+    weapon = x1_RgGeomGetParent(weaponGeom);
+    x1_RgWeaponHitRobot(weapon, x1_RgGeomGetParent(collision->geom), collision->hitDirection);
 }
 
-void RgHandlerShotVsBG(RgGeom *shotGeom, RgBgCollision *collision) {
+void x1_RgHandlerShotVsBG(RgGeom *shotGeom, RgBgCollision *collision) {
     void *shot;
 
-    shot = RgGeomGetParent(shotGeom);
-    RgShotHitBg(shot, RgGeomGetParent(collision->geom), collision->hitDirection);
+    shot = x1_RgGeomGetParent(shotGeom);
+    x1_RgShotHitBg(shot, x1_RgGeomGetParent(collision->geom), collision->hitDirection);
 }
 
-void RgHandlerWeaponVsBG(RgGeom *weaponGeom, RgBgCollision *collision) {
+void x1_RgHandlerWeaponVsBG(RgGeom *weaponGeom, RgBgCollision *collision) {
     void *weapon;
 
-    weapon = RgGeomGetParent(weaponGeom);
-    RgWeaponHitBG(weapon, RgGeomGetParent(collision->geom), collision->hitDirection);
+    weapon = x1_RgGeomGetParent(weaponGeom);
+    x1_RgWeaponHitBG(weapon, x1_RgGeomGetParent(collision->geom), collision->hitDirection);
 }
 
 /* Hides the background object the camera passes through, for a short time. */
-void RgHandlerCameraVsBG(RgGeom *cameraGeom, RgBgCollision *collision) {
+void x1_RgHandlerCameraVsBG(RgGeom *cameraGeom, RgBgCollision *collision) {
     void *bgObject;
 
-    bgObject = RgGeomGetParent(collision->geom);
+    bgObject = x1_RgGeomGetParent(collision->geom);
     if (bgObject != 0) {
-        RgBgObjSetHide(bgObject, RG_HANDLER_CAMERA_HIDE_TIME);
+        x1_RgBgObjSetHide(bgObject, RG_HANDLER_CAMERA_HIDE_TIME);
     }
 }
 
 /* The robot's geometry is a point: its RgGeom head leads the RgGeomPoint. */
 /* Reports a background contact to the robot and, when a background object is hit, applies a body attack from the robot
  * weight and speed. */
-void RgHandlerRobotVsBG(RgGeom *robotGeom, RgBgCollision *collision) {
+void x1_RgHandlerRobotVsBG(RgGeom *robotGeom, RgBgCollision *collision) {
     RgGeomPoint *point = (RgGeomPoint *)robotGeom;
     void *robot;
     void *bgObject;
     float weight;
     float speed;
 
-    robot = RgGeomGetParent(robotGeom);
-    bgObject = RgGeomGetParent(collision->geom);
-    RgRobotHitBG(robot, collision->direction);
+    robot = x1_RgGeomGetParent(robotGeom);
+    bgObject = x1_RgGeomGetParent(collision->geom);
+    x1_RgRobotHitBG(robot, collision->direction);
     if (bgObject != 0) {
-        weight = RgGeomPointGetWeight(point);
-        speed = RgGeomPointGetSpeed(point);
-        RgBgObjTryToBodyAttack(bgObject, weight * 0.5f * speed * speed);
+        weight = x1_RgGeomPointGetWeight(point);
+        speed = x1_RgGeomPointGetSpeed(point);
+        x1_RgBgObjTryToBodyAttack(bgObject, weight * 0.5f * speed * speed);
     }
 }
 
-void RgHandlerRobotAdvVsBG(RgGeom *robotGeom, RgBgCollision *collision) {
-    RgRobotNearBG(RgGeomGetParent(robotGeom), collision->direction);
+void x1_RgHandlerRobotAdvVsBG(RgGeom *robotGeom, RgBgCollision *collision) {
+    x1_RgRobotNearBG(x1_RgGeomGetParent(robotGeom), collision->direction);
 }

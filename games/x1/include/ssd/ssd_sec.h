@@ -56,26 +56,26 @@ typedef struct SsdEffectPlayParam {
 } SsdEffectPlayParam;
 
 /* Functions and data used by other translation units. */
-SsdSequence *SsdMakeEffectSequenceRec(int track_count, int first_voice);
-int SsdPlaySeqEffectNormal(SsdEffectPlayParam *play);
-int SsdSaechSeqFreeTrack(SsdEffectPlayParam *play);
-void SsdStopEffect(int effect, int mode);
-int SsdAddEffectData(SsdEffectData *effect);
-void SsdDisposeEffectData(int file_id);
-int SsdCheckEffectData(int file_id);
-void SsdPlayEffectNormal(unsigned int effect, int mode);
-void SsdPlayEffectParam(unsigned int effect_id, int volume, int pan, int mode);
-int SsdSetEffectParam(unsigned int effect_id, int volume, int pan, int mode);
-void SsdSetPlayEffectParam(unsigned int effect, int volume, int pan, int mode);
-void SsdStopAllEffect(void);
-void SsdFadeoutEffect(unsigned int effect_id, int duration, int mode);
-void SsdFadeoutEffectFileID(int file_id, int duration);
-void SsdContinueOneEffect(unsigned int effect_id, int duration, int mode);
-int SsdCheckPlayEffectAll(void);
-int SsdCheckPlayEffect(unsigned int effect_id, int mode);
-int SsdCheckPlayEffectFileID(int file_id);
-void SsdPlayWaveNormal(unsigned int wave, int mode);
-void SsdPlayWaveParam(unsigned int wave, int volume, int pan, int mode);
-void SsdStopWave(int effect, int mode);
+SsdSequence *x1_SsdMakeEffectSequenceRec(int track_count, int first_voice);
+int x1_SsdPlaySeqEffectNormal(SsdEffectPlayParam *play);
+int x1_SsdSaechSeqFreeTrack(SsdEffectPlayParam *play);
+void x1_ssd_SsdStopEffect(int effect, int mode);
+int x1_ssd_SsdAddEffectData(SsdEffectData *effect);
+void x1_ssd_SsdDisposeEffectData(int file_id);
+int x1_ssd_SsdCheckEffectData(int file_id);
+void x1_ssd_SsdPlayEffectNormal(unsigned int effect, int mode);
+void x1_ssd_SsdPlayEffectParam(unsigned int effect_id, int volume, int pan, int mode);
+int x1_ssd_SsdSetEffectParam(unsigned int effect_id, int volume, int pan, int mode);
+void x1_ssd_SsdSetPlayEffectParam(unsigned int effect, int volume, int pan, int mode);
+void x1_ssd_SsdStopAllEffect(void);
+void x1_ssd_SsdFadeoutEffect(unsigned int effect_id, int duration, int mode);
+void x1_ssd_SsdFadeoutEffectFileID(int file_id, int duration);
+void x1_ssd_SsdContinueOneEffect(unsigned int effect_id, int duration, int mode);
+int x1_ssd_SsdCheckPlayEffectAll(void);
+int x1_ssd_SsdCheckPlayEffect(unsigned int effect_id, int mode);
+int x1_ssd_SsdCheckPlayEffectFileID(int file_id);
+void x1_ssd_SsdPlayWaveNormal(unsigned int wave, int mode);
+void x1_ssd_SsdPlayWaveParam(unsigned int wave, int volume, int pan, int mode);
+void x1_ssd_SsdStopWave(int effect, int mode);
 
 #endif

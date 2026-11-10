@@ -4,4 +4,4 @@
 #include "common.h"
 #include "ov12/xrg_exit.h"
 
-void XrgExit(int status) {}
+void x1_XrgExit(int status) {}

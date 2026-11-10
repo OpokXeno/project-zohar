@@ -4,7 +4,7 @@
 #include "shared.h"
 
 /* Functions and data used by other translation units. */
-void tyaCaptureEnd(void);
-void tyaCaptureStart(const char *name, int mode);
+void x1_tyaCaptureEnd(void);
+void x1_tyaCaptureStart(const char *name, int mode);
 
 #endif /* INCLUDE_MAIN_TYA_H */

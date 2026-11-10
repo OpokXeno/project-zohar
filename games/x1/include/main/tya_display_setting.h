@@ -7,6 +7,6 @@
 #include "main/xgl_mc.h"
 #include "main/xgl_thread.h"
 
-void tyaDisplaySetting(u8 *framebuffer_or_mode);
+void x1_tyaDisplaySetting(u8 *framebuffer_or_mode);
 
 #endif /* INCLUDE_MAIN_TYA_DISPLAY_SETTING_H */

@@ -184,40 +184,40 @@ typedef struct JntModelMatrixResource {
 /* File scope: as a late block-scope extern in JNT_computeMatrix, the
    contract cc1 reads uninitialized memory for it and compiles that
    function nondeterministically. */
-extern struct JntGameLoopState GameLoopState;
+extern struct JntGameLoopState x1_GameLoopState;
 
 char *strncpy(char *destination, const char *source, unsigned int count);
-float FCV2_getPackValue(unsigned short **cursor, float frame);
-struct FcvPackAttribute *FCV2_getPackAttribute(unsigned short **cursor);
+float x1_FCV2_getPackValue(unsigned short **x1_cursor, float frame);
+struct FcvPackAttribute *x1_FCV2_getPackAttribute(unsigned short **x1_cursor);
 
-JntStaticChannel *JNT_setMDLMatrix(JntWork *work, JntStaticChannel *channel);
+JntStaticChannel *x1_JNT_setMDLMatrix(JntWork *work, JntStaticChannel *channel);
 
-void FCV2_resetPack(void *pack_state, void *pack);
-void xglMatrix2Quaternion(float quaternion[4], const void *matrix);
-void xglQuaternion2Matrix(Matrix4 destination, const Vector4 *quaternion);
-void xglQuaternionInterpolateLinear(Vector4 *destination, const Vector4 *left, const Vector4 *right, float left_weight,
+void x1_FCV2_resetPack(void *pack_state, void *pack);
+void x1_xglMatrix2Quaternion(float quaternion[4], const void *matrix);
+void x1_xglQuaternion2Matrix(Matrix4 destination, const Vector4 *quaternion);
+void x1_xglQuaternionInterpolateLinear(Vector4 *destination, const Vector4 *left, const Vector4 *right, float left_weight,
                                     float right_weight);
-JntStaticChannel *JNT_getVal2(JntWork *work, JntStaticChannel *channel, float frame);
-void CUR_MATRIX_4s3(Matrix4 matrix);
-void CUR_MATRIX_GetT(Vector4 *translation);
-void CUR_MATRIX_SetR(Matrix4 matrix);
-JntStaticChannel *JNT_getVal_HOGE2(JntWork *work, JntStaticChannel *channel, float frame);
-JntStaticChannel *EXM_CalcExMotion(JntWork *work, JntStaticChannel *channel);
-void EXM_PresetHair(JntWork *work);
-void xglMatrixMul(Matrix4 destination, Matrix4 left, Matrix4 right);
-void xglMatrixUnit4s(Matrix4 destination);
-JntStaticChannel *JNT_interpolate(JntWork *work, JntStaticChannel *channel);
-JntStaticChannel *JNT_constructMatrix(JntWork *work, JntStaticChannel *channel);
+JntStaticChannel *x1_JNT_getVal2(JntWork *work, JntStaticChannel *channel, float frame);
+void x1_CUR_MATRIX_4s3(Matrix4 matrix);
+void x1_CUR_MATRIX_GetT(Vector4 *translation);
+void x1_CUR_MATRIX_SetR(Matrix4 matrix);
+JntStaticChannel *x1_JNT_getVal_HOGE2(JntWork *work, JntStaticChannel *channel, float frame);
+JntStaticChannel *x1_EXM_CalcExMotion(JntWork *work, JntStaticChannel *channel);
+void x1_EXM_PresetHair(JntWork *work);
+void x1_xglMatrixMul(Matrix4 destination, Matrix4 left, Matrix4 right);
+void x1_xglMatrixUnit4s(Matrix4 destination);
+JntStaticChannel *x1_JNT_interpolate(JntWork *work, JntStaticChannel *channel);
+JntStaticChannel *x1_JNT_constructMatrix(JntWork *work, JntStaticChannel *channel);
 
-void get_fcvpack(float *destination, const float *fallback_values, JntWork *pack, unsigned int pack_mask, float frame);
+void x1_get_fcvpack(float *destination, const float *fallback_values, JntWork *pack, unsigned int pack_mask, float frame);
 
-void get_fcvpack_fix(float *destination, float default_value, JntWork *pack, unsigned int pack_mask, float frame);
+void x1_get_fcvpack_fix(float *destination, float default_value, JntWork *pack, unsigned int pack_mask, float frame);
 
-void get_fcvpack_flag(JntWork *pack, int channel_flags, float frame);
+void x1_get_fcvpack_flag(JntWork *pack, int channel_flags, float frame);
 
-JntStaticChannel *JNT_getVal(JntWork *work, JntStaticChannel *channel, float frame);
+JntStaticChannel *x1_JNT_getVal(JntWork *work, JntStaticChannel *channel, float frame);
 
-JntStaticChannel *JNT_getVal_staticChain(JntWork *work, JntStaticChannel *channel, float frame);
+JntStaticChannel *x1_JNT_getVal_staticChain(JntWork *work, JntStaticChannel *channel, float frame);
 
 /*
  * Hair-smoothing toggle, set by JNT_onSmoothHair and JNT_offSmoothHair.
@@ -227,11 +227,11 @@ static signed char flagSmoothHair = 0;
 
 static unsigned char dummyAttr[0x10] = {0};
 
-JntChannelTag dummyCntFree[2] = {0};
+JntChannelTag x1_dummyCntFree[2] = {0};
 
-char dummyName[0x10] = {0};
+char x1_dummyName[0x10] = {0};
 
-float jointMovementFollowRate = 0.80000001192092896f;
+float x1_jointMovementFollowRate = 0.80000001192092896f;
 
 static inline void jntCopyMatrix(JntMatrix *destination, const JntMatrix *source) {
     QuadwordCopyMatrix(destination, source);
@@ -246,12 +246,12 @@ static inline JntMatrix *jntMatrixAt(void *base, int index) {
 }
 
 /* Fills three values: each from the pack when its mask bit is set, otherwise from fallback_values. */
-void get_fcvpack(float *destination, const float *fallback_values, JntWork *pack, unsigned int pack_mask, float frame) {
+void x1_get_fcvpack(float *destination, const float *fallback_values, JntWork *pack, unsigned int pack_mask, float frame) {
     int index;
 
     for (index = 0; index < 3; index++) {
         if (pack_mask & (1 << index)) {
-            destination[index] = FCV2_getPackValue(&pack->cursor, frame);
+            destination[index] = x1_FCV2_getPackValue(&pack->x1_cursor, frame);
         } else {
             const float *fallback_sample = fallback_values;
 
@@ -262,12 +262,12 @@ void get_fcvpack(float *destination, const float *fallback_values, JntWork *pack
 }
 
 /* Like get_fcvpack, but components whose mask bit is clear take default_value. */
-void get_fcvpack_fix(float *destination, float default_value, JntWork *pack, unsigned int pack_mask, float frame) {
+void x1_get_fcvpack_fix(float *destination, float default_value, JntWork *pack, unsigned int pack_mask, float frame) {
     int index = 0;
 
     do {
         if (pack_mask & (1 << index)) {
-            *destination = FCV2_getPackValue(&pack->cursor, frame);
+            *destination = x1_FCV2_getPackValue(&pack->x1_cursor, frame);
         } else {
             *destination = default_value;
         }
@@ -277,9 +277,9 @@ void get_fcvpack_fix(float *destination, float default_value, JntWork *pack, uns
 }
 
 /* When channel_flags bit 0 is set, sets or clears pack->flags bit 0 from the next pack value. */
-void get_fcvpack_flag(JntWork *pack, int channel_flags, float frame) {
+void x1_get_fcvpack_flag(JntWork *pack, int channel_flags, float frame) {
     if (channel_flags & 1) {
-        if (FCV2_getPackValue(&pack->cursor, frame) != 0.0f) {
+        if (x1_FCV2_getPackValue(&pack->x1_cursor, frame) != 0.0f) {
             pack->flags |= 1;
         } else {
             pack->flags &= ~1;
@@ -291,7 +291,7 @@ void get_fcvpack_flag(JntWork *pack, int channel_flags, float frame) {
  * Copies the static channel's translation and rotation into the current
  * element and its static record, then advances to the next channel.
  */
-JntStaticChannel *JNT_getStaticVal(JntWork *work, JntStaticChannel *channel) {
+JntStaticChannel *x1_JNT_getStaticVal(JntWork *work, JntStaticChannel *channel) {
     int index;
     int type;
     JntInterruptElement *element;
@@ -369,29 +369,29 @@ JntStaticChannel *JNT_getStaticVal(JntWork *work, JntStaticChannel *channel) {
  * Reads a pack attribute, then the values its value_mask selects into values,
  * with a stride of four floats. Unselected entries are set to zero.
  */
-struct FcvPackAttribute *FCV_getAttrAndValue(float *values, unsigned short **cursor, float frame) {
+struct FcvPackAttribute *x1_FCV_getAttrAndValue(float *values, unsigned short **x1_cursor, float frame) {
     struct FcvPackAttribute *attribute;
     unsigned int value_mask;
     unsigned int third_value;
     int remaining = 6;
 
-    attribute = FCV2_getPackAttribute(cursor);
+    attribute = x1_FCV2_getPackAttribute(x1_cursor);
     value_mask = attribute->value_mask;
     do {
         if (value_mask & 1) {
-            values[0] = FCV2_getPackValue(cursor, frame);
+            values[0] = x1_FCV2_getPackValue(x1_cursor, frame);
         } else {
             values[0] = 0.0f;
         }
         if (value_mask & 2) {
-            values[1] = FCV2_getPackValue(cursor, frame);
+            values[1] = x1_FCV2_getPackValue(x1_cursor, frame);
         } else {
             values[1] = 0.0f;
         }
         third_value = value_mask & 4;
         value_mask >>= 3;
         if (third_value) {
-            values[2] = FCV2_getPackValue(cursor, frame);
+            values[2] = x1_FCV2_getPackValue(x1_cursor, frame);
         } else {
             values[2] = 0.0f;
         }
@@ -399,7 +399,7 @@ struct FcvPackAttribute *FCV_getAttrAndValue(float *values, unsigned short **cur
         values += 4;
     } while (remaining >= 0);
     if (value_mask & 1) {
-        values[0] = FCV2_getPackValue(cursor, frame);
+        values[0] = x1_FCV2_getPackValue(x1_cursor, frame);
     } else {
         values[0] = 0.0f;
     }
@@ -411,7 +411,7 @@ struct FcvPackAttribute *FCV_getAttrAndValue(float *values, unsigned short **cur
  * applying inheritance and the type's rotation limits, then advances the
  * element index. Returns the next channel.
  */
-JntStaticChannel *JNT_getVal(JntWork *work, JntStaticChannel *channel, float frame) {
+JntStaticChannel *x1_JNT_getVal(JntWork *work, JntStaticChannel *channel, float frame) {
     JntInterruptElement *element = &work->elements[work->current_index];
     const float *translation = &channel->translation.x;
     const float *rotation = channel->rotate.values;
@@ -429,7 +429,7 @@ JntStaticChannel *JNT_getVal(JntWork *work, JntStaticChannel *channel, float fra
         attribute_data = dummyAttr;
         channel_flags = 0;
     } else {
-        struct FcvPackAttribute *attribute = FCV2_getPackAttribute(&work->cursor);
+        struct FcvPackAttribute *attribute = x1_FCV2_getPackAttribute(&work->x1_cursor);
 
         attribute_data = attribute;
         if (attribute->channel_flags == JNT_CHANNEL_FLAGS_END) {
@@ -447,27 +447,27 @@ JntStaticChannel *JNT_getVal(JntWork *work, JntStaticChannel *channel, float fra
     next_channel = channel + 1;
     if (inherit_channels) {
         work->channel_start_index = work->current_index;
-        get_fcvpack(&element->translation.x, translation, work, value_mask, frame);
+        x1_get_fcvpack(&element->translation.x, translation, work, value_mask, frame);
         value_mask >>= 3;
-        get_fcvpack(element->rotation, rotation, work, value_mask, frame);
+        x1_get_fcvpack(element->rotation, rotation, work, value_mask, frame);
         value_mask >>= 3;
-        get_fcvpack_fix(&element->scale.x, unit_scale, work, value_mask, frame);
-        get_fcvpack_flag(work, value_mask >> 1, frame);
+        x1_get_fcvpack_fix(&element->scale.x, unit_scale, work, value_mask, frame);
+        x1_get_fcvpack_flag(work, value_mask >> 1, frame);
         value_mask = 0;
     }
     switch (channel->type) {
     case 0:
     case 1:
         if (!inherit_channels) {
-            get_fcvpack(&element->translation.x, translation, work, value_mask, frame);
+            x1_get_fcvpack(&element->translation.x, translation, work, value_mask, frame);
             value_mask >>= 3;
-            get_fcvpack(element->rotation, rotation, work, value_mask, frame);
-            get_fcvpack_fix(&element->scale.x, 1.0f, work, value_mask >> 3, frame);
+            x1_get_fcvpack(element->rotation, rotation, work, value_mask, frame);
+            x1_get_fcvpack_fix(&element->scale.x, 1.0f, work, value_mask >> 3, frame);
         }
         break;
     case 3:
-        get_fcvpack(&element->translation.x, translation, work, value_mask, frame);
-        get_fcvpack(element->rotation, rotation, work, value_mask >> 3, frame);
+        x1_get_fcvpack(&element->translation.x, translation, work, value_mask, frame);
+        x1_get_fcvpack(element->rotation, rotation, work, value_mask >> 3, frame);
         break;
     case 2: {
         float (*angles)[3] = &element->rotation;
@@ -475,8 +475,8 @@ JntStaticChannel *JNT_getVal(JntWork *work, JntStaticChannel *channel, float fra
         int limits_offset;
 
         value_mask >>= 3;
-        get_fcvpack(*angles, rotation, work, value_mask, frame);
-        get_fcvpack_fix(&element->scale.x, unit_scale, work, value_mask >> 3, frame);
+        x1_get_fcvpack(*angles, rotation, work, value_mask, frame);
+        x1_get_fcvpack_fix(&element->scale.x, unit_scale, work, value_mask >> 3, frame);
         sampled_translation = &element->translation.x;
         limits_offset = channel->rotation_limits_offset;
         sampled_translation[0] = translation[0];
@@ -530,11 +530,11 @@ JntStaticChannel *JNT_getVal(JntWork *work, JntStaticChannel *channel, float fra
         sampled_translation[2] = translation[2];
     } break;
     case 5: {
-        get_fcvpack(&element->translation.x, translation, work, value_mask, frame);
+        x1_get_fcvpack(&element->translation.x, translation, work, value_mask, frame);
         value_mask >>= 3;
-        get_fcvpack(element->rotation, rotation, work, value_mask, frame);
+        x1_get_fcvpack(element->rotation, rotation, work, value_mask, frame);
         scale_mask = value_mask >> 3;
-        get_fcvpack_fix(&element->scale.x, unit_scale, work, scale_mask, frame);
+        x1_get_fcvpack_fix(&element->scale.x, unit_scale, work, scale_mask, frame);
     } break;
     case 6: break;
     }
@@ -593,7 +593,7 @@ JntStaticChannel *JNT_getVal(JntWork *work, JntStaticChannel *channel, float fra
  * element without the previous-frame blend or the record-table store, then
  * advances the element index.
  */
-JntStaticChannel *JNT_getVal_staticChain(JntWork *work, JntStaticChannel *channel, float frame) {
+JntStaticChannel *x1_JNT_getVal_staticChain(JntWork *work, JntStaticChannel *channel, float frame) {
     int index;
     JntInterruptElement *element = &work->elements[work->current_index];
     const float *translation = &channel->translation.x;
@@ -610,7 +610,7 @@ JntStaticChannel *JNT_getVal_staticChain(JntWork *work, JntStaticChannel *channe
         attribute_data = dummyAttr;
         channel_flags = 0;
     } else {
-        struct FcvPackAttribute *attribute = FCV2_getPackAttribute(&work->cursor);
+        struct FcvPackAttribute *attribute = x1_FCV2_getPackAttribute(&work->x1_cursor);
 
         attribute_data = attribute;
         if (attribute->channel_flags == JNT_CHANNEL_FLAGS_END) {
@@ -628,12 +628,12 @@ JntStaticChannel *JNT_getVal_staticChain(JntWork *work, JntStaticChannel *channe
     element->attribute_data = attribute_data;
     if (inherit_channels) {
         work->channel_start_index = work->current_index;
-        get_fcvpack(&element->translation.x, translation, work, value_mask, frame);
+        x1_get_fcvpack(&element->translation.x, translation, work, value_mask, frame);
         value_mask >>= 3;
-        get_fcvpack(element->rotation, rotation, work, value_mask, frame);
+        x1_get_fcvpack(element->rotation, rotation, work, value_mask, frame);
         value_mask >>= 3;
-        get_fcvpack_fix(&element->scale.x, 1.0f, work, value_mask, frame);
-        get_fcvpack_flag(work, value_mask >> 1, frame);
+        x1_get_fcvpack_fix(&element->scale.x, 1.0f, work, value_mask, frame);
+        x1_get_fcvpack_flag(work, value_mask >> 1, frame);
         value_mask = 0;
     }
     switch (channel->type) {
@@ -642,11 +642,11 @@ JntStaticChannel *JNT_getVal_staticChain(JntWork *work, JntStaticChannel *channe
         if (!inherit_channels) {
             unsigned int scale_mask;
 
-            get_fcvpack(&element->translation.x, translation, work, value_mask, frame);
+            x1_get_fcvpack(&element->translation.x, translation, work, value_mask, frame);
             value_mask >>= 3;
-            get_fcvpack(element->rotation, rotation, work, value_mask, frame);
+            x1_get_fcvpack(element->rotation, rotation, work, value_mask, frame);
             scale_mask = value_mask >> 3;
-            get_fcvpack_fix(&element->scale.x, 1.0f, work, scale_mask, frame);
+            x1_get_fcvpack_fix(&element->scale.x, 1.0f, work, scale_mask, frame);
         }
         break;
     case 3: {
@@ -654,7 +654,7 @@ JntStaticChannel *JNT_getVal_staticChain(JntWork *work, JntStaticChannel *channe
             int channel_bit = 1 << index;
 
             if (value_mask & channel_bit) {
-                (&element->translation.x)[index] = FCV2_getPackValue(&work->cursor, frame);
+                (&element->translation.x)[index] = x1_FCV2_getPackValue(&work->x1_cursor, frame);
             }
             {
                 const float *static_sample = translation;
@@ -667,7 +667,7 @@ JntStaticChannel *JNT_getVal_staticChain(JntWork *work, JntStaticChannel *channe
         {
             unsigned int rotation_mask = value_mask >> 3;
 
-            get_fcvpack(element->rotation, rotation, work, rotation_mask, frame);
+            x1_get_fcvpack(element->rotation, rotation, work, rotation_mask, frame);
         }
         break;
     case 2: {
@@ -677,8 +677,8 @@ JntStaticChannel *JNT_getVal_staticChain(JntWork *work, JntStaticChannel *channe
 
         value_mask >>= 3;
         angles = &element->rotation;
-        get_fcvpack(*angles, rotation, work, value_mask, frame);
-        get_fcvpack_fix(&element->scale.x, 1.0f, work, value_mask >> 3, frame);
+        x1_get_fcvpack(*angles, rotation, work, value_mask, frame);
+        x1_get_fcvpack_fix(&element->scale.x, 1.0f, work, value_mask >> 3, frame);
         sampled_translation = &element->translation.x;
         limits_offset = channel->rotation_limits_offset;
         sampled_translation[0] = translation[0];
@@ -732,10 +732,10 @@ JntStaticChannel *JNT_getVal_staticChain(JntWork *work, JntStaticChannel *channe
     } break;
     case 6: work->current_index++; return next_channel;
     case 5:
-        get_fcvpack(&element->translation.x, translation, work, value_mask, frame);
+        x1_get_fcvpack(&element->translation.x, translation, work, value_mask, frame);
         value_mask >>= 3;
-        get_fcvpack(element->rotation, rotation, work, value_mask, frame);
-        get_fcvpack_fix(&element->scale.x, 1.0f, work, value_mask >> 3, frame);
+        x1_get_fcvpack(element->rotation, rotation, work, value_mask, frame);
+        x1_get_fcvpack_fix(&element->scale.x, 1.0f, work, value_mask >> 3, frame);
         break;
     }
     work->current_index++;
@@ -752,7 +752,7 @@ static inline void JntCopyVector(Vector4 *destination, const Vector4 *source) {
  * (types 3 and 2) add slots to the chain, and the chain end (type 4) solves it.
  * An interrupt consumer, when set, runs first.
  */
-JntStaticChannel *JNT_constructMatrix(JntWork *work, JntStaticChannel *channel) {
+JntStaticChannel *x1_JNT_constructMatrix(JntWork *work, JntStaticChannel *channel) {
     Vector4 target;
     Matrix4 alignment;
     Vector4 two_link_axis;
@@ -786,29 +786,29 @@ JntStaticChannel *JNT_constructMatrix(JntWork *work, JntStaticChannel *channel) 
         case 0:
         case 1: {
             unsigned short link;
-            CUR_MATRIX_Set(work->matrix_buffer[channel->matrix_index].elements);
+            x1_CUR_MATRIX_Set(work->matrix_buffer[channel->matrix_index].elements);
             if ((flags & JNT_KEY_LINK_MASK) != 0) {
                 if ((flags & JNT_KEY_LINK_TRANSLATION) != 0) {
                     link = attribute->translation_index;
                     if (link < work->current_index) {
-                        CUR_MATRIX_SetT((const Vector4 *)work->matrix_buffer[link].elements[3]);
+                        x1_CUR_MATRIX_SetT((const Vector4 *)work->matrix_buffer[link].elements[3]);
                     }
                 } else {
-                    CUR_MATRIX_Txyz4s(&element->translation);
+                    x1_CUR_MATRIX_Txyz4s(&element->translation);
                 }
                 if ((flags & JNT_KEY_LINK_ROTATION) != 0) {
                     link = attribute->rotation_index;
                     if (link < work->current_index) {
-                        CUR_MATRIX_SetR(work->matrix_buffer[link].elements);
+                        x1_CUR_MATRIX_SetR(work->matrix_buffer[link].elements);
                     }
                 } else {
-                    CUR_MATRIX_Rzyx4s((const int *)element->rotation);
-                    CUR_MATRIX_Sxyz4s(&element->scale);
+                    x1_CUR_MATRIX_Rzyx4s((const int *)element->rotation);
+                    x1_CUR_MATRIX_Sxyz4s(&element->scale);
                 }
             } else {
-                CUR_MATRIX_Txyz4s(&element->translation);
-                CUR_MATRIX_Rzyx4s((const int *)element->rotation);
-                CUR_MATRIX_Sxyz4s(&element->scale);
+                x1_CUR_MATRIX_Txyz4s(&element->translation);
+                x1_CUR_MATRIX_Rzyx4s((const int *)element->rotation);
+                x1_CUR_MATRIX_Sxyz4s(&element->scale);
             }
             if (channel->rotation_limits_offset != 0) {
                 JntRotationLimitHeader *limit =
@@ -821,24 +821,24 @@ JntStaticChannel *JNT_constructMatrix(JntWork *work, JntStaticChannel *channel) 
                     if ((flags & JNT_KEY_LINK_TRANSLATION) != 0) {
                         if (attribute->translation_index < work->current_index) {
                             element = &work->elements[attribute->translation_index];
-                            CUR_MATRIX_SetT(&element->translation);
+                            x1_CUR_MATRIX_SetT(&element->translation);
                         }
                     } else {
-                        CUR_MATRIX_SetT(&element->translation);
+                        x1_CUR_MATRIX_SetT(&element->translation);
                     }
                 }
             }
-            CUR_MATRIX_Get(work->matrix_buffer[work->current_index].elements);
+            x1_CUR_MATRIX_Get(work->matrix_buffer[work->current_index].elements);
             break;
         }
         case 3: {
             Vector4 *root_translation;
-            CUR_MATRIX_Set(work->matrix_buffer[channel->matrix_index].elements);
+            x1_CUR_MATRIX_Set(work->matrix_buffer[channel->matrix_index].elements);
             work->chain_base_index = work->current_index;
-            CUR_MATRIX_Txyz4s(&element->translation);
-            CUR_MATRIX_Rzyx4s((const int *)element->rotation);
-            CUR_MATRIX_Get(work->transform_basis);
-            CUR_MATRIX_Get(work->matrix_buffer[work->current_index].elements);
+            x1_CUR_MATRIX_Txyz4s(&element->translation);
+            x1_CUR_MATRIX_Rzyx4s((const int *)element->rotation);
+            x1_CUR_MATRIX_Get(work->transform_basis);
+            x1_CUR_MATRIX_Get(work->matrix_buffer[work->current_index].elements);
             work->chain_length = 0.0f;
             root_translation = &work->chain_slots[0].translation;
             {
@@ -908,7 +908,7 @@ JntStaticChannel *JNT_constructMatrix(JntWork *work, JntStaticChannel *channel) 
                            z * work->root_correction[2][2] + work->root_correction[3][2];
             }
             if (!have_target) {
-                CUR_MATRIX_Set(work->transform_basis);
+                x1_CUR_MATRIX_Set(work->transform_basis);
                 for (index = 1; index <= work->matrix_index - 1; index++) {
                     JntChainSlot *slot = &work->chain_slots[index];
                     slot->translation.x = __builtin_fabsf(slot->translation.x);
@@ -917,20 +917,20 @@ JntStaticChannel *JNT_constructMatrix(JntWork *work, JntStaticChannel *channel) 
                         unsigned short rotation_index = slot->attribute->rotation_index;
                         if (rotation_index < work->current_index) {
                             JntMatrix *rotation_matrix = &work->matrix_buffer[rotation_index];
-                            CUR_MATRIX_Txyz4s(&slot->translation);
-                            CUR_MATRIX_SetR(rotation_matrix->elements);
-                            CUR_MATRIX_Get(work->matrix_buffer[work->chain_base_index + index].elements);
+                            x1_CUR_MATRIX_Txyz4s(&slot->translation);
+                            x1_CUR_MATRIX_SetR(rotation_matrix->elements);
+                            x1_CUR_MATRIX_Get(work->matrix_buffer[work->chain_base_index + index].elements);
                         }
                     } else {
                         slot->translation.x = __builtin_fabsf(slot->translation.x);
-                        CUR_MATRIX_Txyz4s(&slot->translation);
-                        CUR_MATRIX_Rzyx4s((const int *)&slot->rotation);
-                        CUR_MATRIX_Sxyz4s(&slot->scale);
-                        CUR_MATRIX_Get(work->matrix_buffer[work->chain_base_index + index].elements);
+                        x1_CUR_MATRIX_Txyz4s(&slot->translation);
+                        x1_CUR_MATRIX_Rzyx4s((const int *)&slot->rotation);
+                        x1_CUR_MATRIX_Sxyz4s(&slot->scale);
+                        x1_CUR_MATRIX_Get(work->matrix_buffer[work->chain_base_index + index].elements);
                     }
                 }
-                CUR_MATRIX_Txyz4s(&element->translation);
-                CUR_MATRIX_Get(work->matrix_buffer[work->current_index].elements);
+                x1_CUR_MATRIX_Txyz4s(&element->translation);
+                x1_CUR_MATRIX_Get(work->matrix_buffer[work->current_index].elements);
             } else {
                 Vector4 *translation = &element->translation;
                 struct FcvPackAttribute *slot_attribute = element->attribute_data;
@@ -965,11 +965,11 @@ JntStaticChannel *JNT_constructMatrix(JntWork *work, JntStaticChannel *channel) 
                     distance = two_link_axis.x * two_link_axis.x + two_link_axis.y * two_link_axis.y +
                                two_link_axis.z * two_link_axis.z;
                     basis = work->transform_basis;
-                    alignXAxis(&two_link_axis, alignment);
-                    MATRIX_transpose3(alignment);
-                    CUR_MATRIX_Set(basis);
-                    CUR_MATRIX_4s3(alignment);
-                    CUR_MATRIX_Get(basis);
+                    x1_alignXAxis(&two_link_axis, alignment);
+                    x1_MATRIX_transpose3(alignment);
+                    x1_CUR_MATRIX_Set(basis);
+                    x1_CUR_MATRIX_4s3(alignment);
+                    x1_CUR_MATRIX_Get(basis);
                     if ((work->chain_slots[1].attribute->channel_flags & JNT_KEY_LINK_PIVOT) != 0) {
                         Vector4 *pivot =
                             (Vector4 *)work->matrix_buffer[work->chain_slots[1].attribute->pivot_index].elements[3];
@@ -997,15 +997,15 @@ JntStaticChannel *JNT_constructMatrix(JntWork *work, JntStaticChannel *channel) 
                                        z_component * z_component;
                         __builtin_sqrtf(norm_squared);
                         z_component = two_link_axis.z;
-                        pivot_angle = -xglAtan2(-z_component / radius, two_link_axis.y / radius);
-                        CUR_MATRIX_Set(basis);
-                        CUR_MATRIX_Rx4s((const int *)&pivot_angle);
-                        CUR_MATRIX_Sxyz4s(&work->chain_slots[1].scale);
-                        CUR_MATRIX_Get(basis);
+                        pivot_angle = -x1_xglAtan2(-z_component / radius, two_link_axis.y / radius);
+                        x1_CUR_MATRIX_Set(basis);
+                        x1_CUR_MATRIX_Rx4s((const int *)&pivot_angle);
+                        x1_CUR_MATRIX_Sxyz4s(&work->chain_slots[1].scale);
+                        x1_CUR_MATRIX_Get(basis);
                     } else {
-                        CUR_MATRIX_Rx4s((const int *)&work->chain_slots[1].rotation.z);
-                        CUR_MATRIX_Sxyz4s(&work->chain_slots[1].scale);
-                        CUR_MATRIX_Get(basis);
+                        x1_CUR_MATRIX_Rx4s((const int *)&work->chain_slots[1].rotation.z);
+                        x1_CUR_MATRIX_Sxyz4s(&work->chain_slots[1].scale);
+                        x1_CUR_MATRIX_Get(basis);
                     }
                     upper_translation = &work->chain_slots[2].translation;
                     lower_translation = &work->chain_slots[3].translation;
@@ -1034,13 +1034,13 @@ JntStaticChannel *JNT_constructMatrix(JntWork *work, JntStaticChannel *channel) 
                         cosine = -1.0f;
                         sine = 0.0f;
                     }
-                    joint_angle = xglAtan2(sine, cosine);
-                    CUR_MATRIX_Set(basis);
-                    CUR_MATRIX_Rz4s((const int *)&joint_angle);
-                    CUR_MATRIX_Get(work->matrix_buffer[work->chain_base_index + 1].elements);
-                    CUR_MATRIX_Txyz4s(upper_translation);
-                    CUR_MATRIX_Get(basis);
-                    CUR_MATRIX_Get(work->interpolation_root.elements);
+                    joint_angle = x1_xglAtan2(sine, cosine);
+                    x1_CUR_MATRIX_Set(basis);
+                    x1_CUR_MATRIX_Rz4s((const int *)&joint_angle);
+                    x1_CUR_MATRIX_Get(work->matrix_buffer[work->chain_base_index + 1].elements);
+                    x1_CUR_MATRIX_Txyz4s(upper_translation);
+                    x1_CUR_MATRIX_Get(basis);
+                    x1_CUR_MATRIX_Get(work->interpolation_root.elements);
                     homogeneous = 1.0f;
                     JntCopyVector(&endpoint, (const Vector4 *)work->interpolation_root.elements[3]);
                     endpoint.w = homogeneous;
@@ -1059,13 +1059,13 @@ JntStaticChannel *JNT_constructMatrix(JntWork *work, JntStaticChannel *channel) 
                         *output_z = work->transform_basis[2][0] * x + work->transform_basis[2][1] * y +
                                     work->transform_basis[2][2] * z;
                     }
-                    alignXAxis(&two_link_axis, alignment);
-                    MATRIX_transpose3(alignment);
-                    CUR_MATRIX_Set(basis);
-                    CUR_MATRIX_4s3(alignment);
-                    CUR_MATRIX_Get(work->matrix_buffer[work->chain_base_index + 2].elements);
-                    CUR_MATRIX_Txyz4s(translation);
-                    CUR_MATRIX_Get(work->matrix_buffer[work->current_index].elements);
+                    x1_alignXAxis(&two_link_axis, alignment);
+                    x1_MATRIX_transpose3(alignment);
+                    x1_CUR_MATRIX_Set(basis);
+                    x1_CUR_MATRIX_4s3(alignment);
+                    x1_CUR_MATRIX_Get(work->matrix_buffer[work->chain_base_index + 2].elements);
+                    x1_CUR_MATRIX_Txyz4s(translation);
+                    x1_CUR_MATRIX_Get(work->matrix_buffer[work->current_index].elements);
                 } else if (work->matrix_index == 3) {
                     float x = target.x - work->chain_slots[0].translation.x;
                     float y = target.y - work->chain_slots[0].translation.y;
@@ -1076,15 +1076,15 @@ JntStaticChannel *JNT_constructMatrix(JntWork *work, JntStaticChannel *channel) 
                                  work->transform_basis[1][2] * z;
                     endpoint.z = work->transform_basis[2][0] * x + work->transform_basis[2][1] * y +
                                  work->transform_basis[2][2] * z;
-                    alignXAxis(&endpoint, alignment);
-                    MATRIX_transpose3(alignment);
-                    CUR_MATRIX_Set(work->transform_basis);
-                    CUR_MATRIX_4s3(alignment);
-                    CUR_MATRIX_Rx4s((const int *)&work->chain_slots[1].rotation.z);
-                    CUR_MATRIX_Sxyz4s(&work->chain_slots[1].scale);
-                    CUR_MATRIX_Get(work->matrix_buffer[work->chain_base_index + 1].elements);
-                    CUR_MATRIX_Txyz4s(translation);
-                    CUR_MATRIX_Get(work->matrix_buffer[work->chain_base_index + 2].elements);
+                    x1_alignXAxis(&endpoint, alignment);
+                    x1_MATRIX_transpose3(alignment);
+                    x1_CUR_MATRIX_Set(work->transform_basis);
+                    x1_CUR_MATRIX_4s3(alignment);
+                    x1_CUR_MATRIX_Rx4s((const int *)&work->chain_slots[1].rotation.z);
+                    x1_CUR_MATRIX_Sxyz4s(&work->chain_slots[1].scale);
+                    x1_CUR_MATRIX_Get(work->matrix_buffer[work->chain_base_index + 1].elements);
+                    x1_CUR_MATRIX_Txyz4s(translation);
+                    x1_CUR_MATRIX_Get(work->matrix_buffer[work->chain_base_index + 2].elements);
                 } else {
                     Vu0SubVector(&chain_axis, &target, &work->chain_slots[0].translation);
                     {
@@ -1100,11 +1100,11 @@ JntStaticChannel *JNT_constructMatrix(JntWork *work, JntStaticChannel *channel) 
                     }
                     distance = chain_axis.x * chain_axis.x + chain_axis.y * chain_axis.y + chain_axis.z * chain_axis.z;
                     chain_slot = &work->chain_slots[1];
-                    alignXAxis(&chain_axis, alignment);
-                    MATRIX_transpose3(alignment);
-                    CUR_MATRIX_Set(work->transform_basis);
-                    CUR_MATRIX_4s3(alignment);
-                    CUR_MATRIX_Get(work->transform_basis);
+                    x1_alignXAxis(&chain_axis, alignment);
+                    x1_MATRIX_transpose3(alignment);
+                    x1_CUR_MATRIX_Set(work->transform_basis);
+                    x1_CUR_MATRIX_4s3(alignment);
+                    x1_CUR_MATRIX_Get(work->transform_basis);
                     if ((chain_slot->attribute->channel_flags & JNT_KEY_LINK_PIVOT) != 0) {
                         Vector4 *pivot = (Vector4 *)work->matrix_buffer[chain_slot->attribute->pivot_index].elements[3];
                         float radius;
@@ -1131,7 +1131,7 @@ JntStaticChannel *JNT_constructMatrix(JntWork *work, JntStaticChannel *channel) 
                             chain_axis.x * chain_axis.x + chain_axis.y * chain_axis.y + z_component * z_component;
                         __builtin_sqrtf(norm_squared);
                         z_component = chain_axis.z;
-                        chain_slot->rotation.z = -xglAtan2(-z_component / radius, chain_axis.y / radius);
+                        chain_slot->rotation.z = -x1_xglAtan2(-z_component / radius, chain_axis.y / radius);
                     }
                     for (index = 2; index < work->matrix_index - 1; index++) {
                         float *joint_length = &work->chain_slots[index + 1].translation.x;
@@ -1170,14 +1170,14 @@ JntStaticChannel *JNT_constructMatrix(JntWork *work, JntStaticChannel *channel) 
                             cosine = -1.0f;
                             sine = 0.0f;
                         }
-                        chain_angle = xglAtan2(sine, cosine);
-                        CUR_MATRIX_Set(work->transform_basis);
-                        CUR_MATRIX_Rz4s((const int *)&chain_angle);
-                        CUR_MATRIX_Get(work->matrix_buffer[work->chain_base_index + index].elements);
-                        CUR_MATRIX_Txyz4s(&work->elements[index].translation);
-                        CUR_MATRIX_Get(work->transform_basis);
+                        chain_angle = x1_xglAtan2(sine, cosine);
+                        x1_CUR_MATRIX_Set(work->transform_basis);
+                        x1_CUR_MATRIX_Rz4s((const int *)&chain_angle);
+                        x1_CUR_MATRIX_Get(work->matrix_buffer[work->chain_base_index + index].elements);
+                        x1_CUR_MATRIX_Txyz4s(&work->elements[index].translation);
+                        x1_CUR_MATRIX_Get(work->transform_basis);
                     }
-                    CUR_MATRIX_GetT(&current_translation);
+                    x1_CUR_MATRIX_GetT(&current_translation);
                     {
                         float *output_y = &chain_axis.y;
                         float *output_z = &chain_axis.z;
@@ -1193,29 +1193,29 @@ JntStaticChannel *JNT_constructMatrix(JntWork *work, JntStaticChannel *channel) 
                                     work->transform_basis[2][2] * z_component;
                     }
                     distance = chain_axis.x * chain_axis.x + chain_axis.y * chain_axis.y + chain_axis.z * chain_axis.z;
-                    alignXAxis(&chain_axis, alignment);
-                    MATRIX_transpose3(alignment);
-                    CUR_MATRIX_Set(work->transform_basis);
-                    CUR_MATRIX_4s3(alignment);
-                    CUR_MATRIX_Get(work->matrix_buffer[work->chain_base_index + index].elements);
-                    CUR_MATRIX_Txyz4s(&work->chain_slots[index + 1].translation);
-                    CUR_MATRIX_Get(work->matrix_buffer[work->current_index].elements);
+                    x1_alignXAxis(&chain_axis, alignment);
+                    x1_MATRIX_transpose3(alignment);
+                    x1_CUR_MATRIX_Set(work->transform_basis);
+                    x1_CUR_MATRIX_4s3(alignment);
+                    x1_CUR_MATRIX_Get(work->matrix_buffer[work->chain_base_index + index].elements);
+                    x1_CUR_MATRIX_Txyz4s(&work->chain_slots[index + 1].translation);
+                    x1_CUR_MATRIX_Get(work->matrix_buffer[work->current_index].elements);
                 }
             }
             break;
         }
         case 5:
-            CUR_MATRIX_Set(work->matrix_buffer[channel->matrix_index].elements);
-            CUR_MATRIX_Txyz4s(&element->translation);
-            CUR_MATRIX_Rzyx4s((const int *)element->rotation);
-            CUR_MATRIX_Sxyz4s(&element->scale);
-            CUR_MATRIX_Get(work->matrix_buffer[work->current_index].elements);
+            x1_CUR_MATRIX_Set(work->matrix_buffer[channel->matrix_index].elements);
+            x1_CUR_MATRIX_Txyz4s(&element->translation);
+            x1_CUR_MATRIX_Rzyx4s((const int *)element->rotation);
+            x1_CUR_MATRIX_Sxyz4s(&element->scale);
+            x1_CUR_MATRIX_Get(work->matrix_buffer[work->current_index].elements);
             break;
         case 6: break;
         }
         if ((flags & JNT_CHANNEL_FLAG_INHERIT) != 0) {
             unsigned short channel_index;
-            xglMatrixUnit(work->root_correction);
+            x1_xglMatrixUnit(work->root_correction);
             channel_index = work->channel_index;
             if (work->current_index >= 4) {
                 float (*current)[4] = work->matrix_buffer[work->current_index].elements;
@@ -1244,7 +1244,7 @@ JntStaticChannel *JNT_constructMatrix(JntWork *work, JntStaticChannel *channel) 
 }
 
 /* Builds the channel's static matrix into matrix_buffer and advances the element index. */
-void *JNT_getStaticVal2(JntWork *work, JntStaticChannel *channel) {
+void *x1_JNT_getStaticVal2(JntWork *work, JntStaticChannel *channel) {
     int type;
     const Vector4 *translate;
     const int *rotate;
@@ -1259,22 +1259,22 @@ void *JNT_getStaticVal2(JntWork *work, JntStaticChannel *channel) {
     switch (type) {
     case 5:
         matrix = &work->matrix_buffer[channel->matrix_index];
-        CUR_MATRIX_Set(matrix);
-        CUR_MATRIX_Txyz4s(translate);
-        CUR_MATRIX_Rzyx4s(rotate);
+        x1_CUR_MATRIX_Set(matrix);
+        x1_CUR_MATRIX_Txyz4s(translate);
+        x1_CUR_MATRIX_Rzyx4s(rotate);
         matrix = &work->matrix_buffer[work->current_index];
-        CUR_MATRIX_Get(matrix);
+        x1_CUR_MATRIX_Get(matrix);
         break;
     case 1:
     case 2:
     case 3:
     case 4:
         matrix = &work->matrix_buffer[channel->matrix_index];
-        CUR_MATRIX_Set(matrix);
-        CUR_MATRIX_Txyz4s(translate);
-        CUR_MATRIX_Rzyx4s(rotate);
+        x1_CUR_MATRIX_Set(matrix);
+        x1_CUR_MATRIX_Txyz4s(translate);
+        x1_CUR_MATRIX_Rzyx4s(rotate);
         matrix = &work->matrix_buffer[work->current_index];
-        CUR_MATRIX_Get(matrix);
+        x1_CUR_MATRIX_Get(matrix);
         break;
     case 0:
     default: break;
@@ -1289,7 +1289,7 @@ void *JNT_getStaticVal2(JntWork *work, JntStaticChannel *channel) {
  * stores its matrix in matrix_buffer. Channels with the inherit flag also
  * update the root translation, rotation and scale.
  */
-JntStaticChannel *JNT_getVal2(JntWork *work, JntStaticChannel *channel, float frame) {
+JntStaticChannel *x1_JNT_getVal2(JntWork *work, JntStaticChannel *channel, float frame) {
     Vector4 *translation = &channel->translation;
     JntChainSlot *slot;
     float *rotate = channel->rotate.values;
@@ -1318,7 +1318,7 @@ JntStaticChannel *JNT_getVal2(JntWork *work, JntStaticChannel *channel, float fr
         value_mask = attribute->value_mask;
         channel_flags = attribute->channel_flags;
     } else {
-        attribute = FCV2_getPackAttribute(&work->cursor);
+        attribute = x1_FCV2_getPackAttribute(&work->x1_cursor);
         if (attribute->channel_flags == JNT_CHANNEL_FLAGS_END) {
             work->flags |= JNT_WORK_PACK_ENDED;
             return channel;
@@ -1329,12 +1329,12 @@ JntStaticChannel *JNT_getVal2(JntWork *work, JntStaticChannel *channel, float fr
     has_fcv = channel_flags & JNT_CHANNEL_FLAG_INHERIT;
     next_channel = channel + 1;
     if (has_fcv != 0) {
-        get_fcvpack(&work->channel_translation.x, &translation->x, work, value_mask, frame);
+        x1_get_fcvpack(&work->channel_translation.x, &translation->x, work, value_mask, frame);
         value_mask >>= 3;
-        get_fcvpack(&work->channel_rotation.x, rotate, work, value_mask, frame);
+        x1_get_fcvpack(&work->channel_rotation.x, rotate, work, value_mask, frame);
         value_mask >>= 3;
-        get_fcvpack_fix(&work->channel_scale.x, 1.0f, work, value_mask, frame);
-        get_fcvpack_flag(work, value_mask >> 1, frame);
+        x1_get_fcvpack_fix(&work->channel_scale.x, 1.0f, work, value_mask, frame);
+        x1_get_fcvpack_flag(work, value_mask >> 1, frame);
         value_mask = 0;
         work->root_translation.x = work->channel_translation.x;
         work->root_translation.y = work->channel_translation.y;
@@ -1357,17 +1357,17 @@ JntStaticChannel *JNT_getVal2(JntWork *work, JntStaticChannel *channel, float fr
         int slot;
         int link;
 
-        CUR_MATRIX_Set((work->matrix_buffer + channel->matrix_index)->elements);
+        x1_CUR_MATRIX_Set((work->matrix_buffer + channel->matrix_index)->elements);
         work->channel_translation.w = 1.0f;
         work->channel_scale.w = 1.0f;
         if (has_fcv == 0) {
-            get_fcvpack(&work->channel_translation.x, &translation->x, work, value_mask, frame);
+            x1_get_fcvpack(&work->channel_translation.x, &translation->x, work, value_mask, frame);
             value_mask >>= 3;
-            get_fcvpack(&work->channel_rotation.x, rotate, work, value_mask, frame);
+            x1_get_fcvpack(&work->channel_rotation.x, rotate, work, value_mask, frame);
             value_mask >>= 3;
             for (index = 0; index < 3; index++) {
                 if ((value_mask & (1 << index)) != 0) {
-                    ((float *)&work->channel_scale)[index] = FCV2_getPackValue(&work->cursor, frame);
+                    ((float *)&work->channel_scale)[index] = x1_FCV2_getPackValue(&work->x1_cursor, frame);
                 }
             }
         }
@@ -1375,23 +1375,23 @@ JntStaticChannel *JNT_getVal2(JntWork *work, JntStaticChannel *channel, float fr
             if (channel_flags & JNT_KEY_LINK_TRANSLATION) {
                 link = attribute->translation_index;
                 if (link < work->current_index) {
-                    CUR_MATRIX_SetT((const Vector4 *)(work->matrix_buffer + link)->elements[3]);
+                    x1_CUR_MATRIX_SetT((const Vector4 *)(work->matrix_buffer + link)->elements[3]);
                 }
             } else {
-                CUR_MATRIX_Txyz4s(&work->channel_translation);
+                x1_CUR_MATRIX_Txyz4s(&work->channel_translation);
             }
             if (channel_flags & JNT_KEY_LINK_ROTATION) {
                 link = attribute->rotation_index;
                 if (link < work->current_index) {
-                    CUR_MATRIX_SetR((work->matrix_buffer + link)->elements);
+                    x1_CUR_MATRIX_SetR((work->matrix_buffer + link)->elements);
                 }
             } else {
-                CUR_MATRIX_Rzyx4s((const int *)&work->channel_rotation);
-                CUR_MATRIX_Sxyz4s(&work->channel_scale);
+                x1_CUR_MATRIX_Rzyx4s((const int *)&work->channel_rotation);
+                x1_CUR_MATRIX_Sxyz4s(&work->channel_scale);
             }
         } else {
-            CUR_MATRIX_Txyz4s(&work->channel_translation);
-            CUR_MATRIX_Rzyx4s((const int *)&work->channel_rotation);
+            x1_CUR_MATRIX_Txyz4s(&work->channel_translation);
+            x1_CUR_MATRIX_Rzyx4s((const int *)&work->channel_rotation);
         }
         limit_offset = channel->rotation_limits_offset;
         if (limit_offset != 0) {
@@ -1403,25 +1403,25 @@ JntStaticChannel *JNT_getVal2(JntWork *work, JntStaticChannel *channel, float fr
                     (struct ActorShapeBinding *)((unsigned char *)limit + limit->deferred_offset);
                 if (channel_flags & JNT_KEY_LINK_TRANSLATION) {
                     if (attribute->translation_index < work->current_index) {
-                        CUR_MATRIX_SetT(&work->channel_translation);
+                        x1_CUR_MATRIX_SetT(&work->channel_translation);
                     }
                 } else {
-                    CUR_MATRIX_SetT(&work->channel_translation);
+                    x1_CUR_MATRIX_SetT(&work->channel_translation);
                 }
             }
         }
-        CUR_MATRIX_Get((work->matrix_buffer + work->current_index)->elements);
+        x1_CUR_MATRIX_Get((work->matrix_buffer + work->current_index)->elements);
         break;
     }
     case 3: {
-        CUR_MATRIX_Set((work->matrix_buffer + channel->matrix_index)->elements);
+        x1_CUR_MATRIX_Set((work->matrix_buffer + channel->matrix_index)->elements);
         work->chain_base_index = (short)work->current_index;
-        get_fcvpack(&work->channel_translation.x, &translation->x, work, value_mask, frame);
-        get_fcvpack(&work->channel_rotation.x, rotate, work, value_mask >> 3, frame);
-        CUR_MATRIX_Txyz4s(&work->channel_translation);
-        CUR_MATRIX_Rzyx4s((const int *)&work->channel_rotation);
-        CUR_MATRIX_Get((float (*)[4])work->transform_basis);
-        CUR_MATRIX_Get((work->matrix_buffer + work->current_index)->elements);
+        x1_get_fcvpack(&work->channel_translation.x, &translation->x, work, value_mask, frame);
+        x1_get_fcvpack(&work->channel_rotation.x, rotate, work, value_mask >> 3, frame);
+        x1_CUR_MATRIX_Txyz4s(&work->channel_translation);
+        x1_CUR_MATRIX_Rzyx4s((const int *)&work->channel_rotation);
+        x1_CUR_MATRIX_Get((float (*)[4])work->transform_basis);
+        x1_CUR_MATRIX_Get((work->matrix_buffer + work->current_index)->elements);
         work->chain_length = 0.0f;
         {
             Vector4 *root_translation = &jntChainAt(work, 0)->translation;
@@ -1444,8 +1444,8 @@ JntStaticChannel *JNT_getVal2(JntWork *work, JntStaticChannel *channel, float fr
         slot = jntChainAt(work, work->matrix_index);
         rotation = &slot->rotation.x;
         value_mask >>= 3;
-        get_fcvpack(rotation, rotate, work, value_mask, frame);
-        get_fcvpack_fix(&slot->scale.x, 1.0f, work, value_mask >> 3, frame);
+        x1_get_fcvpack(rotation, rotate, work, value_mask, frame);
+        x1_get_fcvpack_fix(&slot->scale.x, 1.0f, work, value_mask >> 3, frame);
         limit_offset = channel->rotation_limits_offset;
         if (limit_offset != 0) {
             limit = (JntRotationLimitHeader *)((unsigned char *)channel + limit_offset);
@@ -1515,7 +1515,7 @@ JntStaticChannel *JNT_getVal2(JntWork *work, JntStaticChannel *channel, float fr
         if (!computed) {
             Vector4 *slot_translation;
 
-            CUR_MATRIX_Set(work->transform_basis);
+            x1_CUR_MATRIX_Set(work->transform_basis);
             for (index = 1; index <= work->matrix_index - 1; index++) {
                 struct FcvPackAttribute *slot_attribute;
 
@@ -1529,23 +1529,23 @@ JntStaticChannel *JNT_getVal2(JntWork *work, JntStaticChannel *channel, float fr
                     if (rotation_index < work->current_index) {
                         JntMatrix *rotation_matrix = work->matrix_buffer + rotation_index;
 
-                        CUR_MATRIX_Txyz4s(&slot->translation);
-                        CUR_MATRIX_SetR(rotation_matrix->elements);
-                        CUR_MATRIX_Get((work->matrix_buffer + (work->chain_base_index + index))->elements);
+                        x1_CUR_MATRIX_Txyz4s(&slot->translation);
+                        x1_CUR_MATRIX_SetR(rotation_matrix->elements);
+                        x1_CUR_MATRIX_Get((work->matrix_buffer + (work->chain_base_index + index))->elements);
                     }
                 } else {
                     slot->translation.x = __builtin_fabsf(slot->translation.x);
-                    CUR_MATRIX_Txyz4s(&slot->translation);
-                    CUR_MATRIX_Rzyx4s((const int *)&slot->rotation);
-                    CUR_MATRIX_Sxyz4s(&slot->scale);
-                    CUR_MATRIX_Get((work->matrix_buffer + (work->chain_base_index + index))->elements);
+                    x1_CUR_MATRIX_Txyz4s(&slot->translation);
+                    x1_CUR_MATRIX_Rzyx4s((const int *)&slot->rotation);
+                    x1_CUR_MATRIX_Sxyz4s(&slot->scale);
+                    x1_CUR_MATRIX_Get((work->matrix_buffer + (work->chain_base_index + index))->elements);
                 }
             }
             slot_translation = &jntChainAt(work, index)->translation;
             *slot_translation = *translation;
             slot_translation->w = 1.0f;
-            CUR_MATRIX_Txyz4s(slot_translation);
-            CUR_MATRIX_Get((work->matrix_buffer + work->current_index)->elements);
+            x1_CUR_MATRIX_Txyz4s(slot_translation);
+            x1_CUR_MATRIX_Get((work->matrix_buffer + work->current_index)->elements);
         } else {
             Vector4 *slot_translation;
 
@@ -1571,11 +1571,11 @@ JntStaticChannel *JNT_getVal2(JntWork *work, JntStaticChannel *channel, float fr
                 axis_a.z = work->transform_basis[2][0] * lane_x + work->transform_basis[2][1] * lane_y +
                            work->transform_basis[2][2] * lane_z;
                 root_len = (axis_a.x * axis_a.x + axis_a.y * axis_a.y) + axis_a.z * axis_a.z;
-                alignXAxis(&axis_a, basis_frame);
-                MATRIX_transpose3(basis_frame);
-                CUR_MATRIX_Set(work->transform_basis);
-                CUR_MATRIX_4s3(basis_frame);
-                CUR_MATRIX_Get(work->transform_basis);
+                x1_alignXAxis(&axis_a, basis_frame);
+                x1_MATRIX_transpose3(basis_frame);
+                x1_CUR_MATRIX_Set(work->transform_basis);
+                x1_CUR_MATRIX_4s3(basis_frame);
+                x1_CUR_MATRIX_Get(work->transform_basis);
                 if ((jntChainAt(work, 1)->attribute->channel_flags & JNT_KEY_LINK_PIVOT) != 0) {
                     float *pivot;
                     float len;
@@ -1597,15 +1597,15 @@ JntStaticChannel *JNT_getVal2(JntWork *work, JntStaticChannel *channel, float fr
                                work->transform_basis[2][2] * lane_z;
                     len = __builtin_sqrtf(axis_a.y * axis_a.y + axis_a.z * axis_a.z);
                     __builtin_sqrtf(axis_a.x * axis_a.x + axis_a.y * axis_a.y + axis_a.z * axis_a.z);
-                    angle = -xglAtan2(-axis_a.z / len, axis_a.y / len);
-                    CUR_MATRIX_Set(work->transform_basis);
-                    CUR_MATRIX_Rx4s((const int *)&angle);
-                    CUR_MATRIX_Sxyz4s(&jntChainAt(work, 1)->scale);
-                    CUR_MATRIX_Get(work->transform_basis);
+                    angle = -x1_xglAtan2(-axis_a.z / len, axis_a.y / len);
+                    x1_CUR_MATRIX_Set(work->transform_basis);
+                    x1_CUR_MATRIX_Rx4s((const int *)&angle);
+                    x1_CUR_MATRIX_Sxyz4s(&jntChainAt(work, 1)->scale);
+                    x1_CUR_MATRIX_Get(work->transform_basis);
                 } else {
-                    CUR_MATRIX_Rx4s((const int *)&jntChainAt(work, 1)->rotation.z);
-                    CUR_MATRIX_Sxyz4s(&jntChainAt(work, 1)->scale);
-                    CUR_MATRIX_Set(work->transform_basis);
+                    x1_CUR_MATRIX_Rx4s((const int *)&jntChainAt(work, 1)->rotation.z);
+                    x1_CUR_MATRIX_Sxyz4s(&jntChainAt(work, 1)->scale);
+                    x1_CUR_MATRIX_Set(work->transform_basis);
                 }
                 {
                     float lane_x;
@@ -1643,13 +1643,13 @@ JntStaticChannel *JNT_getVal2(JntWork *work, JntStaticChannel *channel, float fr
                         cosine = -1.0f;
                         yv = 0.0f;
                     }
-                    ang = xglAtan2(yv, cosine);
-                    CUR_MATRIX_Set(work->transform_basis);
-                    CUR_MATRIX_Rz4s((const int *)&ang);
-                    CUR_MATRIX_Get((work->matrix_buffer + work->chain_base_index + 1)->elements);
-                    CUR_MATRIX_Txyz4s(&jntChainAt(work, 2)->translation);
-                    CUR_MATRIX_Get(work->transform_basis);
-                    CUR_MATRIX_GetT(&mid_b);
+                    ang = x1_xglAtan2(yv, cosine);
+                    x1_CUR_MATRIX_Set(work->transform_basis);
+                    x1_CUR_MATRIX_Rz4s((const int *)&ang);
+                    x1_CUR_MATRIX_Get((work->matrix_buffer + work->chain_base_index + 1)->elements);
+                    x1_CUR_MATRIX_Txyz4s(&jntChainAt(work, 2)->translation);
+                    x1_CUR_MATRIX_Get(work->transform_basis);
+                    x1_CUR_MATRIX_GetT(&mid_b);
                     /* sums_pair[1] minus mid_b (the translation just read back), as one VU0 vector subtract. */
                     Vu0SubVector(&axis_a, &sums_pair[1], &mid_b);
                     lane_x = axis_a.x;
@@ -1662,13 +1662,13 @@ JntStaticChannel *JNT_getVal2(JntWork *work, JntStaticChannel *channel, float fr
                             work->transform_basis[1][2] * lane_z;
                     ap[1] = (work->transform_basis[2][0] * lane_x + work->transform_basis[2][1] * lane_y) +
                             work->transform_basis[2][2] * lane_z;
-                    alignXAxis(&axis_a, basis_frame);
-                    MATRIX_transpose3(basis_frame);
-                    CUR_MATRIX_Set(work->transform_basis);
-                    CUR_MATRIX_4s3(basis_frame);
-                    CUR_MATRIX_Get((work->matrix_buffer + work->chain_base_index + 2)->elements);
-                    CUR_MATRIX_Txyz4s(&jntChainAt(work, 3)->translation);
-                    CUR_MATRIX_Get((work->matrix_buffer + work->current_index)->elements);
+                    x1_alignXAxis(&axis_a, basis_frame);
+                    x1_MATRIX_transpose3(basis_frame);
+                    x1_CUR_MATRIX_Set(work->transform_basis);
+                    x1_CUR_MATRIX_4s3(basis_frame);
+                    x1_CUR_MATRIX_Get((work->matrix_buffer + work->chain_base_index + 2)->elements);
+                    x1_CUR_MATRIX_Txyz4s(&jntChainAt(work, 3)->translation);
+                    x1_CUR_MATRIX_Get((work->matrix_buffer + work->current_index)->elements);
                 }
             } else if (work->matrix_index == 3) {
                 float dx = sums_pair[1].x - jntChainAt(work, 0)->translation.x;
@@ -1681,15 +1681,15 @@ JntStaticChannel *JNT_getVal2(JntWork *work, JntStaticChannel *channel, float fr
                           work->transform_basis[1][2] * dz;
                 mid_b.z = work->transform_basis[2][0] * dx + work->transform_basis[2][1] * dy +
                           work->transform_basis[2][2] * dz;
-                alignXAxis(&mid_b, basis_frame);
-                MATRIX_transpose3(basis_frame);
-                CUR_MATRIX_Set(work->transform_basis);
-                CUR_MATRIX_4s3(basis_frame);
-                CUR_MATRIX_Rx4s((const int *)&jntChainAt(work, 1)->rotation.z);
-                CUR_MATRIX_Sxyz4s(&jntChainAt(work, 1)->scale);
-                CUR_MATRIX_Get((work->matrix_buffer + work->chain_base_index + 1)->elements);
-                CUR_MATRIX_Txyz4s(&jntChainAt(work, 2)->translation);
-                CUR_MATRIX_Get((work->matrix_buffer + work->chain_base_index + 2)->elements);
+                x1_alignXAxis(&mid_b, basis_frame);
+                x1_MATRIX_transpose3(basis_frame);
+                x1_CUR_MATRIX_Set(work->transform_basis);
+                x1_CUR_MATRIX_4s3(basis_frame);
+                x1_CUR_MATRIX_Rx4s((const int *)&jntChainAt(work, 1)->rotation.z);
+                x1_CUR_MATRIX_Sxyz4s(&jntChainAt(work, 1)->scale);
+                x1_CUR_MATRIX_Get((work->matrix_buffer + work->chain_base_index + 1)->elements);
+                x1_CUR_MATRIX_Txyz4s(&jntChainAt(work, 2)->translation);
+                x1_CUR_MATRIX_Get((work->matrix_buffer + work->chain_base_index + 2)->elements);
             } else {
                 Vector4 *cp = &axis_c;
                 float lane_x;
@@ -1710,11 +1710,11 @@ JntStaticChannel *JNT_getVal2(JntWork *work, JntStaticChannel *channel, float fr
                               work->transform_basis[2][2] * lane_z;
                 axis_c.z = direction_z;
                 root_len = (axis_c.x * axis_c.x + axis_c.y * axis_c.y) + axis_c.z * axis_c.z;
-                alignXAxis(cp, basis_frame);
-                MATRIX_transpose3(basis_frame);
-                CUR_MATRIX_Set(work->transform_basis);
-                CUR_MATRIX_4s3(basis_frame);
-                CUR_MATRIX_Get(work->transform_basis);
+                x1_alignXAxis(cp, basis_frame);
+                x1_MATRIX_transpose3(basis_frame);
+                x1_CUR_MATRIX_Set(work->transform_basis);
+                x1_CUR_MATRIX_4s3(basis_frame);
+                x1_CUR_MATRIX_Get(work->transform_basis);
                 slot = jntChainAt(work, 1);
                 if ((slot->attribute->channel_flags & JNT_KEY_LINK_PIVOT) != 0) {
                     float *pivot;
@@ -1737,7 +1737,7 @@ JntStaticChannel *JNT_getVal2(JntWork *work, JntStaticChannel *channel, float fr
                     direction_z = axis_c.y * axis_c.y + axis_c.z * axis_c.z;
                     len = __builtin_sqrtf(direction_z);
                     __builtin_sqrtf(axis_c.x * axis_c.x + axis_c.y * axis_c.y + axis_c.z * axis_c.z);
-                    slot->rotation.z = -xglAtan2(-axis_c.z / len, axis_c.y / len);
+                    slot->rotation.z = -x1_xglAtan2(-axis_c.z / len, axis_c.y / len);
                 }
                 for (index = 2; index < work->matrix_index - 1; index++) {
                     float a_val;
@@ -1773,15 +1773,15 @@ JntStaticChannel *JNT_getVal2(JntWork *work, JntStaticChannel *channel, float fr
                         cosine = -1.0f;
                         yv = 0.0f;
                     }
-                    ang = xglAtan2(yv, cosine);
-                    CUR_MATRIX_Set(work->transform_basis);
-                    CUR_MATRIX_Rz4s((const int *)&ang);
-                    CUR_MATRIX_Get((work->matrix_buffer + (work->chain_base_index + index))->elements);
-                    CUR_MATRIX_Txyz4s(&jntChainAt(work, index)->translation);
-                    CUR_MATRIX_Get(work->transform_basis);
+                    ang = x1_xglAtan2(yv, cosine);
+                    x1_CUR_MATRIX_Set(work->transform_basis);
+                    x1_CUR_MATRIX_Rz4s((const int *)&ang);
+                    x1_CUR_MATRIX_Get((work->matrix_buffer + (work->chain_base_index + index))->elements);
+                    x1_CUR_MATRIX_Txyz4s(&jntChainAt(work, index)->translation);
+                    x1_CUR_MATRIX_Get(work->transform_basis);
                 }
                 last_len = root_len;
-                CUR_MATRIX_GetT(&tip_c);
+                x1_CUR_MATRIX_GetT(&tip_c);
                 {
                     float tip_dx = sums_pair[1].x - tip_c.x;
                     float tip_dy = sums_pair[1].y - tip_c.y;
@@ -1798,33 +1798,33 @@ JntStaticChannel *JNT_getVal2(JntWork *work, JntStaticChannel *channel, float fr
                         (work->transform_basis[2][0] * tip_dx + work->transform_basis[2][1] * tip_dy) +
                         work->transform_basis[2][2] * direction_z;
                 }
-                alignXAxis(cp, basis_frame);
-                MATRIX_transpose3(basis_frame);
-                CUR_MATRIX_Set(work->transform_basis);
-                CUR_MATRIX_4s3(basis_frame);
-                CUR_MATRIX_Get((work->matrix_buffer + (work->chain_base_index + index))->elements);
-                CUR_MATRIX_Txyz4s(&jntChainAt(work, index + 1)->translation);
-                CUR_MATRIX_Get((work->matrix_buffer + work->current_index)->elements);
+                x1_alignXAxis(cp, basis_frame);
+                x1_MATRIX_transpose3(basis_frame);
+                x1_CUR_MATRIX_Set(work->transform_basis);
+                x1_CUR_MATRIX_4s3(basis_frame);
+                x1_CUR_MATRIX_Get((work->matrix_buffer + (work->chain_base_index + index))->elements);
+                x1_CUR_MATRIX_Txyz4s(&jntChainAt(work, index + 1)->translation);
+                x1_CUR_MATRIX_Get((work->matrix_buffer + work->current_index)->elements);
             }
         }
         break;
     }
     case 5:
-        CUR_MATRIX_Set((work->matrix_buffer + channel->matrix_index)->elements);
-        get_fcvpack(&work->channel_translation.x, &translation->x, work, value_mask, frame);
+        x1_CUR_MATRIX_Set((work->matrix_buffer + channel->matrix_index)->elements);
+        x1_get_fcvpack(&work->channel_translation.x, &translation->x, work, value_mask, frame);
         value_mask >>= 3;
-        get_fcvpack(&work->channel_rotation.x, rotate, work, value_mask, frame);
-        get_fcvpack_fix(&work->channel_scale.x, 1.0f, work, value_mask >> 3, frame);
-        CUR_MATRIX_Txyz4s(&work->channel_translation);
-        CUR_MATRIX_Rzyx4s((const int *)&work->channel_rotation);
-        CUR_MATRIX_Sxyz4s(&work->channel_scale);
-        CUR_MATRIX_Get((work->matrix_buffer + work->current_index)->elements);
+        x1_get_fcvpack(&work->channel_rotation.x, rotate, work, value_mask, frame);
+        x1_get_fcvpack_fix(&work->channel_scale.x, 1.0f, work, value_mask >> 3, frame);
+        x1_CUR_MATRIX_Txyz4s(&work->channel_translation);
+        x1_CUR_MATRIX_Rzyx4s((const int *)&work->channel_rotation);
+        x1_CUR_MATRIX_Sxyz4s(&work->channel_scale);
+        x1_CUR_MATRIX_Get((work->matrix_buffer + work->current_index)->elements);
         break;
     case 6: break;
     }
     /* Inherited channels snap this matrix's translation onto its parent and keep the offset in root_correction. */
     if (has_fcv != 0) {
-        xglMatrixUnit(work->root_correction);
+        x1_xglMatrixUnit(work->root_correction);
         value_mask = work->channel_index;
         if ((value_mask & 7) == 0) {
             float *dest = (float *)(work->current_index * sizeof(JntMatrix) + (int)work->matrix_buffer);
@@ -1846,7 +1846,7 @@ JntStaticChannel *JNT_getVal2(JntWork *work, JntStaticChannel *channel, float fr
  * Matrix-path sampler, a variant of JNT_getVal2 that falls back to the static
  * channel's translation when a pack value is unset.
  */
-JntStaticChannel *JNT_getVal_HOGE2(JntWork *work, JntStaticChannel *channel, float frame) {
+JntStaticChannel *x1_JNT_getVal_HOGE2(JntWork *work, JntStaticChannel *channel, float frame) {
     Vector4 displacement;
     Vector4 sums;
     float *translate = &channel->translation.x;
@@ -1859,16 +1859,16 @@ JntStaticChannel *JNT_getVal_HOGE2(JntWork *work, JntStaticChannel *channel, flo
     sums.w = 1.0f;
     displacement.w = 1.0f;
     next_channel = channel + 1;
-    attribute = FCV2_getPackAttribute(&work->cursor);
+    attribute = x1_FCV2_getPackAttribute(&work->x1_cursor);
     value_mask = attribute->value_mask;
     if ((attribute->channel_flags & JNT_CHANNEL_FLAG_INHERIT) != 0) {
         decoded_translation = &work->channel_translation;
-        get_fcvpack(&decoded_translation->x, translate, work, value_mask, frame);
+        x1_get_fcvpack(&decoded_translation->x, translate, work, value_mask, frame);
         value_mask >>= 3;
-        get_fcvpack(&work->channel_rotation.x, rotate, work, value_mask, frame);
+        x1_get_fcvpack(&work->channel_rotation.x, rotate, work, value_mask, frame);
         value_mask >>= 3;
-        get_fcvpack_fix(&work->channel_scale.x, 1.0f, work, value_mask, frame);
-        get_fcvpack_flag(work, value_mask >> 1, frame);
+        x1_get_fcvpack_fix(&work->channel_scale.x, 1.0f, work, value_mask, frame);
+        x1_get_fcvpack_flag(work, value_mask >> 1, frame);
         value_mask = 0;
         work->root_translation.x = work->channel_translation.x;
         work->root_translation.y = work->channel_translation.y;
@@ -1890,48 +1890,48 @@ JntStaticChannel *JNT_getVal_HOGE2(JntWork *work, JntStaticChannel *channel, flo
         int slot;
         int link;
 
-        CUR_MATRIX_Set((work->matrix_buffer + channel->matrix_index)->elements);
+        x1_CUR_MATRIX_Set((work->matrix_buffer + channel->matrix_index)->elements);
         work->channel_translation.w = 1.0f;
         work->channel_scale.w = 1.0f;
         for (index = 0; index < 3; index++) {
             if ((value_mask & (1 << index)) != 0) {
-                (&work->channel_translation.x)[index] = FCV2_getPackValue(&work->cursor, frame);
+                (&work->channel_translation.x)[index] = x1_FCV2_getPackValue(&work->x1_cursor, frame);
             }
         }
         value_mask >>= 3;
         for (index = 0; index < 3; index++) {
             if ((value_mask & (1 << index)) != 0) {
-                (&work->channel_rotation.x)[index] = FCV2_getPackValue(&work->cursor, frame);
+                (&work->channel_rotation.x)[index] = x1_FCV2_getPackValue(&work->x1_cursor, frame);
             }
         }
         value_mask >>= 3;
         for (index = 0; index < 3; index++) {
             if ((value_mask & (1 << index)) != 0) {
-                (&work->channel_scale.x)[index] = FCV2_getPackValue(&work->cursor, frame);
+                (&work->channel_scale.x)[index] = x1_FCV2_getPackValue(&work->x1_cursor, frame);
             }
         }
         if ((attribute->channel_flags & JNT_KEY_LINK_MASK) != 0) {
             if (attribute->channel_flags & JNT_KEY_LINK_TRANSLATION) {
                 link = attribute->translation_index;
                 if (link < work->current_index) {
-                    CUR_MATRIX_SetT((const Vector4 *)(work->matrix_buffer + link)->elements[3]);
+                    x1_CUR_MATRIX_SetT((const Vector4 *)(work->matrix_buffer + link)->elements[3]);
                 }
             } else {
-                CUR_MATRIX_Txyz4s(&work->channel_translation);
+                x1_CUR_MATRIX_Txyz4s(&work->channel_translation);
             }
             if (attribute->channel_flags & JNT_KEY_LINK_ROTATION) {
                 link = attribute->rotation_index;
                 if (link < work->current_index) {
-                    CUR_MATRIX_SetR((work->matrix_buffer + link)->elements);
+                    x1_CUR_MATRIX_SetR((work->matrix_buffer + link)->elements);
                 }
             } else {
-                CUR_MATRIX_Rzyx4s((const int *)&work->channel_rotation);
-                CUR_MATRIX_Sxyz4s(&work->channel_scale);
+                x1_CUR_MATRIX_Rzyx4s((const int *)&work->channel_rotation);
+                x1_CUR_MATRIX_Sxyz4s(&work->channel_scale);
             }
         } else {
-            CUR_MATRIX_Txyz4s(&work->channel_translation);
-            CUR_MATRIX_Rzyx4s((const int *)&work->channel_rotation);
-            CUR_MATRIX_Sxyz4s(&work->channel_scale);
+            x1_CUR_MATRIX_Txyz4s(&work->channel_translation);
+            x1_CUR_MATRIX_Rzyx4s((const int *)&work->channel_rotation);
+            x1_CUR_MATRIX_Sxyz4s(&work->channel_scale);
         }
         limit_offset = channel->rotation_limits_offset;
         if (limit_offset != 0) {
@@ -1943,23 +1943,23 @@ JntStaticChannel *JNT_getVal_HOGE2(JntWork *work, JntStaticChannel *channel, flo
                     (struct ActorShapeBinding *)((unsigned char *)limit + limit->deferred_offset);
                 if (attribute->channel_flags & JNT_KEY_LINK_TRANSLATION) {
                     if (attribute->translation_index < work->current_index) {
-                        CUR_MATRIX_SetT(&work->channel_translation);
+                        x1_CUR_MATRIX_SetT(&work->channel_translation);
                     }
                 } else {
-                    CUR_MATRIX_SetT(&work->channel_translation);
+                    x1_CUR_MATRIX_SetT(&work->channel_translation);
                 }
             }
         }
-        CUR_MATRIX_Get((work->matrix_buffer + work->current_index)->elements);
+        x1_CUR_MATRIX_Get((work->matrix_buffer + work->current_index)->elements);
         break;
     }
     case 3: {
         decoded_translation = &work->channel_translation;
-        CUR_MATRIX_Set((work->matrix_buffer + channel->matrix_index)->elements);
+        x1_CUR_MATRIX_Set((work->matrix_buffer + channel->matrix_index)->elements);
         work->chain_base_index = (short)work->current_index;
         for (index = 0; index < 3; index++) {
             if ((value_mask & (1 << index)) != 0) {
-                (&decoded_translation->x)[index] = FCV2_getPackValue(&work->cursor, frame);
+                (&decoded_translation->x)[index] = x1_FCV2_getPackValue(&work->x1_cursor, frame);
                 {
                     const float *fallback_sample = translate;
 
@@ -1970,11 +1970,11 @@ JntStaticChannel *JNT_getVal_HOGE2(JntWork *work, JntStaticChannel *channel, flo
                 (&decoded_translation->x)[index] = 0.0f;
             }
         }
-        get_fcvpack_fix(&work->channel_rotation.x, 0.0f, work, value_mask >> 3, frame);
-        CUR_MATRIX_Txyz4s(decoded_translation);
-        CUR_MATRIX_Rzyx4s((const int *)&work->channel_rotation);
-        CUR_MATRIX_Get((float (*)[4])work->transform_basis);
-        CUR_MATRIX_Get((work->matrix_buffer + work->current_index)->elements);
+        x1_get_fcvpack_fix(&work->channel_rotation.x, 0.0f, work, value_mask >> 3, frame);
+        x1_CUR_MATRIX_Txyz4s(decoded_translation);
+        x1_CUR_MATRIX_Rzyx4s((const int *)&work->channel_rotation);
+        x1_CUR_MATRIX_Get((float (*)[4])work->transform_basis);
+        x1_CUR_MATRIX_Get((work->matrix_buffer + work->current_index)->elements);
         {
             Vector4 *root_translation = &jntChainAt(work, 0)->translation;
 
@@ -1997,8 +1997,8 @@ JntStaticChannel *JNT_getVal_HOGE2(JntWork *work, JntStaticChannel *channel, flo
         slot = jntChainAt(work, work->matrix_index);
         rotation = &slot->rotation.x;
         value_mask >>= 3;
-        get_fcvpack_fix(rotation, 0.0f, work, value_mask, frame);
-        get_fcvpack_fix(&slot->scale.x, 0.0f, work, value_mask >> 3, frame);
+        x1_get_fcvpack_fix(rotation, 0.0f, work, value_mask, frame);
+        x1_get_fcvpack_fix(&slot->scale.x, 0.0f, work, value_mask >> 3, frame);
         limit_offset = channel->rotation_limits_offset;
         if (limit_offset != 0) {
             limit = (JntRotationLimitHeader *)((unsigned char *)channel + limit_offset);
@@ -2073,7 +2073,7 @@ JntStaticChannel *JNT_getVal_HOGE2(JntWork *work, JntStaticChannel *channel, flo
             JntChainSlot *slot;
             Vector4 *slot_translation;
 
-            CUR_MATRIX_Set(work->transform_basis);
+            x1_CUR_MATRIX_Set(work->transform_basis);
             for (index = 1; index <= work->matrix_index - 1; index++) {
                 struct FcvPackAttribute *slot_attribute;
 
@@ -2087,24 +2087,24 @@ JntStaticChannel *JNT_getVal_HOGE2(JntWork *work, JntStaticChannel *channel, flo
                     if (rotation_index < work->current_index) {
                         JntMatrix *rotation_matrix = work->matrix_buffer + rotation_index;
 
-                        CUR_MATRIX_Txyz4s(&slot->translation);
-                        CUR_MATRIX_SetR(rotation_matrix->elements);
-                        CUR_MATRIX_Get((work->matrix_buffer + (work->chain_base_index + index))->elements);
+                        x1_CUR_MATRIX_Txyz4s(&slot->translation);
+                        x1_CUR_MATRIX_SetR(rotation_matrix->elements);
+                        x1_CUR_MATRIX_Get((work->matrix_buffer + (work->chain_base_index + index))->elements);
                     }
                 } else {
                     slot->translation.x = __builtin_fabsf(slot->translation.x);
-                    CUR_MATRIX_Txyz4s(&slot->translation);
-                    CUR_MATRIX_Rzyx4s((const int *)&slot->rotation);
-                    CUR_MATRIX_Sxyz4s(&slot->scale);
-                    CUR_MATRIX_Get((work->matrix_buffer + (work->chain_base_index + index))->elements);
+                    x1_CUR_MATRIX_Txyz4s(&slot->translation);
+                    x1_CUR_MATRIX_Rzyx4s((const int *)&slot->rotation);
+                    x1_CUR_MATRIX_Sxyz4s(&slot->scale);
+                    x1_CUR_MATRIX_Get((work->matrix_buffer + (work->chain_base_index + index))->elements);
                 }
             }
             slot_translation = &jntChainAt(work, index)->translation;
             slot_translation->x = translate[0];
             slot_translation->y = translate[1];
             slot_translation->z = translate[2];
-            CUR_MATRIX_Txyz4s(slot_translation);
-            CUR_MATRIX_Get((work->matrix_buffer + work->current_index)->elements);
+            x1_CUR_MATRIX_Txyz4s(slot_translation);
+            x1_CUR_MATRIX_Get((work->matrix_buffer + work->current_index)->elements);
         } else {
             JntChainSlot *slot = jntChainAt(work, work->matrix_index);
 
@@ -2131,11 +2131,11 @@ JntStaticChannel *JNT_getVal_HOGE2(JntWork *work, JntStaticChannel *channel, flo
                 axis_a.z = (work->transform_basis[2][0] * lane_x + work->transform_basis[2][1] * lane_y) +
                            work->transform_basis[2][2] * lane_z;
                 root_len = (axis_a.x * axis_a.x + axis_a.y * axis_a.y) + axis_a.z * axis_a.z;
-                alignXAxis(&axis_a, basis_frame);
-                MATRIX_transpose3(basis_frame);
-                CUR_MATRIX_Set(work->transform_basis);
-                CUR_MATRIX_4s3(basis_frame);
-                CUR_MATRIX_Get(work->transform_basis);
+                x1_alignXAxis(&axis_a, basis_frame);
+                x1_MATRIX_transpose3(basis_frame);
+                x1_CUR_MATRIX_Set(work->transform_basis);
+                x1_CUR_MATRIX_4s3(basis_frame);
+                x1_CUR_MATRIX_Get(work->transform_basis);
                 if ((jntChainAt(work, 1)->attribute->channel_flags & JNT_KEY_LINK_PIVOT) != 0) {
                     float *pivot;
                     float len;
@@ -2161,15 +2161,15 @@ JntStaticChannel *JNT_getVal_HOGE2(JntWork *work, JntStaticChannel *channel, flo
                     lane_z = axis_a.y * axis_a.y + axis_a.z * axis_a.z;
                     len = __builtin_sqrtf(lane_z);
                     __builtin_sqrtf(axis_a.x * axis_a.x + axis_a.y * axis_a.z + axis_a.z * axis_a.z);
-                    angle = -xglAtan2(-axis_a.z / len, axis_a.y / len);
-                    CUR_MATRIX_Set(work->transform_basis);
-                    CUR_MATRIX_Rx4s((const int *)&angle);
-                    CUR_MATRIX_Sxyz4s(&jntChainAt(work, 1)->scale);
-                    CUR_MATRIX_Get(work->transform_basis);
+                    angle = -x1_xglAtan2(-axis_a.z / len, axis_a.y / len);
+                    x1_CUR_MATRIX_Set(work->transform_basis);
+                    x1_CUR_MATRIX_Rx4s((const int *)&angle);
+                    x1_CUR_MATRIX_Sxyz4s(&jntChainAt(work, 1)->scale);
+                    x1_CUR_MATRIX_Get(work->transform_basis);
                 } else {
-                    CUR_MATRIX_Rx4s((const int *)&jntChainAt(work, 1)->rotation.z);
-                    CUR_MATRIX_Sxyz4s(&jntChainAt(work, 1)->scale);
-                    CUR_MATRIX_Get(work->transform_basis);
+                    x1_CUR_MATRIX_Rx4s((const int *)&jntChainAt(work, 1)->rotation.z);
+                    x1_CUR_MATRIX_Sxyz4s(&jntChainAt(work, 1)->scale);
+                    x1_CUR_MATRIX_Get(work->transform_basis);
                 }
                 {
                     float lane_x;
@@ -2205,13 +2205,13 @@ JntStaticChannel *JNT_getVal_HOGE2(JntWork *work, JntStaticChannel *channel, flo
                         cosine = -1.0f;
                         yv = 0.0f;
                     }
-                    ang = xglAtan2(yv, cosine);
-                    CUR_MATRIX_Set(work->transform_basis);
-                    CUR_MATRIX_Rz4s((const int *)&ang);
-                    CUR_MATRIX_Get((work->matrix_buffer + work->chain_base_index + 1)->elements);
-                    CUR_MATRIX_Txyz4s(&jntChainAt(work, 2)->translation);
-                    CUR_MATRIX_Get(work->transform_basis);
-                    CUR_MATRIX_Get(work->interpolation_root.elements);
+                    ang = x1_xglAtan2(yv, cosine);
+                    x1_CUR_MATRIX_Set(work->transform_basis);
+                    x1_CUR_MATRIX_Rz4s((const int *)&ang);
+                    x1_CUR_MATRIX_Get((work->matrix_buffer + work->chain_base_index + 1)->elements);
+                    x1_CUR_MATRIX_Txyz4s(&jntChainAt(work, 2)->translation);
+                    x1_CUR_MATRIX_Get(work->transform_basis);
+                    x1_CUR_MATRIX_Get(work->interpolation_root.elements);
                     __builtin_memcpy(&mid_b, work->interpolation_root.elements[3], sizeof(mid_b));
                     mid_b.w = 1.0f;
                     lane_x = sums.x - mid_b.x;
@@ -2225,13 +2225,13 @@ JntStaticChannel *JNT_getVal_HOGE2(JntWork *work, JntStaticChannel *channel, flo
                     axis_a.z = (work->transform_basis[2][0] * lane_x + work->transform_basis[2][1] * lane_y) +
                                work->transform_basis[2][2] * lane_z;
                     root_len = (axis_a.x * axis_a.x + axis_a.y * axis_a.y) + axis_a.z * axis_a.z;
-                    alignXAxis(&axis_a, basis_frame);
-                    MATRIX_transpose3(basis_frame);
-                    CUR_MATRIX_Set(work->transform_basis);
-                    CUR_MATRIX_4s3(basis_frame);
-                    CUR_MATRIX_Get((work->matrix_buffer + work->chain_base_index + 2)->elements);
-                    CUR_MATRIX_Txyz4s(&jntChainAt(work, 3)->translation);
-                    CUR_MATRIX_Get((work->matrix_buffer + work->current_index)->elements);
+                    x1_alignXAxis(&axis_a, basis_frame);
+                    x1_MATRIX_transpose3(basis_frame);
+                    x1_CUR_MATRIX_Set(work->transform_basis);
+                    x1_CUR_MATRIX_4s3(basis_frame);
+                    x1_CUR_MATRIX_Get((work->matrix_buffer + work->chain_base_index + 2)->elements);
+                    x1_CUR_MATRIX_Txyz4s(&jntChainAt(work, 3)->translation);
+                    x1_CUR_MATRIX_Get((work->matrix_buffer + work->current_index)->elements);
                 }
             } else if (chain_count == 3) {
                 float dx;
@@ -2248,29 +2248,29 @@ JntStaticChannel *JNT_getVal_HOGE2(JntWork *work, JntStaticChannel *channel, flo
                 mid_b.z = work->transform_basis[2][0] * dx + work->transform_basis[2][1] * dy +
                           work->transform_basis[2][2] * dz;
                 root_len = (mid_b.x * mid_b.x + mid_b.y * mid_b.y) + mid_b.z * mid_b.z;
-                alignXAxis(&mid_b, basis_frame);
-                MATRIX_transpose3(basis_frame);
-                CUR_MATRIX_Set(work->transform_basis);
-                CUR_MATRIX_4s3(basis_frame);
-                CUR_MATRIX_Rx4s((const int *)&jntChainAt(work, 1)->rotation.z);
-                CUR_MATRIX_Sxyz4s(&jntChainAt(work, 1)->scale);
-                CUR_MATRIX_Get((work->matrix_buffer + work->chain_base_index + 1)->elements);
-                CUR_MATRIX_Txyz4s(&jntChainAt(work, 2)->translation);
-                CUR_MATRIX_Get((work->matrix_buffer + work->chain_base_index + 2)->elements);
+                x1_alignXAxis(&mid_b, basis_frame);
+                x1_MATRIX_transpose3(basis_frame);
+                x1_CUR_MATRIX_Set(work->transform_basis);
+                x1_CUR_MATRIX_4s3(basis_frame);
+                x1_CUR_MATRIX_Rx4s((const int *)&jntChainAt(work, 1)->rotation.z);
+                x1_CUR_MATRIX_Sxyz4s(&jntChainAt(work, 1)->scale);
+                x1_CUR_MATRIX_Get((work->matrix_buffer + work->chain_base_index + 1)->elements);
+                x1_CUR_MATRIX_Txyz4s(&jntChainAt(work, 2)->translation);
+                x1_CUR_MATRIX_Get((work->matrix_buffer + work->chain_base_index + 2)->elements);
             }
         }
         break;
     }
     case 5:
-        CUR_MATRIX_Set((work->matrix_buffer + channel->matrix_index)->elements);
-        get_fcvpack(&work->channel_translation.x, translate, work, value_mask, frame);
+        x1_CUR_MATRIX_Set((work->matrix_buffer + channel->matrix_index)->elements);
+        x1_get_fcvpack(&work->channel_translation.x, translate, work, value_mask, frame);
         value_mask >>= 3;
-        get_fcvpack(&work->channel_rotation.x, rotate, work, value_mask, frame);
-        get_fcvpack_fix(&work->channel_scale.x, 1.0f, work, value_mask >> 3, frame);
-        CUR_MATRIX_Txyz4s(&work->channel_translation);
-        CUR_MATRIX_Rzyx4s((const int *)&work->channel_rotation);
-        CUR_MATRIX_Sxyz4s(&work->channel_scale);
-        CUR_MATRIX_Get((work->matrix_buffer + work->current_index)->elements);
+        x1_get_fcvpack(&work->channel_rotation.x, rotate, work, value_mask, frame);
+        x1_get_fcvpack_fix(&work->channel_scale.x, 1.0f, work, value_mask >> 3, frame);
+        x1_CUR_MATRIX_Txyz4s(&work->channel_translation);
+        x1_CUR_MATRIX_Rzyx4s((const int *)&work->channel_rotation);
+        x1_CUR_MATRIX_Sxyz4s(&work->channel_scale);
+        x1_CUR_MATRIX_Get((work->matrix_buffer + work->current_index)->elements);
         break;
     }
     /* Inherited channels rescale this matrix's y translation from the previous channel, then take the parent's
@@ -2281,7 +2281,7 @@ JntStaticChannel *JNT_getVal_HOGE2(JntWork *work, JntStaticChannel *channel, flo
         float (*previous)[4];
         JntStaticChannel *previous_channel;
 
-        xglMatrixUnit(work->root_correction);
+        x1_xglMatrixUnit(work->root_correction);
         value_mask = work->channel_index;
         matrices = work->matrix_buffer;
         dest = (matrices + work->current_index)->elements;
@@ -2358,7 +2358,7 @@ static inline void jntCopyTranslation(float destination[3], const float translat
 }
 
 /* Blends the current matrix with the interpolation matrix for the channel type, then advances the element index. */
-JntStaticChannel *JNT_interpolate(JntWork *work, JntStaticChannel *channel) {
+JntStaticChannel *x1_JNT_interpolate(JntWork *work, JntStaticChannel *channel) {
     JntMatrix result_matrix;
     Vector4 left_quaternion;
     Vector4 right_quaternion;
@@ -2375,7 +2375,7 @@ JntStaticChannel *JNT_interpolate(JntWork *work, JntStaticChannel *channel) {
         break;
     case 3: {
         jntCopyMatrix(&work->interpolation_root, &work->matrix_buffer[channel->matrix_index]);
-        MATRIX_translate4s(work->interpolation_root.elements, channel->translation.x, channel->translation.y,
+        x1_MATRIX_translate4s(work->interpolation_root.elements, channel->translation.x, channel->translation.y,
                            channel->translation.z);
         {
             jntCopyMatrix(&work->matrix_buffer[work->current_index], &work->interpolation_root);
@@ -2386,11 +2386,11 @@ JntStaticChannel *JNT_interpolate(JntWork *work, JntStaticChannel *channel) {
     }
     case 4: {
         if (channel->interpolation_flags != 0) {
-            xglMatrix2Quaternion((float *)&left_quaternion, &work->interp_matrix[work->current_index]);
-            xglMatrix2Quaternion((float *)&right_quaternion, &work->matrix_buffer[work->current_index]);
-            xglQuaternionInterpolateLinear(&result_quaternion, &left_quaternion, &right_quaternion, left_weight,
+            x1_xglMatrix2Quaternion((float *)&left_quaternion, &work->interp_matrix[work->current_index]);
+            x1_xglMatrix2Quaternion((float *)&right_quaternion, &work->matrix_buffer[work->current_index]);
+            x1_xglQuaternionInterpolateLinear(&result_quaternion, &left_quaternion, &right_quaternion, left_weight,
                                            right_weight);
-            xglQuaternion2Matrix(result_matrix.elements, &result_quaternion);
+            x1_xglQuaternion2Matrix(result_matrix.elements, &result_quaternion);
             result_matrix.elements[0][3] = result_matrix.elements[1][3] = result_matrix.elements[2][3] =
                 result_matrix.elements[3][3] = 1.0f;
             jntCopyTranslation(result_matrix.elements[3], work->matrix_buffer[work->current_index].elements[3]);
@@ -2408,18 +2408,18 @@ JntStaticChannel *JNT_interpolate(JntWork *work, JntStaticChannel *channel) {
                 right_weight = 1.0f;
             }
         }
-        xglMatrix2Quaternion((float *)&left_quaternion, &work->interp_matrix[work->current_index]);
-        xglMatrix2Quaternion((float *)&right_quaternion, &work->matrix_buffer[work->current_index]);
-        xglQuaternionInterpolateLinear(&result_quaternion, &left_quaternion, &right_quaternion, left_weight,
+        x1_xglMatrix2Quaternion((float *)&left_quaternion, &work->interp_matrix[work->current_index]);
+        x1_xglMatrix2Quaternion((float *)&right_quaternion, &work->matrix_buffer[work->current_index]);
+        x1_xglQuaternionInterpolateLinear(&result_quaternion, &left_quaternion, &right_quaternion, left_weight,
                                        right_weight);
-        xglQuaternion2Matrix(result_matrix.elements, &result_quaternion);
+        x1_xglQuaternion2Matrix(result_matrix.elements, &result_quaternion);
         if (work->flags & 0x20000) {
             scale = 0.0f;
-            xglVectorLength(&scale, (const Vector4 *)&work->interp_matrix[work->current_index].elements[0][0]);
+            x1_xglVectorLength(&scale, (const Vector4 *)&work->interp_matrix[work->current_index].elements[0][0]);
             result_matrix.elements[0][3] = scale;
-            xglVectorLength(&scale, (const Vector4 *)&work->interp_matrix[work->current_index].elements[1][0]);
+            x1_xglVectorLength(&scale, (const Vector4 *)&work->interp_matrix[work->current_index].elements[1][0]);
             result_matrix.elements[1][3] = scale;
-            xglVectorLength(&scale, (const Vector4 *)&work->interp_matrix[work->current_index].elements[2][0]);
+            x1_xglVectorLength(&scale, (const Vector4 *)&work->interp_matrix[work->current_index].elements[2][0]);
             result_matrix.elements[2][3] = scale;
             result_matrix.elements[3][3] = 1.0f;
         } else {
@@ -2428,7 +2428,7 @@ JntStaticChannel *JNT_interpolate(JntWork *work, JntStaticChannel *channel) {
         }
         jntCopyMatrixRow(result_matrix.elements[3], work->matrix_buffer[work->current_index].elements[3]);
         jntCopyMatrix(&work->matrix_buffer[work->current_index], &result_matrix);
-        MATRIX_translate4s(result_matrix.elements, next_channel->translation.x, 0.0f, 0.0f);
+        x1_MATRIX_translate4s(result_matrix.elements, next_channel->translation.x, 0.0f, 0.0f);
         jntCopyTranslation(work->matrix_buffer[work->current_index + 1].elements[3], result_matrix.elements[3]);
         break;
     }
@@ -2439,28 +2439,28 @@ JntStaticChannel *JNT_interpolate(JntWork *work, JntStaticChannel *channel) {
     return next_channel;
 }
 
-void JNT_setFlags(int flags) {
+void x1_JNT_setFlags(int flags) {
     JntWork *work = JNT_SCRATCH_BASE;
     work->flags = flags;
 }
 
-void JNT_setClipR(float clip_radius) {
+void x1_JNT_setClipR(float clip_radius) {
     JntWork *work = JNT_SCRATCH_BASE;
     work->clip_radius = clip_radius;
 }
 
-void JNT_animSetFlags(int anim_flags) {
+void x1_JNT_animSetFlags(int anim_flags) {
     JntWork *work = JNT_SCRATCH_BASE;
     work->animation_flags = anim_flags;
 }
 
-int JNT_getFlags(void) {
+int x1_JNT_getFlags(void) {
     JntWork *work = JNT_SCRATCH_BASE;
     return work->flags;
 }
 
 /* Returns the data after the list's type-4 accessory record, or 0 when there is none. */
-void *JNT_getAccessories(JntMoveResource *move) {
+void *x1_JNT_getAccessories(JntMoveResource *move) {
     unsigned int accumulated = 4;
     JntAccessoryRecord *record;
     int *chunk_size;
@@ -2493,7 +2493,7 @@ void *JNT_getAccessories(JntMoveResource *move) {
  * Walks an attribute buffer: a type-5 record sets the current value tag, and
  * a type-1 record sets the attribute key and its 8-character name.
  */
-void JNT_readAttribute(void *scratch_address, void *attribute_buffer) {
+void x1_JNT_readAttribute(void *scratch_address, void *attribute_buffer) {
     typedef struct JntAttributeRecord {
         unsigned short size;
         unsigned short type;
@@ -2512,9 +2512,9 @@ void JNT_readAttribute(void *scratch_address, void *attribute_buffer) {
     JntAttributeRecord *record = (JntAttributeRecord *)(attributes + 1);
     unsigned int offset = sizeof(*attributes);
 
-    workspace->current_value = dummyCntFree;
-    workspace->attribute_name = dummyName;
-    dummyName[0] = 0;
+    workspace->current_value = x1_dummyCntFree;
+    workspace->attribute_name = x1_dummyName;
+    x1_dummyName[0] = 0;
 
     for (;;) {
         switch (record->type) {
@@ -2542,25 +2542,25 @@ void JNT_readAttribute(void *scratch_address, void *attribute_buffer) {
     }
 }
 
-void JNT_setMatrix(JntMatrixBuffer matrix_buffer) {
+void x1_JNT_setMatrix(JntMatrixBuffer matrix_buffer) {
     JntWork *work = JNT_SCRATCH_BASE;
     work->matrix_buffer = matrix_buffer;
     work->matrix_select = 0;
 }
 
-void JNT_setMatrix2(JntMatrixBuffer matrix_buffer, JntMatrixSelect matrix_select) {
+void x1_JNT_setMatrix2(JntMatrixBuffer matrix_buffer, JntMatrixSelect matrix_select) {
     JntWork *work = JNT_SCRATCH_BASE;
     work->matrix_buffer = matrix_buffer;
     work->matrix_select = matrix_select;
 }
 
-void JNT_setInterpMatrix(JntMatrixBuffer matrix_buffer, float interpolation) {
+void x1_JNT_setInterpMatrix(JntMatrixBuffer matrix_buffer, float interpolation) {
     JntWork *work = JNT_SCRATCH_BASE;
     work->interp_matrix = matrix_buffer;
     work->interpolation = interpolation;
 }
 
-void JNT_setCurve(void *static_value_records, void *value_records) {
+void x1_JNT_setCurve(void *static_value_records, void *value_records) {
     JntWork *work = JNT_SCRATCH_BASE;
     work->static_value_records = static_value_records;
     work->value_records = value_records;
@@ -2571,7 +2571,7 @@ void JNT_setCurve(void *static_value_records, void *value_records) {
  * matrix, type 2 multiplies it by the model matrix into the combined table.
  * Returns the next channel.
  */
-JntStaticChannel *JNT_setMDLMatrix(JntWork *work, JntStaticChannel *channel) {
+JntStaticChannel *x1_JNT_setMDLMatrix(JntWork *work, JntStaticChannel *channel) {
     JntModelMatrixResource *model = work->model;
     JntStaticChannel *next_channel = channel + 1;
 
@@ -2584,7 +2584,7 @@ JntStaticChannel *JNT_setMDLMatrix(JntWork *work, JntStaticChannel *channel) {
     case 3:
     case 4: break;
     case 5:
-        MATRIX_convert4(work->matrix_buffer[work->current_index].elements,
+        x1_MATRIX_convert4(work->matrix_buffer[work->current_index].elements,
                         work->matrix_buffer[work->current_index].elements);
         {
             unsigned short matrix_index = work->matrix_index;
@@ -2598,9 +2598,9 @@ JntStaticChannel *JNT_setMDLMatrix(JntWork *work, JntStaticChannel *channel) {
         work->matrix_index++;
         break;
     case 2:
-        MATRIX_convert4(work->matrix_buffer[work->current_index].elements,
+        x1_MATRIX_convert4(work->matrix_buffer[work->current_index].elements,
                         work->matrix_buffer[work->current_index].elements);
-        xglMatrixMul(
+        x1_xglMatrixMul(
             (float (*)[4])((unsigned char *)model + model->combined_matrices_offset + (work->matrix_index << 6)),
             work->matrix_buffer[work->current_index].elements,
             (float (*)[4])((unsigned char *)model + model->model_matrices_offset + (work->matrix_index << 6)));
@@ -2614,7 +2614,7 @@ JntStaticChannel *JNT_setMDLMatrix(JntWork *work, JntStaticChannel *channel) {
 
 /* Runs JNT_setMDLMatrix over the channels in two passes: up to the hair-id primary and secondary counts, then up to the
  * channel limit. */
-void JNT_setModelMatrix(void) {
+void x1_JNT_setModelMatrix(void) {
     JntWork *work = JNT_SCRATCH_BASE;
     JntStaticChannel *channel;
     int first_channel_count;
@@ -2627,14 +2627,14 @@ void JNT_setModelMatrix(void) {
         work->matrix_index = 0;
         if (first_channel_count != 0) {
             do {
-                channel = JNT_setMDLMatrix(work, channel);
+                channel = x1_JNT_setMDLMatrix(work, channel);
             } while (work->current_index < first_channel_count);
         }
 
         channel_limit = work->hair_id_source->channel_limit;
         work->matrix_index = 0;
         while (work->current_index < channel_limit) {
-            channel = JNT_setMDLMatrix(work, channel);
+            channel = x1_JNT_setMDLMatrix(work, channel);
         }
     }
 }
@@ -2643,7 +2643,7 @@ void JNT_setModelMatrix(void) {
  * Scans the move elements from the first one and returns one less than the
  * index of the first element whose type is not 1, or 0 when none is found.
  */
-int JNT_getMoveElement(void *move) {
+int x1_JNT_getMoveElement(void *move) {
     JntMoveElementHeader *header = move;
     int *element_offset = &header->element_offset;
     unsigned short element_count = header->element_count;
@@ -2671,7 +2671,7 @@ int JNT_getMoveElement(void *move) {
     return 0;
 }
 
-void *JNT_getRootElement(void *joint) {
+void *x1_JNT_getRootElement(void *joint) {
     JntElementHeader *header = joint;
     int *root_element_offset = &header->root_element_offset;
     return (unsigned char *)root_element_offset + *root_element_offset;
@@ -2682,7 +2682,7 @@ void *JNT_getRootElement(void *joint) {
  * and later resources read their attribute header first, and the channels
  * follow at its offset.
  */
-void JNT_setModel(void *model, JntHairIdSource *joint) {
+void x1_JNT_setModel(void *model, JntHairIdSource *joint) {
     JntWork *work = JNT_SCRATCH_BASE;
 
     work->model = model;
@@ -2695,7 +2695,7 @@ void JNT_setModel(void *model, JntHairIdSource *joint) {
     if (joint->version >= 2) {
         int *attribute_header = &joint->attribute_size;
 
-        JNT_readAttribute(work, attribute_header);
+        x1_JNT_readAttribute(work, attribute_header);
         work->channels = (JntStaticChannel *)((unsigned char *)attribute_header + *attribute_header);
         return;
     }
@@ -2706,7 +2706,7 @@ void JNT_setModel(void *model, JntHairIdSource *joint) {
  * Starts an FCV pack for channel_index. A null pack sets JNT_WORK_NO_PACK, so
  * the consumers do nothing.
  */
-void JNT_setFCurve(void *pack, unsigned int channel_index) {
+void x1_JNT_setFCurve(void *pack, unsigned int channel_index) {
     JntWork *work = JNT_SCRATCH_BASE;
 
     work->channel_index = channel_index;
@@ -2717,7 +2717,7 @@ void JNT_setFCurve(void *pack, unsigned int channel_index) {
     if (pack == 0) {
         work->flags |= JNT_WORK_NO_PACK;
     } else {
-        FCV2_resetPack(&work->cursor, pack);
+        x1_FCV2_resetPack(&work->x1_cursor, pack);
     }
     work->elements = &work->default_element;
 }
@@ -2726,10 +2726,10 @@ void JNT_setFCurve(void *pack, unsigned int channel_index) {
  * Starts an FCV pack for channel_index and sets the matrix buffer. Unlike
  * JNT_setFCurve, the pack is not checked for null.
  */
-void JNT_setFCurve2(void *pack, void *matrix_buffer, unsigned int channel_index) {
+void x1_JNT_setFCurve2(void *pack, void *matrix_buffer, unsigned int channel_index) {
     JntWork *work = JNT_SCRATCH_BASE;
 
-    FCV2_resetPack(&work->cursor, pack);
+    x1_FCV2_resetPack(&work->x1_cursor, pack);
     work->matrix_buffer = matrix_buffer;
     work->channel_index = channel_index;
     work->root_translation.w = 1.0f;
@@ -2738,7 +2738,7 @@ void JNT_setFCurve2(void *pack, void *matrix_buffer, unsigned int channel_index)
     work->root_scale.w = 1.0f;
 }
 
-JntRootStorage JNT_getRootTrans(volatile JntRootSlot *destination) {
+JntRootStorage x1_JNT_getRootTrans(volatile JntRootSlot *destination) {
     const JntRootScratch *work = JNT_SCRATCH_BASE;
     unsigned int workAddress = (unsigned int)work;
     const JntRootSlot *translation = (const JntRootSlot *)(workAddress + sizeof(work->unmodeled_00));
@@ -2747,7 +2747,7 @@ JntRootStorage JNT_getRootTrans(volatile JntRootSlot *destination) {
     return value;
 }
 
-JntRootStorage JNT_getRootRotate(volatile JntRootSlot *destination) {
+JntRootStorage x1_JNT_getRootRotate(volatile JntRootSlot *destination) {
     const JntRootScratch *work = JNT_SCRATCH_BASE;
     unsigned int workAddress = (unsigned int)work;
     const JntRootSlot *rotation =
@@ -2757,7 +2757,7 @@ JntRootStorage JNT_getRootRotate(volatile JntRootSlot *destination) {
     return value;
 }
 
-JntRootStorage JNT_getRootScale(volatile JntRootSlot *destination) {
+JntRootStorage x1_JNT_getRootScale(volatile JntRootSlot *destination) {
     const JntRootScratch *work = JNT_SCRATCH_BASE;
     unsigned int workAddress = (unsigned int)work;
     const JntRootSlot *scale = (const JntRootSlot *)(workAddress + sizeof(work->unmodeled_00) +
@@ -2768,7 +2768,7 @@ JntRootStorage JNT_getRootScale(volatile JntRootSlot *destination) {
 }
 
 /* Registers a consumer and its argument under consumer_id, reusing an existing entry with that id. Returns 0. */
-int JNT_addConsumer(JntProducer *producer, int consumer_id, JntProductionConsumer consumer, int argument) {
+int x1_JNT_addConsumer(JntProducer *producer, int consumer_id, JntProductionConsumer consumer, int argument) {
     int count = producer->count;
     int entry = -1;
     int index;
@@ -2789,7 +2789,7 @@ int JNT_addConsumer(JntProducer *producer, int consumer_id, JntProductionConsume
     return 0;
 }
 
-void JNT_initProducer(JntProducer *producer) {
+void x1_JNT_initProducer(JntProducer *producer) {
     int i;
 
     producer->pending_output = 0;
@@ -2806,9 +2806,9 @@ void JNT_initProducer(JntProducer *producer) {
  * 0x08000000 produce nothing; otherwise the first consumer runs when its
  * address is inside the program image. Returns 0.
  */
-int JNT_startProduction(float current_frame, JntProducer *producer, void *actor) {
+int x1_JNT_startProduction(float current_frame, JntProducer *producer, void *x1_actor) {
     JntWork *work = JNT_SCRATCH_BASE;
-    JntProductionOwner *owner = actor;
+    JntProductionOwner *owner = x1_actor;
     JntStaticChannel *channels = work->channels;
     JntProductionConsumer consumer;
     int consumer_argument;
@@ -2842,12 +2842,12 @@ int JNT_startProduction(float current_frame, JntProducer *producer, void *actor)
     return 0;
 }
 
-void *JNT_getElement(void *elements, int index) {
+void *x1_JNT_getElement(void *elements, int index) {
     JntElement *element_array = elements;
     return &element_array[index];
 }
 
-void *JNT_nextElement(void *element) {
+void *x1_JNT_nextElement(void *element) {
     JntElement *current = element;
     return current + 1;
 }
@@ -2858,8 +2858,8 @@ void *JNT_nextElement(void *element) {
  * Returns the next channel, or 0 when there is no channel or pack, or when the
  * pack ends with flag 0x40 set.
  */
-JntStaticChannel *JNT_defaultConsumer(JntWork *work, JntStaticChannel *channel, int consumer_argument) {
-    JntStaticChannel *cursor;
+JntStaticChannel *x1_JNT_defaultConsumer(JntWork *work, JntStaticChannel *channel, int consumer_argument) {
+    JntStaticChannel *x1_cursor;
     unsigned int difference;
     float frame;
     int count;
@@ -2871,7 +2871,7 @@ JntStaticChannel *JNT_defaultConsumer(JntWork *work, JntStaticChannel *channel, 
         return 0;
     }
     work->flags |= 0x18;
-    cursor = channel;
+    x1_cursor = channel;
     difference = work->requested_attribute_key - work->attribute_key;
     frame = work->current_frame;
     work->attribute_difference = difference;
@@ -2881,7 +2881,7 @@ JntStaticChannel *JNT_defaultConsumer(JntWork *work, JntStaticChannel *channel, 
         count = work->hair_id_source->primary_id;
         count += work->hair_id_source->secondary_id;
         while (work->current_index < count) {
-            cursor = JNT_getVal2(work, cursor, frame);
+            x1_cursor = x1_JNT_getVal2(work, x1_cursor, frame);
             if (work->flags & JNT_WORK_PACK_ENDED) {
                 break;
             }
@@ -2891,26 +2891,26 @@ JntStaticChannel *JNT_defaultConsumer(JntWork *work, JntStaticChannel *channel, 
                 return 0;
             }
             while (work->current_index < count) {
-                cursor = JNT_getStaticVal2(work, cursor);
+                x1_cursor = x1_JNT_getStaticVal2(work, x1_cursor);
             }
         }
         if (work->flags & 2) {
             work->current_index = 0;
-            cursor = channel;
+            x1_cursor = channel;
             while (work->current_index < count) {
-                cursor = JNT_interpolate(work, cursor);
+                x1_cursor = x1_JNT_interpolate(work, x1_cursor);
             }
         }
         count += work->hair_id_source->additional_secondary_count;
         count += work->hair_id_source->additional_primary_count;
         if (work->flags & JNT_WORK_PACK_ENDED) {
             while (work->current_index < count) {
-                cursor = JNT_getStaticVal2(work, cursor);
+                x1_cursor = x1_JNT_getStaticVal2(work, x1_cursor);
             }
-            return cursor;
+            return x1_cursor;
         }
         while (work->current_index < count) {
-            cursor = JNT_getVal2(work, cursor, frame);
+            x1_cursor = x1_JNT_getVal2(work, x1_cursor, frame);
             if (work->flags & JNT_WORK_PACK_ENDED) {
                 break;
             }
@@ -2918,44 +2918,44 @@ JntStaticChannel *JNT_defaultConsumer(JntWork *work, JntStaticChannel *channel, 
         if (work->flags & JNT_WORK_PACK_ENDED) {
             work->flags &= ~JNT_WORK_PACK_ENDED;
             while (work->current_index < count) {
-                cursor = JNT_getStaticVal2(work, cursor);
+                x1_cursor = x1_JNT_getStaticVal2(work, x1_cursor);
             }
         }
     } else {
         count = work->hair_id_source->primary_id;
         while (work->current_index < count) {
-            cursor = JNT_getVal_HOGE2(work, cursor, frame);
+            x1_cursor = x1_JNT_getVal_HOGE2(work, x1_cursor, frame);
             if (work->flags & JNT_WORK_PACK_ENDED) {
                 break;
             }
         }
         if (work->flags & JNT_WORK_PACK_ENDED) {
             while (work->current_index < count) {
-                cursor = JNT_getStaticVal2(work, cursor);
+                x1_cursor = x1_JNT_getStaticVal2(work, x1_cursor);
             }
         }
         count += work->hair_id_source->secondary_id;
         while (work->current_index < count) {
-            cursor = JNT_getStaticVal2(work, cursor);
+            x1_cursor = x1_JNT_getStaticVal2(work, x1_cursor);
         }
         if (work->flags & 2) {
             work->current_index = 0;
-            cursor = channel;
+            x1_cursor = channel;
             while (work->current_index < count) {
-                cursor = JNT_interpolate(work, cursor);
+                x1_cursor = x1_JNT_interpolate(work, x1_cursor);
             }
         }
         count += work->hair_id_source->additional_secondary_count;
         count += work->hair_id_source->additional_primary_count;
         while (work->current_index < count) {
-            cursor = JNT_getStaticVal2(work, cursor);
+            x1_cursor = x1_JNT_getStaticVal2(work, x1_cursor);
         }
     }
-    return cursor;
+    return x1_cursor;
 }
 
 /* Refreshes the secondary hair channels from their static values. */
-void JNT_resetHair(void) {
+void x1_JNT_resetHair(void) {
     JntWork *work = JNT_SCRATCH_BASE;
     JntHairIdSource *source = work->hair_id_source;
     int first = source->primary_id;
@@ -2967,7 +2967,7 @@ void JNT_resetHair(void) {
     end = first + source->secondary_id;
     if (first < end) {
         do {
-            channel = JNT_getStaticVal2(JNT_SCRATCH_BASE, channel);
+            channel = x1_JNT_getStaticVal2(JNT_SCRATCH_BASE, channel);
         } while (work->current_index < end);
     }
 }
@@ -2997,8 +2997,8 @@ static int JNT_hairID(JntWork *work) {
  * static values or EXM motion depending on the attribute key and animation
  * flags. Returns the next channel, or 0 when there is no channel or pack.
  */
-JntStaticChannel *JNT_computeHair(JntWork *work, JntStaticChannel *channel, int consumer_argument) {
-    JntStaticChannel *cursor;
+JntStaticChannel *x1_JNT_computeHair(JntWork *work, JntStaticChannel *channel, int consumer_argument) {
+    JntStaticChannel *x1_cursor;
     unsigned int difference;
     float frame;
     int count;
@@ -3010,21 +3010,21 @@ JntStaticChannel *JNT_computeHair(JntWork *work, JntStaticChannel *channel, int 
         return 0;
     }
     work->flags |= 0x18;
-    cursor = channel;
+    x1_cursor = channel;
     difference = work->requested_attribute_key - work->attribute_key;
     frame = work->current_frame;
     work->attribute_difference = difference;
     if (difference == 0) {
         count = JNT_hairID(work);
         while (work->current_index < count) {
-            cursor = JNT_getVal2(work, cursor, frame);
+            x1_cursor = x1_JNT_getVal2(work, x1_cursor, frame);
             if (work->flags & JNT_WORK_PACK_ENDED) {
                 break;
             }
         }
         if (work->flags & JNT_WORK_PACK_ENDED) {
             while (work->current_index < count) {
-                cursor = JNT_getStaticVal2(work, cursor);
+                x1_cursor = x1_JNT_getStaticVal2(work, x1_cursor);
             }
         }
         /* Flag 0x80000000 samples the whole hair range from the pack; otherwise static values or EXM motion are used.
@@ -3032,7 +3032,7 @@ JntStaticChannel *JNT_computeHair(JntWork *work, JntStaticChannel *channel, int 
         if (work->animation_flags & 0x80000000U) {
             count = work->hair_id_source->primary_id + work->hair_id_source->secondary_id;
             while (work->current_index < count) {
-                cursor = JNT_getVal2(work, cursor, frame);
+                x1_cursor = x1_JNT_getVal2(work, x1_cursor, frame);
                 if (work->flags & JNT_WORK_PACK_ENDED) {
                     break;
                 }
@@ -3041,30 +3041,30 @@ JntStaticChannel *JNT_computeHair(JntWork *work, JntStaticChannel *channel, int 
             count = work->hair_id_source->primary_id + work->hair_id_source->secondary_id;
             if (work->animation_flags & 0x40010000U) {
                 while (work->current_index < count) {
-                    cursor = JNT_getStaticVal2(work, cursor);
+                    x1_cursor = x1_JNT_getStaticVal2(work, x1_cursor);
                 }
             } else {
                 while (work->current_index < count) {
-                    cursor = EXM_CalcExMotion(work, cursor);
+                    x1_cursor = x1_EXM_CalcExMotion(work, x1_cursor);
                 }
             }
         }
         if (work->flags & 2) {
             work->current_index = 0;
-            cursor = channel;
+            x1_cursor = channel;
             while (work->current_index < count) {
-                cursor = JNT_interpolate(work, cursor);
+                x1_cursor = x1_JNT_interpolate(work, x1_cursor);
             }
         }
         count = work->hair_id_source->channel_limit;
         if (work->flags & JNT_WORK_PACK_ENDED) {
             while (work->current_index < count) {
-                cursor = JNT_getStaticVal2(work, cursor);
+                x1_cursor = x1_JNT_getStaticVal2(work, x1_cursor);
             }
-            return cursor;
+            return x1_cursor;
         }
         while (work->current_index < count) {
-            cursor = JNT_getVal2(work, cursor, frame);
+            x1_cursor = x1_JNT_getVal2(work, x1_cursor, frame);
             if (work->flags & JNT_WORK_PACK_ENDED) {
                 break;
             }
@@ -3072,56 +3072,56 @@ JntStaticChannel *JNT_computeHair(JntWork *work, JntStaticChannel *channel, int 
         if (work->flags & JNT_WORK_PACK_ENDED) {
             work->flags &= ~JNT_WORK_PACK_ENDED;
             while (work->current_index < count) {
-                cursor = JNT_getStaticVal2(work, cursor);
+                x1_cursor = x1_JNT_getStaticVal2(work, x1_cursor);
             }
         }
     } else {
         count = work->hair_id_source->primary_id;
         while (work->current_index < count) {
-            cursor = JNT_getVal_HOGE2(work, cursor, frame);
+            x1_cursor = x1_JNT_getVal_HOGE2(work, x1_cursor, frame);
             if (work->flags & JNT_WORK_PACK_ENDED) {
                 break;
             }
         }
         if (work->flags & JNT_WORK_PACK_ENDED) {
             while (work->current_index < count) {
-                cursor = JNT_getStaticVal2(work, cursor);
+                x1_cursor = x1_JNT_getStaticVal2(work, x1_cursor);
             }
         }
         count = JNT_hairID(work);
         while (work->current_index < count) {
-            cursor = JNT_getStaticVal2(work, cursor);
+            x1_cursor = x1_JNT_getStaticVal2(work, x1_cursor);
         }
         count = JNT_hairID(work);
         if (work->animation_flags & 0x40010000U) {
             while (work->current_index < count) {
-                cursor = JNT_getStaticVal2(work, cursor);
+                x1_cursor = x1_JNT_getStaticVal2(work, x1_cursor);
             }
         } else {
             while (work->current_index < count) {
-                cursor = EXM_CalcExMotion(work, cursor);
+                x1_cursor = x1_EXM_CalcExMotion(work, x1_cursor);
             }
         }
         if (work->flags & 2) {
             work->current_index = 0;
-            cursor = channel;
+            x1_cursor = channel;
             while (work->current_index < count) {
-                cursor = JNT_interpolate(work, cursor);
+                x1_cursor = x1_JNT_interpolate(work, x1_cursor);
             }
         }
         count = work->hair_id_source->channel_limit;
         while (work->current_index < count) {
-            cursor = JNT_getStaticVal2(work, cursor);
+            x1_cursor = x1_JNT_getStaticVal2(work, x1_cursor);
         }
     }
-    return cursor;
+    return x1_cursor;
 }
 
 /*
  * Points each element at the channel of every non-filter consumer id, and
  * returns how many were set.
  */
-int JNT_setInterrupt(JntWork *work, JntProducer *producer) {
+int x1_JNT_setInterrupt(JntWork *work, JntProducer *producer) {
     int count = producer->count;
     int result = 0;
     int channel;
@@ -3143,7 +3143,7 @@ int JNT_setInterrupt(JntWork *work, JntProducer *producer) {
  * consumer table. A filter is an entry whose consumer id has the 0x8000 bit
  * set; JNT_setInterrupt skips those ids.
  */
-JntProductionConsumer JNT_getFilter(void *work, JntProducer *producer) {
+JntProductionConsumer x1_JNT_getFilter(void *work, JntProducer *producer) {
     int count = producer->count;
     int index = 1;
 
@@ -3171,7 +3171,7 @@ JntProductionConsumer JNT_getFilter(void *work, JntProducer *producer) {
  * Keeps the root matrix and multiplies each matrix in the hair range by it,
  * advancing past the static channels first. Returns the next channel.
  */
-JntStaticChannel *JNT_resetMatrix(JntWork *work, JntStaticChannel *channel) {
+JntStaticChannel *x1_JNT_resetMatrix(JntWork *work, JntStaticChannel *channel) {
     JntMatrix base_matrix;
     JntMatrix result_matrix;
     JntMatrix source_matrix;
@@ -3181,7 +3181,7 @@ JntStaticChannel *JNT_resetMatrix(JntWork *work, JntStaticChannel *channel) {
     int has_matrix_range;
 
     jntCopyMatrix(&work->root_matrix, &work->matrix_buffer[0]);
-    xglMatrixUnit4s(work->matrix_buffer[0].elements);
+    x1_xglMatrixUnit4s(work->matrix_buffer[0].elements);
     next = channel;
 
     {
@@ -3192,7 +3192,7 @@ JntStaticChannel *JNT_resetMatrix(JntWork *work, JntStaticChannel *channel) {
         matrix_end += source->additional_primary_count;
     }
     while (matrix_start < matrix_end) {
-        next = JNT_getStaticVal2(work, next);
+        next = x1_JNT_getStaticVal2(work, next);
         matrix_start = work->current_index;
     }
 
@@ -3200,16 +3200,16 @@ JntStaticChannel *JNT_resetMatrix(JntWork *work, JntStaticChannel *channel) {
     has_matrix_range = matrix_start < matrix_end;
     if (has_matrix_range) {
         do {
-            next = JNT_getStaticVal2(work, next);
+            next = x1_JNT_getStaticVal2(work, next);
         } while (work->current_index < matrix_end);
     }
 
-    MATRIX_convert4(base_matrix.elements, work->root_matrix.elements);
+    x1_MATRIX_convert4(base_matrix.elements, work->root_matrix.elements);
     work->current_index = matrix_start;
     if (has_matrix_range) {
         do {
-            MATRIX_convert4(source_matrix.elements, work->matrix_buffer[work->current_index].elements);
-            xglMatrixMul(result_matrix.elements, base_matrix.elements, source_matrix.elements);
+            x1_MATRIX_convert4(source_matrix.elements, work->matrix_buffer[work->current_index].elements);
+            x1_xglMatrixMul(result_matrix.elements, base_matrix.elements, source_matrix.elements);
             jntCopyMatrix(&work->matrix_buffer[work->current_index], &result_matrix);
             work->current_index++;
         } while (work->current_index < matrix_end);
@@ -3222,7 +3222,7 @@ JntStaticChannel *JNT_resetMatrix(JntWork *work, JntStaticChannel *channel) {
  * follow speed, the inherit channel (flag 0x8000) is clip-tested, and the run
  * may be skipped by returning 0 when the clip test rejects it.
  */
-JntStaticChannel *JNT_computeMatrix(JntWork *work, JntStaticChannel *channel) {
+JntStaticChannel *x1_JNT_computeMatrix(JntWork *work, JntStaticChannel *channel) {
     JntMatrix previous_matrix;
     JntMatrix dynamic_clip_basis;
     JntMatrix dynamic_clip_joint;
@@ -3247,8 +3247,8 @@ JntStaticChannel *JNT_computeMatrix(JntWork *work, JntStaticChannel *channel) {
     int end_index;
     int matrix_start;
     int has_matrix_range;
-    int nmlModelCalcClip(Vector4 * position);
-    extern float jointMovementFollowRate;
+    int x1_nmlModelCalcClip(Vector4 * position);
+    extern float x1_jointMovementFollowRate;
 
     owner = work->owner;
     if (channel == 0) {
@@ -3262,12 +3262,12 @@ JntStaticChannel *JNT_computeMatrix(JntWork *work, JntStaticChannel *channel) {
     frame = work->current_frame;
     jntCopyMatrix(&work->root_matrix, &work->matrix_buffer[0]);
     jntCopyMatrix(&previous_matrix, &work->matrix_buffer[0]);
-    xglMatrixUnit4s(work->matrix_buffer[0].elements);
+    x1_xglMatrixUnit4s(work->matrix_buffer[0].elements);
     animation_flags = work->animation_flags;
     if (animation_flags & 0x10000) {
         if (animation_flags & 0x01000000) {
             animation_flags |= 0x40000000;
-        } else if (flagSmoothHair || (animation_flags & 0x800000) || GameLoopState.mode == 2) {
+        } else if (flagSmoothHair || (animation_flags & 0x800000) || x1_GameLoopState.mode == 2) {
             work->animation_flags &= ~0x10000U;
             animation_flags = work->animation_flags;
         } else if (!(animation_flags & 0x02000000)) {
@@ -3284,8 +3284,8 @@ JntStaticChannel *JNT_computeMatrix(JntWork *work, JntStaticChannel *channel) {
             owner->movement.x -= owner->position.x;
             owner->movement.y = speed;
             owner->movement.z -= owner->position.z;
-            xglVectorLength(&distance, &owner->movement);
-            direction = -xglCos(owner->rotation.y - xglAtan2(owner->movement.x, owner->movement.z));
+            x1_xglVectorLength(&distance, &owner->movement);
+            direction = -x1_xglCos(owner->rotation.y - x1_xglAtan2(owner->movement.x, owner->movement.z));
             if (direction < 0.0f) {
                 direction = 0.0f;
             }
@@ -3302,7 +3302,7 @@ JntStaticChannel *JNT_computeMatrix(JntWork *work, JntStaticChannel *channel) {
             speed = 0.0f;
             distance = speed;
         }
-        owner->movement.y = (speed - owner->movement.w) * jointMovementFollowRate;
+        owner->movement.y = (speed - owner->movement.w) * x1_jointMovementFollowRate;
         owner->movement.w = distance;
         owner->movement.x = owner->position.x;
         owner->movement.z = owner->position.z;
@@ -3313,21 +3313,21 @@ JntStaticChannel *JNT_computeMatrix(JntWork *work, JntStaticChannel *channel) {
     if (work->attribute_difference == 0) {
         end_index = JNT_hairID(work);
         while (work->current_index < end_index) {
-            next_channel = JNT_getVal(work, next_channel, frame);
+            next_channel = x1_JNT_getVal(work, next_channel, frame);
             if ((work->flags & JNT_WORK_PACK_ENDED) || work->channel_start_index >= 0) {
                 break;
             }
         }
         if (work->flags & JNT_WORK_PACK_ENDED) {
             while (work->current_index < end_index) {
-                next_channel = JNT_getStaticVal(work, next_channel);
+                next_channel = x1_JNT_getStaticVal(work, next_channel);
             }
         } else if (work->channel_start_index >= 0) {
             end_index = work->current_index;
             work->current_index = 1;
             next_channel = channel + 1;
             while (work->current_index < end_index) {
-                next_channel = JNT_constructMatrix(work, next_channel);
+                next_channel = x1_JNT_constructMatrix(work, next_channel);
             }
             clip_joint = &work->matrix_buffer[work->channel_start_index];
             dynamic_clip_position.x = dynamic_clip_position.y = dynamic_clip_position.z = 0.0f;
@@ -3336,12 +3336,12 @@ JntStaticChannel *JNT_computeMatrix(JntWork *work, JntStaticChannel *channel) {
             } else {
                 dynamic_clip_position.w = work->clip_radius;
             }
-            MATRIX_convert4(dynamic_clip_basis.elements, work->root_matrix.elements);
+            x1_MATRIX_convert4(dynamic_clip_basis.elements, work->root_matrix.elements);
             dynamic_clip_basis.elements[3][0] = 0.0f;
             dynamic_clip_basis.elements[3][1] = 0.0f;
             dynamic_clip_basis.elements[3][2] = 0.0f;
-            MATRIX_convert4(dynamic_clip_joint.elements, clip_joint->elements);
-            xglMatrixMul(dynamic_clip_result.elements, dynamic_clip_basis.elements, dynamic_clip_joint.elements);
+            x1_MATRIX_convert4(dynamic_clip_joint.elements, clip_joint->elements);
+            x1_xglMatrixMul(dynamic_clip_result.elements, dynamic_clip_basis.elements, dynamic_clip_joint.elements);
             work->root_translation.x = dynamic_clip_result.elements[3][0];
             work->root_translation.y = dynamic_clip_result.elements[3][1];
             work->root_translation.z = dynamic_clip_result.elements[3][2];
@@ -3350,7 +3350,7 @@ JntStaticChannel *JNT_computeMatrix(JntWork *work, JntStaticChannel *channel) {
             dynamic_clip_position.z = dynamic_clip_result.elements[3][2] += work->root_matrix.elements[3][2];
             /* Clip test on the inherit channel: a failing test marks the run, and it returns early unless flag 0x100 is
              * set. */
-            if (nmlModelCalcClip(&dynamic_clip_position) != 0 || (work->flags & 0x200)) {
+            if (x1_nmlModelCalcClip(&dynamic_clip_position) != 0 || (work->flags & 0x200)) {
                 if (!(work->flags & 0x100)) {
                     work->flags |= 0x40;
                     if ((animation_flags & 0x10000000) || (work->flags & 0x200)) {
@@ -3361,23 +3361,23 @@ JntStaticChannel *JNT_computeMatrix(JntWork *work, JntStaticChannel *channel) {
             }
             end_index = JNT_hairID(work);
             while (work->current_index < end_index) {
-                next_channel = JNT_getVal(work, next_channel, frame);
+                next_channel = x1_JNT_getVal(work, next_channel, frame);
                 if (work->flags & JNT_WORK_PACK_ENDED) {
                     break;
                 }
             }
             if (work->flags & JNT_WORK_PACK_ENDED) {
                 while (work->current_index < end_index) {
-                    next_channel = JNT_getStaticVal(work, next_channel);
+                    next_channel = x1_JNT_getStaticVal(work, next_channel);
                 }
             }
         }
-        JNT_setInterrupt(work, work->producer);
+        x1_JNT_setInterrupt(work, work->producer);
         end_index = work->current_index;
         work->current_index = work->channel_start_index + 1;
         next_channel = &channel[work->channel_start_index + 1];
         while (work->current_index < end_index) {
-            next_channel = JNT_constructMatrix(work, next_channel);
+            next_channel = x1_JNT_constructMatrix(work, next_channel);
         }
         jntCopyMatrix(&work->matrix_buffer[0], &previous_matrix);
         /* The rest of the run uses the pack (flag 0x80000000), static values (0x40000000 or no owner matrix), or EXM
@@ -3385,7 +3385,7 @@ JntStaticChannel *JNT_computeMatrix(JntWork *work, JntStaticChannel *channel) {
         if ((int)animation_flags < 0) {
             end_index = work->hair_id_source->primary_id + work->hair_id_source->secondary_id;
             while (work->current_index < end_index) {
-                next_channel = JNT_getVal2(work, next_channel, frame);
+                next_channel = x1_JNT_getVal2(work, next_channel, frame);
                 if (work->flags & JNT_WORK_PACK_ENDED) {
                     break;
                 }
@@ -3394,19 +3394,19 @@ JntStaticChannel *JNT_computeMatrix(JntWork *work, JntStaticChannel *channel) {
                 work->current_index = 1;
                 next_channel = channel + 1;
                 while (work->current_index < end_index) {
-                    next_channel = JNT_interpolate(work, next_channel);
+                    next_channel = x1_JNT_interpolate(work, next_channel);
                 }
             }
         } else if ((animation_flags & 0x40000000U) || (owner != 0 && owner->matrix_buffer == 0)) {
             end_index = work->hair_id_source->primary_id + work->hair_id_source->secondary_id;
             while (work->current_index < end_index) {
-                next_channel = JNT_getStaticVal2(work, next_channel);
+                next_channel = x1_JNT_getStaticVal2(work, next_channel);
             }
             if (work->flags & 2) {
                 work->current_index = 1;
                 next_channel = channel + 1;
                 while (work->current_index < end_index) {
-                    next_channel = JNT_interpolate(work, next_channel);
+                    next_channel = x1_JNT_interpolate(work, next_channel);
                 }
             }
         } else {
@@ -3414,21 +3414,21 @@ JntStaticChannel *JNT_computeMatrix(JntWork *work, JntStaticChannel *channel) {
                 work->current_index = 1;
                 next_channel = channel + 1;
                 while (work->current_index < end_index) {
-                    next_channel = JNT_interpolate(work, next_channel);
+                    next_channel = x1_JNT_interpolate(work, next_channel);
                 }
                 end_index = work->hair_id_source->primary_id + work->hair_id_source->secondary_id;
                 saved_channel = next_channel;
                 matrix_start = work->current_index;
                 while (work->current_index < end_index) {
-                    next_channel = JNT_interpolate(work, next_channel);
+                    next_channel = x1_JNT_interpolate(work, next_channel);
                 }
                 work->current_index = matrix_start;
                 next_channel = saved_channel;
             }
-            EXM_PresetHair(work);
+            x1_EXM_PresetHair(work);
             end_index = work->hair_id_source->primary_id + work->hair_id_source->secondary_id;
             while (work->current_index < end_index) {
-                next_channel = EXM_CalcExMotion(work, next_channel);
+                next_channel = x1_EXM_CalcExMotion(work, next_channel);
             }
         }
         end_index = work->hair_id_source->primary_id;
@@ -3436,11 +3436,11 @@ JntStaticChannel *JNT_computeMatrix(JntWork *work, JntStaticChannel *channel) {
         end_index += work->hair_id_source->additional_primary_count;
         if (work->flags & JNT_WORK_PACK_ENDED) {
             while (work->current_index < end_index) {
-                next_channel = JNT_getStaticVal2(work, next_channel);
+                next_channel = x1_JNT_getStaticVal2(work, next_channel);
             }
         } else {
             while (work->current_index < end_index) {
-                next_channel = JNT_getVal2(work, next_channel, frame);
+                next_channel = x1_JNT_getVal2(work, next_channel, frame);
                 if (work->flags & JNT_WORK_PACK_ENDED) {
                     break;
                 }
@@ -3448,7 +3448,7 @@ JntStaticChannel *JNT_computeMatrix(JntWork *work, JntStaticChannel *channel) {
             if (work->flags & JNT_WORK_PACK_ENDED) {
                 work->flags &= ~JNT_WORK_PACK_ENDED;
                 while (work->current_index < end_index) {
-                    next_channel = JNT_getStaticVal2(work, next_channel);
+                    next_channel = x1_JNT_getStaticVal2(work, next_channel);
                 }
             }
         }
@@ -3457,16 +3457,16 @@ JntStaticChannel *JNT_computeMatrix(JntWork *work, JntStaticChannel *channel) {
         has_matrix_range = matrix_start < end_index;
         if (has_matrix_range) {
             do {
-                next_channel = JNT_getStaticVal2(work, next_channel);
+                next_channel = x1_JNT_getStaticVal2(work, next_channel);
             } while (work->current_index < end_index);
         }
         work->current_index = matrix_start;
-        MATRIX_convert4(previous_matrix.elements, previous_matrix.elements);
+        x1_MATRIX_convert4(previous_matrix.elements, previous_matrix.elements);
         work->current_index = matrix_start;
         if (has_matrix_range) {
             do {
-                MATRIX_convert4(source_matrix.elements, work->matrix_buffer[work->current_index].elements);
-                xglMatrixMul(result_matrix.elements, previous_matrix.elements, source_matrix.elements);
+                x1_MATRIX_convert4(source_matrix.elements, work->matrix_buffer[work->current_index].elements);
+                x1_xglMatrixMul(result_matrix.elements, previous_matrix.elements, source_matrix.elements);
                 jntCopyMatrix(&work->matrix_buffer[work->current_index], &result_matrix);
                 work->current_index++;
             } while (work->current_index < end_index);
@@ -3474,21 +3474,21 @@ JntStaticChannel *JNT_computeMatrix(JntWork *work, JntStaticChannel *channel) {
     } else {
         end_index = JNT_hairID(work);
         while (work->current_index < end_index) {
-            next_channel = JNT_getVal_staticChain(work, next_channel, frame);
+            next_channel = x1_JNT_getVal_staticChain(work, next_channel, frame);
             if ((work->flags & JNT_WORK_PACK_ENDED) || work->channel_start_index >= 0) {
                 break;
             }
         }
         if (work->flags & JNT_WORK_PACK_ENDED) {
             while (work->current_index < end_index) {
-                next_channel = JNT_getStaticVal(work, next_channel);
+                next_channel = x1_JNT_getStaticVal(work, next_channel);
             }
         } else if (work->channel_start_index >= 0) {
             end_index = work->current_index;
             next_channel = channel;
             work->current_index = 0;
             while (work->current_index < end_index) {
-                next_channel = JNT_constructMatrix(work, next_channel);
+                next_channel = x1_JNT_constructMatrix(work, next_channel);
             }
             clip_joint = &work->matrix_buffer[work->channel_start_index];
             static_clip_position.x = static_clip_position.y = static_clip_position.z = 0.0f;
@@ -3497,19 +3497,19 @@ JntStaticChannel *JNT_computeMatrix(JntWork *work, JntStaticChannel *channel) {
             } else {
                 static_clip_position.w = work->clip_radius;
             }
-            MATRIX_convert4(static_clip_basis.elements, work->root_matrix.elements);
+            x1_MATRIX_convert4(static_clip_basis.elements, work->root_matrix.elements);
             static_clip_basis.elements[3][0] = 0.0f;
             static_clip_basis.elements[3][1] = 0.0f;
             static_clip_basis.elements[3][2] = 0.0f;
-            MATRIX_convert4(static_clip_joint.elements, clip_joint->elements);
-            xglMatrixMul(source_matrix.elements, static_clip_basis.elements, static_clip_joint.elements);
+            x1_MATRIX_convert4(static_clip_joint.elements, clip_joint->elements);
+            x1_xglMatrixMul(source_matrix.elements, static_clip_basis.elements, static_clip_joint.elements);
             work->root_translation.x = source_matrix.elements[3][0];
             work->root_translation.y = source_matrix.elements[3][1];
             work->root_translation.z = source_matrix.elements[3][2];
             static_clip_position.x = source_matrix.elements[3][0] += work->root_matrix.elements[3][0];
             static_clip_position.y = source_matrix.elements[3][1] += work->root_matrix.elements[3][1];
             static_clip_position.z = source_matrix.elements[3][2] += work->root_matrix.elements[3][2];
-            if (nmlModelCalcClip(&static_clip_position) != 0) {
+            if (x1_nmlModelCalcClip(&static_clip_position) != 0) {
                 work->flags |= 0x40;
                 if ((animation_flags & 0x10000000) || (work->flags & 0x200)) {
                     work->flags |= 0x44;
@@ -3518,34 +3518,34 @@ JntStaticChannel *JNT_computeMatrix(JntWork *work, JntStaticChannel *channel) {
             }
             end_index = JNT_hairID(work);
             while (work->current_index < end_index) {
-                next_channel = JNT_getVal_staticChain(work, next_channel, frame);
+                next_channel = x1_JNT_getVal_staticChain(work, next_channel, frame);
                 if (work->flags & JNT_WORK_PACK_ENDED) {
                     break;
                 }
             }
             if (work->flags & JNT_WORK_PACK_ENDED) {
                 while (work->current_index < end_index) {
-                    next_channel = JNT_getStaticVal(work, next_channel);
+                    next_channel = x1_JNT_getStaticVal(work, next_channel);
                 }
             }
         }
-        JNT_setInterrupt(work, work->producer);
+        x1_JNT_setInterrupt(work, work->producer);
         end_index = work->current_index;
         work->current_index = work->channel_start_index + 1;
         next_channel = &channel[work->channel_start_index + 1];
         while (work->current_index < end_index) {
-            next_channel = JNT_constructMatrix(work, next_channel);
+            next_channel = x1_JNT_constructMatrix(work, next_channel);
         }
         if ((animation_flags & 0x40000000U) || (owner != 0 && owner->matrix_buffer == 0)) {
             end_index = work->hair_id_source->primary_id + work->hair_id_source->secondary_id;
             while (work->current_index < end_index) {
-                next_channel = JNT_getStaticVal2(work, next_channel);
+                next_channel = x1_JNT_getStaticVal2(work, next_channel);
             }
             if (work->flags & 2) {
                 work->current_index = 1;
                 next_channel = channel + 1;
                 while (work->current_index < end_index) {
-                    next_channel = JNT_interpolate(work, next_channel);
+                    next_channel = x1_JNT_interpolate(work, next_channel);
                 }
             }
         } else {
@@ -3553,42 +3553,42 @@ JntStaticChannel *JNT_computeMatrix(JntWork *work, JntStaticChannel *channel) {
                 work->current_index = 1;
                 next_channel = channel + 1;
                 while (work->current_index < end_index) {
-                    next_channel = JNT_interpolate(work, next_channel);
+                    next_channel = x1_JNT_interpolate(work, next_channel);
                 }
                 end_index = work->hair_id_source->primary_id + work->hair_id_source->secondary_id;
                 saved_channel = next_channel;
                 matrix_start = work->current_index;
                 while (work->current_index < end_index) {
-                    next_channel = JNT_interpolate(work, next_channel);
+                    next_channel = x1_JNT_interpolate(work, next_channel);
                 }
                 work->current_index = matrix_start;
                 next_channel = saved_channel;
             }
-            EXM_PresetHair(work);
+            x1_EXM_PresetHair(work);
             end_index = work->hair_id_source->primary_id + work->hair_id_source->secondary_id;
             while (work->current_index < end_index) {
-                next_channel = EXM_CalcExMotion(work, next_channel);
+                next_channel = x1_EXM_CalcExMotion(work, next_channel);
             }
         }
         end_index += work->hair_id_source->additional_primary_count;
         while (work->current_index < end_index) {
-            next_channel = JNT_getStaticVal2(work, next_channel);
+            next_channel = x1_JNT_getStaticVal2(work, next_channel);
         }
         matrix_start = work->current_index;
         end_index += work->hair_id_source->additional_secondary_count;
         has_matrix_range = matrix_start < end_index;
         if (has_matrix_range) {
             do {
-                next_channel = JNT_getStaticVal2(work, next_channel);
+                next_channel = x1_JNT_getStaticVal2(work, next_channel);
             } while (work->current_index < end_index);
         }
         jntCopyMatrix(&work->matrix_buffer[0], &previous_matrix);
-        MATRIX_convert4(previous_matrix.elements, previous_matrix.elements);
+        x1_MATRIX_convert4(previous_matrix.elements, previous_matrix.elements);
         work->current_index = matrix_start;
         if (has_matrix_range) {
             do {
-                MATRIX_convert4(static_source_matrix.elements, work->matrix_buffer[work->current_index].elements);
-                xglMatrixMul(result_matrix.elements, previous_matrix.elements, static_source_matrix.elements);
+                x1_MATRIX_convert4(static_source_matrix.elements, work->matrix_buffer[work->current_index].elements);
+                x1_xglMatrixMul(result_matrix.elements, previous_matrix.elements, static_source_matrix.elements);
                 jntCopyMatrix(&work->matrix_buffer[work->current_index], &result_matrix);
                 work->current_index++;
             } while (work->current_index < end_index);
@@ -3597,10 +3597,10 @@ JntStaticChannel *JNT_computeMatrix(JntWork *work, JntStaticChannel *channel) {
     return next_channel;
 }
 
-void JNT_onSmoothHair(void) {
+void x1_JNT_onSmoothHair(void) {
     flagSmoothHair = 1;
 }
 
-void JNT_offSmoothHair(void) {
+void x1_JNT_offSmoothHair(void) {
     flagSmoothHair = 0;
 }

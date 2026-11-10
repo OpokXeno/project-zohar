@@ -143,33 +143,33 @@ struct SchedulerState {
     unsigned char unmodeled_aa6[0xab0 - 0xaa6];
 };
 
-int sefIsDeadSchduler(unsigned int scheduler_index);
-void sefKillEffect(int effect_no);
-int sefSearchMapperIndex(int effect_id);
-void sefInitEffectCf(void);
-void sefExecEffect(void);
-int sefLoadEffectCf(int cf_id, int effect_no);
+int x1_sefIsDeadSchduler(unsigned int scheduler_index);
+void x1_sefKillEffect(int effect_no);
+int x1_sefSearchMapperIndex(int effect_id);
+void x1_sefInitEffectCf(void);
+void x1_sefExecEffect(void);
+int x1_sefLoadEffectCf(int cf_id, int effect_no);
 
 /* The effect API reads complete 16-byte position/orientation vectors and
  * returns the allocated scheduler, or null when allocation fails. */
-SchedulerState *sefCreateEffectCf(int effectNo, const Vector4 *position, const Vector4 *orientation);
+SchedulerState *x1_sefCreateEffectCf(int effectNo, const Vector4 *position, const Vector4 *orientation);
 
-int sefIsFinishEffect2(int effect_no);
-void sefSetLoadQue(int effect_no);
-int *sefGetLoadQue(void);
-void *sevGetPtAllocator2(int allocator_index);
+int x1_sefIsFinishEffect2(int effect_no);
+void x1_sefSetLoadQue(int effect_no);
+int *x1_sefGetLoadQue(void);
+void *x1_sevGetPtAllocator2(int allocator_index);
 
 /* Functions and data used by other translation units. */
-extern int _nowEftNo;
-extern Vector4 _defLight[15];
-void sefRewindEffectCf(SchedulerState *scheduler);
-void sefClearEffectCf(SchedulerState *scheduler);
-extern int sefCreateScheduler2(int effect_no, void *parameters, void *position, int table, int flags, int index);
-unsigned char *sefGetBattleData(void);
-SchedulerState *sefGetNowScheduler(void);
-SchedulerState *sefGetScheduler(void);
-void sefDestroyEffect(void);
-void sefDestroyEffectCf(void);
-void sefSetupEffect(void);
+extern int x1__nowEftNo;
+extern Vector4 x1__defLight[15];
+void x1_sefRewindEffectCf(SchedulerState *scheduler);
+void x1_sefClearEffectCf(SchedulerState *scheduler);
+extern int x1_sefCreateScheduler2(int effect_no, void *parameters, void *position, int table, int flags, int index);
+unsigned char *x1_sefGetBattleData(void);
+SchedulerState *x1_sefGetNowScheduler(void);
+SchedulerState *x1_sefGetScheduler(void);
+void x1_sefDestroyEffect(void);
+void x1_sefDestroyEffectCf(void);
+void x1_sefSetupEffect(void);
 
 #endif /* INCLUDE_MAIN_SEF_H */

@@ -54,7 +54,7 @@ typedef struct {
  * The first 8 bytes are otherwise unread by sdvScheduleCamera.
  */
 typedef struct SdvCameraPhase {
-    SdvKeyCursor cursor; /* +0x00 */
+    SdvKeyCursor x1_cursor; /* +0x00 */
     const short *active; /* +0x08 */
 } SdvCameraPhase;
 
@@ -177,7 +177,7 @@ typedef struct SdvAlter {
     Vector4 trail[2][128]; /* +0x70 */
     float level[128];      /* +0x1070 */
     float phase;
-    short cursor;
+    short x1_cursor;
     unsigned short samples;
     unsigned short active;  /* +0x1278 */
     unsigned short wrapped; /* +0x127a */
@@ -189,22 +189,22 @@ extern int _sdvAmbFrame;
 extern int _sdvAmbState;
 extern int charID_0;
 extern int eftCate_1;
-extern short _sefBattleMode;
+extern short x1__sefBattleMode;
 extern short _sdvSpecialBuf[8];
-extern short scGetImmNumIdx(short *table, int index);
-extern int sefIsEntryBoss(void);
+extern short x1_scGetImmNumIdx(short *table, int index);
+extern int x1_sefIsEntryBoss(void);
 extern int rand(void);
 static void sdvSetAmbStateSub(int state, int effect_no, int force);
-extern void *xglStudioGetLight2(void);
-extern void xglLightIntensityAmbient(void *light, void *ambient);
-extern void func_A2C3D8(void *map_rgb);
-int sdvProgressPrm(int kind, void *data, int size);
-extern void func_A31920(int kind, float *params);
-void sdvScheduleCamera(SdvCameraTask *task);
-extern void GameDefocusSet(int index, int, const int *);
-int sdvCreateAlter(SdvAlterParameters *parameters);
-void sdvInitAlter(SdvAlter *alter);
-void sdvDestroyAlter(SdvAlter *alter);
-void sdvExecAlter(SdvAlter *alter);
-void sdvDrawAlter(SdvAlter *alter, SGsPacket *packet);
+extern void *x1_xglStudioGetLight2(void);
+extern void x1_xglLightIntensityAmbient(void *light, void *ambient);
+extern void x1_mapMulSet(void *map_rgb);
+int x1_sdvProgressPrm(int kind, void *data, int size);
+extern void x1_MCamSet(int kind, float *params);
+void x1_sdvScheduleCamera(SdvCameraTask *task);
+extern void x1_GameDefocusSet(int index, int, const int *);
+int x1_sdvCreateAlter(SdvAlterParameters *parameters);
+void x1_sdvInitAlter(SdvAlter *alter);
+void x1_sdvDestroyAlter(SdvAlter *alter);
+void x1_sdvExecAlter(SdvAlter *alter);
+void x1_sdvDrawAlter(SdvAlter *alter, SGsPacket *packet);
 #endif /* SRC_MAIN_SDV_H */

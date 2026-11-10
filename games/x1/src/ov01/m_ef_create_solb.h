@@ -53,7 +53,7 @@ typedef struct SolbActorAngle {
 struct SolbState {
     unsigned int : 32;                          /* +0x000 */
     SolbActorAngle *actorAngle;                 /* +0x004 */
-    Actor *actor;                               /* +0x008 */
+    Actor *x1_actor;                               /* +0x008 */
     u32 coord;                                  /* +0x00c */
     Vector4 localOffset;                        /* +0x010 */
     short sweepDegrees;                         /* +0x020 */
@@ -105,6 +105,6 @@ typedef struct SolbObject {
     SolbState state;
 } SolbObject;
 
-int MEfCreate_SOLB(MEfObjRecord *work);
+int x1_MEfCreate_SOLB(MEfObjRecord *work);
 
 #endif /* SRC_OV01_M_EF_CREATE_SOLB_H */

@@ -121,15 +121,15 @@ struct SsdGlobalWork {
     unsigned int measured_interrupts;
 };
 
-extern SsdGlobalWork SsdWork;
+extern SsdGlobalWork x1_SsdWork;
 
 /* Functions and data used by other translation units. */
-void *SsdInit(void *memory, unsigned int size, int mode);
-void SsdResume(void);
-void SsdSuspend(void);
-SsdGlobalWork *SsdGetGlobalWorkPtr(void);
-int SsdGetRSRandom(void);
-SsdProc *SsdLinkProc(SsdProc *process, SsdProcCallback callback, void *argument);
-void SsdUnlinkProc(SsdProc *process);
+void *x1_ssd_SsdInit(void *memory, unsigned int size, int mode);
+void x1_ssd_SsdResume(void);
+void x1_ssd_SsdSuspend(void);
+SsdGlobalWork *x1_SsdGetGlobalWorkPtr(void);
+int x1_SsdGetRSRandom(void);
+SsdProc *x1_SsdLinkProc(SsdProc *process, SsdProcCallback callback, void *argument);
+void x1_SsdUnlinkProc(SsdProc *process);
 
 #endif

@@ -10,10 +10,10 @@
 #include "ov12/xrg_rand_int.h"
 
 /* Defined at the end of this file. */
-extern const char geomTrayAssertTrayNotNil[];
-extern const char geomTraySourcePath[];
-extern const char geomTrayAssertCheckNotNil[];
-extern const char geomTrayAssertResultNotNil[];
+extern const char x1_geomTrayAssertTrayNotNil[];
+extern const char x1_geomTraySourcePath[];
+extern const char x1_geomTrayAssertCheckNotNil[];
+extern const char x1_geomTrayAssertResultNotNil[];
 
 /* Clip-direction bits of _CalcIntersect: which tray bound already produced a
  * contact on that axis. */
@@ -33,33 +33,33 @@ static void _InitRgGeomTray(RgGeom *geom) {
     RgGeomTray *tray = (RgGeomTray *)geom;
 
     if (geom == 0) {
-        assert_prog(geomTrayAssertTrayNotNil, geomTraySourcePath, 19);
+        x1_assert_prog(x1_geomTrayAssertTrayNotNil, x1_geomTraySourcePath, 19);
     }
-    RgGeomInit(geom);
-    RgGeomSetType(geom, RG_GEOM_TYPE_TRAY);
+    x1_RgGeomInit(geom);
+    x1_RgGeomSetType(geom, RG_GEOM_TYPE_TRAY);
     tray->width = RG_GEOM_TRAY_DEFAULT_SIZE;
     tray->height = RG_GEOM_TRAY_DEFAULT_SIZE;
-    XrgUnitMatrix(tray->local);
-    XrgUnitMatrix(tray->inverseLocal);
+    x1_XrgUnitMatrix(tray->local);
+    x1_XrgUnitMatrix(tray->inverseLocal);
 }
 
-void InitRgGeomTray(RgGeom *geom) {
+void x1_InitRgGeomTray(RgGeom *geom) {
     _InitRgGeomTray(geom);
 }
 
-RgGeom *CreateRgGeomTray(void) {
+RgGeom *x1_CreateRgGeomTray(void) {
     RgGeomTray *tray;
 
-    tray = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgGeomTray), geomTraySourcePath, 37);
+    tray = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), sizeof(RgGeomTray), x1_geomTraySourcePath, 37);
     _InitRgGeomTray(&tray->geom);
     return &tray->geom;
 }
 
-void RgGeomTraySetSize(void *tray, float width, float height) {
+void x1_RgGeomTraySetSize(void *tray, float width, float height) {
     RgGeomTray *pTray = tray;
 
     if (pTray == 0) {
-        assert_prog(geomTrayAssertTrayNotNil, geomTraySourcePath, 48);
+        x1_assert_prog(x1_geomTrayAssertTrayNotNil, x1_geomTraySourcePath, 48);
     }
     if (width <= 0.0f) {
         width = 0.0f;
@@ -71,17 +71,17 @@ void RgGeomTraySetSize(void *tray, float width, float height) {
     pTray->height = height;
 }
 
-void RgGeomTraySetLocal(void *tray, RgMatrix source) {
+void x1_RgGeomTraySetLocal(void *tray, RgMatrix source) {
     RgGeomTray *pTray = tray;
 
-    XrgCopyMatrix(pTray->local, source);
-    XrgInvMatrix(pTray->inverseLocal, source);
+    x1_XrgCopyMatrix(pTray->local, source);
+    x1_XrgInvMatrix(pTray->inverseLocal, source);
 }
 
-void RgGeomTrayGetLocal(void *tray, RgMatrix destination) {
+void x1_RgGeomTrayGetLocal(void *tray, RgMatrix destination) {
     RgGeomTray *pTray = tray;
 
-    XrgCopyMatrix(destination, pTray->local);
+    x1_XrgCopyMatrix(destination, pTray->local);
 }
 
 /*
@@ -119,7 +119,7 @@ static int _CalcIntersect(RgVector clipped_position, RgVector last_contact, RgVe
                          : "memory");
 
     /* Z bounds: the lower bound first, then the upper bound. */
-    XrgSubVectorXYZ(&movement.x, current_position, start_position);
+    x1_XrgSubVectorXYZ(&movement.x, current_position, start_position);
     if (movement.z < -RG_GEOM_TRAY_MOVE_EPSILON) {
         boundary = radius - height;
         time = (boundary - start_position[2]) / movement.z;
@@ -128,7 +128,7 @@ static int _CalcIntersect(RgVector clipped_position, RgVector last_contact, RgVe
             last_contact[0] = start_position[0] + time * movement.x;
             last_contact[1] = start_position[1] + time * movement.y;
             last_contact[2] = start_position[2] + time * movement.z;
-            XrgSetVectorXYZ(normals[hit_count], 0.0f, 0.0f, 1.0f);
+            x1_XrgSetVectorXYZ(normals[hit_count], 0.0f, 0.0f, 1.0f);
             hit_count++;
             hit_axes |= RG_GEOM_TRAY_HIT_Z_LOW;
         }
@@ -142,12 +142,12 @@ static int _CalcIntersect(RgVector clipped_position, RgVector last_contact, RgVe
                              : "r"(last_contact), "r"(current_position)
                              : "memory");
         last_contact[2] -= radius;
-        XrgSetVectorXYZ(normals[hit_count], 0.0f, 0.0f, 1.0f);
+        x1_XrgSetVectorXYZ(normals[hit_count], 0.0f, 0.0f, 1.0f);
         hit_count++;
         hit_axes |= RG_GEOM_TRAY_HIT_Z_LOW;
     }
 
-    XrgSubVectorXYZ(&movement.x, current_position, start_position);
+    x1_XrgSubVectorXYZ(&movement.x, current_position, start_position);
     if (movement.z > RG_GEOM_TRAY_MOVE_EPSILON) {
         boundary = height - radius;
         time = (boundary - start_position[2]) / movement.z;
@@ -156,7 +156,7 @@ static int _CalcIntersect(RgVector clipped_position, RgVector last_contact, RgVe
             last_contact[0] = start_position[0] + time * movement.x;
             last_contact[1] = start_position[1] + time * movement.y;
             last_contact[2] = start_position[2] + time * movement.z;
-            XrgSetVectorXYZ(normals[hit_count], 0.0f, 0.0f, -1.0f);
+            x1_XrgSetVectorXYZ(normals[hit_count], 0.0f, 0.0f, -1.0f);
             hit_count++;
             hit_axes |= RG_GEOM_TRAY_HIT_Z_HIGH;
         }
@@ -169,13 +169,13 @@ static int _CalcIntersect(RgVector clipped_position, RgVector last_contact, RgVe
                              : "r"(last_contact), "r"(current_position)
                              : "memory");
         last_contact[2] += radius;
-        XrgSetVectorXYZ(normals[hit_count], 0.0f, 0.0f, -1.0f);
+        x1_XrgSetVectorXYZ(normals[hit_count], 0.0f, 0.0f, -1.0f);
         hit_count++;
         hit_axes |= RG_GEOM_TRAY_HIT_Z_HIGH;
     }
 
     /* X bounds: the lower bound first, then the upper bound. */
-    XrgSubVectorXYZ(&movement.x, current_position, start_position);
+    x1_XrgSubVectorXYZ(&movement.x, current_position, start_position);
     if (movement.x < -RG_GEOM_TRAY_MOVE_EPSILON) {
         left_boundary = radius - width;
         time = (left_boundary - start_position[0]) / movement.x;
@@ -184,7 +184,7 @@ static int _CalcIntersect(RgVector clipped_position, RgVector last_contact, RgVe
             last_contact[0] = start_position[0] + time * movement.x;
             last_contact[1] = start_position[1] + time * movement.y;
             last_contact[2] = start_position[2] + time * movement.z;
-            XrgSetVectorXYZ(normals[hit_count], 1.0f, 0.0f, 0.0f);
+            x1_XrgSetVectorXYZ(normals[hit_count], 1.0f, 0.0f, 0.0f);
             hit_count++;
             hit_axes |= RG_GEOM_TRAY_HIT_X_LOW;
         }
@@ -197,12 +197,12 @@ static int _CalcIntersect(RgVector clipped_position, RgVector last_contact, RgVe
                              : "r"(last_contact), "r"(current_position)
                              : "memory");
         last_contact[0] -= radius;
-        XrgSetVectorXYZ(normals[hit_count], 1.0f, 0.0f, 0.0f);
+        x1_XrgSetVectorXYZ(normals[hit_count], 1.0f, 0.0f, 0.0f);
         hit_count++;
         hit_axes |= RG_GEOM_TRAY_HIT_X_LOW;
     }
 
-    XrgSubVectorXYZ(&movement.x, current_position, start_position);
+    x1_XrgSubVectorXYZ(&movement.x, current_position, start_position);
     if (movement.x > RG_GEOM_TRAY_MOVE_EPSILON) {
         right_boundary = width - radius;
         time = (right_boundary - start_position[0]) / movement.x;
@@ -211,7 +211,7 @@ static int _CalcIntersect(RgVector clipped_position, RgVector last_contact, RgVe
             last_contact[0] = start_position[0] + time * movement.x;
             last_contact[1] = start_position[1] + time * movement.y;
             last_contact[2] = start_position[2] + time * movement.z;
-            XrgSetVectorXYZ(normals[hit_count], -1.0f, 0.0f, 0.0f);
+            x1_XrgSetVectorXYZ(normals[hit_count], -1.0f, 0.0f, 0.0f);
             hit_count++;
             hit_axes |= RG_GEOM_TRAY_HIT_X_HIGH;
         }
@@ -224,7 +224,7 @@ static int _CalcIntersect(RgVector clipped_position, RgVector last_contact, RgVe
                              : "r"(last_contact), "r"(current_position)
                              : "memory");
         last_contact[0] += radius;
-        XrgSetVectorXYZ(normals[hit_count], -1.0f, 0.0f, 0.0f);
+        x1_XrgSetVectorXYZ(normals[hit_count], -1.0f, 0.0f, 0.0f);
         hit_count++;
         hit_axes |= RG_GEOM_TRAY_HIT_X_HIGH;
     }
@@ -238,7 +238,7 @@ static int _CalcIntersect(RgVector clipped_position, RgVector last_contact, RgVe
                              : "r"(last_contact), "r"(current_position)
                              : "memory");
         last_contact[1] = 0.0f;
-        XrgSetVectorXYZ(normals[hit_count], 0.0f, 1.0f, 0.0f);
+        x1_XrgSetVectorXYZ(normals[hit_count], 0.0f, 1.0f, 0.0f);
         hit_count++;
     }
 
@@ -258,7 +258,7 @@ static int _CalcIntersect(RgVector clipped_position, RgVector last_contact, RgVe
  * world space with the local matrix.  Returns non-zero when the ball touched
  * the tray.
  */
-int RgGeomTrayCheckBall(RgGeomTray *tray, RgGeomBall *ball, RgGeomTrayContact *contact) {
+int x1_RgGeomTrayCheckBall(RgGeomTray *tray, RgGeomBall *ball, RgGeomTrayContact *contact) {
     RgVector clipped_position;
     RgVector last_contact;
     RgVector start_position;
@@ -267,13 +267,13 @@ int RgGeomTrayCheckBall(RgGeomTray *tray, RgGeomBall *ball, RgGeomTrayContact *c
     unsigned int i;
 
     if (tray == 0) {
-        assert_prog(geomTrayAssertTrayNotNil, geomTraySourcePath, 226);
+        x1_assert_prog(x1_geomTrayAssertTrayNotNil, x1_geomTraySourcePath, 226);
     }
     if (ball == 0) {
-        assert_prog(geomTrayAssertCheckNotNil, geomTraySourcePath, 227);
+        x1_assert_prog(x1_geomTrayAssertCheckNotNil, x1_geomTraySourcePath, 227);
     }
     if (contact == 0) {
-        assert_prog(geomTrayAssertResultNotNil, geomTraySourcePath, 228);
+        x1_assert_prog(x1_geomTrayAssertResultNotNil, x1_geomTraySourcePath, 228);
     }
 
     /* Bring both path endpoints into tray-local space. */
@@ -368,10 +368,10 @@ int RgGeomTrayCheckBall(RgGeomTray *tray, RgGeomBall *ball, RgGeomTrayContact *c
     return contact->hit_count != 0;
 }
 
-const char geomTrayAssertTrayNotNil[16] = "pTray != NIL";
+const char x1_geomTrayAssertTrayNotNil[16] = "pTray != NIL";
 
-const char geomTraySourcePath[24] = "../rg_geom_tray.euc.c";
+const char x1_geomTraySourcePath[24] = "../rg_geom_tray.euc.c";
 
-const char geomTrayAssertCheckNotNil[16] = "pCheck != NIL";
+const char x1_geomTrayAssertCheckNotNil[16] = "pCheck != NIL";
 
-const char geomTrayAssertResultNotNil[16] = "pResult != NIL";
+const char x1_geomTrayAssertResultNotNil[16] = "pResult != NIL";

@@ -42,17 +42,17 @@ typedef struct RgBgObj {
 } RgBgObj;
 
 /* Functions and data used by other translation units. */
-RgBgObj *CreateRgBgObj(RgDispModel *dispModel, RgGeom *geomTray);
-void RgBgObjSetLocal(RgBgObj *pObj, RgMatrix local);
-void RgBgObjSetHardness(RgBgObj *pObj, float hardness);
-void RgBgObjSetHide(RgBgObj *pObj, float duration);
-void RgBgObjIgnoreHide(RgBgObj *pObj, int ignoreHide);
-void RgBgObjEnableBodyAttack(RgBgObj *pObj, int enableBodyAttack);
-void RgBgObjNotUseGeomLocal(RgBgObj *pObj);
-RgDispModel *RgBgObjGetDispModel(RgBgObj *pObj);
-int RgBgObjTryToBreak(RgBgObj *pObj, float damage);
-void RgBgObjTryToBodyAttack(RgBgObj *pObj, float energy);
-float StaticRgBgObjGetBlight(void);
-void StaticRgBgObjSetBlight(float blight);
+RgBgObj *x1_CreateRgBgObj(RgDispModel *dispModel, RgGeom *geomTray);
+void x1_RgBgObjSetLocal(RgBgObj *pObj, RgMatrix local);
+void x1_RgBgObjSetHardness(RgBgObj *pObj, float hardness);
+void x1_RgBgObjSetHide(RgBgObj *pObj, float duration);
+void x1_RgBgObjIgnoreHide(RgBgObj *pObj, int ignoreHide);
+void x1_RgBgObjEnableBodyAttack(RgBgObj *pObj, int enableBodyAttack);
+void x1_RgBgObjNotUseGeomLocal(RgBgObj *pObj);
+RgDispModel *x1_RgBgObjGetDispModel(RgBgObj *pObj);
+int x1_RgBgObjTryToBreak(RgBgObj *pObj, float damage);
+void x1_RgBgObjTryToBodyAttack(RgBgObj *pObj, float energy);
+float x1_StaticRgBgObjGetBlight(void);
+void x1_StaticRgBgObjSetBlight(float blight);
 
 #endif /* INCLUDE_OV12_RG_BGOBJ_H */

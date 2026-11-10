@@ -105,7 +105,7 @@ typedef struct PartyDataPrefix {
 } PartyDataPrefix;
 
 /* The party state is the 0x188-byte region embedded at SaveData + 0x10078. */
-PartyDataPrefix *PartyDataGet(void);
+PartyDataPrefix *x1_PartyDataGet(void);
 
 /*
  * PartyDataInit resets the party state, loads the base technique records
@@ -115,14 +115,14 @@ PartyDataPrefix *PartyDataGet(void);
  * weapon 19, clears the simulation number and restarts the play clock.
  */
 /* 4-byte .sdata value at 0x004da814: the umn simulation script number, 0 = none. */
-extern int UmnSimulationNo;
-extern void PartyDataInit(void);
+extern int x1_UmnSimulationNo;
+extern void x1_PartyDataInit(void);
 
-void PartyFriendOff(int id);
-int PartyFriendCheck(int id);
-void PartyOutFriendOn(int id);
-void PartyOutFriendOff(int id);
-int PartyOutFriendCheck(int id);
+void x1_PartyFriendOff(int id);
+int x1_PartyFriendCheck(int id);
+void x1_PartyOutFriendOn(int id);
+void x1_PartyOutFriendOff(int id);
+int x1_PartyOutFriendCheck(int id);
 /* Save-record offsets (SaveData + offset) other TUs address directly. */
 #define SAVE_MENU_SAVE_DATA 0x10254
 #define SAVE_UMN_MAIL_DATA 0x10304 /* UMN mail table: one 2-byte entry per mail box */
@@ -130,34 +130,34 @@ int PartyOutFriendCheck(int id);
 /* PartyFriendLockCheck flag bits: which masks are subtracted from friend_mask. */
 #define PARTY_CHECK_OUT_FRIEND 1 /* members out of the selectable party */
 #define PARTY_CHECK_LOCK_PARTY 2 /* members locked out */
-int PartyFriendLockCheck(int id, int flag);
+int x1_PartyFriendLockCheck(int id, int flag);
 
 /* Collects party member ids into out[] and returns how many were stored.
  * mode 0: the attack line followed by the reserve line,
  * mode 1: every friend that is not locked out (at most six),
  * mode 2: every friend that has joined (at most six). */
-int PartyAllPartyGet(int *out, int mode);
+int x1_PartyAllPartyGet(int *out, int mode);
 
 /* Functions and data used by other translation units. */
 /* Converts a Java character id to the one-based battle-party index used by
    the Party* entry points below. */
-void PartyFriendOn(int party_id);
-void PartyTakeAgwsOn(int id);
-int PartyTakeAgwsCheck(int id);
-void PartyTakeAgwsOff(int id);
-int PartyLockPartyCheck(int id);
-void PartyLockPartyOn(int id);
-void PartyLockPartyOff(int id);
-extern void PartyTimePauseEnd(void);
-int PartyAgwsGet(int *party_ids);
-int PartyLeaderCheck(int chara_id);
-int PartyAttackPosCheck(int attack_position);
+void x1_PartyFriendOn(int party_id);
+void x1_PartyTakeAgwsOn(int id);
+int x1_PartyTakeAgwsCheck(int id);
+void x1_PartyTakeAgwsOff(int id);
+int x1_PartyLockPartyCheck(int id);
+void x1_PartyLockPartyOn(int id);
+void x1_PartyLockPartyOff(int id);
+extern void x1_PartyTimePauseEnd(void);
+int x1_PartyAgwsGet(int *party_ids);
+int x1_PartyLeaderCheck(int chara_id);
+int x1_PartyAttackPosCheck(int attack_position);
 /*
  * Makes an attacking party member the party leader. The low halfword of
  * `leader` is the member's party id, the high halfword an optional costume
  * number (1 or 2). Returns 0 when the member is not in the attack slots.
  */
-int PartyLeaderSet(int leader);
+int x1_PartyLeaderSet(int leader);
 /*
  * Stores the menu ids of the occupied attack slots, stopping at the first
  * empty slot, and returns how many were stored.
@@ -169,18 +169,18 @@ int PartyLeaderSet(int leader);
  * read again for the call, as in the original, which keeps slot++ after the
  * empty-slot test instead of in the halfword load's delay.
  */
-int PartyAttackerGet(int *out);
-void PartyAttackPosSet(int party_id, int attack_position);
-void PartyAttackPosChange(int first_party_id, int second_party_id);
-int PartyAttackPosGet(int party_id);
-void PartyRadarDispSet(int value);
-void PartyDataInit2(void);
+int x1_PartyAttackerGet(int *out);
+void x1_PartyAttackPosSet(int party_id, int attack_position);
+void x1_PartyAttackPosChange(int first_party_id, int second_party_id);
+int x1_PartyAttackPosGet(int party_id);
+void x1_PartyRadarDispSet(int value);
+void x1_PartyDataInit2(void);
 /*
  * Swaps an attacking member out of battle: the attack slot that holds
  * `party_id` is given to the first reserve member, who also becomes the
  * party leader when the member leaving was the leader.
  */
-void PartyBattleChange(int party_id);
+void x1_PartyBattleChange(int party_id);
 /*
  * PartyTimeLimitCheck (main 0x002b6868, 88 B): clamps an accumulated
  * party-time record shaped like XglClock (the same day/hour/minute/second
@@ -197,6 +197,6 @@ void PartyBattleChange(int party_id);
  * Only day/hour/minute/second are read or written; status, month and year
  * are never accessed by this function.
  */
-int PartyTimeLimitCheck(XglClock *elapsed);
+int x1_PartyTimeLimitCheck(XglClock *elapsed);
 
 #endif /* INCLUDE_MAIN_PARTY_H */

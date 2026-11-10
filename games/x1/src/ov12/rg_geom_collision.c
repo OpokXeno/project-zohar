@@ -15,13 +15,13 @@
 #include "ov12/xrg_rand_int.h"
 
 /* Defined here: this TU's own .rodata. */
-const char geomCollisionSourcePath[32] = "../rg_geom_collision.euc.c";
+const char x1_geomCollisionSourcePath[32] = "../rg_geom_collision.euc.c";
 
-const char geomCollisionAssertArgNotNil[16] = "pArg != NIL";
+const char x1_geomCollisionAssertArgNotNil[16] = "pArg != NIL";
 
 /* Declared here: defined in another file. */
-extern const char geomCollisionAssertRobot1NotNil[]; /* "pRobot1 != NIL" */
-extern const char geomCollisionAssertPoly2NotNil[];  /* "pPoly2 != NIL" */
+extern const char x1_geomCollisionAssertRobot1NotNil[]; /* "pRobot1 != NIL" */
+extern const char x1_geomCollisionAssertPoly2NotNil[];  /* "pPoly2 != NIL" */
 
 /*
  * Scratch hit record filled by the ball and robot handlers: the hit normal and the
@@ -60,30 +60,30 @@ static int _BallVsBall(RgGeomCollisionPair *pArg) {
 
     ball1 = (RgGeomBall *)pArg->pGeom1;
     ball2 = (RgGeomBall *)pArg->pGeom2;
-    type1 = RgGeomGetType(&ball1->point.geom);
-    type2 = RgGeomGetType(&ball2->point.geom);
+    type1 = x1_RgGeomGetType(&ball1->point.geom);
+    type2 = x1_RgGeomGetType(&ball2->point.geom);
     if (type1 == RG_GEOM_TYPE_ROBOT && type2 == type1) {
-        result = RgGeomBallCheckBallDist(ball1, ball2, &check);
+        result = x1_RgGeomBallCheckBallDist(ball1, ball2, &check);
     } else if (type1 != type2 && (type1 == RG_GEOM_TYPE_ROBOT || type2 == RG_GEOM_TYPE_ROBOT)) {
-        result = RgGeomBallCheckBall(ball1, ball2, &check);
+        result = x1_RgGeomBallCheckBall(ball1, ball2, &check);
     } else {
-        result = RgGeomBallCheckBallDist(ball1, ball2, &check);
+        result = x1_RgGeomBallCheckBallDist(ball1, ball2, &check);
     }
     if (result != 0) {
         ball2Status = ball2->point.geom.status;
         bothStatus = ball1->point.geom.status & ball2Status;
-        weight1 = RgGeomPointGetWeight(&ball1->point);
+        weight1 = x1_RgGeomPointGetWeight(&ball1->point);
         bothStatus &= RG_GEOM_STATUS_PUSH_OUT;
-        weight2 = RgGeomPointGetWeight(&ball2->point);
+        weight2 = x1_RgGeomPointGetWeight(&ball2->point);
         /* Push both balls apart in proportion to their weights. */
         if (bothStatus != 0) {
             totalWeight = weight1 + weight2;
-            XrgScaleVector(shift, check.penetration, weight2 / totalWeight);
-            XrgAddVector(newPosition, check.position1, shift);
-            RgGeomPointSetPos(&ball1->point, newPosition);
-            XrgScaleVector(shift, check.penetration, weight1 / totalWeight);
-            XrgSubVector(newPosition, check.position2, shift);
-            RgGeomPointSetPos(&ball2->point, newPosition);
+            x1_XrgScaleVector(shift, check.penetration, weight2 / totalWeight);
+            x1_XrgAddVector(newPosition, check.position1, shift);
+            x1_RgGeomPointSetPos(&ball1->point, newPosition);
+            x1_XrgScaleVector(shift, check.penetration, weight1 / totalWeight);
+            x1_XrgSubVector(newPosition, check.position2, shift);
+            x1_RgGeomPointSetPos(&ball2->point, newPosition);
         }
         /* Contact point: midpoint of the two positions. */
         __asm__ __volatile__("lqc2 vf30, 0(%0)\n\t"
@@ -97,13 +97,13 @@ static int _BallVsBall(RgGeomCollisionPair *pArg) {
         contact[1] *= 0.5f;
         contact[2] *= 0.5f;
         contact[3] *= 0.5f;
-        XrgCopyVector(hit.normal, check.penetration);
+        x1_XrgCopyVector(hit.normal, check.penetration);
         if (pArg->callback1 != 0) {
             hit.otherObject = ball2;
             pArg->callback1(ball1, contact);
         }
         if (pArg->callback2 != 0) {
-            XrgNegateVector(hit.normal, hit.normal);
+            x1_XrgNegateVector(hit.normal, hit.normal);
             hit.otherObject = ball1;
             pArg->callback2(ball2, contact);
         }
@@ -175,7 +175,7 @@ static int _BallVsPoly(RgGeomCollisionPair *pArg) {
                          :
                          : "r"(ball->point.position), "r"(ball->point.oldPosition), "r"(ray.m_vector)
                          : "memory");
-    if (RgGeomPolyCheckRay(&poly->geom, &ray, &rayHit) == 0) {
+    if (x1_RgGeomPolyCheckRay(&poly->geom, &ray, &rayHit) == 0) {
         return 0;
     }
     contact[0] = ray.m_vector[0] * rayHit.m_fraction;
@@ -194,7 +194,7 @@ static int _BallVsPoly(RgGeomCollisionPair *pArg) {
         pArg->callback1(ball, contactPtr);
     }
     if (pArg->callback2 != 0) {
-        XrgNegateVector(hit.normal, hit.normal);
+        x1_XrgNegateVector(hit.normal, hit.normal);
         hit.otherObject = ball;
         pArg->callback2(poly, contactPtr);
     }
@@ -240,18 +240,18 @@ static int _RobotVsPoly(RgGeomCollisionPair *pArg) {
     robot = (RgGeomRobot *)pArg->pGeom1;
     poly = pArg->pGeom2;
     if (robot == 0) {
-        assert_prog(geomCollisionAssertRobot1NotNil, geomCollisionSourcePath, 161);
+        x1_assert_prog(x1_geomCollisionAssertRobot1NotNil, x1_geomCollisionSourcePath, 161);
     }
     if (poly == 0) {
-        assert_prog(geomCollisionAssertPoly2NotNil, geomCollisionSourcePath, 162);
+        x1_assert_prog(x1_geomCollisionAssertPoly2NotNil, x1_geomCollisionSourcePath, 162);
     }
-    __RgGeomPointGetPos(&robot->ball.point, ball.m_center, geomCollisionSourcePath, 164);
-    ball.m_radius = RgGeomBallGetRadius(&robot->ball);
-    if (RgGeomPolyCheckBall(poly, &ball, &results) == 0) {
+    x1___RgGeomPointGetPos(&robot->ball.point, ball.m_center, x1_geomCollisionSourcePath, 164);
+    ball.m_radius = x1_RgGeomBallGetRadius(&robot->ball);
+    if (x1_RgGeomPolyCheckBall(poly, &ball, &results) == 0) {
         return 0;
     }
     contactPtr = contact;
-    XrgNormalizeVector(hit.normal, results.m_correction);
+    x1_XrgNormalizeVector(hit.normal, results.m_correction);
     if (pArg->callback1 != 0) {
         hit.otherObject = poly;
         pArg->callback1(robot, contactPtr);
@@ -261,19 +261,19 @@ static int _RobotVsPoly(RgGeomCollisionPair *pArg) {
         pArg->callback2(poly, contactPtr);
     }
     if ((robot->ball.point.geom.status & RG_GEOM_STATUS_PUSH_OUT) != 0) {
-        __RgGeomPointGetPos(&robot->ball.point, position, geomCollisionSourcePath, 185);
+        x1___RgGeomPointGetPos(&robot->ball.point, position, x1_geomCollisionSourcePath, 185);
         __asm__ __volatile__("lqc2 vf31, 0(%1)\n\tsqc2 vf31, 0(%0)"
                              :
                              : "r"(offset), "r"(results.m_correction)
                              : "memory");
-        XrgAddVector(position, position, offset);
-        RgGeomPointSetPos(&robot->ball.point, position);
+        x1_XrgAddVector(position, position, offset);
+        x1_RgGeomPointSetPos(&robot->ball.point, position);
     }
-    XrgNormalizeVector(normal, results.m_correction);
-    RgGeomPointGetVel(&robot->ball.point, velocity);
-    dot = XrgInnerVector(normal, velocity);
-    XrgScaleVector(position, normal, dot);
-    XrgSubVector(robot->ball.point.velocity, robot->ball.point.velocity, position);
+    x1_XrgNormalizeVector(normal, results.m_correction);
+    x1_RgGeomPointGetVel(&robot->ball.point, velocity);
+    dot = x1_XrgInnerVector(normal, velocity);
+    x1_XrgScaleVector(position, normal, dot);
+    x1_XrgSubVector(robot->ball.point.velocity, robot->ball.point.velocity, position);
     return 1;
 }
 
@@ -309,7 +309,7 @@ static int _BallVsTray(RgGeomCollisionPair *pArg) {
 
     point = (RgGeomBall *)pArg->pGeom1;
     tray = (RgGeomTray *)pArg->pGeom2;
-    result = RgGeomTrayCheckBall(tray, point, &check);
+    result = x1_RgGeomTrayCheckBall(tray, point, &check);
     if (result == 0) {
         return 0;
     }
@@ -319,7 +319,7 @@ static int _BallVsTray(RgGeomCollisionPair *pArg) {
                          : "r"(check.last_contact), "r"(contactPtr)
                          : "memory");
     if (check.hit_count >= 2) {
-        XrgClearVector(accumulated);
+        x1_XrgClearVector(accumulated);
         for (i = 0; i < check.hit_count; i++) {
             __asm__ __volatile__("lqc2 vf30, 0(%0)\n"
                                  "lqc2 vf31, 0(%1)\n"
@@ -329,7 +329,7 @@ static int _BallVsTray(RgGeomCollisionPair *pArg) {
                                  : "r"(accumulated), "r"(check.normals[i]), "r"(accumulated)
                                  : "memory");
         }
-        XrgNormalizeVector(hit.normal, accumulated);
+        x1_XrgNormalizeVector(hit.normal, accumulated);
     } else {
         __asm__ __volatile__("lqc2 vf31, 0(%1)\n\tsqc2 vf31, 0(%0)"
                              :
@@ -341,7 +341,7 @@ static int _BallVsTray(RgGeomCollisionPair *pArg) {
         pArg->callback1(point, contactPtr);
     }
     if (pArg->callback2 != 0) {
-        XrgNegateVector(hit.normal, hit.normal);
+        x1_XrgNegateVector(hit.normal, hit.normal);
         hit.otherObject = point;
         pArg->callback2(tray, contactPtr);
     }
@@ -379,12 +379,12 @@ static int _BallVsPillar(RgGeomCollisionPair *pArg) {
 
     point = (RgGeomBall *)pArg->pGeom1;
     pillar = (RgGeomTray *)pArg->pGeom2;
-    result = RgGeomPillarCheckPoint(pillar, point, contact);
+    result = x1_RgGeomPillarCheckPoint(pillar, point, contact);
     hitContactPtr = hitContact;
     if (result != 0) {
         __asm__ __volatile__("lqc2 vf31, 0(%0)" : : "r"(contact) : "memory");
         __asm__ __volatile__("sqc2 vf31, 0(%0)" : : "r"(hitContactPtr) : "memory");
-        XrgClearVector(hit.normal);
+        x1_XrgClearVector(hit.normal);
         callback = pArg->callback1;
         hit.normal[1] = 1.0f;
         if (callback != 0) {
@@ -436,7 +436,7 @@ static int _RobVsTray(RgGeomCollisionPair *pArg) {
 
     robot = (RgGeomRobot *)pArg->pGeom1;
     tray = (RgGeomTray *)pArg->pGeom2;
-    result = RgGeomTrayCheckBall(tray, &robot->ball, &check);
+    result = x1_RgGeomTrayCheckBall(tray, &robot->ball, &check);
     if (result == 0) {
         return 0;
     }
@@ -444,7 +444,7 @@ static int _RobVsTray(RgGeomCollisionPair *pArg) {
     __asm__ __volatile__("lqc2 vf31, 0(%0)" : : "r"(check.last_contact) : "memory");
     __asm__ __volatile__("sqc2 vf31, 0(%0)" : : "r"(contactPtr) : "memory");
     if (check.hit_count >= 2) {
-        XrgClearVector(scratch);
+        x1_XrgClearVector(scratch);
         for (i = 0; i < check.hit_count; i++) {
             __asm__ __volatile__("lqc2 vf30, 0(%0)\n"
                                  "lqc2 vf31, 0(%1)\n"
@@ -454,7 +454,7 @@ static int _RobVsTray(RgGeomCollisionPair *pArg) {
                                  : "r"(scratch), "r"(check.normals[i]), "r"(scratch)
                                  : "memory");
         }
-        XrgNormalizeVector(hit.normal, scratch);
+        x1_XrgNormalizeVector(hit.normal, scratch);
     } else {
         __asm__ __volatile__("lqc2 vf31, 0(%1)\n\tsqc2 vf31, 0(%0)"
                              :
@@ -470,7 +470,7 @@ static int _RobVsTray(RgGeomCollisionPair *pArg) {
         pArg->callback2(tray, contactPtr);
     }
     if ((robot->ball.point.geom.status & RG_GEOM_STATUS_PUSH_OUT) != 0) {
-        RgGeomPointSetPos(&robot->ball.point, check.clipped_position);
+        x1_RgGeomPointSetPos(&robot->ball.point, check.clipped_position);
     }
     for (i = 0; i < check.hit_count; i++) {
         RgVector velocity;
@@ -482,8 +482,8 @@ static int _RobVsTray(RgGeomCollisionPair *pArg) {
         __asm__ __volatile__("sqc2 vf31, 0(%0)" : : "r"(velocity) : "memory");
         dot = point[0] * velocity[0] + point[1] * velocity[1] + point[2] * velocity[2];
         if (dot < 0.0f) {
-            XrgScaleVector(scratch, point, dot);
-            XrgSubVector(robot->ball.point.velocity, robot->ball.point.velocity, scratch);
+            x1_XrgScaleVector(scratch, point, dot);
+            x1_XrgSubVector(robot->ball.point.velocity, robot->ball.point.velocity, scratch);
         }
     }
     return 1;
@@ -513,7 +513,7 @@ static int _RobVsPillar(RgGeomCollisionPair *pArg) {
 
     robot = (RgGeomRobot *)pArg->pGeom1;
     pillar = (RgGeomTray *)pArg->pGeom2;
-    result = RgGeomPillarCheckBall(pillar, &robot->ball, results);
+    result = x1_RgGeomPillarCheckBall(pillar, &robot->ball, results);
     if (result == 0) {
         return 0;
     }
@@ -528,18 +528,18 @@ static int _RobVsPillar(RgGeomCollisionPair *pArg) {
         pArg->callback1(robot, contactPtr);
     }
     if (pArg->callback2 != 0) {
-        XrgNegateVector(hit.normal, hit.normal);
+        x1_XrgNegateVector(hit.normal, hit.normal);
         hit.otherObject = robot;
         pArg->callback2(pillar, contactPtr);
     }
     if ((robot->ball.point.geom.status & RG_GEOM_STATUS_PUSH_OUT) != 0) {
-        RgGeomPointSetPos(&robot->ball.point, results[1]);
+        x1_RgGeomPointSetPos(&robot->ball.point, results[1]);
     }
-    XrgCopyVector(velocity, robot->ball.point.velocity);
-    dot = XrgInnerVector(results[2], velocity);
+    x1_XrgCopyVector(velocity, robot->ball.point.velocity);
+    dot = x1_XrgInnerVector(results[2], velocity);
     if (dot < 0.0f) {
-        XrgScaleVector(normalComponent, results[2], dot);
-        XrgSubVector(robot->ball.point.velocity, robot->ball.point.velocity, normalComponent);
+        x1_XrgScaleVector(normalComponent, results[2], dot);
+        x1_XrgSubVector(robot->ball.point.velocity, robot->ball.point.velocity, normalComponent);
     }
     return 1;
 }
@@ -563,9 +563,9 @@ static void _PillarVsRob(RgGeomCollisionPair *pArg) {
 }
 
 /* Clears the geometry and callback fields of a collision pair. */
-void InitRgGeomColiArg(RgGeomCollisionPair *pArg) {
+void x1_InitRgGeomColiArg(RgGeomCollisionPair *pArg) {
     if (pArg == 0) {
-        assert_prog(geomCollisionAssertArgNotNil, geomCollisionSourcePath, 465);
+        x1_assert_prog(x1_geomCollisionAssertArgNotNil, x1_geomCollisionSourcePath, 465);
     }
     pArg->pGeom1 = 0;
     pArg->callback1 = 0;
@@ -577,7 +577,7 @@ void InitRgGeomColiArg(RgGeomCollisionPair *pArg) {
  * Runs the handler for the pair's geometry types. When the handler reports a hit,
  * both geometries get their event flag set.
  */
-int RgGeomCollisionJob(RgGeomCollisionPair *pArg) {
+int x1_RgGeomCollisionJob(RgGeomCollisionPair *pArg) {
     RgGeomCollisionHandler handler;
     RgGeom *objA;
     RgGeom *objB;
@@ -587,7 +587,7 @@ int RgGeomCollisionJob(RgGeomCollisionPair *pArg) {
 
     result = 0;
     if (pArg == 0) {
-        assert_prog(geomCollisionAssertArgNotNil, geomCollisionSourcePath, 480);
+        x1_assert_prog(x1_geomCollisionAssertArgNotNil, x1_geomCollisionSourcePath, 480);
     }
     objA = pArg->pGeom1;
     if (objA == 0 || (objB = pArg->pGeom2) == 0) {
@@ -596,8 +596,8 @@ int RgGeomCollisionJob(RgGeomCollisionPair *pArg) {
         if ((objA->status & objB->status & 1) == 0) {
             return 0;
         }
-        typeA = RgGeomGetType(objA);
-        typeB = RgGeomGetType(pArg->pGeom2);
+        typeA = x1_RgGeomGetType(objA);
+        typeB = x1_RgGeomGetType(pArg->pGeom2);
         if (typeA >= 0 && typeB >= 0) {
             handler = s_apJobFuncTbl[typeA][typeB];
             if (handler != 0) {
@@ -625,6 +625,6 @@ static RgGeomCollisionHandler s_apJobFuncTbl[RG_GEOM_TYPE_COUNT][RG_GEOM_TYPE_CO
     {0, (RgGeomCollisionHandler)_TrayVsBall, (RgGeomCollisionHandler)_TrayVsRob, 0, 0, 0},
     {0, (RgGeomCollisionHandler)_PillarVsBall, (RgGeomCollisionHandler)_PillarVsRob, 0, 0, 0}};
 
-const char geomCollisionAssertRobot1NotNil[16] = "pRobot1 != NIL";
+const char x1_geomCollisionAssertRobot1NotNil[16] = "pRobot1 != NIL";
 
-const char geomCollisionAssertPoly2NotNil[16] = "pPoly2 != NIL";
+const char x1_geomCollisionAssertPoly2NotNil[16] = "pPoly2 != NIL";

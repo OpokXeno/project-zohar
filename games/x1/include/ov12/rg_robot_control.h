@@ -47,11 +47,11 @@ typedef struct RgControlInput {
 } RgControlInput;
 
 /* Functions and data used by other translation units. */
-void RgRobotControlSetRobot(RgRobotControl *pControl, RgStatus *pRobot);
-void InitRgRobotControlCommon(RgRobotControl *pControl, RgStatus *pRobot);
-RgRobotControl *CreateRgRobotControlNul(RgStatus *pRobot);
-RgRobotControl *CreateRgRobotControlInput(RgStatus *pRobot, struct RgCamera *pCamera, int padId);
-void DisposeRgRobotControl(RgRobotControl *pControl);
-void RgRobotControlJob(RgRobotControl *pControl);
+void x1_RgRobotControlSetRobot(RgRobotControl *pControl, RgStatus *pRobot);
+void x1_InitRgRobotControlCommon(RgRobotControl *pControl, RgStatus *pRobot);
+RgRobotControl *x1_CreateRgRobotControlNul(RgStatus *pRobot);
+RgRobotControl *x1_CreateRgRobotControlInput(RgStatus *pRobot, struct RgCamera *pCamera, int padId);
+void x1_DisposeRgRobotControl(RgRobotControl *pControl);
+void x1_RgRobotControlJob(RgRobotControl *pControl);
 
 #endif /* INCLUDE_OV12_RG_ROBOT_CONTROL_H */

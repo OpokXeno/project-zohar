@@ -2,14 +2,14 @@
 #define SSD_DATA_H
 
 /* Functions and data used by other translation units. */
-extern unsigned int SpuReverbWorkSize[];
-extern unsigned int drverr_s[];
-extern unsigned int drverr_w[];
-extern signed char SsdVolumeTable[];
-extern unsigned short SsdRegistedNoteTable[12][20];
-extern unsigned char SsdAllKeyTable[];
-extern unsigned char SsdSeqFuncLength[];
-extern short SsdAllPitchTable[];
-extern char SsdCopyright[];
+extern unsigned int x1_SpuReverbWorkSize[];
+extern unsigned int x1_drverr_s[];
+extern unsigned int x1_drverr_w[];
+extern signed char x1_SsdVolumeTable[];
+extern unsigned short x1_SsdRegistedNoteTable[12][20];
+extern unsigned char x1_SsdAllKeyTable[];
+extern unsigned char x1_SsdSeqFuncLength[];
+extern short x1_SsdAllPitchTable[];
+extern char x1_SsdCopyright[];
 
 #endif

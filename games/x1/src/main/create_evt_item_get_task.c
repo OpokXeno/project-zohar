@@ -147,84 +147,84 @@ typedef struct ItemBoxRecord {
 } ItemBoxRecord;
 
 /* Event-item IDs index a 0x80-byte formatted name slot. */
-extern char EvtItemTbl[EVT_ITEM_COUNT * EVT_ITEM_NAME_SIZE];
-extern ItemOwnerUnit MapUnit[MAP_UNIT_COUNT];
-extern void *uwares_tbl[UWAMONO_RESIDENT_COUNT];
-extern const char *xtxres_tbl[UWAMONO_RESIDENT_COUNT];
-extern const char CreateEvtItemGetDigit9Text[];
-extern const char CreateEvtItemGetDigit8Text[];
-extern const char CreateEvtItemGetDigit7Text[];
-extern const char CreateEvtItemGetDigit6Text[];
-extern const char CreateEvtItemGetDigit5Text[];
-extern const char CreateEvtItemGetDigit4Text[];
-extern const char CreateEvtItemGetDigit3Text[];
-extern const char CreateEvtItemGetDigit2Text[];
-extern const char CreateEvtItemGetDigit1Text[];
-extern const char CreateEvtItemGetDigit0Text[];
-extern ItemBoxRecord ItemBoxTbl[ITEM_BOX_COUNT];
+extern char x1_EvtItemTbl[EVT_ITEM_COUNT * EVT_ITEM_NAME_SIZE];
+extern ItemOwnerUnit x1_MapUnit[MAP_UNIT_COUNT];
+extern void *x1_uwares_tbl[UWAMONO_RESIDENT_COUNT];
+extern const char *x1_xtxres_tbl[UWAMONO_RESIDENT_COUNT];
+extern const char x1_CreateEvtItemGetDigit9Text[];
+extern const char x1_CreateEvtItemGetDigit8Text[];
+extern const char x1_CreateEvtItemGetDigit7Text[];
+extern const char x1_CreateEvtItemGetDigit6Text[];
+extern const char x1_CreateEvtItemGetDigit5Text[];
+extern const char x1_CreateEvtItemGetDigit4Text[];
+extern const char x1_CreateEvtItemGetDigit3Text[];
+extern const char x1_CreateEvtItemGetDigit2Text[];
+extern const char x1_CreateEvtItemGetDigit1Text[];
+extern const char x1_CreateEvtItemGetDigit0Text[];
+extern ItemBoxRecord x1_ItemBoxTbl[ITEM_BOX_COUNT];
 
-extern const char *GetItemName(int category, int id);
+extern const char *x1_GetItemName(int category, int id);
 
-extern XglTaskPrefix *xglTaskEntryNext(XglTaskScheduler *scheduler, int (*callback)(XglTaskPrefix *),
+extern XglTaskPrefix *x1_xglTaskEntryNext(XglTaskScheduler *scheduler, int (*callback)(XglTaskPrefix *),
                                        XglTaskPrefix *entry);
 
-extern void MAP_updateUnitSpecialSymbol(MapUnitRecordItemView *unit);
-extern void MAP_updateUnitItemSymbol(MapUnitRecordItemView *unit);
-extern void SetItemSymbolRsrc(MapUnitRecordItemView *unit);
-extern void MAP_updateUnitItemBox(MapUnitRecordItemView *unit);
+extern void x1_MAP_updateUnitSpecialSymbol(MapUnitRecordItemView *unit);
+extern void x1_MAP_updateUnitItemSymbol(MapUnitRecordItemView *unit);
+extern void x1_SetItemSymbolRsrc(MapUnitRecordItemView *unit);
+extern void x1_MAP_updateUnitItemBox(MapUnitRecordItemView *unit);
 extern int printf(const char *format, ...);
-extern void sefDeleteEffectCf(int effectId);
-extern void nmlModelSetPartsVisible(void *model, short partsNo, int visible);
-extern void DrawActiveCursol(MapUnitRecordItemView *unit);
-extern void nmlModelEntry(int entry);
-extern void MAP_drawUnitItemBox(UnitItemBox *box);
+extern void x1_sefDeleteEffectCf(int effectId);
+extern void x1_nmlModelSetPartsVisible(void *model, short partsNo, int visible);
+extern void x1_DrawActiveCursol(MapUnitRecordItemView *unit);
+extern void x1_nmlModelEntry(int entry);
+extern void x1_MAP_drawUnitItemBox(UnitItemBox *box);
 
 static void taskItemGet(XglTaskPrefix *entry);
-extern MenuTextEntry *func_A2C5F8(int item);
-extern MenuTextEntry *func_A2C6E8(int item);
-extern MenuTextEntry *func_A2C738(int item);
-extern MenuTextEntry *func_A2C698(int item);
-extern void UwamonoCommonFunc(void *unit);
-extern void ClearUwamonoEffect(void *unit);
-extern int CallMethod_I(const char *method, int value);
+extern MenuTextEntry *x1_dataItmNameGet(int item);
+extern MenuTextEntry *x1_dataWepNameGet(int item);
+extern MenuTextEntry *x1_dataBltNameGet(int item);
+extern MenuTextEntry *x1_dataAccNameGet(int item);
+extern void x1_UwamonoCommonFunc(void *unit);
+extern void x1_ClearUwamonoEffect(void *unit);
+extern int x1_CallMethod_I(const char *method, int value);
 extern char *strcat(char *destination, const char *source);
 
-const char obtainedMoneyFormat[16] = "Obtained %d G.";
+const char x1_obtainedMoneyFormat[16] = "Obtained %d G.";
 
-const char evt_item_format_special[24] =
+const char x1_evt_item_format_special[24] =
     /* Text: Obtained {color #329BBE}%s{color #808080}. */
     "Obtained \x0c\x32\x9b\xbe%s\x0c\x80\x80\x80.";
 
-const char evt_item_format_normal[16] = "Obtained %s.";
+const char x1_evt_item_format_normal[16] = "Obtained %s.";
 
 /* Text: Obtained %s {color #329BBE}%s{color #808080}. */
-const char obtainedColoredItemFormat[24] = "Obtained %s \x0c\x32\x9b\xbe%s\x0c\x80\x80\x80.";
+const char x1_obtainedColoredItemFormat[24] = "Obtained %s \x0c\x32\x9b\xbe%s\x0c\x80\x80\x80.";
 
 /* Text: Obtained %s%s {color #329BBE}%s{color #808080} */
-const char obtainedColoredCountItemFormat[32] = "Obtained %s%s \x0c\x32\x9b\xbe%s\x0c\x80\x80\x80";
+const char x1_obtainedColoredCountItemFormat[32] = "Obtained %s%s \x0c\x32\x9b\xbe%s\x0c\x80\x80\x80";
 
-const char obtainedCountItemFormat[24] = "Obtained %s%s %s";
+const char x1_obtainedCountItemFormat[24] = "Obtained %s%s %s";
 
 static const char itemBoxSerialErrorFormat[32] = "ItemBox serial error!! %d\n";
 
-const char obtainedItemFormat[16] = "Obtained %s %s.";
+const char x1_obtainedItemFormat[16] = "Obtained %s %s.";
 
 static const char itemSymbolSerialErrorFormat[32] = "ItemSymbol serial error!! %d\n";
 
 static const char unitDeleteFormat[48] = "unit koware delete id=0x%x serial=%d\n";
 
-const char illegalGroupFormat[16] = "Illegal grp %d\n";
+const char x1_illegalGroupFormat[16] = "Illegal grp %d\n";
 
 static const char *strno[10];
 
-static const char *strno[10] = {CreateEvtItemGetDigit0Text, CreateEvtItemGetDigit1Text, CreateEvtItemGetDigit2Text,
-                                CreateEvtItemGetDigit3Text, CreateEvtItemGetDigit4Text, CreateEvtItemGetDigit5Text,
-                                CreateEvtItemGetDigit6Text, CreateEvtItemGetDigit7Text, CreateEvtItemGetDigit8Text,
-                                CreateEvtItemGetDigit9Text};
+static const char *strno[10] = {x1_CreateEvtItemGetDigit0Text, x1_CreateEvtItemGetDigit1Text, x1_CreateEvtItemGetDigit2Text,
+                                x1_CreateEvtItemGetDigit3Text, x1_CreateEvtItemGetDigit4Text, x1_CreateEvtItemGetDigit5Text,
+                                x1_CreateEvtItemGetDigit6Text, x1_CreateEvtItemGetDigit7Text, x1_CreateEvtItemGetDigit8Text,
+                                x1_CreateEvtItemGetDigit9Text};
 
-ItemBoxRecord ItemBoxTbl[ITEM_BOX_COUNT] = {{0}};
+ItemBoxRecord x1_ItemBoxTbl[ITEM_BOX_COUNT] = {{0}};
 
-char EvtItemTbl[EVT_ITEM_COUNT * EVT_ITEM_NAME_SIZE] = {0};
+char x1_EvtItemTbl[EVT_ITEM_COUNT * EVT_ITEM_NAME_SIZE] = {0};
 
 /* Definitions follow their callers so references remain address-based. */
 /*
@@ -242,89 +242,89 @@ static void taskItemGet(XglTaskPrefix *entry) {
     int item_id;
     int item_index;
     int count;
-    GameLoopState->cleared_1c = 0;
+    x1_GameLoopState->cleared_1c = 0;
     /* First run: build the message, collect the item and create the window. */
     if (task->window_created == 0) {
         memset(message, 0, sizeof(message));
-        table = ItemBoxTbl;
+        table = x1_ItemBoxTbl;
         item_index = task->item_no;
         item = &table[item_index];
         task->category = item->category;
         item_id = item->item;
         task->count = item->count;
         task->option = item->option;
-        task->money = ItemBoxTbl[item_index].money;
-        xglFlagsSet1(item_index + ITEM_COLLECTED_FLAG_BASE, 1);
+        task->money = x1_ItemBoxTbl[item_index].money;
+        x1_xglFlagsSet1(item_index + ITEM_COLLECTED_FLAG_BASE, 1);
         task->window_created = 1;
         if (task->money != 0) {
-            sprintf(message, obtainedMoneyFormat, task->money);
-            dataMoneyBoxInc(task->money);
+            sprintf(message, x1_obtainedMoneyFormat, task->money);
+            x1_dataMoneyBoxInc(task->money);
         } else if (task->count == 1) {
-            task->item_name = GetItemName(task->category, item_id);
+            task->item_name = x1_GetItemName(task->category, item_id);
             if (task->category == ITEM_CATEGORY_EVENT) {
-                sprintf(message, evt_item_format_special, task->item_name);
+                sprintf(message, x1_evt_item_format_special, task->item_name);
             } else {
-                sprintf(message, evt_item_format_normal, task->item_name);
+                sprintf(message, x1_evt_item_format_normal, task->item_name);
             }
-            dataBoxInc(task->category, item_id);
+            x1_dataBoxInc(task->category, item_id);
         } else {
             count = task->count;
             if (count > ITEM_COUNT_DISPLAY_MAX)
                 count = ITEM_COUNT_DISPLAY_MAX;
-            task->item_name = GetItemName(task->category, item_id);
+            task->item_name = x1_GetItemName(task->category, item_id);
             if (task->count < 10) {
                 if (task->category == ITEM_CATEGORY_EVENT) {
-                    sprintf(message, obtainedColoredItemFormat, strno[count], task->item_name);
+                    sprintf(message, x1_obtainedColoredItemFormat, strno[count], task->item_name);
                 } else {
-                    sprintf(message, obtainedItemFormat, strno[count], task->item_name);
+                    sprintf(message, x1_obtainedItemFormat, strno[count], task->item_name);
                 }
             } else if (task->category == ITEM_CATEGORY_EVENT) {
-                sprintf(message, obtainedColoredCountItemFormat, strno[count / 10], strno[count % 10], task->item_name);
+                sprintf(message, x1_obtainedColoredCountItemFormat, strno[count / 10], strno[count % 10], task->item_name);
             } else {
-                sprintf(message, obtainedCountItemFormat, strno[count / 10], strno[count % 10], task->item_name);
+                sprintf(message, x1_obtainedCountItemFormat, strno[count / 10], strno[count % 10], task->item_name);
             }
             if (count > 0) {
                 do {
                     count--;
-                    dataBoxInc(task->category, item_id);
+                    x1_dataBoxInc(task->category, item_id);
                 } while (count != 0);
             }
         }
-        task->window = createItemGetWin(message);
-        GameLoopState->flags |= GAME_LOOP_FLAG_ITEM_WINDOW;
+        task->window = x1_createItemGetWin(message);
+        x1_GameLoopState->flags |= GAME_LOOP_FLAG_ITEM_WINDOW;
     }
     /* Window closed: run the owner's item-get method, clear its action and end the task. */
     if (task->window->state == 2) {
         unit = task->owner_unit;
         info = &unit->info;
-        GameLoopState->flags &= ~GAME_LOOP_FLAG_ITEM_WINDOW;
+        x1_GameLoopState->flags &= ~GAME_LOOP_FLAG_ITEM_WINDOW;
         if (info->item_get_method != -1) {
-            CallMethod_I("itemget", info->item_get_method);
+            x1_CallMethod_I("itemget", info->item_get_method);
         }
         if (info->unitNo != -1) {
-            MapUnit[info->unitNo].actionSub = 5;
+            x1_MapUnit[info->unitNo].actionSub = 5;
         }
-        xglTaskWaitRemove(entry);
+        x1_xglTaskWaitRemove(entry);
     }
 }
 
 /* Event item-get task: shows the item name in a window and removes the task when the window closes. */
 static void taskEvtItemGet(EventItemTask *task) {
     char message[ITEM_MESSAGE_SIZE];
-    GameLoopState->cleared_1c = 0;
+    x1_GameLoopState->cleared_1c = 0;
     if (task->window_created == 0) {
         memset(message, 0, ITEM_MESSAGE_SIZE);
         task->window_created = 1;
         if (task->category == ITEM_CATEGORY_EVENT) {
-            sprintf(message, evt_item_format_special, task->item_name);
+            sprintf(message, x1_evt_item_format_special, task->item_name);
         } else {
-            sprintf(message, evt_item_format_normal, task->item_name);
+            sprintf(message, x1_evt_item_format_normal, task->item_name);
         }
-        task->window = createItemGetWin(message);
+        task->window = x1_createItemGetWin(message);
     }
     if (task->window->state == 2) {
-        GameLoopState->flags &= ~GAME_LOOP_FLAG_ITEM_WINDOW;
-        xglTaskWaitRemove(&task->task);
+        x1_GameLoopState->flags &= ~GAME_LOOP_FLAG_ITEM_WINDOW;
+        x1_xglTaskWaitRemove(&task->task);
     }
 }
 
@@ -332,22 +332,22 @@ static void taskEvtItemGet(EventItemTask *task) {
  * Calls dataBoxInc for item and count; when that returns nonzero, queues a
  * taskEvtItemGet task for the item name. Returns 1 when a task was queued, else 0.
  */
-int CreateEvtItemGetTask(int item, int count) {
+int x1_CreateEvtItemGetTask(int item, int count) {
     XglTaskScheduler *scheduler;
     EventItemTask *task;
 
-    if (dataBoxInc(item, count) == 0) {
+    if (x1_dataBoxInc(item, count) == 0) {
         return 0;
     }
-    scheduler = GameLoopState->scheduler;
-    task = (EventItemTask *)xglTaskEntryNext(scheduler, (int (*)(XglTaskPrefix *))taskEvtItemGet,
+    scheduler = x1_GameLoopState->scheduler;
+    task = (EventItemTask *)x1_xglTaskEntryNext(scheduler, (int (*)(XglTaskPrefix *))taskEvtItemGet,
                                              scheduler != 0 ? scheduler->active_tail : 0);
     task->zero_word_10 = 0;
     task->zero_word_14 = 0;
     task->category = item;
     task->window_created = 0;
-    task->item_name = GetItemName(item, count);
-    GameLoopState->flags |= GAME_LOOP_FLAG_ITEM_WINDOW;
+    task->item_name = x1_GetItemName(item, count);
+    x1_GameLoopState->flags |= GAME_LOOP_FLAG_ITEM_WINDOW;
     return 1;
 }
 
@@ -356,7 +356,7 @@ int CreateEvtItemGetTask(int item, int count) {
  * and ITEM_CATEGORY_EVENT uses the event item table. Falls back to "NULL" when no
  * name is found; an unknown category prints an error and returns 0.
  */
-const char *GetItemName(int category, int item) {
+const char *x1_GetItemName(int category, int item) {
     static char deb[5] = "NULL";
 
     MenuTextEntry *record;
@@ -366,37 +366,37 @@ const char *GetItemName(int category, int item) {
     }
     switch (category) {
     case 0:
-        record = func_A2C5F8(item);
+        record = X1_OVERLAY_CALL(1, x1_dataItmNameGet)(item);
         name = deb;
         if (record != 0)
             return record->name;
         return name;
     case 1:
-        record = func_A2C6E8(item);
+        record = X1_OVERLAY_CALL(1, x1_dataWepNameGet)(item);
         name = deb;
         if (record != 0)
             return record->name;
         return name;
     case 2:
-        record = func_A2C738(item);
+        record = X1_OVERLAY_CALL(1, x1_dataBltNameGet)(item);
         name = deb;
         if (record != 0)
             return record->name;
         return name;
     case 3:
-        record = func_A2C698(item);
+        record = X1_OVERLAY_CALL(1, x1_dataAccNameGet)(item);
         name = deb;
         if (record != 0)
             return record->name;
         return name;
-    case ITEM_CATEGORY_EVENT: name = dataEvtItmNameGet(item); return name != 0 ? name : deb;
-    default: printf(illegalGroupFormat, category); return 0;
+    case ITEM_CATEGORY_EVENT: name = x1_dataEvtItmNameGet(item); return name != 0 ? name : deb;
+    default: printf(x1_illegalGroupFormat, category); return 0;
     }
 }
 
 /* Returns the name slot of event item index, which is numbered from 1. */
-char *dataEvtItmNameGet(int index) {
-    return EvtItemTbl + index * EVT_ITEM_NAME_SIZE - EVT_ITEM_NAME_SIZE;
+char *x1_dataEvtItmNameGet(int index) {
+    return x1_EvtItemTbl + index * EVT_ITEM_NAME_SIZE - EVT_ITEM_NAME_SIZE;
 }
 
 static int Pow(int base, int exponent) {
@@ -418,8 +418,8 @@ static int Pow(int base, int exponent) {
  * Appends the decimal digits of value to result, using the strno digit strings,
  * and returns the digit count. A negative value appends nothing and returns 1.
  */
-int HexToStr(int value, char *result) {
-    int digits = 1;
+int x1_HexToStr(int value, char *result) {
+    int x1_digits = 1;
 
     if (value < 0) {
         return 1;
@@ -428,14 +428,14 @@ int HexToStr(int value, char *result) {
         int exponent = 1;
 
         while (exponent < 16 && value >= Pow(10, exponent)) {
-            digits++;
+            x1_digits++;
             exponent++;
         }
-        if (digits == 1) {
+        if (x1_digits == 1) {
             strcat(result, strno[value % 10]);
             return 1;
         }
-        exponent = digits;
+        exponent = x1_digits;
         while (exponent > 1) {
             int power = Pow(10, exponent - 1);
             strcat(result, strno[(value / power) % 10]);
@@ -443,7 +443,7 @@ int HexToStr(int value, char *result) {
         }
         strcat(result, strno[value % 10]);
     }
-    return digits;
+    return x1_digits;
 }
 
 /*
@@ -451,7 +451,7 @@ int HexToStr(int value, char *result) {
  * placement matrix and update callbacks. A box whose item was already collected
  * starts in the opened state.
  */
-void InitItemBox(MapUnitRecordItemView *unit) {
+void x1_InitItemBox(MapUnitRecordItemView *unit) {
     ItemUnitInfo *info = &unit->info;
     ItemModelHeader *header;
     ItemOwnerUnit *owner;
@@ -460,18 +460,18 @@ void InitItemBox(MapUnitRecordItemView *unit) {
 
     switch ((short)unit->serial) {
     case ITEM_SERIAL_BOX:
-        unit->model = uwares_tbl[UWARES_ITEM_BOX];
-        unit->texture = xtxres_tbl[UWARES_ITEM_BOX];
+        unit->model = x1_uwares_tbl[UWARES_ITEM_BOX];
+        unit->texture = x1_xtxres_tbl[UWARES_ITEM_BOX];
         info->seId = ITEM_BOX_SE;
         break;
     case ITEM_SERIAL_BOX_SPECIAL:
-        unit->model = uwares_tbl[7];
-        unit->texture = xtxres_tbl[7];
+        unit->model = x1_uwares_tbl[7];
+        unit->texture = x1_xtxres_tbl[7];
         info->seId = ITEM_BOX_SPECIAL_SE;
         break;
     default:
-        unit->model = uwares_tbl[UWARES_ITEM_BOX];
-        unit->texture = xtxres_tbl[UWARES_ITEM_BOX];
+        unit->model = x1_uwares_tbl[UWARES_ITEM_BOX];
+        unit->texture = x1_xtxres_tbl[UWARES_ITEM_BOX];
         break;
     }
     /* Find the model's matrix past matrixOffset, save it and copy its translation. */
@@ -482,9 +482,9 @@ void InitItemBox(MapUnitRecordItemView *unit) {
     unit->translation.y = (*matrix)[3][1];
     unit->translation.z = (*matrix)[3][2];
     unit->translation.w = 1.0f;
-    xglMatrixStackUnit();
-    xglMatrixStackTrans(&unit->translation.x);
-    xglMatrixStackSave(*unit->savedMatrix);
+    x1_xglMatrixStackUnit();
+    x1_xglMatrixStackTrans(&unit->translation.x);
+    x1_xglMatrixStackSave(*unit->savedMatrix);
     if (info->rsrcIndex == -1) {
         info->rsrcIndex = 2;
     }
@@ -494,15 +494,15 @@ void InitItemBox(MapUnitRecordItemView *unit) {
     unit->extent[0] = 0.3f;
     unit->extent[1] = 0.5f;
     unit->extent[2] = 0.2f;
-    xglMatrixStackUnit();
-    xglMatrixStackTrans(&unit->position.x);
-    xglMatrixStackRotX(unit->rotation.x);
-    xglMatrixStackRotY(unit->rotation.y);
-    xglMatrixStackRotZ(unit->rotation.z);
-    xglMatrixStackSave(unit->matrix);
+    x1_xglMatrixStackUnit();
+    x1_xglMatrixStackTrans(&unit->position.x);
+    x1_xglMatrixStackRotX(unit->rotation.x);
+    x1_xglMatrixStackRotY(unit->rotation.y);
+    x1_xglMatrixStackRotZ(unit->rotation.z);
+    x1_xglMatrixStackSave(unit->matrix);
     unit->matrixPtr = &unit->matrix;
-    unit->update = MAP_updateUnitItemBox;
-    unit->draw = (void (*)(MapUnitRecordItemView *))MAP_drawUnitItemBox;
+    unit->update = x1_MAP_updateUnitItemBox;
+    unit->draw = (void (*)(MapUnitRecordItemView *))x1_MAP_drawUnitItemBox;
     unit->flags |= 0x10000;
     unit->flags |= 0x8000000;
     unit->actionNo = 0;
@@ -510,7 +510,7 @@ void InitItemBox(MapUnitRecordItemView *unit) {
     unit->sequenceEnd = 0;
     unit->actionSub = 0;
     if (info->unitNo != -1) {
-        owner = &MapUnit[info->unitNo];
+        owner = &x1_MapUnit[info->unitNo];
         owner->flags |= 4;
         owner->position = unit->position;
     }
@@ -523,12 +523,12 @@ void InitItemBox(MapUnitRecordItemView *unit) {
         return;
     }
     /* Already collected: start in the opened state and stop its effects. */
-    if (xglFlagsGet1(ITEM_COLLECTED_FLAG_BASE + (short)info->itemNo) == 1) {
+    if (x1_xglFlagsGet1(ITEM_COLLECTED_FLAG_BASE + (short)info->itemNo) == 1) {
         unit->sequenceNo = ITEM_OPENED_SEQUENCE;
         unit->actionSub = 3;
         for (i = 0; i < 3; i++) {
             if (unit->effectCf[i] != 0) {
-                sefDeleteEffectCf(unit->effectCf[i]);
+                x1_sefDeleteEffectCf(unit->effectCf[i]);
             }
         }
     }
@@ -538,25 +538,25 @@ void InitItemBox(MapUnitRecordItemView *unit) {
  * Sets up a field item symbol: its placement, update callback and model resource.
  * Special symbols and already collected items are handled before the resource.
  */
-void InitItemSymbol(MapUnitRecordItemView *unit) {
+void x1_InitItemSymbol(MapUnitRecordItemView *unit) {
     ItemUnitInfo *info = &unit->info;
     int i;
 
-    xglMatrixStackUnit();
-    xglMatrixStackTrans(&unit->position.x);
-    xglMatrixStackRotX(unit->rotation.x);
-    xglMatrixStackRotY(unit->rotation.y);
-    xglMatrixStackRotZ(unit->rotation.z);
-    xglMatrixStackSave(unit->matrix);
+    x1_xglMatrixStackUnit();
+    x1_xglMatrixStackTrans(&unit->position.x);
+    x1_xglMatrixStackRotX(unit->rotation.x);
+    x1_xglMatrixStackRotY(unit->rotation.y);
+    x1_xglMatrixStackRotZ(unit->rotation.z);
+    x1_xglMatrixStackSave(unit->matrix);
     unit->matrixPtr = &unit->matrix;
     if (info->rsrcIndex == -1) {
         info->rsrcIndex = 0;
     }
-    unit->update = MAP_updateUnitItemSymbol;
+    unit->update = x1_MAP_updateUnitItemSymbol;
     unit->flags |= 0x10000;
     unit->flags |= 0x10000000;
     if ((unsigned int)unit->serial - ITEM_SERIAL_SPECIAL_SYMBOL_FIRST < ITEM_SERIAL_SPECIAL_SYMBOL_COUNT) {
-        unit->update = MAP_updateUnitSpecialSymbol;
+        unit->update = x1_MAP_updateUnitSpecialSymbol;
         return;
     }
     if (info->itemNo >= ITEM_NO_LIMIT) {
@@ -566,37 +566,37 @@ void InitItemSymbol(MapUnitRecordItemView *unit) {
         printf(itemSymbolSerialErrorFormat, (short)info->itemNo);
         return;
     }
-    if (xglFlagsGet1(ITEM_COLLECTED_FLAG_BASE + (short)info->itemNo) == 1) {
+    if (x1_xglFlagsGet1(ITEM_COLLECTED_FLAG_BASE + (short)info->itemNo) == 1) {
         unit->serial = (unsigned short)-1;
         unit->update = 0;
         for (i = 0; i < 3; i++) {
             if (unit->effectCf[i] != 0) {
-                sefDeleteEffectCf(unit->effectCf[i]);
+                x1_sefDeleteEffectCf(unit->effectCf[i]);
             }
         }
         return;
     }
-    SetItemSymbolRsrc(unit);
+    x1_SetItemSymbolRsrc(unit);
 }
 
 /* Sets up a special symbol unit: its placement, its update callback and its model resource. */
-void InitSpecialSymbol(MapUnitRecordItemView *unit) {
+void x1_InitSpecialSymbol(MapUnitRecordItemView *unit) {
     ItemUnitInfo *info = &unit->info;
 
-    xglMatrixStackUnit();
-    xglMatrixStackTrans(&unit->position.x);
-    xglMatrixStackRotX(unit->rotation.x);
-    xglMatrixStackRotY(unit->rotation.y);
-    xglMatrixStackRotZ(unit->rotation.z);
-    xglMatrixStackSave(unit->matrix);
+    x1_xglMatrixStackUnit();
+    x1_xglMatrixStackTrans(&unit->position.x);
+    x1_xglMatrixStackRotX(unit->rotation.x);
+    x1_xglMatrixStackRotY(unit->rotation.y);
+    x1_xglMatrixStackRotZ(unit->rotation.z);
+    x1_xglMatrixStackSave(unit->matrix);
     unit->matrixPtr = &unit->matrix;
     if (info->rsrcIndex == -1) {
         info->rsrcIndex = 0;
     }
-    unit->update = MAP_updateUnitSpecialSymbol;
+    unit->update = x1_MAP_updateUnitSpecialSymbol;
     unit->flags |= 0x10004;
     unit->flags |= 0x10000000;
-    SetItemSymbolRsrc(unit);
+    x1_SetItemSymbolRsrc(unit);
 }
 
 /*
@@ -604,7 +604,7 @@ void InitSpecialSymbol(MapUnitRecordItemView *unit) {
  * (ITEM_SERIAL_SYMBOL_FROM_TABLE) takes them from its item's category and count,
  * and a money item switches the unit to the money symbol.
  */
-void SetItemSymbolRsrc(MapUnitRecordItemView *unit) {
+void x1_SetItemSymbolRsrc(MapUnitRecordItemView *unit) {
     ItemUnitInfo *info = &unit->info;
     int category;
     int count;
@@ -613,78 +613,78 @@ void SetItemSymbolRsrc(MapUnitRecordItemView *unit) {
     if ((short)unit->serial != ITEM_SERIAL_SYMBOL_FROM_TABLE) {
         switch ((short)unit->serial) {
         case ITEM_SERIAL_SYMBOL_MONEY:
-            unit->model = uwares_tbl[UWARES_MONEY_SYMBOL];
-            unit->texture = xtxres_tbl[UWARES_MONEY_SYMBOL];
+            unit->model = x1_uwares_tbl[UWARES_MONEY_SYMBOL];
+            unit->texture = x1_xtxres_tbl[UWARES_MONEY_SYMBOL];
             return;
         case 0x700a:
-            unit->model = uwares_tbl[9];
-            unit->texture = xtxres_tbl[9];
+            unit->model = x1_uwares_tbl[9];
+            unit->texture = x1_xtxres_tbl[9];
             return;
         case 0x700b:
-            unit->model = uwares_tbl[10];
-            unit->texture = xtxres_tbl[10];
+            unit->model = x1_uwares_tbl[10];
+            unit->texture = x1_xtxres_tbl[10];
             return;
         case 0x700c:
-            unit->model = uwares_tbl[11];
-            unit->texture = xtxres_tbl[11];
+            unit->model = x1_uwares_tbl[11];
+            unit->texture = x1_xtxres_tbl[11];
             return;
         case 0x700d:
-            unit->model = uwares_tbl[12];
-            unit->texture = xtxres_tbl[12];
+            unit->model = x1_uwares_tbl[12];
+            unit->texture = x1_xtxres_tbl[12];
             return;
         case 0x700e:
-            unit->model = uwares_tbl[13];
-            unit->texture = xtxres_tbl[13];
+            unit->model = x1_uwares_tbl[13];
+            unit->texture = x1_xtxres_tbl[13];
             return;
         default: return;
         }
     } else {
-        int money = ItemBoxTbl[(short)info->itemNo].money;
-        item = &ItemBoxTbl[(short)info->itemNo];
-        category = (signed char)ItemBoxTbl[(short)info->itemNo].category;
+        int money = x1_ItemBoxTbl[(short)info->itemNo].money;
+        item = &x1_ItemBoxTbl[(short)info->itemNo];
+        category = (signed char)x1_ItemBoxTbl[(short)info->itemNo].category;
         count = (signed char)item->count;
         if (money != 0) {
-            void *model = uwares_tbl[UWARES_MONEY_SYMBOL];
+            void *model = x1_uwares_tbl[UWARES_MONEY_SYMBOL];
             unit->serial = ITEM_SERIAL_SYMBOL_MONEY;
             unit->model = model;
-            unit->texture = xtxres_tbl[UWARES_MONEY_SYMBOL];
+            unit->texture = x1_xtxres_tbl[UWARES_MONEY_SYMBOL];
             return;
         }
         switch (category) {
         case 0:
             if (count < 15) {
-                unit->model = uwares_tbl[9];
-                unit->texture = xtxres_tbl[9];
+                unit->model = x1_uwares_tbl[9];
+                unit->texture = x1_xtxres_tbl[9];
             } else {
-                unit->model = uwares_tbl[10];
-                unit->texture = xtxres_tbl[10];
+                unit->model = x1_uwares_tbl[10];
+                unit->texture = x1_xtxres_tbl[10];
             }
             return;
         case 1:
             if (count < 70) {
-                unit->model = uwares_tbl[11];
-                unit->texture = xtxres_tbl[11];
+                unit->model = x1_uwares_tbl[11];
+                unit->texture = x1_xtxres_tbl[11];
             } else {
-                unit->model = uwares_tbl[12];
-                unit->texture = xtxres_tbl[12];
+                unit->model = x1_uwares_tbl[12];
+                unit->texture = x1_xtxres_tbl[12];
             }
             return;
         case 2:
-            unit->model = uwares_tbl[12];
-            unit->texture = xtxres_tbl[12];
+            unit->model = x1_uwares_tbl[12];
+            unit->texture = x1_xtxres_tbl[12];
             return;
         case 3:
             if (count < 128) {
-                unit->model = uwares_tbl[11];
-                unit->texture = xtxres_tbl[11];
+                unit->model = x1_uwares_tbl[11];
+                unit->texture = x1_xtxres_tbl[11];
             } else {
-                unit->model = uwares_tbl[12];
-                unit->texture = xtxres_tbl[12];
+                unit->model = x1_uwares_tbl[12];
+                unit->texture = x1_xtxres_tbl[12];
             }
             return;
         case ITEM_CATEGORY_EVENT:
-            unit->model = uwares_tbl[UWARES_EVENT_SYMBOL];
-            unit->texture = xtxres_tbl[UWARES_EVENT_SYMBOL];
+            unit->model = x1_uwares_tbl[UWARES_EVENT_SYMBOL];
+            unit->texture = x1_xtxres_tbl[UWARES_EVENT_SYMBOL];
             return;
         default: return;
         }
@@ -696,7 +696,7 @@ void SetItemSymbolRsrc(MapUnitRecordItemView *unit) {
  * taskItemGet for the item, state 2 runs the opening sequence and state 3 clears
  * the effects.
  */
-void MAP_updateUnitItemBox(MapUnitRecordItemView *unit) {
+void x1_MAP_updateUnitItemBox(MapUnitRecordItemView *unit) {
     ItemUnitInfo *info = &unit->info;
     int (*callback)(XglTaskPrefix *);
     XglTaskScheduler *scheduler;
@@ -706,21 +706,21 @@ void MAP_updateUnitItemBox(MapUnitRecordItemView *unit) {
     int itemNo;
 
     unit->flags |= 4;
-    UwamonoCommonFunc(unit);
+    x1_UwamonoCommonFunc(unit);
     switch (unit->actionSub) {
     case 0:
         if (info->signal == 1) {
             unit->actionSub = 1;
-            xglSoundEffectNormalID(info->seId, 0);
-            ClearUwamonoEffect(unit);
+            x1_xglSoundEffectNormalID(info->seId, 0);
+            x1_ClearUwamonoEffect(unit);
         }
         return;
     case 1:
         unit->sequenceNo++;
         callback = (int (*)(XglTaskPrefix *))taskItemGet;
-        scheduler = GameLoopState->scheduler;
+        scheduler = x1_GameLoopState->scheduler;
         entry = scheduler != 0 ? scheduler->active_tail : 0;
-        task = (EventItemTask *)xglTaskEntryNext(scheduler, callback, entry);
+        task = (EventItemTask *)x1_xglTaskEntryNext(scheduler, callback, entry);
         itemNo = info->itemNo;
         task->zero_word_10 = 0;
         task->zero_word_14 = 0;
@@ -731,7 +731,7 @@ void MAP_updateUnitItemBox(MapUnitRecordItemView *unit) {
         if (info->unitNo == -1) {
             break;
         }
-        owner = &MapUnit[info->unitNo];
+        owner = &x1_MapUnit[info->unitNo];
         owner->item_box_state = 1;
         owner->position = unit->position;
         return;
@@ -741,30 +741,30 @@ void MAP_updateUnitItemBox(MapUnitRecordItemView *unit) {
             return;
         }
         break;
-    case 3: ClearUwamonoEffect(unit); break;
+    case 3: x1_ClearUwamonoEffect(unit); break;
     }
 }
 
 /* Draws an item box: applies its translation, rotation and saved matrix, then draws its model entry. */
-void MAP_drawUnitItemBox(UnitItemBox *box) {
-    xglMatrixStackUnit();
-    xglMatrixStackTrans(&box->translation.x);
-    xglMatrixStackRotX((float)box->angle / 9.0f);
-    xglMatrixStackSave(*box->saved_matrix);
-    nmlModelSetTexture(box->texture);
-    nmlModelSetPlace(&box->place);
-    nmlModelSetClip(1);
-    nmlModelEntry(box->model_entry);
-    xglMatrixStackUnit();
-    xglMatrixStackTrans(&box->translation.x);
-    xglMatrixStackSave(*box->saved_matrix);
+void x1_MAP_drawUnitItemBox(UnitItemBox *box) {
+    x1_xglMatrixStackUnit();
+    x1_xglMatrixStackTrans(&box->translation.x);
+    x1_xglMatrixStackRotX((float)box->angle / 9.0f);
+    x1_xglMatrixStackSave(*box->saved_matrix);
+    x1_nmlModelSetTexture(box->texture);
+    x1_nmlModelSetPlace(&box->place);
+    x1_nmlModelSetClip(1);
+    x1_nmlModelEntry(box->model_entry);
+    x1_xglMatrixStackUnit();
+    x1_xglMatrixStackTrans(&box->translation.x);
+    x1_xglMatrixStackSave(*box->saved_matrix);
 }
 
 /*
  * Spins an item symbol. When the player comes within pickup distance and no item
  * window is open, queues taskItemGet for it and removes the unit.
  */
-void MAP_updateUnitItemSymbol(MapUnitRecordItemView *unit) {
+void x1_MAP_updateUnitItemSymbol(MapUnitRecordItemView *unit) {
     ItemUnitInfo *info;
     XglTaskScheduler *scheduler;
     XglTaskPrefix *entry;
@@ -773,15 +773,15 @@ void MAP_updateUnitItemSymbol(MapUnitRecordItemView *unit) {
 
     info = &unit->info;
     unit->rotation.y += UNIT_ITEM_SYMBOL_SPIN_STEP;
-    UwamonoCommonFunc(unit);
+    x1_UwamonoCommonFunc(unit);
     switch (unit->actionSub) {
     case 0:
-        if (CheckDist3D(&GameLoopState->player->position, &unit->position) < UNIT_ITEM_PICKUP_DISTANCE &&
-            (GameLoopState->flags & GAME_LOOP_FLAG_ITEM_WINDOW) == 0) {
-            scheduler = GameLoopState->scheduler;
+        if (x1_CheckDist3D(&x1_GameLoopState->player->position, &unit->position) < UNIT_ITEM_PICKUP_DISTANCE &&
+            (x1_GameLoopState->flags & GAME_LOOP_FLAG_ITEM_WINDOW) == 0) {
+            scheduler = x1_GameLoopState->scheduler;
             callback = (int (*)(XglTaskPrefix *))taskItemGet;
             entry = scheduler != 0 ? scheduler->active_tail : 0;
-            task = (EventItemTask *)xglTaskEntryNext(scheduler, callback, entry);
+            task = (EventItemTask *)x1_xglTaskEntryNext(scheduler, callback, entry);
             task->item_no = info->itemNo;
             task->zero_word_10 = 0;
             task->window_created = 0;
@@ -789,8 +789,8 @@ void MAP_updateUnitItemSymbol(MapUnitRecordItemView *unit) {
             task->owner_unit = unit;
             unit->actionSub = 1;
             unit->flags |= 4;
-            xglSoundEffectNormalID(ITEM_PICKUP_SE, 0);
-            GameLoopState->flags |= GAME_LOOP_FLAG_ITEM_WINDOW;
+            x1_xglSoundEffectNormalID(ITEM_PICKUP_SE, 0);
+            x1_GameLoopState->flags |= GAME_LOOP_FLAG_ITEM_WINDOW;
         }
         break;
     case 1:
@@ -804,7 +804,7 @@ void MAP_updateUnitItemSymbol(MapUnitRecordItemView *unit) {
  * Animates a special symbol: once triggered it grows and rises, then spins. When
  * its action is set to 5 it moves toward the player and shrinks away.
  */
-void MAP_updateUnitSpecialSymbol(MapUnitRecordItemView *unit) {
+void x1_MAP_updateUnitSpecialSymbol(MapUnitRecordItemView *unit) {
     ItemUnitInfo *info = &unit->info;
     AlignedVector4 targetBlock;
     Vector4 *target = &targetBlock;
@@ -833,7 +833,7 @@ void MAP_updateUnitSpecialSymbol(MapUnitRecordItemView *unit) {
         break;
     case 2: unit->rotation.y += UNIT_ITEM_SYMBOL_SPIN_STEP; break;
     case 5:
-        targetBlock = GameLoopState->player->position;
+        targetBlock = x1_GameLoopState->player->position;
         target->y += ITEM_SYMBOL_PLAYER_HEIGHT;
         unit->position.x = target->x + (unit->translation.x - target->x) * unit->sequenceNo / unit->sequenceEnd;
         unit->position.y = target->y + (unit->translation.y - target->y) * unit->sequenceNo / unit->sequenceEnd;
@@ -853,14 +853,14 @@ void MAP_updateUnitSpecialSymbol(MapUnitRecordItemView *unit) {
  * a serial; once the owner is gone the unit spins and, when triggered, blinks its
  * parts and removes itself after the opening sequence.
  */
-void MAP_updateUnitItem(MapUnitRecordItemView *unit) {
+void x1_MAP_updateUnitItem(MapUnitRecordItemView *unit) {
     unsigned short nextSequenceNo;
 
-    if (MapUnit[unit->ownerNo].serial != -1) {
+    if (x1_MapUnit[unit->ownerNo].serial != -1) {
         return;
     }
     unit->flags &= ~4;
-    DrawActiveCursol(unit);
+    x1_DrawActiveCursol(unit);
     unit->rotation.y = unit->rotation.y + UNIT_ITEM_SPIN_STEP;
     switch (unit->actionSub) {
     case 0:
@@ -872,9 +872,9 @@ void MAP_updateUnitItem(MapUnitRecordItemView *unit) {
         unit->sequenceNo++;
         nextSequenceNo = unit->sequenceNo;
         if ((nextSequenceNo & 1) == 0) {
-            nmlModelSetPartsVisible(GameLoopState->model_record->model, unit->serial, 0);
+            x1_nmlModelSetPartsVisible(x1_GameLoopState->model_record->model, unit->serial, 0);
         } else {
-            nmlModelSetPartsVisible(GameLoopState->model_record->model, unit->serial, 1);
+            x1_nmlModelSetPartsVisible(x1_GameLoopState->model_record->model, unit->serial, 1);
         }
         if (unit->sequenceNo < 4) {
             return;
@@ -882,8 +882,8 @@ void MAP_updateUnitItem(MapUnitRecordItemView *unit) {
         if (unit->sequenceNo < ITEM_OPEN_SEQUENCE_END) {
             return;
         }
-        nmlModelSetPartsVisible(GameLoopState->model_record->model, unit->serial, 0);
-        if (printflg != 0) {
+        x1_nmlModelSetPartsVisible(x1_GameLoopState->model_record->model, unit->serial, 0);
+        if (x1_printflg != 0) {
             printf(unitDeleteFormat, (short)unit->serial, unit->seChannel);
         }
         unit->update = 0;
@@ -897,5 +897,5 @@ void MAP_updateUnitItem(MapUnitRecordItemView *unit) {
  * same section. */
 /* JP: 上物用デバッグメニュー
  * EN: Field object debug menu */
-const char PauseMenuFieldObjectLabel[24] =
+const char x1_PauseMenuFieldObjectLabel[24] =
     "\276\345\312\252\315\321\245\307\245\320\245\303\245\260\245\341\245\313\245\345\241\274";

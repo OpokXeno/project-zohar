@@ -3,4 +3,4 @@
  */
 #include "common.h"
 
-void BootDisplay(void) {}
+void x1_BootDisplay(void) {}

@@ -9,8 +9,8 @@
 #include "ov12/xrg_cdread.h"
 
 /* Defined in xrg_cdread.c. */
-extern const char root_name_name_check[];
-extern const char root_name_source_file[];
-extern const char root_name_result_check[];
+extern const char x1_root_name_name_check[];
+extern const char x1_root_name_source_file[];
+extern const char x1_root_name_result_check[];
 
 #endif /* SRC_OV12_XRG_CDREAD_H */

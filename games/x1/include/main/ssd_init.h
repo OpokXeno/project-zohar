@@ -216,9 +216,9 @@ typedef struct RssdRequest {
  * are copied into the SIF RPC buffer, and `size` bytes of `data` are copied
  * after it.
  */
-int RssdCallFunc(int command, RssdRequest *request, void *data, int size);
+int x1_RssdCallFunc(int command, RssdRequest *request, void *data, int size);
 
 /* Functions and data used by other translation units. */
-int SsdGetResultValue(int *value);
+int x1_SsdGetResultValue(int *value);
 
 #endif /* INCLUDE_MAIN_SSD_INIT_H */

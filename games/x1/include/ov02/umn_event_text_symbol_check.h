@@ -61,21 +61,21 @@ typedef struct UmnHistoryNode {
 
 /* Functions and data used by other translation units. */
 extern UmnMailSaveData umnMailSaveData;
-extern int UmnEventTextMakeWork;
-int UmnEventTextMake(int event_no);
-UmnEventTextRecord *UmnEventTextNextGet(int delta);
-int UmnMailEventCheck(int mail_id);
-int UmnEventEndMailCheck(int mail_id);
-int UmnHistoryTreeLoad(int work);
-UmnHistoryNode *UmnHistoryTreeGet(unsigned int history_id);
-void UmnKosmosSpecialGetCheck(int id);
-unsigned char *UmnMailAttachGet(int box_id);
-void UmnMailAttachSet(int box_id);
-UmnMailHeader *UmnMailHeaderGet(int mail_id);
-int UmnMailHeaderCreate(int work);
-char *UmnPluginTextGet(unsigned int plugin_id);
-int UmnTextLoad(int work, int mode);
-int UmnMailCompulsionDownLoadCheck(int mail_id);
-int UmnEventTextInit(int work);
+extern int x1_UmnEventTextMakeWork;
+int x1_UmnEventTextMake(int event_no);
+UmnEventTextRecord *x1_UmnEventTextNextGet(int delta);
+int x1_UmnMailEventCheck(int mail_id);
+int x1_UmnEventEndMailCheck(int mail_id);
+int x1_UmnHistoryTreeLoad(int work);
+UmnHistoryNode *x1_UmnHistoryTreeGet(unsigned int history_id);
+void x1_UmnKosmosSpecialGetCheck(int id);
+unsigned char *x1_UmnMailAttachGet(int box_id);
+void x1_UmnMailAttachSet(int box_id);
+UmnMailHeader *x1_UmnMailHeaderGet(int mail_id);
+int x1_UmnMailHeaderCreate(int work);
+char *x1_UmnPluginTextGet(unsigned int plugin_id);
+int x1_UmnTextLoad(int work, int mode);
+int x1_UmnMailCompulsionDownLoadCheck(int mail_id);
+int x1_UmnEventTextInit(int work);
 
 #endif /* INCLUDE_OV02_UMN_EVENT_TEXT_SYMBOL_CHECK_H */

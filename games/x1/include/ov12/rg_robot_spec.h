@@ -66,8 +66,8 @@ typedef struct RgRobotSpec {
 struct RgReadText;
 
 /* Functions and data used by other translation units. */
-void InitRgRobotSpec(RgRobotSpec *pSpec);
-void RgRobotSpecReadFromText(RgRobotSpec *pSpec, struct RgReadText *pReader);
-void RgRobotSpecDump(RgRobotSpec *pSpec);
+void x1_InitRgRobotSpec(RgRobotSpec *pSpec);
+void x1_RgRobotSpecReadFromText(RgRobotSpec *pSpec, struct RgReadText *pReader);
+void x1_RgRobotSpecDump(RgRobotSpec *pSpec);
 
 #endif /* INCLUDE_OV12_RG_ROBOT_SPEC_H */

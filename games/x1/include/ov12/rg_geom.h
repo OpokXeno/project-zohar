@@ -106,18 +106,18 @@ typedef struct RgGeomTray {
 } RgGeomTray;
 
 /* Functions and data used by other translation units. */
-void RgGeomInit(RgGeom *pGeom);
-void RgGeomFree(RgGeom *pGeom);
-void RgGeomSetParent(RgGeom *pGeom, void *parent);
-void RgGeomSetType(RgGeom *pGeom, int type);
-void RgGeomSetPassTimeMeshod(RgGeom *pGeom, RgGeomPassTimeMethod method);
-void RgGeomSetDestructMethod(RgGeom *pGeom, RgGeomDestructMethod method);
-void RgGeomSetStatus(RgGeom *pGeom, unsigned int flags);
-void RgGeomResetStatus(RgGeom *pGeom, unsigned int flags);
-void *RgGeomGetParent(RgGeom *pGeom);
-int RgGeomGetType(RgGeom *pGeom);
-unsigned int RgGeomGetStatus(RgGeom *pGeom);
-int RgGeomGetEventFlag(RgGeom *pGeom);
-void RgGeomPassTime(RgGeom *pGeom, float deltaTime);
+void x1_RgGeomInit(RgGeom *pGeom);
+void x1_RgGeomFree(RgGeom *pGeom);
+void x1_RgGeomSetParent(RgGeom *pGeom, void *parent);
+void x1_RgGeomSetType(RgGeom *pGeom, int type);
+void x1_RgGeomSetPassTimeMeshod(RgGeom *pGeom, RgGeomPassTimeMethod method);
+void x1_RgGeomSetDestructMethod(RgGeom *pGeom, RgGeomDestructMethod method);
+void x1_RgGeomSetStatus(RgGeom *pGeom, unsigned int flags);
+void x1_RgGeomResetStatus(RgGeom *pGeom, unsigned int flags);
+void *x1_RgGeomGetParent(RgGeom *pGeom);
+int x1_RgGeomGetType(RgGeom *pGeom);
+unsigned int x1_RgGeomGetStatus(RgGeom *pGeom);
+int x1_RgGeomGetEventFlag(RgGeom *pGeom);
+void x1_RgGeomPassTime(RgGeom *pGeom, float deltaTime);
 
 #endif /* INCLUDE_OV12_RG_GEOM_H */

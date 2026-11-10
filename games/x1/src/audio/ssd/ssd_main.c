@@ -23,77 +23,77 @@
 
 #define SSD_NOTES_PER_OCTAVE 12
 
-void SsdDeviceVoiceEvent(SsdMidiDevice *device);
-void SsdCommonControl(SsdGlobalWork *work);
-void SsdMainSequenceProcess(SsdGlobalWork *work);
-void SsdMidiTrackSequence(void);
-void SsdGetEnvx(void);
-void SsdVoiceEvent(void);
-void SsdNormalTrackEffect(SsdSequence *sequence);
-void SsdNormalTrackGate(SsdSequence *sequence);
-void SsdNormalTrackSequence(SsdSequence *sequence);
-void SsdEffectTrackSequence(SsdSequence *sequence);
+void x1_SsdDeviceVoiceEvent(SsdMidiDevice *device);
+void x1_SsdCommonControl(SsdGlobalWork *work);
+void x1_SsdMainSequenceProcess(SsdGlobalWork *work);
+void x1_SsdMidiTrackSequence(void);
+void x1_SsdGetEnvx(void);
+void x1_SsdVoiceEvent(void);
+void x1_SsdNormalTrackEffect(SsdSequence *sequence);
+void x1_SsdNormalTrackGate(SsdSequence *sequence);
+void x1_SsdNormalTrackSequence(SsdSequence *sequence);
+void x1_SsdEffectTrackSequence(SsdSequence *sequence);
 
 /* Sequencer interrupt handler: runs the sequence, MIDI, LFO and voice processing and the registered processes, and
  * records the ticks used. */
-void SsdSeqInterruptProcess(SsdGlobalWork *work) {
-    unsigned int start;
+void x1_SsdSeqInterruptProcess(SsdGlobalWork *work) {
+    unsigned int x1_start;
     unsigned int end;
     SsdProc *callback;
 
     if (work->flags & SSD_FLAG_SUSPENDED) {
         return;
     }
-    start = GetTimerCounter(SsdWork.timer_id);
+    x1_start = GetTimerCounter(x1_SsdWork.timer_id);
     if (++work->interrupt_count & 1) {
-        SsdCommonControl(work);
+        x1_SsdCommonControl(work);
     }
-    SsdMainSequenceProcess(work);
-    SsdMidiTrackSequence();
-    SsdGetEnvx();
-    SsdLfoControlProc(work);
-    SsdVoiceEvent();
-    SsdSetVoiceKeyon();
-    SsdSetVoiceKeyoff();
+    x1_SsdMainSequenceProcess(work);
+    x1_SsdMidiTrackSequence();
+    x1_SsdGetEnvx();
+    x1_SsdLfoControlProc(work);
+    x1_SsdVoiceEvent();
+    x1_SsdSetVoiceKeyon();
+    x1_SsdSetVoiceKeyoff();
 
-    callback = SsdWork.processes;
+    callback = x1_SsdWork.processes;
     while (callback != 0) {
         SsdProcCallback process = callback->callback;
         void *argument = callback->argument;
         callback = callback->next;
         process(work, argument);
     }
-    end = GetTimerCounter(SsdWork.timer_id);
-    if (end >= start) {
-        work->processing_ticks += end - start;
+    end = GetTimerCounter(x1_SsdWork.timer_id);
+    if (end >= x1_start) {
+        work->processing_ticks += end - x1_start;
         ++work->measured_interrupts;
     }
 }
 
 /* Advances the master and CD fades and applies the output volumes that changed. */
-void SsdCommonControl(SsdGlobalWork *work) {
+void x1_SsdCommonControl(SsdGlobalWork *work) {
     if (work->master_fade.remaining != 0) {
-        SsdCalculateModulate(&work->master_fade);
+        x1_SsdCalculateModulate(&work->master_fade);
         work->master_depth = work->master_fade.current.value >> 16;
-        SsdSetVolumeRec(work->master_depth, &work->master_volume, 0);
+        x1_SsdSetVolumeRec(work->master_depth, &work->master_volume, 0);
         work->output_flags |= SSD_OUTPUT_MASTER_VOLUME;
     }
     if (work->cd_fade.remaining != 0) {
-        SsdCalculateModulate(&work->cd_fade);
+        x1_SsdCalculateModulate(&work->cd_fade);
         work->cd_depth = work->cd_fade.current.value >> 16;
-        SsdSetVolumeRec(work->cd_depth, &work->cd_volume, 0);
+        x1_SsdSetVolumeRec(work->cd_depth, &work->cd_volume, 0);
         work->output_flags |= SSD_OUTPUT_CD_VOLUME;
     }
     if (work->output_flags != 0) {
         if (work->output_flags & SSD_OUTPUT_MASTER_VOLUME) {
-            SsdSetMasterVolume(0, work->master_volume.left, work->master_volume.right);
+            x1_SsdSetMasterVolume(0, work->master_volume.left, work->master_volume.right);
         }
         work->output_flags = 0;
     }
 }
 
 /* Advances each active sequence: applies its master ramps, then runs its track passes for each elapsed clock tick. */
-void SsdMainSequenceProcess(SsdGlobalWork *work) {
+void x1_SsdMainSequenceProcess(SsdGlobalWork *work) {
     SsdSequence *sequence = work->sequences;
 
     while (sequence != 0) {
@@ -101,22 +101,22 @@ void SsdMainSequenceProcess(SsdGlobalWork *work) {
             int clock;
             int tempo;
             if (sequence->master_tempo.remaining != 0) {
-                SsdCalculateModulate(&sequence->master_tempo);
+                x1_SsdCalculateModulate(&sequence->master_tempo);
                 sequence->clock_step = ((sequence->tempo.parts.integer * SSD_TEMPO_CLOCK_SCALE >> 8) *
                                         (sequence->master_tempo.current.value >> 16)) >>
                                        8;
             }
             if (sequence->master_note.remaining != 0) {
-                SsdCalculateModulate(&sequence->master_note);
-                SsdSetMidiDeviceNote(sequence->device, sequence->master_note.current.value >> 16);
+                x1_SsdCalculateModulate(&sequence->master_note);
+                x1_SsdSetMidiDeviceNote(sequence->device, sequence->master_note.current.value >> 16);
             }
             if (sequence->master_volume.remaining != 0) {
-                SsdCalculateModulate(&sequence->master_volume);
-                SsdSetMidiDeviceVolume(sequence->device, sequence->master_volume.current.value >> 16);
+                x1_SsdCalculateModulate(&sequence->master_volume);
+                x1_SsdSetMidiDeviceVolume(sequence->device, sequence->master_volume.current.value >> 16);
             }
             if (sequence->master_pan.remaining != 0) {
-                SsdCalculateModulate(&sequence->master_pan);
-                SsdSetMidiDevicePanpot(sequence->device, sequence->master_pan.current.value >> 16);
+                x1_SsdCalculateModulate(&sequence->master_pan);
+                x1_SsdSetMidiDevicePanpot(sequence->device, sequence->master_pan.current.value >> 16);
             }
             ++sequence->interrupts;
             tempo = sequence->master_tempo.current.value >> 16;
@@ -135,11 +135,11 @@ void SsdMainSequenceProcess(SsdGlobalWork *work) {
                         }
                     }
                     sequence->active_tracks = 0;
-                    SsdNormalTrackEffect(sequence);
-                    SsdNormalTrackGate(sequence);
+                    x1_SsdNormalTrackEffect(sequence);
+                    x1_SsdNormalTrackGate(sequence);
                     switch (sequence->mode) {
-                    case 0: SsdNormalTrackSequence(sequence); break;
-                    case 1: SsdEffectTrackSequence(sequence); break;
+                    case 0: x1_SsdNormalTrackSequence(sequence); break;
+                    case 1: x1_SsdEffectTrackSequence(sequence); break;
                     }
                     if (sequence->active_tracks == 0) {
                         sequence->flags &= ~SSD_SEQUENCE_PLAYING;
@@ -149,7 +149,7 @@ void SsdMainSequenceProcess(SsdGlobalWork *work) {
                     if (sequence->master_volume.current.value == 0) {
                         sequence->flags = (sequence->flags | SSD_SEQUENCE_STOPPED) &
                                           ~(SSD_SEQUENCE_PLAYING | SSD_SEQUENCE_STOP_PENDING);
-                        SsdCutoffDevive(sequence->device);
+                        x1_SsdCutoffDevive(sequence->device);
                     }
                 } while (sequence->clock < 0);
             }
@@ -159,20 +159,20 @@ void SsdMainSequenceProcess(SsdGlobalWork *work) {
 }
 
 /* Decodes and clears the queued MIDI events of the first queue. */
-void SsdMidiTrackSequence(void) {
-    int count = SsdMidi.queues[0].count;
-    SsdMidiDevice *device = SsdMidi.device;
-    unsigned int *message = SsdMidi.queues[0].events;
+void x1_SsdMidiTrackSequence(void) {
+    int count = x1_SsdMidi.queues[0].count;
+    SsdMidiDevice *device = x1_SsdMidi.device;
+    unsigned int *message = x1_SsdMidi.queues[0].events;
 
-    SsdMidi.queues[0].count = 0;
+    x1_SsdMidi.queues[0].count = 0;
     while (count != 0) {
         --count;
-        SsdMidiEventDecode(device, *message++);
+        x1_SsdMidiEventDecode(device, *message++);
     }
 }
 
 /* Advances the pitch, volume, pan and fade-out ramps of each active track and updates its channel. */
-void SsdNormalTrackEffect(SsdSequence *sequence) {
+void x1_SsdNormalTrackEffect(SsdSequence *sequence) {
     int remaining = sequence->track_count;
     SsdTrack *part = sequence->tracks;
 
@@ -221,18 +221,18 @@ void SsdNormalTrackEffect(SsdSequence *sequence) {
             }
             if (effects & SSD_TRACK_CONTROL_FADE_OUT) {
                 if (--part->velocity.remaining == 0) {
-                    SsdCutoffChannel(part->channel);
+                    x1_SsdCutoffChannel(part->channel);
                     events = 0;
                     effects = 0;
                     part->flags = 0;
                 } else {
                     part->velocity.current.value += part->velocity.step;
-                    SsdSetChannelVoiceVelocity(part->channel, (signed char)(part->velocity.current.value >> 16));
+                    x1_SsdSetChannelVoiceVelocity(part->channel, (signed char)(part->velocity.current.value >> 16));
                 }
             }
             part->control_flags = effects;
             if (events != 0) {
-                SsdSetChannelVoiceEvent(part->channel, events);
+                x1_SsdSetChannelVoiceEvent(part->channel, events);
             }
         }
         ++part;
@@ -240,7 +240,7 @@ void SsdNormalTrackEffect(SsdSequence *sequence) {
 }
 
 /* Counts down the duration of each sounding voice and keys it off when the count reaches zero. */
-void SsdNormalTrackGate(SsdSequence *track) {
+void x1_SsdNormalTrackGate(SsdSequence *track) {
     SsdMidiDevice *device = track->device;
     int remaining = device->channel_count;
     SsdChannel *channel = device->channels;
@@ -252,7 +252,7 @@ void SsdNormalTrackGate(SsdSequence *track) {
             unsigned int gate = voice->duration;
             if (gate != 0) {
                 if (--gate == 0) {
-                    SsdKeyoffChannelVoice(channel, voice);
+                    x1_SsdKeyoffChannelVoice(channel, voice);
                 }
                 voice->duration = gate;
             }
@@ -263,7 +263,7 @@ void SsdNormalTrackGate(SsdSequence *track) {
 }
 
 /* Reads the stream of each active track: notes are keyed on, other opcodes go through SsdSeqFuncTrap. */
-void SsdNormalTrackSequence(SsdSequence *sequence) {
+void x1_SsdNormalTrackSequence(SsdSequence *sequence) {
     int remaining = sequence->track_count;
     SsdTrack *part = sequence->tracks;
 
@@ -281,7 +281,7 @@ void SsdNormalTrackSequence(SsdSequence *sequence) {
                     }
                     opcode = *stream++;
                     if ((signed char)opcode < 0) {
-                        stream = SsdSeqFuncTrap[opcode - SSD_SEQ_COMMAND_BASE](sequence, part, stream);
+                        stream = x1_SsdSeqFuncTrap[opcode - SSD_SEQ_COMMAND_BASE](sequence, part, stream);
                     } else {
                         SsdMidiEvent note;
                         unsigned char attributes;
@@ -306,7 +306,7 @@ void SsdNormalTrackSequence(SsdSequence *sequence) {
                         }
                         note.duration = duration;
                         if (!(part->flags & SSD_TRACK_MUTED)) {
-                            SsdKeyonChannel(part->channel, &note);
+                            x1_SsdKeyonChannel(part->channel, &note);
                         }
                     }
                 } while (part->flags < 0);
@@ -319,7 +319,7 @@ void SsdNormalTrackSequence(SsdSequence *sequence) {
 }
 
 /* Plays an effect sequence: reads each track's notes, following jumps and loops, and keys them on. */
-void SsdEffectTrackSequence(SsdSequence *sequence) {
+void x1_SsdEffectTrackSequence(SsdSequence *sequence) {
     SsdTrack *part = sequence->tracks;
     int remaining = sequence->track_count;
     SsdMidiEvent note;
@@ -355,7 +355,7 @@ void SsdEffectTrackSequence(SsdSequence *sequence) {
                         part->flags |= SSD_TRACK_NOTE;
                         note.trigger = trigger;
                     } else {
-                        stream = SsdSeqFuncTrap[opcode - SSD_SEQ_COMMAND_BASE](sequence, part, stream);
+                        stream = x1_SsdSeqFuncTrap[opcode - SSD_SEQ_COMMAND_BASE](sequence, part, stream);
                         if (part->flags >= 0) {
                             break;
                         }
@@ -392,7 +392,7 @@ void SsdEffectTrackSequence(SsdSequence *sequence) {
                         } else {
                             if (opcode == repeat_command) {
                                 if (loop->remaining != 0) {
-                                    stream = loop->start;
+                                    stream = loop->x1_start;
                                     continue;
                                 }
                                 --loop;
@@ -401,7 +401,7 @@ void SsdEffectTrackSequence(SsdSequence *sequence) {
                                 stream = loop->escape;
                                 --loop;
                             } else {
-                                stream += SsdSeqFuncLength[opcode - SSD_SEQ_COMMAND_BASE];
+                                stream += x1_SsdSeqFuncLength[opcode - SSD_SEQ_COMMAND_BASE];
                             }
                         }
                     }
@@ -434,7 +434,7 @@ void SsdEffectTrackSequence(SsdSequence *sequence) {
                 }
                 note.duration = duration;
                 part->last_note = part->note = note.key;
-                SsdKeyonChannel(channel, &note);
+                x1_SsdKeyonChannel(channel, &note);
                 if (part->flags & SSD_TRACK_SLURRED) {
                     channel->flags |= SSD_CHANNEL_SLUR;
                 } else {
@@ -447,17 +447,17 @@ void SsdEffectTrackSequence(SsdSequence *sequence) {
     } while (--remaining != 0);
 }
 
-void SsdVoiceEvent(void) {
-    SsdMidiDevice *device = SsdWork.devices;
+void x1_SsdVoiceEvent(void) {
+    SsdMidiDevice *device = x1_SsdWork.devices;
 
     while (device != 0) {
-        SsdDeviceVoiceEvent(device);
+        x1_SsdDeviceVoiceEvent(device);
         device = device->next;
     }
 }
 
 /* Applies the pending events of each voice of a device: volume, pitch, key on and key off. */
-void SsdDeviceVoiceEvent(SsdMidiDevice *device) {
+void x1_SsdDeviceVoiceEvent(SsdMidiDevice *device) {
     int left;
     int right;
     int volume;
@@ -504,7 +504,7 @@ void SsdDeviceVoiceEvent(SsdMidiDevice *device) {
                     if (pan < 0) {
                         pan = 0;
                     }
-                    if (SsdWork.output_mode != SSD_OUTPUT_MONO) {
+                    if (x1_SsdWork.output_mode != SSD_OUTPUT_MONO) {
                         if (pan < SSD_PAN_CENTER) {
                             right = pan * SSD_PAN_CENTER_GAIN / SSD_PAN_CENTER;
                             left = unity_volume - pan * SSD_PAN_ATTENUATION / SSD_PAN_CENTER;
@@ -526,15 +526,15 @@ void SsdDeviceVoiceEvent(SsdMidiDevice *device) {
                 if (events & SSD_VOICE_EVENT_PITCH) {
                     int note = voice->note + channel->transpose + voice->lfo.pitch;
                     note += (channel->pitch_offset + device->master_note) >> 16;
-                    voice->pitch = SsdNoteToPitch((short)note) & SSD_VOICE_PITCH_MAX;
+                    voice->pitch = x1_SsdNoteToPitch((short)note) & SSD_VOICE_PITCH_MAX;
                     voice->flags |= SSD_VOICE_FLAG_PITCH;
                 }
                 if ((events & SSD_VOICE_EVENT_KEYON) && !(channel->flags & 1)) {
-                    SsdKeyonVoice(voice);
+                    x1_SsdKeyonVoice(voice);
                     voice->key_state |= 9;
                 }
                 if (events & SSD_VOICE_EVENT_KEYOFF) {
-                    SsdKeyoffVoice(voice);
+                    x1_SsdKeyoffVoice(voice);
                     events = 0;
                     voice->key_state &= 0xfffe;
                 } else {
@@ -549,8 +549,8 @@ void SsdDeviceVoiceEvent(SsdMidiDevice *device) {
 }
 
 /* Reads the ENVX value of every SPU voice into its record. */
-void SsdGetEnvx(void) {
-    SsdVoice *record = SsdWork.voices;
+void x1_SsdGetEnvx(void) {
+    SsdVoice *record = x1_SsdWork.voices;
     int core;
     int voice;
 
@@ -562,7 +562,7 @@ void SsdGetEnvx(void) {
     }
 }
 
-void SsdCalculateModulate(SsdRamp *ramp) {
+void x1_SsdCalculateModulate(SsdRamp *ramp) {
     if (--ramp->remaining != 0) {
         ramp->current.value += ramp->step;
     } else {

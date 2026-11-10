@@ -52,7 +52,7 @@ typedef union SoundStream {
     } playback;
 } SoundStream;
 
-struct SoundWork {
+struct x1_SoundWork {
     SoundChannelEntry channels[SOUND_SEQUENCE_CHANNELS];
     /* xglSoundInitial resets exactly these banks. */
     SoundEffectBankEntry effect_banks[SOUND_EFFECT_BANKS];
@@ -62,29 +62,29 @@ struct SoundWork {
     SePacket packets[SOUND_SE_PACKET_COUNT];
 };
 
-extern int xglSoundStreamMain(void);
-extern void xglSoundEffectNormalID(int sound_id, int variant);
-void xglSoundEffectStopID(int soundEffectId, int source);
-void xglSoundSendEffect(void *swd, void *sed, int bank);
+extern int x1_xglSoundStreamMain(void);
+extern void x1_xglSoundEffectNormalID(int sound_id, int variant);
+void x1_xglSoundEffectStopID(int soundEffectId, int source);
+void x1_xglSoundSendEffect(void *swd, void *sed, int bank);
 
 /* Functions and data used by other translation units. */
-extern struct SoundWork SoundWork;
-void xglSoundEffectPosID(int soundEffectId, const float *position, int use_update_packet, int source);
-void xglSoundEffectNormalDirect(int effect_id);
-void xglSoundEffectStopBank(int bank);
-void xglSoundEffectParamID(int soundEffectId, int volume, int pan, int pitch);
-void xglSoundStreamStop(int stream);
-extern int xglSoundSendSwd(void *swd, int bank);
+extern struct x1_SoundWork x1_SoundWork;
+void x1_xglSoundEffectPosID(int soundEffectId, const float *position, int use_update_packet, int source);
+void x1_xglSoundEffectNormalDirect(int effect_id);
+void x1_xglSoundEffectStopBank(int bank);
+void x1_xglSoundEffectParamID(int soundEffectId, int volume, int pan, int pitch);
+void x1_xglSoundStreamStop(int stream);
+extern int x1_xglSoundSendSwd(void *swd, int bank);
 /* The original leaves the sequence result word in v0, including 0xffff
  * when no sequence data is supplied. */
-int xglSoundSendSmd2(void *smd, int bank);
-extern void xglSoundSequenceStop2(int channel);
-void xglSoundSequenceNormal2(int channel, int volume);
-void xglSoundStreamMute(void);
-void xglSoundStreamOpenVagStereoParam(int stream, const char *source, int pitch, int volume);
-int xglSoundEffectCheckID(int soundEffectId);
-void xglSoundSequenceNormal(int volume);
-extern void xglSoundSequenceFadeOut2(int channel, int time);
-void xglSoundStreamOpenVagMultiParam(int stream, const char *source, int pitch, int volume, int pan);
+int x1_xglSoundSendSmd2(void *smd, int bank);
+extern void x1_xglSoundSequenceStop2(int channel);
+void x1_xglSoundSequenceNormal2(int channel, int volume);
+void x1_xglSoundStreamMute(void);
+void x1_xglSoundStreamOpenVagStereoParam(int stream, const char *source, int pitch, int volume);
+int x1_xglSoundEffectCheckID(int soundEffectId);
+void x1_xglSoundSequenceNormal(int volume);
+extern void x1_xglSoundSequenceFadeOut2(int channel, int time);
+void x1_xglSoundStreamOpenVagMultiParam(int stream, const char *source, int pitch, int volume, int pan);
 
 #endif /* INCLUDE_MAIN_XGL_SOUND_H */

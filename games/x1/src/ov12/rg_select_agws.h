@@ -45,7 +45,7 @@ struct WinInfo {
 /* Character-select cursor state: the cursor position and the mask of the
  * cursor positions that can be chosen. */
 typedef struct SelChar {
-    int cursor;
+    int x1_cursor;
     unsigned int selectableMask;
 } SelChar;
 
@@ -54,7 +54,7 @@ typedef struct SelChar {
 #define WEP_MAX RG_SELECT_WEAPON_MAX
 
 typedef struct SelWep {
-    int cursor;
+    int x1_cursor;
     RgWeaponEssence *list[WEP_MAX];
     unsigned int m_uSize;
 } SelWep;
@@ -63,7 +63,7 @@ typedef struct SelWep {
  * last change, one weapon list per equip type, the character the lists were
  * built for and, per equip type, the mask of the types it conflicts with. */
 typedef struct SelType {
-    int cursor;
+    int x1_cursor;
     int oldCursor;
     unsigned char unmodeled_008[8];
     SelWep wepList[RG_EQUIP_TYPE_NUM];

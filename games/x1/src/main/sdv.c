@@ -54,7 +54,7 @@ typedef struct SdvCameraParam {
     int kind;
     unsigned char unmodeled_04[12];
     Vector4 position;
-    int actor;
+    int x1_actor;
     int actor_number;
     int part;
     int source_actor;
@@ -87,114 +87,114 @@ typedef union SdvTextureCoordinate {
     Quadword quad;
 } SdvTextureCoordinate;
 
-extern short _hitFlag;
-extern short _hitSignal;
-extern const char SdvOpcodeNameAconstNull[16];
-extern const char SdvOpcodeNameIconstM1[16];
-extern const char SdvOpcodeNameIconst0[16];
-extern const char SdvOpcodeNameIconst1[16];
-extern const char SdvOpcodeNameIconst2[16];
-extern const char SdvOpcodeNameIconst3[16];
-extern const char SdvOpcodeNameIconst4[16];
-extern const char SdvOpcodeNameIconst5[16];
-extern const char SdvOpcodeNameLconst0[16];
-extern const char SdvOpcodeNameLconst1[16];
-extern const char SdvOpcodeNameFconst0[16];
-extern const char SdvOpcodeNameFconst1[16];
-extern const char SdvOpcodeNameFconst2[16];
-extern const char SdvOpcodeNameDconst0[16];
-extern const char SdvOpcodeNameDconst1[16];
-extern const char SdvOpcodeNameIstore0[16];
-extern const char SdvOpcodeNameIstore1[16];
-extern const char SdvOpcodeNameIstore2[16];
-extern const char SdvOpcodeNameIstore3[16];
-extern const char SdvOpcodeNameLstore0[16];
-extern const char SdvOpcodeNameLstore1[16];
-extern const char SdvOpcodeNameLstore2[16];
-extern const char SdvOpcodeNameLstore3[16];
-extern const char SdvOpcodeNameFstore0[16];
-extern const char SdvOpcodeNameFstore1[16];
-extern const char SdvOpcodeNameFstore2[16];
-extern const char SdvOpcodeNameFstore3[16];
-extern const char SdvOpcodeNameDstore0[16];
-extern const char SdvOpcodeNameDstore1[16];
-extern const char SdvOpcodeNameDstore2[16];
-extern const char SdvOpcodeNameDstore3[16];
-extern const char SdvOpcodeNameAstore0[16];
-extern const char SdvOpcodeNameAstore1[16];
-extern const char SdvOpcodeNameAstore2[16];
-extern const char SdvOpcodeNameAstore3[16];
-extern const char SdvOpcodeNameInt2byte[16];
-extern const char SdvOpcodeNameInt2char[16];
-extern const char SdvOpcodeNameInt2short[16];
-extern const char SdvOpcodeNameIfIcmpeq[16];
-extern const char SdvOpcodeNameIfIcmpne[16];
-extern const char SdvOpcodeNameIfIcmplt[16];
-extern const char SdvOpcodeNameIfIcmpge[16];
-extern const char SdvOpcodeNameIfIcmpgt[16];
-extern const char SdvOpcodeNameIfIcmple[16];
-extern const char SdvOpcodeNameIfAcmpeq[16];
-extern const char SdvOpcodeNameIfAcmpne[16];
-extern const char SdvOpcodeNameTableswitch[16];
-extern const char SdvOpcodeNameLookupswitch[16];
-extern const char SdvOpcodeNameGetstatic[16];
-extern const char SdvOpcodeNamePutstatic[16];
-extern const char SdvOpcodeNameGetfield[16];
-extern const char SdvOpcodeNamePutfield[16];
-extern const char SdvOpcodeNameInvokevirtual[16];
-extern const char SdvOpcodeNameInvokespecial[16];
-extern const char SdvOpcodeNameInvokestatic[16];
-extern const char SdvOpcodeNameInvokeinterface[16];
-extern const char SdvOpcodeNameNewarray[16];
-extern const char SdvOpcodeNameAnewarray[16];
-extern const char SdvOpcodeNameArraylength[16];
-extern const char SdvOpcodeNameCheckcast[16];
-extern const char SdvOpcodeNameInstanceof[16];
-extern const char SdvOpcodeNameMonitorenter[16];
-extern const char SdvOpcodeNameMonitorexit[16];
-extern const char SdvOpcodeNameMultianewarray[16];
-extern const char SdvOpcodeNameIfnonnull[16];
-extern const char SdvOpcodeNameBreakpoint[16];
-extern const char SdvOpcodeNameCheckcastFast[16];
-extern const char SdvOpcodeNameInstanceofFast[16];
+extern short x1__hitFlag;
+extern short x1__hitSignal;
+extern const char x1_SdvOpcodeNameAconstNull[16];
+extern const char x1_SdvOpcodeNameIconstM1[16];
+extern const char x1_SdvOpcodeNameIconst0[16];
+extern const char x1_SdvOpcodeNameIconst1[16];
+extern const char x1_SdvOpcodeNameIconst2[16];
+extern const char x1_SdvOpcodeNameIconst3[16];
+extern const char x1_SdvOpcodeNameIconst4[16];
+extern const char x1_SdvOpcodeNameIconst5[16];
+extern const char x1_SdvOpcodeNameLconst0[16];
+extern const char x1_SdvOpcodeNameLconst1[16];
+extern const char x1_SdvOpcodeNameFconst0[16];
+extern const char x1_SdvOpcodeNameFconst1[16];
+extern const char x1_SdvOpcodeNameFconst2[16];
+extern const char x1_SdvOpcodeNameDconst0[16];
+extern const char x1_SdvOpcodeNameDconst1[16];
+extern const char x1_SdvOpcodeNameIstore0[16];
+extern const char x1_SdvOpcodeNameIstore1[16];
+extern const char x1_SdvOpcodeNameIstore2[16];
+extern const char x1_SdvOpcodeNameIstore3[16];
+extern const char x1_SdvOpcodeNameLstore0[16];
+extern const char x1_SdvOpcodeNameLstore1[16];
+extern const char x1_SdvOpcodeNameLstore2[16];
+extern const char x1_SdvOpcodeNameLstore3[16];
+extern const char x1_SdvOpcodeNameFstore0[16];
+extern const char x1_SdvOpcodeNameFstore1[16];
+extern const char x1_SdvOpcodeNameFstore2[16];
+extern const char x1_SdvOpcodeNameFstore3[16];
+extern const char x1_SdvOpcodeNameDstore0[16];
+extern const char x1_SdvOpcodeNameDstore1[16];
+extern const char x1_SdvOpcodeNameDstore2[16];
+extern const char x1_SdvOpcodeNameDstore3[16];
+extern const char x1_SdvOpcodeNameAstore0[16];
+extern const char x1_SdvOpcodeNameAstore1[16];
+extern const char x1_SdvOpcodeNameAstore2[16];
+extern const char x1_SdvOpcodeNameAstore3[16];
+extern const char x1_SdvOpcodeNameInt2byte[16];
+extern const char x1_SdvOpcodeNameInt2char[16];
+extern const char x1_SdvOpcodeNameInt2short[16];
+extern const char x1_SdvOpcodeNameIfIcmpeq[16];
+extern const char x1_SdvOpcodeNameIfIcmpne[16];
+extern const char x1_SdvOpcodeNameIfIcmplt[16];
+extern const char x1_SdvOpcodeNameIfIcmpge[16];
+extern const char x1_SdvOpcodeNameIfIcmpgt[16];
+extern const char x1_SdvOpcodeNameIfIcmple[16];
+extern const char x1_SdvOpcodeNameIfAcmpeq[16];
+extern const char x1_SdvOpcodeNameIfAcmpne[16];
+extern const char x1_SdvOpcodeNameTableswitch[16];
+extern const char x1_SdvOpcodeNameLookupswitch[16];
+extern const char x1_SdvOpcodeNameGetstatic[16];
+extern const char x1_SdvOpcodeNamePutstatic[16];
+extern const char x1_SdvOpcodeNameGetfield[16];
+extern const char x1_SdvOpcodeNamePutfield[16];
+extern const char x1_SdvOpcodeNameInvokevirtual[16];
+extern const char x1_SdvOpcodeNameInvokespecial[16];
+extern const char x1_SdvOpcodeNameInvokestatic[16];
+extern const char x1_SdvOpcodeNameInvokeinterface[16];
+extern const char x1_SdvOpcodeNameNewarray[16];
+extern const char x1_SdvOpcodeNameAnewarray[16];
+extern const char x1_SdvOpcodeNameArraylength[16];
+extern const char x1_SdvOpcodeNameCheckcast[16];
+extern const char x1_SdvOpcodeNameInstanceof[16];
+extern const char x1_SdvOpcodeNameMonitorenter[16];
+extern const char x1_SdvOpcodeNameMonitorexit[16];
+extern const char x1_SdvOpcodeNameMultianewarray[16];
+extern const char x1_SdvOpcodeNameIfnonnull[16];
+extern const char x1_SdvOpcodeNameBreakpoint[16];
+extern const char x1_SdvOpcodeNameCheckcastFast[16];
+extern const char x1_SdvOpcodeNameInstanceofFast[16];
 
 extern void *memset(void *, int, unsigned int);
 
-extern Vector4 *MMathVectorInterpolation(Vector4 *destination, const Vector4 *first, const Vector4 *second,
+extern Vector4 *x1_MMathVectorInterpolation(Vector4 *destination, const Vector4 *first, const Vector4 *second,
                                          float parameter);
 
-extern void sefMemZero(void *data, unsigned int size);
-extern Vector4 *func_A2C3F8(void);
-extern int sefGetDmgNull(void);
-extern void sefGetPosition(Vector4 *position, void *actor, int part);
-extern void func_A31500(float *params, int kind);
-extern void func_A31AE0(int kind, void *params);
-extern void func_A31BB8(int kind);
-extern int func_A31C30(int kind);
+extern void x1_sefMemZero(void *data, unsigned int size);
+extern Vector4 *x1_mapMulGet(void);
+extern int x1_sefGetDmgNull(void);
+extern void x1_sefGetPosition(Vector4 *position, void *x1_actor, int part);
+extern void x1_MCamGetCurrentCoord(float *params, int kind);
+extern void x1_MCamMove(int kind, void *params);
+extern void x1_MCamStopMove(int kind);
+extern int x1_MCamIsMoving(int kind);
 
-extern void func_A31CA0(int value0, int value1, int value2, int value3, int value4);
+extern void x1_MCamShake(int value0, int value1, int value2, int value3, int value4);
 
-extern StudioCamera *xglStudioGetActiveCamera(void);
-extern Vector4 *MMathApplyMatrix(Vector4 *destination, const void *matrix, const Vector4 *point);
+extern StudioCamera *x1_xglStudioGetActiveCamera(void);
+extern Vector4 *x1_MMathApplyMatrix(Vector4 *destination, const void *matrix, const Vector4 *point);
 
-extern int MMathRotTransPersClip(SdvScreenPoint *destination, const void *screen, const void *matrix,
+extern int x1_MMathRotTransPersClip(SdvScreenPoint *destination, const void *screen, const void *matrix,
                                  const void *point);
 
-extern void sefGetNullPosition(Vector4 *position, void *actor, int part, int flag);
-extern void sefGetWeaponPosition(Vector4 *position, void *weapon, int part);
-extern void SGsInitGifPacket(SGsPacket *packet);
+extern void x1_sefGetNullPosition(Vector4 *position, void *x1_actor, int part, int flag);
+extern void x1_sefGetWeaponPosition(Vector4 *position, void *weapon, int part);
+extern void x1_SGsInitGifPacket(SGsPacket *packet);
 
-extern void SGsOpenGifPacket(SGsPacket *packet, int prim, unsigned long long registers, unsigned int nreg);
+extern void x1_SGsOpenGifPacket(SGsPacket *packet, int prim, unsigned long long registers, unsigned int nreg);
 
-extern void SGsCloseGifPacket(SGsPacket *packet);
+extern void x1_SGsCloseGifPacket(SGsPacket *packet);
 
-extern void SGsAddReg(SGsPacket *packet, unsigned long long address, unsigned long long value);
+extern void x1_SGsAddReg(SGsPacket *packet, unsigned long long address, unsigned long long value);
 
-extern void SGsAddGifSTQ(SGsPacket *packet, float texture_s, float texture_t, float texture_q);
+extern void x1_SGsAddGifSTQ(SGsPacket *packet, float texture_s, float texture_t, float texture_q);
 
-extern void SGsAddGifRGBA(SGsPacket *packet, Quadword rgba);
-extern void SGsAddGifData(SGsPacket *packet, Quadword data);
-extern void SGsSendPacket(SGsPacket *packet);
+extern void x1_SGsAddGifRGBA(SGsPacket *packet, Quadword rgba);
+extern void x1_SGsAddGifData(SGsPacket *packet, Quadword data);
+extern void x1_SGsSendPacket(SGsPacket *packet);
 
 static float _sdvMapRgb[4] = {1.0f, 1.0f, 1.0f, 1.0f};
 
@@ -206,9 +206,9 @@ static int _sdvAmbFrame = 0;
 
 static int _sdvAmbState = 0;
 
-unsigned char orgData[33][0x180] = {{0}};
+unsigned char x1_orgData[33][0x180] = {{0}};
 
-GamePlayerRecord plChaData[16] = {
+GamePlayerRecord x1_plChaData[16] = {
     {.unmodeled_00 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
                       0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
                       0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -306,23 +306,23 @@ GamePlayerRecord plChaData[16] = {
                       0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
                       0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}}};
 
-unsigned short itmBox[255] = {0};
+unsigned short x1_itmBox[255] = {0};
 
-unsigned short wpnBox[255] = {0};
+unsigned short x1_wpnBox[255] = {0};
 
-unsigned short bltBox[255] = {0};
+unsigned short x1_bltBox[255] = {0};
 
-unsigned short accBox[255] = {0};
+unsigned short x1_accBox[255] = {0};
 
-unsigned short evtBox[255] = {0};
+unsigned short x1_evtBox[255] = {0};
 
-unsigned long long moneyBox = 0;
+unsigned long long x1_moneyBox = 0;
 
-BattleDataStorage batDatBuf = {0};
+BattleDataStorage x1_batDatBuf = {0};
 
-unsigned char thinkBuf[0x4000] = {0};
+unsigned char x1_thinkBuf[0x4000] = {0};
 
-MEfObjCamParams mefCamParams = {0};
+MEfObjCamParams x1_mefCamParams = {0};
 
 /*
  * Partial object-representation view. The original mdstr is a GLOBAL
@@ -330,250 +330,250 @@ MEfObjCamParams mefCamParams = {0};
  * source type and use are unresolved; these unsigned-character units describe
  * storage only, without string, element-format, or pointer-layout semantics.
  */
-unsigned char mdstr[256] = {0};
+unsigned char x1_mdstr[256] = {0};
 
 static int serial_3 = 0;
 
-const char *instructionCodeName[240] = {sdvOpNameNop,
-                                        SdvOpcodeNameAconstNull,
-                                        SdvOpcodeNameIconstM1,
-                                        SdvOpcodeNameIconst0,
-                                        SdvOpcodeNameIconst1,
-                                        SdvOpcodeNameIconst2,
-                                        SdvOpcodeNameIconst3,
-                                        SdvOpcodeNameIconst4,
-                                        SdvOpcodeNameIconst5,
-                                        SdvOpcodeNameLconst0,
-                                        SdvOpcodeNameLconst1,
-                                        SdvOpcodeNameFconst0,
-                                        SdvOpcodeNameFconst1,
-                                        SdvOpcodeNameFconst2,
-                                        SdvOpcodeNameDconst0,
-                                        SdvOpcodeNameDconst1,
-                                        sdvOpNameBipush,
-                                        sdvOpNameSipush,
-                                        sdvOpNameLdc1,
-                                        sdvOpNameLdc2,
-                                        sdvOpNameLdc2w,
-                                        sdvOpNameIload,
-                                        sdvOpNameLload,
-                                        sdvOpNameFload,
-                                        sdvOpNameDload,
-                                        sdvOpNameAload,
-                                        sdvOpNameIload0,
-                                        sdvOpNameIload1,
-                                        sdvOpNameIload2,
-                                        sdvOpNameIload3,
-                                        sdvOpNameLload0,
-                                        sdvOpNameLload1,
-                                        sdvOpNameLload2,
-                                        sdvOpNameLload3,
-                                        sdvOpNameFload0,
-                                        sdvOpNameFload1,
-                                        sdvOpNameFload2,
-                                        sdvOpNameFload3,
-                                        sdvOpNameDload0,
-                                        sdvOpNameDload1,
-                                        sdvOpNameDload2,
-                                        sdvOpNameDload3,
-                                        sdvOpNameAload0,
-                                        sdvOpNameAload1,
-                                        sdvOpNameAload2,
-                                        sdvOpNameAload3,
-                                        sdvOpNameIaload,
-                                        sdvOpNameLaload,
-                                        sdvOpNameFaload,
-                                        sdvOpNameDaload,
-                                        sdvOpNameAaload,
-                                        sdvOpNameBaload,
-                                        sdvOpNameCaload,
-                                        sdvOpNameSaload,
-                                        sdvOpNameIstore,
-                                        sdvOpNameLstore,
-                                        sdvOpNameFstore,
-                                        sdvOpNameDstore,
-                                        sdvOpNameAstore,
-                                        SdvOpcodeNameIstore0,
-                                        SdvOpcodeNameIstore1,
-                                        SdvOpcodeNameIstore2,
-                                        SdvOpcodeNameIstore3,
-                                        SdvOpcodeNameLstore0,
-                                        SdvOpcodeNameLstore1,
-                                        SdvOpcodeNameLstore2,
-                                        SdvOpcodeNameLstore3,
-                                        SdvOpcodeNameFstore0,
-                                        SdvOpcodeNameFstore1,
-                                        SdvOpcodeNameFstore2,
-                                        SdvOpcodeNameFstore3,
-                                        SdvOpcodeNameDstore0,
-                                        SdvOpcodeNameDstore1,
-                                        SdvOpcodeNameDstore2,
-                                        SdvOpcodeNameDstore3,
-                                        SdvOpcodeNameAstore0,
-                                        SdvOpcodeNameAstore1,
-                                        SdvOpcodeNameAstore2,
-                                        SdvOpcodeNameAstore3,
-                                        sdvOpNameIastore,
-                                        sdvOpNameLastore,
-                                        sdvOpNameFastore,
-                                        sdvOpNameDastore,
-                                        sdvOpNameAastore,
-                                        sdvOpNameBastore,
-                                        sdvOpNameCastore,
-                                        sdvOpNameSastore,
-                                        sdvOpNamePop,
-                                        sdvOpNamePop2,
-                                        sdvOpNameDup,
-                                        sdvOpNameDupX1,
-                                        sdvOpNameDupX2,
-                                        sdvOpNameDup2,
-                                        sdvOpNameDup2X1,
-                                        sdvOpNameDup2X2,
-                                        sdvOpNameSwap,
-                                        sdvOpNameIadd,
-                                        sdvOpNameLadd,
-                                        sdvOpNameFadd,
-                                        sdvOpNameDadd,
-                                        sdvOpNameIsub,
-                                        sdvOpNameLsub,
-                                        sdvOpNameFsub,
-                                        sdvOpNameDsub,
-                                        sdvOpNameImul,
-                                        sdvOpNameLmul,
-                                        sdvOpNameFmul,
-                                        sdvOpNameDmul,
-                                        sdvOpNameIdiv,
-                                        sdvOpNameLdiv,
-                                        sdvOpNameFdiv,
-                                        sdvOpNameDdiv,
-                                        sdvOpNameIrem,
-                                        sdvOpNameLrem,
-                                        sdvOpNameFrem,
-                                        sdvOpNameDrem,
-                                        sdvOpNameIneg,
-                                        sdvOpNameLneg,
-                                        sdvOpNameFneg,
-                                        sdvOpNameDneg,
-                                        sdvOpNameIshl,
-                                        sdvOpNameLshl,
-                                        sdvOpNameIshr,
-                                        sdvOpNameLshr,
-                                        sdvOpNameIushr,
-                                        sdvOpNameLushr,
-                                        sdvOpNameIand,
-                                        sdvOpNameLand,
-                                        sdvOpNameIor,
-                                        sdvOpNameLor,
-                                        sdvOpNameIxor,
-                                        sdvOpNameLxor,
-                                        sdvOpNameIinc,
-                                        sdvOpNameI2l,
-                                        sdvOpNameI2f,
-                                        sdvOpNameI2d,
-                                        sdvOpNameL2i,
-                                        sdvOpNameL2f,
-                                        sdvOpNameL2d,
-                                        sdvOpNameF2i,
-                                        sdvOpNameF2l,
-                                        sdvOpNameF2d,
-                                        sdvOpNameD2i,
-                                        sdvOpNameD2l,
-                                        sdvOpNameD2f,
-                                        SdvOpcodeNameInt2byte,
-                                        SdvOpcodeNameInt2char,
-                                        SdvOpcodeNameInt2short,
-                                        sdvOpNameLcmp,
-                                        sdvOpNameFcmpl,
-                                        sdvOpNameFcmpg,
-                                        sdvOpNameDcmpl,
-                                        sdvOpNameDcmpg,
-                                        sdvOpNameIfeq,
-                                        sdvOpNameIfne,
-                                        sdvOpNameIflt,
-                                        sdvOpNameIfge,
-                                        sdvOpNameIfgt,
-                                        sdvOpNameIfle,
-                                        SdvOpcodeNameIfIcmpeq,
-                                        SdvOpcodeNameIfIcmpne,
-                                        SdvOpcodeNameIfIcmplt,
-                                        SdvOpcodeNameIfIcmpge,
-                                        SdvOpcodeNameIfIcmpgt,
-                                        SdvOpcodeNameIfIcmple,
-                                        SdvOpcodeNameIfAcmpeq,
-                                        SdvOpcodeNameIfAcmpne,
-                                        sdvOpNameGoto,
-                                        sdvOpNameJsr,
-                                        sdvOpNameRet,
-                                        SdvOpcodeNameTableswitch,
-                                        SdvOpcodeNameLookupswitch,
-                                        sdvOpNameIreturn,
-                                        sdvOpNameLreturn,
-                                        sdvOpNameFreturn,
-                                        sdvOpNameDreturn,
-                                        sdvOpNameAreturn,
-                                        sdvOpNameReturn,
-                                        SdvOpcodeNameGetstatic,
-                                        SdvOpcodeNamePutstatic,
-                                        SdvOpcodeNameGetfield,
-                                        SdvOpcodeNamePutfield,
-                                        SdvOpcodeNameInvokevirtual,
-                                        SdvOpcodeNameInvokespecial,
-                                        SdvOpcodeNameInvokestatic,
-                                        SdvOpcodeNameInvokeinterface,
-                                        sdvOpNameUnknown,
-                                        sdvOpNameNew,
-                                        SdvOpcodeNameNewarray,
-                                        SdvOpcodeNameAnewarray,
-                                        SdvOpcodeNameArraylength,
-                                        sdvOpNameAthrow,
-                                        SdvOpcodeNameCheckcast,
-                                        SdvOpcodeNameInstanceof,
-                                        SdvOpcodeNameMonitorenter,
-                                        SdvOpcodeNameMonitorexit,
-                                        sdvOpNameWide,
-                                        SdvOpcodeNameMultianewarray,
-                                        sdvOpNameIfnull,
-                                        SdvOpcodeNameIfnonnull,
-                                        sdvOpNameGotoW,
-                                        sdvOpNameJsrW,
-                                        SdvOpcodeNameBreakpoint,
-                                        sdvOpNameUnknown,
-                                        sdvOpNameUnknown,
-                                        sdvOpNameUnknown,
-                                        sdvOpNameUnknown,
-                                        sdvOpNameUnknown,
-                                        sdvOpNameUnknown,
-                                        sdvOpNameUnknown,
-                                        sdvOpNameUnknown,
-                                        sdvOpNameUnknown,
-                                        sdvOpNameUnknown,
-                                        sdvOpNameUnknown,
-                                        sdvOpNameUnknown,
-                                        sdvOpNameUnknown,
-                                        sdvOpNameUnknown,
-                                        sdvOpNameUnknown,
-                                        sdvOpNameUnknown,
-                                        sdvOpNameUnknown,
-                                        sdvOpNameUnknown,
-                                        sdvOpNameUnknown,
-                                        sdvOpNameUnknown,
-                                        sdvOpNameUnknown,
-                                        sdvOpNameUnknown,
-                                        sdvOpNameUnknown,
-                                        sdvOpNameUnknown,
-                                        sdvOpNameUnknown,
-                                        sdvOpNameUnknown,
-                                        sdvOpNameUnknown,
-                                        sdvOpNameUnknown,
-                                        sdvOpNameUnknown,
-                                        sdvOpNameUnknown,
-                                        sdvOpNameUnknown,
-                                        sdvOpNameUnknown,
-                                        sdvOpNameUnknown,
-                                        sdvOpNameUnknown,
-                                        sdvOpNameUnknown,
-                                        SdvOpcodeNameCheckcastFast,
-                                        SdvOpcodeNameInstanceofFast};
+const char *x1_instructionCodeName[240] = {x1_sdvOpNameNop,
+                                        x1_SdvOpcodeNameAconstNull,
+                                        x1_SdvOpcodeNameIconstM1,
+                                        x1_SdvOpcodeNameIconst0,
+                                        x1_SdvOpcodeNameIconst1,
+                                        x1_SdvOpcodeNameIconst2,
+                                        x1_SdvOpcodeNameIconst3,
+                                        x1_SdvOpcodeNameIconst4,
+                                        x1_SdvOpcodeNameIconst5,
+                                        x1_SdvOpcodeNameLconst0,
+                                        x1_SdvOpcodeNameLconst1,
+                                        x1_SdvOpcodeNameFconst0,
+                                        x1_SdvOpcodeNameFconst1,
+                                        x1_SdvOpcodeNameFconst2,
+                                        x1_SdvOpcodeNameDconst0,
+                                        x1_SdvOpcodeNameDconst1,
+                                        x1_sdvOpNameBipush,
+                                        x1_sdvOpNameSipush,
+                                        x1_sdvOpNameLdc1,
+                                        x1_sdvOpNameLdc2,
+                                        x1_sdvOpNameLdc2w,
+                                        x1_sdvOpNameIload,
+                                        x1_sdvOpNameLload,
+                                        x1_sdvOpNameFload,
+                                        x1_sdvOpNameDload,
+                                        x1_sdvOpNameAload,
+                                        x1_sdvOpNameIload0,
+                                        x1_sdvOpNameIload1,
+                                        x1_sdvOpNameIload2,
+                                        x1_sdvOpNameIload3,
+                                        x1_sdvOpNameLload0,
+                                        x1_sdvOpNameLload1,
+                                        x1_sdvOpNameLload2,
+                                        x1_sdvOpNameLload3,
+                                        x1_sdvOpNameFload0,
+                                        x1_sdvOpNameFload1,
+                                        x1_sdvOpNameFload2,
+                                        x1_sdvOpNameFload3,
+                                        x1_sdvOpNameDload0,
+                                        x1_sdvOpNameDload1,
+                                        x1_sdvOpNameDload2,
+                                        x1_sdvOpNameDload3,
+                                        x1_sdvOpNameAload0,
+                                        x1_sdvOpNameAload1,
+                                        x1_sdvOpNameAload2,
+                                        x1_sdvOpNameAload3,
+                                        x1_sdvOpNameIaload,
+                                        x1_sdvOpNameLaload,
+                                        x1_sdvOpNameFaload,
+                                        x1_sdvOpNameDaload,
+                                        x1_sdvOpNameAaload,
+                                        x1_sdvOpNameBaload,
+                                        x1_sdvOpNameCaload,
+                                        x1_sdvOpNameSaload,
+                                        x1_sdvOpNameIstore,
+                                        x1_sdvOpNameLstore,
+                                        x1_sdvOpNameFstore,
+                                        x1_sdvOpNameDstore,
+                                        x1_sdvOpNameAstore,
+                                        x1_SdvOpcodeNameIstore0,
+                                        x1_SdvOpcodeNameIstore1,
+                                        x1_SdvOpcodeNameIstore2,
+                                        x1_SdvOpcodeNameIstore3,
+                                        x1_SdvOpcodeNameLstore0,
+                                        x1_SdvOpcodeNameLstore1,
+                                        x1_SdvOpcodeNameLstore2,
+                                        x1_SdvOpcodeNameLstore3,
+                                        x1_SdvOpcodeNameFstore0,
+                                        x1_SdvOpcodeNameFstore1,
+                                        x1_SdvOpcodeNameFstore2,
+                                        x1_SdvOpcodeNameFstore3,
+                                        x1_SdvOpcodeNameDstore0,
+                                        x1_SdvOpcodeNameDstore1,
+                                        x1_SdvOpcodeNameDstore2,
+                                        x1_SdvOpcodeNameDstore3,
+                                        x1_SdvOpcodeNameAstore0,
+                                        x1_SdvOpcodeNameAstore1,
+                                        x1_SdvOpcodeNameAstore2,
+                                        x1_SdvOpcodeNameAstore3,
+                                        x1_sdvOpNameIastore,
+                                        x1_sdvOpNameLastore,
+                                        x1_sdvOpNameFastore,
+                                        x1_sdvOpNameDastore,
+                                        x1_sdvOpNameAastore,
+                                        x1_sdvOpNameBastore,
+                                        x1_sdvOpNameCastore,
+                                        x1_sdvOpNameSastore,
+                                        x1_sdvOpNamePop,
+                                        x1_sdvOpNamePop2,
+                                        x1_sdvOpNameDup,
+                                        x1_sdvOpNameDupX1,
+                                        x1_sdvOpNameDupX2,
+                                        x1_sdvOpNameDup2,
+                                        x1_sdvOpNameDup2X1,
+                                        x1_sdvOpNameDup2X2,
+                                        x1_sdvOpNameSwap,
+                                        x1_sdvOpNameIadd,
+                                        x1_sdvOpNameLadd,
+                                        x1_sdvOpNameFadd,
+                                        x1_sdvOpNameDadd,
+                                        x1_sdvOpNameIsub,
+                                        x1_sdvOpNameLsub,
+                                        x1_sdvOpNameFsub,
+                                        x1_sdvOpNameDsub,
+                                        x1_sdvOpNameImul,
+                                        x1_sdvOpNameLmul,
+                                        x1_sdvOpNameFmul,
+                                        x1_sdvOpNameDmul,
+                                        x1_sdvOpNameIdiv,
+                                        x1_sdvOpNameLdiv,
+                                        x1_sdvOpNameFdiv,
+                                        x1_sdvOpNameDdiv,
+                                        x1_sdvOpNameIrem,
+                                        x1_sdvOpNameLrem,
+                                        x1_sdvOpNameFrem,
+                                        x1_sdvOpNameDrem,
+                                        x1_sdvOpNameIneg,
+                                        x1_sdvOpNameLneg,
+                                        x1_sdvOpNameFneg,
+                                        x1_sdvOpNameDneg,
+                                        x1_sdvOpNameIshl,
+                                        x1_sdvOpNameLshl,
+                                        x1_sdvOpNameIshr,
+                                        x1_sdvOpNameLshr,
+                                        x1_sdvOpNameIushr,
+                                        x1_sdvOpNameLushr,
+                                        x1_sdvOpNameIand,
+                                        x1_sdvOpNameLand,
+                                        x1_sdvOpNameIor,
+                                        x1_sdvOpNameLor,
+                                        x1_sdvOpNameIxor,
+                                        x1_sdvOpNameLxor,
+                                        x1_sdvOpNameIinc,
+                                        x1_sdvOpNameI2l,
+                                        x1_sdvOpNameI2f,
+                                        x1_sdvOpNameI2d,
+                                        x1_sdvOpNameL2i,
+                                        x1_sdvOpNameL2f,
+                                        x1_sdvOpNameL2d,
+                                        x1_sdvOpNameF2i,
+                                        x1_sdvOpNameF2l,
+                                        x1_sdvOpNameF2d,
+                                        x1_sdvOpNameD2i,
+                                        x1_sdvOpNameD2l,
+                                        x1_sdvOpNameD2f,
+                                        x1_SdvOpcodeNameInt2byte,
+                                        x1_SdvOpcodeNameInt2char,
+                                        x1_SdvOpcodeNameInt2short,
+                                        x1_sdvOpNameLcmp,
+                                        x1_sdvOpNameFcmpl,
+                                        x1_sdvOpNameFcmpg,
+                                        x1_sdvOpNameDcmpl,
+                                        x1_sdvOpNameDcmpg,
+                                        x1_sdvOpNameIfeq,
+                                        x1_sdvOpNameIfne,
+                                        x1_sdvOpNameIflt,
+                                        x1_sdvOpNameIfge,
+                                        x1_sdvOpNameIfgt,
+                                        x1_sdvOpNameIfle,
+                                        x1_SdvOpcodeNameIfIcmpeq,
+                                        x1_SdvOpcodeNameIfIcmpne,
+                                        x1_SdvOpcodeNameIfIcmplt,
+                                        x1_SdvOpcodeNameIfIcmpge,
+                                        x1_SdvOpcodeNameIfIcmpgt,
+                                        x1_SdvOpcodeNameIfIcmple,
+                                        x1_SdvOpcodeNameIfAcmpeq,
+                                        x1_SdvOpcodeNameIfAcmpne,
+                                        x1_sdvOpNameGoto,
+                                        x1_sdvOpNameJsr,
+                                        x1_sdvOpNameRet,
+                                        x1_SdvOpcodeNameTableswitch,
+                                        x1_SdvOpcodeNameLookupswitch,
+                                        x1_sdvOpNameIreturn,
+                                        x1_sdvOpNameLreturn,
+                                        x1_sdvOpNameFreturn,
+                                        x1_sdvOpNameDreturn,
+                                        x1_sdvOpNameAreturn,
+                                        x1_sdvOpNameReturn,
+                                        x1_SdvOpcodeNameGetstatic,
+                                        x1_SdvOpcodeNamePutstatic,
+                                        x1_SdvOpcodeNameGetfield,
+                                        x1_SdvOpcodeNamePutfield,
+                                        x1_SdvOpcodeNameInvokevirtual,
+                                        x1_SdvOpcodeNameInvokespecial,
+                                        x1_SdvOpcodeNameInvokestatic,
+                                        x1_SdvOpcodeNameInvokeinterface,
+                                        x1_sdvOpNameUnknown,
+                                        x1_sdvOpNameNew,
+                                        x1_SdvOpcodeNameNewarray,
+                                        x1_SdvOpcodeNameAnewarray,
+                                        x1_SdvOpcodeNameArraylength,
+                                        x1_sdvOpNameAthrow,
+                                        x1_SdvOpcodeNameCheckcast,
+                                        x1_SdvOpcodeNameInstanceof,
+                                        x1_SdvOpcodeNameMonitorenter,
+                                        x1_SdvOpcodeNameMonitorexit,
+                                        x1_sdvOpNameWide,
+                                        x1_SdvOpcodeNameMultianewarray,
+                                        x1_sdvOpNameIfnull,
+                                        x1_SdvOpcodeNameIfnonnull,
+                                        x1_sdvOpNameGotoW,
+                                        x1_sdvOpNameJsrW,
+                                        x1_SdvOpcodeNameBreakpoint,
+                                        x1_sdvOpNameUnknown,
+                                        x1_sdvOpNameUnknown,
+                                        x1_sdvOpNameUnknown,
+                                        x1_sdvOpNameUnknown,
+                                        x1_sdvOpNameUnknown,
+                                        x1_sdvOpNameUnknown,
+                                        x1_sdvOpNameUnknown,
+                                        x1_sdvOpNameUnknown,
+                                        x1_sdvOpNameUnknown,
+                                        x1_sdvOpNameUnknown,
+                                        x1_sdvOpNameUnknown,
+                                        x1_sdvOpNameUnknown,
+                                        x1_sdvOpNameUnknown,
+                                        x1_sdvOpNameUnknown,
+                                        x1_sdvOpNameUnknown,
+                                        x1_sdvOpNameUnknown,
+                                        x1_sdvOpNameUnknown,
+                                        x1_sdvOpNameUnknown,
+                                        x1_sdvOpNameUnknown,
+                                        x1_sdvOpNameUnknown,
+                                        x1_sdvOpNameUnknown,
+                                        x1_sdvOpNameUnknown,
+                                        x1_sdvOpNameUnknown,
+                                        x1_sdvOpNameUnknown,
+                                        x1_sdvOpNameUnknown,
+                                        x1_sdvOpNameUnknown,
+                                        x1_sdvOpNameUnknown,
+                                        x1_sdvOpNameUnknown,
+                                        x1_sdvOpNameUnknown,
+                                        x1_sdvOpNameUnknown,
+                                        x1_sdvOpNameUnknown,
+                                        x1_sdvOpNameUnknown,
+                                        x1_sdvOpNameUnknown,
+                                        x1_sdvOpNameUnknown,
+                                        x1_sdvOpNameUnknown,
+                                        x1_SdvOpcodeNameCheckcastFast,
+                                        x1_SdvOpcodeNameInstanceofFast};
 
 static short _sdvSpecialBuf[8];
 
@@ -587,15 +587,15 @@ static int eftCate_1;
  * same section. */
 static const unsigned long long alphaTbl_004CC8D8[4];
 
-void sdvInitAmbient(void) {
+void x1_sdvInitAmbient(void) {
     _sdvAmbFrame = 0;
     _sdvAmbState = 0;
 }
 
 /* Saves the current ambient and map colors, then resets the ambient fade. */
-void sdvSaveAmbient(void) {
-    void *ambient = xglStudioGetLight2();
-    void *map_rgb = func_A2C3F8();
+void x1_sdvSaveAmbient(void) {
+    void *ambient = x1_xglStudioGetLight2();
+    void *map_rgb = X1_OVERLAY_CALL(1, x1_mapMulGet)();
 
     __asm__ __volatile__("lq $8, 0(%1)\n"
                          "sq $8, 0(%0)\n"
@@ -621,7 +621,7 @@ static void sdvSetAmbStateSub(int state, int effect_no, int force) {
         return;
     }
 
-    srsAnalyzeEftNo(effect_no, &charID_0, &eftCate_1);
+    x1_srsAnalyzeEftNo(effect_no, &charID_0, &eftCate_1);
     if (eftCate_1 == 0xE || effect_no == 0xB25) {
         if ((unsigned int)(effect_no - 0x8FC) >= 0xB6) {
             _sdvAmbState = state;
@@ -629,28 +629,28 @@ static void sdvSetAmbStateSub(int state, int effect_no, int force) {
     }
 }
 
-void sdvSetAmbState(int state, int effect_no) {
+void x1_sdvSetAmbState(int state, int effect_no) {
     sdvSetAmbStateSub(state, effect_no, 0);
 }
 
-void sdvSetAmbState2(int state, int effect_no) {
+void x1_sdvSetAmbState2(int state, int effect_no) {
     sdvSetAmbStateSub(state, effect_no, 1);
 }
 
-void sdvSetAmbient(void *map_rgb, void *ambient) {
-    xglLightIntensityAmbient(xglStudioGetLight2(), ambient);
-    func_A2C3D8(map_rgb);
+void x1_sdvSetAmbient(void *map_rgb, void *ambient) {
+    x1_xglLightIntensityAmbient(x1_xglStudioGetLight2(), ambient);
+    X1_OVERLAY_CALL(1, x1_mapMulSet)(map_rgb);
 }
 
-void sdvRestoreAmbient(void) {
-    sdvSetAmbient(_sdvMapRgb, _sdvAmbient);
+void x1_sdvRestoreAmbient(void) {
+    x1_sdvSetAmbient(_sdvMapRgb, _sdvAmbient);
 }
 
 /*
  * Advances the ambient fade by one frame and applies the resulting colors.
  * State 1 counts the frame up to 20; state 2 counts it down to 0.
  */
-void sdvExecAmbient(void) {
+void x1_sdvExecAmbient(void) {
     Vector4 map_rgb;
     Vector4 ambient;
     float parameter;
@@ -700,9 +700,9 @@ void sdvExecAmbient(void) {
                              :
                              : "f"(half), "r"(&_sdvAmbient[0]), "r"(&ambient)
                              : "$8", "memory");
-        MMathVectorInterpolation(&map_rgb, (const Vector4 *)_sdvMapRgb, &map_rgb, parameter);
-        MMathVectorInterpolation(&ambient, (const Vector4 *)_sdvAmbient, &ambient, parameter);
-        sdvSetAmbient(&map_rgb, &ambient);
+        x1_MMathVectorInterpolation(&map_rgb, (const Vector4 *)_sdvMapRgb, &map_rgb, parameter);
+        x1_MMathVectorInterpolation(&ambient, (const Vector4 *)_sdvAmbient, &ambient, parameter);
+        x1_sdvSetAmbient(&map_rgb, &ambient);
     }
 }
 
@@ -710,11 +710,11 @@ void sdvExecAmbient(void) {
  * Advances a sequence by one frame. Returns the position that fires this frame,
  * 1024 at the end marker, or -1.
  */
-int sdvExecSeqTbl(SdvSequence *sequence) {
+int x1_sdvExecSeqTbl(SdvSequence *sequence) {
     int result = -1;
     const short *events = (const short *)sequence->event_address;
     short opcode = events[sequence->position * sequence->stride];
-    unsigned char *battle = sefGetBattleData();
+    unsigned char *battle = x1_sefGetBattleData();
 
     if (opcode == 1024) {
         return 1024;
@@ -724,7 +724,7 @@ int sdvExecSeqTbl(SdvSequence *sequence) {
             sequence->position++;
         } else {
             int *position = &sequence->position;
-            if (_hitFlag != 0 || _hitSignal != 0) {
+            if (x1__hitFlag != 0 || x1__hitSignal != 0) {
                 result = *position;
                 *position = result + 1;
             }
@@ -746,42 +746,42 @@ int sdvExecSeqTbl(SdvSequence *sequence) {
  * Advances a key cursor by one frame. Returns the position that fires this frame,
  * 1024 at the end marker, or -1. Same logic as sdvExecSeqTbl.
  */
-int sdvProgressKey(const short *sequence, SdvKeyCursor *cursor, int stride) {
+int x1_sdvProgressKey(const short *sequence, SdvKeyCursor *x1_cursor, int stride) {
     int result = -1;
-    short opcode = sequence[cursor->position * stride];
-    unsigned char *battle = sefGetBattleData();
+    short opcode = sequence[x1_cursor->position * stride];
+    unsigned char *battle = x1_sefGetBattleData();
 
     if (opcode == 1024) {
         return 1024;
     }
     if (opcode == 4096) {
         if (battle[22] == 0) {
-            cursor->position++;
-        } else if (_hitFlag != 0 || _hitSignal != 0) {
-            result = cursor->position;
-            cursor->position++;
+            x1_cursor->position++;
+        } else if (x1__hitFlag != 0 || x1__hitSignal != 0) {
+            result = x1_cursor->position;
+            x1_cursor->position++;
         }
-    } else if (cursor->elapsed >= opcode) {
-        result = cursor->position;
-        cursor->position++;
+    } else if (x1_cursor->elapsed >= opcode) {
+        result = x1_cursor->position;
+        x1_cursor->position++;
     }
 
-    cursor->elapsed++;
-    if (cursor->elapsed >= 1024) {
-        cursor->elapsed = 1023;
+    x1_cursor->elapsed++;
+    if (x1_cursor->elapsed >= 1024) {
+        x1_cursor->elapsed = 1023;
     }
     return result;
 }
 
-void sdvPlaySound(int sound_id, int unused, int flags) {
-    xglSoundEffectNormalID(sound_id, 0);
+void x1_sdvPlaySound(int sound_id, int unused, int flags) {
+    x1_xglSoundEffectNormalID(sound_id, 0);
 }
 
 /*
  * Advances the sequence and plays the sound of the event that fires. The event
  * is remembered as the last sound when its latch is positive.
  */
-void sdvScheduleSound(SdvSequence *sequence) {
+void x1_sdvScheduleSound(SdvSequence *sequence) {
     struct SdvSoundEvent {
         short command;
         short latch;
@@ -800,7 +800,7 @@ void sdvScheduleSound(SdvSequence *sequence) {
     if (sequence->event_address == 0) {
         return;
     }
-    event_index = sdvExecSeqTbl(sequence);
+    event_index = x1_sdvExecSeqTbl(sequence);
     if ((unsigned int)event_index >= 1024) {
         return;
     }
@@ -811,7 +811,7 @@ void sdvScheduleSound(SdvSequence *sequence) {
     sound_id = event->sound_id;
     latch = event->latch;
     if (sound_id > 0) {
-        sdvPlaySound(sound_id, 0, 0);
+        x1_sdvPlaySound(sound_id, 0, 0);
         if (latch > 0) {
             sequence->last_sound = sound_id;
         }
@@ -823,7 +823,7 @@ void sdvScheduleSound(SdvSequence *sequence) {
  * entry-boss battle, otherwise a weighted roll over the first four. Fills choice
  * and returns the chosen candidate, or 0 when none is chosen.
  */
-int sdvSelectCamera(SdvCameraChoice *choice, int script_base, unsigned short *table) {
+int x1_sdvSelectCamera(SdvCameraChoice *choice, int script_base, unsigned short *table) {
     int weights[8];
     int candidates[8];
     int chosen = 0;
@@ -835,11 +835,11 @@ int sdvSelectCamera(SdvCameraChoice *choice, int script_base, unsigned short *ta
         return 0;
     }
     for (i = 0; i < 5; i++) {
-        candidates[i] = scGetImmAdrImmIdx2(script_base, table, i * 2);
-        weights[i] = scGetImmNumIdx((short *)table, i * 2 + 1);
+        candidates[i] = x1_scGetImmAdrImmIdx2(script_base, table, i * 2);
+        weights[i] = x1_scGetImmNumIdx((short *)table, i * 2 + 1);
     }
 
-    if (sefIsEntryBoss() != 0 && candidates[4] != 0) {
+    if (x1_sefIsEntryBoss() != 0 && candidates[4] != 0) {
         chosen = candidates[4];
     } else {
         weight_sum = 0;
@@ -853,10 +853,10 @@ int sdvSelectCamera(SdvCameraChoice *choice, int script_base, unsigned short *ta
     }
 
     if (chosen != 0) {
-        choice->camera_commands[0][0] = scGetImmAdrImmIdx2(script_base, (unsigned short *)chosen, 0);
-        choice->camera_commands[1][0] = scGetImmAdrImmIdx2(script_base, (unsigned short *)chosen, 1);
-        choice->camera_commands[2][0] = scGetImmAdrImmIdx2(script_base, (unsigned short *)chosen, 2);
-        choice->camera_commands[3][0] = scGetImmAdrImmIdx2(script_base, (unsigned short *)chosen, 3);
+        choice->camera_commands[0][0] = x1_scGetImmAdrImmIdx2(script_base, (unsigned short *)chosen, 0);
+        choice->camera_commands[1][0] = x1_scGetImmAdrImmIdx2(script_base, (unsigned short *)chosen, 1);
+        choice->camera_commands[2][0] = x1_scGetImmAdrImmIdx2(script_base, (unsigned short *)chosen, 2);
+        choice->camera_commands[3][0] = x1_scGetImmAdrImmIdx2(script_base, (unsigned short *)chosen, 3);
     }
     choice->script_base = script_base;
     choice->selected = chosen;
@@ -875,7 +875,7 @@ static void sdvSetCameraParam(void *camera_data, int selection, const short *pos
     int part = -1;
     int source = 0;
     int kind;
-    void *battle_data = sefGetBattleData();
+    void *battle_data = x1_sefGetBattleData();
     SdvBattleCameraActors *battle = battle_data;
 
     if (selection == 256 || selection == 512) {
@@ -889,7 +889,7 @@ static void sdvSetCameraParam(void *camera_data, int selection, const short *pos
         source = 1;
     } else if (selection == 529) {
         kind = 1;
-        part = sefGetDmgNull() - 512;
+        part = x1_sefGetDmgNull() - 512;
     } else if ((unsigned int)(selection - 513) < 16) {
         kind = 1;
         part = selection - 512;
@@ -909,7 +909,7 @@ static void sdvSetCameraParam(void *camera_data, int selection, const short *pos
         camera->position.x = x;
         camera->position.y = y;
         if (selection == 5) {
-            sefGetPosition(&origin, 0, 5);
+            x1_sefGetPosition(&origin, 0, 5);
             __asm__ __volatile__("lqc2 vf1, 0(%0)\n\t"
                                  "lqc2 vf2, 0(%1)\n\t"
                                  "vadd.xyz vf1, vf1, vf2\n\t"
@@ -921,7 +921,7 @@ static void sdvSetCameraParam(void *camera_data, int selection, const short *pos
         return;
     }
     case 1:
-        camera->actor = source ? battle->source_actor : battle->target_actor;
+        camera->x1_actor = source ? battle->source_actor : battle->target_actor;
         {
             short number = source ? battle->source_number : battle->target_number;
             camera->actor_number = number;
@@ -930,9 +930,9 @@ static void sdvSetCameraParam(void *camera_data, int selection, const short *pos
         return;
     case 2:
     case 3: {
-        int actor = battle->source_actor;
+        int x1_actor = battle->source_actor;
         short target_number = battle->target_number;
-        camera->source_actor = actor;
+        camera->source_actor = x1_actor;
         {
             short source_number = battle->source_number;
             int target_actor = battle->target_actor;
@@ -973,7 +973,7 @@ static void sdvSetCameraOffset(SdvCamOffset *cam, int kind, const int16_t *vec) 
  * Advances the camera parameter track in data by one keyframe step and sends the
  * parameters for kind to the camera. Returns the frame from sdvProgressKey.
  */
-int sdvProgressPrm(int kind, void *data, int size) {
+int x1_sdvProgressPrm(int kind, void *data, int size) {
     typedef struct SdvCameraParameters {
         float before_offset[28];
         SdvCamOffset offset;
@@ -1001,12 +1001,12 @@ int sdvProgressPrm(int kind, void *data, int size) {
     int has_camera_params;
     int in_reset_window;
 
-    frame = sdvProgressKey(keyframes, &phase->cursor, size);
+    frame = x1_sdvProgressKey(keyframes, &phase->x1_cursor, size);
     if ((unsigned int)frame < 0x400U) {
         current = keyframes + frame * size;
         next = current + size;
         time_delta = next[0] - current[0];
-        now_effect_no = _nowEftNo;
+        now_effect_no = x1__nowEftNo;
         in_reset_window = (unsigned int)now_effect_no - 2000U < 100U;
         if (now_effect_no == 0x9A1 || now_effect_no == 0x99D) {
             in_reset_window = 1;
@@ -1014,7 +1014,7 @@ int sdvProgressPrm(int kind, void *data, int size) {
 
         if (kind == 0x41) {
             if (current[1] >= 0) {
-                func_A31CA0(current[1], current[2], current[3], current[4], current[5]);
+                X1_OVERLAY_CALL(1, x1_MCamShake)(current[1], current[2], current[3], current[4], current[5]);
             }
             return frame;
         }
@@ -1022,8 +1022,8 @@ int sdvProgressPrm(int kind, void *data, int size) {
         /* Parameters for the current keyframe. */
         if (time_delta <= 0 || frame == 0 || current[0] == 0x1000 || next[0] == 0x400) {
             has_camera_params = 0;
-            if (func_A31C30(kind) != 0) {
-                func_A31BB8(kind);
+            if (X1_OVERLAY_CALL(1, x1_MCamIsMoving)(kind) != 0) {
+                X1_OVERLAY_CALL(1, x1_MCamStopMove)(kind);
             }
             memset(&params, 0, 0xB0);
             if ((unsigned int)kind < 2U) {
@@ -1034,15 +1034,15 @@ int sdvProgressPrm(int kind, void *data, int size) {
             } else if (kind == 3) {
                 params.after_offset[1] = (float)current[2];
                 params.after_offset[0] = (float)current[3] * 0.017453292f;
-                func_A31920(2, params.before_offset);
+                X1_OVERLAY_CALL(1, x1_MCamSet)(2, params.before_offset);
             }
-            func_A31920(kind, params.before_offset);
+            X1_OVERLAY_CALL(1, x1_MCamSet)(kind, params.before_offset);
             if (in_reset_window && has_camera_params) {
                 memset(&params, 0, 0xB0);
-                func_A31500(&params.before_offset[4], kind);
+                X1_OVERLAY_CALL(1, x1_MCamGetCurrentCoord)(&params.before_offset[4], kind);
                 params.before_offset[0] = 0.0f;
                 params.offset.kind = 0;
-                func_A31920(kind, params.before_offset);
+                X1_OVERLAY_CALL(1, x1_MCamSet)(kind, params.before_offset);
             }
         }
 
@@ -1060,16 +1060,16 @@ int sdvProgressPrm(int kind, void *data, int size) {
             } else if (kind == 3) {
                 if (next[3] != current[3]) {
                     transition.params.after_offset[0] = (float)next[3] * 0.017453292f;
-                    func_A31AE0(2, &transition);
+                    X1_OVERLAY_CALL(1, x1_MCamMove)(2, &transition);
                 }
                 if (next[2] == current[2]) {
                     return frame;
                 }
                 transition.params.after_offset[1] = (float)next[2];
             }
-            func_A31AE0(kind, &transition);
+            X1_OVERLAY_CALL(1, x1_MCamMove)(kind, &transition);
             if (next[size] == 0x400) {
-                phase->cursor.position++;
+                phase->x1_cursor.position++;
             }
         }
     }
@@ -1081,26 +1081,26 @@ int sdvProgressPrm(int kind, void *data, int size) {
  * Advances the position, angle and offset tracks of a camera task during battle.
  * Without a scale track, default parameters are sent instead.
  */
-void sdvScheduleCamera(SdvCameraTask *task) {
+void x1_sdvScheduleCamera(SdvCameraTask *task) {
     float params[44];
 
-    if (_sefBattleMode != 0 && task != 0 && task->active != 0) {
+    if (x1__sefBattleMode != 0 && task != 0 && task->active != 0) {
         if (task->pos.active != 0) {
-            sdvProgressPrm(0, &task->pos, 0xC);
+            x1_sdvProgressPrm(0, &task->pos, 0xC);
         }
         if (task->angle.active != 0) {
-            sdvProgressPrm(1, &task->angle, 0xC);
+            x1_sdvProgressPrm(1, &task->angle, 0xC);
         }
         if (task->scale.active != 0) {
-            sdvProgressPrm(3, &task->scale, 4);
+            x1_sdvProgressPrm(3, &task->scale, 4);
         } else {
             memset(params, 0, sizeof(params));
-            func_A31920(2, params);
+            X1_OVERLAY_CALL(1, x1_MCamSet)(2, params);
             params[41] = 40.0f;
-            func_A31920(3, params);
+            X1_OVERLAY_CALL(1, x1_MCamSet)(3, params);
         }
         if (task->offset.active != 0) {
-            sdvProgressPrm(0x41, &task->offset, 6);
+            x1_sdvProgressPrm(0x41, &task->offset, 6);
         }
     }
 }
@@ -1131,7 +1131,7 @@ static int sdvTransOffset(SdvScreenPoint *screen, SdvScreenPoint *offset, SdvSpe
         return 1;
     }
 
-    scheduler = sefGetNowScheduler();
+    scheduler = x1_sefGetNowScheduler();
     __asm__ __volatile__("lqc2 vf1, 0(%0)\n\t"
                          "vitof0.xyzw vf1, vf1\n\t"
                          "sqc2 vf1, 0(%1)"
@@ -1140,10 +1140,10 @@ static int sdvTransOffset(SdvScreenPoint *screen, SdvScreenPoint *offset, SdvSpe
                          : "memory");
     local_offset.w = 1.0f;
     local_offset.z *= 0.01f;
-    sefGetPosition(&position, &local_offset, part);
+    x1_sefGetPosition(&position, &local_offset, part);
     if (scheduler->flags & 2) {
-        MMathMulMatrix(&local_matrix, &slot->matrix, &scheduler->matrix);
-        MMathApplyMatrix(&position, local_matrix, &position);
+        x1_MMathMulMatrix(&local_matrix, &slot->matrix, &scheduler->matrix);
+        x1_MMathApplyMatrix(&position, local_matrix, &position);
     }
     __asm__ __volatile__("lqc2 vf1, 0(%0)\n\t"
                          "vmove.w vf1, vf0\n\t"
@@ -1157,10 +1157,10 @@ static int sdvTransOffset(SdvScreenPoint *screen, SdvScreenPoint *offset, SdvSpe
                          :
                          : "r"(&position), "r"(local_matrix)
                          : "memory");
-    camera = xglStudioGetActiveCamera();
-    MMathMulMatrix(&view_matrix, &camera->viewMatrix, &local_matrix);
+    camera = x1_xglStudioGetActiveCamera();
+    x1_MMathMulMatrix(&view_matrix, &camera->viewMatrix, &local_matrix);
     __asm__ __volatile__("sqc2 vf0, 0(%0)" : : "r"(&position) : "memory");
-    if (MMathRotTransPersClip(screen, camera, view_matrix, &position) != 0)
+    if (x1_MMathRotTransPersClip(screen, camera, view_matrix, &position) != 0)
         return 0;
     screen->x = (screen->x >> 4) - 1792;
     screen->y = (screen->y >> 4) - 1824;
@@ -1172,17 +1172,17 @@ static int sdvTransOffset(SdvScreenPoint *screen, SdvScreenPoint *offset, SdvSpe
     return 1;
 }
 
-void sdvInitSpecialWork(void) {
+void x1_sdvInitSpecialWork(void) {
     memset(_sdvSpecialBuf, 0, sizeof(_sdvSpecialBuf));
 }
 
 /* Resets each active special work slot through GameDefocusSet. */
-void sdvClearSpecialWork(void) {
+void x1_sdvClearSpecialWork(void) {
     int i;
 
     for (i = 0; i < 8; i++) {
         if (_sdvSpecialBuf[i] != 0) {
-            GameDefocusSet(i, 0, 0);
+            x1_GameDefocusSet(i, 0, 0);
             _sdvSpecialBuf[i] = 0;
         }
     }
@@ -1220,7 +1220,7 @@ static inline void sdvCopyKey(SdvSpecialKey *destination, const SdvSpecialKey *s
  * Advances a special effect. When the sequence fires, the next free slot takes the
  * event's key table. Then every active slot steps its key track and blends between keys.
  */
-void sdvExecSpecial(SdvSpecial *special) {
+void x1_sdvExecSpecial(SdvSpecial *special) {
     int index;
     int n;
     SdvScheduler *scheduler;
@@ -1232,14 +1232,14 @@ void sdvExecSpecial(SdvSpecial *special) {
     if (special->sequence.event_address == 0) {
         return;
     }
-    index = sdvExecSeqTbl(&special->sequence);
+    index = x1_sdvExecSeqTbl(&special->sequence);
     /* Start a free slot from the event that fired. */
     if ((unsigned int)index < 1024) {
-        scheduler = sefGetNowScheduler();
+        scheduler = x1_sefGetNowScheduler();
         for (n = 0; n < 7; n++) {
             slot = &special->slots[n];
             if (slot->table == 0) {
-                slot->table = (SdvSpecialTable *)scGetImmAdrImmIdx2(
+                slot->table = (SdvSpecialTable *)x1_scGetImmAdrImmIdx2(
                     special->sequence.script_base,
                     (unsigned short *)(special->sequence.event_address +
                                        index * special->sequence.stride * sizeof(short)),
@@ -1311,7 +1311,7 @@ void sdvExecSpecial(SdvSpecial *special) {
  * Draws the active slots of a special effect. Each slot's key is sent to
  * GameDefocusSet with a parameter block for its kind; keys with zero alpha are skipped.
  */
-void sdvDrawSpecial(SdvSpecial *special) {
+void x1_sdvDrawSpecial(SdvSpecial *special) {
     int params[16];
     SdvScreenPoint offset;
     SdvScreenPoint screen;
@@ -1345,7 +1345,7 @@ void sdvDrawSpecial(SdvSpecial *special) {
             params[1] = 1;
             params[0] = 0;
             if (sdvAllocSpecialWork(0) >= 0) {
-                GameDefocusSet(0, 2, params);
+                x1_GameDefocusSet(0, 2, params);
             }
             {
                 unsigned char t1 = (key)->color[1];
@@ -1363,7 +1363,7 @@ void sdvDrawSpecial(SdvSpecial *special) {
             params[6] = key->intensity;
             work = sdvAllocSpecialWork(1);
             if (work > 0) {
-                GameDefocusSet(work, 7, params);
+                x1_GameDefocusSet(work, 7, params);
             }
             break;
         case 6:
@@ -1373,7 +1373,7 @@ void sdvDrawSpecial(SdvSpecial *special) {
             params[1] = 1;
             params[0] = 0;
             if (sdvAllocSpecialWork(0) >= 0) {
-                GameDefocusSet(0, 2, params);
+                x1_GameDefocusSet(0, 2, params);
             }
             i = key->depth_step != 0 ? key->depth_step : 0xfffff8;
             {
@@ -1391,7 +1391,7 @@ void sdvDrawSpecial(SdvSpecial *special) {
             params[1] = color.word;
             work = sdvAllocSpecialWork(1);
             if (work > 0) {
-                GameDefocusSet(work, 6, params);
+                x1_GameDefocusSet(work, 6, params);
             }
             break;
         case 5:
@@ -1422,14 +1422,14 @@ void sdvDrawSpecial(SdvSpecial *special) {
             params[7] = size;
             work = sdvAllocSpecialWork(1);
             if (work > 0) {
-                GameDefocusSet(work, 5, params);
+                x1_GameDefocusSet(work, 5, params);
             }
             break;
         case 3:
             if (key->color[3] == 0) {
                 break;
             }
-            GameDefocusSet(0, 2, params);
+            x1_GameDefocusSet(0, 2, params);
             params[0] = key->intensity;
             {
                 unsigned char t1 = (key)->color[1];
@@ -1445,7 +1445,7 @@ void sdvDrawSpecial(SdvSpecial *special) {
             params[5] = key->height;
             work = sdvAllocSpecialWork(1);
             if (work > 0) {
-                GameDefocusSet(work, 3, params);
+                x1_GameDefocusSet(work, 3, params);
             }
             break;
         case 1:
@@ -1469,7 +1469,7 @@ void sdvDrawSpecial(SdvSpecial *special) {
             params[3] = color.word;
             work = sdvAllocSpecialWork(1);
             if (work > 0) {
-                GameDefocusSet(work, 1, params);
+                x1_GameDefocusSet(work, 1, params);
             }
             break;
         case 4:
@@ -1493,13 +1493,13 @@ void sdvDrawSpecial(SdvSpecial *special) {
             params[2] = key->depth_step;
             work = sdvAllocSpecialWork(1);
             if (work > 0) {
-                GameDefocusSet(work, 1, params);
+                x1_GameDefocusSet(work, 1, params);
             }
             break;
         case 9:
             work = sdvAllocSpecialWork(1);
             if (work > 0) {
-                GameDefocusSet(work, 9, params);
+                x1_GameDefocusSet(work, 9, params);
             }
             break;
         }
@@ -1510,7 +1510,7 @@ void sdvDrawSpecial(SdvSpecial *special) {
  * Creates an alter for the sequence event that fires. Copies the event's parameters
  * and up to two image pairs as texture descriptors, then calls sdvCreateAlter.
  */
-void sdvScheduleAlter(SdvSequence *sequence, SdvAlterRequest *request) {
+void x1_sdvScheduleAlter(SdvSequence *sequence, SdvAlterRequest *request) {
     struct SdvAlterImagePair {
         short primary_index;
         short secondary_index;
@@ -1538,8 +1538,8 @@ void sdvScheduleAlter(SdvSequence *sequence, SdvAlterRequest *request) {
         unsigned short width_log2;
         unsigned short height_log2;
     };
-    extern int sefSearchMapperIndex(int effect_no);
-    extern void *svGetImageListItem(int mapper_index, unsigned int image_index);
+    extern int x1_sefSearchMapperIndex(int effect_no);
+    extern void *x1_svGetImageListItem(int mapper_index, unsigned int image_index);
     struct SdvAlterEvent *event;
     short *image_index;
     struct SdvAlterImageItem *primary;
@@ -1567,7 +1567,7 @@ void sdvScheduleAlter(SdvSequence *sequence, SdvAlterRequest *request) {
     if (sequence->event_address == 0)
         return;
 
-    event_index = sdvExecSeqTbl(sequence);
+    event_index = x1_sdvExecSeqTbl(sequence);
     if ((unsigned int)event_index >= 0x400)
         return;
 
@@ -1590,7 +1590,7 @@ void sdvScheduleAlter(SdvSequence *sequence, SdvAlterRequest *request) {
     parameters.length = (float)event->length;
     parameters.category = 0xE;
 
-    srsAnalyzeEftNo(request->effect_no, &character_id, &category);
+    x1_srsAnalyzeEftNo(request->effect_no, &character_id, &category);
     if (category == 0)
         category = 0xE;
 
@@ -1598,15 +1598,15 @@ void sdvScheduleAlter(SdvSequence *sequence, SdvAlterRequest *request) {
     psm_indexed = 19;
     image_base_bits = (unsigned long long)0x8000 << 46;
     image_alpha_bits = (unsigned long long)0x8000 << 19;
-    mapper_index = sefSearchMapperIndex(request->effect_no);
+    mapper_index = x1_sefSearchMapperIndex(request->effect_no);
     image_index = &event->images[0].secondary_index;
     /* Each valid primary and secondary image pair becomes one texture descriptor. */
     for (remaining_pairs = 1; remaining_pairs >= 0; remaining_pairs--) {
         primary_index = image_index[-1];
         secondary_index = image_index[0];
         if (primary_index >= 0 && secondary_index >= 0) {
-            primary = svGetImageListItem(mapper_index, primary_index);
-            secondary = svGetImageListItem(mapper_index, secondary_index);
+            primary = x1_svGetImageListItem(mapper_index, primary_index);
+            secondary = x1_svGetImageListItem(mapper_index, secondary_index);
             if (primary != 0 && secondary != 0) {
                 unsigned short image_category;
 
@@ -1628,18 +1628,18 @@ void sdvScheduleAlter(SdvSequence *sequence, SdvAlterRequest *request) {
         image_index += 2;
     }
 
-    sdvCreateAlter(&parameters);
+    x1_sdvCreateAlter(&parameters);
 }
 
-void sdvInitAlter(SdvAlter *alter) {
-    sefMemZero(alter, sizeof(*alter));
+void x1_sdvInitAlter(SdvAlter *alter) {
+    x1_sefMemZero(alter, sizeof(*alter));
 }
 
 /*
  * Claims a free alter slot and returns its id (serial << 16 | index), or -1 when
  * all 16 slots are in use.
  */
-int sdvCreateAlter(SdvAlterParameters *parameters) {
+int x1_sdvCreateAlter(SdvAlterParameters *parameters) {
     int index;
     int unavailable = -1;
 
@@ -1653,7 +1653,7 @@ int sdvCreateAlter(SdvAlterParameters *parameters) {
             _sdvAlter[index].active = 1;
             _sdvAlter[index].samples = 0;
             _sdvAlter[index].phase = 0.0f;
-            _sdvAlter[index].cursor = 0;
+            _sdvAlter[index].x1_cursor = 0;
             return (serial << 16) | index;
         }
         ++index;
@@ -1661,12 +1661,12 @@ int sdvCreateAlter(SdvAlterParameters *parameters) {
     return unavailable;
 }
 
-void sdvDestroyAlter(SdvAlter *alter) {
-    sefMemZero(alter, sizeof(*alter));
+void x1_sdvDestroyAlter(SdvAlter *alter) {
+    x1_sefMemZero(alter, sizeof(*alter));
 }
 
 /* Destroys the alter named by alter_id, if its serial still matches; stale ids are ignored. */
-void sdvKillAlter(int alter_id) {
+void x1_sdvKillAlter(int alter_id) {
     int index;
     int serial;
 
@@ -1678,58 +1678,58 @@ void sdvKillAlter(int alter_id) {
         return;
     if (_sdvAlter[index].serial != serial)
         return;
-    sdvDestroyAlter(&_sdvAlter[index]);
+    x1_sdvDestroyAlter(&_sdvAlter[index]);
 }
 
 /*
  * Advances an alter by one frame: its sample count grows while life lasts and
  * shrinks after it ends. The alter is destroyed when life goes negative.
  */
-void sdvExecAlter(SdvAlter *alter) {
+void x1_sdvExecAlter(SdvAlter *alter) {
     int target_selector;
     int i;
 
     alter->parameters.life--;
     if (alter->parameters.life > 0) {
-        if (alter->cursor < 128) {
-            if (alter->cursor < alter->parameters.max_samples) {
-                alter->cursor++;
+        if (alter->x1_cursor < 128) {
+            if (alter->x1_cursor < alter->parameters.max_samples) {
+                alter->x1_cursor++;
             }
         }
     } else {
-        alter->cursor -= alter->parameters.shrink;
+        alter->x1_cursor -= alter->parameters.shrink;
     }
     /* Record one trail sample per endpoint, then advance the level phase. */
-    if (alter->cursor > 0) {
+    if (alter->x1_cursor > 0) {
         for (i = 0; i < 2; i++) {
             int selector = alter->parameters.selector[i];
-            SdvActorPosition *actor;
+            SdvActorPosition *x1_actor;
             Vector4 *slot = &alter->trail[i][alter->samples];
 
             __asm__ __volatile__("sqc2 vf0, 0(%0)" : : "r"(slot) : "memory");
             if (selector == 529)
-                selector = sefGetDmgNull();
+                selector = x1_sefGetDmgNull();
             if (selector == 256) {
-                actor = alter->parameters.request.source_actor;
+                x1_actor = alter->parameters.request.source_actor;
                 goto copy;
             } else if (selector == 512) {
-                actor = alter->parameters.request.target_actor;
+                x1_actor = alter->parameters.request.target_actor;
             copy:
-                if (actor != 0) {
+                if (x1_actor != 0) {
                     __asm__ __volatile__("lq $8, 0(%1)\n\t"
                                          "sq $8, 0(%0)"
                                          :
-                                         : "r"(slot), "r"(&actor->position)
+                                         : "r"(slot), "r"(&x1_actor->position)
                                          : "$8", "memory");
                 }
             } else if (selector & 0x100) {
-                sefGetNullPosition(slot, alter->parameters.request.source_actor, selector - 257, 1);
+                x1_sefGetNullPosition(slot, alter->parameters.request.source_actor, selector - 257, 1);
             } else if (selector & 0x200) {
-                sefGetNullPosition(slot, alter->parameters.request.target_actor, selector - 513, 1);
+                x1_sefGetNullPosition(slot, alter->parameters.request.target_actor, selector - 513, 1);
             } else if (selector & 0x400) {
-                sefGetWeaponPosition(slot, alter->parameters.request.weapon, selector - 1024);
+                x1_sefGetWeaponPosition(slot, alter->parameters.request.weapon, selector - 1024);
             } else {
-                sefGetPosition(&alter->trail[i][alter->samples], 0, alter->parameters.selector[i]);
+                x1_sefGetPosition(&alter->trail[i][alter->samples], 0, alter->parameters.selector[i]);
             }
         }
         if (alter->parameters.mode >= 3) {
@@ -1754,7 +1754,7 @@ void sdvExecAlter(SdvAlter *alter) {
             alter->samples &= 0x7f;
         }
     } else if (alter->parameters.life < 0) {
-        sdvDestroyAlter(alter);
+        x1_sdvDestroyAlter(alter);
     }
 }
 
@@ -1765,9 +1765,9 @@ static const unsigned long long alphaTbl_004CC8D8[4] = {68ULL, 72ULL, 5497558139
 static const SdvTextureCoordinate stqTbl_004CC900[4] = {
     {{0.0f, 0.0f, 1.0f, 0.0f}}, {{1.0f, 0.0f, 1.0f, 0.0f}}, {{0.0f, 1.0f, 1.0f, 0.0f}}, {{1.0f, 1.0f, 1.0f, 0.0f}}};
 
-const Vector4 McMathUnitVector = {0.0f, 0.0f, 0.0f, 1.0f};
+const Vector4 x1_McMathUnitVector = {0.0f, 0.0f, 0.0f, 1.0f};
 
-const float McMathUnitMatrix[4][4] = {
+const float x1_McMathUnitMatrix[4][4] = {
     {1.0f, 0.0f, 0.0f, 0.0f},
     {0.0f, 1.0f, 0.0f, 0.0f},
     {0.0f, 0.0f, 1.0f, 0.0f},
@@ -1778,7 +1778,7 @@ const float McMathUnitMatrix[4][4] = {
  * Draws one alter into packet as a strip of Hermite-interpolated segments, one per
  * pair of trail samples. Also advances its image animation and texture phase.
  */
-void sdvDrawAlter(SdvAlter *alter, SGsPacket *packet) {
+void x1_sdvDrawAlter(SdvAlter *alter, SGsPacket *packet) {
     HermiteVector tangent[2];
     HermiteVector points[2][8];
     SdvScreenQuad screen;
@@ -1802,11 +1802,11 @@ void sdvDrawAlter(SdvAlter *alter, SGsPacket *packet) {
     float s_step = 0.0f;
     float textureS;
 
-    count = alter->cursor;
+    count = alter->x1_cursor;
     head = alter->samples - 1;
-    camera = xglStudioGetActiveCamera();
+    camera = x1_xglStudioGetActiveCamera();
     textureS = alter->phase;
-    SGsInitGifPacket(packet);
+    x1_SGsInitGifPacket(packet);
     if (alter->parameters.mode == 2) {
         alter->phase -= alter->parameters.length / ((float)alter->parameters.max_samples * 2.0f);
         if (alter->phase < -20.0f) {
@@ -1824,7 +1824,7 @@ void sdvDrawAlter(SdvAlter *alter, SGsPacket *packet) {
     }
     /* Textured packet when the alter has images, plain packet otherwise. */
     if (alter->parameters.image_count != 0) {
-        SGsOpenGifPacket(packet, 92, 3822, 3);
+        x1_SGsOpenGifPacket(packet, 92, 3822, 3);
         alter->parameters.image_timer++;
         if (alter->parameters.image_timer >= alter->parameters.image_frames) {
             alter->parameters.image_timer = 0;
@@ -1833,18 +1833,18 @@ void sdvDrawAlter(SdvAlter *alter, SGsPacket *packet) {
                 alter->parameters.image_index = 0;
             }
         }
-        SGsAddReg(packet, 6, alter->parameters.tex0[alter->parameters.image_index]);
+        x1_SGsAddReg(packet, 6, alter->parameters.tex0[alter->parameters.image_index]);
         if (alter->parameters.mode == 3) {
-            SGsAddReg(packet, 8, 5);
+            x1_SGsAddReg(packet, 8, 5);
         } else {
-            SGsAddReg(packet, 8, 4);
+            x1_SGsAddReg(packet, 8, 4);
         }
     } else {
-        SGsOpenGifPacket(packet, 76, 14, 1);
+        x1_SGsOpenGifPacket(packet, 76, 14, 1);
     }
-    SGsAddReg(packet, 66, alphaTbl_004CC8D8[alter->parameters.blend]);
+    x1_SGsAddReg(packet, 66, alphaTbl_004CC8D8[alter->parameters.blend]);
     packet->loopCount = 1;
-    SGsCloseGifPacket(packet);
+    x1_SGsCloseGifPacket(packet);
     __asm__ __volatile__("lq $8, 0(%1)\n\t"
                          "lq $9, 16(%1)\n\t"
                          "lq $10, 32(%1)\n\t"
@@ -1876,20 +1876,20 @@ void sdvDrawAlter(SdvAlter *alter, SGsPacket *packet) {
             HermiteVector *trail = (HermiteVector *)alter->trail[j];
             HermiteVector *out;
 
-            MMathCalcHermitePrm(&tangent[0], &tangent[1], (HermiteVector *)((char *)trail + previous_offset),
+            x1_MMathCalcHermitePrm(&tangent[0], &tangent[1], (HermiteVector *)((char *)trail + previous_offset),
                                 &trail[current], &trail[next], (HermiteVector *)((char *)trail + after_offset));
             /* The row address is built on integers, as in the original. */
             out = (HermiteVector *)(j * sizeof(points[0]) + (unsigned int)points);
             for (counter = 0; counter <= 100; counter += 25) {
-                MMathCalcHermite((float *)out, (float)counter * 0.01f, &tangent[0], &tangent[1], &trail[current],
+                x1_MMathCalcHermite((float *)out, (float)counter * 0.01f, &tangent[0], &tangent[1], &trail[current],
                                  &trail[next]);
                 out++;
             }
         }
         if (alter->parameters.image_count != 0) {
-            SGsOpenGifPacket(packet, 92, 1298, 3);
+            x1_SGsOpenGifPacket(packet, 92, 1298, 3);
         } else {
-            SGsOpenGifPacket(packet, 76, 1298, 3);
+            x1_SGsOpenGifPacket(packet, 76, 1298, 3);
         }
         if (alter->parameters.mode >= 3) {
             textureS = alter->level[current];
@@ -1899,7 +1899,7 @@ void sdvDrawAlter(SdvAlter *alter, SGsPacket *packet) {
         for (k = 0; k < 5; k++) {
             color.word[3] = (unsigned int)alpha;
             for (j = 0; j < 2; j++) {
-                MMathRotTransPersClip(&screen.point, camera, view, &points[j][k]);
+                x1_MMathRotTransPersClip(&screen.point, camera, view, &points[j][k]);
                 if (screen.point.w != 0) {
                     counter = 2;
                 } else {
@@ -1909,12 +1909,12 @@ void sdvDrawAlter(SdvAlter *alter, SGsPacket *packet) {
                     }
                 }
                 if (j == 0) {
-                    SGsAddGifSTQ(packet, textureS, 0.0f, 1.0f);
+                    x1_SGsAddGifSTQ(packet, textureS, 0.0f, 1.0f);
                 } else {
-                    SGsAddGifSTQ(packet, textureS, 1.0f, 1.0f);
+                    x1_SGsAddGifSTQ(packet, textureS, 1.0f, 1.0f);
                 }
-                SGsAddGifRGBA(packet, color.quad);
-                SGsAddGifData(packet, screen.quad);
+                x1_SGsAddGifRGBA(packet, color.quad);
+                x1_SGsAddGifData(packet, screen.quad);
             }
             if (k < 4) {
                 textureS += s_step;
@@ -1922,42 +1922,42 @@ void sdvDrawAlter(SdvAlter *alter, SGsPacket *packet) {
             }
         }
         packet->loopCount = 10;
-        SGsCloseGifPacket(packet);
+        x1_SGsCloseGifPacket(packet);
         if ((i & 7) == 7) {
-            SGsSendPacket(packet);
+            x1_SGsSendPacket(packet);
         }
     }
-    SGsSendPacket(packet);
+    x1_SGsSendPacket(packet);
 }
 
-void sdvInitAlters(void) {
+void x1_sdvInitAlters(void) {
     int i;
 
     for (i = 0; i < 16; i++) {
-        sdvInitAlter(&_sdvAlter[i]);
+        x1_sdvInitAlter(&_sdvAlter[i]);
     }
 }
 
-void sdvDestroyAlters(void) {
+void x1_sdvDestroyAlters(void) {
     int i;
 
     for (i = 0; i < 16; i++) {
-        sdvDestroyAlter(&_sdvAlter[i]);
+        x1_sdvDestroyAlter(&_sdvAlter[i]);
     }
 }
 
-void sdvExecAlters(void) {
+void x1_sdvExecAlters(void) {
     int i;
 
     for (i = 0; i < 16; i++) {
         if (_sdvAlter[i].active != 0) {
-            sdvExecAlter(&_sdvAlter[i]);
+            x1_sdvExecAlter(&_sdvAlter[i]);
         }
     }
 }
 
 /* Draws every active alter of category; the environment is initialized before the first one. */
-void sdvDrawAlters(int category) {
+void x1_sdvDrawAlters(int category) {
     int i;
     int drawn = 0;
 
@@ -1965,9 +1965,9 @@ void sdvDrawAlters(int category) {
         if (_sdvAlter[i].active != 0 && _sdvAlter[i].parameters.category == category) {
             drawn++;
             if (drawn == 1) {
-                SGsInitEnv();
+                x1_SGsInitEnv();
             }
-            sdvDrawAlter(&_sdvAlter[i], &_packet);
+            x1_sdvDrawAlter(&_sdvAlter[i], &x1__packet);
         }
     }
 }

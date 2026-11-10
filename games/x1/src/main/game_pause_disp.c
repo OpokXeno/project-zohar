@@ -41,15 +41,15 @@ static char msg1_1[44] = "\013\015\003\014 \200 \242\244\014\200\200\200\031\003
 /* Text: {reset}{effect 3}{style 3}START Button : Cancel PAUSE{style 2} */
 static char msg2_2[35] = "\013\015\003\031\003START Button : Cancel PAUSE\031\002";
 
-static void DrawShadow(FontDrawCursor *cursor, void *argument) {
-    sceVif1PkAddDirectDataN(cursor->packet, &ShadowEnv, PAUSE_SHADOW_QWORDS);
+static void DrawShadow(FontDrawCursor *x1_cursor, void *argument) {
+    sceVif1PkAddDirectDataN(x1_cursor->packet, &ShadowEnv, PAUSE_SHADOW_QWORDS);
 }
 
 /*
  * Font-draw callback: fills the credit block in the cursor's work area and sends it as direct data.
  */
-static void DrawCredit(FontDrawCursor *cursor, void *argument) {
-    PauseCreditData *data = &cursor->work.credit_data;
+static void DrawCredit(FontDrawCursor *x1_cursor, void *argument) {
+    PauseCreditData *data = &x1_cursor->work.credit_data;
     int first_vertex_x = 30072;
     int first_vertex_y = 0x8C37;
     int vertex_depth = -1;
@@ -78,55 +78,55 @@ static void DrawCredit(FontDrawCursor *cursor, void *argument) {
     data->body_words[9] = first_vertex_y;
     data->body_words[18] = vertex_depth;
 
-    sceVif1PkAddDirectDataN(cursor->packet, &cursor->work.credit_data, PAUSE_CREDIT_QWORDS);
+    sceVif1PkAddDirectDataN(x1_cursor->packet, &x1_cursor->work.credit_data, PAUSE_CREDIT_QWORDS);
 }
 
 /*
  * Runs one frame of the pause state machine. Draws the pause screen or the credit overlay; in
  * snapshot mode it saves the snapshot and restores the scanline setting.
  */
-void PauseMenu(void) {
-    int pause_mode = GameLoopState.pause_mode;
+void x1_PauseMenu(void) {
+    int pause_mode = x1_GameLoopState.pause_mode;
     unsigned char *snapshot_work;
     int snapshot_size;
     int scanline_value;
 
     switch (pause_mode) {
     case PAUSE_MODE_SCREEN:
-        xglFontPrintExtFunc(PAUSE_TEXT_ORDER, DrawShadow, 0);
-        GamePauseDispCf();
+        x1_xglFontPrintExtFunc(PAUSE_TEXT_ORDER, DrawShadow, 0);
+        x1_GamePauseDispCf();
         return;
     case PAUSE_MODE_CREDIT_FIRST:
     case PAUSE_MODE_CREDIT_SECOND:
-        if (SnapDrawCreditFlag != 0) {
-            xglFontPrintExtFunc(PAUSE_CREDIT_ORDER, DrawCredit, 0);
+        if (x1_SnapDrawCreditFlag != 0) {
+            x1_xglFontPrintExtFunc(PAUSE_CREDIT_ORDER, DrawCredit, 0);
         }
-        GameLoopState.pause_mode = GameLoopState.pause_mode + 1;
+        x1_GameLoopState.pause_mode = x1_GameLoopState.pause_mode + 1;
         return;
     case PAUSE_MODE_SNAPSHOT: break;
     default: return;
     }
-    snapshot_work = (unsigned char *)(((unsigned int)WorkEnd + 63) & ~63u);
-    snapshot_size = GameSnapShotSave(GameLoopState.snapshot_slot, snapshot_work);
-    GameSnapShotSaveFile(-1, snapshot_work, snapshot_size);
-    xglFontSetFlags(GameLoopState.snapshot_flags);
-    scanline_value = GameLoopState.scanline_value;
-    GameLoopState.pause_mode = PAUSE_MODE_SCREEN;
-    ScanLineInterpolate = scanline_value;
+    snapshot_work = (unsigned char *)(((unsigned int)x1_WorkEnd + 63) & ~63u);
+    snapshot_size = x1_GameSnapShotSave(x1_GameLoopState.snapshot_slot, snapshot_work);
+    x1_GameSnapShotSaveFile(-1, snapshot_work, snapshot_size);
+    x1_xglFontSetFlags(x1_GameLoopState.snapshot_flags);
+    scanline_value = x1_GameLoopState.scanline_value;
+    x1_GameLoopState.pause_mode = PAUSE_MODE_SCREEN;
+    x1_ScanLineInterpolate = scanline_value;
 }
 
-void GamePauseDispBG(void) {
-    sceVif1PkRef(xglPacketGetCurrent(), &ShadowEnv, PAUSE_SHADOW_QWORDS, 0, 0, 0);
+void x1_GamePauseDispBG(void) {
+    sceVif1PkRef(x1_xglPacketGetCurrent(), &ShadowEnv, PAUSE_SHADOW_QWORDS, 0, 0, 0);
 }
 
-void GamePauseDispCf(void) {
-    xglFontPrint(256 - xglFontGetStringWidth(pause_0) / 2, 200, PAUSE_TEXT_ORDER, pause_0);
-    GamePauseDispBG();
+void x1_GamePauseDispCf(void) {
+    x1_xglFontPrint(256 - x1_xglFontGetStringWidth(pause_0) / 2, 200, PAUSE_TEXT_ORDER, pause_0);
+    x1_GamePauseDispBG();
 }
 
 /* Draws the pause caption and the two button messages. */
-void GamePauseDispEvent(void) {
-    GamePauseDispCf();
-    xglFontPrint(256 - xglFontGetStringWidth(msg1_1) / 2, 256, PAUSE_TEXT_ORDER, msg1_1);
-    xglFontPrint(256 - xglFontGetStringWidth(msg2_2) / 2, 288, PAUSE_TEXT_ORDER, msg2_2);
+void x1_GamePauseDispEvent(void) {
+    x1_GamePauseDispCf();
+    x1_xglFontPrint(256 - x1_xglFontGetStringWidth(msg1_1) / 2, 256, PAUSE_TEXT_ORDER, msg1_1);
+    x1_xglFontPrint(256 - x1_xglFontGetStringWidth(msg2_2) / 2, 288, PAUSE_TEXT_ORDER, msg2_2);
 }

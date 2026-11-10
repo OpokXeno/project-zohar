@@ -58,7 +58,7 @@ typedef struct RgRobotEffectItem {
 } RgRobotEffectItem;
 
 struct RgRobotEffect {
-    void *actor;                   /* +0x00 */
+    void *x1_actor;                   /* +0x00 */
     RgGeomPoint *geom;             /* +0x04 */
     unsigned char unmodeled_08[8]; /* +0x08 */
     RgRobotEffectItem jet;         /* +0x10 */
@@ -66,19 +66,19 @@ struct RgRobotEffect {
 };
 
 /* Functions and data used by other translation units. */
-RgRobotEffect *CreateRgRobotEffect(void);
-void DisposeRgRobotEffect(RgRobotEffect *effect);
-void RgRobotEffectSetActor(RgRobotEffect *effect, void *actor);
-void RgRobotEffectSetGeom(RgRobotEffect *effect, RgGeomPoint *geom);
-void RgRobotEffectSetJetPtclName(RgRobotEffect *effect, const char *name);
-void RgRobotEffectSetDashPtclName(RgRobotEffect *effect, const char *name);
-void RgRobotEffectSetJetInertia(RgRobotEffect *effect, int inertia);
-void RgRobotEffectTermAll(RgRobotEffect *effect);
-void RgRobotEffectStartJet(RgRobotEffect *effect, float stopTime);
-void RgRobotEffectTermJet(RgRobotEffect *effect);
-void RgRobotEffectStartDash(RgRobotEffect *effect, float stopTime);
-void RgRobotEffectTermDash(RgRobotEffect *effect);
-void RgRobotEffectPassTime(RgRobotEffect *effect, float time);
-void RgRobotEffectDisp(RgRobotEffect *effect);
+RgRobotEffect *x1_CreateRgRobotEffect(void);
+void x1_DisposeRgRobotEffect(RgRobotEffect *effect);
+void x1_RgRobotEffectSetActor(RgRobotEffect *effect, void *x1_actor);
+void x1_RgRobotEffectSetGeom(RgRobotEffect *effect, RgGeomPoint *geom);
+void x1_RgRobotEffectSetJetPtclName(RgRobotEffect *effect, const char *name);
+void x1_RgRobotEffectSetDashPtclName(RgRobotEffect *effect, const char *name);
+void x1_RgRobotEffectSetJetInertia(RgRobotEffect *effect, int inertia);
+void x1_RgRobotEffectTermAll(RgRobotEffect *effect);
+void x1_RgRobotEffectStartJet(RgRobotEffect *effect, float stopTime);
+void x1_RgRobotEffectTermJet(RgRobotEffect *effect);
+void x1_RgRobotEffectStartDash(RgRobotEffect *effect, float stopTime);
+void x1_RgRobotEffectTermDash(RgRobotEffect *effect);
+void x1_RgRobotEffectPassTime(RgRobotEffect *effect, float time);
+void x1_RgRobotEffectDisp(RgRobotEffect *effect);
 
 #endif /* INCLUDE_OV12_RG_ROBOT_EFFECT_H */

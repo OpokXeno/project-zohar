@@ -47,12 +47,12 @@ typedef struct RgColiSegmentHit {
 } RgColiSegmentHit;
 
 /* Functions and data used by other translation units. */
-RgColiData *CreateRgColiData(void);
-RgColiData *CreateRgColiDataQuadPrism(float width, float height);
-void DisposeRgColiData(RgColiData *pData);
-void RgColiDataInitTriangles(RgColiData *pData, int nCapa);
-void RgColiDataAddTriangle(RgColiData *pData, void *pV0, void *pV1, void *pV2);
-int RgColiDataVsBall(RgColiData *pPoly, RgColiBall *pBall, RgColiBallResult *pResult);
-int RgColiDataVsRay(RgColiData *pData, RgColiSegment *pSegment, RgColiSegmentHit *pResult);
+RgColiData *x1_CreateRgColiData(void);
+RgColiData *x1_CreateRgColiDataQuadPrism(float width, float height);
+void x1_DisposeRgColiData(RgColiData *pData);
+void x1_RgColiDataInitTriangles(RgColiData *pData, int nCapa);
+void x1_RgColiDataAddTriangle(RgColiData *pData, void *pV0, void *pV1, void *pV2);
+int x1_RgColiDataVsBall(RgColiData *pPoly, RgColiBall *pBall, RgColiBallResult *pResult);
+int x1_RgColiDataVsRay(RgColiData *pData, RgColiSegment *pSegment, RgColiSegmentHit *pResult);
 
 #endif /* INCLUDE_OV12_RG_COLIDATA_H */

@@ -31,9 +31,9 @@ extern void sceVif1PkCloseDirectHLCode(XglPacket *packet);
  * Adds `count` items of `data` to `packet` as direct GIF data, using the current
  * packet when `packet` is NULL.  Reuses the open direct block when there is one.
  */
-void xglPrimAddGifTagDirect(XglPacket *packet, const void *data, int count) {
+void x1_xglPrimAddGifTagDirect(XglPacket *packet, const void *data, int count) {
     if (packet == NULL) {
-        packet = xglPacketGetCurrent();
+        packet = x1_xglPacketGetCurrent();
     }
 
     if (packet->directCode != 0 && packet->directState != 0) {
@@ -48,12 +48,12 @@ void xglPrimAddGifTagDirect(XglPacket *packet, const void *data, int count) {
     sceVif1PkCloseDirectHLCode(packet);
 }
 
-void xglPrimAddGifTag(XglPrim *prim, int count) {
-    xglPrimAddGifTagDirect(prim->packet, prim->data, count);
+void x1_xglPrimAddGifTag(XglPrim *prim, int count) {
+    x1_xglPrimAddGifTagDirect(prim->packet, prim->data, count);
 }
 
 /* Writes a Gouraud triangle strip of `vertex_count` vertices into the prim's output buffer as a direct GIF packet. */
-void xglPrimAddGouraudStripN(XglPrim *prim, int vertex_count) {
+void x1_xglPrimAddGouraudStripN(XglPrim *prim, int vertex_count) {
     u32 *output_buffer;
     u32 *output;
     XglPrimAddPosition position_offset;
@@ -65,7 +65,7 @@ void xglPrimAddGouraudStripN(XglPrim *prim, int vertex_count) {
     output_buffer = prim->output_buffer;
     output = output_buffer;
     if (prim->flags & XGL_PRIM_ADD_FLAG_FLUSH_DIRECT) {
-        xglPrimAddGifTagDirect(prim->packet, prim->data, prim->direct_count);
+        x1_xglPrimAddGifTagDirect(prim->packet, prim->data, prim->direct_count);
         output_buffer = prim->output_buffer;
     }
 
@@ -168,11 +168,11 @@ void xglPrimAddGouraudStripN(XglPrim *prim, int vertex_count) {
     default: break;
     }
 
-    xglPrimAddGifTagDirect(prim->packet, output_buffer, vertex_count * 2 + 1);
+    x1_xglPrimAddGifTagDirect(prim->packet, output_buffer, vertex_count * 2 + 1);
 }
 
 /* Writes a line strip of `vertex_count` vertices into the prim's output buffer as a direct GIF packet. */
-void xglPrimAddLineStripN(XglPrim *prim, int vertex_count) {
+void x1_xglPrimAddLineStripN(XglPrim *prim, int vertex_count) {
     u32 *output_buffer;
     u32 *output;
     XglPrimAddPosition position_offset;
@@ -184,7 +184,7 @@ void xglPrimAddLineStripN(XglPrim *prim, int vertex_count) {
     output_buffer = prim->output_buffer;
     output = output_buffer;
     if (prim->flags & XGL_PRIM_ADD_FLAG_FLUSH_DIRECT) {
-        xglPrimAddGifTagDirect(prim->packet, prim->data, prim->direct_count);
+        x1_xglPrimAddGifTagDirect(prim->packet, prim->data, prim->direct_count);
         output_buffer = prim->output_buffer;
     }
 
@@ -279,5 +279,5 @@ void xglPrimAddLineStripN(XglPrim *prim, int vertex_count) {
     default: break;
     }
 
-    xglPrimAddGifTagDirect(prim->packet, output_buffer, vertex_count + 3);
+    x1_xglPrimAddGifTagDirect(prim->packet, output_buffer, vertex_count + 3);
 }

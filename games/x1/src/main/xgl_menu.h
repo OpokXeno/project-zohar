@@ -13,6 +13,6 @@
 #define MENU_LIST_INDENT 8
 #define MENU_TABLE_COUNT 16
 
-extern XglMenuEntry menutbl[MENU_TABLE_COUNT];
+extern XglMenuEntry x1_menutbl[MENU_TABLE_COUNT];
 
 #endif

@@ -60,9 +60,9 @@ extern void *memcpy(void *destination, const void *source, unsigned int size);
  */
 static void System_waitFor(JThread *vmThread, void *wait_target, int wait_kind, int wait_parameter);
 
-extern void SCRIPT_methodClearSet(void);
+extern void x1_SCRIPT_methodClearSet(void);
 
-const char systemFloatFormat[6] = "%8.2f";
+const char x1_systemFloatFormat[6] = "%8.2f";
 
 static char tmpString[512];
 
@@ -71,7 +71,7 @@ static char tmpString[512];
  * memcpy. The element width comes from the innermost destination element
  * class, and is 4 bytes for non-primitive elements.
  */
-void *Java_xeno_vm_System_arraycopy__Ljava_lang_Object_ILjava_lang_Object_II(void *thread, void *argument_block) {
+void *x1_Java_xeno_vm_System_arraycopy__Ljava_lang_Object_ILjava_lang_Object_II(void *thread, void *argument_block) {
     struct SystemArrayCopyArguments *arguments = argument_block;
     struct SystemArrayClass *element_class;
     struct SystemArray *destination = arguments->destination.array;
@@ -109,7 +109,7 @@ void *Java_xeno_vm_System_arraycopy__Ljava_lang_Object_ILjava_lang_Object_II(voi
  * 0) on the calling thread. Nothing happens while a call is already running on
  * the thread.
  */
-void Java_xeno_vm_System_sleep__I(SceneVm *vm, const VMSlot *arguments, VMSlot *result) {
+void x1_Java_xeno_vm_System_sleep__I(SceneVm *vm, const VMSlot *arguments, VMSlot *result) {
     int frames;
     struct JThread *thread = vm;
 
@@ -134,16 +134,16 @@ void Java_xeno_vm_System_sleep__I(SceneVm *vm, const VMSlot *arguments, VMSlot *
  * Returns the first occurrence of `character` in the first `length` bytes of
  * `start`, or 0 when there is none. A NUL byte ends the search.
  */
-static const char *getStrIndex(const char *start, int length, int character) {
+static const char *getStrIndex(const char *x1_start, int length, int character) {
     int index = 0;
 
     if (length > 0) {
         const char *current;
-        long value;
+        x1_s64 value;
         int more;
 
         do {
-            current = &start[index];
+            current = &x1_start[index];
             more = ++index < length;
             value = *current;
             if (value == character || value == '\0') {
@@ -162,7 +162,7 @@ static const char *getStrIndex(const char *start, int length, int character) {
  * temporary buffer and, for #n markers, register n is formatted as a float.
  * The formatted text is not emitted.
  */
-void Java_xeno_vm_System_println__Ljava_lang_String_(struct JThread *thread, SceneString **arguments,
+void x1_Java_xeno_vm_System_println__Ljava_lang_String_(struct JThread *thread, SceneString **arguments,
                                                      unsigned int *result) {
     const SceneString *string = *arguments;
     const struct SceneStringStorage *storage = string->storage;
@@ -203,13 +203,13 @@ void Java_xeno_vm_System_println__Ljava_lang_String_(struct JThread *thread, Sce
                 ++text;
             } else {
                 if (tmpString[0] == '#') {
-                    int registerIndex = PARSE_int(tmpString + 1, segmentLength - 1, 10);
-                    unsigned int registerBits = JNI_getRegister(registerIndex);
+                    int registerIndex = x1_PARSE_int(tmpString + 1, segmentLength - 1, 10);
+                    unsigned int registerBits = x1_JNI_getRegister(registerIndex);
                     float registerValue;
                     char formattedValue[16];
 
                     __builtin_memcpy(&registerValue, &registerBits, sizeof(registerValue));
-                    sprintf(formattedValue, systemFloatFormat, (double)registerValue);
+                    sprintf(formattedValue, x1_systemFloatFormat, (double)registerValue);
                 }
                 ++text;
             }
@@ -232,17 +232,17 @@ static void System_waitFor(JThread *vmThread, void *wait_target, int wait_kind, 
     JavaClass *waitClass;
     struct JThread *targetThread;
 
-    if (JNI_isInstanceOf(wait_target, classJava_xeno_Chr) == 1) {
-        waitClass = classJava_xeno_Chr;
-    } else if (JNI_isInstanceOf(wait_target, classJava_xeno_Stage) == 1) {
-        waitClass = classJava_xeno_Stage;
-    } else if (JNI_isInstanceOf(wait_target, classJava_xeno_util_Menu) == 1) {
+    if (x1_JNI_isInstanceOf(wait_target, x1_classJava_xeno_Chr) == 1) {
+        waitClass = x1_classJava_xeno_Chr;
+    } else if (x1_JNI_isInstanceOf(wait_target, x1_classJava_xeno_Stage) == 1) {
+        waitClass = x1_classJava_xeno_Stage;
+    } else if (x1_JNI_isInstanceOf(wait_target, x1_classJava_xeno_util_Menu) == 1) {
         int suspendedKind = JTHREAD_WAIT_COMPONENT;
         unsigned int suspendedFlags = thread->flags | JTHREAD_FLAG_CALL_RUNNING;
         unsigned short resumeFrames = thread->frame_depth;
         SYSTEM_COMMIT_WAIT_STATE(thread, wait_target, suspendedKind, resumeFrames, suspendedFlags);
         return;
-    } else if (JNI_isInstanceOf(wait_target, classJava_xeno_util_Window) == 1) {
+    } else if (x1_JNI_isInstanceOf(wait_target, x1_classJava_xeno_util_Window) == 1) {
         int suspendedKind = JTHREAD_WAIT_COMPONENT;
         unsigned int suspendedFlags = thread->flags | JTHREAD_FLAG_CALL_RUNNING;
         unsigned short resumeFrames = thread->frame_depth;
@@ -253,7 +253,7 @@ static void System_waitFor(JThread *vmThread, void *wait_target, int wait_kind, 
     }
 
     if (waitClass != 0) {
-        targetThread = JTHREAD_get(wait_target);
+        targetThread = x1_JTHREAD_get(wait_target);
 
         switch (wait_kind) {
         case 0: {
@@ -280,16 +280,16 @@ static void System_waitFor(JThread *vmThread, void *wait_target, int wait_kind, 
     }
 }
 
-void Java_xeno_vm_System_waitFor__Ljava_lang_Object_(JThread *thread, void *arguments, unsigned int *result) {
+void x1_Java_xeno_vm_System_waitFor__Ljava_lang_Object_(JThread *thread, void *arguments, unsigned int *result) {
     void **object = arguments;
 
     System_waitFor(thread, *object, 0, 0);
 }
 
-void Java_xeno_vm_System_methodSignal__I(JThread *thread, void *arguments, unsigned int *result) {
+void x1_Java_xeno_vm_System_methodSignal__I(JThread *thread, void *arguments, unsigned int *result) {
     int *flag = arguments;
 
     if (*flag != 0) {
-        SCRIPT_methodClearSet();
+        x1_SCRIPT_methodClearSet();
     }
 }

@@ -61,12 +61,12 @@ typedef struct UnduParam {
 } UnduParam;
 
 /* Functions and data used by other translation units. */
-extern signed char FLAG_FRAME_60;
-extern int StudioEntrySkip;
-extern float UnduGet2(void *queryAddress, float x, float z);
-LayoutHeader *UnduDataGetHeader(int map_index, unsigned int unit_index);
-float UnduGet(float x, float z);
+extern signed char x1_FLAG_FRAME_60;
+extern int x1_StudioEntrySkip;
+extern float x1_UnduGet2(void *queryAddress, float x, float z);
+LayoutHeader *x1_UnduDataGetHeader(int map_index, unsigned int unit_index);
+float x1_UnduGet(float x, float z);
 union UnduColiBlob;
-void UnduInit(union UnduColiBlob *data);
+void x1_UnduInit(union UnduColiBlob *data);
 
 #endif /* INCLUDE_MAIN_UNDULATE_H */

@@ -151,18 +151,18 @@ typedef struct UmnTopIntSet {
 
 static const char *moji00_0[4];
 static const char *moji01_1[4];
-extern const char menuCursorDebugFormat[];
+extern const char x1_menuCursorDebugFormat[];
 
-void eWindowSet(void *window);
-void eSpriteSet(ESprite *sprite, int texture);
-void eSpriteMain(ESprite *sprite);
+void x1_eWindowSet(void *window);
+void x1_eSpriteSet(ESprite *sprite, int texture);
+void x1_eSpriteMain(ESprite *sprite);
 
 /*
  * Task of the top menu window. The init state sets up the window, the messages,
  * the option ribbons and the sprites. Each run frame scrolls the options toward
  * the cursor and draws the panels, option entries and messages.
  */
-void taskUmnTopWin(UmnObjectTask *task, void *data) {
+void x1_taskUmnTopWin(UmnObjectTask *task, void *data) {
     UmnTopWinWork *work;
     UmnTopOption *option;
     ESprite *sprite;
@@ -184,7 +184,7 @@ void taskUmnTopWin(UmnObjectTask *task, void *data) {
     unsigned char *bar;
     float fade;
 
-    if (UmnWork.mode != UMN_MODE_TOP_MENU) {
+    if (x1_UmnWork.mode != UMN_MODE_TOP_MENU) {
         task->state = UMN_TASK_END;
         return;
     }
@@ -195,48 +195,48 @@ void taskUmnTopWin(UmnObjectTask *task, void *data) {
         work->y = 256;
         work->graphics = 0xfc000;
         work->visible = 0;
-        eWindowSet(&work->window);
+        x1_eWindowSet(&work->window);
         work->window.mode = E_MODE_SHOW_START;
         work->window.graphics = work->graphics;
         work->window.width = 576;
         work->window.height = 102;
-        index = UmnWork.option_ids[UmnWork.menu_cursor] - 1;
-        eMessageSet(&work->top_message, moji00_0[index]);
-        eMessageModeChange(&work->top_message, EMESSAGE_MODE_LINE_START);
+        index = x1_UmnWork.option_ids[x1_UmnWork.menu_cursor] - 1;
+        x1_eMessageSet(&work->top_message, moji00_0[index]);
+        x1_eMessageModeChange(&work->top_message, EMESSAGE_MODE_LINE_START);
         graphicsTemp = work->graphics;
         work->top_message.draw_parameter = graphicsTemp + 6;
-        eMessageSet(&work->bottom_message, moji01_1[index]);
-        eMessageModeChange(&work->bottom_message, EMESSAGE_MODE_LINE_START);
+        x1_eMessageSet(&work->bottom_message, moji01_1[index]);
+        x1_eMessageModeChange(&work->bottom_message, EMESSAGE_MODE_LINE_START);
         graphicsTemp = work->graphics;
         work->bottom_message.draw_parameter = graphicsTemp + 6;
         icons = (UmnTopShortSet){.value = {5120, 5121, 5122, 5123}};
         work->selection_span = 144;
         positions = (UmnTopIntSet){.value = {0, 1, 2, -1}};
-        for (k = 0; k < UmnWork.menu_count; k++) {
-            eRibbonSet(&work->option[k].ribbon, 3);
+        for (k = 0; k < x1_UmnWork.menu_count; k++) {
+            x1_eRibbonSet(&work->option[k].ribbon, 3);
             work->option[k].ribbon.width = 102;
             work->option[k].ribbon.height = 128;
-            if (UmnWork.option_ids[k] != 0) {
-                eSpriteSet((ESprite *)&work->option[k].sprite, icons.value[UmnWork.option_ids[k] - 1]);
+            if (x1_UmnWork.option_ids[k] != 0) {
+                x1_eSpriteSet((ESprite *)&work->option[k].sprite, icons.value[x1_UmnWork.option_ids[k] - 1]);
             }
             work->option[k].x = 48;
             work->option[k].y =
                 work->selection_span *
-                    positions.value[(unsigned int)(k - UmnWork.menu_cursor) % (unsigned int)UmnWork.menu_count] +
+                    positions.value[(unsigned int)(k - x1_UmnWork.menu_cursor) % (unsigned int)x1_UmnWork.menu_count] +
                 UMN_TOP_OPTION_SELECTED_Y;
-            if (UmnWork.menu_cursor == k) {
+            if (x1_UmnWork.menu_cursor == k) {
                 work->option[k].fade = 1.0f;
             } else {
                 work->option[k].fade = 0.5f;
             }
         }
         for (j = 0; j < 2; j++) {
-            eSpriteSet(&work->group1[j], 266);
+            x1_eSpriteSet(&work->group1[j], 266);
             work->group1[j].work = work->graphics + 8;
         }
         icons2 = (UmnTopShortSet){.value = {6144, 6145, 6146, 6147}};
         for (j = 0; j < 4; j++) {
-            eSpriteSet(&work->group2[j], icons2.value[j]);
+            x1_eSpriteSet(&work->group2[j], icons2.value[j]);
             work->group2[j].work = work->graphics + 8;
         }
 
@@ -257,16 +257,16 @@ void taskUmnTopWin(UmnObjectTask *task, void *data) {
         switch (work->state) {
         case UMN_TOP_WIN_INIT: work->state = UMN_TOP_WIN_WAIT;
         case UMN_TOP_WIN_WAIT:
-            nav = UmnWork.direction;
+            nav = x1_UmnWork.direction;
             if (nav != 0) {
-                work->selected_option = UmnWork.menu_cursor;
-                if (UmnWork.option_ids[UmnWork.menu_cursor] != 0) {
-                    int message = UmnWork.option_ids[UmnWork.menu_cursor] - 1;
+                work->selected_option = x1_UmnWork.menu_cursor;
+                if (x1_UmnWork.option_ids[x1_UmnWork.menu_cursor] != 0) {
+                    int message = x1_UmnWork.option_ids[x1_UmnWork.menu_cursor] - 1;
 
-                    eMessageTextChange(&work->top_message, moji00_0[message]);
-                    eMessageModeChange(&work->top_message, EMESSAGE_MODE_LINE_START);
-                    eMessageTextChange(&work->bottom_message, moji01_1[message]);
-                    eMessageModeChange(&work->bottom_message, EMESSAGE_MODE_LINE_START);
+                    x1_eMessageTextChange(&work->top_message, moji00_0[message]);
+                    x1_eMessageModeChange(&work->top_message, EMESSAGE_MODE_LINE_START);
+                    x1_eMessageTextChange(&work->bottom_message, moji01_1[message]);
+                    x1_eMessageModeChange(&work->bottom_message, EMESSAGE_MODE_LINE_START);
                 }
                 waiting = 0;
                 work->state = UMN_TOP_WIN_SCROLL;
@@ -279,23 +279,23 @@ void taskUmnTopWin(UmnObjectTask *task, void *data) {
         case UMN_TOP_WIN_SCROLL:
             /* Scroll the options. When the cursor option reaches the selected position, the cursor steps on if its
              * option id is 0; otherwise the scroll ends. */
-            for (v = 0; v < UmnWork.menu_count; v++) {
-                work->option[v].y -= UmnWork.direction * UMN_TOP_OPTION_SCROLL_STEP;
+            for (v = 0; v < x1_UmnWork.menu_count; v++) {
+                work->option[v].y -= x1_UmnWork.direction * UMN_TOP_OPTION_SCROLL_STEP;
                 if (work->option[v].y == UMN_TOP_OPTION_WRAP_BOTTOM) {
                     work->option[v].y = UMN_TOP_OPTION_WRAP_TOP;
                 } else if (work->option[v].y == UMN_TOP_OPTION_WRAP_TOP) {
                     work->option[v].y = UMN_TOP_OPTION_WRAP_BOTTOM;
                 }
             }
-            cur = UmnWork.menu_cursor;
+            cur = x1_UmnWork.menu_cursor;
             if (UMN_TOP_OPTION_SELECTED_Y == work->option[cur].y) {
-                if (UmnWork.option_ids[cur] == 0) {
-                    UmnWork.menu_cursor = cur + UmnWork.direction;
-                    UmnWork.menu_cursor = UmnWork.menu_cursor % UmnWork.menu_count;
+                if (x1_UmnWork.option_ids[cur] == 0) {
+                    x1_UmnWork.menu_cursor = cur + x1_UmnWork.direction;
+                    x1_UmnWork.menu_cursor = x1_UmnWork.menu_cursor % x1_UmnWork.menu_count;
                     work->state = UMN_TOP_WIN_WAIT;
                 } else {
                     work->state = UMN_TOP_WIN_WAIT;
-                    UmnWork.direction = 0;
+                    x1_UmnWork.direction = 0;
                 }
             }
         }
@@ -316,7 +316,7 @@ void taskUmnTopWin(UmnObjectTask *task, void *data) {
             work->quad0.vertex[0].alpha = UMN_TOP_PANEL_ALPHA;
             work->quad0.vertex[1].alpha = UMN_TOP_PANEL_ALPHA;
             work->quad0.vertex[2].graphics = 0;
-            endPrintExtFunc(0, END_PRINT_CMD_LINE, &work->quad0);
+            x1_endPrintExtFunc(0, END_PRINT_CMD_LINE, &work->quad0);
             work->quad1.vertex[1].x = 160;
             work->quad1.vertex[1].y = OV02_SCREEN_HEIGHT;
             work->quad1.vertex[1].graphics = work->graphics;
@@ -332,17 +332,17 @@ void taskUmnTopWin(UmnObjectTask *task, void *data) {
             work->quad1.vertex[0].alpha = UMN_TOP_PANEL_ALPHA;
             work->quad1.vertex[1].alpha = UMN_TOP_PANEL_ALPHA;
             work->quad1.vertex[2].graphics = 0;
-            endPrintExtFunc(0, END_PRINT_CMD_LINE, &work->quad1);
-            work->texture_addr = UmnTexAddr;
-            endPrintExtFunc(0, END_PRINT_CMD_FONT_TEX_CHANGE, &work->texture_addr);
+            x1_endPrintExtFunc(0, END_PRINT_CMD_LINE, &work->quad1);
+            work->texture_addr = x1_UmnTexAddr;
+            x1_endPrintExtFunc(0, END_PRINT_CMD_FONT_TEX_CHANGE, &work->texture_addr);
             /* Options with an icon get a sprite; empty slots get an outlined panel. */
-            for (k = 0; (int)k < UmnWork.menu_count; k++) {
-                id = UmnWork.option_ids[k];
+            for (k = 0; (int)k < x1_UmnWork.menu_count; k++) {
+                id = x1_UmnWork.option_ids[k];
                 if (id != 0) {
                     work->option[k].sprite.x = work->option[k].x;
                     work->option[k].sprite.y = work->option[k].y;
                     work->option[k].sprite.work = work->graphics - 2;
-                    if (UmnWork.menu_cursor == k) {
+                    if (x1_UmnWork.menu_cursor == k) {
                         fade = work->option[k].fade + 0.1f;
                         work->option[k].fade = fade;
                         if (fade > 1.0f) {
@@ -358,7 +358,7 @@ void taskUmnTopWin(UmnObjectTask *task, void *data) {
                     work->option[k].sprite.red = (unsigned char)(work->option[k].fade * 128.0f);
                     work->option[k].sprite.green = (unsigned char)(work->option[k].fade * 128.0f);
                     work->option[k].sprite.blue = (unsigned char)(work->option[k].fade * 128.0f);
-                    eSpriteMain((ESprite *)&work->option[k].sprite);
+                    x1_eSpriteMain((ESprite *)&work->option[k].sprite);
                 } else {
                     int px[5] = {work->option[k].x, work->option[k].x + 100, work->option[k].x + 100, work->option[k].x,
                                  work->option[k].x};
@@ -375,31 +375,31 @@ void taskUmnTopWin(UmnObjectTask *task, void *data) {
                         work->entry[k].vertex[point].alpha = UMN_TOP_PANEL_ALPHA;
                     }
                     work->entry[k].vertex[5].graphics = 0;
-                    endPrintExtFunc(0, END_PRINT_CMD_LINE, &work->entry[k].vertex[0]);
+                    x1_endPrintExtFunc(0, END_PRINT_CMD_LINE, &work->entry[k].vertex[0]);
                 }
             }
             do {
                 for (m = 0; m < 4; m++) {
                     work->group2[m].x = 176 + 64 * m;
                     work->group2[m].y = 392;
-                    eSpriteMain(&work->group2[m]);
+                    x1_eSpriteMain(&work->group2[m]);
                 }
             } while (0);
-            endPrintExtFunc(0, END_PRINT_CMD_FONT_TEX_RELOAD, 0);
+            x1_endPrintExtFunc(0, END_PRINT_CMD_FONT_TEX_RELOAD, 0);
             work->window.x = work->x - 96;
             work->window.y = work->y;
-            endPrintExtFunc(0, END_PRINT_CMD_FONT_TEX_CHANGE, &work->texture_addr);
+            x1_endPrintExtFunc(0, END_PRINT_CMD_FONT_TEX_CHANGE, &work->texture_addr);
             work->box.box_16 = 64;
             work->box.box_20 = work->y + 7;
             work->box.box_24 = work->graphics + 1;
-            endPrintExtFunc(0, END_PRINT_CMD_SPRITE_QUAD, &work->box);
-            endPrintExtFunc(0, END_PRINT_CMD_FONT_TEX_RELOAD, 0);
+            x1_endPrintExtFunc(0, END_PRINT_CMD_SPRITE_QUAD, &work->box);
+            x1_endPrintExtFunc(0, END_PRINT_CMD_FONT_TEX_RELOAD, 0);
             work->top_message.x = work->x + 108;
             work->top_message.y = work->y + 10;
-            eMessageMain(&work->top_message);
+            x1_eMessageMain(&work->top_message);
             work->bottom_message.x = work->x + 108;
             work->bottom_message.y = work->y + 46;
-            eMessageMain(&work->bottom_message);
+            x1_eMessageMain(&work->bottom_message);
         }
         break;
     }
@@ -410,7 +410,7 @@ void taskUmnTopWin(UmnObjectTask *task, void *data) {
  * starts the window task. Later steps move the cursor, open the chosen option or
  * leave the menu.
  */
-void UmnTopMenu(void) {
+void x1_UmnTopMenu(void) {
     unsigned char *slot;
     UmnMailSaveData *save;
     int count;
@@ -422,119 +422,119 @@ void UmnTopMenu(void) {
     unsigned short navPad;
     signed char nav;
 
-    switch (UmnWork.tab_state) {
+    switch (x1_UmnWork.tab_state) {
     case UMN_STEP_INIT:
-        UmnObjectTaskCreate(taskUmnTopWin, (void *)(((int)UmnWorkEnd + 15) & -16));
+        x1_UmnObjectTaskCreate(x1_taskUmnTopWin, (void *)(((int)x1_UmnWorkEnd + 15) & -16));
         save = &umnMailSaveData;
-        slot = &UmnWork.option_ids[UMN_TOP_OPTION_COUNT - 1];
+        slot = &x1_UmnWork.option_ids[UMN_TOP_OPTION_COUNT - 1];
         for (i = UMN_TOP_OPTION_COUNT - 1; i >= 0; i--) {
             *slot-- = 0;
         }
         pad = save->plugin_unlock_flags;
         i = UMN_TOP_OPTION_COUNT;
         if (pad & UMN_TOP_UNLOCK_SIMULATION) {
-            UmnWork.option_ids[0] = UMN_MODE_SIMULATION;
+            x1_UmnWork.option_ids[0] = UMN_MODE_SIMULATION;
         }
-        UmnWork.option_ids[1] = UMN_MODE_MAIL;
+        x1_UmnWork.option_ids[1] = UMN_MODE_MAIL;
         if (pad & UMN_TOP_UNLOCK_DATA_BASE) {
-            UmnWork.option_ids[2] = UMN_MODE_DATA_BASE;
+            x1_UmnWork.option_ids[2] = UMN_MODE_DATA_BASE;
         }
-        UmnWork.option_ids[3] = i;
-        UmnWork.menu_count = i;
-        if (UmnWork.menu_selected == 0) {
+        x1_UmnWork.option_ids[3] = i;
+        x1_UmnWork.menu_count = i;
+        if (x1_UmnWork.menu_selected == 0) {
             i = 0;
-            while (i < UMN_TOP_OPTION_COUNT && UmnWork.option_ids[i] == 0) {
+            while (i < UMN_TOP_OPTION_COUNT && x1_UmnWork.option_ids[i] == 0) {
                 i++;
             }
-            UmnWork.menu_selected = i;
+            x1_UmnWork.menu_selected = i;
         }
-        UmnWork.menu_cursor = UmnWork.menu_selected;
-        UmnWork.tab_state = UMN_TOP_STEP_OPEN;
-        UmnWork.wait = UMN_TOP_WAIT_OPEN;
+        x1_UmnWork.menu_cursor = x1_UmnWork.menu_selected;
+        x1_UmnWork.tab_state = UMN_TOP_STEP_OPEN;
+        x1_UmnWork.wait = UMN_TOP_WAIT_OPEN;
         /* falls through */
     case UMN_TOP_STEP_OPEN:
-        UmnWork.tab_state = UMN_TOP_STEP_ACTIVE;
-        UmnWork.direction = 0;
-        UmnWork.moving = 0;
+        x1_UmnWork.tab_state = UMN_TOP_STEP_ACTIVE;
+        x1_UmnWork.direction = 0;
+        x1_UmnWork.moving = 0;
         /* falls through */
     case UMN_TOP_STEP_ACTIVE:
-        if (UmnWork.wait != 0) {
+        if (x1_UmnWork.wait != 0) {
             break;
         }
-        if (UmnWork.direction == 0) {
-            if (UmnWork.menu_count >= 2) {
-                navPad = PadData.half_30;
+        if (x1_UmnWork.direction == 0) {
+            if (x1_UmnWork.menu_count >= 2) {
+                navPad = x1_PadData.half_30;
                 if (navPad & PAD_UP) {
-                    UmnWork.direction = -1;
+                    x1_UmnWork.direction = -1;
                 }
                 if (navPad & PAD_DOWN) {
-                    UmnWork.direction = 1;
+                    x1_UmnWork.direction = 1;
                 }
             }
-            nav = UmnWork.direction;
+            nav = x1_UmnWork.direction;
             if (nav != 0) {
-                UmnWork.menu_cursor = UmnWork.menu_cursor + UmnWork.direction;
-                UmnWork.menu_cursor = UmnWork.menu_cursor % UmnWork.menu_count;
-                UmnWork.wait = UMN_TOP_WAIT_MOVE;
-                xglSoundEffectNormalID(SE_CURSOR, 0);
+                x1_UmnWork.menu_cursor = x1_UmnWork.menu_cursor + x1_UmnWork.direction;
+                x1_UmnWork.menu_cursor = x1_UmnWork.menu_cursor % x1_UmnWork.menu_count;
+                x1_UmnWork.wait = UMN_TOP_WAIT_MOVE;
+                x1_xglSoundEffectNormalID(SE_CURSOR, 0);
             } else {
-                pressed = PadData.half_2a;
+                pressed = x1_PadData.half_2a;
                 if (pressed & PAD_CIRCLE) {
-                    UmnWork.menu_selected = UmnWork.menu_cursor;
-                    pos = (unsigned char)UmnWork.menu_cursor;
-                    if (UmnWork.option_ids[pos] != 0) {
-                        UmnChangeTopLevel(UmnWork.option_ids[pos]);
+                    x1_UmnWork.menu_selected = x1_UmnWork.menu_cursor;
+                    pos = (unsigned char)x1_UmnWork.menu_cursor;
+                    if (x1_UmnWork.option_ids[pos] != 0) {
+                        x1_UmnChangeTopLevel(x1_UmnWork.option_ids[pos]);
                         arg = SE_DECIDE;
                     } else {
                         arg = SE_BUZZER;
                     }
-                    xglSoundEffectNormalID(arg, 0);
+                    x1_xglSoundEffectNormalID(arg, 0);
                 } else if (pressed & PAD_CROSS) {
-                    UmnWork.tab_state = UMN_STEP_LEAVE;
-                    xglSoundEffectNormalID(SE_CANCEL, 0);
+                    x1_UmnWork.tab_state = UMN_STEP_LEAVE;
+                    x1_xglSoundEffectNormalID(SE_CANCEL, 0);
                 }
             }
         }
         break;
-    case UMN_STEP_LEAVE: UmnWork.mode = UMN_MODE_NONE; break;
+    case UMN_STEP_LEAVE: x1_UmnWork.mode = UMN_MODE_NONE; break;
     }
-    if (UmnWork.wait != 0) {
-        UmnWork.wait = UmnWork.wait - 1;
+    if (x1_UmnWork.wait != 0) {
+        x1_UmnWork.wait = x1_UmnWork.wait - 1;
     }
-    xglFontDebugPrintf(0, 64, menuCursorDebugFormat, UmnWork.menu_cursor);
+    x1_xglFontDebugPrintf(0, 64, x1_menuCursorDebugFormat, x1_UmnWork.menu_cursor);
 }
 
-UmnEventTextRecord *UmnManzaiText = 0;
-unsigned int UmnManzaiFlag = 0;
-UmnManzaiWinTask UmnManzaiWin[UMN_MANZAI_WINDOW_COUNT] = {{0}, {0}};
+UmnEventTextRecord *x1_UmnManzaiText = 0;
+unsigned int x1_UmnManzaiFlag = 0;
+UmnManzaiWinTask x1_UmnManzaiWin[UMN_MANZAI_WINDOW_COUNT] = {{0}, {0}};
 
-extern const char topMenuDatabaseTitle[16];
-extern const char topMenuMailTitle[8];
-extern const char topMenuSimulatorTitle[32];
-extern const char topMenuPluginTitle[16];
-extern const char topMenuSimulatorHelp[56];
-extern const char topMenuPluginHelp[48];
-extern const char topMenuDatabaseHelp[64];
-extern const char topMenuMailHelp[48];
+extern const char x1_topMenuDatabaseTitle[16];
+extern const char x1_topMenuMailTitle[8];
+extern const char x1_topMenuSimulatorTitle[32];
+extern const char x1_topMenuPluginTitle[16];
+extern const char x1_topMenuSimulatorHelp[56];
+extern const char x1_topMenuPluginHelp[48];
+extern const char x1_topMenuDatabaseHelp[64];
+extern const char x1_topMenuMailHelp[48];
 
-static const char *moji00_0[4] = {topMenuMailTitle, topMenuDatabaseTitle, topMenuSimulatorTitle, topMenuPluginTitle};
+static const char *moji00_0[4] = {x1_topMenuMailTitle, x1_topMenuDatabaseTitle, x1_topMenuSimulatorTitle, x1_topMenuPluginTitle};
 
-static const char *moji01_1[4] = {topMenuMailHelp, topMenuDatabaseHelp, topMenuSimulatorHelp, topMenuPluginHelp};
+static const char *moji01_1[4] = {x1_topMenuMailHelp, x1_topMenuDatabaseHelp, x1_topMenuSimulatorHelp, x1_topMenuPluginHelp};
 
-const char topMenuPluginTitle[16] = "Plug-in Module";
+const char x1_topMenuPluginTitle[16] = "Plug-in Module";
 
-const char topMenuSimulatorTitle[32] = "EVS (Environmental Simulator)";
+const char x1_topMenuSimulatorTitle[32] = "EVS (Environmental Simulator)";
 
-const char topMenuDatabaseTitle[16] = "Database";
+const char x1_topMenuDatabaseTitle[16] = "Database";
 
-const char topMenuMailTitle[8] = "Mail";
+const char x1_topMenuMailTitle[8] = "Mail";
 
-const char topMenuPluginHelp[48] = "View list of Plug-ins currently\nequipped.";
+const char x1_topMenuPluginHelp[48] = "View list of Plug-ins currently\nequipped.";
 
-const char topMenuSimulatorHelp[56] = "Simulate places that you have\nbeen to previously.";
+const char x1_topMenuSimulatorHelp[56] = "Simulate places that you have\nbeen to previously.";
 
-const char topMenuDatabaseHelp[64] = "View database relating to the\ncharacters and the Gnosis.";
+const char x1_topMenuDatabaseHelp[64] = "View database relating to the\ncharacters and the Gnosis.";
 
-const char topMenuMailHelp[48] = "Read and reply to emails.\nDownload attachments.";
+const char x1_topMenuMailHelp[48] = "Read and reply to emails.\nDownload attachments.";
 
-const char menuCursorDebugFormat[16] = "%d";
+const char x1_menuCursorDebugFormat[16] = "%d";

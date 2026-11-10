@@ -36,123 +36,123 @@
     (XRG_PAINT2D_MODE_JITTER | XRG_PAINT2D_MODE_ANGLE | XRG_PAINT2D_MODE_SCALE | XRG_PAINT2D_MODE_PIC_SIZE | 5)
 
 /* Strings defined at the end of this file: marker picture names and the state error. */
-extern const char dispGameInfoUnknownLockOnStateFormat[];
-extern const char dispGameInfoPicture001Name[];
-extern const char dispGameInfoPicture002Name[];
-extern const char dispGameInfoPicture003Name[];
-extern const char dispGameInfoPolygonPictureName[];
-extern const char dispGameInfoPicture011Name[];
-extern const char dispGameInfoPicture012Name[];
-extern const char dispGameInfoPicture013Name[];
-extern const char dispGameInfoPicture014Name[];
+extern const char x1_dispGameInfoUnknownLockOnStateFormat[];
+extern const char x1_dispGameInfoPicture001Name[];
+extern const char x1_dispGameInfoPicture002Name[];
+extern const char x1_dispGameInfoPicture003Name[];
+extern const char x1_dispGameInfoPolygonPictureName[];
+extern const char x1_dispGameInfoPicture011Name[];
+extern const char x1_dispGameInfoPicture012Name[];
+extern const char x1_dispGameInfoPicture013Name[];
+extern const char x1_dispGameInfoPicture014Name[];
 /* Defined here: dispGameInfoPictureNotFoundFormat ("not exist '%s' picture"), before _paint_one_texture_alpha. */
-extern const char dispGameInfoPictureNotFoundFormat[];
+extern const char x1_dispGameInfoPictureNotFoundFormat[];
 
-const char dispGameInfoAssertInfoNotNil[16] = "pInfo != NIL";
-const char dispGameInfoSourcePath[32] = "../rg_disp_gameinfo.euc.c";
+const char x1_dispGameInfoAssertInfoNotNil[16] = "pInfo != NIL";
+const char x1_dispGameInfoSourcePath[32] = "../rg_disp_gameinfo.euc.c";
 
 /* Sets the default state of a marker info block and creates its paint object. */
-void _InitInfo(RgDispGameInfo *pInfo) {
+void x1__InitInfo(RgDispGameInfo *pInfo) {
     RgBxx *dispTex;
     XrgPaint2D *paint;
 
     if (pInfo == 0) {
-        assert_prog(dispGameInfoAssertInfoNotNil, dispGameInfoSourcePath, 73);
+        x1_assert_prog(x1_dispGameInfoAssertInfoNotNil, x1_dispGameInfoSourcePath, 73);
     }
     pInfo->hostRobot = 0;
     pInfo->subRobot = 0;
-    dispTex = RgBattleCommonDataGetDispTex(InstanceOfRgBattleCommonData());
+    dispTex = x1_RgBattleCommonDataGetDispTex(x1_InstanceOfRgBattleCommonData());
     pInfo->value1 = 1.0f;
     pInfo->alpha = 1.0f;
     pInfo->state = RG_DISP_GAME_INFO_HIDDEN;
     pInfo->studio = -2;
     pInfo->dispTex = dispTex;
-    paint = CreateXrgPaint2D_sub(dispGameInfoSourcePath, 90);
+    paint = x1_CreateXrgPaint2D_sub(x1_dispGameInfoSourcePath, 90);
     pInfo->paint = paint;
-    XrgPaint2DSetDrawPrio(paint, 4);
-    XrgPaint2DSetDrawID(pInfo->paint, pInfo->studio);
+    x1_XrgPaint2DSetDrawPrio(paint, 4);
+    x1_XrgPaint2DSetDrawID(pInfo->paint, pInfo->studio);
     pInfo->swayPhase = 0;
     pInfo->pulsePhase = 0;
 }
 
-void _DisposeInfo(RgDispGameInfo *pInfo) {
+void x1__DisposeInfo(RgDispGameInfo *pInfo) {
     if (pInfo == 0) {
-        assert_prog(dispGameInfoAssertInfoNotNil, dispGameInfoSourcePath, 100);
+        x1_assert_prog(x1_dispGameInfoAssertInfoNotNil, x1_dispGameInfoSourcePath, 100);
     }
-    DisposeXrgPaint2D_sub(pInfo->paint, dispGameInfoSourcePath, 101);
+    x1_DisposeXrgPaint2D_sub(pInfo->paint, x1_dispGameInfoSourcePath, 101);
 }
 
-void _SetHostRobot(RgDispGameInfo *pInfo, RgStatus *hostRobot) {
+void x1__SetHostRobot(RgDispGameInfo *pInfo, RgStatus *hostRobot) {
     if (pInfo == 0) {
-        assert_prog(dispGameInfoAssertInfoNotNil, dispGameInfoSourcePath, 108);
+        x1_assert_prog(x1_dispGameInfoAssertInfoNotNil, x1_dispGameInfoSourcePath, 108);
     }
     pInfo->hostRobot = hostRobot;
 }
 
-void _SetSubRobot(RgDispGameInfo *pInfo, RgStatus *subRobot) {
+void x1__SetSubRobot(RgDispGameInfo *pInfo, RgStatus *subRobot) {
     if (pInfo == 0) {
-        assert_prog(dispGameInfoAssertInfoNotNil, dispGameInfoSourcePath, 114);
+        x1_assert_prog(x1_dispGameInfoAssertInfoNotNil, x1_dispGameInfoSourcePath, 114);
     }
     pInfo->subRobot = subRobot;
 }
 
 /* Only checks pInfo; the sway and pulse phases advance in _DispInfo. */
-void _PassTimeInfo(RgDispGameInfo *pInfo, float deltaTime) {
+void x1__PassTimeInfo(RgDispGameInfo *pInfo, float deltaTime) {
     if (pInfo == 0) {
-        assert_prog(dispGameInfoAssertInfoNotNil, dispGameInfoSourcePath, 122);
+        x1_assert_prog(x1_dispGameInfoAssertInfoNotNil, x1_dispGameInfoSourcePath, 122);
     }
 }
 
-const char dispGameInfoPictureNotFoundFormat[24] = "not exist '%s' picture";
+const char x1_dispGameInfoPictureNotFoundFormat[24] = "not exist '%s' picture";
 
 /* Draws the named picture from the display texture at (x, y) with blendMode; reports an error when it is missing. */
-void _paint_one_texture_alpha(RgDispGameInfo *pInfo, const char *pictureName, int x, int y, int blendMode) {
+void x1__paint_one_texture_alpha(RgDispGameInfo *pInfo, const char *pictureName, int x, int y, int blendMode) {
     RgBxxPic *pic;
 
-    pic = RgBxxGetPic(pInfo->dispTex, pictureName);
+    pic = x1_RgBxxGetPic(pInfo->dispTex, pictureName);
     if (pic == 0) {
-        RgError(dispGameInfoPictureNotFoundFormat, dispGameInfoSourcePath, 133, pictureName);
+        x1_RgError(x1_dispGameInfoPictureNotFoundFormat, x1_dispGameInfoSourcePath, 133, pictureName);
     }
-    XrgPaint2DUseTexture(pInfo->paint, pic);
-    XrgPaint2DAlpha(pInfo->paint, blendMode);
-    XrgPaint2DDrawXYWH(pInfo->paint, XRG_PAINT2D_MODE_PIC_SIZE, x, y, 0, 0);
+    x1_XrgPaint2DUseTexture(pInfo->paint, pic);
+    x1_XrgPaint2DAlpha(pInfo->paint, blendMode);
+    x1_XrgPaint2DDrawXYWH(pInfo->paint, XRG_PAINT2D_MODE_PIC_SIZE, x, y, 0, 0);
 }
 
-void _paint_one_texture(RgDispGameInfo *pInfo, const char *pictureName, int x, int y) {
-    _paint_one_texture_alpha(pInfo, pictureName, x, y, 0);
+void x1__paint_one_texture(RgDispGameInfo *pInfo, const char *pictureName, int x, int y) {
+    x1__paint_one_texture_alpha(pInfo, pictureName, x, y, 0);
 }
 
 /* Binds the named picture as the paint texture and sets its blend mode; reports an error when it is missing. */
-void _paint_set_tex_alpha(RgDispGameInfo *pInfo, const char *pictureName, int blendMode) {
+void x1__paint_set_tex_alpha(RgDispGameInfo *pInfo, const char *pictureName, int blendMode) {
     RgBxxPic *pic;
 
-    pic = RgBxxGetPic(pInfo->dispTex, pictureName);
+    pic = x1_RgBxxGetPic(pInfo->dispTex, pictureName);
     if (pic == 0) {
-        RgError(dispGameInfoPictureNotFoundFormat, dispGameInfoSourcePath, 150, pictureName);
+        x1_RgError(x1_dispGameInfoPictureNotFoundFormat, x1_dispGameInfoSourcePath, 150, pictureName);
     }
-    XrgPaint2DUseTexture(pInfo->paint, pic);
-    XrgPaint2DAlpha(pInfo->paint, blendMode);
+    x1_XrgPaint2DUseTexture(pInfo->paint, pic);
+    x1_XrgPaint2DAlpha(pInfo->paint, blendMode);
 }
 
 /* Draws a colour rectangle at (x, y) with the given angle and scale; intensity sets its red, green and blue. */
-void _paint_xy_color(RgDispGameInfo *pInfo, int x, int y, float angle, float scale, int intensity) {
+void x1__paint_xy_color(RgDispGameInfo *pInfo, int x, int y, float angle, float scale, int intensity) {
     XrgPaint2DRGBA color = {intensity, intensity, intensity, RG_DISP_GAME_INFO_ALPHA_MAX};
     XrgPaint2DRect rectangle;
 
-    InitXrgPaint2DRect(&rectangle, RG_DISP_GAME_INFO_COLOR_RECT_MODE);
+    x1_InitXrgPaint2DRect(&rectangle, RG_DISP_GAME_INFO_COLOR_RECT_MODE);
     rectangle.x = x;
     rectangle.y = y;
     rectangle.scale = scale;
     rectangle.angle = angle;
-    XrgPaint2DColor(pInfo->paint, &color);
-    XrgPaint2DDrawRect(pInfo->paint, &rectangle);
+    x1_XrgPaint2DColor(pInfo->paint, &color);
+    x1_XrgPaint2DDrawRect(pInfo->paint, &rectangle);
 }
 
 /*
  * Draws the lock-on marker of the sub robot as seen from the host robot: advances the
  * sway and pulse phases, updates the fade state, then paints the marker and the weapon indicators.
  */
-void _DispInfo(RgDispGameInfo *pInfo) {
+void x1__DispInfo(RgDispGameInfo *pInfo) {
     RgVector hostPos;
     RgVector subPos;
     RgVector delta;
@@ -212,15 +212,15 @@ void _DispInfo(RgDispGameInfo *pInfo) {
         }
         pInfo->pulsePhase = wrapped5;
 
-        flags = RgRobotGetStatusFlags(pInfo->hostRobot);
+        flags = x1_RgRobotGetStatusFlags(pInfo->hostRobot);
         hostRobot = pInfo->hostRobot;
-        hostGeom = RgRobotGetGeom(hostRobot);
-        subGeom = RgRobotGetGeom(pInfo->subRobot);
-        __RgGeomPointGetPos(hostGeom, hostPos, dispGameInfoSourcePath, 201);
-        __RgGeomPointGetPos(subGeom, subPos, dispGameInfoSourcePath, 202);
-        confused = RgRobotIsConfused(hostRobot);
-        XrgSubVector(delta, hostPos, subPos);
-        distance = XrgLengthVector(delta);
+        hostGeom = x1_RgRobotGetGeom(hostRobot);
+        subGeom = x1_RgRobotGetGeom(pInfo->subRobot);
+        x1___RgGeomPointGetPos(hostGeom, hostPos, x1_dispGameInfoSourcePath, 201);
+        x1___RgGeomPointGetPos(subGeom, subPos, x1_dispGameInfoSourcePath, 202);
+        confused = x1_RgRobotIsConfused(hostRobot);
+        x1_XrgSubVector(delta, hostPos, subPos);
+        distance = x1_XrgLengthVector(delta);
         clamped = distance < 0.0f
                       ? 0.0f
                       : (RG_DISP_GAME_INFO_FAR_DISTANCE < distance ? RG_DISP_GAME_INFO_FAR_DISTANCE : distance);
@@ -233,11 +233,11 @@ void _DispInfo(RgDispGameInfo *pInfo) {
 
         /* While the host is confused, the marker jitters around the host and fades in. */
         if (confused != 0) {
-            anchor[0] = hostPos[0] + XrgRand(-50.0f, 50.0f);
-            anchor[1] = hostPos[1] + XrgRand(-10.0f, 10.0f);
-            anchor[2] = hostPos[2] + XrgRand(-50.0f, 50.0f);
+            anchor[0] = hostPos[0] + x1_XrgRand(-50.0f, 50.0f);
+            anchor[1] = hostPos[1] + x1_XrgRand(-10.0f, 10.0f);
+            anchor[2] = hostPos[2] + x1_XrgRand(-50.0f, 50.0f);
             anchor[3] = alpha;
-            XrgPaint2DOffset3DForce(paint, anchor, RG_DISP_GAME_INFO_CLAMP_RADIUS);
+            x1_XrgPaint2DOffset3DForce(paint, anchor, RG_DISP_GAME_INFO_CLAMP_RADIUS);
             pInfo->alpha = alpha;
             pInfo->state = RG_DISP_GAME_INFO_FADE_IN;
         } else {
@@ -255,7 +255,7 @@ void _DispInfo(RgDispGameInfo *pInfo) {
                 if (flags & 1) {
                     pInfo->state = RG_DISP_GAME_INFO_FADE_IN;
                 }
-                XrgPaint2DOffset2D(paint, offsetBlock->cx, offsetBlock->cy);
+                x1_XrgPaint2DOffset2D(paint, offsetBlock->cx, offsetBlock->cy);
                 pInfo->alpha = 0.0f;
                 break;
             case RG_DISP_GAME_INFO_FADE_IN:
@@ -269,19 +269,19 @@ void _DispInfo(RgDispGameInfo *pInfo) {
                 if ((flags & 1) == 0) {
                     pInfo->state = RG_DISP_GAME_INFO_FADE_OUT;
                 }
-                XrgPaint2DOffset3DForce(paint, subPos, RG_DISP_GAME_INFO_CLAMP_RADIUS);
+                x1_XrgPaint2DOffset3DForce(paint, subPos, RG_DISP_GAME_INFO_CLAMP_RADIUS);
                 break;
-            default: RgError(dispGameInfoUnknownLockOnStateFormat, dispGameInfoSourcePath, 263, pInfo->state); break;
+            default: x1_RgError(x1_dispGameInfoUnknownLockOnStateFormat, x1_dispGameInfoSourcePath, 263, pInfo->state); break;
             }
         }
-        XrgPaint2DOffsetResult(pInfo->paint, offsetBlock);
+        x1_XrgPaint2DOffsetResult(pInfo->paint, offsetBlock);
         alpha = pInfo->alpha;
-        _paint_set_tex_alpha(pInfo, dispGameInfoPicture001Name, XRG_PAINT2D_BLEND_ADD);
-        _paint_xy_color(pInfo, 0, 0, spread, alpha, RG_DISP_GAME_INFO_BRIGHT);
-        _paint_set_tex_alpha(pInfo, dispGameInfoPicture002Name, XRG_PAINT2D_BLEND_ADD);
-        _paint_xy_color(pInfo, 0, 0, 0.0f, alpha, RG_DISP_GAME_INFO_BRIGHT);
-        _paint_set_tex_alpha(pInfo, dispGameInfoPicture003Name, XRG_PAINT2D_BLEND_ADD);
-        _paint_xy_color(pInfo, 0, 0, 0.0f, alpha * glow, RG_DISP_GAME_INFO_BRIGHT);
+        x1__paint_set_tex_alpha(pInfo, x1_dispGameInfoPicture001Name, XRG_PAINT2D_BLEND_ADD);
+        x1__paint_xy_color(pInfo, 0, 0, spread, alpha, RG_DISP_GAME_INFO_BRIGHT);
+        x1__paint_set_tex_alpha(pInfo, x1_dispGameInfoPicture002Name, XRG_PAINT2D_BLEND_ADD);
+        x1__paint_xy_color(pInfo, 0, 0, 0.0f, alpha, RG_DISP_GAME_INFO_BRIGHT);
+        x1__paint_set_tex_alpha(pInfo, x1_dispGameInfoPicture003Name, XRG_PAINT2D_BLEND_ADD);
+        x1__paint_xy_color(pInfo, 0, 0, 0.0f, alpha * glow, RG_DISP_GAME_INFO_BRIGHT);
 
         /* Put the marker on the offset arm, pulsing its length; without an offset it sways at the centre. */
         if (pInfo->state == RG_DISP_GAME_INFO_TRACKING) {
@@ -310,115 +310,115 @@ void _DispInfo(RgDispGameInfo *pInfo) {
                     x = 0;
                     angle = pInfo->swayPhase;
                 }
-                _paint_set_tex_alpha(pInfo, dispGameInfoPolygonPictureName, XRG_PAINT2D_BLEND_ADD);
-                _paint_xy_color(pInfo, x, y, angle, 1.0f, RG_DISP_GAME_INFO_BRIGHT);
+                x1__paint_set_tex_alpha(pInfo, x1_dispGameInfoPolygonPictureName, XRG_PAINT2D_BLEND_ADD);
+                x1__paint_xy_color(pInfo, x, y, angle, 1.0f, RG_DISP_GAME_INFO_BRIGHT);
             }
         }
 
         /* Show the indicators of the first three weapons once the marker is visible enough. */
         if (0.3f < pInfo->alpha) {
             sway = (int)(sinf(4.0f * pInfo->swayPhase) * 8.0f);
-            weapon = RgRobotGetWeapon(hostRobot, 0);
-            if (weapon != 0 && RgWeaponIsTargetting(weapon) != 0 && 0.0f < RgWeaponGetShotNum(weapon)) {
+            weapon = x1_RgRobotGetWeapon(hostRobot, 0);
+            if (weapon != 0 && x1_RgWeaponIsTargetting(weapon) != 0 && 0.0f < x1_RgWeaponGetShotNum(weapon)) {
                 intensity = RG_DISP_GAME_INFO_BRIGHT;
-                if (RgWeaponIsNotBusy(weapon) == 0) {
+                if (x1_RgWeaponIsNotBusy(weapon) == 0) {
                     intensity = RG_DISP_GAME_INFO_DIM;
                 }
-                _paint_set_tex_alpha(pInfo, dispGameInfoPicture011Name, XRG_PAINT2D_BLEND_ADD);
-                _paint_xy_color(pInfo, sway - 0x30, 0, 0.0f, 1.0f, intensity);
+                x1__paint_set_tex_alpha(pInfo, x1_dispGameInfoPicture011Name, XRG_PAINT2D_BLEND_ADD);
+                x1__paint_xy_color(pInfo, sway - 0x30, 0, 0.0f, 1.0f, intensity);
             }
-            weapon = RgRobotGetWeapon(hostRobot, 1);
-            if (weapon != 0 && RgWeaponIsTargetting(weapon) != 0 && 0.0f < RgWeaponGetShotNum(weapon)) {
+            weapon = x1_RgRobotGetWeapon(hostRobot, 1);
+            if (weapon != 0 && x1_RgWeaponIsTargetting(weapon) != 0 && 0.0f < x1_RgWeaponGetShotNum(weapon)) {
                 intensity = RG_DISP_GAME_INFO_BRIGHT;
-                if (RgWeaponIsNotBusy(weapon) == 0) {
+                if (x1_RgWeaponIsNotBusy(weapon) == 0) {
                     intensity = RG_DISP_GAME_INFO_DIM;
                 }
-                _paint_set_tex_alpha(pInfo, dispGameInfoPicture012Name, XRG_PAINT2D_BLEND_ADD);
-                _paint_xy_color(pInfo, 0x30 - sway, 0, 0.0f, 1.0f, intensity);
+                x1__paint_set_tex_alpha(pInfo, x1_dispGameInfoPicture012Name, XRG_PAINT2D_BLEND_ADD);
+                x1__paint_xy_color(pInfo, 0x30 - sway, 0, 0.0f, 1.0f, intensity);
             }
-            weapon = RgRobotGetWeapon(hostRobot, 2);
-            if (weapon != 0 && RgWeaponIsTargetting(weapon) != 0 && 0.0f < RgWeaponGetShotNum(weapon)) {
+            weapon = x1_RgRobotGetWeapon(hostRobot, 2);
+            if (weapon != 0 && x1_RgWeaponIsTargetting(weapon) != 0 && 0.0f < x1_RgWeaponGetShotNum(weapon)) {
                 sway -= 0x30;
                 intensity = RG_DISP_GAME_INFO_BRIGHT;
-                if (RgWeaponIsNotBusy(weapon) == 0) {
+                if (x1_RgWeaponIsNotBusy(weapon) == 0) {
                     intensity = RG_DISP_GAME_INFO_DIM;
                 }
-                _paint_set_tex_alpha(pInfo, dispGameInfoPicture013Name, XRG_PAINT2D_BLEND_ADD);
-                _paint_xy_color(pInfo, 0, sway, 0.0f, 1.0f, intensity);
-                _paint_set_tex_alpha(pInfo, dispGameInfoPicture014Name, XRG_PAINT2D_BLEND_ADD);
-                _paint_xy_color(pInfo, 0, -sway, 0.0f, 1.0f, intensity);
+                x1__paint_set_tex_alpha(pInfo, x1_dispGameInfoPicture013Name, XRG_PAINT2D_BLEND_ADD);
+                x1__paint_xy_color(pInfo, 0, sway, 0.0f, 1.0f, intensity);
+                x1__paint_set_tex_alpha(pInfo, x1_dispGameInfoPicture014Name, XRG_PAINT2D_BLEND_ADD);
+                x1__paint_xy_color(pInfo, 0, -sway, 0.0f, 1.0f, intensity);
             }
         }
     }
-    XrgPaint2DFlush(pInfo->paint);
+    x1_XrgPaint2DFlush(pInfo->paint);
 }
 
-RgDispGameInfo *CreateRgDispGameInfo(RgBxx *dispTex) {
+RgDispGameInfo *x1_CreateRgDispGameInfo(RgBxx *dispTex) {
     RgDispGameInfo *pInfo;
 
-    pInfo = RgHeapAlloc(InstanceOfRgHeap(), RG_DISP_GAME_INFO_SIZE, dispGameInfoSourcePath, 360);
-    _InitInfo(pInfo);
+    pInfo = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), RG_DISP_GAME_INFO_SIZE, x1_dispGameInfoSourcePath, 360);
+    x1__InitInfo(pInfo);
     return pInfo;
 }
 
-void DisposeRgDispGameInfo(RgDispGameInfo *pInfo) {
+void x1_DisposeRgDispGameInfo(RgDispGameInfo *pInfo) {
     if (pInfo == 0) {
-        assert_prog(dispGameInfoAssertInfoNotNil, dispGameInfoSourcePath, 367);
+        x1_assert_prog(x1_dispGameInfoAssertInfoNotNil, x1_dispGameInfoSourcePath, 367);
     }
-    _DisposeInfo(pInfo);
-    RgHeapFree(InstanceOfRgHeap(), pInfo, dispGameInfoSourcePath, 369);
+    x1__DisposeInfo(pInfo);
+    x1_RgHeapFree(x1_InstanceOfRgHeap(), pInfo, x1_dispGameInfoSourcePath, 369);
 }
 
-void RgDispGameInfoSetHostRobot(RgDispGameInfo *pInfo, RgStatus *hostRobot) {
+void x1_RgDispGameInfoSetHostRobot(RgDispGameInfo *pInfo, RgStatus *hostRobot) {
     if (pInfo == 0) {
-        assert_prog(dispGameInfoAssertInfoNotNil, dispGameInfoSourcePath, 378);
+        x1_assert_prog(x1_dispGameInfoAssertInfoNotNil, x1_dispGameInfoSourcePath, 378);
     }
-    _SetHostRobot(pInfo, hostRobot);
+    x1__SetHostRobot(pInfo, hostRobot);
 }
 
-void RgDispGameInfoSetSubRobot(RgDispGameInfo *pInfo, RgStatus *subRobot) {
+void x1_RgDispGameInfoSetSubRobot(RgDispGameInfo *pInfo, RgStatus *subRobot) {
     if (pInfo == 0) {
-        assert_prog(dispGameInfoAssertInfoNotNil, dispGameInfoSourcePath, 385);
+        x1_assert_prog(x1_dispGameInfoAssertInfoNotNil, x1_dispGameInfoSourcePath, 385);
     }
-    _SetSubRobot(pInfo, subRobot);
+    x1__SetSubRobot(pInfo, subRobot);
 }
 
-void RgDispGameInfoSetStudio(RgDispGameInfo *pInfo, int studio) {
+void x1_RgDispGameInfoSetStudio(RgDispGameInfo *pInfo, int studio) {
     if (pInfo == 0) {
-        assert_prog(dispGameInfoAssertInfoNotNil, dispGameInfoSourcePath, 394);
+        x1_assert_prog(x1_dispGameInfoAssertInfoNotNil, x1_dispGameInfoSourcePath, 394);
     }
     pInfo->studio = studio;
-    XrgPaint2DSetDrawID(pInfo->paint, studio);
+    x1_XrgPaint2DSetDrawID(pInfo->paint, studio);
 }
 
-void RgDispGameInfoPassTime(RgDispGameInfo *pInfo, float deltaTime) {
+void x1_RgDispGameInfoPassTime(RgDispGameInfo *pInfo, float deltaTime) {
     if (pInfo == 0) {
-        assert_prog(dispGameInfoAssertInfoNotNil, dispGameInfoSourcePath, 405);
+        x1_assert_prog(x1_dispGameInfoAssertInfoNotNil, x1_dispGameInfoSourcePath, 405);
     }
-    _PassTimeInfo(pInfo, deltaTime);
+    x1__PassTimeInfo(pInfo, deltaTime);
 }
 
-void RgDispGameInfoDisplay(RgDispGameInfo *pInfo) {
+void x1_RgDispGameInfoDisplay(RgDispGameInfo *pInfo) {
     if (pInfo == 0) {
-        assert_prog(dispGameInfoAssertInfoNotNil, dispGameInfoSourcePath, 411);
+        x1_assert_prog(x1_dispGameInfoAssertInfoNotNil, x1_dispGameInfoSourcePath, 411);
     }
-    _DispInfo(pInfo);
+    x1__DispInfo(pInfo);
 }
 
-const char dispGameInfoUnknownLockOnStateFormat[24] = "unknown lock-on-stat %d";
+const char x1_dispGameInfoUnknownLockOnStateFormat[24] = "unknown lock-on-stat %d";
 
-const char dispGameInfoPicture001Name[8] = "001.bmp";
+const char x1_dispGameInfoPicture001Name[8] = "001.bmp";
 
-const char dispGameInfoPicture002Name[8] = "002.bmp";
+const char x1_dispGameInfoPicture002Name[8] = "002.bmp";
 
-const char dispGameInfoPicture003Name[8] = "003.bmp";
+const char x1_dispGameInfoPicture003Name[8] = "003.bmp";
 
-const char dispGameInfoPolygonPictureName[16] = "polygon.bmp";
+const char x1_dispGameInfoPolygonPictureName[16] = "polygon.bmp";
 
-const char dispGameInfoPicture011Name[8] = "011.bmp";
+const char x1_dispGameInfoPicture011Name[8] = "011.bmp";
 
-const char dispGameInfoPicture012Name[8] = "012.bmp";
+const char x1_dispGameInfoPicture012Name[8] = "012.bmp";
 
-const char dispGameInfoPicture013Name[8] = "013.bmp";
+const char x1_dispGameInfoPicture013Name[8] = "013.bmp";
 
-const char dispGameInfoPicture014Name[8] = "014.bmp";
+const char x1_dispGameInfoPicture014Name[8] = "014.bmp";

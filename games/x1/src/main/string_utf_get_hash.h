@@ -23,13 +23,13 @@ struct ConstString {
     char data[1];
 };
 
-extern ConstString **constStringTable;
+extern ConstString **x1_constStringTable;
 
-extern void *xmalloc(int size, int type);
+extern void *x1_xmalloc(int size, int type);
 extern unsigned int strlen(const char *string);
 extern int memcmp(const void *left, const void *right, unsigned int count);
 extern void *memcpy(void *destination, const void *source, unsigned int count);
-int StringUtf_getHash(const char *bytes, int length);
-void *StringUtf_create(int length);
-ConstString *findConstString(const char *bytes, int length);
+int x1_StringUtf_getHash(const char *bytes, int length);
+void *x1_StringUtf_create(int length);
+ConstString *x1_findConstString(const char *bytes, int length);
 #endif /* SRC_MAIN_STRING_UTF_GET_HASH_H */

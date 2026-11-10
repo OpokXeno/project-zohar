@@ -144,24 +144,24 @@ struct RgDraw {
 };
 
 /* Functions and data used by other translation units. */
-RgDraw *InstanceOfRgDraw(void);
-void RgDrawReq(RgDraw *pDraw, void *pObject, void (*drawFunc)(void *pObject, RgDrawStudio *pStudio),
+RgDraw *x1_InstanceOfRgDraw(void);
+void x1_RgDrawReq(RgDraw *pDraw, void *pObject, void (*drawFunc)(void *pObject, RgDrawStudio *pStudio),
                void (*clearFunc)(void *pObject), int priority, int drawID);
-RgDrawStudio *RgDrawGetStudio(RgDraw *pDraw, int screenIndex);
-void RgDrawCreateDrawStudioFullScreen(RgDraw *pDraw);
-void RgDrawCreateDrawStudioDouble(RgDraw *pDraw);
-void RgDrawGetGlobalFog(RgDraw *pDraw, RgFog *pFog);
-void RgDrawSetGlobalFog(RgDraw *pDraw, RgFog *pFog);
-void RgDrawViewInit(RgDrawView *pView);
-void RgDrawViewSetPosition(RgDrawView *pView, const RgVector position);
-void RgDrawViewSetRotateX(RgDrawView *pView, float angle);
-void RgDrawViewSetRotateY(RgDrawView *pView, float angle);
-void RgDrawViewSetRotateZ(RgDrawView *pView, float angle);
-void RgDrawViewGetScreenRect(RgDrawView *pView, RgRect *pRect);
-RgDrawView *RgDrawStudioGetView(RgDrawStudio *pStudio);
-int RgDrawViewIsPointInView(RgDrawView *pView, const RgVector position, float margin);
-void RgDrawJob(RgDraw *pDraw);
-void RgDrawFadeIn(RgDraw *pDraw);
-void RgDrawFadeOut(RgDraw *pDraw);
+RgDrawStudio *x1_RgDrawGetStudio(RgDraw *pDraw, int screenIndex);
+void x1_RgDrawCreateDrawStudioFullScreen(RgDraw *pDraw);
+void x1_RgDrawCreateDrawStudioDouble(RgDraw *pDraw);
+void x1_RgDrawGetGlobalFog(RgDraw *pDraw, RgFog *pFog);
+void x1_RgDrawSetGlobalFog(RgDraw *pDraw, RgFog *pFog);
+void x1_RgDrawViewInit(RgDrawView *pView);
+void x1_RgDrawViewSetPosition(RgDrawView *pView, const RgVector position);
+void x1_RgDrawViewSetRotateX(RgDrawView *pView, float angle);
+void x1_RgDrawViewSetRotateY(RgDrawView *pView, float angle);
+void x1_RgDrawViewSetRotateZ(RgDrawView *pView, float angle);
+void x1_RgDrawViewGetScreenRect(RgDrawView *pView, RgRect *pRect);
+RgDrawView *x1_RgDrawStudioGetView(RgDrawStudio *pStudio);
+int x1_RgDrawViewIsPointInView(RgDrawView *pView, const RgVector position, float margin);
+void x1_RgDrawJob(RgDraw *pDraw);
+void x1_RgDrawFadeIn(RgDraw *pDraw);
+void x1_RgDrawFadeOut(RgDraw *pDraw);
 
 #endif /* INCLUDE_OV12_RG_DRAW_H */

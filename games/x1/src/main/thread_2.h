@@ -55,12 +55,12 @@ typedef struct Thread2SetTargetArguments {
  * signature for the same allocator (kind, frame words, stack words all
  * plain ints), returning the JThread it allocates.
  */
-extern JThread *JNI_createThread(int kind, int stack_words, int frame_words);
+extern JThread *x1_JNI_createThread(int kind, int stack_words, int frame_words);
 
 /* Already recovered in src/main/jni.c; restated here verbatim. */
-extern void JNI_initThread(SceneVm *vm);
+extern void x1_JNI_initThread(SceneVm *vm);
 
 /* Canonical spelling of include/main/get_method_signature_class.h. */
-extern JavaMethod *findMethod(JavaClass *class_obj, SceneString *name, SceneString *type);
+extern JavaMethod *x1_findMethod(JavaClass *class_obj, SceneString *name, SceneString *type);
 
 #endif /* SRC_MAIN_THREAD_2_H */

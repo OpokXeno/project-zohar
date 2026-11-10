@@ -90,6 +90,6 @@ typedef struct Play {
 } Play;
 
 /* Functions and data used by other translation units. */
-void PLAY_ctrl(void);
+void x1_PLAY_ctrl(void);
 
 #endif /* INCLUDE_MAIN_PLAY_H */

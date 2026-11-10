@@ -25,35 +25,35 @@
 #define RG_FIRE_SHOT_SIZE 0xE0
 #define RG_BEAM_SHOT_SIZE 0xD0
 
-const char shotAssertShotNotNil[16] = "pShot != NIL";
+const char x1_shotAssertShotNotNil[16] = "pShot != NIL";
 
-const char shotSourcePath[24] = "../rg_shot.euc.c";
+const char x1_shotSourcePath[24] = "../rg_shot.euc.c";
 
-const char shotAssertGeomNotNil[16] = "pGeom != NIL";
+const char x1_shotAssertGeomNotNil[16] = "pGeom != NIL";
 
-const char shotAssertExtInfoNotNil[16] = "pExtInfo != NIL";
+const char x1_shotAssertExtInfoNotNil[16] = "pExtInfo != NIL";
 
-const char shotAssertEssenceNotNil[16] = "pEssence != NIL";
+const char x1_shotAssertEssenceNotNil[16] = "pEssence != NIL";
 
-const char shotAssertInfoNotNil[16] = "pInfo != NIL";
+const char x1_shotAssertInfoNotNil[16] = "pInfo != NIL";
 
-const char shotAssertBomNotNil[16] = "pBom != NIL";
+const char x1_shotAssertBomNotNil[16] = "pBom != NIL";
 
-const char shotGrenadeBomModelName[8] = "tama";
+const char x1_shotGrenadeBomModelName[8] = "tama";
 
-const char shotGrenadeHitEffectName[16] = "eff11.ptcl";
+const char x1_shotGrenadeHitEffectName[16] = "eff11.ptcl";
 
-const char shotAssertEssNotNil[16] = "pEss != NIL";
+const char x1_shotAssertEssNotNil[16] = "pEss != NIL";
 
-const char shotAssertFireNotNil[16] = "pFire != NIL";
+const char x1_shotAssertFireNotNil[16] = "pFire != NIL";
 
-const char shotAssertBeamNotNil[16] = "pBeam != NIL";
+const char x1_shotAssertBeamNotNil[16] = "pBeam != NIL";
 
-const char shotAssertRobNotNil[16] = "pRob != NIL";
+const char x1_shotAssertRobNotNil[16] = "pRob != NIL";
 
-const char shotAssertBgObjNotNil[16] = "pBgObj != NIL";
+const char x1_shotAssertBgObjNotNil[16] = "pBgObj != NIL";
 
-extern const char shotUnknownFireStatusFormat[24];
+extern const char x1_shotUnknownFireStatusFormat[24];
 
 static RgGeomBall *_CommonGetGeom(RgShot *shot);
 static void _ShotCommonPassTime(RgShot *shot, float deltaTime);
@@ -78,11 +78,11 @@ static RgGeomBall *_CommonGetGeom(RgShot *shot) {
     RgGeomBall *geom;
 
     if (shot == 0) {
-        assert_prog(shotAssertShotNotNil, shotSourcePath, 0x58);
+        x1_assert_prog(x1_shotAssertShotNotNil, x1_shotSourcePath, 0x58);
     }
     geom = shot->geomTray;
     if (geom == 0) {
-        assert_prog(shotAssertGeomNotNil, shotSourcePath, 0x5A);
+        x1_assert_prog(x1_shotAssertGeomNotNil, x1_shotSourcePath, 0x5A);
     }
     return geom;
 }
@@ -94,8 +94,8 @@ static RgGeomBall *_CommonGetGeom(RgShot *shot) {
 static int _GetShotPos2(RgShotRequest *request, RgVector position, RgVector aimPoint) {
     void *posOwner;
 
-    XrgClearVector(position);
-    XrgClearVector(aimPoint);
+    x1_XrgClearVector(position);
+    x1_XrgClearVector(aimPoint);
     posOwner = request->posOwner;
     if (posOwner == 0) {
         return 0;
@@ -114,21 +114,21 @@ static int _GetShotPosDir(RgShotRequest *request, RgVector position, RgVector di
     RgVector shotPosition;
     RgVector aimPoint;
 
-    XrgClearVector(position);
-    XrgClearVector(direction);
+    x1_XrgClearVector(position);
+    x1_XrgClearVector(direction);
     if (_GetShotPos2(request, shotPosition, aimPoint) == 0) {
         return 0;
     }
-    XrgCopyVector(position, shotPosition);
-    XrgSubVector(direction, aimPoint, shotPosition);
-    XrgNormalizeVector(direction, direction);
+    x1_XrgCopyVector(position, shotPosition);
+    x1_XrgSubVector(direction, aimPoint, shotPosition);
+    x1_XrgNormalizeVector(direction, direction);
     return 1;
 }
 
 static void _ShotCommonControl(RgChar *pChar) {}
 
 static void _ShotCommonPassTimeGeom(RgShot *shot, float deltaTime) {
-    RgGeomPassTime(&_CommonGetGeom(shot)->point.geom, deltaTime);
+    x1_RgGeomPassTime(&_CommonGetGeom(shot)->point.geom, deltaTime);
 }
 
 /*
@@ -148,13 +148,13 @@ static void _ShotCommonPassTimeLife(RgShot *shot, float deltaTime) {
         if (shot->expire != 0) {
             shot->expire(shot);
         } else {
-            RgCharFree(&shot->base);
+            x1_RgCharFree(&shot->base);
             return;
         }
     } else {
         return;
     }
-    XrgSoundRingVol(shot->soundDriver, shot->noLifeSoundId, shot->noLifeSoundVolume);
+    x1_XrgSoundRingVol(shot->soundDriver, shot->noLifeSoundId, shot->noLifeSoundVolume);
 }
 
 /*
@@ -165,10 +165,10 @@ static void _ShotCommonPassTimeEffect(RgShot *shot, float deltaTime) {
     RgVector position;
     RgVector oldPosition;
 
-    __RgGeomPointGetPos(&_CommonGetGeom(shot)->point, position, shotSourcePath, 161);
-    __RgGeomPointGetOldPos(&_CommonGetGeom(shot)->point, oldPosition, shotSourcePath, 162);
-    RgShotEffectSetPos(shot->effect, oldPosition, position);
-    RgShotEffectPassTime(shot->effect, deltaTime);
+    x1___RgGeomPointGetPos(&_CommonGetGeom(shot)->point, position, x1_shotSourcePath, 161);
+    x1___RgGeomPointGetOldPos(&_CommonGetGeom(shot)->point, oldPosition, x1_shotSourcePath, 162);
+    x1_RgShotEffectSetPos(shot->effect, oldPosition, position);
+    x1_RgShotEffectPassTime(shot->effect, deltaTime);
 }
 
 static void _ShotCommonPassTime(RgShot *shot, float deltaTime) {
@@ -178,32 +178,32 @@ static void _ShotCommonPassTime(RgShot *shot, float deltaTime) {
 }
 
 static void _ShotCommonDisp(RgShot *shot) {
-    RgShotEffectDisp(shot->effect);
+    x1_RgShotEffectDisp(shot->effect);
 }
 
 /* Frees the shot's geometry and effect and stops its hide sound. */
 static void _ShotCommonDestruct(RgShot *shot) {
     if (shot->geomTray != 0) {
-        RgGeomFree(&shot->geomTray->point.geom);
+        x1_RgGeomFree(&shot->geomTray->point.geom);
         shot->geomTray = 0;
     }
     if (shot->effect != 0) {
-        DisposeRgShotEffect(shot->effect);
+        x1_DisposeRgShotEffect(shot->effect);
         shot->effect = 0;
     }
-    XrgSoundRingStop(shot->soundDriver, shot->hideSoundId);
+    x1_XrgSoundRingStop(shot->soundDriver, shot->hideSoundId);
 }
 
 static void _ShotCommonHit(RgShot *shot, RgVector position) {
-    RgGeomResetStatus(&shot->geomTray->point.geom, RG_GEOM_STATUS_ACTIVE);
-    RgCharFree(&shot->base);
+    x1_RgGeomResetStatus(&shot->geomTray->point.geom, RG_GEOM_STATUS_ACTIVE);
+    x1_RgCharFree(&shot->base);
 }
 
 static int _ShotCommonIsReleased(RgShot *shot) {
     return 1;
 }
 
-const char shotAssertShotGroupNotNil[24] = "pShotGroup != NIL";
+const char x1_shotAssertShotGroupNotNil[24] = "pShotGroup != NIL";
 
 /*
  * Sets the common method pointers and default values of a shot and creates its
@@ -211,12 +211,12 @@ const char shotAssertShotGroupNotNil[24] = "pShotGroup != NIL";
  */
 static void _InitShotCommonSub(RgShot *shot, struct RgGeomGroup *shotGroup) {
     if (shotGroup == 0) {
-        assert_prog(shotAssertShotGroupNotNil, shotSourcePath, 242);
+        x1_assert_prog(x1_shotAssertShotGroupNotNil, x1_shotSourcePath, 242);
     }
-    RgCharControlMethod(&shot->base, _ShotCommonControl);
-    RgCharDispMethod(&shot->base, (RgCharDispFunc)_ShotCommonDisp);
-    RgCharDestructMethod(&shot->base, (RgCharDestructFunc)_ShotCommonDestruct);
-    RgCharPassTimeMethod(&shot->base, (RgCharPassTimeFunc)_ShotCommonPassTime);
+    x1_RgCharControlMethod(&shot->base, _ShotCommonControl);
+    x1_RgCharDispMethod(&shot->base, (RgCharDispFunc)_ShotCommonDisp);
+    x1_RgCharDestructMethod(&shot->base, (RgCharDestructFunc)_ShotCommonDestruct);
+    x1_RgCharPassTimeMethod(&shot->base, (RgCharPassTimeFunc)_ShotCommonPassTime);
     shot->notifyHit = _ShotCommonHit;
     shot->hitRobot = _ShotCommonHitRobot;
     shot->hitBg = _ShotCommonHitBg;
@@ -226,14 +226,14 @@ static void _InitShotCommonSub(RgShot *shot, struct RgGeomGroup *shotGroup) {
     shot->life = 0.0f;
     shot->damage = 0.0f;
     shot->hitRobotCount = 0;
-    shot->effect = CreateRgShotEffect();
+    shot->effect = x1_CreateRgShotEffect();
     if (shotGroup != 0) {
-        shot->geomTray = RgGeomGroupCreateBall(shotGroup, shot);
+        shot->geomTray = x1_RgGeomGroupCreateBall(shotGroup, shot);
     } else {
-        shot->geomTray = CreateRgGeomBall(0.5f, 1.0f);
+        shot->geomTray = x1_CreateRgGeomBall(0.5f, 1.0f);
     }
-    RgGeomBallSetRadius(shot->geomTray, 0.5f);
-    RgGeomResetStatus(&shot->geomTray->point.geom, RG_GEOM_STATUS_PUSH_OUT);
+    x1_RgGeomBallSetRadius(shot->geomTray, 0.5f);
+    x1_RgGeomResetStatus(&shot->geomTray->point.geom, RG_GEOM_STATUS_PUSH_OUT);
     shot->soundDriver = 0;
     shot->hideSoundId = 0;
     shot->noLifeSoundVolume = RG_SHOT_SOUND_VOLUME_DEFAULT;
@@ -255,27 +255,27 @@ static void _InitShotCommon(RgShot *shot, RgShotEssence *essence, RgShotRequest 
     RgVector direction;
 
     if (shot == 0) {
-        assert_prog(shotAssertShotNotNil, shotSourcePath, 290);
+        x1_assert_prog(x1_shotAssertShotNotNil, x1_shotSourcePath, 290);
     }
     if (extInfo == 0) {
-        assert_prog(shotAssertExtInfoNotNil, shotSourcePath, 291);
+        x1_assert_prog(x1_shotAssertExtInfoNotNil, x1_shotSourcePath, 291);
     }
     _InitShotCommonSub(shot, extInfo->shotGroup);
     shot->essence = essence;
     shot->life = essence->life;
     shot->damage = essence->damage;
-    RgShotEffectSetModel(shot->effect, essence->modelVariant);
-    RgShotEffectSetParticle(shot->effect, essence->particleFile);
-    RgShotEffectSetTexLine(shot->effect, essence->texLineFile);
-    RgShotEffectSetTexLineModelSize(shot->effect, essence->texLineWidth, essence->texLineHeight);
-    RgShotEffectSetTexLineModelColor(shot->effect, &essence->texLineColor);
+    x1_RgShotEffectSetModel(shot->effect, essence->modelVariant);
+    x1_RgShotEffectSetParticle(shot->effect, essence->particleFile);
+    x1_RgShotEffectSetTexLine(shot->effect, essence->texLineFile);
+    x1_RgShotEffectSetTexLineModelSize(shot->effect, essence->texLineWidth, essence->texLineHeight);
+    x1_RgShotEffectSetTexLineModelColor(shot->effect, &essence->texLineColor);
     if (_GetShotPosDir(extInfo, position, direction) != 0) {
-        XrgScaleVector(direction, direction, speed);
-        RgGeomPointSetPos(&shot->geomTray->point, position);
-        RgGeomPointSetVel(&shot->geomTray->point, direction);
+        x1_XrgScaleVector(direction, direction, speed);
+        x1_RgGeomPointSetPos(&shot->geomTray->point, position);
+        x1_RgGeomPointSetVel(&shot->geomTray->point, direction);
         return;
     }
-    XrgClearVector(position);
+    x1_XrgClearVector(position);
 }
 
 /* Resets the common fields of a shot essence to their defaults. */
@@ -299,18 +299,18 @@ static void _InitRgShotEssence(RgShotEssence *essence) {
 static RgShot *_CreateRgNormalShot(RgShotEssence *essence, RgShotRequest *info) {
     RgShot *shot;
 
-    shot = (RgShot *)RgCharAlloc(RG_NORMAL_SHOT_SIZE, RG_SHOT_CHAR_TYPE);
+    shot = (RgShot *)x1_RgCharAlloc(RG_NORMAL_SHOT_SIZE, RG_SHOT_CHAR_TYPE);
     if (shot == 0) {
-        assert_prog(shotAssertShotNotNil, shotSourcePath, 348);
+        x1_assert_prog(x1_shotAssertShotNotNil, x1_shotSourcePath, 348);
     }
     _InitShotCommon(shot, essence, info, ((RgNormalShotEssence *)essence)->speed);
     return shot;
 }
 
 /* Sets up a normal shot essence with its create function and default speed. */
-void InitRgNormalShotEssence(RgNormalShotEssence *essence) {
+void x1_InitRgNormalShotEssence(RgNormalShotEssence *essence) {
     if (essence == 0) {
-        assert_prog(shotAssertEssenceNotNil, shotSourcePath, 0x164);
+        x1_assert_prog(x1_shotAssertEssenceNotNil, x1_shotSourcePath, 0x164);
     }
     _InitRgShotEssence(&essence->common);
     essence->common.createFunc = _CreateRgNormalShot;
@@ -330,26 +330,26 @@ static void _HomingPassTime(RgHomingShot *shot, float deltaTime) {
     float delay;
 
     if (shot == 0) {
-        assert_prog(shotAssertShotNotNil, shotSourcePath, 0x189);
+        x1_assert_prog(x1_shotAssertShotNotNil, x1_shotSourcePath, 0x189);
     }
     _ShotCommonPassTime(&shot->common, deltaTime);
     delay = shot->delay - deltaTime;
     shot->delay = delay;
     if (delay < 0.0f) {
-        __RgGeomPointGetPos(&_CommonGetGeom(&shot->common)->point, ownPosition, shotSourcePath, 0x19B);
-        RgGeomPointGetVel(&_CommonGetGeom(&shot->common)->point, ownVelocity);
-        __RgGeomPointGetPos(shot->target, targetPosition, shotSourcePath, 0x19D);
+        x1___RgGeomPointGetPos(&_CommonGetGeom(&shot->common)->point, ownPosition, x1_shotSourcePath, 0x19B);
+        x1_RgGeomPointGetVel(&_CommonGetGeom(&shot->common)->point, ownVelocity);
+        x1___RgGeomPointGetPos(shot->target, targetPosition, x1_shotSourcePath, 0x19D);
         if (shot->randomTargeting != 0) {
-            targetPosition[0] = ownPosition[0] + XrgRand(-50.0f, 50.0f);
-            targetPosition[1] = ownPosition[1] + XrgRand(-50.0f, 50.0f);
-            targetPosition[2] = ownPosition[2] + XrgRand(-50.0f, 50.0f);
+            targetPosition[0] = ownPosition[0] + x1_XrgRand(-50.0f, 50.0f);
+            targetPosition[1] = ownPosition[1] + x1_XrgRand(-50.0f, 50.0f);
+            targetPosition[2] = ownPosition[2] + x1_XrgRand(-50.0f, 50.0f);
         }
-        XrgSubVector(aimDirection, targetPosition, ownPosition);
-        XrgCalcMatrixXtoY(aimBasis, ownVelocity, aimDirection);
-        if (!(shot->cosThreshold < XrgInnerVector(aimBasis, aimBasis + 4))) {
-            XrgRotMatrixZ(aimBasis, aimBasis, shot->turnRate * deltaTime);
-            XrgScaleVector(ownVelocity, aimBasis, shot->speed);
-            RgGeomPointSetVel(&_CommonGetGeom(&shot->common)->point, ownVelocity);
+        x1_XrgSubVector(aimDirection, targetPosition, ownPosition);
+        x1_XrgCalcMatrixXtoY(aimBasis, ownVelocity, aimDirection);
+        if (!(shot->cosThreshold < x1_XrgInnerVector(aimBasis, aimBasis + 4))) {
+            x1_XrgRotMatrixZ(aimBasis, aimBasis, shot->turnRate * deltaTime);
+            x1_XrgScaleVector(ownVelocity, aimBasis, shot->speed);
+            x1_RgGeomPointSetVel(&_CommonGetGeom(&shot->common)->point, ownVelocity);
         }
     }
 }
@@ -367,7 +367,7 @@ static void _InitHoming(RgHomingShot *shot, RgHomingShotEssence *essence, RgShot
     int randomTargeting;
 
     _InitShotCommon(&shot->common, &essence->common, info, essence->speed);
-    RgCharPassTimeMethod(&shot->common.base, (RgCharPassTimeFunc)_HomingPassTime);
+    x1_RgCharPassTimeMethod(&shot->common.base, (RgCharPassTimeFunc)_HomingPassTime);
     turnRate = essence->turnRate;
     shot->turnRate = turnRate;
     target = info->target;
@@ -386,26 +386,26 @@ static void _InitHoming(RgHomingShot *shot, RgHomingShotEssence *essence, RgShot
 static RgShot *_CreateHoming(RgShotEssence *essence, RgShotRequest *info) {
     RgShot *shot;
 
-    shot = (RgShot *)RgCharAlloc(RG_HOMING_SHOT_SIZE, RG_SHOT_CHAR_TYPE);
+    shot = (RgShot *)x1_RgCharAlloc(RG_HOMING_SHOT_SIZE, RG_SHOT_CHAR_TYPE);
     if (shot == 0) {
-        assert_prog(shotAssertShotNotNil, shotSourcePath, 467);
+        x1_assert_prog(x1_shotAssertShotNotNil, x1_shotSourcePath, 467);
     }
     if (essence == 0) {
-        assert_prog(shotAssertEssenceNotNil, shotSourcePath, 468);
+        x1_assert_prog(x1_shotAssertEssenceNotNil, x1_shotSourcePath, 468);
     }
     if (info == 0) {
-        assert_prog(shotAssertInfoNotNil, shotSourcePath, 469);
+        x1_assert_prog(x1_shotAssertInfoNotNil, x1_shotSourcePath, 469);
     }
     _InitHoming((RgHomingShot *)shot, (RgHomingShotEssence *)essence, info);
     return shot;
 }
 
 /* Sets up a homing shot essence with its create function and default values. */
-void InitRgHomingShotEssence(RgHomingShotEssence *essence) {
+void x1_InitRgHomingShotEssence(RgHomingShotEssence *essence) {
     float cosThreshold;
 
     if (essence == 0) {
-        assert_prog(shotAssertEssenceNotNil, shotSourcePath, 479);
+        x1_assert_prog(x1_shotAssertEssenceNotNil, x1_shotSourcePath, 479);
     }
     _InitRgShotEssence(&essence->common);
     essence->common.createFunc = _CreateHoming;
@@ -427,7 +427,7 @@ static int _GrenadeEntryHistory(RgShot *shot, void *object) {
 
     grenade = (RgGrenadeShot *)shot;
     if (shot == 0) {
-        assert_prog(shotAssertBomNotNil, shotSourcePath, 522);
+        x1_assert_prog(x1_shotAssertBomNotNil, x1_shotSourcePath, 522);
     }
     if (object == 0) {
         return 0;
@@ -452,9 +452,9 @@ static int _GrenadeEntryHistory(RgShot *shot, void *object) {
     return 1;
 }
 
-const char shotAssertRobotNotNil[16] = "pRobot != NIL";
+const char x1_shotAssertRobotNotNil[16] = "pRobot != NIL";
 
-const char shotDamageParticleEffectName[16] = "eff06.ptcl";
+const char x1_shotDamageParticleEffectName[16] = "eff06.ptcl";
 
 /*
  * Advances an exploded grenade: its radius grows during the first half of its
@@ -475,13 +475,13 @@ static void _GrenadeBomPassTime(RgShot *shot, float deltaTime) {
 
     grenade = (RgGrenadeShot *)shot;
     if (shot == 0) {
-        assert_prog(shotAssertBomNotNil, shotSourcePath, 542);
+        x1_assert_prog(x1_shotAssertBomNotNil, x1_shotSourcePath, 542);
     }
     geom = _CommonGetGeom(shot);
     _ShotCommonPassTime(shot, deltaTime);
     grenade->elapsedTime = grenade->elapsedTime + deltaTime;
     if (grenade->duration < grenade->elapsedTime) {
-        RgGeomResetStatus(&geom->point.geom, RG_GEOM_STATUS_ACTIVE);
+        x1_RgGeomResetStatus(&geom->point.geom, RG_GEOM_STATUS_ACTIVE);
         shot->life = 0.0f;
     } else {
         /* The radius reaches its maximum at half the duration. */
@@ -496,8 +496,8 @@ static void _GrenadeBomPassTime(RgShot *shot, float deltaTime) {
         maxTransparency = 0.9f;
         fadeWindow = 0.5f;
         radius = grenade->explosionRadius * factor / grenade->duration;
-        RgGeomBallSetRadius(geom, radius);
-        RgShotEffectSetScale(shot->effect, radius * 1.5f);
+        x1_RgGeomBallSetRadius(geom, radius);
+        x1_RgShotEffectSetScale(shot->effect, radius * 1.5f);
 
         angle = grenade->spinAngle + 0.19634954f;
         halfTurn = XRG_PI;
@@ -512,15 +512,15 @@ static void _GrenadeBomPassTime(RgShot *shot, float deltaTime) {
             } while (angle < -XRG_PI);
         }
         grenade->spinAngle = angle;
-        RgShotEffectSetYRot(shot->effect, angle);
+        x1_RgShotEffectSetYRot(shot->effect, angle);
 
         /* A confused grenade is made nearly transparent; otherwise it fades out near the end. */
         if (0.0f < (float)grenade->confuseTime) {
-            RgShotEffectSetAddAlpha(shot->effect);
-            RgShotEffectSetTransparent(shot->effect, 0.1f);
-            XrgSoundRingVol(shot->soundDriver, shot->hitSoundId, shot->hitSoundVolume);
+            x1_RgShotEffectSetAddAlpha(shot->effect);
+            x1_RgShotEffectSetTransparent(shot->effect, 0.1f);
+            x1_XrgSoundRingVol(shot->soundDriver, shot->hitSoundId, shot->hitSoundVolume);
         } else {
-            RgShotEffectSetAddAlpha(shot->effect);
+            x1_RgShotEffectSetAddAlpha(shot->effect);
             if (grenade->duration < grenade->elapsedTime + fadeWindow) {
                 alpha = (grenade->duration - grenade->elapsedTime) / fadeWindow * maxTransparency;
                 if (alpha < 0.0f) {
@@ -528,9 +528,9 @@ static void _GrenadeBomPassTime(RgShot *shot, float deltaTime) {
                 } else if (maxTransparency < alpha) {
                     alpha = maxTransparency;
                 }
-                RgShotEffectSetTransparent(shot->effect, alpha);
+                x1_RgShotEffectSetTransparent(shot->effect, alpha);
             } else {
-                RgShotEffectSetTransparent(shot->effect, 0.9f);
+                x1_RgShotEffectSetTransparent(shot->effect, 0.9f);
             }
         }
     }
@@ -562,19 +562,19 @@ static void _GrenadeHitRobot(RgShot *shot, RgStatus *robot, RgVector position) {
     }
     if ((float)grenade->confuseTime <= 0.0f) {
         _ShotCommonHitRobot(shot, robot, position);
-        robotGeom = RgRobotGetGeom(robot);
-        __RgGeomPointGetPos(robotGeom, robotPosition, shotSourcePath, 638);
-        __RgGeomPointGetPos(&_CommonGetGeom(shot)->point, force, shotSourcePath, 639);
-        XrgSubVector(force, robotPosition, force);
+        robotGeom = x1_RgRobotGetGeom(robot);
+        x1___RgGeomPointGetPos(robotGeom, robotPosition, x1_shotSourcePath, 638);
+        x1___RgGeomPointGetPos(&_CommonGetGeom(shot)->point, force, x1_shotSourcePath, 639);
+        x1_XrgSubVector(force, robotPosition, force);
         force[1] = 0.0f;
-        XrgNormalizeVector(force, force);
-        XrgScaleVector(force, force, 1.5e6f);
-        RgGeomPointAddForce(robotGeom, force);
+        x1_XrgNormalizeVector(force, force);
+        x1_XrgScaleVector(force, force, 1.5e6f);
+        x1_RgGeomPointAddForce(robotGeom, force);
     } else {
-        if ((RgRobotGetStatusFlags(robot) & 0x80) != 0) {
+        if ((x1_RgRobotGetStatusFlags(robot) & 0x80) != 0) {
             return;
         }
-        RgRobotSetConfuse(robot, (float)grenade->confuseTime);
+        x1_RgRobotSetConfuse(robot, (float)grenade->confuseTime);
     }
 }
 
@@ -599,23 +599,23 @@ static void _GrenadeSetBom(RgShot *shot) {
 
     grenade = (RgGrenadeShot *)shot;
     geomTray = shot->geomTray;
-    RgCharPassTimeMethod(&shot->base, (RgCharPassTimeFunc)_GrenadeBomPassTime);
+    x1_RgCharPassTimeMethod(&shot->base, (RgCharPassTimeFunc)_GrenadeBomPassTime);
     shot->notifyHit = _GrenadeBomHit;
     shot->life = RG_SHOT_LIFE_INFINITE;
     shot->expire = 0;
-    RgGeomBallSetRadius(geomTray, 0.0f);
-    XrgClearVector(velocity);
-    RgGeomPointSetVel(&geomTray->point, velocity);
-    RgShotEffectSetModel(shot->effect, shotGrenadeBomModelName);
+    x1_RgGeomBallSetRadius(geomTray, 0.0f);
+    x1_XrgClearVector(velocity);
+    x1_RgGeomPointSetVel(&geomTray->point, velocity);
+    x1_RgShotEffectSetModel(shot->effect, x1_shotGrenadeBomModelName);
     hitEffectTrigger = (float)grenade->confuseTime;
     if (hitEffectTrigger > 0.0f) {
-        __RgGeomPointGetPos(&geomTray->point, position, shotSourcePath, 693);
-        CreateRgHitEffectPos(position, shot->essence->hitEffectFile, shotGrenadeHitEffectName);
-        RgShotEffectSetModel(shot->effect, shotGrenadeBomModelName);
+        x1___RgGeomPointGetPos(&geomTray->point, position, x1_shotSourcePath, 693);
+        x1_CreateRgHitEffectPos(position, shot->essence->hitEffectFile, x1_shotGrenadeHitEffectName);
+        x1_RgShotEffectSetModel(shot->effect, x1_shotGrenadeBomModelName);
     }
-    particleEffect = RgShotEffectGetPtclEffect(shot->effect);
+    particleEffect = x1_RgShotEffectGetPtclEffect(shot->effect);
     if (particleEffect != 0) {
-        RgParticleEffectStopShoot(particleEffect);
+        x1_RgParticleEffectStopShoot(particleEffect);
     }
 }
 
@@ -629,16 +629,16 @@ static void _GrenadeHomingPassTime(RgGrenadeShot *bom, float deltaTime) {
     RgGeomPoint *target;
 
     if (bom == 0) {
-        assert_prog(shotAssertBomNotNil, shotSourcePath, 710);
+        x1_assert_prog(x1_shotAssertBomNotNil, x1_shotSourcePath, 710);
     }
     _HomingPassTime(&bom->common, deltaTime);
     if (bom->proximity > 0.0f) {
         target = bom->common.target;
         if (target != 0) {
-            __RgGeomPointGetPos(target, targetPosition, shotSourcePath, 718);
-            __RgGeomPointGetPos(&_CommonGetGeom(&bom->common.common)->point, diff, shotSourcePath, 719);
-            XrgSubVector(diff, diff, targetPosition);
-            if (XrgLengthVector(diff) < bom->proximity) {
+            x1___RgGeomPointGetPos(target, targetPosition, x1_shotSourcePath, 718);
+            x1___RgGeomPointGetPos(&_CommonGetGeom(&bom->common.common)->point, diff, x1_shotSourcePath, 719);
+            x1_XrgSubVector(diff, diff, targetPosition);
+            if (x1_XrgLengthVector(diff) < bom->proximity) {
                 _GrenadeSetBom(&bom->common.common);
             }
         }
@@ -651,7 +651,7 @@ static void _GrenadeHomingPassTime(RgGrenadeShot *bom, float deltaTime) {
  */
 static void _InitGrenade(RgGrenadeShot *shot, RgGrenadeEssence *essence, RgShotRequest *info) {
     _InitHoming(&shot->common, &essence->homing, info);
-    RgCharPassTimeMethod(&shot->common.common.base, (RgCharPassTimeFunc)_GrenadeHomingPassTime);
+    x1_RgCharPassTimeMethod(&shot->common.common.base, (RgCharPassTimeFunc)_GrenadeHomingPassTime);
     shot->explosionRadius = essence->explosionRadius;
     shot->proximity = essence->proximity;
     shot->common.common.notifyHit = _GrenadeHomingHit;
@@ -669,23 +669,23 @@ static void _InitGrenade(RgGrenadeShot *shot, RgGrenadeEssence *essence, RgShotR
 static RgShot *_CreateGrenade(RgShotEssence *essence, RgShotRequest *info) {
     RgShot *bom;
 
-    bom = (RgShot *)RgCharAlloc(RG_GRENADE_SHOT_SIZE, RG_SHOT_CHAR_TYPE);
+    bom = (RgShot *)x1_RgCharAlloc(RG_GRENADE_SHOT_SIZE, RG_SHOT_CHAR_TYPE);
     if (bom == 0) {
-        assert_prog(shotAssertBomNotNil, shotSourcePath, 769);
+        x1_assert_prog(x1_shotAssertBomNotNil, x1_shotSourcePath, 769);
     }
     if (essence == 0) {
-        assert_prog(shotAssertEssNotNil, shotSourcePath, 770);
+        x1_assert_prog(x1_shotAssertEssNotNil, x1_shotSourcePath, 770);
     }
     if (info == 0) {
-        assert_prog(shotAssertInfoNotNil, shotSourcePath, 771);
+        x1_assert_prog(x1_shotAssertInfoNotNil, x1_shotSourcePath, 771);
     }
     _InitGrenade((RgGrenadeShot *)bom, (RgGrenadeEssence *)essence, info);
     return bom;
 }
 
 /* Sets up a grenade essence on top of the homing defaults. */
-void InitRgGrenadeEssence(RgGrenadeEssence *essence) {
-    InitRgHomingShotEssence(&essence->homing);
+void x1_InitRgGrenadeEssence(RgGrenadeEssence *essence) {
+    x1_InitRgHomingShotEssence(&essence->homing);
     essence->homing.common.createFunc = _CreateGrenade;
     essence->explosionRadius = 10.0f;
     essence->duration = 1.0f;
@@ -698,7 +698,7 @@ static void _FireKill(RgShot *shot) {
     RgFireShot *fire;
 
     if (shot == 0) {
-        assert_prog(shotAssertFireNotNil, shotSourcePath, 813);
+        x1_assert_prog(x1_shotAssertFireNotNil, x1_shotSourcePath, 813);
     }
     fire = (RgFireShot *)shot;
     fire->status = RG_FIRE_STATUS_FADE;
@@ -707,7 +707,7 @@ static void _FireKill(RgShot *shot) {
     } else {
         fire->fadeTime = 1.0f;
     }
-    RgShotEffectStopAlive(shot->effect, fire->fadeTime);
+    x1_RgShotEffectStopAlive(shot->effect, fire->fadeTime);
 }
 
 /*
@@ -725,7 +725,7 @@ static void _FirePassTime(RgShot *shot, float deltaTime) {
 
     fire = (RgFireShot *)shot;
     if (shot == 0) {
-        assert_prog(shotAssertFireNotNil, shotSourcePath, 831);
+        x1_assert_prog(x1_shotAssertFireNotNil, x1_shotSourcePath, 831);
     }
     geom = _CommonGetGeom(shot);
     _ShotCommonPassTimeGeom(shot, deltaTime);
@@ -734,23 +734,23 @@ static void _FirePassTime(RgShot *shot, float deltaTime) {
     /* Start, burn and fade states; the default case reports an unknown status. */
     switch (status) {
     default:
-        RgError(shotUnknownFireStatusFormat, shotSourcePath, 876, status);
+        x1_RgError(x1_shotUnknownFireStatusFormat, x1_shotSourcePath, 876, status);
         originPos = fire->origin;
         tipPos = fire->tipPosition;
         break;
     case RG_FIRE_STATUS_START:
-        RgGeomSetStatus(&geom->point.geom, RG_GEOM_STATUS_ACTIVE);
+        x1_RgGeomSetStatus(&geom->point.geom, RG_GEOM_STATUS_ACTIVE);
         fire->status = RG_FIRE_STATUS_BURN;
         /* fall through */
     case RG_FIRE_STATUS_BURN:
         shot->damage = fire->damageRate * deltaTime;
         if (_GetShotPosDir(&fire->request, position, direction) != 0) {
             originPos = fire->origin;
-            XrgCopyVector(originPos, position);
-            XrgNormalizeVector(direction, direction);
-            XrgScaleVector(direction, direction, fire->speed);
+            x1_XrgCopyVector(originPos, position);
+            x1_XrgNormalizeVector(direction, direction);
+            x1_XrgScaleVector(direction, direction, fire->speed);
             tipPos = fire->tipPosition;
-            XrgAddVector(tipPos, position, direction);
+            x1_XrgAddVector(tipPos, position, direction);
         } else {
             _FireKill(shot);
         }
@@ -762,10 +762,10 @@ static void _FirePassTime(RgShot *shot, float deltaTime) {
         }
         break;
     case RG_FIRE_STATUS_FADE:
-        RgGeomResetStatus(&geom->point.geom, RG_GEOM_STATUS_ACTIVE);
+        x1_RgGeomResetStatus(&geom->point.geom, RG_GEOM_STATUS_ACTIVE);
         fire->fadeTime = fire->fadeTime - deltaTime;
         if (fire->fadeTime < 0.0f) {
-            RgCharFree(&shot->base);
+            x1_RgCharFree(&shot->base);
             originPos = fire->origin;
             tipPos = fire->tipPosition;
         } else {
@@ -775,10 +775,10 @@ static void _FirePassTime(RgShot *shot, float deltaTime) {
         break;
     }
     /* The geometry and effect follow the origin and tip chosen by the state. */
-    RgGeomPointSetPos(&geom->point, originPos);
-    RgGeomPointMovePos(&geom->point, tipPos);
-    RgShotEffectSetPos(shot->effect, originPos, tipPos);
-    RgShotEffectPassTime(shot->effect, deltaTime);
+    x1_RgGeomPointSetPos(&geom->point, originPos);
+    x1_RgGeomPointMovePos(&geom->point, tipPos);
+    x1_RgShotEffectSetPos(shot->effect, originPos, tipPos);
+    x1_RgShotEffectPassTime(shot->effect, deltaTime);
 }
 
 /* Returns nonzero once a fire shot has reached its fade state. */
@@ -786,7 +786,7 @@ static int _FireIsReleased(RgShot *shot) {
     RgFireShot *fire;
 
     if (shot == 0) {
-        assert_prog(shotAssertFireNotNil, shotSourcePath, 896);
+        x1_assert_prog(x1_shotAssertFireNotNil, x1_shotSourcePath, 896);
     }
     fire = (RgFireShot *)shot;
     return (unsigned int)fire->status >= RG_FIRE_STATUS_FADE;
@@ -795,7 +795,7 @@ static int _FireIsReleased(RgShot *shot) {
 /* Starts a fire shot fading early, unless it is already fading. */
 static void _FireRelease(RgShot *shot) {
     if (shot == 0) {
-        assert_prog(shotAssertFireNotNil, shotSourcePath, 0x38D);
+        x1_assert_prog(x1_shotAssertFireNotNil, x1_shotSourcePath, 0x38D);
     }
     if (((RgFireShot *)shot)->status != RG_FIRE_STATUS_FADE) {
         _FireKill(shot);
@@ -827,10 +827,10 @@ static void _InitFire(RgFireShot *fire, RgFireEssence *essence, RgShotRequest *i
     shot->isReleased = _FireIsReleased;
     shot->release = _FireRelease;
     shot->hitRobot = _FireHitRobot;
-    RgGeomBallSetRadius(shot->geomTray, 1.0f);
-    RgShotEffectSetParticleShootReverse(shot->effect);
-    XrgClearVector(fire->origin);
-    XrgClearVector(fire->tipPosition);
+    x1_RgGeomBallSetRadius(shot->geomTray, 1.0f);
+    x1_RgShotEffectSetParticleShootReverse(shot->effect);
+    x1_XrgClearVector(fire->origin);
+    x1_XrgClearVector(fire->tipPosition);
     fire->status = RG_FIRE_STATUS_START;
     fire->speed = essence->length;
     fire->remainingTime = essence->attachTime;
@@ -840,7 +840,7 @@ static void _InitFire(RgFireShot *fire, RgFireEssence *essence, RgShotRequest *i
     fire->alreadyHitRobot = 0;
     shot->damage = 0.0f;
     shot->life = RG_SHOT_LIFE_INFINITE;
-    RgCharPassTimeMethod(&shot->base, (RgCharPassTimeFunc)_FirePassTime);
+    x1_RgCharPassTimeMethod(&shot->base, (RgCharPassTimeFunc)_FirePassTime);
     fire->request.posOwner = info->posOwner;
     fire->request.getPos = info->getPos;
     fire->request.target = info->target;
@@ -851,21 +851,21 @@ static void _InitFire(RgFireShot *fire, RgFireEssence *essence, RgShotRequest *i
 static RgShot *_CreateFire(RgShotEssence *essence, RgShotRequest *info) {
     RgShot *fire;
 
-    fire = (RgShot *)RgCharAlloc(RG_FIRE_SHOT_SIZE, RG_SHOT_CHAR_TYPE);
+    fire = (RgShot *)x1_RgCharAlloc(RG_FIRE_SHOT_SIZE, RG_SHOT_CHAR_TYPE);
     if (essence == 0) {
-        assert_prog(shotAssertEssNotNil, shotSourcePath, 0x3D3);
+        x1_assert_prog(x1_shotAssertEssNotNil, x1_shotSourcePath, 0x3D3);
     }
     if (info == 0) {
-        assert_prog(shotAssertInfoNotNil, shotSourcePath, 0x3D4);
+        x1_assert_prog(x1_shotAssertInfoNotNil, x1_shotSourcePath, 0x3D4);
     }
     _InitFire((RgFireShot *)fire, (RgFireEssence *)essence, info);
     return fire;
 }
 
 /* Sets up a fire shot essence with its create function and default timing. */
-void InitRgFireEssence(RgFireEssence *essence) {
+void x1_InitRgFireEssence(RgFireEssence *essence) {
     if (essence == 0) {
-        assert_prog(shotAssertEssNotNil, shotSourcePath, 990);
+        x1_assert_prog(x1_shotAssertEssNotNil, x1_shotSourcePath, 990);
     }
     _InitRgShotEssence(&essence->common);
     essence->common.createFunc = _CreateFire;
@@ -892,7 +892,7 @@ static void _BeamPassTime(RgBeamShot *beam, float deltaTime) {
     float collapsedLength;
 
     if (beam == 0) {
-        assert_prog(shotAssertBeamNotNil, shotSourcePath, 1034);
+        x1_assert_prog(x1_shotAssertBeamNotNil, x1_shotSourcePath, 1034);
     }
     _ShotCommonPassTime(&beam->common, deltaTime);
     damage = beam->damageRate * deltaTime;
@@ -902,8 +902,8 @@ static void _BeamPassTime(RgBeamShot *beam, float deltaTime) {
     beam->common.damage = damage;
     if (remainingLifetime > 0.0f) {
         if (_GetShotPosDir(&beam->request, position, direction) != 0) {
-            XrgCopyVector(beam->origin, position);
-            XrgCopyVector(beam->direction, direction);
+            x1_XrgCopyVector(beam->origin, position);
+            x1_XrgCopyVector(beam->direction, direction);
             travelled = beam->length + moveAmount;
             beam->length = travelled;
         } else {
@@ -911,29 +911,29 @@ static void _BeamPassTime(RgBeamShot *beam, float deltaTime) {
         }
     }
     if (beam->lifetime <= 0.0f) {
-        XrgScaleVector(movement, beam->direction, moveAmount);
-        XrgAddVector(beam->origin, beam->origin, movement);
+        x1_XrgScaleVector(movement, beam->direction, moveAmount);
+        x1_XrgAddVector(beam->origin, beam->origin, movement);
     }
     if (beam->hit != 0) {
         beam->hit = 0;
         collapsedLength = beam->length - moveAmount;
         beam->length = collapsedLength;
         if (collapsedLength <= 0.0f) {
-            RgCharFree(&beam->common.base);
+            x1_RgCharFree(&beam->common.base);
             return;
         }
     }
     geom = _CommonGetGeom(&beam->common);
-    XrgScaleVector(movement, beam->direction, beam->length);
-    XrgAddVector(position, beam->origin, movement);
-    RgGeomPointSetPos(&geom->point, beam->origin);
-    RgGeomPointMovePos(&geom->point, position);
-    RgShotEffectSetPos(beam->common.effect, beam->origin, position);
+    x1_XrgScaleVector(movement, beam->direction, beam->length);
+    x1_XrgAddVector(position, beam->origin, movement);
+    x1_RgGeomPointSetPos(&geom->point, beam->origin);
+    x1_RgGeomPointMovePos(&geom->point, position);
+    x1_RgShotEffectSetPos(beam->common.effect, beam->origin, position);
 }
 
 static int _BeamIsReleased(RgShot *shot) {
     if (shot == 0) {
-        assert_prog(shotAssertBeamNotNil, shotSourcePath, 0x44B);
+        x1_assert_prog(x1_shotAssertBeamNotNil, x1_shotSourcePath, 0x44B);
     }
     return ((RgBeamShot *)shot)->lifetime <= 0.0f;
 }
@@ -943,7 +943,7 @@ static void _BeamHit(RgShot *shot, RgVector position) {
     RgBeamShot *beam;
 
     if (shot == 0) {
-        assert_prog(shotAssertBeamNotNil, shotSourcePath, 0x454);
+        x1_assert_prog(x1_shotAssertBeamNotNil, x1_shotSourcePath, 0x454);
     }
     beam = (RgBeamShot *)shot;
     beam->lifetime = 0.0f;
@@ -970,9 +970,9 @@ static void _InitBeam(RgBeamShot *beam, RgBeamEssence *essence, RgShotRequest *i
     shot->notifyHit = _BeamHit;
     shot->isReleased = _BeamIsReleased;
     shot->release = _BeamRelease;
-    RgGeomBallSetRadius(shot->geomTray, 1.0f);
-    XrgCopyVector(beam->origin, origin);
-    XrgCopyVector(beam->direction, direction);
+    x1_RgGeomBallSetRadius(shot->geomTray, 1.0f);
+    x1_XrgCopyVector(beam->origin, origin);
+    x1_XrgCopyVector(beam->direction, direction);
     beam->speed = essence->speed;
     beam->length = 0.0f;
     damageRate = shot->damage;
@@ -981,7 +981,7 @@ static void _InitBeam(RgBeamShot *beam, RgBeamEssence *essence, RgShotRequest *i
     beam->damageRate = damageRate;
     beam->lifetime = lifetime;
     shot->damage = 0.0f;
-    RgCharPassTimeMethod(&shot->base, (RgCharPassTimeFunc)_BeamPassTime);
+    x1_RgCharPassTimeMethod(&shot->base, (RgCharPassTimeFunc)_BeamPassTime);
     beam->request.posOwner = info->posOwner;
     beam->request.getPos = info->getPos;
     beam->request.target = info->target;
@@ -992,19 +992,19 @@ static void _InitBeam(RgBeamShot *beam, RgBeamEssence *essence, RgShotRequest *i
 static RgShot *_CreateBeam(RgShotEssence *essence, RgShotRequest *info) {
     RgShot *beam;
 
-    beam = (RgShot *)RgCharAlloc(RG_BEAM_SHOT_SIZE, RG_SHOT_CHAR_TYPE);
+    beam = (RgShot *)x1_RgCharAlloc(RG_BEAM_SHOT_SIZE, RG_SHOT_CHAR_TYPE);
     if (essence == 0)
-        assert_prog(shotAssertEssNotNil, shotSourcePath, 1166);
+        x1_assert_prog(x1_shotAssertEssNotNil, x1_shotSourcePath, 1166);
     if (info == 0)
-        assert_prog(shotAssertInfoNotNil, shotSourcePath, 1167);
+        x1_assert_prog(x1_shotAssertInfoNotNil, x1_shotSourcePath, 1167);
     _InitBeam((RgBeamShot *)beam, (RgBeamEssence *)essence, info);
     return beam;
 }
 
 /* Sets up a beam shot essence with its create function and default speed. */
-void InitRgBeamEssence(RgBeamEssence *essence) {
+void x1_InitRgBeamEssence(RgBeamEssence *essence) {
     if (essence == 0) {
-        assert_prog(shotAssertEssenceNotNil, shotSourcePath, 1177);
+        x1_assert_prog(x1_shotAssertEssenceNotNil, x1_shotSourcePath, 1177);
     }
     _InitRgShotEssence(&essence->common);
     essence->common.createFunc = _CreateBeam;
@@ -1014,49 +1014,49 @@ void InitRgBeamEssence(RgBeamEssence *essence) {
 }
 
 /* Creates a shot through the create function stored in its essence. */
-RgShot *CreateRgShotFromEssence(RgShotEssence *essence, RgShotRequest *info) {
+RgShot *x1_CreateRgShotFromEssence(RgShotEssence *essence, RgShotRequest *info) {
     if (essence == 0) {
-        assert_prog(shotAssertEssNotNil, shotSourcePath, 0x4AB);
+        x1_assert_prog(x1_shotAssertEssNotNil, x1_shotSourcePath, 0x4AB);
     }
     return essence->createFunc(essence, info);
 }
 
-void RgShotSetSoundDriver(RgShot *shot, XrgSound *driver) {
+void x1_RgShotSetSoundDriver(RgShot *shot, XrgSound *driver) {
     if (shot == 0)
-        assert_prog(shotAssertShotNotNil, shotSourcePath, 1206);
+        x1_assert_prog(x1_shotAssertShotNotNil, x1_shotSourcePath, 1206);
     shot->soundDriver = driver;
 }
 
-void RgShotSetHitSound(RgShot *shot, int soundId, int volume) {
+void x1_RgShotSetHitSound(RgShot *shot, int soundId, int volume) {
     if (shot == 0)
-        assert_prog(shotAssertShotNotNil, shotSourcePath, 1214);
+        x1_assert_prog(x1_shotAssertShotNotNil, x1_shotSourcePath, 1214);
     shot->hitSoundId = soundId;
     shot->hitSoundVolume = volume;
 }
 
-void RgShotSetBgHitSound(RgShot *shot, int soundId, int volume) {
+void x1_RgShotSetBgHitSound(RgShot *shot, int soundId, int volume) {
     if (shot == 0)
-        assert_prog(shotAssertShotNotNil, shotSourcePath, 1223);
+        x1_assert_prog(x1_shotAssertShotNotNil, x1_shotSourcePath, 1223);
     shot->bgHitSoundId = soundId;
     shot->bgHitSoundVolume = volume;
 }
 
-void RgShotSetNoLifeSound(RgShot *shot, int soundId, int volume) {
+void x1_RgShotSetNoLifeSound(RgShot *shot, int soundId, int volume) {
     if (shot == 0)
-        assert_prog(shotAssertShotNotNil, shotSourcePath, 1232);
+        x1_assert_prog(x1_shotAssertShotNotNil, x1_shotSourcePath, 1232);
     shot->noLifeSoundId = soundId;
     shot->noLifeSoundVolume = volume;
 }
 
-void RgShotSetHideSound(RgShot *shot, int soundId) {
+void x1_RgShotSetHideSound(RgShot *shot, int soundId) {
     if (shot == 0)
-        assert_prog(shotAssertShotNotNil, shotSourcePath, 1241);
+        x1_assert_prog(x1_shotAssertShotNotNil, x1_shotSourcePath, 1241);
     shot->hideSoundId = soundId;
 }
 
-float RgShotGetDamage(RgShot *shot) {
+float x1_RgShotGetDamage(RgShot *shot) {
     if (shot == 0)
-        assert_prog(shotAssertShotNotNil, shotSourcePath, 1252);
+        x1_assert_prog(x1_shotAssertShotNotNil, x1_shotSourcePath, 1252);
     return shot->damage;
 }
 
@@ -1064,9 +1064,9 @@ float RgShotGetDamage(RgShot *shot) {
  * Returns nonzero when the shot is released. A shot without a release check counts as
  * released.
  */
-int RgShotIsReleased(RgShot *shot) {
+int x1_RgShotIsReleased(RgShot *shot) {
     if (shot == 0) {
-        assert_prog(shotAssertShotNotNil, shotSourcePath, 1260);
+        x1_assert_prog(x1_shotAssertShotNotNil, x1_shotSourcePath, 1260);
     }
     if (shot->isReleased != 0) {
         return shot->isReleased(shot);
@@ -1074,25 +1074,25 @@ int RgShotIsReleased(RgShot *shot) {
     return 1;
 }
 
-int RgShotGetHitRobNum(RgShot *shot) {
+int x1_RgShotGetHitRobNum(RgShot *shot) {
     if (shot == 0)
-        assert_prog(shotAssertShotNotNil, shotSourcePath, 1271);
+        x1_assert_prog(x1_shotAssertShotNotNil, x1_shotSourcePath, 1271);
     return shot->hitRobotCount;
 }
 
-void RgShotRelease(RgShot *shot) {
+void x1_RgShotRelease(RgShot *shot) {
     if (shot == 0)
-        assert_prog(shotAssertShotNotNil, shotSourcePath, 1283);
+        x1_assert_prog(x1_shotAssertShotNotNil, x1_shotSourcePath, 1283);
     if (shot->release != 0)
         shot->release(shot);
 }
 
 /* Counts a hit on a robot, then runs the shot's robot-hit and notify callbacks. */
-void RgShotHitRobot(RgShot *shot, RgStatus *robot, RgVector position) {
+void x1_RgShotHitRobot(RgShot *shot, RgStatus *robot, RgVector position) {
     if (shot == 0)
-        assert_prog(shotAssertShotNotNil, shotSourcePath, 1292);
+        x1_assert_prog(x1_shotAssertShotNotNil, x1_shotSourcePath, 1292);
     if (robot == 0)
-        assert_prog(shotAssertRobNotNil, shotSourcePath, 1293);
+        x1_assert_prog(x1_shotAssertRobNotNil, x1_shotSourcePath, 1293);
     shot->hitRobotCount++;
     if (shot->hitRobot != 0)
         shot->hitRobot(shot, robot, position);
@@ -1101,11 +1101,11 @@ void RgShotHitRobot(RgShot *shot, RgStatus *robot, RgVector position) {
 }
 
 /* Reports a hit on a background object to the shot's background-hit and notify callbacks. */
-void RgShotHitBg(RgShot *shot, struct RgBgObj *bgObject, RgVector position) {
+void x1_RgShotHitBg(RgShot *shot, struct RgBgObj *bgObject, RgVector position) {
     if (shot == 0)
-        assert_prog(shotAssertShotNotNil, shotSourcePath, 1306);
+        x1_assert_prog(x1_shotAssertShotNotNil, x1_shotSourcePath, 1306);
     if (bgObject == 0)
-        assert_prog(shotAssertBgObjNotNil, shotSourcePath, 1307);
+        x1_assert_prog(x1_shotAssertBgObjNotNil, x1_shotSourcePath, 1307);
     if (shot->hitBg != 0)
         shot->hitBg(shot, bgObject, position);
     if (shot->notifyHit != 0)
@@ -1121,36 +1121,36 @@ static void _ShotCommonHitRobot(RgShot *shot, RgStatus *robot, RgVector position
     RgVector robotPosition;
 
     if (shot == 0)
-        assert_prog(shotAssertShotNotNil, shotSourcePath, 1324);
+        x1_assert_prog(x1_shotAssertShotNotNil, x1_shotSourcePath, 1324);
     if (robot == 0)
-        assert_prog(shotAssertRobotNotNil, shotSourcePath, 1325);
-    __RgGeomPointGetOldPos(&_CommonGetGeom(shot)->point, direction, shotSourcePath, 1328);
-    __RgGeomPointGetPos(RgRobotGetGeom(robot), robotPosition, shotSourcePath, 1329);
-    XrgSubVector(direction, direction, robotPosition);
-    if (RgRobotIsInvalidAttack(robot, direction) == 0) {
+        x1_assert_prog(x1_shotAssertRobotNotNil, x1_shotSourcePath, 1325);
+    x1___RgGeomPointGetOldPos(&_CommonGetGeom(shot)->point, direction, x1_shotSourcePath, 1328);
+    x1___RgGeomPointGetPos(x1_RgRobotGetGeom(robot), robotPosition, x1_shotSourcePath, 1329);
+    x1_XrgSubVector(direction, direction, robotPosition);
+    if (x1_RgRobotIsInvalidAttack(robot, direction) == 0) {
         if (shot->essence != 0 && 0.0f < shot->essence->notDamLimit) {
-            RgRobotGiveWeakDamage(robot, direction, shot->damage, shot->essence->notDamLimit, shot->essence->notDamTime,
+            x1_RgRobotGiveWeakDamage(robot, direction, shot->damage, shot->essence->notDamLimit, shot->essence->notDamTime,
                                   shot->essence->slowTime, shot->essence->slowRate);
         } else {
-            RgRobotGiveDamage(robot, direction, 1, shot->damage);
+            x1_RgRobotGiveDamage(robot, direction, 1, shot->damage);
         }
-        XrgSoundRingVol(shot->soundDriver, shot->hitSoundId, shot->hitSoundVolume);
-        CreateRgHitEffectPosDir(position, direction, shot->essence->damageParticleFile, shotDamageParticleEffectName);
+        x1_XrgSoundRingVol(shot->soundDriver, shot->hitSoundId, shot->hitSoundVolume);
+        x1_CreateRgHitEffectPosDir(position, direction, shot->essence->damageParticleFile, x1_shotDamageParticleEffectName);
     } else {
-        CreateRgHitEffectPosDir(position, direction, shot->essence->hitEffectFile, shotGrenadeHitEffectName);
-        RgRobotInvalidAttack(robot, direction, shot->damage);
+        x1_CreateRgHitEffectPosDir(position, direction, shot->essence->hitEffectFile, x1_shotGrenadeHitEffectName);
+        x1_RgRobotInvalidAttack(robot, direction, shot->damage);
     }
 }
 
 /* Breaks a background object by the shot's damage, then plays its hit sound and effect. */
 static void _ShotCommonHitBg(RgShot *shot, struct RgBgObj *bgObject, RgVector position) {
     if (shot == 0)
-        assert_prog(shotAssertShotNotNil, shotSourcePath, 1365);
+        x1_assert_prog(x1_shotAssertShotNotNil, x1_shotSourcePath, 1365);
     if (bgObject == 0)
-        assert_prog(shotAssertBgObjNotNil, shotSourcePath, 1366);
-    if (RgBgObjTryToBreak(bgObject, shot->damage) != 0)
-        XrgSoundRingVol(shot->soundDriver, shot->bgHitSoundId, shot->bgHitSoundVolume);
-    CreateRgHitEffectPos(position, shot->essence->hitEffectFile, shotGrenadeHitEffectName);
+        x1_assert_prog(x1_shotAssertBgObjNotNil, x1_shotSourcePath, 1366);
+    if (x1_RgBgObjTryToBreak(bgObject, shot->damage) != 0)
+        x1_XrgSoundRingVol(shot->soundDriver, shot->bgHitSoundId, shot->bgHitSoundVolume);
+    x1_CreateRgHitEffectPos(position, shot->essence->hitEffectFile, x1_shotGrenadeHitEffectName);
 }
 
-const char shotUnknownFireStatusFormat[24] = "unknown fire status %d";
+const char x1_shotUnknownFireStatusFormat[24] = "unknown fire status %d";

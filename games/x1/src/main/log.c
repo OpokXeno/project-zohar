@@ -3,12 +3,12 @@
 #include "main/xgl_render.h"
 
 /* Logging stub: the format and arguments are ignored. */
-void LOG(const char *format, ...) {}
+void x1_LOG(const char *format, ...) {}
 
 /* Clears the render frame, then sleeps forever. */
-void ItaiTest(void) {
-    xglRenderClearFrame();
+void x1_ItaiTest(void) {
+    x1_xglRenderClearFrame();
     for (;;) {
-        xglSleep();
+        x1_xglSleep();
     }
 }

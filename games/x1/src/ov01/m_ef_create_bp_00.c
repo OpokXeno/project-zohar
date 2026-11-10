@@ -9,11 +9,11 @@
 #include "m_ef_create_bp_00.h"
 #include "main/m_ef_obj.h"
 
-extern Vector4 *MMathCalcVectorMatrix(Vector4 *destination, Matrix4 *matrix);
-extern void MGsGPInit(void *packet, void *address, int size);
-extern float MMathMakeRandom2PI(void);
-extern float MMathMakeRandom(void);
-extern Vector4 *MMathDivVectorS(Vector4 *destination, const Vector4 *source, float scale);
+extern Vector4 *x1_MMathCalcVectorMatrix(Vector4 *destination, Matrix4 *matrix);
+extern void x1_MGsGPInit(void *packet, void *address, int size);
+extern float x1_MMathMakeRandom2PI(void);
+extern float x1_MMathMakeRandom(void);
+extern Vector4 *x1_MMathDivVectorS(Vector4 *destination, const Vector4 *source, float scale);
 
 /* destination.xyz = left.xyz + right.xyz on VU0 macro mode; w is kept. */
 static __inline__ void bp00AddVectorXYZ(Vector4 *destination, const Vector4 *left, const Vector4 *right) {
@@ -85,7 +85,7 @@ static void fnBP00_PO000(void *self, BP00Work *work);
  * clears the trail and visibility flags, and sets the first strand's step back along
  * the actor's facing. Returns 1.
  */
-int MEfCreate_BP00(MEfObjRecord *self) {
+int x1_MEfCreate_BP00(MEfObjRecord *self) {
     /* This constructor interprets its own variant of the pooled work. */
     BP00Object *object = (BP00Object *)self;
     BP00Work *work = &object->work;
@@ -94,10 +94,10 @@ int MEfCreate_BP00(MEfObjRecord *self) {
 
     work->frame = 0;
     work->counter = 0;
-    MEfGetActorMatrix(&actorMatrix, work->actor, work->actorPart);
-    MMathApplyMatrix(&work->position, &actorMatrix, &work->creationOffset);
+    x1_MEfGetActorMatrix(&actorMatrix, work->x1_actor, work->actorPart);
+    x1_MMathApplyMatrix(&work->position, &actorMatrix, &work->creationOffset);
     work->position.w = 1.0f;
-    MEfGetActorCoord(&work->actorCoordinates, work->coordinateActor, MEF_POINT_ACTOR);
+    x1_MEfGetActorCoord(&work->actorCoordinates, work->coordinateActor, MEF_POINT_ACTOR);
     memset(work->visibility, 0, sizeof(work->visibility));
     memset(work->trail, 0, sizeof(work->trail));
     work->visibility[0].flag[0] = 1;
@@ -107,7 +107,7 @@ int MEfCreate_BP00(MEfObjRecord *self) {
                          :
                          : "r"(work->trail[0].point), "r"(&work->position)
                          : "$8", "memory");
-    MMathCalcVectorMatrix(&direction, &actorMatrix);
+    x1_MMathCalcVectorMatrix(&direction, &actorMatrix);
     /* vectorOrigin[0].xyz = direction.xyz * -0.65, the first strand's
        per-frame step back along the actor's facing. */
     __asm__ __volatile__("lqc2 $vf1,0(%1)\n\t"
@@ -118,7 +118,7 @@ int MEfCreate_BP00(MEfObjRecord *self) {
                          :
                          : "r"(&work->vectorOrigin[0]), "r"(&direction), "f"(-0.65f)
                          : "$8", "memory");
-    MGsGPInit(&work->packet, 0, 0);
+    x1_MGsGPInit(&work->packet, 0, 0);
 
     object->processCallback = fnBP00_PR000;
     object->drawCallback = fnBP00_DP000;
@@ -159,15 +159,15 @@ static void fnBP00_PR000(void *self, BP00Work *work) {
             work->visibility[i].flag[0] = 1;
             head = work->trail[i].point;
             bp00CopyVector(head, &origin);
-            angle = MMathMakeRandom2PI();
+            angle = x1_MMathMakeRandom2PI();
             head->x += bp00Cos(angle);
             head->z += bp00Sin(angle);
             bp00CopyVector(&target, &work->actorCoordinates);
-            spread = MMathMakeRandom() * 5.0f + 1.0f;
+            spread = x1_MMathMakeRandom() * 5.0f + 1.0f;
             target.x += spread * bp00Cos(angle);
             target.z += spread * bp00Sin(angle);
             bp00SubVectorXYZ(&step, &target, head);
-            MMathDivVectorS(&work->vectorOrigin[i], &step, 9.0f);
+            x1_MMathDivVectorS(&work->vectorOrigin[i], &step, 9.0f);
         }
         object->processCallback = fnBP00_PR010;
     }
@@ -200,10 +200,10 @@ static void fnBP00_PR010(void *self, BP00Work *work) {
     }
 }
 
-extern void MGsGPTerm(void *packet);
-extern int MMathRotTransPersClip(Vector4 *destination, const StudioCamera *camera, Matrix4 *matrix,
+extern void x1_MGsGPTerm(void *packet);
+extern int x1_MMathRotTransPersClip(Vector4 *destination, const StudioCamera *camera, Matrix4 *matrix,
                                  const Vector4 *point);
-extern MEfObjCamParams mefCamParams;
+extern MEfObjCamParams x1_mefCamParams;
 static const Quadword coltbl_0_00A51460[2];
 
 #define BP00_STRANDS 5
@@ -216,18 +216,18 @@ static const Quadword coltbl_0_00A51460[2];
 /* Writes the GIF tag that opens the packet's next primitive and returns
  * the first data quadword after it. */
 static __inline__ MEfGsQword *bp00OpenTag(MEfGsPacket *packet, int pre, int prim, int regCount,
-                                          unsigned long registers) {
+                                          x1_u64 registers) {
     MEfGsQword *qword = packet->current;
 
     qword->gif.tag =
-        GIF_TAG_EOP | ((unsigned long)pre << 46) | ((unsigned long)prim << 47) | ((unsigned long)regCount << 60);
+        GIF_TAG_EOP | ((x1_u64)pre << 46) | ((x1_u64)prim << 47) | ((x1_u64)regCount << 60);
     qword->gif.registers = registers;
     packet->reg_count = regCount;
     return qword + 1;
 }
 
 /* Writes one A+D register setting. */
-static __inline__ void bp00SetRegister(MEfGsQword *qword, unsigned char address, unsigned long data) {
+static __inline__ void bp00SetRegister(MEfGsQword *qword, unsigned char address, x1_u64 data) {
     qword->ad.data = data;
     qword->ad.address = address;
 }
@@ -266,9 +266,9 @@ static void fnBP00_DP000(void *self, BP00Work *work) {
     int fade;
     int red;
 
-    screen = mefCamParams.screen;
-    view = mefCamParams.matrix;
-    MGsGPInit(packet, 0, 0);
+    screen = x1_mefCamParams.screen;
+    view = x1_mefCamParams.matrix;
+    x1_MGsGPInit(packet, 0, 0);
     /* GS state: alpha test, z buffer without depth write, additive alpha. */
     setting = packet->current;
     setting[0].gif.tag = MEF_GS_SETUP_TAG;
@@ -302,7 +302,7 @@ static void fnBP00_DP000(void *self, BP00Work *work) {
                 colour.channel[1] >>= 1;
                 colour.channel[2] >>= 1;
             }
-            if (MMathRotTransPersClip(&vertex[0].vector, screen, view, &work->trail[strand].point[point])) {
+            if (x1_MMathRotTransPersClip(&vertex[0].vector, screen, view, &work->trail[strand].point[point])) {
                 clip = 1;
             } else if (clip != 0) {
                 clip--;
@@ -321,12 +321,12 @@ static void fnBP00_DP000(void *self, BP00Work *work) {
             bp00CloseTag(packet, drawn);
         }
     }
-    MGsGPTerm(packet);
+    x1_MGsGPTerm(packet);
 }
 
 /* MEfObjDestroy is defined by src/main/m_ef_obj.c; sefHitEffect
  * is defined by src/main/sef.c. */
-extern void sefHitEffect(void);
+extern void x1_sefHitEffect(void);
 
 #define BP00_HIT_FRAME 0x21
 #define BP00_LIFETIME 0x2D
@@ -339,10 +339,10 @@ static void fnBP00_PO000(void *self, BP00Work *work) {
     work->frame++;
     work->counter++;
     if (work->frame == BP00_HIT_FRAME) {
-        sefHitEffect();
+        x1_sefHitEffect();
     }
     if (work->frame >= BP00_LIFETIME) {
-        MEfObjDestroy(self);
+        x1_MEfObjDestroy(self);
     }
 }
 

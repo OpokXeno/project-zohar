@@ -16,34 +16,34 @@ typedef struct Studio {
     StudioCamera cameras[8];
 } Studio;
 
-extern void xglStudioGetCamera(StudioCamera **camera_out, int camera_index);
-extern StudioLight *xglStudioGetLight2(void);
-extern StudioCamera *xglStudioGetActiveCamera(void);
-extern void xglCameraTravelProc(StudioCamera *camera);
-extern void xglLightInit(StudioLight *light);
+extern void x1_xglStudioGetCamera(StudioCamera **camera_out, int camera_index);
+extern StudioLight *x1_xglStudioGetLight2(void);
+extern StudioCamera *x1_xglStudioGetActiveCamera(void);
+extern void x1_xglCameraTravelProc(StudioCamera *camera);
+extern void x1_xglLightInit(StudioLight *light);
 static Studio asStudioSource[4];
 
 static Studio *pCurrentStudio;
 
-void xglStudioChange(int studio_index) {
+void x1_xglStudioChange(int studio_index) {
     pCurrentStudio = &asStudioSource[studio_index];
 }
 
-void xglStudioGetLight(StudioLight **light_out) {
+void x1_xglStudioGetLight(StudioLight **light_out) {
     *light_out = &pCurrentStudio->light;
 }
 
-void xglStudioGetCamera(StudioCamera **camera_out, int camera_index) {
+void x1_xglStudioGetCamera(StudioCamera **camera_out, int camera_index) {
     *camera_out = &pCurrentStudio->cameras[camera_index];
 }
 
 /* Returns the first active camera of the current studio, or 0 when none is active. */
-StudioCamera *xglStudioGetActiveCamera(void) {
+StudioCamera *x1_xglStudioGetActiveCamera(void) {
     int camera_index = 0;
     StudioCamera *camera;
 
     for (;;) {
-        camera = xglStudioGetCamera2(camera_index);
+        camera = x1_xglStudioGetCamera2(camera_index);
         camera_index++;
         if (camera->active != 0)
             return camera;
@@ -53,7 +53,7 @@ StudioCamera *xglStudioGetActiveCamera(void) {
 }
 
 /* Returns the first active camera of studio `studio_index`, or 0 when none is active. */
-StudioCamera *xglStudioSelectGetActiveCamera(int studio_index) {
+StudioCamera *x1_xglStudioSelectGetActiveCamera(int studio_index) {
     int camera_index;
     StudioCamera *camera;
 
@@ -66,91 +66,91 @@ StudioCamera *xglStudioSelectGetActiveCamera(int studio_index) {
 }
 
 /* Moves the active camera of each of the four studios. */
-void xglStudioFlushActiveCamera(void) {
+void x1_xglStudioFlushActiveCamera(void) {
     int studio_index;
     StudioCamera *camera;
 
     for (studio_index = 0; studio_index < 4; studio_index++) {
-        camera = xglStudioSelectGetActiveCamera(studio_index);
+        camera = x1_xglStudioSelectGetActiveCamera(studio_index);
         if (camera != 0)
-            xglCameraMove(camera);
+            x1_xglCameraMove(camera);
     }
 }
 
-StudioLight *xglStudioGetLight2(void) {
+StudioLight *x1_xglStudioGetLight2(void) {
     return &pCurrentStudio->light;
 }
 
-StudioCamera *xglStudioGetCamera2(int camera_index) {
+StudioCamera *x1_xglStudioGetCamera2(int camera_index) {
     return &pCurrentStudio->cameras[camera_index];
 }
 
 /* Activates camera 0 of every studio and selects studio 0. */
-void xglStudioMainCameraInit(void) {
+void x1_xglStudioMainCameraInit(void) {
     int studio_index;
     StudioCamera *camera;
 
     for (studio_index = 0; studio_index < 4; studio_index++) {
-        xglStudioChange(studio_index);
-        camera = xglStudioGetCamera2(0);
+        x1_xglStudioChange(studio_index);
+        camera = x1_xglStudioGetCamera2(0);
         camera->state = camera->active = 1;
     }
-    xglStudioChange(0);
+    x1_xglStudioChange(0);
 }
 
 /* Selects studio 0 and returns its camera 0. */
-StudioCamera *xglStudioMainCameraMove(void) {
-    xglStudioChange(0);
-    return xglStudioGetCamera2(0);
+StudioCamera *x1_xglStudioMainCameraMove(void) {
+    x1_xglStudioChange(0);
+    return x1_xglStudioGetCamera2(0);
 }
 
 /* Initializes the light and all cameras of every studio, then selects studio 0. */
-void xglStudioInit(void) {
+void x1_xglStudioInit(void) {
     int studio_index;
     int camera_index;
     StudioCamera *camera;
 
-    StudioEntrySkip = 0;
+    x1_StudioEntrySkip = 0;
     for (studio_index = 0; studio_index < 4; studio_index++) {
-        xglStudioChange(studio_index);
-        xglLightInit(xglStudioGetLight2());
+        x1_xglStudioChange(studio_index);
+        x1_xglLightInit(x1_xglStudioGetLight2());
         for (camera_index = 0; camera_index < 8; camera_index++) {
-            camera = xglStudioGetCamera2(camera_index);
-            xglCameraInit(camera);
+            camera = x1_xglStudioGetCamera2(camera_index);
+            x1_xglCameraInit(camera);
         }
     }
-    xglStudioChange(0);
+    x1_xglStudioChange(0);
 }
 
 /* Runs the travel and move step for every active camera of every studio, then selects studio 0. */
-void xglStudioMove(void) {
+void x1_xglStudioMove(void) {
     int studio_index;
     int camera_index;
     StudioCamera *camera;
 
     for (studio_index = 0; studio_index < 4; studio_index++) {
-        xglStudioChange(studio_index);
+        x1_xglStudioChange(studio_index);
         for (camera_index = 0; camera_index < 8; camera_index++) {
-            camera = xglStudioGetCamera2(camera_index);
+            camera = x1_xglStudioGetCamera2(camera_index);
             if (camera->active == 1) {
-                xglCameraTravelProc(camera);
-                xglCameraMove(camera);
+                x1_xglCameraTravelProc(camera);
+                x1_xglCameraMove(camera);
             }
         }
     }
-    xglStudioChange(0);
+    x1_xglStudioChange(0);
 }
 
 /* Task entry: initializes the studios, then moves the cameras each frame unless StudioEntrySkip is set. */
-void xglStudioEntry(void *argument) {
-    xglSleep();
-    xglStudioInit();
-    xglStudioMainCameraInit();
+void x1_xglStudioEntry(void *argument) {
+    x1_xglSleep();
+    x1_xglStudioInit();
+    x1_xglStudioMainCameraInit();
     for (;;) {
-        if (StudioEntrySkip == 0) {
-            xglStudioMainCameraMove();
-            xglStudioMove();
+        if (x1_StudioEntrySkip == 0) {
+            x1_xglStudioMainCameraMove();
+            x1_xglStudioMove();
         }
-        xglSleep();
+        x1_xglSleep();
     }
 }

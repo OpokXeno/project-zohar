@@ -17,71 +17,71 @@
 #define RG_SHOT_DB_ENTRY_SIZE 16
 
 /* The text keys and messages of the shot database file, defined below. */
-extern const char shotDbShotToken[];
-extern const char shotDbIgnoredShotFormat[];
-extern const char shotDbSourcePath[];
-extern const char shotDbModelToken[];
-extern const char shotDbParticleToken[];
-extern const char shotDbPutTextureToken[];
-extern const char shotDbBreakParticleKeyword[];
-extern const char shotDbDamageParticleKeyword[];
-extern const char shotDbPutTextureAllKeyword[];
-extern const char shotDbDamageKeyword[];
-extern const char shotDbLifeKeyword[];
-extern const char shotDbNotDamageLimitKeyword[];
-extern const char shotDbNotDamageTimeKeyword[];
-extern const char shotDbSlowTimeKeyword[];
-extern const char shotDbSlowRateKeyword[];
-extern const char shotDbAssertNameNotNil[];
-extern const char shotDbSpeedKeyword[];
-extern const char shotDbAssertEssenceNotNil[];
-extern const char shotDbAimKeyword[];
-extern const char shotDbAccuracyKeyword[];
-extern const char shotDbWaitKeyword[];
-extern const char shotDbBombSizeKeyword[];
-extern const char shotDbBombTimeKeyword[];
-extern const char shotDbBombDistanceKeyword[];
-extern const char shotDbChaffKeyword[];
-extern const char shotDbAttachTimeKeyword[];
-extern const char shotDbLengthKeyword[];
-extern const char shotDbImmediateDeadKeyword[];
-extern const char shotDbOnceHitKeyword[];
-extern const char shotDbAssertDbNotNil[];
-extern const char shotDbAssertDataBaseNameNotNil[];
-extern const char shotDbNormalTypeKeyword[];
-extern const char shotDbHomingTypeKeyword[];
-extern const char shotDbGrenadeTypeKeyword[];
-extern const char shotDbBeamTypeKeyword[];
-extern const char shotDbFireTypeKeyword[];
-extern const char shotDbUnknownKeywordFormat[];
+extern const char x1_shotDbShotToken[];
+extern const char x1_shotDbIgnoredShotFormat[];
+extern const char x1_shotDbSourcePath[];
+extern const char x1_shotDbModelToken[];
+extern const char x1_shotDbParticleToken[];
+extern const char x1_shotDbPutTextureToken[];
+extern const char x1_shotDbBreakParticleKeyword[];
+extern const char x1_shotDbDamageParticleKeyword[];
+extern const char x1_shotDbPutTextureAllKeyword[];
+extern const char x1_shotDbDamageKeyword[];
+extern const char x1_shotDbLifeKeyword[];
+extern const char x1_shotDbNotDamageLimitKeyword[];
+extern const char x1_shotDbNotDamageTimeKeyword[];
+extern const char x1_shotDbSlowTimeKeyword[];
+extern const char x1_shotDbSlowRateKeyword[];
+extern const char x1_shotDbAssertNameNotNil[];
+extern const char x1_shotDbSpeedKeyword[];
+extern const char x1_shotDbAssertEssenceNotNil[];
+extern const char x1_shotDbAimKeyword[];
+extern const char x1_shotDbAccuracyKeyword[];
+extern const char x1_shotDbWaitKeyword[];
+extern const char x1_shotDbBombSizeKeyword[];
+extern const char x1_shotDbBombTimeKeyword[];
+extern const char x1_shotDbBombDistanceKeyword[];
+extern const char x1_shotDbChaffKeyword[];
+extern const char x1_shotDbAttachTimeKeyword[];
+extern const char x1_shotDbLengthKeyword[];
+extern const char x1_shotDbImmediateDeadKeyword[];
+extern const char x1_shotDbOnceHitKeyword[];
+extern const char x1_shotDbAssertDbNotNil[];
+extern const char x1_shotDbAssertDataBaseNameNotNil[];
+extern const char x1_shotDbNormalTypeKeyword[];
+extern const char x1_shotDbHomingTypeKeyword[];
+extern const char x1_shotDbGrenadeTypeKeyword[];
+extern const char x1_shotDbBeamTypeKeyword[];
+extern const char x1_shotDbFireTypeKeyword[];
+extern const char x1_shotDbUnknownKeywordFormat[];
 
 /* Empty; called when the shot database is created or cleared. */
 static void _EntryTemporariesShotDB(RgSimpleDB *database) {}
 
 static void _WrapperDestruct(void *database) {
-    DisposeRgSimpleDB(database);
+    x1_DisposeRgSimpleDB(database);
 }
 
 /* Returns the shot database singleton, creating and registering it on first use. */
-RgSimpleDB *InstanceOfRgShotDB(void) {
+RgSimpleDB *x1_InstanceOfRgShotDB(void) {
     RgSimpleDB *shot_database;
 
-    shot_database = RgSingletonIDGet(RG_SINGLETON_SHOT_DB);
+    shot_database = x1_RgSingletonIDGet(RG_SINGLETON_SHOT_DB);
     if (shot_database == 0) {
-        shot_database = CreateRgSimpleDB(RG_SHOT_DB_CAPACITY, RG_SHOT_DB_ENTRY_SIZE);
+        shot_database = x1_CreateRgSimpleDB(RG_SHOT_DB_CAPACITY, RG_SHOT_DB_ENTRY_SIZE);
         _EntryTemporariesShotDB(shot_database);
-        RgSingletonIDEntry(RG_SINGLETON_SHOT_DB, shot_database, _WrapperDestruct);
+        x1_RgSingletonIDEntry(RG_SINGLETON_SHOT_DB, shot_database, _WrapperDestruct);
     }
     return shot_database;
 }
 
 /* Returns the essence registered under name, or 0 when there is none. */
-RgShotEssence *RgShotDBGetEssence(RgSimpleDB *database, const char *name) {
+RgShotEssence *x1_RgShotDBGetEssence(RgSimpleDB *database, const char *name) {
     int dataID;
 
-    dataID = RgSimpleDBFind(database, name);
+    dataID = x1_RgSimpleDBFind(database, name);
     if (dataID >= 0) {
-        return RgSimpleDBGet(database, dataID);
+        return x1_RgSimpleDBGet(database, dataID);
     }
     return 0;
 }
@@ -91,48 +91,48 @@ static int _ReadCommon(RgReadText *pReader, RgShotEssence *shotEssence, char *ps
     float defaultNoDamageTime;
     char value[0x80];
 
-    if (strcmp(pszToken, shotDbShotToken) == 0) {
-        RgReadTextGetString(pReader, value);
-        RgWarn(shotDbIgnoredShotFormat, shotDbSourcePath, 87, value);
-    } else if (strcmp(pszToken, shotDbModelToken) == 0) {
-        RgReadTextGetString(pReader, value);
+    if (strcmp(pszToken, x1_shotDbShotToken) == 0) {
+        x1_RgReadTextGetString(pReader, value);
+        x1_RgWarn(x1_shotDbIgnoredShotFormat, x1_shotDbSourcePath, 87, value);
+    } else if (strcmp(pszToken, x1_shotDbModelToken) == 0) {
+        x1_RgReadTextGetString(pReader, value);
         strcpy(shotEssence->modelVariant, value);
-    } else if (strcmp(pszToken, shotDbParticleToken) == 0) {
-        RgReadTextGetString(pReader, value);
+    } else if (strcmp(pszToken, x1_shotDbParticleToken) == 0) {
+        x1_RgReadTextGetString(pReader, value);
         strcpy(shotEssence->particleFile, value);
-    } else if (strcmp(pszToken, shotDbPutTextureToken) == 0) {
-        RgReadTextGetString(pReader, value);
+    } else if (strcmp(pszToken, x1_shotDbPutTextureToken) == 0) {
+        x1_RgReadTextGetString(pReader, value);
         strcpy(shotEssence->texLineFile, value);
-    } else if (strcmp(pszToken, shotDbBreakParticleKeyword) == 0) {
-        RgReadTextGetString(pReader, value);
+    } else if (strcmp(pszToken, x1_shotDbBreakParticleKeyword) == 0) {
+        x1_RgReadTextGetString(pReader, value);
         strcpy(shotEssence->hitEffectFile, value);
-    } else if (strcmp(pszToken, shotDbDamageParticleKeyword) == 0) {
-        RgReadTextGetString(pReader, value);
+    } else if (strcmp(pszToken, x1_shotDbDamageParticleKeyword) == 0) {
+        x1_RgReadTextGetString(pReader, value);
         strcpy(shotEssence->damageParticleFile, value);
-    } else if (strcmp(pszToken, shotDbPutTextureAllKeyword) == 0) {
-        RgReadTextGetString(pReader, value);
+    } else if (strcmp(pszToken, x1_shotDbPutTextureAllKeyword) == 0) {
+        x1_RgReadTextGetString(pReader, value);
         strcpy(shotEssence->texLineFile, value);
-        shotEssence->texLineWidth = RgReadTextGetFloat(pReader);
-        shotEssence->texLineHeight = RgReadTextGetFloat(pReader);
-        shotEssence->texLineColor.r = RgReadTextGetInt(pReader);
-        shotEssence->texLineColor.g = RgReadTextGetInt(pReader);
-        shotEssence->texLineColor.b = RgReadTextGetInt(pReader);
-    } else if (strcmp(pszToken, shotDbDamageKeyword) == 0) {
-        shotEssence->damage = RgReadTextGetFloat(pReader);
-    } else if (strcmp(pszToken, shotDbLifeKeyword) == 0) {
-        shotEssence->life = RgReadTextGetFloat(pReader);
-    } else if (strcmp(pszToken, shotDbNotDamageLimitKeyword) == 0) {
-        shotEssence->notDamLimit = RgReadTextGetFloat(pReader);
+        shotEssence->texLineWidth = x1_RgReadTextGetFloat(pReader);
+        shotEssence->texLineHeight = x1_RgReadTextGetFloat(pReader);
+        shotEssence->texLineColor.r = x1_RgReadTextGetInt(pReader);
+        shotEssence->texLineColor.g = x1_RgReadTextGetInt(pReader);
+        shotEssence->texLineColor.b = x1_RgReadTextGetInt(pReader);
+    } else if (strcmp(pszToken, x1_shotDbDamageKeyword) == 0) {
+        shotEssence->damage = x1_RgReadTextGetFloat(pReader);
+    } else if (strcmp(pszToken, x1_shotDbLifeKeyword) == 0) {
+        shotEssence->life = x1_RgReadTextGetFloat(pReader);
+    } else if (strcmp(pszToken, x1_shotDbNotDamageLimitKeyword) == 0) {
+        shotEssence->notDamLimit = x1_RgReadTextGetFloat(pReader);
         defaultNoDamageTime = 1.0f;
         shotEssence->slowTime = 0.5f;
         shotEssence->notDamTime = defaultNoDamageTime;
         shotEssence->slowRate = 0.5f;
-    } else if (strcmp(pszToken, shotDbNotDamageTimeKeyword) == 0) {
-        shotEssence->notDamTime = RgReadTextGetFloat(pReader);
-    } else if (strcmp(pszToken, shotDbSlowTimeKeyword) == 0) {
-        shotEssence->slowTime = RgReadTextGetFloat(pReader);
-    } else if (strcmp(pszToken, shotDbSlowRateKeyword) == 0) {
-        shotEssence->slowRate = RgReadTextGetFloat(pReader);
+    } else if (strcmp(pszToken, x1_shotDbNotDamageTimeKeyword) == 0) {
+        shotEssence->notDamTime = x1_RgReadTextGetFloat(pReader);
+    } else if (strcmp(pszToken, x1_shotDbSlowTimeKeyword) == 0) {
+        shotEssence->slowTime = x1_RgReadTextGetFloat(pReader);
+    } else if (strcmp(pszToken, x1_shotDbSlowRateKeyword) == 0) {
+        shotEssence->slowRate = x1_RgReadTextGetFloat(pReader);
     } else {
         return 0;
     }
@@ -144,20 +144,20 @@ static RgNormalShotEssence *_ReadNormal(RgReadText *pReader) {
     char szToken[0x80];
     RgNormalShotEssence *pEss;
 
-    pEss = RgHeapAlloc(InstanceOfRgHeap(), RG_SHOT_ESSENCE_SIZE, shotDbSourcePath, 147);
+    pEss = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), RG_SHOT_ESSENCE_SIZE, x1_shotDbSourcePath, 147);
     if (pReader == 0) {
-        assert_prog(shotDbAssertNameNotNil, shotDbSourcePath, 149);
+        x1_assert_prog(x1_shotDbAssertNameNotNil, x1_shotDbSourcePath, 149);
     }
-    InitRgNormalShotEssence(pEss);
+    x1_InitRgNormalShotEssence(pEss);
     for (;;) {
-        if (RgReadTextIsEOF(pReader) == 0) {
-            RgReadTextGetString(pReader, szToken);
+        if (x1_RgReadTextIsEOF(pReader) == 0) {
+            x1_RgReadTextGetString(pReader, szToken);
             if (_ReadCommon(pReader, &pEss->common, szToken) == 0) {
-                if (strcmp(szToken, shotDbSpeedKeyword) == 0) {
-                    pEss->speed = RgReadTextGetFloat(pReader);
+                if (strcmp(szToken, x1_shotDbSpeedKeyword) == 0) {
+                    pEss->speed = x1_RgReadTextGetFloat(pReader);
                     continue;
                 } else {
-                    RgReadTextUnget(pReader, szToken);
+                    x1_RgReadTextUnget(pReader, szToken);
                 }
             } else {
                 continue;
@@ -172,23 +172,23 @@ static RgNormalShotEssence *_ReadNormal(RgReadText *pReader) {
 /* Reads the keys of the homing essences; nonzero when the token was one. */
 static int _ReadHomingMain(RgReadText *pReader, RgHomingShotEssence *essence, char *pszToken) {
     if (essence == 0) {
-        assert_prog(shotDbAssertEssenceNotNil, shotDbSourcePath, 169);
+        x1_assert_prog(x1_shotDbAssertEssenceNotNil, x1_shotDbSourcePath, 169);
     }
     if (pReader == 0) {
-        assert_prog(shotDbAssertNameNotNil, shotDbSourcePath, 170);
+        x1_assert_prog(x1_shotDbAssertNameNotNil, x1_shotDbSourcePath, 170);
     }
 
     if (_ReadCommon(pReader, &essence->common, pszToken) != 0) {
         return 1;
     }
-    if (strcmp(pszToken, shotDbSpeedKeyword) == 0) {
-        essence->speed = RgReadTextGetFloat(pReader);
-    } else if (strcmp(pszToken, shotDbAimKeyword) == 0) {
-        essence->turnRate = XRG_PI / RgReadTextGetFloat(pReader);
-    } else if (strcmp(pszToken, shotDbAccuracyKeyword) == 0) {
-        essence->cosThreshold = RgReadTextGetFloat(pReader) * XRG_PI / 180.0f;
-    } else if (strcmp(pszToken, shotDbWaitKeyword) == 0) {
-        essence->delay = RgReadTextGetFloat(pReader);
+    if (strcmp(pszToken, x1_shotDbSpeedKeyword) == 0) {
+        essence->speed = x1_RgReadTextGetFloat(pReader);
+    } else if (strcmp(pszToken, x1_shotDbAimKeyword) == 0) {
+        essence->turnRate = XRG_PI / x1_RgReadTextGetFloat(pReader);
+    } else if (strcmp(pszToken, x1_shotDbAccuracyKeyword) == 0) {
+        essence->cosThreshold = x1_RgReadTextGetFloat(pReader) * XRG_PI / 180.0f;
+    } else if (strcmp(pszToken, x1_shotDbWaitKeyword) == 0) {
+        essence->delay = x1_RgReadTextGetFloat(pReader);
     } else {
         return 0;
     }
@@ -200,16 +200,16 @@ static RgHomingShotEssence *_ReadHoming(RgReadText *pReader) {
     char szToken[0x80];
     RgHomingShotEssence *pEss;
 
-    pEss = RgHeapAlloc(InstanceOfRgHeap(), RG_SHOT_ESSENCE_SIZE, shotDbSourcePath, 192);
+    pEss = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), RG_SHOT_ESSENCE_SIZE, x1_shotDbSourcePath, 192);
     if (pReader == 0) {
-        assert_prog(shotDbAssertNameNotNil, shotDbSourcePath, 194);
+        x1_assert_prog(x1_shotDbAssertNameNotNil, x1_shotDbSourcePath, 194);
     }
-    InitRgHomingShotEssence(pEss);
+    x1_InitRgHomingShotEssence(pEss);
     for (;;) {
-        if (RgReadTextIsEOF(pReader) == 0) {
-            RgReadTextGetString(pReader, szToken);
+        if (x1_RgReadTextIsEOF(pReader) == 0) {
+            x1_RgReadTextGetString(pReader, szToken);
             if (_ReadHomingMain(pReader, pEss, szToken) == 0) {
-                RgReadTextUnget(pReader, szToken);
+                x1_RgReadTextUnget(pReader, szToken);
             } else {
                 continue;
             }
@@ -225,34 +225,34 @@ static RgGrenadeEssence *_ReadGrenade(RgReadText *pReader) {
     char szToken[0x80];
     RgGrenadeEssence *grenade;
 
-    grenade = RgHeapAlloc(InstanceOfRgHeap(), RG_GRENADE_ESSENCE_SIZE, shotDbSourcePath, 212);
+    grenade = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), RG_GRENADE_ESSENCE_SIZE, x1_shotDbSourcePath, 212);
     if (pReader == 0) {
-        assert_prog(shotDbAssertNameNotNil, shotDbSourcePath, 214);
+        x1_assert_prog(x1_shotDbAssertNameNotNil, x1_shotDbSourcePath, 214);
     }
-    InitRgGrenadeEssence(grenade);
+    x1_InitRgGrenadeEssence(grenade);
 
-    while (RgReadTextIsEOF(pReader) == 0) {
-        RgReadTextGetString(pReader, szToken);
+    while (x1_RgReadTextIsEOF(pReader) == 0) {
+        x1_RgReadTextGetString(pReader, szToken);
         if (_ReadHomingMain(pReader, &grenade->homing, szToken) != 0) {
             continue;
         }
-        if (strcasecmp(szToken, shotDbBombSizeKeyword) == 0) {
-            grenade->explosionRadius = RgReadTextGetFloat(pReader);
+        if (strcasecmp(szToken, x1_shotDbBombSizeKeyword) == 0) {
+            grenade->explosionRadius = x1_RgReadTextGetFloat(pReader);
             continue;
         }
-        if (strcasecmp(szToken, shotDbBombTimeKeyword) == 0) {
-            grenade->duration = RgReadTextGetFloat(pReader);
+        if (strcasecmp(szToken, x1_shotDbBombTimeKeyword) == 0) {
+            grenade->duration = x1_RgReadTextGetFloat(pReader);
             continue;
         }
-        if (strcasecmp(szToken, shotDbBombDistanceKeyword) == 0) {
-            grenade->proximity = RgReadTextGetFloat(pReader);
+        if (strcasecmp(szToken, x1_shotDbBombDistanceKeyword) == 0) {
+            grenade->proximity = x1_RgReadTextGetFloat(pReader);
             continue;
         }
-        if (strcasecmp(szToken, shotDbChaffKeyword) == 0) {
-            grenade->confuseTime = RgReadTextGetFloat(pReader);
+        if (strcasecmp(szToken, x1_shotDbChaffKeyword) == 0) {
+            grenade->confuseTime = x1_RgReadTextGetFloat(pReader);
             continue;
         }
-        RgReadTextUnget(pReader, szToken);
+        x1_RgReadTextUnget(pReader, szToken);
         break;
     }
     return grenade;
@@ -263,23 +263,23 @@ static RgBeamEssence *_ReadBeam(RgReadText *pReader) {
     char szToken[0x80];
     RgBeamEssence *pEss;
 
-    pEss = RgHeapAlloc(InstanceOfRgHeap(), RG_SHOT_ESSENCE_SIZE, shotDbSourcePath, 241);
+    pEss = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), RG_SHOT_ESSENCE_SIZE, x1_shotDbSourcePath, 241);
     if (pReader == 0) {
-        assert_prog(shotDbAssertNameNotNil, shotDbSourcePath, 243);
+        x1_assert_prog(x1_shotDbAssertNameNotNil, x1_shotDbSourcePath, 243);
     }
-    InitRgBeamEssence(pEss);
-    while (RgReadTextIsEOF(pReader) == 0) {
-        RgReadTextGetString(pReader, szToken);
+    x1_InitRgBeamEssence(pEss);
+    while (x1_RgReadTextIsEOF(pReader) == 0) {
+        x1_RgReadTextGetString(pReader, szToken);
         if (_ReadCommon(pReader, &pEss->common, szToken) == 0) {
-            if (strcmp(szToken, shotDbSpeedKeyword) == 0) {
-                pEss->speed = RgReadTextGetFloat(pReader);
+            if (strcmp(szToken, x1_shotDbSpeedKeyword) == 0) {
+                pEss->speed = x1_RgReadTextGetFloat(pReader);
                 continue;
             } else {
-                if (strcmp(szToken, shotDbAttachTimeKeyword) == 0) {
-                    pEss->attachTime = RgReadTextGetFloat(pReader);
+                if (strcmp(szToken, x1_shotDbAttachTimeKeyword) == 0) {
+                    pEss->attachTime = x1_RgReadTextGetFloat(pReader);
                     continue;
                 }
-                RgReadTextUnget(pReader, szToken);
+                x1_RgReadTextUnget(pReader, szToken);
             }
             break;
         }
@@ -293,164 +293,164 @@ static RgFireEssence *_ReadFire(RgReadText *pReader) {
     char szToken[0x80];
     RgFireEssence *essence;
 
-    essence = RgHeapAlloc(InstanceOfRgHeap(), RG_SHOT_ESSENCE_SIZE, shotDbSourcePath, 265);
+    essence = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), RG_SHOT_ESSENCE_SIZE, x1_shotDbSourcePath, 265);
     if (pReader == 0) {
-        assert_prog(shotDbAssertNameNotNil, shotDbSourcePath, 267);
+        x1_assert_prog(x1_shotDbAssertNameNotNil, x1_shotDbSourcePath, 267);
     }
-    InitRgFireEssence(essence);
+    x1_InitRgFireEssence(essence);
 
-    while (RgReadTextIsEOF(pReader) == 0) {
-        RgReadTextGetString(pReader, szToken);
+    while (x1_RgReadTextIsEOF(pReader) == 0) {
+        x1_RgReadTextGetString(pReader, szToken);
         if (_ReadCommon(pReader, &essence->common, szToken) != 0) {
             continue;
         }
-        if (strcmp(szToken, shotDbLengthKeyword) == 0) {
-            essence->length = RgReadTextGetFloat(pReader);
+        if (strcmp(szToken, x1_shotDbLengthKeyword) == 0) {
+            essence->length = x1_RgReadTextGetFloat(pReader);
             continue;
         }
-        if (strcmp(szToken, shotDbAttachTimeKeyword) == 0) {
-            essence->attachTime = RgReadTextGetFloat(pReader);
+        if (strcmp(szToken, x1_shotDbAttachTimeKeyword) == 0) {
+            essence->attachTime = x1_RgReadTextGetFloat(pReader);
             continue;
         }
-        if (strcmp(szToken, shotDbImmediateDeadKeyword) == 0) {
+        if (strcmp(szToken, x1_shotDbImmediateDeadKeyword) == 0) {
             essence->immDead = 1;
             continue;
         }
-        if (strcmp(szToken, shotDbOnceHitKeyword) == 0) {
+        if (strcmp(szToken, x1_shotDbOnceHitKeyword) == 0) {
             essence->onceHit = 1;
             continue;
         }
-        RgReadTextUnget(pReader, szToken);
+        x1_RgReadTextUnget(pReader, szToken);
         break;
     }
     return essence;
 }
 
 /* Reads the shot database text file pszDataBase and registers each essence it contains in pDB. */
-void RgShotDBRead(RgSimpleDB *pDB, const char *pszDataBase) {
+void x1_RgShotDBRead(RgSimpleDB *pDB, const char *pszDataBase) {
     char szToken[0x100];
     RgReadText *pReader;
     void *pEntry;
 
     if (pDB == 0) {
-        assert_prog(shotDbAssertDbNotNil, shotDbSourcePath, 297);
+        x1_assert_prog(x1_shotDbAssertDbNotNil, x1_shotDbSourcePath, 297);
     }
     if (pszDataBase == 0) {
-        assert_prog(shotDbAssertDataBaseNameNotNil, shotDbSourcePath, 298);
+        x1_assert_prog(x1_shotDbAssertDataBaseNameNotNil, x1_shotDbSourcePath, 298);
     }
 
-    pReader = CreateRgReadText(pszDataBase);
+    pReader = x1_CreateRgReadText(pszDataBase);
     if (pReader != 0) {
-        while (RgReadTextIsEOF(pReader) == 0) {
+        while (x1_RgReadTextIsEOF(pReader) == 0) {
             pEntry = 0;
-            RgReadTextGetString(pReader, szToken);
+            x1_RgReadTextGetString(pReader, szToken);
 
-            if (strcmp(szToken, shotDbNormalTypeKeyword) == 0) {
-                RgReadTextGetString(pReader, szToken);
+            if (strcmp(szToken, x1_shotDbNormalTypeKeyword) == 0) {
+                x1_RgReadTextGetString(pReader, szToken);
                 pEntry = _ReadNormal(pReader);
-            } else if (strcmp(szToken, shotDbHomingTypeKeyword) == 0) {
-                RgReadTextGetString(pReader, szToken);
+            } else if (strcmp(szToken, x1_shotDbHomingTypeKeyword) == 0) {
+                x1_RgReadTextGetString(pReader, szToken);
                 pEntry = _ReadHoming(pReader);
-            } else if (strcmp(szToken, shotDbGrenadeTypeKeyword) == 0) {
-                RgReadTextGetString(pReader, szToken);
+            } else if (strcmp(szToken, x1_shotDbGrenadeTypeKeyword) == 0) {
+                x1_RgReadTextGetString(pReader, szToken);
                 pEntry = _ReadGrenade(pReader);
-            } else if (strcmp(szToken, shotDbBeamTypeKeyword) == 0) {
-                RgReadTextGetString(pReader, szToken);
+            } else if (strcmp(szToken, x1_shotDbBeamTypeKeyword) == 0) {
+                x1_RgReadTextGetString(pReader, szToken);
                 pEntry = _ReadBeam(pReader);
-            } else if (strcmp(szToken, shotDbFireTypeKeyword) == 0) {
-                RgReadTextGetString(pReader, szToken);
+            } else if (strcmp(szToken, x1_shotDbFireTypeKeyword) == 0) {
+                x1_RgReadTextGetString(pReader, szToken);
                 pEntry = _ReadFire(pReader);
             } else {
-                RgError(shotDbUnknownKeywordFormat, shotDbSourcePath, 334, pszDataBase, szToken);
+                x1_RgError(x1_shotDbUnknownKeywordFormat, x1_shotDbSourcePath, 334, pszDataBase, szToken);
             }
 
             if (pEntry != 0) {
-                RgSimpleDBEntry(pDB, pEntry, szToken);
+                x1_RgSimpleDBEntry(pDB, pEntry, szToken);
             }
         }
-        DisposeRgReadText(pReader);
+        x1_DisposeRgReadText(pReader);
     }
 }
 
 /* Removes all entries from database. */
-void RgShotDBClear(RgSimpleDB *database) {
+void x1_RgShotDBClear(RgSimpleDB *database) {
     if (database == 0) {
-        assert_prog(shotDbAssertDbNotNil, shotDbSourcePath, 346);
+        x1_assert_prog(x1_shotDbAssertDbNotNil, x1_shotDbSourcePath, 346);
     }
-    RgSimpleDBClear(database);
+    x1_RgSimpleDBClear(database);
     _EntryTemporariesShotDB(database);
 }
 
-const char shotDbShotToken[8] = "shot";
+const char x1_shotDbShotToken[8] = "shot";
 
-const char shotDbIgnoredShotFormat[24] = "ignored 'shot %s'";
+const char x1_shotDbIgnoredShotFormat[24] = "ignored 'shot %s'";
 
-const char shotDbSourcePath[24] = "../rg_shot_db.euc.c";
+const char x1_shotDbSourcePath[24] = "../rg_shot_db.euc.c";
 
-const char shotDbModelToken[8] = "model";
+const char x1_shotDbModelToken[8] = "model";
 
-const char shotDbParticleToken[8] = "ptcl";
+const char x1_shotDbParticleToken[8] = "ptcl";
 
-const char shotDbPutTextureToken[8] = "puttex";
+const char x1_shotDbPutTextureToken[8] = "puttex";
 
-const char shotDbBreakParticleKeyword[16] = "break-ptcl";
+const char x1_shotDbBreakParticleKeyword[16] = "break-ptcl";
 
-const char shotDbDamageParticleKeyword[16] = "damage-ptcl";
+const char x1_shotDbDamageParticleKeyword[16] = "damage-ptcl";
 
-const char shotDbPutTextureAllKeyword[16] = "puttex-all";
+const char x1_shotDbPutTextureAllKeyword[16] = "puttex-all";
 
-const char shotDbDamageKeyword[8] = "damage";
+const char x1_shotDbDamageKeyword[8] = "damage";
 
-const char shotDbLifeKeyword[8] = "life";
+const char x1_shotDbLifeKeyword[8] = "life";
 
-const char shotDbNotDamageLimitKeyword[16] = "not-dam-limit";
+const char x1_shotDbNotDamageLimitKeyword[16] = "not-dam-limit";
 
-const char shotDbNotDamageTimeKeyword[16] = "not-dam-time";
+const char x1_shotDbNotDamageTimeKeyword[16] = "not-dam-time";
 
-const char shotDbSlowTimeKeyword[16] = "slow-time";
+const char x1_shotDbSlowTimeKeyword[16] = "slow-time";
 
-const char shotDbSlowRateKeyword[16] = "slow-rate";
+const char x1_shotDbSlowRateKeyword[16] = "slow-rate";
 
-const char shotDbAssertNameNotNil[16] = "pReader != NIL";
+const char x1_shotDbAssertNameNotNil[16] = "pReader != NIL";
 
-const char shotDbSpeedKeyword[8] = "spd";
+const char x1_shotDbSpeedKeyword[8] = "spd";
 
-const char shotDbAssertEssenceNotNil[16] = "pEss != NIL";
+const char x1_shotDbAssertEssenceNotNil[16] = "pEss != NIL";
 
-const char shotDbAimKeyword[8] = "aim";
+const char x1_shotDbAimKeyword[8] = "aim";
 
-const char shotDbAccuracyKeyword[16] = "accuracy";
+const char x1_shotDbAccuracyKeyword[16] = "accuracy";
 
-const char shotDbWaitKeyword[8] = "wait";
+const char x1_shotDbWaitKeyword[8] = "wait";
 
-const char shotDbBombSizeKeyword[16] = "bom-size";
+const char x1_shotDbBombSizeKeyword[16] = "bom-size";
 
-const char shotDbBombTimeKeyword[16] = "bom-time";
+const char x1_shotDbBombTimeKeyword[16] = "bom-time";
 
-const char shotDbBombDistanceKeyword[16] = "bom-dist";
+const char x1_shotDbBombDistanceKeyword[16] = "bom-dist";
 
-const char shotDbChaffKeyword[8] = "chaff";
+const char x1_shotDbChaffKeyword[8] = "chaff";
 
-const char shotDbAttachTimeKeyword[16] = "attach-time";
+const char x1_shotDbAttachTimeKeyword[16] = "attach-time";
 
-const char shotDbLengthKeyword[8] = "length";
+const char x1_shotDbLengthKeyword[8] = "length";
 
-const char shotDbImmediateDeadKeyword[16] = "imm-dead";
+const char x1_shotDbImmediateDeadKeyword[16] = "imm-dead";
 
-const char shotDbOnceHitKeyword[16] = "once-hit";
+const char x1_shotDbOnceHitKeyword[16] = "once-hit";
 
-const char shotDbAssertDbNotNil[16] = "pDB != NIL";
+const char x1_shotDbAssertDbNotNil[16] = "pDB != NIL";
 
-const char shotDbAssertDataBaseNameNotNil[24] = "pszDataBase != NIL";
+const char x1_shotDbAssertDataBaseNameNotNil[24] = "pszDataBase != NIL";
 
-const char shotDbNormalTypeKeyword[8] = "normal";
+const char x1_shotDbNormalTypeKeyword[8] = "normal";
 
-const char shotDbHomingTypeKeyword[8] = "homing";
+const char x1_shotDbHomingTypeKeyword[8] = "homing";
 
-const char shotDbGrenadeTypeKeyword[8] = "gre";
+const char x1_shotDbGrenadeTypeKeyword[8] = "gre";
 
-const char shotDbBeamTypeKeyword[8] = "beam";
+const char x1_shotDbBeamTypeKeyword[8] = "beam";
 
-const char shotDbFireTypeKeyword[8] = "fire";
+const char x1_shotDbFireTypeKeyword[8] = "fire";
 
-const char shotDbUnknownKeywordFormat[32] = "%s : unknown keyword : %s";
+const char x1_shotDbUnknownKeywordFormat[32] = "%s : unknown keyword : %s";

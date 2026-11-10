@@ -5,18 +5,18 @@
 #include "ov12/rg_geom.h"
 
 /* Functions and data used by other translation units. */
-RgGeom *CreateRgGeomRobot(void);
-void InitRgGeomRobot(RgGeom *geom);
-void RgGeomRobotSetRotate(RgGeom *geom, float rotate);
-void RgGeomRobotSetDir(RgGeom *geom, RgVector direction);
-void RgGeomRobotSetRotVel(RgGeom *geom, float rotVel);
-void RgGeomRobotAddRotForce(RgGeom *geom, float force);
-void RgGeomRobotSetRotResist(RgGeom *geom, float resist);
-void RgGeomRobotSetMaxRotVel(RgGeom *geom, float maxRotVel);
-float RgGeomRobotGetRotate(const RgGeom *geom);
-float RgGeomRobotGetRotVel(const RgGeom *geom);
-float RgGeomRobotGetRotForce(const RgGeom *geom);
-void RgGeomRobotCalcLocal(RgGeom *geom, RgMatrix matrix);
-void RgGeomRobotPassTime(RgGeom *geom, float deltaTime);
+RgGeom *x1_CreateRgGeomRobot(void);
+void x1_InitRgGeomRobot(RgGeom *geom);
+void x1_RgGeomRobotSetRotate(RgGeom *geom, float rotate);
+void x1_RgGeomRobotSetDir(RgGeom *geom, RgVector direction);
+void x1_RgGeomRobotSetRotVel(RgGeom *geom, float rotVel);
+void x1_RgGeomRobotAddRotForce(RgGeom *geom, float force);
+void x1_RgGeomRobotSetRotResist(RgGeom *geom, float resist);
+void x1_RgGeomRobotSetMaxRotVel(RgGeom *geom, float maxRotVel);
+float x1_RgGeomRobotGetRotate(const RgGeom *geom);
+float x1_RgGeomRobotGetRotVel(const RgGeom *geom);
+float x1_RgGeomRobotGetRotForce(const RgGeom *geom);
+void x1_RgGeomRobotCalcLocal(RgGeom *geom, RgMatrix matrix);
+void x1_RgGeomRobotPassTime(RgGeom *geom, float deltaTime);
 
 #endif /* INCLUDE_OV12_RG_GEOM_ROBOT_H */

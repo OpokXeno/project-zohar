@@ -37,12 +37,12 @@ enum GameCameraMode {
 /* Camera id used when no camera data matches. */
 #define GAME_CAMERA_ID_DEFAULT 0x8000
 
-void GameCameraStateSave(void);
-void GameCameraStateRestore(void);
+void x1_GameCameraStateSave(void);
+void x1_GameCameraStateRestore(void);
 
 /* Functions and data used by other translation units. */
-void GameCameraChangeID(int id, int unused1, int unused2);
-void GameCameraReset(void);
-void GameCamera(void);
+void x1_GameCameraChangeID(int id, int unused1, int unused2);
+void x1_GameCameraReset(void);
+void x1_GameCamera(void);
 
 #endif /* INCLUDE_MAIN_GAME_CAMERA_H */
