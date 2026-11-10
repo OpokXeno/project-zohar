@@ -100,7 +100,7 @@ add_library(zohar_imgui STATIC
     "${imgui_SOURCE_DIR}/backends/imgui_impl_sdl3.cpp")
 # The stock WebGPU backend of ImGui follows a different revision of webgpu.h
 # than the pinned wgpu-native. The overlay draws through zr_gpu_ instead.
-target_include_directories(zohar_imgui PUBLIC "${imgui_SOURCE_DIR}" "${imgui_SOURCE_DIR}/backends")
+target_include_directories(zohar_imgui SYSTEM PUBLIC "${imgui_SOURCE_DIR}" "${imgui_SOURCE_DIR}/backends")
 target_link_libraries(zohar_imgui PUBLIC SDL3::SDL3)
 
 # ---- xxHash ---------------------------------------------------------------
