@@ -3,6 +3,7 @@
 #include "sc_get.h"
 #include "main/sc_get.h"
 #include "main/sdv.h"
+#include "sv_get_image_item.h"
 #include "main/sef_print.h"
 #include "main/srs.h"
 #include "x1_effect.h"
@@ -68,7 +69,7 @@ static int scDispatchScript(ScriptTask *task);
 
 /* Runs the effect scheduler's tick (defined in sef.c). scExecEffect calls scExecScript, then tail-calls (`j`, not
  * `jal`) into it. */
-extern void x1_sefExecScheduler(void);
+extern int x1_sefExecScheduler(void);
 
 static int scCreateTask(int script_index, int task_index, int address, ScriptTaskParameters *data);
 static void scDeleteTaskAll(int event, int task_index);
@@ -126,11 +127,6 @@ static int scEFFECT3Script(ScriptTask *task);
 static int scMOVIEScript(ScriptTask *task);
 static int scMISSILEScript(ScriptTask *task);
 static int scMISSILE3Script(ScriptTask *task);
-/*
- * The image mapper's entry of an effect's script chunk, or null. The entry is a runtime
- * record of sv_get_image_item.c whose first member is the address of the script table.
- */
-extern void **x1_svGetScript(int effectNo);
 extern void x1_sefDestroyScriptScheduler(int script_index);
 extern int x1_sefSearchMapperIndex(int effect_id);
 extern int x1_MMvPlay(const char *filename);
@@ -213,7 +209,7 @@ int x1_scCreateScript(ScriptTaskParameters *info) {
     int dataIndex;
     int script;
     int task;
-    void **entry;
+    SvTypeListEntry *entry;
 
     effectNo = info->effect_no;
     dataIndex = scFindScriptData(effectNo);
@@ -232,12 +228,12 @@ int x1_scCreateScript(ScriptTaskParameters *info) {
     for (script = 0; script < SCRIPT_COUNT; script++) {
         if (x1__scriptWork[script].dataTable == 0) {
             entry = x1_svGetScript(effectNo);
-            if (entry == 0 || *entry == 0) {
+            if (entry == 0 || entry->data == 0) {
                 return -1;
             }
             x1__scriptWork[script].event = effectNo;
             x1__scriptWork[script].dataIndex = dataIndex;
-            x1__scriptWork[script].dataTable = *entry;
+            x1__scriptWork[script].dataTable = (short *)entry->data;
             task = scCreateTask(script, 0, x1__scriptWork[script].dataTable[x1__scriptWork[script].dataTable[0]], info);
             if (task >= 0) {
                 task |= script << 8;
@@ -1201,7 +1197,7 @@ static inline int scOffsetOrNone(int offset) {
  */
 short *x1_scAnalyzeScriptCf(int effectNo, int *offset) {
     short *table;
-    void **entry;
+    SvTypeListEntry *entry;
     int index;
     int value;
     int tableOffset;
@@ -1214,7 +1210,7 @@ short *x1_scAnalyzeScriptCf(int effectNo, int *offset) {
     }
     entry = x1_svGetScript(effectNo);
     if (entry != 0) {
-        table = *entry;
+        table = (short *)entry->data;
         if (table != 0) {
             value = 0;
             if (table[8] == SCRIPT_TABLE_KIND_FIRST_ENTRY) {

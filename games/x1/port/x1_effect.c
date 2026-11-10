@@ -1,6 +1,8 @@
 /* Effect files as they are on the disc: the chunk list. See x1_effect.h. */
 #include "x1_effect.h"
 
+#include "zohar/zmem.h"
+
 #define CHUNK_HEADER_BYTES sizeof(X1EffectChunk)
 
 static int chunk_inside(const void *file, size_t limit, const unsigned char *place) {
@@ -76,4 +78,22 @@ int x1_effect_chunk_script_words(const X1EffectChunk *chunk) {
     if (script == 0 || script->byteSize < CHUNK_HEADER_BYTES)
         return 0;
     return (int)((script->byteSize - CHUNK_HEADER_BYTES) / sizeof(short));
+}
+
+/* The effect pool lives as long as the process: the engine is set up once per session and
+ * every session uses the same buffer, as the original's static one. */
+void *x1_effect_pool_memory(size_t bytes) {
+    static ZmemScope *scope;
+    static void *memory;
+    static size_t size;
+
+    if (memory != 0 && size >= bytes)
+        return memory;
+    if (scope == 0)
+        scope = zmem_scope_open(ZMEM_PROCESS, "x1 effect pool");
+    if (scope == 0)
+        return 0;
+    memory = zmem_alloc(scope, bytes, 64, "effect pool");
+    size = memory != 0 ? bytes : 0;
+    return memory;
 }

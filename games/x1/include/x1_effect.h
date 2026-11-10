@@ -81,4 +81,24 @@ int x1_sefCreateScheduler2(unsigned short *record, void *parameters, void *posit
                            int index);
 int x1_sefCreateScheduler(unsigned short *record, void *parameters, void *position, short *table, int index);
 
+/* ---- The engine's memory and counts (sef.c) ---- */
+
+/*
+ * The memory of the effect pool, into which the effect files are read: one allocation of
+ * bytes bytes from the game's range, aligned to 64 bytes, made on the first call and
+ * returned again on later ones. The original was a static buffer.
+ */
+void *x1_effect_pool_memory(size_t bytes);
+
+/* How many records of the engine's fixed tables are taken. freeParticles counts the
+ * handles in the particle pool's ring, which is full at X1_EFFECT_PARTICLE_HANDLES. */
+#define X1_EFFECT_PARTICLE_HANDLES 1023
+typedef struct X1EffectCounts {
+    int schedulers;
+    int lines;
+    int particles;     /* particle handles held by lines */
+    int freeParticles; /* handles in the ring of free ones */
+} X1EffectCounts;
+void x1_sefGetCounts(X1EffectCounts *counts);
+
 #endif
